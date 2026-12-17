@@ -8068,6 +8068,55 @@ theorem entry_facts {v : Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL : ∀ y
           · exact hns hx z e hzn hxz hzs hze he1
         · cases hl
       · cases hl
+    | ctor n fs =>
+      have hcs := copySrcs_ren (p := p) (ρ := ρ) t (.ctor n fs)
+      simp only [Rhs.ren] at hcs
+      simp only [letEntry, Rhs.ren] at hl
+      split at hl
+      · rename_i z' hz'
+        obtain ⟨hk, hze⟩ := holdEntry_some hl
+        rw [hcs] at hz'
+        obtain ⟨z, rfl, hzs1⟩ : ∃ z, z' = rn p ρ z ∧ Rhs.copySrcs t (.ctor n fs) = [z] := by
+          cases e : Rhs.copySrcs t (.ctor n fs) with
+          | nil => rw [e] at hz'; cases hz'
+          | cons z zs =>
+            rw [e] at hz'; simp only [List.map_cons, List.cons.injEq, List.map_eq_nil_iff] at hz'
+            obtain ⟨rfl, rfl⟩ := hz'; exact ⟨z, rfl, rfl⟩
+        have hzs : z ∈ Rhs.letSrcs p t (.ctor n fs) := by simp [Rhs.letSrcs, hzs1]
+        have hsrc := List.all_eq_true.1 hc2 z hzs
+        simp only [Bool.and_eq_true, Bool.not_eq_true'] at hsrc
+        obtain ⟨hx, hzn⟩ := hsrc
+        rw [rn_of hzn] at hze
+        rw [rn_of hx] at hk; subst hk
+        -- the tuple's value and store
+        obtain ⟨hev, rfl⟩ : simpleRhs p (Rhs.ren p ρ (.ctor n fs)) G = .ok v t' ∧ t' = G := by
+          generalize hrr : Rhs.ren p ρ (.ctor n fs) = rr at h1
+          generalize hres : (Res.ok v t' : Res Value) = res at h1
+          cases h1 with
+          | simple hc =>
+            subst hrr
+            refine ⟨rfl, ?_⟩
+            rcases simpleRhs_ren hp h (.ctor n fs) rfl with ⟨w, -, hw⟩ | ⟨w, w', -, hw⟩
+            · rw [hw] at hres; cases hres; rfl
+            · rw [hw] at hres; cases hres
+          | _ => cases hrr
+        simp only [holdEntry] at hl
+        simp only [Rhs.ren] at hev
+        rw [hev] at hl
+        simp only [rn_of hx] at hl
+        have hxs : (p.shapes[ρ x]? == some []) = false := h.inv.nnul hp hx
+        simp only [matchPat, hxs, Bool.false_eq_true, ↓reduceIte, YanCore.bindEnv, List.foldl_cons,
+          List.foldl_nil, getElem?_insert_env, Option.bind_some] at hl
+        split at hl
+        · rename_i hc
+          obtain ⟨s0, hs0, hlo, hhi, hzs0⟩ := h.inv.vsync z hzn (hL z (letSrcs_names hzs)) e hze
+          refine ⟨hx, rfl, ⟨s0, hs0, hlo, hhi, by rw [beq_iff_eq.1 hc, rn_of hzn]; exact hzs0⟩,
+            h.inv.vsrc z e hzn hze, fun he1 => ?_⟩
+          by_cases hxz : z = x
+          · exact hke (hxz ▸ hzs) he1
+          · exact hns hx z e hzn hxz hzs hze he1
+        · cases hl
+      · cases hl
     | _ => simp [letEntry, Rhs.ren] at hl
 
 /-- The entry `e` made at `x`'s location once `x` holds the chars `e` covers of its source, which
@@ -8126,7 +8175,7 @@ theorem Kept.freeRhs (hk : Kept p ρ G (fun x => Stmt.noWriteK p x s))
   · rw [vkeep_carry h1 h2 hv hC (vsrcs_mono hcp hw') (vkeys_mono hcp hwk) (hL w hl)] at hP; cases hP
 
 /-- A `let`, simulated: a view `let` records its entry, which `Inv.stamp` keeps in sync and live, and
-so does a `let` that takes a one-view tuple apart, at the name of the view item (`Pat.unpackPair?`):
+so does a `let` that takes a one-view tuple apart, at the name of the view item (`Pat.unpackPairs`):
 that name binds the string the tuple's entry covers, and no name it binds is the entry's source,
 which the statement keeps (`vkeep_unpack_src`, #3806 item 2). -/
 theorem let_sim {r1 r' : Res Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL : ∀ y ∈ Rhs.names r, L0 y)
@@ -8197,91 +8246,163 @@ theorem let_sim {r1 r' : Res Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL : �
           obtain ⟨rfl, hr⟩ := h1'
           have hmo := hmo trivial
           -- the pair the pattern takes apart, from a variable `z`
-          cases hu : Pat.unpackPair? t (.tuple ps) r with
-          | none =>
-            have hu' := unpackPair_ren (p := p) (ρ := ρ) t (.tuple ps) r
-            rw [hu] at hu'
+          obtain ⟨z, rfl⟩ : ∃ z, r = .atom (.var z) := by
             cases r with
             | atom a0 =>
               cases a0 with
-              | var z =>
-                simp only [Pat.ren, Rhs.ren, Atom.ren, Option.map_none] at hu'
-                simp only [Pat.ren, Rhs.ren, Atom.ren, letEntry, hu', callEntry, Option.or_none] at hE
-                cases hE
+              | var z => exact ⟨z, rfl⟩
               | _ => simp [letEntry, callEntry, Pat.ren, Rhs.ren, Atom.ren] at hE
             | _ => simp [letEntry, callEntry, Pat.ren, Rhs.ren] at hE
-          | some xz =>
-            obtain ⟨x, z⟩ := xz
-            obtain rfl : r = .atom (.var z) := by
-              cases r with
-              | atom a0 =>
-                cases a0 with
-                | var y => have := unpackPair_var hu; subst this; rfl
-                | _ => simp [Pat.unpackPair?] at hu
-              | _ => simp [Pat.unpackPair?] at hu
-            obtain ⟨-, ⟨hxn, -⟩, ⟨hzn, -⟩⟩ := vletOk_unpack hc2 hu
-            have hxp : x ∈ Pat.names (.tuple ps) := (unpackPair_names hu).1
-            have hu' := unpackPair_ren (p := p) (ρ := ρ) t (.tuple ps) (.atom (.var z))
-            rw [hu] at hu'
-            simp only [Pat.ren, Rhs.ren, Atom.ren, Option.map_some, rn2] at hu'
-            simp only [Pat.ren, Rhs.ren, Atom.ren, letEntry, hu', callEntry, Option.or_none] at hE
-            obtain ⟨hk, hze⟩ := holdEntry_some hE
-            rw [rn_of hxn] at hk
-            rw [rn_of hzn] at hze
-            subst hk
-            -- the value read and the store it leaves
-            obtain ⟨hev, rfl⟩ : simpleRhs p (Rhs.ren p ρ (.atom (.var z))) G = .ok a t' ∧ G = t' := by
-              generalize hrr : Rhs.ren p ρ (.atom (.var z)) = rr at h1
-              generalize hres : (Res.ok a t' : Res Value) = res at h1
-              cases h1 with
-              | simple hc =>
-                subst hrr
-                refine ⟨rfl, ?_⟩
-                rcases simpleRhs_ren hp h (.atom (.var z)) rfl with ⟨w, -, hw⟩ | ⟨w, w', -, hw⟩
-                · rw [hw] at hres; cases hres; rfl
-                · rw [hw] at hres; cases hres
-              | _ => cases hrr
-            simp only [Rhs.ren, Atom.ren] at hev
-            simp only [holdEntry, hev] at hE
-            -- the names the pattern binds are none of the source's location
-            have hmr := matchPat_ren (p := p) (ρ := ρ) (fun x hx => h.inv.nnul hp hx) (.tuple ps) a
-            cases hm0 : matchPat p (.tuple ps) a with
-            | none =>
-              rw [hm0] at hmr; simp only [Pat.ren, Option.map_none] at hmr
-              rw [hmr] at hE; cases hE
-            | some bs0 =>
-              rw [hm0] at hmr; simp only [Pat.ren, Option.map_some] at hmr
-              rw [hmr] at hE
-              simp only [rn_of hxn, rn_of hzn] at hE
-              split at hE
-              · rename_i hc
-                obtain ⟨s0, hs0, hlo, hhi, hzs0⟩ := h.inv.vsync z hzn (hL z (by simp [Rhs.names, Atom.names])) e hze
-                have hnot : ∀ n, n ∈ (renB p ρ bs0).map Prod.fst → e.1 ≠ n := by
-                  intro n hn e1
-                  obtain ⟨b, hb, rfl⟩ := List.mem_map.1 hn
-                  obtain ⟨b0, hb0, rfl⟩ := List.mem_map.1 hb
-                  have hb0n := matchPat_nonul _ _ _ hm0 b0 hb0
-                  have hb0p := matchPat_names _ _ _ hm0 b0 hb0
-                  rw [rn_of hb0n] at e1
-                  obtain ⟨C, hC, hv⟩ := hq z b0.1 e hzn hb0n hze e1
-                  exact vkeep_unpack_src hv hC hu hb0p
-                have hne : e.1 ≠ ρ x := by
-                  intro e1
-                  obtain ⟨C, hC, hv⟩ := hq z x e hzn hxn hze e1
-                  exact vkeep_unpack_src hv hC hu hxp
-                have hfr' : ∀ y, p.nul y = false → y ∈ Pat.names (.tuple ps) → Free p L ρ G y := fun y hy hyn =>
-                  hfree y hmo (rhs_fstep hp h.inv h1) hy hyn
-                have hl := letTailT_sim hp hr (.tuple ps) a hfr'
-                simp only [Res.andThen, letTailT, letTail, Pat.ren, hmr, hm0] at hl ⊢
-                simp only [Res.record]
-                obtain ⟨⟨-, hr2⟩, hm2⟩ := hl
-                refine ⟨⟨rfl, hr2.stampAt hxn ((h.inv.vsrc z e hzn hze).imp id (hm2 trivial).foreign) ?_ hlo hhi ?_ hne
-                  (hfr' x hxn hxp).2.2⟩, fun _ => hmo.trans ((hm2 trivial).stamp ⟨x, hxn, rfl⟩)⟩
-                · show (YanCore.bindEnv _ G.env)[e.1]? = _
-                  rw [bindEnv_keep _ _ fun hm => hnot _ hm rfl]; exact hs0
-                · show ((YanCore.bindEnv _ G.env)[ρ x]?).bind Value.strItem = _
-                  rw [beq_iff_eq.1 hc]; exact hzs0
-              · cases hE
+          have hu' := unpackPairs_ren (p := p) (ρ := ρ) t (.tuple ps) (.atom (.var z))
+          simp only [Pat.ren, Rhs.ren, Atom.ren, letEntry, callEntry, Option.or_none] at hE
+          simp only [Pat.ren, Rhs.ren, Atom.ren] at hu'
+          rw [hu'] at hE
+          obtain ⟨xz', hxz', hE⟩ := List.exists_of_findSome?_eq_some hE
+          obtain ⟨⟨x, z'⟩, hu, rfl⟩ := List.mem_map.1 hxz'
+          have hz' := unpackPair_rhs hu; subst z'
+          obtain ⟨-, ⟨hxn, -⟩, ⟨hzn, -⟩⟩ := vletOk_unpack hc2 hu
+          have hxp : x ∈ Pat.names (.tuple ps) := (unpackPair_names hu).1
+          simp only [rn2] at hE
+          obtain ⟨hk, hze⟩ := holdEntry_some hE
+          rw [rn_of hxn] at hk
+          rw [rn_of hzn] at hze
+          subst hk
+          obtain ⟨hev, rfl⟩ : simpleRhs p (Rhs.ren p ρ (.atom (.var z))) G = .ok a t' ∧ G = t' := by
+            generalize hrr : Rhs.ren p ρ (.atom (.var z)) = rr at h1
+            generalize hres : (Res.ok a t' : Res Value) = res at h1
+            cases h1 with
+            | simple hc =>
+              subst hrr
+              refine ⟨rfl, ?_⟩
+              rcases simpleRhs_ren hp h (.atom (.var z)) rfl with ⟨w, -, hw⟩ | ⟨w, w', -, hw⟩
+              · rw [hw] at hres; cases hres; rfl
+              · rw [hw] at hres; cases hres
+            | _ => cases hrr
+          simp only [Rhs.ren, Atom.ren] at hev
+          simp only [holdEntry, hev] at hE
+          -- the names the pattern binds are none of the source's location
+          have hmr := matchPat_ren (p := p) (ρ := ρ) (fun x hx => h.inv.nnul hp hx) (.tuple ps) a
+          cases hm0 : matchPat p (.tuple ps) a with
+          | none =>
+            rw [hm0] at hmr; simp only [Pat.ren, Option.map_none] at hmr
+            rw [hmr] at hE; cases hE
+          | some bs0 =>
+            rw [hm0] at hmr; simp only [Pat.ren, Option.map_some] at hmr
+            rw [hmr] at hE
+            simp only [rn_of hxn, rn_of hzn] at hE
+            split at hE
+            · rename_i hc
+              obtain ⟨s0, hs0, hlo, hhi, hzs0⟩ := h.inv.vsync z hzn (hL z (by simp [Rhs.names, Atom.names])) e hze
+              have hnot : ∀ n, n ∈ (renB p ρ bs0).map Prod.fst → e.1 ≠ n := by
+                intro n hn e1
+                obtain ⟨b, hb, rfl⟩ := List.mem_map.1 hn
+                obtain ⟨b0, hb0, rfl⟩ := List.mem_map.1 hb
+                have hb0n := matchPat_nonul _ _ _ hm0 b0 hb0
+                have hb0p := matchPat_names _ _ _ hm0 b0 hb0
+                rw [rn_of hb0n] at e1
+                obtain ⟨C, hC, hv⟩ := hq z b0.1 e hzn hb0n hze e1
+                exact vkeep_unpack_src hv hC hu hb0p
+              have hne : e.1 ≠ ρ x := by
+                intro e1
+                obtain ⟨C, hC, hv⟩ := hq z x e hzn hxn hze e1
+                exact vkeep_unpack_src hv hC hu hxp
+              have hfr' : ∀ y, p.nul y = false → y ∈ Pat.names (.tuple ps) → Free p L ρ G y := fun y hy hyn =>
+                hfree y hmo (rhs_fstep hp h.inv h1) hy hyn
+              have hl := letTailT_sim hp hr (.tuple ps) a hfr'
+              simp only [Res.andThen, letTailT, letTail, Pat.ren, hmr, hm0] at hl ⊢
+              simp only [Res.record]
+              obtain ⟨⟨-, hr2⟩, hm2⟩ := hl
+              refine ⟨⟨rfl, hr2.stampAt hxn ((h.inv.vsrc z e hzn hze).imp id (hm2 trivial).foreign) ?_ hlo hhi ?_ hne
+                (hfr' x hxn hxp).2.2⟩, fun _ => hmo.trans ((hm2 trivial).stamp ⟨x, hxn, rfl⟩)⟩
+              · show (YanCore.bindEnv _ G.env)[e.1]? = _
+                rw [bindEnv_keep _ _ fun hm => hnot _ hm rfl]; exact hs0
+              · show ((YanCore.bindEnv _ G.env)[ρ x]?).bind Value.strItem = _
+                rw [beq_iff_eq.1 hc]; exact hzs0
+            · cases hE
+    | ctor n fs rest =>
+      cases r' with
+      | err e2 s2 => exact hsim
+      | ok v t' =>
+        obtain ⟨h1', hmo⟩ := hs
+        cases r1 with
+        | err => simp only [RRel] at h1'
+        | ok a st1 =>
+          obtain ⟨rfl, hr⟩ := h1'
+          have hmo := hmo trivial
+          -- the pair the pattern takes apart, from a variable `z`
+          obtain ⟨z, rfl⟩ : ∃ z, r = .atom (.var z) := by
+            cases r with
+            | atom a0 =>
+              cases a0 with
+              | var z => exact ⟨z, rfl⟩
+              | _ => simp [letEntry, callEntry, Pat.ren, Rhs.ren, Atom.ren] at hE
+            | _ => simp [letEntry, callEntry, Pat.ren, Rhs.ren] at hE
+          have hu' := unpackPairs_ren (p := p) (ρ := ρ) t (.ctor n fs rest) (.atom (.var z))
+          simp only [Pat.ren, Rhs.ren, Atom.ren, letEntry, callEntry, Option.or_none] at hE
+          simp only [Pat.ren, Rhs.ren, Atom.ren] at hu'
+          rw [hu'] at hE
+          obtain ⟨xz', hxz', hE⟩ := List.exists_of_findSome?_eq_some hE
+          obtain ⟨⟨x, z'⟩, hu, rfl⟩ := List.mem_map.1 hxz'
+          have hz' := unpackPair_rhs hu; subst z'
+          obtain ⟨-, ⟨hxn, -⟩, ⟨hzn, -⟩⟩ := vletOk_unpack hc2 hu
+          have hxp : x ∈ Pat.names (.ctor n fs rest) := (unpackPair_names hu).1
+          simp only [rn2] at hE
+          obtain ⟨hk, hze⟩ := holdEntry_some hE
+          rw [rn_of hxn] at hk
+          rw [rn_of hzn] at hze
+          subst hk
+          obtain ⟨hev, rfl⟩ : simpleRhs p (Rhs.ren p ρ (.atom (.var z))) G = .ok a t' ∧ G = t' := by
+            generalize hrr : Rhs.ren p ρ (.atom (.var z)) = rr at h1
+            generalize hres : (Res.ok a t' : Res Value) = res at h1
+            cases h1 with
+            | simple hc =>
+              subst hrr
+              refine ⟨rfl, ?_⟩
+              rcases simpleRhs_ren hp h (.atom (.var z)) rfl with ⟨w, -, hw⟩ | ⟨w, w', -, hw⟩
+              · rw [hw] at hres; cases hres; rfl
+              · rw [hw] at hres; cases hres
+            | _ => cases hrr
+          simp only [Rhs.ren, Atom.ren] at hev
+          simp only [holdEntry, hev] at hE
+          -- the names the pattern binds are none of the source's location
+          have hmr := matchPat_ren (p := p) (ρ := ρ) (fun x hx => h.inv.nnul hp hx) (.ctor n fs rest) a
+          cases hm0 : matchPat p (.ctor n fs rest) a with
+          | none =>
+            rw [hm0] at hmr; simp only [Pat.ren, Option.map_none] at hmr
+            rw [hmr] at hE; cases hE
+          | some bs0 =>
+            rw [hm0] at hmr; simp only [Pat.ren, Option.map_some] at hmr
+            rw [hmr] at hE
+            simp only [rn_of hxn, rn_of hzn] at hE
+            split at hE
+            · rename_i hc
+              obtain ⟨s0, hs0, hlo, hhi, hzs0⟩ := h.inv.vsync z hzn (hL z (by simp [Rhs.names, Atom.names])) e hze
+              have hnot : ∀ n, n ∈ (renB p ρ bs0).map Prod.fst → e.1 ≠ n := by
+                intro n hn e1
+                obtain ⟨b, hb, rfl⟩ := List.mem_map.1 hn
+                obtain ⟨b0, hb0, rfl⟩ := List.mem_map.1 hb
+                have hb0n := matchPat_nonul _ _ _ hm0 b0 hb0
+                have hb0p := matchPat_names _ _ _ hm0 b0 hb0
+                rw [rn_of hb0n] at e1
+                obtain ⟨C, hC, hv⟩ := hq z b0.1 e hzn hb0n hze e1
+                exact vkeep_unpack_src hv hC hu hb0p
+              have hne : e.1 ≠ ρ x := by
+                intro e1
+                obtain ⟨C, hC, hv⟩ := hq z x e hzn hxn hze e1
+                exact vkeep_unpack_src hv hC hu hxp
+              have hfr' : ∀ y, p.nul y = false → y ∈ Pat.names (.ctor n fs rest) → Free p L ρ G y := fun y hy hyn =>
+                hfree y hmo (rhs_fstep hp h.inv h1) hy hyn
+              have hl := letTailT_sim hp hr (.ctor n fs rest) a hfr'
+              simp only [Res.andThen, letTailT, letTail, Pat.ren, hmr, hm0] at hl ⊢
+              simp only [Res.record]
+              obtain ⟨⟨-, hr2⟩, hm2⟩ := hl
+              refine ⟨⟨rfl, hr2.stampAt hxn ((h.inv.vsrc z e hzn hze).imp id (hm2 trivial).foreign) ?_ hlo hhi ?_ hne
+                (hfr' x hxn hxp).2.2⟩, fun _ => hmo.trans ((hm2 trivial).stamp ⟨x, hxn, rfl⟩)⟩
+              · show (YanCore.bindEnv _ G.env)[e.1]? = _
+                rw [bindEnv_keep _ _ fun hm => hnot _ hm rfl]; exact hs0
+              · show ((YanCore.bindEnv _ G.env)[ρ x]?).bind Value.strItem = _
+                rw [beq_iff_eq.1 hc]; exact hzs0
+            · cases hE
     | _ => simp [letEntry, callEntry, Pat.ren] at hE
 
 /-- An assignment that re-points `x`, simulated: the old entry goes once the right-hand side is
@@ -8592,8 +8713,7 @@ theorem sim_execStmt_matchArm (h1 : atomValue p a st = .ok v s) (h2 : selectArm 
         (hvk.callM hm h.inv (VStep.of_vk ⟨rfl, rfl⟩)) hcb hkb hsv
       refine ⟨r', .matchArm e2 hsel ?_ h3, hs.mono hm, hbo.mono fun h => Bec.arm hqm (by rw [harm]; exact h)⟩
       rw [armLet_ren_eq hn, hl]; rfl
-    | some xy =>
-      obtain ⟨x, y⟩ := xy
+    | some y =>
       obtain ⟨rfl, -⟩ := armLet_some hl
       have harm : p.armB (.var y) q b = armStmt q y :: b := by
         unfold Prog.armB; rw [hl]

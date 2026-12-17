@@ -335,12 +335,10 @@ theorem jpsVlets_lookup : ∀ {jps : List (String × (List String × Block))},
     · exact (jpsVlets_lookup h).trans (List.subset_append_right _ _)
 
 theorem vlets_armB (a : Atom) (q : Pat) (b : Block) :
-    Block.vlets p (p.armB a q b) = (p.armLet a q).toList ++ Block.vlets p b := by
+    Block.vlets p (p.armB a q b) = p.armPairs a q ++ Block.vlets p b := by
   cases h : p.armLet a q with
-  | none => simp [Prog.armB, h]
-  | some xy =>
-    obtain ⟨x, y⟩ := xy
-    simp [Prog.armB, h, Block.vlets, armStmt_vlets h]
+  | none => simp [Prog.armB, Prog.armPairs, h]
+  | some y => simp [Prog.armB, Prog.armPairs, h, Block.vlets, armStmt_vlets h]
 
 theorem selectArmQ_vlets : ∀ {arms : List (Pat × Block)}, selectArmQ p arms v = some (q, bs, b) →
     Block.vlets p (p.armB a q b) ⊆ Stmt.vletsArms p a arms
@@ -388,9 +386,7 @@ theorem jpsVmade_lookup : ∀ {jps : List (String × (List String × Block))},
 theorem vmade_armB (a : Atom) (q : Pat) (b : Block) : Block.vmade p (p.armB a q b) = Block.vmade p b := by
   cases h : p.armLet a q with
   | none => simp [Prog.armB, h]
-  | some xy =>
-    obtain ⟨x, y⟩ := xy
-    simp [Prog.armB, h, Block.vmade, armStmt_vmade h]
+  | some y => simp [Prog.armB, h, Block.vmade, armStmt_vmade h]
 
 theorem selectArmQ_vmade : ∀ {arms : List (Pat × Block)}, selectArmQ p arms v = some (q, bs, b) →
     Block.vmade p b ⊆ Stmt.vmadeArms p arms
@@ -461,6 +457,13 @@ theorem viewSrcs_ren (r : Rhs) : Rhs.viewSrcs p (Rhs.ren p ρ r) = (Rhs.viewSrcs
 theorem viewSrcs_some {r : Rhs} (h : r.viewSrc? = some z) : Rhs.viewSrcs p r = [z] := by
   unfold Rhs.viewSrcs; rw [h]
 
+theorem someVar_ren (n : String) :
+    ∀ fs : List (String × Atom), someVar? n (fs.map fun (f, a) => (f, Atom.ren p ρ a)) = (someVar? n fs).map (rn p ρ)
+  | [] => rfl
+  | [(f, .var y)] => by simp only [List.map_cons, List.map_nil, Atom.ren, someVar?]; split <;> rfl
+  | [(_, .lit _)] => rfl
+  | (_, a) :: _ :: _ => by cases a <;> rfl
+
 theorem copySrcs_ren (ty : Ty) (r : Rhs) : Rhs.copySrcs ty (Rhs.ren p ρ r) = (Rhs.copySrcs ty r).map (rn p ρ) := by
   cases r with
   | atom a => cases a <;> simp only [Rhs.ren, Atom.ren, Rhs.copySrcs] <;> (try split) <;> rfl
@@ -473,6 +476,11 @@ theorem copySrcs_ren (ty : Ty) (r : Rhs) : Rhs.copySrcs ty (Rhs.ren p ρ r) = (R
       cases as[i]? with
       | none => rfl
       | some a => cases a <;> rfl
+  | ctor n fs =>
+    simp only [Rhs.ren, Rhs.copySrcs, someVar_ren]
+    split
+    · cases someVar? n fs <;> rfl
+    · rfl
   | _ => rfl
 
 theorem renItems_get : ∀ (qs : List Pat) (i : Nat), (Pat.renItems p ρ qs)[i]? = (qs[i]?).map (Pat.ren p ρ)
@@ -641,26 +649,55 @@ theorem names_ren_items : ∀ qs : List Pat, Pat.namesItems (Pat.renItems p ρ q
   | q :: qs => by simp only [Pat.renItems, Pat.namesItems, List.map_append, names_ren_pat q, names_ren_items qs]
 end
 
-/-- A renamed tuple pattern copies out the view the pattern does, renamed (#3806 item 2). -/
-theorem unpackPair_ren (ty : Ty) (q : Pat) (r : Rhs) :
-    Pat.unpackPair? ty (Pat.ren p ρ q) (Rhs.ren p ρ r) = (Pat.unpackPair? ty q r).map (rn2 p ρ) := by
+theorem someBind_ren (n : String) :
+    ∀ fs : List (String × Pat), someBind? n (Pat.renFields p ρ fs) = (someBind? n fs).map (rn p ρ)
+  | [] => rfl
+  | [(f, q)] => by
+    cases q with
+    | bind x => simp only [Pat.renFields, Pat.ren, someBind?]; split <;> rfl
+    | _ => rfl
+  | (_, q) :: _ :: _ => by cases q <;> rfl
+
+theorem bindsTy_ren : ∀ (qs : List Pat) (ts : List Ty), bindsTy (Pat.renItems p ρ qs) ts = (bindsTy qs ts).map (rn p ρ)
+  | [], _ => rfl
+  | q :: qs, [] => by cases q <;> rfl
+  | q :: qs, t :: ts => by
+    cases q with
+    | bind x =>
+      simp only [Pat.renItems, Pat.ren, bindsTy, List.map_append, bindsTy_ren qs ts]
+      split <;> rfl
+    | _ => simp only [Pat.renItems, Pat.ren, bindsTy]; exact bindsTy_ren qs ts
+
+/-- A renamed pattern copies out the views the pattern does, renamed (#3806 item 2). -/
+theorem unpackPairs_ren (ty : Ty) (q : Pat) (r : Rhs) :
+    Pat.unpackPairs ty (Pat.ren p ρ q) (Rhs.ren p ρ r) = (Pat.unpackPairs ty q r).map (rn2 p ρ) := by
   cases q with
   | tuple qs =>
     cases r with
     | atom a =>
       cases a with
       | var y =>
-        simp only [Pat.ren, Rhs.ren, Atom.ren, Pat.unpackPair?, renItems_get]
-        cases ty.viewItem? with
-        | none => rfl
-        | some i =>
-          simp only
-          cases qs[i]? with
-          | none => rfl
-          | some q => cases q <;> rfl
+        simp only [Pat.ren, Rhs.ren, Atom.ren, Pat.unpackPairs, Ty.bindsAt]
+        split
+        · simp [bindsTy_ren, List.map_map, Function.comp_def]
+        · rfl
       | _ => rfl
     | _ => rfl
-  | _ => rfl
+  | ctor n fs rest =>
+    cases r with
+    | atom a =>
+      cases a with
+      | var y =>
+        simp only [Pat.ren, Rhs.ren, Atom.ren, Pat.unpackPairs, someBind_ren]
+        split
+        · cases someBind? n fs <;> rfl
+        · rfl
+      | _ => rfl
+    | _ => rfl
+  | _ => cases r <;> rfl
+
+theorem armItemTy_ren (q : Pat) : (Pat.ren p ρ q).armItemTy = q.armItemTy := by
+  cases q <;> rfl
 
 theorem armTy_ren (q : Pat) : (Pat.ren p ρ q).armTy = q.armTy := by
   cases q with
@@ -668,24 +705,20 @@ theorem armTy_ren (q : Pat) : (Pat.ren p ρ q).armTy = q.armTy := by
     simp only [Pat.ren, Pat.armTy, Ty.named.injEq, true_and]
     induction qs with
     | nil => rfl
-    | cons q qs ih => cases q <;> simp [Pat.renItems, Pat.ren, ih]
+    | cons q qs ih => simp only [Pat.renItems, List.map_cons, armItemTy_ren, ih]
   | _ => rfl
 
 theorem armStmt_ren (q : Pat) (y : String) :
     Stmt.ren p ρ (armStmt q y) = armStmt (Pat.ren p ρ q) (rn p ρ y) := by
   simp [armStmt, Stmt.ren, Rhs.ren, Atom.ren, armTy_ren]
 
-theorem unpackPair_mem (h : Pat.unpackPair? ty q r = some (x, y)) : x ∈ Pat.names q := by
-  cases q <;> cases r <;> simp only [Pat.unpackPair?, reduceCtorEq] at h
-  rename_i qs a; cases a <;> simp only [reduceCtorEq] at h
-  split at h
-  · rename_i i _
-    split at h
-    · rename_i hi
-      simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨rfl, -⟩ := h
-      simp only [Pat.names]
-      have hm := List.mem_of_getElem? hi
-      clear hi
+theorem unpackPair_mem (h : (x, y) ∈ Pat.unpackPairs ty q r) : x ∈ Pat.names q := by
+  obtain ⟨-, ⟨qs, rfl, hx⟩ | ⟨rest, rfl, -⟩⟩ := unpackPairs_mem h
+  · simp only [Pat.names]
+    simp only [Ty.bindsAt] at hx
+    split at hx
+    · have hm := bindsTy_mem hx
+      clear hx h
       induction qs with
       | nil => cases hm
       | cons q qs ih =>
@@ -693,104 +726,89 @@ theorem unpackPair_mem (h : Pat.unpackPair? ty q r = some (x, y)) : x ∈ Pat.na
         rcases List.mem_cons.1 hm with rfl | hm
         · exact .inl (by simp [Pat.names])
         · exact .inr (ih hm)
-    · cases h
-  · cases h
+    · cases hx
+  · simp [Pat.names, Pat.namesFields]
 
-theorem armLet_tuple (y : String) (ps : List Pat) : p.armLet (.var y) (.tuple ps) =
-    (Pat.unpackPair? (Pat.armTy (.tuple ps)) (.tuple ps) (.atom (.var y))).bind
-      (fun xz => if Pat.names (.tuple ps) == [xz.1] && !p.nul xz.1 && !p.nul y then some (xz.1, y) else none) := by
-  simp only [Prog.armLet]; split <;> simp_all
+theorem armItem_ren (q : Pat) : (Pat.ren p ρ q).armItem = q.armItem := by
+  cases q with
+  | bind => rfl
+  | wild => rfl
+  | lit => rfl
+  | ctor n fs r => simp [Pat.ren, Pat.armItem, Pat.names, names_ren_fields]
+  | tuple qs => simp [Pat.ren, Pat.armItem, Pat.names, names_ren_items]
+  | alt a b => simp [Pat.ren, Pat.armItem, Pat.names, names_ren_pat, ← List.map_append]
+
+theorem armItems_ren : ∀ qs : List Pat, (Pat.renItems p ρ qs).all Pat.armItem = qs.all Pat.armItem
+  | [] => rfl
+  | q :: qs => by simp only [Pat.renItems, List.all_cons, armItem_ren, armItems_ren qs]
+
+theorem armShape_ren (q : Pat) : (Pat.ren p ρ q).armShape = q.armShape := by
+  cases q with
+  | tuple qs => simp only [Pat.ren, Pat.armShape, armItems_ren, names_ren_items, List.isEmpty_map]
+  | ctor n fs r => simp only [Pat.ren, Pat.armShape, someBind_ren, Option.isSome_map]
+  | _ => rfl
 
 /-- A renamed arm copies a view only where the arm does: a binder or variable the renaming sends
 to a nullary variant copies none. -/
-theorem armLet_ren_some (h : p.armLet (Atom.ren p ρ a) (Pat.ren p ρ q) = some (x', y')) :
-    ∃ x y, p.armLet a q = some (x, y) ∧ x' = rn p ρ x ∧ y' = rn p ρ y := by
+theorem armLet_ren_some (h : p.armLet (Atom.ren p ρ a) (Pat.ren p ρ q) = some y') :
+    ∃ y, p.armLet a q = some y ∧ y' = rn p ρ y := by
   have hnn : ∀ z, p.nul (rn p ρ z) = false → p.nul z = false := fun z hz => by
     by_cases hn : p.nul z
     · simp [rn, hn] at hz
     · simpa using hn
   cases a with
-  | lit => cases q <;> simp [Atom.ren, Pat.ren, Prog.armLet] at h
+  | lit => simp [Atom.ren, Prog.armLet] at h
   | var y =>
-    cases q with
-    | bind x =>
-      simp only [Atom.ren, Pat.ren, Prog.armLet] at h
-      split at h
-      · rename_i hc; simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨rfl, rfl⟩ := h
-        simp only [Bool.and_eq_true, Bool.not_eq_true'] at hc
-        exact ⟨x, y, by simp [Prog.armLet, hnn x hc.1, hnn y hc.2], rfl, rfl⟩
-      · cases h
-    | tuple ps =>
-      simp only [Atom.ren, Pat.ren] at h
-      rw [armLet_tuple] at h
-      have hu := unpackPair_ren (p := p) (ρ := ρ) (Pat.armTy (.tuple ps)) (.tuple ps) (.atom (.var y))
-      simp only [Pat.ren, Rhs.ren, Atom.ren] at hu
-      have ht : (Pat.tuple (Pat.renItems p ρ ps)).armTy = (Pat.tuple ps).armTy := armTy_ren (.tuple ps)
-      rw [ht, hu] at h
-      cases e : Pat.unpackPair? (Pat.armTy (.tuple ps)) (.tuple ps) (.atom (.var y)) with
-      | none => simp [e] at h
-      | some xz =>
-        obtain ⟨x, z⟩ := xz
-        have hx := unpackPair_mem e
-        simp only [e, Option.map_some, Option.bind_some, rn2] at h
-        split at h
-        · rename_i hc; simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨rfl, rfl⟩ := h
-          simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq] at hc
-          have hn := names_ren_pat (p := p) (ρ := ρ) (.tuple ps)
-          simp only [Pat.ren] at hn
-          rw [hn] at hc
-          obtain ⟨⟨hc1, hcx⟩, hcy⟩ := hc
-          have hq : Pat.names (.tuple ps) = [x] := by
-            obtain ⟨w, hw⟩ : ∃ w, Pat.names (.tuple ps) = [w] := by
-              cases e' : Pat.names (.tuple ps) with
-              | nil => rw [e'] at hc1; simp at hc1
-              | cons w ws => cases ws with
-                | nil => exact ⟨w, rfl⟩
-                | cons => rw [e'] at hc1; simp at hc1
-            rw [hw] at hx ⊢; simp at hx; rw [hx]
-          refine ⟨x, y, ?_, rfl, rfl⟩
-          rw [armLet_tuple, e]
-          simp [hq, hnn x hcx, hnn y hcy]
-        · cases h
-    | _ => simp [Atom.ren, Pat.ren, Prog.armLet] at h
+    simp only [Atom.ren, Prog.armLet, armShape_ren, names_ren_pat, List.all_map] at h
+    split at h
+    · rename_i hc; cases h
+      simp only [Bool.and_eq_true, Bool.not_eq_true', List.all_eq_true, Function.comp_apply] at hc
+      obtain ⟨⟨hs, hall⟩, hy⟩ := hc
+      refine ⟨y, ?_, rfl⟩
+      simp only [Prog.armLet]
+      rw [if_pos]
+      simp only [Bool.and_eq_true, Bool.not_eq_true', List.all_eq_true]
+      exact ⟨⟨hs, fun x hx => by simpa using hnn x (by simpa using hall x hx)⟩, hnn y (by simpa using hy)⟩
+    · cases h
 
 theorem armLet_ren (a : Atom) (q : Pat) :
-    (p.armLet (Atom.ren p ρ a) (Pat.ren p ρ q)).toList ⊆ (p.armLet a q).toList.map (rn2 p ρ) := by
-  intro xy hm
+    p.armPairs (Atom.ren p ρ a) (Pat.ren p ρ q) ⊆ (p.armPairs a q).map (rn2 p ρ) := by
   cases e : p.armLet (Atom.ren p ρ a) (Pat.ren p ρ q) with
-  | none => rw [e] at hm; cases hm
-  | some xy' =>
-    rw [e] at hm; simp only [Option.toList_some, List.mem_singleton] at hm
-    obtain ⟨x, y, h, h1, h2⟩ := armLet_ren_some e
-    rw [hm, h]; rcases xy' with ⟨x', y'⟩; simp only at h1 h2; simp [rn2, h1, h2]
+  | none => simp [Prog.armPairs, e]
+  | some y' =>
+    obtain ⟨y, h, rfl⟩ := armLet_ren_some e
+    simp only [Prog.armPairs, e, h, names_ren_pat, List.map_map]
+    exact List.Subset.refl _
 
 theorem armLet_ren_eq (hρ : ∀ x, p.nul x = false → p.nul (ρ x) = false) (a : Atom) (q : Pat) :
-    p.armLet (Atom.ren p ρ a) (Pat.ren p ρ q) = (p.armLet a q).map (rn2 p ρ) := by
+    p.armLet (Atom.ren p ρ a) (Pat.ren p ρ q) = (p.armLet a q).map (rn p ρ) := by
   cases e : p.armLet (Atom.ren p ρ a) (Pat.ren p ρ q) with
-  | some xy' =>
-    obtain ⟨x, y, h, h1, h2⟩ := armLet_ren_some e
-    rcases xy' with ⟨x', y'⟩; simp only at h1 h2; subst h1 h2
-    simp [h, rn2]
+  | some y' =>
+    obtain ⟨y, h, rfl⟩ := armLet_ren_some e
+    simp [h]
   | none =>
     cases h : p.armLet a q with
     | none => rfl
-    | some xy =>
-      obtain ⟨x, y⟩ := xy
+    | some y =>
       exfalso
-      have hrn : ∀ z, p.nul z = false → rn p ρ z = ρ z ∧ p.nul (ρ z) = false := fun z hz => by
+      have hrn : ∀ z, p.nul z = false → p.nul (rn p ρ z) = false := fun z hz => by
         simp [rn, hz, hρ z hz]
-      obtain ⟨rfl, hx, hy, hn, hq | ⟨ps, rfl, hu⟩⟩ := armLet_some h
-      · subst hq
-        simp [Atom.ren, Pat.ren, Prog.armLet, (hrn x hx).1, (hrn y hy).1, (hrn x hx).2, (hrn y hy).2] at e
-      · simp only [Atom.ren, Pat.ren] at e
-        rw [armLet_tuple] at e
-        have hu' := unpackPair_ren (p := p) (ρ := ρ) (Pat.armTy (.tuple ps)) (.tuple ps) (.atom (.var y))
-        simp only [Pat.ren, Rhs.ren, Atom.ren] at hu'
-        have ht : (Pat.tuple (Pat.renItems p ρ ps)).armTy = (Pat.tuple ps).armTy := armTy_ren (.tuple ps)
-        have hn' := names_ren_pat (p := p) (ρ := ρ) (.tuple ps)
-        simp only [Pat.ren] at hn'
-        rw [ht, hu', hu] at e
-        simp [rn2, hn', hn, (hrn x hx).1, (hrn y hy).1, (hrn x hx).2, (hrn y hy).2] at e
+      cases a with
+      | lit => simp [Prog.armLet] at h
+      | var y0 =>
+        simp only [Prog.armLet] at h
+        split at h
+        · rename_i hc; cases h
+          simp only [Bool.and_eq_true, Bool.not_eq_true', List.all_eq_true] at hc
+          obtain ⟨⟨hs, hall⟩, hy⟩ := hc
+          simp only [Atom.ren, Prog.armLet, armShape_ren, names_ren_pat, List.all_map] at e
+          split at e
+          · cases e
+          · rename_i hc'
+            apply hc'
+            simp only [Bool.and_eq_true, Bool.not_eq_true', List.all_eq_true, Function.comp_apply]
+            exact ⟨⟨hs, fun x hx => by simpa using hrn x (by simpa using hall x hx)⟩, by simpa using hrn _ (by simpa using hy)⟩
+        · cases h
 
 -- The views a renamed statement makes are among the statement's, renamed.
 mutual
@@ -798,14 +816,14 @@ theorem vlets_ren_stmt (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x) : ∀ s : Stmt, 
   | .let_ m pat t r => by
     simp only [Stmt.ren, Stmt.vlets, copyPairs_ren hρ, List.map_append]
     refine append_sub ?_ (List.Subset.refl _)
-    have hu := unpackPair_ren (p := p) (ρ := ρ) t pat r
+    have hu := unpackPairs_ren (p := p) (ρ := ρ) t pat r
     cases pat with
     | bind x =>
       simp only [Pat.ren, letSrcs_ren, List.map_map]
       exact List.Subset.refl _
     | _ =>
       simp only [Pat.ren] at hu ⊢
-      rw [hu]; cases Pat.unpackPair? t _ r <;> simp
+      rw [hu]; exact List.Subset.refl _
   | .if_ c t e => by
     simp only [Stmt.ren, Stmt.vlets, List.map_append]
     exact append_sub (vlets_ren_block hρ t) (vlets_ren_block hρ e)
@@ -1090,14 +1108,14 @@ theorem jpsVmade_srcs (jps : List (String × (List String × Block))) : jpsVmade
 /-- A name of a view `let`: not a nullary variant, not `out`. -/
 def NoOut (p : Prog) (z : String) : Prop := p.nul z = false ∧ z ≠ "out"
 
-/-- The view a clean tuple pattern copies out (`Pat.unpackPair?`, #3806 item 2) and the variable
-it copies it from: distinct, neither `out` nor a nullary variant. -/
-theorem vletOk_unpack (hv : vletOk p pat t r = true) (h : Pat.unpackPair? t pat r = some (x, y)) :
+/-- A view a clean tuple or `Some` pattern copies out (`Pat.unpackPairs`, #3806 item 2) and the
+variable it copies it from: distinct, neither `out` nor a nullary variant. -/
+theorem vletOk_unpack (hv : vletOk p pat t r = true) (h : (x, y) ∈ Pat.unpackPairs t pat r) :
     x ≠ y ∧ NoOut p x ∧ NoOut p y := by
   have key : (x != y && x != "out" && y != "out" && !p.nul x && !p.nul y) = true := by
     cases pat with
-    | bind => simp [Pat.unpackPair?] at h
-    | _ => simpa only [vletOk, h, Option.all_some] using hv
+    | bind => simp at h
+    | _ => simp only [vletOk, List.all_eq_true] at hv; exact hv _ h
   simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, Bool.not_eq_true'] at key
   obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩ := key
   exact ⟨h1, ⟨h4, h2⟩, ⟨h5, h3⟩⟩
@@ -1143,7 +1161,6 @@ theorem vlets_nonnul_stmt : ∀ s : Stmt, Stmt.clean p io s = true → ∀ z ∈
     | _ =>
       simp only at hz
       obtain ⟨xy, hxy, e⟩ := mem_vnames.1 hz
-      rw [Option.mem_toList] at hxy
       obtain ⟨-, h1, h2⟩ := vletOk_unpack hv hxy
       rcases e with rfl | rfl
       · exact h1
@@ -1209,13 +1226,14 @@ theorem vlets_nonnul_arms (a : Atom) : ∀ arms : List (Pat × Block), Stmt.clea
     · have hk := hc.1.1.2
       simp only [Prog.armClean] at hk
       cases h : p.armLet a q with
-      | none => simp [h, vnames] at hz
-      | some xz =>
-        obtain ⟨x, w⟩ := xz
-        simp only [h, armStmt_vletOk h, Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne, ne_eq] at hk
-        simp [h, vnames] at hz
-        have hv := hk.1
-        rcases hz with rfl | rfl
+      | none => simp [h, vnames, Prog.armPairs] at hz
+      | some w =>
+        simp only [h, armStmt_vletOk h, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', bne_iff_ne, ne_eq] at hk
+        obtain ⟨xy, hxy, e⟩ := mem_vnames.1 hz
+        simp only [Prog.armPairs, h, List.mem_map] at hxy
+        obtain ⟨x, hx, rfl⟩ := hxy
+        have hv := hk.1 x hx
+        rcases e with rfl | rfl
         · exact ⟨hv.1.2, hv.1.1.1.2⟩
         · exact ⟨hv.2, hv.1.1.2⟩
     · exact vlets_nonnul_block b hc.1.1.1 z hz
@@ -1774,8 +1792,7 @@ theorem vsumArms_cons (a : Atom) (q : Pat) (b : Block) (rest : List (Pat × Bloc
   simp only [Stmt.vsumArms, Block.vsumB]
   cases h : p.armLet a q with
   | none => simp [Prog.armB, h]
-  | some xy =>
-    obtain ⟨x, y⟩ := xy
+  | some y =>
     simp [Prog.armB, h, blockJps_cons_nonJp (b := b) (s := .let_ false q q.armTy (.atom (.var y))) rfl, Block.vsum,
       Stmt.vsum, armStmt]
 
@@ -1784,8 +1801,7 @@ theorem vsumB_armB_le (hb : (Block.vsum p b).Le (VSum.prod (Block.vlets p b) (Bl
   unfold Block.vsumB; split
   · cases h : p.armLet a q with
     | none => simp only [Prog.armB, h]; exact hb
-    | some xy =>
-      obtain ⟨x, y⟩ := xy
+    | some y =>
       simp only [Prog.armB, h, Block.vsum, Block.vlets, Block.vmade, armStmt, Stmt.vsum]
       exact (VSum.seq_mono (VSum.Le.refl _) hb).trans VSum.prod_seq_le
   · exact VSum.Le.refl _
@@ -1902,12 +1918,6 @@ theorem holdEntry_some (h : holdEntry p st pat r x y = some (k, e)) : k = x ∧ 
   obtain ⟨e0, h1, h2⟩ := Option.map_eq_some_iff.1 h
   cases h2; exact ⟨rfl, h1⟩
 
-theorem unpackPair_var (h : Pat.unpackPair? ty pat (.atom (.var y)) = some (x, y')) : y' = y := by
-  cases pat <;> simp only [Pat.unpackPair?] at h
-  repeat' split at h
-  all_goals (try cases h)
-  rfl
-
 theorem letEntry_some (h : letEntry p st t pat r = some (k, e)) :
     ∃ y, (k, y) ∈ Stmt.vlets p (.let_ m pat t r) ∧
       (e.1 ∈ Stmt.vmade p (.let_ m pat t r) ∨ ∃ e', st.views[y]? = some e' ∧ e'.1 = e.1) := by
@@ -1953,6 +1963,14 @@ theorem letEntry_some (h : letEntry p st t pat r = some (k, e)) :
         refine ⟨y, ?_, .inr ⟨_, he, rfl⟩⟩
         simp only [Stmt.vlets, Rhs.letSrcs, hy]; simp
       · cases h
+    | ctor n fs =>
+      simp only [letEntry] at h
+      split at h
+      · rename_i y hy
+        obtain ⟨rfl, he⟩ := holdEntry_some h
+        refine ⟨y, ?_, .inr ⟨_, he, rfl⟩⟩
+        simp only [Stmt.vlets, Rhs.letSrcs, hy]; simp
+      · cases h
     | _ => simp [letEntry] at h
   | tuple ps =>
     cases r with
@@ -1960,12 +1978,24 @@ theorem letEntry_some (h : letEntry p st t pat r = some (k, e)) :
       cases a with
       | var y =>
         simp only [letEntry] at h
-        split at h
-        · rename_i x y' hu
-          obtain ⟨rfl, he⟩ := holdEntry_some h
-          have := unpackPair_var hu; subst this
-          exact ⟨_, by simp [Stmt.vlets, hu], .inr ⟨_, he, rfl⟩⟩
-        · cases h
+        obtain ⟨⟨x, z⟩, hxz, h⟩ := List.exists_of_findSome?_eq_some h
+        have h' : holdEntry p st _ _ x y = some (k, e) := h
+        obtain ⟨rfl, he⟩ := holdEntry_some h'
+        have := unpackPair_rhs hxz; subst this
+        exact ⟨_, by simp [Stmt.vlets, hxz], .inr ⟨_, he, rfl⟩⟩
+      | _ => simp [letEntry] at h
+    | _ => simp [letEntry] at h
+  | ctor n fs rest =>
+    cases r with
+    | atom a =>
+      cases a with
+      | var y =>
+        simp only [letEntry] at h
+        obtain ⟨⟨x, z⟩, hxz, h⟩ := List.exists_of_findSome?_eq_some h
+        have h' : holdEntry p st _ _ x y = some (k, e) := h
+        obtain ⟨rfl, he⟩ := holdEntry_some h'
+        have := unpackPair_rhs hxz; subst this
+        exact ⟨_, by simp [Stmt.vlets, hxz], .inr ⟨_, he, rfl⟩⟩
       | _ => simp [letEntry] at h
     | _ => simp [letEntry] at h
   | _ => simp [letEntry] at h
@@ -2797,6 +2827,11 @@ theorem letEntry_key (h : letEntry p st t (.bind x) r = some (k, e)) : k = x := 
     split at h
     · exact (holdEntry_some h).1
     · cases h
+  | ctor n fs =>
+    simp only [letEntry] at h
+    split at h
+    · exact (holdEntry_some h).1
+    · cases h
   | _ => simp [letEntry] at h
 
 theorem callEntry_key (h : callEntry (.bind x) r s = some (k, e)) : k = x := by
@@ -2937,7 +2972,7 @@ theorem vs_execStmt_matchArm (h1 : atomValue p a st = .ok v s) (h2 : selectArmQ 
     (h3 : p.armLet a q = none) (_ : ExecBlock p (bindT bs s) b r) (ih : ABlock p (bindT bs s) b r) :
     AStmt p st (.match_ a arms) r :=
   fun hp => FStepR.call_l (VStep.of_ok h1 vk_atomValue) (FStepR.call_l (VStep.of_vk ⟨rfl, rfl⟩)
-    ((ih hp).mono (by simpa only [Stmt.vlets, vlets_armB, h3, Option.toList_none, List.nil_append] using
+    ((ih hp).mono (by simpa only [Stmt.vlets, vlets_armB, Prog.armPairs, h3, List.nil_append] using
       selectArmQ_vlets (a := a) h2) (by
         have h := selectArmQ_vsum (a := a) h2
         rw [show p.armB a q b = b by simp [Prog.armB, h3]] at h

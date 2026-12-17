@@ -483,10 +483,11 @@ def Module.borrowOk (m : Module) : Bool := m.borrowErrors.isEmpty
 
 /-- `f` may copy a view where its rules for views within a frame do not follow the copy.
 `YanCore.Ref` records an entry only at a view `let` (a `let` of a one-view tuple, and one that
-takes it apart, among them), a re-pointed variable and a `match` arm binder (`Prog.armLet`: of the
-whole matched variable, or of its one item a tuple pattern binds, #3806 item 2), and reads every
-other copy of a view (in a tuple taken apart otherwise, an `Option`, a
-record or sum, a part assigned, a join point parameter, a projection, a closure's capture) as the
+takes it apart, and a `Some` of type `Option[StrView]` and one that takes it apart, among them), a
+re-pointed variable and a `match` arm binder (`Prog.armLet`: of the whole matched variable, of its
+one item a tuple pattern binds, or of `Some`'s value, #3806 item 2), and reads every other copy of
+a view (in a tuple taken apart otherwise, an `Option` built or taken apart otherwise, a record or
+another sum, a part assigned, a join point parameter, a projection, a closure's capture) as the
 string it held, while 4.5 has the copy borrow what the view borrows (RFC 0191 D4). That string is
 what a borrow reads while no source of it is written or moved, which is what E402 asks of every
 borrow a copy carries (`Fn.borrowErrors`, through items, patterns, assignments to parts, closures
