@@ -1873,12 +1873,14 @@ theorem evalArgs_uerr : UErr (evalArgs p args) := by
 theorem atoms_uerr : UErr (List.mapM (atomValue p) as) := mapM_loop_uerr (fun _ => atomValue_uerr) as []
 
 /-- A `become` signal passes the frame's `inout` parameters `io` in place: each to an `inout`
-parameter of the callee, with the parameter's current value. -/
+parameter of the callee, with the parameter's current value, and to a parameter a call passes by
+copy (`Param.viewIn`) only one that may hold a view too. -/
 def BecOk (p : Prog) (io : List (Option String)) (K : Prop) (r : Res α) : Prop :=
   ∀ g gargs s, r = .err (.become g gargs) s → K ∧ ∀ g', p.fns[g]? = some g' →
     io.length = gargs.length ∧
     All2 (fun (xa : Option String × Value) (q : Param) => ∀ y, xa.1 = some y →
-      q.conv = .inout ∧ s.env[y]? = some xa.2) (io.zip gargs) g'.params
+      q.conv = .inout ∧ s.env[y]? = some xa.2) (io.zip gargs) g'.params ∧
+    All2 (fun (y : Option String) (q : Param) => q.viewIn p = true → ∃ x, y = some x ∧ p.mv x = true) io g'.params
 
 theorem BecOk.of_err {r : Res α} (h : ∀ g gargs s, r ≠ .err (.become g gargs) s) : BecOk p io K r :=
   fun g gargs s e => (h g gargs s e).elim
@@ -1929,10 +1931,6 @@ theorem TgtFree.of_conv (hf : f.clean p = true)
   · have := hv q k hm
     rw [Fn.clean_inoutMv hf (List.of_mem_zip hm).1 (All2.mem_zip hc hm rfl) e] at this
     cases this
-
-/-- A clean function has no parameter a call passes by copy (until #3134 relaxes `Fn.viewsClean`). -/
-theorem noViewIn_clean {f : Fn} {tgt : List (Option String)} (hf : f.clean p = true) : ∀ q k, (q, some k) ∈ f.params.zip tgt → q.viewIn p = false :=
-  fun _ _ hm => Fn.clean_viewIn hf (List.of_mem_zip hm).1
 
 theorem mem_zip_right : ∀ {as : List α} {bs : List β}, as.length = bs.length → b ∈ bs → ∃ a, (a, b) ∈ as.zip bs
   | [], [], _, h => by simp at h
@@ -1991,6 +1989,37 @@ theorem Call.clean_conv {c : Call} (hc : c.clean p = true) (hv : c.viaVar = fals
   exact All2.imp (fun a q h => by simp only [Bool.and_eq_true] at h; exact h.1)
     (All2.of_zip (f := fun a q => a.convOk q && (a.refCaps.isEmpty || f.keeps q.name)) hlen hconv)
 
+theorem All2.map_of_mem {R : β → γ → Prop} (f : α → β) : ∀ {as : List α} {bs : List γ},
+    as.length = bs.length → (∀ a b, (a, b) ∈ as.zip bs → R (f a) b) → All2 R (as.map f) bs
+  | [], [], _, _ => trivial
+  | a :: as, b :: bs, hl, h =>
+    ⟨h a b (by simp), All2.map_of_mem f (by simpa using hl) fun a' b' hm => h a' b' (List.mem_cons_of_mem _ hm)⟩
+  | [], _ :: _, hl, _ | _ :: _, [], hl, _ => by simp at hl
+
+/-- A `become` passes to a parameter a call passes by copy only a parameter of the frame that may
+hold a view, so not one the frame got a location for: the callee gets no location there. -/
+theorem bec_noView : ∀ (ps : List Param) (ts : List (Option String)) (gps : List Param),
+    All2 (fun (y : Option String) (q : Param) => q.viewIn p = true → ∃ x, y = some x ∧ p.mv x = true)
+      (ps.map fun q => if q.conv == .inout then some q.name else none) gps →
+    (∀ q k, (q, some k) ∈ ps.zip ts → p.mv q.name = false) →
+    ∀ q k, (q, some k) ∈ gps.zip ts → q.viewIn p = false
+  | [], _, [], _, _, _, _, hm => by simp at hm
+  | [], _, _ :: _, h, _, _, _, _ => h.elim
+  | _ :: _, _, [], h, _, _, _, _ => h.elim
+  | _ :: _, [], _ :: _, _, _, _, _, hm => by simp at hm
+  | q0 :: ps, t :: ts, g :: gps, ⟨h1, h2⟩, hf, q, k, hm => by
+    simp only [List.zip_cons_cons, List.mem_cons, Prod.mk.injEq] at hm
+    rcases hm with ⟨rfl, rfl⟩ | hm
+    · cases e : q.viewIn p
+      · rfl
+      · obtain ⟨x, hx, hmx⟩ := h1 e
+        have h0 := hf q0 k (by simp)
+        cases hc : (q0.conv == .inout)
+        · simp [hc] at hx
+        · simp only [hc, ↓reduceIte, Option.some.injEq] at hx
+          subst hx; rw [h0] at hmx; cases hmx
+    · exact bec_noView ps ts gps h2 (fun q' k' hm' => hf q' k' (List.mem_cons_of_mem _ hm')) q k hm
+
 theorem bec_all2 : ∀ (args : List Arg) (vs : List Value) (ps : List Param),
     All2 (fun a v => evArg p a st = .ok v st) args vs → args.all (Arg.clean p) = true →
     All2 (fun a q => a.convOk q = true) args ps →
@@ -2034,7 +2063,9 @@ theorem simpleStmt_bec (s : Stmt) (hc : Stmt.clean p io s = true) (hk : ∀ c, s
       obtain ⟨rfl, hall⟩ := evalArgs_inv he
       simp only [Stmt.clean, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_eq_eq_not, Bool.not_true] at hc
       obtain ⟨⟨⟨hv, hcl⟩, hargs⟩, rfl⟩ := hc
-      exact ⟨by simp [All2.length hall], bec_all2 _ _ _ hall hargs (Call.clean_conv hcl hv hg)⟩
+      exact ⟨by simp [All2.length hall], bec_all2 _ _ _ hall hargs (Call.clean_conv hcl hv hg),
+        All2.map_of_mem _ (Call.clean_fn hcl hv hg).2.2.2.1 fun a q haq hq =>
+          let ⟨x, hx, hm⟩ := Call.clean_viewIn hcl hv hg a q haq hq; ⟨x, hx, hm⟩⟩
     · exact BecOk.of_err fun _ _ _ e => by cases e
   | break_ | continue_ | unreachable => exact BecOk.of_err fun _ _ _ e => by cases e
   | ret | fail => exact BecOk.uerr atomValue_uerr fun _ _ _ => BecOk.of_err fun _ _ _ e => by cases e
@@ -8984,7 +9015,7 @@ theorem sim_afterBody_become (h1 : p.fns[g]? = some g') (_ : YanCore.InvokeLoop 
     subst hsig
     obtain ⟨hr, hF, hV⟩ := hst rfl
     obtain ⟨hK, hbs⟩ := hbec g gargs rfl g gargs st rfl
-    obtain ⟨hl, hb⟩ := hbs g' h1
+    obtain ⟨hl, hb, hvw⟩ := hbs g' h1
     obtain ⟨-, hout⟩ := outsOk_frame hf hconv hr hF
     obtain ⟨hc', hv⟩ := bec_tgt f.params tgt gargs g'.params hconv hout hb
       (hl.symm.trans (by simp [Fn.inouts])) fun k hk => (hF.keyed k hk).mono (Nat.le_of_lt hF.next)
@@ -8993,7 +9024,8 @@ theorem sim_afterBody_become (h1 : p.fns[g]? = some g') (_ : YanCore.InvokeLoop 
     obtain ⟨r', h2, hcr, hrs, hco⟩ := ih tgt G hp (hp.fns g g' h1)
       ⟨hc', hv, hnd, hne, fun k hk => (hr.inv.vclean k hk).mono (Nat.le_succ _), hV.tnone⟩ hF.clean
       (hF.pclean.mono (Nat.le_succ _)) (EntOk.none hF.pclean) (VEntOk.none hr.inv.vclean) ho
-      (TgtFree.of_conv (hp.fns g g' h1) hc' (noViewIn_clean (hp.fns g g' h1)) (hmv.tgts hconv.length)) (EntMv.none hF.pclean)
+      (TgtFree.of_conv (hp.fns g g' h1) hc' (bec_noView f.params tgt g'.params hvw fun q k hm => (hmv q k hm).2)
+        (hmv.tgts hconv.length)) (EntMv.none hF.pclean)
     obtain ⟨h3, h4, h5⟩ := become_end hf hF (hF.noEnt hf hK) hl hb (views_invokeLoop h2 hp (hp.fns g g' h1)).2 hcr hrs hco
     exact ⟨_, .become h1 h2, h3, h4, h5⟩
 

@@ -833,11 +833,15 @@ theorem Fn.clean_views {f : Fn} (hf : f.clean p = true) :
       "out" ∉ vnames (Block.vlets p f.body) := by
   simp only [Fn.clean, Fn.viewsClean, Bool.and_eq_true, List.all_eq_true] at hf
   have hf := hf.1
-  refine ⟨fun z hz => (vlets_nonnul_block _ hf.1.2 z hz).1, fun xy hxy => .inl fun hm => ?_, hf.2.1.1.1.1,
+  refine ⟨fun z hz => (vlets_nonnul_block _ hf.1.2 z hz).1, fun xy hxy => ?_, hf.2.1.1.1.1,
     fun x hx => List.all_eq_true.2 (hf.2.1.1.2 x hx), fun hm => (vlets_nonnul_block _ hf.1.2 _ hm).2 rfl⟩
-  obtain ⟨q, hq, e⟩ := List.mem_map.1 hm
-  have := hf.2.1.1.1.2 xy hxy q hq
-  simp [e] at this
+  by_cases hm : xy.1 ∈ f.params.map (·.name)
+  · obtain ⟨q, hq, e⟩ := List.mem_map.1 hm
+    have := hf.2.1.1.1.2 xy hxy q hq
+    simp only [e, bne_self_eq_false, Bool.false_or] at this
+    simp only [Param.viewIn, Bool.and_eq_true] at this
+    exact .inr (e ▸ this.2)
+  · exact .inl hm
 
 /-- A view a clean function makes is a variable of its own, or a parameter that may hold a view,
 which a call passes by copy. -/
@@ -851,21 +855,15 @@ theorem Fn.clean_borrows {f : Fn} (hf : f.clean p = true) {q : Param} (hq : q �
   simp only [Fn.clean, Fn.viewsClean, Bool.and_eq_true, List.all_eq_true] at hf
   simpa [hv] using hf.1.2.1.2 q hq
 
-/-- A clean function's `inout` parameters hold no view (`Prog.mv`). -/
-theorem Fn.clean_inout {f : Fn} (hf : f.clean p = true) {q : Param} (hq : q ∈ f.params) (hi : q.conv = .inout) :
-    p.mv q.name = false := by
-  simp only [Fn.clean, Fn.viewsClean, Bool.and_eq_true, List.all_eq_true] at hf
-  have h2 := hf.1.2.2 q hq
-  simp only [Bool.and_eq_true] at h2
-  have := h2.1
-  rw [hi, show (Conv.inout != Conv.inout) = false from rfl] at this
-  simpa using this
-
 /-- A clean function's `inout` parameter that may hold a view is one a call passes by copy
 (`Param.viewIn`). -/
 theorem Fn.clean_inoutMv {f : Fn} (hf : f.clean p = true) {q : Param} (hq : q ∈ f.params) (hi : q.conv = .inout)
     (hm : p.mv q.name = true) : q.viewIn p = true := by
-  rw [Fn.clean_inout hf hq hi] at hm; cases hm
+  simp only [Fn.clean, Fn.viewsClean, Bool.and_eq_true, List.all_eq_true] at hf
+  have h2 := hf.1.2.2 q hq
+  have h1 := h2.1
+  rw [hi, hm] at h1
+  simpa [show (Conv.inout != Conv.inout) = false from rfl] using h1
 
 /-- A clean function keeps, but for re-pointing it, each `inout` parameter a call passes by copy
 (`Fn.keepsV`). -/
@@ -876,12 +874,6 @@ theorem Fn.clean_keepsV {f : Fn} (hf : f.clean p = true) {q : Param} (hq : q ∈
   simp only [Bool.and_eq_true] at h2
   have := h2.2
   simpa [hv] using this
-
-/-- A clean function has no `inout` parameter that a call passes by copy (`Param.viewIn`). -/
-theorem Fn.clean_viewIn {f : Fn} (hf : f.clean p = true) {q : Param} (hq : q ∈ f.params) : q.viewIn p = false := by
-  cases hc : q.conv with
-  | inout => simp [Param.viewIn, Fn.clean_inout hf hq hc]
-  | _ => simp only [Param.viewIn, hc]; rfl
 
 theorem copyOut_rview' {srcs : List String} : (copyOut srcs G kz).rview = G.rview := by
   unfold copyOut; split

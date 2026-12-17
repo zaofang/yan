@@ -482,7 +482,7 @@ theorem back_afterBody_become (h1 : p.fns[g]? = some g') (_ : InvokeLoop p tgt g
   obtain rfl := OSigRel.become_eq hsig
   obtain ⟨hr, hF, hV⟩ := hst rfl
   obtain ⟨hK, hbs⟩ := hbec g gargs rfl g gargs st rfl
-  obtain ⟨hl, hb⟩ := hbs g' h1
+  obtain ⟨hl, hb, hvw⟩ := hbs g' h1
   obtain ⟨-, hout⟩ := outsOk_frame hf hconv hr hF
   obtain ⟨hc', hv⟩ := bec_tgt f.params tgt gargs g'.params hconv hout hb
     (hl.symm.trans (by simp [Fn.inouts])) fun k hk => (hF.keyed k hk).mono (Nat.le_of_lt hF.next)
@@ -490,7 +490,8 @@ theorem back_afterBody_become (h1 : p.fns[g]? = some g') (_ : InvokeLoop p tgt g
     rw [hF.pkeep k ((hF.keyed k hk).mono (Nat.le_succ _))]; exact hF.noent k hk
   obtain ⟨r0, h2, hcr, hrs, hco⟩ := ih saved st hp (hp.fns g g' h1) ⟨hc', hv, hnd, hne, fun k hk => (hr.inv.vclean k hk).mono (Nat.le_succ _), hV.tnone⟩ hF.clean
     (hF.pclean.mono (Nat.le_succ _)) (EntOk.none hF.pclean) (VEntOk.none hr.inv.vclean) ho
-    (TgtFree.of_conv (hp.fns g g' h1) hc' (noViewIn_clean (hp.fns g g' h1)) (hmv.tgts hconv.length)) (EntMv.none hF.pclean)
+    (TgtFree.of_conv (hp.fns g g' h1) hc'
+      (bec_noView f.params tgt g'.params hvw fun q k hm => (hmv q k hm).2) (hmv.tgts hconv.length)) (EntMv.none hF.pclean)
   obtain ⟨h3, h4, h5⟩ := become_end hf hF (hF.noEnt hf hK) hl hb (views_invokeLoop ‹InvokeLoop p tgt g' gargs G r› hp (hp.fns g g' h1)).2 hcr hrs hco
   exact ⟨r0, .become h1 h2, h3, h4, h5⟩
 

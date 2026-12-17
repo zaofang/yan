@@ -17,8 +17,8 @@ A direct call passes a variable that may hold a view (`Prog.mv`) to an `inout` p
 type that may too (`Param.viewIn`) by copy-in, copy-out, as `YanCore.Sem` does (`copies`): the
 parameter gets a location of the callee's frame and the variable's entry, and when the call ends
 normally or fails the variable takes the parameter's final value and re-points to its final entry
-(`copyEnd`, #3134). `Fn.viewsClean` still forbids such a parameter, so a clean module passes
-nothing by copy yet.
+(`copyEnd`, #3134). `Prog.mv` marks no such parameter yet, so a clean module passes nothing by
+copy yet.
 
 A `become` passes the frame's `inout` locations on by position, which is the pointer reading only
 for the `become` that `Module.typeOk` accepts: each `inout` argument is the function's own
