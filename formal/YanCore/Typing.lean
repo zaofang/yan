@@ -681,6 +681,12 @@ immutable `let` is never assigned a view, so neither marks its name. -/
 def Prog.mv (p : Prog) (x : String) : Bool :=
   p.fns.fold (fun b _ f => b || (Block.viewVars f.body).any fun y => unkey y == unkey x) false
 
+/-- An `inout` parameter of view type whose name may hold a view (`Prog.mv`): an assignment in
+the frame re-points its entry, so a call that passes it a variable by copy (`YanCore.Ref.copies`)
+passes the variable's entry too (#3134). -/
+def Param.viewIn (p : Prog) (q : Param) : Bool :=
+  q.conv == .inout && q.ty == tyName "StrView" && p.mv q.name
+
 /-- A `match` arm that may copy a view: the arm binds the whole of the variable it matches to one
 name. The reference semantics runs it as a view `let` of type `StrView` of that variable followed
 by the arm's body (`Prog.armB`), so where the variable is a view the binder shares its entry (4.5,
@@ -796,14 +802,47 @@ copies (`Rhs.copySrcs`). -/
 def Rhs.letSrcs (p : Prog) (ty : Ty) (r : Rhs) : List String :=
   Rhs.viewSrcs p r ++ Rhs.copySrcs ty r
 
+/-- The variables a direct call of `f` passes by copy-in, copy-out (`YanCore.Ref.copies`): one that
+may hold a view (`Prog.mv`) passed to an `inout` parameter that may too (`Param.viewIn`). -/
+def Call.copyKeys (p : Prog) (f : Fn) (c : Call) : List String :=
+  (f.params.zip c.args).filterMap fun
+    | (q, .val .inout (.var w)) => if q.viewIn p && p.mv w then some w else none
+    | _ => none
+
+/-- The variables whose entries, or which, a direct call of `f` records at its parameters
+(`YanCore.Ref.viewBinds`): passed to a `let` parameter of view type, to a `let` parameter of type
+`Str` in the `from` clause, or by copy. -/
+def Call.entSrcs (p : Prog) (f : Fn) (c : Call) : List String :=
+  (f.params.zip c.args).filterMap fun
+    | (q, .val _ (.var x)) => if q.viewLet || f.strFrom q || q.viewIn p && p.mv x then some x else none
+    | _ => none
+
+/-- A direct call re-points each variable it passes by copy (`Call.copyKeys`): when the call ends,
+the variable takes its parameter's final value and an entry the call recorded, or none
+(`YanCore.Ref.copyEnd`). So it is a view of each variable the call records an entry of, itself
+included (#3134). -/
+def Rhs.copyPairs (p : Prog) : Rhs → List (String × String)
+  | .call c | .prop c | .try_ c =>
+    if c.viaVar then [] else
+    match p.fns[c.callee]? with
+    | some f => (c.copyKeys p f).flatMap fun w => (c.entSrcs p f).map (w, ·)
+    | none => []
+  | _ => []
+
+/-- `r` writes `x` only by a copy it re-points (`Rhs.copyPairs`), if at all. -/
+def Rhs.noWriteC (p : Prog) (x : String) (r : Rhs) : Bool :=
+  Rhs.noWrite x r || (Rhs.copyPairs p r).any (·.1 == x)
+
 mutual
 /-- No statement writes `x`, but an assignment may write `x` whole where `x` may hold a view
 (`Prog.mv`) to a view of a variable: such an assignment re-points the entry of `x` in `YanCore.Ref` (#3562 step 4b), so a
 view `x` may be assigned while it has an entry. A loop body makes views only by such assignments
 (`Block.loopOk`); a parallel block's branches are read as blocks (#3701 item 2). -/
 def Stmt.noWriteK (p : Prog) (x : String) : Stmt → Bool
+  | .let_ _ pat _ r => !(Pat.names pat).contains x && Rhs.noWriteC p x r
   | .assign pl r => (pl.root != x || (pl.path.isEmpty && p.mv x && !(Rhs.letSrcs p (tyName "StrView") r).isEmpty)) &&
-      Rhs.noWrite x r
+      Rhs.noWriteC p x r
+  | .assert r | .rhs r => Rhs.noWriteC p x r
   | .if_ _ t e => Block.noWriteK p x t && Block.noWriteK p x e
   | .match_ _ arms => Stmt.noWriteKArms p x arms
   | .loop _ b => Block.noWriteK p x b
@@ -833,8 +872,10 @@ mutual
 /-- The views a statement makes, nested blocks included: each view variable with each variable
 it views. -/
 def Stmt.vlets (p : Prog) : Stmt → List (String × String)
-  | .let_ _ (.bind x) ty r => (Rhs.letSrcs p ty r).map (x, ·)
-  | .assign pl r => if pl.path.isEmpty && p.mv pl.root then (Rhs.letSrcs p (tyName "StrView") r).map (pl.root, ·) else []
+  | .let_ _ pat ty r => (match pat with | .bind x => (Rhs.letSrcs p ty r).map (x, ·) | _ => []) ++ Rhs.copyPairs p r
+  | .assign pl r => (if pl.path.isEmpty && p.mv pl.root then (Rhs.letSrcs p (tyName "StrView") r).map (pl.root, ·) else []) ++
+      Rhs.copyPairs p r
+  | .assert r | .rhs r => Rhs.copyPairs p r
   | .if_ _ t e => Block.vlets p t ++ Block.vlets p e
   | .match_ a arms => Stmt.vletsArms p a arms
   | .loop _ b => Block.vlets p b
@@ -939,6 +980,7 @@ def Stmt.vcar (p : Prog) (C : List String) (s : Stmt) : List String :=
 /-- The view an assignment re-points (`Ref.repoint`): its old entry is gone. -/
 def Stmt.rpk (p : Prog) : Stmt → List String
   | .assign pl r => vkeys (Stmt.vlets p (.assign pl r))
+  | .let_ _ _ _ r | .assert r | .rhs r => vkeys (Rhs.copyPairs p r)
   | _ => []
 
 /-- A group of views past a statement: a view it re-points leaves the group, and a view it makes
@@ -1142,6 +1184,7 @@ def Call.clean (p : Prog) (c : Call) : Bool :=
   else
     c.args.all (Arg.cleanRef p) && exclusiveArgs c.args && exclusiveCaps c.args &&
     (c.args.flatMap Arg.writes).all (!p.mv ·) &&
+    (Rhs.copyPairs p (.call c)).all (fun (w, x) => w != "out" && x != "out" && !p.nul w && !p.nul x) &&
     match p.fns[c.callee]? with
     | some f => c.args.length == f.params.length && (c.args.zip f.params).all fun (a, q) =>
         a.convOk q && (a.refCaps.isEmpty || f.keeps q.name && !p.mv q.name)

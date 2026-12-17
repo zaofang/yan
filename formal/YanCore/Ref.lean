@@ -150,12 +150,6 @@ end
 
 end
 
-/-- An `inout` parameter of view type whose name may hold a view (`Prog.mv`): an assignment in
-the frame re-points its entry, so a call that passes it a variable by copy (`copies`) passes the
-variable's entry too (#3134). -/
-def _root_.YanCore.Param.viewIn (p : Prog) (q : Param) : Bool :=
-  q.conv == .inout && q.ty == tyName "StrView" && p.mv q.name
-
 /-- The locations a frame's `inout` parameters stand for, by position: the caller's arguments, but
 one that may hold a view (`Prog.mv`) passed to a parameter that may too (`Param.viewIn`), which the
 call passes by copy (`copies`, #3134). -/
@@ -170,7 +164,7 @@ too (`Param.viewIn`). A pointer to it would let an assignment in the frame write
 re-pointing its entry (#3134). -/
 def copies (p : Prog) (n : Nat) (c : Call) (f : Fn) : List (String × String) :=
   (f.params.zip c.args).filterMap fun
-    | (q, .val _ (.var k)) => if q.viewIn p && p.mv k then some (k, key n q.name) else none
+    | (q, .val .inout (.var k)) => if q.viewIn p && p.mv k then some (k, key n q.name) else none
     | _ => none
 
 /-- Frame `n` of `f` with `inout` locations `tgt`: each name to its location. -/
