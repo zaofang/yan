@@ -204,6 +204,10 @@ record Counter { count: i64 }
 
 record Tally { count: i64, name: StrView }
 
+record Nest { inner: Held, n: i64 }
+
+record Twin { a: StrView, b: StrView }
+
 fn tally(let counter: Counter, let v: StrView) -> Tally from v {
     var h: Tally = Tally { count: 0, name: v }
     h.count = counter.count
@@ -1473,6 +1477,105 @@ let u: StrView = h.value
 show(cap io, let u)
 t = "bye"
 std.io.print(cap io, let t)""",
+    ),
+    # An assignment to the only field of a record that may carry a view replaces what the record
+    # carried, as `yan check` reads it: the old loan ends there (`Stmt.strong`, #3806 item 1). One
+    # in a branch, or to one of two view fields, keeps the old loan beside the new.
+    (
+        "part_assign_sole_view_field_replaced",
+        False,
+        """var t: Str = "hello"
+let v0: StrView = std.text.view(let t)
+var h: Held = Held { value: v0 }
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+h.value = w
+t = "bye"
+let u: StrView = h.value
+show(cap io, let u)""",
+    ),
+    (
+        "part_assign_view_field_beside_scalar_replaced",
+        False,
+        """var t: Str = "hello"
+let v0: StrView = std.text.view(let t)
+var h: Tally = Tally { count: 1, name: v0 }
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+h.name = w
+t = "bye"
+let u: StrView = h.name
+show(cap io, let u)""",
+    ),
+    (
+        "part_assign_nested_sole_view_field_replaced",
+        False,
+        """var t: Str = "hello"
+let v0: StrView = std.text.view(let t)
+let i0: Held = Held { value: v0 }
+var h: Nest = Nest { inner: i0, n: 1 }
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+h.inner.value = w
+t = "bye"
+let i: Held = h.inner
+let u: StrView = i.value
+show(cap io, let u)""",
+    ),
+    (
+        "part_assign_sole_record_field_replaced",
+        False,
+        """var t: Str = "hello"
+let v0: StrView = std.text.view(let t)
+let i0: Held = Held { value: v0 }
+var h: Nest = Nest { inner: i0, n: 1 }
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+let i1: Held = Held { value: w }
+h.inner = i1
+t = "bye"
+let i: Held = h.inner
+let u: StrView = i.value
+show(cap io, let u)""",
+    ),
+    (
+        "part_assign_sole_view_field_in_branch",
+        True,
+        """var t: Str = "hello"
+let v0: StrView = std.text.view(let t)
+var h: Held = Held { value: v0 }
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+let c: bool = ge_i64(let 1, let 0)
+if c { h.value = w }
+t = "bye"
+let u: StrView = h.value
+show(cap io, let u)""",
+    ),
+    (
+        "part_assign_sole_view_field_from_itself",
+        True,
+        """var t: Str = "hello"
+let v0: StrView = std.text.view(let t)
+var h: Held = Held { value: v0 }
+let u0: StrView = h.value
+h.value = std.str_slices.slice_clamped(let u0, let None, let None)
+t = "bye"
+let u: StrView = h.value
+show(cap io, let u)""",
+    ),
+    (
+        "part_assign_one_of_two_view_fields",
+        True,
+        """var t: Str = "hello"
+let v0: StrView = std.text.view(let t)
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+var h: Twin = Twin { a: v0, b: v0 }
+h.a = w
+t = "bye"
+let u: StrView = h.b
+show(cap io, let u)""",
     ),
     # A field of a parameter whose type holds no view, assigned to a part, adds no source to the
     # whole (`Rhs.partCarries`, #3562).
