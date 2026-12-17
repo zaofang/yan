@@ -198,6 +198,16 @@ mod selftest {
         }
     }
 
+    /// A field's own-line and trailing comments stay on the field, and a comment after the last
+    /// field stays in the class (#3786).
+    #[test]
+    fn fmt_keeps_field_comments_in_the_class() {
+        let src = "@wire(name=\"slug\")\nclass Row:\n    \"\"\"Doc.\"\"\"\n    id: int  # key\n\n    #: display label\n    label: str = \"x\"\n    # note\n\ndef f() -> int:\n    return 1\n";
+        let (text, d) = format("t.yag", src);
+        assert!(d.iter().all(|d| d.severity != Severity::Error));
+        assert_eq!(text.as_deref(), Some(src));
+    }
+
     /// An unclosed bracket stops lexing; the items before the one holding it are formatted and
     /// the rest is kept as written (18.5).
     #[test]
