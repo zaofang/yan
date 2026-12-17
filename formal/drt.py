@@ -208,6 +208,13 @@ fn tally(let counter: Counter, let v: StrView) -> Tally from v {
     ret h
 }
 
+fn tally_named(let other: StrView, let v: StrView) -> Tally from v {
+    let counter: Tally = Tally { count: 3, name: other }
+    var h: Tally = Tally { count: 0, name: v }
+    h.count = counter.count
+    ret h
+}
+
 fn adder(let s: StrView) -> Fn(let i64) -> i64 from s {
     let f: Fn(let i64) -> i64 = fn [let s](let i: i64) -> i64 {
         let n: i64 = std.str_slices.char_count(let s)
@@ -1464,6 +1471,17 @@ let c: Counter = Counter { count: 3 }
 let h: Tally = tally(let c, let v)
 let u: StrView = h.name
 show(cap io, let u)
+let n: i64 = h.count
+say(cap io, let n)""",
+    ),
+    (
+        "part_assign_scalar_of_view_record",
+        False,
+        """let t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let o: Str = "other"
+let w: StrView = std.text.view(let o)
+let h: Tally = tally_named(let w, let v)
 let n: i64 = h.count
 say(cap io, let n)""",
     ),

@@ -184,12 +184,16 @@ def srcsStep (bs : List (String × Rhs)) (m : List (String × List String)) : Li
 
 /-- A right-hand side assigned to a part of a variable may carry a view: a variable whose type,
 read through the module's records and sums, holds a view or a closure, a copy, move or projection
-of one, a call that may return one, or a value made of parts, whose items `rhsSrcs` reads by
-type. A literal, a variable or a part of one whose type holds neither, or a call of a function that
+whose own type holds one (a part of unknown type counts), a call that may return one, or a value
+made of parts, whose items `rhsSrcs` reads by type. A literal, a variable or a part of one whose type holds neither, or a call of a function that
 returns nothing that carries a view, adds no source to the whole. -/
 def Rhs.partCarries : Rhs → Bool
-  | .atom (.var y) | .copy ⟨y, _⟩ | .move ⟨y, _⟩ | .proj ⟨y, _⟩ =>
+  | .atom (.var y) | .copy ⟨y, []⟩ | .move ⟨y, []⟩ | .proj ⟨y, []⟩ =>
     (Γ.lookup y).any fun t => S.holds t || S.holdsFn t
+  | .copy ⟨y, ps⟩ | .move ⟨y, ps⟩ | .proj ⟨y, ps⟩ =>
+    match (Γ.lookup y).bind ((f.ctx ⟨fns, {}⟩ S Γ).pathTy · ps) with
+    | some t => S.holds t || S.holdsFn t
+    | none => true
   | .atom _ => false
   | .call c | .prop c | .try_ c =>
     c.viaVar || c.callee == "std.text.view" || c.callee == "std.str_slices.slice_clamped" ||
@@ -201,7 +205,7 @@ it writes: the whole holds what the part does as well as what it held, one set o
 whole (RFC 0174 D6). -/
 def Fn.partBinds : List (String × Rhs) :=
   (blockStmts f.body).filterMap fun
-    | .assign ⟨x, _ :: _⟩ r => if Rhs.partCarries fns Γ S r then some (x, r) else none
+    | .assign ⟨x, _ :: _⟩ r => if Rhs.partCarries fns f Γ S r then some (x, r) else none
     | _ => none
 
 /-- What each bound variable of `f` borrows: the least solution of its bindings, assignments to
