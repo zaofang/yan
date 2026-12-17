@@ -1,7 +1,8 @@
 -- spec: 4.1
 -- rows: R1478
--- note: a Core argument passed `inout` to a parameter that is not `inout` is refused (#3822)
--- expect: E405 at 14:14
+-- note: a Core argument passed `inout` to a parameter that is not `inout` is refused, a scalar op's too (#3822)
+-- expect: E405 at 15:14
+-- expect: E405 at 16:25
 
 module conf.core_inout_to_let
 
@@ -12,5 +13,6 @@ fn read(let x: i64) -> i64 {
 fn main(cap io: Io) -> Unit {
     var a: i64 = 0
     _ = read(inout a)
+    _ = add_checked_i64(inout a, let 1)
     ret ()
 }

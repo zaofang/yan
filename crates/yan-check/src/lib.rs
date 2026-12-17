@@ -2722,11 +2722,16 @@ impl<'g, 'm> Cx<'g, 'm> {
             // out of the call's arguments.
             let receiver = yan_std::registry::entry(id).capability.is_some()
                 && !matches!(c.args.first(), Some(Arg::Cap(..)));
-            let params: Vec<_> = yan_std::registry::param_inout(id)
-                .into_iter()
-                .skip(usize::from(receiver))
-                .map(|(n, inout)| Some((format!("parameter `{n}`"), inout)))
-                .collect();
+            let params: Vec<_> = match yan_std::registry::param_inout(id) {
+                Some(ps) => ps
+                    .into_iter()
+                    .skip(usize::from(receiver))
+                    .map(|(n, inout)| Some((format!("parameter `{n}`"), inout)))
+                    .collect(),
+                None => (1..=c.args.len())
+                    .map(|k| Some((format!("parameter {k}"), false)))
+                    .collect(),
+            };
             self.conventions(c, params);
         }
         if let Some(entry) = yan_std::registry::id(&name).map(yan_std::registry::entry)
