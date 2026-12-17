@@ -90,10 +90,11 @@ def SyncAt (G : St) (k : String) : Prop :=
     ∀ (i : Nat) (l : String), ls[i]? = some (some l) → G.env[l]? = cv[i]?
 
 /-- The variable at `k`, where `k` has a view entry, holds the chars the entry covers of its
-source's current value, which is a string. -/
+source's current value, which is a string: as its only string item (`Value.strItem`), the view
+itself or the view item of a one-view tuple (#3806 item 2). -/
 def VSyncAt (G : St) (k : String) : Prop :=
   ∀ e : String × Nat × Nat, G.views[k]? = some e → ∃ s, G.env[e.1]? = some (.str s) ∧ e.2.1 ≤ e.2.2 ∧
-    e.2.2 ≤ s.length ∧ G.env[k]? = some (.str (sub s e.2.1 e.2.2))
+    e.2.2 ≤ s.length ∧ (G.env[k]?).bind Value.strItem = some (sub s e.2.1 e.2.2)
 
 /-- A location the frame can neither name nor write: of a frame started before the store's next
 one, and no variable's location or capture location of a variable's entry. The source of a view
@@ -119,7 +120,7 @@ structure Inv (p : Prog) (L : String → Prop) (ρ : String → String) (G : St)
   pinj : ∀ x y z, p.nul x = false → p.nul y = false → PtrAt G (ρ x) z → PtrAt G (ρ y) z → x = y
   pnodup : ∀ x g ls, p.nul x = false → G.ptrs[ρ x]? = some (g, ls) → (ls.filterMap id).Nodup
   vclean : ∀ k, (G.views[k]?).isSome → Keyed k G.next
-  vstr : ∀ x, p.nul x = false → (G.views[ρ x]?).isSome → ∃ s, G.env[ρ x]? = some (.str s)
+  vstr : ∀ x, p.nul x = false → (G.views[ρ x]?).isSome → ∃ s, (G.env[ρ x]?).bind Value.strItem = some s
   vsync : ∀ x, p.nul x = false → L x → VSyncAt G (ρ x)
   vfor : ∀ x e, p.nul x = false → G.views[ρ x]? = some e → Foreign p ρ G e.1 → VSyncAt G (ρ x)
   vlive : ∀ x e, p.nul x = false → L x → G.views[ρ x]? = some e → Live G (ρ x) e
@@ -507,7 +508,7 @@ theorem VSyncAt.insert (hs : VSyncAt G (ρ y)) (hx : G.views[ρ x]? = none)
   refine ⟨s, ?_, h2, h3, ?_⟩
   · show (G.env.insert (ρ x) v)[e.1]? = _
     rw [getElem?_insert_env, if_neg (fun e' => hsrc e he e'.symm)]; exact h1
-  · show (G.env.insert (ρ x) v)[ρ y]? = _
+  · show ((G.env.insert (ρ x) v)[ρ y]?).bind Value.strItem = _
     rw [getElem?_insert_env, if_neg (fun e' => by rw [← e', hx] at he; cases he)]; exact h4
 
 theorem Inv.insert (h : Inv p L ρ G) (hx : p.nul x = false) (hv : FreeV p L ρ G x)
@@ -533,7 +534,7 @@ theorem Inv.insert (h : Inv p L ρ G) (hx : p.nul x = false) (hv : FreeV p L ρ 
   pnodup := h.pnodup
   vclean := h.vclean
   vstr y hy hv' := by
-    show ∃ s, (G.env.insert (ρ x) v)[ρ y]? = _
+    show ∃ s, ((G.env.insert (ρ x) v)[ρ y]?).bind Value.strItem = _
     rw [getElem?_insert_env, if_neg (fun e' => by rw [← e', hv.1] at hv'; cases hv')]; exact h.vstr y hy hv'
   vsync y hy hl := VSyncAt.insert (h.vsync y hy hl) hv.1 fun e he => hv.2 y e hy hl he
   vfor y e hy he hF := VSyncAt.insert (h.vfor y e hy he hF) hv.1 fun e' he' => by
@@ -571,7 +572,7 @@ which `x` holds; the source is not `x`, and no view still to be read points at `
 entry and the others stay live. -/
 theorem Inv.stamp (h : Inv p L ρ G) (hx : p.nul x = false) (hy : (∃ y, p.nul y = false ∧ e.1 = ρ y) ∨ Foreign p ρ G e.1)
     (hs : G.env[e.1]? = some (.str s)) (hlo : e.2.1 ≤ e.2.2) (hhi : e.2.2 ≤ s.length)
-    (hv : G.env[ρ x]? = some (.str (sub s e.2.1 e.2.2))) (hne : e.1 ≠ ρ x)
+    (hv : (G.env[ρ x]?).bind Value.strItem = some (sub s e.2.1 e.2.2)) (hne : e.1 ≠ ρ x)
     (hF : ∀ w e', p.nul w = false → L w → G.views[ρ w]? = some e' → e'.1 ≠ ρ x) :
     Inv p L ρ (Ref.stamp (ρ x) e G) where
   range := h.range
@@ -736,7 +737,7 @@ value is the chars the entry covers of its source. -/
 def CopySrc (p : Prog) (ρ : String → String) (srcs : List String) (G : St) (k z : String) (v : Value) : Prop :=
   ∀ e, G.views[z]? = some e → srcs.contains e.1 = true → e.1 ≠ k →
     ((∃ y, p.nul y = false ∧ e.1 = ρ y) ∨ Foreign p ρ G e.1) ∧
-    ∃ s, G.env[e.1]? = some (.str s) ∧ e.2.1 ≤ e.2.2 ∧ e.2.2 ≤ s.length ∧ v = .str (sub s e.2.1 e.2.2)
+    ∃ s, G.env[e.1]? = some (.str s) ∧ e.2.1 ≤ e.2.2 ∧ e.2.2 ≤ s.length ∧ v.strItem = some (sub s e.2.1 e.2.2)
 
 theorem copyOut_none {srcs : List String} (h : G.env[z]? = none) : copyOut srcs G (k, z) = G := by
   simp [copyOut, h]
@@ -786,11 +787,11 @@ theorem Inv.copyOut {srcs : List String} (h : Inv p L ρ G) (hw : p.nul w = fals
     split
     · rename_i hc
       simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hc
-      obtain ⟨hy, s, hs, hlo, hhi, rfl⟩ := he e hze hc.1 hc.2
+      obtain ⟨hy, s, hs, hlo, hhi, hv⟩ := he e hze hc.1 hc.2
       refine ⟨h3.stamp hw (hy.imp id hm3.foreign) ?_ hlo hhi ?_ hc.2 fun y e' hy hl he' => ?_,
         hm3.stamp ⟨w, hw, rfl⟩⟩
       · rw [copyMid_env, if_neg (Ne.symm hc.2)]; exact hs
-      · rw [copyMid_env, if_pos rfl]
+      · rw [copyMid_env, if_pos rfl]; exact hv
       · exact hF y e' hy hl (views_erase he')
     · exact ⟨h3, hm3⟩
   · exact ⟨h3, hm3⟩
@@ -1759,21 +1760,25 @@ theorem viewArg_eq (hp : Good p) (hi : Inv p L ρ G) (a : Arg) (hL : ∀ y ∈ A
   | val k a =>
     cases a with
     | var x =>
-      simp only [Arg.ren, Atom.ren, viewArg]
-      cases hv : G.views[rn p ρ x]? with
-      | none => rfl
-      | some e =>
-        obtain ⟨src, lo, hi'⟩ := e
-        cases hx : p.nul x
-        · rw [rn_of hx] at hv
-          simp only [Arg.ren, Atom.ren, evArg, rn_of hx] at he
-          obtain ⟨s, h1, -, -, h4⟩ := hi.vsync x hx (hL x (by simp [Arg.names, Arg.var?])) _ hv
-          simp only at h1
-          simp only [h1]
-          have := atomValue_var_inv he (hi.nnul hp hx)
-          rw [h4] at this; cases this; rfl
-        · rw [rn_nul hx] at hv
-          have := (hi.vclean x (by rw [hv]; rfl)).nul hp; rw [hx] at this; cases this
+      simp only [Arg.ren, Atom.ren]
+      cases v with
+      | str t =>
+        simp only [viewArg]
+        cases hv : G.views[rn p ρ x]? with
+        | none => rfl
+        | some e =>
+          obtain ⟨src, lo, hi'⟩ := e
+          cases hx : p.nul x
+          · rw [rn_of hx] at hv
+            simp only [Arg.ren, Atom.ren, evArg, rn_of hx] at he
+            obtain ⟨s, h1, -, -, h4⟩ := hi.vsync x hx (hL x (by simp [Arg.names, Arg.var?])) _ hv
+            simp only at h1
+            simp only [h1]
+            have := atomValue_var_inv he (hi.nnul hp hx)
+            rw [this] at h4; simp only [Option.bind_some, Value.strItem, Option.some.injEq] at h4; rw [h4]
+          · rw [rn_nul hx] at hv
+            have := (hi.vclean x (by rw [hv]; rfl)).nul hp; rw [hx] at this; cases this
+      | _ => rfl
     | _ => rfl
   | cap n => rfl
   | clos f caps => rfl
@@ -1835,12 +1840,13 @@ theorem callFn_str (h : CallFn p G c r) (hv : c.viaVar = false) (hn : strName c.
 
 /-- What a view of `z` covers, from a store where `z`'s view is in sync. -/
 theorem viewOf_sync (hz : VSyncAt G z) (h : viewOf G z = some e) :
-    ∃ s, G.env[e.1]? = some (.str s) ∧ e.2.1 ≤ e.2.2 ∧ e.2.2 ≤ s.length ∧ G.env[z]? = some (.str (sub s e.2.1 e.2.2)) := by
+    ∃ s, G.env[e.1]? = some (.str s) ∧ e.2.1 ≤ e.2.2 ∧ e.2.2 ≤ s.length ∧
+      (G.env[z]?).bind Value.strItem = some (sub s e.2.1 e.2.2) := by
   unfold viewOf at h
   split at h
   · cases h; exact hz _ (by assumption)
   · split at h
-    · cases h; rename_i s hs; exact ⟨s, hs, Nat.zero_le _, Nat.le_refl _, by rw [sub_all]; exact hs⟩
+    · cases h; rename_i s hs; exact ⟨s, hs, Nat.zero_le _, Nat.le_refl _, by rw [sub_all, hs]; rfl⟩
     · cases h
 
 /-- A view `let`'s right-hand side, run by the reference semantics from a store where its source's
@@ -1896,10 +1902,14 @@ theorem view_val {c : Call} (hs : (Rhs.call c).viewSrc? = some z) (hz : p.nul z 
       rcases vs with _ | ⟨v0, vs⟩ <;> simp only [All2, and_false] at hall
       obtain ⟨h0, -⟩ := hall
       have h0' := atomValue_var_inv h0 hz
-      rw [h4] at h0'; cases h0'
-      cases vs with
-      | nil => cases hr; exact ⟨rfl, s, h1, h2, h3, rfl⟩
-      | cons => simp [unsupported] at hr
+      rw [h0'] at h4
+      cases v0 with
+      | str t =>
+        simp only [Option.bind_some, Value.strItem, Option.some.injEq] at h4; subst h4
+        cases vs with
+        | nil => cases hr; exact ⟨rfl, s, h1, h2, h3, rfl⟩
+        | cons => simp [unsupported] at hr
+      | _ => simp [unsupported] at hr
     · rw [hn] at hr hE
       simp only [show ("std.str_slices.slice_clamped" == "std.text.view") = false from rfl, Bool.false_eq_true,
         ↓reduceIte] at hE
@@ -1921,7 +1931,12 @@ theorem view_val {c : Call} (hs : (Rhs.call c).viewSrc? = some z) (hz : p.nul z 
           obtain ⟨s, h1, h2, h3, h4⟩ := viewOf_sync hsync hvw
           simp only at h1 h2 h3 h4
           have h0' := atomValue_var_inv h0 hz
-          rw [h4] at h0'; cases h0'
+          rw [h0'] at h4
+          have hv0 : v0 = .str (sub s lo hi) := by
+            cases v0 with
+            | str t => simp only [Option.bind_some, Value.strItem, Option.some.injEq] at h4; rw [h4]
+            | _ => simp [unsupported] at hr
+          subst hv0
           simp only [hoa, hob] at hr
           cases hr
           obtain ⟨c1, c2⟩ := clampR_le (hi - lo) a' b'
@@ -3196,7 +3211,7 @@ entries, so the callee can neither name nor write it. -/
 structure VEntOk (p : Prog) (f : Fn) (args : List Value) (tgt : List (Option String)) (G : St) : Prop where
   ent : ∀ y e, G.views[key G.next y]? = some e → ∃ (j : Nat) (q : Param), f.params[j]? = some q ∧ q.name = y ∧
     (f.borrows q = true ∨ q.viewIn p = true) ∧ tgt[j]? = some none ∧ ∃ s, G.env[e.1]? = some (.str s) ∧ e.2.1 ≤ e.2.2 ∧
-      e.2.2 ≤ s.length ∧ args[j]? = some (.str (sub s e.2.1 e.2.2))
+      e.2.2 ≤ s.length ∧ (args[j]?).bind Value.strItem = some (sub s e.2.1 e.2.2)
   src : ∀ y e, G.views[key G.next y]? = some e → Keyed e.1 G.next ∧ some e.1 ∉ tgt ∧
     ∀ y', ¬PtrAt G (key G.next y') e.1
   live : ∀ y e, G.views[key G.next y]? = some e → Live G (key G.next y) e
@@ -3512,7 +3527,7 @@ started before frame `n` and no target: its source holds a string, and `v` is th
 covers of it. -/
 def RSync (n : Nat) (tgt : List (Option String)) (v : Value) (G : St) : Prop :=
   ∀ e : String × Nat × Nat, G.rview = some e → Keyed e.1 n → some e.1 ∉ tgt →
-    ∃ s, G.env[e.1]? = some (.str s) ∧ e.2.1 ≤ e.2.2 ∧ e.2.2 ≤ s.length ∧ v = .str (sub s e.2.1 e.2.2)
+    ∃ s, G.env[e.1]? = some (.str s) ∧ e.2.1 ≤ e.2.2 ∧ e.2.2 ≤ s.length ∧ v.strItem = some (sub s e.2.1 e.2.2)
 
 /-- A call of frame `n` with targets `tgt` that ends normally hands back an entry in sync (`RSync`). -/
 def RetSync (n : Nat) (tgt : List (Option String)) (r : Res Value) : Prop :=
@@ -3522,7 +3537,7 @@ def RetSync (n : Nat) (tgt : List (Option String)) (r : Res Value) : Prop :=
 is the chars the entry covers of it. -/
 def RetOk (r : Res Value) : Prop :=
   ∀ v G' (e : String × Nat × Nat), r = .ok v G' → G'.rview = some e →
-    ∃ s, G'.env[e.1]? = some (.str s) ∧ e.2.1 ≤ e.2.2 ∧ e.2.2 ≤ s.length ∧ v = .str (sub s e.2.1 e.2.2)
+    ∃ s, G'.env[e.1]? = some (.str s) ∧ e.2.1 ≤ e.2.2 ∧ e.2.2 ≤ s.length ∧ v.strItem = some (sub s e.2.1 e.2.2)
 
 /-- A body that ends with `ret v` in store `G` hands back the entry of a variable that holds `v`. -/
 def RetIn (p : Prog) (ρ : String → String) (sig : Option Sig) (G : St) : Prop :=
@@ -4021,8 +4036,8 @@ theorem call_pre (hp : Good p) (h : Rel p L ρ st G) {c : Call} (hc : c.clean p 
       · simp [ptrTgts, List.getElem?_map, ha, Arg.inoutVar?, hwC]
     rw [hv1]
     have := atomValue_var_inv (show atomValue p (.var w) st = .ok v st from hv2) hw
-    rw [h.env w, rn_of hw, h4] at this
-    rw [Option.some.injEq] at this; rw [this]
+    rw [h.env w, rn_of hw] at this
+    rw [this] at h4; exact h4
   · obtain ⟨j, q, k, w, -, ha, -, hw, hwe⟩ := hvo y e he
     obtain ⟨s, h1, -⟩ := viewOf_sync (h.inv.vsync w hw (hLa _ _ _ ha)) hwe
     refine ⟨h.inv.clean _ (by rw [h1]; rfl), fun hm => ?_, fun y' hpz => ?_⟩
@@ -4346,7 +4361,7 @@ theorem enter_rel (hp : Good p) (hf : f.clean p = true) (ht : TgtOk f args tgt G
     rw [hkey x _ e'] at e'; exact ⟨g, ls, e', hm⟩
   have hsync : ∀ x e, p.nul x = false → (enter f tgt args G).views[frameRen f tgt G.next x]? = some e →
       ∃ s, (enter f tgt args G).env[e.1]? = some (.str s) ∧ e.2.1 ≤ e.2.2 ∧ e.2.2 ≤ s.length ∧
-        (enter f tgt args G).env[frameRen f tgt G.next x]? = some (.str (sub s e.2.1 e.2.2)) :=
+        ((enter f tgt args G).env[frameRen f tgt G.next x]?).bind Value.strItem = some (sub s e.2.1 e.2.2) :=
     fun x e hx he => by
     have he' : G.views[frameRen f tgt G.next x]? = some e := he
     obtain ⟨e1, -⟩ := enter_view ht hve he'
@@ -4648,7 +4663,7 @@ def COuts (p : Prog) (f : Fn) (tgt : List (Option String)) (G0 : St) (outs : Lis
   ∀ (j : Nat) (q : Param), f.params[j]? = some q → q.conv = .inout → tgt[j]? = some none →
     ∃ w, outs[j]? = some (some w) ∧ G.env[key G0.next q.name]? = some w ∧
       ∀ e y e0, G.views[key G0.next q.name]? = some e → G0.views[key G0.next y]? = some e0 → e0.1 = e.1 →
-        ∃ s, G.env[e.1]? = some (.str s) ∧ e.2.1 ≤ e.2.2 ∧ e.2.2 ≤ s.length ∧ w = .str (sub s e.2.1 e.2.2)
+        ∃ s, G.env[e.1]? = some (.str s) ∧ e.2.1 ≤ e.2.2 ∧ e.2.2 ≤ s.length ∧ w.strItem = some (sub s e.2.1 e.2.2)
 
 /-- `COuts` for how a call ends: what it returns, or what a failure carries. -/
 def CopyOuts (p : Prog) (f : Fn) (tgt : List (Option String)) (G0 : St) :
@@ -4679,7 +4694,7 @@ theorem copyOuts_frame (hnd : (f.params.map (·.name)).Nodup) (hnn : ∀ q ∈ f
   have he' : G.views[frameRen f tgt G0.next q.name]? = some e := by rw [hρ]; exact he
   obtain ⟨s', h1, h2, h3, h4⟩ := h.inv.vfor q.name e hn he' (e1 ▸ hfor y e0 he0) e he'
   rw [hρ, hw] at h4
-  exact ⟨s', h1, h2, h3, Option.some.inj h4⟩
+  exact ⟨s', h1, h2, h3, h4⟩
 
 theorem COuts.fail (h : COuts p f tgt G0 outs G) : COuts p f tgt G0 ((outs.map (·.getD .unit)).map some) G :=
   fun j q hq hv ht => by
@@ -6162,7 +6177,7 @@ theorem Step.invEx {ex ts : List (Option String)} {x : String} {v : Value} (h : 
     rw [hv.keep (h.range y hy)] at hy'
     obtain ⟨s, h1⟩ := h.vstr y hy hy'
     refine ⟨s, ?_⟩
-    show (G'.env.insert (ρ x) v)[ρ y]? = _
+    show ((G'.env.insert (ρ x) v)[ρ y]?).bind Value.strItem = _
     rw [getElem?_insert_env, if_neg (fun e' => by rw [← e', hxv.1] at hy'; cases hy'),
       hkeep _ (h.range y hy) (fun hpx => h.pdisj x y (ρ y) hx hy hpx rfl)
         fun x' hx' ex hf => by rw [ex, hf.2.1] at hy'; cases hy']
@@ -6178,7 +6193,7 @@ theorem Step.invEx {ex ts : List (Option String)} {x : String} {v : Value} (h : 
           fun x' hx' ex hf => hf.2.2 y e hy hl he (by rw [e1, ex]), ← e1]
         exact h1
       · rw [hkeep _ hF.1 (hF.2 x hx).2 fun x' hx' ex _ => hF.ne hx' ex]; exact h1
-    · show (G'.env.insert (ρ x) v)[ρ y]? = _
+    · show ((G'.env.insert (ρ x) v)[ρ y]?).bind Value.strItem = _
       rw [getElem?_insert_env, if_neg (fun e' => by rw [← e', hxv.1] at he; cases he),
         hkeep _ (h.range y hy) (fun hpx => h.pdisj x y (ρ y) hx hy hpx rfl)
           fun x' hx' ex hf => by rw [ex, hf.2.1] at he; cases he]
@@ -6195,7 +6210,7 @@ theorem Step.invEx {ex ts : List (Option String)} {x : String} {v : Value} (h : 
     · show (G'.env.insert (ρ x) v)[e.1]? = _
       rw [getElem?_insert_env, if_neg (fun e' => hF0.ne hx e'.symm),
         hkeep _ hF0.1 (hF0.2 x hx).2 fun x' hx' ex _ => hF0.ne hx' ex]; exact h1
-    · show (G'.env.insert (ρ x) v)[ρ y]? = _
+    · show ((G'.env.insert (ρ x) v)[ρ y]?).bind Value.strItem = _
       rw [getElem?_insert_env, if_neg (fun e' => by rw [← e', hxv.1] at he; cases he),
         hkeep _ (h.range y hy) (fun hpx => h.pdisj x y (ρ y) hx hy hpx rfl)
           fun x' hx' ex hf => by rw [ex, hf.2.1] at he; cases he]
@@ -7772,7 +7787,8 @@ theorem vassignOk_nul
 
 /-- The entry a view `let` of `x`, or an assignment that re-points `x`, records once its right-hand
 side ends normally: at `x`'s location, covering chars of its source's string, which are the value
-bound; the source is a variable of the frame or a foreign location, and not `x` (`hns`, or `hke`
+bound, or its only string item where the `let` copies a view into a one-view tuple (#3806 item 2);
+the source is a variable of the frame or a foreign location, and not `x` (`hns`, or `hke`
 where `x` views itself, as a re-point may). The source of a direct call's entry is a variable passed
 in a `from` position or that variable's source, which the frame does not write (`RetOk`). -/
 theorem entry_facts {v : Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL : ∀ y ∈ Rhs.names r, L0 y)
@@ -7785,7 +7801,7 @@ theorem entry_facts {v : Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL : ∀ y
       (callEntry (.bind (rn p ρ x)) (Rhs.ren p ρ r) t')) = some (k, e))
     (hke : x ∈ Rhs.letSrcs p t r → e.1 ≠ k) :
     p.nul x = false ∧ k = ρ x ∧
-      (∃ s0, t'.env[e.1]? = some (.str s0) ∧ e.2.1 ≤ e.2.2 ∧ e.2.2 ≤ s0.length ∧ v = .str (sub s0 e.2.1 e.2.2)) ∧
+      (∃ s0, t'.env[e.1]? = some (.str s0) ∧ e.2.1 ≤ e.2.2 ∧ e.2.2 ≤ s0.length ∧ v.strItem = some (sub s0 e.2.1 e.2.2)) ∧
       ((∃ y, p.nul y = false ∧ e.1 = ρ y) ∨ Foreign p ρ t' e.1) ∧ e.1 ≠ ρ x := by
   cases hl : letEntry p G t (.bind (rn p ρ x)) (Rhs.ren p ρ r) with
   | none =>
@@ -7800,7 +7816,7 @@ theorem entry_facts {v : Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL : ∀ y
         obtain ⟨e0, hrv, he0⟩ := Option.map_eq_some_iff.1 hE
         simp only [Prod.mk.injEq] at he0
         obtain ⟨rfl, rfl⟩ := he0
-        obtain ⟨s0, hs0, hlo, hhi, rfl⟩ := hro c rfl hv _ _ _ rfl hrv
+        obtain ⟨s0, hs0, hlo, hhi, hvs⟩ := hro c rfl hv _ _ _ rfl hrv
         obtain ⟨z0, hz0, hsrc⟩ := evalRhs_rsrc (c := Call.ren p ρ c) hp h1 hv rfl hrv
         have hz0' : z0 ∈ Rhs.viewSrcs p (Rhs.ren p ρ (.call c)) := hz0
         rw [viewSrcs_ren] at hz0'
@@ -7811,7 +7827,7 @@ theorem entry_facts {v : Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL : ∀ y
         obtain ⟨hx, hzn⟩ := hok
         rw [rn_of hx] at hke
         rw [rn_of hzn] at hsrc
-        refine ⟨hx, rn_of hx, ⟨s0, hs0, hlo, hhi, rfl⟩, ?_⟩
+        refine ⟨hx, rn_of hx, ⟨s0, hs0, hlo, hhi, hvs⟩, ?_⟩
         rcases hsrc with ⟨h', -⟩ | ⟨e', h', h''⟩
         · refine ⟨.inl ⟨z, hzn, h'⟩, fun he1 => ?_⟩
           by_cases hxz : z = x
@@ -7895,14 +7911,62 @@ theorem entry_facts {v : Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL : ∀ y
           rw [rn_of hzn] at hev
           have hzv := atomValue_var_inv hev (h.inv.nnul hp hzn)
           obtain ⟨s0, hs0, hlo, hhi, hzs0⟩ := h.inv.vsync z hzn (hL z (by simp [Rhs.names, Atom.names])) e1 hze
-          rw [hzs0] at hzv
-          cases hzv
-          refine ⟨hx, rn_of hx, ⟨s0, hs0, hlo, hhi, rfl⟩, h.inv.vsrc z e1 hzn hze, fun he1 => ?_⟩
+          rw [hzv, Option.bind_some] at hzs0
+          refine ⟨hx, rn_of hx, ⟨s0, hs0, hlo, hhi, hzs0⟩, h.inv.vsrc z e1 hzn hze, fun he1 => ?_⟩
           by_cases hxz : z = x
           · rw [rn_of hx] at hke; exact hke (hxz ▸ hzs) he1
           · exact hns hx z e1 hzn hxz hzs hze he1
         · cases hl
       | _ => simp [letEntry, Rhs.ren, Atom.ren] at hl
+    | tuple as =>
+      have hcs := copySrcs_ren (p := p) (ρ := ρ) t (.tuple as)
+      simp only [Rhs.ren] at hcs
+      simp only [letEntry, Rhs.ren] at hl
+      split at hl
+      · rename_i z' hz'
+        obtain ⟨hk, hze⟩ := holdEntry_some hl
+        rw [hcs] at hz'
+        obtain ⟨z, rfl, hzs1⟩ : ∃ z, z' = rn p ρ z ∧ Rhs.copySrcs t (.tuple as) = [z] := by
+          cases e : Rhs.copySrcs t (.tuple as) with
+          | nil => rw [e] at hz'; cases hz'
+          | cons z zs =>
+            rw [e] at hz'; simp only [List.map_cons, List.cons.injEq, List.map_eq_nil_iff] at hz'
+            obtain ⟨rfl, rfl⟩ := hz'; exact ⟨z, rfl, rfl⟩
+        have hzs : z ∈ Rhs.letSrcs p t (.tuple as) := by simp [Rhs.letSrcs, hzs1]
+        have hsrc := List.all_eq_true.1 hc2 z hzs
+        simp only [Bool.and_eq_true, Bool.not_eq_true'] at hsrc
+        obtain ⟨hx, hzn⟩ := hsrc
+        rw [rn_of hzn] at hze
+        rw [rn_of hx] at hk; subst hk
+        -- the tuple's value and store
+        obtain ⟨hev, rfl⟩ : simpleRhs p (Rhs.ren p ρ (.tuple as)) G = .ok v t' ∧ t' = G := by
+          generalize hrr : Rhs.ren p ρ (.tuple as) = rr at h1
+          generalize hres : (Res.ok v t' : Res Value) = res at h1
+          cases h1 with
+          | simple hc =>
+            subst hrr
+            refine ⟨rfl, ?_⟩
+            rcases simpleRhs_ren hp h (.tuple as) rfl with ⟨w, -, hw⟩ | ⟨w, w', -, hw⟩
+            · rw [hw] at hres; cases hres; rfl
+            · rw [hw] at hres; cases hres
+          | _ => cases hrr
+        simp only [holdEntry] at hl
+        simp only [Rhs.ren] at hev
+        rw [hev] at hl
+        simp only [rn_of hx] at hl
+        have hxs : (p.shapes[ρ x]? == some []) = false := h.inv.nnul hp hx
+        simp only [matchPat, hxs, Bool.false_eq_true, ↓reduceIte, YanCore.bindEnv, List.foldl_cons,
+          List.foldl_nil, getElem?_insert_env, Option.bind_some] at hl
+        split at hl
+        · rename_i hc
+          obtain ⟨s0, hs0, hlo, hhi, hzs0⟩ := h.inv.vsync z hzn (hL z (letSrcs_names hzs)) e hze
+          refine ⟨hx, rfl, ⟨s0, hs0, hlo, hhi, by rw [beq_iff_eq.1 hc, rn_of hzn]; exact hzs0⟩,
+            h.inv.vsrc z e hzn hze, fun he1 => ?_⟩
+          by_cases hxz : z = x
+          · exact hke (hxz ▸ hzs) he1
+          · exact hns hx z e hzn hxz hzs hze he1
+        · cases hl
+      · cases hl
     | _ => simp [letEntry, Rhs.ren] at hl
 
 /-- The entry `e` made at `x`'s location once `x` holds the chars `e` covers of its source, which
@@ -7910,7 +7974,7 @@ is not `x`'s location, and while no view still to be read points at `x`. -/
 theorem Rel.stampAt (h : Rel p L ρ st G) (hx : p.nul x = false)
     (hy : (∃ y, p.nul y = false ∧ e.1 = ρ y) ∨ Foreign p ρ G e.1)
     (hs : G.env[e.1]? = some (.str s)) (hlo : e.2.1 ≤ e.2.2) (hhi : e.2.2 ≤ s.length)
-    (hv : G.env[ρ x]? = some (.str (sub s e.2.1 e.2.2))) (hne : e.1 ≠ ρ x)
+    (hv : (G.env[ρ x]?).bind Value.strItem = some (sub s e.2.1 e.2.2)) (hne : e.1 ≠ ρ x)
     (hF : ∀ w e', p.nul w = false → L w → G.views[ρ w]? = some e' → e'.1 ≠ ρ x) :
     Rel p L ρ st (Ref.stamp (ρ x) e G) :=
   h.stamp (h.inv.stamp hx hy hs hlo hhi hv hne hF)
@@ -7960,7 +8024,10 @@ theorem Kept.freeRhs (hk : Kept p ρ G (fun x => Stmt.noWriteK p x s))
   · exact hys hys'
   · rw [vkeep_carry h1 h2 hv hC (vsrcs_mono hcp hw') (vkeys_mono hcp hwk) (hL w hl)] at hP; cases hP
 
-/-- A `let`, simulated: a view `let` records its entry, which `Inv.stamp` keeps in sync and live. -/
+/-- A `let`, simulated: a view `let` records its entry, which `Inv.stamp` keeps in sync and live, and
+so does a `let` that takes a one-view tuple apart, at the name of the view item (`Pat.unpackPair?`):
+that name binds the string the tuple's entry covers, and no name it binds is the entry's source,
+which the statement keeps (`vkeep_unpack_src`, #3806 item 2). -/
 theorem let_sim {r1 r' : Res Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL : ∀ y ∈ Rhs.names r, L0 y)
     (hk : Kept p ρ G (fun x => Stmt.noWriteK p x (.let_ m pat t r)))
     (hq : VKept p ρ G (fun w y => ∃ C, w ∈ C ∧ Stmt.vkeep p later C y (.let_ m pat t r) = true))
@@ -8002,12 +8069,12 @@ theorem let_sim {r1 r' : Res Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL : �
         | ok a st1 =>
           obtain ⟨rfl, hr⟩ := h1'
           have hmo := hmo trivial
-          obtain ⟨hx, rfl, ⟨s0, hs0, hlo, hhi, rfl⟩, hy, hne⟩ := entry_facts hp h hL (vletOk_nul hc2)
+          obtain ⟨hx, rfl, ⟨s0, hs0, hlo, hhi, hvs⟩, hy, hne⟩ := entry_facts hp h hL (vletOk_nul hc2)
             (fun hx z e hzn _ hz he e1 => hq.letSrc hzn hx (by simp [Pat.names]) hz he e1) h1 hmo hro hE
             (fun hx' => (vletOk_self hc2 hx').elim)
           have hfr : ∀ y, p.nul y = false → y ∈ Pat.names (.bind x) → Free p L ρ t' y := fun y hy hyn =>
             hfree y hmo (rhs_fstep hp h.inv h1) hy hyn
-          have hl := letTailT_sim hp hr (.bind x) (.str (sub s0 e.2.1 e.2.2)) hfr
+          have hl := letTailT_sim hp hr (.bind x) a hfr
           simp only [Pat.ren, rn_of hx, letTail_bind hx, letTailT_bind (h.inv.nnul hp hx)] at hl
           simp only [Pat.ren, rn_of hx, Res.andThen, letTail_bind hx, letTailT_bind (h.inv.nnul hp hx), Res.record]
           obtain ⟨⟨-, hr2⟩, hm2⟩ := hl
@@ -8015,8 +8082,105 @@ theorem let_sim {r1 r' : Res Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL : �
             (by
               show (Std.HashMap.insert _ (ρ x) _)[e.1]? = _
               rw [getElem?_insert_env, if_neg (fun e => hne e.symm)]; exact hs0) hlo hhi
-            (by show (Std.HashMap.insert _ (ρ x) _)[ρ x]? = _; rw [getElem?_insert_env, if_pos rfl]) hne
+            (by show ((Std.HashMap.insert _ (ρ x) _)[ρ x]?).bind Value.strItem = _
+                rw [getElem?_insert_env, if_pos rfl]; exact hvs) hne
             (hfr x hx (by simp [Pat.names])).2.2⟩, fun _ => hmo.trans ((hm2 trivial).stamp ⟨x, hx, rfl⟩)⟩
+    | tuple ps =>
+      cases r' with
+      | err e2 s2 => exact hsim
+      | ok v t' =>
+        obtain ⟨h1', hmo⟩ := hs
+        cases r1 with
+        | err => simp only [RRel] at h1'
+        | ok a st1 =>
+          obtain ⟨rfl, hr⟩ := h1'
+          have hmo := hmo trivial
+          -- the pair the pattern takes apart, from a variable `z`
+          cases hu : Pat.unpackPair? t (.tuple ps) r with
+          | none =>
+            have hu' := unpackPair_ren (p := p) (ρ := ρ) t (.tuple ps) r
+            rw [hu] at hu'
+            cases r with
+            | atom a0 =>
+              cases a0 with
+              | var z =>
+                simp only [Pat.ren, Rhs.ren, Atom.ren, Option.map_none] at hu'
+                simp only [Pat.ren, Rhs.ren, Atom.ren, letEntry, hu', callEntry, Option.or_none] at hE
+                cases hE
+              | _ => simp [letEntry, callEntry, Pat.ren, Rhs.ren, Atom.ren] at hE
+            | _ => simp [letEntry, callEntry, Pat.ren, Rhs.ren] at hE
+          | some xz =>
+            obtain ⟨x, z⟩ := xz
+            obtain rfl : r = .atom (.var z) := by
+              cases r with
+              | atom a0 =>
+                cases a0 with
+                | var y => have := unpackPair_var hu; subst this; rfl
+                | _ => simp [Pat.unpackPair?] at hu
+              | _ => simp [Pat.unpackPair?] at hu
+            obtain ⟨-, ⟨hxn, -⟩, ⟨hzn, -⟩⟩ := vletOk_unpack hc2 hu
+            have hxp : x ∈ Pat.names (.tuple ps) := (unpackPair_names hu).1
+            have hu' := unpackPair_ren (p := p) (ρ := ρ) t (.tuple ps) (.atom (.var z))
+            rw [hu] at hu'
+            simp only [Pat.ren, Rhs.ren, Atom.ren, Option.map_some, rn2] at hu'
+            simp only [Pat.ren, Rhs.ren, Atom.ren, letEntry, hu', callEntry, Option.or_none] at hE
+            obtain ⟨hk, hze⟩ := holdEntry_some hE
+            rw [rn_of hxn] at hk
+            rw [rn_of hzn] at hze
+            subst hk
+            -- the value read and the store it leaves
+            obtain ⟨hev, rfl⟩ : simpleRhs p (Rhs.ren p ρ (.atom (.var z))) G = .ok a t' ∧ G = t' := by
+              generalize hrr : Rhs.ren p ρ (.atom (.var z)) = rr at h1
+              generalize hres : (Res.ok a t' : Res Value) = res at h1
+              cases h1 with
+              | simple hc =>
+                subst hrr
+                refine ⟨rfl, ?_⟩
+                rcases simpleRhs_ren hp h (.atom (.var z)) rfl with ⟨w, -, hw⟩ | ⟨w, w', -, hw⟩
+                · rw [hw] at hres; cases hres; rfl
+                · rw [hw] at hres; cases hres
+              | _ => cases hrr
+            simp only [Rhs.ren, Atom.ren] at hev
+            simp only [holdEntry, hev] at hE
+            -- the names the pattern binds are none of the source's location
+            have hmr := matchPat_ren (p := p) (ρ := ρ) (fun x hx => h.inv.nnul hp hx) (.tuple ps) a
+            cases hm0 : matchPat p (.tuple ps) a with
+            | none =>
+              rw [hm0] at hmr; simp only [Pat.ren, Option.map_none] at hmr
+              rw [hmr] at hE; cases hE
+            | some bs0 =>
+              rw [hm0] at hmr; simp only [Pat.ren, Option.map_some] at hmr
+              rw [hmr] at hE
+              simp only [rn_of hxn, rn_of hzn] at hE
+              split at hE
+              · rename_i hc
+                obtain ⟨s0, hs0, hlo, hhi, hzs0⟩ := h.inv.vsync z hzn (hL z (by simp [Rhs.names, Atom.names])) e hze
+                have hnot : ∀ n, n ∈ (renB p ρ bs0).map Prod.fst → e.1 ≠ n := by
+                  intro n hn e1
+                  obtain ⟨b, hb, rfl⟩ := List.mem_map.1 hn
+                  obtain ⟨b0, hb0, rfl⟩ := List.mem_map.1 hb
+                  have hb0n := matchPat_nonul _ _ _ hm0 b0 hb0
+                  have hb0p := matchPat_names _ _ _ hm0 b0 hb0
+                  rw [rn_of hb0n] at e1
+                  obtain ⟨C, hC, hv⟩ := hq z b0.1 e hzn hb0n hze e1
+                  exact vkeep_unpack_src hv hC hu hb0p
+                have hne : e.1 ≠ ρ x := by
+                  intro e1
+                  obtain ⟨C, hC, hv⟩ := hq z x e hzn hxn hze e1
+                  exact vkeep_unpack_src hv hC hu hxp
+                have hfr' : ∀ y, p.nul y = false → y ∈ Pat.names (.tuple ps) → Free p L ρ G y := fun y hy hyn =>
+                  hfree y hmo (rhs_fstep hp h.inv h1) hy hyn
+                have hl := letTailT_sim hp hr (.tuple ps) a hfr'
+                simp only [Res.andThen, letTailT, letTail, Pat.ren, hmr, hm0] at hl ⊢
+                simp only [Res.record]
+                obtain ⟨⟨-, hr2⟩, hm2⟩ := hl
+                refine ⟨⟨rfl, hr2.stampAt hxn ((h.inv.vsrc z e hzn hze).imp id (hm2 trivial).foreign) ?_ hlo hhi ?_ hne
+                  (hfr' x hxn hxp).2.2⟩, fun _ => hmo.trans ((hm2 trivial).stamp ⟨x, hxn, rfl⟩)⟩
+                · show (YanCore.bindEnv _ G.env)[e.1]? = _
+                  rw [bindEnv_keep _ _ fun hm => hnot _ hm rfl]; exact hs0
+                · show ((YanCore.bindEnv _ G.env)[ρ x]?).bind Value.strItem = _
+                  rw [beq_iff_eq.1 hc]; exact hzs0
+              · cases hE
     | _ => simp [letEntry, callEntry, Pat.ren] at hE
 
 /-- An assignment that re-points `x`, simulated: the old entry goes once the right-hand side is
@@ -8087,7 +8251,7 @@ theorem repoint_sim {r1 r' : Res Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL
       | some ke =>
         obtain ⟨k, e⟩ := ke
         obtain ⟨hE, hf⟩ := Option.filter_eq_some_iff.1 hE
-        obtain ⟨-, rfl, ⟨s0, hs0, hlo, hhi, rfl⟩, hy, hne⟩ := entry_facts (x := pl.root) hp h hL hc2
+        obtain ⟨-, rfl, ⟨s0, hs0, hlo, hhi, hvs⟩, hy, hne⟩ := entry_facts (x := pl.root) hp h hL hc2
           (fun _ z e hzn _ hz he e1 => let ⟨_, hC, hk⟩ := hq z pl.root e hzn hx he e1
             vkeep_assign_src hk hC hz hpl hmv) h1 hmo hro (by rw [rn_of hx]; exact hE)
           (fun _ => by simpa using hf)
@@ -8101,7 +8265,8 @@ theorem repoint_sim {r1 r' : Res Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL
           simp only [Place.ren, rn_of hx] at hv2 he2
           have hm2 : Mono p ρ t' t2 := (Mono.refl.views _).trans (hl2 trivial)
           simp only [Res.record]
-          refine ⟨⟨rfl, hr2.stampAt hx (hy.imp id hm2.foreign) ?_ hlo hhi hv2 hne fun w e' hw hl he' => ?_⟩,
+          refine ⟨⟨rfl, hr2.stampAt hx (hy.imp id hm2.foreign) ?_ hlo hhi (by rw [hv2]; exact hvs) hne
+            fun w e' hw hl he' => ?_⟩,
             fun _ => hmo.trans (hm2.stamp ⟨_, hx, rfl⟩)⟩
           · rw [he2 _ hne]; exact hs0
           · rw [hw2] at he'; exact hfree.2.2 w e' hw hl he'
@@ -9218,7 +9383,7 @@ theorem retSync_ret {G0 : St} {r : Res Unit} {r' : Res Unit} (hp : Good p) (h1 :
       | ok a s0 =>
         have hkeep : t.env[e.1]? = (G.env.insert (frameRen f tgt G0.next "out") w)[e.1]? :=
           (h2' trivial).keep e.1 hF.1 hF.2
-        refine ⟨s, ?_, hlo, hhi, by cases hs4; rfl⟩
+        refine ⟨s, ?_, hlo, hhi, hs4⟩
         show t.env[e.1]? = _
         rw [hkeep, getElem?_insert_env, if_neg (fun e' => hF.ne hx e'.symm)]; exact hs1
 

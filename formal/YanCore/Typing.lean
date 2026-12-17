@@ -829,11 +829,47 @@ def Rhs.madeSrcs (p : Prog) (r : Rhs) : List String :=
         | none => []
     | _ => []
 
+/-- The positions `i` of `ts`, from `n`, whose type is `StrView`. -/
+def viewItems : List Ty → Nat → List Nat
+  | [], _ => []
+  | t :: ts, n => (if t == tyName "StrView" then [n] else []) ++ viewItems ts (n + 1)
+
+/-- The position of the only item of type `StrView` of a tuple type: a one-view tuple, whose
+view `YanCore.Ref` copies in and out with its entry (#3806 item 2). -/
+def Ty.viewItem? : Ty → Option Nat
+  | .named "Tuple" ts =>
+    match viewItems ts 0 with
+    | [i] => some i
+    | _ => none
+  | _ => none
+
 /-- The variable a `let` of type `ty` copies whole, where the copy borrows what it copies (4.5,
-#3134): a variable, where `ty` is `StrView`. -/
+#3134): a variable, where `ty` is `StrView`; the variable at the view item of a one-view tuple
+`ty` built from atoms (`Ty.viewItem?`), which `YanCore.Ref` copies into the tuple with its entry
+(#3806 item 2). -/
 def Rhs.copySrcs (ty : Ty) : Rhs → List String
   | .atom (.var y) => if ty == tyName "StrView" then [y] else []
+  | .tuple as =>
+    match ty.viewItem? with
+    | some i =>
+      match as[i]? with
+      | some (.var y) => [y]
+      | _ => []
+    | none => []
   | _ => []
+
+/-- The view a tuple pattern of type `ty` copies out of the variable `y` it takes apart: the
+name at the view item of a one-view tuple (`Ty.viewItem?`), paired with `y`. `YanCore.Ref` copies
+`y`'s entry to it (#3806 item 2). -/
+def Pat.unpackPair? (ty : Ty) : Pat → Rhs → Option (String × String)
+  | .tuple ps, .atom (.var y) =>
+    match ty.viewItem? with
+    | some i =>
+      match ps[i]? with
+      | some (.bind x) => some (x, y)
+      | _ => none
+    | none => none
+  | _, _ => none
 
 /-- The variables a `let` makes a view of: those of `Rhs.viewSrcs`, and the variable a view copy
 copies (`Rhs.copySrcs`). -/
@@ -954,7 +990,9 @@ mutual
 /-- The views a statement makes, nested blocks included: each view variable with each variable
 it views. -/
 def Stmt.vlets (p : Prog) : Stmt → List (String × String)
-  | .let_ _ pat ty r => (match pat with | .bind x => (Rhs.letSrcs p ty r).map (x, ·) | _ => []) ++ Rhs.copyPairs p r
+  | .let_ _ pat ty r =>
+    (match pat with | .bind x => (Rhs.letSrcs p ty r).map (x, ·) | _ => (Pat.unpackPair? ty pat r).toList) ++
+      Rhs.copyPairs p r
   | .assign pl r => (if pl.path.isEmpty && p.mv pl.root then (Rhs.letSrcs p (tyName "StrView") r).map (pl.root, ·) else []) ++
       Rhs.copyPairs p r
   | .assert r | .rhs r => Rhs.copyPairs p r
@@ -1144,11 +1182,13 @@ def jpsKeepSrc (y : String) (jps : List (String × (List String × Block))) : Bo
 /-- What a statement after which no view of `C` is read needs, to write or move `y`: a statement
 that names no view of `C` may do either; one that reads one moves nothing of `y` and may write it
 only once that read is done, by binding or assigning, and a `let` may not bind, nor an assignment
-re-point, `y` to a view made from a view of `C`. A move ends `y` in 4.5, so a view of it read by the same call would dangle
+re-point, `y` to a view made from a view of `C`, nor take apart a view of `C` into `y`
+(`Pat.unpackPair?`, #3806 item 2). A move ends `y` in 4.5, so a view of it read by the same call would dangle
 (#3128). -/
 def Stmt.vleaf (p : Prog) (C : List String) (y : String) (s : Stmt) : Bool :=
   !(Stmt.names s).any (· ∈ C) || match s with
-    | .let_ _ pat ty r => Rhs.noWrite y r && Rhs.noMove y r && (!(Pat.names pat).contains y || !(Rhs.letSrcs p ty r).any (· ∈ C))
+    | .let_ _ pat ty r => Rhs.noWrite y r && Rhs.noMove y r &&
+        (!(Pat.names pat).contains y || !(Rhs.letSrcs p ty r).any (· ∈ C) && !(Pat.unpackPair? ty pat r).any (·.2 ∈ C))
     | .assign pl r => Rhs.noWrite y r && Rhs.noMove y r &&
         !(Stmt.vlets p (.assign pl r)).any fun (k, z) => k == y && z ∈ C
     | .assert r | .rhs r => Rhs.noWrite y r && Rhs.noMove y r
@@ -1389,7 +1429,7 @@ end
 def vletOk (p : Prog) (pat : Pat) (ty : Ty) (r : Rhs) : Bool :=
   match pat with
   | .bind x => (Rhs.letSrcs p ty r).all fun y => x != y && x != "out" && y != "out" && !p.nul x && !p.nul y
-  | _ => true
+  | _ => (Pat.unpackPair? ty pat r).all fun (x, y) => x != y && x != "out" && y != "out" && !p.nul x && !p.nul y
 
 /-- An assignment the reference semantics re-points (`Stmt.vlets`: it writes whole a variable that
 may hold a view) makes a view, of a variable or by a view call, as a view `let` does (`vletOk`):

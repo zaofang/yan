@@ -464,7 +464,21 @@ theorem viewSrcs_some {r : Rhs} (h : r.viewSrc? = some z) : Rhs.viewSrcs p r = [
 theorem copySrcs_ren (ty : Ty) (r : Rhs) : Rhs.copySrcs ty (Rhs.ren p ρ r) = (Rhs.copySrcs ty r).map (rn p ρ) := by
   cases r with
   | atom a => cases a <;> simp only [Rhs.ren, Atom.ren, Rhs.copySrcs] <;> (try split) <;> rfl
+  | tuple as =>
+    simp only [Rhs.ren, Rhs.copySrcs, List.getElem?_map]
+    cases ty.viewItem? with
+    | none => rfl
+    | some i =>
+      simp only
+      cases as[i]? with
+      | none => rfl
+      | some a => cases a <;> rfl
   | _ => rfl
+
+theorem renItems_get : ∀ (qs : List Pat) (i : Nat), (Pat.renItems p ρ qs)[i]? = (qs[i]?).map (Pat.ren p ρ)
+  | [], _ => rfl
+  | _ :: _, 0 => rfl
+  | _ :: qs, i + 1 => by simp only [Pat.renItems, List.getElem?_cons_succ]; exact renItems_get qs i
 
 theorem letSrcs_ren (ty : Ty) (r : Rhs) : Rhs.letSrcs p ty (Rhs.ren p ρ r) = (Rhs.letSrcs p ty r).map (rn p ρ) := by
   simp only [Rhs.letSrcs, viewSrcs_ren, copySrcs_ren, List.map_append]
@@ -609,6 +623,27 @@ abbrev rn2 (p : Prog) (ρ : String → String) (xy : String × String) : String 
 theorem append_sub {a b c d : List α} (h1 : a ⊆ c) (h2 : b ⊆ d) : a ++ b ⊆ c ++ d :=
   List.append_subset.2 ⟨h1.trans (List.subset_append_left _ _), h2.trans (List.subset_append_right _ _)⟩
 
+/-- A renamed tuple pattern copies out the view the pattern does, renamed (#3806 item 2). -/
+theorem unpackPair_ren (ty : Ty) (q : Pat) (r : Rhs) :
+    Pat.unpackPair? ty (Pat.ren p ρ q) (Rhs.ren p ρ r) = (Pat.unpackPair? ty q r).map (rn2 p ρ) := by
+  cases q with
+  | tuple qs =>
+    cases r with
+    | atom a =>
+      cases a with
+      | var y =>
+        simp only [Pat.ren, Rhs.ren, Atom.ren, Pat.unpackPair?, renItems_get]
+        cases ty.viewItem? with
+        | none => rfl
+        | some i =>
+          simp only
+          cases qs[i]? with
+          | none => rfl
+          | some q => cases q <;> rfl
+      | _ => rfl
+    | _ => rfl
+  | _ => rfl
+
 /-- A renamed arm copies a view only where the arm does: a binder or variable the renaming sends
 to a nullary variant copies none. -/
 theorem armLet_ren (a : Atom) (q : Pat) :
@@ -624,11 +659,14 @@ theorem vlets_ren_stmt (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x) : ∀ s : Stmt, 
   | .let_ m pat t r => by
     simp only [Stmt.ren, Stmt.vlets, copyPairs_ren hρ, List.map_append]
     refine append_sub ?_ (List.Subset.refl _)
+    have hu := unpackPair_ren (p := p) (ρ := ρ) t pat r
     cases pat with
     | bind x =>
       simp only [Pat.ren, letSrcs_ren, List.map_map]
       exact List.Subset.refl _
-    | _ => simp only [Pat.ren]; exact List.nil_subset _
+    | _ =>
+      simp only [Pat.ren] at hu ⊢
+      rw [hu]; cases Pat.unpackPair? t _ r <;> simp
   | .if_ c t e => by
     simp only [Stmt.ren, Stmt.vlets, List.map_append]
     exact append_sub (vlets_ren_block hρ t) (vlets_ren_block hρ e)
@@ -913,6 +951,18 @@ theorem jpsVmade_srcs (jps : List (String × (List String × Block))) : jpsVmade
 /-- A name of a view `let`: not a nullary variant, not `out`. -/
 def NoOut (p : Prog) (z : String) : Prop := p.nul z = false ∧ z ≠ "out"
 
+/-- The view a clean tuple pattern copies out (`Pat.unpackPair?`, #3806 item 2) and the variable
+it copies it from: distinct, neither `out` nor a nullary variant. -/
+theorem vletOk_unpack (hv : vletOk p pat t r = true) (h : Pat.unpackPair? t pat r = some (x, y)) :
+    x ≠ y ∧ NoOut p x ∧ NoOut p y := by
+  have key : (x != y && x != "out" && y != "out" && !p.nul x && !p.nul y) = true := by
+    cases pat with
+    | bind => simp [Pat.unpackPair?] at h
+    | _ => simpa only [vletOk, h, Option.all_some] using hv
+  simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, Bool.not_eq_true'] at key
+  obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩ := key
+  exact ⟨h1, ⟨h4, h2⟩, ⟨h5, h3⟩⟩
+
 theorem copyPairs_noOut {r : Rhs} (hc : r.clean p = true) : ∀ z ∈ vnames (Rhs.copyPairs p r), NoOut p z := by
   have key : ∀ c : Call, c.clean p = true → ∀ z ∈ vnames (Rhs.copyPairs p (.call c)), NoOut p z := by
     intro c hc z hz
@@ -951,7 +1001,14 @@ theorem vlets_nonnul_stmt : ∀ s : Stmt, Stmt.clean p io s = true → ∀ z ∈
       rcases e with rfl | rfl
       · exact ⟨hv.1.2, hv.1.1.1.2⟩
       · exact ⟨hv.2, hv.1.1.2⟩
-    | _ => simp [vnames] at hz
+    | _ =>
+      simp only at hz
+      obtain ⟨xy, hxy, e⟩ := mem_vnames.1 hz
+      rw [Option.mem_toList] at hxy
+      obtain ⟨-, h1, h2⟩ := vletOk_unpack hv hxy
+      rcases e with rfl | rfl
+      · exact h1
+      · exact h2
   | .if_ c t e, hc, z, hz => by
     simp only [Stmt.clean, Bool.and_eq_true] at hc
     simp only [Stmt.vlets, vnames_append, List.mem_append] at hz
@@ -1700,6 +1757,19 @@ theorem viewOf_src (h : viewOf st y = some e) : e.1 = y ∨ st.views[y]? = some 
     · cases h; exact .inl rfl
     · cases h
 
+theorem holdEntry_some (h : holdEntry p st pat r x y = some (k, e)) : k = x ∧ st.views[y]? = some e := by
+  unfold holdEntry at h
+  repeat' split at h
+  all_goals (try cases h)
+  obtain ⟨e0, h1, h2⟩ := Option.map_eq_some_iff.1 h
+  cases h2; exact ⟨rfl, h1⟩
+
+theorem unpackPair_var (h : Pat.unpackPair? ty pat (.atom (.var y)) = some (x, y')) : y' = y := by
+  cases pat <;> simp only [Pat.unpackPair?] at h
+  repeat' split at h
+  all_goals (try cases h)
+  rfl
+
 theorem letEntry_some (h : letEntry p st t pat r = some (k, e)) :
     ∃ y, (k, y) ∈ Stmt.vlets p (.let_ m pat t r) ∧
       (e.1 ∈ Stmt.vmade p (.let_ m pat t r) ∨ ∃ e', st.views[y]? = some e' ∧ e'.1 = e.1) := by
@@ -1735,6 +1805,28 @@ theorem letEntry_some (h : letEntry p st t pat r = some (k, e)) :
           simp only [Prod.mk.injEq] at he
           obtain ⟨rfl, rfl⟩ := he
           exact ⟨y, by simp [Stmt.vlets, Rhs.letSrcs, Rhs.copySrcs, hty], .inr ⟨_, hy, rfl⟩⟩
+        · cases h
+      | _ => simp [letEntry] at h
+    | tuple as =>
+      simp only [letEntry] at h
+      split at h
+      · rename_i y hy
+        obtain ⟨rfl, he⟩ := holdEntry_some h
+        refine ⟨y, ?_, .inr ⟨_, he, rfl⟩⟩
+        simp only [Stmt.vlets, Rhs.letSrcs, hy]; simp
+      · cases h
+    | _ => simp [letEntry] at h
+  | tuple ps =>
+    cases r with
+    | atom a =>
+      cases a with
+      | var y =>
+        simp only [letEntry] at h
+        split at h
+        · rename_i x y' hu
+          obtain ⟨rfl, he⟩ := holdEntry_some h
+          have := unpackPair_var hu; subst this
+          exact ⟨_, by simp [Stmt.vlets, hu], .inr ⟨_, he, rfl⟩⟩
         · cases h
       | _ => simp [letEntry] at h
     | _ => simp [letEntry] at h
@@ -2536,6 +2628,11 @@ theorem letEntry_key (h : letEntry p st t (.bind x) r = some (k, e)) : k = x := 
       · simp only [Option.map_eq_some_iff, Prod.mk.injEq] at h; obtain ⟨_, _, h, _⟩ := h; exact h.symm
       · cases h
     | _ => simp [letEntry] at h
+  | tuple as =>
+    simp only [letEntry] at h
+    split at h
+    · exact (holdEntry_some h).1
+    · cases h
   | _ => simp [letEntry] at h
 
 theorem callEntry_key (h : callEntry (.bind x) r s = some (k, e)) : k = x := by
