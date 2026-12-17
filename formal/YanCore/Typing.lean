@@ -1662,40 +1662,55 @@ def Fn.fixed (f : Fn) : List String :=
 def Fn.lets (f : Fn) : List String :=
   (f.params.filter fun q => q.conv == .let_ && !q.isCap).map (·.name) ++ Block.fixedBinds f.body
 
+
+mutual
+/-- The closures a statement makes, each with its captures. -/
+def Stmt.closureCaps : Stmt → List (String × List (Conv × String))
+  | .let_ _ _ _ (.closure g caps) => [(g, caps)]
+  | .if_ _ t e => Block.closureCaps t ++ Block.closureCaps e
+  | .match_ _ arms => Stmt.closureCapsArms arms
+  | .loop _ b | .jp _ _ b => Block.closureCaps b
+  | .par bs => Stmt.closureCapsBranches bs
+  | _ => []
+
+def Block.closureCaps : Block → List (String × List (Conv × String))
+  | [] => []
+  | s :: ss => Stmt.closureCaps s ++ Block.closureCaps ss
+
+def Stmt.closureCapsArms : List (Pat × Block) → List (String × List (Conv × String))
+  | [] => []
+  | (_, b) :: rest => Block.closureCaps b ++ Stmt.closureCapsArms rest
+
+def Stmt.closureCapsBranches : List Block → List (String × List (Conv × String))
+  | [] => []
+  | b :: bs => Block.closureCaps b ++ Stmt.closureCapsBranches bs
+end
+
+/-- The closures a block makes, each with its number of captures. -/
+def Block.closures (b : Block) : List (String × Nat) :=
+  (Block.closureCaps b).map fun (g, caps) => (g, caps.length)
+
 /-- A closure of `g` capturing `caps`: a variable of `fixed` captured by reference is one the
-function `g` keeps (its capture parameters come first). -/
+function `g` keeps (its capture parameters come first), and so does every closure `g` makes that
+captures it by reference in turn, as yan check reads a nested closure's body in its maker's
+bindings. Out of fuel, no variable of `fixed` is captured by reference. -/
+def capsMutOkN (p : Prog) : Nat → List String → String → List (Conv × String) → Bool
+  | 0, fixed, _, caps => caps.all fun (k, x) => k != .inout || x ∉ fixed
+  | n + 1, fixed, g, caps =>
+    match p.fns[g]? with
+    | some gf => (caps.zip gf.params).all fun ((k, x), q) => k != .inout || x ∉ fixed ||
+        (Block.noWrite q.name gf.body &&
+          (Block.closureCaps gf.body).all fun (h, cs) => capsMutOkN p n [q.name] h cs)
+    | none => caps.all fun (k, x) => k != .inout || x ∉ fixed
+
 def capsMutOk (p : Prog) (fixed : List String) (g : String) (caps : List (Conv × String)) : Bool :=
-  match p.fns[g]? with
-  | some gf => (caps.zip gf.params).all fun ((k, x), q) => k != .inout || x ∉ fixed || Block.noWrite q.name gf.body
-  | none => caps.all fun (k, x) => k != .inout || x ∉ fixed
+  capsMutOkN p (p.fns.size + 1) fixed g caps
 
 def Arg.mutOk (p : Prog) (fixed lets : List String) : Arg → Bool
   | .val .inout (.var x) => x ∉ lets
   | .clos g caps => capsMutOk p fixed g caps
   | _ => true
 
-mutual
-/-- The closures a statement makes, each with its captures. -/
-def Stmt.closures : Stmt → List (String × Nat)
-  | .let_ _ _ _ (.closure g caps) => [(g, caps.length)]
-  | .if_ _ t e => Block.closures t ++ Block.closures e
-  | .match_ _ arms => Stmt.closuresArms arms
-  | .loop _ b | .jp _ _ b => Block.closures b
-  | .par bs => Stmt.closuresBranches bs
-  | _ => []
-
-def Block.closures : Block → List (String × Nat)
-  | [] => []
-  | s :: ss => Stmt.closures s ++ Block.closures ss
-
-def Stmt.closuresArms : List (Pat × Block) → List (String × Nat)
-  | [] => []
-  | (_, b) :: rest => Block.closures b ++ Stmt.closuresArms rest
-
-def Stmt.closuresBranches : List Block → List (String × Nat)
-  | [] => []
-  | b :: bs => Block.closures b ++ Stmt.closuresBranches bs
-end
 
 /-- The arguments a call passes, less the captures the reader passes first in a call of a closure
 the function makes (`cl` counts each one's captures), which `capsMutOk` checks where it is made. -/

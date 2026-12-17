@@ -2013,6 +2013,33 @@ let f: Fn() -> Unit = fn [inout n]() -> Unit {
 }
 f()""",
     ),
+    (
+        "let_captured_by_ref_written_in_nested_closure",
+        True,
+        "",
+        """let n: i64 = 1
+let f: Fn() -> Unit = fn [inout n]() -> Unit {
+    let g: Fn() -> Unit = fn [inout n]() -> Unit {
+        n = 2
+        ret ()
+    }
+    ret ()
+}
+f()""",
+    ),
+    (
+        "let_captured_by_ref_read_in_nested_closure",
+        False,
+        "",
+        """let n: i64 = 1
+let f: Fn() -> i64 = fn [inout n]() -> i64 {
+    let g: Fn() -> i64 = fn [inout n]() -> i64 {
+        ret n
+    }
+    ret n
+}
+let m: i64 = f()""",
+    ),
 ]
 
 
