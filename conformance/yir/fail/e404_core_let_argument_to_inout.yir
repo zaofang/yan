@@ -1,0 +1,20 @@
+-- spec: 4.1
+-- rows: R1478
+-- note: a Core argument passed `let` to an `inout` parameter is refused, for a module function and for a std intrinsic (#3822)
+-- expect: E404 at 16:14
+-- expect: E404 at 18:26
+
+module conf.core_let_to_inout
+
+fn bump(inout x: i64) -> Unit {
+    x = 1
+    ret ()
+}
+
+fn main(cap io: Io) -> Unit {
+    var a: i64 = 0
+    _ = bump(let a)
+    var xs: List[i64] = std.list.new[i64]()
+    std.list.append[i64](let xs, sink 1)
+    ret ()
+}
