@@ -2193,9 +2193,8 @@ match r {
 }""",
     ),
     # A closure passed on beside one that captures by reference: the callee may store it in the
-    # captured variable, which E402 does not follow, so the function keeps the strict rule
-    # (`Call.followsClos`, #3562). `yan check` accepts this one too, and its run reads the new
-    # source through the stored closure.
+    # captured variable, which the model's E402 does not follow, so the function keeps the strict
+    # rule (`Call.followsClos`, #3562). `yan check` reports E402 (`YAN_ONLY`, #3808).
     (
         "closure_stowed_through_ref_capture",
         """\
@@ -2238,6 +2237,35 @@ if c { let v: StrView = std.text.view(let y)
 show(cap io, let w)""",
     ),
 ]
+
+
+# `NOT_CLEAN` probes `yan check` rejects with E402 where `yancore check` accepts, each with its
+# extra functions: the model keeps them off T2's premise instead (#3808). `yan check` follows a
+# value a call may store through a closure's by-reference capture into the captured variable.
+YAN_ONLY = ["closure_stowed_through_ref_capture"]
+
+
+def yan_only_check(d: Path, yan: str, yancore: str) -> int:
+    """`yan check` reports E402, and only E402, on each `YAN_ONLY` probe, and `yancore check`
+    accepts it (#3808)."""
+    wrong = 0
+    fns = {name: (f, body) for name, f, body in NOT_CLEAN}
+    for name in YAN_ONLY:
+        f = probe(d, name, fns[name][1], fns[name][0])
+        for tool, cmd, out, mark, rc in [
+            ("yan", yan, "stdout", "E402 ", 1),
+            ("yancore", yancore, "stderr", "", 0),
+        ]:
+            p = subprocess.run([*shlex.split(cmd), "check", str(f)], capture_output=True, text=True)
+            lines = getattr(p, out).splitlines()
+            ok = all(ln.startswith(mark) for ln in lines) and bool(lines) == bool(mark)
+            if p.returncode != rc or not ok:
+                wrong += 1
+                want = "E402" if mark else "no error"
+                print(f"YAN_ONLY {f.name}: {tool} check expected {want}, got exit {p.returncode}")
+                print(f"  {(p.stdout + p.stderr).strip()[:300]}")
+    print(f"{2 * len(YAN_ONLY) - wrong} yan-only probe checks as expected, {wrong} not")
+    return 1 if wrong else 0
 
 
 # Probes the Lean model still rejects where `yan` accepts, each with its pinned results. None now:
@@ -2982,6 +3010,7 @@ def main() -> int:
             rc |= borrow_check(probes, a.yan, a.yancore)
             rc |= scope_check(Path(d), a.yan, a.yancore)
             rc |= outlive_check(Path(d), a.yan, a.yancore)
+            rc |= yan_only_check(Path(d), a.yan, a.yancore)
             rc |= clean_check(Path(d), a.yancore)
         return rc
     with tempfile.TemporaryDirectory() as d:
