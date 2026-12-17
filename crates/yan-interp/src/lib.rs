@@ -1008,14 +1008,22 @@ fn run_main(
 }
 
 /// Run the test `fn f` of `m` under `limits`, on a thread with room for deep recursion.
-/// `Ok(false)` means it returned a failure.
-pub fn test(m: &Module, f: &str, limits: Limits, out: &mut (dyn Write + Send)) -> R<bool> {
-    test_metered(m, f, limits, out, &mut 0)
+/// `Ok(false)` means it returned a failure. `written` is the checked module `m` was rewritten
+/// from, whose item hashes a failing check names (R796), as for [`run_in`].
+pub fn test(
+    m: &Module,
+    written: &Module,
+    f: &str,
+    limits: Limits,
+    out: &mut (dyn Write + Send),
+) -> R<bool> {
+    test_metered(m, written, f, limits, out, &mut 0)
 }
 
 /// [`test`], adding the steps it took to `spent`.
 pub fn test_metered(
     m: &Module,
+    written: &Module,
     f: &str,
     limits: Limits,
     out: &mut (dyn Write + Send),
@@ -1029,6 +1037,7 @@ pub fn test_metered(
                 cov::exact(exact, || {
                     entry(
                         m,
+                        written,
                         f,
                         out,
                         Some(limits),
@@ -1052,6 +1061,7 @@ pub fn test_metered(
 /// and the fault points that fired and the snapshots taken (R302) come back with the result.
 pub fn test_sim(
     m: &Module,
+    written: &Module,
     f: &str,
     limits: Limits,
     out: &mut (dyn Write + Send),
@@ -1068,6 +1078,7 @@ pub fn test_sim(
                     snap::begin();
                     let r = entry(
                         m,
+                        written,
                         f,
                         out,
                         Some(limits),
@@ -1105,6 +1116,7 @@ pub fn test_sim(
 /// scheduling decision, and the choices it made come back with the result.
 pub fn test_explore(
     m: &Module,
+    written: &Module,
     f: &str,
     limits: Limits,
     out: &mut (dyn Write + Send),
@@ -1121,6 +1133,7 @@ pub fn test_explore(
                     explore::begin(Some(policy));
                     let r = entry(
                         m,
+                        written,
                         f,
                         out,
                         Some(limits),
@@ -1173,6 +1186,7 @@ pub struct Tested {
 /// (21.4). `Ok` is what it returned as JSON, `Err` its failure value as text.
 pub fn query(
     m: &Module,
+    written: &Module,
     f: &str,
     limits: Limits,
     out: &mut (dyn Write + Send),
@@ -1186,6 +1200,7 @@ pub fn query(
                 let base = yan_rt::heap::live();
                 let result = entry(
                     m,
+                    written,
                     f,
                     out,
                     Some(limits),
@@ -1210,8 +1225,10 @@ pub fn query(
 /// Call the served tool `fn f` of `m` (RFC 0062) with `args`, a json object, under `limits`; `fs`
 /// is confined beneath `root`. `Ok` is the result as json text; `Err` the failure value or the
 /// argument error as text.
+#[allow(clippy::too_many_arguments)]
 pub fn tool(
     m: &Module,
+    written: &Module,
     f: &str,
     args: &str,
     root: &str,
@@ -1236,6 +1253,7 @@ pub fn tool(
                 };
                 let r = entry(
                     m,
+                    written,
                     f,
                     out,
                     Some(limits),
@@ -1346,6 +1364,7 @@ fn check_display(v: &Value, left: usize) -> R<()> {
 #[allow(clippy::too_many_arguments)]
 fn entry(
     m: &Module,
+    written: &Module,
     f: &str,
     out: &mut dyn Write,
     limits: Option<Limits>,
@@ -1354,7 +1373,8 @@ fn entry(
     mode: Mode,
     exit: &mut Option<i32>,
 ) -> R<Result<Value, Value>> {
-    let program = compile::compile(m).map_err(|e| Stop::Unsupported(e.to_string()))?;
+    let program = compile::compile_for(m, written, None, BuildMode::CheckedAll)
+        .map_err(|e| Stop::Unsupported(e.to_string()))?;
     entry_in(m, program, f, out, limits, argv, spent, mode, exit)
 }
 

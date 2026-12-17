@@ -450,20 +450,39 @@ fn profiled<T>(f: impl FnOnce() -> T) -> (T, Profile) {
 /// Run `fn main` of `m` exactly as [`crate::run_reporting`] runs it for `yan run`, profiled.
 pub fn run(
     m: &Module,
+    written: &Module,
     out: &mut dyn Write,
     args: Vec<String>,
 ) -> (R<(i32, Option<String>)>, Profile) {
-    profiled(|| crate::run_reporting(m, out, args))
+    profiled(|| {
+        crate::run_in(
+            m,
+            written,
+            out,
+            args,
+            yan_core::build_mode::BuildMode::CheckedAll,
+        )
+    })
 }
 
 /// Run the `bench_` function `f` of `m` once, exactly as `yan test --bench` counts it
 /// ([`crate::bench`]), profiled: the profile's total is the bench's count.
-pub fn bench(m: &Module, f: &str, out: &mut (dyn Write + Send)) -> (R<bool>, Profile) {
+pub fn bench(
+    m: &Module,
+    written: &Module,
+    f: &str,
+    out: &mut (dyn Write + Send),
+) -> (R<bool>, Profile) {
     std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(1 << 30)
             .spawn_scoped(s, || {
-                let program = match crate::compile::compile(m) {
+                let program = match crate::compile::compile_for(
+                    m,
+                    written,
+                    None,
+                    yan_core::build_mode::BuildMode::CheckedAll,
+                ) {
                     Ok(program) => program,
                     Err(e) => return (crate::unsupported(e.to_string()), Profile::default()),
                 };
@@ -531,13 +550,14 @@ mod tests {
         let m = module(SUM);
         let b = crate::bench(
             &m,
+            &m,
             "bench_mixed",
             crate::Limits::default(),
             &mut Vec::new(),
             &|_| 0,
         );
         assert!(matches!(b.result, Ok(true)));
-        let (r, p) = bench(&m, "bench_mixed", &mut Vec::new());
+        let (r, p) = bench(&m, &m, "bench_mixed", &mut Vec::new());
         assert!(matches!(r, Ok(true)));
         assert_eq!(
             p.total, b.steps[0],
@@ -591,12 +611,13 @@ mod tests {
         let m = module(src);
         let b = crate::bench(
             &m,
+            &m,
             "bench_tail",
             crate::Limits::default(),
             &mut Vec::new(),
             &|_| 0,
         );
-        let (r, p) = bench(&m, "bench_tail", &mut Vec::new());
+        let (r, p) = bench(&m, &m, "bench_tail", &mut Vec::new());
         assert!(matches!(r, Ok(true)), "{r:?}");
         assert_eq!(p.total, b.steps[0]);
         // The root calls `start` (1); `start` becomes `down` (1); `down` becomes itself 3 times.
@@ -630,12 +651,13 @@ mod tests {
         let m = module(src);
         let b = crate::bench(
             &m,
+            &m,
             "bench_par",
             crate::Limits::default(),
             &mut Vec::new(),
             &|_| 0,
         );
-        let (r, p) = bench(&m, "bench_par", &mut Vec::new());
+        let (r, p) = bench(&m, &m, "bench_par", &mut Vec::new());
         assert!(matches!(r, Ok(true)), "{r:?}");
         assert_eq!(p.total, b.steps[0]);
         let task = |t: &str| p.tasks.iter().find(|x| x.task == t).cloned().unwrap();
@@ -692,13 +714,14 @@ mod tests {
         let m = module(src);
         let b = crate::bench(
             &m,
+            &m,
             "main",
             crate::Limits::default(),
             &mut Vec::new(),
             &|_| 0,
         );
         assert!(matches!(b.result, Ok(true)), "{:?}", b.result.err());
-        let (r, p) = run(&m, &mut Vec::new(), Vec::new());
+        let (r, p) = run(&m, &m, &mut Vec::new(), Vec::new());
         assert!(matches!(r, Ok((0, None))), "{r:?}");
         assert_eq!(
             p.total, b.steps[0],
@@ -738,7 +761,7 @@ mod tests {
             }\n";
         let m = module(src);
         let mut out = Vec::new();
-        let (r, p) = run(&m, &mut out, Vec::new());
+        let (r, p) = run(&m, &m, &mut out, Vec::new());
         assert!(matches!(r, Ok((0, None))), "{r:?}");
         assert_eq!(String::from_utf8(out).unwrap(), "a\nb\nc\n");
         let mut ops: Vec<(String, String, u32, u64)> = p

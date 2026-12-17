@@ -34,6 +34,8 @@ pub(crate) struct Target {
     pub build: yan_rt::tracewire::Build,
     pub fname: String,
     pub m: Rc<y::Module>,
+    /// The checked module `m` was rewritten from, whose item hashes a failing check names (R796).
+    pub written: Rc<y::Module>,
     /// The file the test is in, as shown, and the source it was loaded from.
     pub shown: String,
     pub text: Rc<str>,
@@ -208,7 +210,7 @@ pub(crate) fn run(
             yan_rt::tracewire::set_build(t.build.clone());
             let mut steps = 0;
             *found = yan_interp::fuzz_prop(
-                &t.m, &t.fname, limits, out, &mut steps, None, fuzz, n, until,
+                &t.m, &t.written, &t.fname, limits, out, &mut steps, None, fuzz, n, until,
             );
             save_corpus(root, &t.hash, fuzz.take_added())?;
         }
@@ -360,12 +362,14 @@ mod tests {
         let (m, notes) =
             yan_core::parse("test.yir", "module t\nfn check() -> Unit {\n ret ()\n}\n");
         assert!(notes.is_empty(), "{notes:?}");
+        let m = std::rc::Rc::new(m.unwrap());
         let target = super::Target {
             id: "t.check".into(),
             hash: "test".into(),
             build: yan_rt::tracewire::build(),
             fname: "check".into(),
-            m: std::rc::Rc::new(m.unwrap()),
+            m: m.clone(),
+            written: m,
             shown: "test.yir".into(),
             text: "".into(),
             reach: vec![],

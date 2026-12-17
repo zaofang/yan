@@ -175,6 +175,8 @@ fn shown(e: f64) -> String {
 /// A selected `@explore` test.
 pub(crate) struct Target<'a> {
     pub m: &'a y::Module,
+    /// The checked module `m` was rewritten from, whose item hashes a failing check names (R796).
+    pub written: &'a y::Module,
     pub fname: &'a str,
     pub id: &'a str,
     pub hash: &'a str,
@@ -223,6 +225,7 @@ impl Runner<'_> {
         let mut out = Vec::new();
         let (Tested { result, snaps, .. }, schedule) = yan_interp::test_explore(
             self.t.m,
+            self.t.written,
             self.t.fname,
             Limits::default(),
             &mut out,

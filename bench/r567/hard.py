@@ -225,7 +225,7 @@ TASKS = [
         "hard/inout_bump",
         "ownership",
         "Add `by` to every element of the list, in place, so the caller sees the change.\n\n"
-        "Function: bump_all(xs: list[int], by: int) -> None",
+        "Function: bump_all(var xs: list[int], by: int) -> None",
         "def test_hidden_0():\n    v = [1, 2, 3]\n    bump_all(&v, 10)\n    assert v == [11, 12, 13]\n\n"
         "def test_hidden_1():\n    v: list[int] = []\n    bump_all(&v, 1)\n    assert v == []\n",
         "def bump_all(var xs: list[int], by: int) -> None:\n"
@@ -245,7 +245,7 @@ TASKS = [
         "hard/swap_ends",
         "ownership",
         "Swap the first and last elements of the list in place. An empty or one-element list is "
-        "unchanged.\n\nFunction: swap_ends(xs: list[int]) -> None",
+        "unchanged.\n\nFunction: swap_ends(var xs: list[int]) -> None",
         "def test_hidden_0():\n    v = [1, 2, 3, 4]\n    swap_ends(&v)\n    assert v == [4, 2, 3, 1]\n\n"
         "def test_hidden_1():\n    v = [7]\n    swap_ends(&v)\n    assert v == [7]\n\n"
         "def test_hidden_2():\n    v: list[int] = []\n    swap_ends(&v)\n    assert v == []\n",
@@ -256,7 +256,7 @@ TASKS = [
         "hard/append_copy",
         "ownership",
         "Append a copy of `s` to the borrowed list `dst` and return nothing. The list is the "
-        "caller's, edited in place.\n\nFunction: add_name(dst: list[str], s: str) -> None",
+        "caller's, edited in place.\n\nFunction: add_name(var dst: list[str], s: str) -> None",
         'def test_hidden_0():\n    v = ["a"]\n    add_name(&v, "b")\n    assert v == ["a", "b"]\n',
         "def add_name(var dst: list[str], s: str) -> None:\n    dst.append(s.copy())\n",
     ),

@@ -408,6 +408,42 @@ show(cap io, let d)
 t = "c"
 std.io.print(cap io, let t)""",
     ),
+    # A body that leaves on every path runs once: nothing it binds reaches its top again (#3448).
+    (
+        "loop_body_never_ends",
+        False,
+        """let xs: Str = "a"
+var ys: Str = "b"
+var v: StrView = std.text.view(let xs)
+var w: StrView = std.text.view(let xs)
+loop 'l {
+    w = v
+    v = std.text.view(let ys)
+    break 'l
+}
+ys = "c"
+show(cap io, let w)""",
+    ),
+    # A `continue` is a back edge: the next run copies the view of `ys` into `w` (#3448).
+    (
+        "loop_continue_carries",
+        True,
+        """let xs: Str = "a"
+var ys: Str = "b"
+var v: StrView = std.text.view(let xs)
+var w: StrView = std.text.view(let xs)
+var i: i64 = 0
+loop 'l {
+    w = v
+    v = std.text.view(let ys)
+    let c: bool = ge_i64(let i, let 1)
+    if c { break 'l }
+    i = add_checked_i64(let i, let 1)
+    continue 'l
+}
+ys = "c"
+show(cap io, let w)""",
+    ),
     # The branches of a `par` run in source order (R1072): a view a branch leaves in a variable
     # read after the `par` keeps its source through the later branches (#3761).
     (
@@ -1911,12 +1947,14 @@ def borrow_check(probes: list[tuple[Path, bool]], yan: str, yancore: str) -> int
 # Accepted probes that T2's premise does not cover yet. Three pass a view `inout`, which the
 # premise counts as a copy (`Arg.mayCopy`, #3162). In the fourth a branch jumps out of a `par`, so
 # the `par` exports nothing and the reader leaves a later `let` of a branch's name unrenamed
-# (`renameBinds`); `Block.vlets` then gives that name the branch's source too.
+# (`renameBinds`); `Block.vlets` then gives that name the branch's source too. In the fifth a view
+# is copied and then re-pointed at another source, which the premise rejects without a loop too.
 COPIES = {
     "par_jump_exports_nothing",
     "inout_store_other_source_written",
     "inout_view_from_repointed",
     "inout_view_passed_between",
+    "loop_body_never_ends",
 }
 
 # Accepted probes, each with its own functions, that meet T2's premise: a `var` view's name marks
