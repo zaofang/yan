@@ -38,9 +38,10 @@ other `inout` capture gets a location of a new frame (`capFresh`, `capAlloc`). W
 ends, the closure variable takes the final values of its `inout` captures (`closEnd`). A parameter
 that may hold a view (`Param.viewIn`) gets no pointer, as an argument or as a capture: it is
 passed by copy, as `YanCore.Sem` passes it through a closure the same way as in a direct call
-(`viewMask`). When the call ends normally or fails, the closure takes its final value as a
-capture (`capOutLocs`), and the variable passed `inout` or captured by reference takes it too
-(`closCopies`), as `YanCore.closRet` and `YanCore.writeBack` write it back (#3134).
+(`viewMask`). When the call ends normally or fails, the location the call would have passed for
+it, the argument's, the captured variable's or the new frame's, takes its final value
+(`viewCopies`, `copyBackEnd`) before the closure takes its captures, as `YanCore.closRet` and
+`YanCore.writeBack` write it back (#3134).
 
 The pointers are not values. They live in `St.ptrs`, a side table of the store that only the two
 call rules above touch: no expression reads it, no `Value` holds an entry, and its keys and the
@@ -498,22 +499,24 @@ def viewMask (p : Prog) : List Param → List (Option String) → List (Option S
   | q :: qs, t :: ts => (if q.viewIn p then none else t) :: viewMask p qs ts
   | _, ts => ts
 
-/-- Where a closure call's captures end, by position: a capture passed by copy at its parameter's
-location in frame `m`, any other where it was passed (`capTargets`). -/
-def capOutLocs (p : Prog) (m : Nat) : List Param → List (Option String) → List (Option String)
-  | q :: qs, t :: ts => (if q.viewIn p then some (key m q.name) else t) :: capOutLocs p m qs ts
-  | _, ts => ts
+/-- The copies a call through a closure makes when it ends, each with its parameter's location in
+frame `m`: at each parameter passed by copy (`Param.viewIn`), the location the call would have
+passed for it (`ts`), as `YanCore.closRet` and `YanCore.writeBack` write it back. -/
+def viewCopies (p : Prog) (m : Nat) (ps : List Param) (ts : List (Option String)) : List (String × String) :=
+  (ps.zip ts).filterMap fun (q, t) => if q.viewIn p then t.map (·, key m q.name) else none
 
-/-- The variables a call through a closure of `f` with `k` captures hands back by copy, each with
-its parameter's location in frame `m`: an argument passed `inout` to a parameter that may hold a
-view, and a by-reference capture (`ls`) in such a parameter, as `YanCore.closRet` writes back. -/
-def closCopies (p : Prog) (m : Nat) (f : Fn) (k : Nat) (ls : List (Option String)) (args : List Arg) :
-    List (String × String) :=
-  ((f.params.take k).zip (capWith (fun _ l => l) (f.params.take k) ls)).filterMap (fun (q, l) =>
-      if q.viewIn p then l.map (·, key m q.name) else none) ++
-    ((f.params.drop k).zip args).filterMap fun
-      | (q, .val .inout (.var x)) => if q.viewIn p then some (x, key m q.name) else none
-      | _ => none
+/-- Location `kz.1` takes the final value of location `kz.2`, as a write does. -/
+def copyBack (st : St) (kz : String × String) : St :=
+  match st.env[kz.2]? with
+  | none => st
+  | some v => touch [kz.1] { st with env := st.env.insert kz.1 v }
+
+/-- After a call through a closure that ended normally or failed: each copy it makes
+(`viewCopies`, `copyBack`). -/
+def copyBackEnd (cs : List (String × String)) : Res Value → Res Value
+  | .ok v s => .ok v (cs.foldl copyBack s)
+  | .err (.fail v) s => .err (.fail v) (cs.foldl copyBack s)
+  | r => r
 
 /-- A frame's location `kz.1` takes the final value and entry of location `kz.2`. -/
 def passOut (st : St) (kz : String × String) : St :=
@@ -670,8 +673,9 @@ inductive CallFn : Prog → St → Call → Res Value → Prop
       closFn p g cv.length c.args = some f →
       InvokeLoop p (viewMask p f.params (capTargets s.next f cv.length (ptrsAt s c.callee) ++ viaTargets f cv.length c.args))
         f (cv ++ vs) (capAlloc f cv (ptrsAt s c.callee) s) r →
-      CallFn p st c (copyEnd [] (closCopies p (s.next + 1) f cv.length (ptrsAt s c.callee) c.args)
-        (closEnd c.callee g (capOutLocs p (s.next + 1) f.params (capTargets s.next f cv.length (ptrsAt s c.callee))) r))
+      CallFn p st c (closEnd c.callee g (capTargets s.next f cv.length (ptrsAt s c.callee))
+        (copyBackEnd (viewCopies p (s.next + 1) f.params
+          (capTargets s.next f cv.length (ptrsAt s c.callee) ++ viaTargets f cv.length c.args)) r))
 
 inductive EvalRhs : Prog → St → Rhs → Res Value → Prop
   | call : CallFn p st c r → EvalRhs p st (.call c) r

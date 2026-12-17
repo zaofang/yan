@@ -902,32 +902,23 @@ theorem copyEnd_rview {srcs : List String} {cs : List (String × String)} (r : R
 theorem copyEnd_nil (srcs : List String) (r : Res Value) : copyEnd srcs [] r = r := by
   unfold copyEnd; split <;> rfl
 
-theorem viewMask_noView : ∀ {qs : List Param} (ts : List (Option String)), (∀ q ∈ qs, q.viewIn p = false) →
-    viewMask p qs ts = ts
-  | [], ts, _ => by cases ts <;> rfl
-  | q :: qs, [], _ => rfl
-  | q :: qs, t :: ts, h => by
-    simp only [viewMask, h q List.mem_cons_self, Bool.false_eq_true, ↓reduceIte,
-      viewMask_noView ts fun q' hq' => h q' (List.mem_cons_of_mem _ hq')]
+theorem copyBack_vk (st : St) (kz : String × String) : (copyBack st kz).views = st.views ∧ (copyBack st kz).next = st.next := by
+  unfold copyBack; split <;> exact ⟨rfl, rfl⟩
 
-theorem capOutLocs_noView : ∀ {qs : List Param} (ts : List (Option String)), (∀ q ∈ qs, q.viewIn p = false) →
-    capOutLocs p m qs ts = ts
-  | [], ts, _ => by cases ts <;> rfl
-  | q :: qs, [], _ => rfl
-  | q :: qs, t :: ts, h => by
-    simp only [capOutLocs, h q List.mem_cons_self, Bool.false_eq_true, ↓reduceIte,
-      capOutLocs_noView ts fun q' hq' => h q' (List.mem_cons_of_mem _ hq')]
+theorem copyBacks_vk : ∀ (cs : List (String × String)) (st : St),
+    (cs.foldl copyBack st).views = st.views ∧ (cs.foldl copyBack st).next = st.next
+  | [], _ => ⟨rfl, rfl⟩
+  | kz :: cs, st => by
+    obtain ⟨h1, h2⟩ := copyBacks_vk cs (copyBack st kz)
+    exact ⟨h1.trans (copyBack_vk st kz).1, h2.trans (copyBack_vk st kz).2⟩
 
-/-- A call through a closure of a clean function hands back nothing by copy. -/
-theorem closCopies_clean {f : Fn} (hf : f.clean p = true) : closCopies p m f k ls args = [] := by
-  unfold closCopies
-  rw [List.append_eq_nil_iff]
-  refine ⟨List.filterMap_eq_nil_iff.2 fun ⟨q, l⟩ hm => ?_, List.filterMap_eq_nil_iff.2 fun ⟨q, a⟩ hm => ?_⟩
-  · simp [Fn.clean_viewIn hf (List.mem_of_mem_take (List.of_mem_zip hm).1)]
-  · rcases a with ⟨k, a⟩ | _ | _
-    · cases k <;> cases a <;> simp [Fn.clean_viewIn hf (List.mem_of_mem_drop (List.of_mem_zip hm).1)]
-    · rfl
-    · rfl
+/-- The copies a call through a closure makes when it ends change no entry. -/
+theorem copyBackEnd_st (cs : List (String × String)) (r : Res Value) :
+    (copyBackEnd cs r).st.views = r.st.views ∧ (copyBackEnd cs r).st.next = r.st.next := by
+  unfold copyBackEnd; split
+  · exact copyBacks_vk _ _
+  · exact copyBacks_vk _ _
+  · exact ⟨rfl, rfl⟩
 
 /-- A `become` from a clean function hands back nothing by copy. -/
 theorem becomeCopies_clean {f : Fn} (hf : f.clean p = true) : becomeCopies p f ρ g m = [] := by
@@ -943,23 +934,6 @@ theorem AfterBody.become_clean {f : Fn} (hf : f.clean p = true) (h1 : p.fns[g]? 
     (h2 : InvokeLoop p tgt g' gargs st r) : AfterBody p tgt f ρ (some (.become g gargs)) st r := by
   have h := AfterBody.become (f := f) (ρ := ρ) h1 h2
   rwa [becomeCopies_clean hf, passEnd_nil] at h
-
-/-- A call through a closure of a clean function passes no parameter by copy. -/
-theorem CallFn.clos_clean {f : Fn} (hfc : f.clean p = true) (h1 : evalArgs p c.args st = .ok vs s)
-    (hv : c.viaVar = true) (h2 : closAt s c.callee = some (g, cv)) (h3 : closFn p g cv.length c.args = some f)
-    (h4 : InvokeLoop p (capTargets s.next f cv.length (ptrsAt s c.callee) ++ viaTargets f cv.length c.args)
-      f (cv ++ vs) (capAlloc f cv (ptrsAt s c.callee) s) r) :
-    CallFn p st c (closEnd c.callee g (capTargets s.next f cv.length (ptrsAt s c.callee)) r) := by
-  have hn : ∀ q ∈ f.params, q.viewIn p = false := fun q hq => Fn.clean_viewIn hfc hq
-  have h := CallFn.clos h1 hv h2 h3 (by rw [viewMask_noView _ hn]; exact h4)
-  rwa [closCopies_clean hfc, copyEnd_nil, capOutLocs_noView _ hn] at h
-
-/-- A clean function has no parameter a call through a closure passes by copy. -/
-theorem viewMask_clean {f : Fn} (hfc : f.clean p = true) (ts : List (Option String)) : viewMask p f.params ts = ts :=
-  viewMask_noView _ fun q hq => Fn.clean_viewIn hfc hq
-
-theorem capOutLocs_clean {f : Fn} (hfc : f.clean p = true) (ts : List (Option String)) : capOutLocs p m f.params ts = ts :=
-  capOutLocs_noView _ fun q hq => Fn.clean_viewIn hfc hq
 
 theorem frameRen_mv {f : Fn} (ht : TgtFree p f tgt) (x : String) : p.mv (rn p (frameRen f tgt n) x) = p.mv x := by
   unfold rn; split
@@ -1728,12 +1702,13 @@ theorem vs_callFn_clos (h1 : evalArgs p c.args st = .ok vs s) (_ : c.viaVar = tr
     (_ : closAt s c.callee = some (g, cv)) (hf : closFn p g cv.length c.args = some f)
     (_ : InvokeLoop p tgt f (cv ++ vs) (capAlloc f cv ls s) r)
     (ih : AInvoke p tgt f (cv ++ vs) (capAlloc f cv ls s) r) :
-    ACall p st c (copyEnd [] (closCopies p m f cv.length ls' as) (closEnd c.callee g tc r)) :=
+    ACall p st c (closEnd c.callee g tc (copyBackEnd cs r)) :=
   fun hp => by
-  rw [closCopies_clean (hp.fns _ _ (closFn_some hf).1), copyEnd_nil]
+  have e := closEnd_st c.callee g tc (copyBackEnd cs r)
+  rw [(copyBackEnd_st cs r).1, (copyBackEnd_st cs r).2] at e
   exact FStep.of_call ((((VStep.of_ok (m := evalArgs p c.args) h1 vk_evalArgs).trans
     (VStep.of_eq (G := s) (G' := capAlloc f cv ls s) rfl (Nat.le_succ _))).trans
-    (ih hp (hp.fns _ _ (closFn_some hf).1)).1).trans (VStep.of_vk (closEnd_st _ _ _ r)))
+    (ih hp (hp.fns _ _ (closFn_some hf).1)).1).trans (VStep.of_vk e))
 
 theorem vs_evalRhs_call (_ : CallFn p st c r) (ih : ACall p st c r) : ARhs p st (.call c) r := ih
 

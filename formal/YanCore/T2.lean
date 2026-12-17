@@ -5679,21 +5679,102 @@ theorem clean_cleanRef : ∀ {args : List Arg}, args.all (Arg.clean p) = true �
 theorem mask_inout {x : String} {ps : List Param} {args : List Arg} (h : x ∈ (mask ps args).filterMap Arg.inoutVar?) :
     x ∈ args.filterMap Arg.inoutVar? := (mask_sub ps args).subset h
 
+/-! ### Parameters a call through a closure passes by copy (#3134) -/
+
+theorem viewMask_length : ∀ (ps : List Param) (ts : List (Option String)), (viewMask p ps ts).length = ts.length
+  | [], ts => by cases ts <;> rfl
+  | _ :: _, [] => rfl
+  | _ :: ps, _ :: ts => by simp [viewMask, viewMask_length ps ts]
+
+theorem viewMask_some : ∀ {ps : List Param} {ts : List (Option String)} {j : Nat} {k : String},
+    (viewMask p ps ts)[j]? = some (some k) → ts[j]? = some (some k) ∧ ∀ q, ps[j]? = some q → q.viewIn p = false
+  | [], ts, _, _, h => ⟨by cases ts <;> simpa [viewMask] using h, by simp⟩
+  | _ :: _, [], _, _, h => by simp [viewMask] at h
+  | q :: ps, t :: ts, 0, k, h => by
+    simp only [viewMask, List.getElem?_cons_zero, Option.some.injEq] at h
+    split at h
+    · cases h
+    · rename_i hv
+      refine ⟨by simp [h], fun q' hq' => ?_⟩
+      simp only [List.getElem?_cons_zero, Option.some.injEq] at hq'
+      subst hq'; simpa using hv
+  | q :: ps, t :: ts, j + 1, k, h => by
+    simp only [viewMask, List.getElem?_cons_succ] at h ⊢
+    exact viewMask_some h
+
+theorem viewMask_none : ∀ {ps : List Param} {ts : List (Option String)} {j : Nat} {q : Param},
+    ps[j]? = some q → q.viewIn p = true → j < ts.length → (viewMask p ps ts)[j]? = some none
+  | [], _, _, _, h, _, _ => by simp at h
+  | _ :: _, [], _, _, _, _, hj => by simp at hj
+  | q :: ps, t :: ts, 0, q', h, hv, _ => by
+    simp only [List.getElem?_cons_zero, Option.some.injEq] at h; subst h; simp [viewMask, hv]
+  | q :: ps, t :: ts, j + 1, q', h, hv, hj => by
+    simp only [viewMask, List.getElem?_cons_succ] at h ⊢
+    exact viewMask_none h hv (by simpa using hj)
+
+theorem viewMask_keep : ∀ {ps : List Param} {ts : List (Option String)} {j : Nat},
+    (∀ q, ps[j]? = some q → q.viewIn p = false) → (viewMask p ps ts)[j]? = ts[j]?
+  | [], ts, _, _ => by cases ts <;> rfl
+  | _ :: _, [], _, _ => rfl
+  | q :: ps, t :: ts, 0, h => by simp [viewMask, h q rfl]
+  | q :: ps, t :: ts, j + 1, h => by
+    simp only [viewMask, List.getElem?_cons_succ]
+    exact viewMask_keep fun q' hq' => h q' (by simpa using hq')
+
+theorem viewMask_mem {ps : List Param} {ts : List (Option String)} {k : String} (h : some k ∈ viewMask p ps ts) :
+    some k ∈ ts := by
+  obtain ⟨j, hj⟩ := List.mem_iff_getElem?.1 h
+  exact List.mem_of_getElem? (viewMask_some hj).1
+
+/-- A call through a closure passes a location only for a parameter it does not pass by copy. -/
+theorem viewMask_zip {ps : List Param} {ts : List (Option String)} {q : Param} {k : String}
+    (h : (q, some k) ∈ ps.zip (viewMask p ps ts)) : q.viewIn p = false := by
+  obtain ⟨j, hj⟩ := List.mem_iff_getElem?.1 h
+  rw [List.getElem?_zip_eq_some] at hj
+  exact (viewMask_some hj.2).2 q hj.1
+
+theorem TgtOk.viewMask {f : Fn} {args : List Value} {T : List (Option String)} (h : TgtOk f args T G) :
+    TgtOk f args (Ref.viewMask p f.params T) G := by
+  have hl := (viewMask_length (p := p) f.params T)
+  refine ⟨All2.of_get (by rw [hl]; exact h.conv.length) fun j q t hq ht hs => ?_,
+    All2.of_get (by rw [hl]; exact h.val.length) fun j a t ha ht k hk => ?_,
+    optNodup_of fun i j a hi hj => optNodup_inj h.nodup (viewMask_some hi).1 (viewMask_some hj).1,
+    fun k hk => h.noent k (viewMask_mem hk), h.vclean, fun k hk => h.vnoent k (viewMask_mem hk)⟩
+  · obtain ⟨z, rfl⟩ := Option.isSome_iff_exists.1 hs
+    obtain ⟨t', ht', hr⟩ := All2.get h.conv hq
+    rw [(viewMask_some ht).1] at ht'; cases ht'
+    exact hr rfl
+  · subst hk
+    obtain ⟨t', ht', hr⟩ := All2.get h.val ha
+    rw [(viewMask_some ht).1] at ht'; cases ht'
+    exact hr k rfl
+
 /-- A call through a closure: its targets are at locations that hold no view. -/
 theorem tgtMv_clos (h : Inv p L ρ G) {c : Call} (hc : c.clean p = true) (hv : c.viaVar = true) {f : Fn}
     (hfc : f.clean p = true) (hx : p.nul c.callee = false) {cv : List Value} :
-    ∀ k, some k ∈ capTargets G.next f cv.length (ptrsAt G (ρ c.callee)) ++
-      (mask (f.params.drop cv.length) c.args).map (fun a => a.inoutVar?.map ρ) → p.mv k = false := by
+    ∀ k, some k ∈ viewMask p f.params (capTargets G.next f cv.length (ptrsAt G (ρ c.callee)) ++
+      (mask (f.params.drop cv.length) c.args).map (fun a => a.inoutVar?.map ρ)) → p.mv k = false := by
   intro k hk
-  rcases List.mem_append.1 hk with hk | hk
-  · obtain ⟨j, hj⟩ := List.mem_iff_getElem?.1 hk
+  obtain ⟨j, hj⟩ := List.mem_iff_getElem?.1 hk
+  obtain ⟨hj, hnv⟩ := viewMask_some hj
+  by_cases hjl : j < (capTargets G.next f cv.length (ptrsAt G (ρ c.callee))).length
+  · rw [List.getElem?_append_left hjl] at hj
     obtain ⟨q, hq, hio, hl | ⟨-, rfl⟩⟩ := capTargets_some hj
     · unfold ptrsAt at hl
       cases e : G.ptrs[ρ c.callee]? with
       | none => rw [e] at hl; simp at hl
       | some en => rw [e] at hl; exact (h.zmv _ en hx e).2 k (List.mem_of_getElem? (by simpa using hl))
-    · rw [mv_key]; exact Fn.clean_inout hfc (List.mem_of_mem_take (List.mem_of_getElem? hq)) hio
-  · obtain ⟨a', ha', e⟩ := List.mem_map.1 hk
+    · rw [mv_key]
+      have hq' : f.params[j]? = some q := by
+        rw [List.getElem?_take] at hq; split at hq
+        · exact hq
+        · cases hq
+      cases hm : p.mv q.name
+      · rfl
+      · have := Fn.clean_inoutMv hfc (List.mem_of_getElem? hq') hio hm
+        rw [hnv q hq'] at this; cases this
+  · rw [List.getElem?_append_right (Nat.le_of_not_lt hjl)] at hj
+    obtain ⟨a', ha', e⟩ := List.mem_map.1 (List.mem_of_getElem? hj)
     obtain ⟨⟨q, a⟩, hqa, rfl⟩ := List.mem_map.1 ha'
     rw [maskArg_inoutVar] at e
     split at e
@@ -6263,6 +6344,240 @@ theorem closAt_some {x g : String} {cv : List Value} (h : closAt st x = some (g,
   · cases h; assumption
   · cases h
 
+/-! ### The copies a call through a closure makes when it ends (#3134) -/
+
+theorem mem_viewCopies {ps : List Param} {ts : List (Option String)} {d k : String}
+    (h : (d, k) ∈ viewCopies p m ps ts) :
+    ∃ j : Nat, ∃ q : Param, ps[j]? = some q ∧ q.viewIn p = true ∧ ts[j]? = some (some d) ∧ k = key m q.name := by
+  obtain ⟨⟨q, t⟩, hm, e⟩ := List.mem_filterMap.1 h
+  obtain ⟨j, hj⟩ := List.mem_iff_getElem?.1 hm
+  rw [List.getElem?_zip_eq_some] at hj
+  simp only at e
+  split at e
+  · rename_i hv
+    obtain ⟨d', rfl, e'⟩ := Option.map_eq_some_iff.1 e
+    cases e'
+    exact ⟨j, q, hj.1, hv, hj.2, rfl⟩
+  · cases e
+
+theorem viewCopies_mem {ps : List Param} {ts : List (Option String)} {j : Nat} {q : Param} {d : String}
+    (hq : ps[j]? = some q) (hv : q.viewIn p = true) (ht : ts[j]? = some (some d)) :
+    (d, key m q.name) ∈ viewCopies p m ps ts :=
+  List.mem_filterMap.2 ⟨(q, some d), List.mem_iff_getElem?.2 ⟨j, List.getElem?_zip_eq_some.2 ⟨hq, ht⟩⟩,
+    by simp [hv]⟩
+
+theorem viewCopies_sub {p : Prog} {m : Nat} : ∀ (ps : List Param) (ts : List (Option String)),
+    ((viewCopies p m ps ts).map Prod.fst).Sublist (ts.filterMap id)
+  | [], ts => by simp [viewCopies]
+  | _ :: _, [] => by simp [viewCopies]
+  | q :: ps, t :: ts => by
+    have ih := viewCopies_sub (p := p) (m := m) ps ts
+    unfold viewCopies at ih ⊢
+    rw [List.zip_cons_cons, List.filterMap_cons]
+    cases t with
+    | none =>
+      simp only [Option.map_none, ite_self, List.filterMap_cons] at ih ⊢
+      exact ih
+    | some d =>
+      simp only [List.filterMap_cons, id]
+      split
+      all_goals
+        rename_i e
+        split at e
+        all_goals (cases e <;> first | exact ih.cons _ | exact ih.cons₂ _)
+
+theorem copyBack_same (st : St) (kz : String × String) :
+    ∃ E V, copyBack st kz = { st with env := E, ver := V } := by
+  unfold copyBack; split
+  · exact ⟨st.env, st.ver, rfl⟩
+  · exact ⟨_, _, rfl⟩
+
+theorem copyBacks_same : ∀ (cs : List (String × String)) (st : St),
+    ∃ E V, cs.foldl copyBack st = { st with env := E, ver := V }
+  | [], st => ⟨st.env, st.ver, rfl⟩
+  | kz :: cs, st => by
+    obtain ⟨E, V, e⟩ := copyBack_same st kz
+    obtain ⟨E', V', e'⟩ := copyBacks_same cs (copyBack st kz)
+    refine ⟨E', V', ?_⟩
+    rw [List.foldl_cons, e', e]
+
+theorem copyBack_other {st : St} {kz : String × String} {z : String} (h : kz.1 ≠ z) :
+    (copyBack st kz).env[z]? = st.env[z]? ∧ (copyBack st kz).ver z = st.ver z := by
+  unfold copyBack; split
+  · exact ⟨rfl, rfl⟩
+  · refine ⟨by show ((st.env.insert _ _))[z]? = _; rw [getElem?_insert_env, if_neg h], ?_⟩
+    show (if z ∈ [kz.1] then _ else _) = _
+    rw [if_neg (by simpa using Ne.symm h)]
+
+theorem copyBacks_other : ∀ {cs : List (String × String)} {st : St} {z : String}, (∀ kz ∈ cs, kz.1 ≠ z) →
+    (cs.foldl copyBack st).env[z]? = st.env[z]? ∧ (cs.foldl copyBack st).ver z = st.ver z
+  | [], _, _, _ => ⟨rfl, rfl⟩
+  | kz :: cs, st, z, h => by
+    obtain ⟨h1, h2⟩ := copyBacks_other (cs := cs) (st := copyBack st kz) fun kz' hm => h kz' (List.mem_cons_of_mem _ hm)
+    obtain ⟨g1, g2⟩ := copyBack_other (st := st) (h kz List.mem_cons_self)
+    exact ⟨h1.trans g1, h2.trans g2⟩
+
+theorem copyBacks_grow : ∀ {cs : List (String × String)} {st : St} {z : String}, (st.env[z]?).isSome →
+    ((cs.foldl copyBack st).env[z]?).isSome
+  | [], _, _, h => h
+  | kz :: cs, st, z, h => copyBacks_grow (cs := cs) (by
+      unfold copyBack; split
+      · exact h
+      · show ((st.env.insert _ _))[z]?.isSome
+        rw [getElem?_insert_env]; split
+        · rfl
+        · exact h)
+
+theorem copyBacks_get : ∀ {cs : List (String × String)} {st : St} {d k : String} {w : Value},
+    (cs.map Prod.fst).Nodup → (∀ kz ∈ cs, ∀ kz' ∈ cs, kz.1 ≠ kz'.2) → (d, k) ∈ cs → st.env[k]? = some w →
+    (cs.foldl copyBack st).env[d]? = some w
+  | [], _, _, _, _, _, _, hm, _ => by cases hm
+  | kz :: cs, st, d, k, w, hn, hs, hm, hw => by
+    rw [List.map_cons, List.nodup_cons] at hn
+    rw [List.foldl_cons]
+    rcases List.mem_cons.1 hm with rfl | hm
+    · rw [(copyBacks_other fun kz' hm' e => hn.1 (List.mem_map.2 ⟨kz', hm', e⟩)).1]
+      unfold copyBack; simp only [hw]
+      show ((st.env.insert _ _))[d]? = _
+      rw [getElem?_insert_env, if_pos rfl]
+    · refine copyBacks_get hn.2 (fun a ha b hb => hs a (List.mem_cons_of_mem _ ha) b (List.mem_cons_of_mem _ hb)) hm ?_
+      rw [(copyBack_other (hs kz List.mem_cons_self _ (List.mem_cons_of_mem _ hm))).1, hw]
+
+theorem copyBacks_dest {cs : List (String × String)} {st : St} {z : String} :
+    (∀ k, (z, k) ∉ cs) → (cs.foldl copyBack st).env[z]? = st.env[z]? ∧ (cs.foldl copyBack st).ver z = st.ver z :=
+  fun h => copyBacks_other fun ⟨a, b⟩ hm e => h b (by simp only at e; subst e; exact hm)
+
+theorem copyBackEnd_weak (hw : e.weak = true) (hs : SigRel e e') :
+    copyBackEnd cs (.err e' s) = .err e' s := by
+  cases e <;> simp [Sig.weak] at hw <;> simp only [SigRel] at hs
+  all_goals first | (subst hs; rfl) | (obtain ⟨w, rfl⟩ := hs; rfl)
+
+/-- Where a call through a closure passes by copy, the location it would have passed takes the
+parameter's final value: the run then ends as one that passed every location. -/
+theorem copyBack_env {f : Fn} {T : List (Option String)} {m : Nat} {G' : St}
+    (hnd : (T.filterMap id).Nodup) (hkd : ∀ d, some d ∈ T → Keyed d m) {j : Nat} {k : String}
+    (ht : T[j]? = some (some k)) :
+    (∃ q, f.params[j]? = some q ∧ q.viewIn p = true ∧ (viewMask p f.params T)[j]? = some none ∧
+      ∀ w, G'.env[key m q.name]? = some w → ((viewCopies p m f.params T).foldl copyBack G').env[k]? = some w) ∨
+    ((viewMask p f.params T)[j]? = some (some k) ∧
+      ((viewCopies p m f.params T).foldl copyBack G').env[k]? = G'.env[k]?) := by
+  have hn : ((viewCopies p m f.params T).map Prod.fst).Nodup := (viewCopies_sub f.params T).nodup hnd
+  have hs : ∀ kz ∈ viewCopies p m f.params T, ∀ kz' ∈ viewCopies p m f.params T, kz.1 ≠ kz'.2 := by
+    rintro ⟨d, k1⟩ h1 ⟨d', k2⟩ h2 e
+    obtain ⟨j1, q1, -, -, ht1, -⟩ := mem_viewCopies h1
+    obtain ⟨j2, q2, -, -, -, rfl⟩ := mem_viewCopies h2
+    exact (hkd d (List.mem_of_getElem? ht1)).ne_key e
+  have hjl : j < T.length := (List.getElem?_eq_some_iff.1 ht).1
+  by_cases hv : ∃ q, f.params[j]? = some q ∧ q.viewIn p = true
+  · obtain ⟨q, hq, hv⟩ := hv
+    exact .inl ⟨q, hq, hv, viewMask_none hq hv hjl, fun w hw => copyBacks_get hn hs (viewCopies_mem hq hv ht) hw⟩
+  · refine .inr ⟨?_, (copyBacks_dest fun k' hm => ?_).1⟩
+    · rw [viewMask_keep fun q hq => by
+        cases e : q.viewIn p
+        · rfl
+        · exact (hv ⟨q, hq, e⟩).elim]
+      exact ht
+    · obtain ⟨j', q', hq', hv', ht', -⟩ := mem_viewCopies hm
+      have := optNodup_inj hnd ht ht'
+      subst this
+      exact hv ⟨q', hq', hv'⟩
+
+/-- A call through a closure that passes parameters by copy, with its copies made, ends as one
+that passed every location (`capTargets`, `viaTargets`). -/
+theorem copyBack_rel {f : Fn} {T : List (Option String)} {G0 : St} {ns : List String}
+    {r : Res (Value × List (Option Value))} {r' : Res Value}
+    (hnd : (T.filterMap id).Nodup) (hkd : ∀ d, some d ∈ T → Keyed d G0.next)
+    (hpn : ∀ y, G0.ptrs[key G0.next y]? = none)
+    (hr : CallRel saved ns (viewMask p f.params T) G0 r r') (hco : CopyOuts p f (viewMask p f.params T) G0 r r') :
+    CallRel saved ns T G0 r (copyBackEnd (viewCopies p G0.next f.params T) r') := by
+  have hstep : ∀ {G'}, Step (viewMask p f.params T) G0 G' →
+      Step T G0 ((viewCopies p G0.next f.params T).foldl copyBack G') := fun {G'} hst => by
+    obtain ⟨E, V, e⟩ := copyBacks_same (viewCopies p G0.next f.params T) G'
+    have hdest : ∀ z, (∀ k, (z, k) ∉ viewCopies p G0.next f.params T) ∨ some z ∈ T := fun z => by
+      by_cases hz : ∃ k, (z, k) ∈ viewCopies p G0.next f.params T
+      · obtain ⟨k, hk⟩ := hz
+        obtain ⟨j, -, -, -, ht, -⟩ := mem_viewCopies hk
+        exact .inr (List.mem_of_getElem? ht)
+      · exact .inl fun k hk => hz ⟨k, hk⟩
+    refine ⟨?_, fun z hz => copyBacks_grow (hst.grow z hz), fun z hz hT hpt => ?_, fun z hz => ?_, ?_,
+      fun k hk => ?_, fun z hz hT hpt => ?_⟩
+    · rw [e]; exact hst.next
+    · rcases hdest z with hd | hd
+      · rw [(copyBacks_dest hd).1]; exact hst.keep z hz (fun hm => hT (viewMask_mem hm)) hpt
+      · exact (hT hd).elim
+    · rcases hdest z with hd | hd
+      · rw [(copyBacks_dest hd).1] at hz; rw [e]; exact hst.clean z hz
+      · rw [e]; exact (hkd z hd).mono hst.next
+    · rw [e]; exact ⟨hst.pclean.keys, hst.pclean.ptrs⟩
+    · rw [e]; exact hst.pkeep k hk
+    · rcases hdest z with hd | hd
+      · rw [(copyBacks_dest hd).2]; exact hst.wkeep z hz (fun hm => hT (viewMask_mem hm)) hpt
+      · exact (hT hd).elim
+  have hout : ∀ {G'}, ((viewCopies p G0.next f.params T).foldl copyBack G').out = G'.out := fun {G'} => by
+    obtain ⟨E, V, e⟩ := copyBacks_same (viewCopies p G0.next f.params T) G'
+    rw [e]
+  have hP : ∀ {outs G'}, PtrOuts ns outs G0 G' := fun _ _ _ _ _ he => by rw [hpn] at he; cases he
+  have hPF : ∀ {outs G'}, PtrOutsF ns outs G0 G' := fun _ _ _ _ _ he => by rw [hpn] at he; cases he
+  rcases r with ⟨⟨v, outs⟩, s⟩ | ⟨e, s⟩ <;> rcases r' with ⟨v', G'⟩ | ⟨e', G'⟩
+  · obtain ⟨h1, h2, h3, ho, hst, -⟩ := hr
+    refine ⟨h1, h2, h3.trans hout.symm, ?_, hstep hst, hP⟩
+    refine All2.of_get (by rw [ho.length, viewMask_length]) fun j o t hj ht k hk => ?_
+    subst hk
+    rcases copyBack_env (f := f) (G' := G') hnd hkd ht with ⟨q, hq, hv, hm, hw⟩ | ⟨hm, he⟩
+    · obtain ⟨w, e1, e2, -⟩ := hco j q hq hv hm
+      rw [hj] at e1; cases e1
+      exact ⟨w, rfl, hw w e2⟩
+    · obtain ⟨t', ht', hr⟩ := All2.get ho hj
+      rw [hm] at ht'; cases ht'
+      obtain ⟨w, e1, e2⟩ := hr k rfl
+      exact ⟨w, e1, by rw [he]; exact e2⟩
+  · exact hr.elim
+  · exact hr.elim
+  · obtain ⟨h1, h2⟩ := hr
+    by_cases hw : e.weak = true
+    · rw [if_pos hw] at h2
+      rw [copyBackEnd_weak hw h2]
+      exact ⟨h1, by rw [if_pos hw]; exact h2⟩
+    · rw [if_neg hw] at h2
+      obtain ⟨v, outs, rfl, rfl, h3, hfo, hst, -⟩ := h2
+      have hc := hco v outs rfl
+      refine ⟨h1.trans hout.symm, ?_⟩
+      rw [if_neg hw]
+      refine ⟨v, outs, rfl, rfl, h3, ?_, hstep hst, hPF⟩
+      refine All2.of_get (by rw [hfo.length, viewMask_length]) fun j o t hj ht k hk => ?_
+      subst hk
+      rcases copyBack_env (f := f) (G' := G') hnd hkd ht with ⟨q, hq, hv, hm, hw'⟩ | ⟨hm, he⟩
+      · obtain ⟨w, e1, e2, -⟩ := hc j q hq hv hm
+        rw [List.getElem?_map, hj] at e1; cases e1
+        exact hw' _ e2
+      · obtain ⟨t', ht', hr⟩ := All2.get hfo hj
+        rw [hm] at ht'; cases ht'
+        rw [he]; exact hr k rfl
+
+theorem VCall.copyBack {r' : Res Value} (h : VCall G r'.st) (cs : List (String × String)) :
+    VCall G (copyBackEnd cs r').st := by
+  obtain ⟨e1, e2⟩ := copyBackEnd_st cs r'
+  refine ⟨by rw [e2]; exact h.1, fun k hk => ?_⟩
+  rw [e2]; exact h.2 k (by rwa [e1] at hk)
+
+/-- What a call through a closure needs of the store it starts from: its locations are of frames
+before it, and no entry is at a location of its new frame. -/
+theorem clos_keyed {f : Fn} {args : List Value} {T : List (Option String)} {G0 : St} (h : TgtOk f args T G0) :
+    ∀ d, some d ∈ T → Keyed d G0.next := fun d hd => by
+  obtain ⟨j, hj⟩ := List.mem_iff_getElem?.1 hd
+  obtain ⟨a, -, ha⟩ := All2.get_right h.val hj
+  exact (ha d rfl).1
+
+theorem clos_noPtr (h : PClean G G.next) {f : Fn} {cv : List Value} {ls : List (Option String)} (y : String) :
+    (capAlloc f cv ls G).ptrs[key (capAlloc f cv ls G).next y]? = none := by
+  cases e : (capAlloc f cv ls G).ptrs[key (capAlloc f cv ls G).next y]? with
+  | none => rfl
+  | some _ =>
+    obtain ⟨m, w, e', hm⟩ := h.keys _ (by
+      show (G.ptrs[key (G.next + 1) y]?).isSome
+      rw [show G.ptrs[key (G.next + 1) y]? = _ from e]; rfl)
+    have := (key_inj e').1; omega
+
 theorem sim_callFn_clos (h1 : evalArgs p c.args st = .ok vs s) (hv : c.viaVar = true)
     (h2 : closAt s c.callee = some (g, cv)) (h3 : closFn p g cv.length c.args = some f)
     (_ : YanCore.InvokeLoop p s.env f (cv ++ vs) s r) (ih : MInvoke p s.env f (cv ++ vs) s r) :
@@ -6279,22 +6594,25 @@ theorem sim_callFn_clos (h1 : evalArgs p c.args st = .ok vs s) (hv : c.viaVar = 
       · rfl
       · rw [h.nonul _ e] at hcl; cases hcl
     have hL := locsOk h hx hcl
-    obtain ⟨r', h4, hr, -⟩ := ih _ (capAlloc f cv (ptrsAt G (ρ c.callee)) G) hp (hp.fns _ _ hf)
-      (tgtOk_clos hp h hc hv hk (hp.fns _ _ hf) hL hl e1) h.inv.clean.capAlloc
-      (h.inv.pclean.capAlloc (by show G.next ≤ G.next + 1 + 1; omega))
+    have hfc := hp.fns _ _ hf
+    have hT := tgtOk_clos hp h hc hv hk hfc hL hl e1
+    have hT' := hT.viewMask (p := p)
+    obtain ⟨r', h4, hr, -, hco⟩ := ih _ (capAlloc f cv (ptrsAt G (ρ c.callee)) G) hp hfc hT'
+      h.inv.clean.capAlloc (h.inv.pclean.capAlloc (by show G.next ≤ G.next + 1 + 1; omega))
       (EntOk.none (h.inv.pclean.capAlloc (Nat.le_succ _)))
       (VEntOk.none fun k hk => (h.inv.vclean k hk).mono (Nat.le_succ _)) h.out
-      (TgtFree.of_conv (hp.fns _ _ hf) (tgtOk_clos hp h hc hv hk (hp.fns _ _ hf) hL hl e1).conv
-        (noViewIn_clean (hp.fns _ _ hf)) (tgtMv_clos h.inv hc hv (hp.fns _ _ hf) hx))
+      (TgtFree.of_conv hfc hT'.conv (fun _ _ hm => viewMask_zip hm) (tgtMv_clos h.inv hc hv hfc hx))
       (EntMv.none (h.inv.pclean.capAlloc (Nat.le_succ _)))
-    obtain ⟨hs, hnb⟩ := clos_sim hp h hc hv hk hq (fun _ hw => hw) hx hcl hl hr (g := g)
-      (VStep.trans (VStep.of_eq (G := G) (G' := capAlloc f cv (ptrsAt G (ρ c.callee)) G) rfl (Nat.le_succ _))
-        (views_invokeLoop h4 hp (hp.fns _ _ hf)).1)
-    have h5 := Ref.CallFn.clos_clean (hp.fns _ _ hf) (c := Call.ren p ρ c) e2 hv (by rw [Call.ren_via hv, closAt_ren h]; exact h2)
+    have hr2 := copyBack_rel hT.nodup (clos_keyed hT) (clos_noPtr h.inv.pclean) hr hco
+    obtain ⟨hs, hnb⟩ := clos_sim hp h hc hv hk hq (fun _ hw => hw) hx hcl hl hr2 (g := g)
+      (VCall.copyBack (VStep.trans (VStep.of_eq (G := G) (G' := capAlloc f cv (ptrsAt G (ρ c.callee)) G) rfl
+        (Nat.le_succ _)) (views_invokeLoop h4 hp hfc).1) _)
+    have h5 := Ref.CallFn.clos (c := Call.ren p ρ c) e2 hv (by rw [Call.ren_via hv, closAt_ren h]; exact h2)
       ((closFn_ren (p := p) (ρ := ρ) c.args).trans h3)
       (by rw [show (Call.ren p ρ c).args = c.args.map (Arg.ren p ρ) from rfl,
         viaTargets_ren (Call.clean_via hc hv).1, Call.ren_via hv, rn_of hx]; exact h4)
-    rw [Call.ren_via hv, rn_of hx] at h5
+    rw [show (Call.ren p ρ c).args = c.args.map (Arg.ren p ρ) from rfl,
+      viaTargets_ren (Call.clean_via hc hv).1, Call.ren_via hv, rn_of hx] at h5
     exact ⟨_, h5, hs.monoL msub, hnb, fun e => by rw [hv] at e; cases e⟩
   · cases h1
 
