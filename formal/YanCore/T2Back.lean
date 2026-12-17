@@ -968,7 +968,7 @@ theorem back_execStmt_simple (hc : s.compound = false) (_ : RetLive G s) : BStmt
   subst he
   have hc' := (compound_ren s0).symm.trans hc
   exact ⟨_, .simple hc', ((simpleStmt_sim hp h s0 hc').retMark _).monoL msub, simpleStmt_bec s0 hcl fun c e => by
-    subst e; exact (hk.imp fun x hx => by simp [Stmt.noWriteK, Stmt.noWrite] at hx).noEnt⟩
+    subst e; exact becNoEnt hk h.inv⟩
 
 theorem back_loopIter_again (h1r : ExecBlock p G body r1) (h2 : loopStep l r1 = .ok true s)
     (_ : LoopIter p (dropViews (loopDrops p body) s) l body r) (ih1 : BBlock p G body r1)

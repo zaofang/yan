@@ -1948,10 +1948,11 @@ def borrow_check(probes: list[tuple[Path, bool]], yan: str, yancore: str) -> int
 # so the `par` exports nothing and the reader leaves a later `let` of a branch's name unrenamed
 # (`renameBinds`); `Block.vlets` then gives that name the branch's source too. In the second a view
 # returned `from` a view passed `inout` by copy counts as a view of the caller's variable
-# (`Rhs.viewSrcs`), which is then re-pointed while the view is in use. In the third a view is copied
-# and then re-pointed at another source, which the premise rejects without a loop too. Since
-# `Prog.mv` marks an `inout` parameter of type `StrView` (`Fn.viewParam`, #3134), a call that passes
-# a view `inout` by copy meets the premise (`inout_store_other_source_written`,
+# (`Rhs.viewSrcs`), which is then re-pointed while the view is in use; `YanCore.Ref` gives the view
+# the source of the variable's entry, as it gives a copy, so this is the third's gap. In the third
+# a view is copied and then re-pointed at another source, which the premise rejects without a loop
+# too. Since `Prog.mv` marks an `inout` parameter of type `StrView` (`Fn.viewParam`, #3134), a call
+# that passes a view `inout` by copy meets the premise (`inout_store_other_source_written`,
 # `inout_view_passed_between`).
 COPIES = {
     "par_jump_exports_nothing",
@@ -1961,7 +1962,8 @@ COPIES = {
 
 # Accepted probes, each with its own functions, that meet T2's premise: a `var` view's name marks
 # no variable of another function (`Prog.mv`, #3701 item 4); a view of an `inout` parameter of
-# type `Str` borrows the caller's variable, whatever the function assigns it (#3049).
+# type `Str` borrows the caller's variable, whatever the function assigns it (#3049); a function
+# passes a view parameter it got by copy on through `become` (`Stmt.noWriteK`, #3134).
 CLEAN = [
     (
         "inout_from_after_assign",
@@ -1989,6 +1991,25 @@ var d: StrView = std.text.view(let t)
 show(cap io, let d)
 var n: i64 = 0
 bump(inout n)""",
+    ),
+    (
+        "inout_view_passed_through_become",
+        """\
+fn passb(inout a: StrView, inout b: StrView) -> Unit {
+    a = b
+    ret ()
+}
+
+fn relay(inout a: StrView, inout b: StrView) -> Unit {
+    become passb(inout a, inout b)
+}
+""",
+        """let y: Str = "hello"
+let z: Str = "zz"
+var a: StrView = std.text.view(let y)
+var b: StrView = std.text.view(let z)
+relay(inout a, inout b)
+show(cap io, let a)""",
     ),
 ]
 
