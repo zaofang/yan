@@ -67,9 +67,10 @@ accepts and `Module.clean` passes, both semantics reach the same outcome and pri
 the other does. The only difference allowed is the text of an unsupported-construct message, which can
 name a renamed variable. So `inout` as copy-in, copy-out is a sound model of passing by reference.
 Places are keyed by binding (RFC 0191 D1, #3562 step 4e): a `let`, pattern or join point parameter
-that binds a name already in scope makes a new variable, which ends with its block, a loop body's
-with each iteration. Both semantics keep one flat environment, so the reader renames each such
-binding apart (`renameBinds`, `x%k`) before anything else reads the module. A name read before a
+makes a new variable, which ends with its block, a loop body's with each iteration and a `par`
+branch's with the `par` unless the `par` exports it. Both semantics keep one flat environment, so
+the reader renames apart each binding of a name the function bound before, in scope or not
+(`renameBinds`, `x%k`, #3134), before anything else reads the module. A name read before a
 loop body or a branch rebinds it reads the outer variable, as `yan` does (R1462).
 Closures (RFC 0121) come next, in three steps. The first is in: the reader lifts each closure body
 to a function whose first parameters are its captures, a call of a closure in the function that

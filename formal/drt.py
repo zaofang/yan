@@ -924,6 +924,20 @@ let v: StrView = w
 show(cap io, let v)""",
     ),
     (
+        "if_let_name_bound_again",
+        False,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+let c: bool = ge_i64(let 1, let 0)
+if c {
+    let v: StrView = std.text.view(let y)
+}
+y = "bye"
+let v: StrView = w
+show(cap io, let v)""",
+    ),
+    (
         "par_export_bound_in_branch",
         False,
         """var y: Str = "hello"
@@ -2020,21 +2034,6 @@ def borrow_check(probes: list[tuple[Path, bool]], yan: str, yancore: str) -> int
     return 1 if wrong else 0
 
 
-# Accepted probes that T2's premise does not cover yet. In this one a branch jumps out of a `par`,
-# so the `par` exports nothing and the reader leaves a later `let` of a branch's name unrenamed
-# (`renameBinds`); `Block.vlets` then gives that name the branch's source too. A view copy, an arm
-# binder or a view passed by copy only carries the entry it copies (`Stmt.vmade`, #3134), so a view
-# returned `from` a view passed `inout` by copy and then re-pointed (`inout_view_from_repointed`)
-# meets the premise. `Block.vsrcOk` pairs views with sources in the order a text runs
-# (`Stmt.vsum`, #3134), so a copy then a re-point in a block, an `if` or `match` block, or a loop
-# body that runs once (`Block.once`) meets it too (`loop_body_never_ends`,
-# `if_copy_then_repoint`). Since `Prog.mv` marks an `inout` parameter of type `StrView`
-# (`Fn.viewParam`, #3134), a call that passes a view `inout` by copy meets the premise
-# (`inout_store_other_source_written`, `inout_view_passed_between`).
-COPIES = {
-    "par_jump_exports_nothing",
-}
-
 # Accepted probes, each with its own functions, that meet T2's premise: a `var` view's name marks
 # no variable of another function (`Prog.mv`, #3701 item 4); a view of an `inout` parameter of
 # type `Str` borrows the caller's variable, whatever the function assigns it (#3049); a function
@@ -2130,13 +2129,12 @@ def clean_check(d: Path, yancore: str) -> int:
     often (#3701 item 6). A `var` view's name marks no variable of another function (#3701 item
     4). A `par` branch re-points a view only where the later branches keep its source (#3701 item
     2). A view copied and then re-pointed in a block, an `if` or `match` block or a loop body
-    that runs once carries only the entry it copied (`Stmt.vsum`, #3134). Probes in `COPIES` are
-    left out."""
-    want = [
-        (d / f"borrow_{name}.yir", 0)
-        for name, bad, body in BORROW
-        if not bad and name not in COPIES
-    ]
+    that runs once carries only the entry it copied (`Stmt.vsum`, #3134), as does a view copy, an
+    arm binder or a view passed by copy (`Stmt.vmade`), and an `inout` parameter of type `StrView`
+    is a view variable (`Fn.viewParam`, #3134). A `let` of a name bound in a block that has
+    ended, a `par` branch that jumps out included, makes a variable of a new name (`renameBinds`,
+    #3134)."""
+    want = [(d / f"borrow_{name}.yir", 0) for name, bad, body in BORROW if not bad]
     want += [(probe(d, name, body, fns), 1) for name, fns, body in NOT_CLEAN]
     want += [(probe(d, name, body, fns), 0) for name, fns, body in CLEAN]
     want.append((d / "borrow_copy_in_use.yir", 1))
