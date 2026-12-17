@@ -1917,11 +1917,22 @@ theorem All2.mem_zip {R : α → β → Prop} : ∀ {as : List α} {bs : List β
     · exact All2.mem_zip h.2 hm
   | [], _ :: _, h, _ | _ :: _, [], h, _ => h.elim
 
-/-- A call's targets hold no view where the parameters passed them are `inout`. -/
+/-- A call's targets hold no view where the parameters passed them are `inout` and a call passes
+none of them by copy. -/
 theorem TgtFree.of_conv (hf : f.clean p = true)
     (hc : All2 (fun (q : Param) (t : Option String) => t.isSome → q.conv = .inout) f.params tgt)
-    (hk : ∀ k, some k ∈ tgt → p.mv k = false) : TgtFree p f tgt := fun q k hm =>
-  ⟨hk k (List.of_mem_zip hm).2, Fn.clean_inout hf (List.of_mem_zip hm).1 (All2.mem_zip hc hm rfl)⟩
+    (hv : ∀ q k, (q, some k) ∈ f.params.zip tgt → q.viewIn p = false)
+    (hk : ∀ k, some k ∈ tgt → p.mv k = false) : TgtFree p f tgt := fun q k hm => by
+  refine ⟨hk k (List.of_mem_zip hm).2, ?_⟩
+  cases e : p.mv q.name
+  · rfl
+  · have := hv q k hm
+    rw [Fn.clean_inoutMv hf (List.of_mem_zip hm).1 (All2.mem_zip hc hm rfl) e] at this
+    cases this
+
+/-- A clean function has no parameter a call passes by copy (until #3134 relaxes `Fn.viewsClean`). -/
+theorem noViewIn_clean {f : Fn} {tgt : List (Option String)} (hf : f.clean p = true) : ∀ q k, (q, some k) ∈ f.params.zip tgt → q.viewIn p = false :=
+  fun _ _ hm => Fn.clean_viewIn hf (List.of_mem_zip hm).1
 
 theorem mem_zip_right : ∀ {as : List α} {bs : List β}, as.length = bs.length → b ∈ bs → ∃ a, (a, b) ∈ as.zip bs
   | [], [], _, h => by simp at h
@@ -3699,6 +3710,41 @@ theorem refCap_notC {c : Call} {f : Fn} (hcap : exclusiveCaps c.args = true) (ha
   have := refCap_once hcap hj hj' hx (by simp [Arg.names, Arg.var?])
   subst this; rw [hj] at hj'; cases hj'; simp [Arg.refCaps] at hx
 
+theorem zip_ptrTgts {ps : List Param} {args : List Arg} (h : (q, some z) ∈ ps.zip (ptrTgts ρ C args)) :
+    ∃ a x, (q, a) ∈ ps.zip args ∧ a.inoutVar? = some x ∧ x ∉ C := by
+  unfold ptrTgts at h
+  rw [List.zip_map_right] at h
+  obtain ⟨⟨q', a⟩, ha, e⟩ := List.mem_map.1 h
+  simp only [Prod.map, id, Prod.mk.injEq] at e
+  obtain ⟨rfl, e⟩ := e
+  cases ea : a.inoutVar? with
+  | none => simp [ea] at e
+  | some x =>
+    refine ⟨a, x, ha, ea, fun hxC => ?_⟩
+    simp [ea, Option.filter, hxC] at e
+
+theorem mem_zip_swap : ∀ {as : List α} {bs : List β}, (a, b) ∈ as.zip bs → (b, a) ∈ bs.zip as
+  | [], _, h => by simp at h
+  | _ :: _, [], h => by simp at h
+  | a' :: as, b' :: bs, h => by
+    simp only [List.zip_cons_cons, List.mem_cons, Prod.mk.injEq] at h ⊢
+    rcases h with ⟨rfl, rfl⟩ | h
+    · exact .inl ⟨rfl, rfl⟩
+    · exact .inr (mem_zip_swap h)
+
+theorem Arg.inoutVar?_some {a : Arg} (h : a.inoutVar? = some x) : a = .val .inout (.var x) := by
+  rcases a with ⟨k, a⟩ | _ | _
+  · cases k <;> cases a <;> simp [Arg.inoutVar?] at h ⊢; exact h
+  · simp [Arg.inoutVar?] at h
+  · simp [Arg.inoutVar?] at h
+
+theorem copyKeys_of_zip {c : Call} {f : Fn} (ha : (q, a) ∈ f.params.zip c.args) (hq : q.viewIn p = true)
+    (hx : a.inoutVar? = some x) (hm : p.mv x = true) : x ∈ c.copyKeys p f := by
+  unfold Call.copyKeys
+  refine List.mem_filterMap.2 ⟨(q, a), ha, ?_⟩
+  rw [Arg.inoutVar?_some hx]
+  simp [hq, hm]
+
 /-- A direct call's targets, and the entries it records, are at locations that hold no view. -/
 theorem call_mv (hp : Good p) (h : Inv p L ρ G) {c : Call} (hc : c.clean p = true) (hv : c.viaVar = false)
     (hf : p.fns[c.callee]? = some f)
@@ -3708,7 +3754,13 @@ theorem call_mv (hp : Good p) (h : Inv p L ρ G) {c : Call} (hc : c.clean p = tr
   obtain ⟨hargs, -, -, -, -⟩ := Call.clean_fn hc hv hf
   obtain ⟨hw, hq⟩ := Call.clean_mv hc hv hf
   have hn := Fn.clean_nodup (hp.fns _ _ hf)
-  refine ⟨TgtFree.of_conv (hp.fns _ _ hf) hconv fun k hm => ?_, fun y e he => ?_⟩
+  refine ⟨TgtFree.of_conv (hp.fns _ _ hf) hconv (fun q k hm => ?_) fun k hm => ?_, fun y e he => ?_⟩
+  · obtain ⟨a, x, ha, hx, hxC⟩ := zip_ptrTgts hm
+    cases e : q.viewIn p
+    · rfl
+    · obtain ⟨x', hx', hm'⟩ := Call.clean_viewIn hc hv hf a q (mem_zip_swap ha) e
+      rw [hx] at hx'; cases hx'
+      exact absurd (copyKeys_of_zip ha e hx hm') hxC
   · obtain ⟨x, hx, hxC, rfl⟩ := mem_ptrTgts hm
     obtain ⟨a, ha, hx'⟩ := List.mem_filterMap.1 hx
     rw [h.mvk x (inoutVar_clean hargs hx)]
@@ -6266,7 +6318,7 @@ theorem sim_callFn_clos (h1 : evalArgs p c.args st = .ok vs s) (hv : c.viaVar = 
       (EntOk.none (h.inv.pclean.capAlloc (Nat.le_succ _)))
       (VEntOk.none fun k hk => (h.inv.vclean k hk).mono (Nat.le_succ _)) h.out
       (TgtFree.of_conv (hp.fns _ _ hf) (tgtOk_clos hp h hc hv hk (hp.fns _ _ hf) hL hl e1).conv
-        (tgtMv_clos h.inv hc hv (hp.fns _ _ hf) hx))
+        (noViewIn_clean (hp.fns _ _ hf)) (tgtMv_clos h.inv hc hv (hp.fns _ _ hf) hx))
       (EntMv.none (h.inv.pclean.capAlloc (Nat.le_succ _)))
     obtain ⟨hs, hnb⟩ := clos_sim hp h hc hv hk hq (fun _ hw => hw) hx hcl hl hr (g := g)
       (VStep.trans (VStep.of_eq (G := G) (G' := capAlloc f cv (ptrsAt G (ρ c.callee)) G) rfl (Nat.le_succ _))
@@ -8403,7 +8455,7 @@ theorem sim_afterBody_become (h1 : p.fns[g]? = some g') (_ : YanCore.InvokeLoop 
     obtain ⟨r', h2, hcr, hrs, -⟩ := ih tgt G hp (hp.fns g g' h1)
       ⟨hc', hv, hnd, hne, fun k hk => (hr.inv.vclean k hk).mono (Nat.le_succ _), hV.tnone⟩ hF.clean
       (hF.pclean.mono (Nat.le_succ _)) (EntOk.none hF.pclean) (VEntOk.none hr.inv.vclean) ho
-      (TgtFree.of_conv (hp.fns g g' h1) hc' (hmv.tgts hconv.length)) (EntMv.none hF.pclean)
+      (TgtFree.of_conv (hp.fns g g' h1) hc' (noViewIn_clean (hp.fns g g' h1)) (hmv.tgts hconv.length)) (EntMv.none hF.pclean)
     exact ⟨r', AfterBody.become_clean hf h1 h2, hcr.lift hF.step (hF.noEnt hf hK), hrs.mono (Nat.le_of_lt hF.next),
       CopyOuts.noView fun q hq => Fn.clean_viewIn hf hq⟩
 
@@ -8586,7 +8638,8 @@ theorem t2 (hp : Good (Prog.ofModule m)) (h : YanCore.RunsTo m o) : ∃ o', Runs
   | main hf h =>
     obtain ⟨r', h', hr⟩ := sim_invokeLoop h _ {} hp (hp.fns _ _ hf) (tgtOk_main _) clean_empty pclean_empty
       (EntOk.none pclean_empty) (VEntOk.none fun k hk => by simp at hk) rfl
-      (TgtFree.of_conv (hp.fns _ _ hf) (tgtOk_main _).conv fun k hk => by simp at hk)
+      (TgtFree.of_conv (hp.fns _ _ hf) (tgtOk_main _).conv (fun _ _ hm => by simpa using (List.of_mem_zip hm).2)
+        fun k hk => by simp at hk)
       (EntMv.none pclean_empty)
     exact ⟨_, .main hf h', outcome_rel hr.1⟩
 

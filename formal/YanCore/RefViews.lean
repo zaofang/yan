@@ -861,6 +861,12 @@ theorem Fn.clean_inout {f : Fn} (hf : f.clean p = true) {q : Param} (hq : q ∈ 
   rw [hi, show (Conv.inout != Conv.inout) = false from rfl] at this
   simpa using this
 
+/-- A clean function's `inout` parameter that may hold a view is one a call passes by copy
+(`Param.viewIn`). -/
+theorem Fn.clean_inoutMv {f : Fn} (hf : f.clean p = true) {q : Param} (hq : q ∈ f.params) (hi : q.conv = .inout)
+    (hm : p.mv q.name = true) : q.viewIn p = true := by
+  rw [Fn.clean_inout hf hq hi] at hm; cases hm
+
 /-- A clean function keeps, but for re-pointing it, each `inout` parameter a call passes by copy
 (`Fn.keepsV`). -/
 theorem Fn.clean_keepsV {f : Fn} (hf : f.clean p = true) {q : Param} (hq : q ∈ f.params) (hv : q.viewIn p = true) :

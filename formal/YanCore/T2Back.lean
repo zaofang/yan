@@ -421,6 +421,7 @@ theorem back_callFn_clos (h1 : evalArgs p c.args G = .ok vs s) (hv : c.viaVar = 
       (EntOk.none (h.inv.pclean.capAlloc (Nat.le_succ _)))
       (VEntOk.none fun k hk => (h.inv.vclean k hk).mono (Nat.le_succ _)) h.out
       (TgtFree.of_conv (hp.fns _ _ hf) (tgtOk_clos hp h hc hv0 hk (hp.fns _ _ hf) hL hl e1).conv
+        (noViewIn_clean (hp.fns _ _ hf))
         (tgtMv_clos h.inv hc hv0 (hp.fns _ _ hf) hx))
       (EntMv.none (h.inv.pclean.capAlloc (Nat.le_succ _)))
     obtain ⟨hs, hnb⟩ := clos_sim hp h hc hv0 hk hq (fun _ hw => hw) hx hcl hl hr (g := g)
@@ -491,7 +492,7 @@ theorem back_afterBody_become (h1 : p.fns[g]? = some g') (_ : InvokeLoop p tgt g
     rw [hF.pkeep k ((hF.keyed k hk).mono (Nat.le_succ _))]; exact hF.noent k hk
   obtain ⟨r0, h2, hcr, hrs, -⟩ := ih saved st hp (hp.fns g g' h1) ⟨hc', hv, hnd, hne, fun k hk => (hr.inv.vclean k hk).mono (Nat.le_succ _), hV.tnone⟩ hF.clean
     (hF.pclean.mono (Nat.le_succ _)) (EntOk.none hF.pclean) (VEntOk.none hr.inv.vclean) ho
-    (TgtFree.of_conv (hp.fns g g' h1) hc' (hmv.tgts hconv.length)) (EntMv.none hF.pclean)
+    (TgtFree.of_conv (hp.fns g g' h1) hc' (noViewIn_clean (hp.fns g g' h1)) (hmv.tgts hconv.length)) (EntMv.none hF.pclean)
   exact ⟨r0, .become h1 h2, hcr.lift hF.step (hF.noEnt hf hK), hrs.mono (Nat.le_of_lt hF.next),
     CopyOuts.noView fun q hq => Fn.clean_viewIn hf hq⟩
 
@@ -1081,7 +1082,8 @@ theorem t2_back (hp : Good (Prog.ofModule m)) (h : RunsTo m o') :
   | main hf h =>
     obtain ⟨r, h', hr⟩ := back_invokeLoop h {} {} hp (hp.fns _ _ hf) (tgtOk_main _) clean_empty pclean_empty
       (EntOk.none pclean_empty) (VEntOk.none fun k hk => by simp at hk) rfl
-      (TgtFree.of_conv (hp.fns _ _ hf) (tgtOk_main _).conv fun k hk => by simp at hk) (EntMv.none pclean_empty)
+      (TgtFree.of_conv (hp.fns _ _ hf) (tgtOk_main _).conv (fun _ _ hm => by simpa using (List.of_mem_zip hm).2)
+        fun k hk => by simp at hk) (EntMv.none pclean_empty)
     exact ⟨_, .main hf h', outcome_rel hr.1⟩
 
 /-- T2: a clean module ends under one semantics exactly when it ends under the other, and the two
