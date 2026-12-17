@@ -424,6 +424,38 @@ loop 'l {
 ys = "c"
 show(cap io, let w)""",
     ),
+    # A view copied and then re-pointed inside an `if` only carries the entry it copies (#3134).
+    (
+        "if_copy_then_repoint",
+        False,
+        """let xs: Str = "a"
+var ys: Str = "b"
+var v: StrView = std.text.view(let xs)
+var w: StrView = std.text.view(let xs)
+let c: bool = true
+if c {
+    w = v
+    v = std.text.view(let ys)
+}
+ys = "c"
+show(cap io, let w)""",
+    ),
+    # The copy still borrows the old source: writing it and then reading the copy is caught (#3134).
+    (
+        "if_copy_then_repoint_old_source_written",
+        True,
+        """var xs: Str = "a"
+var ys: Str = "b"
+var v: StrView = std.text.view(let xs)
+var w: StrView = std.text.view(let xs)
+let c: bool = true
+if c {
+    w = v
+    v = std.text.view(let ys)
+}
+xs = "c"
+show(cap io, let w)""",
+    ),
     # A `continue` is a back edge: the next run copies the view of `ys` into `w` (#3448).
     (
         "loop_continue_carries",
@@ -751,6 +783,21 @@ var d: StrView = std.text.view(let s)
 let b: Option[i64] = Some { value: 1 }
 d = std.str_slices.slice_clamped(let d, let b, let None)
 d = std.str_slices.slice_clamped(let d, let b, let None)
+show(cap io, let d)""",
+    ),
+    # 25 re-points of one view at a slice of itself in an `if` arm: the arm's summary
+    # (`Block.vsum`) keeps each pair once, where it once doubled per statement (#3804).
+    (
+        "self_slice_many_in_branch",
+        False,
+        """let s: Str = "abcdef"
+var d: StrView = std.text.view(let s)
+let b: Option[i64] = Some { value: 1 }
+let c: bool = true
+if c {
+"""
+        + "    d = std.str_slices.slice_clamped(let d, let b, let None)\n" * 25
+        + """}
 show(cap io, let d)""",
     ),
     (
@@ -1973,21 +2020,19 @@ def borrow_check(probes: list[tuple[Path, bool]], yan: str, yancore: str) -> int
     return 1 if wrong else 0
 
 
-# Accepted probes that T2's premise does not cover yet. In the first a branch jumps out of a `par`,
+# Accepted probes that T2's premise does not cover yet. In this one a branch jumps out of a `par`,
 # so the `par` exports nothing and the reader leaves a later `let` of a branch's name unrenamed
-# (`renameBinds`); `Block.vlets` then gives that name the branch's source too. In the second a view
-# is copied and then re-pointed at another source inside a body that runs once; the copy only
-# carries, but `Block.vsrcOk` reads the loop as one statement whose made sources (`Stmt.vmade`)
-# include the new source, crossed with every key it makes, the copy's key among them. A view copy,
-# an arm binder or a view passed by copy only carries the entry it copies (`Stmt.vmade`, #3134), so
-# a view returned `from` a view passed `inout` by copy and then re-pointed
-# (`inout_view_from_repointed`), and the same copy and re-point outside a loop, meet the premise.
-# Since `Prog.mv` marks an `inout` parameter of type `StrView` (`Fn.viewParam`, #3134), a call
-# that passes a view `inout` by copy meets the premise (`inout_store_other_source_written`,
-# `inout_view_passed_between`).
+# (`renameBinds`); `Block.vlets` then gives that name the branch's source too. A view copy, an arm
+# binder or a view passed by copy only carries the entry it copies (`Stmt.vmade`, #3134), so a view
+# returned `from` a view passed `inout` by copy and then re-pointed (`inout_view_from_repointed`)
+# meets the premise. `Block.vsrcOk` pairs views with sources in the order a text runs
+# (`Stmt.vsum`, #3134), so a copy then a re-point in a block, an `if` or `match` block, or a loop
+# body that runs once (`Block.once`) meets it too (`loop_body_never_ends`,
+# `if_copy_then_repoint`). Since `Prog.mv` marks an `inout` parameter of type `StrView`
+# (`Fn.viewParam`, #3134), a call that passes a view `inout` by copy meets the premise
+# (`inout_store_other_source_written`, `inout_view_passed_between`).
 COPIES = {
     "par_jump_exports_nothing",
-    "loop_body_never_ends",
 }
 
 # Accepted probes, each with its own functions, that meet T2's premise: a `var` view's name marks
@@ -2084,7 +2129,9 @@ def clean_check(d: Path, yancore: str) -> int:
     re-pointed at a slice of itself keeps its source, or its lack of one (#3701 item 3), however
     often (#3701 item 6). A `var` view's name marks no variable of another function (#3701 item
     4). A `par` branch re-points a view only where the later branches keep its source (#3701 item
-    2). Probes in `COPIES` are left out."""
+    2). A view copied and then re-pointed in a block, an `if` or `match` block or a loop body
+    that runs once carries only the entry it copied (`Stmt.vsum`, #3134). Probes in `COPIES` are
+    left out."""
     want = [
         (d / f"borrow_{name}.yir", 0)
         for name, bad, body in BORROW
@@ -2096,6 +2143,7 @@ def clean_check(d: Path, yancore: str) -> int:
     want.append((d / "borrow_sink_while_in_use.yir", 1))
     want.append((d / "borrow_arm_binder_read_after_write.yir", 1))
     want.append((d / "borrow_tuple_item_read_after_write.yir", 1))
+    want.append((d / "borrow_if_copy_then_repoint_old_source_written.yir", 1))
     wrong = 0
     for f, rc in want:
         p = subprocess.run([*shlex.split(yancore), "clean", str(f)], capture_output=True, text=True)

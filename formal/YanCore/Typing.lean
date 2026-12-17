@@ -66,7 +66,8 @@ T2 covers the modules `Module.clean` also passes, which restricts further:
   block, `Fn.cleanStrict` (#3133). Every
   module `Module.cleanStrict` passes passes this one (`Module.clean_of_strict`). A loop body runs
   again with the views it made: one it binds loses its entry at the back edge (#3035), and it
-  re-points any other only where it keeps the source (`Block.loopOk`);
+  re-points any other only where it keeps the source (`Block.loopOk`); a body that runs once
+  (`Block.once`) never reaches the back edge and needs neither (`Block.loopOkL`, #3134);
 - views passed in a call (4.5): a function keeps (`Fn.keeps`) each `let` parameter of type
   `StrView`, and each `let` parameter of type `Str` its `from` clause names, so a view a direct
   call passes it stays in sync with its source while the callee runs (`Fn.borrows`,
@@ -1197,6 +1198,149 @@ def Block.vkeepsB (p : Prog) (later C : List String) (y : String) (b : Block) : 
     (!(Block.names b ++ later).any (· ∈ C) || jpsKeepSrc y (blockJps b))
 
 mutual
+/-- The statement may go on to the next: it is no `break`, `continue`, `ret`, `fail`, `become`,
+`jump` or `unreachable`, no `if` or `match` none of whose blocks may end, and no loop without a
+`break` of its own. -/
+def Stmt.mayEnd : Stmt → Bool
+  | .break_ _ _ | .continue_ _ | .ret _ | .fail _ | .become _ | .jump _ _ | .unreachable => false
+  | .if_ _ t e => Block.mayEnd t || Block.mayEnd e
+  | .match_ _ arms => Stmt.mayEndArms arms
+  | .loop l b => Block.exits l false b
+  | _ => true
+
+def Block.mayEnd : Block → Bool
+  | [] => true
+  | s :: ss => Stmt.mayEnd s && Block.mayEnd ss
+
+def Stmt.mayEndArms : List (Pat × Block) → Bool
+  | [] => false
+  | (_, b) :: rest => Block.mayEnd b || Stmt.mayEndArms rest
+
+/-- The statement holds a `continue` (`cont`) or a `break` of the loop labelled `l`. -/
+def Stmt.exits (l : String) (cont : Bool) : Stmt → Bool
+  | .break_ k _ => !cont && k == l
+  | .continue_ k => cont && k == l
+  | .if_ _ t e => Block.exits l cont t || Block.exits l cont e
+  | .match_ _ arms => Stmt.exitsArms l cont arms
+  | .loop k b => k != l && Block.exits l cont b
+  | .jp _ _ b => Block.exits l cont b
+  | .par bs => Stmt.exitsBranches l cont bs
+  | _ => false
+
+def Block.exits (l : String) (cont : Bool) : Block → Bool
+  | [] => false
+  | s :: ss => Stmt.exits l cont s || Block.exits l cont ss
+
+def Stmt.exitsArms (l : String) (cont : Bool) : List (Pat × Block) → Bool
+  | [] => false
+  | (_, b) :: rest => Block.exits l cont b || Stmt.exitsArms l cont rest
+
+def Stmt.exitsBranches (l : String) (cont : Bool) : List Block → Bool
+  | [] => false
+  | b :: bs => Block.exits l cont b || Stmt.exitsBranches l cont bs
+end
+
+/-- The views the bodies of some join points make. -/
+def jpsVlets (p : Prog) (jps : List (String × (List String × Block))) : List (String × String) :=
+  jps.flatMap fun j => Block.vlets p j.2.2
+
+/-- The sources at which the bodies of some join points may make an entry. -/
+def jpsVmade (p : Prog) (jps : List (String × (List String × Block))) : List String :=
+  jps.flatMap fun j => Block.vmade p j.2.2
+
+/-- The pairs of a name of `ks` with a name of `ms`. -/
+def vprod (ks ms : List String) : List (String × String) := ks.flatMap fun k => ms.map (k, ·)
+
+/-- `C` after `R`: `(k, u)` for each `(k, m)` of `C` and `(m, u)` of `R`. -/
+def vcomp (C R : List (String × String)) : List (String × String) :=
+  C.flatMap fun km => (R.filter fun mu => mu.1 == km.2).map fun mu => (km.1, mu.2)
+
+/-- Where a run of some text may leave the entry of a view it makes (#3134): `made` pairs a view
+with a source at which the run may make its entry (`Stmt.vmade`), and `copy` pairs a view with a
+variable whose entry, as the run found it, the run may copy to it. -/
+structure VSum where
+  made : List (String × String)
+  copy : List (String × String)
+
+namespace VSum
+
+/-- A run that makes no entry. -/
+def nil : VSum := ⟨[], []⟩
+
+/-- A run that makes the views `L`, with any source of `Ms` at any view of `L`, and the entry of
+any source of `L` copied to any view of `L`. -/
+def prod (L : List (String × String)) (Ms : List String) : VSum :=
+  ⟨vprod (vkeys L) Ms, vprod (vkeys L) (vsrcs L)⟩
+
+/-- `a` with each pair once. `union` and `seq` keep their pairs this way: kept with repeats, the
+lists of a block's summary double with each statement that copies a view (#3804). -/
+def norm (a : VSum) : VSum := ⟨a.made.eraseDups, a.copy.eraseDups⟩
+
+/-- One run or the other. -/
+def union (a b : VSum) : VSum := norm ⟨a.made ++ b.made, a.copy ++ b.copy⟩
+
+/-- A run of `a` then one of `b`: an entry `b` copies may be one `a` made or copied. -/
+def seq (a b : VSum) : VSum :=
+  norm ⟨a.made ++ b.made ++ vcomp b.copy a.made, a.copy ++ b.copy ++ vcomp b.copy a.copy⟩
+
+end VSum
+
+/-- A statement that never ends normally and never jumps. -/
+def Stmt.leaves : Stmt → Bool
+  | .break_ _ _ | .ret _ | .fail _ | .unreachable => true
+  | _ => false
+
+/-- The block's last statement never ends normally and never jumps (`Stmt.leaves`). -/
+def Block.endsLeaving : Block → Bool
+  | [] => false
+  | [s] => Stmt.leaves s
+  | _ :: ss => Block.endsLeaving ss
+
+/-- The body `b` of the loop labelled `l` runs once: its last statement leaves and nothing in it
+continues `l`, so a run of it never ends normally or with a `continue` of `l`. Unlike
+`Block.backEdge` it does not take a `jump` as leaving: a join point's body that ends normally
+goes on after the `jump`. -/
+def Block.once (l : String) (b : Block) : Bool := !Block.exits l true b && Block.endsLeaving b
+
+mutual
+/-- Where a run of a statement may leave the entries of the views it makes (`VSum`), in order: a
+block composes its statements (`Block.vsum`), an `if` or `match` joins its blocks, and a loop whose
+body runs once (`Block.once`) is its body. A block whose join points make views, a loop that may
+run again and a `par` give every source of the views they make at every view (`VSum.prod`); so
+does a simple statement. A join point runs where a `jump` reaches it, not where it stands. -/
+def Stmt.vsum (p : Prog) : Stmt → VSum
+  | .if_ _ t e =>
+    (if (jpsVlets p (blockJps t)).isEmpty then Block.vsum p t else VSum.prod (Block.vlets p t) (Block.vmade p t)).union
+      (if (jpsVlets p (blockJps e)).isEmpty then Block.vsum p e else VSum.prod (Block.vlets p e) (Block.vmade p e))
+  | .match_ a arms => Stmt.vsumArms p a arms
+  | .loop l b =>
+    if Block.once l b && (jpsVlets p (blockJps b)).isEmpty then Block.vsum p b
+    else VSum.prod (Block.vlets p b) (Block.vmade p b)
+  | .jp _ _ _ => VSum.nil
+  | s => VSum.prod (Stmt.vlets p s) (Stmt.vmade p s)
+
+def Block.vsum (p : Prog) : Block → VSum
+  | [] => VSum.nil
+  | s :: ss => (Stmt.vsum p s).seq (Block.vsum p ss)
+
+/-- Each arm runs its block (`Prog.armB`): an arm binder first, where it copies a view. -/
+def Stmt.vsumArms (p : Prog) (a : Atom) : List (Pat × Block) → VSum
+  | [] => VSum.nil
+  | (q, b) :: rest =>
+    (if (jpsVlets p (blockJps b)).isEmpty then
+      (match p.armLet a q with
+        | some (x, y) =>
+          (VSum.prod (Stmt.vlets p (.let_ false (.bind x) (tyName "StrView") (.atom (.var y))))
+            (Stmt.vmade p (.let_ false (.bind x) (tyName "StrView") (.atom (.var y))))).seq (Block.vsum p b)
+        | none => Block.vsum p b)
+    else VSum.prod (Block.vlets p (p.armB a q b)) (Block.vmade p (p.armB a q b))).union (Stmt.vsumArms p a rest)
+end
+
+/-- A block's run under its own join points: in order where they make no views. -/
+def Block.vsumB (p : Prog) (b : Block) : VSum :=
+  if (jpsVlets p (blockJps b)).isEmpty then Block.vsum p b else VSum.prod (Block.vlets p b) (Block.vmade p b)
+
+mutual
 /-- Each view a statement makes in a branch keeps its source while it is still to be read. -/
 def Stmt.vsrcOk (p : Prog) (later : List String) : Stmt → Bool
   | .if_ _ t e => Block.vsrcOk p later (blockJps t) t && Block.vsrcOk p later (blockJps e) e
@@ -1205,20 +1349,22 @@ def Stmt.vsrcOk (p : Prog) (later : List String) : Stmt → Bool
   | .par bs => Stmt.vsrcOkBranches p later bs
   | _ => true
 
-/-- Each view a statement of the block makes keeps each source at which it may make an entry
-(`Stmt.vmade`) while the view is still to be read: by the rest of the block (`Block.vkeeps`), by
-the block's join points `jps`, or by `later`. A view that only carries a borrow, such as a view
-copy or a view returned `from` a view passed by copy, points where a view of its source pointed,
-so it joins that view's group (`Stmt.vcar`) and needs nothing of the source itself (#3134). A view
-re-pointed at a slice of itself keeps nothing new: no entry points at the location that holds it
-(`Ref.repoint`, #3701 items 3 and 6). -/
+/-- Each view a statement of the block makes keeps each source at which it may make the view's
+entry (`(Stmt.vsum p s).made`) while the view is still to be read: by the rest of the block
+(`Block.vkeeps`), by the block's join points `jps`, or by `later`. The pairs come in order, so a
+view that a compound statement copies before it re-points the copied view at a new source is not
+paired with that source (#3134). A view that only carries a borrow, such as a view copy or a view
+returned `from` a view passed by copy, points where a view of its source pointed, so it joins that
+view's group (`Stmt.vcar`) and needs nothing of the source itself (#3134). A view re-pointed at a
+slice of itself keeps nothing new: no entry points at the location that holds it (`Ref.repoint`,
+#3701 items 3 and 6). -/
 def Block.vsrcOk (p : Prog) (later : List String) (jps : List (String × (List String × Block))) : Block → Bool
   | [] => true
   | s :: ss =>
     Stmt.vsrcOk p (Block.names ss ++ jpsNames jps ++ later) s && Block.vsrcOk p later jps ss &&
-      (vkeys (Stmt.vlets p s)).all fun x => (Stmt.vmade p s).all fun u => u == x ||
-        Block.vkeeps p (jpsNames jps ++ later) [x] u ss &&
-          (!(Block.names ss ++ jpsNames jps ++ later).contains x || jpsKeepSrc u jps)
+      (Stmt.vsum p s).made.all fun xu => xu.2 == xu.1 ||
+        Block.vkeeps p (jpsNames jps ++ later) [xu.1] xu.2 ss &&
+          (!(Block.names ss ++ jpsNames jps ++ later).contains xu.1 || jpsKeepSrc xu.2 jps)
 
 /-- Each arm checks as a block. An arm binder (`Prog.armLet`) only carries the matched variable's
 borrow, so it asks nothing of that variable (#3134). -/
@@ -1268,6 +1414,12 @@ def Block.loopOk (p : Prog) (b : Block) : Bool :=
   Block.jpsKeep p b && (vkeys (Block.vlets p b)).all (fun k => k ∈ Block.locals b || Block.noWriteK p k b) &&
     ((vkeys (Block.vlets p b)).all (· ∈ Block.locals b) ||
       (vsrcs (Block.vlets p b)).all fun y => Block.noWrite y b && Block.noMove y b)
+
+/-- The body `b` of the loop labelled `l` checks as `Block.loopOk`, unless it runs once
+(`Block.once`): it then never reaches the back edge, and only its join points write none of its
+views (#3134). -/
+def Block.loopOkL (p : Prog) (l : String) (b : Block) : Bool :=
+  Block.jpsKeep p b && (Block.once l b || Block.loopOk p b)
 
 /-- A view a `par` branch makes is not written by a later branch but by a re-point
 (`Stmt.noWriteK`), and the branch's join points write none of its views (#3701 item 2). -/
@@ -1337,7 +1489,7 @@ def Stmt.clean (p : Prog) (io : List (Option String)) : Stmt → Bool
   | .assert r | .rhs r => r.clean p
   | .if_ _ t e => Block.clean p io t && Block.clean p io e && Block.jpsKeep p t && Block.jpsKeep p e
   | .match_ a arms => Stmt.cleanArms p io a arms
-  | .loop _ b => Block.clean p io b && Block.loopOk p b
+  | .loop l b => Block.clean p io b && Block.loopOkL p l b
   | .jp _ ps b => ps.all (fun q => !p.nul q.1) && Block.clean p io b && (Block.vlets p b).isEmpty
   | .become c => !c.viaVar && c.clean p && c.args.all (Arg.clean p) && c.args.map Arg.inoutVar? == io
   | .par bs => Stmt.cleanBranches p io bs && Stmt.parKeys p bs
@@ -1679,48 +1831,6 @@ def Stmt.topBindsBranches : List Block → List String
   | b :: bs => Block.topBinds b ++ Stmt.topBindsBranches bs
 end
 
-mutual
-/-- The statement may go on to the next: it is no `break`, `continue`, `ret`, `fail`, `become`,
-`jump` or `unreachable`, no `if` or `match` none of whose blocks may end, and no loop without a
-`break` of its own. -/
-def Stmt.mayEnd : Stmt → Bool
-  | .break_ _ _ | .continue_ _ | .ret _ | .fail _ | .become _ | .jump _ _ | .unreachable => false
-  | .if_ _ t e => Block.mayEnd t || Block.mayEnd e
-  | .match_ _ arms => Stmt.mayEndArms arms
-  | .loop l b => Block.exits l false b
-  | _ => true
-
-def Block.mayEnd : Block → Bool
-  | [] => true
-  | s :: ss => Stmt.mayEnd s && Block.mayEnd ss
-
-def Stmt.mayEndArms : List (Pat × Block) → Bool
-  | [] => false
-  | (_, b) :: rest => Block.mayEnd b || Stmt.mayEndArms rest
-
-/-- The statement holds a `continue` (`cont`) or a `break` of the loop labelled `l`. -/
-def Stmt.exits (l : String) (cont : Bool) : Stmt → Bool
-  | .break_ k _ => !cont && k == l
-  | .continue_ k => cont && k == l
-  | .if_ _ t e => Block.exits l cont t || Block.exits l cont e
-  | .match_ _ arms => Stmt.exitsArms l cont arms
-  | .loop k b => k != l && Block.exits l cont b
-  | .jp _ _ b => Block.exits l cont b
-  | .par bs => Stmt.exitsBranches l cont bs
-  | _ => false
-
-def Block.exits (l : String) (cont : Bool) : Block → Bool
-  | [] => false
-  | s :: ss => Stmt.exits l cont s || Block.exits l cont ss
-
-def Stmt.exitsArms (l : String) (cont : Bool) : List (Pat × Block) → Bool
-  | [] => false
-  | (_, b) :: rest => Block.exits l cont b || Stmt.exitsArms l cont rest
-
-def Stmt.exitsBranches (l : String) (cont : Bool) : List Block → Bool
-  | [] => false
-  | b :: bs => Block.exits l cont b || Stmt.exitsBranches l cont bs
-end
 
 /-- The body `b` of the loop labelled `l` may run again: it may reach its end or a `continue` of
 `l`. A body that leaves on every path has no back edge, so nothing it carries or borrows reaches

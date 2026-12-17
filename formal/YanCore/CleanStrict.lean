@@ -36,6 +36,9 @@ mutual
 theorem loopOk_of_nil (h : Block.vlets p b = []) : Block.loopOk p b = true := by
   simp [Block.loopOk, Block.jpsKeep, h, vkeys, vsrcs]
 
+theorem loopOkL_of_nil (h : Block.vlets p b = []) : Block.loopOkL p l b = true := by
+  simp [Block.loopOkL, loopOk_of_nil h, Block.jpsKeep, h, vkeys]
+
 theorem stmt_clean_of_strict : ∀ s : Stmt, Stmt.cleanStrict p io s = true → Stmt.clean p io s = true
   | .let_ .., h | .assign .., h | .assert _, h | .rhs _, h | .become _, h => by
     simpa only [Stmt.cleanStrict, Stmt.clean] using h
@@ -47,7 +50,7 @@ theorem stmt_clean_of_strict : ∀ s : Stmt, Stmt.cleanStrict p io s = true → 
     simp only [Stmt.cleanStrict, Stmt.clean] at h ⊢; exact arms_clean_of_strict a arms h
   | .loop l b, h => by
     simp only [Stmt.cleanStrict, Stmt.clean, Bool.and_eq_true, List.isEmpty_iff] at h ⊢
-    exact ⟨block_clean_of_strict b h.1, loopOk_of_nil h.2⟩
+    exact ⟨block_clean_of_strict b h.1, loopOkL_of_nil h.2⟩
   | .jp k ps b, h => by
     simp only [Stmt.cleanStrict, Stmt.clean, Bool.and_eq_true] at h ⊢
     exact ⟨⟨h.1.1, block_clean_of_strict b h.1.2⟩, h.2⟩
@@ -110,10 +113,12 @@ theorem block_vsrcOk_of_strict : ∀ (b : Block) {later : List String} {jps : Li
     simp only [Block.cleanStrict, Bool.and_eq_true, List.all_eq_true] at h
     simp only [Block.vsrcOk, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true]
     refine ⟨⟨stmt_vsrcOk_of_strict s h.1.1, block_vsrcOk_of_strict ss h.1.2 fun x hx => hj x ?_⟩,
-      fun x _ u hu => .inr ⟨vkeeps_of_keepsSrc ss (h.2 u (vsrcs_vnames (vmade_srcs_stmt s hu))).1
-        (h.2 u (vsrcs_vnames (vmade_srcs_stmt s hu))).2, .inr (hj u ?_)⟩⟩
+      fun xu hxu => ?_⟩
     · simp only [Block.vlets, vnames_append, List.mem_append]; exact .inr hx
-    · simp only [Block.vlets, vnames_append, List.mem_append]; exact .inl (vsrcs_vnames (vmade_srcs_stmt s hu))
+    have hu := (mem_vprod.1 ((vsum_le_stmt (p := p) s).1 hxu)).2
+    exact .inr ⟨vkeeps_of_keepsSrc ss (h.2 _ (vsrcs_vnames (vmade_srcs_stmt s hu))).1
+        (h.2 _ (vsrcs_vnames (vmade_srcs_stmt s hu))).2, .inr (hj _ (by
+          simp only [Block.vlets, vnames_append, List.mem_append]; exact .inl (vsrcs_vnames (vmade_srcs_stmt s hu))))⟩
 
 theorem arms_vsrcOk_of_strict : ∀ (a : Atom) (arms : List (Pat × Block)) {later : List String},
     Stmt.cleanArmsStrict p io a arms = true → Stmt.vsrcOkArms p later a arms = true

@@ -306,20 +306,6 @@ theorem NR.ofOutOnly {m : M α} (h : OutOnly m) : NR m := fun s => by
 theorem escape_noRet (e : Sig) (s : St) : NoRet ((throw e.escape : M α) s) := by
   cases e <;> rfl
 
-theorem atomValue_cases (p : Prog) (a : Atom) (st : St) :
-    (∃ v, atomValue p a st = .ok v st) ∨ ∃ w, atomValue p a st = .err (.unsupported w) st := by
-  cases a with
-  | lit => exact .inl ⟨_, rfl⟩
-  | var x =>
-    simp only [atomValue, bind_apply, get_apply]
-    cases st.env[x]? with
-    | some v => exact .inl ⟨v, rfl⟩
-    | none =>
-      simp only
-      split
-      · exact .inl ⟨_, rfl⟩
-      · exact .inr ⟨_, rfl⟩
-
 theorem atomValue_st (h : atomValue p a st = .ok v s) : s = st := by
   rcases atomValue_cases p a st with ⟨w, e⟩ | ⟨w, e⟩ <;> rw [e] at h <;> cases h
   all_goals rfl
