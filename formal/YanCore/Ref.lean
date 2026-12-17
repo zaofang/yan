@@ -24,8 +24,9 @@ A `become` passes the frame's `inout` locations on by position, which is the poi
 for the `become` that `Module.typeOk` accepts: each `inout` argument is the function's own
 `inout` parameter in the same position. A parameter the frame got by copy has no such location:
 the function it becomes gets the parameter's value in a frame of its own, and when it ends
-normally or fails the parameter takes the final value and entry of the parameter in its position
-(`passEnd`, `becomeCopies`), which is what `YanCore.Sem` hands back for it.
+normally or fails the parameter takes, as a copy, the final value of the parameter in its position
+(`passEnd`, `becomeCopies`), which is what `YanCore.Sem` hands back for it. So does any other
+`inout` parameter the frame got no location for.
 
 A call through a closure variable passes the captures first, as `YanCore.Sem` does; an argument
 is passed as a pointer only where the lifted function declares its parameter `inout`
@@ -518,28 +519,28 @@ def copyBackEnd (cs : List (String × String)) : Res Value → Res Value
   | .err (.fail v) s => .err (.fail v) (cs.foldl copyBack s)
   | r => r
 
-/-- A frame's location `kz.1` takes the final value and entry of location `kz.2`. -/
+/-- A frame's location `kz.1` takes the final value of location `kz.2` as a copy: it drops its
+entry. -/
 def passOut (st : St) (kz : String × String) : St :=
   match st.env[kz.2]? with
   | none => st
-  | some v =>
-    let st' := touch [kz.1] { st with env := st.env.insert kz.1 v, views := st.views.erase kz.1 }
-    match st.views[kz.2]? with
-    | some e => if e.1 != kz.1 then stamp kz.1 e st' else st'
-    | none => st'
+  | some v => touch [kz.1] { st with env := st.env.insert kz.1 v, views := st.views.erase kz.1 }
 
-/-- After a `become` that ended normally or failed: each parameter the frame got by copy takes the
-final value and entry of the parameter of the function it became in the same position, which is
-what `YanCore.Sem` hands back for it (`becomeCopies`). -/
+/-- After a `become` that ended normally or failed: each `inout` parameter the frame got no
+location for takes the final value of the parameter of the function it became in the same
+position, which is what `YanCore.Sem` hands back for it (`becomeCopies`). -/
 def passEnd (cs : List (String × String)) : Res Value → Res Value
   | .ok v s => .ok v (cs.foldl passOut s)
   | .err (.fail v) s => .err (.fail v) (cs.foldl passOut s)
   | r => r
 
-/-- The locations a `become` from frame `ρ` of `f` to `g` in frame `m` hands back: each parameter
-of `f` passed by copy (`Param.viewIn`), from the parameter of `g` in its position. -/
-def becomeCopies (p : Prog) (f : Fn) (ρ : String → String) (g : Fn) (m : Nat) : List (String × String) :=
-  (f.params.zip g.params).filterMap fun (q, q') => if q.viewIn p then some (ρ q.name, key m q'.name) else none
+/-- The locations a `become` from frame `ρ` of `f` with `inout` locations `tgt` to `g` in frame
+`m` hands back: each `inout` parameter of `f` with no location (`tgt`), such as one passed by copy
+(`Param.viewIn`), from the parameter of `g` in its position. -/
+def becomeCopies (f : Fn) (tgt : List (Option String)) (ρ : String → String) (g : Fn) (m : Nat) :
+    List (String × String) :=
+  ((f.params.zip tgt).zip g.params).filterMap fun ((q, t), q') =>
+    if q.conv == .inout && t.isNone then some (ρ q.name, key m q'.name) else none
 
 /-- The map without the keys `ks`. -/
 def eraseAll : List String → Std.HashMap String (String × Nat × Nat) → Std.HashMap String (String × Nat × Nat)
@@ -634,7 +635,7 @@ inductive InvokeLoop : Prog → List (Option String) → Fn → List Value → S
 
 inductive AfterBody : Prog → List (Option String) → Fn → (String → String) → Option Sig → St → Res Value → Prop
   | become : p.fns[g]? = some g' → InvokeLoop p tgt g' gargs st r →
-      AfterBody p tgt f ρ (some (.become g gargs)) st (passEnd (becomeCopies p f ρ g' st.next) r)
+      AfterBody p tgt f ρ (some (.become g gargs)) st (passEnd (becomeCopies f tgt ρ g' st.next) r)
   | becomeUnknown : p.fns[g]? = none →
       AfterBody p tgt f ρ (some (.become g gargs)) st (.err (.unsupported s!"become to `{g}`") st)
   | ret : (sig = none ∨ ∃ v, sig = some (.ret v)) →

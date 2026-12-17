@@ -476,9 +476,8 @@ theorem back_invokeLoop_body (_ : TgtFree p f tgt)
 
 theorem back_afterBody_become (h1 : p.fns[g]? = some g') (_ : InvokeLoop p tgt g' gargs G r)
     (ih : BInvoke p tgt g' gargs G r) :
-    BAfter p tgt f ρ (some (.become g gargs)) G (passEnd (becomeCopies p f ρ g' G.next) r) :=
+    BAfter p tgt f ρ (some (.become g gargs)) G (passEnd (becomeCopies f tgt ρ g' G.next) r) :=
   fun saved st G0 sig hρ hp hf hmv hconv hnd hsig ho hst hbec _ => by
-  rw [becomeCopies_clean hf, passEnd_nil]
   subst hρ
   obtain rfl := OSigRel.become_eq hsig
   obtain ⟨hr, hF, hV⟩ := hst rfl
@@ -489,11 +488,11 @@ theorem back_afterBody_become (h1 : p.fns[g]? = some g') (_ : InvokeLoop p tgt g
     (hl.symm.trans (by simp [Fn.inouts])) fun k hk => (hF.keyed k hk).mono (Nat.le_of_lt hF.next)
   have hne : ∀ k, some k ∈ tgt → G.ptrs[k]? = none := fun k hk => by
     rw [hF.pkeep k ((hF.keyed k hk).mono (Nat.le_succ _))]; exact hF.noent k hk
-  obtain ⟨r0, h2, hcr, hrs, -⟩ := ih saved st hp (hp.fns g g' h1) ⟨hc', hv, hnd, hne, fun k hk => (hr.inv.vclean k hk).mono (Nat.le_succ _), hV.tnone⟩ hF.clean
+  obtain ⟨r0, h2, hcr, hrs, hco⟩ := ih saved st hp (hp.fns g g' h1) ⟨hc', hv, hnd, hne, fun k hk => (hr.inv.vclean k hk).mono (Nat.le_succ _), hV.tnone⟩ hF.clean
     (hF.pclean.mono (Nat.le_succ _)) (EntOk.none hF.pclean) (VEntOk.none hr.inv.vclean) ho
     (TgtFree.of_conv (hp.fns g g' h1) hc' (noViewIn_clean (hp.fns g g' h1)) (hmv.tgts hconv.length)) (EntMv.none hF.pclean)
-  exact ⟨r0, .become h1 h2, hcr.lift hF.step (hF.noEnt hf hK), hrs.mono (Nat.le_of_lt hF.next),
-    CopyOuts.noView fun q hq => Fn.clean_viewIn hf hq⟩
+  obtain ⟨h3, h4, h5⟩ := become_end hf hF (hF.noEnt hf hK) hl hb (views_invokeLoop ‹InvokeLoop p tgt g' gargs G r› hp (hp.fns g g' h1)).2 hcr hrs hco
+  exact ⟨r0, .become h1 h2, h3, h4, h5⟩
 
 theorem back_afterBody_becomeUnknown (h1 : p.fns[g]? = none) :
     BAfter p tgt f ρ (some (.become g gargs)) G (.err (.unsupported s!"become to `{g}`") G) :=

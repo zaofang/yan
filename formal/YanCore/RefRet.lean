@@ -397,7 +397,7 @@ theorem nr_body (_ : TgtFree p f tgt) (_ : CheckAll p (enter f tgt args st) rs (
 
 theorem nr_become (_ : p.fns[g]? = some g') (_ : InvokeLoop p tgt g' gargs st r)
     (ih : NInvoke p tgt g' gargs st r) :
-    NAfter p tgt f ρ (some (.become g gargs)) st (passEnd (becomeCopies p f ρ g' st.next) r) := by
+    NAfter p tgt f ρ (some (.become g gargs)) st (passEnd (becomeCopies f tgt ρ g' st.next) r) := by
   unfold passEnd; split <;> first | rfl | exact ih
 
 theorem nr_becomeUnknown (_ : p.fns[g]? = none) :

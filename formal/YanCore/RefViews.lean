@@ -920,20 +920,73 @@ theorem copyBackEnd_st (cs : List (String × String)) (r : Res Value) :
   · exact copyBacks_vk _ _
   · exact ⟨rfl, rfl⟩
 
-/-- A `become` from a clean function hands back nothing by copy. -/
-theorem becomeCopies_clean {f : Fn} (hf : f.clean p = true) : becomeCopies p f ρ g m = [] := by
-  unfold becomeCopies
-  refine List.filterMap_eq_nil_iff.2 fun ⟨q, q'⟩ hm => ?_
-  simp [Fn.clean_viewIn hf (List.of_mem_zip hm).1]
+theorem passOut_vk (st : St) (kz : String × String) : (passOut st kz).next = st.next ∧
+    ∀ k, (passOut st kz).views[k]? ≠ st.views[k]? → k = kz.1 := by
+  unfold passOut; split
+  · exact ⟨rfl, fun _ h => (h rfl).elim⟩
+  · refine ⟨rfl, fun k hk => Classical.byContradiction fun hne => hk ?_⟩
+    show (st.views.erase kz.1)[k]? = _
+    rw [Std.HashMap.getElem?_erase]
+    simp [Ne.symm hne]
 
-theorem passEnd_nil (r : Res Value) : passEnd [] r = r := by
-  unfold passEnd; split <;> rfl
+theorem passOuts_vk : ∀ (cs : List (String × String)) (st : St), (cs.foldl passOut st).next = st.next ∧
+    ∀ k, (cs.foldl passOut st).views[k]? ≠ st.views[k]? → ∃ z, (k, z) ∈ cs
+  | [], _ => ⟨rfl, fun _ h => (h rfl).elim⟩
+  | kz :: cs, st => by
+    obtain ⟨h1, h2⟩ := passOuts_vk cs (passOut st kz)
+    obtain ⟨g1, g2⟩ := passOut_vk st kz
+    refine ⟨h1.trans g1, fun k hk => ?_⟩
+    by_cases e : (passOut st kz).views[k]? = st.views[k]?
+    · obtain ⟨z, hz⟩ := h2 k (by rwa [e])
+      exact ⟨z, List.mem_cons_of_mem _ hz⟩
+    · refine ⟨kz.2, ?_⟩
+      rw [g2 k e]
+      exact List.mem_cons_self
 
-/-- A `become` from a clean function: the frame's result is the callee's. -/
-theorem AfterBody.become_clean {f : Fn} (hf : f.clean p = true) (h1 : p.fns[g]? = some g')
-    (h2 : InvokeLoop p tgt g' gargs st r) : AfterBody p tgt f ρ (some (.become g gargs)) st r := by
-  have h := AfterBody.become (f := f) (ρ := ρ) h1 h2
-  rwa [becomeCopies_clean hf, passEnd_nil] at h
+/-- What a `become` hands back changes an entry only at the frame's locations it copies to. -/
+theorem passEnd_vk (cs : List (String × String)) (r : Res Value) : (passEnd cs r).st.next = r.st.next ∧
+    ∀ k, (passEnd cs r).st.views[k]? ≠ r.st.views[k]? → ∃ z, (k, z) ∈ cs := by
+  unfold passEnd; split
+  · exact passOuts_vk _ _
+  · exact passOuts_vk _ _
+  · exact ⟨rfl, fun _ h => (h rfl).elim⟩
+
+/-- The locations of the `inout` parameters of a frame of `f` that have no location of the
+caller's (`tgt`): where a `become` hands back by copy. -/
+def BecKeys (f : Fn) (tgt : List (Option String)) (ρ : String → String) (k : String) : Prop :=
+  ∃ q, (q, none) ∈ f.params.zip tgt ∧ k = ρ q.name
+
+theorem becomeCopies_mem {f g : Fn} {tgt : List (Option String)} {ρ : String → String} {m : Nat} {k z : String}
+    (h : (k, z) ∈ becomeCopies f tgt ρ g m) : BecKeys f tgt ρ k := by
+  obtain ⟨⟨⟨q, t⟩, q'⟩, hm, e⟩ := List.mem_filterMap.1 h
+  simp only at e
+  split at e
+  · rename_i hc
+    cases e
+    simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hc
+    exact ⟨q, by rw [← hc.2]; exact (List.of_mem_zip hm).1, rfl⟩
+  · cases e
+
+theorem Fn.clean_names {f : Fn} (hf : f.clean p = true) : (f.params.map (·.name)).Nodup := by
+  simp only [Fn.clean, Bool.and_eq_true, decide_eq_true_eq] at hf; exact hf.1.1.1.1.1.1.2
+
+theorem lookup_names : ∀ {ps : List Param} {ts : List (Option String)} {q : Param} {t : Option String},
+    (ps.map (·.name)).Nodup → (q, t) ∈ ps.zip ts → ((ps.map (·.name)).zip ts).lookup q.name = some t
+  | [], _, _, _, _, h => by simp at h
+  | _ :: _, [], _, _, _, h => by simp at h
+  | q' :: ps, t' :: ts, q, t, hn, h => by
+    rw [List.map_cons, List.nodup_cons] at hn
+    rw [List.map_cons, List.zip_cons_cons, lookup_cons']
+    rcases List.mem_cons.1 h with e | h
+    · cases e; rw [if_pos rfl]
+    · have hne : q.name ≠ q'.name := fun e => hn.1 (e ▸ List.mem_map.2 ⟨q, (List.of_mem_zip h).1, rfl⟩)
+      rw [if_neg hne]
+      exact lookup_names hn.2 h
+
+/-- An `inout` parameter with no location of the caller's is at the frame's own location. -/
+theorem frameRen_none {f : Fn} {tgt : List (Option String)} {q : Param} (hn : (f.params.map (·.name)).Nodup)
+    (hq : (q, none) ∈ f.params.zip tgt) : frameRen f tgt n q.name = key n q.name := by
+  unfold frameRen; rw [lookup_names hn hq]; rfl
 
 theorem frameRen_mv {f : Fn} (ht : TgtFree p f tgt) (x : String) : p.mv (rn p (frameRen f tgt n) x) = p.mv x := by
   unfold rn; split
@@ -1473,8 +1526,8 @@ theorem FStep.nil (h : FStep [] G G') : VCall G G' := h.1.mono fun _ e => by sim
 
 def AInvoke (p : Prog) (_ : List (Option String)) (f : Fn) (_ : List Value) (G : St) (r : Res Value) : Prop :=
   Good p → f.clean p = true → VCall G r.st ∧ G.next < r.st.next
-def AAfter (p : Prog) (_ : List (Option String)) (f : Fn) (_ : String → String) (_ : Option Sig) (G : St)
-    (r : Res Value) : Prop := Good p → f.clean p = true → VCall G r.st
+def AAfter (p : Prog) (tgt : List (Option String)) (f : Fn) (ρ : String → String) (_ : Option Sig) (G : St)
+    (r : Res Value) : Prop := Good p → f.clean p = true → VStep (BecKeys f tgt ρ) G r.st
 def ACheck (p : Prog) (G : St) (rs : List Rhs) (r : Res Unit) : Prop :=
   Good p → FStep (rs.flatMap (Rhs.copyPairs p)) G r.st
 def ACall (p : Prog) (G : St) (c : Call) (r : Res Value) : Prop := Good p → FStep (Rhs.copyPairs p (.call c)) G r.st
@@ -1582,8 +1635,12 @@ theorem vs_body (ht : TgtFree p f tgt)
   have h3 := ih3 hp hf
   have hlt : st.next + 1 ≤ r'.st.next := Nat.le_trans h1 (Nat.le_trans h2.1 h3.1)
   refine ⟨?_, hlt⟩
-  refine ((((VStep.of_eq (G := st) (G' := enter f tgt args st) rfl (Nat.le_succ _)).trans (hc1.mono fun _ e => e.elim)).trans h2).trans
-    (h3.mono fun _ e => e.elim)).drop fun k hk => ?_
+  refine ((((VStep.of_eq (G := st) (G' := enter f tgt args st) rfl (Nat.le_succ _)).trans (hc1.mono fun _ e => e.elim)).trans
+    (h2.mono (S' := fun k => _ ∨ BecKeys f tgt (frameRen f tgt st.next) k) fun _ e => Or.inl e)).trans
+    (h3.mono fun _ e => Or.inr e)).drop fun k hk => ?_
+  rcases hk with hk | ⟨q, hq, rfl⟩
+  rotate_left
+  · rw [frameRen_none (Fn.clean_names hf) hq]; exact ⟨fun hk => hk.ne_key rfl, ⟨st.next, _, rfl, by omega⟩⟩
   simp only [vkeys] at hk
   obtain ⟨xy', hxy', rfl⟩ := List.mem_map.1 hk
   obtain ⟨xy, hxy, rfl⟩ := List.mem_map.1 (vlets_ren_block (frameRen_mv ht) _ hxy')
@@ -1596,8 +1653,17 @@ theorem vs_body (ht : TgtFree p f tgt)
 
 theorem vs_become (h1 : p.fns[g]? = some g') (_ : InvokeLoop p tgt g' gargs st r)
     (ih : AInvoke p tgt g' gargs st r) :
-    AAfter p tgt f ρ (some (.become g gargs)) st (passEnd (becomeCopies p f ρ g' st.next) r) :=
-  fun hp hf => by rw [becomeCopies_clean hf, passEnd_nil]; exact (ih hp (hp.fns _ _ h1)).1
+    AAfter p tgt f ρ (some (.become g gargs)) st (passEnd (becomeCopies f tgt ρ g' st.next) r) :=
+  fun hp _ => by
+  have h := (ih hp (hp.fns _ _ h1)).1
+  obtain ⟨hn, hv⟩ := passEnd_vk (becomeCopies f tgt ρ g' st.next) r
+  refine ⟨by rw [hn]; exact h.1, fun k hk => ?_⟩
+  by_cases e : (passEnd (becomeCopies f tgt ρ g' st.next) r).st.views[k]? = r.st.views[k]?
+  · rcases h.2 k (by rwa [e] at hk) with h' | h'
+    · exact h'.elim
+    · rw [hn]; exact .inr h'
+  · obtain ⟨z, hz⟩ := hv k e
+    exact .inl (becomeCopies_mem hz)
 
 theorem vs_becomeUnknown (_ : p.fns[g]? = none) :
     AAfter p tgt f ρ (some (.become g gargs)) st (.err (.unsupported w) st) := fun _ _ => VStep.refl
@@ -1609,7 +1675,7 @@ theorem vs_ret (_ : sig = none ∨ ∃ v, sig = some (.ret v))
   have h := (VStep.of_eq (G' := { st with env := E }) rfl (Nat.le_refl _)).trans
     ((ih hp).vcall (contracts_nocopyR (Fn.clean_ens hf)))
   rw [Res.setRview_st]
-  cases r <;> exact h
+  cases r <;> exact h.mono fun _ e => e.elim
 
 theorem vs_abort (_ : s.plain) : AAfter p tgt f ρ (some s) st (.err s.escape st) := fun _ _ => VStep.refl
 
