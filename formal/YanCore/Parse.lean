@@ -665,10 +665,11 @@ def desugar (m : Module) : Except String Module := do
 
 /-! ### Bindings (RFC 0191 D1)
 
-A `let`, a pattern, a join point parameter or a `match` arm that binds a name already in scope
-makes a new variable, which ends with its block: a loop body's ends with each iteration. The
-semantics keep one flat environment, so the reader gives each such binding a name of its own,
-`x%k`, and renames its uses in its scope. A name read before a loop body rebinds it then reads the
+A `let`, a pattern, a join point parameter or a `match` arm makes a new variable, which ends with
+its block: a loop body's ends with each iteration, and a branch's with its `par` unless the `par`
+exports it. The semantics keep one flat environment, so the reader gives each binding of a name the
+function bound before, in scope or not, a name of its own, `x%k`, and renames its uses in its
+scope: a variable that ended then shares no name with a later one. A name read before a loop body rebinds it then reads the
 outer variable in every iteration, as `yan` does (R1462). A pattern's bare name that is a nullary
 variant of the module is a value, not a binding. -/
 
@@ -711,24 +712,25 @@ partial def Pat.rename (σ : String → String) : Pat → Pat
   | .alt a b => .alt (a.rename σ) (b.rename σ)
   | q => q
 
-/-- Renaming reads the function's name and the names its `var` views bind, and counts the new
-names it makes, per function. -/
-abbrev RnM := ReaderT (String × List String) (StateM Nat)
+/-- Renaming reads the function's name and the names its `var` views bind, and keeps, per
+function, a count of the new names it makes and the names the function has bound so far, its
+parameters included. -/
+abbrev RnM := ReaderT (String × List String) (StateM (Nat × List String))
 
-/-- Bind `xs` in `r`: a new name for each one in scope already, and for each name a `var` view of
-the function binds, which gets the function's name too: `Prog.mv` marks a name module-wide, so a
-view's name then marks no variable of another function (#3701 item 4). -/
+/-- Bind `xs` in `r`: a new name for each one the function bound before, in scope or not, and for
+each name a `var` view of the function binds, which gets the function's name too: `Prog.mv` marks a
+name module-wide, so a view's name then marks no variable of another function (#3701 item 4). -/
 def rnBinds (r : Ren) : List String → RnM Ren
   | [] => pure r
   | x :: xs => do
     let (fn, vs) ← read
-    if vs.contains x then
-      let k ← modifyGet fun n => (n, n + 1)
-      rnBinds ((x, s!"{x}%{fn}%{k}") :: r) xs
-    else if r.any (·.1 == x) then
-      let k ← modifyGet fun n => (n, n + 1)
-      rnBinds ((x, s!"{x}%{k}") :: r) xs
-    else rnBinds ((x, x) :: r) xs
+    let (k, seen) ← get
+    if vs.contains x || seen.contains x then
+      set (k + 1, x :: seen)
+      rnBinds ((x, if vs.contains x then s!"{x}%{fn}%{k}" else s!"{x}%{k}") :: r) xs
+    else
+      set (k, x :: seen)
+      rnBinds ((x, x) :: r) xs
 
 /-- Bind what a pattern binds, other than the nullary variants `nul` names. -/
 def rnPat (nul : String → Bool) (r : Ren) (q : Pat) : RnM (Pat × Ren) := do
@@ -783,9 +785,9 @@ def paramName (f : Fn) (q : Param) : String :=
   if !isClosureFn f.name && q.conv == .inout && q.ty == tyName "StrView" then s!"{q.name}%{f.name}"
   else q.name
 
-/-- Each binding that shadows a name in scope renamed apart, and each `inout` parameter of type
-`StrView` of a declared function given the function's name (`paramName`) in its parameters, its
-`from` clause, its contracts and its body. -/
+/-- Each binding of a name the function bound before renamed apart, and each `inout` parameter
+of type `StrView` of a declared function given the function's name (`paramName`) in its
+parameters, its `from` clause, its contracts and its body. -/
 def renameBinds (m : Module) : Module :=
   let nul := fun x => m.shapes.any fun sh => sh.name == x && sh.fields.isEmpty
   { m with fns := m.fns.map fun f =>
@@ -795,7 +797,7 @@ def renameBinds (m : Module) : Module :=
         from_ := f.from_.map r0.get
         requires := f.requires.map (rnRhs r0)
         ensures := f.ensures.map (rnRhs r0)
-        body := (((rnBlock nul r0 f.body).run (f.name, Block.viewVars f.body)).run' 0).1 } }
+        body := (((rnBlock nul r0 f.body).run (f.name, Block.viewVars f.body)).run' (0, f.params.map (·.name))).1 } }
 
 /-! ### The failure of a closure (R1200)
 
