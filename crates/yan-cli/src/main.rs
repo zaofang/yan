@@ -1735,24 +1735,28 @@ fn check_mir_text(file: &Path, check: bool) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// 18.5: an item that fails to read keeps its bytes and the rest of the file and every later
+/// file are still formatted; the exit is non-zero when any file has an error.
 fn fmt(files: &[PathBuf], check: bool) -> ExitCode {
     let mut changed = false;
+    let mut broken = false;
     for file in files {
         let src = match std::fs::read_to_string(file) {
             Ok(s) => s,
             Err(e) => return tool_failure(&format!("{}: {e}", file.display())),
         };
-        let text = match yan_ide::canonical(file, &src) {
-            Ok(t) => t,
-            Err(ViewError::Diagnostics(d)) => {
-                print_diags(&d);
-                return ExitCode::FAILURE;
-            }
+        let (text, diags) = match yan_ide::format(file, &src) {
+            Ok(r) => r,
+            Err(ViewError::Diagnostics(d)) => (None, d),
             Err(ViewError::Outside(msg) | ViewError::Tool(msg)) => return tool_failure(&msg),
         };
-        if text == src {
-            continue;
+        if yan_db::has_error(&diags) {
+            print_diags(&diags);
+            broken = true;
         }
+        let Some(text) = text.filter(|t| *t != src) else {
+            continue;
+        };
         changed = true;
         if check {
             println!("{}", file.display());
@@ -1760,7 +1764,7 @@ fn fmt(files: &[PathBuf], check: bool) -> ExitCode {
             return tool_failure(&format!("{}: {e}", file.display()));
         }
     }
-    if check && changed {
+    if broken || (check && changed) {
         ExitCode::FAILURE
     } else {
         ExitCode::SUCCESS

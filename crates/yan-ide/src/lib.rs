@@ -622,6 +622,17 @@ pub fn canonical(path: &Path, src: &str) -> Result<String, ViewError> {
     text.ok_or(ViewError::Diagnostics(diags))
 }
 
+/// `yan fmt` of one file (18.5): the formatted text, with an item that fails to read kept byte
+/// for byte, and the file's diagnostics.
+pub fn format(path: &Path, src: &str) -> Result<(Option<String>, Vec<Diagnostic>), ViewError> {
+    let name = path.display().to_string();
+    match yan_db::surface(path) {
+        Some(Surface::Yag) => Ok(yan_yag::format(&name, src)),
+        Some(Surface::Yn) => Ok(yan_yn::format(&name, src)),
+        _ => Err(ViewError::Tool(format!("{name}: no printer for this file"))),
+    }
+}
+
 pub fn surface_name(s: Surface) -> &'static str {
     match s {
         Surface::Yir => "yir",

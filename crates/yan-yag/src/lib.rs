@@ -31,6 +31,67 @@ pub fn syntax(src: &str) -> yan_cst::Cst {
 pub use resugar::resugar;
 use yan_diag::{Applicability, Diagnostic, Severity};
 
+/// `yan fmt` of a `.yag` file (18.5): the canonical text with each top-level construct that holds
+/// an error kept byte for byte, and the file's diagnostics. When lexing stops at an unclosed
+/// bracket or string, the item holding it and everything after it are kept. The text is `None`
+/// when an error lies outside every top-level construct.
+pub fn format(file: &str, src: &str) -> (Option<String>, Vec<Diagnostic>) {
+    let (m, issues, tops) = parser::parse_tops(src);
+    let errors: Vec<u32> = issues
+        .iter()
+        .filter(|i| i.severity == Severity::Error)
+        .map(|i| i.span.line)
+        .collect();
+    let unclosed = issues
+        .iter()
+        .filter(|i| i.code == "E102")
+        .map(|i| i.span.line)
+        .min();
+    let diags = diagnostics(file, src, false, issues);
+    let text = match m {
+        Some(m) if errors.is_empty() => Some(print_source(&m, src)),
+        Some(_) => keep_broken(src, &tops, &errors),
+        None => unclosed.and_then(|at| keep_tail(file, src, at)),
+    };
+    (text, diags)
+}
+
+/// `src`, whose lexing stopped at an unclosed bracket or string on line `at`, with the items
+/// before the one holding it formatted and the rest as written. That item starts at the last
+/// line at or before `at` that opens with code, with the decorator and comment lines directly
+/// above it; `None` unless a blank line, or the start of the file, precedes it.
+fn keep_tail(file: &str, src: &str, at: u32) -> Option<String> {
+    let lines: Vec<&str> = src.split_inclusive('\n').collect();
+    let code = |l: &str| !l.trim().is_empty() && !l.starts_with([' ', '\t', '#']);
+    let mut start = (0..at as usize)
+        .rev()
+        .find(|&n| lines.get(n).is_some_and(|l| code(l)))?;
+    while start > 0 && lines[start - 1].starts_with(['@', '#']) {
+        start -= 1;
+    }
+    if start > 0 && !lines[start - 1].trim().is_empty() {
+        return None;
+    }
+    let (head, tail) = lines.split_at(start);
+    let head = head.concat();
+    let head = if head.trim().is_empty() {
+        String::new()
+    } else {
+        format(file, &head).0?.trim_end().to_owned() + "\n\n"
+    };
+    Some(head + &tail.concat())
+}
+
+/// `src` formatted with the line ranges in `tops` that hold an error line as written (18.5).
+fn keep_broken(src: &str, tops: &[(u32, u32)], errors: &[u32]) -> Option<String> {
+    let hole = |k| format!("def {}{k}():\n    pass\n", yan_cst::HOLE);
+    yan_cst::keep_broken(src, tops, errors, hole, |held| {
+        let (m, issues) = parser::parse(held, false);
+        let clean = !issues.iter().any(|i| i.severity == Severity::Error);
+        clean.then(|| m.map(|m| print_source(&m, held))).flatten()
+    })
+}
+
 /// Parse a `.yag` file. `strict` disables the lenient reader (14.4): its deviations become
 /// errors where 13 names one, and its notes are not reported.
 pub fn parse(file: &str, src: &str, strict: bool) -> (Option<ast::Module>, Vec<Diagnostic>) {
@@ -114,6 +175,42 @@ mod selftest {
         assert!(errors.is_empty(), "reparse failed:\n{once}\n{errors:?}");
         assert_eq!(print(&m2.unwrap()), once);
         once
+    }
+
+    /// 18.5 broken input: an item that fails to read, or that holds a rejected statement, keeps
+    /// its bytes, decorator and comments included, and the items around it are formatted (#3545).
+    #[test]
+    fn fmt_keeps_a_broken_item_as_written() {
+        let neat = |name: &str| format!("def {name}(y: int) -> int:\n    return y\n");
+        let messy = |name: &str| format!("def {name}( y:int )->int:\n    return y\n");
+        let broken = [
+            "@inline\ndef g() -> int  # c\n    return  1\n",
+            "def c(x: int) -> int:\n    try:\n        pass\n    except:\n        pass\n    return   x\n",
+        ];
+        for bad in broken {
+            let src = format!("{}\n\n\n{bad}\n# about b\n{}", messy("a"), messy("b"));
+            let (text, d) = format("t.yag", &src);
+            assert!(d.iter().any(|d| d.severity == Severity::Error));
+            let want = format!("{}\n{bad}\n# about b\n{}", neat("a"), neat("b"));
+            let text = text.expect("formats around the broken item");
+            assert_eq!(text, want);
+            assert_eq!(format("t.yag", &text).0.as_deref(), Some(want.as_str()));
+        }
+    }
+
+    /// An unclosed bracket stops lexing; the items before the one holding it are formatted and
+    /// the rest is kept as written (18.5).
+    #[test]
+    fn fmt_keeps_an_unclosed_item_and_the_rest() {
+        let tail = "# c\ndef f(p: int,\n    return  p\n\ndef g( ) -> int:\n    return 1\n";
+        let src = format!("def a( y:int )->int:\n    return y\n\n\n{tail}");
+        let (text, d) = format("t.yag", &src);
+        assert!(d.iter().any(|d| d.code == "E102"));
+        let want = format!("def a(y: int) -> int:\n    return y\n\n{tail}");
+        assert_eq!(text.as_deref(), Some(want.as_str()));
+        assert_eq!(format("t.yag", tail).0.as_deref(), Some(tail));
+        let glued = "def a() -> int:\n    return 1\nx = (1,\n";
+        assert_eq!(format("t.yag", glued).0, None);
     }
 
     /// A method call's span is its callee, `w.put`, as a function call's is its name, and a
