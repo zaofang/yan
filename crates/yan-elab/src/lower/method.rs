@@ -727,12 +727,35 @@ impl Lower<'_, '_, '_> {
             let (_, self_ty) = plain.params.remove(0);
             plain.names.remove(0);
             self.expect(&t, &self_ty, b.span);
-            let a = if p.projs.is_empty() {
-                Atom::Name(p.root, p.root_span)
+            // A `var self` (`l.accept()?`) is passed `inout`, as the infallible branch below
+            // passes it (4.1, R1478).
+            let var_self = matches!(
+                d.def.params.first(),
+                Some(j::Param::Value {
+                    conv: Some(j::Conv::Var),
+                    ..
+                })
+            );
+            let recv = if var_self {
+                if self.view_write(b) {
+                    return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
+                }
+                if root(b).is_none() {
+                    self.err("E403", b.span, temporary_receiver(&format!("`{m}`")));
+                }
+                if !p.projs.is_empty() {
+                    return unsupported(yan_diag::message(
+                        "E017.fallible_field_element",
+                        &[("m", m)],
+                    ));
+                }
+                Arg::Value(Conv::Inout, Atom::Name(p.root, p.root_span), b.span)
+            } else if p.projs.is_empty() {
+                let_arg(Atom::Name(p.root, p.root_span))
             } else {
-                self.tmp(&t, Rhs::Proj(p), b.span)
+                let_arg(self.tmp(&t, Rhs::Proj(p), b.span))
             };
-            return self.std_call(&path, plain, vec![let_arg(a)], args, m, at);
+            return self.std_call(&path, plain, vec![recv], args, m, at);
         }
         let Some(crate::stdlib::Method {
             inout,

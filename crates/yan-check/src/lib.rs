@@ -2717,6 +2717,23 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
 
         let name = c.path.join(".");
+        if let Some(id) = yan_std::registry::id(&name) {
+            // The registry includes the receiver of a capability method, which Core may leave
+            // out of the call's arguments.
+            let receiver = yan_std::registry::entry(id).capability.is_some()
+                && !matches!(c.args.first(), Some(Arg::Cap(..)));
+            let params: Vec<_> = match yan_std::registry::param_inout(id) {
+                Some(ps) => ps
+                    .into_iter()
+                    .skip(usize::from(receiver))
+                    .map(|(n, inout)| Some((format!("parameter `{n}`"), inout)))
+                    .collect(),
+                None => (1..=c.args.len())
+                    .map(|k| Some((format!("parameter {k}"), false)))
+                    .collect(),
+            };
+            self.conventions(c, params);
+        }
         if let Some(entry) = yan_std::registry::id(&name).map(yan_std::registry::entry)
             && let Some(capability) = entry.capability
         {
@@ -2776,6 +2793,14 @@ impl<'g, 'm> Cx<'g, 'm> {
             self.use_name(&name, c.span, How::Read);
             return match self.env.get(&name).and_then(|b| b.ty.clone()) {
                 Some(Type::Fn(ft)) => {
+                    if c.args.len() == ft.params.len() {
+                        let params = (ft.params.iter().enumerate())
+                            .map(|(k, (cv, _))| {
+                                Some((format!("parameter {}", k + 1), *cv == Conv::Inout))
+                            })
+                            .collect();
+                        self.conventions(c, params);
+                    }
                     self.arity(c, ft.params.len());
                     self.par_args(c, ft.params.iter().map(|(_, t)| t));
                     (Some(value_text(&ft.ret)), None)
@@ -2965,6 +2990,15 @@ impl<'g, 'm> Cx<'g, 'm> {
                     self.cap_arg(Some(arg), ty, c.span);
                 }
             }
+            let params = (f.params.iter())
+                .map(|p| match p {
+                    Param::Value { conv, name, .. } => {
+                        Some((format!("parameter `{name}`"), *conv == Conv::Inout))
+                    }
+                    Param::Cap { .. } => None,
+                })
+                .collect();
+            self.conventions(c, params);
         }
         self.par_args(
             c,
@@ -2987,6 +3021,30 @@ impl<'g, 'm> Cx<'g, 'm> {
             }
         }
         self.arity(c, f.params.len());
+    }
+
+    /// E404 and E405 (R1478): a Core argument is passed `inout` exactly when its parameter is
+    /// `inout` (4.1). `params` lines up with the call's arguments; `None` is a capability
+    /// parameter, and a parameter past the last argument is one the call leaves to its default.
+    fn conventions(&mut self, c: &Call, params: Vec<Option<(String, bool)>>) {
+        for (arg, param) in c.args.iter().zip(params) {
+            let Some((param, inout)) = param else {
+                continue;
+            };
+            let (given, at) = match arg {
+                Arg::Value(conv, _, at) => (*conv == Conv::Inout, *at),
+                Arg::Place(_, at) => (true, *at),
+                Arg::Cap(..) => continue,
+            };
+            if given != inout {
+                let (code, key) = if inout {
+                    ("E404", "E404.core")
+                } else {
+                    ("E405", "E405.core")
+                };
+                self.err(code, at, yan_diag::message(key, &[("param", &param)]));
+            }
+        }
     }
 
     /// E417 (R436): a closure passed to a `par` parameter may run in several tasks at once, so it
