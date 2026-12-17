@@ -91,6 +91,20 @@ pub fn type_param_args(e: &Entry) -> Vec<Option<usize>> {
         .collect()
 }
 
+/// Each parameter of `id`'s declaration, in order and with its name, and whether it is `var`,
+/// which Yan Core passes `inout` (4.1, R1478). Empty for a scalar op, whose `sig` is its arity.
+pub fn param_inout(id: Id) -> Vec<(&'static str, bool)> {
+    let Some((_, params, _)) = parts(entry(id)) else {
+        return Vec::new();
+    };
+    split_top(params)
+        .into_iter()
+        .map(str::trim)
+        .filter(|p| *p != "/" && *p != "*")
+        .map(|p| (param_name(p), p.starts_with("var ")))
+        .collect()
+}
+
 /// The positions of the parameters a std function's result borrows, when the result is a view
 /// (`StrView`, `View[T]` or `MutView[T]`) or a lazy iterator (`iter[T]`, which holds the
 /// views and closures it is built from, R1335) returned `from` them (4.5): `[0]` for
@@ -225,6 +239,14 @@ fn split_top(mut s: &str) -> Vec<&str> {
 #[cfg(test)]
 mod selftest {
     use super::*;
+
+    #[test]
+    fn a_var_parameter_is_passed_inout() {
+        let at = |p: &str| param_inout(id(p).unwrap());
+        assert_eq!(at("std.list.append"), [("self", true), ("x", false)]);
+        assert_eq!(at("std.list.get"), [("self", false), ("i", false)]);
+        assert!(at("add_checked_i64").is_empty());
+    }
 
     #[test]
     fn a_parameter_typed_by_a_type_parameter_names_its_index() {

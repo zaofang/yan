@@ -18,6 +18,8 @@ The receiver of a method is a parameter like any other; it is exempt from E210 (
 
 **Bindings.** `let` bindings are immutable. Only `var` bindings and `inout` parameters may be targets of `Place = Rhs` (E403 otherwise). A field or element of a mutable place is itself mutable.
 
+**Argument conventions in Yan Core (R1478).** A Yan Core argument is written `inout` exactly when its parameter is `inout`, for every callee: a function, a method, an `Fn`-typed value and a std intrinsic, whose `var` parameters Core passes `inout`. `yan check` reports a parameter that is `inout` with an argument that is not as E404, and an `inout` argument to a parameter that is not as E405. Whether a `let` argument may meet a `sink` parameter is open (RFC 0200 D2).
+
 **Move and return elision (R384).** A `sink` argument larger than 2 words is passed as a pointer to the caller's storage, which the callee then owns in place. A returned value larger than 2 words is built in the caller's destination, including through `ret` of a named local. `append`, `insert` and record construction build the value in its final slot. A `fail E` payload larger than 2 words goes through a caller-provided slot, so the success path stays in registers. No move of a local into a call or a return emits a copy.
 
 ### 4.2 Copies, moves and sharing

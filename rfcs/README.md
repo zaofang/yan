@@ -211,3 +211,4 @@ conformance case in the same PR set.
 | [0197](0197-iter-repeat-with-a-negative-n.md) | `iter.repeat` with a negative `n` | accepted | R1465 |
 | [0198](0198-where-an-impl-may-be-written.md) | Where an impl may be written, and labels in another file | accepted | R1474, R1475 |
 | [0199](0199-what-a-link-reads.md) | What a link reads, and the errors a build of a file reports | accepted | R1476, R1477 |
+| [0200](0200-yan-core-argument-conventions.md) | A Yan Core argument's `inout` matches its parameter's | accepted | R1478 (D1); D2 deferred |

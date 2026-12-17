@@ -29452,6 +29452,49 @@
    ]
   },
   {
+   "path": "yir/fail/e404_core_let_argument_to_inout.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.1"
+   ],
+   "rows": [
+    "R1478"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E404",
+     "line": 16,
+     "col": 14
+    },
+    {
+     "code": "E404",
+     "line": 18,
+     "col": 26
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e405_core_inout_argument_to_let.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.1"
+   ],
+   "rows": [
+    "R1478"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E405",
+     "line": 14,
+     "col": 14
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e406_escaping_closure_inout.yir",
    "kind": "fail",
    "milestone": "M0",
