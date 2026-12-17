@@ -215,6 +215,11 @@ fn handler(it: &mut Interp, name: &str, start: &Value) -> Value {
     )
 }
 
+/// The test default `virtual(2000-01-01T00:00Z)` (7.3).
+pub(crate) fn test_default(it: &mut Interp) -> Value {
+    handler(it, "VirtualTime", &Instant(946_684_800 * 1_000_000_000))
+}
+
 /// Nanoseconds slept under handler `h`, or `None` for the host clock.
 fn slept<'a>(it: &'a mut Interp<'_>, h: &Value) -> Option<&'a mut i128> {
     match h {
