@@ -12,7 +12,7 @@ use crate::Ty;
 use crate::package::{self, Home, Homes};
 
 /// The code of an impl written outside the module of its trait and of its type.
-pub(crate) const CODE: &str = "E2NN";
+pub(crate) const CODE: &str = "E222";
 
 /// Whether the impl `it` of the trait `tr` for `for_ty` is written outside the module that declares
 /// the trait and the one that declares the type. An impl of the module being elaborated that is
@@ -99,7 +99,7 @@ fn report(
         CODE,
         at,
         tr,
-        yan_diag::message("E2NN", &[("tr", tr), ("ty", &ty)]),
+        yan_diag::message("E222", &[("tr", tr), ("ty", &ty)]),
     );
     // A module of this package can take the impl; a dependency's or std's cannot.
     let mut places: Vec<String> = [trait_home, type_home]
@@ -110,11 +110,11 @@ fn report(
         .collect();
     places.dedup();
     let note = match places.as_slice() {
-        [] => yan_diag::message("E2NN.newtype", &[("ty", &ty)]),
-        [one] => yan_diag::message("E2NN.move", &[("places", one)]),
+        [] => yan_diag::message("E222.newtype", &[("ty", &ty)]),
+        [one] => yan_diag::message("E222.move", &[("places", one)]),
         [a, b] => {
-            let places = yan_diag::message("E2NN.either", &[("a", a), ("b", b)]);
-            yan_diag::message("E2NN.move", &[("places", &places)])
+            let places = yan_diag::message("E222.either", &[("a", a), ("b", b)]);
+            yan_diag::message("E222.move", &[("places", &places)])
         }
         _ => unreachable!("a trait and a type"),
     };

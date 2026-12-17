@@ -1,0 +1,7 @@
+pkg type Mine = { a: int }
+
+impl traits.Describe for Mine
+  describe(self) -> int = 1
+
+pub main() uses io =
+  io.print("x")

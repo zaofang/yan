@@ -6,7 +6,7 @@
   E0119), Rust RFC 1023 (rebalancing coherence) and RFC 2451 (re-rebalancing coherence), the Rust
   Reference "Orphan rules", LSP 3.17 `DiagnosticRelatedInformation`, SARIF 2.1.0
   `relatedLocations`; probes on main b7ad4ae2, 2026-12-17 (#2785 items 2 and 3)
-- Rows: filled in when numbered
+- Rows: R1474 (D1 to D4), R1475 (D5); code E222
 
 ## Summary
 
@@ -59,8 +59,10 @@ looks for methods in the type's module first. 10.2's rule is kept as written; th
 rule is a possible later extension and changes nothing decided here.
 
 - Decision: new error at the impl for every impl form, judged by the head type constructor of the
-  resolved for-type (standing acceptance, 2026-11-30, #2437; recorded 2026-12-17).
-- Row: filled in when numbered.
+  resolved for-type (standing acceptance, 2026-11-30, #2437; recorded 2026-12-17). The code is
+  E222, beside E220 and E221: `rows.py next-code E2` answers E2100 because E299 is taken, so the
+  first free code after the impl codes E220 and E221 was taken, as E232 and E233 were after E231.
+- Row: R1474
 
 ### D2: unions and `dyn` types
 
@@ -73,7 +75,7 @@ module, as Rust treats `dyn LocalTrait` as a local type.
 
 - Decision: a union belongs to the module of all its members, a `dyn` type to its trait's module
   (standing acceptance; recorded 2026-12-17).
-- Row: with D1.
+- Row: R1474
 
 ### D3: one misplaced impl, one diagnostic
 
@@ -94,7 +96,7 @@ module's own impl read its own private fields as another module's (a probe of a 
 third module beside the type's own impl reported E290 at the own impl's body before this).
 
 - Decision: as above (standing acceptance; recorded 2026-12-17).
-- Row: with D1.
+- Row: R1474
 
 ### D4: two placed impls in two modules overlap once
 
@@ -109,7 +111,7 @@ is written.
 
 - Decision: E220 at the trait's module's impl, its label at the type's module's impl (standing
   acceptance; recorded 2026-12-17).
-- Row: with D1.
+- Row: R1474
 
 ### D5: a label names its file when it is in another
 
@@ -131,7 +133,7 @@ an impl and a trait of another module.
 
 - Decision: optional `file` on a label, set only for another file (standing acceptance; recorded
   2026-12-17).
-- Row: filled in when numbered.
+- Row: R1475
 
 ## Spec changes
 

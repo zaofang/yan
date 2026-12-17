@@ -1,0 +1,1 @@
+package: Package = Package(name="@conf/impl_signature_label_in_trait_file", version="1.0.0", yan="1.x", platform="cli", edition="next", capabilities=["io"])
