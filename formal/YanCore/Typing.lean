@@ -1616,15 +1616,153 @@ def Fn.clean (p : Prog) (f : Fn) : Bool :=
     f.ensures.all (fun r => r.clean p && Rhs.noCopy p r) && Block.clean p f.inouts f.body && f.viewsClean p &&
     Block.vsrcOk p f.ensNames (blockJps f.body) f.body
 
+/-! ### Mutable places (E403, 4.1)
+
+Only a `var` of one name and an `inout` parameter may be assigned, whole or in part. A `let`, a
+pattern's or an arm's binder, a join point parameter, and a `let`, `sink` or capability parameter
+may not. A `let` (binding, pattern, arm or join point parameter, or parameter) is not passed
+`inout` either; a `sink` parameter is owned and may be. A closure that captures a variable by
+reference writes it only where the function that makes it may assign it: the function the reader
+lifts the closure to keeps (`Block.noWrite`) a capture of any other variable. A call of such a
+closure in the function that makes it passes the captures first (`Call.ownArgs`), which are checked
+where it is made. -/
+
+mutual
+/-- The variables a statement binds that no assignment may write: all but a `var` of one name. -/
+def Stmt.fixedBinds : Stmt → List String
+  | .let_ true (.bind _) _ _ => []
+  | .let_ _ pat _ _ => Pat.names pat
+  | .if_ _ t e => Block.fixedBinds t ++ Block.fixedBinds e
+  | .match_ _ arms => Stmt.fixedBindsArms arms
+  | .loop _ b => Block.fixedBinds b
+  | .jp _ ps b => ps.map (·.1) ++ Block.fixedBinds b
+  | .par bs => Stmt.fixedBindsBranches bs
+  | _ => []
+
+def Block.fixedBinds : Block → List String
+  | [] => []
+  | s :: ss => Stmt.fixedBinds s ++ Block.fixedBinds ss
+
+def Stmt.fixedBindsArms : List (Pat × Block) → List String
+  | [] => []
+  | (q, b) :: rest => Pat.names q ++ Block.fixedBinds b ++ Stmt.fixedBindsArms rest
+
+def Stmt.fixedBindsBranches : List Block → List String
+  | [] => []
+  | b :: bs => Block.fixedBinds b ++ Stmt.fixedBindsBranches bs
+end
+
+/-- The variables of `f` no assignment may write: every parameter but an `inout` one, and every
+binder but a `var` of one name. -/
+def Fn.fixed (f : Fn) : List String :=
+  (f.params.filter (·.conv != .inout)).map (·.name) ++ Block.fixedBinds f.body
+
+/-- The variables of `f` no call may pass `inout`: its `let` parameters and every binder but a
+`var` of one name. -/
+def Fn.lets (f : Fn) : List String :=
+  (f.params.filter fun q => q.conv == .let_ && !q.isCap).map (·.name) ++ Block.fixedBinds f.body
+
+
+mutual
+/-- The closures a statement makes, each with its captures. -/
+def Stmt.closureCaps : Stmt → List (String × List (Conv × String))
+  | .let_ _ _ _ (.closure g caps) => [(g, caps)]
+  | .if_ _ t e => Block.closureCaps t ++ Block.closureCaps e
+  | .match_ _ arms => Stmt.closureCapsArms arms
+  | .loop _ b | .jp _ _ b => Block.closureCaps b
+  | .par bs => Stmt.closureCapsBranches bs
+  | _ => []
+
+def Block.closureCaps : Block → List (String × List (Conv × String))
+  | [] => []
+  | s :: ss => Stmt.closureCaps s ++ Block.closureCaps ss
+
+def Stmt.closureCapsArms : List (Pat × Block) → List (String × List (Conv × String))
+  | [] => []
+  | (_, b) :: rest => Block.closureCaps b ++ Stmt.closureCapsArms rest
+
+def Stmt.closureCapsBranches : List Block → List (String × List (Conv × String))
+  | [] => []
+  | b :: bs => Block.closureCaps b ++ Stmt.closureCapsBranches bs
+end
+
+/-- The closures a block makes, each with its number of captures. -/
+def Block.closures (b : Block) : List (String × Nat) :=
+  (Block.closureCaps b).map fun (g, caps) => (g, caps.length)
+
+/-- A closure of `g` capturing `caps`: a variable of `fixed` captured by reference is one the
+function `g` keeps (its capture parameters come first), and so does every closure `g` makes that
+captures it by reference in turn, as yan check reads a nested closure's body in its maker's
+bindings. Out of fuel, no variable of `fixed` is captured by reference. -/
+def capsMutOkN (p : Prog) : Nat → List String → String → List (Conv × String) → Bool
+  | 0, fixed, _, caps => caps.all fun (k, x) => k != .inout || x ∉ fixed
+  | n + 1, fixed, g, caps =>
+    match p.fns[g]? with
+    | some gf => (caps.zip gf.params).all fun ((k, x), q) => k != .inout || x ∉ fixed ||
+        (Block.noWrite q.name gf.body &&
+          (Block.closureCaps gf.body).all fun (h, cs) => capsMutOkN p n [q.name] h cs)
+    | none => caps.all fun (k, x) => k != .inout || x ∉ fixed
+
+def capsMutOk (p : Prog) (fixed : List String) (g : String) (caps : List (Conv × String)) : Bool :=
+  capsMutOkN p (p.fns.size + 1) fixed g caps
+
+def Arg.mutOk (p : Prog) (fixed lets : List String) : Arg → Bool
+  | .val .inout (.var x) => x ∉ lets
+  | .clos g caps => capsMutOk p fixed g caps
+  | _ => true
+
+
+/-- The arguments a call passes, less the captures the reader passes first in a call of a closure
+the function makes (`cl` counts each one's captures), which `capsMutOk` checks where it is made. -/
+def Call.ownArgs (cl : List (String × Nat)) (c : Call) : List Arg :=
+  if c.viaVar then c.args else c.args.drop ((cl.lookup c.callee).getD 0)
+
+def Rhs.mutOk (p : Prog) (cl : List (String × Nat)) (fixed lets : List String) : Rhs → Bool
+  | .call c | .prop c | .try_ c => (c.ownArgs cl).all (Arg.mutOk p fixed lets)
+  | .closure g caps => capsMutOk p fixed g caps
+  | _ => true
+
+mutual
+/-- Every assignment writes a variable outside `fixed`, every call passes `inout` none of
+`lets`, and every closure writes through a capture by reference only a variable outside `fixed`
+(E403). -/
+def Stmt.mutOk (p : Prog) (cl : List (String × Nat)) (fixed lets : List String) : Stmt → Bool
+  | .let_ _ _ _ r | .assert r | .rhs r => Rhs.mutOk p cl fixed lets r
+  | .assign pl r => pl.root ∉ fixed && Rhs.mutOk p cl fixed lets r
+  | .if_ _ t e => Block.mutOk p cl fixed lets t && Block.mutOk p cl fixed lets e
+  | .match_ _ arms => Stmt.mutOkArms p cl fixed lets arms
+  | .loop _ b | .jp _ _ b => Block.mutOk p cl fixed lets b
+  | .become c => (c.ownArgs cl).all (Arg.mutOk p fixed lets)
+  | .par bs => Stmt.mutOkBranches p cl fixed lets bs
+  | _ => true
+
+def Block.mutOk (p : Prog) (cl : List (String × Nat)) (fixed lets : List String) : Block → Bool
+  | [] => true
+  | s :: ss => Stmt.mutOk p cl fixed lets s && Block.mutOk p cl fixed lets ss
+
+def Stmt.mutOkArms (p : Prog) (cl : List (String × Nat)) (fixed lets : List String) :
+    List (Pat × Block) → Bool
+  | [] => true
+  | (_, b) :: rest => Block.mutOk p cl fixed lets b && Stmt.mutOkArms p cl fixed lets rest
+
+def Stmt.mutOkBranches (p : Prog) (cl : List (String × Nat)) (fixed lets : List String) :
+    List Block → Bool
+  | [] => true
+  | b :: bs => Block.mutOk p cl fixed lets b && Stmt.mutOkBranches p cl fixed lets bs
+end
+
+/-- `f` writes only what it may (E403). -/
+def Fn.mutOk (p : Prog) (f : Fn) : Bool := Block.mutOk p (Block.closures f.body) f.fixed f.lets f.body
+
 /-- The module is well typed: no sum shares a name with a record or variant, no shape repeats a
-field or has a name starting with NUL, every function checks and names its parameters once, and
-`main` takes only capabilities and unit values. -/
+field or has a name starting with NUL, every function checks, names its parameters once and
+writes only what it may (`Fn.mutOk`, E403), and `main` takes only capabilities and unit values. -/
 def Module.typeOk (m : Module) : Bool :=
   let p := Prog.ofModule m
   let S := Shapes.ofModule m
   m.shapes.all (fun sh => sh.sum.all (fun t => S[t]?.isNone) && decide (sh.fields.map (·.1)).Nodup &&
     sh.name.data.head? != some '\x00') &&
-  m.fns.all (fun f => fnOk p S (gamma S f) f && decide (f.params.map (·.name)).Nodup) &&
+  m.fns.all (fun f => fnOk p S (gamma S f) f && (decide (f.params.map (·.name)).Nodup && f.mutOk p)) &&
   match p.fns["main"]? with
   | some f => f.params.all fun q => if q.isCap then q.ty == tyName "Io" else q.ty == tyName "Unit"
   | none => false

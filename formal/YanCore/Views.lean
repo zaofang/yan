@@ -296,7 +296,9 @@ body keeps its source from its start (#3143), and a `jump` lends its arguments' 
 join point's parameters (#3144), so the body keeps their sources while it reads them. A tuple carries its items' borrows, and a `let` that takes a
 value apart gives each name it binds to a part that may hold a view the whole's borrows (RFC 0191
 D4). An assignment to a part of a variable gives the whole the part's borrows beside the ones it
-holds (RFC 0174 D6, #3562). The check assumes the module is well typed: a variable is read only in
+holds (RFC 0174 D6, #3562), unless it writes every part that may carry a view, as one to the only
+view field of a record does: then it replaces them, as an assignment to the whole does
+(`Stmt.strong`, #3806 item 1). The check assumes the module is well typed: a variable is read only in
 its scope. -/
 
 section
@@ -414,10 +416,61 @@ end
 
 end
 
+/-- An assignment through the fields `ps` of a value of type `t` writes every part of it that may
+carry a view: each step is a field of a record that is the only one of its fields whose type may
+hold a view or a closure (`Shapes.holds`, `Shapes.holdsFn`). -/
+def Shapes.soleCarrier (S : Shapes) : Ty → List Step → Bool
+  | _, [] => true
+  | .named n [], .field f :: ps =>
+    match S[n]? with
+    | some sh =>
+      sh.sum.isNone && !builtinTy n &&
+        match sh.fields.filter fun (_, t) => S.holds t || S.holdsFn t with
+        | [(g, t)] => g == f && S.soleCarrier t ps
+        | _ => false
+    | none => false
+  | _, _ => false
+
+section
+variable (S : Shapes) (Γ : List (String × Ty))
+
+mutual
+/-- The statement as E402 reads it: an assignment to a part of a variable that writes every part
+of it that may carry a view (`Shapes.soleCarrier`, a record with a single view field among them)
+replaces what the variable carried, as an assignment to the whole does (`Stmt.carriesNext`), so the
+old loan ends there (#3806 item 1). Any other assignment to a part adds the part's borrows to the
+whole's, one set for the record (RFC 0174 D6). -/
+def Stmt.strong : Stmt → Stmt
+  | .assign ⟨w, ps⟩ r =>
+    if !ps.isEmpty && (Γ.lookup w).any (S.soleCarrier · ps) then .assign ⟨w, []⟩ r else .assign ⟨w, ps⟩ r
+  | .if_ a t e => .if_ a (Block.strong t) (Block.strong e)
+  | .match_ a arms => .match_ a (Stmt.strongArms arms)
+  | .loop l b => .loop l (Block.strong b)
+  | .jp k ps b => .jp k ps (Block.strong b)
+  | .par bs => .par (Stmt.strongBranches bs)
+  | s => s
+
+def Block.strong : Block → Block
+  | [] => []
+  | s :: ss => Stmt.strong s :: Block.strong ss
+
+def Stmt.strongArms : List (Pat × Block) → List (Pat × Block)
+  | [] => []
+  | (q, b) :: rest => (q, Block.strong b) :: Stmt.strongArms rest
+
+def Stmt.strongBranches : List Block → List Block
+  | [] => []
+  | b :: bs => Block.strong b :: Stmt.strongBranches bs
+end
+
+end
+
 /-- The E402 problems of `f`, each a line of text. -/
 def Fn.borrowErrors (p : Prog) (S : Shapes) (f : Fn) : List String :=
-  (Block.borrowBadAt p (gamma S f) [] false (blockJps f.body) [] (Block.jpCarry p [] f.body)
-    (Block.jpBad p [] [] f.body) f.body).eraseDups.map fun (y, x) =>
+  let Γ := gamma S f
+  let b := Block.strong S Γ f.body
+  (Block.borrowBadAt p Γ [] false (blockJps b) [] (Block.jpCarry p [] b)
+    (Block.jpBad p [] [] b) b).eraseDups.map fun (y, x) =>
     s!"writes or moves `{y}` while `{x}`, a view of it, is in use"
 
 /-- E402 (4.5 with 4.3): sources written or moved while a view of them is in use. -/
