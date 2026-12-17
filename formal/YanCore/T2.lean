@@ -4591,16 +4591,15 @@ def CopyOuts (p : Prog) (f : Fn) (tgt : List (Option String)) (G0 : St) :
 theorem viewIn_inout {q : Param} (h : q.viewIn p = true) : q.conv = .inout := by
   simp only [Param.viewIn, Bool.and_eq_true, beq_iff_eq] at h; exact h.1.1
 
-/-- A frame that ends hands back, at each parameter passed by copy, its final value; where the
-parameter's entry points at the source of an entry the call recorded, that source is still one
+/-- A frame that ends hands back, at each `inout` parameter it got no location for (each one
+passed by copy among them), its final value; where the parameter's entry points at the source of an entry the call recorded, that source is still one
 the frame cannot name, so the entry is in sync. -/
-theorem copyOuts_frame (hf : f.clean p = true)
+theorem copyOuts_frame (hnd : (f.params.map (·.name)).Nodup) (hnn : ∀ q ∈ f.params, p.nul q.name = false)
     (h : Rel p L (frameRen f tgt G0.next) s G) (hF : Frame f tgt G0 G)
     (hfor : ∀ y e0, G0.views[key G0.next y]? = some e0 → Foreign p (frameRen f tgt G0.next) G e0.1) :
     COuts p f tgt G0 (outsOf f s) G := by
   intro j q hq hv ht
-  have hnd := Fn.clean_nodup hf
-  have hn : p.nul q.name = false := Fn.clean_nnul hf q (List.mem_of_getElem? hq)
+  have hn : p.nul q.name = false := hnn q (List.mem_of_getElem? hq)
   have hj : (f.params.map (·.name))[j]? = some q.name := by simp [List.getElem?_map, hq]
   have hρ : frameRen f tgt G0.next q.name = key G0.next q.name := fr_none hnd hj ht
   have hio := hv
@@ -4658,7 +4657,7 @@ theorem abort_copy {e' : Sig} (hf : f.clean p = true)
     simp only [failV, Sig.fail.injEq, Value.data.injEq, List.cons.injEq, Prod.mk.injEq, Value.tuple.injEq,
       true_and, and_true] at e
     obtain ⟨-, rfl⟩ := e
-    exact (copyOuts_frame hf hr hF hfor).fail
+    exact (copyOuts_frame (Fn.clean_nodup hf) (Fn.clean_nnul hf) hr hF hfor).fail
   | _ => simp [abort, restoreEnv, CopyOuts, Sig.escape, failV]
 
 theorem out_nnul {f : Fn} (hf : f.clean p = true) : p.nul "out" = false := by
@@ -4726,7 +4725,7 @@ theorem ret_copy {r r' : Res Unit} (hf : f.clean p = true)
       have hF' := hF1.mono (h2 trivial) hrel.inv
       obtain ⟨hb, -⟩ := outsOk_frame hf hconv hrel hF'
       simp only [Res.elim, leave, bind_apply, inoutVals_eq hb, restoreEnv, modify_apply, pure_apply, CopyOuts]
-      exact copyOuts_frame hf hrel hF' fun y e0 he => (hm1.trans (h2 trivial)).foreign (hfor y e0 he)
+      exact copyOuts_frame (Fn.clean_nodup hf) (Fn.clean_nnul hf) hrel hF' fun y e0 he => (hm1.trans (h2 trivial)).foreign (hfor y e0 he)
   | err e s =>
     cases r' with
     | ok => exact h1.elim
