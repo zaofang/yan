@@ -1476,12 +1476,14 @@ fn entry_in(
     if let Some(r) = replayed {
         it.replays.push(r);
     }
-    // The test handler set (7.3): `rand = seeded(0)`, `env = fake_env()`, `proc = fake_proc()`.
+    // The test handler set (7.3): `time = virtual(2000-01-01T00:00Z)`, `rand = seeded(0)`,
+    // `env = fake_env()`, `proc = fake_proc()`.
     let args = args
         .into_iter()
         .map(|a| match a {
             Value::Cap(_) if replaying => replay::handler_value(0),
             a if root.is_some() => a,
+            Value::Cap(n) if limits.is_some() && n == "time" => time::test_default(&mut it),
             Value::Cap(n) if limits.is_some() && n == "rand" => rand::seeded(&mut it, 0, "ChaCha8"),
             Value::Cap(n) if limits.is_some() && n == env::HOST => env::test_default(),
             Value::Cap(n) if limits.is_some() && n == proc::HOST => proc::test_default(),
