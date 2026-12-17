@@ -37752,6 +37752,34 @@
    }
   },
   {
+   "path": "cli/check-reports-each-linked-error-once",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "19.1",
+    "18.2"
+   ],
+   "rows": [
+    "R1477"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.1, 18.2",
+    "rows": [
+     "R1477"
+    ],
+    "note": "`main` and `mid` both stop with the errors of `sib`, which does not parse, and `sib`'s own check reports them: a check of the package reports each once, as `sib` reports it (RFC 0199 D3, D4, #2785 item 4)",
+    "commands": [
+     [
+      "check"
+     ]
+    ],
+    "exit": 1,
+    "milestone": "M1"
+   }
+  },
+  {
    "path": "cli/closure-captures-closure-cranelift",
    "kind": "cli",
    "milestone": "M1",
@@ -38849,6 +38877,96 @@
     "commands": [
      [
       "run",
+      "src/main.yn"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/impl-in-trait-module-for-type-of-unnamed-module",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2",
+    "17.2"
+   ],
+   "rows": [
+    "R1476"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2, 17.2",
+    "rows": [
+     "R1476"
+    ],
+    "note": "an impl that the trait's module writes for a type of another module gives the type its method in `main`, which names only the type and nothing of the trait's module (RFC 0199 D1, #2785 item 1)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/impl-in-trait-module-for-type-of-unnamed-module-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2",
+    "17.2",
+    "18.2"
+   ],
+   "rows": [
+    "R1476"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2, 17.2, 18.2",
+    "rows": [
+     "R1476"
+    ],
+    "note": "native code from the cranelift backend finds the method of an impl in the trait's module for a type of another module, from a module that names only the type, as the interpreter does (RFC 0199 D1, #2785 item 1)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "src/main.yn"
+     ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/impl-in-trait-module-for-type-of-unnamed-module-machine",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2",
+    "17.2",
+    "18.2"
+   ],
+   "rows": [
+    "R1476"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2, 17.2, 18.2",
+    "rows": [
+     "R1476"
+    ],
+    "note": "native code from the machine backend finds the method of an impl in the trait's module for a type of another module, from a module that names only the type, as the interpreter does (RFC 0199 D1, #2785 item 1)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "machine",
       "src/main.yn"
      ]
     ],
@@ -41093,6 +41211,34 @@
    }
   },
   {
+   "path": "cli/run-reports-linked-errors-beside-own",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "19.1"
+   ],
+   "rows": [
+    "R1477"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.1",
+    "rows": [
+     "R1477"
+    ],
+    "note": "`main` has an error of its own and links `sib`, which has another: `run` reports both, as `check src/main.yn` does (RFC 0199 D4, #2785 item 4)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ],
+    "exit": 1,
+    "milestone": "M1"
+   }
+  },
+  {
    "path": "cli/run-stops-on-error-in-linked-module",
    "kind": "cli",
    "milestone": "M1",
@@ -41112,6 +41258,34 @@
      ]
     ],
     "code": "E201"
+   }
+  },
+  {
+   "path": "cli/run-stops-with-errors-of-module-reached-through-another",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "19.1"
+   ],
+   "rows": [
+    "R1477"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.1",
+    "rows": [
+     "R1477"
+    ],
+    "note": "`main` copies `mid.g`, which needs `sib.f` of a module that does not parse: `run` stops with `sib`'s errors, each once, and no follow-on error at `mid.g` (RFC 0199 D3, D4, #2785 item 4)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ],
+    "exit": 1,
+    "milestone": "M1"
    }
   },
   {
@@ -42516,6 +42690,35 @@
     "files": [
      "t.trace"
     ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/trait-module-that-does-not-parse-fails-the-run",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "19.1",
+    "10.2"
+   ],
+   "rows": [
+    "R1477"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.1, 10.2",
+    "rows": [
+     "R1477"
+    ],
+    "note": "nothing names `traits`, which does not parse: the search for the impls of `shapes.R` cannot read it, so `run` reports its errors beside the method `main` misses, and nothing runs (RFC 0199 D2, D4, #2785)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ],
+    "exit": 1,
     "milestone": "M1"
    }
   },

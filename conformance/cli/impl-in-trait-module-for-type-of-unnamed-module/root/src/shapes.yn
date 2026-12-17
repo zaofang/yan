@@ -1,0 +1,2 @@
+--- A type that another module's trait implements.
+pkg type R = { pkg w: int }

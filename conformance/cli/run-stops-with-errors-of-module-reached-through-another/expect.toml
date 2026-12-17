@@ -1,0 +1,6 @@
+spec = "19.1"
+rows = ["R1477"]
+note = "`main` copies `mid.g`, which needs `sib.f` of a module that does not parse: `run` stops with `sib`'s errors, each once, and no follow-on error at `mid.g` (RFC 0199 D3, D4, #2785 item 4)"
+commands = [["run", "src/main.yn"]]
+exit = 1
+milestone = "M1"

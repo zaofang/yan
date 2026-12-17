@@ -1,0 +1,2 @@
+--- One, with a type error.
+pub f() -> int = 1 + "a"

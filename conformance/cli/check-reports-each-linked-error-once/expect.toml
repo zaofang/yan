@@ -1,0 +1,6 @@
+spec = "19.1, 18.2"
+rows = ["R1477"]
+note = "`main` and `mid` both stop with the errors of `sib`, which does not parse, and `sib`'s own check reports them: a check of the package reports each once, as `sib` reports it (RFC 0199 D3, D4, #2785 item 4)"
+commands = [["check"]]
+exit = 1
+milestone = "M1"

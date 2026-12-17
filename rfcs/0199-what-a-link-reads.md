@@ -7,7 +7,7 @@
   Swift's conformance lookup (a conformance is visible wherever its module is loaded, not only
   where it is imported); probes on branch head ca801d32 (main 4c92a992 plus #3798), 2026-12-17
   (#2785 items 1 and 4)
-- Rows: filled in when numbered
+- Rows: R1476 (D1), R1477 (D2 to D4)
 
 ## Summary
 
@@ -60,7 +60,7 @@ linker searches every module (#3667).
 
 - Decision: every module's impls are searched for a linked type (standing acceptance, 2026-11-30,
   #2437; recorded 2026-12-17).
-- Row: filled in when numbered
+- Row: R1476
 
 ### D2: a module the impl search cannot read fails the build
 
@@ -77,7 +77,7 @@ depend on text the toolchain could not read, as Cargo and `go build` do, and kee
 diagnostics per module.
 
 - Decision: (c) (standing acceptance; recorded 2026-12-17).
-- Row: filled in when numbered
+- Row: R1477
 
 ### D3: a module that needs a module that does not parse stops with its errors
 
@@ -95,7 +95,7 @@ type exists to keep such statements out.
 
 - Decision: a needed module that does not load stops the linking module with its errors (standing
   acceptance; recorded 2026-12-17).
-- Row: filled in when numbered
+- Row: R1477
 
 ### D4: `run` reports what `check FILE` reports, each error once
 
@@ -107,7 +107,7 @@ in `check FILE`, in a check of the whole package and in `run`.
 
 - Decision: one set of errors for every command that builds a file, each error once (standing
   acceptance; recorded 2026-12-17).
-- Row: filled in when numbered
+- Row: R1477
 
 ## Spec changes
 

@@ -1,0 +1,2 @@
+--- Calls `sib.f`.
+pub g() -> int = sib.f() + 1

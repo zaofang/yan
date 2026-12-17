@@ -210,4 +210,4 @@ conformance case in the same PR set.
 | [0196](0196-python-names-first-drafts-reach-for.md) | Python names first drafts reach for | accepted | R1464 (D2); D1 pending |
 | [0197](0197-iter-repeat-with-a-negative-n.md) | `iter.repeat` with a negative `n` | accepted | R1465 |
 | [0198](0198-where-an-impl-may-be-written.md) | Where an impl may be written, and labels in another file | accepted | R1474, R1475 |
-| [0199](0199-what-a-link-reads.md) | What a link reads, and the errors a build of a file reports | accepted | none yet (numbered with their cases) |
+| [0199](0199-what-a-link-reads.md) | What a link reads, and the errors a build of a file reports | accepted | R1476, R1477 |
