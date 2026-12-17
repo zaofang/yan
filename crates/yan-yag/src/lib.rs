@@ -52,48 +52,14 @@ pub fn format(file: &str, src: &str) -> (Option<String>, Vec<Diagnostic>) {
     (text, diags)
 }
 
-const HOLE: &str = "yan_fmt_hole_";
-
-/// `src` formatted with the line ranges in `tops` that hold an error line as written: each is
-/// read as a placeholder function, and its printed form is replaced by the original lines.
+/// `src` formatted with the line ranges in `tops` that hold an error line as written (18.5).
 fn keep_broken(src: &str, tops: &[(u32, u32)], errors: &[u32]) -> Option<String> {
-    let mut broken = Vec::new();
-    for &line in errors {
-        let &r = tops.iter().find(|&&(a, b)| a <= line && line <= b)?;
-        if !broken.contains(&r) {
-            broken.push(r);
-        }
-    }
-    broken.sort_unstable();
-    let shares_a_line =
-        |t: &(u32, u32)| !broken.contains(t) && broken.iter().any(|b| t.0 <= b.1 && b.0 <= t.1);
-    if src.contains(HOLE) || tops.iter().any(shares_a_line) {
-        return None;
-    }
-    let lines: Vec<&str> = src.split_inclusive('\n').collect();
-    let mut held = String::new();
-    let mut next = 0;
-    for (k, &(a, b)) in broken.iter().enumerate() {
-        let (a, b) = (a as usize - 1, b as usize);
-        held.extend(lines.get(next..a)?.iter().copied());
-        held.push_str(&format!("def {HOLE}{k}():\n    pass\n"));
-        next = b;
-    }
-    held.extend(lines.get(next..)?.iter().copied());
-    let (m, issues) = parser::parse(&held, false);
-    if issues.iter().any(|i| i.severity == Severity::Error) {
-        return None;
-    }
-    let mut out = print_source(&m?, &held);
-    for (k, &(a, b)) in broken.iter().enumerate() {
-        let hole = format!("def {HOLE}{k}():\n    pass\n");
-        let at = out.find(&hole)?;
-        out.replace_range(
-            at..at + hole.len(),
-            &lines[a as usize - 1..b as usize].concat(),
-        );
-    }
-    Some(out)
+    let hole = |k| format!("def {}{k}():\n    pass\n", yan_cst::HOLE);
+    yan_cst::keep_broken(src, tops, errors, hole, |held| {
+        let (m, issues) = parser::parse(held, false);
+        let clean = !issues.iter().any(|i| i.severity == Severity::Error);
+        clean.then(|| m.map(|m| print_source(&m, held))).flatten()
+    })
 }
 
 /// Parse a `.yag` file. `strict` disables the lenient reader (14.4): its deviations become

@@ -49,6 +49,8 @@ pub struct Parser<'a> {
     let_value: bool,
     /// Syntax nodes as token index ranges, for the lossless tree (R995).
     pub nodes: Vec<(Kind, usize, usize)>,
+    /// Token ranges of the items the module loop read, failed ones included (18.5).
+    pub tops: Vec<(usize, usize)>,
 }
 
 fn join(a: Span, b: Span) -> Span {
@@ -101,6 +103,7 @@ impl<'a> Parser<'a> {
             reported: HashSet::new(),
             let_value: false,
             nodes: Vec::new(),
+            tops: Vec::new(),
         }
     }
 
@@ -394,10 +397,12 @@ impl<'a> Parser<'a> {
         }
         let mut items = Vec::new();
         while *self.peek() != Tok::Eof {
+            let from = self.pos;
             match self.item() {
                 Ok(i) => items.push(i),
                 Err(()) => self.recover(),
             }
+            self.tops.push((from, self.pos));
         }
         Module {
             header: Vec::new(),
