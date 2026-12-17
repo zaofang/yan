@@ -8345,7 +8345,7 @@ theorem bec_tgt {s : St} {m : Nat} : ∀ (ps : List Param) (ts : List (Option St
 
 /-- The frame's views as its body ends: the `requires` clauses make none and the body makes only
 its own. -/
-theorem vframe_body (hf : f.clean p = true) (ht : TgtOk f args tgt G) (hve : VEntOk p f args tgt G)
+theorem vframe_body (hf : f.clean p = true) (hfr : TgtFree p f tgt) (ht : TgtOk f args tgt G) (hve : VEntOk p f args tgt G)
     (hi : Inv p L (frameRen f tgt G.next) t)
     (hie : Inv p L (frameRen f tgt G.next) (enter f tgt args G)) (hv1 : VCall (enter f tgt args G) t)
     (hv2 : FStep ((Block.vlets p f.body).map (rn2 p (frameRen f tgt G.next))) t G')
@@ -8359,10 +8359,11 @@ theorem vframe_body (hf : f.clean p = true) (ht : TgtOk f args tgt G) (hve : VEn
       · rw [vkeys_map] at hS
         obtain ⟨z, hz, rfl⟩ := List.mem_map.1 hS
         obtain ⟨xy, hxy, rfl⟩ := List.mem_map.1 hz
-        obtain ⟨hn, hpar, -⟩ := Fn.clean_views hf
-        have hzn := hn _ (mem_vnames.2 ⟨xy, hxy, .inl rfl⟩)
-        rw [rn_of hzn, frameRen_local (hpar xy hxy)] at hkk
-        exact (hkk.ne_key rfl).elim
+        have hzn := (Fn.clean_views hf).1 _ (mem_vnames.2 ⟨xy, hxy, .inl rfl⟩)
+        rw [rn_of hzn] at hkk
+        rcases Fn.clean_vkeys hf xy hxy with hpar | hmv
+        · rw [frameRen_local hpar] at hkk; exact (hkk.ne_key rfl).elim
+        · rw [frameRen_mvLocal hfr hmv] at hkk; exact (hkk.ne_key rfl).elim
       · exact (hS.1 (hkk.mono (Nat.le_trans (Nat.le_succ _) hv1.1))).elim
   mark x hx hm := by
     rcases VMark.step hi hv2 (fun w hw => (Fn.clean_views hf).1 w hw) hx hm with h | h
@@ -8406,7 +8407,7 @@ theorem sim_invokeLoop_body (_ : YanCore.CheckAll p (frame f args st) f.requires
     exact (views_execBlock h2 hp).mono (vlets_ren_block hrt.inv.mvrn _)
   obtain ⟨hsig, hout, hstr⟩ := hsb.parts
   obtain ⟨r'', h3, hcr, hrs, hco⟩ := ih3 tgt G rb.st rb.sig hp hf hmv ht.conv ht.nodup hsig hout
-    (fun hs => let ⟨a, b⟩ := hstr hs; ⟨a, (hF.mono hmt hrt.inv).mono b a.inv, vframe_body hf ht hve hrt.inv (hr.inv.mono fun _ _ => trivial) hv1 hv2 (hmt.trans b)⟩)
+    (fun hs => let ⟨a, b⟩ := hstr hs; ⟨a, (hF.mono hmt hrt.inv).mono b a.inv, vframe_body hf hmv ht hve hrt.inv (hr.inv.mono fun _ _ => trivial) hv1 hv2 (hmt.trans b)⟩)
     (fun g ga e => (hbec.of_sig e).mono fun hn => hn.fwd (hstr (by rw [e]; rfl)).2) (retIn_body h2)
   exact ⟨r'', .body hmv h1 h2 h3, hcr, hrs, hco⟩
 

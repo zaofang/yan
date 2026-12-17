@@ -828,12 +828,12 @@ end
 /-- What `Fn.clean` says of the views a function makes. -/
 theorem Fn.clean_views {f : Fn} (hf : f.clean p = true) :
     (∀ z ∈ vnames (Block.vlets p f.body), p.nul z = false) ∧
-      (∀ xy ∈ Block.vlets p f.body, xy.1 ∉ f.params.map (·.name)) ∧ Block.jpsKeep p f.body = true ∧
+      (∀ xy ∈ Block.vlets p f.body, xy.1 ∉ f.params.map (·.name) ∨ p.mv xy.1 = true) ∧ Block.jpsKeep p f.body = true ∧
       (∀ x ∈ vnames (Block.vlets p f.body), f.ensures.all (Rhs.noWrite x) = true) ∧
       "out" ∉ vnames (Block.vlets p f.body) := by
   simp only [Fn.clean, Fn.viewsClean, Bool.and_eq_true, List.all_eq_true] at hf
   have hf := hf.1
-  refine ⟨fun z hz => (vlets_nonnul_block _ hf.1.2 z hz).1, fun xy hxy hm => ?_, hf.2.1.1.1.1,
+  refine ⟨fun z hz => (vlets_nonnul_block _ hf.1.2 z hz).1, fun xy hxy => .inl fun hm => ?_, hf.2.1.1.1.1,
     fun x hx => List.all_eq_true.2 (hf.2.1.1.2 x hx), fun hm => (vlets_nonnul_block _ hf.1.2 _ hm).2 rfl⟩
   obtain ⟨q, hq, e⟩ := List.mem_map.1 hm
   have := hf.2.1.1.1.2 xy hxy q hq
@@ -843,7 +843,7 @@ theorem Fn.clean_views {f : Fn} (hf : f.clean p = true) :
 which a call passes by copy. -/
 theorem Fn.clean_vkeys {f : Fn} (hf : f.clean p = true) :
     ∀ xy ∈ Block.vlets p f.body, xy.1 ∉ f.params.map (·.name) ∨ p.mv xy.1 = true :=
-  fun xy h => .inl ((Fn.clean_views hf).2.1 xy h)
+  (Fn.clean_views hf).2.1
 
 /-- A clean function keeps the parameters a direct call passes as views of its arguments. -/
 theorem Fn.clean_borrows {f : Fn} (hf : f.clean p = true) {q : Param} (hq : q ∈ f.params) (hv : f.borrows q = true) :
