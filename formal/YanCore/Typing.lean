@@ -1637,12 +1637,14 @@ def Rhs.opaque (p : Prog) : Rhs → Bool
 mutual
 /-- The statement may copy a view where neither `Block.vsrcOk` nor E402 (`Fn.borrowErrors`)
 follows the copy (`vf` says which variables hold no view): a `let` of a type that may hold a view
-of a call whose sources are unknown (`Rhs.opaque`); an assignment to a part of a variable that may
-hold one, or of such a call to one, or an `inout` argument of one to a call that is not
-`Call.known`; a `break` of one; or a closure capturing one. -/
+of a call whose sources are unknown (`Rhs.opaque`); an assignment of such a call to a variable
+that may hold one, whole or a part of it, or an `inout` argument of one to a call that is not
+`Call.known`; a `break` of one; or a closure capturing one. An assignment to a part of a variable
+copies nothing E402 does not follow: the whole takes the part's borrows beside its own
+(`Stmt.carry`, #3562). -/
 def Stmt.copies (p : Prog) (std vf : String → Bool) : Stmt → Bool
   | .let_ _ _ ty r => (!ty.viewFree std && Rhs.opaque p r) || Rhs.mayCopy p vf r
-  | .assign pl r => (!vf pl.root && (!pl.path.isEmpty || Rhs.opaque p r)) || Rhs.mayCopy p vf r
+  | .assign pl r => (!vf pl.root && Rhs.opaque p r) || Rhs.mayCopy p vf r
   | .assert r | .rhs r => Rhs.mayCopy p vf r
   | .if_ _ t e => Block.copies p std vf t || Block.copies p std vf e
   | .match_ _ arms => Stmt.copiesArms p std vf arms
@@ -1885,7 +1887,7 @@ def Stmt.carry (p : Prog) (J : JpCarry) : Stmt → Carry
     (Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList ++ Rhs.carried p r ++
       (if t.mayCarry then r.items else [])).eraseDups.map (·, w) ++
       Rhs.inoutCarry p r
-  | .assign ⟨w, []⟩ r =>
+  | .assign ⟨w, _⟩ r =>
     (Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList ++ Rhs.carried p r ++ r.items).eraseDups.map (·, w) ++
       Rhs.inoutCarry p r
   | .let_ _ q t r =>
