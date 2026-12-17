@@ -26,6 +26,8 @@ pub struct Comments {
     blank: Vec<u32>,
     /// Lines whose first code token is `|`: the variants of a sum in block layout (R1279).
     bars: Vec<u32>,
+    /// The line and column of each line's first code token.
+    starts: Vec<(u32, u32)>,
 }
 
 impl Comments {
@@ -34,14 +36,18 @@ impl Comments {
         let mut code: Vec<(u32, u32)> = Vec::new();
         let mut found = Vec::new();
         let mut bars = Vec::new();
+        let mut starts = Vec::new();
         for (line, col, t) in positioned(root) {
             match t.kind() {
                 Kind::Comment | Kind::DocComment if line > header => {
                     found.push((line, col, t.text().trim_end().to_owned()))
                 }
                 Kind::Token => {
-                    if t.text() == "|" && code.last().is_none_or(|p| p.0 < line) {
-                        bars.push(line);
+                    if code.last().is_none_or(|p| p.0 < line) {
+                        starts.push((line, col));
+                        if t.text() == "|" {
+                            bars.push(line);
+                        }
                     }
                     code.push((line, col));
                 }
@@ -73,7 +79,17 @@ impl Comments {
             comments,
             blank,
             bars,
+            starts,
         }
+    }
+
+    /// The line and column of the first code token of each line after `start` up to `end`.
+    pub fn starts(&self, start: u32, end: u32) -> Vec<(u32, u32)> {
+        self.starts
+            .iter()
+            .copied()
+            .filter(|(l, _)| *l > start && *l <= end)
+            .collect()
     }
 
     /// The lines after `start` up to `end` that open with `|`.
