@@ -23,7 +23,7 @@ def BInvoke (p : Prog) (tgt : List (Option String)) (f : Fn) (args : List Value)
   ∀ saved st, Good p → f.clean p = true → TgtOk f args tgt G → Clean G → PClean G (G.next + 1) →
     EntOk f args tgt G → VEntOk f args tgt G → st.out = G.out → TgtFree p f tgt → EntMv p G →
     ∃ r, YanCore.InvokeLoop p saved f args st r ∧ CallRel saved (f.params.map (·.name)) tgt G r r' ∧
-      RetSync G.next tgt r'
+      RetSync G.next tgt r' ∧ CopyOuts p f tgt G r r'
 
 def BAfter (p : Prog) (tgt : List (Option String)) (f : Fn) (ρ : String → String) (sig' : Option Sig)
     (G : St) (r' : Res Value) : Prop :=
@@ -34,7 +34,7 @@ def BAfter (p : Prog) (tgt : List (Option String)) (f : Fn) (ρ : String → Str
     (∀ g ga, sig = some (.become g ga) → BecOk p f.inouts (NoEnt p ρ G) (.err (.become g ga) st : Res Unit)) →
     RetIn p ρ sig' G →
     ∃ r, YanCore.AfterBody p saved f sig st r ∧ CallRel saved (f.params.map (·.name)) tgt G0 r r' ∧
-      RetSync G0.next tgt r'
+      RetSync G0.next tgt r' ∧ CopyOuts p f tgt G0 r r'
 
 def BCheck (p : Prog) (G : St) (rs' : List Rhs) (r' : Res Unit) : Prop :=
   ∀ ρ st rs later, rs' = rs.map (Rhs.ren p ρ) → Good p → Rel p (· ∈ rs.flatMap Rhs.names ++ later) ρ st G → Kept p ρ G (fun x => rs.all (Rhs.noWrite x)) →
@@ -347,7 +347,7 @@ theorem back_callFn_fn (h1 : evalArgs p c.args G = .ok vs s) (hv : c.viaVar = fa
     obtain ⟨ht, hpc, hen, hve⟩ := call_pre hp h hc hv h3' hk hq (fun y hy => List.mem_append_left _ hy) e1
       fun y hy => List.mem_append_left _ hy
     obtain ⟨hmv, hem⟩ := call_mv hp h.inv hc hv h3' ht.conv
-    obtain ⟨r0, h4, hr, hrs⟩ := ih st.env st hp (hp.fns _ _ h3') ht h.inv.clean hpc hen hve h.out hmv hem
+    obtain ⟨r0, h4, hr, hrs, -⟩ := ih st.env st hp (hp.fns _ _ h3') ht h.inv.clean hpc hen hve h.out hmv hem
     exact ⟨_, .fn e1 hv h2' h3' h4, ((call_sim hp h hc hv h3' hk hq (fun _ hw => hw) e1 hr
       (callSt_vcall (views_invokeLoop h4r hp (hp.fns _ _ h3')))).setRview _).monoL msub, callRes_noBec hr.noBec,
       fun _ => retOk_fn (Fn.clean_nodup (hp.fns _ _ h3')) hve hrs⟩
@@ -431,7 +431,9 @@ theorem back_invokeLoop_requiresErr
   obtain ⟨e0, s0, rfl, -⟩ := hs1.errInv
   obtain ⟨hsig, hout, hstr⟩ := hs1.parts
   exact ⟨_, .requiresErr h1, abort_call hf ht.conv hout hsig (fun hw =>
-    let ⟨a, b⟩ := hstr hw; ⟨a, hF.mono b a.inv⟩), RetSync.err⟩
+    let ⟨a, b⟩ := hstr hw; ⟨a, hF.mono b a.inv⟩), RetSync.err,
+    abort_copy hf ht.conv fun hw => let ⟨a, b⟩ := hstr hw;
+      ⟨a, hF.mono b a.inv, fun y e0 he => b.foreign (enter_foreign ht hve he)⟩⟩
 
 theorem back_invokeLoop_body (_ : TgtFree p f tgt)
     (h1r : CheckAll p (enter f tgt args G) (f.requires.map (Rhs.ren p (frameRen f tgt G.next))) (.ok () s))
@@ -454,10 +456,10 @@ theorem back_invokeLoop_body (_ : TgtFree p f tgt)
   have hv2 : FStep ((Block.vlets p f.body).map (rn2 p (frameRen f tgt G.next))) s r.st := by
     exact (views_execBlock h2r hp).mono (vlets_ren_block hrt.inv.mvrn _)
   obtain ⟨hsig, hout, hstr⟩ := hsb.parts
-  obtain ⟨r0, h3, hcr, hrs⟩ := ih3 saved rb.st G rb.sig rfl hp hf hmv ht.conv ht.nodup hsig hout
-    (fun hs => let ⟨a, b⟩ := hstr hs; ⟨a, (hF.mono hmt hrt.inv).mono b a.inv, vframe_body hf ht hve hrt.inv (hr.inv.mono fun _ _ => trivial) hv1 hv2⟩)
+  obtain ⟨r0, h3, hcr, hrs, hco⟩ := ih3 saved rb.st G rb.sig rfl hp hf hmv ht.conv ht.nodup hsig hout
+    (fun hs => let ⟨a, b⟩ := hstr hs; ⟨a, (hF.mono hmt hrt.inv).mono b a.inv, vframe_body hf ht hve hrt.inv (hr.inv.mono fun _ _ => trivial) hv1 hv2 (hmt.trans b)⟩)
     (fun g ga e => (hbec.of_sig e).mono fun hn => hn.fwd (hstr (by rw [e]; rfl)).2) (retIn_body h2r)
-  exact ⟨r0, .body h1 h2 h3, hcr, hrs⟩
+  exact ⟨r0, .body h1 h2 h3, hcr, hrs, hco⟩
 
 theorem back_afterBody_become (h1 : p.fns[g]? = some g') (_ : InvokeLoop p tgt g' gargs G r)
     (ih : BInvoke p tgt g' gargs G r) : BAfter p tgt f ρ (some (.become g gargs)) G r :=
@@ -472,16 +474,17 @@ theorem back_afterBody_become (h1 : p.fns[g]? = some g') (_ : InvokeLoop p tgt g
     (hl.symm.trans (by simp [Fn.inouts])) fun k hk => (hF.keyed k hk).mono (Nat.le_of_lt hF.next)
   have hne : ∀ k, some k ∈ tgt → G.ptrs[k]? = none := fun k hk => by
     rw [hF.pkeep k ((hF.keyed k hk).mono (Nat.le_succ _))]; exact hF.noent k hk
-  obtain ⟨r0, h2, hcr, hrs⟩ := ih saved st hp (hp.fns g g' h1) ⟨hc', hv, hnd, hne, fun k hk => (hr.inv.vclean k hk).mono (Nat.le_succ _), hV.tnone⟩ hF.clean
+  obtain ⟨r0, h2, hcr, hrs, -⟩ := ih saved st hp (hp.fns g g' h1) ⟨hc', hv, hnd, hne, fun k hk => (hr.inv.vclean k hk).mono (Nat.le_succ _), hV.tnone⟩ hF.clean
     (hF.pclean.mono (Nat.le_succ _)) (EntOk.none hF.pclean) (VEntOk.none hr.inv.vclean) ho
     (TgtFree.of_conv (hp.fns g g' h1) hc' (hmv.tgts hconv.length)) (EntMv.none hF.pclean)
-  exact ⟨r0, .become h1 h2, hcr.lift hF.step (hF.noEnt hf hK), hrs.mono (Nat.le_of_lt hF.next)⟩
+  exact ⟨r0, .become h1 h2, hcr.lift hF.step (hF.noEnt hf hK), hrs.mono (Nat.le_of_lt hF.next),
+    CopyOuts.noView fun q hq => Fn.clean_viewIn hf hq⟩
 
 theorem back_afterBody_becomeUnknown (h1 : p.fns[g]? = none) :
     BAfter p tgt f ρ (some (.become g gargs)) G (.err (.unsupported s!"become to `{g}`") G) :=
   fun saved st G0 sig _ _ _ _ _ _ hsig ho _ _ _ => by
   obtain rfl := OSigRel.become_eq hsig
-  exact ⟨_, .becomeUnknown h1, ⟨ho, by simp [Sig.weak, SigRel]⟩, RetSync.err⟩
+  exact ⟨_, .becomeUnknown h1, ⟨ho, by simp [Sig.weak, SigRel]⟩, RetSync.err, fun _ _ e => by cases e⟩
 
 theorem back_afterBody_ret (h1 : sig = none ∨ ∃ v, sig = some (.ret v))
     (_ : CheckAll p { G with env := G.env.insert (rn p ρ "out") (retValue sig) }
@@ -507,7 +510,8 @@ theorem back_afterBody_ret (h1 : sig = none ∨ ∃ v, sig = some (.ret v))
     ((hr.insert hp hx _ (VMark.freeV hvo) (SyncAt.of_none hn)).mono fun x hx => by simpa [Fn.ensNames] using hx)
     ((hF.keptEns hf hV).env _) (fun w y e hw hy he => Frame.vkeptEns hf hV w y e hw hy he) hens
   have hr0 := hr.mono (L' := (· ∈ ([] : List String))) fun _ h => by simp at h
-  exact ⟨_, .ret h1 h2, (ret_call hf hconv hr0 hF hvo hn _ hs).setRview _, retSync_ret hp h1 hr0.inv hR hx hs⟩
+  exact ⟨_, .ret h1 h2, (ret_call hf hconv hr0 hF hvo hn _ hs).setRview _, retSync_ret hp h1 hr0.inv hR hx hs,
+    (ret_copy hf hconv hr0 hF hV.vfor hvo hn _ hs).setRview _⟩
 
 theorem back_afterBody_abort (h1 : s.plain = true) : BAfter p tgt f ρ (some s) G (.err s.escape G) :=
   fun saved st G0 sig hρ _ hf _ hconv _ hsig ho hst _ _ => by
@@ -515,7 +519,8 @@ theorem back_afterBody_abort (h1 : s.plain = true) : BAfter p tgt f ρ (some s) 
   cases sig with
   | none => exact hsig.elim
   | some e0 => exact ⟨_, .abort (hsig.plain' h1), abort_call hf hconv ho hsig (fun hw =>
-    let ⟨a, b, _⟩ := hst hw; ⟨a, b⟩), RetSync.err⟩
+    let ⟨a, b, _⟩ := hst hw; ⟨a, b⟩), RetSync.err,
+    abort_copy hf hconv fun hw => let ⟨a, b, c⟩ := hst hw; ⟨a, b, c.vfor⟩⟩
 
 /-! ## Blocks and join points -/
 
