@@ -3330,39 +3330,6 @@ theorem refCap_once {c : Call} (hcap : exclusiveCaps c.args = true) {j j' : Nat}
   exact names_once _ h1 ha ha' (refCap_names hx) hx'
 
 /-- A view entry of the call's store at the new frame: what a view of a variable covers, passed
-at a position of a parameter the callee borrows. -/
-theorem callSt_vnew (hf : f.clean p = true) (hn : (f.params.map (·.name)).Nodup) (hcl : G.views[key G.next y]? = none)
-    (h : (callSt p ρ G f c).views[key G.next y]? = some e) :
-    ∃ (j : Nat) (q : Param) (k : Conv) (w : String), f.params[j]? = some q ∧ c.args[j]? = some (.val k (.var w)) ∧
-      q.name = y ∧ f.borrows q = true ∧ viewOf G (rn p ρ w) = some e := by
-  rw [callSt_views hn, hcl] at h
-  cases hl : (viewBinds p G.next f (c.args.map (Arg.ren p ρ)) G).lookup (key G.next y) with
-  | none => rw [hl] at h; cases h
-  | some e' =>
-    rw [hl] at h; cases h
-    obtain ⟨j, q, a', h1, h2, h3, h4⟩ := binds_mem (viewArgEnt p f G) f.params _ (lookup_mem hl)
-    rw [List.getElem?_map] at h2
-    cases ha : c.args[j]? with
-    | none => rw [ha] at h2; cases h2
-    | some a =>
-      rw [ha] at h2; cases h2
-      cases a with
-      | val k b =>
-        cases b with
-        | var w =>
-          simp only [Arg.ren, Atom.ren, viewArgEnt_clean hf (List.mem_of_getElem? h1)] at h4
-          split at h4
-          · rename_i hvl
-            refine ⟨j, q, k, w, h1, ha, (key_inj h3).2.symm, by simp [Fn.borrows, hvl], ?_⟩
-            simp only [viewOf, h4]
-          · split at h4
-            · rename_i _ hsf
-              exact ⟨j, q, k, w, h1, ha, (key_inj h3).2.symm, by simp [Fn.borrows, hsf], h4⟩
-            · cases h4
-        | _ => simp [Arg.ren, Atom.ren, viewArgEnt] at h4
-      | _ => simp [Arg.ren, viewArgEnt] at h4
-
-/-- A view entry of the call's store at the new frame: what a view of a variable covers, passed
 at a position of a parameter the callee borrows, or the entry of a variable passed by copy (#3134). -/
 theorem callSt_vnewC (hn : (f.params.map (·.name)).Nodup) (hcl : G.views[key G.next y]? = none)
     (h : (callSt p ρ G f c).views[key G.next y]? = some e) :
@@ -6922,17 +6889,19 @@ theorem VKept.stmt {r : Res Unit} (hp : Good p) (hq : VKept p ρ G Q) (hi : Inv 
   exact hq.step hi (by have := views_execStmt hr hp; exact this.mono (vlets_ren_stmt hi.mvrn _))
     fun w hw => (vlets_nonnul_stmt s hc w hw).1
 
-theorem vlets_assign_mem (hp : Good p) (h : (k, y) ∈ Stmt.vlets p (.assign pl r)) :
+theorem vlets_assign_mem (hn : (k, k) ∉ Stmt.vlets p (.assign pl r)) (h : (k, y) ∈ Stmt.vlets p (.assign pl r)) :
     k = pl.root ∧ (pl.path.isEmpty && p.mv pl.root && !(Rhs.letSrcs p (tyName "StrView") r).isEmpty) = true := by
-  simp only [Stmt.vlets, copyPairs_good hp, List.append_nil] at h
-  split at h
-  · rename_i hc
-    obtain ⟨z, hz, e⟩ := List.mem_map.1 h
-    cases e
-    refine ⟨rfl, ?_⟩
-    simp only [hc, Bool.true_and, Bool.not_eq_true']
-    exact List.isEmpty_eq_false_iff.2 (List.ne_nil_of_mem hz)
-  · cases h
+  simp only [Stmt.vlets, List.mem_append] at h hn
+  rcases h with h | h
+  · split at h
+    · rename_i hc
+      obtain ⟨z, hz, e⟩ := List.mem_map.1 h
+      cases e
+      refine ⟨rfl, ?_⟩
+      simp only [hc, Bool.true_and, Bool.not_eq_true']
+      exact List.isEmpty_eq_false_iff.2 (List.ne_nil_of_mem hz)
+    · cases h
+  · exact (hn (.inr (copyPairs_self h))).elim
 
 /-- After a statement, as `VKept.stmt`, where a view the statement re-points keeps no entry from
 before it. -/
@@ -6944,12 +6913,14 @@ theorem VKept.stmtR {r : Res Unit} (hp : Good p) (hq : VKept p ρ G Q) (hi : Inv
   rcases hq.stmt hp hi hr hG hc w y e hw hy he e1 with hQ | hn
   · by_cases hk : w ∈ Stmt.rpk p s
     · right
+      by_cases hww : (w, w) ∈ Stmt.vlets p s
+      · exact ⟨List.mem_map.2 ⟨_, hww, rfl⟩, .inr ⟨w, List.mem_map.2 ⟨_, hww, rfl⟩, hQ⟩⟩
       cases s with
       | assign pl rh =>
         simp only [Stmt.rpk] at hk
         refine ⟨hk, ?_⟩
         obtain ⟨⟨k0, y0⟩, hm0, rfl⟩ := List.mem_map.1 hk
-        obtain ⟨ek, hcond⟩ := vlets_assign_mem hp hm0
+        obtain ⟨ek, hcond⟩ := vlets_assign_mem hww hm0
         subst hG
         have hcond' : ((Place.ren p ρ pl).path.isEmpty && p.mv (Place.ren p ρ pl).root &&
             !(Rhs.letSrcs p (tyName "StrView") (Rhs.ren p ρ rh)).isEmpty) = true := by
@@ -6978,7 +6949,10 @@ theorem VKept.stmtR {r : Res Unit} (hp : Good p) (hq : VKept p ρ G Q) (hi : Inv
             · have := hi.inj y1 y hn1 hy (h'.symm.trans e1); subst this; exact .inl hy1
             · exact .inr ⟨y1, hy1, hq y1 y e' hn1 hy he' (h'.trans e1)⟩
         | simple hcomp _ => simp [Stmt.compound] at hcomp
-      | _ => simp [Stmt.rpk, copyPairs_good hp, vkeys] at hk
+      | let_ _ _ _ r | assert r | rhs r =>
+        obtain ⟨⟨w0, x0⟩, hm0, rfl⟩ := List.mem_map.1 hk
+        exact (hww (by simp only [Stmt.vlets]; first | exact List.mem_append_right _ (copyPairs_self hm0) | exact copyPairs_self hm0)).elim
+      | _ => simp [Stmt.rpk] at hk
     · exact .inl ⟨hQ, hk⟩
   · exact .inr hn
 

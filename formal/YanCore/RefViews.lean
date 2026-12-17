@@ -883,36 +883,20 @@ theorem Fn.clean_viewIn {f : Fn} (hf : f.clean p = true) {q : Param} (hq : q ∈
   | inout => simp [Param.viewIn, Fn.clean_inout hf hq hc]
   | _ => simp only [Param.viewIn, hc]; rfl
 
-/-- A call of a clean function passes nothing by copy. -/
-theorem copies_clean {f : Fn} (hf : f.clean p = true) : copies p n c f = [] := by
-  unfold copies
-  refine List.filterMap_eq_nil_iff.2 fun ⟨q, a⟩ hm => ?_
-  rcases a with ⟨k, a⟩ | _ | _
-  · cases k <;> cases a <;> simp [Fn.clean_viewIn hf (List.of_mem_zip hm).1]
+theorem copyOut_rview' {srcs : List String} : (copyOut srcs G kz).rview = G.rview := by
+  unfold copyOut; split
   · rfl
-  · rfl
+  · split
+    · split <;> rfl
+    · rfl
 
-/-- In a program of clean functions no call passes anything by copy, so none re-points a view. -/
-theorem copyPairs_good (hp : Good p) (r : Rhs) : Rhs.copyPairs p r = [] := by
-  have hk : ∀ (c : Call) (f : Fn), p.fns[c.callee]? = some f → c.copyKeys p f = [] := fun c f hf => by
-    unfold Call.copyKeys
-    refine List.filterMap_eq_nil_iff.2 fun ⟨q, a⟩ hm => ?_
-    rcases a with ⟨k, a⟩ | _ | _
-    · cases k <;> cases a <;> simp [Fn.clean_viewIn (hp.fns _ _ hf) (List.of_mem_zip hm).1]
-    · rfl
-    · rfl
-  cases r with
-  | call c | prop c | try_ c =>
-    simp only [Rhs.copyPairs]
-    split
-    · rfl
-    · cases hf : p.fns[c.callee]? with
-      | none => rfl
-      | some f => simp [hk c f hf]
-  | _ => rfl
-
-theorem noWriteC_good (hp : Good p) (x : String) (r : Rhs) : Rhs.noWriteC p x r = Rhs.noWrite x r := by
-  simp [Rhs.noWriteC, copyPairs_good hp]
+theorem copyEnd_rview {srcs : List String} {cs : List (String × String)} (r : Res Value) :
+    (copyEnd srcs cs r).st.rview = r.st.rview := by
+  have h : ∀ (cs : List (String × String)) (G : St), (cs.foldl (copyOut srcs) G).rview = G.rview := by
+    intro cs; induction cs with
+    | nil => intro _; rfl
+    | cons kz cs ih => intro G; rw [List.foldl_cons, ih, copyOut_rview']
+  unfold copyEnd; split <;> simp [Res.st, h]
 
 /-- Ending a call that passes nothing by copy changes nothing. -/
 theorem copyEnd_nil (srcs : List String) (r : Res Value) : copyEnd srcs [] r = r := by
@@ -976,12 +960,6 @@ theorem viewMask_clean {f : Fn} (hfc : f.clean p = true) (ts : List (Option Stri
 
 theorem capOutLocs_clean {f : Fn} (hfc : f.clean p = true) (ts : List (Option String)) : capOutLocs p m f.params ts = ts :=
   capOutLocs_noView _ fun q hq => Fn.clean_viewIn hfc hq
-
-/-- A clean function's parameters take no entry as an `inout` parameter passed by copy. -/
-theorem viewArgEnt_clean {f : Fn} (hf : f.clean p = true) {q : Param} (hq : q ∈ f.params) :
-    viewArgEnt p f st q (.val k (.var y)) =
-      if q.viewLet then st.views[y]? else if f.strFrom q then viewOf st y else none := by
-  simp only [viewArgEnt, Fn.clean_viewIn hf hq, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
 
 theorem frameRen_mv {f : Fn} (ht : TgtFree p f tgt) (x : String) : p.mv (rn p (frameRen f tgt n) x) = p.mv x := by
   unfold rn; split
@@ -1210,7 +1188,7 @@ theorem viewSrc_builtin {c : Call} (h : (Rhs.call c).viewSrc? = some z) : builti
 
 /-- A source of the entries a call records at its callee's `from` parameters: a variable passed
 in a `from` position, or where that variable's entry points. -/
-theorem fromSrcs_mem (hf : f.clean p = true) (h : z ∈ fromSrcs p f args st) :
+theorem fromSrcs_mem (h : z ∈ fromSrcs p f args st) :
     ∃ y ∈ f.fromVars args, z = y ∨ ∃ e', st.views[y]? = some e' ∧ e'.1 = z := by
   unfold fromSrcs at h
   obtain ⟨⟨q, a⟩, hm, he⟩ := List.mem_filterMap.1 h
@@ -1221,7 +1199,7 @@ theorem fromSrcs_mem (hf : f.clean p = true) (h : z ∈ fromSrcs p f args st) :
     · cases a with
       | var y =>
         refine ⟨y, List.mem_filterMap.2 ⟨(q, .val k (.var y)), hm, by simp only [hq, ↓reduceIte]⟩, ?_⟩
-        simp only [viewArgEnt_clean hf (List.of_mem_zip hm).1, Option.map_eq_some_iff] at he
+        simp only [viewArgEnt, Option.map_eq_some_iff] at he
         obtain ⟨e', he', rfl⟩ := he
         split at he'
         · exact .inr ⟨e', he', rfl⟩
@@ -1229,19 +1207,21 @@ theorem fromSrcs_mem (hf : f.clean p = true) (h : z ∈ fromSrcs p f args st) :
           · rcases viewOf_src he' with h | h
             · exact .inl h
             · exact .inr ⟨e', h, rfl⟩
-          · cases he'
+          · split at he'
+            · exact .inr ⟨e', he', rfl⟩
+            · cases he'
       | _ => simp [viewArgEnt] at he
     · simp [viewArgEnt] at he
     · simp [viewArgEnt] at he
   · cases he
 
-theorem retEntry_src (hf : f.clean p = true) (h : retEntry p f args st e0 = some e) :
+theorem retEntry_src (h : retEntry p f args st e0 = some e) :
     f.ret = tyName "StrView" ∧ e0 = some e ∧ ∃ y ∈ f.fromVars args, e.1 = y ∨ ∃ e', st.views[y]? = some e' ∧ e'.1 = e.1 := by
   unfold retEntry at h
   split at h
   · rename_i hr
     rw [Option.filter_eq_some_iff] at h
-    obtain ⟨y, hy, hs⟩ := fromSrcs_mem hf (List.contains_iff_mem.1 h.2)
+    obtain ⟨y, hy, hs⟩ := fromSrcs_mem (List.contains_iff_mem.1 h.2)
     exact ⟨by simpa using hr, h.1, y, hy, hs⟩
   · cases h
 
@@ -1274,13 +1254,12 @@ theorem callFn_rsrc (hp : Good p) (h : CallFn p st c r) (hv : c.viaVar = false) 
     rename_i vs s f r'
     have hvk := vk_evalArgs (p := p) (args := c.args) st
     rw [h1] at hvk
-    have hfc := hp.fns _ _ h3
     have ht : t.rview = retEntry p f c.args s r'.st.rview := by
       have := congrArg (fun r => r.st.rview) hr
-      simp only [copies_clean hfc, copyEnd_nil, Res.setRview_st] at this
+      simp only [copyEnd_rview, Res.setRview_st] at this
       exact this.symm
     rw [he] at ht
-    obtain ⟨hret, -, y, hy, hs⟩ := retEntry_src hfc ht.symm
+    obtain ⟨hret, -, y, hy, hs⟩ := retEntry_src ht.symm
     have hns : (Rhs.call c).viewSrc? = none := by
       cases hz : (Rhs.call c).viewSrc? with
       | none => rfl
@@ -1381,6 +1360,11 @@ theorem copyKeys_pairs {c : Call} {f : Fn} (hv : c.viaVar = false) (hf : p.fns[c
     (h : w ∈ c.copyKeys p f) : (w, w) ∈ Rhs.copyPairs p (.call c) := by
   simp only [Rhs.copyPairs, hv, Bool.false_eq_true, ↓reduceIte, hf]
   exact List.mem_flatMap.2 ⟨w, h, List.mem_map.2 ⟨w, copyKeys_entSrcs h, rfl⟩⟩
+
+/-- A view a statement re-points by copy is among the sources it re-points it from. -/
+theorem copyPairs_self {r : Rhs} (h : (w, x) ∈ Rhs.copyPairs p r) : (w, w) ∈ Rhs.copyPairs p r := by
+  obtain ⟨c, f, hr, hv, hf, hw, -⟩ := copyPairs_call h
+  rcases hr with rfl | rfl | rfl <;> exact copyKeys_pairs hv hf hw
 
 theorem entSrcs_pairs {c : Call} {f : Fn} (hv : c.viaVar = false) (hf : p.fns[c.callee]? = some f)
     (hw : w ∈ c.copyKeys p f) (hx : x ∈ c.entSrcs p f) : (w, x) ∈ Rhs.copyPairs p (.call c) := by
