@@ -2470,6 +2470,109 @@ theorem wb_rel (hp : Good p) (h : Rel p L ρ st G) {args : List Arg}
   · have : y ∉ args.filterMap Arg.inoutVar? := fun hm => by rw [hnn y hm] at hy; cases hy
     rw [hget y, if_neg this, hs]; exact h.nonul y hy
 
+/-- The locations a call writes in place: its `inout` arguments but those `C` it passes by copy. -/
+def ptrTgts (ρ : String → String) (C : List String) (args : List Arg) : List (Option String) :=
+  args.map fun a => (a.inoutVar?.filter fun x => !C.contains x).map ρ
+
+theorem mem_ptrTgts {args : List Arg} (h : some z ∈ ptrTgts ρ C args) :
+    ∃ x ∈ args.filterMap Arg.inoutVar?, x ∉ C ∧ ρ x = z := by
+  obtain ⟨a, ha, e⟩ := List.mem_map.1 h
+  cases e1 : a.inoutVar? with
+  | none => simp [e1] at e
+  | some x =>
+    simp [e1] at e
+    obtain ⟨_, ⟨rfl, hxC⟩, rfl⟩ := e
+    exact ⟨_, List.mem_filterMap.2 ⟨a, ha, e1⟩, hxC, rfl⟩
+
+theorem All2.imp_mem {R S : α → β → Prop} : ∀ {as : List α} {bs : List β}, All2 R as bs →
+    (∀ a ∈ as, ∀ b, R a b → S a b) → All2 S as bs
+  | [], [], _, _ => trivial
+  | a :: as, b :: bs, ⟨h1, h2⟩, h => ⟨h a List.mem_cons_self b h1,
+      All2.imp_mem h2 fun a' ha' b' hr => h a' (List.mem_cons_of_mem _ ha') b' hr⟩
+  | [], _ :: _, h, _ | _ :: _, [], h, _ => h.elim
+
+theorem copyOut_out {srcs : List String} : (Ref.copyOut srcs G kz).out = G.out := by
+  unfold copyOut; split
+  · rfl
+  · split
+    · split <;> rfl
+    · rfl
+
+theorem copyOuts_out {srcs : List String} : ∀ (cs : List (String × String)) (G : St),
+    (cs.foldl (Ref.copyOut srcs) G).out = G.out
+  | [], _ => rfl
+  | kz :: cs, G => by rw [List.foldl_cons, copyOuts_out cs, copyOut_out]
+
+/-- The caller's side of a call that passes the variables `C` by copy (#3134): the write-back of
+the copy semantics and, in the reference semantics, the call's writes in place followed by its
+copy-outs `cs` keep the caller's frame related. -/
+theorem copyOuts_rel {srcs : List String} (hp : Good p) (h : Rel p L ρ st G) {args : List Arg} {C : List String}
+    {cs : List (String × String)}
+    (hnn : ∀ x ∈ args.filterMap Arg.inoutVar?, p.nul x = false)
+    (hnd : (args.filterMap Arg.inoutVar?).Nodup)
+    (hCw : ∀ x ∈ C, x ∈ args.filterMap Arg.inoutVar? ∧ p.mv x = true) (hCn : C.Nodup)
+    (hstep : Step (ptrTgts ρ C args) G G') (hv : VCall G G')
+    (hk : ∀ x ∈ args.filterMap Arg.inoutVar?, x ∉ C → Free p L ρ G x)
+    (hFC : ∀ x ∈ C, ∀ y e, p.nul y = false → L y → G.views[ρ y]? = some e → e.1 ≠ ρ x)
+    (hcs : cs.map (·.1) = C.map ρ)
+    (hzk : ∀ kz ∈ cs, kz.2 ∉ cs.map (·.1))
+    (hsrc : ∀ kz ∈ cs, ∀ e, G'.views[kz.2]? = some e → srcs.contains e.1 = true → e.1 ∉ cs.map (·.1))
+    (hval : ∀ kz ∈ cs, ∃ v, G'.env[kz.2]? = some v ∧ CopySrc p ρ srcs G' kz.1 kz.2 v)
+    (hw : All2 (fun a o => ∀ x, a.inoutVar? = some x → ∃ w, o = some w ∧
+      (x ∉ C → G'.env[ρ x]? = some w) ∧ (x ∈ C → ∃ z, (ρ x, z) ∈ cs ∧ G'.env[z]? = some w)) args outs)
+    (s : St) (hs : s.env = st.env) (ho : s.out = G'.out) :
+    Rel p L ρ { s with env := (args.zip outs).foldl wbStep s.env } (cs.foldl (copyOut srcs) G') ∧
+      Mono p ρ G (cs.foldl (copyOut srcs) G') := by
+  have hCC : ∀ x ∈ C, p.nul x = false := fun x hx => hnn x (hCw x hx).1
+  have hm := hstep.mono h.inv fun z hz => by
+    obtain ⟨x, hx, -, rfl⟩ := mem_ptrTgts hz; exact ⟨x, hnn x hx, rfl⟩
+  have hi := hstep.inv h.inv hv fun z hz => by
+    obtain ⟨x, hx, hxC, rfl⟩ := mem_ptrTgts hz; exact ⟨x, hnn x hx, rfl, hk x hx hxC⟩
+  have hkC : ∀ y, p.nul y = false → ρ y ∈ cs.map (·.1) → y ∈ C := fun y hy hm' => by
+    rw [hcs] at hm'
+    obtain ⟨x, hx, e⟩ := List.mem_map.1 hm'
+    rw [h.inv.inj x y (hCC x hx) hy e] at hx; exact hx
+  obtain ⟨hi2, hm2, he2, hk2⟩ := Inv.copyOuts (srcs := srcs) cs G' hi
+    (fun kz hkz => by
+      have : kz.1 ∈ C.map ρ := hcs ▸ List.mem_map.2 ⟨kz, hkz, rfl⟩
+      obtain ⟨x, hx, e⟩ := List.mem_map.1 this
+      exact ⟨x, hCC x hx, (hCw x hx).2, e.symm⟩)
+    hzk (by rw [hcs]; exact nodup_map_on hCn fun x hx y hy e => h.inv.inj x y (hCC x hx) (hCC y hy) e)
+    hsrc
+    (fun kz hkz y e hy hl he => by
+      have : kz.1 ∈ C.map ρ := hcs ▸ List.mem_map.2 ⟨kz, hkz, rfl⟩
+      obtain ⟨x, hx, ex⟩ := List.mem_map.1 this
+      rw [← ex]
+      exact hFC x hx y e hy hl (by rw [← hv.keep (h.inv.range y hy)]; exact he))
+    hval
+  have hw2 : All2 (fun a o => ∀ x, a.inoutVar? = some x → ∃ w, o = some w ∧
+      (cs.foldl (copyOut srcs) G').env[ρ x]? = some w) args outs :=
+    All2.imp_mem hw fun a ha o hh x hx => by
+      obtain ⟨w, ho', h1, h2⟩ := hh x hx
+      refine ⟨w, ho', ?_⟩
+      by_cases hxC : x ∈ C
+      · obtain ⟨z, hz, hzw⟩ := h2 hxC
+        rw [hk2 _ hz]; exact hzw
+      · rw [he2 _ fun hm' => hxC (hkC x (hnn x (List.mem_filterMap.2 ⟨a, ha, hx⟩)) hm')]
+        exact h1 hxC
+  have hget := wb_get (fun x => (cs.foldl (copyOut srcs) G').env[ρ x]?) args outs s.env hw2 hnd
+  refine ⟨⟨by rw [copyOuts_out]; exact ho, fun y => ?_, fun y hy => ?_, hi2⟩, hm.trans hm2⟩
+  · rw [hget y]
+    split
+    · rename_i hy; rw [rn_of (hnn y hy)]
+    · rename_i hy
+      rw [hs, h.env y]
+      cases hn : p.nul y
+      · rw [rn_of hn]
+        have hyC : y ∉ C := fun hyc => hy (hCw y hyc).1
+        rw [he2 _ (fun hm' => hyC (hkC y hn hm'))]
+        refine (hstep.keep _ (h.inv.range y hn) (fun hm' => ?_) fun _ => h.inv.pclean.nokey).symm
+        obtain ⟨x, hx, -, e⟩ := mem_ptrTgts hm'
+        exact hy (by rw [← h.inv.inj x y (hnn x hx) hn e]; exact hx)
+      · rw [rn_nul hn, hi2.clean.nul hp hn, ← rn_nul (ρ := ρ) hn, ← h.env y, h.nonul y hn]
+  · have : y ∉ args.filterMap Arg.inoutVar? := fun hm' => by rw [hnn y hm'] at hy; cases hy
+    rw [hget y, if_neg this, hs]; exact h.nonul y hy
+
 theorem outs_wb {g : Arg → Option String} : ∀ {args : List Arg} {outs : List (Option Value)},
     All2 (fun o (t : Option String) => ∀ k, t = some k → ∃ w, o = some w ∧ G.env[k]? = some w) outs
       (args.map g) →
