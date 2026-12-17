@@ -829,6 +829,16 @@ def Rhs.copyPairs (p : Prog) : Rhs → List (String × String)
     | none => []
   | _ => []
 
+/-- `r` passes no argument `inout` to a parameter that may hold a view (`Param.viewIn`), so it
+copies nothing (`Rhs.copyPairs`), whatever its variables are named. A contract passes nothing by
+copy (`Fn.clean`, #3134). -/
+def Rhs.noCopy (p : Prog) : Rhs → Bool
+  | .call c | .prop c | .try_ c =>
+    c.viaVar || match p.fns[c.callee]? with
+      | some f => (f.params.zip c.args).all fun qa => !qa.1.viewIn p || qa.2.inoutVar?.isNone
+      | none => true
+  | _ => true
+
 /-- `r` writes `x` only by a copy it re-points (`Rhs.copyPairs`), if at all. -/
 def Rhs.noWriteC (p : Prog) (x : String) (r : Rhs) : Bool :=
   Rhs.noWrite x r || (Rhs.copyPairs p r).any (·.1 == x)
@@ -1178,6 +1188,14 @@ captures stay the caller's variables. -/
 def Fn.keeps (f : Fn) (x : String) : Bool :=
   x != "out" && f.requires.all (Rhs.noWrite x) && f.ensures.all (Rhs.noWrite x) && Block.noWrite x f.body
 
+/-- `f` keeps its parameter `x` but for re-pointing it (`Block.noWriteK`): its contracts write
+`x` nowhere, and its body writes `x` only whole, to a view of a variable, or by passing it by
+copy. A call passes an `inout` parameter that may hold a view (`Param.viewIn`) its argument's entry
+(`YanCore.Ref.viewBinds`), so the parameter is a view from the frame's entry, which the body may
+re-point as it may a `var` view it makes (#3134). -/
+def Fn.keepsV (p : Prog) (f : Fn) (x : String) : Bool :=
+  x != "out" && f.requires.all (Rhs.noWrite x) && f.ensures.all (Rhs.noWrite x) && Block.noWriteK p x f.body
+
 /-- A call that `YanCore.Ref` passes the same way as `YanCore.Sem`: clean arguments, the law of
 exclusivity, and each argument with its parameter's convention. A call through a variable does
 not pass that variable `inout`, so the write-back leaves the closure in place, and passes no
@@ -1257,7 +1275,7 @@ def Fn.viewsClean (p : Prog) (f : Fn) : Bool :=
   Block.jpsKeep p f.body && (Block.vlets p f.body).all (fun xy => f.params.all (·.name != xy.1)) &&
     (vnames (Block.vlets p f.body)).all (fun x => f.ensures.all (Rhs.noWrite x)) &&
     f.params.all (fun q => !f.borrows q || f.keeps q.name) &&
-    f.params.all fun q => q.conv != .inout || !p.mv q.name
+    f.params.all fun q => (q.conv != .inout || !p.mv q.name) && (!q.viewIn p || f.keepsV p q.name)
 
 /-! ### The rule up to #3043
 
@@ -1396,8 +1414,9 @@ def Stmt.copiesBranches (p : Prog) (std vf : String → Bool) : List Block → B
 end
 
 def Fn.clean (p : Prog) (f : Fn) : Bool :=
-  f.params.all (fun q => !p.nul q.name) && decide (f.params.map (·.name)).Nodup && !p.nul "out" && f.requires.all (Rhs.clean p) &&
-    f.ensures.all (Rhs.clean p) && Block.clean p f.inouts f.body && f.viewsClean p &&
+  f.params.all (fun q => !p.nul q.name) && decide (f.params.map (·.name)).Nodup && !p.nul "out" &&
+    f.requires.all (fun r => r.clean p && Rhs.noCopy p r) &&
+    f.ensures.all (fun r => r.clean p && Rhs.noCopy p r) && Block.clean p f.inouts f.body && f.viewsClean p &&
     Block.vsrcOk p f.ensNames (blockJps f.body) f.body
 
 /-- The module is well typed: no sum shares a name with a record or variant, no shape repeats a
