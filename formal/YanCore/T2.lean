@@ -225,6 +225,16 @@ def NoEnt (p : Prog) (ρ : String → String) (G : St) : Prop := ∀ x, p.nul x 
 
 theorem Kept.noEnt (hk : Kept p ρ G fun _ => false) : NoEnt p ρ G := fun x hx => hk.none hx rfl
 
+/-- Code read through `P`, as `Stmt.noWrite` reads it, holds a `become`: it writes every variable.
+Only such code ends with a `become` signal, and a function whose body holds one keeps no parameter
+(`Fn.keeps`), so its frame has no pointer entry when it becomes another (#3134). -/
+def Bec (P : String → Bool) : Prop := ∀ x, P x = false
+
+theorem Bec.imp {P Q : String → Bool} (h : Bec P) (hq : ∀ x, Q x = true → P x = true) : Bec Q := fun x => by
+  cases e : Q x
+  · rfl
+  · have := h x; rw [hq x e] at this; cases this
+
 /-- A variable holding a closure is no view, and no view still to be read points at it. -/
 theorem Inv.vnone_clos (h : Inv p L ρ G) (hx : p.nul x = false) (hc : G.env[ρ x]? = some (.clos g cv)) :
     FreeV p L ρ G x := by
@@ -4217,7 +4227,7 @@ theorem enter_mark (hf : f.clean p = true) (ht : TgtOk f args tgt G) (hv : VEntO
     rw [hG x hx] at he
     obtain ⟨-, j, q, hq, rfl, hvl⟩ := enter_view ht hv he
     rcases hvl with hb | hi
-    · exact Fn.keepsV_of_keeps (Fn.clean_borrows hf (List.mem_of_getElem? hq) hb)
+    · exact (Fn.clean_borrows hf (List.mem_of_getElem? hq) hb).elim Fn.keepsV_of_keeps id
     · exact Fn.clean_keepsV hf (List.mem_of_getElem? hq) hi
   · rw [hG y hy] at he
     exact (enter_src ht hv he x e1).elim
@@ -4944,7 +4954,7 @@ def MAfter (p : Prog) (saved : Env) (f : Fn) (sig : Option Sig) (st : St)
     (tgt.filterMap id).Nodup → OSigRel sig sig' → st.out = G.out →
     (OStrong sig → Rel p (· ∈ f.ensNames) (frameRen f tgt G0.next) st G ∧ Frame f tgt G0 G ∧ VFrame p f tgt G0 G) →
     (∀ g ga, sig = some (.become g ga) →
-      BecOk p f.inouts (NoEnt p (frameRen f tgt G0.next) G) (.err (.become g ga) st : Res Unit)) →
+      BecOk p f.inouts (Bec (Block.noWrite · f.body)) (.err (.become g ga) st : Res Unit)) →
     RetIn p (frameRen f tgt G0.next) sig' G →
     ∃ r', Ref.AfterBody p tgt f (frameRen f tgt G0.next) sig' G r' ∧
       CallRel saved (f.params.map (·.name)) tgt G0 r r' ∧ RetSync G0.next tgt r' ∧ CopyOuts p f tgt G0 r r'
@@ -4997,11 +5007,50 @@ theorem jpsKeepSrc_lookup : ∀ {jps : List (String × (List String × Block))},
     · cases h; simp only [hn.1.1.2, hn.1.2, Bool.and_self]
     · exact jpsKeepSrc_lookup h (by simpa only [jpsKeepSrc] using hn.2)
 
+/-! What a `become` signal says of the code it came from (`Bec`). -/
+
+theorem Bec.seqHead (h : Bec (Stmt.noWrite · s)) : Bec fun x => Block.noWrite x (s :: ss) && jpsNoWrite x jps :=
+  h.imp fun x hx => by simp only [Block.noWrite, Bool.and_eq_true] at hx; exact hx.1.1
+
+theorem Bec.seqTail (h : Bec fun x => Block.noWrite x ss && jpsNoWrite x jps) :
+    Bec fun x => Block.noWrite x (s :: ss) && jpsNoWrite x jps :=
+  h.imp fun x hx => by simp only [Block.noWrite, Bool.and_eq_true] at hx ⊢; exact ⟨hx.1.2, hx.2⟩
+
+theorem Bec.seqJps (h : Bec (jpsNoWrite · jps)) : Bec fun x => Block.noWrite x ss && jpsNoWrite x jps :=
+  h.imp fun x hx => by simp only [Bool.and_eq_true] at hx; exact hx.2
+
+theorem Bec.block (h : Bec fun x => Block.noWrite x b && jpsNoWrite x (blockJps b)) : Bec (Block.noWrite · b) :=
+  h.imp fun x hx => by rw [hx, jpsNoWrite_block b hx]; rfl
+
+theorem Bec.unblock (h : Bec (Block.noWrite · b)) : Bec fun x => Block.noWrite x b && jpsNoWrite x jps :=
+  h.imp fun x hx => by simp only [Bool.and_eq_true] at hx; exact hx.1
+
+theorem Bec.jp (h1 : jps.lookup k = some (ps, body)) (h : Bec (Block.noWrite · body)) : Bec (jpsNoWrite · jps) :=
+  h.imp fun _ hx => (jpsNoWrite_lookup h1 hx).2
+
+theorem Bec.ifThen (h : Bec (Block.noWrite · t)) : Bec (Stmt.noWrite · (.if_ c t e)) :=
+  h.imp fun x hx => by simp only [Stmt.noWrite, Bool.and_eq_true] at hx; exact hx.1
+
+theorem Bec.ifElse (h : Bec (Block.noWrite · e)) : Bec (Stmt.noWrite · (.if_ c t e)) :=
+  h.imp fun x hx => by simp only [Stmt.noWrite, Bool.and_eq_true] at hx; exact hx.2
+
+theorem Bec.loop (h : Bec (Block.noWrite · body)) : Bec (Stmt.noWrite · (.loop l body)) :=
+  h.imp fun x hx => by simpa only [Stmt.noWrite] using hx
+
+theorem Bec.par (h : Bec (Stmt.noWriteBranches · bs)) : Bec (Stmt.noWrite · (.par bs)) :=
+  h.imp fun x hx => by simpa only [Stmt.noWrite] using hx
+
+theorem Bec.parHead (h : Bec (Block.noWrite · b)) : Bec (Stmt.noWriteBranches · (b :: bs)) :=
+  h.imp fun x hx => by simp only [Stmt.noWriteBranches, Bool.and_eq_true] at hx; exact hx.1
+
+theorem Bec.parTail (h : Bec (Stmt.noWriteBranches · bs)) : Bec (Stmt.noWriteBranches · (b :: bs)) :=
+  h.imp fun x hx => by simp only [Stmt.noWriteBranches, Bool.and_eq_true] at hx; exact hx.2
+
 def MBlock (p : Prog) (st : St) (b : Block) (r : Res Unit) : Prop :=
   ∀ ρ G io later, Good p → Rel p (· ∈ Block.names b ++ later) ρ st G → Kept p ρ G (fun x => Block.noWriteK p x b) →
     VKept p ρ G (fun w y => ∃ C, w ∈ C ∧ Block.vkeepsB p later C y b = true) →
     Block.clean p io b = true → Block.jpsKeep p b = true → Block.vsrcOk p later (blockJps b) b = true →
-    ∃ r', Ref.ExecBlock p G (Block.ren p ρ b) r' ∧ Sim p (· ∈ later) ρ G r r' ∧ BecOk p io (NoEnt p ρ G) r
+    ∃ r', Ref.ExecBlock p G (Block.ren p ρ b) r' ∧ Sim p (· ∈ later) ρ G r r' ∧ BecOk p io (Bec (Block.noWrite · b)) r
 
 /-- What a run of `ss`, with join points `jps` and then `later` still to run, needs of a view `w`
 of `y`: the check from a group `C` of views that holds `w`, and the join points keep `y` while a
@@ -5017,34 +5066,34 @@ def MSeq (p : Prog) (jps : List (String × (List String × Block))) (st : St) (s
     Block.clean p io ss = true → (∀ x ∈ vkeys (Block.vlets p ss), jpsNoWriteK p x jps = true) → JpsOk p io jps →
     Block.vsrcOk p later jps ss = true →
     ∃ r', Ref.ExecSeq p (jpsRen p ρ jps) G (Block.ren p ρ ss) r' ∧ Sim p (· ∈ later) ρ G r r' ∧
-      BecOk p io (NoEnt p ρ G) r
+      BecOk p io (Bec fun x => Block.noWrite x ss && jpsNoWrite x jps) r
 
 def MJp (p : Prog) (jps : List (String × (List String × Block))) (st : St) (k : String)
     (args : List Value) (r : Res Unit) : Prop :=
   ∀ ρ G io later, Good p → Rel p (· ∈ jpsNames jps ++ later) ρ st G → Kept p ρ G (fun x => jpsNoWriteK p x jps) →
     VKept p ρ G (QLive (jpsNames jps ++ later) fun y => jpsKeepSrc y jps) → JpsOk p io jps →
     ∃ r', Ref.RunJp p (jpsRen p ρ jps) G k args r' ∧ Sim p (· ∈ jpsNames jps ++ later) ρ G r r' ∧
-      BecOk p io (NoEnt p ρ G) r
+      BecOk p io (Bec (jpsNoWrite · jps)) r
 
 def MStmt (p : Prog) (st : St) (s : Stmt) (r : Res Unit) : Prop :=
   ∀ ρ G io later, Good p → Rel p (· ∈ Stmt.names s ++ later) ρ st G → Kept p ρ G (fun x => Stmt.noWriteK p x s) →
     VKept p ρ G (fun w y => ∃ C, w ∈ C ∧ Stmt.vkeep p later C y s = true) →
     Stmt.clean p io s = true → Stmt.vsrcOk p later s = true →
-    ∃ r', Ref.ExecStmt p G (Stmt.ren p ρ s) r' ∧ Sim p (· ∈ later) ρ G r r' ∧ BecOk p io (NoEnt p ρ G) r
+    ∃ r', Ref.ExecStmt p G (Stmt.ren p ρ s) r' ∧ Sim p (· ∈ later) ρ G r r' ∧ BecOk p io (Bec (Stmt.noWrite · s)) r
 
 def MLoop (p : Prog) (st : St) (l : String) (body : Block) (r : Res Unit) : Prop :=
   ∀ ρ G io later, Good p → Rel p (· ∈ Block.names body ++ later) ρ st G → Kept p ρ G (fun x => Block.noWriteK p x body) →
     VKept p ρ G (QLive (Block.names body ++ later) fun y => Block.noWrite y body && Block.noMove y body) →
     Block.clean p io body = true → Block.loopOk p body = true →
     Block.vsrcOk p (Block.loopNames body ++ later) (blockJps body) body = true →
-    ∃ r', Ref.LoopIter p G l (Block.ren p ρ body) r' ∧ Sim p (· ∈ later) ρ G r r' ∧ BecOk p io (NoEnt p ρ G) r
+    ∃ r', Ref.LoopIter p G l (Block.ren p ρ body) r' ∧ Sim p (· ∈ later) ρ G r r' ∧ BecOk p io (Bec (Block.noWrite · body)) r
 
 def MPar (p : Prog) (st : St) (bs : List Block) (r : Res Unit) : Prop :=
   ∀ ρ G io later, Good p → Rel p (· ∈ Stmt.namesBranches bs ++ later) ρ st G →
     Kept p ρ G (fun x => Stmt.noWriteKBranches p x bs) →
     VKept p ρ G (QLive (Stmt.namesBranches bs ++ later) fun y => Stmt.noWriteBranches y bs && Stmt.noMoveBranches y bs) →
     Stmt.cleanBranches p io bs = true → Stmt.parKeys p bs = true → Stmt.vsrcOkBranches p later bs = true →
-    ∃ r', Ref.ExecPar p G (Stmt.renBranches p ρ bs) r' ∧ Sim p (· ∈ later) ρ G r r' ∧ BecOk p io (NoEnt p ρ G) r
+    ∃ r', Ref.ExecPar p G (Stmt.renBranches p ρ bs) r' ∧ Sim p (· ∈ later) ρ G r r' ∧ BecOk p io (Bec (Stmt.noWriteBranches · bs)) r
 
 /-! ## The simulation: contracts -/
 
@@ -7388,7 +7437,7 @@ theorem sim_execBlock_mk (_ : YanCore.ExecSeq p (blockJps b) st b r) (ih : MSeq 
       · exact .inr hx)
     (hk.imp fun x hx => by rw [hx, jpsNoWriteK_block b hx]; rfl) (hq.imp fun _ _ _ h => QSeq.block h) hc
     (by simpa only [Block.jpsKeep, List.all_eq_true] using hv) (jpsOk_block b hc) hsv
-  exact ⟨r', .mk (by rw [blockJps_ren]; exact h1), hs, hb⟩
+  exact ⟨r', .mk (by rw [blockJps_ren]; exact h1), hs, hb.mono Bec.block⟩
 
 theorem QSeq.unblock (h : QSeq p (blockJps b) later b w y) : ∃ C, w ∈ C ∧ Block.vkeepsB p later C y b = true := by
   obtain ⟨C, hw, h1, h2⟩ := h
@@ -7418,7 +7467,7 @@ theorem MSeq_of_MBlock (ih : MBlock p st b r) : MSeq p (blockJps b) st b r :=
     (hq.imp fun _ _ _ h => QSeq.unblock h) hc
     (by simpa only [Block.jpsKeep, List.all_eq_true] using hv) hsv
   cases h1 with
-  | mk h1 => exact ⟨r', by rw [blockJps_ren] at h1; exact h1, hs, hb⟩
+  | mk h1 => exact ⟨r', by rw [blockJps_ren] at h1; exact h1, hs, hb.mono Bec.unblock⟩
 
 theorem sim_execSeq_nil : MSeq p jps st [] (.ok () st) := fun ρ G _ _ _ h _ _ _ _ _ _ =>
   ⟨_, by simp only [Block.ren]; exact .nil, Sim.ok (h.mono msub) Mono.refl, BecOk.of_err fun _ _ _ e => by cases e⟩
@@ -7454,7 +7503,7 @@ theorem sim_execSeq_jp (h1 : s.isJp = true) (_ : YanCore.ExecSeq p jps st ss r) 
     | _ => simp [Stmt.isJp] at h1
   obtain ⟨r', h2, hs, hb⟩ := ih ρ G io later hp (h.mono msub) hk.seqTail (hq.imp fun _ _ _ h => h.skip hsn) hc.1.2
     (fun x hx => hv x (vkeys_mono vlets_tail hx)) hj (vsrcOk_tail hsv)
-  exact ⟨r', by simp only [Block.ren]; exact .jp (by rw [isJp_ren]; exact h1) h2, hs, hb⟩
+  exact ⟨r', by simp only [Block.ren]; exact .jp (by rw [isJp_ren]; exact h1) h2, hs, hb.mono Bec.seqTail⟩
 
 theorem sim_execSeq_ok (h1 : s.isJp = false) (_ : YanCore.ExecStmt p st s (.ok () s1))
     (_ : YanCore.ExecSeq p jps s1 ss r) (ih1 : MStmt p st s (.ok () s1)) (ih2 : MSeq p jps s1 ss r) :
@@ -7470,7 +7519,7 @@ theorem sim_execSeq_ok (h1 : s.isJp = false) (_ : YanCore.ExecStmt p st s (.ok (
     ((hq.stmtR hp h.inv h2 rfl hc.1.1).impNe hr.inv fun _ _ _ hne h => QSeq.tail hsv hne h) hc.1.2
     (fun x hx => hv x (vkeys_mono vlets_tail hx)) hj (vsrcOk_tail hsv)
   exact ⟨r', by simp only [Block.ren]; exact .ok (by rw [isJp_ren]; exact h1) h2 h3, hs.mono hm,
-    hb.mono fun hn => hn.back hm⟩
+    hb.mono Bec.seqTail⟩
 
 theorem sim_execSeq_err (h1 : s.isJp = false) (_ : YanCore.ExecStmt p st s (.err e s1))
     (h3 : ∀ k a, e ≠ .jump k a) (ih : MStmt p st s (.err e s1)) :
@@ -7482,7 +7531,7 @@ theorem sim_execSeq_err (h1 : s.isJp = false) (_ : YanCore.ExecStmt p st s (.err
   | ok => exact hs.1.elim
   | err e' t =>
     exact ⟨_, by simp only [Block.ren]; exact .err (by rw [isJp_ren]; exact h1) h2 (SigRel.noJump hs.1.1 h3),
-      hs.monoL msub, hb⟩
+      hs.monoL msub, hb.mono Bec.seqHead⟩
 
 theorem sim_execSeq_jumpOk (h1 : s.isJp = false) (_ : YanCore.ExecStmt p st s (.err (.jump k args) s1))
     (_ : YanCore.RunJp p jps s1 k args (.ok () s2)) (_ : YanCore.ExecSeq p jps s2 ss r)
@@ -7508,7 +7557,7 @@ theorem sim_execSeq_jumpOk (h1 : s.isJp = false) (_ : YanCore.ExecStmt p st s (.
   obtain ⟨r', h4, hs, hb⟩ := ih3 ρ t2 io later hp (hr2.mono msub) (hk1.runJp hp hm2 hr1.inv h3 rfl hj.1)
     (hq1.runJp hp hr1.inv h3 rfl hj.1) hc.1.2 (fun x hx => hv x (vkeys_mono vlets_tail hx)) hj (vsrcOk_tail hsv)
   exact ⟨r', by simp only [Block.ren]; exact .jumpOk (by rw [isJp_ren]; exact h1) h2 h3 h4,
-    hs.mono (hm1.trans hm2), hb.mono fun hn => hn.back (hm1.trans hm2)⟩
+    hs.mono (hm1.trans hm2), hb.mono Bec.seqTail⟩
 
 theorem sim_execSeq_jumpErr (h1 : s.isJp = false) (_ : YanCore.ExecStmt p st s (.err (.jump k args) s1))
     (_ : YanCore.RunJp p jps s1 k args (.err e s2))
@@ -7529,7 +7578,7 @@ theorem sim_execSeq_jumpErr (h1 : s.isJp = false) (_ : YanCore.ExecStmt p st s (
   | ok => exact hs2.1.elim
   | err =>
     exact ⟨_, by simp only [Block.ren]; exact .jumpErr (by rw [isJp_ren]; exact h1) h2 h3,
-      (hs2.mono hm1).monoL msub, hb.mono fun hn => hn.back hm1⟩
+      (hs2.mono hm1).monoL msub, hb.mono Bec.seqJps⟩
 
 theorem sim_runJp_unknown (h1 : jps.lookup k = none) : MJp p jps st k args (.err (.jump k args) st) :=
   fun ρ G io _ _ h _ _ _ => ⟨_, .unknown (by rw [lookup_jpsRen, h1]; rfl), Sim.err h Mono.refl,
@@ -7593,7 +7642,7 @@ theorem sim_runJp_done (h1 : jps.lookup k = some (ps, body))
     (hk2.call hm h.inv (VStep.of_vk ⟨rfl, rfl⟩)) ((hq.jp h1).call (G' := bindT ((ps.map (rn p ρ)).zip args) G) h.inv (VStep.of_vk ⟨rfl, rfl⟩)) hc
     (jpsKeep_of_nil hbv) (vsrcOk_block_nil body hbv)
   exact ⟨r', .done (by rw [lookup_jpsRen, h1]; rfl) h2 (by rw [← hs.1.jump, h3]), hs.mono hm,
-    hb.mono fun hn => hn.back hm⟩
+    hb.mono (Bec.jp h1)⟩
 
 theorem sim_runJp_jump (h1 : jps.lookup k = some (ps, body))
     (_ : YanCore.ExecBlock p (bindSt (ps.zip args) st) body (.err (.jump k' a') s))
@@ -7615,7 +7664,7 @@ theorem sim_runJp_jump (h1 : jps.lookup k = some (ps, body))
     ((hk.call hm h.inv (VStep.of_vk ⟨rfl, rfl⟩)).blockNil hp hm1 hr.inv h2 rfl hbv)
     ((hq.call (G' := bindT ((ps.map (rn p ρ)).zip args) G) h.inv (VStep.of_vk ⟨rfl, rfl⟩)).blockNil hp hr.inv h2 rfl hbv) hj
   exact ⟨r', .jump (by rw [lookup_jpsRen, h1]; rfl) h2 h3, hs.mono (hm.trans hm1),
-    hb.mono fun hn => hn.back (hm.trans hm1)⟩
+    hb⟩
 
 /-- What a simple statement writes is free for the code after it: no view still to be read
 points at it. -/
@@ -8083,7 +8132,7 @@ theorem sim_execStmt_ifTrue (h1 : (atomValue p c >>= asBool) st = .ok true s)
       (hk.imp fun x hx => by simp only [Stmt.noWriteK, Bool.and_eq_true] at hx; exact hx.1)
       (hq.imp fun _ _ _ ⟨C, hC, hv⟩ => ⟨C, hC, by rw [vkeep_if, Bool.and_eq_true] at hv; exact hv.1⟩)
       hc.1.1.1 hc.1.2 (by rw [vsrcOk_if, Bool.and_eq_true] at hsv; exact hsv.1)
-    exact ⟨r', .ifTrue e2 h2, hs, hb⟩
+    exact ⟨r', .ifTrue e2 h2, hs, hb.mono Bec.ifThen⟩
   · cases h1
 
 theorem sim_execStmt_ifFalse (h1 : (atomValue p c >>= asBool) st = .ok false s)
@@ -8096,7 +8145,7 @@ theorem sim_execStmt_ifFalse (h1 : (atomValue p c >>= asBool) st = .ok false s)
       (hk.imp fun x hx => by simp only [Stmt.noWriteK, Bool.and_eq_true] at hx; exact hx.2)
       (hq.imp fun _ _ _ ⟨C, hC, hv⟩ => ⟨C, hC, by rw [vkeep_if, Bool.and_eq_true] at hv; exact hv.2⟩)
       hc.1.1.2 hc.2 (by rw [vsrcOk_if, Bool.and_eq_true] at hsv; exact hsv.2)
-    exact ⟨r', .ifFalse e2 h2, hs, hb⟩
+    exact ⟨r', .ifFalse e2 h2, hs, hb.mono Bec.ifElse⟩
   · cases h1
 
 theorem sim_execStmt_matchErr (h1 : atomValue p a st = .err e s) :
@@ -8128,6 +8177,12 @@ theorem noWriteArms_mem : ∀ {arms : List (Pat × Block)}, (q, b) ∈ arms → 
     rcases List.mem_cons.1 h with e | h
     · cases e; exact ⟨hn.1.1, hn.1.2⟩
     · exact noWriteArms_mem h hn.2
+
+theorem Bec.arm {p : Prog} (hm : (q, b) ∈ arms) (h : Bec (Block.noWrite · (p.armB a q b))) :
+    Bec (Stmt.noWrite · (.match_ a arms)) :=
+  h.imp fun x hx => by
+    obtain ⟨h1, h2⟩ := noWriteArms_mem hm (by simpa only [Stmt.noWrite] using hx)
+    rw [noWrite_armB h1]; exact h2
 
 theorem noWriteKArms_mem : ∀ {arms : List (Pat × Block)}, (q, b) ∈ arms → Stmt.noWriteKArms p x arms = true →
     (Pat.names q).contains x = false ∧ Block.noWriteK p x b = true
@@ -8215,7 +8270,7 @@ theorem sim_execStmt_matchArm (h1 : atomValue p a st = .ok v s) (h2 : selectArm 
       obtain ⟨r', h3, hs, hbo⟩ := ih ρ _ io later hp hrb
         ((hk.imp fun x hx => (hkw x hx).2).call hm h.inv (VStep.of_vk ⟨rfl, rfl⟩))
         (hvk.callM hm h.inv (VStep.of_vk ⟨rfl, rfl⟩)) hcb hkb hsv
-      refine ⟨r', .matchArm e2 hsel ?_ h3, hs.mono hm, hbo.mono fun hn => hn.back hm⟩
+      refine ⟨r', .matchArm e2 hsel ?_ h3, hs.mono hm, hbo.mono fun h => Bec.arm hqm (by rw [harm]; exact h)⟩
       rw [armLet_ren_eq hn, hl]; rfl
     | some xy =>
       obtain ⟨x, y⟩ := xy
@@ -8249,7 +8304,7 @@ theorem sim_execStmt_matchArm (h1 : atomValue p a st = .ok v s) (h2 : selectArm 
           · exact .inr hu)
         (hk.imp fun x' hx' => by rw [noWriteK_armB (hkw x' hx').1]; exact (hkw x' hx').2)
         hvk hcb hkb hsv
-      refine ⟨r', .matchLet e2 hsel (by rw [armLet_ren_eq hn, hl]; rfl) ?_, hs, hbo⟩
+      refine ⟨r', .matchLet e2 hsel (by rw [armLet_ren_eq hn, hl]; rfl) ?_, hs, hbo.mono (Bec.arm hqm)⟩
       rw [armB_ren hn]; exact h3
   · cases h1
 
@@ -8270,7 +8325,7 @@ theorem sim_execStmt_loop (_ : YanCore.LoopIter p st l body r) (ih : MLoop p st 
       · simpa only [Stmt.keepsSrc, Stmt.noWrite, Stmt.noMove] using h'
       · exact vleaf_loop h' ha)
     hc.1 hc.2 (by simpa only [Stmt.vsrcOk] using hsv)
-  exact ⟨r', .loop h1, hs, hb⟩
+  exact ⟨r', .loop h1, hs, hb.mono Bec.loop⟩
 
 theorem sim_execStmt_par (_ : YanCore.ExecPar p st bs r) (ih : MPar p st bs r) :
     MStmt p st (.par bs) r := fun ρ G io later hp h hk hq hc hsv => by
@@ -8281,7 +8336,7 @@ theorem sim_execStmt_par (_ : YanCore.ExecPar p st bs r) (ih : MPar p st bs r) :
       · simpa only [Stmt.keepsSrc, Stmt.noWrite, Stmt.noMove] using h'
       · exact vleaf_par h' ha)
     hc.1 hc.2 (by simpa only [Stmt.vsrcOk] using hsv)
-  exact ⟨r', .par h1, hs, hb⟩
+  exact ⟨r', .par h1, hs, hb.mono Bec.par⟩
 
 /-- A `ret` hands back a live view: every view still to be read is. -/
 theorem retLive_ren (hp : Good p) (hi : Inv p L ρ G) (hL : ∀ y ∈ Stmt.names s, L y) :
@@ -8299,24 +8354,10 @@ theorem retLive_ren (hp : Good p) (hi : Inv p L ρ G) (hL : ∀ y ∈ Stmt.names
     | _ => trivial
   | _ => trivial
 
-/-- A `become` leaves only a variable it passes by copy kept (`Stmt.noWriteK`), and such a
-variable may hold a view (`copyKeys_mv`), so its location has no pointer entry (`Inv.zmv`): the
-frame has none (#3134). -/
-theorem becNoEnt (hk : Kept p ρ G (fun x => Stmt.noWriteK p x (.become c))) (hi : Inv p L ρ G) : NoEnt p ρ G := by
-  intro x hx
-  cases e : G.ptrs[ρ x]? with
-  | none => rfl
-  | some en =>
-    have hw := hk x hx (.inl (by rw [e]; rfl))
-    simp only [Stmt.noWriteK, List.any_eq_true, beq_iff_eq] at hw
-    obtain ⟨⟨w, y⟩, hm, rfl⟩ := hw
-    obtain ⟨c', f, -, -, -, hck, -⟩ := copyPairs_call hm
-    have := copyKeys_mv hck; rw [(hi.zmv w en hx e).1] at this; cases this
-
 theorem sim_execStmt_simple (hc : s.compound = false) : MStmt p st s (simpleStmt p s st) :=
   fun ρ G io later hp h hk hq hcl hsv =>
     ⟨_, .simple ((compound_ren s).trans hc) (retLive_ren hp h.inv fun y hy => List.mem_append_left _ hy), ((simpleStmt_sim hp h s hc).retMark _).monoL msub, simpleStmt_bec s hcl fun c e => by
-      subst e; exact becNoEnt hk h.inv⟩
+      subst e; exact fun _ => by simp [Stmt.noWrite]⟩
 
 theorem BecOk.cast {α β} {e : Sig} {s : St} (h : BecOk p io K (.err e s : Res α)) :
     BecOk p io K (.err e s : Res β) := fun g gargs t e' => h g gargs t (by cases e'; rfl)
@@ -8506,7 +8547,7 @@ theorem sim_loopIter_again (_ : YanCore.ExecBlock p st body r1) (h2 : loopStep l
   have hG : r1'.st = t := by rw [← loopStep_st_eq l r1', e]; rfl
   obtain ⟨r', h3, hs, hb⟩ := ih2 ρ _ io later hp (hr.loopDrop hk h.inv (hG ▸ views_execBlock h1 hp))
     (hk.loopIter hp hm h.inv h1 hG hc hv) (hq.loopIter hp hk h.inv h1 hG hc hv) hc hv hsv
-  exact ⟨r', .again h1 e h3, hs.mono hm.drop, hb.mono fun hn => hn.back hm.drop⟩
+  exact ⟨r', .again h1 e h3, hs.mono hm.drop, hb⟩
 
 theorem sim_loopIter_exit (_ : YanCore.ExecBlock p st body r1) (h2 : loopStep l r1 = .ok false s)
     (ih1 : MBlock p st body r1) : MLoop p st l body (.ok () s) := fun ρ G io later hp h hk hq hc hv hsv => by
@@ -8541,7 +8582,7 @@ theorem sim_execPar_err (_ : YanCore.ExecBlock p st b (.err e s)) (ih : MBlock p
     hv.1.1 hsv.1.1
   cases r' with
   | ok => exact hs.1.elim
-  | err => exact ⟨_, by simp only [Stmt.renBranches]; exact .err h1, hs.monoL msub, hb⟩
+  | err => exact ⟨_, by simp only [Stmt.renBranches]; exact .err h1, hs.monoL msub, hb.mono Bec.parHead⟩
 
 theorem sim_execPar_ok (_ : YanCore.ExecBlock p st b (.ok () s)) (_ : YanCore.ExecPar p s bs r)
     (ih1 : MBlock p st b (.ok () s)) (ih2 : MPar p s bs r) : MPar p st (b :: bs) r := fun ρ G io later hp h hk hq hc hv hsv => by
@@ -8557,7 +8598,7 @@ theorem sim_execPar_ok (_ : YanCore.ExecBlock p st b (.ok () s)) (_ : YanCore.Ex
       simp only [Stmt.noWriteKBranches, Bool.and_eq_true] at hx; exact hx.2).block hp hm h.inv h1 rfl hc.1
       (List.all_eq_true.1 hv.1.2))
     (hq.parIter hp h.inv h1 rfl hc.1 hsv.1.2) hc.2 hv.2 hsv.2
-  exact ⟨r', by simp only [Stmt.renBranches]; exact .ok h1 h2, hs.mono hm, hb.mono fun hn => hn.back hm⟩
+  exact ⟨r', by simp only [Stmt.renBranches]; exact .ok h1 h2, hs.mono hm, hb.mono Bec.parTail⟩
 
 /-! ## Function bodies -/
 
@@ -8762,7 +8803,7 @@ theorem sim_invokeLoop_body (_ : YanCore.CheckAll p (frame f args st) f.requires
   obtain ⟨hsig, hout, hstr⟩ := hsb.parts
   obtain ⟨r'', h3, hcr, hrs, hco⟩ := ih3 tgt G rb.st rb.sig hp hf hmv ht.conv ht.nodup hsig hout
     (fun hs => let ⟨a, b⟩ := hstr hs; ⟨a, (hF.mono hmt hrt.inv).mono b a.inv, vframe_body hf hmv ht hve hrt.inv (hr.inv.mono fun _ _ => trivial) hv1 hv2 (hmt.trans b)⟩)
-    (fun g ga e => (hbec.of_sig e).mono fun hn => hn.fwd (hstr (by rw [e]; rfl)).2) (retIn_body h2)
+    (fun g ga e => hbec.of_sig e) (retIn_body h2)
   exact ⟨r'', .body hmv h1 h2 h3, hcr, hrs, hco⟩
 
 /-! ### What a `become` hands back by copy (#3134) -/
@@ -8980,6 +9021,16 @@ theorem becCOuts {f g' : Fn} {tgt : List (Option String)} {G0 G G' s : St} {outs
       have := (key_inj e).1; omega) hm h2
   exact ⟨w, h1, e1, fun e y e0 he => by rw [e2] at he; cases he⟩
 
+/-- A frame whose body holds a `become` has no pointer entry: a call records one only at a
+parameter the function keeps (`Frame.keeps`), and a body that holds a `become` keeps none (#3134). -/
+theorem Frame.noEntBec (h : Frame f tgt G0 G) (hK : Bec (Block.noWrite · f.body)) :
+    NoEnt p (frameRen f tgt G0.next) G := fun x _ => by
+  cases e : G.ptrs[frameRen f tgt G0.next x]? with
+  | none => rfl
+  | some _ =>
+    have := Fn.keeps_body (h.keeps (by rw [e]; rfl)); rw [show Block.noWrite x f.body = false from hK x] at this
+    cases this
+
 /-- The end of a frame that becomes another function: the run it became, with the copies the
 `become` hands back (`passEnd`). -/
 theorem become_end {f g' : Fn} {tgt : List (Option String)} {G0 G s : St} {gargs : List Value} {ns' : List String}
@@ -9039,7 +9090,7 @@ theorem sim_afterBody_become (h1 : p.fns[g]? = some g') (_ : YanCore.InvokeLoop 
       (hF.pclean.mono (Nat.le_succ _)) (EntOk.none hF.pclean) (VEntOk.none hr.inv.vclean) ho
       (TgtFree.of_conv (hp.fns g g' h1) hc' (bec_noView f.params tgt g'.params hvw fun q k hm => (hmv q k hm).2)
         (hmv.tgts hconv.length)) (EntMv.none hF.pclean)
-    obtain ⟨h3, h4, h5⟩ := become_end hf hF (hF.noEnt hf hK) hl hb (views_invokeLoop h2 hp (hp.fns g g' h1)).2 hcr hrs hco
+    obtain ⟨h3, h4, h5⟩ := become_end hf hF (hF.noEnt hf (hF.noEntBec hK)) hl hb (views_invokeLoop h2 hp (hp.fns g g' h1)).2 hcr hrs hco
     exact ⟨_, .become h1 h2, h3, h4, h5⟩
 
 theorem sim_afterBody_becomeUnknown (h1 : p.fns[g]? = none) :

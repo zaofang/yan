@@ -28,7 +28,9 @@ normally or fails the parameter takes, as a copy, the final value of the paramet
 `inout` parameter the frame got no location for. The function it becomes gets no entry for it: it
 holds a copy there. The parameter drops its own entry when it takes the final value, so `Module.clean`
 reads such a `become` as a re-point of the parameter, as it reads a direct call that passes it by
-copy (`Stmt.noWriteK`, #3134).
+copy (`Stmt.noWriteK`, #3134). A `let` argument is passed as its value only, with no entry, so a
+`let` parameter of view type passed on that way keeps its own entry: `Module.clean` reads the
+`become` as leaving it (`Call.becLets`, #3134).
 
 A call through a closure variable passes the captures first, as `YanCore.Sem` does; an argument
 is passed as a pointer only where the lifted function declares its parameter `inout`
