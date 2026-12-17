@@ -1993,10 +1993,14 @@ end
 /-- The variables whose borrows a right-hand side's value holds as a part or takes a part of: a
 tuple's items, a record's or variant's fields, the root of a projection, whose part has the
 whole's borrows (RFC 0191 D4), and the arguments of a std function on lists: a list holds what is
-appended to it, and an item read from it has the list's borrows (#3162). -/
+appended to it, and an item read from it has the list's borrows (#3162); its length borrows
+nothing. -/
 def Rhs.items : Rhs → List String
   | .tuple xs => xs.flatMap Atom.names
-  | .call c => if (listOp? c.callee).isSome then c.args.flatMap Arg.names else []
+  | .call c =>
+    match listOp? c.callee with
+    | some (op, _) => if op == "len" then [] else c.args.flatMap Arg.names
+    | none => []
   | .ctor _ fs => fs.flatMap (Atom.names ·.2)
   | .proj pl | .copy pl | .move pl => if pl.path.isEmpty then [] else [pl.root]
   | _ => []

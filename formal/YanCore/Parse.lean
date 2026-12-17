@@ -285,6 +285,14 @@ def callTail (callee : String) : P Call := do
   sym "("
   return { callee, args := ← sepBy ")" arg }
 
+/-- A call written in the source. `std.list.append` takes its list `inout` (17), so it is read
+only as the statement `listAppend` reads, which no `let` receiver passes (E404). -/
+def srcCallTail (callee : String) : P Call := do
+  let c ← callTail callee
+  if c.callee.startsWith "std.list.append[" then
+    fail "not supported yet: `std.list.append` other than as `std.list.append[T](inout xs, let v)` statement"
+  return c
+
 /-- `std.list.append[T](inout xs, let v)` as a statement, read as `xs = std.list.append[T](let xs,
 let v)`: every std function on lists then takes its arguments by `let` (`listFn`). -/
 def listAppend : P Stmt := do
@@ -305,7 +313,7 @@ def listAt (t : Ty) : Rhs → Rhs
     | _ => .proj ⟨xs, [.index a]⟩
   | r => r
 
-def call : P Call := do callTail (← path)
+def call : P Call := do srcCallTail (← path)
 
 def param : P Param := do
   let _ ← eatKw "comptime"
@@ -379,7 +387,7 @@ partial def rhs : P Rhs := do
       let r ← isSym "("; set s; pure r
     else pure false
   if isCall then
-    let c ← callTail p
+    let c ← srcCallTail p
     if ← eatSym "?" then
       if ← eatKw "via" then let _ ← path
       return .prop c

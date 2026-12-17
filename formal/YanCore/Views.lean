@@ -226,8 +226,8 @@ def Fn.partBinds : List (String × Rhs) :=
 
 /-- What each bound variable of `f` borrows: the least solution of its bindings, assignments to
 a part of it included (`Fn.partBinds`), from what it held before them. A whole binding replaces
-what a variable held, but an `inout` parameter the function assigns may still hold what the caller
-lent, and a variable bound only in part keeps the rest of what it held unbound (`srcOf`), a
+what a variable held, but an `inout` parameter that may hold a view, and that the function
+assigns, may still hold what the caller lent, whether or not a `from` may name it, and a variable bound only in part keeps the rest of what it held unbound (`srcOf`), a
 parameter as itself: a `from` names it only where it lends, and the `inout` check reads it as what
 the caller passed. A round adds at least one source to some variable until none changes, and there
 are at most as many sources as parameters plus one, so the fuel suffices. -/
@@ -235,7 +235,7 @@ def Fn.viewSrcs : List (String × List String) :=
   let whole := blockBinds f.body
   let bs := whole ++ f.partBinds fns Γ S
   let init := (bs.map (·.1)).eraseDups.map fun x =>
-    (x, if f.params.any (fun q => q.name == x && q.conv == .inout && q.lends) then [x]
+    (x, if f.params.any (fun q => q.name == x && q.conv == .inout && (q.lends || S.holds q.ty)) then [x]
       else if whole.any (·.1 == x) then []
       else if f.params.any (·.name == x) then (srcOf f S [] x).map fun _ => x
       else srcOf f S [] x)

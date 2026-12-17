@@ -2086,6 +2086,19 @@ say(cap io, let n)
 t = "bye"
 std.io.print(cap io, let t)""",
     ),
+    # A list's length borrows nothing from its items (#3162).
+    (
+        "list_len_assigned_then_write",
+        False,
+        """var t: Str = "hello"
+var xs: List[StrView] = std.list.new[StrView]()
+let v: StrView = std.text.view(let t)
+std.list.append[StrView](inout xs, let v)
+var n: i64 = 0
+n = std.list.len[StrView](let xs)
+t = "bye"
+let c: bool = eq_i64(let n, let 1)""",
+    ),
     (
         "list_item_in_use",
         True,
@@ -2520,6 +2533,25 @@ let z: Str = "zz"
 var a: StrView = std.text.view(let y)
 let w: StrView = either(inout a, let z, let false)
 show(cap io, let w)""",
+    ),
+    # A returned `inout` list of records holding views still holds the items the caller lent,
+    # though a `from` could not name the list (#3162).
+    (
+        "inout_held_list_returned_unnamed",
+        "E414",
+        """fn dupret(inout ys: List[Held], let t: Str) -> List[Held] from t {
+    let w: Held = ys[0]
+    std.list.append[Held](inout ys, let w)
+    ret ys
+}
+""",
+        """var s: Str = "hello"
+let t: Str = "x"
+var ys: List[Held] = std.list.new[Held]()
+let h: Held = held(let s)
+std.list.append[Held](inout ys, let h)
+let zs: List[Held] = dupret(inout ys, let t)
+let n: i64 = std.list.len[Held](let zs)""",
     ),
     # What a function stores through an `inout` parameter outlives the call (R1433, #3162, #3716).
     (
