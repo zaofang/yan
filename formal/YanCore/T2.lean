@@ -401,6 +401,52 @@ theorem VKept.step {Ls : List (String × String)} (hq : VKept p ρ G Q) (hi : In
     VKept p ρ G' fun w y => Q w y ∨ (w ∈ vkeys Ls ∧ (y ∈ vsrcs Ls ∨ ∃ w' ∈ vsrcs Ls, Q w' y)) :=
   hq.stepM hi (Ms := vsrcs Ls) (by rw [← vsrcs_map]; exact hf) (fun _ h => h) hW
 
+/-- After a run that makes the views `Ls` in the order `S` (`VSum`): an entry that is new is at a
+view `w` of `Ls`, and either the run may make it at its source `y` (`(w, y) ∈ S.made`), or it points
+where the entry of a view `w'` pointed before the run, and the run may copy it (`(w, w') ∈ S.copy`,
+#3134). -/
+theorem VKept.stepR {Ls : List (String × String)} {Ms : List String} {S S' : VSum} (hq : VKept p ρ G Q)
+    (hi : Inv p L ρ G) (hf : FStepR (Ls.map (rn2 p ρ)) S' G G') (hS : S'.Le (S.map (rn2 p ρ)))
+    (hSl : S.Le (VSum.prod Ls Ms)) (hMs : ∀ z ∈ Ms, z ∈ vsrcs Ls) (hW : ∀ w ∈ vnames Ls, p.nul w = false) :
+    VKept p ρ G' fun w y => Q w y ∨ (w ∈ vkeys Ls ∧ ((w, y) ∈ S.made ∨ ∃ w', (w, w') ∈ S.copy ∧ Q w' y)) := by
+  have hc : ∀ kk ∈ S'.copy, Keyed kk.2 G.next := fun kk hkk => by
+    obtain ⟨⟨a, b⟩, hab, rfl⟩ := List.mem_map.1 (hS.2 hkk)
+    have hbn := hW b (vsrcs_vnames (mem_vprod.1 (hSl.2 hab)).2)
+    show Keyed (rn p ρ b) G.next
+    rw [rn_of hbn]; exact hi.range b hbn
+  intro w y e hw hy he e1
+  by_cases ee : G.views[ρ w]? = some e
+  · exact .inl (hq w y e hw hy ee e1)
+  · have hk : w ∈ vkeys Ls := by
+      have hne : G'.views[ρ w]? ≠ G.views[ρ w]? := fun h' => ee (h' ▸ he)
+      rcases hf.1.2 _ hne with hS' | ⟨hS', -⟩
+      · rw [vkeys_map] at hS'
+        obtain ⟨z, hz, ez⟩ := List.mem_map.1 hS'
+        have hzn := hW z (vkeys_vnames hz)
+        rw [rn_of hzn] at ez
+        rwa [← hi.inj z w hzn hw ez]
+      · exact (hS' (hi.range w hw)).elim
+    refine .inr ⟨hk, ?_⟩
+    rcases hf.2 G.next (Nat.le_refl _) hc (ρ w) e (hi.range w hw) he with h' | h' | ⟨k', hk', e', he', he1⟩
+    · exact (ee h').elim
+    · obtain ⟨⟨a, b⟩, hab, eab⟩ := List.mem_map.1 (hS.1 h')
+      simp only [rn2, Prod.mk.injEq] at eab
+      have hab' := mem_vprod.1 (hSl.1 hab)
+      have han := hW a (vkeys_vnames hab'.1)
+      have hbn := hW b (vsrcs_vnames (hMs b hab'.2))
+      rw [rn_of han, rn_of hbn] at eab
+      obtain rfl := hi.inj a w han hw eab.1
+      obtain rfl := hi.inj b y hbn hy (eab.2.trans e1)
+      exact .inl hab
+    · obtain ⟨⟨a, b⟩, hab, eab⟩ := List.mem_map.1 (hS.2 hk')
+      simp only [rn2, Prod.mk.injEq] at eab
+      have hab' := mem_vprod.1 (hSl.2 hab)
+      have han := hW a (vkeys_vnames hab'.1)
+      have hbn := hW b (vsrcs_vnames hab'.2)
+      rw [rn_of han, rn_of hbn] at eab
+      obtain rfl := hi.inj a w han hw eab.1
+      exact .inr ⟨b, hab, hq b y e' hbn hy (by rw [eab.2]; exact he') (he1.trans e1)⟩
+
 /-- After a call, which leaves the frame's views alone. -/
 theorem VKept.callM (hq : VKept p ρ G Q) (_ : Mono p ρ G G') (hi : Inv p L ρ G) (hv : VCall G G') : VKept p ρ G' Q :=
   hq.call hi hv
@@ -4765,18 +4811,6 @@ theorem isJp_ren (s : Stmt) : (Stmt.ren p ρ s).isJp = s.isJp := by cases s <;> 
 theorem compound_ren (s : Stmt) : (Stmt.ren p ρ s).compound = s.compound := by cases s <;> rfl
 theorem calls_ren (r : Rhs) : (Rhs.ren p ρ r).calls = r.calls := by cases r <;> rfl
 
-def jpsRen (p : Prog) (ρ : String → String) (jps : List (String × (List String × Block))) :
-    List (String × (List String × Block)) :=
-  jps.map fun j => (j.1, (j.2.1.map (rn p ρ), Block.ren p ρ j.2.2))
-
-theorem blockJps_ren : ∀ b : Block, blockJps (Block.ren p ρ b) = jpsRen p ρ (blockJps b)
-  | [] => by simp [Block.ren, blockJps, jpsRen]
-  | s :: ss => by
-    have ih := blockJps_ren ss
-    simp only [blockJps, jpsRen] at ih ⊢
-    simp only [Block.ren, List.filterMap_cons, ih]
-    cases s <;> simp [Stmt.ren, Function.comp_def]
-
 theorem lookup_jpsRen : ∀ (jps : List (String × (List String × Block))) (k : String),
     (jpsRen p ρ jps).lookup k = (jps.lookup k).map fun j => (j.1.map (rn p ρ), Block.ren p ρ j.2)
   | [], _ => rfl
@@ -7224,15 +7258,6 @@ theorem loopStep_st_eq (l : String) (r : Res Unit) : (loopStep l r).st = r.st :=
     simp only [loopStep]
     cases e <;> simp only [loopHandler] <;> (try split) <;> rfl
 
-theorem jpsVlets_ren {p : Prog} {ρ : String → String} (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x) :
-    ∀ jps : List (String × (List String × Block)),
-    jpsVlets p (jpsRen p ρ jps) ⊆ (jpsVlets p jps).map (rn2 p ρ)
-  | [] => List.nil_subset _
-  | j :: jps => by
-    have ih := jpsVlets_ren hρ jps
-    simp only [jpsVlets, jpsRen, List.map_cons, List.flatMap_cons, List.map_append] at ih ⊢
-    exact append_sub (vlets_ren_block hρ _) ih
-
 /-- After a statement, which makes the views of `s`. -/
 theorem Kept.stmt {r : Res Unit} (hp : Good p) (hk : Kept p ρ G P) (hm : Mono p ρ G G') (hi : Inv p L ρ G)
     (hr : Ref.ExecStmt p G (Stmt.ren p ρ s) r) (hG : r.st = G') (hc : Stmt.clean p io s = true)
@@ -7291,6 +7316,19 @@ theorem VKept.stmt {r : Res Unit} (hp : Good p) (hq : VKept p ρ G Q) (hi : Inv 
   exact hq.stepM hi (by have := views_execStmt hr hp; exact this.mono (vlets_ren_stmt hi.mvrn _) (vmade_ren_stmt hi.mvrn _))
     (vmade_srcs_stmt s) fun w hw => (vlets_nonnul_stmt s hc w hw).1
 
+/-- After a statement, as `VKept.stmt`, with the order the statement makes its entries in
+(`Stmt.vsum`, #3134). -/
+theorem VKept.stmtO {r : Res Unit} (hp : Good p) (hq : VKept p ρ G Q) (hi : Inv p L ρ G)
+    (hr : Ref.ExecStmt p G (Stmt.ren p ρ s) r) (hG : r.st = G') (hc : Stmt.clean p io s = true) :
+    VKept p ρ G' fun w y => Q w y ∨ (w ∈ vkeys (Stmt.vlets p s) ∧
+      ((w, y) ∈ (Stmt.vsum p s).made ∨ ∃ w', (w, w') ∈ (Stmt.vsum p s).copy ∧ Q w' y)) := by
+  subst hG
+  have hW : ∀ w ∈ vnames (Stmt.vlets p s), p.nul w = false := fun w hw => (vlets_nonnul_stmt s hc w hw).1
+  have hI : ∀ x y, p.nul x = false → p.nul y = false → rn p ρ x = rn p ρ y → x = y := fun x y hx hy e =>
+    hi.inj x y hx hy (by rwa [rn_of hx, rn_of hy] at e)
+  exact hq.stepR hi ((views_execStmtR hr hp).mono (vlets_ren_stmt hi.mvrn _) (VSum.Le.refl _))
+    (vsum_ren_stmt hi.mvrn hI s hW) (vsum_le_stmt s) (vmade_srcs_stmt s) hW
+
 theorem vlets_assign_mem (hn : (k, k) ∉ Stmt.vlets p (.assign pl r)) (h : (k, y) ∈ Stmt.vlets p (.assign pl r)) :
     k = pl.root ∧ (pl.path.isEmpty && p.mv pl.root && !(Rhs.letSrcs p (tyName "StrView") r).isEmpty) = true := by
   simp only [Stmt.vlets, List.mem_append] at h hn
@@ -7310,13 +7348,18 @@ before it. -/
 theorem VKept.stmtR {r : Res Unit} (hp : Good p) (hq : VKept p ρ G Q) (hi : Inv p L ρ G)
     (hr : Ref.ExecStmt p G (Stmt.ren p ρ s) r) (hG : r.st = G') (hc : Stmt.clean p io s = true) :
     VKept p ρ G' fun w y => (Q w y ∧ w ∉ Stmt.rpk p s) ∨ (w ∈ vkeys (Stmt.vlets p s) ∧
-      (y ∈ Stmt.vmade p s ∨ ∃ w' ∈ vsrcs (Stmt.vlets p s), Q w' y)) := by
+      ((w, y) ∈ (Stmt.vsum p s).made ∨ ∃ w', (w, w') ∈ (Stmt.vsum p s).copy ∧ Q w' y)) := by
   intro w y e hw hy he e1
-  rcases hq.stmt hp hi hr hG hc w y e hw hy he e1 with hQ | hn
+  rcases hq.stmtO hp hi hr hG hc w y e hw hy he e1 with hQ | hn
   · by_cases hk : w ∈ Stmt.rpk p s
     · right
       by_cases hww : (w, w) ∈ Stmt.vlets p s
-      · exact ⟨List.mem_map.2 ⟨_, hww, rfl⟩, .inr ⟨w, List.mem_map.2 ⟨_, hww, rfl⟩, hQ⟩⟩
+      · have hwk : w ∈ vkeys (Stmt.vlets p s) := List.mem_map.2 ⟨_, hww, rfl⟩
+        have hws : w ∈ vsrcs (Stmt.vlets p s) := List.mem_map.2 ⟨_, hww, rfl⟩
+        refine ⟨hwk, .inr ⟨w, ?_, hQ⟩⟩
+        cases s with
+        | assign | let_ | assert | rhs => exact mem_vprod.2 ⟨hwk, hws⟩
+        | _ => simp [Stmt.rpk] at hk
       cases s with
       | assign pl rh =>
         simp only [Stmt.rpk] at hk
@@ -7352,8 +7395,9 @@ theorem VKept.stmtR {r : Res Unit} (hp : Good p) (hq : VKept p ρ G Q) (hi : Inv
               obtain ⟨z, hz, ez⟩ := List.mem_map.1 (vmade_ren_stmt hi.mvrn _ h')
               have hzn := (vlets_nonnul_stmt _ hc z (vsrcs_vnames (vmade_srcs_stmt _ hz))).1
               rw [rn_of hzn] at ez
-              have := hi.inj z y hzn hy (ez.trans e1); subst this; exact .inl hz
-            · exact .inr ⟨y1, hy1, hq y1 y e' hn1 hy he' (h'.trans e1)⟩
+              have := hi.inj z y hzn hy (ez.trans e1); subst this
+              exact .inl (mem_vprod.2 ⟨List.mem_map.2 ⟨_, hm0, rfl⟩, hz⟩)
+            · exact .inr ⟨y1, mem_vprod.2 ⟨List.mem_map.2 ⟨_, hm0, rfl⟩, hy1⟩, hq y1 y e' hn1 hy he' (h'.trans e1)⟩
         | simple hcomp _ => simp [Stmt.compound] at hcomp
       | let_ _ _ _ r | assert r | rhs r =>
         obtain ⟨⟨w0, x0⟩, hm0, rfl⟩ := List.mem_map.1 hk
@@ -7415,17 +7459,18 @@ it; a view the statement made is checked by `Block.vsrcOk`, or joins the group o
 made from. -/
 theorem QSeq.tail (hsv : Block.vsrcOk p later jps (s :: ss) = true) (hne : w ≠ y)
     (h : (QSeq p jps later (s :: ss) w y ∧ w ∉ Stmt.rpk p s) ∨ (w ∈ vkeys (Stmt.vlets p s) ∧
-      (y ∈ Stmt.vmade p s ∨ ∃ w' ∈ vsrcs (Stmt.vlets p s), QSeq p jps later (s :: ss) w' y))) :
+      ((w, y) ∈ (Stmt.vsum p s).made ∨ ∃ w', (w, w') ∈ (Stmt.vsum p s).copy ∧ QSeq p jps later (s :: ss) w' y))) :
     QSeq p jps later ss w y := by
-  rcases h with ⟨⟨C, hw, h, hj⟩, hr⟩ | ⟨hk, hy | ⟨w', hw', C, hwC, h, hj⟩⟩
+  rcases h with ⟨⟨C, hw, h, hj⟩, hr⟩ | ⟨hk, hy | ⟨w', hw'', C, hwC, h, hj⟩⟩
   · simp only [Block.vkeeps, Bool.and_eq_true] at h
     exact ⟨Stmt.vnext p C s, mem_vnext_of hw hr, h.2, QSeq.stepJ hj⟩
   · simp only [Block.vsrcOk, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true', beq_iff_eq] at hsv
-    obtain ⟨h1, h2⟩ := (hsv.2 w hk y hy).resolve_left fun h => hne (by subst h; rfl)
+    obtain ⟨h1, h2⟩ := (hsv.2 (w, y) hy).resolve_left fun h => hne h.symm
     refine ⟨[w], List.mem_singleton_self _, h1, h2.imp (fun h' u hu hm => ?_) id⟩
     simp only [List.mem_singleton] at hu; subst hu
     rw [List.contains_iff_mem.2 hm] at h'; cases h'
-  · simp only [Block.vkeeps, Bool.and_eq_true] at h
+  · have hw' : w' ∈ vsrcs (Stmt.vlets p s) := (mem_vprod.1 ((vsum_le_stmt s).2 hw'')).2
+    simp only [Block.vkeeps, Bool.and_eq_true] at h
     have hc : w ∈ Stmt.vcar p C s := by
       unfold Stmt.vcar
       rw [show (vsrcs (Stmt.vlets p s)).any (· ∈ C) = true from List.any_eq_true.2 ⟨w', hw', by simpa using hwC⟩,

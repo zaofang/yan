@@ -307,10 +307,6 @@ theorem vsrcs_mono {l l' : List (String × String)} (h : l ⊆ l') (hy : y ∈ v
   obtain ⟨xy, hm, rfl⟩ := List.mem_map.1 hy
   exact List.mem_map.2 ⟨xy, h hm, rfl⟩
 
-/-- The views the bodies of some join points make. -/
-def jpsVlets (p : Prog) (jps : List (String × (List String × Block))) : List (String × String) :=
-  jps.flatMap fun j => Block.vlets p j.2.2
-
 theorem vlets_mem : ∀ {b : Block} {s : Stmt}, s ∈ b → Stmt.vlets p s ⊆ Block.vlets p b
   | s' :: ss, s, h => by
     simp only [Block.vlets]
@@ -360,10 +356,6 @@ theorem selectArmQ_vlets : ∀ {arms : List (Pat × Block)}, selectArmQ p arms v
     | some bs' =>
       rw [hm] at h; simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, -, rfl⟩ := h; exact List.subset_append_left _ _
-
-/-- The sources at which the bodies of some join points may make an entry. -/
-def jpsVmade (p : Prog) (jps : List (String × (List String × Block))) : List String :=
-  jps.flatMap fun j => Block.vmade p j.2.2
 
 theorem vmade_mem : ∀ {b : Block} {s : Stmt}, s ∈ b → Stmt.vmade p s ⊆ Block.vmade p b
   | s' :: ss, s, h => by
@@ -1369,6 +1361,299 @@ theorem FStep.call_l (h1 : VStep (fun _ => False) G G') (h2 : FStep L G' G'') : 
 theorem FStep.call_r (h1 : FStep L G G') (h2 : VStep (fun _ => False) G' G'') : FStep L G G'' :=
   FStepM.call_r h1 h2
 
+/-! ### Where a run leaves a view's entry, in order (`VSum`, #3134) -/
+
+theorem mem_vprod {ks ms : List String} {xy : String × String} : xy ∈ vprod ks ms ↔ xy.1 ∈ ks ∧ xy.2 ∈ ms := by
+  obtain ⟨k, u⟩ := xy
+  simp only [vprod, List.mem_flatMap, List.mem_map, Prod.mk.injEq]
+  constructor
+  · rintro ⟨k', hk, u', hu, rfl, rfl⟩; exact ⟨hk, hu⟩
+  · rintro ⟨hk, hu⟩; exact ⟨k, hk, u, hu, rfl, rfl⟩
+
+theorem mem_vcomp {C R : List (String × String)} : (k, u) ∈ vcomp C R ↔ ∃ m, (k, m) ∈ C ∧ (m, u) ∈ R := by
+  simp only [vcomp, List.mem_flatMap, List.mem_map, List.mem_filter, beq_iff_eq, Prod.mk.injEq]
+  constructor
+  · rintro ⟨⟨k', m⟩, hkm, ⟨m', u'⟩, ⟨hmu, e⟩, rfl, rfl⟩
+    simp only at e; subst e; exact ⟨_, hkm, hmu⟩
+  · rintro ⟨m, hkm, hmu⟩; exact ⟨(k, m), hkm, (m, u), ⟨hmu, rfl⟩, rfl, rfl⟩
+
+theorem vcomp_mono {C C' R R' : List (String × String)} (hC : C ⊆ C') (hR : R ⊆ R') : vcomp C R ⊆ vcomp C' R' :=
+  fun ⟨_, _⟩ h => by
+    obtain ⟨m, h1, h2⟩ := mem_vcomp.1 h; exact mem_vcomp.2 ⟨m, hC h1, hR h2⟩
+
+theorem vcomp_nil_l (R : List (String × String)) : vcomp [] R = [] := rfl
+
+theorem vcomp_nil_r (C : List (String × String)) : vcomp C [] = [] := by
+  simp [vcomp]
+
+end YanCore.Ref
+
+namespace YanCore.VSum
+
+open YanCore.Ref
+
+/-- The pairs of `a` are pairs of `b`. -/
+def Le (a b : VSum) : Prop := a.made ⊆ b.made ∧ a.copy ⊆ b.copy
+
+/-- `a` with its pairs renamed. -/
+def map (f : String × String → String × String) (a : VSum) : VSum := ⟨a.made.map f, a.copy.map f⟩
+
+theorem Le.refl (a : VSum) : a.Le a := ⟨List.Subset.refl _, List.Subset.refl _⟩
+
+theorem Le.trans {a b c : VSum} (h1 : a.Le b) (h2 : b.Le c) : a.Le c := ⟨h1.1.trans h2.1, h1.2.trans h2.2⟩
+
+theorem nil_le (a : VSum) : nil.Le a := ⟨List.nil_subset _, List.nil_subset _⟩
+
+theorem le_union_l {a b : VSum} : a.Le (a.union b) := ⟨List.subset_append_left _ _, List.subset_append_left _ _⟩
+
+theorem le_union_r {a b : VSum} : b.Le (a.union b) := ⟨List.subset_append_right _ _, List.subset_append_right _ _⟩
+
+theorem union_le {a b c : VSum} (h1 : a.Le c) (h2 : b.Le c) : (a.union b).Le c :=
+  ⟨List.append_subset.2 ⟨h1.1, h2.1⟩, List.append_subset.2 ⟨h1.2, h2.2⟩⟩
+
+theorem le_seq_l {a b : VSum} : a.Le (a.seq b) :=
+  ⟨(List.subset_append_left _ _).trans (List.subset_append_left _ _),
+    (List.subset_append_left _ _).trans (List.subset_append_left _ _)⟩
+
+theorem le_seq_r {a b : VSum} : b.Le (a.seq b) :=
+  ⟨(List.subset_append_right _ _).trans (List.subset_append_left _ _),
+    (List.subset_append_right _ _).trans (List.subset_append_left _ _)⟩
+
+theorem seq_mono {a a' b b' : VSum} (ha : a.Le a') (hb : b.Le b') : (a.seq b).Le (a'.seq b') :=
+  ⟨append_sub (append_sub ha.1 hb.1) (vcomp_mono hb.2 ha.1), append_sub (append_sub ha.2 hb.2) (vcomp_mono hb.2 ha.2)⟩
+
+theorem seq_nil (a : VSum) : (a.seq nil).Le a := by
+  simp only [Le, seq, nil, vcomp_nil_l, List.append_nil]; exact ⟨List.Subset.refl _, List.Subset.refl _⟩
+
+theorem nil_seq (a : VSum) : (nil.seq a).Le a := by
+  simp only [Le, seq, nil, vcomp_nil_r, List.append_nil, List.nil_append]
+  exact ⟨List.Subset.refl _, List.Subset.refl _⟩
+
+theorem prod_mono {L L' : List (String × String)} {Ms Ms' : List String} (hl : L ⊆ L') (hm : Ms ⊆ Ms') :
+    (prod L Ms).Le (prod L' Ms') :=
+  ⟨fun _ h => mem_vprod.2 ⟨vkeys_mono hl (mem_vprod.1 h).1, hm (mem_vprod.1 h).2⟩,
+    fun _ h => mem_vprod.2 ⟨vkeys_mono hl (mem_vprod.1 h).1, vsrcs_mono hl (mem_vprod.1 h).2⟩⟩
+
+/-- A run that may make anything of `L` and `Ms`, twice, may make nothing more. -/
+theorem prod_seq (L : List (String × String)) (Ms : List String) : ((prod L Ms).seq (prod L Ms)).Le (prod L Ms) := by
+  refine ⟨List.append_subset.2 ⟨List.append_subset.2 ⟨List.Subset.refl _, List.Subset.refl _⟩, ?_⟩,
+    List.append_subset.2 ⟨List.append_subset.2 ⟨List.Subset.refl _, List.Subset.refl _⟩, ?_⟩⟩ <;>
+  · rintro ⟨k, u⟩ h
+    obtain ⟨m, h1, h2⟩ := mem_vcomp.1 h
+    exact mem_vprod.2 ⟨(mem_vprod.1 h1).1, (mem_vprod.1 h2).2⟩
+
+theorem prod_seq_le {L1 L2 : List (String × String)} {M1 M2 : List String} :
+    ((prod L1 M1).seq (prod L2 M2)).Le (prod (L1 ++ L2) (M1 ++ M2)) :=
+  (seq_mono (prod_mono (List.subset_append_left _ _) (List.subset_append_left _ _))
+    (prod_mono (List.subset_append_right _ _) (List.subset_append_right _ _))).trans (prod_seq _ _)
+
+end YanCore.VSum
+
+namespace YanCore.Ref
+
+open M
+
+variable {p : Prog} {ρ : String → String} {st G G' G'' : St}
+
+/-- Within frame `n`: an entry at a location of the frames started before `n` is the one in `G`,
+or one `S` allows: at `k` with a source `u` where `(k, u) ∈ S.made`, or pointing where the entry
+in `G` at `k'` pointed where `(k, k') ∈ S.copy`. -/
+def VNewR (n : Nat) (S : VSum) (G G' : St) : Prop :=
+  ∀ k e, Keyed k n → G'.views[k]? = some e → G.views[k]? = some e ∨ (k, e.1) ∈ S.made ∨
+    ∃ k', (k, k') ∈ S.copy ∧ ∃ e', G.views[k']? = some e' ∧ e'.1 = e.1
+
+/-- A run of text that makes the views `L`, within a frame, where an entry it makes is one `S`
+allows (`VNewR`): as `FStepM`, but each view paired with its own sources, in the order the text
+runs (#3134). -/
+def FStepR (L : List (String × String)) (S : VSum) (G G' : St) : Prop :=
+  VStep (· ∈ vkeys L) G G' ∧ ∀ n, n ≤ G.next → (∀ kk ∈ S.copy, Keyed kk.2 n) → VNewR n S G G'
+
+theorem FStepR.refl : FStepR L S G G := ⟨VStep.refl, fun _ _ _ _ _ _ he => .inl he⟩
+
+theorem FStepR.of_call (h : VStep (fun _ => False) G G') : FStepR L S G G' :=
+  ⟨h.mono fun _ e => e.elim, fun _ hn _ _ _ hk he => .inl (by rw [← h.keep (hk.mono hn)]; exact he)⟩
+
+theorem FStepR.of_vk (h : G'.views = G.views ∧ G'.next = G.next) : FStepR L S G G' :=
+  FStepR.of_call (VStep.of_vk h)
+
+theorem FStepR.mono (h : FStepR L S G G') (hl : L ⊆ L') (hS : S.Le S') : FStepR L' S' G G' :=
+  ⟨h.1.mono fun _ hk => vkeys_mono hl hk, fun n hn hc k e hk he => by
+    rcases h.2 n hn (fun kk hkk => hc kk (hS.2 hkk)) k e hk he with h' | h' | ⟨k', h1, h2⟩
+    · exact .inl h'
+    · exact .inr (.inl (hS.1 h'))
+    · exact .inr (.inr ⟨k', hS.2 h1, h2⟩)⟩
+
+/-- A run of text, then a run of more text: an entry the second copies is one the first found,
+made or copied. -/
+theorem FStepR.seq (h1 : FStepR L S1 G G') (h2 : FStepR L S2 G' G'') : FStepR L (S1.seq S2) G G'' := by
+  refine ⟨h1.1.trans h2.1, fun n hn hc k e hk he => ?_⟩
+  have hc1 : ∀ kk ∈ S1.copy, Keyed kk.2 n := fun kk h =>
+    hc kk (List.mem_append_left _ (List.mem_append_left _ h))
+  have hc2 : ∀ kk ∈ S2.copy, Keyed kk.2 n := fun kk h =>
+    hc kk (List.mem_append_left _ (List.mem_append_right _ h))
+  rcases h2.2 n (Nat.le_trans hn h1.1.1) hc2 k e hk he with h' | h' | ⟨k', hk', e', he', he1⟩
+  · rcases h1.2 n hn hc1 k e hk h' with h'' | h'' | ⟨k'', hk'', h3⟩
+    · exact .inl h''
+    · exact .inr (.inl (List.mem_append_left _ (List.mem_append_left _ h'')))
+    · exact .inr (.inr ⟨k'', List.mem_append_left _ (List.mem_append_left _ hk''), h3⟩)
+  · exact .inr (.inl (List.mem_append_left _ (List.mem_append_right _ h')))
+  · rcases h1.2 n hn hc1 k' e' (hc2 _ hk') he' with h'' | h'' | ⟨k'', hk'', e'', he'', he1'⟩
+    · exact .inr (.inr ⟨k', List.mem_append_left _ (List.mem_append_right _ hk'), e', h'', he1⟩)
+    · exact .inr (.inl (List.mem_append_right _ (mem_vcomp.2 ⟨k', hk', by rw [← he1]; exact h''⟩)))
+    · exact .inr (.inr ⟨k'', List.mem_append_right _ (mem_vcomp.2 ⟨k', hk', hk''⟩), e'', he'', he1'.trans he1⟩)
+
+theorem FStepR.trans (h1 : FStepR L S G G') (h2 : FStepR L S G' G'') (hS : (S.seq S).Le S) : FStepR L S G G'' :=
+  (h1.seq h2).mono (List.Subset.refl _) hS
+
+theorem FStepR.call_l (h1 : VStep (fun _ => False) G G') (h2 : FStepR L S G' G'') : FStepR L S G G'' :=
+  ((FStepR.of_call (S := VSum.nil) h1).seq h2).mono (List.Subset.refl _) (VSum.nil_seq S)
+
+theorem FStepR.call_r (h1 : FStepR L S G G') (h2 : VStep (fun _ => False) G' G'') : FStepR L S G G'' :=
+  (h1.seq (FStepR.of_call (S := VSum.nil) h2)).mono (List.Subset.refl _) (VSum.seq_nil S)
+
+/-- A step that may make any source of `Ms` at any view of `L`, in order or not. -/
+theorem FStepM.rel (h : FStepM L Ms G G') : FStepR L (VSum.prod L Ms) G G' := by
+  refine ⟨h.1, fun n hn hc k e hk he => ?_⟩
+  have hN : ∀ z ∈ vsrcs L, Keyed z n := fun z hz => by
+    obtain ⟨⟨k0, z'⟩, hm, rfl⟩ := List.mem_map.1 hz
+    exact hc (k0, z') (mem_vprod.2 ⟨List.mem_map.2 ⟨_, hm, rfl⟩, hz⟩)
+  rcases h.2 n (vkeys L) (vsrcs L) Ms hn hN (fun _ h => h) (fun _ h => h) (fun _ h => h) k e hk he with
+    h' | ⟨hkK, h' | ⟨k', hk', e', he', he1⟩⟩
+  · exact .inl h'
+  · exact .inr (.inl (mem_vprod.2 ⟨hkK, h'⟩))
+  · exact .inr (.inr ⟨k', mem_vprod.2 ⟨hkK, hk'⟩, e', he', he1⟩)
+
+/-- Forgetting the order: a step every pair of which is among those of `L` and `Ms`. -/
+theorem FStepR.toM (h : FStepR L S G G') (hS : S.Le (VSum.prod L Ms)) : FStepM L Ms G G' := by
+  refine ⟨h.1, fun n K N M hn hN hK hL hM k e hk he => ?_⟩
+  rcases h.2 n hn (fun kk hkk => hN _ (hL _ (mem_vprod.1 (hS.2 hkk)).2)) k e hk he with h' | h' | ⟨k', hk', h3⟩
+  · exact .inl h'
+  · exact .inr ⟨hK _ (mem_vprod.1 (hS.1 h')).1, .inl (hM _ (mem_vprod.1 (hS.1 h')).2)⟩
+  · exact .inr ⟨hK _ (mem_vprod.1 (hS.2 hk')).1, .inr ⟨k', hL _ (mem_vprod.1 (hS.2 hk')).2, h3⟩⟩
+
+/-- Forgetting the order and which sources the text made entries at. -/
+theorem FStepR.all (h : FStepR L S G G') (hS : S.Le (VSum.prod L Ms)) (hm : Ms ⊆ vsrcs L) : FStep L G G' :=
+  (h.toM hS).all hm
+
+/-! ### The order a text makes its entries in (`Stmt.vsum`) -/
+
+theorem blockJps_cons_nonJp (h : s.isJp = false) : blockJps (s :: b) = blockJps b := by
+  cases s <;> simp_all [blockJps, Stmt.isJp]
+
+theorem vsumArms_cons (a : Atom) (q : Pat) (b : Block) (rest : List (Pat × Block)) :
+    Stmt.vsumArms p a ((q, b) :: rest) = (Block.vsumB p (p.armB a q b)).union (Stmt.vsumArms p a rest) := by
+  simp only [Stmt.vsumArms, Block.vsumB]
+  cases h : p.armLet a q with
+  | none => simp [Prog.armB, h]
+  | some xy =>
+    obtain ⟨x, y⟩ := xy
+    simp [Prog.armB, h, blockJps_cons_nonJp (b := b) (s := .let_ false (.bind x) (tyName "StrView") (.atom (.var y))) rfl,
+      Block.vsum, Stmt.vsum]
+
+theorem vsumB_armB_le (hb : (Block.vsum p b).Le (VSum.prod (Block.vlets p b) (Block.vmade p b))) :
+    (Block.vsumB p (p.armB a q b)).Le (VSum.prod (Block.vlets p (p.armB a q b)) (Block.vmade p (p.armB a q b))) := by
+  unfold Block.vsumB; split
+  · cases h : p.armLet a q with
+    | none => simp only [Prog.armB, h]; exact hb
+    | some xy =>
+      obtain ⟨x, y⟩ := xy
+      simp only [Prog.armB, h, Block.vsum, Block.vlets, Block.vmade, Stmt.vsum]
+      exact (VSum.seq_mono (VSum.Le.refl _) hb).trans VSum.prod_seq_le
+  · exact VSum.Le.refl _
+
+mutual
+/-- Each pair a statement's run may leave is a view it makes with one of its sources. -/
+theorem vsum_le_stmt : ∀ s : Stmt, (Stmt.vsum p s).Le (VSum.prod (Stmt.vlets p s) (Stmt.vmade p s))
+  | .if_ c t e => by
+    simp only [Stmt.vsum, Stmt.vlets, Stmt.vmade]
+    refine VSum.union_le ?_ ?_
+    · split
+      · exact (vsum_le_block t).trans (VSum.prod_mono (List.subset_append_left _ _) (List.subset_append_left _ _))
+      · exact VSum.prod_mono (List.subset_append_left _ _) (List.subset_append_left _ _)
+    · split
+      · exact (vsum_le_block e).trans (VSum.prod_mono (List.subset_append_right _ _) (List.subset_append_right _ _))
+      · exact VSum.prod_mono (List.subset_append_right _ _) (List.subset_append_right _ _)
+  | .match_ a arms => by simp only [Stmt.vsum, Stmt.vlets, Stmt.vmade]; exact vsum_le_arms a arms
+  | .loop l b => by
+    simp only [Stmt.vsum, Stmt.vlets, Stmt.vmade]; split
+    · exact vsum_le_block b
+    · exact VSum.Le.refl _
+  | .jp _ _ _ => VSum.nil_le _
+  | .let_ .. | .assign .. | .par _ | .assert _ | .rhs _ | .break_ _ _ | .continue_ _ | .jump _ _ | .ret _
+  | .fail _ | .become _ | .unreachable => VSum.Le.refl _
+
+theorem vsum_le_block : ∀ b : Block, (Block.vsum p b).Le (VSum.prod (Block.vlets p b) (Block.vmade p b))
+  | [] => VSum.nil_le _
+  | s :: ss => by
+    simp only [Block.vsum, Block.vlets, Block.vmade]
+    exact (VSum.seq_mono (vsum_le_stmt s) (vsum_le_block ss)).trans VSum.prod_seq_le
+
+theorem vsum_le_arms (a : Atom) : ∀ arms : List (Pat × Block),
+    (Stmt.vsumArms p a arms).Le (VSum.prod (Stmt.vletsArms p a arms) (Stmt.vmadeArms p arms))
+  | [] => VSum.nil_le _
+  | (q, b) :: rest => by
+    rw [vsumArms_cons]
+    simp only [Stmt.vletsArms, Stmt.vmadeArms]
+    refine VSum.union_le ?_ ((vsum_le_arms a rest).trans
+      (VSum.prod_mono (List.subset_append_right _ _) (List.subset_append_right _ _)))
+    refine (vsumB_armB_le (vsum_le_block b)).trans ?_
+    rw [vlets_armB, vmade_armB]
+    exact VSum.prod_mono (List.subset_append_left _ _) (List.subset_append_left _ _)
+end
+
+theorem vsumB_le (b : Block) : (Block.vsumB p b).Le (VSum.prod (Block.vlets p b) (Block.vmade p b)) := by
+  unfold Block.vsumB; split
+  · exact vsum_le_block b
+  · exact VSum.Le.refl _
+
+theorem vsum_made_nil (h : Stmt.vlets p s = []) : (Stmt.vsum p s).made = [] :=
+  List.eq_nil_iff_forall_not_mem.2 fun xu hm => by
+    have := (vsum_le_stmt (p := p) s).1 hm
+    rw [h] at this; simp [VSum.prod, vprod, vkeys] at this
+
+/-- A block's statements under join points `jps`: in order where the join points make no views. -/
+def seqSum (p : Prog) (jps : List (String × (List String × Block))) (ss : List Stmt) : VSum :=
+  if (jpsVlets p jps).isEmpty then Block.vsum p ss
+  else VSum.prod (Block.vlets p ss ++ jpsVlets p jps) (Block.vmade p ss ++ jpsVmade p jps)
+
+theorem seqSum_le : (seqSum p jps ss).Le (VSum.prod (Block.vlets p ss ++ jpsVlets p jps) (Block.vmade p ss ++ jpsVmade p jps)) := by
+  unfold seqSum; split
+  · exact (vsum_le_block ss).trans (VSum.prod_mono (List.subset_append_left _ _) (List.subset_append_left _ _))
+  · exact VSum.Le.refl _
+
+theorem seqSum_cons : ((Stmt.vsum p s).seq (seqSum p jps ss)).Le (seqSum p jps (s :: ss)) := by
+  unfold seqSum; split
+  · exact VSum.Le.refl _
+  · refine (VSum.seq_mono (vsum_le_stmt s) (VSum.Le.refl _)).trans ?_
+    refine VSum.prod_seq_le.trans (VSum.prod_mono ?_ ?_)
+    · intro _ h; simp only [Block.vlets, List.mem_append] at h ⊢; rcases h with h | h | h <;> simp [h]
+    · intro _ h; simp only [Block.vmade, List.mem_append] at h ⊢; rcases h with h | h | h <;> simp [h]
+
+theorem seqSum_tail : (seqSum p jps ss).Le (seqSum p jps (s :: ss)) :=
+  VSum.le_seq_r.trans seqSum_cons
+
+theorem seqSum_head : (Stmt.vsum p s).Le (seqSum p jps (s :: ss)) :=
+  VSum.le_seq_l.trans seqSum_cons
+
+/-- A jump's join point runs between the statement that jumps and the statements after it. -/
+theorem seqSum_jump :
+    (((Stmt.vsum p s).seq (VSum.prod (jpsVlets p jps) (jpsVmade p jps))).seq (seqSum p jps ss)).Le
+      (seqSum p jps (s :: ss)) := by
+  by_cases hj : (jpsVlets p jps).isEmpty
+  · have hn : (VSum.prod (jpsVlets p jps) (jpsVmade p jps)).Le VSum.nil := by
+      rw [List.isEmpty_iff.1 hj]; exact ⟨fun _ h => by simp [VSum.prod, vprod, vkeys] at h, fun _ h => by
+        simp [VSum.prod, vprod, vkeys] at h⟩
+    exact (VSum.seq_mono ((VSum.seq_mono (VSum.Le.refl _) hn).trans (VSum.seq_nil _)) (VSum.Le.refl _)).trans seqSum_cons
+  · have hs : ∀ ss', seqSum p jps ss' = VSum.prod (Block.vlets p ss' ++ jpsVlets p jps) (Block.vmade p ss' ++ jpsVmade p jps) :=
+      fun _ => by simp [seqSum, hj]
+    rw [hs, hs]
+    refine (VSum.seq_mono (VSum.seq_mono (vsum_le_stmt s) (VSum.Le.refl _)) (VSum.Le.refl _)).trans ?_
+    refine (VSum.seq_mono VSum.prod_seq_le (VSum.Le.refl _)).trans (VSum.prod_seq_le.trans (VSum.prod_mono ?_ ?_))
+    · intro _ h; simp only [Block.vlets, List.mem_append] at h ⊢
+      rcases h with (h | h) | h | h <;> simp [h]
+    · intro _ h; simp only [Block.vmade, List.mem_append] at h ⊢
+      rcases h with (h | h) | h | h <;> simp [h]
+
 /-! ### A view `let` -/
 
 theorem Res.record_none (r : Res Unit) : r.record none = r := by cases r <;> rfl
@@ -1867,15 +2152,17 @@ theorem Fn.clean_ens {f : Fn} (hf : f.clean p = true) : ∀ r ∈ f.ensures, Rhs
   simp only [Fn.clean, Bool.and_eq_true, List.all_eq_true] at hf
   exact fun r hr => (hf.1.1.1.2 r hr).2
 def ABlock (p : Prog) (G : St) (b : Block) (r : Res Unit) : Prop :=
-  Good p → FStepM (Block.vlets p b) (Block.vmade p b) G r.st
+  Good p → FStepR (Block.vlets p b) (Block.vsumB p b) G r.st
 def ASeq (p : Prog) (jps : List (String × (List String × Block))) (G : St) (ss : List Stmt) (r : Res Unit) : Prop :=
-  Good p → FStepM (Block.vlets p ss ++ jpsVlets p jps) (Block.vmade p ss ++ jpsVmade p jps) G r.st
+  Good p → FStepR (Block.vlets p ss ++ jpsVlets p jps) (seqSum p jps ss) G r.st
 def AJp (p : Prog) (jps : List (String × (List String × Block))) (G : St) (_ : String) (_ : List Value)
     (r : Res Unit) : Prop := Good p → FStepM (jpsVlets p jps) (jpsVmade p jps) G r.st
-def AStmt (p : Prog) (G : St) (s : Stmt) (r : Res Unit) : Prop :=
+def AStmtM (p : Prog) (G : St) (s : Stmt) (r : Res Unit) : Prop :=
   Good p → FStepM (Stmt.vlets p s) (Stmt.vmade p s) G r.st
-def ALoop (p : Prog) (G : St) (_ : String) (body : Block) (r : Res Unit) : Prop :=
-  Good p → FStepM (Block.vlets p body) (Block.vmade p body) G r.st
+def AStmt (p : Prog) (G : St) (s : Stmt) (r : Res Unit) : Prop :=
+  Good p → FStepR (Stmt.vlets p s) (Stmt.vsum p s) G r.st
+def ALoop (p : Prog) (G : St) (l : String) (body : Block) (r : Res Unit) : Prop :=
+  Good p → FStepR (Block.vlets p body) (Stmt.vsum p (.loop l body)) G r.st
 def APar (p : Prog) (G : St) (bs : List Block) (r : Res Unit) : Prop :=
   Good p → FStepM (Stmt.vletsBranches p bs) (Stmt.vmadeBranches p bs) G r.st
 
@@ -2065,8 +2352,13 @@ theorem vs_evalRhs_simple (_ : rhs.calls = false) : ARhs p st rhs (simpleRhs p r
   fun _ => FStepM.of_vk (vk_simpleRhs st)
 
 theorem vs_execBlock_mk (_ : ExecSeq p (blockJps b) st b r) (ih : ASeq p (blockJps b) st b r) : ABlock p st b r :=
-  fun hp => (ih hp).mono (List.append_subset.2 ⟨List.Subset.refl _, jpsVlets_block b⟩)
-    (List.append_subset.2 ⟨List.Subset.refl _, jpsVmade_block b⟩)
+  fun hp => (ih hp).mono (List.append_subset.2 ⟨List.Subset.refl _, jpsVlets_block b⟩) (by
+    unfold seqSum Block.vsumB
+    by_cases h : (jpsVlets p (blockJps b)).isEmpty = true
+    · rw [if_pos h, if_pos h]; exact VSum.Le.refl _
+    · rw [if_neg h, if_neg h]
+      exact VSum.prod_mono (List.append_subset.2 ⟨List.Subset.refl _, jpsVlets_block b⟩)
+        (List.append_subset.2 ⟨List.Subset.refl _, jpsVmade_block b⟩))
 
 theorem seq_head : Stmt.vlets p s ⊆ Block.vlets p (s :: ss) ++ J := by
   simp only [Block.vlets]; exact (List.subset_append_left _ _).trans (List.subset_append_left _ _)
@@ -2084,41 +2376,45 @@ theorem seq_tailM : Block.vmade p ss ++ J ⊆ Block.vmade p (s :: ss) ++ J := by
 
 theorem seq_jpsM : J ⊆ Block.vmade p ss ++ J := List.subset_append_right _ _
 
-theorem vs_execSeq_nil : ASeq p jps st [] (.ok () st) := fun _ => FStepM.refl
+theorem vs_execSeq_nil : ASeq p jps st [] (.ok () st) := fun _ => FStepR.refl
 
 theorem vs_execSeq_jp (_ : s.isJp = true) (_ : ExecSeq p jps st ss r) (ih : ASeq p jps st ss r) :
-    ASeq p jps st (s :: ss) r := fun hp => (ih hp).mono seq_tail seq_tailM
+    ASeq p jps st (s :: ss) r := fun hp => (ih hp).mono seq_tail seqSum_tail
 
 theorem vs_execSeq_ok (_ : s.isJp = false) (_ : ExecStmt p st s (.ok () s1)) (_ : ExecSeq p jps s1 ss r)
     (ih1 : AStmt p st s (.ok () s1)) (ih2 : ASeq p jps s1 ss r) : ASeq p jps st (s :: ss) r :=
-  fun hp => ((ih1 hp).mono seq_head seq_headM).trans ((ih2 hp).mono seq_tail seq_tailM)
+  fun hp => (((ih1 hp).mono seq_head (VSum.Le.refl _)).seq ((ih2 hp).mono seq_tail (VSum.Le.refl _))).mono
+    (List.Subset.refl _) seqSum_cons
 
 theorem vs_execSeq_err (_ : s.isJp = false) (_ : ExecStmt p st s (.err e s1)) (_ : ∀ k a, e ≠ .jump k a)
-    (ih : AStmt p st s (.err e s1)) : ASeq p jps st (s :: ss) (.err e s1) := fun hp => (ih hp).mono seq_head seq_headM
+    (ih : AStmt p st s (.err e s1)) : ASeq p jps st (s :: ss) (.err e s1) := fun hp => (ih hp).mono seq_head seqSum_head
 
 theorem vs_execSeq_jumpOk (_ : s.isJp = false) (_ : ExecStmt p st s (.err (.jump k args) s1))
     (_ : RunJp p jps s1 k args (.ok () s2)) (_ : ExecSeq p jps s2 ss r)
     (ih1 : AStmt p st s (.err (.jump k args) s1)) (ih2 : AJp p jps s1 k args (.ok () s2))
     (ih3 : ASeq p jps s2 ss r) : ASeq p jps st (s :: ss) r :=
-  fun hp => (((ih1 hp).mono seq_head seq_headM).trans ((ih2 hp).mono seq_jps seq_jpsM)).trans ((ih3 hp).mono seq_tail seq_tailM)
+  fun hp => ((((ih1 hp).mono seq_head (VSum.Le.refl _)).seq ((ih2 hp).rel.mono seq_jps (VSum.Le.refl _))).seq
+    ((ih3 hp).mono seq_tail (VSum.Le.refl _))).mono (List.Subset.refl _) seqSum_jump
 
 theorem vs_execSeq_jumpErr (_ : s.isJp = false) (_ : ExecStmt p st s (.err (.jump k args) s1))
     (_ : RunJp p jps s1 k args (.err e s2)) (ih1 : AStmt p st s (.err (.jump k args) s1))
     (ih2 : AJp p jps s1 k args (.err e s2)) : ASeq p jps st (s :: ss) (.err e s2) :=
-  fun hp => ((ih1 hp).mono seq_head seq_headM).trans ((ih2 hp).mono seq_jps seq_jpsM)
+  fun hp => (((ih1 hp).mono seq_head (VSum.Le.refl _)).seq ((ih2 hp).rel.mono seq_jps (VSum.Le.refl _))).mono
+    (List.Subset.refl _) (VSum.le_seq_l.trans seqSum_jump)
 
 theorem vs_runJp_unknown (_ : jps.lookup k = none) : AJp p jps st k args (.err (.jump k args) st) :=
   fun _ => FStepM.refl
 
 theorem vs_runJp_done (h1 : jps.lookup k = some (ps, body)) (_ : ExecBlock p (bindT (ps.zip args) st) body r)
     (_ : r.jump? = none) (ih : ABlock p (bindT (ps.zip args) st) body r) : AJp p jps st k args r :=
-  fun hp => (FStepM.of_vk ⟨rfl, rfl⟩).trans ((ih hp).mono (jpsVlets_lookup h1) (jpsVmade_lookup h1))
+  fun hp => (FStepM.of_vk ⟨rfl, rfl⟩).trans (((ih hp).toM (vsumB_le _)).mono (jpsVlets_lookup h1) (jpsVmade_lookup h1))
 
 theorem vs_runJp_jump (h1 : jps.lookup k = some (ps, body))
     (_ : ExecBlock p (bindT (ps.zip args) st) body (.err (.jump k' a') s)) (_ : RunJp p jps s k' a' r)
     (ih1 : ABlock p (bindT (ps.zip args) st) body (.err (.jump k' a') s)) (ih2 : AJp p jps s k' a' r) :
     AJp p jps st k args r :=
-  fun hp => ((FStepM.of_vk ⟨rfl, rfl⟩).trans ((ih1 hp).mono (jpsVlets_lookup h1) (jpsVmade_lookup h1))).trans (ih2 hp)
+  fun hp => ((FStepM.of_vk ⟨rfl, rfl⟩).trans (((ih1 hp).toM (vsumB_le _)).mono (jpsVlets_lookup h1)
+    (jpsVmade_lookup h1))).trans (ih2 hp)
 
 /-- The entry a `let` of a direct call records: at the variable it binds, pointing at a variable
 of a `from` position or where that variable's entry points. -/
@@ -2142,8 +2438,8 @@ theorem callEntry_some (hp : Good p) (h1 : EvalRhs p st r (.ok v t0)) (h : callE
     | _ => simp [callEntry] at h
   | _ => simp [callEntry] at h
 
-theorem vs_execStmt_let (h1 : EvalRhs p st r r1) (ih : ARhs p st r r1) :
-    AStmt p st (.let_ m pat t r)
+theorem vs_execStmt_letM (h1 : EvalRhs p st r r1) (ih : ARhs p st r r1) :
+    AStmtM p st (.let_ m pat t r)
       ((r1.andThen (letTailT p pat)).record ((letEntry p st t pat r).or (callEntry pat r r1.st))) := fun hp => by
   have h0 : FStepM (Stmt.vlets p (.let_ m pat t r)) (Stmt.vmade p (.let_ m pat t r)) st (r1.andThen (letTailT p pat)).st :=
     ((ih hp).call_r (VStep.of_vk (VK.andThen (fun _ => vk_letTailT) r1))).mono
@@ -2224,8 +2520,8 @@ theorem vmade_assign (h : (pl.path.isEmpty && p.mv pl.root) = true) :
     Stmt.vmade p (.assign pl r) = Stmt.vmade p (.let_ m (.bind pl.root) (tyName "StrView") r) := by
   simp only [Stmt.vmade, h, ↓reduceIte]
 
-theorem vs_execStmt_assign (h1 : EvalRhs p st r r1) (ih : ARhs p st r r1) :
-    AStmt p st (.assign pl r) (repoint p st pl r r1) := fun hp => by
+theorem vs_execStmt_assignM (h1 : EvalRhs p st r r1) (ih : ARhs p st r r1) :
+    AStmtM p st (.assign pl r) (repoint p st pl r r1) := fun hp => by
   have hcp : Rhs.copyPairs p r ⊆ Stmt.vlets p (.assign pl r) := by
     simp only [Stmt.vlets]; exact List.subset_append_right _ _
   have hcm : Rhs.copyMade p r ⊆ Stmt.vmade p (.assign pl r) := by
@@ -2303,60 +2599,82 @@ theorem repoint_root (hp : Good p) (h1 : EvalRhs p st r (.ok v t0))
       exact ⟨y, hl, hy⟩
     · simp only [Res.st, hv2] at he; simp at he
 
+theorem vs_execStmt_let (h1 : EvalRhs p st r r1) (ih : ARhs p st r r1) :
+    AStmt p st (.let_ m pat t r)
+      ((r1.andThen (letTailT p pat)).record ((letEntry p st t pat r).or (callEntry pat r r1.st))) :=
+  fun hp => (vs_execStmt_letM h1 ih hp).rel
+
+theorem vs_execStmt_assign (h1 : EvalRhs p st r r1) (ih : ARhs p st r r1) :
+    AStmt p st (.assign pl r) (repoint p st pl r r1) :=
+  fun hp => (vs_execStmt_assignM h1 ih hp).rel
+
 theorem vs_execStmt_ifErr (h : (atomValue p c >>= asBool) st = .err e s) : AStmt p st (.if_ c t el) (.err e s) :=
-  fun _ => FStepM.of_call (VStep.of_err h (VK.bind vk_atomValue fun _ => vk_asBool))
+  fun _ => FStepR.of_call (VStep.of_err h (VK.bind vk_atomValue fun _ => vk_asBool))
 
 theorem vs_execStmt_ifTrue (h : (atomValue p c >>= asBool) st = .ok true s) (_ : ExecBlock p s t r)
     (ih : ABlock p s t r) : AStmt p st (.if_ c t el) r :=
-  fun hp => (FStepM.of_call (VStep.of_ok h (VK.bind vk_atomValue fun _ => vk_asBool))).trans
+  fun hp => FStepR.call_l (VStep.of_ok h (VK.bind vk_atomValue fun _ => vk_asBool))
     ((ih hp).mono (by simp only [Stmt.vlets]; exact List.subset_append_left _ _)
-      (by simp only [Stmt.vmade]; exact List.subset_append_left _ _))
+      (by simp only [Stmt.vsum, Block.vsumB]; exact VSum.le_union_l))
 
 theorem vs_execStmt_ifFalse (h : (atomValue p c >>= asBool) st = .ok false s) (_ : ExecBlock p s el r)
     (ih : ABlock p s el r) : AStmt p st (.if_ c t el) r :=
-  fun hp => (FStepM.of_call (VStep.of_ok h (VK.bind vk_atomValue fun _ => vk_asBool))).trans
+  fun hp => FStepR.call_l (VStep.of_ok h (VK.bind vk_atomValue fun _ => vk_asBool))
     ((ih hp).mono (by simp only [Stmt.vlets]; exact List.subset_append_right _ _)
-      (by simp only [Stmt.vmade]; exact List.subset_append_right _ _))
+      (by simp only [Stmt.vsum, Block.vsumB]; exact VSum.le_union_r))
 
 theorem vs_execStmt_matchErr (h : atomValue p a st = .err e s) : AStmt p st (.match_ a arms) (.err e s) :=
-  fun _ => FStepM.of_call (VStep.of_err h vk_atomValue)
+  fun _ => FStepR.of_call (VStep.of_err h vk_atomValue)
+
+theorem selectArmQ_vsum : ∀ {arms : List (Pat × Block)}, selectArmQ p arms v = some (q, bs, b) →
+    (Block.vsumB p (p.armB a q b)).Le (Stmt.vsumArms p a arms)
+  | [], h => by simp [selectArmQ] at h
+  | (q', b') :: arms, h => by
+    simp only [selectArmQ, List.findSome?_cons] at h
+    rw [vsumArms_cons]
+    cases hm : matchPat p q' v with
+    | none => rw [hm] at h; exact (selectArmQ_vsum (by simpa using h)).trans VSum.le_union_r
+    | some bs' =>
+      rw [hm] at h; simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, -, rfl⟩ := h; exact VSum.le_union_l
 
 theorem vs_execStmt_matchArm (h1 : atomValue p a st = .ok v s) (h2 : selectArmQ p arms v = some (q, bs, b))
     (h3 : p.armLet a q = none) (_ : ExecBlock p (bindT bs s) b r) (ih : ABlock p (bindT bs s) b r) :
     AStmt p st (.match_ a arms) r :=
-  fun hp => (FStepM.of_call (VStep.of_ok h1 vk_atomValue)).trans ((FStepM.of_vk ⟨rfl, rfl⟩).trans
+  fun hp => FStepR.call_l (VStep.of_ok h1 vk_atomValue) (FStepR.call_l (VStep.of_vk ⟨rfl, rfl⟩)
     ((ih hp).mono (by simpa only [Stmt.vlets, vlets_armB, h3, Option.toList_none, List.nil_append] using
-      selectArmQ_vlets (a := a) h2) (by simp only [Stmt.vmade]; exact selectArmQ_vmade h2)))
+      selectArmQ_vlets (a := a) h2) (by
+        have h := selectArmQ_vsum (a := a) h2
+        rw [show p.armB a q b = b by simp [Prog.armB, h3]] at h
+        simpa only [Stmt.vsum] using h)))
 
 theorem vs_execStmt_matchLet (h1 : atomValue p a st = .ok v s) (h2 : selectArmQ p arms v = some (q, bs, b))
     (_ : p.armLet a q = some xy) (_ : ExecBlock p s (p.armB a q b) r) (ih : ABlock p s (p.armB a q b) r) :
     AStmt p st (.match_ a arms) r :=
-  fun hp => (FStepM.of_call (VStep.of_ok h1 vk_atomValue)).trans
+  fun hp => FStepR.call_l (VStep.of_ok h1 vk_atomValue)
     ((ih hp).mono (by simp only [Stmt.vlets]; exact selectArmQ_vlets h2)
-      (by simp only [Stmt.vmade]; rw [vmade_armB]; exact selectArmQ_vmade h2))
+      (by simp only [Stmt.vsum]; exact selectArmQ_vsum h2))
 
 theorem vs_execStmt_matchNone (h1 : atomValue p a st = .ok v s) (_ : selectArm p arms v = none) :
     AStmt p st (.match_ a arms) (.err (.panic "unreachable") s) :=
-  fun _ => FStepM.of_call (VStep.of_ok h1 vk_atomValue)
+  fun _ => FStepR.of_call (VStep.of_ok h1 vk_atomValue)
 
 theorem vs_execStmt_loop (_ : LoopIter p st l body r) (ih : ALoop p st l body r) : AStmt p st (.loop l body) r :=
-  fun hp => (ih hp).mono (by simp only [Stmt.vlets]; exact List.Subset.refl _)
-    (by simp only [Stmt.vmade]; exact List.Subset.refl _)
+  fun hp => (ih hp).mono (by simp only [Stmt.vlets]; exact List.Subset.refl _) (VSum.Le.refl _)
 
 theorem vs_execStmt_par (_ : ExecPar p st bs r) (ih : APar p st bs r) : AStmt p st (.par bs) r :=
-  fun hp => (ih hp).mono (by simp only [Stmt.vlets]; exact List.Subset.refl _)
-    (by simp only [Stmt.vmade]; exact List.Subset.refl _)
+  fun hp => (ih hp).rel
 
 theorem vs_execStmt_assert (_ : EvalRhs p st r r1) (ih : ARhs p st r r1) :
     AStmt p st (.assert r) (r1.andThen assertTail) :=
-  fun hp => (ih hp).call_r (VStep.of_vk (VK.andThen (fun _ => vk_assertTail) r1))
+  fun hp => ((ih hp).call_r (VStep.of_vk (VK.andThen (fun _ => vk_assertTail) r1))).rel
 
 theorem vs_execStmt_rhs (_ : EvalRhs p st r r1) (ih : ARhs p st r r1) :
     AStmt p st (.rhs r) (r1.andThen fun _ => pure ()) :=
-  fun hp => (ih hp).call_r (VStep.of_vk (VK.andThen (fun _ => VK.pure _) r1))
+  fun hp => ((ih hp).call_r (VStep.of_vk (VK.andThen (fun _ => VK.pure _) r1))).rel
 
 theorem vs_execStmt_simple (_ : s.compound = false) (_ : RetLive st s) : AStmt p st s ((simpleStmt p s st).retMark s) :=
-  fun _ => FStepM.of_vk (by rw [(Res.retMark_vk _ s).1, (Res.retMark_vk _ s).2]; exact vk_simpleStmt st)
+  fun _ => FStepR.of_vk (by rw [(Res.retMark_vk _ s).1, (Res.retMark_vk _ s).2]; exact vk_simpleStmt st)
 
 theorem loopStep_eq (h : loopStep l r = r') : r'.st.views = r.st.views ∧ r'.st.next = r.st.next := by
   rw [← h]; exact loopStep_st l r
@@ -2373,30 +2691,44 @@ theorem FStepM.drop (hk : ∀ k ∈ ks, k ∈ vkeys L) : FStepM L Ms G (dropView
     · cases he
     · exact he
 
-theorem vs_loopIter_again (_ : ExecBlock p st body r1) (h2 : loopStep l r1 = .ok true s)
+/-- A loop whose body runs once makes its entries as its body does. -/
+theorem vsumB_le_loop : (Block.vsumB p body).Le (Stmt.vsum p (.loop l body)) := by
+  simp only [Stmt.vsum]; split
+  · rename_i hc; simp only [Bool.and_eq_true] at hc; unfold Block.vsumB; rw [if_pos hc.2]; exact VSum.Le.refl _
+  · exact vsumB_le body
+
+theorem vs_loopIter_again (hb : ExecBlock p st body r1) (h2 : loopStep l r1 = .ok true s)
     (_ : LoopIter p (dropViews (loopDrops p body) s) l body r) (ih1 : ABlock p st body r1)
-    (ih2 : ALoop p (dropViews (loopDrops p body) s) l body r) : ALoop p st l body r :=
-  fun hp => (((ih1 hp).trans (FStepM.of_vk (loopStep_eq h2))).trans
-    (FStepM.drop fun _ hk => (List.mem_filter.1 hk).2 |> of_decide_eq_true)).trans (ih2 hp)
+    (ih2 : ALoop p (dropViews (loopDrops p body) s) l body r) : ALoop p st l body r := fun hp => by
+  have hS : Stmt.vsum p (.loop l body) = VSum.prod (Block.vlets p body) (Block.vmade p body) := by
+    simp only [Stmt.vsum]; split
+    · rename_i hc; simp only [Bool.and_eq_true] at hc; exact (once_again hb hc.1 h2).elim
+    · rfl
+  have h3 := ih2 hp
+  show FStepR (Block.vlets p body) (Stmt.vsum p (.loop l body)) st r.st
+  rw [hS] at h3 ⊢
+  exact ((((ih1 hp).toM (vsumB_le _)).trans (FStepM.of_vk (loopStep_eq h2))).trans
+    (FStepM.drop fun _ hk => (List.mem_filter.1 hk).2 |> of_decide_eq_true)).trans
+    (h3.toM (VSum.Le.refl _)) |>.rel
 
 theorem vs_loopIter_exit (_ : ExecBlock p st body r1) (h2 : loopStep l r1 = .ok false s)
     (ih1 : ABlock p st body r1) : ALoop p st l body (.ok () s) :=
-  fun hp => (ih1 hp).trans (FStepM.of_vk (loopStep_eq h2))
+  fun hp => ((ih1 hp).mono (List.Subset.refl _) vsumB_le_loop).call_r (VStep.of_vk (loopStep_eq h2))
 
 theorem vs_loopIter_err (_ : ExecBlock p st body r1) (h2 : loopStep l r1 = .err e s)
     (ih1 : ABlock p st body r1) : ALoop p st l body (.err e s) :=
-  fun hp => (ih1 hp).trans (FStepM.of_vk (loopStep_eq h2))
+  fun hp => ((ih1 hp).mono (List.Subset.refl _) vsumB_le_loop).call_r (VStep.of_vk (loopStep_eq h2))
 
 theorem vs_execPar_nil : APar p st [] (.ok () st) := fun _ => FStepM.refl
 
 theorem vs_execPar_err (_ : ExecBlock p st b (.err e s)) (ih : ABlock p st b (.err e s)) :
     APar p st (b :: bs) (.err e s) :=
-  fun hp => (ih hp).mono (by simp only [Stmt.vletsBranches]; exact List.subset_append_left _ _)
+  fun hp => ((ih hp).toM (vsumB_le _)).mono (by simp only [Stmt.vletsBranches]; exact List.subset_append_left _ _)
     (by simp only [Stmt.vmadeBranches]; exact List.subset_append_left _ _)
 
 theorem vs_execPar_ok (_ : ExecBlock p st b (.ok () s)) (_ : ExecPar p s bs r) (ih1 : ABlock p st b (.ok () s))
     (ih2 : APar p s bs r) : APar p st (b :: bs) r :=
-  fun hp => ((ih1 hp).mono (by simp only [Stmt.vletsBranches]; exact List.subset_append_left _ _)
+  fun hp => (((ih1 hp).toM (vsumB_le _)).mono (by simp only [Stmt.vletsBranches]; exact List.subset_append_left _ _)
       (by simp only [Stmt.vmadeBranches]; exact List.subset_append_left _ _)).trans
     ((ih2 hp).mono (by simp only [Stmt.vletsBranches]; exact List.subset_append_right _ _)
       (by simp only [Stmt.vmadeBranches]; exact List.subset_append_right _ _))
@@ -2541,7 +2873,7 @@ theorem views_evalRhs (h : EvalRhs p st rhs r) : ARhs p st rhs r :=
     vs_execPar_nil vs_execPar_err vs_execPar_ok
     h
 
-theorem views_execBlock (h : ExecBlock p st b r) : ABlock p st b r :=
+theorem views_execBlockR (h : ExecBlock p st b r) : ABlock p st b r :=
   ExecBlock.rec
     (motive_1 := fun p tgt f args G r _ => AInvoke p tgt f args G r)
     (motive_2 := fun p tgt f ρ sig G r _ => AAfter p tgt f ρ sig G r)
@@ -2625,7 +2957,7 @@ theorem views_runJp (h : RunJp p jps st k args r) : AJp p jps st k args r :=
     vs_execPar_nil vs_execPar_err vs_execPar_ok
     h
 
-theorem views_execStmt (h : ExecStmt p st s r) : AStmt p st s r :=
+theorem views_execStmtR (h : ExecStmt p st s r) : AStmt p st s r :=
   ExecStmt.rec
     (motive_1 := fun p tgt f args G r _ => AInvoke p tgt f args G r)
     (motive_2 := fun p tgt f ρ sig G r _ => AAfter p tgt f ρ sig G r)
@@ -2708,6 +3040,16 @@ theorem views_execPar (h : ExecPar p st bs r) : APar p st bs r :=
     vs_loopIter_again vs_loopIter_exit vs_loopIter_err
     vs_execPar_nil vs_execPar_err vs_execPar_ok
     h
+
+/-- `views_execBlockR`, forgetting the order. -/
+theorem views_execBlock (h : ExecBlock p st b r) (hp : Good p) :
+    FStepM (Block.vlets p b) (Block.vmade p b) st r.st :=
+  (views_execBlockR h hp).toM (vsumB_le _)
+
+/-- `views_execStmtR`, forgetting the order. -/
+theorem views_execStmt (h : ExecStmt p st s r) (hp : Good p) :
+    FStepM (Stmt.vlets p s) (Stmt.vmade p s) st r.st :=
+  (views_execStmtR h hp).toM (vsum_le_stmt _)
 
 /-- A right-hand side that passes nothing by copy changes no entry of its caller's frames. -/
 theorem views_evalRhs_noCopy (hp : Good p) {r : Rhs} (hn : Rhs.noCopy p r = true)
