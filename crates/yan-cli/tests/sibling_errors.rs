@@ -142,3 +142,35 @@ fn check_fails_on_a_linked_error_whatever_the_cap() {
     let (out, text) = package_with(&["check", "--max-errors", "0", "src/main.yag"], &files);
     assert!(!out.status.success(), "{text}");
 }
+
+/// The error lines of `text`, which must each be in one of `files`.
+fn errors_in<'t>(text: &'t str, files: &[&str]) -> Vec<&'t str> {
+    let errors: Vec<&str> = text.lines().filter(|l| l.starts_with('E')).collect();
+    for l in &errors {
+        assert!(files.iter().any(|f| l.contains(f)), "{text}");
+    }
+    errors
+}
+
+/// A package whose `traits` module, which nothing names, does not parse.
+const TRAITS_STOPPED: [(&str, &str); 3] = [
+    ("src/main.yag", SHAPES_MAIN),
+    ("src/shapes.yag", SHAPES),
+    (
+        "src/traits.yag",
+        "pub trait Size:\n    def size(self: Self) -> int: ...\n\nimpl Size for shapes.R:\n    def size(self: Self) -> int:\n        return (self.w\n",
+    ),
+];
+
+#[test]
+fn check_reports_a_trait_module_that_does_not_parse_though_nothing_names_it() {
+    // The search for the impls of `shapes.R` cannot read `traits`: its errors are reported
+    // beside the method `main` then misses (#2785).
+    let (out, text) = package("check", &TRAITS_STOPPED);
+    assert!(!out.status.success(), "{text}");
+    let errors = errors_in(&text, &["src/main.yag", "src/traits.yag"]);
+    assert!(
+        errors.iter().any(|l| l.contains("src/traits.yag")),
+        "{text}"
+    );
+}

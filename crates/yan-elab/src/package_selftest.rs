@@ -473,6 +473,37 @@ fn an_impl_of_another_modules_trait_in_a_third_module_stays_out() {
     assert_eq!(linked, ["shapes"]);
 }
 
+/// The modules [`package::linked`] reports for `main` in a package of `modules`, where a module
+/// with no source does not load.
+fn reads(main: &str, modules: &[(&str, Option<&str>)]) -> Vec<String> {
+    let load = |n: &str| {
+        modules
+            .iter()
+            .find(|(name, _)| *name == n)
+            .and_then(|(_, src)| src.map(parse_yn))
+    };
+    let mut names = vec!["main".to_owned()];
+    names.extend(modules.iter().map(|(n, _)| (*n).to_owned()));
+    let env = PackageEnv {
+        this: "main".into(),
+        modules: names,
+        options: Vec::new(),
+        deps: Vec::new(),
+        load: &load,
+    };
+    package::linked(&parse_yn(main), &env)
+}
+
+#[test]
+fn a_module_the_impl_search_cannot_load_is_read() {
+    // Nothing names `traits`; the search for the impls of `shapes.R` cannot read it, so a build
+    // of `main` reports its errors (#2785).
+    let main = "pub main() uses io =\n  io.print(str(shapes.R(w: 1).w))\n";
+    let shapes = "pkg type R = { pkg w: int }\n";
+    let linked = reads(main, &[("shapes", Some(shapes)), ("traits", None)]);
+    assert_eq!(linked, ["shapes", "traits"]);
+}
+
 /// The diagnostics of `this`, elaborated in a package of `modules` (name and source each).
 fn elab_in(this: &str, modules: &[(&str, &str)]) -> Vec<Diagnostic> {
     let load = |n: &str| {

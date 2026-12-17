@@ -368,7 +368,8 @@ pub fn referenced(m: &j::Module, modules: &[String]) -> Vec<String> {
     l.used.into_iter().collect()
 }
 
-/// The modules a link of `m` copies items or impls from, with those it names in a path: the
+/// The modules a link of `m` reads: those it copies items or impls from, those it names in a
+/// path, and those the search for impls could not load, whose impls it could not see: the
 /// modules whose errors a build of `m` reports (#2785).
 pub fn linked(m: &j::Module, env: &PackageEnv) -> Vec<String> {
     link_from(&mut m.clone(), env).1
@@ -429,6 +430,7 @@ fn link_from(m: &mut j::Module, env: &PackageEnv) -> (Result<Linked, LinkError>,
         .used
         .iter()
         .chain(&l.pulled_from)
+        .chain(&l.unscanned)
         .filter(|n| **n != env.this)
         .cloned()
         .collect::<std::collections::BTreeSet<_>>()
@@ -507,6 +509,10 @@ struct Linker<'a> {
     pulled_from: std::collections::BTreeSet<String>,
     /// The impls copied in, by module and position among its items.
     impls_done: HashSet<(String, usize)>,
+    /// The modules the search for impls could not load: which impls they hold is unknown.
+    unscanned: std::collections::BTreeSet<String>,
+    /// Set while the impls due are searched for, so a module it cannot load is `unscanned`.
+    scanning: bool,
     /// The module whose item is being rewritten; its bare names are its own.
     at: Option<String>,
     own: Rc<HashSet<String>>,
@@ -560,6 +566,8 @@ impl<'a> Linker<'a> {
             done: HashSet::new(),
             pulled_from: Default::default(),
             impls_done: HashSet::new(),
+            unscanned: Default::default(),
+            scanning: false,
             at: None,
             own: Rc::default(),
             own_types: Rc::default(),
@@ -594,10 +602,16 @@ impl<'a> Linker<'a> {
         }
     }
 
+    /// The HIR of `name`; a module of the environment that the search for impls cannot load is
+    /// recorded as unscanned.
     fn module(&mut self, name: &str) -> Option<&j::Module> {
         if !self.mods.contains_key(name) {
             let m = (self.env.load)(name);
             self.mods.insert(name.to_owned(), m);
+        }
+        if self.scanning && self.mods[name].is_none() && self.env.modules.iter().any(|m| m == name)
+        {
+            self.unscanned.insert(name.to_owned());
         }
         self.mods[name].as_ref()
     }
@@ -993,6 +1007,14 @@ impl<'a> Linker<'a> {
     /// type, since a type has the methods of all its impls (R1342) wherever its trait lives.
     /// Coherence puts an impl in the module of its trait or of its type (10.2).
     fn impls_due(&mut self) -> Vec<(String, usize)> {
+        self.scanning = true;
+        let due = self.search_impls();
+        self.scanning = false;
+        due
+    }
+
+    /// [`Self::impls_due`], while a module that does not load is recorded as unscanned.
+    fn search_impls(&mut self) -> Vec<(String, usize)> {
         let mut due = Vec::new();
         for module in self.pulled_from.clone() {
             for (k, tr, for_path) in self.impl_heads(&module) {
