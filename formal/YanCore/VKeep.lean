@@ -220,7 +220,44 @@ theorem letSrcs_names {r : Rhs} (h : z ∈ Rhs.letSrcs p ty r) : z ∈ Rhs.names
         · simp only [List.mem_singleton] at h; subst h; simp [Rhs.names, Atom.names]
         · simp at h
       | _ => simp [Rhs.copySrcs] at h
+    | tuple as =>
+      simp only [Rhs.copySrcs] at h
+      repeat' split at h
+      all_goals (try simp at h)
+      rename_i i _ ha
+      subst h
+      simp only [Rhs.names, List.mem_flatMap]
+      exact ⟨_, List.mem_of_getElem? ha, by simp [Atom.names]⟩
     | _ => simp [Rhs.copySrcs] at h
+
+theorem namesItems_get : ∀ (qs : List Pat) (i : Nat), qs[i]? = some q → Pat.names q ⊆ Pat.namesItems qs
+  | [], _, h => by simp at h
+  | _ :: _, 0, h => by
+    simp only [List.getElem?_cons_zero, Option.some.injEq] at h; subst h
+    simp only [Pat.namesItems]; exact List.subset_append_left _ _
+  | _ :: qs, i + 1, h => by
+    simp only [List.getElem?_cons_succ] at h
+    simp only [Pat.namesItems]; exact (namesItems_get qs i h).trans (List.subset_append_right _ _)
+
+/-- A view a tuple pattern copies out, and the variable it copies it from, are names of the
+`let` (#3806 item 2). -/
+theorem unpackPair_names (h : Pat.unpackPair? ty pat r = some (x, y)) : x ∈ Pat.names pat ∧ y ∈ Rhs.names r := by
+  cases pat with
+  | tuple ps =>
+    cases r with
+    | atom a =>
+      cases a with
+      | var y' =>
+        simp only [Pat.unpackPair?] at h
+        repeat' split at h
+        all_goals (try cases h)
+        rename_i hq
+        refine ⟨?_, by simp [Rhs.names, Atom.names]⟩
+        simp only [Pat.names]
+        exact namesItems_get ps _ hq (by simp [Pat.names])
+      | _ => simp [Pat.unpackPair?] at h
+    | _ => simp [Pat.unpackPair?] at h
+  | _ => simp [Pat.unpackPair?] at h
 
 theorem copyPairs_names {p : Prog} {r : Rhs} (h : z ∈ vnames (Rhs.copyPairs p r)) : z ∈ Rhs.names r := by
   obtain ⟨⟨w, x⟩, hxy, e⟩ := mem_vnames.1 h
@@ -258,7 +295,15 @@ theorem vlets_names_stmt : ∀ s : Stmt, ∀ z ∈ vnames (Stmt.vlets p s), z �
       rcases e with rfl | rfl
       · exact .inl (by simp)
       · exact .inr (letSrcs_names hy)
-    | _ => simp [vnames] at hz
+    | _ =>
+      simp only at hz
+      obtain ⟨xy, hxy, e⟩ := mem_vnames.1 hz
+      rw [Option.mem_toList] at hxy
+      obtain ⟨h1, h2⟩ := unpackPair_names hxy
+      simp only [Stmt.names, List.mem_append]
+      rcases e with rfl | rfl
+      · exact .inl h1
+      · exact .inr h2
   | .if_ c t e, z, hz => by
     simp only [Stmt.vlets, vnames_append, List.mem_append] at hz
     simp only [Stmt.names, List.mem_append]
@@ -626,7 +671,8 @@ theorem vkeep_names (h1 : ∀ a t e, s ≠ .if_ a t e) (h2 : ∀ a arms, s ≠ .
 
 theorem vleaf_let (h : Stmt.vleaf p C y (.let_ m pat t r) = true)
     (ha : (Stmt.names (.let_ m pat t r)).any (· ∈ C) = true) :
-    Rhs.noWrite y r = true ∧ ((Pat.names pat).contains y = false ∨ (Rhs.letSrcs p t r).any (· ∈ C) = false) := by
+    Rhs.noWrite y r = true ∧ ((Pat.names pat).contains y = false ∨
+      (Rhs.letSrcs p t r).any (· ∈ C) = false ∧ (Pat.unpackPair? t pat r).any (·.2 ∈ C) = false) := by
   unfold Stmt.vleaf at h
   rw [ha] at h
   simp only [Bool.not_true, Bool.false_or, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at h
@@ -665,7 +711,21 @@ theorem vkeep_let_src (h : Stmt.vkeep p later C x (.let_ m pat t r) = true) (hz 
   · rw [Stmt.keepsSrc, hnw] at h'; cases h'
   · rcases (vleaf_let h' ha).2 with h'' | h''
     · rw [List.contains_iff_mem.2 hx] at h''; cases h''
-    · rw [List.any_eq_true.2 ⟨z, hzs, by simp [hz]⟩] at h''; cases h''
+    · rw [List.any_eq_true.2 ⟨z, hzs, by simp [hz]⟩] at h''; cases h''.1
+
+/-- A tuple pattern that takes apart `z` keeps `x` for no view `z` of `C`, as `vkeep_let_src`
+(#3806 item 2). -/
+theorem vkeep_unpack_src (h : Stmt.vkeep p later C x (.let_ m pat t r) = true) (hz : z ∈ C)
+    (hu : Pat.unpackPair? t pat r = some (w, z)) (hx : x ∈ Pat.names pat) : False := by
+  have hnw : Stmt.noWrite x (.let_ m pat t r) = false := by
+    simp [Stmt.noWrite, hx]
+  have hzn : z ∈ Stmt.names (.let_ m pat t r) ++ later := by
+    simp only [Stmt.names, List.mem_append]; exact .inl (.inr (unpackPair_names hu).2)
+  rcases vkeep_names (by intros; simp) (by intros; simp) h hz hzn with h' | ⟨h', ha⟩
+  · rw [Stmt.keepsSrc, hnw] at h'; cases h'
+  · rcases (vleaf_let h' ha).2 with h'' | h''
+    · rw [List.contains_iff_mem.2 hx] at h''; cases h''
+    · rw [hu] at h''; simp [hz] at h''
 
 /-- An assignment that re-points `x` to a view of `z` keeps `x` for no view `z` of `C`, as
 `vkeep_let_src` for a `let`. -/
