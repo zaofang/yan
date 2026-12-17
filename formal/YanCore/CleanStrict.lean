@@ -110,10 +110,10 @@ theorem block_vsrcOk_of_strict : ∀ (b : Block) {later : List String} {jps : Li
     simp only [Block.cleanStrict, Bool.and_eq_true, List.all_eq_true] at h
     simp only [Block.vsrcOk, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true]
     refine ⟨⟨stmt_vsrcOk_of_strict s h.1.1, block_vsrcOk_of_strict ss h.1.2 fun x hx => hj x ?_⟩,
-      fun x _ u hu => .inr ⟨vkeeps_of_keepsSrc ss (h.2 u (vsrcs_vnames hu)).1 (h.2 u (vsrcs_vnames hu)).2,
-        .inr (hj u ?_)⟩⟩
+      fun x _ u hu => .inr ⟨vkeeps_of_keepsSrc ss (h.2 u (vsrcs_vnames (vmade_srcs_stmt s hu))).1
+        (h.2 u (vsrcs_vnames (vmade_srcs_stmt s hu))).2, .inr (hj u ?_)⟩⟩
     · simp only [Block.vlets, vnames_append, List.mem_append]; exact .inr hx
-    · simp only [Block.vlets, vnames_append, List.mem_append]; exact .inl (vsrcs_vnames hu)
+    · simp only [Block.vlets, vnames_append, List.mem_append]; exact .inl (vsrcs_vnames (vmade_srcs_stmt s hu))
 
 theorem arms_vsrcOk_of_strict : ∀ (a : Atom) (arms : List (Pat × Block)) {later : List String},
     Stmt.cleanArmsStrict p io a arms = true → Stmt.vsrcOkArms p later a arms = true
@@ -121,16 +121,9 @@ theorem arms_vsrcOk_of_strict : ∀ (a : Atom) (arms : List (Pat × Block)) {lat
   | a, (q, b) :: rest, later, h => by
     simp only [Stmt.cleanArmsStrict, Bool.and_eq_true] at h
     simp only [Stmt.vsrcOkArms, Bool.and_eq_true]
-    refine ⟨⟨block_vsrcOk_of_strict b h.1.1.1 fun x hx => ?_, ?_⟩, arms_vsrcOk_of_strict a rest h.2⟩
-    · have := h.1.2; simp only [Block.jpsKeepStrict, vlets_armB, blockJps_armB, List.all_eq_true] at this
-      exact this x (by simp only [vnames_append, List.mem_append]; exact .inr hx)
-    · have hs := h.1.1.2
-      unfold Prog.armCleanStrict at hs; split
-      · rename_i x z hl
-        rw [hl] at hs; simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hs
-        simp only [Bool.and_eq_true, Bool.or_eq_true]
-        exact .inr ⟨vkeeps_of_keepsSrc b hs.2.2.1 hs.2.2.2, .inr (jpsKeepSrc_armB hl h.1.2)⟩
-      · rfl
+    refine ⟨block_vsrcOk_of_strict b h.1.1.1 fun x hx => ?_, arms_vsrcOk_of_strict a rest h.2⟩
+    have := h.1.2; simp only [Block.jpsKeepStrict, vlets_armB, blockJps_armB, List.all_eq_true] at this
+    exact this x (by simp only [vnames_append, List.mem_append]; exact .inr hx)
 end
 
 /-- A program none of whose functions takes a variable `inout` that may hold a view (as the strict
