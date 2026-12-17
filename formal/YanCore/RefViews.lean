@@ -943,8 +943,9 @@ theorem passEnd_vk (cs : List (String × String)) (r : Res Value) : (passEnd cs 
   · exact passOuts_vk _ _
   · exact ⟨rfl, fun _ h => (h rfl).elim⟩
 
-/-- The locations of the `inout` parameters of a frame of `f` that have no location of the
-caller's (`tgt`): where a `become` hands back by copy. -/
+/-- The locations of the parameters of a frame of `f` that have no location of the caller's
+(`tgt`): a bound on where a `become` hands back by copy. `becomeCopies` hands back only `inout`
+parameters, so this set may also hold `let` ones. -/
 def BecKeys (f : Fn) (tgt : List (Option String)) (ρ : String → String) (k : String) : Prop :=
   ∃ q, (q, none) ∈ f.params.zip tgt ∧ k = ρ q.name
 

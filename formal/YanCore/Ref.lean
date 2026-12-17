@@ -486,7 +486,7 @@ def copyOut (srcs : List String) (st : St) (kz : String × String) : St :=
     | none => st'
 
 /-- After a direct call that ended normally or failed (R765): each variable it passed by copy
-takes its parameter's final value and entry (`copyOut`). -/
+takes its parameter's final value, and its entry where `copyOut` keeps one. -/
 def copyEnd (srcs : List String) (cs : List (String × String)) : Res Value → Res Value
   | .ok v s => .ok v (cs.foldl (copyOut srcs) s)
   | .err (.fail v) s => .err (.fail v) (cs.foldl (copyOut srcs) s)
