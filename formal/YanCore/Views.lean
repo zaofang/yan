@@ -431,11 +431,11 @@ def Module.borrowOk (m : Module) : Bool := m.borrowErrors.isEmpty
 /-- `f` may copy a view where its rules for views within a frame do not follow the copy.
 `YanCore.Ref` records an entry only at a view `let`, a re-pointed variable and a `match` binder of
 the whole matched variable, and reads every other copy of a view (in a tuple, an `Option`, a
-record or sum, a part assigned, a join point parameter, a projection) as the string it held, while
-4.5 has the copy borrow what the view borrows (RFC 0191 D4). That string is what a borrow reads
-while no source of it is written or moved, which is what E402 asks of every borrow a copy carries
-(`Fn.borrowErrors`, through items, patterns, assignments to parts, loops and jumps, into the join
-point's body). So
+record or sum, a part assigned, a join point parameter, a projection, a closure's capture) as the
+string it held, while 4.5 has the copy borrow what the view borrows (RFC 0191 D4). That string is
+what a borrow reads while no source of it is written or moved, which is what E402 asks of every
+borrow a copy carries (`Fn.borrowErrors`, through items, patterns, assignments to parts, closures
+passed on to a function of the module, loops and jumps, into the join point's body). So
 `f` copies a view where E402 finds a broken borrow, or where it makes a copy E402 does not follow
 (`Stmt.copies`). Such a function keeps the strict rule (`Fn.cleanStrict`, #3133; #3562 step 4d). -/
 def Fn.copiesView (p : Prog) (S : Shapes) (std : String → Bool) (f : Fn) : Bool :=

@@ -228,6 +228,18 @@ fn keep(let g: Fn(let i64) -> i64) -> Fn(let i64) -> i64 {
     ret g
 }
 
+record Slot { value: Fn(let i64) -> i64 }
+
+fn stow(let g: Fn(let i64) -> i64, inout b: Slot) -> Unit {
+    b.value = g
+    ret ()
+}
+
+fn apply(let g: Fn(let i64) -> i64, let i: i64) -> i64 {
+    let r: i64 = g(let i)
+    ret r
+}
+
 fn say(cap io: Io, let n: i64) -> Unit {
     let c: bool = ge_i64(let n, let 4)
     if c {
@@ -1593,6 +1605,73 @@ t = "bye"
 let r: i64 = h(let 1)
 say(cap io, let r)""",
     ),
+    # A closure passed on to a function of the module carries its captures' borrows to the call's
+    # result and to the `inout` arguments the callee may store it in, so its source may be written
+    # once the closure is read for the last time (#3562).
+    (
+        "closure_kept_after_last_use",
+        False,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let g: Fn(let i64) -> i64 = fn [let v](let i: i64) -> i64 {
+    let n: i64 = std.str_slices.char_count(let v)
+    ret n
+}
+let h: Fn(let i64) -> i64 = keep(let g)
+let r: i64 = h(let 1)
+say(cap io, let r)
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
+    (
+        "closure_applied_after_last_use",
+        False,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let g: Fn(let i64) -> i64 = fn [let v](let i: i64) -> i64 {
+    let n: i64 = std.str_slices.char_count(let v)
+    ret n
+}
+let r: i64 = apply(let g, let 1)
+t = "bye"
+say(cap io, let r)
+std.io.print(cap io, let t)""",
+    ),
+    (
+        "closure_stowed_after_last_use",
+        False,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let g: Fn(let i64) -> i64 = fn [let v](let i: i64) -> i64 {
+    let n: i64 = std.str_slices.char_count(let v)
+    ret n
+}
+let z: Fn(let i64) -> i64 = fn [](let i: i64) -> i64 { ret i }
+var b: Slot = Slot { value: z }
+stow(let g, inout b)
+let k: Fn(let i64) -> i64 = b.value
+let r: i64 = k(let 1)
+say(cap io, let r)
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
+    (
+        "closure_stowed_while_in_use",
+        True,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let g: Fn(let i64) -> i64 = fn [let v](let i: i64) -> i64 {
+    let n: i64 = std.str_slices.char_count(let v)
+    ret n
+}
+let z: Fn(let i64) -> i64 = fn [](let i: i64) -> i64 { ret i }
+var b: Slot = Slot { value: z }
+stow(let g, inout b)
+t = "bye"
+let k: Fn(let i64) -> i64 = b.value
+let r: i64 = k(let 1)
+say(cap io, let r)""",
+    ),
     (
         "closure_tuple_item_while_in_use",
         True,
@@ -2113,6 +2192,36 @@ match r {
     Err { error: e } => { jump k() }
 }""",
     ),
+    # A closure passed on beside one that captures by reference: the callee may store it in the
+    # captured variable, which E402 does not follow, so the function keeps the strict rule
+    # (`Call.followsClos`, #3562). `yan check` accepts this one too, and its run reads the new
+    # source through the stored closure.
+    (
+        "closure_stowed_through_ref_capture",
+        """\
+fn pass_on(inout h: Fn(let Fn(let i64) -> i64) -> Unit, let g: Fn(let i64) -> i64) -> Unit {
+    h(let g)
+    ret ()
+}
+""",
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let g: Fn(let i64) -> i64 = fn [let v](let i: i64) -> i64 {
+    let n: i64 = std.str_slices.char_count(let v)
+    ret n
+}
+let z: Fn(let i64) -> i64 = fn [](let i: i64) -> i64 { ret i }
+var b: Slot = Slot { value: z }
+var h: Fn(let Fn(let i64) -> i64) -> Unit = fn [inout b](let k: Fn(let i64) -> i64) -> Unit {
+    b.value = k
+    ret ()
+}
+pass_on(inout h, let g)
+t = "bye"
+let k: Fn(let i64) -> i64 = b.value
+let r: i64 = k(let 1)
+say(cap io, let r)""",
+    ),
     (
         "jump_arg_source_written_in_body",
         "",
@@ -2273,7 +2382,9 @@ def clean_check(d: Path, yancore: str) -> int:
     is a view variable (`Fn.viewParam`, #3134). A `let` of a name bound in a block that has
     ended, a `par` branch that jumps out included, makes a variable of a new name (`renameBinds`,
     #3134). An assignment to a part of a record gives the whole the part's loan, which E402
-    follows, so it copies nothing the strict rule must cover (#3562)."""
+    follows, so it copies nothing the strict rule must cover (#3562), and so does a closure passed
+    on to a function of the module, whose captures E402 carries to the call's result and `inout`
+    arguments (#3562)."""
     want = [(d / f"borrow_{name}.yir", 0) for name, bad, body in BORROW if not bad]
     want += [(probe(d, name, body, fns), 1) for name, fns, body in NOT_CLEAN]
     want += [(probe(d, name, body, fns), 0) for name, fns, body in CLEAN]
@@ -2282,6 +2393,8 @@ def clean_check(d: Path, yancore: str) -> int:
     want.append((d / "borrow_arm_binder_read_after_write.yir", 1))
     want.append((d / "borrow_tuple_item_read_after_write.yir", 1))
     want.append((d / "borrow_part_assign_in_use.yir", 1))
+    want.append((d / "borrow_closure_kept_while_in_use.yir", 1))
+    want.append((d / "borrow_closure_stowed_while_in_use.yir", 1))
     want.append((d / "borrow_if_copy_then_repoint_old_source_written.yir", 1))
     wrong = 0
     for f, rc in want:
