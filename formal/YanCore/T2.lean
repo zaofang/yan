@@ -6256,7 +6256,7 @@ theorem sim_callFn_clos (h1 : evalArgs p c.args st = .ok vs s) (hv : c.viaVar = 
     obtain ⟨hs, hnb⟩ := clos_sim hp h hc hv hk hq (fun _ hw => hw) hx hcl hl hr (g := g)
       (VStep.trans (VStep.of_eq (G := G) (G' := capAlloc f cv (ptrsAt G (ρ c.callee)) G) rfl (Nat.le_succ _))
         (views_invokeLoop h4 hp (hp.fns _ _ hf)).1)
-    have h5 := Ref.CallFn.clos (c := Call.ren p ρ c) e2 hv (by rw [Call.ren_via hv, closAt_ren h]; exact h2)
+    have h5 := Ref.CallFn.clos_clean (hp.fns _ _ hf) (c := Call.ren p ρ c) e2 hv (by rw [Call.ren_via hv, closAt_ren h]; exact h2)
       ((closFn_ren (p := p) (ρ := ρ) c.args).trans h3)
       (by rw [show (Call.ren p ρ c).args = c.args.map (Arg.ren p ρ) from rfl,
         viaTargets_ren (Call.clean_via hc hv).1, Call.ren_via hv, rn_of hx]; exact h4)
@@ -8389,7 +8389,7 @@ theorem sim_afterBody_become (h1 : p.fns[g]? = some g') (_ : YanCore.InvokeLoop 
       ⟨hc', hv, hnd, hne, fun k hk => (hr.inv.vclean k hk).mono (Nat.le_succ _), hV.tnone⟩ hF.clean
       (hF.pclean.mono (Nat.le_succ _)) (EntOk.none hF.pclean) (VEntOk.none hr.inv.vclean) ho
       (TgtFree.of_conv (hp.fns g g' h1) hc' (hmv.tgts hconv.length)) (EntMv.none hF.pclean)
-    exact ⟨r', .become h1 h2, hcr.lift hF.step (hF.noEnt hf hK), hrs.mono (Nat.le_of_lt hF.next),
+    exact ⟨r', AfterBody.become_clean hf h1 h2, hcr.lift hF.step (hF.noEnt hf hK), hrs.mono (Nat.le_of_lt hF.next),
       CopyOuts.noView fun q hq => Fn.clean_viewIn hf hq⟩
 
 theorem sim_afterBody_becomeUnknown (h1 : p.fns[g]? = none) :

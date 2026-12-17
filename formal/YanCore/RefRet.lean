@@ -391,7 +391,9 @@ theorem nr_body (_ : TgtFree p f tgt) (_ : CheckAll p (enter f tgt args st) rs (
     (ih : NAfter p tgt f ρ r.sig r.st r') : NInvoke p tgt f args st r' := ih
 
 theorem nr_become (_ : p.fns[g]? = some g') (_ : InvokeLoop p tgt g' gargs st r)
-    (ih : NInvoke p tgt g' gargs st r) : NAfter p tgt f ρ (some (.become g gargs)) st r := ih
+    (ih : NInvoke p tgt g' gargs st r) :
+    NAfter p tgt f ρ (some (.become g gargs)) st (passEnd (becomeCopies p f ρ g' st.next) r) := by
+  unfold passEnd; split <;> first | rfl | exact ih
 
 theorem nr_becomeUnknown (_ : p.fns[g]? = none) :
     NAfter p tgt f ρ (some (.become g gargs)) st (.err (.unsupported w) st) := rfl
@@ -453,7 +455,8 @@ theorem closEnd_noRet {r : Res Value} (h : NoRet r) : NoRet (closEnd x g tc r) :
 theorem nr_callFn_clos (_ : evalArgs p c.args st = .ok vs s) (_ : c.viaVar = true)
     (_ : closAt s c.callee = some (g, cv)) (_ : closFn p g cv.length c.args = some f)
     (_ : InvokeLoop p tgt f (cv ++ vs) G r)
-    (ih : NInvoke p tgt f (cv ++ vs) G r) : NCall p st c (closEnd c.callee g tc r) := closEnd_noRet ih
+    (ih : NInvoke p tgt f (cv ++ vs) G r) : NCall p st c (copyEnd [] cs (closEnd c.callee g tc r)) :=
+  (closEnd_noRet ih).copyOut [] cs
 
 theorem nr_evalRhs_call (_ : CallFn p st c r) (ih : NCall p st c r) : NRhs p st (.call c) r := ih
 
