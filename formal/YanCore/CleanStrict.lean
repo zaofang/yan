@@ -36,6 +36,9 @@ mutual
 theorem loopOk_of_nil (h : Block.vlets p b = []) : Block.loopOk p b = true := by
   simp [Block.loopOk, Block.jpsKeep, h, vkeys, vsrcs]
 
+theorem loopOkL_of_nil (h : Block.vlets p b = []) : Block.loopOkL p l b = true := by
+  simp [Block.loopOkL, loopOk_of_nil h, Block.jpsKeep, h, vkeys]
+
 theorem stmt_clean_of_strict : ∀ s : Stmt, Stmt.cleanStrict p io s = true → Stmt.clean p io s = true
   | .let_ .., h | .assign .., h | .assert _, h | .rhs _, h | .become _, h => by
     simpa only [Stmt.cleanStrict, Stmt.clean] using h
@@ -47,7 +50,7 @@ theorem stmt_clean_of_strict : ∀ s : Stmt, Stmt.cleanStrict p io s = true → 
     simp only [Stmt.cleanStrict, Stmt.clean] at h ⊢; exact arms_clean_of_strict a arms h
   | .loop l b, h => by
     simp only [Stmt.cleanStrict, Stmt.clean, Bool.and_eq_true, List.isEmpty_iff] at h ⊢
-    exact ⟨block_clean_of_strict b h.1, loopOk_of_nil h.2⟩
+    exact ⟨block_clean_of_strict b h.1, loopOkL_of_nil h.2⟩
   | .jp k ps b, h => by
     simp only [Stmt.cleanStrict, Stmt.clean, Bool.and_eq_true] at h ⊢
     exact ⟨⟨h.1.1, block_clean_of_strict b h.1.2⟩, h.2⟩

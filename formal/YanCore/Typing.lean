@@ -66,7 +66,8 @@ T2 covers the modules `Module.clean` also passes, which restricts further:
   block, `Fn.cleanStrict` (#3133). Every
   module `Module.cleanStrict` passes passes this one (`Module.clean_of_strict`). A loop body runs
   again with the views it made: one it binds loses its entry at the back edge (#3035), and it
-  re-points any other only where it keeps the source (`Block.loopOk`);
+  re-points any other only where it keeps the source (`Block.loopOk`); a body that runs once
+  (`Block.once`) never reaches the back edge and needs neither (`Block.loopOkL`, #3134);
 - views passed in a call (4.5): a function keeps (`Fn.keeps`) each `let` parameter of type
   `StrView`, and each `let` parameter of type `Str` its `from` clause names, so a view a direct
   call passes it stays in sync with its source while the callee runs (`Fn.borrows`,
@@ -1410,6 +1411,12 @@ def Block.loopOk (p : Prog) (b : Block) : Bool :=
     ((vkeys (Block.vlets p b)).all (· ∈ Block.locals b) ||
       (vsrcs (Block.vlets p b)).all fun y => Block.noWrite y b && Block.noMove y b)
 
+/-- The body `b` of the loop labelled `l` checks as `Block.loopOk`, unless it runs once
+(`Block.once`): it then never reaches the back edge, and only its join points write none of its
+views (#3134). -/
+def Block.loopOkL (p : Prog) (l : String) (b : Block) : Bool :=
+  Block.jpsKeep p b && (Block.once l b || Block.loopOk p b)
+
 /-- A view a `par` branch makes is not written by a later branch but by a re-point
 (`Stmt.noWriteK`), and the branch's join points write none of its views (#3701 item 2). -/
 def Stmt.parKeys (p : Prog) : List Block → Bool
@@ -1478,7 +1485,7 @@ def Stmt.clean (p : Prog) (io : List (Option String)) : Stmt → Bool
   | .assert r | .rhs r => r.clean p
   | .if_ _ t e => Block.clean p io t && Block.clean p io e && Block.jpsKeep p t && Block.jpsKeep p e
   | .match_ a arms => Stmt.cleanArms p io a arms
-  | .loop _ b => Block.clean p io b && Block.loopOk p b
+  | .loop l b => Block.clean p io b && Block.loopOkL p l b
   | .jp _ ps b => ps.all (fun q => !p.nul q.1) && Block.clean p io b && (Block.vlets p b).isEmpty
   | .become c => !c.viaVar && c.clean p && c.args.all (Arg.clean p) && c.args.map Arg.inoutVar? == io
   | .par bs => Stmt.cleanBranches p io bs && Stmt.parKeys p bs

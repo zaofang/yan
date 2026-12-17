@@ -82,7 +82,7 @@ def BStmt (p : Prog) (G : St) (s' : Stmt) (r' : Res Unit) : Prop :=
 def BLoop (p : Prog) (G : St) (l : String) (body' : Block) (r' : Res Unit) : Prop :=
   ∀ ρ st body io later, body' = Block.ren p ρ body → Good p → Rel p (· ∈ Block.names body ++ later) ρ st G → Kept p ρ G (fun x => Block.noWriteK p x body) →
     VKept p ρ G (QLive (Block.names body ++ later) fun y => Block.noWrite y body && Block.noMove y body) →
-    Block.clean p io body = true → Block.loopOk p body = true →
+    Block.clean p io body = true → Block.loopOkL p l body = true →
     Block.vsrcOk p (Block.loopNames body ++ later) (blockJps body) body = true →
     ∃ r, YanCore.LoopIter p st l body r ∧ Sim p (· ∈ later) ρ G r r' ∧ BecOk p io (Bec (Block.noWrite · body)) r
 
@@ -982,7 +982,8 @@ theorem back_loopIter_again (h1r : ExecBlock p G body r1) (h2 : loopStep l r1 = 
   obtain ⟨t, e, hr, hm⟩ := hl.okInv'
   have hG : r1.st = s := by rw [← loopStep_st_eq l r1, h2]; rfl
   obtain ⟨r', h3, hs, hb⟩ := ih2 ρ t body0 io later rfl hp (hr.loopDrop hk h.inv (hG ▸ (views_execBlock h1r hp).all (vmade_srcs_block _)))
-    (hk.loopIter hp hm h.inv h1r hG hc hv) (hq.loopIter hp hk h.inv h1r hG hc hv) hc hv hsv
+    (hk.loopIter hp hm h.inv h1r hG hc (loopOkL_again hv h1r h2))
+    (hq.loopIter hp hk h.inv h1r hG hc (loopOkL_again hv h1r h2)) hc hv hsv
   exact ⟨r', .again h1 e h3, hs.mono hm.drop, hb⟩
 
 theorem back_loopIter_exit (_ : ExecBlock p G body r1) (h2 : loopStep l r1 = .ok false s)

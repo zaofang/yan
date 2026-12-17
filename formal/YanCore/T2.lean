@@ -5131,7 +5131,7 @@ def MStmt (p : Prog) (st : St) (s : Stmt) (r : Res Unit) : Prop :=
 def MLoop (p : Prog) (st : St) (l : String) (body : Block) (r : Res Unit) : Prop :=
   ∀ ρ G io later, Good p → Rel p (· ∈ Block.names body ++ later) ρ st G → Kept p ρ G (fun x => Block.noWriteK p x body) →
     VKept p ρ G (QLive (Block.names body ++ later) fun y => Block.noWrite y body && Block.noMove y body) →
-    Block.clean p io body = true → Block.loopOk p body = true →
+    Block.clean p io body = true → Block.loopOkL p l body = true →
     Block.vsrcOk p (Block.loopNames body ++ later) (blockJps body) body = true →
     ∃ r', Ref.LoopIter p G l (Block.ren p ρ body) r' ∧ Sim p (· ∈ later) ρ G r r' ∧ BecOk p io (Bec (Block.noWrite · body)) r
 
@@ -8424,8 +8424,16 @@ theorem sim_execStmt_simple (hc : s.compound = false) : MStmt p st s (simpleStmt
 theorem BecOk.cast {α β} {e : Sig} {s : St} (h : BecOk p io K (.err e s : Res α)) :
     BecOk p io K (.err e s : Res β) := fun g gargs t e' => h g gargs t (by cases e'; rfl)
 
-theorem loopOk_jpsKeep (h : Block.loopOk p b = true) : Block.jpsKeep p b = true := by
-  simp only [Block.loopOk, Bool.and_eq_true] at h; exact h.1.1
+theorem loopOk_jpsKeep (h : Block.loopOkL p l b = true) : Block.jpsKeep p b = true := by
+  simp only [Block.loopOkL, Bool.and_eq_true] at h; exact h.1
+
+/-- A body that reaches the back edge does not run once (`Block.once`), so it checks as
+`Block.loopOk`. -/
+theorem loopOkL_again (hv : Block.loopOkL p l b = true) (hb : Ref.ExecBlock p G (Block.ren p ρ b) r1)
+    (h : loopStep l r1 = .ok true s) : Block.loopOk p b = true := by
+  cases ho : Block.once l b
+  · simp only [Block.loopOkL, ho, Bool.false_or, Bool.and_eq_true] at hv; exact hv.2
+  · exact (Ref.once_again hb (by rw [Ref.once_ren]; exact ho) h).elim
 
 theorem loopOk_keys (h : Block.loopOk p b = true) :
     ∀ w ∈ vkeys (Block.vlets p b), (decide (w ∈ Block.locals b) || Block.noWriteK p w b) = true := by
@@ -8608,7 +8616,8 @@ theorem sim_loopIter_again (_ : YanCore.ExecBlock p st body r1) (h2 : loopStep l
   obtain ⟨t, e, hr, hm⟩ := hl.okInv
   have hG : r1'.st = t := by rw [← loopStep_st_eq l r1', e]; rfl
   obtain ⟨r', h3, hs, hb⟩ := ih2 ρ _ io later hp (hr.loopDrop hk h.inv (hG ▸ (views_execBlock h1 hp).all (vmade_srcs_block _)))
-    (hk.loopIter hp hm h.inv h1 hG hc hv) (hq.loopIter hp hk h.inv h1 hG hc hv) hc hv hsv
+    (hk.loopIter hp hm h.inv h1 hG hc (loopOkL_again hv h1 e)) (hq.loopIter hp hk h.inv h1 hG hc (loopOkL_again hv h1 e))
+    hc hv hsv
   exact ⟨r', .again h1 e h3, hs.mono hm.drop, hb⟩
 
 theorem sim_loopIter_exit (_ : YanCore.ExecBlock p st body r1) (h2 : loopStep l r1 = .ok false s)
