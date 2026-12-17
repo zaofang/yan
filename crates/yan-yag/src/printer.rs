@@ -602,6 +602,39 @@ impl Printer {
         }
     }
 
+    /// A class's fields, each with the comments the author wrote above and after it, so a `#:`
+    /// field doc stays on its field. Fields are matched to the body's lines at the body's
+    /// indentation; when the counts differ the comments go where they did before.
+    fn fields(&mut self, it: &Item, c: &Record) {
+        let body = self
+            .trivia
+            .starts(it.span.line, self.next_item.saturating_sub(1));
+        let col = body.iter().find(|s| s.1 > 1).map(|s| s.1);
+        let lines: Vec<u32> = (body.iter())
+            .filter(|s| Some(s.1) == col)
+            .map(|s| s.0)
+            .skip(usize::from(c.doc.is_some()))
+            .collect();
+        if lines.len() != c.fields.len() {
+            for f in &c.fields {
+                self.line(1, &field(f));
+            }
+            return;
+        }
+        let mut prev = it.span.line;
+        for (f, &at) in c.fields.iter().zip(&lines) {
+            let (lead, blank) = self.trivia.leading(Some(prev), at);
+            self.comments(1, &lead, blank);
+            self.pending = self.trivia.trailing(at);
+            self.line(1, &field(f));
+            prev = at;
+        }
+        if let (Some(col), Some(_)) = (col, lines.last()) {
+            let dangling = self.trivia.dangling(prev, col);
+            self.comments(1, &dangling, false);
+        }
+    }
+
     /// A comment or source text kept as written.
     fn raw(&mut self, depth: usize, s: &str) {
         self.out.push_str(&"    ".repeat(depth));
@@ -644,9 +677,7 @@ impl Printer {
                 if c.fields.is_empty() {
                     self.line(1, "pass");
                 }
-                for f in &c.fields {
-                    self.line(1, &field(f));
-                }
+                self.fields(it, c);
             }
             ItemKind::Type(t) => {
                 if let TypeRhs::Sum(vs) = &t.rhs {
