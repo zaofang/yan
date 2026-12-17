@@ -2119,6 +2119,24 @@ class Gen:
         o = self.rng.choice(OPS)
         return f"{o}(let {self.atom(ints)}, let {self.atom(ints)})"
 
+    def div(self, ind: str, ints: list[str]) -> list[str]:
+        """`int / int` (R1395): a zero divisor gives +inf, -inf or NaN. Three tests tell finite,
+        +inf, -inf and NaN apart: NaN is not equal to itself, a finite value times 0 is."""
+        f, n, z, e, s = (self.fresh(p) for p in ("f", "n", "z", "e", "s"))
+        b = "0" if self.rng.random() < 0.4 else self.atom(ints)
+        out = [f"{ind}let {f}: f64 = div_i64(let {self.atom(ints)}, let {b})"]
+        for c, rhs in (
+            (n, f"eq_f64(let {f}, let {f})"),
+            (z, f"mul_f64(let {f}, let 0.0)"),
+            (e, f"eq_f64(let {z}, let {z})"),
+            (s, f"lt_f64(let {f}, let 0.0)"),
+        ):
+            ty = "f64" if c == z else "bool"
+            out.append(f"{ind}let {c}: {ty} = {rhs}")
+            if ty == "bool":
+                out += [f"{ind}if {c} {{", self.mark(ind + "    "), f"{ind}}}"]
+        return out
+
     def mark(self, ind: str) -> str:
         return f'{ind}std.io.print(cap io, let "{self.fresh("m")}")'
 
@@ -2151,11 +2169,14 @@ class Gen:
                 "emit",
                 "assert",
                 "view",
+                "div",
             ]
         )
         sub = ind + "    "
         if depth <= 0 and k in ("if", "match", "intmatch", "loop", "par", "jp"):
             k = "let"
+        if k == "div":
+            return self.div(ind, ints)
         if k == "let":
             x, e = self.fresh("x"), self.op(ints)
             ints.append(x)
