@@ -185,6 +185,11 @@ theorem NoRet.copyOut {r : Res Value} (h : NoRet r) (srcs : List String) (cs : L
     NoRet (copyEnd srcs cs r) := by
   unfold copyEnd; split <;> first | rfl | exact h
 
+/-- The copies a call through a closure makes keep a result that is no `ret` (`copyBackEnd`). -/
+theorem NoRet.copyBack {r : Res Value} (h : NoRet r) (cs : List (String × String)) :
+    NoRet (copyBackEnd cs r) := by
+  unfold copyBackEnd; split <;> first | rfl | exact h
+
 theorem NoRet.err {r : Res α} (h : NoRet r) (hr : r = .err (.ret v) t) : False := by
   subst hr; cases h
 
@@ -392,7 +397,7 @@ theorem nr_body (_ : TgtFree p f tgt) (_ : CheckAll p (enter f tgt args st) rs (
 
 theorem nr_become (_ : p.fns[g]? = some g') (_ : InvokeLoop p tgt g' gargs st r)
     (ih : NInvoke p tgt g' gargs st r) :
-    NAfter p tgt f ρ (some (.become g gargs)) st (passEnd (becomeCopies p f ρ g' st.next) r) := by
+    NAfter p tgt f ρ (some (.become g gargs)) st (passEnd (becomeCopies f tgt ρ g' st.next) r) := by
   unfold passEnd; split <;> first | rfl | exact ih
 
 theorem nr_becomeUnknown (_ : p.fns[g]? = none) :
@@ -455,8 +460,8 @@ theorem closEnd_noRet {r : Res Value} (h : NoRet r) : NoRet (closEnd x g tc r) :
 theorem nr_callFn_clos (_ : evalArgs p c.args st = .ok vs s) (_ : c.viaVar = true)
     (_ : closAt s c.callee = some (g, cv)) (_ : closFn p g cv.length c.args = some f)
     (_ : InvokeLoop p tgt f (cv ++ vs) G r)
-    (ih : NInvoke p tgt f (cv ++ vs) G r) : NCall p st c (copyEnd [] cs (closEnd c.callee g tc r)) :=
-  (closEnd_noRet ih).copyOut [] cs
+    (ih : NInvoke p tgt f (cv ++ vs) G r) : NCall p st c (closEnd c.callee g tc (copyBackEnd cs r)) :=
+  closEnd_noRet (ih.copyBack cs)
 
 theorem nr_evalRhs_call (_ : CallFn p st c r) (ih : NCall p st c r) : NRhs p st (.call c) r := ih
 
