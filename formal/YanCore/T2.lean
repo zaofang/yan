@@ -4896,7 +4896,8 @@ def MAfter (p : Prog) (saved : Env) (f : Fn) (sig : Option Sig) (st : St)
 def MCheck (p : Prog) (st : St) (rs : List Rhs) (r : Res Unit) : Prop :=
   ∀ ρ G later, Good p → Rel p (· ∈ rs.flatMap Rhs.names ++ later) ρ st G →
     Kept p ρ G (fun x => rs.all (Rhs.noWrite x)) →
-    VKept p ρ G (QLive (rs.flatMap Rhs.names ++ later) fun y => rs.all (Rhs.noWrite y)) → rs.all (Rhs.clean p) = true →
+    VKept p ρ G (QLive (rs.flatMap Rhs.names ++ later) fun y => rs.all (Rhs.noWrite y)) →
+    rs.all (fun r => r.clean p && Rhs.noCopy p r) = true →
     ∃ r', Ref.CheckAll p G (rs.map (Rhs.ren p ρ)) r' ∧ Sim p (· ∈ later) ρ G r r'
 
 def MCall (p : Prog) (st : St) (c : Call) (r : Res Value) : Prop :=
@@ -5018,7 +5019,7 @@ theorem sim_checkAll_err (_ : YanCore.EvalRhs p st r (.err e s)) (ih : MRhs p st
     MCheck p st (r :: rs) (.err e s) := fun ρ G later hp h hk hq hc => by
   simp only [List.all_cons, Bool.and_eq_true] at hc
   obtain ⟨r', h1, hs, -⟩ := ih ρ G (rs.flatMap Rhs.names ++ later) hp (h.mono msub)
-    (hk.head.imp fun _ hx => by simp [Rhs.noWriteC, hx]) hq.head hc.1
+    (hk.head.imp fun _ hx => by simp [Rhs.noWriteC, hx]) hq.head hc.1.1
   cases r' with
   | ok => exact hs.1.elim
   | err => exact ⟨_, .err h1, hs.monoL msub⟩
@@ -5027,7 +5028,7 @@ theorem sim_checkAll_notBool (_ : YanCore.EvalRhs p st r (.ok v s)) (h2 : asBool
     (ih : MRhs p st r (.ok v s)) : MCheck p st (r :: rs) (.err e s') := fun ρ G later hp h hk hq hc => by
   simp only [List.all_cons, Bool.and_eq_true] at hc
   obtain ⟨r', h1, hs, -⟩ := ih ρ G (rs.flatMap Rhs.names ++ later) hp (h.mono msub)
-    (hk.head.imp fun _ hx => by simp [Rhs.noWriteC, hx]) hq.head hc.1
+    (hk.head.imp fun _ hx => by simp [Rhs.noWriteC, hx]) hq.head hc.1.1
   cases r' with
   | err => exact hs.1.elim
   | ok v' t =>
@@ -5041,7 +5042,7 @@ theorem sim_checkAll_false (_ : YanCore.EvalRhs p st r (.ok v s)) (h2 : asBool v
     (ih : MRhs p st r (.ok v s)) : MCheck p st (r :: rs) (.err (.panic "contract") s') := fun ρ G later hp h hk hq hc => by
   simp only [List.all_cons, Bool.and_eq_true] at hc
   obtain ⟨r', h1, hs, -⟩ := ih ρ G (rs.flatMap Rhs.names ++ later) hp (h.mono msub)
-    (hk.head.imp fun _ hx => by simp [Rhs.noWriteC, hx]) hq.head hc.1
+    (hk.head.imp fun _ hx => by simp [Rhs.noWriteC, hx]) hq.head hc.1.1
   cases r' with
   | err => exact hs.1.elim
   | ok v' t =>
@@ -5056,15 +5057,15 @@ theorem sim_checkAll_true (_ : YanCore.EvalRhs p st r (.ok v s)) (h2 : asBool v 
     MCheck p st (r :: rs) r' := fun ρ G later hp h hk hq hc => by
   simp only [List.all_cons, Bool.and_eq_true] at hc
   obtain ⟨r1, h1, hs, -⟩ := ih1 ρ G (rs.flatMap Rhs.names ++ later) hp (h.mono msub)
-    (hk.head.imp fun _ hx => by simp [Rhs.noWriteC, hx]) hq.head hc.1
+    (hk.head.imp fun _ hx => by simp [Rhs.noWriteC, hx]) hq.head hc.1.1
   cases r1 with
   | err => exact hs.1.elim
   | ok v' t =>
     obtain ⟨⟨rfl, hr⟩, hm⟩ := hs
     rcases asBool_ro (st := s) (G := t) v with ⟨b, e1, e2⟩ | ⟨w, w', e1, e2⟩ <;> rw [e1] at h2
     · cases h2
-      obtain ⟨r2, h3, hs2⟩ := ih2 ρ t later hp hr (hk.tail.call (hm trivial) h.inv (views_evalRhs_vcall hp h1))
-        (hq.tail.call h.inv (views_evalRhs_vcall hp h1)) hc.2
+      have hv := views_evalRhs_noCopy hp hc.1.2 h1
+      obtain ⟨r2, h3, hs2⟩ := ih2 ρ t later hp hr (hk.tail.call (hm trivial) h.inv hv) (hq.tail.call h.inv hv) hc.2
       exact ⟨_, .true_ h1 e2 h3, hs2.mono (hm trivial)⟩
     · cases h2
 
@@ -8166,7 +8167,8 @@ theorem sim_execPar_ok (_ : YanCore.ExecBlock p st b (.ok () s)) (_ : YanCore.Ex
 /-! ## Function bodies -/
 
 theorem fnClean_parts {f : Fn} (hf : f.clean p = true) :
-    f.requires.all (Rhs.clean p) = true ∧ f.ensures.all (Rhs.clean p) = true ∧
+    f.requires.all (fun r => r.clean p && Rhs.noCopy p r) = true ∧
+      f.ensures.all (fun r => r.clean p && Rhs.noCopy p r) = true ∧
       Block.clean p f.inouts f.body = true := by
   simp only [Fn.clean, Bool.and_eq_true] at hf
   exact ⟨hf.1.1.1.1.2, hf.1.1.1.2, hf.1.1.2⟩
@@ -8356,7 +8358,7 @@ theorem sim_invokeLoop_body (_ : YanCore.CheckAll p (frame f args st) f.requires
   obtain ⟨r1, h1, hs1⟩ := ih1 _ _ (Block.names f.body ++ f.ensNames) hp (hr.mono fun _ _ => trivial)
     (hK.imp fun x hx => Fn.keepsV_req hx) (VKept.enter ht hve) hreq
   obtain ⟨t, rfl, hrt, hmt⟩ := hs1.okInv
-  have hv1 : VCall (enter f tgt args G) t := views_checkAll_vcall hp h1
+  have hv1 : VCall (enter f tgt args G) t := views_checkAll_vcall hp (Fn.clean_req hf) h1
   obtain ⟨rb, h2, hsb, hbec⟩ := ih2 _ _ _ f.ensNames hp hrt ((hK.imp fun x hx => Fn.keepsV_body hx).call hmt hr.inv hv1)
     ((VKept.enter ht hve).call hr.inv hv1) hbody (Fn.clean_views hf).2.2.1 (Fn.clean_vsrc hf)
   have hv2 : FStep ((Block.vlets p f.body).map (rn2 p (frameRen f tgt G.next))) t rb.st := by

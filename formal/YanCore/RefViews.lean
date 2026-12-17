@@ -1450,8 +1450,8 @@ theorem FStep.nil (h : FStep [] G G') : VCall G G' := h.1.mono fun _ e => by sim
 
 def AInvoke (p : Prog) (_ : List (Option String)) (f : Fn) (_ : List Value) (G : St) (r : Res Value) : Prop :=
   Good p → f.clean p = true → VCall G r.st ∧ G.next < r.st.next
-def AAfter (p : Prog) (_ : List (Option String)) (_ : Fn) (_ : String → String) (_ : Option Sig) (G : St)
-    (r : Res Value) : Prop := Good p → VCall G r.st
+def AAfter (p : Prog) (_ : List (Option String)) (f : Fn) (_ : String → String) (_ : Option Sig) (G : St)
+    (r : Res Value) : Prop := Good p → f.clean p = true → VCall G r.st
 def ACheck (p : Prog) (G : St) (rs : List Rhs) (r : Res Unit) : Prop :=
   Good p → FStep (rs.flatMap (Rhs.copyPairs p)) G r.st
 def ACall (p : Prog) (G : St) (c : Call) (r : Res Value) : Prop := Good p → FStep (Rhs.copyPairs p (.call c)) G r.st
@@ -1459,9 +1459,75 @@ def ARhs (p : Prog) (G : St) (rhs : Rhs) (r : Res Value) : Prop := Good p → FS
 
 theorem FStep.vcall (h : FStep L G G') (hl : L = []) : VCall G G' := by subst hl; exact h.nil
 
-/-- A contract re-points no view: it passes nothing by copy. -/
-theorem contracts_nocopy (hp : Good p) (rs : List Rhs) : rs.flatMap (Rhs.copyPairs p) = [] := by
-  simp [copyPairs_good hp]
+theorem noCopy_call {c : Call} (h : Rhs.noCopy p (.call c) = true) : Rhs.copyPairs p (.call c) = [] := by
+  simp only [Rhs.noCopy, Bool.or_eq_true] at h
+  simp only [Rhs.copyPairs]
+  cases hv : c.viaVar
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    rw [hv] at h
+    cases hf : p.fns[c.callee]? with
+    | none => rfl
+    | some f =>
+      rw [hf] at h
+      have hk : c.copyKeys p f = [] := by
+        unfold Call.copyKeys
+        refine List.filterMap_eq_nil_iff.2 fun ⟨q, a⟩ hm => ?_
+        have := List.all_eq_true.1 (h.resolve_left (by simp)) _ hm
+        rcases a with ⟨k, b⟩ | _ | _ <;> try rfl
+        cases k <;> cases b <;> try rfl
+        simp only [Arg.inoutVar?, Option.isNone_some, Bool.or_false, Bool.not_eq_true'] at this
+        simp [this]
+      simp [hk]
+  · rfl
+
+/-- A right-hand side that passes nothing `inout` to a parameter that may hold a view copies
+nothing. -/
+theorem noCopy_pairs {r : Rhs} (h : Rhs.noCopy p r = true) : Rhs.copyPairs p r = [] := by
+  cases r with
+  | call c => exact noCopy_call h
+  | prop c => exact noCopy_call (c := c) h
+  | try_ c => exact noCopy_call (c := c) h
+  | _ => rfl
+
+theorem inoutVar_isNone_ren (a : Arg) : (Arg.ren p ρ a).inoutVar?.isNone = a.inoutVar?.isNone := by
+  rcases a with ⟨k, b⟩ | _ | _ <;> try rfl
+  cases k <;> cases b <;> rfl
+
+theorem noCopy_ren_call (c : Call) : Rhs.noCopy p (.call (Call.ren p ρ c)) = Rhs.noCopy p (.call c) := by
+  simp only [Rhs.noCopy]
+  cases hv : c.viaVar
+  · have hc : (Call.ren p ρ c).callee = c.callee := by simp [Call.ren, hv]
+    have hv' : (Call.ren p ρ c).viaVar = false := by simp [Call.ren, hv]
+    rw [hv', hc]
+    cases p.fns[c.callee]? with
+    | none => rfl
+    | some f =>
+      simp only [Bool.false_or, Call.ren, List.zip_map_right, List.all_map, Function.comp_def, Prod.map_fst,
+        Prod.map_snd, id, inoutVar_isNone_ren]
+  · have hv' : (Call.ren p ρ c).viaVar = true := by simp [Call.ren, hv]
+    rw [hv']; rfl
+
+theorem noCopy_ren (r : Rhs) : Rhs.noCopy p (Rhs.ren p ρ r) = Rhs.noCopy p r := by
+  cases r with
+  | call c => exact noCopy_ren_call c
+  | prop c => exact noCopy_ren_call (p := p) (ρ := ρ) c
+  | try_ c => exact noCopy_ren_call (p := p) (ρ := ρ) c
+  | _ => rfl
+
+/-- Contracts that pass nothing by copy re-point no view, renamed or not. -/
+theorem contracts_nocopyR {rs : List Rhs} (h : ∀ r ∈ rs, Rhs.noCopy p r = true) :
+    (rs.map (Rhs.ren p ρ)).flatMap (Rhs.copyPairs p) = [] := by
+  simp only [List.flatMap_eq_nil_iff, List.mem_map]
+  rintro _ ⟨r, hr, rfl⟩
+  exact noCopy_pairs (by rw [noCopy_ren]; exact h r hr)
+
+theorem Fn.clean_req {f : Fn} (hf : f.clean p = true) : ∀ r ∈ f.requires, Rhs.noCopy p r = true := by
+  simp only [Fn.clean, Bool.and_eq_true, List.all_eq_true] at hf
+  exact fun r hr => (hf.1.1.1.1.2 r hr).2
+
+theorem Fn.clean_ens {f : Fn} (hf : f.clean p = true) : ∀ r ∈ f.ensures, Rhs.noCopy p r = true := by
+  simp only [Fn.clean, Bool.and_eq_true, List.all_eq_true] at hf
+  exact fun r hr => (hf.1.1.1.2 r hr).2
 def ABlock (p : Prog) (G : St) (b : Block) (r : Res Unit) : Prop := Good p → FStep (Block.vlets p b) G r.st
 def ASeq (p : Prog) (jps : List (String × (List String × Block))) (G : St) (ss : List Stmt) (r : Res Unit) : Prop :=
   Good p → FStep (Block.vlets p ss ++ jpsVlets p jps) G r.st
@@ -1472,22 +1538,25 @@ def ALoop (p : Prog) (G : St) (_ : String) (body : Block) (r : Res Unit) : Prop 
   Good p → FStep (Block.vlets p body) G r.st
 def APar (p : Prog) (G : St) (bs : List Block) (r : Res Unit) : Prop := Good p → FStep (Stmt.vletsBranches p bs) G r.st
 
-theorem vs_requiresErr (_ : CheckAll p (enter f tgt args st) rs (.err e s))
-    (ih : ACheck p (enter f tgt args st) rs (.err e s)) : AInvoke p tgt f args st (.err e.escape s) :=
-  fun hp _ => ⟨(VStep.of_eq (G := st) (G' := enter f tgt args st) rfl (Nat.le_succ _)).trans
-    ((ih hp).vcall (contracts_nocopy hp rs)),
+theorem vs_requiresErr
+    (_ : CheckAll p (enter f tgt args st) (f.requires.map (Rhs.ren p (frameRen f tgt st.next))) (.err e s))
+    (ih : ACheck p (enter f tgt args st) (f.requires.map (Rhs.ren p (frameRen f tgt st.next))) (.err e s)) :
+    AInvoke p tgt f args st (.err e.escape s) :=
+  fun hp hf => ⟨(VStep.of_eq (G := st) (G' := enter f tgt args st) rfl (Nat.le_succ _)).trans
+    ((ih hp).vcall (contracts_nocopyR (Fn.clean_req hf))),
     Nat.lt_of_lt_of_le (Nat.lt_succ_self _) (ih hp).1.1⟩
 
-theorem vs_body (ht : TgtFree p f tgt) (_ : CheckAll p (enter f tgt args st) rs (.ok () s))
+theorem vs_body (ht : TgtFree p f tgt)
+    (_ : CheckAll p (enter f tgt args st) (f.requires.map (Rhs.ren p (frameRen f tgt st.next))) (.ok () s))
     (_ : ExecBlock p s (Block.ren p (frameRen f tgt st.next) f.body) r)
     (_ : AfterBody p tgt f (frameRen f tgt st.next) r.sig r.st r')
-    (ih1 : ACheck p (enter f tgt args st) rs (.ok () s))
+    (ih1 : ACheck p (enter f tgt args st) (f.requires.map (Rhs.ren p (frameRen f tgt st.next))) (.ok () s))
     (ih2 : ABlock p s (Block.ren p (frameRen f tgt st.next) f.body) r)
     (ih3 : AAfter p tgt f (frameRen f tgt st.next) r.sig r.st r') : AInvoke p tgt f args st r' := fun hp hf => by
-  have hc1 := (ih1 hp).vcall (contracts_nocopy hp rs)
+  have hc1 := (ih1 hp).vcall (contracts_nocopyR (Fn.clean_req hf))
   have h1 : st.next + 1 ≤ s.next := hc1.1
   have h2 := (ih2 hp).1
-  have h3 := ih3 hp
+  have h3 := ih3 hp hf
   have hlt : st.next + 1 ≤ r'.st.next := Nat.le_trans h1 (Nat.le_trans h2.1 h3.1)
   refine ⟨?_, hlt⟩
   refine ((((VStep.of_eq (G := st) (G' := enter f tgt args st) rfl (Nat.le_succ _)).trans (hc1.mono fun _ e => e.elim)).trans h2).trans
@@ -1504,19 +1573,21 @@ theorem vs_body (ht : TgtFree p f tgt) (_ : CheckAll p (enter f tgt args st) rs 
 
 theorem vs_become (h1 : p.fns[g]? = some g') (_ : InvokeLoop p tgt g' gargs st r)
     (ih : AInvoke p tgt g' gargs st r) : AAfter p tgt f ρ (some (.become g gargs)) st r :=
-  fun hp => (ih hp (hp.fns _ _ h1)).1
+  fun hp _ => (ih hp (hp.fns _ _ h1)).1
 
 theorem vs_becomeUnknown (_ : p.fns[g]? = none) :
-    AAfter p tgt f ρ (some (.become g gargs)) st (.err (.unsupported w) st) := fun _ => VStep.refl
+    AAfter p tgt f ρ (some (.become g gargs)) st (.err (.unsupported w) st) := fun _ _ => VStep.refl
 
-theorem vs_ret (_ : sig = none ∨ ∃ v, sig = some (.ret v)) (_ : CheckAll p { st with env := E } rs r)
-    (ih : ACheck p { st with env := E } rs r) :
-    AAfter p tgt f ρ sig st ((r.elim (fun e => throw e.escape) fun _ => pure (retValue sig)).setRview x) := fun hp => by
-  have h := (VStep.of_eq (G' := { st with env := E }) rfl (Nat.le_refl _)).trans ((ih hp).vcall (contracts_nocopy hp rs))
+theorem vs_ret (_ : sig = none ∨ ∃ v, sig = some (.ret v))
+    (_ : CheckAll p { st with env := E } (f.ensures.map (Rhs.ren p ρ)) r)
+    (ih : ACheck p { st with env := E } (f.ensures.map (Rhs.ren p ρ)) r) :
+    AAfter p tgt f ρ sig st ((r.elim (fun e => throw e.escape) fun _ => pure (retValue sig)).setRview x) := fun hp hf => by
+  have h := (VStep.of_eq (G' := { st with env := E }) rfl (Nat.le_refl _)).trans
+    ((ih hp).vcall (contracts_nocopyR (Fn.clean_ens hf)))
   rw [Res.setRview_st]
   cases r <;> exact h
 
-theorem vs_abort (_ : s.plain) : AAfter p tgt f ρ (some s) st (.err s.escape st) := fun _ => VStep.refl
+theorem vs_abort (_ : s.plain) : AAfter p tgt f ρ (some s) st (.err s.escape st) := fun _ _ => VStep.refl
 
 theorem vs_checkAll_nil : ACheck p st [] (.ok () st) := fun _ => FStep.refl
 
@@ -2236,12 +2307,14 @@ theorem views_execPar (h : ExecPar p st bs r) : APar p st bs r :=
     vs_execPar_nil vs_execPar_err vs_execPar_ok
     h
 
-/-- In a program whose functions pass nothing by copy, a right-hand side changes no entry of its
-caller's frames. -/
-theorem views_evalRhs_vcall (hp : Good p) (h : EvalRhs p st rhs r) : VCall st r.st :=
-  (views_evalRhs h hp).vcall (copyPairs_good hp rhs)
+/-- A right-hand side that passes nothing by copy changes no entry of its caller's frames. -/
+theorem views_evalRhs_noCopy (hp : Good p) {r : Rhs} (hn : Rhs.noCopy p r = true)
+    (h : EvalRhs p st (Rhs.ren p ρ r) r') : VCall st r'.st :=
+  (views_evalRhs h hp).vcall (noCopy_pairs (by rw [noCopy_ren]; exact hn))
 
-theorem views_checkAll_vcall (hp : Good p) (h : CheckAll p st rs r) : VCall st r.st :=
-  (views_checkAll h hp).vcall (contracts_nocopy hp rs)
+/-- Contracts that pass nothing by copy change no entry of their caller's frames. -/
+theorem views_checkAll_vcall (hp : Good p) {rs : List Rhs} (hn : ∀ r ∈ rs, Rhs.noCopy p r = true)
+    (h : CheckAll p st (rs.map (Rhs.ren p ρ)) r) : VCall st r.st :=
+  (views_checkAll h hp).vcall (contracts_nocopyR hn)
 
 end YanCore.Ref

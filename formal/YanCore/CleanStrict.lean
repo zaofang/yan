@@ -133,9 +133,33 @@ theorem arms_vsrcOk_of_strict : ∀ (a : Atom) (arms : List (Pat × Block)) {lat
       · rfl
 end
 
-theorem Fn.clean_of_strict {f : Fn} (h : f.cleanStrict p = true) : f.clean p = true := by
+/-- A program none of whose functions takes a variable `inout` that may hold a view (as the strict
+rule asks of each) has no parameter a call copies, so no contract of it copies (`Rhs.noCopy`). -/
+theorem noCopy_of_noMv (hn : ∀ (n : String) (g : Fn), p.fns[n]? = some g → ∀ q ∈ g.params, (q.conv != .inout || !p.mv q.name) = true) :
+    ∀ r : Rhs, Rhs.noCopy p r = true := by
+  have hq : ∀ (n : String) (g : Fn), p.fns[n]? = some g → ∀ q ∈ g.params, Param.viewIn p q = false := fun n g hg q hq => by
+    have h2 := hn n g hg q hq
+    unfold Param.viewIn
+    revert h2; cases q.conv <;> cases p.mv q.name <;> intro h2 <;> first | rfl | exact absurd h2 (by decide) | simp
+  intro r
+  cases r <;> simp only [Rhs.noCopy] <;> rename_i c <;>
+  · cases hg : p.fns[c.callee]? with
+    | none => simp
+    | some g =>
+      simp only [Bool.or_eq_true]
+      refine .inr (List.all_eq_true.2 fun qa hqa => ?_)
+      rw [hq _ g hg qa.1 (List.of_mem_zip hqa).1]; rfl
+
+theorem Fn.clean_of_strict {f : Fn} (h : f.cleanStrict p = true)
+    (hn : ∀ (n : String) (g : Fn), p.fns[n]? = some g → ∀ q ∈ g.params, (q.conv != .inout || !p.mv q.name) = true) :
+    f.clean p = true := by
+  have hc := noCopy_of_noMv hn
   simp only [Fn.cleanStrict, Fn.viewsCleanStrict, Bool.and_eq_true] at h
   simp only [Fn.clean, Fn.viewsClean, Bool.and_eq_true]
+  have hrq : (f.requires.all fun r => r.clean p && Rhs.noCopy p r) = true :=
+    List.all_eq_true.2 fun r hr => by rw [List.all_eq_true.1 h.1.1.1.2 r hr, hc r]; rfl
+  have hen : (f.ensures.all fun r => r.clean p && Rhs.noCopy p r) = true :=
+    List.all_eq_true.2 fun r hr => by rw [List.all_eq_true.1 h.1.1.2 r hr, hc r]; rfl
   have hio : (f.params.all fun q => (q.conv != .inout || !p.mv q.name) && (!q.viewIn p || f.keepsV p q.name)) = true :=
     List.all_eq_true.2 fun q hq => by
       have h2 := List.all_eq_true.1 h.2.2 q hq
@@ -143,13 +167,36 @@ theorem Fn.clean_of_strict {f : Fn} (h : f.cleanStrict p = true) : f.clean p = t
         unfold Param.viewIn
         revert h2; cases q.conv <;> cases p.mv q.name <;> intro h2 <;> first | rfl | exact absurd h2 (by decide) | simp
       rw [h2, hvi]; rfl
-  exact ⟨⟨⟨h.1.1, block_clean_of_strict _ h.1.2⟩, ⟨⟨⟨⟨jpsKeep_of_strict h.2.1.1.1.1, h.2.1.1.1.2⟩, h.2.1.1.2⟩, h.2.1.2⟩, hio⟩⟩,
+  exact ⟨⟨⟨⟨⟨h.1.1.1.1, hrq⟩, hen⟩, block_clean_of_strict _ h.1.2⟩, ⟨⟨⟨⟨jpsKeep_of_strict h.2.1.1.1.1, h.2.1.1.1.2⟩, h.2.1.1.2⟩, h.2.1.2⟩, hio⟩⟩,
     block_vsrcOk_of_strict _ h.1.2 (List.all_eq_true.1 h.2.1.1.1.1)⟩
+
+theorem foldl_insert_fn : ∀ (l : List Fn) (init : Std.HashMap String Fn) {n : String} {g : Fn},
+    (l.foldl (fun h f => h.insert f.name f) init)[n]? = some g → g ∈ l ∨ init[n]? = some g
+  | [], _, _, _, h => .inr h
+  | a :: l, init, n, g, h => by
+    rcases foldl_insert_fn l _ h with hb | h
+    · exact .inl (List.mem_cons_of_mem _ hb)
+    · rw [Std.HashMap.getElem?_insert] at h
+      split at h
+      · cases h; exact .inl (List.mem_cons_self ..)
+      · exact .inr h
+
+theorem ofModule_fns_mem {m : Module} {n : String} {g : Fn} (h : (Prog.ofModule m).fns[n]? = some g) :
+    ∃ g' ∈ m.fns, g' = g := by
+  rcases foldl_insert_fn m.fns {} h with hg | hg
+  · exact ⟨g, hg, rfl⟩
+  · simp at hg
 
 /-- The relaxed rule is a strict generalisation: every module the rule up to #3043 accepted is
 clean, so T2 and `t2_equiv` hold on it. -/
 theorem Module.clean_of_strict {m : Module} (h : m.cleanStrict = true) : m.clean = true := by
   simp only [Module.cleanStrict, Module.clean, List.all_eq_true, Bool.and_eq_true, Bool.or_eq_true] at h ⊢
-  exact fun f hf => ⟨Fn.clean_of_strict (h f hf), .inr (h f hf)⟩
+  have hn : ∀ (n : String) (g : Fn), (Prog.ofModule m).fns[n]? = some g → ∀ q ∈ g.params,
+      (q.conv != .inout || !(Prog.ofModule m).mv q.name) = true := fun n g hg q hq => by
+    obtain ⟨g', hg', rfl⟩ := ofModule_fns_mem hg
+    have h1 := h g' hg'
+    simp only [Fn.cleanStrict, Fn.viewsCleanStrict, Bool.and_eq_true] at h1
+    exact List.all_eq_true.1 h1.2.2 q hq
+  exact fun f hf => ⟨Fn.clean_of_strict (h f hf) hn, .inr (h f hf)⟩
 
 end YanCore.Ref
