@@ -18,6 +18,7 @@ pub mod mangle;
 pub mod object_safety;
 pub mod path;
 pub mod prelude;
+pub mod std_call;
 pub mod subst;
 pub mod target;
 pub mod trait_call;

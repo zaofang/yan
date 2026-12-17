@@ -923,11 +923,19 @@ impl Lower<'_, '_, '_> {
             let is_chan = matches!(&f.kind, j::ExprKind::Attr(..));
             if is_chan {
                 let op = ex(j::ExprKind::Try(Box::new(a.op.clone())));
+                // An arm that binds nothing drops a received value on purpose, as `_ =` does
+                // (8.1, R374): the `Option` is no discarded result (E312, #3823).
+                let discard = |op: j::Expr| match &f.kind {
+                    j::ExprKind::Attr(_, m, _) if m == "recv" => st(K::Assign {
+                        target: ex(j::ExprKind::Wild),
+                        ty: None,
+                        value: op,
+                    }),
+                    _ => st(K::Expr(op)),
+                };
                 body = match &a.pat {
                     // `is None` waits for the close, so the received value is the `None`.
-                    Some(_) if recv_kind == 3 => {
-                        std::iter::once(st(K::Expr(op))).chain(body).collect()
-                    }
+                    Some(_) if recv_kind == 3 => std::iter::once(discard(op)).chain(body).collect(),
                     Some(pat) => {
                         let mut cases = vec![j::Case {
                             pat: pat.clone(),
@@ -960,7 +968,7 @@ impl Lower<'_, '_, '_> {
                             cases,
                         })]
                     }
-                    None => std::iter::once(st(K::Expr(op))).chain(body).collect(),
+                    None => std::iter::once(discard(op)).chain(body).collect(),
                 };
             }
             ops.push(j::Block {

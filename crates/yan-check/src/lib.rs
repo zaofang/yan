@@ -2825,7 +2825,11 @@ impl<'g, 'm> Cx<'g, 'm> {
             return (Some(s.ret), None);
         }
         if name.starts_with("std.") {
-            return (None, None);
+            // A std intrinsic's result is its declaration's at the call's type arguments
+            // (R561, #3823); one Core cannot spell from it stays unknown.
+            let ret = yan_std::registry::id(&name)
+                .and_then(|id| yan_core::std_call::result(id, &c.targs));
+            return (ret.as_ref().map(value_text), None);
         }
         // A method's arguments are checked against its signature as a function's are (#2748),
         // and its result and failure are typed by it (#2757).
@@ -3812,5 +3816,66 @@ fn caller(cap io: Rand) -> Unit {
             ret c
         }";
         assert_eq!(codes(src), []);
+    }
+
+    /// #3823: a std call's result is its declaration's at the call's type arguments, checked
+    /// against the binding as a function call's is.
+    #[test]
+    fn a_std_result_is_checked_against_its_binding() {
+        let src = "fn main(cap io: Io) -> Unit {
+    let t: Str = \"hello\"
+    let u: i64 = std.text.view(let t)
+    ret ()
+}";
+        assert_eq!(codes(src), [("E201".into(), 4, 18)]);
+        let src = "fn main(cap io: Io) -> Unit {
+    let t: Str = \"hello\"
+    var xs: List[StrView] = std.list.new[StrView]()
+    let v: StrView = std.text.view(let t)
+    std.list.append[StrView](inout xs, let v)
+    let u: StrView = std.list.get[StrView](let xs, let 0)
+    let w: i64 = std.list.get[StrView](let xs, let 0)
+    ret ()
+}";
+        assert_eq!(codes(src), [("E201".into(), 7, 22), ("E201".into(), 8, 18)]);
+    }
+
+    #[test]
+    fn a_well_typed_std_result_is_clean() {
+        let src = "fn main(cap io: Io) -> Unit {
+    let t: Str = \"hello\"
+    var xs: List[StrView] = std.list.new[StrView]()
+    let v: StrView = std.text.view(let t)
+    std.list.append[StrView](inout xs, let v)
+    let n: i64 = std.list.len[StrView](let xs)
+    let o: Option[StrView] = std.list.get[StrView](let xs, let 0)
+    let d: Map[Str, i64] = std.dict.new[Str, i64]()
+    let k: Option[i64] = std.dict.get[Str, i64](let d, let t)
+    ret ()
+}";
+        assert_eq!(codes(src), []);
+    }
+
+    #[test]
+    fn a_std_result_core_cannot_spell_is_not_compared() {
+        // `get` without its type argument names no type, so its result stays unknown, as
+        // before #3823.
+        let src = "fn main(cap io: Io) -> Unit {
+    var xs: List[i64] = std.list.new[i64]()
+    std.list.append[i64](inout xs, let 1)
+    let u: Str = std.list.get(let xs, let 0)
+    ret ()
+}";
+        assert_eq!(codes(src), []);
+    }
+
+    #[test]
+    fn a_discarded_std_result_is_e312() {
+        let src = "fn main(cap io: Io) -> Unit {
+    let t: Str = \"hello\"
+    std.text.view(let t)
+    ret ()
+}";
+        assert_eq!(codes(src), [("E312".into(), 4, 5)]);
     }
 }

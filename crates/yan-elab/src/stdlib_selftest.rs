@@ -112,6 +112,33 @@ fn every_intrinsic_method_instantiates() {
     }
 }
 
+/// #3823: `yan check` types a std call in Yan Core by `yan_core::std_call`, the elaborator by
+/// its own reading of the same declaration. Wherever the first spells a result, the two agree,
+/// so a well-typed elaborated call is never reported.
+#[test]
+fn core_std_results_agree_with_the_elaborator() {
+    let (mut spelled, mut checked) = (0, 0);
+    for (i, e) in yan_std::registry::ENTRIES.iter().enumerate() {
+        let id = yan_std::registry::Id(u16::try_from(i).expect("an id"));
+        let Some((_, core)) = yan_core::std_call::declared(id) else {
+            continue;
+        };
+        spelled += 1;
+        let d = stdlib::decl(e.path).unwrap_or_else(|| panic!("{} is declared", e.path));
+        let Some(ours) = d.result() else { continue };
+        checked += 1;
+        assert_eq!(
+            yan_core::type_text(core).to_string(),
+            yan_core::type_text(&ours.core()).to_string(),
+            "{}",
+            e.path
+        );
+    }
+    // Most std results have a Core spelling, and the elaborator types every one of those.
+    assert!(spelled > 600, "{spelled}");
+    assert_eq!(checked, spelled);
+}
+
 #[test]
 fn fake_fs_reads_and_fails_with_fs_error() {
     let src = "pub def main() uses io:\n    with fs = fake_fs({\"a\": \"x\"}):\n\

@@ -325,7 +325,7 @@ def get(var self: A) -> int:
     return self.n
 
 def wait_then(var self: A, other: Actor[A], var rx: Receiver[int]) -> int fail ActorError:
-    rx.recv()?
+    _ = rx.recv()?
     return other.get()? + 1
 
 def signal_then(var self: A, other: Actor[A], var tx: Sender[int]) -> int fail ActorError:
@@ -368,7 +368,7 @@ def hold(var self: A, var rx: Receiver[int]) -> int fail Cancelled:
     return rx.recv()? else 0
 
 def ask(a: Actor[A], var go: Receiver[int]) -> int fail ActorError uses time:
-    go.recv()?
+    _ = go.recv()?
     with timeout(5 * ms):
         return a.get()?
     return 0
