@@ -4496,8 +4496,8 @@ theorem sim_checkAll_true (_ : YanCore.EvalRhs p st r (.ok v s)) (h2 : asBool v 
     obtain ⟨⟨rfl, hr⟩, hm⟩ := hs
     rcases asBool_ro (st := s) (G := t) v with ⟨b, e1, e2⟩ | ⟨w, w', e1, e2⟩ <;> rw [e1] at h2
     · cases h2
-      obtain ⟨r2, h3, hs2⟩ := ih2 ρ t later hp hr (hk.tail.call (hm trivial) h.inv (views_evalRhs h1 hp))
-        (hq.tail.call h.inv (views_evalRhs h1 hp)) hc.2
+      obtain ⟨r2, h3, hs2⟩ := ih2 ρ t later hp hr (hk.tail.call (hm trivial) h.inv (views_evalRhs_vcall hp h1))
+        (hq.tail.call h.inv (views_evalRhs_vcall hp h1)) hc.2
       exact ⟨_, .true_ h1 e2 h3, hs2.mono (hm trivial)⟩
     · cases h2
 
@@ -6397,7 +6397,7 @@ theorem let_sim {r1 r' : Res Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL : �
     simp [Stmt.noWrite, List.contains_iff_mem, hyn]
   have hsim : Sim p L ρ G (r1.andThen (letTail p pat)) (r'.andThen (letTailT p (Pat.ren p ρ pat))) :=
     hs.andThenOk fun a _ t' he hr hm => letTailT_sim hp hr pat a fun y hy hyn =>
-      have hv : VCall G t' := by have := views_evalRhs h1 hp; rw [he] at this; exact this
+      have hv : VCall G t' := by have := views_evalRhs_vcall hp h1; rw [he] at this; exact this
       (hk.call hm h.inv hv).freeStmt (hq.call h.inv hv) (by intros; simp) (by intros; simp) hy (hP y hyn) hLq
   cases hE : (letEntry p G t (Pat.ren p ρ pat) (Rhs.ren p ρ r)).or (callEntry (Pat.ren p ρ pat) (Rhs.ren p ρ r) r'.st) with
   | none => rw [Res.record_none]; exact hsim
@@ -6417,7 +6417,7 @@ theorem let_sim {r1 r' : Res Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL : �
           obtain ⟨hx, rfl, ⟨s0, hs0, hlo, hhi, rfl⟩, hy, hne⟩ := entry_facts hp h hL (vletOk_nul hc2)
             (fun hx z e hzn _ hz he e1 => hq.letSrc hzn hx (by simp [Pat.names]) hz he e1) h1 hmo hro hE
             (fun hx' => (vletOk_self hc2 hx').elim)
-          have hv := views_evalRhs h1 hp
+          have hv := views_evalRhs_vcall hp h1
           have hfr : ∀ y, p.nul y = false → y ∈ Pat.names (.bind x) → Free p L ρ t' y := fun y hy hyn =>
             (hk.call hmo h.inv hv).freeStmt (hq.call h.inv hv) (by intros; simp) (by intros; simp) hy (hP y hyn) hLq
           have hl := letTailT_sim hp hr (.bind x) (.str (sub s0 e.2.1 e.2.2)) hfr
@@ -6474,7 +6474,7 @@ theorem repoint_sim {r1 r' : Res Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL
     | ok a st1 =>
       obtain ⟨rfl, hr⟩ := h1'
       have hmo := hmo trivial
-      have hv := views_evalRhs h1 hp
+      have hv := views_evalRhs_vcall hp h1
       have hfree : Free p L ρ { t' with views := t'.views.erase (ρ pl.root) } pl.root := by
         refine ⟨?_, by simp, fun w e hw hl he e1 => ?_⟩
         · cases e : t'.ptrs[ρ pl.root]? with
@@ -6553,7 +6553,7 @@ theorem sim_execStmt_assign (_ : YanCore.EvalRhs p st r r1) (ih : MRhs p st r r1
       have e := Bool.eq_false_iff.2 hrp
       simp only [Stmt.noWriteK, e, bne_self_eq_false, Bool.false_or, Bool.false_and]
     exact (hs.monoL msub).andThenOk fun a _ t' he hr hm => assignTailT_sim hp hr pl a fun hx =>
-      have hv : VCall G t' := by have := views_evalRhs h1 hp; rw [he] at this; exact this
+      have hv : VCall G t' := by have := views_evalRhs_vcall hp h1; rw [he] at this; exact this
       (hk.call hm h.inv hv).freeQ (hq.call h.inv hv) hx hK fun w _ hl ⟨C, hC, hv'⟩ => by
         have := vkeep_live (by intros; simp) (by intros; simp) hv' hC hl
         simp [Stmt.noWrite] at this
@@ -7250,7 +7250,7 @@ theorem sim_invokeLoop_body (_ : YanCore.CheckAll p (frame f args st) f.requires
   obtain ⟨r1, h1, hs1⟩ := ih1 _ _ (Block.names f.body ++ f.ensNames) hp (hr.mono fun _ _ => trivial)
     (hK.imp fun x hx => Fn.keeps_req hx) (VKept.enter ht hve) hreq
   obtain ⟨t, rfl, hrt, hmt⟩ := hs1.okInv
-  have hv1 : VCall (enter f tgt args G) t := views_checkAll h1 hp
+  have hv1 : VCall (enter f tgt args G) t := views_checkAll_vcall hp h1
   obtain ⟨rb, h2, hsb, hbec⟩ := ih2 _ _ _ f.ensNames hp hrt ((hK.imp fun x hx => noWriteK_of_block _ (Fn.keeps_body hx)).call hmt hr.inv hv1)
     ((VKept.enter ht hve).call hr.inv hv1) hbody (Fn.clean_views hf).2.2.1 (Fn.clean_vsrc hf)
   have hv2 : FStep ((Block.vlets p f.body).map (rn2 p (frameRen f tgt G.next))) t rb.st := by

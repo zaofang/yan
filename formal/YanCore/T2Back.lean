@@ -250,8 +250,8 @@ theorem back_checkAll_true (h0 : EvalRhs p G r (.ok v s)) (h2 : asBool v s = .ok
   obtain ⟨t, rfl, hr, hm⟩ := hs.okInv'
   rcases asBool_ro (st := t) (G := s) v with ⟨b, e1, e2⟩ | ⟨w, w', e1, e2⟩ <;> rw [e2] at h2
   · cases h2
-    obtain ⟨r2, h3, hs2⟩ := ih2 ρ t rs1 later rfl hp hr (hk.tail.call hm h.inv (views_evalRhs h0 hp))
-      (hq.tail.call h.inv (views_evalRhs h0 hp)) hc.2
+    obtain ⟨r2, h3, hs2⟩ := ih2 ρ t rs1 later rfl hp hr (hk.tail.call hm h.inv (views_evalRhs_vcall hp h0))
+      (hq.tail.call h.inv (views_evalRhs_vcall hp h0)) hc.2
     exact ⟨_, .true_ h1 e1 h3, hs2.mono hm⟩
   · cases h2
 
@@ -448,7 +448,7 @@ theorem back_invokeLoop_body (_ : TgtFree p f tgt)
   obtain ⟨r1, h1, hs1⟩ := ih1 _ _ _ (Block.names f.body ++ f.ensNames) rfl hp (hr.mono fun _ _ => trivial)
     (hK.imp fun x hx => Fn.keeps_req hx) (VKept.enter ht hve) hreq
   obtain ⟨t, rfl, hrt, hmt⟩ := hs1.okInv'
-  have hv1 : VCall (enter f tgt args G) s := views_checkAll h1r hp
+  have hv1 : VCall (enter f tgt args G) s := views_checkAll_vcall hp h1r
   obtain ⟨rb, h2, hsb, hbec⟩ := ih2 _ _ _ _ f.ensNames rfl hp hrt ((hK.imp fun x hx => noWriteK_of_block _ (Fn.keeps_body hx)).call hmt hr.inv hv1)
     ((VKept.enter ht hve).call hr.inv hv1) hbody (Fn.clean_views hf).2.2.1 (Fn.clean_vsrc hf)
   have hv2 : FStep ((Block.vlets p f.body).map (rn2 p (frameRen f tgt G.next))) s r.st := by
@@ -719,7 +719,7 @@ theorem back_execStmt_assign (h1r : EvalRhs p G r r1) (ih : BRhs p G r r1) :
       have e := Bool.eq_false_iff.2 hrp
       simp only [Stmt.noWriteK, e, bne_self_eq_false, Bool.false_or, Bool.false_and]
     exact (hs.monoL msub).andThenOk fun a _ t' he hr hm => assignTailT_sim hp hr pl0 a fun hx =>
-      have hv : VCall G t' := by have := views_evalRhs h1r hp; rw [he] at this; exact this
+      have hv : VCall G t' := by have := views_evalRhs_vcall hp h1r; rw [he] at this; exact this
       (hk.call hm h.inv hv).freeQ (hq.call h.inv hv) hx hK fun w _ hl ⟨C, hC, hv'⟩ => by
         have := vkeep_live (by intros; simp) (by intros; simp) hv' hC hl
         simp [Stmt.noWrite] at this
