@@ -910,8 +910,7 @@ theorem back_execStmt_matchLet (h1 : atomValue p a G = .ok v s) (h2 : selectArmQ
       rw [armLet_ren_eq hn] at h3
       cases hl : p.armLet a0 q0 with
       | none => rw [hl] at h3; cases h3
-      | some xy0 =>
-      obtain ⟨x, y⟩ := xy0
+      | some y =>
       obtain ⟨rfl, -⟩ := armLet_some hl
       have hkw : ∀ x', Stmt.noWriteK p x' (.match_ (.var y) arms0) = true →
           (Pat.names q0).contains x' = false ∧ Block.noWriteK p x' b0 = true := fun x' hx' =>

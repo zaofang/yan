@@ -1704,9 +1704,7 @@ show(cap io, let a)""",
     ),
     # A view copied into a one-view tuple and taken apart again by a `let` keeps the entry of the
     # view it copies, wherever the view item sits, and `YanCore.Ref` reads the copy through it
-    # (`Pat.unpackPair?`, #3806 item 2); one read after its source is written stays E402. A tuple
-    # taken apart by a `match` arm that binds more than its view item, or a `Some`, is read as a
-    # string copy, and meets the premise as well.
+    # (`Pat.unpackPairs`, #3806 item 2); one read after its source is written stays E402.
     (
         "tuple_view_second_item_after_last_use",
         False,
@@ -1781,6 +1779,34 @@ match q {
     }
 }""",
     ),
+    # A `match` arm whose tuple pattern binds several names takes the tuple's entry at the name
+    # whose item holds the view's string (`Prog.armPairs`, `Pat.unpackPairs`, #3806 item 2); one
+    # read after its source is written stays E402.
+    (
+        "tuple_match_two_binders_view_second_after_last_use",
+        False,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let q: Tuple(i64, StrView) = (1, v)
+match q {
+    (n, a) => { show(cap io, let a) }
+}
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
+    (
+        "tuple_match_two_binders_read_after_write",
+        True,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let q: Tuple(i64, StrView) = (1, v)
+match q {
+    (n, a) => {
+        t = "bye"
+        show(cap io, let a)
+    }
+}""",
+    ),
     (
         "option_of_view_after_last_use",
         False,
@@ -1803,6 +1829,60 @@ let o: Option[StrView] = Some { value: v }
 t = "bye"
 match o {
     Some { value: u } => { show(cap io, let u) }
+    None => { }
+}""",
+    ),
+    # A view copied into `Some` of type `Option[StrView]` keeps its entry, and so does the binder
+    # of a `Some { value: u }` arm or `let` pattern that takes it out (`Ty.optView`,
+    # `Pat.unpackPairs`, `Pat.armTy`, #3806 item 2); one read after its source is written stays
+    # E402.
+    (
+        "option_let_unpack_after_last_use",
+        False,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let o: Option[StrView] = Some { value: v }
+let Some { value: u }: Option[StrView] = o
+show(cap io, let u)
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
+    (
+        "option_of_slice_after_last_use",
+        False,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let b: Option[i64] = Some { value: 1 }
+let w: StrView = std.str_slices.slice_clamped(let v, let b, let None)
+let o: Option[StrView] = Some { value: w }
+match o {
+    Some { value: u } => { show(cap io, let u) }
+    None => { }
+}
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
+    (
+        "option_let_unpack_read_after_write",
+        True,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let o: Option[StrView] = Some { value: v }
+let Some { value: u }: Option[StrView] = o
+t = "bye"
+show(cap io, let u)""",
+    ),
+    (
+        "option_match_binder_read_after_write",
+        True,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let o: Option[StrView] = Some { value: v }
+match o {
+    Some { value: u } => {
+        t = "bye"
+        show(cap io, let u)
+    }
     None => { }
 }""",
     ),
@@ -2893,7 +2973,10 @@ def clean_check(d: Path, yancore: str) -> int:
     want.append((d / "borrow_tuple_item_read_after_write.yir", 1))
     want.append((d / "borrow_tuple_unpacked_view_read_after_write.yir", 1))
     want.append((d / "borrow_option_of_view_in_use.yir", 1))
+    want.append((d / "borrow_option_let_unpack_read_after_write.yir", 1))
+    want.append((d / "borrow_option_match_binder_read_after_write.yir", 1))
     want.append((d / "borrow_tuple_match_view_binder_read_after_write.yir", 1))
+    want.append((d / "borrow_tuple_match_two_binders_read_after_write.yir", 1))
     want.append((d / "borrow_part_assign_in_use.yir", 1))
     want.append((d / "borrow_closure_kept_while_in_use.yir", 1))
     want.append((d / "borrow_closure_stowed_while_in_use.yir", 1))

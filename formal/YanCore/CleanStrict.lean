@@ -26,16 +26,18 @@ theorem jpOk_of_nil (h : Block.vlets p b = []) : Block.jpOk p b = true := by
 
 theorem armClean_of_strict {p : Prog} (h : p.armCleanStrict a q b = true) : p.armClean a q b = true := by
   unfold Prog.armCleanStrict at h; unfold Prog.armClean; split
-  · rename_i x z hl
-    rw [hl] at h; simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
-    simp only [Bool.and_eq_true]; exact ⟨h.1, noWriteK_of_block _ h.2.1.1⟩
+  · rename_i z hl
+    rw [hl] at h; simp only [Bool.and_eq_true, List.all_eq_true, List.mem_append] at h
+    simp only [Bool.and_eq_true, List.all_eq_true]
+    exact ⟨h.1, fun x hx => noWriteK_of_block _ (h.2 x (.inl hx)).1⟩
   · rfl
 
 /-- The source of an arm's view `let` is kept by the arm's join points, under the strict rule. -/
-theorem jpsKeepSrc_armB {p : Prog} (hl : p.armLet a q = some (x, z)) (h : Block.jpsKeepStrict p (p.armB a q b) = true) :
+theorem jpsKeepSrc_armB {p : Prog} (hl : p.armLet a q = some z) (h : Block.jpsKeepStrict p (p.armB a q b) = true) :
     jpsKeepSrc z (blockJps b) = true := by
-  simp only [Block.jpsKeepStrict, vlets_armB, blockJps_armB, hl, List.all_eq_true] at h
-  exact h z (by simp [vnames])
+  obtain ⟨x0, hx0⟩ := List.exists_mem_of_ne_nil _ (armLet_some hl).2.2.2.1
+  simp only [Block.jpsKeepStrict, vlets_armB, blockJps_armB, Prog.armPairs, hl, List.all_eq_true] at h
+  exact h z (mem_vnames.2 ⟨(x0, z), List.mem_append_left _ (List.mem_map.2 ⟨x0, hx0, rfl⟩), .inr rfl⟩)
 
 mutual
 theorem loopOk_of_nil (h : Block.vlets p b = []) : Block.loopOk p b = true := by

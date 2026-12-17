@@ -249,13 +249,18 @@ def ptrBinds (n : Nat) (f : Fn) (args : List Arg) : List (String × (String × L
 def addPtrs (bs : List (String × (String × List (Option String)))) (st : St) : St :=
   { st with ptrs := bs.foldl (fun m b => m.insert b.1 b.2) st.ptrs }
 
-/-- The only string item of a value: a string itself, or a tuple's only item that is a string. A
-location with a view entry holds a value with one, the chars the entry covers: a view, or a
-one-view tuple a `let` copied the view into (#3806 item 2). -/
+/-- The only string item of a value: a string itself, a tuple's only item that is a string, or a
+variant's only field that is one. A location with a view entry holds a value with one, the chars
+the entry covers: a view, or a one-view tuple or `Some` a `let` copied the view into (#3806 item
+2). -/
 def _root_.YanCore.Value.strItem : Value → Option String
   | .str s => some s
   | .tuple vs =>
     match vs.filterMap (fun | .str s => some s | _ => none) with
+    | [s] => some s
+    | _ => none
+  | .data _ fs =>
+    match fs.filterMap (fun | (_, .str s) => some s | _ => none) with
     | [s] => some s
     | _ => none
   | _ => none
@@ -396,8 +401,10 @@ def holdEntry (p : Prog) (st : St) (pat : Pat) (r : Rhs) (x y : String) :
 /-- The entry a `let` records, at the location it binds: a view a call makes, or the entry of the
 view a `let` of type `StrView` copies, which the copy shares (4.5, #3134). A `let` of a one-view
 tuple built from atoms copies the entry of the view at its view item to the tuple, and a tuple
-pattern of a variable copies the variable's entry to the name at that item (`Rhs.copySrcs`,
-`Pat.unpackPair?`, `holdEntry`, #3806 item 2). -/
+pattern of a variable copies the variable's entry to the first name at an item of type `StrView`
+that holds the variable's only string item (`Rhs.copySrcs`, `Pat.unpackPairs`, `holdEntry`, #3806
+item 2); `Some { value: v }` of type `Option[StrView]` and
+the pattern `Some { value: x }` of that type do the same. -/
 def letEntry (p : Prog) (st : St) (ty : Ty) : Pat → Rhs → Option (String × (String × Nat × Nat))
   | .bind x, .call c => (viewEntry p st c).map (x, ·)
   | .bind x, .atom (.var y) => if ty == tyName "StrView" then st.views[y]?.map (x, ·) else none
@@ -406,9 +413,14 @@ def letEntry (p : Prog) (st : St) (ty : Ty) : Pat → Rhs → Option (String × 
     | [y] => holdEntry p st (.bind x) (.tuple as) x y
     | _ => none
   | .tuple ps, .atom (.var y) =>
-    match Pat.unpackPair? ty (.tuple ps) (.atom (.var y)) with
-    | some (x, _) => holdEntry p st (.tuple ps) (.atom (.var y)) x y
-    | none => none
+    (Pat.unpackPairs ty (.tuple ps) (.atom (.var y))).findSome? fun xz => holdEntry p st (.tuple ps) (.atom (.var y)) xz.1 y
+  | .bind x, .ctor n fs =>
+    match Rhs.copySrcs ty (.ctor n fs) with
+    | [y] => holdEntry p st (.bind x) (.ctor n fs) x y
+    | _ => none
+  | .ctor n fs rest, .atom (.var y) =>
+    (Pat.unpackPairs ty (.ctor n fs rest) (.atom (.var y))).findSome? fun xz =>
+      holdEntry p st (.ctor n fs rest) (.atom (.var y)) xz.1 y
   | _, _ => none
 
 /-- The entry a `let` of a direct call records, from the result's store: the entry the call handed

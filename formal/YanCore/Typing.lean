@@ -58,11 +58,12 @@ T2 covers the modules `Module.clean` also passes, which restricts further:
   of the old (`Ref.repoint`), so its old source is kept only until that assignment and its new one
   from there (`Stmt.noWriteK`, #3562 step 4b). It may view itself, as a slice of itself does: it then
   keeps its source, or its lack of one (#3701 item 3). Any other assignment to it writes it. A `match`
-  arm that binds the whole of the variable it matches to one name, or one item of it by a tuple
-  pattern, runs as a view `let` of that variable by the arm's pattern and then its body
-  (`Prog.armB`), so the binder shares the view's entry (step 4c, #3806 item 2).
+  arm that binds the whole of the variable it matches to one name, or items of it by a tuple
+  pattern, or the value of `Some`, runs as a view `let` of that variable by the arm's pattern and
+  then its body (`Prog.armB`), so the binder shares the view's entry (step 4c, #3806 item 2).
   `YanCore.Ref` reads any other copy of a view (a join point parameter, a part of a tuple, an
-  `Option`, a record or sum) as the string it held, which is what a borrow reads while E402
+  `Option` built or taken apart otherwise, a record or another sum) as the string it held, which
+  is what a borrow reads while E402
   (`Fn.borrowErrors`, which follows a `jump`'s arguments into the join point's body) holds; a
   function where it fails or that makes a copy it does not follow (`Fn.copiesView`, step 4d) keeps the rule that kept the source for the rest of its
   block, `Fn.cleanStrict` (#3133). Every
@@ -714,40 +715,85 @@ def Ty.viewItem? : Ty → Option Nat
     | _ => none
   | _ => none
 
-/-- The view a tuple pattern of type `ty` copies out of the variable `y` it takes apart: the
-name at the view item of a one-view tuple (`Ty.viewItem?`), paired with `y`. `YanCore.Ref` copies
-`y`'s entry to it (#3806 item 2). -/
-def Pat.unpackPair? (ty : Ty) : Pat → Rhs → Option (String × String)
-  | .tuple ps, .atom (.var y) =>
-    match ty.viewItem? with
-    | some i =>
-      match ps[i]? with
-      | some (.bind x) => some (x, y)
-      | _ => none
-    | none => none
-  | _, _ => none
+/-- The std `Option` of a view, `Option[StrView]`: `Some { value }` holds the view as its only
+item, which `YanCore.Ref` copies in and out with its entry (#3806 item 2). -/
+def Ty.optView : Ty := .named "Option" [tyName "StrView"]
+
+/-- `Some { value: _ }`: the variant and field of the std `Option` that hold its item. -/
+def someField (n f : String) : Bool := n == "Some" && f == "value"
+
+/-- The variable `Some { value: y }` holds, for a variant `n` with fields `fs`. -/
+def someVar? (n : String) : List (String × Atom) → Option String
+  | [(f, .var y)] => if someField n f then some y else none
+  | _ => none
+
+/-- The binder of the pattern `Some { value: x }`, for a variant `n` with field patterns `fs`. -/
+def someBind? (n : String) : List (String × Pat) → Option String
+  | [(f, .bind x)] => if someField n f then some x else none
+  | _ => none
+
+/-- The names the items `ps` of a tuple pattern bind at items of type `StrView`, by the item types
+`ts`. -/
+def bindsTy : List Pat → List Ty → List String
+  | .bind x :: ps, t :: ts => (if t == tyName "StrView" then [x] else []) ++ bindsTy ps ts
+  | _ :: ps, _ :: ts => bindsTy ps ts
+  | _, _ => []
+
+/-- The names a tuple pattern binds at items of type `StrView` of the tuple type `ty`. -/
+def Ty.bindsAt (ty : Ty) (ps : List Pat) : List String :=
+  match ty with
+  | .named "Tuple" ts => bindsTy ps ts
+  | _ => []
+
+/-- The views a pattern of type `ty` may copy out of the variable `y` it takes apart, each paired
+with `y`: the names a tuple pattern binds at the items of type `StrView` (`Ty.bindsAt`), and the
+binder of `Some { value: x }` where `ty` is `Option[StrView]` (`Ty.optView`). `YanCore.Ref` copies
+`y`'s entry to the first of them that holds `y`'s only string item (#3806 item 2). -/
+def Pat.unpackPairs (ty : Ty) : Pat → Rhs → List (String × String)
+  | .tuple ps, .atom (.var y) => (ty.bindsAt ps).map (·, y)
+  | .ctor n fs _, .atom (.var y) => if ty == Ty.optView then (someBind? n fs).toList.map (·, y) else []
+  | _, _ => []
+
+/-- An item of a tuple pattern an arm takes apart (`Prog.armLet`): a binder, or an item that binds
+no name. -/
+def Pat.armItem : Pat → Bool
+  | .bind _ => true
+  | q => (Pat.names q).isEmpty
+
+/-- The type an arm's `let` gives an item of a tuple pattern (`Pat.armTy`): `StrView` for a binder. -/
+def Pat.armItemTy : Pat → Ty
+  | .bind _ => tyName "StrView"
+  | _ => tyName "Unit"
+
+/-- The patterns of an arm that copies a view (`Prog.armLet`): a binder of the whole, a tuple pattern
+of binders and items that bind nothing, which binds some name, and `Some { value: x }`. -/
+def Pat.armShape : Pat → Bool
+  | .bind _ => true
+  | .tuple ps => ps.all Pat.armItem && !(Pat.namesItems ps).isEmpty
+  | .ctor n fs _ => (someBind? n fs).isSome
+  | _ => false
 
 /-- The type the view `let` an arm runs first (`Prog.armB`) gives its pattern: `StrView` for a
-binder of the whole, and for a tuple pattern a tuple whose items of type `StrView` are its
-binders (#3806 item 2). -/
+binder of the whole, for a tuple pattern a tuple whose items of type `StrView` are its
+binders, and `Option[StrView]` for a variant pattern (#3806 item 2). -/
 def Pat.armTy : Pat → Ty
-  | .tuple ps => .named "Tuple" (ps.map fun | .bind _ => tyName "StrView" | _ => tyName "Unit")
+  | .tuple ps => .named "Tuple" (ps.map Pat.armItemTy)
+  | .ctor .. => Ty.optView
   | _ => tyName "StrView"
 
 /-- A `match` arm that may copy a view: the arm binds the whole of the variable it matches to one
-name, or takes it apart by a tuple pattern that binds one name, an item of the tuple. The
-reference semantics runs it as a view `let` of that variable by the arm's pattern (`Pat.armTy`)
-followed by the arm's body (`Prog.armB`), so where the variable is a view the binder shares its
-entry (4.5, #3134, #3562 step 4c), and where it is a one-view tuple whose view is that item the
-binder takes the tuple's entry (`Pat.unpackPair?`, #3806 item 2). The rules for views within a
-frame read the binder as a view of the variable whatever its type. A match does not give the
-matched variable's type, so a tuple pattern that binds more than one name stays a string copy. -/
-def Prog.armLet (p : Prog) : Atom → Pat → Option (String × String)
-  | .var y, .bind x => if !p.nul x && !p.nul y then some (x, y) else none
-  | .var y, .tuple ps =>
-    match Pat.unpackPair? (Pat.armTy (.tuple ps)) (.tuple ps) (.atom (.var y)) with
-    | some (x, _) => if Pat.names (.tuple ps) == [x] && !p.nul x && !p.nul y then some (x, y) else none
-    | none => none
+name, takes it apart by a tuple pattern each of whose names is an item of the tuple, or binds the
+value of `Some`. The reference semantics runs it as a view `let` of that variable by the arm's
+pattern (`Pat.armTy`) followed by the arm's body (`Prog.armB`), so where the variable is a view
+the binder shares its entry (4.5, #3134, #3562 step 4c), where it is a one-view tuple the binder
+of its view item takes the tuple's entry (`Pat.unpackPairs`, #3806 item 2), and an arm
+`Some { value: x }` runs the same way with type `Option[StrView]`, so `x` takes the entry of an
+`Option` a view was copied into. A match does not give the matched variable's type, so the arm's
+`let` reads every item a tuple pattern binds as a view (`Pat.armTy`): `YanCore.Ref` gives the entry
+to the binder that holds the tuple's only string item, and the rules for views within a frame read
+each binder as a view of the variable whatever its type. The result is the matched variable. -/
+def Prog.armLet (p : Prog) : Atom → Pat → Option String
+  | .var y, q => if q.armShape && (Pat.names q).all (!p.nul ·) && !p.nul y then some y else none
   | _, _ => none
 
 /-- The view `let` an arm that copies a view runs first (`Prog.armLet`): of the matched variable
@@ -758,8 +804,15 @@ def armStmt (q : Pat) (y : String) : Stmt := .let_ false q (Pat.armTy q) (.atom 
 (`Prog.armLet`). -/
 def Prog.armB (p : Prog) (a : Atom) (q : Pat) (b : Block) : Block :=
   match p.armLet a q with
-  | some (_, y) => armStmt q y :: b
+  | some y => armStmt q y :: b
   | none => b
+
+/-- The views an arm's `let` makes (`Prog.armLet`): each name the arm binds, of the matched
+variable. -/
+def Prog.armPairs (p : Prog) (a : Atom) (q : Pat) : List (String × String) :=
+  match p.armLet a q with
+  | some y => (Pat.names q).map (·, y)
+  | none => []
 
 def Call.noWrite (x : String) (c : Call) : Bool := !(c.args.flatMap Arg.writes).contains x
 
@@ -878,8 +931,8 @@ def Rhs.madeSrcs (p : Prog) (r : Rhs) : List String :=
 
 /-- The variable a `let` of type `ty` copies whole, where the copy borrows what it copies (4.5,
 #3134): a variable, where `ty` is `StrView`; the variable at the view item of a one-view tuple
-`ty` built from atoms (`Ty.viewItem?`), which `YanCore.Ref` copies into the tuple with its entry
-(#3806 item 2). -/
+`ty` built from atoms (`Ty.viewItem?`), which `YanCore.Ref` copies into the tuple with its entry,
+and the variable `Some { value: y }` holds where `ty` is `Option[StrView]` (#3806 item 2). -/
 def Rhs.copySrcs (ty : Ty) : Rhs → List String
   | .atom (.var y) => if ty == tyName "StrView" then [y] else []
   | .tuple as =>
@@ -889,6 +942,7 @@ def Rhs.copySrcs (ty : Ty) : Rhs → List String
       | some (.var y) => [y]
       | _ => []
     | none => []
+  | .ctor n fs => if ty == Ty.optView then (someVar? n fs).toList else []
   | _ => []
 
 /-- The variables a `let` makes a view of: those of `Rhs.viewSrcs`, and the variable a view copy
@@ -1011,7 +1065,7 @@ mutual
 it views. -/
 def Stmt.vlets (p : Prog) : Stmt → List (String × String)
   | .let_ _ pat ty r =>
-    (match pat with | .bind x => (Rhs.letSrcs p ty r).map (x, ·) | _ => (Pat.unpackPair? ty pat r).toList) ++
+    (match pat with | .bind x => (Rhs.letSrcs p ty r).map (x, ·) | _ => Pat.unpackPairs ty pat r) ++
       Rhs.copyPairs p r
   | .assign pl r => (if pl.path.isEmpty && p.mv pl.root then (Rhs.letSrcs p (tyName "StrView") r).map (pl.root, ·) else []) ++
       Rhs.copyPairs p r
@@ -1029,7 +1083,7 @@ def Block.vlets (p : Prog) : Block → List (String × String)
 
 def Stmt.vletsArms (p : Prog) (a : Atom) : List (Pat × Block) → List (String × String)
   | [] => []
-  | (q, b) :: rest => (p.armLet a q).toList ++ Block.vlets p b ++ Stmt.vletsArms p a rest
+  | (q, b) :: rest => p.armPairs a q ++ Block.vlets p b ++ Stmt.vletsArms p a rest
 
 def Stmt.vletsBranches (p : Prog) : List Block → List (String × String)
   | [] => []
@@ -1203,12 +1257,12 @@ def jpsKeepSrc (y : String) (jps : List (String × (List String × Block))) : Bo
 that names no view of `C` may do either; one that reads one moves nothing of `y` and may write it
 only once that read is done, by binding or assigning, and a `let` may not bind, nor an assignment
 re-point, `y` to a view made from a view of `C`, nor take apart a view of `C` into `y`
-(`Pat.unpackPair?`, #3806 item 2). A move ends `y` in 4.5, so a view of it read by the same call would dangle
+(`Pat.unpackPairs`, #3806 item 2). A move ends `y` in 4.5, so a view of it read by the same call would dangle
 (#3128). -/
 def Stmt.vleaf (p : Prog) (C : List String) (y : String) (s : Stmt) : Bool :=
   !(Stmt.names s).any (· ∈ C) || match s with
     | .let_ _ pat ty r => Rhs.noWrite y r && Rhs.noMove y r &&
-        (!(Pat.names pat).contains y || !(Rhs.letSrcs p ty r).any (· ∈ C) && !(Pat.unpackPair? ty pat r).any (·.2 ∈ C))
+        (!(Pat.names pat).contains y || !(Rhs.letSrcs p ty r).any (· ∈ C) && !(Pat.unpackPairs ty pat r).any (·.2 ∈ C))
     | .assign pl r => Rhs.noWrite y r && Rhs.noMove y r &&
         !(Stmt.vlets p (.assign pl r)).any fun (k, z) => k == y && z ∈ C
     | .assert r | .rhs r => Rhs.noWrite y r && Rhs.noMove y r
@@ -1242,7 +1296,7 @@ def Stmt.vkeepArms (p : Prog) (later C : List String) (y : String) (a : Atom) : 
   | (q, b) :: rest =>
     (!(Pat.names q).contains y || !(Block.names b ++ later).any (· ∈ C)) &&
       ((match p.armLet a q with
-        | some (x, z) =>
+        | some z =>
           let s := armStmt q z
           (if (Block.names b ++ (jpsNames (blockJps b) ++ later)).any (· ∈ C ++ Stmt.vcar p C s) then
             Stmt.keepsSrc y s else Stmt.vleaf p C y s) &&
@@ -1389,7 +1443,7 @@ def Stmt.vsumArms (p : Prog) (a : Atom) : List (Pat × Block) → VSum
   | (q, b) :: rest =>
     (if (jpsVlets p (blockJps b)).isEmpty then
       (match p.armLet a q with
-        | some (_, y) =>
+        | some y =>
           (VSum.prod (Stmt.vlets p (armStmt q y)) (Stmt.vmade p (armStmt q y))).seq (Block.vsum p b)
         | none => Block.vsum p b)
     else VSum.prod (Block.vlets p (p.armB a q b)) (Block.vmade p (p.armB a q b))).union (Stmt.vsumArms p a rest)
@@ -1448,7 +1502,7 @@ end
 def vletOk (p : Prog) (pat : Pat) (ty : Ty) (r : Rhs) : Bool :=
   match pat with
   | .bind x => (Rhs.letSrcs p ty r).all fun y => x != y && x != "out" && y != "out" && !p.nul x && !p.nul y
-  | _ => (Pat.unpackPair? ty pat r).all fun (x, y) => x != y && x != "out" && y != "out" && !p.nul x && !p.nul y
+  | _ => (Pat.unpackPairs ty pat r).all fun (x, y) => x != y && x != "out" && y != "out" && !p.nul x && !p.nul y
 
 /-- An assignment the reference semantics re-points (`Stmt.vlets`: it writes whole a variable that
 may hold a view) makes a view, of a variable or by a view call, as a view `let` does (`vletOk`):
@@ -1533,17 +1587,17 @@ def Rhs.clean (p : Prog) : Rhs → Bool
   | _ => true
 
 /-- What the view `let` an arm runs first (`Prog.armB`) adds to `Block.clean` of the arm: the
-`let` is clean (`vletOk`) and the arm's body does not write the binder. -/
+`let` is clean (`vletOk`) and the arm's body writes none of its binders. -/
 def Prog.armClean (p : Prog) (a : Atom) (q : Pat) (b : Block) : Bool :=
   match p.armLet a q with
-  | some (x, z) => vletOk p q q.armTy (.atom (.var z)) && Block.noWriteK p x b
+  | some z => vletOk p q q.armTy (.atom (.var z)) && (Pat.names q).all (Block.noWriteK p · b)
   | none => true
 
 /-- What the view `let` an arm runs first adds to `Block.cleanStrict` of the arm. -/
 def Prog.armCleanStrict (p : Prog) (a : Atom) (q : Pat) (b : Block) : Bool :=
   match p.armLet a q with
-  | some (x, z) => vletOk p q q.armTy (.atom (.var z)) &&
-      [x, z].all fun w => Block.noWrite w b && Block.noMove w b
+  | some z => vletOk p q q.armTy (.atom (.var z)) &&
+      (Pat.names q ++ [z]).all fun w => Block.noWrite w b && Block.noMove w b
   | none => true
 
 /-- A join point body makes only views it binds, so `YanCore.Ref` drops their entries when the body
