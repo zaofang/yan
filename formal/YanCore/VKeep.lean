@@ -12,7 +12,9 @@ namespace YanCore.Ref
 those they state of that block. -/
 
 theorem blockJps_armB {p : Prog} (a : Atom) (q : Pat) (b : Block) : blockJps (p.armB a q b) = blockJps b := by
-  unfold Prog.armB; split <;> simp [blockJps]
+  unfold Prog.armB; split
+  · exact blockJps_cons_nonJp rfl
+  · rfl
 
 theorem vkeepArms_cons {p : Prog} : Stmt.vkeepArms p later C y a ((q, b) :: rest) =
     ((!(Pat.names q).contains y || !(Block.names b ++ later).any (· ∈ C)) &&
@@ -20,28 +22,35 @@ theorem vkeepArms_cons {p : Prog} : Stmt.vkeepArms p later C y a ((q, b) :: rest
         (!(Block.names (p.armB a q b) ++ later).any (· ∈ C) || jpsKeepSrc y (blockJps b))) &&
       Stmt.vkeepArms p later C y a rest) := by
   simp only [Stmt.vkeepArms]
-  unfold Prog.armB; split <;> simp only [Block.vkeeps, Stmt.vkeep]
+  unfold Prog.armB; split
+  · simp only [Block.vkeeps, armStmt, Stmt.vkeep, List.append_assoc]
+  · rfl
 
 theorem vsrcOkArms_cons {p : Prog} : Stmt.vsrcOkArms p later a ((q, b) :: rest) =
     (Block.vsrcOk p later (blockJps b) (p.armB a q b) && Stmt.vsrcOkArms p later a rest) := by
   simp only [Stmt.vsrcOkArms]
   unfold Prog.armB; split
-  · simp [Block.vsrcOk, Stmt.vsrcOk, Stmt.vsum, VSum.prod, vprod, Stmt.vlets, Stmt.vmade, Rhs.madeSrcs,
-      Rhs.copyMade, Rhs.letSrcs, Rhs.viewSrcs, Rhs.viewSrc?, Rhs.copySrcs, Rhs.copyPairs, vkeys]
+  · rename_i x z h
+    have e : Stmt.vsum p (armStmt q z) = VSum.prod (Stmt.vlets p (armStmt q z)) (Stmt.vmade p (armStmt q z)) := by
+      unfold armStmt; rfl
+    have hs : (Stmt.vsum p (armStmt q z)).made = [] := by
+      rw [e, armStmt_vmade h]; simp [VSum.prod, vprod]
+    have hv : ∀ L, Stmt.vsrcOk p L (armStmt q z) = true := fun _ => by unfold armStmt; rfl
+    simp only [Block.vsrcOk, hs, hv, List.all_nil, Bool.true_and, Bool.and_true]
   · simp
 
 theorem clean_armB {p : Prog} (a : Atom) (q : Pat) (b : Block) :
     Block.clean p io (p.armB a q b) = (Block.clean p io b && p.armClean a q b) := by
   unfold Prog.armB Prog.armClean; split
-  · simp [Block.clean, Stmt.clean, Rhs.clean, Stmt.vlets, Rhs.letSrcs, Rhs.viewSrcs, Rhs.viewSrc?, Rhs.copySrcs,
-      Rhs.copyPairs, Rhs.copyFresh, vkeys, vletOk, Bool.and_comm, Bool.and_left_comm]
+  · rename_i x z h
+    simp [Block.clean, armStmt_clean h, armStmt_vlets h, vkeys, Bool.and_comm, Bool.and_left_comm]
   · simp
 
 theorem cleanStrict_armB {p : Prog} (a : Atom) (q : Pat) (b : Block) :
     Block.cleanStrict p io (p.armB a q b) = (Block.cleanStrict p io b && p.armCleanStrict a q b) := by
   unfold Prog.armB Prog.armCleanStrict; split
-  · simp [Block.cleanStrict, Stmt.cleanStrict, Rhs.clean, Stmt.vlets, Rhs.letSrcs, Rhs.viewSrcs, Rhs.viewSrc?,
-      Rhs.copySrcs, Rhs.copyPairs, Rhs.copyFresh, vnames, vletOk, Bool.and_comm, Bool.and_left_comm]
+  · rename_i x z h
+    simp [Block.cleanStrict, armStmt_cleanStrict h, armStmt_vlets h, vnames, Bool.and_comm, Bool.and_left_comm]
   · simp
 
 theorem jpsNoWrite_block : ∀ b : Block, Block.noWrite x b = true → jpsNoWrite x (blockJps b) = true
@@ -347,9 +356,8 @@ theorem vlets_names_block : ∀ b : Block, ∀ z ∈ vnames (Block.vlets p b), z
     · exact .inr (vlets_names_block ss z hz)
 
 theorem armLet_names {p : Prog} (h : p.armLet a q = some (x, y)) : x ∈ Pat.names q ∧ y ∈ Atom.names a := by
-  cases a <;> cases q <;> simp only [Prog.armLet, reduceCtorEq] at h
-  split at h <;> simp only [Option.some.injEq, Prod.mk.injEq, reduceCtorEq] at h
-  obtain ⟨rfl, rfl⟩ := h; simp [Pat.names, Atom.names]
+  obtain ⟨rfl, -, -, hn, -⟩ := armLet_some h
+  simp [hn, Atom.names]
 
 theorem vlets_names_arms (a : Atom) : ∀ arms : List (Pat × Block), ∀ z ∈ vnames (Stmt.vletsArms p a arms),
     z ∈ Atom.names a ∨ z ∈ Stmt.namesArms arms
@@ -442,7 +450,7 @@ theorem vkeep_simple_of_keepsSrc (h1 : ∀ a t e, s ≠ .if_ a t e) (h2 : ∀ a 
 /-- An arm's block keeps `y` where its view `let`, if any, does and its body does from any views. -/
 theorem vkeeps_armB {p : Prog} {L C : List String}
     (hl : ∀ x z, p.armLet a q = some (x, z) →
-      Stmt.vkeep p (Block.names b ++ L) C y (.let_ false (.bind x) (tyName "StrView") (.atom (.var z))) = true)
+      Stmt.vkeep p (Block.names b ++ L) C y (armStmt q z) = true)
     (hb : ∀ C', (∀ u ∈ C', u ∈ C ∨ ∃ x z, p.armLet a q = some (x, z) ∧ z ∈ C ∧ u = x) →
       Block.vkeeps p L C' y b = true) :
     Block.vkeeps p L C y (p.armB a q b) = true := by
@@ -452,8 +460,7 @@ theorem vkeeps_armB {p : Prog} {L C : List String}
     refine ⟨hl x z h, hb _ fun u hu => ?_⟩
     rcases mem_vnext hu with h' | h'
     · exact .inl h'.1
-    · simp only [Stmt.vcar, Stmt.vlets, Rhs.letSrcs, Rhs.viewSrcs, Rhs.viewSrc?, Rhs.copySrcs, Rhs.copyPairs,
-        List.append_nil, vsrcs, vkeys] at h'
+    · simp only [Stmt.vcar, armStmt_vlets h, vsrcs, vkeys, List.map_cons, List.map_nil] at h'
       by_cases hz : z ∈ C
       · simp [hz] at h'; exact .inr ⟨x, z, h, hz, h'⟩
       · simp [hz] at h'
@@ -464,8 +471,7 @@ theorem names_armB {p : Prog} (h : u ∈ Block.names (p.armB a q b)) :
   unfold Prog.armB at h; split at h
   · rename_i x z hl
     have hn := armLet_names hl
-    simp only [Block.names, Stmt.names, Pat.names, Rhs.names, Atom.names, List.mem_append, List.mem_cons,
-      List.not_mem_nil, or_false] at h
+    simp only [Block.names, armStmt_names hl, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at h
     rcases h with (rfl | rfl) | h
     · exact .inr (.inl hn.1)
     · exact .inl hn.2
@@ -476,14 +482,13 @@ theorem noWrite_armB {p : Prog} (hy : (Pat.names q).contains y = false) :
     Block.noWrite y (p.armB a q b) = Block.noWrite y b := by
   unfold Prog.armB; split
   · rename_i x z hl
-    have hn := armLet_names hl
-    have : x ≠ y := fun e => by subst e; simp [hn.1] at hy
-    simp [Block.noWrite, Stmt.noWrite, Pat.names, Rhs.noWrite, Ne.symm this]
+    have hy' : y ∉ Pat.names q := by simpa using hy
+    simp [Block.noWrite, armStmt, Stmt.noWrite, Rhs.noWrite, hy']
   · rfl
 
 theorem noMove_armB {p : Prog} : Block.noMove y (p.armB a q b) = Block.noMove y b := by
   unfold Prog.armB; split
-  · simp [Block.noMove, Stmt.noMove, Rhs.noMove]
+  · simp [Block.noMove, armStmt, Stmt.noMove, Rhs.noMove]
   · rfl
 
 theorem vkeep_simple_of_disj (h1 : ∀ a t e, s ≠ .if_ a t e) (h2 : ∀ a arms, s ≠ .match_ a arms)
@@ -524,12 +529,11 @@ theorem vkeepArms_of_keepsSrc : ∀ (a : Atom) (arms : List (Pat × Block)) {lat
     simp only [Stmt.noWriteArms, Stmt.noMoveArms, Bool.and_eq_true] at h hm
     rw [vkeepArms_cons]
     simp only [Bool.and_eq_true, Bool.or_eq_true]
-    refine ⟨⟨.inl h.1.1, vkeeps_armB (fun x z hl => vkeep_simple_of_keepsSrc (by intros; simp) (by intros; simp) ?_)
+    refine ⟨⟨.inl h.1.1, vkeeps_armB (fun x z hl => vkeep_simple_of_keepsSrc (by intros; simp [armStmt]) (by intros; simp [armStmt]) ?_)
       (fun _ _ => vkeeps_of_keepsSrc b h.1.2 hm.1), .inr (jpsKeepSrc_block b h.1.2 hm.1)⟩,
       vkeepArms_of_keepsSrc a rest h.2 hm.2⟩
-    have hn := (armLet_names hl).1
-    have : x ≠ y := fun e => by subst e; simp [hn] at h
-    simp [Stmt.keepsSrc, Stmt.noWrite, Stmt.noMove, Pat.names, Rhs.noWrite, Rhs.noMove, Ne.symm this]
+    have hy' : y ∉ Pat.names q := by simpa using h.1.1
+    simp [Stmt.keepsSrc, armStmt, Stmt.noWrite, Stmt.noMove, Rhs.noWrite, Rhs.noMove, hy']
 end
 
 theorem vkeepsB_of_keepsSrc (h : (Block.noWrite y b && Block.noMove y b) = true) : Block.vkeepsB p later C y b = true := by
@@ -608,14 +612,14 @@ theorem vkeepArms_of_disj : ∀ (a : Atom) (arms : List (Pat × Block)) {later C
       · exact this.2.2.2 hm
     rw [vkeepArms_cons]
     simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true']
-    refine ⟨⟨.inr (any_mem_false hb), vkeeps_armB (fun x z hl => vkeep_simple_of_disj (by intros; simp) (by intros; simp)
+    refine ⟨⟨.inr (any_mem_false hb), vkeeps_armB (fun x z hl => vkeep_simple_of_disj (by intros; simp [armStmt]) (by intros; simp [armStmt])
       fun u hu hm => ?_) (fun C' hC' => vkeeps_of_disj b (jps_disj fun u hu => ?_)), .inl (any_mem_false hB)⟩,
       vkeepArms_of_disj a rest fun u hu hm => ?_⟩
     · have hn := armLet_names hl
       have := h' u hu
       have hj := jps_disj hb u hu
-      simp only [Stmt.names, Pat.names, Rhs.names, Atom.names, List.mem_append, List.mem_cons, List.not_mem_nil,
-        or_false] at hm hj
+      rw [List.mem_append, armStmt_names hl] at hm
+      simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hm hj
       rcases hm with (rfl | rfl) | hm
       · exact this.2.1 hn.1
       · exact this.1 hn.2
@@ -846,23 +850,6 @@ end
 /-! The variables a loop body binds: none of them is kept by the body (`Stmt.noWriteK` reads a
 `let`, a join point parameter or an arm pattern as a write), and renaming renames them (#3035). -/
 
-mutual
-theorem names_ren_pat : ∀ q : Pat, Pat.names (Pat.ren p ρ q) = (Pat.names q).map (rn p ρ)
-  | .bind x => rfl
-  | .ctor _ fs _ => by simp only [Pat.ren, Pat.names]; exact names_ren_fields fs
-  | .tuple qs => by simp only [Pat.ren, Pat.names]; exact names_ren_items qs
-  | .alt a b => by simp only [Pat.ren, Pat.names, List.map_append, names_ren_pat a, names_ren_pat b]
-  | .wild | .lit _ => rfl
-
-theorem names_ren_fields : ∀ fs : List (String × Pat), Pat.namesFields (Pat.renFields p ρ fs) = (Pat.namesFields fs).map (rn p ρ)
-  | [] => rfl
-  | (_, q) :: rest => by
-    simp only [Pat.renFields, Pat.namesFields, List.map_append, names_ren_pat q, names_ren_fields rest]
-
-theorem names_ren_items : ∀ qs : List Pat, Pat.namesItems (Pat.renItems p ρ qs) = (Pat.namesItems qs).map (rn p ρ)
-  | [] => rfl
-  | q :: qs => by simp only [Pat.renItems, Pat.namesItems, List.map_append, names_ren_pat q, names_ren_items qs]
-end
 
 mutual
 theorem binds_ren_stmt : ∀ s : Stmt, (Stmt.binds (Stmt.ren p ρ s)).map Prod.fst = (Stmt.binds s).map (rn p ρ ∘ Prod.fst)
@@ -1149,17 +1136,11 @@ theorem vsumB_ren (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x)
       simp only [Block.vsumB, h, Bool.false_eq_true, ↓reduceIte]
     rw [e1]; exact (vsumB_le _).trans (vsum_prod_map (vlets_ren_block hρ b) (vmade_ren_block hρ b))
 
-theorem vlets_letS (h : p.armLet a q = some (x, y)) (b : Block) :
-    Stmt.vlets p (.let_ false (.bind x) (tyName "StrView") (.atom (.var y))) = [(x, y)] := by
-  have := vlets_armB (p := p) a q b
-  simp only [Prog.armB, h, Block.vlets, Option.toList_some] at this
-  exact List.append_cancel_right this
+theorem vlets_letS (h : p.armLet a q = some (x, y)) (_ : Block) :
+    Stmt.vlets p (armStmt q y) = [(x, y)] := armStmt_vlets h
 
-theorem vmade_letS (h : p.armLet a q = some (x, y)) (b : Block) :
-    Stmt.vmade p (.let_ false (.bind x) (tyName "StrView") (.atom (.var y))) = [] := by
-  have := vmade_armB (p := p) a q b
-  simp only [Prog.armB, h, Block.vmade] at this
-  simpa using this
+theorem vmade_letS (h : p.armLet a q = some (x, y)) (_ : Block) :
+    Stmt.vmade p (armStmt q y) = [] := armStmt_vmade h
 
 theorem vsumB_armB_ren (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x)
     (hI : ∀ x y, p.nul x = false → p.nul y = false → rn p ρ x = rn p ρ y → x = y) (a : Atom) (q : Pat) (b : Block)
@@ -1185,7 +1166,7 @@ theorem vsumB_armB_ren (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x)
       simp only [Prog.armB, h, h']; exact hb
     | some xy =>
       obtain ⟨x, y⟩ := xy
-      have hsb : p.armB a q b = .let_ false (.bind x) (tyName "StrView") (.atom (.var y)) :: b := by
+      have hsb : p.armB a q b = armStmt q y :: b := by
         simp [Prog.armB, h]
       rw [hsb] at hs
       simp only [Block.vlets, vnames_append, List.mem_append] at hs
@@ -1198,7 +1179,8 @@ theorem vsumB_armB_ren (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x)
         rw [h, h'] at hl; simp only [Option.toList_some] at hl
         simp only [Prog.armB, h, h', Block.vsum]
         refine vsum_seq_map hI (vnamed_stmt fun z hz => hs z (.inl hz)) (vnamed_block fun z hz => hs z (.inr hz)) ?_ hb
-        show (VSum.prod _ _).Le ((VSum.prod _ _).map _)
+        show (VSum.prod (Stmt.vlets p (armStmt (Pat.ren p ρ q) y')) (Stmt.vmade p (armStmt (Pat.ren p ρ q) y'))).Le
+          ((VSum.prod (Stmt.vlets p (armStmt q y)) (Stmt.vmade p (armStmt q y))).map _)
         refine vsum_prod_map ?_ ?_
         · rw [vlets_letS h b, vlets_letS h' (Block.ren p ρ b)]; exact hl
         · rw [vmade_letS h' (Block.ren p ρ b)]; exact List.nil_subset _

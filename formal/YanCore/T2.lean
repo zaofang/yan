@@ -4890,18 +4890,12 @@ theorem selectArmQ_ren (hρ : ∀ x, p.nul x = false → p.nul (ρ x) = false) :
     | none => simpa using ih
     | some bs => rfl
 
-theorem armLet_ren_eq (hρ : ∀ x, p.nul x = false → p.nul (ρ x) = false) (a : Atom) (q : Pat) :
-    p.armLet (Atom.ren p ρ a) (Pat.ren p ρ q) = (p.armLet a q).map (rn2 p ρ) := by
-  cases a <;> cases q <;> simp only [Atom.ren, Pat.ren, Prog.armLet, Option.map_none]
-  rename_i y x
-  by_cases hx : p.nul x <;> by_cases hy : p.nul y <;> simp [rn, rn2, hx, hy, hρ x, hρ y]
-
 theorem armB_ren (hρ : ∀ x, p.nul x = false → p.nul (ρ x) = false) (a : Atom) (q : Pat) (b : Block) :
     p.armB (Atom.ren p ρ a) (Pat.ren p ρ q) (Block.ren p ρ b) = Block.ren p ρ (p.armB a q b) := by
   unfold Prog.armB; rw [armLet_ren_eq hρ]
   cases p.armLet a q with
   | none => rfl
-  | some xy => simp [rn2, Block.ren, Stmt.ren, Pat.ren, Rhs.ren, Atom.ren]
+  | some xy => simp [rn2, Block.ren, armStmt_ren]
 
 theorem selectArmQ_mem : ∀ {arms : List (Pat × Block)} {v : Value},
     selectArmQ p arms v = some (q, bs, b) → Stmt.cleanArms p io a arms = true →
@@ -8441,17 +8435,9 @@ theorem namesArms_pat : ∀ {arms : List (Pat × Block)} {x : String}, (q, b) �
 theorem noWriteK_armB {p : Prog} (hy : (Pat.names q).contains y = false) :
     Block.noWriteK p y (p.armB a q b) = Block.noWriteK p y b := by
   unfold Prog.armB; split
-  · rename_i x z hl
-    have hn := armLet_names hl
-    have : x ≠ y := fun e => by subst e; simp [hn.1] at hy
-    simp [Block.noWriteK, Stmt.noWriteK, Stmt.noWrite, Pat.names, Rhs.noWriteC, Rhs.copyPairs, Rhs.noWrite,
-      Ne.symm this]
+  · have hy' : y ∉ Pat.names q := by simpa using hy
+    simp [Block.noWriteK, armStmt, Stmt.noWriteK, Rhs.noWriteC, Rhs.copyPairs, Rhs.noWrite, hy']
   · rfl
-
-theorem armLet_eq {p : Prog} (h : p.armLet a q = some (x, y)) : a = .var y ∧ q = .bind x := by
-  cases a <;> cases q <;> simp only [Prog.armLet, reduceCtorEq] at h
-  split at h <;> simp only [Option.some.injEq, Prod.mk.injEq, reduceCtorEq] at h
-  obtain ⟨rfl, rfl⟩ := h; exact ⟨rfl, rfl⟩
 
 theorem sim_execStmt_matchArm (h1 : atomValue p a st = .ok v s) (h2 : selectArm p arms v = some (bs, b))
     (hb0 : YanCore.ExecBlock p (bindSt bs s) b r) (ih : MBlock p (bindSt bs s) b r) :
@@ -8501,22 +8487,21 @@ theorem sim_execStmt_matchArm (h1 : atomValue p a st = .ok v s) (h2 : selectArm 
       rw [armLet_ren_eq hn, hl]; rfl
     | some xy =>
       obtain ⟨x, y⟩ := xy
-      obtain ⟨rfl, rfl⟩ := armLet_eq hl
-      have harm : p.armB (.var y) (.bind x) b = .let_ false (.bind x) (tyName "StrView") (.atom (.var y)) :: b := by
+      obtain ⟨rfl, -⟩ := armLet_some hl
+      have harm : p.armB (.var y) q b = armStmt q y :: b := by
         unfold Prog.armB; rw [hl]
-      have hlet : (simpleRhs p (.atom (.var y)) st).andThen (letTail p (.bind x)) = .ok () (bindSt bs st) := by
-        show (atomValue p (.var y) st).andThen (letTail p (.bind x)) = _
-        rw [e1]; show letTail p (.bind x) v st = _
+      have hlet : (simpleRhs p (.atom (.var y)) st).andThen (letTail p q) = .ok () (bindSt bs st) := by
+        show (atomValue p (.var y) st).andThen (letTail p q) = _
+        rw [e1]; show letTail p q v st = _
         unfold letTail; rw [hqp]; rfl
-      have hS : YanCore.ExecStmt p st (.let_ false (.bind x) (tyName "StrView") (.atom (.var y)))
-          (.ok () (bindSt bs st)) := by
+      have hS : YanCore.ExecStmt p st (armStmt q y) (.ok () (bindSt bs st)) := by
         rw [← hlet]; exact .let_ (.simple rfl)
-      have ih1 : MStmt p st (.let_ false (.bind x) (tyName "StrView") (.atom (.var y))) (.ok () (bindSt bs st)) := by
+      have ih1 : MStmt p st (armStmt q y) (.ok () (bindSt bs st)) := by
         rw [← hlet]; exact sim_execStmt_let (.simple rfl) (sim_evalRhs_simple rfl)
       cases hb0 with
       | mk hseq =>
-      have hM : MBlock p st (p.armB (.var y) (.bind x) b) r := by
-        have hj := blockJps_armB (p := p) (.var y) (.bind x) b
+      have hM : MBlock p st (p.armB (.var y) q b) r := by
+        have hj := blockJps_armB (p := p) (.var y) q b
         rw [harm] at hj ⊢
         exact sim_execBlock_mk (by rw [hj]; exact .ok rfl hS hseq)
           (by rw [hj]; exact sim_execSeq_ok rfl hS hseq ih1 (MSeq_of_MBlock ih))

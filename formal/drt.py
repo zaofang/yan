@@ -1651,7 +1651,8 @@ show(cap io, let a)""",
     # A view copied into a one-view tuple and taken apart again by a `let` keeps the entry of the
     # view it copies, wherever the view item sits, and `YanCore.Ref` reads the copy through it
     # (`Pat.unpackPair?`, #3806 item 2); one read after its source is written stays E402. A tuple
-    # or `Some` taken apart by `match` is read as a string copy, and meets the premise as well.
+    # taken apart by a `match` arm that binds more than its view item, or a `Some`, is read as a
+    # string copy, and meets the premise as well.
     (
         "tuple_view_second_item_after_last_use",
         False,
@@ -1684,6 +1685,47 @@ match q {
 }
 t = "bye"
 std.io.print(cap io, let t)""",
+    ),
+    # A `match` arm whose tuple pattern binds one name, an item of a one-view tuple, takes the
+    # tuple's entry at that name (`Prog.armLet`, `Pat.armTy`, #3806 item 2), wherever the view item
+    # sits; one read after its source is written stays E402.
+    (
+        "tuple_match_view_binder_after_last_use",
+        False,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let q: Tuple(StrView, i64) = (v, 1)
+match q {
+    (a, _) => { show(cap io, let a) }
+}
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
+    (
+        "tuple_match_view_binder_second_after_last_use",
+        False,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let q: Tuple(i64, StrView) = (1, v)
+match q {
+    (0, _) => { std.io.print(cap io, let "zero") }
+    (_, a) => { show(cap io, let a) }
+}
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
+    (
+        "tuple_match_view_binder_read_after_write",
+        True,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let q: Tuple(StrView, i64) = (v, 1)
+match q {
+    (a, _) => {
+        t = "bye"
+        show(cap io, let a)
+    }
+}""",
     ),
     (
         "option_of_view_after_last_use",
@@ -2783,8 +2825,9 @@ def clean_check(d: Path, yancore: str) -> int:
     #3134). An assignment to a part of a record gives the whole the part's loan, which E402
     follows, so it copies nothing the strict rule must cover (#3562), and so does a closure passed
     on to a function of the module, whose captures E402 carries to the call's result and `inout`
-    arguments (#3562). A view copied into a one-view tuple and taken apart by a `let` keeps its
-    entry; one read after its source is written does not meet the premise (#3806 item 2)."""
+    arguments (#3562). A view copied into a one-view tuple and taken apart by a `let`, or by a
+    `match` arm whose pattern binds only the view item, keeps its entry; one read after its source
+    is written does not meet the premise (#3806 item 2)."""
     want = [(d / f"borrow_{name}.yir", 0) for name, bad, body in BORROW if not bad]
     want += [(probe(d, name, body, fns), 1) for name, fns, body in NOT_CLEAN]
     want += [(probe(d, name, body, fns), 0) for name, fns, body in CLEAN]
@@ -2794,6 +2837,7 @@ def clean_check(d: Path, yancore: str) -> int:
     want.append((d / "borrow_tuple_item_read_after_write.yir", 1))
     want.append((d / "borrow_tuple_unpacked_view_read_after_write.yir", 1))
     want.append((d / "borrow_option_of_view_in_use.yir", 1))
+    want.append((d / "borrow_tuple_match_view_binder_read_after_write.yir", 1))
     want.append((d / "borrow_part_assign_in_use.yir", 1))
     want.append((d / "borrow_closure_kept_while_in_use.yir", 1))
     want.append((d / "borrow_closure_stowed_while_in_use.yir", 1))
