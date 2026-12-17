@@ -34,14 +34,14 @@ theorem clean_armB {p : Prog} (a : Atom) (q : Pat) (b : Block) :
     Block.clean p io (p.armB a q b) = (Block.clean p io b && p.armClean a q b) := by
   unfold Prog.armB Prog.armClean; split
   · simp [Block.clean, Stmt.clean, Rhs.clean, Stmt.vlets, Rhs.letSrcs, Rhs.viewSrcs, Rhs.viewSrc?, Rhs.copySrcs,
-      Rhs.copyPairs, vkeys, vletOk, Bool.and_comm, Bool.and_left_comm]
+      Rhs.copyPairs, Rhs.copyFresh, vkeys, vletOk, Bool.and_comm, Bool.and_left_comm]
   · simp
 
 theorem cleanStrict_armB {p : Prog} (a : Atom) (q : Pat) (b : Block) :
     Block.cleanStrict p io (p.armB a q b) = (Block.cleanStrict p io b && p.armCleanStrict a q b) := by
   unfold Prog.armB Prog.armCleanStrict; split
   · simp [Block.cleanStrict, Stmt.cleanStrict, Rhs.clean, Stmt.vlets, Rhs.letSrcs, Rhs.viewSrcs, Rhs.viewSrc?,
-      Rhs.copySrcs, Rhs.copyPairs, vnames, vletOk, Bool.and_comm, Bool.and_left_comm]
+      Rhs.copySrcs, Rhs.copyPairs, Rhs.copyFresh, vnames, vletOk, Bool.and_comm, Bool.and_left_comm]
   · simp
 
 theorem jpsNoWrite_block : ∀ b : Block, Block.noWrite x b = true → jpsNoWrite x (blockJps b) = true
@@ -599,6 +599,16 @@ theorem vkeepsB_of (h : w ∈ Block.names b ++ later → (Block.noWrite y b && B
 theorem vkeep_live (h1 : ∀ a t e, s ≠ .if_ a t e) (h2 : ∀ a arms, s ≠ .match_ a arms)
     (h : Stmt.vkeep p later C y s = true) (hw : w ∈ C) (hl : w ∈ later) : Stmt.noWrite y s = true := by
   rw [vkeep_simple h1 h2, if_pos (List.any_eq_true.2 ⟨w, hl, by simp [hw]⟩)] at h; exact keepsSrc_noWrite h
+
+/-- A simple statement keeps `y` while a view it makes from a view of `C` is read after it
+(`Stmt.vcar`): a call that copies a view of `C` into `w` carries the group to `w` (#3134). -/
+theorem vkeep_carry (h1 : ∀ a t e, s ≠ .if_ a t e) (h2 : ∀ a arms, s ≠ .match_ a arms)
+    (h : Stmt.vkeep p later C y s = true) (hw' : w' ∈ C) (hs : w' ∈ vsrcs (Stmt.vlets p s))
+    (hk : w ∈ vkeys (Stmt.vlets p s)) (hl : w ∈ later) : Stmt.noWrite y s = true := by
+  have hc : Stmt.vcar p C s = vkeys (Stmt.vlets p s) := by
+    unfold Stmt.vcar; rw [if_pos (List.any_eq_true.2 ⟨w', hs, by simp [hw']⟩)]
+  rw [vkeep_simple h1 h2, if_pos (List.any_eq_true.2 ⟨w, hl, by simp [hc, hk]⟩)] at h
+  exact keepsSrc_noWrite h
 
 /-- A simple statement that names, or runs before a read of, a view of `C`: it writes and moves `y`
 nowhere, or does as `Stmt.vleaf` allows. -/

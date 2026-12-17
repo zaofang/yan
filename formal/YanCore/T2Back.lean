@@ -698,9 +698,8 @@ theorem back_execStmt_let (h1r : EvalRhs p G r r1) (ih : BRhs p G r r1) :
     (hq.imp fun w y _ ⟨C, hC, hv⟩ hw => by
       rcases vkeep_names (by intros; simp) (by intros; simp) hv hC (by mmem hw) with h' | ⟨h', ha⟩
       · replace h' := keepsSrc_noWrite h'; simp only [Stmt.noWrite, Bool.and_eq_true] at h'; exact h'.2
-      · exact (vleaf_let h' ha).1) hc.1
-  exact ⟨_, .let_ h1, let_sim hp h (fun y hy => by simp [Stmt.names, hy])
-    (hk.imp fun x hx => by simpa only [Stmt.noWriteK, Stmt.noWrite, noWriteC_good hp] using hx) hq (fun _ hw => hw) hc.2 h1r
+      · exact (vleaf_let h' ha).1) hc.1.1
+  exact ⟨_, .let_ h1, let_sim hp h (fun y hy => by simp [Stmt.names, hy]) hk hq (fun _ hw => hw) hc.1.2 hc.1.1 hc.2 h1r
     (hs.monoL msub) hro, BecOk.of_err (hn.andThen fun a s => letTail_noBec pat0 a s)⟩
 
 theorem back_execStmt_assign (h1r : EvalRhs p G r r1) (ih : BRhs p G r r1) :
@@ -712,7 +711,7 @@ theorem back_execStmt_assign (h1r : EvalRhs p G r r1) (ih : BRhs p G r r1) :
     (hq.imp fun w y _ ⟨C, hC, hv⟩ hw => by
       rcases vkeep_names (by intros; simp) (by intros; simp) hv hC (by mmem hw) with h' | ⟨h', ha⟩
       · replace h' := keepsSrc_noWrite h'; simp only [Stmt.noWrite, Bool.and_eq_true] at h'; exact h'.2
-      · exact vleaf_assign h' ha) hc.1
+      · exact vleaf_assign h' ha) hc.1.1
   refine ⟨_, .assign h1, ?_, BecOk.of_err (hn.andThen fun a s => assignTail_noBec pl0 a s)⟩
   have hcond : ((Place.ren p ρ pl0).path.isEmpty && p.mv (Place.ren p ρ pl0).root &&
       !(Rhs.letSrcs p (tyName "StrView") (Rhs.ren p ρ r0)).isEmpty) =
@@ -721,20 +720,22 @@ theorem back_execStmt_assign (h1r : EvalRhs p G r r1) (ih : BRhs p G r r1) :
   unfold repoint
   by_cases hrp : (pl0.path.isEmpty && p.mv pl0.root && !(Rhs.letSrcs p (tyName "StrView") r0).isEmpty) = true
   · rw [if_pos (hcond.trans hrp)]
-    have hc2 := vassignOk_nul hrp hc.2
+    have hc2 := vassignOk_nul hrp hc.1.2
     simp only [Bool.and_eq_true, Bool.not_eq_true'] at hrp
     obtain ⟨⟨hpl, hmv⟩, hsn⟩ := hrp
-    exact repoint_sim hp h (fun y hy => by simp [Stmt.names, hy]) hq (fun _ hw => hw) hpl hmv hsn hc2 h1r
+    exact repoint_sim hp h (fun y hy => by simp [Stmt.names, hy]) hq (fun _ hw => hw) hpl hmv hsn hc2 hc.1.1 hc.2 h1r
       (hs.monoL msub) hro
   · rw [if_neg (by rw [hcond]; exact hrp)]
     have hK : Stmt.noWriteK p pl0.root (.assign pl0 r0) = false := by
       have e := Bool.eq_false_iff.2 hrp
       simp only [Stmt.noWriteK, e, bne_self_eq_false, Bool.false_or, Bool.false_and]
     exact (hs.monoL msub).andThenOk fun a _ t' he hr hm => assignTailT_sim hp hr pl0 a fun hx =>
-      have hv : VCall G t' := by have := views_evalRhs_vcall hp h1r; rw [he] at this; exact this
-      (hk.call hm h.inv hv).freeQ (hq.call h.inv hv) hx hK fun w _ hl ⟨C, hC, hv'⟩ => by
-        have := vkeep_live (by intros; simp) (by intros; simp) hv' hC hl
-        simp [Stmt.noWrite] at this
+      hk.freeRhs hq h.inv hm (by have := rhs_fstep hp h.inv h1r; rw [he] at this; exact this)
+        (by intros; simp) (by intros; simp) (by simp only [Stmt.vlets]; exact List.subset_append_right _ _) hc.1.1
+        (fun w hw => by
+          have hne : w ≠ pl0.root := by simpa using copyFresh_key hc.2 hw
+          simp [Stmt.noWriteK, Ne.symm hne, noWriteC_key hw])
+        (fun hs => copyFresh_src hc.2 hs (List.mem_singleton_self _)) hx hK (by simp [Stmt.noWrite]) fun _ hw => hw
 
 theorem back_execStmt_assert (_ : EvalRhs p G r r1) (ih : BRhs p G r r1) :
     BStmt p G (.assert r) (r1.andThen assertTail) := fun ρ st s0 io later he hp h hk hq hc hsv => by
