@@ -70,7 +70,8 @@ T2 covers the modules `Module.clean` also passes, which restricts further:
 - views passed in a call (4.5): a function keeps (`Fn.keeps`) each `let` parameter of type
   `StrView`, and each `let` parameter of type `Str` its `from` clause names, so a view a direct
   call passes it stays in sync with its source while the callee runs (`Fn.borrows`,
-  `Fn.viewsClean`);
+  `Fn.viewsClean`); a `let` parameter of type `StrView` may also be passed on through a
+  `become`, which leaves its entry (`Call.becLets`, #3134);
 - views returned `from` a parameter (4.5): a `let` of a direct call of a function of the module
   that returns a view counts as a view of each variable the call passes in the callee's `from`
   positions (`Rhs.viewSrcs`, as `Fn.viewSrcs` reads such a call), so the rules for views within a
@@ -848,6 +849,16 @@ def Rhs.noCopy (p : Prog) : Rhs → Bool
       | none => true
   | _ => true
 
+/-- The variables a `become` passes `let` to a `let` parameter of view type of the function it
+becomes (`Param.viewLet`). `YanCore.Ref` gives that function the value only, in a frame of its own,
+with no entry, so the `become` leaves such a variable and its entry as they are (#3134). -/
+def Call.becLets (p : Prog) (c : Call) : List String :=
+  match p.fns[c.callee]? with
+  | some g => (g.params.zip c.args).filterMap fun
+      | (q, .val .let_ (.var w)) => if q.viewLet then some w else none
+      | _ => none
+  | none => []
+
 /-- `r` writes `x` only by a copy it re-points (`Rhs.copyPairs`), if at all. -/
 def Rhs.noWriteC (p : Prog) (x : String) (r : Rhs) : Bool :=
   Rhs.noWrite x r || (Rhs.copyPairs p r).any (·.1 == x)
@@ -863,10 +874,11 @@ mutual
 (`Prog.mv`) to a view of a variable: such an assignment re-points the entry of `x` in `YanCore.Ref` (#3562 step 4b), so a
 view `x` may be assigned while it has an entry. A loop body makes views only by such assignments
 (`Block.loopOk`); a parallel block's branches are read as blocks (#3701 item 2). A `become` writes
-every variable but one it passes by copy (`Rhs.copyPairs`): the frame's location of such a
-parameter takes, as a copy with no entry, the final value of the parameter in its position when the
-function it became ends (`YanCore.Ref.passEnd`), so it drops its entry as a re-point to a copy does
-(#3134). -/
+every variable but one it passes by copy (`Rhs.copyPairs`) and one it passes `let` to a `let`
+parameter of view type (`Call.becLets`): the frame's location of the first takes, as a copy with no
+entry, the final value of the parameter in its position when the function it became ends
+(`YanCore.Ref.passEnd`), so it drops its entry as a re-point to a copy does, and the second is only
+read (#3134). -/
 def Stmt.noWriteK (p : Prog) (x : String) : Stmt → Bool
   | .let_ _ pat _ r => !(Pat.names pat).contains x && Rhs.noWriteC p x r
   | .assign pl r => (pl.root != x || (pl.path.isEmpty && p.mv x && !(Rhs.letSrcs p (tyName "StrView") r).isEmpty)) &&
@@ -877,7 +889,7 @@ def Stmt.noWriteK (p : Prog) (x : String) : Stmt → Bool
   | .loop _ b => Block.noWriteK p x b
   | .jp _ ps b => ps.all (·.1 != x) && Block.noWriteK p x b
   | .par bs => Stmt.noWriteKBranches p x bs
-  | .become c => (Rhs.copyPairs p (.call c)).any (·.1 == x)
+  | .become c => (Rhs.copyPairs p (.call c)).any (·.1 == x) || (Call.becLets p c).contains x
   | s => Stmt.noWrite x s
 
 def Block.noWriteK (p : Prog) (x : String) : Block → Bool
@@ -1289,12 +1301,13 @@ view or what it views. An `inout` parameter that may hold a view (`Prog.mv`) is 
 call passes it by copy, and the function keeps it but for re-pointing it (`Fn.keepsV`, #3134). A parameter a direct call passes as a view of its argument
 (`Fn.borrows`: a `let` parameter of view type, or of type `Str` in the `from` clause) is kept:
 nothing in the function writes it, so a view it returns `from` that parameter covers the
-caller's argument (4.5). -/
+caller's argument (4.5). A `let` parameter of view type may also be passed on through a `become`
+(`Call.becLets`), which leaves its entry as it is: it is kept as `Fn.keepsV` reads it (#3134). -/
 def Fn.viewsClean (p : Prog) (f : Fn) : Bool :=
   Block.jpsKeep p f.body &&
     (Block.vlets p f.body).all (fun xy => f.params.all fun q => q.name != xy.1 || q.viewIn p) &&
     (vnames (Block.vlets p f.body)).all (fun x => f.ensures.all (Rhs.noWrite x)) &&
-    f.params.all (fun q => !f.borrows q || f.keeps q.name) &&
+    f.params.all (fun q => !f.borrows q || f.keeps q.name || q.viewLet && f.keepsV p q.name) &&
     f.params.all fun q => ((q.conv != .inout || !p.mv q.name) || q.viewIn p) && (!q.viewIn p || f.keepsV p q.name)
 
 /-! ### The rule up to #3043

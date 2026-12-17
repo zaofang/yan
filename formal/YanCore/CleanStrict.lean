@@ -171,7 +171,8 @@ theorem Fn.clean_of_strict {f : Fn} (h : f.cleanStrict p = true)
   have hvl : ((Block.vlets p f.body).all fun xy => f.params.all fun q => q.name != xy.1 || q.viewIn p) = true :=
     List.all_eq_true.2 fun xy hxy => List.all_eq_true.2 fun q hq => by
       rw [List.all_eq_true.1 (List.all_eq_true.1 h.2.1.1.1.2 xy hxy) q hq]; rfl
-  exact ⟨⟨⟨⟨⟨h.1.1.1.1, hrq⟩, hen⟩, block_clean_of_strict _ h.1.2⟩, ⟨⟨⟨⟨jpsKeep_of_strict h.2.1.1.1.1, hvl⟩, h.2.1.1.2⟩, h.2.1.2⟩, hio⟩⟩,
+  exact ⟨⟨⟨⟨⟨h.1.1.1.1, hrq⟩, hen⟩, block_clean_of_strict _ h.1.2⟩, ⟨⟨⟨⟨jpsKeep_of_strict h.2.1.1.1.1, hvl⟩, h.2.1.1.2⟩,
+      List.all_eq_true.2 fun q hq => by rw [List.all_eq_true.1 h.2.1.2 q hq]; rfl⟩, hio⟩⟩,
     block_vsrcOk_of_strict _ h.1.2 (List.all_eq_true.1 h.2.1.1.1.1)⟩
 
 theorem foldl_insert_fn : ∀ (l : List Fn) (init : Std.HashMap String Fn) {n : String} {g : Fn},

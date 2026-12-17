@@ -1963,7 +1963,8 @@ COPIES = {
 # Accepted probes, each with its own functions, that meet T2's premise: a `var` view's name marks
 # no variable of another function (`Prog.mv`, #3701 item 4); a view of an `inout` parameter of
 # type `Str` borrows the caller's variable, whatever the function assigns it (#3049); a function
-# passes a view parameter it got by copy on through `become` (`Stmt.noWriteK`, #3134).
+# passes a view parameter it got by copy on through `become` (`Stmt.noWriteK`, #3134), and so a
+# `let` parameter of view type, alone or beside such a parameter (`Call.becLets`, #3134).
 CLEAN = [
     (
         "inout_from_after_assign",
@@ -2010,6 +2011,36 @@ var a: StrView = std.text.view(let y)
 var b: StrView = std.text.view(let z)
 relay(inout a, inout b)
 show(cap io, let a)""",
+    ),
+    (
+        "let_view_passed_through_become",
+        """\
+fn second(inout t: StrView, let u: StrView) -> Unit {
+    t = u
+    ret ()
+}
+
+fn first(inout t: StrView, let u: StrView) -> Unit {
+    become second(inout t, let u)
+}
+""",
+        """let y: Str = "hello"
+let z: Str = "zz"
+var a: StrView = std.text.view(let y)
+let b: StrView = std.text.view(let z)
+first(inout a, let b)
+show(cap io, let a)""",
+    ),
+    (
+        "let_view_become_show",
+        """\
+fn tell(cap io: Io, let u: StrView) -> Unit {
+    become show(cap io, let u)
+}
+""",
+        """let z: Str = "zz"
+let b: StrView = std.text.view(let z)
+tell(cap io, let b)""",
     ),
 ]
 

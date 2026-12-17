@@ -849,11 +849,14 @@ theorem Fn.clean_vkeys {f : Fn} (hf : f.clean p = true) :
     ∀ xy ∈ Block.vlets p f.body, xy.1 ∉ f.params.map (·.name) ∨ p.mv xy.1 = true :=
   (Fn.clean_views hf).2.1
 
-/-- A clean function keeps the parameters a direct call passes as views of its arguments. -/
+/-- A clean function keeps the parameters a direct call passes as views of its arguments, a `let`
+parameter of view type but for passing it on through a `become` (`Fn.keepsV`, #3134). -/
 theorem Fn.clean_borrows {f : Fn} (hf : f.clean p = true) {q : Param} (hq : q ∈ f.params) (hv : f.borrows q = true) :
-    f.keeps q.name = true := by
+    f.keeps q.name = true ∨ f.keepsV p q.name = true := by
   simp only [Fn.clean, Fn.viewsClean, Bool.and_eq_true, List.all_eq_true] at hf
-  simpa [hv] using hf.1.2.1.2 q hq
+  have := hf.1.2.1.2 q hq
+  simp only [hv, Bool.not_true, Bool.false_or, Bool.or_eq_true, Bool.and_eq_true] at this
+  exact this.elim .inl fun h => .inr h.2
 
 /-- A clean function's `inout` parameter that may hold a view is one a call passes by copy
 (`Param.viewIn`). -/
