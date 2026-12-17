@@ -945,6 +945,35 @@ match v {
     }
 }""",
     ),
+    # The binder keeps the entry it copied when the matched view is re-pointed inside the arm.
+    (
+        "arm_binder_kept_past_matched_repoint",
+        False,
+        """var y: Str = "hello"
+let z: Str = "zz"
+var v: StrView = std.text.view(let y)
+match v {
+    u => {
+        v = std.text.view(let z)
+        show(cap io, let u)
+    }
+}
+show(cap io, let v)""",
+    ),
+    (
+        "arm_binder_read_after_write_past_repoint",
+        True,
+        """var y: Str = "hello"
+let z: Str = "zz"
+var v: StrView = std.text.view(let y)
+match v {
+    u => {
+        v = std.text.view(let z)
+        y = "bye"
+        show(cap io, let u)
+    }
+}""",
+    ),
     (
         "copy_in_one_branch_write_in_other",
         False,
