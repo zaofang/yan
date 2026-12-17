@@ -198,6 +198,16 @@ fn held(let t: Str) -> Held from t {
     ret h
 }
 
+record Counter { count: i64 }
+
+record Tally { count: i64, name: StrView }
+
+fn tally(let counter: Counter, let v: StrView) -> Tally from v {
+    var h: Tally = Tally { count: 0, name: v }
+    h.count = counter.count
+    ret h
+}
+
 fn adder(let s: StrView) -> Fn(let i64) -> i64 from s {
     let f: Fn(let i64) -> i64 = fn [let s](let i: i64) -> i64 {
         let n: i64 = std.str_slices.char_count(let s)
@@ -1443,6 +1453,20 @@ show(cap io, let u)
 t = "bye"
 std.io.print(cap io, let t)""",
     ),
+    # A field of a parameter whose type holds no view, assigned to a part, adds no source to the
+    # whole (`Rhs.partCarries`, #3562).
+    (
+        "part_assign_scalar_field",
+        False,
+        """let t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let c: Counter = Counter { count: 3 }
+let h: Tally = tally(let c, let v)
+let u: StrView = h.name
+show(cap io, let u)
+let n: i64 = h.count
+say(cap io, let n)""",
+    ),
     (
         "option_in_use",
         True,
@@ -1708,6 +1732,27 @@ let w: StrView = std.text.view(let z)
 var h: Held = Held { value: w }
 stashh(inout h)
 let u: StrView = h.value
+show(cap io, let u)""",
+    ),
+    # A parameter assigned only in part still holds what the caller passed in its other parts,
+    # which a `from` naming the part's source does not cover (`Fn.viewSrcs`, #3562).
+    (
+        "part_assign_param_returned",
+        "E414",
+        """record Pair { a: StrView, b: StrView }
+
+fn update(inout h: Pair, let v: StrView) -> Pair from v {
+    h.a = v
+    ret h
+}
+""",
+        """let s: Str = "hello"
+let z: Str = "zz"
+let x: StrView = std.text.view(let s)
+let y: StrView = std.text.view(let z)
+var h: Pair = Pair { a: x, b: y }
+let r: Pair = update(inout h, let x)
+let u: StrView = r.b
 show(cap io, let u)""",
     ),
     (

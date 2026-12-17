@@ -182,12 +182,14 @@ def srcsStep (bs : List (String × Rhs)) (m : List (String × List String)) : Li
     let new := (rhsSrcs fns f Γ S m r).filter (· ∉ old)
     (x, old ++ new.eraseDups) :: acc.filter (·.1 != x)) m
 
-/-- A right-hand side assigned to a part of a variable may carry a view: a variable whose type
-may (`Ty.mayCarry`), a call that may return one, or a value made of parts, whose items
-`rhsSrcs` reads by type. A literal, or a call of a function that returns nothing that carries a
-view, adds no source to the whole. -/
+/-- A right-hand side assigned to a part of a variable may carry a view: a variable whose type,
+read through the module's records and sums, holds a view or a closure, a copy, move or projection
+of one, a call that may return one, or a value made of parts, whose items `rhsSrcs` reads by
+type. A literal, a variable or a part of one whose type holds neither, or a call of a function that
+returns nothing that carries a view, adds no source to the whole. -/
 def Rhs.partCarries : Rhs → Bool
-  | .atom (.var y) => (Γ.lookup y).any Ty.mayCarry
+  | .atom (.var y) | .copy ⟨y, _⟩ | .move ⟨y, _⟩ | .proj ⟨y, _⟩ =>
+    (Γ.lookup y).any fun t => S.holds t || S.holdsFn t
   | .atom _ => false
   | .call c | .prop c | .try_ c =>
     c.viaVar || c.callee == "std.text.view" || c.callee == "std.str_slices.slice_clamped" ||
@@ -199,18 +201,24 @@ it writes: the whole holds what the part does as well as what it held, one set o
 whole (RFC 0174 D6). -/
 def Fn.partBinds : List (String × Rhs) :=
   (blockStmts f.body).filterMap fun
-    | .assign ⟨x, _ :: _⟩ r => if Rhs.partCarries fns Γ r then some (x, r) else none
+    | .assign ⟨x, _ :: _⟩ r => if Rhs.partCarries fns Γ S r then some (x, r) else none
     | _ => none
 
 /-- What each bound variable of `f` borrows: the least solution of its bindings, assignments to
-a part of it included (`Fn.partBinds`). A round adds at least one source to some variable until
-none changes, and there are at most as many sources as parameters plus one, so the fuel
-suffices. -/
+a part of it included (`Fn.partBinds`), from what it held before them. A whole binding replaces
+what a variable held, but an `inout` parameter the function assigns may still hold what the caller
+lent, and a variable bound only in part keeps the rest of what it held unbound (`srcOf`), a
+parameter as itself: a `from` names it only where it lends, and the `inout` check reads it as what
+the caller passed. A round adds at least one source to some variable until none changes, and there
+are at most as many sources as parameters plus one, so the fuel suffices. -/
 def Fn.viewSrcs : List (String × List String) :=
-  let bs := blockBinds f.body ++ f.partBinds fns Γ
-  -- an `inout` parameter the function assigns may still hold what the caller lent
+  let whole := blockBinds f.body
+  let bs := whole ++ f.partBinds fns Γ S
   let init := (bs.map (·.1)).eraseDups.map fun x =>
-    (x, if f.params.any (fun q => q.name == x && q.conv == .inout && q.lends) then [x] else [])
+    (x, if f.params.any (fun q => q.name == x && q.conv == .inout && q.lends) then [x]
+      else if whole.any (·.1 == x) then []
+      else if f.params.any (·.name == x) then (srcOf f S [] x).map fun _ => x
+      else srcOf f S [] x)
   let rec go : Nat → List (String × List String) → List (String × List String)
     | 0, m => m
     | n + 1, m =>
