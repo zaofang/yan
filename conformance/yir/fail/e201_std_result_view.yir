@@ -1,0 +1,12 @@
+-- spec: 22.4
+-- rows: R561
+-- note: a std call has its declared result type: `std.text.view` returns `StrView`, not `i64` (#3823)
+-- expect: E201 at 10:18
+
+module conf.std_result_view
+
+fn main(cap io: Io) -> Unit {
+    let t: Str = "hello"
+    let u: i64 = std.text.view(let t)
+    ret ()
+}

@@ -1,0 +1,15 @@
+-- spec: 22.4
+-- rows: R561
+-- note: `std.list.get` returns `Option[T]`; binding it as `T` is refused at check, not left to crash `yan run` (#3823)
+-- expect: E201 at 13:22
+
+module conf.std_result_option
+
+fn main(cap io: Io) -> Unit {
+    let t: Str = "hello"
+    var xs: List[StrView] = std.list.new[StrView]()
+    let v: StrView = std.text.view(let t)
+    std.list.append[StrView](inout xs, let v)
+    let u: StrView = std.list.get[StrView](let xs, let 0)
+    ret ()
+}
