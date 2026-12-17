@@ -1884,19 +1884,44 @@ fn checked_or<'a>(
 /// The errors of every module the link of `file` reads, each by its own check.
 fn linked_errors(db: &Database, file: yan_db::SourceFile) -> Result<Vec<Diagnostic>, String> {
     let mut diags = Vec::new();
+    let mut carried = Vec::new();
     for dep in yan_db::named_modules(db, file) {
-        dependency_errors(db, dep)?
-            .into_iter()
-            .for_each(|d| push_new(&mut diags, d));
+        add_own(
+            &mut diags,
+            &mut carried,
+            dep.path(db),
+            dependency_errors(db, dep)?,
+        );
     }
+    carried.into_iter().for_each(|d| push_new(&mut diags, d));
     Ok(diags)
 }
 
-/// Add `d` to `diags` unless a diagnostic with its code, file and span is there.
+/// Add the errors of a linked module whose file is `path` to `diags`, and set aside in `carried`
+/// those it carries for another module. A carried copy is added after every module's own report,
+/// so it gives way to that report, whose quote is grown against its own file (R293).
+fn add_own(
+    diags: &mut Vec<Diagnostic>,
+    carried: &mut Vec<Diagnostic>,
+    path: &Path,
+    errors: Vec<Diagnostic>,
+) {
+    let key = path.display().to_string();
+    for d in errors {
+        if d.file == key {
+            diags.push(d);
+        } else {
+            carried.push(d);
+        }
+    }
+}
+
+/// Add `d` to `diags` unless a diagnostic with its code, file, span and message is there: a
+/// copy another module carries, not a second error at the same place.
 fn push_new(diags: &mut Vec<Diagnostic>, d: Diagnostic) {
     if !diags
         .iter()
-        .any(|x| x.code == d.code && x.file == d.file && x.span == d.span)
+        .any(|x| x.code == d.code && x.file == d.file && x.span == d.span && x.message == d.message)
     {
         diags.push(d);
     }
@@ -2154,6 +2179,7 @@ fn check(
         .iter()
         .flat_map(|f| yan_db::named_modules(&db, *f))
         .collect();
+    let mut linked = Vec::new();
     for dep in named {
         let key = dep.path(&db).display().to_string();
         if texts.contains_key(&key) {
@@ -2161,10 +2187,11 @@ fn check(
         }
         texts.insert(key, dep.text(&db).clone());
         match dependency_errors(&db, dep) {
-            Ok(d) => d.into_iter().for_each(|d| push_new(&mut diags, d)),
+            Ok(d) => add_own(&mut diags, &mut linked, dep.path(&db), d),
             Err(msg) => return tool_failure(&msg),
         }
     }
+    linked.into_iter().for_each(|d| push_new(&mut diags, d));
     for (key, other) in carried {
         merge(&mut diags, &key, other);
     }

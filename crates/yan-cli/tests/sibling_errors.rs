@@ -201,6 +201,20 @@ fn a_module_reached_through_another_that_does_not_parse_stops_the_run_with_its_e
 }
 
 #[test]
+fn run_quotes_a_linked_modules_error_as_check_does() {
+    // A copy `mid` carries of `sib`'s error gives way to `sib`'s own report, whose quote is
+    // grown against `sib`'s text (R293), so `run` and `check` print the same lines (#2785).
+    let sib = "pub def f() -> int:\n    return (1\n";
+    let (_, run) = linked("run", sib);
+    let (_, check) = linked("check", sib);
+    assert_eq!(
+        errors_in(&run, &["src/sib.yag"]),
+        errors_in(&check, &["src/sib.yag"]),
+        "{run}\n{check}"
+    );
+}
+
+#[test]
 fn run_reports_a_linked_modules_errors_beside_the_files_own() {
     // `run` reports what `check FILE` reports, also when the file itself has errors (#2785).
     let main = "pub def main() uses io:\n    io.print(str(mid.g() + \"a\"))\n";
