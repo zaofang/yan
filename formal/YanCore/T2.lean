@@ -659,6 +659,181 @@ theorem Mono.stamp (h : Mono p ρ G0 G) (hk : ∃ x, p.nul x = false ∧ k = ρ 
     obtain ⟨x, hx, rfl⟩ := hk
     rw [if_neg (hr x hx).1]; exact h.wkeep z hz hr⟩
 
+/-! ### Copying a view out (#3134) -/
+
+/-- What the copy-out of `w` from location `z` needs of the entry at `z`: where it re-points `w`
+to it, its source is a variable of the frame or a location the frame cannot name, and `w`'s new
+value is the chars the entry covers of its source. -/
+def CopySrc (p : Prog) (ρ : String → String) (srcs : List String) (G : St) (k z : String) (v : Value) : Prop :=
+  ∀ e, G.views[z]? = some e → srcs.contains e.1 = true → e.1 ≠ k →
+    ((∃ y, p.nul y = false ∧ e.1 = ρ y) ∨ Foreign p ρ G e.1) ∧
+    ∃ s, G.env[e.1]? = some (.str s) ∧ e.2.1 ≤ e.2.2 ∧ e.2.2 ≤ s.length ∧ v = .str (sub s e.2.1 e.2.2)
+
+theorem copyOut_none {srcs : List String} (h : G.env[z]? = none) : copyOut srcs G (k, z) = G := by
+  simp [copyOut, h]
+
+/-- The store between the write and the re-point. -/
+abbrev copyMid (G : St) (k : String) (v : Value) : St :=
+  touch [k] { G with env := G.env.insert k v, views := G.views.erase k }
+
+theorem copyOut_some {srcs : List String} (h : G.env[z]? = some v) :
+    copyOut srcs G (k, z) = match G.views[z]? with
+      | some e => if srcs.contains e.1 && e.1 != k then stamp k e (copyMid G k v) else copyMid G k v
+      | none => copyMid G k v := by
+  simp only [copyOut, h]; rfl
+
+theorem Inv.copyMid (h : Inv p L ρ G) (hw : p.nul w = false) (hmv : p.mv w = true)
+    (hF : ∀ y e, p.nul y = false → L y → G.views[ρ y]? = some e → e.1 ≠ ρ w) (v : Value) :
+    Inv p L ρ (copyMid G (ρ w) v) := by
+  have hpt : G.ptrs[ρ w]? = none := by
+    cases e : G.ptrs[ρ w]? with
+    | none => rfl
+    | some _ => have := (h.zmv w _ hw e).1; rw [hmv] at this; cases this
+  have h2 := (h.eraseView (ρ w)).insert (v := v) hw
+    ⟨by simp, fun y e hy hl he' e1 => hF y e hy hl (views_erase he') e1⟩ (SyncAt.of_none hpt)
+  exact h2.touch (ks := [ρ w]) fun k hk y e hy hl he' => by
+    rw [List.mem_singleton] at hk; subst hk; exact hF y e hy hl (views_erase he')
+
+theorem Mono.copyMid (h : Inv p L ρ G) (hw : p.nul w = false) (v : Value) :
+    Mono p ρ G (copyMid G (ρ w) v) :=
+  ((Mono.insert (v := v) h hw).views _).trans (Mono.touch fun k hk => by
+    rw [List.mem_singleton] at hk; exact ⟨w, hw, hk⟩)
+
+theorem copyMid_env (G : St) (k : String) (v : Value) (x : String) :
+    (copyMid G k v).env[x]? = if k = x then some v else G.env[x]? := by
+  show (G.env.insert k v)[x]? = _
+  rw [getElem?_insert_env]
+
+theorem Inv.copyOut {srcs : List String} (h : Inv p L ρ G) (hw : p.nul w = false) (hmv : p.mv w = true)
+    (hz : G.env[z]? = some v)
+    (hF : ∀ y e, p.nul y = false → L y → G.views[ρ y]? = some e → e.1 ≠ ρ w)
+    (he : CopySrc p ρ srcs G (ρ w) z v) :
+    Inv p L ρ (Ref.copyOut srcs G (ρ w, z)) ∧ Mono p ρ G (Ref.copyOut srcs G (ρ w, z)) := by
+  have h3 := h.copyMid hw hmv hF v
+  have hm3 := Mono.copyMid h hw v
+  rw [copyOut_some hz]
+  split
+  · rename_i e hze
+    split
+    · rename_i hc
+      simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hc
+      obtain ⟨hy, s, hs, hlo, hhi, rfl⟩ := he e hze hc.1 hc.2
+      refine ⟨h3.stamp hw (hy.imp id hm3.foreign) ?_ hlo hhi ?_ hc.2 fun y e' hy hl he' => ?_,
+        hm3.stamp ⟨w, hw, rfl⟩⟩
+      · rw [copyMid_env, if_neg (Ne.symm hc.2)]; exact hs
+      · rw [copyMid_env, if_pos rfl]
+      · exact hF y e' hy hl (views_erase he')
+    · exact ⟨h3, hm3⟩
+  · exact ⟨h3, hm3⟩
+
+
+theorem copyOut_env {srcs : List String} (hz : G.env[z]? = some v) (x : String) :
+    (Ref.copyOut srcs G (k, z)).env[x]? = if k = x then some v else G.env[x]? := by
+  rw [copyOut_some hz]
+  split
+  · split
+    · exact copyMid_env G k v x
+    · exact copyMid_env G k v x
+  · exact copyMid_env G k v x
+
+theorem copyOut_views_ne {srcs : List String} (hx : x ≠ k) :
+    (Ref.copyOut srcs G (k, z)).views[x]? = G.views[x]? := by
+  cases hz : G.env[z]? with
+  | none => rw [copyOut_none hz]
+  | some v =>
+    rw [copyOut_some hz]
+    have hm : (copyMid G k v).views[x]? = G.views[x]? := by
+      show (G.views.erase k)[x]? = _
+      rw [Std.HashMap.getElem?_erase, if_neg (by simpa using Ne.symm hx)]
+    split
+    · split
+      · show ((copyMid G k v).views.insert k _)[x]? = _
+        rw [Std.HashMap.getElem?_insert, if_neg (by simpa using Ne.symm hx)]; exact hm
+      · exact hm
+    · exact hm
+
+theorem copyOut_views_at {srcs : List String} (hz : G.env[z]? = some v) :
+    (Ref.copyOut srcs G (k, z)).views[k]? = none ∨ ∃ e, (Ref.copyOut srcs G (k, z)).views[k]? = some e ∧
+      G.views[z]? = some e ∧ srcs.contains e.1 = true ∧ e.1 ≠ k := by
+  have hm : (copyMid G k v).views[k]? = none := by
+    show (G.views.erase k)[k]? = _
+    simp
+  rw [copyOut_some hz]
+  split
+  · rename_i e hze
+    split
+    · rename_i hc
+      simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hc
+      refine .inr ⟨e, ?_, hze, hc.1, hc.2⟩
+      show ((copyMid G k v).views.insert k e)[k]? = _
+      simp
+    · exact .inl hm
+  · exact .inl hm
+
+theorem copyOut_ptrs {srcs : List String} : (Ref.copyOut srcs G kz).ptrs = G.ptrs := by
+  unfold copyOut; split
+  · rfl
+  · split
+    · split <;> rfl
+    · rfl
+
+/-- The copy-outs a call ends with keep the invariant: each writes its variable with its
+parameter's final value and re-points it as `Inv.copyOut` says, and none touches what a later one
+reads. -/
+theorem Inv.copyOuts {srcs : List String} : ∀ (cs : List (String × String)) (G : St), Inv p L ρ G →
+    (∀ kz ∈ cs, ∃ w, p.nul w = false ∧ p.mv w = true ∧ kz.1 = ρ w) →
+    (∀ kz ∈ cs, kz.2 ∉ cs.map (·.1)) → (cs.map (·.1)).Nodup →
+    (∀ kz ∈ cs, ∀ e, G.views[kz.2]? = some e → srcs.contains e.1 = true → e.1 ∉ cs.map (·.1)) →
+    (∀ kz ∈ cs, ∀ y e, p.nul y = false → L y → G.views[ρ y]? = some e → e.1 ≠ kz.1) →
+    (∀ kz ∈ cs, ∃ v, G.env[kz.2]? = some v ∧ CopySrc p ρ srcs G kz.1 kz.2 v) →
+    Inv p L ρ (cs.foldl (Ref.copyOut srcs) G) ∧ Mono p ρ G (cs.foldl (Ref.copyOut srcs) G) ∧
+      (∀ x, x ∉ cs.map (·.1) → (cs.foldl (Ref.copyOut srcs) G).env[x]? = G.env[x]?) ∧
+      (∀ kz ∈ cs, (cs.foldl (Ref.copyOut srcs) G).env[kz.1]? = G.env[kz.2]?)
+  | [], G, h, _, _, _, _, _, _ => ⟨h, Mono.refl, fun _ _ => rfl, fun _ h => nomatch h⟩
+  | (k, z) :: cs, G, h, hw, hzk, hnd, hsrc, hF, hv => by
+    obtain ⟨w, hwn, hmv, rfl⟩ := hw _ List.mem_cons_self
+    obtain ⟨v, hzv, hcs⟩ := hv _ List.mem_cons_self
+    simp only [List.map_cons, List.nodup_cons] at hnd
+    obtain ⟨h1, hm1⟩ := h.copyOut hwn hmv hzv (hF _ List.mem_cons_self) hcs
+    have hke : ∀ kz ∈ cs, kz.1 ≠ ρ w := fun kz hkz e => hnd.1 (e ▸ List.mem_map.2 ⟨kz, hkz, rfl⟩)
+    have hzne : ∀ kz ∈ cs, kz.2 ≠ ρ w := fun kz hkz e =>
+      hzk kz (List.mem_cons_of_mem _ hkz) (by rw [e]; exact List.mem_map.2 ⟨_, List.mem_cons_self, rfl⟩)
+    have henv : ∀ x, x ≠ ρ w → (Ref.copyOut srcs G (ρ w, z)).env[x]? = G.env[x]? := fun x hx => by
+      rw [copyOut_env hzv, if_neg (Ne.symm hx)]
+    have hsrc' : ∀ kz ∈ cs, ∀ e, (Ref.copyOut srcs G (ρ w, z)).views[kz.2]? = some e →
+        srcs.contains e.1 = true → e.1 ≠ ρ w ∧ e.1 ∉ cs.map (·.1) := fun kz hkz e he hc => by
+      rw [copyOut_views_ne (hzne kz hkz)] at he
+      have := hsrc kz (List.mem_cons_of_mem _ hkz) e he hc
+      simp only [List.map_cons, List.mem_cons, not_or] at this
+      exact this
+    obtain ⟨h2, hm2, he2, hk2⟩ := Inv.copyOuts cs _ h1 (fun kz hkz => hw kz (List.mem_cons_of_mem _ hkz))
+      (fun kz hkz hm => hzk kz (List.mem_cons_of_mem _ hkz) (List.mem_cons_of_mem _ hm)) hnd.2
+      (fun kz hkz e he hc => (hsrc' kz hkz e he hc).2)
+      (fun kz hkz y e hy hl he => by
+        by_cases ey : ρ y = ρ w
+        · rw [ey] at he
+          rcases copyOut_views_at (srcs := srcs) hzv with h0 | ⟨e', h0, hze, hc, -⟩
+          · rw [h0] at he; cases he
+          · rw [h0] at he; cases he
+            intro e1
+            exact hsrc _ List.mem_cons_self e hze hc (List.mem_cons_of_mem _ (e1 ▸ List.mem_map.2 ⟨kz, hkz, rfl⟩))
+        · rw [copyOut_views_ne ey] at he
+          exact hF kz (List.mem_cons_of_mem _ hkz) y e hy hl he)
+      (fun kz hkz => by
+        obtain ⟨v', hv1, hv2⟩ := hv kz (List.mem_cons_of_mem _ hkz)
+        refine ⟨v', by rw [henv _ (hzne kz hkz)]; exact hv1, fun e he hc hne => ?_⟩
+        obtain ⟨hne', -⟩ := hsrc' kz hkz e he hc
+        rw [copyOut_views_ne (hzne kz hkz)] at he
+        obtain ⟨hy, s, hs, hlo, hhi, hvv⟩ := hv2 e he hc hne
+        exact ⟨hy.imp id hm1.foreign, s, by rw [henv _ hne']; exact hs, hlo, hhi, hvv⟩)
+    refine ⟨h2, hm1.trans hm2, fun x hx => ?_, fun kz hkz => ?_⟩
+    · simp only [List.map_cons, List.mem_cons, not_or] at hx
+      rw [List.foldl_cons, he2 x hx.2, henv x hx.1]
+    · rw [List.foldl_cons]
+      rcases List.mem_cons.1 hkz with rfl | hkz
+      · rw [he2 _ hnd.1, copyOut_env hzv, if_pos rfl, hzv]
+      · rw [hk2 kz hkz, henv _ (hzne kz hkz)]
+
 theorem Kept.env (hk : Kept p ρ G P) (env : Env) : Kept p ρ { G with env := env } P := hk
 
 theorem letTail_bind (hk : p.nul k = false) (v : Value) (G : St) :
