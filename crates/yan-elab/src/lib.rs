@@ -14,6 +14,7 @@ mod bounds;
 mod calls;
 mod chan_names;
 mod cli;
+mod coherence;
 mod confusable;
 mod consttime;
 mod copy_out;
@@ -624,12 +625,29 @@ impl<'s> Cx<'s> {
 
     /// Adds a secondary span to the last diagnostic.
     pub fn label(&mut self, span: Span, text: &str) {
+        self.label_in(span, text, "");
+    }
+
+    /// Adds a secondary span to the last diagnostic, in an item copied from `module` (a dotted
+    /// path) when `span` is pulled, so the driver puts the label on that module's file (R290).
+    pub(crate) fn label_in(&mut self, span: Span, text: &str, module: &str) {
         if let Some(d) = self.diags.last_mut() {
-            d.labels.push(yan_diag::Label {
-                span,
-                text: text.to_owned(),
-            });
+            let mut l = yan_diag::Label::new(span, text);
+            if span.is_pulled() {
+                l.module = module.to_owned();
+            }
+            d.labels.push(l);
         }
+    }
+
+    /// The module a copied item named `name` in the linked module came from; "" when the linker
+    /// did not record one.
+    pub(crate) fn module_of(&self, name: &str) -> String {
+        self.links
+            .homes
+            .get(name)
+            .map(|d| d.home.module.clone())
+            .unwrap_or_default()
     }
 }
 
@@ -1433,11 +1451,13 @@ fn elaborate_linked(
             placer.place(&key, it, copied, &mut table);
         }
     }
-    // A diagnostic about a copied item was reported by its own module's check, and a label at a
-    // copied item has no position in this file: the message names the item by its path.
+    // A diagnostic about a copied item was reported by its own module's check. A label at a
+    // copied item goes to its module's file, which the driver finds from the module it names;
+    // one that names none has no position to show, and the message names the item by its path.
     cx.diags.retain(|d| d.span.line < package::PULLED);
     for d in &mut cx.diags {
-        d.labels.retain(|l| !l.span.is_pulled());
+        d.labels
+            .retain(|l| !l.span.is_pulled() || !l.module.is_empty());
     }
     *links = cx.links;
     Ok((module, table, cx.diags))
@@ -1807,38 +1827,60 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
     }
     cx.set_module_options(own);
     let mut heads: Vec<genimpl::Head> = Vec::new();
+    // The trait and type of each misplaced impl that was registered: a placed impl of the pair
+    // takes its place rather than being refused for it.
+    let mut misplaced_pairs: HashSet<(String, String)> = HashSet::new();
     for it in &m.items {
+        let j::ItemKind::Impl(i) = &it.kind else {
+            continue;
+        };
         // An impl of a trait that is none is E200 in `bound_names::check`, and has nothing to add.
-        if let j::ItemKind::Impl(i) = &it.kind
-            && !g.impl_names_trait(i)
-        {
+        if !g.impl_names_trait(i) {
             continue;
         }
-        if let j::ItemKind::Impl(i) = &it.kind
-            && !i.tparams.is_empty()
-        {
-            if let Some((tr, ps, for_ty, at)) = genimpl::collect(g, i, it.span, cx)? {
-                if let Some(first) = genimpl::overlap(&heads, &tr, &ps, &for_ty) {
+        // The module of a copied impl, where a label at it goes.
+        let module = if it.span.is_pulled() {
+            cx.module_of(&package::impl_key(i))
+        } else {
+            String::new()
+        };
+        if !i.tparams.is_empty() {
+            if let Some(mut head) = genimpl::collect(g, i, it.span, cx)? {
+                // A misplaced impl is reported once, by its own module, and overlaps nothing.
+                if coherence::misplaced(cx, it, i, &head.tr, &head.for_ty) {
+                    continue;
+                }
+                if let Some(first) = genimpl::overlap(&heads, &head.tr, &head.params, &head.for_ty)
+                    && coherence::reports_overlap(cx, it, &first.module, &head.for_ty)
+                {
+                    let (at, from) = (first.at, first.module.clone());
                     cx.err(
                         "E220",
-                        at,
-                        &tr,
+                        head.at,
+                        &head.tr,
                         yan_diag::message(
                             "E220.impl_overlaps_earlier",
-                            &[("tr", &tr.to_string()), ("for_ty", &for_ty.to_string())],
+                            &[
+                                ("tr", &head.tr.to_string()),
+                                ("for_ty", &head.for_ty.to_string()),
+                            ],
                         ),
                     );
-                    cx.label(first, "first implemented");
+                    cx.label_in(
+                        at,
+                        &yan_diag::message("E220.label_first_implemented", &[]),
+                        &from,
+                    );
                 }
-                heads.push((tr, ps, for_ty, at));
+                head.module = module;
+                heads.push(head);
             }
             continue;
         }
-        if let j::ItemKind::Impl(i) = &it.kind
-            && let Some((from, f)) = from_impl(i)
-        {
+        if let Some((from, f)) = from_impl(i) {
             let a = g.ty(from, cx, it.span)?;
             let for_ty = g.ty(&i.for_ty, cx, it.span)?;
+            coherence::misplaced(cx, it, i, "From", &for_ty);
             let name = from_fn_name(i);
             let s = sig(g, f, cx)?;
             g.fns.insert(name.clone(), s);
@@ -1846,63 +1888,83 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
             method_attrs::declare_from(g, &a, &for_ty, &i.fns[0].0);
             continue;
         }
-        if let j::ItemKind::Impl(i) = &it.kind
-            && is_index_impl(i)
-        {
+        if is_index_impl(i) {
             let for_ty = g.ty(&i.for_ty, cx, it.span)?;
+            coherence::misplaced(cx, it, i, "Index", &for_ty);
             let at = &i.subs[0].1;
             lower::subscript::check_yields(at, cx);
             g.subs.insert(for_ty.to_string(), at.clone());
             method_attrs::declare(g, &for_ty.to_string(), &i.subs);
             continue;
         }
-        if let j::ItemKind::Impl(i) = &it.kind {
-            if reported_std_impl(g, i) {
-                continue;
-            }
-            let Some(tr) = impl_trait(i) else {
-                return unsupported(yan_diag::message("E017.generic_impls", &[]));
-            };
-            let args = trait_args(g, &tr, &i.args, "E017.generic_impls", it.span, cx)?;
-            let for_ty = g.ty(&i.for_ty, cx, it.span)?;
-            let key = for_ty.to_string();
-            // Overlap is of the for-type and the trait's arguments together (R1229).
-            let head = if args.is_empty() {
-                for_ty.clone()
-            } else {
-                Ty::Tuple([for_ty.clone()].into_iter().chain(args.clone()).collect())
-            };
-            // A method is found by its type and name alone, so a second impl of the trait
-            // at other arguments has nowhere to put its methods yet.
-            if g.impls
-                .get(&(tr.clone(), key.clone()))
-                .is_some_and(|a| *a != args)
-            {
-                return unsupported(yan_diag::message(
-                    "E017.second_impl_arguments",
-                    &[("tr", &tr), ("key", &key)],
-                ));
-            }
-            *g.self_ty.borrow_mut() = Some(for_ty);
-            for (_, f) in &i.fns {
-                let s = sig(g, f, cx)?;
-                g.methods.insert((key.clone(), f.name.clone()), s);
-            }
-            method_attrs::declare(g, &key, &i.fns);
-            *g.self_ty.borrow_mut() = None;
-            if let Some(at) = genimpl::overlap(&heads, &tr, &[], &head) {
+        if reported_std_impl(g, i) {
+            continue;
+        }
+        let Some(tr) = impl_trait(i) else {
+            return unsupported(yan_diag::message("E017.generic_impls", &[]));
+        };
+        let args = trait_args(g, &tr, &i.args, "E017.generic_impls", it.span, cx)?;
+        let for_ty = g.ty(&i.for_ty, cx, it.span)?;
+        let key = for_ty.to_string();
+        // Overlap is of the for-type and the trait's arguments together (R1229).
+        let head = if args.is_empty() {
+            for_ty.clone()
+        } else {
+            Ty::Tuple([for_ty.clone()].into_iter().chain(args.clone()).collect())
+        };
+        let misplaced = coherence::misplaced(cx, it, i, &tr, &for_ty);
+        let pair = (tr.clone(), key.clone());
+        let clash = g.impls.get(&pair).is_some_and(|a| *a != args);
+        let first = genimpl::overlap(&heads, &tr, &[], &head).map(|h| (h.at, h.module.clone()));
+        // A misplaced impl, reported once, gives way to any other impl of the pair.
+        if misplaced && (clash || first.is_some()) {
+            continue;
+        }
+        // A method is found by its type and name alone, so a second impl of the trait
+        // at other arguments has nowhere to put its methods yet.
+        if clash && !misplaced_pairs.contains(&pair) {
+            return unsupported(yan_diag::message(
+                "E017.second_impl_arguments",
+                &[("tr", &tr), ("key", &key)],
+            ));
+        }
+        *g.self_ty.borrow_mut() = Some(for_ty.clone());
+        for (_, f) in &i.fns {
+            let s = sig(g, f, cx)?;
+            g.methods.insert((key.clone(), f.name.clone()), s);
+        }
+        method_attrs::declare(g, &key, &i.fns);
+        *g.self_ty.borrow_mut() = None;
+        if misplaced {
+            misplaced_pairs.insert(pair.clone());
+            g.impls.insert(pair, args);
+            continue;
+        }
+        if let Some((at, from)) = first {
+            if coherence::reports_overlap(cx, it, &from, &for_ty) {
                 cx.err(
                     "E220",
                     it.span,
                     &tr,
                     yan_diag::message("E220.already_implements", &[("key", &key), ("tr", &tr)]),
                 );
-                cx.label(at, &yan_diag::message("E220.label_first_implemented", &[]));
-            } else {
-                g.impls.insert((tr.clone(), key), args);
+                cx.label_in(
+                    at,
+                    &yan_diag::message("E220.label_first_implemented", &[]),
+                    &from,
+                );
             }
-            heads.push((tr, Vec::new(), head, it.span));
+        } else {
+            misplaced_pairs.remove(&pair);
+            g.impls.insert(pair, args);
         }
+        heads.push(genimpl::Head {
+            tr,
+            params: Vec::new(),
+            for_ty: head,
+            at: it.span,
+            module,
+        });
     }
     std_traits::collect(g, m);
     bound_names::check(g, m, cx);

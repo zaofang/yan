@@ -63,6 +63,7 @@ E205 = { section = "6.6", status = "active", meaning = "pointer constructor with
 E210 = { section = "14.1, 15.3", status = "active", meaning = "keyword or label arguments required (parameters share a type)" }
 E220 = { section = "10.2", status = "active", meaning = "overlapping impls" }
 E221 = { section = "10.2", status = "active", meaning = "type does not implement a required trait; the trait's @diagnostic hint is shown when present" }
+E222 = { section = "10.2", status = "active", meaning = "an impl written outside the module that declares its trait and the one that declares its type (R1474)" }
 E230 = { section = "14.1, 15.3", status = "active", meaning = "rebinding a name (no shadowing)" }
 E231 = { section = "14.1", status = "retired", meaning = "retired (R214): unused bindings and parameters are lint W812" }
 E240 = { section = "14.1", status = "active", meaning = "missing parameter or return annotation" }

@@ -472,3 +472,83 @@ fn an_impl_of_another_modules_trait_in_a_third_module_stays_out() {
     assert!(impl_heads(&m).is_empty(), "{:?}", impl_heads(&m));
     assert_eq!(linked, ["shapes"]);
 }
+
+/// The diagnostics of `this`, elaborated in a package of `modules` (name and source each).
+fn elab_in(this: &str, modules: &[(&str, &str)]) -> Vec<Diagnostic> {
+    let load = |n: &str| {
+        modules
+            .iter()
+            .find(|(name, _)| *name == n)
+            .map(|(_, src)| parse_yn(src))
+    };
+    let env = PackageEnv {
+        this: this.into(),
+        modules: modules.iter().map(|(n, _)| (*n).to_owned()).collect(),
+        options: Vec::new(),
+        deps: Vec::new(),
+        load: &load,
+    };
+    let src = modules.iter().find(|(n, _)| *n == this).expect("this").1;
+    let opts = Options {
+        yn: true,
+        ..Options::default()
+    };
+    match elaborate_pkg("t.yn", src, &parse_yn(src), opts, None, Some(&env)) {
+        Ok((_, _, d)) => d,
+        Err(u) => panic!("{}", u.what),
+    }
+}
+
+const SIZE: &str = "pkg trait Size\n  size(self) -> int\n";
+
+#[test]
+fn an_impl_outside_its_traits_and_types_modules_is_one_error_at_it() {
+    // Main declares neither `traits.Size` nor `traits.Q`: one error at its impl, and no E220
+    // against the trait's own impl (10.2, RFC 0198 D1, D3).
+    let traits = "pkg trait Size\n  size(self) -> int\n\npkg type Q = { pkg v: int }\n\n\
+        impl Size for Q\n  size(self) -> int = self.v\n";
+    let main = "impl traits.Size for traits.Q\n  size(self) -> int = 7\n\n\
+        impl traits.Size for int\n  size(self) -> int = self\n\n\
+        pub main() uses io =\n  io.print(str(traits.Q(v: 5).size() + 3.size()))\n";
+    let d = elab_in("main", &[("main", main), ("traits", traits)]);
+    assert_eq!(codes(&d), [coherence::CODE, coherence::CODE], "{d:?}");
+    assert_eq!((d[0].span.line, d[1].span.line), (1, 4));
+}
+
+#[test]
+fn an_impl_in_its_traits_or_types_module_is_placed() {
+    let shapes = "pkg type R = { pkg w: int }\n";
+    let main = "pkg type M = { v: int }\n\nimpl traits.Size for M\n  size(self) -> int = self.v\n\n\
+        pkg trait Wide\n  wide(self) -> int\n\nimpl Wide for shapes.R\n  wide(self) -> int = self.w\n\n\
+        impl Wide for int\n  wide(self) -> int = self\n";
+    let d = elab_in(
+        "main",
+        &[("main", main), ("traits", SIZE), ("shapes", shapes)],
+    );
+    assert!(d.is_empty(), "{d:?}");
+}
+
+#[test]
+fn an_overlap_of_two_placed_impls_in_two_modules_is_reported_in_the_traits_module() {
+    // Each module's link copies the other's impl; the trait's module reports the overlap, its
+    // label at the type's module's impl, which carries that module for the driver (RFC 0198 D4,
+    // D5).
+    let traits = "pkg trait Size\n  size(self) -> int\n\nimpl Size for shapes.R\n  size(self) -> int = self.w\n";
+    let shapes = "pkg type R = { pkg w: int }\n\nimpl traits.Size for R\n  size(self) -> int = 2\n";
+    let modules = [("traits", traits), ("shapes", shapes)];
+    let d = elab_in("traits", &modules);
+    assert_eq!(codes(&d), ["E220"], "{d:?}");
+    let l = &d[0].labels[0];
+    assert!(l.span.is_pulled(), "{l:?}");
+    assert_eq!((l.module.as_str(), l.span.unlinked().line), ("shapes", 3));
+    assert!(elab_in("shapes", &modules).is_empty());
+}
+
+#[test]
+fn a_signature_label_at_a_copied_trait_carries_its_module() {
+    let main = "pkg type M = { v: int }\n\nimpl traits.Size for M\n  size(self) -> str = \"x\"\n";
+    let d = elab_in("main", &[("main", main), ("traits", SIZE)]);
+    assert_eq!(codes(&d), ["E298"], "{d:?}");
+    let l = &d[0].labels[0];
+    assert_eq!((l.module.as_str(), l.span.unlinked().line), ("traits", 2));
+}

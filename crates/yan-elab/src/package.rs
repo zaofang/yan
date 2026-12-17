@@ -250,7 +250,7 @@ pub(crate) fn method_body<T>(
     lower: impl FnOnce(&mut crate::Cx) -> crate::R<T>,
 ) -> crate::R<T> {
     let key = impl_key(imp);
-    let home = cx
+    let mut home = cx
         .links
         .homes
         .get(&format!("{key}:{}", f.name))
@@ -262,6 +262,11 @@ pub(crate) fn method_body<T>(
             at: Some(f.name_span),
             code: None,
         })?;
+    // A body written in this module is its own: a copied impl for a type of this module and
+    // one trait has the same key as its own impl, and whichever came last would name the home.
+    if !f.name_span.is_pulled() {
+        home.home = Home::default();
+    }
     cx.links.homes.insert(core_name, home.clone());
     let old = cx.links.body_home.replace((f.name.clone(), home.home));
     let result = lower(cx);

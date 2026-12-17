@@ -1,0 +1,35 @@
+-- spec: 10.2, 25
+-- rows: R1474
+-- note: a module that declares neither the trait nor the head type constructor of the for-type cannot hold the impl, and std's and built-in traits and types belong to no module, so `Drop` for `int` and `Index` for an alias of `list[int]` (read through to `list`) are E222; std's traits for the module's own types, the module's own trait for `int` and `From` for the module's own union alias are legal (RFC 0198 D1, D2)
+-- expect: E222 at 21:1
+-- expect: E222 at 24:1
+
+type Celsius = { deg: int }
+
+type Hot = { deg: int }
+
+type Reading = Celsius | Hot
+
+type Row = List[int]
+
+trait Shown
+  text(self) -> str
+
+impl Shown for int
+  text(self) -> str = str(self)
+
+impl Drop for int
+  drop(var self) = ()
+
+impl Index[str] for Row
+  sub at(self, k: str) -> int =
+    yield self[0]
+
+impl Drop for Celsius
+  drop(var self) = ()
+
+impl From[Celsius] for Reading
+  convert(c: Celsius) -> Reading = Hot(deg: c.deg)
+
+main() uses io =
+  io.print(3.text())

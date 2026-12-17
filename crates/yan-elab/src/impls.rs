@@ -240,7 +240,8 @@ fn std_signature(f: &j::FuncDef, i: &j::Impl, from: bool, arity: usize) -> bool 
     derived::same_signature(&want, f)
 }
 
-/// `local`: `t` is declared in the module, so its signatures are labelled where they are written.
+/// `local`: `t` is declared in the package, so its signatures are labelled where they are written,
+/// in its own module's file for a trait copied from another (R290).
 fn conform(i: &mut j::Impl, t: &j::Trait, local: bool, at: yan_diag::Span, cx: &mut Cx) {
     let tr = &t.name;
     let mut missing = Vec::new();
@@ -282,9 +283,11 @@ fn conform(i: &mut j::Impl, t: &j::Trait, local: bool, at: yan_diag::Span, cx: &
                 ),
             );
             if local {
-                cx.label(
+                let module = cx.module_of(&t.name);
+                cx.label_in(
                     sig.name_span,
                     &yan_diag::message("E298.label_declared", &[]),
+                    &module,
                 );
             }
         } else if sig.unsafe_at.is_some() != f.unsafe_at.is_some() {
@@ -296,9 +299,11 @@ fn conform(i: &mut j::Impl, t: &j::Trait, local: bool, at: yan_diag::Span, cx: &
             let msg = yan_diag::message(key, &[("name", f.name.as_str()), ("tr", tr.as_str())]);
             cx.err(CODE, f.name_span, tr, msg);
             if local {
-                cx.label(
+                let module = cx.module_of(&t.name);
+                cx.label_in(
                     sig.name_span,
                     &yan_diag::message("E298.label_declared", &[]),
+                    &module,
                 );
             }
         }

@@ -427,10 +427,10 @@ pub(crate) fn at_fields(rounds: &[(Option<Span>, std::ops::Range<usize>)], cx: &
             let quote = cx.text(ty).to_owned();
             let d = &mut cx.diags[i];
             if d.span.line < crate::package::PULLED {
-                d.labels.push(yan_diag::Label {
-                    span: d.span,
-                    text: yan_diag::message("derived.derived_block", &[]),
-                });
+                d.labels.push(yan_diag::Label::new(
+                    d.span,
+                    yan_diag::message("derived.derived_block", &[]),
+                ));
             }
             d.span = ty;
             d.quote = quote;
@@ -450,10 +450,10 @@ pub(crate) fn resite(start: usize, cx: &mut Cx) {
         if d.span != at && !cx.field_sites.contains(&d.span) {
             // A block of another module has no position in this file.
             if d.span.line < crate::package::PULLED {
-                d.labels.push(yan_diag::Label {
-                    span: d.span,
-                    text: yan_diag::message("derived.derived_block", &[]),
-                });
+                d.labels.push(yan_diag::Label::new(
+                    d.span,
+                    yan_diag::message("derived.derived_block", &[]),
+                ));
             }
             d.span = at;
             d.quote = quote.clone();

@@ -854,6 +854,8 @@ fn elaborate(
                 )),
                 Ok((y, table, mut errs)) => {
                     let stop = has_error(&errs);
+                    let files = module_files(db, file);
+                    errs.iter_mut().for_each(|x| place_labels(x, &files));
                     errs.extend(diags);
                     if let (Some(sf), Some(index)) = (surface(path), doc_index(db, file)) {
                         errs.extend(docs::lint(
@@ -1176,6 +1178,26 @@ fn unlink_pulled(mut x: Diagnostic, module: &str, files: &[(String, PathBuf)]) -
     x
 }
 
+/// Each label of `x` at an item copied from another module, put on that module's file and lines;
+/// `file` is set when that is not `x`'s own file. A copied label whose module has no file here has
+/// no position to show and is dropped (R290).
+fn place_labels(x: &mut Diagnostic, files: &[(String, PathBuf)]) {
+    let own = x.file.clone();
+    x.labels.retain_mut(|l| {
+        if !l.span.is_pulled() {
+            return true;
+        }
+        let Some((_, f)) = files.iter().find(|(m, _)| *m == l.module) else {
+            return false;
+        };
+        let f = f.display().to_string();
+        l.span = l.span.unlinked();
+        l.file = if f == own { String::new() } else { f };
+        l.module.clear();
+        true
+    });
+}
+
 /// Every diagnostic of the module: the front end's, the elaborator's and the Yan Core checker's.
 #[salsa::tracked(returns(ref))]
 pub fn diagnostics(db: &dyn Db, file: SourceFile) -> Result<Vec<Diagnostic>, String> {
@@ -1186,11 +1208,11 @@ pub fn diagnostics(db: &dyn Db, file: SourceFile) -> Result<Vec<Diagnostic>, Str
             let files = module_files(db, file);
             let release = Settings::get(db).release(db);
             let checked = yan_check::check_after(&path, file.text(db), &m, release, &d);
-            d.extend(
-                checked
-                    .into_iter()
-                    .map(|x| unlink_pulled(x, &module, &files)),
-            );
+            d.extend(checked.into_iter().map(|x| {
+                let mut x = unlink_pulled(x, &module, &files);
+                place_labels(&mut x, &files);
+                x
+            }));
             // One cause, one diagnostic: an unconsumed `@linear` binding is E412, not also W812.
             let unconsumed: Vec<_> = d
                 .iter()
@@ -1504,6 +1526,42 @@ mod selftest {
         assert_eq!((d.file.as_str(), d.item.as_str()), ("src/gen.yn", "gen.f"));
         assert_eq!((d.span.line, d.span.col), (5, 7));
         assert_eq!(d.message, "never consumed");
+    }
+
+    #[test]
+    fn a_label_at_a_copied_item_goes_to_its_modules_file() {
+        let files = vec![
+            ("main".to_owned(), PathBuf::from("src/main.yn")),
+            ("traits".to_owned(), PathBuf::from("src/traits.yn")),
+        ];
+        let at = |line| Span {
+            line,
+            col: 1,
+            end_line: line,
+            end_col: 2,
+        };
+        let mut d = Diagnostic::error("E220", "src/main.yn", at(4), "impl", "again")
+            .with_label(at(2), "own");
+        for module in ["traits", "main", "gone", ""] {
+            let mut l = yan_diag::Label::new(at(yan_diag::PULLED + 7), module);
+            l.module = module.to_owned();
+            d.labels.push(l);
+        }
+        place_labels(&mut d, &files);
+        let got: Vec<_> = d
+            .labels
+            .iter()
+            .map(|l| (l.text.as_str(), l.file.as_str(), l.span.line))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("own", "", 2),
+                ("traits", "src/traits.yn", 7),
+                ("main", "", 7)
+            ]
+        );
+        assert!(d.labels.iter().all(|l| l.module.is_empty()));
     }
 
     #[test]

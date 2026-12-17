@@ -24456,6 +24456,31 @@
    ]
   },
   {
+   "path": "yn/fail/traits/e222_impl_outside_its_modules.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1474"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E222",
+     "line": 21,
+     "col": 1
+    },
+    {
+     "code": "E222",
+     "line": 24,
+     "col": 1
+    }
+   ]
+  },
+  {
    "path": "yn/fail/traits/e273_become_dyn_method.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -38965,6 +38990,36 @@
    }
   },
   {
+   "path": "cli/impl-label-in-another-file-json",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.2"
+   ],
+   "rows": [
+    "R1475"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.2",
+    "rows": [
+     "R1475"
+    ],
+    "note": "a label whose span is in another file than its record carries that file as `file` (RFC 0198 D5, #2785)",
+    "commands": [
+     [
+      "check",
+      "--format",
+      "json",
+      "src/traits.yn"
+     ]
+    ],
+    "exit": 1,
+    "milestone": "M1"
+   }
+  },
+  {
    "path": "cli/impl-method-of-sibling-type-without-trait",
    "kind": "cli",
    "milestone": "M1",
@@ -38993,6 +39048,65 @@
    }
   },
   {
+   "path": "cli/impl-outside-its-modules",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2"
+   ],
+   "rows": [
+    "R1474"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2",
+    "rows": [
+     "R1474"
+    ],
+    "note": "an impl in a module that declares neither its trait nor its type's head constructor is E222, for an impl with parameters, a From impl, an Index impl and a plain impl of a sibling trait for a built-in type; an impl for the module's own type or of its own trait is legal, and a call to a misplaced impl's method reports nothing more (RFC 0198 D1, D3, #2785)",
+    "commands": [
+     [
+      "check",
+      "src/main.yn"
+     ]
+    ],
+    "exit": 1,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/impl-overlap-across-modules-labelled",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2",
+    "18.2"
+   ],
+   "rows": [
+    "R1474",
+    "R1475"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2, 18.2",
+    "rows": [
+     "R1474",
+     "R1475"
+    ],
+    "note": "both impls are in legal places, one in the trait's module and one in the type's, and they overlap: E220 once, at the impl in the trait's module, with the type's module's impl as its first-implemented label in that file (RFC 0198 D4, D5, #2785)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ],
+    "exit": 1,
+    "milestone": "M1"
+   }
+  },
+  {
    "path": "cli/impl-overlaps-sibling-module-impl",
    "kind": "cli",
    "milestone": "M1",
@@ -39000,16 +39114,45 @@
     "10.2"
    ],
    "rows": [
-    "R1229"
+    "R1474"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "10.2",
     "rows": [
-     "R1229"
+     "R1474"
     ],
-    "note": "an impl of `traits.Size` for `traits.Q` in a third module overlaps the one the trait's module writes, so it is E220 at that impl; the first is in another file, so the diagnostic carries no position label for it (#2781)",
+    "note": "an impl of `traits.Size` for `traits.Q` in a third module is E222 at that impl, and only that: a misplaced impl takes no part in the overlap check, so the impl the trait's module writes does not also make it E220 (RFC 0198 D1, D3, #2785)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ],
+    "exit": 1,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/impl-signature-label-in-trait-file",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.2",
+    "18.2"
+   ],
+   "rows": [
+    "R1475"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2, 18.2",
+    "rows": [
+     "R1475"
+    ],
+    "note": "an impl whose method differs from the signature a sibling module's trait declares is E298, with the trait's declaration as its label in the trait's file (RFC 0198 D5, #2785)",
     "commands": [
      [
       "run",

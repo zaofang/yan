@@ -1,6 +1,6 @@
 spec = "10.2"
-rows = ["R1229"]
-note = "an impl of `traits.Size` for `traits.Q` in a third module overlaps the one the trait's module writes, so it is E220 at that impl; the first is in another file, so the diagnostic carries no position label for it (#2781)"
+rows = ["R1474"]
+note = "an impl of `traits.Size` for `traits.Q` in a third module is E222 at that impl, and only that: a misplaced impl takes no part in the overlap check, so the impl the trait's module writes does not also make it E220 (RFC 0198 D1, D3, #2785)"
 commands = [["run", "src/main.yn"]]
 exit = 1
 milestone = "M1"

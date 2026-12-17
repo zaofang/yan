@@ -1,0 +1,1 @@
+[{"schema":1,"code":"E220","severity":"error","item":"Size","file":"src/traits.yn","span":{"line":5,"col":1,"end_line":6,"end_col":29},"message":"`shapes.R` already implements `Size`","notes":[],"fixes":[],"counterexample":null,"quote":"impl Size for shapes.R","labels":[{"span":{"line":4,"col":1,"end_line":5,"end_col":33},"text":"first implemented","file":"src/shapes.yn"}]}]

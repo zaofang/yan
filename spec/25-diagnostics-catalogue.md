@@ -95,6 +95,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E210 | keyword or label arguments required (two parameters of a callee with three or more share a type); under the lenient reader this is note N49 | 14.1, 15.3 |
 | E220 | overlapping impls | 10.2 |
 | E221 | type does not implement a required trait; the trait's @diagnostic hint is shown when present* new* | 10.2 |
+| E222 | an impl written in a module that declares neither its trait nor the head type constructor of its for-type, for every impl form, std and built-in traits and types belonging to no module of the package; it takes no part in the overlap check, so it is never also E220 (RFC 0198 D1 to D3, R1474) | 10.2 |
 | E230 | rebinding a name (no shadowing) | 14.1, 15.3 |
 | E231 | retired (R214): unused bindings and parameters are lint W812 | 14.1 |
 | E240 | missing parameter or return annotation | 14.1 |

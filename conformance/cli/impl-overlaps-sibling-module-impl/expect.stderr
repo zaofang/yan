@@ -1,1 +1,1 @@
-E220 src/main.yn:1:1 traits.Size: `impl traits.Size for traits.Q` `traits.Q` already implements `traits.Size`
+E222 src/main.yn:1:1 traits.Size: `impl traits.Size for traits.Q` this module declares neither `traits.Size` nor `traits.Q`, so it cannot hold an impl of one for the other | an impl goes in the module that declares its trait or its type: move it to `traits`
