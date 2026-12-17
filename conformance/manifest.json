@@ -41245,11 +41245,16 @@
    "spec": [
     "10.2"
    ],
-   "rows": [],
+   "rows": [
+    "R1477"
+   ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "10.2",
+    "rows": [
+     "R1477"
+    ],
     "note": "`run FILE` stops on a type error in a module of its package that it links through another module: E201 at that module, and nothing runs (#2785 item 4)",
     "commands": [
      [
