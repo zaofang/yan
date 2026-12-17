@@ -2158,7 +2158,8 @@ fn check(
             println!("{}\n", term.header());
             for d in &diags {
                 let src = texts.get(&d.file).map_or("", String::as_str);
-                println!("{}", term.diagnostic(d.severity, &d.render_prose(src)));
+                let prose = d.render_prose_with(src, |f| texts.get(f).map(String::as_str));
+                println!("{}", term.diagnostic(d.severity, &prose));
             }
             let count = |s| diags.iter().filter(|d| d.severity == s).count();
             println!(

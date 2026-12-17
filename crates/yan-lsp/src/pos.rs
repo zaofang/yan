@@ -136,9 +136,37 @@ pub fn uri_to_path(uri: &str) -> PathBuf {
     PathBuf::from(String::from_utf8_lossy(&out).into_owned())
 }
 
+/// The `file:` URI of `path`, the inverse of [`uri_to_path`]: a relative path is taken from the
+/// working directory, and each byte outside the unreserved set and `/` is percent-encoded.
+pub fn path_to_uri(path: &str) -> String {
+    let p = std::path::Path::new(path);
+    let abs = if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        std::env::current_dir().map_or_else(|_| p.to_path_buf(), |d| d.join(p))
+    };
+    let mut out = String::from("file://");
+    for b in abs.to_string_lossy().bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => {
+                out.push(b as char)
+            }
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_path_round_trips_through_its_uri() {
+        let uri = path_to_uri("/tmp/a b/é.yn");
+        assert_eq!(uri, "file:///tmp/a%20b/%C3%A9.yn");
+        assert_eq!(uri_to_path(&uri), PathBuf::from("/tmp/a b/é.yn"));
+    }
 
     #[test]
     fn revision_index_preserves_utf16_and_crlf_positions() {

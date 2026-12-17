@@ -25,8 +25,15 @@ pub(crate) struct GenImpl {
     pub at: Span,
 }
 
-/// The head of an impl as overlap sees it: trait, parameters, for-type and position.
-pub(crate) type Head = (String, Vec<String>, Ty, Span);
+/// The head of an impl as overlap sees it: trait, parameters, for-type and position, and the
+/// module of an impl copied from another one ("" for the module's own), where a label at it goes.
+pub(crate) struct Head {
+    pub tr: String,
+    pub params: Vec<String>,
+    pub for_ty: Ty,
+    pub at: Span,
+    pub module: String,
+}
 
 /// Records the generic impl `i`, giving its head for the overlap check; `None` once refused.
 pub(crate) fn collect(g: &mut Globals, i: &j::Impl, at: Span, cx: &mut Cx) -> R<Option<Head>> {
@@ -95,7 +102,13 @@ fn head(
         methods,
         at,
     });
-    Ok(Some((tr.to_owned(), names, for_ty, at)))
+    Ok(Some(Head {
+        tr: tr.to_owned(),
+        params: names,
+        for_ty,
+        at,
+        module: String::new(),
+    }))
 }
 
 /// Lowers the generic impl at `at`; `None` when `collect` refused it.
@@ -158,7 +171,12 @@ fn lower_body(g: &Globals, gi: &GenImpl, i: &j::Impl, at: Span, cx: &mut Cx) -> 
 
 /// The earlier impl of `tr` whose for-type unifies with `for_ty` (RFC 0114 D3). Bounds do not
 /// make two impls disjoint.
-pub(crate) fn overlap(heads: &[Head], tr: &str, params: &[String], for_ty: &Ty) -> Option<Span> {
+pub(crate) fn overlap<'h>(
+    heads: &'h [Head],
+    tr: &str,
+    params: &[String],
+    for_ty: &Ty,
+) -> Option<&'h Head> {
     let apart = |ps: &[String], t: &Ty, side: &str| {
         let map: Vec<_> = ps
             .iter()
@@ -169,9 +187,8 @@ pub(crate) fn overlap(heads: &[Head], tr: &str, params: &[String], for_ty: &Ty) 
     let new = apart(params, for_ty, "new");
     heads
         .iter()
-        .filter(|(t, ..)| t == tr)
-        .find(|(_, ps, t, _)| unify(&apart(ps, t, "old"), &new, &mut Vec::new()))
-        .map(|h| h.3)
+        .filter(|h| h.tr == tr)
+        .find(|h| unify(&apart(&h.params, &h.for_ty, "old"), &new, &mut Vec::new()))
 }
 
 /// Two-sided unification; every `Ty::Param` is a variable.
