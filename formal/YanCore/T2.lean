@@ -8299,10 +8299,24 @@ theorem retLive_ren (hp : Good p) (hi : Inv p L ρ G) (hL : ∀ y ∈ Stmt.names
     | _ => trivial
   | _ => trivial
 
+/-- A `become` leaves only a variable it passes by copy kept (`Stmt.noWriteK`), and such a
+variable may hold a view (`copyKeys_mv`), so its location has no pointer entry (`Inv.zmv`): the
+frame has none (#3134). -/
+theorem becNoEnt (hk : Kept p ρ G (fun x => Stmt.noWriteK p x (.become c))) (hi : Inv p L ρ G) : NoEnt p ρ G := by
+  intro x hx
+  cases e : G.ptrs[ρ x]? with
+  | none => rfl
+  | some en =>
+    have hw := hk x hx (.inl (by rw [e]; rfl))
+    simp only [Stmt.noWriteK, List.any_eq_true, beq_iff_eq] at hw
+    obtain ⟨⟨w, y⟩, hm, rfl⟩ := hw
+    obtain ⟨c', f, -, -, -, hck, -⟩ := copyPairs_call hm
+    have := copyKeys_mv hck; rw [(hi.zmv w en hx e).1] at this; cases this
+
 theorem sim_execStmt_simple (hc : s.compound = false) : MStmt p st s (simpleStmt p s st) :=
   fun ρ G io later hp h hk hq hcl hsv =>
     ⟨_, .simple ((compound_ren s).trans hc) (retLive_ren hp h.inv fun y hy => List.mem_append_left _ hy), ((simpleStmt_sim hp h s hc).retMark _).monoL msub, simpleStmt_bec s hcl fun c e => by
-      subst e; exact (hk.imp fun x hx => by simp [Stmt.noWriteK, Stmt.noWrite] at hx).noEnt⟩
+      subst e; exact becNoEnt hk h.inv⟩
 
 theorem BecOk.cast {α β} {e : Sig} {s : St} (h : BecOk p io K (.err e s : Res α)) :
     BecOk p io K (.err e s : Res β) := fun g gargs t e' => h g gargs t (by cases e'; rfl)

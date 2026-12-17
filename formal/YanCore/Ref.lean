@@ -25,7 +25,10 @@ for the `become` that `Module.typeOk` accepts: each `inout` argument is the func
 the function it becomes gets the parameter's value in a frame of its own, and when it ends
 normally or fails the parameter takes, as a copy, the final value of the parameter in its position
 (`passEnd`, `becomeCopies`), which is what `YanCore.Sem` hands back for it. So does any other
-`inout` parameter the frame got no location for.
+`inout` parameter the frame got no location for. The function it becomes gets no entry for it: it
+holds a copy there. The parameter drops its own entry when it takes the final value, so `Module.clean`
+reads such a `become` as a re-point of the parameter, as it reads a direct call that passes it by
+copy (`Stmt.noWriteK`, #3134).
 
 A call through a closure variable passes the captures first, as `YanCore.Sem` does; an argument
 is passed as a pointer only where the lifted function declares its parameter `inout`

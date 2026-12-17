@@ -87,7 +87,8 @@ theorem noWriteK_of_stmt : ∀ s : Stmt, Stmt.noWrite x s = true → Stmt.noWrit
     simp only [Stmt.noWrite, Stmt.noWriteK, Bool.and_eq_true] at h ⊢; exact ⟨h.1, noWriteK_of_block b h.2⟩
   | .loop _ b, h => by simp only [Stmt.noWrite, Stmt.noWriteK] at h ⊢; exact noWriteK_of_block b h
   | .par bs, h => by simp only [Stmt.noWrite, Stmt.noWriteK] at h ⊢; exact noWriteK_of_branches bs h
-  | .become _, h | .break_ .., h | .continue_ _, h | .jump .., h
+  | .become _, h => by simp [Stmt.noWrite] at h
+  | .break_ .., h | .continue_ _, h | .jump .., h
   | .ret _, h | .fail _, h | .unreachable, h => by simpa only [Stmt.noWriteK] using h
 
 theorem noWriteK_of_block : ∀ b : Block, Block.noWrite x b = true → Block.noWriteK p x b = true
@@ -897,8 +898,8 @@ theorem binds_noWriteK_stmt : ∀ s : Stmt, Stmt.noWriteK p x s = true → x ∉
   | .let_ m q t r, h => by
     simp only [Stmt.noWriteK, Bool.and_eq_true] at h
     cases q <;> simp_all [Stmt.binds, Pat.names]
-  | .assert _, _ | .rhs _, _ => by simp [Stmt.binds]
-  | .break_ .., h | .continue_ _, h | .jump .., h | .ret _, h | .fail _, h | .become _, h
+  | .assert _, _ | .rhs _, _ | .become _, _ => by simp [Stmt.binds]
+  | .break_ .., h | .continue_ _, h | .jump .., h | .ret _, h | .fail _, h
   | .unreachable, h => binds_noWrite_stmt _ (by simpa only [Stmt.noWriteK] using h)
 
 theorem binds_noWriteK_block : ∀ b : Block, Block.noWriteK p x b = true → x ∉ (Block.binds b).map Prod.fst

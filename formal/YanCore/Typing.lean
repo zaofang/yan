@@ -862,7 +862,11 @@ mutual
 /-- No statement writes `x`, but an assignment may write `x` whole where `x` may hold a view
 (`Prog.mv`) to a view of a variable: such an assignment re-points the entry of `x` in `YanCore.Ref` (#3562 step 4b), so a
 view `x` may be assigned while it has an entry. A loop body makes views only by such assignments
-(`Block.loopOk`); a parallel block's branches are read as blocks (#3701 item 2). -/
+(`Block.loopOk`); a parallel block's branches are read as blocks (#3701 item 2). A `become` writes
+every variable but one it passes by copy (`Rhs.copyPairs`): the frame's location of such a
+parameter takes, as a copy with no entry, the final value of the parameter in its position when the
+function it became ends (`YanCore.Ref.passEnd`), so it drops its entry as a re-point to a copy does
+(#3134). -/
 def Stmt.noWriteK (p : Prog) (x : String) : Stmt → Bool
   | .let_ _ pat _ r => !(Pat.names pat).contains x && Rhs.noWriteC p x r
   | .assign pl r => (pl.root != x || (pl.path.isEmpty && p.mv x && !(Rhs.letSrcs p (tyName "StrView") r).isEmpty)) &&
@@ -873,6 +877,7 @@ def Stmt.noWriteK (p : Prog) (x : String) : Stmt → Bool
   | .loop _ b => Block.noWriteK p x b
   | .jp _ ps b => ps.all (·.1 != x) && Block.noWriteK p x b
   | .par bs => Stmt.noWriteKBranches p x bs
+  | .become c => (Rhs.copyPairs p (.call c)).any (·.1 == x)
   | s => Stmt.noWrite x s
 
 def Block.noWriteK (p : Prog) (x : String) : Block → Bool
@@ -1199,7 +1204,7 @@ def Fn.keeps (f : Fn) (x : String) : Bool :=
 
 /-- `f` keeps its parameter `x` but for re-pointing it (`Block.noWriteK`): its contracts write
 `x` nowhere, and its body writes `x` only whole, to a view of a variable, or by passing it by
-copy. A call passes an `inout` parameter that may hold a view (`Param.viewIn`) its argument's entry
+copy, to a call or through a `become`. A call passes an `inout` parameter that may hold a view (`Param.viewIn`) its argument's entry
 (`YanCore.Ref.viewBinds`), so the parameter is a view from the frame's entry, which the body may
 re-point as it may a `var` view it makes (#3134). -/
 def Fn.keepsV (p : Prog) (f : Fn) (x : String) : Bool :=
