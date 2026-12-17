@@ -41,6 +41,7 @@ def main (args : List String) : IO UInt32 := do
       let S := Shapes.ofModule m
       for f in m.fns do
         if !fnOk p S (gamma S f) f then IO.eprintln s!"ill-typed: fn `{f.name}`"
+        if !f.mutOk p then IO.eprintln s!"error[E403]: `{f.name}` writes a variable that is not mutable"
       for (n, e) in m.viewErrors do IO.eprintln s!"error[E414]: `{n}` {e}"
       for (n, e) in m.borrowErrors do IO.eprintln s!"error[E402]: `{n}` {e}"
       return 1

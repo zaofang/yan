@@ -60,7 +60,11 @@ safety) follows: a run of a module that `Module.typeOk` accepts ends normally, f
 with fuel the interpreter can also only run out of fuel. It never reaches an unsupported construct
 or a value of the wrong shape, and no `break`, `continue` or jump escapes its target. The checker is
 stricter than 3.5 where the model chose so; the restrictions head `YanCore/Typing.lean`. `drt.py --typecheck`
-counts the programs it accepts.
+counts the programs it accepts. It also checks E403 (4.1, `Fn.mutOk`): only a `var` of one name
+and an `inout` parameter are assigned, whole or in part, no `let` (binding, binder, join point
+parameter or parameter) is passed `inout`, and a closure writes through a capture by reference
+only a variable its maker may assign (#3806 item 6). The reader takes only `let` join point
+parameters.
 
 Phase 2 starts with T2 (no observable aliasing). `YanCore/Ref.lean` gives a second semantics in
 which `inout` passes a pointer and `sink` moves, and T2 proves that for a module `Module.typeOk`

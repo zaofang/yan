@@ -12,6 +12,8 @@ source only after its view's last use, outside a loop, must also meet T2's premi
 (`yancore clean`), and those that read a copy of a view after its source is written must not.
 The scope probes read a name a `par` whose branches jump out bound, which both checkers reject
 (`yan check` by E200), and both reject the outlive probes, whose view outlives its source.
+The mutable probes write a binding that is or is not mutable; each checker reports E403 exactly on
+those that write one that is not (4.1).
 A case listed in `formal/drt_allow.toml` with its issue may differ; one that no longer differs
 fails the run as stale.
 `gen` writes N random Yan-K programs and runs each on both. A run is compared on stdout, exit
@@ -1756,6 +1758,183 @@ def scope_check(d: Path, yan: str, yancore: str) -> int:
     return 1 if wrong else 0
 
 
+# Writes of a binding that is not mutable (E403, 4.1): each (name, E403 expected, extra functions,
+# body of `main`). Only a `var` of one name and an `inout` parameter are assigned, whole or in
+# part; a `let`, a pattern's or arm's binder, a join point parameter and a `let` or `sink`
+# parameter are not, and a `let` is not passed `inout`, where a `sink` parameter may be. A closure
+# writes through a capture by reference only a variable its maker may assign; it may keep a
+# capture of any other (`Fn.mutOk`, #3806 item 6).
+MUTABLE = [
+    (
+        "sink_param_assigned",
+        True,
+        """fn sink_set(sink t: Str) -> Unit {
+    t = "x"
+    ret ()
+}
+""",
+        """let s: Str = "a"
+sink_set(sink s)""",
+    ),
+    (
+        "sink_param_part_assigned",
+        True,
+        """record Count { n: i64 }
+
+fn sink_bump(sink c: Count) -> Unit {
+    c.n = 3
+    ret ()
+}
+""",
+        """let c: Count = Count { n: 1 }
+sink_bump(sink c)""",
+    ),
+    (
+        "let_param_assigned",
+        True,
+        """fn let_set(let t: Str) -> Unit {
+    t = "x"
+    ret ()
+}
+""",
+        """let s: Str = "a"
+let_set(let s)""",
+    ),
+    (
+        "let_assigned",
+        True,
+        "",
+        """let s: Str = "a"
+s = "b"
+std.io.print(cap io, let s)""",
+    ),
+    (
+        "arm_binder_assigned",
+        True,
+        "",
+        """let o: Option[i64] = Some { value: 1 }
+match o {
+    Some { value: x } => { x = 2 }
+    None => { }
+}""",
+    ),
+    (
+        "jp_param_assigned",
+        True,
+        "",
+        """jp k(let x: i64) {
+    x = 2
+    ret ()
+}
+jump k(1)""",
+    ),
+    (
+        "let_passed_inout",
+        True,
+        """fn bump(inout n: i64) -> Unit {
+    n = 3
+    ret ()
+}
+""",
+        """let n: i64 = 1
+bump(inout n)""",
+    ),
+    (
+        "let_captured_by_ref_written",
+        True,
+        "",
+        """let n: i64 = 1
+let f: Fn() -> Unit = fn [inout n]() -> Unit {
+    n = 2
+    ret ()
+}
+f()""",
+    ),
+    (
+        "sink_captured_by_ref_written",
+        True,
+        """fn sink_cap(sink n: i64) -> Unit {
+    let f: Fn() -> Unit = fn [inout n]() -> Unit {
+        n = 2
+        ret ()
+    }
+    f()
+    ret ()
+}
+""",
+        "sink_cap(sink 1)",
+    ),
+    (
+        "sink_param_passed_inout",
+        False,
+        """fn sink_put(sink t: Str) -> Unit {
+    let z: Str = "z"
+    let v: StrView = std.text.view(let z)
+    put(let v, inout t)
+    ret ()
+}
+""",
+        """let s: Str = "a"
+sink_put(sink s)""",
+    ),
+    (
+        "sink_param_copied_to_var",
+        False,
+        """fn sink_var(sink t: Str) -> Unit {
+    var u: Str = t
+    u = "x"
+    ret ()
+}
+""",
+        """let s: Str = "a"
+sink_var(sink s)""",
+    ),
+    (
+        "let_captured_by_ref_kept",
+        False,
+        "",
+        """let n: i64 = 1
+let f: Fn() -> i64 = fn [inout n]() -> i64 {
+    ret n
+}
+let m: i64 = f()""",
+    ),
+    (
+        "var_captured_by_ref_written",
+        False,
+        "",
+        """var n: i64 = 1
+let f: Fn() -> Unit = fn [inout n]() -> Unit {
+    n = 2
+    ret ()
+}
+f()""",
+    ),
+]
+
+
+def mutable_check(d: Path, yan: str, yancore: str) -> int:
+    """`yancore check` and `yan check` each report E403, and only E403, exactly on the `MUTABLE`
+    probes that write a binding that is not mutable, and accept the others (#3806 item 6)."""
+    wrong = 0
+    for name, bad, fns, body in MUTABLE:
+        f = probe(d, name, body, fns)
+        for tool, cmd, out, mark in [
+            ("yancore", yancore, "stderr", "error[E403]"),
+            ("yan", yan, "stdout", "E403 "),
+        ]:
+            p = subprocess.run([*shlex.split(cmd), "check", str(f)], capture_output=True, text=True)
+            lines = getattr(p, out).splitlines()
+            e403 = bool(lines) and all(ln.startswith(mark) for ln in lines)
+            if e403 != bad or p.returncode != (1 if bad else 0):
+                wrong += 1
+                want = "E403" if bad else "no error"
+                print(f"MUTABLE {f.name}: {tool} check expected {want}, got exit {p.returncode}")
+                print(f"  {(p.stdout + p.stderr).strip()[:300]}")
+    print(f"{2 * len(MUTABLE) - wrong} mutable probe checks as expected, {wrong} not")
+    return 1 if wrong else 0
+
+
 # Programs whose view outlives its source by a path neither E402 nor the scope rule names: each
 # (name, `yan check` code, extra items, body of `main`) both checkers reject, `yancore check` by
 # any error. Native code read freed memory on each before `yan check` rejected it.
@@ -3009,6 +3188,7 @@ def main() -> int:
             rc |= compare([f for f, _ in probes], a.yan, a.yancore, a.keep, lags)
             rc |= borrow_check(probes, a.yan, a.yancore)
             rc |= scope_check(Path(d), a.yan, a.yancore)
+            rc |= mutable_check(Path(d), a.yan, a.yancore)
             rc |= outlive_check(Path(d), a.yan, a.yancore)
             rc |= yan_only_check(Path(d), a.yan, a.yancore)
             rc |= clean_check(Path(d), a.yancore)

@@ -428,7 +428,11 @@ partial def stmt : P Stmt := do
   | some (.ident "jp") =>
     advance
     let n ← ident; sym "("
-    let ps ← sepBy ")" (do let _ ← conv; let x ← ident; sym ":"; return (x, ← ty))
+    let ps ← sepBy ")" (do
+      -- a join point parameter is a `let` (E403 on an assignment to it); `inout` and `sink` ones
+      -- are not modelled
+      if (← conv) != .let_ then fail "not supported yet: an `inout` or `sink` join point parameter"
+      let x ← ident; sym ":"; return (x, ← ty))
     return .jp n ps (← block)
   | some (.ident "jump") =>
     advance
