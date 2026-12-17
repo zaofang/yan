@@ -386,11 +386,16 @@ theorem back_callFn_closUnknown (h1 : evalArgs p c.args G = .ok vs s) (hv : c.vi
 
 theorem back_callFn_clos (h1 : evalArgs p c.args G = .ok vs s) (hv : c.viaVar = true)
     (h2 : closAt s c.callee = some (g, cv)) (h3 : closFn p g cv.length c.args = some f)
-    (h4r : InvokeLoop p (capTargets s.next f cv.length (ptrsAt s c.callee) ++ viaTargets f cv.length c.args)
+    (h4r : InvokeLoop p (viewMask p f.params (capTargets s.next f cv.length (ptrsAt s c.callee) ++ viaTargets f cv.length c.args))
       f (cv ++ vs) (capAlloc f cv (ptrsAt s c.callee) s) r)
-    (ih : BInvoke p (capTargets s.next f cv.length (ptrsAt s c.callee) ++ viaTargets f cv.length c.args)
+    (ih : BInvoke p (viewMask p f.params (capTargets s.next f cv.length (ptrsAt s c.callee) ++ viaTargets f cv.length c.args))
       f (cv ++ vs) (capAlloc f cv (ptrsAt s c.callee) s) r) :
-    BCall p G c (closEnd c.callee g (capTargets s.next f cv.length (ptrsAt s c.callee)) r) := fun ρ st c0 later he hp h hk hq hc => by
+    BCall p G c (copyEnd [] (closCopies p (s.next + 1) f cv.length (ptrsAt s c.callee) c.args)
+      (closEnd c.callee g (capOutLocs p (s.next + 1) f.params (capTargets s.next f cv.length (ptrsAt s c.callee))) r)) :=
+  fun ρ st c0 later he hp h hk hq hc => by
+  have hfc := hp.fns _ _ (closFn_some h3).1
+  rw [viewMask_clean hfc] at h4r ih
+  rw [closCopies_clean hfc, copyEnd_nil, capOutLocs_clean hfc]
   subst he
   replace hk : Kept p ρ G (fun x => c0.noWrite x) := hk.imp fun x hx => by
     simpa [Rhs.noWriteC, Rhs.copyPairs, show c0.viaVar = true from hv, Rhs.noWrite] using hx
@@ -470,8 +475,10 @@ theorem back_invokeLoop_body (_ : TgtFree p f tgt)
   exact ⟨r0, .body h1 h2 h3, hcr, hrs, hco⟩
 
 theorem back_afterBody_become (h1 : p.fns[g]? = some g') (_ : InvokeLoop p tgt g' gargs G r)
-    (ih : BInvoke p tgt g' gargs G r) : BAfter p tgt f ρ (some (.become g gargs)) G r :=
+    (ih : BInvoke p tgt g' gargs G r) :
+    BAfter p tgt f ρ (some (.become g gargs)) G (passEnd (becomeCopies p f ρ g' G.next) r) :=
   fun saved st G0 sig hρ hp hf hmv hconv hnd hsig ho hst hbec _ => by
+  rw [becomeCopies_clean hf, passEnd_nil]
   subst hρ
   obtain rfl := OSigRel.become_eq hsig
   obtain ⟨hr, hF, hV⟩ := hst rfl

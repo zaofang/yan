@@ -1942,22 +1942,37 @@ theorem Call.clean_fn {c : Call} (hc : c.clean p = true) (hv : c.viaVar = false)
       c.args.length = f.params.length ∧
       ((c.args.zip f.params).all fun (a, q) => a.convOk q && (a.refCaps.isEmpty || f.keeps q.name)) = true := by
   simp only [Call.clean, hv, hf, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, beq_iff_eq] at hc
-  refine ⟨hc.1.1.1.1.1, hc.1.1.1.1.2, hc.1.1.1.2, hc.2.1, List.all_eq_true.2 fun aq haq => ?_⟩
+  refine ⟨hc.1.1.1.1, hc.1.1.1.2, hc.1.1.2, hc.2.1.2, List.all_eq_true.2 fun aq haq => ?_⟩
   have := List.all_eq_true.1 hc.2.2 aq haq
   simp only [Bool.and_eq_true, Bool.or_eq_true] at this ⊢
-  exact ⟨this.1, this.2.imp id fun h => h.1⟩
+  exact ⟨this.1.1, this.1.2.imp id fun h => h.1⟩
 
-/-- A direct call writes no variable that may hold a view, and passes a closure that captures by
-reference only at a parameter that holds no view. -/
+/-- A direct call writes a variable that may hold a view only by copy, and passes a closure that
+captures by reference only at a parameter that holds no view. -/
 theorem Call.clean_mv {c : Call} (hc : c.clean p = true) (hv : c.viaVar = false)
     (hf : p.fns[c.callee]? = some f) :
-    (∀ x ∈ c.args.flatMap Arg.writes, p.mv x = false) ∧
+    (∀ x ∈ c.args.flatMap Arg.writes, x ∉ c.copyKeys p f → p.mv x = false) ∧
       ∀ a q, (a, q) ∈ c.args.zip f.params → a.refCaps.isEmpty = false → p.mv q.name = false := by
   simp only [Call.clean, hv, hf, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, beq_iff_eq] at hc
-  refine ⟨fun x hx => by simpa using List.all_eq_true.1 hc.1.1.2 x hx, fun a q haq hr => ?_⟩
+  refine ⟨fun x hx hxC => ?_, fun a q haq hr => ?_⟩
+  · have := List.all_eq_true.1 hc.2.1.1 x hx
+    simp only [Bool.or_eq_true, Bool.not_eq_true', List.contains_iff_mem] at this
+    exact this.resolve_right hxC
+  · have := List.all_eq_true.1 hc.2.2 (a, q) haq
+    simp only [hr, Bool.false_or, Bool.and_eq_true, Bool.not_eq_true'] at this
+    exact this.1.2.2
+
+/-- A direct call passes to a parameter that may hold a view only a variable that may too. -/
+theorem Call.clean_viewIn {c : Call} (hc : c.clean p = true) (hv : c.viaVar = false)
+    (hf : p.fns[c.callee]? = some f) :
+    ∀ a q, (a, q) ∈ c.args.zip f.params → q.viewIn p = true → ∃ x, a.inoutVar? = some x ∧ p.mv x = true := by
+  simp only [Call.clean, hv, hf, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, beq_iff_eq] at hc
+  intro a q haq hq
   have := List.all_eq_true.1 hc.2.2 (a, q) haq
-  simp only [hr, Bool.false_or, Bool.and_eq_true, Bool.not_eq_true'] at this
-  exact this.2.2
+  simp only [hq, Bool.not_true, Bool.false_or, Bool.and_eq_true] at this
+  cases e : a.inoutVar? with
+  | none => rw [e] at this; simp at this
+  | some x => rw [e] at this; exact ⟨x, rfl, by simpa using this.2⟩
 
 theorem Call.clean_conv {c : Call} (hc : c.clean p = true) (hv : c.viaVar = false)
     (hf : p.fns[c.callee]? = some f) : All2 (fun a q => a.convOk q = true) c.args f.params := by
@@ -3694,16 +3709,16 @@ theorem call_mv (hp : Good p) (h : Inv p L ρ G) {c : Call} (hc : c.clean p = tr
   obtain ⟨hw, hq⟩ := Call.clean_mv hc hv hf
   have hn := Fn.clean_nodup (hp.fns _ _ hf)
   refine ⟨TgtFree.of_conv (hp.fns _ _ hf) hconv fun k hm => ?_, fun y e he => ?_⟩
-  · obtain ⟨x, hx, -, rfl⟩ := mem_ptrTgts hm
+  · obtain ⟨x, hx, hxC, rfl⟩ := mem_ptrTgts hm
     obtain ⟨a, ha, hx'⟩ := List.mem_filterMap.1 hx
     rw [h.mvk x (inoutVar_clean hargs hx)]
-    exact hw x (List.mem_flatMap.2 ⟨a, ha, by simp [Arg.writes, hx']⟩)
+    exact hw x (List.mem_flatMap.2 ⟨a, ha, by simp [Arg.writes, hx']⟩) hxC
   · obtain ⟨j, q, g, caps, hjq, ha, hy, hr, rfl⟩ := callSt_new hp hn (h.pclean.none y) hargs he
     refine ⟨hy ▸ hq (.clos g caps) q (List.mem_iff_getElem?.2 ⟨j, by simp [List.getElem?_zip_eq_some, ha, hjq]⟩) (by simpa using hr), fun l hl => ?_⟩
     obtain ⟨x, hx, rfl⟩ := capLocs_mem hl
     have ha' := List.mem_of_getElem? ha
     rw [h.mvk x (refCap_nnul (List.all_eq_true.1 hargs _ ha') hx)]
-    exact hw x (refCap_writes ha' hx)
+    exact hw x (refCap_writes ha' hx) (refCap_notC (Call.clean_fn hc hv hf).2.2.1 ha' hx)
 
 /-- What a direct call's store holds before the callee is entered. -/
 theorem call_pre (hp : Good p) (h : Rel p L ρ st G) {c : Call} (hc : c.clean p = true) (hv : c.viaVar = false)
@@ -6256,7 +6271,7 @@ theorem sim_callFn_clos (h1 : evalArgs p c.args st = .ok vs s) (hv : c.viaVar = 
     obtain ⟨hs, hnb⟩ := clos_sim hp h hc hv hk hq (fun _ hw => hw) hx hcl hl hr (g := g)
       (VStep.trans (VStep.of_eq (G := G) (G' := capAlloc f cv (ptrsAt G (ρ c.callee)) G) rfl (Nat.le_succ _))
         (views_invokeLoop h4 hp (hp.fns _ _ hf)).1)
-    have h5 := Ref.CallFn.clos (c := Call.ren p ρ c) e2 hv (by rw [Call.ren_via hv, closAt_ren h]; exact h2)
+    have h5 := Ref.CallFn.clos_clean (hp.fns _ _ hf) (c := Call.ren p ρ c) e2 hv (by rw [Call.ren_via hv, closAt_ren h]; exact h2)
       ((closFn_ren (p := p) (ρ := ρ) c.args).trans h3)
       (by rw [show (Call.ren p ρ c).args = c.args.map (Arg.ren p ρ) from rfl,
         viaTargets_ren (Call.clean_via hc hv).1, Call.ren_via hv, rn_of hx]; exact h4)
@@ -8389,7 +8404,7 @@ theorem sim_afterBody_become (h1 : p.fns[g]? = some g') (_ : YanCore.InvokeLoop 
       ⟨hc', hv, hnd, hne, fun k hk => (hr.inv.vclean k hk).mono (Nat.le_succ _), hV.tnone⟩ hF.clean
       (hF.pclean.mono (Nat.le_succ _)) (EntOk.none hF.pclean) (VEntOk.none hr.inv.vclean) ho
       (TgtFree.of_conv (hp.fns g g' h1) hc' (hmv.tgts hconv.length)) (EntMv.none hF.pclean)
-    exact ⟨r', .become h1 h2, hcr.lift hF.step (hF.noEnt hf hK), hrs.mono (Nat.le_of_lt hF.next),
+    exact ⟨r', AfterBody.become_clean hf h1 h2, hcr.lift hF.step (hF.noEnt hf hK), hrs.mono (Nat.le_of_lt hF.next),
       CopyOuts.noView fun q hq => Fn.clean_viewIn hf hq⟩
 
 theorem sim_afterBody_becomeUnknown (h1 : p.fns[g]? = none) :
