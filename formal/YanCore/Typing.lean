@@ -1200,19 +1200,22 @@ def Fn.keepsV (p : Prog) (f : Fn) (x : String) : Bool :=
 exclusivity, and each argument with its parameter's convention. A call through a variable does
 not pass that variable `inout`, so the write-back leaves the closure in place, and passes no
 closure that captures by reference. A call of a function of the module may pass a closure that
-captures by reference, to a parameter the callee keeps. -/
+captures by reference, to a parameter the callee keeps, and passes a variable that may hold a view
+(`Prog.mv`) `inout` only by copy (`Call.copyKeys`): to a parameter that may hold one too, which
+takes no other argument (#3134). -/
 def Call.clean (p : Prog) (c : Call) : Bool :=
   if c.viaVar then
     c.args.all (Arg.clean p) && exclusiveArgs c.args && c.args.all (·.inoutVar? != some c.callee) &&
     (c.args.flatMap Arg.writes).all (!p.mv ·)
   else
     c.args.all (Arg.cleanRef p) && exclusiveArgs c.args && exclusiveCaps c.args &&
-    (c.args.flatMap Arg.writes).all (!p.mv ·) &&
     (Rhs.copyPairs p (.call c)).all (fun (w, x) => w != "out" && x != "out" && !p.nul w && !p.nul x) &&
     match p.fns[c.callee]? with
-    | some f => c.args.length == f.params.length && (c.args.zip f.params).all fun (a, q) =>
-        a.convOk q && (a.refCaps.isEmpty || f.keeps q.name && !p.mv q.name)
-    | none => true
+    | some f => (c.args.flatMap Arg.writes).all (fun x => !p.mv x || (c.copyKeys p f).contains x) &&
+        c.args.length == f.params.length && (c.args.zip f.params).all fun (a, q) =>
+        a.convOk q && (a.refCaps.isEmpty || f.keeps q.name && !p.mv q.name) &&
+        (!q.viewIn p || a.inoutVar?.any (p.mv ·))
+    | none => (c.args.flatMap Arg.writes).all (!p.mv ·)
 
 def Rhs.clean (p : Prog) : Rhs → Bool
   | .call c | .prop c | .try_ c => c.clean p
