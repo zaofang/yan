@@ -603,8 +603,14 @@ theorem eraseAll_get : ∀ (ks : List String) (m : Std.HashMap String (String ×
 def dropViews (ks : List String) (st : St) : St := { st with views := eraseAll ks st.views }
 
 /-- The views a loop body binds: their scope ends with the body, so their entries go at the back
-edge (#3035). -/
+edge (#3035). A join point body's views go the same way when it ends normally or jumps (#3806
+item 6). -/
 def loopDrops (p : Prog) (b : Block) : List String := (Block.locals b).filter (· ∈ vkeys (Block.vlets p b))
+
+/-- The result with the view entries at `ks` taken off where the run ended normally. -/
+def _root_.YanCore.Res.dropOk (ks : List String) : Res Unit → Res Unit
+  | .ok u s => .ok u (dropViews ks s)
+  | r => r
 
 /-- The entry `e` at `k` is live: its source was not written since it was made. -/
 def Live (st : St) (k : String) (e : String × Nat × Nat) : Prop := st.ver e.1 < st.ver k
@@ -743,13 +749,16 @@ inductive ExecSeq : Prog → List (String × (List String × Block)) → St → 
       RunJp p jps s1 k args (.err e s2) →
       ExecSeq p jps st (s :: ss) (.err e s2)
 
+/-- A join point body runs where a `jump` reaches it. When it ends normally or jumps, the view
+entries of the names it binds go (`loopDrops`), as their scope ends with the body; a read of such a
+name later reads the chars its location holds, as `YanCore.Sem` does (#3806 item 6). -/
 inductive RunJp : Prog → List (String × (List String × Block)) → St → String → List Value → Res Unit → Prop
   | unknown : jps.lookup k = none → RunJp p jps st k args (.err (.jump k args) st)
   | done : jps.lookup k = some (ps, body) → ExecBlock p (bindT (ps.zip args) st) body r →
-      r.jump? = none → RunJp p jps st k args r
+      r.jump? = none → RunJp p jps st k args (r.dropOk (loopDrops p body))
   | jump : jps.lookup k = some (ps, body) →
       ExecBlock p (bindT (ps.zip args) st) body (.err (.jump k' a') s) →
-      RunJp p jps s k' a' r → RunJp p jps st k args r
+      RunJp p jps (dropViews (loopDrops p body) s) k' a' r → RunJp p jps st k args r
 
 inductive ExecStmt : Prog → St → Stmt → Res Unit → Prop
   | let_ : EvalRhs p st r r1 →

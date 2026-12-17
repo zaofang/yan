@@ -63,7 +63,7 @@ def BSeq (p : Prog) (jps' : List (String × (List String × Block))) (G : St) (s
     (r' : Res Unit) : Prop :=
   ∀ ρ st jps ss io later, jps' = jpsRen p ρ jps → ss' = Block.ren p ρ ss → Good p → Rel p (· ∈ Block.names ss ++ jpsNames jps ++ later) ρ st G →
     Kept p ρ G (fun x => Block.noWriteK p x ss && jpsNoWriteK p x jps) → VKept p ρ G (QSeq p jps later ss) →
-    Block.clean p io ss = true → (∀ x ∈ vkeys (Block.vlets p ss), jpsNoWriteK p x jps = true) → JpsOk p io jps →
+    Block.clean p io ss = true → (∀ x ∈ vkeys (Block.vletsOut p ss), jpsNoWriteK p x jps = true) → JpsOk p io jps →
     Block.vsrcOk p later jps ss = true →
     ∃ r, YanCore.ExecSeq p jps st ss r ∧ Sim p (· ∈ later) ρ G r r' ∧ BecOk p io (Bec fun x => Block.noWrite x ss && jpsNoWrite x jps) r
 
@@ -71,7 +71,8 @@ def BJp (p : Prog) (jps' : List (String × (List String × Block))) (G : St) (k 
     (args : List Value) (r' : Res Unit) : Prop :=
   ∀ ρ st jps io later, jps' = jpsRen p ρ jps → Good p → Rel p (· ∈ jpsNames jps ++ later) ρ st G → Kept p ρ G (fun x => jpsNoWriteK p x jps) →
     VKept p ρ G (QLive (jpsNames jps ++ later) fun y => jpsKeepSrc y jps) → JpsOk p io jps →
-    ∃ r, YanCore.RunJp p jps st k args r ∧ Sim p (· ∈ jpsNames jps ++ later) ρ G r r' ∧ BecOk p io (Bec (jpsNoWrite · jps)) r
+    ∃ r, YanCore.RunJp p jps st k args r ∧ Sim p (· ∈ jpsNames jps ++ later) ρ G r r' ∧ BecOk p io (Bec (jpsNoWrite · jps)) r ∧
+      DropsOnly p ρ G r'
 
 def BStmt (p : Prog) (G : St) (s' : Stmt) (r' : Res Unit) : Prop :=
   ∀ ρ st s io later, s' = Stmt.ren p ρ s → Good p → Rel p (· ∈ Stmt.names s ++ later) ρ st G → Kept p ρ G (fun x => Stmt.noWriteK p x s) →
@@ -561,16 +562,13 @@ theorem back_execSeq_jp (h1 : s.isJp = true) (_ : ExecSeq p jps G ss r) (ih : BS
     BSeq p jps G (s :: ss) r := fun ρ st jps0 b io later hj he hp h hk hq hc hv hjo hsv => by
   obtain ⟨s0, ss0, rfl, rfl, rfl⟩ := ren_cons he
   simp only [Block.clean, Bool.and_eq_true] at hc
-  have hsn : Stmt.vlets p s0 = [] := by
-    have hcs := hc.1.1
+  have hsn : Stmt.rpk p s0 = [] := by
     have h1' := (isJp_ren s0).symm.trans h1
     cases s0 with
-    | jp k ps b =>
-      simp only [Stmt.clean, Bool.and_eq_true, List.isEmpty_iff] at hcs
-      simpa only [Stmt.vlets] using hcs.2
+    | jp => rfl
     | _ => simp [Stmt.isJp] at h1'
   obtain ⟨r0, h2, hs, hb⟩ := ih ρ st jps0 ss0 io later hj rfl hp (h.mono msub) hk.seqTail
-    (hq.imp fun _ _ _ h => h.skip hsn) hc.1.2 (fun x hx => hv x (vkeys_mono vlets_tail hx)) hjo (vsrcOk_tail hsv)
+    (hq.imp fun _ _ _ h => h.skipR hsn) hc.1.2 (fun x hx => hv x (vkeys_mono vletsOut_tail hx)) hjo (vsrcOk_tail hsv)
   exact ⟨r0, .jp ((isJp_ren s0).symm.trans h1) h2, hs, hb.mono Bec.seqTail⟩
 
 theorem back_execSeq_ok (h1 : s.isJp = false) (h2r : ExecStmt p G s (.ok () G1))
@@ -583,10 +581,10 @@ theorem back_execSeq_ok (h1 : s.isJp = false) (h2r : ExecStmt p G s (.ok () G1))
   obtain ⟨t, rfl, hr, hm⟩ := hs1.okInv'
   have hk1 : Kept p ρ G1 (fun x => Block.noWriteK p x ss0 && jpsNoWriteK p x jps0) :=
     hk.seqTail.stmt hp hm h.inv h2r rfl hc.1.1 fun w hw => by
-      simp only [Bool.and_eq_true]; exact ⟨hc.2 w hw, hv w (vkeys_mono vlets_head hw)⟩
+      simp only [Bool.and_eq_true]; exact ⟨hc.2 w hw, hv w (vkeys_mono (vletsOut_head ((isJp_ren s0).symm.trans h1)) hw)⟩
   obtain ⟨r0, h3, hs, hb⟩ := ih2 ρ t jps0 ss0 io later hj rfl hp hr hk1
     ((hq.stmtR hp h.inv h2r rfl hc.1.1).impNe hr.inv fun _ _ _ hne h => QSeq.tail hsv hne h) hc.1.2
-    (fun x hx => hv x (vkeys_mono vlets_tail hx)) hjo (vsrcOk_tail hsv)
+    (fun x hx => hv x (vkeys_mono vletsOut_tail hx)) hjo (vsrcOk_tail hsv)
   exact ⟨r0, .ok ((isJp_ren s0).symm.trans h1) h2 h3, hs.mono hm, hb.mono Bec.seqTail⟩
 
 theorem back_execSeq_err (h1 : s.isJp = false) (_ : ExecStmt p G s (.err e G1))
@@ -611,10 +609,10 @@ theorem back_execSeq_jumpOk (h1 : s.isJp = false) (h2r : ExecStmt p G s (.err (.
   obtain ⟨t1, rfl, hr1, hm1⟩ := hs1.strong' rfl
   have hk1 : Kept p ρ G1 (fun x => Block.noWriteK p x ss0 && jpsNoWriteK p x jps0) :=
     hk.seqTail.stmt hp hm1 h.inv h2r rfl hc.1.1 fun w hw => by
-      simp only [Bool.and_eq_true]; exact ⟨hc.2 w hw, hv w (vkeys_mono vlets_head hw)⟩
+      simp only [Bool.and_eq_true]; exact ⟨hc.2 w hw, hv w (vkeys_mono (vletsOut_head ((isJp_ren s0).symm.trans h1)) hw)⟩
   have hq1 : VKept p ρ G1 (QSeq p jps0 later ss0) :=
     (hq.stmtR hp h.inv h2r rfl hc.1.1).impNe hr1.inv fun _ _ _ hne h => QSeq.tail hsv hne h
-  obtain ⟨r2, h3, hs2, -⟩ := ih2 ρ t1 jps0 io (Block.names ss0 ++ later) rfl hp (hr1.mono msub) hk1.seqJps
+  obtain ⟨r2, h3, hs2, -, hd⟩ := ih2 ρ t1 jps0 io (Block.names ss0 ++ later) rfl hp (hr1.mono msub) hk1.seqJps
     (hq1.imp fun _ _ _ h hw => h.jpsKeep (by
       simp only [List.mem_append, or_assoc] at hw ⊢
       rcases hw with hw | hw | hw
@@ -622,8 +620,8 @@ theorem back_execSeq_jumpOk (h1 : s.isJp = false) (h2r : ExecStmt p G s (.err (.
       · exact .inl hw
       · exact .inr (.inr hw))) hjo
   obtain ⟨t2, rfl, hr2, hm2⟩ := hs2.okInv'
-  obtain ⟨r0, h4, hs, hb⟩ := ih3 ρ t2 jps0 ss0 io later rfl rfl hp (hr2.mono msub) (hk1.runJp hp hm2 hr1.inv h3r rfl hjo.1)
-    (hq1.runJp hp hr1.inv h3r rfl hjo.1) hc.1.2 (fun x hx => hv x (vkeys_mono vlets_tail hx)) hjo (vsrcOk_tail hsv)
+  obtain ⟨r0, h4, hs, hb⟩ := ih3 ρ t2 jps0 ss0 io later rfl rfl hp (hr2.mono msub) (hk1.sub hm2 (hd G2 rfl))
+    (hq1.sub (hd G2 rfl)) hc.1.2 (fun x hx => hv x (vkeys_mono vletsOut_tail hx)) hjo (vsrcOk_tail hsv)
   exact ⟨r0, .jumpOk ((isJp_ren s0).symm.trans h1) h2 h3 h4, hs.mono (hm1.trans hm2),
     hb.mono Bec.seqTail⟩
 
@@ -638,10 +636,10 @@ theorem back_execSeq_jumpErr (h1 : s.isJp = false) (h2r : ExecStmt p G s (.err (
   obtain ⟨t1, rfl, hr1, hm1⟩ := hs1.strong' rfl
   have hk1 : Kept p ρ G1 (fun x => Block.noWriteK p x ss0 && jpsNoWriteK p x jps0) :=
     hk.seqTail.stmt hp hm1 h.inv h2r rfl hc.1.1 fun w hw => by
-      simp only [Bool.and_eq_true]; exact ⟨hc.2 w hw, hv w (vkeys_mono vlets_head hw)⟩
+      simp only [Bool.and_eq_true]; exact ⟨hc.2 w hw, hv w (vkeys_mono (vletsOut_head ((isJp_ren s0).symm.trans h1)) hw)⟩
   have hq1 : VKept p ρ G1 (QSeq p jps0 later ss0) :=
     (hq.stmtR hp h.inv h2r rfl hc.1.1).impNe hr1.inv fun _ _ _ hne h => QSeq.tail hsv hne h
-  obtain ⟨r2, h3, hs2, hb⟩ := ih2 ρ t1 jps0 io later hj hp (hr1.mono msub) hk1.seqJps
+  obtain ⟨r2, h3, hs2, hb, -⟩ := ih2 ρ t1 jps0 io later hj hp (hr1.mono msub) hk1.seqJps
     (hq1.imp fun _ _ _ h hw => h.jpsKeep (by simp only [List.mem_append, or_assoc] at hw ⊢; exact .inr hw)) hjo
   obtain ⟨e0, s2, rfl, -⟩ := hs2.errInv
   exact ⟨_, .jumpErr ((isJp_ren s0).symm.trans h1) h2 h3, (hs2.mono hm1).monoL msub, hb.mono Bec.seqJps⟩
@@ -650,18 +648,19 @@ theorem back_runJp_unknown (h1 : jps.lookup k = none) : BJp p jps G k args (.err
   fun ρ st jps0 io later hj _ h _ _ _ => by
   subst hj
   rw [lookup_jpsRen] at h1
-  refine ⟨_, .unknown ?_, Sim.err h Mono.refl, BecOk.of_err fun _ _ _ e => by cases e⟩
+  refine ⟨_, .unknown ?_, Sim.err h Mono.refl, BecOk.of_err (fun _ _ _ e => by cases e), fun _ e => by cases e⟩
   cases e : jps0.lookup k with
   | none => rfl
   | some => rw [e] at h1; cases h1
 
 theorem back_runJp_done (h1 : jps.lookup k = some (ps, body))
-    (_ : ExecBlock p (bindT (ps.zip args) G) body r) (h3 : r.jump? = none)
-    (ih : BBlock p (bindT (ps.zip args) G) body r) : BJp p jps G k args r := fun ρ st jps0 io later hj hp h hk hq hjo => by
+    (h2r : ExecBlock p (bindT (ps.zip args) G) body r) (h3 : r.jump? = none)
+    (ih : BBlock p (bindT (ps.zip args) G) body r) : BJp p jps G k args (r.dropOk (loopDrops p body)) :=
+    fun ρ st jps0 io later hj hp h hk hq hjo => by
   subst hj
   obtain ⟨ps0, b0, e1, rfl, rfl⟩ := lookup_jpsRen_some h1
-  obtain ⟨hn, hc⟩ := hjo.2 k ps0 b0 e1
-  have hbv : Block.vlets p b0 = [] := List.subset_nil.1 (hjo.1 ▸ jpsVlets_lookup e1)
+  obtain ⟨hn, hc, hok⟩ := hjo k ps0 b0 e1
+  obtain ⟨hjk, hl, hsv⟩ := jpOk_parts (N := jpsNames jps0 ++ later) hok
   obtain ⟨hk1, hk2⟩ := hk.jp hq (fun _ hw => hw) e1 hn
   obtain ⟨hr, hm⟩ := bind_rel hp h hn hk1 args
   obtain ⟨r0, h2, hs, hb⟩ := ih ρ _ b0 io (jpsNames jps0 ++ later) rfl hp
@@ -669,17 +668,24 @@ theorem back_runJp_done (h1 : jps.lookup k = some (ps, body))
       rcases List.mem_append.1 hx with hx | hx
       · exact List.mem_append_left _ (jpsNames_lookup e1 hx)
       · exact hx) (hk2.call hm h.inv (VStep.of_vk ⟨rfl, rfl⟩)) ((hq.jp e1).callM hm h.inv (VStep.of_vk ⟨rfl, rfl⟩))
-    hc (jpsKeep_of_nil hbv) (vsrcOk_block_nil b0 hbv)
-  exact ⟨r0, .done e1 h2 (by rw [hs.1.jump, h3]), hs.mono hm, hb.mono (Bec.jp e1)⟩
+    hc hjk hsv
+  refine ⟨r0, .done e1 h2 (by rw [hs.1.jump, h3]), (hs.mono hm).dropOk, hb.mono (Bec.jp e1), fun t e x hx => ?_⟩
+  cases r with
+  | err => cases e
+  | ok u t0 =>
+    cases e
+    exact jpDrop_views (G := bindT ((ps0.map (rn p ρ)).zip args) G) hr.inv ((views_execBlock h2r hp).all (vmade_srcs_block _)) hc hl hx
 
 theorem back_runJp_jump (h1 : jps.lookup k = some (ps, body))
     (h2r : ExecBlock p (bindT (ps.zip args) G) body (.err (.jump k' a') G1))
-    (_ : RunJp p jps G1 k' a' r) (ih1 : BBlock p (bindT (ps.zip args) G) body (.err (.jump k' a') G1))
-    (ih2 : BJp p jps G1 k' a' r) : BJp p jps G k args r := fun ρ st jps0 io later hj hp h hk hq hjo => by
+    (_ : RunJp p jps (dropViews (loopDrops p body) G1) k' a' r)
+    (ih1 : BBlock p (bindT (ps.zip args) G) body (.err (.jump k' a') G1))
+    (ih2 : BJp p jps (dropViews (loopDrops p body) G1) k' a' r) : BJp p jps G k args r :=
+    fun ρ st jps0 io later hj hp h hk hq hjo => by
   subst hj
   obtain ⟨ps0, b0, e1, rfl, rfl⟩ := lookup_jpsRen_some h1
-  obtain ⟨hn, hc⟩ := hjo.2 k ps0 b0 e1
-  have hbv : Block.vlets p b0 = [] := List.subset_nil.1 (hjo.1 ▸ jpsVlets_lookup e1)
+  obtain ⟨hn, hc, hok⟩ := hjo k ps0 b0 e1
+  obtain ⟨hjk, hl, hsv⟩ := jpOk_parts (N := jpsNames jps0 ++ later) hok
   obtain ⟨hk1, hk2⟩ := hk.jp hq (fun _ hw => hw) e1 hn
   obtain ⟨hr, hm⟩ := bind_rel hp h hn hk1 args
   obtain ⟨r1, h2, hs1, -⟩ := ih1 ρ _ b0 io (jpsNames jps0 ++ later) rfl hp
@@ -687,12 +693,17 @@ theorem back_runJp_jump (h1 : jps.lookup k = some (ps, body))
       rcases List.mem_append.1 hx with hx | hx
       · exact List.mem_append_left _ (jpsNames_lookup e1 hx)
       · exact hx) (hk2.call hm h.inv (VStep.of_vk ⟨rfl, rfl⟩)) ((hq.jp e1).callM hm h.inv (VStep.of_vk ⟨rfl, rfl⟩))
-    hc (jpsKeep_of_nil hbv) (vsrcOk_block_nil b0 hbv)
+    hc hjk hsv
   obtain ⟨t, rfl, hr1, hm1⟩ := hs1.strong' rfl
-  obtain ⟨r0, h3, hs, hb⟩ := ih2 ρ t jps0 io later rfl hp hr1
-    ((hk.call hm h.inv (VStep.of_vk ⟨rfl, rfl⟩)).blockNil hp hm1 hr.inv h2r rfl hbv)
-    ((hq.callM hm h.inv (VStep.of_vk ⟨rfl, rfl⟩)).blockNil hp hr.inv h2r rfl hbv) hjo
-  exact ⟨r0, .jump e1 h2 h3, hs.mono (hm.trans hm1), hb⟩
+  have hd : ∀ x, p.nul x = false → (dropViews (loopDrops p (Block.ren p ρ b0)) G1).views[ρ x]? = none ∨
+      (dropViews (loopDrops p (Block.ren p ρ b0)) G1).views[ρ x]? = G.views[ρ x]? := fun x hx =>
+    jpDrop_views (G := bindT ((ps0.map (rn p ρ)).zip args) G) hr.inv ((views_execBlock h2r hp).all (vmade_srcs_block _)) hc hl hx
+  obtain ⟨r0, h3, hs, hb, hd'⟩ := ih2 ρ t jps0 io later rfl hp (hr1.drop fun _ hx _ => .inl hx)
+    (hk.sub (hm.trans hm1).drop hd) (hq.sub hd) hjo
+  refine ⟨r0, .jump e1 h2 h3, hs.mono (hm.trans hm1).drop, hb, fun t' e x hx => ?_⟩
+  rcases hd' t' e x hx with h' | h'
+  · exact .inl h'
+  · rw [h']; exact hd x hx
 
 /-! ## Statements, loops and `par` -/
 

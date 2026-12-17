@@ -48,7 +48,8 @@ T2 covers the modules `Module.clean` also passes, which restricts further:
   (`Block.clean`, `Block.jpsKeep` on `vkeys`); its source is kept the same way only while the
   view, or a view made from it, is still to be read by a later statement, a join point of an
   enclosing block or an `ensures` clause, and may be written after that last read
-  (`Block.vsrcOk`, `Block.vkeeps`, #3074); no loop, join point or `par` body makes a view, and no
+  (`Block.vsrcOk`, `Block.vkeeps`, #3074); no loop or `par` body makes a view, a join point body
+  makes only views it binds and keeps their sources to its end (`Block.jpOk`, #3806 item 6), and no
   view is a parameter but an `inout` one of type `StrView`, which a call passes by copy and the
   function keeps but for re-pointing it (`Fn.viewsClean`, `Param.viewIn`, #3134). A `let` or `var` of type `StrView` of a variable is a
   view `let` of that variable (`Rhs.copySrcs`): the copy shares the view's entry (#3134). A
@@ -1459,10 +1460,17 @@ def vassignOk (p : Prog) (pl : Place) (r : Rhs) : Bool :=
     (Rhs.letSrcs p (tyName "StrView") r).all fun y =>
       (pl.root == y || pl.root != y && y != "out" && !p.nul y) && pl.root != "out" && !p.nul pl.root
 
-/-- No join point of the block writes a view the block makes: a jump may run one after the view is
-made. -/
+/-- The views the statements of a block make, but for its join points' bodies: a join point body
+runs where a `jump` reaches it, and `YanCore.Ref` drops the entries of the views it makes when it
+ends normally or jumps (#3806 item 6). -/
+def Block.vletsOut (p : Prog) : Block → List (String × String)
+  | [] => []
+  | s :: ss => (if s.isJp then [] else Stmt.vlets p s) ++ Block.vletsOut p ss
+
+/-- No join point of the block writes a view a statement of the block makes: a jump may run one
+after the view is made. A view a join point body makes is its own (`Stmt.clean`). -/
 def Block.jpsKeep (p : Prog) (b : Block) : Bool :=
-  (vkeys (Block.vlets p b)).all fun x => jpsNoWriteK p x (blockJps b)
+  (vkeys (Block.vletsOut p b)).all fun x => jpsNoWriteK p x (blockJps b)
 
 /-- A loop body runs again with the views it made: a view it binds loses its entry at the back
 edge, and it makes any other view only by re-pointing a view it writes no other way
@@ -1538,6 +1546,16 @@ def Prog.armCleanStrict (p : Prog) (a : Atom) (q : Pat) (b : Block) : Bool :=
       [x, z].all fun w => Block.noWrite w b && Block.noMove w b
   | none => true
 
+/-- A join point body makes only views it binds, so `YanCore.Ref` drops their entries when the body
+ends normally or jumps (`Ref.RunJp`, as a loop's back edge does, `Ref.loopDrops`); its own join
+points write none of them; and it keeps each source while a view made from it may still be read in
+the body or after it, the views read as still to be read when it ends (`Block.vsrcOk` with the
+views it makes as `later`): a jump may reach the body from anywhere in its block, and a view a body
+leaving by `ret`, `break` or `fail` makes keeps its entry (#3806 item 6). -/
+def Block.jpOk (p : Prog) (b : Block) : Bool :=
+  Block.jpsKeep p b && (vkeys (Block.vlets p b)).all (Block.locals b).contains &&
+    Block.vsrcOk p (vkeys (Block.vlets p b)) (blockJps b) b
+
 mutual
 /-- `io` lists, per parameter of the enclosing function, the name of an `inout` parameter; a
 `become` passes exactly these in place. -/
@@ -1548,7 +1566,7 @@ def Stmt.clean (p : Prog) (io : List (Option String)) : Stmt → Bool
   | .if_ _ t e => Block.clean p io t && Block.clean p io e && Block.jpsKeep p t && Block.jpsKeep p e
   | .match_ a arms => Stmt.cleanArms p io a arms
   | .loop l b => Block.clean p io b && Block.loopOkL p l b
-  | .jp _ ps b => ps.all (fun q => !p.nul q.1) && Block.clean p io b && (Block.vlets p b).isEmpty
+  | .jp _ ps b => ps.all (fun q => !p.nul q.1) && Block.clean p io b && Block.jpOk p b
   | .become c => !c.viaVar && c.clean p && c.args.all (Arg.clean p) && c.args.map Arg.inoutVar? == io
   | .par bs => Stmt.cleanBranches p io bs && Stmt.parKeys p bs
   | _ => true
