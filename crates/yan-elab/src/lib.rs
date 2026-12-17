@@ -83,7 +83,7 @@ pub use config::{Config, config};
 pub use decor_marks::test_support;
 pub use desugar::{DepKind, DepName, Manifest, manifest, package_args, package_call};
 pub use exports::export_symbols;
-pub use package::{DepScope, ModuleOptions, PULLED, PackageEnv, linked, referenced};
+pub use package::{DepScope, Linking, ModuleOptions, PULLED, PackageEnv, link_pkg, linked};
 pub use refs::contract_references;
 pub use stage0::{Analysis, with_analysis, with_served_root};
 pub use std_traits::check_declarations as check_std_declarations;
@@ -1005,15 +1005,28 @@ pub fn elaborate_pkg(
     manifest: Option<Manifest>,
     env: Option<&PackageEnv>,
 ) -> Result<(y::Module, TriviaTable, Vec<Diagnostic>), Unsupported> {
-    let mut links = package::Linked::default();
-    let mut linked = m.clone();
-    if let Some(env) = env {
-        links = package::link(&mut linked, env).map_err(|e| Unsupported {
+    let linking = env.map(|env| link_pkg(m, env));
+    elaborate_linking(file, src, m, linking, opts, manifest)
+}
+
+/// [`elaborate_pkg`] of `m` as [`link_pkg`] linked it, so a driver can stop on the modules the
+/// link could not read before elaborating (#2785); `None` for a module outside a package.
+pub fn elaborate_linking(
+    file: &str,
+    src: &str,
+    m: &j::Module,
+    linking: Option<Linking>,
+    opts: Options,
+    manifest: Option<Manifest>,
+) -> Result<(y::Module, TriviaTable, Vec<Diagnostic>), Unsupported> {
+    let (linked, mut links) = match linking {
+        None => (m.clone(), package::Linked::default()),
+        Some(l) => l.linked.map_err(|e| Unsupported {
             what: e.what,
             at: e.at,
             code: e.code,
-        })?;
-    }
+        })?,
+    };
     elaborate_linked(file, src, linked, opts, manifest, &mut links)
 }
 

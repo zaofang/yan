@@ -1854,35 +1854,89 @@ fn checked_or<'a>(
     file: &Path,
 ) -> Result<&'a yan_core::ast::Module, Result<Vec<Diagnostic>, String>> {
     let f = db.open(file).map_err(Err)?;
+    let key = f.path(db).display().to_string();
+    // A run stops on the errors `check FILE` reports: the file's and those of every module its
+    // link reads, also when the file itself stops (#2785).
+    let mut diags = linked_errors(db, f).map_err(Err)?;
     match yan_db::load(db, f) {
         Ok(Loaded::Ready(m, _, _)) => {
-            let mut diags = yan_ide::diagnostics(db, f).map_err(Err)?;
+            merge(&mut diags, &key, yan_ide::diagnostics(db, f).map_err(Err)?);
             diags.extend(db.graph_diagnostics());
             diags.extend(yan_db::export_collisions(db, f));
-            for dep in yan_db::named_modules(db, f) {
-                diags.extend(dependency_errors(db, dep).map_err(Err)?);
-            }
             let diags = finish(diags, DEFAULT_MAX_ERRORS);
             if diags.iter().any(|d| d.severity == Severity::Error) {
                 return Err(Ok(diags));
             }
             Ok(m)
         }
-        Ok(Loaded::Stopped(d)) if yan_db::has_error(d) => {
-            Err(Ok(finish(d.clone(), DEFAULT_MAX_ERRORS)))
+        Ok(Loaded::Stopped(d)) => {
+            merge(&mut diags, &key, d.clone());
+            if yan_db::has_error(&diags) {
+                Err(Ok(finish(diags, DEFAULT_MAX_ERRORS)))
+            } else {
+                Err(Err(format!("{} does not parse", file.display())))
+            }
         }
-        Ok(Loaded::Stopped(_)) => Err(Err(format!("{} does not parse", file.display()))),
         Err(msg) => Err(Err(msg.to_string())),
     }
 }
 
-/// Add `d` to `diags` unless a diagnostic with its code, file and span is there.
+/// The errors of every module the link of `file` reads, each by its own check.
+fn linked_errors(db: &Database, file: yan_db::SourceFile) -> Result<Vec<Diagnostic>, String> {
+    let mut diags = Vec::new();
+    let mut carried = Vec::new();
+    for dep in yan_db::named_modules(db, file) {
+        add_own(
+            &mut diags,
+            &mut carried,
+            dep.path(db),
+            dependency_errors(db, dep)?,
+        );
+    }
+    carried.into_iter().for_each(|d| push_new(&mut diags, d));
+    Ok(diags)
+}
+
+/// Add the errors of a linked module whose file is `path` to `diags`, and set aside in `carried`
+/// those it carries for another module. A carried copy is added after every module's own report,
+/// so it gives way to that report, whose quote is grown against its own file (R293).
+fn add_own(
+    diags: &mut Vec<Diagnostic>,
+    carried: &mut Vec<Diagnostic>,
+    path: &Path,
+    errors: Vec<Diagnostic>,
+) {
+    let key = path.display().to_string();
+    for d in errors {
+        if d.file == key {
+            diags.push(d);
+        } else {
+            carried.push(d);
+        }
+    }
+}
+
+/// Add `d` to `diags` unless a diagnostic with its code, file, span and message is there: a
+/// copy another module carries, not a second error at the same place.
 fn push_new(diags: &mut Vec<Diagnostic>, d: Diagnostic) {
     if !diags
         .iter()
-        .any(|x| x.code == d.code && x.file == d.file && x.span == d.span)
+        .any(|x| x.code == d.code && x.file == d.file && x.span == d.span && x.message == d.message)
     {
         diags.push(d);
+    }
+}
+
+/// Add the diagnostics of checking `file` to `diags`. One in another file, which `file` carries
+/// as a module stopped by a linked module's front end carries that module's errors, is added
+/// only once: that module's own check, added first, reports each of its errors once (#2785).
+fn merge(diags: &mut Vec<Diagnostic>, file: &str, own: Vec<Diagnostic>) {
+    for d in own {
+        if d.file == file {
+            diags.push(d);
+        } else {
+            push_new(diags, d);
+        }
     }
 }
 
@@ -2094,19 +2148,22 @@ fn check(
         files
     };
     let mut budget = mcp::PER_CALL;
+    // What a checked file carries of another module's errors is added once that module's own
+    // check is in, so each error is reported once and as its own module reports it (#2785).
+    let mut carried = Vec::new();
     for file in files {
+        let key = file.display().to_string();
         let d = db.open(file).and_then(|f| {
-            texts.insert(file.display().to_string(), f.text(&db).clone());
+            texts.insert(key.clone(), f.text(&db).clone());
             let d = yan_ide::diagnostics(&db, f)?;
-            Ok(w806::confirm(
-                &file.display().to_string(),
-                f.text(&db),
-                d,
-                Some(&mut budget),
-            ))
+            Ok(w806::confirm(&key, f.text(&db), d, Some(&mut budget)))
         });
         match d {
-            Ok(mut d) => diags.append(&mut d),
+            Ok(d) => {
+                let (own, other): (Vec<_>, Vec<_>) = d.into_iter().partition(|d| d.file == key);
+                diags.extend(own);
+                carried.push((key, other));
+            }
             Err(msg) => return tool_failure(&msg),
         }
     }
@@ -2122,17 +2179,21 @@ fn check(
         .iter()
         .flat_map(|f| yan_db::named_modules(&db, *f))
         .collect();
+    let mut linked = Vec::new();
     for dep in named {
         let key = dep.path(&db).display().to_string();
         if texts.contains_key(&key) {
             continue;
         }
         texts.insert(key, dep.text(&db).clone());
-        // A checked file stopped by a module's front end already carries that module's errors.
         match dependency_errors(&db, dep) {
-            Ok(d) => d.into_iter().for_each(|d| push_new(&mut diags, d)),
+            Ok(d) => add_own(&mut diags, &mut linked, dep.path(&db), d),
             Err(msg) => return tool_failure(&msg),
         }
+    }
+    linked.into_iter().for_each(|d| push_new(&mut diags, d));
+    for (key, other) in carried {
+        merge(&mut diags, &key, other);
     }
     diags.extend(db.graph_diagnostics());
     // `ex` lines are part of the header (R210). A failed `ex` pass still reports the rest.

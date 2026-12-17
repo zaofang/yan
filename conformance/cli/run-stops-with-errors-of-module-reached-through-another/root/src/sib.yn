@@ -1,0 +1,2 @@
+--- One, but its bracket is never closed.
+pub f() -> int = (1

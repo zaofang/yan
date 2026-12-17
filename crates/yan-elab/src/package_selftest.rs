@@ -473,6 +473,53 @@ fn an_impl_of_another_modules_trait_in_a_third_module_stays_out() {
     assert_eq!(linked, ["shapes"]);
 }
 
+/// The modules [`package::link_pkg`] of `main` could not read, and those [`package::linked`]
+/// reports, in a package of `modules` where a module with no source does not load.
+fn reads(main: &str, modules: &[(&str, Option<&str>)]) -> (Vec<String>, Vec<String>) {
+    let load = |n: &str| {
+        modules
+            .iter()
+            .find(|(name, _)| *name == n)
+            .and_then(|(_, src)| src.map(parse_yn))
+    };
+    let mut names = vec!["main".to_owned()];
+    names.extend(modules.iter().map(|(n, _)| (*n).to_owned()));
+    let env = PackageEnv {
+        this: "main".into(),
+        modules: names,
+        options: Vec::new(),
+        deps: Vec::new(),
+        load: &load,
+    };
+    let m = parse_yn(main);
+    (
+        package::link_pkg(&m, &env).unread,
+        package::linked(&m, &env),
+    )
+}
+
+#[test]
+fn a_module_an_item_is_needed_from_and_that_does_not_load_is_unread() {
+    // `main` needs `sib.f` through `mid.g`, which it copies: the link cannot read `sib`, so the
+    // driver stops `main` with `sib`'s errors (#2785).
+    let main = "pub main() uses io =\n  io.print(str(mid.g()))\n";
+    let mid = "pub g() -> int = sib.f()\n";
+    let (unread, linked) = reads(main, &[("mid", Some(mid)), ("sib", None)]);
+    assert_eq!(unread, ["sib"]);
+    assert_eq!(linked, ["mid", "sib"]);
+}
+
+#[test]
+fn a_module_the_impl_search_cannot_load_is_read_but_not_needed() {
+    // Nothing names `traits`; the search for the impls of `shapes.R` cannot read it, so a build
+    // of `main` reports its errors, but `main` does not stop on them (#2785).
+    let main = "pub main() uses io =\n  io.print(str(shapes.R(w: 1).w))\n";
+    let shapes = "pkg type R = { pkg w: int }\n";
+    let (unread, linked) = reads(main, &[("shapes", Some(shapes)), ("traits", None)]);
+    assert!(unread.is_empty(), "{unread:?}");
+    assert_eq!(linked, ["shapes", "traits"]);
+}
+
 /// The diagnostics of `this`, elaborated in a package of `modules` (name and source each).
 fn elab_in(this: &str, modules: &[(&str, &str)]) -> Vec<Diagnostic> {
     let load = |n: &str| {

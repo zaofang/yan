@@ -815,71 +815,91 @@ fn elaborate(
     };
     let name = path.display().to_string();
     package_env(db, file, |env, modules| {
-        if let Some(env) = env {
-            // A module that names one the front end stopped on stops with that module's errors.
-            for used in yan_elab::referenced(m, &env.modules) {
-                let Some((_, f)) = modules.iter().find(|(n, _)| *n == used) else {
-                    continue;
-                };
-                if let Some(error) = FileIndex::get(db).read_errors(db).get(f) {
-                    return Err(error.clone());
-                }
-                if let Some(sf) = FileIndex::get(db).by_path(db).get(f)
-                    && let Ok(Front::Stopped(d)) = front(db, *sf)
-                {
-                    return Ok(Loaded::Stopped(d.clone()));
-                }
-            }
-        }
-        Ok(
-            match yan_elab::with_served_root(settings.served_root(db).as_deref(), || {
+        let elaborated: Result<Result<_, Vec<Diagnostic>>, String> =
+            yan_elab::with_served_root(settings.served_root(db).as_deref(), || {
                 yan_elab::with_analysis(settings.analysis(db), || {
-                    yan_elab::elaborate_pkg(
+                    let linking = env.map(|env| yan_elab::link_pkg(m, env));
+                    // A module that needs an item, impl or alias of one the front end stopped on,
+                    // directly or through an item it copies, stops with that module's errors, not
+                    // with follow-on errors at its uses (#2785).
+                    if let Some(l) = &linking {
+                        let stopped = unread_errors(db, &l.unread, modules)?;
+                        if !stopped.is_empty() {
+                            return Ok(Err(stopped));
+                        }
+                    }
+                    Ok(Ok(yan_elab::elaborate_linking(
                         &name,
                         file.text(db),
                         m,
+                        linking,
                         opts,
                         package_manifest(packages, path),
-                        env,
-                    )
+                    )))
                 })
-            }) {
-                Err(u) => Loaded::Stopped(unsupported(
-                    &name,
-                    file.text(db),
-                    &u.what,
-                    u.at,
-                    u.code,
-                    diags,
-                )),
-                Ok((y, table, mut errs)) => {
-                    let stop = has_error(&errs);
-                    let files = module_files(db, file);
-                    errs.iter_mut().for_each(|x| place_labels(x, &files));
-                    errs.extend(diags);
-                    if let (Some(sf), Some(index)) = (surface(path), doc_index(db, file)) {
-                        errs.extend(docs::lint(
-                            &name,
-                            index,
-                            m,
-                            sf,
-                            match pkg {
-                                Some(p) => p.sub_item_lint,
-                                None => {
-                                    lone_sub_item_lint(path, settings.served_root(db).as_deref())?
-                                }
-                            },
-                        ));
-                    }
-                    if stop {
-                        Loaded::Stopped(errs)
-                    } else {
-                        Loaded::Ready(y, table, errs)
-                    }
+            });
+        let elaborated = match elaborated? {
+            Ok(e) => e,
+            Err(stopped) => return Ok(Loaded::Stopped(stopped)),
+        };
+        Ok(match elaborated {
+            Err(u) => Loaded::Stopped(unsupported(
+                &name,
+                file.text(db),
+                &u.what,
+                u.at,
+                u.code,
+                diags,
+            )),
+            Ok((y, table, mut errs)) => {
+                let stop = has_error(&errs);
+                let files = module_files(db, file);
+                errs.iter_mut().for_each(|x| place_labels(x, &files));
+                errs.extend(diags);
+                if let (Some(sf), Some(index)) = (surface(path), doc_index(db, file)) {
+                    errs.extend(docs::lint(
+                        &name,
+                        index,
+                        m,
+                        sf,
+                        match pkg {
+                            Some(p) => p.sub_item_lint,
+                            None => lone_sub_item_lint(path, settings.served_root(db).as_deref())?,
+                        },
+                    ));
                 }
-            },
-        )
+                if stop {
+                    Loaded::Stopped(errs)
+                } else {
+                    Loaded::Ready(y, table, errs)
+                }
+            }
+        })
     })
+}
+
+/// The front-end errors of the modules in `unread`, by dotted path, in order; a module whose file
+/// could not be read is a tool failure.
+fn unread_errors(
+    db: &dyn Db,
+    unread: &[String],
+    modules: &[(String, PathBuf)],
+) -> Result<Vec<Diagnostic>, String> {
+    let mut errors = Vec::new();
+    for used in unread {
+        let Some((_, f)) = modules.iter().find(|(n, _)| n == used) else {
+            continue;
+        };
+        if let Some(error) = FileIndex::get(db).read_errors(db).get(f) {
+            return Err(error.clone());
+        }
+        if let Some(sf) = FileIndex::get(db).by_path(db).get(f)
+            && let Ok(Front::Stopped(d)) = front(db, *sf)
+        {
+            errors.extend(d.iter().cloned());
+        }
+    }
+    Ok(errors)
 }
 
 /// The package `file` is a module of, as the linker sees it: its sibling and dependency modules,
