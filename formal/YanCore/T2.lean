@@ -3869,6 +3869,21 @@ theorem enter_src (ht : TgtOk f args tgt G) (hv : VEntOk f args tgt G)
   · exact fun e => ht' (e ▸ hm)
   · exact hk.ne_key
 
+/-- The source of an entry the call recorded is a location the frame just entered cannot name. -/
+theorem enter_foreign (ht : TgtOk f args tgt G) (hv : VEntOk f args tgt G)
+    (h : G.views[key G.next y]? = some e) : Foreign p (frameRen f tgt G.next) (enter f tgt args G) e.1 := by
+  obtain ⟨hk, ht', hpz⟩ := hv.src y e h
+  refine ⟨hk.mono (Nat.le_succ _), fun y' _ => ⟨?_, fun ⟨g, ls, e', hm⟩ => ?_⟩⟩
+  · rw [frameRen_eq]
+    rcases fr_cases G.next (f.params.map (·.name)) tgt y' with ⟨k, hm, e2, -⟩ | e2 <;> rw [e2]
+    · exact fun e => ht' (e ▸ hm)
+    · exact hk.ne_key
+  · change G.ptrs[frameRen f tgt G.next y']? = some (g, ls) at e'
+    rw [frameRen_eq] at e'
+    rcases fr_cases G.next (f.params.map (·.name)) tgt y' with ⟨k, hm', e2, -⟩ | e2 <;> rw [e2] at e'
+    · rw [ht.noent k hm'] at e'; cases e'
+    · exact hpz y' ⟨g, ls, e', hm⟩
+
 /-- So a variable of a frame just entered that is a view in use or a source is a parameter the
 function borrows, which a clean function keeps; this holds while the frame's entries stay. -/
 theorem enter_mark (hf : f.clean p = true) (ht : TgtOk f args tgt G) (hv : VEntOk f args tgt G)
@@ -4044,6 +4059,7 @@ structure VFrame (p : Prog) (f : Fn) (tgt : List (Option String)) (G0 G : St) : 
   tnone : ∀ k, some k ∈ tgt → G.views[k]? = none
   mark : ∀ x, p.nul x = false → VMark p (frameRen f tgt G0.next) G x →
     x ∈ vnames (Block.vlets p f.body) ∨ f.keeps x = true
+  vfor : ∀ y e, G0.views[key G0.next y]? = some e → Foreign p (frameRen f tgt G0.next) G e.1
 
 theorem Frame.step (h : Frame f tgt G0 G) : Step tgt G0 G :=
   ⟨Nat.le_of_lt h.next, h.grow, h.keep, h.clean, h.pclean, fun k hk => h.pkeep k (hk.mono (Nat.le_succ _)), h.wkeep⟩
@@ -4231,6 +4247,65 @@ theorem ptrOuts_frame (hf : f.clean p = true) (h : Rel p L (frameRen f tgt G0.ne
   simp only [outsOf, List.getElem?_map, hq, Option.map_some, hio, beq_self_eq_true, ↓reduceIte]
   rw [h.env, rn_of hn, h1]
 
+/-- What a call hands back at each parameter it passes by copy (`Param.viewIn`, no target,
+#3134): the parameter's final value, at its location of the frame; where its final entry points
+at the source of an entry the call recorded, the value is the chars the entry covers. -/
+def COuts (p : Prog) (f : Fn) (tgt : List (Option String)) (G0 : St) (outs : List (Option Value)) (G : St) : Prop :=
+  ∀ (j : Nat) (q : Param), f.params[j]? = some q → q.viewIn p = true → tgt[j]? = some none →
+    ∃ w, outs[j]? = some (some w) ∧ G.env[key G0.next q.name]? = some w ∧
+      ∀ e y e0, G.views[key G0.next q.name]? = some e → G0.views[key G0.next y]? = some e0 → e0.1 = e.1 →
+        ∃ s, G.env[e.1]? = some (.str s) ∧ e.2.1 ≤ e.2.2 ∧ e.2.2 ≤ s.length ∧ w = .str (sub s e.2.1 e.2.2)
+
+/-- `COuts` for how a call ends: what it returns, or what a failure carries. -/
+def CopyOuts (p : Prog) (f : Fn) (tgt : List (Option String)) (G0 : St) :
+    Res (Value × List (Option Value)) → Res Value → Prop
+  | .ok (_, outs) _, .ok _ G => COuts p f tgt G0 outs G
+  | .err e _, .err _ G => ∀ v outs, e = .fail (failV v outs) → COuts p f tgt G0 (outs.map some) G
+  | _, _ => True
+
+theorem viewIn_inout {q : Param} (h : q.viewIn p = true) : q.conv = .inout := by
+  simp only [Param.viewIn, Bool.and_eq_true, beq_iff_eq] at h; exact h.1.1
+
+/-- A frame that ends hands back, at each parameter passed by copy, its final value; where the
+parameter's entry points at the source of an entry the call recorded, that source is still one
+the frame cannot name, so the entry is in sync. -/
+theorem copyOuts_frame (hf : f.clean p = true)
+    (h : Rel p L (frameRen f tgt G0.next) s G) (hF : Frame f tgt G0 G)
+    (hfor : ∀ y e0, G0.views[key G0.next y]? = some e0 → Foreign p (frameRen f tgt G0.next) G e0.1) :
+    COuts p f tgt G0 (outsOf f s) G := by
+  intro j q hq hv ht
+  have hnd := Fn.clean_nodup hf
+  have hn : p.nul q.name = false := Fn.clean_nnul hf q (List.mem_of_getElem? hq)
+  have hj : (f.params.map (·.name))[j]? = some q.name := by simp [List.getElem?_map, hq]
+  have hρ : frameRen f tgt G0.next q.name = key G0.next q.name := fr_none hnd hj ht
+  have hio := viewIn_inout hv
+  obtain ⟨w, hw⟩ := Option.isSome_iff_exists.1 (hF.bound q (List.mem_of_getElem? hq))
+  rw [hρ] at hw
+  have hsw : s.env[q.name]? = some w := by rw [h.env, rn_of hn, hρ]; exact hw
+  refine ⟨w, by simp [outsOf, List.getElem?_map, hq, hio, hsw], hw, fun e y e0 he he0 e1 => ?_⟩
+  have he' : G.views[frameRen f tgt G0.next q.name]? = some e := by rw [hρ]; exact he
+  obtain ⟨s', h1, h2, h3, h4⟩ := h.inv.vfor q.name e hn he' (e1 ▸ hfor y e0 he0) e he'
+  rw [hρ, hw] at h4
+  exact ⟨s', h1, h2, h3, Option.some.inj h4⟩
+
+theorem COuts.fail (h : COuts p f tgt G0 outs G) : COuts p f tgt G0 ((outs.map (·.getD .unit)).map some) G :=
+  fun j q hq hv ht => by
+  obtain ⟨w, h1, h2⟩ := h j q hq hv ht
+  exact ⟨w, by simp [List.getElem?_map, h1], h2⟩
+
+theorem CopyOuts.setRview (h : CopyOuts p f tgt G0 r r') (o : Option (String × Nat × Nat)) :
+    CopyOuts p f tgt G0 r (r'.setRview o) := by
+  rcases r with ⟨⟨v, outs⟩, s⟩ | ⟨e, s⟩ <;> rcases r' with ⟨v', G'⟩ | ⟨e', G'⟩ <;>
+    simp only [CopyOuts, Res.setRview] at h ⊢ <;> exact h
+
+/-- A function with no parameter passed by copy hands back nothing by copy. -/
+theorem CopyOuts.noView (hf : ∀ q ∈ f.params, q.viewIn p = false) : CopyOuts p f tgt G0 r r' := by
+  have hc : ∀ outs G, COuts p f tgt G0 outs G := fun outs G j q hq hv _ => by
+    rw [hf q (List.mem_of_getElem? hq)] at hv; cases hv
+  rcases r with ⟨⟨v, outs⟩, s⟩ | ⟨e, s⟩ <;> rcases r' with ⟨v', G'⟩ | ⟨e', G'⟩ <;> simp only [CopyOuts]
+  · exact hc _ _
+  · exact fun _ _ _ => hc _ _
+
 /-- A frame that ends with a signal other than `ret` or `become`. -/
 theorem abort_call (hf : f.clean p = true)
     (hconv : All2 (fun (q : Param) (t : Option String) => t.isSome → q.conv = .inout) f.params tgt)
@@ -4251,6 +4326,23 @@ theorem abort_call (hf : f.clean p = true)
   | _ =>
     cases hs
     simp [abort, restoreEnv, CallRel, Sig.weak, Sig.escape, SigRel, ho]
+
+theorem abort_copy {e' : Sig} (hf : f.clean p = true)
+    (hconv : All2 (fun (q : Param) (t : Option String) => t.isSome → q.conv = .inout) f.params tgt)
+    (hst : e.weak = false → Rel p L (frameRen f tgt G0.next) s G ∧ Frame f tgt G0 G ∧
+      ∀ y e0, G0.views[key G0.next y]? = some e0 → Foreign p (frameRen f tgt G0.next) G e0.1) :
+    CopyOuts p f tgt G0 (abort f saved e s) (.err e'.escape G) := by
+  cases e with
+  | fail v =>
+    obtain ⟨hr, hF, hfor⟩ := hst rfl
+    obtain ⟨hb, -⟩ := outsOk_frame hf hconv hr hF
+    simp only [abort, bind_apply, inoutVals_eq hb, restoreEnv, modify_apply, throw_apply, CopyOuts]
+    intro v' outs' e
+    simp only [failV, Sig.fail.injEq, Value.data.injEq, List.cons.injEq, Prod.mk.injEq, Value.tuple.injEq,
+      true_and, and_true] at e
+    obtain ⟨-, rfl⟩ := e
+    exact (copyOuts_frame hf hr hF hfor).fail
+  | _ => simp [abort, restoreEnv, CopyOuts, Sig.escape, failV]
 
 theorem out_nnul {f : Fn} (hf : f.clean p = true) : p.nul "out" = false := by
   simp only [Fn.clean, Bool.and_eq_true, Bool.not_eq_true'] at hf
@@ -4291,6 +4383,42 @@ theorem ret_call {r r' : Res Unit} (hf : f.clean p = true)
         · rw [if_neg hw] at hr; exact hr.out
       · rw [if_neg (by simp [hw])] at hr
         exact ⟨hr, hF1.mono (h2 hw) hr.inv⟩
+
+/-- ... and hands back, at each parameter passed by copy, its final value. -/
+theorem ret_copy {r r' : Res Unit} (hf : f.clean p = true)
+    (hconv : All2 (fun (q : Param) (t : Option String) => t.isSome → q.conv = .inout) f.params tgt)
+    (h : Rel p L (frameRen f tgt G0.next) st G) (hF : Frame f tgt G0 G)
+    (hfor : ∀ y e0, G0.views[key G0.next y]? = some e0 → Foreign p (frameRen f tgt G0.next) G e0.1)
+    (hv : ¬VMark p (frameRen f tgt G0.next) G "out") (hn : G.ptrs[frameRen f tgt G0.next "out"]? = none) (v : Value)
+    (hs : Sim p L (frameRen f tgt G0.next)
+      { G with env := G.env.insert (frameRen f tgt G0.next "out") v } r r') :
+    CopyOuts p f tgt G0 (r.elim (abort f saved) fun _ => leave f saved v)
+      (r'.elim (fun e => throw e.escape) fun _ => pure v) := by
+  have hx := out_nnul hf
+  have hm1 : Mono p (frameRen f tgt G0.next) G { G with env := G.env.insert (frameRen f tgt G0.next "out") v } :=
+    Mono.insert h.inv hx
+  have hF1 : Frame f tgt G0 { G with env := G.env.insert (frameRen f tgt G0.next "out") v } :=
+    hF.mono hm1 (h.inv.insert hx (VMark.freeV hv) (SyncAt.of_none hn))
+  obtain ⟨h1, h2⟩ := hs
+  cases r with
+  | ok a s =>
+    cases r' with
+    | err => exact h1.elim
+    | ok a' G' =>
+      obtain ⟨-, hrel⟩ := h1
+      have hF' := hF1.mono (h2 trivial) hrel.inv
+      obtain ⟨hb, -⟩ := outsOk_frame hf hconv hrel hF'
+      simp only [Res.elim, leave, bind_apply, inoutVals_eq hb, restoreEnv, modify_apply, pure_apply, CopyOuts]
+      exact copyOuts_frame hf hrel hF' fun y e0 he => (hm1.trans (h2 trivial)).foreign (hfor y e0 he)
+  | err e s =>
+    cases r' with
+    | ok => exact h1.elim
+    | err e' G' =>
+      obtain ⟨hse, hr⟩ := h1
+      simp only [Res.elim, throw_apply]
+      refine abort_copy (L := L) hf hconv fun hw => ?_
+      rw [if_neg (by simp [hw])] at hr
+      exact ⟨hr, hF1.mono (h2 hw) hr.inv, fun y e0 he => (hm1.trans (h2 hw)).foreign (hfor y e0 he)⟩
 
 /-! ## Renamed text -/
 
@@ -4491,7 +4619,7 @@ def MInvoke (p : Prog) (saved : Env) (f : Fn) (args : List Value) (st : St)
   ∀ tgt G, Good p → f.clean p = true → TgtOk f args tgt G → Clean G → PClean G (G.next + 1) →
     EntOk f args tgt G → VEntOk f args tgt G → st.out = G.out → TgtFree p f tgt → EntMv p G →
     ∃ r', Ref.InvokeLoop p tgt f args G r' ∧ CallRel saved (f.params.map (·.name)) tgt G r r' ∧
-      RetSync G.next tgt r'
+      RetSync G.next tgt r' ∧ CopyOuts p f tgt G r r'
 
 def MAfter (p : Prog) (saved : Env) (f : Fn) (sig : Option Sig) (st : St)
     (r : Res (Value × List (Option Value))) : Prop :=
@@ -4503,7 +4631,7 @@ def MAfter (p : Prog) (saved : Env) (f : Fn) (sig : Option Sig) (st : St)
       BecOk p f.inouts (NoEnt p (frameRen f tgt G0.next) G) (.err (.become g ga) st : Res Unit)) →
     RetIn p (frameRen f tgt G0.next) sig' G →
     ∃ r', Ref.AfterBody p tgt f (frameRen f tgt G0.next) sig' G r' ∧
-      CallRel saved (f.params.map (·.name)) tgt G0 r r' ∧ RetSync G0.next tgt r'
+      CallRel saved (f.params.map (·.name)) tgt G0 r r' ∧ RetSync G0.next tgt r' ∧ CopyOuts p f tgt G0 r r'
 
 def MCheck (p : Prog) (st : St) (rs : List Rhs) (r : Res Unit) : Prop :=
   ∀ ρ G later, Good p → Rel p (· ∈ rs.flatMap Rhs.names ++ later) ρ st G →
@@ -5872,7 +6000,7 @@ theorem sim_callFn_fn (h1 : evalArgs p c.args st = .ok vs s) (hv : c.viaVar = fa
     obtain ⟨ht, hpc, hen, hve⟩ := call_pre hp h hc hv h3 hk hq (fun y hy => List.mem_append_left _ hy) e1
       fun y hy => List.mem_append_left _ hy
     obtain ⟨hmv, hem⟩ := call_mv hp h.inv hc hv h3 ht.conv
-    obtain ⟨r', h4, hr, hrs⟩ := ih _ (callSt p ρ G f c) hp (hp.fns _ _ h3) ht h.inv.clean hpc hen hve h.out hmv hem
+    obtain ⟨r', h4, hr, hrs, -⟩ := ih _ (callSt p ρ G f c) hp (hp.fns _ _ h3) ht h.inv.clean hpc hen hve h.out hmv hem
     refine ⟨_, .fn e2 hv (by rw [builtin_ren hv]; exact h2) (by rw [Call.ren_callee hv]; exact h3)
       (liveArgs_ren hp h.inv fun y hy => List.mem_append_left _ (List.mem_append.2 (.inr hy)))
       (by rw [targets_eq hp hc hv h3]; exact h4), ?_⟩
@@ -7378,7 +7506,8 @@ its own. -/
 theorem vframe_body (hf : f.clean p = true) (ht : TgtOk f args tgt G) (hve : VEntOk f args tgt G)
     (hi : Inv p L (frameRen f tgt G.next) t)
     (hie : Inv p L (frameRen f tgt G.next) (enter f tgt args G)) (hv1 : VCall (enter f tgt args G) t)
-    (hv2 : FStep ((Block.vlets p f.body).map (rn2 p (frameRen f tgt G.next))) t G') : VFrame p f tgt G G' where
+    (hv2 : FStep ((Block.vlets p f.body).map (rn2 p (frameRen f tgt G.next))) t G')
+    (hm : Mono p (frameRen f tgt G.next) (enter f tgt args G) G') : VFrame p f tgt G G' where
   tnone k hk := by
     have hkk : Keyed k G.next := by obtain ⟨a, -, hr⟩ := All2.mem_right ht.val hk; exact (hr k rfl).1
     have h0 : t.views[k]? = none := (hv1.keep (hkk.mono (Nat.le_succ _))).trans (ht.vnoent k hk)
@@ -7397,6 +7526,7 @@ theorem vframe_body (hf : f.clean p = true) (ht : TgtOk f args tgt G) (hve : VEn
     rcases VMark.step hi hv2 (fun w hw => (Fn.clean_views hf).1 w hw) hx hm with h | h
     · exact .inr (enter_mark hf ht hve (fun y hy => hv1.keep (hie.range y hy)) hx h)
     · exact .inl h
+  vfor y e he := hm.foreign (enter_foreign ht hve he)
 
 theorem sim_invokeLoop_requiresErr (_ : YanCore.CheckAll p (frame f args st) f.requires (.err e s))
     (ih : MCheck p (frame f args st) f.requires (.err e s)) : MInvoke p saved f args st (abort f saved e s) :=
@@ -7411,7 +7541,9 @@ theorem sim_invokeLoop_requiresErr (_ : YanCore.CheckAll p (frame f args st) f.r
   | ok => exact hsig.elim
   | err e' t =>
     exact ⟨_, .requiresErr h1, abort_call hf ht.conv hout hsig (fun hw =>
-      let ⟨a, b⟩ := hstr hw; ⟨a, hF.mono b a.inv⟩), RetSync.err⟩
+      let ⟨a, b⟩ := hstr hw; ⟨a, hF.mono b a.inv⟩), RetSync.err,
+      abort_copy hf ht.conv fun hw => let ⟨a, b⟩ := hstr hw;
+        ⟨a, hF.mono b a.inv, fun y e0 he => b.foreign (enter_foreign ht hve he)⟩⟩
 
 theorem sim_invokeLoop_body (_ : YanCore.CheckAll p (frame f args st) f.requires (.ok () s))
     (_ : YanCore.ExecBlock p s f.body r) (_ : YanCore.AfterBody p saved f r.sig r.st r')
@@ -7431,10 +7563,10 @@ theorem sim_invokeLoop_body (_ : YanCore.CheckAll p (frame f args st) f.requires
   have hv2 : FStep ((Block.vlets p f.body).map (rn2 p (frameRen f tgt G.next))) t rb.st := by
     exact (views_execBlock h2 hp).mono (vlets_ren_block hrt.inv.mvrn _)
   obtain ⟨hsig, hout, hstr⟩ := hsb.parts
-  obtain ⟨r'', h3, hcr, hrs⟩ := ih3 tgt G rb.st rb.sig hp hf hmv ht.conv ht.nodup hsig hout
-    (fun hs => let ⟨a, b⟩ := hstr hs; ⟨a, (hF.mono hmt hrt.inv).mono b a.inv, vframe_body hf ht hve hrt.inv (hr.inv.mono fun _ _ => trivial) hv1 hv2⟩)
+  obtain ⟨r'', h3, hcr, hrs, hco⟩ := ih3 tgt G rb.st rb.sig hp hf hmv ht.conv ht.nodup hsig hout
+    (fun hs => let ⟨a, b⟩ := hstr hs; ⟨a, (hF.mono hmt hrt.inv).mono b a.inv, vframe_body hf ht hve hrt.inv (hr.inv.mono fun _ _ => trivial) hv1 hv2 (hmt.trans b)⟩)
     (fun g ga e => (hbec.of_sig e).mono fun hn => hn.fwd (hstr (by rw [e]; rfl)).2) (retIn_body h2)
-  exact ⟨r'', .body hmv h1 h2 h3, hcr, hrs⟩
+  exact ⟨r'', .body hmv h1 h2 h3, hcr, hrs, hco⟩
 
 theorem sim_afterBody_become (h1 : p.fns[g]? = some g') (_ : YanCore.InvokeLoop p saved g' gargs st r)
     (ih : MInvoke p saved g' gargs st r) : MAfter p saved f (some (.become g gargs)) st r :=
@@ -7452,11 +7584,12 @@ theorem sim_afterBody_become (h1 : p.fns[g]? = some g') (_ : YanCore.InvokeLoop 
       (hl.symm.trans (by simp [Fn.inouts])) fun k hk => (hF.keyed k hk).mono (Nat.le_of_lt hF.next)
     have hne : ∀ k, some k ∈ tgt → G.ptrs[k]? = none := fun k hk => by
       rw [hF.pkeep k ((hF.keyed k hk).mono (Nat.le_succ _))]; exact hF.noent k hk
-    obtain ⟨r', h2, hcr, hrs⟩ := ih tgt G hp (hp.fns g g' h1)
+    obtain ⟨r', h2, hcr, hrs, -⟩ := ih tgt G hp (hp.fns g g' h1)
       ⟨hc', hv, hnd, hne, fun k hk => (hr.inv.vclean k hk).mono (Nat.le_succ _), hV.tnone⟩ hF.clean
       (hF.pclean.mono (Nat.le_succ _)) (EntOk.none hF.pclean) (VEntOk.none hr.inv.vclean) ho
       (TgtFree.of_conv (hp.fns g g' h1) hc' (hmv.tgts hconv.length)) (EntMv.none hF.pclean)
-    exact ⟨r', .become h1 h2, hcr.lift hF.step (hF.noEnt hf hK), hrs.mono (Nat.le_of_lt hF.next)⟩
+    exact ⟨r', .become h1 h2, hcr.lift hF.step (hF.noEnt hf hK), hrs.mono (Nat.le_of_lt hF.next),
+      CopyOuts.noView fun q hq => Fn.clean_viewIn hf hq⟩
 
 theorem sim_afterBody_becomeUnknown (h1 : p.fns[g]? = none) :
     MAfter p saved f (some (.become g gargs)) st
@@ -7467,7 +7600,7 @@ theorem sim_afterBody_becomeUnknown (h1 : p.fns[g]? = none) :
   | some e' =>
     simp only [OSigRel, SigRel] at hsig
     subst hsig
-    exact ⟨_, .becomeUnknown h1, ⟨ho, by simp [Sig.weak, SigRel]⟩, RetSync.err⟩
+    exact ⟨_, .becomeUnknown h1, ⟨ho, by simp [Sig.weak, SigRel]⟩, RetSync.err, fun _ _ e => by cases e⟩
 
 /-- A frame that returns hands back the entry of the variable it returns. Where that entry's source
 is a location of an older frame and no target, it is one the frame can neither name nor write
@@ -7539,14 +7672,14 @@ theorem sim_afterBody_ret (h1 : sig = none ∨ ∃ v, sig = some (.ret v))
     ((hF.keptEns hf hV).env _) (fun w y e hw hy he => Frame.vkeptEns hf hV w y e hw hy he) hens
   have hr0 := hr.mono (L' := (· ∈ ([] : List String))) fun _ h => by simp at h
   exact ⟨_, .ret h1 (by rw [rn_of hx]; exact h2), (ret_call hf hconv hr0 hF hvo hn _ hs).setRview _,
-    retSync_ret hp h1 hr0.inv hR hx hs⟩
+    retSync_ret hp h1 hr0.inv hR hx hs, (ret_copy hf hconv hr0 hF hV.vfor hvo hn _ hs).setRview _⟩
 
 theorem sim_afterBody_abort (h1 : s.plain = true) : MAfter p saved f (some s) st (abort f saved s st) :=
   fun tgt G0 G sig' _ hf _ hconv _ hsig ho hst _ _ => by
   cases sig' with
   | none => exact hsig.elim
   | some e' => exact ⟨_, .abort (hsig.plain h1), abort_call hf hconv ho hsig (fun hw =>
-    let ⟨a, b, _⟩ := hst hw; ⟨a, b⟩), RetSync.err⟩
+    let ⟨a, b, _⟩ := hst hw; ⟨a, b⟩), RetSync.err, abort_copy hf hconv fun hw => let ⟨a, b, c⟩ := hst hw; ⟨a, b, c.vfor⟩⟩
 
 /-! ## The theorem -/
 
