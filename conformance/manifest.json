@@ -28727,6 +28727,44 @@
    ]
   },
   {
+   "path": "yir/fail/e201_std_result_option.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "22.4"
+   ],
+   "rows": [
+    "R561"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 13,
+     "col": 22
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e201_std_result_view.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "22.4"
+   ],
+   "rows": [
+    "R561"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 10,
+     "col": 18
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e201_std_trait_bound_result.yir",
    "kind": "fail",
    "milestone": "M0",

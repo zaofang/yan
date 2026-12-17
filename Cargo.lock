@@ -2679,6 +2679,7 @@ dependencies = [
  "serde",
  "toml",
  "yan-diag",
+ "yan-names",
  "yan-std",
 ]
 

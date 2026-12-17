@@ -3995,9 +3995,9 @@ show(cap io, let u)";
     std.list.append[StrView](inout out, let a)
     ret ()
 }";
+        // `get` gives an `Option` (#3823); reading `xs` is the use of the view.
         let tail = "y = \"bye\"
-let u: StrView = std.list.get[StrView](let xs, let 0)
-show(cap io, let u)";
+let u: Option[StrView] = std.list.get[StrView](let xs, let 0)";
         let head = "var y: Str = \"hello\"
 var xs: List[StrView] = std.list.new[StrView]()
 let v: StrView = std.text.view(let y)

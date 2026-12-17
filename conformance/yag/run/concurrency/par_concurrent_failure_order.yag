@@ -10,7 +10,7 @@ class Bad:
     n: int
 
 def wait(var rx: Receiver[int]) -> None fail Cancelled:
-    rx.recv()?
+    _ = rx.recv()?
 
 def boom(n: int) -> None fail Bad:
     fail Bad(n=n)

@@ -11,7 +11,7 @@
 def worker(var rx: Receiver[int]) -> str fail Cancelled | Timeout:
     me = scope.current()
     before = me.is_draining()
-    rx.recv()?
+    _ = rx.recv()?
     return f"worker {before} {me.is_draining()} {scope.root().is_draining()}"
 
 def inner(sc: Scope) -> str fail Timeout uses nondet, time:

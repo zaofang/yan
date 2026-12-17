@@ -136,13 +136,14 @@ pub fn view_from(e: &Entry) -> Option<Vec<usize>> {
     (!at.is_empty()).then_some(at)
 }
 
-type ArenaDeclaration = (Vec<&'static str>, Vec<(bool, &'static str)>, &'static str);
+type ArenaDeclaration = (Vec<&'static str>, Vec<(bool, &'static str)>);
 
-/// The value signature of an arena operation, in its std declaration's own type spelling.
-/// These declarations have only Type parameters and required, non-capability arguments.
+/// The value parameters of an arena operation, in its std declaration's own type spelling; its
+/// result is [`result`]'s. These declarations have only Type parameters and required,
+/// non-capability arguments.
 pub fn arena_declaration(id: Id) -> ArenaDeclaration {
     let e = entry(id);
-    let (tparams, params, after) = parts(e).expect("arena intrinsic declaration");
+    let (tparams, params, _) = parts(e).expect("arena intrinsic declaration");
     let params = split_top(params)
         .into_iter()
         .map(|p| {
@@ -153,23 +154,32 @@ pub fn arena_declaration(id: Id) -> ArenaDeclaration {
             )
         })
         .collect();
-    let ret = after
-        .trim()
-        .strip_prefix("->")
-        .expect("arena return type")
+    (tparams, params)
+}
+
+/// The names of the type parameters of `e`'s declaration and its written result type, without
+/// the `from` and `fail` clauses: `(["T"], "T | None")` for
+/// `def get[T](self: list[T], i: int) -> T | None: ...`. `None` for a scalar op, whose `sig` is
+/// its arity.
+pub fn result(e: &Entry) -> Option<(Vec<&'static str>, &'static str)> {
+    let (tparams, _, after) = parts(e)?;
+    let ret = after.trim().strip_prefix("->")?.trim();
+    let ret = ret.strip_suffix("...")?.trim_end();
+    let ret = ret.strip_suffix(':')?;
+    let ret = [" from ", " fail "]
+        .iter()
+        .fold(ret, |r, k| r.split_once(k).map_or(r, |(t, _)| t))
         .trim();
-    let ret = ret
-        .strip_suffix("...")
-        .expect("arena intrinsic body")
-        .trim_end();
-    let ret = ret.strip_suffix(':').expect("arena intrinsic colon");
-    let ret = ret.split_once(" from ").map_or(ret, |(ty, _)| ty);
-    (tparams, params, ret)
+    let names = tparams
+        .iter()
+        .map(|t| t.split(':').next().unwrap_or("").trim())
+        .collect();
+    Some((names, ret))
 }
 
 /// The type parameters, the parameter list and the text after it of `e`'s declaration; `None`
 /// for a scalar op, whose `sig` is its arity.
-fn parts(e: &Entry) -> Option<(Vec<&str>, &str, &str)> {
+fn parts(e: &Entry) -> Option<(Vec<&'static str>, &'static str, &'static str)> {
     let rest = e.sig.split_once("def ")?.1;
     let open = rest.find(['[', '('])?;
     let (tparams, rest) = match rest[open..].strip_prefix('[') {
@@ -261,6 +271,18 @@ mod selftest {
         assert_eq!(at("std.dict.insert"), [None, Some(0), Some(1)]);
         assert_eq!(at("std.math.sqrt"), [None, None]);
         assert!(at("add_checked_i64").is_empty());
+    }
+
+    #[test]
+    fn a_result_is_written_without_its_from_and_fail_clauses() {
+        let at = |p: &str| result(entry(id(p).unwrap()));
+        assert_eq!(at("std.list.get"), Some((vec!["T"], "T | None")));
+        assert_eq!(at("std.text.view"), Some((vec![], "StrView")));
+        assert_eq!(at("std.arena.alloc"), Some((vec!["T"], "Ref[T]")));
+        assert_eq!(at("std.chan.receiver.recv"), Some((vec!["T"], "T | None")));
+        assert_eq!(at("std.actor.reply"), Some((vec!["T", "F"], "T")));
+        assert_eq!(at("std.io.print"), Some((vec![], "None")));
+        assert_eq!(at("add_checked_i64"), None);
     }
 
     #[test]

@@ -390,6 +390,23 @@ impl Decl {
     }
 }
 
+#[cfg(test)]
+impl Decl {
+    /// The declared result over the declaration's own type parameters; `None` for a type
+    /// beyond [`Ty`]. The selftest compares it with `yan_core::std_call` (#3823).
+    pub fn result(&self) -> Option<Ty> {
+        let b = self
+            .tparams()
+            .into_iter()
+            .map(|n| (n.to_owned(), Ty::Param(n.to_owned())))
+            .collect();
+        match self.def.ret.as_ref().and_then(|r| r.ty.as_ref()) {
+            Some(t) => subst(t, &b),
+            None => Some(Ty::Unit),
+        }
+    }
+}
+
 /// A non-generic std function or capability operation at its only instance.
 pub(crate) struct Plain {
     /// `take` and the type of each parameter, without an operation's `self`.

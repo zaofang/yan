@@ -15,7 +15,7 @@ type Signature = (Vec<(Conv, Type)>, Type);
 static DECLS: std::sync::LazyLock<Vec<FnDef>> = std::sync::LazyLock::new(|| {
     IDS.iter()
         .map(|id| {
-            let (type_params, params, ret) = yan_std::registry::arena_declaration(*id);
+            let (type_params, params) = yan_std::registry::arena_declaration(*id);
             let generics = if type_params.is_empty() {
                 String::new()
             } else {
@@ -37,17 +37,19 @@ static DECLS: std::sync::LazyLock<Vec<FnDef>> = std::sync::LazyLock::new(|| {
                 })
                 .collect::<Vec<_>>()
                 .join(", ");
-            let ret = if ret == "None" { "Unit" } else { ret };
-            let src = format!("module arena\nfn intrinsic{generics}({params}) -> {ret} {{}}\n");
+            let src = format!("module arena\nfn intrinsic{generics}({params}) -> Unit {{}}\n");
             let (m, diags) = crate::parse("<arena intrinsic>.yir", &src);
             assert!(
                 diags.is_empty(),
                 "invalid arena intrinsic declaration: {diags:?}"
             );
             let mut m = m.expect("arena intrinsic module");
-            let ItemKind::Fn(def) = m.items.remove(0).kind else {
+            let ItemKind::Fn(mut def) = m.items.remove(0).kind else {
                 unreachable!("an arena intrinsic function")
             };
+            // The result is the one every std call has (`std_call`).
+            let (_, ret) = crate::std_call::declared(*id).expect("arena intrinsic result");
+            def.ret = ret.clone();
             def
         })
         .collect()
