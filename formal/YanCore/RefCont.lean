@@ -327,8 +327,75 @@ theorem jpsExits_lookup : ∀ {jps : List (String × (List String × Block))},
     · cases h; exact ⟨_, List.mem_cons_self .., he⟩
     · obtain ⟨j', hj, hx⟩ := jpsExits_lookup h he; exact ⟨j', List.mem_cons_of_mem _ hj, hx⟩
 
+/-- An arm that copies a view (`Prog.armLet`) binds one name, at the whole of the matched
+variable or at one item of it, and its `let` (`armStmt`) pairs that name with the variable. -/
+theorem armLet_some (h : p.armLet a q = some (x, y)) :
+    a = .var y ∧ p.nul x = false ∧ p.nul y = false ∧ Pat.names q = [x] ∧
+      (q = .bind x ∨ ∃ ps, q = .tuple ps ∧ Pat.unpackPair? q.armTy q (.atom (.var y)) = some (x, y)) := by
+  cases a with
+  | lit => cases q <;> simp [Prog.armLet] at h
+  | var y' =>
+    cases q with
+    | bind x' =>
+      simp only [Prog.armLet] at h
+      split at h
+      · rename_i hc; simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨rfl, rfl⟩ := h
+        simp only [Bool.and_eq_true, Bool.not_eq_true'] at hc
+        exact ⟨rfl, hc.1, hc.2, rfl, .inl rfl⟩
+      · cases h
+    | tuple ps =>
+      simp only [Prog.armLet] at h
+      split at h
+      · rename_i x' y'' hu
+        split at h
+        · rename_i hc; simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨rfl, rfl⟩ := h
+          simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq] at hc
+          have : y'' = y' := by
+            simp only [Pat.unpackPair?] at hu; split at hu
+            · split at hu
+              · simp only [Option.some.injEq, Prod.mk.injEq] at hu; exact hu.2.symm
+              · cases hu
+            · cases hu
+          subst this
+          exact ⟨rfl, hc.1.2, hc.2, hc.1.1, .inr ⟨ps, rfl, hu⟩⟩
+        · cases h
+      · cases h
+    | _ => simp [Prog.armLet] at h
+
+theorem armStmt_vlets (h : p.armLet a q = some (x, y)) : Stmt.vlets p (armStmt q y) = [(x, y)] := by
+  obtain ⟨-, -, -, -, hq | ⟨ps, rfl, hu⟩⟩ := armLet_some h
+  · subst hq
+    simp [armStmt, Pat.armTy, Stmt.vlets, Rhs.letSrcs, Rhs.viewSrcs, Rhs.viewSrc?, Rhs.copySrcs, Rhs.copyPairs]
+  · simp only [armStmt, Stmt.vlets, hu, Option.toList_some, Rhs.copyPairs, List.append_nil]
+
+theorem armStmt_vmade (h : p.armLet a q = some (x, y)) : Stmt.vmade p (armStmt q y) = [] := by
+  obtain ⟨-, -, -, -, hq | ⟨ps, rfl, -⟩⟩ := armLet_some h
+  · subst hq; simp [armStmt, Stmt.vmade, Rhs.madeSrcs, Rhs.viewSrc?, Rhs.copyMade]
+  · simp [armStmt, Stmt.vmade, Rhs.copyMade]
+
+theorem armStmt_names (h : p.armLet a q = some (x, y)) : Stmt.names (armStmt q y) = [x, y] := by
+  obtain ⟨-, -, -, hn, -⟩ := armLet_some h
+  simp [armStmt, Stmt.names, hn, Rhs.names, Atom.names]
+
+theorem armStmt_vletOk (h : p.armLet a q = some (x, y)) :
+    vletOk p q q.armTy (.atom (.var y)) = (x != y && x != "out" && y != "out" && !p.nul x && !p.nul y) := by
+  obtain ⟨-, -, -, -, hq | ⟨ps, rfl, hu⟩⟩ := armLet_some h
+  · subst hq
+    simp [vletOk, Pat.armTy, Rhs.letSrcs, Rhs.viewSrcs, Rhs.viewSrc?, Rhs.copySrcs]
+  · simp only [vletOk, hu, Option.all_some]
+
+theorem armStmt_clean (h : p.armLet a q = some (x, y)) :
+    Stmt.clean p io (armStmt q y) = vletOk p q q.armTy (.atom (.var y)) := by
+  simp [armStmt, Stmt.clean, Rhs.clean, Rhs.copyFresh, Rhs.copyPairs]
+
+theorem armStmt_cleanStrict (h : p.armLet a q = some (x, y)) :
+    Stmt.cleanStrict p io (armStmt q y) = vletOk p q q.armTy (.atom (.var y)) := by
+  simp [armStmt, Stmt.cleanStrict, Rhs.clean, Rhs.copyFresh, Rhs.copyPairs]
+
+theorem armStmt_jp (q : Pat) (y : String) : (armStmt q y).isJp = false := rfl
+
 theorem exits_armB (a : Atom) (q : Pat) (b : Block) : Block.exits l c (p.armB a q b) = Block.exits l c b := by
-  unfold Prog.armB; split <;> simp [Block.exits, Stmt.exits]
+  unfold Prog.armB; split <;> simp [Block.exits, Stmt.exits, armStmt]
 
 theorem selectArmQ_exits : ∀ {arms : List (Pat × Block)}, selectArmQ p arms v = some (q, bs, b) →
     Block.exits l c b = true → Stmt.exitsArms l c arms = true

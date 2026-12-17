@@ -73,7 +73,7 @@ theorem jpsRets_lookup : ∀ {jps : List (String × (List String × Block))},
     · exact (jpsRets_lookup h).trans (List.subset_append_right _ _)
 
 theorem rets_armB (a : Atom) (q : Pat) (b : Block) : Block.rets (p.armB a q b) = Block.rets b := by
-  unfold Prog.armB; split <;> simp [Block.rets, Stmt.rets]
+  unfold Prog.armB; split <;> simp [Block.rets, Stmt.rets, armStmt]
 
 theorem selectArmQ_rets : ∀ {arms : List (Pat × Block)}, selectArmQ p arms v = some (q, bs, b) →
     Block.rets b ⊆ Stmt.retsArms arms

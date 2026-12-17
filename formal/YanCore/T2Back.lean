@@ -811,17 +811,17 @@ theorem back_execStmt_matchErr (h1 : atomValue p a G = .err e s) :
 
 /-- A run of `let x = a; ss` where `a` reads `v`, a value `x` matches: the run of `ss` after the
 binding. -/
-theorem seq_let_inv (hs : YanCore.ExecSeq p jps st (.let_ m (.bind x) t (.atom a) :: ss) r)
-    (h1 : atomValue p a st = .ok v s) (hm : matchPat p (.bind x) v = some bs) :
+theorem seq_let_inv (hs : YanCore.ExecSeq p jps st (.let_ m q t (.atom a) :: ss) r)
+    (h1 : atomValue p a st = .ok v s) (hm : matchPat p q v = some bs) :
     YanCore.ExecSeq p jps (bindSt bs s) ss r := by
-  have hlet : ∀ r1, YanCore.ExecStmt p st (.let_ m (.bind x) t (.atom a)) r1 → r1 = .ok () (bindSt bs s) := by
+  have hlet : ∀ r1, YanCore.ExecStmt p st (.let_ m q t (.atom a)) r1 → r1 = .ok () (bindSt bs s) := by
     intro r1 h
     cases h with
     | let_ he =>
       cases he with
       | simple _ =>
-        show (atomValue p a st).andThen (letTail p (.bind x)) = _
-        rw [h1]; show letTail p (.bind x) v s = _
+        show (atomValue p a st).andThen (letTail p q) = _
+        rw [h1]; show letTail p q v s = _
         unfold letTail; rw [hm]; rfl
     | simple hc => simp [Stmt.compound] at hc
   cases hs with
@@ -901,11 +901,11 @@ theorem back_execStmt_matchLet (h1 : atomValue p a G = .ok v s) (h2 : selectArmQ
       | none => rw [hl] at h3; cases h3
       | some xy0 =>
       obtain ⟨x, y⟩ := xy0
-      obtain ⟨rfl, rfl⟩ := armLet_eq hl
+      obtain ⟨rfl, -⟩ := armLet_some hl
       have hkw : ∀ x', Stmt.noWriteK p x' (.match_ (.var y) arms0) = true →
-          (Pat.names (.bind x)).contains x' = false ∧ Block.noWriteK p x' b0 = true := fun x' hx' =>
+          (Pat.names q0).contains x' = false ∧ Block.noWriteK p x' b0 = true := fun x' hx' =>
         noWriteKArms_mem hqm (by simpa only [Stmt.noWriteK] using hx')
-      obtain ⟨r0, h4, hs, hbo⟩ := ih ρ st (p.armB (.var y) (.bind x) b0) io later (armB_ren hn _ _ _) hp
+      obtain ⟨r0, h4, hs, hbo⟩ := ih ρ st (p.armB (.var y) q0 b0) io later (armB_ren hn _ _ _) hp
         (h.mono fun u hu => by
           simp only [List.mem_append] at hu ⊢
           rcases hu with hu | hu
@@ -917,9 +917,9 @@ theorem back_execStmt_matchLet (h1 : atomValue p a G = .ok v s) (h2 : selectArmQ
         (hk.imp fun x' hx' => by rw [noWriteK_armB (hkw x' hx').1]; exact (hkw x' hx').2)
         (hq.imp fun _ _ _ ⟨C, hC, hv⟩ => ⟨C, hC, by rw [vkeep_match] at hv; exact (vkeepArms_mem hqm hv).2⟩)
         hcb hkb (by rw [vsrcOk_match] at hsv; exact vsrcOkArms_mem hqm hsv)
-      have harm : p.armB (.var y) (.bind x) b0 = .let_ false (.bind x) (tyName "StrView") (.atom (.var y)) :: b0 := by
+      have harm : p.armB (.var y) q0 b0 = armStmt q0 y :: b0 := by
         unfold Prog.armB; rw [hl]
-      have hj := blockJps_armB (p := p) (.var y) (.bind x) b0
+      have hj := blockJps_armB (p := p) (.var y) q0 b0
       rw [harm] at h4 hj
       cases h4 with
       | mk hseq =>
