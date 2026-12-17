@@ -855,9 +855,21 @@ theorem Fn.clean_borrows {f : Fn} (hf : f.clean p = true) {q : Param} (hq : q �
 theorem Fn.clean_inout {f : Fn} (hf : f.clean p = true) {q : Param} (hq : q ∈ f.params) (hi : q.conv = .inout) :
     p.mv q.name = false := by
   simp only [Fn.clean, Fn.viewsClean, Bool.and_eq_true, List.all_eq_true] at hf
-  have := hf.1.2.2 q hq
+  have h2 := hf.1.2.2 q hq
+  simp only [Bool.and_eq_true] at h2
+  have := h2.1
   rw [hi, show (Conv.inout != Conv.inout) = false from rfl] at this
   simpa using this
+
+/-- A clean function keeps, but for re-pointing it, each `inout` parameter a call passes by copy
+(`Fn.keepsV`). -/
+theorem Fn.clean_keepsV {f : Fn} (hf : f.clean p = true) {q : Param} (hq : q ∈ f.params) (hv : q.viewIn p = true) :
+    f.keepsV p q.name = true := by
+  simp only [Fn.clean, Fn.viewsClean, Bool.and_eq_true, List.all_eq_true] at hf
+  have h2 := hf.1.2.2 q hq
+  simp only [Bool.and_eq_true] at h2
+  have := h2.2
+  simpa [hv] using this
 
 /-- A clean function has no `inout` parameter that a call passes by copy (`Param.viewIn`). -/
 theorem Fn.clean_viewIn {f : Fn} (hf : f.clean p = true) {q : Param} (hq : q ∈ f.params) : q.viewIn p = false := by

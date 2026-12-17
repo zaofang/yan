@@ -4127,17 +4127,33 @@ theorem enter_foreign (ht : TgtOk f args tgt G) (hv : VEntOk p f args tgt G)
     · rw [ht.noent k hm'] at e'; cases e'
     · exact hpz y' ⟨g, ls, e', hm⟩
 
+theorem Fn.keepsV_of_keeps {f : Fn} (h : f.keeps x = true) : f.keepsV p x = true := by
+  simp only [Fn.keeps, Fn.keepsV, Bool.and_eq_true] at h ⊢
+  exact ⟨h.1, noWriteK_of_block _ h.2⟩
+
+theorem Fn.keepsV_req {f : Fn} (h : f.keepsV p x = true) : f.requires.all (Rhs.noWrite x) = true := by
+  simp only [Fn.keepsV, Bool.and_eq_true] at h; exact h.1.1.2
+
+theorem Fn.keepsV_ens {f : Fn} (h : f.keepsV p x = true) : f.ensures.all (Rhs.noWrite x) = true := by
+  simp only [Fn.keepsV, Bool.and_eq_true] at h; exact h.1.2
+
+theorem Fn.keepsV_body {f : Fn} (h : f.keepsV p x = true) : Block.noWriteK p x f.body = true := by
+  simp only [Fn.keepsV, Bool.and_eq_true] at h; exact h.2
+
 /-- So a variable of a frame just entered that is a view in use or a source is a parameter the
-function borrows, which a clean function keeps; this holds while the frame's entries stay. -/
+function borrows, which a clean function keeps, or one a call passes by copy, which a clean
+function keeps but for re-pointing it (`Fn.keepsV`, #3134); this holds while the frame's entries
+stay. -/
 theorem enter_mark (hf : f.clean p = true) (ht : TgtOk f args tgt G) (hv : VEntOk p f args tgt G)
     (hG : ∀ y, p.nul y = false → G'.views[frameRen f tgt G.next y]? = G.views[frameRen f tgt G.next y]?)
-    (hx : p.nul x = false) (hm : VMark p (frameRen f tgt G.next) G' x) : f.keeps x = true := by
+    (hx : p.nul x = false) (hm : VMark p (frameRen f tgt G.next) G' x) : f.keepsV p x = true := by
   rcases hm with h | ⟨y, e, hy, he, e1⟩
   · obtain ⟨e, he⟩ := Option.isSome_iff_exists.1 h
     rw [hG x hx] at he
     obtain ⟨-, j, q, hq, rfl, hvl⟩ := enter_view ht hv he
-    exact Fn.clean_borrows hf (List.mem_of_getElem? hq)
-      (hvl.resolve_right fun hi => by rw [Fn.clean_viewIn hf (List.mem_of_getElem? hq)] at hi; cases hi)
+    rcases hvl with hb | hi
+    · exact Fn.keepsV_of_keeps (Fn.clean_borrows hf (List.mem_of_getElem? hq) hb)
+    · exact Fn.clean_keepsV hf (List.mem_of_getElem? hq) hi
   · rw [hG y hy] at he
     exact (enter_src ht hv he x e1).elim
 
@@ -4302,7 +4318,7 @@ a view in use or a source is a name of the views the body makes or a parameter t
 structure VFrame (p : Prog) (f : Fn) (tgt : List (Option String)) (G0 G : St) : Prop where
   tnone : ∀ k, some k ∈ tgt → G.views[k]? = none
   mark : ∀ x, p.nul x = false → VMark p (frameRen f tgt G0.next) G x →
-    x ∈ vnames (Block.vlets p f.body) ∨ f.keeps x = true
+    x ∈ vnames (Block.vlets p f.body) ∨ f.keepsV p x = true
   vfor : ∀ y e, G0.views[key G0.next y]? = some e → Foreign p (frameRen f tgt G0.next) G e.1
 
 theorem Frame.step (h : Frame f tgt G0 G) : Step tgt G0 G :=
@@ -4338,12 +4354,12 @@ theorem Frame.keeps (h : Frame f tgt G0 G) (he : (G.ptrs[frameRen f tgt G0.next 
     obtain ⟨j, q, -, rfl, -, -, hk⟩ := h.ent _ _ _ e
     exact hk
 
-/-- Where every view in use or source is a parameter the function keeps, the frame's entries and
-views are kept by what keeps the parameters the function keeps. -/
+/-- Where every view in use or source is a parameter the function keeps, but for re-pointing it,
+the frame's entries and views are kept by what so keeps the parameters. -/
 theorem Frame.kept (h : Frame f tgt G0 G)
-    (hv : ∀ x, p.nul x = false → VMark p (frameRen f tgt G0.next) G x → f.keeps x = true) :
-    Kept p (frameRen f tgt G0.next) G (fun x => f.keeps x) :=
-  fun x hx he => he.elim h.keeps fun h' => hv x hx (.inl h')
+    (hv : ∀ x, p.nul x = false → VMark p (frameRen f tgt G0.next) G x → f.keepsV p x = true) :
+    Kept p (frameRen f tgt G0.next) G (fun x => f.keepsV p x) :=
+  fun x hx he => he.elim (fun he => Fn.keepsV_of_keeps (h.keeps he)) fun h' => hv x hx (.inl h')
 
 /-- With no variable's location holding an entry, the frame has no entries. -/
 theorem Frame.noEnt (hf : f.clean p = true) (h : Frame f tgt G0 G) (hn : NoEnt p (frameRen f tgt G0.next) G) :
@@ -8236,7 +8252,7 @@ theorem Frame.keptEns (hf : f.clean p = true) (h : Frame f tgt G0 G) (hv : VFram
   · exact Fn.keeps_ens (h.keeps he)
   · rcases hv.mark x hx (.inl he) with h' | h'
     · exact (Fn.clean_views hf).2.2.2.1 x h'
-    · exact Fn.keeps_ens h'
+    · exact Fn.keepsV_ens h'
 
 /-- And keep every source of a view. -/
 theorem Frame.vkeptEns (hf : f.clean p = true) (hv : VFrame p f tgt G0 G) :
@@ -8244,7 +8260,7 @@ theorem Frame.vkeptEns (hf : f.clean p = true) (hv : VFrame p f tgt G0 G) :
   fun w y e hw hy he e1 _ => by
     rcases hv.mark y hy (.inr ⟨w, e, hw, he, e1⟩) with h' | h'
     · exact (Fn.clean_views hf).2.2.2.1 y h'
-    · exact Fn.keeps_ens h'
+    · exact Fn.keepsV_ens h'
 
 /-- A frame just entered: each view's source is a location of an older frame. -/
 theorem VKept.enter (ht : TgtOk f args tgt G) (hv : VEntOk p f args tgt G) :
@@ -8318,7 +8334,7 @@ theorem sim_invokeLoop_requiresErr (_ : YanCore.CheckAll p (frame f args st) f.r
   have hr := enter_rel (L := fun _ => True) hp hf ht hc hpc hen hve ho hmv hem
   have hF := enter_frame hp hf ht hc hpc hen hve (ht.val.length.trans ht.conv.length.symm) ho hmv hem
   obtain ⟨r1, h1, hs1⟩ := ih _ _ [] hp (hr.mono fun _ _ => trivial) ((hF.kept fun x hx => enter_mark hf ht hve (fun _ _ => rfl) hx).imp
-    fun x hx => Fn.keeps_req hx) (VKept.enter ht hve) hreq
+    fun x hx => Fn.keepsV_req hx) (VKept.enter ht hve) hreq
   obtain ⟨hsig, hout, hstr⟩ := hs1.parts
   cases r1 with
   | ok => exact hsig.elim
@@ -8338,10 +8354,10 @@ theorem sim_invokeLoop_body (_ : YanCore.CheckAll p (frame f args st) f.requires
   have hF := enter_frame hp hf ht hc hpc hen hve (ht.val.length.trans ht.conv.length.symm) ho hmv hem
   have hK := hF.kept (p := p) fun x hx => enter_mark hf ht hve (fun _ _ => rfl) hx
   obtain ⟨r1, h1, hs1⟩ := ih1 _ _ (Block.names f.body ++ f.ensNames) hp (hr.mono fun _ _ => trivial)
-    (hK.imp fun x hx => Fn.keeps_req hx) (VKept.enter ht hve) hreq
+    (hK.imp fun x hx => Fn.keepsV_req hx) (VKept.enter ht hve) hreq
   obtain ⟨t, rfl, hrt, hmt⟩ := hs1.okInv
   have hv1 : VCall (enter f tgt args G) t := views_checkAll_vcall hp h1
-  obtain ⟨rb, h2, hsb, hbec⟩ := ih2 _ _ _ f.ensNames hp hrt ((hK.imp fun x hx => noWriteK_of_block _ (Fn.keeps_body hx)).call hmt hr.inv hv1)
+  obtain ⟨rb, h2, hsb, hbec⟩ := ih2 _ _ _ f.ensNames hp hrt ((hK.imp fun x hx => Fn.keepsV_body hx).call hmt hr.inv hv1)
     ((VKept.enter ht hve).call hr.inv hv1) hbody (Fn.clean_views hf).2.2.1 (Fn.clean_vsrc hf)
   have hv2 : FStep ((Block.vlets p f.body).map (rn2 p (frameRen f tgt G.next))) t rb.st := by
     exact (views_execBlock h2 hp).mono (vlets_ren_block hrt.inv.mvrn _)
@@ -8445,7 +8461,7 @@ theorem sim_afterBody_ret (h1 : sig = none ∨ ∃ v, sig = some (.ret v))
   obtain ⟨hr, hF, hV⟩ := hst (by rcases h1 with rfl | ⟨v, rfl⟩ <;> simp [OStrong, Sig.weak])
   have hx := out_nnul hf
   have hvo : ¬VMark p (frameRen f tgt G0.next) G "out" := fun hm => (hV.mark _ hx hm).elim
-    (Fn.clean_views hf).2.2.2.2 fun h' => by simp [Fn.keeps] at h'
+    (Fn.clean_views hf).2.2.2.2 fun h' => by simp [Fn.keepsV] at h'
   have hn : G.ptrs[frameRen f tgt G0.next "out"]? = none := by
     cases e : G.ptrs[frameRen f tgt G0.next "out"]?
     · rfl

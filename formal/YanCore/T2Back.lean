@@ -433,7 +433,7 @@ theorem back_invokeLoop_requiresErr
   obtain ⟨hreq, -, -⟩ := fnClean_parts hf
   have hr := enter_rel (L := fun _ => True) hp hf ht hc hpc hen hve ho hmv hem
   have hF := enter_frame hp hf ht hc hpc hen hve (ht.val.length.trans ht.conv.length.symm) ho hmv hem
-  obtain ⟨r1, h1, hs1⟩ := ih _ _ _ [] rfl hp (hr.mono fun _ _ => trivial) ((hF.kept fun x hx => enter_mark hf ht hve (fun _ _ => rfl) hx).imp fun x hx => Fn.keeps_req hx)
+  obtain ⟨r1, h1, hs1⟩ := ih _ _ _ [] rfl hp (hr.mono fun _ _ => trivial) ((hF.kept fun x hx => enter_mark hf ht hve (fun _ _ => rfl) hx).imp fun x hx => Fn.keepsV_req hx)
     (VKept.enter ht hve) hreq
   obtain ⟨e0, s0, rfl, -⟩ := hs1.errInv
   obtain ⟨hsig, hout, hstr⟩ := hs1.parts
@@ -455,10 +455,10 @@ theorem back_invokeLoop_body (_ : TgtFree p f tgt)
   have hF := enter_frame hp hf ht hc hpc hen hve (ht.val.length.trans ht.conv.length.symm) ho hmv hem
   have hK := hF.kept (p := p) fun x hx => enter_mark hf ht hve (fun _ _ => rfl) hx
   obtain ⟨r1, h1, hs1⟩ := ih1 _ _ _ (Block.names f.body ++ f.ensNames) rfl hp (hr.mono fun _ _ => trivial)
-    (hK.imp fun x hx => Fn.keeps_req hx) (VKept.enter ht hve) hreq
+    (hK.imp fun x hx => Fn.keepsV_req hx) (VKept.enter ht hve) hreq
   obtain ⟨t, rfl, hrt, hmt⟩ := hs1.okInv'
   have hv1 : VCall (enter f tgt args G) s := views_checkAll_vcall hp h1r
-  obtain ⟨rb, h2, hsb, hbec⟩ := ih2 _ _ _ _ f.ensNames rfl hp hrt ((hK.imp fun x hx => noWriteK_of_block _ (Fn.keeps_body hx)).call hmt hr.inv hv1)
+  obtain ⟨rb, h2, hsb, hbec⟩ := ih2 _ _ _ _ f.ensNames rfl hp hrt ((hK.imp fun x hx => Fn.keepsV_body hx).call hmt hr.inv hv1)
     ((VKept.enter ht hve).call hr.inv hv1) hbody (Fn.clean_views hf).2.2.1 (Fn.clean_vsrc hf)
   have hv2 : FStep ((Block.vlets p f.body).map (rn2 p (frameRen f tgt G.next))) s r.st := by
     exact (views_execBlock h2r hp).mono (vlets_ren_block hrt.inv.mvrn _)
@@ -508,7 +508,7 @@ theorem back_afterBody_ret (h1 : sig = none ∨ ∃ v, sig = some (.ret v))
   have hx := out_nnul hf
   rw [rn_of hx] at ih
   have hvo : ¬VMark p (frameRen f tgt G0.next) G "out" := fun hm => (hV.mark _ hx hm).elim
-    (Fn.clean_views hf).2.2.2.2 fun h' => by simp [Fn.keeps] at h'
+    (Fn.clean_views hf).2.2.2.2 fun h' => by simp [Fn.keepsV] at h'
   have hn : G.ptrs[frameRen f tgt G0.next "out"]? = none := by
     cases e : G.ptrs[frameRen f tgt G0.next "out"]?
     · rfl
