@@ -6279,6 +6279,24 @@
    ]
   },
   {
+   "path": "yag/fail/ownership/e403_inout_result_in_post.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.1",
+    "8.4"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E403",
+     "line": 9,
+     "col": 16
+    }
+   ]
+  },
+  {
    "path": "yag/fail/ownership/e403_view_write.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -37867,6 +37885,35 @@
    }
   },
   {
+   "path": "cli/check-reports-a-linked-items-body-error-once",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "19.1",
+    "18.2"
+   ],
+   "rows": [
+    "R1477"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.1, 18.2",
+    "rows": [
+     "R1477"
+    ],
+    "note": "`main` copies `conv.bad`, whose body has a type error: the check of `main` reports it once, as `conv`'s own check does, and not again from the Yan Core checker on the copy (RFC 0187 D2, #3858)",
+    "commands": [
+     [
+      "check",
+      "src/main.yn"
+     ]
+    ],
+    "exit": 1,
+    "milestone": "M2a"
+   }
+  },
+  {
    "path": "cli/check-reports-each-linked-error-once",
    "kind": "cli",
    "milestone": "M1",
@@ -42902,6 +42949,36 @@
      "m.yag"
     ],
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/unused-dependency-module-that-does-not-parse-leaves-the-run",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "19.1",
+    "10.2"
+   ],
+   "rows": [
+    "R1476",
+    "R1477"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.1, 10.2",
+    "rows": [
+     "R1476",
+     "R1477"
+    ],
+    "note": "`ext` does not depend on `sz`, so none of its modules can write an impl for `sz.Q`: the search for impls does not read `ext.junk`, which does not parse, and the run goes ahead (#3818)",
+    "commands": [
+     [
+      "run",
+      "src/main.yn"
+     ]
+    ],
+    "milestone": "M2a"
    }
   },
   {

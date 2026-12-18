@@ -1,0 +1,2 @@
+--- Ext.
+pub one() -> int = 1

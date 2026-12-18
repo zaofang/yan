@@ -1,0 +1,4 @@
+--- C.
+pkg bad(n: int) -> int = "no"
+
+pkg parse(n: int) -> int = bad(n)

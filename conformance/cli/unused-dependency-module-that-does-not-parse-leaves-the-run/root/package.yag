@@ -1,0 +1,1 @@
+package: Package = Package(name="@conf/unused_dependency_module", version="1.0.0", yan="1.x", platform="cli", edition="next", capabilities=["io"], members=["sz", "ext"], dependencies={"sz": "@conf/sz 1.0", "ext": "@conf/ext 1.0"})
