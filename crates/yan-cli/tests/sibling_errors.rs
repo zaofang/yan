@@ -253,3 +253,24 @@ fn a_package_check_reports_each_error_of_a_module_that_does_not_parse_once() {
     places.dedup();
     assert_eq!(places.len(), n, "{text}");
 }
+
+#[test]
+fn check_reports_an_error_in_a_linked_items_body_once() {
+    // The linked module's own check gives the cause; the root's copy of the item does not give
+    // it again (#3858).
+    let files = [
+        (
+            "src/main.yn",
+            "pub main() uses io =\n  io.print(str(conv.parse(3)))\n",
+        ),
+        (
+            "src/conv.yn",
+            "--- C.\npkg bad(n: int) -> int = \"no\"\n\npkg parse(n: int) -> int = bad(n)\n",
+        ),
+    ];
+    let (out, text) = package_with(&["check", "src/main.yn"], &files);
+    assert!(!out.status.success(), "{text}");
+    let errors: Vec<&str> = text.lines().filter(|l| l.starts_with('E')).collect();
+    assert_eq!(errors.len(), 1, "{text}");
+    assert!(errors[0].contains("src/conv.yn"), "{text}");
+}
