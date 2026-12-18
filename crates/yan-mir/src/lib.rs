@@ -8,6 +8,7 @@
 //! freed yet. Anything else is reported as unsupported.
 
 mod co;
+mod devirt;
 pub mod ffi;
 pub mod layout;
 mod lower;

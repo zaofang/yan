@@ -19,7 +19,10 @@ const I64: Ty = Ty::Int(IntTy {
 
 /// Make the coroutine variants, route calls from tasks to them, then remove the task terms.
 pub fn run(p: &mut Program) {
-    let walks: Vec<Walk> = p.funcs.iter().map(walk).collect();
+    let mut walks: Vec<Walk> = p.funcs.iter().map(walk).collect();
+    if crate::devirt::run(p, &walks) {
+        walks = p.funcs.iter().map(walk).collect();
+    }
     let may = may_suspend(p, &walks);
     let n = p.funcs.len();
     let mut co_id: Vec<Option<FuncId>> = vec![None; n];
@@ -103,7 +106,7 @@ pub fn run(p: &mut Program) {
     }
 }
 
-fn blocking(i: &Inst) -> bool {
+pub(crate) fn blocking(i: &Inst) -> bool {
     matches!(
         i,
         Inst::Rt {
@@ -171,7 +174,7 @@ impl Cx {
         let term = f.blocks[b as usize].term.clone();
         match term {
             Term::TailCall { func, .. } if always || self.co_id[func as usize].is_some() => {}
-            // An indirect callee never suspends (`may_suspend`), so only a variant untails it.
+            // An indirect callee left by `devirt` never suspends, so only a variant untails it.
             Term::TailCallIndirect { .. } if always => {}
             _ => return,
         }
