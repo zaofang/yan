@@ -201,6 +201,8 @@ def ASeqC (p : Prog) (jps : List (String × (List String × Block))) (G : St) (s
   Good p → Cont r → FStepC (seqSum p jps ss) (seqCSum p jps ss) G r.st
 def AStmtC (p : Prog) (G : St) (s : Stmt) (r : Res Unit) : Prop :=
   Good p → Cont r → FStepC (Stmt.vsum p s) (Stmt.csum p s) G r.st
+def AParC (p : Prog) (G : St) (bs : List Block) (r : Res Unit) : Prop :=
+  Good p → Cont r → FStepC (VSum.prod (Stmt.vletsBranches p bs) (Stmt.vmadeBranches p bs)) (Stmt.csumPar p bs) G r.st
 
 theorem seqC_ofR (hj : ¬(jpsVlets p jps).isEmpty = true) (h : ExecSeq p jps st ss r) : ASeqC p jps st ss r :=
   fun hp _ => by unfold seqCSum; rw [if_neg hj]; exact FStepC.ofR (views_execSeq h hp)
@@ -320,6 +322,27 @@ theorem cs_execStmt_matchNone (_ : atomValue p a st = .ok v s) (_ : selectArm p 
     AStmtC p st (.match_ a arms) (.err (.panic "unreachable") s) :=
   fun _ hc => (hc.noJump rfl rfl).elim
 
+theorem cs_execStmt_par (_ : ExecPar p st bs r) (ih : AParC p st bs r) : AStmtC p st (.par bs) r :=
+  fun hp hc => by simpa only [Stmt.vsum, Stmt.csum, Stmt.vlets, Stmt.vmade] using ih hp hc
+
+theorem cs_execPar_nil : AParC p st [] (.ok () st) :=
+  fun _ _ => FStepC.of_call VStep.refl rfl
+
+/-- A branch that ends with a `jump` ends the `par`. -/
+theorem cs_execPar_err (_ : ExecBlock p st b (.err e s)) (ih : ABlockC p st b (.err e s)) :
+    AParC p st (b :: bs) (.err e s) := fun hp hc => by
+  rw [csumPar_cons]
+  exact (ih hp hc).mono ((vsumB_le b).trans (VSum.prod_mono (List.subset_append_left _ _) (List.subset_append_left _ _)))
+    CSum.le_union_l
+
+/-- A branch that ends normally, then the later ones. -/
+theorem cs_execPar_ok (_ : ExecBlock p st b (.ok () s)) (_ : ExecPar p s bs r) (ih1 : ABlockC p st b (.ok () s))
+    (ih2 : AParC p s bs r) : AParC p st (b :: bs) r := fun hp hc => by
+  rw [csumPar_cons]
+  refine (((ih1 hp cont_ok).mono (vsumB_le b) (CSum.Le.refl _)).seq (ih2 hp hc) (csum_le_par bs)).mono ?_
+    (CSum.le_union_r)
+  exact VSum.prod_seq_le
+
 theorem csum_noncomp (h : s.compound = false) : Stmt.csum p s = CSum.any (Stmt.vsum p s) := by
   cases s <;> first | rfl | cases h
 
@@ -336,7 +359,7 @@ theorem views_execStmtC (h : ExecStmt p st s r) : AStmtC p st s r :=
     (motive_8 := fun _ _ _ _ _ _ _ => True)
     (motive_9 := fun p G s r _ => AStmtC p G s r)
     (motive_10 := fun _ _ _ _ _ _ => True)
-    (motive_11 := fun _ _ _ _ _ => True)
+    (motive_11 := fun p G bs r _ => AParC p G bs r)
     (by intros; trivial) (by intros; trivial) (by intros; trivial) (by intros; trivial) (by intros; trivial)
     (by intros; trivial)
     (by intros; trivial) (by intros; trivial) (by intros; trivial) (by intros; trivial) (by intros; trivial)
@@ -348,11 +371,11 @@ theorem views_execStmtC (h : ExecStmt p st s r) : AStmtC p st s r :=
     (by intros; trivial) (by intros; trivial) (by intros; trivial)
     cs_execStmt_let cs_execStmt_assign cs_execStmt_ifErr cs_execStmt_ifTrue cs_execStmt_ifFalse
     cs_execStmt_matchErr cs_execStmt_matchArm cs_execStmt_matchLet cs_execStmt_matchNone
-    (fun h _ => stmtC_ofR (.loop h) rfl) (fun h _ => stmtC_ofR (.par h) rfl)
+    (fun h _ => stmtC_ofR (.loop h) rfl) cs_execStmt_par
     (fun h _ => stmtC_ofR (.assert h) rfl) (fun h _ => stmtC_ofR (.rhs h) rfl)
     (fun hc hl => stmtC_ofR (.simple hc hl) (csum_noncomp hc))
     (by intros; trivial) (by intros; trivial) (by intros; trivial)
-    (by intros; trivial) (by intros; trivial) (by intros; trivial)
+    cs_execPar_nil cs_execPar_err cs_execPar_ok
     h
 
 end YanCore.Ref

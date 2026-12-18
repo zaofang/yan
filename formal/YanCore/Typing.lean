@@ -1428,13 +1428,15 @@ mutual
 /-- As `Stmt.vsum`, for the runs that end normally or with a `jump` (`CSum`, #3854). A block runs
 its statements in order, so a view a later statement re-points keeps nothing an earlier one copied
 to it; a statement that may `jump` may end the block, or go on at a join point, which makes no
-views where this is used. An `if` re-points what both blocks do, and a `match` nothing. -/
+views where this is used. An `if` re-points what both blocks do, a `match` what every arm does, and a
+`par` what its first branch does. -/
 def Stmt.csum (p : Prog) : Stmt → CSum
   | .if_ _ t e =>
     (if (jpsVlets p (blockJps t)).isEmpty then Block.csum p t else CSum.any (VSum.prod (Block.vlets p t) (Block.vmade p t))).union
       (if (jpsVlets p (blockJps e)).isEmpty then Block.csum p e else CSum.any (VSum.prod (Block.vlets p e) (Block.vmade p e)))
   | .match_ a arms => Stmt.csumArms p a arms
   | .assign pl r => ⟨Stmt.kill p (.assign pl r), (Stmt.vsum p (.assign pl r)).copy⟩
+  | .par bs => Stmt.csumPar p bs
   | s => CSum.any (Stmt.vsum p s)
 
 def Block.csum (p : Prog) : Block → CSum
@@ -1451,20 +1453,30 @@ def Stmt.csumArms (p : Prog) (a : Atom) : List (Pat × Block) → CSum
         | some y => (CSum.any (VSum.prod (Stmt.vlets p (armStmt q y)) (Stmt.vmade p (armStmt q y)))).seq (Block.csum p b)
         | none => Block.csum p b)
     else CSum.any (VSum.prod (Block.vlets p (p.armB a q b)) (Block.vmade p (p.armB a q b)))).union (Stmt.csumArms p a rest)
+
+/-- `par` runs its branches in order: a run that goes on past a branch ended it normally, and one
+that ends in a branch ends it as that branch's run does. -/
+def Stmt.csumPar (p : Prog) : List Block → CSum
+  | [] => CSum.nil
+  | b :: bs =>
+    let c := if (jpsVlets p (blockJps b)).isEmpty then Block.csum p b
+      else CSum.any (VSum.prod (Block.vlets p b) (Block.vmade p b))
+    c.union (c.seq (Stmt.csumPar p bs))
 end
 
 /-- A block's runs that end normally or with a `jump`, under its own join points. -/
 def Block.csumB (p : Prog) (b : Block) : CSum :=
   if (jpsVlets p (blockJps b)).isEmpty then Block.csum p b else CSum.any (VSum.prod (Block.vlets p b) (Block.vmade p b))
 
-/-- An `if` or `match`: its blocks' runs go on to the next statement. -/
+/-- An `if`, `match` or `par`: its blocks' runs go on to the next statement. -/
 def Stmt.branches : Stmt → Bool
-  | .if_ .. | .match_ .. => true
+  | .if_ .. | .match_ .. | .par _ => true
   | _ => false
 
 /-- The views a statement makes, where one of them views one of `C`: a view made from a view of
 `C` points where that view points, so it carries the same borrow. An `if` or `match` passes on
-only the views its blocks may copy from one of `C` and not re-point after (`Stmt.csum`, #3854). -/
+only the views its blocks may copy from one of `C` and not re-point after (`Stmt.csum`, #3854), and
+so does a `par`. -/
 def Stmt.vcar (p : Prog) (C : List String) (s : Stmt) : List String :=
   if Stmt.branches s then ((Stmt.csum p s).copy.filter (·.2 ∈ C)).map Prod.fst
   else if (vsrcs (Stmt.vlets p s)).any (· ∈ C) then vkeys (Stmt.vlets p s) else []

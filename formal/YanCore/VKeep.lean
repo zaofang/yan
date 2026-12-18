@@ -425,9 +425,9 @@ theorem vcar_nil (h : ∀ u ∈ C, u ∉ Stmt.names s) : Stmt.vcar p C s = [] :=
 
 theorem branches_armStmt : Stmt.branches (armStmt q y) = false := rfl
 
-theorem branches_false (h1 : ∀ a t e, s ≠ .if_ a t e) (h2 : ∀ a arms, s ≠ .match_ a arms) :
+theorem branches_false (h1 : ∀ a t e, s ≠ .if_ a t e) (h2 : ∀ a arms, s ≠ .match_ a arms) (h4 : ∀ bs, s ≠ .par bs) :
     Stmt.branches s = false := by
-  cases s <;> first | rfl | exact (h1 _ _ _ rfl).elim | exact (h2 _ _ rfl).elim
+  cases s <;> first | rfl | exact (h1 _ _ _ rfl).elim | exact (h2 _ _ rfl).elim | exact (h4 _ rfl).elim
 
 theorem mem_vnext (h : u ∈ Stmt.vnext p C s) : (u ∈ C ∧ u ∉ Stmt.rpk p s) ∨ u ∈ Stmt.vcar p C s := by
   simp only [Stmt.vnext, List.mem_append, List.mem_filter, Bool.not_eq_true'] at h
@@ -739,11 +739,11 @@ theorem vkeep_live (h1 : ∀ a t e, s ≠ .if_ a t e) (h2 : ∀ a arms, s ≠ .m
 /-- A simple statement keeps `y` while a view it makes from a view of `C` is read after it
 (`Stmt.vcar`): a call that copies a view of `C` into `w` carries the group to `w` (#3134). -/
 theorem vkeep_carry (h1 : ∀ a t e, s ≠ .if_ a t e) (h2 : ∀ a arms, s ≠ .match_ a arms)
-    (h3 : ∀ k ps b, s ≠ .jp k ps b)
+    (h3 : ∀ k ps b, s ≠ .jp k ps b) (h4 : ∀ bs, s ≠ .par bs)
     (h : Stmt.vkeep p later C y s = true) (hw' : w' ∈ C) (hs : w' ∈ vsrcs (Stmt.vlets p s))
     (hk : w ∈ vkeys (Stmt.vlets p s)) (hl : w ∈ later) : Stmt.noWrite y s = true := by
   have hc : Stmt.vcar p C s = vkeys (Stmt.vlets p s) := by
-    unfold Stmt.vcar; rw [branches_false h1 h2, if_neg Bool.false_ne_true, if_pos (List.any_eq_true.2 ⟨w', hs, by simp [hw']⟩)]
+    unfold Stmt.vcar; rw [branches_false h1 h2 h4, if_neg Bool.false_ne_true, if_pos (List.any_eq_true.2 ⟨w', hs, by simp [hw']⟩)]
   rw [vkeep_simple h1 h2 h3, if_pos (List.any_eq_true.2 ⟨w, hl, by simp [hc, hk]⟩)] at h
   exact keepsSrc_noWrite h
 
@@ -1499,7 +1499,7 @@ theorem csum_ren_stmt (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x)
   | .loop l b, hs => cren_any (vsum_ren_stmt hρ hI (.loop l b) hs)
   | .jp k ps b, hs => cren_any (vsum_ren_stmt hρ hI (.jp k ps b) hs)
   | .let_ m pat t r, hs => cren_any (vsum_ren_stmt hρ hI (.let_ m pat t r) hs)
-  | .par bs, hs => cren_any (vsum_ren_stmt hρ hI (.par bs) hs)
+  | .par bs, hs => csum_ren_par hρ hI bs hs
   | .assert r, hs => cren_any (vsum_ren_stmt hρ hI (.assert r) hs)
   | .rhs r, hs => cren_any (vsum_ren_stmt hρ hI (.rhs r) hs)
   | .break_ l v, hs => cren_any (vsum_ren_stmt hρ hI (.break_ l v) hs)
@@ -1538,6 +1538,21 @@ theorem csum_ren_arms (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x)
       (csum_ren_arms hρ hI a rest fun z hz => hs z (.inr hz))
     rw [vlets_armB, vnames_append, List.mem_append] at hz
     exact hs z (.inl hz)
+
+theorem csum_ren_par (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x)
+    (hI : ∀ x y, p.nul x = false → p.nul y = false → rn p ρ x = rn p ρ y → x = y) :
+    ∀ bs : List Block, (∀ z ∈ vnames (Stmt.vletsBranches p bs), p.nul z = false) →
+      (Stmt.csumPar p (Stmt.renBranches p ρ bs)).Le (cren p ρ (Stmt.csumPar p bs))
+  | [], _ => CSum.Le.refl _
+  | b :: bs, hs => by
+    simp only [Stmt.vletsBranches, vnames_append, List.mem_append] at hs
+    simp only [Stmt.renBranches]
+    rw [csumPar_cons, csumPar_cons]
+    have h1 := csumB_ren hρ (csum_ren_block hρ hI b fun z hz => hs z (.inl hz))
+      (vsum_ren_block hρ hI b fun z hz => hs z (.inl hz))
+    exact cren_union h1 (cren_seq hI (fun xy h => hs _ (.inl (vkeys_vnames (csumB_vprod h).1)))
+      (fun xy h => hs _ (.inr (vsrcs_vnames (csumPar_vprod h).2))) h1
+      (csum_ren_par hρ hI bs fun z hz => hs z (.inr hz)))
 end
 
 end Ren
