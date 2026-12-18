@@ -2144,6 +2144,15 @@ def Carry.loop (A O : Carry) (n : Nat) : Carry :=
   ((A ++ O).map (·.1)).eraseDups.flatMap fun c =>
     (O.img (c :: growCarries (fun D => A.img (c :: D)) n [])).eraseDups.map (c, ·)
 
+/-- The outer variables a block reassigns whole before any statement that may leave it or run
+something else first: a carry into one of them does not reach the end of the block. A name the
+block rebinds first is its own binding, not the outer one. -/
+def Block.kills : Block → List String
+  | .assign ⟨w, []⟩ _ :: ss => w :: Block.kills ss
+  | .let_ _ q _ _ :: ss => (Block.kills ss).filter (· ∉ Pat.names q)
+  | .assign _ _ :: ss | .rhs _ :: ss | .assert _ :: ss => Block.kills ss
+  | _ => []
+
 /-- The join points in scope, innermost first, each with its parameters and what its body
 carries from them to names it does not bind (`Block.jpCarry`). -/
 abbrev JpCarry := List (String × (List String × Carry))
@@ -2187,7 +2196,9 @@ def Stmt.carry (p : Prog) (J : JpCarry) : Stmt → Carry
   | _ => []
 
 /-- What a block carries as it runs, bound in it or not, and what it carries to names it has not
-bound so far: `bound` and, when `own`, the names its own statements bind before them. -/
+bound so far: `bound` and, when `own`, the names its own statements bind before them. The second
+drops what a statement carries to a name the rest of the block reassigns whole before it can
+leave (`Block.kills`), as `Stmt.carriesNext` does (#3853). -/
 def Block.carry (p : Prog) (J : JpCarry) (bound : List String) (own : Bool) : Block → Carry × Carry
   | [] => ([], [])
   | t :: ts =>
@@ -2195,7 +2206,8 @@ def Block.carry (p : Prog) (J : JpCarry) (bound : List String) (own : Bool) : Bl
     let bd := bound ++ (if own then Stmt.topBinds t else [])
     let (A, O) := Block.carry p J bd own ts
     let B := Stmt.topBinds t
-    ((R ++ R.seq A B).eraseDups, (R.filter (·.2 ∉ bd) ++ R.seq O B).eraseDups)
+    let K := Block.kills ts
+    ((R ++ R.seq A B).eraseDups, (R.filter (fun e => e.2 ∉ bd && e.2 ∉ K) ++ R.seq O B).eraseDups)
 
 /-- The join points a block declares, each with its parameters and what its body carries from
 them to names the body does not bind. A body is checked without its own block's join points
@@ -2221,8 +2233,10 @@ name (#3849). Branch bindings leave the `par` only when it exports them. -/
 def Stmt.carryBranches (p : Prog) (J : JpCarry) (exports : Bool) : List Block → Carry
   | [] => []
   | b :: bs =>
-    (Block.carry p (Block.jpCarry p J b ++ J) [] (!exports) b).2 ++
-      (Block.carry p (Block.jpCarry p J b ++ J) [] true b).2.seq (Stmt.carryBranches p J exports bs) []
+    let J' := Block.jpCarry p J b ++ J
+    let S := (Block.carry p J' [] true b).2
+    (if exports then (Block.carry p J' [] false b).2 else S) ++
+      S.seq (Stmt.carryBranches p J exports bs) []
 end
 
 /-- The variables a statement binds or assigns to a value that carries a borrow of one of `C`
