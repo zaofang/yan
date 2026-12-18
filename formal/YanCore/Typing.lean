@@ -2153,6 +2153,12 @@ def Block.kills : Block → List String
   | .assign _ _ :: ss | .rhs _ :: ss | .assert _ :: ss => Block.kills ss
   | _ => []
 
+/-- The variable a statement reassigns whole: what follows reads its new value, never the one it
+held before (#3856). -/
+def Stmt.overwrites : Stmt → List String
+  | .assign ⟨w, []⟩ _ => [w]
+  | _ => []
+
 /-- The join points in scope, innermost first, each with its parameters and what its body
 carries from them to names it does not bind (`Block.jpCarry`). -/
 abbrev JpCarry := List (String × (List String × Carry))
@@ -2198,14 +2204,16 @@ def Stmt.carry (p : Prog) (J : JpCarry) : Stmt → Carry
 /-- What a block carries as it runs, bound in it or not, and what it carries to names it has not
 bound so far: `bound` and, when `own`, the names its own statements bind before them. The second
 drops what a statement carries to a name the rest of the block reassigns whole before it can
-leave (`Block.kills`), as `Stmt.carriesNext` does (#3853). -/
+leave (`Block.kills`), as `Stmt.carriesNext` does (#3853). What the rest carries from a name the
+statement reassigns whole comes only through the statement's own carry into it
+(`Stmt.overwrites`, #3856). -/
 def Block.carry (p : Prog) (J : JpCarry) (bound : List String) (own : Bool) : Block → Carry × Carry
   | [] => ([], [])
   | t :: ts =>
     let R := Stmt.carry p J t
     let bd := bound ++ (if own then Stmt.topBinds t else [])
     let (A, O) := Block.carry p J bd own ts
-    let B := Stmt.topBinds t
+    let B := Stmt.topBinds t ++ Stmt.overwrites t
     let K := Block.kills ts
     ((R ++ R.seq A B).eraseDups, (R.filter (fun e => e.2 ∉ bd && e.2 ∉ K) ++ R.seq O B).eraseDups)
 
