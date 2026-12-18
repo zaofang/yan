@@ -448,20 +448,45 @@ def Shapes.soleCarrier (S : Shapes) : Ty → List Step → Bool
     | none => false
   | _, _ => false
 
+mutual
+/-- `q` with every name outside `keep` bound to nothing: a wildcard in its place. -/
+def Pat.only (keep : List String) : Pat → Pat
+  | .bind x => if keep.contains x then .bind x else .wild
+  | .ctor n fs r => .ctor n (Pat.onlyFields keep fs) r
+  | .tuple qs => .tuple (Pat.onlyItems keep qs)
+  | .alt a b => .alt (Pat.only keep a) (Pat.only keep b)
+  | q => q
+
+def Pat.onlyFields (keep : List String) : List (String × Pat) → List (String × Pat)
+  | [] => []
+  | (f, q) :: rest => (f, Pat.only keep q) :: Pat.onlyFields keep rest
+
+def Pat.onlyItems (keep : List String) : List Pat → List Pat
+  | [] => []
+  | q :: qs => Pat.only keep q :: Pat.onlyItems keep qs
+end
+
 section
 variable (S : Shapes) (Γ : List (String × Ty))
+
+/-- The types the function gives a variable, one for each scope that binds it. -/
+def tysOf (x : String) : List Ty := Γ.filterMap fun (y, t) => if y == x then some t else none
 
 mutual
 /-- The statement as E402 reads it: an assignment to a part of a variable that writes every part
 of it that may carry a view (`Shapes.soleCarrier`, a record with a single view field among them)
 replaces what the variable carried, as an assignment to the whole does (`Stmt.carriesNext`), so the
 old loan ends there (#3806 item 1). Any other assignment to a part adds the part's borrows to the
-whole's, one set for the record (RFC 0174 D6). -/
+whole's, one set for the record (RFC 0174 D6). A `match` arm binds the matched value's borrows
+only to the names its pattern gives a part that may carry a view (`Pat.viewNames`, read at every
+type the function gives the matched variable, RFC 0191 D4); E402 reads the others as bound to
+nothing, so a write of a source while one is read is no broken borrow (#3814). -/
 def Stmt.strong : Stmt → Stmt
   | .assign ⟨w, ps⟩ r =>
     if !ps.isEmpty && (Γ.lookup w).any (S.soleCarrier · ps) then .assign ⟨w, []⟩ r else .assign ⟨w, ps⟩ r
   | .if_ a t e => .if_ a (Block.strong t) (Block.strong e)
-  | .match_ a arms => .match_ a (Stmt.strongArms arms)
+  | .match_ a arms =>
+    .match_ a (Stmt.strongArms (match a with | .var x => tysOf Γ x | _ => []) arms)
   | .loop l b => .loop l (Block.strong b)
   | .jp k ps b => .jp k ps (Block.strong b)
   | .par bs => .par (Stmt.strongBranches bs)
@@ -471,9 +496,11 @@ def Block.strong : Block → Block
   | [] => []
   | s :: ss => Stmt.strong s :: Block.strong ss
 
-def Stmt.strongArms : List (Pat × Block) → List (Pat × Block)
+def Stmt.strongArms (ts : List Ty) : List (Pat × Block) → List (Pat × Block)
   | [] => []
-  | (q, b) :: rest => (q, Block.strong b) :: Stmt.strongArms rest
+  | (q, b) :: rest =>
+    (if ts.isEmpty then q else Pat.only (ts.flatMap (Pat.viewNames q)) q, Block.strong b) ::
+      Stmt.strongArms ts rest
 
 def Stmt.strongBranches : List Block → List Block
   | [] => []
