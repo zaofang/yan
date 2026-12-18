@@ -1694,6 +1694,39 @@ theorem prod_seq_le {L1 L2 : List (String × String)} {M1 M2 : List String} :
 
 end YanCore.VSum
 
+namespace YanCore.CSum
+
+open YanCore.Ref
+
+/-- `a` says more than `b`: it re-points each view `b` does, and copies only what `b` may (#3854). -/
+def Le (a b : CSum) : Prop := b.kill ⊆ a.kill ∧ a.copy ⊆ b.copy
+
+theorem Le.refl (a : CSum) : a.Le a := ⟨List.Subset.refl _, List.Subset.refl _⟩
+
+theorem Le.trans {a b c : CSum} (h1 : a.Le b) (h2 : b.Le c) : a.Le c := ⟨h2.1.trans h1.1, h1.2.trans h2.2⟩
+
+theorem le_union_l {a b : CSum} : a.Le (a.union b) :=
+  ⟨fun _ h => (List.mem_filter.1 h).1, fun _ h => mem_eraseDups.2 (List.mem_append_left _ h)⟩
+
+theorem le_union_r {a b : CSum} : b.Le (a.union b) :=
+  ⟨fun _ h => of_decide_eq_true (List.mem_filter.1 h).2, fun _ h => mem_eraseDups.2 (List.mem_append_right _ h)⟩
+
+theorem union_copy {a b : CSum} {R : List (String × String)} (h1 : a.copy ⊆ R) (h2 : b.copy ⊆ R) :
+    (a.union b).copy ⊆ R :=
+  fun _ h => (List.mem_append.1 (mem_eraseDups.1 h)).elim (fun h => h1 h) (fun h => h2 h)
+
+/-- The copies of a run of `a` then `b` are among those of the same runs at any end. -/
+theorem seq_copy {a b : CSum} {A B : VSum} (h1 : a.copy ⊆ A.copy) (h2 : b.copy ⊆ B.copy) :
+    (a.seq b).copy ⊆ (A.seq B).copy := fun _ h => by
+  refine VSum.raw_le_seq.2 ?_
+  rcases List.mem_append.1 (mem_eraseDups.1 h) with h | h
+  · rcases List.mem_append.1 h with h | h
+    · exact List.mem_append_left _ (List.mem_append_left _ (h1 (List.mem_filter.1 h).1))
+    · exact List.mem_append_left _ (List.mem_append_right _ (h2 (List.mem_filter.1 h).1))
+  · exact List.mem_append_right _ (vcomp_mono h2 h1 h)
+
+end YanCore.CSum
+
 namespace YanCore.Ref
 
 open M
@@ -1898,6 +1931,71 @@ theorem seqSum_jump :
       rcases h with (h | h) | h | h <;> simp [h]
     · intro _ h; simp only [Block.vmade, List.mem_append] at h ⊢
       rcases h with (h | h) | h | h <;> simp [h]
+
+/-! ### Runs that end normally or with a `jump` (`Stmt.csum`, #3854) -/
+
+mutual
+/-- What a statement's runs that end normally or with a `jump` may copy, any run of it may. -/
+theorem csum_le_stmt : ∀ s : Stmt, (Stmt.csum p s).copy ⊆ (Stmt.vsum p s).copy
+  | .if_ c t e => by
+    simp only [Stmt.csum, Stmt.vsum]
+    refine CSum.union_copy (List.Subset.trans ?_ VSum.le_union_l.2) (List.Subset.trans ?_ VSum.le_union_r.2)
+    · by_cases h : (jpsVlets p (blockJps t)).isEmpty = true
+      · simp only [h, ↓reduceIte]; exact csum_le_block t
+      · simp only [h, Bool.false_eq_true, ↓reduceIte]; exact List.Subset.refl _
+    · by_cases h : (jpsVlets p (blockJps e)).isEmpty = true
+      · simp only [h, ↓reduceIte]; exact csum_le_block e
+      · simp only [h, Bool.false_eq_true, ↓reduceIte]; exact List.Subset.refl _
+  | .match_ a arms => csum_le_arms a arms
+  | .loop _ _ | .jp _ _ _ | .let_ .. | .assign .. | .par _ | .assert _ | .rhs _ | .break_ _ _ | .continue_ _
+  | .jump _ _ | .ret _ | .fail _ | .become _ | .unreachable => List.Subset.refl _
+
+theorem csum_le_block : ∀ b : Block, (Block.csum p b).copy ⊆ (Block.vsum p b).copy
+  | [] => List.Subset.refl _
+  | s :: ss => by
+    simp only [Block.csum, Block.vsum]
+    have h := CSum.seq_copy (csum_le_stmt s) (csum_le_block ss)
+    split
+    · exact CSum.union_copy ((csum_le_stmt s).trans VSum.le_seq_l.2) h
+    · exact h
+
+theorem csum_le_arms (a : Atom) : ∀ arms : List (Pat × Block), (Stmt.csumArms p a arms).copy ⊆ (Stmt.vsumArms p a arms).copy
+  | [] => List.Subset.refl _
+  | (q, b) :: rest => by
+    simp only [Stmt.csumArms, Stmt.vsumArms]
+    refine CSum.union_copy (List.Subset.trans ?_ VSum.le_union_l.2) ((csum_le_arms a rest).trans VSum.le_union_r.2)
+    by_cases h : (jpsVlets p (blockJps b)).isEmpty = true
+    · simp only [h, ↓reduceIte]
+      cases p.armLet a q with
+      | none => exact csum_le_block b
+      | some y => exact CSum.seq_copy (List.Subset.refl _) (csum_le_block b)
+    · simp only [h, Bool.false_eq_true, ↓reduceIte]; exact List.Subset.refl _
+end
+
+theorem csumB_le (b : Block) : (Block.csumB p b).copy ⊆ (Block.vsumB p b).copy := by
+  unfold Block.csumB Block.vsumB; split
+  · exact csum_le_block b
+  · exact List.Subset.refl _
+
+/-- A pair a statement's runs that end normally or with a `jump` may copy is a view it makes with
+one of its sources. -/
+theorem csum_copy_vprod (h : (k, u) ∈ (Stmt.csum p s).copy) :
+    k ∈ vkeys (Stmt.vlets p s) ∧ u ∈ vsrcs (Stmt.vlets p s) :=
+  mem_vprod.1 ((vsum_le_stmt s).2 (csum_le_stmt s h))
+
+/-- Apart from an `if` or `match`, a statement's runs that end normally may copy what any may. -/
+theorem csum_simple (h : Stmt.branches s = false) : (Stmt.csum p s).copy = (Stmt.vsum p s).copy := by
+  cases s <;> first | rfl | cases h
+
+theorem csumArms_cons (a : Atom) (q : Pat) (b : Block) (rest : List (Pat × Block)) :
+    Stmt.csumArms p a ((q, b) :: rest) = (Block.csumB p (p.armB a q b)).union (Stmt.csumArms p a rest) := by
+  simp only [Stmt.csumArms, Block.csumB]
+  cases h : p.armLet a q with
+  | none => simp [Prog.armB, h]
+  | some y =>
+    simp [Prog.armB, h, blockJps_cons_nonJp (b := b) (s := .let_ false q q.armTy (.atom (.var y))) rfl, Block.csum,
+      Stmt.csum, Stmt.vsum, Stmt.mayJumpR, Rhs.calls, armStmt]
+
 
 /-! ### A view `let` -/
 

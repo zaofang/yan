@@ -416,7 +416,18 @@ theorem any_mem_false {N C : List String} (h : ∀ u ∈ C, u ∉ N) : N.any (·
 
 theorem vcar_nil (h : ∀ u ∈ C, u ∉ Stmt.names s) : Stmt.vcar p C s = [] := by
   unfold Stmt.vcar
-  rw [any_mem_false fun u hu hm => h u hu (vlets_names_stmt s u (vsrcs_vnames hm))]; rfl
+  split
+  · refine List.eq_nil_iff_forall_not_mem.2 fun w hw => ?_
+    obtain ⟨⟨k, u⟩, hm, rfl⟩ := List.mem_map.1 hw
+    have hm' := List.mem_filter.1 hm
+    exact h u (of_decide_eq_true hm'.2) (vlets_names_stmt s u (vsrcs_vnames (csum_copy_vprod hm'.1).2))
+  · rw [any_mem_false fun u hu hm => h u hu (vlets_names_stmt s u (vsrcs_vnames hm))]; rfl
+
+theorem branches_armStmt : Stmt.branches (armStmt q y) = false := rfl
+
+theorem branches_false (h1 : ∀ a t e, s ≠ .if_ a t e) (h2 : ∀ a arms, s ≠ .match_ a arms) :
+    Stmt.branches s = false := by
+  cases s <;> first | rfl | exact (h1 _ _ _ rfl).elim | exact (h2 _ _ rfl).elim
 
 theorem mem_vnext (h : u ∈ Stmt.vnext p C s) : (u ∈ C ∧ u ∉ Stmt.rpk p s) ∨ u ∈ Stmt.vcar p C s := by
   simp only [Stmt.vnext, List.mem_append, List.mem_filter, Bool.not_eq_true'] at h
@@ -526,7 +537,7 @@ theorem vkeeps_armB {p : Prog} {L C : List String}
     refine ⟨hl z h, hb _ fun u hu => ?_⟩
     rcases mem_vnext hu with h' | h'
     · exact .inl h'.1
-    · simp only [Stmt.vcar, armStmt_vlets h] at h'
+    · simp only [Stmt.vcar, branches_armStmt, Bool.false_eq_true, ↓reduceIte, armStmt_vlets h] at h'
       split at h'
       · rename_i hc
         obtain ⟨w, hw, hwc⟩ := List.any_eq_true.1 hc
@@ -732,7 +743,7 @@ theorem vkeep_carry (h1 : ∀ a t e, s ≠ .if_ a t e) (h2 : ∀ a arms, s ≠ .
     (h : Stmt.vkeep p later C y s = true) (hw' : w' ∈ C) (hs : w' ∈ vsrcs (Stmt.vlets p s))
     (hk : w ∈ vkeys (Stmt.vlets p s)) (hl : w ∈ later) : Stmt.noWrite y s = true := by
   have hc : Stmt.vcar p C s = vkeys (Stmt.vlets p s) := by
-    unfold Stmt.vcar; rw [if_pos (List.any_eq_true.2 ⟨w', hs, by simp [hw']⟩)]
+    unfold Stmt.vcar; rw [branches_false h1 h2, if_neg Bool.false_ne_true, if_pos (List.any_eq_true.2 ⟨w', hs, by simp [hw']⟩)]
   rw [vkeep_simple h1 h2 h3, if_pos (List.any_eq_true.2 ⟨w, hl, by simp [hc, hk]⟩)] at h
   exact keepsSrc_noWrite h
 
@@ -1339,6 +1350,196 @@ theorem vsum_ren_arms (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x)
     exact hs z (.inl hz)
 end
 
+/-! The same for the runs that end normally or with a `jump` (`Stmt.csum`, #3854). -/
+
+/-- `C` renamed. -/
+def cren (p : Prog) (ρ : String → String) (C : CSum) : CSum := ⟨C.kill.map (rn p ρ), C.copy.map (rn2 p ρ)⟩
+
+theorem cren_mono {a b : CSum} (h : a.Le b) : (cren p ρ a).Le (cren p ρ b) :=
+  ⟨List.map_subset _ h.1, List.map_subset _ h.2⟩
+
+theorem cren_any {S S' : VSum} (h : S'.Le (S.map (rn2 p ρ))) : (CSum.any S').Le (cren p ρ (CSum.any S)) :=
+  ⟨fun _ h' => by simp [cren, CSum.any] at h', h.2⟩
+
+theorem cren_union {a a' b b' : CSum} (h1 : a'.Le (cren p ρ a)) (h2 : b'.Le (cren p ρ b)) :
+    (a'.union b').Le (cren p ρ (a.union b)) := by
+  refine ⟨fun x hx => ?_, CSum.union_copy (h1.2.trans (List.map_subset _ CSum.le_union_l.2))
+    (h2.2.trans (List.map_subset _ CSum.le_union_r.2))⟩
+  obtain ⟨z, hz, rfl⟩ := List.mem_map.1 hx
+  obtain ⟨hza, hzb⟩ := List.mem_filter.1 hz
+  exact List.mem_filter.2 ⟨h1.1 (List.mem_map_of_mem hza), decide_eq_true (h2.1 (List.mem_map_of_mem (of_decide_eq_true hzb)))⟩
+
+theorem cren_seq (hI : ∀ x y, p.nul x = false → p.nul y = false → rn p ρ x = rn p ρ y → x = y) {a a' b b' : CSum}
+    (ha : ∀ xy ∈ a.copy, p.nul xy.1 = false) (hb : ∀ xy ∈ b.copy, p.nul xy.2 = false)
+    (h1 : a'.Le (cren p ρ a)) (h2 : b'.Le (cren p ρ b)) : (a'.seq b').Le (cren p ρ (a.seq b)) := by
+  refine ⟨fun x hx => ?_, fun xy hxy => ?_⟩
+  · obtain ⟨z, hz, rfl⟩ := List.mem_map.1 hx
+    refine mem_eraseDups.2 ?_
+    rcases List.mem_append.1 (mem_eraseDups.1 hz) with hz | hz
+    · exact List.mem_append_left _ (h1.1 (List.mem_map_of_mem hz))
+    · exact List.mem_append_right _ (h2.1 (List.mem_map_of_mem hz))
+  · have hk : ∀ {C : CSum} {C' : CSum}, C'.Le (cren p ρ C) → ∀ z, z ∈ C.kill → rn p ρ z ∈ C'.kill :=
+      fun h z hz => h.1 (List.mem_map_of_mem hz)
+    refine List.mem_map.2 ?_
+    rcases List.mem_append.1 (mem_eraseDups.1 hxy) with h | h
+    · rcases List.mem_append.1 h with h | h
+      · obtain ⟨h, hn⟩ := List.mem_filter.1 h
+        obtain ⟨u, hu, rfl⟩ := List.mem_map.1 (h1.2 h)
+        refine ⟨u, mem_eraseDups.2 (List.mem_append_left _ (List.mem_append_left _ (List.mem_filter.2 ⟨hu, ?_⟩))), rfl⟩
+        exact decide_eq_true fun hk' => of_decide_eq_true hn (hk h2 _ hk')
+      · obtain ⟨h, hn⟩ := List.mem_filter.1 h
+        obtain ⟨u, hu, rfl⟩ := List.mem_map.1 (h2.2 h)
+        refine ⟨u, mem_eraseDups.2 (List.mem_append_left _ (List.mem_append_right _ (List.mem_filter.2 ⟨hu, ?_⟩))), rfl⟩
+        exact decide_eq_true fun hk' => of_decide_eq_true hn (hk h1 _ hk')
+    · obtain ⟨u, hu, e⟩ := List.mem_map.1 ((vcomp_mono h2.2 h1.2).trans (vcomp_map hI hb ha) h)
+      exact ⟨u, mem_eraseDups.2 (List.mem_append_right _ hu), e⟩
+
+theorem le_seq_any {S : VSum} {b : CSum} : b.Le ((CSum.any S).seq b) :=
+  ⟨fun _ h => by simpa [CSum.seq, CSum.any, mem_eraseDups] using h,
+    fun _ h => mem_eraseDups.2 (List.mem_append_left _ (List.mem_append_right _ (List.mem_filter.2 ⟨h, by simp [CSum.any]⟩)))⟩
+
+theorem calls_ren' (r : Rhs) : (Rhs.ren p ρ r).calls = r.calls := by cases r <;> rfl
+
+theorem mayJumpR_ren (s : Stmt) : Stmt.mayJumpR (Stmt.ren p ρ s) = Stmt.mayJumpR s := by
+  cases s <;> simp [Stmt.ren, Stmt.mayJumpR, Stmt.mayJump, calls_ren']
+
+theorem kill_ren (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x) (pl : Place) (r : Rhs) :
+    (Stmt.kill p (.assign pl r)).map (rn p ρ) ⊆ Stmt.kill p (Stmt.ren p ρ (.assign pl r)) := by
+  simp only [Stmt.ren, Stmt.kill, Place.ren, List.isEmpty_map, hρ, letSrcs_ren]
+  split <;> simp
+
+/-- A statement's copies name only its variables. -/
+theorem csum_named (hs : ∀ z ∈ vnames (Stmt.vlets p s), p.nul z = false) :
+    ∀ xy ∈ (Stmt.csum p s).copy, p.nul xy.1 = false ∧ p.nul xy.2 = false :=
+  fun xy h => vnamed_stmt hs xy (.inr (csum_le_stmt s h))
+
+theorem csumB_named (hs : ∀ z ∈ vnames (Block.vlets p b), p.nul z = false) :
+    ∀ xy ∈ (Block.csum p b).copy, p.nul xy.1 = false ∧ p.nul xy.2 = false :=
+  fun xy h => vnamed_block hs xy (.inr (csum_le_block b h))
+
+/-- A block whose join points make views: its runs are as any run. -/
+theorem cren_jps (h : Block.csumB p b = CSum.any (Block.vsumB p b))
+    (hv : (Block.vsumB p b').Le ((Block.vsumB p b).map (rn2 p ρ))) : (Block.csumB p b').Le (cren p ρ (Block.csumB p b)) :=
+  ⟨by rw [h]; exact List.nil_subset _, by rw [h]; exact (csumB_le b').trans hv.2⟩
+
+theorem csumB_ren (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x)
+    (hb : (Block.csum p (Block.ren p ρ b)).Le (cren p ρ (Block.csum p b)))
+    (hv : (Block.vsum p (Block.ren p ρ b)).Le ((Block.vsum p b).map (rn2 p ρ))) :
+    (Block.csumB p (Block.ren p ρ b)).Le (cren p ρ (Block.csumB p b)) := by
+  by_cases h : (jpsVlets p (blockJps b)).isEmpty = true
+  · simp only [Block.csumB, h, jpsEmpty_ren hρ h, ↓reduceIte]; exact hb
+  · exact cren_jps (by simp only [Block.csumB, Block.vsumB, h, Bool.false_eq_true, ↓reduceIte]) (vsumB_ren hρ hv)
+
+theorem csumB_armB_ren (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x)
+    (hI : ∀ x y, p.nul x = false → p.nul y = false → rn p ρ x = rn p ρ y → x = y) (a : Atom) (q : Pat) (b : Block)
+    (hb : (Block.csum p (Block.ren p ρ b)).Le (cren p ρ (Block.csum p b)))
+    (hv : (Block.vsum p (Block.ren p ρ b)).Le ((Block.vsum p b).map (rn2 p ρ)))
+    (hs : ∀ z ∈ vnames (Block.vlets p (p.armB a q b)), p.nul z = false) :
+    (Block.csumB p (p.armB (Atom.ren p ρ a) (Pat.ren p ρ q) (Block.ren p ρ b))).Le
+      (cren p ρ (Block.csumB p (p.armB a q b))) := by
+  have hl := armLet_ren (p := p) (ρ := ρ) a q
+  by_cases hj : (jpsVlets p (blockJps b)).isEmpty = true
+  · simp only [Block.csumB, blockJps_armB, hj, jpsEmpty_ren hρ hj, ↓reduceIte]
+    cases h : p.armLet a q with
+    | none =>
+      simp only [Prog.armPairs, h] at hl
+      have h' : p.armLet (Atom.ren p ρ a) (Pat.ren p ρ q) = none := by
+        cases h'' : p.armLet (Atom.ren p ρ a) (Pat.ren p ρ q) with
+        | none => rfl
+        | some _ => simp [h'', (armLet_some h'').2.2.2.1] at hl
+      simp only [Prog.armB, h, h']; exact hb
+    | some y =>
+      have hsb : p.armB a q b = armStmt q y :: b := by simp [Prog.armB, h]
+      rw [hsb] at hs
+      simp only [Block.vlets, vnames_append, List.mem_append] at hs
+      have e1 : Block.csum p (armStmt q y :: b) = (CSum.any (Stmt.vsum p (armStmt q y))).seq (Block.csum p b) := by
+        simp [Block.csum, Stmt.csum, Stmt.mayJumpR, Rhs.calls, armStmt]
+      cases h' : p.armLet (Atom.ren p ρ a) (Pat.ren p ρ q) with
+      | none =>
+        simp only [Prog.armB, h, h']; rw [e1]; exact hb.trans (cren_mono le_seq_any)
+      | some y' =>
+        simp only [Prog.armPairs, h, h'] at hl
+        simp only [Prog.armB, h, h']
+        have e2 : Block.csum p (armStmt (Pat.ren p ρ q) y' :: Block.ren p ρ b) =
+            (CSum.any (Stmt.vsum p (armStmt (Pat.ren p ρ q) y'))).seq (Block.csum p (Block.ren p ρ b)) := by
+          simp [Block.csum, Stmt.csum, Stmt.mayJumpR, Rhs.calls, armStmt]
+        rw [e1, e2]
+        refine cren_seq hI (fun xy h => (csum_named (s := armStmt q y) (fun z hz => hs z (.inl hz)) xy h).1)
+          (fun xy h => (csumB_named (fun z hz => hs z (.inr hz)) xy h).2) (cren_any ?_) hb
+        show (VSum.prod (Stmt.vlets p (armStmt (Pat.ren p ρ q) y')) (Stmt.vmade p (armStmt (Pat.ren p ρ q) y'))).Le
+          ((VSum.prod (Stmt.vlets p (armStmt q y)) (Stmt.vmade p (armStmt q y))).map _)
+        refine vsum_prod_map ?_ ?_
+        · rw [vlets_letS h b, vlets_letS h' (Block.ren p ρ b)]; exact hl
+        · rw [vmade_letS h' (Block.ren p ρ b)]; exact List.nil_subset _
+  · refine cren_jps ?_ (vsumB_armB_ren hρ hI a q b hv hs)
+    simp only [Block.csumB, Block.vsumB, blockJps_armB, hj, Bool.false_eq_true, ↓reduceIte]
+
+theorem csumArms_ren_cons (a : Atom) (q : Pat) (b : Block) (rest : List (Pat × Block)) :
+    Stmt.csumArms p (Atom.ren p ρ a) (Stmt.renArms p ρ ((q, b) :: rest)) =
+      (Block.csumB p (p.armB (Atom.ren p ρ a) (Pat.ren p ρ q) (Block.ren p ρ b))).union
+        (Stmt.csumArms p (Atom.ren p ρ a) (Stmt.renArms p ρ rest)) := by
+  simp only [Stmt.renArms]; exact csumArms_cons _ _ _ _
+
+mutual
+/-- A renaming that keeps a statement's views apart renames what its runs that end normally or with
+a `jump` re-point and copy. -/
+theorem csum_ren_stmt (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x)
+    (hI : ∀ x y, p.nul x = false → p.nul y = false → rn p ρ x = rn p ρ y → x = y) :
+    ∀ s : Stmt, (∀ z ∈ vnames (Stmt.vlets p s), p.nul z = false) →
+      (Stmt.csum p (Stmt.ren p ρ s)).Le (cren p ρ (Stmt.csum p s))
+  | .if_ c t e, hs => by
+    simp only [Stmt.vlets, vnames_append, List.mem_append] at hs
+    show ((Block.csumB p (Block.ren p ρ t)).union (Block.csumB p (Block.ren p ρ e))).Le
+      (cren p ρ ((Block.csumB p t).union (Block.csumB p e)))
+    exact cren_union
+      (csumB_ren hρ (csum_ren_block hρ hI t fun z hz => hs z (.inl hz)) (vsum_ren_block hρ hI t fun z hz => hs z (.inl hz)))
+      (csumB_ren hρ (csum_ren_block hρ hI e fun z hz => hs z (.inr hz)) (vsum_ren_block hρ hI e fun z hz => hs z (.inr hz)))
+  | .match_ a arms, hs => csum_ren_arms hρ hI a arms hs
+  | .assign pl r, hs => ⟨kill_ren hρ pl r, (vsum_ren_stmt hρ hI (.assign pl r) hs).2⟩
+  | .loop l b, hs => cren_any (vsum_ren_stmt hρ hI (.loop l b) hs)
+  | .jp k ps b, hs => cren_any (vsum_ren_stmt hρ hI (.jp k ps b) hs)
+  | .let_ m pat t r, hs => cren_any (vsum_ren_stmt hρ hI (.let_ m pat t r) hs)
+  | .par bs, hs => cren_any (vsum_ren_stmt hρ hI (.par bs) hs)
+  | .assert r, hs => cren_any (vsum_ren_stmt hρ hI (.assert r) hs)
+  | .rhs r, hs => cren_any (vsum_ren_stmt hρ hI (.rhs r) hs)
+  | .break_ l v, hs => cren_any (vsum_ren_stmt hρ hI (.break_ l v) hs)
+  | .continue_ l, hs => cren_any (vsum_ren_stmt hρ hI (.continue_ l) hs)
+  | .jump k as, hs => cren_any (vsum_ren_stmt hρ hI (.jump k as) hs)
+  | .ret a, hs => cren_any (vsum_ren_stmt hρ hI (.ret a) hs)
+  | .fail a, hs => cren_any (vsum_ren_stmt hρ hI (.fail a) hs)
+  | .become c, hs => cren_any (vsum_ren_stmt hρ hI (.become c) hs)
+  | .unreachable, hs => cren_any (vsum_ren_stmt hρ hI .unreachable hs)
+
+theorem csum_ren_block (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x)
+    (hI : ∀ x y, p.nul x = false → p.nul y = false → rn p ρ x = rn p ρ y → x = y) :
+    ∀ b : Block, (∀ z ∈ vnames (Block.vlets p b), p.nul z = false) →
+      (Block.csum p (Block.ren p ρ b)).Le (cren p ρ (Block.csum p b))
+  | [], _ => CSum.Le.refl _
+  | s :: ss, hs => by
+    simp only [Block.vlets, vnames_append, List.mem_append] at hs
+    have h1 := csum_ren_stmt hρ hI s fun z hz => hs z (.inl hz)
+    have h2 := cren_seq hI (fun xy h => (csum_named (fun z hz => hs z (.inl hz)) xy h).1)
+      (fun xy h => (csumB_named (fun z hz => hs z (.inr hz)) xy h).2) h1
+      (csum_ren_block hρ hI ss fun z hz => hs z (.inr hz))
+    simp only [Block.ren, Block.csum, mayJumpR_ren]; split
+    · exact cren_union h1 h2
+    · exact h2
+
+theorem csum_ren_arms (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x)
+    (hI : ∀ x y, p.nul x = false → p.nul y = false → rn p ρ x = rn p ρ y → x = y) (a : Atom) :
+    ∀ arms : List (Pat × Block), (∀ z ∈ vnames (Stmt.vletsArms p a arms), p.nul z = false) →
+      (Stmt.csumArms p (Atom.ren p ρ a) (Stmt.renArms p ρ arms)).Le (cren p ρ (Stmt.csumArms p a arms))
+  | [], _ => CSum.Le.refl _
+  | (q, b) :: rest, hs => by
+    simp only [Stmt.vletsArms, vnames_append, List.mem_append] at hs
+    rw [csumArms_ren_cons, csumArms_cons]
+    refine cren_union (csumB_armB_ren hρ hI a q b (csum_ren_block hρ hI b fun z hz => hs z (.inl (.inr hz)))
+      (vsum_ren_block hρ hI b fun z hz => hs z (.inl (.inr hz))) fun z hz => ?_)
+      (csum_ren_arms hρ hI a rest fun z hz => hs z (.inr hz))
+    rw [vlets_armB, vnames_append, List.mem_append] at hz
+    exact hs z (.inl hz)
+end
+
 end Ren
 
 /-! ## Fewer names still to be read (#3806 item 6)
@@ -1397,8 +1598,12 @@ theorem sub_anti {V V' L L' : List String} (hs : ∀ x ∈ V', x ∈ V) (hL : �
 
 theorem vcar_sub : Stmt.vcar p C s ⊆ vkeys (Stmt.vlets p s) := by
   unfold Stmt.vcar; split
-  · exact List.Subset.refl _
-  · exact List.nil_subset _
+  · intro w hw
+    obtain ⟨⟨k, u⟩, hm, rfl⟩ := List.mem_map.1 hw
+    exact (csum_copy_vprod (List.mem_filter.1 hm).1).1
+  · split
+    · exact List.Subset.refl _
+    · exact List.nil_subset _
 
 theorem mem_vkeys_app {l l' : List (String × String)} : x ∈ vkeys (l ++ l') ↔ x ∈ vkeys l ∨ x ∈ vkeys l' := by
   simp only [vkeys, List.map_append, List.mem_append]

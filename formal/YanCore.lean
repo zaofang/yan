@@ -12,6 +12,7 @@ import YanCore.Ref
 import YanCore.RefCont
 import YanCore.NoJump
 import YanCore.RefViews
+import YanCore.RefViewsC
 import YanCore.RefRet
 import YanCore.VKeep
 import YanCore.CleanStrict

@@ -3887,13 +3887,12 @@ def clean_check(d: Path, yancore: str) -> int:
     body that
     writes the source of a view passed to it after its last read of the parameter passes E402
     (#3134) but does not meet the premise yet (#3846). A view a block copies and then re-points
-    passes E402 (#3853), also where the block then reads the new view (#3856), but keeps the copied
-    entry for the premise (#3854)."""
+    passes E402 (#3853), also where the block then reads the new view (#3856); in an `if` or
+    `match` block it meets the premise (`Stmt.csum`, #3854), but a loop body or `par` branch keeps
+    the copied entry for the premise (#3854)."""
     not_yet = {
-        "if_branch_overwrites_carry",  # #3854
         "loop_body_overwrites_carry",  # #3854
         "par_later_branch_reads_overwritten_carry",  # #3854
-        "if_branch_overwrites_carry_then_reads_it",  # #3854
     }
     want = [
         (d / f"borrow_{name}.yir", 1 if name in not_yet else 0)
