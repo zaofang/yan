@@ -560,6 +560,9 @@ struct Linker<'a> {
     site: Span,
     unwritten: Vec<(String, Span)>,
     homes: Homes,
+    /// The dependencies, by local name, that a linked type comes from: the only ones whose
+    /// types another dependency's impl can be for (#3818).
+    typed_deps: HashSet<String>,
 }
 
 impl<'a> Linker<'a> {
@@ -607,6 +610,7 @@ impl<'a> Linker<'a> {
             site: Span::default(),
             unwritten: Vec::new(),
             homes: Homes::new(),
+            typed_deps: HashSet::new(),
         }
     }
 
@@ -973,6 +977,11 @@ impl<'a> Linker<'a> {
                 newtype: matches!(&it.kind, j::ItemKind::Type(t) if matches!(t.rhs, j::TypeRhs::Newtype(_))),
             },
         );
+        if matches!(it.kind, j::ItemKind::Type(_) | j::ItemKind::Record(_))
+            && let Some(d) = self.dep_of(module)
+        {
+            self.typed_deps.insert(d.local.clone());
+        }
         self.rewrite_in(module, &mut it);
         let q = format!("{module}.{item}");
         match &mut it.kind {
@@ -1063,13 +1072,7 @@ impl<'a> Linker<'a> {
         // A dependency's module names only its own package and the dependencies it sees, so it
         // can write an impl only for a linked type of one of those (10.2): the search reads no
         // other dependency's modules (#3818).
-        let linked: HashSet<&str> = self
-            .homes
-            .keys()
-            .filter_map(|k| k.rsplit_once('.'))
-            .filter_map(|(m, _)| self.dep_of(m))
-            .map(|d| d.local.as_str())
-            .collect();
+        let linked = &self.typed_deps;
         let others: Vec<String> = self
             .env
             .modules
@@ -1077,8 +1080,7 @@ impl<'a> Linker<'a> {
             .filter(|m| **m != self.env.this && !self.pulled_from.contains(*m))
             .filter(|m| {
                 self.dep_of(m).is_none_or(|d| {
-                    linked.contains(d.local.as_str())
-                        || d.sees.iter().any(|s| linked.contains(s.as_str()))
+                    linked.contains(&d.local) || d.sees.iter().any(|s| linked.contains(s))
                 })
             })
             .cloned()
