@@ -2079,6 +2079,21 @@ match q {
 }""",
     ),
     (
+        "tuple_match_view_and_non_view_binder_write_after_view",
+        False,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let q: Tuple(StrView, i64) = (v, 1)
+match q {
+    (a, n) => {
+        show(cap io, let a)
+        t = "bye"
+        std.io.print(cap io, let t)
+        let m: i64 = n
+    }
+}""",
+    ),
+    (
         "option_of_view_after_last_use",
         False,
         """var t: Str = "hello"
@@ -3857,15 +3872,14 @@ def clean_check(d: Path, yancore: str) -> int:
     such a view is in use does not (#3806 item 6). A view appended to a list, or an item read from
     one, is a copy E402 follows: a probe that writes its source after the list's last use meets the
     premise, and one that writes it while the list or the item is in use does not (#3162). A
-    `match` arm binder of a tuple item that holds no view is no copy of the view for E402 (#3814),
-    but the reference semantics reads it as one (`Pat.armTy`), so an arm that writes the source
-    before reading such a binder does not meet the premise yet (#3844). A join point body that
+    `match` arm binder of a tuple item that holds no view is no copy of the view for E402 (#3814)
+    nor for the premise: the reader takes such an arm apart by a typed `let` (#3844). A join point
+    body that
     writes the source of a view passed to it after its last read of the parameter passes E402
     (#3134) but does not meet the premise yet (#3846). A view a block copies and then re-points
     passes E402 (#3853), also where the block then reads the new view (#3856), but keeps the copied
     entry for the premise (#3854)."""
     not_yet = {
-        "tuple_match_non_view_binder_read_after_write",  # #3844
         "if_branch_overwrites_carry",  # #3854
         "loop_body_overwrites_carry",  # #3854
         "par_later_branch_reads_overwritten_carry",  # #3854

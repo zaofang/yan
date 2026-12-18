@@ -1,4 +1,5 @@
 import YanCore.Syntax
+import YanCore.Typing
 
 /-! A reader for the Yan-K subset of the Yan Core text grammar (spec 3.5).
 It is independent of the Rust parser on purpose: differential testing needs two readings. -/
@@ -774,6 +775,24 @@ def capTy (sc : Scope) : Conv × String → D Ty
       else if var && k != .inout then throw s!"a copy capture of `{x}`, which can change"
       else pure t
 
+/-- A `match` arm whose tuple pattern of binders binds an item that carries no view, on a
+variable of known tuple type, read as a wildcard arm whose body first takes the variable apart by
+a `let` of that type: a match does not give the arm the variable's type (`Pat.armTy`), so the
+reference semantics would read every binder as a view of the variable, where the `let` reads each
+item at its own type (`Pat.viewNames`), as E402 does (#3844). The pattern is irrefutable, so the
+arm runs on the same values. -/
+def typedArm (sc : Scope) : Atom → Pat → Option Stmt
+  | .var y, .tuple ps =>
+    match sc.tys.lookup y with
+    | some (t@(.named "Tuple" ts), _) =>
+      if ps.length == ts.length && ps.all (fun | .bind _ | .wild => true | _ => false)
+          && (ps.zip ts).any (fun | (.bind _, u) => !u.mayCarry | _ => false)
+          && !t.mentions "std.MutView" then
+        some (.let_ false (.tuple ps) t (.atom (.var y)))
+      else none
+    | _ => none
+  | _, _ => none
+
 mutual
 partial def dBlock (sc : Scope) : Block → D Block
   | [] => pure []
@@ -825,7 +844,10 @@ partial def dStmt (sc : Scope) : Stmt → D (Stmt × Scope)
     return (.assign pl (← dRhs sc r), sc)
   | .if_ a t e => return (.if_ a (← dBlock sc t) (← dBlock sc e), sc)
   | .match_ a arms => do
-    let arms ← arms.mapM fun (p, b) => return (p, ← dBlock (sc.bind p.binds) b)
+    let arms ← arms.mapM fun (p, b) =>
+      match typedArm sc a p with
+      | some s => return (.wild, ← dBlock sc (s :: b))
+      | none => return (p, ← dBlock (sc.bind p.binds) b)
     return (.match_ a arms, sc)
   | .loop l b => return (.loop l (← dBlock sc b), sc)
   | .jp n ps b => do
