@@ -2047,6 +2047,17 @@ theorem csumPar_vprod (h : xy ∈ (Stmt.csumPar p bs).copy) :
 theorem csumB_vprod (h : xy ∈ (Block.csumB p b).copy) : xy.1 ∈ vkeys (Block.vlets p b) ∧ xy.2 ∈ vsrcs (Block.vlets p b) :=
   mem_vprod.1 ((vsumB_le b).2 (csumB_le b h))
 
+theorem csumPar_cons : Stmt.csumPar p (b :: bs) = (Block.csumB p b).union ((Block.csumB p b).seq (Stmt.csumPar p bs)) := by
+  simp only [Stmt.csumPar, Block.csumB]
+
+/-- The copies of a `par`'s runs name views its branches make and their sources. -/
+theorem csumPar_vprod (h : xy ∈ (Stmt.csumPar p bs).copy) :
+    xy.1 ∈ vkeys (Stmt.vletsBranches p bs) ∧ xy.2 ∈ vsrcs (Stmt.vletsBranches p bs) :=
+  mem_vprod.1 (csum_le_par bs h)
+
+theorem csumB_vprod (h : xy ∈ (Block.csumB p b).copy) : xy.1 ∈ vkeys (Block.vlets p b) ∧ xy.2 ∈ vsrcs (Block.vlets p b) :=
+  mem_vprod.1 ((vsumB_le b).2 (csumB_le b h))
+
 /-! ### A view `let` -/
 
 theorem Res.record_none (r : Res Unit) : r.record none = r := by cases r <;> rfl
