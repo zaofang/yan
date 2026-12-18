@@ -1,0 +1,10 @@
+# spec: 12.1
+# note: a module's own function named like a prelude function is the one called (#2361)
+# stdout:
+# 97
+
+def abs(x: int) -> int:
+    return x + 100
+
+pub def main() uses io:
+    io.print(str(abs(-3)))
