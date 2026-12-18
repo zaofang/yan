@@ -660,8 +660,10 @@ fn written_in(
         };
         if let Some(Rhs::Call(c) | Rhs::Try(c) | Rhs::Propagate { call: c, .. }) = rhs {
             for a in &c.args {
-                if let Arg::Value(Conv::Inout, Atom::Name(n, _), _) = a {
-                    write(n);
+                match a {
+                    Arg::Value(Conv::Inout, Atom::Name(n, _), _) => write(n),
+                    Arg::Place(p, _) => write(&p.root),
+                    _ => {}
                 }
             }
         }

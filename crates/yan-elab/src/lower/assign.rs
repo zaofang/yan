@@ -1039,30 +1039,49 @@ impl Lower<'_, '_, '_> {
     }
 
     /// The key a dict place read through `value` stores under: the local `key` as the lookup
-    /// read it. A statement that writes `key` after the lookup gets elaboration's copy of it,
-    /// made just before the lookup (R1449, R565); any other passes `key` as before.
+    /// read it. A statement that writes `key` after the lookup, in this block or in a join it
+    /// split into (`f(&k) if c else 1`), gets elaboration's copy of it, made just before the
+    /// lookup (R1449, R565); any other passes `key` as before.
     fn store_key(&mut self, key: Atom, value: &str, t: &Ty, at: Span) -> Atom {
         let Atom::Name(n, _) = &key else { return key };
-        let Some(i) = self.out.iter().position(
-            |s| matches!(&s.kind, StmtKind::Let { pat: y::Pat::Bind(b), .. } if b == value),
-        ) else {
-            return key;
-        };
+        let lookup = |s: &y::Stmt| matches!(&s.kind, StmtKind::Let { pat: y::Pat::Bind(b), .. } if b == value);
+        let joins = self.joins.last().map_or(&[][..], Vec::as_slice);
         let mut written = HashSet::new();
-        crate::cost_proof::written(&self.out[i + 1..], &HashSet::new(), &mut written);
-        if !written.contains(n) {
+        let mut walk = |s: &[y::Stmt]| crate::cost_proof::written(s, &HashSet::new(), &mut written);
+        let found = match self.out.iter().position(lookup) {
+            Some(i) => {
+                walk(&self.out[i + 1..]);
+                Some((None, i))
+            }
+            None => joins.iter().enumerate().rev().find_map(|(j, jn)| {
+                let i = jn.before.iter().position(lookup)?;
+                walk(&jn.before[i + 1..]);
+                walk(std::slice::from_ref(&jn.branch));
+                for later in &joins[j + 1..] {
+                    walk(&later.before);
+                    walk(std::slice::from_ref(&later.branch));
+                }
+                walk(&self.out);
+                Some((Some(j), i))
+            }),
+        };
+        let Some((j, i)) = found.filter(|_| written.contains(n)) else {
             return if t.is_copy() {
                 key
             } else {
                 self.copied_key(key, t, at)
             };
-        }
+        };
         let read = self.copied_key(key.clone(), t, at);
         let made = self.out.pop().expect("the copy just bound");
-        self.out.insert(i, made);
+        let stmts = match j {
+            None => &mut self.out,
+            Some(j) => &mut self.joins.last_mut().expect("found in a join")[j].before,
+        };
+        stmts.insert(i, made);
         if let StmtKind::Let {
             rhs: Rhs::Call(c), ..
-        } = &mut self.out[i + 1].kind
+        } = &mut stmts[i + 1].kind
             && let Some(Arg::Value(_, a, _)) = c.args.get_mut(1)
         {
             *a = read.clone();

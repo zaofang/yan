@@ -1,5 +1,5 @@
 # A call that writes the key of the dict element it appends to: the element goes back under
-# the key it was read with (R1449, #3838), for a str key and an int key.
+# the key it was read with (R1449, #3838): str, int and tuple keys, and a conditional argument.
 def change(var k: str) -> int:
     k = k + "b"
     return 1
@@ -17,4 +17,12 @@ pub def main() uses io:
     e: dict[int, list[int]] = {0: [0]}
     if i in e:
         e[i].append(bump(&i))
-    io.print(f"{key} {d} {i} {e}")
+    t = (0, 0)
+    g: dict[tuple[int, int], list[int]] = {(0, 0): [0]}
+    if t in g:
+        g[t].append(bump(&t[0]))
+    j = 0
+    h: dict[int, list[int]] = {0: [0]}
+    if j in h:
+        h[j].append(bump(&j) if len(h) > 0 else 2)
+    io.print(f"{key} {d} {i} {e} {t} {g} {j} {h}")

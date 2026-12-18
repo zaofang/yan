@@ -686,7 +686,8 @@ fn a_var_method_on_a_field_or_element_is_stored_back() {
 #[test]
 fn a_dict_element_is_stored_under_the_key_it_was_read_with() {
     // The call writes the key after `d[k]` read it; the element goes back where it came from
-    // (R1449, #3838), for a str key and an int key.
+    // (R1449, #3838): a str key, an int key, a tuple key lent by component and a key written
+    // in a conditional argument.
     let src = [
         "def change(var k: str) -> int:",
         "    k = k + \"b\"",
@@ -705,11 +706,22 @@ fn a_dict_element_is_stored_under_the_key_it_was_read_with() {
         "    e: dict[int, list[int]] = {0: [0]}",
         "    if i in e:",
         "        e[i].append(bump(&i))",
-        "    io.print(f\"{key} {d} {i} {e}\")",
+        "    t = (0, 0)",
+        "    g: dict[tuple[int, int], list[int]] = {(0, 0): [0]}",
+        "    if t in g:",
+        "        g[t].append(bump(&t[0]))",
+        "    j = 0",
+        "    h: dict[int, list[int]] = {0: [0]}",
+        "    if j in h:",
+        "        h[j].append(bump(&j) if len(h) > 0 else 2)",
+        "    io.print(f\"{key} {d} {i} {e} {t} {g} {j} {h}\")",
         "",
     ]
     .join("\n");
-    assert_eq!(run(&src), "ab {'a': [0, 1]} 5 {0: [0, 1]}\n");
+    assert_eq!(
+        run(&src),
+        "ab {'a': [0, 1]} 5 {0: [0, 1]} (5, 0) {(0, 0): [0, 1]} 5 {0: [0, 1]}\n"
+    );
 }
 
 #[test]
