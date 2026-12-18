@@ -618,10 +618,13 @@ structure Scope where
   clos : List (String × String × List (Conv × String)) := []
   /-- the list each variable that holds a unique view (`MutView[T]`) is a view of -/
   roots : List (String × String) := []
+  /-- the module's nullary variants, which a pattern's bare name tests rather than binds -/
+  nul : List String := []
 
 def Scope.bind (sc : Scope) (xs : List String) : Scope :=
-  { tys := sc.tys.filter (!xs.contains ·.1), locals := xs ++ sc.locals, clos := sc.clos.filter (!xs.contains ·.1),
-    roots := sc.roots.filter (!xs.contains ·.1) }
+  { sc with
+    tys := sc.tys.filter (!xs.contains ·.1), locals := xs ++ sc.locals,
+    clos := sc.clos.filter (!xs.contains ·.1), roots := sc.roots.filter (!xs.contains ·.1) }
 
 def Scope.typed (sc : Scope) (x : String) (t : Ty) (var : Bool) : Scope :=
   let sc := sc.bind [x]
@@ -779,13 +782,14 @@ def capTy (sc : Scope) : Conv × String → D Ty
 variable of known tuple type, read as a wildcard arm whose body first takes the variable apart by
 a `let` of that type: a match does not give the arm the variable's type (`Pat.armTy`), so the
 reference semantics would read every binder as a view of the variable, where the `let` reads each
-item at its own type (`Pat.viewNames`), as E402 does (#3844). The pattern is irrefutable, so the
-arm runs on the same values. -/
+item at its own type (`Pat.viewNames`), as E402 does (#3844). A bare name that is a nullary
+variant tests the item (`Scope.nul`), so such an arm is left as it is; any other such pattern is
+irrefutable, and the arm runs on the same values. -/
 def typedArm (sc : Scope) : Atom → Pat → Option Stmt
   | .var y, .tuple ps =>
     match sc.tys.lookup y with
     | some (t@(.named "Tuple" ts), _) =>
-      if ps.length == ts.length && ps.all (fun | .bind _ | .wild => true | _ => false)
+      if ps.length == ts.length && ps.all (fun | .bind x => !sc.nul.contains x | .wild => true | _ => false)
           && (ps.zip ts).any (fun | (.bind _, u) => !u.mayCarry | _ => false)
           && !t.mentions "std.MutView" then
         some (.let_ false (.tuple ps) t (.atom (.var y)))
@@ -869,13 +873,13 @@ def patchTys : List Param → List Ty → List Param
   | q :: qs, t :: ts => { q with ty := t } :: patchTys qs ts
   | qs, _ => qs
 
-def dFn (f : Fn) : D Fn := do
+def dFn (nul : List String) (f : Fn) : D Fn := do
   let f := match (← get).lookup f.name with
     | some tys => { f with params := patchTys f.params tys }
     | none => f
   if f.ret.isView || f.params.any (·.ty.isView) then
     throw s!"not supported yet: `{f.name}` takes or returns a list view"
-  let sc := f.params.foldl (fun sc q => sc.typed q.name q.ty (q.conv == .inout)) {}
+  let sc := f.params.foldl (fun sc q => sc.typed q.name q.ty (q.conv == .inout)) { nul }
   return { f with
     requires := ← f.requires.mapM (dRhs sc), ensures := ← f.ensures.mapM (dRhs (sc.typed "out" f.ret false)),
     checks := ← f.checks.mapM (dRhs sc), body := ← dBlock sc f.body }
@@ -885,7 +889,8 @@ def desugar (m : Module) : Except String Module := do
   let own := m.shapes.any fun sh =>
     sh.name == "View" || sh.name == "MutView" || sh.sum == some "View" || sh.sum == some "MutView"
   let fns := if own then m.fns else m.fns.map Fn.stdViews
-  let (fns, _) ← (fns.mapM dFn).run []
+  let nul := (m.shapes.filter (·.fields.isEmpty)).map (·.name)
+  let (fns, _) ← (fns.mapM (dFn nul)).run []
   return { m with fns }
 
 /-! ### Bindings (RFC 0191 D1)
