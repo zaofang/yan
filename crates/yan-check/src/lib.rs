@@ -2728,7 +2728,9 @@ impl<'g, 'm> Cx<'g, 'm> {
 
         let name = c.path.join(".");
         let local = c.path.len() == 1 && self.env.contains_key(&name);
-        if let Some(id) = yan_std::registry::id(&name).filter(|_| !local) {
+        // A local or a module function of the same name is checked against its own signature.
+        let own = local || self.g.function(&name).is_some();
+        if let Some(id) = yan_std::registry::id(&name).filter(|_| !own) {
             // The registry includes the receiver of a capability method, which Core may leave
             // out of the call's arguments.
             let receiver = yan_std::registry::entry(id).capability.is_some()
@@ -3403,6 +3405,21 @@ mod selftest {
     fn a_local_fn_named_like_an_intrinsic_keeps_its_own_conventions() {
         let got = codes(
             "fn f(let add_checked_i64: Fn(sink i64, sink i64) -> i64) -> i64 {
+    let r: i64 = add_checked_i64(sink 1, sink 2)
+    ret r
+}",
+        );
+        assert!(got.is_empty(), "{got:?}");
+    }
+
+    #[test]
+    fn a_module_fn_named_like_an_intrinsic_keeps_its_own_conventions() {
+        let got = codes(
+            "fn add_checked_i64(sink a: i64, sink b: i64) -> i64 {
+    ret a
+}
+
+fn f() -> i64 {
     let r: i64 = add_checked_i64(sink 1, sink 2)
     ret r
 }",
