@@ -1,0 +1,2 @@
+pub main() uses io =
+  io.print(str(sz.Q(v: 5).size()))
