@@ -2497,7 +2497,15 @@ impl<'g, 'm> Cx<'g, 'm> {
             }
             Rhs::Try(c) => {
                 let (ret, callee) = self.call(c);
-                let fail = callee.as_deref().and_then(|f| f.fail.as_ref());
+                // A generic callee's failure is its declared one at the call's type arguments.
+                let fail = callee.as_deref().and_then(|f| {
+                    let t = f.fail.as_ref()?;
+                    Some(if !f.tparams.is_empty() && c.targs.len() == f.tparams.len() {
+                        subst::apply(t, &f.tparams, &c.targs)
+                    } else {
+                        t.clone()
+                    })
+                });
                 // A failing closure's failure is the call's too (4.6).
                 let passed = c.args.iter().find_map(|a| match a {
                     Arg::Value(_, Atom::Name(n, _), _) => self.env.get(n)?.fails.as_ref(),
@@ -2506,9 +2514,9 @@ impl<'g, 'm> Cx<'g, 'm> {
                 let fail = match passed {
                     Some(e) => {
                         callee.as_ref()?;
-                        call_fail_type(fail, e)
+                        call_fail_type(fail.as_ref(), e)
                     }
-                    None => fail.filter(|t| !matches!(t, Type::Union(_)))?.clone(),
+                    None => fail.filter(|t| !matches!(t, Type::Union(_)))?,
                 };
                 Some(format!("Result[{}, {}]", ret?, type_text(&fail)))
             }
