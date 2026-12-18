@@ -215,6 +215,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E424 | branch, index, division or early exit depends on a secret-derived value in a `@constant_time` function (R611) new | 17.4 |
 | E425 | `MutexGuard.get` of a non-`Copy` type (R1030) new | 6.3 |
 | E426 | a fail-transparent closure, or a value that carries or holds one, is returned, stored, passed to a `sink` parameter or yielded (R1339) new | 4.6 |
+| E427 | a Yan Core `let` or `sink` argument to a parameter of the other convention (R1479) new | 4.1 |
 
 ### 25.7 Exhaustiveness, bounds, shapes, units and literals
 

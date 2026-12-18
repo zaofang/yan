@@ -3041,8 +3041,8 @@ impl<'g, 'm> Cx<'g, 'm> {
         self.arity(c, f.params.len());
     }
 
-    /// E404, E405 (R1478) and ECONV (RFC 0200 D2): a Core argument's convention is its
-    /// parameter's (4.1): E404 and E405 when one of them is `inout`, ECONV when one is `let` and
+    /// E404, E405 (R1478) and E427 (R1479): a Core argument's convention is its
+    /// parameter's (4.1): E404 and E405 when one of them is `inout`, E427 when one is `let` and
     /// the other `sink`. `params` lines up with the call's arguments; `None` is a capability
     /// parameter, and a parameter past the last argument is one the call leaves to its default.
     fn conventions(&mut self, c: &Call, params: Vec<Option<(String, Conv)>>) {
@@ -3068,10 +3068,10 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.err(code, at, yan_diag::message(key, &args));
             } else if conv != want {
                 let key = match want {
-                    Conv::Sink => "ECONV.core_sink",
-                    _ => "ECONV.core_let",
+                    Conv::Sink => "E427.core_sink",
+                    _ => "E427.core_let",
                 };
-                self.err("ECONV", at, yan_diag::message(key, &[("param", &param)]));
+                self.err("E427", at, yan_diag::message(key, &[("param", &param)]));
             }
         }
     }

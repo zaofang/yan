@@ -6,7 +6,7 @@
   `yan view --as yir` of `conformance/yag/run/bindings/evaluation_order.yag`; Swift, whose
   `inout` parameters take only an argument marked `&` (The Swift Programming Language,
   "In-Out Parameters")
-- Rows: R1478 (D1), RNEW (D2)
+- Rows: R1478 (D1), R1479 (D2)
 
 ## Summary
 
@@ -74,10 +74,10 @@ borrow passed for a by-value parameter as a type error (Rust MIR), and costs onl
 above.
 
 - Decision: (a), under standing acceptance (lead, 2026-11-30, #2437), 2026-12-18 (#3836).
-  Mismatches are ECONV.
-- Row: RNEW
+  Mismatches are E427.
+- Row: R1479
 
 ## Spec changes
 
 - 4.1: a paragraph on argument conventions in Yan Core (R1478), and one on `let` and `sink`
-  arguments (RNEW).
+  arguments (R1479).
