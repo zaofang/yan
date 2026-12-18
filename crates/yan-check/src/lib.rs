@@ -199,6 +199,7 @@ fn run(
         let mut cx = Cx::new(&g, file, src, item.clone(), def, is_gen);
         cx.outer = outer;
         cx.key = key.clone();
+        cx.contracts(&def.contracts);
         if let Some(b) = &def.body {
             cx.block(b);
         }
@@ -2672,6 +2673,40 @@ impl<'g, 'm> Cx<'g, 'm> {
         out
     }
 
+    /// An inout argument is written back (4.1), so it must be a mutable place (E403); a `sink`
+    /// parameter is owned and may be changed in place. Names starting with `_` are elaborator
+    /// temporaries, which the surface reports.
+    fn inout_mutable(&mut self, n: &Name, sp: Span) {
+        if !n.starts_with('_')
+            && let Some(Kind::Let | Kind::Param(Conv::Let)) = self.env.get(n).map(|b| b.kind)
+        {
+            self.err(
+                "E403",
+                sp,
+                yan_diag::message("E403.mutable_2", &[("n", &n.to_string())]),
+            );
+        }
+    }
+
+    /// The calls of a function's contracts pass only mutable places inout (E403, #3812); the
+    /// parameters are all they can name.
+    fn contracts(&mut self, contracts: &[Contract]) {
+        let exprs = contracts.iter().flat_map(|c| match c {
+            Contract::Requires(e) | Contract::Ensures(e) | Contract::Example(e, _) => vec![e],
+            Contract::Decreases(es) => es.iter().collect(),
+            Contract::Cost { steps, alloc } => steps.iter().chain(alloc).collect(),
+        });
+        for e in exprs {
+            if let Expr::Call(c) = e {
+                for a in &c.args {
+                    if let Arg::Value(Conv::Inout, Atom::Name(n, sp), _) = a {
+                        self.inout_mutable(n, *sp);
+                    }
+                }
+            }
+        }
+    }
+
     /// Check a call and its arguments. Returns the result type, when known, and the callee
     /// when it is a function or a method of this module (a method's signature typed as
     /// `Methods::signature` gives it, #2757).
@@ -2684,19 +2719,8 @@ impl<'g, 'm> Cx<'g, 'm> {
                         Conv::Inout => How::Inout,
                         Conv::Sink => How::Sink,
                     };
-                    // An inout argument is written back (4.1), so it must be a mutable place; a
-                    // `sink` parameter is owned and may be changed in place. Names starting with
-                    // `_` are elaborator temporaries, which the surface reports.
-                    if *conv == Conv::Inout
-                        && !n.starts_with('_')
-                        && let Some(Kind::Let | Kind::Param(Conv::Let)) =
-                            self.env.get(n).map(|b| b.kind)
-                    {
-                        self.err(
-                            "E403",
-                            *sp,
-                            yan_diag::message("E403.mutable_2", &[("n", &n.to_string())]),
-                        );
+                    if *conv == Conv::Inout {
+                        self.inout_mutable(n, *sp);
                     }
                     self.use_name(n, *sp, how);
                 }
@@ -3799,6 +3823,14 @@ fn caller(cap io: Rand) -> Unit {
     fn recursion_without_contracts_needs_no_decreases() {
         let src = "fn a(let n: i64) -> i64 {\n    let r: i64 = a(let n)\n    ret r\n}\n";
         assert_eq!(codes(src), []);
+    }
+
+    #[test]
+    fn a_contract_passes_only_a_mutable_place_inout() {
+        // E403 holds in a contract as in a body (#3812); an `inout` parameter may be passed.
+        let src = "fn bump(inout n: i64) -> bool {\n    ret true\n}\n\
+                   fn f(let x: i64, inout y: i64) -> i64\n    requires bump(inout x)\n    ensures bump(inout y)\n{\n    ret x\n}\n";
+        assert_eq!(codes(src), [("E403".into(), 6, 25)]);
     }
 
     #[test]
