@@ -25624,6 +25624,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/concurrency/closure_waits_in_map.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "9.1"
+   ],
+   "rows": [
+    "R390"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "[5, 12]\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/concurrency/mutex_get_mut_into_inner.yn",
    "kind": "run",
    "milestone": "M3",
