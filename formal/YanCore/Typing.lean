@@ -1416,8 +1416,9 @@ def seq (a b : CSum) : CSum :=
     (a.copy.filter (·.1 ∉ b.kill) ++ b.copy.filter (·.2 ∉ a.kill) ++ vcomp b.copy a.copy).eraseDups⟩
 
 /-- One run of `a` or more in a row: each re-points what `a` does, and a view `a` copies to may
-end with an entry of any variable `a` copies from (`vprod`), which takes in every chain of copies. -/
-def star (a : CSum) : CSum := ⟨a.kill, vprod (vkeys a.copy) (vsrcs a.copy)⟩
+end with an entry of any variable `a` copies from (`vprod`), which takes in every chain of copies.
+Both sides are deduplicated first, so a loop in a loop builds each pair once (#3903). -/
+def star (a : CSum) : CSum := ⟨a.kill, vprod (vkeys a.copy).eraseDups (vsrcs a.copy).eraseDups⟩
 
 end CSum
 

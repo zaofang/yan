@@ -1728,13 +1728,14 @@ theorem seq_copy {a b : CSum} {A B : VSum} (h1 : a.copy ⊆ A.copy) (h2 : b.copy
 theorem star_copy {a : CSum} {K M : List String} (h : a.copy ⊆ vprod K M) : a.star.copy ⊆ vprod K M := by
   intro ⟨k, u⟩ hx
   obtain ⟨hk, hu⟩ := mem_vprod.1 hx
-  obtain ⟨⟨k1, u1⟩, h1, rfl⟩ := List.mem_map.1 hk
-  obtain ⟨⟨k2, u2⟩, h2, rfl⟩ := List.mem_map.1 hu
+  obtain ⟨⟨k1, u1⟩, h1, rfl⟩ := List.mem_map.1 (mem_eraseDups.1 hk)
+  obtain ⟨⟨k2, u2⟩, h2, rfl⟩ := List.mem_map.1 (mem_eraseDups.1 hu)
   exact mem_vprod.2 ⟨(mem_vprod.1 (h h1)).1, (mem_vprod.1 (h h2)).2⟩
 
 /-- One run is a run of one or more. -/
 theorem le_star (a : CSum) : a.Le a.star :=
-  ⟨List.Subset.refl _, fun ⟨k, u⟩ h => mem_vprod.2 ⟨List.mem_map_of_mem h, List.mem_map_of_mem h⟩⟩
+  ⟨List.Subset.refl _, fun ⟨k, u⟩ h =>
+    mem_vprod.2 ⟨mem_eraseDups.2 (List.mem_map_of_mem h), mem_eraseDups.2 (List.mem_map_of_mem h)⟩⟩
 
 /-- A run, then runs of one or more, are runs of one or more. -/
 theorem seq_star (a : CSum) : (a.seq a.star).Le a.star := by
@@ -1745,7 +1746,7 @@ theorem seq_star (a : CSum) : (a.seq a.star).Le a.star := by
     · exact hs.2 (List.mem_filter.1 h).1
     · exact (List.mem_filter.1 h).1
   · obtain ⟨m, h1, h2⟩ := mem_vcomp.1 h
-    exact mem_vprod.2 ⟨(mem_vprod.1 h1).1, List.mem_map.2 ⟨(m, u), h2, rfl⟩⟩
+    exact mem_vprod.2 ⟨(mem_vprod.1 h1).1, mem_eraseDups.2 (List.mem_map.2 ⟨(m, u), h2, rfl⟩)⟩
 
 end YanCore.CSum
 

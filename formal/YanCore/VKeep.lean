@@ -1365,12 +1365,13 @@ theorem cren_any {S S' : VSum} (h : S'.Le (S.map (rn2 p ρ))) : (CSum.any S').Le
 theorem cren_star {a a' : CSum} (h : a'.Le (cren p ρ a)) : a'.star.Le (cren p ρ a.star) := by
   refine ⟨h.1, fun ⟨k, u⟩ hx => ?_⟩
   obtain ⟨hk, hu⟩ := mem_vprod.1 hx
-  obtain ⟨⟨k1, u1⟩, h1, rfl⟩ := List.mem_map.1 hk
-  obtain ⟨⟨k2, u2⟩, h2, rfl⟩ := List.mem_map.1 hu
+  obtain ⟨⟨k1, u1⟩, h1, rfl⟩ := List.mem_map.1 (mem_eraseDups.1 hk)
+  obtain ⟨⟨k2, u2⟩, h2, rfl⟩ := List.mem_map.1 (mem_eraseDups.1 hu)
   obtain ⟨⟨k3, u3⟩, h3, e3⟩ := List.mem_map.1 (h.2 h1)
   obtain ⟨⟨k4, u4⟩, h4, e4⟩ := List.mem_map.1 (h.2 h2)
   simp only [rn2, Prod.mk.injEq] at e3 e4
-  exact List.mem_map.2 ⟨(k3, u4), mem_vprod.2 ⟨List.mem_map.2 ⟨_, h3, rfl⟩, List.mem_map.2 ⟨_, h4, rfl⟩⟩,
+  exact List.mem_map.2 ⟨(k3, u4), mem_vprod.2 ⟨mem_eraseDups.2 (List.mem_map.2 ⟨_, h3, rfl⟩),
+    mem_eraseDups.2 (List.mem_map.2 ⟨_, h4, rfl⟩)⟩,
     by simp [rn2, e3.1, e4.2]⟩
 
 theorem cren_union {a a' b b' : CSum} (h1 : a'.Le (cren p ρ a)) (h2 : b'.Le (cren p ρ b)) :
