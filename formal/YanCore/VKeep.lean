@@ -425,9 +425,9 @@ theorem vcar_nil (h : ∀ u ∈ C, u ∉ Stmt.names s) : Stmt.vcar p C s = [] :=
 
 theorem branches_armStmt : Stmt.branches (armStmt q y) = false := rfl
 
-theorem branches_false (h1 : ∀ a t e, s ≠ .if_ a t e) (h2 : ∀ a arms, s ≠ .match_ a arms) (h4 : ∀ bs, s ≠ .par bs) :
-    Stmt.branches s = false := by
-  cases s <;> first | rfl | exact (h1 _ _ _ rfl).elim | exact (h2 _ _ rfl).elim | exact (h4 _ rfl).elim
+theorem branches_false (h1 : ∀ a t e, s ≠ .if_ a t e) (h2 : ∀ a arms, s ≠ .match_ a arms) (h4 : ∀ bs, s ≠ .par bs)
+    (h5 : ∀ l b, s ≠ .loop l b) : Stmt.branches s = false := by
+  cases s <;> first | rfl | exact (h1 _ _ _ rfl).elim | exact (h2 _ _ rfl).elim | exact (h4 _ rfl).elim | exact (h5 _ _ rfl).elim
 
 theorem mem_vnext (h : u ∈ Stmt.vnext p C s) : (u ∈ C ∧ u ∉ Stmt.rpk p s) ∨ u ∈ Stmt.vcar p C s := by
   simp only [Stmt.vnext, List.mem_append, List.mem_filter, Bool.not_eq_true'] at h
@@ -739,11 +739,11 @@ theorem vkeep_live (h1 : ∀ a t e, s ≠ .if_ a t e) (h2 : ∀ a arms, s ≠ .m
 /-- A simple statement keeps `y` while a view it makes from a view of `C` is read after it
 (`Stmt.vcar`): a call that copies a view of `C` into `w` carries the group to `w` (#3134). -/
 theorem vkeep_carry (h1 : ∀ a t e, s ≠ .if_ a t e) (h2 : ∀ a arms, s ≠ .match_ a arms)
-    (h3 : ∀ k ps b, s ≠ .jp k ps b) (h4 : ∀ bs, s ≠ .par bs)
+    (h3 : ∀ k ps b, s ≠ .jp k ps b) (h4 : ∀ bs, s ≠ .par bs) (h5 : ∀ l b, s ≠ .loop l b)
     (h : Stmt.vkeep p later C y s = true) (hw' : w' ∈ C) (hs : w' ∈ vsrcs (Stmt.vlets p s))
     (hk : w ∈ vkeys (Stmt.vlets p s)) (hl : w ∈ later) : Stmt.noWrite y s = true := by
   have hc : Stmt.vcar p C s = vkeys (Stmt.vlets p s) := by
-    unfold Stmt.vcar; rw [branches_false h1 h2 h4, if_neg Bool.false_ne_true, if_pos (List.any_eq_true.2 ⟨w', hs, by simp [hw']⟩)]
+    unfold Stmt.vcar; rw [branches_false h1 h2 h4 h5, if_neg Bool.false_ne_true, if_pos (List.any_eq_true.2 ⟨w', hs, by simp [hw']⟩)]
   rw [vkeep_simple h1 h2 h3, if_pos (List.any_eq_true.2 ⟨w, hl, by simp [hc, hk]⟩)] at h
   exact keepsSrc_noWrite h
 
@@ -1361,6 +1361,18 @@ theorem cren_mono {a b : CSum} (h : a.Le b) : (cren p ρ a).Le (cren p ρ b) :=
 theorem cren_any {S S' : VSum} (h : S'.Le (S.map (rn2 p ρ))) : (CSum.any S').Le (cren p ρ (CSum.any S)) :=
   ⟨fun _ h' => by simp [cren, CSum.any] at h', h.2⟩
 
+/-- A renaming renames runs of one or more. -/
+theorem cren_star {a a' : CSum} (h : a'.Le (cren p ρ a)) : a'.star.Le (cren p ρ a.star) := by
+  refine ⟨h.1, fun ⟨k, u⟩ hx => ?_⟩
+  obtain ⟨hk, hu⟩ := mem_vprod.1 hx
+  obtain ⟨⟨k1, u1⟩, h1, rfl⟩ := List.mem_map.1 hk
+  obtain ⟨⟨k2, u2⟩, h2, rfl⟩ := List.mem_map.1 hu
+  obtain ⟨⟨k3, u3⟩, h3, e3⟩ := List.mem_map.1 (h.2 h1)
+  obtain ⟨⟨k4, u4⟩, h4, e4⟩ := List.mem_map.1 (h.2 h2)
+  simp only [rn2, Prod.mk.injEq] at e3 e4
+  exact List.mem_map.2 ⟨(k3, u4), mem_vprod.2 ⟨List.mem_map.2 ⟨_, h3, rfl⟩, List.mem_map.2 ⟨_, h4, rfl⟩⟩,
+    by simp [rn2, e3.1, e4.2]⟩
+
 theorem cren_union {a a' b b' : CSum} (h1 : a'.Le (cren p ρ a)) (h2 : b'.Le (cren p ρ b)) :
     (a'.union b').Le (cren p ρ (a.union b)) := by
   refine ⟨fun x hx => ?_, CSum.union_copy (h1.2.trans (List.map_subset _ CSum.le_union_l.2))
@@ -1497,7 +1509,18 @@ theorem csum_ren_stmt (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x)
       (csumB_ren hρ (csum_ren_block hρ hI e fun z hz => hs z (.inr hz)) (vsum_ren_block hρ hI e fun z hz => hs z (.inr hz)))
   | .match_ a arms, hs => csum_ren_arms hρ hI a arms hs
   | .assign pl r, hs => ⟨kill_ren hρ pl r, (vsum_ren_stmt hρ hI (.assign pl r) hs).2⟩
-  | .loop l b, hs => cren_any (vsum_ren_stmt hρ hI (.loop l b) hs)
+  | .loop l b, hs => by
+    by_cases hk : ((jpsVlets p (blockJps b)).isEmpty && !Block.once l b) = true
+    · have hk' : ((jpsVlets p (blockJps (Block.ren p ρ b))).isEmpty && !Block.once l (Block.ren p ρ b)) = true := by
+        simp only [Bool.and_eq_true] at hk ⊢; exact ⟨jpsEmpty_ren hρ hk.1, by rw [once_ren]; exact hk.2⟩
+      have e1 : Stmt.csum p (.loop l b) = (Block.csum p b).star := by simp only [Stmt.csum, hk, ↓reduceIte]
+      have e2 : Stmt.csum p (Stmt.ren p ρ (.loop l b)) = (Block.csum p (Block.ren p ρ b)).star := by
+        simp only [Stmt.ren, Stmt.csum, hk', ↓reduceIte]
+      rw [e1, e2]; exact cren_star (csum_ren_block hρ hI b hs)
+    · have e1 : Stmt.csum p (.loop l b) = CSum.any (Stmt.vsum p (.loop l b)) := by
+        simp only [Stmt.csum, hk, Bool.false_eq_true, ↓reduceIte]
+      rw [e1]
+      exact ⟨fun _ h' => by simp [cren, CSum.any] at h', (csum_le_stmt _).trans (vsum_ren_stmt hρ hI (.loop l b) hs).2⟩
   | .jp k ps b, hs => cren_any (vsum_ren_stmt hρ hI (.jp k ps b) hs)
   | .let_ m pat t r, hs => cren_any (vsum_ren_stmt hρ hI (.let_ m pat t r) hs)
   | .par bs, hs => csum_ren_par hρ hI bs hs

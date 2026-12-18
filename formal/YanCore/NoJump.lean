@@ -11,8 +11,18 @@ namespace YanCore
 
 open M
 
-/-- A result that is not a `jump`. -/
-def NoJump (r : Res α) : Prop := r.jump? = none
+/-- A signal a loop or a join point takes: a `jump`, `break` or `continue` (#3854). -/
+def Sig.esc : Sig → Bool
+  | .jump .. | .brk _ | .cont _ => true
+  | _ => false
+
+/-- Whether a result is a `jump`, `break` or `continue`. -/
+def Res.esc : Res α → Bool
+  | .ok .. => false
+  | .err e _ => e.esc
+
+/-- A result that is not a `jump`, `break` or `continue`. -/
+def NoJump (r : Res α) : Prop := r.esc = false
 
 /-- An action that never ends with a `jump`. -/
 def NJ (m : M α) : Prop := ∀ s, NoJump (m s)
@@ -22,8 +32,7 @@ theorem NoJump.err {s s' : St} (h : NoJump (Res.err e s : Res α)) : NoJump (Res
 
 theorem NJ.pure (a : α) : NJ (pure a : M α) := fun _ => rfl
 
-theorem NJ.throw {e : Sig} (h : ∀ k a, e ≠ .jump k a) : NJ (throw e : M α) := fun _ => by
-  cases e <;> first | rfl | exact absurd rfl (h _ _)
+theorem NJ.throw {e : Sig} (h : e.esc = false) : NJ (throw e : M α) := fun _ => h
 
 theorem NJ.unsupported (w : String) : NJ (unsupported w : M α) := fun _ => rfl
 
@@ -182,7 +191,7 @@ theorem nj_writeBack : NJ (writeBack args outs) := by
 theorem nj_abort : NJ (abort f saved e : M α) := by
   unfold abort
   split
-  · exact NJ.bind nj_inoutVals fun _ => NJ.bind nj_restoreEnv fun _ => NJ.throw fun _ _ h => by cases h
+  · exact NJ.bind nj_inoutVals fun _ => NJ.bind nj_restoreEnv fun _ => NJ.throw rfl
   · exact NJ.bind nj_restoreEnv fun _ => nj_escape _
 
 theorem nj_leave : NJ (leave f saved v) := by
@@ -198,22 +207,22 @@ theorem nj_closRet : NJ (closRet c g f k r) := by
   exact NJ.bind nj_writeBack fun _ => NJ.bind nj_updateCaps fun _ => NJ.pure _
 
 theorem NoJump.catchThen {r : Res α} {h : Sig → M α} {k : α → M β} (hr : NoJump r)
-    (hh : ∀ e, (∀ k a, e ≠ .jump k a) → NJ (h e)) (hk : ∀ a, NJ (k a)) : NoJump (r.catchThen h k) := by
+    (hh : ∀ e, e.esc = false → NJ (h e)) (hk : ∀ a, NJ (k a)) : NoJump (r.catchThen h k) := by
   cases r with
   | ok a s => exact hk a s
   | err e s =>
-    exact NoJump.andThen hk (hh e (fun k a he => by subst he; cases hr) s)
+    exact NoJump.andThen hk (hh e hr s)
 
-theorem nj_failHandler (he : ∀ k a, e ≠ .jump k a) : NJ (failHandler c f e) := by
+theorem nj_failHandler (he : e.esc = false) : NJ (failHandler c f e) := by
   unfold failHandler
   split
-  · exact NJ.bind nj_writeBack fun _ => NJ.throw fun _ _ h => by cases h
+  · exact NJ.bind nj_writeBack fun _ => NJ.throw rfl
   · exact NJ.throw he
 
-theorem nj_closFailHandler (he : ∀ k a, e ≠ .jump k a) : NJ (closFailHandler c g f n e) := by
+theorem nj_closFailHandler (he : e.esc = false) : NJ (closFailHandler c g f n e) := by
   unfold closFailHandler
   split
-  · exact NJ.bind nj_writeBack fun _ => NJ.bind nj_updateCaps fun _ => NJ.throw fun _ _ h => by cases h
+  · exact NJ.bind nj_writeBack fun _ => NJ.bind nj_updateCaps fun _ => NJ.throw rfl
   · exact NJ.throw he
 
 /-! ## Every judgment -/

@@ -1725,6 +1725,28 @@ theorem seq_copy {a b : CSum} {A B : VSum} (h1 : a.copy ⊆ A.copy) (h2 : b.copy
     · exact List.mem_append_left _ (List.mem_append_right _ (h2 (List.mem_filter.1 h).1))
   · exact List.mem_append_right _ (vcomp_mono h2 h1 h)
 
+theorem star_copy {a : CSum} {K M : List String} (h : a.copy ⊆ vprod K M) : a.star.copy ⊆ vprod K M := by
+  intro ⟨k, u⟩ hx
+  obtain ⟨hk, hu⟩ := mem_vprod.1 hx
+  obtain ⟨⟨k1, u1⟩, h1, rfl⟩ := List.mem_map.1 hk
+  obtain ⟨⟨k2, u2⟩, h2, rfl⟩ := List.mem_map.1 hu
+  exact mem_vprod.2 ⟨(mem_vprod.1 (h h1)).1, (mem_vprod.1 (h h2)).2⟩
+
+/-- One run is a run of one or more. -/
+theorem le_star (a : CSum) : a.Le a.star :=
+  ⟨List.Subset.refl _, fun ⟨k, u⟩ h => mem_vprod.2 ⟨List.mem_map_of_mem h, List.mem_map_of_mem h⟩⟩
+
+/-- A run, then runs of one or more, are runs of one or more. -/
+theorem seq_star (a : CSum) : (a.seq a.star).Le a.star := by
+  refine ⟨fun _ h => mem_eraseDups.2 (List.mem_append_left _ h), fun ⟨k, u⟩ h => ?_⟩
+  have hs := le_star a
+  rcases List.mem_append.1 (mem_eraseDups.1 h) with h | h
+  · rcases List.mem_append.1 h with h | h
+    · exact hs.2 (List.mem_filter.1 h).1
+    · exact (List.mem_filter.1 h).1
+  · obtain ⟨m, h1, h2⟩ := mem_vcomp.1 h
+    exact mem_vprod.2 ⟨(mem_vprod.1 h1).1, List.mem_map.2 ⟨(m, u), h2, rfl⟩⟩
+
 end YanCore.CSum
 
 namespace YanCore.Ref
@@ -1948,7 +1970,14 @@ theorem csum_le_stmt : ∀ s : Stmt, (Stmt.csum p s).copy ⊆ (Stmt.vsum p s).co
       · simp only [h, Bool.false_eq_true, ↓reduceIte]; exact List.Subset.refl _
   | .match_ a arms => csum_le_arms a arms
   | .par bs => by simp only [Stmt.csum, Stmt.vsum, Stmt.vlets, Stmt.vmade]; exact csum_le_par bs
-  | .loop _ _ | .jp _ _ _ | .let_ .. | .assign .. | .assert _ | .rhs _ | .break_ _ _ | .continue_ _
+  | .loop l b => by
+    simp only [Stmt.csum]; split
+    · rename_i h
+      simp only [Bool.and_eq_true, Bool.not_eq_true'] at h
+      simp only [Stmt.vsum, h.2, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+      exact CSum.star_copy ((csum_le_block b).trans (vsum_le_block b).2)
+    · exact List.Subset.refl _
+  | .jp _ _ _ | .let_ .. | .assign .. | .assert _ | .rhs _ | .break_ _ _ | .continue_ _
   | .jump _ _ | .ret _ | .fail _ | .become _ | .unreachable => List.Subset.refl _
 
 theorem csum_le_block : ∀ b : Block, (Block.csum p b).copy ⊆ (Block.vsum p b).copy
@@ -2004,7 +2033,7 @@ theorem csum_copy_vprod (h : (k, u) ∈ (Stmt.csum p s).copy) :
     k ∈ vkeys (Stmt.vlets p s) ∧ u ∈ vsrcs (Stmt.vlets p s) :=
   mem_vprod.1 ((vsum_le_stmt s).2 (csum_le_stmt s h))
 
-/-- Apart from an `if`, `match` or `par`, a statement's runs that end normally may copy what any may. -/
+/-- Apart from an `if`, `match`, `par` or loop, a statement's runs that end normally may copy what any may. -/
 theorem csum_simple (h : Stmt.branches s = false) : (Stmt.csum p s).copy = (Stmt.vsum p s).copy := by
   cases s <;> first | rfl | cases h
 
