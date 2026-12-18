@@ -1894,7 +1894,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
             let a = g.ty(from, cx, it.span)?;
             let for_ty = g.ty(&i.for_ty, cx, it.span)?;
             coherence::misplaced(cx, it, i, "From", &for_ty);
-            let name = from_fn_name(i);
+            let name = from_fn_name(it, i, cx);
             let s = sig(g, f, cx)?;
             g.fns.insert(name.clone(), s);
             g.froms.insert((a.to_string(), for_ty.to_string()), name);
@@ -2003,12 +2003,24 @@ fn from_impl(i: &j::Impl) -> Option<(&j::Type, &j::FuncDef)> {
     }
 }
 
-fn from_fn_name(i: &j::Impl) -> String {
+/// The function an `impl From` lowers to. A copied impl's name starts with its own module, as a
+/// copied function's does, so a diagnostic in its body goes back to that module's file (#3799).
+fn from_fn_name(it: &j::Item, i: &j::Impl, cx: &Cx) -> String {
     let text = |t: &j::Type| match t {
         j::Type::Named { path, .. } => path.join("_"),
         _ => "t".into(),
     };
-    format!("{}__from_{}", text(&i.for_ty), text(&i.args[0]))
+    let name = format!("{}__from_{}", text(&i.for_ty), text(&i.args[0]));
+    let module = if it.span.is_pulled() {
+        cx.module_of(&package::impl_key(i))
+    } else {
+        String::new()
+    };
+    if module.is_empty() {
+        name
+    } else {
+        format!("{module}.{name}")
+    }
 }
 
 /// `impl Index[K] for T` with its one subscript `at` (4.4, R457).
@@ -2650,7 +2662,7 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
         }
         j::ItemKind::Impl(i) if is_index_impl(i) || reported_std_impl(g, i) => return Ok(None),
         j::ItemKind::Impl(i) if let Some((_, f)) = from_impl(i) => {
-            let name = from_fn_name(i);
+            let name = from_fn_name(it, i, cx);
             let f = j::FuncDef {
                 unsafe_at: None,
                 name: name.clone(),
