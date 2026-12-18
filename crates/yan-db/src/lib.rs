@@ -1206,6 +1206,29 @@ fn package_manifest(packages: &[Package], path: &Path) -> Option<yan_elab::Manif
     Some(manifest)
 }
 
+/// Whether the module that holds the copied item `x` is in, `x` put back on its file, stopped with
+/// an error in that item: its own report is then the one diagnostic of the cause, and the copy's
+/// is not reported again from the root (RFC 0187 D2, #3858).
+fn home_reports(db: &dyn Db, x: &Diagnostic, files: &[(String, PathBuf)]) -> bool {
+    let Some((module, f)) = files
+        .iter()
+        .filter(|(m, _)| {
+            x.item
+                .strip_prefix(m.as_str())
+                .is_some_and(|r| r.starts_with('.'))
+        })
+        .max_by_key(|(m, _)| m.len())
+    else {
+        return false;
+    };
+    let item = &x.item[module.len() + 1..];
+    let Some(&home) = FileIndex::get(db).by_path(db).get(f) else {
+        return false;
+    };
+    matches!(load(db, home), Ok(Loaded::Stopped(errs))
+        if errs.iter().any(|e| e.severity == Severity::Error && e.item == item))
+}
+
 /// A diagnostic of an item copied from a module this one names, put back on that module's file and
 /// lines. The item is named `<this module>.<module>.<item>`; a module that cannot be found keeps the
 /// diagnostic here, at line 1, saying so.
@@ -1270,11 +1293,15 @@ pub fn diagnostics(db: &dyn Db, file: SourceFile) -> Result<Vec<Diagnostic>, Str
             let files = module_files(db, file);
             let release = Settings::get(db).release(db);
             let checked = yan_check::check_after(&path, file.text(db), &m, release, &d);
-            d.extend(checked.into_iter().map(|x| {
+            for x in checked {
+                let pulled = x.span.is_pulled();
                 let mut x = unlink_pulled(x, &module, &files);
+                if pulled && home_reports(db, &x, &files) {
+                    continue;
+                }
                 place_labels(&mut x, &files);
-                x
-            }));
+                d.push(x);
+            }
             // One cause, one diagnostic: an unconsumed `@linear` binding is E412, not also W812.
             let unconsumed: Vec<_> = d
                 .iter()
