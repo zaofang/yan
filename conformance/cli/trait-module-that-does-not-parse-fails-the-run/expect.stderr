@@ -1,3 +1,2 @@
-E200 src/main.yn:2:16 main: `shapes.R(w: 5).size()` no function `size` takes a `shapes.R` first
 E102 src/traits.yn:6:23 `= (self.w * 2` unclosed bracket
 E100 src/traits.yn:6:34 `end of line` unexpected token; expected `)`

@@ -66,6 +66,10 @@ pub struct Diagnostic {
     /// Nested notes (R290), such as the habit behind the diagnostic (R662).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<Child>,
+    /// A follow-on error the driver stops on and does not report: its cause may be in a module
+    /// the link could not read, whose own errors the build reports (#3862). Not part of the record.
+    #[serde(skip)]
+    pub follow_on: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -131,6 +135,7 @@ impl Diagnostic {
             quote: quote.to_owned(),
             labels: Vec::new(),
             children: Vec::new(),
+            follow_on: false,
         }
     }
 

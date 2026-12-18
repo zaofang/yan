@@ -164,8 +164,8 @@ const TRAITS_STOPPED: [(&str, &str); 3] = [
 
 #[test]
 fn check_reports_a_trait_module_that_does_not_parse_though_nothing_names_it() {
-    // The search for the impls of `shapes.R` cannot read `traits`: its errors are reported
-    // beside the method `main` then misses (#2785).
+    // The search for the impls of `shapes.R` cannot read `traits`: its errors are reported, and
+    // the method `main` then misses is not, since `traits` may hold it (#2785, #3862).
     let (out, text) = package("check", &TRAITS_STOPPED);
     assert!(!out.status.success(), "{text}");
     let errors = errors_in(&text, &["src/main.yag", "src/traits.yag"]);
@@ -173,11 +173,13 @@ fn check_reports_a_trait_module_that_does_not_parse_though_nothing_names_it() {
         errors.iter().any(|l| l.contains("src/traits.yag")),
         "{text}"
     );
+    assert!(errors.iter().all(|l| !l.contains("src/main.yag")), "{text}");
 }
 
 #[test]
-fn run_reports_a_trait_module_that_does_not_parse_beside_the_files_own_error() {
-    // `main` stops on the missing method, and `run` still reports why it is missing (#2785).
+fn run_reports_a_trait_module_that_does_not_parse_and_no_miss_it_may_answer() {
+    // `main` stops on the missing method without reporting it, and `run` reports why it is
+    // missing (#2785, #3862).
     let (out, text) = package("run", &TRAITS_STOPPED);
     assert!(!out.status.success(), "{text}");
     let errors = errors_in(&text, &["src/main.yag", "src/traits.yag"]);
@@ -185,6 +187,7 @@ fn run_reports_a_trait_module_that_does_not_parse_beside_the_files_own_error() {
         errors.iter().any(|l| l.contains("src/traits.yag")),
         "{text}"
     );
+    assert!(errors.iter().all(|l| !l.contains("src/main.yag")), "{text}");
 }
 
 #[test]

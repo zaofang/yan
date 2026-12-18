@@ -1,6 +1,6 @@
 spec = "19.1, 10.2"
-rows = ["R1477"]
-note = "nothing names `traits`, which does not parse: the search for the impls of `shapes.R` cannot read it, so `run` reports its errors beside the method `main` misses, and nothing runs (RFC 0199 D2, D4, #2785)"
+rows = ["R1477", "R1480"]
+note = "nothing names `traits`, which does not parse: the search for the impls of `shapes.R` cannot read it, so `run` reports its errors and nothing runs; the method `main` misses may be in `traits`, so it is not reported (RFC 0199 D2, D4, RFC 0201 D1, #2785, #3862)"
 commands = [["run", "src/main.yn"]]
 exit = 1
 milestone = "M1"

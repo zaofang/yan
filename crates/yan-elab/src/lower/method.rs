@@ -606,6 +606,7 @@ impl Lower<'_, '_, '_> {
             } else {
                 let msg = yan_diag::message("E200.function_takes_first", &[("m", m), ("t", &ty)]);
                 self.err("E200", at, msg);
+                self.cx.miss_may_be_unread();
             }
             return Ok((Rhs::Proj(p), e(), None));
         };
@@ -667,6 +668,7 @@ impl Lower<'_, '_, '_> {
                 m,
                 names,
             );
+            self.cx.miss_may_be_unread();
             return Ok((Rhs::Proj(p), e(), None));
         };
         if m == "len"
