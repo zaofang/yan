@@ -123,9 +123,10 @@ theorem block_vsrcOk_of_strict : ∀ (b : Block) {later : List String} {jps : Li
       fun xu hxu => ?_⟩
     · simp only [Block.vlets, vnames_append, List.mem_append]; exact .inr hx
     have hu := (mem_vprod.1 ((vsum_le_stmt (p := p) s).1 hxu)).2
-    exact .inr ⟨vkeeps_of_keepsSrc ss (h.2 _ (vsrcs_vnames (vmade_srcs_stmt s hu))).1
-        (h.2 _ (vsrcs_vnames (vmade_srcs_stmt s hu))).2, .inr (hj _ (by
-          simp only [Block.vlets, vnames_append, List.mem_append]; exact .inl (vsrcs_vnames (vmade_srcs_stmt s hu))))⟩
+    have hk := hj _ (by
+      simp only [Block.vlets, vnames_append, List.mem_append]; exact .inl (vsrcs_vnames (vmade_srcs_stmt s hu)))
+    exact .inr ⟨⟨vkeeps_of_keepsSrc ss (h.2 _ (vsrcs_vnames (vmade_srcs_stmt s hu))).1
+        (h.2 _ (vsrcs_vnames (vmade_srcs_stmt s hu))).2, .inr hk⟩, jkeeps_of_jks hk ss⟩
 
 theorem arms_vsrcOk_of_strict : ∀ (a : Atom) (arms : List (Pat × Block)) {later : List String},
     Stmt.cleanArmsStrict p io a arms = true → Stmt.vsrcOkArms p later a arms = true

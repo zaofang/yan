@@ -17,6 +17,7 @@ the formal core study. It never ships and nothing in the Cargo workspace depends
 | `YanCore/Safety.lean` | T1, type safety: `t1` for the inductive semantics, `t1_fuel` for the interpreter at any fuel |
 | `YanCore/Ref.lean` | the reference semantics: `inout` arguments are pointers into the caller's frame and `sink` transfers; callee variables are renamed apart into one shared environment; a view is an entry of `St.views`, its source's location and a char range, read through the table |
 | `YanCore/RefViews.lean` | facts about the view table under each reference judgment: which steps add entries and which leave them alone |
+| `YanCore/NoJump.lean` | a run of a right-hand side, a contract or a call never ends with a `jump`, so neither does a `let`, an assignment, an `assert` or a statement of a right-hand side (`execStmt_noJump`) |
 | `YanCore/RefRet.lean` | the entry a `ret` hands back under each reference judgment: a body that ends with `ret` hands back the entry of a variable it returns, which holds the value (`rets_execBlock`) |
 | `YanCore/VKeep.lean` | lemmas on `Stmt.vkeep`, `Block.vkeeps` and `Block.vsrcOk` (in `Typing.lean`), which say how long a view's source is kept unwritten under `Module.clean` |
 | `YanCore/CleanStrict.lean` | `Module.clean_of_strict`: every module the earlier, stricter rule (`Module.cleanStrict`, in `Typing.lean`) passes passes `Module.clean` |
@@ -190,8 +191,11 @@ it, so the variables it reads are still to be read at every statement of its blo
 declaration runs nothing. At a `jump`, the body may write or move a source only after its last
 read of a parameter a view of it is passed to, and not at all where it reads the view as a free
 name or where the view, or a copy the body makes of it, is read after the run resumes past the
-statement that holds the `jump` (`Stmt.jumpsKeep`, #3134). T2's premise keeps the coarser rule
-that no join point of the block touches the source while the view is still to be read (#3846). The source of `let x = g(...)`, where `g`
+statement that holds the `jump` (`Stmt.jumpsKeep`, #3134). T2's premise checks the join points at each
+statement that may `jump` (`Block.jkeeps`): none may touch the source while a view the statement
+leaves is still to be read after it, by the bodies or after the run; a `let`, an assignment, an
+`assert` or a statement of a right-hand side never ends with a `jump` (`YanCore.NoJump`), and a
+join point's declaration runs nothing (`Stmt.declKeepsSrc`, #3846). The source of `let x = g(...)`, where `g`
 returns a view, is what the call passes at `g`'s `from` positions. `yancore check` reports a break
 as E402 (`Module.borrowOk`), and `drt.py cases` checks it on probes that write a source before
 and after its view's last use; `yan check` reports the same breaks on Yan Core text (#3044), and

@@ -1271,6 +1271,17 @@ end
 /-- A statement that leaves `y` as it is: it neither writes `y` (`Stmt.noWrite`) nor moves it. -/
 def Stmt.keepsSrc (y : String) (s : Stmt) : Bool := Stmt.noWrite y s && Stmt.noMove y s
 
+/-- `Stmt.keepsSrc`, where a join point's declaration keeps everything: its body runs at each
+`jump` to it (`Stmt.jumpsKeep`, `Block.jkeeps`). -/
+def Stmt.declKeepsSrc (y : String) : Stmt → Bool
+  | .jp _ _ _ => true
+  | s => Stmt.keepsSrc y s
+
+/-- Whether running the statement can end with a `jump` (`YanCore.execStmt_noJump`). -/
+def Stmt.mayJump : Stmt → Bool
+  | .let_ .. | .assign .. | .assert _ | .rhs _ | .jp .. => false
+  | _ => true
+
 /-- No join point writes or moves `y`. -/
 def jpsKeepSrc (y : String) (jps : List (String × (List String × Block))) : Bool :=
   jps.all fun j => j.2.1.all (· != y) && Block.noWrite y j.2.2 && Block.noMove y j.2.2
@@ -1288,7 +1299,18 @@ def Stmt.vleaf (p : Prog) (C : List String) (y : String) (s : Stmt) : Bool :=
     | .assign pl r => Rhs.noWrite y r && Rhs.noMove y r &&
         !(Stmt.vlets p (.assign pl r)).any fun (k, z) => k == y && z ∈ C
     | .assert r | .rhs r => Rhs.noWrite y r && Rhs.noMove y r
-    | s => Stmt.keepsSrc y s
+    | s => Stmt.declKeepsSrc y s
+
+/-- The join points `jps` keep `y` at each statement of `ss` that may `jump` (`Stmt.mayJump`) while a
+view of `C`, as it stands after that statement, is still to be read: by a later statement of `ss`,
+which runs when the join point body ends, by a join point body or by `later`. A view the statement
+does not leave behind is dead once the run jumps, so it asks nothing of the join points (#3846). -/
+def Block.jkeeps (p : Prog) (jps : List (String × (List String × Block))) (later C : List String) (y : String) :
+    Block → Bool
+  | [] => true
+  | s :: ss =>
+    (!Stmt.mayJump s || !(Block.names ss ++ jpsNames jps ++ later).any (· ∈ Stmt.vnext p C s) || jpsKeepSrc y jps) &&
+      Block.jkeeps p jps later (Stmt.vnext p C s) y ss
 
 mutual
 /-- `b` keeps `y` while a view of `C` (views of `y`, and the views made from them as `b` runs) is
@@ -1298,20 +1320,18 @@ through its entry, which points at `y` (4.5). Keeping `y` is neither writing nor
 keeps moves out as E402 does (#3128). A statement after which none is read may write `y`
 once its own reads are done (`Stmt.vleaf`); an `if` or `match` checks each branch the same way.
 A branch's join points run at each `jump` to them, so the names their bodies read are still to be
-read at every statement of the branch, and they keep `y` while the branch or `later` reads a view
-of `C`. -/
+read at every statement of the branch, and they keep `y` where the branch may jump while a view of
+`C` is still to be read (`Block.jkeeps`). -/
 def Block.vkeeps (p : Prog) (later C : List String) (y : String) : Block → Bool
   | [] => true
   | t :: ts => Stmt.vkeep p (Block.names ts ++ later) C y t && Block.vkeeps p later (Stmt.vnext p C t) y ts
 
 def Stmt.vkeep (p : Prog) (later C : List String) (y : String) : Stmt → Bool
   | .if_ _ t e =>
-    (Block.vkeeps p (jpsNames (blockJps t) ++ later) C y t &&
-      (!(Block.names t ++ later).any (· ∈ C) || jpsKeepSrc y (blockJps t))) &&
-    (Block.vkeeps p (jpsNames (blockJps e) ++ later) C y e &&
-      (!(Block.names e ++ later).any (· ∈ C) || jpsKeepSrc y (blockJps e)))
+    (Block.vkeeps p (jpsNames (blockJps t) ++ later) C y t && Block.jkeeps p (blockJps t) later C y t) &&
+    (Block.vkeeps p (jpsNames (blockJps e) ++ later) C y e && Block.jkeeps p (blockJps e) later C y e)
   | .match_ a arms => Stmt.vkeepArms p later C y a arms
-  | s => if later.any (· ∈ C ++ Stmt.vcar p C s) then Stmt.keepsSrc y s else Stmt.vleaf p C y s
+  | s => if later.any (· ∈ C ++ Stmt.vcar p C s) then Stmt.declKeepsSrc y s else Stmt.vleaf p C y s
 
 def Stmt.vkeepArms (p : Prog) (later C : List String) (y : String) (a : Atom) : List (Pat × Block) → Bool
   | [] => true
@@ -1324,14 +1344,13 @@ def Stmt.vkeepArms (p : Prog) (later C : List String) (y : String) (a : Atom) : 
             Stmt.keepsSrc y s else Stmt.vleaf p C y s) &&
             Block.vkeeps p (jpsNames (blockJps b) ++ later) (Stmt.vnext p C s) y b
         | none => Block.vkeeps p (jpsNames (blockJps b) ++ later) C y b) &&
-        (!(Block.names (p.armB a q b) ++ later).any (· ∈ C) || jpsKeepSrc y (blockJps b))) &&
+        Block.jkeeps p (blockJps b) later C y (p.armB a q b)) &&
       Stmt.vkeepArms p later C y a rest
 end
 
 /-- A block keeps `y` while a view of `C` is still to be read, its join points included. -/
 def Block.vkeepsB (p : Prog) (later C : List String) (y : String) (b : Block) : Bool :=
-  Block.vkeeps p (jpsNames (blockJps b) ++ later) C y b &&
-    (!(Block.names b ++ later).any (· ∈ C) || jpsKeepSrc y (blockJps b))
+  Block.vkeeps p (jpsNames (blockJps b) ++ later) C y b && Block.jkeeps p (blockJps b) later C y b
 
 mutual
 /-- The statement may go on to the next: it is no `break`, `continue`, `ret`, `fail`, `become`,
@@ -1499,7 +1518,8 @@ def Block.vsrcOk (p : Prog) (later : List String) (jps : List (String × (List S
     Stmt.vsrcOk p (Block.names ss ++ jpsNames jps ++ later) s && Block.vsrcOk p later jps ss &&
       (Stmt.vsum p s).made.all fun xu => xu.2 == xu.1 ||
         Block.vkeeps p (jpsNames jps ++ later) [xu.1] xu.2 ss &&
-          (!(Block.names ss ++ jpsNames jps ++ later).contains xu.1 || jpsKeepSrc xu.2 jps)
+          (!Stmt.mayJump s || !(Block.names ss ++ jpsNames jps ++ later).contains xu.1 || jpsKeepSrc xu.2 jps) &&
+          Block.jkeeps p jps later [xu.1] xu.2 ss
 
 /-- Each arm checks as a block. An arm binder (`Prog.armLet`) only carries the matched variable's
 borrow, so it asks nothing of that variable (#3134). -/
@@ -2244,12 +2264,6 @@ structure JpInfo where
 
 /-- The join points in scope, each with its `JpInfo`. -/
 abbrev JpBad := List (String × JpInfo)
-
-/-- `Stmt.keepsSrc`, where a join point's declaration keeps everything: its body runs at each
-`jump` to it (`Stmt.jumpsKeep`). -/
-def Stmt.declKeepsSrc (y : String) : Stmt → Bool
-  | .jp _ _ _ => true
-  | s => Stmt.keepsSrc y s
 
 mutual
 /-- `ss` keeps `y` while it is borrowed: no statement writes or moves `y` while a name of `C`
