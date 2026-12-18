@@ -1390,10 +1390,10 @@ end
 def Block.vsumB (p : Prog) (b : Block) : VSum :=
   if (jpsVlets p (blockJps b)).isEmpty then Block.vsum p b else VSum.prod (Block.vlets p b) (Block.vmade p b)
 
-/-- Where a run of text that ends normally or with a `jump` may leave the entries of the views it
-makes (#3854): `kill` holds views each such run re-points, so the entry they had before it is
-gone, and `copy` pairs a view with a variable whose entry, as the run found it, the run may copy to
-it. A `break`, `continue`, `ret` or error may end a run before it re-points a view, so only
+/-- Where a run of text that ends normally or with a `jump`, `break` or `continue` may leave the
+entries of the views it makes (#3854): `kill` holds views each such run re-points, so the entry
+they had before it is gone, and `copy` pairs a view with a variable whose entry, as the run found
+it, the run may copy to it. A `ret` or error may end a run before it re-points a view, so only
 `VSum` speaks of those ends. -/
 structure CSum where
   kill : List String
@@ -1415,6 +1415,10 @@ def seq (a b : CSum) : CSum :=
   ⟨(a.kill ++ b.kill).eraseDups,
     (a.copy.filter (·.1 ∉ b.kill) ++ b.copy.filter (·.2 ∉ a.kill) ++ vcomp b.copy a.copy).eraseDups⟩
 
+/-- One run of `a` or more in a row: each re-points what `a` does, and a view `a` copies to may
+end with an entry of any variable `a` copies from (`vprod`), which takes in every chain of copies. -/
+def star (a : CSum) : CSum := ⟨a.kill, vprod (vkeys a.copy) (vsrcs a.copy)⟩
+
 end CSum
 
 /-- The view an assignment surely re-points: a whole `StrView` variable given a view
@@ -1428,8 +1432,10 @@ mutual
 /-- As `Stmt.vsum`, for the runs that end normally or with a `jump` (`CSum`, #3854). A block runs
 its statements in order, so a view a later statement re-points keeps nothing an earlier one copied
 to it; a statement that may `jump` may end the block, or go on at a join point, which makes no
-views where this is used. An `if` re-points what both blocks do, a `match` what every arm does, and a
-`par` what its first branch does. -/
+views where this is used. An `if` re-points what both blocks do, a `match` what every arm does, a
+`par` what its first branch does, and a loop whose body may run again what its body does, as its
+runs end with a `break` or `jump` after runs of the body (`CSum.star`). A `break` or `continue` ends
+a block as a `jump` does. -/
 def Stmt.csum (p : Prog) : Stmt → CSum
   | .if_ _ t e =>
     (if (jpsVlets p (blockJps t)).isEmpty then Block.csum p t else CSum.any (VSum.prod (Block.vlets p t) (Block.vmade p t))).union
@@ -1437,6 +1443,9 @@ def Stmt.csum (p : Prog) : Stmt → CSum
   | .match_ a arms => Stmt.csumArms p a arms
   | .assign pl r => ⟨Stmt.kill p (.assign pl r), (Stmt.vsum p (.assign pl r)).copy⟩
   | .par bs => Stmt.csumPar p bs
+  | .loop l b =>
+    if (jpsVlets p (blockJps b)).isEmpty && !Block.once l b then (Block.csum p b).star
+    else CSum.any (Stmt.vsum p (.loop l b))
   | s => CSum.any (Stmt.vsum p s)
 
 def Block.csum (p : Prog) : Block → CSum
@@ -1469,15 +1478,15 @@ end
 def Block.csumB (p : Prog) (b : Block) : CSum :=
   if (jpsVlets p (blockJps b)).isEmpty then Block.csum p b else CSum.any (VSum.prod (Block.vlets p b) (Block.vmade p b))
 
-/-- An `if`, `match` or `par`: its blocks' runs go on to the next statement. -/
+/-- An `if`, `match`, `par` or loop: its blocks' runs go on to the next statement. -/
 def Stmt.branches : Stmt → Bool
-  | .if_ .. | .match_ .. | .par _ => true
+  | .if_ .. | .match_ .. | .par _ | .loop .. => true
   | _ => false
 
 /-- The views a statement makes, where one of them views one of `C`: a view made from a view of
 `C` points where that view points, so it carries the same borrow. An `if` or `match` passes on
 only the views its blocks may copy from one of `C` and not re-point after (`Stmt.csum`, #3854), and
-so does a `par`. -/
+so do a `par` and a loop. -/
 def Stmt.vcar (p : Prog) (C : List String) (s : Stmt) : List String :=
   if Stmt.branches s then ((Stmt.csum p s).copy.filter (·.2 ∈ C)).map Prod.fst
   else if (vsrcs (Stmt.vlets p s)).any (· ∈ C) then vkeys (Stmt.vlets p s) else []

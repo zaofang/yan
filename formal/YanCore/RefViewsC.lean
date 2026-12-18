@@ -14,16 +14,17 @@ open M
 
 variable {p : Prog} {st G G' G'' : St}
 
-/-- A run that ends normally or with a `jump`. -/
-def Cont (r : Res α) : Prop := ∀ e s, r = .err e s → ∃ k a, e = .jump k a
+/-- A run that ends normally or with a `jump`, `break` or `continue` (`Sig.esc`): a loop takes the
+last two (#3854). -/
+def Cont (r : Res α) : Prop := ∀ e s, r = .err e s → e.esc = true
 
 theorem cont_ok : Cont (.ok a s : Res α) := fun _ _ h => by cases h
 
-theorem cont_jump : Cont (.err (.jump k a) s : Res α) := fun _ _ h => by cases h; exact ⟨_, _, rfl⟩
+theorem cont_jump : Cont (.err (.jump k a) s : Res α) := fun _ _ h => by cases h; rfl
 
 theorem Cont.noJump {r : Res α} (hc : Cont r) (hn : NoJump r) (he : r = .err e s) : False := by
-  obtain ⟨k, a, rfl⟩ := hc e s he
-  subst he; simp [NoJump, Res.jump?] at hn
+  have := hc e s he
+  subst he; simp [NoJump, Res.esc, this] at hn
 
 /-- Within the frame `G` runs in: an entry at a view it does not re-point is the one in `G`, or
 one `S` makes, or a copy `C` allows of an entry in `G` (#3854). -/
@@ -236,9 +237,13 @@ theorem cs_execSeq_ok (hs : s.isJp = false) (h1 : ExecStmt p st s (.ok () s1)) (
   · exact fun hp hc => ((ih1 hp cont_ok).seq (ih2 hp hc) seqCSum_le).mono seqSum_cons (seqC_cons hj)
   · exact seqC_ofR hj (.ok hs h1 h2)
 
-theorem cs_execSeq_err (_ : s.isJp = false) (_ : ExecStmt p st s (.err e s1)) (hn : ∀ k a, e ≠ .jump k a)
-    (_ : AStmtC p st s (.err e s1)) : ASeqC p jps st (s :: ss) (.err e s1) := fun _ hc => by
-  obtain ⟨k, a, rfl⟩ := hc e s1 rfl; exact (hn k a rfl).elim
+/-- A `break` or `continue` ends the block where its statement ends. -/
+theorem cs_execSeq_err (hs : s.isJp = false) (h1 : ExecStmt p st s (.err e s1)) (hn : ∀ k a, e ≠ .jump k a)
+    (ih1 : AStmtC p st s (.err e s1)) : ASeqC p jps st (s :: ss) (.err e s1) := by
+  by_cases hj : (jpsVlets p jps).isEmpty = true
+  · exact fun hp hc => (ih1 hp hc).mono seqSum_head
+      (seqC_head hj (mayJumpR_of_jump h1 (by simp [NoJump, Res.esc, hc e s1 rfl])))
+  · exact seqC_ofR hj (.err hs h1 hn)
 
 theorem cs_execSeq_jumpOk (hs : s.isJp = false) (h1 : ExecStmt p st s (.err (.jump k args) s1))
     (h2 : RunJp p jps s1 k args (.ok () s2)) (h3 : ExecSeq p jps s2 ss r)
@@ -254,7 +259,7 @@ theorem cs_execSeq_jumpErr (hs : s.isJp = false) (h1 : ExecStmt p st s (.err (.j
     ASeqC p jps st (s :: ss) (.err e s2) := by
   by_cases hj : (jpsVlets p jps).isEmpty = true
   · exact fun hp _ => ((ih1 hp cont_jump).call_r (jp_call h2 hp hj)).mono seqSum_head
-      (seqC_head hj (mayJumpR_of_jump h1 (by simp [NoJump, Res.jump?])))
+      (seqC_head hj (mayJumpR_of_jump h1 (by simp [NoJump, Res.esc, Sig.esc])))
   · exact seqC_ofR hj (.jumpErr hs h1 h2)
 
 theorem cs_execStmt_let (h1 : EvalRhs p st r r1) (_ : True) :
@@ -347,6 +352,74 @@ theorem cs_execPar_ok (_ : ExecBlock p st b (.ok () s)) (_ : ExecPar p s bs r) (
     (CSum.le_union_r)
   exact VSum.prod_seq_le
 
+/-! ## Loops -/
+
+/-- A loop's body ran on, and ends as the loop's run does: normally, with a `continue` or a
+`break` of the loop, or with a signal the loop passes on. -/
+theorem loopStep_cont (h : loopStep l r1 = r') (hc : Cont r') : Cont r1 := by
+  subst h
+  cases r1 with
+  | ok => exact cont_ok
+  | err e s =>
+    intro e' s' he; cases he
+    cases e with
+    | brk l' => rfl
+    | cont l' => rfl
+    | _ => exact hc _ s rfl
+
+/-- The entries a run from `G` with some views dropped leaves are entries it may leave from `G`. -/
+theorem FStepC.undrop (h : FStepC S C (dropViews ks G) G') : FStepC S C G G' := by
+  refine ⟨h.1, fun hc k e hk he => ?_⟩
+  have hd : ∀ (k : String) (e : String × Nat × Nat), (dropViews ks G).views[k]? = some e → G.views[k]? = some e := by
+    intro k e he; simp only [dropViews, Ref.eraseAll_get] at he; split at he
+    · cases he
+    · exact he
+  rcases h.2 hc k e hk he with ⟨h1, h2⟩ | h' | ⟨k', hk', e', he', h4⟩
+  · exact .inl ⟨h1, hd _ _ h2⟩
+  · exact .inr (.inl h')
+  · exact .inr (.inr ⟨k', hk', e', hd _ _ he', h4⟩)
+
+/-- The runs of a loop whose body makes views under no join point: one run of the body or more,
+the views it binds dropped between them (#3854). -/
+def ALoopC (p : Prog) (G : St) (_l : String) (b : Block) (r : Res Unit) : Prop :=
+  (jpsVlets p (blockJps b)).isEmpty = true → Good p → Cont r →
+    FStepC (VSum.prod (Block.vlets p b) (Block.vmade p b)) (Block.csum p b).star G r.st
+
+theorem loop_body (hj : (jpsVlets p (blockJps b)).isEmpty = true) (h2 : loopStep l r1 = r')
+    (ih1 : ABlockC p G b r1) (hp : Good p) (hc : Cont r') :
+    FStepC (VSum.prod (Block.vlets p b) (Block.vmade p b)) (Block.csum p b) G r'.st := by
+  have h := ((ih1 hp (loopStep_cont h2 hc)).mono (vsumB_le b) (CSum.Le.refl _)).call_r
+    (VStep.of_vk (h2 ▸ loopStep_st l r1))
+  unfold Block.csumB at h; rwa [if_pos hj] at h
+
+theorem cs_loopIter_again (_ : ExecBlock p G b r1) (h2 : loopStep l r1 = .ok true s)
+    (_ : LoopIter p (dropViews (loopDrops p b) s) l b r) (ih1 : ABlockC p G b r1)
+    (ih2 : ALoopC p (dropViews (loopDrops p b) s) l b r) : ALoopC p G l b r := fun hj hp hc =>
+  (((loop_body hj h2 ih1 hp cont_ok).seq (ih2 hj hp hc).undrop
+    (CSum.star_copy ((csum_le_block b).trans (vsum_le_block b).2))).mono
+    (VSum.prod_seq_le.trans (VSum.prod_mono (List.append_subset.2 ⟨List.Subset.refl _, List.Subset.refl _⟩)
+      (List.append_subset.2 ⟨List.Subset.refl _, List.Subset.refl _⟩))) (CSum.seq_star _))
+
+theorem cs_loopIter_exit (_ : ExecBlock p G b r1) (h2 : loopStep l r1 = .ok false s)
+    (ih1 : ABlockC p G b r1) : ALoopC p G l b (.ok () s) := fun hj hp _ =>
+  (loop_body hj h2 ih1 hp cont_ok).mono (VSum.Le.refl _) (CSum.le_star _)
+
+theorem cs_loopIter_err (_ : ExecBlock p G b r1) (h2 : loopStep l r1 = .err e s)
+    (ih1 : ABlockC p G b r1) : ALoopC p G l b (.err e s) := fun hj hp hc =>
+  (loop_body hj h2 ih1 hp fun _ _ h => by cases h; exact hc e s rfl).mono (VSum.Le.refl _) (CSum.le_star _)
+
+/-- A loop whose body may run again, under no join point that makes views, is its body's runs one
+after another; any other loop is what any run of it may leave. -/
+theorem cs_execStmt_loop (h : LoopIter p G l b r) (ih : ALoopC p G l b r) : AStmtC p G (.loop l b) r := by
+  by_cases hk : ((jpsVlets p (blockJps b)).isEmpty && !Block.once l b) = true
+  · simp only [Bool.and_eq_true, Bool.not_eq_true'] at hk
+    intro hp hc
+    have hs : Stmt.vsum p (.loop l b) = VSum.prod (Block.vlets p b) (Block.vmade p b) := by
+      simp [Stmt.vsum, hk.2]
+    have hc' : Stmt.csum p (.loop l b) = (Block.csum p b).star := by simp [Stmt.csum, hk.1, hk.2]
+    rw [hs, hc']; exact ih hk.1 hp hc
+  · exact stmtC_ofR (.loop h) (by simp only [Stmt.csum]; rw [if_neg hk])
+
 theorem csum_noncomp (h : s.compound = false) : Stmt.csum p s = CSum.any (Stmt.vsum p s) := by
   cases s <;> first | rfl | cases h
 
@@ -362,7 +435,7 @@ theorem views_execStmtC (h : ExecStmt p st s r) : AStmtC p st s r :=
     (motive_7 := fun p jps G ss r _ => ASeqC p jps G ss r)
     (motive_8 := fun _ _ _ _ _ _ _ => True)
     (motive_9 := fun p G s r _ => AStmtC p G s r)
-    (motive_10 := fun _ _ _ _ _ _ => True)
+    (motive_10 := fun p G l b r _ => ALoopC p G l b r)
     (motive_11 := fun p G bs r _ => AParC p G bs r)
     (by intros; trivial) (by intros; trivial) (by intros; trivial) (by intros; trivial) (by intros; trivial)
     (by intros; trivial)
@@ -375,10 +448,10 @@ theorem views_execStmtC (h : ExecStmt p st s r) : AStmtC p st s r :=
     (by intros; trivial) (by intros; trivial) (by intros; trivial)
     cs_execStmt_let cs_execStmt_assign cs_execStmt_ifErr cs_execStmt_ifTrue cs_execStmt_ifFalse
     cs_execStmt_matchErr cs_execStmt_matchArm cs_execStmt_matchLet cs_execStmt_matchNone
-    (fun h _ => stmtC_ofR (.loop h) rfl) cs_execStmt_par
+    cs_execStmt_loop cs_execStmt_par
     (fun h _ => stmtC_ofR (.assert h) rfl) (fun h _ => stmtC_ofR (.rhs h) rfl)
     (fun hc hl => stmtC_ofR (.simple hc hl) (csum_noncomp hc))
-    (by intros; trivial) (by intros; trivial) (by intros; trivial)
+    cs_loopIter_again cs_loopIter_exit cs_loopIter_err
     cs_execPar_nil cs_execPar_err cs_execPar_ok
     h
 
