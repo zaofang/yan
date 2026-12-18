@@ -1476,9 +1476,10 @@ theorem csumB_armB_ren (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x)
 
 theorem csumArms_ren_cons (a : Atom) (q : Pat) (b : Block) (rest : List (Pat × Block)) :
     Stmt.csumArms p (Atom.ren p ρ a) (Stmt.renArms p ρ ((q, b) :: rest)) =
-      (Block.csumB p (p.armB (Atom.ren p ρ a) (Pat.ren p ρ q) (Block.ren p ρ b))).union
+      if rest.isEmpty then Block.csumB p (p.armB (Atom.ren p ρ a) (Pat.ren p ρ q) (Block.ren p ρ b))
+      else (Block.csumB p (p.armB (Atom.ren p ρ a) (Pat.ren p ρ q) (Block.ren p ρ b))).union
         (Stmt.csumArms p (Atom.ren p ρ a) (Stmt.renArms p ρ rest)) := by
-  simp only [Stmt.renArms]; exact csumArms_cons _ _ _ _
+  simp only [Stmt.renArms]; rw [csumArms_cons]; cases rest <;> rfl
 
 mutual
 /-- A renaming that keeps a statement's views apart renames what its runs that end normally or with
@@ -1532,12 +1533,14 @@ theorem csum_ren_arms (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x)
   | [], _ => CSum.Le.refl _
   | (q, b) :: rest, hs => by
     simp only [Stmt.vletsArms, vnames_append, List.mem_append] at hs
+    have hb := csumB_armB_ren hρ hI a q b (csum_ren_block hρ hI b fun z hz => hs z (.inl (.inr hz)))
+      (vsum_ren_block hρ hI b fun z hz => hs z (.inl (.inr hz))) fun z hz => by
+        rw [vlets_armB, vnames_append, List.mem_append] at hz
+        exact hs z (.inl hz)
     rw [csumArms_ren_cons, csumArms_cons]
-    refine cren_union (csumB_armB_ren hρ hI a q b (csum_ren_block hρ hI b fun z hz => hs z (.inl (.inr hz)))
-      (vsum_ren_block hρ hI b fun z hz => hs z (.inl (.inr hz))) fun z hz => ?_)
-      (csum_ren_arms hρ hI a rest fun z hz => hs z (.inr hz))
-    rw [vlets_armB, vnames_append, List.mem_append] at hz
-    exact hs z (.inl hz)
+    by_cases hr : rest.isEmpty = true <;> simp only [hr, ↓reduceIte, Bool.false_eq_true]
+    · exact hb
+    · exact cren_union hb (csum_ren_arms hρ hI a rest fun z hz => hs z (.inr hz))
 
 theorem csum_ren_par (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x)
     (hI : ∀ x y, p.nul x = false → p.nul y = false → rn p ρ x = rn p ρ y → x = y) :

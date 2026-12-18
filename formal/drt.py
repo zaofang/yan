@@ -1149,6 +1149,38 @@ if c { a = v
 y = "bye"
 show(cap io, let a)""",
     ),
+    # An `if` re-points what both blocks do, and a `match` what every arm does, so the copy before
+    # it is gone after it.
+    (
+        "if_every_branch_overwrites_carry",
+        False,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let v: StrView = std.text.view(let y)
+var a: StrView = std.text.view(let z)
+let c: bool = true
+if c { a = v
+       if c { a = std.text.view(let z) } else { a = std.text.view(let z) } } else { }
+y = "bye"
+show(cap io, let a)""",
+    ),
+    (
+        "match_every_arm_overwrites_carry",
+        False,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let v: StrView = std.text.view(let y)
+var a: StrView = std.text.view(let z)
+let o: Option[i64] = None
+let c: bool = true
+if c { a = v
+       match o {
+           Some { value: n } => { a = std.text.view(let z) }
+           None => { a = std.text.view(let z) }
+       } } else { }
+y = "bye"
+show(cap io, let a)""",
+    ),
     (
         "loop_body_overwrites_carry",
         False,
@@ -3733,7 +3765,10 @@ def model_strict_check(d: Path, yan: str, yancore: str) -> int:
 
 # Probes the Lean model still rejects where `yan` accepts, each with its pinned results. None now:
 # a read before a loop body rebinds a name reads the outer binding (RFC 0191 D1, R1462).
-MODEL_LAGS: dict[str, Allow] = {}
+MODEL_LAGS: dict[str, Allow] = {
+    name: Allow("#3900", Run(0, "zz\n", ""), Run(1, "", ""))
+    for name in ["if_every_branch_overwrites_carry", "match_every_arm_overwrites_carry"]
+}
 
 
 def probe(d: Path, name: str, body: str, fns: str = "") -> Path:
@@ -3892,6 +3927,8 @@ def clean_check(d: Path, yancore: str) -> int:
     copied entry for the premise (#3854)."""
     not_yet = {
         "loop_body_overwrites_carry",  # #3854
+        "if_every_branch_overwrites_carry",  # #3900
+        "match_every_arm_overwrites_carry",  # #3900
     }
     want = [
         (d / f"borrow_{name}.yir", 1 if name in not_yet else 0)

@@ -1448,11 +1448,12 @@ def Block.csum (p : Prog) : Block → CSum
 def Stmt.csumArms (p : Prog) (a : Atom) : List (Pat × Block) → CSum
   | [] => CSum.nil
   | (q, b) :: rest =>
-    (if (jpsVlets p (blockJps b)).isEmpty then
+    let c := if (jpsVlets p (blockJps b)).isEmpty then
       (match p.armLet a q with
         | some y => (CSum.any (VSum.prod (Stmt.vlets p (armStmt q y)) (Stmt.vmade p (armStmt q y)))).seq (Block.csum p b)
         | none => Block.csum p b)
-    else CSum.any (VSum.prod (Block.vlets p (p.armB a q b)) (Block.vmade p (p.armB a q b)))).union (Stmt.csumArms p a rest)
+    else CSum.any (VSum.prod (Block.vlets p (p.armB a q b)) (Block.vmade p (p.armB a q b)))
+    if rest.isEmpty then c else c.union (Stmt.csumArms p a rest)
 
 /-- `par` runs its branches in order: a run that goes on past a branch ended it normally, and one
 that ends in a branch ends it as that branch's run does. -/
