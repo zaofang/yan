@@ -1,6 +1,7 @@
 import YanCore.RefRet
 import YanCore.NoJump
 import YanCore.VKeep
+import YanCore.RefViewsC
 import YanCore.Safety
 
 /-! T2, no observable aliasing (formal core, phase 2).
@@ -403,25 +404,27 @@ theorem VKept.step {Ls : List (String × String)} (hq : VKept p ρ G Q) (hi : In
     VKept p ρ G' fun w y => Q w y ∨ (w ∈ vkeys Ls ∧ (y ∈ vsrcs Ls ∨ ∃ w' ∈ vsrcs Ls, Q w' y)) :=
   hq.stepM hi (Ms := vsrcs Ls) (by rw [← vsrcs_map]; exact hf) (fun _ h => h) hW
 
-/-- After a run that makes the views `Ls` in the order `S` (`VSum`): an entry that is new is at a
-view `w` of `Ls`, and either the run may make it at its source `y` (`(w, y) ∈ S.made`), or it points
-where the entry of a view `w'` pointed before the run, and the run may copy it (`(w, w') ∈ S.copy`,
-#3134). -/
-theorem VKept.stepR {Ls : List (String × String)} {Ms : List String} {S S' : VSum} (hq : VKept p ρ G Q)
-    (hi : Inv p L ρ G) (hf : FStepR (Ls.map (rn2 p ρ)) S' G G') (hS : S'.Le (S.map (rn2 p ρ)))
-    (hSl : S.Le (VSum.prod Ls Ms)) (hMs : ∀ z ∈ Ms, z ∈ vsrcs Ls) (hW : ∀ w ∈ vnames Ls, p.nul w = false) :
+/-- A renamed run copies only from views of the frame. -/
+theorem keyed_ren {Ls : List (String × String)} {Ms : List String} {S S' : VSum} (hi : Inv p L ρ G)
+    (hS : S'.Le (S.map (rn2 p ρ))) (hSl : S.Le (VSum.prod Ls Ms)) (hW : ∀ w ∈ vnames Ls, p.nul w = false) :
+    ∀ kk ∈ S'.copy, Keyed kk.2 G.next := fun kk hkk => by
+  obtain ⟨⟨a, b⟩, hab, rfl⟩ := List.mem_map.1 (hS.2 hkk)
+  have hbn := hW b (vsrcs_vnames (mem_vprod.1 (hSl.2 hab)).2)
+  show Keyed (rn p ρ b) G.next
+  rw [rn_of hbn]; exact hi.range b hbn
+
+/-- As `VKept.stepR`, from the views a run changes and the entries it leaves in its own frame. -/
+theorem VKept.stepR' {Ls : List (String × String)} {Ms : List String} {S S' : VSum} (hq : VKept p ρ G Q)
+    (hi : Inv p L ρ G) (hv : VStep (· ∈ vkeys (Ls.map (rn2 p ρ))) G G') (hn : VNewR G.next S' G G')
+    (hS : S'.Le (S.map (rn2 p ρ))) (hSl : S.Le (VSum.prod Ls Ms)) (hMs : ∀ z ∈ Ms, z ∈ vsrcs Ls)
+    (hW : ∀ w ∈ vnames Ls, p.nul w = false) :
     VKept p ρ G' fun w y => Q w y ∨ (w ∈ vkeys Ls ∧ ((w, y) ∈ S.made ∨ ∃ w', (w, w') ∈ S.copy ∧ Q w' y)) := by
-  have hc : ∀ kk ∈ S'.copy, Keyed kk.2 G.next := fun kk hkk => by
-    obtain ⟨⟨a, b⟩, hab, rfl⟩ := List.mem_map.1 (hS.2 hkk)
-    have hbn := hW b (vsrcs_vnames (mem_vprod.1 (hSl.2 hab)).2)
-    show Keyed (rn p ρ b) G.next
-    rw [rn_of hbn]; exact hi.range b hbn
   intro w y e hw hy he e1
   by_cases ee : G.views[ρ w]? = some e
   · exact .inl (hq w y e hw hy ee e1)
   · have hk : w ∈ vkeys Ls := by
       have hne : G'.views[ρ w]? ≠ G.views[ρ w]? := fun h' => ee (h' ▸ he)
-      rcases hf.1.2 _ hne with hS' | ⟨hS', -⟩
+      rcases hv.2 _ hne with hS' | ⟨hS', -⟩
       · rw [vkeys_map] at hS'
         obtain ⟨z, hz, ez⟩ := List.mem_map.1 hS'
         have hzn := hW z (vkeys_vnames hz)
@@ -429,7 +432,7 @@ theorem VKept.stepR {Ls : List (String × String)} {Ms : List String} {S S' : VS
         rwa [← hi.inj z w hzn hw ez]
       · exact (hS' (hi.range w hw)).elim
     refine .inr ⟨hk, ?_⟩
-    rcases hf.2 G.next (Nat.le_refl _) hc (ρ w) e (hi.range w hw) he with h' | h' | ⟨k', hk', e', he', he1⟩
+    rcases hn (ρ w) e (hi.range w hw) he with h' | h' | ⟨k', hk', e', he', he1⟩
     · exact (ee h').elim
     · obtain ⟨⟨a, b⟩, hab, eab⟩ := List.mem_map.1 (hS.1 h')
       simp only [rn2, Prod.mk.injEq] at eab
@@ -448,6 +451,16 @@ theorem VKept.stepR {Ls : List (String × String)} {Ms : List String} {S S' : VS
       rw [rn_of han, rn_of hbn] at eab
       obtain rfl := hi.inj a w han hw eab.1
       exact .inr ⟨b, hab, hq b y e' hbn hy (by rw [eab.2]; exact he') (he1.trans e1)⟩
+
+/-- After a run that makes the views `Ls` in the order `S` (`VSum`): an entry that is new is at a
+view `w` of `Ls`, and either the run may make it at its source `y` (`(w, y) ∈ S.made`), or it points
+where the entry of a view `w'` pointed before the run, and the run may copy it (`(w, w') ∈ S.copy`,
+#3134). -/
+theorem VKept.stepR {Ls : List (String × String)} {Ms : List String} {S S' : VSum} (hq : VKept p ρ G Q)
+    (hi : Inv p L ρ G) (hf : FStepR (Ls.map (rn2 p ρ)) S' G G') (hS : S'.Le (S.map (rn2 p ρ)))
+    (hSl : S.Le (VSum.prod Ls Ms)) (hMs : ∀ z ∈ Ms, z ∈ vsrcs Ls) (hW : ∀ w ∈ vnames Ls, p.nul w = false) :
+    VKept p ρ G' fun w y => Q w y ∨ (w ∈ vkeys Ls ∧ ((w, y) ∈ S.made ∨ ∃ w', (w, w') ∈ S.copy ∧ Q w' y)) :=
+  hq.stepR' hi hf.1 (hf.2 G.next (Nat.le_refl _) (keyed_ren hi hS hSl hW)) hS hSl hMs hW
 
 /-- After a call, which leaves the frame's views alone. -/
 theorem VKept.callM (hq : VKept p ρ G Q) (_ : Mono p ρ G G') (hi : Inv p L ρ G) (hv : VCall G G') : VKept p ρ G' Q :=
@@ -7364,7 +7377,7 @@ theorem vlets_assign_mem (hn : (k, k) ∉ Stmt.vlets p (.assign pl r)) (h : (k, 
 
 /-- After a statement, as `VKept.stmt`, where a view the statement re-points keeps no entry from
 before it. -/
-theorem VKept.stmtR {r : Res Unit} (hp : Good p) (hq : VKept p ρ G Q) (hi : Inv p L ρ G)
+theorem VKept.stmtR0 {r : Res Unit} (hp : Good p) (hq : VKept p ρ G Q) (hi : Inv p L ρ G)
     (hr : Ref.ExecStmt p G (Stmt.ren p ρ s) r) (hG : r.st = G') (hc : Stmt.clean p io s = true) :
     VKept p ρ G' fun w y => (Q w y ∧ w ∉ Stmt.rpk p s) ∨ (w ∈ vkeys (Stmt.vlets p s) ∧
       ((w, y) ∈ (Stmt.vsum p s).made ∨ ∃ w', (w, w') ∈ (Stmt.vsum p s).copy ∧ Q w' y)) := by
@@ -7425,6 +7438,28 @@ theorem VKept.stmtR {r : Res Unit} (hp : Good p) (hq : VKept p ρ G Q) (hi : Inv
     · exact .inl ⟨hQ, hk⟩
   · exact .inr hn
 
+/-- As `VKept.stmtR0`, for a run that ends normally or with a `jump`: an `if` or `match` copies only
+what such runs of it may (`Stmt.csum`, #3854). -/
+theorem VKept.stmtR {r : Res Unit} (hp : Good p) (hq : VKept p ρ G Q) (hi : Inv p L ρ G)
+    (hr : Ref.ExecStmt p G (Stmt.ren p ρ s) r) (hcr : Ref.Cont r) (hG : r.st = G') (hc : Stmt.clean p io s = true) :
+    VKept p ρ G' fun w y => (Q w y ∧ w ∉ Stmt.rpk p s) ∨ (w ∈ vkeys (Stmt.vlets p s) ∧
+      ((w, y) ∈ (Stmt.vsum p s).made ∨ ∃ w', (w, w') ∈ (Stmt.csum p s).copy ∧ Q w' y)) := by
+  cases hb : Stmt.branches s
+  · rw [csum_simple hb]; exact hq.stmtR0 hp hi hr hG hc
+  subst hG
+  have hW : ∀ w ∈ vnames (Stmt.vlets p s), p.nul w = false := fun w hw => (vlets_nonnul_stmt s hc w hw).1
+  have hI : ∀ x y, p.nul x = false → p.nul y = false → rn p ρ x = rn p ρ y → x = y := fun x y hx hy e =>
+    hi.inj x y hx hy (by rwa [rn_of hx, rn_of hy] at e)
+  have hv := vsum_ren_stmt hi.mvrn hI s hW
+  have hf := views_execStmtC hr hp hcr
+  have hk : Stmt.rpk p s = [] := by cases s <;> first | rfl | cases hb
+  refine (hq.stepR' (S := ⟨(Stmt.vsum p s).made, (Stmt.csum p s).copy⟩)
+    (S' := ⟨(Stmt.vsum p (Stmt.ren p ρ s)).made, (Stmt.csum p (Stmt.ren p ρ s)).copy⟩) hi
+    ((views_execStmtR hr hp).mono (vlets_ren_stmt hi.mvrn _) (VSum.Le.refl _)).1
+    (fun k e hk' he => (hf.2 (keyed_ren hi hv (vsum_le_stmt s) hW) k e hk' he).imp_left And.right)
+    ⟨hv.1, (csum_ren_stmt hi.mvrn hI s hW).2⟩ ⟨(vsum_le_stmt s).1, (csum_le_stmt s).trans (vsum_le_stmt s).2⟩
+    (vmade_srcs_stmt s) hW).imp fun _ _ _ h => h.imp_left fun h => ⟨h, by simp [hk]⟩
+
 /-- The check of a block, as its run of statements needs it. -/
 theorem QSeq.block (h : ∃ C, w ∈ C ∧ Block.vkeepsB p later C y b = true) : QSeq p (blockJps b) later b w y := by
   obtain ⟨C, hw, h⟩ := h
@@ -7470,20 +7505,24 @@ theorem QSeq.skip (hv : Stmt.vlets p s = []) (h : QSeq p jps later (s :: ss) w y
   h.skipR (rpk_nil hv)
 
 /-- A view in the group of a view a statement copies is in the group the statement leaves. -/
-theorem mem_vcar_copy (hk : w ∈ vkeys (Stmt.vlets p s)) (hw'' : (w, w') ∈ (Stmt.vsum p s).copy) (hwC : w' ∈ C) :
+theorem mem_vcar_copy (hk : w ∈ vkeys (Stmt.vlets p s)) (hw'' : (w, w') ∈ (Stmt.csum p s).copy) (hwC : w' ∈ C) :
     w ∈ Stmt.vcar p C s := by
-  have hw' : w' ∈ vsrcs (Stmt.vlets p s) := (mem_vprod.1 ((vsum_le_stmt s).2 hw'')).2
   unfold Stmt.vcar
-  rw [show (vsrcs (Stmt.vlets p s)).any (· ∈ C) = true from List.any_eq_true.2 ⟨w', hw', by simpa using hwC⟩,
-    if_pos rfl]
-  exact hk
+  cases hb : Stmt.branches s
+  · rw [csum_simple hb] at hw''
+    have hw' : w' ∈ vsrcs (Stmt.vlets p s) := (mem_vprod.1 ((vsum_le_stmt s).2 hw'')).2
+    rw [if_neg (by simp), show (vsrcs (Stmt.vlets p s)).any (· ∈ C) = true from List.any_eq_true.2 ⟨w', hw', by simpa using hwC⟩,
+      if_pos rfl]
+    exact hk
+  · rw [if_pos rfl]
+    exact List.mem_map.2 ⟨(w, w'), List.mem_filter.2 ⟨hw'', decide_eq_true hwC⟩, rfl⟩
 
 /-- Past a statement: a view that was there keeps its group, with the views the statement made from
 it; a view the statement made is checked by `Block.vsrcOk`, or joins the group of the view it was
 made from. -/
 theorem QSeq.tail (hsv : Block.vsrcOk p later jps (s :: ss) = true) (hne : w ≠ y)
     (h : (QSeq p jps later (s :: ss) w y ∧ w ∉ Stmt.rpk p s) ∨ (w ∈ vkeys (Stmt.vlets p s) ∧
-      ((w, y) ∈ (Stmt.vsum p s).made ∨ ∃ w', (w, w') ∈ (Stmt.vsum p s).copy ∧ QSeq p jps later (s :: ss) w' y))) :
+      ((w, y) ∈ (Stmt.vsum p s).made ∨ ∃ w', (w, w') ∈ (Stmt.csum p s).copy ∧ QSeq p jps later (s :: ss) w' y))) :
     QSeq p jps later ss w y := by
   rcases h with ⟨⟨C, hw, h, hj⟩, hr⟩ | ⟨hk, hy | ⟨w', hw'', C, hwC, h, hj⟩⟩
   · simp only [Block.vkeeps, Bool.and_eq_true] at h
@@ -7498,7 +7537,7 @@ theorem QSeq.tail (hsv : Block.vsrcOk p later jps (s :: ss) = true) (hne : w ≠
 be read, by the rest of the run once the join point body ends, by the bodies or by `later`. -/
 theorem QSeq.jumpKeep (hsv : Block.vsrcOk p later jps (s :: ss) = true) (hj : Stmt.mayJump s = true) (hne : w ≠ y)
     (h : (QSeq p jps later (s :: ss) w y ∧ w ∉ Stmt.rpk p s) ∨ (w ∈ vkeys (Stmt.vlets p s) ∧
-      ((w, y) ∈ (Stmt.vsum p s).made ∨ ∃ w', (w, w') ∈ (Stmt.vsum p s).copy ∧ QSeq p jps later (s :: ss) w' y)))
+      ((w, y) ∈ (Stmt.vsum p s).made ∨ ∃ w', (w, w') ∈ (Stmt.csum p s).copy ∧ QSeq p jps later (s :: ss) w' y)))
     (hw : w ∈ Block.names ss ++ jpsNames jps ++ later) : jpsKeepSrc y jps = true := by
   rcases h with ⟨⟨C, hwC, -, h⟩, hr⟩ | ⟨hk, hy | ⟨w', hw'', C, hwC, -, h⟩⟩
   · exact jkeeps_head h hj (mem_vnext_of hwC hr) hw
@@ -7586,7 +7625,7 @@ theorem sim_execSeq_ok (h1 : s.isJp = false) (_ : YanCore.ExecStmt p st s (.ok (
     hk.seqTail.stmt hp hm h.inv h2 rfl hc.1.1 fun w hw => by
       simp only [Bool.and_eq_true]; exact ⟨hc.2 w hw, hv w (vkeys_mono (vletsOut_head h1) hw)⟩
   obtain ⟨r', h3, hs, hb⟩ := ih2 ρ t io later hp hr hk1
-    ((hq.stmtR hp h.inv h2 rfl hc.1.1).impNe hr.inv fun _ _ _ hne h => QSeq.tail hsv hne h) hc.1.2
+    ((hq.stmtR hp h.inv h2 cont_ok rfl hc.1.1).impNe hr.inv fun _ _ _ hne h => QSeq.tail hsv hne h) hc.1.2
     (fun x hx => hv x (vkeys_mono vletsOut_tail hx)) hj (vsrcOk_tail hsv)
   exact ⟨r', by simp only [Block.ren]; exact .ok (by rw [isJp_ren]; exact h1) h2 h3, hs.mono hm,
     hb.mono Bec.seqTail⟩
@@ -7615,9 +7654,9 @@ theorem sim_execSeq_jumpOk (h1 : s.isJp = false) (hx : YanCore.ExecStmt p st s (
     hk.seqTail.stmt hp hm1 h.inv h2 rfl hc.1.1 fun w hw => by
       simp only [Bool.and_eq_true]; exact ⟨hc.2 w hw, hv w (vkeys_mono (vletsOut_head h1) hw)⟩
   have hq1 : VKept p ρ t1 (QSeq p jps later ss) :=
-    (hq.stmtR hp h.inv h2 rfl hc.1.1).impNe hr1.inv fun _ _ _ hne h => QSeq.tail hsv hne h
+    (hq.stmtR hp h.inv h2 cont_jump rfl hc.1.1).impNe hr1.inv fun _ _ _ hne h => QSeq.tail hsv hne h
   obtain ⟨r2, h3, hs2, -, hd⟩ := ih2 ρ t1 io (Block.names ss ++ later) hp (hr1.mono msub) hk1.seqJps
-    ((hq.stmtR hp h.inv h2 rfl hc.1.1).impNe hr1.inv fun _ _ _ hne h hw => QSeq.jumpKeep hsv (mayJump_of_exec hx) hne h (by
+    ((hq.stmtR hp h.inv h2 cont_jump rfl hc.1.1).impNe hr1.inv fun _ _ _ hne h hw => QSeq.jumpKeep hsv (mayJump_of_exec hx) hne h (by
       simp only [List.mem_append, or_assoc] at hw ⊢
       rcases hw with hw | hw | hw
       · exact .inr (.inl hw)
@@ -7641,7 +7680,7 @@ theorem sim_execSeq_jumpErr (h1 : s.isJp = false) (hx : YanCore.ExecStmt p st s 
     hk.seqTail.stmt hp hm1 h.inv h2 rfl hc.1.1 fun w hw => by
       simp only [Bool.and_eq_true]; exact ⟨hc.2 w hw, hv w (vkeys_mono (vletsOut_head h1) hw)⟩
   obtain ⟨r2, h3, hs2, hb, -⟩ := ih2 ρ t1 io later hp (hr1.mono msub) hk1.seqJps
-    ((hq.stmtR hp h.inv h2 rfl hc.1.1).impNe hr1.inv fun _ _ _ hne h hw => QSeq.jumpKeep hsv (mayJump_of_exec hx) hne h
+    ((hq.stmtR hp h.inv h2 cont_jump rfl hc.1.1).impNe hr1.inv fun _ _ _ hne h hw => QSeq.jumpKeep hsv (mayJump_of_exec hx) hne h
       (by simp only [List.mem_append, or_assoc] at hw ⊢; exact .inr hw)) hj
   cases r2 with
   | ok => exact hs2.1.elim

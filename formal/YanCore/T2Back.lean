@@ -583,7 +583,7 @@ theorem back_execSeq_ok (h1 : s.isJp = false) (h2r : ExecStmt p G s (.ok () G1))
     hk.seqTail.stmt hp hm h.inv h2r rfl hc.1.1 fun w hw => by
       simp only [Bool.and_eq_true]; exact ⟨hc.2 w hw, hv w (vkeys_mono (vletsOut_head ((isJp_ren s0).symm.trans h1)) hw)⟩
   obtain ⟨r0, h3, hs, hb⟩ := ih2 ρ t jps0 ss0 io later hj rfl hp hr hk1
-    ((hq.stmtR hp h.inv h2r rfl hc.1.1).impNe hr.inv fun _ _ _ hne h => QSeq.tail hsv hne h) hc.1.2
+    ((hq.stmtR hp h.inv h2r cont_ok rfl hc.1.1).impNe hr.inv fun _ _ _ hne h => QSeq.tail hsv hne h) hc.1.2
     (fun x hx => hv x (vkeys_mono vletsOut_tail hx)) hjo (vsrcOk_tail hsv)
   exact ⟨r0, .ok ((isJp_ren s0).symm.trans h1) h2 h3, hs.mono hm, hb.mono Bec.seqTail⟩
 
@@ -611,9 +611,9 @@ theorem back_execSeq_jumpOk (h1 : s.isJp = false) (h2r : ExecStmt p G s (.err (.
     hk.seqTail.stmt hp hm1 h.inv h2r rfl hc.1.1 fun w hw => by
       simp only [Bool.and_eq_true]; exact ⟨hc.2 w hw, hv w (vkeys_mono (vletsOut_head ((isJp_ren s0).symm.trans h1)) hw)⟩
   have hq1 : VKept p ρ G1 (QSeq p jps0 later ss0) :=
-    (hq.stmtR hp h.inv h2r rfl hc.1.1).impNe hr1.inv fun _ _ _ hne h => QSeq.tail hsv hne h
+    (hq.stmtR hp h.inv h2r cont_jump rfl hc.1.1).impNe hr1.inv fun _ _ _ hne h => QSeq.tail hsv hne h
   obtain ⟨r2, h3, hs2, -, hd⟩ := ih2 ρ t1 jps0 io (Block.names ss0 ++ later) rfl hp (hr1.mono msub) hk1.seqJps
-    ((hq.stmtR hp h.inv h2r rfl hc.1.1).impNe hr1.inv fun _ _ _ hne h hw => QSeq.jumpKeep hsv (mayJump_of_exec h2) hne h (by
+    ((hq.stmtR hp h.inv h2r cont_jump rfl hc.1.1).impNe hr1.inv fun _ _ _ hne h hw => QSeq.jumpKeep hsv (mayJump_of_exec h2) hne h (by
       simp only [List.mem_append, or_assoc] at hw ⊢
       rcases hw with hw | hw | hw
       · exact .inr (.inl hw)
@@ -638,7 +638,7 @@ theorem back_execSeq_jumpErr (h1 : s.isJp = false) (h2r : ExecStmt p G s (.err (
     hk.seqTail.stmt hp hm1 h.inv h2r rfl hc.1.1 fun w hw => by
       simp only [Bool.and_eq_true]; exact ⟨hc.2 w hw, hv w (vkeys_mono (vletsOut_head ((isJp_ren s0).symm.trans h1)) hw)⟩
   obtain ⟨r2, h3, hs2, hb, -⟩ := ih2 ρ t1 jps0 io later hj hp (hr1.mono msub) hk1.seqJps
-    ((hq.stmtR hp h.inv h2r rfl hc.1.1).impNe hr1.inv fun _ _ _ hne h hw => QSeq.jumpKeep hsv (mayJump_of_exec h2) hne h
+    ((hq.stmtR hp h.inv h2r cont_jump rfl hc.1.1).impNe hr1.inv fun _ _ _ hne h hw => QSeq.jumpKeep hsv (mayJump_of_exec h2) hne h
       (by simp only [List.mem_append, or_assoc] at hw ⊢; exact .inr hw)) hjo
   obtain ⟨e0, s2, rfl, -⟩ := hs2.errInv
   exact ⟨_, .jumpErr ((isJp_ren s0).symm.trans h1) h2 h3, (hs2.mono hm1).monoL msub, hb.mono Bec.seqJps⟩

@@ -1237,139 +1237,16 @@ def jpsNames (jps : List (String × (List String × Block))) : List String :=
 /-- The variables the `ensures` clauses of `f` name: what is read after its body. -/
 def Fn.ensNames (f : Fn) : List String := f.ensures.flatMap Rhs.names
 
-/-- The views a statement makes, where one of them views one of `C`: a view made from a view of
-`C` points where that view points, so it carries the same borrow. -/
-def Stmt.vcar (p : Prog) (C : List String) (s : Stmt) : List String :=
-  if (vsrcs (Stmt.vlets p s)).any (· ∈ C) then vkeys (Stmt.vlets p s) else []
-
-/-- The view an assignment re-points (`Ref.repoint`): its old entry is gone. -/
-def Stmt.rpk (p : Prog) : Stmt → List String
-  | .assign pl r => vkeys (Stmt.vlets p (.assign pl r))
-  | .let_ _ _ _ r | .assert r | .rhs r => vkeys (Rhs.copyPairs p r)
-  | _ => []
-
-/-- A group of views past a statement: a view it re-points leaves the group, and a view it makes
-from a view of the group joins it. -/
-def Stmt.vnext (p : Prog) (C : List String) (s : Stmt) : List String :=
-  C.filter (fun u => !(Stmt.rpk p s).contains u) ++ Stmt.vcar p C s
-
-/-- The variable an argument passes `sink`, which leaves the caller. -/
-def Arg.sinkVar? : Arg → Option String
-  | .val .sink (.var x) => some x
-  | _ => none
-
-def Rhs.noMove (x : String) : Rhs → Bool
-  | .call c | .prop c | .try_ c => !(c.args.filterMap Arg.sinkVar?).contains x
-  | .move pl => pl.root != x
-  | _ => true
-
-mutual
-/-- No statement moves `x` out: by `move`, or by passing it `sink`. -/
-def Stmt.noMove (x : String) : Stmt → Bool
-  | .let_ _ _ _ r | .assign _ r | .assert r | .rhs r => Rhs.noMove x r
-  | .if_ _ t e => Block.noMove x t && Block.noMove x e
-  | .match_ _ arms => Stmt.noMoveArms x arms
-  | .loop _ b | .jp _ _ b => Block.noMove x b
-  | .become c => Rhs.noMove x (.call c)
-  | .par bs => Stmt.noMoveBranches x bs
-  | _ => true
-
-def Block.noMove (x : String) : Block → Bool
-  | [] => true
-  | s :: ss => Stmt.noMove x s && Block.noMove x ss
-
-def Stmt.noMoveArms (x : String) : List (Pat × Block) → Bool
-  | [] => true
-  | (_, b) :: rest => Block.noMove x b && Stmt.noMoveArms x rest
-
-def Stmt.noMoveBranches (x : String) : List Block → Bool
-  | [] => true
-  | b :: bs => Block.noMove x b && Stmt.noMoveBranches x bs
-end
-
-/-- A statement that leaves `y` as it is: it neither writes `y` (`Stmt.noWrite`) nor moves it. -/
-def Stmt.keepsSrc (y : String) (s : Stmt) : Bool := Stmt.noWrite y s && Stmt.noMove y s
-
-/-- `Stmt.keepsSrc`, where a join point's declaration keeps everything: its body runs at each
-`jump` to it (`Stmt.jumpsKeep`, `Block.jkeeps`). -/
-def Stmt.declKeepsSrc (y : String) : Stmt → Bool
-  | .jp _ _ _ => true
-  | s => Stmt.keepsSrc y s
-
 /-- Whether running the statement can end with a `jump` (`YanCore.execStmt_noJump`). -/
 def Stmt.mayJump : Stmt → Bool
   | .let_ .. | .assign .. | .assert _ | .rhs _ | .jp .. => false
   | _ => true
 
-/-- No join point writes or moves `y`. -/
-def jpsKeepSrc (y : String) (jps : List (String × (List String × Block))) : Bool :=
-  jps.all fun j => j.2.1.all (· != y) && Block.noWrite y j.2.2 && Block.noMove y j.2.2
-
-/-- What a statement after which no view of `C` is read needs, to write or move `y`: a statement
-that names no view of `C` may do either; one that reads one moves nothing of `y` and may write it
-only once that read is done, by binding or assigning, and a `let` may not bind, nor an assignment
-re-point, `y` to a view made from a view of `C`, nor take apart a view of `C` into `y`
-(`Pat.unpackPairs`, #3806 item 2). A move ends `y` in 4.5, so a view of it read by the same call would dangle
-(#3128). -/
-def Stmt.vleaf (p : Prog) (C : List String) (y : String) (s : Stmt) : Bool :=
-  !(Stmt.names s).any (· ∈ C) || match s with
-    | .let_ _ pat ty r => Rhs.noWrite y r && Rhs.noMove y r &&
-        (!(Pat.names pat).contains y || !(Rhs.letSrcs p ty r).any (· ∈ C) && !(Pat.unpackPairs ty pat r).any (·.2 ∈ C))
-    | .assign pl r => Rhs.noWrite y r && Rhs.noMove y r &&
-        !(Stmt.vlets p (.assign pl r)).any fun (k, z) => k == y && z ∈ C
-    | .assert r | .rhs r => Rhs.noWrite y r && Rhs.noMove y r
-    | s => Stmt.declKeepsSrc y s
-
-/-- The join points `jps` keep `y` at each statement of `ss` that may `jump` (`Stmt.mayJump`) while a
-view of `C`, as it stands after that statement, is still to be read: by a later statement of `ss`,
-which runs when the join point body ends, by a join point body or by `later`. A view the statement
-does not leave behind is dead once the run jumps, so it asks nothing of the join points (#3846). -/
-def Block.jkeeps (p : Prog) (jps : List (String × (List String × Block))) (later C : List String) (y : String) :
-    Block → Bool
-  | [] => true
-  | s :: ss =>
-    (!Stmt.mayJump s || !(Block.names ss ++ jpsNames jps ++ later).any (· ∈ Stmt.vnext p C s) || jpsKeepSrc y jps) &&
-      Block.jkeeps p jps later (Stmt.vnext p C s) y ss
-
-mutual
-/-- `b` keeps `y` while a view of `C` (views of `y`, and the views made from them as `b` runs) is
-still to be read, by a later statement of `b` or by `later`: the reference semantics reads a view
-through its entry, which points at `y` (4.5). Keeping `y` is neither writing nor moving it
-(`Stmt.keepsSrc`): the reference semantics does not end `y` at a move, but 4.5 does, so the rule
-keeps moves out as E402 does (#3128). A statement after which none is read may write `y`
-once its own reads are done (`Stmt.vleaf`); an `if` or `match` checks each branch the same way.
-A branch's join points run at each `jump` to them, so the names their bodies read are still to be
-read at every statement of the branch, and they keep `y` where the branch may jump while a view of
-`C` is still to be read (`Block.jkeeps`). -/
-def Block.vkeeps (p : Prog) (later C : List String) (y : String) : Block → Bool
-  | [] => true
-  | t :: ts => Stmt.vkeep p (Block.names ts ++ later) C y t && Block.vkeeps p later (Stmt.vnext p C t) y ts
-
-def Stmt.vkeep (p : Prog) (later C : List String) (y : String) : Stmt → Bool
-  | .if_ _ t e =>
-    (Block.vkeeps p (jpsNames (blockJps t) ++ later) C y t && Block.jkeeps p (blockJps t) later C y t) &&
-    (Block.vkeeps p (jpsNames (blockJps e) ++ later) C y e && Block.jkeeps p (blockJps e) later C y e)
-  | .match_ a arms => Stmt.vkeepArms p later C y a arms
-  | s => if later.any (· ∈ C ++ Stmt.vcar p C s) then Stmt.declKeepsSrc y s else Stmt.vleaf p C y s
-
-def Stmt.vkeepArms (p : Prog) (later C : List String) (y : String) (a : Atom) : List (Pat × Block) → Bool
-  | [] => true
-  | (q, b) :: rest =>
-    (!(Pat.names q).contains y || !(Block.names b ++ later).any (· ∈ C)) &&
-      ((match p.armLet a q with
-        | some z =>
-          let s := armStmt q z
-          (if (Block.names b ++ (jpsNames (blockJps b) ++ later)).any (· ∈ C ++ Stmt.vcar p C s) then
-            Stmt.keepsSrc y s else Stmt.vleaf p C y s) &&
-            Block.vkeeps p (jpsNames (blockJps b) ++ later) (Stmt.vnext p C s) y b
-        | none => Block.vkeeps p (jpsNames (blockJps b) ++ later) C y b) &&
-        Block.jkeeps p (blockJps b) later C y (p.armB a q b)) &&
-      Stmt.vkeepArms p later C y a rest
-end
-
-/-- A block keeps `y` while a view of `C` is still to be read, its join points included. -/
-def Block.vkeepsB (p : Prog) (later C : List String) (y : String) (b : Block) : Bool :=
-  Block.vkeeps p (jpsNames (blockJps b) ++ later) C y b && Block.jkeeps p (blockJps b) later C y b
+/-- `Stmt.mayJump`, or a right-hand side with a call: `YanCore.Ref` has no proof yet that a call
+never ends with a `jump` (#3854). -/
+def Stmt.mayJumpR : Stmt → Bool
+  | .let_ _ _ _ r | .assign _ r | .assert r | .rhs r => r.calls
+  | s => Stmt.mayJump s
 
 mutual
 /-- The statement may go on to the next: it is no `break`, `continue`, `ret`, `fail`, `become`,
@@ -1512,6 +1389,211 @@ end
 /-- A block's run under its own join points: in order where they make no views. -/
 def Block.vsumB (p : Prog) (b : Block) : VSum :=
   if (jpsVlets p (blockJps b)).isEmpty then Block.vsum p b else VSum.prod (Block.vlets p b) (Block.vmade p b)
+
+/-- Where a run of text that ends normally or with a `jump` may leave the entries of the views it
+makes (#3854): `kill` holds views each such run re-points, so the entry they had before it is
+gone, and `copy` pairs a view with a variable whose entry, as the run found it, the run may copy to
+it. A `break`, `continue`, `ret` or error may end a run before it re-points a view, so only
+`VSum` speaks of those ends. -/
+structure CSum where
+  kill : List String
+  copy : List (String × String)
+
+namespace CSum
+
+def nil : CSum := ⟨[], []⟩
+
+/-- What `S` says of any end of a run, which surely re-points no view. -/
+def any (S : VSum) : CSum := ⟨[], S.copy⟩
+
+/-- One run or the other: each re-points a view the two re-point. -/
+def union (a b : CSum) : CSum := ⟨a.kill.filter (· ∈ b.kill), (a.copy ++ b.copy).eraseDups⟩
+
+/-- A run of `a` then one of `b`: a view `b` re-points keeps no entry `a` copied to it, and an
+entry `b` copies from a view `a` re-points is one `a` made or copied. -/
+def seq (a b : CSum) : CSum :=
+  ⟨(a.kill ++ b.kill).eraseDups,
+    (a.copy.filter (·.1 ∉ b.kill) ++ b.copy.filter (·.2 ∉ a.kill) ++ vcomp b.copy a.copy).eraseDups⟩
+
+end CSum
+
+/-- The view an assignment surely re-points: a whole `StrView` variable given a view
+(`Ref.repoint`), which on an error loses its entry. -/
+def Stmt.kill (p : Prog) : Stmt → List String
+  | .assign pl r =>
+    if (pl.path.isEmpty && p.mv pl.root && !(Rhs.letSrcs p (tyName "StrView") r).isEmpty) then [pl.root] else []
+  | _ => []
+
+mutual
+/-- As `Stmt.vsum`, for the runs that end normally or with a `jump` (`CSum`, #3854). A block runs
+its statements in order, so a view a later statement re-points keeps nothing an earlier one copied
+to it; a statement that may `jump` may end the block, or go on at a join point, which makes no
+views where this is used. An `if` re-points what both blocks do, and a `match` nothing. -/
+def Stmt.csum (p : Prog) : Stmt → CSum
+  | .if_ _ t e =>
+    (if (jpsVlets p (blockJps t)).isEmpty then Block.csum p t else CSum.any (VSum.prod (Block.vlets p t) (Block.vmade p t))).union
+      (if (jpsVlets p (blockJps e)).isEmpty then Block.csum p e else CSum.any (VSum.prod (Block.vlets p e) (Block.vmade p e)))
+  | .match_ a arms => Stmt.csumArms p a arms
+  | .assign pl r => ⟨Stmt.kill p (.assign pl r), (Stmt.vsum p (.assign pl r)).copy⟩
+  | s => CSum.any (Stmt.vsum p s)
+
+def Block.csum (p : Prog) : Block → CSum
+  | [] => CSum.nil
+  | s :: ss =>
+    if Stmt.mayJumpR s then (Stmt.csum p s).union ((Stmt.csum p s).seq (Block.csum p ss))
+    else (Stmt.csum p s).seq (Block.csum p ss)
+
+def Stmt.csumArms (p : Prog) (a : Atom) : List (Pat × Block) → CSum
+  | [] => CSum.nil
+  | (q, b) :: rest =>
+    (if (jpsVlets p (blockJps b)).isEmpty then
+      (match p.armLet a q with
+        | some y => (CSum.any (VSum.prod (Stmt.vlets p (armStmt q y)) (Stmt.vmade p (armStmt q y)))).seq (Block.csum p b)
+        | none => Block.csum p b)
+    else CSum.any (VSum.prod (Block.vlets p (p.armB a q b)) (Block.vmade p (p.armB a q b)))).union (Stmt.csumArms p a rest)
+end
+
+/-- A block's runs that end normally or with a `jump`, under its own join points. -/
+def Block.csumB (p : Prog) (b : Block) : CSum :=
+  if (jpsVlets p (blockJps b)).isEmpty then Block.csum p b else CSum.any (VSum.prod (Block.vlets p b) (Block.vmade p b))
+
+/-- An `if` or `match`: its blocks' runs go on to the next statement. -/
+def Stmt.branches : Stmt → Bool
+  | .if_ .. | .match_ .. => true
+  | _ => false
+
+/-- The views a statement makes, where one of them views one of `C`: a view made from a view of
+`C` points where that view points, so it carries the same borrow. An `if` or `match` passes on
+only the views its blocks may copy from one of `C` and not re-point after (`Stmt.csum`, #3854). -/
+def Stmt.vcar (p : Prog) (C : List String) (s : Stmt) : List String :=
+  if Stmt.branches s then ((Stmt.csum p s).copy.filter (·.2 ∈ C)).map Prod.fst
+  else if (vsrcs (Stmt.vlets p s)).any (· ∈ C) then vkeys (Stmt.vlets p s) else []
+
+/-- The view an assignment re-points (`Ref.repoint`): its old entry is gone. -/
+def Stmt.rpk (p : Prog) : Stmt → List String
+  | .assign pl r => vkeys (Stmt.vlets p (.assign pl r))
+  | .let_ _ _ _ r | .assert r | .rhs r => vkeys (Rhs.copyPairs p r)
+  | _ => []
+
+/-- A group of views past a statement: a view it re-points leaves the group, and a view it makes
+from a view of the group joins it. -/
+def Stmt.vnext (p : Prog) (C : List String) (s : Stmt) : List String :=
+  C.filter (fun u => !(Stmt.rpk p s).contains u) ++ Stmt.vcar p C s
+
+/-- The variable an argument passes `sink`, which leaves the caller. -/
+def Arg.sinkVar? : Arg → Option String
+  | .val .sink (.var x) => some x
+  | _ => none
+
+def Rhs.noMove (x : String) : Rhs → Bool
+  | .call c | .prop c | .try_ c => !(c.args.filterMap Arg.sinkVar?).contains x
+  | .move pl => pl.root != x
+  | _ => true
+
+mutual
+/-- No statement moves `x` out: by `move`, or by passing it `sink`. -/
+def Stmt.noMove (x : String) : Stmt → Bool
+  | .let_ _ _ _ r | .assign _ r | .assert r | .rhs r => Rhs.noMove x r
+  | .if_ _ t e => Block.noMove x t && Block.noMove x e
+  | .match_ _ arms => Stmt.noMoveArms x arms
+  | .loop _ b | .jp _ _ b => Block.noMove x b
+  | .become c => Rhs.noMove x (.call c)
+  | .par bs => Stmt.noMoveBranches x bs
+  | _ => true
+
+def Block.noMove (x : String) : Block → Bool
+  | [] => true
+  | s :: ss => Stmt.noMove x s && Block.noMove x ss
+
+def Stmt.noMoveArms (x : String) : List (Pat × Block) → Bool
+  | [] => true
+  | (_, b) :: rest => Block.noMove x b && Stmt.noMoveArms x rest
+
+def Stmt.noMoveBranches (x : String) : List Block → Bool
+  | [] => true
+  | b :: bs => Block.noMove x b && Stmt.noMoveBranches x bs
+end
+
+/-- A statement that leaves `y` as it is: it neither writes `y` (`Stmt.noWrite`) nor moves it. -/
+def Stmt.keepsSrc (y : String) (s : Stmt) : Bool := Stmt.noWrite y s && Stmt.noMove y s
+
+/-- `Stmt.keepsSrc`, where a join point's declaration keeps everything: its body runs at each
+`jump` to it (`Stmt.jumpsKeep`, `Block.jkeeps`). -/
+def Stmt.declKeepsSrc (y : String) : Stmt → Bool
+  | .jp _ _ _ => true
+  | s => Stmt.keepsSrc y s
+
+
+/-- No join point writes or moves `y`. -/
+def jpsKeepSrc (y : String) (jps : List (String × (List String × Block))) : Bool :=
+  jps.all fun j => j.2.1.all (· != y) && Block.noWrite y j.2.2 && Block.noMove y j.2.2
+
+/-- What a statement after which no view of `C` is read needs, to write or move `y`: a statement
+that names no view of `C` may do either; one that reads one moves nothing of `y` and may write it
+only once that read is done, by binding or assigning, and a `let` may not bind, nor an assignment
+re-point, `y` to a view made from a view of `C`, nor take apart a view of `C` into `y`
+(`Pat.unpackPairs`, #3806 item 2). A move ends `y` in 4.5, so a view of it read by the same call would dangle
+(#3128). -/
+def Stmt.vleaf (p : Prog) (C : List String) (y : String) (s : Stmt) : Bool :=
+  !(Stmt.names s).any (· ∈ C) || match s with
+    | .let_ _ pat ty r => Rhs.noWrite y r && Rhs.noMove y r &&
+        (!(Pat.names pat).contains y || !(Rhs.letSrcs p ty r).any (· ∈ C) && !(Pat.unpackPairs ty pat r).any (·.2 ∈ C))
+    | .assign pl r => Rhs.noWrite y r && Rhs.noMove y r &&
+        !(Stmt.vlets p (.assign pl r)).any fun (k, z) => k == y && z ∈ C
+    | .assert r | .rhs r => Rhs.noWrite y r && Rhs.noMove y r
+    | s => Stmt.declKeepsSrc y s
+
+/-- The join points `jps` keep `y` at each statement of `ss` that may `jump` (`Stmt.mayJump`) while a
+view of `C`, as it stands after that statement, is still to be read: by a later statement of `ss`,
+which runs when the join point body ends, by a join point body or by `later`. A view the statement
+does not leave behind is dead once the run jumps, so it asks nothing of the join points (#3846). -/
+def Block.jkeeps (p : Prog) (jps : List (String × (List String × Block))) (later C : List String) (y : String) :
+    Block → Bool
+  | [] => true
+  | s :: ss =>
+    (!Stmt.mayJump s || !(Block.names ss ++ jpsNames jps ++ later).any (· ∈ Stmt.vnext p C s) || jpsKeepSrc y jps) &&
+      Block.jkeeps p jps later (Stmt.vnext p C s) y ss
+
+mutual
+/-- `b` keeps `y` while a view of `C` (views of `y`, and the views made from them as `b` runs) is
+still to be read, by a later statement of `b` or by `later`: the reference semantics reads a view
+through its entry, which points at `y` (4.5). Keeping `y` is neither writing nor moving it
+(`Stmt.keepsSrc`): the reference semantics does not end `y` at a move, but 4.5 does, so the rule
+keeps moves out as E402 does (#3128). A statement after which none is read may write `y`
+once its own reads are done (`Stmt.vleaf`); an `if` or `match` checks each branch the same way.
+A branch's join points run at each `jump` to them, so the names their bodies read are still to be
+read at every statement of the branch, and they keep `y` where the branch may jump while a view of
+`C` is still to be read (`Block.jkeeps`). -/
+def Block.vkeeps (p : Prog) (later C : List String) (y : String) : Block → Bool
+  | [] => true
+  | t :: ts => Stmt.vkeep p (Block.names ts ++ later) C y t && Block.vkeeps p later (Stmt.vnext p C t) y ts
+
+def Stmt.vkeep (p : Prog) (later C : List String) (y : String) : Stmt → Bool
+  | .if_ _ t e =>
+    (Block.vkeeps p (jpsNames (blockJps t) ++ later) C y t && Block.jkeeps p (blockJps t) later C y t) &&
+    (Block.vkeeps p (jpsNames (blockJps e) ++ later) C y e && Block.jkeeps p (blockJps e) later C y e)
+  | .match_ a arms => Stmt.vkeepArms p later C y a arms
+  | s => if later.any (· ∈ C ++ Stmt.vcar p C s) then Stmt.declKeepsSrc y s else Stmt.vleaf p C y s
+
+def Stmt.vkeepArms (p : Prog) (later C : List String) (y : String) (a : Atom) : List (Pat × Block) → Bool
+  | [] => true
+  | (q, b) :: rest =>
+    (!(Pat.names q).contains y || !(Block.names b ++ later).any (· ∈ C)) &&
+      ((match p.armLet a q with
+        | some z =>
+          let s := armStmt q z
+          (if (Block.names b ++ (jpsNames (blockJps b) ++ later)).any (· ∈ C ++ Stmt.vcar p C s) then
+            Stmt.keepsSrc y s else Stmt.vleaf p C y s) &&
+            Block.vkeeps p (jpsNames (blockJps b) ++ later) (Stmt.vnext p C s) y b
+        | none => Block.vkeeps p (jpsNames (blockJps b) ++ later) C y b) &&
+        Block.jkeeps p (blockJps b) later C y (p.armB a q b)) &&
+      Stmt.vkeepArms p later C y a rest
+end
+
+/-- A block keeps `y` while a view of `C` is still to be read, its join points included. -/
+def Block.vkeepsB (p : Prog) (later C : List String) (y : String) (b : Block) : Bool :=
+  Block.vkeeps p (jpsNames (blockJps b) ++ later) C y b && Block.jkeeps p (blockJps b) later C y b
+
 
 mutual
 /-- Each view a statement makes in a branch keeps its source while it is still to be read. -/
