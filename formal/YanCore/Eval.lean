@@ -209,7 +209,7 @@ def strOp (name : String) (args : List Value) : M Value :=
 /-! ### Lists
 
 A `List[T]` is its items. The reader names each std function on lists with its element type,
-`std.list.new[T]`, and reads `std.list.append[T](inout xs, let v)` as `xs =
+`std.list.new[T]`, and reads `std.list.append[T](inout xs, sink v)` as `xs =
 std.list.append[T](let xs, let v)` and `let x: T = xs[i]` as `let x: T = std.list.at[T](let xs, let
 i)` (`Parse.lean`), so every function on lists takes its arguments by `let` and returns a value. -/
 

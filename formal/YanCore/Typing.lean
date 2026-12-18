@@ -28,7 +28,7 @@ Restrictions beyond 3.5, each a choice of this model:
 - a tuple type `Tuple(..)` has at least one item, is built from atoms and taken apart only by a
   tuple pattern: a place does not project an item.
 - a list's element type is a name; the reader takes `std.list.new`, `std.list.len`,
-  `std.list.append[T](inout xs, let v)` as a statement and an item read `let x: T = xs[i]`, each a
+  `std.list.append[T](inout xs, sink v)` as a statement and an item read `let x: T = xs[i]`, each a
   std function on lists that takes its arguments by `let` (`listFn`); `std.list.get` is not
   modelled.
 

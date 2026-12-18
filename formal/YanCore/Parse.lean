@@ -290,17 +290,17 @@ only as the statement `listAppend` reads, which no `let` receiver passes (E404).
 def srcCallTail (callee : String) : P Call := do
   let c ← callTail callee
   if c.callee.startsWith "std.list.append[" then
-    fail "not supported yet: `std.list.append` other than as `std.list.append[T](inout xs, let v)` statement"
+    fail "not supported yet: `std.list.append` other than as `std.list.append[T](inout xs, sink v)` statement"
   return c
 
-/-- `std.list.append[T](inout xs, let v)` as a statement, read as `xs = std.list.append[T](let xs,
+/-- `std.list.append[T](inout xs, sink v)` as a statement, read as `xs = std.list.append[T](let xs,
 let v)`: every std function on lists then takes its arguments by `let` (`listFn`). -/
 def listAppend : P Stmt := do
   let p ← path
   if p != "std.list.append" then fail "not an append"
   let c ← callTail p
   match c.args with
-  | [.val .inout (.var xs), .val .let_ a] =>
+  | [.val .inout (.var xs), .val .sink a] =>
     if (match a with | .var y => y == xs | _ => false) then fail "not supported yet: a list appended to itself"
     return .assign ⟨xs, []⟩ (.call { c with args := [.val .let_ (.var xs), .val .let_ a] })
   | _ => fail "not supported yet: `std.list.append` arguments"
@@ -633,7 +633,7 @@ def dArg (sc : Scope) : Arg → D Arg
 
 def dCall (sc : Scope) (c : Call) : D Call := do
   if c.callee.startsWith "std.list." && c.args.any (fun | .val .inout _ => true | _ => false) then
-    throw s!"`{c.callee}` other than as `std.list.append[T](inout xs, let v)` statement"
+    throw s!"`{c.callee}` other than as `std.list.append[T](inout xs, sink v)` statement"
   let args ← c.args.mapM (dArg sc)
   match sc.clos.lookup c.callee with
   | some (f, caps) => return { callee := f, args := caps.map (fun (k, x) => .val k (.var x)) ++ args }
