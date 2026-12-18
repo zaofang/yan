@@ -1941,12 +1941,6 @@ fn guard_escapes(
 }
 
 /// The forward origins: the state before each node.
-/// Whether type `t` holds a closure other than through a declared record or sum: the callee
-/// checks a declared holder it returns or stores (R1416), not a closure it is handed.
-fn bare_fn(t: &Type) -> bool {
-    views::shows(t, &|t| matches!(t, Type::Fn(_)))
-}
-
 /// Whether type `t` hands out values of the type parameter `p`: it is `p`, holds it, or is a
 /// closure that returns one. The types a closure takes are not what it holds.
 fn yields(t: &Type, p: &str) -> bool {
@@ -1967,10 +1961,11 @@ fn yields(t: &Type, p: &str) -> bool {
 
 /// Whether a parameter of type `p`, of a function with type parameters `tps`, passes what its
 /// argument holds into a value of type `to` while its own type does not show it (R1435): a
-/// closure reaches a value that can hold a closure or a view; a value of a type parameter
+/// closure or lazy iterator reaches a value that can hold a closure or a view (#3555); a value
+/// of a type parameter
 /// reaches one that can hold a closure, or whose type mentions a parameter it yields.
 fn passes_into(g: &Globals<'_>, tps: &HashSet<String>, p: &Type, to: &Type) -> bool {
-    bare_fn(p) && views::carries_view(g, to)
+    views::shows_fn(p) && views::carries_view(g, to)
         || own::mentions(p, tps) && views::holds_fn(g, to)
         || (tps.iter()).any(|n| yields(p, n) && own::mentions(to, &HashSet::from([n.clone()])))
 }

@@ -94,9 +94,16 @@ pub(super) fn is_container(n: &Named) -> bool {
 /// the result holds none, cannot be viewed into it. Closures held only through a declared record
 /// or sum reach the caller only through `from` (R1416, #3712).
 pub(super) fn passed_on(g: &Globals<'_>, ty: &Type, ret: &Type) -> bool {
-    let shown = |t: &Type| matches!(t, Type::Fn(_)) || yan_core::failing::is_iter(t);
     !holds_view(g, ty)
-        && (shows(ty, &shown) || !holds_view(g, ret) && !(holds_fn(g, ty) && holds_fn(g, ret)))
+        && (shows_fn(ty) || !holds_view(g, ret) && !(holds_fn(g, ty) && holds_fn(g, ret)))
+}
+
+/// Whether `t` shows a closure or a lazy iterator (`shows`): one held other than through a
+/// declared record or sum, whose sources its type does not name.
+pub(super) fn shows_fn(t: &Type) -> bool {
+    shows(t, &|t| {
+        matches!(t, Type::Fn(_)) || yan_core::failing::is_iter(t)
+    })
 }
 
 /// The names of a tuple's fields, as a projection spells them, for the tuples a field trail
