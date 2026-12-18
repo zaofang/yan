@@ -1221,7 +1221,9 @@ fn home_reports(db: &dyn Db, x: &Diagnostic, files: &[(String, PathBuf)]) -> boo
     else {
         return false;
     };
-    let item = &x.item[module.len() + 1..];
+    // The home module names its own types unqualified: a copied `From[Oops]` impl's function is
+    // `i64__from_conv.Oops` here and `i64__from_Oops` there (#3882).
+    let item = x.item[module.len() + 1..].replace(&format!("{module}."), "");
     let Some(&home) = FileIndex::get(db).by_path(db).get(f) else {
         return false;
     };
