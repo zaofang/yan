@@ -2093,10 +2093,17 @@ def Rhs.carried (p : Prog) : Rhs → List String
     | none => []
   | _ => []
 
+/-- A list of views, `List[StrView]` or `List[View[T]]`: a function stores in one passed `inout`
+nothing another parameter lends (R1433, #3833). -/
+def Ty.isViewList : Ty → Bool
+  | .named "List" [.named "StrView" []] | .named "List" [.named "std.View" [_]] => true
+  | _ => false
+
 /-- What a direct call of a function of the module carries to its `inout` arguments that may hold
 a view: the borrows of its other `let` and `inout` arguments that may hold one, and of the
 captures of each closure it passes on, which the callee may store there. It goes by the
-signature, as the caller sees the call (4.5, R1433, #3162, #3049, #3562). -/
+signature, as the caller sees the call (4.5, R1433, #3162, #3049, #3562). A list of views takes
+none of them, as the callee may store none there (#3833). -/
 def Rhs.inoutCarry (p : Prog) : Rhs → List (String × String)
   | .prop c | .try_ c | .call c =>
     if c.viaVar then [] else
@@ -2105,7 +2112,7 @@ def Rhs.inoutCarry (p : Prog) : Rhs → List (String × String)
       let qs := f.params.zip c.args
       qs.flatMap fun
         | (q, .val .inout (.var w)) =>
-          if q.ty.mayCarry then
+          if q.ty.mayCarry && !q.ty.isViewList then
             qs.flatMap fun
               | (q', .val c' (.var x)) =>
                 if (c' == .let_ || c' == .inout) && q'.ty.mayCarry && x != w then [(x, w)] else []

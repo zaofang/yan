@@ -21,8 +21,9 @@ The rules, each a check on syntax, reported as E414:
   one set of sources (RFC 0174 D6), so it follows these rules too (`Shapes.holdsView`);
 - an `inout` parameter that holds a view escapes the call: it is assigned only what borrows `let`
   or `inout` view parameters, which the caller sees the call carry there (`Rhs.inoutCarry`), never a local
-  or another parameter's own storage (R1433, #3716); a list of views is assigned no view another
-  parameter lends, which its caller does not see it keep (R1433, #3162).
+  or another parameter's own storage (R1433, #3716); a container (a list, a record or sum, a tuple)
+  is assigned nothing another parameter lends, which its caller does not see it keep (R1433,
+  #3162, #3833).
 
 The sources of a view are found once per function, by its bindings, without regard to their order
 (`Fn.viewSrcs`): a view parameter borrows itself, `std.text.view(let t)` borrows `t` when `t` is a
@@ -41,11 +42,6 @@ namespace YanCore
 /-- A shared view type: `StrView` or `View[T]`. -/
 def isViewTy : Ty → Bool
   | .named "StrView" [] | .named "std.View" [_] => true
-  | _ => false
-
-/-- A list type, `List[T]`. -/
-def isListTy : Ty → Bool
-  | .named "List" [_] => true
   | _ => false
 
 /-- `Ty.holdsView` read through the module's records and sums: a record holds a view when one of
@@ -282,13 +278,14 @@ def Fn.viewErrors : List String :=
     else []
   let e3 := if f.fails.any S.holds then ["fails with a view"] else []
   -- an `inout` parameter escapes the call: what is stored there may borrow only what the caller
-  -- lent as a view, which the caller sees the call carry there (R1433, #3162, #3716)
+  -- lent as a view, which the caller sees the call carry there, and a container (a list, a
+  -- record or sum, a tuple) takes nothing another parameter lends (R1433, #3162, #3716, #3833)
   let e4 := f.params.filterMap fun q =>
     if q.conv == .inout && S.holds q.ty &&
         ((srcs.lookup q.name).getD []).any (fun x =>
           x == localSrc || f.params.any fun q' => q'.name == x && q'.name != q.name &&
-            (!isViewTy q'.ty || isListTy q.ty))
-    then some s!"stores in `{q.name}`, which the caller reads, a view of a local or of another parameter's own storage, or a view another parameter lends in a list"
+            (!isViewTy q'.ty || !isViewTy q.ty))
+    then some s!"stores in `{q.name}`, which the caller reads, a view of a local or of another parameter's own storage, or a view another parameter lends in a container"
     else none
   e1 ++ e2 ++ e3 ++ e4
 
