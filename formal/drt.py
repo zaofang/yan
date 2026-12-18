@@ -1098,6 +1098,81 @@ jp k(let p: StrView) {
 }
 par { { a = v } { jump k(a) } }""",
     ),
+    # A whole reassignment ends what the block carried to the name (#3853); one of a name the
+    # block rebound first does not.
+    (
+        "if_branch_overwrites_shadowed_carry",
+        True,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let v: StrView = std.text.view(let y)
+var a: StrView = std.text.view(let z)
+let c: bool = true
+if c { a = v
+       var a: StrView = std.text.view(let z)
+       a = std.text.view(let z) } else { }
+y = "bye"
+show(cap io, let a)""",
+    ),
+    (
+        "if_branch_overwrites_carry",
+        False,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let v: StrView = std.text.view(let y)
+var a: StrView = std.text.view(let z)
+let c: bool = true
+if c { a = v
+       a = std.text.view(let z) } else { }
+y = "bye"
+show(cap io, let a)""",
+    ),
+    (
+        "loop_body_overwrites_carry",
+        False,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let v: StrView = std.text.view(let y)
+var a: StrView = std.text.view(let z)
+var i: i64 = 0
+loop 'l {
+    let c: bool = ge_i64(let i, let 1)
+    if c { break 'l }
+    a = v
+    a = std.text.view(let z)
+    i = add_checked_i64(let i, let 1)
+}
+y = "bye"
+show(cap io, let a)""",
+    ),
+    # A branch that overwrites a carried view hands on its last value, not the one it replaced.
+    (
+        "par_later_branch_reads_overwritten_carry",
+        False,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let v: StrView = std.text.view(let y)
+var a: StrView = std.text.view(let z)
+var b: StrView = std.text.view(let z)
+par { { a = v
+        a = std.text.view(let z) } { b = a } }
+y = "bye"
+show(cap io, let b)""",
+    ),
+    (
+        "par_later_branch_jumps_with_overwritten_carry",
+        False,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let v: StrView = std.text.view(let y)
+var a: StrView = std.text.view(let z)
+jp k(let p: StrView) {
+    y = "bye"
+    show(cap io, let p)
+}
+par { { a = v
+        a = std.text.view(let z) } { jump k(a) } }""",
+    ),
     (
         "arm_binder_shadows_carried_view",
         False,
@@ -3417,9 +3492,13 @@ def clean_check(d: Path, yancore: str) -> int:
     but the reference semantics reads it as one (`Pat.armTy`), so an arm that writes the source
     before reading such a binder does not meet the premise yet (#3844). A join point body that
     writes the source of a view passed to it after its last read of the parameter passes E402
-    (#3134) but does not meet the premise yet (#3846)."""
+    (#3134) but does not meet the premise yet (#3846). A view a block copies and then re-points
+    passes E402 (#3853) but keeps the copied entry for the premise (#3854)."""
     not_yet = {
         "tuple_match_non_view_binder_read_after_write",  # #3844
+        "if_branch_overwrites_carry",  # #3854
+        "loop_body_overwrites_carry",  # #3854
+        "par_later_branch_reads_overwritten_carry",  # #3854
     }
     want = [
         (d / f"borrow_{name}.yir", 1 if name in not_yet else 0)
