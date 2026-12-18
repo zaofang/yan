@@ -1,5 +1,17 @@
 use super::*;
 
+/// A dict element a place reads out by key and stores back when the statement ends.
+pub(super) struct DictPlace {
+    pub(super) map: Ty,
+    pub(super) root: String,
+    pub(super) root_span: Span,
+    pub(super) key: Atom,
+    /// The key's type and span when the store passes a copy of a non-copy local key, made at
+    /// the store so raise folds it into `d[k] = v` (R565).
+    pub(super) copy_key: Option<(Ty, Span)>,
+    pub(super) value: String,
+}
+
 impl Lower<'_, '_, '_> {
     pub(super) fn assign(
         &mut self,
@@ -921,7 +933,10 @@ impl Lower<'_, '_, '_> {
                 self.sites.insert(e.span, Site::Dict);
                 let (ka, kty) = self.atom(i, Some(&kt))?;
                 self.expect(&kty, &kt, i.span);
-                let ka = self.owned_key(i, ka, &kt, i.span);
+                let copy_key = (!kt.is_copy()
+                    && matches!(i.kind, j::ExprKind::Name(_))
+                    && matches!(ka, Atom::Name(..)))
+                .then(|| (kt.clone(), i.span));
                 let path = format!("std.{}.index", t.module().expect("a map"));
                 let root = Atom::Name(p.root.clone(), p.root_span);
                 let c = call(
@@ -937,6 +952,7 @@ impl Lower<'_, '_, '_> {
                     root: p.root,
                     root_span: p.root_span,
                     key: ka,
+                    copy_key,
                     value: v.clone(),
                 });
                 let place = Place {
@@ -979,8 +995,17 @@ impl Lower<'_, '_, '_> {
     /// A map key the map takes (`take key`, RFC 0200 D2): a store leaves a local key with the
     /// caller, so a non-copy one is passed as elaboration's copy, which raise removes (R565).
     pub(super) fn owned_key(&mut self, src: &j::Expr, k: Atom, t: &Ty, at: Span) -> Atom {
+        if !t.is_copy() && matches!(src.kind, j::ExprKind::Name(_)) {
+            self.copied_key(k, t, at)
+        } else {
+            k
+        }
+    }
+
+    /// Elaboration's copy of a local key `k`, which raise removes (R565).
+    fn copied_key(&mut self, k: Atom, t: &Ty, at: Span) -> Atom {
         match k {
-            Atom::Name(n, sp) if !t.is_copy() && matches!(src.kind, j::ExprKind::Name(_)) => {
+            Atom::Name(n, sp) => {
                 let place = Place {
                     root: n,
                     root_span: sp,
@@ -997,12 +1022,16 @@ impl Lower<'_, '_, '_> {
     pub(super) fn store_dict_places(&mut self, places: Vec<DictPlace>, at: Span) {
         for d in places.into_iter().rev() {
             let (kt, vt) = map_kv(&d.map).expect("a map");
+            let key = match d.copy_key {
+                Some((t, sp)) => self.copied_key(d.key, &t, sp),
+                None => d.key,
+            };
             let c = call(
                 &format!("std.{}.insert", d.map.module().expect("a map")),
                 vec![kt.targ(), vt.targ()],
                 vec![
                     Arg::Value(Conv::Inout, Atom::Name(d.root, d.root_span), at),
-                    Arg::Value(Conv::Sink, d.key, at),
+                    Arg::Value(Conv::Sink, key, at),
                     Arg::Value(Conv::Sink, Atom::Name(d.value, at), at),
                 ],
                 at,

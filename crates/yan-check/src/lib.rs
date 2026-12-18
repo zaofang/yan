@@ -2727,7 +2727,8 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
 
         let name = c.path.join(".");
-        if let Some(id) = yan_std::registry::id(&name) {
+        let local = c.path.len() == 1 && self.env.contains_key(&name);
+        if let Some(id) = yan_std::registry::id(&name).filter(|_| !local) {
             // The registry includes the receiver of a capability method, which Core may leave
             // out of the call's arguments.
             let receiver = yan_std::registry::entry(id).capability.is_some()
@@ -2803,7 +2804,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             }
         }
         self.once_initializer(c, &name);
-        if c.path.len() == 1 && self.env.contains_key(&name) {
+        if local {
             if self.task_depth > 0 {
                 self.closure_in_task(&name);
             }
@@ -3396,6 +3397,17 @@ mod selftest {
             .into_iter()
             .map(|d| (d.code, d.span.line, d.span.col))
             .collect()
+    }
+
+    #[test]
+    fn a_local_fn_named_like_an_intrinsic_keeps_its_own_conventions() {
+        let got = codes(
+            "fn f(let add_checked_i64: Fn(sink i64, sink i64) -> i64) -> i64 {
+    let r: i64 = add_checked_i64(sink 1, sink 2)
+    ret r
+}",
+        );
+        assert!(got.is_empty(), "{got:?}");
     }
 
     #[test]
