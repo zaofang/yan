@@ -257,12 +257,13 @@ impl<'a> Fold<'a> {
             K::Rhs(y::Rhs::Call(c))
                 if matches!(
                     c.path.join(".").as_str(),
-                    "std.dict.insert" | "std.collections.sorted_dict.insert" // `m[k] = v` passes the key by `let`; the method takes it by `sink`.
-                ) && let [
-                    y::Arg::Value(y::Conv::Inout, d, _),
-                    y::Arg::Value(y::Conv::Let, k, _),
-                    y::Arg::Value(_, v, _),
-                ] = c.args.as_slice() =>
+                    "std.dict.insert" | "std.collections.sorted_dict.insert"
+                ) && self.marks.spelling(c).is_none()
+                    && let [
+                        y::Arg::Value(y::Conv::Inout, d, _),
+                        y::Arg::Value(y::Conv::Sink, k, _),
+                        y::Arg::Value(_, v, _),
+                    ] = c.args.as_slice() =>
             {
                 let d = self.atom(d)?;
                 let k = self.atom(k)?;

@@ -6,7 +6,7 @@
   `yan view --as yir` of `conformance/yag/run/bindings/evaluation_order.yag`; Swift, whose
   `inout` parameters take only an argument marked `&` (The Swift Programming Language,
   "In-Out Parameters")
-- Rows: R1478 (D1); D2 deferred to #3826
+- Rows: R1478 (D1), RNEW (D2)
 
 ## Summary
 
@@ -54,8 +54,30 @@ and needs no new code.
 Whether a `let` argument may meet a `sink` parameter (the elaborator writes it for a trivially
 copyable value) and a `sink` argument a `let` parameter, and with what code otherwise.
 
-- Decision: deferred to #3826, which measures what the elaborator writes before a rule is set.
+Options: (a) require each value argument's convention to equal its parameter's, as the Lean
+model's `Arg.convOk` does; (b) allow a `let` argument to a `sink` parameter when the value's type
+is copyable, the Core copy left implicit.
+
+Measured on main 23750797 (#3826): every call that `yan check` saw across the conformance
+suite, difftest, the benches and tally, 64,496 calls. 330 paired `let` with `sink`, and each was
+fixable where it was written. 286 passed `sink` to a `let` parameter of a std actor, `Lazy` or
+`cluster.commit` function whose value the function keeps, so those parameters are now declared
+`take`. 44 passed `let` to a `sink` parameter: dict keys the elaborator wrote for a subscript
+store, `setdefault` and a dict comprehension, and hand-written `list.append(.., let v)` in two
+bench programs and one conformance case. Elaboration now sinks the key, copying a local one that
+is not copyable; raise removes that copy as elaboration's (R565), and a written `m.insert(k, v)`
+carries the `Method` mark, so a store and an insert still print as written.
+
+(b) needs a notion of copyability the Lean `Ty` lacks, and gives one call two Core forms, with
+and without the copy written. (a) needs no proof change, matches explicit IRs that treat a
+borrow passed for a by-value parameter as a type error (Rust MIR), and costs only the edits
+above.
+
+- Decision: (a), under standing acceptance (lead, 2026-11-30, #2437), 2026-12-18 (#3836).
+  Mismatches are ECONV.
+- Row: RNEW
 
 ## Spec changes
 
-- 4.1: a paragraph on argument conventions in Yan Core (R1478).
+- 4.1: a paragraph on argument conventions in Yan Core (R1478), and one on `let` and `sink`
+  arguments (RNEW).

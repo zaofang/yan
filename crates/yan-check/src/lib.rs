@@ -2732,14 +2732,21 @@ impl<'g, 'm> Cx<'g, 'm> {
             // out of the call's arguments.
             let receiver = yan_std::registry::entry(id).capability.is_some()
                 && !matches!(c.args.first(), Some(Arg::Cap(..)));
-            let params: Vec<_> = match yan_std::registry::param_inout(id) {
+            let params: Vec<_> = match yan_std::registry::param_modes(id) {
                 Some(ps) => ps
                     .into_iter()
                     .skip(usize::from(receiver))
-                    .map(|(n, inout)| Some((format!("parameter `{n}`"), inout)))
+                    .map(|(n, mode)| {
+                        let conv = match mode {
+                            yan_std::registry::Mode::Let => Conv::Let,
+                            yan_std::registry::Mode::Var => Conv::Inout,
+                            yan_std::registry::Mode::Take => Conv::Sink,
+                        };
+                        Some((format!("parameter `{n}`"), conv))
+                    })
                     .collect(),
                 None => (1..=c.args.len())
-                    .map(|k| Some((format!("parameter {k}"), false)))
+                    .map(|k| Some((format!("parameter {k}"), Conv::Let)))
                     .collect(),
             };
             self.conventions(c, params);
@@ -2805,9 +2812,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 Some(Type::Fn(ft)) => {
                     if c.args.len() == ft.params.len() {
                         let params = (ft.params.iter().enumerate())
-                            .map(|(k, (cv, _))| {
-                                Some((format!("parameter {}", k + 1), *cv == Conv::Inout))
-                            })
+                            .map(|(k, (cv, _))| Some((format!("parameter {}", k + 1), *cv)))
                             .collect();
                         self.conventions(c, params);
                     }
@@ -3007,9 +3012,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             }
             let params = (f.params.iter())
                 .map(|p| match p {
-                    Param::Value { conv, name, .. } => {
-                        Some((format!("parameter `{name}`"), *conv == Conv::Inout))
-                    }
+                    Param::Value { conv, name, .. } => Some((format!("parameter `{name}`"), *conv)),
                     Param::Cap { .. } => None,
                 })
                 .collect();
@@ -3038,26 +3041,37 @@ impl<'g, 'm> Cx<'g, 'm> {
         self.arity(c, f.params.len());
     }
 
-    /// E404 and E405 (R1478): a Core argument is passed `inout` exactly when its parameter is
-    /// `inout` (4.1). `params` lines up with the call's arguments; `None` is a capability
+    /// E404, E405 (R1478) and ECONV (RFC 0200 D2): a Core argument's convention is its
+    /// parameter's (4.1): E404 and E405 when one of them is `inout`, ECONV when one is `let` and
+    /// the other `sink`. `params` lines up with the call's arguments; `None` is a capability
     /// parameter, and a parameter past the last argument is one the call leaves to its default.
-    fn conventions(&mut self, c: &Call, params: Vec<Option<(String, bool)>>) {
+    fn conventions(&mut self, c: &Call, params: Vec<Option<(String, Conv)>>) {
         for (arg, param) in c.args.iter().zip(params) {
-            let Some((param, inout)) = param else {
+            let Some((param, want)) = param else {
                 continue;
             };
-            let (given, at) = match arg {
-                Arg::Value(conv, _, at) => (*conv == Conv::Inout, *at),
-                Arg::Place(_, at) => (true, *at),
+            let inout = want == Conv::Inout;
+            let (conv, at) = match arg {
+                Arg::Value(conv, _, at) => (*conv, *at),
+                Arg::Place(_, at) => (Conv::Inout, *at),
                 Arg::Cap(..) => continue,
             };
+            let given = conv == Conv::Inout;
             if given != inout {
                 let (code, key) = if inout {
                     ("E404", "E404.core")
                 } else {
                     ("E405", "E405.core")
                 };
-                self.err(code, at, yan_diag::message(key, &[("param", &param)]));
+                let conv = conv_text(want);
+                let args = [("param", param.as_str()), ("conv", conv)];
+                self.err(code, at, yan_diag::message(key, &args));
+            } else if conv != want {
+                let key = match want {
+                    Conv::Sink => "ECONV.core_sink",
+                    _ => "ECONV.core_let",
+                };
+                self.err("ECONV", at, yan_diag::message(key, &[("param", &param)]));
             }
         }
     }
@@ -3881,7 +3895,7 @@ fn caller(cap io: Rand) -> Unit {
     fn reinitializing_a_consumed_iterator_frees_nothing_its_adapter_holds() {
         let src = "fn f(let xs: View[i64]) -> i64 {
             var it: Iter[i64] = std.slices.iter[i64](let xs)
-            let next: Iter[i64] = std.iter.ops.take[i64](sink it, sink 1)
+            let next: Iter[i64] = std.iter.ops.take[i64](sink it, let 1)
             it = std.slices.iter[i64](let xs)
             let a: i64 = std.iter.ops.count[i64](let next)
             let b: i64 = std.iter.ops.count[i64](let it)
@@ -3905,7 +3919,7 @@ fn caller(cap io: Rand) -> Unit {
     let t: Str = \"hello\"
     var xs: List[StrView] = std.list.new[StrView]()
     let v: StrView = std.text.view(let t)
-    std.list.append[StrView](inout xs, let v)
+    std.list.append[StrView](inout xs, sink v)
     let u: StrView = std.list.get[StrView](let xs, let 0)
     let w: i64 = std.list.get[StrView](let xs, let 0)
     ret ()
@@ -3945,7 +3959,7 @@ fn main(cap io: Io) -> Unit {
     let t: Str = \"hello\"
     var xs: List[StrView] = std.list.new[StrView]()
     let v: StrView = std.text.view(let t)
-    std.list.append[StrView](inout xs, let v)
+    std.list.append[StrView](inout xs, sink v)
     let n: i64 = std.list.len[StrView](let xs)
     let o: Option[StrView] = std.list.get[StrView](let xs, let 0)
     let d: Map[Str, i64] = std.dict.new[Str, i64]()
@@ -3961,7 +3975,7 @@ fn main(cap io: Io) -> Unit {
         // before #3823.
         let src = "fn main(cap io: Io) -> Unit {
     var xs: List[i64] = std.list.new[i64]()
-    std.list.append[i64](inout xs, let 1)
+    std.list.append[i64](inout xs, sink 1)
     let u: Str = std.list.get(let xs, let 0)
     ret ()
 }";

@@ -411,6 +411,7 @@ impl Lower<'_, '_, '_> {
                 let (ka, kty) = self.atom(k, Some(&kt))?;
                 self.expect(&kty, &kt, k.span);
                 self.expect(&t, &vt, at);
+                let ka = self.owned_key(k, ka, &kt, k.span);
                 let v = self.tmp(&t, r, at);
                 let recv = match &held {
                     None => {
@@ -430,7 +431,7 @@ impl Lower<'_, '_, '_> {
                     vec![kt.targ(), vt.targ()],
                     vec![
                         Arg::Value(Conv::Inout, Atom::Name(recv.clone(), d.span), d.span),
-                        Arg::Value(Conv::Let, ka, k.span),
+                        Arg::Value(Conv::Sink, ka, k.span),
                         Arg::Value(Conv::Sink, v, at),
                     ],
                     target.span,
@@ -589,12 +590,13 @@ impl Lower<'_, '_, '_> {
         };
         let (ka, kty) = self.atom(k, Some(kt))?;
         self.expect(&kty, kt, k.span);
+        let ka = self.owned_key(k, ka, kt, k.span);
         let c = call(
             "std.dict.setdefault",
             vec![kt.targ(), vt.targ()],
             vec![
                 Arg::Value(Conv::Inout, Atom::Name(dn.clone(), d.span), d.span),
-                Arg::Value(Conv::Let, ka, k.span),
+                Arg::Value(Conv::Sink, ka, k.span),
                 Arg::Value(Conv::Sink, zero, at),
             ],
             at,
@@ -919,6 +921,7 @@ impl Lower<'_, '_, '_> {
                 self.sites.insert(e.span, Site::Dict);
                 let (ka, kty) = self.atom(i, Some(&kt))?;
                 self.expect(&kty, &kt, i.span);
+                let ka = self.owned_key(i, ka, &kt, i.span);
                 let path = format!("std.{}.index", t.module().expect("a map"));
                 let root = Atom::Name(p.root.clone(), p.root_span);
                 let c = call(
@@ -973,6 +976,23 @@ impl Lower<'_, '_, '_> {
         );
     }
 
+    /// A map key the map takes (`take key`, RFC 0200 D2): a store leaves a local key with the
+    /// caller, so a non-copy one is passed as elaboration's copy, which raise removes (R565).
+    pub(super) fn owned_key(&mut self, src: &j::Expr, k: Atom, t: &Ty, at: Span) -> Atom {
+        match k {
+            Atom::Name(n, sp) if !t.is_copy() && matches!(src.kind, j::ExprKind::Name(_)) => {
+                let place = Place {
+                    root: n,
+                    root_span: sp,
+                    projs: Vec::new(),
+                };
+                self.cx.origins.push((at, yan_surface::Inserted::Copy));
+                self.tmp(t, Rhs::Copy(place), at)
+            }
+            k => k,
+        }
+    }
+
     /// Stores the dict elements `place` copied out back into their dicts.
     pub(super) fn store_dict_places(&mut self, places: Vec<DictPlace>, at: Span) {
         for d in places.into_iter().rev() {
@@ -982,7 +1002,7 @@ impl Lower<'_, '_, '_> {
                 vec![kt.targ(), vt.targ()],
                 vec![
                     Arg::Value(Conv::Inout, Atom::Name(d.root, d.root_span), at),
-                    Arg::Value(Conv::Let, d.key, at),
+                    Arg::Value(Conv::Sink, d.key, at),
                     Arg::Value(Conv::Sink, Atom::Name(d.value, at), at),
                 ],
                 at,

@@ -9,7 +9,7 @@ fn main(cap io: Io) -> Unit {
     let t: Str = "hello"
     var xs: List[StrView] = std.list.new[StrView]()
     let v: StrView = std.text.view(let t)
-    std.list.append[StrView](inout xs, let v)
+    std.list.append[StrView](inout xs, sink v)
     let u: StrView = std.list.get[StrView](let xs, let 0)
     ret ()
 }

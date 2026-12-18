@@ -2,7 +2,7 @@
 
 @intrinsic
 @since("1.0")
-pub def Lazy[T](f: Callable[[], T]) -> Lazy[T]: ...
+pub def Lazy[T](take f: Callable[[], T]) -> Lazy[T]: ...
 
 @intrinsic
 @since("1.0")
