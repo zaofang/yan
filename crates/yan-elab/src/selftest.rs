@@ -2897,6 +2897,12 @@ fn a_wildcard_discards_a_value_on_purpose_in_both_surfaces() {
     let bare = "def half(x: int) -> int:\n    return x // 2\n\ndef f():\n    half(0)\n";
     let codes: Vec<String> = lower(bare).1.into_iter().map(|d| d.code).collect();
     assert_eq!(codes, ["E312"]);
+    // A discarded `?` is a discarded result too; the elaborator says so before the check does
+    // (#3824 item 3).
+    let tried = "def g() -> int fail str:\n    fail \"x\"\n\n\
+                 def f() -> int fail str:\n    g()?\n    return 0\n";
+    let codes: Vec<String> = lower(tried).1.into_iter().map(|d| d.code).collect();
+    assert_eq!(codes, ["E312"]);
 
     let yn = "noisy(x: int) -> int uses io =\n  io.print(\"noisy \\(x)\")\n  x * 2\n\n\
               main() uses io =\n  let _ = noisy(1)\n  let v = noisy(2)\n  let _ = v\n\
