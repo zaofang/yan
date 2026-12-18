@@ -73,7 +73,8 @@ pub enum Jit {
     Eager,
     /// Each one at its first call (debug `yan run`). Calls go through the debug jump table of
     /// 18.4: one code address per function, first that of a stub that compiles the function,
-    /// stores its address in the table and tail-calls it. Hot reload writes the same table.
+    /// stores its address in the table and tail-calls it. Hot reload writes the same table. A
+    /// function value is the stub's address, which never changes (#3790).
     Lazy,
 }
 
@@ -129,7 +130,8 @@ type Clif = Vec<(String, String)>;
 /// Owns the module; its address is baked into the stubs, so it is boxed.
 struct Lazy {
     state: RefCell<State<JITModule>>,
-    /// The jump table, read by the JIT code at its address. Empty for [`Jit::Eager`].
+    /// The jump table, read by the JIT code at its address: each function's current code, then
+    /// each function's stub, its value as an [`Operand::Func`]. Empty for [`Jit::Eager`].
     table: Box<[Cell<usize>]>,
     done: RefCell<Vec<bool>>,
 }
@@ -659,7 +661,7 @@ pub fn compile_with(p: &Program, jit: Jit) -> R<Compiled> {
             lines: Vec::new(),
             clif: None,
         }),
-        table: (0..if jit == Jit::Lazy { n } else { 0 })
+        table: (0..if jit == Jit::Lazy { 2 * n } else { 0 })
             .map(|_| Cell::new(0))
             .collect(),
         done: RefCell::new(vec![false; n]),
@@ -678,8 +680,10 @@ pub fn compile_with(p: &Program, jit: Jit) -> R<Compiled> {
                 let stubs = stubs(&mut st, &lazy, resolve)?;
                 st.define_c_entries(Some(lazy.table_addr()))?;
                 st.module.finalize_definitions().map_err(err)?;
-                for (slot, id) in lazy.table.iter().zip(&stubs) {
-                    slot.set(st.module.get_finalized_function(*id) as usize);
+                for (i, id) in stubs.iter().enumerate() {
+                    let stub = st.module.get_finalized_function(*id) as usize;
+                    lazy.table[i].set(stub);
+                    lazy.table[n + i].set(stub);
                 }
                 stubs[p.main as usize]
             }
@@ -814,12 +818,15 @@ fn declare_funcs<M: Module>(module: &mut M, p: &Program) -> R<Declared> {
     Ok((sigs, ids, c_entries))
 }
 
-/// One stub per function, with its signature: resolve the function, then tail-call it with
-/// the same arguments.
+/// One stub per function, with its signature: resolve the function unless its slot already
+/// holds other code, then tail-call that code with the same arguments. A function value is
+/// the stub, so a call through one made before the function compiled skips the resolve.
 fn stubs(st: &mut State<JITModule>, lazy: &Lazy, resolve: CFuncId) -> R<Vec<CFuncId>> {
     let me = std::ptr::from_ref(lazy) as i64;
+    let table = lazy.table_addr();
+    let n = st.sigs.len();
     let mut out = Vec::new();
-    for i in 0..st.sigs.len() {
+    for i in 0..n {
         let State {
             module,
             sigs,
@@ -837,12 +844,26 @@ fn stubs(st: &mut State<JITModule>, lazy: &Lazy, resolve: CFuncId) -> R<Vec<CFun
         b.switch_to_block(blk);
         b.seal_block(blk);
         let args = b.block_params(blk).to_vec();
+        let base = b.ins().iconst(types::I64, table);
+        let flags = MemFlagsData::trusted();
+        let slot = b.ins().load(types::I64, flags, base, 8 * i as i32);
+        let stub = b.ins().load(types::I64, flags, base, 8 * (n + i) as i32);
+        let cold = b.ins().icmp(IntCC::Equal, slot, stub);
+        let slow = b.create_block();
+        let call = b.create_block();
+        let code = b.append_block_param(call, types::I64);
+        b.ins().brif(cold, slow, &[], call, &[slot.into()]);
+        b.switch_to_block(slow);
+        b.seal_block(slow);
         let resolve = module.declare_func_in_func(resolve, b.func);
         let ptr = module.target_config().pointer_type();
         let me = b.ins().iconst(ptr, me);
         let idx = b.ins().iconst(types::I64, i as i64);
         let c = b.ins().call(resolve, &[me, idx]);
-        let code = b.inst_results(c)[0];
+        let resolved = b.inst_results(c)[0];
+        b.ins().jump(call, &[resolved.into()]);
+        b.switch_to_block(call);
+        b.seal_block(call);
         let sig = b.import_signature(sigs[i].clone());
         b.ins().return_call_indirect(sig, code, &args);
         b.finalize(module.target_config());
@@ -3561,7 +3582,7 @@ impl Gen<'_, '_> {
             },
             Operand::Func(f) => match &self.calls {
                 Calls::Direct(fs) => self.b.ins().func_addr(types::I64, fs[*f as usize]),
-                Calls::Table { table, .. } => self.slot(*table, *f),
+                Calls::Table { table, sigs } => self.slot(*table, sigs.len() as u32 + *f),
             },
             Operand::CFunc(f) => {
                 let entry = self.c_entries[*f as usize].expect("declared for each CFunc");
