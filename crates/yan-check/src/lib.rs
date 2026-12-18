@@ -2680,27 +2680,40 @@ impl<'g, 'm> Cx<'g, 'm> {
         if !n.starts_with('_')
             && let Some(Kind::Let | Kind::Param(Conv::Let)) = self.env.get(n).map(|b| b.kind)
         {
-            self.err(
-                "E403",
-                sp,
-                yan_diag::message("E403.mutable_2", &[("n", &n.to_string())]),
-            );
+            self.not_mutable(n, sp);
         }
     }
 
-    /// The calls of a function's contracts pass only mutable places inout (E403, #3812); the
-    /// parameters are all they can name.
+    fn not_mutable(&mut self, n: &Name, sp: Span) {
+        self.err(
+            "E403",
+            sp,
+            yan_diag::message("E403.mutable_2", &[("n", &n.to_string())]),
+        );
+    }
+
+    /// The calls of a function's contracts pass only mutable places inout (E403, #3812). They
+    /// name only the parameters, so a name starting with `_` is one, not a temporary, and
+    /// `out`, the result in `ensures` and no binding, is not mutable either (#3843).
     fn contracts(&mut self, contracts: &[Contract]) {
-        let exprs = contracts.iter().flat_map(|c| match c {
-            Contract::Requires(e) | Contract::Ensures(e) | Contract::Example(e, _) => vec![e],
-            Contract::Decreases(es) => es.iter().collect(),
-            Contract::Cost { steps, alloc } => steps.iter().chain(alloc).collect(),
-        });
-        for e in exprs {
-            if let Expr::Call(c) = e {
-                for a in &c.args {
-                    if let Arg::Value(Conv::Inout, Atom::Name(n, sp), _) = a {
-                        self.inout_mutable(n, *sp);
+        for c in contracts {
+            let exprs: Vec<&Expr> = match c {
+                Contract::Requires(e) | Contract::Ensures(e) | Contract::Example(e, _) => vec![e],
+                Contract::Decreases(es) => es.iter().collect(),
+                Contract::Cost { steps, alloc } => steps.iter().chain(alloc).collect(),
+            };
+            let result = matches!(c, Contract::Ensures(_));
+            for e in exprs {
+                let Expr::Call(call) = e else { continue };
+                for a in &call.args {
+                    let Arg::Value(Conv::Inout, Atom::Name(n, sp), _) = a else {
+                        continue;
+                    };
+                    let kind = self.env.get(n).map(|b| b.kind);
+                    if matches!(kind, Some(Kind::Let | Kind::Param(Conv::Let)))
+                        || (result && kind.is_none() && n == "out")
+                    {
+                        self.not_mutable(n, *sp);
                     }
                 }
             }
@@ -3831,6 +3844,14 @@ fn caller(cap io: Rand) -> Unit {
         let src = "fn bump(inout n: i64) -> bool {\n    ret true\n}\n\
                    fn f(let x: i64, inout y: i64) -> i64\n    requires bump(inout x)\n    ensures bump(inout y)\n{\n    ret x\n}\n";
         assert_eq!(codes(src), [("E403".into(), 6, 25)]);
+    }
+
+    #[test]
+    fn a_contract_passes_neither_an_underscore_parameter_nor_the_result_inout() {
+        // A parameter named `_x` is no temporary, and `out` is not mutable (#3843).
+        let src = "fn bump(inout n: i64) -> bool {\n    ret true\n}\n\
+                   fn f(let _x: i64) -> i64\n    requires bump(inout _x)\n    ensures bump(inout out)\n{\n    ret _x\n}\n";
+        assert_eq!(codes(src), [("E403".into(), 6, 25), ("E403".into(), 7, 24)]);
     }
 
     #[test]

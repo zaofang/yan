@@ -2876,6 +2876,85 @@ let f: Fn() -> i64 = fn [inout n]() -> i64 {
 }
 let m: i64 = f()""",
     ),
+    # A contract passes neither a parameter named `_x` nor the result `out` inout, and the
+    # model reads `example` and `decreases` expressions for E403 too (#3843).
+    (
+        "contract_requires_underscore_param_inout",
+        True,
+        """fn touch(inout n: i64) -> bool {
+    ret true
+}
+
+fn under(let _x: i64) -> i64
+    requires touch(inout _x)
+{
+    ret _x
+}
+""",
+        """let r: i64 = under(let 1)""",
+    ),
+    (
+        "contract_ensures_result_inout",
+        True,
+        """fn touch(inout n: i64) -> bool {
+    ret true
+}
+
+fn res(let x: i64) -> i64
+    ensures touch(inout out)
+{
+    ret x
+}
+""",
+        """let r: i64 = res(let 1)""",
+    ),
+    (
+        "contract_example_let_param_inout",
+        True,
+        """fn touch(inout n: i64) -> bool {
+    ret true
+}
+
+fn ex(let x: i64) -> i64
+    example touch(inout x)
+{
+    ret x
+}
+""",
+        """let r: i64 = ex(let 1)""",
+    ),
+    (
+        "contract_decreases_let_param_inout",
+        True,
+        """fn touch(inout n: i64) -> bool {
+    ret true
+}
+
+fn dec(let x: i64) -> i64
+    decreases touch(inout x)
+{
+    ret x
+}
+""",
+        """let r: i64 = dec(let 1)""",
+    ),
+    (
+        "contract_inout_param_inout",
+        False,
+        """fn touch(inout n: i64) -> bool {
+    ret true
+}
+
+fn ok(inout y: i64) -> i64
+    requires touch(inout y)
+    ensures touch(inout y)
+{
+    ret y
+}
+""",
+        """var v: i64 = 1
+let r: i64 = ok(inout v)""",
+    ),
 ]
 
 
