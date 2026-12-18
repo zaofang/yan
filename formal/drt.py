@@ -3394,7 +3394,6 @@ def clean_check(d: Path, yancore: str) -> int:
     (#3134) but does not meet the premise yet (#3846)."""
     not_yet = {
         "tuple_match_non_view_binder_read_after_write",  # #3844
-        "jump_arg_declared_before_jp_source_written_after_read",  # #3846
     }
     want = [
         (d / f"borrow_{name}.yir", 1 if name in not_yet else 0)

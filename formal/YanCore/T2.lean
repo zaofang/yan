@@ -1,4 +1,5 @@
 import YanCore.RefRet
+import YanCore.NoJump
 import YanCore.VKeep
 import YanCore.Safety
 
@@ -5107,11 +5108,11 @@ def MBlock (p : Prog) (st : St) (b : Block) (r : Res Unit) : Prop :=
     ∃ r', Ref.ExecBlock p G (Block.ren p ρ b) r' ∧ Sim p (· ∈ later) ρ G r r' ∧ BecOk p io (Bec (Block.noWrite · b)) r
 
 /-- What a run of `ss`, with join points `jps` and then `later` still to run, needs of a view `w`
-of `y`: the check from a group `C` of views that holds `w`, and the join points keep `y` while a
-view of `C` is still to be read. -/
+of `y`: the check from a group `C` of views that holds `w`, and the join points keep `y` where the
+run may jump while a view of `C` is still to be read (`Block.jkeeps`). -/
 def QSeq (p : Prog) (jps : List (String × (List String × Block))) (later : List String) (ss : List Stmt) :
     String → String → Prop := fun w y => ∃ C, w ∈ C ∧ Block.vkeeps p (jpsNames jps ++ later) C y ss = true ∧
-      ((∀ u ∈ C, u ∉ Block.names ss ++ jpsNames jps ++ later) ∨ jpsKeepSrc y jps = true)
+      Block.jkeeps p jps later C y ss = true
 
 def MSeq (p : Prog) (jps : List (String × (List String × Block))) (st : St) (ss : List Stmt)
     (r : Res Unit) : Prop :=
@@ -7427,14 +7428,8 @@ theorem VKept.stmtR {r : Res Unit} (hp : Good p) (hq : VKept p ρ G Q) (hi : Inv
 /-- The check of a block, as its run of statements needs it. -/
 theorem QSeq.block (h : ∃ C, w ∈ C ∧ Block.vkeepsB p later C y b = true) : QSeq p (blockJps b) later b w y := by
   obtain ⟨C, hw, h⟩ := h
-  simp only [Block.vkeepsB, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at h
-  refine ⟨C, hw, h.1, h.2.imp (fun h' u hu hm => ?_) id⟩
-  simp only [List.any_eq_false, decide_eq_true_eq] at h'
-  simp only [List.mem_append, or_assoc] at hm
-  rcases hm with hm | hm | hm
-  · exact h' u (List.mem_append_left _ hm) hu
-  · exact h' u (List.mem_append_left _ (jpsNames_block b hm)) hu
-  · exact h' u (List.mem_append_right _ hm) hu
+  simp only [Block.vkeepsB, Bool.and_eq_true] at h
+  exact ⟨C, hw, h.1, h.2⟩
 
 /-- The check of a statement, from the check of the run it starts. -/
 theorem QSeq.head (h : QSeq p jps later (s :: ss) w y) :
@@ -7443,19 +7438,17 @@ theorem QSeq.head (h : QSeq p jps later (s :: ss) w y) :
   simp only [Block.vkeeps, Bool.and_eq_true] at h
   exact ⟨C, hw, by rw [List.append_assoc]; exact h.1⟩
 
-/-- A group no later code reads stays so past a statement, with what the statement carries. -/
-theorem QSeq.stepJ (hj : (∀ u ∈ C, u ∉ Block.names (s :: ss) ++ jpsNames jps ++ later) ∨ jpsKeepSrc y jps = true) :
-    (∀ u ∈ Stmt.vnext p C s, u ∉ Block.names ss ++ jpsNames jps ++ later) ∨ jpsKeepSrc y jps = true := by
-  refine hj.imp (fun h' => ?_) id
-  have hsub := vnext_sub (p := p) (s := s) fun u hu hm =>
-    h' u hu (by simp only [Block.names, List.mem_append, or_assoc]; exact .inl hm)
-  intro u hu hm
-  refine h' u (hsub u hu) ?_
-  simp only [Block.names, List.mem_append, or_assoc] at hm ⊢
-  rcases hm with hm | hm | hm
-  · exact .inr (.inl hm)
-  · exact .inr (.inr (.inl hm))
-  · exact .inr (.inr (.inr hm))
+theorem jkeeps_tail (h : Block.jkeeps p jps later C y (s :: ss) = true) :
+    Block.jkeeps p jps later (Stmt.vnext p C s) y ss = true := by
+  simp only [Block.jkeeps, Bool.and_eq_true] at h; exact h.2
+
+/-- Where the statement may jump, the join points keep `y` while a view of the group it leaves is
+still to be read. -/
+theorem jkeeps_head (h : Block.jkeeps p jps later C y (s :: ss) = true) (hj : Stmt.mayJump s = true)
+    (hw : w ∈ Stmt.vnext p C s) (hn : w ∈ Block.names ss ++ jpsNames jps ++ later) : jpsKeepSrc y jps = true := by
+  simp only [Block.jkeeps, hj, Bool.not_true, Bool.false_or, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at h
+  refine h.1.resolve_left fun h' => ?_
+  rw [List.any_eq_true.2 ⟨w, hn, decide_eq_true hw⟩] at h'; cases h'
 
 /-- Past a statement that makes no views. -/
 theorem rpk_nil (h : Stmt.vlets p s = []) : Stmt.rpk p s = [] := by
@@ -7471,10 +7464,19 @@ theorem mem_vnext_of (hw : w ∈ C) (hr : w ∉ Stmt.rpk p s) : w ∈ Stmt.vnext
 theorem QSeq.skipR (hv : Stmt.rpk p s = []) (h : QSeq p jps later (s :: ss) w y) : QSeq p jps later ss w y := by
   obtain ⟨C, hw, h, hj⟩ := h
   simp only [Block.vkeeps, Bool.and_eq_true] at h
-  exact ⟨Stmt.vnext p C s, mem_vnext_of hw (by rw [hv]; simp), h.2, QSeq.stepJ hj⟩
+  exact ⟨Stmt.vnext p C s, mem_vnext_of hw (by rw [hv]; simp), h.2, jkeeps_tail hj⟩
 
 theorem QSeq.skip (hv : Stmt.vlets p s = []) (h : QSeq p jps later (s :: ss) w y) : QSeq p jps later ss w y :=
   h.skipR (rpk_nil hv)
+
+/-- A view in the group of a view a statement copies is in the group the statement leaves. -/
+theorem mem_vcar_copy (hk : w ∈ vkeys (Stmt.vlets p s)) (hw'' : (w, w') ∈ (Stmt.vsum p s).copy) (hwC : w' ∈ C) :
+    w ∈ Stmt.vcar p C s := by
+  have hw' : w' ∈ vsrcs (Stmt.vlets p s) := (mem_vprod.1 ((vsum_le_stmt s).2 hw'')).2
+  unfold Stmt.vcar
+  rw [show (vsrcs (Stmt.vlets p s)).any (· ∈ C) = true from List.any_eq_true.2 ⟨w', hw', by simpa using hwC⟩,
+    if_pos rfl]
+  exact hk
 
 /-- Past a statement: a view that was there keeps its group, with the views the statement made from
 it; a view the statement made is checked by `Block.vsrcOk`, or joins the group of the view it was
@@ -7485,30 +7487,28 @@ theorem QSeq.tail (hsv : Block.vsrcOk p later jps (s :: ss) = true) (hne : w ≠
     QSeq p jps later ss w y := by
   rcases h with ⟨⟨C, hw, h, hj⟩, hr⟩ | ⟨hk, hy | ⟨w', hw'', C, hwC, h, hj⟩⟩
   · simp only [Block.vkeeps, Bool.and_eq_true] at h
-    exact ⟨Stmt.vnext p C s, mem_vnext_of hw hr, h.2, QSeq.stepJ hj⟩
+    exact ⟨Stmt.vnext p C s, mem_vnext_of hw hr, h.2, jkeeps_tail hj⟩
   · simp only [Block.vsrcOk, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true', beq_iff_eq] at hsv
-    obtain ⟨h1, h2⟩ := (hsv.2 (w, y) hy).resolve_left fun h => hne h.symm
-    refine ⟨[w], List.mem_singleton_self _, h1, h2.imp (fun h' u hu hm => ?_) id⟩
-    simp only [List.mem_singleton] at hu; subst hu
-    rw [List.contains_iff_mem.2 hm] at h'; cases h'
-  · have hw' : w' ∈ vsrcs (Stmt.vlets p s) := (mem_vprod.1 ((vsum_le_stmt s).2 hw'')).2
-    simp only [Block.vkeeps, Bool.and_eq_true] at h
-    have hc : w ∈ Stmt.vcar p C s := by
-      unfold Stmt.vcar
-      rw [show (vsrcs (Stmt.vlets p s)).any (· ∈ C) = true from List.any_eq_true.2 ⟨w', hw', by simpa using hwC⟩,
-        if_pos rfl]
-      exact hk
-    refine ⟨Stmt.vnext p C s, List.mem_append_right _ hc, h.2, .inr ?_⟩
-    rcases hj with hj | hj
-    · exact (hj w' hwC (by
-        simp only [Block.names, List.mem_append, or_assoc]; exact .inl (vlets_names_stmt s w' (vsrcs_vnames hw')))).elim
-    · exact hj
+    obtain ⟨⟨h1, -⟩, h3⟩ := (hsv.2 (w, y) hy).resolve_left fun h => hne h.symm
+    exact ⟨[w], List.mem_singleton_self _, h1, h3⟩
+  · simp only [Block.vkeeps, Bool.and_eq_true] at h
+    exact ⟨Stmt.vnext p C s, List.mem_append_right _ (mem_vcar_copy hk hw'' hwC), h.2, jkeeps_tail hj⟩
 
-/-- Where the run jumps: the join points keep each source of a view still to be read. -/
-theorem QSeq.jpsKeep (h : QSeq p jps later ss w y) (hw : w ∈ Block.names ss ++ jpsNames jps ++ later) :
-    jpsKeepSrc y jps = true := by
-  obtain ⟨C, hwC, -, hj⟩ := h
-  exact hj.resolve_left fun h' => h' w hwC hw
+/-- Where a statement jumps: the join points keep each source of a view it leaves that is still to
+be read, by the rest of the run once the join point body ends, by the bodies or by `later`. -/
+theorem QSeq.jumpKeep (hsv : Block.vsrcOk p later jps (s :: ss) = true) (hj : Stmt.mayJump s = true) (hne : w ≠ y)
+    (h : (QSeq p jps later (s :: ss) w y ∧ w ∉ Stmt.rpk p s) ∨ (w ∈ vkeys (Stmt.vlets p s) ∧
+      ((w, y) ∈ (Stmt.vsum p s).made ∨ ∃ w', (w, w') ∈ (Stmt.vsum p s).copy ∧ QSeq p jps later (s :: ss) w' y)))
+    (hw : w ∈ Block.names ss ++ jpsNames jps ++ later) : jpsKeepSrc y jps = true := by
+  rcases h with ⟨⟨C, hwC, -, h⟩, hr⟩ | ⟨hk, hy | ⟨w', hw'', C, hwC, -, h⟩⟩
+  · exact jkeeps_head h hj (mem_vnext_of hwC hr) hw
+  · simp only [Block.vsrcOk, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true', beq_iff_eq] at hsv
+    obtain ⟨⟨-, h2⟩, -⟩ := (hsv.2 (w, y) hy).resolve_left fun h => hne h.symm
+    rcases h2 with (h2 | h2) | h2
+    · rw [hj] at h2; cases h2
+    · rw [List.contains_iff_mem.2 hw] at h2; cases h2
+    · exact h2
+  · exact jkeeps_head h hj (List.mem_append_right _ (mem_vcar_copy hk hw'' hwC)) hw
 
 theorem sim_execBlock_mk (_ : YanCore.ExecSeq p (blockJps b) st b r) (ih : MSeq p (blockJps b) st b r) :
     MBlock p st b r := fun ρ G io later hp h hk hq hc hv hsv => by
@@ -7525,18 +7525,7 @@ theorem sim_execBlock_mk (_ : YanCore.ExecSeq p (blockJps b) st b r) (ih : MSeq 
 
 theorem QSeq.unblock (h : QSeq p (blockJps b) later b w y) : ∃ C, w ∈ C ∧ Block.vkeepsB p later C y b = true := by
   obtain ⟨C, hw, h1, h2⟩ := h
-  refine ⟨C, hw, ?_⟩
-  simp only [Block.vkeepsB, h1, Bool.true_and, Bool.or_eq_true, Bool.not_eq_true']
-  rcases h2 with h2 | h2
-  · left
-    simp only [List.any_eq_false, decide_eq_true_eq]
-    intro u hm hu
-    refine h2 u hu ?_
-    simp only [List.mem_append] at hm ⊢
-    rcases hm with hm | hm
-    · exact .inl (.inl hm)
-    · exact .inr hm
-  · exact .inr h2
+  exact ⟨C, hw, by simp only [Block.vkeepsB, h1, h2, Bool.and_self]⟩
 
 /-- A block's run, seen as the run of its statements under its own join points. -/
 theorem MSeq_of_MBlock (ih : MBlock p st b r) : MSeq p (blockJps b) st b r :=
@@ -7614,7 +7603,7 @@ theorem sim_execSeq_err (h1 : s.isJp = false) (_ : YanCore.ExecStmt p st s (.err
     exact ⟨_, by simp only [Block.ren]; exact .err (by rw [isJp_ren]; exact h1) h2 (SigRel.noJump hs.1.1 h3),
       hs.monoL msub, hb.mono Bec.seqHead⟩
 
-theorem sim_execSeq_jumpOk (h1 : s.isJp = false) (_ : YanCore.ExecStmt p st s (.err (.jump k args) s1))
+theorem sim_execSeq_jumpOk (h1 : s.isJp = false) (hx : YanCore.ExecStmt p st s (.err (.jump k args) s1))
     (_ : YanCore.RunJp p jps s1 k args (.ok () s2)) (_ : YanCore.ExecSeq p jps s2 ss r)
     (ih1 : MStmt p st s (.err (.jump k args) s1)) (ih2 : MJp p jps s1 k args (.ok () s2))
     (ih3 : MSeq p jps s2 ss r) : MSeq p jps st (s :: ss) r := fun ρ G io later hp h hk hq hc hv hj hsv => by
@@ -7628,7 +7617,7 @@ theorem sim_execSeq_jumpOk (h1 : s.isJp = false) (_ : YanCore.ExecStmt p st s (.
   have hq1 : VKept p ρ t1 (QSeq p jps later ss) :=
     (hq.stmtR hp h.inv h2 rfl hc.1.1).impNe hr1.inv fun _ _ _ hne h => QSeq.tail hsv hne h
   obtain ⟨r2, h3, hs2, -, hd⟩ := ih2 ρ t1 io (Block.names ss ++ later) hp (hr1.mono msub) hk1.seqJps
-    (hq1.imp fun _ _ _ h hw => h.jpsKeep (by
+    ((hq.stmtR hp h.inv h2 rfl hc.1.1).impNe hr1.inv fun _ _ _ hne h hw => QSeq.jumpKeep hsv (mayJump_of_exec hx) hne h (by
       simp only [List.mem_append, or_assoc] at hw ⊢
       rcases hw with hw | hw | hw
       · exact .inr (.inl hw)
@@ -7640,7 +7629,7 @@ theorem sim_execSeq_jumpOk (h1 : s.isJp = false) (_ : YanCore.ExecStmt p st s (.
   exact ⟨r', by simp only [Block.ren]; exact .jumpOk (by rw [isJp_ren]; exact h1) h2 h3 h4,
     hs.mono (hm1.trans hm2), hb.mono Bec.seqTail⟩
 
-theorem sim_execSeq_jumpErr (h1 : s.isJp = false) (_ : YanCore.ExecStmt p st s (.err (.jump k args) s1))
+theorem sim_execSeq_jumpErr (h1 : s.isJp = false) (hx : YanCore.ExecStmt p st s (.err (.jump k args) s1))
     (_ : YanCore.RunJp p jps s1 k args (.err e s2))
     (ih1 : MStmt p st s (.err (.jump k args) s1)) (ih2 : MJp p jps s1 k args (.err e s2)) :
     MSeq p jps st (s :: ss) (.err e s2) := fun ρ G io later hp h hk hq hc hv hj hsv => by
@@ -7651,10 +7640,9 @@ theorem sim_execSeq_jumpErr (h1 : s.isJp = false) (_ : YanCore.ExecStmt p st s (
   have hk1 : Kept p ρ t1 (fun x => Block.noWriteK p x ss && jpsNoWriteK p x jps) :=
     hk.seqTail.stmt hp hm1 h.inv h2 rfl hc.1.1 fun w hw => by
       simp only [Bool.and_eq_true]; exact ⟨hc.2 w hw, hv w (vkeys_mono (vletsOut_head h1) hw)⟩
-  have hq1 : VKept p ρ t1 (QSeq p jps later ss) :=
-    (hq.stmtR hp h.inv h2 rfl hc.1.1).impNe hr1.inv fun _ _ _ hne h => QSeq.tail hsv hne h
   obtain ⟨r2, h3, hs2, hb, -⟩ := ih2 ρ t1 io later hp (hr1.mono msub) hk1.seqJps
-    (hq1.imp fun _ _ _ h hw => h.jpsKeep (by simp only [List.mem_append, or_assoc] at hw ⊢; exact .inr hw)) hj
+    ((hq.stmtR hp h.inv h2 rfl hc.1.1).impNe hr1.inv fun _ _ _ hne h hw => QSeq.jumpKeep hsv (mayJump_of_exec hx) hne h
+      (by simp only [List.mem_append, or_assoc] at hw ⊢; exact .inr hw)) hj
   cases r2 with
   | ok => exact hs2.1.elim
   | err =>
@@ -7848,10 +7836,10 @@ theorem sim_runJp_jump (h1 : jps.lookup k = some (ps, body))
 points at it. -/
 theorem Kept.freeStmt (hk : Kept p ρ G (fun x => Stmt.noWrite x s))
     (hq : VKept p ρ G (fun w y => ∃ C, w ∈ C ∧ Stmt.vkeep p later C y s = true))
-    (h1 : ∀ a t e, s ≠ .if_ a t e) (h2 : ∀ a arms, s ≠ .match_ a arms)
+    (h1 : ∀ a t e, s ≠ .if_ a t e) (h2 : ∀ a arms, s ≠ .match_ a arms) (h3 : ∀ k ps b, s ≠ .jp k ps b)
     (hy : p.nul y = false) (hP : Stmt.noWrite y s = false) (hL : ∀ w, L w → w ∈ later) : Free p L ρ G y :=
   hk.freeQ hq hy hP fun w _ hl ⟨C, hC, hv⟩ => by
-    rw [vkeep_live h1 h2 hv hC (hL w hl)] at hP; cases hP
+    rw [vkeep_live h1 h2 h3 hv hC (hL w hl)] at hP; cases hP
 
 /-- A `let` binding `x` to a view of `z`: no entry at `z` points at `x`. -/
 theorem VKept.letSrc (hq : VKept p ρ G (fun w y => ∃ C, w ∈ C ∧ Stmt.vkeep p later C y (.let_ m pat t r) = true))
@@ -8159,7 +8147,7 @@ copied one was (`vkeep_carry`). -/
 theorem Kept.freeRhs (hk : Kept p ρ G (fun x => Stmt.noWriteK p x s))
     (hq : VKept p ρ G (fun w y => ∃ C, w ∈ C ∧ Stmt.vkeep p later C y s = true)) (hi : Inv p L0 ρ G)
     (hm : Mono p ρ G G') (hf : FStep ((Rhs.copyPairs p r).map (rn2 p ρ)) G G')
-    (h1 : ∀ a t e, s ≠ .if_ a t e) (h2 : ∀ a arms, s ≠ .match_ a arms)
+    (h1 : ∀ a t e, s ≠ .if_ a t e) (h2 : ∀ a arms, s ≠ .match_ a arms) (h3 : ∀ k ps b, s ≠ .jp k ps b)
     (hcp : Rhs.copyPairs p r ⊆ Stmt.vlets p s) (hrc : r.clean p = true)
     (hW : ∀ w ∈ vkeys (Rhs.copyPairs p r), Stmt.noWriteK p w s = true)
     (hys : y ∉ vsrcs (Rhs.copyPairs p r)) (hy : p.nul y = false)
@@ -8170,9 +8158,9 @@ theorem Kept.freeRhs (hk : Kept p ρ G (fun x => Stmt.noWriteK p x s))
   have hq' := hq.step hi hf fun w hw => (hn w hw).1
   refine hk'.freeQ hq' hy hPK fun w _ hl hQ => ?_
   rcases hQ with ⟨C, hC, hv⟩ | ⟨hwk, hys' | ⟨w', hw', C, hC, hv⟩⟩
-  · rw [vkeep_live h1 h2 hv hC (hL w hl)] at hP; cases hP
+  · rw [vkeep_live h1 h2 h3 hv hC (hL w hl)] at hP; cases hP
   · exact hys hys'
-  · rw [vkeep_carry h1 h2 hv hC (vsrcs_mono hcp hw') (vkeys_mono hcp hwk) (hL w hl)] at hP; cases hP
+  · rw [vkeep_carry h1 h2 h3 hv hC (vsrcs_mono hcp hw') (vkeys_mono hcp hwk) (hL w hl)] at hP; cases hP
 
 /-- A `let`, simulated: a view `let` records its entry, which `Inv.stamp` keeps in sync and live, and
 so does a `let` that takes a one-view tuple apart, at the name of the view item (`Pat.unpackPairs`):
@@ -8199,7 +8187,7 @@ theorem let_sim {r1 r' : Res Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL : �
     simp only [Stmt.vlets]; exact List.subset_append_right _ _
   have hfree : ∀ {t' : St} y, Mono p ρ G t' → FStep ((Rhs.copyPairs p r).map (rn2 p ρ)) G t' →
       p.nul y = false → y ∈ Pat.names pat → Free p L ρ t' y := fun y hm hf hy hyn =>
-    hk.freeRhs hq h.inv hm hf (by intros; simp) (by intros; simp) hcp hrc hW
+    hk.freeRhs hq h.inv hm hf (by intros; simp) (by intros; simp) (by intros; simp) hcp hrc hW
       (fun hs => copyFresh_src hfr hs hyn) hy (hPK y hyn) (hP y hyn) hLq
   have hsim : Sim p L ρ G (r1.andThen (letTail p pat)) (r'.andThen (letTailT p (Pat.ren p ρ pat))) :=
     hs.andThenOk fun a _ t' he hr hm => letTailT_sim hp hr pat a fun y hy hyn =>
@@ -8458,9 +8446,9 @@ theorem repoint_sim {r1 r' : Res Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL
           | some _ => have := (hr.inv.zmv pl.root _ hx e).1; rw [hmv] at this; cases this
         · rcases (hq.step h.inv hF fun z hz => (copyPairs_noOut hrc z hz).1) w pl.root e hw hx (views_erase he) e1
             with ⟨C, hC, hk⟩ | ⟨hwk, hys | ⟨w', hw', C, hC, hk⟩⟩
-          · rw [vkeep_live (by intros; simp) (by intros; simp) hk hC (hLq w hl)] at hP; cases hP
+          · rw [vkeep_live (by intros; simp) (by intros; simp) (by intros; simp) hk hC (hLq w hl)] at hP; cases hP
           · exact copyFresh_src hfr hys (List.mem_singleton_self _)
-          · rw [vkeep_carry (by intros; simp) (by intros; simp) hk hC (vsrcs_mono hcp hw') (vkeys_mono hcp hwk)
+          · rw [vkeep_carry (by intros; simp) (by intros; simp) (by intros; simp) hk hC (vsrcs_mono hcp hw') (vkeys_mono hcp hwk)
               (hLq w hl)] at hP; cases hP
       have hl := assignTailT_sim hp (hr.eraseView (ρ pl.root)) pl a fun _ => hfree
       rw [rn_of hx]
@@ -8500,7 +8488,7 @@ theorem sim_execStmt_let (_ : YanCore.EvalRhs p st r r1) (ih : MRhs p st r r1) :
   obtain ⟨r', h1, hs, hn, hro⟩ := ih ρ G (Stmt.names (.let_ m pat t r) ++ later) hp (h.mono msub)
     (hk.imp fun x hx => by simp only [Stmt.noWriteK, Bool.and_eq_true] at hx; exact hx.2)
     (hq.imp fun w y _ ⟨C, hC, hv⟩ hw => by
-      rcases vkeep_names (by intros; simp) (by intros; simp) hv hC (by mmem hw) with h' | ⟨h', ha⟩
+      rcases vkeep_names (by intros; simp) (by intros; simp) (by intros; simp) hv hC (by mmem hw) with h' | ⟨h', ha⟩
       · replace h' := keepsSrc_noWrite h'; simp only [Stmt.noWrite, Bool.and_eq_true] at h'; exact h'.2
       · exact (vleaf_let h' ha).1) hc.1.1
   exact ⟨_, .let_ h1, let_sim hp h (fun y hy => by simp [Stmt.names, hy]) hk hq (fun _ hw => hw) hc.1.2 hc.1.1 hc.2 h1
@@ -8512,7 +8500,7 @@ theorem sim_execStmt_assign (_ : YanCore.EvalRhs p st r r1) (ih : MRhs p st r r1
   obtain ⟨r', h1, hs, hn, hro⟩ := ih ρ G (Stmt.names (.assign pl r) ++ later) hp (h.mono msub)
     (hk.imp fun x hx => by simp only [Stmt.noWriteK, Bool.and_eq_true] at hx; exact hx.2)
     (hq.imp fun w y _ ⟨C, hC, hv⟩ hw => by
-      rcases vkeep_names (by intros; simp) (by intros; simp) hv hC (by mmem hw) with h' | ⟨h', ha⟩
+      rcases vkeep_names (by intros; simp) (by intros; simp) (by intros; simp) hv hC (by mmem hw) with h' | ⟨h', ha⟩
       · replace h' := keepsSrc_noWrite h'; simp only [Stmt.noWrite, Bool.and_eq_true] at h'; exact h'.2
       · exact vleaf_assign h' ha) hc.1.1
   refine ⟨_, .assign h1, ?_, BecOk.of_err (hn.andThen fun a s => assignTail_noBec pl a s)⟩
@@ -8534,7 +8522,7 @@ theorem sim_execStmt_assign (_ : YanCore.EvalRhs p st r r1) (ih : MRhs p st r r1
       simp only [Stmt.noWriteK, e, bne_self_eq_false, Bool.false_or, Bool.false_and]
     exact (hs.monoL msub).andThenOk fun a _ t' he hr hm => assignTailT_sim hp hr pl a fun hx =>
       hk.freeRhs hq h.inv hm (by have := rhs_fstep hp h.inv h1; rw [he] at this; exact this)
-        (by intros; simp) (by intros; simp) (by simp only [Stmt.vlets]; exact List.subset_append_right _ _) hc.1.1
+        (by intros; simp) (by intros; simp) (by intros; simp) (by simp only [Stmt.vlets]; exact List.subset_append_right _ _) hc.1.1
         (fun w hw => by
           have hne : w ≠ pl.root := by simpa using copyFresh_key hc.2 hw
           simp [Stmt.noWriteK, Ne.symm hne, noWriteC_key hw])
@@ -8544,7 +8532,7 @@ theorem sim_execStmt_assert (_ : YanCore.EvalRhs p st r r1) (ih : MRhs p st r r1
     MStmt p st (.assert r) (r1.andThen assertTail) := fun ρ G io later hp h hk hq hc hsv => by
   obtain ⟨r', h1, hs, hn, -⟩ := ih ρ G later hp h (hk.imp fun x hx => by simpa only [Stmt.noWriteK] using hx)
     (hq.imp fun w y _ ⟨C, hC, hv⟩ hw => by
-      rcases vkeep_names (by intros; simp) (by intros; simp) hv hC hw with h' | ⟨h', ha⟩
+      rcases vkeep_names (by intros; simp) (by intros; simp) (by intros; simp) hv hC hw with h' | ⟨h', ha⟩
       · replace h' := keepsSrc_noWrite h'; simpa only [Stmt.noWrite] using h'
       · exact vleaf_assert h' ha) hc
   exact ⟨_, .assert h1, hs.andThen fun a _ _ hr _ => assertTail_sim hr a,
@@ -8554,7 +8542,7 @@ theorem sim_execStmt_rhs (_ : YanCore.EvalRhs p st r r1) (ih : MRhs p st r r1) :
     MStmt p st (.rhs r) (r1.andThen fun _ => pure ()) := fun ρ G io later hp h hk hq hc hsv => by
   obtain ⟨r', h1, hs, hn, -⟩ := ih ρ G later hp h (hk.imp fun x hx => by simpa only [Stmt.noWriteK] using hx)
     (hq.imp fun w y _ ⟨C, hC, hv⟩ hw => by
-      rcases vkeep_names (by intros; simp) (by intros; simp) hv hC hw with h' | ⟨h', ha⟩
+      rcases vkeep_names (by intros; simp) (by intros; simp) (by intros; simp) hv hC hw with h' | ⟨h', ha⟩
       · replace h' := keepsSrc_noWrite h'; simpa only [Stmt.noWrite] using h'
       · exact vleaf_rhs h' ha) hc
   exact ⟨_, .rhs h1, hs.andThen fun _ _ _ hr _ => Sim.ok hr Mono.refl,
@@ -8760,7 +8748,7 @@ theorem sim_execStmt_loop (_ : YanCore.LoopIter p st l body r) (ih : MLoop p st 
   simp only [Stmt.clean, Bool.and_eq_true] at hc
   obtain ⟨r', h1, hs, hb⟩ := ih ρ G io later hp (h.mono msub) (hk.imp fun x hx => by simpa only [Stmt.noWriteK] using hx)
     (hq.imp fun w y _ ⟨C, hC, hv⟩ hw => by
-      rcases vkeep_names (by intros; simp) (by intros; simp) hv hC hw with h' | ⟨h', ha⟩
+      rcases vkeep_names (by intros; simp) (by intros; simp) (by intros; simp) hv hC hw with h' | ⟨h', ha⟩
       · simpa only [Stmt.keepsSrc, Stmt.noWrite, Stmt.noMove] using h'
       · exact vleaf_loop h' ha)
     hc.1 hc.2 (by simpa only [Stmt.vsrcOk] using hsv)
@@ -8771,7 +8759,7 @@ theorem sim_execStmt_par (_ : YanCore.ExecPar p st bs r) (ih : MPar p st bs r) :
   simp only [Stmt.clean, Bool.and_eq_true] at hc
   obtain ⟨r', h1, hs, hb⟩ := ih ρ G io later hp (h.mono msub) (hk.imp fun x hx => by simpa only [Stmt.noWriteK] using hx)
     (hq.imp fun w y _ ⟨C, hC, hv⟩ hw => by
-      rcases vkeep_names (by intros; simp) (by intros; simp) hv hC hw with h' | ⟨h', ha⟩
+      rcases vkeep_names (by intros; simp) (by intros; simp) (by intros; simp) hv hC hw with h' | ⟨h', ha⟩
       · simpa only [Stmt.keepsSrc, Stmt.noWrite, Stmt.noMove] using h'
       · exact vleaf_par h' ha)
     hc.1 hc.2 (by simpa only [Stmt.vsrcOk] using hsv)
