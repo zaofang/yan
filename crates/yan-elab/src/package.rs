@@ -37,6 +37,9 @@ pub struct PackageEnv<'a> {
 pub struct DepScope {
     pub local: String,
     pub modules: Vec<String>,
+    /// The local names of the package's other dependencies that this one depends on, directly or
+    /// through others: the only packages besides its own whose types its modules can name.
+    pub sees: Vec<String>,
 }
 
 impl DepScope {
@@ -1057,11 +1060,27 @@ impl<'a> Linker<'a> {
                 }
             }
         }
+        // A dependency's module names only its own package and the dependencies it sees, so it
+        // can write an impl only for a linked type of one of those (10.2): the search reads no
+        // other dependency's modules (#3818).
+        let linked: HashSet<&str> = self
+            .homes
+            .keys()
+            .filter_map(|k| k.rsplit_once('.'))
+            .filter_map(|(m, _)| self.dep_of(m))
+            .map(|d| d.local.as_str())
+            .collect();
         let others: Vec<String> = self
             .env
             .modules
             .iter()
             .filter(|m| **m != self.env.this && !self.pulled_from.contains(*m))
+            .filter(|m| {
+                self.dep_of(m).is_none_or(|d| {
+                    linked.contains(d.local.as_str())
+                        || d.sees.iter().any(|s| linked.contains(s.as_str()))
+                })
+            })
             .cloned()
             .collect();
         for module in others {
