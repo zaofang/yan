@@ -1072,6 +1072,32 @@ if c {
 y = "bye"
 show(cap io, let d)""",
     ),
+    # `par` runs its branches in order: a later branch reads what an earlier one carried (#3849).
+    (
+        "par_later_branch_reads_carry",
+        True,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let v: StrView = std.text.view(let y)
+var a: StrView = std.text.view(let z)
+var b: StrView = std.text.view(let z)
+par { { a = v } { b = a } }
+y = "bye"
+show(cap io, let b)""",
+    ),
+    (
+        "par_later_branch_jumps_with_carry",
+        True,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let v: StrView = std.text.view(let y)
+var a: StrView = std.text.view(let z)
+jp k(let p: StrView) {
+    y = "bye"
+    show(cap io, let p)
+}
+par { { a = v } { jump k(a) } }""",
+    ),
     (
         "arm_binder_shadows_carried_view",
         False,
