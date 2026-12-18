@@ -1947,7 +1947,8 @@ theorem csum_le_stmt : ∀ s : Stmt, (Stmt.csum p s).copy ⊆ (Stmt.vsum p s).co
       · simp only [h, ↓reduceIte]; exact csum_le_block e
       · simp only [h, Bool.false_eq_true, ↓reduceIte]; exact List.Subset.refl _
   | .match_ a arms => csum_le_arms a arms
-  | .loop _ _ | .jp _ _ _ | .let_ .. | .assign .. | .par _ | .assert _ | .rhs _ | .break_ _ _ | .continue_ _
+  | .par bs => by simp only [Stmt.csum, Stmt.vsum, Stmt.vlets, Stmt.vmade]; exact csum_le_par bs
+  | .loop _ _ | .jp _ _ _ | .let_ .. | .assign .. | .assert _ | .rhs _ | .break_ _ _ | .continue_ _
   | .jump _ _ | .ret _ | .fail _ | .become _ | .unreachable => List.Subset.refl _
 
 theorem csum_le_block : ∀ b : Block, (Block.csum p b).copy ⊆ (Block.vsum p b).copy
@@ -1970,6 +1971,21 @@ theorem csum_le_arms (a : Atom) : ∀ arms : List (Pat × Block), (Stmt.csumArms
       | none => exact csum_le_block b
       | some y => exact CSum.seq_copy (List.Subset.refl _) (csum_le_block b)
     · simp only [h, Bool.false_eq_true, ↓reduceIte]; exact List.Subset.refl _
+
+theorem csum_le_par : ∀ bs : List Block,
+    (Stmt.csumPar p bs).copy ⊆ (VSum.prod (Stmt.vletsBranches p bs) (Stmt.vmadeBranches p bs)).copy
+  | [] => List.nil_subset _
+  | b :: bs => by
+    simp only [Stmt.csumPar, Stmt.vletsBranches, Stmt.vmadeBranches]
+    have hc : (if (jpsVlets p (blockJps b)).isEmpty then Block.csum p b
+        else CSum.any (VSum.prod (Block.vlets p b) (Block.vmade p b))).copy ⊆
+          (VSum.prod (Block.vlets p b) (Block.vmade p b)).copy := by
+      split
+      · exact (csum_le_block b).trans (vsum_le_block b).2
+      · exact List.Subset.refl _
+    have hl := (VSum.prod_mono (List.subset_append_left (Block.vlets p b) (Stmt.vletsBranches p bs))
+      (List.subset_append_left (Block.vmade p b) (Stmt.vmadeBranches p bs))).2
+    exact CSum.union_copy (hc.trans hl) ((CSum.seq_copy hc (csum_le_par bs)).trans VSum.prod_seq_le.2)
 end
 
 theorem csumB_le (b : Block) : (Block.csumB p b).copy ⊆ (Block.vsumB p b).copy := by
@@ -1996,6 +2012,17 @@ theorem csumArms_cons (a : Atom) (q : Pat) (b : Block) (rest : List (Pat × Bloc
     simp [Prog.armB, h, blockJps_cons_nonJp (b := b) (s := .let_ false q q.armTy (.atom (.var y))) rfl, Block.csum,
       Stmt.csum, Stmt.vsum, Stmt.mayJumpR, Rhs.calls, armStmt]
 
+
+theorem csumPar_cons : Stmt.csumPar p (b :: bs) = (Block.csumB p b).union ((Block.csumB p b).seq (Stmt.csumPar p bs)) := by
+  simp only [Stmt.csumPar, Block.csumB]
+
+/-- The copies of a `par`'s runs name views its branches make and their sources. -/
+theorem csumPar_vprod (h : xy ∈ (Stmt.csumPar p bs).copy) :
+    xy.1 ∈ vkeys (Stmt.vletsBranches p bs) ∧ xy.2 ∈ vsrcs (Stmt.vletsBranches p bs) :=
+  mem_vprod.1 (csum_le_par bs h)
+
+theorem csumB_vprod (h : xy ∈ (Block.csumB p b).copy) : xy.1 ∈ vkeys (Block.vlets p b) ∧ xy.2 ∈ vsrcs (Block.vlets p b) :=
+  mem_vprod.1 ((vsumB_le b).2 (csumB_le b h))
 
 /-! ### A view `let` -/
 

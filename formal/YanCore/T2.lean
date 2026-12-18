@@ -8187,7 +8187,7 @@ theorem Kept.freeRhs (hk : Kept p ρ G (fun x => Stmt.noWriteK p x s))
     (hq : VKept p ρ G (fun w y => ∃ C, w ∈ C ∧ Stmt.vkeep p later C y s = true)) (hi : Inv p L0 ρ G)
     (hm : Mono p ρ G G') (hf : FStep ((Rhs.copyPairs p r).map (rn2 p ρ)) G G')
     (h1 : ∀ a t e, s ≠ .if_ a t e) (h2 : ∀ a arms, s ≠ .match_ a arms) (h3 : ∀ k ps b, s ≠ .jp k ps b)
-    (hcp : Rhs.copyPairs p r ⊆ Stmt.vlets p s) (hrc : r.clean p = true)
+    (h4 : ∀ bs, s ≠ .par bs) (hcp : Rhs.copyPairs p r ⊆ Stmt.vlets p s) (hrc : r.clean p = true)
     (hW : ∀ w ∈ vkeys (Rhs.copyPairs p r), Stmt.noWriteK p w s = true)
     (hys : y ∉ vsrcs (Rhs.copyPairs p r)) (hy : p.nul y = false)
     (hPK : Stmt.noWriteK p y s = false) (hP : Stmt.noWrite y s = false)
@@ -8199,7 +8199,7 @@ theorem Kept.freeRhs (hk : Kept p ρ G (fun x => Stmt.noWriteK p x s))
   rcases hQ with ⟨C, hC, hv⟩ | ⟨hwk, hys' | ⟨w', hw', C, hC, hv⟩⟩
   · rw [vkeep_live h1 h2 h3 hv hC (hL w hl)] at hP; cases hP
   · exact hys hys'
-  · rw [vkeep_carry h1 h2 h3 hv hC (vsrcs_mono hcp hw') (vkeys_mono hcp hwk) (hL w hl)] at hP; cases hP
+  · rw [vkeep_carry h1 h2 h3 h4 hv hC (vsrcs_mono hcp hw') (vkeys_mono hcp hwk) (hL w hl)] at hP; cases hP
 
 /-- A `let`, simulated: a view `let` records its entry, which `Inv.stamp` keeps in sync and live, and
 so does a `let` that takes a one-view tuple apart, at the name of the view item (`Pat.unpackPairs`):
@@ -8226,7 +8226,7 @@ theorem let_sim {r1 r' : Res Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL : �
     simp only [Stmt.vlets]; exact List.subset_append_right _ _
   have hfree : ∀ {t' : St} y, Mono p ρ G t' → FStep ((Rhs.copyPairs p r).map (rn2 p ρ)) G t' →
       p.nul y = false → y ∈ Pat.names pat → Free p L ρ t' y := fun y hm hf hy hyn =>
-    hk.freeRhs hq h.inv hm hf (by intros; simp) (by intros; simp) (by intros; simp) hcp hrc hW
+    hk.freeRhs hq h.inv hm hf (by intros; simp) (by intros; simp) (by intros; simp) (by intros; simp) hcp hrc hW
       (fun hs => copyFresh_src hfr hs hyn) hy (hPK y hyn) (hP y hyn) hLq
   have hsim : Sim p L ρ G (r1.andThen (letTail p pat)) (r'.andThen (letTailT p (Pat.ren p ρ pat))) :=
     hs.andThenOk fun a _ t' he hr hm => letTailT_sim hp hr pat a fun y hy hyn =>
@@ -8487,7 +8487,7 @@ theorem repoint_sim {r1 r' : Res Value} (hp : Good p) (h : Rel p L0 ρ st G) (hL
             with ⟨C, hC, hk⟩ | ⟨hwk, hys | ⟨w', hw', C, hC, hk⟩⟩
           · rw [vkeep_live (by intros; simp) (by intros; simp) (by intros; simp) hk hC (hLq w hl)] at hP; cases hP
           · exact copyFresh_src hfr hys (List.mem_singleton_self _)
-          · rw [vkeep_carry (by intros; simp) (by intros; simp) (by intros; simp) hk hC (vsrcs_mono hcp hw') (vkeys_mono hcp hwk)
+          · rw [vkeep_carry (by intros; simp) (by intros; simp) (by intros; simp) (by intros; simp) hk hC (vsrcs_mono hcp hw') (vkeys_mono hcp hwk)
               (hLq w hl)] at hP; cases hP
       have hl := assignTailT_sim hp (hr.eraseView (ρ pl.root)) pl a fun _ => hfree
       rw [rn_of hx]
@@ -8561,7 +8561,7 @@ theorem sim_execStmt_assign (_ : YanCore.EvalRhs p st r r1) (ih : MRhs p st r r1
       simp only [Stmt.noWriteK, e, bne_self_eq_false, Bool.false_or, Bool.false_and]
     exact (hs.monoL msub).andThenOk fun a _ t' he hr hm => assignTailT_sim hp hr pl a fun hx =>
       hk.freeRhs hq h.inv hm (by have := rhs_fstep hp h.inv h1; rw [he] at this; exact this)
-        (by intros; simp) (by intros; simp) (by intros; simp) (by simp only [Stmt.vlets]; exact List.subset_append_right _ _) hc.1.1
+        (by intros; simp) (by intros; simp) (by intros; simp) (by intros; simp) (by simp only [Stmt.vlets]; exact List.subset_append_right _ _) hc.1.1
         (fun w hw => by
           have hne : w ≠ pl.root := by simpa using copyFresh_key hc.2 hw
           simp [Stmt.noWriteK, Ne.symm hne, noWriteC_key hw])

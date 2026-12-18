@@ -749,7 +749,7 @@ theorem back_execStmt_assign (h1r : EvalRhs p G r r1) (ih : BRhs p G r r1) :
       simp only [Stmt.noWriteK, e, bne_self_eq_false, Bool.false_or, Bool.false_and]
     exact (hs.monoL msub).andThenOk fun a _ t' he hr hm => assignTailT_sim hp hr pl0 a fun hx =>
       hk.freeRhs hq h.inv hm (by have := rhs_fstep hp h.inv h1r; rw [he] at this; exact this)
-        (by intros; simp) (by intros; simp) (by intros; simp) (by simp only [Stmt.vlets]; exact List.subset_append_right _ _) hc.1.1
+        (by intros; simp) (by intros; simp) (by intros; simp) (by intros; simp) (by simp only [Stmt.vlets]; exact List.subset_append_right _ _) hc.1.1
         (fun w hw => by
           have hne : w ≠ pl0.root := by simpa using copyFresh_key hc.2 hw
           simp [Stmt.noWriteK, Ne.symm hne, noWriteC_key hw])
