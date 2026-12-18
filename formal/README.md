@@ -120,9 +120,13 @@ return what the caller lent, #3049), a
 function whose result holds a view has a `from` clause and returns only values whose sources it
 names (found once per function from its bindings), no failure type holds a view, and an `inout`
 parameter that holds a view is assigned only views that `let` or `inout` view parameters lent, never of a local or
-of another parameter's own storage (R1433, #3716). The caller sees what such a store can do by the
-signature: E402 takes a direct call to carry its `let` arguments' borrows to its `inout` arguments
-that may hold a view (`Rhs.inoutCarry`, #3162). A closure
+of another parameter's own storage (R1433, #3716), and one that is a container (a list, record,
+sum or tuple holding views) takes no view another parameter lends either (#3833). The caller sees
+what such a store can do by the signature: E402 takes a direct call to carry its `let` arguments'
+borrows to its `inout` arguments that may hold a view, save a list of views, which can take none
+(`Rhs.inoutCarry`, #3162, #3833). The model is stricter than `yan check` on two such stores, which
+`yan check` carries at the caller: a `sink` view and a closure's `let` view stored in an `inout`
+list (`MODEL_STRICT` in `drt.py`). A closure
 may capture a view (#3562 step 4e, #3272, R1416): it carries its captures' sources, a call of a
 function of the module whose result may carry them carries what the closures it takes as
 closure parameters carry, a parameter whose type shows a closure is passed on as itself (R1435)

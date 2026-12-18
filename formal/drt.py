@@ -17,7 +17,9 @@ those that write one that is not (4.1).
 The list probes hold a view in a `List[StrView]` (or a list of records holding views): both
 checkers report E402 where its source is written while the list or an item read from it is in use,
 and E414 (outlive probes) where a list holding a view of a local is returned or stored through an
-`inout` parameter, or a view another parameter lends is stored in an `inout` list (#3162).
+`inout` parameter, or a view another parameter lends is stored in an `inout` list or record
+(#3162, #3833). The model-strict probes are the stores `yan check` accepts and the model does not:
+a `sink` view or a closure's `let` view stored in an `inout` list (#3833).
 A case listed in `formal/drt_allow.toml` with its issue may differ; one that no longer differs
 fails the run as stale.
 `gen` writes N random Yan-K programs and runs each on both. A run is compared on stdout, exit
@@ -275,6 +277,10 @@ fn head(let xs: List[StrView]) -> StrView from xs {
 fn dup(inout ys: List[StrView]) -> Unit {
     let w: StrView = ys[0]
     std.list.append[StrView](inout ys, sink w)
+    ret ()
+}
+
+fn keepnone(inout ys: List[StrView], let v: StrView) -> Unit {
     ret ()
 }
 
@@ -2321,6 +2327,22 @@ say(cap io, let n)
 t = "bye"
 std.io.print(cap io, let t)""",
     ),
+    # A function may store in a list of views it takes `inout` nothing another parameter lends
+    # (R1433), so its call carries no `let` argument's borrow into the list (#3833).
+    (
+        "inout_view_list_takes_no_let_arg",
+        False,
+        """let z: Str = "zz"
+var y: Str = "hello"
+var xs: List[StrView] = std.list.new[StrView]()
+let w: StrView = std.text.view(let z)
+std.list.append[StrView](inout xs, sink w)
+let v: StrView = std.text.view(let y)
+keepnone(inout xs, let v)
+y = "bye"
+let u: StrView = xs[0]
+show(cap io, let u)""",
+    ),
     # A list's length borrows nothing from its items (#3162).
     (
         "list_len_assigned_then_write",
@@ -3310,6 +3332,25 @@ stashview(inout xs, let v)
 let u: StrView = xs[0]
 show(cap io, let u)""",
     ),
+    # A record, like a list, is a container: one passed `inout` takes no view another parameter
+    # lends (R1433, #3833).
+    (
+        "record_inout_stores_param_view",
+        "E414",
+        """fn put2(inout h: Held, let v: StrView) -> Unit {
+    h = Held { value: v }
+    ret ()
+}
+""",
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+var h: Held = Held { value: w }
+let v: StrView = std.text.view(let y)
+put2(inout h, let v)
+let u: StrView = h.value
+show(cap io, let u)""",
+    ),
 ]
 
 
@@ -3524,6 +3565,60 @@ def yan_only_check(d: Path, yan: str, yancore: str) -> int:
                 print(f"YAN_ONLY {f.name}: {tool} check expected {want}, got exit {p.returncode}")
                 print(f"  {(p.stdout + p.stderr).strip()[:300]}")
     print(f"{2 * len(YAN_ONLY) - wrong} yan-only probe checks as expected, {wrong} not")
+    return 1 if wrong else 0
+
+
+# Probes `yancore check` rejects with E414 where `yan check` accepts, each with its extra functions
+# (#3833). `yan check` carries the argument such a store takes into the container at the caller,
+# where the model's E402 follows no such carry, so the model keeps the strict rule: a `sink` view
+# stored in an `inout` container, as the model reads a `sink` parameter as the function's own
+# storage, and a closure that stores its `let` view in its `inout` list, as a call through a
+# variable carries nothing in the model (`Rhs.inoutCarry`).
+MODEL_STRICT = [
+    (
+        "sink_view_stored_in_inout_list",
+        """fn add(inout xs: List[StrView], sink v: StrView) -> Unit {
+    std.list.append[StrView](inout xs, sink v)
+    ret ()
+}
+""",
+        """let y: Str = "hello"
+var xs: List[StrView] = std.list.new[StrView]()
+let v: StrView = std.text.view(let y)
+add(inout xs, sink v)
+let u: StrView = xs[0]
+show(cap io, let u)""",
+    ),
+    (
+        "closure_stores_let_view_in_inout_list",
+        "",
+        """let y: Str = "hello"
+var xs: List[StrView] = std.list.new[StrView]()
+let f: Fn(inout List[StrView], let StrView) -> Unit = fn [](inout ys: List[StrView], let v: StrView) -> Unit {
+    std.list.append[StrView](inout ys, sink v)
+    ret ()
+}
+let v: StrView = std.text.view(let y)
+f(inout xs, let v)
+let u: StrView = xs[0]
+show(cap io, let u)""",
+    ),
+]
+
+
+def model_strict_check(d: Path, yan: str, yancore: str) -> int:
+    """`yan check` accepts each `MODEL_STRICT` probe and `yancore check` reports E414 (#3833)."""
+    wrong = 0
+    for name, fns, body in MODEL_STRICT:
+        f = probe(d, name, body, fns)
+        for tool, cmd, rc, mark in [("yan", yan, 0, ""), ("yancore", yancore, 1, "error[E414]")]:
+            p = subprocess.run([*shlex.split(cmd), "check", str(f)], capture_output=True, text=True)
+            if p.returncode != rc or mark not in p.stdout + p.stderr:
+                wrong += 1
+                want = "E414" if mark else "no error"
+                print(f"MODEL_STRICT {f.name}: {tool} check expected {want}, got exit {p.returncode}")
+                print(f"  {(p.stdout + p.stderr).strip()[:300]}")
+    print(f"{2 * len(MODEL_STRICT) - wrong} model-strict probe checks as expected, {wrong} not")
     return 1 if wrong else 0
 
 
@@ -4304,6 +4399,7 @@ def main() -> int:
             rc |= mutable_check(Path(d), a.yan, a.yancore)
             rc |= outlive_check(Path(d), a.yan, a.yancore)
             rc |= yan_only_check(Path(d), a.yan, a.yancore)
+            rc |= model_strict_check(Path(d), a.yan, a.yancore)
             rc |= clean_check(Path(d), a.yancore)
         return rc
     with tempfile.TemporaryDirectory() as d:
