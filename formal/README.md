@@ -191,7 +191,9 @@ it, so the variables it reads are still to be read at every statement of its blo
 declaration runs nothing. At a `jump`, the body may write or move a source only after its last
 read of a parameter a view of it is passed to, and not at all where it reads the view as a free
 name or where the view, or a copy the body makes of it, is read after the run resumes past the
-statement that holds the `jump` (`Stmt.jumpsKeep`, #3134). T2's premise checks the join points at each
+statement that holds the `jump` (`Stmt.jumpsKeep`, #3134). E402 reads a `par`'s branches in order, as
+it runs them: a later branch, and a `jump` in it, sees what an earlier branch carried to an outer
+name (`Stmt.carryBranches`, `Stmt.jumpsKeepBranches`, #3849). T2's premise checks the join points at each
 statement that may `jump` (`Block.jkeeps`): none may touch the source while a view the statement
 leaves is still to be read after it, by the bodies or after the run; a `let`, an assignment, an
 `assert` or a statement of a right-hand side never ends with a `jump` (`YanCore.NoJump`), and a

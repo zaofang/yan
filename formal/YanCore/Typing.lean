@@ -2216,10 +2216,13 @@ def Stmt.carryArms (p : Prog) (J : JpCarry) (on : List String) : List (Pat × Bl
     O.filter (·.1 ∉ Pat.names q) ++ on.flatMap (fun a => (O.img (Pat.names q)).map (a, ·)) ++
       Stmt.carryArms p J on rest
 
+/-- `par` runs its branches in order: a later branch reads what an earlier one carried to an outer
+name (#3849). Branch bindings leave the `par` only when it exports them. -/
 def Stmt.carryBranches (p : Prog) (J : JpCarry) (exports : Bool) : List Block → Carry
   | [] => []
   | b :: bs =>
-    (Block.carry p (Block.jpCarry p J b ++ J) [] (!exports) b).2 ++ Stmt.carryBranches p J exports bs
+    (Block.carry p (Block.jpCarry p J b ++ J) [] (!exports) b).2 ++
+      (Block.carry p (Block.jpCarry p J b ++ J) [] true b).2.seq (Stmt.carryBranches p J exports bs) []
 end
 
 /-- The variables a statement binds or assigns to a value that carries a borrow of one of `C`
@@ -2350,7 +2353,7 @@ def Stmt.jumpsKeep (p : Prog) (J : JpCarry) (K : JpBad) (C R0 R : List String)
     let J' := Block.jpCarry p J b ++ J
     if Block.backEdge l b then
       Block.jumpsKeep p J' (Block.jpBad p J K b ++ K)
-        (loopCarries p J' b ((Block.names b).length + 1) C) R0 (R ++ Block.names b) (blockJpNames b) M y b
+        (loopCarries p J' b ((Block.names b).length + 1) C.eraseDups) R0 (R ++ Block.names b) (blockJpNames b) M y b
     else Block.jumpsKeep p J' (Block.jpBad p J K b ++ K) C R0 R (blockJpNames b) M y b
   | .par bs => Stmt.jumpsKeepBranches p J K C R0 (R ++ Stmt.namesBranches bs) M y bs
   | _ => true
@@ -2374,12 +2377,15 @@ def Stmt.jumpsKeepArms (p : Prog) (J : JpCarry) (K : JpBad) (on : Bool)
         (C ++ if on then Pat.names q else []) R0 R (blockJpNames b) M y b &&
       Stmt.jumpsKeepArms p J K on C R0 R M y rest
 
+/-- Each branch is checked with what the earlier branches carried from `C` to outer names
+(#3849). -/
 def Stmt.jumpsKeepBranches (p : Prog) (J : JpCarry) (K : JpBad) (C R0 R : List String)
     (M : List (String × List String)) (y : String) : List Block → Bool
   | [] => true
   | b :: bs =>
     Block.jumpsKeep p (Block.jpCarry p J b ++ J) (Block.jpBad p J K b ++ K) C R0 R (blockJpNames b) M y b &&
-      Stmt.jumpsKeepBranches p J K C R0 R M y bs
+      Stmt.jumpsKeepBranches p J K
+        (C ++ (Block.carry p (Block.jpCarry p J b ++ J) [] true b).2.img C) R0 R M y bs
 
 /-- The join points a block declares, each with its `JpInfo`: the pairs of a parameter and a
 variable the body names, or that a join point it jumps to may not keep, that the body does not
