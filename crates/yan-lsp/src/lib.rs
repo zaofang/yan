@@ -8,6 +8,7 @@ use lsp_server::{Connection, ErrorCode, Message, Notification, Request, RequestI
 use pos::Encoding;
 use serde_json::{Value, json};
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::Arc;
 use yan_diag::{Diagnostic, Severity, Span};
 use yan_ide::{Database, SourceFile, SymbolKind};
@@ -426,7 +427,9 @@ fn range(s: Span, text: &str, enc: Encoding) -> Value {
 
 /// The LSP form of `d`, a diagnostic of the document `uri` whose text is `text`. A label in another
 /// file (R290) is related information at that file's URI, its position read in `other`'s text of
-/// it, or by byte column when that is not known.
+/// it, or by byte column when that is not known. An error of another module the document's link
+/// reads (R1477) sits at the document's start, names its file, and has its place as the first
+/// related information (#3818).
 fn diagnostic(
     d: &Diagnostic,
     uri: &str,
@@ -434,29 +437,48 @@ fn diagnostic(
     enc: Encoding,
     other: &dyn Fn(&str) -> Option<String>,
 ) -> Value {
-    let mut message = d.message.clone();
+    let elsewhere = !d.file.is_empty() && Path::new(&d.file) != pos::uri_to_path(uri);
+    let at_other = |file: &str, span: Span| match other(file) {
+        Some(t) => range(span, &t, enc),
+        None => range(span, "", Encoding::Utf8),
+    };
+    let mut message = if elsewhere {
+        format!("{}: {}", d.file, d.message)
+    } else {
+        d.message.clone()
+    };
     for n in &d.notes {
         message.push_str("\nnote: ");
         message.push_str(n);
     }
-    let related: Vec<Value> = d
-        .labels
-        .iter()
-        .map(|l| {
-            let location = if l.file.is_empty() {
-                json!({ "uri": uri, "range": range(l.span, text, enc) })
-            } else {
-                let at = match other(&l.file) {
-                    Some(t) => range(l.span, &t, enc),
-                    None => range(l.span, "", Encoding::Utf8),
-                };
-                json!({ "uri": pos::path_to_uri(&l.file), "range": at })
+    let own = elsewhere.then(|| {
+        json!({
+            "location": { "uri": pos::path_to_uri(&d.file), "range": at_other(&d.file, d.span) },
+            "message": d.message,
+        })
+    });
+    let related: Vec<Value> = own
+        .into_iter()
+        .chain(d.labels.iter().map(|l| {
+            let location = match (l.file.is_empty(), elsewhere) {
+                (true, false) => json!({ "uri": uri, "range": range(l.span, text, enc) }),
+                (true, true) => {
+                    json!({ "uri": pos::path_to_uri(&d.file), "range": at_other(&d.file, l.span) })
+                }
+                (false, _) => {
+                    json!({ "uri": pos::path_to_uri(&l.file), "range": at_other(&l.file, l.span) })
+                }
             };
             json!({ "location": location, "message": l.text })
-        })
+        }))
         .collect();
+    let at = if elsewhere {
+        json!({ "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 0 } })
+    } else {
+        range(d.span, text, enc)
+    };
     json!({
-        "range": range(d.span, text, enc),
+        "range": at,
         "severity": match d.severity {
             Severity::Error => 1,
             Severity::Warning => 2,
@@ -564,6 +586,43 @@ mod alias_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_error_of_a_linked_module_points_to_its_own_file() {
+        let at = Span {
+            line: 3,
+            col: 18,
+            end_line: 3,
+            end_col: 20,
+        };
+        let d = Diagnostic::error("E102", "/p/src/sib.yn", at, "f", "unclosed bracket");
+        let other =
+            |p: &str| (p == "/p/src/sib.yn").then(|| "a\nb\npub f() -> int = (1 +\n".to_owned());
+        let v = diagnostic(
+            &d,
+            "file:///p/src/main.yn",
+            "main\n",
+            Encoding::Utf16,
+            &other,
+        );
+        assert_eq!(v["range"]["start"], json!({"line": 0, "character": 0}));
+        assert_eq!(v["message"], "/p/src/sib.yn: unclosed bracket");
+        let related = &v["relatedInformation"][0]["location"];
+        assert_eq!(related["uri"], "file:///p/src/sib.yn");
+        assert_eq!(
+            related["range"]["start"],
+            json!({"line": 2, "character": 17})
+        );
+        let own = diagnostic(
+            &Diagnostic::error("E102", "/p/src/main.yn", at, "f", "x"),
+            "file:///p/src/main.yn",
+            "a\nb\npub f() -> int = (1 +\n",
+            Encoding::Utf16,
+            &other,
+        );
+        assert_eq!(own["range"]["start"], json!({"line": 2, "character": 17}));
+        assert_eq!(own["relatedInformation"], json!([]));
+    }
 
     #[test]
     fn a_label_in_another_file_is_related_information_there() {

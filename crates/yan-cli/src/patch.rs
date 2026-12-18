@@ -25,11 +25,16 @@ pub type Settle<'a> = &'a dyn Fn(&Path, &str, Guard) -> Result<(String, usize), 
 /// Whether an `auto` fix may edit bytes `from..to` of `src`.
 pub type Guard<'a> = &'a dyn Fn(&str, usize, usize) -> bool;
 
-/// The errors of `now` whose code and item no diagnostic of `was` has.
+/// The errors of `now` whose code, file and item no diagnostic of `was` has: an error of a module
+/// the patched one links (R1477) is new though the patched module had one of that code and item
+/// name (#3818).
 pub fn introduced(was: &[Diagnostic], now: Vec<Diagnostic>) -> Vec<Diagnostic> {
     now.into_iter()
         .filter(|d| d.severity == Severity::Error)
-        .filter(|d| !was.iter().any(|w| w.code == d.code && w.item == d.item))
+        .filter(|d| {
+            !was.iter()
+                .any(|w| w.code == d.code && w.file == d.file && w.item == d.item)
+        })
         .collect()
 }
 
@@ -949,6 +954,20 @@ pub fn undo(dir: &Path, n: usize) -> Result<Vec<Op>, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_error_of_a_linked_module_is_new_beside_one_of_the_patched_module() {
+        let at = yan_diag::Span {
+            line: 1,
+            col: 1,
+            end_line: 1,
+            end_col: 2,
+        };
+        let e = |file: &str| yan_diag::Diagnostic::error("E201", file, at, "f", "x");
+        let got = super::introduced(&[e("src/main.yn")], vec![e("src/main.yn"), e("src/sib.yn")]);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].file, "src/sib.yn");
+    }
+
     #[cfg(unix)]
     #[test]
     fn agent_module_creation_checks_the_parent_of_a_missing_file() {
