@@ -188,12 +188,16 @@ theorem selectArmQ_csum : ∀ {arms : List (Pat × Block)}, selectArmQ p arms v 
   | [], h => by simp [selectArmQ] at h
   | (q', b') :: arms, h => by
     simp only [selectArmQ, List.findSome?_cons] at h
-    rw [csumArms_cons]
     cases hm : matchPat p q' v with
-    | none => rw [hm] at h; exact (selectArmQ_csum (by simpa using h)).trans CSum.le_union_r
+    | none =>
+      rw [hm] at h
+      have h' := selectArmQ_csum (a := a) (by simpa using h)
+      rcases csumArms_le_cons a q' b' arms with hl | rfl
+      · exact h'.trans hl
+      · simp [selectArmQ] at h
     | some bs' =>
       rw [hm] at h; simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, -, rfl⟩ := h; exact CSum.le_union_l
+      obtain ⟨rfl, -, rfl⟩ := h; exact csumArm_le a _ _ arms
 
 def ABlockC (p : Prog) (G : St) (b : Block) (r : Res Unit) : Prop :=
   Good p → Cont r → FStepC (Block.vsumB p b) (Block.csumB p b) G r.st

@@ -1963,8 +1963,13 @@ theorem csum_le_block : ∀ b : Block, (Block.csum p b).copy ⊆ (Block.vsum p b
 theorem csum_le_arms (a : Atom) : ∀ arms : List (Pat × Block), (Stmt.csumArms p a arms).copy ⊆ (Stmt.vsumArms p a arms).copy
   | [] => List.Subset.refl _
   | (q, b) :: rest => by
+    have fin : ∀ {C : CSum} {V : VSum}, C.copy ⊆ V.copy →
+        (if rest.isEmpty then C else C.union (Stmt.csumArms p a rest)).copy ⊆ (V.union (Stmt.vsumArms p a rest)).copy := by
+      intro C V hc; split
+      · exact hc.trans VSum.le_union_l.2
+      · exact CSum.union_copy (hc.trans VSum.le_union_l.2) ((csum_le_arms a rest).trans VSum.le_union_r.2)
     simp only [Stmt.csumArms, Stmt.vsumArms]
-    refine CSum.union_copy (List.Subset.trans ?_ VSum.le_union_l.2) ((csum_le_arms a rest).trans VSum.le_union_r.2)
+    refine fin ?_
     by_cases h : (jpsVlets p (blockJps b)).isEmpty = true
     · simp only [h, ↓reduceIte]
       cases p.armLet a q with
@@ -1999,18 +2004,36 @@ theorem csum_copy_vprod (h : (k, u) ∈ (Stmt.csum p s).copy) :
     k ∈ vkeys (Stmt.vlets p s) ∧ u ∈ vsrcs (Stmt.vlets p s) :=
   mem_vprod.1 ((vsum_le_stmt s).2 (csum_le_stmt s h))
 
-/-- Apart from an `if` or `match`, a statement's runs that end normally may copy what any may. -/
+/-- Apart from an `if`, `match` or `par`, a statement's runs that end normally may copy what any may. -/
 theorem csum_simple (h : Stmt.branches s = false) : (Stmt.csum p s).copy = (Stmt.vsum p s).copy := by
   cases s <;> first | rfl | cases h
 
+/-- A `match` re-points what every arm does: the last arm ends the fold, which a union with
+`CSum.nil` would empty. -/
 theorem csumArms_cons (a : Atom) (q : Pat) (b : Block) (rest : List (Pat × Block)) :
-    Stmt.csumArms p a ((q, b) :: rest) = (Block.csumB p (p.armB a q b)).union (Stmt.csumArms p a rest) := by
+    Stmt.csumArms p a ((q, b) :: rest) =
+      if rest.isEmpty then Block.csumB p (p.armB a q b)
+      else (Block.csumB p (p.armB a q b)).union (Stmt.csumArms p a rest) := by
   simp only [Stmt.csumArms, Block.csumB]
   cases h : p.armLet a q with
   | none => simp [Prog.armB, h]
   | some y =>
     simp [Prog.armB, h, blockJps_cons_nonJp (b := b) (s := .let_ false q q.armTy (.atom (.var y))) rfl, Block.csum,
       Stmt.csum, Stmt.vsum, Stmt.mayJumpR, Rhs.calls, armStmt]
+
+/-- An arm's runs are runs of the `match`. -/
+theorem csumArm_le (a : Atom) (q : Pat) (b : Block) (rest : List (Pat × Block)) :
+    (Block.csumB p (p.armB a q b)).Le (Stmt.csumArms p a ((q, b) :: rest)) := by
+  rw [csumArms_cons]; split
+  · exact CSum.Le.refl _
+  · exact CSum.le_union_l
+
+/-- A later arm's runs are runs of the `match`. -/
+theorem csumArms_le_cons (a : Atom) (q : Pat) (b : Block) (rest : List (Pat × Block)) :
+    (Stmt.csumArms p a rest).Le (Stmt.csumArms p a ((q, b) :: rest)) ∨ rest = [] := by
+  rw [csumArms_cons]; split
+  · rename_i h; exact .inr (List.isEmpty_iff.1 h)
+  · exact .inl CSum.le_union_r
 
 
 theorem csumPar_cons : Stmt.csumPar p (b :: bs) = (Block.csumB p b).union ((Block.csumB p b).seq (Stmt.csumPar p bs)) := by
