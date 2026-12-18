@@ -56,11 +56,15 @@ fn an_error_in_a_copied_from_impl_is_placed_on_its_own_file() {
     let mut db = Database::new(false, false);
     let file = db.open(&main).unwrap();
     let d = yan_db::diagnostics(&db, file).as_ref().unwrap().clone();
+    let home = db.open(&conv).unwrap();
+    let own = yan_db::diagnostics(&db, home).as_ref().unwrap().clone();
     let conv = conv.display().to_string();
     assert!(d.iter().all(|x| x.file == conv), "{d:#?}");
+    // `conv` reports the error itself; the root's copy does not report it again (#3882).
+    assert!(d.iter().all(|x| x.code != "E201"), "{d:#?}");
     assert!(
-        d.iter()
+        own.iter()
             .any(|x| x.code == "E201" && (x.span.line, x.span.col) == (5, 29)),
-        "{d:#?}"
+        "{own:#?}"
     );
 }

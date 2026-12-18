@@ -38744,6 +38744,34 @@
    }
   },
   {
+   "path": "cli/from-impl-error-in-another-file",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "18.2"
+   ],
+   "rows": [
+    "R1475"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.2",
+    "rows": [
+     "R1475"
+    ],
+    "note": "an error in the body of a From impl a root copies from another module is reported on that module's file and line, not at line 1 of the root (#3799)",
+    "commands": [
+     [
+      "check",
+      "src/main.yn"
+     ]
+    ],
+    "exit": 1,
+    "milestone": "M2a"
+   }
+  },
+  {
    "path": "cli/generic-impl-bound-of-sibling-module",
    "kind": "cli",
    "milestone": "M1",
