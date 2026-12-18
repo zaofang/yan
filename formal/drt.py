@@ -1127,6 +1127,22 @@ if c { a = v
 y = "bye"
 show(cap io, let a)""",
     ),
+    # The block's own later read of the name it overwrote reads the new value, not the carried
+    # one (#3856).
+    (
+        "if_branch_overwrites_carry_then_reads_it",
+        False,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let v: StrView = std.text.view(let y)
+var a: StrView = std.text.view(let z)
+let c: bool = true
+if c { a = v
+       a = std.text.view(let z)
+       a = a } else { }
+y = "bye"
+show(cap io, let a)""",
+    ),
     (
         "loop_body_overwrites_carry",
         False,
@@ -3493,12 +3509,14 @@ def clean_check(d: Path, yancore: str) -> int:
     before reading such a binder does not meet the premise yet (#3844). A join point body that
     writes the source of a view passed to it after its last read of the parameter passes E402
     (#3134) but does not meet the premise yet (#3846). A view a block copies and then re-points
-    passes E402 (#3853) but keeps the copied entry for the premise (#3854)."""
+    passes E402 (#3853), also where the block then reads the new view (#3856), but keeps the copied
+    entry for the premise (#3854)."""
     not_yet = {
         "tuple_match_non_view_binder_read_after_write",  # #3844
         "if_branch_overwrites_carry",  # #3854
         "loop_body_overwrites_carry",  # #3854
         "par_later_branch_reads_overwritten_carry",  # #3854
+        "if_branch_overwrites_carry_then_reads_it",  # #3854
     }
     want = [
         (d / f"borrow_{name}.yir", 1 if name in not_yet else 0)
