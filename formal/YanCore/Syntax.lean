@@ -207,6 +207,43 @@ def parExports (bs : List Block) : Bool := (Stmt.jumpsOutBranches bs).isEmpty
 
 def tyName (t : String) : Ty := .named t []
 
+/-- A type as one string, `Name` or `Name[a,b]`: the element type a std function on lists
+carries in its name (`std.list.at[Option[i64]]`), read back by `Ty.dec`. -/
+partial def Ty.enc : Ty → String
+  | .named p [] => p
+  | .named p as => p ++ "[" ++ ",".intercalate (as.map Ty.enc) ++ "]"
+
+mutual
+/-- A type read from the front of `cs`, and what follows it; `n` bounds the depth and width. -/
+def Ty.decAux : Nat → List Char → Option (Ty × List Char)
+  | 0, _ => none
+  | n + 1, cs =>
+    let name := cs.takeWhile fun c => c != '[' && c != ',' && c != ']'
+    match cs.drop name.length with
+    | '[' :: r => do
+      let (as, r) ← Ty.decArgs n r
+      pure (.named (String.mk name) as, r)
+    | r => some (.named (String.mk name) [], r)
+
+/-- Types separated by `,` up to the `]` that closes them. -/
+def Ty.decArgs : Nat → List Char → Option (List Ty × List Char)
+  | 0, _ => none
+  | n + 1, cs => do
+    let (t, r) ← Ty.decAux n cs
+    match r with
+    | ',' :: r => do
+      let (ts, r) ← Ty.decArgs n r
+      pure (t :: ts, r)
+    | ']' :: r => pure ([t], r)
+    | _ => none
+end
+
+/-- The type `Ty.enc` wrote; a string it did not write is the name of a type without arguments. -/
+def Ty.dec (s : String) : Ty :=
+  match Ty.decAux (2 * s.length + 2) s.toList with
+  | some (t, []) => t
+  | _ => tyName s
+
 /-- A function the parser lifted a closure's body to. -/
 def isClosureFn (name : String) : Bool := (name.splitOn "%closure").length > 1
 

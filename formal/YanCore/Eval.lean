@@ -218,7 +218,7 @@ i)` (`Parse.lean`), so every function on lists takes its arguments by `let` and 
 def listOp? (name : String) : Option (String × String) :=
   if name.startsWith "std.list." && name.endsWith "]" then
     match ((name.drop 9).dropRight 1).splitOn "[" with
-    | [op, e] => some (op, e)
+    | op :: e :: rest => some (op, "[".intercalate (e :: rest))
     | _ => none
   else none
 

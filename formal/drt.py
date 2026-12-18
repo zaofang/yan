@@ -2537,6 +2537,97 @@ if c {
     std.io.print(cap io, let o)
 }""",
     ),
+    # Item reads, `u = xs[0]`, `copy xs[0]` and `xs[i].f`, and element types with arguments,
+    # read through a list, a `View` and a `MutView` (#3832).
+    (
+        "item_assign",
+        False,
+        """var xs: List[i64] = std.list.new[i64]()
+std.list.append[i64](inout xs, sink 7)
+var u: i64 = 0
+u = xs[0]
+say(cap io, let u)""",
+    ),
+    (
+        "item_copy",
+        False,
+        """var xs: List[Str] = std.list.new[Str]()
+std.list.append[Str](inout xs, sink "seven")
+let s: Str = copy xs[0]
+let v: StrView = std.text.view(let s)
+show(cap io, let v)""",
+    ),
+    (
+        "item_field",
+        False,
+        """var xs: List[Counter] = std.list.new[Counter]()
+let c: Counter = Counter { count: 9 }
+std.list.append[Counter](inout xs, sink c)
+let i: i64 = 0
+let n: i64 = xs[i].count
+say(cap io, let n)""",
+    ),
+    (
+        "item_option",
+        False,
+        """var xs: List[Option[i64]] = std.list.new[Option[i64]]()
+let a: Option[i64] = Some { value: 5 }
+std.list.append[Option[i64]](inout xs, sink a)
+let b: Option[i64] = xs[0]
+match b {
+    Some { value: k } => { say(cap io, let k) }
+    None => { say(cap io, let 0) }
+}""",
+    ),
+    (
+        "item_tuple",
+        False,
+        """var xs: List[Tuple(i64, i64)] = std.list.new[Tuple(i64, i64)]()
+let p: Tuple(i64, i64) = (3, 4)
+std.list.append[Tuple(i64, i64)](inout xs, sink p)
+let q: Tuple(i64, i64) = xs[0]
+let (a, b): Tuple(i64, i64) = q
+say(cap io, let b)""",
+    ),
+    (
+        "item_nested",
+        False,
+        """var xs: List[List[i64]] = std.list.new[List[i64]]()
+var ys: List[i64] = std.list.new[i64]()
+std.list.append[i64](inout ys, sink 6)
+std.list.append[List[i64]](inout xs, sink ys)
+let zs: List[i64] = copy xs[0]
+let n: i64 = zs[0]
+say(cap io, let n)""",
+    ),
+    (
+        "item_view_option",
+        False,
+        """var xs: List[Option[i64]] = std.list.new[Option[i64]]()
+let a: Option[i64] = Some { value: 8 }
+std.list.append[Option[i64]](inout xs, sink a)
+let w: View[Option[i64]] = std.list.view[Option[i64]](let xs)
+let b: Option[i64] = w[0]
+match b {
+    Some { value: k } => { say(cap io, let k) }
+    None => { say(cap io, let 0) }
+}""",
+    ),
+    (
+        "item_mutview_option",
+        False,
+        """var xs: List[Option[i64]] = std.list.new[Option[i64]]()
+let a: Option[i64] = None
+std.list.append[Option[i64]](inout xs, sink a)
+let m: MutView[Option[i64]] = std.list.mut_view[Option[i64]](inout xs)
+let c: Option[i64] = Some { value: 5 }
+m[0] = c
+let b: Option[i64] = xs[0]
+match b {
+    Some { value: k } => { say(cap io, let k) }
+    None => { say(cap io, let 0) }
+}""",
+    ),
 ]
 
 # Programs both checkers reject, neither by E402: each (name, body of `main`) reads a name out of

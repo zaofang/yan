@@ -269,9 +269,8 @@ def place : P Place := do
   return ⟨root, steps.toList⟩
 
 /-- A std function on lists or list views keeps its element type in its name,
-`std.list.new[T]`, which `intrinsic` reads (`listOp?`) once the reader has named each view
-function as a list one (`dCall`); the model takes an element type that is a name. Any other
-callee's type arguments are skipped. -/
+`std.list.new[T]` (`Ty.enc`), which `intrinsic` reads (`listOp?`) once the reader has named each
+view function as a list one (`dCall`). Any other callee's type arguments are skipped. -/
 def callTail (callee : String) : P Call := do
   let callee ← if ← isSym "[" then
       if callee.startsWith "std.list." || callee.startsWith "std.slices." ||
@@ -279,9 +278,7 @@ def callTail (callee : String) : P Call := do
         advance
         let t ← ty
         sym "]"
-        match t with
-        | .named e [] => pure s!"{callee}[{e}]"
-        | _ => fail "not supported yet: a list whose element type has arguments"
+        pure s!"{callee}[{t.enc}]"
       else do skipGroup; pure callee
     else pure callee
   sym "("
@@ -307,13 +304,18 @@ def listAppend : P Stmt := do
     return .assign ⟨xs, []⟩ (.call { c with args := [.val .let_ (.var xs), .val .let_ a] })
   | _ => fail "not supported yet: `std.list.append` arguments"
 
-/-- `let x: T = xs[i]` reads an item of a list: `std.list.at[T](let xs, let i)` (`listFn`). -/
-def listAt (t : Ty) : Rhs → Rhs
-  | .proj ⟨xs, [.index a]⟩ =>
-    match t with
-    | .named e [] => .call { callee := s!"std.list.at[{e}]", args := [.val .let_ (.var xs), .val .let_ a] }
-    | _ => .proj ⟨xs, [.index a]⟩
-  | r => r
+/-- A read of a part of an item, `xs[i].f`, as two statements: the item read into a variable of
+its own, `%item`, whose type `desugar` fills in, then the part read from it (`itemRead`). -/
+def splitItem : Stmt → List Stmt
+  | .let_ m q t (.proj ⟨xs, .index a :: s :: rest⟩) =>
+    [.let_ false (.bind "%item") (tyName "?") (.proj ⟨xs, [.index a]⟩), .let_ m q t (.proj ⟨"%item", s :: rest⟩)]
+  | .let_ m q t (.copy ⟨xs, .index a :: s :: rest⟩) =>
+    [.let_ false (.bind "%item") (tyName "?") (.proj ⟨xs, [.index a]⟩), .let_ m q t (.copy ⟨"%item", s :: rest⟩)]
+  | .assign pl (.proj ⟨xs, .index a :: s :: rest⟩) =>
+    [.let_ false (.bind "%item") (tyName "?") (.proj ⟨xs, [.index a]⟩), .assign pl (.proj ⟨"%item", s :: rest⟩)]
+  | .assign pl (.copy ⟨xs, .index a :: s :: rest⟩) =>
+    [.let_ false (.bind "%item") (tyName "?") (.proj ⟨xs, [.index a]⟩), .assign pl (.copy ⟨"%item", s :: rest⟩)]
+  | st => [st]
 
 def call : P Call := do srcCallTail (← path)
 
@@ -430,7 +432,7 @@ partial def closure : P Rhs := do
 partial def block : P Block := do
   sym "{"
   let mut ss := #[]
-  while !(← isSym "}") do ss := ss.push (← stmt)
+  while !(← isSym "}") do ss := ss ++ splitItem (← stmt)
   sym "}"
   return ss.toList
 
@@ -439,7 +441,7 @@ partial def stmt : P Stmt := do
   | some (.ident "let") | some (.ident "var") =>
     let m := (← next) == Tok.ident "var"
     let p ← pat; sym ":"; let t ← ty; sym "="
-    return .let_ m p t (listAt t (← rhs))
+    return .let_ m p t (← rhs)
   | some (.ident "if") =>
     advance
     let c ← atom; let t ← block
@@ -687,7 +689,7 @@ def rhsVars : Rhs → List String
 /-- The element type of a std view function, `[T]` at the end of its name. -/
 def elemOf (callee : String) : String :=
   match callee.splitOn "[" with
-  | [_, e] => e.dropRight 1
+  | _ :: e :: rest => ("[".intercalate (e :: rest)).dropRight 1
   | _ => ""
 
 /-- A std function on list views, named as the list function `intrinsic` reads (`listFn`), with
@@ -742,6 +744,18 @@ def dCall (sc : Scope) (c : Call) : D Call := do
   | some (f, caps) => return { callee := f, args := caps.map (fun (k, x) => .val k (.var x)) ++ args }
   | none => return { c with args, viaVar := sc.locals.contains c.callee }
 
+/-- An item read, `xs[i]` or `copy xs[i]`, of a list or a list view: the element type and
+`std.list.at[T](let xs, let i)` (`listFn`), which `dCall` names for a view. -/
+def itemRead (sc : Scope) : Rhs → D (Option (Ty × Rhs))
+  | .proj ⟨xs, [.index a]⟩ | .copy ⟨xs, [.index a]⟩ =>
+    match sc.tys.lookup xs with
+    | some (.named n [e], _) =>
+      if n ∈ ["List", "std.View", "std.MutView"] then
+        pure (some (e, .call { callee := s!"std.list.at[{e.enc}]", args := [.val .let_ (.var xs), .val .let_ a] }))
+      else throw s!"`{xs}[..]` indexes a `{n}`"
+    | _ => throw s!"not supported yet: an item read of `{xs}`, whose type the reader does not know"
+  | _ => pure none
+
 def dRhs (sc : Scope) : Rhs → D Rhs
   | .call c => .call <$> dCall sc c
   | .prop c => .prop <$> dCall sc c
@@ -774,6 +788,9 @@ partial def dStmt (sc : Scope) : Stmt → D (Stmt × Scope)
     let sc' := sc.typed c t m
     return (.let_ m pat t (.closure f caps), { sc' with clos := (c, f, caps) :: sc'.clos })
   | .let_ m pat t r => do
+    let (t, r) ← match ← itemRead sc r with
+      | some (e, r) => pure (if t == tyName "?" then e else t, r)
+      | none => pure (t, r)
     let root ← if t.mentions "std.MutView" then
         match r with
         | .call c =>
@@ -794,13 +811,16 @@ partial def dStmt (sc : Scope) : Stmt → D (Stmt × Scope)
   | .assign pl r => do
     if (sc.clos.lookup pl.root).isSome then throw s!"an assignment to closure `{pl.root}`"
     match sc.roots.lookup pl.root, pl.path, r, sc.tys.lookup pl.root with
-    | some y, [.index i], .atom a, some (.named "std.MutView" [.named e []], _) =>
+    | some y, [.index i], .atom a, some (.named "std.MutView" [e], _) =>
       let args := [.val .let_ (.var y), .val .inout (.var pl.root), .val .let_ i, .val .let_ a]
-      return (.assign ⟨y, []⟩ (.call { callee := s!"std.list.mv_set[{e}]", args }), sc)
+      return (.assign ⟨y, []⟩ (.call { callee := s!"std.list.mv_set[{e.enc}]", args }), sc)
     | some _, _, _, _ => throw s!"not supported yet: an assignment to unique view `{pl.root}` other than `{pl.root}[i] = x`"
     | none, _, _, _ =>
     if (sc.tys.lookup pl.root).any (·.1.mentions "std.MutView") then
       throw s!"not supported yet: an assignment to `{pl.root}`, which holds a unique view"
+    let r ← match ← itemRead sc r with
+      | some (_, r) => pure r
+      | none => pure r
     return (.assign pl (← dRhs sc r), sc)
   | .if_ a t e => return (.if_ a (← dBlock sc t) (← dBlock sc e), sc)
   | .match_ a arms => do

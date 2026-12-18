@@ -29,8 +29,8 @@ Restrictions beyond 3.5, each a choice of this model:
 - a closure with an `inout` capture is passed only `inout` (RFC 0121 D3);
 - a tuple type `Tuple(..)` has at least one item, is built from atoms and taken apart only by a
   tuple pattern: a place does not project an item.
-- a list's element type is a name; the reader takes `std.list.new`, `std.list.len`,
-  `std.list.append[T](inout xs, sink v)` as a statement and an item read `let x: T = xs[i]`, each a
+- the reader takes `std.list.new`, `std.list.len`, `std.list.append[T](inout xs, sink v)` as a
+  statement and an item read `xs[i]` (by a `let` or an assignment, `itemRead`), each a
   std function on lists that takes its arguments by `let` (`listFn`), but for `std.list.mut_view`
   and `mv_set`, which take the root list `inout` and the unique view `inout`; `std.list.get` is not
   modelled. A list view is not a parameter, a result, a capture or a join point parameter.
@@ -222,7 +222,7 @@ def intrinsicSig (name : String) : Option (List Ty × Ty) :=
   else if name == "not_bool" then some ([tyName "bool"], tyName "bool")
   else if strName name then some (strSig name) else
   match listOp? name with
-  | some (op, e) => listSig op (tyName e)
+  | some (op, e) => listSig op (Ty.dec e)
   | none =>
   match name.splitOn "_" |>.reverse with
   | [] => none
