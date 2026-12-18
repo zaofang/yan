@@ -114,7 +114,8 @@ fn match_slots(re: &Regex, offsets: &mut rx::CharOffsets<'_>, c: &Captures) -> V
 pub fn find_slots(pattern: &str, s: &str, anchor: i64) -> Option<Vec<Slot>> {
     let re = anchored_text(pattern, anchor);
     let mut offsets = rx::CharOffsets::new(s);
-    re.captures(s).map(|c| match_slots(&re, &mut offsets, &c))
+    re.captures(s)
+        .map(|c| match_slots(&re, &mut offsets, &rx::captures(s, &c)))
 }
 
 /// `find_all`: a list of five-slot `Match` elements.

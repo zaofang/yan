@@ -2883,6 +2883,7 @@ dependencies = [
  "rand_core 0.9.5",
  "rand_pcg",
  "regex",
+ "regex-automata",
  "serde",
  "serde_json",
  "unicode-segmentation",
