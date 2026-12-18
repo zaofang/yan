@@ -614,8 +614,13 @@ impl Lower<'_, '_, '_> {
                     (Some(fl), Rhs::Call(c)) => match want {
                         Some(w @ Ty::Result(..)) => {
                             let got = Ty::Result(Box::new(t), Box::new(fl));
-                            self.expect(&got, w, at);
-                            (Rhs::Try(c), got)
+                            if got.fits(w) {
+                                (Rhs::Try(c), got)
+                            } else {
+                                // reported once here, not again where the value is stored (#2631)
+                                self.expect(&got, w, at);
+                                (Rhs::Try(c), Ty::Err)
+                            }
                         }
                         _ => {
                             self.err("E315", at, yan_diag::message("E315", &[]));

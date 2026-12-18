@@ -277,6 +277,15 @@ fn question_mark_needs_a_function_that_can_fail() {
 }
 
 #[test]
+fn a_reified_failure_of_another_type_is_one_e201() {
+    let src = "class A:\n    pass\n\nclass B:\n    pass\n\ndef f() -> int fail A:\n    fail A()\n\n\
+               def main() -> None:\n    r: Result[int, A | B] = f()\n";
+    let (_, d) = lower(src);
+    let got: Vec<_> = d.iter().map(|d| (d.code.as_str(), d.span.line)).collect();
+    assert_eq!(got, [("E201", 11)], "{d:?}");
+}
+
+#[test]
 fn unsupported_construct_is_e017_and_the_next_item_is_checked() {
     let src = "def a() -> int:\n    s = _\n    return 1\n\ndef b() -> int:\n    return missing\n";
     let (_, d) = lower(src);
