@@ -3594,7 +3594,10 @@ show(cap io, let u)""",
         "",
         """let y: Str = "hello"
 var xs: List[StrView] = std.list.new[StrView]()
-let f: Fn(inout List[StrView], let StrView) -> Unit = fn [](inout ys: List[StrView], let v: StrView) -> Unit {
+let f: Fn(inout List[StrView], let StrView) -> Unit = fn [](
+    inout ys: List[StrView],
+    let v: StrView
+) -> Unit {
     std.list.append[StrView](inout ys, sink v)
     ret ()
 }
@@ -3616,7 +3619,9 @@ def model_strict_check(d: Path, yan: str, yancore: str) -> int:
             if p.returncode != rc or mark not in p.stdout + p.stderr:
                 wrong += 1
                 want = "E414" if mark else "no error"
-                print(f"MODEL_STRICT {f.name}: {tool} check expected {want}, got exit {p.returncode}")
+                print(
+                    f"MODEL_STRICT {f.name}: {tool} check expected {want}, got exit {p.returncode}"
+                )
                 print(f"  {(p.stdout + p.stderr).strip()[:300]}")
     print(f"{2 * len(MODEL_STRICT) - wrong} model-strict probe checks as expected, {wrong} not")
     return 1 if wrong else 0
