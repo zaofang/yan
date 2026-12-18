@@ -442,9 +442,10 @@ impl Lower<'_, '_, '_> {
                 };
                 let vt = match (kind, value) {
                     (j::CompKind::Dict, Some(v)) => {
+                        let x = l.owned_key(elem, x, &xt, elem.span);
                         let (va, vt) = l.atom(v, None)?;
                         targs.push(vt.targ());
-                        args.push(let_arg(x));
+                        args.push(sink_arg(x));
                         args.push(sink_arg(va));
                         Some(vt)
                     }

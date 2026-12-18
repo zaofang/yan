@@ -3967,3 +3967,8 @@ sections = "19.1"
 rows = "R1478"
 topic = "a Yan Core argument is written `inout` exactly when its parameter is `inout`, for a function, a method, an `Fn`-typed value and a std intrinsic (whose `var` parameters Core passes `inout`): `yan check` reports a missing `inout` as E404 and an extra one as E405 (RFC 0200 D1, #3822)"
 sections = "4.1"
+
+[[entry]]
+rows = "R1479"
+topic = "a Yan Core value argument is written `let` exactly when its parameter is `let` and `sink` exactly when its parameter is `sink`, for a function, a method, an `Fn`-typed value and a std intrinsic (whose `take` parameters are `sink`), a copyable value included: `yan check` reports either mismatch as E427 (RFC 0200 D2, #3826)"
+sections = "4.1"

@@ -672,7 +672,12 @@ impl Lower<'_, '_, '_> {
         if m == "len"
             || matches!(
                 path.as_str(),
-                "std.dict.index" | "std.collections.sorted_dict.index" | "std.list.concat"
+                "std.dict.index"
+                    | "std.collections.sorted_dict.index"
+                    | "std.list.concat"
+                    // Its Core is a store's, `m[k] = v` (RFC 0200 D2).
+                    | "std.dict.insert"
+                    | "std.collections.sorted_dict.insert"
             )
         {
             self.mark_call(at, yan_surface::Mark::Method);

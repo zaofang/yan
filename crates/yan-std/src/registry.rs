@@ -91,17 +91,34 @@ pub fn type_param_args(e: &Entry) -> Vec<Option<usize>> {
         .collect()
 }
 
-/// Each parameter of `id`'s declaration, in order and with its name, and whether it is `var`,
-/// which Yan Core passes `inout` (4.1, R1478). `None` for a scalar op, whose `sig` is its arity
-/// and none of whose parameters is `inout`.
-pub fn param_inout(id: Id) -> Option<Vec<(&'static str, bool)>> {
+/// How a std parameter is declared: plain, `var` (Yan Core passes it `inout`) or `take`
+/// (Yan Core passes it `sink`), 4.1.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Let,
+    Var,
+    Take,
+}
+
+/// Each parameter of `id`'s declaration, in order, with its name and [`Mode`] (4.1, R1478).
+/// `None` for a scalar op, whose `sig` is its arity and all of whose operands are plain.
+pub fn param_modes(id: Id) -> Option<Vec<(&'static str, Mode)>> {
     let (_, params, _) = parts(entry(id))?;
     Some(
         split_top(params)
             .into_iter()
             .map(str::trim)
             .filter(|p| *p != "/" && *p != "*")
-            .map(|p| (param_name(p), p.starts_with("var ")))
+            .map(|p| {
+                let mode = if p.starts_with("var ") {
+                    Mode::Var
+                } else if p.starts_with("take ") {
+                    Mode::Take
+                } else {
+                    Mode::Let
+                };
+                (param_name(p), mode)
+            })
             .collect(),
     )
 }
@@ -252,13 +269,16 @@ mod selftest {
     use super::*;
 
     #[test]
-    fn a_var_parameter_is_passed_inout() {
-        let at = |p: &str| param_inout(id(p).unwrap());
+    fn a_parameter_declares_its_mode() {
+        let at = |p: &str| param_modes(id(p).unwrap());
         assert_eq!(
             at("std.list.append").unwrap(),
-            [("self", true), ("x", false)]
+            [("self", Mode::Var), ("x", Mode::Take)]
         );
-        assert_eq!(at("std.list.get").unwrap(), [("self", false), ("i", false)]);
+        assert_eq!(
+            at("std.list.get").unwrap(),
+            [("self", Mode::Let), ("i", Mode::Let)]
+        );
         assert!(at("add_checked_i64").is_none());
     }
 

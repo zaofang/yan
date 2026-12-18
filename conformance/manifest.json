@@ -30024,6 +30024,35 @@
    ]
   },
   {
+   "path": "yir/fail/e427_core_let_sink_mismatch.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.1"
+   ],
+   "rows": [
+    "R1479"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E427",
+     "line": 21,
+     "col": 14
+    },
+    {
+     "code": "E427",
+     "line": 22,
+     "col": 14
+    },
+    {
+     "code": "E427",
+     "line": 23,
+     "col": 36
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e503_missing_variant.yir",
    "kind": "fail",
    "milestone": "M0",

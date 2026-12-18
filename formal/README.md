@@ -136,7 +136,7 @@ tuple carries its items' sources, and a tuple pattern gives each name that may h
 whole's sources, for E414 and the caller's borrow (E402), as RFC 0191 D4 says. T2's premise
 left a tuple that holds a view to the strict rule (`Fn.copiesView`) until step 4d (below). Lists are in
 (#3162): a `List[T]` is its items (`Value.list`), and T1 types `std.list.new[T]`, `std.list.len[T]`,
-`std.list.append[T](inout xs, let v)`, which the reader reads as `xs = std.list.append[T](let xs,
+`std.list.append[T](inout xs, sink v)`, which the reader reads as `xs = std.list.append[T](let xs,
 let v)`, and an item read `let x: T = xs[i]`, which it reads as `std.list.at[T](let xs, let i)`
 (a `bounds` panic outside the list), for an element type that is a name (`listFn`, `listSig`). A
 list carries what is appended to it, and an item read from it carries the list's sources, for

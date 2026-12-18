@@ -133,7 +133,7 @@ struct Lower<'a, 'c, 's> {
     /// The function has an `ensures`, so a `become` is E273 (R1461).
     ensures: bool,
     /// Dict elements that `place` copied out; a mutating caller stores them back.
-    dict_places: Vec<DictPlace>,
+    dict_places: Vec<assign::DictPlace>,
     /// Last use of each local, for E413 and `move` versus `copy`.
     last_use: last_use::LastUse,
     n37: n37::N37,
@@ -1901,14 +1901,6 @@ fn coll_targs(t: &Ty) -> Vec<y::TArg> {
 }
 
 /// The key and value types of a `dict` or `sorted_dict`.
-struct DictPlace {
-    map: Ty,
-    root: String,
-    root_span: Span,
-    key: Atom,
-    value: String,
-}
-
 fn map_kv(t: &Ty) -> Option<(Ty, Ty)> {
     match t {
         Ty::Dict(k, v) => Some(((**k).clone(), (**v).clone())),

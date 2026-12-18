@@ -263,7 +263,7 @@ fn say(cap io: Io, let n: i64) -> Unit {
 fn listof(let t: Str) -> List[StrView] from t {
     let v: StrView = std.text.view(let t)
     var xs: List[StrView] = std.list.new[StrView]()
-    std.list.append[StrView](inout xs, let v)
+    std.list.append[StrView](inout xs, sink v)
     ret xs
 }
 
@@ -274,7 +274,7 @@ fn head(let xs: List[StrView]) -> StrView from xs {
 
 fn dup(inout ys: List[StrView]) -> Unit {
     let w: StrView = ys[0]
-    std.list.append[StrView](inout ys, let w)
+    std.list.append[StrView](inout ys, sink w)
     ret ()
 }
 
@@ -282,7 +282,7 @@ fn heldlist(let t: Str) -> List[Held] from t {
     let v: StrView = std.text.view(let t)
     let h: Held = Held { value: v }
     var hs: List[Held] = std.list.new[Held]()
-    std.list.append[Held](inout hs, let h)
+    std.list.append[Held](inout hs, sink h)
     ret hs
 }
 """
@@ -2070,7 +2070,7 @@ say(cap io, let r)""",
         """var t: Str = "hello"
 var xs: List[StrView] = std.list.new[StrView]()
 let v: StrView = std.text.view(let t)
-std.list.append[StrView](inout xs, let v)
+std.list.append[StrView](inout xs, sink v)
 t = "bye"
 let n: i64 = std.list.len[StrView](let xs)""",
     ),
@@ -2080,7 +2080,7 @@ let n: i64 = std.list.len[StrView](let xs)""",
         """var t: Str = "hello"
 var xs: List[StrView] = std.list.new[StrView]()
 let v: StrView = std.text.view(let t)
-std.list.append[StrView](inout xs, let v)
+std.list.append[StrView](inout xs, sink v)
 let n: i64 = std.list.len[StrView](let xs)
 say(cap io, let n)
 t = "bye"
@@ -2093,7 +2093,7 @@ std.io.print(cap io, let t)""",
         """var t: Str = "hello"
 var xs: List[StrView] = std.list.new[StrView]()
 let v: StrView = std.text.view(let t)
-std.list.append[StrView](inout xs, let v)
+std.list.append[StrView](inout xs, sink v)
 var n: i64 = 0
 n = std.list.len[StrView](let xs)
 t = "bye"
@@ -2105,7 +2105,7 @@ let c: bool = eq_i64(let n, let 1)""",
         """var t: Str = "hello"
 var xs: List[StrView] = std.list.new[StrView]()
 let v: StrView = std.text.view(let t)
-std.list.append[StrView](inout xs, let v)
+std.list.append[StrView](inout xs, sink v)
 let u: StrView = xs[0]
 t = "bye"
 show(cap io, let u)""",
@@ -2116,7 +2116,7 @@ show(cap io, let u)""",
         """var t: Str = "hello"
 var xs: List[StrView] = std.list.new[StrView]()
 let v: StrView = std.text.view(let t)
-std.list.append[StrView](inout xs, let v)
+std.list.append[StrView](inout xs, sink v)
 let u: StrView = xs[0]
 show(cap io, let u)
 t = "bye"
@@ -2128,7 +2128,7 @@ std.io.print(cap io, let t)""",
         """let t: Str = "hello"
 var xs: List[StrView] = std.list.new[StrView]()
 let v: StrView = std.text.view(let t)
-std.list.append[StrView](inout xs, let v)
+std.list.append[StrView](inout xs, sink v)
 let u: StrView = xs[1]
 show(cap io, let u)""",
     ),
@@ -2157,7 +2157,7 @@ std.io.print(cap io, let t)""",
         """var t: Str = "hello"
 var xs: List[StrView] = std.list.new[StrView]()
 let v: StrView = std.text.view(let t)
-std.list.append[StrView](inout xs, let v)
+std.list.append[StrView](inout xs, sink v)
 let u: StrView = head(let xs)
 t = "bye"
 show(cap io, let u)""",
@@ -2168,7 +2168,7 @@ show(cap io, let u)""",
         """var t: Str = "hello"
 var xs: List[StrView] = std.list.new[StrView]()
 let v: StrView = std.text.view(let t)
-std.list.append[StrView](inout xs, let v)
+std.list.append[StrView](inout xs, sink v)
 let u: StrView = head(let xs)
 show(cap io, let u)
 t = "bye"
@@ -2180,7 +2180,7 @@ std.io.print(cap io, let t)""",
         """var t: Str = "hello"
 var xs: List[StrView] = std.list.new[StrView]()
 let v: StrView = std.text.view(let t)
-std.list.append[StrView](inout xs, let v)
+std.list.append[StrView](inout xs, sink v)
 dup(inout xs)
 t = "bye"
 let u: StrView = xs[1]
@@ -2192,7 +2192,7 @@ show(cap io, let u)""",
         """var t: Str = "hello"
 var xs: List[StrView] = std.list.new[StrView]()
 let v: StrView = std.text.view(let t)
-std.list.append[StrView](inout xs, let v)
+std.list.append[StrView](inout xs, sink v)
 dup(inout xs)
 let u: StrView = xs[1]
 show(cap io, let u)
@@ -2209,7 +2209,7 @@ loop 'l {
     let c: bool = ge_i64(let i, let 2)
     if c { break 'l }
     let v: StrView = std.text.view(let t)
-    std.list.append[StrView](inout xs, let v)
+    std.list.append[StrView](inout xs, sink v)
     t = "again"
     i = add_checked_i64(let i, let 1)
 }
@@ -2541,7 +2541,7 @@ show(cap io, let w)""",
         "E414",
         """fn dupret(inout ys: List[Held], let t: Str) -> List[Held] from t {
     let w: Held = ys[0]
-    std.list.append[Held](inout ys, let w)
+    std.list.append[Held](inout ys, sink w)
     ret ys
 }
 """,
@@ -2549,7 +2549,7 @@ show(cap io, let w)""",
 let t: Str = "x"
 var ys: List[Held] = std.list.new[Held]()
 let h: Held = held(let s)
-std.list.append[Held](inout ys, let h)
+std.list.append[Held](inout ys, sink h)
 let zs: List[Held] = dupret(inout ys, let t)
 let n: i64 = std.list.len[Held](let zs)""",
     ),
@@ -2834,7 +2834,7 @@ say(cap io, let r)""",
     let s: Str = "abc"
     let v: StrView = std.text.view(let s)
     var xs: List[StrView] = std.list.new[StrView]()
-    std.list.append[StrView](inout xs, let v)
+    std.list.append[StrView](inout xs, sink v)
     ret xs
 }
 """,
@@ -2849,7 +2849,7 @@ show(cap io, let u)""",
     let s: Str = "abc"
     let v: StrView = std.text.view(let s)
     var xs: List[StrView] = std.list.new[StrView]()
-    std.list.append[StrView](inout xs, let v)
+    std.list.append[StrView](inout xs, sink v)
     ret xs
 }
 """,
@@ -2865,7 +2865,7 @@ show(cap io, let u)""",
     let s: Str = "abc"
     let v: StrView = std.text.view(let s)
     var xs: List[StrView] = std.list.new[StrView]()
-    std.list.append[StrView](inout xs, let v)
+    std.list.append[StrView](inout xs, sink v)
     let u: StrView = xs[0]
     ret u
 }
@@ -2880,7 +2880,7 @@ show(cap io, let u)""",
         """fn stashlocal(inout ys: List[StrView]) -> Unit {
     let s: Str = "abc"
     let v: StrView = std.text.view(let s)
-    std.list.append[StrView](inout ys, let v)
+    std.list.append[StrView](inout ys, sink v)
     ret ()
 }
 """,
@@ -2894,7 +2894,7 @@ show(cap io, let u)""",
         "E414",
         """fn stashstr(inout ys: List[StrView], let s: Str) -> Unit {
     let v: StrView = std.text.view(let s)
-    std.list.append[StrView](inout ys, let v)
+    std.list.append[StrView](inout ys, sink v)
     ret ()
 }
 """,
@@ -2908,7 +2908,7 @@ show(cap io, let u)""",
         "list_inout_stores_param_view",
         "E414",
         """fn stashview(inout ys: List[StrView], let a: StrView) -> Unit {
-    std.list.append[StrView](inout ys, let a)
+    std.list.append[StrView](inout ys, sink a)
     ret ()
 }
 """,
