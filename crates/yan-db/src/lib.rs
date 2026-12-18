@@ -916,8 +916,9 @@ fn package_env<R>(
         .map(|p| visible_modules(packages, p, path))
         .unwrap_or_default();
     let deps = pkg
-        .map(|p| dependency_scopes(packages, p, path))
+        .map(|p| dependency_packages(packages, p, path))
         .unwrap_or_default();
+    let sees = dependency_sees(packages, &deps);
     let index = FileIndex::get(db).by_path(db);
     let sibling = |dotted: &str| {
         let (_, f) = modules.iter().find(|(n, _)| n == dotted)?;
@@ -939,9 +940,14 @@ fn package_env<R>(
             .collect(),
         deps: deps
             .iter()
-            .map(|(local, mods)| yan_elab::DepScope {
+            .zip(sees)
+            .map(|((local, dep), sees)| yan_elab::DepScope {
                 local: local.clone(),
-                modules: mods.iter().map(|(rel, _)| rel.clone()).collect(),
+                modules: source_modules(dep)
+                    .into_iter()
+                    .map(|(rel, _)| rel)
+                    .collect(),
+                sees,
             })
             .collect(),
         load: &sibling,
@@ -1050,14 +1056,26 @@ fn dependency_scopes(
     pkg: &Package,
     path: &Path,
 ) -> Vec<(String, Vec<(String, PathBuf)>)> {
+    dependency_packages(packages, pkg, path)
+        .into_iter()
+        .map(|(local, dep)| (local, source_modules(dep)))
+        .collect()
+}
+
+/// [`dependency_scopes`], with the package of each dependency.
+fn dependency_packages<'a>(
+    packages: &'a [Package],
+    pkg: &'a Package,
+    path: &Path,
+) -> Vec<(String, &'a Package)> {
     let root = layout::locate(packages, path).map(|l| l.root);
     let in_src = root.is_none_or(|r| r == Root::Src);
-    let mut out: Vec<(String, Vec<(String, PathBuf)>)> = Vec::new();
+    let mut out: Vec<(String, &Package)> = Vec::new();
     // A black-box file sees its own package exactly as a dependent does (D8).
     if root.is_some_and(Root::is_black_box)
         && let Some(local) = pkg.name.as_deref().and_then(|n| n.rsplit('/').next())
     {
-        out.push((local.to_owned(), source_modules(pkg)));
+        out.push((local.to_owned(), pkg));
     }
     for (d, found) in dependency_roots(packages, pkg) {
         let wanted = match d.kind {
@@ -1068,10 +1086,34 @@ fn dependency_scopes(
         if let Some(dep) = found.filter(|_| wanted)
             && !out.iter().any(|(l, _)| *l == d.local)
         {
-            out.push((d.local.clone(), source_modules(dep)));
+            out.push((d.local.clone(), dep));
         }
     }
     out
+}
+
+/// For each of `deps`, the local names of the others that its package depends on, directly or
+/// through other packages.
+fn dependency_sees(packages: &[Package], deps: &[(String, &Package)]) -> Vec<Vec<String>> {
+    deps.iter()
+        .map(|(_, p)| {
+            let mut reached: HashSet<&Path> = HashSet::new();
+            let mut work = vec![*p];
+            while let Some(q) = work.pop() {
+                for (d, found) in dependency_roots(packages, q) {
+                    if let Some(r) = found.filter(|_| d.kind == yan_elab::DepKind::Normal)
+                        && reached.insert(&r.root)
+                    {
+                        work.push(r);
+                    }
+                }
+            }
+            deps.iter()
+                .filter(|(_, o)| o.root != p.root && reached.contains(o.root.as_path()))
+                .map(|(l, _)| l.clone())
+                .collect()
+        })
+        .collect()
 }
 
 /// Every module the file at `path` can name: its package's own, and each dependency's under the

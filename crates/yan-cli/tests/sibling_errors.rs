@@ -274,3 +274,54 @@ fn check_reports_an_error_in_a_linked_items_body_once() {
     assert_eq!(errors.len(), 1, "{text}");
     assert!(errors[0].contains("src/conv.yn"), "{text}");
 }
+
+const DEP_ROOT: &str = "package: Package = Package(name=\"@t/p\", version=\"1.0.0\", yan=\"1.x\", platform=\"cli\", edition=\"next\", capabilities=[\"io\"], members=[\"sz\", \"ext\"], dependencies={\"sz\": \"@t/sz 1.0\", \"ext\": \"@t/ext 1.0\"})\n";
+const SZ: &str = "package: Package = Package(name=\"@t/sz\", version=\"1.0.0\", yan=\"1.x\", platform=\"cli\", edition=\"next\", capabilities=[])\n";
+const SZ_LIB: &str = "--- A trait and a type with its impl.\npub trait Size\n  size(self) -> int\n\npub type Q = { pub v: int }\n\nimpl Size for Q\n  size(self) -> int = self.v\n";
+const EXT_LIB: &str = "--- Ext.\npub one() -> int = 1\n";
+const NO_PARSE: &str = "pub junk( = \n";
+
+/// `run src/main.yn` in a package with dependencies `sz` and `ext`, where `ext`'s manifest is
+/// `ext` and its module `junk` does not parse.
+fn with_broken_dependency(main: &str, ext: &str) -> (Output, String) {
+    package_with(
+        &["run", "src/main.yn"],
+        &[
+            ("package.yag", DEP_ROOT),
+            ("src/main.yn", main),
+            ("sz/package.yag", SZ),
+            ("sz/src/lib.yn", SZ_LIB),
+            ("ext/package.yag", ext),
+            ("ext/src/lib.yn", EXT_LIB),
+            ("ext/src/junk.yn", NO_PARSE),
+        ],
+    )
+}
+
+const EXT: &str = "package: Package = Package(name=\"@t/ext\", version=\"1.0.0\", yan=\"1.x\", platform=\"cli\", edition=\"next\", capabilities=[])\n";
+const EXT_ON_SZ: &str = "package: Package = Package(name=\"@t/ext\", version=\"1.0.0\", yan=\"1.x\", platform=\"cli\", edition=\"next\", capabilities=[], dependencies={\"sz\": \"@t/sz 1.0\"})\n";
+const USES_SZ: &str = "pub main() uses io =\n  io.print(str(sz.Q(v: 5).size()))\n";
+
+#[test]
+fn a_dependency_module_that_cannot_hold_an_impl_of_a_linked_type_is_not_read() {
+    // `ext` cannot name `sz.Q`, so the search for its impls does not read `ext.junk` (#3818).
+    let (out, text) = with_broken_dependency(USES_SZ, EXT);
+    assert!(out.status.success(), "{text}");
+    assert_eq!(text.trim(), "5", "{text}");
+    let (out, text) =
+        with_broken_dependency("pub main() uses io =\n  io.print(\"hi\")\n", EXT_ON_SZ);
+    assert!(out.status.success(), "{text}");
+    assert_eq!(text.trim(), "hi", "{text}");
+}
+
+#[test]
+fn a_dependency_module_that_could_hold_an_impl_of_a_linked_type_fails_the_run() {
+    // `ext` depends on `sz`, so `ext.junk` could give `sz.Q` a method (R1476, R1477).
+    let (out, text) = with_broken_dependency(USES_SZ, EXT_ON_SZ);
+    assert!(!out.status.success(), "{text}");
+    assert!(
+        text.lines()
+            .any(|l| l.starts_with("E102") && l.contains("ext/src/junk.yn")),
+        "{text}"
+    );
+}
