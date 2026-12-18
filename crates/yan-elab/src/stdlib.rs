@@ -999,15 +999,24 @@ pub(crate) struct Body {
 /// not define itself. Every lowered body counts, a free function's and an impl method's alike, so
 /// a std call resolves the same wherever it is written (#2749).
 fn bodies(m: &j::Module) -> Vec<Body> {
-    // A free function of the module hides the prelude function of its name, the one a bare call
-    // would reach. It hides no std method: a method is keyed by its path, and `x.f()` reaches
-    // the std `f` of `x`'s type even where the module defines an `f` (W819).
+    // A free function of the module, or an extern function it declares, hides the prelude
+    // function of its name, the one a bare call would reach (#2361). It hides no std method: a
+    // method is keyed by its path, and `x.f()` reaches the std `f` of `x`'s type even where the
+    // module defines an `f` (W819).
     let own: HashSet<&str> = m
         .items
         .iter()
-        .filter_map(|it| match &it.kind {
-            j::ItemKind::Func(f) => Some(f.name.as_str()),
-            _ => None,
+        .flat_map(|it| match &it.kind {
+            j::ItemKind::Func(f) => vec![f.name.as_str()],
+            j::ItemKind::Extern(x) => x
+                .items
+                .iter()
+                .filter_map(|i| match i {
+                    j::XItem::Fn { name, .. } => Some(name.as_str()),
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
         })
         .collect();
     let mut seen = HashSet::new();

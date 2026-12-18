@@ -35,10 +35,11 @@ impl Lower<'_, '_, '_> {
                 return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
             }
         }
-        // A prelude intrinsic typed here is still called by its std path.
+        // A prelude intrinsic typed here is still called by its std path; a function of the
+        // module's own of that name is not (#2361).
         let path = format!("std.prelude.{name}");
         let name = match crate::stdlib::decl(&path) {
-            Some(d) if d.intrinsic => &path,
+            Some(d) if d.intrinsic && self.g.std_fns.contains(name) => &path,
             _ => name,
         };
         self.call_sig(name, sig, recv, args, at)

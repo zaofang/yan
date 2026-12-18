@@ -3088,6 +3088,14 @@ pub def main() uses io:
 }
 
 #[test]
+fn a_function_of_the_module_hides_the_prelude_function_of_its_name() {
+    // #2361: the module's own `abs` is called, not the prelude intrinsic.
+    let src = "def abs(x: int) -> int:\n    return x + 100\n\n\
+               pub def main() uses io:\n    io.print(str(abs(-3)))\n";
+    assert_eq!(run(src), "97\n");
+}
+
+#[test]
 fn abs_of_an_unsigned_integer_is_the_value() {
     // #2946: `abs[T: Num]` admits every unsigned type, and `abs(x)` of one is `x`.
     let src = "pub def main() uses io:\n    a: uint8 = 255\n    c: uint64 = 18446744073709551615\n\

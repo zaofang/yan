@@ -110,6 +110,17 @@ fn codes(d: &[Diagnostic]) -> Vec<&str> {
 }
 
 #[test]
+fn an_extern_function_named_like_a_prelude_function_is_the_one_called() {
+    // #2361: the extern `abs` hides the prelude `abs`, so the call reaches the library.
+    let main = "main() uses io, libc =\n  io.print(str(ffi.c.magnitude(-5)))\n";
+    let (y, d) = elab_with_ffi(main).unwrap_or_else(|u| panic!("{}", u.what));
+    assert!(d.is_empty(), "{d:?}");
+    let core = yan_core::print(&y);
+    assert!(core.contains("abs(cap libc"), "{core}");
+    assert!(!core.contains("std.prelude.abs"), "{core}");
+}
+
+#[test]
 fn a_src_module_calls_a_function_of_the_package_ffi_module() {
     let main = "main() uses io, libc =\n  io.print(str(ffi.c.magnitude(-5) + ffi.c.magnitude(-2)))\n  io.print(str(ffi.c.wide(-7)))\n";
     let (y, d) = elab_with_ffi(main).unwrap_or_else(|u| panic!("{}", u.what));
