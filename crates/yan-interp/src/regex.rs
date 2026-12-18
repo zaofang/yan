@@ -62,7 +62,9 @@ fn found(re: &Regex, offsets: &mut rx::CharOffsets<'_>, c: &Captures) -> Value {
 fn first(r: &Value, s: &str, a: Anchor) -> Value {
     let re = compiled(r, a);
     let mut offsets = rx::CharOffsets::new(s);
-    opt(re.captures(s).map(|c| found(&re, &mut offsets, &c)))
+    opt(re
+        .captures(s)
+        .map(|c| found(&re, &mut offsets, &rx::captures(s, &c))))
 }
 
 pub(super) fn compile(p: &str) -> Result<Value, Value> {
