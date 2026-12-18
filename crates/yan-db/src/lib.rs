@@ -853,6 +853,8 @@ fn elaborate(
             )),
             Ok((y, table, mut errs)) => {
                 let stop = has_error(&errs);
+                // The build reports the unread module's errors, the cause (#3862).
+                errs.retain(|x| !x.follow_on);
                 let files = module_files(db, file);
                 errs.iter_mut().for_each(|x| place_labels(x, &files));
                 errs.extend(diags);

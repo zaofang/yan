@@ -552,6 +552,16 @@ impl<'s> Cx<'s> {
             .push(Diagnostic::error(code, self.file, span, quote, message).with_item(item));
     }
 
+    /// Marks the last diagnostic, a method found on no receiver, as a follow-on when the search
+    /// for impls could not load a module that may hold it (#3862).
+    pub(crate) fn miss_may_be_unread(&mut self) {
+        if self.links.impls_unknown
+            && let Some(d) = self.diags.last_mut()
+        {
+            d.follow_on = true;
+        }
+    }
+
     /// How many spelling marks, literals and origins are recorded, for [`Cx::restore_spelling`].
     pub(crate) fn spelling(&self) -> (usize, usize, usize) {
         (self.marks.len(), self.lits.len(), self.origins.len())

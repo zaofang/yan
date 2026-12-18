@@ -172,6 +172,9 @@ pub(crate) struct Linked {
     pub reflected: Vec<Reflected>,
     /// Each module's own options, from [`PackageEnv::options`].
     pub options: HashMap<String, ModuleOptions>,
+    /// The search for impls could not load a module, so a method found on no receiver may be
+    /// one of its impls: the miss stops the module but is not reported (#3862).
+    pub impls_unknown: bool,
 }
 
 /// The options a module has as its own, from its file and package: the rest of
@@ -468,6 +471,7 @@ fn link_from(m: &mut j::Module, env: &PackageEnv) -> (Result<Linked, LinkError>,
         body_home: None,
         reflected: l.reflected,
         options: env.options.iter().cloned().collect(),
+        impls_unknown: !l.unscanned.is_empty(),
     };
     (Ok(linked), modules)
 }
