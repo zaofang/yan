@@ -13552,6 +13552,19 @@
    "exit": 0
   },
   {
+   "path": "yag/run/items/module_function_hides_prelude.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "12.1"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "97\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/items/nullary_variant_compare.yag",
    "kind": "run",
    "milestone": "M1",
@@ -27778,6 +27791,20 @@
    "flags": [],
    "expect": [],
    "stdout": "open 2\nos error 2\ndev null True 0\nfclose 0\npriority 0\npriority 22\nfopen 2\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/stage0/ffi/extern_named_like_prelude.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "12.1",
+    "12.2"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n",
    "exit": 0
   },
   {
