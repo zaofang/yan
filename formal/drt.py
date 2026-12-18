@@ -2079,6 +2079,16 @@ match q {
 }""",
     ),
     (
+        "tuple_match_nullary_variant_arm_falls_through",
+        False,
+        """let a: Option[i64] = Some { value: 1 }
+let q: Tuple(Option[i64], i64) = (a, 2)
+match q {
+    (None, n) => { say(cap io, let 0) }
+    (_, n) => { say(cap io, let n) }
+}""",
+    ),
+    (
         "tuple_match_view_and_non_view_binder_write_after_view",
         False,
         """var t: Str = "hello"
