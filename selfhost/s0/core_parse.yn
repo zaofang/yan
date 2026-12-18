@@ -897,8 +897,9 @@ stmt_kind(var p: P) -> StmtKind fail PErr =
     expect_punct(&p, ":")?
     let t = ty(&p)?
     expect_punct(&p, "=")?
-    let rhs_span = span_now(p)
-    return StmtLet(mutable: kw == "var", pat: pt, pat_span: pat_span, ty: t, rhs: rhs(&p)?, rhs_span: rhs_span)
+    let start = span_now(p)
+    let r = rhs(&p)?
+    return StmtLet(mutable: kw == "var", pat: pt, pat_span: pat_span, ty: t, rhs: r, rhs_span: join_end(start, prev_span(p)))
   if kw == "if"
     advance(&p)
     let cond = atom(&p)?
@@ -1031,8 +1032,9 @@ stmt_kind(var p: P) -> StmtKind fail PErr =
   let r = rhs_val(&p)?
   let target = assign_target(r)
   if len(target) > 0 and eat_punct(&p, "=")
-    let rhs_span = span_now(p)
-    return StmtAssign(place: target[0].copy(), rhs: rhs(&p)?, rhs_span: rhs_span)
+    let start = span_now(p)
+    let v = rhs(&p)?
+    return StmtAssign(place: target[0].copy(), rhs: v, rhs_span: join_end(start, prev_span(p)))
   p.pl.rhss.append(r)
   StmtRhs(rhs: len(p.pl.rhss) - 1)
 
