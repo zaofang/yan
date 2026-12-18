@@ -155,6 +155,9 @@ structure Fn where
   body : Block
   /-- has a `decreases` clause (8.4) -/
   decreases : Bool := false
+  /-- the expressions of its `example` and `decreases` clauses, which only E403 reads
+  (`Fn.mutOk`, #3843) -/
+  checks : List Rhs := []
   /-- has an `example` clause or a loop `invariant`; with `requires`/`ensures` these make a module contractual (R940) -/
   contractual : Bool := false
   deriving Repr, Inhabited

@@ -533,14 +533,15 @@ def fnItem : P Fn := do
   let mut ens := #[]
   let mut dec := false
   let mut ex := false
+  let mut checks := #[]
   repeat
     if ← eatKw "requires" then req := req.push (← pred)
     else if ← eatKw "ensures" then ens := ens.push (← pred)
     else if ← eatKw "decreases" then
       dec := true
-      let _ ← pred
-      while ← eatSym "," do let _ ← pred
-    else if ← eatKw "example" then ex := true; let _ ← pred
+      checks := checks.push (← pred)
+      while ← eatSym "," do checks := checks.push (← pred)
+    else if ← eatKw "example" then ex := true; checks := checks.push (← pred)
     else if ← isKw "cost" then fail "not supported yet: cost"
     else break
   let start := (← get).pos
@@ -548,7 +549,7 @@ def fnItem : P Fn := do
   let toks ← read
   let inv := (toks.extract start (← get).pos).any (·.tok == .ident "invariant")
   return { name, params := ps, ret, from_ := from_.toList, fails, requires := req.toList, ensures := ens.toList, body := b,
-           decreases := dec, contractual := ex || inv }
+           decreases := dec, contractual := ex || inv, checks := checks.toList }
 
 def moduleP : P Module := do
   kw "module"
@@ -835,7 +836,7 @@ def dFn (f : Fn) : D Fn := do
   let sc := f.params.foldl (fun sc q => sc.typed q.name q.ty (q.conv == .inout)) {}
   return { f with
     requires := ← f.requires.mapM (dRhs sc), ensures := ← f.ensures.mapM (dRhs (sc.typed "out" f.ret false)),
-    body := ← dBlock sc f.body }
+    checks := ← f.checks.mapM (dRhs sc), body := ← dBlock sc f.body }
 
 /-- Lowers closures to calls; a function comes before the closures it makes. -/
 def desugar (m : Module) : Except String Module := do
@@ -979,6 +980,7 @@ def renameBinds (m : Module) : Module :=
         from_ := f.from_.map r0.get
         requires := f.requires.map (rnRhs r0)
         ensures := f.ensures.map (rnRhs r0)
+        checks := f.checks.map (rnRhs r0)
         body := (((rnBlock nul r0 f.body).run (f.name, Block.viewVars f.body)).run' (0, f.params.map (·.name))).1 } }
 
 /-! ### The failure of a closure (R1200)

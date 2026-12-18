@@ -63,7 +63,9 @@ or a value of the wrong shape, and no `break`, `continue` or jump escapes its ta
 stricter than 3.5 where the model chose so; the restrictions head `YanCore/Typing.lean`. `drt.py --typecheck`
 counts the programs it accepts. It also checks E403 (4.1, `Fn.mutOk`): only a `var` of one name and
 an `inout` parameter are assigned, whole or in part, no `let` (binding, binder, join point parameter
-or parameter) is passed `inout`, in the body or in a `requires` or `ensures` (#3812), and a closure
+or parameter) is passed `inout`, in the body or in a contract (#3812): a `requires`, an `ensures`,
+whose result `out` is not mutable either, or an `example` or `decreases` expression, which the
+reader keeps for this check alone (`Fn.checks`, #3843), and a closure
 writes through a capture by reference only a variable its maker may assign (#3806 item 6). The
 reader takes only `let` join point parameters.
 
