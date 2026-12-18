@@ -6,9 +6,8 @@ pub(super) struct DictPlace {
     pub(super) root: String,
     pub(super) root_span: Span,
     pub(super) key: Atom,
-    /// The key's type and span when the store passes a copy of a non-copy local key, made at
-    /// the store so raise folds it into `d[k] = v` (R565).
-    pub(super) copy_key: Option<(Ty, Span)>,
+    /// The type and span of a local key, which the store passes as it was read (R1449, #3838).
+    pub(super) local: Option<(Ty, Span)>,
     pub(super) value: String,
 }
 
@@ -933,8 +932,7 @@ impl Lower<'_, '_, '_> {
                 self.sites.insert(e.span, Site::Dict);
                 let (ka, kty) = self.atom(i, Some(&kt))?;
                 self.expect(&kty, &kt, i.span);
-                let copy_key = (!kt.is_copy()
-                    && matches!(i.kind, j::ExprKind::Name(_))
+                let local = (matches!(i.kind, j::ExprKind::Name(_))
                     && matches!(ka, Atom::Name(..)))
                 .then(|| (kt.clone(), i.span));
                 let path = format!("std.{}.index", t.module().expect("a map"));
@@ -952,7 +950,7 @@ impl Lower<'_, '_, '_> {
                     root: p.root,
                     root_span: p.root_span,
                     key: ka,
-                    copy_key,
+                    local,
                     value: v.clone(),
                 });
                 let place = Place {
@@ -1022,8 +1020,8 @@ impl Lower<'_, '_, '_> {
     pub(super) fn store_dict_places(&mut self, places: Vec<DictPlace>, at: Span) {
         for d in places.into_iter().rev() {
             let (kt, vt) = map_kv(&d.map).expect("a map");
-            let key = match d.copy_key {
-                Some((t, sp)) => self.copied_key(d.key, &t, sp),
+            let key = match d.local {
+                Some((t, sp)) => self.store_key(d.key, &d.value, &t, sp),
                 None => d.key,
             };
             let c = call(
@@ -1038,6 +1036,38 @@ impl Lower<'_, '_, '_> {
             );
             self.emit(StmtKind::Rhs(Rhs::Call(c)), at);
         }
+    }
+
+    /// The key a dict place read through `value` stores under: the local `key` as the lookup
+    /// read it. A statement that writes `key` after the lookup gets elaboration's copy of it,
+    /// made just before the lookup (R1449, R565); any other passes `key` as before.
+    fn store_key(&mut self, key: Atom, value: &str, t: &Ty, at: Span) -> Atom {
+        let Atom::Name(n, _) = &key else { return key };
+        let Some(i) = self.out.iter().position(
+            |s| matches!(&s.kind, StmtKind::Let { pat: y::Pat::Bind(b), .. } if b == value),
+        ) else {
+            return key;
+        };
+        let mut written = HashSet::new();
+        crate::cost_proof::written(&self.out[i + 1..], &HashSet::new(), &mut written);
+        if !written.contains(n) {
+            return if t.is_copy() {
+                key
+            } else {
+                self.copied_key(key, t, at)
+            };
+        }
+        let read = self.copied_key(key.clone(), t, at);
+        let made = self.out.pop().expect("the copy just bound");
+        self.out.insert(i, made);
+        if let StmtKind::Let {
+            rhs: Rhs::Call(c), ..
+        } = &mut self.out[i + 1].kind
+            && let Some(Arg::Value(_, a, _)) = c.args.get_mut(1)
+        {
+            *a = read.clone();
+        }
+        read
     }
 }
 
