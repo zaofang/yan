@@ -137,7 +137,8 @@ impl Lower<'_, '_, '_> {
             K::Expr(e) => {
                 let (rhs, t) = self.rhs(e, None)?;
                 if !matches!(t, Ty::Unit | Ty::Never | Ty::Err)
-                    && (matches!(rhs, Rhs::Call(_)) || matches!(e.kind, j::ExprKind::Name(_)))
+                    && (matches!(rhs, Rhs::Call(_) | Rhs::Propagate { .. })
+                        || matches!(e.kind, j::ExprKind::Name(_)))
                 {
                     let hint = if t == self.sig.ret {
                         &yan_diag::message("stmt_form.loop_does_yield", &[])
