@@ -3969,6 +3969,33 @@ fn main(cap io: Io) -> Unit {
     }
 
     #[test]
+    fn a_std_result_mismatch_spans_the_whole_call() {
+        // The quote grows from the span, so a span of `std` alone quoted part of the line
+        // (#3824 item 2).
+        let src = "module t
+fn main(cap io: Io) -> Unit {
+    let t: Str = \"hello\"
+    let u: i64 = std.text.view(let t)
+    ret ()
+}";
+        let (m, d) = yan_core::parse("t.yir", src);
+        assert!(d.is_empty());
+        let got: Vec<_> = check("t.yir", src, &m.unwrap())
+            .into_iter()
+            .map(|d| {
+                (
+                    d.code,
+                    d.span.line,
+                    d.span.col,
+                    d.span.end_line,
+                    d.span.end_col,
+                )
+            })
+            .collect();
+        assert_eq!(got, [("E201".into(), 4, 18, 4, 38)]);
+    }
+
+    #[test]
     fn a_discarded_std_result_is_e312() {
         let src = "fn main(cap io: Io) -> Unit {
     let t: Str = \"hello\"

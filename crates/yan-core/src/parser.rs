@@ -1125,14 +1125,15 @@ impl Parser<'_> {
                 self.expect_punct(":")?;
                 let ty = self.ty()?;
                 self.expect_punct("=")?;
-                let rhs_span = self.span();
+                let start = self.span();
+                let rhs = self.rhs()?;
                 StmtKind::Let {
                     mutable: kw == "var",
                     pat,
                     pat_span,
                     ty,
-                    rhs: self.rhs()?,
-                    rhs_span,
+                    rhs,
+                    rhs_span: join_end(start, self.prev_span()),
                 }
             }
             "if" => {
@@ -1346,11 +1347,12 @@ impl Parser<'_> {
                 };
                 match place {
                     Some(place) if self.eat_punct("=") => {
-                        let rhs_span = self.span();
+                        let start = self.span();
+                        let rhs = self.rhs()?;
                         StmtKind::Assign {
                             place,
-                            rhs: self.rhs()?,
-                            rhs_span,
+                            rhs,
+                            rhs_span: join_end(start, self.prev_span()),
                         }
                     }
                     _ => StmtKind::Rhs(rhs),
