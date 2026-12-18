@@ -2818,11 +2818,16 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.generic_calls.push((key.to_owned(), targs, c.span));
             }
             self.callee_args(c, &f.path.join("."), f);
-            let generic = !f.tparams.is_empty() || self.g.gens.contains(key);
-            return (
-                (!generic).then(|| value_text(&f.ret)),
-                Some(Cow::Borrowed(f)),
-            );
+            let ret = if self.g.gens.contains(key) {
+                None
+            } else if f.tparams.is_empty() {
+                Some(value_text(&f.ret))
+            } else if c.targs.len() == f.tparams.len() {
+                Some(value_text(&subst::apply(&f.ret, &f.tparams, &c.targs)))
+            } else {
+                None
+            };
+            return (ret, Some(Cow::Borrowed(f)));
         }
         if let Some(cap) = self.g.foreign.get(&name).cloned() {
             if let Some(ty) = cap.as_ref() {
@@ -3896,6 +3901,32 @@ fn caller(cap io: Rand) -> Unit {
     ret ()
 }";
         assert_eq!(codes(src), [("E201".into(), 7, 22), ("E201".into(), 8, 18)]);
+    }
+
+    /// #3824: a generic function's result is its declared result at the call's type
+    /// arguments, checked against the binding.
+    #[test]
+    fn a_generic_result_is_checked_against_its_binding() {
+        let src = "fn id[T: Type](let x: T) -> T {
+    ret x
+}
+
+fn main(cap io: Io) -> Unit {
+    let t: Str = \"a\"
+    let u: i64 = id[Str](let t)
+    ret ()
+}";
+        assert_eq!(codes(src), [("E201".into(), 8, 18)]);
+        let src = "fn id[T: Type](let x: T) -> T {
+    ret x
+}
+
+fn main(cap io: Io) -> Unit {
+    let t: Str = \"a\"
+    let u: Str = id[Str](let t)
+    ret ()
+}";
+        assert_eq!(codes(src), []);
     }
 
     #[test]
