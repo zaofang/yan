@@ -2472,6 +2472,71 @@ show(cap io, let u)
 t = "bye"
 std.io.print(cap io, let t)""",
     ),
+    (
+        "unique_view_beside_shared_view",
+        True,
+        """var xs: List[i64] = std.list.new[i64]()
+std.list.append[i64](inout xs, sink 1)
+let a: MutView[i64] = std.list.mut_view[i64](inout xs)
+let b: View[i64] = std.list.view[i64](let xs)
+let t: Tuple(MutView[i64], View[i64]) = (a, b)
+let (c, d): Tuple(MutView[i64], View[i64]) = t
+let n: i64 = std.mut_slices.len[i64](let c)""",
+    ),
+    (
+        "unique_view_write_through",
+        False,
+        """var xs: List[i64] = std.list.new[i64]()
+std.list.append[i64](inout xs, sink 1)
+std.list.append[i64](inout xs, sink 2)
+let m: MutView[i64] = std.list.mut_view[i64](inout xs)
+m[0] = 7
+let u: i64 = m[1]
+let v: i64 = xs[0]
+let c: bool = eq_i64(let v, let 7)
+if c {
+    var o: Str = "seven"
+    std.io.print(cap io, let o)
+}""",
+    ),
+    (
+        "unique_view_slice_write_through",
+        False,
+        """var xs: List[i64] = std.list.new[i64]()
+std.list.append[i64](inout xs, sink 1)
+std.list.append[i64](inout xs, sink 2)
+std.list.append[i64](inout xs, sink 3)
+let m: MutView[i64] = std.list.mut_view[i64](inout xs)
+let lo: Option[i64] = Some { value: 1 }
+let hi: Option[i64] = None
+let s: MutView[i64] = std.mut_slices.slice_clamped[i64](let m, let lo, let hi)
+s[0] = 9
+let k: i64 = std.mut_slices.len[i64](let s)
+let v: i64 = xs[1]
+let c: bool = eq_i64(let v, let 9)
+let e: bool = eq_i64(let k, let 2)
+if c {
+    if e {
+        var o: Str = "nine"
+        std.io.print(cap io, let o)
+    }
+}""",
+    ),
+    (
+        "unique_view_after_last_use",
+        False,
+        """var xs: List[i64] = std.list.new[i64]()
+std.list.append[i64](inout xs, sink 1)
+let m: MutView[i64] = std.list.mut_view[i64](inout xs)
+m[0] = 4
+let b: View[i64] = std.list.view[i64](let xs)
+let u: i64 = b[0]
+let c: bool = eq_i64(let u, let 4)
+if c {
+    var o: Str = "four"
+    std.io.print(cap io, let o)
+}""",
+    ),
 ]
 
 # Programs both checkers reject, neither by E402: each (name, body of `main`) reads a name out of

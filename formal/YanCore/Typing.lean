@@ -17,8 +17,10 @@ Restrictions beyond 3.5, each a choice of this model:
 - `become` needs a function of the module (not a closure) with the same parameters and return type;
 - a `become` passes the function's own `inout` parameters in place, at the same positions;
 - a variable a function binds, or passes `inout`, is not the name of a nullary variant;
-- the one capability type is `Io`, the string type is `Str` and the one view type is `StrView`,
-  a view of a `Str` read as its chars; a slice bound is an `Option[i64]`;
+- the one capability type is `Io`, the string type is `Str` and the view types are `StrView`,
+  a view of a `Str` read as its chars, and the list views `std.View[T]`, read as its items, and
+  `std.MutView[T]`, read as a range of its root list, whose items the reader reaches through the
+  root (`mv_at`, `mv_set`, `mv_view`); a slice bound is an `Option[i64]`;
 - the std `Option[T]` (3.3) is `Some { value: a }`, with `a` of type `T`, or `None`;
 - a closure's type is the `Fn` type of its own parameters, result and failure (R1200); its
   captures are not part of it. So a closure that fails is bound or passed only at a `Fn` type
@@ -29,8 +31,9 @@ Restrictions beyond 3.5, each a choice of this model:
   tuple pattern: a place does not project an item.
 - a list's element type is a name; the reader takes `std.list.new`, `std.list.len`,
   `std.list.append[T](inout xs, sink v)` as a statement and an item read `let x: T = xs[i]`, each a
-  std function on lists that takes its arguments by `let` (`listFn`); `std.list.get` is not
-  modelled.
+  std function on lists that takes its arguments by `let` (`listFn`), but for `std.list.mut_view`
+  and `mv_set`, which take the root list `inout` and the unique view `inout`; `std.list.get` is not
+  modelled. A list view is not a parameter, a result, a capture or a join point parameter.
 
 T2 covers the modules `Module.clean` also passes, which restricts further:
 - no parameter, join point parameter, variable passed `inout` or variable a closure argument
@@ -151,6 +154,10 @@ inductive VTy (S : Shapes) : Value → Ty → Prop
       VTy S (.clos g cv) (.fn ((f.params.drop cv.length).map fun q => (q.conv, q.ty)) f.ret f.fails)
   /-- a list, each item of its element type -/
   | list : ETy S vs t → VTy S (.list vs) (.named "List" [t])
+  /-- a shared view of a list is its items (4.5) -/
+  | view : ETy S vs t → VTy S (.list vs) (.named "std.View" [t])
+  /-- a unique view of a list is the range of its source it covers (`mutViewOf`, 4.5) -/
+  | mutView : VTy S (.data "std.MutView" [("lo", .int a), ("len", .int b)]) (.named "std.MutView" [t])
 
 /-- Fields, in declaration order, each of its declared type. -/
 inductive FTy (S : Shapes) : List (String × Value) → List (String × Ty) → Prop
@@ -194,6 +201,18 @@ def listSig (op : String) (t : Ty) : Option (List Ty × Ty) :=
   else if op == "append" then some ([.named "List" [t], t], .named "List" [t])
   else if op == "at" then some ([.named "List" [t], tyName "i64"], t)
   else if op == "len" then some ([.named "List" [t]], tyName "i64")
+  else if op == "view" then some ([.named "List" [t]], .named "std.View" [t])
+  else if op == "v_len" then some ([.named "std.View" [t]], tyName "i64")
+  else if op == "v_at" then some ([.named "std.View" [t], tyName "i64"], t)
+  else if op == "v_slice" then
+    some ([.named "std.View" [t], .named "Option" [tyName "i64"], .named "Option" [tyName "i64"]], .named "std.View" [t])
+  else if op == "mut_view" then some ([.named "List" [t]], .named "std.MutView" [t])
+  else if op == "mv_len" then some ([.named "std.MutView" [t]], tyName "i64")
+  else if op == "mv_slice" then
+    some ([.named "std.MutView" [t], .named "Option" [tyName "i64"], .named "Option" [tyName "i64"]], .named "std.MutView" [t])
+  else if op == "mv_at" then some ([.named "List" [t], .named "std.MutView" [t], tyName "i64"], t)
+  else if op == "mv_set" then some ([.named "List" [t], .named "std.MutView" [t], tyName "i64", t], .named "List" [t])
+  else if op == "mv_view" then some ([.named "List" [t], .named "std.MutView" [t]], .named "std.View" [t])
   else none
 
 /-- Argument and result types of an intrinsic. It follows `intrinsic` case by case;
@@ -1889,8 +1908,12 @@ the function makes (`cl` counts each one's captures), which `capsMutOk` checks w
 def Call.ownArgs (cl : List (String × Nat)) (c : Call) : List Arg :=
   if c.viaVar then c.args else c.args.drop ((cl.lookup c.callee).getD 0)
 
+/-- A write through a unique view takes the view `inout` (`Parse.lean`), so that E402 sees it as a
+write while a shared view made from it is in use; the view itself need not be mutable (4.5). -/
 def Rhs.mutOk (p : Prog) (cl : List (String × Nat)) (fixed lets : List String) : Rhs → Bool
-  | .call c | .prop c | .try_ c => (c.ownArgs cl).all (Arg.mutOk p fixed lets)
+  | .call c | .prop c | .try_ c =>
+    let as := c.ownArgs cl
+    (if (listOp? c.callee).any (·.1 == "mv_set") then as.eraseIdx 1 else as).all (Arg.mutOk p fixed lets)
   | .closure g caps => capsMutOk p fixed g caps
   | _ => true
 
@@ -1974,6 +1997,7 @@ tuple of such records among them (#3162). A function type holds none. -/
 def Ty.mayHoldView : Ty → Bool
   | .named n [] => !builtinTy n || n == "StrView"
   | .named "Fn" _ => false
+  | .named "std.View" _ | .named "std.MutView" _ => true
   | .named _ ts => Ty.mayHoldViewList ts
 
 def Ty.mayHoldViewList : List Ty → Bool
@@ -2022,7 +2046,11 @@ def Rhs.items : Rhs → List String
   | .tuple xs => xs.flatMap Atom.names
   | .call c =>
     match listOp? c.callee with
-    | some (op, _) => if op == "len" then [] else c.args.flatMap Arg.names
+    | some (op, _) =>
+      if op ∈ ["len", "v_len", "mv_len", "mut_view", "mv_slice"] then []
+      else if op == "mv_at" || op == "mv_view" then (c.args.take 1).flatMap Arg.names
+      else if op == "mv_set" then (c.args.take 1 ++ c.args.drop 3).flatMap Arg.names
+      else c.args.flatMap Arg.names
     | none => []
   | .ctor _ fs => fs.flatMap (Atom.names ·.2)
   | .proj pl | .copy pl | .move pl => if pl.path.isEmpty then [] else [pl.root]
@@ -2038,6 +2066,12 @@ def Rhs.borrowSrcs (p : Prog) : Rhs → List String
     | some y => [y]
     | none =>
       if c.viaVar then [] else
+      match listOp? c.callee with
+      | some (op, _) =>
+        if op ∈ ["view", "v_slice", "mv_slice"] then (c.args.take 1).flatMap Arg.names
+        else if op == "mv_view" then ((c.args.drop 1).take 1).flatMap Arg.names
+        else []
+      | none =>
       match p.fns[c.callee]? with
       | some f => if f.ret.mayCarry then f.fromVars c.args else []
       | none => []
