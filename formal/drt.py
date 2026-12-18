@@ -1187,6 +1187,24 @@ match w {
 y = "bye"
 show(cap io, let d)""",
     ),
+    # A `let` that rebinds a name a block carried a loan to starts a new binding: a read of it does
+    # not read the old loan (#3154).
+    (
+        "outer_let_shadows_carried_view",
+        False,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+let c: bool = ge_i64(let 0, let 1)
+var d: StrView = w
+if c {
+    let v: StrView = std.text.view(let y)
+    d = v
+}
+let d: StrView = w
+y = "bye"
+show(cap io, let d)""",
+    ),
     (
         "inner_let_shadows_carried_view",
         False,
