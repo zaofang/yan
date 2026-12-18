@@ -59,10 +59,63 @@ theorem strOp_outOnly : OutOnly (strOp name vs) := by
 
 theorem listFn_outOnly (h : listFn op vs = some act) : OutOnly act := by
   unfold listFn at h
-  repeat' split at h
-  all_goals (try simp only [Option.some.injEq, reduceCtorEq] at h)
-  all_goals subst h
-  all_goals (repeat' (first | split | apply OutOnly.ite | exact OutOnly.pure _ | exact OutOnly.throw _ rfl))
+  by_cases h1 : (op == "new") = true
+  · simp only [h1, if_true, Option.some.injEq] at h; subst h
+    repeat' (first | split | apply OutOnly.ite | exact OutOnly.pure _ | exact OutOnly.throw _ rfl)
+  simp only [h1, if_false, Bool.false_eq_true] at h
+  by_cases h2 : (op == "append") = true
+  · simp only [h2, if_true, Option.some.injEq] at h; subst h
+    repeat' (first | split | apply OutOnly.ite | exact OutOnly.pure _ | exact OutOnly.throw _ rfl)
+  simp only [h2, if_false, Bool.false_eq_true] at h
+  by_cases h3 : (op == "at") = true
+  · simp only [h3, if_true, Option.some.injEq] at h; subst h
+    repeat' (first | split | apply OutOnly.ite | exact OutOnly.pure _ | exact OutOnly.throw _ rfl)
+  simp only [h3, if_false, Bool.false_eq_true] at h
+  by_cases h4 : (op == "len") = true
+  · simp only [h4, if_true, Option.some.injEq] at h; subst h
+    repeat' (first | split | apply OutOnly.ite | exact OutOnly.pure _ | exact OutOnly.throw _ rfl)
+  simp only [h4, if_false, Bool.false_eq_true] at h
+  by_cases h5 : (op == "view") = true
+  · simp only [h5, if_true, Option.some.injEq] at h; subst h
+    repeat' (first | split | apply OutOnly.ite | exact OutOnly.pure _ | exact OutOnly.throw _ rfl)
+  simp only [h5, if_false, Bool.false_eq_true] at h
+  by_cases h6 : (op == "v_len") = true
+  · simp only [h6, if_true, Option.some.injEq] at h; subst h
+    repeat' (first | split | apply OutOnly.ite | exact OutOnly.pure _ | exact OutOnly.throw _ rfl)
+  simp only [h6, if_false, Bool.false_eq_true] at h
+  by_cases h7 : (op == "v_at") = true
+  · simp only [h7, if_true, Option.some.injEq] at h; subst h
+    repeat' (first | split | apply OutOnly.ite | exact OutOnly.pure _ | exact OutOnly.throw _ rfl)
+  simp only [h7, if_false, Bool.false_eq_true] at h
+  by_cases h8 : (op == "v_slice") = true
+  · simp only [h8, if_true, Option.some.injEq] at h; subst h
+    repeat' (first | split | apply OutOnly.ite | exact OutOnly.pure _ | exact OutOnly.throw _ rfl)
+  simp only [h8, if_false, Bool.false_eq_true] at h
+  by_cases h9 : (op == "mut_view") = true
+  · simp only [h9, if_true, Option.some.injEq] at h; subst h
+    repeat' (first | split | apply OutOnly.ite | exact OutOnly.pure _ | exact OutOnly.throw _ rfl)
+  simp only [h9, if_false, Bool.false_eq_true] at h
+  by_cases h10 : (op == "mv_len") = true
+  · simp only [h10, if_true, Option.some.injEq] at h; subst h
+    repeat' (first | split | apply OutOnly.ite | exact OutOnly.pure _ | exact OutOnly.throw _ rfl)
+  simp only [h10, if_false, Bool.false_eq_true] at h
+  by_cases h11 : (op == "mv_slice") = true
+  · simp only [h11, if_true, Option.some.injEq] at h; subst h
+    repeat' (first | split | apply OutOnly.ite | exact OutOnly.pure _ | exact OutOnly.throw _ rfl)
+  simp only [h11, if_false, Bool.false_eq_true] at h
+  by_cases h12 : (op == "mv_at") = true
+  · simp only [h12, if_true, Option.some.injEq] at h; subst h
+    repeat' (first | split | apply OutOnly.ite | exact OutOnly.pure _ | exact OutOnly.throw _ rfl)
+  simp only [h12, if_false, Bool.false_eq_true] at h
+  by_cases h13 : (op == "mv_set") = true
+  · simp only [h13, if_true, Option.some.injEq] at h; subst h
+    repeat' (first | split | apply OutOnly.ite | exact OutOnly.pure _ | exact OutOnly.throw _ rfl)
+  simp only [h13, if_false, Bool.false_eq_true] at h
+  by_cases h14 : (op == "mv_view") = true
+  · simp only [h14, if_true, Option.some.injEq] at h; subst h
+    repeat' (first | split | apply OutOnly.ite | exact OutOnly.pure _ | exact OutOnly.throw _ rfl)
+  simp only [h14, if_false, Bool.false_eq_true] at h
+  cases h
 
 theorem intrinsic_outOnly (h : intrinsic name vs = some act) : OutOnly act := by
   unfold intrinsic at h

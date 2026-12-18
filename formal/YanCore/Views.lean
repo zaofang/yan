@@ -38,8 +38,10 @@ parameter, written `""`, which no `from` names. -/
 
 namespace YanCore
 
-/-- A view type. -/
-def isViewTy (t : Ty) : Bool := t == tyName "StrView"
+/-- A shared view type: `StrView` or `View[T]`. -/
+def isViewTy : Ty → Bool
+  | .named "StrView" [] | .named "std.View" [_] => true
+  | _ => false
 
 /-- A list type, `List[T]`. -/
 def isListTy : Ty → Bool
@@ -53,6 +55,7 @@ def Shapes.holdsView (S : Shapes) : Nat → Ty → Bool
   | 0, _ => true
   | _ + 1, .named "StrView" [] => true
   | _ + 1, .named "Fn" _ => false
+  | _ + 1, .named "std.View" _ | _ + 1, .named "std.MutView" _ => true
   | k + 1, .named n [] =>
     !builtinTy n &&
       S.map.fold (fun acc _ sh =>
@@ -516,11 +519,113 @@ def Fn.borrowErrors (p : Prog) (S : Shapes) (f : Fn) : List String :=
     (Block.jpBad p [] [] b) b).eraseDups.map fun (y, x) =>
     s!"writes or moves `{y}` while `{x}`, a view of it, is in use"
 
-/-- E402 (4.5 with 4.3): sources written or moved while a view of them is in use. -/
+/-! ### Unique loans (E402)
+
+A unique view of a list, `let m: MutView[T] = std.list.mut_view[T](inout y)`, lends `y` for as long
+as `m`, or a view or copy made from it (`Stmt.carriesNext`), is still to be read: no statement may
+name `y` meanwhile, reads among them (4.5 Exclusivity, R1462), except one that goes through such a
+name, which the reader writes with `y` beside it (`Parse.lean`): an item read, a write and a shared
+view made from it. Taking the unique view writes `y`, so a shared view of `y` in use then breaks its
+borrow (`Fn.borrowErrors`), and a write through a unique view takes it `inout`, so a shared view made
+from it breaks too. A statement with blocks that names a name of `C` and `y` other than through it
+counts as a conflict, wherever in its blocks each stands. -/
+
+/-- A use of `y` through a name of `C`: an item read, a write or a shared view (`Parse.lean`). -/
+def Rhs.through (C : List String) (y : String) : Rhs → Bool
+  | .call c =>
+    match listOp? c.callee, c.args with
+    | some (op, _), .val _ (.var y') :: .val _ (.var w) :: _ =>
+      (op == "mv_at" || op == "mv_set" || op == "mv_view") && y' == y && C.contains w &&
+        !((c.args.drop 2).flatMap Arg.names).contains y
+    | _, _ => false
+  | _ => false
+
+mutual
+/-- `s` names `y` other than through a name of `C`. -/
+def Stmt.touches (C : List String) (y : String) : Stmt → Bool
+  | .let_ _ pat _ r => (Pat.names pat).contains y || (!Rhs.through C y r && (Rhs.names r).contains y)
+  | .assign pl r =>
+    if pl.root == y && pl.path.isEmpty && Rhs.through C y r then false
+    else (Place.names pl).contains y || (Rhs.names r).contains y
+  | .if_ a t e => (Atom.names a).contains y || Block.touches C y t || Block.touches C y e
+  | .match_ a arms => (Atom.names a).contains y || Stmt.touchesArms C y arms
+  | .loop _ b => Block.touches C y b
+  | .jp _ ps b => ps.any (·.1 == y) || Block.touches C y b
+  | .par bs => Stmt.touchesBranches C y bs
+  | s => (Stmt.names s).contains y
+
+def Block.touches (C : List String) (y : String) : Block → Bool
+  | [] => false
+  | s :: ss => Stmt.touches C y s || Block.touches C y ss
+
+def Stmt.touchesArms (C : List String) (y : String) : List (Pat × Block) → Bool
+  | [] => false
+  | (q, b) :: rest => (Pat.names q).contains y || Block.touches C y b || Stmt.touchesArms C y rest
+
+def Stmt.touchesBranches (C : List String) (y : String) : List Block → Bool
+  | [] => false
+  | b :: bs => Block.touches C y b || Stmt.touchesBranches C y bs
+end
+
+/-- A statement of `ss` names `y` other than through a name of `C` while a name of `C` is still to
+be read by it, a later statement or `later`. -/
+def Block.uniqueBad (p : Prog) (J : JpCarry) (later C : List String) (y : String) : Block → Bool
+  | [] => false
+  | t :: ts =>
+    if !((Stmt.names t ++ Block.names ts ++ later).any (· ∈ C)) then false
+    else Stmt.touches C y t || Block.uniqueBad p J later (Stmt.carriesNext p J C t) y ts
+
+/-- A unique view taken by `s`, with its list. -/
+def Stmt.uniqueLoan? : Stmt → Option (String × String)
+  | .let_ _ (.bind m) _ (.call c) =>
+    match listOp? c.callee, c.args with
+    | some ("mut_view", _), [.val _ (.var y)] => some (m, y)
+    | _, _ => none
+  | _ => none
+
+mutual
+/-- The unique loans of a block broken while in use, as list and view, with `J` the join points in
+scope, the block's own among them. `later` are the names read after the block; a loop body's own
+names are read again in its next iteration. -/
+def Block.uniqueErrsAt (p : Prog) (J : JpCarry) (later : List String) : Block → List (String × String)
+  | [] => []
+  | s :: ss =>
+    (match Stmt.uniqueLoan? s with
+      | some (m, y) => if Block.uniqueBad p J later [m] y ss then [(y, m)] else []
+      | none => []) ++
+      Stmt.uniqueErrs p J (Block.names ss ++ later) s ++ Block.uniqueErrsAt p J later ss
+
+def Stmt.uniqueErrs (p : Prog) (J : JpCarry) (later : List String) : Stmt → List (String × String)
+  | .if_ _ t e =>
+    Block.uniqueErrsAt p (Block.jpCarry p J t ++ J) later t ++ Block.uniqueErrsAt p (Block.jpCarry p J e ++ J) later e
+  | .match_ _ arms => Stmt.uniqueErrsArms p J later arms
+  | .loop _ b => Block.uniqueErrsAt p (Block.jpCarry p J b ++ J) (later ++ Block.names b) b
+  | .jp _ _ b => Block.uniqueErrsAt p (Block.jpCarry p J b ++ J) later b
+  | .par bs => Stmt.uniqueErrsBranches p J later bs
+  | _ => []
+
+def Stmt.uniqueErrsArms (p : Prog) (J : JpCarry) (later : List String) : List (Pat × Block) → List (String × String)
+  | [] => []
+  | (_, b) :: rest => Block.uniqueErrsAt p (Block.jpCarry p J b ++ J) later b ++ Stmt.uniqueErrsArms p J later rest
+
+def Stmt.uniqueErrsBranches (p : Prog) (J : JpCarry) (later : List String) : List Block → List (String × String)
+  | [] => []
+  | b :: bs =>
+    Block.uniqueErrsAt p (Block.jpCarry p J b ++ J) (later ++ Stmt.namesBranches bs) b ++
+      Stmt.uniqueErrsBranches p J later bs
+end
+
+/-- The E402 problems of `f`'s unique loans, each a line of text. -/
+def Fn.uniqueErrors (p : Prog) (f : Fn) : List String :=
+  (Block.uniqueErrsAt p (Block.jpCarry p [] f.body) [] f.body).eraseDups.map fun (y, m) =>
+    s!"names `{y}` while `{m}`, a unique view of it, is in use"
+
+/-- E402 (4.5 with 4.3): sources written or moved while a view of them is in use, and lists named
+while a unique view of them is in use. -/
 def Module.borrowErrors (m : Module) : List (String × String) :=
   let p := Prog.ofModule m
   let S := Shapes.ofModule m
-  m.fns.flatMap fun f => (f.borrowErrors p S).map (f.name, ·)
+  m.fns.flatMap fun f => (f.borrowErrors p S ++ f.uniqueErrors p).map (f.name, ·)
 
 def Module.borrowOk (m : Module) : Bool := m.borrowErrors.isEmpty
 

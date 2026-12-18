@@ -222,8 +222,22 @@ def listOp? (name : String) : Option (String × String) :=
     | _ => none
   else none
 
+/-- The start and length of `[a:b]` in `n` items, clamped as `sliceClamped` is. -/
+def clampRange (n : Int) (a b : Option Int) : Int × Int :=
+  let norm := fun (i : Int) => if i < 0 then max 0 (n + i) else min i n
+  let lo := (a.map norm).getD 0
+  let hi := (b.map norm).getD n
+  (lo, max 0 (hi - lo))
+
+/-- A unique view of a list (4.5): the start and length of the items it covers in its source,
+which the reader names at each use (`Parse.lean`). -/
+def mutViewOf (lo len : Int) : Value := .data "std.MutView" [("lo", .int lo), ("len", .int len)]
+
 /-- A std function on lists, applied: `new`, `append` (the list with one more item), `at` (an
-item; `bounds` panics outside the list) and `len`. -/
+item; `bounds` panics outside the list) and `len`. A shared view of a list, `View[T]`, is a copy of
+its items: `view`, `v_len`, `v_at` and `v_slice`. A unique view, `MutView[T]`, is the range it
+covers (`mutViewOf`), and its source comes as an argument: `mut_view`, `mv_len`, `mv_slice`,
+`mv_at`, `mv_set` (the source with the item set) and `mv_view` (a shared view of its items). -/
 def listFn (op : String) (args : List Value) : Option (M Value) :=
   if op == "new" then
     some (match args with
@@ -245,6 +259,64 @@ def listFn (op : String) (args : List Value) : Option (M Value) :=
     some (match args with
       | [.list xs] => pure (.int xs.length)
       | _ => unsupported "std.list.len arguments")
+  else if op == "view" then
+    some (match args with
+      | [.list xs] => pure (.list xs)
+      | _ => unsupported "std.list.view arguments")
+  else if op == "v_len" then
+    some (match args with
+      | [.list xs] => pure (.int xs.length)
+      | _ => unsupported "std.slices.len arguments")
+  else if op == "v_at" then
+    some (match args with
+      | [.list xs, .int i] =>
+        if i < 0 then panic "bounds" else
+        match xs[i.toNat]? with
+        | some v => pure v
+        | none => panic "bounds"
+      | _ => unsupported "view indexing arguments")
+  else if op == "v_slice" then
+    some (match args with
+      | [.list xs, a, b] =>
+        match optInt? a, optInt? b with
+        | some a, some b =>
+          pure (.list ((xs.drop (clampRange xs.length a b).1.toNat).take (clampRange xs.length a b).2.toNat))
+        | _, _ => unsupported "std.slices.slice_clamped bounds"
+      | _ => unsupported "std.slices.slice_clamped arguments")
+  else if op == "mut_view" then
+    some (match args with
+      | [.list xs] => pure (mutViewOf 0 xs.length)
+      | _ => unsupported "std.list.mut_view arguments")
+  else if op == "mv_len" then
+    some (match args with
+      | [.data "std.MutView" [("lo", .int _), ("len", .int n)]] => pure (.int n)
+      | _ => unsupported "std.mut_slices.len arguments")
+  else if op == "mv_slice" then
+    some (match args with
+      | [.data "std.MutView" [("lo", .int lo), ("len", .int n)], a, b] =>
+        match optInt? a, optInt? b with
+        | some a, some b => pure (mutViewOf (lo + (clampRange n a b).1) (clampRange n a b).2)
+        | _, _ => unsupported "std.mut_slices.slice_clamped bounds"
+      | _ => unsupported "std.mut_slices.slice_clamped arguments")
+  else if op == "mv_at" then
+    some (match args with
+      | [.list xs, .data "std.MutView" [("lo", .int lo), ("len", .int n)], .int i] =>
+        if i < 0 || n <= i || lo + i < 0 then panic "bounds" else
+        match xs[(lo + i).toNat]? with
+        | some v => pure v
+        | none => panic "bounds"
+      | _ => unsupported "unique view indexing arguments")
+  else if op == "mv_set" then
+    some (match args with
+      | [.list xs, .data "std.MutView" [("lo", .int lo), ("len", .int n)], .int i, v] =>
+        if i < 0 || n <= i || lo + i < 0 || xs.length <= lo + i then panic "bounds" else
+        pure (.list (xs.set (lo + i).toNat v))
+      | _ => unsupported "unique view assignment arguments")
+  else if op == "mv_view" then
+    some (match args with
+      | [.list xs, .data "std.MutView" [("lo", .int lo), ("len", .int n)]] =>
+        pure (.list ((xs.drop lo.toNat).take n.toNat))
+      | _ => unsupported "std.mut_slices.view arguments")
   else none
 
 def intrinsic (name : String) (args : List Value) : Option (M Value) :=

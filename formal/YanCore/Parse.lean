@@ -268,12 +268,14 @@ def place : P Place := do
     else break
   return ⟨root, steps.toList⟩
 
-/-- A std function on lists keeps its element type in its name, `std.list.new[T]`, which
-`intrinsic` reads (`listOp?`); the model takes an element type that is a name. Any other callee's
-type arguments are skipped. -/
+/-- A std function on lists or list views keeps its element type in its name,
+`std.list.new[T]`, which `intrinsic` reads (`listOp?`) once the reader has named each view
+function as a list one (`dCall`); the model takes an element type that is a name. Any other
+callee's type arguments are skipped. -/
 def callTail (callee : String) : P Call := do
   let callee ← if ← isSym "[" then
-      if callee.startsWith "std.list." then do
+      if callee.startsWith "std.list." || callee.startsWith "std.slices." ||
+          callee.startsWith "std.mut_slices." then do
         advance
         let t ← ty
         sym "]"
@@ -610,9 +612,12 @@ structure Scope where
   tys : List (String × Ty × Bool) := []
   locals : List String := []
   clos : List (String × String × List (Conv × String)) := []
+  /-- the list each variable that holds a unique view (`MutView[T]`) is a view of -/
+  roots : List (String × String) := []
 
 def Scope.bind (sc : Scope) (xs : List String) : Scope :=
-  { tys := sc.tys.filter (!xs.contains ·.1), locals := xs ++ sc.locals, clos := sc.clos.filter (!xs.contains ·.1) }
+  { tys := sc.tys.filter (!xs.contains ·.1), locals := xs ++ sc.locals, clos := sc.clos.filter (!xs.contains ·.1),
+    roots := sc.roots.filter (!xs.contains ·.1) }
 
 def Scope.typed (sc : Scope) (x : String) (t : Ty) (var : Bool) : Scope :=
   let sc := sc.bind [x]
@@ -620,6 +625,98 @@ def Scope.typed (sc : Scope) (x : String) (t : Ty) (var : Bool) : Scope :=
 
 /-- The types of each lifted function's captures, found where its closure is made. -/
 abbrev D := StateT (List (String × List Ty)) (Except String)
+
+/-! ### List views (4.5)
+
+A shared view of a list, `View[T]`, is a copy of its items, which E402 keeps unchanged while the
+view is in use. A unique view, `MutView[T]`, is the range of its source it covers (`mutViewOf`):
+the reader knows the list each unique view is a view of (`Scope.roots`), names it at each use of
+the view, and reads `m[i] = x` as `xs = std.list.mv_set[T](let xs, let m, let i, let x)`. A unique
+view goes to no function of the module, comes from none, and is not captured or reassigned, so its
+list is known where it is used. A write through a unique view takes it `inout`, so E402 sees the
+write while a shared view made from it is in use. -/
+
+partial def Ty.mentions (n : String) : Ty → Bool
+  | .named p ts => p == n || ts.any (Ty.mentions n)
+
+/-- The std view types named as the model names them, `std.View` and `std.MutView`, in a module that
+declares no type of either name, whose own type the name would be (RFC 0173 D3). -/
+partial def Ty.stdViews : Ty → Ty
+  | .named p ts =>
+    .named (if p == "View" || p == "MutView" then s!"std.{p}" else p) (ts.map Ty.stdViews)
+
+mutual
+partial def Block.stdViews (b : Block) : Block := b.map Stmt.stdViews
+
+partial def Stmt.stdViews : Stmt → Stmt
+  | .let_ m q t r => .let_ m q t.stdViews r
+  | .if_ a t e => .if_ a (Block.stdViews t) (Block.stdViews e)
+  | .match_ a arms => .match_ a (arms.map fun (q, b) => (q, Block.stdViews b))
+  | .loop l b => .loop l (Block.stdViews b)
+  | .jp k ps b => .jp k (ps.map fun (x, t) => (x, t.stdViews)) (Block.stdViews b)
+  | .par bs => .par (bs.map Block.stdViews)
+  | s => s
+end
+
+def Fn.stdViews (f : Fn) : Fn :=
+  let params := f.params.map fun q => { q with ty := q.ty.stdViews }
+  { f with params, ret := f.ret.stdViews, body := Block.stdViews f.body }
+
+def Ty.isView (t : Ty) : Bool := t.mentions "std.View" || t.mentions "std.MutView"
+
+def Scope.isTy (sc : Scope) (x n : String) : Bool :=
+  match sc.tys.lookup x with
+  | some (.named m _, _) => m == n
+  | none => false
+
+/-- The list the unique views among `xs` are views of, when it is one. -/
+def Scope.rootOf (sc : Scope) (xs : List String) : D String :=
+  match (xs.filterMap sc.roots.lookup).eraseDups with
+  | [y] => pure y
+  | [] => throw "a unique view whose list the reader does not know"
+  | _ => throw "a value that holds unique views of two lists"
+
+def rhsVars : Rhs → List String
+  | .atom (.var x) => [x]
+  | .call c | .prop c | .try_ c => c.args.flatMap fun | .val _ (.var x) => [x] | _ => []
+  | .ctor _ fs => fs.flatMap fun | (_, .var x) => [x] | _ => []
+  | .tuple xs => xs.flatMap fun | .var x => [x] | _ => []
+  | .proj pl | .copy pl | .move pl => [pl.root]
+  | _ => []
+
+/-- The element type of a std view function, `[T]` at the end of its name. -/
+def elemOf (callee : String) : String :=
+  match callee.splitOn "[" with
+  | [_, e] => e.dropRight 1
+  | _ => ""
+
+/-- A std function on list views, named as the list function `intrinsic` reads (`listFn`), with
+the list of a unique view passed before it. -/
+def viewCall (sc : Scope) (c : Call) : D Call := do
+  let e := elemOf c.callee
+  let base := (c.callee.splitOn "[").headD c.callee
+  let listOp := fun (op : String) => s!"std.list.{op}[{e}]"
+  let first : Option String := match c.args with
+    | .val _ (.var x) :: _ => some x
+    | _ => none
+  let withRoot := fun (op : String) => do
+    let some m := first | throw s!"`{c.callee}` arguments"
+    let y ← sc.rootOf [m]
+    pure { c with callee := listOp op, args := .val .let_ (.var y) :: c.args }
+  if base == "std.list.mut_view" then
+    match c.args with
+    | [.val .inout (.var _)] => pure c
+    | _ => throw "not supported yet: `std.list.mut_view` arguments"
+  else if base == "std.list.at" && first.any (fun x => (sc.roots.lookup x).isSome) then withRoot "mv_at"
+  else if base == "std.list.at" && first.any (fun x => sc.isTy x "std.View") then pure { c with callee := listOp "v_at" }
+  else if base == "std.mut_slices.len" then pure { c with callee := listOp "mv_len" }
+  else if base == "std.mut_slices.slice_clamped" then pure { c with callee := listOp "mv_slice" }
+  else if base == "std.mut_slices.view" then withRoot "mv_view"
+  else if base == "std.slices.len" then pure { c with callee := listOp "v_len" }
+  else if base == "std.slices.slice_clamped" then pure { c with callee := listOp "v_slice" }
+  else if base.startsWith "std.slices." || base.startsWith "std.mut_slices." then
+    throw s!"not supported yet: `{base}`"
+  else pure c
 
 def dArg (sc : Scope) : Arg → D Arg
   | .val k (.var x) =>
@@ -632,8 +729,14 @@ def dArg (sc : Scope) : Arg → D Arg
   | a => pure a
 
 def dCall (sc : Scope) (c : Call) : D Call := do
-  if c.callee.startsWith "std.list." && c.args.any (fun | .val .inout _ => true | _ => false) then
+  let c ← viewCall sc c
+  if c.callee.startsWith "std.list." && !c.callee.startsWith "std.list.mut_view[" &&
+      !c.callee.startsWith "std.list.mv_set[" &&
+      c.args.any (fun | .val .inout _ => true | _ => false) then
     throw s!"`{c.callee}` other than as `std.list.append[T](inout xs, sink v)` statement"
+  if !c.callee.startsWith "std." &&
+      c.args.any (fun | .val _ (.var x) => (sc.tys.lookup x).any (·.1.isView) | _ => false) then
+    throw "not supported yet: a list view passed to a function"
   let args ← c.args.mapM (dArg sc)
   match sc.clos.lookup c.callee with
   | some (f, caps) => return { callee := f, args := caps.map (fun (k, x) => .val k (.var x)) ++ args }
@@ -652,7 +755,8 @@ def capTy (sc : Scope) : Conv × String → D Ty
     match sc.tys.lookup x with
     | none => throw s!"a capture of `{x}`, whose type the reader does not know"
     | some (t, var) =>
-      if var && k != .inout then throw s!"a copy capture of `{x}`, which can change"
+      if t.isView then throw s!"not supported yet: a capture of list view `{x}`"
+      else if var && k != .inout then throw s!"a copy capture of `{x}`, which can change"
       else pure t
 
 mutual
@@ -670,13 +774,33 @@ partial def dStmt (sc : Scope) : Stmt → D (Stmt × Scope)
     let sc' := sc.typed c t m
     return (.let_ m pat t (.closure f caps), { sc' with clos := (c, f, caps) :: sc'.clos })
   | .let_ m pat t r => do
+    let root ← if t.mentions "std.MutView" then
+        match r with
+        | .call c =>
+          match c.args with
+          | [.val .inout (.var y)] =>
+            if c.callee.startsWith "std.list.mut_view[" then pure (some y) else some <$> sc.rootOf (rhsVars r)
+          | _ => some <$> sc.rootOf (rhsVars r)
+        | _ => some <$> sc.rootOf (rhsVars r)
+      else pure none
     let r ← dRhs sc r
     let sc' := match pat with
       | .bind x => sc.typed x t m
       | _ => sc.bind pat.binds
+    let sc' := match root with
+      | some y => { sc' with roots := pat.binds.map (·, y) ++ sc'.roots }
+      | none => sc'
     return (.let_ m pat t r, sc')
   | .assign pl r => do
     if (sc.clos.lookup pl.root).isSome then throw s!"an assignment to closure `{pl.root}`"
+    match sc.roots.lookup pl.root, pl.path, r, sc.tys.lookup pl.root with
+    | some y, [.index i], .atom a, some (.named "std.MutView" [.named e []], _) =>
+      let args := [.val .let_ (.var y), .val .inout (.var pl.root), .val .let_ i, .val .let_ a]
+      return (.assign ⟨y, []⟩ (.call { callee := s!"std.list.mv_set[{e}]", args }), sc)
+    | some _, _, _, _ => throw s!"not supported yet: an assignment to unique view `{pl.root}` other than `{pl.root}[i] = x`"
+    | none, _, _, _ =>
+    if (sc.tys.lookup pl.root).any (·.1.mentions "std.MutView") then
+      throw s!"not supported yet: an assignment to `{pl.root}`, which holds a unique view"
     return (.assign pl (← dRhs sc r), sc)
   | .if_ a t e => return (.if_ a (← dBlock sc t) (← dBlock sc e), sc)
   | .match_ a arms => do
@@ -684,12 +808,17 @@ partial def dStmt (sc : Scope) : Stmt → D (Stmt × Scope)
     return (.match_ a arms, sc)
   | .loop l b => return (.loop l (← dBlock sc b), sc)
   | .jp n ps b => do
+    if ps.any (·.2.mentions "std.MutView") then throw "not supported yet: a join point parameter that holds a unique view"
     let sc' := ps.foldl (fun sc (x, t) => sc.typed x t false) sc
     return (.jp n ps (← dBlock sc' b), sc)
   | .become c => return (.become (← dCall sc c), sc)
   | .par bs => return (.par (← bs.mapM (dBlock sc)), sc)
   | .assert r => return (.assert (← dRhs sc r), sc)
   | .rhs r => return (.rhs (← dRhs sc r), sc)
+  | .jump k as => do
+    if as.any (fun | .var x => (sc.roots.lookup x).isSome | _ => false) then
+      throw "not supported yet: a unique view passed to a join point"
+    pure (.jump k as, sc)
   | s => pure (s, sc)
 end
 
@@ -701,6 +830,8 @@ def dFn (f : Fn) : D Fn := do
   let f := match (← get).lookup f.name with
     | some tys => { f with params := patchTys f.params tys }
     | none => f
+  if f.ret.isView || f.params.any (·.ty.isView) then
+    throw s!"not supported yet: `{f.name}` takes or returns a list view"
   let sc := f.params.foldl (fun sc q => sc.typed q.name q.ty (q.conv == .inout)) {}
   return { f with
     requires := ← f.requires.mapM (dRhs sc), ensures := ← f.ensures.mapM (dRhs (sc.typed "out" f.ret false)),
@@ -708,7 +839,10 @@ def dFn (f : Fn) : D Fn := do
 
 /-- Lowers closures to calls; a function comes before the closures it makes. -/
 def desugar (m : Module) : Except String Module := do
-  let (fns, _) ← (m.fns.mapM dFn).run []
+  let own := m.shapes.any fun sh =>
+    sh.name == "View" || sh.name == "MutView" || sh.sum == some "View" || sh.sum == some "MutView"
+  let fns := if own then m.fns else m.fns.map Fn.stdViews
+  let (fns, _) ← (fns.mapM dFn).run []
   return { m with fns }
 
 /-! ### Bindings (RFC 0191 D1)
