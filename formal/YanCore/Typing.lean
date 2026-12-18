@@ -2270,9 +2270,7 @@ def Stmt.borrowLast (p : Prog) (J : JpCarry) (K : JpBad) (later C : List String)
         (later ++ jpsNames (blockJps t)) C y t &&
       Block.borrowKeeps p (Block.jpCarry p J e ++ J) (Block.jpBad p J K e ++ K)
         (later ++ jpsNames (blockJps e)) C y e
-  | .match_ a arms =>
-    if (Atom.names a).any (· ∈ C) then Stmt.keepsSrc y (.match_ a arms)
-    else Stmt.borrowLastArms p J K later C y arms
+  | .match_ a arms => Stmt.borrowLastArms p J K later ((Atom.names a).any (· ∈ C)) C y arms
   | .let_ m pat t r =>
     if (Rhs.names r).any (· ∈ C) then Rhs.noWrite y r && Rhs.noMove y r
     else !(Pat.names pat).any (· ∈ C) || Stmt.keepsSrc y (.let_ m pat t r)
@@ -2281,14 +2279,17 @@ def Stmt.borrowLast (p : Prog) (J : JpCarry) (K : JpBad) (later C : List String)
     else !(Rhs.names r).any (· ∈ C) || (Rhs.noWrite y r && Rhs.noMove y r)
   | s => !(Stmt.names s).any (· ∈ C) || Stmt.keepsSrc y s
 
-def Stmt.borrowLastArms (p : Prog) (J : JpCarry) (K : JpBad) (later C : List String) (y : String) :
-    List (Pat × Block) → Bool
+/-- A `match` reads its scrutinee before an arm runs, so an arm on a name of `C` (`on`) keeps `y`
+while its binders, which carry the scrutinee's borrows (`Stmt.carryArms`), are still to be read,
+and no longer (#3814). -/
+def Stmt.borrowLastArms (p : Prog) (J : JpCarry) (K : JpBad) (later : List String) (on : Bool)
+    (C : List String) (y : String) : List (Pat × Block) → Bool
   | [] => true
   | (q, b) :: rest =>
     !(Pat.names q).contains y &&
       Block.borrowKeeps p (Block.jpCarry p J b ++ J) (Block.jpBad p J K b ++ K)
-        (later ++ jpsNames (blockJps b)) C y b &&
-      Stmt.borrowLastArms p J K later C y rest
+        (later ++ jpsNames (blockJps b)) (C ++ if on then Pat.names q else []) y b &&
+      Stmt.borrowLastArms p J K later on C y rest
 
 /-- No `jump` in the statement lends a name of `C` to a parameter whose join point body may write
 or move `y` while the parameter is still to be read (`K`), as the body runs with the argument's
