@@ -1903,8 +1903,11 @@ def Stmt.mutOkBranches (p : Prog) (cl : List (String × Nat)) (fixed lets : List
   | b :: bs => Block.mutOk p cl fixed lets b && Stmt.mutOkBranches p cl fixed lets bs
 end
 
-/-- `f` writes only what it may (E403). -/
-def Fn.mutOk (p : Prog) (f : Fn) : Bool := Block.mutOk p (Block.closures f.body) f.fixed f.lets f.body
+/-- `f` writes only what it may (E403): in its body, and in its `requires` and `ensures`, which
+name only its parameters (#3812). -/
+def Fn.mutOk (p : Prog) (f : Fn) : Bool :=
+  Block.mutOk p (Block.closures f.body) f.fixed f.lets f.body &&
+    (f.requires ++ f.ensures).all (Rhs.mutOk p [] f.fixed f.lets)
 
 /-- The module is well typed: no sum shares a name with a record or variant, no shape repeats a
 field or has a name starting with NUL, every function checks, names its parameters once and
