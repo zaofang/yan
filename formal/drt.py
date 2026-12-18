@@ -1268,6 +1268,62 @@ if c { let v: StrView = std.text.view(let y)
        jump k(v) } else { jump k(w) }
 show(cap io, let w)""",
     ),
+    # A view made before the join point's declaration reaches its body only through the `jump`: the
+    # body may write the source after its last read of the parameter, but not where the view, or a
+    # copy the body makes of it, is still read after the `jump`, nor where the body reads the view
+    # itself (#3134).
+    (
+        "jump_arg_declared_before_jp_source_written_after_read",
+        False,
+        """var y: Str = "hello"
+let v: StrView = std.text.view(let y)
+jp k(let p: StrView) {
+    show(cap io, let p)
+    y = "bye"
+}
+let c: bool = ge_i64(let 1, let 0)
+if c { jump k(v) } else { jump k(v) }""",
+    ),
+    (
+        "jump_arg_declared_before_jp_read_after_jump",
+        True,
+        """var y: Str = "hello"
+let v: StrView = std.text.view(let y)
+jp k(let p: StrView) {
+    show(cap io, let p)
+    y = "bye"
+}
+let c: bool = ge_i64(let 1, let 0)
+if c { jump k(v) } else { jump k(v) }
+show(cap io, let v)""",
+    ),
+    (
+        "jump_arg_declared_before_jp_copied_out",
+        True,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let v: StrView = std.text.view(let y)
+var d: StrView = std.text.view(let z)
+jp k(let p: StrView) {
+    d = p
+    y = "bye"
+}
+let c: bool = ge_i64(let 1, let 0)
+if c { jump k(v) } else { jump k(v) }
+show(cap io, let d)""",
+    ),
+    (
+        "jp_body_reads_earlier_view_after_write",
+        True,
+        """var y: Str = "hello"
+let v: StrView = std.text.view(let y)
+jp k() {
+    y = "bye"
+    show(cap io, let v)
+}
+let c: bool = ge_i64(let 1, let 0)
+if c { jump k() } else { jump k() }""",
+    ),
     # A `jump` lends its arguments' borrows to the body, which writes the source while the parameter
     # is still to be read: directly, through a second join point, and not where only a view of
     # another variable reaches the parameter (#3562).
@@ -3333,8 +3389,13 @@ def clean_check(d: Path, yancore: str) -> int:
     premise, and one that writes it while the list or the item is in use does not (#3162). A
     `match` arm binder of a tuple item that holds no view is no copy of the view for E402 (#3814),
     but the reference semantics reads it as one (`Pat.armTy`), so an arm that writes the source
-    before reading such a binder does not meet the premise yet (#3844)."""
-    not_yet = {"tuple_match_non_view_binder_read_after_write"}  # #3844
+    before reading such a binder does not meet the premise yet (#3844). A join point body that
+    writes the source of a view passed to it after its last read of the parameter passes E402
+    (#3134) but does not meet the premise yet (#3846)."""
+    not_yet = {
+        "tuple_match_non_view_binder_read_after_write",  # #3844
+        "jump_arg_declared_before_jp_source_written_after_read",  # #3846
+    }
     want = [
         (d / f"borrow_{name}.yir", 1 if name in not_yet else 0)
         for name, bad, body in BORROW

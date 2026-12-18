@@ -2232,10 +2232,24 @@ def loopCarries (p : Prog) (J : JpCarry) (b : Block) : Nat → List String → L
     let C' := (C ++ b.foldl (fun D s => Stmt.carriesNext p J D s) C).eraseDups
     if C'.length == C.length then C else loopCarries p J b n C'
 
-/-- The join points in scope, each with the pairs of a parameter and a variable its body may
-write or move while the parameter, or a view or copy made from it, is still to be read
-(`Block.jpBad`). -/
-abbrev JpBad := List (String × List (String × String))
+/-- What E402 needs of a join point at a `jump` to it (`Block.jpBad`): the pairs of a parameter and
+a variable the body may write or move while the parameter, or a view or copy made from it, is
+still to be read (`bad`); the names the body reads that it does not bind as parameters (`free`);
+and the variables it may write or move (`writes`). The last two take in those of the join points
+of enclosing blocks that the body jumps to, which run in its place. -/
+structure JpInfo where
+  bad : List (String × String)
+  free : List String
+  writes : List String
+
+/-- The join points in scope, each with its `JpInfo`. -/
+abbrev JpBad := List (String × JpInfo)
+
+/-- `Stmt.keepsSrc`, where a join point's declaration keeps everything: its body runs at each
+`jump` to it (`Stmt.jumpsKeep`). -/
+def Stmt.declKeepsSrc (y : String) : Stmt → Bool
+  | .jp _ _ _ => true
+  | s => Stmt.keepsSrc y s
 
 mutual
 /-- `ss` keeps `y` while it is borrowed: no statement writes or moves `y` while a name of `C`
@@ -2245,15 +2259,16 @@ later statement or by `later`, the names read after `ss`. The last statement tha
 them may not touch `y` either, except in a branch of an `if` or `match` after that branch's own
 last read, and by the binding or assignment a `let` or an assignment makes once its right-hand
 side, which reads the view, has run. A statement whose copies alone are read after it is such a
-last read too, with what follows it read later (#3132). No `jump` lends a name of `C` to a join
-point whose body does not keep `y` while it reads the parameter (`Stmt.jumpsKeep`). -/
+last read too, with what follows it read later (#3132). A join point's declaration runs nothing
+(`Stmt.declKeepsSrc`): no `jump` runs a body that does not keep `y` while a name of `C` it is lent
+is still to be read (`Stmt.jumpsKeep`, #3134). -/
 def Block.borrowKeeps (p : Prog) (J : JpCarry) (K : JpBad) (later C : List String) (y : String) :
     Block → Bool
   | [] => true
   | t :: ts =>
-    Stmt.jumpsKeep p J K C y t &&
+    Stmt.jumpsKeep p J K C (Block.names ts ++ later) (Block.names ts ++ later) [] y t &&
     if (Block.names ts ++ later).any (· ∈ C) then
-      Stmt.keepsSrc y t && Block.borrowKeeps p J K later (Stmt.carriesNext p J C t) y ts
+      Stmt.declKeepsSrc y t && Block.borrowKeeps p J K later (Stmt.carriesNext p J C t) y ts
     else if (Block.names ts ++ later).any (· ∈ Stmt.carries p J C t) then
       Stmt.borrowLast p J K (Block.names ts ++ later) C y t &&
         Block.borrowKeeps p J K later (Stmt.carriesNext p J C t) y ts
@@ -2277,7 +2292,7 @@ def Stmt.borrowLast (p : Prog) (J : JpCarry) (K : JpBad) (later C : List String)
   | .assign pl r =>
     if (Place.names pl).any (· ∈ C) then Stmt.keepsSrc y (.assign pl r)
     else !(Rhs.names r).any (· ∈ C) || (Rhs.noWrite y r && Rhs.noMove y r)
-  | s => !(Stmt.names s).any (· ∈ C) || Stmt.keepsSrc y s
+  | s => !(Stmt.names s).any (· ∈ C) || Stmt.declKeepsSrc y s
 
 /-- A `match` reads its scrutinee before an arm runs, so an arm on a name of `C` (`on`) keeps `y`
 while its binders, which carry the scrutinee's borrows (`Stmt.carryArms`), are still to be read,
@@ -2291,64 +2306,86 @@ def Stmt.borrowLastArms (p : Prog) (J : JpCarry) (K : JpBad) (later : List Strin
         (later ++ jpsNames (blockJps b)) (C ++ if on then Pat.names q else []) y b &&
       Stmt.borrowLastArms p J K later on C y rest
 
-/-- No `jump` in the statement lends a name of `C` to a parameter whose join point body may write
-or move `y` while the parameter is still to be read (`K`), as the body runs with the argument's
-borrows (#3144). -/
-def Stmt.jumpsKeep (p : Prog) (J : JpCarry) (K : JpBad) (C : List String) (y : String) : Stmt → Bool
+/-- No `jump` in the statement runs a join point body that may write or move `y` while a name of
+`C` it is lent (`K`) is still to be read. The body runs with the argument's borrows (#3144), so it
+may not touch `y` while it reads a parameter a name of `C` is passed to; and when the body reads a
+name of `C` it does not bind, or a name of `C`, or one the body assigns a borrow of one to, is
+still to be read where the body ends normally, it may not touch `y` at all (#3134). The run goes on
+after the statement of the join point's block that holds the `jump` (`Ref.RunJp`): for a join
+point a block within the statement declares, `M` gives the names read from there; for any other,
+`R0`. `R` are the names read after the statement. A join point's declaration runs nothing: its
+body runs at each `jump` to it. -/
+def Stmt.jumpsKeep (p : Prog) (J : JpCarry) (K : JpBad) (C R0 R : List String)
+    (M : List (String × List String)) (y : String) : Stmt → Bool
   | .jump k as =>
     match J.lookup k, K.lookup k with
-    | some (ps, _), some bad => (ps.zip as).all fun
-      | (q, .var x) => !(C.contains x && bad.contains (q, y))
-      | _ => true
+    | some (ps, _), some i =>
+      if ((M.lookup k).getD R0).any (· ∈ C ++ Stmt.carries p J C (.jump k as)) ||
+          i.free.any (· ∈ C) then
+        !i.writes.contains y
+      else (ps.zip as).all fun
+        | (q, .var x) => !(C.contains x && i.bad.contains (q, y))
+        | _ => true
     | _, _ => true
   | .if_ _ t e =>
-    Block.jumpsKeep p (Block.jpCarry p J t ++ J) (Block.jpBad p J K t ++ K) C y t &&
-      Block.jumpsKeep p (Block.jpCarry p J e ++ J) (Block.jpBad p J K e ++ K) C y e
+    Block.jumpsKeep p (Block.jpCarry p J t ++ J) (Block.jpBad p J K t ++ K) C R0 R (blockJpNames t) M y t &&
+      Block.jumpsKeep p (Block.jpCarry p J e ++ J) (Block.jpBad p J K e ++ K) C R0 R (blockJpNames e) M y e
   | .match_ a arms =>
-    Stmt.jumpsKeepArms p J K ((Atom.names a).any (· ∈ C)) C y arms
+    Stmt.jumpsKeepArms p J K ((Atom.names a).any (· ∈ C)) C R0 R M y arms
   | .loop l b =>
     let J' := Block.jpCarry p J b ++ J
-    Block.jumpsKeep p J' (Block.jpBad p J K b ++ K)
-      (if Block.backEdge l b then loopCarries p J' b ((Block.names b).length + 1) C else C) y b
-  | .jp _ _ b =>
-    Block.jumpsKeep p (Block.jpCarry p J b ++ J) (Block.jpBad p J K b ++ K) C y b
-  | .par bs => Stmt.jumpsKeepBranches p J K C y bs
+    if Block.backEdge l b then
+      Block.jumpsKeep p J' (Block.jpBad p J K b ++ K)
+        (loopCarries p J' b ((Block.names b).length + 1) C) R0 (R ++ Block.names b) (blockJpNames b) M y b
+    else Block.jumpsKeep p J' (Block.jpBad p J K b ++ K) C R0 R (blockJpNames b) M y b
+  | .par bs => Stmt.jumpsKeepBranches p J K C R0 (R ++ Stmt.namesBranches bs) M y bs
   | _ => true
 
-def Block.jumpsKeep (p : Prog) (J : JpCarry) (K : JpBad) (C : List String) (y : String) :
-    Block → Bool
+/-- `R` are the names read after the block, and `own` its join points. -/
+def Block.jumpsKeep (p : Prog) (J : JpCarry) (K : JpBad) (C R0 R own : List String)
+    (M : List (String × List String)) (y : String) : Block → Bool
   | [] => true
-  | s :: ss => Stmt.jumpsKeep p J K C y s && Block.jumpsKeep p J K (Stmt.carriesNext p J C s) y ss
+  | s :: ss =>
+    Stmt.jumpsKeep p J K C R0 (Block.names ss ++ R) (own.map (·, Block.names ss ++ R) ++ M) y s &&
+      Block.jumpsKeep p J K (Stmt.carriesNext p J C s) R0 R own M y ss
 
 /-- An arm's binders carry the scrutinee's borrows when it reads a name of `C` (`on`), as in
 `Stmt.carryArms`. -/
 def Stmt.jumpsKeepArms (p : Prog) (J : JpCarry) (K : JpBad) (on : Bool)
-    (C : List String) (y : String) : List (Pat × Block) → Bool
+    (C R0 R : List String) (M : List (String × List String)) (y : String) :
+    List (Pat × Block) → Bool
   | [] => true
   | (q, b) :: rest =>
     Block.jumpsKeep p (Block.jpCarry p J b ++ J) (Block.jpBad p J K b ++ K)
-        (C ++ if on then Pat.names q else []) y b &&
-      Stmt.jumpsKeepArms p J K on C y rest
+        (C ++ if on then Pat.names q else []) R0 R (blockJpNames b) M y b &&
+      Stmt.jumpsKeepArms p J K on C R0 R M y rest
 
-def Stmt.jumpsKeepBranches (p : Prog) (J : JpCarry) (K : JpBad) (C : List String) (y : String) :
-    List Block → Bool
+def Stmt.jumpsKeepBranches (p : Prog) (J : JpCarry) (K : JpBad) (C R0 R : List String)
+    (M : List (String × List String)) (y : String) : List Block → Bool
   | [] => true
   | b :: bs =>
-    Block.jumpsKeep p (Block.jpCarry p J b ++ J) (Block.jpBad p J K b ++ K) C y b &&
-      Stmt.jumpsKeepBranches p J K C y bs
+    Block.jumpsKeep p (Block.jpCarry p J b ++ J) (Block.jpBad p J K b ++ K) C R0 R (blockJpNames b) M y b &&
+      Stmt.jumpsKeepBranches p J K C R0 R M y bs
 
-/-- The join points a block declares, each with the pairs of a parameter and a variable its body
-names, or that a join point it jumps to may not keep, that the body does not keep while the
-parameter is still to be read (`Block.borrowKeeps`,
-with nothing read after the body but the names of its own join points' bodies). As in
-`Block.jpCarry`, `J` and `K` are those of the enclosing blocks. -/
+/-- The join points a block declares, each with its `JpInfo`: the pairs of a parameter and a
+variable the body names, or that a join point it jumps to may not keep, that the body does not
+keep while the parameter is still to be read (`Block.borrowKeeps`, with nothing read after the
+body but the names of its own join points' bodies), and the names it reads and the variables it
+writes or moves, with those of the join points it jumps to. As in `Block.jpCarry`, `J` and `K` are
+those of the enclosing blocks: a body jumps to no join point of its own block. -/
 def Block.jpBad (p : Prog) (J : JpCarry) (K : JpBad) : Block → JpBad
   | [] => []
   | .jp k ps b :: ss =>
-    (k, ps.flatMap fun (q, _) =>
-      ((Block.names b ++ K.flatMap (·.2.map (·.2))).eraseDups.filter fun y =>
-        !Block.borrowKeeps p (Block.jpCarry p J b ++ J) (Block.jpBad p J K b ++ K)
-          (jpsNames (blockJps b)) [q] y b).map (q, ·)) :: Block.jpBad p J K ss
+    let qs := ps.map (·.1)
+    let outs := ((Block.jumpsOut b).filter (· ∉ blockJpNames b)).filterMap K.lookup
+    let ys := (Block.names b ++ K.flatMap fun e => e.2.bad.map (·.2) ++ e.2.writes).eraseDups
+    (k, { bad := qs.flatMap fun q =>
+            (ys.filter fun y =>
+              !Block.borrowKeeps p (Block.jpCarry p J b ++ J) (Block.jpBad p J K b ++ K)
+                (jpsNames (blockJps b)) [q] y b).map (q, ·)
+          free := ((Block.names b).filter (· ∉ qs) ++ outs.flatMap (·.free)).eraseDups
+          writes := ((Block.names b).filter (fun y => !(Block.noWrite y b && Block.noMove y b)) ++
+            outs.flatMap (·.writes)).eraseDups }) :: Block.jpBad p J K ss
   | _ :: ss => Block.jpBad p J K ss
 end
 

@@ -406,8 +406,7 @@ def Block.borrowBadAt (after : List String) (wrap : Bool) (jps : List (String ×
   | s :: ss =>
     let later := after ++ jpsNames jps ++ (if wrap then pre else [])
     ((Stmt.borrows p Γ J s).filter fun (x, y) =>
-        !(Block.borrowKeeps p J K later [x] y ss &&
-          (!(Block.names ss ++ later).contains x || jpsKeepSrc y jps))).map (fun (x, y) => (y, x)) ++
+        !Block.borrowKeeps p J K later [x] y ss).map (fun (x, y) => (y, x)) ++
       Stmt.borrowBad (Block.names ss ++ after ++ jpsNames jps) wrap pre J K s ++
       Block.borrowBadAt after wrap jps (pre ++ Stmt.names s) J K ss
 
