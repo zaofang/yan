@@ -16,6 +16,53 @@ struct Habit {
 
 const BIT_OPS: &[&str] = &[" & ", " | ", " ^ ", "<<", ">>"];
 
+/// Whether `l` applies a bit operator. A `|` in a type is a union, not a bit operator (#3895): in
+/// a function header, in the annotation of a binding (`x: int | None = ...`) and inside the
+/// brackets of a type's arguments (`Result[int, A | B]`).
+fn bit_op(l: &str) -> bool {
+    let t = l.trim_start();
+    let header = ["def ", "async def ", "fn ", "pub def ", "pub fn "]
+        .iter()
+        .any(|k| t.starts_with(k));
+    BIT_OPS.iter().any(|o| {
+        if *o != " | " {
+            return l.contains(o);
+        }
+        !header && unbracketed(value_part(t)).contains(o)
+    })
+}
+
+/// The value of an annotated binding (`x: T = v`, `let x: T = v`), or all of `t`.
+fn value_part(t: &str) -> &str {
+    let named = t
+        .strip_prefix("let ")
+        .or_else(|| t.strip_prefix("var "))
+        .or_else(|| t.strip_prefix("const "))
+        .unwrap_or(t);
+    let ident = named
+        .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .unwrap_or(named.len());
+    match named[ident..].strip_prefix(':') {
+        Some(rest) if ident > 0 => rest.find(" = ").map_or("", |i| &rest[i + 3..]),
+        _ => t,
+    }
+}
+
+/// `t` with the text inside square brackets left out.
+fn unbracketed(t: &str) -> String {
+    let mut depth = 0usize;
+    t.chars()
+        .filter(|&c| {
+            match c {
+                '[' => depth += 1,
+                ']' => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            depth == 0 && c != ']'
+        })
+        .collect()
+}
+
 /// Whether `l` names a sized integer type: `prefix` ("u" or "uint") followed by a width.
 fn sized_name(l: &str, prefix: &str) -> bool {
     sized_at(l, prefix, |_| true)
@@ -301,14 +348,14 @@ const TABLE: &[Habit] = &[
         ext: "yag",
         lang: "python",
         codes: &["E201"],
-        on: |l| sized_name(l, "uint") || BIT_OPS.iter().any(|o| l.contains(o)),
+        on: |l| sized_name(l, "uint") || bit_op(l),
         text: "habit.sized_integer_uint8_int32",
     },
     Habit {
         ext: "yn",
         lang: "typescript",
         codes: &["E201"],
-        on: |l| sized_name(l, "u") || BIT_OPS.iter().any(|o| l.contains(o)),
+        on: |l| sized_name(l, "u") || bit_op(l),
         text: "habit.sized_integer_u8_i32",
     },
     Habit {
@@ -442,6 +489,32 @@ mod selftest {
         assert!(t(1).contains("[f(x)? for x in xs]"));
         assert!(t(2).contains("try_send"));
         assert!(t(3).contains("let ys = par for"));
+    }
+
+    #[test]
+    fn a_union_type_is_not_a_bit_operator() {
+        // #3895: an E201 on a line with a union type gets no sized-integer note.
+        for l in [
+            "    r: Result[int, A | B] = f()",
+            "    x: int | None = g()",
+            "  let x: number | null = g()",
+            "def f(x: int | None) -> A | B:",
+        ] {
+            for file in ["a.yag", "a.yn"] {
+                let mut ds = vec![diag("E201", file, 1)];
+                annotate(l, &mut ds);
+                assert!(ds[0].children.is_empty(), "{l} {file}");
+            }
+        }
+        for l in [
+            "    return n | parity",
+            "    m: uint8 = a | b",
+            "  let m: u32 = a | b",
+        ] {
+            let mut ds = vec![diag("E201", "a.yag", 1)];
+            annotate(l, &mut ds);
+            assert!(!ds[0].children.is_empty(), "{l}");
+        }
     }
 
     #[test]
