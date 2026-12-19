@@ -3836,8 +3836,66 @@ def probe(d: Path, name: str, body: str, fns: str = "") -> Path:
     return f
 
 
+# Borrow probes with functions of their own: a call through a `Fn` parameter may store any `let`
+# argument's borrow in an `inout` argument that may hold a view (`Rhs.inoutCarry`, #3134).
+BORROW_WITH_FNS = [
+    (
+        "viavar_inout_view_read_after_write",
+        True,
+        """\
+fn relay_before(let f: Fn(inout StrView, let StrView) -> Unit, cap io: Io) -> Unit {
+    var t: Str = "ab"
+    let z: Str = "zz"
+    let v: StrView = std.text.view(let t)
+    var u: StrView = std.text.view(let z)
+    f(inout u, let v)
+    t = "cd"
+    show(cap io, let u)
+    std.io.print(cap io, let t)
+    ret ()
+}
+""",
+        """let g: Fn(inout StrView, let StrView) -> Unit = fn [](
+    inout a: StrView,
+    let b: StrView
+) -> Unit {
+    a = b
+    ret ()
+}
+relay_before(let g, cap io)""",
+    ),
+    (
+        "viavar_inout_view_written_after_last_use",
+        False,
+        """\
+fn relay_after(let f: Fn(inout StrView, let StrView) -> Unit, cap io: Io) -> Unit {
+    var t: Str = "ab"
+    let z: Str = "zz"
+    let v: StrView = std.text.view(let t)
+    var u: StrView = std.text.view(let z)
+    f(inout u, let v)
+    show(cap io, let u)
+    t = "cd"
+    std.io.print(cap io, let t)
+    ret ()
+}
+""",
+        """let g: Fn(inout StrView, let StrView) -> Unit = fn [](
+    inout a: StrView,
+    let b: StrView
+) -> Unit {
+    a = b
+    ret ()
+}
+relay_after(let g, cap io)""",
+    ),
+]
+
+
 def borrow_programs(d: Path) -> list[tuple[Path, bool]]:
-    return [(probe(d, name, body), bad) for name, bad, body in BORROW]
+    return [(probe(d, name, body), bad) for name, bad, body in BORROW] + [
+        (probe(d, name, body, fns), bad) for name, bad, fns, body in BORROW_WITH_FNS
+    ]
 
 
 def borrow_check(probes: list[tuple[Path, bool]], yan: str, yancore: str) -> int:

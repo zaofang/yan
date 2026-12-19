@@ -2210,10 +2210,21 @@ def Ty.isViewList : Ty → Bool
 a view: the borrows of its other `let` and `inout` arguments that may hold one, and of the
 captures of each closure it passes on, which the callee may store there. It goes by the
 signature, as the caller sees the call (4.5, R1433, #3162, #3049, #3562). A list of views takes
-none of them, as the callee may store none there (#3833). -/
+none of them, as the callee may store none there (#3833). A call through a variable has no
+signature the model reads, so each `inout` variable argument that may hold a view (`Prog.mv`)
+takes the borrows of every other `let` or `inout` variable argument, of each closure's captures,
+and of the closure called, which may store any of them there (#3134). -/
 def Rhs.inoutCarry (p : Prog) : Rhs → List (String × String)
   | .prop c | .try_ c | .call c =>
-    if c.viaVar then [] else
+    if c.viaVar then
+      c.args.flatMap fun
+        | .val .inout (.var w) => if !p.mv w then [] else
+          (c.callee :: c.args.flatMap fun
+            | .val c' (.var x) => if c' == .let_ || c' == .inout then [x] else []
+            | .clos _ cs => cs.map (·.2)
+            | _ => []).filterMap fun x => if x != w then some (x, w) else none
+        | _ => []
+    else
     match p.fns[c.callee]? with
     | some f =>
       let qs := f.params.zip c.args
@@ -2583,10 +2594,10 @@ end
 
 /-! ### Copies of a view that E402 follows -/
 
-/-- A direct call of a function of the module: E402 follows what it stores in its `inout`
-arguments (`Rhs.inoutCarry`), and `YanCore.Ref` passes them as the caller's locations, so a view
-the callee stores there is the caller's entry. -/
-def Call.known (p : Prog) (c : Call) : Bool := !c.viaVar && (p.fns[c.callee]?).isSome
+/-- A direct call of a function of the module, or a call through a variable: E402 follows what it
+stores in its `inout` arguments (`Rhs.inoutCarry`), and `YanCore.Ref` passes them as the caller's
+locations, so a view the callee stores there is the caller's entry. -/
+def Call.known (p : Prog) (c : Call) : Bool := c.viaVar || (p.fns[c.callee]?).isSome
 
 /-- A call that E402 follows a closure passed on through: a direct call of a function of the
 module that fails with nothing that may carry a view and passes no closure that captures by
