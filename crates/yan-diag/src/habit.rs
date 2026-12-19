@@ -18,7 +18,8 @@ const BIT_OPS: &[&str] = &[" & ", " | ", " ^ ", "<<", ">>"];
 
 /// Whether `l` applies a bit operator. A `|` in a type is a union, not a bit operator (#3895): in
 /// a function header, in the annotation of a binding (`x: int | None = ...`) and inside the
-/// brackets of a type's arguments (`Result[int, A | B]`).
+/// brackets of a type's arguments (`Result[int, A | B]`). A `|` inside an index (`xs[i | m]`)
+/// reads as a type argument too and gets no note.
 fn bit_op(l: &str) -> bool {
     let t = l.trim_start();
     let header = ["def ", "async def ", "fn ", "pub def ", "pub fn "]
@@ -42,25 +43,30 @@ fn value_part(t: &str) -> &str {
     let ident = named
         .find(|c: char| !(c.is_alphanumeric() || c == '_'))
         .unwrap_or(named.len());
-    match named[ident..].strip_prefix(':') {
-        Some(rest) if ident > 0 => rest.find(" = ").map_or("", |i| &rest[i + 3..]),
+    // A keyword's colon opens a block (`else: return a | b`), not an annotation.
+    let keyword = ["else", "try", "finally", "lambda"].contains(&&named[..ident]);
+    match named[ident..].trim_start().strip_prefix(':') {
+        Some(rest) if ident > 0 && !keyword => rest.find(" = ").map_or("", |i| &rest[i + 3..]),
         _ => t,
     }
 }
 
-/// `t` with the text inside square brackets left out.
+/// `t` without the type arguments in it: the text inside square brackets that follow a name
+/// (`Result[int, A | B]`, `f[int | None](x)`). A list literal's brackets (`[a | b]`) stay.
 fn unbracketed(t: &str) -> String {
+    let mut out = String::new();
     let mut depth = 0usize;
-    t.chars()
-        .filter(|&c| {
-            match c {
-                '[' => depth += 1,
-                ']' => depth = depth.saturating_sub(1),
-                _ => {}
-            }
-            depth == 0 && c != ']'
-        })
-        .collect()
+    let mut prev = ' ';
+    for c in t.chars() {
+        match c {
+            '[' if depth > 0 || prev.is_alphanumeric() || prev == '_' || prev == ']' => depth += 1,
+            ']' if depth > 0 => depth -= 1,
+            _ if depth == 0 => out.push(c),
+            _ => {}
+        }
+        prev = c;
+    }
+    out
 }
 
 /// Whether `l` names a sized integer type: `prefix` ("u" or "uint") followed by a width.
@@ -497,6 +503,8 @@ mod selftest {
         for l in [
             "    r: Result[int, A | B] = f()",
             "    x: int | None = g()",
+            "    x : int | None = g()",
+            "    r = f[int | None](x)",
             "  let x: number | null = g()",
             "def f(x: int | None) -> A | B:",
         ] {
@@ -510,6 +518,8 @@ mod selftest {
             "    return n | parity",
             "    m: uint8 = a | b",
             "  let m: u32 = a | b",
+            "    else: return a | b",
+            "    return [a | b]",
         ] {
             let mut ds = vec![diag("E201", "a.yag", 1)];
             annotate(l, &mut ds);
