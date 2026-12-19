@@ -39,11 +39,6 @@ parameter, written `""`, which no `from` names. -/
 
 namespace YanCore
 
-/-- A shared view type: `StrView` or `View[T]`. -/
-def isViewTy : Ty → Bool
-  | .named "StrView" [] | .named "std.View" [_] => true
-  | _ => false
-
 /-- `Ty.holdsView` read through the module's records and sums: a record holds a view when one of
 its fields does, and a sum when a field of one of its variants does (RFC 0174 D6, one origin per
 record). `n` bounds the nesting; past it a type may hold a view. -/
@@ -115,12 +110,6 @@ R1435 does not pass what it carries through a call, so a result borrows it only 
 def Param.lendsHolder (S : Shapes) (q : Param) : Bool :=
   q.conv == .let_ && !q.isCap && S.holdsFn q.ty && !q.ty.holdsFn && !S.holds q.ty
 
-/-- A parameter a result may borrow (4.5): a `let` or `inout` parameter of type `Str`, of view
-type or a list of views, whose items it lends (#3162). One passed `inout` lends, at the call's end, the caller's variable or what its view borrows
-(`next(self: inout) -> View[T] from self`, #3049). -/
-def Param.lends (q : Param) : Bool :=
-  (q.conv == .let_ || q.conv == .inout) && !q.isCap &&
-    (q.ty == tyName "Str" || isViewTy q.ty || q.ty == .named "List" [tyName "StrView"])
 
 section
 variable (fns : Std.HashMap String Fn) (f : Fn) (Γ : List (String × Ty)) (S : Shapes)
@@ -161,7 +150,12 @@ def rhsSrcs (m : List (String × List String)) : Rhs → List String
   | .closure _ cs => cs.flatMap fun (_, y) => if (Γ.lookup y).any Ty.mayCarry then srcOf f S m y else []
   | .copy ⟨y, _⟩ | .move ⟨y, _⟩ | .proj ⟨y, _⟩ => srcOf f S m y
   | .call c | .prop c | .try_ c =>
-    if c.viaVar then [localSrc]
+    -- a closure's result borrows what the closure and the arguments that may carry a view
+    -- borrow: a closure is `from` every parameter that lends (`desugar`, #3906)
+    if c.viaVar then
+      srcOf f S m c.callee ++ c.args.flatMap fun
+        | .val _ (.var y) => if (Γ.lookup y).any Ty.mayCarry then srcOf f S m y else []
+        | _ => []
     else if c.callee == "std.text.view" || c.callee == "std.str_slices.slice_clamped" then
       match c.args with
       | .val .let_ (.var y) :: _ => srcOf f S m y

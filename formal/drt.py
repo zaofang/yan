@@ -297,6 +297,43 @@ fn heldlist(let t: Str) -> List[Held] from t {
 # last use (4.5 with 4.3)
 BORROW = [
     (
+        "closure_view_capture_written",
+        True,
+        """var t: Str = "ab"
+let c: StrView = std.text.view(let t)
+let f: Fn(let i64) -> StrView = fn [let c](let i: i64) -> StrView {
+    ret c
+}
+let w: StrView = f(let 1)
+t = "cd"
+show(cap io, let w)""",
+    ),
+    (
+        "closure_view_arg_written",
+        True,
+        """var t: Str = "ab"
+let v: StrView = std.text.view(let t)
+let f: Fn(let StrView) -> StrView = fn [](let s: StrView) -> StrView {
+    ret s
+}
+let w: StrView = f(let v)
+t = "cd"
+show(cap io, let w)""",
+    ),
+    (
+        "closure_view_written_after_last_use",
+        False,
+        """var t: Str = "ab"
+let c: StrView = std.text.view(let t)
+let f: Fn(let StrView) -> StrView = fn [let c](let s: StrView) -> StrView {
+    ret c
+}
+let w: StrView = f(let c)
+show(cap io, let w)
+t = "cd"
+std.io.print(cap io, let t)""",
+    ),
+    (
         "from_after_last_use",
         False,
         """var t: Str = "hello"
