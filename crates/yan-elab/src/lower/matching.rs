@@ -123,6 +123,30 @@ impl Lower<'_, '_, '_> {
             }
         }
         if cases.iter().any(|c| c.guard.is_some()) {
+            // A guarded case covers nothing (R606), so the unguarded cases must name every
+            // variant of a closed sum, as the one Core match of an unguarded `match` must (#3413).
+            if let Ty::Data(d) = &t
+                && !open
+                && !closed
+                && let Some(variants) = self.g.sums.get(d)
+            {
+                let named: Vec<&str> = (cases.iter().filter(|c| c.guard.is_none()))
+                    .filter_map(|c| match split_as(&c.pat).0 {
+                        j::Pat::Path { path, .. } => path.last().map(String::as_str),
+                        _ => None,
+                    })
+                    .collect();
+                let missing: Vec<&str> = (variants.iter().map(|(v, _)| v.as_str()))
+                    .filter(|v| !named.contains(v))
+                    .collect();
+                if !missing.is_empty() {
+                    let msg = yan_diag::message(
+                        "E503.match_does_handle",
+                        &[("sum", d), ("missing", &missing.join(", "))],
+                    );
+                    self.err("E503", at, msg);
+                }
+            }
             return self.guarded_match(a, &t, cases, at);
         }
         // A binder of a pattern on a list element is a view of the element, so moving it is E413.
