@@ -1430,14 +1430,17 @@ def Stmt.kill (p : Prog) : Stmt → List String
     if (pl.path.isEmpty && p.mv pl.root && !(Rhs.letSrcs p (tyName "StrView") r).isEmpty) then [pl.root] else []
   | _ => []
 
+/-- Some statement of the block may end with a `jump`, `break` or `continue` (`Stmt.mayJumpR`). -/
+def Block.mayJumpR (b : Block) : Bool := b.any Stmt.mayJumpR
+
 mutual
 /-- As `Stmt.vsum`, for the runs that end normally or with a `jump` (`CSum`, #3854). A block runs
 its statements in order, so a view a later statement re-points keeps nothing an earlier one copied
 to it; a statement that may `jump` may end the block, or go on at a join point, which makes no
 views where this is used. An `if` re-points what both blocks do, a `match` what every arm does, a
-`par` what its first branch does, and a loop whose body may run again what its body does, as its
-runs end with a `break` or `jump` after runs of the body (`CSum.star`). A `break` or `continue` ends
-a block as a `jump` does. -/
+`par` what its branches do up to the first that may `jump` (`Block.mayJumpR`, #3928), and a loop
+whose body may run again what its body does, as its runs end with a `break` or `jump` after runs of
+the body (`CSum.star`). A `break` or `continue` ends a block as a `jump` does. -/
 def Stmt.csum (p : Prog) : Stmt → CSum
   | .if_ _ t e =>
     (if (jpsVlets p (blockJps t)).isEmpty then Block.csum p t else CSum.any (VSum.prod (Block.vlets p t) (Block.vmade p t))).union
@@ -1467,13 +1470,14 @@ def Stmt.csumArms (p : Prog) (a : Atom) : List (Pat × Block) → CSum
     if rest.isEmpty then c else c.union (Stmt.csumArms p a rest)
 
 /-- `par` runs its branches in order: a run that goes on past a branch ended it normally, and one
-that ends in a branch ends it as that branch's run does. -/
+that ends in a branch ends it as that branch's run does, with a `jump`, `break` or `continue`, which
+a branch none of whose statements may `jump` cannot do (#3928). -/
 def Stmt.csumPar (p : Prog) : List Block → CSum
   | [] => CSum.nil
   | b :: bs =>
     let c := if (jpsVlets p (blockJps b)).isEmpty then Block.csum p b
       else CSum.any (VSum.prod (Block.vlets p b) (Block.vmade p b))
-    c.union (c.seq (Stmt.csumPar p bs))
+    if Block.mayJumpR b then c.union (c.seq (Stmt.csumPar p bs)) else c.seq (Stmt.csumPar p bs)
 end
 
 /-- A block's runs that end normally or with a `jump`, under its own join points. -/

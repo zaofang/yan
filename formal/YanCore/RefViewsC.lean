@@ -135,6 +135,19 @@ theorem mayJumpR_of_jump (h : ExecStmt p st s r) (hr : ¬NoJump r) : Stmt.mayJum
     exact (hr rfl).elim
   | _ => rfl
 
+/-- A block ends with a `jump`, `break` or `continue` only where one of its statements may (#3928). -/
+theorem execSeq_mayJumpR : ∀ {st ss} {r : Res Unit}, ExecSeq p jps st ss r → ¬NoJump r → ss.any Stmt.mayJumpR = true
+  | _, _, _, .nil, hr => (hr rfl).elim
+  | _, _, _, .jp _ h, hr => by simp [execSeq_mayJumpR h hr]
+  | _, _, _, .ok _ _ h2, hr => by simp [execSeq_mayJumpR h2 hr]
+  | _, _, _, .err _ h1 _, hr => by simp [mayJumpR_of_jump h1 hr]
+  | _, _, _, .jumpOk _ h1 _ _, _ => by simp [mayJumpR_of_jump h1 (by simp [NoJump, Res.esc, Sig.esc])]
+  | _, _, _, .jumpErr _ h1 _, _ => by simp [mayJumpR_of_jump h1 (by simp [NoJump, Res.esc, Sig.esc])]
+
+theorem execBlock_mayJumpR (h : ExecBlock p st b r) (hr : ¬NoJump r) : Block.mayJumpR b = true := by
+  cases h with
+  | mk h => exact execSeq_mayJumpR h hr
+
 /-! ## The rules -/
 
 /-- A block's statements under join points `jps`, as `seqSum`: in order where the join points make
@@ -337,20 +350,26 @@ theorem cs_execStmt_par (_ : ExecPar p st bs r) (ih : AParC p st bs r) : AStmtC 
 theorem cs_execPar_nil : AParC p st [] (.ok () st) :=
   fun _ _ => FStepC.of_call VStep.refl rfl
 
-/-- A branch that ends with a `jump` ends the `par`. -/
-theorem cs_execPar_err (_ : ExecBlock p st b (.err e s)) (ih : ABlockC p st b (.err e s)) :
+/-- A branch that ends with a `jump` ends the `par`; a branch none of whose statements may `jump`
+does not (#3928). -/
+theorem cs_execPar_err (h : ExecBlock p st b (.err e s)) (ih : ABlockC p st b (.err e s)) :
     AParC p st (b :: bs) (.err e s) := fun hp hc => by
   rw [csumPar_cons]
-  exact (ih hp hc).mono ((vsumB_le b).trans (VSum.prod_mono (List.subset_append_left _ _) (List.subset_append_left _ _)))
-    CSum.le_union_l
+  split
+  · exact (ih hp hc).mono ((vsumB_le b).trans (VSum.prod_mono (List.subset_append_left _ _) (List.subset_append_left _ _)))
+      CSum.le_union_l
+  · rename_i hj
+    exact (hj (execBlock_mayJumpR h (by simp [NoJump, Res.esc, hc e s rfl]))).elim
 
 /-- A branch that ends normally, then the later ones. -/
 theorem cs_execPar_ok (_ : ExecBlock p st b (.ok () s)) (_ : ExecPar p s bs r) (ih1 : ABlockC p st b (.ok () s))
     (ih2 : AParC p s bs r) : AParC p st (b :: bs) r := fun hp hc => by
   rw [csumPar_cons]
-  refine (((ih1 hp cont_ok).mono (vsumB_le b) (CSum.Le.refl _)).seq (ih2 hp hc) (csum_le_par bs)).mono ?_
-    (CSum.le_union_r)
-  exact VSum.prod_seq_le
+  refine (((ih1 hp cont_ok).mono (vsumB_le b) (CSum.Le.refl _)).seq (ih2 hp hc) (csum_le_par bs)).mono
+    VSum.prod_seq_le ?_
+  split
+  · exact CSum.le_union_r
+  · exact CSum.Le.refl _
 
 /-! ## Loops -/
 
