@@ -263,27 +263,30 @@ def Ty.dec (s : String) : Ty :=
 def isClosureFn (name : String) : Bool := (name.splitOn "%closure").length > 1
 
 mutual
-/-- The names a statement binds by `var` with type `StrView`: the variables an assignment may
-re-point. -/
-def Stmt.viewVars : Stmt → List String
-  | .let_ true (.bind x) ty _ => if ty == tyName "StrView" then [x] else []
-  | .if_ _ t e => Block.viewVars t ++ Block.viewVars e
-  | .match_ _ arms => Stmt.viewVarsArms arms
-  | .loop _ b | .jp _ _ b => Block.viewVars b
-  | .par bs => Stmt.viewVarsBranches bs
+/-- The names a statement binds by `var` with a type `P` holds. -/
+def Stmt.varsWhere (P : Ty → Bool) : Stmt → List String
+  | .let_ true (.bind x) ty _ => if P ty then [x] else []
+  | .if_ _ t e => Block.varsWhere P t ++ Block.varsWhere P e
+  | .match_ _ arms => Stmt.varsWhereArms P arms
+  | .loop _ b | .jp _ _ b => Block.varsWhere P b
+  | .par bs => Stmt.varsWhereBranches P bs
   | _ => []
 
-def Block.viewVars : Block → List String
+def Block.varsWhere (P : Ty → Bool) : Block → List String
   | [] => []
-  | s :: ss => Stmt.viewVars s ++ Block.viewVars ss
+  | s :: ss => Stmt.varsWhere P s ++ Block.varsWhere P ss
 
-def Stmt.viewVarsArms : List (Pat × Block) → List String
+def Stmt.varsWhereArms (P : Ty → Bool) : List (Pat × Block) → List String
   | [] => []
-  | (_, b) :: rest => Block.viewVars b ++ Stmt.viewVarsArms rest
+  | (_, b) :: rest => Block.varsWhere P b ++ Stmt.varsWhereArms P rest
 
-def Stmt.viewVarsBranches : List Block → List String
+def Stmt.varsWhereBranches (P : Ty → Bool) : List Block → List String
   | [] => []
-  | b :: bs => Block.viewVars b ++ Stmt.viewVarsBranches bs
+  | b :: bs => Block.varsWhere P b ++ Stmt.varsWhereBranches P bs
 end
+
+/-- The names a block binds by `var` with type `StrView`: the variables an assignment may
+re-point. -/
+def Block.viewVars (b : Block) : List String := Block.varsWhere (· == tyName "StrView") b
 
 end YanCore
