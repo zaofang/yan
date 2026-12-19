@@ -3965,6 +3965,44 @@ def probe(d: Path, name: str, body: str, fns: str = "") -> Path:
 # Borrow probes with functions of their own, each a call through a `Fn` parameter: it may store
 # any `let` argument's borrow in an `inout` argument that may hold a view (`Rhs.inoutCarry`, #3134).
 BORROW_WITH_FNS = [
+    # A `let` parameter of a closure type may be named in `from`: a call through it borrows it
+    # (#3906, #3909). Both checkers accept the use, and both reject a write of the source while the
+    # result is in use.
+    (
+        "from_closure_param_accepted",
+        False,
+        """\
+fn via(let f: Fn(let StrView) -> StrView, let s: StrView) -> StrView from f, s {
+    let w: StrView = f(let s)
+    ret w
+}
+""",
+        """let a: Str = "ab"
+let v: StrView = std.text.view(let a)
+let f: Fn(let StrView) -> StrView = fn [](let x: StrView) -> StrView {
+    ret x
+}
+let w: StrView = via(let f, let v)
+show(cap io, let w)""",
+    ),
+    (
+        "from_closure_param_source_written",
+        True,
+        """\
+fn via(let f: Fn(let StrView) -> StrView, let s: StrView) -> StrView from f, s {
+    let w: StrView = f(let s)
+    ret w
+}
+""",
+        """var a: Str = "ab"
+let v: StrView = std.text.view(let a)
+let f: Fn(let StrView) -> StrView = fn [](let x: StrView) -> StrView {
+    ret x
+}
+let w: StrView = via(let f, let v)
+a = "cd"
+show(cap io, let w)""",
+    ),
     # A `var` of a record type that holds a view, assigned from a call through a `Fn` parameter,
     # carries what the call's arguments hold, as a `let` of that type does (`Prog.mayCarry`).
     (

@@ -1514,7 +1514,26 @@ impl<'g, 'm> Graph<'g, 'm> {
                     v = self.reborrow(n, from, v);
                 }
                 let before = self.binds.len();
+                // A projection copies no storage (it is a read of the place), so the temporary the
+                // elaborator reads a field into before calling a method on it (`_t1 = s.xs`) names
+                // that place, as a `match` binder does: a view of it is a view of the place.
+                let named = match (pat, rhs, &v) {
+                    (Pat::Bind(x), Rhs::Proj(p), Ve::Var(root, sel))
+                        if !*mutable && !p.projs.is_empty() && is_temporary(x) =>
+                    {
+                        let path: Vec<Step> = (sel.iter())
+                            .map(|f| f.clone().map_or(Step::Index, Step::Field))
+                            .collect();
+                        Some(self.pl(*root, path))
+                    }
+                    _ => None,
+                };
                 types.extend(self.bind_pat(n, pat, Some(ty), v, Site::Let));
+                if let Some(place) = named
+                    && before < self.binds.len()
+                {
+                    self.binds[before].alias = Some(place);
+                }
                 if let (Pat::Bind(_), Rhs::Call(c)) = (pat, rhs)
                     && yan_std::registry::id(&c.path.join("."))
                         == Some(yan_std::registry::id::STD_SYNC_MUTEX_TRY_LOCK)
@@ -3760,6 +3779,20 @@ y = \"bye\"
 let u: StrView = r.value
 show(cap io, let u)";
         assert_eq!(codes(items, body), ["E402"]);
+    }
+
+    #[test]
+    fn a_temporary_read_of_a_field_names_the_field() {
+        // The elaborator reads `r.b` into `_t1` to call `view` on it: the view is of `r.b`, not
+        // of a temporary that ends with its statement, and a write to `r.b` meets it.
+        let items = "record R { a: i64, b: Str }";
+        let body = "var r: R = R { a: 1, b: \"k\" }
+let _t1: Str = r.b
+let v: StrView = std.text.view(let _t1)
+show(cap io, let v)";
+        assert!(codes(items, body).is_empty(), "{:?}", found(items, body));
+        let written = body.replace("show(", "r.b = \"x\"\nshow(");
+        assert_eq!(codes(items, &written), ["E402"]);
     }
 
     #[test]

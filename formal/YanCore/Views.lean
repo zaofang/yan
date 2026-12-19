@@ -110,6 +110,11 @@ R1435 does not pass what it carries through a call, so a result borrows it only 
 def Param.lendsHolder (S : Shapes) (q : Param) : Bool :=
   q.conv == .let_ && !q.isCap && S.holdsFn q.ty && !q.ty.holdsFn && !S.holds q.ty
 
+/-- A `let` parameter of a closure type: a call through it borrows it (`Rhs.carried`, #3906), so a
+result of such a call names it in `from` (#3909). -/
+def Param.lendsFn (q : Param) : Bool :=
+  q.conv == .let_ && !q.isCap && (Ty.fnSig? q.ty).isSome
+
 
 section
 variable (fns : Std.HashMap String Fn) (f : Fn) (Γ : List (String × Ty)) (S : Shapes)
@@ -248,9 +253,9 @@ def Fn.viewErrors : List String :=
   let Γ := gamma S f
   let srcs := f.viewSrcs fns Γ S
   let fromBad := f.from_.filter fun x =>
-    !(f.params.any fun q => q.name == x && (q.lends || Param.lendsHolder S q))
+    !(f.params.any fun q => q.name == x && (q.lends || Param.lendsHolder S q || Param.lendsFn q))
   let e1 := fromBad.map fun x =>
-    s!"`from {x}` does not name a `let` or `inout` parameter of type `Str` or `StrView`, or a `let` parameter of a record holding a closure"
+    s!"`from {x}` does not name a `let` or `inout` parameter of type `Str` or `StrView`, or a `let` parameter of a closure type or of a record holding a closure"
   let stmts := blockStmts f.body
   -- a result that holds a view needs a `from` clause; one that holds a closure borrows only
   -- what the closure captured (4.6, R1416)
