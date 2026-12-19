@@ -1,0 +1,11 @@
+# spec: 4.6
+# rows: R815
+# note: calling a once callable consumes it, as if it were passed sink, so a second call uses a moved value
+# expect: E401 at 8:16
+
+def twice(f: once Callable[[int], int]) -> int:
+    a = f(1)
+    return a + f(2)
+
+pub def main() uses io:
+    io.print(f"{twice(lambda i: i + 1)}")
