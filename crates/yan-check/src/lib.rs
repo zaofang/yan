@@ -826,10 +826,11 @@ struct Binding {
     /// The functions of the module a closure's body calls: task roots when it runs in a task.
     body_calls: Vec<String>,
     /// The bound closure captures a value that is not Send, or names the capture that is not
-    /// Sync, or not Freeze (6.4, R1041): a closure has the auto traits of what it captures.
+    /// Sync, and every capture that is not Freeze, through inner closures too (6.4, R1041): a
+    /// closure has the auto traits of what it captures.
     unsend_closure: bool,
     unsync_closure: Option<Name>,
-    unfrozen_closure: Option<Name>,
+    unfrozen_captures: Vec<Name>,
 }
 
 /// The marker a closure carries when its body runs a task-dependent operation (R1025).
@@ -890,6 +891,11 @@ struct Cx<'g, 'm> {
     next_par: usize,
     /// Accesses inside `par` branches to places bound outside them: name, par, branch, written.
     par_uses: Vec<(Name, usize, usize, bool)>,
+    /// Each `par` block's span, by its id.
+    par_spans: Vec<Span>,
+    /// Values that are not Freeze a `par` branch reaches, by name or through a closure it calls:
+    /// name, par, branch (E709, R1041).
+    par_frozen: Vec<(Name, usize, usize)>,
     /// Uses of a non-Send or non-Sync outer binding in a `par` branch, reported at the end when
     /// no other branch used it (that case is E417 at the second use).
     par_by_type: Vec<(Name, usize, Span, &'static str, String)>,
@@ -1001,6 +1007,8 @@ impl<'g, 'm> Cx<'g, 'm> {
             par: Vec::new(),
             next_par: 0,
             par_uses: Vec::new(),
+            par_spans: Vec::new(),
+            par_frozen: Vec::new(),
             par_by_type: Vec::new(),
             with_depth: 0,
             main_thread: HashSet::new(),
@@ -1087,7 +1095,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             body_calls: Vec::new(),
             unsend_closure: false,
             unsync_closure: None,
-            unfrozen_closure: None,
+            unfrozen_captures: Vec::new(),
         };
         self.env.insert(name.clone(), b);
         self.env.get_mut(name).expect("just inserted")
@@ -1441,6 +1449,13 @@ impl<'g, 'm> Cx<'g, 'm> {
             )
         };
         let (strict, relaxed) = (traits(false), traits(true));
+        let d = |n: &str| g.decl(n);
+        let own = b.ty.as_ref().is_some_and(|t| holds_mutex(&d, t));
+        let frozen: Vec<Name> = own
+            .then(|| n.clone())
+            .into_iter()
+            .chain(b.unfrozen_captures.iter().cloned())
+            .collect();
         for &(pid, branch) in &self.par.clone() {
             if inner.is_some_and(|(p, _)| p == pid) {
                 continue;
@@ -1493,6 +1508,28 @@ impl<'g, 'm> Cx<'g, 'm> {
                 );
             }
             self.par_uses.push((n.clone(), pid, branch, write));
+            self.par_shares(&frozen, pid, branch);
+        }
+    }
+
+    /// E709 (R1041): a value that is not Freeze reached from two branches of one `par`, by name or
+    /// through a closure a branch calls, without `uses nondet` (6.4).
+    fn par_shares(&mut self, frozen: &[Name], pid: usize, branch: usize) {
+        if self.env.get("nondet").is_some_and(|b| b.kind == Kind::Cap) {
+            return;
+        }
+        for f in frozen {
+            let shared =
+                (self.par_frozen.iter()).any(|(m, p, x)| m == f && *p == pid && *x != branch);
+            if shared && self.reported.insert(format!("freeze:{pid}:{f}")) {
+                let at = self.par_spans[pid];
+                self.err(
+                    "E709",
+                    at,
+                    yan_diag::message("E709.freeze_shared_between", &[("n", &f.to_string())]),
+                );
+            }
+            self.par_frozen.push((f.clone(), pid, branch));
         }
     }
 
@@ -1828,7 +1865,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     b.cap_captures = cap_captures;
                     b.body_caps = body_caps;
                     b.body_calls = body_calls;
-                    (b.unsend_closure, b.unsync_closure, b.unfrozen_closure) = closure_traits;
+                    (b.unsend_closure, b.unsync_closure, b.unfrozen_captures) = closure_traits;
                     let fail_edges = fail_sources.into_iter().map(|f| (f, n.clone()));
                     self.fail_edges.extend(fail_edges);
                 } else {
@@ -2076,6 +2113,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             StmtKind::Par { blocks, .. } => {
                 let id = self.next_par;
                 self.next_par += 1;
+                self.par_spans.push(s.span);
                 if self.main_thread_depth > 0 {
                     self.main_thread_pars.insert(id);
                 }
@@ -2482,13 +2520,13 @@ impl<'g, 'm> Cx<'g, 'm> {
     /// The bad captures of the closure binding `rhs` names, if it names one.
     /// Whether the closure `rhs` binds, or copies, captures a value that is not Send, and one
     /// that is not Sync.
-    fn closure_traits(&self, rhs: &Rhs) -> (bool, Option<Name>, Option<Name>) {
+    fn closure_traits(&self, rhs: &Rhs) -> (bool, Option<Name>, Vec<Name>) {
         let of = |n: &Name| {
             self.env.get(n).map(|b| {
                 (
                     b.unsend_closure,
                     b.unsync_closure.clone(),
-                    b.unfrozen_closure.clone(),
+                    b.unfrozen_captures.clone(),
                 )
             })
         };
@@ -2499,7 +2537,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 .iter()
                 .map(|(_, n, _)| n.clone())
                 .chain(self.body_caps(c).into_iter().map(|(n, _)| n))
-                .fold((false, None, None), |acc, n| {
+                .fold((false, None, Vec::new()), |mut acc, n| {
                     let Some(b) = self.env.get(&n) else {
                         return acc;
                     };
@@ -2510,16 +2548,22 @@ impl<'g, 'm> Cx<'g, 'm> {
                     let named = |inner: &Option<Name>, own: bool| {
                         inner.clone().or_else(|| own.then(|| n.clone()))
                     };
+                    let own = unfrozen.then(|| n.clone());
+                    for f in b.unfrozen_captures.iter().cloned().chain(own) {
+                        if !acc.2.contains(&f) {
+                            acc.2.push(f);
+                        }
+                    }
                     (
                         acc.0 || b.unsend_closure || t.is_some_and(|t| !t.send),
                         acc.1
                             .or_else(|| named(&b.unsync_closure, t.is_some_and(|t| !t.sync))),
-                        acc.2.or_else(|| named(&b.unfrozen_closure, unfrozen)),
+                        acc.2,
                     )
                 }),
             Rhs::Atom(Atom::Name(n, _)) => of(n).unwrap_or_default(),
             Rhs::Copy(p) | Rhs::Move(p) if p.projs.is_empty() => of(&p.root).unwrap_or_default(),
-            _ => (false, None, None),
+            _ => (false, None, Vec::new()),
         }
     }
 
@@ -3279,7 +3323,10 @@ impl<'g, 'm> Cx<'g, 'm> {
             // The closure may run in several tasks at once (R436).
             self.closure_in_task(n);
             let b = &self.env[n];
-            let (unsync, unfrozen) = (b.unsync_closure.clone(), b.unfrozen_closure.clone());
+            let (unsync, unfrozen) = (
+                b.unsync_closure.clone(),
+                b.unfrozen_captures.first().cloned(),
+            );
             if let Some(cap) = unsync {
                 self.err(
                     "E417",
