@@ -1016,6 +1016,28 @@ impl<'g, 'm> Graph<'g, 'm> {
         }
     }
 
+    /// A call of a local closure whose result can hold a view lends every argument it passes
+    /// `let` or `inout` that owns storage a view can point into: the closure's type names no
+    /// `from`, and its body may return a view of any parameter that lends (R1462, #3911). What it
+    /// passes that holds a view, the result holds already (R1435).
+    fn closure_lent(&self, c: &Call, types: &HashMap<Bid, Type>) -> Option<Vec<usize>> {
+        let [name] = c.path.as_slice() else {
+            return None;
+        };
+        let Some(Type::Fn(f)) = types.get(&self.lookup(name)?) else {
+            return None;
+        };
+        if !views::carries_view(self.g, &f.ret) {
+            return None;
+        }
+        Some(
+            (f.params.iter().enumerate())
+                .filter(|(_, (conv, t))| *conv != Conv::Sink && views::owns_storage(self.g, t))
+                .map(|(k, _)| k)
+                .collect(),
+        )
+    }
+
     fn call(&mut self, n: usize, c: &Call, types: &HashMap<Bid, Type>) -> Ve {
         use yan_std::registry::id as std_id;
         let callee = std_id(&c.path.join("."));
@@ -1027,6 +1049,10 @@ impl<'g, 'm> Graph<'g, 'm> {
         } else {
             views::lent_positions(self.g, c, |x| self.lookup(x).is_some())
         };
+        let closure_lent = lent
+            .is_none()
+            .then(|| self.closure_lent(c, types))
+            .flatten();
         // A run of a `MutView` is a unique loan on that run of the view's place (D1, D4.4).
         let slice = match c.args.as_slice() {
             [
@@ -1091,7 +1117,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                     continue;
                 }
             };
-            let from = lent.as_ref().is_some_and(|l| l.contains(&k));
+            let from = (lent.as_ref().or(closure_lent.as_ref())).is_some_and(|l| l.contains(&k));
             self.guard_ok = guard_fn && conv == Conv::Let;
             // A `sink` argument moves into the result, and one that owns no storage (a view, a
             // closure, a record of them) has nothing of its own to point into: the result holds
@@ -2686,6 +2712,33 @@ show(cap io, let u)";
 }
 ";
         assert_eq!(codes(items, ""), ["E402"]);
+    }
+
+    #[test]
+    fn a_closure_call_lends_the_str_it_is_passed() {
+        // #3911: through a parameter the closure may return a view of a `Str` it is passed, so
+        // the result borrows it and a wrapper that returns it names it in `from`.
+        let items = "fn wrap(let g: Fn(let Str) -> StrView, let s: Str, let spare: Str) -> StrView from spare {
+    let w: StrView = g(let s)
+    ret w
+}
+";
+        assert_eq!(codes(items, ""), ["E414"]);
+        assert_eq!(
+            codes(&items.replace("from spare", "from s"), ""),
+            Vec::<String>::new()
+        );
+        // A result that holds no view borrows nothing of it.
+        let count = "fn run(let h: Fn(let Str) -> i64, cap io: Io) -> Unit {
+    var t: Str = \"a\"
+    let r: i64 = h(let t)
+    t = \"b\"
+    let q: i64 = r
+    std.io.print(cap io, let t)
+    ret ()
+}
+";
+        assert_eq!(codes(count, ""), Vec::<String>::new());
     }
 
     #[test]

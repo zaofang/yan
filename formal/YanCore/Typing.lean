@@ -2163,6 +2163,13 @@ def Rhs.items : Rhs → List String
   | .proj pl | .copy pl | .move pl => if pl.path.isEmpty then [] else [pl.root]
   | _ => []
 
+/-- A call through a variable. The model reads no signature for it, so the type its value is
+bound at says whether that value may carry a borrow: one that cannot, such as `i64`, borrows
+nothing from it (#3906). -/
+def Rhs.viaVar : Rhs → Bool
+  | .call c | .prop c | .try_ c => c.viaVar
+  | _ => false
+
 /-- The variables the value of a right-hand side borrows (4.5): those of `Rhs.viewSrcs`, also
 through `?` and `try`, whose results carry the view, and for a direct call of a function of the
 module whose result holds a view (a tuple of views among them), the variables it passes in the
@@ -2334,11 +2341,13 @@ with them. A `jump k(args)` carries from each argument what `k`'s body carries f
 parameter it binds (#3144); `J` holds the join points in scope. -/
 def Stmt.carry (p : Prog) (J : JpCarry) : Stmt → Carry
   | .let_ _ (.bind w) t r =>
-    (Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList ++ Rhs.carried p r ++
-      (if t.mayCarry then r.items else [])).eraseDups.map (·, w) ++
+    (if Rhs.viaVar r && !t.mayCarry then [] else
+      (Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList ++ Rhs.carried p r ++
+        (if t.mayCarry then r.items else [])).eraseDups.map (·, w)) ++
       Rhs.inoutCarry p r
   | .assign ⟨w, _⟩ r =>
-    (Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList ++ Rhs.carried p r ++ r.items).eraseDups.map (·, w) ++
+    (if Rhs.viaVar r && !p.mv w then [] else
+      (Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList ++ Rhs.carried p r ++ r.items).eraseDups.map (·, w)) ++
       Rhs.inoutCarry p r
   | .let_ _ q t r =>
     ((Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList ++ Rhs.carried p r ++ r.items).eraseDups.flatMap

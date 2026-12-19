@@ -151,10 +151,14 @@ def rhsSrcs (m : List (String × List String)) : Rhs → List String
   | .copy ⟨y, _⟩ | .move ⟨y, _⟩ | .proj ⟨y, _⟩ => srcOf f S m y
   | .call c | .prop c | .try_ c =>
     -- a closure's result borrows what the closure and the arguments that may carry a view
-    -- borrow: a closure is `from` every parameter that lends (`desugar`, #3906)
+    -- borrow, and each `Str` it is passed `let` or `inout`: a closure is `from` every parameter
+    -- that lends (`desugar`, #3906, #3911)
     if c.viaVar then
       srcOf f S m c.callee ++ c.args.flatMap fun
-        | .val _ (.var y) => if (Γ.lookup y).any Ty.mayCarry then srcOf f S m y else []
+        | .val c' (.var y) =>
+          if (Γ.lookup y).any fun t =>
+              t.mayCarry || c' != .sink && t == tyName "Str" then srcOf f S m y else []
+        | .clos _ cs => cs.flatMap fun (_, y) => if (Γ.lookup y).any Ty.mayCarry then srcOf f S m y else []
         | _ => []
     else if c.callee == "std.text.view" || c.callee == "std.str_slices.slice_clamped" then
       match c.args with
@@ -324,6 +328,7 @@ them too. Each statement's are distinct, so nested blocks don't multiply them (#
 the join points in scope, whose bodies a `jump` carries its arguments' borrows into (#3144). -/
 def Stmt.borrows (J : JpCarry) : Stmt → List (String × String)
   | .let_ _ (.bind x) _ r | .assign ⟨x, _⟩ r =>
+    if Rhs.viaVar r && !(Γ.lookup x).any Ty.mayCarry then [] else
     ((Rhs.borrowSrcs p r).filter fun y => !(Γ.lookup y).any isViewTy).map (x, ·)
   | .let_ _ q t r =>
     ((Rhs.borrowSrcs p r).filter fun y => !(Γ.lookup y).any isViewTy).flatMap fun y =>

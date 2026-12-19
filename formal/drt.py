@@ -3102,6 +3102,53 @@ def mutable_check(d: Path, yan: str, yancore: str) -> int:
 HOLDER = "record Holder { value: Fn(let i64) -> i64 }\n"
 
 OUTLIVE = [
+    # A call through a `Fn` parameter may return a view of a `Str` it is passed `let`, so a
+    # wrapper that returns it must name that argument's parameter (#3911).
+    (
+        "viavar_str_arg_view_returned_unnamed",
+        "E414",
+        """fn wrap(
+    let g: Fn(let Str) -> StrView,
+    let s: Str,
+    let spare: Str
+) -> StrView from spare {
+    let w: StrView = g(let s)
+    ret w
+}
+""",
+        """var t: Str = "ab"
+let g: Fn(let Str) -> StrView = fn [](let s: Str) -> StrView {
+    let v: StrView = std.text.view(let s)
+    ret v
+}
+let w: StrView = wrap(let g, let t, let "zz")
+show(cap io, let w)""",
+    ),
+    # A view a call through a `Fn` parameter returns borrows what the closures passed to it
+    # capture, so a wrapper that returns it must name them (#3906).
+    (
+        "viavar_closure_arg_capture_returned_unnamed",
+        "E414",
+        """fn mk(
+    let g: Fn(let Fn(let i64) -> i64) -> Fn(let i64) -> i64,
+    let s: StrView
+) -> Fn(let i64) -> i64 {
+    let h: Fn(let i64) -> i64 = fn [let s](let i: i64) -> i64 {
+        ret i
+    }
+    let r: Fn(let i64) -> i64 = g(let h)
+    ret r
+}
+""",
+        """let a: Str = "ab"
+let v: StrView = std.text.view(let a)
+let g: Fn(let Fn(let i64) -> i64) -> Fn(let i64) -> i64 = fn [](
+    let f: Fn(let i64) -> i64
+) -> Fn(let i64) -> i64 {
+    ret f
+}
+let k: Fn(let i64) -> i64 = mk(let g, let v)""",
+    ),
     # A function that may return an `inout` view as the caller lent it must name it in its `from`
     # clause, even after re-pointing it on one path (#3049).
     (
@@ -3836,9 +3883,31 @@ def probe(d: Path, name: str, body: str, fns: str = "") -> Path:
     return f
 
 
-# Borrow probes with functions of their own: a call through a `Fn` parameter may store any `let`
-# argument's borrow in an `inout` argument that may hold a view (`Rhs.inoutCarry`, #3134).
+# Borrow probes with functions of their own, each a call through a `Fn` parameter: it may store
+# any `let` argument's borrow in an `inout` argument that may hold a view (`Rhs.inoutCarry`, #3134).
 BORROW_WITH_FNS = [
+    # A value of a type that cannot carry a view borrows nothing from a call through a `Fn`
+    # parameter, whatever it is passed (#3906).
+    (
+        "viavar_scalar_result_source_written",
+        False,
+        """\
+fn count_then_write(let h: Fn(let Str) -> i64, cap io: Io) -> Unit {
+    var t: Str = "ab"
+    let r: i64 = h(let t)
+    t = "cd"
+    let q: i64 = r
+    std.io.print(cap io, let t)
+    ret ()
+}
+""",
+        """let h: Fn(let Str) -> i64 = fn [](let s: Str) -> i64 {
+    let u: StrView = std.text.view(let s)
+    let n: i64 = std.str_slices.char_count(let u)
+    ret n
+}
+count_then_write(let h, cap io)""",
+    ),
     (
         "viavar_inout_view_read_after_write",
         True,
