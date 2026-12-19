@@ -637,7 +637,9 @@ abbrev D := StateT (List (String × List Ty)) (Except String)
 /-! ### List views (4.5)
 
 A shared view of a list, `View[T]`, is a copy of its items, which E402 keeps unchanged while the
-view is in use. A unique view, `MutView[T]`, is the range of its source it covers (`mutViewOf`):
+view is in use; one of items that hold no view may be passed `let` to a function of the module
+(`Ty.isPlainView`), which E402 reads as a use of the view at the call, and a function may return
+one `from` such a parameter. A unique view, `MutView[T]`, is the range of its source it covers (`mutViewOf`):
 the reader knows the list each unique view is a view of (`Scope.roots`), names it at each use of
 the view, and reads `m[i] = x` as `xs = std.list.mv_set[T](let xs, let m, let i, let x)`. A unique
 view goes to no function of the module, comes from none, and is not captured or reassigned, so its
@@ -671,6 +673,12 @@ def Fn.stdViews (f : Fn) : Fn :=
   { f with params, ret := f.ret.stdViews, body := Block.stdViews f.body }
 
 def Ty.isView (t : Ty) : Bool := t.mentions "std.View" || t.mentions "std.MutView"
+
+/-- A shared list view of items that hold no view, `View[T]`: a copy of its items, which a
+function may take as a `let` parameter (#3868 item 1). -/
+def Ty.isPlainView : Ty → Bool
+  | .named "std.View" [t] => !t.isView && !t.mentions "StrView"
+  | _ => false
 
 def Scope.isTy (sc : Scope) (x n : String) : Bool :=
   match sc.tys.lookup x with
@@ -754,7 +762,9 @@ def dCall (sc : Scope) (c : Call) : D Call := do
       c.args.any (fun | .val .inout _ => true | _ => false) then
     throw s!"`{c.callee}` other than as `std.list.append[T](inout xs, sink v)` statement"
   if !c.callee.startsWith "std." &&
-      c.args.any (fun | .val _ (.var x) => (sc.tys.lookup x).any (·.1.isView) | _ => false) then
+      c.args.any (fun
+        | .val k (.var x) => (sc.tys.lookup x).any fun (t, _) => t.isView && !(k == .let_ && t.isPlainView)
+        | _ => false) then
     throw "not supported yet: a list view passed to a function"
   let args ← c.args.mapM (dArg sc)
   match sc.clos.lookup c.callee with
@@ -895,7 +905,8 @@ def dFn (nul : List String) (f : Fn) : D Fn := do
   let f := if isClosureFn f.name && f.from_.isEmpty then
       { f with from_ := (f.params.filter Param.lends).map (·.name) }
     else f
-  if f.ret.isView || f.params.any (·.ty.isView) then
+  if (f.ret.isView && !f.ret.isPlainView) ||
+      f.params.any (fun q => q.ty.isView && !(q.conv == .let_ && q.ty.isPlainView)) then
     throw s!"not supported yet: `{f.name}` takes or returns a list view"
   let sc := f.params.foldl (fun sc q => sc.typed q.name q.ty (q.conv == .inout)) { nul }
   return { f with
