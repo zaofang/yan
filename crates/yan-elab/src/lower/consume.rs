@@ -145,6 +145,8 @@ impl Lower<'_, '_, '_> {
             .any(|p| p.name == x && p.conv != Conv::Sink);
         let copied = self.implicit_copy(&Atom::Name(x.clone(), sp), t, at);
         if borrowed || copied || self.next_use(&x, at).is_some() {
+            // The source wrote the name, so raise leaves the copy out (R565).
+            self.cx.origins.push((at, yan_surface::Inserted::Copy));
             Rhs::Copy(place)
         } else {
             Rhs::Move(place)
