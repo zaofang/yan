@@ -12253,6 +12253,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/concurrency/mutex_get_mut_inout.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "6.3"
+   ],
+   "rows": [
+    "R1039"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "120\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/concurrency/mutex_get_mut_into_inner.yag",
    "kind": "run",
    "milestone": "M1",
@@ -19910,6 +19925,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/wire/item_names_shared_variant.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.4"
+   ],
+   "rows": [
+    "R886"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "c,d\nr,rouge\nGreen,Blue\n\nTrue\n{\"c\":{\"tag\":\"r\"},\"d\":{\"tag\":\"rouge\"}}\nP(c=Red(), d=Red())\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/wire/json_collections.yag",
    "kind": "run",
    "milestone": "M1",
@@ -25925,6 +25955,22 @@
    "flags": [],
    "expect": [],
    "stdout": "[5, 12]\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/concurrency/mutex_get_mut_inout.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "6.3",
+    "15"
+   ],
+   "rows": [
+    "R1039"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "120\n",
    "exit": 0
   },
   {
