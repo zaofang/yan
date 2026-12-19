@@ -2320,20 +2320,71 @@ def Carry.loop (A O : Carry) (n : Nat) : Carry :=
   ((A ++ O).map (·.1)).eraseDups.flatMap fun c =>
     (O.img (c :: growCarries (fun D => A.img (c :: D)) n [])).eraseDups.map (c, ·)
 
+mutual
+/-- The variables a statement reassigns whole on every run that ends normally: what follows reads
+their new values, never the ones they held before (#3856). An `if` reassigns what both blocks do,
+a `match` what every arm does outside the names its pattern binds, and a `par` what any branch
+does, since a run that goes on past it ran every branch to its end (#3900). -/
+def Stmt.overwrites : Stmt → List String
+  | .assign ⟨w, []⟩ _ => [w]
+  | .if_ _ t e => (Block.overwrites t).filter (· ∈ Block.overwrites e)
+  | .match_ _ arms => Stmt.overwritesArms arms
+  | .par bs => Stmt.overwritesPar bs
+  | _ => []
+
+/-- The outer variables a block reassigns whole on every run that ends normally, in its own
+statements: a name the block rebinds is its own from there on. -/
+def Block.overwrites : Block → List String
+  | [] => []
+  | .let_ _ q _ _ :: ss => (Block.overwrites ss).filter (· ∉ Pat.names q)
+  | s :: ss => Stmt.overwrites s ++ Block.overwrites ss
+
+/-- What every arm reassigns whole, outside the names its pattern binds. -/
+def Stmt.overwritesArms : List (Pat × Block) → List String
+  | [] => []
+  | [(q, b)] => (Block.overwrites b).filter (· ∉ Pat.names q)
+  | (q, b) :: rest =>
+    ((Block.overwrites b).filter (· ∉ Pat.names q)).filter (· ∈ Stmt.overwritesArms rest)
+
+/-- What any branch of a `par` reassigns whole. -/
+def Stmt.overwritesPar : List Block → List String
+  | [] => []
+  | b :: bs => Block.overwrites b ++ Stmt.overwritesPar bs
+end
+
+mutual
+/-- The statement leaves the enclosing block only by going on to the next: an `if`, `match` or
+`par` whose blocks hold only bindings, assignments, assertions, expressions and such statements. -/
+def Stmt.stays : Stmt → Bool
+  | .let_ .. | .assign .. | .rhs _ | .assert _ => true
+  | .if_ _ t e => Block.stays t && Block.stays e
+  | .match_ _ arms => Stmt.staysArms arms
+  | .par bs => Stmt.staysPar bs
+  | _ => false
+
+def Block.stays : Block → Bool
+  | [] => true
+  | s :: ss => Stmt.stays s && Block.stays ss
+
+def Stmt.staysArms : List (Pat × Block) → Bool
+  | [] => true
+  | (_, b) :: rest => Block.stays b && Stmt.staysArms rest
+
+def Stmt.staysPar : List Block → Bool
+  | [] => true
+  | b :: bs => Block.stays b && Stmt.staysPar bs
+end
+
 /-- The outer variables a block reassigns whole before any statement that may leave it or run
-something else first: a carry into one of them does not reach the end of the block. A name the
+something else first: a carry into one of them does not reach the end of the block. An `if`,
+`match` or `par` that stays in the block counts with what it reassigns on every branch (#3900). A name the
 block rebinds first is its own binding, not the outer one. -/
 def Block.kills : Block → List String
   | .assign ⟨w, []⟩ _ :: ss => w :: Block.kills ss
   | .let_ _ q _ _ :: ss => (Block.kills ss).filter (· ∉ Pat.names q)
   | .assign _ _ :: ss | .rhs _ :: ss | .assert _ :: ss => Block.kills ss
-  | _ => []
-
-/-- The variable a statement reassigns whole: what follows reads its new value, never the one it
-held before (#3856). -/
-def Stmt.overwrites : Stmt → List String
-  | .assign ⟨w, []⟩ _ => [w]
-  | _ => []
+  | s :: ss => if Stmt.stays s then Stmt.overwrites s ++ Block.kills ss else []
+  | [] => []
 
 /-- The join points in scope, innermost first, each with its parameters and what its body
 carries from them to names it does not bind (`Block.jpCarry`). -/
