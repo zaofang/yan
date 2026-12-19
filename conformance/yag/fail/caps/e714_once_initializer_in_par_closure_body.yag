@@ -1,0 +1,18 @@
+# spec: 6.3
+# rows: R393
+# note: the initializer is written in the body of a closure passed to a par parameter, in a function no task reaches (#2741)
+# expect: E714 at 18:39
+
+def init() -> int uses io:
+    print("init")
+    return 1
+
+def twice(f: par Callable[[], int]) -> int:
+    par:
+        a = f()
+        b = f()
+    return a + b
+
+def main() uses io, nondet:
+    o = Once[int]()
+    print(twice(lambda: o.get_or_init(lambda: init())))

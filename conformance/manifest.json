@@ -1383,6 +1383,25 @@
    ]
   },
   {
+   "path": "yag/fail/caps/e714_once_initializer_in_par_closure_body.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "6.3"
+   ],
+   "rows": [
+    "R393"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E714",
+     "line": 18,
+     "col": 39
+    }
+   ]
+  },
+  {
    "path": "yag/fail/caps/e714_once_initializer_through_bound_method.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -9777,6 +9796,26 @@
    ]
   },
   {
+   "path": "yag/fail/time/e540_unknown_zone_literal.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "14.2",
+    "17"
+   ],
+   "rows": [
+    "R600"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E540",
+     "line": 7,
+     "col": 12
+    }
+   ]
+  },
+  {
    "path": "yag/fail/time/e542_pattern_type.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -16690,6 +16729,22 @@
    "flags": [],
    "expect": [],
    "stdout": "deque([1, 2, 3]) 3\n1 3 3\n1 3\nTrue False True\n24\n3 1 deque([20])\ndeque([]) -1\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/std/deque_maxlen_none.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R490",
+    "R493"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "deque([1, 2, 3, 4])\n[0, 1, 2] [2, 3, 4]\n",
    "exit": 0
   },
   {

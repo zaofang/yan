@@ -1,0 +1,12 @@
+# spec: 17.3
+# rows: R490, R493
+# note: `maxlen` and `range`'s `stop` are `int | None = None`; `None` is an unbounded deque and a one-bound range (#3966)
+# stdout:
+# deque([1, 2, 3, 4])
+# [0, 1, 2] [2, 3, 4]
+
+pub def main() uses io:
+    d = deque([1, 2, 3], maxlen=None)
+    d.append(4)
+    io.print(f"{d}")
+    io.print(f"{list(range(3))} {list(range(2, 5))}")

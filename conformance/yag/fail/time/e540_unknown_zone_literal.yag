@@ -1,0 +1,7 @@
+# spec: 14.2, 17
+# rows: R600
+# note: a literal zone ID the bundled tzdb lacks is a compile-time error (#1209)
+# expect: E540 at 7:12
+
+def f() -> TimeZone:
+    return TimeZone("Mars/Olympus")
