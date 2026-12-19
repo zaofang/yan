@@ -3300,8 +3300,12 @@ impl<'g, 'm> Cx<'g, 'm> {
                 subst::ty(ty, &env, &mut |_| {});
                 default_policy(ty);
             }
+            // No value has type `Never`: a call at it is unreachable, as is the elaborator's
+            // recovery from an error it reported, which spells the failed type `Never`.
             if let Some(decl) = tys.first()
-                && !tys.iter().any(|t| self.fits(t, &got))
+                && !tys
+                    .iter()
+                    .any(|t| self.fits(t, &got) || type_text(t) == "Never")
             {
                 self.incompatible(decl, &got, atom.span());
             }
