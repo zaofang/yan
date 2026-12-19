@@ -3102,6 +3102,28 @@ def mutable_check(d: Path, yan: str, yancore: str) -> int:
 HOLDER = "record Holder { value: Fn(let i64) -> i64 }\n"
 
 OUTLIVE = [
+    # A call through a `Fn` parameter may return a view of a `Str` it is passed `let`, so a
+    # wrapper that returns it must name that argument's parameter (#3911).
+    (
+        "viavar_str_arg_view_returned_unnamed",
+        "E414",
+        """fn wrap(
+    let g: Fn(let Str) -> StrView,
+    let s: Str,
+    let spare: Str
+) -> StrView from spare {
+    let w: StrView = g(let s)
+    ret w
+}
+""",
+        """var t: Str = "ab"
+let g: Fn(let Str) -> StrView = fn [](let s: Str) -> StrView {
+    let v: StrView = std.text.view(let s)
+    ret v
+}
+let w: StrView = wrap(let g, let t, let "zz")
+show(cap io, let w)""",
+    ),
     # A view a call through a `Fn` parameter returns borrows what the closures passed to it
     # capture, so a wrapper that returns it must name them (#3906).
     (
