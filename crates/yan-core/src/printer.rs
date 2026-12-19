@@ -115,8 +115,9 @@ fn cap_set(c: &CapSet) -> String {
 
 fn fn_type(f: &FnType) -> String {
     let mut s = format!(
-        "{}Fn({}) -> {}",
+        "{}{}Fn({}) -> {}",
         if f.par { "par " } else { "" },
+        if f.once { "once " } else { "" },
         comma(&f.params, |(c, t)| format!("{} {}", conv(*c), ty(t))),
         ty(&f.ret)
     );

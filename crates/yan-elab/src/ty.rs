@@ -1,5 +1,7 @@
 //! Yan Agent types during elaboration and their Yan Core spelling.
 
+use std::fmt;
+
 use yan_core::ast::{self as y, Named, TArg};
 use yan_names::{Surface, type_name};
 
@@ -8,6 +10,41 @@ use yan_names::{Surface, type_name};
 pub enum Axis {
     Size(String),
     Label(Ty),
+}
+
+/// The kind of a function type: `par` may run in several tasks at once (R436), `once` is consumed
+/// by its call (R815). `par` is below plain below `once`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct FnKind {
+    pub par: bool,
+    pub once: bool,
+}
+
+impl FnKind {
+    pub const PAR: FnKind = FnKind {
+        par: true,
+        once: false,
+    };
+
+    /// Whether a value of kind `self` may stand where kind `want` is expected, as far as `par`
+    /// goes. A `once` value where a plain one is expected is E328, which the checker reports on
+    /// Yan Core for every surface, so it is not a type mismatch here.
+    pub fn fits(self, want: FnKind) -> bool {
+        self.par || !want.par
+    }
+}
+
+impl fmt::Display for FnKind {
+    /// The prefix as written, with its trailing space: `par `, `once `, `par once ` or nothing.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.par {
+            f.write_str("par ")?;
+        }
+        if self.once {
+            f.write_str("once ")?;
+        }
+        Ok(())
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -51,8 +88,8 @@ pub enum Ty {
     Param(String),
     /// A `Nat` argument of a generic record or sum (`Vec[3]`), as written.
     Nat(String),
-    /// `Callable[[params], ret]`; `par` when prefixed `par` (R436).
-    Fn(bool, Vec<Ty>, Box<Ty>),
+    /// `Callable[[params], ret]`, with its kind: `par` (R436) and `once` (R815) prefixes.
+    Fn(FnKind, Vec<Ty>, Box<Ty>),
     /// A `core.ffi` type in an ffi module (12.3, 12.5): `Ptr[T]`, `CStr`, `View[T]` and so on.
     Foreign(&'static str, Vec<Ty>),
     /// `Array[a1, ..., an, T]` (11.2): each axis, a size or a label type.
@@ -245,8 +282,9 @@ impl Ty {
                 path: t.split('.').map(str::to_owned).collect(),
                 args: ts.iter().map(Ty::targ).collect(),
             }),
-            Ty::Fn(par, ps, r) => y::Type::Fn(y::FnType {
-                par: *par,
+            Ty::Fn(k, ps, r) => y::Type::Fn(y::FnType {
+                par: k.par,
+                once: k.once,
                 params: ps.iter().map(|t| (y::Conv::Let, t.core())).collect(),
                 ret: Box::new(r.core()),
                 uses: None,
@@ -333,7 +371,7 @@ impl Ty {
                 m == n && a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.fits(y))
             }
             (Ty::Fn(p, a, r), Ty::Fn(q, b, s)) => {
-                (*p || !q)
+                p.fits(*q)
                     && a.len() == b.len()
                     && a.iter().zip(b).all(|(x, y)| x.fits(y))
                     && r.fits(s)
@@ -584,12 +622,7 @@ impl Ty {
             Ty::Dyn(t, ts) if ts.is_empty() => format!("dyn {t}"),
             Ty::Dyn(t, ts) => format!("dyn {t}[{}]", all(ts)),
             Ty::Fn(p, ps, r) => {
-                format!(
-                    "{}({}) -> {}",
-                    if *p { "par " } else { "" },
-                    all(ps),
-                    r.yn()
-                )
+                format!("{p}({}) -> {}", all(ps), r.yn())
             }
             t => named(&t.to_string()),
         }
@@ -667,8 +700,7 @@ impl std::fmt::Display for Ty {
             }
             Ty::Fn(p, ps, r) => {
                 let ps: Vec<String> = ps.iter().map(Ty::to_string).collect();
-                let par = if *p { "par " } else { "" };
-                write!(f, "{par}Callable[[{}], {r}]", ps.join(", "))
+                write!(f, "{p}Callable[[{}], {r}]", ps.join(", "))
             }
         }
     }

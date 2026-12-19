@@ -1943,8 +1943,15 @@ impl Parser {
                 args: Vec::new(),
             });
         }
-        let par = self.is_kw("par") && self.is_kw_at(1, "Callable");
+        // `par`, `once` or `par once` before `Callable` (R436, R815).
+        let par = self.is_kw("par")
+            && (self.is_kw_at(1, "Callable")
+                || self.is_kw_at(1, "once") && self.is_kw_at(2, "Callable"));
         if par {
+            self.bump();
+        }
+        let once = self.is_kw("once") && self.is_kw_at(1, "Callable");
+        if once {
             self.bump();
         }
         if self.is_kw("Callable") && self.is_op_at(1, "[") {
@@ -1973,6 +1980,7 @@ impl Parser {
             self.expect_op("]")?;
             return Ok(Type::Callable {
                 par,
+                once,
                 params,
                 ret,
                 fail,

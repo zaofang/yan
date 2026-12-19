@@ -187,6 +187,17 @@ fn refined(let x: {v: i64 | ge_i64(let v, let 0)}) -> Never {
     }
 
     #[test]
+    fn function_kinds_round_trip() {
+        // R436, R815: `par`, `once` and `par once` before `Fn`.
+        let src = "module m\nfn f(let a: par Fn(let i64) -> i64, let b: once Fn(let i64) -> i64, \
+                   let c: par once Fn() -> Unit) -> Unit {\n    ret ()\n}\n";
+        let printed = roundtrip(src);
+        for k in ["par Fn(", "once Fn(", "par once Fn("] {
+            assert!(printed.contains(k), "{k} in {printed}");
+        }
+    }
+
+    #[test]
     fn canonical_text_is_a_fixed_point() {
         let canon = roundtrip(SAMPLE);
         assert_eq!(roundtrip(&canon), canon);

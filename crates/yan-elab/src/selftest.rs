@@ -497,7 +497,7 @@ def char(s: str, c: bool) -> str:
 #[test]
 fn yn_spells_types_its_own_way() {
     let t = Ty::Fn(
-        false,
+        crate::ty::FnKind::default(),
         vec![Ty::Dict(Box::new(Ty::Str), Box::new(Ty::Int))],
         Box::new(Ty::Option(Box::new(Ty::List(Box::new(Ty::BigInt))))),
     );

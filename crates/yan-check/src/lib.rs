@@ -2226,6 +2226,20 @@ impl<'g, 'm> Cx<'g, 'm> {
     }
 
     fn rhs_compatible(&mut self, rhs: &Rhs, decl: &Type, got: Option<String>, at: Span) {
+        // E328 (R815): a `once` value bound or assigned where a plain function type is declared.
+        if let Type::Fn(want) = decl
+            && !want.once
+            && let Some(n) = match rhs {
+                Rhs::Atom(Atom::Name(n, _)) => Some(n),
+                Rhs::Copy(p) | Rhs::Move(p) if p.projs.is_empty() => Some(&p.root),
+                _ => None,
+            }
+            && let Some(Type::Fn(f)) = self.env.get(n).and_then(|b| b.ty.as_ref())
+            && f.once
+        {
+            let msg = yan_diag::message("E328.once_where_plain", &[("n", &n.to_string())]);
+            self.err("E328", at, msg);
+        }
         if matches!(rhs, Rhs::Call(c) if arena_id(c).is_some()) {
             if let Some(got) = got {
                 self.expect_type(decl, &got, at);
@@ -2848,6 +2862,12 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.closure_in_task(&name);
             }
             self.use_name(&name, c.span, How::Read);
+            // A call of a `once` value consumes it, as if it were passed `sink` (R815).
+            if let Some(b) = self.env.get(&name)
+                && matches!(b.ty.as_ref(), Some(Type::Fn(f)) if f.once)
+            {
+                self.flow.moved(b.id, c.span);
+            }
             return match self.env.get(&name).and_then(|b| b.ty.clone()) {
                 Some(Type::Fn(ft)) => {
                     if c.args.len() == ft.params.len() {
@@ -2857,6 +2877,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                         self.conventions(c, params);
                     }
                     self.arity(c, ft.params.len());
+                    self.once_args(c, ft.params.iter().map(|(_, t)| t));
                     self.par_args(c, ft.params.iter().map(|(_, t)| t));
                     (Some(value_text(&ft.ret)), None)
                 }
@@ -3058,13 +3079,14 @@ impl<'g, 'm> Cx<'g, 'm> {
                 .collect();
             self.conventions(c, params);
         }
-        self.par_args(
-            c,
+        let value_tys = || {
             f.params.iter().filter_map(|p| match p {
                 Param::Value { ty, .. } => Some(ty),
                 Param::Cap { .. } => None,
-            }),
-        );
+            })
+        };
+        self.once_args(c, value_tys());
+        self.par_args(c, value_tys());
         // 7.2: a capability reaches a callee only through `uses`; as an ordinary argument it
         // becomes data the callee can return, store or rebind.
         for a in &c.args {
@@ -3112,6 +3134,28 @@ impl<'g, 'm> Cx<'g, 'm> {
                     _ => "E427.core_let",
                 };
                 self.err("E427", at, yan_diag::message(key, &[("param", &param)]));
+            }
+        }
+    }
+
+    /// E328 (R815): a `once` value passed where a plain function type is expected, which could
+    /// call it twice. `par` is below plain below `once`; there is no automatic fix.
+    fn once_args<'t>(&mut self, c: &Call, params: impl Iterator<Item = &'t Type>) {
+        let values = c.args.iter().filter_map(|a| match a {
+            Arg::Value(_, atom, _) => Some(Some(atom)),
+            Arg::Place(..) => Some(None),
+            Arg::Cap(..) => None,
+        });
+        for (atom, ty) in values.zip(params) {
+            let (Some(Atom::Name(n, sp)), Type::Fn(want)) = (atom, ty) else {
+                continue;
+            };
+            if !want.once
+                && let Some(Type::Fn(got)) = self.env.get(n).and_then(|b| b.ty.as_ref())
+                && got.once
+            {
+                let msg = yan_diag::message("E328.once_where_plain", &[("n", &n.to_string())]);
+                self.err("E328", *sp, msg);
             }
         }
     }
@@ -3625,6 +3669,30 @@ fn caller(cap io: Rand) -> Unit {
         let src = "fn f(let b: bool) -> i64 {\n    ret b\n}\n\
                    fn g(let x: i64) -> Unit {\n    let h: Fn(let i64) -> i64 = fn [] (let y: i64) -> i64 {\n        ret y\n    }\n    ret ()\n}\n";
         assert_eq!(codes(src), [("E201".into(), 3, 9)]);
+    }
+
+    #[test]
+    fn a_call_of_a_once_value_consumes_it() {
+        // R815: calling a `once` value moves it, so a second call is E401; one call is fine.
+        let once = "fn twice(let f: once Fn(let i64) -> i64) -> i64 {\n    let a: i64 = f(let 1)\n\
+                    \x20   let b: i64 = f(let 2)\n    ret b\n}\n";
+        assert_eq!(codes(once), [("E401".into(), 4, 18)]);
+        let plain = once.replace("once Fn", "Fn");
+        assert_eq!(codes(&plain), []);
+    }
+
+    #[test]
+    fn a_once_value_where_a_plain_one_is_expected_is_e328() {
+        // R815: `par` below plain below `once`, so a plain closure passes as `once` and not back.
+        let src = "fn plain(let g: Fn(let i64) -> i64) -> i64 {\n    let r: i64 = g(let 1)\n    ret r\n}\n\
+                   fn pass(let f: once Fn(let i64) -> i64) -> i64 {\n    let r: i64 = plain(let f)\n    ret r\n}\n";
+        assert_eq!(codes(src), [("E328".into(), 7, 28)]);
+        let up = src
+            .replace("plain(let g: Fn", "plain(let g: once Fn")
+            .replace("pass(let f: once Fn", "pass(let f: Fn");
+        assert_eq!(codes(&up), []);
+        let bound = "fn bind(let f: once Fn(let i64) -> i64) -> i64 {\n    let g: Fn(let i64) -> i64 = f\n    ret 0\n}\n";
+        assert_eq!(codes(bound), [("E328".into(), 3, 33)]);
     }
 
     #[test]

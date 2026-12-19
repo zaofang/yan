@@ -36,7 +36,7 @@ impl Lower<'_, '_, '_> {
             self.expect(&t, p, a.span);
             out.push(let_arg(x));
         }
-        if !par {
+        if !par.par {
             self.fn_calls.push((n.to_owned(), f_span));
         }
         // A direct call of a failing closure fails with the closure's own failure (4.6, RFC 0109).

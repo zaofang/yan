@@ -2998,7 +2998,11 @@ impl<'a> Parser<'a> {
     // ---- types
 
     fn at_fn_type(&self) -> bool {
-        self.is_kw("par") || (self.is_p("(") && self.closes_with_arrow(0))
+        self.is_kw("par")
+            || (self.is_word("once")
+                && matches!(self.peek_n(1), Tok::Punct("("))
+                && self.closes_with_arrow(1))
+            || (self.is_p("(") && self.closes_with_arrow(0))
     }
 
     pub fn ty(&mut self) -> P<Type> {
@@ -3015,6 +3019,8 @@ impl<'a> Parser<'a> {
     fn fn_type(&mut self) -> P<Type> {
         let start = self.span();
         let par = self.eat_kw("par");
+        // `once (A) -> R`: a call consumes the value (R815).
+        let once = self.eat_word("once");
         self.expect_p("(")?;
         let params = self.types_until(")")?;
         self.expect_p("->")?;
@@ -3043,6 +3049,7 @@ impl<'a> Parser<'a> {
         Ok(Type {
             kind: TypeKind::Fn {
                 par,
+                once,
                 params,
                 ret: Box::new(ret),
                 fail,
