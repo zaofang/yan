@@ -1478,6 +1478,21 @@ fn a_guarded_case_on_a_sum_covers_nothing() {
     assert_eq!(codes(&src(ok)), Vec::<String>::new());
     let wild = "        case other:\n            return 1\n";
     assert_eq!(codes(&src(wild)), Vec::<String>::new());
+    let aliased = "        case other as whole:\n            return 1\n";
+    assert_eq!(codes(&src(aliased)), Vec::<String>::new());
+    // A generic sum is checked as its instance.
+    let generic = |last: &str| {
+        format!(
+            "type M[T] = J(value: T) | N()\n\npub def g(m: M[int], c: bool) -> int:\n    \"doc\"\n    match m:\n        case J(value=v) if c:\n            return v\n{last}"
+        )
+    };
+    assert_eq!(
+        codes(&generic("        case N():\n            return 1\n")),
+        ["E503"]
+    );
+    let both =
+        "        case J(value=v):\n            return 0\n        case N():\n            return 1\n";
+    assert_eq!(codes(&generic(both)), Vec::<String>::new());
 }
 
 #[test]
