@@ -32,10 +32,12 @@ pub fn auto_traits(d: Decls, t: &Type) -> AutoTraits {
     }
 }
 
-/// Whether a `Mutex` is reachable in `t` without going through another handle: such a value is
-/// not Freeze, and sharing it between tasks is a `nondet` site (R1041).
+/// Whether `t` is Sync but not Freeze: a `RawCell` holder (`Atomic`, `Mutex`, `RwLock`, `Once`) is
+/// reachable in it without going through another handle (6.4), so sharing it between tasks is a
+/// `nondet` site (R1041, R436). A value that is not Sync cannot be shared at all (E417).
 pub fn holds_mutex(d: Decls, t: &Type) -> bool {
-    !facts(d, t).freeze
+    let f = facts(d, t);
+    f.sync && !f.freeze
 }
 
 #[cfg(test)]
@@ -161,5 +163,30 @@ mod structural_selftest {
         assert!(holds_mutex(&parts, &named("S", vec![])));
         assert!(!holds_mutex(&parts, &named("W", vec![])));
         assert!(!holds_mutex(&parts, &named("Node", vec![])));
+    }
+
+    #[test]
+    fn every_shared_raw_cell_holder_but_lazy_is_a_nondet_site() {
+        let of = |n: &str| named(n, vec![named("int", vec![])]);
+        for n in ["Atomic", "RwLock", "Once"] {
+            assert!(holds_mutex(&parts, &of(n)), "{n}");
+        }
+        // a `Cell` is not Sync (E417), and a `Lazy` runs one initializer (R1323)
+        for n in ["Cell", "Lazy"] {
+            assert!(!holds_mutex(&parts, &of(n)), "{n}");
+        }
+    }
+
+    #[test]
+    fn a_declared_type_is_not_the_builtin_of_its_name() {
+        let declared = |n: &str| {
+            (n == "Cell").then(|| crate::facts::Decl {
+                params: Vec::new(),
+                body: crate::facts::Body::Record(vec![("n".to_owned(), named("int", vec![]))]),
+                repr: None,
+            })
+        };
+        assert_eq!(auto_traits(&declared, &named("Cell", vec![])), BOTH);
+        assert!(!holds_mutex(&declared, &named("Cell", vec![])));
     }
 }

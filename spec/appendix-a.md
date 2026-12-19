@@ -802,6 +802,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1478 | a Yan Core argument is written `inout` exactly when its parameter is `inout`, for a function, a method, an `Fn`-typed value and a std intrinsic (whose `var` parameters Core passes `inout`): `yan check` reports a missing `inout` as E404 and an extra one as E405 (RFC 0200 D1, #3822) | 4.1 |
 | R1479 | a Yan Core value argument is written `let` exactly when its parameter is `let` and `sink` exactly when its parameter is `sink`, for a function, a method, an `Fn`-typed value and a std intrinsic (whose `take` parameters are `sink`), a copyable value included: `yan check` reports either mismatch as E427 (RFC 0200 D2, #3826) | 4.1 |
 | R1480 | while the search for impls could not read a module, a method found on no receiver (E200, E203) is not reported, since an impl in that module may hold it: the module stops on the miss and keeps its other diagnostics, and the build fails on the unread module's own errors (RFC 0201 D1, amends RFC 0199 D2, #3862) | 19.1 |
+| R1481 | `Cell`, `Atomic`, `RwLock` and `Once` hold a `RawCell`, so none is Freeze: sharing an `Atomic`, a `RwLock` or a `Once` between `par` branches, or capturing one in a closure passed to a `par` parameter, needs `uses nondet` (E709), as a `Mutex` does; a shared value that is not Sync is E417 alone (RFC 0202 D1, D3, #2372) | 6.4 |
+| R1482 | a `Lazy[T]` is Freeze iff `T` is: its own cell holds the result of its one initializer, which every task reads after it has run (R1323), so a `Lazy` of a Freeze value shared between `par` branches needs no `uses nondet` and a `Lazy[Atomic[int]]` does (RFC 0202 D2, #2372) | 6.4 |
 
 <!-- /rows -->
 

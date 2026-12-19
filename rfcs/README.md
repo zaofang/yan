@@ -213,3 +213,4 @@ conformance case in the same PR set.
 | [0199](0199-what-a-link-reads.md) | What a link reads, and the errors a build of a file reports | accepted | R1476, R1477 |
 | [0200](0200-yan-core-argument-conventions.md) | A Yan Core argument's `inout` matches its parameter's | accepted | R1478 (D1); D2 deferred |
 | [0201](0201-no-method-miss-beside-an-unread-module.md) | No method miss beside a module the impl search could not read | accepted | R1480 |
+| [0202](0202-freeze-of-the-raw-cell-holders.md) | Freeze of the RawCell holders | accepted | R1481, R1482 |

@@ -23,7 +23,7 @@ impl Twice for W:
             b = f()
         return a + b
 
-def main() uses io:
+def main() uses io, nondet:
     o = Once[int]()
     w = W(n=1)
     print(w.twice(lambda: leaf(o)))

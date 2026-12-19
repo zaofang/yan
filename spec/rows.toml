@@ -3977,3 +3977,13 @@ sections = "4.1"
 rows = "R1480"
 topic = "while the search for impls could not read a module, a method found on no receiver (E200, E203) is not reported, since an impl in that module may hold it: the module stops on the miss and keeps its other diagnostics, and the build fails on the unread module's own errors (RFC 0201 D1, amends RFC 0199 D2, #3862)"
 sections = "19.1"
+
+[[entry]]
+rows = "R1481"
+topic = "`Cell`, `Atomic`, `RwLock` and `Once` hold a `RawCell`, so none is Freeze: sharing an `Atomic`, a `RwLock` or a `Once` between `par` branches, or capturing one in a closure passed to a `par` parameter, needs `uses nondet` (E709), as a `Mutex` does; a shared value that is not Sync is E417 alone (RFC 0202 D1, D3, #2372)"
+sections = "6.4"
+
+[[entry]]
+rows = "R1482"
+topic = "a `Lazy[T]` is Freeze iff `T` is: its own cell holds the result of its one initializer, which every task reads after it has run (R1323), so a `Lazy` of a Freeze value shared between `par` branches needs no `uses nondet` and a `Lazy[Atomic[int]]` does (RFC 0202 D2, #2372)"
+sections = "6.4"
