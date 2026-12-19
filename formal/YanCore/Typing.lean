@@ -2129,6 +2129,14 @@ carries what it captures. Its type does not say what it captured, so its binding
 borrows. -/
 def Ty.mayCarry (t : Ty) : Bool := t.mayHoldView || t.holdsFn
 
+/-- `x` may be assigned a value that carries a view or a closure (`Ty.mayCarry`): some function
+of the program binds a variable of the name `x` carries (`unkey`) by `var` with such a type, or
+has a parameter of that name and such a type. An assignment from a call through a variable to any
+other name carries nothing from the call (#3912). -/
+def Prog.mayCarry (p : Prog) (x : String) : Bool :=
+  p.fns.fold (fun b _ f => b || (Block.varsWhere Ty.mayCarry f.body).any (fun y => unkey y == unkey x) ||
+    f.params.any fun q => q.ty.mayCarry && unkey q.name == unkey x) false
+
 mutual
 /-- The names a pattern for a value of type `t` binds to a part that may carry a view (a view or
 a closure, `Ty.mayCarry`): a tuple's items by position, and every name a constructor pattern
@@ -2346,7 +2354,7 @@ def Stmt.carry (p : Prog) (J : JpCarry) : Stmt → Carry
         (if t.mayCarry then r.items else [])).eraseDups.map (·, w)) ++
       Rhs.inoutCarry p r
   | .assign ⟨w, _⟩ r =>
-    (if Rhs.viaVar r && !p.mv w then [] else
+    (if Rhs.viaVar r && !p.mayCarry w then [] else
       (Rhs.borrowSrcs p r ++ (Rhs.copyOf? r).toList ++ Rhs.carried p r ++ r.items).eraseDups.map (·, w)) ++
       Rhs.inoutCarry p r
   | .let_ _ q t r =>

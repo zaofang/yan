@@ -3886,6 +3886,30 @@ def probe(d: Path, name: str, body: str, fns: str = "") -> Path:
 # Borrow probes with functions of their own, each a call through a `Fn` parameter: it may store
 # any `let` argument's borrow in an `inout` argument that may hold a view (`Rhs.inoutCarry`, #3134).
 BORROW_WITH_FNS = [
+    # A `var` of a record type that holds a view, assigned from a call through a `Fn` parameter,
+    # carries what the call's arguments hold, as a `let` of that type does (`Prog.mayCarry`).
+    (
+        "viavar_record_var_assigned_read_after_write",
+        True,
+        """\
+fn hold_then_write(let h: Fn(let StrView) -> Held, cap io: Io) -> Unit {
+    var t: Str = "ab"
+    let z: Str = "zz"
+    let a: StrView = std.text.view(let t)
+    var o: Held = held(let z)
+    o = h(let a)
+    t = "cd"
+    let q: Held = o
+    std.io.print(cap io, let t)
+    ret ()
+}
+""",
+        """let h: Fn(let StrView) -> Held = fn [](let a: StrView) -> Held {
+    let r: Held = Held { value: a }
+    ret r
+}
+hold_then_write(let h, cap io)""",
+    ),
     # A value of a type that cannot carry a view borrows nothing from a call through a `Fn`
     # parameter, whatever it is passed (#3906).
     (
