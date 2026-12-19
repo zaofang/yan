@@ -67,7 +67,8 @@ pub(crate) struct Flow {
     /// The field paths moved out or written, each with its `Field` (offset by `PATH_BASE`).
     paths: Vec<(Binding, Vec<Name>)>,
     /// Each move's span; a move's site is its index.
-    moves: Vec<Span>,
+    /// Each move's binding and place, by its site.
+    moves: Vec<(Binding, Span)>,
 }
 
 impl Flow {
@@ -134,7 +135,7 @@ impl Flow {
     pub(crate) fn move_path(&mut self, b: Binding, path: &[Name], at: Span) {
         let field = self.path_field(b, path);
         let site = Site(self.moves.len() as u32);
-        self.moves.push(at);
+        self.moves.push((b, at));
         self.cfg.push(
             self.cur,
             Event::MoveField {
@@ -145,9 +146,19 @@ impl Flow {
         );
     }
 
+    /// How many moves the walk has made, a mark for [`Flow::moved_since`].
+    pub(crate) fn move_mark(&self) -> usize {
+        self.moves.len()
+    }
+
+    /// The bindings moved, wholly or in part, since `mark`, with where.
+    pub(crate) fn moved_since(&self, mark: usize) -> &[(Binding, Span)] {
+        &self.moves[mark..]
+    }
+
     pub(crate) fn moved(&mut self, b: Binding, at: Span) {
         let site = Site(self.moves.len() as u32);
-        self.moves.push(at);
+        self.moves.push((b, at));
         self.cfg.push(self.cur, Event::Move { binding: b, site });
     }
 
@@ -167,7 +178,7 @@ impl Flow {
             return;
         };
         let site = Site(self.moves.len() as u32);
-        self.moves.push(at);
+        self.moves.push((b, at));
         let field = Field(i as u32);
         self.cfg.push(
             self.cur,
@@ -298,7 +309,7 @@ impl Flow {
                 out.push(Finding::UseAfterMove {
                     name,
                     at,
-                    moved: self.moves[last as usize],
+                    moved: self.moves[last as usize].1,
                 });
                 continue;
             }
@@ -316,7 +327,7 @@ impl Flow {
                     name,
                     path: q,
                     at,
-                    moved: self.moves[site as usize],
+                    moved: self.moves[site as usize].1,
                 });
             }
         }

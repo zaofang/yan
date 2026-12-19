@@ -600,6 +600,8 @@ pub enum Proj {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Closure {
+    /// Marked `once`: a call consumes it, and its body may consume what it captures (R816).
+    pub once: bool,
     pub captures: Vec<(Conv, Name, Span)>,
     pub params: Vec<Param>,
     pub ret: Type,

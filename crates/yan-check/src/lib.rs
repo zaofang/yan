@@ -33,7 +33,7 @@ use yan_core::ast::*;
 use yan_core::auto_traits::{auto_traits, holds_mutex};
 use yan_core::failing::call_fail_type;
 use yan_core::{intrinsics, subst, type_text};
-use yan_diag::{Diagnostic, Span};
+use yan_diag::{Applicability, Diagnostic, Span};
 
 use inst::{Facts, GenericCall, at_calls, own_tparam, tparams};
 
@@ -498,6 +498,35 @@ fn caps(f: &FnDef) -> Vec<Cap> {
             Param::Value { .. } => None,
         })
         .collect()
+}
+
+/// E327's fix (R816): `once` before the literal at `at`, and before the `Fn` of a plain function
+/// type its `let` declares on the same line, so the binding takes the marked literal (E328).
+fn with_once_fix(d: Diagnostic, src: &str, at: Span) -> Diagnostic {
+    let word = |col: u32, w: &'static str| {
+        let end_col = col + w.len() as u32;
+        let span = Span {
+            line: at.line,
+            col,
+            end_line: at.line,
+            end_col,
+        };
+        (span, w, if w == "fn" { "once fn" } else { "once Fn" })
+    };
+    let mut edits = vec![word(at.col, "fn")];
+    let line = src
+        .lines()
+        .nth(at.line.saturating_sub(1) as usize)
+        .unwrap_or("");
+    let head = line.get(..at.col.saturating_sub(1) as usize).unwrap_or("");
+    if let Some(colon) = head.rfind(": ") {
+        let ty = &head[colon + 2..];
+        let skip = if ty.starts_with("par Fn(") { 4 } else { 0 };
+        if ty[skip..].starts_with("Fn(") {
+            edits.push(word((colon + 3 + skip) as u32, "Fn"));
+        }
+    }
+    d.with_fix_edits(Applicability::Auto, "mark the closure `once`", &edits)
 }
 
 fn error(file: &str, src: &str, item: &str, code: &str, span: Span, message: String) -> Diagnostic {
@@ -2240,6 +2269,13 @@ impl<'g, 'm> Cx<'g, 'm> {
             let msg = yan_diag::message("E328.once_where_plain", &[("n", &n.to_string())]);
             self.err("E328", at, msg);
         }
+        if let (Type::Fn(want), Rhs::Closure(c)) = (decl, rhs)
+            && !want.once
+            && c.once
+        {
+            let msg = yan_diag::message("E328.once_literal_where_plain", &[]);
+            self.err("E328", at, msg);
+        }
         if matches!(rhs, Rhs::Call(c) if arena_id(c).is_some()) {
             if let Some(got) = got {
                 self.expect_type(decl, &got, at);
@@ -2627,6 +2663,10 @@ impl<'g, 'm> Cx<'g, 'm> {
                     self.is_gen,
                     mem::replace(&mut self.ret, c.ret.clone()),
                 );
+                let captured: Vec<(yan_flow::Binding, &Name)> = (c.captures.iter())
+                    .filter_map(|(_, n, _)| self.env.get(n).map(|b| (b.id, n)))
+                    .collect();
+                let mark = self.flow.move_mark();
                 let body = self.flow.enter_body();
                 let failing = self.failing_enter_body();
                 for p in &c.params {
@@ -2637,6 +2677,22 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.failing_leave_body(failing);
                 self.flow.leave_body(body);
                 (self.env, self.par, self.is_gen, self.ret) = saved;
+                // E327 (R816): a body that consumes a capture on some path runs at most once, and
+                // a literal says so with `once`; it is never inferred.
+                let consumed = (self.flow.moved_since(mark).iter()).find_map(|(b, sp)| {
+                    captured
+                        .iter()
+                        .find(|(id, _)| id == b)
+                        .map(|(_, n)| (n, *sp))
+                });
+                if !c.once
+                    && let Some((n, sp)) = consumed
+                {
+                    let msg = yan_diag::message("E327.consumes_capture", &[("n", &n.to_string())]);
+                    let d = error(self.file, self.src, &self.item, "E327", at, msg)
+                        .with_label(sp, "consumed here");
+                    self.diags.push(with_once_fix(d, self.src, at));
+                }
                 None
             }
         }
@@ -3679,6 +3735,44 @@ fn caller(cap io: Rand) -> Unit {
         assert_eq!(codes(once), [("E401".into(), 4, 18)]);
         let plain = once.replace("once Fn", "Fn");
         assert_eq!(codes(&plain), []);
+    }
+
+    #[test]
+    fn a_closure_that_consumes_a_capture_is_marked_once() {
+        // R816: a literal whose body consumes a capture is E327 unless marked `once`, with a fix
+        // that marks it; a `once` literal is called once, and a second call is E401.
+        let plain = "fn give(sink s: Str) -> Str {\n    let f: Fn() -> Str = fn [sink s]() -> Str {\n\
+                     \x20       ret s\n    }\n    let a: Str = f()\n    ret a\n}\n";
+        assert_eq!(codes(plain), [("E327".into(), 3, 26)]);
+        let src = format!("module t\n{plain}");
+        let d = check("t.yir", &src, &yan_core::parse("t.yir", &src).0.unwrap());
+        assert_eq!(d[0].labels[0].span.line, 4, "{d:?}");
+        let edits = &d[0].fixes[0]["edits"];
+        assert_eq!(edits[0]["text"], "once fn", "{d:?}");
+        assert_eq!(
+            (edits[1]["span"]["col"].as_u64(), &edits[1]["text"]),
+            (Some(12), &"once Fn".into())
+        );
+        let once = plain.replace(
+            "let f: Fn() -> Str = fn",
+            "let f: once Fn() -> Str = once fn",
+        );
+        assert_eq!(codes(&once), []);
+        let twice = once.replace("    ret a\n", "    let b: Str = f()\n    ret b\n");
+        assert_eq!(codes(&twice), [("E401".into(), 7, 18)]);
+        // reading a capture consumes nothing
+        let reads = "fn keep(let s: Str) -> i64 {\n    let f: Fn() -> i64 = fn [let s]() -> i64 {\n\
+                     \x20       let v: StrView = std.text.view(let s)\n\
+                     \x20       let n: i64 = std.str_slices.char_count(let v)\n        ret n\n    }\n\
+                     \x20   let a: i64 = f()\n    ret a\n}\n";
+        assert_eq!(codes(reads), []);
+    }
+
+    #[test]
+    fn a_once_literal_where_a_plain_one_is_expected_is_e328() {
+        let src = "fn give(sink s: Str) -> Str {\n    let f: Fn() -> Str = once fn [sink s]() -> Str {\n\
+                   \x20       ret s\n    }\n    let a: Str = f()\n    ret a\n}\n";
+        assert_eq!(codes(src), [("E328".into(), 3, 26)]);
     }
 
     #[test]

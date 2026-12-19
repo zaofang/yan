@@ -156,17 +156,31 @@ impl Diagnostic {
 
     /// Adds a one-edit fix that replaces `search` at `span` with `text` (R292).
     pub fn with_fix(
-        mut self,
+        self,
         applicability: Applicability,
         title: impl Into<String>,
         span: Span,
         search: &str,
         text: &str,
     ) -> Self {
+        self.with_fix_edits(applicability, title, &[(span, search, text)])
+    }
+
+    /// A fix of several edits, each replacing `search` at its span with its text.
+    pub fn with_fix_edits(
+        mut self,
+        applicability: Applicability,
+        title: impl Into<String>,
+        edits: &[(Span, &str, &str)],
+    ) -> Self {
+        let edits: Vec<_> = edits
+            .iter()
+            .map(|(s, search, text)| serde_json::json!({"span": s, "search": search, "text": text}))
+            .collect();
         self.fixes.push(serde_json::json!({
             "title": title.into(),
             "applicability": applicability,
-            "edits": [{"span": span, "search": search, "text": text}],
+            "edits": edits,
         }));
         self
     }

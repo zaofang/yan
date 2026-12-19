@@ -1327,6 +1327,9 @@ impl<'a> Fold<'a> {
     }
 
     fn closure(&mut self, c: &y::Closure) -> R<Expr> {
+        if c.once {
+            return no("a `once` closure");
+        }
         let mut names = Vec::new();
         for p in &c.params {
             let y::Param::Value { name, ty: t, .. } = p else {

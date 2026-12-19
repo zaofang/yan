@@ -128,7 +128,7 @@ E322 = { unimplemented = "#825" }
 E323 = "crates/yan-elab/src/guard.rs"
 E325 = { unimplemented = "#825" }
 E326 = "crates/yan-cli/src/mcp.rs"
-E327 = { unimplemented = "#825" }
+E327 = "crates/yan-check/src/lib.rs"
 E328 = "crates/yan-check/src/lib.rs"
 E329 = { unimplemented = "#825" }
 E330 = "crates/yan-elab/src/decorators.rs"

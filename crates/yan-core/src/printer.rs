@@ -646,7 +646,8 @@ impl Printer {
                     .collect::<Vec<_>>()
                     .join(" ");
                 let mut s = format!(
-                    "{head}fn [{caps}]({}) -> {}",
+                    "{head}{}fn [{caps}]({}) -> {}",
+                    if c.once { "once " } else { "" },
                     comma(&c.params, param),
                     ty(&c.ret)
                 );
