@@ -1219,13 +1219,21 @@ impl<'g, 'm> Cx<'g, 'm> {
             .map(|t| self.linear_fields(Some(t)))
     }
 
-    /// A closure literal that takes a `@linear` value by `sink`, which makes it `@linear` (R816).
+    /// A value that owns a `@linear` one (R816): a closure literal that takes a `@linear` value,
+    /// or a `let` closure that owns one, by `sink`, or such a `let` closure moved. A `var` may
+    /// have been given a plain closure since, so only a `let` is read here.
     fn holds_linear(&self, rhs: &Rhs) -> bool {
-        let Rhs::Closure(c) = rhs else { return false };
-        (c.captures.iter()).any(|(cv, n, _)| {
-            *cv == Conv::Sink
-                && (self.env.get(n)).is_some_and(|b| self.linear(b.ty.as_ref()).is_some())
-        })
+        let owning = |n: &Name| {
+            self.env.get(n).is_some_and(|b| {
+                self.linear(b.ty.as_ref()).is_some()
+                    || (b.kind == Kind::Let && self.flow.holds_linear(b.id))
+            })
+        };
+        match rhs {
+            Rhs::Closure(c) => (c.captures.iter()).any(|(cv, n, _)| *cv == Conv::Sink && owning(n)),
+            Rhs::Move(p) => p.projs.is_empty() && owning(&p.root),
+            _ => false,
+        }
     }
 
     /// `@linear` by attribute, or an instance of a generic sum with a `@linear` substituted field.
@@ -1809,11 +1817,9 @@ impl<'g, 'm> Cx<'g, 'm> {
                 if let Pat::Bind(n) = pat {
                     let fails = self.failing_of(ty, rhs);
                     let b = self.bind(n, Some(ty.clone()), kind, *pat_span, true);
-                    // A `var` may be given a plain closure later, and the flag is the binding's,
-                    // so only a `let` carries the obligation.
-                    if holds_linear && !*mutable {
+                    if holds_linear {
                         let id = b.id;
-                        self.flow.hold_linear(id);
+                        self.flow.define_closure(id, true);
                     }
                     let b = self.env.get_mut(n).expect("just bound");
                     b.try_at = matches!(rhs, Rhs::Try(_)).then_some(*rhs_span);
@@ -1826,6 +1832,10 @@ impl<'g, 'm> Cx<'g, 'm> {
                     let fail_edges = fail_sources.into_iter().map(|f| (f, n.clone()));
                     self.fail_edges.extend(fail_edges);
                 } else {
+                    if holds_linear && matches!(pat, Pat::Wild) {
+                        let msg = yan_diag::message("E412.linear_value_never", &[("name", "_")]);
+                        self.err("E412", *pat_span, msg);
+                    }
                     self.bind_pat(pat, *pat_span);
                 }
             }
@@ -1842,6 +1852,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 {
                     b.bad_captures.extend(carried);
                 }
+                let holds_linear = self.holds_linear(rhs);
                 // So does a failure carried outside the type (4.6); one written into a field
                 // is stored.
                 if let Rhs::Atom(Atom::Name(n, sp)) = rhs {
@@ -1880,7 +1891,12 @@ impl<'g, 'm> Cx<'g, 'm> {
                 if place.projs.is_empty()
                     && let Some(b) = self.env.get(&place.root)
                 {
-                    self.flow.redefine(b.id);
+                    let id = b.id;
+                    if matches!(b.ty, Some(Type::Fn(..))) {
+                        self.flow.define_closure(id, holds_linear);
+                    } else {
+                        self.flow.redefine(id);
+                    }
                 }
                 self.consume(&s.kind, s.span);
             }
@@ -3837,6 +3853,27 @@ fn caller(cap io: Rand) -> Unit {
             head.replace("let g:", "var g:")
         );
         assert_eq!(codes(&replaced), []);
+        // the obligation is the value's: a `var`, a move, a nested capture, an assignment and
+        // a discard each carry it (#3926)
+        let var_never = format!("{}    ret 0\n}}\n", head.replace("let g:", "var g:"));
+        assert_eq!(codes(&var_never), [("E412".into(), 9, 9)]);
+        let moved =
+            |tail: &str| format!("{head}    let alias: once Fn() -> i64 = move g\n{tail}}}\n");
+        assert_eq!(codes(&moved("    ret 0\n")), [("E412".into(), 13, 9)]);
+        assert_eq!(codes(&moved("    let n: i64 = alias()\n    ret n\n")), []);
+        let nested = format!(
+            "{head}    let o: once Fn() -> i64 = once fn [sink g]() -> i64 {{\n\
+             \x20       let n: i64 = g()\n        ret n\n    }}\n    ret 0\n}}\n"
+        );
+        assert_eq!(codes(&nested), [("E412".into(), 13, 9)]);
+        let assigned = "@linear\nrecord Handle { fd: i64 }\nfn close(sink h: Handle) -> i64 {\n    ret 0\n}\n\
+                        fn f() -> i64 {\n    let h: Handle = Handle { fd: 3 }\n\
+                        \x20   var g: once Fn() -> i64 = once fn []() -> i64 {\n        ret 0\n    }\n\
+                        \x20   g = once fn [sink h]() -> i64 {\n\
+                        \x20       let n: i64 = close(sink h)\n        ret n\n    }\n    ret 0\n}\n";
+        assert_eq!(codes(assigned), [("E412".into(), 9, 9)]);
+        let discarded = format!("{}    ret 0\n}}\n", head.replace("let g:", "let _:"));
+        assert_eq!(codes(&discarded), [("E412".into(), 9, 9)]);
     }
 
     #[test]
