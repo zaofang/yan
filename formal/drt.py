@@ -564,6 +564,25 @@ if c {
 xs = "c"
 show(cap io, let w)""",
     ),
+    # So does a later `par` branch's re-point past a branch that cannot `jump` (#3928).
+    (
+        "par_copy_then_later_branch_repoint_old_source_written",
+        True,
+        """var xs: Str = "a"
+var ys: Str = "b"
+var v: StrView = std.text.view(let xs)
+var w: StrView = std.text.view(let xs)
+let c: bool = true
+if c {
+    w = v
+    par {
+        { }
+        { v = std.text.view(let ys) }
+    }
+}
+xs = "c"
+show(cap io, let w)""",
+    ),
     # A `continue` is a back edge: the next run copies the view of `ys` into `w` (#3448).
     (
         "loop_continue_carries",
@@ -4521,17 +4540,13 @@ def clean_check(d: Path, yancore: str) -> int:
     writes the source of a view passed to it after its last read of the parameter passes E402
     (#3134) but does not meet the premise yet (#3846). A view a block copies and then re-points
     passes E402 (#3853), also where the block then reads the new view (#3856); in an `if` or
-    `match` block, a `par` or a loop body it meets the premise (`Stmt.csum`, #3854). A `break`
+    `match` block, a `par` or a loop body it meets the premise (`Stmt.csum`, #3854), also where a
+    later `par` branch re-points it past branches that cannot `jump` (#3928). A `break`
     that carries a view copies nothing: the model's loop has no value (`Sig.brk`), so it meets the
     premise (#3134). So does a view a call through a `Fn` parameter returns, whose result borrows
     its arguments and the closure, both of which E402 follows; one read after its source is
     written does not (#3134)."""
-    not_yet = {"par_later_branch_overwrites_carry"}  # #3928
-    want = [
-        (d / f"borrow_{name}.yir", 1 if name in not_yet else 0)
-        for name, bad, body in BORROW
-        if not bad
-    ]
+    want = [(d / f"borrow_{name}.yir", 0) for name, bad, body in BORROW if not bad]
     want += [(probe(d, name, body, fns), 1) for name, fns, body in NOT_CLEAN]
     want += [(probe(d, name, body, fns), 0) for name, fns, body in CLEAN]
     want.append((d / "borrow_copy_in_use.yir", 1))
@@ -4550,6 +4565,7 @@ def clean_check(d: Path, yancore: str) -> int:
     want.append((d / "borrow_closure_kept_while_in_use.yir", 1))
     want.append((d / "borrow_closure_stowed_while_in_use.yir", 1))
     want.append((d / "borrow_if_copy_then_repoint_old_source_written.yir", 1))
+    want.append((d / "borrow_par_copy_then_later_branch_repoint_old_source_written.yir", 1))
     want.append((d / "borrow_jp_body_view_source_written.yir", 1))
     want.append((d / "borrow_list_append_in_use.yir", 1))
     want.append((d / "borrow_list_item_in_use.yir", 1))

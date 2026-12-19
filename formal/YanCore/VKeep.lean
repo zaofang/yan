@@ -1416,6 +1416,12 @@ theorem calls_ren' (r : Rhs) : (Rhs.ren p ρ r).calls = r.calls := by cases r <;
 theorem mayJumpR_ren (s : Stmt) : Stmt.mayJumpR (Stmt.ren p ρ s) = Stmt.mayJumpR s := by
   cases s <;> simp [Stmt.ren, Stmt.mayJumpR, Stmt.mayJump, calls_ren']
 
+theorem blockMayJumpR_ren : ∀ b : Block, Block.mayJumpR (Block.ren p ρ b) = Block.mayJumpR b
+  | [] => rfl
+  | s :: ss => by
+    simp only [Block.ren, Block.mayJumpR, List.any_cons, mayJumpR_ren]
+    rw [show (Block.ren p ρ ss).any Stmt.mayJumpR = ss.any Stmt.mayJumpR from blockMayJumpR_ren ss]
+
 theorem kill_ren (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x) (pl : Place) (r : Rhs) :
     (Stmt.kill p (.assign pl r)).map (rn p ρ) ⊆ Stmt.kill p (Stmt.ren p ρ (.assign pl r)) := by
   simp only [Stmt.ren, Stmt.kill, Place.ren, List.isEmpty_map, hρ, letSrcs_ren]
@@ -1574,12 +1580,15 @@ theorem csum_ren_par (hρ : ∀ x, p.mv (rn p ρ x) = p.mv x)
   | b :: bs, hs => by
     simp only [Stmt.vletsBranches, vnames_append, List.mem_append] at hs
     simp only [Stmt.renBranches]
-    rw [csumPar_cons, csumPar_cons]
+    rw [csumPar_cons, csumPar_cons, blockMayJumpR_ren]
     have h1 := csumB_ren hρ (csum_ren_block hρ hI b fun z hz => hs z (.inl hz))
       (vsum_ren_block hρ hI b fun z hz => hs z (.inl hz))
-    exact cren_union h1 (cren_seq hI (fun xy h => hs _ (.inl (vkeys_vnames (csumB_vprod h).1)))
+    have h2 := cren_seq hI (fun xy h => hs _ (.inl (vkeys_vnames (csumB_vprod h).1)))
       (fun xy h => hs _ (.inr (vsrcs_vnames (csumPar_vprod h).2))) h1
-      (csum_ren_par hρ hI bs fun z hz => hs z (.inr hz)))
+      (csum_ren_par hρ hI bs fun z hz => hs z (.inr hz))
+    split
+    · exact cren_union h1 h2
+    · exact h2
 end
 
 end Ren
