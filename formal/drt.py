@@ -1251,6 +1251,54 @@ if c { a = v
 y = "bye"
 show(cap io, let a)""",
     ),
+    # A reassignment after a `jump` out of a branch does not count: the jump resumes after the
+    # `if` with the copy still in `a` (#3929 review).
+    (
+        "jump_skips_branch_overwrite",
+        True,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let v: StrView = std.text.view(let y)
+let w: StrView = std.text.view(let z)
+var a: StrView = w
+var b: StrView = w
+let c: bool = true
+if c {
+    jp k() {}
+    a = v
+    if c {
+        jump k()
+        a = w
+    } else {
+        jump k()
+        a = w
+    }
+    b = a
+} else { }
+y = "bye"
+show(cap io, let b)""",
+    ),
+    # A name a `par` exports is the block's own after it: reassigning it leaves the outer one.
+    (
+        "par_export_shadows_overwrite",
+        True,
+        """var s: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+let v: StrView = std.text.view(let s)
+var x: StrView = w
+let c: bool = true
+if c { x = v
+       if c {
+           par {
+               { var x: StrView = w }
+               { }
+           }
+           x = w
+       } else { x = w } } else { }
+s = "bye"
+show(cap io, let x)""",
+    ),
     (
         "loop_body_overwrites_carry",
         False,
