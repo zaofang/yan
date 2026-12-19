@@ -1,0 +1,9 @@
+# spec: 4.6
+# rows: R467
+# note: a lambda with no expected type is created at its first call, where the comprehension's own `x` would be captured in place of the outer `x`; that is unsupported, not a wrong value
+# expect: E017 at 9:16
+
+def main() uses io:
+    x = 1
+    g = lambda: x + 1
+    print(sum([g() for x in [5]]))
