@@ -235,9 +235,10 @@ def mutViewOf (lo len : Int) : Value := .data "std.MutView" [("lo", .int lo), ("
 
 /-- A std function on lists, applied: `new`, `append` (the list with one more item), `at` (an
 item; `bounds` panics outside the list) and `len`. A shared view of a list, `View[T]`, is a copy of
-its items: `view`, `v_len`, `v_at` and `v_slice`. A unique view, `MutView[T]`, is the range it
-covers (`mutViewOf`), and its source comes as an argument: `mut_view`, `mv_len`, `mv_slice`,
-`mv_at`, `mv_set` (the source with the item set) and `mv_view` (a shared view of its items). -/
+its items: `view`, `v_len`, `v_at`, `v_slice` and `v_exact` (`slice_exact`, which panics with
+`bounds` unless `0 <= a <= b <= len`, R499). A unique view, `MutView[T]`, is the range it covers
+(`mutViewOf`), and its source comes as an argument: `mut_view`, `mv_len`, `mv_slice`, `mv_at`,
+`mv_set` (the source with the item set) and `mv_view` (a shared view of its items). -/
 def listFn (op : String) (args : List Value) : Option (M Value) :=
   if op == "new" then
     some (match args with
@@ -317,6 +318,12 @@ def listFn (op : String) (args : List Value) : Option (M Value) :=
       | [.list xs, .data "std.MutView" [("lo", .int lo), ("len", .int n)]] =>
         pure (.list ((xs.drop lo.toNat).take n.toNat))
       | _ => unsupported "std.mut_slices.view arguments")
+  else if op == "v_exact" then
+    some (match args with
+      | [.list xs, .int a, .int b] =>
+        if a < 0 || b < a || xs.length < b then panic "bounds" else
+        pure (.list ((xs.drop a.toNat).take (b - a).toNat))
+      | _ => unsupported "std.slices.slice_exact arguments")
   else none
 
 def intrinsic (name : String) (args : List Value) : Option (M Value) :=

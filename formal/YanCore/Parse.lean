@@ -721,6 +721,7 @@ def viewCall (sc : Scope) (c : Call) : D Call := do
   else if base == "std.mut_slices.view" then withRoot "mv_view"
   else if base == "std.slices.len" then pure { c with callee := listOp "v_len" }
   else if base == "std.slices.slice_clamped" then pure { c with callee := listOp "v_slice" }
+  else if base == "std.slices.slice_exact" then pure { c with callee := listOp "v_exact" }
   else if base.startsWith "std.slices." || base.startsWith "std.mut_slices." then
     throw s!"not supported yet: `{base}`"
   else pure c

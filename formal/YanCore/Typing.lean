@@ -213,6 +213,7 @@ def listSig (op : String) (t : Ty) : Option (List Ty × Ty) :=
   else if op == "mv_at" then some ([.named "List" [t], .named "std.MutView" [t], tyName "i64"], t)
   else if op == "mv_set" then some ([.named "List" [t], .named "std.MutView" [t], tyName "i64", t], .named "List" [t])
   else if op == "mv_view" then some ([.named "List" [t], .named "std.MutView" [t]], .named "std.View" [t])
+  else if op == "v_exact" then some ([.named "std.View" [t], tyName "i64", tyName "i64"], .named "std.View" [t])
   else none
 
 /-- Argument and result types of an intrinsic. It follows `intrinsic` case by case;
@@ -2191,7 +2192,7 @@ def Rhs.borrowSrcs (p : Prog) : Rhs → List String
       if c.viaVar then c.args.flatMap Arg.names else
       match listOp? c.callee with
       | some (op, _) =>
-        if op ∈ ["view", "v_slice", "mv_slice"] then (c.args.take 1).flatMap Arg.names
+        if op ∈ ["view", "v_slice", "v_exact", "mv_slice"] then (c.args.take 1).flatMap Arg.names
         else if op == "mv_view" then ((c.args.drop 1).take 1).flatMap Arg.names
         else []
       | none =>
