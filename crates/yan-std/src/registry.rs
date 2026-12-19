@@ -194,6 +194,30 @@ pub fn result(e: &Entry) -> Option<(Vec<&'static str>, &'static str)> {
     Some((names, ret))
 }
 
+/// A parameter's written type and its default, if it declares one.
+pub type WrittenParam = (&'static str, Option<&'static str>);
+
+/// The names of the type parameters of `e`'s declaration and, for each of its parameters in
+/// order, its written type and default (`x: T = d` gives `T` and `d`). `None` for a scalar op,
+/// whose `sig` is its arity.
+pub fn params(e: &Entry) -> Option<(Vec<&'static str>, Vec<WrittenParam>)> {
+    let (tparams, params, _) = parts(e)?;
+    let names = tparams
+        .iter()
+        .map(|t| t.split(':').next().unwrap_or("").trim())
+        .collect();
+    let types = split_top(params)
+        .into_iter()
+        .map(str::trim)
+        .filter(|p| *p != "/" && *p != "*")
+        .map(|p| {
+            let default = top_level(p, '=').map(|i| p[i + 1..].trim());
+            Some((param_type(p)?, default))
+        })
+        .collect::<Option<_>>()?;
+    Some((names, types))
+}
+
 /// The type parameters, the parameter list and the text after it of `e`'s declaration; `None`
 /// for a scalar op, whose `sig` is its arity.
 fn parts(e: &Entry) -> Option<(Vec<&'static str>, &'static str, &'static str)> {
@@ -291,6 +315,31 @@ mod selftest {
         assert_eq!(at("std.dict.insert"), [None, Some(0), Some(1)]);
         assert_eq!(at("std.math.sqrt"), [None, None]);
         assert!(at("add_checked_i64").is_empty());
+    }
+
+    #[test]
+    fn a_parameter_is_written_as_declared() {
+        let at = |p: &str| params(entry(id(p).unwrap()));
+        assert_eq!(
+            at("std.str_slices.slice_clamped"),
+            Some((
+                vec![],
+                vec![
+                    ("StrView", None),
+                    ("int | None", None),
+                    ("int | None", None)
+                ]
+            ))
+        );
+        assert_eq!(
+            at("std.prelude.range"),
+            Some((vec![], vec![("int", None), ("int | None", Some("None"))]))
+        );
+        assert_eq!(
+            at("std.list.get"),
+            Some((vec!["T"], vec![("list[T]", None), ("int", None)]))
+        );
+        assert!(at("add_checked_i64").is_none());
     }
 
     #[test]
