@@ -26,27 +26,43 @@ impl Lower<'_, '_, '_> {
             _ => return unsupported(yan_diag::message("E017.lambda_without_known", &[])),
         };
         let mut captures: Vec<(Conv, String, Span)> = Vec::new();
-        walk(body, &mut |e| {
-            let j::ExprKind::Name(n) = &e.kind else {
-                return;
-            };
-            if names.contains(n) || captures.iter().any(|(_, m, _)| m == n) {
-                return;
-            }
-            let inout = self
-                .sig
-                .params
-                .iter()
-                .any(|p| p.name == *n && p.conv == Conv::Inout);
-            if inout {
-                captures.push((Conv::Inout, n.clone(), e.span));
-            } else if self.locals.contains_key(n)
-                || self.sig.caps.contains(n)
-                || self.handlers.contains(n)
-            {
-                captures.push((Conv::Let, n.clone(), e.span));
-            }
-        });
+        // A pending lambda the body names is made inside this closure, so what it captures is
+        // captured here too (#3932).
+        let mut bodies: Vec<(&[String], &j::Expr)> = vec![(names, body)];
+        let mut made: Vec<&str> = Vec::new();
+        while let Some((bound, body)) = bodies.pop() {
+            walk(body, &mut |e| {
+                let j::ExprKind::Name(n) = &e.kind else {
+                    return;
+                };
+                if bound.contains(n) || captures.iter().any(|(_, m, _)| m == n) {
+                    return;
+                }
+                if !self.value_bound(n)
+                    && let Some((_, v)) = self.pending.get(n)
+                    && let j::ExprKind::Lambda(ps, b) = &v.kind
+                {
+                    if !made.contains(&n.as_str()) {
+                        made.push(n);
+                        bodies.push((ps, b));
+                    }
+                    return;
+                }
+                let inout = self
+                    .sig
+                    .params
+                    .iter()
+                    .any(|p| p.name == *n && p.conv == Conv::Inout);
+                if inout {
+                    captures.push((Conv::Inout, n.clone(), e.span));
+                } else if self.locals.contains_key(n)
+                    || self.sig.caps.contains(n)
+                    || self.handlers.contains(n)
+                {
+                    captures.push((Conv::Let, n.clone(), e.span));
+                }
+            });
+        }
         let mut rt = Ty::Err;
         let nondet_before = self.cx.nondet_ops;
         let outer = self
