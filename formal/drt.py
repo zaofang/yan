@@ -3089,6 +3089,111 @@ let rs: Str = copy ns[r]
 let rv: StrView = std.text.view(let rs)
 show(cap io, let rv)""",
     ),
+    # `count` and `contains` over a view of `i64` (#3868 item 4): the count prints as the name at
+    # that index in `ns`, and `contains` as "yes" or "no". The value is present several times, once,
+    # not at all, and the view is empty.
+    (
+        "view_count_contains",
+        False,
+        """var xs: List[i64] = std.list.new[i64]()
+std.list.append[i64](inout xs, sink 3)
+std.list.append[i64](inout xs, sink 1)
+std.list.append[i64](inout xs, sink 3)
+std.list.append[i64](inout xs, sink 7)
+std.list.append[i64](inout xs, sink 3)
+var ns: List[Str] = std.list.new[Str]()
+std.list.append[Str](inout ns, sink "0")
+std.list.append[Str](inout ns, sink "1")
+std.list.append[Str](inout ns, sink "2")
+std.list.append[Str](inout ns, sink "3")
+std.list.append[Str](inout ns, sink "4")
+std.list.append[Str](inout ns, sink "5")
+let v: View[i64] = std.list.view[i64](let xs)
+let k: i64 = std.slices.count[i64](let v, let 3)
+let ks: Str = copy ns[k]
+let kv: StrView = std.text.view(let ks)
+show(cap io, let kv)
+let h: bool = std.slices.contains[i64](let v, let 3)
+if h {
+    std.io.print(cap io, let "yes")
+} else {
+    std.io.print(cap io, let "no")
+}""",
+    ),
+    (
+        "view_count_contains_once",
+        False,
+        """var xs: List[i64] = std.list.new[i64]()
+std.list.append[i64](inout xs, sink 3)
+std.list.append[i64](inout xs, sink 1)
+std.list.append[i64](inout xs, sink 4)
+std.list.append[i64](inout xs, sink 1)
+std.list.append[i64](inout xs, sink 5)
+var ns: List[Str] = std.list.new[Str]()
+std.list.append[Str](inout ns, sink "0")
+std.list.append[Str](inout ns, sink "1")
+std.list.append[Str](inout ns, sink "2")
+std.list.append[Str](inout ns, sink "3")
+std.list.append[Str](inout ns, sink "4")
+std.list.append[Str](inout ns, sink "5")
+let v: View[i64] = std.list.view[i64](let xs)
+let k: i64 = std.slices.count[i64](let v, let 4)
+let ks: Str = copy ns[k]
+let kv: StrView = std.text.view(let ks)
+show(cap io, let kv)
+let h: bool = std.slices.contains[i64](let v, let 4)
+if h {
+    std.io.print(cap io, let "yes")
+} else {
+    std.io.print(cap io, let "no")
+}""",
+    ),
+    (
+        "view_count_contains_absent",
+        False,
+        """var xs: List[i64] = std.list.new[i64]()
+std.list.append[i64](inout xs, sink 3)
+std.list.append[i64](inout xs, sink 1)
+std.list.append[i64](inout xs, sink 4)
+std.list.append[i64](inout xs, sink 1)
+std.list.append[i64](inout xs, sink 5)
+var ns: List[Str] = std.list.new[Str]()
+std.list.append[Str](inout ns, sink "0")
+std.list.append[Str](inout ns, sink "1")
+std.list.append[Str](inout ns, sink "2")
+std.list.append[Str](inout ns, sink "3")
+std.list.append[Str](inout ns, sink "4")
+std.list.append[Str](inout ns, sink "5")
+let v: View[i64] = std.list.view[i64](let xs)
+let k: i64 = std.slices.count[i64](let v, let 9)
+let ks: Str = copy ns[k]
+let kv: StrView = std.text.view(let ks)
+show(cap io, let kv)
+let h: bool = std.slices.contains[i64](let v, let 9)
+if h {
+    std.io.print(cap io, let "yes")
+} else {
+    std.io.print(cap io, let "no")
+}""",
+    ),
+    (
+        "view_count_contains_empty",
+        False,
+        """var xs: List[i64] = std.list.new[i64]()
+var ns: List[Str] = std.list.new[Str]()
+std.list.append[Str](inout ns, sink "0")
+let v: View[i64] = std.list.view[i64](let xs)
+let k: i64 = std.slices.count[i64](let v, let 5)
+let ks: Str = copy ns[k]
+let kv: StrView = std.text.view(let ks)
+show(cap io, let kv)
+let h: bool = std.slices.contains[i64](let v, let 5)
+if h {
+    std.io.print(cap io, let "yes")
+} else {
+    std.io.print(cap io, let "no")
+}""",
+    ),
 ]
 
 # Programs both checkers reject, neither by E402: each (name, body of `main`) reads a name out of

@@ -127,6 +127,14 @@ theorem listFn_outOnly (h : listFn op vs = some act) : OutOnly act := by
   · simp only [h17, if_true, Option.some.injEq] at h; subst h
     repeat' (first | split | apply OutOnly.ite | exact OutOnly.pure _ | exact OutOnly.throw _ rfl)
   simp only [h17, if_false, Bool.false_eq_true] at h
+  by_cases h18 : (op == "v_count") = true
+  · simp only [h18, if_true, Option.some.injEq] at h; subst h
+    repeat' (first | split | apply OutOnly.ite | exact OutOnly.pure _ | exact OutOnly.throw _ rfl)
+  simp only [h18, if_false, Bool.false_eq_true] at h
+  by_cases h19 : (op == "v_has") = true
+  · simp only [h19, if_true, Option.some.injEq] at h; subst h
+    repeat' (first | split | apply OutOnly.ite | exact OutOnly.pure _ | exact OutOnly.throw _ rfl)
+  simp only [h19, if_false, Bool.false_eq_true] at h
   cases h
 
 theorem intrinsic_outOnly (h : intrinsic name vs = some act) : OutOnly act := by
