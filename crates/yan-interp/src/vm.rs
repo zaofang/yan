@@ -2140,13 +2140,19 @@ impl<'o> Vm<'o> {
             };
             return self.write_through(code, base, (at, start, len), i, &p.projs[1..], v);
         }
-        // Through a guard the walk starts at the protected value, which moves out of its mutex.
-        let guard = match (p.projs.first(), &self.stack[base + p.root as usize]) {
-            (Some(Proj_::Field(f)), Value::Int(m)) if &**f == "value" => Some(*m as usize),
-            _ => None,
+        // Through a guard, or a mutex's `get_mut` anywhere on the path, the walk starts at the
+        // protected value, which moves out of its mutex.
+        let guard = if p
+            .projs
+            .iter()
+            .any(|pr| matches!(pr, Proj_::Field(f) if &**f == "value"))
+        {
+            self.mutex_on_path(code, base, p)
+        } else {
+            None
         };
         let (projs, mut root) = match guard {
-            Some(m) => (&p.projs[1..], mem::take(&mut self.it.mutexes[m].0)),
+            Some((m, k)) => (&p.projs[k + 1..], mem::take(&mut self.it.mutexes[m].0)),
             // The root moves out while the projections walk it, so index registers stay readable.
             None => (
                 &p.projs[..],
@@ -2181,10 +2187,42 @@ impl<'o> Vm<'o> {
             _ => walk_mut(&mut root, projs, at).map(|slot| *slot = v),
         };
         match guard {
-            Some(m) => self.it.mutexes[m].0 = root,
+            Some((m, _)) => self.it.mutexes[m].0 = root,
             None => self.stack[base + p.root as usize] = root,
         }
         r
+    }
+
+    /// The deepest mutex whose protected value the path of `p` enters: its index and the
+    /// position of that `value` projection. A guard and a mutex are both their mutex's index,
+    /// and `value` on either is the protected value (6.3, R1035, R1039), at the root or after
+    /// fields and elements (`b.m.get_mut`).
+    fn mutex_on_path(&self, code: &Code, base: usize, p: &PlaceC) -> Option<(usize, usize)> {
+        let mut v = &self.stack[base + p.root as usize];
+        let mut found = None;
+        for (k, proj) in p.projs.iter().enumerate() {
+            let next = match (proj, v) {
+                (Proj_::Field(f), Value::Int(m)) if &**f == "value" => {
+                    found = Some((*m as usize, k));
+                    Some(&self.it.mutexes[*m as usize].0)
+                }
+                (Proj_::Field(f), Value::Data { .. } | Value::Tuple(_)) => field(v, f),
+                (Proj_::Index(i), Value::List(xs)) => match self.val(code, base, *i) {
+                    Value::Int(i) => usize::try_from(*i).ok().and_then(|i| xs.get(i)),
+                    _ => None,
+                },
+                (Proj_::Index(i), Value::Deque(d, _)) => match self.val(code, base, *i) {
+                    Value::Int(i) => usize::try_from(*i).ok().and_then(|i| d.get(i)),
+                    _ => None,
+                },
+                _ => None,
+            };
+            match next {
+                Some(n) => v = n,
+                None => break,
+            }
+        }
+        found
     }
 }
 
