@@ -1210,7 +1210,13 @@ impl<'a> Fold<'a> {
                     prefix: self.marks.str_prefix(l, s).into(),
                     value: s.clone(),
                 },
-                y::Literal::Char(c) => Lit::Char(*c),
+                y::Literal::Char(c) => match self.marks.char_as_str(l, *c) {
+                    Some(pre) => Lit::Str {
+                        prefix: pre.into(),
+                        value: c.to_string(),
+                    },
+                    None => Lit::Char(*c),
+                },
                 y::Literal::Bool(b) => Lit::Bool(*b),
                 y::Literal::Unit => Lit::None,
             })),
