@@ -7,10 +7,10 @@ module conf.place_overlap
 
 record P { a: i64, b: i64 }
 
-fn swap(inout x: i64, inout y: i64) -> Unit {
+fn swap(inout x: i64, inout y: P) -> Unit {
     let t: i64 = x
-    x = y
-    y = t
+    let u: i64 = y.b
+    x = u
     ret ()
 }
 
