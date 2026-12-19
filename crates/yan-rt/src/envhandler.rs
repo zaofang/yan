@@ -66,6 +66,12 @@ fn offset(id: &str) -> Option<i64> {
     Some(if b[0] == b'-' { -1 } else { 1 } * (h * 60 + m))
 }
 
+/// `id` names an IANA zone of the bundled tzdb: the compile-time check of a literal zone ID
+/// (E540, R600) and the run-time lookup read the same database.
+pub fn iana_zone(id: &str) -> bool {
+    jiff::tz::TimeZone::get(id).is_ok()
+}
+
 /// The canonical ID of `id` (`UTC`, a fixed `+HH:MM` or an IANA zone of the bundled tzdb).
 fn canonical(id: &str) -> Option<String> {
     if id == "UTC" {

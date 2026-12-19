@@ -79,9 +79,33 @@ impl Lower<'_, '_, '_> {
         self.err("E542", e.span, msg);
     }
 
+    /// A literal `TimeZone` ID that is neither `UTC`, a fixed offset (checked where it is read)
+    /// nor an IANA zone of the bundled tzdb.
+    fn zone_literal(&mut self, args: &[j::Arg], at: Span) {
+        let [a] = args else { return };
+        let (None, j::ArgKind::Expr(e)) = (&a.name, &a.kind) else {
+            return;
+        };
+        let j::ExprKind::Lit(j::Lit::Str { prefix, value }) = &e.kind else {
+            return;
+        };
+        if !prefix.is_empty()
+            || value == "UTC"
+            || value.starts_with(['+', '-'])
+            || yan_rt::envhandler::iana_zone(value)
+        {
+            return;
+        }
+        self.err("E540", at, yan_diag::message("E540.zone", &[("id", value)]));
+    }
+
     /// E540: `PlainDate` and `PlainTime` called with integer literals only must name a real
-    /// date or time (14.2).
+    /// date or time, and `TimeZone` called with a string literal a zone of the bundled tzdb
+    /// (14.2, R600).
     pub(super) fn civil_literal(&mut self, name: &str, args: &[j::Arg], at: Span) {
+        if name == "TimeZone" {
+            return self.zone_literal(args, at);
+        }
         let (params, mut vals): (&[&str], Vec<Option<i128>>) = match name {
             "PlainDate" => (&["y", "m", "d"], vec![None; 3]),
             "PlainTime" => (&["h", "mi", "s", "ns"], vec![None, None, Some(0), Some(0)]),
