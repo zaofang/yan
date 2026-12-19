@@ -3121,6 +3121,31 @@ if h {
 }""",
     ),
     (
+        "view_count_assigned_then_list_grows",
+        False,
+        """var xs: List[i64] = std.list.new[i64]()
+std.list.append[i64](inout xs, sink 3)
+std.list.append[i64](inout xs, sink 1)
+var ns: List[Str] = std.list.new[Str]()
+std.list.append[Str](inout ns, sink "0")
+std.list.append[Str](inout ns, sink "1")
+std.list.append[Str](inout ns, sink "2")
+var k: i64 = 0
+var h: bool = false
+let v: View[i64] = std.list.view[i64](let xs)
+k = std.slices.count[i64](let v, let 3)
+h = std.slices.contains[i64](let v, let 1)
+std.list.append[i64](inout xs, sink 3)
+let ks: Str = copy ns[k]
+let kv: StrView = std.text.view(let ks)
+show(cap io, let kv)
+if h {
+    std.io.print(cap io, let "yes")
+} else {
+    std.io.print(cap io, let "no")
+}""",
+    ),
+    (
         "view_count_contains_once",
         False,
         """var xs: List[i64] = std.list.new[i64]()

@@ -2171,14 +2171,14 @@ end
 /-- The variables whose borrows a right-hand side's value holds as a part or takes a part of: a
 tuple's items, a record's or variant's fields, the root of a projection, whose part has the
 whole's borrows (RFC 0191 D4), and the arguments of a std function on lists: a list holds what is
-appended to it, and an item read from it has the list's borrows (#3162); its length borrows
-nothing. -/
+appended to it, and an item read from it has the list's borrows (#3162); its length, a bisect
+index, a count and `contains` borrow nothing. -/
 def Rhs.items : Rhs → List String
   | .tuple xs => xs.flatMap Atom.names
   | .call c =>
     match listOp? c.callee with
     | some (op, _) =>
-      if op ∈ ["len", "v_len", "mv_len", "mut_view", "mv_slice"] then []
+      if op ∈ ["len", "v_len", "mv_len", "mut_view", "mv_slice", "v_bisl", "v_bisr", "v_count", "v_has"] then []
       else if op == "mv_at" || op == "mv_view" then (c.args.take 1).flatMap Arg.names
       else if op == "mv_set" then (c.args.take 1 ++ c.args.drop 3).flatMap Arg.names
       else c.args.flatMap Arg.names

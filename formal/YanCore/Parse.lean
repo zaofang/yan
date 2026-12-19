@@ -724,13 +724,13 @@ def viewCall (sc : Scope) (c : Call) : D Call := do
     pure { c with callee := listOp op, args := .val .let_ (.var y) :: c.args }
   let bisect := fun (op : String) =>
     match e, c.args with
-    | "i64;i64", [v, x, .val .let_ (.var "None")] =>
+    | "i64;i64", [v@(.val .let_ _), x@(.val .let_ _), .val .let_ (.var "None")] =>
       pure { c with callee := s!"std.list.{op}[i64]", args := [v, x] }
-    | _, _ => throw s!"`{base}` other than on a `View[i64]` with an `i64` and no key"
+    | _, _ => throw s!"`{base}` other than by `let` on a `View[i64]` with an `i64` and no key"
   let onI64 := fun (op : String) =>
     match e, c.args with
-    | "i64", [_, _] => pure { c with callee := listOp op }
-    | _, _ => throw s!"`{base}` other than on a `View[i64]` with an `i64`"
+    | "i64", [.val .let_ _, .val .let_ _] => pure { c with callee := listOp op }
+    | _, _ => throw s!"`{base}` other than by `let` on a `View[i64]` with an `i64`"
   if base == "std.slices.bisect_left" then bisect "v_bisl"
   else if base == "std.slices.bisect_right" then bisect "v_bisr"
   else if base == "std.slices.count" then onI64 "v_count"
