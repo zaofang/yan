@@ -745,23 +745,23 @@ passes the variable's entry too (#3134). -/
 def Param.viewIn (p : Prog) (q : Param) : Bool :=
   q.conv == .inout && q.ty == tyName "StrView" && p.mv q.name
 
-/-- The positions `i` of `ts`, from `n`, whose type is `StrView`. -/
+/-- The std `Option` of a view, `Option[StrView]`: `Some { value }` holds the view as its only
+item, which `YanCore.Ref` copies in and out with its entry (#3806 item 2). -/
+def Ty.optView : Ty := .named "Option" [tyName "StrView"]
+
+/-- The positions `i` of `ts`, from `n`, whose type is `StrView` or `Option[StrView]`. -/
 def viewItems : List Ty → Nat → List Nat
   | [], _ => []
-  | t :: ts, n => (if t == tyName "StrView" then [n] else []) ++ viewItems ts (n + 1)
+  | t :: ts, n => (if t == tyName "StrView" || t == Ty.optView then [n] else []) ++ viewItems ts (n + 1)
 
-/-- The position of the only item of type `StrView` of a tuple type: a one-view tuple, whose
-view `YanCore.Ref` copies in and out with its entry (#3806 item 2). -/
+/-- The position of the only item of type `StrView` or `Option[StrView]` of a tuple type: a
+one-view tuple, whose view `YanCore.Ref` copies in and out with its entry (#3806 items 2, 8). -/
 def Ty.viewItem? : Ty → Option Nat
   | .named "Tuple" ts =>
     match viewItems ts 0 with
     | [i] => some i
     | _ => none
   | _ => none
-
-/-- The std `Option` of a view, `Option[StrView]`: `Some { value }` holds the view as its only
-item, which `YanCore.Ref` copies in and out with its entry (#3806 item 2). -/
-def Ty.optView : Ty := .named "Option" [tyName "StrView"]
 
 /-- `Some { value: _ }`: the variant and field of the std `Option` that hold its item. -/
 def someField (n f : String) : Bool := n == "Some" && f == "value"
@@ -777,9 +777,10 @@ def someBind? (n : String) : List (String × Pat) → Option String
   | _ => none
 
 /-- The names the items `ps` of a tuple pattern bind at items of type `StrView`, by the item types
-`ts`. -/
+`ts`, and the binder of an item `Some { value: x }` of type `Option[StrView]` (#3806 item 8). -/
 def bindsTy : List Pat → List Ty → List String
   | .bind x :: ps, t :: ts => (if t == tyName "StrView" then [x] else []) ++ bindsTy ps ts
+  | .ctor n fs _ :: ps, t :: ts => (if t == Ty.optView then (someBind? n fs).toList else []) ++ bindsTy ps ts
   | _ :: ps, _ :: ts => bindsTy ps ts
   | _, _ => []
 
@@ -790,7 +791,8 @@ def Ty.bindsAt (ty : Ty) (ps : List Pat) : List String :=
   | _ => []
 
 /-- The views a pattern of type `ty` may copy out of the variable `y` it takes apart, each paired
-with `y`: the names a tuple pattern binds at the items of type `StrView` (`Ty.bindsAt`), and the
+with `y`: the names a tuple pattern binds at the items of type `StrView`, or as `Some { value: x }`
+at those of type `Option[StrView]` (`Ty.bindsAt`), and the
 binder of `Some { value: x }` where `ty` is `Option[StrView]` (`Ty.optView`). `YanCore.Ref` copies
 `y`'s entry to the first of them that holds `y`'s only string item (#3806 item 2). -/
 def Pat.unpackPairs (ty : Ty) : Pat → Rhs → List (String × String)
@@ -798,19 +800,23 @@ def Pat.unpackPairs (ty : Ty) : Pat → Rhs → List (String × String)
   | .ctor n fs _, .atom (.var y) => if ty == Ty.optView then (someBind? n fs).toList.map (·, y) else []
   | _, _ => []
 
-/-- An item of a tuple pattern an arm takes apart (`Prog.armLet`): a binder, or an item that binds
-no name. -/
+/-- An item of a tuple pattern an arm takes apart (`Prog.armLet`): a binder, `Some { value: x }`
+(#3806 item 8), or an item that binds no name. -/
 def Pat.armItem : Pat → Bool
   | .bind _ => true
+  | .ctor n fs r => (someBind? n fs).isSome || (Pat.names (.ctor n fs r)).isEmpty
   | q => (Pat.names q).isEmpty
 
-/-- The type an arm's `let` gives an item of a tuple pattern (`Pat.armTy`): `StrView` for a binder. -/
+/-- The type an arm's `let` gives an item of a tuple pattern (`Pat.armTy`): `StrView` for a binder
+and `Option[StrView]` for `Some { value: x }`. -/
 def Pat.armItemTy : Pat → Ty
   | .bind _ => tyName "StrView"
+  | .ctor n fs _ => if (someBind? n fs).isSome then Ty.optView else tyName "Unit"
   | _ => tyName "Unit"
 
 /-- The patterns of an arm that copies a view (`Prog.armLet`): a binder of the whole, a tuple pattern
-of binders and items that bind nothing, which binds some name, and `Some { value: x }`. -/
+of binders, items `Some { value: x }` and items that bind nothing, which binds some name, and
+`Some { value: x }`. -/
 def Pat.armShape : Pat → Bool
   | .bind _ => true
   | .tuple ps => ps.all Pat.armItem && !(Pat.namesItems ps).isEmpty
@@ -819,7 +825,8 @@ def Pat.armShape : Pat → Bool
 
 /-- The type the view `let` an arm runs first (`Prog.armB`) gives its pattern: `StrView` for a
 binder of the whole, for a tuple pattern a tuple whose items of type `StrView` are its
-binders, and `Option[StrView]` for a variant pattern (#3806 item 2). -/
+binders and of type `Option[StrView]` its items `Some { value: x }` (#3806 item 8), and
+`Option[StrView]` for a variant pattern (#3806 item 2). -/
 def Pat.armTy : Pat → Ty
   | .tuple ps => .named "Tuple" (ps.map Pat.armItemTy)
   | .ctor .. => Ty.optView

@@ -666,6 +666,11 @@ theorem bindsTy_ren : ∀ (qs : List Pat) (ts : List Ty), bindsTy (Pat.renItems 
     | bind x =>
       simp only [Pat.renItems, Pat.ren, bindsTy, List.map_append, bindsTy_ren qs ts]
       split <;> rfl
+    | ctor n fs r =>
+      simp only [Pat.renItems, Pat.ren, bindsTy, List.map_append, bindsTy_ren qs ts, someBind_ren]
+      split
+      · cases someBind? n fs <;> rfl
+      · rfl
     | _ => simp only [Pat.renItems, Pat.ren, bindsTy]; exact bindsTy_ren qs ts
 
 /-- A renamed pattern copies out the views the pattern does, renamed (#3806 item 2). -/
@@ -697,7 +702,9 @@ theorem unpackPairs_ren (ty : Ty) (q : Pat) (r : Rhs) :
   | _ => cases r <;> rfl
 
 theorem armItemTy_ren (q : Pat) : (Pat.ren p ρ q).armItemTy = q.armItemTy := by
-  cases q <;> rfl
+  cases q with
+  | ctor n fs r => simp only [Pat.ren, Pat.armItemTy, someBind_ren, Option.isSome_map]
+  | _ => rfl
 
 theorem armTy_ren (q : Pat) : (Pat.ren p ρ q).armTy = q.armTy := by
   cases q with
@@ -717,15 +724,7 @@ theorem unpackPair_mem (h : (x, y) ∈ Pat.unpackPairs ty q r) : x ∈ Pat.names
   · simp only [Pat.names]
     simp only [Ty.bindsAt] at hx
     split at hx
-    · have hm := bindsTy_mem hx
-      clear hx h
-      induction qs with
-      | nil => cases hm
-      | cons q qs ih =>
-        simp only [Pat.namesItems, List.mem_append]
-        rcases List.mem_cons.1 hm with rfl | hm
-        · exact .inl (by simp [Pat.names])
-        · exact .inr (ih hm)
+    · exact bindsTy_mem hx
     · cases hx
   · simp [Pat.names, Pat.namesFields]
 
@@ -734,7 +733,7 @@ theorem armItem_ren (q : Pat) : (Pat.ren p ρ q).armItem = q.armItem := by
   | bind => rfl
   | wild => rfl
   | lit => rfl
-  | ctor n fs r => simp [Pat.ren, Pat.armItem, Pat.names, names_ren_fields]
+  | ctor n fs r => simp [Pat.ren, Pat.armItem, Pat.names, names_ren_fields, someBind_ren]
   | tuple qs => simp [Pat.ren, Pat.armItem, Pat.names, names_ren_items]
   | alt a b => simp [Pat.ren, Pat.armItem, Pat.names, names_ren_pat, ← List.map_append]
 
