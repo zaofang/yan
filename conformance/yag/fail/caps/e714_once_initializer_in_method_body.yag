@@ -16,7 +16,7 @@ def loud() -> int uses io:
     print("init")
     return 1
 
-def main() uses io:
+def main() uses io, nondet:
     o = Once[int]()
     w = W(n=1)
     par:

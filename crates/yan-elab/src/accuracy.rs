@@ -172,7 +172,7 @@ fn lint(
 }
 
 /// The span of the whole expression: HIR spans of operators and calls cover their first token.
-fn extent(e: &j::Expr, cx: &Cx) -> Span {
+pub(crate) fn extent(e: &j::Expr, cx: &Cx) -> Span {
     fn last(e: &j::Expr) -> &j::Expr {
         match &e.kind {
             j::ExprKind::Binary(_, _, b) | j::ExprKind::Unary(_, b) => last(b),

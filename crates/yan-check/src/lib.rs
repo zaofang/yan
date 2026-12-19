@@ -1551,17 +1551,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.use_name(n, *sp, how);
                 self.env.get(n).and_then(|b| b.ty.as_ref()).map(value_text)
             }
-            Atom::Lit(l, _) => Some(
-                match l {
-                    Literal::Int(_) => "{int}",
-                    Literal::Float(_) => "{float}",
-                    Literal::Str(_) => "{str}",
-                    Literal::Char(_) => "char",
-                    Literal::Bool(_) => "bool",
-                    Literal::Unit => "Unit",
-                }
-                .into(),
-            ),
+            Atom::Lit(l, _) => Some(lit_text(l).into()),
         }
     }
 
@@ -3039,6 +3029,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.generic_calls.push((key.to_owned(), targs, c.span));
             }
             self.callee_args(c, &f.path.join("."), f);
+            self.value_args(c, f);
             let ret = if self.g.gens.contains(key) {
                 None
             } else if f.tparams.is_empty() {
@@ -3246,6 +3237,30 @@ impl<'g, 'm> Cx<'g, 'm> {
             }
         }
         self.arity(c, f.params.len());
+    }
+
+    /// E201 where a value argument's known type cannot be its parameter's, as for a `let` of
+    /// that type (#3941). A generic callee's parameters take the call's type arguments; a call
+    /// that leaves them to inference, or whose arity is wrong, is not checked here.
+    fn value_args(&mut self, c: &Call, f: &FnDef) {
+        if c.args.len() != f.params.len() || c.targs.len() != f.tparams.len() {
+            return;
+        }
+        for (arg, param) in c.args.iter().zip(&f.params) {
+            let (Arg::Value(_, atom, _), Param::Value { ty, .. }) = (arg, param) else {
+                continue;
+            };
+            let mut ty = subst::apply(ty, &f.tparams, &c.targs);
+            default_policy(&mut ty);
+            let got = match atom {
+                Atom::Name(n, _) => self.env.get(n).and_then(|b| b.ty.clone()).map(|mut t| {
+                    default_policy(&mut t);
+                    value_text(&t)
+                }),
+                Atom::Lit(l, _) => Some(lit_text(l).into()),
+            };
+            self.compatible(&ty, got, atom.span());
+        }
     }
 
     /// E404, E405 (R1478) and E427 (R1479): a Core argument's convention is its
@@ -3507,6 +3522,50 @@ fn arena_id(c: &Call) -> Option<yan_std::registry::Id> {
 
 /// The text of a value's type for assignment checks. A refinement erases to its base type
 /// (RFC 0134); only the outermost one, since type arguments are invariant.
+/// `t` with each `Actor[S]` and `SendOnly[S]` in it written `Actor[S, Block]`, the type it
+/// means (R974), so the two spellings compare equal.
+fn default_policy(t: &mut Type) {
+    match t {
+        Type::Named(n) | Type::Dyn(n) => {
+            for a in &mut n.args {
+                if let TArg::Type(t) = a {
+                    default_policy(t);
+                }
+            }
+            if n.args.len() == 1
+                && matches!(
+                    n.path.last().map(String::as_str),
+                    Some("Actor" | "SendOnly")
+                )
+            {
+                n.args.push(TArg::Type(Type::Named(Named {
+                    path: vec!["Block".into()],
+                    args: vec![],
+                })));
+            }
+        }
+        Type::Tuple(ts) | Type::Union(ts) => ts.iter_mut().for_each(default_policy),
+        Type::Fn(f) => {
+            f.params.iter_mut().for_each(|(_, t)| default_policy(t));
+            default_policy(&mut f.ret);
+        }
+        Type::Refined { ty, .. } => default_policy(ty),
+    }
+}
+
+/// The type text of a literal: `{int}`, `{float}` and `{str}` take their type from where they
+/// go (`Cx::compatible`).
+fn lit_text(l: &Literal) -> &'static str {
+    match l {
+        Literal::Int(_) => "{int}",
+        Literal::Float(_) => "{float}",
+        Literal::Str(_) => "{str}",
+        Literal::Char(_) => "char",
+        Literal::Bool(_) => "bool",
+        Literal::Unit => "Unit",
+    }
+}
+
 fn value_text(t: &Type) -> String {
     match t {
         Type::Refined { ty, .. } => value_text(ty),
@@ -3579,6 +3638,34 @@ mod selftest {
         );
         // A reference into the destination's own arena may be stored.
         assert!(codes(&src.replace("ARENA", "a")).is_empty());
+    }
+
+    #[test]
+    fn a_value_argument_has_its_parameters_type() {
+        let got = codes(
+            "fn g(let o: i64) -> i64 {
+            ret o
+        }
+        fn h(let o: Option[i64]) -> i64 {
+            ret 0
+        }
+        fn id[T: Type](let x: T) -> T {
+            ret x
+        }
+        fn f() -> Unit {
+            let s: Str = \"s\"
+            let a: i64 = g(let s)
+            let b: i64 = h(let 2)
+            let c: i64 = id[i64](let s)
+            let d: i64 = g(let 7)
+            let e: i64 = id[i64](let 8)
+            ret ()
+        }",
+        );
+        assert_eq!(
+            got.iter().map(|d| (d.0.as_str(), d.1)).collect::<Vec<_>>(),
+            [("E201", 13), ("E201", 14), ("E201", 15)]
+        );
     }
 
     #[test]

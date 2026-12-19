@@ -399,11 +399,13 @@ impl Lower<'_, '_, '_> {
                 ("std.list.concat".to_owned(), tx.clone(), vec![e.targ()])
             }
             (Ty::Option(_), _) | (_, Ty::Option(_)) => {
-                let (t, sp) = if matches!(tx, Ty::Option(_)) {
-                    (&tx, a.span)
+                let (t, operand) = if matches!(tx, Ty::Option(_)) {
+                    (&tx, a)
                 } else {
-                    (&ty, b.span)
+                    (&ty, b)
                 };
+                // The fix wraps the whole operand: a call's span is its callee's name (#3401).
+                let sp = crate::accuracy::extent(operand, self.cx);
                 let default = match t {
                     Ty::Option(i) => match **i {
                         Ty::Int => Some("0"),
