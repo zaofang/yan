@@ -346,6 +346,20 @@ fn a_label_may_share_a_variant_name() {
 }
 
 #[test]
+fn a_guarded_choice_is_covered_by_its_unguarded_labels() {
+    // The unguarded cases name the result sum's variants by label (R634, R606).
+    let run = FETCH_RUN.replacen(
+        "        case Found(value=v, next=done):\n",
+        "        case Found(value=v, next=done) if v > 100:\n            session.close(done)\n            return \"big\"\n        case Found(value=v, next=done):\n",
+        1,
+    );
+    assert_ne!(run, FETCH_RUN);
+    let src = format!("type Fetch = session.protocol(\"{FETCH_INT}\")\n\n{run}");
+    let (_, d) = checked(&src);
+    assert!(!errors(&d).contains(&"E503"), "{d:?}");
+}
+
+#[test]
 fn a_role_never_taken_out_of_the_endpoints_is_e412() {
     let src = format!(
         "type Fetch = session.protocol(\"{FETCH_INT}\")\n\n\
