@@ -40,14 +40,9 @@ impl Lower<'_, '_, '_> {
             return;
         };
         let mut hit = None;
-        walk(body, &mut |x| {
-            if let j::ExprKind::Name(n) = &x.kind
-                && hit.is_none()
-                && self.mutable.contains(n)
-                && self.locals.contains_key(n)
-                && !ps.contains(n)
-            {
-                hit = Some((n.clone(), x.span));
+        super::subexprs::free_names(ps, body, &mut |n, x| {
+            if hit.is_none() && self.mutable.contains(n) && self.locals.contains_key(n) {
+                hit = Some((n.to_owned(), x.span));
             }
         });
         if let Some((n, sp)) = hit {

@@ -203,21 +203,11 @@ impl Lower<'_, '_, '_> {
                 // the same only when nothing it captures is reassigned.
                 if let (None, j::ExprKind::Lambda(ps, body)) = (&want, &value.kind)
                     && !self.mutable.contains(n)
+                    && !self.captures_mutable(ps, body)
                 {
-                    let mut stable = true;
-                    walk(body, &mut |e| {
-                        if let j::ExprKind::Name(m) = &e.kind
-                            && !ps.contains(m)
-                            && self.mutable.contains(m)
-                        {
-                            stable = false;
-                        }
-                    });
-                    if stable {
-                        self.pending
-                            .insert(n.clone(), (target.clone(), value.clone()));
-                        return Ok(());
-                    }
+                    self.pending
+                        .insert(n.clone(), (target.clone(), value.clone()));
+                    return Ok(());
                 }
                 let outer = self.target.replace(n.clone());
                 let r = self.rhs(value, want.as_ref());
