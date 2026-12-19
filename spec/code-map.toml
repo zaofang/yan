@@ -15,7 +15,7 @@ E008 = "crates/yan-cli/src/semver.rs"
 E009 = { unimplemented = "#825" }
 E010 = "crates/yan-cli/src/build.rs"
 E011 = { unimplemented = "#825" }
-E012 = { unimplemented = "#825" }
+E012 = "crates/yan-elab/src/std_since.rs"
 E013 = "crates/yan-cli/src/semver.rs"
 E014 = "crates/yan-cli/src/test.rs"
 E015 = "crates/yan-cli/src/test.rs"
