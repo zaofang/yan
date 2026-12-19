@@ -426,7 +426,11 @@ impl Lower<'_, '_, '_> {
                 let (path, vals) = if once {
                     ("std.sync.once.Once", Vec::new())
                 } else {
-                    let want = Ty::Fn(false, Vec::new(), Box::new(t.clone()));
+                    let want = Ty::Fn(
+                        crate::ty::FnKind::default(),
+                        Vec::new(),
+                        Box::new(t.clone()),
+                    );
                     let (f, ft) = self.atom(xs[0], Some(&want))?;
                     self.expect(&ft, &want, xs[0].span);
                     ("std.sync.lazy.Lazy", vec![sink_arg(f)])
@@ -483,7 +487,11 @@ impl Lower<'_, '_, '_> {
                     vals.push(let_arg(x));
                     tys.push(t);
                 }
-                let want = Ty::Fn(false, tys, Box::new(Ty::Param(String::new())));
+                let want = Ty::Fn(
+                    crate::ty::FnKind::default(),
+                    tys,
+                    Box::new(Ty::Param(String::new())),
+                );
                 let (r, t) = self.rhs(f, Some(&want))?;
                 let Ty::Fn(_, _, ret) = t.clone() else {
                     unreachable!("a lambda")
@@ -508,7 +516,11 @@ impl Lower<'_, '_, '_> {
                 }
                 let (target, value) = self.pending.remove(n).expect("checked");
                 // An unbound parameter as the return type: the lambda's body decides it.
-                let want = Ty::Fn(false, tys, Box::new(Ty::Param(String::new())));
+                let want = Ty::Fn(
+                    crate::ty::FnKind::default(),
+                    tys,
+                    Box::new(Ty::Param(String::new())),
+                );
                 let (r, t) = self.rhs(&value, Some(&want))?;
                 let Ty::Fn(_, _, ret) = t.clone() else {
                     unreachable!("a lambda")

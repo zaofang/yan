@@ -148,14 +148,16 @@ pub fn ty(t: &Type) -> String {
         Type::Dyn { path: p, args } => format!("dyn {}[{}]", path(p), comma(args, targ)),
         Type::Callable {
             par,
+            once,
             params,
             ret,
             fail,
             uses,
         } => {
             let mut s = format!(
-                "{}Callable[[{}], {}",
+                "{}{}Callable[[{}], {}",
                 if *par { "par " } else { "" },
+                if *once { "once " } else { "" },
                 comma(params, ty),
                 ty(ret)
             );

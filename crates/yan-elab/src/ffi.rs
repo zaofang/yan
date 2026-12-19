@@ -376,6 +376,7 @@ fn xparam(p: &j::XParam, s: &P) -> y::XParam {
             escaping: c == j::Callback::Escaping,
             ty: y::FnType {
                 par: false,
+                once: false,
                 params: ps.iter().map(|t| (y::Conv::Let, t.core())).collect(),
                 ret: Box::new(r.core()),
                 uses: None,
@@ -637,7 +638,11 @@ mod tests {
             assert!(is_c(&g, &view("View", ok.clone())), "{ok}");
             assert!(is_c(&g, &view("MutView", ok.clone())), "{ok}");
         }
-        let callback = Ty::Fn(false, vec![Ty::Int], Box::new(Ty::Int));
+        let callback = Ty::Fn(
+            crate::ty::FnKind::default(),
+            vec![Ty::Int],
+            Box::new(Ty::Int),
+        );
         let nested = view("View", Ty::Fixed("u8"));
         for bad in [
             Ty::Str,

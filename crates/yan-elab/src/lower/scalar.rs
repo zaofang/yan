@@ -65,6 +65,7 @@ impl Lower<'_, '_, '_> {
                 };
                 j::Type::Callable {
                     par: false,
+                    once: false,
                     params: ps
                         .iter()
                         .map(|p| self.type_expr(p))

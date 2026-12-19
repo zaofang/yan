@@ -721,6 +721,7 @@ impl Globals {
             }
             j::Type::Callable {
                 par,
+                once,
                 params,
                 ret,
                 fail,
@@ -733,7 +734,11 @@ impl Globals {
                 for p in params {
                     ps.push(self.ty(p, cx, span)?);
                 }
-                Ty::Fn(*par, ps, Box::new(self.ty(ret, cx, span)?))
+                let kind = ty::FnKind {
+                    par: *par,
+                    once: *once,
+                };
+                Ty::Fn(kind, ps, Box::new(self.ty(ret, cx, span)?))
             }
             j::Type::Named { path, .. } if cx.ffi && ffi::c_scalar(&path.join(".")).is_some() => {
                 ffi::c_scalar(&path[0]).expect("checked")

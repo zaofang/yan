@@ -840,14 +840,16 @@ pub fn type_(t: &Type) -> String {
         TypeKind::Union(ts) => ts.iter().map(type_).collect::<Vec<_>>().join(" | "),
         TypeKind::Fn {
             par,
+            once,
             params,
             ret,
             fail,
             uses,
         } => {
             let mut s = format!(
-                "{}({}) -> {}",
+                "{}{}({}) -> {}",
                 if *par { "par " } else { "" },
+                if *once { "once " } else { "" },
                 comma(params, type_),
                 fn_operand(ret, fail.is_some() || uses.is_some())
             );

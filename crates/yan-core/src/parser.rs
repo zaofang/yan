@@ -1003,7 +1003,23 @@ impl Parser<'_> {
             self.bump();
             return Ok(Type::Fn(self.fn_type()?));
         }
-        if self.is_kw("par") && matches!(self.peek_at(1), Tok::Name(n) if n == "Fn") {
+        // `par`, `once` or `par once` before `Fn` (R436, R815).
+        let par = self.is_kw("par")
+            && matches!(self.peek_at(1), Tok::Name(n) if n == "Fn" || n == "once");
+        let at = usize::from(par);
+        if matches!(self.peek_at(at), Tok::Name(n) if n == "once")
+            && matches!(self.peek_at(at + 1), Tok::Name(n) if n == "Fn")
+        {
+            for _ in 0..at + 2 {
+                self.bump();
+            }
+            return Ok(Type::Fn(FnType {
+                par,
+                once: true,
+                ..self.fn_type()?
+            }));
+        }
+        if par {
             self.bump();
             self.bump();
             return Ok(Type::Fn(FnType {
@@ -1056,6 +1072,7 @@ impl Parser<'_> {
         };
         Ok(FnType {
             par: false,
+            once: false,
             params,
             ret,
             uses,

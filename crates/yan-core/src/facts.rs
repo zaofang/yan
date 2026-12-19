@@ -764,6 +764,7 @@ mod selftest {
         };
         let arg = Type::Fn(FnType {
             par: false,
+            once: false,
             params: vec![(Conv::Let, named("u8", vec![])); 16],
             ret: Box::new(named("Unit", vec![])),
             uses: None,

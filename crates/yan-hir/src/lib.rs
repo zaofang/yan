@@ -339,6 +339,8 @@ pub enum Type {
     },
     Callable {
         par: bool,
+        /// `once Callable[..]`: a call consumes the value (R815).
+        once: bool,
         params: Vec<Type>,
         ret: Box<Type>,
         fail: Vec<Type>,

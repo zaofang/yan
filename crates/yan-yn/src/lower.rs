@@ -869,12 +869,14 @@ impl Lower<'_> {
             TypeKind::Option(t) => named(&["Option"], vec![h::TArg::Type(self.ty(t)?)]),
             TypeKind::Fn {
                 par,
+                once,
                 params,
                 ret,
                 fail,
                 uses,
             } => h::Type::Callable {
                 par: *par,
+                once: *once,
                 params: params.iter().map(|t| self.ty(t)).collect::<R<_>>()?,
                 ret: Box::new(self.ty(ret)?),
                 fail: match fail {

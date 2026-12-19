@@ -16,7 +16,12 @@ impl Lower<'_, '_, '_> {
         };
         let (par, ps, ret) = match want {
             Some(Ty::Fn(par, ps, ret)) if ps.len() == names.len() && !ps.iter().any(has_param) => {
-                (*par, ps.clone(), (!has_param(ret)).then(|| (**ret).clone()))
+                // A lambda is never `once` unless marked (R816): a plain one fits a `once` slot.
+                let par = crate::ty::FnKind {
+                    once: false,
+                    ..*par
+                };
+                (par, ps.clone(), (!has_param(ret)).then(|| (**ret).clone()))
             }
             _ => return unsupported(yan_diag::message("E017.lambda_without_known", &[])),
         };

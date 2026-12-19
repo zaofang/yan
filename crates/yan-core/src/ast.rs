@@ -336,6 +336,8 @@ pub enum Type {
 pub struct FnType {
     /// `par Fn(..)`: a closure of this type may run in several tasks at once (R436).
     pub par: bool,
+    /// `once Fn(..)`: a call consumes the value, as if it were passed `sink` (R815).
+    pub once: bool,
     pub params: Vec<(Conv, Type)>,
     pub ret: Box<Type>,
     pub uses: Option<CapSet>,

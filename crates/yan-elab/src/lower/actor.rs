@@ -566,7 +566,11 @@ impl Lower<'_, '_, '_> {
         // actor, so the call's `ActorError` cannot occur; a stopped actor drops it (R813).
         let none = j::Fallback::Bind(self.fresh("e"), ex(j::ExprKind::Lit(j::Lit::None)));
         let body = ex(j::ExprKind::Fallback(Box::new(msg), Box::new(none)));
-        let want = Ty::Fn(false, vec![at_ty.clone()], Box::new(Ty::Unit));
+        let want = Ty::Fn(
+            crate::ty::FnKind::default(),
+            vec![at_ty.clone()],
+            Box::new(Ty::Unit),
+        );
         let was = self.sent_through.replace(hn);
         let clo = self.lambda(&[pn], &body, Some(&want));
         self.sent_through = was;
@@ -694,7 +698,11 @@ impl Lower<'_, '_, '_> {
             paren: false,
         };
         let state = sig.ret.clone();
-        let starts = Ty::Fn(false, Vec::new(), Box::new(state.clone()));
+        let starts = Ty::Fn(
+            crate::ty::FnKind::default(),
+            Vec::new(),
+            Box::new(state.clone()),
+        );
         let (clo, ct) = self.lambda(&[], &body, Some(&starts))?;
         let clo = self.tmp(&ct, clo, at);
         let cap = self.capacity(cap, at)?;

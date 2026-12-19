@@ -624,6 +624,7 @@ mod tests {
         use super::*;
         let f = Type::Fn(yan_core::ast::FnType {
             par: false,
+            once: false,
             uses: None,
             params: Vec::new(),
             ret: Box::new(param("Unit")),

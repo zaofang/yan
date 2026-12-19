@@ -244,6 +244,7 @@ fn ty(t: &j::Type, r: &mut Refs) {
         }
         j::Type::Callable {
             par: _,
+            once: _,
             params,
             ret,
             fail,

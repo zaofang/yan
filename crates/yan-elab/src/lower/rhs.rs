@@ -147,7 +147,7 @@ impl Lower<'_, '_, '_> {
                         paren: false,
                     };
                     let ty = Ty::Fn(
-                        false,
+                        crate::ty::FnKind::default(),
                         sig.params.iter().map(|p| p.ty.clone()).collect(),
                         Box::new(sig.ret.clone()),
                     );

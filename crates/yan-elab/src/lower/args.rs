@@ -691,7 +691,7 @@ impl Lower<'_, '_, '_> {
             ))),
             Box::new(j::Fallback::Value(d)),
         ));
-        let want = Ty::Fn(false, ps, elem.clone());
+        let want = Ty::Fn(crate::ty::FnKind::default(), ps, elem.clone());
         let (f, ft) = self.lambda(&names, &body, Some(&want))?;
         // A named local, not a temporary: the call takes it by name.
         let w = self.fresh(&format!("{m}_default_"));
