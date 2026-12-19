@@ -19,7 +19,7 @@ pub use printer::{
 /// from its syntax tree (R995). The file's leading comment lines are the header, which the
 /// printer keeps on its own.
 pub fn print_source(m: &ast::Module, src: &str) -> String {
-    let header = src.lines().take_while(|l| l.starts_with('#')).count() as u32;
+    let header = parser::header(src).count() as u32;
     let comments = yan_cst::Comments::new(&syntax(src).syntax(), header);
     printer::print_with(m, comments)
 }
@@ -374,6 +374,16 @@ def opt(x: int | None, f: Callable[[int], int, fail(E), uses(io)]) -> int | None
         let (m, d) = parse("t.yag", src, false);
         assert!(d.is_empty(), "{d:?}");
         print_source(&m.expect("parses"), src)
+    }
+
+    #[test]
+    fn a_doc_on_the_first_line_stays_on_its_item() {
+        for src in [
+            "#: A limit.\nlimit: int = 3\n",
+            "# Header.\n\n#: A limit.\nlimit: int = 3\n",
+        ] {
+            assert_eq!(reprint(src), src);
+        }
     }
 
     #[test]

@@ -96,6 +96,13 @@ struct Parser {
     tops: Vec<(usize, usize)>,
 }
 
+/// The file's leading comment lines, which the printer keeps on their own (R376). A `#:` doc
+/// line documents the item below it (R1313), so it ends the header.
+pub(crate) fn header(src: &str) -> impl Iterator<Item = &str> {
+    src.lines()
+        .take_while(|l| l.starts_with('#') && !l.starts_with("#:"))
+}
+
 /// Parse a `.yag` file. The module is `None` only when the lexer stopped early.
 pub fn parse(src: &str, strict: bool) -> (Option<Module>, Vec<Issue>) {
     let (m, issues, _) = parse_with_syntax(src, strict);
@@ -150,11 +157,7 @@ fn read(src: &str, strict: bool, deadline: Option<Instant>) -> Read {
             let notes = crate::nested::lift(&mut p.toks);
             p.issues.extend(notes);
         }
-        let header = src
-            .lines()
-            .take_while(|l| l.starts_with('#'))
-            .map(str::to_owned)
-            .collect();
+        let header = header(src).map(str::to_owned).collect();
         p.module(header)
     });
     let cst = syntax(src, &p.toks, &lexed.comments, &p.nodes);
