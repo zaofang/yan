@@ -4,6 +4,7 @@
 //! a std result or a generic instance, is unknown and never produces a mismatch.
 
 mod attrs;
+mod cover;
 mod ex_panics;
 mod failing_escape;
 mod flags;
@@ -3460,49 +3461,21 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
     }
 
-    /// E503: a match on a sum names every variant or has a catch-all arm.
+    /// E503: a match on a sum leaves no variant unmatched, payloads included (R606).
     fn exhaustive(&mut self, scrutinee: &Atom, arms: &[(Pat, Block)], at: Span) {
         let Atom::Name(n, _) = scrutinee else { return };
-        let Some(sum) = self.env.get(n).and_then(|b| b.ty.as_ref()).and_then(base) else {
+        let Some(ty) = self.env.get(n).and_then(|b| b.ty.clone()) else {
             return;
         };
-        let Some(variants) = self.g.sums.get(sum) else {
+        let Some(sum) = base(&ty).filter(|s| self.g.sums.contains_key(*s)) else {
             return;
         };
-        let mut covered = HashSet::new();
-        fn cover<'p>(p: &'p Pat, variants: &[String], covered: &mut HashSet<&'p str>) -> bool {
-            match p {
-                Pat::Wild => true,
-                Pat::Bind(n) if !variants.contains(n) => true,
-                Pat::Bind(n) => {
-                    covered.insert(n);
-                    false
-                }
-                Pat::Ctor { path, .. } => {
-                    if let Some(v) = path.last() {
-                        covered.insert(v);
-                    }
-                    false
-                }
-                // Every alternative is visited, so each one marks its variant.
-                Pat::Or(ps) => ps
-                    .iter()
-                    .map(|p| cover(p, variants, covered))
-                    .collect::<Vec<_>>()
-                    .contains(&true),
-                _ => false,
-            }
-        }
-        let mut catch_all = false;
-        for (p, _) in arms {
-            catch_all |= cover(p, variants, &mut covered);
-        }
-        let missing: Vec<&str> = variants
-            .iter()
-            .map(String::as_str)
-            .filter(|v| !covered.contains(v))
-            .collect();
-        if !catch_all && !missing.is_empty() {
+        let Some(ctors) = self.ctor_space(&ty) else {
+            return;
+        };
+        let pats: Vec<&Pat> = arms.iter().map(|(p, _)| p).collect();
+        let missing = cover::unmatched(&ctors, &pats, &|t| self.ctor_space(t));
+        if !missing.is_empty() {
             self.err(
                 "E503",
                 at,
@@ -3511,6 +3484,58 @@ impl<'g, 'm> Cx<'g, 'm> {
                     &[("sum", sum), ("missing", &missing.join(", ").to_string())],
                 ),
             );
+        }
+    }
+
+    /// A type's constructors with their fields' types, for match coverage: a sum's variants,
+    /// a record or tuple as one constructor, `bool` as `false` and `true`. `None` for a type
+    /// whose values are no finite set of constructors.
+    fn ctor_space(&self, t: &Type) -> Option<Vec<cover::Ctor>> {
+        let fields = |fs: &[Field], ps: &[TParam], args: &[TArg]| -> Vec<(Name, Type)> {
+            (fs.iter())
+                .map(|f| (f.name.clone(), subst::apply(&f.ty, ps, args)))
+                .collect()
+        };
+        match t {
+            Type::Refined { ty, .. } => self.ctor_space(ty),
+            Type::Tuple(ts) => Some(vec![cover::Ctor {
+                name: String::new(),
+                fields: (ts.iter().enumerate())
+                    .map(|(i, t)| (i.to_string(), t.clone()))
+                    .collect(),
+            }]),
+            Type::Named(n) => {
+                let key = n.path.join(".");
+                if key == "bool" {
+                    return Some(
+                        ["false", "true"]
+                            .map(|b| cover::Ctor {
+                                name: b.to_owned(),
+                                fields: Vec::new(),
+                            })
+                            .into(),
+                    );
+                }
+                if let Some(r) = self.g.records.get(&key) {
+                    return Some(vec![cover::Ctor {
+                        name: key,
+                        fields: fields(&r.fields, &r.tparams, &n.args),
+                    }]);
+                }
+                let d = (self.g.sum_defs.get(&key))
+                    .or_else(|| base(t).and_then(|b| self.g.sum_defs.get(b)))?;
+                Some(
+                    (d.variants.iter())
+                        .map(|v| cover::Ctor {
+                            name: v.name.clone(),
+                            fields: (v.fields.as_deref())
+                                .map(|fs| fields(fs, &d.tparams, &n.args))
+                                .unwrap_or_default(),
+                        })
+                        .collect(),
+                )
+            }
+            _ => None,
         }
     }
 }
@@ -3700,6 +3725,52 @@ mod selftest {
         assert_eq!(
             got.iter().map(|d| d.0.as_str()).collect::<Vec<_>>(),
             ["E201", "E201"]
+        );
+    }
+
+    #[test]
+    fn a_match_covers_a_variant_only_when_its_payload_patterns_do() {
+        // R606, #3947: `A { x: 1 }` leaves `A { x: 2 }` unmatched.
+        let m = |arms: &str| {
+            let got = codes(&format!(
+                "sum S {{ A {{ x: i64 }}, B }}
+                fn f(let s: S) -> i64 {{
+                    jp k(let a: i64) {{ ret a }}
+                    match s {{
+                        {arms}
+                    }}
+                }}"
+            ));
+            got.into_iter().map(|d| d.0).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            m("A { x: 1 } => { jump k(0) }\n B => { jump k(1) }"),
+            ["E503"]
+        );
+        assert!(m("A { x: n } => { jump k(n) }\n B => { jump k(1) }").is_empty());
+        assert!(
+            m("A { x: 1 } => { jump k(0) }\n A { x: n } => { jump k(n) }\n B => { jump k(1) }")
+                .is_empty()
+        );
+        assert!(m("A { x: 1 } => { jump k(0) }\n _ => { jump k(1) }").is_empty());
+        let t = |arms: &str| {
+            let got = codes(&format!(
+                "sum P {{ Yes {{ v: i64 }}, No }}
+                sum T {{ C {{ p: P }}, D }}
+                fn f(let t: T) -> i64 {{
+                    jp k(let a: i64) {{ ret a }}
+                    match t {{
+                        {arms}
+                    }}
+                }}"
+            ));
+            got.into_iter().map(|d| d.0).collect::<Vec<_>>()
+        };
+        // Two arms that split a nested sum cover it together.
+        assert!(t("C { p: Yes { v: v } } => { jump k(v) }\n C { p: No } => { jump k(0) }\n D => { jump k(1) }").is_empty());
+        assert_eq!(
+            t("C { p: No } => { jump k(0) }\n D => { jump k(1) }"),
+            ["E503"]
         );
     }
 

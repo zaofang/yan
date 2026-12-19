@@ -1475,6 +1475,17 @@ pub def f(n: int) -> int:
     assert_eq!(codes(partial), ["E503"]);
 }
 
+/// Error codes from elaboration and Yan Core, where match coverage is checked (R606).
+fn covered(src: &str) -> Vec<String> {
+    let (m, d) = lower(src);
+    let checked = yan_check::check_after("t.yag", src, &m, false, &d);
+    d.into_iter()
+        .chain(checked)
+        .filter(|d| d.severity == yan_diag::Severity::Error)
+        .map(|d| d.code)
+        .collect()
+}
+
 #[test]
 fn a_guarded_case_on_a_sum_covers_nothing() {
     // R606: `case A if c` may not match, so `A` is still to be handled (#3413).
@@ -1484,15 +1495,15 @@ fn a_guarded_case_on_a_sum_covers_nothing() {
         )
     };
     assert_eq!(
-        codes(&src("        case B():\n            return 1\n")),
+        covered(&src("        case B():\n            return 1\n")),
         ["E503"]
     );
     let ok = "        case A():\n            return 1\n        case B():\n            return 2\n";
-    assert_eq!(codes(&src(ok)), Vec::<String>::new());
+    assert_eq!(covered(&src(ok)), Vec::<String>::new());
     let wild = "        case other:\n            return 1\n";
-    assert_eq!(codes(&src(wild)), Vec::<String>::new());
+    assert_eq!(covered(&src(wild)), Vec::<String>::new());
     let aliased = "        case other as whole:\n            return 1\n";
-    assert_eq!(codes(&src(aliased)), Vec::<String>::new());
+    assert_eq!(covered(&src(aliased)), Vec::<String>::new());
     // A generic sum is checked as its instance.
     let generic = |last: &str| {
         format!(
@@ -1500,12 +1511,16 @@ fn a_guarded_case_on_a_sum_covers_nothing() {
         )
     };
     assert_eq!(
-        codes(&generic("        case N():\n            return 1\n")),
+        covered(&generic("        case N():\n            return 1\n")),
         ["E503"]
     );
     let both =
         "        case J(value=v):\n            return 0\n        case N():\n            return 1\n";
-    assert_eq!(codes(&generic(both)), Vec::<String>::new());
+    assert_eq!(covered(&generic(both)), Vec::<String>::new());
+    // A payload pattern covers only its values (#3947).
+    let one =
+        "        case J(value=1):\n            return 0\n        case N():\n            return 1\n";
+    assert_eq!(covered(&generic(one)), ["E503"]);
 }
 
 #[test]
