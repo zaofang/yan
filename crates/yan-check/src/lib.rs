@@ -2679,6 +2679,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 }
                 let mark = self.flow.move_mark();
                 let body = self.flow.enter_body();
+                let entry = self.flow.cur;
                 let failing = self.failing_enter_body();
                 for p in &c.params {
                     self.bind_param(p, at);
@@ -2690,7 +2691,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 (self.env, self.par, self.is_gen, self.ret) = saved;
                 // E327 (R816): a body that consumes a capture on some path runs at most once, and
                 // a literal says so with `once`; it is never inferred.
-                let consumed = (self.flow.moved_since(mark).iter()).find_map(|(b, sp)| {
+                let consumed = (self.flow.moved_since(mark, entry).iter()).find_map(|(b, sp)| {
                     captured
                         .iter()
                         .find(|(id, _)| id == b)
@@ -3776,6 +3777,16 @@ fn caller(cap io: Rand) -> Unit {
             .replace("give(sink s", "give(let s")
             .replace("[sink s]", "[let s]");
         assert_eq!(codes(&copied), [("E327".into(), 3, 26)]);
+        // a move the body cannot reach consumes nothing
+        let unreached = plain.replace(
+            "        ret s\n",
+            "        let t: Str = \"t\"\n        ret t\n        ret s\n",
+        );
+        assert!(
+            !codes(&unreached).iter().any(|(c, ..)| c == "E327"),
+            "{:?}",
+            codes(&unreached)
+        );
         // reading a capture consumes nothing
         let reads = "fn keep(let s: Str) -> i64 {\n    let f: Fn() -> i64 = fn [let s]() -> i64 {\n\
                      \x20       let v: StrView = std.text.view(let s)\n\
