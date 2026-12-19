@@ -214,6 +214,8 @@ def listSig (op : String) (t : Ty) : Option (List Ty × Ty) :=
   else if op == "mv_set" then some ([.named "List" [t], .named "std.MutView" [t], tyName "i64", t], .named "List" [t])
   else if op == "mv_view" then some ([.named "List" [t], .named "std.MutView" [t]], .named "std.View" [t])
   else if op == "v_exact" then some ([.named "std.View" [t], tyName "i64", tyName "i64"], .named "std.View" [t])
+  else if op == "v_bisl" then some ([.named "std.View" [t], tyName "i64"], tyName "i64")
+  else if op == "v_bisr" then some ([.named "std.View" [t], tyName "i64"], tyName "i64")
   else none
 
 /-- Argument and result types of an intrinsic. It follows `intrinsic` case by case;

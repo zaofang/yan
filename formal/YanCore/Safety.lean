@@ -955,7 +955,23 @@ theorem listFn_ok (h : listSig op t = some (ts, r)) (hv : VTys S vs ts) :
     obtain ⟨a, rfl⟩ := vty_int hv2 (by decide)
     obtain ⟨b, rfl⟩ := vty_int hv3 (by decide)
     exact ⟨_, rfl, intrOk_ite intrOk_panic (intrOk_pure (.view (ety_take (ety_drop hxs))))⟩
-  simp only [h15, if_false, Bool.false_eq_true] at h
+  simp only [h15, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h16 : (op == "v_bisl") = true
+  · simp only [h16, if_true, Option.some.injEq, Prod.mk.injEq] at h ⊢
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨v1, v2, rfl, hv1, hv2⟩ := vtys_two hv
+    obtain ⟨xs, rfl, _⟩ := vty_view hv1
+    obtain ⟨a, rfl⟩ := vty_int hv2 (by decide)
+    exact ⟨_, rfl, intrOk_pure (.int (by decide))⟩
+  simp only [h16, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h17 : (op == "v_bisr") = true
+  · simp only [h17, if_true, Option.some.injEq, Prod.mk.injEq] at h ⊢
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨v1, v2, rfl, hv1, hv2⟩ := vtys_two hv
+    obtain ⟨xs, rfl, _⟩ := vty_view hv1
+    obtain ⟨a, rfl⟩ := vty_int hv2 (by decide)
+    exact ⟨_, rfl, intrOk_pure (.int (by decide))⟩
+  simp only [h17, if_false, Bool.false_eq_true] at h
   cases h
 
 theorem listFn_none (h : listSig op t = none) : listFn op vs = none := by
@@ -1006,6 +1022,12 @@ theorem listFn_none (h : listSig op t = none) : listFn op vs = none := by
   by_cases h15 : (op == "v_exact") = true
   · simp only [h15, if_true] at h; cases h
   simp only [h15, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h16 : (op == "v_bisl") = true
+  · simp only [h16, if_true] at h; cases h
+  simp only [h16, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h17 : (op == "v_bisr") = true
+  · simp only [h17, if_true] at h; cases h
+  simp only [h17, if_false, Bool.false_eq_true] at h ⊢
   try rfl
 
 theorem intrinsic_ok (h : intrinsicSig name = some (ts, r)) (hv : VTys S vs ts) :

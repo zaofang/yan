@@ -233,10 +233,31 @@ def clampRange (n : Int) (a b : Option Int) : Int × Int :=
 which the reader names at each use (`Parse.lean`). -/
 def mutViewOf (lo len : Int) : Value := .data "std.MutView" [("lo", .int lo), ("len", .int len)]
 
+/-- The binary search `yan` runs for `bisect_left` (`right` false) and `bisect_right`
+(`keyed.rs`): halve `[lo, hi)` at `mid`, going right when the item at `mid` is below `x` (`right`:
+at or below). Each step narrows the range, so `fuel` of the list's length is enough. -/
+def bisectGo (xs : List Int) (x : Int) (right : Bool) : Nat → Nat → Nat → Nat
+  | 0, lo, _ => lo
+  | fuel + 1, lo, hi =>
+    if lo < hi then
+      let mid := (lo + hi) / 2
+      let y := xs.getD mid 0
+      if y < x || (right && y == x) then bisectGo xs x right fuel (mid + 1) hi
+      else bisectGo xs x right fuel lo mid
+    else lo
+
+/-- `bisect_left` or `bisect_right` of `x` in the items of a view of `i64`s: on a sorted view the
+first index whose item is not below `x` (`right`: above `x`), and on any view what `yan`'s search
+gives. The reader passes only views of `i64`; an item of another kind reads as 0. -/
+def bisect (xs : List Value) (x : Int) (right : Bool) : Int :=
+  let ys := xs.map fun | .int i => i | _ => 0
+  bisectGo ys x right ys.length 0 ys.length
+
 /-- A std function on lists, applied: `new`, `append` (the list with one more item), `at` (an
 item; `bounds` panics outside the list) and `len`. A shared view of a list, `View[T]`, is a copy of
-its items: `view`, `v_len`, `v_at`, `v_slice` and `v_exact` (`slice_exact`, which panics with
-`bounds` unless `0 <= a <= b <= len`, R499). A unique view, `MutView[T]`, is the range it covers
+its items: `view`, `v_len`, `v_at`, `v_slice`, `v_exact` (`slice_exact`, which panics with
+`bounds` unless `0 <= a <= b <= len`, R499), `v_bisl` and `v_bisr` (`bisect_left` and
+`bisect_right` of an `i64` with no key, `bisect`). A unique view, `MutView[T]`, is the range it covers
 (`mutViewOf`), and its source comes as an argument: `mut_view`, `mv_len`, `mv_slice`, `mv_at`,
 `mv_set` (the source with the item set) and `mv_view` (a shared view of its items). -/
 def listFn (op : String) (args : List Value) : Option (M Value) :=
@@ -324,6 +345,14 @@ def listFn (op : String) (args : List Value) : Option (M Value) :=
         if a < 0 || b < a || xs.length < b then panic "bounds" else
         pure (.list ((xs.drop a.toNat).take (b - a).toNat))
       | _ => unsupported "std.slices.slice_exact arguments")
+  else if op == "v_bisl" then
+    some (match args with
+      | [.list xs, .int x] => pure (.int (bisect xs x false))
+      | _ => unsupported "std.slices.bisect_left arguments")
+  else if op == "v_bisr" then
+    some (match args with
+      | [.list xs, .int x] => pure (.int (bisect xs x true))
+      | _ => unsupported "std.slices.bisect_right arguments")
   else none
 
 def intrinsic (name : String) (args : List Value) : Option (M Value) :=

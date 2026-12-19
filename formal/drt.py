@@ -2898,6 +2898,123 @@ say(cap io, let n)
 let k: i64 = w[0]
 say(cap io, let k)""",
     ),
+    # `bisect_left` and `bisect_right` over a view of `i64` with no key (#3868 item 4): the index
+    # each prints is the name at that index in `ns`. The last view is unsorted, where both sides
+    # must still give the index `yan`'s binary search gives.
+    (
+        "view_bisect",
+        False,
+        """var xs: List[i64] = std.list.new[i64]()
+std.list.append[i64](inout xs, sink 1)
+std.list.append[i64](inout xs, sink 3)
+std.list.append[i64](inout xs, sink 3)
+std.list.append[i64](inout xs, sink 7)
+var ns: List[Str] = std.list.new[Str]()
+std.list.append[Str](inout ns, sink "0")
+std.list.append[Str](inout ns, sink "1")
+std.list.append[Str](inout ns, sink "2")
+std.list.append[Str](inout ns, sink "3")
+std.list.append[Str](inout ns, sink "4")
+let v: View[i64] = std.list.view[i64](let xs)
+let k: i64 = std.slices.bisect_left[i64, i64](let v, let 3, let None)
+let ks: Str = copy ns[k]
+let kv: StrView = std.text.view(let ks)
+show(cap io, let kv)
+let r: i64 = std.slices.bisect_right[i64, i64](let v, let 3, let None)
+let rs: Str = copy ns[r]
+let rv: StrView = std.text.view(let rs)
+show(cap io, let rv)""",
+    ),
+    (
+        "view_bisect_below",
+        False,
+        """var xs: List[i64] = std.list.new[i64]()
+std.list.append[i64](inout xs, sink 2)
+std.list.append[i64](inout xs, sink 4)
+std.list.append[i64](inout xs, sink 4)
+std.list.append[i64](inout xs, sink 8)
+var ns: List[Str] = std.list.new[Str]()
+std.list.append[Str](inout ns, sink "0")
+std.list.append[Str](inout ns, sink "1")
+std.list.append[Str](inout ns, sink "2")
+std.list.append[Str](inout ns, sink "3")
+std.list.append[Str](inout ns, sink "4")
+let v: View[i64] = std.list.view[i64](let xs)
+let k: i64 = std.slices.bisect_left[i64, i64](let v, let 1, let None)
+let ks: Str = copy ns[k]
+let kv: StrView = std.text.view(let ks)
+show(cap io, let kv)
+let r: i64 = std.slices.bisect_right[i64, i64](let v, let 1, let None)
+let rs: Str = copy ns[r]
+let rv: StrView = std.text.view(let rs)
+show(cap io, let rv)""",
+    ),
+    (
+        "view_bisect_above",
+        False,
+        """var xs: List[i64] = std.list.new[i64]()
+std.list.append[i64](inout xs, sink 2)
+std.list.append[i64](inout xs, sink 4)
+std.list.append[i64](inout xs, sink 4)
+std.list.append[i64](inout xs, sink 8)
+var ns: List[Str] = std.list.new[Str]()
+std.list.append[Str](inout ns, sink "0")
+std.list.append[Str](inout ns, sink "1")
+std.list.append[Str](inout ns, sink "2")
+std.list.append[Str](inout ns, sink "3")
+std.list.append[Str](inout ns, sink "4")
+let v: View[i64] = std.list.view[i64](let xs)
+let k: i64 = std.slices.bisect_left[i64, i64](let v, let 9, let None)
+let ks: Str = copy ns[k]
+let kv: StrView = std.text.view(let ks)
+show(cap io, let kv)
+let r: i64 = std.slices.bisect_right[i64, i64](let v, let 9, let None)
+let rs: Str = copy ns[r]
+let rv: StrView = std.text.view(let rs)
+show(cap io, let rv)""",
+    ),
+    (
+        "view_bisect_empty",
+        False,
+        """var xs: List[i64] = std.list.new[i64]()
+var ns: List[Str] = std.list.new[Str]()
+std.list.append[Str](inout ns, sink "0")
+let v: View[i64] = std.list.view[i64](let xs)
+let k: i64 = std.slices.bisect_left[i64, i64](let v, let 5, let None)
+let ks: Str = copy ns[k]
+let kv: StrView = std.text.view(let ks)
+show(cap io, let kv)
+let r: i64 = std.slices.bisect_right[i64, i64](let v, let 5, let None)
+let rs: Str = copy ns[r]
+let rv: StrView = std.text.view(let rs)
+show(cap io, let rv)""",
+    ),
+    (
+        "view_bisect_unsorted",
+        False,
+        """var xs: List[i64] = std.list.new[i64]()
+std.list.append[i64](inout xs, sink 5)
+std.list.append[i64](inout xs, sink 1)
+std.list.append[i64](inout xs, sink 4)
+std.list.append[i64](inout xs, sink 2)
+std.list.append[i64](inout xs, sink 3)
+var ns: List[Str] = std.list.new[Str]()
+std.list.append[Str](inout ns, sink "0")
+std.list.append[Str](inout ns, sink "1")
+std.list.append[Str](inout ns, sink "2")
+std.list.append[Str](inout ns, sink "3")
+std.list.append[Str](inout ns, sink "4")
+std.list.append[Str](inout ns, sink "5")
+let v: View[i64] = std.list.view[i64](let xs)
+let k: i64 = std.slices.bisect_left[i64, i64](let v, let 3, let None)
+let ks: Str = copy ns[k]
+let kv: StrView = std.text.view(let ks)
+show(cap io, let kv)
+let r: i64 = std.slices.bisect_right[i64, i64](let v, let 3, let None)
+let rs: Str = copy ns[r]
+let rv: StrView = std.text.view(let rs)
+show(cap io, let rv)""",
+    ),
 ]
 
 # Programs both checkers reject, neither by E402: each (name, body of `main`) reads a name out of
