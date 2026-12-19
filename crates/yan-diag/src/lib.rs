@@ -149,6 +149,20 @@ impl Diagnostic {
         self
     }
 
+    /// Add a nested note (R290): `notes` keeps its text too, so a reader of the record's notes
+    /// sees it.
+    pub fn push_child(&mut self, child: Child) {
+        self.notes.push(child.text.clone());
+        self.children.push(child);
+    }
+
+    /// The notes that are not the text of a child, which renders on its own.
+    fn own_notes(&self) -> impl Iterator<Item = &String> {
+        self.notes
+            .iter()
+            .filter(|n| !self.children.iter().any(|c| c.text == **n))
+    }
+
     pub fn with_label(mut self, span: Span, text: impl Into<String>) -> Self {
         self.labels.push(Label::new(span, text));
         self
@@ -208,7 +222,7 @@ impl Diagnostic {
 
     /// `[#n ] code path:line:col[ item:][ `quote`] message { | note } { | kind: old -> new }`
     /// (R294, R650). A label renders as the note `text at line:col`, or `text at path:line:col`
-    /// when it is in another file.
+    /// when it is in another file. A child, such as a habit (R662), is left out (R290).
     pub fn render_line(&self, id: Option<usize>) -> String {
         let mut out = String::new();
         if let Some(n) = id {
@@ -229,14 +243,11 @@ impl Diagnostic {
         for l in &self.labels {
             out.push_str(&format!(" | {} at {}", l.text, l.place()));
         }
-        for note in &self.notes {
+        for note in self.own_notes() {
             out.push_str(" | ");
             out.push_str(note);
         }
         out.push_str(&self.fix_text());
-        for c in &self.children {
-            out.push_str(&format!(" | note: {}", c.text));
-        }
         terminal_text(&out).into_owned()
     }
 
@@ -478,7 +489,7 @@ impl Diagnostic {
                 None => out += &format!("{pad} | {}\n", terminal_text(&l.text)),
             }
         }
-        for note in &self.notes {
+        for note in self.own_notes() {
             out += &format!("{pad} = note: {}\n", terminal_text(note));
         }
         for fix in &self.fixes {
