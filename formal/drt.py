@@ -4152,7 +4152,27 @@ def probe(d: Path, name: str, body: str, fns: str = "") -> Path:
     return f
 
 
-# Borrow probes with functions of their own, each a call through a `Fn` parameter: it may store
+VIEW_FNS = """\
+fn first(let v: View[i64]) -> i64 {
+    let u: i64 = v[0]
+    ret u
+}
+
+fn grow_read(let v: View[i64], inout ys: List[i64]) -> i64 {
+    std.list.append[i64](inout ys, sink 2)
+    let u: i64 = v[0]
+    ret u
+}
+
+fn rest(let v: View[i64]) -> View[i64] from v {
+    let lo: Option[i64] = Some { value: 1 }
+    let hi: Option[i64] = None
+    let w: View[i64] = std.slices.slice_clamped[i64](let v, let lo, let hi)
+    ret w
+}
+"""
+
+# Borrow probes with functions of their own: calls through a `Fn` parameter, each of which may store
 # any `let` argument's borrow in an `inout` argument that may hold a view (`Rhs.inoutCarry`, #3134).
 BORROW_WITH_FNS = [
     # A `let` parameter of a closure type may be named in `from`: a call through it borrows it
@@ -4288,6 +4308,68 @@ fn relay_after(let f: Fn(inout StrView, let StrView) -> Unit, cap io: Io) -> Uni
     ret ()
 }
 relay_after(let g, cap io)""",
+    ),
+    # A `View[i64]` passed `let` to a function of the module, and one returned `from` such a
+    # parameter (#3868 item 1): a use of the view at the call, and the result borrows what the
+    # argument does. Both checkers reject a write of the source while the view or the result is in
+    # use, also by an `inout` argument of the same call.
+    (
+        "view_param_let",
+        False,
+        VIEW_FNS,
+        """var xs: List[i64] = std.list.new[i64]()
+std.list.append[i64](inout xs, sink 7)
+let v: View[i64] = std.list.view[i64](let xs)
+let n: i64 = first(let v)
+std.list.append[i64](inout xs, sink 1)
+say(cap io, let n)""",
+    ),
+    (
+        "view_param_source_written",
+        True,
+        VIEW_FNS,
+        """var xs: List[i64] = std.list.new[i64]()
+std.list.append[i64](inout xs, sink 7)
+let v: View[i64] = std.list.view[i64](let xs)
+std.list.append[i64](inout xs, sink 1)
+let n: i64 = first(let v)
+say(cap io, let n)""",
+    ),
+    (
+        "view_param_source_inout",
+        True,
+        VIEW_FNS,
+        """var xs: List[i64] = std.list.new[i64]()
+std.list.append[i64](inout xs, sink 7)
+let v: View[i64] = std.list.view[i64](let xs)
+let n: i64 = grow_read(let v, inout xs)
+say(cap io, let n)""",
+    ),
+    (
+        "view_result_from_param",
+        False,
+        VIEW_FNS,
+        """var xs: List[i64] = std.list.new[i64]()
+std.list.append[i64](inout xs, sink 7)
+std.list.append[i64](inout xs, sink 8)
+let v: View[i64] = std.list.view[i64](let xs)
+let w: View[i64] = rest(let v)
+let n: i64 = w[0]
+std.list.append[i64](inout xs, sink 1)
+say(cap io, let n)""",
+    ),
+    (
+        "view_result_from_param_written",
+        True,
+        VIEW_FNS,
+        """var xs: List[i64] = std.list.new[i64]()
+std.list.append[i64](inout xs, sink 7)
+std.list.append[i64](inout xs, sink 8)
+let v: View[i64] = std.list.view[i64](let xs)
+let w: View[i64] = rest(let v)
+std.list.append[i64](inout xs, sink 1)
+let n: i64 = w[0]
+say(cap io, let n)""",
     ),
 ]
 
@@ -4469,7 +4551,8 @@ def clean_check(d: Path, yancore: str) -> int:
     that carries a view copies nothing: the model's loop has no value (`Sig.brk`), so it meets the
     premise (#3134). So does a view a call through a `Fn` parameter returns, whose result borrows
     its arguments and the closure, both of which E402 follows; one read after its source is
-    written does not (#3134)."""
+    written does not (#3134). A `View[i64]` passed `let` to a function, or returned `from` such
+    a parameter, is a copy E402 follows (#3868 item 1)."""
     not_yet = {"par_later_branch_overwrites_carry"}  # #3928
     want = [
         (d / f"borrow_{name}.yir", 1 if name in not_yet else 0)
@@ -4495,6 +4578,8 @@ def clean_check(d: Path, yancore: str) -> int:
     want.append((d / "borrow_jp_body_view_source_written.yir", 1))
     want.append((d / "borrow_list_append_in_use.yir", 1))
     want.append((d / "borrow_list_item_in_use.yir", 1))
+    want.append((d / "borrow_view_param_let.yir", 0))
+    want.append((d / "borrow_view_result_from_param.yir", 0))
     wrong = 0
     for f, rc in want:
         p = subprocess.run([*shlex.split(yancore), "clean", str(f)], capture_output=True, text=True)
