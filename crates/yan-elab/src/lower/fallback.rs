@@ -125,6 +125,7 @@ impl Lower<'_, '_, '_> {
             })
             .collect();
         let clo = y::Closure {
+            once: false,
             captures,
             params,
             ret: rt.core(),

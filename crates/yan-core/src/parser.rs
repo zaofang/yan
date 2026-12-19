@@ -1458,7 +1458,16 @@ impl Parser<'_> {
         }
         if self.is_kw("fn") && matches!(self.peek_at(1), Tok::Punct("[")) {
             self.bump();
-            return Ok(Rhs::Closure(Box::new(self.closure_rest()?)));
+            return Ok(Rhs::Closure(Box::new(self.closure_rest(false)?)));
+        }
+        // A closure literal marked `once` (R816).
+        if self.is_kw("once")
+            && matches!(self.peek_at(1), Tok::Name(n) if n == "fn")
+            && matches!(self.peek_at(2), Tok::Punct("["))
+        {
+            self.bump();
+            self.bump();
+            return Ok(Rhs::Closure(Box::new(self.closure_rest(true)?)));
         }
         if self.is_punct("(") {
             let at = self.span();
@@ -1642,8 +1651,8 @@ impl Parser<'_> {
         Ok(path)
     }
 
-    /// After `fn`.
-    fn closure_rest(&mut self) -> PResult<Closure> {
+    /// After `fn`, or `once fn`.
+    fn closure_rest(&mut self, once: bool) -> PResult<Closure> {
         let open = self.pos;
         self.expect_punct("[")?;
         let mut captures = Vec::new();
@@ -1662,6 +1671,7 @@ impl Parser<'_> {
             None
         };
         Ok(Closure {
+            once,
             captures,
             params,
             ret,
