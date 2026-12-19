@@ -271,15 +271,16 @@ def place : P Place := do
 
 /-- A std function on lists or list views keeps its element type in its name,
 `std.list.new[T]` (`Ty.enc`), which `intrinsic` reads (`listOp?`) once the reader has named each
-view function as a list one (`dCall`). Any other callee's type arguments are skipped. -/
+view function as a list one (`dCall`); one with a key type too keeps both, `[T;K]` (a `;`
+since an encoded type may hold a `,`), which `viewCall` reads. Any other callee's type arguments are skipped. -/
 def callTail (callee : String) : P Call := do
   let callee ← if ← isSym "[" then
       if callee.startsWith "std.list." || callee.startsWith "std.slices." ||
           callee.startsWith "std.mut_slices." then do
         advance
-        let t ← ty
-        sym "]"
-        pure s!"{callee}[{t.enc}]"
+        let ts ← sepBy "]" ty
+        if ts.isEmpty then fail "expected a type argument"
+        pure s!"{callee}[{";".intercalate (ts.map Ty.enc)}]"
       else do skipGroup; pure callee
     else pure callee
   sym "("
@@ -698,7 +699,9 @@ def elemOf (callee : String) : String :=
   | _ => ""
 
 /-- A std function on list views, named as the list function `intrinsic` reads (`listFn`), with
-the list of a unique view passed before it. -/
+the list of a unique view passed before it. `bisect_left` and `bisect_right` are read only on a
+view of `i64` with an `i64` and no key (`v_bisl`, `v_bisr`); any other has two type arguments or
+a key the model does not read. -/
 def viewCall (sc : Scope) (c : Call) : D Call := do
   let e := elemOf c.callee
   let base := (c.callee.splitOn "[").headD c.callee
@@ -710,7 +713,15 @@ def viewCall (sc : Scope) (c : Call) : D Call := do
     let some m := first | throw s!"`{c.callee}` arguments"
     let y ← sc.rootOf [m]
     pure { c with callee := listOp op, args := .val .let_ (.var y) :: c.args }
-  if base == "std.list.mut_view" then
+  let bisect := fun (op : String) =>
+    match e, c.args with
+    | "i64;i64", [v, x, .val .let_ (.var "None")] =>
+      pure { c with callee := s!"std.list.{op}[i64]", args := [v, x] }
+    | _, _ => throw s!"`{base}` other than on a `View[i64]` with an `i64` and no key"
+  if base == "std.slices.bisect_left" then bisect "v_bisl"
+  else if base == "std.slices.bisect_right" then bisect "v_bisr"
+  else if e.contains ';' then throw s!"`{base}` with two type arguments"
+  else if base == "std.list.mut_view" then
     match c.args with
     | [.val .inout (.var _)] => pure c
     | _ => throw "not supported yet: `std.list.mut_view` arguments"
