@@ -826,6 +826,8 @@ struct Binding {
     body_caps: Vec<(Name, String)>,
     /// The functions of the module a closure's body calls: task roots when it runs in a task.
     body_calls: Vec<String>,
+    /// The held E714 initializers written in a closure's body, reported when it runs in a task.
+    body_once: Vec<Span>,
     /// The bound closure captures a value that is not Send, or names the capture that is not
     /// Sync, and every capture that is not Freeze, through inner closures too (6.4, R1041): a
     /// closure has the auto traits of what it captures.
@@ -915,6 +917,8 @@ struct Cx<'g, 'm> {
     task_calls: HashSet<String>,
     /// E714 candidates outside every `par` branch, settled by the call graph.
     once_pending: Vec<once_tasks::Pending>,
+    /// The held E714 initializers of the closure body walked last, for its binding.
+    closure_once: Vec<Span>,
     /// The kind of edge `call` records: `become` makes it a tail transfer.
     edge: Edge,
     /// The types of the values this body sends to another task that name its type parameters,
@@ -1020,6 +1024,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             task_depth: 0,
             task_calls: HashSet::new(),
             once_pending: Vec::new(),
+            closure_once: Vec::new(),
             edge: Edge::Call,
             sent: Vec::new(),
             bound_calls: HashSet::new(),
@@ -1094,6 +1099,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             cap_captures: Vec::new(),
             body_caps: Vec::new(),
             body_calls: Vec::new(),
+            body_once: Vec::new(),
             unsend_closure: false,
             unsync_closure: None,
             unfrozen_captures: Vec::new(),
@@ -1810,6 +1816,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     _ => Vec::new(),
                 };
                 let body_calls = self.body_calls(rhs);
+                let alias_once = self.once_of(rhs);
                 let closure_traits = self.closure_traits(rhs);
                 let widened = match rhs {
                     Rhs::Widen { place, .. } => Some(self.place_ty(place)),
@@ -1856,6 +1863,10 @@ impl<'g, 'm> Cx<'g, 'm> {
                     b.cap_captures = cap_captures;
                     b.body_caps = body_caps;
                     b.body_calls = body_calls;
+                    b.body_once = match rhs {
+                        Rhs::Closure(_) => mem::take(&mut self.closure_once),
+                        _ => alias_once,
+                    };
                     (b.unsend_closure, b.unsync_closure, b.unfrozen_captures) = closure_traits;
                     let fail_edges = fail_sources.into_iter().map(|f| (f, n.clone()));
                     self.fail_edges.extend(fail_edges);
@@ -2774,7 +2785,9 @@ impl<'g, 'm> Cx<'g, 'm> {
                     self.bind_param(p, at);
                 }
                 self.is_gen = false;
+                let held = self.once_pending.len();
                 self.block(&c.body);
+                self.closure_once = self.once_pending[held..].iter().map(|p| p.span).collect();
                 self.failing_leave_body(failing);
                 self.flow.leave_body(body);
                 (self.env, self.par, self.is_gen, self.ret) = saved;
