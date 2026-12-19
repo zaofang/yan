@@ -1,0 +1,16 @@
+# spec: 8.6
+# rows: R606
+# note: a guarded case on a generic sum covers nothing, so its instance's variant is still to be handled
+# expect: E503 at 9:5
+
+type M[T] = J(value: T) | N()
+
+def get(m: M[int], c: bool) -> int:
+    match m:
+        case J(value=v) if c:
+            return v
+        case N():
+            return 0
+
+def main() uses io:
+    print(get(J(value=3), False))

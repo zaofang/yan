@@ -1,0 +1,22 @@
+-- spec: 4.6, 5.4
+-- rows: R816, R443
+-- note: a closure that takes a `@linear` value by `sink` is `@linear` and `once`, so it must be called exactly once; one never called leaves the value unclosed
+-- expect: E412 at 17:9
+
+module conf.e412_linear_closure_never_called
+
+@linear
+record Handle { fd: i64 }
+
+fn close(sink h: Handle) -> i64 {
+    ret 0
+}
+
+fn f() -> i64 {
+    let h: Handle = Handle { fd: 3 }
+    let g: once Fn() -> i64 = once fn [sink h]() -> i64 {
+        let n: i64 = close(sink h)
+        ret n
+    }
+    ret 0
+}

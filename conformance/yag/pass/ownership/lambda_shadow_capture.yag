@@ -1,0 +1,14 @@
+# spec: 4.6
+# rows: R467
+# note: a name a comprehension or nested lambda binds inside a closure is not a capture
+# stdout:
+# 2
+
+def mk() -> Callable[[int], int]:
+    x = 1
+    x = 2
+    return lambda i: sum([x for x in [i]])
+
+def main() uses io:
+    f = mk()
+    print(f(2))

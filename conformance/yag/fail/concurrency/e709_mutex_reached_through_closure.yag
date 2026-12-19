@@ -1,0 +1,12 @@
+# spec: 6.4, 6.5
+# rows: R1041
+# note: a branch that calls a closure capturing a Mutex reaches the Mutex, so another branch naming it shares it
+# expect: E709 at 9:5
+
+def main() uses io:
+    a = Mutex[int](0)
+    f = lambda: a.lock().get()
+    par:
+        x = f()
+        y = a.lock().get()
+    print(x + y)

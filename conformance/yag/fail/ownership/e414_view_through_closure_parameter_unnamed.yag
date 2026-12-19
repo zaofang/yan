@@ -1,0 +1,15 @@
+# spec: 4.5, 4.6
+# rows: R1462
+# note: a closure parameter may return a view of a str it is passed, so a function that returns the call's result names that argument's parameter in its from clause
+# expect: E414 at 10:12
+
+def wrap(g: Callable[[str], StrView], s: str, u: str) -> StrView from u:
+    v: StrView = u
+    if v.char_count() > 5:
+        return v
+    return g(s)
+
+pub def main() uses io:
+    t = "ab"
+    w = wrap(g=lambda x: x, s=t, u="zz")
+    io.print(f"{w}")
