@@ -2624,8 +2624,9 @@ mutual
 follows the copy (`vf` says which variables hold no view): a `let` of a type that may hold a view
 of a call whose sources are unknown (`Rhs.opaque`); an assignment of such a call to a variable
 that may hold one, whole or a part of it, or an `inout` argument of one to a call that is not
-`Call.known`; a `break` of one; or a closure capturing one passed on in an `assert`, a `become` or
-a call that is not `Call.followsClos`. An assignment to a part of a variable copies nothing E402
+`Call.known`; or a closure capturing one passed on in an `assert`, a `become` or a call that is not
+`Call.followsClos`. A `break` that carries a view copies nothing: a loop has no value in the model
+(`Sig.brk` carries none, and the elaborator emits no `break` value), #3134. An assignment to a part of a variable copies nothing E402
 does not follow: the whole takes the part's borrows beside its own (`Stmt.carry`, #3562), and
 neither does a closure passed on in a `let`, an assignment or a call statement of a call that is
 `Call.followsClos` (#3562). -/
@@ -2637,7 +2638,6 @@ def Stmt.copies (p : Prog) (std vf : String → Bool) : Stmt → Bool
   | .if_ _ t e => Block.copies p std vf t || Block.copies p std vf e
   | .match_ _ arms => Stmt.copiesArms p std vf arms
   | .loop _ b | .jp _ _ b => Block.copies p std vf b
-  | .break_ _ v => ((v.map Atom.names).getD []).any (!vf ·)
   | .become c => c.args.any (Arg.mayCopy vf (c.known p) false)
   | .par bs => Stmt.copiesBranches p std vf bs
   | _ => false

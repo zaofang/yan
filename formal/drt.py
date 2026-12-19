@@ -3815,6 +3815,17 @@ def borrow_check(probes: list[tuple[Path, bool]], yan: str, yancore: str) -> int
 # `let` parameter of view type, alone or beside such a parameter (`Call.becLets`, #3134).
 CLEAN = [
     (
+        "loop_break_view_value",
+        "",
+        """var t: Str = "ab"
+let v: StrView = std.text.view(let t)
+loop 'l {
+    break 'l v
+}
+t = "cd"
+""",
+    ),
+    (
         "inout_from_after_assign",
         """\
 fn fresh(inout t: Str) -> StrView from t {
@@ -3923,7 +3934,9 @@ def clean_check(d: Path, yancore: str) -> int:
     writes the source of a view passed to it after its last read of the parameter passes E402
     (#3134) but does not meet the premise yet (#3846). A view a block copies and then re-points
     passes E402 (#3853), also where the block then reads the new view (#3856); in an `if` or
-    `match` block, a `par` or a loop body it meets the premise (`Stmt.csum`, #3854)."""
+    `match` block, a `par` or a loop body it meets the premise (`Stmt.csum`, #3854). A `break`
+    that carries a view copies nothing: the model's loop has no value (`Sig.brk`), so it meets the
+    premise (#3134)."""
     not_yet = {
         "if_every_branch_overwrites_carry",  # #3900
         "match_every_arm_overwrites_carry",  # #3900
