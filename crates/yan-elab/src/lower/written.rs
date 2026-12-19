@@ -71,12 +71,9 @@ pub(in crate::lower) fn inout_captures(
         for e in crate::lower::stmt_exprs(s) {
             walk(e, &mut |x| {
                 if let j::ExprKind::Lambda(ps, body) = &x.kind {
-                    walk(body, &mut |y| {
-                        if let j::ExprKind::Name(n) = &y.kind
-                            && inout.contains(n)
-                            && !ps.contains(n)
-                        {
-                            out.insert(n.clone());
+                    super::subexprs::free_names(ps, body, &mut |n, _| {
+                        if inout.contains(n) {
+                            out.insert(n.to_owned());
                         }
                     });
                 }

@@ -3,17 +3,10 @@ use yan_core::auto_traits::auto_traits;
 use yan_hir::raise::lenient::{FIND_ALL, FIND_ALL_TEXT};
 
 impl Lower<'_, '_, '_> {
-    /// Whether a lambda's body names a reassigned local other than its parameters.
-    fn captures_mutable(&self, ps: &[String], body: &j::Expr) -> bool {
+    /// Whether a lambda captures a reassigned local.
+    pub(super) fn captures_mutable(&self, ps: &[String], body: &j::Expr) -> bool {
         let mut found = false;
-        walk(body, &mut |e| {
-            if let j::ExprKind::Name(m) = &e.kind
-                && !ps.contains(m)
-                && self.mutable.contains(m)
-            {
-                found = true;
-            }
-        });
+        super::subexprs::free_names(ps, body, &mut |m, _| found |= self.mutable.contains(m));
         found
     }
 

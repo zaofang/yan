@@ -4,6 +4,25 @@ pub(crate) fn walk<'e>(e: &'e j::Expr, f: &mut impl FnMut(&'e j::Expr)) {
     walk_scoped(e, &mut Vec::new(), &mut |x, _| f(x));
 }
 
+/// Each name a lambda's `body` reads from outside it, with the expression that reads it: not
+/// one of `params`, a comprehension target or a nested lambda's parameter in scope there. The
+/// one scan of a lambda's captures, so the escape checks, the loans and the lowered captures
+/// agree (#3482).
+pub(crate) fn free_names<'e>(
+    params: &[String],
+    body: &'e j::Expr,
+    f: &mut impl FnMut(&'e str, &'e j::Expr),
+) {
+    walk_scoped(body, &mut Vec::new(), &mut |x, bound| {
+        if let j::ExprKind::Name(n) = &x.kind
+            && !params.contains(n)
+            && !bound.contains(&n.as_str())
+        {
+            f(n, x);
+        }
+    });
+}
+
 /// Every subexpression of `e`, `e` first, with the names an enclosing comprehension or lambda
 /// inside `e` binds at that point.
 pub(crate) fn walk_scoped<'e>(

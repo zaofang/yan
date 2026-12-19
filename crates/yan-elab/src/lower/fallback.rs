@@ -31,18 +31,15 @@ impl Lower<'_, '_, '_> {
         let mut bodies: Vec<(&[String], &j::Expr)> = vec![(names, body)];
         let mut made: Vec<&str> = Vec::new();
         while let Some((bound, body)) = bodies.pop() {
-            walk(body, &mut |e| {
-                let j::ExprKind::Name(n) = &e.kind else {
-                    return;
-                };
-                if bound.contains(n) || captures.iter().any(|(_, m, _)| m == n) {
+            super::subexprs::free_names(bound, body, &mut |n, e| {
+                if captures.iter().any(|(_, m, _)| m == n) {
                     return;
                 }
                 if !self.value_bound(n)
                     && let Some((_, v)) = self.pending.get(n)
                     && let j::ExprKind::Lambda(ps, b) = &v.kind
                 {
-                    if !made.contains(&n.as_str()) {
+                    if !made.contains(&n) {
                         made.push(n);
                         bodies.push((ps, b));
                     }
@@ -52,14 +49,14 @@ impl Lower<'_, '_, '_> {
                     .sig
                     .params
                     .iter()
-                    .any(|p| p.name == *n && p.conv == Conv::Inout);
+                    .any(|p| p.name == n && p.conv == Conv::Inout);
                 if inout {
-                    captures.push((Conv::Inout, n.clone(), e.span));
+                    captures.push((Conv::Inout, n.to_owned(), e.span));
                 } else if self.locals.contains_key(n)
-                    || self.sig.caps.contains(n)
-                    || self.handlers.contains(n)
+                    || self.sig.caps.iter().any(|c| c == n)
+                    || self.handlers.iter().any(|h| h == n)
                 {
-                    captures.push((Conv::Let, n.clone(), e.span));
+                    captures.push((Conv::Let, n.to_owned(), e.span));
                 }
             });
         }

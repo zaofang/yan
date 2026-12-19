@@ -582,6 +582,29 @@ fn mechanical_fixes_remove_their_diagnostics() {
 }
 
 #[test]
+fn a_name_a_lambda_binds_inside_itself_is_not_a_capture() {
+    // The comprehension binds `x`, so the returned lambda captures no `var` (#3482).
+    let src = "\
+def mk() -> Callable[[int], int]:
+    x = 1
+    x = 2
+    return lambda i: sum([x for x in [i]])
+
+pub def main() uses io:
+    f = mk()
+    print(f(5) + mk()(1))
+";
+    assert_eq!(run(src), "6\n");
+    // Reading the outer `x` is still a capture of a reassigned local.
+    let (_, d) = lower(&src.replace("[x for x in [i]]", "[x + y for y in [i]]"));
+    assert_eq!(
+        d.iter().map(|d| d.code.as_str()).collect::<Vec<_>>(),
+        ["E406"],
+        "{d:?}"
+    );
+}
+
+#[test]
 fn unhandled_failure_in_a_total_function_gets_the_default_template() {
     let src = "def parse(s: str) -> int fail str:\n    if s == \"\":\n        fail \"empty\"\n    return 1\n\n\
                def a(s: str) -> int:\n    x = parse(s)\n    return x + 1\n";
