@@ -53,6 +53,7 @@ mod matching;
 mod method;
 mod n37;
 mod narrow;
+mod pending;
 mod probe;
 mod propagate;
 mod ptr;
@@ -159,7 +160,7 @@ struct Lower<'a, 'c, 's> {
     /// Each call of a non-`par` callable local, for E716.
     fn_calls: Vec<(String, Span)>,
     /// `k = lambda ...` with no expected type: the target and lambda, lowered at the first call.
-    pending: HashMap<String, (j::Expr, j::Expr)>,
+    pending: HashMap<String, pending::Pending>,
     /// The bodies of the lambdas whose views were checked with their parameters declared, by
     /// span: the check of the enclosing statement leaves them out (E402, #3170).
     typed_lambdas: HashSet<Span>,

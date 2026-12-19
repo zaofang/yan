@@ -205,8 +205,7 @@ impl Lower<'_, '_, '_> {
                     && !self.mutable.contains(n)
                     && !self.captures_mutable(ps, body)
                 {
-                    self.pending
-                        .insert(n.clone(), (target.clone(), value.clone()));
+                    self.defer(n, target, value);
                     return Ok(());
                 }
                 let outer = self.target.replace(n.clone());
