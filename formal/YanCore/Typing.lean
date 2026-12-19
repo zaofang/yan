@@ -2612,13 +2612,14 @@ def Rhs.mayCopy (p : Prog) (vf : String → Bool) (follow : Bool) : Rhs → Bool
   | .call c | .prop c | .try_ c => c.args.any (Arg.mayCopy vf (c.known p) (follow && c.followsClos p))
   | _ => false
 
-/-- A call whose result's sources `Rhs.borrowSrcs` cannot name: one through a variable, or one of
-a function that is neither of the module nor a std view function. A std function on lists is
-not: its result carries its arguments' borrows (`Rhs.items`), and `YanCore.Ref` reads a view in a
-list as the string it held, a copy E402 follows (#3162). -/
+/-- A call whose result's sources `Rhs.borrowSrcs` cannot name: one of a function that is neither
+of the module nor a std view function. A std function on lists is not: its result carries its
+arguments' borrows (`Rhs.items`), and `YanCore.Ref` reads a view in a list as the string it held,
+a copy E402 follows (#3162). Nor is a call through a variable: its result borrows its arguments
+and the closure (`Rhs.borrowSrcs`, `Rhs.carried`, #3906), and E402 follows both (#3134). -/
 def Rhs.opaque (p : Prog) : Rhs → Bool
   | .call c | .prop c | .try_ c =>
-    c.viaVar || ((p.fns[c.callee]?).isNone && (Rhs.viewSrc? (.call c)).isNone && (listOp? c.callee).isNone)
+    !c.viaVar && (p.fns[c.callee]?).isNone && (Rhs.viewSrc? (.call c)).isNone && (listOp? c.callee).isNone
   | _ => false
 
 mutual

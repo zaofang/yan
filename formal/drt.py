@@ -3561,6 +3561,24 @@ fn pickf(let s: StrView) -> StrView from s fail Bad {
 
 NOT_CLEAN = [
     (
+        "viavar_view_read_after_write",
+        """\
+fn run_before(let f: Fn(let StrView) -> StrView, cap io: Io) -> Unit {
+    var t: Str = "ab"
+    let v: StrView = std.text.view(let t)
+    let w: StrView = f(let v)
+    t = "cd"
+    show(cap io, let w)
+    std.io.print(cap io, let t)
+    ret ()
+}
+""",
+        """let g: Fn(let StrView) -> StrView = fn [](let s: StrView) -> StrView {
+    ret s
+}
+run_before(let g, cap io)""",
+    ),
+    (
         "par_source_written_in_later_branch",
         "",
         """var y: Str = "hello"
@@ -3852,6 +3870,24 @@ def borrow_check(probes: list[tuple[Path, bool]], yan: str, yancore: str) -> int
 # `let` parameter of view type, alone or beside such a parameter (`Call.becLets`, #3134).
 CLEAN = [
     (
+        "viavar_view_written_after_last_use",
+        """\
+fn run_after(let f: Fn(let StrView) -> StrView, cap io: Io) -> Unit {
+    var t: Str = "ab"
+    let v: StrView = std.text.view(let t)
+    let w: StrView = f(let v)
+    show(cap io, let w)
+    t = "cd"
+    std.io.print(cap io, let t)
+    ret ()
+}
+""",
+        """let g: Fn(let StrView) -> StrView = fn [](let s: StrView) -> StrView {
+    ret s
+}
+run_after(let g, cap io)""",
+    ),
+    (
         "loop_break_view_value",
         "",
         """var t: Str = "ab"
@@ -3973,7 +4009,9 @@ def clean_check(d: Path, yancore: str) -> int:
     passes E402 (#3853), also where the block then reads the new view (#3856); in an `if` or
     `match` block, a `par` or a loop body it meets the premise (`Stmt.csum`, #3854). A `break`
     that carries a view copies nothing: the model's loop has no value (`Sig.brk`), so it meets the
-    premise (#3134)."""
+    premise (#3134). So does a view a call through a `Fn` parameter returns, whose result borrows
+    its arguments and the closure, both of which E402 follows; one read after its source is
+    written does not (#3134)."""
     not_yet = {
         "if_every_branch_overwrites_carry",  # #3900
         "match_every_arm_overwrites_carry",  # #3900
