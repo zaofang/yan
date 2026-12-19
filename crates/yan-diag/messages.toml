@@ -13,6 +13,8 @@
 "E007" = "`{name}` {version} is marked malicious: {advisory}; nearest clean version: {clean}"
 "E008" = "declared {have} bump is below the minimum {minimum} {detail}"
 "E010" = "build is not reproducible: two roots differ at byte {at} ({left} and {right} bytes)"
+"E012.missing" = "std `pub` item `{name}` has no `@since`"
+"E012.not_current" = "std `pub` item `{name}` has `@since` `{since}`, not a std version at or before {current}"
 "E013" = "declared {have} bump is below the minimum {minimum} {detail}"
 "E014" = "the approved test `{path}` changed since tests.lock was signed; approve it again with `yan approve tests`"
 "E014.note_locked_now" = "locked {hash}, now {hash2}"
