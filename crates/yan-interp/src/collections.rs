@@ -73,11 +73,14 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     f!(STD_PRELUDE_DEQUE, |a| {
         [] => Deque(VecDeque::new(), None),
         [List(xs)] => Deque(mem::take(xs).into(), None),
-        [List(xs), Int(m)] => {
-            let m = usize::try_from(*m).unwrap_or(0);
-            let skip = xs.len().saturating_sub(m);
-            Deque(xs.drain(skip..).collect(), Some(m))
-        }
+        [List(xs), maxlen] => match super::native::opt_int(maxlen) {
+            Some(m) => {
+                let m = usize::try_from(m).unwrap_or(0);
+                let skip = xs.len().saturating_sub(m);
+                Deque(xs.drain(skip..).collect(), Some(m))
+            }
+            None => Deque(mem::take(xs).into(), None),
+        },
     }),
     f!(STD_PRELUDE_HEAP, |a| {
         [] => Heap(Vec::new()),

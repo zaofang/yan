@@ -810,8 +810,10 @@ impl Lower<'_, '_, '_> {
                 let xs = self.tmp(&src_ty(&ts), Rhs::Call(new), at);
                 out.push(sink_arg(xs));
             }
-            let (a, t) = self.atom(e, Some(&Ty::Int))?;
-            self.expect(&t, &Ty::Int, e.span);
+            // `maxlen: int | None = None`: `None` or an `int`, which is `Some` of it (#3966).
+            let want = Ty::Option(Box::new(Ty::Int));
+            let (a, t) = self.atom(e, Some(&want))?;
+            self.expect(&t, &want, e.span);
             out.push(let_arg(a));
         }
         let path = format!("std.prelude.{name}");

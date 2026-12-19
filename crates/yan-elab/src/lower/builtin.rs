@@ -384,10 +384,23 @@ impl Lower<'_, '_, '_> {
                 let Some(xs) = self.positional(args, n, "range", at)? else {
                     return Ok(err);
                 };
+                // `range(start, stop: int | None = None)`: a `stop` given is `Some` of it, as
+                // the declaration types it (#3966).
                 let mut out = Vec::new();
-                for x in xs {
+                for (i, x) in xs.into_iter().enumerate() {
                     let (a, t) = self.atom(x, Some(&Ty::Int))?;
                     self.expect(&t, &Ty::Int, x.span);
+                    let a = if i == 1 {
+                        self.atom_of(
+                            Rhs::Atom(a),
+                            t,
+                            Some(&Ty::Option(Box::new(Ty::Int))),
+                            x.span,
+                        )?
+                        .0
+                    } else {
+                        a
+                    };
                     out.push(let_arg(a));
                 }
                 let c = call("std.prelude.range", vec![], out, at);

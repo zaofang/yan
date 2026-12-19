@@ -60,40 +60,23 @@ pub fn result(id: Id, targs: &[TArg]) -> Option<Type> {
     typed.then(|| crate::subst::apply(ret, tparams, targs))
 }
 
-/// The Core types each parameter of `id`'s declaration takes at type arguments `targs`, in
-/// order: its declared type, and for `x: T | None = None` also a `T`, since a call passes such
-/// an argument as the value or as the `Option` (the elaborator writes both, per intrinsic, and
-/// the backends read the one each intrinsic takes). Empty for a parameter Core has no spelling
-/// for here, or one over a type parameter that `targs` does not give a type; empty throughout
-/// for a scalar op, whose `sig` is its arity.
-pub fn params(id: Id, targs: &[TArg]) -> Vec<Vec<Type>> {
+/// The Core type of each parameter of `id`'s declaration at type arguments `targs`, in order:
+/// `None` for one Core has no spelling for here, or one over a type parameter that `targs` does
+/// not give a type. Empty for a scalar op, whose `sig` is its arity.
+pub fn params(id: Id, targs: &[TArg]) -> Vec<Option<Type>> {
     let Some((names, written)) = registry::params(registry::entry(id)) else {
         return Vec::new();
     };
     let tparams = type_params(&names);
     let typed = targs.len() == tparams.len() && targs.iter().all(|a| matches!(a, TArg::Type(_)));
-    let at = |t: Type| {
-        if !tparams.iter().any(|p| crate::subst::names(&t, &p.name)) {
-            return Some(t);
-        }
-        typed.then(|| crate::subst::apply(&t, &tparams, targs))
-    };
     written
         .iter()
-        .map(|(w, default)| {
-            let Some(t) = parse(w).and_then(|w| core(&w, &names)).and_then(at) else {
-                return Vec::new();
-            };
-            let bare = match &t {
-                Type::Named(n) if *default == Some("None") && n.path == ["Option"] => {
-                    match n.args.as_slice() {
-                        [TArg::Type(v)] => Some(v.clone()),
-                        _ => None,
-                    }
-                }
-                _ => None,
-            };
-            std::iter::once(t).chain(bare).collect()
+        .map(|w| {
+            let t = core(&parse(w)?, &names)?;
+            if !tparams.iter().any(|p| crate::subst::names(&t, &p.name)) {
+                return Some(t);
+            }
+            typed.then(|| crate::subst::apply(&t, &tparams, targs))
         })
         .collect()
 }
@@ -249,7 +232,7 @@ mod selftest {
 
     #[test]
     fn a_std_parameter_is_spelled_in_core_at_the_type_arguments() {
-        let at = |path: &str, targs: &[&str]| -> Vec<Vec<String>> {
+        let at = |path: &str, targs: &[&str]| -> Vec<Option<String>> {
             let targs: Vec<TArg> = targs
                 .iter()
                 .map(|t| {
@@ -261,25 +244,19 @@ mod selftest {
                 .collect();
             params(registry::id(path).unwrap(), &targs)
                 .iter()
-                .map(|ts| ts.iter().map(|t| type_text(t).to_string()).collect())
+                .map(|t| t.as_ref().map(|t| type_text(t).to_string()))
                 .collect()
         };
-        let s = |ts: &[&str]| ts.iter().map(|t| (*t).to_owned()).collect::<Vec<_>>();
+        let s = |t: &str| Some(t.to_owned());
         assert_eq!(
             at("std.str_slices.slice_clamped", &[]),
-            [s(&["StrView"]), s(&["Option[i64]"]), s(&["Option[i64]"])]
+            [s("StrView"), s("Option[i64]"), s("Option[i64]")]
         );
-        // A parameter that defaults to `None` takes the value or the `Option`.
-        assert_eq!(
-            at("std.prelude.range", &[]),
-            [s(&["i64"]), s(&["Option[i64]", "i64"])]
-        );
-        assert_eq!(
-            at("std.list.get", &["Str"]),
-            [s(&["List[Str]"]), s(&["i64"])]
-        );
+        // A parameter that defaults to `None` is an `Option` all the same (#3966).
+        assert_eq!(at("std.prelude.range", &[]), [s("i64"), s("Option[i64]")]);
+        assert_eq!(at("std.list.get", &["Str"]), [s("List[Str]"), s("i64")]);
         // Without its type argument the list's parameter stays unknown.
-        assert_eq!(at("std.list.get", &[]), [s(&[]), s(&["i64"])]);
+        assert_eq!(at("std.list.get", &[]), [None, s("i64")]);
         assert!(at("add_checked_i64", &[]).is_empty());
     }
 

@@ -3288,26 +3288,20 @@ impl<'g, 'm> Cx<'g, 'm> {
     fn std_args(&mut self, c: &Call, id: yan_std::registry::Id) {
         let params = yan_core::std_call::params(id, &c.targs);
         let env = self.g.methods.self_env(&self.key);
-        for (arg, mut tys) in c.args.iter().zip(params) {
-            let Arg::Value(_, atom, _) = arg else {
+        for (arg, ty) in c.args.iter().zip(params) {
+            let (Arg::Value(_, atom, _), Some(mut ty)) = (arg, ty) else {
                 continue;
             };
             let Some(got) = self.atom_text(atom) else {
                 continue;
             };
-            for ty in &mut tys {
-                // `send[Self](..)` in an impl: `Self` is the impl's type.
-                subst::ty(ty, &env, &mut |_| {});
-                default_policy(ty);
-            }
+            // `send[Self](..)` in an impl: `Self` is the impl's type.
+            subst::ty(&mut ty, &env, &mut |_| {});
+            default_policy(&mut ty);
             // No value has type `Never`: a call at it is unreachable, as is the elaborator's
             // recovery from an error it reported, which spells the failed type `Never`.
-            if let Some(decl) = tys.first()
-                && !tys
-                    .iter()
-                    .any(|t| self.fits(t, &got) || type_text(t) == "Never")
-            {
-                self.incompatible(decl, &got, atom.span());
+            if !self.fits(&ty, &got) && type_text(&ty) != "Never" {
+                self.incompatible(&ty, &got, atom.span());
             }
         }
     }
