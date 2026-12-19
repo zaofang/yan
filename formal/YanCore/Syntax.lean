@@ -210,6 +210,18 @@ def parExports (bs : List Block) : Bool := (Stmt.jumpsOutBranches bs).isEmpty
 
 def tyName (t : String) : Ty := .named t []
 
+/-- A shared view type: `StrView` or `View[T]`. -/
+def isViewTy : Ty → Bool
+  | .named "StrView" [] | .named "std.View" [_] => true
+  | _ => false
+
+/-- A parameter a result may borrow (4.5): a `let` or `inout` parameter of type `Str`, of view
+type or a list of views, whose items it lends (#3162). One passed `inout` lends, at the call's end, the caller's variable or what its view borrows
+(`next(self: inout) -> View[T] from self`, #3049). -/
+def Param.lends (q : Param) : Bool :=
+  (q.conv == .let_ || q.conv == .inout) && !q.isCap &&
+    (q.ty == tyName "Str" || isViewTy q.ty || q.ty == .named "List" [tyName "StrView"])
+
 /-- A type as one string, `Name` or `Name[a,b]`: the element type a std function on lists
 carries in its name (`std.list.at[Option[i64]]`), read back by `Ty.dec`. -/
 partial def Ty.enc : Ty → String

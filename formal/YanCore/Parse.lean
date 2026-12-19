@@ -873,10 +873,16 @@ def patchTys : List Param → List Ty → List Param
   | q :: qs, t :: ts => { q with ty := t } :: patchTys qs ts
   | qs, _ => qs
 
+/-- A closure is written with no `from` clause: once its captures are typed, it is `from` every
+parameter and capture that lends, and a call of it gives the result what those borrow (4.5 R1462,
+as `yan check` reads it, #3906). -/
 def dFn (nul : List String) (f : Fn) : D Fn := do
   let f := match (← get).lookup f.name with
     | some tys => { f with params := patchTys f.params tys }
     | none => f
+  let f := if isClosureFn f.name && f.from_.isEmpty then
+      { f with from_ := (f.params.filter Param.lends).map (·.name) }
+    else f
   if f.ret.isView || f.params.any (·.ty.isView) then
     throw s!"not supported yet: `{f.name}` takes or returns a list view"
   let sc := f.params.foldl (fun sc q => sc.typed q.name q.ty (q.conv == .inout)) { nul }

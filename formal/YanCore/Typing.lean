@@ -2172,7 +2172,8 @@ def Rhs.borrowSrcs (p : Prog) : Rhs → List String
     match Rhs.viewSrc? (.call c) with
     | some y => [y]
     | none =>
-      if c.viaVar then [] else
+      -- a closure is `from` every parameter that lends (#3906)
+      if c.viaVar then c.args.flatMap Arg.names else
       match listOp? c.callee with
       | some (op, _) =>
         if op ∈ ["view", "v_slice", "mv_slice"] then (c.args.take 1).flatMap Arg.names
@@ -2190,7 +2191,8 @@ at parameters of a closure type, which it may return as themselves (4.6, R1416).
 def Rhs.carried (p : Prog) : Rhs → List String
   | .closure _ caps => caps.map (·.2)
   | .prop c | .try_ c | .call c =>
-    if c.viaVar then [] else
+    -- a closure's result carries what the closure captured (#3906)
+    if c.viaVar then [c.callee] else
     match p.fns[c.callee]? with
     | some f =>
       if !f.ret.mayCarry then [] else
