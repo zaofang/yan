@@ -233,6 +233,16 @@ impl Diagnostic {
             out.push_str(" | ");
             out.push_str(note);
         }
+        out.push_str(&self.fix_text());
+        for c in &self.children {
+            out.push_str(&format!(" | note: {}", c.text));
+        }
+        terminal_text(&out).into_owned()
+    }
+
+    /// The line form's fix part: ` | kind: old -> new` for each fix (R294).
+    fn fix_text(&self) -> String {
+        let mut out = String::new();
         for fix in &self.fixes {
             let kind = match fix["applicability"].as_str() {
                 Some("auto") => "fix",
@@ -245,11 +255,43 @@ impl Diagnostic {
                 out.push_str(&format!(" | {kind}: {old} -> {new}"));
             }
         }
-        for c in &self.children {
-            out.push_str(&format!(" | note: {}", c.text));
-        }
-        terminal_text(&out).into_owned()
+        out
     }
+}
+
+/// The line form of `diags` (R294): one with the code and fix of an earlier one in the same item
+/// collapses into that one's line as ` (+k like this at l:c, ...)`. One with no fix keeps its own
+/// line.
+pub fn render_lines(diags: &[Diagnostic]) -> Vec<String> {
+    let mut groups: Vec<(&Diagnostic, String, Vec<Span>)> = Vec::new();
+    for d in diags {
+        let fix = d.fix_text();
+        let group = groups.iter_mut().find(|(h, f, _)| {
+            !fix.is_empty() && *f == fix && h.code == d.code && h.file == d.file && h.item == d.item
+        });
+        match group {
+            Some(g) => g.2.push(d.span),
+            None => groups.push((d, fix, Vec::new())),
+        }
+    }
+    groups
+        .into_iter()
+        .map(|(d, _, more)| {
+            let mut line = d.render_line(None);
+            if !more.is_empty() {
+                let at: Vec<String> = more
+                    .iter()
+                    .map(|s| format!("{}:{}", s.line, s.col))
+                    .collect();
+                line.push_str(&format!(
+                    " (+{} like this at {})",
+                    more.len(),
+                    at.join(", ")
+                ));
+            }
+            line
+        })
+        .collect()
 }
 
 pub mod habit;
@@ -743,6 +785,45 @@ mod selftest {
             end_line: line,
             end_col: col + 1,
         }
+    }
+
+    /// R294 (#3540): the same code and fix in one item collapse into the first line.
+    #[test]
+    fn the_same_code_and_fix_in_one_item_collapse_into_one_line() {
+        let e200 = |line, item: &str| {
+            Diagnostic::error("E200", "m.yag", at(line, 5), "", "cannot find `foo`")
+                .with_item(item)
+                .with_fix(
+                    Applicability::Choice,
+                    "call `food`",
+                    at(line, 5),
+                    "foo",
+                    "food",
+                )
+        };
+        let bare =
+            Diagnostic::error("E200", "m.yag", at(9, 1), "", "cannot find `bar`").with_item("f");
+        let lines = render_lines(&[
+            e200(2, "f"),
+            e200(4, "f"),
+            e200(6, "g"),
+            e200(7, "f"),
+            bare.clone(),
+        ]);
+        assert_eq!(
+            lines,
+            [
+                "E200 m.yag:2:5 f: cannot find `foo` | maybe: foo -> food (+2 like this at 4:5, 7:5)",
+                "E200 m.yag:6:5 g: cannot find `foo` | maybe: foo -> food",
+                "E200 m.yag:9:1 f: cannot find `bar`",
+            ]
+        );
+        let twice = render_lines(&[bare.clone(), bare]);
+        assert_eq!(
+            twice.len(),
+            2,
+            "a diagnostic with no fix keeps its own line"
+        );
     }
 
     #[test]
