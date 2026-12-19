@@ -264,6 +264,10 @@ impl Lower<'_, '_, '_> {
                     && let mut cs = value.chars()
                     && let (Some(c), None) = (cs.next(), cs.next())
                 {
+                    // The written `str` spelling, so raise prints `"0"`, not `c'0'` (R855).
+                    if prefix.is_empty() {
+                        self.cx.lits.push((at, format!("\"{value}\"")));
+                    }
                     return Ok((Rhs::Atom(Atom::Lit(Literal::Char(c), at)), Ty::Char));
                 }
                 if let (j::Lit::Int(s), Some(Ty::BigInt)) = (l, want) {

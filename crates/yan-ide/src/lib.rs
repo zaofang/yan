@@ -868,6 +868,19 @@ mod tests {
     }
 
     #[test]
+    fn a_one_character_str_taken_as_char_prints_as_written() {
+        // #2858: `"0"` where a `char` is expected (R802) keeps its `str` spelling.
+        let src = "def is_digit(c: char) -> bool:\n    return c >= \"0\" and c <= \"9\"\n";
+        let mut db = Database::new(false, false);
+        let file = db.file(Path::new("m.yag"), src);
+        let strict = Marks {
+            strict: true,
+            bare: false,
+        };
+        assert_eq!(view(&db, file, Surface::Yag, strict).expect("raises"), src);
+    }
+
+    #[test]
     fn forms_yan_agent_cannot_spell_are_outside_the_subset() {
         // #2676: a `derived` block (R1181), `unsafe trait` and `unsafe impl` (R1283) and an
         // impl's `sub` are reported, not dropped.
