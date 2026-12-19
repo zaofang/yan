@@ -1,0 +1,16 @@
+-- spec: 22.4
+-- rows: R561
+-- note: `std.str_slices.slice_clamped` takes `start: int | None` and `stop: int | None`; an `i64` there is refused at check, not left to an ICE in `yan run` (#3963)
+-- expect: E201 at 12:62
+-- expect: E201 at 12:69
+
+module conf.std_argument_option
+
+fn main(cap io: Io) -> Unit {
+    let y: Str = "hello"
+    let w: StrView = std.text.view(let y)
+    let u: StrView = std.str_slices.slice_clamped(let w, let 0, let 2)
+    let o: Str = std.text.of_view(let u)
+    std.io.print(cap io, let o)
+    ret ()
+}
