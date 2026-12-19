@@ -339,7 +339,7 @@ pub fn annotate(src: &str, diags: &mut [Diagnostic]) {
         if let Some(h) = found
             && !d.children.iter().any(|c| c.kind == "habit")
         {
-            d.children.push(Child {
+            d.push_child(Child {
                 kind: "habit".into(),
                 lang: Some(h.lang.into()),
                 text: crate::message(h.text, &[]),
@@ -558,7 +558,12 @@ mod selftest {
         assert!(ds[1].children.is_empty() && ds[2].children.is_empty());
         let v = serde_json::to_value(&ds[0]).unwrap();
         assert_eq!(v["children"][0]["kind"], "habit");
-        assert!(ds[0].render_line(None).contains(" | note: Python `try`"));
+        // R290: `notes` keeps the child's text; the line form leaves the child out, and prose
+        // shows it once.
+        let text = v["children"][0]["text"].as_str().unwrap();
+        assert_eq!(v["notes"][0].as_str(), Some(text));
+        assert!(!ds[0].render_line(None).contains("Python"));
+        assert_eq!(ds[0].render_prose(src).matches("Python `try`").count(), 1);
         assert!(
             serde_json::to_value(&ds[2])
                 .unwrap()
