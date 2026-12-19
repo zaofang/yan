@@ -106,11 +106,19 @@ impl Flow {
         b
     }
 
-    /// `b` holds a closure that took a `@linear` value by `sink`, so it is `@linear` too and is
-    /// consumed whole, by its one call or a move (R816).
-    pub(crate) fn hold_linear(&mut self, b: Binding) {
-        self.info[b.0 as usize].linear = Some(Vec::new());
-        self.redefine(b);
+    /// `b` now holds a closure value; `owned` when the closure took a `@linear` value by `sink`,
+    /// so it is `@linear` too and is consumed whole, by its one call or a move (R816). The
+    /// obligation is the value's: a later plain closure in the same `var` owns nothing.
+    pub(crate) fn define_closure(&mut self, b: Binding, owned: bool) {
+        if owned {
+            self.info[b.0 as usize].linear = Some(Vec::new());
+        }
+        self.cfg.push(self.cur, Event::Def { binding: b, owned });
+    }
+
+    /// Whether `b` has held a `@linear` value or a closure that owns one.
+    pub(crate) fn holds_linear(&self, b: Binding) -> bool {
+        self.info[b.0 as usize].linear.is_some()
     }
 
     /// A whole-value assignment: the binding holds a fresh value.
