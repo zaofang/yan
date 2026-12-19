@@ -2236,9 +2236,9 @@ fn check(
             "{}",
             serde_json::to_string(&diags).expect("records serialize")
         ),
-        Format::Line => diags
+        Format::Line => yan_diag::render_lines(&diags)
             .iter()
-            .for_each(|d| println!("{}", d.render_line(None))),
+            .for_each(|l| println!("{l}")),
     }
     if let Some(last) = failed.pop() {
         failed.iter().for_each(|m| eprintln!("yan: {m}"));
@@ -2332,9 +2332,9 @@ fn apply_patch(file: &Path, module: Option<&str>, check: bool, format: Format) -
                     "{}",
                     serde_json::to_string(&diags).expect("records serialize")
                 ),
-                Format::Line | Format::Prose => diags
+                Format::Line | Format::Prose => yan_diag::render_lines(&diags)
                     .iter()
-                    .for_each(|d| println!("{}", d.render_line(None))),
+                    .for_each(|l| println!("{l}")),
             }
             ExitCode::FAILURE
         }

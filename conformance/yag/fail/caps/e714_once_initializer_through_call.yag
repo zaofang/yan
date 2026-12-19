@@ -10,7 +10,7 @@ def init() -> int uses io:
 def worker(o: Once[int]) uses io:
     print(o.get_or_init(lambda: init()))
 
-def main() uses io:
+def main() uses io, nondet:
     o = Once[int]()
     par:
         worker(o)

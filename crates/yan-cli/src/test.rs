@@ -162,7 +162,7 @@ impl Report {
     }
 
     pub fn lines(&self) -> Vec<String> {
-        let mut out: Vec<String> = self.diags.iter().map(|d| d.render_line(None)).collect();
+        let mut out = yan_diag::render_lines(&self.diags);
         for t in &self.tests {
             let status = if t.approved { "approved" } else { "proposed" };
             let why = match &t.verdict {

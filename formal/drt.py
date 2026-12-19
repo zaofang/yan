@@ -2825,6 +2825,79 @@ match b {
     None => { say(cap io, let 0) }
 }""",
     ),
+    # `std.slices` over a view (#3868 item 4): `slice_exact` panics with `bounds` unless
+    # `0 <= start <= stop <= len` (R499), and its result borrows the view's source.
+    (
+        "view_slice_exact",
+        False,
+        """var xs: List[i64] = std.list.new[i64]()
+std.list.append[i64](inout xs, sink 3)
+std.list.append[i64](inout xs, sink 1)
+std.list.append[i64](inout xs, sink 4)
+std.list.append[i64](inout xs, sink 1)
+let v: View[i64] = std.list.view[i64](let xs)
+let w: View[i64] = std.slices.slice_exact[i64](let v, let 1, let 3)
+let n: i64 = std.slices.len[i64](let w)
+say(cap io, let n)
+let k: i64 = w[1]
+say(cap io, let k)""",
+    ),
+    (
+        "view_slice_exact_past_end",
+        False,
+        """var xs: List[i64] = std.list.new[i64]()
+std.list.append[i64](inout xs, sink 3)
+std.list.append[i64](inout xs, sink 1)
+std.list.append[i64](inout xs, sink 4)
+std.list.append[i64](inout xs, sink 1)
+let v: View[i64] = std.list.view[i64](let xs)
+let w: View[i64] = std.slices.slice_exact[i64](let v, let 2, let 5)
+let k: i64 = w[0]
+say(cap io, let k)""",
+    ),
+    (
+        "view_slice_exact_reversed",
+        False,
+        """var xs: List[i64] = std.list.new[i64]()
+std.list.append[i64](inout xs, sink 3)
+std.list.append[i64](inout xs, sink 1)
+std.list.append[i64](inout xs, sink 4)
+std.list.append[i64](inout xs, sink 1)
+let v: View[i64] = std.list.view[i64](let xs)
+let w: View[i64] = std.slices.slice_exact[i64](let v, let 3, let 2)
+let n: i64 = std.slices.len[i64](let w)
+say(cap io, let n)""",
+    ),
+    (
+        "view_slice_exact_source_written",
+        True,
+        """var xs: List[i64] = std.list.new[i64]()
+std.list.append[i64](inout xs, sink 3)
+std.list.append[i64](inout xs, sink 1)
+std.list.append[i64](inout xs, sink 4)
+std.list.append[i64](inout xs, sink 1)
+let v: View[i64] = std.list.view[i64](let xs)
+let w: View[i64] = std.slices.slice_exact[i64](let v, let 0, let 2)
+std.list.append[i64](inout xs, sink 9)
+let k: i64 = w[0]
+say(cap io, let k)""",
+    ),
+    (
+        "view_slice_clamped_open_end",
+        False,
+        """var xs: List[i64] = std.list.new[i64]()
+std.list.append[i64](inout xs, sink 3)
+std.list.append[i64](inout xs, sink 1)
+std.list.append[i64](inout xs, sink 4)
+std.list.append[i64](inout xs, sink 1)
+let v: View[i64] = std.list.view[i64](let xs)
+let lo: Option[i64] = Some { value: 2 }
+let w: View[i64] = std.slices.slice_clamped[i64](let v, let lo, let None)
+let n: i64 = std.slices.len[i64](let w)
+say(cap io, let n)
+let k: i64 = w[0]
+say(cap io, let k)""",
+    ),
 ]
 
 # Programs both checkers reject, neither by E402: each (name, body of `main`) reads a name out of

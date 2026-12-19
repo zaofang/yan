@@ -582,6 +582,19 @@ fn mechanical_fixes_remove_their_diagnostics() {
 }
 
 #[test]
+fn the_unwrap_fix_wraps_a_whole_call_operand() {
+    // A call's span is its callee's name; the fix must cover its arguments too (#3401).
+    let src =
+        "def g(n: int) -> int | None:\n    return n\n\ndef h() -> int:\n    return g(0) + 1\n";
+    let (_, d) = lower(src);
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert_eq!(d[0].code, "E201");
+    assert_eq!(d[0].fixes[0]["edits"][0]["text"], "(g(0) else 0)");
+    let (_, d) = lower(&apply_fixes(src, &d));
+    assert!(d.is_empty(), "{d:?}");
+}
+
+#[test]
 fn unhandled_failure_in_a_total_function_gets_the_default_template() {
     let src = "def parse(s: str) -> int fail str:\n    if s == \"\":\n        fail \"empty\"\n    return 1\n\n\
                def a(s: str) -> int:\n    x = parse(s)\n    return x + 1\n";
@@ -1460,6 +1473,24 @@ pub def f(n: int) -> int:
             return 0
 ";
     assert_eq!(codes(partial), ["E503"]);
+}
+
+#[test]
+fn a_guarded_case_on_a_sum_covers_nothing() {
+    // R606: `case A if c` may not match, so `A` is still to be handled (#3413).
+    let src = |last: &str| {
+        format!(
+            "type S = A() | B()\n\npub def f(s: S, c: bool) -> int:\n    \"doc\"\n    match s:\n        case A() if c:\n            return 0\n{last}"
+        )
+    };
+    assert_eq!(
+        codes(&src("        case B():\n            return 1\n")),
+        ["E503"]
+    );
+    let ok = "        case A():\n            return 1\n        case B():\n            return 2\n";
+    assert_eq!(codes(&src(ok)), Vec::<String>::new());
+    let wild = "        case other:\n            return 1\n";
+    assert_eq!(codes(&src(wild)), Vec::<String>::new());
 }
 
 #[test]
