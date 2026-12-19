@@ -1214,4 +1214,18 @@ mod fix_budget_tests {
             "automatic fix verification exceeded its work budget"
         );
     }
+
+    #[test]
+    fn a_free_call_of_a_std_test_method_prints_free() {
+        // #2859: `trace(r)` keeps its `Function` mark and prints as written, not as `r.trace()`.
+        let src = "pub def main() uses io:\n    with rand = seeded(0):\n        r = record([rand])\n        a = rand.next_u64()\n        t = trace(r)\n        io.print(f\"{len(t.entries)} {a}\")\n";
+        let mut db = Database::new(false, false);
+        let file = db.file(Path::new("m.yag"), src);
+        let strict = Marks {
+            strict: true,
+            bare: false,
+        };
+        let got = view(&db, file, Surface::Yag, strict).expect("raises");
+        assert!(got.contains("        t = trace(r)\n"), "{got}");
+    }
 }

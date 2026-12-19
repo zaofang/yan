@@ -528,6 +528,14 @@ impl Lower<'_, '_, '_> {
                 } else {
                     args
                 };
+                // A method of a std.test type written free, `trace(r)`, prints as written (R420).
+                if path.starts_with("std.test.")
+                    && crate::stdlib::decl(&path).is_some_and(|d| {
+                        matches!(d.def.params.first(), Some(j::Param::Value { name, .. }) if name == "self")
+                    })
+                {
+                    self.mark_call(at, yan_surface::Mark::Function);
+                }
                 let (r, t, _) = self.std_call(&path, p, Vec::new(), args, n, at)?;
                 if handles.is_empty() {
                     return Ok((r, t));

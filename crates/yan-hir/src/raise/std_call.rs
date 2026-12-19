@@ -128,8 +128,17 @@ impl<'a> Fold<'a> {
             let args = self.args(&c.args[1..])?;
             return Ok(call(attr(name(cap), f), args));
         }
-        // A method of the type its module declares (17.2): its first parameter is `self`.
+        // A method of the type its module declares (17.2): its first parameter is `self`. A
+        // `Function` mark keeps a free call free, `trace(r)` (#2859).
         let path = format!("std.{module}.{f}");
+        let free = module == "test"
+            && match self.marks.call_mark(c, &Mark::Function) {
+                Some(m) => {
+                    self.marks.accept(m);
+                    true
+                }
+                None => false,
+            };
         if let Some(recv) = vals.first()
             && let Some(tm) = self.recv_module(recv)
             && (module == tm || module.starts_with(&format!("{tm}.")))
@@ -137,6 +146,7 @@ impl<'a> Fold<'a> {
                 .std
                 .params(&path)
                 .is_none_or(|ps| ps.first().is_some_and(|p| p.name == "self"))
+            && !free
         {
             let recv = self.atom(recv)?;
             let args = self.std_args(c, &format!("std.{module}.{f}"), 1)?;
