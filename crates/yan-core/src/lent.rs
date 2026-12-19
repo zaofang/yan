@@ -138,8 +138,11 @@ pub fn place_ty(m: &Module, root: &Type, projs: &[Proj]) -> Option<Type> {
                 Some(base) if f == "value" => base,
                 _ => match (bindings::field(m, n, n.path.last()?, f), n.args.as_slice()) {
                     (Some(t), _) => t,
-                    // The built-in `MutexGuard[T]` holds its value (6.3).
-                    (None, [TArg::Type(t)]) if n.path == ["MutexGuard"] && f == "value" => {
+                    // The built-in `MutexGuard[T]` holds its value (6.3), and `Mutex[T]`'s
+                    // `get_mut` is the same word through `inout` of the mutex (R1039).
+                    (None, [TArg::Type(t)])
+                        if (n.path == ["MutexGuard"] || n.path == ["Mutex"]) && f == "value" =>
+                    {
                         t.clone()
                     }
                     _ => return None,
@@ -538,6 +541,29 @@ fn f() -> Unit {
         let (_, errs) = unlend(&m);
         assert_eq!(errs.len(), 1, "{errs:?}");
         assert_eq!(errs[0].what, "E017.place_argument_type");
+    }
+
+    /// R1039: `m.get_mut` lowers to the place `m.value` of a `Mutex[T]`, of type `T`, as
+    /// `g.value` of a `MutexGuard[T]` does (R1035).
+    #[test]
+    fn a_mutex_value_is_a_place() {
+        let src = "module m
+
+fn bump(inout x: i64) -> Unit {
+    ret ()
+}
+
+fn f(inout m: Mutex[i64]) -> Unit {
+    bump(inout m.value)
+    ret ()
+}
+";
+        let m = crate::parse("m.yir", src).0.expect("parses");
+        let (out, errs) = unlend(&m);
+        assert!(errs.is_empty(), "{errs:?}");
+        let text = crate::print(&out);
+        assert!(text.contains("    var _lent0: i64 = m.value\n"), "{text}");
+        assert!(text.contains("    m.value = _lent0\n"), "{text}");
     }
 
     #[test]
