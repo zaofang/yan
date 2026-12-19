@@ -1809,7 +1809,9 @@ impl<'g, 'm> Cx<'g, 'm> {
                 if let Pat::Bind(n) = pat {
                     let fails = self.failing_of(ty, rhs);
                     let b = self.bind(n, Some(ty.clone()), kind, *pat_span, true);
-                    if holds_linear {
+                    // A `var` may be given a plain closure later, and the flag is the binding's,
+                    // so only a `let` carries the obligation.
+                    if holds_linear && !*mutable {
                         let id = b.id;
                         self.flow.hold_linear(id);
                     }
@@ -3829,6 +3831,12 @@ fn caller(cap io: Rand) -> Unit {
                      \x20   let g: Fn() -> i64 = fn [let h]() -> i64 {\n        ret 1\n    }\n\
                      \x20   let n: i64 = close(sink h)\n    ret n\n}\n";
         assert_eq!(codes(reads), []);
+        // a `var` given a plain closure after the call holds nothing linear
+        let replaced = format!(
+            "{}    let n: i64 = g()\n    g = once fn []() -> i64 {{\n        ret 0\n    }}\n    ret n\n}}\n",
+            head.replace("let g:", "var g:")
+        );
+        assert_eq!(codes(&replaced), []);
     }
 
     #[test]
