@@ -2020,7 +2020,10 @@ theorem csum_le_par : ∀ bs : List Block,
       · exact List.Subset.refl _
     have hl := (VSum.prod_mono (List.subset_append_left (Block.vlets p b) (Stmt.vletsBranches p bs))
       (List.subset_append_left (Block.vmade p b) (Stmt.vmadeBranches p bs))).2
-    exact CSum.union_copy (hc.trans hl) ((CSum.seq_copy hc (csum_le_par bs)).trans VSum.prod_seq_le.2)
+    have hs := (CSum.seq_copy hc (csum_le_par bs)).trans VSum.prod_seq_le.2
+    split
+    · exact CSum.union_copy (hc.trans hl) hs
+    · exact hs
 end
 
 theorem csumB_le (b : Block) : (Block.csumB p b).copy ⊆ (Block.vsumB p b).copy := by
@@ -2066,7 +2069,9 @@ theorem csumArms_le_cons (a : Atom) (q : Pat) (b : Block) (rest : List (Pat × B
   · exact .inl CSum.le_union_r
 
 
-theorem csumPar_cons : Stmt.csumPar p (b :: bs) = (Block.csumB p b).union ((Block.csumB p b).seq (Stmt.csumPar p bs)) := by
+theorem csumPar_cons : Stmt.csumPar p (b :: bs) =
+    if Block.mayJumpR b then (Block.csumB p b).union ((Block.csumB p b).seq (Stmt.csumPar p bs))
+    else (Block.csumB p b).seq (Stmt.csumPar p bs) := by
   simp only [Stmt.csumPar, Block.csumB]
 
 /-- The copies of a `par`'s runs name views its branches make and their sources. -/
