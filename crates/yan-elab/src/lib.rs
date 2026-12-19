@@ -2795,6 +2795,8 @@ mod pass_through_selftest;
 mod sink_escape_selftest;
 #[cfg(test)]
 mod view_copy_selftest;
+#[cfg(test)]
+mod zone_literal_selftest;
 
 /// The rest of the line from the start of `span`: an `ex` expression runs to the end of its line.
 fn source_text(src: &str, span: yan_diag::Span) -> Option<String> {

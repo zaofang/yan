@@ -183,8 +183,8 @@ fn mk(kind: h::ExprKind, span: Span) -> h::Expr {
     }
 }
 
-/// E540 for a date or time that does not exist, E541 for a zoned time in a gap or an
-/// unresolved fold of the bundled tzdb (14.2). `None` when the literal is well formed.
+/// E540 for a date or time that does not exist or a zone the bundled tzdb lacks (R600), E541
+/// for a zoned time in a gap or an unresolved fold of it (14.2). `None` when the literal is well formed.
 fn invalid_temporal(text: &str) -> Option<(&'static str, String)> {
     use jiff::tz::AmbiguousOffset;
     let num = |r: std::ops::Range<usize>| text.get(r)?.parse::<i16>().ok();
@@ -216,11 +216,15 @@ fn invalid_temporal(text: &str) -> Option<(&'static str, String)> {
         return Some(("E540", yan_diag::message("E540.time", &[("text", text)])));
     };
     let zone = rest.split_once('[')?.1.strip_suffix(']')?;
+    let tz = jiff::tz::TimeZone::get(zone);
+    if tz.is_err() && zone != "UTC" && !zone.starts_with(['+', '-']) {
+        return Some(("E540", yan_diag::message("E540.zone", &[("id", zone)])));
+    }
     let has_offset = rest.split('[').next()?.contains(['Z', '+', '-']);
     if has_offset {
         return None;
     }
-    let tz = jiff::tz::TimeZone::get(zone).ok()?;
+    let tz = tz.ok()?;
     let dt = date.to_datetime(time);
     let why = match tz.to_ambiguous_zoned(dt).offset() {
         AmbiguousOffset::Unambiguous { .. } => return None,
@@ -2952,5 +2956,20 @@ mod resource_tests {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod temporal_tests {
+    use super::invalid_temporal;
+
+    /// R600: a zone the bundled tzdb lacks is E540 in a zoned literal too (#1209).
+    #[test]
+    fn a_zoned_literal_in_an_unknown_zone_is_e540() {
+        let code = |t: &str| invalid_temporal(t).map(|(c, _)| c);
+        assert_eq!(code("2026-03-01T10:00[Mars/Olympus]"), Some("E540"));
+        assert_eq!(code("2026-03-01T10:00[Europe/Paris]"), None);
+        assert_eq!(code("2026-03-01T10:00Z[UTC]"), None);
+        assert_eq!(code("2026-02-30T10:00[Europe/Paris]"), Some("E540"));
     }
 }

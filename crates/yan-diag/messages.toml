@@ -840,6 +840,7 @@
 "E540.date" = "`{text}` is not a valid date"
 "E540.time" = "`{text}` is not a valid time"
 "E540.valid" = "`{name}({shown})` is not a valid {what}"
+"E540.zone" = "`{id}` is not a time zone: an IANA ID of the bundled tzdb, `UTC` or a fixed `+HH:MM`"
 "E541" = "`{text}` {why} in {zone}"
 "E541.fold" = "is ambiguous (fold); give an offset"
 "E541.gap" = "does not exist (gap)"
