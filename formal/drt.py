@@ -2332,6 +2332,61 @@ match o {
     None => { }
 }""",
     ),
+    # A view copied into `Some` and then into a tuple keeps its entry, and so does the binder of a
+    # `Some { value: x }` item of a tuple pattern, in a `match` arm or a `let` (`Value.strs`,
+    # `bindsTy`, `Pat.armItem`, #3806 item 8); one read after its source is written stays E402.
+    (
+        "tuple_match_nested_some_after_last_use",
+        False,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let o: Option[StrView] = Some { value: v }
+let q: Tuple(Option[StrView], i64) = (o, 1)
+match q {
+    (Some { value: x }, n) => { show(cap io, let x) }
+    (None, n) => { say(cap io, let n) }
+}
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
+    (
+        "tuple_match_nested_some_read_after_write",
+        True,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let o: Option[StrView] = Some { value: v }
+let q: Tuple(Option[StrView], i64) = (o, 1)
+match q {
+    (Some { value: x }, n) => {
+        t = "bye"
+        show(cap io, let x)
+    }
+    (None, n) => { say(cap io, let n) }
+}""",
+    ),
+    (
+        "tuple_let_nested_some_after_last_use",
+        False,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let o: Option[StrView] = Some { value: v }
+let q: Tuple(i64, Option[StrView]) = (1, o)
+let (n, Some { value: x }): Tuple(i64, Option[StrView]) = q
+show(cap io, let x)
+t = "bye"
+std.io.print(cap io, let t)""",
+    ),
+    (
+        "tuple_let_nested_some_read_after_write",
+        True,
+        """var t: Str = "hello"
+let v: StrView = std.text.view(let t)
+let o: Option[StrView] = Some { value: v }
+let q: Tuple(i64, Option[StrView]) = (1, o)
+let (n, Some { value: x }): Tuple(i64, Option[StrView]) = q
+t = "bye"
+show(cap io, let x)""",
+    ),
     (
         "closure_from_after_last_use",
         False,
@@ -4454,7 +4509,8 @@ def clean_check(d: Path, yancore: str) -> int:
     on to a function of the module, whose captures E402 carries to the call's result and `inout`
     arguments (#3562). A view copied into a one-view tuple and taken apart by a `let`, or by a
     `match` arm whose pattern binds only the view item, keeps its entry; one read after its source
-    is written does not meet the premise (#3806 item 2). A join point body that makes views of the
+    is written does not meet the premise (#3806 item 2), also through a `Some` item of a tuple
+    (#3806 item 8). A join point body that makes views of the
     variables it binds and keeps their sources to its end meets it; one that writes a source while
     such a view is in use does not (#3806 item 6). A view appended to a list, or an item read from
     one, is a copy E402 follows: a probe that writes its source after the list's last use meets the
@@ -4488,6 +4544,8 @@ def clean_check(d: Path, yancore: str) -> int:
     want.append((d / "borrow_option_match_binder_read_after_write.yir", 1))
     want.append((d / "borrow_tuple_match_view_binder_read_after_write.yir", 1))
     want.append((d / "borrow_tuple_match_two_binders_read_after_write.yir", 1))
+    want.append((d / "borrow_tuple_match_nested_some_read_after_write.yir", 1))
+    want.append((d / "borrow_tuple_let_nested_some_read_after_write.yir", 1))
     want.append((d / "borrow_part_assign_in_use.yir", 1))
     want.append((d / "borrow_closure_kept_while_in_use.yir", 1))
     want.append((d / "borrow_closure_stowed_while_in_use.yir", 1))

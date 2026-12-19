@@ -421,19 +421,32 @@ theorem someVar_some (h : someVar? n fs = some y) : n = "Some" ∧ fs = [("value
     · cases h
   · cases h
 
-theorem bindsTy_mem : ∀ {ps : List Pat} {ts : List Ty}, x ∈ bindsTy ps ts → .bind x ∈ ps
+theorem bindsTy_mem : ∀ {ps : List Pat} {ts : List Ty}, x ∈ bindsTy ps ts → x ∈ Pat.namesItems ps
   | [], _, h => by simp [bindsTy] at h
   | _ :: _, [], h => by cases ‹Pat› <;> simp [bindsTy] at h
   | q :: ps, t :: ts, h => by
+    simp only [Pat.namesItems, List.mem_append]
     cases q with
     | bind x' =>
       simp only [bindsTy, List.mem_append] at h
       rcases h with h | h
       · split at h
-        · simp only [List.mem_singleton] at h; subst h; exact List.mem_cons_self ..
+        · simp only [List.mem_singleton] at h; subst h; exact .inl (by simp [Pat.names])
         · cases h
-      · exact List.mem_cons_of_mem _ (bindsTy_mem h)
-    | _ => simp only [bindsTy] at h; exact List.mem_cons_of_mem _ (bindsTy_mem h)
+      · exact .inr (bindsTy_mem h)
+    | ctor n fs r =>
+      simp only [bindsTy, List.mem_append] at h
+      rcases h with h | h
+      · split at h
+        · cases e : someBind? n fs with
+          | none => rw [e] at h; cases h
+          | some x'' =>
+            rw [e] at h; simp only [Option.toList_some, List.mem_singleton] at h; subst h
+            obtain ⟨rfl, rfl⟩ := someBind_some e
+            exact .inl (by simp [Pat.names, Pat.namesFields])
+        · cases h
+      · exact .inr (bindsTy_mem h)
+    | _ => simp only [bindsTy] at h; exact .inr (bindsTy_mem h)
 
 /-- The views a pattern takes out (`Pat.unpackPairs`): a name a tuple pattern binds at an item of
 type `StrView`, or the binder of `Some { value: x }` of type `Option[StrView]`; each of the variable
@@ -488,6 +501,15 @@ theorem bindsTy_arm : ∀ ps : List Pat, ps.all Pat.armItem = true →
     have ih := bindsTy_arm ps h.2
     cases q with
     | bind x => simp [bindsTy, Pat.namesItems, Pat.names, Pat.armItemTy, ih]
+    | ctor n fs r =>
+      simp only [List.map_cons, bindsTy, Pat.namesItems, ih, Pat.armItemTy]
+      cases e : someBind? n fs with
+      | some x =>
+        obtain ⟨rfl, rfl⟩ := someBind_some e
+        simp [Pat.names, Pat.namesFields]
+      | none =>
+        simp only [Pat.armItem, e, Option.isSome_none, Bool.false_or, List.isEmpty_iff] at h
+        simp [h.1]
     | _ =>
       simp only [Pat.armItem, List.isEmpty_iff] at h
       simp only [List.map_cons, bindsTy, Pat.namesItems, h.1, List.nil_append, ih]

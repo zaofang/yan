@@ -249,18 +249,35 @@ def ptrBinds (n : Nat) (f : Fn) (args : List Arg) : List (String × (String × L
 def addPtrs (bs : List (String × (String × List (Option String)))) (st : St) : St :=
   { st with ptrs := bs.foldl (fun m b => m.insert b.1 b.2) st.ptrs }
 
-/-- The only string item of a value: a string itself, a tuple's only item that is a string, or a
-variant's only field that is one. A location with a view entry holds a value with one, the chars
-the entry covers: a view, or a one-view tuple or `Some` a `let` copied the view into (#3806 item
-2). -/
+mutual
+/-- The strings a value holds, through its tuples' items and its variants' fields. -/
+def _root_.YanCore.Value.strs : Value → List String
+  | .str s => [s]
+  | .tuple vs => Value.strsItems vs
+  | .data _ fs => Value.strsFields fs
+  | _ => []
+
+def _root_.YanCore.Value.strsItems : List Value → List String
+  | [] => []
+  | v :: vs => Value.strs v ++ Value.strsItems vs
+
+def _root_.YanCore.Value.strsFields : List (String × Value) → List String
+  | [] => []
+  | (_, v) :: fs => Value.strs v ++ Value.strsFields fs
+end
+
+/-- The only string item of a value: a string itself, or the only string a tuple or variant holds,
+through nested tuples and variants (`Value.strs`). A location with a view entry holds a value with
+one, the chars the entry covers: a view, or a one-view tuple or `Some` a `let` copied the view
+into, `Some` inside a tuple among them (#3806 items 2, 8). -/
 def _root_.YanCore.Value.strItem : Value → Option String
   | .str s => some s
   | .tuple vs =>
-    match vs.filterMap (fun | .str s => some s | _ => none) with
+    match Value.strsItems vs with
     | [s] => some s
     | _ => none
   | .data _ fs =>
-    match fs.filterMap (fun | (_, .str s) => some s | _ => none) with
+    match Value.strsFields fs with
     | [s] => some s
     | _ => none
   | _ => none
