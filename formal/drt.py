@@ -1218,6 +1218,39 @@ if c { a = v
 y = "bye"
 show(cap io, let a)""",
     ),
+    # A `par` re-points what any branch does: a run that goes on past it ran every branch.
+    (
+        "par_first_branch_overwrites_carry",
+        False,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let v: StrView = std.text.view(let y)
+var a: StrView = std.text.view(let z)
+let c: bool = true
+if c { a = v
+       par {
+           { a = std.text.view(let z) }
+           { }
+       } } else { }
+y = "bye"
+show(cap io, let a)""",
+    ),
+    (
+        "par_later_branch_overwrites_carry",
+        False,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let v: StrView = std.text.view(let y)
+var a: StrView = std.text.view(let z)
+let c: bool = true
+if c { a = v
+       par {
+           { }
+           { a = std.text.view(let z) }
+       } } else { }
+y = "bye"
+show(cap io, let a)""",
+    ),
     (
         "loop_body_overwrites_carry",
         False,
@@ -3866,11 +3899,9 @@ def model_strict_check(d: Path, yan: str, yancore: str) -> int:
 
 
 # Probes the Lean model still rejects where `yan` accepts, each with its pinned results. None now:
-# a read before a loop body rebinds a name reads the outer binding (RFC 0191 D1, R1462).
-MODEL_LAGS: dict[str, Allow] = {
-    name: Allow("#3900", Run(0, "zz\n", ""), Run(1, "", ""))
-    for name in ["if_every_branch_overwrites_carry", "match_every_arm_overwrites_carry"]
-}
+# a read before a loop body rebinds a name reads the outer binding (RFC 0191 D1, R1462), and a
+# reassignment in every branch of an `if` or `match` ends what the block carried (#3900).
+MODEL_LAGS: dict[str, Allow] = {}
 
 
 def probe(d: Path, name: str, body: str, fns: str = "") -> Path:
@@ -4163,10 +4194,7 @@ def clean_check(d: Path, yancore: str) -> int:
     premise (#3134). So does a view a call through a `Fn` parameter returns, whose result borrows
     its arguments and the closure, both of which E402 follows; one read after its source is
     written does not (#3134)."""
-    not_yet = {
-        "if_every_branch_overwrites_carry",  # #3900
-        "match_every_arm_overwrites_carry",  # #3900
-    }
+    not_yet = {"par_later_branch_overwrites_carry"}  # #3928
     want = [
         (d / f"borrow_{name}.yir", 1 if name in not_yet else 0)
         for name, bad, body in BORROW
