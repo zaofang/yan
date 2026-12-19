@@ -1463,6 +1463,24 @@ pub def f(n: int) -> int:
 }
 
 #[test]
+fn a_guarded_case_on_a_sum_covers_nothing() {
+    // R606: `case A if c` may not match, so `A` is still to be handled (#3413).
+    let src = |last: &str| {
+        format!(
+            "type S = A() | B()\n\npub def f(s: S, c: bool) -> int:\n    \"doc\"\n    match s:\n        case A() if c:\n            return 0\n{last}"
+        )
+    };
+    assert_eq!(
+        codes(&src("        case B():\n            return 1\n")),
+        ["E503"]
+    );
+    let ok = "        case A():\n            return 1\n        case B():\n            return 2\n";
+    assert_eq!(codes(&src(ok)), Vec::<String>::new());
+    let wild = "        case other:\n            return 1\n";
+    assert_eq!(codes(&src(wild)), Vec::<String>::new());
+}
+
+#[test]
 fn constant_time_rejects_secret_dependent_control_flow() {
     let body = |stmt: &str| {
         format!(
