@@ -253,11 +253,19 @@ def bisect (xs : List Value) (x : Int) (right : Bool) : Int :=
   let ys := xs.map fun | .int i => i | _ => 0
   bisectGo ys x right ys.length 0 ys.length
 
+/-- Whether an item of a view of `i64`s equals `x`, as `count` and `contains` in yan's std
+(`core/slices.yag`, `y == x` for `T: Eq`) test it. The reader passes only views of `i64`; an item
+of another kind equals nothing. -/
+def itemEq (x : Int) : Value → Bool
+  | .int i => i == x
+  | _ => false
+
 /-- A std function on lists, applied: `new`, `append` (the list with one more item), `at` (an
 item; `bounds` panics outside the list) and `len`. A shared view of a list, `View[T]`, is a copy of
 its items: `view`, `v_len`, `v_at`, `v_slice`, `v_exact` (`slice_exact`, which panics with
 `bounds` unless `0 <= a <= b <= len`, R499), `v_bisl` and `v_bisr` (`bisect_left` and
-`bisect_right` of an `i64` with no key, `bisect`). A unique view, `MutView[T]`, is the range it covers
+`bisect_right` of an `i64` with no key, `bisect`), `v_count` and `v_has` (`count` and `contains`
+of an `i64`: how many items equal it, and whether any does, `itemEq`). A unique view, `MutView[T]`, is the range it covers
 (`mutViewOf`), and its source comes as an argument: `mut_view`, `mv_len`, `mv_slice`, `mv_at`,
 `mv_set` (the source with the item set) and `mv_view` (a shared view of its items). -/
 def listFn (op : String) (args : List Value) : Option (M Value) :=
@@ -353,6 +361,14 @@ def listFn (op : String) (args : List Value) : Option (M Value) :=
     some (match args with
       | [.list xs, .int x] => pure (.int (bisect xs x true))
       | _ => unsupported "std.slices.bisect_right arguments")
+  else if op == "v_count" then
+    some (match args with
+      | [.list xs, .int x] => pure (.int (xs.countP (itemEq x)))
+      | _ => unsupported "std.slices.count arguments")
+  else if op == "v_has" then
+    some (match args with
+      | [.list xs, .int x] => pure (.bool (xs.any (itemEq x)))
+      | _ => unsupported "std.slices.contains arguments")
   else none
 
 def intrinsic (name : String) (args : List Value) : Option (M Value) :=
