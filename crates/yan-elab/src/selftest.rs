@@ -1296,6 +1296,40 @@ pub def main() uses io:
     );
 }
 
+/// #1382: two sums that share a variant name and write it differently keep their own wire names
+/// in json and csv; neither rename overwrites the other or reads as a second rename.
+#[test]
+fn shared_variant_keeps_each_sums_wire_name() {
+    let src = r#"@derive(Wire, Show, Eq)
+@wire(names={"Red": "r"})
+type C = Red() | Green()
+
+@derive(Wire, Show, Eq)
+@wire(names={"Red": "rouge"})
+type D = Red() | Blue()
+
+@derive(Wire, Show, Eq)
+class P:
+    c: C
+    d: D
+
+pub def main() uses io:
+    ps = [P(c=C.Red(), d=D.Red()), P(c=C.Green(), d=D.Blue())]
+    out = csv.dump[P](ps)
+    io.print(out)
+    back = csv.parse[P](out) else err -> []
+    io.print(back == ps)
+    j = json.dump[P](P(c=C.Red(), d=D.Red()))
+    io.print(j)
+    io.print(json.parse[P](j) else err -> P(c=C.Green(), d=D.Blue()))
+"#;
+    assert_eq!(
+        run(src),
+        "c,d\nr,rouge\nGreen,Blue\n\nTrue\n{\"c\":{\"tag\":\"r\"},\"d\":{\"tag\":\"rouge\"}}\n\
+         P(c=Red(), d=Red())\n"
+    );
+}
+
 #[test]
 fn item_level_wire_errors() {
     let diags = |src: &str| {

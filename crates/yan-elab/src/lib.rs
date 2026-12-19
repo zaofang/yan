@@ -263,6 +263,11 @@ impl Globals {
             .unwrap_or("tag")
     }
 
+    /// The `@wire` name of variant `v` of sum `sum`, if it has one.
+    pub(crate) fn variant_wire_of(&self, sum: &str, v: &str) -> Option<&String> {
+        self.variant_wire.get(&(sum.to_string(), v.to_string()))
+    }
+
     /// `def`, the schema of `name`, with its json tag key and `unknown: "ignore"` (R886).
     pub(crate) fn with_wire_opts(
         &self,
@@ -353,8 +358,9 @@ pub(crate) struct Globals {
     /// Variant names declared by two or more sums: written bare they are ambiguous (E200), and
     /// Core names them by `[sum, variant]` paths (R799).
     pub shared_variants: HashSet<String>,
-    /// Variants with `@wire(name: ...)`, by variant name: the tag value in json and csv.
-    pub variant_wire: HashMap<String, String>,
+    /// Variants with `@wire(name: ...)`, by sum and variant name: the tag value in json and csv.
+    /// Keyed by the sum, since two sums may share a variant name and write it differently.
+    pub variant_wire: HashMap<(String, String), String>,
     /// Types with an item-level `@wire`: the json tag key of a sum and whether unknown members
     /// are ignored (R886).
     pub wire_opts: HashMap<String, (Option<String>, bool)>,
@@ -1668,7 +1674,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     if let Some(w) =
                         decorators::wire_name(&v.decorators).map_err(|u| u.at(it.span))?
                     {
-                        g.variant_wire.insert(v.name.clone(), w);
+                        g.variant_wire.insert((name.clone(), v.name.clone()), w);
                     }
                 }
                 g.scope.borrow_mut().truncate(outer);
@@ -1678,7 +1684,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     let variant = out.iter().any(|(v, _)| v == key);
                     let field = out.iter().any(|(_, fs)| fs.iter().any(|f| f.name == *key));
                     let again = if variant {
-                        g.variant_wire.contains_key(key)
+                        g.variant_wire_of(name, key).is_some()
                     } else {
                         out.iter()
                             .flat_map(|(_, fs)| fs)
@@ -1705,7 +1711,8 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                             yan_diag::message("E331.renamed_twice", &[("key", key)]),
                         );
                     } else if variant {
-                        g.variant_wire.insert(key.clone(), wire.clone());
+                        g.variant_wire
+                            .insert((name.clone(), key.clone()), wire.clone());
                     } else {
                         for f in out.iter_mut().flat_map(|(_, fs)| fs.iter_mut()) {
                             if f.name == *key {
@@ -1716,7 +1723,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                 }
                 let mut seen = HashSet::new();
                 for (v, fs) in &out {
-                    let w = g.variant_wire.get(v).unwrap_or(v);
+                    let w = g.variant_wire_of(name, v).unwrap_or(v);
                     if !seen.insert(w.clone()) {
                         cx.err(
                             "E331",
