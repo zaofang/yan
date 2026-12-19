@@ -106,6 +106,13 @@ impl Flow {
         b
     }
 
+    /// `b` holds a closure that took a `@linear` value by `sink`, so it is `@linear` too and is
+    /// consumed whole, by its one call or a move (R816).
+    pub(crate) fn hold_linear(&mut self, b: Binding) {
+        self.info[b.0 as usize].linear = Some(Vec::new());
+        self.redefine(b);
+    }
+
     /// A whole-value assignment: the binding holds a fresh value.
     pub(crate) fn redefine(&mut self, b: Binding) {
         let owned = self.info[b.0 as usize].linear.is_some();

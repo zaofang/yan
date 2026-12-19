@@ -1219,6 +1219,15 @@ impl<'g, 'm> Cx<'g, 'm> {
             .map(|t| self.linear_fields(Some(t)))
     }
 
+    /// A closure literal that takes a `@linear` value by `sink`, which makes it `@linear` (R816).
+    fn holds_linear(&self, rhs: &Rhs) -> bool {
+        let Rhs::Closure(c) = rhs else { return false };
+        (c.captures.iter()).any(|(cv, n, _)| {
+            *cv == Conv::Sink
+                && (self.env.get(n)).is_some_and(|b| self.linear(b.ty.as_ref()).is_some())
+        })
+    }
+
     /// `@linear` by attribute, or an instance of a generic sum with a `@linear` substituted field.
     fn is_linear(&self, t: &Type, seen: &mut HashSet<String>) -> bool {
         let Type::Named(n) = t else { return false };
@@ -1773,6 +1782,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 // A failing closure carried in an `Option` (`key=`), or held by the iterator a
                 // call returns, passes its failure into this local (R1173, R1335).
                 let fail_sources = Self::failing_sources(ty, rhs);
+                let holds_linear = self.holds_linear(rhs);
                 self.passing.clone_from(&fail_sources);
                 let got = self.rhs(rhs, *rhs_span);
                 self.passing.clear();
@@ -1799,6 +1809,13 @@ impl<'g, 'm> Cx<'g, 'm> {
                 if let Pat::Bind(n) = pat {
                     let fails = self.failing_of(ty, rhs);
                     let b = self.bind(n, Some(ty.clone()), kind, *pat_span, true);
+                    // A `var` may be given a plain closure later, and the flag is the binding's,
+                    // so only a `let` carries the obligation.
+                    if holds_linear && !*mutable {
+                        let id = b.id;
+                        self.flow.hold_linear(id);
+                    }
+                    let b = self.env.get_mut(n).expect("just bound");
                     b.try_at = matches!(rhs, Rhs::Try(_)).then_some(*rhs_span);
                     b.fails = fails;
                     b.bad_captures = bad_captures;
@@ -3793,6 +3810,33 @@ fn caller(cap io: Rand) -> Unit {
                      \x20       let n: i64 = std.str_slices.char_count(let v)\n        ret n\n    }\n\
                      \x20   let a: i64 = f()\n    ret a\n}\n";
         assert_eq!(codes(reads), []);
+    }
+
+    #[test]
+    fn a_closure_holding_a_linear_capture_is_called_exactly_once() {
+        // R816: a closure that takes a `@linear` value by `sink` is `@linear` and `once`.
+        let head = "@linear\nrecord Handle { fd: i64 }\nfn close(sink h: Handle) -> i64 {\n    ret 0\n}\n\
+                    fn f() -> i64 {\n    let h: Handle = Handle { fd: 3 }\n\
+                    \x20   let g: once Fn() -> i64 = once fn [sink h]() -> i64 {\n\
+                    \x20       let n: i64 = close(sink h)\n        ret n\n    }\n";
+        let once = format!("{head}    let n: i64 = g()\n    ret n\n}}\n");
+        assert_eq!(codes(&once), []);
+        let never = format!("{head}    ret 0\n}}\n");
+        assert_eq!(codes(&never), [("E412".into(), 9, 9)]);
+        let twice = format!("{head}    let n: i64 = g()\n    let m: i64 = g()\n    ret m\n}}\n");
+        assert_eq!(codes(&twice), [("E401".into(), 14, 18)]);
+        // a `let` capture only reads the value, so the closure is not `@linear`
+        let reads = "@linear\nrecord Handle { fd: i64 }\nfn close(sink h: Handle) -> i64 {\n    ret 0\n}\n\
+                     fn f() -> i64 {\n    let h: Handle = Handle { fd: 3 }\n\
+                     \x20   let g: Fn() -> i64 = fn [let h]() -> i64 {\n        ret 1\n    }\n\
+                     \x20   let n: i64 = close(sink h)\n    ret n\n}\n";
+        assert_eq!(codes(reads), []);
+        // a `var` given a plain closure after the call holds nothing linear
+        let replaced = format!(
+            "{}    let n: i64 = g()\n    g = once fn []() -> i64 {{\n        ret 0\n    }}\n    ret n\n}}\n",
+            head.replace("let g:", "var g:")
+        );
+        assert_eq!(codes(&replaced), []);
     }
 
     #[test]
