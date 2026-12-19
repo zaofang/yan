@@ -194,13 +194,9 @@ pub fn result(e: &Entry) -> Option<(Vec<&'static str>, &'static str)> {
     Some((names, ret))
 }
 
-/// A parameter's written type and its default, if it declares one.
-pub type WrittenParam = (&'static str, Option<&'static str>);
-
-/// The names of the type parameters of `e`'s declaration and, for each of its parameters in
-/// order, its written type and default (`x: T = d` gives `T` and `d`). `None` for a scalar op,
-/// whose `sig` is its arity.
-pub fn params(e: &Entry) -> Option<(Vec<&'static str>, Vec<WrittenParam>)> {
+/// The names of the type parameters of `e`'s declaration and the written type of each of its
+/// parameters, in order (`x: T = d` gives `T`). `None` for a scalar op, whose `sig` is its arity.
+pub fn params(e: &Entry) -> Option<(Vec<&'static str>, Vec<&'static str>)> {
     let (tparams, params, _) = parts(e)?;
     let names = tparams
         .iter()
@@ -210,10 +206,7 @@ pub fn params(e: &Entry) -> Option<(Vec<&'static str>, Vec<WrittenParam>)> {
         .into_iter()
         .map(str::trim)
         .filter(|p| *p != "/" && *p != "*")
-        .map(|p| {
-            let default = top_level(p, '=').map(|i| p[i + 1..].trim());
-            Some((param_type(p)?, default))
-        })
+        .map(param_type)
         .collect::<Option<_>>()?;
     Some((names, types))
 }
@@ -322,22 +315,15 @@ mod selftest {
         let at = |p: &str| params(entry(id(p).unwrap()));
         assert_eq!(
             at("std.str_slices.slice_clamped"),
-            Some((
-                vec![],
-                vec![
-                    ("StrView", None),
-                    ("int | None", None),
-                    ("int | None", None)
-                ]
-            ))
+            Some((vec![], vec!["StrView", "int | None", "int | None"]))
         );
         assert_eq!(
             at("std.prelude.range"),
-            Some((vec![], vec![("int", None), ("int | None", Some("None"))]))
+            Some((vec![], vec!["int", "int | None"]))
         );
         assert_eq!(
             at("std.list.get"),
-            Some((vec!["T"], vec![("list[T]", None), ("int", None)]))
+            Some((vec!["T"], vec!["list[T]", "int"]))
         );
         assert!(at("add_checked_i64").is_none());
     }

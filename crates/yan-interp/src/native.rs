@@ -29,6 +29,17 @@ pub(super) fn opt(v: Option<Value>) -> Value {
     v.map_or_else(none, some)
 }
 
+/// The `int` an `int | None` holds, `None` for `None`.
+pub(super) fn opt_int(v: &Value) -> Option<i128> {
+    match v {
+        Value::Data { fields, .. } => match fields.first() {
+            Some((_, Value::Int(i))) => Some(*i),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 fn take(v: &mut Value) -> Value {
     mem::replace(v, Value::Unit)
 }
@@ -217,9 +228,13 @@ pub(super) static BINDS: &[(yan_std::registry::Id, Bind)] = &[
     }),
     plain!(STD_NUM_HEX, |a| { [Float(x)] => Str(yan_rt::fmt::float_hex(*x).into()) }),
     plain!(STD_PRELUDE_LIST, |a| { [List(xs)] => List(mem::take(xs)) }),
+    // `range(stop)` and `range(start, stop)`: with `stop` `None`, the one bound is the stop.
     plain!(STD_PRELUDE_RANGE, |a| {
         [Int(n)] => List((0..*n).map(Int).collect()),
-        [Int(x), Int(y)] => List((*x..*y).map(Int).collect()),
+        [Int(x), stop] => match opt_int(stop) {
+            Some(y) => List((*x..y).map(Int).collect()),
+            None => List((0..*x).map(Int).collect()),
+        },
     }),
     plain!(STD_PRELUDE_BIGINT, |a| { [Int(i)] => BigInt((*i).into()) }),
     plain!(STD_TEST_FAKE_FS, |a| {
