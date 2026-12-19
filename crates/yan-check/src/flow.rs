@@ -67,8 +67,8 @@ pub(crate) struct Flow {
     /// The field paths moved out or written, each with its `Field` (offset by `PATH_BASE`).
     paths: Vec<(Binding, Vec<Name>)>,
     /// Each move's span; a move's site is its index.
-    /// Each move's binding and place, by its site.
-    moves: Vec<(Binding, Span)>,
+    /// Each move's binding, place and node, by its site.
+    moves: Vec<(Binding, Span, Node)>,
 }
 
 impl Flow {
@@ -135,7 +135,7 @@ impl Flow {
     pub(crate) fn move_path(&mut self, b: Binding, path: &[Name], at: Span) {
         let field = self.path_field(b, path);
         let site = Site(self.moves.len() as u32);
-        self.moves.push((b, at));
+        self.moves.push((b, at, self.cur));
         self.cfg.push(
             self.cur,
             Event::MoveField {
@@ -151,14 +151,17 @@ impl Flow {
         self.moves.len()
     }
 
-    /// The bindings moved, wholly or in part, since `mark`, with where.
-    pub(crate) fn moved_since(&self, mark: usize) -> &[(Binding, Span)] {
-        &self.moves[mark..]
+    /// The bindings moved, wholly or in part, since `mark` at a node `from` reaches, with where.
+    pub(crate) fn moved_since(&self, mark: usize, from: Node) -> Vec<(Binding, Span)> {
+        (self.moves[mark..].iter())
+            .filter(|(_, _, n)| self.cfg.reaches(from, *n))
+            .map(|&(b, at, _)| (b, at))
+            .collect()
     }
 
     pub(crate) fn moved(&mut self, b: Binding, at: Span) {
         let site = Site(self.moves.len() as u32);
-        self.moves.push((b, at));
+        self.moves.push((b, at, self.cur));
         self.cfg.push(self.cur, Event::Move { binding: b, site });
     }
 
@@ -178,7 +181,7 @@ impl Flow {
             return;
         };
         let site = Site(self.moves.len() as u32);
-        self.moves.push((b, at));
+        self.moves.push((b, at, self.cur));
         let field = Field(i as u32);
         self.cfg.push(
             self.cur,
