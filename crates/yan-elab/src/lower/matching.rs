@@ -123,41 +123,13 @@ impl Lower<'_, '_, '_> {
             }
         }
         if cases.iter().any(|c| c.guard.is_some()) {
-            // A guarded case covers nothing (R606), so the unguarded cases must name every
-            // variant of a closed sum, as the one Core match of an unguarded `match` must (#3413).
-            if let Ty::Data(d) | Ty::Inst(d, _) = &t
-                && !open
-                && !closed
-                && let Some(variants) = self.g.sums.get(d)
-            {
-                let is_variant = |v: &str| variants.iter().any(|(n, _)| n == v);
-                // A choice's result sum names its variants by label (R634), as `pat` resolves.
-                let named: Vec<String> = (cases.iter().filter(|c| c.guard.is_none()))
-                    .filter_map(|c| match split_as(&c.pat).0 {
-                        j::Pat::Path { path, args } => {
-                            let last = path.last()?;
-                            let labelled = format!("{d}_{last}");
-                            Some(if args.is_some() && is_variant(&labelled) {
-                                labelled
-                            } else {
-                                last.clone()
-                            })
-                        }
-                        _ => None,
-                    })
-                    .collect();
-                let missing: Vec<&str> = (variants.iter().map(|(v, _)| v.as_str()))
-                    .filter(|v| !named.iter().any(|n| n == v))
-                    .collect();
-                if !missing.is_empty() {
-                    let msg = yan_diag::message(
-                        "E503.match_does_handle",
-                        &[("sum", d), ("missing", &missing.join(", "))],
-                    );
-                    self.err("E503", at, msg);
-                }
-            }
-            return self.guarded_match(a, &t, cases, at);
+            // Yan Core checks coverage of a sum, `Option` and `Result`.
+            let sum = match &t {
+                Ty::Data(d) | Ty::Inst(d, _) => self.g.sums.contains_key(d),
+                Ty::Option(_) | Ty::Result(..) => true,
+                _ => false,
+            };
+            return self.guarded_match(a, &t, cases, sum && !open && !closed, at);
         }
         // A binder of a pattern on a list element is a view of the element, so moving it is E413.
         let view = matches!(&a, Atom::Name(n, _) if self.index_views.contains_key(n));
@@ -190,7 +162,18 @@ impl Lower<'_, '_, '_> {
 
     /// Yan's `match` has no guards, so a guarded one is a block that tries each case in turn:
     /// a one-case match per case whose arm runs the body when the guard holds and leaves.
-    pub(super) fn guarded_match(&mut self, a: Atom, t: &Ty, cases: &[j::Case], at: Span) -> R<()> {
+    /// A guarded case covers nothing (R606), so when no case is a catch-all the block ends with
+    /// a match of the unguarded cases' patterns, binders erased, that no value reaches: Yan
+    /// Core's coverage check on it is the check of the whole match (#3413, #3947).
+    pub(super) fn guarded_match(
+        &mut self,
+        a: Atom,
+        t: &Ty,
+        cases: &[j::Case],
+        cover: bool,
+        at: Span,
+    ) -> R<()> {
+        let mut covering: Vec<y::Pat> = Vec::new();
         let done = self.label();
         let leave = |at| y::Stmt {
             kind: StmtKind::Break {
@@ -208,6 +191,10 @@ impl Lower<'_, '_, '_> {
                     // Each case is a match of its own, with the wildcard arm after it.
                     let n25 = l.n25(inner);
                     crate::pat_marks::arm(c.span, 2, 0, inner, &p, n25, &mut l.cx.marks);
+                    if c.guard.is_none() {
+                        let names: Vec<&str> = binds.iter().map(|(n, _)| n.as_str()).collect();
+                        covering.push(unbound(&p, &names));
+                    }
                     pat = p;
                     for (n, ty) in binds {
                         l.declare(&n, ty);
@@ -251,6 +238,16 @@ impl Lower<'_, '_, '_> {
                         arms: vec![(pat, arm), (y::Pat::Wild, rest)],
                     },
                     c.span,
+                );
+            }
+            if cover {
+                let empty = || y::Block { stmts: Vec::new() };
+                l.emit(
+                    StmtKind::Match {
+                        scrutinee: a.clone(),
+                        arms: covering.drain(..).map(|p| (p, empty())).collect(),
+                    },
+                    at,
                 );
             }
             l.out.push(leave(at));
@@ -502,5 +499,25 @@ impl Lower<'_, '_, '_> {
             }
             _ => return unsupported(yan_diag::message("E017.qualified_patterns", &[])),
         })
+    }
+}
+
+/// `p` with the binders `names` read as wildcards, for a match that binds nothing.
+fn unbound(p: &y::Pat, names: &[&str]) -> y::Pat {
+    let go = |p: &y::Pat| unbound(p, names);
+    match p {
+        y::Pat::Bind(n) if names.contains(&n.as_str()) => y::Pat::Wild,
+        y::Pat::Ctor { path, fields } => y::Pat::Ctor {
+            path: path.clone(),
+            fields: (fields.as_ref())
+                .map(|(fs, rest)| (fs.iter().map(|(n, p)| (n.clone(), go(p))).collect(), *rest)),
+        },
+        y::Pat::Tuple(ps) => y::Pat::Tuple(ps.iter().map(go).collect()),
+        y::Pat::Or(ps) => y::Pat::Or(ps.iter().map(go).collect()),
+        y::Pat::Slice { elems, rest } => y::Pat::Slice {
+            elems: elems.iter().map(go).collect(),
+            rest: rest.as_ref().map(|_| None),
+        },
+        p => p.clone(),
     }
 }
