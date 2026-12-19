@@ -155,6 +155,7 @@ def rhsSrcs (m : List (String × List String)) : Rhs → List String
     if c.viaVar then
       srcOf f S m c.callee ++ c.args.flatMap fun
         | .val _ (.var y) => if (Γ.lookup y).any Ty.mayCarry then srcOf f S m y else []
+        | .clos _ cs => cs.flatMap fun (_, y) => if (Γ.lookup y).any Ty.mayCarry then srcOf f S m y else []
         | _ => []
     else if c.callee == "std.text.view" || c.callee == "std.str_slices.slice_clamped" then
       match c.args with
@@ -324,6 +325,7 @@ them too. Each statement's are distinct, so nested blocks don't multiply them (#
 the join points in scope, whose bodies a `jump` carries its arguments' borrows into (#3144). -/
 def Stmt.borrows (J : JpCarry) : Stmt → List (String × String)
   | .let_ _ (.bind x) _ r | .assign ⟨x, _⟩ r =>
+    if Rhs.viaVar r && !(Γ.lookup x).any Ty.mayCarry then [] else
     ((Rhs.borrowSrcs p r).filter fun y => !(Γ.lookup y).any isViewTy).map (x, ·)
   | .let_ _ q t r =>
     ((Rhs.borrowSrcs p r).filter fun y => !(Γ.lookup y).any isViewTy).flatMap fun y =>
