@@ -836,6 +836,20 @@ mod tests {
     }
 
     #[test]
+    fn a_copy_out_of_a_borrowed_parameter_prints_as_written() {
+        // #2861: the copy elaboration inserts for `c = s` carries its origin, so raise leaves it out.
+        let src = "type Shape = Circle(r: float) | Rect(w: float, h: float)\n\ndef flat(s: Shape) -> str:\n    c = s\n    return f\"{c}\"\n";
+        let mut db = Database::new(false, false);
+        let file = db.file(Path::new("m.yag"), src);
+        let strict = Marks {
+            strict: true,
+            bare: false,
+        };
+        let got = view(&db, file, Surface::Yag, strict).expect("raises");
+        assert_eq!(got, src);
+    }
+
+    #[test]
     fn a_yan_name_that_is_a_yan_agent_keyword_is_outside_the_subset() {
         // #2678: Yan Agent renames nothing (16.4) and cannot spell `pass`, so the item is reported.
         let src = "pass(x: int) -> int = x + 1\n\nf() -> int = pass(1)\n";

@@ -113,12 +113,16 @@ impl<'a> Placer<'a> {
                         matched = Some((s.span, path.len()));
                     }
                     // A copy `copy_out` inserted joins the statement whose right side it is.
-                    if let yan_core::ast::StmtKind::Let { rhs, .. }
-                    | yan_core::ast::StmtKind::Assign { rhs, .. } = &s.kind
+                    // A copy elaboration inserted for a written name is recorded at the
+                    // statement or at its right side.
+                    if let yan_core::ast::StmtKind::Let { rhs, rhs_span, .. }
+                    | yan_core::ast::StmtKind::Assign { rhs, rhs_span, .. } = &s.kind
                         && matches!(rhs, yan_core::ast::Rhs::Copy(_))
                     {
-                        let own = origins_at(&s.span).iter().copied().find(|&i| {
-                            !origin_claimed.contains(&i) && origins[i].1 == Inserted::Copy
+                        let own = [s.span, *rhs_span].iter().find_map(|sp| {
+                            origins_at(sp).iter().copied().find(|&i| {
+                                !origin_claimed.contains(&i) && origins[i].1 == Inserted::Copy
+                            })
                         });
                         let found = match own {
                             Some(i) => origin_claimed.insert(i),
