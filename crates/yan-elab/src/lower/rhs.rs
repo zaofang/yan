@@ -114,7 +114,7 @@ impl Lower<'_, '_, '_> {
                         return unsupported(yan_diag::message("E017.lambda_expected_type", &[]));
                     }
                     let w = w.clone();
-                    let (target, value) = self.pending.remove(n).expect("checked");
+                    let (target, value) = self.take_pending(n)?;
                     let (r, t) = self.rhs(&value, Some(&w))?;
                     self.store(&target, None, r, t, value.span)?;
                     return self.rhs_inner(e, want);

@@ -128,6 +128,7 @@
 "E017.keyword_become_arguments" = "keyword, `&` or `become` arguments to a lambda"
 "E017.keyword_reference_arguments" = "keyword or reference arguments to `{what}`"
 "E017.lambda_expected_type" = "a lambda with no expected type used before a call"
+"E017.lambda_capture_rebound" = "lambda `{f}` is first called where `{n}` names another binding than at its definition; give `{f}` a type to create it where it is defined"
 "E017.lambda_without_known" = "a lambda without a known callable type"
 "E017.layout_bits_u" = "`@layout(bits(u{n}))`"
 "E017.layout_type_default" = "the layout of `{text}`, a type of default layout (byte layout L2)"

@@ -12,7 +12,7 @@ pub(super) struct Saved {
     calls: usize,
     arg_tys: usize,
     narrow: Vec<(String, String, usize, Option<u32>)>,
-    pending: HashMap<String, (j::Expr, j::Expr)>,
+    pending: HashMap<String, super::pending::Pending>,
     locals: HashMap<String, Local>,
     scopes: Vec<Vec<(String, Option<Local>)>>,
     mutable: HashSet<String>,

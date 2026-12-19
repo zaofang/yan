@@ -507,7 +507,7 @@ impl Lower<'_, '_, '_> {
                     vals.push(let_arg(x));
                     tys.push(t);
                 }
-                let (target, value) = self.pending.remove(n).expect("checked");
+                let (target, value) = self.take_pending(n)?;
                 // An unbound parameter as the return type: the lambda's body decides it.
                 let want = Ty::Fn(
                     crate::ty::FnKind::default(),

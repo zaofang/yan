@@ -36,7 +36,7 @@ impl Lower<'_, '_, '_> {
                     return;
                 }
                 if !self.value_bound(n)
-                    && let Some((_, v)) = self.pending.get(n)
+                    && let Some(super::pending::Pending { value: v, .. }) = self.pending.get(n)
                     && let j::ExprKind::Lambda(ps, b) = &v.kind
                 {
                     if !made.contains(&n) {

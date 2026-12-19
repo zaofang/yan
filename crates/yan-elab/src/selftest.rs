@@ -605,6 +605,18 @@ pub def main() uses io:
 }
 
 #[test]
+fn a_lambda_made_at_its_first_call_keeps_its_definitions_bindings() {
+    // `g` is lowered where it is first called; there the comprehension's `x` would be captured
+    // in place of the outer one (#3953).
+    let src = |at: &str| {
+        format!("pub def main() uses io:\n    x = 1\n    g = lambda: x + 1\n    print({at})\n")
+    };
+    assert_eq!(run(&src("g() + g()")), "4\n");
+    assert_eq!(e_codes(&src("sum([g() for x in [5]])")), ["E017"]);
+    assert_eq!(run(&src("sum([g() for y in [5]])")), "2\n");
+}
+
+#[test]
 fn the_unwrap_fix_wraps_a_whole_call_operand() {
     // A call's span is its callee's name; the fix must cover its arguments too (#3401).
     let src =
