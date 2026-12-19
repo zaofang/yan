@@ -2666,6 +2666,17 @@ impl<'g, 'm> Cx<'g, 'm> {
                 let captured: Vec<(yan_flow::Binding, &Name)> = (c.captures.iter())
                     .filter_map(|(_, n, _)| self.env.get(n).map(|b| (b.id, n)))
                     .collect();
+                // A capture the closure holds a value of, by `let` (a copy) or `sink`, is the
+                // body's own: consuming it moves it out of the closure (R816), whatever owns the
+                // name outside. `saved` restores the enclosing kinds.
+                for (cv, n, _) in &c.captures {
+                    if *cv != Conv::Inout
+                        && let Some(b) = self.env.get_mut(n)
+                        && matches!(b.kind, Kind::Param(_))
+                    {
+                        b.kind = Kind::Let;
+                    }
+                }
                 let mark = self.flow.move_mark();
                 let body = self.flow.enter_body();
                 let failing = self.failing_enter_body();
@@ -3760,6 +3771,11 @@ fn caller(cap io: Rand) -> Unit {
         assert_eq!(codes(&once), []);
         let twice = once.replace("    ret a\n", "    let b: Str = f()\n    ret b\n");
         assert_eq!(codes(&twice), [("E401".into(), 7, 18)]);
+        // a `let` capture of a `let` parameter is the closure's copy: returning it consumes it
+        let copied = plain
+            .replace("give(sink s", "give(let s")
+            .replace("[sink s]", "[let s]");
+        assert_eq!(codes(&copied), [("E327".into(), 3, 26)]);
         // reading a capture consumes nothing
         let reads = "fn keep(let s: Str) -> i64 {\n    let f: Fn() -> i64 = fn [let s]() -> i64 {\n\
                      \x20       let v: StrView = std.text.view(let s)\n\
