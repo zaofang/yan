@@ -5757,6 +5757,25 @@
    ]
   },
   {
+   "path": "yag/fail/ownership/e017_lambda_capture_rebound.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [
+    "R467"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E017",
+     "line": 9,
+     "col": 16
+    }
+   ]
+  },
+  {
    "path": "yag/fail/ownership/e201_bytes_mut_view.yag",
    "kind": "fail",
    "milestone": "M1",
