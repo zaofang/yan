@@ -23,19 +23,23 @@ static DECLARED: LazyLock<Vec<Option<Declared>>> = LazyLock::new(|| {
             let (tparams, ret) = registry::result(e)?;
             Some(Declared {
                 ret: core(&parse(ret)?, &tparams)?,
-                tparams: tparams
-                    .into_iter()
-                    .map(|name| TParam {
-                        comptime: false,
-                        name: name.to_owned(),
-                        kind: Kind::Type,
-                        bounds: Vec::new(),
-                    })
-                    .collect(),
+                tparams: type_params(&tparams),
             })
         })
         .collect()
 });
+
+fn type_params(names: &[&str]) -> Vec<TParam> {
+    names
+        .iter()
+        .map(|name| TParam {
+            comptime: false,
+            name: (*name).to_owned(),
+            kind: Kind::Type,
+            bounds: Vec::new(),
+        })
+        .collect()
+}
 
 /// The declared result of `id` and the type parameters it is written over; `None` where Core has
 /// no spelling for it here (a std record or sum, a callable, an error union).
@@ -54,6 +58,44 @@ pub fn result(id: Id, targs: &[TArg]) -> Option<Type> {
     }
     let typed = targs.len() == tparams.len() && targs.iter().all(|a| matches!(a, TArg::Type(_)));
     typed.then(|| crate::subst::apply(ret, tparams, targs))
+}
+
+/// The Core types each parameter of `id`'s declaration takes at type arguments `targs`, in
+/// order: its declared type, and for `x: T | None = None` also a `T`, since a call passes such
+/// an argument as the value or as the `Option` (the elaborator writes both, per intrinsic, and
+/// the backends read the one each intrinsic takes). Empty for a parameter Core has no spelling
+/// for here, or one over a type parameter that `targs` does not give a type; empty throughout
+/// for a scalar op, whose `sig` is its arity.
+pub fn params(id: Id, targs: &[TArg]) -> Vec<Vec<Type>> {
+    let Some((names, written)) = registry::params(registry::entry(id)) else {
+        return Vec::new();
+    };
+    let tparams = type_params(&names);
+    let typed = targs.len() == tparams.len() && targs.iter().all(|a| matches!(a, TArg::Type(_)));
+    let at = |t: Type| {
+        if !tparams.iter().any(|p| crate::subst::names(&t, &p.name)) {
+            return Some(t);
+        }
+        typed.then(|| crate::subst::apply(&t, &tparams, targs))
+    };
+    written
+        .iter()
+        .map(|(w, default)| {
+            let Some(t) = parse(w).and_then(|w| core(&w, &names)).and_then(at) else {
+                return Vec::new();
+            };
+            let bare = match &t {
+                Type::Named(n) if *default == Some("None") && n.path == ["Option"] => {
+                    match n.args.as_slice() {
+                        [TArg::Type(v)] => Some(v.clone()),
+                        _ => None,
+                    }
+                }
+                _ => None,
+            };
+            std::iter::once(t).chain(bare).collect()
+        })
+        .collect()
 }
 
 /// A Yan Agent type as a declaration writes it: a name at its arguments, or a union.
@@ -203,6 +245,42 @@ mod selftest {
             at("std.chan.receiver.recv", &["i64"]).as_deref(),
             Some("Option[i64]")
         );
+    }
+
+    #[test]
+    fn a_std_parameter_is_spelled_in_core_at_the_type_arguments() {
+        let at = |path: &str, targs: &[&str]| -> Vec<Vec<String>> {
+            let targs: Vec<TArg> = targs
+                .iter()
+                .map(|t| {
+                    TArg::Type(Type::Named(Named {
+                        path: vec![(*t).to_owned()],
+                        args: Vec::new(),
+                    }))
+                })
+                .collect();
+            params(registry::id(path).unwrap(), &targs)
+                .iter()
+                .map(|ts| ts.iter().map(|t| type_text(t).to_string()).collect())
+                .collect()
+        };
+        let s = |ts: &[&str]| ts.iter().map(|t| (*t).to_owned()).collect::<Vec<_>>();
+        assert_eq!(
+            at("std.str_slices.slice_clamped", &[]),
+            [s(&["StrView"]), s(&["Option[i64]"]), s(&["Option[i64]"])]
+        );
+        // A parameter that defaults to `None` takes the value or the `Option`.
+        assert_eq!(
+            at("std.prelude.range", &[]),
+            [s(&["i64"]), s(&["Option[i64]", "i64"])]
+        );
+        assert_eq!(
+            at("std.list.get", &["Str"]),
+            [s(&["List[Str]"]), s(&["i64"])]
+        );
+        // Without its type argument the list's parameter stays unknown.
+        assert_eq!(at("std.list.get", &[]), [s(&[]), s(&["i64"])]);
+        assert!(at("add_checked_i64", &[]).is_empty());
     }
 
     #[test]

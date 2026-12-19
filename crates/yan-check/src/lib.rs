@@ -2222,14 +2222,27 @@ impl<'g, 'm> Cx<'g, 'm> {
             return;
         };
         let name = path.join(".");
+        let scrut = ty.and_then(|t| match t {
+            Type::Named(n) => Some(n),
+            _ => None,
+        });
         let fields: Vec<Field> = match self.g.records.get(&name) {
-            Some(r) => r.fields.clone(),
+            Some(r) if r.tparams.is_empty() => r.fields.clone(),
+            // A generic record's fields are typed at the scrutinee's type arguments; with none
+            // known, its binders stay untyped rather than typed by its parameters (#3963).
+            Some(r) => match scrut {
+                Some(n) if n.path.join(".") == name && n.args.len() == r.tparams.len() => r
+                    .fields
+                    .iter()
+                    .map(|f| Field {
+                        ty: subst::apply(&f.ty, &r.tparams, &n.args),
+                        ..f.clone()
+                    })
+                    .collect(),
+                _ => return,
+            },
             None => {
                 let v = path.last().expect("paths are non-empty");
-                let scrut = ty.and_then(|t| match t {
-                    Type::Named(n) => Some(n),
-                    _ => None,
-                });
                 let sum = scrut
                     .map(|n| n.path.join("."))
                     .filter(|t| self.g.variant_fields.contains_key(&(t.clone(), v.clone())))
@@ -2413,8 +2426,15 @@ impl<'g, 'm> Cx<'g, 'm> {
 
     fn compatible(&mut self, decl: &Type, got: Option<String>, at: Span) {
         let Some(got) = got else { return };
+        if !self.fits(decl, &got) {
+            self.incompatible(decl, &got, at);
+        }
+    }
+
+    /// Whether a value whose type `compatible` reads as `got` can have the declared type.
+    fn fits(&self, decl: &Type, got: &str) -> bool {
         let d = type_text(decl);
-        let (int, float) = if matches!(got.as_str(), "{int}" | "{float}") {
+        let (int, float) = if matches!(got, "{int}" | "{float}") {
             let mut scalar = decl.clone();
             subst::ty(
                 &mut scalar,
@@ -2436,7 +2456,7 @@ impl<'g, 'm> Cx<'g, 'm> {
         } else {
             (false, false)
         };
-        let ok = match got.as_str() {
+        match got {
             "{int}" => float || int,
             "{float}" => float,
             _ if !matches!(decl, Type::Named(_)) => true,
@@ -2445,21 +2465,22 @@ impl<'g, 'm> Cx<'g, 'm> {
             "{str}" => d == "Str" || d == "CStr",
             "Never" => true,
             g => g == d,
-        };
-        if !ok {
-            let got = match got.as_str() {
-                "{str}" => "Str",
-                g => g.trim_matches(|c| c == '{' || c == '}'),
-            };
-            self.err(
-                "E201",
-                at,
-                yan_diag::message(
-                    "E201.expected_found_2",
-                    &[("d", &d.to_string()), ("got", got)],
-                ),
-            );
         }
+    }
+
+    fn incompatible(&mut self, decl: &Type, got: &str, at: Span) {
+        let got = match got {
+            "{str}" => "Str",
+            g => g.trim_matches(|c| c == '{' || c == '}'),
+        };
+        self.err(
+            "E201",
+            at,
+            yan_diag::message(
+                "E201.expected_found_2",
+                &[("d", &type_text(decl).to_string()), ("got", got)],
+            ),
+        );
     }
 
     fn place_ty(&mut self, p: &Place) -> Option<Type> {
@@ -3068,10 +3089,13 @@ impl<'g, 'm> Cx<'g, 'm> {
             return (Some(s.ret), None);
         }
         if name.starts_with("std.") {
-            // A std intrinsic's result is its declaration's at the call's type arguments
-            // (R561, #3823); one Core cannot spell from it stays unknown.
-            let ret = yan_std::registry::id(&name)
-                .and_then(|id| yan_core::std_call::result(id, &c.targs));
+            // A std intrinsic's arguments and result are its declaration's at the call's type
+            // arguments (R561, #3823, #3963); a type Core cannot spell from it stays unknown.
+            let id = yan_std::registry::id(&name);
+            if let Some(id) = id {
+                self.std_args(c, id);
+            }
+            let ret = id.and_then(|id| yan_core::std_call::result(id, &c.targs));
             return (ret.as_ref().map(value_text), None);
         }
         // A method's arguments are checked against its signature as a function's are (#2748),
@@ -3253,14 +3277,49 @@ impl<'g, 'm> Cx<'g, 'm> {
             };
             let mut ty = subst::apply(ty, &f.tparams, &c.targs);
             default_policy(&mut ty);
-            let got = match atom {
-                Atom::Name(n, _) => self.env.get(n).and_then(|b| b.ty.clone()).map(|mut t| {
-                    default_policy(&mut t);
-                    value_text(&t)
-                }),
-                Atom::Lit(l, _) => Some(lit_text(l).into()),
-            };
+            let got = self.atom_text(atom);
             self.compatible(&ty, got, atom.span());
+        }
+    }
+
+    /// E201 where a value argument's known type cannot be its std parameter's, as `value_args`
+    /// checks a declared function's (#3963). A parameter whose type Core cannot spell from the
+    /// declaration, such as a capability's `Self`, is not checked.
+    fn std_args(&mut self, c: &Call, id: yan_std::registry::Id) {
+        let params = yan_core::std_call::params(id, &c.targs);
+        let env = self.g.methods.self_env(&self.key);
+        for (arg, mut tys) in c.args.iter().zip(params) {
+            let Arg::Value(_, atom, _) = arg else {
+                continue;
+            };
+            let Some(got) = self.atom_text(atom) else {
+                continue;
+            };
+            for ty in &mut tys {
+                // `send[Self](..)` in an impl: `Self` is the impl's type.
+                subst::ty(ty, &env, &mut |_| {});
+                default_policy(ty);
+            }
+            // No value has type `Never`: a call at it is unreachable, as is the elaborator's
+            // recovery from an error it reported, which spells the failed type `Never`.
+            if let Some(decl) = tys.first()
+                && !tys
+                    .iter()
+                    .any(|t| self.fits(t, &got) || type_text(t) == "Never")
+            {
+                self.incompatible(decl, &got, atom.span());
+            }
+        }
+    }
+
+    /// The known type of a value argument, as [`Self::compatible`] reads it.
+    fn atom_text(&self, atom: &Atom) -> Option<String> {
+        match atom {
+            Atom::Name(n, _) => self.env.get(n).and_then(|b| b.ty.clone()).map(|mut t| {
+                default_policy(&mut t);
+                value_text(&t)
+            }),
+            Atom::Lit(l, _) => Some(lit_text(l).into()),
         }
     }
 
