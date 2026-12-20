@@ -1005,15 +1005,20 @@ pub fn std_bodies(m: &y::Module) -> Vec<y::Item> {
     let mut seeds = Vec::new();
     for it in &m.items {
         yan_core::path::walk(it, &mut |_, n| {
-            if let yan_core::path::Node::Call(c) = n
-                && c.path.first().is_some_and(|p| p == "std")
+            let yan_core::path::Node::Call(c) = n else {
+                return;
+            };
+            let p = c.path.join(".");
+            // A bare name is a prelude function, as Yan Agent lowers its calls.
+            let std = match c.path.as_slice() {
+                [one] => format!("std.prelude.{one}"),
+                [first, ..] if first == "std" => p.clone(),
+                _ => return,
+            };
+            if !own.contains(&p)
+                && stdlib::decl(&std).is_some_and(|d| !d.intrinsic && d.def.body.is_some())
             {
-                let p = c.path.join(".");
-                if !own.contains(&p)
-                    && stdlib::decl(&p).is_some_and(|d| !d.intrinsic && d.def.body.is_some())
-                {
-                    seeds.push(p);
-                }
+                seeds.push(p);
             }
         });
     }
@@ -1030,7 +1035,7 @@ pub fn std_bodies(m: &y::Module) -> Vec<y::Item> {
         return Vec::new();
     };
     (lowered.items.into_iter())
-        .filter(|it| defined(it).is_some_and(|p| p.starts_with("std.") && !own.contains(&p)))
+        .filter(|it| defined(it).is_some_and(|p| !own.contains(&p)))
         .collect()
 }
 
