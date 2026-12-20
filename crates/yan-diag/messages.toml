@@ -1189,7 +1189,7 @@
 "decorators.n_takes_power" = "`{name}(n)` takes a power of two"
 "decorators.ordered_tag_un" = "`ordered(tag: uN)` takes an unsigned type"
 "decorators.packed_align_modify" = "`packed` and `align` modify `ordered` or `c` only"
-"decorators.replay_other_than" = "`@replay` other than one string naming a file under `tests/traces/`, on a `test_` function"
+"decorators.replay_other_than" = "`@replay` other than once, with one string naming a file under `tests/traces/`, on a `test_` function with no parameters"
 "decorators.type_which_does" = "`{owner}.{name}` has type `{t}`, which does not {else} `{tr}`"
 "derived.derived_block" = "in the `derived` block"
 "elab.value_parameter_trait" = "a value parameter of a trait"

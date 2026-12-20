@@ -452,13 +452,18 @@ pub(crate) fn explore(it: &j::Item) -> Option<Option<(&'static str, Vec<u64>)>> 
     ns.filter(|ns| ns.len() == arity).map(|ns| Some((h, ns)))
 }
 
-/// The stored trace `@replay(path)` binds a `test_` function to (7.6): one string literal, a
-/// relative path under `tests/traces/` with no `..` component.
+/// The stored trace `@replay(path)` binds a `test_` function to (7.6): written once, on a test
+/// with no value parameters, as one string literal, a relative path under `tests/traces/` with
+/// no `..` component.
 pub(crate) fn replay(it: &j::Item) -> Option<&str> {
     let j::ItemKind::Func(f) = &it.kind else {
         return None;
     };
-    let d = it.decorators.iter().find(|d| d.path == ["replay"])?;
+    let mut ds = it.decorators.iter().filter(|d| d.path == ["replay"]);
+    let d = ds.next()?;
+    if ds.next().is_some() || !f.params.is_empty() {
+        return None;
+    }
     let [
         j::Arg {
             name: None,
