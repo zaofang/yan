@@ -29,10 +29,11 @@ pub(crate) struct Target<'a> {
 pub(crate) fn replay(
     trace: &Path,
     file: Option<&Path>,
+    against: Option<&str>,
     args: Vec<String>,
     max_ops: usize,
 ) -> ExitCode {
-    match replayed(trace, file, args, max_ops) {
+    match replayed(trace, file, against, args, max_ops) {
         Ok((true, msg)) => {
             println!("{msg}");
             ExitCode::SUCCESS
@@ -47,6 +48,7 @@ pub(crate) fn replay(
 fn replayed(
     trace: &Path,
     file: Option<&Path>,
+    against: Option<&str>,
     args: Vec<String>,
     max_ops: usize,
 ) -> Result<(bool, String), String> {
@@ -60,18 +62,27 @@ fn replayed(
             found.as_path()
         }
     };
+    // `--against REV`: the same trace on the program at another revision (7.6).
+    let rev = against.map(|r| rev_file(file, r)).transpose()?;
     let t = Target {
-        file,
+        file: rev.as_ref().map_or(file, |r| r.path.as_path()),
         trace: Some(bytes),
         test: None,
         args,
         max_ops,
     };
-    let rec = record(&t)?;
+    let mut rec = record(&t)?;
+    let on = against.map(|r| format!(" against {r}")).unwrap_or_default();
+    if let Some(dir) = rev.as_ref().and_then(Revision::dir) {
+        rec.relative_to(dir);
+    }
     match rec.end() {
         debug::End::Panicked(p) if p.starts_with("panic(diverged)") => {
             let at = rec.last_at().unwrap_or_default();
-            Ok((false, format!("{} diverges at {at}: {p}", trace.display())))
+            Ok((
+                false,
+                format!("{}{on} diverges at {at}: {p}", trace.display()),
+            ))
         }
         debug::End::Stopped(n) => Ok((
             false,
@@ -84,7 +95,7 @@ fn replayed(
         end => Ok((
             true,
             format!(
-                "{} replays without a divergence ({})",
+                "{}{on} replays without a divergence ({})",
                 trace.display(),
                 end.render()
             ),
@@ -195,6 +206,13 @@ fn record_with(
 pub(crate) struct Revision {
     pub path: PathBuf,
     _scratch: Option<tempfile::TempDir>,
+}
+
+impl Revision {
+    /// The temporary directory a git revision's file was written to; none for a file.
+    fn dir(&self) -> Option<&Path> {
+        self._scratch.as_ref().map(tempfile::TempDir::path)
+    }
 }
 
 /// The program as it is at `rev`: a file, or a git revision of `file`. A
