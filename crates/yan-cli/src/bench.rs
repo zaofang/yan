@@ -257,6 +257,7 @@ pub fn run(root: &Path, t: Target, opts: Opts) -> Result<(Record, Option<Benched
         counterexample: None,
         instructions: steps,
         snapshots: Vec::new(),
+        trace: None,
         repro: None,
     };
     if t.params {

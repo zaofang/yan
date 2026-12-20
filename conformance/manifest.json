@@ -34372,6 +34372,33 @@
    }
   },
   {
+   "path": "pkg/e028_approved_test_reads_unlisted_trace",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R1487",
+    "R300"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R1487",
+     "R300"
+    ],
+    "note": "an approved @replay test whose stored trace tests.lock does not list fails the gate: the trace could change without breaking the approval (decision #4059)",
+    "command": [
+     "test",
+     "--gate"
+    ],
+    "code": "E028"
+   }
+  },
+  {
    "path": "pkg/e144_manifest_call",
    "kind": "pkg",
    "milestone": "M2b",

@@ -54,6 +54,8 @@ pub struct Record {
     pub instructions: Option<u64>,
     /// The test's snapshot files against what it took (R302).
     pub snapshots: Vec<snapshot::Outcome>,
+    /// The stored trace a `@replay` test replays, under the package root (R1485).
+    pub trace: Option<String>,
     /// The command that repeats a failure, where `yan test --only <id>` does not: a schedule
     /// `yan test --explore` found (R304).
     pub repro: Option<String>,
@@ -74,6 +76,7 @@ impl Record {
             counterexample: None,
             instructions: None,
             snapshots: Vec::new(),
+            trace: None,
             repro: None,
         }
     }
@@ -871,6 +874,7 @@ fn replay_test(
         counterexample: None,
         instructions: Some(steps),
         snapshots: Vec::new(),
+        trace: Some(trace.to_owned()),
     }
 }
 
@@ -1280,6 +1284,7 @@ fn ub_record(
         counterexample: None,
         instructions: None,
         snapshots: Vec::new(),
+        trace: None,
         repro: Some(match pinned {
             Some(n) => format!("yan test --ub --only {id} --seed {n}"),
             None => format!("yan test --ub --only {id}"),
@@ -1562,6 +1567,7 @@ fn run_all(
                     counterexample: None,
                     instructions: None,
                     snapshots: Vec::new(),
+                    trace: None,
                     repro: None,
                 });
                 continue;
@@ -1661,6 +1667,7 @@ fn run_all(
                     counterexample: o.schedule,
                     instructions: Some(o.steps),
                     snapshots: Vec::new(),
+                    trace: None,
                     repro: o.repro,
                 });
                 continue;
@@ -1830,6 +1837,7 @@ fn run_all(
                 sim: sim_fail,
                 instructions,
                 snapshots: outcomes,
+                trace: None,
                 repro: None,
             });
         }
@@ -1868,18 +1876,22 @@ fn run_all(
         fuzzed = stats;
     }
     // Snapshot files and stored traces are approved by their path and hash, as tests are (R300,
-    // R302, R1485).
-    for (path, hash) in snapshot::files(root)?
-        .into_iter()
-        .chain(snapshot::traces(root)?)
-    {
-        let at = Span {
-            line: 1,
-            col: 1,
-            end_line: 1,
-            end_col: 1,
-        };
-        found.insert(path.clone(), (hash, path, at));
+    // R302, R1485); the gate reads only the ones `tests.lock` lists.
+    if gate {
+        for l in &locked {
+            if found.contains_key(&l.path) {
+                continue;
+            }
+            if let Some(Some(hash)) = snapshot::artifact_hash(root, &l.path)? {
+                let at = Span {
+                    line: 1,
+                    col: 1,
+                    end_line: 1,
+                    end_col: 1,
+                };
+                found.insert(l.path.clone(), (hash, l.path.clone(), at));
+            }
+        }
     }
     for l in &locked {
         match found.get(&l.path) {
@@ -1919,6 +1931,38 @@ fn run_all(
             .find(|t| t.id == l.path && t.hash == l.hash)
         {
             t.approved = true;
+        }
+    }
+    // An approved test reads only approved artifacts: a snapshot file or stored trace that
+    // `tests.lock` does not list would change its verdict without breaking its approval (R300).
+    if gate {
+        for t in tests.iter().filter(|t| t.approved) {
+            let reads = t
+                .snapshots
+                .iter()
+                .filter(|o| matches!(o.state, snapshot::State::Same | snapshot::State::Changed(_)))
+                .map(|o| o.path.as_str())
+                .chain(t.trace.as_deref());
+            for path in reads.filter(|p| !locked.iter().any(|l| l.path == *p)) {
+                let Some((_, file, span)) = found.get(&t.id) else {
+                    continue;
+                };
+                diags.push(
+                    Diagnostic::error(
+                        "E028",
+                        file,
+                        Span {
+                            line: span.line,
+                            col: span.col,
+                            end_line: span.line,
+                            end_col: span.col,
+                        },
+                        &t.id,
+                        yan_diag::message("E028", &[("test", &t.id), ("path", path)]),
+                    )
+                    .with_item(&t.id),
+                );
+            }
         }
     }
     if let Some(c) = &cache {
@@ -2441,6 +2485,32 @@ mod tests {
             r.diags.iter().map(|d| d.code.as_str()).collect::<Vec<_>>(),
             ["E015"]
         );
+    }
+
+    #[test]
+    fn an_approved_test_reading_an_unlisted_snapshot_fails_the_gate() {
+        let dir = package("snapunlisted", "def test_a():\n    snap_text(\"one\\n\")\n");
+        std::fs::create_dir_all(dir.join("snapshots/m")).unwrap();
+        std::fs::write(dir.join("snapshots/m/test_a.1.txt"), "one\n").unwrap();
+        let r = run_sim(&dir, None, false, None, None, None, None).unwrap();
+        let t = r.tests.iter().find(|t| t.id == "m.test_a").unwrap();
+        assert_eq!(t.verdict, Verdict::Pass);
+        let test = format!("[[test]]\npath = \"m.test_a\"\nhash = \"{}\"\n", t.hash);
+        std::fs::write(dir.join("tests.lock"), format!("format = 1\n\n{test}")).unwrap();
+        let codes = |r: &Report| r.diags.iter().map(|d| d.code.clone()).collect::<Vec<_>>();
+        let r = run_sim(&dir, None, true, None, None, None, None).unwrap();
+        assert_eq!(codes(&r), ["E028"], "{:?}", r.diags);
+        // A stray file nobody lists is never read.
+        std::fs::write(dir.join("snapshots/m/other.1.txt"), [0xff]).unwrap();
+        let snap = snapshot::hash(b"one\n");
+        std::fs::write(
+            dir.join("tests.lock"),
+            format!("format = 1\n\n{test}\n[[test]]\npath = \"snapshots/m/test_a.1.txt\"\nhash = \"{snap}\"\n"),
+        )
+        .unwrap();
+        let r = run_sim(&dir, None, true, None, None, None, None).unwrap();
+        assert!(r.diags.is_empty() && !r.failed(true), "{:?}", r.diags);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

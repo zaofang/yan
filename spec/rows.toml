@@ -4007,3 +4007,8 @@ sections = "3.5, 7.6, 10.6"
 rows = "R1486"
 topic = "under `yan test --ub` each test's checked-interpreter seed derives from its test hash, or every test takes `--seed N`, whose repro ends `--seed N`; `--seed` without `--sim` or `--ub` is refused, as is a seed outside 0 to 2^64 - 1 with `--ub` (decision #4048, #2890 item 2)"
 sections = "18.4"
+
+[[entry]]
+rows = "R1487"
+topic = "under `yan test --gate` an approved test that reads a snapshot file or stored trace `tests.lock` does not list fails the gate (E028), naming the test and the file; the gate reads and hashes only the snapshot files and stored traces `tests.lock` lists (decision #4059, #4054)"
+sections = "18.4"

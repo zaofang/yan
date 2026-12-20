@@ -808,6 +808,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1484 | `yan replay f.trace [FILE]` replays on the interpreter: without `FILE` the program is the package's module whose items hold every root item of the trace by identity hash, and none is a failure naming the first missing root; it prints a run without a divergence and exits 0, or the first differing operation with its file, line and column and exits 1 (#2628) | 7.6, 18.1 |
 | R1485 | `yan replay f.trace [FILE] --to-test` stores the trace as `tests/traces/<stem>.trace` and writes the proposed test `tests/replay_<stem>.yag`, marked `@replay(path)`, that calls the trace's root function by its package path; `yan test` runs a `@replay` test on the interpreter under replay of the trace and passes when the run ends without a panic, a divergence failing it; never cached (#4043, decision #4046) | 3.5, 7.6, 10.6 |
 | R1486 | under `yan test --ub` each test's checked-interpreter seed derives from its test hash, or every test takes `--seed N`, whose repro ends `--seed N`; `--seed` without `--sim` or `--ub` is refused, as is a seed outside 0 to 2^64 - 1 with `--ub` (decision #4048, #2890 item 2) | 18.4 |
+| R1487 | under `yan test --gate` an approved test that reads a snapshot file or stored trace `tests.lock` does not list fails the gate (E028), naming the test and the file; the gate reads and hashes only the snapshot files and stored traces `tests.lock` lists (decision #4059, #4054) | 18.4 |
 
 <!-- /rows -->
 

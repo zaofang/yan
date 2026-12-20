@@ -264,6 +264,7 @@ pub(crate) fn run(
             counterexample,
             instructions: None,
             snapshots: Vec::new(),
+            trace: None,
             repro: None,
         });
     }
