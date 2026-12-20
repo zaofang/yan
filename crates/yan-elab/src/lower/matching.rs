@@ -150,6 +150,7 @@ impl Lower<'_, '_, '_> {
                     l.declare(&n, ty);
                 }
                 if let Some(n) = alias {
+                    l.no_capability_names([n], c.span);
                     l.bind(n, false, &t, Rhs::Atom(a.clone()), c.span, at);
                     crate::pat_marks::captured(at, cases.len(), i, &mut l.cx.marks);
                 }
@@ -202,6 +203,7 @@ impl Lower<'_, '_, '_> {
                         l.declare(&n, ty);
                     }
                     if let Some(n) = alias {
+                        l.no_capability_names([n], c.span);
                         l.bind(n, false, t, Rhs::Atom(a.clone()), c.span, at);
                         crate::pat_marks::captured(c.span, 2, 0, &mut l.cx.marks);
                     }

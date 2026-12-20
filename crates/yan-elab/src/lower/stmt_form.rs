@@ -177,6 +177,28 @@ impl Lower<'_, '_, '_> {
                         mark: yan_surface::Mark::Expanded,
                     });
                 }
+                // A name a destructuring assignment (`let (a, b) = e`) or a let-else
+                // (`let Some(x) = e else d`, the fallback `x = e else d`) declares is a new
+                // binding. A bare `x = e` that declares `x` is not checked yet: the case
+                // `e201_record_not_handle` holds a local `io = 3` under `uses io` (#4026 item 4).
+                let declared: Vec<&str> = match &target.kind {
+                    j::ExprKind::Name(n) if matches!(value.kind, j::ExprKind::Fallback(..)) => {
+                        vec![n.as_str()]
+                    }
+                    j::ExprKind::Tuple(ts) => ts
+                        .iter()
+                        .filter_map(|t| match &t.kind {
+                            j::ExprKind::Name(n) => Some(n.as_str()),
+                            _ => None,
+                        })
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                let declared: Vec<&str> = declared
+                    .into_iter()
+                    .filter(|n| !self.locals.contains_key(*n))
+                    .collect();
+                self.no_capability_names(declared, target.span);
                 self.assign(target, ty.as_ref(), value, at)?;
             }
             K::Bind {
