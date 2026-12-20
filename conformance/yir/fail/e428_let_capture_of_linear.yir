@@ -1,0 +1,22 @@
+-- spec: 4.2, 4.6
+-- rows: R1483, R816
+-- note: a closure that captures a `@linear` value with `let` copies it
+-- expect: E428 at 17:30
+
+module conf.e428_let_capture
+
+@linear
+record Handle { fd: i64 }
+
+fn close(sink h: Handle) -> i64 {
+    ret 0
+}
+
+fn f() -> i64 {
+    let h: Handle = Handle { fd: 3 }
+    let g: Fn() -> i64 = fn [let h]() -> i64 {
+        ret 0
+    }
+    let n: i64 = close(sink h)
+    ret n
+}
