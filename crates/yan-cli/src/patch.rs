@@ -318,7 +318,7 @@ pub fn plan(
     }
     let planned = Module { items, ..m.clone() };
     let items = &planned.items;
-    let mut after = yan_yag::print(&planned);
+    let mut after = splice(&before, &m.items, items, &touched);
     if after != before {
         let real = target.canonicalize().map_err(|e| format!("{file}: {e}"))?;
         let real_dir = dir
@@ -648,6 +648,57 @@ fn unguarded(file: &str, old: &[Item], src: &str, from: usize, to: usize) -> boo
         });
         !overlaps || (frozen_item(o).is_none() && !on_contract)
     })
+}
+
+/// `before` with each item the patch touched rewritten in place in canonical form, each deleted
+/// item and the `#:` doc right above it removed, and each added item appended, so every item the
+/// patch did not touch keeps its bytes, comments and docs (18.5, #3994).
+fn splice(before: &str, old: &[Item], planned: &[Item], touched: &[String]) -> String {
+    let lines: Vec<&str> = before.lines().collect();
+    let tops = yan_yag::tops(before);
+    let mut out: Vec<String> = Vec::new();
+    let mut next = 0;
+    for it in old {
+        let name = it.kind.name();
+        if !touched.iter().any(|t| t == name) {
+            continue;
+        }
+        let line = it.span.line;
+        let Some(&(s, e)) = tops.iter().find(|&&(s, e)| s <= line && line <= e) else {
+            continue;
+        };
+        let (s, e) = (s as usize - 1, e as usize);
+        out.extend(lines[next..s].iter().map(|l| l.to_string()));
+        match find(planned, name) {
+            Some(n) => out.extend(item_text(n).lines().map(str::to_owned)),
+            None => {
+                while out.last().is_some_and(|l| l.starts_with("#:")) {
+                    out.pop();
+                }
+                if out.last().is_some_and(|l| l.is_empty())
+                    && lines.get(e).is_some_and(|l| l.is_empty())
+                {
+                    out.pop();
+                }
+            }
+        }
+        next = e;
+    }
+    out.extend(lines[next.min(lines.len())..].iter().map(|l| l.to_string()));
+    for it in planned {
+        if old.iter().all(|o| o.kind.name() != it.kind.name()) {
+            if out.last().is_some_and(|l| !l.is_empty()) {
+                out.push(String::new());
+            }
+            out.extend(item_text(it).lines().map(str::to_owned));
+        }
+    }
+    while out.last().is_some_and(|l| l.is_empty()) {
+        out.pop();
+    }
+    let mut text = out.join("\n");
+    text.push('\n');
+    text
 }
 
 pub fn find<'m>(items: &'m [Item], name: &str) -> Option<&'m Item> {
@@ -1019,6 +1070,37 @@ mod tests {
             Ok(_) => None,
             Err(d) => Some(d[0].message.clone()),
         }
+    }
+
+    /// The planned text of applying plain `patch` to a module holding `before`.
+    fn planned(name: &str, before: &str, patch: &str) -> String {
+        let dir = std::env::temp_dir().join(format!("yan-patch-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("m.yag"), before).unwrap();
+        let ops = Ops::Plain(dir.join("m.yag"), patch.to_owned());
+        plan(&dir, ops, None, None).unwrap().unwrap().after
+    }
+
+    #[test]
+    fn an_untouched_item_keeps_its_docs_and_comments() {
+        // #3994: only the replaced item is reprinted.
+        let before = "#: First.\nlimit: int = 3\n\ndef f() -> int:\n    # one\n    return 1\n\n#: Last.\nedge: int = 4\n";
+        let after = planned("keep", before, "def f() -> int:\n    return 2\n");
+        assert_eq!(
+            after,
+            "#: First.\nlimit: int = 3\n\ndef f() -> int:\n    return 2\n\n#: Last.\nedge: int = 4\n"
+        );
+        let added = planned("add", before, "def g() -> int:\n    return 5\n");
+        assert_eq!(added, format!("{before}\ndef g() -> int:\n    return 5\n"));
+        let dir = std::env::temp_dir().join(format!("yan-patch-del-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("m.yag"), before).unwrap();
+        let ops = Ops::Json(serde_json::json!({"module": "m", "delete": ["edge"]}));
+        let deleted = plan(&dir, ops, None, None).unwrap().unwrap().after;
+        assert_eq!(
+            deleted,
+            "#: First.\nlimit: int = 3\n\ndef f() -> int:\n    # one\n    return 1\n"
+        );
     }
 
     #[test]
