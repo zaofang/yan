@@ -1,0 +1,19 @@
+# spec: 4.6
+# rows: R815, R816
+# note: std's at-most-once parameters are once, so a once callable passes to Once.get_or_init and the Lazy constructor
+# stdout:
+# 3 3 5
+
+def init_with(o: Once[int], f: once Callable[[], int]) -> int:
+    return o.get_or_init(f)
+
+def lazy_with(f: once Callable[[], int]) -> int:
+    l = Lazy[int](f)
+    return l.force()
+
+pub def main() uses io:
+    o = Once[int]()
+    a = init_with(o, lambda: 3)
+    b = init_with(o, lambda: 4)
+    c = lazy_with(lambda: 5)
+    io.print(f"{a} {b} {c}")

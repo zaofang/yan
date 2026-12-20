@@ -15942,6 +15942,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/ownership/once_callable_to_std_once_params.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [
+    "R815",
+    "R816"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3 3 5\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/ownership/par_return_flagged_local.yag",
    "kind": "run",
    "milestone": "M1",
@@ -29546,6 +29562,25 @@
      "code": "E327",
      "line": 9,
      "col": 26
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e328_once_value_to_plain_std_param.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [
+    "R815"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E328",
+     "line": 9,
+     "col": 53
     }
    ]
   },
