@@ -136,9 +136,16 @@ fn proposed_test(trace: &Path, file: Option<&Path>) -> Result<String, String> {
         }
     };
     let same = |p: &Path| p.canonicalize().ok() == file.canonicalize().ok();
+    let src = root.join("src").canonicalize().ok();
+    let in_src = |p: &Path| {
+        p.canonicalize()
+            .ok()
+            .zip(src.as_ref())
+            .is_some_and(|(p, s)| p.starts_with(s))
+    };
     let module = crate::test::modules(&root)?
         .into_iter()
-        .find(|(_, p)| same(p))
+        .find(|(_, p)| same(p) && in_src(p))
         .map(|(name, _)| name)
         .ok_or_else(|| format!("{} is not a module of this package's src/", file.display()))?;
     let mut db = yan_db::Database::new(false, false);
@@ -162,6 +169,11 @@ fn proposed_test(trace: &Path, file: Option<&Path>) -> Result<String, String> {
     }) else {
         return Err(format!("the trace's root item `{name}` is not a function"));
     };
+    if f.vis != yan_core::ast::Vis::Pub {
+        return Err(format!(
+            "the trace's root function `{name}` is not `pub`, so a test under tests/ cannot call it"
+        ));
+    }
     if f.params
         .iter()
         .any(|p| matches!(p, yan_core::ast::Param::Value { .. }))
@@ -213,7 +225,11 @@ fn proposed_test(trace: &Path, file: Option<&Path>) -> Result<String, String> {
     };
     let text = format!("@replay(\"{stored}\")\ndef test_replay_{stem}(){uses}:\n    {call}()\n");
     crate::artifact::write_bytes(&root, &root.join(&stored), &bytes)?;
-    crate::artifact::write(&root, &root.join(&test), &text)?;
+    if let Err(e) = crate::artifact::write(&root, &root.join(&test), &text) {
+        // The pair is written together or not at all: the trace stored above is this run's.
+        let _ = crate::artifact::remove(&root, &root.join(&stored), true);
+        return Err(e);
+    }
     Ok(format!(
         "wrote {test}, a proposed test that replays {stored} and passes without a panic"
     ))
@@ -250,7 +266,7 @@ pub(crate) fn record(t: &Target) -> Result<Db, String> {
     record_with(t, None, None, &mut 0)
 }
 
-fn record_with(
+pub(crate) fn record_with(
     t: &Target,
     root: Option<&Path>,
     limits: Option<yan_interp::Limits>,
