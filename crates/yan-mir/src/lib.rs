@@ -725,8 +725,13 @@ pub enum RtFn {
     MapNew,
     /// `(Map, Ptr key) -> Ptr` to the entry's value slots, or null.
     MapFind,
-    /// `(Map, Ptr key) -> Ptr` to the entry's value slots; panics `bounds`.
-    MapIndex,
+    /// `(Map, Ptr key, Str shown)`: indexing with a key the map does not hold; panics `bounds`
+    /// with the text of `yan_rt::panic_text::missing_key`, `shown` the key's `repr`, and does not
+    /// return (R884).
+    MapMissing,
+    /// `(Str shown)`: indexing a sorted dict with a key it does not hold; panics `bounds` as
+    /// `MapMissing` does, and does not return.
+    SortedMissing,
     /// `(Map, Ptr key) -> Ptr` to a new entry's value slots; the key is not in the map.
     MapPush,
     /// `(Map, Ptr key, Ptr out) -> i64`: 1 with the entry's key and value slots in `out`, or 0.
@@ -1190,7 +1195,8 @@ impl RtFn {
                 | ListCopy
                 | MapNew
                 | MapFind
-                | MapIndex
+                | MapMissing
+                | SortedMissing
                 | MapPush
                 | MapRemove
                 | MapLen

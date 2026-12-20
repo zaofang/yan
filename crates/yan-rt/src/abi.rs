@@ -181,29 +181,9 @@ pub unsafe extern "C-unwind" fn yan_rt_panic_ops(
     unsafe { yan_rt_panic(ptr, len) }
 }
 
-/// A `bounds` panic for a missing dict key: `key_hash` is the hash of the canonical encoding
-/// `enc[..enc_len]` built with [`crate::keyhash::Enc`], `key_type` the type name `ty[..ty_len]` (R884).
-///
-/// # Safety
-/// `ptr`, `ty` point to `len`, `ty_len` bytes of UTF-8; `enc` to `enc_len` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C-unwind" fn yan_rt_panic_key(
-    ptr: *const u8,
-    len: usize,
-    enc: *const u8,
-    enc_len: usize,
-    ty: *const u8,
-    ty_len: usize,
-) -> ! {
-    // SAFETY: the caller's contract.
-    let (encoded, ty) = unsafe { (std::slice::from_raw_parts(enc, enc_len), text(ty, ty_len)) };
-    let f = key_fields(encoded, ty);
-    set_panic_fields(f);
-    // SAFETY: forwarded.
-    unsafe { yan_rt_panic(ptr, len) }
-}
-
-fn key_fields(encoded: &[u8], ty: &str) -> Vec<(&'static str, PanicOperand)> {
+/// The operand fields of a missing dict key (R884): `key_hash`, the hash of the canonical
+/// encoding `encoded` built with [`crate::keyhash::Enc`], and `key_type`, the type name `ty`.
+pub(crate) fn key_fields(encoded: &[u8], ty: &str) -> Vec<(&'static str, PanicOperand)> {
     vec![
         (
             "key_hash",

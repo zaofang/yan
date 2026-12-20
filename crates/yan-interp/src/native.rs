@@ -170,7 +170,7 @@ pub(super) static BINDS: &[(yan_std::registry::Id, Bind)] = &[
     plain!(STD_DICT_INDEX, |a| {
         [Dict(d), k] => match d.get(&Key(k.clone())) {
             Some(v) => v.clone(),
-            None => return panic_fields("bounds", format!("key {} is not in the dict", show(k, true)), crate::missing_key(k)),
+            None => return panic_fields("bounds", yan_rt::panic_text::missing_key(&show(k, true), false), crate::missing_key(k)),
         }
     }),
     plain!(STD_DICT_GET, |a| { [Dict(d), k] => opt(d.get(&Key(k.clone())).cloned()) }),

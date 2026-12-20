@@ -208,7 +208,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     f!(STD_COLLECTIONS_SORTED_DICT_INDEX, |a| {
         [SortedMap(m), k] => match find_key(m, k) {
             Ok(i) => m[i].1.clone(),
-            Err(_) => return panic_fields("bounds", format!("key {} is not in the sorted dict", show(k, true)), crate::missing_key(k)),
+            Err(_) => return panic_fields("bounds", yan_rt::panic_text::missing_key(&show(k, true), true), crate::missing_key(k)),
         },
     }),
     f!(STD_COLLECTIONS_SORTED_DICT_GET, |a| {
