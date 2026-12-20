@@ -24,6 +24,26 @@ impl Lower<'_, '_, '_> {
         self.locals.contains_key(n) || self.g.consts.contains_key(n)
     }
 
+    /// E230 for each written name in `names` that is a capability or handler the function uses:
+    /// the binding would hide it, from the code written after and from the clock `select` and
+    /// `with timeout` read (no shadowing, R519; #4026). A loop target may rebind a local (R962),
+    /// not a capability.
+    pub(super) fn no_capability_names<'n>(
+        &mut self,
+        names: impl IntoIterator<Item = &'n str>,
+        at: Span,
+    ) {
+        for n in names {
+            if self.sig.caps.iter().any(|c| c == n) || self.handlers.iter().any(|c| c == n) {
+                self.err(
+                    "E230",
+                    at,
+                    yan_diag::message("E230.capability", &[("target", n)]),
+                );
+            }
+        }
+    }
+
     /// The capturing groups of the pattern when `x` is the std module's `regex.compile` (or
     /// `re.compile`) of a string literal, with no local or const hiding the module.
     fn literal_groups(&self, x: &j::Expr) -> Option<usize> {
