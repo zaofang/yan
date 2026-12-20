@@ -440,3 +440,39 @@ fn yan_core_calls_of_std_bodies_link_them() {
     yan_interp::run(&m, &mut out).expect("runs");
     assert_eq!(String::from_utf8(out).expect("utf-8"), "2\nFalse\n");
 }
+
+/// #4015 review: Yan Agent's Core with its linked std bodies taken out gets them back, those
+/// over a std class (`Match`) and bare prelude calls (`all`) included, and runs the same.
+#[test]
+fn yan_core_without_its_std_bodies_links_them_again() {
+    let src = "pub def main() uses io:\n    r = regex.compile(r\"(\\d+)-(\\d+)\")\n\
+               \x20   m = r.search(\"on 2024-10\") else return\n\
+               \x20   io.print(f\"{m.text()} {m.group(2)} {m.start()} {m.end()}\")\n\
+               \x20   xs = [True, False]\n    io.print(f\"{all(xs)} {any(xs)}\")\n";
+    let want = run(src);
+    let (h, _) = yan_yag::parse("t.yag", src, false);
+    let (full, _) = elaborate("t.yag", src, &h.expect("parses"), Options::default()).expect("ok");
+    let linked = |it: &y::Item| {
+        matches!(&it.kind, y::ItemKind::Fn(f)
+            if f.path[0] == "std" || matches!(f.path.as_slice(), [n] if n == "all" || n == "any"))
+    };
+    let mut m = full.clone();
+    m.items.retain(|it| !linked(it));
+    assert!(m.items.len() < full.items.len());
+    let back = crate::std_bodies(&m);
+    let names = |items: &[y::Item]| -> Vec<String> {
+        let mut v: Vec<String> = (items.iter())
+            .filter_map(|it| match &it.kind {
+                y::ItemKind::Fn(f) if linked(it) => Some(f.path.join(".")),
+                _ => None,
+            })
+            .collect();
+        v.sort();
+        v
+    };
+    assert_eq!(names(&back), names(&full.items));
+    m.items.extend(back);
+    let mut out = Vec::new();
+    yan_interp::run(&m, &mut out).expect("runs");
+    assert_eq!(String::from_utf8(out).expect("utf-8"), want);
+}

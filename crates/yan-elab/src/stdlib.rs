@@ -1001,12 +1001,17 @@ thread_local! {
     static SEEDS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// Run `f` with `seeds` as std calls of the module it elaborates.
+/// Run `f` with `seeds` as std calls of the module it elaborates. The seeds before are back
+/// when `f` returns or unwinds, so a recovered panic leaves none for the next module.
 pub(crate) fn with_seeds<T>(seeds: Vec<String>, f: impl FnOnce() -> T) -> T {
-    let old = SEEDS.with(|s| s.replace(seeds));
-    let out = f();
-    SEEDS.with(|s| *s.borrow_mut() = old);
-    out
+    struct Restore(Vec<String>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            SEEDS.with(|s| *s.borrow_mut() = std::mem::take(&mut self.0));
+        }
+    }
+    let _restore = Restore(SEEDS.with(|s| s.replace(seeds)));
+    f()
 }
 
 /// The std functions with Yan Agent bodies that `m` calls, directly or through each other, and does
@@ -1052,7 +1057,8 @@ fn bodies(m: &j::Module) -> Vec<Body> {
             continue;
         }
         // A seeded or Yan Core call names its function by its full path.
-        let direct = (n.starts_with("std.") && !n.starts_with("std.prelude."))
+        let direct = n
+            .starts_with("std.")
             .then(|| decl(&n))
             .flatten()
             .map(|d| (n.clone(), d));
