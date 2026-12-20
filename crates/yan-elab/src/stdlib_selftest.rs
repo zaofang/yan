@@ -476,3 +476,16 @@ fn yan_core_without_its_std_bodies_links_them_again() {
     yan_interp::run(&m, &mut out).expect("runs");
     assert_eq!(String::from_utf8(out).expect("utf-8"), want);
 }
+
+/// #3559: `**`, `abs` of a `bigint` and a format spec call the prelude's helpers by their full
+/// path, so a module function named like one never captures them, and a bare call still reaches
+/// the module's own.
+#[test]
+fn a_module_function_named_like_a_prelude_helper_keeps_its_calls() {
+    let src = "def int_pow(a: int, b: int) -> int:\n    return a + b\n\n\
+               def bigint_abs(x: bigint) -> bigint:\n    return x\n\n\
+               def fmt_pad(s: str, width: int, align: int, fill: str) -> str:\n    return f\"{s}{width}{align}{fill}\"\n\n\
+               pub def main() uses io:\n    s = \"ab\"\n\
+               \x20   io.print(f\"{int_pow(2, 3)} {2 ** 3} {abs(bigint(-4))} {bigint_abs(bigint(-4))} {s:>4} {fmt_pad(s, 4, 1, '*')}\")\n";
+    assert_eq!(run(src), "5 8 4 -4   ab ab41*\n");
+}

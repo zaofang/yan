@@ -1015,6 +1015,20 @@ mod tests {
         assert!(matches!(checked_path(&path), Err(Stop::Name(n)) if n == "not ok"));
     }
 
+    /// #3559: a module's own function named like a prelude helper exports as written, and `**`
+    /// beside it is still the operator.
+    #[test]
+    fn a_function_named_like_a_prelude_helper_exports_as_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("own_helper.yag");
+        let src = "# stdout:\n# 5 8\n# ab41*\n\ndef int_pow(a: int, b: int) -> int:\n    return a + b\n\n\
+                   def fmt_pad(s: str, width: int, align: int, fill: str) -> str:\n    return f\"{s}{width}{align}{fill}\"\n\n\
+                   pub def main() uses io:\n    io.print(f\"{int_pow(2, 3)} {2 ** 3}\")\n\
+                   \x20   io.print(fmt_pad(\"ab\", 4, 1, \"*\"))\n";
+        std::fs::write(&path, src).unwrap();
+        check_path("own_helper", &path, false);
+    }
+
     #[test]
     fn g1_hello() {
         check("g1_hello");

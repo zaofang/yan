@@ -86,6 +86,13 @@ pub trait Std {
     /// Whether elaboration copied a std item of this path (a record, a sum or a function body)
     /// into the module.
     fn inserted(&self, name: &str) -> bool;
+    /// Whether function item `it`, of this path, is a std body elaboration copied in. A module's
+    /// own function named like a prelude function is not (#3559): only the prelude's own body
+    /// under that name is.
+    fn copied_fn(&self, path: &str, it: &y::Item) -> bool {
+        let _ = it;
+        self.inserted(path)
+    }
     /// The std module below `std.` that declares type `name`.
     fn type_module(&self, name: &str) -> Option<String>;
     /// A std function's parameters by path, receiver first.
@@ -618,7 +625,9 @@ fn set_doc(i: &mut Item, doc: Option<crate::doc::Doc>) {
 
 fn item(it: &y::Item, std: &dyn Std, marks: &Marks) -> R<Option<Item>> {
     let (vis, kind) = match &it.kind {
-        y::ItemKind::Fn(f) if std.inserted(&f.path.join(".")) || clauses::is_helper(&f.path) => {
+        y::ItemKind::Fn(f)
+            if std.copied_fn(&f.path.join("."), it) || clauses::is_helper(&f.path) =>
+        {
             return Ok(None);
         }
         y::ItemKind::Fn(f) => (f.vis, ItemKind::Func(func(f, std, marks)?)),

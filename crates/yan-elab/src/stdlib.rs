@@ -170,7 +170,51 @@ pub(crate) static STD: LazyLock<Std> = LazyLock::new(|| {
 /// type, and each function's parameters with their defaults.
 pub struct StdInfo;
 
+/// Each prelude function body by name, printed alone, as elaboration copies it into a module that
+/// calls the function by its bare name.
+static PRELUDE_BODIES: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
+    let seeds: Vec<String> = (STD.fns.iter())
+        .filter(|(_, d)| d.module == "prelude" && !d.intrinsic && d.def.body.is_some())
+        .filter_map(|(p, _)| p.strip_prefix("std.prelude.").map(str::to_owned))
+        .collect();
+    let (h, _) = yan_yag::parse("std.yag", "", false);
+    let lowered = h.and_then(|h| {
+        with_seeds(seeds, || {
+            crate::elaborate("std.yag", "", &h, crate::Options::default())
+        })
+        .ok()
+    });
+    let Some((m, _)) = lowered else {
+        return HashMap::new();
+    };
+    (m.items.iter())
+        .filter_map(|it| match &it.kind {
+            y::ItemKind::Fn(f) => Some((f.path.join("."), alone(it))),
+            _ => None,
+        })
+        .collect()
+});
+
+/// `it` printed as the only item of a module with no path, so its text names no module.
+fn alone(it: &y::Item) -> String {
+    yan_core::print(&y::Module {
+        header: Vec::new(),
+        path: Vec::new(),
+        items: vec![it.clone()],
+    })
+}
+
 impl yan_hir::raise::Std for StdInfo {
+    fn copied_fn(&self, path: &str, it: &y::Item) -> bool {
+        if STD.fns.contains_key(&format!("std.prelude.{path}")) && !path.contains('.') {
+            return PRELUDE_BODIES.get(path).is_some_and(|b| *b == alone(it))
+                || STD.classes.contains_key(path)
+                || STD.sums.contains_key(path)
+                || STD.aliases.contains_key(path);
+        }
+        self.inserted(path)
+    }
+
     fn inserted(&self, path: &str) -> bool {
         path.starts_with("std.")
             || path.starts_with("__cost_")

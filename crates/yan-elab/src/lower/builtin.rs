@@ -124,7 +124,7 @@ impl Lower<'_, '_, '_> {
                     ("round", Ty::Float) => ("std.prelude.round", vec![], Ty::Int),
                     ("abs", Ty::Int | Ty::Float) => ("std.prelude.abs", vec![t.targ()], t.clone()),
                     // Exact, so it never panics (R1445).
-                    ("abs", Ty::BigInt) => ("bigint_abs", vec![], Ty::BigInt),
+                    ("abs", Ty::BigInt) => ("std.prelude.bigint_abs", vec![], Ty::BigInt),
                     ("abs", Ty::Fixed(f)) if f.starts_with('i') => {
                         return self.abs_fixed(a, &t, at);
                     }
