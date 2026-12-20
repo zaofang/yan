@@ -13686,7 +13686,8 @@
    "flags": [],
    "expect": [],
    "stdout": "",
-   "exit": 101
+   "exit": 101,
+   "panic": "contract: a failure outside the declared fail type"
   },
   {
    "path": "yag/run/generics/function_nat_parameter_in_types.yag",
@@ -15184,7 +15185,8 @@
    "flags": [],
    "expect": [],
    "stdout": "127 -128\n",
-   "exit": 101
+   "exit": 101,
+   "panic": "overflow: float to integer conversion of NaN or of a value outside the integer type"
   },
   {
    "path": "yag/run/numbers/trunc_as_overflow.yag",
@@ -16644,7 +16646,8 @@
    "flags": [],
    "expect": [],
    "stdout": "2\n",
-   "exit": 101
+   "exit": 101,
+   "panic": "bounds: slice 1:9 is out of range for length 3"
   },
   {
    "path": "yag/run/std/char_parse_int_float.yag",
@@ -16879,7 +16882,8 @@
    "flags": [],
    "expect": [],
    "stdout": "1\n",
-   "exit": 101
+   "exit": 101,
+   "panic": "bounds: key 'zz' is not in the dict"
   },
   {
    "path": "yag/run/std/encoding_base64.yag",
@@ -17124,7 +17128,8 @@
    "flags": [],
    "expect": [],
    "stdout": "1.5\n",
-   "exit": 101
+   "exit": 101,
+   "panic": "conversion: could not convert string to float: \"z\\t\""
   },
   {
    "path": "yag/run/std/fs_derived_handlers.yag",
@@ -19152,7 +19157,8 @@
    "flags": [],
    "expect": [],
    "stdout": "a\n",
-   "exit": 101
+   "exit": 101,
+   "panic": "bounds: index 5 is out of range for length 3"
   },
   {
    "path": "yag/run/strings/concat.yag",

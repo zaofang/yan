@@ -4,6 +4,7 @@
 # stdout:
 # 1.5
 # exit: 101
+# panic: conversion: could not convert string to float: "z\t"
 
 def main() uses io:
     x = float(" 1.5 ")
