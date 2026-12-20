@@ -86,13 +86,6 @@ pub trait Std {
     /// Whether elaboration copied a std item of this path (a record, a sum or a function body)
     /// into the module.
     fn inserted(&self, name: &str) -> bool;
-    /// Whether function item `it`, of this path, is a std body elaboration copied in. A module's
-    /// own function named like a prelude function is not (#3559): only the prelude's own body
-    /// under that name is.
-    fn copied_fn(&self, path: &str, it: &y::Item) -> bool {
-        let _ = it;
-        self.inserted(path)
-    }
     /// The std module below `std.` that declares type `name`.
     fn type_module(&self, name: &str) -> Option<String>;
     /// A std function's parameters by path, receiver first.
@@ -131,11 +124,16 @@ pub fn raise(m: &y::Module, trivia: &TriviaTable, std: &dyn Std) -> R<Raised> {
         .collect();
     let bodies = defaults::bodies(m);
     // The module's own functions: those raise keeps, under a prelude name too (#3559).
-    let own: HashSet<String> = (m.items.iter())
-        .filter_map(|it| match &it.kind {
-            y::ItemKind::Fn(f) => {
-                let p = f.path.join(".");
-                (!std.copied_fn(&p, it)).then_some(p)
+    let own: HashSet<String> = (m.items.iter().zip(&hashes))
+        .filter_map(|(it, h)| match &it.kind {
+            y::ItemKind::Fn(f)
+                if !std_copy(
+                    &f.path.join("."),
+                    std,
+                    trivia.has_names(&h.identity.to_string()),
+                ) =>
+            {
+                Some(f.path.join("."))
             }
             _ => None,
         })
@@ -645,16 +643,24 @@ fn set_doc(i: &mut Item, doc: Option<crate::doc::Doc>) {
     }
 }
 
+/// Whether an item of this path is one elaboration copied in from std. Elaboration writes no
+/// name table for a std copy, so an item with one is the module's own, under a std name too
+/// (#2869, #3559); an item without one, as in hand-written Yan Core, is judged by its name. A
+/// `std.` path and a cost helper are never the module's own.
+fn std_copy(path: &str, std: &dyn Std, sourced: bool) -> bool {
+    path.starts_with("std.") || path.starts_with("__cost_") || (!sourced && std.inserted(path))
+}
+
 fn item(it: &y::Item, std: &dyn Std, marks: &Marks) -> R<Option<Item>> {
     let (vis, kind) = match &it.kind {
         y::ItemKind::Fn(f)
-            if std.copied_fn(&f.path.join("."), it) || clauses::is_helper(&f.path) =>
+            if std_copy(&f.path.join("."), std, marks.sourced) || clauses::is_helper(&f.path) =>
         {
             return Ok(None);
         }
         y::ItemKind::Fn(f) => (f.vis, ItemKind::Func(func(f, std, marks)?)),
-        y::ItemKind::Record(r) if std.inserted(&last(&r.path)) => return Ok(None),
-        y::ItemKind::Sum(s) if std.inserted(&last(&s.path)) => return Ok(None),
+        y::ItemKind::Record(r) if std_copy(&last(&r.path), std, marks.sourced) => return Ok(None),
+        y::ItemKind::Sum(s) if std_copy(&last(&s.path), std, marks.sourced) => return Ok(None),
         y::ItemKind::Trait(_) if yan_core::trait_call::is_std_declaration(it) => return Ok(None),
         y::ItemKind::Record(r) => (
             r.vis,
