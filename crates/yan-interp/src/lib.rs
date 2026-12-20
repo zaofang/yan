@@ -80,6 +80,7 @@ mod rand;
 mod record;
 mod regex;
 mod replay;
+pub use replay::roots as trace_roots;
 mod scope;
 mod simcheck;
 mod simfault;

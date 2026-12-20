@@ -1,0 +1,5 @@
+spec = "7.6"
+rows = ["R1484", "R305"]
+note = "`yan replay` with no program finds the module whose items hold the trace's root items and replays the run without a divergence"
+commands = [["run", "--record", "t.trace", "m.yag", "--", "a", "b"], ["replay", "t.trace"]]
+milestone = "M2a"

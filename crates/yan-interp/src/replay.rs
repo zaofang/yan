@@ -83,6 +83,30 @@ fn parse(trace: &Value, live: &[String]) -> Option<Replay> {
 /// `main` takes: the entries of a capability bound only to handlers the program makes itself
 /// (`seeded`, `fake_fs`) are skipped, since those handlers run again as they ran. A capability
 /// bound both live and to such a handler cannot be told apart entry by entry, so it is refused.
+/// The identity hashes of the root items a trace file's header names (R305).
+pub fn roots(bytes: &[u8]) -> Result<Vec<String>, String> {
+    use yan_rt::wire::{Limits, Val, decode};
+    let lim = Limits {
+        depth: 16,
+        bytes: bytes.len(),
+        len: usize::MAX,
+    };
+    let bad = || "not a trace file (7.6)".to_owned();
+    let Ok(Val::Record(f)) = decode(&yan_rt::tracewire::schemas("File"), bytes, lim) else {
+        return Err(bad());
+    };
+    let Some(Val::List(roots)) = f.get(1) else {
+        return Err(bad());
+    };
+    roots
+        .iter()
+        .map(|r| match r {
+            Val::Str(s) => Ok(s.clone()),
+            _ => Err(bad()),
+        })
+        .collect()
+}
+
 pub(crate) fn from_file(bytes: &[u8]) -> Result<Replay, String> {
     use yan_rt::wire::{Limits, Val, decode};
     let lim = Limits {
