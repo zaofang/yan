@@ -360,13 +360,14 @@ impl<'a> Fold<'a> {
         }
         let p = c.path.join(".");
         let vals = self.values(c);
-        // The prelude's `int_pow` and `bigint_pow`, named by their full path, have no call form in
-        // Yan Agent; a module's own `int_pow` is a plain call (#3559). `math.pow` has one, so it
-        // needs the mark; without name-table facts, the module carrying the prelude `int_pow` is
-        // the sign of a `**`.
+        // The prelude's `int_pow` and `bigint_pow` have no call form in Yan Agent: elaboration
+        // names them by their full path, and a bare call is theirs unless the module has its own
+        // (#3559), which is a plain call. `math.pow` has one, so it needs the mark; without
+        // name-table facts, the module carrying the prelude `int_pow` is the sign of a `**`.
         let mark = self.marks.call_mark(c, &Mark::Operator);
         let pow = match (p.as_str(), vals.len()) {
             ("std.prelude.int_pow" | "std.prelude.bigint_pow", 2) => true,
+            ("int_pow" | "bigint_pow", 2) => !self.marks.own.contains(&p),
             ("std.math.pow" | "std.math.pown", 3) => {
                 mark.is_some()
                     || (!self.marks.sourced && self.marks.fns.contains_key("std.prelude.int_pow"))
@@ -380,7 +381,9 @@ impl<'a> Fold<'a> {
         }
         // `abs(x)` of a `bigint` lowers to the prelude's `bigint_abs`, which has no call form in
         // Yan Agent either (R1445).
-        if let ("std.prelude.bigint_abs", [x]) = (p.as_str(), vals.as_slice()) {
+        if let ("std.prelude.bigint_abs", [x]) | ("bigint_abs", [x]) = (p.as_str(), vals.as_slice())
+            && (p.starts_with("std.") || !self.marks.own.contains(&p))
+        {
             let x = self.atom(x)?;
             return Ok(call(name("abs"), vec![arg(x)]));
         }

@@ -87,6 +87,13 @@ impl<'a> Fold<'a> {
                 let x = self.atom(vals[0])?;
                 return Ok(call(name("len"), vec![arg(x)]));
             }
+            // A bare call would name the module's own `f`, not the prelude's (#3559).
+            ("prelude", f, _) if self.marks.own.contains(f) => {
+                return no(format!(
+                    "a call of the prelude's `{f}` in a module that defines its own `{f}`, which \
+                     a bare call would name"
+                ));
+            }
             ("prelude", f, _) => {
                 let args = self.std_args(c, &format!("std.prelude.{f}"), 0)?;
                 return Ok(call(name(f), args));

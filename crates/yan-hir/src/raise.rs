@@ -130,6 +130,16 @@ pub fn raise(m: &y::Module, trivia: &TriviaTable, std: &dyn Std) -> R<Raised> {
         .chain(trait_call::signatures(m))
         .collect();
     let bodies = defaults::bodies(m);
+    // The module's own functions: those raise keeps, under a prelude name too (#3559).
+    let own: HashSet<String> = (m.items.iter())
+        .filter_map(|it| match &it.kind {
+            y::ItemKind::Fn(f) => {
+                let p = f.path.join(".");
+                (!std.copied_fn(&p, it)).then_some(p)
+            }
+            _ => None,
+        })
+        .collect();
     variants::declare(m);
     derives::declare(m, std);
     decorated::declare(m);
@@ -141,7 +151,7 @@ pub fn raise(m: &y::Module, trivia: &TriviaTable, std: &dyn Std) -> R<Raised> {
             .find(|(_, i)| std::ptr::eq(*i, it))
             .map(|(h, _)| h.identity.to_string())
             .unwrap_or_default();
-        let marks = Marks::new(trivia, key, it, &fns, &bodies, &shapes);
+        let marks = Marks::new(trivia, key, it, &fns, &own, &bodies, &shapes);
         func(f, std, &marks).map_err(|e| e.at(it.span))
     })?;
     let mut items = Vec::new();
@@ -149,7 +159,15 @@ pub fn raise(m: &y::Module, trivia: &TriviaTable, std: &dyn Std) -> R<Raised> {
     let mut attrs = Vec::new();
     let mut doc = None;
     for (it, h) in m.items.iter().zip(hashes) {
-        let marks = Marks::new(trivia, h.identity.to_string(), it, &fns, &bodies, &shapes);
+        let marks = Marks::new(
+            trivia,
+            h.identity.to_string(),
+            it,
+            &fns,
+            &own,
+            &bodies,
+            &shapes,
+        );
         let lemmas = marks.root(|m| match m {
             Mark::Lemma(t) => Some(t.clone()),
             _ => None,
@@ -240,6 +258,8 @@ struct Marks<'a> {
     /// The module's traits' default bodies, as `Trait.m` (#2808).
     defaults: &'a HashSet<String>,
     fns: &'a HashMap<String, Vec<String>>,
+    /// The module's own functions, which a bare call names over the prelude's (#3559).
+    own: &'a HashSet<String>,
     seen: RefCell<HashSet<Vec<u32>>>,
     rejected: RefCell<HashSet<Vec<u32>>>,
 }
@@ -250,6 +270,7 @@ impl<'a> Marks<'a> {
         key: String,
         it: &y::Item,
         fns: &'a HashMap<String, Vec<String>>,
+        own: &'a HashSet<String>,
         defaults: &'a HashSet<String>,
         shapes: &'a HashMap<String, Vec<String>>,
     ) -> Marks<'a> {
@@ -299,6 +320,7 @@ impl<'a> Marks<'a> {
             pats,
             shapes,
             fns,
+            own,
             seen: RefCell::default(),
             rejected: RefCell::default(),
         }
