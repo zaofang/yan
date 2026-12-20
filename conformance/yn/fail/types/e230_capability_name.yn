@@ -1,0 +1,7 @@
+-- spec: 3.6, 15.3
+-- rows: R519
+-- expect: E230 at 6:7
+
+f() -> int uses time =
+  let time = 3
+  time + 1

@@ -1,0 +1,5 @@
+spec = "7.6"
+rows = ["R1484", "R305"]
+note = "`yan replay f.trace FILE --against REV` replays the trace on the program REV names, here a file, and names it in the verdict (#4043 item 1)"
+commands = [["run", "--record", "t.trace", "m.yag", "--", "a", "b"], ["replay", "t.trace", "m.yag", "--against", "m.yag"]]
+milestone = "M2a"
