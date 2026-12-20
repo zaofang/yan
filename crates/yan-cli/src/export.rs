@@ -79,7 +79,14 @@ fn render(file: &Path) -> Result<String, ExitCode> {
     })
 }
 
+thread_local! {
+    /// The names the module being exported declares: a reference to one is the module's own,
+    /// not the std item of that name (#4026 item 2).
+    static OWN: std::cell::RefCell<HashSet<String>> = Default::default();
+}
+
 fn module(m: &Module) -> R<String> {
+    OWN.with(|o| *o.borrow_mut() = m.items.iter().map(|i| i.kind.name().to_owned()).collect());
     let mut e = Emitter {
         out: String::new(),
         depth: 0,
@@ -289,6 +296,7 @@ fn comp_clause(target: &[Name], iter: &Expr, cond: &Option<Box<Expr>>) -> R<Stri
 /// Rejects a reference to std that has no Python mapping.
 fn std_ref(base: &Expr, member: Option<&str>) -> R<()> {
     match &base.kind {
+        ExprKind::Name(n) if OWN.with(|o| o.borrow().contains(n)) => Ok(()),
         ExprKind::Name(n) => match std_map::reject_name(n, member) {
             Some(what) => no(&what),
             None => Ok(()),
@@ -1055,6 +1063,19 @@ mod tests {
                    pub def main() uses io:\n    io.print(f\"{Low()}\")\n";
         std::fs::write(&path, src).unwrap();
         check_path("own_type", &path, false);
+    }
+
+    /// #4026 item 2: a module class named like a std type that has no Python mapping
+    /// (`Duration`) is the module's own and exports; the std one is still refused.
+    #[test]
+    fn a_class_named_like_an_unmapped_std_type_exports() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("own_class.yag");
+        let src = "# stdout:\n# 2\n\nclass Duration:\n    n: int\n\n\
+                   pub def main() uses io:\n    d = Duration(n=2)\n    io.print(f\"{d.n}\")\n";
+        std::fs::write(&path, src).unwrap();
+        check_path("own_class", &path, false);
+        assert!(std_map::reject_name("Duration", None).is_some());
     }
 
     #[test]
