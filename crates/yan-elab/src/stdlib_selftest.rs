@@ -402,3 +402,41 @@ fn a_shadowed_regex_is_not_counted_for_find_all_text() {
                \x20   return regex.compile(r\"(\\d)(x)\").find_all_text(s)\n";
     assert_eq!(codes(std), ["E501"]);
 }
+
+/// #3968: hand-written Yan Core gets the std bodies its calls reach, so it runs as Yan Agent does.
+#[test]
+fn yan_core_calls_of_std_bodies_link_them() {
+    let src = "module t\n\nfn main(cap io: Io) -> Unit {\n\
+               \x20   var xs: List[i64] = std.list.new[i64]()\n\
+               \x20   std.list.append[i64](inout xs, sink 3)\n\
+               \x20   std.list.append[i64](inout xs, sink 3)\n\
+               \x20   let v: View[i64] = std.list.view[i64](let xs)\n\
+               \x20   let n: i64 = std.slices.count[i64](let v, let 3)\n\
+               \x20   let b: bool = std.slices.contains[i64](let v, let 1)\n\
+               \x20   let s: Str = std.fmt.show[i64](let n)\n\
+               \x20   std.io.print(cap io, let s)\n\
+               \x20   let t: Str = std.fmt.show[bool](let b)\n\
+               \x20   std.io.print(cap io, let t)\n\
+               \x20   ret ()\n}\n";
+    let (m, d) = yan_core::parse("t.yir", src);
+    assert!(d.is_empty(), "{d:?}");
+    let mut m = m.expect("parses");
+    let linked = crate::std_bodies(&m);
+    let names: Vec<String> = (linked.iter())
+        .filter_map(|it| match &it.kind {
+            y::ItemKind::Fn(f) => Some(f.path.join(".")),
+            _ => None,
+        })
+        .collect();
+    assert!(names.contains(&"std.slices.count".to_owned()), "{names:?}");
+    assert!(
+        names.contains(&"std.slices.contains".to_owned()),
+        "{names:?}"
+    );
+    m.items.extend(linked);
+    let checked = yan_check::check("t.yir", src, &m);
+    assert!(checked.is_empty(), "{checked:?}");
+    let mut out = Vec::new();
+    yan_interp::run(&m, &mut out).expect("runs");
+    assert_eq!(String::from_utf8(out).expect("utf-8"), "2\nFalse\n");
+}
