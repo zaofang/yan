@@ -30533,6 +30533,69 @@
    ]
   },
   {
+   "path": "yir/fail/e428_copy_of_linear.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.2",
+    "5.4"
+   ],
+   "rows": [
+    "R1483",
+    "R443"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E428",
+     "line": 17,
+     "col": 21
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e428_copy_of_linear_closure.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.2",
+    "4.6"
+   ],
+   "rows": [
+    "R1483",
+    "R816"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E428",
+     "line": 21,
+     "col": 31
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e428_let_capture_of_linear.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.2",
+    "4.6"
+   ],
+   "rows": [
+    "R1483",
+    "R816"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E428",
+     "line": 17,
+     "col": 30
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e503_missing_variant.yir",
    "kind": "fail",
    "milestone": "M0",

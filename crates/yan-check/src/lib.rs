@@ -1287,17 +1287,21 @@ impl<'g, 'm> Cx<'g, 'm> {
     /// or a `let` closure that owns one, by `sink`, or such a `let` closure moved. A `var` may
     /// have been given a plain closure since, so only a `let` is read here.
     fn holds_linear(&self, rhs: &Rhs) -> bool {
-        let owning = |n: &Name| {
-            self.env.get(n).is_some_and(|b| {
-                self.linear(b.ty.as_ref()).is_some()
-                    || (b.kind == Kind::Let && self.flow.holds_linear(b.id))
-            })
-        };
         match rhs {
-            Rhs::Closure(c) => (c.captures.iter()).any(|(cv, n, _)| *cv == Conv::Sink && owning(n)),
-            Rhs::Move(p) => p.projs.is_empty() && owning(&p.root),
+            Rhs::Closure(c) => {
+                (c.captures.iter()).any(|(cv, n, _)| *cv == Conv::Sink && self.owns_linear(n))
+            }
+            Rhs::Move(p) => p.projs.is_empty() && self.owns_linear(&p.root),
             _ => false,
         }
+    }
+
+    /// `n` is a `@linear` value or a `let` closure that owns one (R816).
+    fn owns_linear(&self, n: &Name) -> bool {
+        self.env.get(n).is_some_and(|b| {
+            self.linear(b.ty.as_ref()).is_some()
+                || (b.kind == Kind::Let && self.flow.holds_linear(b.id))
+        })
     }
 
     /// `@linear` by attribute, or an instance of a generic sum with a `@linear` substituted field.
@@ -2794,6 +2798,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             }
             Rhs::Proj(p) => self.place(p, How::Read).as_ref().map(type_text),
             Rhs::Copy(p) => {
+                let whole = p.projs.is_empty() && self.owns_linear(&p.root);
                 let t = self.place(p, How::Read)?;
                 if let Some(b) = base(&t).filter(|b| SHARE.contains(b)) {
                     self.err(
@@ -2801,6 +2806,14 @@ impl<'g, 'm> Cx<'g, 'm> {
                         at,
                         yan_diag::message("E416.copy_use_share", &[("b", b)]),
                     );
+                }
+                // A copy of a `@linear` value, or of a closure that owns one, would be consumed
+                // twice (R443, R816).
+                if whole || self.is_linear(&t, &mut HashSet::new()) {
+                    let n = field_path(p)
+                        .iter()
+                        .fold(p.root.to_string(), |n, f| format!("{n}.{f}"));
+                    self.err("E428", at, yan_diag::message("E428.copy", &[("n", &n)]));
                 }
                 Some(type_text(&t))
             }
@@ -2828,6 +2841,11 @@ impl<'g, 'm> Cx<'g, 'm> {
             }
             Rhs::Closure(c) => {
                 for (cv, n, sp) in &c.captures {
+                    // A `let` capture is a copy (R816).
+                    if *cv == Conv::Let && self.owns_linear(n) {
+                        let msg = yan_diag::message("E428.let_capture", &[("n", &n.to_string())]);
+                        self.err("E428", *sp, msg);
+                    }
                     self.use_name(
                         n,
                         *sp,
@@ -4210,12 +4228,12 @@ fn caller(cap io: Rand) -> Unit {
         assert_eq!(codes(&never), [("E412".into(), 9, 9)]);
         let twice = format!("{head}    let n: i64 = g()\n    let m: i64 = g()\n    ret m\n}}\n");
         assert_eq!(codes(&twice), [("E401".into(), 14, 18)]);
-        // a `let` capture only reads the value, so the closure is not `@linear`
+        // a `let` capture copies the value (4.6), which a `@linear` value refuses (R1483)
         let reads = "@linear\nrecord Handle { fd: i64 }\nfn close(sink h: Handle) -> i64 {\n    ret 0\n}\n\
                      fn f() -> i64 {\n    let h: Handle = Handle { fd: 3 }\n\
                      \x20   let g: Fn() -> i64 = fn [let h]() -> i64 {\n        ret 1\n    }\n\
                      \x20   let n: i64 = close(sink h)\n    ret n\n}\n";
-        assert_eq!(codes(reads), []);
+        assert_eq!(codes(reads), [("E428".into(), 9, 30)]);
         // a `var` given a plain closure after the call holds nothing linear
         let replaced = format!(
             "{}    let n: i64 = g()\n    g = once fn []() -> i64 {{\n        ret 0\n    }}\n    ret n\n}}\n",
