@@ -550,7 +550,7 @@ fn raised(db: &dyn Db, file: SourceFile, marks: Marks) -> Result<yan_hir::Module
     match yan_db::load(db, file).as_ref().map_err(|m| tool(m))? {
         Loaded::Ready(m, trivia, _) => {
             let trivia = &if marks.bare {
-                Default::default()
+                trivia.bare()
             } else {
                 trivia.clone()
             };

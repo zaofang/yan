@@ -166,6 +166,8 @@ pub enum Trivia {
 pub struct TriviaTable {
     nodes: BTreeMap<(String, NodePath), Vec<Trivia>>,
     names: HashMap<String, Vec<String>>,
+    /// Built by [`TriviaTable::bare`]: the name tables without the spelling marks.
+    bare: bool,
 }
 
 impl TriviaTable {
@@ -214,6 +216,23 @@ impl TriviaTable {
     /// Whether elaboration wrote a name table for `item`, so the item came from source.
     pub fn has_names(&self, item: &str) -> bool {
         self.names.contains_key(item)
+    }
+
+    /// The table of the bare check (RFC 0034 D7, R842): no spelling marks, so raise takes its
+    /// default spellings, but the name tables kept, so it still tells the module's items from the
+    /// std items elaboration copied in (#2869).
+    pub fn bare(&self) -> TriviaTable {
+        TriviaTable {
+            nodes: BTreeMap::new(),
+            names: self.names.clone(),
+            bare: true,
+        }
+    }
+
+    /// Whether `item`'s marks are authoritative (RFC 0034 D3): it came from source, and the
+    /// table is not the bare one, which holds no marks.
+    pub fn marks_authoritative(&self, item: &str) -> bool {
+        !self.bare && self.has_names(item)
     }
 
     /// The written name of local `k` of `item`.
