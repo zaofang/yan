@@ -210,6 +210,10 @@ mod tests {
                 "pub def double(x: int) -> int:\n    \"\"\"Doubles.\n\n    ```\n    print(double(2))\n    ```\n    \"\"\"\n    ex double(2) == 4\n    return x * 2\n\npub def bad() -> int:\n    \"\"\"Fails.\n\n    ```\n    assert bad() == 2\n    ```\n    \"\"\"\n    ex bad() == 2\n    return 1\n",
             ),
             (
+                "src/z.yag",
+                "pub def f() -> int:\n    \"\"\"One.\n\n    ```\n    y: int = \"s\"\n    ```\n    \"\"\"\n    return 1\n",
+            ),
+            (
                 "docs/index.md",
                 "# Guide\n\n```\nx = 1\nprint(x)\n```\n\n```\nprint(x + 1)\n```\n",
             ),
@@ -238,6 +242,10 @@ mod tests {
         assert_eq!(examples["m.bad#ex1"]["panic"], "`bad() == 2` does not hold");
         assert_eq!(examples["m.bad#fence1"]["verdict"], "fail");
         assert_eq!(examples.as_object().unwrap().len(), 4);
+        // A fence that does not compile fails, with its error (R315, #2637 item 2).
+        let z = &json["modules"][1]["examples"]["z.f#fence1"];
+        assert_eq!(z["verdict"], "fail");
+        assert_eq!(z["panic"], "E201 expected `int`, found `str`");
         let out = dir.join("site");
         crate::doc_site::write(&modules, &guides, &checks, &out).unwrap();
         let page = std::fs::read_to_string(out.join("m.html")).unwrap();

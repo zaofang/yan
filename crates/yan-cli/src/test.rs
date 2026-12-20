@@ -59,6 +59,48 @@ pub struct Record {
     pub repro: Option<String>,
 }
 
+impl Record {
+    /// A test that fails without running, for `why`.
+    fn failed(id: String, why: String) -> Self {
+        Record {
+            id,
+            hash: String::new(),
+            approved: false,
+            verdict: Verdict::Fail(why),
+            output: String::new(),
+            cached: false,
+            reach: Vec::new(),
+            sim: None,
+            counterexample: None,
+            instructions: None,
+            snapshots: Vec::new(),
+            repro: None,
+        }
+    }
+}
+
+/// The doc fences of module `module` that do not compile, by test id, each with its first
+/// error: such a fence fails (R315) rather than being left without a verdict (#2637 item 2).
+fn uncompiled_fences(
+    path: &str,
+    module: &str,
+    raw: &[Diagnostic],
+    exs: &[examples::Example],
+) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for d in raw.iter().filter(|d| d.severity == Severity::Error) {
+        if let Some(x) =
+            examples::owner(path, d, exs).filter(|x| matches!(x.kind, examples::Kind::Fence))
+        {
+            let id = x.id(module);
+            if !out.iter().any(|(i, _)| *i == id) {
+                out.push((id, format!("{} {}", d.code, d.message)));
+            }
+        }
+    }
+    out
+}
+
 /// `yan test --sim[=N]` (RFC 0070): `sweep` seeds per simulated test, or exactly `seed`.
 #[derive(Clone, Copy)]
 pub struct Sim {
@@ -1272,20 +1314,7 @@ fn run_all(
             .into_iter()
             .filter(|(id, _)| fuzz.is_none() && selected(id, filter))
         {
-            tests.push(Record {
-                id,
-                hash: String::new(),
-                approved: false,
-                verdict: Verdict::Fail(why),
-                output: String::new(),
-                cached: false,
-                reach: Vec::new(),
-                sim: None,
-                counterexample: None,
-                instructions: None,
-                snapshots: Vec::new(),
-                repro: None,
-            });
+            tests.push(Record::failed(id, why));
         }
         // A guide page's diagnostics name the page, not the module it was run as.
         let named = |mut d: Diagnostic| {
@@ -1305,7 +1334,13 @@ fn run_all(
         let mut holes = Vec::new();
         let (m, trivia) = match yan_db::load(&db, f) {
             Ok(Loaded::Ready(m, trivia, _)) => {
-                let d = examples::remap(&path, yan_ide::diagnostics(&db, f)?, &exs);
+                let raw = yan_ide::diagnostics(&db, f)?;
+                for (id, why) in uncompiled_fences(&path, &name, &raw, &exs) {
+                    if fuzz.is_none() && selected(&id, filter) {
+                        tests.push(Record::failed(id, why));
+                    }
+                }
+                let d = examples::remap(&path, raw, &exs);
                 for h in d.iter().filter(|d| d.code == "H701") {
                     let at = format!("{shown}:{}", h.span.line);
                     holes.push((h.item.clone(), h.span.line, at));
@@ -1323,6 +1358,11 @@ fn run_all(
                 (m.clone(), trivia)
             }
             Ok(Loaded::Stopped(d)) => {
+                for (id, why) in uncompiled_fences(&path, &name, d, &exs) {
+                    if fuzz.is_none() && selected(&id, filter) {
+                        tests.push(Record::failed(id, why));
+                    }
+                }
                 for d in examples::remap(&path, d.clone(), &exs) {
                     let d = named(d);
                     if d.severity == Severity::Error && !diags.contains(&d) {
