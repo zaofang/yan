@@ -809,6 +809,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1485 | `yan replay f.trace [FILE] --to-test` stores the trace as `tests/traces/<stem>.trace` and writes the proposed test `tests/replay_<stem>.yag`, marked `@replay(path)`, that calls the trace's root function by its package path; `yan test` runs a `@replay` test on the interpreter under replay of the trace and passes when the run ends without a panic, a divergence failing it; never cached (#4043, decision #4046) | 3.5, 7.6, 10.6 |
 | R1486 | under `yan test --ub` each test's checked-interpreter seed derives from its test hash, or every test takes `--seed N`, whose repro ends `--seed N`; `--seed` without `--sim` or `--ub` is refused, as is a seed outside 0 to 2^64 - 1 with `--ub` (decision #4048, #2890 item 2) | 18.4 |
 | R1487 | under `yan test --gate` an approved test that reads a snapshot file or stored trace `tests.lock` does not list fails the gate (E028), naming the test and the file; the gate reads and hashes only the snapshot files and stored traces `tests.lock` lists (decision #4059, #4054) | 18.4 |
+| R1488 | under `yan test --ub` a test that uses `rand` runs on the checked interpreter with `rand` bound to its test handler `seeded(0)` (ChaCha8, 7.3), drawing the interpreter's stream for the test; `uses rand as NAME` is E017 there (decision #4063, #2890 item 5) | 18.4 |
 
 <!-- /rows -->
 

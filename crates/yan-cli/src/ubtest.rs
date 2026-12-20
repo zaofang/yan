@@ -25,10 +25,17 @@ pub(crate) struct Ran {
 /// The capabilities a test may hold under `--ub`: those whose handler in the test handler set
 /// (7.3) is the one the checked interpreter binds, or that have no handler. `io` writes to the
 /// test's captured output there too; `fault` is `never` in both; `nondet` and `shield` are markers.
-/// Every other capability (`fs`, `rand`, `time`, `env`, `proc`, `log`, `net` and the rest) is
-/// bound to a test handler that the checked interpreter does not have, so a test using one is
-/// refused rather than run against the live handler (law 13).
-const UB_CAPS: [&str; 4] = ["io", "fault", "nondet", "shield"];
+/// `rand` is bound to its test handler `seeded(0)` around the test's body ([`SEEDED_RAND`]).
+/// Every other capability (`fs`, `time`, `env`, `proc`, `log`, `net` and the rest) is bound to a
+/// test handler that the checked interpreter does not have, so a test using one is refused rather
+/// than run against the live handler (law 13).
+const UB_CAPS: [&str; 5] = ["io", "fault", "nondet", "shield", "rand"];
+
+/// `rand`'s test handler, `seeded(0)` with ChaCha8 (7.3, R683), bound around a test's body as
+/// the interpreter binds it for a test.
+const SEEDED_RAND: &str = "module ub_rand\n\nfn w() -> Unit {\n    \
+                           let _yan_test_rand: Rand = std.test.seeded(let 0, let ChaCha8, let 0)\n    \
+                           with rand = _yan_test_rand {\n    }\n    ret ()\n}\n";
 
 /// Why a test did not run on the checked interpreter.
 #[derive(Debug)]
@@ -148,8 +155,32 @@ fn entry_module(m: &y::Module, fname: &str) -> Result<y::Module, Refused> {
     }) {
         return Err(Refused::Unsupported(format!(
             "`uses {cap}` in a test under `--ub` (its test handler, 7.3, is not the checked \
-             interpreter's; a test there uses only `io`, `fault`, `nondet` and `shield`)"
+             interpreter's; a test there uses only `io`, `fault`, `nondet`, `shield` and `rand`)"
         )));
+    }
+    if let Some(at) = def.params.iter().position(|p| {
+        matches!(p, y::Param::Cap { ty, .. } if ty.path.as_slice() == [yan_core::facts::capability_type("rand")])
+    }) {
+        let y::Param::Cap { name, .. } = def.params.remove(at) else {
+            unreachable!("found as a capability parameter")
+        };
+        if name != "rand" {
+            return Err(Refused::Unsupported(format!(
+                "`uses rand as {name}` in a test under `--ub` (the test handler binds `rand` by \
+                 its own name)"
+            )));
+        }
+        let (Some(w), _) = yan_core::parse("ub_rand", SEEDED_RAND) else {
+            unreachable!("the seeded `rand` wrapper parses")
+        };
+        let mut stmts = match w.items.into_iter().next().map(|it| it.kind) {
+            Some(ItemKind::Fn(w)) => w.body.expect("a body").into_stmts(),
+            _ => unreachable!("the wrapper is one function"),
+        };
+        if let y::StmtKind::With { body, .. } = &mut stmts[1].kind {
+            *body = def.body.take().expect("a test has a body");
+        }
+        def.body = Some(y::Block { stmts });
     }
     def.path = vec!["main".to_owned()];
     Ok(m)
