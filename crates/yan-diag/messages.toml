@@ -588,6 +588,7 @@
 "E230" = "`out` is the result in `post`; rename this parameter"
 "E230.already_bound_pick" = "`{target}` is already bound; pick another name"
 "E230.old_name" = "`{name}` is the entry value of `{p}` in `post`; rename this name"
+"E230.type_parameter" = "type parameter `{n}` has the name of a type this module names, which would hide it; rename the parameter"
 "E232" = "a sum mixes inline variants with other alternatives"
 "E233" = "an f-string where a `Template` is expected; write `t\"...\"`"
 "E240" = "parameters are always annotated; add `: T`"
