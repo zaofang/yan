@@ -3250,6 +3250,28 @@ if c {
 y = "bye"
 show(cap io, let d)""",
     ),
+    # A loop body's binding that shadows an outer name is a new variable: the next iteration's
+    # read of the outer name does not take the body's loan (#3152).
+    (
+        "loop_body_shadow_not_fed_back",
+        False,
+        """let z: Str = "zz"
+var y: Str = "hello"
+let w: StrView = std.text.view(let z)
+let v: StrView = w
+var d: StrView = w
+let a: StrView = std.text.view(let y)
+var i: i64 = 0
+loop 'l {
+    let e: bool = ge_i64(let i, let 2)
+    if e { break 'l }
+    d = v
+    let v: StrView = a
+    i = add_checked_i64(let i, let 1)
+}
+y = "bye"
+show(cap io, let d)""",
+    ),
     (
         "breaking_branch_borrow_exported",
         True,
@@ -4809,8 +4831,12 @@ def clean_check(d: Path, yancore: str) -> int:
     written does not (#3134). A `View[i64]` passed `let` to a function, or returned `from` such
     a parameter, is a copy E402 follows (#3868 item 1)."""
     # E402 accepts these, and the premise does not yet cover them: the second because it does not
-    # see that a branch returns (#3147).
-    outside = {"write_old_source_before_repoint", "returning_branch_borrow_not_exported"}
+    # see that a branch returns (#3147), and the third (#3152).
+    outside = {
+        "write_old_source_before_repoint",
+        "returning_branch_borrow_not_exported",
+        "loop_body_shadow_not_fed_back",
+    }
     want = [
         (d / f"borrow_{name}.yir", 0)
         for name, bad, body in BORROW
@@ -4838,6 +4864,8 @@ def clean_check(d: Path, yancore: str) -> int:
     want.append((d / "borrow_write_old_source_before_repoint.yir", 1))
     # A borrow made in a branch that returns: the premise does not yet see the return (#3147).
     want.append((d / "borrow_returning_branch_borrow_not_exported.yir", 1))
+    # A loop body that shadows a name read at its top: E402 accepts, the premise not yet (#3152).
+    want.append((d / "borrow_loop_body_shadow_not_fed_back.yir", 1))
     want.append((d / "borrow_par_copy_then_later_branch_repoint_old_source_written.yir", 1))
     want.append((d / "borrow_jp_body_view_source_written.yir", 1))
     want.append((d / "borrow_list_append_in_use.yir", 1))
