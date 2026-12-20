@@ -5,7 +5,6 @@
 # 1
 # exit: 101
 # panic: bounds: key 'b' is not in the sorted dict
-from std.collections import sorted_dict
 
 def main() uses io:
     d: sorted_dict[str, int] = sorted_dict()
