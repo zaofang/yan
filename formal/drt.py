@@ -3250,6 +3250,52 @@ if c {
 y = "bye"
 show(cap io, let d)""",
     ),
+    # A copy made on a path that breaks out of the loop is not fed back to the loop's top; one
+    # made on a path that continues is (#3153).
+    (
+        "breaking_path_copy_not_fed_back",
+        False,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+var a: StrView = w
+var b: StrView = w
+var i: i64 = 0
+loop 'l {
+    b = a
+    let e: bool = ge_i64(let i, let 2)
+    if e {
+        a = whole(let y)
+        break 'l
+    }
+    i = add_checked_i64(let i, let 1)
+}
+y = "bye"
+show(cap io, let b)""",
+    ),
+    (
+        "continuing_path_copy_fed_back",
+        True,
+        """var y: Str = "hello"
+let z: Str = "zz"
+let w: StrView = std.text.view(let z)
+var a: StrView = w
+var b: StrView = w
+var i: i64 = 0
+loop 'l {
+    b = a
+    let e: bool = ge_i64(let i, let 2)
+    if e { break 'l }
+    i = add_checked_i64(let i, let 1)
+    let f: bool = ge_i64(let i, let 1)
+    if f {
+        a = whole(let y)
+        continue 'l
+    }
+}
+y = "bye"
+show(cap io, let b)""",
+    ),
     # A loop body's binding that shadows an outer name is a new variable: the next iteration's
     # read of the outer name does not take the body's loan (#3152).
     (
@@ -4831,11 +4877,12 @@ def clean_check(d: Path, yancore: str) -> int:
     written does not (#3134). A `View[i64]` passed `let` to a function, or returned `from` such
     a parameter, is a copy E402 follows (#3868 item 1)."""
     # E402 accepts these, and the premise does not yet cover them: the second because it does not
-    # see that a branch returns (#3147), and the third (#3152).
+    # see that a branch returns (#3147), and the third and fourth (#3152, #3153).
     outside = {
         "write_old_source_before_repoint",
         "returning_branch_borrow_not_exported",
         "loop_body_shadow_not_fed_back",
+        "breaking_path_copy_not_fed_back",
     }
     want = [
         (d / f"borrow_{name}.yir", 0)
@@ -4866,6 +4913,8 @@ def clean_check(d: Path, yancore: str) -> int:
     want.append((d / "borrow_returning_branch_borrow_not_exported.yir", 1))
     # A loop body that shadows a name read at its top: E402 accepts, the premise not yet (#3152).
     want.append((d / "borrow_loop_body_shadow_not_fed_back.yir", 1))
+    # A copy made on a loop path that breaks out: E402 accepts, the premise not yet (#3153).
+    want.append((d / "borrow_breaking_path_copy_not_fed_back.yir", 1))
     want.append((d / "borrow_par_copy_then_later_branch_repoint_old_source_written.yir", 1))
     want.append((d / "borrow_jp_body_view_source_written.yir", 1))
     want.append((d / "borrow_list_append_in_use.yir", 1))
