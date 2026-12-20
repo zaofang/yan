@@ -187,6 +187,7 @@ impl Lower<'_, '_, '_> {
                 value,
                 ..
             } => {
+                self.no_capability_names([target.as_str()], *target_span);
                 if self.locals.contains_key(target) {
                     self.err(
                         "E230",
@@ -369,6 +370,7 @@ impl Lower<'_, '_, '_> {
                 contracts,
                 body,
             } => {
+                self.no_capability_names(target.iter().map(String::as_str), at);
                 let clauses = self.loop_clauses(contracts, target)?;
                 self.for_(label.as_deref(), target, iter, at, clauses, |l| {
                     l.unnarrow_loop(label.as_deref(), None, target, body);

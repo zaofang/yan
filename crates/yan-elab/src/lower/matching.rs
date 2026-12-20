@@ -142,6 +142,7 @@ impl Lower<'_, '_, '_> {
                 let n25 = l.n25(inner);
                 crate::pat_marks::arm(at, cases.len(), i, inner, &p, n25, &mut l.cx.marks);
                 pat = p;
+                l.no_capability_names(binds.iter().map(|(n, _)| n.as_str()), c.span);
                 for (n, ty) in binds {
                     if view && !ty.is_copy() {
                         l.index_views.insert(n.clone(), at);
@@ -196,6 +197,7 @@ impl Lower<'_, '_, '_> {
                         covering.push(unbound(&p, &names));
                     }
                     pat = p;
+                    l.no_capability_names(binds.iter().map(|(n, _)| n.as_str()), c.span);
                     for (n, ty) in binds {
                         l.declare(&n, ty);
                     }
