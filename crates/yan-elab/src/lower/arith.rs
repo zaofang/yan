@@ -234,9 +234,9 @@ impl Lower<'_, '_, '_> {
         if op == "**" && matches!(tx, Ty::Int | Ty::BigInt) {
             let (n, nt) = self.atom(b, Some(&Ty::Int))?;
             let f = if tx == Ty::Int {
-                "int_pow"
+                "std.prelude.int_pow"
             } else {
-                "bigint_pow"
+                "std.prelude.bigint_pow"
             };
             return match nt {
                 Ty::Err => Ok((Rhs::Atom(x), Ty::Err)),

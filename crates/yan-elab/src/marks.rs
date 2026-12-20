@@ -259,7 +259,11 @@ fn is_conversion(path: &[String]) -> bool {
 fn is_pow(callee: &str) -> bool {
     matches!(
         callee,
-        "int_pow" | "bigint_pow" | "std.math.pow" | "std.math.pown" | "std.text.concat"
+        "std.prelude.int_pow"
+            | "std.prelude.bigint_pow"
+            | "std.math.pow"
+            | "std.math.pown"
+            | "std.text.concat"
     )
 }
 

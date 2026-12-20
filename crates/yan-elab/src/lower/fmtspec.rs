@@ -184,7 +184,7 @@ impl Lower<'_, '_, '_> {
                 let s = self.show(a, t, at);
                 let up = let_arg(Atom::Lit(Literal::Bool(upper), at));
                 let c = call(
-                    "fmt_radix",
+                    "std.prelude.fmt_radix",
                     vec![],
                     vec![let_arg(s), int(base.into()), up],
                     at,
@@ -196,7 +196,12 @@ impl Lower<'_, '_, '_> {
         if !matches!(t, Ty::Int | Ty::BigInt | Ty::Float | Ty::Fixed(_)) {
             let shown = match spec.precision {
                 Some(p) => {
-                    let c = call("fmt_cut", vec![], vec![let_arg(shown), int(p as i64)], at);
+                    let c = call(
+                        "std.prelude.fmt_cut",
+                        vec![],
+                        vec![let_arg(shown), int(p as i64)],
+                        at,
+                    );
                     self.tmp(&Ty::Str, Rhs::Call(c), at)
                 }
                 None => shown,
@@ -207,7 +212,7 @@ impl Lower<'_, '_, '_> {
                 int(spec.align.into()),
                 text(spec.fill.to_string()),
             ];
-            let c = call("fmt_pad", vec![], args, at);
+            let c = call("std.prelude.fmt_pad", vec![], args, at);
             return self.tmp(&Ty::Str, Rhs::Call(c), at);
         }
         let prefix = match spec.kind {
@@ -240,7 +245,7 @@ impl Lower<'_, '_, '_> {
             int(spec.align.into()),
             text(spec.fill.to_string()),
         ];
-        let c = call("fmt_num", vec![], args, at);
+        let c = call("std.prelude.fmt_num", vec![], args, at);
         self.tmp(&Ty::Str, Rhs::Call(c), at)
     }
 }
