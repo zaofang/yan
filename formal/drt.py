@@ -930,6 +930,19 @@ show(cap io, let d)
 std.io.print(cap io, let a)""",
     ),
     (
+        # The old value of `d` is not read again once it is assigned anew, so writing its source
+        # before then breaks no borrow (#3146).
+        "write_old_source_before_repoint",
+        False,
+        """var a: Str = "aa"
+var b: Str = "bb"
+var d: StrView = std.text.view(let a)
+a = "new"
+d = std.text.view(let b)
+show(cap io, let d)
+std.io.print(cap io, let a)""",
+    ),
+    (
         "repoint_new_source_in_use",
         True,
         """var a: Str = "aa"
@@ -4759,7 +4772,13 @@ def clean_check(d: Path, yancore: str) -> int:
     its arguments and the closure, both of which E402 follows; one read after its source is
     written does not (#3134). A `View[i64]` passed `let` to a function, or returned `from` such
     a parameter, is a copy E402 follows (#3868 item 1)."""
-    want = [(d / f"borrow_{name}.yir", 0) for name, bad, body in BORROW if not bad]
+    # E402 accepts these, and the premise does not yet cover them.
+    outside = {"write_old_source_before_repoint"}
+    want = [
+        (d / f"borrow_{name}.yir", 0)
+        for name, bad, body in BORROW
+        if not bad and name not in outside
+    ]
     want += [(probe(d, name, body, fns), 1) for name, fns, body in NOT_CLEAN]
     want += [(probe(d, name, body, fns), 0) for name, fns, body in CLEAN]
     want.append((d / "borrow_copy_in_use.yir", 1))
@@ -4778,6 +4797,8 @@ def clean_check(d: Path, yancore: str) -> int:
     want.append((d / "borrow_closure_kept_while_in_use.yir", 1))
     want.append((d / "borrow_closure_stowed_while_in_use.yir", 1))
     want.append((d / "borrow_if_copy_then_repoint_old_source_written.yir", 1))
+    # A write to the old source of a view variable assigned anew afterwards (#3146).
+    want.append((d / "borrow_write_old_source_before_repoint.yir", 1))
     want.append((d / "borrow_par_copy_then_later_branch_repoint_old_source_written.yir", 1))
     want.append((d / "borrow_jp_body_view_source_written.yir", 1))
     want.append((d / "borrow_list_append_in_use.yir", 1))

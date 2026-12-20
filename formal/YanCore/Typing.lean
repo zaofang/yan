@@ -2511,6 +2511,19 @@ def Stmt.carriesNext (p : Prog) (J : JpCarry) (C : List String) (s : Stmt) : Lis
     | .assign ⟨w, []⟩ _ => C.filter (· != w)
     | _ => C) ++ Stmt.carries p J C s
 
+/-- `s` reads a name of `C`: an assignment to a whole variable reads only its right-hand side. -/
+def Stmt.readsAny (C : List String) : Stmt → Bool
+  | .assign ⟨_, []⟩ r => (Rhs.names r).any (· ∈ C)
+  | s => (Stmt.names s).any (· ∈ C)
+
+/-- A name of `C` is still to be read by `ss`, or by `later`, the names read after `ss`, before an
+assignment to the whole of it gives it a new value: the old value is not read again (#3146). -/
+def Block.readsAny (C later : List String) : Block → Bool
+  | [] => later.any (· ∈ C)
+  | t :: ts =>
+    Stmt.readsAny C t ||
+      Block.readsAny (match t with | .assign ⟨w, []⟩ _ => C.filter (· != w) | _ => C) later ts
+
 /-- `C` with what a loop body carries from it across its back edge, to a fixed point: the names
 that may hold a borrow of `C` at the top of some iteration (`Stmt.jumpsKeep`). -/
 def loopCarries (p : Prog) (J : JpCarry) (b : Block) : Nat → List String → List String
@@ -2536,7 +2549,8 @@ mutual
 /-- `ss` keeps `y` while it is borrowed: no statement writes or moves `y` while a name of `C`
 (views of `y`, and the views and copies made from them as `ss` runs, less those assigned anew:
 `Stmt.carriesNext`) is still to be read by a
-later statement or by `later`, the names read after `ss`. The last statement that reads one of
+later statement or by `later`, the names read after `ss`, before it is assigned anew
+(`Block.readsAny`). The last statement that reads one of
 them may not touch `y` either, except in a branch of an `if` or `match` after that branch's own
 last read, and by the binding or assignment a `let` or an assignment makes once its right-hand
 side, which reads the view, has run. A statement whose copies alone are read after it is such a
@@ -2548,9 +2562,9 @@ def Block.borrowKeeps (p : Prog) (J : JpCarry) (K : JpBad) (later C : List Strin
   | [] => true
   | t :: ts =>
     Stmt.jumpsKeep p J K C (Block.names ts ++ later) (Block.names ts ++ later) [] y t &&
-    if (Block.names ts ++ later).any (· ∈ C) then
+    if Block.readsAny C later ts then
       Stmt.declKeepsSrc y t && Block.borrowKeeps p J K later (Stmt.carriesNext p J C t) y ts
-    else if (Block.names ts ++ later).any (· ∈ Stmt.carries p J C t) then
+    else if Block.readsAny (Stmt.carries p J C t) later ts then
       Stmt.borrowLast p J K (Block.names ts ++ later) C y t &&
         Block.borrowKeeps p J K later (Stmt.carriesNext p J C t) y ts
     else Stmt.borrowLast p J K later C y t
