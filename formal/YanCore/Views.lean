@@ -302,6 +302,50 @@ def Module.viewErrors (m : Module) : List (String × String) :=
 
 def Module.viewsOk (m : Module) : Bool := m.viewErrors.isEmpty
 
+mutual
+/-- Every run of the statement leaves the function (`ret`, `fail`, `become`, `unreachable`) unless
+it breaks, continues or jumps out, which `Block.halts` rules out. -/
+def Stmt.leavesFn : Stmt → Bool
+  | .ret _ | .fail _ | .become _ | .unreachable => true
+  | .if_ _ t e => Block.leavesFn t && Block.leavesFn e
+  | .match_ _ arms => Stmt.leavesFnArms arms
+  | _ => false
+
+def Block.leavesFn : Block → Bool
+  | [] => false
+  | s :: ss => Stmt.leavesFn s || Block.leavesFn ss
+
+def Stmt.leavesFnArms : List (Pat × Block) → Bool
+  | [] => true
+  | (_, b) :: rest => Block.leavesFn b && Stmt.leavesFnArms rest
+
+/-- The statement holds a `break` or a `continue`, of any loop. -/
+def Stmt.loopExits : Stmt → Bool
+  | .break_ _ _ | .continue_ _ => true
+  | .if_ _ t e => Block.loopExits t || Block.loopExits e
+  | .match_ _ arms => Stmt.loopExitsArms arms
+  | .loop _ b | .jp _ _ b => Block.loopExits b
+  | .par bs => Stmt.loopExitsBranches bs
+  | _ => false
+
+def Block.loopExits : Block → Bool
+  | [] => false
+  | s :: ss => Stmt.loopExits s || Block.loopExits ss
+
+def Stmt.loopExitsArms : List (Pat × Block) → Bool
+  | [] => false
+  | (_, b) :: rest => Block.loopExits b || Stmt.loopExitsArms rest
+
+def Stmt.loopExitsBranches : List Block → Bool
+  | [] => false
+  | b :: bs => Block.loopExits b || Stmt.loopExitsBranches bs
+end
+
+/-- A branch every run of which leaves the function: no code after its `if` or `match`, in this
+block or an enclosing one, runs after it, so the borrows it makes reach no later read (#3147). -/
+def Block.halts (b : Block) : Bool :=
+  Block.leavesFn b && !Block.loopExits b && ((Block.jumpsOut b).filter (· ∉ blockJpNames b)).isEmpty
+
 /-! ### The caller's borrow (E402)
 
 `yancore check` reports E402 where a source is written or moved while a view of it is in use
@@ -339,8 +383,8 @@ def Stmt.borrows (J : JpCarry) : Stmt → List (String × String)
     ((Rhs.borrowSrcs p r).filter fun y => !(Γ.lookup y).any isViewTy).flatMap fun y =>
       (Pat.viewNames q t).map (·, y)
   | .if_ _ t e =>
-    (Block.borrowsOut (Block.jpCarry p J t ++ J) [] true t ++
-      Block.borrowsOut (Block.jpCarry p J e ++ J) [] true e).eraseDups
+    ((if Block.halts t then [] else Block.borrowsOut (Block.jpCarry p J t ++ J) [] true t) ++
+      (if Block.halts e then [] else Block.borrowsOut (Block.jpCarry p J e ++ J) [] true e)).eraseDups
   | .match_ _ arms => (Stmt.borrowsArms J arms).eraseDups
   | .loop l b =>
     let out := Block.borrowsOut (Block.jpCarry p J b ++ J) [] true b
@@ -365,7 +409,8 @@ def Block.borrowsOut (J : JpCarry) (bound : List String) (own : Bool) : Block �
 def Stmt.borrowsArms (J : JpCarry) : List (Pat × Block) → List (String × String)
   | [] => []
   | (q, b) :: rest =>
-    Block.borrowsOut (Block.jpCarry p J b ++ J) (Pat.names q) true b ++ Stmt.borrowsArms J rest
+    (if Block.halts b then [] else Block.borrowsOut (Block.jpCarry p J b ++ J) (Pat.names q) true b) ++
+      Stmt.borrowsArms J rest
 
 def Stmt.borrowsBranches (J : JpCarry) (exports : Bool) : List Block → List (String × String)
   | [] => []
