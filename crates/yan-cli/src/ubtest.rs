@@ -187,7 +187,7 @@ mod tests {
     fn checked_tests_admit_io_by_type_under_an_alias() {
         let src = "def test_alias() uses io as output:\n    pass\n";
         let dir = package("io-alias", &[("m.yag", src)]);
-        let report = run_ub(&dir, None, false).unwrap();
+        let report = run_ub(&dir, None, false, None).unwrap();
         assert!(report.diags.is_empty(), "{:?}", report.diags);
         assert_eq!(report.tests[0].verdict, Verdict::Pass);
     }
@@ -195,7 +195,7 @@ mod tests {
     #[test]
     fn a_ub_fails_its_test_with_the_item_and_the_other_tests_still_run() {
         let dir = package("dead", &[("ub/m.yn", DEAD)]);
-        let r = run_ub(&dir, None, false).unwrap();
+        let r = run_ub(&dir, None, false, None).unwrap();
         assert_eq!(verdict(&r, "ub.m.test_clean"), &Verdict::Pass);
         let Verdict::Fail(why) = verdict(&r, "ub.m.test_dead") else {
             panic!("ub.m.test_dead passed");
@@ -217,7 +217,7 @@ mod tests {
                    var t = tx\n  \
                    t.send(Link(rx, \"abc\".upper()))?\n";
         let dir = package("leak", &[("m.yn", src)]);
-        let r = run_ub(&dir, None, false).unwrap();
+        let r = run_ub(&dir, None, false, None).unwrap();
         assert_eq!(verdict(&r, "m.test_leak"), &Verdict::Pass);
         let [d] = r.diags.as_slice() else {
             panic!("{:?}", r.diags);
@@ -236,7 +236,7 @@ mod tests {
         let src = "def main():\n    assert 1 == 2\n\n\
                    def test_hello() uses io:\n    print(\"hello\")\n";
         let dir = package("hello", &[("m.yag", src)]);
-        let r = run_ub(&dir, None, false).unwrap();
+        let r = run_ub(&dir, None, false, None).unwrap();
         let t = &r.tests[0];
         assert_eq!(t.verdict, Verdict::Pass);
         assert_eq!(t.output, "hello\n");
@@ -248,7 +248,7 @@ mod tests {
                    def test_f() uses fs:\n    assert (fs.read(\"a\") else err -> \"no\") == \"no\"\n\n\
                    def test_ok():\n    assert 1 + 1 == 2\n";
         let dir = package("refused", &[("m.yag", src)]);
-        let r = run_ub(&dir, None, false).unwrap();
+        let r = run_ub(&dir, None, false, None).unwrap();
         let ids: Vec<&str> = r.tests.iter().map(|t| t.id.as_str()).collect();
         assert_eq!(ids, ["m.test_ok"]);
         let got: Vec<(&str, &str, u32)> = r
@@ -272,7 +272,7 @@ mod tests {
     #[test]
     fn only_selects_the_tests_that_run() {
         let dir = package("only", &[("ub/m.yn", DEAD)]);
-        let r = run_ub(&dir, Some("ub.m.test_clean"), false).unwrap();
+        let r = run_ub(&dir, Some("ub.m.test_clean"), false, None).unwrap();
         let ids: Vec<&str> = r.tests.iter().map(|t| t.id.as_str()).collect();
         assert_eq!(ids, ["ub.m.test_clean"]);
         assert!(Path::new(&dir).join("ub/m.yn").is_file());

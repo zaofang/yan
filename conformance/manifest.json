@@ -43068,6 +43068,35 @@
    }
   },
   {
+   "path": "cli/test-seed-needs-sim-or-ub",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R1486"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R1486"
+    ],
+    "note": "`yan test --seed N` with neither `--sim` nor `--ub` is refused",
+    "commands": [
+     [
+      "test",
+      "--seed",
+      "3"
+     ]
+    ],
+    "exit": 2,
+    "milestone": "M2a"
+   }
+  },
+  {
    "path": "cli/test-snap-changed",
    "kind": "cli",
    "milestone": "M1",
@@ -43290,6 +43319,38 @@
     ],
     "exit": 1,
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/test-ub-seed-pinned",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R1486",
+    "R1380"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R1486",
+     "R1380"
+    ],
+    "note": "`yan test --ub --seed 7` runs every test under seed 7, and the repro of a UB names the seed",
+    "commands": [
+     [
+      "test",
+      "--ub",
+      "--seed",
+      "7"
+     ]
+    ],
+    "exit": 1,
+    "milestone": "M2a"
    }
   },
   {

@@ -1,0 +1,6 @@
+error: the following required arguments were not provided:
+  <--sim [<N>]|--ub>
+
+Usage: yan test --seed <SEED> <--sim [<N>]|--ub>
+
+For more information, try '--help'.

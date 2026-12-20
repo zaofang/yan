@@ -3475,7 +3475,7 @@ sections = "9.3"
 
 [[entry]]
 rows = "R1380"
-topic = "`yan test --ub` runs every selected `test_` function, `ex` line and doc fence once, none from the cache, on the checked interpreter `yan run --ub` uses, with seed 0, the test taking the entry's place in a copy of its module; a UB fails the test as `ub(N): message` with the repro `yan test --ub --only <id>`, and each allocation still live when the test returns is a W862 warning on that test, not a failure (decision #2889, #2627)"
+topic = "`yan test --ub` runs every selected `test_` function, `ex` line and doc fence once, none from the cache, on the checked interpreter `yan run --ub` uses, under the seed of R1486, the test taking the entry's place in a copy of its module; a UB fails the test as `ub(N): message` with the repro `yan test --ub --only <id>`, and each allocation still live when the test returns is a W862 warning on that test, not a failure (decision #2889, #2627)"
 sections = "6.9, 18.4"
 
 [[entry]]
@@ -4002,3 +4002,8 @@ sections = "7.6, 18.1"
 rows = "R1485"
 topic = "`yan replay f.trace [FILE] --to-test` stores the trace as `tests/traces/<stem>.trace` and writes the proposed test `tests/replay_<stem>.yag`, marked `@replay(path)`, that calls the trace's root function by its package path; `yan test` runs a `@replay` test on the interpreter under replay of the trace and passes when the run ends without a panic, a divergence failing it; never cached (#4043, decision #4046)"
 sections = "3.5, 7.6, 10.6"
+
+[[entry]]
+rows = "R1486"
+topic = "under `yan test --ub` each test's checked-interpreter seed derives from its test hash, or every test takes `--seed N`, whose repro ends `--seed N`; `--seed` without `--sim` or `--ub` is refused, as is a seed outside 0 to 2^64 - 1 with `--ub` (decision #4048, #2890 item 2)"
+sections = "18.4"

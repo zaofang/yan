@@ -497,6 +497,7 @@ enum Command {
     },
     /// Run the package's tests (18.4): its `test_` functions, `ex` lines and doc fences, under the
     /// current directory.
+    #[command(group = clap::ArgGroup::new("seeded").multiple(true).args(["sim", "ub"]))]
     Test {
         #[arg(long, value_enum, default_value_t = Format::Line)]
         format: Format,
@@ -525,8 +526,9 @@ enum Command {
         /// Run each simulated test under N seeds derived from its hash (default 1; RFC 0070 D3).
         #[arg(long, num_args = 0..=1, default_missing_value = "1", value_name = "N")]
         sim: Option<u32>,
-        /// With `--sim`, run exactly this seed.
-        #[arg(long, requires = "sim")]
+        /// With `--sim`, run exactly this seed; with `--ub`, run every test's checked
+        /// interpreter under it instead of the seed derived from the test's hash (R1104).
+        #[arg(long, requires = "seeded")]
         seed: Option<i128>,
         /// Cases per property test without its own `@cases(n)` (default 100; R301).
         #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
@@ -1002,7 +1004,15 @@ fn run(cli: Cli) -> ExitCode {
                 if let Some(why) = ub_refused(with) {
                     return tool_failure(&why);
                 }
-                return ub_tests(format, gate, only.as_deref(), (locked, offline));
+                let seed = match seed.map(u64::try_from).transpose() {
+                    Ok(s) => s,
+                    Err(_) => {
+                        return tool_failure(
+                            "`yan test --ub --seed N` takes a seed from 0 to 2^64 - 1 (R1104)",
+                        );
+                    }
+                };
+                return ub_tests(format, gate, only.as_deref(), (locked, offline), seed);
             }
             if let Some(budget) = explore {
                 let opts = explore::Opts {
@@ -1540,11 +1550,17 @@ fn ub_refused(with: UbWith) -> Option<String> {
 }
 
 /// `yan test --ub` (6.7): run the tests in the checked interpreter and report as `yan test` does.
-fn ub_tests(format: Format, gate: bool, only: Option<&str>, locked: (bool, bool)) -> ExitCode {
+fn ub_tests(
+    format: Format,
+    gate: bool,
+    only: Option<&str>,
+    locked: (bool, bool),
+    seed: Option<u64>,
+) -> ExitCode {
     if let Err(code) = lock_gate(locked, Some(format)) {
         return code;
     }
-    test_report(format, test::run_ub(Path::new("."), only, gate), gate)
+    test_report(format, test::run_ub(Path::new("."), only, gate, seed), gate)
 }
 
 /// `yan test --fuzz` (R303): fuzz property tests and report as `yan test` does, with each fuzzed
