@@ -18597,7 +18597,8 @@
    "flags": [],
    "expect": [],
    "stdout": "1\n",
-   "exit": 101
+   "exit": 101,
+   "panic": "bounds: key 'b' is not in the sorted dict"
   },
   {
    "path": "yag/run/std/sorted_dict_queries.yag",
