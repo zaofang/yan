@@ -1029,6 +1029,23 @@ mod tests {
         check_path("own_helper", &path, false);
     }
 
+    /// #3559 review: a bare call of the prelude's `int_pow` still exports as `**`, and a format
+    /// spec beside a module function named like its helper stops export rather than call it.
+    #[test]
+    fn a_bare_prelude_helper_call_exports_as_the_operator() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bare_helper.yag");
+        let src = "# stdout:\n# 8\n\npub def main() uses io:\n    io.print(f\"{int_pow(2, 3)}\")\n";
+        std::fs::write(&path, src).unwrap();
+        check_path("bare_helper", &path, false);
+        let shadow = dir.path().join("shadow_helper.yag");
+        let src = "def fmt_pad(s: str, width: int, align: int, fill: str) -> str:\n\
+                   \x20   return f\"{s}{width}{align}{fill}\"\n\n\
+                   pub def main() uses io:\n    s = \"ab\"\n    io.print(f\"{s:>4}\")\n";
+        std::fs::write(&shadow, src).unwrap();
+        assert!(render(&shadow).is_err());
+    }
+
     #[test]
     fn g1_hello() {
         check("g1_hello");
