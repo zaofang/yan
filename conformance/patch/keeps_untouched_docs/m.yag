@@ -1,0 +1,9 @@
+#: First.
+limit: int = 3
+
+def f() -> int:
+    # one
+    return 1
+
+#: Last.
+edge: int = 4
