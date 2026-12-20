@@ -223,42 +223,25 @@ pub fn apply(root: &Path, outcomes: &mut [Outcome]) -> Result<Vec<String>, Strin
     Ok(files)
 }
 
-/// Every stored snapshot file under `root`, by its path there, with its hash (R300).
-pub fn files(root: &Path) -> Result<Vec<(String, String)>, String> {
-    let mut out = Vec::new();
-    for module in names(root, &root.join(DIR), ArtifactKind::Directory)? {
-        let d = root.join(DIR).join(&module);
-        for name in names(root, &d, ArtifactKind::File)? {
-            if name.ends_with(".yir") || name.ends_with(".txt") {
-                let p = d.join(&name);
-                let bytes = artifact::read(root, &p)?
-                    .ok_or_else(|| format!("{}: snapshot disappeared", p.display()))?;
-                out.push((format!("{DIR}/{module}/{name}"), hash(&bytes)));
-            }
-        }
+/// The hash `tests.lock` holds for the stored artifact at `path`, a snapshot file
+/// (`snapshots/<module>/<file>.yir` or `.txt`) or a stored trace (`tests/traces/<file>.trace`):
+/// `None` when `path` names no artifact, `Some(None)` when the file is missing (R300, R302,
+/// R1485). Only a path `tests.lock` lists is read, so an unlisted file never stops a run.
+pub fn artifact_hash(root: &Path, path: &str) -> Result<Option<Option<String>>, String> {
+    let parts: Vec<&str> = path.split('/').collect();
+    let plain = |p: &&str| !p.is_empty() && *p != "." && *p != ".." && !p.contains('\\');
+    if !parts.iter().all(plain) {
+        return Ok(None);
     }
-    Ok(out)
+    let of: fn(&[u8]) -> String = match parts.as_slice() {
+        [DIR, _, f] if f.ends_with(".yir") || f.ends_with(".txt") => hash,
+        ["tests", "traces", f] if f.ends_with(".trace") => trace_hash,
+        _ => return Ok(None),
+    };
+    Ok(Some(
+        artifact::read(root, &root.join(path))?.map(|b| of(&b)),
+    ))
 }
-
-/// The stored traces under `tests/traces/` (7.6, R1485), each with the hash of its bytes as
-/// `tests.lock` holds it: a stored trace is approved by its path and hash, as a snapshot file is
-/// (R300).
-pub fn traces(root: &Path) -> Result<Vec<(String, String)>, String> {
-    let d = root.join(TRACES);
-    let mut out = Vec::new();
-    for name in names(root, &d, ArtifactKind::File)? {
-        if name.ends_with(".trace") {
-            let p = d.join(&name);
-            let bytes = artifact::read(root, &p)?
-                .ok_or_else(|| format!("{}: trace disappeared", p.display()))?;
-            out.push((format!("{TRACES}/{name}"), trace_hash(&bytes)));
-        }
-    }
-    Ok(out)
-}
-
-/// Where stored traces live (7.6).
-const TRACES: &str = "tests/traces";
 
 /// The test hash of a stored trace's bytes, as `tests.lock` holds it (R300).
 pub fn trace_hash(bytes: &[u8]) -> String {
@@ -418,7 +401,7 @@ mod tests {
             raw: true,
         }];
         assert!(check(&root, "m", "test_a", &snaps).is_err());
-        assert!(files(&root).is_err());
+        assert!(artifact_hash(&root, "snapshots/m/test_a.1.txt").is_err());
         fs::remove_file(&stored).unwrap();
 
         let proposal = module.join("test_a.1.txt.new");
@@ -430,7 +413,7 @@ mod tests {
         symlink(tmp.path(), &module).unwrap();
         assert!(check(&root, "m", "test_a", &[]).is_err());
         assert!(propose(&root, "m", "test_a", &[]).is_err());
-        assert!(files(&root).is_err());
+        assert!(artifact_hash(&root, "snapshots/m/test_a.1.txt").is_err());
         assert_eq!(fs::read_to_string(outside).unwrap(), "keep");
     }
 

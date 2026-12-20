@@ -1,0 +1,5 @@
+spec = "18.4"
+rows = ["R1487", "R300"]
+note = "an approved @replay test whose stored trace tests.lock does not list fails the gate: the trace could change without breaking the approval (decision #4059)"
+command = ["test", "--gate"]
+code = "E028"
