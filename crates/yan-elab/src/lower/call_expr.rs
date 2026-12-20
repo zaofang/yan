@@ -419,8 +419,12 @@ impl Lower<'_, '_, '_> {
                 let (path, vals) = if once {
                     ("std.sync.once.Once", Vec::new())
                 } else {
+                    // `Lazy` calls its initializer at most once (R816).
                     let want = Ty::Fn(
-                        crate::ty::FnKind::default(),
+                        crate::ty::FnKind {
+                            par: false,
+                            once: true,
+                        },
                         Vec::new(),
                         Box::new(t.clone()),
                     );

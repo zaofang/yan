@@ -62,7 +62,9 @@ pub fn result(id: Id, targs: &[TArg]) -> Option<Type> {
 
 /// The Core type of each parameter of `id`'s declaration at type arguments `targs`, in order:
 /// `None` for one Core has no spelling for here, or one over a type parameter that `targs` does
-/// not give a type. Empty for a scalar op, whose `sig` is its arity.
+/// not give a type. A `Callable` parameter is a function type with `let` parameters and its
+/// `par` and `once` kind; one nested in another type is `None`. Empty for a scalar op, whose
+/// `sig` is its arity.
 pub fn params(id: Id, targs: &[TArg]) -> Vec<Option<Type>> {
     let Some((names, written)) = registry::params(registry::entry(id)) else {
         return Vec::new();
@@ -72,7 +74,25 @@ pub fn params(id: Id, targs: &[TArg]) -> Vec<Option<Type>> {
     written
         .iter()
         .map(|w| {
-            let t = core(&parse(w)?, &names)?;
+            let written = parse(w)?;
+            let t = match &written {
+                Written::Callable {
+                    par,
+                    once,
+                    params,
+                    ret,
+                } => Type::Fn(crate::ast::FnType {
+                    par: *par,
+                    once: *once,
+                    params: (params.iter())
+                        .map(|p| Some((crate::ast::Conv::Let, core(p, &names)?)))
+                        .collect::<Option<_>>()?,
+                    ret: Box::new(core(ret, &names)?),
+                    uses: None,
+                    fail: None,
+                }),
+                w => core(w, &names)?,
+            };
             if !tparams.iter().any(|p| crate::subst::names(&t, &p.name)) {
                 return Some(t);
             }
@@ -81,11 +101,18 @@ pub fn params(id: Id, targs: &[TArg]) -> Vec<Option<Type>> {
         .collect()
 }
 
-/// A Yan Agent type as a declaration writes it: a name at its arguments, or a union.
+/// A Yan Agent type as a declaration writes it: a name at its arguments, a union, or a
+/// `Callable` with its `par` and `once` prefixes (R436, R815).
 #[derive(Debug, PartialEq)]
 enum Written<'a> {
     Name(&'a str, Vec<Written<'a>>),
     Union(Vec<Written<'a>>),
+    Callable {
+        par: bool,
+        once: bool,
+        params: Vec<Written<'a>>,
+        ret: Box<Written<'a>>,
+    },
 }
 
 /// `s` read as one written type; `None` if any of it is left over or malformed.
@@ -116,6 +143,10 @@ fn name<'a>(s: &mut &'a str) -> Option<Written<'a>> {
         return None;
     }
     let (n, mut r) = t.split_at(end);
+    if matches!(n, "par" | "once" | "Callable") {
+        *s = r;
+        return callable(n, s);
+    }
     let mut args = Vec::new();
     if let Some(inner) = r.trim_start().strip_prefix('[') {
         r = inner;
@@ -132,6 +163,55 @@ fn name<'a>(s: &mut &'a str) -> Option<Written<'a>> {
     }
     *s = r;
     Some(Written::Name(n, args))
+}
+
+/// The rest of a `Callable[[A, ..], R]` whose first word, `par`, `once` or `Callable`, has been
+/// read.
+fn callable<'a>(first: &str, s: &mut &'a str) -> Option<Written<'a>> {
+    let par = first == "par";
+    let mut once = first == "once";
+    let mut word = first;
+    while word != "Callable" {
+        let t = s.trim_start();
+        let end = t.find(|c: char| !c.is_alphanumeric()).unwrap_or(t.len());
+        let (w, r) = t.split_at(end);
+        match w {
+            "once" if !once => once = true,
+            "Callable" => {}
+            _ => return None,
+        }
+        word = w;
+        *s = r;
+    }
+    let mut r = s
+        .trim_start()
+        .strip_prefix('[')?
+        .trim_start()
+        .strip_prefix('[')?;
+    let mut params = Vec::new();
+    if let Some(t) = r.trim_start().strip_prefix(']') {
+        r = t;
+    } else {
+        loop {
+            params.push(union(&mut r)?);
+            let t = r.trim_start();
+            if let Some(t) = t.strip_prefix(',') {
+                r = t;
+            } else {
+                r = t.strip_prefix(']')?;
+                break;
+            }
+        }
+    }
+    r = r.trim_start().strip_prefix(',')?;
+    let ret = union(&mut r)?;
+    *s = r.trim_start().strip_prefix(']')?;
+    Some(Written::Callable {
+        par,
+        once,
+        params,
+        ret: Box::new(ret),
+    })
 }
 
 /// Built-in names Yan Agent and Yan Core spell alike, with the number of type arguments each
@@ -168,6 +248,9 @@ fn core(w: &Written, tparams: &[&str]) -> Option<Type> {
             };
         }
         Written::Name(n, args) => (*n, args),
+        // A function type nested in another is left unknown: Core may spell its conventions,
+        // capabilities and failure otherwise than the declaration's text.
+        Written::Callable { .. } => return None,
     };
     let args = args
         .iter()
@@ -258,6 +341,16 @@ mod selftest {
         // Without its type argument the list's parameter stays unknown.
         assert_eq!(at("std.list.get", &[]), [None, s("i64")]);
         assert!(at("add_checked_i64", &[]).is_empty());
+        // A `Callable` is a function type of its kind (R815); one in a union stays unknown.
+        assert_eq!(
+            at("std.sync.once.get_or_init", &["Str"]),
+            [s("Once[Str]"), s("once Fn() -> Str")]
+        );
+        assert_eq!(
+            at("std.iter.ops.any", &["Str"]),
+            [s("Iter[Str]"), s("Fn(let Str) -> bool")]
+        );
+        assert_eq!(at("std.prelude.min", &["i64", "i64"])[2], None);
     }
 
     #[test]
@@ -283,6 +376,20 @@ mod selftest {
             ]))
         );
         assert_eq!(parse("list[T"), None);
-        assert_eq!(parse("Callable[[T], U]"), None);
+        assert_eq!(
+            parse("par once Callable[[T, int], U] | None"),
+            Some(Written::Union(vec![
+                Written::Callable {
+                    par: true,
+                    once: true,
+                    params: vec![Written::Name("T", vec![]), Written::Name("int", vec![])],
+                    ret: Box::new(Written::Name("U", vec![])),
+                },
+                Written::Name("None", vec![]),
+            ]))
+        );
+        assert_eq!(parse("Callable[[], U]").map(|_| ()), Some(()));
+        assert_eq!(parse("Callable[[T], U"), None);
+        assert_eq!(parse("once list[T]"), None);
     }
 }
