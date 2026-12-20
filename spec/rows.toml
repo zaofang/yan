@@ -3480,7 +3480,7 @@ sections = "6.9, 18.4"
 
 [[entry]]
 rows = "R1381"
-topic = "`yan test --ub` does not run a property test, nor a test whose `uses` names a capability other than `io`, `fault`, `nondet` and `shield` (its test handler of 7.3 is not the checked interpreter's), nor one with a construct the checked interpreter cannot run: each is an E017 at the test and the other tests run; `--backend` other than the interpreter, `--sim`, `--cases`, `--bench` and `--update` with `--ub` are refused (decision #2889, #2627)"
+topic = "`yan test --ub` does not run a property test, nor a test whose `uses` names a capability other than `io`, `fault`, `nondet`, `shield` and `rand` (its test handler of 7.3 is not the checked interpreter's; `rand` runs under `seeded(0)`, R1488), nor one with a construct the checked interpreter cannot run: each is an E017 at the test and the other tests run; `--backend` other than the interpreter, `--sim`, `--cases`, `--bench` and `--update` with `--ub` are refused (decision #2889, #2627)"
 sections = "18.4"
 
 [[entry]]
