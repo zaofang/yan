@@ -1,0 +1,13 @@
+# spec: 4.6
+# rows: R815
+# note: a function type's parameters are contravariant in the once kind, so a function that takes a plain callable cannot stand where one taking a once callable is expected
+# expect: E328 at 13:23
+
+def plain_user(f: Callable[[], int]) -> int:
+    return f() + f()
+
+def apply(h: Callable[[once Callable[[], int]], int], f: once Callable[[], int]) -> int:
+    return h(f)
+
+pub def main() uses io:
+    io.print(f"{apply(plain_user, lambda: 1)}")

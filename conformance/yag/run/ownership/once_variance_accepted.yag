@@ -1,0 +1,21 @@
+# spec: 4.6
+# rows: R815
+# note: a function taking a once callable stands where one taking a plain callable is expected, and a function returning a plain callable where one returning a once callable is expected
+# stdout:
+# 2 4
+
+def once_user(f: once Callable[[], int]) -> int:
+    return f()
+
+def apply(h: Callable[[Callable[[], int]], int]) -> int:
+    return h(lambda: 2)
+
+def make() -> Callable[[], int]:
+    return lambda: 4
+
+def get(m: Callable[[], once Callable[[], int]]) -> int:
+    g = m()
+    return g()
+
+pub def main() uses io:
+    io.print(f"{apply(once_user)} {get(make)}")

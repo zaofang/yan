@@ -1,0 +1,5 @@
+type Level = Low() | High()
+
+def main() uses io:
+    x = Low()
+    io.print(f"{x}")

@@ -1,0 +1,12 @@
+-- spec: 16.5
+-- note: a Yan Core call of a std path that names no std function is E200 at the call, as for an unknown module function (#4017)
+-- expect: E200 at 9:18
+
+module std_path_names_no_function
+
+fn main(cap io: Io) -> Unit {
+    let n: i64 = 2
+    let s: Str = std.text.from_i64(let n)
+    std.io.print(cap io, let s)
+    ret ()
+}
