@@ -3,6 +3,7 @@
 # note: a `?` whose callee fails Timeout in a function that declares only Cancelled cannot return the Timeout (8.1); every backend panics contract (decision #2726, #2721 item 6)
 # stdout:
 # exit: 101
+# panic: contract: a failure outside the declared fail type
 
 def first(var rx: Receiver[int]) -> int fail Cancelled:
     v = rx.recv()?
