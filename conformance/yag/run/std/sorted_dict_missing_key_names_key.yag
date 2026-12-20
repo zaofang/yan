@@ -1,0 +1,14 @@
+# spec: 8.3, 17.3
+# rows: R884, R1312
+# note: indexing a sorted dict with a missing key panics bounds and the message names the key on every backend (#3087 item 5)
+# stdout:
+# 1
+# exit: 101
+# panic: bounds: key 'b' is not in the sorted dict
+
+def main() uses io:
+    d: sorted_dict[str, int] = sorted_dict()
+    d["a"] = 1
+    io.print(f"{d['a']}")
+    v = d["b"]
+    io.print(f"{v}")

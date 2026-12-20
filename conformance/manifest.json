@@ -18583,6 +18583,24 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/sorted_dict_missing_key_names_key.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8.3",
+    "17.3"
+   ],
+   "rows": [
+    "R884",
+    "R1312"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1\n",
+   "exit": 101,
+   "panic": "bounds: key 'b' is not in the sorted dict"
+  },
+  {
    "path": "yag/run/std/sorted_dict_queries.yag",
    "kind": "run",
    "milestone": "M1",
@@ -33799,6 +33817,33 @@
      "R300"
     ],
     "note": "the locked hash cannot match any test",
+    "command": [
+     "test",
+     "--gate"
+    ],
+    "code": "E014"
+   }
+  },
+  {
+   "path": "pkg/e014_locked_trace_changed",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R1485",
+    "R300"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R1485",
+     "R300"
+    ],
+    "note": "a stored trace is approved by its hash: a locked trace whose bytes no longer match is E014 under the gate (#4050)",
     "command": [
      "test",
      "--gate"
