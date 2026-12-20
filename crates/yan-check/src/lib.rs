@@ -501,6 +501,22 @@ fn caps(f: &FnDef) -> Vec<Cap> {
         .collect()
 }
 
+/// Where a value of type `got` cannot stand for `want` by the `once` kind (R815), the E328
+/// message key: plain is below `once`, a function type's parameters are contravariant and its
+/// result covariant, at any depth. `None` where it fits, or where either is not a function type.
+fn once_misfit(want: &Type, got: &Type) -> Option<&'static str> {
+    let (Type::Fn(w), Type::Fn(g)) = (want, got) else {
+        return None;
+    };
+    if g.once && !w.once {
+        return Some("E328.once_where_plain");
+    }
+    let nested = (w.params.iter().zip(&g.params))
+        .any(|((_, wp), (_, gp))| once_misfit(gp, wp).is_some())
+        || once_misfit(&w.ret, &g.ret).is_some();
+    nested.then_some("E328.once_nested")
+}
+
 /// E327's fix (R816): `once` before the literal at `at`, and before the `Fn` of a plain function
 /// type its `let` declares on the same line, so the binding takes the marked literal (E328).
 fn with_once_fix(d: Diagnostic, src: &str, at: Span) -> Diagnostic {
@@ -2342,17 +2358,16 @@ impl<'g, 'm> Cx<'g, 'm> {
 
     fn rhs_compatible(&mut self, rhs: &Rhs, decl: &Type, got: Option<String>, at: Span) {
         // E328 (R815): a `once` value bound or assigned where a plain function type is declared.
-        if let Type::Fn(want) = decl
-            && !want.once
+        if let Type::Fn(_) = decl
             && let Some(n) = match rhs {
                 Rhs::Atom(Atom::Name(n, _)) => Some(n),
                 Rhs::Copy(p) | Rhs::Move(p) if p.projs.is_empty() => Some(&p.root),
                 _ => None,
             }
-            && let Some(Type::Fn(f)) = self.env.get(n).and_then(|b| b.ty.as_ref())
-            && f.once
+            && let Some(got) = self.env.get(n).and_then(|b| b.ty.as_ref())
+            && let Some(key) = once_misfit(decl, got)
         {
-            let msg = yan_diag::message("E328.once_where_plain", &[("n", &n.to_string())]);
+            let msg = yan_diag::message(key, &[("n", &n.to_string())]);
             self.err("E328", at, msg);
         }
         if let (Type::Fn(want), Rhs::Closure(c)) = (decl, rhs)
@@ -3314,12 +3329,11 @@ impl<'g, 'm> Cx<'g, 'm> {
             default_policy(&mut ty);
             // A function value meets a function parameter by its kind; `fits` compares no
             // conventions, capabilities or failure, which the declaration does not spell.
-            if let (Type::Fn(want), Atom::Name(n, sp)) = (&ty, atom)
-                && !want.once
-                && let Some(Type::Fn(got)) = self.env.get(n).and_then(|b| b.ty.as_ref())
-                && got.once
+            if let (Type::Fn(_), Atom::Name(n, sp)) = (&ty, atom)
+                && let Some(got) = self.env.get(n).and_then(|b| b.ty.as_ref())
+                && let Some(key) = once_misfit(&ty, got)
             {
-                let msg = yan_diag::message("E328.once_where_plain", &[("n", &n.to_string())]);
+                let msg = yan_diag::message(key, &[("n", &n.to_string())]);
                 self.err("E328", *sp, msg);
             }
             // No value has type `Never`: a call at it is unreachable, as is the elaborator's
@@ -3386,14 +3400,13 @@ impl<'g, 'm> Cx<'g, 'm> {
             Arg::Cap(..) => None,
         });
         for (atom, ty) in values.zip(params) {
-            let (Some(Atom::Name(n, sp)), Type::Fn(want)) = (atom, ty) else {
+            let (Some(Atom::Name(n, sp)), Type::Fn(_)) = (atom, ty) else {
                 continue;
             };
-            if !want.once
-                && let Some(Type::Fn(got)) = self.env.get(n).and_then(|b| b.ty.as_ref())
-                && got.once
+            if let Some(got) = self.env.get(n).and_then(|b| b.ty.as_ref())
+                && let Some(key) = once_misfit(ty, got)
             {
-                let msg = yan_diag::message("E328.once_where_plain", &[("n", &n.to_string())]);
+                let msg = yan_diag::message(key, &[("n", &n.to_string())]);
                 self.err("E328", *sp, msg);
             }
         }
@@ -4178,6 +4191,34 @@ fn caller(cap io: Rand) -> Unit {
         assert_eq!(codes(&up), []);
         let bound = "fn bind(let f: once Fn(let i64) -> i64) -> i64 {\n    let g: Fn(let i64) -> i64 = f\n    ret 0\n}\n";
         assert_eq!(codes(bound), [("E328".into(), 3, 33)]);
+    }
+
+    #[test]
+    fn a_once_kind_is_checked_through_parameters_and_results() {
+        // R815: a function type's parameters are contravariant and its result covariant, so a
+        // function taking a plain function cannot stand where one taking a `once` is expected.
+        let src = "fn twice(let g: Fn() -> i64) -> i64 {\n    let a: i64 = g()\n    ret a\n}\n\
+                   fn apply(let h: Fn(let once Fn() -> i64) -> i64) -> i64 {\n    ret 0\n}\n\
+                   fn main() -> i64 {\n    let t: Fn(let Fn() -> i64) -> i64 = twice\n\
+                   \x20   let r: i64 = apply(let t)\n    ret r\n}\n";
+        assert_eq!(codes(src), [("E328".into(), 11, 28)]);
+        let wider = src
+            .replace("twice(let g: Fn", "twice(let g: once Fn")
+            .replace(
+                "let t: Fn(let Fn() -> i64)",
+                "let t: Fn(let once Fn() -> i64)",
+            );
+        assert_eq!(codes(&wider), []);
+        // A result: a function returning a `once` function where one returning a plain one is
+        // expected, and not the other way.
+        let ret = "fn use_it(let m: Fn() -> Fn() -> i64) -> i64 {\n    ret 0\n}\n\
+                   fn pass(let m: Fn() -> once Fn() -> i64) -> i64 {\n\
+                   \x20   let r: i64 = use_it(let m)\n    ret r\n}\n";
+        assert_eq!(codes(ret), [("E328".into(), 6, 29)]);
+        let up = ret
+            .replace("use_it(let m: Fn() -> Fn", "use_it(let m: Fn() -> once Fn")
+            .replace("pass(let m: Fn() -> once Fn", "pass(let m: Fn() -> Fn");
+        assert_eq!(codes(&up), []);
     }
 
     #[test]
