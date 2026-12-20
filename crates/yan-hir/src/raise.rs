@@ -240,6 +240,9 @@ struct Marks<'a> {
     key: String,
     /// Whether the item has a name-table entry, which makes its marks authoritative (D3).
     sourced: bool,
+    /// Whether the item has a name table: elaboration wrote it from source, so it is the
+    /// module's own and not a std copy, in the bare check too (#2869).
+    own_item: bool,
     paths: HashMap<*const y::Call, Vec<u32>>,
     fields: HashMap<(*const y::Ctor, usize), Vec<u32>>,
     stmts: HashMap<*const y::Stmt, Vec<u32>>,
@@ -303,7 +306,8 @@ impl<'a> Marks<'a> {
             _ => {}
         });
         Marks {
-            sourced: trivia.has_names(&key),
+            sourced: trivia.marks_authoritative(&key),
+            own_item: trivia.has_names(&key),
             copied: spelled::copied(trivia, &key, it),
             params: defaults::params(it),
             for_ty: defaults::for_ty(it),
@@ -647,20 +651,20 @@ fn set_doc(i: &mut Item, doc: Option<crate::doc::Doc>) {
 /// name table for a std copy, so an item with one is the module's own, under a std name too
 /// (#2869, #3559); an item without one, as in hand-written Yan Core, is judged by its name. A
 /// `std.` path and a cost helper are never the module's own.
-fn std_copy(path: &str, std: &dyn Std, sourced: bool) -> bool {
-    path.starts_with("std.") || path.starts_with("__cost_") || (!sourced && std.inserted(path))
+fn std_copy(path: &str, std: &dyn Std, named: bool) -> bool {
+    path.starts_with("std.") || path.starts_with("__cost_") || (!named && std.inserted(path))
 }
 
 fn item(it: &y::Item, std: &dyn Std, marks: &Marks) -> R<Option<Item>> {
     let (vis, kind) = match &it.kind {
         y::ItemKind::Fn(f)
-            if std_copy(&f.path.join("."), std, marks.sourced) || clauses::is_helper(&f.path) =>
+            if std_copy(&f.path.join("."), std, marks.own_item) || clauses::is_helper(&f.path) =>
         {
             return Ok(None);
         }
         y::ItemKind::Fn(f) => (f.vis, ItemKind::Func(func(f, std, marks)?)),
-        y::ItemKind::Record(r) if std_copy(&last(&r.path), std, marks.sourced) => return Ok(None),
-        y::ItemKind::Sum(s) if std_copy(&last(&s.path), std, marks.sourced) => return Ok(None),
+        y::ItemKind::Record(r) if std_copy(&last(&r.path), std, marks.own_item) => return Ok(None),
+        y::ItemKind::Sum(s) if std_copy(&last(&s.path), std, marks.own_item) => return Ok(None),
         y::ItemKind::Trait(_) if yan_core::trait_call::is_std_declaration(it) => return Ok(None),
         y::ItemKind::Record(r) => (
             r.vis,
