@@ -1,0 +1,6 @@
+spec = "7.6"
+rows = ["R1485", "R305"]
+note = "`yan replay t.trace --to-test` stores the trace under tests/traces/ and writes a `@replay` test that calls the root function by its package path; `yan test` replays it and passes"
+commands = [["run", "--record", "t.trace", "src/lib.yag", "--", "a", "b"], ["replay", "t.trace", "--to-test"], ["test"]]
+files = ["tests/replay_t.yag"]
+milestone = "M2a"

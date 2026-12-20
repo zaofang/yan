@@ -41,6 +41,7 @@ const BUILTIN: &[&str] = &[
     "preview",
     "prove",
     "reentrant",
+    "replay",
     "shared",
     "since",
     "splittable",

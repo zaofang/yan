@@ -367,6 +367,10 @@ enum Command {
         /// Replay against the program at this git revision, or this file, instead (7.6).
         #[arg(long)]
         against: Option<String>,
+        /// Store the trace under `tests/traces/` and write a proposed test that replays it and
+        /// passes without a panic (7.6, R300).
+        #[arg(long, conflicts_with = "against")]
+        to_test: bool,
         /// Ops the replay runs before it stops.
         #[arg(long, default_value_t = yan_interp::debug::MAX_OPS)]
         max_ops: usize,
@@ -1199,9 +1203,17 @@ fn run(cli: Cli) -> ExitCode {
             trace,
             file,
             against,
+            to_test,
             max_ops,
             args,
-        } => debug::replay(&trace, file.as_deref(), against.as_deref(), args, max_ops),
+        } => debug::replay(
+            &trace,
+            file.as_deref(),
+            against.as_deref(),
+            args,
+            to_test,
+            max_ops,
+        ),
         Command::Why { item, fact, format } => {
             why::command(&item, &fact, matches!(format, Some(Format::Json)))
         }

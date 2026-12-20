@@ -3345,7 +3345,7 @@ sections = "16.5"
 
 [[entry]]
 rows = "R1354"
-topic = "Yan Core's item attributes are a closed set, each on the items it applies to with the arguments the elaborator writes (`@linear`, `@newtype`, `@layout`, `@thread_affine`, `@cases`, `@explore`, `@tool`, `@inline`, `@cold`, `@std`); any other, a misplaced or repeated one, `@std` on a trait the std sources do not declare, or a `@std` declaration other than R1351's is E146 (#2782 item 2)"
+topic = "Yan Core's item attributes are a closed set, each on the items it applies to with the arguments the elaborator writes (`@linear`, `@newtype`, `@layout`, `@thread_affine`, `@cases`, `@explore`, `@replay`, `@tool`, `@inline`, `@cold`, `@std`); any other, a misplaced or repeated one, `@std` on a trait the std sources do not declare, or a `@std` declaration other than R1351's is E146 (#2782 item 2)"
 sections = "3.5"
 
 [[entry]]
@@ -3997,6 +3997,11 @@ sections = "4.2"
 rows = "R1484"
 topic = "`yan replay f.trace [FILE]` replays on the interpreter: without `FILE` the program is the package's module whose items hold every root item of the trace by identity hash, and none is a failure naming the first missing root; it prints a run without a divergence and exits 0, or the first differing operation with its file, line and column and exits 1 (#2628)"
 sections = "7.6, 18.1"
+
+[[entry]]
+rows = "R1485"
+topic = "`yan replay f.trace [FILE] --to-test` stores the trace as `tests/traces/<stem>.trace` and writes the proposed test `tests/replay_<stem>.yag`, marked `@replay(path)`, that calls the trace's root function by its package path; `yan test` runs a `@replay` test on the interpreter under replay of the trace and passes when the run ends without a panic, a divergence failing it; never cached (#4043, decision #4046)"
+sections = "3.5, 7.6, 10.6"
 
 [[entry]]
 rows = "R1486"
