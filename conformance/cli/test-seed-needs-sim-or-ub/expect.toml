@@ -1,0 +1,6 @@
+spec = "18.4"
+rows = ["R1486"]
+note = "`yan test --seed N` with neither `--sim` nor `--ub` is refused"
+commands = [["test", "--seed", "3"]]
+exit = 2
+milestone = "M2a"

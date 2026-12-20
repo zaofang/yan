@@ -925,6 +925,15 @@ fn derive_seed(test_hash: &str, index: u32) -> i128 {
     i128::from(u64::from_le_bytes(b.as_bytes()[..8].try_into().expect("8 bytes")) >> 1)
 }
 
+/// The checked interpreter's seed for a test under `yan test --ub` without `--seed`: a function
+/// of its hash, so each test reaches its own weak-memory outcomes and repeats them (R1104).
+fn ub_seed(test_hash: &str) -> u64 {
+    let mut h = blake3::Hasher::new();
+    h.update(b"yan ub seed 1\0");
+    h.update(test_hash.as_bytes());
+    u64::from_le_bytes(h.finalize().as_bytes()[..8].try_into().expect("8 bytes"))
+}
+
 /// BLAKE3 prefix of a fault plan: the fired points, each as name and occurrence.
 fn plan_hash(fired: &[(String, u64)]) -> String {
     let mut h = blake3::Hasher::new();
@@ -957,7 +966,7 @@ pub fn run_sim(
         Snapshots::Propose,
         None,
         None,
-        false,
+        None,
     )
 }
 
@@ -984,7 +993,7 @@ pub fn run_update(
         Snapshots::Update,
         None,
         None,
-        false,
+        None,
     )
 }
 
@@ -1018,7 +1027,7 @@ pub fn run_bench(
         },
         Some(opts),
         None,
-        false,
+        None,
     )
 }
 
@@ -1045,7 +1054,7 @@ pub fn run_coverage(
         Snapshots::Propose,
         None,
         None,
-        false,
+        None,
     )
 }
 
@@ -1073,7 +1082,7 @@ pub fn run_explore(
         Snapshots::Propose,
         None,
         Some(opts),
-        false,
+        None,
     )
 }
 
@@ -1093,13 +1102,18 @@ pub fn run_fuzz(root: &Path, opts: &crate::fuzz::Opts) -> Result<Report, String>
         Snapshots::Propose,
         None,
         None,
-        false,
+        None,
     )
 }
 
 /// `yan test --ub` (6.7): run every selected test in the checked interpreter, none from the
 /// cache, and report a UB as the test's failure.
-pub fn run_ub(root: &Path, filter: Option<&str>, gate: bool) -> Result<Report, String> {
+pub fn run_ub(
+    root: &Path,
+    filter: Option<&str>,
+    gate: bool,
+    seed: Option<u64>,
+) -> Result<Report, String> {
     run_all(
         root,
         filter,
@@ -1114,7 +1128,7 @@ pub fn run_ub(root: &Path, filter: Option<&str>, gate: bool) -> Result<Report, S
         Snapshots::Propose,
         None,
         None,
-        true,
+        Some(seed),
     )
 }
 
@@ -1129,8 +1143,9 @@ fn ub_record(
     ex: Option<&examples::Example>,
     exs: &[examples::Example],
     at: Span,
+    (pinned, seed): (Option<u64>, u64),
 ) -> Result<(Option<Record>, Vec<Diagnostic>), String> {
-    let ran = match crate::ubtest::run(m, fname, shown, 0) {
+    let ran = match crate::ubtest::run(m, fname, shown, seed) {
         Ok(ran) => ran,
         Err(crate::ubtest::Refused::Unsupported(what)) => {
             let d = yan_db::unsupported_record(shown, text, &what, Some(at)).with_item(id);
@@ -1173,7 +1188,10 @@ fn ub_record(
         counterexample: None,
         instructions: None,
         snapshots: Vec::new(),
-        repro: Some(format!("yan test --ub --only {id}")),
+        repro: Some(match pinned {
+            Some(n) => format!("yan test --ub --only {id} --seed {n}"),
+            None => format!("yan test --ub --only {id}"),
+        }),
     };
     Ok((Some(record), examples::remap(shown, leaks, exs)))
 }
@@ -1199,7 +1217,7 @@ pub fn cached(root: &Path) -> Result<BTreeMap<String, (Verdict, String)>, String
         Snapshots::Compare,
         None,
         None,
-        false,
+        None,
     )?;
     Ok(r.tests
         .into_iter()
@@ -1228,7 +1246,7 @@ fn run_all(
     snapshots: Snapshots,
     bench: Option<crate::bench::Opts>,
     explore: Option<&crate::explore::Opts>,
-    ub: bool,
+    ub: Option<Option<u64>>,
 ) -> Result<Report, String> {
     let mut seed_bytes = SEED_BYTES;
     let mut targets = Vec::new();
@@ -1456,9 +1474,17 @@ fn run_all(
                 });
                 continue;
             }
-            if ub {
-                let (record, ds) =
-                    ub_record(&m, (&fname, &id), (&shown, &text), ex, &exs, it.span)?;
+            if let Some(pinned) = ub {
+                let seed = pinned.unwrap_or_else(|| ub_seed(&hash));
+                let (record, ds) = ub_record(
+                    &m,
+                    (&fname, &id),
+                    (&shown, &text),
+                    ex,
+                    &exs,
+                    it.span,
+                    (pinned, seed),
+                )?;
                 diags.extend(ds.into_iter().map(&named));
                 tests.extend(record.map(|r| Record {
                     reach: reached.iter().map(|&j| hashes[j].review_key()).collect(),
