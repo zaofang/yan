@@ -517,6 +517,25 @@ fn once_misfit(want: &Type, got: &Type) -> Option<&'static str> {
     nested.then_some("E328.once_nested")
 }
 
+/// The function type a closure literal declares, for the kind comparison of [`once_misfit`].
+fn closure_ty(c: &Closure) -> Type {
+    Type::Fn(FnType {
+        par: false,
+        once: c.once,
+        params: c
+            .params
+            .iter()
+            .filter_map(|p| match p {
+                Param::Value { conv, ty, .. } => Some((*conv, ty.clone())),
+                Param::Cap { .. } => None,
+            })
+            .collect(),
+        ret: Box::new(c.ret.clone()),
+        uses: c.uses.clone(),
+        fail: c.fail.clone().map(Box::new),
+    })
+}
+
 /// E327's fix (R816): `once` before the literal at `at`, and before the `Fn` of a plain function
 /// type its `let` declares on the same line, so the binding takes the marked literal (E328).
 fn with_once_fix(d: Diagnostic, src: &str, at: Span) -> Diagnostic {
@@ -1399,6 +1418,17 @@ impl<'g, 'm> Cx<'g, 'm> {
                 ],
             ),
         );
+    }
+
+    /// The known type of the value at `p`, through its field projections, without the E203 that
+    /// [`Self::place_ty`] reports; `None` past an index.
+    fn value_ty(&self, p: &Place) -> Option<Type> {
+        let root = self.env.get(&p.root)?.ty.as_ref()?;
+        let path = field_path(p);
+        if path.len() != p.projs.len() {
+            return None;
+        }
+        self.field_ty(root, &path)
     }
 
     /// The type at `path` below `ty`, through records and the variants of sums.
@@ -2394,23 +2424,31 @@ impl<'g, 'm> Cx<'g, 'm> {
     fn rhs_compatible(&mut self, rhs: &Rhs, decl: &Type, got: Option<String>, at: Span) {
         // E328 (R815): a `once` value bound or assigned where a plain function type is declared.
         if let Type::Fn(_) = decl
-            && let Some(n) = match rhs {
-                Rhs::Atom(Atom::Name(n, _)) => Some(n),
-                Rhs::Copy(p) | Rhs::Move(p) if p.projs.is_empty() => Some(&p.root),
+            && let Some(p) = match rhs {
+                Rhs::Atom(Atom::Name(n, sp)) => Some(Place {
+                    root: n.clone(),
+                    root_span: *sp,
+                    projs: Vec::new(),
+                }),
+                Rhs::Copy(p) | Rhs::Move(p) | Rhs::Proj(p) => Some(p.clone()),
                 _ => None,
             }
-            && let Some(got) = self.env.get(n).and_then(|b| b.ty.as_ref())
-            && let Some(key) = once_misfit(decl, got)
+            && let Some(got) = self.value_ty(&p)
+            && let Some(key) = once_misfit(decl, &got)
         {
-            let msg = yan_diag::message(key, &[("n", &n.to_string())]);
-            self.err("E328", at, msg);
+            let n = field_path(&p)
+                .iter()
+                .fold(p.root.to_string(), |n, f| format!("{n}.{f}"));
+            self.err("E328", at, yan_diag::message(key, &[("n", &n)]));
         }
-        if let (Type::Fn(want), Rhs::Closure(c)) = (decl, rhs)
-            && !want.once
-            && c.once
+        if let (Type::Fn(_), Rhs::Closure(c)) = (decl, rhs)
+            && let Some(key) = once_misfit(decl, &closure_ty(c))
         {
-            let msg = yan_diag::message("E328.once_literal_where_plain", &[]);
-            self.err("E328", at, msg);
+            let key = match key {
+                "E328.once_where_plain" => "E328.once_literal_where_plain",
+                _ => "E328.once_literal_nested",
+            };
+            self.err("E328", at, yan_diag::message(key, &[]));
         }
         if matches!(rhs, Rhs::Call(c) if arena_id(c).is_some()) {
             if let Some(got) = got {
@@ -4254,6 +4292,23 @@ fn caller(cap io: Rand) -> Unit {
             .replace("use_it(let m: Fn() -> Fn", "use_it(let m: Fn() -> once Fn")
             .replace("pass(let m: Fn() -> once Fn", "pass(let m: Fn() -> Fn");
         assert_eq!(codes(&up), []);
+    }
+
+    #[test]
+    fn a_once_kind_is_checked_for_closure_literals_and_record_fields() {
+        // R815 at a binding: a closure literal's declared type, and a field's type, by kind.
+        let lit = "fn main() -> i64 {\n    let t: Fn(let once Fn() -> i64) -> i64 = fn [](let g: Fn() -> i64) -> i64 {\n\
+                   \x20       let a: i64 = g()\n        ret a\n    }\n    ret 0\n}\n";
+        assert_eq!(codes(lit).len(), 1);
+        assert_eq!(codes(lit)[0].0, "E328");
+        let fine = lit.replace("(let g: Fn() -> i64)", "(let g: once Fn() -> i64)");
+        assert_eq!(codes(&fine), []);
+        let field = "record R {\n    f: once Fn() -> i64\n}\n\
+                     fn take(sink r: R) -> i64 {\n    let g: Fn() -> i64 = r.f\n    ret 0\n}\n";
+        assert_eq!(codes(field).len(), 1);
+        assert_eq!(codes(field)[0].0, "E328");
+        let plain = field.replace("f: once Fn", "f: Fn");
+        assert_eq!(codes(&plain), []);
     }
 
     #[test]
