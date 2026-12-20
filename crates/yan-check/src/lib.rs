@@ -3192,11 +3192,18 @@ impl<'g, 'm> Cx<'g, 'm> {
         if name.starts_with("std.") {
             // A std intrinsic's arguments and result are its declaration's at the call's type
             // arguments (R561, #3823, #3963); a type Core cannot spell from it stays unknown.
-            let id = yan_std::registry::id(&name);
-            if let Some(id) = id {
-                self.std_args(c, id);
-            }
-            let ret = id.and_then(|id| yan_core::std_call::result(id, &c.targs));
+            // A std path that names neither an intrinsic nor a body the module carries (#3968)
+            // names no std function (#4017).
+            let Some(id) = yan_std::registry::id(&name) else {
+                if yan_core::std_call::BUILTIN.contains(&name.as_str()) {
+                    return (None, None);
+                }
+                let msg = yan_diag::message("E200.find_function_3", &[("name", &name)]);
+                self.err("E200", c.span, msg);
+                return (None, None);
+            };
+            self.std_args(c, id);
+            let ret = yan_core::std_call::result(id, &c.targs);
             return (ret.as_ref().map(value_text), None);
         }
         // A method's arguments are checked against its signature as a function's are (#2748),
@@ -4607,21 +4614,23 @@ fn caller(cap io: Rand) -> Unit {
         };
         assert_eq!(
             only(
-                &format!("{head}{jumps}    let n: i64 = std.text.len(let v)\n    ret ()\n}}\n"),
+                &format!(
+                    "{head}{jumps}    let n: i64 = std.text.byte_len(let v)\n    ret ()\n}}\n"
+                ),
                 "E200"
             ),
             [11]
         );
         assert!(
-            only(&format!("{head}    let v: Str = \"a\"\n{jumps}    let n: i64 = std.text.len(let v)\n    ret ()\n}}\n"), "E200")
+            only(&format!("{head}    let v: Str = \"a\"\n{jumps}    let n: i64 = std.text.byte_len(let v)\n    ret ()\n}}\n"), "E200")
                 .is_empty()
         );
         assert!(
-            only(&format!("{head}    par {{\n        {{ let v: Str = y }}\n    }}\n    let n: i64 = std.text.len(let v)\n    ret ()\n}}\n"), "E200")
+            only(&format!("{head}    par {{\n        {{ let v: Str = y }}\n    }}\n    let n: i64 = std.text.byte_len(let v)\n    ret ()\n}}\n"), "E200")
                 .is_empty()
         );
         assert!(
-            only(&format!("{head}{jumps}    let v: Str = \"b\"\n    let n: i64 = std.text.len(let v)\n    ret ()\n}}\n"), "E200")
+            only(&format!("{head}{jumps}    let v: Str = \"b\"\n    let n: i64 = std.text.byte_len(let v)\n    ret ()\n}}\n"), "E200")
                 .is_empty()
         );
     }

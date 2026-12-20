@@ -10,6 +10,10 @@ use yan_std::registry::{self, ENTRIES, Id};
 
 use crate::ast::*;
 
+/// The std calls the elaborator writes that no std source declares, which the backends run
+/// themselves: a type's reified handle and a stage-0 error (sorted).
+pub const BUILTIN: [&str; 2] = ["std.meta.compile_error", "std.meta.type_of"];
+
 /// A declaration's type parameters and its result, in Core.
 struct Declared {
     tparams: Vec<TParam>,
