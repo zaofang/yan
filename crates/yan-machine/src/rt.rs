@@ -965,7 +965,8 @@ impl Machine<'_> {
             RtFn::RandRestore => Val::I(i128::from(
                 yan_rt::rand::restored(self.bytes_ref(a[0])?).ok_or(Stop::panic("value"))?,
             )),
-            RtFn::RandNext => Val::I(i128::from(
+            // The machine neither records nor replays, so the hooked `next_u64` runs live.
+            RtFn::RandNext | RtFn::RandNextOp => Val::I(i128::from(
                 yan_rt::rand::next(a[0].int() as i64).map_err(invalid_rand)? as i64,
             )),
             RtFn::CryptoFill => {
@@ -1538,8 +1539,9 @@ impl Machine<'_> {
                 yan_rt::loghandler::event(a[0].int() as u64, a[1].int() as i64, &msg, &fields);
                 Val::U
             }
-            // The machine neither records nor replays: every hooked operation runs live.
-            RtFn::HookBegin => Val::I(0),
+            // The machine neither records nor replays: every hooked operation runs live, and none
+            // diverges, so each field of the last divergence reads 0.
+            RtFn::HookBegin | RtFn::ReplayDiv => Val::I(0),
             // Nor does it hold a replayed secret, so `expose` has nothing to refuse.
             RtFn::HookArg
             | RtFn::HookEnd
