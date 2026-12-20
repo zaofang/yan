@@ -1046,6 +1046,17 @@ mod tests {
         assert!(render(&shadow).is_err());
     }
 
+    /// #2869: a module's own type named like a std type exports as written.
+    #[test]
+    fn a_type_named_like_a_std_type_exports_as_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("own_type.yag");
+        let src = "# stdout:\n# Low()\n\ntype Level = Low() | High()\n\n\
+                   pub def main() uses io:\n    io.print(f\"{Low()}\")\n";
+        std::fs::write(&path, src).unwrap();
+        check_path("own_type", &path, false);
+    }
+
     #[test]
     fn g1_hello() {
         check("g1_hello");
