@@ -3480,7 +3480,7 @@ sections = "6.9, 18.4"
 
 [[entry]]
 rows = "R1381"
-topic = "`yan test --ub` does not run a property test, nor a test whose `uses` names a capability other than `io`, `fault`, `nondet` and `shield` (its test handler of 7.3 is not the checked interpreter's), nor one with a construct the checked interpreter cannot run: each is an E017 at the test and the other tests run; `--backend` other than the interpreter, `--sim`, `--cases`, `--bench` and `--update` with `--ub` are refused (decision #2889, #2627)"
+topic = "`yan test --ub` does not run a property test, nor a test whose `uses` names a capability other than `io`, `fault`, `nondet`, `shield` and `rand` (its test handler of 7.3 is not the checked interpreter's; `rand` runs under `seeded(0)`, R1488), nor one with a construct the checked interpreter cannot run: each is an E017 at the test and the other tests run; `--backend` other than the interpreter, `--sim`, `--cases`, `--bench` and `--update` with `--ub` are refused (decision #2889, #2627)"
 sections = "18.4"
 
 [[entry]]
@@ -4011,4 +4011,9 @@ sections = "18.4"
 [[entry]]
 rows = "R1487"
 topic = "under `yan test --gate` an approved test that reads a snapshot file or stored trace `tests.lock` does not list fails the gate (E028), naming the test and the file; the gate reads and hashes only the snapshot files and stored traces `tests.lock` lists (decision #4059, #4054)"
+sections = "18.4"
+
+[[entry]]
+rows = "R1488"
+topic = "under `yan test --ub` a test that uses `rand` runs on the checked interpreter with `rand` bound to its test handler `seeded(0)` (ChaCha8, 7.3), drawing the interpreter's stream for the test; `uses rand as NAME` is E017 there (decision #4063, #2890 item 5)"
 sections = "18.4"

@@ -1,0 +1,8 @@
+def test_stream() uses rand:
+    assert rand.next_u64() == 13804888775535289832
+
+def test_below() uses rand:
+    assert rand.below(6) < 6
+
+def test_alias() uses rand as r:
+    assert r.below(6) < 6
