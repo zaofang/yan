@@ -346,6 +346,37 @@ block or an enclosing one, runs after it, so the borrows it makes reach no later
 def Block.halts (b : Block) : Bool :=
   Block.leavesFn b && !Block.loopExits b && ((Block.jumpsOut b).filter (· ∉ blockJpNames b)).isEmpty
 
+mutual
+/-- Every run of the statement leaves the loop body it stands in, by a `break` or by leaving the
+function, unless it continues or jumps out, which `Block.leavesIter` rules out. -/
+def Stmt.endsIter : Stmt → Bool
+  | .break_ _ _ | .ret _ | .fail _ | .become _ | .unreachable => true
+  | .if_ _ t e => Block.endsIter t && Block.endsIter e
+  | .match_ _ arms => Stmt.endsIterArms arms
+  | _ => false
+
+def Block.endsIter : Block → Bool
+  | [] => false
+  | s :: ss => Stmt.endsIter s || Block.endsIter ss
+
+def Stmt.endsIterArms : List (Pat × Block) → Bool
+  | [] => true
+  | (_, b) :: rest => Block.endsIter b && Stmt.endsIterArms rest
+end
+
+/-- A branch of the body of the loop labelled `l` none of whose runs reaches the body's next
+iteration: each ends in a `break` or leaves the function, and none continues `l` or jumps to a
+join point outside it (#3153). -/
+def Block.leavesIter (l : String) (b : Block) : Bool :=
+  Block.endsIter b && !Block.exits l true b &&
+    ((Block.jumpsOut b).filter (· ∉ blockJpNames b)).isEmpty
+
+/-- A branch whose borrows reach no later statement: one that leaves the function
+(`Block.halts`, #3147), or, where `brk` names the loop whose back edge the borrows are for, one
+that leaves that loop's iteration (`Block.leavesIter`, #3153). -/
+def Block.skipBorrows (brk : Option String) (b : Block) : Bool :=
+  Block.halts b || brk.any (Block.leavesIter · b)
+
 /-! ### The caller's borrow (E402)
 
 `yancore check` reports E402 where a source is written or moved while a view of it is in use
@@ -375,7 +406,7 @@ itself or by a copy, in a variable of an enclosing block (#3132). A loop body's 
 through the copies the body makes as it runs again, where it may (`Block.backEdge`, #3448); a `par` that exports its bindings leaves
 them too. Each statement's are distinct, so nested blocks don't multiply them (#3149). `J` holds
 the join points in scope, whose bodies a `jump` carries its arguments' borrows into (#3144). -/
-def Stmt.borrows (J : JpCarry) : Stmt → List (String × String)
+def Stmt.borrows (J : JpCarry) (brk : Option String) : Stmt → List (String × String)
   | .let_ _ (.bind x) _ r | .assign ⟨x, _⟩ r =>
     if Rhs.viaVar r && !(Γ.lookup x).any Ty.mayCarry then [] else
     ((Rhs.borrowSrcs p r).filter fun y => !(Γ.lookup y).any isViewTy).map (x, ·)
@@ -383,39 +414,47 @@ def Stmt.borrows (J : JpCarry) : Stmt → List (String × String)
     ((Rhs.borrowSrcs p r).filter fun y => !(Γ.lookup y).any isViewTy).flatMap fun y =>
       (Pat.viewNames q t).map (·, y)
   | .if_ _ t e =>
-    ((if Block.halts t then [] else Block.borrowsOut (Block.jpCarry p J t ++ J) [] true t) ++
-      (if Block.halts e then [] else Block.borrowsOut (Block.jpCarry p J e ++ J) [] true e)).eraseDups
-  | .match_ _ arms => (Stmt.borrowsArms J arms).eraseDups
+    ((if Block.skipBorrows brk t then [] else Block.borrowsOut (Block.jpCarry p J t ++ J) brk [] true t) ++
+      (if Block.skipBorrows brk e then [] else
+        Block.borrowsOut (Block.jpCarry p J e ++ J) brk [] true e)).eraseDups
+  | .match_ _ arms => (Stmt.borrowsArms J brk arms).eraseDups
   | .loop l b =>
-    let out := Block.borrowsOut (Block.jpCarry p J b ++ J) [] true b
+    let out := Block.borrowsOut (Block.jpCarry p J b ++ J) none [] true b
+    -- Only what reaches the back edge runs again: a branch that breaks out feeds nothing back
+    -- (#3153).
+    let back := Block.borrowsOut (Block.jpCarry p J b ++ J) (some l) [] true b
     if Block.backEdge l b then
-      (out ++ out.flatMap fun (w, y) => (Stmt.carries p J [w] (.loop l b)).map (·, y)).eraseDups
+      (out ++ back.flatMap fun (w, y) => (Stmt.carries p J [w] (.loop l b)).map (·, y)).eraseDups
     else out.eraseDups
-  | .jp _ ps b => (Block.borrowsOut (Block.jpCarry p J b ++ J) (ps.map (·.1)) true b).eraseDups
-  | .par bs => (Stmt.borrowsBranches J (parExports bs) bs).eraseDups
+  | .jp _ ps b => (Block.borrowsOut (Block.jpCarry p J b ++ J) brk (ps.map (·.1)) true b).eraseDups
+  | .par bs => (Stmt.borrowsBranches J brk (parExports bs) bs).eraseDups
   | _ => []
 
 /-- The borrows the statements of a block make that outlive it: the view, or each copy of it the
 rest of the block makes, to a name the block has not bound by then (`Block.carriesOut`). -/
-def Block.borrowsOut (J : JpCarry) (bound : List String) (own : Bool) : Block → List (String × String)
+def Block.borrowsOut (J : JpCarry) (brk : Option String) (bound : List String) (own : Bool) :
+    Block → List (String × String)
   | [] => []
   | s :: ss =>
     let bd := bound ++ (if own then Stmt.topBinds s else [])
-    (Stmt.borrows J s).flatMap (fun (x, y) =>
+    (Stmt.borrows J brk s).flatMap (fun (x, y) =>
       ((x :: if (Block.names ss).contains x then Block.carriesOut p J [x] bd own ss else []).filter
         (· ∉ bd)).eraseDups.map (·, y)) ++
-      Block.borrowsOut J bd own ss
+      Block.borrowsOut J brk bd own ss
 
-def Stmt.borrowsArms (J : JpCarry) : List (Pat × Block) → List (String × String)
+def Stmt.borrowsArms (J : JpCarry) (brk : Option String) : List (Pat × Block) → List (String × String)
   | [] => []
   | (q, b) :: rest =>
-    (if Block.halts b then [] else Block.borrowsOut (Block.jpCarry p J b ++ J) (Pat.names q) true b) ++
-      Stmt.borrowsArms J rest
+    (if Block.skipBorrows brk b then [] else
+      Block.borrowsOut (Block.jpCarry p J b ++ J) brk (Pat.names q) true b) ++
+      Stmt.borrowsArms J brk rest
 
-def Stmt.borrowsBranches (J : JpCarry) (exports : Bool) : List Block → List (String × String)
+def Stmt.borrowsBranches (J : JpCarry) (brk : Option String) (exports : Bool) :
+    List Block → List (String × String)
   | [] => []
   | b :: bs =>
-    Block.borrowsOut (Block.jpCarry p J b ++ J) [] (!exports) b ++ Stmt.borrowsBranches J exports bs
+    Block.borrowsOut (Block.jpCarry p J b ++ J) brk [] (!exports) b ++
+      Stmt.borrowsBranches J brk exports bs
 end
 
 mutual
@@ -435,7 +474,7 @@ def Stmt.borrowBad (later : List String) (wrap : Bool) (pre : List String) (J : 
     -- A body that leaves on every path runs once, as a block (#3448).
     if Block.backEdge l b then
       Block.borrowBadAt later true (blockJps b) pre' (Block.jpCarry p J b ++ J) (Block.jpBad p J K b ++ K) b ++
-        ((Stmt.borrows p Γ J (.loop l b)).filter fun (w, y) =>
+        ((Stmt.borrows p Γ J none (.loop l b)).filter fun (w, y) =>
           !Block.borrowKeeps p (Block.jpCarry p J b ++ J) (Block.jpBad p J K b ++ K) (later ++ jpsNames (blockJps b) ++ pre')
             [w] y b).map (fun (w, y) => (y, w))
     else
@@ -454,7 +493,7 @@ def Block.borrowBadAt (after : List String) (wrap : Bool) (jps : List (String ×
   | [] => []
   | s :: ss =>
     let later := after ++ jpsNames jps ++ (if wrap then pre else [])
-    ((Stmt.borrows p Γ J s).filter fun (x, y) =>
+    ((Stmt.borrows p Γ J none s).filter fun (x, y) =>
         !Block.borrowKeeps p J K later [x] y ss).map (fun (x, y) => (y, x)) ++
       Stmt.borrowBad (Block.names ss ++ after ++ jpsNames jps) wrap pre J K s ++
       Block.borrowBadAt after wrap jps (pre ++ Stmt.names s) J K ss
@@ -474,7 +513,7 @@ def Stmt.borrowBadBranches (later : List String) (wrap : Bool) (pre : List Strin
   | b :: bs =>
     let rest := bs.flatten
     Block.borrowBadAt later wrap (blockJps b) pre (Block.jpCarry p J b ++ J) (Block.jpBad p J K b ++ K) b ++
-      ((Block.borrowsOut p Γ (Block.jpCarry p J b ++ J) [] (!exports) b).filter fun (x, y) =>
+      ((Block.borrowsOut p Γ (Block.jpCarry p J b ++ J) none [] (!exports) b).filter fun (x, y) =>
         !Block.borrowKeeps p J K later [x] y rest).map (fun (x, y) => (y, x)) ++
       Stmt.borrowBadBranches later wrap pre J K exports bs
 end
