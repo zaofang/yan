@@ -1010,7 +1010,9 @@ impl Lower<'_, '_, '_> {
                 value: call(attr(name("time"), "monotonic"), Vec::new()),
             }));
         }
-        let wait = name("select_wait");
+        // By its full path, which no written name can be, so a module function named
+        // `select_wait` does not take the call (#4026).
+        let wait = name("std.prelude.select_wait");
         out.push(st(K::Bind {
             mutable: false,
             target: idx.clone(),

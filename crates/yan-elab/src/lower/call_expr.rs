@@ -526,6 +526,15 @@ impl Lower<'_, '_, '_> {
                 self.fn_calls.push((n.clone(), f.span));
                 Ok((Rhs::Call(call(n, vec![], vals, at)), *ret, None))
             }
+            // A std function a desugaring names by its full path (`select`'s `select_wait`): no
+            // written name has a dot, so no local or module function can take it (#4026).
+            j::ExprKind::Name(n) if n.starts_with("std.") => {
+                let Some(p) = crate::stdlib::decl(n).and_then(|d| d.plain()) else {
+                    return unsupported(yan_diag::message("E017.message", &[("name", n)]));
+                };
+                let what = n.rsplit('.').next().unwrap_or(n);
+                self.std_call(n, p, Vec::new(), args, what, at)
+            }
             j::ExprKind::Name(n)
                 if matches!(self.locals.get(n), Some(Local { ty: Ty::Fn(..), .. })) =>
             {
