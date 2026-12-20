@@ -31,8 +31,21 @@ pub(crate) fn replay(
     file: Option<&Path>,
     against: Option<&str>,
     args: Vec<String>,
+    to_test: bool,
     max_ops: usize,
 ) -> ExitCode {
+    if to_test {
+        return match proposed_test(trace, file) {
+            Ok(msg) => {
+                println!("{msg}");
+                ExitCode::SUCCESS
+            }
+            Err(msg) => {
+                eprintln!("yan replay: {msg}");
+                ExitCode::from(1)
+            }
+        };
+    }
     match replayed(trace, file, against, args, max_ops) {
         Ok((true, msg)) => {
             println!("{msg}");
@@ -101,6 +114,109 @@ fn replayed(
             ),
         )),
     }
+}
+
+/// `yan replay f.trace --to-test` (7.6): store the trace under `tests/traces/` and write a
+/// proposed test (R300) beside it that binds it with `@replay` and calls the trace's root
+/// function by its black-box path. The package is the one at the working directory; it needs
+/// `src/`, since a `tests/` module sees only the package's `src/` modules.
+fn proposed_test(trace: &Path, file: Option<&Path>) -> Result<String, String> {
+    let bytes = std::fs::read(trace).map_err(|e| format!("{}: {e}", trace.display()))?;
+    let roots = yan_interp::trace_roots(&bytes)?;
+    let root = std::env::current_dir().map_err(|e| e.to_string())?;
+    if !root.join("src").is_dir() {
+        return Err("--to-test writes a black-box test under tests/, which needs a package with src/ (18.4)".into());
+    }
+    let found;
+    let file = match file {
+        Some(f) => f,
+        None => {
+            found = program_of(&roots)?;
+            found.as_path()
+        }
+    };
+    let same = |p: &Path| p.canonicalize().ok() == file.canonicalize().ok();
+    let module = crate::test::modules(&root)?
+        .into_iter()
+        .find(|(_, p)| same(p))
+        .map(|(name, _)| name)
+        .ok_or_else(|| format!("{} is not a module of this package's src/", file.display()))?;
+    let mut db = yan_db::Database::new(false, false);
+    let m = crate::checked_or(&mut db, file).map_err(|e| match e {
+        Ok(diags) => diags
+            .iter()
+            .map(|d| d.render_line(None))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        Err(msg) => msg,
+    })?;
+    let hashes = yan_core::hash::hash_module(m).map_err(|e| e.to_string())?;
+    let name = hashes
+        .iter()
+        .find(|h| roots.contains(&h.identity.to_string()))
+        .map(|h| h.key.clone())
+        .ok_or_else(|| format!("{} holds no root item of the trace", file.display()))?;
+    let Some(f) = m.items.iter().find_map(|i| match &i.kind {
+        yan_core::ast::ItemKind::Fn(d) if d.path.join(".") == name => Some(d),
+        _ => None,
+    }) else {
+        return Err(format!("the trace's root item `{name}` is not a function"));
+    };
+    if f.params
+        .iter()
+        .any(|p| matches!(p, yan_core::ast::Param::Value { .. }))
+    {
+        return Err(format!(
+            "the trace's root function `{name}` takes parameters, which a test cannot pass"
+        ));
+    }
+    let manifest = crate::lock::manifest_at(&root).and_then(|m| m.name);
+    let pkg = manifest
+        .as_deref()
+        .map(|n| n.rsplit('/').next().unwrap_or(n))
+        .ok_or("--to-test needs the package's name in package.yag")?;
+    let call = match module.as_str() {
+        "lib" => format!("{pkg}.{name}"),
+        m => format!("{pkg}.{m}.{name}"),
+    };
+    let stem: String = trace
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default()
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let stored = format!("tests/traces/{stem}.trace");
+    let test = format!("tests/replay_{stem}.yag");
+    for p in [&stored, &test] {
+        if root.join(p).exists() {
+            return Err(format!("{p} exists; remove it or rename the trace"));
+        }
+    }
+    let caps: Vec<&str> = f
+        .params
+        .iter()
+        .filter_map(|p| match p {
+            yan_core::ast::Param::Cap { name, .. } => Some(name.as_str()),
+            _ => None,
+        })
+        .collect();
+    let uses = match caps.as_slice() {
+        [] => String::new(),
+        caps => format!(" uses {}", caps.join(", ")),
+    };
+    let text = format!("@replay(\"{stored}\")\ndef test_replay_{stem}(){uses}:\n    {call}()\n");
+    crate::artifact::write_bytes(&root, &root.join(&stored), &bytes)?;
+    crate::artifact::write(&root, &root.join(&test), &text)?;
+    Ok(format!(
+        "wrote {test}, a proposed test that replays {stored} and passes without a panic"
+    ))
 }
 
 /// The module of the package at the working directory whose items hold every root of a trace,

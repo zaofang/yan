@@ -105,6 +105,7 @@ Generators are the only control handlers. A generator (Yan L5 `gen name(params) 
 | `nonblocking` | marks a foreign call that does not block; every other foreign call blocks (9.7, R447) | L6 |
 | `@reentrant` | actor handler may interleave (9.6) | L3 |
 | `@explore` | run the test under `explore` (6.9) | L3 |
+| `@replay(path)` | run the test under replay of the stored trace at `path` (7.6, R1485) | L3 |
 | `@limit(name: n, ...)` | raise a hard limit for one item | L1 |
 | @multiversion(target, ...) | compile once per target, select at process start (11.3, R386) | L4 |
 | `@expect(code, reason="...")` | the only lint suppression; W810 if it suppresses nothing | L0 |

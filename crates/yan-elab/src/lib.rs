@@ -1455,6 +1455,14 @@ fn elaborate_linked(
                             }]
                         }),
                     }))
+                    // 7.6: `yan test` reads the trace a test binds.
+                    .chain(decorators::replay(it).map(|path| y::Attr {
+                        name: "replay".into(),
+                        args: Some(vec![y::AttrArg {
+                            name: None,
+                            value: y::ConstVal::Lit(y::Literal::Str(path.into())),
+                        }]),
+                    }))
                     .chain(
                         matches!(it.kind, j::ItemKind::Record(_) | j::ItemKind::Type(_))
                             .then(|| g.layouts.get(it.kind.name()))
