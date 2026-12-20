@@ -15283,6 +15283,23 @@
    "exit": 101
   },
   {
+   "path": "yag/run/ownership/borrowed_param_copy_prints_as_written.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.2",
+    "16.5"
+   ],
+   "rows": [
+    "R565",
+    "R769"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "Circle(r=1.0)\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/ownership/borrowed_param_leaves_by_copy.yag",
    "kind": "run",
    "milestone": "M1",
@@ -36317,6 +36334,28 @@
    "expect": [],
    "expect_toml": {
     "spec": "14.3"
+   }
+  },
+  {
+   "path": "fmt/yag_doc_first_line",
+   "kind": "fmt",
+   "milestone": "M1",
+   "spec": [
+    "13.1",
+    "18.5"
+   ],
+   "rows": [
+    "R376",
+    "R1313"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "13.1, 18.5",
+    "rows": [
+     "R376",
+     "R1313"
+    ]
    }
   },
   {
