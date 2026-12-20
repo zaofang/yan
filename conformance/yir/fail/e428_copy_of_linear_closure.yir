@@ -1,0 +1,25 @@
+-- spec: 4.2, 4.6
+-- rows: R1483, R816
+-- note: a closure that owns a `@linear` value by `sink` is `@linear`, so a copy of it is refused
+-- expect: E428 at 21:31
+
+module conf.e428_copy_closure
+
+@linear
+record Handle { fd: i64 }
+
+fn close(sink h: Handle) -> i64 {
+    ret 0
+}
+
+fn f() -> i64 {
+    let h: Handle = Handle { fd: 3 }
+    let g: once Fn() -> i64 = once fn [sink h]() -> i64 {
+        let n: i64 = close(sink h)
+        ret n
+    }
+    let k: once Fn() -> i64 = copy g
+    let a: i64 = g()
+    let b: i64 = k()
+    ret 0
+}

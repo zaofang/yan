@@ -216,6 +216,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E425 | `MutexGuard.get` of a non-`Copy` type (R1030) new | 6.3 |
 | E426 | a fail-transparent closure, or a value that carries or holds one, is returned, stored, passed to a `sink` parameter or yielded (R1339) new | 4.6 |
 | E427 | a Yan Core `let` or `sink` argument to a parameter of the other convention (R1479) new | 4.1 |
+| E428 | `copy` of a `@linear` value, or of a closure that owns one, or a `let` capture of one (R1483) new | 4.2 |
 
 ### 25.7 Exhaustiveness, bounds, shapes, units and literals
 
