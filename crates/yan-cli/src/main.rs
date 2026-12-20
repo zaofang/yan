@@ -355,6 +355,22 @@ enum Command {
         #[arg(last = true)]
         args: Vec<String>,
     },
+    /// Replay a trace from `yan run --record` on the interpreter (7.6, R305): re-run the program
+    /// on the trace's capability results and report the first operation that differs, with its
+    /// source line. Without FILE, the program is the module of the package that holds every root
+    /// item the trace names.
+    Replay {
+        /// The trace file.
+        trace: PathBuf,
+        /// The program the trace was recorded from.
+        file: Option<PathBuf>,
+        /// Ops the replay runs before it stops.
+        #[arg(long, default_value_t = yan_interp::debug::MAX_OPS)]
+        max_ops: usize,
+        /// The program's arguments, after `--`.
+        #[arg(last = true)]
+        args: Vec<String>,
+    },
     /// Print the shortest chain that makes an item need a capability, `fail` member or panic kind (18.4, R612).
     Why {
         /// The item as `module.name`, the module's dotted path under `src/`.
@@ -1124,6 +1140,9 @@ fn run(cli: Cli) -> ExitCode {
             Err(deps::Failure::Diag(d)) => emit_records(&[*d], format),
             Err(deps::Failure::Msg(msg)) => tool_failure(&msg),
         },
+        Command::Replay { .. } if cli.backend != Backend::Interp => tool_failure(
+            "not supported yet: `yan replay` on native code; the interpreter replays every trace (R378)",
+        ),
         Command::Debug { .. } if cli.backend != Backend::Interp => tool_failure(
             "not supported yet: `yan debug` on native code; fork checkpoints for native debug builds are M2a (R306), and the interpreter answers every query",
         ),
@@ -1163,6 +1182,12 @@ fn run(cli: Cli) -> ExitCode {
                 max_tokens,
             )
         }
+        Command::Replay {
+            trace,
+            file,
+            max_ops,
+            args,
+        } => debug::replay(&trace, file.as_deref(), args, max_ops),
         Command::Why { item, fact, format } => {
             why::command(&item, &fact, matches!(format, Some(Format::Json)))
         }

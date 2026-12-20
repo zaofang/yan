@@ -805,6 +805,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1481 | `Cell`, `Atomic`, `RwLock` and `Once` hold a `RawCell`, so none is Freeze: sharing an `Atomic`, a `RwLock` or a `Once` between `par` branches, or capturing one in a closure passed to a `par` parameter, needs `uses nondet` (E709), as a `Mutex` does; a shared value that is not Sync is E417 alone (RFC 0202 D1, D3, #2372) | 6.4 |
 | R1482 | a `Lazy[T]` is Freeze iff `T` is: its own cell holds the result of its one initializer, which every task reads after it has run (R1323), so a `Lazy` of a Freeze value shared between `par` branches needs no `uses nondet` and a `Lazy[Atomic[int]]` does (RFC 0202 D2, #2372) | 6.4 |
 | R1483 | a `copy` of a `@linear` value or of a closure that owns one (a local, field, list item or tuple part; plain, `widen copy` or `dyn copy`), and a closure that captures one with `let`, are E428: the value would be consumed twice (R443, R816, #3377) | 4.2 |
+| R1484 | `yan replay f.trace [FILE]` replays on the interpreter: without `FILE` the program is the package's module whose items hold every root item of the trace by identity hash, and none is a failure naming the first missing root; it prints a run without a divergence and exits 0, or the first differing operation with its file, line and column and exits 1 (#2628) | 7.6, 18.1 |
 
 <!-- /rows -->
 

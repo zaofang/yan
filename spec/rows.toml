@@ -3992,3 +3992,8 @@ sections = "6.4"
 rows = "R1483"
 topic = "a `copy` of a `@linear` value or of a closure that owns one (a local, field, list item or tuple part; plain, `widen copy` or `dyn copy`), and a closure that captures one with `let`, are E428: the value would be consumed twice (R443, R816, #3377)"
 sections = "4.2"
+
+[[entry]]
+rows = "R1484"
+topic = "`yan replay f.trace [FILE]` replays on the interpreter: without `FILE` the program is the package's module whose items hold every root item of the trace by identity hash, and none is a failure naming the first missing root; it prints a run without a divergence and exits 0, or the first differing operation with its file, line and column and exits 1 (#2628)"
+sections = "7.6, 18.1"

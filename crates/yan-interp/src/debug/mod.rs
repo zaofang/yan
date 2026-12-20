@@ -142,6 +142,12 @@ impl Db {
         self.steps.len()
     }
 
+    /// `file:line:col` of the last op the run took, where a run that stopped stopped.
+    pub fn last_at(&self) -> Option<String> {
+        let n = u32::try_from(self.steps.len()).ok()?.checked_sub(1)?;
+        Some(self.at(n))
+    }
+
     /// The trace file of the run, as `yan run --record` writes it.
     pub fn trace(&self) -> &[u8] {
         &self.trace

@@ -22,6 +22,102 @@ pub(crate) struct Target<'a> {
     pub max_ops: usize,
 }
 
+/// `yan replay TRACE [FILE]` (7.6, R305): re-run the program on the trace's capability results
+/// and report the first operation that differs, with its source line. Without `file` the
+/// program is the module of the package at the working directory that holds every root item
+/// the trace names; none is a refusal naming the first root no module holds.
+pub(crate) fn replay(
+    trace: &Path,
+    file: Option<&Path>,
+    args: Vec<String>,
+    max_ops: usize,
+) -> ExitCode {
+    match replayed(trace, file, args, max_ops) {
+        Ok((true, msg)) => {
+            println!("{msg}");
+            ExitCode::SUCCESS
+        }
+        Ok((false, msg)) | Err(msg) => {
+            eprintln!("yan replay: {msg}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn replayed(
+    trace: &Path,
+    file: Option<&Path>,
+    args: Vec<String>,
+    max_ops: usize,
+) -> Result<(bool, String), String> {
+    let bytes = std::fs::read(trace).map_err(|e| format!("{}: {e}", trace.display()))?;
+    let roots = yan_interp::trace_roots(&bytes)?;
+    let found;
+    let file = match file {
+        Some(f) => f,
+        None => {
+            found = program_of(&roots)?;
+            found.as_path()
+        }
+    };
+    let t = Target {
+        file,
+        trace: Some(bytes),
+        test: None,
+        args,
+        max_ops,
+    };
+    let rec = record(&t)?;
+    match rec.end() {
+        debug::End::Panicked(p) if p.starts_with("panic(diverged)") => {
+            let at = rec.last_at().unwrap_or_default();
+            Ok((false, format!("{} diverges at {at}: {p}", trace.display())))
+        }
+        debug::End::Stopped(n) => Ok((
+            false,
+            format!(
+                "{} stopped after {n} ops before the run ended",
+                trace.display()
+            ),
+        )),
+        debug::End::Unsupported(w) => Err(format!("not supported yet: {w}")),
+        end => Ok((
+            true,
+            format!(
+                "{} replays without a divergence ({})",
+                trace.display(),
+                end.render()
+            ),
+        )),
+    }
+}
+
+/// The module of the package at the working directory whose items hold every root of a trace,
+/// by identity hash (R305).
+fn program_of(roots: &[String]) -> Result<PathBuf, String> {
+    let here = std::env::current_dir().map_err(|e| e.to_string())?;
+    let modules = crate::test::modules(&here)?;
+    let mut held = Vec::new();
+    for path in modules.values() {
+        let mut db = yan_db::Database::new(false, false);
+        let Ok(m) = crate::checked_or(&mut db, path) else {
+            continue;
+        };
+        let hashes = yan_core::hash::hash_module(m).map_err(|e| e.to_string())?;
+        let ids: Vec<String> = hashes.iter().map(|h| h.identity.to_string()).collect();
+        if roots.iter().all(|r| ids.contains(r)) {
+            return Ok(path.clone());
+        }
+        held.extend(ids);
+    }
+    match roots.iter().find(|r| !held.contains(r)) {
+        Some(r) => Err(format!(
+            "no module of this package holds the trace's root item {r}; name the program"
+        )),
+        None => Err("no one module holds every root item of the trace; name the program".into()),
+    }
+}
+
 /// Check `t.file` and record its run under the debugger.
 pub(crate) fn record(t: &Target) -> Result<Db, String> {
     record_with(t, None, None, &mut 0)
