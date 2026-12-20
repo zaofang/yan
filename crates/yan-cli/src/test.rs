@@ -801,18 +801,33 @@ fn stored_trace(it: &y::Item) -> Option<&str> {
     }
 }
 
+/// Where a replay test runs: the package root, whether reads stay beneath it (an MCP run), and
+/// the allowance an MCP run charges.
+struct Replaying<'a> {
+    root: &'a Path,
+    confined: bool,
+    budget: Option<&'a mut Budget>,
+}
+
 /// Run test `fname` of `file` on the interpreter under replay of the stored `trace` (7.6): it
 /// passes when the run ends without a panic, a divergence being the panic `diverged`. Its verdict
-/// depends on the trace file, so it is never cached.
+/// depends on the trace file, so it is never cached. The trace is read beneath the package root
+/// without following a link, and an MCP run's allowance bounds the run and pays for it.
 fn replay_test(
-    root: &Path,
+    at: Replaying,
     file: &Path,
     fname: &str,
     trace: &str,
     id: String,
     hash: String,
 ) -> Record {
-    let verdict = match std::fs::read(root.join(trace)) {
+    let Replaying {
+        root,
+        confined,
+        budget,
+    } = at;
+    let (start, mut steps) = (Instant::now(), 0u64);
+    let verdict = match yan_rt::beneath::read_artifact(root, Path::new(trace)) {
         Err(e) => Verdict::Fail(format!("{trace}: {e}")),
         Ok(bytes) => {
             let t = crate::debug::Target {
@@ -822,7 +837,10 @@ fn replay_test(
                 args: Vec::new(),
                 max_ops: yan_interp::debug::MAX_OPS,
             };
-            match crate::debug::record(&t).map(|db| db.end().clone()) {
+            let limits = budget.as_ref().map(|b| b.limits(Limits::default()));
+            let recorded =
+                crate::debug::record_with(&t, confined.then_some(root), limits, &mut steps);
+            match recorded.map(|db| db.end().clone()) {
                 Err(e) => Verdict::Fail(e),
                 Ok(yan_interp::debug::End::Panicked(p) | yan_interp::debug::End::Failed(p)) => {
                     Verdict::Fail(p)
@@ -837,6 +855,9 @@ fn replay_test(
             }
         }
     };
+    if let Some(b) = budget {
+        b.spend(steps, start.elapsed());
+    }
     Record {
         repro: Some(format!("yan test --only {id}")),
         id,
@@ -848,7 +869,7 @@ fn replay_test(
         reach: Vec::new(),
         sim: None,
         counterexample: None,
-        instructions: None,
+        instructions: Some(steps),
         snapshots: Vec::new(),
     }
 }
@@ -1564,7 +1585,18 @@ fn run_all(
             if let Some(trace) = (plain && ex.is_none()).then(|| stored_trace(it)).flatten() {
                 tests.push(Record {
                     reach: reached.iter().map(|&j| hashes[j].review_key()).collect(),
-                    ..replay_test(root, &file, &fname, trace, id, hash)
+                    ..replay_test(
+                        Replaying {
+                            root,
+                            confined,
+                            budget: budget.as_deref_mut(),
+                        },
+                        &file,
+                        &fname,
+                        trace,
+                        id,
+                        hash,
+                    )
                 });
                 continue;
             }
