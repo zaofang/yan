@@ -1198,6 +1198,11 @@ fn elaborate_linked(
     };
     let std_sums = stdlib::sums(&mut g, m)?;
     let std_classes = stdlib::classes(&mut g, m)?;
+    // The std types and bodies copied into the module get no name table: none was written in
+    // the source, and raise leaves out exactly such items under a std name (#2869, #3559).
+    let mut copied: HashSet<(bool, String)> = (std_classes.iter().chain(&std_sums))
+        .map(|n| (false, n.clone()))
+        .collect();
     collect(&mut g, m, &mut cx)?;
     tybounds::declared(&g, m, &mut cx);
     g.kernels = kernel::grids(&m.items, &kernel_consts);
@@ -1469,7 +1474,12 @@ fn elaborate_linked(
     exports::library_error(&m.items, &mut cx);
     confusable::check(&m.items, &mut cx);
     spin::check(&m.items, &mut cx);
-    items.extend(stdlib::lower(&g, &std_fns)?);
+    let std_items = stdlib::lower(&g, &std_fns)?;
+    copied.extend(std_items.iter().filter_map(|it| match &it.kind {
+        y::ItemKind::Fn(f) => Some((true, f.path.join("."))),
+        _ => None,
+    }));
+    items.extend(std_items);
     items.extend(g.generated.take());
     for (it, name, e) in stage0::in_dependency_order(&m.items) {
         let j::ItemKind::Const { value, .. } = &it.kind else {
@@ -1514,7 +1524,16 @@ fn elaborate_linked(
     let placer = marks::Placer::new(&cx.marks, &cx.lits, &cx.origins);
     for (n, (it, h)) in module.items.iter().zip(hashes).enumerate() {
         let key = h.identity.to_string();
-        table.set_names(&key, h.names);
+        let copy = match &it.kind {
+            y::ItemKind::Fn(f) => copied.contains(&(true, f.path.join("."))),
+            y::ItemKind::Record(y::Record { path, .. }) | y::ItemKind::Sum(y::Sum { path, .. }) => {
+                copied.contains(&(false, path.join(".")))
+            }
+            _ => false,
+        };
+        if !copy {
+            table.set_names(&key, h.names);
+        }
         for (_, attach, text) in docs.iter().filter(|d| d.0 == n) {
             let t = Trivia::Comment {
                 text: text.clone(),
