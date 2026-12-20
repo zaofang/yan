@@ -3312,18 +3312,15 @@ impl<'g, 'm> Cx<'g, 'm> {
             // `send[Self](..)` in an impl: `Self` is the impl's type.
             subst::ty(&mut ty, &env, &mut |_| {});
             default_policy(&mut ty);
-            // A function parameter is checked for its kind only: the declaration spells no
-            // conventions, capabilities or failure for Core to compare.
-            if let Type::Fn(want) = &ty {
-                if let Atom::Name(n, sp) = atom
-                    && !want.once
-                    && let Some(Type::Fn(got)) = self.env.get(n).and_then(|b| b.ty.as_ref())
-                    && got.once
-                {
-                    let msg = yan_diag::message("E328.once_where_plain", &[("n", &n.to_string())]);
-                    self.err("E328", *sp, msg);
-                }
-                continue;
+            // A function value meets a function parameter by its kind; `fits` compares no
+            // conventions, capabilities or failure, which the declaration does not spell.
+            if let (Type::Fn(want), Atom::Name(n, sp)) = (&ty, atom)
+                && !want.once
+                && let Some(Type::Fn(got)) = self.env.get(n).and_then(|b| b.ty.as_ref())
+                && got.once
+            {
+                let msg = yan_diag::message("E328.once_where_plain", &[("n", &n.to_string())]);
+                self.err("E328", *sp, msg);
             }
             // No value has type `Never`: a call at it is unreachable, as is the elaborator's
             // recovery from an error it reported, which spells the failed type `Never`.
@@ -4196,6 +4193,11 @@ fn caller(cap io: Rand) -> Unit {
         let plain = "fn any(let it: Iter[i64], let p: once Fn(let i64) -> bool) -> bool {\n\
                      \x20   let r: bool = std.iter.ops.any[i64](let it, let p)\n    ret r\n}\n";
         assert_eq!(codes(plain), [("E328".into(), 3, 53)]);
+        // A literal is no function value, whether the parameter is a `Callable` or a type
+        // parameter at a function type.
+        let literal = "fn add(inout xs: List[Fn() -> i64]) -> Unit {\n\
+                       \x20   std.list.append[Fn() -> i64](inout xs, sink 1)\n    ret ()\n}\n";
+        assert_eq!(codes(literal).first().map(|c| c.0.as_str()), Some("E201"));
     }
 
     #[test]
