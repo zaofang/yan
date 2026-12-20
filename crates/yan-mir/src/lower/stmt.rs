@@ -162,19 +162,19 @@ impl<'a, 'm> Fn<'a, 'm> {
     pub(super) fn jump(&mut self, name: &str, args: &[y::Atom]) -> R<()> {
         let mut open = 0;
         let mut found = None;
-        for s in self.scopes.iter().rev() {
+        for (k, s) in self.scopes.iter().enumerate().rev() {
             match s {
                 Scope::Jps { jps, cont, at } => {
                     if let Some((_, b, ps, ss)) = jps.iter().find(|(n, ..)| n == name) {
-                        found = Some((*b, ps.clone(), ss.clone(), *cont, *at));
+                        found = Some((k, *b, ps.clone(), ss.clone(), *cont, *at));
                         break;
                     }
                 }
                 Scope::Deadline => open += 1,
-                Scope::Loop { .. } => {}
+                Scope::Loop { .. } | Scope::Held(..) => {}
             }
         }
-        let Some((target, params, shapes, cont, at)) = found else {
+        let Some((k, target, params, shapes, cont, at)) = found else {
             return unsupported(format!("jump to `{name}`"));
         };
         let mut vals = Vec::new();
@@ -203,6 +203,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 src: Operand::Int(at),
             });
         }
+        self.drop_held(k + 1);
         for _ in 0..open {
             self.end_deadline();
         }
@@ -218,16 +219,22 @@ impl<'a, 'm> Fn<'a, 'm> {
             .take_while(|s| !matches!(s, Scope::Loop { label: l, .. } if l == label))
             .filter(|s| matches!(s, Scope::Deadline))
             .count();
-        let to = self.scopes.iter().rev().find_map(|s| match s {
-            Scope::Loop {
-                label: l,
-                head,
-                exit,
-            } if l == label => Some(if brk { *exit } else { *head }),
-            _ => None,
-        });
+        let to = self
+            .scopes
+            .iter()
+            .enumerate()
+            .rev()
+            .find_map(|(k, s)| match s {
+                Scope::Loop {
+                    label: l,
+                    head,
+                    exit,
+                } if l == label => Some((k, if brk { *exit } else { *head })),
+                _ => None,
+            });
         match to {
-            Some(b) => {
+            Some((k, b)) => {
+                self.drop_held(k + 1);
                 for _ in 0..open {
                     self.end_deadline();
                 }
@@ -655,7 +662,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.with_rand(name, handler, body)
             }
             // The handler is the `fake_proc` dict, which `with` consumes when the elaborator
-            // made it for this statement; one that returns from the body leaks it.
+            // made it for this statement; an exit through the body drops it too (`exits.rs`).
             K::With {
                 name,
                 handler,
@@ -663,15 +670,15 @@ impl<'a, 'm> Fn<'a, 'm> {
                 ..
             } if name == "proc" => {
                 let temp = matches!(handler, y::Atom::Name(n, _) if n.starts_with('_'));
-                let held = if temp {
-                    Some(self.atom_any(handler)?)
-                } else {
-                    None
-                };
-                self.with_rand(name, handler, body)?;
-                if let Some((v, s)) = held {
-                    self.glue(&s, &v);
+                if !temp {
+                    return self.with_rand(name, handler, body);
                 }
+                let (v, s) = self.atom_any(handler)?;
+                self.scopes.push(Scope::Held(v.clone(), s.clone()));
+                let r = self.with_rand(name, handler, body);
+                self.scopes.pop();
+                r?;
+                self.glue(&s, &v);
                 Ok(())
             }
             // The scheduler `pct` built is already installed.
