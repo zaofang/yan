@@ -136,7 +136,7 @@ base      = scalar | "str" | "bytes" | "char" | "bigint" | "decimal" | "None"
           | "soa[" type "]" | "tuple[" type {"," type} "]" | "Result[" type "," errtype "]"
           | "View[" type "]" | "MutView[" type "]" | "StrView"
           | "Array[" atarg {"," atarg} "]" | "Table[" type "]" | "Quantity[" type "," dim "]"   # Array: axes, then the element type, split after parsing
-          | ["par"] "Callable[[" [type {"," type}] "]," type [callsfx] "]"   # (R373); par prefix (R436)
+          | ["par"] ["once"] "Callable[[" [type {"," type}] "]," type [callsfx] "]"   # (R373); par prefix (R436), once (R815)
           | path ["[" (type | INT) {"," (type | INT)} "]"]
 scalar    = "int" | "float" | "bool"
           | "int8" | "int16" | "int32" | "int128"                # int is 64-bit; int64, float64 lenient (N27)
