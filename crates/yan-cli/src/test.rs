@@ -1841,8 +1841,12 @@ fn run_all(
         tests.extend(records);
         fuzzed = stats;
     }
-    // Snapshot files are approved by their path and hash, as tests are (R300, R302).
-    for (path, hash) in snapshot::files(root)? {
+    // Snapshot files and stored traces are approved by their path and hash, as tests are (R300,
+    // R302, R1485).
+    for (path, hash) in snapshot::files(root)?
+        .into_iter()
+        .chain(snapshot::traces(root)?)
+    {
         let at = Span {
             line: 1,
             col: 1,
@@ -2371,6 +2375,35 @@ mod tests {
         // approved again (R300).
         std::fs::write(dir.join("m.yag"), "def test_a():\n    snap(2)\n").unwrap();
         run_update(&dir, None, None, None, None).unwrap();
+        let r = run_sim(&dir, None, true, None, None, None, None).unwrap();
+        assert_eq!(
+            r.diags.iter().map(|d| d.code.as_str()).collect::<Vec<_>>(),
+            ["E014"]
+        );
+        std::fs::remove_file(dir.join(file)).unwrap();
+        let r = run_sim(&dir, None, true, None, None, None, None).unwrap();
+        assert_eq!(
+            r.diags.iter().map(|d| d.code.as_str()).collect::<Vec<_>>(),
+            ["E015"]
+        );
+    }
+
+    #[test]
+    fn a_locked_stored_trace_is_held_to_its_hash_under_the_gate() {
+        let dir = package("tracelock", "def test_a():\n    pass\n");
+        let file = "tests/traces/t.trace";
+        std::fs::create_dir_all(dir.join("tests/traces")).unwrap();
+        std::fs::write(dir.join(file), b"one").unwrap();
+        let hash = snapshot::trace_hash(b"one");
+        std::fs::write(
+            dir.join("tests.lock"),
+            format!("format = 1\n\n[[test]]\npath = \"{file}\"\nhash = \"{hash}\"\n"),
+        )
+        .unwrap();
+        let r = run_sim(&dir, None, true, None, None, None, None).unwrap();
+        assert!(r.diags.is_empty() && !r.failed(true), "{:?}", r.diags);
+        // Another recording at the same path is not the approved one (R300).
+        std::fs::write(dir.join(file), b"two").unwrap();
         let r = run_sim(&dir, None, true, None, None, None, None).unwrap();
         assert_eq!(
             r.diags.iter().map(|d| d.code.as_str()).collect::<Vec<_>>(),

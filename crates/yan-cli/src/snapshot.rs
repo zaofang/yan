@@ -240,6 +240,34 @@ pub fn files(root: &Path) -> Result<Vec<(String, String)>, String> {
     Ok(out)
 }
 
+/// The stored traces under `tests/traces/` (7.6, R1485), each with the hash of its bytes as
+/// `tests.lock` holds it: a stored trace is approved by its path and hash, as a snapshot file is
+/// (R300).
+pub fn traces(root: &Path) -> Result<Vec<(String, String)>, String> {
+    let d = root.join(TRACES);
+    let mut out = Vec::new();
+    for name in names(root, &d, ArtifactKind::File)? {
+        if name.ends_with(".trace") {
+            let p = d.join(&name);
+            let bytes = artifact::read(root, &p)?
+                .ok_or_else(|| format!("{}: trace disappeared", p.display()))?;
+            out.push((format!("{TRACES}/{name}"), trace_hash(&bytes)));
+        }
+    }
+    Ok(out)
+}
+
+/// Where stored traces live (7.6).
+const TRACES: &str = "tests/traces";
+
+/// The test hash of a stored trace's bytes, as `tests.lock` holds it (R300).
+pub fn trace_hash(bytes: &[u8]) -> String {
+    let mut h = blake3::Hasher::new();
+    h.update(b"yan trace hash 1\0");
+    h.update(bytes);
+    format!("blake3:{}", h.finalize().to_hex())
+}
+
 /// The lines where raw text `old` and `new` differ, as `line N`.
 fn lines(old: &str, new: &str) -> Vec<String> {
     let (a, b): (Vec<&str>, Vec<&str>) = (old.lines().collect(), new.lines().collect());
