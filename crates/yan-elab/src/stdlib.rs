@@ -773,6 +773,8 @@ const CLASS_RETURNED_BY: &[(&str, &str)] = &[
     // `DirEntry`, which every `fs` program declares, and `fake_fs` name `OsStr` (17.3).
     ("OsStr", "fs"),
     ("OsStr", "fake_fs"),
+    // `fake_proc`'s outputs are `Output`s, and its handler is their dict (17.3).
+    ("Output", "fake_proc"),
     ("Recorder", "record"),
     ("Trace", "trace"),
     ("TraceEntry", "trace"),
