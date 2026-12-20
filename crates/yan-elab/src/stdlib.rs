@@ -995,6 +995,20 @@ pub(crate) struct Body {
     intrinsic: bool,
 }
 
+thread_local! {
+    /// Std paths a hand-written Yan Core module calls, lowered as if `m` called them
+    /// ([`crate::std_bodies`]).
+    static SEEDS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Run `f` with `seeds` as std calls of the module it elaborates.
+pub(crate) fn with_seeds<T>(seeds: Vec<String>, f: impl FnOnce() -> T) -> T {
+    let old = SEEDS.with(|s| s.replace(seeds));
+    let out = f();
+    SEEDS.with(|s| *s.borrow_mut() = old);
+    out
+}
+
 /// The std functions with Yan Agent bodies that `m` calls, directly or through each other, and does
 /// not define itself. Every lowered body counts, a free function's and an impl method's alike, so
 /// a std call resolves the same wherever it is written (#2749).
@@ -1030,12 +1044,18 @@ fn bodies(m: &j::Module) -> Vec<Body> {
             }
         }
     }
+    SEEDS.with(|s| names.extend(s.borrow().iter().cloned()));
     let mut out = Vec::new();
     let mut todo: Vec<String> = names.into_iter().collect();
     while let Some(n) = todo.pop() {
         if !seen.insert(n.clone()) {
             continue;
         }
+        // A seeded or Yan Core call names its function by its full path.
+        let direct = (n.starts_with("std.") && !n.starts_with("std.prelude."))
+            .then(|| decl(&n))
+            .flatten()
+            .map(|d| (n.clone(), d));
         let prelude = decl(&format!("std.prelude.{n}"))
             .filter(|_| !own.contains(n.as_str()))
             .map(|d| (n.clone(), d));
@@ -1045,7 +1065,7 @@ fn bodies(m: &j::Module) -> Vec<Body> {
             .into_iter()
             .flatten()
             .map(|p| (p.clone(), &STD.fns[p]));
-        for (key, d) in prelude.into_iter().chain(methods) {
+        for (key, d) in direct.into_iter().chain(prelude).chain(methods) {
             if d.cap {
                 continue;
             }
@@ -1075,6 +1095,8 @@ fn bodies(m: &j::Module) -> Vec<Body> {
         }
     }
     out.sort_by(|a, b| a.def.name.cmp(&b.def.name));
+    // A function reached by its full path and by its bare method name is one body.
+    out.dedup_by(|a, b| a.def.name == b.def.name);
     out
 }
 

@@ -993,6 +993,47 @@ impl Globals {
     }
 }
 
+/// The std functions with a body that hand-written Yan Core `m` calls and does not define, with
+/// the std functions they call, lowered as for a Yan Agent module that calls them (#3968). A call
+/// of an intrinsic needs no body. Empty when the lowering stops, so the run reports the call.
+pub fn std_bodies(m: &y::Module) -> Vec<y::Item> {
+    let defined = |it: &y::Item| match &it.kind {
+        y::ItemKind::Fn(f) | y::ItemKind::Gen(f) => Some(f.path.join(".")),
+        _ => None,
+    };
+    let own: HashSet<String> = m.items.iter().filter_map(defined).collect();
+    let mut seeds = Vec::new();
+    for it in &m.items {
+        yan_core::path::walk(it, &mut |_, n| {
+            if let yan_core::path::Node::Call(c) = n
+                && c.path.first().is_some_and(|p| p == "std")
+            {
+                let p = c.path.join(".");
+                if !own.contains(&p)
+                    && stdlib::decl(&p).is_some_and(|d| !d.intrinsic && d.def.body.is_some())
+                {
+                    seeds.push(p);
+                }
+            }
+        });
+    }
+    if seeds.is_empty() {
+        return Vec::new();
+    }
+    seeds.sort_unstable();
+    seeds.dedup();
+    let (h, _) = yan_yag::parse("std.yag", "", false);
+    let Some(h) = h else { return Vec::new() };
+    let Ok((lowered, _)) =
+        stdlib::with_seeds(seeds, || elaborate("std.yag", "", &h, Options::default()))
+    else {
+        return Vec::new();
+    };
+    (lowered.items.into_iter())
+        .filter(|it| defined(it).is_some_and(|p| p.starts_with("std.") && !own.contains(&p)))
+        .collect()
+}
+
 /// Elaborate a parsed Yan Agent module. Returns the Yan Core module and the elaboration diagnostics;
 /// when none is an error, the module is ready for `yan_check::check`.
 pub fn elaborate(
