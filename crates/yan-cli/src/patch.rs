@@ -318,7 +318,7 @@ pub fn plan(
     }
     let planned = Module { items, ..m.clone() };
     let items = &planned.items;
-    let mut after = splice(&before, &m.items, items, &touched);
+    let mut after = splice(&before, &m.items, &planned, &touched);
     if after != before {
         let real = target.canonicalize().map_err(|e| format!("{file}: {e}"))?;
         let real_dir = dir
@@ -651,11 +651,31 @@ fn unguarded(file: &str, old: &[Item], src: &str, from: usize, to: usize) -> boo
 }
 
 /// `before` with each item the patch touched rewritten in place in canonical form, each deleted
-/// item and the `#:` doc right above it removed, and each added item appended, so every item the
-/// patch did not touch keeps its bytes, comments and docs (18.5, #3994).
-fn splice(before: &str, old: &[Item], planned: &[Item], touched: &[String]) -> String {
-    let lines: Vec<&str> = before.lines().collect();
+/// item removed with the `#:` doc right above it and the comment lines it ends with, and each
+/// added item appended, so every item the patch did not touch keeps its bytes, comments and docs
+/// (18.5, #3994). When an item cannot be told apart by its name, or a top-level construct of
+/// `before` is not exactly one item (a class whose methods the lenient reader lifts, a loose
+/// `ex` line, an import), the whole planned module is printed as before.
+fn splice(before: &str, old: &[Item], module: &Module, touched: &[String]) -> String {
+    let whole = || yan_yag::print(module);
+    let planned = &module.items[..];
     let tops = yan_yag::tops(before);
+    let names = |items: &[Item]| {
+        let mut ns: Vec<&str> = items.iter().map(|it| it.kind.name()).collect();
+        ns.sort_unstable();
+        ns.windows(2).all(|w| w[0] != w[1])
+    };
+    let one_each = tops.iter().all(|&(s, e)| {
+        old.iter()
+            .filter(|it| s <= it.span.line && it.span.line <= e)
+            .count()
+            == 1
+    });
+    if before.contains('\r') || !names(old) || !names(planned) || !one_each {
+        return whole();
+    }
+    let lines: Vec<&str> = before.split_inclusive('\n').collect();
+    let blank = |l: &str| l.trim().is_empty();
     let mut out: Vec<String> = Vec::new();
     let mut next = 0;
     for it in old {
@@ -665,20 +685,32 @@ fn splice(before: &str, old: &[Item], planned: &[Item], touched: &[String]) -> S
         }
         let line = it.span.line;
         let Some(&(s, e)) = tops.iter().find(|&&(s, e)| s <= line && line <= e) else {
-            continue;
+            return whole();
         };
-        let (s, e) = (s as usize - 1, e as usize);
+        let (s, mut e) = (s as usize - 1, e as usize);
         out.extend(lines[next..s].iter().map(|l| l.to_string()));
         match find(planned, name) {
-            Some(n) => out.extend(item_text(n).lines().map(str::to_owned)),
+            Some(n) => out.extend(item_text(n).split_inclusive('\n').map(str::to_owned)),
             None => {
                 while out.last().is_some_and(|l| l.starts_with("#:")) {
                     out.pop();
                 }
-                if out.last().is_some_and(|l| l.is_empty())
-                    && lines.get(e).is_some_and(|l| l.is_empty())
+                // Comment lines indented under the item belong to it.
+                while lines.get(e).is_some_and(|l| {
+                    l.starts_with(char::is_whitespace) && l.trim_start().starts_with('#')
+                }) {
+                    e += 1;
+                }
+                let at_end = lines[e..].iter().all(|l| blank(l));
+                if at_end {
+                    while out.last().is_some_and(|l| blank(l)) {
+                        out.pop();
+                    }
+                    e = lines.len();
+                } else if out.last().is_none_or(|l| blank(l))
+                    && lines.get(e).is_some_and(|l| blank(l))
                 {
-                    out.pop();
+                    e += 1;
                 }
             }
         }
@@ -687,18 +719,16 @@ fn splice(before: &str, old: &[Item], planned: &[Item], touched: &[String]) -> S
     out.extend(lines[next.min(lines.len())..].iter().map(|l| l.to_string()));
     for it in planned {
         if old.iter().all(|o| o.kind.name() != it.kind.name()) {
-            if out.last().is_some_and(|l| !l.is_empty()) {
-                out.push(String::new());
+            if out.last().is_some_and(|l| !l.ends_with('\n')) {
+                out.push("\n".into());
             }
-            out.extend(item_text(it).lines().map(str::to_owned));
+            if out.last().is_some_and(|l| !blank(l)) {
+                out.push("\n".into());
+            }
+            out.extend(item_text(it).split_inclusive('\n').map(str::to_owned));
         }
     }
-    while out.last().is_some_and(|l| l.is_empty()) {
-        out.pop();
-    }
-    let mut text = out.join("\n");
-    text.push('\n');
-    text
+    out.concat()
 }
 
 pub fn find<'m>(items: &'m [Item], name: &str) -> Option<&'m Item> {
@@ -1101,6 +1131,20 @@ mod tests {
             deleted,
             "#: First.\nlimit: int = 3\n\ndef f() -> int:\n    # one\n    return 1\n"
         );
+    }
+
+    #[test]
+    fn a_deleted_item_takes_its_trailing_comments_and_crlf_falls_back() {
+        let dir = std::env::temp_dir().join(format!("yan-patch-trail-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let before = "def edge() -> int:\n    return 4\n    # trailing note\n\ndef g() -> int:\n    return 2\n";
+        std::fs::write(dir.join("m.yag"), before).unwrap();
+        let ops = Ops::Json(serde_json::json!({"module": "m", "delete": ["edge"]}));
+        let after = plan(&dir, ops, None, None).unwrap().unwrap().after;
+        assert_eq!(after, "def g() -> int:\n    return 2\n");
+        // A file with CRLF line ends is printed whole, as before #3994.
+        let crlf = planned("crlf", "a: int = 1\r\n\r\nb: int = 2\r\n", "b: int = 3\n");
+        assert_eq!(crlf, "a: int = 1\n\nb: int = 3\n");
     }
 
     #[test]
