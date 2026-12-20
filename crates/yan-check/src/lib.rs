@@ -3297,7 +3297,8 @@ impl<'g, 'm> Cx<'g, 'm> {
 
     /// E201 where a value argument's known type cannot be its std parameter's, as `value_args`
     /// checks a declared function's (#3963). A parameter whose type Core cannot spell from the
-    /// declaration, such as a capability's `Self`, is not checked.
+    /// declaration, such as a capability's `Self`, is not checked. E328 where a `once` value
+    /// meets a plain function parameter (R815).
     fn std_args(&mut self, c: &Call, id: yan_std::registry::Id) {
         let params = yan_core::std_call::params(id, &c.targs);
         let env = self.g.methods.self_env(&self.key);
@@ -3311,6 +3312,19 @@ impl<'g, 'm> Cx<'g, 'm> {
             // `send[Self](..)` in an impl: `Self` is the impl's type.
             subst::ty(&mut ty, &env, &mut |_| {});
             default_policy(&mut ty);
+            // A function parameter is checked for its kind only: the declaration spells no
+            // conventions, capabilities or failure for Core to compare.
+            if let Type::Fn(want) = &ty {
+                if let Atom::Name(n, sp) = atom
+                    && !want.once
+                    && let Some(Type::Fn(got)) = self.env.get(n).and_then(|b| b.ty.as_ref())
+                    && got.once
+                {
+                    let msg = yan_diag::message("E328.once_where_plain", &[("n", &n.to_string())]);
+                    self.err("E328", *sp, msg);
+                }
+                continue;
+            }
             // No value has type `Never`: a call at it is unreachable, as is the elaborator's
             // recovery from an error it reported, which spells the failed type `Never`.
             if !self.fits(&ty, &got) && type_text(&ty) != "Never" {
@@ -3366,7 +3380,8 @@ impl<'g, 'm> Cx<'g, 'm> {
     }
 
     /// E328 (R815): a `once` value passed where a plain function type is expected, which could
-    /// call it twice. `par` is below plain below `once`; there is no automatic fix.
+    /// call it twice. `par` is below plain below `once`; there is no automatic fix. A std
+    /// intrinsic's parameters are checked in [`Self::std_args`].
     fn once_args<'t>(&mut self, c: &Call, params: impl Iterator<Item = &'t Type>) {
         let values = c.args.iter().filter_map(|a| match a {
             Arg::Value(_, atom, _) => Some(Some(atom)),
@@ -4166,6 +4181,21 @@ fn caller(cap io: Rand) -> Unit {
         assert_eq!(codes(&up), []);
         let bound = "fn bind(let f: once Fn(let i64) -> i64) -> i64 {\n    let g: Fn(let i64) -> i64 = f\n    ret 0\n}\n";
         assert_eq!(codes(bound), [("E328".into(), 3, 33)]);
+    }
+
+    #[test]
+    fn a_once_value_meets_a_std_parameter_by_its_kind() {
+        // R815, R816: std's at-most-once parameters are `once`; its other function parameters
+        // are plain, so a `once` value passed to one is E328.
+        let src = "fn init(let o: Once[i64], let f: once Fn() -> i64) -> i64 {\n\
+                   \x20   let r: i64 = std.sync.once.get_or_init[i64](let o, let f)\n    ret r\n}\n";
+        assert_eq!(codes(src), []);
+        let lazy = "fn make(let f: once Fn() -> i64) -> Lazy[i64] {\n\
+                    \x20   let l: Lazy[i64] = std.sync.lazy.Lazy[i64](sink f)\n    ret l\n}\n";
+        assert_eq!(codes(lazy), []);
+        let plain = "fn any(let it: Iter[i64], let p: once Fn(let i64) -> bool) -> bool {\n\
+                     \x20   let r: bool = std.iter.ops.any[i64](let it, let p)\n    ret r\n}\n";
+        assert_eq!(codes(plain), [("E328".into(), 3, 53)]);
     }
 
     #[test]
