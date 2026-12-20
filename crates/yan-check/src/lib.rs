@@ -830,6 +830,9 @@ struct Binding {
     /// Bound by `let` or `var` in this body, not a parameter.
     local: bool,
     try_at: Option<Span>,
+    /// How many uses of this name were recorded when its value became the `try` result of
+    /// `try_at`: a later one inspects it (E311).
+    try_uses: usize,
     /// How many uses of this name were recorded before this binding: later ones are its own.
     uses_from: usize,
     /// What the bound closure fails with, when it is fail-transparent (4.6).
@@ -899,6 +902,9 @@ struct Cx<'g, 'm> {
     /// Bindings in order, for the end-of-body checks.
     order: Vec<Name>,
     uses: HashMap<Name, Vec<How>>,
+    /// The number of uses of each name at the entry of each enclosing loop, outermost first
+    /// (E311 on a `try` result assigned in a loop).
+    loop_uses: Vec<HashMap<Name, usize>>,
     /// Names a scope bound and its end took out of scope, with no outer binding to restore: a
     /// read of one is E200 (a `par` whose branches jump out exports nothing, #3148).
     out_of_scope: HashSet<Name>,
@@ -1021,6 +1027,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             env: HashMap::new(),
             order: Vec::new(),
             uses: HashMap::new(),
+            loop_uses: Vec::new(),
             out_of_scope: HashSet::new(),
             retired: Vec::new(),
             flow: flow::Flow::new(),
@@ -1109,6 +1116,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             tag: self.par.last().copied(),
             local,
             try_at: None,
+            try_uses: self.uses.get(name).map_or(0, Vec::len),
             uses_from: self.uses.get(name).map_or(0, Vec::len),
             fails: None,
             bad_captures: Vec::new(),
@@ -1151,10 +1159,16 @@ impl<'g, 'm> Cx<'g, 'm> {
             })
             .collect();
         let retired = mem::take(&mut self.retired);
-        for (n, b, uses) in live.into_iter().chain(retired) {
+        let live = live.into_iter().map(|(n, b, u)| (n, b, u, 0));
+        let retired = retired.into_iter().map(|(n, b, u)| {
+            let before = b.uses_from;
+            (n, b, u, before)
+        });
+        for (n, b, uses, before) in live.chain(retired) {
             let n = &n;
+            // `uses` of a retired binding start at its own; `before` counts the earlier ones.
             if let Some(at) = b.try_at
-                && uses.is_empty()
+                && before + uses.len() <= b.try_uses
             {
                 self.err(
                     "E311",
@@ -1943,6 +1957,20 @@ impl<'g, 'm> Cx<'g, 'm> {
                 if let Some(t) = self.place_ty(place) {
                     self.rhs_compatible(rhs, &t, got, *rhs_span);
                 }
+                // E311 (8.1): a `try` result assigned to a variable must be inspected too.
+                // A read anywhere in an enclosing loop may come after it by the back edge, so
+                // inside a loop the uses since the outermost loop's entry count.
+                if place.projs.is_empty()
+                    && let Rhs::Try(_) = rhs
+                {
+                    let now = self.uses.get(&place.root).map_or(0, Vec::len);
+                    let entry =
+                        (self.loop_uses.first()).map(|m| m.get(&place.root).copied().unwrap_or(0));
+                    if let Some(b) = self.env.get_mut(&place.root) {
+                        b.try_at = Some(*rhs_span);
+                        b.try_uses = entry.map_or(now, |e| e.max(b.uses_from));
+                    }
+                }
                 if place.projs.is_empty()
                     && let Some(b) = self.env.get(&place.root)
                 {
@@ -1986,6 +2014,12 @@ impl<'g, 'm> Cx<'g, 'm> {
                 body,
             } => {
                 self.has_invariant |= !invariants.is_empty();
+                let marks = self
+                    .uses
+                    .iter()
+                    .map(|(n, u)| (n.clone(), u.len()))
+                    .collect();
+                self.loop_uses.push(marks);
                 self.flow.enter_loop(label);
                 invariants
                     .iter()
@@ -1993,6 +2027,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     .for_each(|e| self.expr(e));
                 self.scoped_block(body);
                 self.flow.leave_loop();
+                self.loop_uses.pop();
             }
             StmtKind::Break { label, value } => {
                 if let Some(v) = value {
@@ -4713,5 +4748,53 @@ fn main(cap io: Io) -> Unit {
     ret ()
 }";
         assert_eq!(codes(src), [("E312".into(), 4, 5)]);
+    }
+
+    #[test]
+    fn an_assigned_try_result_must_be_inspected() {
+        let never = "fn f() -> i64 fail Str {
+    ret 1
+}
+fn main(cap io: Io) -> Unit {
+    var r: Result[i64, Str] = Ok { value: 0 }
+    r = try f()
+    ret ()
+}";
+        assert_eq!(codes(never), [("E311".into(), 7, 9)]);
+        let read = "fn f() -> i64 fail Str {
+    ret 1
+}
+fn main(cap io: Io) -> Unit {
+    var r: Result[i64, Str] = Ok { value: 0 }
+    r = try f()
+    match r {
+        Ok { value: v } => {}
+        Err { error: e } => { std.io.print(cap io, let e) }
+    }
+    ret ()
+}";
+        assert_eq!(codes(read), []);
+        let in_loop = "fn f() -> i64 fail Str {
+    ret 1
+}
+fn main(cap io: Io) -> Unit {
+    var r: Result[i64, Str] = Ok { value: 0 }
+    var i: i64 = 0
+    loop 'l {
+        let c: bool = lt_i64(let i, let 3)
+        if c {
+        } else {
+            break 'l
+        }
+        r = try f()
+        i = add_checked_i64(let i, let 1)
+    }
+    match r {
+        Ok { value: v } => {}
+        Err { error: e } => { std.io.print(cap io, let e) }
+    }
+    ret ()
+}";
+        assert_eq!(codes(in_loop), []);
     }
 }
