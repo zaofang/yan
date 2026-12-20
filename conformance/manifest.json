@@ -33002,6 +33002,22 @@
    }
   },
   {
+   "path": "patch/keeps_untouched_docs",
+   "kind": "patch",
+   "milestone": "M1",
+   "spec": [
+    "18.3",
+    "18.5"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.3, 18.5",
+    "result": "result.yag"
+   }
+  },
+  {
    "path": "patch/p001_base_mismatch",
    "kind": "patch",
    "milestone": "M1",
