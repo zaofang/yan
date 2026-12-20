@@ -24,6 +24,7 @@ mod encoding;
 mod entry;
 mod env;
 mod error;
+mod exits;
 mod extern_call;
 mod fault;
 mod handler_id;
@@ -68,6 +69,7 @@ mod view;
 mod wide;
 mod yan_handler;
 
+use exits::Scope;
 pub use shape::Shape;
 use shape::*;
 
@@ -621,23 +623,6 @@ enum At {
     Mem(Operand, u32),
 }
 
-enum Scope {
-    Loop {
-        label: String,
-        head: BlockId,
-        exit: BlockId,
-    },
-    /// A `with deadline` body, left by `break` or `continue` through it.
-    Deadline,
-    /// A block that declares join points. A jump from its statement `at` sets `cont` to `at`,
-    /// and the end of a join point's body resumes after that statement.
-    Jps {
-        jps: Vec<(String, BlockId, Vec<Local>, Vec<Shape>)>,
-        cont: Local,
-        at: Option<i128>,
-    },
-}
-
 type Tys<'m> = HashMap<String, &'m y::Type>;
 
 struct Fn<'a, 'm> {
@@ -1111,15 +1096,6 @@ impl<'a, 'm> Fn<'a, 'm> {
             f: RtFn::ParExitKind,
             args: vec![kind],
         });
-    }
-
-    /// Return `v` with the final `inout` slots.
-    fn ret(&mut self, mut v: Vec<Operand>) {
-        v.extend(self.inout.iter().map(|l| Operand::Local(*l)));
-        self.end_costs();
-        self.end_sups();
-        self.end_deadlines();
-        self.end(Term::Return(v));
     }
 
     /// The slots of sum `s` holding variant `name` with fields `v`.
