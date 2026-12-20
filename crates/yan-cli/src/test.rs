@@ -782,6 +782,77 @@ pub fn run(
     run_sim(root, filter, gate, cache_root, budget, None, None)
 }
 
+/// The stored trace a test's `@replay(path)` binds (7.6), relative to the package root.
+fn stored_trace(it: &y::Item) -> Option<&str> {
+    match it
+        .attrs
+        .iter()
+        .find(|a| a.name == "replay")?
+        .args
+        .as_deref()?
+    {
+        [
+            y::AttrArg {
+                value: y::ConstVal::Lit(y::Literal::Str(p)),
+                ..
+            },
+        ] => Some(p),
+        _ => None,
+    }
+}
+
+/// Run test `fname` of `file` on the interpreter under replay of the stored `trace` (7.6): it
+/// passes when the run ends without a panic, a divergence being the panic `diverged`. Its verdict
+/// depends on the trace file, so it is never cached.
+fn replay_test(
+    root: &Path,
+    file: &Path,
+    fname: &str,
+    trace: &str,
+    id: String,
+    hash: String,
+) -> Record {
+    let verdict = match std::fs::read(root.join(trace)) {
+        Err(e) => Verdict::Fail(format!("{trace}: {e}")),
+        Ok(bytes) => {
+            let t = crate::debug::Target {
+                file,
+                trace: Some(bytes),
+                test: Some(fname.to_owned()),
+                args: Vec::new(),
+                max_ops: yan_interp::debug::MAX_OPS,
+            };
+            match crate::debug::record(&t).map(|db| db.end().clone()) {
+                Err(e) => Verdict::Fail(e),
+                Ok(yan_interp::debug::End::Panicked(p) | yan_interp::debug::End::Failed(p)) => {
+                    Verdict::Fail(p)
+                }
+                Ok(yan_interp::debug::End::Stopped(n)) => Verdict::Fail(format!(
+                    "{trace} stopped after {n} ops before the run ended"
+                )),
+                Ok(yan_interp::debug::End::Unsupported(w)) => {
+                    Verdict::Fail(format!("not supported yet: {w}"))
+                }
+                Ok(_) => Verdict::Pass,
+            }
+        }
+    };
+    Record {
+        repro: Some(format!("yan test --only {id}")),
+        id,
+        hash,
+        approved: false,
+        verdict,
+        output: String::new(),
+        cached: false,
+        reach: Vec::new(),
+        sim: None,
+        counterexample: None,
+        instructions: None,
+        snapshots: Vec::new(),
+    }
+}
+
 /// The case budget of a property test (R301): its `@cases(n)`, else `--cases N`, else 100.
 fn case_budget(it: &y::Item, run: Option<u32>) -> u32 {
     let attr = it
@@ -1485,6 +1556,16 @@ fn run_all(
                 let (record, b) = crate::bench::run(root, target, opts)?;
                 tests.push(record);
                 benched.extend(b);
+                continue;
+            }
+            // A replay test runs only in a plain run: it is never cached, and fuzzing reads
+            // property tests alone.
+            let plain = !replay && fuzz.is_none();
+            if let Some(trace) = (plain && ex.is_none()).then(|| stored_trace(it)).flatten() {
+                tests.push(Record {
+                    reach: reached.iter().map(|&j| hashes[j].review_key()).collect(),
+                    ..replay_test(root, &file, &fname, trace, id, hash)
+                });
                 continue;
             }
             let bound = binds(&m, &reached);

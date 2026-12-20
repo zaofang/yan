@@ -300,6 +300,11 @@ pub(crate) fn check(
             "explore" => {
                 return unsupported(yan_diag::message("decorators.explore_other_than", &[]));
             }
+            // Carried to Core, where `yan test` reads the trace it binds (7.6).
+            "replay" if replay(it).is_some() => {}
+            "replay" => {
+                return unsupported(yan_diag::message("decorators.replay_other_than", &[]));
+            }
             "capability" if matches!(it.kind, j::ItemKind::Trait(_)) => {}
             // Carried to Core, where the auto-trait facts read it (RFC 0135 D4).
             "thread_affine" if matches!(it.kind, j::ItemKind::Extern(_)) => {}
@@ -445,6 +450,33 @@ pub(crate) fn explore(it: &j::Item) -> Option<Option<(&'static str, Vec<u64>)>> 
         })
         .collect();
     ns.filter(|ns| ns.len() == arity).map(|ns| Some((h, ns)))
+}
+
+/// The stored trace `@replay(path)` binds a `test_` function to (7.6): one string literal, a
+/// relative path under `tests/traces/` with no `..` component.
+pub(crate) fn replay(it: &j::Item) -> Option<&str> {
+    let j::ItemKind::Func(f) = &it.kind else {
+        return None;
+    };
+    let d = it.decorators.iter().find(|d| d.path == ["replay"])?;
+    let [
+        j::Arg {
+            name: None,
+            kind: j::ArgKind::Expr(e),
+            ..
+        },
+    ] = d.args.as_deref()?
+    else {
+        return None;
+    };
+    let path = str_lit(e)?;
+    let under = path.strip_prefix("tests/traces/")?;
+    (f.name.starts_with("test_")
+        && !under.is_empty()
+        && under
+            .split('/')
+            .all(|c| !c.is_empty() && c != "." && c != ".."))
+    .then_some(path)
 }
 
 /// The layout `@layout(args)` fixes (5.2, RFC 0083 D5), or why the arguments name none.
