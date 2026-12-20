@@ -3990,5 +3990,5 @@ sections = "6.4"
 
 [[entry]]
 rows = "R1483"
-topic = "a `copy` of a `@linear` value, or of a closure that owns one, and a closure that captures one with `let` are E428: the value would be consumed twice (R443, R816, #3377)"
+topic = "a `copy` of a `@linear` value or of a closure that owns one (a local, field, list item or tuple part; plain, `widen copy` or `dyn copy`), and a closure that captures one with `let`, are E428: the value would be consumed twice (R443, R816, #3377)"
 sections = "4.2"

@@ -1304,6 +1304,34 @@ impl<'g, 'm> Cx<'g, 'm> {
         })
     }
 
+    /// A copy of `n` would copy a `@linear` value: [`Self::owns_linear`], or a `var` that has
+    /// held a closure owning one. The `var` is read as still holding it, since which closure it
+    /// holds at the copy is a flow fact the walk does not have; a `var` given a plain closure
+    /// after its linear one was consumed is refused too.
+    fn copies_linear(&self, n: &Name) -> bool {
+        self.owns_linear(n)
+            || self
+                .env
+                .get(n)
+                .is_some_and(|b| b.kind == Kind::Var && self.flow.holds_linear(b.id))
+    }
+
+    /// E428 (R1483): a copy of a `@linear` value, of a place whose type is one (a field, a list
+    /// item, a tuple part), or of a closure that owns one, would be consumed twice.
+    fn linear_copy(&mut self, p: &Place, at: Span) {
+        let whole = p.projs.is_empty() && self.copies_linear(&p.root);
+        let ty = (self.env.get(&p.root).and_then(|b| b.ty.clone()))
+            .and_then(|t| yan_core::lent::place_ty(self.g.ast, &t, &p.projs));
+        if whole || ty.is_some_and(|t| self.is_linear(&t, &mut HashSet::new())) {
+            let n = p.projs.iter().fold(p.root.to_string(), |n, pr| match pr {
+                Proj::Field(f, _) => format!("{n}.{f}"),
+                Proj::Index(Atom::Name(i, _)) => format!("{n}[{i}]"),
+                Proj::Index(Atom::Lit(..)) => format!("{n}[..]"),
+            });
+            self.err("E428", at, yan_diag::message("E428.copy", &[("n", &n)]));
+        }
+    }
+
     /// `@linear` by attribute, or an instance of a generic sum with a `@linear` substituted field.
     fn is_linear(&self, t: &Type, seen: &mut HashSet<String>) -> bool {
         let Type::Named(n) = t else { return false };
@@ -2798,7 +2826,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             }
             Rhs::Proj(p) => self.place(p, How::Read).as_ref().map(type_text),
             Rhs::Copy(p) => {
-                let whole = p.projs.is_empty() && self.owns_linear(&p.root);
+                self.linear_copy(p, at);
                 let t = self.place(p, How::Read)?;
                 if let Some(b) = base(&t).filter(|b| SHARE.contains(b)) {
                     self.err(
@@ -2806,14 +2834,6 @@ impl<'g, 'm> Cx<'g, 'm> {
                         at,
                         yan_diag::message("E416.copy_use_share", &[("b", b)]),
                     );
-                }
-                // A copy of a `@linear` value, or of a closure that owns one, would be consumed
-                // twice (R443, R816).
-                if whole || self.is_linear(&t, &mut HashSet::new()) {
-                    let n = field_path(p)
-                        .iter()
-                        .fold(p.root.to_string(), |n, f| format!("{n}.{f}"));
-                    self.err("E428", at, yan_diag::message("E428.copy", &[("n", &n)]));
                 }
                 Some(type_text(&t))
             }
@@ -2831,18 +2851,24 @@ impl<'g, 'm> Cx<'g, 'm> {
             }
             // The `let` declares the `dyn` type (R1004); `dyn_target` checks it.
             Rhs::Dyn { copy, place } => {
+                if *copy {
+                    self.linear_copy(place, at);
+                }
                 self.place(place, if *copy { How::Read } else { How::Move });
                 None
             }
             // The `let` declares the widened type; `widen_target` checks it.
             Rhs::Widen { copy, place } => {
+                if *copy {
+                    self.linear_copy(place, at);
+                }
                 self.place(place, if *copy { How::Read } else { How::Move });
                 None
             }
             Rhs::Closure(c) => {
                 for (cv, n, sp) in &c.captures {
                     // A `let` capture is a copy (R816).
-                    if *cv == Conv::Let && self.owns_linear(n) {
+                    if *cv == Conv::Let && self.copies_linear(n) {
                         let msg = yan_diag::message("E428.let_capture", &[("n", &n.to_string())]);
                         self.err("E428", *sp, msg);
                     }
@@ -4220,6 +4246,41 @@ fn caller(cap io: Rand) -> Unit {
                      \x20       let n: i64 = std.str_slices.char_count(let v)\n        ret n\n    }\n\
                      \x20   let a: i64 = f()\n    ret a\n}\n";
         assert_eq!(codes(reads), []);
+    }
+
+    #[test]
+    fn a_copy_of_a_linear_place_or_var_closure_is_e428() {
+        // R1483: a list item, a tuple part, `widen copy` and a `var` closure that owns one.
+        let head =
+            "@linear\nrecord Handle { fd: i64 }\nfn close(sink h: Handle) -> i64 {\n    ret 0\n}\n";
+        let item = format!(
+            "{head}fn f(let xs: List[Handle]) -> i64 {{\n    let k: Handle = copy xs[0]\n\
+             \x20   let a: i64 = close(sink k)\n    ret a\n}}\n"
+        );
+        assert_eq!(codes(&item), [("E428".into(), 8, 21)]);
+        let part = format!(
+            "{head}fn f(let t: Tuple(Handle, i64)) -> i64 {{\n    let k: Handle = copy t._0\n\
+             \x20   let a: i64 = close(sink k)\n    ret a\n}}\n"
+        );
+        assert_eq!(codes(&part), [("E428".into(), 8, 21)]);
+        let widened = format!(
+            "{head}fn f() -> i64 {{\n    let h: Handle = Handle {{ fd: 3 }}\n\
+             \x20   let k: Handle = widen copy h\n    let a: i64 = close(sink h)\n\
+             \x20   let b: i64 = close(sink k)\n    ret 0\n}}\n"
+        );
+        assert_eq!(codes(&widened), [("E428".into(), 9, 21)]);
+        let var = format!(
+            "{head}fn f() -> i64 {{\n    let h: Handle = Handle {{ fd: 3 }}\n\
+             \x20   var g: once Fn() -> i64 = once fn [sink h]() -> i64 {{\n\
+             \x20       let n: i64 = close(sink h)\n        ret n\n    }}\n\
+             \x20   let k: once Fn() -> i64 = copy g\n    let a: i64 = g()\n\
+             \x20   let b: i64 = k()\n    ret 0\n}}\n"
+        );
+        assert_eq!(codes(&var), [("E428".into(), 13, 31)]);
+        let plain = format!(
+            "{head}fn f(let xs: List[i64]) -> i64 {{\n    let k: i64 = copy xs[0]\n    ret k\n}}\n"
+        );
+        assert_eq!(codes(&plain), []);
     }
 
     #[test]
