@@ -1,0 +1,2 @@
+E017 src/lib.yag:13:1 lib.test_alias: `def` `uses env as e` in a test under `--ub` (the test handler binds `env` by its own name): not supported by this toolchain yet
+3 of 3 tests passed

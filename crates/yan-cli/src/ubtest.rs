@@ -23,19 +23,37 @@ pub(crate) struct Ran {
 }
 
 /// The capabilities a test may hold under `--ub`: those whose handler in the test handler set
-/// (7.3) is the one the checked interpreter binds, or that have no handler. `io` writes to the
-/// test's captured output there too; `fault` is `never` in both; `nondet` and `shield` are markers.
-/// `rand` is bound to its test handler `seeded(0)` around the test's body ([`SEEDED_RAND`]).
-/// Every other capability (`fs`, `time`, `env`, `proc`, `log`, `net` and the rest) is bound to a
-/// test handler that the checked interpreter does not have, so a test using one is refused rather
-/// than run against the live handler (law 13).
-const UB_CAPS: [&str; 5] = ["io", "fault", "nondet", "shield", "rand"];
+/// (7.3) the checked interpreter binds as the interpreter does, or that have no handler. `io`
+/// writes to the test's captured output there too; `fault` is `never` in both; `nondet` and
+/// `shield` are markers; `rand`, `time` and `env` are bound to their test handlers around
+/// the test's body ([`TEST_HANDLERS`]). Every other capability (`fs`, `log`, `net` and the rest)
+/// is bound to a test handler that the checked interpreter does not have, so a test using one is
+/// refused rather than run against the live handler (law 13).
+const UB_CAPS: [&str; 7] = ["io", "fault", "nondet", "shield", "rand", "time", "env"];
 
-/// `rand`'s test handler, `seeded(0)` with ChaCha8 (7.3, R683), bound around a test's body as
-/// the interpreter binds it for a test.
-const SEEDED_RAND: &str = "module ub_rand\n\nfn w() -> Unit {\n    \
-                           let _yan_test_rand: Rand = std.test.seeded(let 0, let ChaCha8, let 0)\n    \
-                           with rand = _yan_test_rand {\n    }\n    ret ()\n}\n";
+/// The test handlers of 7.3, as the interpreter binds them for a test: the Core statements that
+/// build each into `_yan_<cap>_h`. `rand = seeded(0)` (ChaCha8), `time = virtual` at
+/// 2000-01-01T00:00Z, and `env = fake_env()` with no arguments or variables in UTC (R1488,
+/// R1489). `proc = fake_proc()` is left out: a `ret` inside its `with` drops a `Map[Str, Output]`,
+/// which the checked machine does not lower (E017).
+const TEST_HANDLERS: [(&str, &str); 3] = [
+    (
+        "rand",
+        "let _yan_rand_h: Rand = std.test.seeded(let 0, let ChaCha8, let 0)",
+    ),
+    (
+        "time",
+        "let _yan_time_t: Instant = std.time.instant.from_unix_seconds(let 946684800)\n    \
+         let _yan_time_h: Time = std.test.virtual(let _yan_time_t)",
+    ),
+    (
+        "env",
+        "var _yan_env_a: List[Str] = std.list.new[Str]()\n    \
+         var _yan_env_v: Map[Str, Str] = std.dict.new[Str, Str]()\n    \
+         let _yan_env_z: TimeZone = std.time.zone.utc()\n    \
+         let _yan_env_h: Env = std.test.fake_env(let _yan_env_a, let _yan_env_v, let _yan_env_z)",
+    ),
+];
 
 /// Why a test did not run on the checked interpreter.
 #[derive(Debug)]
@@ -155,30 +173,46 @@ fn entry_module(m: &y::Module, fname: &str) -> Result<y::Module, Refused> {
     }) {
         return Err(Refused::Unsupported(format!(
             "`uses {cap}` in a test under `--ub` (its test handler, 7.3, is not the checked \
-             interpreter's; a test there uses only `io`, `fault`, `nondet`, `shield` and `rand`)"
+             interpreter's; a test there uses only `io`, `fault`, `nondet`, `shield`, `rand`, `time` and `env`)"
         )));
     }
-    if let Some(at) = def.params.iter().position(|p| {
-        matches!(p, y::Param::Cap { ty, .. } if ty.path.as_slice() == [yan_core::facts::capability_type("rand")])
-    }) {
+    for (cap, setup) in TEST_HANDLERS {
+        let Some(at) = def.params.iter().position(|p| {
+            matches!(p, y::Param::Cap { ty, .. } if ty.path.as_slice() == [yan_core::facts::capability_type(cap)])
+        }) else {
+            continue;
+        };
         let y::Param::Cap { name, .. } = def.params.remove(at) else {
             unreachable!("found as a capability parameter")
         };
-        if name != "rand" {
+        if name != cap {
             return Err(Refused::Unsupported(format!(
-                "`uses rand as {name}` in a test under `--ub` (the test handler binds `rand` by \
+                "`uses {cap} as {name}` in a test under `--ub` (the test handler binds `{cap}` by \
                  its own name)"
             )));
         }
-        let (Some(w), _) = yan_core::parse("ub_rand", SEEDED_RAND) else {
-            unreachable!("the seeded `rand` wrapper parses")
+        let src = format!(
+            "module ub_handler\n\nfn w() -> Unit {{\n    {setup}\n    with {cap} = _yan_{cap}_h {{\n    }}\n    ret ()\n}}\n"
+        );
+        let (Some(w), _) = yan_core::parse("ub_handler", &src) else {
+            unreachable!("the test handler wrapper of `{cap}` parses")
         };
         let mut stmts = match w.items.into_iter().next().map(|it| it.kind) {
             Some(ItemKind::Fn(w)) => w.body.expect("a body").into_stmts(),
             _ => unreachable!("the wrapper is one function"),
         };
-        if let y::StmtKind::With { body, .. } = &mut stmts[1].kind {
-            *body = def.body.take().expect("a test has a body");
+        let with = stmts.len() - 2;
+        if let y::StmtKind::With { body, .. } = &mut stmts[with].kind {
+            let mut inner = def.body.take().expect("a test has a body");
+            // The test's closing `ret ()` would leave the function from inside the `with`, past
+            // the end of the handler's scope; the wrapper's own `ret ()` follows the `with`.
+            if matches!(
+                inner.stmts.last().map(|s| &s.kind),
+                Some(y::StmtKind::Ret(y::Atom::Lit(y::Literal::Unit, _)))
+            ) {
+                inner.stmts.pop();
+            }
+            *body = inner;
         }
         def.body = Some(y::Block { stmts });
     }

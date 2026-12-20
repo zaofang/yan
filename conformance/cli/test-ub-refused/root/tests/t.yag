@@ -4,6 +4,5 @@ def test_sum():
 def test_same(a: int):
     assert a == a
 
-def test_tick() uses time:
-    n = time.monotonic()
-    assert n == n
+def test_files() uses fs:
+    pass

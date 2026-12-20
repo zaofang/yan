@@ -1,0 +1,6 @@
+spec = "18.4"
+rows = ["R1489", "R1381"]
+note = "under `yan test --ub` a test that uses `time` or `env` runs with it bound to its test handler, `virtual` time at 2000-01-01T00:00Z or `fake_env()` with no arguments or variables in UTC, as on the interpreter; `uses env as e` is E017 there, and the run fails while the other tests pass"
+commands = [["test", "--ub"]]
+exit = 1
+milestone = "M2a"
