@@ -312,6 +312,13 @@ impl<'a, 'm> Fn<'a, 'm> {
                 if tail == "index" {
                     let (yes, no) = self.branch(found);
                     self.cur = no;
+                    // The runtime panics with the key's `repr` (R884); the term is not reached.
+                    let shown = self.show(&x, &k, true)?;
+                    self.emit(Inst::Rt {
+                        dst: None,
+                        f: RtFn::SortedMissing,
+                        args: vec![shown],
+                    });
                     self.finish(Term::Panic("bounds"));
                     self.cur = yes;
                     let cur = self.element(&parts[1], at, &v)?;

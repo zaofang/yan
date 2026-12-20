@@ -561,32 +561,32 @@ pub unsafe extern "C" fn yan_rt_map_find(m: *mut Map, key: *const u64) -> *mut u
     }
 }
 
-/// The value slots of `key`'s entry; a `bounds` panic with `key_hash` and `key_type` when there
-/// is none (R884).
+/// A `bounds` panic for indexing with `key`, which is not in the dict: the message shows the key
+/// as `shown`, its `repr`, and the fields are `key_hash` and `key_type` (R884).
 ///
 /// # Safety
-/// As [`yan_rt_map_find`].
+/// As [`yan_rt_map_find`]; `shown` is a `Str` block.
 #[unsafe(no_mangle)]
-pub unsafe extern "C-unwind" fn yan_rt_map_index(m: *mut Map, key: *const u64) -> *mut u64 {
+pub unsafe extern "C-unwind" fn yan_rt_map_missing(
+    m: *mut Map,
+    key: *const u64,
+    shown: *const String,
+) -> ! {
     // SAFETY: the caller's contract.
-    let p = unsafe { yan_rt_map_find(m, key) };
-    if p.is_null() {
-        // SAFETY: as above.
-        let (enc, ty) = unsafe { ((*m).encode(key), (*m).key.type_name()) };
-        let k = "bounds";
-        // SAFETY: static strings and a live buffer.
-        unsafe {
-            crate::abi::yan_rt_panic_key(
-                k.as_ptr(),
-                k.len(),
-                enc.as_ptr(),
-                enc.len(),
-                ty.as_ptr(),
-                ty.len(),
-            )
-        }
-    }
-    p
+    let (enc, ty, shown) = unsafe { ((*m).encode(key), (*m).key.type_name(), &*shown) };
+    crate::abi::set_panic_fields(crate::abi::key_fields(&enc, ty));
+    crate::abi::panic_with("bounds", &crate::panic_text::missing_key(shown, false))
+}
+
+/// A `bounds` panic for indexing a sorted dict with a key it does not hold, shown as `shown`.
+///
+/// # Safety
+/// `shown` is a `Str` block.
+#[unsafe(no_mangle)]
+pub unsafe extern "C-unwind" fn yan_rt_sorted_missing(shown: *const String) -> ! {
+    // SAFETY: the caller's contract.
+    let shown = unsafe { &*shown };
+    crate::abi::panic_with("bounds", &crate::panic_text::missing_key(shown, true))
 }
 
 /// Add an entry for `key`, which is not in the dict: its slots are copied in, and the entry's

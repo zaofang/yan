@@ -1182,7 +1182,8 @@ const RT: &[RtFn] = &[
     RtFn::DqSuffix,
     RtFn::MapNew,
     RtFn::MapFind,
-    RtFn::MapIndex,
+    RtFn::MapMissing,
+    RtFn::SortedMissing,
     RtFn::MapPush,
     RtFn::MapRemove,
     RtFn::MapLen,
@@ -2746,11 +2747,17 @@ fn rt_fn(
             &[I64, I64],
             Some(I64),
         ),
-        RtFn::MapIndex => (
-            "yan_rt_map_index",
-            map::yan_rt_map_index as *const u8,
-            &[I64, I64],
-            Some(I64),
+        RtFn::MapMissing => (
+            "yan_rt_map_missing",
+            map::yan_rt_map_missing as *const u8,
+            &[I64, I64, I64],
+            None,
+        ),
+        RtFn::SortedMissing => (
+            "yan_rt_sorted_missing",
+            map::yan_rt_sorted_missing as *const u8,
+            &[I64],
+            None,
         ),
         RtFn::MapPush => (
             "yan_rt_map_push",

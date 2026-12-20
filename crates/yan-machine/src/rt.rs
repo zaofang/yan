@@ -1733,16 +1733,25 @@ impl Machine<'_> {
                 );
                 Val::I(i128::from(h))
             }
-            RtFn::MapFind | RtFn::MapIndex => {
+            RtFn::MapFind => {
                 let enc = self.encode_key(a[0], a[1])?;
                 let m = self.map(a[0])?;
                 match m.index.find(&enc) {
                     Some(i) => {
                         Val::I(i128::from(m.data) + (8 * (m.kw + m.vw) * i + 8 * m.kw) as i128)
                     }
-                    None if f == RtFn::MapIndex => return Err(Stop::panic("bounds")),
                     None => Val::I(0),
                 }
+            }
+            RtFn::MapMissing => {
+                let shown = self.str_of(a[2].addr())?;
+                let m = yan_rt::panic_text::missing_key(&shown, false);
+                return Err(Stop::panic_with("bounds", m));
+            }
+            RtFn::SortedMissing => {
+                let shown = self.str_of(a[0].addr())?;
+                let m = yan_rt::panic_text::missing_key(&shown, true);
+                return Err(Stop::panic_with("bounds", m));
             }
             RtFn::MapPush => {
                 let enc = self.encode_key(a[0], a[1])?;

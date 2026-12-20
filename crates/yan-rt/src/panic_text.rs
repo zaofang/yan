@@ -254,6 +254,13 @@ pub fn float_literal(s: &str) -> String {
     format!("could not convert string to float: {s:?}")
 }
 
+/// A `bounds` panic of indexing a dict, or a sorted dict when `sorted`, with a key it does not
+/// hold; `key` is the key as `repr` shows it (R884).
+pub fn missing_key(key: &str, sorted: bool) -> String {
+    let dict = if sorted { "sorted dict" } else { "dict" };
+    format!("key {key} is not in the {dict}")
+}
+
 /// A `bounds` panic of `named(name)` on a match whose pattern has no group `name` (R910).
 pub fn no_group(name: &str) -> String {
     format!("the pattern has no group named `{name}`")
