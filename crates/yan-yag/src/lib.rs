@@ -24,6 +24,12 @@ pub fn print_source(m: &ast::Module, src: &str) -> String {
     printer::print_with(m, comments)
 }
 
+/// The line range of each top-level construct of `src`, decorators included, in source order
+/// (18.5).
+pub fn tops(src: &str) -> Vec<(u32, u32)> {
+    parser::parse_tops(src).2
+}
+
 /// The lossless syntax tree of `src` as the lenient reader reads it (R995).
 pub fn syntax(src: &str) -> yan_cst::Cst {
     parser::parse_with_syntax(src, false).2
