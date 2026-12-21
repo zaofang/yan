@@ -15,7 +15,8 @@ use foreign::is_ffi_module;
 pub use foreign::{ForeignLib, ForeignSet, foreign_set, foreign_set_scoped};
 pub use graph::{
     GraphBuilder, Package, PackageGraph, Refused, Role, consented, dependency_roots,
-    graph_diagnostics, install_graph_builder, owner, refusal_diagnostics, same_dir,
+    dependency_roots_in, graph_diagnostics, install_graph_builder, owner, refusal_diagnostics,
+    same_dir,
 };
 pub use layout::{
     Issue as LayoutIssue, Located, Module as PackageModule, Root, dependency_issues,
@@ -923,7 +924,9 @@ fn package_env<R>(
     let deps = pkg
         .map(|p| dependency_packages(packages, p, path))
         .unwrap_or_default();
-    let sees = dependency_sees(packages, &deps);
+    let sees = pkg
+        .map(|p| dependency_sees(packages, &p.workspace, &deps))
+        .unwrap_or_default();
     let index = FileIndex::get(db).by_path(db);
     let sibling = |dotted: &str| {
         let (_, f) = modules.iter().find(|(n, _)| n == dotted)?;
@@ -1098,14 +1101,18 @@ fn dependency_packages<'a>(
 }
 
 /// For each of `deps`, the local names of the others that its package depends on, directly or
-/// through other packages.
-fn dependency_sees(packages: &[Package], deps: &[(String, &Package)]) -> Vec<Vec<String>> {
+/// through other packages, by the pins of the workspace at `ws` that reached them.
+fn dependency_sees(
+    packages: &[Package],
+    ws: &Path,
+    deps: &[(String, &Package)],
+) -> Vec<Vec<String>> {
     deps.iter()
         .map(|(_, p)| {
             let mut reached: HashSet<&Path> = HashSet::new();
             let mut work = vec![*p];
             while let Some(q) = work.pop() {
-                for (d, found) in dependency_roots(packages, q) {
+                for (d, found) in dependency_roots_in(packages, ws, q) {
                     if let Some(r) = found.filter(|_| d.kind == yan_elab::DepKind::Normal)
                         && reached.insert(&r.root)
                     {
