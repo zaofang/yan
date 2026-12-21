@@ -39364,7 +39364,7 @@
     "rows": [
      "R1333"
     ],
-    "note": "`yan doc --json` reads the verdict cache and runs nothing: schema 5 gives each module an `examples` map from test id to the verdict for the current code; `half` was not run, so its example is unchecked",
+    "note": "`yan doc --json` reads the verdict cache and runs nothing: from schema 5 each module has an `examples` map from test id to the verdict for the current code (schema 6 adds `guides`, empty here); `half` was not run, so its example is unchecked",
     "commands": [
      [
       "test",
@@ -39377,6 +39377,40 @@
      ]
     ],
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/doc-json-guide-verdicts",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "18.9"
+   ],
+   "rows": [
+    "R1491",
+    "R1333"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.9",
+    "rows": [
+     "R1491",
+     "R1333"
+    ],
+    "note": "`yan doc --json` from schema 6 lists the guide pages in `docs/index.md` order with each fence's verdict from the verdict cache, numbered as `yan test` numbers them (the text fence gets no number): only the tour's fence was run, so the index's two fences are unchecked",
+    "commands": [
+     [
+      "test",
+      "--only",
+      "docs/tour.md#fence1"
+     ],
+     [
+      "doc",
+      "--json"
+     ]
+    ],
+    "milestone": "M2a"
    }
   },
   {

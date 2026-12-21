@@ -9,7 +9,7 @@ use yan_db::{Db, Front, SourceFile};
 use yan_hir as h;
 
 /// Bumped on any change to the JSON shape (R312).
-pub const SCHEMA: u32 = 5;
+pub const SCHEMA: u32 = 6;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct ModuleDocs {

@@ -4027,3 +4027,8 @@ sections = "18.4"
 rows = "R1490"
 topic = "under `yan test --ub` a test that uses `proc` runs on the checked interpreter with `proc` bound to its test handler `fake_proc()` with no outputs (7.3), as the interpreter binds it for the test, so every program it runs fails with `NotFound`; `uses proc as NAME` is E017 there (decision #4071, #2890 item 5)"
 sections = "18.4"
+
+[[entry]]
+rows = "R1491"
+topic = "`yan doc --json` from doc index schema 6 has `guides`: the guide pages in `docs/index.md` order, each with its path `docs/<stem>.md`, its title and `examples`, the verdict of each of its fences by test id (`docs/<stem>.md#fenceK`), read from the verdict cache with nothing run and numbered as `yan test` numbers them; `[]` when the package has no guide pages (decision #4074, #2637 item 3)"
+sections = "18.9"
