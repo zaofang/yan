@@ -165,7 +165,18 @@ pub fn dependency_roots<'a>(
     packages: &'a [Package],
     pkg: &'a Package,
 ) -> Vec<(&'a yan_elab::DepName, Option<&'a Package>)> {
-    let ws = workspace(packages, &pkg.workspace);
+    dependency_roots_in(packages, &pkg.workspace, pkg)
+}
+
+/// [`dependency_roots`] in the workspace at `ws`, the one whose graph reached `pkg`: an archive
+/// two workspaces pin is stored once, under the workspace that met it first, and its own
+/// requirements resolve by the pins of the workspace that is asking (#3591).
+pub fn dependency_roots_in<'a>(
+    packages: &'a [Package],
+    ws: &Path,
+    pkg: &'a Package,
+) -> Vec<(&'a yan_elab::DepName, Option<&'a Package>)> {
+    let ws = workspace(packages, ws);
     let nodes: Vec<Node> = ws.iter().map(|p| closure::from_package(p)).collect();
     resolve(&ws, &nodes, pkg)
 }
