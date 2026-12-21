@@ -107,10 +107,31 @@ fn checks(
     Ok(checks)
 }
 
-pub fn render(modules: &[ModuleDocs], output: &Output) -> String {
+/// A guide page in the JSON index (schema 6, R1491): its path (`page`), its `title` and the
+/// verdict of each of its fences by test id (`examples`).
+pub type GuideDocs = serde_json::Value;
+
+/// The guide pages `guides`, in `docs/index.md` order, with their fences' verdicts from
+/// `verdicts`.
+fn guide_docs(guides: &[Guide], verdicts: &BTreeMap<String, (Verdict, String)>) -> Vec<GuideDocs> {
+    guides
+        .iter()
+        .map(|g| {
+            let page = crate::examples::guide_key(&g.stem);
+            let examples = crate::doc_checks::guide(&page, &g.text, verdicts);
+            serde_json::json!({ "page": page, "title": g.title, "examples": examples })
+        })
+        .collect()
+}
+
+pub fn render(modules: &[ModuleDocs], guides: &[GuideDocs], output: &Output) -> String {
     match output {
         Output::Json => {
-            let v = serde_json::json!({ "schema": docs::SCHEMA, "modules": modules });
+            let v = serde_json::json!({
+                "schema": docs::SCHEMA,
+                "modules": modules,
+                "guides": guides,
+            });
             serde_json::to_string_pretty(&v).unwrap_or_default() + "\n"
         }
         Output::Site(_) | Output::Agent(_) => docs::agent_view(modules),
@@ -163,7 +184,14 @@ pub fn command(output: Output) -> ExitCode {
             Err(m) => crate::tool_failure(&m),
         };
     }
-    let text = render(&modules, &output);
+    let guides = match output {
+        Output::Json => match crate::doc_site::guides(Path::new("docs")) {
+            Ok(g) => guide_docs(&g, &verdicts),
+            Err(m) => return crate::tool_failure(&m),
+        },
+        _ => Vec::new(),
+    };
+    let text = render(&modules, &guides, &output);
     match &output {
         Output::Agent(Some(path)) => match std::fs::write(path, text) {
             Ok(()) => ExitCode::SUCCESS,
@@ -228,11 +256,24 @@ mod tests {
         let mut modules = index(&dir.join("src")).unwrap();
         let guides = crate::doc_site::guides(&dir.join("docs")).unwrap();
         let read = verdicts(&dir, &mut modules).unwrap();
+        let guide = guide_docs(&guides, &read);
         let checks = checks(read, &modules, &guides).unwrap();
         let json: serde_json::Value =
-            serde_json::from_str(&render(&modules, &Output::Json)).unwrap();
+            serde_json::from_str(&render(&modules, &guide, &Output::Json)).unwrap();
         let examples = &json["modules"][0]["examples"];
-        assert_eq!(json["schema"], 5);
+        assert_eq!(json["schema"], 6);
+        // Guide pages carry their fences' verdicts (R1491, #2637 item 3).
+        assert_eq!(
+            json["guides"],
+            serde_json::json!([{
+                "page": "docs/index.md",
+                "title": "Guide",
+                "examples": {
+                    "docs/index.md#fence1": {"verdict": "pass"},
+                    "docs/index.md#fence2": {"verdict": "pass"},
+                },
+            }])
+        );
         assert_eq!(
             examples["m.double#ex1"],
             serde_json::json!({"verdict": "pass"})
@@ -303,7 +344,7 @@ mod tests {
                 .values()
                 .all(|c| c.verdict == docs::Verdict::Unchecked && c.panic.is_none())
         );
-        let view = render(&modules, &Output::Agent(None));
+        let view = render(&modules, &[], &Output::Agent(None));
         assert!(view.contains("    ex one() == 1  # unchecked\n"), "{view}");
         assert!(!dir.join(".yan").exists());
         std::fs::remove_dir_all(&dir).unwrap();
@@ -330,10 +371,11 @@ mod tests {
         );
         assert_eq!(m[1].items[0].doc.as_ref().unwrap().summary, "Adds one.");
         assert_eq!(
-            render(&m, &Output::Coverage),
+            render(&m, &[], &Output::Coverage),
             "geo.pts.g: no doc\n2 of 3 pub items documented\n"
         );
-        let json: serde_json::Value = serde_json::from_str(&render(&m, &Output::Json)).unwrap();
+        let json: serde_json::Value =
+            serde_json::from_str(&render(&m, &[], &Output::Json)).unwrap();
         assert_eq!(json["schema"], docs::SCHEMA);
         assert_eq!(json["modules"][0]["items"][0]["doc"]["summary"], "One.");
         std::fs::remove_dir_all(&dir).unwrap();

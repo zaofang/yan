@@ -812,6 +812,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1488 | under `yan test --ub` a test that uses `rand` runs on the checked interpreter with `rand` bound to its test handler `seeded(0)` (ChaCha8, 7.3), drawing the interpreter's stream for the test; `uses rand as NAME` is E017 there (decision #4063, #2890 item 5) | 18.4 |
 | R1489 | under `yan test --ub` a test that uses `time` or `env` runs on the checked interpreter with it bound to its test handler, `virtual` time at 2000-01-01T00:00Z or `fake_env()` with no arguments or variables in UTC (7.3), as the interpreter binds it for the test; `uses time as NAME` and `uses env as NAME` are E017 there (decision #4066, #2890 item 5) | 18.4 |
 | R1490 | under `yan test --ub` a test that uses `proc` runs on the checked interpreter with `proc` bound to its test handler `fake_proc()` with no outputs (7.3), as the interpreter binds it for the test, so every program it runs fails with `NotFound`; `uses proc as NAME` is E017 there (decision #4071, #2890 item 5) | 18.4 |
+| R1491 | `yan doc --json` from doc index schema 6 has `guides`: the guide pages in `docs/index.md` order, each with its path `docs/<stem>.md`, its title and `examples`, the verdict of each of its fences by test id (`docs/<stem>.md#fenceK`), read from the verdict cache with nothing run and numbered as `yan test` numbers them; `[]` when the package has no guide pages (decision #4074, #2637 item 3) | 18.9 |
 
 <!-- /rows -->
 

@@ -1,0 +1,58 @@
+{
+  "guides": [
+    {
+      "examples": {
+        "docs/index.md#fence1": {
+          "verdict": "unchecked"
+        },
+        "docs/index.md#fence2": {
+          "verdict": "unchecked"
+        }
+      },
+      "page": "docs/index.md",
+      "title": "Guide"
+    },
+    {
+      "examples": {
+        "docs/tour.md#fence1": {
+          "verdict": "pass"
+        }
+      },
+      "page": "docs/tour.md",
+      "title": "Tour"
+    }
+  ],
+  "modules": [
+    {
+      "doc": {
+        "body": "Sums.",
+        "sections": [],
+        "summary": "Sums."
+      },
+      "examples": {},
+      "file": "src/m.yag",
+      "items": [
+        {
+          "contracts": [],
+          "doc": {
+            "body": "Adds.",
+            "sections": [],
+            "summary": "Adds."
+          },
+          "facts": [],
+          "fails": [],
+          "impl": null,
+          "inherited_from": null,
+          "kind": "function",
+          "line": 3,
+          "name": "add",
+          "pub": true,
+          "signature": "pub def add(a: int, b: int) -> int:",
+          "uses": null
+        }
+      ],
+      "module": "m"
+    }
+  ],
+  "schema": 6
+}
