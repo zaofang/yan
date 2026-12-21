@@ -1,0 +1,16 @@
+def describe(c: Command) -> str fail ProcError uses proc:
+    out = proc.run(c)?
+    return f"{out.code}"
+
+def test_missing() uses proc:
+    r = describe(Command("git")) else e -> f"{e.reason}"
+    assert r == "NotFound()"
+
+def test_early() uses proc:
+    xs = [1]
+    if len(xs) == 1:
+        return
+    assert False
+
+def test_alias() uses proc as p:
+    pass

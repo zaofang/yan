@@ -43537,6 +43537,36 @@
    }
   },
   {
+   "path": "cli/test-ub-proc",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R1490",
+    "R1381"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R1490",
+     "R1381"
+    ],
+    "note": "under `yan test --ub` a test that uses `proc` runs with `proc` bound to its test handler `fake_proc()` with no outputs, so a program it runs fails with `NotFound` as on the interpreter, and a test that returns early inside the handler's scope reports no leak; `uses proc as p` is E017 there, and the run fails while the other tests pass",
+    "commands": [
+     [
+      "test",
+      "--ub"
+     ]
+    ],
+    "exit": 1,
+    "milestone": "M2a"
+   }
+  },
+  {
    "path": "cli/test-ub-rand-seeded",
    "kind": "cli",
    "milestone": "M2a",
