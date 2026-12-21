@@ -25,18 +25,19 @@ pub(crate) struct Ran {
 /// The capabilities a test may hold under `--ub`: those whose handler in the test handler set
 /// (7.3) the checked interpreter binds as the interpreter does, or that have no handler. `io`
 /// writes to the test's captured output there too; `fault` is `never` in both; `nondet` and
-/// `shield` are markers; `rand`, `time` and `env` are bound to their test handlers around
+/// `shield` are markers; `rand`, `time`, `env` and `proc` are bound to their test handlers around
 /// the test's body ([`TEST_HANDLERS`]). Every other capability (`fs`, `log`, `net` and the rest)
 /// is bound to a test handler that the checked interpreter does not have, so a test using one is
 /// refused rather than run against the live handler (law 13).
-const UB_CAPS: [&str; 7] = ["io", "fault", "nondet", "shield", "rand", "time", "env"];
+const UB_CAPS: [&str; 8] = [
+    "io", "fault", "nondet", "shield", "rand", "time", "env", "proc",
+];
 
 /// The test handlers of 7.3, as the interpreter binds them for a test: the Core statements that
 /// build each into `_yan_<cap>_h`. `rand = seeded(0)` (ChaCha8), `time = virtual` at
-/// 2000-01-01T00:00Z, and `env = fake_env()` with no arguments or variables in UTC (R1488,
-/// R1489). `proc = fake_proc()` is left out: a `ret` inside its `with` drops a `Map[Str, Output]`,
-/// which the checked machine does not lower (E017).
-const TEST_HANDLERS: [(&str, &str); 3] = [
+/// 2000-01-01T00:00Z, `env = fake_env()` with no arguments or variables in UTC, and
+/// `proc = fake_proc()` with no outputs (R1488, R1489, R1490).
+const TEST_HANDLERS: [(&str, &str); 4] = [
     (
         "rand",
         "let _yan_rand_h: Rand = std.test.seeded(let 0, let ChaCha8, let 0)",
@@ -52,6 +53,11 @@ const TEST_HANDLERS: [(&str, &str); 3] = [
          var _yan_env_v: Map[Str, Str] = std.dict.new[Str, Str]()\n    \
          let _yan_env_z: TimeZone = std.time.zone.utc()\n    \
          let _yan_env_h: Env = std.test.fake_env(let _yan_env_a, let _yan_env_v, let _yan_env_z)",
+    ),
+    (
+        "proc",
+        "var _yan_proc_o: Map[Str, Output] = std.dict.new[Str, Output]()\n    \
+         let _yan_proc_h: Proc = std.test.fake_proc(let _yan_proc_o)",
     ),
 ];
 
@@ -173,7 +179,7 @@ fn entry_module(m: &y::Module, fname: &str) -> Result<y::Module, Refused> {
     }) {
         return Err(Refused::Unsupported(format!(
             "`uses {cap}` in a test under `--ub` (its test handler, 7.3, is not the checked \
-             interpreter's; a test there uses only `io`, `fault`, `nondet`, `shield`, `rand`, `time` and `env`)"
+             interpreter's; a test there uses only `io`, `fault`, `nondet`, `shield`, `rand`, `time`, `env` and `proc`)"
         )));
     }
     for (cap, setup) in TEST_HANDLERS {

@@ -1,0 +1,2 @@
+E017 src/lib.yag:15:1 lib.test_alias: `def` `uses proc as p` in a test under `--ub` (the test handler binds `proc` by its own name): not supported by this toolchain yet
+2 of 2 tests passed
