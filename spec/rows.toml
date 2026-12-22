@@ -4034,6 +4034,11 @@ topic = "`yan doc --json` from doc index schema 6 has `guides`: the guide pages 
 sections = "18.9"
 
 [[entry]]
+rows = "R1492"
+topic = "a failed `assert` of a comparison shows a numeric side by value and any other side by its Yan Core type name on every backend; in a local debug run (the toolchain's own `yan run` at level `check`, `yan test`, `yan debug`, `yan replay`, `yan profile`; never a `yan build` executable or stage 0) a `Str`, `char` or `StrView` side shows as a quoted excerpt with controls, U+2028, U+2029 and bidirectional controls escaped, cut at 64 escaped chars and followed by `... (N chars)` (#4078, decision #4083)"
+sections = "8.3"
+
+[[entry]]
 rows = "R1493"
 topic = "the in-memory file system of the test handler set (7.3) is `fake_fs({})`: a test's `fs` that no `with` rebinds holds no file, so a read or listing through it, or through `fs.sub` or `fs.only` of it, fails `FsError` as on an empty `fake_fs` (`not found` for a path the grant admits), on the interpreter and under `yan test --ub` alike (decision #4086, #2890 item 5)"
 sections = "7.3, 18.4"

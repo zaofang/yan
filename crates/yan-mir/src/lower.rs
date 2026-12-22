@@ -635,8 +635,8 @@ struct Fn<'a, 'm> {
     locals: Vec<Ty>,
     names: HashMap<String, Var>,
     /// The sides of each comparison result bound by `let`, for `assert` panics (R796), and the
-    /// type the call names (`std.cmp.ne[T]`), which resolves two bare variants.
-    cmps: HashMap<String, ([y::Atom; 2], Option<Shape>)>,
+    /// type the call names (`std.cmp.ne[T]`), the type of both sides (`lower::assert`).
+    cmps: HashMap<String, ([y::Atom; 2], Option<&'m y::Type>)>,
     /// Temps bound by a projection (`&place` arguments): they alias the place, so storing one
     /// back must not drop the place's old value.
     projected: HashMap<String, y::Place>,

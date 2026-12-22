@@ -661,6 +661,21 @@ pub enum Literal {
     Unit,
 }
 
+impl Literal {
+    /// The type a literal has where nothing else gives it one, as `type_text` prints it: an
+    /// integer is `i64` and a float `f64`.
+    pub fn type_text(&self) -> &'static str {
+        match self {
+            Literal::Int(_) => "i64",
+            Literal::Float(_) => "f64",
+            Literal::Str(_) => "Str",
+            Literal::Char(_) => "char",
+            Literal::Bool(_) => "bool",
+            Literal::Unit => "Unit",
+        }
+    }
+}
+
 /// An integer literal's text as its sign and magnitude: an optional `-`, then decimal, `0x`,
 /// `0o` or `0b` digits with underscores; `None` when the magnitude does not fit 128 bits.
 pub fn int_parts(s: &str) -> Option<(bool, u128)> {

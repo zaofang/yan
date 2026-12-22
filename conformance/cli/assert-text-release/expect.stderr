@@ -1,0 +1,3 @@
+panic(assert): line 2: left is Str, right is Str
+  at check m.yag:2:5
+  at main m.yag:8:5

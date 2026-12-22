@@ -1770,11 +1770,15 @@ impl Machine<'_> {
                 return Err(Stop::panic_with("bounds", m));
             }
             RtFn::AssertText => {
+                use yan_rt::panic_text::Side;
                 let sides = match (a[1].addr(), a[2].addr()) {
                     (0, _) | (_, 0) => None,
                     (l, r) => Some((self.str_of(l)?, self.str_of(r)?)),
                 };
-                let sides = sides.as_ref().map(|(l, r)| (l.as_str(), r.as_str()));
+                let codes = a[3].int() as i64;
+                let sides = sides
+                    .as_ref()
+                    .map(|(l, r)| [Side::decode(codes & 0xff, l), Side::decode(codes >> 8, r)]);
                 let m = yan_rt::panic_text::assert(a[0].int(), sides);
                 Val::I(i128::from(self.new_str(&m)))
             }
