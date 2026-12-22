@@ -17129,7 +17129,7 @@
    "expect": [],
    "stdout": "1.5\n",
    "exit": 101,
-   "panic": "conversion: could not convert string to float: \"z\\t\""
+   "panic": "conversion: could not convert string to float: 'z\\t'"
   },
   {
    "path": "yag/run/std/fs_derived_handlers.yag",
