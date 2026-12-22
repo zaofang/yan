@@ -1,0 +1,6 @@
+spec = "8.3, 14.4"
+rows = ["R1495"]
+note = "outside a local debug run, here `yan run --level release`, a failed `float(s)` shows the type name `Str` in place of `s` (#4085)"
+commands = [["run", "--level", "release", "m.yag"]]
+exit = 101
+milestone = "M2b"

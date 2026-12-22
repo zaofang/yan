@@ -2149,9 +2149,9 @@ fn run_exit(
 /// The module the interpreter runs for `module`: its instances made and its drops elaborated.
 /// It runs monomorphized where erased types would change a result: impls of generic types,
 /// a generic sum at a float or a sized integer (#2925, #2939), a cluster group opened at a
-/// type parameter, whose element type identity is the instance (R1450), and an `assert` of a
+/// type parameter, whose element type identity is the instance (R1450), an `assert` of a
 /// comparison at a type parameter, whose message shows each side as its instance type says
-/// (R1492).
+/// (R1492), and a dict indexed at a type parameter, whose missing key is shown the same way.
 pub(crate) fn interp_module(
     name: &str,
     module: &yan_core::ast::Module,
@@ -2160,6 +2160,7 @@ pub(crate) fn interp_module(
         || yan_opt::has_typed_generic_sums(module)
         || yan_opt::has_generic_groups(module)
         || yan_opt::has_generic_asserts(module)
+        || yan_opt::has_generic_key_index(module)
     {
         yan_opt::monomorphize(name, module).and_then(|m| yan_opt::elaborate_drops(&m))
     } else {

@@ -12,8 +12,7 @@ use yan_std::registry::{Id, id::*};
 use super::bind::{Bind, bad_args};
 use super::native::opt;
 use super::order::cmp;
-use super::prelude::show;
-use super::{Value, panic, panic_fields};
+use super::{Value, panic};
 use Value::*;
 
 fn take(v: &mut Value) -> Value {
@@ -206,9 +205,9 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         }
     }),
     f!(STD_COLLECTIONS_SORTED_DICT_INDEX, |a| {
-        [SortedMap(m), k] => match find_key(m, k) {
+        [SortedMap(m), k, Str(ty)] => match find_key(m, k) {
             Ok(i) => m[i].1.clone(),
-            Err(_) => return panic_fields("bounds", yan_rt::panic_text::missing_key(&show(k, true), true), crate::missing_key(k)),
+            Err(_) => return crate::missing_key_panic(k, ty, true),
         },
     }),
     f!(STD_COLLECTIONS_SORTED_DICT_GET, |a| {

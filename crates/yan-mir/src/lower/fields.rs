@@ -36,4 +36,35 @@ impl<'a, 'm> Fn<'a, 'm> {
             _ => None,
         }
     }
+
+    /// The key type of a dict or sorted-dict call (`std.dict.index[Str, i64]`), as Yan Core
+    /// prints it: a missing-key panic shows the key as its static type says (R884, R1495).
+    pub(super) fn key_type(c: &y::Call) -> R<String> {
+        match c.targs.first() {
+            Some(y::TArg::Type(t)) => Ok(yan_core::type_text(t)),
+            _ => unsupported(format!(
+                "call of `{}` without its key type",
+                c.path.join(".")
+            )),
+        }
+    }
+
+    /// The operands of a missing-key panic for key `key` of shape `k` and static type `ty`
+    /// (`MapMissing`, `SortedMissing`): the string the runtime shows and the side code of
+    /// `yan_rt::panic_text::Side::code`, as an `assert` side of that type is shown: a number's
+    /// `repr`, text's content, or the type name. Emitted on the panic path only.
+    pub(super) fn missing_key_operands(
+        &mut self,
+        key: &[Operand],
+        k: &Shape,
+        ty: &str,
+    ) -> R<[Operand; 2]> {
+        use yan_rt::panic_text::{Side, SideKind, side_kind};
+        let kind = side_kind(ty);
+        let shown = match kind {
+            SideKind::Type => self.lit(ty),
+            _ => self.show(key, k, kind == SideKind::Value)?,
+        };
+        Ok([shown, Operand::Int(Side::code(kind).into())])
+    }
 }

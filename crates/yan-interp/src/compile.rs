@@ -2557,6 +2557,19 @@ impl<'g, 'm> FnC<'g, 'm> {
             let k = self.konst(Value::Str(t.as_str().into()));
             args.push(ArgC::Val(k));
         }
+        // A missing key shows as its static type says (R884, R1495), which a value does not
+        // carry: the binding takes the key type as Yan Core prints it.
+        if matches!(
+            name.as_str(),
+            "std.dict.index" | "std.collections.sorted_dict.index"
+        ) {
+            let Some(TArg::Type(t)) = c.targs.first() else {
+                self.unsupported(format!("call of `{name}` without its key type"));
+                return None;
+            };
+            let k = self.konst(Value::Str(yan_core::type_text(t).into()));
+            args.push(ArgC::Val(k));
+        }
         // A float sum takes its zero, `+0.0` (R1406), which an empty input cannot show: an
         // `f32` one (#2918), and an `f64` one in a monomorphized instance (#2925); so does a
         // `bigint` one (#3566).

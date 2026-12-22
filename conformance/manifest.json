@@ -17129,7 +17129,7 @@
    "expect": [],
    "stdout": "1.5\n",
    "exit": 101,
-   "panic": "conversion: could not convert string to float: \"z\\t\""
+   "panic": "conversion: could not convert string to float: 'z\\t'"
   },
   {
    "path": "yag/run/std/fs_derived_handlers.yag",
@@ -38932,6 +38932,66 @@
    }
   },
   {
+   "path": "cli/conversion-text-excerpt",
+   "kind": "cli",
+   "milestone": "M2b",
+   "spec": [
+    "8.3",
+    "14.4"
+   ],
+   "rows": [
+    "R1495"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "8.3, 14.4",
+    "rows": [
+     "R1495"
+    ],
+    "note": "a failed `float(s)` in a local debug run shows `s` as an `assert` text side does: an escaped excerpt cut before 64 escaped chars and followed by its length (#4085)",
+    "commands": [
+     [
+      "run",
+      "m.yag"
+     ]
+    ],
+    "exit": 101,
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "cli/conversion-text-release",
+   "kind": "cli",
+   "milestone": "M2b",
+   "spec": [
+    "8.3",
+    "14.4"
+   ],
+   "rows": [
+    "R1495"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "8.3, 14.4",
+    "rows": [
+     "R1495"
+    ],
+    "note": "outside a local debug run, here `yan run --level release`, a failed `float(s)` shows the type name `Str` in place of `s` (#4085)",
+    "commands": [
+     [
+      "run",
+      "--level",
+      "release",
+      "m.yag"
+     ]
+    ],
+    "exit": 101,
+    "milestone": "M2b"
+   }
+  },
+  {
    "path": "cli/debug-at",
    "kind": "cli",
    "milestone": "M1",
@@ -40457,6 +40517,64 @@
     ],
     "exit": 1,
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/missing-key-text-excerpt",
+   "kind": "cli",
+   "milestone": "M2b",
+   "spec": [
+    "8.3"
+   ],
+   "rows": [
+    "R1495"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "8.3",
+    "rows": [
+     "R1495"
+    ],
+    "note": "a missing dict key in a local debug run shows as an `assert` text side does: an excerpt quoted as `repr` quotes text, bidirectional controls and tabs escaped, cut before 64 escaped chars and followed by its length (#4085)",
+    "commands": [
+     [
+      "run",
+      "m.yag"
+     ]
+    ],
+    "exit": 101,
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "cli/missing-key-text-release",
+   "kind": "cli",
+   "milestone": "M2b",
+   "spec": [
+    "8.3"
+   ],
+   "rows": [
+    "R1495"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "8.3",
+    "rows": [
+     "R1495"
+    ],
+    "note": "outside a local debug run, here `yan run --level release`, a missing dict key of type `Str` shows its type name only (#4085)",
+    "commands": [
+     [
+      "run",
+      "--level",
+      "release",
+      "m.yag"
+     ]
+    ],
+    "exit": 101,
+    "milestone": "M2b"
    }
   },
   {

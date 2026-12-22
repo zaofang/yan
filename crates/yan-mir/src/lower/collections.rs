@@ -806,18 +806,20 @@ impl<'a, 'm> Fn<'a, 'm> {
                 set(self, vec![r]);
             }
             (id::STD_DICT_INDEX, [(_, key)]) => {
+                let ty = Self::key_type(c)?;
                 let key = self.atom(key, &k)?;
                 let buf = self.key_buf(key.clone());
                 let p = self.rt(RtFn::MapFind, Ty::Ptr, vec![m.clone(), buf.clone()]);
                 let none = self.scalar_op(ScalarOp::Eq, I64, vec![p.clone(), Operand::Int(0)]);
                 let (missing, present) = self.branch(none);
                 self.cur = missing;
-                // The runtime panics with the key's `repr` (R884); the term is not reached.
-                let shown = self.show(&key, &k, true)?;
+                // The runtime panics showing the key as its static type says (R884); the term is
+                // not reached.
+                let [shown, code] = self.missing_key_operands(&key, &k, &ty)?;
                 self.emit(Inst::Rt {
                     dst: None,
                     f: RtFn::MapMissing,
-                    args: vec![m, buf.clone(), shown],
+                    args: vec![m, buf.clone(), shown, code],
                 });
                 self.finish(Term::Panic("bounds"));
                 self.cur = present;

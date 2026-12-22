@@ -727,12 +727,13 @@ pub enum RtFn {
     MapNew,
     /// `(Map, Ptr key) -> Ptr` to the entry's value slots, or null.
     MapFind,
-    /// `(Map, Ptr key, Str shown)`: indexing with a key the map does not hold; panics `bounds`
-    /// with the text of `yan_rt::panic_text::missing_key`, `shown` the key's `repr`, and does not
-    /// return (R884).
+    /// `(Map, Ptr key, Str shown, i64 code)`: indexing with a key the map does not hold; panics
+    /// `bounds` with the text of `yan_rt::panic_text::missing_key`, the key shown as the side
+    /// `code` names (`yan_rt::panic_text::Side::code`) with `shown` a number's `repr`, a type name
+    /// or text's content, and does not return (R884).
     MapMissing,
-    /// `(Str shown)`: indexing a sorted dict with a key it does not hold; panics `bounds` as
-    /// `MapMissing` does, and does not return.
+    /// `(Str shown, i64 code)`: indexing a sorted dict with a key it does not hold; panics
+    /// `bounds` as `MapMissing` does, and does not return.
     SortedMissing,
     /// `(i64 line, Str left, Str right, i64 codes) -> Str`: the message of an `assert` panic,
     /// `yan_rt::panic_text::assert`, with the sides as `codes` names them

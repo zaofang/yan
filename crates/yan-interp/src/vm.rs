@@ -1010,8 +1010,7 @@ impl<'o> Vm<'o> {
             fields.push(("item".to_owned(), Operand::Hash(h)));
         }
         for (n, r) in &c.vars {
-            let o = Operand::of(&self.stack[base + *r as usize]);
-            if !matches!(o, Operand::Type(_)) {
+            if let Some(o) = Operand::of(&self.stack[base + *r as usize]) {
                 fields.push((n.clone(), o));
             }
         }
@@ -1513,13 +1512,17 @@ impl<'o> Vm<'o> {
                             _ => None,
                         };
                         let msg = yan_rt::panic_text::assert(a.line, sides);
+                        // A side that is no number is left out, as native code leaves it out
+                        // (R796).
                         if let [(l, ..), (r, ..)] = a.sides[..] {
-                            fields.push(("left", Operand::of(self.val(code, base, l))));
-                            fields.push(("right", Operand::of(self.val(code, base, r))));
+                            for (name, o) in [("left", l), ("right", r)] {
+                                if let Some(o) = Operand::of(self.val(code, base, o)) {
+                                    fields.push((name, o));
+                                }
+                            }
                         }
                         for (n, r) in &a.vars {
-                            let o = Operand::of(&self.stack[base + *r as usize]);
-                            if !matches!(o, Operand::Type(_)) {
+                            if let Some(o) = Operand::of(&self.stack[base + *r as usize]) {
                                 fields.push((n.as_str(), o));
                             }
                         }

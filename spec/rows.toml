@@ -4049,6 +4049,11 @@ topic = "under `yan test --ub` a test that uses `fs` or `log` runs on the checke
 sections = "18.4"
 
 [[entry]]
+rows = "R1495"
+topic = "a `bounds` panic for a dict or sorted-dict key that is not held and a `conversion` panic of `int(s)` or `float(s)` show their operand as R1492 shows an `assert` side of its static type, on every backend: a numeric key by value, any other key by its Yan Core type name, `s` as `Str`; in a local debug run a `Str`, `char` or `StrView` operand shows as the R1492 excerpt; the missing-key payload stays R884's (#4085, decision #4089)"
+sections = "8.3, 14.4"
+
+[[entry]]
 rows = "R1496"
 topic = "under `yan test --ub` a property test (R301) runs its cases on the checked interpreter, each one run of the test whose value arguments its derived generators draw first from the case's choice sequence, under the test's seed (R1486): cases, discards, `target` steering and shrinking are those of the plain run, from the same generator seed and saved examples, which the run reads and does not change; a UB fails its case keyed by its 6.7 item, so shrinking keeps the item, and the test fails as `ub(N): message` with the shrunk arguments as its counterexample; a parameter type whose generator the checked interpreter cannot run is an E017 at the test (decision #4092, #2890 item 4)"
 sections = "18.4"
