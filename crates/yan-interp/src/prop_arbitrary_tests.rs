@@ -119,11 +119,7 @@ fn outcome(r: crate::R<Option<super::Drawn>>, run: &super::Gen) -> String {
         Err(Stop::Limit(l)) => format!("limit {l}"),
         Err(e) => format!("stop {e:?}"),
     };
-    format!(
-        "{what} bounds {:?} steps {}",
-        run.bounds.clone().unwrap_or_default(),
-        run.limits.steps
-    )
+    format!("{what} bounds {:?} steps {}", run.bounds, run.limits.steps)
 }
 
 /// The inputs drawn for each type: random streams, then prefixes made from them.

@@ -361,6 +361,11 @@ pub trait Engine {
         args: Option<&mut Vec<String>>,
         out: &mut Vec<u8>,
     ) -> Ran;
+
+    /// The bound of each choice the last case drew, in draw order (choice `i` was in
+    /// `[0, bounds[i]]`), from the last drawing that finished, overrun or not; taken. The
+    /// engine keeps them until its next drawing finishes, so a case's body holds only its own.
+    fn take_bounds(&mut self) -> Vec<u64>;
 }
 
 impl<E: Engine + ?Sized> Engine for &mut E {
@@ -373,6 +378,10 @@ impl<E: Engine + ?Sized> Engine for &mut E {
     ) -> Ran {
         (**self).run(prefix, rng, args, out)
     }
+
+    fn take_bounds(&mut self) -> Vec<u64> {
+        (**self).take_bounds()
+    }
 }
 
 /// One case as an [`Engine`] ran it.
@@ -380,8 +389,6 @@ pub struct Ran {
     pub end: End,
     /// The choices the case drew; empty unless the test ran.
     pub drawn: Vec<u64>,
-    /// The bound of each choice drawn, once the drawing finished, overrun or not.
-    pub bounds: Option<Vec<u64>>,
     /// The case's highest `target` score, if it called `target`.
     pub score: Option<f64>,
     /// The fault points that fired (RFC 0070).
@@ -404,11 +411,10 @@ pub enum End {
 
 impl Ran {
     /// A case whose drawing stopped or overran.
-    fn unrun(end: End, bounds: Option<Vec<u64>>) -> Ran {
+    fn unrun(end: End) -> Ran {
         Ran {
             end,
             drawn: Vec::new(),
-            bounds,
             score: None,
             fired: Vec::new(),
         }
@@ -421,9 +427,6 @@ pub(crate) struct Runner<E> {
     exhausted: Option<&'static str>,
     /// The `target` score of the last case run, if it called `target`.
     score: Option<f64>,
-    /// The bound of each choice the last case drew, in draw order: choice `i` was in
-    /// `[0, bounds[i]]`.
-    pub(crate) bounds: Vec<u64>,
 }
 
 /// The interpreter as an [`Engine`]: the test's program, and the generators run apart from it.
@@ -440,8 +443,9 @@ pub(crate) struct Gen<'m, 's> {
     pub(crate) limits: Limits,
     heap_base: usize,
     pub(crate) spent: &'s mut u64,
-    /// The bound of each choice the last drawing drew, once it finished.
-    pub(crate) bounds: Option<Vec<u64>>,
+    /// The bound of each choice the last drawing drew, from the last one that finished; the
+    /// next one replaces them as it finishes, before the test runs.
+    pub(crate) bounds: Vec<u64>,
     /// The derived generators of the test's value parameters, or why there are none.
     arb: Result<Rc<Arb>, String>,
 }
@@ -558,7 +562,7 @@ impl<'m, 's> Gen<'m, 's> {
             limits,
             heap_base: yan_rt::heap::live(),
             spent,
-            bounds: None,
+            bounds: Vec::new(),
             arb,
         }
     }
@@ -570,8 +574,12 @@ impl<E: Engine> Runner<E> {
             engine,
             exhausted: None,
             score: None,
-            bounds: Vec::new(),
         }
+    }
+
+    /// [`Engine::take_bounds`].
+    pub(crate) fn take_bounds(&mut self) -> Vec<u64> {
+        self.engine.take_bounds()
     }
 
     fn run(
@@ -763,9 +771,6 @@ impl<E: Engine> Runner<E> {
             return (Outcome::Limit(l), Vec::new());
         }
         let ran = self.engine.run(prefix, rng, None, &mut Vec::new());
-        if let Some(b) = ran.bounds {
-            self.bounds = b;
-        }
         let o = match ran.end {
             End::Overrun => return (Outcome::Discard, Vec::new()),
             End::Drawing(Stop::Limit(l)) => {
@@ -810,11 +815,10 @@ impl Engine for Interp<'_, '_> {
         let r = self
             .draws
             .generate(prefix, rng, args.unwrap_or(&mut scratch));
-        let bounds = self.draws.bounds.take();
         let (vals, drawn) = match r {
             Ok(Some(v)) => v,
-            Ok(None) => return Ran::unrun(End::Overrun, bounds),
-            Err(e) => return Ran::unrun(End::Drawing(e), bounds),
+            Ok(None) => return Ran::unrun(End::Overrun),
+            Err(e) => return Ran::unrun(End::Drawing(e)),
         };
         fault::begin(self.sim);
         let r = self.call(vals, out);
@@ -827,10 +831,13 @@ impl Engine for Interp<'_, '_> {
                 End::Returned(r)
             },
             drawn,
-            bounds,
             score,
             fired,
         }
+    }
+
+    fn take_bounds(&mut self) -> Vec<u64> {
+        std::mem::take(&mut self.draws.bounds)
     }
 }
 
@@ -958,7 +965,7 @@ impl Gen<'_, '_> {
         *self.spent += meter.steps;
         self.limits.steps = meter.limits.steps;
         r?;
-        self.bounds = Some(d.src.bounds);
+        self.bounds = d.src.bounds;
         self.check_generation_heap()?;
         Ok((!d.src.overrun).then_some((vals, d.src.drawn)))
     }

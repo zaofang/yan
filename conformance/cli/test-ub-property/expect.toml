@@ -1,6 +1,6 @@
 spec = "18.4"
 rows = ["R1495", "R301"]
-note = "under `yan test --ub` a property test runs its cases on the checked interpreter, its arguments drawn by the derived generators from each case's choices: cases with `assume` discards and `target` steering pass there as in a plain run"
+note = "under `yan test --ub` a property test runs its cases on the checked interpreter, its arguments drawn by the derived generators from each case's choices: cases with `assume` discards, `target` steering and a `pre` that reads a drawn argument, checked after the draws, pass there as in a plain run"
 commands = [["test", "--ub"]]
 exit = 0
 milestone = "M2a"

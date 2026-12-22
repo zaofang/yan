@@ -345,7 +345,7 @@ pub fn fuzz_prop(
                 Outcome::Fail(kind) => return Some(runner.minimize(out, &kind, drawn, ran)),
                 Outcome::Unsupported(what) => return Some(Prop::unsupported(what, ran)),
                 Outcome::Pass | Outcome::Discard if new => {
-                    fuzz.add(drawn, std::mem::take(&mut runner.bounds), pairs);
+                    fuzz.add(drawn, runner.take_bounds(), pairs);
                 }
                 Outcome::Pass | Outcome::Discard => {}
             }

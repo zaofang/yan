@@ -9,3 +9,7 @@ def test_steered(n: int, d: deque[int]):
     if n >= 0:
         target(float(n))
     assert len(d) <= 32
+
+def test_pre(n: int, xs: list[int]):
+    pre len(xs) <= 32
+    assert n - n == 0

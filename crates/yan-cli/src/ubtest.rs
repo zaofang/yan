@@ -5,8 +5,8 @@
 //! The machine's entry is the module's `main` (22.4), so a test becomes the entry by taking that
 //! name in a copy of its module, with the module's own `main`, if any, left out.
 //!
-//! A property test (R301) becomes an entry whose body first draws each value argument with its
-//! derived generator (`yan_core::arbitrary`), lowered once with `prop_choice`, `target` and
+//! A property test (R301) keeps its name, and a generated `main` draws each value argument with
+//! its derived generator (`yan_core::arbitrary`) and calls it, lowered once with `prop_choice`, `target` and
 //! `assume` bound to the case (`yan_mir::lower_property_case`). Each case is one run of that
 //! program, its choices read from the case's [`yan_interp::Drawing`]; the case, target and shrink
 //! loops are the interpreter's own ([`yan_interp::run_prop`]), over the machine (#4092).
@@ -173,6 +173,7 @@ pub(crate) fn run(
                         fname,
                         leaks: Vec::new(),
                         fault: None,
+                        bounds: Vec::new(),
                     };
                     let mut out = Vec::new();
                     let p = yan_interp::run_prop(&mut engine, &mut out, c.seed, c.budget, c.replay);
@@ -294,6 +295,8 @@ struct Engine<'a> {
     leaks: Vec<yan_machine::Leak>,
     /// A machine fault in a case: a tool failure, never a verdict.
     fault: Option<String>,
+    /// The bound of each choice the last case drew.
+    bounds: Vec<u64>,
 }
 
 /// The host of one case: its drawing and highest `target` score.
@@ -349,11 +352,11 @@ impl yan_interp::Engine for Engine<'_> {
         let overrun = host.drawing.overrun();
         let score = host.score;
         let (drawn, bounds) = host.drawing.finish();
+        self.bounds = bounds;
         if overrun {
             return yan_interp::Ran {
                 end: End::Overrun,
                 drawn: Vec::new(),
-                bounds: Some(bounds),
                 score: None,
                 fired: Vec::new(),
             };
@@ -390,10 +393,13 @@ impl yan_interp::Engine for Engine<'_> {
         yan_interp::Ran {
             end,
             drawn,
-            bounds: Some(bounds),
             score,
             fired: Vec::new(),
         }
+    }
+
+    fn take_bounds(&mut self) -> Vec<u64> {
+        std::mem::take(&mut self.bounds)
     }
 }
 
@@ -410,8 +416,9 @@ fn test_def<'m>(m: &'m y::Module, fname: &str) -> Result<&'m y::FnDef, Refused> 
 }
 
 /// A copy of `m` whose `main` is test function `fname`, or why that test cannot run under
-/// `--ub`: it uses a capability outside [`UB_CAPS`]. A property test's `main` draws its value
-/// arguments first, each with its generator in `arb`, which joins the module.
+/// `--ub`: it uses a capability outside [`UB_CAPS`]. A property test keeps its name and a new
+/// `main` draws its value arguments, each with its generator in `arb`, which joins the module,
+/// and calls it.
 fn entry_module(
     m: &y::Module,
     fname: &str,
@@ -428,7 +435,6 @@ fn entry_module(
             _ => None,
         })
         .ok_or_else(|| Refused::Fault(format!("no function `{fname}` to test")))?;
-    let draws = arguments(def, arb)?;
     if let Some(cap) = def.params.iter().find_map(|p| match p {
         y::Param::Cap { ty, .. }
             if !matches!(ty.path.as_slice(), [cap] if UB_CAPS.iter().any(|name| yan_core::facts::capability_type(name) == *cap)) =>
@@ -482,33 +488,30 @@ fn entry_module(
         }
         def.body = Some(y::Block { stmts });
     }
-    if !draws.is_empty() {
-        let body = def.body.as_mut().expect("a test has a body");
-        body.stmts.splice(0..0, draws);
-    }
-    def.path = vec!["main".to_owned()];
-    if let Some(a) = arb {
-        // The generators' names start with a prefix no item of `m` starts with.
-        m.items.extend(
-            a.module
-                .items
-                .iter()
-                .filter(|it| matches!(it.kind, ItemKind::Fn(_)))
-                .cloned(),
-        );
-    }
+    let Some(a) = arb else {
+        def.path = vec!["main".to_owned()];
+        return Ok(m);
+    };
+    // The test keeps its name, parameters and contracts, so its `requires` is checked after the
+    // draws as in a plain run; `main` draws the arguments and calls it.
+    let main = property_main(def, a)?;
+    m.items.push(main);
+    // The generators' names start with a prefix no item of `m` starts with.
+    m.items.extend(
+        a.module
+            .items
+            .iter()
+            .filter(|it| matches!(it.kind, ItemKind::Fn(_)))
+            .cloned(),
+    );
     Ok(m)
 }
 
-/// The statements that draw the value arguments of test `def` with their generators in `arb`,
-/// in order, each binding its parameter's name, which leave `def`'s parameters; none for a test
-/// with no value parameter.
-fn arguments(
-    def: &mut y::FnDef,
-    arb: Option<&yan_core::arbitrary::Arbitrary>,
-) -> Result<Vec<y::Stmt>, Refused> {
+/// The entry of property test `def`: `main` draws each value argument with its generator in
+/// `arb`, in order, then calls the test with them and returns, or fails, as it does.
+fn property_main(def: &y::FnDef, arb: &yan_core::arbitrary::Arbitrary) -> Result<y::Item, Refused> {
     let mut lines = String::new();
-    let mut k = 0;
+    let mut args = Vec::new();
     for p in &def.params {
         let y::Param::Value {
             comptime,
@@ -519,7 +522,7 @@ fn arguments(
         else {
             continue;
         };
-        let Some(f) = arb.and_then(|a| a.params.get(k)) else {
+        let Some(f) = arb.params.get(args.len()) else {
             return Err(Refused::Fault(format!(
                 "no generator for the parameter `{name}` of a property test"
             )));
@@ -529,32 +532,34 @@ fn arguments(
                 "the `comptime` parameter `{name}` of a property test under `--ub`"
             )));
         }
-        let binding = match conv {
-            y::Conv::Let => "let",
-            y::Conv::Inout | y::Conv::Sink => "var",
+        let (binding, pass) = match conv {
+            y::Conv::Let => ("let", "let"),
+            y::Conv::Inout => ("var", "inout"),
+            y::Conv::Sink => ("var", "sink"),
         };
         lines.push_str(&format!(
             "    {binding} {name}: {} = {f}(let 0)\n",
             yan_core::type_text(ty)
         ));
-        k += 1;
+        args.push(format!("{pass} {name}"));
     }
-    if k == 0 {
-        return Ok(Vec::new());
+    let ret = yan_core::type_text(&def.ret);
+    let (fail, propagate) = match &def.fail {
+        Some(e) => (format!(" fail {}", yan_core::type_text(e)), "?"),
+        None => (String::new(), ""),
+    };
+    let src = format!(
+        "module ub_entry\n\nfn main() -> {ret}{fail} {{\n{lines}    \
+         let _yan_ret: {ret} = {}({}){propagate}\n    ret _yan_ret\n}}\n",
+        def.path.join("."),
+        args.join(", ")
+    );
+    match yan_core::parse("ub_entry", &src) {
+        (Some(w), _) if w.items.len() == 1 => Ok(w.items.into_iter().next().expect("one item")),
+        _ => Err(Refused::Fault(format!(
+            "the entry of a property test does not parse: {src}"
+        ))),
     }
-    def.params.retain(|p| matches!(p, y::Param::Cap { .. }));
-    let src = format!("module ub_arguments\n\nfn w() -> Unit {{\n{lines}    ret ()\n}}\n");
-    let (Some(w), _) = yan_core::parse("ub_arguments", &src) else {
-        return Err(Refused::Fault(format!(
-            "the argument drawing of a property test does not parse: {src}"
-        )));
-    };
-    let mut stmts = match w.items.into_iter().next().map(|it| it.kind) {
-        Some(ItemKind::Fn(w)) => w.body.expect("a body").into_stmts(),
-        _ => unreachable!("the wrapper is one function"),
-    };
-    stmts.pop();
-    Ok(stmts)
 }
 
 #[cfg(test)]
@@ -680,7 +685,8 @@ mod tests {
                    target(float(n))\n    assert n < 99990 or n >= 100000\n\n\
                    def test_flat(n: int):\n    target(1.0)\n\n\
                    def test_inf(n: int):\n    target(float(\"inf\"))\n\n\
-                   def test_d(d: deque[int], t: tuple[int, bool]):\n    assert len(d) < 3\n";
+                   def test_d(d: deque[int], t: tuple[int, bool]):\n    assert len(d) < 3\n\n\
+                   def test_pre(n: int):\n    pre n >= 0\n    assert n - n == 0\n";
         let dir = package("prop", &[("m.yag", src)]);
         let ub = run_ub(&dir, None, false, None).unwrap();
         // A `--ub` run reads the saved examples and writes none.
@@ -694,7 +700,14 @@ mod tests {
                 .collect()
         };
         assert_eq!(seen(&ub), seen(&plain));
-        assert_eq!(ub.tests.len(), 8);
+        assert_eq!(ub.tests.len(), 9);
+        // The test keeps its contracts: its `pre` reads the drawn argument after the draws.
+        let t = ub.tests.iter().find(|t| t.id == "m.test_pre").unwrap();
+        assert_eq!(
+            t.verdict,
+            Verdict::Fail("panic(contract): precondition failed".into())
+        );
+        assert_eq!(t.counterexample.as_deref(), Some("n = -1"));
         let t = ub.tests.iter().find(|t| t.id == "m.test_climb").unwrap();
         assert_eq!(t.counterexample.as_deref(), Some("n = 99990"));
         assert_eq!(
