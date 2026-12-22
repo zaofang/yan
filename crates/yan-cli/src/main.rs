@@ -534,7 +534,8 @@ enum Command {
         #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
         cases: Option<u32>,
         /// Fuzz property test NAME (an id or prefix, as `--only` takes), or `all` of them, on the
-        /// interpreter with edge coverage (R303); a failure is shrunk and written to `.yan/found/`.
+        /// interpreter with edge coverage, or with `--ub` on the checked interpreter (R303); a
+        /// failure is shrunk and written to `.yan/found/`.
         #[arg(long, value_name = "NAME", conflicts_with_all = ["only", "sim", "cases", "gate"])]
         fuzz: Option<String>,
         /// With `--fuzz`, how long to fuzz in all: `30s`, `5m`, `1h` (default 10,000 cases per test).
@@ -994,20 +995,8 @@ fn run(cli: Cli) -> ExitCode {
                      once each on the interpreter"
                 ));
             }
-            if let Some(name) = fuzz {
-                if ub {
-                    return tool_failure(
-                        "not supported yet: `yan test --fuzz --ub`: property tests have no \
-                         checked-interpreter (6.7) runner yet",
-                    );
-                }
-                let opts = fuzz::Opts {
-                    name: (name != "all").then_some(name),
-                    time: for_,
-                };
-                return fuzz_tests(format, (locked, offline), &opts);
-            }
-            if ub {
+            // `--ub` checks its flags and seed first, for `--fuzz NAME --ub` too (R1381).
+            let ub_seed = if ub {
                 let with = UbWith {
                     native: cli.backend != Backend::Interp,
                     sim: sim.is_some(),
@@ -1018,14 +1007,25 @@ fn run(cli: Cli) -> ExitCode {
                 if let Some(why) = ub_refused(with) {
                     return tool_failure(&why);
                 }
-                let seed = match seed.map(u64::try_from).transpose() {
-                    Ok(s) => s,
+                match seed.map(u64::try_from).transpose() {
+                    Ok(s) => Some(s),
                     Err(_) => {
                         return tool_failure(
                             "`yan test --ub --seed N` takes a seed from 0 to 2^64 - 1 (R1104)",
                         );
                     }
+                }
+            } else {
+                None
+            };
+            if let Some(name) = fuzz {
+                let opts = fuzz::Opts {
+                    name: (name != "all").then_some(name),
+                    time: for_,
                 };
+                return fuzz_tests(format, (locked, offline), &opts, ub_seed);
+            }
+            if let Some(seed) = ub_seed {
                 return ub_tests(format, gate, only.as_deref(), (locked, offline), seed);
             }
             if let Some(budget) = explore {
@@ -1578,12 +1578,22 @@ fn ub_tests(
 }
 
 /// `yan test --fuzz` (R303): fuzz property tests and report as `yan test` does, with each fuzzed
-/// test's executions, corpus and edges.
-fn fuzz_tests(format: Format, locked: (bool, bool), opts: &fuzz::Opts) -> ExitCode {
+/// test's executions, corpus and edges; with `ub` (its `--seed`, if any) on the checked
+/// interpreter (#4093).
+fn fuzz_tests(
+    format: Format,
+    locked: (bool, bool),
+    opts: &fuzz::Opts,
+    ub: Option<Option<u64>>,
+) -> ExitCode {
     if let Err(code) = lock_gate(locked, Some(format)) {
         return code;
     }
-    test_report(format, test::run_fuzz(Path::new("."), opts), false)
+    let report = match ub {
+        Some(seed) => test::run_fuzz_ub(Path::new("."), opts, seed),
+        None => test::run_fuzz(Path::new("."), opts),
+    };
+    test_report(format, report, false)
 }
 
 fn audit(format: ReviewFormat) -> ExitCode {

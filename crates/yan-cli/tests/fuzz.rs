@@ -1,6 +1,6 @@
 //! `yan test --fuzz` from the command line (R303): one line per failure ending in its repro
-//! command (R309), then each fuzzed test's executions, corpus and edges; `--ub` is refused until
-//! property tests have a checked-interpreter runner.
+//! command (R309), then each fuzzed test's executions, corpus and edges, on the interpreter or with
+//! `--ub` on the checked interpreter (#4093).
 
 mod common;
 
@@ -63,14 +63,28 @@ fn fuzz_reports_the_failure_and_its_statistics() {
 }
 
 #[test]
-fn fuzz_with_ub_is_refused_and_for_needs_fuzz() {
+fn fuzz_with_ub_runs_on_the_checked_interpreter_and_for_needs_fuzz() {
     let dir = package("ub");
-    let (code, _, err) = yan(&dir, &["test", "--fuzz", "all", "--ub"]);
-    assert_eq!(code, Some(2), "{err}");
+    let (code, out, err) = yan(&dir, &["test", "--fuzz", "all", "--ub"]);
+    assert_eq!(code, Some(1), "{err}");
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(lines.len(), 3, "{out}");
     assert!(
-        err.contains("not supported yet: `yan test --fuzz --ub`"),
-        "{err}"
+        lines[0].contains("| counterexample: a = 1000, b = 77 |"),
+        "{out}"
     );
+    assert!(
+        lines[0].ends_with("| repro: yan test --ub --only m.test_rare"),
+        "{out}"
+    );
+    assert!(lines[1].starts_with("fuzz m.test_rare: ") && lines[1].ends_with(" edges"));
+    // `--ub` refuses a native backend with `--fuzz` too (R1381).
+    let (code, _, err) = yan(
+        &dir,
+        &["--backend", "cranelift", "test", "--fuzz", "all", "--ub"],
+    );
+    assert_eq!(code, Some(2), "{err}");
+    assert!(err.contains("`yan test --ub --backend`"), "{err}");
     let (code, _, err) = yan(&dir, &["test", "--for", "5s"]);
     assert_eq!(code, Some(2), "{err}");
     assert!(err.contains("--fuzz"), "{err}");

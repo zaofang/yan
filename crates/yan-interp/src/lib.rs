@@ -48,7 +48,7 @@ mod fails;
 mod fault;
 mod ffi_views;
 mod fuzz;
-pub use fuzz::{Fuzz, fuzz_prop};
+pub use fuzz::{Fuzz, fuzz_on, fuzz_prop};
 mod iter;
 mod json;
 mod jsonwire;

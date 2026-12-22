@@ -12,6 +12,7 @@ use std::rc::Rc;
 
 use yan_core::arbitrary::{self, kind};
 use yan_core::ast::{FnDef, ItemKind, Module, Param, Type};
+use yan_rt::cov::Trace;
 use yan_rt::rand::{ChaCha8, below, split};
 use yan_std::registry::{Id, id::*};
 
@@ -353,13 +354,16 @@ pub(crate) enum Outcome {
 /// the test on them. The case, target and shrink loops are the engine's caller's.
 pub trait Engine {
     /// Run one case, its choices drawn from `prefix`, then `rng`, then zero. `args`, when given,
-    /// gets `name = value` for each value argument; `out` gets what the test printed.
+    /// gets `name = value` for each value argument; `out` gets what the test printed. `cov`,
+    /// when given, is emptied and gets the edges and compare operands of the test's own run,
+    /// never its generators' (R303): what `yan test --fuzz` steers by.
     fn run(
         &mut self,
         prefix: &[u64],
         rng: Option<ChaCha8>,
         args: Option<&mut Vec<String>>,
         out: &mut Vec<u8>,
+        cov: Option<&mut Trace>,
     ) -> Ran;
 
     /// The bound of each choice the last case drew, in draw order (choice `i` was in
@@ -375,8 +379,9 @@ impl<E: Engine + ?Sized> Engine for &mut E {
         rng: Option<ChaCha8>,
         args: Option<&mut Vec<String>>,
         out: &mut Vec<u8>,
+        cov: Option<&mut Trace>,
     ) -> Ran {
-        (**self).run(prefix, rng, args, out)
+        (**self).run(prefix, rng, args, out, cov)
     }
 
     fn take_bounds(&mut self) -> Vec<u64> {
@@ -736,7 +741,9 @@ impl<E: Engine> Runner<E> {
         let (result, fired, ub) = match self.exhausted {
             Some(l) => (Err(Stop::Limit(l)), Vec::new(), None),
             None => {
-                let ran = self.engine.run(&choices, None, Some(&mut args), &mut buf);
+                let ran = self
+                    .engine
+                    .run(&choices, None, Some(&mut args), &mut buf, None);
                 match ran.end {
                     End::Overrun => (Ok(true), Vec::new(), None),
                     End::Drawing(e) => (Err(e), Vec::new(), None),
@@ -767,10 +774,31 @@ impl<E: Engine> Runner<E> {
 
     /// Draw the arguments from `prefix` then `rng`, and run the test once.
     pub(crate) fn case(&mut self, prefix: &[u64], rng: Option<ChaCha8>) -> (Outcome, Vec<u64>) {
+        self.case_in(prefix, rng, None)
+    }
+
+    /// [`Runner::case`], recording into `cov` what the test's run covered (R303); a case that
+    /// did not run the test leaves it empty.
+    pub(crate) fn covered(
+        &mut self,
+        prefix: &[u64],
+        rng: Option<ChaCha8>,
+        cov: &mut Trace,
+    ) -> (Outcome, Vec<u64>) {
+        cov.clear();
+        self.case_in(prefix, rng, Some(cov))
+    }
+
+    fn case_in(
+        &mut self,
+        prefix: &[u64],
+        rng: Option<ChaCha8>,
+        cov: Option<&mut Trace>,
+    ) -> (Outcome, Vec<u64>) {
         if let Some(l) = self.exhausted {
             return (Outcome::Limit(l), Vec::new());
         }
-        let ran = self.engine.run(prefix, rng, None, &mut Vec::new());
+        let ran = self.engine.run(prefix, rng, None, &mut Vec::new(), cov);
         let o = match ran.end {
             End::Overrun => return (Outcome::Discard, Vec::new()),
             End::Drawing(Stop::Limit(l)) => {
@@ -810,6 +838,7 @@ impl Engine for Interp<'_, '_> {
         rng: Option<ChaCha8>,
         args: Option<&mut Vec<String>>,
         out: &mut Vec<u8>,
+        cov: Option<&mut Trace>,
     ) -> Ran {
         let mut scratch = Vec::new();
         let r = self
@@ -821,7 +850,10 @@ impl Engine for Interp<'_, '_> {
             Err(e) => return Ran::unrun(End::Drawing(e)),
         };
         fault::begin(self.sim);
-        let r = self.call(vals, out);
+        let r = match cov {
+            Some(t) => crate::cov::record(t, || self.call(vals, out)),
+            None => self.call(vals, out),
+        };
         let fired = fault::take_fired();
         let score = SCORE.take();
         Ran {

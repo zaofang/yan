@@ -1210,6 +1210,32 @@ pub fn run_fuzz(root: &Path, opts: &crate::fuzz::Opts) -> Result<Report, String>
     )
 }
 
+/// `yan test --fuzz NAME --ub` (R303, #4093): fuzz the property tests `opts` selects on the
+/// checked interpreter, from the seeds, saved inputs and corpus of `run_fuzz`, each case under
+/// the test's machine seed or `seed`.
+pub fn run_fuzz_ub(
+    root: &Path,
+    opts: &crate::fuzz::Opts,
+    seed: Option<u64>,
+) -> Result<Report, String> {
+    run_all(
+        root,
+        opts.name.as_deref(),
+        false,
+        None,
+        None,
+        None,
+        None,
+        false,
+        Some(opts),
+        false,
+        Snapshots::Propose,
+        None,
+        None,
+        Some(seed),
+    )
+}
+
 /// `yan test --ub` (6.7): run every selected test in the checked interpreter, none from the
 /// cache, and report a UB as the test's failure.
 pub fn run_ub(
@@ -1589,7 +1615,8 @@ fn run_all(
                 });
                 continue;
             }
-            if let Some(pinned) = ub {
+            // Under `--fuzz` a property test is fuzzed on the checked interpreter, below.
+            if let (Some(pinned), None) = (ub, fuzz) {
                 let seed = pinned.unwrap_or_else(|| ub_seed(&hash));
                 // A property test draws its cases as in a plain run, from the same seed and saved
                 // examples, which a `--ub` run reads and leaves as they are (R301).
@@ -1710,20 +1737,48 @@ fn run_all(
                 continue;
             }
             if let (Some((m, written)), Some(text)) = (&shared, &source) {
-                match prop {
-                    Some(_) => targets.push(crate::fuzz::Target {
-                        id,
-                        hash,
-                        build,
-                        fname,
-                        m: m.clone(),
-                        written: written.clone(),
-                        shown: shown.clone(),
-                        text: text.clone(),
-                        reach: reached.iter().map(|&j| hashes[j].review_key()).collect(),
-                    }),
-                    None => not_prop.push(id),
+                if prop.is_none() {
+                    not_prop.push(id);
+                    continue;
                 }
+                // `--fuzz NAME --ub`: lowered once for the machine, which runs every case under
+                // the test's seed (R1486); a test it cannot run is an E017 (R1381).
+                let ub = match ub {
+                    None => None,
+                    Some(pinned) => match crate::ubtest::prepare(written, &fname, &shown, true) {
+                        Ok(prepared) => Some(crate::fuzz::Ub {
+                            prepared,
+                            seed: pinned.unwrap_or_else(|| ub_seed(&hash)),
+                            pinned,
+                            at: it.span,
+                        }),
+                        Err(crate::ubtest::Refused::Unsupported(what)) => {
+                            let d = yan_db::unsupported_record(&shown, text, &what, Some(it.span))
+                                .with_item(&id);
+                            diags.push(named(d));
+                            continue;
+                        }
+                        Err(crate::ubtest::Refused::Diag(d)) => {
+                            diags.push(named(*d));
+                            continue;
+                        }
+                        Err(crate::ubtest::Refused::Fault(why)) => {
+                            return Err(format!("{id}: {why}"));
+                        }
+                    },
+                };
+                targets.push(crate::fuzz::Target {
+                    id,
+                    hash,
+                    build,
+                    fname,
+                    m: m.clone(),
+                    written: written.clone(),
+                    shown: shown.clone(),
+                    text: text.clone(),
+                    reach: reached.iter().map(|&j| hashes[j].review_key()).collect(),
+                    ub,
+                });
                 continue;
             }
             let mut counterexample = None;
@@ -1908,7 +1963,8 @@ fn run_all(
             });
         }
         let limits = Limits::default();
-        let (records, stats) = crate::fuzz::run(root, targets, opts, limits, fuzz_seed)?;
+        let (records, stats, refused) = crate::fuzz::run(root, targets, opts, limits, fuzz_seed)?;
+        diags.extend(refused);
         tests.extend(records);
         fuzzed = stats;
     }
