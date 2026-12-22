@@ -278,12 +278,23 @@ pub fn missing_key(key: &str, sorted: bool) -> String {
 /// excerpt of such a side. [`Side::code`] numbers them from 2.
 pub const TEXT_TYPES: [&str; 3] = ["Str", "char", "StrView"];
 
-/// The static types whose `assert` sides are numbers, as Yan Core prints them: the types R796
-/// gives operand fields, an integer, a float, a `bool` or a unit-carrying number.
-const NUMBER_TYPES: &[&str] = &[
-    "i8", "i16", "i32", "i64", "i128", "u8", "u16", "u32", "u64", "u128", "f32", "f64", "bool",
-    "Duration", "Instant",
-];
+/// The static types other than the integers whose `assert` sides are numbers, as Yan Core prints
+/// them: the types R796 gives operand fields, a float, a `bool` or a unit-carrying number.
+const NUMBER_TYPES: &[&str] = &["f32", "f64", "bool", "Duration", "Instant"];
+
+/// Whether `ty` is an integer type as Yan Core prints it (3.4, 11): a fixed or arbitrary width
+/// `iN` or `uN` of 1 to 128 bits, `bigint`, or an address, `Addr`. Each is a number of R796.
+pub fn is_integer_type(ty: &str) -> bool {
+    if matches!(ty, "bigint" | "Addr") {
+        return true;
+    }
+    ty.split_at_checked(1).is_some_and(|(sign, bits)| {
+        matches!(sign, "i" | "u")
+            && !bits.starts_with('0')
+            && bits.bytes().all(|b| b.is_ascii_digit())
+            && bits.parse::<u8>().is_ok_and(|n| (1..=128).contains(&n))
+    })
+}
 
 /// The generic types whose instances are unit-carrying numbers (11.4).
 const NUMBER_HEADS: &[&str] = &["Quantity", "QuantityPoint"];
@@ -312,7 +323,7 @@ pub fn side_kind(ty: &str) -> SideKind {
         return SideKind::Text(i);
     }
     let head = ty.split_once('[').map_or(ty, |(h, _)| h);
-    if NUMBER_TYPES.contains(&ty) || NUMBER_HEADS.contains(&head) {
+    if is_integer_type(ty) || NUMBER_TYPES.contains(&ty) || NUMBER_HEADS.contains(&head) {
         SideKind::Value
     } else {
         SideKind::Type
@@ -390,6 +401,30 @@ thread_local! {
 /// their type name. Off by default, so an executable `yan build` wrote never shows one.
 pub fn set_local_debug(on: bool) {
     LOCAL_DEBUG.store(on, Ordering::Relaxed);
+}
+
+/// A local debug run for as long as it lives: [`LocalDebugRun::start`] marks the process's run
+/// as one, and the drop puts back what was set before, on every exit, an error or an unwind
+/// included. A command that runs programs inside a longer-lived process (the MCP server's
+/// `run_tests`) leaves the mode as it found it for the next request.
+#[must_use = "the mode ends when the guard drops"]
+pub struct LocalDebugRun {
+    before: bool,
+}
+
+impl LocalDebugRun {
+    /// Mark the run as a local debug run until the guard drops.
+    pub fn start() -> LocalDebugRun {
+        LocalDebugRun {
+            before: LOCAL_DEBUG.swap(true, Ordering::Relaxed),
+        }
+    }
+}
+
+impl Drop for LocalDebugRun {
+    fn drop(&mut self) {
+        LOCAL_DEBUG.store(self.before, Ordering::Relaxed);
+    }
 }
 
 /// Whether a panic raised on this thread shows text excerpts: a local debug run, outside
@@ -614,6 +649,21 @@ mod tests {
         assert_eq!(side_kind("i64"), SideKind::Value);
         assert_eq!(side_kind("bool"), SideKind::Value);
         assert_eq!(side_kind("Quantity[f64, m]"), SideKind::Value);
+        for ty in ["u8", "i128", "u128", "i24", "u7", "i1", "bigint", "Addr"] {
+            assert_eq!(side_kind(ty), SideKind::Value, "{ty}");
+        }
+        for ty in [
+            "i0",
+            "i129",
+            "u08",
+            "int",
+            "item",
+            "T",
+            "List[bigint]",
+            "Ptr[Addr]",
+        ] {
+            assert_eq!(side_kind(ty), SideKind::Type, "{ty}");
+        }
         assert_eq!(side_kind("Str"), SideKind::Text(0));
         assert_eq!(side_kind("char"), SideKind::Text(1));
         for ty in [
@@ -689,6 +739,29 @@ mod tests {
             outside_local_debug(|| assert(1, Some([side, side]))),
             "line 1: left is Str, right is Str"
         );
+    }
+
+    #[test]
+    fn a_local_debug_run_ends_with_its_guard() {
+        let side = Side::Text {
+            ty: "Str",
+            text: "s",
+        };
+        let before = local_debug();
+        {
+            let _run = LocalDebugRun::start();
+            assert_eq!(
+                assert(1, Some([side, side])),
+                "line 1: left is 's', right is 's'"
+            );
+        }
+        assert_eq!(local_debug(), before);
+        let unwound = std::panic::catch_unwind(|| {
+            let _run = LocalDebugRun::start();
+            panic!("a failed run");
+        });
+        assert!(unwound.is_err());
+        assert_eq!(local_debug(), before);
     }
 
     #[test]

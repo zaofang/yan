@@ -755,7 +755,7 @@ fn internal_error(ice: &yan_db::ice::Ice, file: &str, json: bool) -> ExitCode {
 fn run(cli: Cli) -> ExitCode {
     // Runs the toolchain starts for the person at the terminal at level `check` are local debug
     // runs: a failed `assert` shows an excerpt of a text side (8.3). `yan run` decides by its
-    // build mode in `run_program`, and `yan test` in its runner.
+    // build mode, and `yan test` in its runner; `yan x` runs a tool, never a local debug run.
     if matches!(
         cli.command,
         Command::Debug { .. } | Command::Replay { .. } | Command::Profile { .. }
@@ -889,6 +889,11 @@ fn run(cli: Cli) -> ExitCode {
         } => {
             let db = Database::new(strict, level.as_deref() == Some("release"))
                 .prove(level.as_deref() == Some("prove"));
+            // `yan run` at level `check` is a local debug run (8.3, R1492); a tool `yan x` runs
+            // is not, so `run_program` leaves the mode to its command.
+            yan_rt::panic_text::set_local_debug(
+                db.build_mode() == yan_core::build_mode::BuildMode::CheckedAll,
+            );
             if report_live {
                 yan_rt::heap::report_live_at_exit();
             }
@@ -2046,7 +2051,6 @@ fn run_program(
     }
     yan_rt::signal::yan_rt_signals();
     yan_rt::envhandler::set_program_args(args.clone());
-    yan_rt::panic_text::set_local_debug(build == yan_core::build_mode::BuildMode::CheckedAll);
     if backend == Backend::Cranelift {
         return native(
             &file.display().to_string(),
@@ -2144,8 +2148,10 @@ fn run_exit(
 
 /// The module the interpreter runs for `module`: its instances made and its drops elaborated.
 /// It runs monomorphized where erased types would change a result: impls of generic types,
-/// a generic sum at a float or a sized integer (#2925, #2939), and a cluster group opened at a
-/// type parameter, whose element type identity is the instance (R1450).
+/// a generic sum at a float or a sized integer (#2925, #2939), a cluster group opened at a
+/// type parameter, whose element type identity is the instance (R1450), and an `assert` of a
+/// comparison at a type parameter, whose message shows each side as its instance type says
+/// (R1492).
 pub(crate) fn interp_module(
     name: &str,
     module: &yan_core::ast::Module,
@@ -2153,6 +2159,7 @@ pub(crate) fn interp_module(
     if yan_opt::has_instance_impls(module)
         || yan_opt::has_typed_generic_sums(module)
         || yan_opt::has_generic_groups(module)
+        || yan_opt::has_generic_asserts(module)
     {
         yan_opt::monomorphize(name, module).and_then(|m| yan_opt::elaborate_drops(&m))
     } else {

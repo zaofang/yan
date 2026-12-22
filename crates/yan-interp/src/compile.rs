@@ -524,6 +524,9 @@ struct Globals<'m> {
     nullary: HashSet<Name, std::hash::BuildHasherDefault<Fnv>>,
     /// Module constants with literal or materialized (stage-0) values.
     consts: Map<Name, Value>,
+    /// The declared type of each module constant, as Yan Core prints it, for the message of an
+    /// `assert` on one (R1492).
+    const_tys: Map<Name, String>,
     codes: Vec<Option<Code>>,
     pending: Vec<PendingCode<'m>>,
     ids: yan_core::hash::Identities,
@@ -601,6 +604,7 @@ pub(crate) fn compile_for(
         methods: Map::default(),
         nullary: ["None".to_owned()].into_iter().collect(),
         consts: Map::default(),
+        const_tys: Map::default(),
         codes: Vec::new(),
         pending: Vec::new(),
         ids,
@@ -662,6 +666,8 @@ pub(crate) fn compile_for(
                 );
             }
             ItemKind::Const(c) => {
+                g.const_tys
+                    .insert(c.path.join("."), yan_core::type_text(&c.ty));
                 if let ConstVal::Lit(l) = &c.value
                     && let Some(v) = typed_of(l, &c.ty)
                 {
@@ -1464,18 +1470,23 @@ impl<'g, 'm> FnC<'g, 'm> {
 
     /// The static type of side `a` of a comparison whose other side is `other`, as native code
     /// finds it (`yan_mir`'s `lower::assert`): the type the call names; without one, a local's
-    /// own or a literal's, and a name that is no local (a fieldless variant) takes the other
-    /// side's.
+    /// own, a module constant's declared one or a literal's, and a name that is neither a local
+    /// nor a constant (a fieldless variant) takes the other side's.
     fn side_type(&self, a: &Atom, other: &Atom, want: Option<&Type>) -> Option<String> {
         if let Some(t) = want {
             return Some(yan_core::type_text(t));
         }
         let own = |x: &Atom| match x {
+            Atom::Name(n, _) if !self.regs.contains_key(n) && self.g.consts.contains_key(n) => {
+                self.g.const_tys.get(n).cloned()
+            }
             Atom::Name(n, _) => self.tys.get(n).map(yan_core::type_text),
             Atom::Lit(l, _) => Some(l.type_text().to_owned()),
         };
         match a {
-            Atom::Name(n, _) if !self.regs.contains_key(n) => own(other),
+            Atom::Name(n, _) if !self.regs.contains_key(n) && !self.g.consts.contains_key(n) => {
+                own(other)
+            }
             _ => own(a),
         }
     }
