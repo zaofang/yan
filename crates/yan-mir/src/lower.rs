@@ -634,8 +634,9 @@ struct Fn<'a, 'm> {
     me: usize,
     locals: Vec<Ty>,
     names: HashMap<String, Var>,
-    /// The sides of each comparison result bound by `let`, for `assert` panics (R796).
-    cmps: HashMap<String, [y::Atom; 2]>,
+    /// The sides of each comparison result bound by `let`, for `assert` panics (R796), and the
+    /// type the call names (`std.cmp.ne[T]`), which resolves two bare variants.
+    cmps: HashMap<String, ([y::Atom; 2], Option<Shape>)>,
     /// Temps bound by a projection (`&place` arguments): they alias the place, so storing one
     /// back must not drop the place's old value.
     projected: HashMap<String, y::Place>,
@@ -1309,15 +1310,17 @@ fn free_names(e: &y::Expr) -> Vec<String> {
     out
 }
 
-/// The two sides of a comparison call like `gt_i64(let n, let m)`.
-fn comparison(rhs: &y::Rhs) -> Option<[y::Atom; 2]> {
+/// The two sides of a comparison call like `gt_i64(let n, let m)`, and the call.
+fn comparison(rhs: &y::Rhs) -> Option<([y::Atom; 2], &y::Call)> {
     let y::Rhs::Call(c) = rhs else { return None };
     let f = c.path.last()?;
     let cmp = ["eq", "ne", "lt", "le", "gt", "ge"]
         .iter()
         .any(|p| f == p || f.strip_prefix(p).is_some_and(|r| r.starts_with('_')));
     match c.args.as_slice() {
-        [y::Arg::Value(_, a, _), y::Arg::Value(_, b, _)] if cmp => Some([a.clone(), b.clone()]),
+        [y::Arg::Value(_, a, _), y::Arg::Value(_, b, _)] if cmp => {
+            Some(([a.clone(), b.clone()], c))
+        }
         _ => None,
     }
 }

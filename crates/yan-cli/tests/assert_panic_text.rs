@@ -79,3 +79,87 @@ fn a_text_side_is_quoted_as_repr_on_native_backends() {
         assert_eq!(out.status.code(), Some(101), "{backend}");
     }
 }
+
+/// `name` holding `src` under a fresh directory, run on `backend`: its stdout, the `panic(...)`
+/// line if any, and the exit status.
+fn run_src(name: &str, src: &str, backend: &str) -> (String, Option<String>, Option<i32>) {
+    let dir = std::env::temp_dir().join(format!(
+        "yan-assert-{}-{}",
+        name.replace('.', "-"),
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join(name);
+    std::fs::write(&file, src).unwrap();
+    let out = Command::new(common::yan())
+        .args(["run", "--backend", backend])
+        .arg(&file)
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let panic = stderr
+        .lines()
+        .find(|l| l.starts_with("panic("))
+        .map(str::to_owned);
+    assert!(
+        panic.is_some() || out.status.success(),
+        "{backend}: {stderr}"
+    );
+    (
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        panic,
+        out.status.code(),
+    )
+}
+
+/// Both sides are bare variants (`std.cmp.ne[Color](let Red, let Blue)`): the type comes from the
+/// call, as the comparison itself takes it. Native code refused the `assert` (`unbound name`).
+#[test]
+fn bare_variant_sides_are_shown_on_every_backend() {
+    let src = "type Color = Red | Blue
+
+pub def main() uses io:
+    assert Color.Red != Color.Blue
+    io.print(\"a\")
+    assert Color.Red == Color.Blue
+    io.print(\"b\")
+";
+    let want = "panic(assert): line 6: left is Red(), right is Blue()";
+    for backend in ["interp", "cranelift", "machine"] {
+        assert_eq!(
+            run_src("variants.yag", src, backend),
+            ("a\n".to_owned(), Some(want.to_owned()), Some(101)),
+            "{backend}"
+        );
+    }
+}
+
+/// A side native `show` has no lowering for (a `Ptr`) leaves the message without sides: the
+/// `assert` still compiles and panics with its line. The interpreter shows `Ptr(0x8)`.
+#[test]
+fn a_side_native_code_cannot_show_leaves_only_the_line() {
+    let src = "module ptrs
+fn main(cap io: Io) -> Unit {
+    let p: Ptr[i64] = std.ptr.without_provenance[i64](let 8)
+    let q: Ptr[i64] = std.ptr.without_provenance[i64](let 16)
+    let same: bool = std.cmp.eq[Ptr[i64]](let p, let p)
+    assert same
+    let s: Str = \"a\"
+    std.io.print(cap io, let s)
+    let c: bool = std.cmp.eq[Ptr[i64]](let p, let q)
+    assert c
+    ret ()
+}
+";
+    for backend in ["cranelift", "machine"] {
+        assert_eq!(
+            run_src("ptrs.yir", src, backend),
+            (
+                "a\n".to_owned(),
+                Some("panic(assert): line 10".to_owned()),
+                Some(101)
+            ),
+            "{backend}"
+        );
+    }
+}
