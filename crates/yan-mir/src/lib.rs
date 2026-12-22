@@ -732,6 +732,10 @@ pub enum RtFn {
     /// `(Str shown)`: indexing a sorted dict with a key it does not hold; panics `bounds` as
     /// `MapMissing` does, and does not return.
     SortedMissing,
+    /// `(i64 line, Str left, Str right) -> Str`: the message of an `assert` panic,
+    /// `yan_rt::panic_text::assert`, with the sides' `repr` or, when both are null, without
+    /// sides (R885).
+    AssertText,
     /// `(Map, Ptr key) -> Ptr` to a new entry's value slots; the key is not in the map.
     MapPush,
     /// `(Map, Ptr key, Ptr out) -> i64`: 1 with the entry's key and value slots in `out`, or 0.
@@ -1197,6 +1201,7 @@ impl RtFn {
                 | MapFind
                 | MapMissing
                 | SortedMissing
+                | AssertText
                 | MapPush
                 | MapRemove
                 | MapLen
@@ -1267,6 +1272,7 @@ impl RtFn {
                 | RtFn::ShowFloat
                 | RtFn::ShowBool
                 | RtFn::Repr
+                | RtFn::AssertText
                 | RtFn::ListSliceExact
                 | RtFn::StrViewCopy
                 | RtFn::Base64
@@ -1353,10 +1359,13 @@ pub enum Term {
     /// gives its message.
     Panic(&'static str),
     /// A panic at this site, as for `Panic`, with named scalar operands (R796): each field is a
-    /// name (a `Str` literal) and its value.
+    /// name (a `Str` literal) and its value. `msg`, a `Str`, is the message in place of the one
+    /// the site and the fields give, for a message that shows values the fields leave out (an
+    /// `assert`'s line and sides, R885).
     PanicFields {
         kind: &'static str,
         fields: Vec<(Operand, Operand)>,
+        msg: Option<Operand>,
     },
     /// The branches of a `par concurrent` as tasks, then `join`. This and the next three exist
     /// only between lowering and the task transform (RFC 0043).

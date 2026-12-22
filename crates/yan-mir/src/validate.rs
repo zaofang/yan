@@ -496,6 +496,14 @@ impl Checker<'_> {
                 }
                 self.signature(b, None, "indirect callee", &[], args, params, &[]);
             }
+            Term::PanicFields { msg: Some(m), .. } if !fits(self.operand_ty(m), m, Ty::Ptr) => {
+                self.report(
+                    Rule::Type,
+                    Some(b),
+                    None,
+                    "panic message is not a ptr (a `Str`)".into(),
+                );
+            }
             _ => {}
         }
     }
@@ -702,7 +710,9 @@ pub(crate) fn term_operands(t: &Term) -> Box<dyn Iterator<Item = &Operand> + '_>
         Term::Branch { cond, .. } => Box::new(std::iter::once(cond)),
         Term::Return(v) | Term::TailCall { args: v, .. } => Box::new(v.iter()),
         Term::TailCallIndirect { code, args, .. } => Box::new(std::iter::once(code).chain(args)),
-        Term::PanicFields { fields, .. } => Box::new(fields.iter().flat_map(|(a, b)| [a, b])),
+        Term::PanicFields { fields, msg, .. } => {
+            Box::new(fields.iter().flat_map(|(a, b)| [a, b]).chain(msg))
+        }
         _ => Box::new(std::iter::empty()),
     }
 }

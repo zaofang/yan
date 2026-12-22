@@ -22,6 +22,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.end(Term::PanicFields {
                     kind: "contract",
                     fields: Vec::new(),
+                    msg: None,
                 });
             }
             _ => return Ok(false),

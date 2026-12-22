@@ -1488,11 +1488,15 @@ impl<'o> Vm<'o> {
                     }
                     if !held {
                         let a = &code.asserts[info as usize];
-                        let mut msg = format!("line {}", a.line);
                         let mut fields = Vec::new();
+                        let show = |o| crate::prelude::show(self.val(code, base, o), true);
+                        let sides = match a.sides[..] {
+                            [l, r] => Some((show(l), show(r))),
+                            _ => None,
+                        };
+                        let sides = sides.as_ref().map(|(l, r)| (l.as_str(), r.as_str()));
+                        let msg = yan_rt::panic_text::assert(a.line, sides);
                         if let [l, r] = a.sides[..] {
-                            let show = |o| crate::prelude::show(self.val(code, base, o), true);
-                            msg += &format!(": left is {}, right is {}", show(l), show(r));
                             fields.push(("left", Operand::of(self.val(code, base, l))));
                             fields.push(("right", Operand::of(self.val(code, base, r))));
                         }

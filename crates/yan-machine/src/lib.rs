@@ -266,7 +266,13 @@ impl Machine<'_> {
         f: &Func,
         key: &str,
         fields: &[(Operand, Operand)],
+        msg: Option<&Operand>,
     ) -> Result<Stop, Stop> {
+        if let Some(m) = msg {
+            let m = self.eval(fr, m, f)?.addr();
+            let kind = yan_rt::panic_text::raised_kind(key);
+            return Ok(Stop::panic_with(kind, self.str_of(m)?));
+        }
         let mut out = Vec::new();
         for (k, v) in fields {
             let Operand::Str(k) = k else { continue };
@@ -694,10 +700,10 @@ impl Machine<'_> {
                         ));
                     }
                     Term::Panic(key) => return Err(Stop::panic(key)),
-                    Term::PanicFields { kind, fields } => {
+                    Term::PanicFields { kind, fields, msg } => {
                         return Err(match self.ub && f.unsafe_fn && *kind == "contract" {
                             true => self.precondition_ub(f, fields),
-                            false => self.panic_fields(&fr, f, kind, fields)?,
+                            false => self.panic_fields(&fr, f, kind, fields, msg.as_ref())?,
                         });
                     }
                     Term::Par { .. }

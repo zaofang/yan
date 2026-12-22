@@ -586,36 +586,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.emit(Inst::Arm(ArmEvent::Join));
                 Ok(())
             }
-            K::Assert(e) => {
-                let sides = match e {
-                    y::Expr::Atom(y::Atom::Name(n, _)) => self.cmps.get(n).cloned(),
-                    _ => None,
-                };
-                let t = self.expr(e)?;
-                let mut fields = Vec::new();
-                for (name, a) in [("left", 0), ("right", 1)]
-                    .into_iter()
-                    .filter_map(|(n, i)| sides.as_ref().map(|s| (n, s[i].clone())))
-                {
-                    if let Some(v) = self.scalar_field(&a) {
-                        fields.push((name.to_owned(), v));
-                    }
-                }
-                let mut seen = Vec::new();
-                for a in sides.iter().flatten() {
-                    if let y::Atom::Name(n, _) = a
-                        && !seen.contains(n)
-                    {
-                        seen.push(n.clone());
-                        if let Some(v) = self.scalar_field(a) {
-                            fields.push((n.clone(), v));
-                        }
-                    }
-                }
-                let fields = fields.into_iter().map(|(n, v)| (self.lit(&n), v)).collect();
-                self.check_fields(t, "assert", fields);
-                Ok(())
-            }
+            K::Assert(e) => self.assert_stmt(e, s.span.unlinked().line),
             K::Unreachable => {
                 self.end(Term::Panic("unreachable"));
                 Ok(())

@@ -230,22 +230,47 @@ fn unhex(s: &str) -> [u8; 32] {
 
 /// A panic of kind `ptr[..len]` with `n` named scalar operands: `rec` holds `n` triples of a
 /// `Str` block (the name), a tag (0 signed, 1 unsigned, 2 float bits, 3 bool, 4 hex hash `Str` block) and the value.
+/// `msg` is null, for the message the site and the fields give, or a `Str` block with the
+/// message itself (an `assert`'s line and sides, R885).
 ///
 /// # Safety
 /// `ptr` points to `len` bytes of UTF-8; `rec` to `3 * n` words whose first of each triple is a
-/// live `Str` block.
+/// live `Str` block; `msg` is null or a live `Str` block.
 #[unsafe(no_mangle)]
 pub unsafe extern "C-unwind" fn yan_rt_panic_fields(
     ptr: *const u8,
     len: usize,
     n: u64,
     rec: *const u64,
+    msg: *const String,
 ) -> ! {
     // SAFETY: the caller's contract.
     let f = unsafe { decode_fields(n, rec) };
     set_panic_fields(f);
-    // SAFETY: forwarded.
-    unsafe { yan_rt_panic(ptr, len) }
+    if msg.is_null() {
+        // SAFETY: forwarded.
+        unsafe { yan_rt_panic(ptr, len) }
+    }
+    // SAFETY: the caller's contract.
+    let (key, msg) = unsafe { (text(ptr, len), &*msg) };
+    panic_with(crate::panic_text::raised_kind(key), msg)
+}
+
+/// The message of an `assert` panic at `line` (R885): with the sides `left` and `right`, `Str`
+/// blocks of each side's `repr` inside a container, or with neither when both are null.
+///
+/// # Safety
+/// `left` and `right` are both null or both live `Str` blocks.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_assert_text(
+    line: i64,
+    left: *const String,
+    right: *const String,
+) -> *mut String {
+    let sides = (!left.is_null() && !right.is_null())
+        // SAFETY: the caller's contract.
+        .then(|| unsafe { ((*left).as_str(), (*right).as_str()) });
+    str_block(&crate::panic_text::assert(line, sides))
 }
 
 // `Str` and `List` values in native code are pointers to these blocks; `drop` (5.4) frees them.

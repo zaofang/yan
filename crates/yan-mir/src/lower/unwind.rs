@@ -38,6 +38,7 @@ impl Fn<'_, '_> {
         if self.depth(n) < self.task_starts.len() {
             self.deferred.push(n.clone());
         } else {
+            self.forget_sides(n);
             self.drop_owned(n);
         }
     }

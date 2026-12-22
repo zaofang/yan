@@ -199,7 +199,7 @@ mod tests {
             .iter()
             .flat_map(|f| &f.blocks)
             .filter_map(|b| match &b.term {
-                crate::Term::PanicFields { kind, fields } if kind.starts_with("contract") => {
+                crate::Term::PanicFields { kind, fields, .. } if kind.starts_with("contract") => {
                     let clause = fields.iter().find_map(|(n, v)| match (n, v) {
                         (crate::Operand::Str(i), crate::Operand::Int(c))
                             if p.strings[*i as usize] == "clause" =>

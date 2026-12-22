@@ -54,13 +54,13 @@ reason = "`yag.ebnf` gained the block layout of a sum (R1314) and impl type para
 case = "conformance/cli/panic-backtrace-cranelift"
 executor = "interp"
 issue = "#2350"
-reason = "native code prints `panic(assert): assertion failed` with no frames; backtraces from frame pointers and DWARF are #2350 items 2 and 4."
+reason = "native code prints the interpreter's `panic(assert)` line (#3087 item 1) but no frames; backtraces from frame pointers and DWARF are #2350 items 2 and 4."
 
 [[fail]]
 case = "conformance/cli/panic-backtrace-machine"
 executor = "interp"
 issue = "#2350"
-reason = "native code prints `panic(assert): assertion failed` with no frames; backtraces from frame pointers and DWARF are #2350 items 2 and 4."
+reason = "native code prints the interpreter's `panic(assert)` line (#3087 item 1) but no frames; backtraces from frame pointers and DWARF are #2350 items 2 and 4."
 
 [[fail]]
 case = "conformance/yag/fail/caps/e344_mutable_global.yag"

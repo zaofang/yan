@@ -1,0 +1,19 @@
+# A failing `assert` (8.3, #3087 item 1): its message names the line and, when the asserted bool
+# was bound by a comparison, both sides as `repr` shows them inside a container (R885), so text is
+# quoted. Asserts that hold on text, lists, floats and ints come first; the failing one compares
+# text inside a function. Native code printed a bare `assertion failed`.
+
+def check(name: str, want: str) -> int:
+    assert name == want
+    return len(name)
+
+pub def main() uses io:
+    xs = [1, 2]
+    assert xs == [1, 2]
+    x = 0.5
+    assert x < 1.0
+    n = check("al\"ice", "al\"ice")
+    assert n >= 6
+    io.print(f"{n}")
+    m = check("bob", "al\"ice")
+    io.print(f"{m}")

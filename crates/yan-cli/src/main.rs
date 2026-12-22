@@ -2703,7 +2703,9 @@ main() uses io =
             let (prog, _) = yan_mir::lower_in(&opt, &m, BuildMode::CheckedAll).expect("lowers");
             let native: Vec<&str> = (prog.funcs.iter().flat_map(|f| &f.blocks))
                 .filter_map(|b| match &b.term {
-                    yan_mir::Term::PanicFields { kind, fields } if kind.starts_with("contract") => {
+                    yan_mir::Term::PanicFields { kind, fields, .. }
+                        if kind.starts_with("contract") =>
+                    {
                         fields.iter().find_map(|(n, v)| match (n, v) {
                             (yan_mir::Operand::Str(n), yan_mir::Operand::Str(h))
                                 if prog.strings[*n as usize] == "item" =>

@@ -1,23 +1,2 @@
 # Known backend divergences from the interpreter (DL5). Each entry needs an issue; an entry that
 # no longer mismatches fails tools/difftest.py as stale.
-
-# `assert` panics: native code has neither the line nor the operand sides yet (R885, #3087).
-[[allow]]
-program = "conformance/yag/run/contracts/assert_panics.yag"
-backend = "cranelift"
-issue = "#3087"
-
-[[allow]]
-program = "conformance/yag/run/contracts/assert_panics.yag"
-backend = "machine"
-issue = "#3087"
-
-[[allow]]
-program = "conformance/yir/run/assert_fails.yir"
-backend = "cranelift"
-issue = "#3087"
-
-[[allow]]
-program = "conformance/yir/run/assert_fails.yir"
-backend = "machine"
-issue = "#3087"

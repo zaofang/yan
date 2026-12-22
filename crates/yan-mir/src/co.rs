@@ -663,10 +663,13 @@ pub(crate) fn map_term(t: &mut Term, m: &mut impl FnMut(Local) -> Local) {
         Term::TailCallIndirect { code, args, .. } => std::iter::once(code)
             .chain(args.iter_mut())
             .for_each(|o| map_op(o, m)),
-        Term::PanicFields { fields, .. } => fields.iter_mut().for_each(|(a, b)| {
-            map_op(a, m);
-            map_op(b, m);
-        }),
+        Term::PanicFields { fields, msg, .. } => {
+            fields.iter_mut().for_each(|(a, b)| {
+                map_op(a, m);
+                map_op(b, m);
+            });
+            msg.iter_mut().for_each(|o| map_op(o, m));
+        }
         Term::Jump(_)
         | Term::Par { .. }
         | Term::Suspend { .. }
@@ -735,10 +738,11 @@ pub(crate) fn term_uses(t: &Term) -> Vec<Local> {
         Term::TailCallIndirect { code, args, .. } => {
             std::iter::once(code).chain(args).filter_map(l).collect()
         }
-        Term::PanicFields { fields, .. } => fields
+        Term::PanicFields { fields, msg, .. } => fields
             .iter()
-            .flat_map(|(a, b)| [l(a), l(b)])
-            .flatten()
+            .flat_map(|(a, b)| [a, b])
+            .chain(msg)
+            .filter_map(l)
             .collect(),
         Term::Jump(_)
         | Term::Par { .. }

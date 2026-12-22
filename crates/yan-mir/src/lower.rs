@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 mod actor;
 mod arena;
+mod assert;
 mod authority;
 mod bigint;
 mod call;
@@ -27,6 +28,7 @@ mod error;
 mod exits;
 mod extern_call;
 mod fault;
+mod fields;
 mod handler_id;
 mod hook;
 mod int_sum;
@@ -1019,24 +1021,6 @@ impl<'a, 'm> Fn<'a, 'm> {
         (t, e)
     }
 
-    /// `cond` or a panic of `kind` carrying `fields`.
-    fn check_fields(&mut self, cond: Operand, kind: &'static str, fields: Vec<(Operand, Operand)>) {
-        let (ok, bad) = self.branch(cond);
-        self.cur = bad;
-        self.finish(Term::PanicFields { kind, fields });
-        self.cur = ok;
-    }
-
-    /// An integer, float or bool atom's value; other types are left out of a panic (R796).
-    fn scalar_field(&mut self, a: &y::Atom) -> Option<Operand> {
-        match self.atom_any(a).ok()? {
-            (v, Shape::Scalar(Ty::Int(_) | Ty::F64 | Ty::Bool)) if v.len() == 1 => {
-                v.into_iter().next()
-            }
-            _ => None,
-        }
-    }
-
     fn copy_to(&mut self, dst: &[Local], src: Vec<Operand>) {
         for (d, s) in dst.iter().zip(src) {
             self.emit(Inst::Copy { dst: *d, src: s });
@@ -1436,6 +1420,7 @@ mod selftest {
                 Term::PanicFields {
                     kind: "assert",
                     fields,
+                    ..
                 } => Some(fields.clone()),
                 _ => None,
             })
@@ -1465,6 +1450,7 @@ mod selftest {
                 Term::PanicFields {
                     kind: "contract",
                     fields,
+                    ..
                 } => Some(fields.clone()),
                 _ => None,
             })
