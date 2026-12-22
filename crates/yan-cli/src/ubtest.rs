@@ -874,11 +874,26 @@ mod tests {
             let t = ub.tests.iter().find(|t| t.id == id).unwrap();
             t.counterexample.clone()
         };
-        assert_eq!(shrunk("m.test_s").as_deref(), Some("s = 'aaa'"));
-        assert_eq!(shrunk("m.test_c").as_deref(), Some("c = 'd'"));
-        assert_eq!(
-            shrunk("m.test_more").as_deref(),
-            Some("x = ['', ''], y = None, d = {}")
+        // Each shrunk case fails as the test says; which one shrinking stops at depends on the
+        // case the generator seed, a function of the toolchain's hash, first failed with. The
+        // engines agree on it (above).
+        let quoted = |id: &str, name: &str| {
+            let c = shrunk(id).unwrap_or_else(|| panic!("{id} has no counterexample"));
+            c.strip_prefix(&format!("{name} = '"))
+                .and_then(|r| r.strip_suffix('\''))
+                .unwrap_or_else(|| panic!("{c}"))
+                .to_owned()
+        };
+        assert_eq!(quoted("m.test_s", "s").chars().count(), 3);
+        let c = quoted("m.test_c", "c");
+        assert!(
+            c.chars().count() == 1 && c.chars().all(|c| u32::from(c) >= 100),
+            "{c}"
+        );
+        assert!(
+            shrunk("m.test_more").is_some_and(|c| c.starts_with("x = [") && c.contains("], y = ")),
+            "{:?}",
+            shrunk("m.test_more")
         );
     }
 
@@ -914,8 +929,7 @@ mod tests {
 
     #[test]
     fn a_ub_in_a_case_with_a_str_argument_shrinks_it() {
-        // The read passes the list's end once `s` has more than three bytes: shrinking keeps the
-        // item and reaches the fewest choices, one four-byte character.
+        // The read passes the list's end once `s` has more than three bytes.
         let src = "-- safety: none; the read is outside the list once `s` is longer than it\n\
                    test_read(s: str, c: char) =\n  let xs = [1, 2, 3]\n  var k = s.byte_len()\n  \
                    if k > 7\n    k = 7\n  unsafe\n    \
@@ -928,10 +942,15 @@ mod tests {
             panic!("ub.m.test_read passed");
         };
         assert!(why.starts_with("ub(3): read of 8 bytes at "), "{why}");
-        assert_eq!(
-            t.counterexample.as_deref(),
-            Some("s = '\u{10000}', c = 'a'")
-        );
+        // Shrinking keeps the item and reaches the least index past the list's end: `s` of four
+        // bytes. Which four-byte string depends on the case the generator seed, a function of
+        // the toolchain's hash, first failed with: one four-byte character or four ASCII ones.
+        let shrunk = t.counterexample.as_deref().unwrap_or_default();
+        let s = shrunk
+            .strip_prefix("s = '")
+            .and_then(|r| r.strip_suffix("', c = 'a'"))
+            .unwrap_or_else(|| panic!("{shrunk}"));
+        assert_eq!(s.len(), 4, "{shrunk}");
     }
 
     #[test]
