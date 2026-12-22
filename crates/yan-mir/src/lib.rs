@@ -20,7 +20,7 @@ mod text;
 mod validate;
 
 pub use layout::{Layout, SumLayout, layout};
-pub use lower::refusal::{Refusal, lower_located, lower_property_case};
+pub use lower::refusal::{Refusal, lower_located, lower_property_case, lower_test};
 pub use lower::shape::layout_of;
 pub use lower::{Shape, lower, lower_in, lower_reporting};
 pub use parse::ParseError;
