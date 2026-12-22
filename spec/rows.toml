@@ -3480,7 +3480,7 @@ sections = "6.9, 18.4"
 
 [[entry]]
 rows = "R1381"
-topic = "`yan test --ub` does not run a test whose `uses` names a capability other than `io`, `fault`, `nondet`, `shield`, `rand`, `time`, `env`, `proc`, `fs` and `log` (its test handler of 7.3 is not the checked interpreter's, and the set binds no `net`, R792; `rand` runs under `seeded(0)`, R1488, `time` and `env` under `virtual` and `fake_env()`, R1489, `proc` under `fake_proc()`, R1490, and `fs` and `log` under `fake_fs({})` and `log_stdout(DebugLevel())`, R1494), nor one with a construct the checked interpreter cannot run: each is an E017 at the test and the other tests run (a property test runs its cases there, R1495); `--backend` other than the interpreter, `--sim`, `--cases`, `--bench` and `--update` with `--ub` are refused (decision #2889, #2627, #4092)"
+topic = "`yan test --ub` does not run a test whose `uses` names a capability other than `io`, `fault`, `nondet`, `shield`, `rand`, `time`, `env`, `proc`, `fs` and `log` (its test handler of 7.3 is not the checked interpreter's, and the set binds no `net`, R792; `rand` runs under `seeded(0)`, R1488, `time` and `env` under `virtual` and `fake_env()`, R1489, `proc` under `fake_proc()`, R1490, and `fs` and `log` under `fake_fs({})` and `log_stdout(DebugLevel())`, R1494), nor one with a construct the checked interpreter cannot run: each is an E017 at the test and the other tests run (a property test runs its cases there, R1496); `--backend` other than the interpreter, `--sim`, `--cases`, `--bench` and `--update` with `--ub` are refused (decision #2889, #2627, #4092)"
 sections = "18.4"
 
 [[entry]]
@@ -4049,6 +4049,6 @@ topic = "under `yan test --ub` a test that uses `fs` or `log` runs on the checke
 sections = "18.4"
 
 [[entry]]
-rows = "R1495"
+rows = "R1496"
 topic = "under `yan test --ub` a property test (R301) runs its cases on the checked interpreter, each one run of the test whose value arguments its derived generators draw first from the case's choice sequence, under the test's seed (R1486): cases, discards, `target` steering and shrinking are those of the plain run, from the same generator seed and saved examples, which the run reads and does not change; a UB fails its case keyed by its 6.7 item, so shrinking keeps the item, and the test fails as `ub(N): message` with the shrunk arguments as its counterexample; a parameter type whose generator the checked interpreter cannot run is an E017 at the test (decision #4092, #2890 item 4)"
 sections = "18.4"
