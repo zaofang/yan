@@ -524,6 +524,7 @@ impl Decl {
 /// Comments and docstrings are trivia (16.5), so they never decide it (law 4).
 fn words(m: &j::Module) -> HashSet<String> {
     let mut w = raw_words(m);
+    TYPE_SEEDS.with(|s| w.extend(s.borrow().iter().cloned()));
     // A built-in type names its declaring module (R475): `bytes` methods fail with
     // `std.encoding` types.
     if w.contains("bytes") || w.contains("bytearray") {
@@ -1001,6 +1002,25 @@ thread_local! {
     /// Std paths a hand-written Yan Core module calls, lowered as if `m` called them
     /// ([`crate::std_bodies`]).
     static SEEDS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+thread_local! {
+    /// Std type names a hand-written Yan Core module names, declared as if `m` named them
+    /// ([`crate::std_types`]).
+    static TYPE_SEEDS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Run `f` with `names` as words of the module it elaborates, so the std types of those names
+/// are declared there. The names before are back when `f` returns or unwinds.
+pub(crate) fn with_type_seeds<T>(names: Vec<String>, f: impl FnOnce() -> T) -> T {
+    struct Restore(Vec<String>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            TYPE_SEEDS.with(|s| *s.borrow_mut() = std::mem::take(&mut self.0));
+        }
+    }
+    let _restore = Restore(TYPE_SEEDS.with(|s| s.replace(names)));
+    f()
 }
 
 /// Run `f` with `seeds` as std calls of the module it elaborates. The seeds before are back

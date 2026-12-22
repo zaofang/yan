@@ -504,6 +504,11 @@ fn entry_module(
             .filter(|it| matches!(it.kind, ItemKind::Fn(_)))
             .cloned(),
     );
+    // The std types the generators name, declared as the std declares them where the test's
+    // module does not, so the machine has their layouts: a character's draw names `chr`'s
+    // `EncodingError` (#4098).
+    let std = yan_elab::std_types(&a.std_types, &m);
+    m.items.extend(std);
     Ok(m)
 }
 
@@ -740,6 +745,94 @@ mod tests {
         assert_eq!(
             t.repro.as_deref(),
             Some("yan test --ub --only ub.m.test_read")
+        );
+    }
+
+    #[test]
+    fn str_and_char_parameters_draw_on_the_machine_as_on_the_interpreter() {
+        // A character's draw names `chr`'s `EncodingError`, whose declaration the machine takes
+        // from the std where the module has none (#4098); `test_chr` declares it itself.
+        let src = "def test_s(s: str):\n    assert len(s) < 3\n\n\
+                   def test_c(c: char):\n    assert ord(c) < 100\n\n\
+                   def test_ok(s: str, c: char):\n    assert s == s and c == c\n\n\
+                   def test_more(x: list[str], y: char | None, d: dict[str, char]):\n    \
+                   assert len(x) < 2\n\n\
+                   def test_chr(n: int, s: str):\n    c = chr(n % 100 + 32) else e -> 'x'\n    \
+                   assert c != 'q'\n";
+        let dir = package("prop-char", &[("m.yag", src)]);
+        let ub = run_ub(&dir, None, false, None).unwrap();
+        assert!(ub.diags.is_empty(), "{:?}", ub.diags);
+        let plain = crate::test::run(&dir, None, false, None, None).unwrap();
+        let seen = |r: &Report| -> Vec<(String, Verdict, Option<String>)> {
+            r.tests
+                .iter()
+                .map(|t| (t.id.clone(), t.verdict.clone(), t.counterexample.clone()))
+                .collect()
+        };
+        assert_eq!(seen(&ub), seen(&plain));
+        assert_eq!(ub.tests.len(), 5);
+        assert_eq!(verdict(&ub, "m.test_ok"), &Verdict::Pass);
+        let shrunk = |id: &str| {
+            let t = ub.tests.iter().find(|t| t.id == id).unwrap();
+            t.counterexample.clone()
+        };
+        assert_eq!(shrunk("m.test_s").as_deref(), Some("s = 'aaa'"));
+        assert_eq!(shrunk("m.test_c").as_deref(), Some("c = 'd'"));
+        assert_eq!(
+            shrunk("m.test_more").as_deref(),
+            Some("x = ['', ''], y = None, d = {}")
+        );
+    }
+
+    #[test]
+    fn a_surrogate_choice_draws_the_replacement_character_on_the_machine() {
+        // The one choice of `c` past printable ASCII by U+D800 is a surrogate, which `chr`
+        // refuses and the draw makes U+FFFD; a saved example replays it in both runs.
+        let src = "def test_rep(c: char):\n    assert ord(c) != 65533\n";
+        let dir = package("prop-surrogate", &[("m.yag", src)]);
+        let first = crate::test::run(&dir, None, false, None, None).unwrap();
+        let hash = first.tests[0].hash.clone();
+        let surrogate = yan_core::arbitrary::ASCII.len() as u64 + 0xD800;
+        let file = crate::test::examples_file(&dir, &hash);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, format!("{surrogate}\n")).unwrap();
+        let ub = run_ub(&dir, None, false, None).unwrap();
+        assert!(ub.diags.is_empty(), "{:?}", ub.diags);
+        let plain = crate::test::run(&dir, None, false, None, None).unwrap();
+        let (u, p) = (&ub.tests[0], &plain.tests[0]);
+        assert!(matches!(u.verdict, Verdict::Fail(_)), "{:?}", u.verdict);
+        assert_eq!(
+            (&u.verdict, &u.counterexample),
+            (&p.verdict, &p.counterexample)
+        );
+        assert!(
+            u.counterexample
+                .as_deref()
+                .is_some_and(|c| c.starts_with("c = ")),
+            "{:?}",
+            u.counterexample
+        );
+    }
+
+    #[test]
+    fn a_ub_in_a_case_with_a_str_argument_shrinks_it() {
+        // The read passes the list's end once `s` has more than three bytes: shrinking keeps the
+        // item and reaches the fewest choices, one four-byte character.
+        let src = "-- safety: none; the read is outside the list once `s` is longer than it\n\
+                   test_read(s: str, c: char) =\n  let xs = [1, 2, 3]\n  var k = s.byte_len()\n  \
+                   if k > 7\n    k = 7\n  unsafe\n    \
+                   assert xs.as_ptr().offset(k).read() >= 0\n";
+        let dir = package("prop-ub-str", &[("ub/m.yn", src)]);
+        let r = run_ub(&dir, None, false, None).unwrap();
+        assert!(r.diags.is_empty(), "{:?}", r.diags);
+        let t = r.tests.iter().find(|t| t.id == "ub.m.test_read").unwrap();
+        let Verdict::Fail(why) = &t.verdict else {
+            panic!("ub.m.test_read passed");
+        };
+        assert!(why.starts_with("ub(3): read of 8 bytes at "), "{why}");
+        assert_eq!(
+            t.counterexample.as_deref(),
+            Some("s = '\u{10000}', c = 'a'")
         );
     }
 

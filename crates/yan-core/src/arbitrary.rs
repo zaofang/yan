@@ -59,7 +59,14 @@ pub struct Arbitrary {
     pub params: Vec<String>,
     /// What [`kind::MISSING`] reports, by its bound: `no generator for `T` yet`.
     pub missing: Vec<String>,
+    /// The std types the generators name that the test's module need not declare: a draw of a
+    /// character fails over a surrogate with [`CHAR_ERROR`]. An engine with a layout for every
+    /// type takes their declarations from the std (`yan_elab::std_types`).
+    pub std_types: Vec<&'static str>,
 }
+
+/// The failure of `std.prelude.chr`, which the draw of a character reads.
+pub const CHAR_ERROR: &str = "EncodingError";
 
 /// The generators of value parameters of types `params`, whose records and sums `m` declares.
 /// `Err` when the emitted Core does not parse, which is a bug here.
@@ -71,8 +78,10 @@ pub fn derive(m: &Module, params: &[Type]) -> Result<Arbitrary, String> {
             crate::type_text(&t)
         ));
     }
+    let mut std_types = Vec::new();
     if e.char_fn {
         e.char_raw();
+        std_types.push(CHAR_ERROR);
     }
     for ty in std::mem::take(&mut e.ints) {
         e.int_raw(&ty);
@@ -97,6 +106,7 @@ pub fn derive(m: &Module, params: &[Type]) -> Result<Arbitrary, String> {
         },
         params: names,
         missing: e.missing,
+        std_types,
     })
 }
 
@@ -627,7 +637,7 @@ impl Emit<'_> {
         b.line(format!("{code} = checked_as_u64_i64(let {u})"));
         b.line("}");
         let r = b.let_(
-            "Result[char, EncodingError]",
+            &format!("Result[char, {CHAR_ERROR}]"),
             format!("try std.prelude.chr(let {code})"),
         );
         b.line(format!("match {r} {{"));

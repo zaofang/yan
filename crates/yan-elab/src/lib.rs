@@ -1039,6 +1039,37 @@ pub fn std_bodies(m: &y::Module) -> Vec<y::Item> {
         .collect()
 }
 
+/// The declarations of the std types `names` that hand-written Yan Core `m` names and does not
+/// declare, with the std types their fields name, as the elaborator declares them for a Yan Agent
+/// module that names them: one declaration of each std type, wherever its Core comes from. Empty
+/// when none of `names` is a std type `m` lacks, or the lowering stops, so the run reports the
+/// type.
+pub fn std_types(names: &[&str], m: &y::Module) -> Vec<y::Item> {
+    let declared = |it: &y::Item| match &it.kind {
+        y::ItemKind::Record(r) => Some(r.path.join(".")),
+        y::ItemKind::Sum(s) => Some(s.path.join(".")),
+        _ => None,
+    };
+    let own: HashSet<String> = m.items.iter().filter_map(declared).collect();
+    let seeds: Vec<String> = (names.iter())
+        .filter(|n| !own.contains(**n))
+        .map(|n| (*n).to_owned())
+        .collect();
+    if seeds.is_empty() {
+        return Vec::new();
+    }
+    let (h, _) = yan_yag::parse("std.yag", "", false);
+    let Some(h) = h else { return Vec::new() };
+    let Ok((lowered, _)) =
+        stdlib::with_type_seeds(seeds, || elaborate("std.yag", "", &h, Options::default()))
+    else {
+        return Vec::new();
+    };
+    (lowered.items.into_iter())
+        .filter(|it| declared(it).is_some_and(|n| !own.contains(&n)))
+        .collect()
+}
+
 /// Elaborate a parsed Yan Agent module. Returns the Yan Core module and the elaboration diagnostics;
 /// when none is an error, the module is ready for `yan_check::check`.
 pub fn elaborate(

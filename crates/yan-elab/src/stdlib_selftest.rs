@@ -489,3 +489,43 @@ fn a_module_function_named_like_a_prelude_helper_keeps_its_calls() {
                \x20   io.print(f\"{int_pow(2, 3)} {2 ** 3} {abs(bigint(-4))} {bigint_abs(bigint(-4))} {s:>4} {fmt_pad(s, 4, 1, '*')}\")\n";
     assert_eq!(run(src), "5 8 4 -4   ab ab41*\n");
 }
+
+/// #4098: hand-written Yan Core that names a std type gets its declaration, with the std types
+/// its fields name, as Yan Agent that names it does; none where the module declares it.
+#[test]
+fn yan_core_names_of_std_types_declare_them() {
+    let decls = |m: &y::Module| -> Vec<String> {
+        let mut v: Vec<String> = (m.items.iter())
+            .filter_map(|it| match &it.kind {
+                y::ItemKind::Record(r) => Some(format!("record {}", r.path.join("."))),
+                y::ItemKind::Sum(s) => Some(format!("sum {}", s.path.join("."))),
+                _ => None,
+            })
+            .collect();
+        v.sort();
+        v
+    };
+    let src = "module t\n\nfn main() -> Unit {\n    ret ()\n}\n";
+    let (m, _) = yan_core::parse("t.yir", src);
+    let mut m = m.expect("parses");
+    let got = crate::std_types(&["EncodingError"], &m);
+    let module = |items: Vec<y::Item>| y::Module {
+        header: Vec::new(),
+        path: m.path.clone(),
+        items,
+    };
+    assert_eq!(
+        decls(&module(got.clone())),
+        ["record EncodingError", "sum EncodingReason"]
+    );
+    // The same declarations as a Yan Agent module that names the type.
+    let agent = "def f(n: int) -> char fail EncodingError:\n    return chr(n)?\n";
+    let (h, _) = yan_yag::parse("a.yag", agent, false);
+    let (a, _) = elaborate("a.yag", agent, &h.expect("parses"), Options::default()).expect("ok");
+    for it in &got {
+        assert!(a.items.contains(it), "{it:?}");
+    }
+    m.items.extend(got);
+    assert!(crate::std_types(&["EncodingError"], &m).is_empty());
+    assert!(crate::std_types(&["NoSuchType"], &m).is_empty());
+}
