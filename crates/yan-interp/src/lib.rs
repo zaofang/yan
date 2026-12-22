@@ -934,7 +934,7 @@ pub(crate) fn unsupported<T>(what: impl Into<String>) -> R<T> {
 }
 
 /// Run `fn main` of `m`, writing program output to `out`. Returns the exit status.
-pub use prop::{Prop, test_prop};
+pub use prop::{Drawing, End, Engine, Prop, Ran, run_prop, shown_args, target_score, test_prop};
 pub use toolchain::Host;
 
 pub fn run(m: &Module, out: &mut dyn Write) -> R<i32> {

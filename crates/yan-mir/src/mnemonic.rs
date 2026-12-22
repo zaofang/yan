@@ -464,6 +464,9 @@ rt_fns! {
     CostBegin = "cost_begin" / 3 -> 1,
     CostEnd = "cost_end" / 1 -> 0,
     CostCount = "cost_count" / 2 -> 0,
+    PropChoice = "prop_choice" / 2 -> 1,
+    PropTarget = "prop_target" / 1 -> 0,
+    PropAssume = "prop_assume" / 1 -> 0,
 }
 
 impl ArmEvent {
@@ -554,7 +557,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 346, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 349, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

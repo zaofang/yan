@@ -4,6 +4,14 @@
 //!
 //! The machine's entry is the module's `main` (22.4), so a test becomes the entry by taking that
 //! name in a copy of its module, with the module's own `main`, if any, left out.
+//!
+//! A property test (R301) becomes an entry whose body first draws each value argument with its
+//! derived generator (`yan_core::arbitrary`), lowered once with `prop_choice`, `target` and
+//! `assume` bound to the case (`yan_mir::lower_property_case`). Each case is one run of that
+//! program, its choices read from the case's [`yan_interp::Drawing`]; the case, target and shrink
+//! loops are the interpreter's own ([`yan_interp::run_prop`]), over the machine (#4092).
+
+use std::rc::Rc;
 
 use yan_core::ast::{self as y, ItemKind};
 use yan_interp::Stop;
@@ -18,8 +26,20 @@ pub(crate) struct Ran {
     /// What the test printed.
     pub output: String,
     /// Allocations still live when the test returned (the 6.9 leak report, R1098): size and the
-    /// function that made each one.
+    /// function that made each one. For a property test, those of the case reported.
     pub leaks: Vec<(usize, String)>,
+    /// A property test's failing case: `name = value` for each value argument, shrunk.
+    pub counterexample: Option<String>,
+    /// A property test's case budget, when its `Ok(false)` says it gave up on discards (R301).
+    pub gave_up: Option<u32>,
+}
+
+/// How a property test's cases are chosen, as `yan test` chooses them (R301): the generator
+/// seed, the case budget and the saved choice sequences replayed first.
+pub(crate) struct Cases<'a> {
+    pub seed: u64,
+    pub budget: u32,
+    pub replay: &'a [Vec<u64>],
 }
 
 /// The capabilities a test may hold under `--ub`: those whose handler in the test handler set
@@ -86,15 +106,43 @@ pub(crate) enum Refused {
 }
 
 /// Run test function `fname` of `m` (the checked module, before drop elaboration) on the checked
-/// interpreter, its run seeded with `seed` (R1104). `file` names the module in messages. A test
-/// the machine cannot run is refused, never given a verdict (8.3, law 13).
-pub(crate) fn run(m: &y::Module, fname: &str, file: &str, seed: u64) -> Result<Ran, Refused> {
-    let entry = entry_module(m, fname)?;
+/// interpreter, its run seeded with `seed` (R1104). `file` names the module in messages. A
+/// property test runs its cases as `cases` chooses them, each under `seed`. A test the machine
+/// cannot run is refused, never given a verdict (8.3, law 13).
+pub(crate) fn run(
+    m: &y::Module,
+    fname: &str,
+    file: &str,
+    seed: u64,
+    cases: Option<Cases>,
+) -> Result<Ran, Refused> {
+    let arb = match &cases {
+        Some(_) => {
+            let types: Vec<y::Type> = test_def(m, fname)?
+                .params
+                .iter()
+                .filter_map(|p| match p {
+                    y::Param::Value { ty, .. } => Some(ty.clone()),
+                    y::Param::Cap { .. } => None,
+                })
+                .collect();
+            Some(
+                yan_core::arbitrary::derive(m, &types)
+                    .map_err(|e| Refused::Unsupported(format!("{e} under `--ub`")))?,
+            )
+        }
+        None => None,
+    };
+    let entry = entry_module(m, fname, arb.as_ref())?;
     let module = yan_opt::optimize(file, &entry).map_err(|e| match e {
         yan_opt::Error::Diag(d) => Refused::Diag(d),
         yan_opt::Error::Unsupported(w) => Refused::Unsupported(format!("{w} under `--ub`")),
     })?;
-    let program = yan_mir::lower_located(&module, &entry, Default::default())
+    let lower = match arb {
+        Some(_) => yan_mir::lower_property_case,
+        None => yan_mir::lower_located,
+    };
+    let program = lower(&module, &entry, Default::default())
         .map(|(p, _)| p)
         .map_err(|r| {
             Refused::Unsupported(match r.item {
@@ -102,44 +150,91 @@ pub(crate) fn run(m: &y::Module, fname: &str, file: &str, seed: u64) -> Result<R
                 _ => format!("{} under `--ub`", r.what),
             })
         })?;
-    let (result, out) = std::thread::scope(|s| {
+    let missing: Vec<String> = arb.map(|a| a.missing).unwrap_or_default();
+    let ran = std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(256 << 20)
-            .spawn_scoped(s, || yan_machine::run_captured(&program, true, seed))
+            .spawn_scoped(s, || match cases {
+                None => {
+                    let (end, out) = yan_machine::run_captured(&program, true, seed);
+                    Machined {
+                        end,
+                        out,
+                        prop: None,
+                        fault: None,
+                    }
+                }
+                Some(c) => {
+                    let mut engine = Engine {
+                        program: &program,
+                        seed,
+                        missing: missing.into(),
+                        m,
+                        fname,
+                        leaks: Vec::new(),
+                        fault: None,
+                    };
+                    let mut out = Vec::new();
+                    let p = yan_interp::run_prop(&mut engine, &mut out, c.seed, c.budget, c.replay);
+                    Machined {
+                        end: Ok(std::mem::take(&mut engine.leaks)),
+                        out,
+                        prop: Some((p, c.budget)),
+                        fault: engine.fault,
+                    }
+                }
+            })
             .expect("a thread starts")
             .join()
             .expect("the machine does not panic")
     });
-    let output = String::from_utf8_lossy(&out).into_owned();
-    let panic = |kind: String, message: String| {
-        Err(Stop::Panic(Box::new(yan_interp::Panic {
-            kind,
-            message,
-            trace: Vec::new(),
-            fields: Vec::new(),
-        })))
+    if let Some(what) = ran.fault {
+        return Err(Refused::Fault(format!("machine fault: {what}")));
+    }
+    let output = String::from_utf8_lossy(&ran.out).into_owned();
+    let leaks = |leaks: Vec<yan_machine::Leak>| -> Vec<(usize, String)> {
+        leaks
+            .into_iter()
+            // The test took `main`'s name to be the entry; its allocations are its own.
+            .map(|l| {
+                (
+                    l.size,
+                    if l.site == "main" {
+                        fname.to_owned()
+                    } else {
+                        l.site
+                    },
+                )
+            })
+            .collect()
     };
-    let (result, ub, leaks) = match result {
-        Ok(leaks) => (
-            Ok(true),
-            None,
-            leaks
-                .into_iter()
-                // The test took `main`'s name to be the entry; its allocations are its own.
-                .map(|l| {
-                    (
-                        l.size,
-                        if l.site == "main" {
-                            fname.to_owned()
-                        } else {
-                            l.site
-                        },
-                    )
-                })
-                .collect(),
-        ),
+    if let Some((p, budget)) = ran.prop {
+        let (ub, gave_up) = (p.ub.clone(), p.gave_up.then_some(budget));
+        let (result, _, witness) = crate::test::property_result(p);
+        if let Err(Stop::Unsupported(what)) = result {
+            return Err(Refused::Unsupported(if what.ends_with("under `--ub`") {
+                what
+            } else {
+                format!("{what} under `--ub`")
+            }));
+        }
+        let leaks = match ran.end {
+            Ok(l) => leaks(l),
+            Err(_) => Vec::new(),
+        };
+        return Ok(Ran {
+            result,
+            ub,
+            output,
+            leaks,
+            counterexample: witness,
+            gave_up,
+        });
+    }
+    let (result, ub, leaks) = match ran.end {
+        Ok(l) => (Ok(true), None, leaks(l)),
         Err(yan_machine::Stop::Panic { kind, message }) => {
-            (panic(kind.to_owned(), message), None, Vec::new())
+            (Err(panic(kind, message)), None, Vec::new())
         }
         Err(yan_machine::Stop::Fail(..)) => (Ok(false), None, Vec::new()),
         Err(yan_machine::Stop::Ub(item, what)) => (Ok(true), Some((item, what)), Vec::new()),
@@ -149,19 +244,179 @@ pub(crate) fn run(m: &y::Module, fname: &str, file: &str, seed: u64) -> Result<R
         Err(yan_machine::Stop::Fault(what)) => {
             return Err(Refused::Fault(format!("machine fault: {what}")));
         }
+        Err(yan_machine::Stop::Discarded) => {
+            return Err(Refused::Fault(
+                "machine fault: a test that is not a property test discarded its case".into(),
+            ));
+        }
     };
     Ok(Ran {
         result,
         ub,
         output,
         leaks,
+        counterexample: None,
+        gave_up: None,
     })
 }
 
+/// What one run on the machine came to: the end of `main`, what it printed, and for a property
+/// test the runner's outcome with its case budget; `fault` is a machine fault in a case.
+struct Machined {
+    end: Result<Vec<yan_machine::Leak>, yan_machine::Stop>,
+    out: Vec<u8>,
+    prop: Option<(yan_interp::Prop, u32)>,
+    fault: Option<String>,
+}
+
+/// The interpreter's panic for one the machine raised.
+fn panic(kind: &str, message: String) -> Stop {
+    Stop::Panic(Box::new(yan_interp::Panic {
+        kind: kind.to_owned(),
+        message,
+        trace: Vec::new(),
+        fields: Vec::new(),
+    }))
+}
+
+/// The checked machine as the engine of a property test's cases (#4092): each case is one run
+/// of `program`, the test's entry with its arguments drawn first.
+struct Engine<'a> {
+    program: &'a yan_mir::Program,
+    /// The machine's seed, the same for every case (R1486), so a case is a function of its
+    /// choices and shrinking reruns it exactly.
+    seed: u64,
+    missing: Rc<[String]>,
+    /// The test's module and name, from which the reported case's arguments are shown.
+    m: &'a y::Module,
+    fname: &'a str,
+    /// The allocations the last case left live.
+    leaks: Vec<yan_machine::Leak>,
+    /// A machine fault in a case: a tool failure, never a verdict.
+    fault: Option<String>,
+}
+
+/// The host of one case: its drawing and highest `target` score.
+struct Host {
+    drawing: yan_interp::Drawing,
+    score: Option<f64>,
+}
+
+impl yan_machine::Case for Host {
+    fn choice(&mut self, kind: u64, bound: u64) -> Result<u64, yan_machine::Stop> {
+        let c = self.drawing.choice(kind, bound).map_err(|e| match e {
+            Stop::Unsupported(what) => yan_machine::Stop::Unsupported(what),
+            e => yan_machine::Stop::Fault(format!("a choice stopped with {e:?}")),
+        })?;
+        // An overrun case is discarded unrun, as on the interpreter.
+        if self.drawing.overrun() {
+            return Err(yan_machine::Stop::Discarded);
+        }
+        Ok(c)
+    }
+
+    fn target(&mut self, score: f64) -> Result<(), yan_machine::Stop> {
+        let s = yan_interp::target_score(self.score, score)
+            .map_err(|m| yan_machine::Stop::panic_with("contract", m))?;
+        self.score = Some(s);
+        Ok(())
+    }
+
+    fn assume(&mut self, holds: bool) -> Result<(), yan_machine::Stop> {
+        match holds {
+            true => Ok(()),
+            false => Err(yan_machine::Stop::Discarded),
+        }
+    }
+}
+
+impl yan_interp::Engine for Engine<'_> {
+    fn run(
+        &mut self,
+        prefix: &[u64],
+        rng: Option<yan_rt::rand::ChaCha8>,
+        args: Option<&mut Vec<String>>,
+        out: &mut Vec<u8>,
+    ) -> yan_interp::Ran {
+        use yan_interp::End;
+        let mut host = Host {
+            drawing: yan_interp::Drawing::new(prefix, rng, self.missing.clone()),
+            score: None,
+        };
+        let (r, printed) = yan_machine::run_case(self.program, self.seed, &mut host);
+        out.extend_from_slice(&printed);
+        self.leaks = Vec::new();
+        let overrun = host.drawing.overrun();
+        let score = host.score;
+        let (drawn, bounds) = host.drawing.finish();
+        if overrun {
+            return yan_interp::Ran {
+                end: End::Overrun,
+                drawn: Vec::new(),
+                bounds: Some(bounds),
+                score: None,
+                fired: Vec::new(),
+            };
+        }
+        let end = match r {
+            Ok(leaks) => {
+                self.leaks = leaks;
+                End::Returned(Ok(true))
+            }
+            Err(yan_machine::Stop::Panic { kind, message }) => {
+                End::Returned(Err(panic(kind, message)))
+            }
+            Err(yan_machine::Stop::Fail(..)) => End::Returned(Ok(false)),
+            Err(yan_machine::Stop::Ub(item, what)) => End::Ub(item, what),
+            Err(yan_machine::Stop::Discarded) => End::Discarded,
+            Err(yan_machine::Stop::Unsupported(what)) => {
+                End::Returned(Err(Stop::Unsupported(format!("{what} under `--ub`"))))
+            }
+            Err(yan_machine::Stop::Fault(what)) => {
+                let stop = Stop::Unsupported(format!("machine fault: {what}"));
+                self.fault.get_or_insert(what);
+                End::Returned(Err(stop))
+            }
+        };
+        if let Some(args) = args {
+            match yan_interp::shown_args(self.m, self.fname, &drawn) {
+                Ok(shown) => *args = shown,
+                Err(e) => {
+                    self.fault
+                        .get_or_insert_with(|| format!("showing the arguments: {e:?}"));
+                }
+            }
+        }
+        yan_interp::Ran {
+            end,
+            drawn,
+            bounds: Some(bounds),
+            score,
+            fired: Vec::new(),
+        }
+    }
+}
+
+/// The last `fn fname` of `m`.
+fn test_def<'m>(m: &'m y::Module, fname: &str) -> Result<&'m y::FnDef, Refused> {
+    m.items
+        .iter()
+        .rev()
+        .find_map(|it| match &it.kind {
+            ItemKind::Fn(d) if d.path.join(".") == fname => Some(d),
+            _ => None,
+        })
+        .ok_or_else(|| Refused::Fault(format!("no function `{fname}` to test")))
+}
+
 /// A copy of `m` whose `main` is test function `fname`, or why that test cannot run under
-/// `--ub`: it is a property test, whose generators run on the interpreter, or it uses a
-/// capability outside [`UB_CAPS`].
-fn entry_module(m: &y::Module, fname: &str) -> Result<y::Module, Refused> {
+/// `--ub`: it uses a capability outside [`UB_CAPS`]. A property test's `main` draws its value
+/// arguments first, each with its generator in `arb`, which joins the module.
+fn entry_module(
+    m: &y::Module,
+    fname: &str,
+    arb: Option<&yan_core::arbitrary::Arbitrary>,
+) -> Result<y::Module, Refused> {
     let mut m = m.clone();
     m.items
         .retain(|it| !matches!(&it.kind, ItemKind::Fn(d) if d.path == ["main"] && fname != "main"));
@@ -173,15 +428,7 @@ fn entry_module(m: &y::Module, fname: &str) -> Result<y::Module, Refused> {
             _ => None,
         })
         .ok_or_else(|| Refused::Fault(format!("no function `{fname}` to test")))?;
-    if def
-        .params
-        .iter()
-        .any(|p| matches!(p, y::Param::Value { .. }))
-    {
-        return Err(Refused::Unsupported(
-            "a property test under `--ub` (its generators run on the interpreter)".into(),
-        ));
-    }
+    let draws = arguments(def, arb)?;
     if let Some(cap) = def.params.iter().find_map(|p| match p {
         y::Param::Cap { ty, .. }
             if !matches!(ty.path.as_slice(), [cap] if UB_CAPS.iter().any(|name| yan_core::facts::capability_type(name) == *cap)) =>
@@ -235,8 +482,79 @@ fn entry_module(m: &y::Module, fname: &str) -> Result<y::Module, Refused> {
         }
         def.body = Some(y::Block { stmts });
     }
+    if !draws.is_empty() {
+        let body = def.body.as_mut().expect("a test has a body");
+        body.stmts.splice(0..0, draws);
+    }
     def.path = vec!["main".to_owned()];
+    if let Some(a) = arb {
+        // The generators' names start with a prefix no item of `m` starts with.
+        m.items.extend(
+            a.module
+                .items
+                .iter()
+                .filter(|it| matches!(it.kind, ItemKind::Fn(_)))
+                .cloned(),
+        );
+    }
     Ok(m)
+}
+
+/// The statements that draw the value arguments of test `def` with their generators in `arb`,
+/// in order, each binding its parameter's name, which leave `def`'s parameters; none for a test
+/// with no value parameter.
+fn arguments(
+    def: &mut y::FnDef,
+    arb: Option<&yan_core::arbitrary::Arbitrary>,
+) -> Result<Vec<y::Stmt>, Refused> {
+    let mut lines = String::new();
+    let mut k = 0;
+    for p in &def.params {
+        let y::Param::Value {
+            comptime,
+            conv,
+            name,
+            ty,
+        } = p
+        else {
+            continue;
+        };
+        let Some(f) = arb.and_then(|a| a.params.get(k)) else {
+            return Err(Refused::Fault(format!(
+                "no generator for the parameter `{name}` of a property test"
+            )));
+        };
+        if *comptime {
+            return Err(Refused::Unsupported(format!(
+                "the `comptime` parameter `{name}` of a property test under `--ub`"
+            )));
+        }
+        let binding = match conv {
+            y::Conv::Let => "let",
+            y::Conv::Inout | y::Conv::Sink => "var",
+        };
+        lines.push_str(&format!(
+            "    {binding} {name}: {} = {f}(let 0)\n",
+            yan_core::type_text(ty)
+        ));
+        k += 1;
+    }
+    if k == 0 {
+        return Ok(Vec::new());
+    }
+    def.params.retain(|p| matches!(p, y::Param::Cap { .. }));
+    let src = format!("module ub_arguments\n\nfn w() -> Unit {{\n{lines}    ret ()\n}}\n");
+    let (Some(w), _) = yan_core::parse("ub_arguments", &src) else {
+        return Err(Refused::Fault(format!(
+            "the argument drawing of a property test does not parse: {src}"
+        )));
+    };
+    let mut stmts = match w.items.into_iter().next().map(|it| it.kind) {
+        Some(ItemKind::Fn(w)) => w.body.expect("a body").into_stmts(),
+        _ => unreachable!("the wrapper is one function"),
+    };
+    stmts.pop();
+    Ok(stmts)
 }
 
 #[cfg(test)]
@@ -327,29 +645,88 @@ mod tests {
     }
 
     #[test]
-    fn a_property_test_or_a_test_handler_capability_is_an_e017_and_not_run() {
+    fn a_test_handler_capability_is_an_e017_and_not_run() {
         let src = "def test_p(x: int):\n    assert x == x\n\n\
                    def test_f() uses net:\n    pass\n\n\
                    def test_ok():\n    assert 1 + 1 == 2\n";
         let dir = package("refused", &[("m.yag", src)]);
         let r = run_ub(&dir, None, false, None).unwrap();
         let ids: Vec<&str> = r.tests.iter().map(|t| t.id.as_str()).collect();
-        assert_eq!(ids, ["m.test_ok"]);
+        assert_eq!(ids, ["m.test_p", "m.test_ok"]);
+        assert_eq!(verdict(&r, "m.test_p"), &Verdict::Pass);
         let got: Vec<(&str, &str, u32)> = r
             .diags
             .iter()
             .map(|d| (d.code.as_str(), d.item.as_str(), d.span.line))
             .collect();
-        assert_eq!(got, [("E017", "m.test_p", 1), ("E017", "m.test_f", 4)]);
+        assert_eq!(got, [("E017", "m.test_f", 4)]);
         assert!(
             r.diags[0]
                 .message
-                .starts_with("a property test under `--ub`")
-        );
-        assert!(
-            r.diags[1]
-                .message
                 .starts_with("`uses net` in a test under `--ub`")
+        );
+    }
+
+    #[test]
+    fn property_tests_run_their_cases_targeting_and_shrinking_on_the_machine() {
+        // The cases, discards, targeting and shrinking of a plain run, each case on the machine
+        // (#4092): the same verdicts and counterexamples.
+        let src = "def test_bound(a: int, xs: list[int]):\n    assert a < 1000 or len(xs) < 2\n\n\
+                   def test_even(n: int, xs: list[int]):\n    assume(n % 2 == 0)\n    \
+                   assert n < 10\n\n\
+                   def test_never(n: int):\n    assume(False)\n\n\
+                   def test_pos(n: int):\n    assume(n > 0)\n    assert n > 0\n\n\
+                   def test_climb(n: int):\n    if n >= 0 and n < 100000:\n        \
+                   target(float(n))\n    assert n < 99990 or n >= 100000\n\n\
+                   def test_flat(n: int):\n    target(1.0)\n\n\
+                   def test_inf(n: int):\n    target(float(\"inf\"))\n\n\
+                   def test_d(d: deque[int], t: tuple[int, bool]):\n    assert len(d) < 3\n";
+        let dir = package("prop", &[("m.yag", src)]);
+        let ub = run_ub(&dir, None, false, None).unwrap();
+        // A `--ub` run reads the saved examples and writes none.
+        assert!(!dir.join(".yan/examples").exists());
+        assert!(ub.diags.is_empty(), "{:?}", ub.diags);
+        let plain = crate::test::run(&dir, None, false, None, None).unwrap();
+        let seen = |r: &Report| -> Vec<(String, Verdict, Option<String>)> {
+            r.tests
+                .iter()
+                .map(|t| (t.id.clone(), t.verdict.clone(), t.counterexample.clone()))
+                .collect()
+        };
+        assert_eq!(seen(&ub), seen(&plain));
+        assert_eq!(ub.tests.len(), 8);
+        let t = ub.tests.iter().find(|t| t.id == "m.test_climb").unwrap();
+        assert_eq!(t.counterexample.as_deref(), Some("n = 99990"));
+        assert_eq!(
+            t.repro.as_deref(),
+            Some("yan test --ub --only m.test_climb")
+        );
+        assert_eq!(
+            verdict(&ub, "m.test_never"),
+            &Verdict::Fail("gave up: more than 1000 cases discarded".into())
+        );
+    }
+
+    #[test]
+    fn a_ub_in_a_property_case_fails_with_its_item_and_the_shrunk_input() {
+        // The index is clamped so a failing case is near certain and shrinks to the least index
+        // past the list's end whatever the seed.
+        let src = "-- safety: none; the read is outside the list once `i` passes its end\n\
+                   test_read(i: int) =\n  let xs = [1, 2, 3]\n  var k = i\n  if k > 7\n    \
+                   k = 7\n  if k < 0\n    k = 0\n  unsafe\n    \
+                   assert xs.as_ptr().offset(k).read() >= 0\n";
+        let dir = package("prop-ub", &[("ub/m.yn", src)]);
+        let r = run_ub(&dir, None, false, None).unwrap();
+        let t = r.tests.iter().find(|t| t.id == "ub.m.test_read").unwrap();
+        let Verdict::Fail(why) = &t.verdict else {
+            panic!("ub.m.test_read passed");
+        };
+        assert!(why.starts_with("ub(3): read of 8 bytes at "), "{why}");
+        // Shrinking kept the item: the least index whose read is outside the allocation.
+        assert_eq!(t.counterexample.as_deref(), Some("i = 4"));
+        assert_eq!(
+            t.repro.as_deref(),
+            Some("yan test --ub --only ub.m.test_read")
         );
     }
 

@@ -40,6 +40,8 @@ pub enum Stop {
     Fault(String),
     /// A 6.7 item violated under `--ub`.
     Ub(u8, String),
+    /// A property test case was discarded: its `assume` failed, or its drawing overran (R301).
+    Discarded,
 }
 
 impl Stop {
@@ -145,6 +147,20 @@ pub struct Machine<'p> {
     /// What `print` wrote, when the run's standard output is captured (a test under
     /// `yan test --ub`); otherwise `print` writes to the process's standard output.
     pub(crate) out: Option<Vec<u8>>,
+    /// The property test case the run is, which `prop_choice`, `target` and `assume` reach.
+    pub(crate) case: Option<&'p mut (dyn Case + 'p)>,
+}
+
+/// The host of one property test case on the machine (#4092): what the derived generators'
+/// `prop_choice` reads, and where the case's `target` and `assume` go. A program lowered by
+/// `yan_mir::lower_property_case` calls it.
+pub trait Case {
+    /// `prop_choice(kind, bound)`: the case's next choice (`yan_core::arbitrary::kind`).
+    fn choice(&mut self, kind: u64, bound: u64) -> Result<u64, Stop>;
+    /// `target(score)`.
+    fn target(&mut self, score: f64) -> Result<(), Stop>;
+    /// `assume(holds)`; [`Stop::Discarded`] ends a case whose assumption fails.
+    fn assume(&mut self, holds: bool) -> Result<(), Stop>;
 }
 
 /// An allocation still live when `main` returned (the leak report of 6.9; leaks are not UB).
@@ -170,6 +186,19 @@ pub fn run_seeded(prog: &Program, ub: bool, seed: u64) -> Result<Vec<Leak>, Stop
 pub fn run_captured(prog: &Program, ub: bool, seed: u64) -> (Result<Vec<Leak>, Stop>, Vec<u8>) {
     let (r, out) = run_with(prog, ub, seed, Some(Vec::new()));
     (r, out.unwrap_or_default())
+}
+
+/// [`run_captured`] under `--ub` for one case of a property test, `prop_choice`, `target` and
+/// `assume` reaching `case` (#4092).
+pub fn run_case<'p>(
+    prog: &'p Program,
+    seed: u64,
+    case: &'p mut (dyn Case + 'p),
+) -> (Result<Vec<Leak>, Stop>, Vec<u8>) {
+    let mut m = Machine::new(prog, true, seed, Some(Vec::new()));
+    m.case = Some(case);
+    let r = m.run_main();
+    (r, m.out.take().unwrap_or_default())
 }
 
 fn run_with(
@@ -208,6 +237,7 @@ impl<'p> Machine<'p> {
             gc_at: 256,
             atomic_words: std::collections::HashSet::new(),
             out,
+            case: None,
         }
     }
 

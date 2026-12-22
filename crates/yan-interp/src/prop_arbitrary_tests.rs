@@ -108,7 +108,7 @@ fn print(v: &Value) -> String {
 
 /// What one draw gave: the values or the stop, the choices, their bounds, the steps charged
 /// and those left.
-fn outcome(r: crate::R<Option<super::Drawn>>, run: &Runner) -> String {
+fn outcome(r: crate::R<Option<super::Drawn>>, run: &super::Gen) -> String {
     let what = match r {
         Ok(Some((vals, drawn))) => format!(
             "{} drawn {drawn:?}",
@@ -119,7 +119,11 @@ fn outcome(r: crate::R<Option<super::Drawn>>, run: &Runner) -> String {
         Err(Stop::Limit(l)) => format!("limit {l}"),
         Err(e) => format!("stop {e:?}"),
     };
-    format!("{what} bounds {:?} steps {}", run.bounds, run.limits.steps)
+    format!(
+        "{what} bounds {:?} steps {}",
+        run.bounds.clone().unwrap_or_default(),
+        run.limits.steps
+    )
 }
 
 /// The inputs drawn for each type: random streams, then prefixes made from them.
@@ -150,9 +154,9 @@ fn draw(ty: &str, input: &(Vec<u64>, Option<u64>), steps: u64) -> String {
         let mut run = Runner::new(&m, &m, "test_x", limits, &mut spent, None).unwrap();
         let rng = input.1.map(|n| ChaCha8::new(split(0x5eed, 0, n)));
         let mut args = Vec::new();
-        let r = run.generate(&input.0, rng, &mut args);
-        let o = outcome(r, &run);
-        format!("{o} spent {} args {args:?}", run.spent)
+        let r = run.engine.draws.generate(&input.0, rng, &mut args);
+        let o = outcome(r, &run.engine.draws);
+        format!("{o} spent {} args {args:?}", run.engine.draws.spent)
     })
     .expect("no crash")
 }

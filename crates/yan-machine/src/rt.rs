@@ -31,7 +31,7 @@ pub struct Map {
 }
 
 /// Resolves `Str` and `bytes` slots against the machine's memory.
-struct MemBlocks<'a>(&'a Machine<'a>);
+struct MemBlocks<'a, 'p>(&'a Machine<'p>);
 
 fn word_bytes(words: &[u64]) -> Vec<Byte> {
     words
@@ -2559,12 +2559,30 @@ impl Machine<'_> {
                     Err(m) => return unsupported(m),
                 }
             }
+            RtFn::PropChoice => match self.case.as_deref_mut() {
+                Some(c) => Val::I(i128::from(c.choice(a[0].int() as u64, a[1].int() as u64)?)),
+                None => return unsupported("`prop_choice` outside a property test case"),
+            },
+            RtFn::PropTarget => match self.case.as_deref_mut() {
+                Some(c) => {
+                    c.target(a[0].float())?;
+                    Val::U
+                }
+                None => return unsupported("`target` bound to no property test case"),
+            },
+            RtFn::PropAssume => match self.case.as_deref_mut() {
+                Some(c) => {
+                    c.assume(a[0].truth())?;
+                    Val::U
+                }
+                None => return unsupported("`assume` bound to no property test case"),
+            },
             other => return unsupported(format!("runtime function {other:?} in the machine")),
         })
     }
 }
 
-impl yan_rt::wireslots::Heap for MemBlocks<'_> {
+impl yan_rt::wireslots::Heap for MemBlocks<'_, '_> {
     type Err = Stop;
 
     fn text(&self, block: u64) -> Result<String, Stop> {
@@ -2590,7 +2608,7 @@ impl yan_rt::wireslots::Heap for MemBlocks<'_> {
     }
 }
 
-impl yan_rt::map::Blocks for MemBlocks<'_> {
+impl yan_rt::map::Blocks for MemBlocks<'_, '_> {
     type Err = Stop;
 
     fn text(&self, block: u64) -> Result<std::borrow::Cow<'_, str>, Stop> {

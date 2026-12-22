@@ -45,6 +45,18 @@ pub fn lower_located(
     r.map_err(|what| Refusal { what, at, item })
 }
 
+/// [`lower_located`] for one property test case on the checked machine (#4092): `prop_choice`,
+/// `target` and `assume` lower to the runtime calls the machine binds to the case
+/// (`RtFn::PropChoice`, `RtFn::PropTarget`, `RtFn::PropAssume`), which native code does not have
+/// yet.
+pub fn lower_property_case(
+    m: &y::Module,
+    written: &y::Module,
+    mode: yan_core::build_mode::BuildMode,
+) -> Result<(Program, Vec<Inline>), Refusal> {
+    super::prop::in_case(|| lower_located(m, written, mode))
+}
+
 /// `r`, noting `at` as the refused construct's span when `r` is the first refusal out.
 pub(super) fn at<T>(r: R<T>, at: Span) -> R<T> {
     if r.is_err() {

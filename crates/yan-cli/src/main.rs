@@ -2534,6 +2534,10 @@ fn machine(p: &yan_mir::Program, ub: Option<UbRun>) -> ExitCode {
             ExitCode::from(EXIT_PANIC as u8)
         }
         Err(yan_machine::Stop::Fault(what)) => tool_failure(&format!("machine fault: {what}")),
+        // Only a property test case is discarded, and `yan run` runs none.
+        Err(yan_machine::Stop::Discarded) => {
+            tool_failure("machine fault: a discarded property test case outside `yan test`")
+        }
     }
 }
 
