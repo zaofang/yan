@@ -1,5 +1,6 @@
 //! Every `@intrinsic` in yan-std's sources is bound by id here, and every bound id is
-//! declared, as an intrinsic or as a capability operation (R474).
+//! declared, as an intrinsic or as a capability operation (R474), or in `intrinsics.toml` as a
+//! Yan Core intrinsic outside std (`prop_choice`).
 
 use std::collections::BTreeSet;
 use yan_yag::ast::ItemKind;
@@ -44,7 +45,11 @@ fn intrinsics_match_native_arms() {
     );
     let undeclared: Vec<_> = native
         .iter()
-        .filter(|p| !intrinsics.contains(*p) && !caps.contains(*p))
+        .filter(|p| {
+            !intrinsics.contains(*p)
+                && !caps.contains(*p)
+                && yan_std::intrinsics::lookup(p).is_none()
+        })
         .collect();
     assert!(
         undeclared.is_empty(),

@@ -155,6 +155,13 @@ ask it for a module's front end, elaborated core, diagnostics and items, keyed b
   are named by their trace path. Capability operations are timed, wall and thread CPU, so the
   off-CPU time splits by operation and call site. `--diff REV` reruns the program at REV.
   Interpreter only: hardware counters are M2a and `--causal` M2b; both are refused.
+- **Property tests** (18.4, R301, R303; `yan-core/src/arbitrary.rs`, `yan-interp/src/prop.rs` and
+  `fuzz.rs`): the derived `Arbitrary` of each parameter type is Yan Core that reads its choices
+  through one intrinsic, `prop_choice(kind, bound)`; the host keeps the choice sequence (prefix,
+  seeded stream, draws and bounds) and the case, target, shrink and fuzz loops (#4092). The
+  generators are compiled apart from the test and run with no coverage sink, so the test's program,
+  coverage and compare log are as if the host drew the arguments. Interpreter only until the
+  machine binds `prop_choice` (#4093).
 - **Schedule exploration** (18.4, R304; `yan-interp/src/explore.rs`, `yan test --explore` in
   `yan-cli/src/explore.rs`): while a policy is bound, a `par concurrent` task yields before each
   synchronizing operation (atomic, `Mutex`, channel, `select`), the CHESS scheduling points, and

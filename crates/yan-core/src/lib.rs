@@ -1,5 +1,6 @@
 //! Yan IR: data types, the `.yir` text parser and the canonical printer.
 
+pub mod arbitrary;
 pub mod arena;
 pub mod ast;
 pub mod attrs;
