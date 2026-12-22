@@ -421,6 +421,8 @@ pub enum RtFn {
     ShowI64,
     /// `(u64) -> Str`
     ShowU64,
+    /// `(addr) -> Str`, `show` of a `Ptr`: `yan_rt::fmt::ptr_text`.
+    ShowPtr,
     /// `(f64) -> Str`
     ShowF64,
     /// `(i64, i64) -> f64`, correctly rounded `int / int`.
@@ -1059,6 +1061,7 @@ impl RtFn {
                 | RandBelow
                 | ShowI64
                 | ShowU64
+                | ShowPtr
                 | ShowF64
                 | DivI64
                 | DivU64
@@ -1266,6 +1269,7 @@ impl RtFn {
                 | RtFn::FsFailedAt
                 | RtFn::ShowI64
                 | RtFn::ShowU64
+                | RtFn::ShowPtr
                 | RtFn::ShowF64
                 | RtFn::FloatHex
                 | RtFn::ShowFixed

@@ -991,6 +991,7 @@ const RT: &[RtFn] = &[
     RtFn::Concat,
     RtFn::ShowI64,
     RtFn::ShowU64,
+    RtFn::ShowPtr,
     RtFn::ShowF64,
     RtFn::DivI64,
     RtFn::DivU64,
@@ -1606,6 +1607,12 @@ fn rt_fn(
         RtFn::ShowU64 => (
             "yan_rt_show_u64",
             abi::yan_rt_show_u64 as *const u8,
+            &[I64],
+            Some(I64),
+        ),
+        RtFn::ShowPtr => (
+            "yan_rt_show_ptr",
+            abi::yan_rt_show_ptr as *const u8,
             &[I64],
             Some(I64),
         ),

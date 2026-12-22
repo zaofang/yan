@@ -43,7 +43,6 @@ impl<'a, 'm> Fn<'a, 'm> {
                 Self::showable_in(k.get(), seen)
             }
             Shape::Chan(..)
-            | Shape::Ptr
             | Shape::Actor(_)
             | Shape::Arena
             | Shape::Ref(_)
@@ -98,7 +97,8 @@ impl<'a, 'm> Fn<'a, 'm> {
             {
                 true
             }
-            Shape::BigInt
+            Shape::Ptr
+            | Shape::BigInt
             | Shape::Bytes
             | Shape::ByteArray
             | Shape::Char
@@ -151,7 +151,8 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.walk_call(knot::Walk::Show(nested), k, &x)[0].clone()
             }
             Shape::Chan(..) => return unsupported("`show` of a channel end"),
-            Shape::Ptr => return unsupported("`show` of a `Ptr`"),
+            // `Ptr(0x8)`: the address alone, nested or not, as the interpreter shows it (6.6).
+            Shape::Ptr => self.rt(RtFn::ShowPtr, Ty::Ptr, vec![v[0].clone()]),
             Shape::Actor(_) => return unsupported("`show` of an actor handle"),
             Shape::Arena | Shape::Ref(_) => return unsupported("`show` of an arena or a `Ref`"),
             Shape::Atomic(_) => return unsupported("`show` of an `Atomic`"),

@@ -700,6 +700,9 @@ impl Machine<'_> {
             RtFn::FailMain => return Err(Stop::Fail(self.str_of(a[0].addr())?, a[1].int() as i64)),
             RtFn::ShowI64 => Val::I(i128::from(self.new_str(&(a[0].int() as i64).to_string()))),
             RtFn::ShowU64 => Val::I(i128::from(self.new_str(&(a[0].int() as u64).to_string()))),
+            RtFn::ShowPtr => Val::I(i128::from(
+                self.new_str(&yan_rt::fmt::ptr_text(a[0].int() as u64)),
+            )),
             RtFn::ShowF64 => Val::I(i128::from(
                 self.new_str(&yan_rt::fmt::float_repr(a[0].float())),
             )),

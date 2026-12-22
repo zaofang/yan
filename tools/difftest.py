@@ -4,6 +4,7 @@ against the interpreter, the oracle.
 
 Differential programs (`examples/difftest/`) cover what no conformance case prints yet; agents
 add one with each interpreter/native divergence they fix, since the cases are the lead's (DL4).
+A program that needs an `ffi` module (`core.ptr`, A9) lives in `examples/difftest/ffi/`.
 
 Backends are the values of `yan run --backend`; `vm` joins automatically once the CLI lists it.
 A mismatch is unexplained unless tools/difftest_allow.toml lists the program and backend with an
@@ -69,7 +70,9 @@ def programs() -> list[tuple[str, list[str]]]:
         found[p.relative_to(ROOT).as_posix()] = []
     for e in EXAMPLES:
         found[e] = []
-    for p in sorted([*DIFFERENTIAL.glob("*.yag"), *DIFFERENTIAL.glob("*.yn")]):
+    for p in sorted(
+        [*DIFFERENTIAL.glob("*.yag"), *DIFFERENTIAL.glob("*.yn"), *DIFFERENTIAL.glob("ffi/*.yn")]
+    ):
         found[p.relative_to(ROOT).as_posix()] = []
     return sorted(found.items())
 

@@ -134,10 +134,12 @@ pub def main() uses io:
     }
 }
 
-/// A side native `show` has no lowering for (a `Ptr`) leaves the message without sides: the
-/// `assert` still compiles and panics with its line. The interpreter shows `Ptr(0x8)`.
+/// `Ptr` sides show as the interpreter shows them, `Ptr(0x8)` (#4079). Native `show` had no
+/// `Ptr` lowering, so Cranelift and the machine printed the line alone. No other side native `show`
+/// refuses (a channel end, an actor handle, ...) has a native `==` or order, so the message without sides
+/// has no program left to reach it.
 #[test]
-fn a_side_native_code_cannot_show_leaves_only_the_line() {
+fn ptr_sides_are_shown_on_every_backend() {
     let src = "module ptrs
 fn main(cap io: Io) -> Unit {
     let p: Ptr[i64] = std.ptr.without_provenance[i64](let 8)
@@ -151,14 +153,11 @@ fn main(cap io: Io) -> Unit {
     ret ()
 }
 ";
-    for backend in ["cranelift", "machine"] {
+    let want = "panic(assert): line 10: left is Ptr(0x8), right is Ptr(0x10)";
+    for backend in ["interp", "cranelift", "machine"] {
         assert_eq!(
             run_src("ptrs.yir", src, backend),
-            (
-                "a\n".to_owned(),
-                Some("panic(assert): line 10".to_owned()),
-                Some(101)
-            ),
+            ("a\n".to_owned(), Some(want.to_owned()), Some(101)),
             "{backend}"
         );
     }

@@ -2,8 +2,8 @@
 //! `yan_rt::panic_text::assert` (the statement's line, and when the bool was bound by a comparison
 //! both sides as `repr` shows them inside a container) and the operand fields of R796 and R883.
 //! The sides are shown on the panic path only, as the interpreter shows them. A side whose type
-//! `show` has no native lowering for (a `Ptr`, a channel end, ...) leaves the message without
-//! sides, so an `assert` never refuses to compile over its message.
+//! `show` has no native lowering for (a channel end, an actor handle, ...) leaves the message
+//! without sides, so an `assert` never refuses to compile over its message.
 
 use super::*;
 
