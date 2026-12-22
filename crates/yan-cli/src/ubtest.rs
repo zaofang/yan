@@ -25,19 +25,22 @@ pub(crate) struct Ran {
 /// The capabilities a test may hold under `--ub`: those whose handler in the test handler set
 /// (7.3) the checked interpreter binds as the interpreter does, or that have no handler. `io`
 /// writes to the test's captured output there too; `fault` is `never` in both; `nondet` and
-/// `shield` are markers; `rand`, `time`, `env` and `proc` are bound to their test handlers around
-/// the test's body ([`TEST_HANDLERS`]). Every other capability (`fs`, `log`, `net` and the rest)
-/// is bound to a test handler that the checked interpreter does not have, so a test using one is
-/// refused rather than run against the live handler (law 13).
-const UB_CAPS: [&str; 8] = [
-    "io", "fault", "nondet", "shield", "rand", "time", "env", "proc",
+/// `shield` are markers; `rand`, `time`, `env`, `proc`, `fs` and `log` are bound to their test
+/// handlers around the test's body ([`TEST_HANDLERS`]). The test handler set binds no `net` (a
+/// test binds `mem_net()` itself, R792), and every other capability has a test handler the
+/// checked interpreter does not bind, so a test using one is refused rather than run against the
+/// live handler (law 13).
+const UB_CAPS: [&str; 10] = [
+    "io", "fault", "nondet", "shield", "rand", "time", "env", "proc", "fs", "log",
 ];
 
 /// The test handlers of 7.3, as the interpreter binds them for a test: the Core statements that
 /// build each into `_yan_<cap>_h`. `rand = seeded(0)` (ChaCha8), `time = virtual` at
-/// 2000-01-01T00:00Z, `env = fake_env()` with no arguments or variables in UTC, and
-/// `proc = fake_proc()` with no outputs (R1488, R1489, R1490).
-const TEST_HANDLERS: [(&str, &str); 4] = [
+/// 2000-01-01T00:00Z, `env = fake_env()` with no arguments or variables in UTC,
+/// `proc = fake_proc()` with no outputs, `fs = fake_fs({})`, the empty in-memory file system,
+/// and `log = log_stdout(DebugLevel())`, whose events the test's output holds (R1488, R1489,
+/// R1490, R1493, R1494).
+const TEST_HANDLERS: [(&str, &str); 6] = [
     (
         "rand",
         "let _yan_rand_h: Rand = std.test.seeded(let 0, let ChaCha8, let 0)",
@@ -58,6 +61,16 @@ const TEST_HANDLERS: [(&str, &str); 4] = [
         "proc",
         "var _yan_proc_o: Map[Str, Output] = std.dict.new[Str, Output]()\n    \
          let _yan_proc_h: Proc = std.test.fake_proc(let _yan_proc_o)",
+    ),
+    (
+        "fs",
+        "var _yan_fs_f: Map[Str, Str] = std.dict.new[Str, Str]()\n    \
+         var _yan_fs_o: Map[OsStr, Str] = std.dict.new[OsStr, Str]()\n    \
+         let _yan_fs_h: Fs = std.test.fake_fs(sink _yan_fs_f, sink _yan_fs_o)",
+    ),
+    (
+        "log",
+        "let _yan_log_h: Log = std.test.log_stdout(let DebugLevel)",
     ),
 ];
 
@@ -179,7 +192,7 @@ fn entry_module(m: &y::Module, fname: &str) -> Result<y::Module, Refused> {
     }) {
         return Err(Refused::Unsupported(format!(
             "`uses {cap}` in a test under `--ub` (its test handler, 7.3, is not the checked \
-             interpreter's; a test there uses only `io`, `fault`, `nondet`, `shield`, `rand`, `time`, `env` and `proc`)"
+             interpreter's; a test there uses only `io`, `fault`, `nondet`, `shield`, `rand`, `time`, `env`, `proc`, `fs` and `log`)"
         )));
     }
     for (cap, setup) in TEST_HANDLERS {
@@ -316,7 +329,7 @@ mod tests {
     #[test]
     fn a_property_test_or_a_test_handler_capability_is_an_e017_and_not_run() {
         let src = "def test_p(x: int):\n    assert x == x\n\n\
-                   def test_f() uses fs:\n    assert (fs.read(\"a\") else err -> \"no\") == \"no\"\n\n\
+                   def test_f() uses net:\n    pass\n\n\
                    def test_ok():\n    assert 1 + 1 == 2\n";
         let dir = package("refused", &[("m.yag", src)]);
         let r = run_ub(&dir, None, false, None).unwrap();
@@ -336,8 +349,22 @@ mod tests {
         assert!(
             r.diags[1]
                 .message
-                .starts_with("`uses fs` in a test under `--ub`")
+                .starts_with("`uses net` in a test under `--ub`")
         );
+    }
+
+    #[test]
+    fn fs_and_log_run_under_their_test_handlers_as_on_the_interpreter() {
+        let src = "def test_fs() uses fs:\n    \
+                   assert (fs.read(\"a\") else e -> e.reason) == \"not found\"\n\n\
+                   def test_log() uses log:\n    log.debug(\"hi\", k=\"v\")\n";
+        let dir = package("fs-log", &[("m.yag", src)]);
+        let r = run_ub(&dir, None, false, None).unwrap();
+        assert!(r.diags.is_empty(), "{:?}", r.diags);
+        assert_eq!(verdict(&r, "m.test_fs"), &Verdict::Pass);
+        assert_eq!(verdict(&r, "m.test_log"), &Verdict::Pass);
+        let t = r.tests.iter().find(|t| t.id == "m.test_log").unwrap();
+        assert_eq!(t.output, "level=debug msg=hi k=v\n");
     }
 
     #[test]

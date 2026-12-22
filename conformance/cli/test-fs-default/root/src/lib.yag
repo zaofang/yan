@@ -1,0 +1,16 @@
+def why(p: str) -> str uses fs:
+    return fs.read(p) else e -> e.reason
+
+def test_read() uses fs:
+    assert why("a.txt") == "not found"
+    assert why("/a/b.txt") == "not found"
+
+def test_sub() uses fs:
+    with fs = fs.sub("/a"):
+        assert why("b.txt") == "not found"
+        assert why("../c.txt") == "not granted"
+
+def test_only() uses fs:
+    with fs = fs.only(read=["/a"]):
+        assert why("/a/b.txt") == "not found"
+        assert why("/c.txt") == "not granted"

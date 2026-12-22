@@ -293,6 +293,12 @@ fn fake_fs(files: Files, os_files: Files) -> Value {
     crate::record::host(FAKE_FS, vec![("files".into(), Dict(map))])
 }
 
+/// The test handler set's file system (7.3): empty and in memory, `fake_fs({})`, so an operation
+/// on any path fails as on every empty `fake_fs` (R1144, R1145).
+pub(crate) fn test_default_fs() -> Value {
+    fake_fs(Files::default(), Files::default())
+}
+
 /// The `fake_fs` handler: its file map, keyed by each name's platform bytes, and its identity.
 pub(crate) const FAKE_FS: &str = "FakeFs";
 

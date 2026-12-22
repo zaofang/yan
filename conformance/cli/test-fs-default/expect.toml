@@ -1,0 +1,6 @@
+spec = "18.4"
+rows = ["R1493", "R1144"]
+note = "the test handler set's file system is `fake_fs({})`: a read through a test's `fs`, or through `fs.sub` or `fs.only` of it, fails `not found` where the grant admits the path, as on any empty `fake_fs`, under `yan test` and `yan test --ub` alike"
+commands = [["test", "--no-cache"], ["test", "--ub"]]
+exit = 0
+milestone = "M2a"

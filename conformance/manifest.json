@@ -43048,6 +43048,40 @@
    }
   },
   {
+   "path": "cli/test-fs-default",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R1493",
+    "R1144"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R1493",
+     "R1144"
+    ],
+    "note": "the test handler set's file system is `fake_fs({})`: a read through a test's `fs`, or through `fs.sub` or `fs.only` of it, fails `not found` where the grant admits the path, as on any empty `fake_fs`, under `yan test` and `yan test --ub` alike",
+    "commands": [
+     [
+      "test",
+      "--no-cache"
+     ],
+     [
+      "test",
+      "--ub"
+     ]
+    ],
+    "exit": 0,
+    "milestone": "M2a"
+   }
+  },
+  {
    "path": "cli/test-fuzz-rare",
    "kind": "cli",
    "milestone": "M1",
@@ -43568,6 +43602,36 @@
     ],
     "exit": 0,
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/test-ub-fs-log",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R1494",
+    "R1381"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R1494",
+     "R1381"
+    ],
+    "note": "under `yan test --ub` a test that uses `fs` or `log` runs with it bound to its test handler, the empty `fake_fs({})` or `log_stdout(DebugLevel())`, as on the interpreter: a read fails `not found`, a test that returns early inside the handlers' scope reports no leak, and a log event goes into the test's output after what it printed, which `test_events` fails on purpose to show; `uses log as l` is E017 there",
+    "commands": [
+     [
+      "test",
+      "--ub"
+     ]
+    ],
+    "exit": 1,
+    "milestone": "M2a"
    }
   },
   {
