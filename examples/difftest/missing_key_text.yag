@@ -1,0 +1,17 @@
+# A missing key shows as a failed `assert` shows a side of its type (8.3, #4085): a number by
+# value, other keys by their type name, and in a local debug run such as `yan run` a text key as
+# an escaped excerpt cut at 64 chars. The lookup is at a type parameter, which the interpreter
+# runs monomorphized so that it shows the instance's key as native code does. Every backend
+# printed the whole key before, bidirectional controls raw.
+
+def at[K: Ord](d: sorted_dict[K, int], k: K) -> int:
+    return d[k]
+
+pub def main() uses io:
+    d: sorted_dict[str, int] = sorted_dict()
+    d["a"] = 1
+    io.print(f"{at(d, 'a')}")
+    e = {(1, "a"): 2}
+    io.print(f"{e[(1, 'a')]}")
+    key = "b\u{2066}\n" + "y" * 80
+    io.print(f"{at(d, key)}")

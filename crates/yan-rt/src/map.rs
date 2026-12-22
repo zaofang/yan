@@ -562,7 +562,9 @@ pub unsafe extern "C" fn yan_rt_map_find(m: *mut Map, key: *const u64) -> *mut u
 }
 
 /// A `bounds` panic for indexing with `key`, which is not in the dict: the message shows the key
-/// as `shown`, its `repr`, and the fields are `key_hash` and `key_type` (R884).
+/// as the side `code` names with the string `shown` (`yan_rt::panic_text::Side::decode`: a
+/// number's `repr`, a type name, or text's content), and the fields are `key_hash` and
+/// `key_type` (R884).
 ///
 /// # Safety
 /// As [`yan_rt_map_find`]; `shown` is a `Str` block.
@@ -571,22 +573,26 @@ pub unsafe extern "C-unwind" fn yan_rt_map_missing(
     m: *mut Map,
     key: *const u64,
     shown: *const String,
+    code: i64,
 ) -> ! {
     // SAFETY: the caller's contract.
     let (enc, ty, shown) = unsafe { ((*m).encode(key), (*m).key.type_name(), &*shown) };
     crate::abi::set_panic_fields(crate::abi::key_fields(&enc, ty));
-    crate::abi::panic_with("bounds", &crate::panic_text::missing_key(shown, false))
+    let key = crate::panic_text::Side::decode(code, shown);
+    crate::abi::panic_with("bounds", &crate::panic_text::missing_key(key, false))
 }
 
-/// A `bounds` panic for indexing a sorted dict with a key it does not hold, shown as `shown`.
+/// A `bounds` panic for indexing a sorted dict with a key it does not hold, shown as the side
+/// `code` names with the string `shown`, as for [`yan_rt_map_missing`].
 ///
 /// # Safety
 /// `shown` is a `Str` block.
 #[unsafe(no_mangle)]
-pub unsafe extern "C-unwind" fn yan_rt_sorted_missing(shown: *const String) -> ! {
+pub unsafe extern "C-unwind" fn yan_rt_sorted_missing(shown: *const String, code: i64) -> ! {
     // SAFETY: the caller's contract.
     let shown = unsafe { &*shown };
-    crate::abi::panic_with("bounds", &crate::panic_text::missing_key(shown, true))
+    let key = crate::panic_text::Side::decode(code, shown);
+    crate::abi::panic_with("bounds", &crate::panic_text::missing_key(key, true))
 }
 
 /// Add an entry for `key`, which is not in the dict: its slots are copied in, and the entry's

@@ -1,0 +1,6 @@
+spec = "8.3, 14.4"
+rows = ["R1495"]
+note = "a failed `float(s)` in a local debug run shows `s` as an `assert` text side does: an escaped excerpt cut before 64 escaped chars and followed by its length (#4085)"
+commands = [["run", "m.yag"]]
+exit = 101
+milestone = "M2b"

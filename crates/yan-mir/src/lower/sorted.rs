@@ -310,14 +310,16 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let x = self.atom(rest[0], &k)?;
                 let (at, found) = self.locate(&name, &keys, &k, &x)?;
                 if tail == "index" {
+                    let ty = Self::key_type(c)?;
                     let (yes, no) = self.branch(found);
                     self.cur = no;
-                    // The runtime panics with the key's `repr` (R884); the term is not reached.
-                    let shown = self.show(&x, &k, true)?;
+                    // The runtime panics showing the key as its static type says (R884); the
+                    // term is not reached.
+                    let [shown, code] = self.missing_key_operands(&x, &k, &ty)?;
                     self.emit(Inst::Rt {
                         dst: None,
                         f: RtFn::SortedMissing,
-                        args: vec![shown],
+                        args: vec![shown, code],
                     });
                     self.finish(Term::Panic("bounds"));
                     self.cur = yes;

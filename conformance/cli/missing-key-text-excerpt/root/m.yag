@@ -1,0 +1,5 @@
+pub def main() uses io:
+    io.print("start")
+    d = {"a": 1}
+    key = "al\u{202e}ice\t" + "x" * 70
+    io.print(f"{d[key]}")

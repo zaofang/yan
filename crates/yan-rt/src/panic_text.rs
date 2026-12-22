@@ -257,21 +257,47 @@ pub fn wire_start(why: impl std::fmt::Display) -> String {
     format!("a start argument: {why}")
 }
 
-/// A `conversion` panic of `int(s)` on text `s` that is no integer literal (R935).
+/// A `conversion` panic of `int(s)` on text `s` that is no integer literal (R935): `s` shows as a
+/// `Str` side of an `assert` does, its type name or in a local debug run an excerpt (R1495).
 pub fn int_literal(s: &str) -> String {
-    format!("invalid literal for int(): {s:?}")
+    int_literal_shown(s, local_debug())
 }
 
-/// A `conversion` panic of `float(s)` on text `s` that is no float literal (R935).
+fn int_literal_shown(s: &str, excerpts: bool) -> String {
+    format!("invalid literal for int(): {}", str_side(s).shown(excerpts))
+}
+
+/// A `conversion` panic of `float(s)` on text `s` that is no float literal (R1057), `s` shown as
+/// in [`int_literal`].
 pub fn float_literal(s: &str) -> String {
-    format!("could not convert string to float: {s:?}")
+    float_literal_shown(s, local_debug())
+}
+
+fn float_literal_shown(s: &str, excerpts: bool) -> String {
+    format!(
+        "could not convert string to float: {}",
+        str_side(s).shown(excerpts)
+    )
+}
+
+/// The input of `int(s)` or `float(s)`, a `Str`.
+fn str_side(text: &str) -> Side<'_> {
+    Side::Text {
+        ty: TEXT_TYPES[0],
+        text,
+    }
 }
 
 /// A `bounds` panic of indexing a dict, or a sorted dict when `sorted`, with a key it does not
-/// hold; `key` is the key as `repr` shows it (R884).
-pub fn missing_key(key: &str, sorted: bool) -> String {
+/// hold (R884): the key shows as a side of an `assert` does, a number by value, other keys by
+/// their type name, and a text key in a local debug run as an excerpt (R1495).
+pub fn missing_key(key: Side<'_>, sorted: bool) -> String {
+    missing_key_shown(key, sorted, local_debug())
+}
+
+fn missing_key_shown(key: Side<'_>, sorted: bool, excerpts: bool) -> String {
     let dict = if sorted { "sorted dict" } else { "dict" };
-    format!("key {key} is not in the {dict}")
+    format!("key {} is not in the {dict}", key.shown(excerpts))
 }
 
 /// The static types whose `assert` sides are text (8.3, R796): a local debug run may show an
@@ -820,12 +846,65 @@ mod tests {
     }
 
     #[test]
-    fn value_texts_quote_what_they_name() {
-        assert_eq!(int_literal("4x"), r#"invalid literal for int(): "4x""#);
+    fn conversion_texts_show_their_input_as_a_str_side() {
         assert_eq!(
-            float_literal("a\"b"),
-            r#"could not convert string to float: "a\"b""#
+            int_literal_shown("4x", false),
+            "invalid literal for int(): Str"
         );
+        assert_eq!(
+            int_literal_shown("4x\t", true),
+            "invalid literal for int(): '4x\\t'"
+        );
+        assert_eq!(
+            float_literal_shown("z\t", false),
+            "could not convert string to float: Str"
+        );
+        assert_eq!(
+            float_literal_shown("a\"b\u{202e}", true),
+            "could not convert string to float: 'a\"b\\u{202e}'"
+        );
+        let long = "9".repeat(100);
+        assert_eq!(
+            float_literal_shown(&long, true),
+            format!(
+                "could not convert string to float: '{}'... (100 chars)",
+                "9".repeat(EXCERPT_CHARS)
+            )
+        );
+        assert_eq!(
+            outside_local_debug(|| int_literal("secret")),
+            "invalid literal for int(): Str"
+        );
+    }
+
+    #[test]
+    fn a_missing_key_shows_as_an_assert_side() {
+        let text = Side::Text {
+            ty: "Str",
+            text: "al\u{202e}ice",
+        };
+        assert_eq!(
+            missing_key_shown(text, false, true),
+            "key 'al\\u{202e}ice' is not in the dict"
+        );
+        assert_eq!(
+            missing_key_shown(text, true, false),
+            "key Str is not in the sorted dict"
+        );
+        for excerpts in [false, true] {
+            assert_eq!(
+                missing_key_shown(Side::Value("7"), false, excerpts),
+                "key 7 is not in the dict"
+            );
+            assert_eq!(
+                missing_key_shown(Side::Type("Tuple(i64, Str)"), true, excerpts),
+                "key Tuple(i64, Str) is not in the sorted dict"
+            );
+        }
+    }
+
+    #[test]
+    fn value_texts_quote_what_they_name() {
         assert_eq!(no_group("b"), "the pattern has no group named `b`");
         assert_eq!(
             diverged(0, "", "m.c(1)", "m.c(2)"),

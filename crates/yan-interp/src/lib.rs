@@ -549,22 +549,19 @@ pub enum Operand {
 }
 
 impl Operand {
-    pub(crate) fn of(v: &Value) -> Operand {
-        match v {
+    /// The operand field of `v` (R796): a number, a bool or a unit-carrying value; any other
+    /// value (text, a collection, a record, `Secret`) is left out of the payload, as native code
+    /// leaves it out, and shown only in the message.
+    pub(crate) fn of(v: &Value) -> Option<Operand> {
+        Some(match v {
             Value::Int(n) => Operand::Int(*n),
             Value::U128(n) => Operand::Uint(*n),
             Value::Float(x) => Operand::Float(*x),
             Value::F32(x) => Operand::Float(f64::from(*x)),
             Value::Bool(b) => Operand::Bool(*b),
             Value::Duration(n) | Value::Instant(n) | Value::Mono(n) => Operand::Nanos(*n),
-            Value::Unit => Operand::Type("Unit"),
-            Value::Secret(_) => Operand::Type("Secret"),
-            Value::Str(_) | Value::Char(_) => Operand::Type("Text"),
-            Value::List(_) | Value::Tuple(_) | Value::Dict(_) | Value::Set(_) => {
-                Operand::Type("Collection")
-            }
-            _ => Operand::Type("Value"),
-        }
+            _ => return None,
+        })
     }
 }
 
@@ -850,6 +847,21 @@ pub(crate) fn panic_fields<T>(
         trace: Vec::new(),
         fields: fields.into_iter().map(|(n, o)| (n.into(), o)).collect(),
     })))
+}
+
+/// The `bounds` panic of indexing a dict, or a sorted dict when `sorted`, with key `k` of static
+/// type `ty` that it does not hold (R884): the message shows the key as an `assert` side of that
+/// type is shown (R1495), the fields are its hash and type.
+pub(crate) fn missing_key_panic<T>(k: &Value, ty: &str, sorted: bool) -> R<T> {
+    use yan_rt::panic_text::{Side, SideKind, side_kind};
+    let kind = side_kind(ty);
+    let shown = match kind {
+        SideKind::Type => String::new(),
+        SideKind::Value => prelude::show(k, true),
+        SideKind::Text(_) => prelude::show(k, false),
+    };
+    let msg = yan_rt::panic_text::missing_key(Side::new(kind, ty, &shown), sorted);
+    panic_fields("bounds", msg, missing_key(k))
 }
 
 /// A missing key as panic operands: the first 64 bits of BLAKE3 over its canonical encoding and
@@ -2310,6 +2322,20 @@ end
         let r = run_src("ensures gt_i64(let n, let old_n)");
         assert!(r.is_ok(), "{:?}", r.err().map(|e| format!("{e:?}")));
         assert!(run_src("ensures le_i64(let n, let old_n)").is_err());
+    }
+
+    #[test]
+    fn an_assert_payload_leaves_out_a_side_that_is_no_number() {
+        // R796: native code leaves out a text side; the interpreter does too (#4085).
+        let src = "module t\nfn main() -> Unit {\n let s: Str = \"a\"\n let n: i64 = 2\n\
+                   let c: bool = std.cmp.eq[Str](let s, let \"b\")\n assert c\n ret ()\n}\n";
+        let (m, d) = yan_core::parse("t.yir", src);
+        assert!(d.is_empty(), "{d:?}");
+        let Err(Stop::Panic(p)) = run(&m.unwrap(), &mut Vec::new()) else {
+            panic!("expected a panic")
+        };
+        assert_eq!(p.kind, "assert");
+        assert!(p.fields.is_empty(), "{:?}", p.fields);
     }
 
     #[test]
