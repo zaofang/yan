@@ -336,7 +336,7 @@ pub fn fuzz_prop(
         while fuzz.execs < end && (fuzz.execs == 0 || until.is_none_or(|t| Instant::now() < t)) {
             let (prefix, tail) = fuzz.next();
             cov::begin();
-            let (o, drawn) = runner.case(&prefix, tail, &mut Vec::new());
+            let (o, drawn) = runner.case(&prefix, tail);
             let (new, pairs) = cov::end(|t| fuzz.merge(t));
             fuzz.execs += 1;
             let ran = u32::try_from(fuzz.execs).unwrap_or(u32::MAX);
@@ -345,7 +345,7 @@ pub fn fuzz_prop(
                 Outcome::Fail(kind) => return Some(runner.minimize(out, &kind, drawn, ran)),
                 Outcome::Unsupported(what) => return Some(Prop::unsupported(what, ran)),
                 Outcome::Pass | Outcome::Discard if new => {
-                    fuzz.add(drawn, std::mem::take(&mut runner.bounds), pairs);
+                    fuzz.add(drawn, runner.take_bounds(), pairs);
                 }
                 Outcome::Pass | Outcome::Discard => {}
             }

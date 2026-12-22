@@ -20,7 +20,7 @@ mod text;
 mod validate;
 
 pub use layout::{Layout, SumLayout, layout};
-pub use lower::refusal::{Refusal, lower_located};
+pub use lower::refusal::{Refusal, lower_located, lower_property_case};
 pub use lower::shape::layout_of;
 pub use lower::{Shape, lower, lower_in, lower_reporting};
 pub use parse::ParseError;
@@ -1023,6 +1023,16 @@ pub enum RtFn {
     CostEnd,
     /// `(resource, n)`: count `n`; panics `contract` past a running bound.
     CostCount,
+    /// `(kind, bound) -> u64`: the next choice of the running property test case
+    /// (`prop_choice`, `yan_core::arbitrary::kind`), which only the derived generators call
+    /// (#4092). Only the checked machine binds it.
+    PropChoice,
+    /// `(f64)`: `std.test.target` in a property test case lowered by
+    /// [`lower_property_case`]. Only the checked machine binds it.
+    PropTarget,
+    /// `(bool)`: `std.test.assume` in a property test case lowered by
+    /// [`lower_property_case`]; `False` discards the case. Only the checked machine binds it.
+    PropAssume,
 }
 
 impl RtFn {

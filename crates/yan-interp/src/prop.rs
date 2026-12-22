@@ -3,6 +3,8 @@
 //! needs its own shrinker (the Hypothesis model; MacIver and Donaldson, ECOOP 2020). The drawing
 //! is the derived generators of `yan_core::arbitrary`, Yan Core run here; this module keeps the
 //! sequence they read through `prop_choice` and the case, target and shrink loops (#4092).
+//! The loops run over an [`Engine`]: the interpreter here (`Interp`), or the checked machine of
+//! `yan test --ub`, which runs the same generators and the test as one program.
 
 use std::cell::{Cell, RefCell};
 use std::io::Write;
@@ -27,21 +29,85 @@ thread_local! {
     static DRAWING: RefCell<Option<Drawing>> = const { RefCell::new(None) };
 }
 
-/// What the derived generators of one case read and charge (R301): the choice sequence, and the
-/// step budget a step choice spends, one step per value and per collection element.
-struct Drawing {
+/// What the derived generators of one case read and charge (R301): the choice sequence, and, on
+/// the interpreter, the step budget a step choice spends, one step per value and per collection
+/// element.
+pub struct Drawing {
     src: Source,
+    /// The interpreter's budget; the checked machine runs a case under none.
+    meter: Option<Meter>,
+    /// What a missing generator reports, by index.
+    missing: Rc<[String]>,
+}
+
+/// The budget the interpreter's drawing of one case charges.
+struct Meter {
     limits: Limits,
     /// Heap bytes the case holds outside the generator's interpreter: the arguments drawn and
     /// shown so far.
     outside: usize,
     /// Steps charged so far.
     steps: u64,
-    /// What a missing generator reports, by index.
-    missing: Rc<[String]>,
 }
 
 impl Drawing {
+    /// The choices of a case, drawn from `prefix`, then `rng`, then zero, under no budget; a
+    /// missing generator reports `missing[bound]` (`yan_core::arbitrary::Arbitrary::missing`).
+    pub fn new(prefix: &[u64], rng: Option<ChaCha8>, missing: Rc<[String]>) -> Drawing {
+        Drawing {
+            src: Source {
+                prefix: prefix.to_vec(),
+                rng,
+                drawn: Vec::new(),
+                bounds: Vec::new(),
+                overrun: false,
+            },
+            meter: None,
+            missing,
+        }
+    }
+
+    /// `prop_choice(kind, bound)` (`yan_core::arbitrary::kind`), under no budget.
+    pub fn choice(&mut self, kind: u64, bound: u64) -> R<u64> {
+        self.choose(kind, bound, 0)
+    }
+
+    /// Whether the case drew more than `MAX_DRAWS` choices, which discards it.
+    pub fn overrun(&self) -> bool {
+        self.src.overrun
+    }
+
+    /// The choices drawn and the bound of each.
+    pub fn finish(self) -> (Vec<u64>, Vec<u64>) {
+        (self.src.drawn, self.src.bounds)
+    }
+
+    /// `prop_choice(kind, bound)`; a step choice passes `vm_base` to [`Meter::step`].
+    fn choose(&mut self, k: u64, bound: u64, vm_base: usize) -> R<u64> {
+        Ok(match k {
+            kind::UNIFORM => self.src.draw(bound),
+            kind::BIASED => self.src.draw_biased(bound),
+            kind::CHAR => self.src.draw_char(bound),
+            kind::STEP => {
+                if let Some(m) = self.meter.as_mut() {
+                    m.step(vm_base)?;
+                }
+                0
+            }
+            kind::MISSING => {
+                let what = usize::try_from(bound)
+                    .ok()
+                    .and_then(|i| self.missing.get(i))
+                    .cloned()
+                    .unwrap_or_else(|| format!("missing generator {bound}"));
+                return Err(Stop::Unsupported(what));
+            }
+            _ => return super::unsupported(format!("`{}` of kind {k}", arbitrary::CHOICE)),
+        })
+    }
+}
+
+impl Meter {
     /// One step: the budget's time, heap and steps, in that order. `vm_base` is the live heap
     /// when the generator's interpreter set its budget, after making its own stack, so the heap
     /// charged is the values drawn, as when the host drew them.
@@ -72,31 +138,22 @@ fn choice(k: u64, bound: u64, vm_base: usize) -> R<Value> {
                 arbitrary::CHOICE
             ));
         };
-        let v = match k {
-            kind::UNIFORM => d.src.draw(bound),
-            kind::BIASED => d.src.draw_biased(bound),
-            kind::CHAR => d.src.draw_char(bound),
-            kind::STEP => {
-                d.step(vm_base)?;
-                0
-            }
-            kind::MISSING => {
-                let what = usize::try_from(bound)
-                    .ok()
-                    .and_then(|i| d.missing.get(i))
-                    .cloned()
-                    .unwrap_or_else(|| format!("missing generator {bound}"));
-                return Err(Stop::Unsupported(what));
-            }
-            _ => return super::unsupported(format!("`{}` of kind {k}", arbitrary::CHOICE)),
-        };
-        Ok(Value::Int(v.into()))
+        Ok(Value::Int(d.choose(k, bound, vm_base)?.into()))
     })
 }
 
 /// Whether a property test case is running on this thread.
 pub(crate) fn in_case() -> bool {
     IN_CASE.get()
+}
+
+/// A case's highest `target` score once it calls `target(x)`, its highest before being `best`;
+/// `Err` is the message of the `contract` panic that a score that is not finite raises (R301).
+pub fn target_score(best: Option<f64>, x: f64) -> Result<f64, String> {
+    if !x.is_finite() {
+        return Err(format!("target score {x} is not finite"));
+    }
+    Ok(best.map_or(x, |s| s.max(x)))
 }
 
 /// `std.test.assume`, `std.test.note` and `std.test.target` (R301), and the choice primitive of
@@ -122,13 +179,13 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         // Outside a property test there is nothing to steer.
         Bind::Plain(|a| match a {
             [Value::Float(_)] if !IN_CASE.get() => Ok(Value::Unit),
-            [Value::Float(x)] if !x.is_finite() => {
-                panic_with("contract", format!("target score {x} is not finite"))
-            }
-            [Value::Float(x)] => {
-                SCORE.set(Some(SCORE.get().map_or(*x, |s| s.max(*x))));
-                Ok(Value::Unit)
-            }
+            [Value::Float(x)] => match target_score(SCORE.get(), *x) {
+                Ok(s) => {
+                    SCORE.set(Some(s));
+                    Ok(Value::Unit)
+                }
+                Err(m) => panic_with("contract", m),
+            },
             _ => bad_args(STD_TEST_TARGET),
         }),
     ),
@@ -181,6 +238,9 @@ pub struct Prop {
     pub gave_up: bool,
     /// The choice sequence of the passing case with the highest `target` score, if any.
     pub best: Vec<u64>,
+    /// The 6.7 item and message of a UB the reported case hit (the checked machine only), which
+    /// fails the test whatever `result` says.
+    pub ub: Option<(u8, String)>,
 }
 
 /// Run property test `f` of `m`: first each sequence in `replay`, then up to `cases` cases
@@ -203,6 +263,32 @@ pub fn test_prop(
         Err(e) => Prop::unsupported(e.to_string(), 0),
     })
     .unwrap_or_else(Prop::crashed)
+}
+
+/// Run a property test's cases on `engine`: first each sequence in `replay`, then up to `cases`
+/// cases drawn from `seed`, targeting and shrinking as [`test_prop`] does (R301). The reported
+/// case's output goes to `out`. Runs on the calling thread.
+pub fn run_prop<E: Engine + ?Sized>(
+    engine: &mut E,
+    out: &mut (dyn Write + Send),
+    seed: u64,
+    cases: u32,
+    replay: &[Vec<u64>],
+) -> Prop {
+    Runner::with(engine).run(out, seed, cases, replay)
+}
+
+/// `name = value` for each value parameter of property test `f` of `m`, drawn on the interpreter
+/// from `choices`: the arguments another engine's case drew from them, since the derived
+/// generators make the same values from the same choices on every engine (#4092).
+pub fn shown_args(m: &Module, f: &str, choices: &[u64]) -> R<Vec<String>> {
+    on_test_thread(|| {
+        let mut spent = 0;
+        let mut g = Gen::new(m, f, Limits::default(), &mut spent);
+        let mut args = Vec::new();
+        g.generate(choices, None, &mut args).map(|_| args)
+    })
+    .unwrap_or_else(|| super::unsupported("the interpreter crashed"))
 }
 
 /// Run `f` on a thread of its own with a deep stack, as every property test case runs; `None`
@@ -244,6 +330,7 @@ impl Prop {
             cases,
             gave_up: false,
             best: Vec::new(),
+            ub: None,
         }
     }
 }
@@ -261,19 +348,103 @@ pub(crate) enum Outcome {
     Limit(&'static str),
 }
 
-pub(crate) struct Runner<'m, 's> {
-    m: &'m Module,
-    f: &'m str,
-    program: compile::Program,
-    limits: Limits,
-    heap_base: usize,
+/// What runs a property test's cases (#4092): it draws the test's value arguments with the
+/// derived generators of `yan_core::arbitrary`, whose `prop_choice` reads a [`Drawing`], and runs
+/// the test on them. The case, target and shrink loops are the engine's caller's.
+pub trait Engine {
+    /// Run one case, its choices drawn from `prefix`, then `rng`, then zero. `args`, when given,
+    /// gets `name = value` for each value argument; `out` gets what the test printed.
+    fn run(
+        &mut self,
+        prefix: &[u64],
+        rng: Option<ChaCha8>,
+        args: Option<&mut Vec<String>>,
+        out: &mut Vec<u8>,
+    ) -> Ran;
+
+    /// The bound of each choice the last case drew, in draw order (choice `i` was in
+    /// `[0, bounds[i]]`), from the last drawing that finished, overrun or not; taken. The
+    /// engine keeps them until its next drawing finishes, so a case's body holds only its own.
+    fn take_bounds(&mut self) -> Vec<u64>;
+}
+
+impl<E: Engine + ?Sized> Engine for &mut E {
+    fn run(
+        &mut self,
+        prefix: &[u64],
+        rng: Option<ChaCha8>,
+        args: Option<&mut Vec<String>>,
+        out: &mut Vec<u8>,
+    ) -> Ran {
+        (**self).run(prefix, rng, args, out)
+    }
+
+    fn take_bounds(&mut self) -> Vec<u64> {
+        (**self).take_bounds()
+    }
+}
+
+/// One case as an [`Engine`] ran it.
+pub struct Ran {
+    pub end: End,
+    /// The choices the case drew; empty unless the test ran.
+    pub drawn: Vec<u64>,
+    /// The case's highest `target` score, if it called `target`.
+    pub score: Option<f64>,
+    /// The fault points that fired (RFC 0070).
+    pub fired: Vec<(String, u64)>,
+}
+
+/// How a case ended.
+pub enum End {
+    /// Drawing the arguments stopped before the test ran.
+    Drawing(Stop),
+    /// The drawing took more than `MAX_DRAWS` choices; the case is discarded unrun.
+    Overrun,
+    /// The test's `assume` failed; the case is discarded.
+    Discarded,
+    /// The test returned (`Ok(true)`), returned a failure (`Ok(false)`) or stopped.
+    Returned(R<bool>),
+    /// A UB of 6.7 item `.0` with its message (the checked machine only).
+    Ub(u8, String),
+}
+
+impl Ran {
+    /// A case whose drawing stopped or overran.
+    fn unrun(end: End) -> Ran {
+        Ran {
+            end,
+            drawn: Vec::new(),
+            score: None,
+            fired: Vec::new(),
+        }
+    }
+}
+
+/// The case, target and shrink loops of one property test, over `engine`.
+pub(crate) struct Runner<E> {
+    engine: E,
     exhausted: Option<&'static str>,
-    spent: &'s mut u64,
-    sim: Option<i128>,
     /// The `target` score of the last case run, if it called `target`.
     score: Option<f64>,
-    /// The bound of each choice the last case drew, in draw order: choice `i` was in
-    /// `[0, bounds[i]]`.
+}
+
+/// The interpreter as an [`Engine`]: the test's program, and the generators run apart from it.
+pub(crate) struct Interp<'m, 's> {
+    draws: Gen<'m, 's>,
+    program: compile::Program,
+    sim: Option<i128>,
+}
+
+/// The interpreter's drawing of a property test's arguments, under the test's budget.
+pub(crate) struct Gen<'m, 's> {
+    m: &'m Module,
+    f: &'m str,
+    pub(crate) limits: Limits,
+    heap_base: usize,
+    pub(crate) spent: &'s mut u64,
+    /// The bound of each choice the last drawing drew, from the last one that finished; the
+    /// next one replaces them as it finishes, before the test runs.
     pub(crate) bounds: Vec<u64>,
     /// The derived generators of the test's value parameters, or why there are none.
     arb: Result<Rc<Arb>, String>,
@@ -357,7 +528,7 @@ fn test_fn<'m>(m: &'m Module, f: &str) -> Option<&'m FnDef> {
 /// The passing case with the highest `target` score: (score, choices).
 type Best = Option<(f64, Vec<u64>)>;
 
-impl<'m, 's> Runner<'m, 's> {
+impl<'m, 's> Runner<Interp<'m, 's>> {
     pub(crate) fn new(
         m: &'m Module,
         written: &Module,
@@ -372,21 +543,43 @@ impl<'m, 's> Runner<'m, 's> {
             None,
             yan_core::build_mode::BuildMode::CheckedAll,
         )?;
+        Ok(Runner::with(Interp {
+            draws: Gen::new(m, f, limits, spent),
+            program,
+            sim,
+        }))
+    }
+}
+
+impl<'m, 's> Gen<'m, 's> {
+    /// The drawing of the arguments of `fn f` of `m` under `limits`.
+    fn new(m: &'m Module, f: &'m str, limits: Limits, spent: &'s mut u64) -> Self {
         let arb = Arb::derive(m, f).map(Rc::new);
         // The generators, like the test's program, are made before the heap budget starts.
-        Ok(Runner {
+        Gen {
             m,
             f,
-            program,
             limits,
             heap_base: yan_rt::heap::live(),
-            exhausted: None,
             spent,
-            sim,
-            score: None,
             bounds: Vec::new(),
             arb,
-        })
+        }
+    }
+}
+
+impl<E: Engine> Runner<E> {
+    pub(crate) fn with(engine: E) -> Self {
+        Runner {
+            engine,
+            exhausted: None,
+            score: None,
+        }
+    }
+
+    /// [`Engine::take_bounds`].
+    pub(crate) fn take_bounds(&mut self) -> Vec<u64> {
+        self.engine.take_bounds()
     }
 
     fn run(
@@ -399,7 +592,7 @@ impl<'m, 's> Runner<'m, 's> {
         let mut failing = None;
         let mut best: Best = None;
         for r in replay {
-            match self.case(r, None, &mut Vec::new()) {
+            match self.case(r, None) {
                 (Outcome::Fail(k), drawn) => {
                     failing = Some((k, drawn));
                     break;
@@ -415,7 +608,7 @@ impl<'m, 's> Runner<'m, 's> {
             // The first case is the simplest one, all choices zero.
             let n = ran + discards;
             let rng = (n > 0).then(|| ChaCha8::new(split(seed, 0, u64::from(n))));
-            match self.case(&[], rng, &mut Vec::new()) {
+            match self.case(&[], rng) {
                 (Outcome::Pass, drawn) => {
                     ran += 1;
                     self.keep_best(&mut best, drawn);
@@ -456,7 +649,7 @@ impl<'m, 's> Runner<'m, 's> {
         drawn: Vec<u64>,
         ran: u32,
     ) -> Prop {
-        let least = shrink(drawn, |c| match self.case(c, None, &mut Vec::new()) {
+        let least = shrink(drawn, |c| match self.case(c, None) {
             (Outcome::Fail(k), d) if k == kind => Ok(Some(d)),
             (Outcome::Limit(l), _) => Err(l),
             _ => Ok(None),
@@ -504,7 +697,7 @@ impl<'m, 's> Runner<'m, 's> {
                         let mut c = base.clone();
                         c[i] = v;
                         *ran += 1;
-                        match self.case(&c, None, &mut Vec::new()) {
+                        match self.case(&c, None) {
                             (Outcome::Fail(kind), d) => {
                                 failing = Some((kind, d));
                                 false
@@ -540,19 +733,22 @@ impl<'m, 's> Runner<'m, 's> {
     ) -> Prop {
         let mut args = Vec::new();
         let mut buf = Vec::new();
-        let (result, fired) = match self.generate(&choices, None, &mut args) {
-            Ok(Some((vals, _))) => {
-                fault::begin(self.sim);
-                let r = self.call(vals, &mut buf);
-                // The simplest case of a passing test may itself be discarded.
-                let r = if DISCARDED.take() { Ok(true) } else { r };
-                (r, fault::take_fired())
+        let (result, fired, ub) = match self.exhausted {
+            Some(l) => (Err(Stop::Limit(l)), Vec::new(), None),
+            None => {
+                let ran = self.engine.run(&choices, None, Some(&mut args), &mut buf);
+                match ran.end {
+                    End::Overrun => (Ok(true), Vec::new(), None),
+                    End::Drawing(e) => (Err(e), Vec::new(), None),
+                    // The simplest case of a passing test may itself be discarded.
+                    End::Discarded => (Ok(true), ran.fired, None),
+                    End::Returned(r) => (r, ran.fired, None),
+                    End::Ub(item, what) => (Ok(true), ran.fired, Some((item, what))),
+                }
             }
-            Ok(None) => (Ok(true), Vec::new()),
-            Err(e) => (Err(e), Vec::new()),
         };
         let _ = out.write_all(&buf);
-        let failed = !matches!(result, Ok(true));
+        let failed = !matches!(result, Ok(true)) || ub.is_some();
         Prop {
             result: if gave_up && !matches!(result, Err(Stop::Limit(_))) {
                 Ok(false)
@@ -565,52 +761,120 @@ impl<'m, 's> Runner<'m, 's> {
             cases,
             gave_up,
             best: if failed { Vec::new() } else { best },
+            ub,
         }
     }
 
     /// Draw the arguments from `prefix` then `rng`, and run the test once.
-    pub(crate) fn case(
-        &mut self,
-        prefix: &[u64],
-        rng: Option<ChaCha8>,
-        args: &mut Vec<String>,
-    ) -> (Outcome, Vec<u64>) {
-        let (vals, drawn) = match self.generate(prefix, rng, args) {
-            Ok(Some(v)) => v,
-            Ok(None) => return (Outcome::Discard, Vec::new()),
-            Err(Stop::Limit(l)) => {
+    pub(crate) fn case(&mut self, prefix: &[u64], rng: Option<ChaCha8>) -> (Outcome, Vec<u64>) {
+        if let Some(l) = self.exhausted {
+            return (Outcome::Limit(l), Vec::new());
+        }
+        let ran = self.engine.run(prefix, rng, None, &mut Vec::new());
+        let o = match ran.end {
+            End::Overrun => return (Outcome::Discard, Vec::new()),
+            End::Drawing(Stop::Limit(l)) => {
                 self.exhausted = Some(l);
                 return (Outcome::Limit(l), Vec::new());
             }
-            Err(Stop::Unsupported(what)) => return (Outcome::Unsupported(what), Vec::new()),
-            Err(e) => return (Outcome::Unsupported(format!("{e:?}")), Vec::new()),
-        };
-        fault::begin(self.sim);
-        let r = self.call(vals, &mut Vec::new());
-        fault::take_fired();
-        self.score = SCORE.take();
-        let o = match r {
-            _ if DISCARDED.take() => Outcome::Discard,
-            Ok(true) => Outcome::Pass,
-            Ok(false) => Outcome::Fail("returned a failure".into()),
+            End::Drawing(Stop::Unsupported(what)) => {
+                return (Outcome::Unsupported(what), Vec::new());
+            }
+            End::Drawing(e) => return (Outcome::Unsupported(format!("{e:?}")), Vec::new()),
+            End::Discarded => Outcome::Discard,
+            // A UB keeps its 6.7 item, so shrinking cannot slip to another one.
+            End::Ub(item, _) => Outcome::Fail(format!("ub({item})")),
+            End::Returned(Ok(true)) => Outcome::Pass,
+            End::Returned(Ok(false)) => Outcome::Fail("returned a failure".into()),
             // An assert keeps its line, so shrinking cannot slip to another assert.
-            Err(Stop::Panic(p)) if p.kind == "assert" => Outcome::Fail(format!(
+            End::Returned(Err(Stop::Panic(p))) if p.kind == "assert" => Outcome::Fail(format!(
                 "assert {}",
                 p.message.split(':').next().unwrap_or("")
             )),
-            Err(Stop::Panic(p)) => Outcome::Fail(p.kind),
-            Err(Stop::Limit(l)) => {
+            End::Returned(Err(Stop::Panic(p))) => Outcome::Fail(p.kind),
+            End::Returned(Err(Stop::Limit(l))) => {
                 self.exhausted = Some(l);
                 Outcome::Limit(l)
             }
-            Err(Stop::Unsupported(what)) => Outcome::Unsupported(what),
+            End::Returned(Err(Stop::Unsupported(what))) => Outcome::Unsupported(what),
         };
-        (o, drawn)
+        self.score = ran.score;
+        (o, ran.drawn)
+    }
+}
+
+impl Engine for Interp<'_, '_> {
+    fn run(
+        &mut self,
+        prefix: &[u64],
+        rng: Option<ChaCha8>,
+        args: Option<&mut Vec<String>>,
+        out: &mut Vec<u8>,
+    ) -> Ran {
+        let mut scratch = Vec::new();
+        let r = self
+            .draws
+            .generate(prefix, rng, args.unwrap_or(&mut scratch));
+        let (vals, drawn) = match r {
+            Ok(Some(v)) => v,
+            Ok(None) => return Ran::unrun(End::Overrun),
+            Err(e) => return Ran::unrun(End::Drawing(e)),
+        };
+        fault::begin(self.sim);
+        let r = self.call(vals, out);
+        let fired = fault::take_fired();
+        let score = SCORE.take();
+        Ran {
+            end: if DISCARDED.take() {
+                End::Discarded
+            } else {
+                End::Returned(r)
+            },
+            drawn,
+            score,
+            fired,
+        }
     }
 
+    fn take_bounds(&mut self) -> Vec<u64> {
+        std::mem::take(&mut self.draws.bounds)
+    }
+}
+
+impl Interp<'_, '_> {
+    fn call(&mut self, vals: Vec<Value>, out: &mut Vec<u8>) -> R<bool> {
+        let g = &mut self.draws;
+        let mut used = 0;
+        let limits = Limits {
+            heap: g.limits.remaining_heap(g.heap_base),
+            ..g.limits
+        };
+        IN_CASE.set(true);
+        DISCARDED.set(false);
+        SCORE.set(None);
+        let r = super::entry_in(
+            g.m,
+            self.program.clone(),
+            g.f,
+            out,
+            Some(limits),
+            Vec::new(),
+            &mut used,
+            Mode::Args(vals),
+            &mut None,
+        )
+        .map(|r| r.is_ok());
+        IN_CASE.set(false);
+        *g.spent += used;
+        g.limits.steps = g.limits.steps.saturating_sub(used);
+        r
+    }
+}
+
+impl Gen<'_, '_> {
     /// The value arguments of the test and the choices drawn for them; `None` when the case
     /// overran its draws.
-    fn generate(
+    pub(crate) fn generate(
         &mut self,
         prefix: &[u64],
         rng: Option<ChaCha8>,
@@ -636,21 +900,18 @@ impl<'m, 's> Runner<'m, 's> {
             (Ok(a), _) => Some(a.clone()),
             (Err(e), _) => return Err(Stop::Unsupported(e.clone())),
         };
-        DRAWING.set(Some(Drawing {
-            src: Source {
-                prefix: prefix.to_vec(),
-                rng,
-                drawn: Vec::new(),
-                bounds: Vec::new(),
-                overrun: false,
-            },
+        let mut drawing = Drawing::new(
+            prefix,
+            rng,
+            arb.as_ref()
+                .map_or_else(|| Rc::from([]), |a| a.missing.clone()),
+        );
+        drawing.meter = Some(Meter {
             limits: self.limits,
             outside: 0,
             steps: 0,
-            missing: arb
-                .as_ref()
-                .map_or_else(|| Rc::from([]), |a| a.missing.clone()),
-        }));
+        });
+        DRAWING.set(Some(drawing));
         let names = def.params.iter().filter_map(|p| match p {
             Param::Value { name, .. } => Some(name),
             Param::Cap { .. } => None,
@@ -670,8 +931,8 @@ impl<'m, 's> Runner<'m, 's> {
             for (name, (a, f)) in names.zip(fs) {
                 let outside = held();
                 DRAWING.with_borrow_mut(|d| {
-                    if let Some(d) = d {
-                        d.outside = outside;
+                    if let Some(m) = d.as_mut().and_then(|d| d.meter.as_mut()) {
+                        m.outside = outside;
                     }
                 });
                 let v = a.draw(
@@ -700,8 +961,9 @@ impl<'m, 's> Runner<'m, 's> {
         let r = drawn();
         let mut d = DRAWING.take().expect("set above");
         drop(std::mem::take(&mut d.src.prefix));
-        *self.spent += d.steps;
-        self.limits.steps = d.limits.steps;
+        let meter = d.meter.take().expect("set above");
+        *self.spent += meter.steps;
+        self.limits.steps = meter.limits.steps;
         r?;
         self.bounds = d.src.bounds;
         self.check_generation_heap()?;
@@ -709,9 +971,6 @@ impl<'m, 's> Runner<'m, 's> {
     }
 
     fn charge(&mut self) -> R<()> {
-        if let Some(l) = self.exhausted {
-            return Err(Stop::Limit(l));
-        }
         self.limits.check_time()?;
         self.check_generation_heap()?;
         self.limits.steps = self
@@ -728,33 +987,6 @@ impl<'m, 's> Runner<'m, 's> {
             return Err(Stop::Limit("heap"));
         }
         Ok(())
-    }
-
-    fn call(&mut self, vals: Vec<Value>, out: &mut Vec<u8>) -> R<bool> {
-        let mut used = 0;
-        let limits = Limits {
-            heap: self.limits.remaining_heap(self.heap_base),
-            ..self.limits
-        };
-        IN_CASE.set(true);
-        DISCARDED.set(false);
-        SCORE.set(None);
-        let r = super::entry_in(
-            self.m,
-            self.program.clone(),
-            self.f,
-            out,
-            Some(limits),
-            Vec::new(),
-            &mut used,
-            Mode::Args(vals),
-            &mut None,
-        )
-        .map(|r| r.is_ok());
-        IN_CASE.set(false);
-        *self.spent += used;
-        self.limits.steps = self.limits.steps.saturating_sub(used);
-        r
     }
 }
 
@@ -990,8 +1222,8 @@ fn property_cases_draw_from_one_step_allowance() {
         None,
     )
     .expect("module within the nesting limit");
-    assert!(runner.case(&[], None, &mut vec![]).0 == Outcome::Pass);
-    assert!(runner.case(&[], None, &mut vec![]).0 == Outcome::Limit("steps"));
+    assert!(runner.case(&[], None).0 == Outcome::Pass);
+    assert!(runner.case(&[], None).0 == Outcome::Limit("steps"));
     assert_eq!(spent, 1);
 }
 
@@ -1012,7 +1244,7 @@ fn property_arguments_fit_the_heap_before_invoking_the_body() {
         None,
     )
     .unwrap();
-    assert!(runner.case(&[], None, &mut vec![]).0 == Outcome::Limit("heap"));
+    assert!(runner.case(&[], None).0 == Outcome::Limit("heap"));
 }
 
 #[cfg(test)]
@@ -1034,7 +1266,7 @@ fn drawing_arguments_takes_none_of_the_bodys_call_depth() {
             ..Limits::default()
         };
         let mut runner = Runner::new(&m, &m, "test_x", limits, &mut spent, None).unwrap();
-        runner.case(&[], None, &mut vec![]).0
+        runner.case(&[], None).0
     };
     for depth in 0..3 {
         assert!(

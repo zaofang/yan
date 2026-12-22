@@ -160,8 +160,12 @@ ask it for a module's front end, elaborated core, diagnostics and items, keyed b
   through one intrinsic, `prop_choice(kind, bound)`; the host keeps the choice sequence (prefix,
   seeded stream, draws and bounds) and the case, target, shrink and fuzz loops (#4092). The
   generators are compiled apart from the test and run with no coverage sink, so the test's program,
-  coverage and compare log are as if the host drew the arguments. Interpreter only until the
-  machine binds `prop_choice` (#4093).
+  coverage and compare log are as if the host drew the arguments. The loops run over an `Engine`:
+  the interpreter, or under `yan test --ub` the checked machine (`yan-cli/src/ubtest.rs`), where
+  the test's entry draws its arguments with the generators and is lowered once by
+  `yan_mir::lower_property_case`, so `prop_choice`, `target` and `assume` reach the case's host
+  (`yan_machine::Case`); each case is one machine run, and a UB fails its case keyed by its 6.7
+  item (R1496). Native code refuses the three runtime calls until it binds them (#4093).
 - **Schedule exploration** (18.4, R304; `yan-interp/src/explore.rs`, `yan test --explore` in
   `yan-cli/src/explore.rs`): while a policy is bound, a `par concurrent` task yields before each
   synchronizing operation (atomic, `Mutex`, channel, `select`), the CHESS scheduling points, and

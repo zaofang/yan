@@ -972,20 +972,27 @@ fn finish_property(
     file: &Path,
     p: yan_interp::Prop,
 ) -> Result<PropertyResult, String> {
-    if matches!(p.result, Err(Stop::Limit(_))) {
-        return Ok((p.result, p.fired, None));
-    }
-    if !matches!(p.result, Err(Stop::Unsupported(_))) {
+    if !matches!(p.result, Err(Stop::Limit(_) | Stop::Unsupported(_))) {
         let failed = !p.choices.is_empty() || p.gave_up;
         let keep = if failed { &p.choices } else { &p.best };
         let keep = (failed || !keep.is_empty()).then_some(&keep[..]);
         write_examples(root, file, keep)?;
     }
+    Ok(property_result(p))
+}
+
+/// What a property test's outcome comes to (R301): its result, `Ok(false)` when it gave up on
+/// discards, the fault points that fired, and the counterexample, `name = value` for each
+/// argument of the failing case.
+pub(crate) fn property_result(p: yan_interp::Prop) -> PropertyResult {
+    if matches!(p.result, Err(Stop::Limit(_))) {
+        return (p.result, p.fired, None);
+    }
     if p.gave_up {
-        Ok((Ok(false), p.fired, None))
+        (Ok(false), p.fired, None)
     } else {
         let witness = (!p.args.is_empty()).then(|| p.args.join(", "));
-        Ok((p.result, p.fired, witness))
+        (p.result, p.fired, witness)
     }
 }
 
@@ -1004,6 +1011,7 @@ fn property_limits_preserve_saved_examples_and_budget_verdict() {
             cases: 0,
             gave_up,
             best: vec![],
+            ub: None,
         };
         let (result, _, witness) = finish_property(temp.path(), &file, p).unwrap();
         assert!(matches!(result, Err(Stop::Limit("steps"))));
@@ -1231,7 +1239,9 @@ pub fn run_ub(
 /// One test `id` (function `fname` of `m`, written in `shown` as `text`, at `at`) under `--ub`:
 /// its record without its hash and reach, and a W862 leak report for each allocation still live
 /// when it returned (6.9, R1380). A test the checked interpreter cannot run has no record and an
-/// E017 record at the test instead (R1381); a machine fault is a tool failure.
+/// E017 record at the test instead (R1381); a machine fault is a tool failure. A property test
+/// runs the cases `cases` chooses, each on the machine.
+#[allow(clippy::too_many_arguments)]
 fn ub_record(
     m: &y::Module,
     (fname, id): (&str, &str),
@@ -1240,8 +1250,9 @@ fn ub_record(
     exs: &[examples::Example],
     at: Span,
     (pinned, seed): (Option<u64>, u64),
+    cases: Option<crate::ubtest::Cases>,
 ) -> Result<(Option<Record>, Vec<Diagnostic>), String> {
-    let ran = match crate::ubtest::run(m, fname, shown, seed) {
+    let ran = match crate::ubtest::run(m, fname, shown, seed, cases) {
         Ok(ran) => ran,
         Err(crate::ubtest::Refused::Unsupported(what)) => {
             let d = yan_db::unsupported_record(shown, text, &what, Some(at)).with_item(id);
@@ -1254,8 +1265,9 @@ fn ub_record(
     };
     let verdict = match ran.ub {
         Some((item, what)) => Verdict::Fail(format!("ub({item}): {what}")),
-        None => verdict_of(ran.result, None, ex, shown, text, id)?,
+        None => verdict_of(ran.result, ran.gave_up, ex, shown, text, id)?,
     };
+    let counterexample = ran.counterexample.filter(|_| verdict != Verdict::Pass);
     let leaks = ran
         .leaks
         .iter()
@@ -1281,7 +1293,7 @@ fn ub_record(
         cached: false,
         reach: Vec::new(),
         sim: None,
-        counterexample: None,
+        counterexample,
         instructions: None,
         snapshots: Vec::new(),
         trace: None,
@@ -1579,6 +1591,25 @@ fn run_all(
             }
             if let Some(pinned) = ub {
                 let seed = pinned.unwrap_or_else(|| ub_seed(&hash));
+                // A property test draws its cases as in a plain run, from the same seed and saved
+                // examples, which a `--ub` run reads and leaves as they are (R301).
+                let replay = match fd
+                    .params
+                    .iter()
+                    .any(|p| matches!(p, y::Param::Value { .. }))
+                {
+                    true => Some(read_examples(
+                        root,
+                        &examples_file(root, &hash),
+                        &mut seed_bytes,
+                    )?),
+                    false => None,
+                };
+                let cases = replay.as_deref().map(|replay| crate::ubtest::Cases {
+                    seed: prop_seed(&hash),
+                    budget: case_budget(it, None),
+                    replay,
+                });
                 let (record, ds) = ub_record(
                     &m,
                     (&fname, &id),
@@ -1587,6 +1618,7 @@ fn run_all(
                     &exs,
                     it.span,
                     (pinned, seed),
+                    cases,
                 )?;
                 diags.extend(ds.into_iter().map(&named));
                 tests.extend(record.map(|r| Record {
