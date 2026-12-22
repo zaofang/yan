@@ -53,7 +53,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
                 DISCARDED.set(true);
                 Err(Stop::Limit("assume"))
             }
-            [Value::Bool(false)] => panic_with("assert", "assume(False) outside a property test"),
+            [Value::Bool(false)] => panic_with("assert", yan_rt::panic_text::ASSUME_OUTSIDE),
             _ => bad_args(STD_TEST_ASSUME),
         }),
     ),

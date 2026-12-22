@@ -10,13 +10,20 @@ impl<'a, 'm> Fn<'a, 'm> {
         kind: &'static str,
         fields: Vec<(Operand, Operand)>,
     ) {
+        self.check_text(cond, kind, fields, None);
+    }
+
+    /// As [`Self::check_fields`], with the panic message `msg` in place of the site's text.
+    pub(super) fn check_text(
+        &mut self,
+        cond: Operand,
+        kind: &'static str,
+        fields: Vec<(Operand, Operand)>,
+        msg: Option<Operand>,
+    ) {
         let (ok, bad) = self.branch(cond);
         self.cur = bad;
-        self.finish(Term::PanicFields {
-            kind,
-            fields,
-            msg: None,
-        });
+        self.finish(Term::PanicFields { kind, fields, msg });
         self.cur = ok;
     }
 

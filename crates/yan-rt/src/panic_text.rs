@@ -282,6 +282,9 @@ pub fn assert(line: impl Display, sides: Option<(&str, &str)>) -> String {
     }
 }
 
+/// The `assert` panic of `std.test.assume(False)` outside a property test (R301).
+pub const ASSUME_OUTSIDE: &str = "assume(False) outside a property test";
+
 /// A `bounds` panic of `named(name)` on a match whose pattern has no group `name` (R910).
 pub fn no_group(name: &str) -> String {
     format!("the pattern has no group named `{name}`")

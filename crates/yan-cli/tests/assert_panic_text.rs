@@ -163,3 +163,25 @@ fn main(cap io: Io) -> Unit {
         );
     }
 }
+
+/// `assume(False)` outside a property test names itself on every backend (#4077): native code
+/// printed the generic `assertion failed`.
+#[test]
+fn assume_false_outside_a_property_test_names_itself_on_every_backend() {
+    let src = "import std.test
+
+pub def main() uses io:
+    test.assume(1 < 2)
+    io.print(\"a\")
+    test.assume(len(\"ab\") > 3)
+    io.print(\"b\")
+";
+    let want = "panic(assert): assume(False) outside a property test";
+    for backend in ["interp", "cranelift", "machine"] {
+        assert_eq!(
+            run_src("assume.yag", src, backend),
+            ("a\n".to_owned(), Some(want.to_owned()), Some(101)),
+            "{backend}"
+        );
+    }
+}
