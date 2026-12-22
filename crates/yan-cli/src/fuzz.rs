@@ -253,6 +253,7 @@ pub(crate) fn run(
                     n,
                     until,
                     out,
+                    limits,
                 )
                 .map_err(|e| format!("{}: {e}", t.id))?,
             };

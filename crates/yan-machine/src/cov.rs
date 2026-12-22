@@ -7,8 +7,9 @@
 //! covers or compares (R301). Within it the machine records
 //!
 //! - each `Branch` and `Switch` taken, keyed by function, block and arm;
-//! - the operands of each integer compare (comparison logging);
-//! - the classes of the operands and result of each other integer scalar op, and of the
+//! - the operands of each two-operand integer compare (comparison logging);
+//! - the classes of the operands and result of each other integer scalar op, unary ones
+//!   included, and of the
 //!   arguments and outcome of each runtime call (`yan_rt::cov::class`): the branches of the
 //!   operations the machine runs as Rust are not in the MIR, so these stand for them, as the
 //!   interpreter's `opcov` does for its Rust operations (#2597).
@@ -55,9 +56,7 @@ impl Machine<'_> {
     /// `Switch` of block `block` of `func` took arm `arm`, `targets.len()` for `otherwise`.
     pub(crate) fn cover_switch(&mut self, func: FuncId, block: BlockId, arm: usize) {
         if let Some(t) = self.trace() {
-            // Apart from the branches' keys, which are the block alone.
-            let at = (block as usize) | (arm.min(0xfff) + 1) << 32;
-            t.edge(func, at, true);
+            t.arm(func, block, u32::try_from(arm).unwrap_or(u32::MAX));
         }
     }
 
@@ -71,16 +70,18 @@ impl Machine<'_> {
         out: Result<&Val, &Stop>,
     ) {
         use ScalarOp::*;
-        let &[Val::I(a), Val::I(b)] = args else {
+        // An integer op: every operand an integer, whatever their number.
+        if args.is_empty() || !args.iter().all(|v| matches!(v, Val::I(_))) {
             return;
-        };
+        }
         let Some(t) = self.trace() else { return };
-        match op {
-            Eq | Ne | Lt | Le | Gt | Ge => t.cmp(a, b),
+        match (op, args) {
+            (Eq | Ne | Lt | Le | Gt | Ge, &[Val::I(a), Val::I(b)]) => t.cmp(a, b),
             _ => {
                 let at = ARITH | site(func, at);
-                t.feature(at, 0, tagged(class::INT, class::int(a)));
-                t.feature(at, 1, tagged(class::INT, class::int(b)));
+                for (k, v) in args.iter().enumerate() {
+                    t.feature(at, u32::try_from(k).unwrap_or(u32::MAX), scalar(*v));
+                }
                 match out {
                     Ok(v) => t.feature(at, OUTCOME, scalar(*v)),
                     Err(_) => t.feature(at, FAILED, tagged(class::UNIT, 0)),

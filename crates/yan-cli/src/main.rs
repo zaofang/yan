@@ -2549,6 +2549,10 @@ fn machine(p: &yan_mir::Program, ub: Option<UbRun>) -> ExitCode {
         Err(yan_machine::Stop::Discarded) => {
             tool_failure("machine fault: a discarded property test case outside `yan test`")
         }
+        // `yan run --ub` runs under no budget.
+        Err(yan_machine::Stop::Limit(l)) => tool_failure(&format!(
+            "machine fault: a `{l}` limit on a run with no budget"
+        )),
     }
 }
 

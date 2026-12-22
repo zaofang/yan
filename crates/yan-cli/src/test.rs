@@ -1278,7 +1278,8 @@ fn ub_record(
     (pinned, seed): (Option<u64>, u64),
     cases: Option<crate::ubtest::Cases>,
 ) -> Result<(Option<Record>, Vec<Diagnostic>), String> {
-    let ran = match crate::ubtest::run(m, fname, shown, seed, cases) {
+    // The budget of a test that is not an I/O test, which the interpreter gives it (R309).
+    let ran = match crate::ubtest::run(m, fname, shown, seed, cases, Limits::default()) {
         Ok(ran) => ran,
         Err(crate::ubtest::Refused::Unsupported(what)) => {
             let d = yan_db::unsupported_record(shown, text, &what, Some(at)).with_item(id);

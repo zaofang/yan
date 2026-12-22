@@ -17,7 +17,7 @@ use yan_rt::rand::{ChaCha8, below, split};
 use yan_std::registry::{Id, id::*};
 
 use super::bind::{Bind, bad_args};
-use super::{Limits, Mode, R, Stop, Value, compile, fault, panic_with, prelude};
+use super::{CheckTime, Limits, Mode, R, Stop, Value, compile, fault, panic_with, prelude};
 
 thread_local! {
     /// Set while a property test case runs on this thread.

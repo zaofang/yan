@@ -53,6 +53,13 @@ impl Trace {
         self.hit(slot(unit, at, outcome));
     }
 
+    /// Multi-way conditional `at` of code `unit` took arm `arm`: the code and conditional in
+    /// separate halves of one word, mixed before the arm joins, so the arms of one conditional
+    /// differ before the map's truncation.
+    pub fn arm(&mut self, unit: u32, at: u32, arm: u32) {
+        self.hit(arm_slot(unit, at, arm));
+    }
+
     /// Feature `class` at position `pos` of operation `at`: a value class an operation run as
     /// Rust saw, hashed into the edge map.
     pub fn feature(&mut self, at: u64, pos: u32, class: u32) {
@@ -78,6 +85,15 @@ impl Trace {
 pub fn slot(unit: u32, at: usize, outcome: bool) -> usize {
     let k = (u64::from(unit) << 33) | ((at as u64) << 1) | u64::from(outcome);
     (k.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 48) as usize
+}
+
+/// The edge slot of arm `arm` of multi-way conditional `at` of code `unit`.
+pub fn arm_slot(unit: u32, at: u32, arm: u32) -> usize {
+    let k = (u64::from(unit) << 32 | u64::from(at))
+        .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        .rotate_left(31)
+        ^ u64::from(arm);
+    (k.wrapping_mul(0xD6E8_FEB8_6659_FD93) >> 48) as usize
 }
 
 /// AFL's hit-count bucket of a counter, as one bit: 1, 2, 3, 4-7, 8-15, 16-31, 32-127, 128+.
@@ -162,6 +178,18 @@ mod tests {
         assert_eq!(t.cmps, [(1, 2)]);
         t.clear();
         assert!(t.hits.iter().all(|&h| h == 0) && t.cmps.is_empty());
+    }
+
+    #[test]
+    fn the_arms_of_one_switch_take_their_own_slots() {
+        // Function 3, block 7: its arms, and the same arms of the neighbouring function and
+        // block, are all apart.
+        let mut seen = std::collections::HashSet::new();
+        for (unit, at) in [(3, 7), (3, 8), (4, 7)] {
+            for arm in 0..8 {
+                assert!(seen.insert(arm_slot(unit, at, arm)), "{unit} {at} {arm}");
+            }
+        }
     }
 
     #[test]

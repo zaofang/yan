@@ -10,6 +10,7 @@
 //! Tasks, supervisors and clusters are yan-rt's own thread-local state, so the machine makes the
 //! scheduling decisions native code makes; a run owns its thread.
 
+mod budget;
 mod cov;
 mod ffi;
 mod mem;
@@ -44,6 +45,9 @@ pub enum Stop {
     Ub(u8, String),
     /// A property test case was discarded: its `assume` failed, or its drawing overran (R301).
     Discarded,
+    /// The run went past a budget of its [`yan_rt::limits::Limits`], named as the interpreter
+    /// names it: `depth`, `steps`, `heap` or `time` (R309).
+    Limit(&'static str),
 }
 
 impl Stop {
@@ -155,6 +159,8 @@ pub struct Machine<'p> {
     pub(crate) cover: Option<Cover<'p>>,
     /// Whether the test's own run, which `cover` records, is running.
     pub(crate) covering: bool,
+    /// The run's budget, for a test under `yan test --ub` (R309).
+    pub(crate) budget: Option<budget::Budget<'p>>,
 }
 
 /// The host of one property test case on the machine (#4092): what the derived generators'
@@ -188,10 +194,18 @@ pub fn run_seeded(prog: &Program, ub: bool, seed: u64) -> Result<Vec<Leak>, Stop
 }
 
 /// [`run_seeded`] with `print` writing to a buffer instead of standard output, which comes back
-/// with the result: the run of one test under `yan test --ub` (6.7).
-pub fn run_captured(prog: &Program, ub: bool, seed: u64) -> (Result<Vec<Leak>, Stop>, Vec<u8>) {
-    let (r, out) = run_with(prog, ub, seed, Some(Vec::new()));
-    (r, out.unwrap_or_default())
+/// with the result, and the run spending `limits` (R309): the run of one test under
+/// `yan test --ub` (6.7).
+pub fn run_captured(
+    prog: &Program,
+    ub: bool,
+    seed: u64,
+    limits: &mut yan_rt::limits::Limits,
+) -> (Result<Vec<Leak>, Stop>, Vec<u8>) {
+    let mut m = Machine::new(prog, ub, seed, Some(Vec::new()));
+    m.budget = Some(budget::Budget::new(limits));
+    let r = m.run_main();
+    (r, m.out.take().unwrap_or_default())
 }
 
 /// [`run_captured`] under `--ub` for one case of a property test, `prop_choice`, `target` and
@@ -202,9 +216,11 @@ pub fn run_case<'p>(
     seed: u64,
     case: &'p mut (dyn Case + 'p),
     cover: Option<Cover<'p>>,
+    limits: &'p mut yan_rt::limits::Limits,
 ) -> (Result<Vec<Leak>, Stop>, Vec<u8>) {
     let mut m = Machine::new(prog, true, seed, Some(Vec::new()));
     m.case = Some(case);
+    m.budget = Some(budget::Budget::new(limits));
     let mut cover = cover;
     if let Some(c) = &mut cover {
         c.trace.clear();
@@ -253,6 +269,7 @@ impl<'p> Machine<'p> {
             case: None,
             cover: None,
             covering: false,
+            budget: None,
         }
     }
 
@@ -679,15 +696,18 @@ impl Machine<'_> {
 
     pub fn call(&mut self, func: FuncId, args: Vec<Val>) -> Result<Vec<Val>, Stop> {
         // The test's own run is covered until the call that entered it returns.
+        self.deeper()?;
         let was = self.covering;
         let r = self.call_frames(func, args);
         self.covering = was;
+        self.shallower();
         r
     }
 
     fn call_frames(&mut self, func: FuncId, args: Vec<Val>) -> Result<Vec<Val>, Stop> {
         let (mut func, mut args) = (func, args);
         'call: loop {
+            self.step()?;
             self.enter(func);
             let prog = self.prog;
             let f = &prog.funcs[func as usize];
@@ -700,6 +720,7 @@ impl Machine<'_> {
                     self.mem.site = func;
                     self.inst(&mut fr, f, inst)?;
                 }
+                let at = block;
                 match &b.term {
                     Term::Jump(t) => block = *t,
                     Term::Branch { cond, then, els } => {
@@ -766,6 +787,10 @@ impl Machine<'_> {
                     | Term::Unwind { .. } => {
                         return unsupported("tasks in the machine");
                     }
+                }
+                // A jump back is a loop iteration (`budget`).
+                if block <= at {
+                    self.step()?;
                 }
             }
         }
