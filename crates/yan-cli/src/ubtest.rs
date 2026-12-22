@@ -890,9 +890,10 @@ mod tests {
             let t = ub.tests.iter().find(|t| t.id == id).unwrap();
             t.counterexample.clone()
         };
-        // Each shrunk case fails as the test says; which one shrinking stops at depends on the
-        // case the generator seed, a function of the toolchain's hash, first failed with. The
-        // engines agree on it (above).
+        // Each shrunk case fails as the test says, and the engines agree on it (above). Which
+        // string shrinking stops at depends on the case the generator seed, a function of the
+        // toolchain's hash, first failed with; a character reaches the least failing choice
+        // whatever the seed (#4104).
         let quoted = |id: &str, name: &str| {
             let c = shrunk(id).unwrap_or_else(|| panic!("{id} has no counterexample"));
             c.strip_prefix(&format!("{name} = '"))
@@ -901,16 +902,35 @@ mod tests {
                 .to_owned()
         };
         assert_eq!(quoted("m.test_s", "s").chars().count(), 3);
-        let c = quoted("m.test_c", "c");
-        assert!(
-            c.chars().count() == 1 && c.chars().all(|c| u32::from(c) >= 100),
-            "{c}"
-        );
+        assert_eq!(quoted("m.test_c", "c"), "d");
         assert!(
             shrunk("m.test_more").is_some_and(|c| c.starts_with("x = [") && c.contains("], y = ")),
             "{:?}",
             shrunk("m.test_more")
         );
+    }
+
+    #[test]
+    fn a_char_shrinks_to_the_least_failing_choice_from_a_later_failing_one() {
+        // A saved `{` fails, but the choices below it are uppercase, digits and punctuation that
+        // pass; both engines still shrink to 'd', the least failing choice (#4104).
+        let src = "def test_c(c: char):\n    assert ord(c) < 100\n";
+        let dir = package("prop-char-least", &[("m.yag", src)]);
+        let first = crate::test::run(&dir, None, false, None, None).unwrap();
+        let file = crate::test::examples_file(&dir, &first.tests[0].hash);
+        let brace = yan_core::arbitrary::ASCII
+            .iter()
+            .position(|&b| b == b'{')
+            .unwrap();
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, format!("{brace}\n")).unwrap();
+        let ub = run_ub(&dir, None, false, None).unwrap();
+        assert!(ub.diags.is_empty(), "{:?}", ub.diags);
+        std::fs::write(&file, format!("{brace}\n")).unwrap();
+        let plain = crate::test::run(&dir, None, false, None, None).unwrap();
+        for r in [&ub, &plain] {
+            assert_eq!(r.tests[0].counterexample.as_deref(), Some("c = 'd'"));
+        }
     }
 
     #[test]

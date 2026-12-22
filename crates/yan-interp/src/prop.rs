@@ -223,6 +223,11 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
 const MAX_DRAWS: usize = 8 * 1024;
 /// Test runs one shrink may spend.
 const MAX_SHRINKS: u32 = 2000;
+/// A choice below this many is lowered, once the other passes stop, by trying every smaller
+/// value in turn: one byte, as Hypothesis 3.12's minimizer did for a one-byte block. It covers
+/// a character's whole [`arbitrary::ASCII`] table and the scalar choices past it that repeat
+/// ASCII, where failing is seldom monotone in the choice (#4104).
+const SCAN_BELOW: u64 = 256;
 
 /// The outcome of a property test: `result` and `fired` are those of the reported case, the
 /// first failure after shrinking or else the last passing case.
@@ -1050,8 +1055,9 @@ fn find_integer(mut f: impl FnMut(u64) -> bool) -> u64 {
 }
 
 /// The sequence `test` still fails on that is smallest in shortlex order among those reached by
-/// deleting blocks, zeroing blocks and lowering single choices. `test` returns the choices the
-/// candidate actually drew when it fails the same way.
+/// deleting blocks, zeroing blocks and lowering single choices; a choice below [`SCAN_BELOW`]
+/// ends at the least value that still fails with the others fixed. `test` returns the choices
+/// the candidate actually drew when it fails the same way.
 fn shrink(
     mut best: Vec<u64>,
     mut test: impl FnMut(&[u64]) -> Result<Option<Vec<u64>>, &'static str>,
@@ -1130,6 +1136,25 @@ fn shrink(
                 });
                 if let Some(l) = stopped {
                     return Err(l);
+                }
+            }
+            i += 1;
+        }
+        if best != before {
+            continue;
+        }
+        // The passes above stop at a value whose smaller neighbours pass, but failing need not
+        // be monotone in a choice: a character's table orders letters before punctuation, so
+        // `ord(c) >= 100` fails at 'd' and again at '{' past passing ones (#4104). Once they
+        // stop, try every smaller value of a small choice, least first.
+        let mut i = 0;
+        while i < best.len() {
+            let below = if best[i] < SCAN_BELOW { best[i] } else { 0 };
+            for v in 0..below {
+                let mut c = best.clone();
+                c[i] = v;
+                if try_(&mut best, &c)? {
+                    break;
                 }
             }
             i += 1;
@@ -1234,6 +1259,19 @@ mod tests {
                 .then(|| c.to_vec())
         };
         assert_eq!(shrink(vec![1594], |c| Ok(fails(c))).unwrap(), [10]);
+    }
+
+    #[test]
+    fn shrinking_reaches_the_least_failing_small_choice_when_failing_is_not_monotone() {
+        // As `ord(c) >= 100` over a character's choice: 'd' to 'z' and '{' to '~' in the table,
+        // then past its 98 entries every scalar value from 100, 'd' again (#4104).
+        let fails = |c: &[u64]| {
+            c.first()
+                .is_some_and(|&x| matches!(x, 4..=26 | 91..=94 | 198..))
+                .then(|| c.to_vec())
+        };
+        assert_eq!(shrink(vec![91], |c| Ok(fails(c))).unwrap(), [4]);
+        assert_eq!(shrink(vec![20_000], |c| Ok(fails(c))).unwrap(), [4]);
     }
 }
 
