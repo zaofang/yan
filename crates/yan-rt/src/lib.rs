@@ -23,6 +23,7 @@ pub mod cli;
 #[allow(unsafe_code)]
 pub mod cluster;
 pub mod collections;
+pub mod cov;
 pub mod cputime;
 #[allow(unsafe_code)]
 pub mod crypto_rand;
@@ -52,6 +53,7 @@ pub mod json;
 #[allow(unsafe_code)]
 pub mod jsonslots;
 pub mod keyhash;
+pub mod limits;
 pub mod list;
 #[allow(unsafe_code)]
 pub mod loghandler;

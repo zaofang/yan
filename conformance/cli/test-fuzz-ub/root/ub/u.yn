@@ -1,0 +1,19 @@
+-- safety: none; the read is outside the list in the rare branch, on purpose
+test_rare(a: int, b: int) =
+  let xs = [1, 2, 3]
+  var k = 0
+  if a >= 1000 and a < 1010
+    if b >= 5000 and b < 5005
+      k = 7
+  unsafe
+    assert xs.as_ptr().offset(k).read() >= 0
+
+-- safety: the read is of an element of the list
+test_inside(a: int, b: int) =
+  let xs = [1, 2, 3]
+  var k = 0
+  if a >= 1000 and a < 1010
+    if b >= 5000 and b < 5005
+      k = 2
+  unsafe
+    assert xs.as_ptr().offset(k).read() == k + 1

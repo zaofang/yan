@@ -168,6 +168,16 @@ ask it for a module's front end, elaborated core, diagnostics and items, keyed b
   item (R1496). The std types the generators name (`Arbitrary::std_types`: a character's draw
   reads `chr`'s `EncodingError`) join the entry as the elaborator declares them
   (`yan_elab::std_types`), so the machine has their layouts (#4098). Native code refuses the three runtime calls until it binds them (#4093).
+- **Fuzzing coverage** (18.4, R303; `yan-rt/src/cov.rs`, `yan-interp/src/fuzz.rs`,
+  `yan-machine/src/cov.rs`): one `yan_rt::cov::Trace` (a 64 KiB hashed map of hit counts and a
+  compare log) is what the fuzz loop reads, and `Engine::run` fills it for the test's own run. The
+  interpreter's VM records into it through the `Edges` sink of `cov.rs` and `opcov.rs`; the
+  checked machine records into it from the test function's entry to its return (the generators run
+  before it in the same program and are not covered): each `Branch` and `Switch` taken, integer
+  compare operands, and the value classes of integer ops and runtime calls (`yan_rt::cov::class`,
+  shared with `opcov`). So `yan test --fuzz NAME --ub` (`yan-cli/src/fuzz.rs`,
+  `ubtest::fuzz`) runs the same loop, seeds, saved inputs and corpus as the plain run, each case
+  one machine run of the test lowered once (#4093).
 - **Schedule exploration** (18.4, R304; `yan-interp/src/explore.rs`, `yan test --explore` in
   `yan-cli/src/explore.rs`): while a policy is bound, a `par concurrent` task yields before each
   synchronizing operation (atomic, `Mutex`, channel, `select`), the CHESS scheduling points, and

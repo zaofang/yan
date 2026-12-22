@@ -10,6 +10,8 @@
 //! Tasks, supervisors and clusters are yan-rt's own thread-local state, so the machine makes the
 //! scheduling decisions native code makes; a run owns its thread.
 
+mod budget;
+mod cov;
 mod ffi;
 mod mem;
 mod ops;
@@ -17,6 +19,7 @@ mod race;
 mod rt;
 mod tb;
 
+pub use cov::Cover;
 use mem::{Byte, Memory};
 use race::{Kind, Race};
 use std::cell::{Cell, RefCell};
@@ -42,6 +45,9 @@ pub enum Stop {
     Ub(u8, String),
     /// A property test case was discarded: its `assume` failed, or its drawing overran (R301).
     Discarded,
+    /// The run went past a budget of its [`yan_rt::limits::Limits`], named as the interpreter
+    /// names it: `depth`, `steps`, `heap` or `time` (R309).
+    Limit(&'static str),
 }
 
 impl Stop {
@@ -149,6 +155,12 @@ pub struct Machine<'p> {
     pub(crate) out: Option<Vec<u8>>,
     /// The property test case the run is, which `prop_choice`, `target` and `assume` reach.
     pub(crate) case: Option<&'p mut (dyn Case + 'p)>,
+    /// Where the case's edge coverage goes, under `yan test --fuzz NAME --ub` (R303).
+    pub(crate) cover: Option<Cover<'p>>,
+    /// Whether the test's own run, which `cover` records, is running.
+    pub(crate) covering: bool,
+    /// The run's budget, for a test under `yan test --ub` (R309).
+    pub(crate) budget: Option<budget::Budget<'p>>,
 }
 
 /// The host of one property test case on the machine (#4092): what the derived generators'
@@ -182,21 +194,38 @@ pub fn run_seeded(prog: &Program, ub: bool, seed: u64) -> Result<Vec<Leak>, Stop
 }
 
 /// [`run_seeded`] with `print` writing to a buffer instead of standard output, which comes back
-/// with the result: the run of one test under `yan test --ub` (6.7).
-pub fn run_captured(prog: &Program, ub: bool, seed: u64) -> (Result<Vec<Leak>, Stop>, Vec<u8>) {
-    let (r, out) = run_with(prog, ub, seed, Some(Vec::new()));
-    (r, out.unwrap_or_default())
+/// with the result, and the run spending `limits` (R309): the run of one test under
+/// `yan test --ub` (6.7).
+pub fn run_captured(
+    prog: &Program,
+    ub: bool,
+    seed: u64,
+    limits: &mut yan_rt::limits::Limits,
+) -> (Result<Vec<Leak>, Stop>, Vec<u8>) {
+    let mut m = Machine::new(prog, ub, seed, Some(Vec::new()));
+    m.budget = Some(budget::Budget::new(limits));
+    let r = m.run_main();
+    (r, m.out.take().unwrap_or_default())
 }
 
 /// [`run_captured`] under `--ub` for one case of a property test, `prop_choice`, `target` and
-/// `assume` reaching `case` (#4092).
+/// `assume` reaching `case` (#4092); with `cover`, its trace is emptied and gets the edge
+/// coverage of the test's own run (R303).
 pub fn run_case<'p>(
     prog: &'p Program,
     seed: u64,
     case: &'p mut (dyn Case + 'p),
+    cover: Option<Cover<'p>>,
+    limits: &'p mut yan_rt::limits::Limits,
 ) -> (Result<Vec<Leak>, Stop>, Vec<u8>) {
     let mut m = Machine::new(prog, true, seed, Some(Vec::new()));
     m.case = Some(case);
+    m.budget = Some(budget::Budget::new(limits));
+    let mut cover = cover;
+    if let Some(c) = &mut cover {
+        c.trace.clear();
+    }
+    m.cover = cover;
     let r = m.run_main();
     (r, m.out.take().unwrap_or_default())
 }
@@ -238,6 +267,9 @@ impl<'p> Machine<'p> {
             atomic_words: std::collections::HashSet::new(),
             out,
             case: None,
+            cover: None,
+            covering: false,
+            budget: None,
         }
     }
 
@@ -663,8 +695,20 @@ impl Machine<'_> {
     }
 
     pub fn call(&mut self, func: FuncId, args: Vec<Val>) -> Result<Vec<Val>, Stop> {
+        // The test's own run is covered until the call that entered it returns.
+        self.deeper()?;
+        let was = self.covering;
+        let r = self.call_frames(func, args);
+        self.covering = was;
+        self.shallower();
+        r
+    }
+
+    fn call_frames(&mut self, func: FuncId, args: Vec<Val>) -> Result<Vec<Val>, Stop> {
         let (mut func, mut args) = (func, args);
         'call: loop {
+            self.step()?;
+            self.enter(func);
             let prog = self.prog;
             let f = &prog.funcs[func as usize];
             let mut fr = self.frame(f, &args)?;
@@ -676,14 +720,13 @@ impl Machine<'_> {
                     self.mem.site = func;
                     self.inst(&mut fr, f, inst)?;
                 }
+                let at = block;
                 match &b.term {
                     Term::Jump(t) => block = *t,
                     Term::Branch { cond, then, els } => {
-                        block = if self.eval(&fr, cond, f)?.truth() {
-                            *then
-                        } else {
-                            *els
-                        };
+                        let taken = self.eval(&fr, cond, f)?.truth();
+                        self.cover_branch(func, block, taken);
+                        block = if taken { *then } else { *els };
                     }
                     Term::Switch {
                         on,
@@ -691,10 +734,12 @@ impl Machine<'_> {
                         otherwise,
                     } => {
                         let i = self.get(&fr, f, *on)?.int();
-                        block = *usize::try_from(i)
+                        let arm = usize::try_from(i)
                             .ok()
-                            .and_then(|i| targets.get(i))
-                            .unwrap_or(otherwise);
+                            .filter(|&i| i < targets.len())
+                            .unwrap_or(targets.len());
+                        self.cover_switch(func, block, arm);
+                        block = *targets.get(arm).unwrap_or(otherwise);
                     }
                     Term::Return(os) => {
                         let out = self.evals(&fr, os, f)?;
@@ -743,6 +788,10 @@ impl Machine<'_> {
                         return unsupported("tasks in the machine");
                     }
                 }
+                // A jump back is a loop iteration (`budget`).
+                if block <= at {
+                    self.step()?;
+                }
             }
         }
     }
@@ -755,7 +804,11 @@ impl Machine<'_> {
             }
             Inst::Scalar { dst, op, ty, args } => {
                 let a = self.evals(fr, args, f)?;
-                let v = ops::scalar(*op, *ty, &a)?;
+                let v = ops::scalar(*op, *ty, &a);
+                if self.covering {
+                    self.cover_scalar(self.mem.site, fr.at, *op, &a, v.as_ref());
+                }
+                let v = v?;
                 match dst {
                     Some(d) => self.set(fr, f, *d, v),
                     None => Ok(()),
@@ -781,7 +834,13 @@ impl Machine<'_> {
             }
             Inst::Rt { dst, f: rt, args } => {
                 let a = self.evals(fr, args, f)?;
-                let v = self.rt(*rt, &a)?;
+                // The call may run thunks, which move `mem.site` on.
+                let (site, classes) = (self.mem.site, self.classes(&a));
+                let v = self.rt(*rt, &a);
+                if let Some(c) = classes {
+                    self.cover_call(site, fr.at, &c, v.as_ref());
+                }
+                let v = v?;
                 self.dispose()?;
                 match dst {
                     Some(d) => self.set(fr, f, *d, v),
