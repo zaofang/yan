@@ -1,0 +1,21 @@
+-- safety: none; the read is outside the list once `i` passes its end, on purpose
+test_read(i: int) =
+  let xs = [1, 2, 3]
+  var k = i
+  if k > 7
+    k = 7
+  if k < 0
+    k = 0
+  unsafe
+    assert xs.as_ptr().offset(k).read() >= 0
+
+-- safety: the read is of an element of the list
+test_read_inside(i: int) =
+  let xs = [1, 2, 3]
+  var k = i
+  if k > 2
+    k = 2
+  if k < 0
+    k = 0
+  unsafe
+    assert xs.as_ptr().offset(k).read() == k + 1
