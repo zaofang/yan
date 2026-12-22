@@ -15,12 +15,24 @@ impl<'a, 'm> Fn<'a, 'm> {
         let Some((_, _, fs)) = ds.variant("Err") else {
             return unsupported("a fallible `std.encoding` call without a `Result`");
         };
-        let Some(Shape::Rec(_, fields)) = fs.first().map(|(_, s)| s) else {
+        // The error is the fault index then `reason`'s slots, as the std declares it:
+        // `EncodingError { at: i64, reason: EncodingReason }`, `reason` a sum with this variant.
+        // A module's own `EncodingError` or `EncodingReason` of another layout is refused, never
+        // lowered into slots it does not have (#4102).
+        let [(_, Shape::Rec(_, fields))] = fs.as_slice() else {
             return unsupported("an `EncodingError` of this shape");
         };
-        let Some((_, reason_shape)) = fields.iter().find(|(n, _)| n == "reason") else {
-            return unsupported("an `EncodingError` without a reason");
+        let [(at, Shape::Scalar(at_ty)), (r, reason_shape)] = fields.as_slice() else {
+            return unsupported("an `EncodingError` of this shape");
         };
+        if at != "at" || *at_ty != I64 || r != "reason" {
+            return unsupported("an `EncodingError` of this shape");
+        }
+        if !(reason_shape.variant(reason)).is_some_and(|(_, _, fs)| fs.is_empty()) {
+            return unsupported(format!(
+                "an `EncodingError` whose reason has no variant `{reason}`"
+            ));
+        }
         let faulty = self.scalar_op(ScalarOp::Ge, I64, vec![bad.clone(), Operand::Int(0)]);
         let (err, good) = self.branch(faulty);
         let join = self.block_new();
@@ -85,6 +97,62 @@ impl<'a, 'm> Fn<'a, 'm> {
                     me.rt(RtFn::HexDecode, Ty::Ptr, vec![x])
                 })
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// `chr`'s `Result` lowered with `decls` as the module's `EncodingError` and the types it
+    /// names.
+    fn lowered(decls: &str) -> Result<(), String> {
+        let src = format!(
+            "module t\n{decls}\nfn main(cap io: Io) -> Unit {{\n    \
+             let _t1: Result[char, EncodingError] = try std.prelude.chr(let 65)\n    \
+             match _t1 {{\n        Ok {{ value: c }} => {{\n            \
+             let s: Str = std.fmt.show[char](let c)\n            std.io.print(cap io, let s)\n            \
+             ret ()\n        }}\n        Err {{ error: e }} => {{\n            ret ()\n        }}\n    }}\n}}\n"
+        );
+        let (m, d) = yan_core::parse("t.yir", &src);
+        assert!(d.is_empty(), "{d:?}");
+        crate::lower(&m.expect("parses")).map(|_| ())
+    }
+
+    /// #4102: a module's own `EncodingError` or `EncodingReason` of another layout than the
+    /// std's is refused, never lowered into a variant or slots it lacks; the std's lowers.
+    #[test]
+    fn a_foreign_encoding_error_is_refused() {
+        let std = "pub record EncodingError { pub at: i64, pub reason: EncodingReason }\n\
+                   pub sum EncodingReason { Utf8, Hex, Base64, Scalar }";
+        assert_eq!(lowered(std), Ok(()));
+        let no_scalar = "pub record EncodingError { pub at: i64, pub reason: EncodingReason }\n\
+                         pub sum EncodingReason { Custom }";
+        let foreign = "pub record EncodingError { pub at: i64, pub reason: Foo }\n\
+                       pub sum Foo { A, B }";
+        let scalar = "pub record EncodingError { pub at: i64, pub reason: i64 }";
+        for decls in [no_scalar, foreign, scalar] {
+            assert_eq!(
+                lowered(decls),
+                Err(
+                    "an `EncodingError` whose reason has no variant `Scalar` in native code".into()
+                )
+            );
+        }
+        let shapes = [
+            "pub record EncodingError { pub reason: EncodingReason, pub at: i64 }\n\
+             pub sum EncodingReason { Utf8, Hex, Base64, Scalar }",
+            "pub record EncodingError { pub at: i64, pub reason: EncodingReason, pub n: i64 }\n\
+             pub sum EncodingReason { Utf8, Hex, Base64, Scalar }",
+            "pub record EncodingError { pub at: Str, pub reason: EncodingReason }\n\
+             pub sum EncodingReason { Utf8, Hex, Base64, Scalar }",
+            "pub sum EncodingError { Scalar }",
+        ];
+        for decls in shapes {
+            assert_eq!(
+                lowered(decls),
+                Err("an `EncodingError` of this shape in native code".into()),
+                "{decls}"
+            );
         }
     }
 }

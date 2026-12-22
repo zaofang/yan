@@ -508,8 +508,14 @@ fn entry_module(
     );
     // The std types the generators name, declared as the std declares them where the test's
     // module does not, so the machine has their layouts: a character's draw names `chr`'s
-    // `EncodingError` (#4098).
-    let std = yan_elab::std_types(&a.std_types, &m);
+    // `EncodingError` (#4098). The module's own declaration of one of them, or of a type their
+    // fields name, with another layout leaves the draw no `EncodingError` to fail with (#4102).
+    let std = yan_elab::std_types(&a.std_types, &m).map_err(|name| {
+        Refused::Unsupported(format!(
+            "the module's own `{name}`, whose layout differs from the std's that the generators \
+             of this test's parameters name, under `--ub`"
+        ))
+    })?;
     m.items.extend(std);
     Ok(m)
 }
@@ -799,6 +805,65 @@ mod tests {
             "{:?}",
             shrunk("m.test_more")
         );
+    }
+
+    #[test]
+    fn a_char_draw_beside_an_own_encoding_type_of_another_layout_is_an_e017() {
+        // #4102: the draw fails with `chr`'s `EncodingError`, whose `reason` is the std's
+        // `EncodingReason`; the module's own one of another layout serves neither, so the test
+        // is refused, not lowered, and the others run. A declaration with the std's layout, or
+        // none, runs.
+        let own = |decl: &str| {
+            format!(
+                "{decl}\n\ndef test_c(c: char):\n    pass\n\n\
+                 def test_ok():\n    assert 1 + 1 == 2\n"
+            )
+        };
+        let shadow = own("type EncodingReason = Custom()");
+        let dir = package("prop-own-reason", &[("m.yag", &shadow)]);
+        let r = run_ub(&dir, None, false, None).unwrap();
+        let got: Vec<(&str, &str)> = (r.diags.iter())
+            .map(|d| (d.code.as_str(), d.item.as_str()))
+            .collect();
+        assert_eq!(got, [("E017", "m.test_c")]);
+        assert!(
+            r.diags[0]
+                .message
+                .starts_with("the module's own `EncodingReason`, whose layout differs"),
+            "{}",
+            r.diags[0].message
+        );
+        let ids: Vec<&str> = r.tests.iter().map(|t| t.id.as_str()).collect();
+        assert_eq!(ids, ["m.test_ok"]);
+        assert_eq!(verdict(&r, "m.test_ok"), &Verdict::Pass);
+        let error =
+            own("type Kind = Custom()\n\nclass EncodingError:\n    at: int\n    reason: Kind");
+        let dir = package("prop-own-error", &[("m.yag", &error)]);
+        let r = run_ub(&dir, None, false, None).unwrap();
+        let got: Vec<(&str, &str)> = (r.diags.iter())
+            .map(|d| (d.code.as_str(), d.item.as_str()))
+            .collect();
+        assert_eq!(got, [("E017", "m.test_c")], "{:?}", r.diags);
+        for decl in [
+            "type EncodingReason = Utf8() | Hex() | Base64() | Scalar()\n\ntype Kind = Custom()",
+            "type EncodingReason = Utf8() | Hex() | Base64() | Scalar()\n\n\
+             class EncodingError:\n    at: int\n    reason: EncodingReason\n\ntype Kind = Custom()",
+            "type Kind = Custom()",
+        ] {
+            let src = own(decl);
+            let dir = package("prop-std-reason", &[("m.yag", &src)]);
+            let ub = run_ub(&dir, None, false, None).unwrap();
+            assert!(ub.diags.is_empty(), "{decl}: {:?}", ub.diags);
+            let plain = crate::test::run(&dir, None, false, None, None).unwrap();
+            let seen = |r: &Report| -> Vec<(String, Verdict)> {
+                r.tests
+                    .iter()
+                    .map(|t| (t.id.clone(), t.verdict.clone()))
+                    .collect()
+            };
+            assert_eq!(seen(&ub), seen(&plain), "{decl}");
+            assert_eq!(verdict(&ub, "m.test_c"), &Verdict::Pass, "{decl}");
+        }
     }
 
     #[test]

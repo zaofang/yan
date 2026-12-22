@@ -508,7 +508,7 @@ fn yan_core_names_of_std_types_declare_them() {
     let src = "module t\n\nfn main() -> Unit {\n    ret ()\n}\n";
     let (m, _) = yan_core::parse("t.yir", src);
     let mut m = m.expect("parses");
-    let got = crate::std_types(&["EncodingError"], &m);
+    let got = crate::std_types(&["EncodingError"], &m).expect("no own declaration");
     let module = |items: Vec<y::Item>| y::Module {
         header: Vec::new(),
         path: m.path.clone(),
@@ -526,6 +526,6 @@ fn yan_core_names_of_std_types_declare_them() {
         assert!(a.items.contains(it), "{it:?}");
     }
     m.items.extend(got);
-    assert!(crate::std_types(&["EncodingError"], &m).is_empty());
-    assert!(crate::std_types(&["NoSuchType"], &m).is_empty());
+    assert_eq!(crate::std_types(&["EncodingError"], &m), Ok(Vec::new()));
+    assert_eq!(crate::std_types(&["NoSuchType"], &m), Ok(Vec::new()));
 }
