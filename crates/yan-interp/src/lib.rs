@@ -1533,19 +1533,7 @@ fn entry_in(
 }
 
 pub(crate) fn int_range(ty: &str) -> Option<(i128, i128)> {
-    Some(match ty {
-        "i8" => (i8::MIN.into(), i8::MAX.into()),
-        "i16" => (i16::MIN.into(), i16::MAX.into()),
-        "i32" => (i32::MIN.into(), i32::MAX.into()),
-        "i64" => (i64::MIN.into(), i64::MAX.into()),
-        "i128" => (i128::MIN, i128::MAX),
-        "u8" => (0, u8::MAX.into()),
-        "u16" => (0, u16::MAX.into()),
-        "u32" => (0, u32::MAX.into()),
-        "u64" => (0, u64::MAX.into()),
-        "Addr" => (0, u64::MAX.into()),
-        _ => return yan_std::intrinsics::wide_range(ty),
-    })
+    yan_std::intrinsics::int_range(ty)
 }
 
 fn parse_int(s: &str) -> R<i128> {

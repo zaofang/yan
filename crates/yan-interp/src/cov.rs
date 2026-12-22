@@ -74,14 +74,20 @@ pub(crate) fn mode() -> Mode {
 }
 
 /// Set the debug sink's mode on this thread until the guard drops (R306).
-pub(crate) fn debug() -> DebugGuard {
-    DebugGuard(MODE.replace(Mode::Debug))
+pub(crate) fn debug() -> ModeGuard {
+    ModeGuard(MODE.replace(Mode::Debug))
 }
 
-/// Restores the mode a debug run replaced.
-pub(crate) struct DebugGuard(Mode);
+/// Set no sink on this thread until the guard drops: a property test's generators run meanwhile,
+/// and they are no part of what the test covers or compares (R301, R303).
+pub(crate) fn quiet() -> ModeGuard {
+    ModeGuard(MODE.replace(Mode::Off))
+}
 
-impl Drop for DebugGuard {
+/// Restores the mode a debug run or a generator replaced.
+pub(crate) struct ModeGuard(Mode);
+
+impl Drop for ModeGuard {
     fn drop(&mut self) {
         MODE.set(self.0);
     }

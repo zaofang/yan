@@ -400,6 +400,11 @@ impl<'o> Vm<'o> {
         self.it.limits = Some((l, 0, 0, yan_rt::heap::live()));
     }
 
+    /// The live heap bytes when [`Vm::limit`] set the budget, after the VM itself was made.
+    pub(crate) fn heap_base(&self) -> Option<usize> {
+        self.it.limits.map(|(.., base)| base)
+    }
+
     pub(crate) fn host_deadline(&self) -> Option<std::time::Instant> {
         self.it.limits.and_then(|(l, _, _, _)| l.deadline)
     }

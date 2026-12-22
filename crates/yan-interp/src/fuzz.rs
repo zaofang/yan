@@ -35,7 +35,7 @@ const HAVOC: u64 = u64::MAX;
 
 /// One compare's operands as choice-sized magnitudes, and whether their signs differ.
 ///
-/// An integer draws a sign choice (bound 1) and then its magnitude (`prop::Gen::int`), so
+/// An integer draws a sign choice (bound 1) and then its magnitude (`yan_core::arbitrary`), so
 /// writing one operand's magnitude where the other's stands reaches it only with the sign
 /// choice before it turned over too.
 type Pair = (u64, u64, bool);
@@ -299,7 +299,8 @@ impl Fuzz {
 }
 
 /// Turn over the sign choice of the integer whose magnitude is choice `j`: the choice before it,
-/// when that one has bound 1 (`prop::Gen::int` draws a sign, then a magnitude).
+/// when that one has bound 1 (the derived generator of an integer draws a sign, then a magnitude,
+/// `yan_core::arbitrary`).
 fn flip_sign(c: &mut [u64], bounds: &[u64], j: usize) {
     if let Some(s) = j.checked_sub(1)
         && bounds.get(s) == Some(&1)

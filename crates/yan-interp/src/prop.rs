@@ -1,17 +1,20 @@
 //! Property tests (18.4, R301): a test's value parameters are drawn from their types through a
 //! choice sequence, and a failure is shrunk by shortening and lowering that sequence, so no type
-//! needs its own shrinker (the Hypothesis model; MacIver and Donaldson, ECOOP 2020).
+//! needs its own shrinker (the Hypothesis model; MacIver and Donaldson, ECOOP 2020). The drawing
+//! is the derived generators of `yan_core::arbitrary`, Yan Core run here; this module keeps the
+//! sequence they read through `prop_choice` and the case, target and shrink loops (#4092).
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::io::Write;
+use std::rc::Rc;
 
-use indexmap::{IndexMap, IndexSet};
-use yan_core::ast::{Field, ItemKind, Module, Param, TArg, TParam, Type};
+use yan_core::arbitrary::{self, kind};
+use yan_core::ast::{FnDef, ItemKind, Module, Param, Type};
 use yan_rt::rand::{ChaCha8, below, split};
 use yan_std::registry::{Id, id::*};
 
 use super::bind::{Bind, bad_args};
-use super::{Key, Limits, Mode, R, Stop, Value, compile, fault, int_range, panic_with, prelude};
+use super::{Limits, Mode, R, Stop, Value, compile, fault, panic_with, prelude};
 
 thread_local! {
     /// Set while a property test case runs on this thread.
@@ -20,6 +23,75 @@ thread_local! {
     static DISCARDED: Cell<bool> = const { Cell::new(false) };
     /// The highest `target(score)` of the running case.
     static SCORE: Cell<Option<f64>> = const { Cell::new(None) };
+    /// The choices of the case whose arguments are being drawn, which `prop_choice` reads.
+    static DRAWING: RefCell<Option<Drawing>> = const { RefCell::new(None) };
+}
+
+/// What the derived generators of one case read and charge (R301): the choice sequence, and the
+/// step budget a step choice spends, one step per value and per collection element.
+struct Drawing {
+    src: Source,
+    limits: Limits,
+    /// Heap bytes the case holds outside the generator's interpreter: the arguments drawn and
+    /// shown so far.
+    outside: usize,
+    /// Steps charged so far.
+    steps: u64,
+    /// What a missing generator reports, by index.
+    missing: Rc<[String]>,
+}
+
+impl Drawing {
+    /// One step: the budget's time, heap and steps, in that order. `vm_base` is the live heap
+    /// when the generator's interpreter set its budget, after making its own stack, so the heap
+    /// charged is the values drawn, as when the host drew them.
+    fn step(&mut self, vm_base: usize) -> R<()> {
+        self.limits.check_time()?;
+        let held = yan_rt::heap::live()
+            .saturating_sub(vm_base)
+            .saturating_add(self.outside);
+        if held > self.limits.heap {
+            return Err(Stop::Limit("heap"));
+        }
+        self.limits.steps = self
+            .limits
+            .steps
+            .checked_sub(1)
+            .ok_or(Stop::Limit("steps"))?;
+        self.steps += 1;
+        Ok(())
+    }
+}
+
+/// `prop_choice(kind, bound)` (`yan_core::arbitrary::kind`).
+fn choice(k: u64, bound: u64, vm_base: usize) -> R<Value> {
+    DRAWING.with_borrow_mut(|d| {
+        let Some(d) = d.as_mut() else {
+            return super::unsupported(format!(
+                "`{}` outside the generator of a property test",
+                arbitrary::CHOICE
+            ));
+        };
+        let v = match k {
+            kind::UNIFORM => d.src.draw(bound),
+            kind::BIASED => d.src.draw_biased(bound),
+            kind::CHAR => d.src.draw_char(bound),
+            kind::STEP => {
+                d.step(vm_base)?;
+                0
+            }
+            kind::MISSING => {
+                let what = usize::try_from(bound)
+                    .ok()
+                    .and_then(|i| d.missing.get(i))
+                    .cloned()
+                    .unwrap_or_else(|| format!("missing generator {bound}"));
+                return Err(Stop::Unsupported(what));
+            }
+            _ => return super::unsupported(format!("`{}` of kind {k}", arbitrary::CHOICE)),
+        };
+        Ok(Value::Int(v.into()))
+    })
 }
 
 /// Whether a property test case is running on this thread.
@@ -27,8 +99,24 @@ pub(crate) fn in_case() -> bool {
     IN_CASE.get()
 }
 
-/// `std.test.assume`, `std.test.note` and `std.test.target` (R301).
+/// `std.test.assume`, `std.test.note` and `std.test.target` (R301), and the choice primitive of
+/// the derived generators, `prop_choice`.
 pub(super) static BINDS: &[(Id, Bind)] = &[
+    (
+        PROP_CHOICE,
+        Bind::Vm(|vm, _, a| {
+            let arg = |v: &Value| match v {
+                Value::Int(n) => u64::try_from(*n).ok(),
+                _ => None,
+            };
+            match a {
+                [k, b] if let (Some(k), Some(b)) = (arg(k), arg(b)) => {
+                    choice(k, b, vm.heap_base().unwrap_or_else(yan_rt::heap::live))
+                }
+                _ => bad_args(PROP_CHOICE),
+            }
+        }),
+    ),
     (
         STD_TEST_TARGET,
         // Outside a property test there is nothing to steer.
@@ -75,9 +163,6 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
 
 /// Draws past this many end a case as overrun; it counts as a discard.
 const MAX_DRAWS: usize = 8 * 1024;
-/// Nesting below which a sum still picks recursive variants and collections still grow.
-const MAX_DEPTH: u32 = 4;
-const MAX_LEN: usize = 32;
 /// Test runs one shrink may spend.
 const MAX_SHRINKS: u32 = 2000;
 
@@ -190,6 +275,83 @@ pub(crate) struct Runner<'m, 's> {
     /// The bound of each choice the last case drew, in draw order: choice `i` was in
     /// `[0, bounds[i]]`.
     pub(crate) bounds: Vec<u64>,
+    /// The derived generators of the test's value parameters, or why there are none.
+    arb: Result<Rc<Arb>, String>,
+}
+
+/// The derived generators of one property test (`yan_core::arbitrary`), compiled apart from the
+/// test, so the test's program, coverage and compare log are as if the host drew its arguments.
+struct Arb {
+    module: Module,
+    program: compile::Program,
+    /// The generator of each value parameter.
+    params: Vec<String>,
+    missing: Rc<[String]>,
+}
+
+impl Arb {
+    /// The generators of the value parameters of `fn f` of `m`.
+    fn derive(m: &Module, f: &str) -> Result<Arb, String> {
+        let types: Vec<Type> = test_fn(m, f)
+            .map(|d| {
+                d.params
+                    .iter()
+                    .filter_map(|p| match p {
+                        Param::Value { ty, .. } => Some(ty.clone()),
+                        Param::Cap { .. } => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let a = arbitrary::derive(m, &types)?;
+        let program = compile::compile_for(
+            &a.module,
+            &a.module,
+            None,
+            yan_core::build_mode::BuildMode::CheckedAll,
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(Arb {
+            module: a.module,
+            program,
+            params: a.params,
+            missing: a.missing.into(),
+        })
+    }
+
+    /// Draws a value with generator `f`, at depth 0, under `limits`' time and heap. The steps
+    /// it charges go through `prop_choice`, so its own run is not counted, and it has a call
+    /// depth of its own, so the test's depth budget stays the body's.
+    fn draw(&self, f: &str, limits: Limits) -> R<Value> {
+        let _quiet = crate::cov::quiet();
+        let limits = Limits {
+            steps: u64::MAX,
+            depth: Limits::default().depth,
+            ..limits
+        };
+        match super::entry_in(
+            &self.module,
+            self.program.clone(),
+            f,
+            &mut std::io::sink(),
+            Some(limits),
+            Vec::new(),
+            &mut 0,
+            Mode::Args(vec![Value::Int(0)]),
+            &mut None,
+        )? {
+            Ok(v) => Ok(v),
+            Err(e) => super::unsupported(format!("the generator `{f}` failed with {e:?}")),
+        }
+    }
+}
+
+/// The last `fn f` of `m`.
+fn test_fn<'m>(m: &'m Module, f: &str) -> Option<&'m FnDef> {
+    m.items.iter().rev().find_map(|i| match &i.kind {
+        ItemKind::Fn(d) if d.path.join(".") == f => Some(d),
+        _ => None,
+    })
 }
 
 /// The passing case with the highest `target` score: (score, choices).
@@ -204,15 +366,18 @@ impl<'m, 's> Runner<'m, 's> {
         spent: &'s mut u64,
         sim: Option<i128>,
     ) -> Result<Self, yan_core::hash::NestingLimit> {
+        let program = compile::compile_for(
+            m,
+            written,
+            None,
+            yan_core::build_mode::BuildMode::CheckedAll,
+        )?;
+        let arb = Arb::derive(m, f).map(Rc::new);
+        // The generators, like the test's program, are made before the heap budget starts.
         Ok(Runner {
             m,
             f,
-            program: compile::compile_for(
-                m,
-                written,
-                None,
-                yan_core::build_mode::BuildMode::CheckedAll,
-            )?,
+            program,
             limits,
             heap_base: yan_rt::heap::live(),
             exhausted: None,
@@ -220,6 +385,7 @@ impl<'m, 's> Runner<'m, 's> {
             sim,
             score: None,
             bounds: Vec::new(),
+            arb,
         })
     }
 
@@ -451,28 +617,9 @@ impl<'m, 's> Runner<'m, 's> {
         args: &mut Vec<String>,
     ) -> R<Option<Drawn>> {
         self.charge()?;
-        let def = self
-            .m
-            .items
-            .iter()
-            .rev()
-            .find_map(|i| match &i.kind {
-                ItemKind::Fn(d) if d.path.join(".") == self.f => Some(d),
-                _ => None,
-            })
+        let def = test_fn(self.m, self.f)
             .ok_or_else(|| Stop::Unsupported(format!("no `fn {}` in the module", self.f)))?;
         let (limits, heap_base) = (self.limits, self.heap_base);
-        let mut g = Gen {
-            m: self.m,
-            meter: &mut || self.charge(),
-            src: Source {
-                prefix,
-                rng,
-                drawn: Vec::new(),
-                bounds: Vec::new(),
-                overrun: false,
-            },
-        };
         let arity = def
             .params
             .iter()
@@ -484,10 +631,57 @@ impl<'m, 's> Runner<'m, 's> {
         let mut vals = Vec::with_capacity(arity);
         args.clear();
         args.reserve_exact(arity);
-        for p in &def.params {
-            if let Param::Value { name, ty, .. } = p {
-                let v = g.value(ty, 0)?;
-                left = left.min(limits.remaining_heap(heap_base));
+        let arb = match (&self.arb, arity) {
+            (_, 0) => None,
+            (Ok(a), _) => Some(a.clone()),
+            (Err(e), _) => return Err(Stop::Unsupported(e.clone())),
+        };
+        DRAWING.set(Some(Drawing {
+            src: Source {
+                prefix: prefix.to_vec(),
+                rng,
+                drawn: Vec::new(),
+                bounds: Vec::new(),
+                overrun: false,
+            },
+            limits: self.limits,
+            outside: 0,
+            steps: 0,
+            missing: arb
+                .as_ref()
+                .map_or_else(|| Rc::from([]), |a| a.missing.clone()),
+        }));
+        let names = def.params.iter().filter_map(|p| match p {
+            Param::Value { name, .. } => Some(name),
+            Param::Cap { .. } => None,
+        });
+        // The heap the case holds, less the drawing's copy of `prefix`, which the host's own
+        // drawing did not make.
+        let copy = std::mem::size_of_val(prefix);
+        let held = || {
+            yan_rt::heap::live()
+                .saturating_sub(heap_base)
+                .saturating_sub(copy)
+        };
+        let drawn = || -> R<()> {
+            let fs = arb
+                .iter()
+                .flat_map(|a| a.params.iter().map(move |f| (a, f)));
+            for (name, (a, f)) in names.zip(fs) {
+                let outside = held();
+                DRAWING.with_borrow_mut(|d| {
+                    if let Some(d) = d {
+                        d.outside = outside;
+                    }
+                });
+                let v = a.draw(
+                    f,
+                    Limits {
+                        heap: limits.heap.saturating_sub(outside),
+                        ..limits
+                    },
+                )?;
+                left = left.min(limits.heap.saturating_sub(held()));
                 let shown = crate::bounded_display(&v, &mut left, |v| prelude::show(v, true))?;
                 crate::value_storage::take(
                     &mut left,
@@ -501,16 +695,17 @@ impl<'m, 's> Runner<'m, 's> {
                 args.push(arg);
                 vals.push(v);
             }
-        }
-        let Source {
-            bounds,
-            drawn,
-            overrun,
-            ..
-        } = g.src;
-        self.bounds = bounds;
+            Ok(())
+        };
+        let r = drawn();
+        let mut d = DRAWING.take().expect("set above");
+        drop(std::mem::take(&mut d.src.prefix));
+        *self.spent += d.steps;
+        self.limits.steps = d.limits.steps;
+        r?;
+        self.bounds = d.src.bounds;
         self.check_generation_heap()?;
-        Ok((!overrun).then_some((vals, drawn)))
+        Ok((!d.src.overrun).then_some((vals, d.src.drawn)))
     }
 
     fn charge(&mut self) -> R<()> {
@@ -681,29 +876,14 @@ fn shrink(
     }
 }
 
-/// Whether `t` names the type at `path` anywhere inside it.
-fn mentions(t: &Type, path: &[String]) -> bool {
-    match t {
-        Type::Named(n) => {
-            n.path == path
-                || n.args
-                    .iter()
-                    .any(|a| matches!(a, TArg::Type(t) if mentions(t, path)))
-        }
-        Type::Tuple(ts) | Type::Union(ts) => ts.iter().any(|t| mentions(t, path)),
-        Type::Refined { ty, .. } => mentions(ty, path),
-        Type::Dyn(_) | Type::Fn(_) => false,
-    }
-}
-
 fn shortlex_lt(a: &[u64], b: &[u64]) -> bool {
     (a.len(), a) < (b.len(), b)
 }
 
 /// The choice sequence: each draw comes from `prefix` while it lasts, clamped to its bound, then
 /// from `rng`, then zero.
-struct Source<'p> {
-    prefix: &'p [u64],
+struct Source {
+    prefix: Vec<u64>,
     rng: Option<ChaCha8>,
     drawn: Vec<u64>,
     /// The bound of each drawn choice.
@@ -711,7 +891,7 @@ struct Source<'p> {
     overrun: bool,
 }
 
-impl Source<'_> {
+impl Source {
     /// A choice in `[0, n]`, uniform when fresh.
     fn draw(&mut self, n: u64) -> u64 {
         self.choose(n, |g| uniform(g, n))
@@ -727,6 +907,19 @@ impl Source<'_> {
             let w = uniform(g, u64::from(64 - n.leading_zeros())) as u32;
             let below_w = if w == 64 { u64::MAX } else { (1 << w) - 1 };
             uniform(g, below_w).min(n)
+        })
+    }
+
+    /// A character's choice in `[0, n]`, `n` being the ASCII table's length plus
+    /// `arbitrary::SCALARS`: when fresh, inside the table seven times in eight.
+    fn draw_char(&mut self, n: u64) -> u64 {
+        let ascii = n.saturating_sub(arbitrary::SCALARS).max(1);
+        self.choose(n, |g| {
+            if uniform(g, 7) < 7 {
+                uniform(g, ascii - 1)
+            } else {
+                ascii.saturating_add(uniform(g, arbitrary::SCALARS)).min(n)
+            }
         })
     }
 
@@ -751,241 +944,6 @@ fn uniform(g: &mut ChaCha8, n: u64) -> u64 {
         g.next_u64()
     } else {
         below(n + 1, || g.next_u64())
-    }
-}
-
-/// The derived `Arbitrary` of every type (R301): smaller choices give simpler values, so the
-/// shrinker reaches zero, `False`, empty and the first variant.
-struct Gen<'m, 'p, 'b> {
-    meter: &'b mut dyn FnMut() -> R<()>,
-    m: &'m Module,
-    src: Source<'p>,
-}
-
-/// Printable ASCII in the order a shrunk character should prefer.
-const ASCII: &[u8] = b"a0bcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ123456789 \
-    !\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~\n\t\0";
-
-impl Gen<'_, '_, '_> {
-    fn value(&mut self, t: &Type, depth: u32) -> R<Value> {
-        (self.meter)()?;
-        let no = || Stop::Unsupported(format!("no generator for `{}` yet", yan_core::type_text(t)));
-        let Type::Named(n) = t else {
-            return match t {
-                Type::Tuple(ts) => Ok(Value::Tuple(
-                    ts.iter()
-                        .map(|t| self.value(t, depth + 1))
-                        .collect::<Result<_, _>>()?,
-                )),
-                _ => Err(no()),
-            };
-        };
-        let arg = |k: usize| match n.args.get(k) {
-            Some(TArg::Type(t)) => Ok(t),
-            _ => Err(no()),
-        };
-        let name = n.path.join(".");
-        if let Some((lo, hi)) = int_range(&name) {
-            return Ok(Value::Int(self.int(lo, hi)));
-        }
-        Ok(match name.as_str() {
-            "Unit" => Value::Unit,
-            "bool" => Value::Bool(self.src.draw(1) == 1),
-            "f64" => Value::Float(self.float()),
-            "f32" => Value::F32(yan_rt::nan::canon32(self.float() as f32)),
-            "u128" => Value::U128(self.magnitude(u128::MAX)),
-            "char" => Value::Char(self.char()),
-            "Str" => Value::Str(
-                self.elems(depth, |g, _| Ok(g.char()))?
-                    .into_iter()
-                    .collect::<String>()
-                    .into(),
-            ),
-            "Bytes" => Value::Bytes(self.elems(depth, |g, _| Ok(g.int(0, 255) as u8))?.into()),
-            "List" => {
-                let t = arg(0)?;
-                Value::List(self.elems(depth, |g, d| g.value(t, d))?)
-            }
-            "Set" => {
-                let t = arg(0)?;
-                let xs = self.elems(depth, |g, d| g.value(t, d))?;
-                Value::Set(xs.into_iter().map(Key).collect::<IndexSet<_, _>>())
-            }
-            "Map" => {
-                let (k, v) = (arg(0)?, arg(1)?);
-                let kvs = self.elems(depth, |g, d| Ok((g.value(k, d)?, g.value(v, d)?)))?;
-                Value::Dict(
-                    kvs.into_iter()
-                        .map(|(k, v)| (Key(k), v))
-                        .collect::<IndexMap<_, _, _>>(),
-                )
-            }
-            "Deque" => {
-                let t = arg(0)?;
-                Value::Deque(self.elems(depth, |g, d| g.value(t, d))?.into(), None)
-            }
-            "Heap" => {
-                let t = arg(0)?;
-                let xs = self.elems(depth, |g, d| g.value(t, d))?;
-                Value::Heap(yan_rt::collections::heapify(xs, crate::order::cmp))
-            }
-            "SortedSet" => {
-                let t = arg(0)?;
-                Value::SortedSet(super::collections::sorted(
-                    self.elems(depth, |g, d| g.value(t, d))?,
-                ))
-            }
-            "SortedMap" => {
-                let (k, v) = (arg(0)?, arg(1)?);
-                let mut kvs = self.elems(depth, |g, d| Ok((g.value(k, d)?, g.value(v, d)?)))?;
-                kvs.sort_by(|a, b| crate::order::cmp(&a.0, &b.0));
-                kvs.dedup_by(|a, b| crate::order::cmp(&a.0, &b.0).is_eq());
-                Value::SortedMap(kvs)
-            }
-            "Result" => {
-                let (t, e) = (arg(0)?, arg(1)?);
-                if self.src.draw(1) == 0 {
-                    super::data("Ok", "value", self.value(t, depth + 1)?)
-                } else {
-                    super::data("Err", "error", self.value(e, depth + 1)?)
-                }
-            }
-            "Option" => {
-                let t = arg(0)?;
-                if self.src.draw(3) == 0 {
-                    Value::Data {
-                        name: "None".into(),
-                        fields: Vec::new(),
-                    }
-                } else {
-                    super::data("Some", "value", self.value(t, depth + 1)?)
-                }
-            }
-            _ => self.data(&n.path, &n.args, depth).ok_or_else(no)??,
-        })
-    }
-
-    /// A record or sum of the module, or `None` when `path` names neither.
-    fn data(&mut self, path: &[String], args: &[TArg], depth: u32) -> Option<R<Value>> {
-        let item = self.m.items.iter().find_map(|i| match &i.kind {
-            ItemKind::Record(r) if r.path == path => Some(&i.kind),
-            ItemKind::Sum(s) if s.path == path => Some(&i.kind),
-            _ => None,
-        })?;
-        let name = path.last().expect("paths are non-empty");
-        let fields = |g: &mut Self, fs: &[Field], ps: &[TParam]| {
-            fs.iter()
-                .map(|f| {
-                    let t = yan_core::subst::apply(&f.ty, ps, args);
-                    Ok((f.name.as_str().into(), g.value(&t, depth + 1)?))
-                })
-                .collect::<R<Vec<_>>>()
-        };
-        Some(match item {
-            ItemKind::Record(r) => fields(self, &r.fields, &r.tparams).map(|fields| Value::Data {
-                name: name.as_str().into(),
-                fields,
-            }),
-            ItemKind::Sum(s) => {
-                // Deep down, only variants that do not nest the sum again, when it has any.
-                let flat: Vec<usize> = (0..s.variants.len())
-                    .filter(|&k| {
-                        s.variants[k]
-                            .fields
-                            .iter()
-                            .flatten()
-                            .all(|f| !mentions(&f.ty, path))
-                    })
-                    .collect();
-                let pick: Vec<usize> = if depth >= MAX_DEPTH && !flat.is_empty() {
-                    flat
-                } else {
-                    (0..s.variants.len()).collect()
-                };
-                let v = &s.variants[pick[self.src.draw(pick.len() as u64 - 1) as usize]];
-                fields(self, v.fields.as_deref().unwrap_or_default(), &s.tparams).map(|fields| {
-                    Value::Data {
-                        name: v.name.as_str().into(),
-                        fields,
-                    }
-                })
-            }
-            _ => unreachable!("a record or sum"),
-        })
-    }
-
-    /// Elements while a continue choice is nonzero: zeroing one ends the collection there.
-    fn elems<T>(&mut self, depth: u32, mut one: impl FnMut(&mut Self, u32) -> R<T>) -> R<Vec<T>> {
-        let more = if depth >= MAX_DEPTH { 1 } else { 7 };
-        let mut out = Vec::new();
-        while out.len() < MAX_LEN && !self.src.overrun && self.src.draw(more) != 0 {
-            (self.meter)()?;
-            out.push(one(self, depth + 1)?);
-        }
-        Ok(out)
-    }
-
-    /// An integer in `[lo, hi]`: a sign, then the magnitude from the point nearest zero, so
-    /// every integer takes the same choices and lowering them moves it toward that point.
-    fn int(&mut self, lo: i128, hi: i128) -> i128 {
-        let origin = 0i128.clamp(lo, hi);
-        let (up, down) = (origin.abs_diff(hi), origin.abs_diff(lo));
-        let neg = self.src.draw(u64::from(up > 0 && down > 0)) == 1 || up == 0;
-        let mag = self.magnitude(if neg { down } else { up });
-        if neg {
-            origin.saturating_sub_unsigned(mag)
-        } else {
-            origin.saturating_add_unsigned(mag)
-        }
-    }
-
-    /// A distance from zero in `0..=room`, small ones first.
-    fn magnitude(&mut self, room: u128) -> u128 {
-        match u64::try_from(room) {
-            Ok(r) => u128::from(self.src.draw_biased(r)),
-            Err(_) => {
-                let top = (room >> 64) as u64;
-                let high = self.src.draw_biased(top);
-                let low = self.src.draw_biased(u64::MAX);
-                ((u128::from(high) << 64) | u128::from(low)).min(room)
-            }
-        }
-    }
-
-    /// A float: a kind, zero for a finite value, then its sign, whole part, fraction width and
-    /// fraction, drawn for every kind so lowering the kind keeps the sequence's length.
-    fn float(&mut self) -> f64 {
-        let kind = self.src.draw(31);
-        let neg = self.src.draw(1) == 1;
-        let whole = self.src.draw_biased((1 << 20) - 1) as f64;
-        let k = self.src.draw(52);
-        let frac = self.src.draw_biased((1 << k) - 1) as f64 / (1u64 << k) as f64;
-        let x = match kind {
-            31 => yan_rt::nan::F64,
-            30 => f64::INFINITY,
-            29 => f64::MAX,
-            28 => f64::MIN_POSITIVE,
-            27 => 0.0,
-            _ => whole + frac,
-        };
-        if neg { -x } else { x }
-    }
-
-    /// A character in one choice: printable ASCII first, in the order a shrunk one prefers,
-    /// then every other scalar value; fresh draws are ASCII seven times in eight.
-    fn char(&mut self) -> char {
-        let n = ASCII.len() as u64;
-        let c = self.src.choose(n + 0x10_FFFF, |g| {
-            if uniform(g, 7) < 7 {
-                uniform(g, n - 1)
-            } else {
-                n + uniform(g, 0x10_FFFF)
-            }
-        });
-        match c.checked_sub(n) {
-            None => ASCII[c as usize] as char,
-            Some(u) => char::from_u32(u as u32).unwrap_or('\u{FFFD}'),
-        }
     }
 }
 
@@ -1055,4 +1013,33 @@ fn property_arguments_fit_the_heap_before_invoking_the_body() {
     )
     .unwrap();
     assert!(runner.case(&[], None, &mut vec![]).0 == Outcome::Limit("heap"));
+}
+
+#[cfg(test)]
+#[path = "prop_arbitrary_tests.rs"]
+mod arbitrary_tests;
+
+/// The generators run under a call depth of their own, so a test's depth budget is the body's,
+/// as it was when the host drew the arguments.
+#[cfg(test)]
+#[test]
+fn drawing_arguments_takes_none_of_the_bodys_call_depth() {
+    let outcome = |params: &str, depth| {
+        let m = crate::selftest::checked_module(&format!(
+            "record P {{ a: Unit }}\nfn test_x({params}) -> Unit {{\n ret ()\n}}\n"
+        ));
+        let mut spent = 0;
+        let limits = Limits {
+            depth,
+            ..Limits::default()
+        };
+        let mut runner = Runner::new(&m, &m, "test_x", limits, &mut spent, None).unwrap();
+        runner.case(&[], None, &mut vec![]).0
+    };
+    for depth in 0..3 {
+        assert!(
+            outcome("let p: P", depth) == outcome("", depth),
+            "depth {depth}"
+        );
+    }
 }

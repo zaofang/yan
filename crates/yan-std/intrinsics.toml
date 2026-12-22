@@ -7,6 +7,9 @@
 # Intrinsics outside the `<op>_<scalar>` families.
 [special]
 exclusive_check = [2, "Unit"]
+# `prop_choice(kind, bound)`: the next choice of the running property test case (R301), which
+# only the derived generators of `yan_core::arbitrary` call; the kinds are listed there.
+prop_choice = [2, "u64"]
 
 # `<kind>_<from>_<to>` between integer types; the result is `to`.
 [conversions]
