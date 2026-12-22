@@ -1,7 +1,8 @@
 //! `assume`, `note`, `target`, `snap` and `snap_text` of std.test (R301, R302) in native code.
 //! Property and snapshot tests run only under `yan test`, on the interpreter, so here `note` and
-//! `target` do nothing, `assume(False)` panics, and `snap` and `snap_text` panic as they do on
-//! the interpreter outside a test, with kind `contract`.
+//! `target` do nothing, `assume(False)` panics `assert` with the interpreter's text
+//! (`yan_rt::panic_text::ASSUME_OUTSIDE`), and `snap` and `snap_text` panic as they do on the
+//! interpreter outside a test, with kind `contract`.
 
 use super::*;
 
@@ -12,7 +13,8 @@ impl<'a, 'm> Fn<'a, 'm> {
         match (id, args.as_slice()) {
             (id::STD_TEST_ASSUME, [(_, cond)]) => {
                 let cond = self.scalar1(cond)?;
-                self.check_fields(cond, "assert", Vec::new());
+                let msg = self.lit(yan_rt::panic_text::ASSUME_OUTSIDE);
+                self.check_text(cond, "assert", Vec::new(), Some(msg));
             }
             (id::STD_TEST_NOTE | id::STD_TEST_TARGET, [(_, v)]) => {
                 self.atom_any(v)?;
