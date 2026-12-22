@@ -10,8 +10,7 @@ use yan_rt::text;
 use yan_std::registry::id::*;
 
 use super::bind::{Bind, bad_args};
-use super::prelude::show;
-use super::{Key, R, Value, data, panic, panic_fields};
+use super::{Key, R, Value, data, panic};
 use Value::*;
 
 fn some(v: Value) -> Value {
@@ -168,9 +167,9 @@ pub(super) static BINDS: &[(yan_std::registry::Id, Bind)] = &[
         }
     }),
     plain!(STD_DICT_INDEX, |a| {
-        [Dict(d), k] => match d.get(&Key(k.clone())) {
+        [Dict(d), k, Str(ty)] => match d.get(&Key(k.clone())) {
             Some(v) => v.clone(),
-            None => return panic_fields("bounds", yan_rt::panic_text::missing_key(&show(k, true), false), crate::missing_key(k)),
+            None => return crate::missing_key_panic(k, ty, false),
         }
     }),
     plain!(STD_DICT_GET, |a| { [Dict(d), k] => opt(d.get(&Key(k.clone())).cloned()) }),

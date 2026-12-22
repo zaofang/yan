@@ -1,0 +1,6 @@
+spec = "8.3"
+rows = ["R1495"]
+note = "a missing dict key in a local debug run shows as an `assert` text side does: an excerpt quoted as `repr` quotes text, bidirectional controls and tabs escaped, cut before 64 escaped chars and followed by its length (#4085)"
+commands = [["run", "m.yag"]]
+exit = 101
+milestone = "M2b"

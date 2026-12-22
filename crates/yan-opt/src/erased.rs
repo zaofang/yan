@@ -128,6 +128,32 @@ pub fn has_generic_asserts(m: &Module) -> bool {
     })
 }
 
+/// Whether a generic function or method of `m` indexes a dict or sorted dict at a key type that
+/// mentions one of its type parameters (`std.dict.index[K, V]`): a missing key shows as its
+/// static type says (R884, R1495), which only the instance tells, so the interpreter's erased
+/// body would name `K` where native code shows the instance's key.
+pub fn has_generic_key_index(m: &Module) -> bool {
+    m.items.iter().any(|it| {
+        let ps = type_params(it);
+        if ps.is_empty() {
+            return false;
+        }
+        let mut found = false;
+        walk(it, &mut |_, n| {
+            if let Node::Call(c) = n
+                && matches!(
+                    c.path.join(".").as_str(),
+                    "std.dict.index" | "std.collections.sorted_dict.index"
+                )
+                && c.targs.first().is_some_and(|t| mentions(t, &ps))
+            {
+                found = true;
+            }
+        });
+        found
+    })
+}
+
 /// Whether `c` is a comparison whose result an `assert` message reads both sides of, as the
 /// interpreter and native code find one: `eq`, `ne`, `lt`, `le`, `gt` or `ge`, bare or with a
 /// type suffix (`eq_i64`).
@@ -268,6 +294,21 @@ mod tests {
         assert!(asserts("std.cmp.eq[T]", " assert c\n"));
         assert!(!asserts("std.cmp.eq[T]", ""));
         assert!(!asserts("std.cmp.eq[i64]", " assert c\n"));
+    }
+
+    #[test]
+    fn a_generic_dict_index_needs_its_key_type() {
+        let indexes = |k: &str| {
+            let src = format!(
+                "module t\nfn at[K: Type is Hash](let d: Map[K, i64], let k: K) -> i64 {{\n\
+                 let v: i64 = std.dict.index[{k}, i64](let d, let k)\n ret v\n}}\n"
+            );
+            let (m, d) = yan_core::parse("t.yir", &src);
+            assert!(d.is_empty(), "{d:?}");
+            has_generic_key_index(&m.expect("parses"))
+        };
+        assert!(indexes("K"));
+        assert!(!indexes("Str"));
     }
 
     fn groups(items: &str) -> bool {

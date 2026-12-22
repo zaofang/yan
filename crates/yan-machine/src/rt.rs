@@ -1761,12 +1761,14 @@ impl Machine<'_> {
             }
             RtFn::MapMissing => {
                 let shown = self.str_of(a[2].addr())?;
-                let m = yan_rt::panic_text::missing_key(&shown, false);
+                let key = yan_rt::panic_text::Side::decode(a[3].int() as i64, &shown);
+                let m = yan_rt::panic_text::missing_key(key, false);
                 return Err(Stop::panic_with("bounds", m));
             }
             RtFn::SortedMissing => {
                 let shown = self.str_of(a[0].addr())?;
-                let m = yan_rt::panic_text::missing_key(&shown, true);
+                let key = yan_rt::panic_text::Side::decode(a[1].int() as i64, &shown);
+                let m = yan_rt::panic_text::missing_key(key, true);
                 return Err(Stop::panic_with("bounds", m));
             }
             RtFn::AssertText => {
