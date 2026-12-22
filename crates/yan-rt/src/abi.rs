@@ -257,7 +257,8 @@ pub unsafe extern "C-unwind" fn yan_rt_panic_fields(
 }
 
 /// The message of an `assert` panic at `line` (R885): with the sides `left` and `right`, `Str`
-/// blocks of each side's `repr` inside a container, or with neither when both are null.
+/// blocks of each side as `codes` names it (`yan_rt::panic_text::Side::code`, the left side's in
+/// the low byte and the right side's in the next), or with neither when both are null.
 ///
 /// # Safety
 /// `left` and `right` are both null or both live `Str` blocks.
@@ -266,10 +267,14 @@ pub unsafe extern "C" fn yan_rt_assert_text(
     line: i64,
     left: *const String,
     right: *const String,
+    codes: i64,
 ) -> *mut String {
-    let sides = (!left.is_null() && !right.is_null())
+    use crate::panic_text::Side;
+    let sides = (!left.is_null() && !right.is_null()).then(|| {
         // SAFETY: the caller's contract.
-        .then(|| unsafe { ((*left).as_str(), (*right).as_str()) });
+        let (l, r) = unsafe { ((*left).as_str(), (*right).as_str()) };
+        [Side::decode(codes & 0xff, l), Side::decode(codes >> 8, r)]
+    });
     str_block(&crate::panic_text::assert(line, sides))
 }
 

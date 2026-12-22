@@ -753,6 +753,15 @@ fn internal_error(ice: &yan_db::ice::Ice, file: &str, json: bool) -> ExitCode {
 }
 
 fn run(cli: Cli) -> ExitCode {
+    // Runs the toolchain starts for the person at the terminal at level `check` are local debug
+    // runs: a failed `assert` shows an excerpt of a text side (8.3). `yan run` decides by its
+    // build mode in `run_program`, and `yan test` in its runner.
+    if matches!(
+        cli.command,
+        Command::Debug { .. } | Command::Replay { .. } | Command::Profile { .. }
+    ) {
+        yan_rt::panic_text::set_local_debug(true);
+    }
     match cli.command {
         Command::DebugIce { file } => {
             let mut db = Database::new(false, false);
@@ -2037,6 +2046,7 @@ fn run_program(
     }
     yan_rt::signal::yan_rt_signals();
     yan_rt::envhandler::set_program_args(args.clone());
+    yan_rt::panic_text::set_local_debug(build == yan_core::build_mode::BuildMode::CheckedAll);
     if backend == Backend::Cranelift {
         return native(
             &file.display().to_string(),

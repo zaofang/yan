@@ -1,7 +1,8 @@
 # A failing `assert` (8.3, #3087 item 1): its message names the line and, when the asserted bool
-# was bound by a comparison, both sides as `repr` shows them inside a container (R885), so text is
-# quoted. Asserts that hold on text, lists, floats and ints come first; the failing one compares
-# text inside a function. Native code printed a bare `assertion failed`.
+# was bound by a comparison, both sides (R885): a number as `repr` shows it, any other side by its
+# type name, and in a local debug run such as `yan run` an escaped excerpt of text, quoted as
+# `repr` quotes it (#4078). Asserts that hold on text, lists, floats and ints come first; the
+# failing one compares text inside a function. Native code printed a bare `assertion failed`.
 
 def check(name: str, want: str) -> int:
     assert name == want

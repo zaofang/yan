@@ -734,8 +734,9 @@ pub enum RtFn {
     /// `(Str shown)`: indexing a sorted dict with a key it does not hold; panics `bounds` as
     /// `MapMissing` does, and does not return.
     SortedMissing,
-    /// `(i64 line, Str left, Str right) -> Str`: the message of an `assert` panic,
-    /// `yan_rt::panic_text::assert`, with the sides' `repr` or, when both are null, without
+    /// `(i64 line, Str left, Str right, i64 codes) -> Str`: the message of an `assert` panic,
+    /// `yan_rt::panic_text::assert`, with the sides as `codes` names them
+    /// (`yan_rt::panic_text::Side::code`, left in the low byte) or, when both are null, without
     /// sides (R885).
     AssertText,
     /// `(Map, Ptr key) -> Ptr` to a new entry's value slots; the key is not in the map.

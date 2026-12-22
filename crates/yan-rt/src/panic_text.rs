@@ -9,7 +9,9 @@
 //! fields of R796 to `yan_rt_panic*`, which call [`describe`]. A key outside both lists is a
 //! compiler bug and stops the process (fail loud).
 
+use std::cell::Cell;
 use std::fmt::Display;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::abi::PanicOperand;
 
@@ -272,12 +274,212 @@ pub fn missing_key(key: &str, sorted: bool) -> String {
     format!("key {key} is not in the {dict}")
 }
 
+/// The static types whose `assert` sides are text (8.3, R796): a local debug run may show an
+/// excerpt of such a side. [`Side::code`] numbers them from 2.
+pub const TEXT_TYPES: [&str; 3] = ["Str", "char", "StrView"];
+
+/// The static types whose `assert` sides are numbers, as Yan Core prints them: the types R796
+/// gives operand fields, an integer, a float, a `bool` or a unit-carrying number.
+const NUMBER_TYPES: &[&str] = &[
+    "i8", "i16", "i32", "i64", "i128", "u8", "u16", "u32", "u64", "u128", "f32", "f64", "bool",
+    "Duration", "Instant",
+];
+
+/// The generic types whose instances are unit-carrying numbers (11.4).
+const NUMBER_HEADS: &[&str] = &["Quantity", "QuantityPoint"];
+
+/// The longest excerpt of a text side a local debug run shows, in chars of its escaped form,
+/// quotes left out (8.3).
+pub const EXCERPT_CHARS: usize = 64;
+
+/// How an `assert` message shows a side of the comparison it tested.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SideKind {
+    /// A number (R796): its value, as `repr` shows it inside a container.
+    Value,
+    /// Text, of type `TEXT_TYPES[i]`: its type name, or in a local debug run an escaped excerpt.
+    Text(usize),
+    /// Anything else (text inside a container, bytes, a collection, a record or sum, `Secret`,
+    /// `Untrusted`, a pointer): its type name only.
+    Type,
+}
+
+/// How an `assert` message shows a side of static type `ty`, the type as Yan Core prints it
+/// (`yan_core::type_text`). The interpreter and native code both ask here, so a side reads the
+/// same on every backend.
+pub fn side_kind(ty: &str) -> SideKind {
+    if let Some(i) = TEXT_TYPES.iter().position(|t| *t == ty) {
+        return SideKind::Text(i);
+    }
+    let head = ty.split_once('[').map_or(ty, |(h, _)| h);
+    if NUMBER_TYPES.contains(&ty) || NUMBER_HEADS.contains(&head) {
+        SideKind::Value
+    } else {
+        SideKind::Type
+    }
+}
+
+/// One side of the comparison a failed `assert` tested.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side<'a> {
+    /// A number, as `repr` shows it inside a container.
+    Value(&'a str),
+    /// Text: its type name `ty` and its content `text`, unescaped.
+    Text { ty: &'a str, text: &'a str },
+    /// Its type name.
+    Type(&'a str),
+}
+
+impl<'a> Side<'a> {
+    /// The side of kind `kind` and static type `ty`, with `s` its `repr` for a number, its content
+    /// for text, and unused otherwise.
+    pub fn new(kind: SideKind, ty: &'a str, s: &'a str) -> Side<'a> {
+        match kind {
+            SideKind::Value => Side::Value(s),
+            SideKind::Text(_) => Side::Text { ty, text: s },
+            SideKind::Type => Side::Type(ty),
+        }
+    }
+
+    /// The number native code passes for a side of `kind` (`yan_rt_assert_text`): 0 for a number,
+    /// 1 for a type name, `2 + i` for text of type `TEXT_TYPES[i]`.
+    pub fn code(kind: SideKind) -> i64 {
+        match kind {
+            SideKind::Value => 0,
+            SideKind::Type => 1,
+            SideKind::Text(i) => 2 + i as i64,
+        }
+    }
+
+    /// The side native code passes as `code` with the string `s`: a number's `repr`, a type name,
+    /// or text's content.
+    ///
+    /// # Panics
+    /// On a code [`Side::code`] does not give: a compiler bug.
+    pub fn decode(code: i64, s: &'a str) -> Side<'a> {
+        match code {
+            0 => Side::Value(s),
+            1 => Side::Type(s),
+            _ => match usize::try_from(code - 2)
+                .ok()
+                .and_then(|i| TEXT_TYPES.get(i))
+            {
+                Some(ty) => Side::Text { ty, text: s },
+                None => panic!("{code} is no `assert` side code (yan_rt::panic_text::Side::code)"),
+            },
+        }
+    }
+
+    fn shown(self, excerpts: bool) -> String {
+        match self {
+            Side::Value(s) | Side::Type(s) => s.to_owned(),
+            Side::Text { text, .. } if excerpts => excerpt(text),
+            Side::Text { ty, .. } => ty.to_owned(),
+        }
+    }
+}
+
+static LOCAL_DEBUG: AtomicBool = AtomicBool::new(false);
+
+thread_local! {
+    static HELD_OFF: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Mark this process's run as a local debug run (8.3): a run `yan run` starts at level `check`
+/// or one `yan test` starts. Text sides of a failed `assert` then show an excerpt in place of
+/// their type name. Off by default, so an executable `yan build` wrote never shows one.
+pub fn set_local_debug(on: bool) {
+    LOCAL_DEBUG.store(on, Ordering::Relaxed);
+}
+
+/// Whether a panic raised on this thread shows text excerpts: a local debug run, outside
+/// [`outside_local_debug`].
+pub fn local_debug() -> bool {
+    LOCAL_DEBUG.load(Ordering::Relaxed) && !HELD_OFF.with(Cell::get)
+}
+
+/// Run `f` with text excerpts off on this thread, whatever the run: stage 0 evaluates at
+/// compile time, and its panics become diagnostics that read the same in every command.
+pub fn outside_local_debug<T>(f: impl FnOnce() -> T) -> T {
+    let before = HELD_OFF.with(|h| h.replace(true));
+    let out = f();
+    HELD_OFF.with(|h| h.set(before));
+    out
+}
+
+/// The escape of `c` inside an excerpt quoted with `q`, or `None` when it prints as itself:
+/// backslash and the quote, then as R1444 escapes diagnostic text a control character, U+2028
+/// and U+2029, and also the bidirectional controls, which reorder a terminal line.
+fn escape(c: char, q: char) -> Option<String> {
+    Some(match c {
+        '\\' => "\\\\".to_owned(),
+        '\n' => "\\n".to_owned(),
+        '\r' => "\\r".to_owned(),
+        '\t' => "\\t".to_owned(),
+        c if c == q => format!("\\{c}"),
+        c if c.is_control()
+            || matches!(
+                c,
+                '\u{2028}'
+                    | '\u{2029}'
+                    | '\u{61c}'
+                    | '\u{200e}'
+                    | '\u{200f}'
+                    | '\u{202a}'..='\u{202e}'
+                    | '\u{2066}'..='\u{2069}'
+            ) =>
+        {
+            format!("\\u{{{:x}}}", c as u32)
+        }
+        _ => return None,
+    })
+}
+
+/// The excerpt of a text side a local debug run shows (8.3): quoted as `repr` quotes text, each
+/// character [`escape`] names escaped, cut at [`EXCERPT_CHARS`] chars of escaped text; a cut
+/// excerpt ends `... (N chars)`, with `N` the length of the whole text.
+pub fn excerpt(text: &str) -> String {
+    let q = if text.contains('\'') && !text.contains('"') {
+        '"'
+    } else {
+        '\''
+    };
+    let (mut body, mut width, mut cut) = (String::new(), 0, false);
+    for c in text.chars() {
+        let e = escape(c, q);
+        let w = e.as_ref().map_or(1, |e| e.chars().count());
+        if width + w > EXCERPT_CHARS {
+            cut = true;
+            break;
+        }
+        width += w;
+        match e {
+            Some(e) => body.push_str(&e),
+            None => body.push(c),
+        }
+    }
+    if cut {
+        format!("{q}{body}{q}... ({} chars)", text.chars().count())
+    } else {
+        format!("{q}{body}{q}")
+    }
+}
+
 /// An `assert` panic at source line `line` (R885): `line N`, and when the asserted bool was bound
-/// by a comparison, `: left is L, right is R` with each side as `repr` shows it inside a
-/// container (`sides`).
-pub fn assert(line: impl Display, sides: Option<(&str, &str)>) -> String {
+/// by a comparison, `: left is L, right is R`. A number shows its value and any other side its
+/// type name, except that a local debug run shows an excerpt of a text side (8.3, R796).
+pub fn assert(line: impl Display, sides: Option<[Side<'_>; 2]>) -> String {
+    assert_shown(line, sides, local_debug())
+}
+
+/// [`assert`], with `excerpts` in place of whether this is a local debug run.
+pub fn assert_shown(line: impl Display, sides: Option<[Side<'_>; 2]>, excerpts: bool) -> String {
     match sides {
-        Some((l, r)) => format!("line {line}: left is {l}, right is {r}"),
+        Some([l, r]) => format!(
+            "line {line}: left is {}, right is {}",
+            l.shown(excerpts),
+            r.shown(excerpts)
+        ),
         None => format!("line {line}"),
     }
 }
@@ -384,10 +586,108 @@ mod tests {
 
     #[test]
     fn assert_names_the_line_and_both_sides() {
-        assert_eq!(assert(9, None), "line 9");
+        assert_eq!(assert_shown(9, None, true), "line 9");
+        let text = Side::Text {
+            ty: "Str",
+            text: "a",
+        };
+        let sides = [text, Side::Type("List[i64]")];
         assert_eq!(
-            assert(8, Some(("'a'", "[1, 2]"))),
-            "line 8: left is 'a', right is [1, 2]"
+            assert_shown(8, Some(sides), true),
+            "line 8: left is 'a', right is List[i64]"
+        );
+        assert_eq!(
+            assert_shown(8, Some(sides), false),
+            "line 8: left is Str, right is List[i64]"
+        );
+        let nums = [Side::Value("0.5"), Side::Value("1.0")];
+        for excerpts in [false, true] {
+            assert_eq!(
+                assert_shown(3, Some(nums), excerpts),
+                "line 3: left is 0.5, right is 1.0"
+            );
+        }
+    }
+
+    #[test]
+    fn sides_are_classed_by_their_static_type() {
+        assert_eq!(side_kind("i64"), SideKind::Value);
+        assert_eq!(side_kind("bool"), SideKind::Value);
+        assert_eq!(side_kind("Quantity[f64, m]"), SideKind::Value);
+        assert_eq!(side_kind("Str"), SideKind::Text(0));
+        assert_eq!(side_kind("char"), SideKind::Text(1));
+        for ty in [
+            "Secret[Str]",
+            "Untrusted[Str]",
+            "List[Str]",
+            "Bytes",
+            "Color",
+            "Unit",
+        ] {
+            assert_eq!(side_kind(ty), SideKind::Type, "{ty}");
+        }
+        for kind in [SideKind::Value, SideKind::Type, SideKind::Text(2)] {
+            let s = Side::new(kind, "StrView", "x");
+            assert_eq!(
+                Side::decode(
+                    Side::code(kind),
+                    if kind == SideKind::Type {
+                        "StrView"
+                    } else {
+                        "x"
+                    }
+                ),
+                s
+            );
+        }
+    }
+
+    #[test]
+    fn a_long_text_side_is_cut_at_the_bound() {
+        let short = "a".repeat(EXCERPT_CHARS);
+        assert_eq!(excerpt(&short), format!("'{short}'"));
+        let long = "b".repeat(300);
+        assert_eq!(
+            excerpt(&long),
+            format!("'{}'... (300 chars)", "b".repeat(EXCERPT_CHARS))
+        );
+        // An escape is never split: the cut falls before it.
+        let text = format!("{}\u{1b}", "c".repeat(EXCERPT_CHARS - 2));
+        assert_eq!(
+            excerpt(&text),
+            format!(
+                "'{}'... ({} chars)",
+                "c".repeat(EXCERPT_CHARS - 2),
+                EXCERPT_CHARS - 1
+            )
+        );
+        assert_eq!(excerpt("\u{e9}t\u{e9}"), "'\u{e9}t\u{e9}'");
+    }
+
+    #[test]
+    fn a_text_side_escapes_controls_and_quotes() {
+        assert_eq!(excerpt("al\"ice"), "'al\"ice'");
+        assert_eq!(excerpt("it's"), "\"it's\"");
+        assert_eq!(excerpt("'\""), "'\\'\"'");
+        assert_eq!(
+            excerpt("a\tb\nc\r\\\u{1b}[31m\u{7f}\u{85}"),
+            "'a\\tb\\nc\\r\\\\\\u{1b}[31m\\u{7f}\\u{85}'"
+        );
+        assert_eq!(
+            excerpt("x\u{2028}y\u{202e}z\u{2066}"),
+            "'x\\u{2028}y\\u{202e}z\\u{2066}'"
+        );
+    }
+
+    #[test]
+    fn stage_zero_never_shows_an_excerpt() {
+        let side = Side::Text {
+            ty: "Str",
+            text: "s",
+        };
+        assert_eq!(
+            outside_local_debug(|| assert(1, Some([side, side]))),
+            "line 1: left is Str, right is Str"
         );
     }
 
