@@ -23,6 +23,112 @@ impl<'a, 'm> Fn<'a, 'm> {
         self.show_body(v, s, nested)
     }
 
+    /// Whether `show` of a value of shape `s` lowers: true of exactly the shapes `show_body`
+    /// has a lowering for, with every shape it shows inside them, through named and boxed types
+    /// too. A caller that may do without the text (an `assert` message) asks before emitting.
+    pub(super) fn showable(s: &Shape) -> bool {
+        Self::showable_in(s, &mut Vec::new())
+    }
+
+    /// `showable`, `seen` holding the recursive types already being asked about.
+    fn showable_in(s: &Shape, seen: &mut Vec<String>) -> bool {
+        match s {
+            Shape::Scalar(Ty::Ptr) => false,
+            Shape::Scalar(_) | Shape::Fn(..) => true,
+            Shape::Named(k) | Shape::Boxed(k) => {
+                if seen.contains(&k.0) {
+                    return true;
+                }
+                seen.push(k.0.clone());
+                Self::showable_in(k.get(), seen)
+            }
+            Shape::Chan(..)
+            | Shape::Ptr
+            | Shape::Actor(_)
+            | Shape::Arena
+            | Shape::Ref(_)
+            | Shape::Atomic(_)
+            | Shape::Mutex(_)
+            | Shape::Once(_)
+            | Shape::Lazy(_)
+            | Shape::Guard(_) => false,
+            Shape::Set(k) => Self::showable_in(k, seen),
+            Shape::Rec(n, _) if n == "SortedMap" || n == "SortedSet" => {
+                match super::sorted::kinds(s) {
+                    Some((k, e)) => {
+                        Self::showable_each(std::iter::once(&k).chain(e.as_ref()), seen)
+                    }
+                    None => false,
+                }
+            }
+            // `civil_show` takes at most ten words.
+            Shape::Rec(name, _)
+                if matches!(
+                    name.as_str(),
+                    "PlainDate"
+                        | "PlainTime"
+                        | "PlainDateTime"
+                        | "Period"
+                        | "ZonedDateTime"
+                        | "TimeError"
+                        | "MonoInstant"
+                ) =>
+            {
+                s.width() <= 10
+            }
+            Shape::Rec(name, fs) if name == "SysError" => {
+                fs.first().is_some_and(|(_, f)| Self::showable_in(f, seen))
+            }
+            Shape::Rec(name, _)
+                if matches!(
+                    name.as_str(),
+                    "CliError"
+                        | "Secret"
+                        | "Command"
+                        | "ProcError"
+                        | "TimeZone"
+                        | "Duration"
+                        | "Instant"
+                        | "i128"
+                        | "u128"
+                        | "EncodingError"
+                        | "JsonError"
+                        | "CsvError"
+                ) =>
+            {
+                true
+            }
+            Shape::BigInt
+            | Shape::Bytes
+            | Shape::ByteArray
+            | Shape::Char
+            | Shape::Path
+            | Shape::WinPath
+            | Shape::Str
+            | Shape::StrView => true,
+            Shape::Rec(_, fs) => Self::showable_each(fs.iter().map(|(_, s)| s), seen),
+            Shape::Tuple(ss) => Self::showable_each(ss.iter(), seen),
+            // A union shows as its member, as `Option` shows as its value.
+            Shape::Sum(name, vs) if name == "Option" || name == "Union" => Self::showable_each(
+                vs.iter().filter_map(|(_, fs)| fs.first().map(|(_, s)| s)),
+                seen,
+            ),
+            Shape::Sum(_, vs) => {
+                Self::showable_each(vs.iter().flat_map(|(_, fs)| fs).map(|(_, s)| s), seen)
+            }
+            Shape::Map(k, e) => Self::showable_each([&**k, &**e], seen),
+            Shape::Heap(e) => {
+                Self::key_schema(e, &mut String::new()).is_ok() && Self::showable_in(e, seen)
+            }
+            Shape::View(e) | Shape::Deque(e) | Shape::List(e) => Self::showable_in(e, seen),
+        }
+    }
+
+    /// Whether every one of `ss` is `showable`.
+    fn showable_each<'s>(ss: impl IntoIterator<Item = &'s Shape>, seen: &mut Vec<String>) -> bool {
+        ss.into_iter().all(|s| Self::showable_in(s, seen))
+    }
+
     /// `show` of `s` with its own type expanded and the types it holds called.
     pub(super) fn show_body(&mut self, v: &[Operand], s: &Shape, nested: bool) -> R<Operand> {
         Ok(match s {

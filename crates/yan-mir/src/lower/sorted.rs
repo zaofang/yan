@@ -58,7 +58,7 @@ pub(super) fn sorted_set(t: Shape) -> Shape {
 }
 
 /// The key shape and, for a dict, the value shape.
-fn kinds(s: &Shape) -> Option<(Shape, Option<Shape>)> {
+pub(super) fn kinds(s: &Shape) -> Option<(Shape, Option<Shape>)> {
     match s {
         Shape::Rec(n, fs) if n == "SortedMap" => match fs.as_slice() {
             [(_, Shape::List(k)), (_, Shape::List(v))] => {

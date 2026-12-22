@@ -312,7 +312,10 @@ impl<'a, 'm> Fn<'a, 'm> {
                         self.bind_view(n, rhs, &shape);
                         self.tys.insert(n.clone(), ty);
                         match comparison(rhs) {
-                            Some(sides) => self.cmps.insert(n.clone(), sides),
+                            Some((sides, call)) => {
+                                let want = self.cmp_type(call);
+                                self.cmps.insert(n.clone(), (sides, want))
+                            }
                             None => self.cmps.remove(n),
                         };
                         match rhs {
