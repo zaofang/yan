@@ -368,6 +368,42 @@ mod tests {
     }
 
     #[test]
+    fn a_failing_assert_reads_as_it_does_in_a_plain_run() {
+        // The machine's `assert` panic names the line and both sides (R885, R1492), so a failing
+        // assert under `--ub` reads `assert failed at file:line: ...` as `yan test` words it, in
+        // a helper as in the test itself (#2890 item 6). No side is text: whether text shows as
+        // an excerpt follows the process-wide local debug mode, which tests running alongside
+        // this one set and reset.
+        let src = "helper(n: int) =\n  assert n < 0\n\n\
+                   test_helper() =\n  helper(5)\n\n\
+                   test_list() =\n  let xs = [1, 2]\n  assert xs == [1, 3]\n\n\
+                   test_float() =\n  let f = 1.5\n  assert f > 2.0\n\n\
+                   test_plain() =\n  assert False\n";
+        let dir = package("assert-sides", &[("m.yn", src)]);
+        let plain = crate::test::run(&dir, None, false, None, None).unwrap();
+        let ub = run_ub(&dir, None, false, None).unwrap();
+        let verdicts = |r: &Report| -> Vec<(String, Verdict)> {
+            r.tests
+                .iter()
+                .map(|t| (t.id.clone(), t.verdict.clone()))
+                .collect()
+        };
+        assert_eq!(verdicts(&ub), verdicts(&plain));
+        assert_eq!(ub.tests.len(), 4);
+        assert_eq!(
+            verdict(&ub, "m.test_helper"),
+            &Verdict::Fail("assert failed at m.yn:2: `n < 0`; left is 5, right is 0".into())
+        );
+        assert_eq!(
+            verdict(&ub, "m.test_list"),
+            &Verdict::Fail(
+                "assert failed at m.yn:9: `xs == [1, 3]`; left is List[i64], right is List[i64]"
+                    .into()
+            )
+        );
+    }
+
+    #[test]
     fn only_selects_the_tests_that_run() {
         let dir = package("only", &[("ub/m.yn", DEAD)]);
         let r = run_ub(&dir, Some("ub.m.test_clean"), false, None).unwrap();
