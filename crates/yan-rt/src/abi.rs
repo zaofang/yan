@@ -625,6 +625,12 @@ pub extern "C" fn yan_rt_show_u64(x: u64) -> *mut String {
     leak(x.to_string())
 }
 
+/// `show` of a `Ptr` with address `addr`.
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_show_ptr(addr: u64) -> *mut String {
+    leak(crate::fmt::ptr_text(addr))
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_show_f64(x: f64) -> *mut String {
     leak(crate::fmt::float_repr(x))

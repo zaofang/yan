@@ -53,3 +53,5 @@ def test_differential_programs_are_run() -> None:
     # A divergence no conformance case prints is caught by a program of examples/difftest (#2868).
     progs = dict(difftest.programs())
     assert progs["examples/difftest/derived_ord.yag"] == []
+    # One that needs an `ffi` module sits under ffi/ (#4079).
+    assert progs["examples/difftest/ffi/show_ptr.yn"] == []

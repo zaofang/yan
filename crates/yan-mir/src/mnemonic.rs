@@ -170,6 +170,7 @@ rt_fns! {
     Concat = "concat" / 2 -> 1,
     ShowI64 = "show_i64" / 1 -> 1,
     ShowU64 = "show_u64" / 1 -> 1,
+    ShowPtr = "show_ptr" / 1 -> 1,
     ShowF64 = "show_f64" / 1 -> 1,
     DivI64 = "div_i64" / 2 -> 1,
     DivU64 = "div_u64" / 2 -> 1,
@@ -553,7 +554,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 345, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 346, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]
