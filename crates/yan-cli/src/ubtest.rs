@@ -109,56 +109,27 @@ pub(crate) enum Refused {
 
 /// Run test function `fname` of `m` (the checked module, before drop elaboration) on the checked
 /// interpreter, its run seeded with `seed` (R1104). `file` names the module in messages. A
-/// property test runs its cases as `cases` chooses them, each under `seed`. A test the machine
-/// cannot run is refused, never given a verdict (8.3, law 13).
+/// property test runs its cases as `cases` chooses them, each under `seed`. The run, all cases
+/// together for a property test, spends `limits` as the interpreter's run of the test does
+/// (R309). A test the machine cannot run is refused, never given a verdict (8.3, law 13).
 pub(crate) fn run(
     m: &y::Module,
     fname: &str,
     file: &str,
     seed: u64,
     cases: Option<Cases>,
+    limits: yan_interp::Limits,
 ) -> Result<Ran, Refused> {
-    let arb = match &cases {
-        Some(_) => {
-            let types: Vec<y::Type> = test_def(m, fname)?
-                .params
-                .iter()
-                .filter_map(|p| match p {
-                    y::Param::Value { ty, .. } => Some(ty.clone()),
-                    y::Param::Cap { .. } => None,
-                })
-                .collect();
-            Some(
-                yan_core::arbitrary::derive(m, &types)
-                    .map_err(|e| Refused::Unsupported(format!("{e} under `--ub`")))?,
-            )
-        }
-        None => None,
-    };
-    let entry = entry_module(m, fname, arb.as_ref())?;
-    let module = yan_opt::optimize(file, &entry).map_err(|e| match e {
-        yan_opt::Error::Diag(d) => Refused::Diag(d),
-        yan_opt::Error::Unsupported(w) => Refused::Unsupported(format!("{w} under `--ub`")),
-    })?;
-    let lower = match arb {
-        Some(_) => yan_mir::lower_property_case,
-        None => yan_mir::lower_test,
-    };
-    let program = lower(&module, &entry, Default::default())
-        .map(|(p, _)| p)
-        .map_err(|r| {
-            Refused::Unsupported(match r.item {
-                Some(item) if item != "main" => format!("{} in `{item}` under `--ub`", r.what),
-                _ => format!("{} under `--ub`", r.what),
-            })
-        })?;
-    let missing: Vec<String> = arb.map(|a| a.missing).unwrap_or_default();
+    let Prepared {
+        program, missing, ..
+    } = prepare(m, fname, file, cases.is_some())?;
     let ran = std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(256 << 20)
             .spawn_scoped(s, || match cases {
                 None => {
-                    let (end, out) = yan_machine::run_captured(&program, true, seed);
+                    let mut limits = limits;
+                    let (end, out) = yan_machine::run_captured(&program, true, seed, &mut limits);
                     Machined {
                         end,
                         out,
@@ -169,6 +140,8 @@ pub(crate) fn run(
                 Some(c) => {
                     let mut engine = Engine {
                         program: &program,
+                        test: None,
+                        limits,
                         seed,
                         missing: missing.into(),
                         m,
@@ -252,6 +225,8 @@ pub(crate) fn run(
                 "machine fault: a test that is not a property test discarded its case".into(),
             ));
         }
+        // Past a budget: the interpreter's budget verdict (R309).
+        Err(yan_machine::Stop::Limit(l)) => (Err(Stop::Limit(l)), None, Vec::new()),
     };
     Ok(Ran {
         result,
@@ -260,6 +235,126 @@ pub(crate) fn run(
         leaks,
         counterexample: None,
         gave_up: None,
+    })
+}
+
+/// A test lowered for the machine: for a property test, the program whose `main` draws the
+/// arguments and calls the test, the reasons of its missing generators, and the test's function.
+pub(crate) struct Prepared {
+    program: yan_mir::Program,
+    missing: Vec<String>,
+    test: Option<yan_mir::FuncId>,
+}
+
+/// Lower test function `fname` of `m` for the machine, as a property test when `property`.
+pub(crate) fn prepare(
+    m: &y::Module,
+    fname: &str,
+    file: &str,
+    property: bool,
+) -> Result<Prepared, Refused> {
+    let arb = match property {
+        true => {
+            let types: Vec<y::Type> = test_def(m, fname)?
+                .params
+                .iter()
+                .filter_map(|p| match p {
+                    y::Param::Value { ty, .. } => Some(ty.clone()),
+                    y::Param::Cap { .. } => None,
+                })
+                .collect();
+            Some(
+                yan_core::arbitrary::derive(m, &types)
+                    .map_err(|e| Refused::Unsupported(format!("{e} under `--ub`")))?,
+            )
+        }
+        false => None,
+    };
+    let entry = entry_module(m, fname, arb.as_ref())?;
+    let module = yan_opt::optimize(file, &entry).map_err(|e| match e {
+        yan_opt::Error::Diag(d) => Refused::Diag(d),
+        yan_opt::Error::Unsupported(w) => Refused::Unsupported(format!("{w} under `--ub`")),
+    })?;
+    let lower = match arb {
+        Some(_) => yan_mir::lower_property_case,
+        None => yan_mir::lower_test,
+    };
+    let program = lower(&module, &entry, Default::default())
+        .map(|(p, _)| p)
+        .map_err(|r| {
+            Refused::Unsupported(match r.item {
+                Some(item) if item != "main" => format!("{} in `{item}` under `--ub`", r.what),
+                _ => format!("{} under `--ub`", r.what),
+            })
+        })?;
+    let missing: Vec<String> = arb.map(|a| a.missing).unwrap_or_default();
+    // The test keeps its name in a property test's program; its run is what fuzzing covers.
+    let test = match property {
+        true => Some(
+            program
+                .funcs
+                .iter()
+                .position(|f| f.name == fname)
+                .and_then(|i| yan_mir::FuncId::try_from(i).ok())
+                .ok_or_else(|| {
+                    Refused::Fault(format!("no function `{fname}` in the test's program"))
+                })?,
+        ),
+        false => None,
+    };
+    Ok(Prepared {
+        program,
+        missing,
+        test,
+    })
+}
+
+/// One turn of `yan test --fuzz NAME --ub` (R303, #4093): up to `execs` more cases of the property
+/// test `p` was prepared from (`fname` of `m`), fuzzed as [`yan_interp::fuzz_prop`] fuzzes on the
+/// interpreter, each one run of the machine under `seed` steered by the coverage of the test's
+/// own run; stops early at `until` once it has run one. The turn spends `limits` as the
+/// interpreter's turn does (R309). The failure, shrunk, as the runner reports it; `Err` is a
+/// machine fault, a tool failure.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn fuzz(
+    p: &Prepared,
+    m: &y::Module,
+    fname: &str,
+    seed: u64,
+    fuzz: &mut yan_interp::Fuzz,
+    execs: u64,
+    until: Option<std::time::Instant>,
+    out: &mut Vec<u8>,
+    limits: yan_interp::Limits,
+) -> Result<Option<yan_interp::Prop>, String> {
+    let Some(test) = p.test else {
+        return Err(format!("`{fname}` was not prepared as a property test"));
+    };
+    std::thread::scope(|s| {
+        std::thread::Builder::new()
+            .stack_size(256 << 20)
+            .spawn_scoped(s, || {
+                let mut engine = Engine {
+                    program: &p.program,
+                    test: Some(test),
+                    limits,
+                    seed,
+                    missing: p.missing.clone().into(),
+                    m,
+                    fname,
+                    leaks: Vec::new(),
+                    fault: None,
+                    bounds: Vec::new(),
+                };
+                let found = yan_interp::fuzz_on(&mut engine, out, fuzz, execs, until);
+                match engine.fault {
+                    Some(what) => Err(format!("machine fault: {what}")),
+                    None => Ok(found),
+                }
+            })
+            .expect("a thread starts")
+            .join()
+            .expect("the machine does not panic")
     })
 }
 
@@ -286,6 +381,10 @@ fn panic(kind: &str, message: String) -> Stop {
 /// of `program`, the test's entry with its arguments drawn first.
 struct Engine<'a> {
     program: &'a yan_mir::Program,
+    /// The test's function, whose run a covered case records (R303).
+    test: Option<yan_mir::FuncId>,
+    /// What is left of the budget the cases spend together, as on the interpreter (R309).
+    limits: yan_interp::Limits,
     /// The machine's seed, the same for every case (R1486), so a case is a function of its
     /// choices and shrinking reruns it exactly.
     seed: u64,
@@ -342,13 +441,24 @@ impl yan_interp::Engine for Engine<'_> {
         rng: Option<yan_rt::rand::ChaCha8>,
         args: Option<&mut Vec<String>>,
         out: &mut Vec<u8>,
+        cov: Option<&mut yan_rt::cov::Trace>,
     ) -> yan_interp::Ran {
         use yan_interp::End;
         let mut host = Host {
             drawing: yan_interp::Drawing::new(prefix, rng, self.missing.clone()),
             score: None,
         };
-        let (r, printed) = yan_machine::run_case(self.program, self.seed, &mut host);
+        let cover = match (cov, self.test) {
+            (Some(trace), Some(test)) => Some(yan_machine::Cover { trace, test }),
+            (Some(_), None) => {
+                self.fault
+                    .get_or_insert_with(|| "a covered case of no test function".into());
+                None
+            }
+            (None, _) => None,
+        };
+        let (r, printed) =
+            yan_machine::run_case(self.program, self.seed, &mut host, cover, &mut self.limits);
         out.extend_from_slice(&printed);
         self.leaks = Vec::new();
         let overrun = host.drawing.overrun();
@@ -374,6 +484,8 @@ impl yan_interp::Engine for Engine<'_> {
             Err(yan_machine::Stop::Fail(..)) => End::Returned(Ok(false)),
             Err(yan_machine::Stop::Ub(item, what)) => End::Ub(item, what),
             Err(yan_machine::Stop::Discarded) => End::Discarded,
+            // The runner stops at a spent budget and saves no counterexample (R309).
+            Err(yan_machine::Stop::Limit(l)) => End::Returned(Err(Stop::Limit(l))),
             Err(yan_machine::Stop::Unsupported(what)) => {
                 End::Returned(Err(Stop::Unsupported(format!("{what} under `--ub`"))))
             }
@@ -1015,6 +1127,189 @@ mod tests {
                     .into()
             )
         );
+    }
+
+    fn fuzz_opts(name: &str) -> crate::fuzz::Opts {
+        crate::fuzz::Opts {
+            name: Some(name.into()),
+            time: None,
+        }
+    }
+
+    /// Reads outside the list only when `a` and `b` both land in narrow ranges, which 100 random
+    /// cases miss and fuzzing reaches by the machine's branch coverage and compare log.
+    const RARE_UB: &str = "-- safety: none; the read is outside the list in the rare branch\n\
+                           test_rare(a: int, b: int) =\n  let xs = [1, 2, 3]\n  var k = 0\n  \
+                           if a >= 1000 and a < 1010\n    if b >= 5000 and b < 5005\n      \
+                           k = 7\n  unsafe\n    assert xs.as_ptr().offset(k).read() >= 0\n\n\
+                           -- safety: the read is of an element of the list\n\
+                           test_inside(a: int, b: int) =\n  let xs = [1, 2, 3]\n  var k = 0\n  \
+                           if a >= 1000 and a < 1010\n    if b >= 5000 and b < 5005\n      \
+                           k = 2\n  unsafe\n    assert xs.as_ptr().offset(k).read() == k + 1\n";
+
+    #[test]
+    fn fuzzing_under_ub_reaches_a_rare_ub_and_saves_it_for_replay() {
+        let dir = package("fuzz-ub", &[("ub/m.yn", RARE_UB)]);
+        let plain = run_ub(&dir, None, false, None).unwrap();
+        assert_eq!(verdict(&plain, "ub.m.test_rare"), &Verdict::Pass);
+        let r = crate::test::run_fuzz_ub(&dir, &fuzz_opts("ub.m.test_rare"), None).unwrap();
+        assert!(r.diags.is_empty(), "{:?}", r.diags);
+        let t = &r.tests[0];
+        let Verdict::Fail(why) = &t.verdict else {
+            panic!("{:?}", t.verdict);
+        };
+        assert!(why.starts_with("ub(3): read of 8 bytes at "), "{why}");
+        assert_eq!(t.counterexample.as_deref(), Some("a = 1000, b = 5000"));
+        assert_eq!(
+            t.repro.as_deref(),
+            Some("yan test --ub --only ub.m.test_rare")
+        );
+        let f = &r.fuzz[0];
+        assert!(
+            f.execs < 1000 && f.corpus > 0 && f.edges > 0,
+            "{}",
+            f.line()
+        );
+        let found = std::fs::read_to_string(dir.join(f.found.as_ref().unwrap())).unwrap();
+        for want in [
+            "failure = \"ub(3): read of 8 bytes at ",
+            "args = [\"a = 1000\", \"b = 5000\"]",
+            "choices = \"0 1000 0 5000\"",
+            "repro = \"yan test --ub --only ub.m.test_rare\"",
+        ] {
+            assert!(found.contains(want), "{want} in {found}");
+        }
+        // The saved input is replayed first, so the repro fails the same way.
+        let again = run_ub(&dir, Some("ub.m.test_rare"), false, None).unwrap();
+        assert_eq!(again.tests[0].verdict, t.verdict);
+        assert_eq!(again.tests[0].counterexample, t.counterexample);
+        // Reads that stay inside the list pass, as the plain fuzz run would pass them.
+        let r = crate::test::run_fuzz_ub(&dir, &fuzz_opts("ub.m.test_inside"), None).unwrap();
+        assert_eq!(r.tests[0].verdict, Verdict::Pass);
+        assert_eq!(r.fuzz[0].execs, crate::fuzz::DEFAULT_CASES);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fuzzing_under_ub_gives_the_verdicts_of_plain_fuzzing() {
+        let src = "def test_rare(a: int, b: int, c: int):\n    \
+                   if a >= 1000 and a < 1010:\n        if b >= 5000 and b < 5005:\n            \
+                   assert c != 4321\n\n\
+                   def test_wide(a: int, xs: list[int]):\n    if a > 10:\n        \
+                   if len(xs) > 3:\n            assert len(xs) > 0\n";
+        let seen = |r: &Report| -> Vec<(String, Verdict, Option<String>)> {
+            r.tests
+                .iter()
+                .map(|t| (t.id.clone(), t.verdict.clone(), t.counterexample.clone()))
+                .collect()
+        };
+        let all = crate::fuzz::Opts {
+            name: None,
+            time: None,
+        };
+        let plain_dir = package("fuzz-plain", &[("m.yag", src)]);
+        let plain = crate::test::run_fuzz(&plain_dir, &all).unwrap();
+        let ub_dir = package("fuzz-ub-same", &[("m.yag", src)]);
+        let ub = crate::test::run_fuzz_ub(&ub_dir, &all, None).unwrap();
+        assert!(ub.diags.is_empty(), "{:?}", ub.diags);
+        assert_eq!(seen(&ub), seen(&plain));
+        assert_eq!(
+            ub.tests[0].counterexample.as_deref(),
+            Some("a = 1000, b = 5000, c = 4321")
+        );
+        assert_eq!(ub.tests[1].verdict, Verdict::Pass);
+        // The same saved input: either run's failure replays in the other.
+        let example = |d: &Path| {
+            std::fs::read_to_string(
+                d.join(".yan/examples")
+                    .join(ub.tests[0].hash.trim_start_matches("blake3:")),
+            )
+            .unwrap()
+        };
+        assert_eq!(example(&plain_dir), example(&ub_dir));
+        let _ = std::fs::remove_dir_all(&plain_dir);
+        let _ = std::fs::remove_dir_all(&ub_dir);
+    }
+
+    #[test]
+    fn the_generators_of_a_fuzzed_case_are_no_part_of_its_coverage() {
+        // The derived generators of a list and a string branch on every draw; a body with no
+        // branch of its own reaches no edge, as on the interpreter.
+        let src = "def test_flat(xs: list[int], s: str, n: int):\n    pass\n";
+        let dir = package("fuzz-flat", &[("m.yag", src)]);
+        let r = crate::test::run_fuzz_ub(&dir, &fuzz_opts("m.test_flat"), None).unwrap();
+        assert_eq!(r.tests[0].verdict, Verdict::Pass);
+        let f = &r.fuzz[0];
+        assert_eq!((f.edges, f.corpus), (0, 0), "{}", f.line());
+        let plain = crate::test::run_fuzz(&dir, &fuzz_opts("m.test_flat")).unwrap();
+        assert_eq!((plain.fuzz[0].edges, plain.fuzz[0].corpus), (0, 0));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_fuzz_target_the_machine_cannot_run_is_an_e017() {
+        let src = "def test_n(n: int) uses net:\n    assert n == n\n\n\
+                   def test_ok(n: int):\n    assert n == n\n";
+        let dir = package("fuzz-e017", &[("m.yag", src)]);
+        let all = crate::fuzz::Opts {
+            name: None,
+            time: None,
+        };
+        let r = crate::test::run_fuzz_ub(&dir, &all, None).unwrap();
+        let ids: Vec<&str> = r.tests.iter().map(|t| t.id.as_str()).collect();
+        assert_eq!(ids, ["m.test_ok"]);
+        let got: Vec<(&str, &str)> = r
+            .diags
+            .iter()
+            .map(|d| (d.code.as_str(), d.item.as_str()))
+            .collect();
+        assert_eq!(got, [("E017", "m.test_n")]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Loops that never end: a plain test, a property test, and one that loops only in a rare
+    /// branch, which shrinking would otherwise save.
+    const SPIN: &str = "def test_spin():\n    while True:\n        pass\n\n\
+                        def test_spin_p(n: int):\n    while True:\n        pass\n\n\
+                        def test_spin_rare(a: int):\n    if a >= 1000 and a < 1010:\n        \
+                        while True:\n            pass\n";
+
+    #[test]
+    fn a_test_that_never_returns_gets_the_budget_verdict_under_ub() {
+        // The machine spends the interpreter's budget (R309): the budget verdict, as plain
+        // `yan test` gives it, and no counterexample.
+        let dir = package("spin", &[("m.yag", SPIN)]);
+        let ub = run_ub(&dir, None, false, None).unwrap();
+        assert!(ub.diags.is_empty(), "{:?}", ub.diags);
+        let plain = crate::test::run(&dir, None, false, None, None).unwrap();
+        for id in ["m.test_spin", "m.test_spin_p"] {
+            assert_eq!(verdict(&ub, id), &Verdict::Budget, "{id}");
+            assert_eq!(verdict(&plain, id), &Verdict::Budget, "{id}");
+            let t = ub.tests.iter().find(|t| t.id == id).unwrap();
+            assert_eq!(t.counterexample, None, "{id}");
+        }
+        assert!(!dir.join(".yan/examples").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_fuzzed_case_that_never_returns_ends_with_the_budget_and_saves_nothing() {
+        let dir = package("spin-fuzz", &[("m.yag", SPIN)]);
+        for id in ["m.test_spin_p", "m.test_spin_rare"] {
+            let opts = crate::fuzz::Opts {
+                name: Some(id.into()),
+                time: Some(std::time::Duration::from_secs(1)),
+            };
+            let r = crate::test::run_fuzz_ub(&dir, &opts, None).unwrap();
+            assert!(r.diags.is_empty(), "{:?}", r.diags);
+            assert_eq!(r.tests[0].verdict, Verdict::Budget, "{id}");
+            assert_eq!(r.tests[0].counterexample, None, "{id}");
+            assert!(r.fuzz[0].found.is_none(), "{id}");
+            let plain = crate::test::run_fuzz(&dir, &opts).unwrap();
+            assert_eq!(plain.tests[0].verdict, Verdict::Budget, "{id}");
+        }
+        assert!(!dir.join(".yan/found").exists() && !dir.join(".yan/examples").exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

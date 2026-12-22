@@ -48,7 +48,7 @@ mod fails;
 mod fault;
 mod ffi_views;
 mod fuzz;
-pub use fuzz::{Fuzz, fuzz_prop};
+pub use fuzz::{Fuzz, fuzz_on, fuzz_prop};
 mod iter;
 mod json;
 mod jsonwire;
@@ -324,36 +324,17 @@ pub const STAGE0_EXTERN: &str = "stage0_extern";
 /// Allocator for hosts that run metered interpreter evaluations.
 pub use yan_rt::heap::Counting as MeteredAllocator;
 
-/// Budgets (10.4, R487, R676): call depth, steps counted as executed calls and loop
-/// iterations, bytes allocated above what the process held at the start (counted only under
-/// [`yan_rt::heap::Counting`]), and a wall-clock deadline.
-#[derive(Clone, Copy, Debug)]
-pub struct Limits {
-    pub depth: usize,
-    pub steps: u64,
-    pub heap: usize,
-    pub deadline: Option<std::time::Instant>,
+/// Budgets (10.4, R487, R676), shared with the checked machine.
+pub use yan_rt::limits::Limits;
+
+/// A run past its deadline stops with `Limit("time")`.
+pub(crate) trait CheckTime {
+    fn check_time(self) -> R<()>;
 }
 
-impl Limits {
-    /// The deterministic budgets for compile-time evaluation (10.4).
-    pub fn stage0() -> Self {
-        Self {
-            heap: 1 << 30,
-            ..Self::default()
-        }
-    }
-
-    fn remaining_heap(self, base: usize) -> usize {
-        self.heap
-            .saturating_sub(yan_rt::heap::live().saturating_sub(base))
-    }
-
+impl CheckTime for Limits {
     fn check_time(self) -> R<()> {
-        if self
-            .deadline
-            .is_some_and(|d| std::time::Instant::now() >= d)
-        {
+        if self.out_of_time() {
             return Err(Stop::Limit("time"));
         }
         Ok(())
@@ -362,32 +343,6 @@ impl Limits {
 
 fn allocation(count: usize, width: usize, remaining: usize) -> R<usize> {
     yan_rt::heap::checked_size(count, width, remaining).ok_or(Stop::Limit("heap"))
-}
-
-impl Default for Limits {
-    fn default() -> Self {
-        Limits {
-            depth: 1_000,
-            steps: 50_000_000,
-            heap: usize::MAX,
-            deadline: None,
-        }
-    }
-}
-
-impl Limits {
-    /// Each budget at the tighter of `self` and `host`; the earlier deadline.
-    pub fn capped_by(self, host: Self) -> Self {
-        Self {
-            depth: self.depth.min(host.depth),
-            steps: self.steps.min(host.steps),
-            heap: self.heap.min(host.heap),
-            deadline: match (self.deadline, host.deadline) {
-                (Some(a), Some(b)) => Some(a.min(b)),
-                (a, b) => a.or(b),
-            },
-        }
-    }
 }
 
 /// What a stage-0 evaluation gives: a value that can cross into run time, or the kind of

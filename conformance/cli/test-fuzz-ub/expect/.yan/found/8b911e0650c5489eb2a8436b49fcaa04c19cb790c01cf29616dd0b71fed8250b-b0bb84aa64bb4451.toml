@@ -1,0 +1,8 @@
+# A proposed regression test (R300): a failing input `yan test --fuzz` found and shrunk (R303).
+test = "ub.u.test_rare"
+hash = "blake3:8b911e0650c5489eb2a8436b49fcaa04c19cb790c01cf29616dd0b71fed8250b"
+found_by = "fuzz"
+failure = "ub(3): read of 8 bytes at 0x10098 outside its allocation"
+args = ["a = 1000", "b = 5000"]
+choices = "0 1000 0 5000"
+repro = "yan test --ub --only ub.u.test_rare"

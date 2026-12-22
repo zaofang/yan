@@ -30,6 +30,20 @@ pub struct Map {
     data: u64,
 }
 
+impl List {
+    /// Its elements, which its class for fuzzing coverage buckets (`crate::cov`).
+    pub(crate) fn len(&self) -> usize {
+        self.len
+    }
+}
+
+impl Map {
+    /// Its entries, which its class for fuzzing coverage buckets (`crate::cov`).
+    pub(crate) fn len(&self) -> usize {
+        self.index.len()
+    }
+}
+
 /// Resolves `Str` and `bytes` slots against the machine's memory.
 struct MemBlocks<'a, 'p>(&'a Machine<'p>);
 

@@ -22,58 +22,34 @@
 //! feature per compare.
 
 use crate::Value;
-use crate::cov::{bucket, feature};
-
-/// The position of the outcome among a call's features; arguments take `0..`.
-const OUTCOME: u32 = 0xff;
-/// The position of a failure value.
-const FAILED: u32 = 0xfe;
-/// The domain of a call site's features, apart from an arithmetic op's.
-const CALL: u64 = 1 << 62;
-/// The domain of an arithmetic op's features.
-const ARITH: u64 = 1 << 61;
-
-/// AFL's bucket of a size, so 0, 1, 2, 3, 4 to 7 and so on up to 128 or more are told apart.
-fn size(n: usize) -> u32 {
-    u32::from(bucket(u8::try_from(n).unwrap_or(u8::MAX)))
-}
-
-/// Sign and width in bytes of an integer: the paths of integer code split on sign and on the
-/// widths of the integer types.
-fn int(x: i128) -> u32 {
-    let sign = u32::from(x > 0) + 2 * u32::from(x < 0);
-    let bytes = (128 - x.unsigned_abs().leading_zeros()).div_ceil(8);
-    sign << 8 | bytes
-}
-
-fn uint(x: u128) -> u32 {
-    u32::from(x > 0) << 8 | (128 - x.leading_zeros()).div_ceil(8)
-}
+use crate::cov::feature;
+use yan_rt::cov::class::{self as cls, float, int, size, uint};
+use yan_rt::cov::{ARITH, CALL, FAILED, OUTCOME};
 
 /// The class of `v`: a kind tag in the high bits, the part of the value its paths depend on in
 /// the low bits.
 pub(crate) fn class(v: &Value) -> u32 {
     let (tag, low) = match v {
-        Value::Unit => (0, 0),
-        Value::Bool(b) => (1, u32::from(*b)),
-        Value::Int(x) => (2, int(*x)),
-        Value::U128(x) => (2, uint(*x)),
+        Value::Unit => (cls::UNIT, 0),
+        Value::Bool(b) => (cls::BOOL, u32::from(*b)),
+        Value::Int(x) => (cls::INT, int(*x)),
+        Value::U128(x) => (cls::INT, uint(*x)),
         Value::BigInt(x) => {
             let sign = u32::from(x.sign() == num_bigint::Sign::Plus)
                 + 2 * u32::from(x.sign() == num_bigint::Sign::Minus);
             let bytes = u32::try_from(x.bits().div_ceil(8)).unwrap_or(u32::MAX);
             (3, sign << 8 | size(bytes as usize))
         }
-        Value::Float(f) => (4, float(*f)),
-        Value::F32(f) => (4, float(f64::from(*f))),
+        Value::Float(f) => (cls::FLOAT, float(*f)),
+        Value::F32(f) => (cls::FLOAT, float(f64::from(*f))),
         Value::Char(c) => (5, char(*c)),
         Value::Str(s) => (6, text(s)),
         Value::Path(s) => (7, text(s)),
-        Value::Bytes(b) => (8, size(b.len())),
+        Value::Bytes(b) => (cls::BYTES, size(b.len())),
         Value::ByteArray(b) => (9, size(b.len())),
         Value::Tuple(xs) => (10, size(xs.len())),
-        Value::List(xs) => (11, size(xs.len())),
-        Value::Dict(m) => (12, size(m.len())),
+        Value::List(xs) => (cls::LIST, size(xs.len())),
+        Value::Dict(m) => (cls::DICT, size(m.len())),
         Value::Set(s) => (13, size(s.len())),
         Value::Deque(d, max) => (14, size(d.len()) | u32::from(max.is_some()) << 8),
         Value::Heap(xs) => (15, size(xs.len())),
@@ -89,20 +65,7 @@ pub(crate) fn class(v: &Value) -> u32 {
         Value::Duration(x) | Value::Instant(x) | Value::Mono(x) => (19, int(*x)),
         _ => (20, 0),
     };
-    tag << 24 | (low & 0xff_ffff)
-}
-
-/// Zero, subnormal, normal, infinite or NaN, with the sign.
-fn float(f: f64) -> u32 {
-    use std::num::FpCategory::*;
-    let cat = match f.classify() {
-        Zero => 0,
-        Subnormal => 1,
-        Normal => 2,
-        Infinite => 3,
-        Nan => 4,
-    };
-    cat | u32::from(f.is_sign_negative()) << 4
+    cls::tagged(tag, low)
 }
 
 /// ASCII letters by case, digits, whitespace, other ASCII, or the UTF-8 width of the rest.
