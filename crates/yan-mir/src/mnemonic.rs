@@ -333,6 +333,7 @@ rt_fns! {
     MapFind = "map_find" / 2 -> 1,
     MapMissing = "map_missing" / 3 -> 0,
     SortedMissing = "sorted_missing" / 1 -> 0,
+    AssertText = "assert_text" / 3 -> 1,
     MapPush = "map_push" / 2 -> 1,
     MapRemove = "map_remove" / 3 -> 1,
     MapLen = "map_len" / 1 -> 1,
@@ -552,7 +553,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 344, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 345, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

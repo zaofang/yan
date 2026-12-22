@@ -743,6 +743,7 @@ fn declare_rt<M: Module>(module: &mut M) -> R<([CFuncId; 3], CFuncId, Vec<CFuncI
         AbiParam::new(ptr),
         AbiParam::new(types::I64),
         AbiParam::new(ptr),
+        AbiParam::new(ptr),
     ]);
     let panic_fields = module
         .declare_function("yan_rt_panic_fields", Linkage::Import, &fields_sig)
@@ -1184,6 +1185,7 @@ const RT: &[RtFn] = &[
     RtFn::MapFind,
     RtFn::MapMissing,
     RtFn::SortedMissing,
+    RtFn::AssertText,
     RtFn::MapPush,
     RtFn::MapRemove,
     RtFn::MapLen,
@@ -2753,6 +2755,12 @@ fn rt_fn(
             &[I64, I64, I64],
             None,
         ),
+        RtFn::AssertText => (
+            "yan_rt_assert_text",
+            abi::yan_rt_assert_text as *const u8,
+            &[I64, I64, I64],
+            Some(I64),
+        ),
         RtFn::SortedMissing => (
             "yan_rt_sorted_missing",
             map::yan_rt_sorted_missing as *const u8,
@@ -3466,7 +3474,13 @@ impl Gen<'_, '_> {
         self.b.ins().trap(TrapCode::unwrap_user(1));
     }
 
-    fn call_panic_fields(&mut self, kind: &'static str, fields: &[(Operand, Operand)]) {
+    /// A panic of `kind` with `fields` (R796) and, when `msg` is given, that `Str` as its message.
+    fn call_panic_fields(
+        &mut self,
+        kind: &'static str,
+        fields: &[(Operand, Operand)],
+        msg: Option<&Operand>,
+    ) {
         let (ptr, len) = self.kind_str(kind);
         let n = self.b.ins().iconst(types::I64, fields.len() as i64);
         let slot = self.b.create_sized_stack_slot(StackSlotData::new(
@@ -3489,7 +3503,7 @@ impl Gen<'_, '_> {
             let name = self.val(name).expect("a name is a Str");
             let v = self.val(val).expect("a scalar field");
             let v = match self.b.func.dfg.value_type(v) {
-                types::F64 => self.b.ins().bitcast(types::I64, MemFlagsData::trusted(), v),
+                types::F64 => self.b.ins().bitcast(types::I64, MemFlagsData::new(), v),
                 types::I64 => v,
                 _ => self.b.ins().uextend(types::I64, v),
             };
@@ -3503,7 +3517,13 @@ impl Gen<'_, '_> {
             }
         }
         let rec = self.b.ins().stack_addr(self.rt.ptr, slot, 0);
-        self.b.ins().call(self.rt.panic[2], &[ptr, len, n, rec]);
+        let msg = match msg {
+            Some(m) => self.val(m).expect("a message is a Str"),
+            None => self.b.ins().iconst(self.rt.ptr, 0),
+        };
+        self.b
+            .ins()
+            .call(self.rt.panic[2], &[ptr, len, n, rec, msg]);
         self.b.ins().trap(TrapCode::unwrap_user(1));
     }
 
@@ -3872,7 +3892,9 @@ impl Gen<'_, '_> {
             Term::Par { .. } | Term::Suspend { .. } | Term::TaskEnd | Term::Unwind { .. } => {
                 unreachable!("removed by the task transform")
             }
-            Term::PanicFields { kind, fields } => self.call_panic_fields(kind, fields),
+            Term::PanicFields { kind, fields, msg } => {
+                self.call_panic_fields(kind, fields, msg.as_ref())
+            }
         }
     }
 

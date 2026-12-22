@@ -633,7 +633,14 @@ fn term(c: &mut Cur) -> Res<Term> {
                     Ok((name, c.operand()?))
                 })?;
                 c.expect(")")?;
-                Term::PanicFields { kind, fields }
+                c.ws();
+                let msg = if c.eat("msg") {
+                    c.ws();
+                    Some(c.operand()?)
+                } else {
+                    None
+                };
+                Term::PanicFields { kind, fields, msg }
             } else {
                 Term::Panic(kind)
             }
@@ -890,6 +897,20 @@ mod tests {
         let p = Program::parse(text).expect("parses");
         assert_eq!(p, crate::text::tests::sample());
         assert_eq!(p.to_string(), text);
+    }
+
+    #[test]
+    fn assert_panic_message_round_trips() {
+        let src = "module t\nfn main() -> Unit {\n let n: i64 = 3\n let c: bool = gt_i64(let n, let 4)\n assert c\n ret ()\n}\n";
+        let (m, d) = yan_core::parse("t.yir", src);
+        assert!(d.is_empty(), "{d:?}");
+        let p = crate::lower(&m.unwrap()).expect("lowers");
+        let text = p.to_string();
+        assert!(text.contains("= rt.assert_text(5, %"), "{text}");
+        assert!(text.contains(") msg %"), "{text}");
+        assert_eq!(Program::parse(&text).expect("parses"), p);
+        let v = p.validate(crate::Form::Backend);
+        assert!(v.is_empty(), "{v:?}");
     }
 
     #[test]

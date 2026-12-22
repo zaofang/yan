@@ -173,6 +173,17 @@ pub fn kind_of(key: &str) -> Option<&'static str> {
     SITES.iter().find(|s| s.key == key).map(|s| s.kind)
 }
 
+/// The kind a panic raised at site `key` reports.
+///
+/// # Panics
+/// When `key` names no kind or site: a compiler bug.
+pub fn raised_kind(key: &str) -> &'static str {
+    match kind_of(key) {
+        Some(kind) => kind,
+        None => panic!("`{key}` is no panic kind of 8.3 and no site of yan_rt::panic_text::SITES"),
+    }
+}
+
 /// The integer operation of an `overflow` or `div_zero` panic.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Arith {
@@ -261,6 +272,16 @@ pub fn missing_key(key: &str, sorted: bool) -> String {
     format!("key {key} is not in the {dict}")
 }
 
+/// An `assert` panic at source line `line` (R885): `line N`, and when the asserted bool was bound
+/// by a comparison, `: left is L, right is R` with each side as `repr` shows it inside a
+/// container (`sides`).
+pub fn assert(line: impl Display, sides: Option<(&str, &str)>) -> String {
+    match sides {
+        Some((l, r)) => format!("line {line}: left is {l}, right is {r}"),
+        None => format!("line {line}"),
+    }
+}
+
 /// A `bounds` panic of `named(name)` on a match whose pattern has no group `name` (R910).
 pub fn no_group(name: &str) -> String {
     format!("the pattern has no group named `{name}`")
@@ -299,9 +320,7 @@ fn ty<'a>(fields: &'a [(&str, PanicOperand)]) -> Option<&'a str> {
 /// # Panics
 /// When `key` names no kind or site: a compiler bug.
 pub fn describe(key: &str, fields: &[(&str, PanicOperand)]) -> (&'static str, String) {
-    let Some(kind) = kind_of(key) else {
-        panic!("`{key}` is no panic kind of 8.3 and no site of yan_rt::panic_text::SITES");
-    };
+    let kind = raised_kind(key);
     let built = match kind {
         // An index, or an exact slice's `start` and `stop` (R499).
         "bounds" if key == kind => match int(fields, "index") {
@@ -358,6 +377,15 @@ mod tests {
         keys.sort_unstable();
         keys.dedup();
         assert_eq!(keys.len(), SITES.len(), "a site key twice");
+    }
+
+    #[test]
+    fn assert_names_the_line_and_both_sides() {
+        assert_eq!(assert(9, None), "line 9");
+        assert_eq!(
+            assert(8, Some(("'a'", "[1, 2]"))),
+            "line 8: left is 'a', right is [1, 2]"
+        );
     }
 
     #[test]

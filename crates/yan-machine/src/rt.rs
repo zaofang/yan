@@ -381,7 +381,7 @@ impl Machine<'_> {
             .ok_or_else(|| Stop::Fault(format!("StrView {start}+{len} is outside its Str")))
     }
 
-    fn str_of(&self, addr: u64) -> Result<String, Stop> {
+    pub(crate) fn str_of(&self, addr: u64) -> Result<String, Stop> {
         let n = self.str_len(addr)?;
         let raw = self.str_bytes(addr, 0, n)?;
         String::from_utf8(raw).map_err(|_| Stop::Fault(format!("Str block {addr:#x} is not UTF-8")))
@@ -1754,6 +1754,15 @@ impl Machine<'_> {
                 let shown = self.str_of(a[0].addr())?;
                 let m = yan_rt::panic_text::missing_key(&shown, true);
                 return Err(Stop::panic_with("bounds", m));
+            }
+            RtFn::AssertText => {
+                let sides = match (a[1].addr(), a[2].addr()) {
+                    (0, _) | (_, 0) => None,
+                    (l, r) => Some((self.str_of(l)?, self.str_of(r)?)),
+                };
+                let sides = sides.as_ref().map(|(l, r)| (l.as_str(), r.as_str()));
+                let m = yan_rt::panic_text::assert(a[0].int(), sides);
+                Val::I(i128::from(self.new_str(&m)))
             }
             RtFn::MapPush => {
                 let enc = self.encode_key(a[0], a[1])?;
