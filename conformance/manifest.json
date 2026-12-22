@@ -43831,7 +43831,7 @@
      "R1381",
      "R377"
     ],
-    "note": "under `yan test --ub` a property test and a test that uses `net`, whose test handler (7.3) the checked interpreter does not have, are not run: each is an E017 at the test, the run fails, and the other test still runs and passes",
+    "note": "under `yan test --ub` a test that uses `net`, whose test handler (7.3) the checked interpreter does not have, is not run: it is an E017 at the test and the run fails, while the plain test and the property test, which runs its cases on the checked interpreter, run and pass",
     "commands": [
      [
       "test",
