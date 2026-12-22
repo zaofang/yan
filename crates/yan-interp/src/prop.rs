@@ -32,7 +32,9 @@ thread_local! {
 struct Drawing {
     src: Source,
     limits: Limits,
-    heap_base: usize,
+    /// Heap bytes the case holds outside the generator's interpreter: the arguments drawn and
+    /// shown so far.
+    outside: usize,
     /// Steps charged so far.
     steps: u64,
     /// What a missing generator reports, by index.
@@ -40,10 +42,15 @@ struct Drawing {
 }
 
 impl Drawing {
-    /// One step: the budget's time, heap and steps, in that order.
-    fn step(&mut self) -> R<()> {
+    /// One step: the budget's time, heap and steps, in that order. `vm_base` is the live heap
+    /// when the generator's interpreter set its budget, after making its own stack, so the heap
+    /// charged is the values drawn, as when the host drew them.
+    fn step(&mut self, vm_base: usize) -> R<()> {
         self.limits.check_time()?;
-        if yan_rt::heap::live().saturating_sub(self.heap_base) > self.limits.heap {
+        let held = yan_rt::heap::live()
+            .saturating_sub(vm_base)
+            .saturating_add(self.outside);
+        if held > self.limits.heap {
             return Err(Stop::Limit("heap"));
         }
         self.limits.steps = self
@@ -57,7 +64,7 @@ impl Drawing {
 }
 
 /// `prop_choice(kind, bound)` (`yan_core::arbitrary::kind`).
-fn choice(k: u64, bound: u64) -> R<Value> {
+fn choice(k: u64, bound: u64, vm_base: usize) -> R<Value> {
     DRAWING.with_borrow_mut(|d| {
         let Some(d) = d.as_mut() else {
             return super::unsupported(format!(
@@ -70,7 +77,7 @@ fn choice(k: u64, bound: u64) -> R<Value> {
             kind::BIASED => d.src.draw_biased(bound),
             kind::CHAR => d.src.draw_char(bound),
             kind::STEP => {
-                d.step()?;
+                d.step(vm_base)?;
                 0
             }
             kind::MISSING => {
@@ -97,13 +104,15 @@ pub(crate) fn in_case() -> bool {
 pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         PROP_CHOICE,
-        Bind::Plain(|a| {
+        Bind::Vm(|vm, _, a| {
             let arg = |v: &Value| match v {
                 Value::Int(n) => u64::try_from(*n).ok(),
                 _ => None,
             };
             match a {
-                [k, b] if let (Some(k), Some(b)) = (arg(k), arg(b)) => choice(k, b),
+                [k, b] if let (Some(k), Some(b)) = (arg(k), arg(b)) => {
+                    choice(k, b, vm.heap_base().unwrap_or_else(yan_rt::heap::live))
+                }
                 _ => bad_args(PROP_CHOICE),
             }
         }),
@@ -310,12 +319,14 @@ impl Arb {
         })
     }
 
-    /// Draws a value with generator `f`, at depth 0, under `limits`; the steps it charges go
-    /// through `prop_choice`, so its own run is not counted.
+    /// Draws a value with generator `f`, at depth 0, under `limits`' time and heap. The steps
+    /// it charges go through `prop_choice`, so its own run is not counted, and it has a call
+    /// depth of its own, so the test's depth budget stays the body's.
     fn draw(&self, f: &str, limits: Limits) -> R<Value> {
         let _quiet = crate::cov::quiet();
         let limits = Limits {
             steps: u64::MAX,
+            depth: Limits::default().depth,
             ..limits
         };
         match super::entry_in(
@@ -355,15 +366,18 @@ impl<'m, 's> Runner<'m, 's> {
         spent: &'s mut u64,
         sim: Option<i128>,
     ) -> Result<Self, yan_core::hash::NestingLimit> {
+        let program = compile::compile_for(
+            m,
+            written,
+            None,
+            yan_core::build_mode::BuildMode::CheckedAll,
+        )?;
+        let arb = Arb::derive(m, f).map(Rc::new);
+        // The generators, like the test's program, are made before the heap budget starts.
         Ok(Runner {
             m,
             f,
-            program: compile::compile_for(
-                m,
-                written,
-                None,
-                yan_core::build_mode::BuildMode::CheckedAll,
-            )?,
+            program,
             limits,
             heap_base: yan_rt::heap::live(),
             exhausted: None,
@@ -371,7 +385,7 @@ impl<'m, 's> Runner<'m, 's> {
             sim,
             score: None,
             bounds: Vec::new(),
-            arb: Arb::derive(m, f).map(Rc::new),
+            arb,
         })
     }
 
@@ -631,7 +645,7 @@ impl<'m, 's> Runner<'m, 's> {
                 overrun: false,
             },
             limits: self.limits,
-            heap_base,
+            outside: 0,
             steps: 0,
             missing: arb
                 .as_ref()
@@ -641,19 +655,33 @@ impl<'m, 's> Runner<'m, 's> {
             Param::Value { name, .. } => Some(name),
             Param::Cap { .. } => None,
         });
+        // The heap the case holds, less the drawing's copy of `prefix`, which the host's own
+        // drawing did not make.
+        let copy = std::mem::size_of_val(prefix);
+        let held = || {
+            yan_rt::heap::live()
+                .saturating_sub(heap_base)
+                .saturating_sub(copy)
+        };
         let drawn = || -> R<()> {
             let fs = arb
                 .iter()
                 .flat_map(|a| a.params.iter().map(move |f| (a, f)));
             for (name, (a, f)) in names.zip(fs) {
+                let outside = held();
+                DRAWING.with_borrow_mut(|d| {
+                    if let Some(d) = d {
+                        d.outside = outside;
+                    }
+                });
                 let v = a.draw(
                     f,
                     Limits {
-                        heap: limits.remaining_heap(heap_base),
+                        heap: limits.heap.saturating_sub(outside),
                         ..limits
                     },
                 )?;
-                left = left.min(limits.remaining_heap(heap_base));
+                left = left.min(limits.heap.saturating_sub(held()));
                 let shown = crate::bounded_display(&v, &mut left, |v| prelude::show(v, true))?;
                 crate::value_storage::take(
                     &mut left,
@@ -670,7 +698,8 @@ impl<'m, 's> Runner<'m, 's> {
             Ok(())
         };
         let r = drawn();
-        let d = DRAWING.take().expect("set above");
+        let mut d = DRAWING.take().expect("set above");
+        drop(std::mem::take(&mut d.src.prefix));
         *self.spent += d.steps;
         self.limits.steps = d.limits.steps;
         r?;
@@ -989,3 +1018,28 @@ fn property_arguments_fit_the_heap_before_invoking_the_body() {
 #[cfg(test)]
 #[path = "prop_arbitrary_tests.rs"]
 mod arbitrary_tests;
+
+/// The generators run under a call depth of their own, so a test's depth budget is the body's,
+/// as it was when the host drew the arguments.
+#[cfg(test)]
+#[test]
+fn drawing_arguments_takes_none_of_the_bodys_call_depth() {
+    let outcome = |params: &str, depth| {
+        let m = crate::selftest::checked_module(&format!(
+            "record P {{ a: Unit }}\nfn test_x({params}) -> Unit {{\n ret ()\n}}\n"
+        ));
+        let mut spent = 0;
+        let limits = Limits {
+            depth,
+            ..Limits::default()
+        };
+        let mut runner = Runner::new(&m, &m, "test_x", limits, &mut spent, None).unwrap();
+        runner.case(&[], None, &mut vec![]).0
+    };
+    for depth in 0..3 {
+        assert!(
+            outcome("let p: P", depth) == outcome("", depth),
+            "depth {depth}"
+        );
+    }
+}

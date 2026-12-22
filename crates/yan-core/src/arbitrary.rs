@@ -64,21 +64,7 @@ pub struct Arbitrary {
 /// The generators of value parameters of types `params`, whose records and sums `m` declares.
 /// `Err` when the emitted Core does not parse, which is a bug here.
 pub fn derive(m: &Module, params: &[Type]) -> Result<Arbitrary, String> {
-    let mut e = Emit {
-        m,
-        p: prefix(m),
-        fns: HashMap::new(),
-        todo: Vec::new(),
-        ints: Vec::new(),
-        char_fn: false,
-        missing: Vec::new(),
-        too_deep: None,
-        out: String::new(),
-    };
-    let names = params.iter().map(|t| e.value_fn(t)).collect();
-    while let Some((t, name)) = e.todo.pop() {
-        e.value(&t, &name);
-    }
+    let (mut e, names) = write(m, params);
     if let Some(t) = e.too_deep {
         return Err(format!(
             "no generator for `{}` yet: its type nests deeper than {MAX_NESTING}",
@@ -112,6 +98,31 @@ pub fn derive(m: &Module, params: &[Type]) -> Result<Arbitrary, String> {
         params: names,
         missing: e.missing,
     })
+}
+
+/// The value functions of `params` and every type inside them, and their names; stops at the
+/// first type past [`MAX_NESTING`].
+fn write<'m>(m: &'m Module, params: &[Type]) -> (Emit<'m>, Vec<String>) {
+    let mut e = Emit {
+        m,
+        p: prefix(m),
+        fns: HashMap::new(),
+        todo: Vec::new(),
+        ints: Vec::new(),
+        char_fn: false,
+        missing: Vec::new(),
+        too_deep: None,
+        out: String::new(),
+    };
+    let names = params.iter().map(|t| e.value_fn(t)).collect();
+    // A type past the nesting limit fails the whole derive, so nothing queued is written after
+    // it: a sum that nests itself at larger arguments queues more types at every level.
+    while e.too_deep.is_none()
+        && let Some((t, name)) = e.todo.pop()
+    {
+        e.value(&t, &name);
+    }
+    (e, names)
 }
 
 /// A name prefix no item of `m` starts with.
@@ -885,5 +896,39 @@ mod tests {
         });
         let e = super::derive(&m, &[t]).err().expect("too deep");
         assert!(e.contains("nests deeper than"), "{e}");
+    }
+
+    /// Two recursive variants at larger type arguments: the writing stops at the first type
+    /// past `MAX_NESTING` rather than expanding every queued sibling, which grows as 2^depth.
+    #[test]
+    fn a_branching_polymorphic_sum_stops_promptly() {
+        let src = "module t\nsum Nest[T: Type] { Leaf, A { n: Nest[List[T]] }, B { n: Nest[Option[T]] } }\n";
+        let (m, d) = crate::parse("t.yir", src);
+        assert!(d.is_empty(), "{d:?}");
+        let m = m.expect("parses");
+        let t = Type::Named(Named {
+            path: vec!["Nest".into()],
+            args: vec![crate::ast::TArg::Type(Type::Named(Named {
+                path: vec!["u8".into()],
+                args: Vec::new(),
+            }))],
+        });
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (m2, t2) = (m.clone(), t.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send(super::derive(&m2, &[t2]).err());
+        });
+        let e = rx
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .expect("derive returns within 30 s")
+            .expect("too deep");
+        assert!(e.contains("nests deeper than"), "{e}");
+        // One chain of instances down to the limit, each with its few element types.
+        let (w, _) = super::write(&m, &[t]);
+        assert!(
+            w.fns.len() < 4 * super::MAX_NESTING,
+            "{} types",
+            w.fns.len()
+        );
     }
 }
