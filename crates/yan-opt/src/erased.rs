@@ -82,20 +82,7 @@ pub fn has_typed_generic_sums(m: &Module) -> bool {
 /// interpreter's erased body cannot spell.
 pub fn has_generic_groups(m: &Module) -> bool {
     m.items.iter().any(|it| {
-        let (outer, fns): (&[TParam], &[FnDef]) = match &it.kind {
-            ItemKind::Fn(d) | ItemKind::Gen(d) => (&[], std::slice::from_ref(d)),
-            ItemKind::Impl(i) => (&i.tparams, &i.fns),
-            ItemKind::Trait(t) => (&t.tparams, &t.sigs),
-            _ => return false,
-        };
-        let mut ps: Vec<&str> = outer
-            .iter()
-            .chain(fns.iter().flat_map(|d| &d.tparams))
-            .map(|p| p.name.as_str())
-            .collect();
-        if matches!(it.kind, ItemKind::Trait(_)) {
-            ps.push("Self");
-        }
+        let ps = type_params(it);
         if ps.is_empty() {
             return false;
         }
@@ -110,6 +97,66 @@ pub fn has_generic_groups(m: &Module) -> bool {
         });
         found
     })
+}
+
+/// Whether a generic function or method of `m` asserts a comparison made at a type that mentions
+/// one of its type parameters (`std.cmp.eq[T]`): the message names each side by its static type,
+/// or shows its value or an excerpt (R1492), which only the instance tells, so the interpreter's
+/// erased body would name `T` where native code shows the instance's side.
+pub fn has_generic_asserts(m: &Module) -> bool {
+    m.items.iter().any(|it| {
+        let ps = type_params(it);
+        if ps.is_empty() {
+            return false;
+        }
+        let (mut generic, mut asserted) = (HashSet::new(), Vec::new());
+        walk(it, &mut |_, n| {
+            let Node::Stmt(st) = n else { return };
+            match &st.kind {
+                StmtKind::Let {
+                    pat: Pat::Bind(name),
+                    rhs: Rhs::Call(c),
+                    ..
+                } if is_comparison(c) && c.targs.iter().any(|t| mentions(t, &ps)) => {
+                    generic.insert(name.as_str());
+                }
+                StmtKind::Assert(Expr::Atom(Atom::Name(name, _))) => asserted.push(name.as_str()),
+                _ => {}
+            }
+        });
+        asserted.iter().any(|n| generic.contains(n))
+    })
+}
+
+/// Whether `c` is a comparison whose result an `assert` message reads both sides of, as the
+/// interpreter and native code find one: `eq`, `ne`, `lt`, `le`, `gt` or `ge`, bare or with a
+/// type suffix (`eq_i64`).
+fn is_comparison(c: &Call) -> bool {
+    c.path.last().is_some_and(|f| {
+        ["eq", "ne", "lt", "le", "gt", "ge"]
+            .iter()
+            .any(|p| f == p || f.strip_prefix(p).is_some_and(|r| r.starts_with('_')))
+    })
+}
+
+/// The type parameters an item's bodies can name: a function's own, an impl's and its methods',
+/// a trait's and its methods', and a trait default body's `Self`.
+fn type_params(it: &Item) -> Vec<&str> {
+    let (outer, fns): (&[TParam], &[FnDef]) = match &it.kind {
+        ItemKind::Fn(d) | ItemKind::Gen(d) => (&[], std::slice::from_ref(d)),
+        ItemKind::Impl(i) => (&i.tparams, &i.fns),
+        ItemKind::Trait(t) => (&t.tparams, &t.sigs),
+        _ => return Vec::new(),
+    };
+    let mut ps: Vec<&str> = outer
+        .iter()
+        .chain(fns.iter().flat_map(|d| &d.tparams))
+        .map(|p| p.name.as_str())
+        .collect();
+    if matches!(it.kind, ItemKind::Trait(_)) {
+        ps.push("Self");
+    }
+    ps
 }
 
 fn mentions(t: &TArg, ps: &[&str]) -> bool {
@@ -205,6 +252,22 @@ mod tests {
             assert!(typed(t), "{t}");
         }
         assert!(!typed("i64"));
+    }
+
+    #[test]
+    fn a_generic_assert_of_a_comparison_needs_its_type() {
+        let asserts = |cmp: &str, assert: &str| {
+            let src = format!(
+                "module t\nfn check[T: Type is Eq](let a: T, let b: T) -> Unit {{\n\
+                 let c: bool = {cmp}(let a, let b)\n{assert} ret ()\n}}\n"
+            );
+            let (m, d) = yan_core::parse("t.yir", &src);
+            assert!(d.is_empty(), "{d:?}");
+            has_generic_asserts(&m.expect("parses"))
+        };
+        assert!(asserts("std.cmp.eq[T]", " assert c\n"));
+        assert!(!asserts("std.cmp.eq[T]", ""));
+        assert!(!asserts("std.cmp.eq[i64]", " assert c\n"));
     }
 
     fn groups(items: &str) -> bool {

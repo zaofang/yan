@@ -4032,3 +4032,8 @@ sections = "18.4"
 rows = "R1491"
 topic = "`yan doc --json` from doc index schema 6 has `guides`: the guide pages in `docs/index.md` order, each with its path `docs/<stem>.md`, its title and `examples`, the verdict of each of its fences by test id (`docs/<stem>.md#fenceK`), read from the verdict cache with nothing run and numbered as `yan test` numbers them; `[]` when the package has no guide pages (decision #4074, #2637 item 3)"
 sections = "18.9"
+
+[[entry]]
+rows = "R1492"
+topic = "a failed `assert` of a comparison shows a numeric side by value and any other side by its Yan Core type name on every backend; in a local debug run (the toolchain's own `yan run` at level `check`, `yan test`, `yan debug`, `yan replay`, `yan profile`; never a `yan build` executable or stage 0) a `Str`, `char` or `StrView` side shows as a quoted excerpt with controls, U+2028, U+2029 and bidirectional controls escaped, cut at 64 escaped chars and followed by `... (N chars)` (#4078, decision #4083)"
+sections = "8.3"

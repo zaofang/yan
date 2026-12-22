@@ -1,0 +1,3 @@
+panic(assert): line 2: left is 'a\tb\n\u{1b}[31m\u{202e}xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'... (80 chars), right is 'ab'
+  at check m.yag:2:5
+  at main m.yag:8:5

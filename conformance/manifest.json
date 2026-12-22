@@ -38611,6 +38611,64 @@
    }
   },
   {
+   "path": "cli/assert-text-excerpt",
+   "kind": "cli",
+   "milestone": "M2b",
+   "spec": [
+    "8.3"
+   ],
+   "rows": [
+    "R1492"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "8.3",
+    "rows": [
+     "R1492"
+    ],
+    "note": "a failed `assert` in a local debug run shows a text side as an excerpt: quoted as `repr` quotes text, controls and bidirectional controls escaped, cut before 64 escaped chars and followed by its length (#4078)",
+    "commands": [
+     [
+      "run",
+      "m.yag"
+     ]
+    ],
+    "exit": 101,
+    "milestone": "M2b"
+   }
+  },
+  {
+   "path": "cli/assert-text-release",
+   "kind": "cli",
+   "milestone": "M2b",
+   "spec": [
+    "8.3"
+   ],
+   "rows": [
+    "R1492"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "8.3",
+    "rows": [
+     "R1492"
+    ],
+    "note": "outside a local debug run, here `yan run --level release`, a failed `assert` shows a text side by its type name only (#4078)",
+    "commands": [
+     [
+      "run",
+      "--level",
+      "release",
+      "m.yag"
+     ]
+    ],
+    "exit": 101,
+    "milestone": "M2b"
+   }
+  },
+  {
    "path": "cli/bare-supertrait-of-sibling-module",
    "kind": "cli",
    "milestone": "M1",

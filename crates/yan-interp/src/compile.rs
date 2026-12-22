@@ -499,11 +499,12 @@ impl ClauseKind {
     }
 }
 
-/// Where an `assert` is, and the operands of the comparison it tests, if any.
+/// Where an `assert` is, and the operands of the comparison it tests, if any, each with how the
+/// message shows it and its static type (`yan_rt::panic_text::side_kind`).
 #[derive(Debug)]
 pub(crate) struct AssertC {
     pub line: u32,
-    pub sides: Vec<Opnd>,
+    pub sides: Vec<(Opnd, yan_rt::panic_text::SideKind, String)>,
     pub vars: Vec<(Name, Reg)>,
 }
 
@@ -523,6 +524,9 @@ struct Globals<'m> {
     nullary: HashSet<Name, std::hash::BuildHasherDefault<Fnv>>,
     /// Module constants with literal or materialized (stage-0) values.
     consts: Map<Name, Value>,
+    /// The declared type of each module constant, as Yan Core prints it, for the message of an
+    /// `assert` on one (R1492).
+    const_tys: Map<Name, String>,
     codes: Vec<Option<Code>>,
     pending: Vec<PendingCode<'m>>,
     ids: yan_core::hash::Identities,
@@ -600,6 +604,7 @@ pub(crate) fn compile_for(
         methods: Map::default(),
         nullary: ["None".to_owned()].into_iter().collect(),
         consts: Map::default(),
+        const_tys: Map::default(),
         codes: Vec::new(),
         pending: Vec::new(),
         ids,
@@ -661,6 +666,8 @@ pub(crate) fn compile_for(
                 );
             }
             ItemKind::Const(c) => {
+                g.const_tys
+                    .insert(c.path.join("."), yan_core::type_text(&c.ty));
                 if let ConstVal::Lit(l) = &c.value
                     && let Some(v) = typed_of(l, &c.ty)
                 {
@@ -934,7 +941,9 @@ struct FnC<'g, 'm> {
     /// The statement being compiled.
     at: Span,
     /// Booleans bound to a comparison of two atoms, for the message of an `assert` on them.
-    cmps: Map<Name, [Atom; 2]>,
+    /// The sides of each comparison result bound by `let`, and the type the call names
+    /// (`std.cmp.ne[T]`), the type of both sides.
+    cmps: Map<Name, ([Atom; 2], Option<Type>)>,
     /// `ensures` predicates with their clause position, checked at every `ret` (R882).
     ensures: Vec<(Expr, u32)>,
     /// The entry value of each parameter `p` an `ensures` reads as `old_p`, with its type, in a
@@ -1459,6 +1468,29 @@ impl<'g, 'm> FnC<'g, 'm> {
         Err(format!("unbound name `{n}`"))
     }
 
+    /// The static type of side `a` of a comparison whose other side is `other`, as native code
+    /// finds it (`yan_mir`'s `lower::assert`): the type the call names; without one, a local's
+    /// own, a module constant's declared one or a literal's, and a name that is neither a local
+    /// nor a constant (a fieldless variant) takes the other side's.
+    fn side_type(&self, a: &Atom, other: &Atom, want: Option<&Type>) -> Option<String> {
+        if let Some(t) = want {
+            return Some(yan_core::type_text(t));
+        }
+        let own = |x: &Atom| match x {
+            Atom::Name(n, _) if !self.regs.contains_key(n) && self.g.consts.contains_key(n) => {
+                self.g.const_tys.get(n).cloned()
+            }
+            Atom::Name(n, _) => self.tys.get(n).map(yan_core::type_text),
+            Atom::Lit(l, _) => Some(l.type_text().to_owned()),
+        };
+        match a {
+            Atom::Name(n, _) if !self.regs.contains_key(n) && !self.g.consts.contains_key(n) => {
+                own(other)
+            }
+            _ => own(a),
+        }
+    }
+
     fn atom(&mut self, a: &Atom) -> Result<Opnd, String> {
         match a {
             Atom::Lit(l, _) => match literal(l) {
@@ -1663,7 +1695,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                         self.guards.push(n.clone());
                     }
                     match comparison(rhs) {
-                        Some(sides) => self.cmps.insert(n.clone(), sides),
+                        Some(cmp) => self.cmps.insert(n.clone(), cmp),
                         None => self.cmps.remove(n),
                     };
                 }
@@ -1856,9 +1888,12 @@ impl<'g, 'm> FnC<'g, 'm> {
             StmtKind::Assert(e) => {
                 let t = self.temp();
                 self.expr(e, t);
-                let sides = match e {
-                    Expr::Atom(Atom::Name(n, _)) => self.cmps.get(n).cloned(),
-                    _ => None,
+                let (sides, want) = match e {
+                    Expr::Atom(Atom::Name(n, _)) => match self.cmps.get(n).cloned() {
+                        Some((sides, want)) => (Some(sides), want),
+                        None => (None, None),
+                    },
+                    _ => (None, None),
                 };
                 let mut vars: Vec<(Name, Reg)> = Vec::new();
                 for a in sides.iter().flatten() {
@@ -1870,7 +1905,17 @@ impl<'g, 'm> FnC<'g, 'm> {
                     }
                 }
                 let sides = sides
-                    .and_then(|[a, b]| Some(vec![self.atom(&a).ok()?, self.atom(&b).ok()?]))
+                    .and_then(|[a, b]| {
+                        let (ta, tb) = (
+                            self.side_type(&a, &b, want.as_ref())?,
+                            self.side_type(&b, &a, want.as_ref())?,
+                        );
+                        let side = |me: &mut Self, x: &Atom, ty: String| {
+                            let kind = yan_rt::panic_text::side_kind(&ty);
+                            Some((me.atom(x).ok()?, kind, ty))
+                        };
+                        Some(vec![side(self, &a, ta)?, side(self, &b, tb)?])
+                    })
                     .unwrap_or_default();
                 self.code.asserts.push(AssertC {
                     line: s.span.unlinked().line,
@@ -1888,7 +1933,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             // drops it once, as the native `Unwind` does (R394).
             StmtKind::Drop(n) if self.task_binds.last().is_some_and(|b| !b.contains(n)) => {}
             StmtKind::Drop(n) => {
-                self.cmps.retain(|_, sides| {
+                self.cmps.retain(|_, (sides, _)| {
                     !sides
                         .iter()
                         .any(|a| matches!(a, Atom::Name(m, _) if m == n))
@@ -2933,14 +2978,19 @@ fn typed_of(l: &Literal, ty: &Type) -> Option<Value> {
 }
 
 /// The two sides of `rhs` when it is a comparison call on atoms.
-fn comparison(rhs: &Rhs) -> Option<[Atom; 2]> {
+/// The sides of a comparison call, and the type it names (`std.cmp.ne[T]`), if one.
+fn comparison(rhs: &Rhs) -> Option<([Atom; 2], Option<Type>)> {
     let Rhs::Call(c) = rhs else { return None };
     let f = c.path.last()?;
     let cmp = ["eq", "ne", "lt", "le", "gt", "ge"]
         .iter()
         .any(|p| f == p || f.strip_prefix(p).is_some_and(|r| r.starts_with('_')));
+    let want = match c.targs.as_slice() {
+        [TArg::Type(t)] => Some(t.clone()),
+        _ => None,
+    };
     match c.args.as_slice() {
-        [Arg::Value(_, a, _), Arg::Value(_, b, _)] if cmp => Some([a.clone(), b.clone()]),
+        [Arg::Value(_, a, _), Arg::Value(_, b, _)] if cmp => Some(([a.clone(), b.clone()], want)),
         _ => None,
     }
 }

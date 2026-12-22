@@ -2765,7 +2765,7 @@ fn rt_fn(
         RtFn::AssertText => (
             "yan_rt_assert_text",
             abi::yan_rt_assert_text as *const u8,
-            &[I64, I64, I64],
+            &[I64, I64, I64, I64],
             Some(I64),
         ),
         RtFn::SortedMissing => (

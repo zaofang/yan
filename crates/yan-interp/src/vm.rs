@@ -1489,14 +1489,26 @@ impl<'o> Vm<'o> {
                     if !held {
                         let a = &code.asserts[info as usize];
                         let mut fields = Vec::new();
-                        let show = |o| crate::prelude::show(self.val(code, base, o), true);
-                        let sides = match a.sides[..] {
-                            [l, r] => Some((show(l), show(r))),
+                        // A number's `repr` inside a container, or text's content.
+                        let content = |o, kind| {
+                            use yan_rt::panic_text::SideKind;
+                            match (kind, self.val(code, base, o)) {
+                                (SideKind::Type, _) => String::new(),
+                                (SideKind::Value, v) => crate::prelude::show(v, true),
+                                (SideKind::Text(_), v) => crate::prelude::show(v, false),
+                            }
+                        };
+                        let shown: Vec<String> =
+                            a.sides.iter().map(|(o, k, _)| content(*o, *k)).collect();
+                        let sides = match (&a.sides[..], &shown[..]) {
+                            ([(_, lk, lt), (_, rk, rt)], [l, r]) => Some([
+                                yan_rt::panic_text::Side::new(*lk, lt, l),
+                                yan_rt::panic_text::Side::new(*rk, rt, r),
+                            ]),
                             _ => None,
                         };
-                        let sides = sides.as_ref().map(|(l, r)| (l.as_str(), r.as_str()));
                         let msg = yan_rt::panic_text::assert(a.line, sides);
-                        if let [l, r] = a.sides[..] {
+                        if let [(l, ..), (r, ..)] = a.sides[..] {
                             fields.push(("left", Operand::of(self.val(code, base, l))));
                             fields.push(("right", Operand::of(self.val(code, base, r))));
                         }

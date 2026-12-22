@@ -313,8 +313,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                         self.tys.insert(n.clone(), ty);
                         match comparison(rhs) {
                             Some((sides, call)) => {
-                                let want = self.cmp_type(call);
-                                self.cmps.insert(n.clone(), (sides, want))
+                                self.cmps.insert(n.clone(), (sides, Self::cmp_type(call)))
                             }
                             None => self.cmps.remove(n),
                         };

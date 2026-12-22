@@ -1,11 +1,23 @@
 //! `assert` in native code (8.3, R885): a false bool panics with kind `assert`, the message of
-//! `yan_rt::panic_text::assert` (the statement's line, and when the bool was bound by a comparison
-//! both sides as `repr` shows them inside a container) and the operand fields of R796 and R883.
-//! The sides are shown on the panic path only, as the interpreter shows them. A side whose type
-//! `show` has no native lowering for (a channel end, an actor handle, ...) leaves the message
-//! without sides, so an `assert` never refuses to compile over its message.
+//! `yan_rt::panic_text::assert` (the statement's line, and when the bool was bound by a
+//! comparison both sides) and the operand fields of R796 and R883. Each side shows as
+//! `yan_rt::panic_text::side_kind` says for its static type: a number as `repr` shows it inside a
+//! container, text as its content, which the runtime cuts to an excerpt in a local debug run and
+//! otherwise names by type, and anything else by its type name. The sides are built on the panic
+//! path only, as the interpreter builds them. A side whose type is unknown here, or a number or
+//! text `show` has no native lowering for, leaves the message without sides, so an `assert` never
+//! refuses to compile over its message.
 
 use super::*;
+use yan_rt::panic_text::{Side, SideKind, side_kind};
+
+/// How one side of an `assert` is passed to `yan_rt_assert_text`: its kind, its static type's
+/// text and, for a number or text, its value's shape.
+struct Plan {
+    kind: SideKind,
+    ty: String,
+    shape: Option<Shape>,
+}
 
 impl<'a, 'm> Fn<'a, 'm> {
     /// `assert e` at source line `line`.
@@ -39,23 +51,26 @@ impl<'a, 'm> Fn<'a, 'm> {
             }
         }
         let fields = fields.into_iter().map(|(n, v)| (self.lit(&n), v)).collect();
-        // Whether both sides can be shown is settled before any code is emitted: a side whose
-        // type is unknown here or that `show` has no lowering for leaves the message without
-        // sides, as before R885, and the comparison still compiles.
-        let shown = sides.as_ref().and_then(|[l, r]| {
-            let ls = self.side_shape(l, r, want.as_ref())?;
-            let rs = self.side_shape(r, l, want.as_ref())?;
-            (Self::showable(&ls) && Self::showable(&rs)).then_some([ls, rs])
-        });
+        // How each side is shown is settled before any code is emitted, so a side that cannot be
+        // shown leaves the message without sides and the comparison still compiles.
+        let plans = sides
+            .as_ref()
+            .and_then(|[l, r]| Some([self.side_plan(l, r, want)?, self.side_plan(r, l, want)?]));
         let (ok, bad) = self.branch(t);
         self.cur = bad;
-        let msg = match (&sides, shown) {
-            (Some([l, r]), Some([ls, rs])) => {
-                let (l, r) = (self.shown_side(l, &ls)?, self.shown_side(r, &rs)?);
+        let msg = match (&sides, plans) {
+            (Some([l, r]), Some([lp, rp])) => {
+                let codes = Side::code(lp.kind) | Side::code(rp.kind) << 8;
+                let (l, r) = (self.shown_side(l, &lp)?, self.shown_side(r, &rp)?);
                 self.rt(
                     RtFn::AssertText,
                     Ty::Ptr,
-                    vec![Operand::Int(i128::from(line)), l, r],
+                    vec![
+                        Operand::Int(i128::from(line)),
+                        l,
+                        r,
+                        Operand::Int(codes.into()),
+                    ],
                 )
             }
             _ => self.lit(&yan_rt::panic_text::assert(line, None)),
@@ -69,13 +84,48 @@ impl<'a, 'm> Fn<'a, 'm> {
         Ok(())
     }
 
-    /// The type a comparison call names (`std.cmp.ne[T]`), if it names one. Only the `assert`
-    /// message reads it, so a type argument that is not one shape is no type.
-    pub(super) fn cmp_type(&self, call: &y::Call) -> Option<Shape> {
-        self.targ(call).ok().flatten()
+    /// The type a comparison call names (`std.cmp.ne[T]`), the type of both its sides.
+    pub(super) fn cmp_type(call: &y::Call) -> Option<&y::Type> {
+        match call.targs.as_slice() {
+            [y::TArg::Type(t)] => Some(t),
+            _ => None,
+        }
     }
 
-    /// The type of side `a` of a comparison, found without emitting code, as `atom_pair` finds
+    /// The static type of side `a` of a comparison whose other side is `other`, as the
+    /// interpreter finds it: the type the call names; without one, a local's own or a literal's,
+    /// and a name that is no local (a fieldless variant) takes the other side's.
+    fn side_type(&self, a: &y::Atom, other: &y::Atom, want: Option<&y::Type>) -> Option<String> {
+        if let Some(t) = want {
+            return Some(yan_core::type_text(t));
+        }
+        let own = |me: &Self, x: &y::Atom| match x {
+            y::Atom::Name(n, _) => me.tys.get(n).map(|t| yan_core::type_text(t)),
+            y::Atom::Lit(l, _) => Some(l.type_text().to_owned()),
+        };
+        match a {
+            y::Atom::Name(n, _) if !self.names.contains_key(n) => own(self, other),
+            _ => own(self, a),
+        }
+    }
+
+    /// How side `a` is shown, or `None` when it cannot be: its type is unknown, or it is a number
+    /// or text whose shape `show` has no lowering for.
+    fn side_plan(&self, a: &y::Atom, other: &y::Atom, want: Option<&y::Type>) -> Option<Plan> {
+        let ty = self.side_type(a, other, want)?;
+        let kind = side_kind(&ty);
+        let shape = match kind {
+            SideKind::Type => None,
+            _ => {
+                let want = want.map(|t| self.shape(t)).transpose().ok()?;
+                let s = self.side_shape(a, other, want.as_ref())?;
+                Some(s).filter(Self::showable)
+            }
+        };
+        (kind == SideKind::Type || shape.is_some()).then_some(Plan { kind, ty, shape })
+    }
+
+    /// The shape of side `a` of a comparison, found without emitting code, as `atom_pair` finds
     /// it: a local's or a literal's own; a name that is no local (a fieldless variant) takes the
     /// other side's, or the type the call names (`want`) when the other side is one too. `None`
     /// when that type has no such variant.
@@ -96,14 +146,17 @@ impl<'a, 'm> Fn<'a, 'm> {
         }
     }
 
-    /// Side `a` of a comparison, of type `s`, as `repr` shows it inside a container: a fresh
-    /// `Str`. `s` is one `showable` is true of.
-    fn shown_side(&mut self, a: &y::Atom, s: &Shape) -> R<Operand> {
+    /// Side `a` of a comparison as `plan` shows it: a fresh `Str` of a number's `repr` inside a
+    /// container, of text's content, or the literal of the type name.
+    fn shown_side(&mut self, a: &y::Atom, plan: &Plan) -> R<Operand> {
+        let Some(s) = &plan.shape else {
+            return Ok(self.lit(&plan.ty));
+        };
         let v = match a {
             y::Atom::Name(n, _) if !self.names.contains_key(n) => self.atom(a, s)?,
             _ => self.atom_any(a)?.0,
         };
-        self.show(&v, s, true)
+        self.show(&v, s, plan.kind == SideKind::Value)
     }
 
     /// A drop of `n` ends what an `assert` can show of the comparisons that read it, as in the

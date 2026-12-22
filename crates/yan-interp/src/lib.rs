@@ -437,7 +437,13 @@ pub fn stage0(m: &Module, written: &Module, f: &str, limits: Limits, access: &Ac
     std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(1 << 30)
-            .spawn_scoped(s, || stage0_here(m, written, f, limits, access))
+            .spawn_scoped(s, || {
+                // Stage 0 runs at compile time: its panics are diagnostics, the same in every
+                // command, so they never show a text excerpt (8.3).
+                yan_rt::panic_text::outside_local_debug(|| {
+                    stage0_here(m, written, f, limits, access)
+                })
+            })
             .expect("spawn the stage-0 thread")
             .join()
             .unwrap_or_else(|_| unsupported("the stage-0 evaluator crashed"))
@@ -447,7 +453,7 @@ pub fn stage0(m: &Module, written: &Module, f: &str, limits: Limits, access: &Ac
 /// WebAssembly in the browser has no threads; the playground links a large stack instead.
 #[cfg(target_family = "wasm")]
 pub fn stage0(m: &Module, written: &Module, f: &str, limits: Limits, access: &Access) -> R<Stage0> {
-    stage0_here(m, written, f, limits, access)
+    yan_rt::panic_text::outside_local_debug(|| stage0_here(m, written, f, limits, access))
 }
 
 /// Runs `f` of `m`. Reflection reads `written`, the module before monomorphization: an impl
