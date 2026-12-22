@@ -3,9 +3,13 @@
 //! Property and snapshot tests run under `yan test` on the interpreter, so here `note` and
 //! `target` do nothing, `assume(False)` panics `assert` with the interpreter's text
 //! (`yan_rt::panic_text::ASSUME_OUTSIDE`), and `snap` and `snap_text` panic as they do on the
-//! interpreter outside a test, with kind `contract`. A property test case lowered for the
-//! checked machine ([`super::refusal::lower_property_case`]) binds `target` and `assume` to the
-//! case instead, through runtime calls the machine gives the case's host.
+//! interpreter outside a test, with kind `contract`. A test lowered for the checked machine
+//! ([`super::refusal::lower_test`]) writes each `note` to the test's output as the interpreter
+//! does, its value as `str` shows it on a line of its own, through `print`'s runtime call, so
+//! notes join what the test printed and its `log` events in one stream (#4099). A property test
+//! case lowered for the machine ([`super::refusal::lower_property_case`]) is such a test, and
+//! binds `target` and `assume` to the case too, through runtime calls the machine gives the
+//! case's host.
 
 use std::cell::Cell;
 
@@ -14,6 +18,16 @@ use super::*;
 thread_local! {
     /// Set while a property test case is being lowered for the checked machine.
     static CASE: Cell<bool> = const { Cell::new(false) };
+    /// Set while a test is being lowered for the checked machine.
+    static TEST: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Runs `f` with `note` writing to the test's output.
+pub(super) fn in_test<T>(f: impl FnOnce() -> T) -> T {
+    let was = TEST.replace(true);
+    let r = f();
+    TEST.set(was);
+    r
 }
 
 /// Runs `f` with `target` and `assume` bound to a property test case.
@@ -65,6 +79,20 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let cond = self.scalar1(cond)?;
                 let msg = self.lit(yan_rt::panic_text::ASSUME_OUTSIDE);
                 self.check_text(cond, "assert", Vec::new(), Some(msg));
+            }
+            // `prelude::show(v, false)` and a newline, as the interpreter's `note` writes it.
+            (id::STD_TEST_NOTE, [(_, v)]) if TEST.get() => {
+                let (v, s) = match self.targ(c)? {
+                    Some(s) => (self.atom(v, &s)?, s),
+                    None => self.atom_any(v)?,
+                };
+                let shown = self.show(&v, &s, false)?;
+                self.emit(Inst::Rt {
+                    dst: None,
+                    f: RtFn::Print,
+                    args: vec![shown.clone()],
+                });
+                self.free(RtFn::StrFree, shown);
             }
             (id::STD_TEST_NOTE | id::STD_TEST_TARGET, [(_, v)]) => {
                 self.atom_any(v)?;

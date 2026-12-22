@@ -45,7 +45,18 @@ pub fn lower_located(
     r.map_err(|what| Refusal { what, at, item })
 }
 
-/// [`lower_located`] for one property test case on the checked machine (#4092): `prop_choice`,
+/// [`lower_located`] for a test that is the entry of `m` on the checked machine: `note` writes
+/// its value to the test's output, as `print` does, as the interpreter's `note` does in a test
+/// (#4099). Outside a test a note says nothing, so [`lower_located`] drops it.
+pub fn lower_test(
+    m: &y::Module,
+    written: &y::Module,
+    mode: yan_core::build_mode::BuildMode,
+) -> Result<(Program, Vec<Inline>), Refusal> {
+    super::prop::in_test(|| lower_located(m, written, mode))
+}
+
+/// [`lower_test`] for one property test case on the checked machine (#4092): `prop_choice`,
 /// `target` and `assume` lower to the runtime calls the machine binds to the case
 /// (`RtFn::PropChoice`, `RtFn::PropTarget`, `RtFn::PropAssume`), which native code does not have
 /// yet.
@@ -54,7 +65,7 @@ pub fn lower_property_case(
     written: &y::Module,
     mode: yan_core::build_mode::BuildMode,
 ) -> Result<(Program, Vec<Inline>), Refusal> {
-    super::prop::in_case(|| lower_located(m, written, mode))
+    super::prop::in_case(|| lower_test(m, written, mode))
 }
 
 /// `r`, noting `at` as the refused construct's span when `r` is the first refusal out.
