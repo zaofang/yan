@@ -1539,7 +1539,18 @@ impl Machine<'_> {
             RtFn::LogEvent => {
                 let msg = self.str_of(a[2].addr())?;
                 let fields = self.log_fields(a[3])?;
-                yan_rt::loghandler::event(a[0].int() as u64, a[1].int() as i64, &msg, &fields);
+                let (h, rank) = (a[0].int() as u64, a[1].int() as i64);
+                // A captured run keeps a `log_stdout` event with what it printed, as `print` does.
+                match (
+                    self.out.as_mut(),
+                    yan_rt::loghandler::stdout_line(h, rank, &msg, &fields),
+                ) {
+                    (Some(buf), Some(line)) => {
+                        buf.extend_from_slice(line.as_bytes());
+                        buf.push(b'\n');
+                    }
+                    _ => yan_rt::loghandler::event(h, rank, &msg, &fields),
+                }
                 Val::U
             }
             // The machine neither records nor replays: every hooked operation runs live, and none

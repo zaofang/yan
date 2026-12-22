@@ -102,6 +102,14 @@ pub fn parent(h: u64) -> Option<u64> {
     HANDLERS.with(|hs| hs.borrow().get(h as usize)?.parent)
 }
 
+/// The line an event of level `rank` writes to standard output through handler `h`, or `None`
+/// when `h` writes it elsewhere or not at all: a run that captures its standard output (a test
+/// under `yan test --ub`) keeps the line with what it printed, as the interpreter does.
+pub fn stdout_line(h: u64, rank: i64, msg: &str, fields: &[(String, String)]) -> Option<String> {
+    let handler = HANDLERS.with(|hs| hs.borrow()[h as usize].clone());
+    (handler.sink == STDOUT && rank >= handler.min).then(|| event_line(&handler, rank, msg, fields))
+}
+
 /// An event of level `rank` (debug 0 to error 3).
 pub fn event(h: u64, rank: i64, msg: &str, fields: &[(String, String)]) {
     let handler = HANDLERS.with(|hs| hs.borrow()[h as usize].clone());

@@ -4,5 +4,5 @@ def test_sum():
 def test_same(a: int):
     assert a == a
 
-def test_files() uses fs:
+def test_socket() uses net:
     pass
