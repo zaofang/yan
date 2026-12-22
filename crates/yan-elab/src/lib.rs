@@ -1043,31 +1043,67 @@ pub fn std_bodies(m: &y::Module) -> Vec<y::Item> {
 /// declare, with the std types their fields name, as the elaborator declares them for a Yan Agent
 /// module that names them: one declaration of each std type, wherever its Core comes from. Empty
 /// when none of `names` is a std type `m` lacks, or the lowering stops, so the run reports the
-/// type.
-pub fn std_types(names: &[&str], m: &y::Module) -> Vec<y::Item> {
+/// type. `Err` names a type of that set that `m` declares with another layout than the std's
+/// (`same_layout`): the std type's layout depends on it, so neither declaration serves (#4102).
+pub fn std_types(names: &[&str], m: &y::Module) -> Result<Vec<y::Item>, String> {
     let declared = |it: &y::Item| match &it.kind {
         y::ItemKind::Record(r) => Some(r.path.join(".")),
         y::ItemKind::Sum(s) => Some(s.path.join(".")),
         _ => None,
     };
-    let own: HashSet<String> = m.items.iter().filter_map(declared).collect();
-    let seeds: Vec<String> = (names.iter())
-        .filter(|n| !own.contains(**n))
-        .map(|n| (*n).to_owned())
+    // Every type item of `m` claims its name, a newtype or a trait as much as a record or a sum.
+    let own: HashMap<String, &y::ItemKind> = (m.items.iter())
+        .filter_map(|it| match &it.kind {
+            y::ItemKind::Newtype(n) => Some((n.path.join("."), &it.kind)),
+            y::ItemKind::Trait(t) => Some((t.path.join("."), &it.kind)),
+            _ => declared(it).map(|n| (n, &it.kind)),
+        })
         .collect();
-    if seeds.is_empty() {
-        return Vec::new();
+    if names.is_empty() {
+        return Ok(Vec::new());
     }
+    let seeds: Vec<String> = names.iter().map(|n| (*n).to_owned()).collect();
     let (h, _) = yan_yag::parse("std.yag", "", false);
-    let Some(h) = h else { return Vec::new() };
+    let Some(h) = h else { return Ok(Vec::new()) };
     let Ok((lowered, _)) =
         stdlib::with_type_seeds(seeds, || elaborate("std.yag", "", &h, Options::default()))
     else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
-    (lowered.items.into_iter())
-        .filter(|it| declared(it).is_some_and(|n| !own.contains(&n)))
-        .collect()
+    let mut out = Vec::new();
+    for it in lowered.items {
+        let Some(name) = declared(&it) else { continue };
+        match own.get(&name) {
+            None => out.push(it),
+            Some(mine) if same_layout(mine, &it.kind) => {}
+            Some(_) => return Err(name),
+        }
+    }
+    Ok(out)
+}
+
+/// Whether type declarations `a` and `b` give their type one layout: the same kind, name and
+/// type parameters, and the same fields or variants in order, by name and type. Visibility,
+/// attributes and field defaults leave it unchanged.
+fn same_layout(a: &y::ItemKind, b: &y::ItemKind) -> bool {
+    fn fields(fs: &[y::Field]) -> Vec<(&str, &y::Type)> {
+        fs.iter().map(|f| (f.name.as_str(), &f.ty)).collect()
+    }
+    match (a, b) {
+        (y::ItemKind::Record(a), y::ItemKind::Record(b)) => {
+            a.path == b.path && a.tparams == b.tparams && fields(&a.fields) == fields(&b.fields)
+        }
+        (y::ItemKind::Sum(a), y::ItemKind::Sum(b)) => {
+            a.path == b.path
+                && a.tparams == b.tparams
+                && a.variants.len() == b.variants.len()
+                && (a.variants.iter().zip(&b.variants)).all(|(x, y)| {
+                    x.name == y.name
+                        && x.fields.as_deref().map(fields) == y.fields.as_deref().map(fields)
+                })
+        }
+        _ => false,
+    }
 }
 
 /// Elaborate a parsed Yan Agent module. Returns the Yan Core module and the elaboration diagnostics;
