@@ -4,11 +4,18 @@
 use super::*;
 use yan_check::own;
 
-/// Aggregates of these are copy; everything else is an owned value.
-fn is_copy(s: &Shape) -> bool {
+/// Aggregates of these are copy; everything else is an owned value. A record shape is copy
+/// when its type is, as `own::Ctors::is_copy` says: `int128` and `uint128` are one value in the
+/// two words of [`super::time::wide`] (4.2 rule 2, #4175), and a record the module declares by
+/// a scalar's name is not.
+fn is_copy(ctors: &own::Ctors, s: &Shape) -> bool {
     match s {
         Shape::Scalar(_) | Shape::Char | Shape::Ref(_) | Shape::View(_) | Shape::StrView => true,
-        Shape::Tuple(ts) => ts.iter().all(is_copy),
+        Shape::Tuple(ts) => ts.iter().all(|s| is_copy(ctors, s)),
+        Shape::Rec(name, _) => ctors.is_copy(&y::Type::Named(y::Named {
+            path: vec![name.clone()],
+            args: Vec::new(),
+        })),
         _ => false,
     }
 }
@@ -43,7 +50,7 @@ impl<'a, 'm> Fn<'a, 'm> {
 
     /// Marks `width` words at `ptr` moved: `Ptr.take` leaves its pointee moved-from.
     pub(super) fn mark_moved_at(&mut self, ptr: &Operand, shape: &Shape) {
-        if is_copy(shape) {
+        if is_copy(&self.types.ctors, shape) {
             return;
         }
         let places = (0..shape.width() as u32)
@@ -105,7 +112,7 @@ impl<'a, 'm> Fn<'a, 'm> {
     }
 
     fn shape_locs(&mut self, at: At, shape: &Shape, out: &mut Vec<Loc>) {
-        if is_copy(shape) {
+        if is_copy(&self.types.ctors, shape) {
             return;
         }
         match at {
@@ -132,7 +139,7 @@ impl<'a, 'm> Fn<'a, 'm> {
     /// The view a `let x = rhs` binds, for the moves that go through `x`.
     pub(super) fn bind_view(&mut self, n: &str, rhs: &y::Rhs, shape: &Shape) {
         match rhs {
-            y::Rhs::Proj(p) if !is_copy(shape) => {
+            y::Rhs::Proj(p) if !is_copy(&self.types.ctors, shape) => {
                 let v = own::proj_view(&self.views, p);
                 self.views.insert(n.to_owned(), v);
             }
