@@ -1018,6 +1018,13 @@ fn run(cli: Cli) -> ExitCode {
             } else {
                 None
             };
+            if fuzz.is_some() && ub_seed.is_none() && cli.backend != Backend::Interp {
+                return tool_failure(
+                    "not supported yet: `yan test --fuzz` on a native backend: fuzzing runs on \
+                     the interpreter, or with `--ub` on the checked interpreter, until native \
+                     fuzzing lands (R303, #4093)",
+                );
+            }
             if let Some(name) = fuzz {
                 let opts = fuzz::Opts {
                     name: (name != "all").then_some(name),
