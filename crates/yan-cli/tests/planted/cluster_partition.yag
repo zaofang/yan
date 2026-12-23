@@ -1,0 +1,26 @@
+# Planted bug (R992, #4114): a write retries at once, so every retry falls in the same partition and
+# the write gives up before it heals. `--sim` must find a seed that partitions the nodes at the write.
+
+class Box:
+    n: int
+
+def put(var self: Box, v: int) -> int:
+    self.n = v
+    return v
+
+@remote
+def make(start: int) -> Box:
+    return Box(n=start)
+
+def write(a: Remote[Actor[Box, Block]], v: int) -> bool uses cluster, time:
+    for _ in range(5):
+        if (a.put(v) else e -> -1) == v:
+            return True
+        # fix: time.sleep(1 * s) else return False
+    return False
+
+def test_write_lands() uses cluster, time:
+    with cluster = sim(2, 0, Faults(partition=1 * s, heal=2 * s)):
+        a = cluster.spawn(ChildSpec(make, (0,)), placement=On(cluster.nodes()[1]))
+        time.sleep(1 * s) else return
+        assert write(a, 7)

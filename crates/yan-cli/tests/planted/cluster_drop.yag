@@ -1,0 +1,39 @@
+# Planted bug (R992, #4114): a call that failed is retried, but a lost reply means the handler
+# already ran, so a non-idempotent increment runs twice. `--sim` must find a seed that drops a reply.
+
+class Counter:
+    n: int
+
+def bump(var self: Counter) -> int:
+    self.n += 1
+    return self.n
+
+def raise_to(var self: Counter, v: int) -> int:
+    self.n = max(self.n, v)
+    return self.n
+
+def get(var self: Counter) -> int:
+    return self.n
+
+@remote
+def make(start: int) -> Counter:
+    return Counter(n=start)
+
+def bump_once(a: Remote[Actor[Counter, Block]]) -> None uses cluster:
+    for _ in range(100):
+        # fix: if (a.raise_to(1) else e -> -1) > 0:
+        if (a.bump() else e -> -1) > 0:  # planted
+            return
+
+def read(a: Remote[Actor[Counter, Block]]) -> int uses cluster:
+    for _ in range(100):
+        v = a.get() else e -> -1
+        if v >= 0:
+            return v
+    return -1
+
+def test_one_bump() uses cluster:
+    with cluster = sim(2, 1, Faults(drop=0.5)):
+        a = cluster.spawn(ChildSpec(make, (0,)), placement=On(cluster.nodes()[1]))
+        bump_once(a)
+        assert read(a) == 1
