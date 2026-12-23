@@ -326,7 +326,7 @@ fn tie(stack: &mut Stack, built: R<Shape>) -> R<Shape> {
 impl Types<'_> {
     /// The module declares a record or sum by the bare name `name`, which hides the built-in
     /// type of that name (17.2); a qualified `record other.Ref` does not.
-    fn declares(&self, name: &str) -> bool {
+    pub(super) fn declares(&self, name: &str) -> bool {
         self.recs.get(name).is_some_and(|r| r.path.len() == 1)
             || self.sums.get(name).is_some_and(|s| s.path.len() == 1)
     }

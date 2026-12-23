@@ -19,9 +19,18 @@ pub(super) const JSON_VALUE_IDS: &[registry::Id] = &[
 ];
 
 impl<'m> Fn<'_, 'm> {
-    pub(super) fn std_named(&self, n: &str) -> R<Shape> {
+    /// The shape of std module `module`'s type `name`: of its copy under its full path where
+    /// the module declares a type of that name itself (`yan_core::std_copy`, #4110), else of
+    /// the bare name.
+    pub(super) fn std_named(&self, module: &str, name: &str) -> R<Shape> {
+        let copy = yan_core::std_copy::path(module, name);
+        let path = if self.types.declares(&copy) {
+            copy
+        } else {
+            name.to_owned()
+        };
         self.shape(&y::Type::Named(y::Named {
-            path: vec![n.into()],
+            path: vec![path],
             args: Vec::new(),
         }))
     }
@@ -31,9 +40,9 @@ impl<'m> Fn<'_, 'm> {
         let ok = if float {
             Shape::Scalar(Ty::F64)
         } else {
-            self.std_named("Value")?
+            self.std_named("json", "Value")?
         };
-        Ok(result(ok, self.std_named("JsonError")?))
+        Ok(result(ok, self.std_named("json", "JsonError")?))
     }
 
     pub(super) fn json_value_call(
@@ -43,7 +52,7 @@ impl<'m> Fn<'_, 'm> {
         dst: Option<Var>,
     ) -> R<()> {
         let args = Self::value_args(c)?;
-        let value = self.std_named("Value")?;
+        let value = self.std_named("json", "Value")?;
         match (id, args.as_slice()) {
             (id::STD_JSON_PARSE_VALUE | id::STD_JSON_PARSE_FLOAT, [(_, s), (_, depth)]) => {
                 let float = id == id::STD_JSON_PARSE_FLOAT;

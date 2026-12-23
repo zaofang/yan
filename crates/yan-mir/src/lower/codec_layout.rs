@@ -152,7 +152,11 @@ impl Fn<'_, '_> {
         }
         if let Some(d) = dst {
             let output = if parse {
-                let error = self.std_named(if csv { "CsvError" } else { "JsonError" })?;
+                let error = if csv {
+                    self.std_named("csv", "CsvError")?
+                } else {
+                    self.std_named("json", "JsonError")?
+                };
                 if !error_layout(&error, csv) {
                     return Err(invalid());
                 }

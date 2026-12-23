@@ -32,6 +32,7 @@ impl<'a, 'm> Fn<'a, 'm> {
 
     /// `showable`, `seen` holding the recursive types already being asked about.
     fn showable_in(s: &Shape, seen: &mut Vec<String>) -> bool {
+        let s = &*std_copy(s);
         match s {
             Shape::Scalar(Ty::Ptr) => false,
             Shape::Scalar(_) | Shape::Fn(..) => true,
@@ -131,6 +132,7 @@ impl<'a, 'm> Fn<'a, 'm> {
 
     /// `show` of `s` with its own type expanded and the types it holds called.
     pub(super) fn show_body(&mut self, v: &[Operand], s: &Shape, nested: bool) -> R<Operand> {
+        let s = &*std_copy(s);
         Ok(match s {
             Shape::Scalar(Ty::Int(t)) => {
                 let f = if t.signed {
@@ -691,5 +693,16 @@ impl<'a, 'm> Fn<'a, 'm> {
             return unsupported("a `std.dict` call on a non-dict");
         };
         Ok((v.remove(0), *k, *e))
+    }
+}
+
+/// A std record that a module shadows is copied in under its full path, `std.<module>.<name>`,
+/// which no module item takes (`yan_core::std_copy`, #4110); it shows as that std record.
+fn std_copy(s: &Shape) -> std::borrow::Cow<'_, Shape> {
+    match s {
+        Shape::Rec(n, fs) if yan_core::std_copy::bare(n) != n => std::borrow::Cow::Owned(
+            Shape::Rec(yan_core::std_copy::bare(n).to_owned(), fs.clone()),
+        ),
+        _ => std::borrow::Cow::Borrowed(s),
     }
 }

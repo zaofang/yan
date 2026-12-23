@@ -461,7 +461,7 @@ impl Lower<'_, '_, '_> {
             {
                 let path = "std.test.seeded_state";
                 let p = crate::stdlib::decl(path)
-                    .and_then(|d| d.plain())
+                    .and_then(|d| d.plain(&self.g.std_shadow))
                     .expect("std.test declares `seeded_state`");
                 let (r, t, _) = self.std_call(path, p, Vec::new(), args, n, at)?;
                 Ok((r, t))
@@ -479,7 +479,7 @@ impl Lower<'_, '_, '_> {
                 .iter()
                 .filter_map(|m| {
                     let path = format!("std.{m}.{n}");
-                    let p = crate::stdlib::decl(&path)?.plain()?;
+                    let p = crate::stdlib::decl(&path)?.plain(&self.g.std_shadow)?;
                     Some((path, p))
                 })
                 .filter(|(path, p)| {
