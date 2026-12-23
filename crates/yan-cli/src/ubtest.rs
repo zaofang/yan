@@ -123,67 +123,34 @@ pub(crate) fn run(
     let Prepared {
         program, missing, ..
     } = prepare(m, fname, file, cases.is_some())?;
-    let ran = std::thread::scope(|s| {
-        std::thread::Builder::new()
-            .stack_size(256 << 20)
-            .spawn_scoped(s, || match cases {
-                None => {
-                    let mut limits = limits;
-                    let (end, out) = yan_machine::run_captured(&program, true, seed, &mut limits);
-                    Machined {
-                        end,
-                        out,
-                        prop: None,
-                        fault: None,
-                    }
-                }
-                Some(c) => {
-                    let mut engine = Engine {
-                        program: &program,
-                        test: None,
-                        limits,
-                        seed,
-                        missing: missing.into(),
-                        m,
-                        fname,
-                        leaks: Vec::new(),
-                        fault: None,
-                        bounds: Vec::new(),
-                    };
-                    let mut out = Vec::new();
-                    let p = yan_interp::run_prop(&mut engine, &mut out, c.seed, c.budget, c.replay);
-                    Machined {
-                        end: Ok(std::mem::take(&mut engine.leaks)),
-                        out,
-                        prop: Some((p, c.budget)),
-                        fault: engine.fault,
-                    }
-                }
-            })
-            .expect("a thread starts")
-            .join()
-            .expect("the machine does not panic")
+    let ran = on_machine(|| match cases {
+        None => {
+            let mut limits = limits;
+            let (end, out) = yan_machine::run_captured(&program, true, seed, &mut limits);
+            Machined {
+                end,
+                out,
+                prop: None,
+                fault: None,
+            }
+        }
+        Some(c) => {
+            let mut engine = Engine::new(&program, None, missing.into(), (m, fname), seed, limits);
+            let mut out = Vec::new();
+            let p = yan_interp::run_prop(&mut engine, &mut out, c.seed, c.budget, c.replay);
+            Machined {
+                end: Ok(std::mem::take(&mut engine.leaks)),
+                out,
+                prop: Some((p, c.budget)),
+                fault: engine.fault,
+            }
+        }
     });
     if let Some(what) = ran.fault {
         return Err(Refused::Fault(format!("machine fault: {what}")));
     }
     let output = String::from_utf8_lossy(&ran.out).into_owned();
-    let leaks = |leaks: Vec<yan_machine::Leak>| -> Vec<(usize, String)> {
-        leaks
-            .into_iter()
-            // The test took `main`'s name to be the entry; its allocations are its own.
-            .map(|l| {
-                (
-                    l.size,
-                    if l.site == "main" {
-                        fname.to_owned()
-                    } else {
-                        l.site
-                    },
-                )
-            })
-            .collect()
-    };
+    let leaks = |l: Vec<yan_machine::Leak>| leaks(fname, l);
     if let Some((p, budget)) = ran.prop {
         let (ub, gave_up) = (p.ub.clone(), p.gave_up.then_some(budget));
         let (result, _, witness) = crate::test::property_result(p);
@@ -309,12 +276,17 @@ pub(crate) fn prepare(
     })
 }
 
+/// A shrunk failure of `yan test --fuzz NAME --ub` as the runner reports it, and the
+/// allocations its reported case left live (6.9), as [`Ran::leaks`] has them.
+pub(crate) type Found = (yan_interp::Prop, Vec<(usize, String)>);
+
 /// One turn of `yan test --fuzz NAME --ub` (R303, #4093): up to `execs` more cases of the property
 /// test `p` was prepared from (`fname` of `m`), fuzzed as [`yan_interp::fuzz_prop`] fuzzes on the
 /// interpreter, each one run of the machine under `seed` steered by the coverage of the test's
 /// own run; stops early at `until` once it has run one. The turn spends `limits` as the
-/// interpreter's turn does (R309). The failure, shrunk, as the runner reports it; `Err` is a
-/// machine fault, a tool failure.
+/// interpreter's turn does (R309). The failure, shrunk, as the runner reports it, with the leaks
+/// of its reported case, which the runner runs last as [`run`]'s does; `Err` is a machine fault,
+/// a tool failure.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn fuzz(
     p: &Prepared,
@@ -326,32 +298,86 @@ pub(crate) fn fuzz(
     until: Option<std::time::Instant>,
     out: &mut Vec<u8>,
     limits: yan_interp::Limits,
-) -> Result<Option<yan_interp::Prop>, String> {
+) -> Result<Option<Found>, String> {
     let Some(test) = p.test else {
         return Err(format!("`{fname}` was not prepared as a property test"));
     };
+    on_machine(|| {
+        let missing = p.missing.clone().into();
+        let mut engine = Engine::new(&p.program, Some(test), missing, (m, fname), seed, limits);
+        let found = yan_interp::fuzz_on(&mut engine, out, fuzz, execs, until);
+        match engine.fault {
+            Some(what) => Err(format!("machine fault: {what}")),
+            None => Ok(found.map(|f| (f, leaks(fname, engine.leaks)))),
+        }
+    })
+}
+
+/// The allocations left live by the case a passing property test reports, the simplest one
+/// (R301), when fuzzing `p` under `--ub` found no failure: the leaks plain `--ub` reports for
+/// that test (6.9, R1380), from a run under `seed` that spends `limits` (R309). The runner with
+/// no case to run reports that case, as it does after a passing plain run's cases; `Err` is a
+/// machine fault.
+pub(crate) fn passing_leaks(
+    p: &Prepared,
+    m: &y::Module,
+    fname: &str,
+    seed: u64,
+    limits: yan_interp::Limits,
+) -> Result<Vec<(usize, String)>, String> {
+    on_machine(|| {
+        let missing = p.missing.clone().into();
+        let mut engine = Engine::new(&p.program, None, missing, (m, fname), seed, limits);
+        yan_interp::run_prop(&mut engine, &mut Vec::new(), 0, 0, &[]);
+        match engine.fault {
+            Some(what) => Err(format!("machine fault: {what}")),
+            None => Ok(leaks(fname, engine.leaks)),
+        }
+    })
+}
+
+/// The W862 warning on test `id` (function `fname` of `shown`, at `at`) of each allocation still
+/// live when the test returned (6.9, R1380), as [`Ran::leaks`] has them.
+pub(crate) fn leak_warnings(
+    leaks: &[(usize, String)],
+    (shown, at): (&str, yan_diag::Span),
+    (fname, id): (&str, &str),
+) -> Vec<yan_diag::Diagnostic> {
+    leaks
+        .iter()
+        .map(|(size, site)| {
+            let mut d = yan_diag::Diagnostic::error(
+                "W862",
+                shown,
+                at,
+                fname,
+                format!("leak: {size} bytes allocated in `{site}` live when the test returned"),
+            )
+            .with_item(id);
+            d.severity = yan_diag::Severity::Warning;
+            d
+        })
+        .collect()
+}
+
+/// The machine's leaks as a test's: the test took `main`'s name to be the entry, so what `main`
+/// allocated, `fname` did.
+fn leaks(fname: &str, leaks: Vec<yan_machine::Leak>) -> Vec<(usize, String)> {
+    leaks
+        .into_iter()
+        .map(|l| match l.site == "main" {
+            true => (l.size, fname.to_owned()),
+            false => (l.size, l.site),
+        })
+        .collect()
+}
+
+/// Run `f` on a thread of its own with the deep stack every run of the machine gets.
+fn on_machine<T: Send>(f: impl FnOnce() -> T + Send) -> T {
     std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(256 << 20)
-            .spawn_scoped(s, || {
-                let mut engine = Engine {
-                    program: &p.program,
-                    test: Some(test),
-                    limits,
-                    seed,
-                    missing: p.missing.clone().into(),
-                    m,
-                    fname,
-                    leaks: Vec::new(),
-                    fault: None,
-                    bounds: Vec::new(),
-                };
-                let found = yan_interp::fuzz_on(&mut engine, out, fuzz, execs, until);
-                match engine.fault {
-                    Some(what) => Err(format!("machine fault: {what}")),
-                    None => Ok(found),
-                }
-            })
+            .spawn_scoped(s, f)
             .expect("a thread starts")
             .join()
             .expect("the machine does not panic")
@@ -398,6 +424,30 @@ struct Engine<'a> {
     fault: Option<String>,
     /// The bound of each choice the last case drew.
     bounds: Vec<u64>,
+}
+
+impl<'a> Engine<'a> {
+    fn new(
+        program: &'a yan_mir::Program,
+        test: Option<yan_mir::FuncId>,
+        missing: Rc<[String]>,
+        (m, fname): (&'a y::Module, &'a str),
+        seed: u64,
+        limits: yan_interp::Limits,
+    ) -> Engine<'a> {
+        Engine {
+            program,
+            test,
+            limits,
+            seed,
+            missing,
+            m,
+            fname,
+            leaks: Vec::new(),
+            fault: None,
+            bounds: Vec::new(),
+        }
+    }
 }
 
 /// The host of one case: its drawing and highest `target` score.
@@ -633,21 +683,33 @@ fn entry_module(
 }
 
 /// The entry of property test `def`: `main` draws each value argument with its generator in
-/// `arb`, in order, then calls the test with them and returns, or fails, as it does.
+/// `arb`, in order, then calls the test with them and returns, or fails, as it does. `main`
+/// holds the capabilities the test still takes once its test handlers bind theirs ([`UB_CAPS`]
+/// less [`TEST_HANDLERS`]) and passes them on, as the entry of a test that is not a property
+/// test holds them itself.
 fn property_main(def: &y::FnDef, arb: &yan_core::arbitrary::Arbitrary) -> Result<y::Item, Refused> {
     let mut lines = String::new();
     let mut args = Vec::new();
+    let mut caps = Vec::new();
+    let mut drawn = 0;
     for p in &def.params {
-        let y::Param::Value {
-            comptime,
-            conv,
-            name,
-            ty,
-        } = p
-        else {
-            continue;
+        let (comptime, conv, name, ty) = match p {
+            y::Param::Value {
+                comptime,
+                conv,
+                name,
+                ty,
+            } => (comptime, conv, name, ty),
+            y::Param::Cap { name, ty } => {
+                caps.push(format!(
+                    "cap {name}: {}",
+                    yan_core::type_text(&y::Type::Named(ty.clone()))
+                ));
+                args.push(format!("cap {name}"));
+                continue;
+            }
         };
-        let Some(f) = arb.params.get(args.len()) else {
+        let Some(f) = arb.params.get(drawn) else {
             return Err(Refused::Fault(format!(
                 "no generator for the parameter `{name}` of a property test"
             )));
@@ -667,6 +729,7 @@ fn property_main(def: &y::FnDef, arb: &yan_core::arbitrary::Arbitrary) -> Result
             yan_core::type_text(ty)
         ));
         args.push(format!("{pass} {name}"));
+        drawn += 1;
     }
     let ret = yan_core::type_text(&def.ret);
     let (fail, propagate) = match &def.fail {
@@ -674,8 +737,9 @@ fn property_main(def: &y::FnDef, arb: &yan_core::arbitrary::Arbitrary) -> Result
         None => (String::new(), ""),
     };
     let src = format!(
-        "module ub_entry\n\nfn main() -> {ret}{fail} {{\n{lines}    \
+        "module ub_entry\n\nfn main({}) -> {ret}{fail} {{\n{lines}    \
          let _yan_ret: {ret} = {}({}){propagate}\n    ret _yan_ret\n}}\n",
+        caps.join(", "),
         def.path.join("."),
         args.join(", ")
     );
@@ -1264,6 +1328,105 @@ mod tests {
         let plain = crate::test::run_fuzz(&dir, &fuzz_opts("m.test_flat")).unwrap();
         assert_eq!((plain.fuzz[0].edges, plain.fuzz[0].corpus), (0, 0));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A value queued on a channel that holds its own receiver is never released (6.9).
+    const LEAKS: &str = "type Link = { rx: Receiver[Link], s: str }\n\n\
+                         test_leak(n: int) fail Cancelled uses nondet =\n  \
+                         let (tx, rx) = Channel[Link](1)\n  var t = tx\n  \
+                         t.send(Link(rx, \"abc\".upper()))?\n\n\
+                         test_leak_rare(a: int) fail Cancelled uses nondet =\n  \
+                         let (tx, rx) = Channel[Link](1)\n  var t = tx\n  \
+                         t.send(Link(rx, \"abc\".upper()))?\n  assert a != 1234\n";
+
+    /// Each W862 as the report shows it: its item, place and message.
+    fn leak_lines(r: &Report) -> Vec<(String, u32, String)> {
+        r.diags
+            .iter()
+            .filter(|d| d.code == "W862")
+            .inspect(|d| assert_eq!(d.severity, yan_diag::Severity::Warning))
+            .map(|d| (d.item.clone(), d.span.line, d.message.clone()))
+            .collect()
+    }
+
+    #[test]
+    fn fuzzing_under_ub_reports_the_leaks_of_its_reported_case_as_plain_ub_does() {
+        let dir = package("fuzz-leak", &[("m.yn", LEAKS)]);
+        let plain = run_ub(&dir, None, false, None).unwrap();
+        assert_eq!(verdict(&plain, "m.test_leak"), &Verdict::Pass);
+        let leak = |id: &str, line| {
+            let site = id.trim_start_matches("m.");
+            (
+                id.to_owned(),
+                line,
+                format!("leak: 3 bytes allocated in `{site}` live when the test returned"),
+            )
+        };
+        // The property tests run on the machine with the capability they declare, and the
+        // passing case each reports leaks.
+        assert_eq!(
+            leak_lines(&plain),
+            [leak("m.test_leak", 3), leak("m.test_leak_rare", 8)]
+        );
+        let r = crate::test::run_fuzz_ub(&dir, &fuzz_opts("m.test_leak"), None).unwrap();
+        assert_eq!(r.tests[0].verdict, Verdict::Pass);
+        let only = |r: &Report, id: &str| {
+            let mut l = leak_lines(r);
+            l.retain(|(item, ..)| item == id);
+            l
+        };
+        assert_eq!(leak_lines(&r), only(&plain, "m.test_leak"));
+        // Fuzzing reaches the rare failure: the case it reports fails, so it leaves no leak
+        // reported, whatever the passing cases before it left.
+        let r = crate::test::run_fuzz_ub(&dir, &fuzz_opts("m.test_leak_rare"), None).unwrap();
+        assert!(
+            matches!(&r.tests[0].verdict, Verdict::Fail(_)),
+            "{:?}",
+            r.tests[0].verdict
+        );
+        assert_eq!(r.tests[0].counterexample.as_deref(), Some("a = 1234"));
+        assert_eq!(leak_lines(&r), []);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_str_argument_of_a_runtime_call_covers_as_on_the_interpreter() {
+        // One runtime call on the drawn text and no branch: the coverage is the call's classes
+        // of its argument and outcome, the text's length and whether it is ASCII.
+        let src = "test_chars(s: str) =\n  let n = s.char_count()\n";
+        let plain_dir = package("cov-str-plain", &[("m.yn", src)]);
+        let plain = crate::test::run_fuzz(&plain_dir, &fuzz_opts("m.test_chars")).unwrap();
+        let ub_dir = package("cov-str-ub", &[("m.yn", src)]);
+        let ub = crate::test::run_fuzz_ub(&ub_dir, &fuzz_opts("m.test_chars"), None).unwrap();
+        assert!(ub.diags.is_empty(), "{:?}", ub.diags);
+        let (p, u) = (&plain.fuzz[0], &ub.fuzz[0]);
+        assert!(p.corpus > 2, "{}", p.line());
+        assert_eq!(
+            (u.corpus, u.edges),
+            (p.corpus, p.edges),
+            "{} | {}",
+            u.line(),
+            p.line()
+        );
+        // The same cases are new coverage on both engines, so both keep the same corpus.
+        let corpus = |d: &Path| -> Vec<(String, String)> {
+            let dir = d.join(".yan/corpus");
+            let mut files = Vec::new();
+            for test in std::fs::read_dir(&dir).unwrap() {
+                for f in std::fs::read_dir(test.unwrap().path()).unwrap() {
+                    let f = f.unwrap();
+                    files.push((
+                        f.file_name().to_string_lossy().into_owned(),
+                        std::fs::read_to_string(f.path()).unwrap(),
+                    ));
+                }
+            }
+            files.sort();
+            files
+        };
+        assert_eq!(corpus(&ub_dir), corpus(&plain_dir));
+        let _ = std::fs::remove_dir_all(&plain_dir);
+        let _ = std::fs::remove_dir_all(&ub_dir);
     }
 
     #[test]

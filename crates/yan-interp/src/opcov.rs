@@ -23,7 +23,7 @@
 
 use crate::Value;
 use crate::cov::feature;
-use yan_rt::cov::class::{self as cls, float, int, size, uint};
+use yan_rt::cov::class::{self as cls, float, int, size, text, uint};
 use yan_rt::cov::{ARITH, CALL, FAILED, OUTCOME};
 
 /// The class of `v`: a kind tag in the high bits, the part of the value its paths depend on in
@@ -43,7 +43,7 @@ pub(crate) fn class(v: &Value) -> u32 {
         Value::Float(f) => (cls::FLOAT, float(*f)),
         Value::F32(f) => (cls::FLOAT, float(f64::from(*f))),
         Value::Char(c) => (5, char(*c)),
-        Value::Str(s) => (6, text(s)),
+        Value::Str(s) => (cls::STR, text(s)),
         Value::Path(s) => (7, text(s)),
         Value::Bytes(b) => (cls::BYTES, size(b.len())),
         Value::ByteArray(b) => (9, size(b.len())),
@@ -78,11 +78,6 @@ fn char(c: char) -> u32 {
         _ if c.is_ascii() => 4,
         _ => 4 + u32::try_from(c.len_utf8()).unwrap_or(4),
     }
-}
-
-/// The bucketed length in characters, and whether the text is all ASCII.
-fn text(s: &str) -> u32 {
-    size(s.chars().count()) | u32::from(s.is_ascii()) << 8
 }
 
 /// The classes of a call's arguments, taken before the call, which may move or change them.
