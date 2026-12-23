@@ -8,15 +8,16 @@ const PTR: Shape = Shape::Scalar(Ty::Ptr);
 /// The yan-rt status asking the caller to run the closure in the work slots and retry.
 pub(super) const WORK: i128 = 10;
 
-/// The yan-rt statuses of a failed actor operation, by the failure each means.
-const FAILURES: &[(i128, &str)] = &[
-    (4, "Stopped"),
-    (5, "Deadlock"),
-    (6, "Timeout"),
-    (7, "Full"),
-    (2, "Cancelled"),
-    (8, "Unreachable"),
-    (9, "SchemaMismatch"),
+/// The yan-rt statuses of a failed actor operation, by the failure each means and the std
+/// module that declares it.
+const FAILURES: &[(i128, &str, &str)] = &[
+    (4, "error", "Stopped"),
+    (5, "error", "Deadlock"),
+    (6, "error", "Timeout"),
+    (7, "actor", "Full"),
+    (2, "error", "Cancelled"),
+    (8, "cluster", "Unreachable"),
+    (9, "cluster", "SchemaMismatch"),
 ];
 
 /// A thunk made once per shape; each takes three pointers. yan-rt hands `Restart` and `Message`
@@ -401,22 +402,24 @@ impl<'a, 'm> Fn<'a, 'm> {
         Ok(())
     }
 
-    /// The failure of actor `h`'s operation with failed status `st`, as a value of `e`.
+    /// The failure of actor `h`'s operation with failed status `st`, as a value of `e`, each
+    /// failure std's by [`Self::std_name`], its copy beside a module's own of that name (#4125).
     fn failed(&mut self, st: Operand, h: &Operand, e: &Shape) -> R<Var> {
         let out = self.var(e.clone());
         let join = self.block_new();
-        for (k, name) in FAILURES {
-            if Self::failure(e, name, Vec::new()).is_none() {
+        for (k, module, bare) in FAILURES {
+            let name = self.std_name(module, bare);
+            if Self::failure(e, &name, Vec::new()).is_none() {
                 continue;
             }
             let (this, next) = self.branch_eq(st.clone(), *k);
             self.cur = this;
-            let payload = if *name == "Stopped" {
+            let payload = if *bare == "Stopped" {
                 self.stop_reason(h)
             } else {
                 Vec::new()
             };
-            let v = Self::failure(e, name, payload).expect("checked above");
+            let v = Self::failure(e, &name, payload).expect("checked above");
             self.copy_to(&out.locals, v);
             self.goto(join);
             self.cur = next;

@@ -92,4 +92,51 @@ impl Fn<'_, '_> {
             self.cur = drops;
         }
     }
+
+    /// In a task, tell the scheduler that the exit that follows fails with `ev` of shape `e`,
+    /// and whether that is std's `Cancelled` or `SessionClosed` (R394), each by
+    /// [`Self::std_name`], its copy beside a module's own of that name (#4125).
+    fn exit_kind(&mut self, e: &Shape, ev: &[Operand]) {
+        if !self.in_task() {
+            return;
+        }
+        let cancel_like: Vec<String> = (CANCEL_LIKE.iter())
+            .map(|(module, name)| self.std_name(module, name))
+            .collect();
+        let kind = match e {
+            Shape::Rec(n, fs) if cancel_like.contains(n) && fs.is_empty() => Operand::Int(2),
+            Shape::Sum(_, _) if cancel_like.iter().any(|n| e.variant(n).is_some()) => {
+                let k = self.local(I64);
+                self.emit(Inst::Copy {
+                    dst: k,
+                    src: Operand::Int(1),
+                });
+                for n in &cancel_like {
+                    let Some((tag, _, _)) = e.variant(n) else {
+                        continue;
+                    };
+                    let is =
+                        self.scalar_op(ScalarOp::Eq, I64, vec![ev[0].clone(), Operand::Int(tag)]);
+                    let (c, o) = self.branch(is);
+                    let join = self.block_new();
+                    self.cur = c;
+                    self.emit(Inst::Copy {
+                        dst: k,
+                        src: Operand::Int(2),
+                    });
+                    self.goto(join);
+                    self.cur = o;
+                    self.goto(join);
+                    self.cur = join;
+                }
+                Operand::Local(k)
+            }
+            _ => Operand::Int(1),
+        };
+        self.emit(Inst::Rt {
+            dst: None,
+            f: RtFn::ParExitKind,
+            args: vec![kind],
+        });
+    }
 }

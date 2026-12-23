@@ -64,6 +64,23 @@ fn std_failure_lints_see_std_types_beside_a_modules_own() {
     ));
 }
 
+/// #4125: W834 follows the module's aliases. `type Error = error.Error` names std `Error`, so
+/// `fail Error` through it is W834; an alias to the module's own type is not.
+#[test]
+fn w834_follows_a_modules_alias_to_std_error() {
+    let std = "type Error = error.Error\n\n";
+    assert!(has(&format!("{std}{FAILS}"), true, "W834"));
+    let through =
+        "type Failure = error.Error | Gone\n\nclass Gone:\n    \"\"\"Gone.\"\"\"\n    pass\n\n";
+    assert!(has(
+        &format!("{through}{}", FAILS.replace("fail Error", "fail Failure")),
+        true,
+        "W834"
+    ));
+    let mine = "class Mine:\n    \"\"\"Mine.\"\"\"\n    why: str\n\ntype Error = Mine\n\n";
+    assert!(!has(&format!("{mine}{FAILS}"), true, "W834"));
+}
+
 #[test]
 fn easily_mistaken_names_are_w801() {
     let src = "def f(l1: int, ll: int) -> int:\n    return l1 + ll\n";

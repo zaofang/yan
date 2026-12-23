@@ -2,7 +2,9 @@
 //! `EncodingError`, or its own `EncodingReason`, and calls `chr` gets `chr`'s std error, with
 //! the same output on the interpreter, the machine, native code and `--ub`. What elaboration
 //! makes or recognizes of a std type names it the same way (#4125): a derived `From`, a std
-//! default, `Cancelled` and the log levels, `seeded(state)` and `Regex`'s methods.
+//! default, `Cancelled` and the log levels, `seeded(state)` and `Regex`'s methods, and what
+//! native code recognizes of a std failure: an actor's `Stopped` and `Deadlock`, a cancelled
+//! `par` branch and a shield's `ShieldTimeout`.
 
 mod common;
 
@@ -185,6 +187,96 @@ def main() uses io:
 
 const OWN_FROM_OUT: &str = "AA\nenc 0\nenc 0\nmine\n";
 
+/// A handler call and a send fail with std's `Stopped` and `Deadlock` beside a module's own:
+/// native code maps the runtime's failed status to the copy's member, never to `unreachable`.
+const OWN_STOPPED: &str = "class Stopped:
+    why: str
+
+class Deadlock:
+    why: str
+
+class C:
+    n: int
+
+def inc(var self: C, by: int) -> int fail str:
+    if by < 0:
+        fail \"negative\"
+    self.n += by
+    return self.n
+
+def get(var self: C) -> int:
+    return self.n
+
+def add(var self: C, by: int):
+    self.n += by
+
+def ping(var self: C, other: Actor[C]) -> int fail error.Stopped | Timeout | Cancelled | error.Deadlock:
+    self.n += 1
+    return other.ping(other)?
+
+def main() uses io:
+    c = actor.spawn(C(n=0))
+    print(c.inc(1) else e -> -1)
+    print(c.inc(-1) else e -> -1)
+    print(c.get() else e -> -2)
+    actor.send(c).add(5) else e -> print(\"undelivered\")
+    a = actor.spawn(C(n=0))
+    print(a.ping(a) else e -> -3)
+    print(a.get() else -4)
+    print(Stopped(why=\"mine\").why + Deadlock(why=\"too\").why)
+";
+
+const OWN_STOPPED_OUT: &str = "1\n-1\n-2\nundelivered\n-3\n-4\nminetoo\n";
+
+/// A `par concurrent` ranks std's `Cancelled` below every other failure beside a module's own
+/// `Cancelled`, so the failing branch's `Bad` wins (R394).
+const OWN_CANCELLED_PAR: &str = "class Cancelled:
+    why: str
+
+@derive(Show)
+class Bad:
+    n: int
+
+def wait(var rx: Receiver[int]) -> None fail error.Cancelled:
+    _ = rx.recv()?
+
+def boom(n: int) -> None fail Bad:
+    fail Bad(n=n)
+
+def only_one_fails() -> str fail error.Cancelled | Bad:
+    _, rx = Channel[int](0)
+    _, rx2 = Channel[int](0)
+    par concurrent:
+        wait(&rx)?
+        boom(7)?
+        wait(&rx2)?
+    return \"ok\"
+
+pub def main() uses io:
+    with sched = sequential():
+        io.print(only_one_fails() else err -> f\"{err}\")
+    io.print(Cancelled(why=\"mine\").why)
+";
+
+const OWN_CANCELLED_PAR_OUT: &str = "Bad(n=7)\nmine\n";
+
+/// A shield's own expiry leaves as std's `ShieldTimeout` beside a module's own (R812).
+const OWN_SHIELD_TIMEOUT: &str = "class ShieldTimeout:
+    why: str
+
+def hold() -> str fail Cancelled | Timeout | error.ShieldTimeout uses io, time, shield:
+    with shield(10 * ms):
+        time.sleep(1 * s)?
+    return \"ok\"
+
+pub def main() uses io, time, shield:
+    with time = virtual(time.now()):
+        io.print(hold() else err -> f\"{err}\")
+    io.print(ShieldTimeout(why=\"mine\").why)
+";
+
+const OWN_SHIELD_TIMEOUT_OUT: &str = "ShieldTimeout()\nmine\n";
+
 fn run(name: &str, flags: &[&str], src: &str) -> Output {
     let dir = std::env::temp_dir().join(format!("yan-std-shadow-{name}-{}", flags.join("")));
     std::fs::create_dir_all(&dir).unwrap();
@@ -212,6 +304,9 @@ fn a_module_shadowing_chrs_error_types_runs_alike_on_every_engine() {
         ("level", OWN_LEVEL, OWN_LEVEL_OUT),
         ("rand", OWN_RAND_STATE, OWN_RAND_STATE_OUT),
         ("regex", OWN_REGEX, OWN_REGEX_OUT),
+        ("stopped", OWN_STOPPED, OWN_STOPPED_OUT),
+        ("cancelled-par", OWN_CANCELLED_PAR, OWN_CANCELLED_PAR_OUT),
+        ("shield-timeout", OWN_SHIELD_TIMEOUT, OWN_SHIELD_TIMEOUT_OUT),
     ] {
         for flags in [
             &["--backend", "interp"][..],

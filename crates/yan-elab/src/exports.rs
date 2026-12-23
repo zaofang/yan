@@ -1,6 +1,6 @@
 //! Module-level checks on what a package exposes: E909 (12.8) and W834 (8.1, R432).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use yan_hir as j;
 
@@ -52,18 +52,61 @@ pub(crate) fn duplicates(items: &[j::Item], cx: &mut Cx) {
     }
 }
 
-/// Whether `t` names std `Error`: through a module, or bare where the module declares no
-/// `Error` of its own, which the bare name would name instead (R1274, #4125).
-fn mentions_error(t: &j::Type, own: bool) -> bool {
-    match t {
-        j::Type::Named { path, args } => {
-            (path.last().is_some_and(|n| n == "Error") && !(own && path.len() == 1))
-                || args.iter().any(|a| match a {
-                    j::TArg::Type(t) => mentions_error(t, own),
-                    _ => false,
-                })
+/// The module's type names as W834 reads them: its aliases, by name to their members, and
+/// whether it declares a nominal `Error` of its own.
+struct Names<'a> {
+    aliases: HashMap<&'a str, &'a [j::Type]>,
+    own: bool,
+}
+
+impl<'a> Names<'a> {
+    fn of(items: &'a [j::Item]) -> Self {
+        let mut aliases = HashMap::new();
+        let mut own = false;
+        for it in items {
+            match &it.kind {
+                j::ItemKind::Type(j::TypeDef {
+                    name,
+                    rhs: j::TypeRhs::Alias(ms),
+                    ..
+                }) => {
+                    aliases.insert(name.as_str(), ms.as_slice());
+                }
+                k @ (j::ItemKind::Record(_) | j::ItemKind::Type(_)) => {
+                    own |= k.name() == "Error";
+                }
+                _ => {}
+            }
         }
-        _ => false,
+        Names { aliases, own }
+    }
+
+    /// Whether `t` names std `Error`: through a module, bare where the module declares no
+    /// nominal `Error` of its own, which the bare name would name instead, or through an alias
+    /// of the module whose members do, `type Error = error.Error` (R1274, #4125). `seen` holds
+    /// the aliases being followed.
+    fn mentions_error(&self, t: &j::Type, seen: &mut Vec<&'a str>) -> bool {
+        let j::Type::Named { path, args } = t else {
+            return false;
+        };
+        let named = match path.as_slice() {
+            [n] => match self.aliases.get_key_value(n.as_str()) {
+                Some((&a, ms)) if !seen.contains(&a) => {
+                    seen.push(a);
+                    let hit = ms.iter().any(|m| self.mentions_error(m, seen));
+                    seen.pop();
+                    hit
+                }
+                Some(_) => false,
+                None => n == "Error" && !self.own,
+            },
+            p => p.last().is_some_and(|n| n == "Error"),
+        };
+        named
+            || args.iter().any(|a| match a {
+                j::TArg::Type(t) => self.mentions_error(t, seen),
+                _ => false,
+            })
     }
 }
 
@@ -72,7 +115,7 @@ pub(crate) fn library_error(items: &[j::Item], cx: &mut Cx) {
     if !cx.library {
         return;
     }
-    let own = items.iter().any(|it| it.kind.name() == "Error");
+    let names = Names::of(items);
     for it in items {
         let j::ItemKind::Func(f) = &it.kind else {
             continue;
@@ -82,7 +125,7 @@ pub(crate) fn library_error(items: &[j::Item], cx: &mut Cx) {
         }
         if f.ret
             .as_ref()
-            .is_some_and(|r| r.fail.iter().any(|t| mentions_error(t, own)))
+            .is_some_and(|r| (r.fail.iter()).any(|t| names.mentions_error(t, &mut Vec::new())))
         {
             cx.warn(
                 "W834",

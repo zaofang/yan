@@ -40,9 +40,14 @@ impl<'m> Fn<'_, 'm> {
         Ok(())
     }
 
-    /// A `Timeout` that a shield's own expiry raised becomes `ShieldTimeout` as it leaves (R812).
+    /// A `Timeout` that a shield's own expiry raised becomes `ShieldTimeout` as it leaves (R812),
+    /// each std's by [`Self::std_name`], its copy beside a module's own of that name (#4125).
     pub(super) fn shield_failure(&mut self, e: &Shape, v: Vec<Operand>) -> Vec<Operand> {
-        let (Some((tag, ..)), Some(_)) = (e.variant("Timeout"), e.variant("ShieldTimeout")) else {
+        let (timeout, shield) = (
+            self.std_name("error", "Timeout"),
+            self.std_name("error", "ShieldTimeout"),
+        );
+        let (Some((tag, ..)), Some(_)) = (e.variant(&timeout), e.variant(&shield)) else {
             return v;
         };
         let out: Vec<Local> = e.tys().into_iter().map(|t| self.local(t)).collect();
@@ -68,7 +73,7 @@ impl<'m> Fn<'_, 'm> {
         self.cur = keep;
         self.goto(join);
         self.cur = convert;
-        self.copy_to(&out, Self::variant_value(e, "ShieldTimeout", Vec::new()));
+        self.copy_to(&out, Self::variant_value(e, &shield, Vec::new()));
         self.goto(join);
         out.into_iter().map(Operand::Local).collect()
     }
