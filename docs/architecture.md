@@ -180,7 +180,8 @@ ask it for a module's front end, elaborated core, diagnostics and items, keyed b
   one machine run of the test lowered once (#4093).
 - **Schedule exploration** (18.4, R304; `yan-interp/src/explore.rs`, `yan test --explore` in
   `yan-cli/src/explore.rs`): while a policy is bound, a `par concurrent` task yields before each
-  synchronizing operation (atomic, `Mutex`, channel, `select`), the CHESS scheduling points, and
+  synchronizing operation (atomic, `Mutex`, channel, `select`, an actor send, and a handler call's
+  or `@reentrant` retake of the actor state), the CHESS scheduling points, and
   `run_tasks` asks the policy which runnable task goes next and records the choice. The runner
   replays choice prefixes depth first (`explore`), samples them for Knuth's estimate, or runs
   `yan_rt::pct::Pct` (`pct`), then shrinks a failing schedule by preemption count and writes it to

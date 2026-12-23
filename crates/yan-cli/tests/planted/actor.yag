@@ -1,6 +1,6 @@
-# Planted bug (R304, #4114): the mailbox drops a new message when full and has room for one, so when
-# the second sender runs first its message fills the mailbox and the other's is dropped. The default
-# `Block` policy makes a sender wait instead. `--explore` must find the order that drops one.
+# Planted bug (R304, #4114): the mailbox drops a new message when full and has room for one, so while
+# one sender's message waits in the mailbox the other's is dropped. The default `Block` policy makes
+# a sender wait instead. `--explore` must find an order that drops one.
 
 class Log:
     n: int
