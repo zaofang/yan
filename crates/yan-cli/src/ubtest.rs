@@ -1566,6 +1566,25 @@ mod tests {
                 "(2, \"b\")",
                 "Tuple(i64, Str)",
             ),
+            // A `bigint` key, schema `g` (#4172): negative, zero and past 64 bits.
+            (
+                "",
+                "d: dict[bigint, int] = {}\n    d[bigint(0)] = 1",
+                "bigint(-2) ** 71",
+                "bigint",
+            ),
+            (
+                "",
+                "d: dict[bigint, int] = {}\n    d[bigint(-1)] = 1",
+                "bigint(0)",
+                "bigint",
+            ),
+            (
+                "",
+                "d: sorted_dict[bigint, int] = sorted_dict()\n    d[bigint(2) ** 80] = 1",
+                "bigint(-5)",
+                "bigint",
+            ),
         ];
         let payload = |r: Result<bool, Stop>, how: &str| match r {
             Err(Stop::Panic(p)) if p.kind == "bounds" => p.fields,
