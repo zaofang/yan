@@ -18,21 +18,62 @@ use crate::ty::Ty;
 use super::{STD, own_names, reached};
 
 /// The std types the module shadows that its std items name, by bare name, to the Core name
-/// their copy has, `std.<module>.<name>`.
+/// their copy has, `std.<module>.<name>`; and the std types the copies' fields name that the
+/// module meets nowhere else, each to its bare name, so that it is declared too.
 pub(crate) type Shadow = HashMap<String, String>;
+
+/// A handler call's `ActorError` (RFC 0056 D1), each by the std module that declares it: like
+/// [`FULL`], [`TRANSPORT`] and [`EXPIRY`], failures elaboration adds to a form that no std
+/// signature types.
+pub(crate) const ACTOR_ERROR: [(&str, &str); 4] = [
+    ("error", "Stopped"),
+    ("error", "Timeout"),
+    ("error", "Cancelled"),
+    ("error", "Deadlock"),
+];
+/// Why a send to a full `Reject` mailbox failed (R976).
+pub(crate) const FULL: (&str, &str) = ("actor", "Full");
+/// The transport part of `RemoteError` (R408).
+pub(crate) const TRANSPORT: [(&str, &str); 3] = [
+    ("cluster", "Unreachable"),
+    ("cluster", "Rejected"),
+    ("cluster", "SchemaMismatch"),
+];
+/// A cancel scope's expiry and a shield's (R472).
+pub(crate) const EXPIRY: [(&str, &str); 2] = [("error", "Timeout"), ("error", "ShieldTimeout")];
+
+/// Every failure of [`ACTOR_ERROR`], [`FULL`], [`TRANSPORT`] and [`EXPIRY`]. A module may meet
+/// one through a handle whose type it never names (one another module's function returns), so
+/// each is in the [`Shadow`] of every module that declares a type of its name (#4145).
+const SYNTHESIZED: [(&str, &str); 10] = [
+    ACTOR_ERROR[0],
+    ACTOR_ERROR[1],
+    ACTOR_ERROR[2],
+    ACTOR_ERROR[3],
+    FULL,
+    TRANSPORT[0],
+    TRANSPORT[1],
+    TRANSPORT[2],
+    EXPIRY[0],
+    EXPIRY[1],
+];
 
 /// The [`Shadow`] of `m`: the std classes and sums that `m` declares under the same name and
 /// that a std function `m` reaches names in its signature, a field of a std type that `m`
-/// declares (`registered`, by bare name) or of such a shadowed type names, or `m` names
-/// through their module (`encoding.EncodingError`, R1274).
+/// declares (`registered`, by bare name) or of such a shadowed type names, `m` names through
+/// their module (`encoding.EncodingError`, R1274), or elaboration adds as a failure
+/// ([`SYNTHESIZED`]).
 pub(super) fn of(m: &j::Module, registered: &[&str]) -> Shadow {
     let own = own_names(m);
     let mut todo: Vec<String> = (crate::refs::of(m).qualified.into_iter())
-        .filter(|(module, n)| {
-            super::class_module(n).or_else(|| super::sum_module(n)) == Some(module.as_str())
-        })
-        .map(|(_, n)| n)
+        .filter_map(|(module, n)| super::std_key(&module, &n))
         .collect();
+    // The failures elaboration adds where no std signature names them (#4145).
+    todo.extend(
+        SYNTHESIZED
+            .iter()
+            .filter_map(|(module, n)| super::std_key(module, n)),
+    );
     for (_, d) in reached(m) {
         for p in &d.def.params {
             if let j::Param::Value { ty, .. } = p {
@@ -61,6 +102,20 @@ pub(super) fn of(m: &j::Module, registered: &[&str]) -> Shadow {
         out.insert(n.clone(), yan_core::std_copy::path(module, &n));
         fields(&n, &mut todo);
     }
+    // A copy's fields resolve in std, so a std type they name that the module neither declares
+    // nor meets otherwise is declared under its bare name: `std.error.Stopped`'s `StopReason`
+    // (#4145).
+    let mut need: Vec<String> = Vec::new();
+    out.keys().for_each(|n| fields(n, &mut need));
+    while let Some(n) = need.pop() {
+        let std = STD.classes.contains_key(&n) || STD.sums.contains_key(&n);
+        if !std || own.contains(n.as_str()) || registered.contains(&n.as_str()) {
+            continue;
+        }
+        if out.insert(n.clone(), n.clone()).is_none() {
+            fields(&n, &mut need);
+        }
+    }
     out
 }
 
@@ -76,6 +131,14 @@ impl crate::Globals {
     /// Std type `name` as a type of this module ([`Self::std_name`]).
     pub(crate) fn std_ty(&self, name: &str) -> Ty {
         Ty::Data(self.std_name(name).to_owned())
+    }
+
+    /// Std module `module`'s type `name` as a type of this module: [`Self::std_ty`] of its
+    /// name in std ([`super::std_key`]), so `("actor", "Full")` is std.actor's `Full` beside
+    /// std.chan's `Full[T]` and beside a module's own `Full` (#4145).
+    pub(crate) fn std_ty_of(&self, (module, name): (&str, &str)) -> Ty {
+        let key = super::std_key(module, name);
+        self.std_ty(key.as_deref().unwrap_or(name))
     }
 
     /// Whether `t` is std type `name`: its copy where the module shadows it, else `name` where
@@ -119,6 +182,14 @@ pub(crate) fn bare(name: &str) -> &str {
     } else {
         name
     }
+}
+
+/// Whether `name` is the full path of a std type: the copy of one a module shadows, or one
+/// whose bare name another std type holds ([`super::std_key`]). It reads as the module path
+/// that names it, `actor.Full` (R1274, #4145).
+pub(crate) fn is_std_path(name: &str) -> bool {
+    name.starts_with("std.")
+        && (bare(name) != name || STD.classes.contains_key(name) || STD.sums.contains_key(name))
 }
 
 /// The type names the fields of std class or sum `name` write.

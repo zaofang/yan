@@ -4,7 +4,10 @@
 //! makes or recognizes of a std type names it the same way (#4125): a derived `From`, a std
 //! default, `Cancelled` and the log levels, `seeded(state)` and `Regex`'s methods, and what
 //! native code recognizes of a std failure: an actor's `Stopped` and `Deadlock`, a cancelled
-//! `par` branch and a shield's `ShieldTimeout`.
+//! `par` branch and a shield's `ShieldTimeout`. A failure elaboration adds where no signature
+//! names it is std's too (#4145): a send's `Full` and a handler call's `Stopped`, which no
+//! `error.Stopped` names, and a remote call's transport failures; std.chan's `Full[T]` and
+//! std.actor's `Full` stay two types.
 
 mod common;
 
@@ -277,6 +280,120 @@ pub def main() uses io, time, shield:
 
 const OWN_SHIELD_TIMEOUT_OUT: &str = "ShieldTimeout()\nmine\n";
 
+/// #4145: a `Reject` send fails with std.actor's `Full` beside a module's own `Full`, which no
+/// signature of the module names.
+const OWN_FULL: &str = "class Full:
+    why: str
+
+class Log:
+    n: int
+
+def add(var self: Log, v: int):
+    self.n += v
+
+def total(var self: Log) -> int:
+    return self.n
+
+def main() uses io, nondet:
+    a: Actor[Log, Reject] = actor.spawn(Log(n=0), capacity=1)
+    actor.send(a).add(1) else e -> print(f\"{e}\")
+    actor.send(a).add(2) else e -> print(f\"{e}\")
+    print(a.total() else -1)
+    print(Full(why=\"mine\").why)
+";
+
+const OWN_FULL_OUT: &str = "Undelivered(reason=Full(), args=(2,))\n1\nmine\n";
+
+/// #4145: std.chan's `Full[T]` and std.actor's `Full` in one module, each its own type, with
+/// and without a module's own `Full`, which names chan's through its module.
+const BOTH_FULL: &str = "class Log:
+    n: int
+
+def add(var self: Log, v: int):
+    self.n += v
+
+def total(var self: Log) -> int:
+    return self.n
+
+def push(var tx: Sender[int], v: int) -> str fail Full[int] | Cancelled uses nondet:
+    tx.try_send(v)?
+    return \"sent\"
+
+def main() uses io, nondet:
+    a: Actor[Log, Reject] = actor.spawn(Log(n=0), capacity=1)
+    actor.send(a).add(1) else e -> print(f\"{e}\")
+    actor.send(a).add(2) else e -> print(f\"{e}\")
+    print(a.total() else -1)
+    tx, rx = Channel[int](1)
+    print(push(&tx, 1) else e -> f\"{e}\")
+    print(push(&tx, 2) else e -> f\"{e}\")
+";
+
+const BOTH_FULL_OUT: &str = "Undelivered(reason=Full(), args=(2,))\n1\nsent\nFull(value=2)\n";
+
+/// #4145: a handler call fails with std's `Stopped`, whose `StopReason` std declares too,
+/// beside a module's own `Stopped` that no `error.Stopped` names.
+const OWN_STOPPED_UNNAMED: &str = "class Stopped:
+    why: str
+
+class C:
+    n: int
+
+def inc(var self: C, by: int) -> int fail str:
+    if by < 0:
+        fail \"negative\"
+    self.n += by
+    return self.n
+
+def get(var self: C) -> int:
+    return self.n
+
+def add(var self: C, by: int):
+    self.n += by
+
+def main() uses io:
+    c = actor.spawn(C(n=0))
+    print(c.inc(1) else e -> -1)
+    print(c.inc(-1) else e -> -1)
+    print(c.get() else e -> -2)
+    actor.send(c).add(5) else e -> print(\"undelivered\")
+    print(Stopped(why=\"mine\").why)
+";
+
+const OWN_STOPPED_UNNAMED_OUT: &str = "1\n-1\n-2\nundelivered\nmine\n";
+
+/// #4145: a call through `Remote` fails with std.cluster's transport failures beside a module's
+/// own of those names.
+const OWN_TRANSPORT: &str = "class Unreachable:
+    why: str
+
+class Rejected:
+    why: str
+
+class SchemaMismatch:
+    why: str
+
+class Counter:
+    n: int
+
+def bump(var self: Counter, by: int) -> int:
+    self.n += by
+    return self.n
+
+@remote
+def make(start: int) -> Counter:
+    return Counter(n=start)
+
+pub def main() -> None uses io, cluster:
+    with cluster = sim(2, 7):
+        ns = cluster.nodes()
+        a = cluster.spawn(ChildSpec(make, (10,)), placement=On(ns[1]))
+        io.print(f\"{a.bump(5) else e -> -1}\")
+    io.print(Unreachable(why=\"u\").why + Rejected(why=\"r\").why + SchemaMismatch(why=\"s\").why)
+";
+
+const OWN_TRANSPORT_OUT: &str = "15\nurs\n";
+
 fn run(name: &str, flags: &[&str], src: &str) -> Output {
     let dir = std::env::temp_dir().join(format!("yan-std-shadow-{name}-{}", flags.join("")));
     std::fs::create_dir_all(&dir).unwrap();
@@ -288,6 +405,12 @@ fn run(name: &str, flags: &[&str], src: &str) -> Output {
         .arg(&file)
         .output()
         .unwrap()
+}
+
+/// [`BOTH_FULL`] with a module's own `Full`, so the channel's is written `chan.Full`.
+fn both_full_own() -> String {
+    let src = BOTH_FULL.replace("fail Full[int]", "fail chan.Full[int]");
+    format!("class Full:\n    why: str\n\n{src}    print(Full(why=\"mine\").why)\n")
 }
 
 fn text(b: &[u8]) -> String {
@@ -307,6 +430,19 @@ fn a_module_shadowing_chrs_error_types_runs_alike_on_every_engine() {
         ("stopped", OWN_STOPPED, OWN_STOPPED_OUT),
         ("cancelled-par", OWN_CANCELLED_PAR, OWN_CANCELLED_PAR_OUT),
         ("shield-timeout", OWN_SHIELD_TIMEOUT, OWN_SHIELD_TIMEOUT_OUT),
+        ("full", OWN_FULL, OWN_FULL_OUT),
+        ("both-full", BOTH_FULL, BOTH_FULL_OUT),
+        (
+            "both-full-own",
+            both_full_own().as_str(),
+            &*format!("{BOTH_FULL_OUT}mine\n"),
+        ),
+        (
+            "stopped-unnamed",
+            OWN_STOPPED_UNNAMED,
+            OWN_STOPPED_UNNAMED_OUT,
+        ),
+        ("transport", OWN_TRANSPORT, OWN_TRANSPORT_OUT),
     ] {
         for flags in [
             &["--backend", "interp"][..],

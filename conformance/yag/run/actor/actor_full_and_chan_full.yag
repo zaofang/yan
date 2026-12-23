@@ -1,0 +1,36 @@
+# spec: 9.5, 9.6, 17.2, 17.3
+# rows: R976, R342, R1498, R1274
+# note: std.actor's `Full` and std.chan's `Full[T]` are two types in one module, beside its own `class Full`, which `chan.Full[int]` steps past; a `Reject` send fails the one and `try_send` the other (#4145)
+# stdout:
+# Undelivered(reason=Full(), args=(2,))
+# 1
+# sent
+# Full(value=2)
+# mine
+
+class Full:
+    why: str
+
+class Log:
+    n: int
+
+def add(var self: Log, v: int):
+    self.n += v
+
+def total(var self: Log) -> int:
+    return self.n
+
+def push(var tx: Sender[int], v: int) -> str fail chan.Full[int] | Cancelled uses nondet:
+    tx.try_send(v)?
+    return "sent"
+
+def main() uses io, nondet:
+    a: Actor[Log, Reject] = actor.spawn(Log(n=0), capacity=1)
+    actor.send(a).add(1) else e -> print(f"{e}")
+    actor.send(a).add(2) else e -> print(f"{e}")
+    print(a.total() else -1)
+    tx, rx = Channel[int](1)
+    print(push(&tx, 1) else e -> f"{e}")
+    print(push(&tx, 2) else e -> f"{e}")
+    print(Full(why="mine").why)
+    _ = rx
