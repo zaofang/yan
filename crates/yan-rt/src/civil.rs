@@ -190,6 +190,16 @@ fn in_zone(dt: DateTime, z: i64, how: i64) -> Done {
     )
 }
 
+/// A `PlainDate`, `PlainTime` or `PlainDateTime` (`kind` 0, 1 or 2) in the words `w` as the
+/// interpreter's key encoding takes one: Jiff's ISO 8601 text of the value (R884, #4174).
+pub(crate) fn key_iso(kind: u8, w: &[i64]) -> String {
+    match kind {
+        0 => date_of(w[0]).to_string(),
+        1 => time_of(w[0]).to_string(),
+        _ => dt_of(w).to_string(),
+    }
+}
+
 fn show_date(d: Date) -> String {
     format!("{}-{:02}-{:02}", year(d.year().into()), d.month(), d.day())
 }

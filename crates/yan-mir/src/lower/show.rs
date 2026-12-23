@@ -118,9 +118,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 Self::showable_each(vs.iter().flat_map(|(_, fs)| fs).map(|(_, s)| s), seen)
             }
             Shape::Map(k, e) => Self::showable_each([&**k, &**e], seen),
-            Shape::Heap(e) => {
-                Self::key_schema(e, &mut String::new()).is_ok() && Self::showable_in(e, seen)
-            }
+            Shape::Heap(e) => Self::keyable(e) && Self::showable_in(e, seen),
             Shape::View(e) | Shape::Deque(e) | Shape::List(e) => Self::showable_in(e, seen),
         }
     }
@@ -321,7 +319,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             Shape::Map(k, e) => self.show_map(v[0].clone(), k, e)?,
             Shape::Heap(e) => {
                 let mut schema = String::new();
-                Self::key_schema(e, &mut schema)?;
+                self.key_schema(e, &mut schema)?;
                 let schema = self.lit(&schema);
                 let l = self.rt(RtFn::ListCopy, Ty::Ptr, v.to_vec());
                 self.emit(Inst::Rt {
@@ -623,7 +621,25 @@ impl<'a, 'm> Fn<'a, 'm> {
     }
 
     /// How `yan_rt::map` encodes a key of shape `s`.
-    pub(super) fn key_schema(s: &Shape, out: &mut String) -> R<()> {
+    pub(super) fn key_schema(&self, s: &Shape, out: &mut String) -> R<()> {
+        Self::schema_of(s, out, &|name| self.types.lays_out_own(name))
+    }
+
+    /// Whether native code can key a dict by shape `s`: whether it has a `yan_rt::map` schema.
+    pub(super) fn keyable(s: &Shape) -> bool {
+        // Whether a record is the program's own changes its schema, never whether it has one.
+        Self::schema_of(s, &mut String::new(), &|_| true).is_ok()
+    }
+
+    /// [`Fn::key_schema`], where `own` says whether the program has its own type of a name,
+    /// which a record of that name then is in place of the std type of that name (R1417).
+    fn schema_of(s: &Shape, out: &mut String, own: &dyn std::ops::Fn(&str) -> bool) -> R<()> {
+        // A value the interpreter holds as one, which native code holds in two or more words,
+        // orders and encodes as that one value (#4172, #4174).
+        if let Some(letter) = Self::std_key(s, own) {
+            out.push_str(letter);
+            return Ok(());
+        }
         match s {
             Shape::Scalar(Ty::Int(t)) => {
                 out.push(if t.signed { 'i' } else { 'u' });
@@ -638,13 +654,10 @@ impl<'a, 'm> Fn<'a, 'm> {
             Shape::Path => out.push('p'),
             Shape::WinPath => out.push('w'),
             Shape::Char => out.push('c'),
-            // A `uint128`'s two words order as one unsigned value, so its `hi` word is unsigned
-            // here, not the signed word of `time::wide` (#4172).
-            s if *s == super::time::wide("u128") => out.push_str("{u128|u64u64}"),
             Shape::Tuple(ss) => {
                 out.push('(');
                 for s in ss {
-                    Self::key_schema(s, out)?;
+                    Self::schema_of(s, out, own)?;
                 }
                 out.push(')');
             }
@@ -653,7 +666,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 out.push_str(name);
                 out.push('|');
                 for (_, s) in fs {
-                    Self::key_schema(s, out)?;
+                    Self::schema_of(s, out, own)?;
                 }
                 out.push('}');
             }
@@ -663,7 +676,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     out.push_str(n);
                     out.push('|');
                     for (_, s) in fs {
-                        Self::key_schema(s, out)?;
+                        Self::schema_of(s, out, own)?;
                     }
                     out.push(';');
                 }
@@ -672,6 +685,36 @@ impl<'a, 'm> Fn<'a, 'm> {
             _ => return unsupported("a dict key of this type"),
         }
         Ok(())
+    }
+
+    /// The `yan_rt::map` schema of a std key type of shape `s` whose words native code splits
+    /// one value across, the value the interpreter encodes: an `int128` or `uint128` as one
+    /// integer, a `Duration`, `Instant` or `MonoInstant` as its nanoseconds, the civil types
+    /// as theirs (R884, #4174). `None` for any other shape, and for a record of the program's
+    /// own type of a std name (`own`), which keeps its own layout and words (R1417).
+    fn std_key(s: &Shape, own: &dyn std::ops::Fn(&str) -> bool) -> Option<&'static str> {
+        let Shape::Rec(name, _) = s else {
+            return None;
+        };
+        if own(name) {
+            return None;
+        }
+        let letter = match name.as_str() {
+            "i128" => "i128",
+            "u128" => "u128",
+            "Duration" | "Instant" | "MonoInstant" => "t",
+            "PlainDate" => "D",
+            "PlainTime" => "T",
+            "PlainDateTime" => "X",
+            "Period" => "P",
+            "TimeZone" => "Z",
+            _ => return None,
+        };
+        let std = match name.as_str() {
+            "i128" | "u128" | "Duration" | "Instant" => super::time::wide(name),
+            _ => super::civil::std_type(name)?,
+        };
+        (*s == std).then_some(letter)
     }
 
     /// `key`'s slots in a fresh block, freed with `EnvFree`.

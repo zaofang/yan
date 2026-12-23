@@ -34,7 +34,7 @@ impl Fn<'_, '_> {
         if let Shape::Scalar(t @ (Ty::Int(_) | Ty::Bool)) = s {
             return Ok(self.scalar_op(ScalarOp::Eq, *t, vec![a[0].clone(), b[0].clone()]));
         }
-        if Self::key_schema(s, &mut String::new()).is_ok() {
+        if Self::keyable(s) {
             return self.key_eq(s, a.to_vec(), b.to_vec(), "std.cmp.eq");
         }
         if let Some(r) = self.walk_pair(knot::Walk::Eq, s, a, b) {
@@ -156,7 +156,7 @@ impl Fn<'_, '_> {
             return Ok(Operand::Local(o));
         }
         let mut schema = String::new();
-        if Self::key_schema(s, &mut schema).is_ok() {
+        if self.key_schema(s, &mut schema).is_ok() {
             let schema = self.lit(&schema);
             let (x, y) = (self.key_buf(a.to_vec()), self.key_buf(b.to_vec()));
             let o = self.rt(RtFn::KeyCmp, I64, vec![schema, x.clone(), y.clone()]);

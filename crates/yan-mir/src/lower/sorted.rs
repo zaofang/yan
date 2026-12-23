@@ -317,7 +317,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     // key's hash over the slots a dict key's schema encodes (R884); the term is
                     // not reached.
                     let mut schema = String::new();
-                    Self::key_schema(&k, &mut schema)?;
+                    self.key_schema(&k, &mut schema)?;
                     let schema = self.lit(&schema);
                     let buf = self.key_buf(x.clone());
                     let [ty, shown, code] = self.missing_key_operands(&x, &k, &ty)?;

@@ -126,6 +126,23 @@ heap([1, 340282366920938463463374607431768211455])
 [0, 18446744073709551616, 170141183460469231731687303715884105728, 340282366920938463463374607431768211455]
 ";
 
+/// A heap of `bigint`s pops in value order, as the heap itself orders them, not a sorted copy
+/// as its display shows.
+const HEAP_POPS: &str = "pub def main() uses io:
+    h: heap[bigint] = heap()
+    h.push(bigint(2) ** 70)
+    h.push(bigint(0))
+    h.push(bigint(9))
+    h.push(bigint(-2) ** 65)
+    a = h.pop()
+    b = h.pop()
+    c = h.pop()
+    d = h.pop()
+    io.print(f\"{a} {b} {c} {d} {len(h)}\")
+";
+
+const HEAP_POPS_OUT: &str = "-36893488147419103232 0 9 1180591620717411303424 0\n";
+
 /// A missing key of a dict (`false`) or a sorted dict.
 fn missing(sorted: bool) -> String {
     let (ty, new) = if sorted {
@@ -179,6 +196,7 @@ fn bigint_keys_agree_on_every_engine() {
         ("ordered", ORDERED, ORDERED_OUT),
         ("uint128", UINT128, UINT128_OUT),
         ("sum-then-bigint", SUM_THEN_BIGINT, SUM_THEN_BIGINT_OUT),
+        ("heap-pops", HEAP_POPS, HEAP_POPS_OUT),
     ] {
         for flags in ENGINES {
             let out = run(name, flags, src);

@@ -19,8 +19,16 @@ impl Enc {
         self.0.extend([1, u8::from(b)]);
     }
 
+    /// An integer of any type whose values all fit an `i128`: every fixed width but `uint128`.
     pub fn int(&mut self, n: i128) {
         self.0.push(2);
+        self.0.extend(n.to_le_bytes());
+    }
+
+    /// A `uint128`, whose values from `2**127` on no `i128` holds: its own tag, then the value
+    /// as [`Enc::int`] lays one out (#4174).
+    pub fn uint(&mut self, n: u128) {
+        self.0.push(17);
         self.0.extend(n.to_le_bytes());
     }
 
@@ -88,9 +96,9 @@ impl Enc {
         self.tagged(12 + kind, iso);
     }
 
-    /// A calendar period by its ISO 8601 text.
-    pub fn period(&mut self, iso: &str) {
-        self.tagged(15, iso);
+    /// A calendar period by its years, months, weeks and days, as the text `{y}Y{m}M{w}W{d}D`.
+    pub fn period(&mut self, [y, m, w, d]: [i64; 4]) {
+        self.tagged(15, &format!("{y}Y{m}M{w}W{d}D"));
     }
 
     /// A time zone by its identifier.
@@ -141,6 +149,23 @@ mod tests {
         a.int(1);
         b.nanos(1);
         assert_ne!(a.hash(), b.hash());
+    }
+
+    /// A `uint128` encodes its whole range by value, apart from an `int` of the same value.
+    #[test]
+    fn uint128_encodes_by_value() {
+        let enc = |n: u128| {
+            let mut e = Enc::new();
+            e.uint(n);
+            e
+        };
+        let mut want = vec![17];
+        want.extend(u128::MAX.to_le_bytes());
+        assert_eq!(enc(u128::MAX).as_bytes(), want);
+        assert_ne!(enc(1 << 127).hash(), enc(0).hash());
+        let mut int = Enc::new();
+        int.int(7);
+        assert_ne!(enc(7).hash(), int.hash());
     }
 
     #[test]
