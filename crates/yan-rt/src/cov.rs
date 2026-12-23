@@ -120,6 +120,7 @@ pub mod class {
     pub const BOOL: u32 = 1;
     pub const INT: u32 = 2;
     pub const FLOAT: u32 = 4;
+    pub const STR: u32 = 6;
     pub const BYTES: u32 = 8;
     pub const LIST: u32 = 11;
     pub const DICT: u32 = 12;
@@ -144,6 +145,13 @@ pub mod class {
 
     pub fn uint(x: u128) -> u32 {
         u32::from(x > 0) << 8 | (128 - x.leading_zeros()).div_ceil(8)
+    }
+
+    /// Text: its length in characters, bucketed, and whether it is all ASCII, the two things
+    /// the paths of text code split on. The interpreter's `str` value and the machine's `Str`
+    /// block class by this one function, so a case's string features agree.
+    pub fn text(s: &str) -> u32 {
+        size(s.chars().count()) | u32::from(s.is_ascii()) << 8
     }
 
     /// Zero, subnormal, normal, infinite or NaN, with the sign.

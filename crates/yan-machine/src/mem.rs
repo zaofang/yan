@@ -14,6 +14,9 @@ pub struct Alloc {
     pub bytes: Vec<Byte>,
     pub live: bool,
     pub immutable: bool,
+    /// The block of a `Str` value, its bytes the text: what the machine's coverage classes as
+    /// text, as the interpreter classes a `str` (R303).
+    pub text: bool,
     /// The function that was running when the allocation was made.
     pub site: u32,
 }
@@ -50,6 +53,7 @@ impl Memory {
             bytes: vec![Byte::Uninit; size],
             live: true,
             immutable: false,
+            text: false,
             site: self.site,
         });
         base
@@ -90,6 +94,19 @@ impl Memory {
         if let Some(i) = self.find(addr) {
             self.allocs[i].immutable = true;
         }
+    }
+
+    /// Marks the allocation at `addr` as a `Str` block.
+    pub fn mark_text(&mut self, addr: u64) {
+        if let Some(i) = self.find(addr) {
+            self.allocs[i].text = true;
+        }
+    }
+
+    /// Whether `addr` is the start of a live `Str` block, the address a `Str` value is.
+    pub fn is_text(&self, addr: u64) -> bool {
+        self.find_live(addr)
+            .is_some_and(|i| self.allocs[i].text && self.allocs[i].base == addr)
     }
 
     pub fn is_immutable(&self, addr: u64) -> bool {
@@ -181,6 +198,18 @@ mod tests {
         m.free(a);
         assert_eq!(m.live(|_| false), vec![(3, 0)]);
         assert!(m.live(|x| x == b).is_empty());
+    }
+
+    /// A `Str` block is known as one at its start while it is live (R303).
+    #[test]
+    fn a_str_block_is_text_at_its_start_while_live() {
+        let mut m = Memory::new();
+        let (a, b) = (m.alloc(3), m.alloc(3));
+        m.mark_text(a);
+        assert!(m.is_text(a));
+        assert!(!m.is_text(a + 1) && !m.is_text(b));
+        m.free(a);
+        assert!(!m.is_text(a));
     }
 
     /// A freed allocation serves no access, an empty one included (#2530).

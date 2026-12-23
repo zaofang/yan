@@ -199,8 +199,13 @@ fn write_found(
     Ok(file)
 }
 
-/// What fuzzing came to: a record per test that ran, each test's statistics, and an E017 for
-/// each test the checked interpreter could not run under `--ub`.
+/// The allocations a test's reported case left live under `--ub` (6.9), as
+/// [`crate::ubtest::Ran::leaks`] has them.
+type Leaks = Vec<(usize, String)>;
+
+/// What fuzzing came to: a record per test that ran, each test's statistics, and under `--ub` an
+/// E017 for each test the checked interpreter could not run and a W862 for each allocation the
+/// reported case of a test left live (R1380).
 pub(crate) type Outcome = (Vec<Record>, Vec<Fuzzed>, Vec<yan_diag::Diagnostic>);
 
 /// Fuzz `targets` in turns of `SLICE` cases until each has failed or run its budget, or `--for`
@@ -220,12 +225,13 @@ pub(crate) fn run(
         DEFAULT_CASES
     };
     let mut seed_bytes = crate::test::SEED_BYTES;
-    let mut states: Vec<(Fuzz, Option<Prop>, Vec<u8>)> = targets
+    let mut states: Vec<(Fuzz, Option<Prop>, Vec<u8>, Leaks)> = targets
         .iter()
         .map(|t| {
             Ok((
                 Fuzz::new(seed_of(&t.hash), seeds(root, &t.hash, &mut seed_bytes)?),
                 None,
+                Vec::new(),
                 Vec::new(),
             ))
         })
@@ -233,7 +239,7 @@ pub(crate) fn run(
     let over = || until.is_some_and(|t| Instant::now() >= t);
     loop {
         let mut turned = false;
-        for (t, (fuzz, found, out)) in targets.iter().zip(&mut states) {
+        for (t, (fuzz, found, out, leaks)) in targets.iter().zip(&mut states) {
             if found.is_some() || fuzz.execs() >= budget || (fuzz.execs() > 0 && over()) {
                 continue;
             }
@@ -255,7 +261,11 @@ pub(crate) fn run(
                     out,
                     limits,
                 )
-                .map_err(|e| format!("{}: {e}", t.id))?,
+                .map_err(|e| format!("{}: {e}", t.id))?
+                .map(|(p, l)| {
+                    *leaks = l;
+                    p
+                }),
             };
             save_corpus(root, &t.hash, fuzz.take_added())?;
         }
@@ -266,8 +276,14 @@ pub(crate) fn run(
     let mut records = Vec::new();
     let mut fuzzed = Vec::new();
     let mut diags = Vec::new();
-    for (t, (fuzz, found, out)) in targets.into_iter().zip(states) {
+    for (t, (fuzz, found, out, mut leaks)) in targets.into_iter().zip(states) {
         let output = String::from_utf8_lossy(&out).into_owned();
+        // Under `--ub` a test that found no failure reports its simplest case, as a plain
+        // `--ub` run of it does, and the leaks of that case are its W862s (R1380).
+        if let (None, Some(u)) = (&found, &t.ub) {
+            leaks = crate::ubtest::passing_leaks(&u.prepared, &t.written, &t.fname, u.seed, limits)
+                .map_err(|e| format!("{}: {e}", t.id))?;
+        }
         let (verdict, counterexample, file) = match found {
             None => (Verdict::Pass, None, None),
             Some(Prop {
@@ -315,6 +331,13 @@ pub(crate) fn run(
             edges: fuzz.edges(),
             found: file.map(|f| f.strip_prefix(root).map(Path::to_path_buf).unwrap_or(f)),
         });
+        if let Some(u) = &t.ub {
+            diags.extend(crate::ubtest::leak_warnings(
+                &leaks,
+                (&t.shown, u.at),
+                (&t.fname, &t.id),
+            ));
+        }
         let repro = t.ub.as_ref().map(|u| u.repro(&t.id));
         records.push(Record {
             id: t.id,
