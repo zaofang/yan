@@ -326,6 +326,14 @@ fn tie(stack: &mut Stack, built: R<Shape>) -> R<Shape> {
 impl Types<'_> {
     /// The module declares a record or sum by the bare name `name`, which hides the built-in
     /// type of that name (17.2); a qualified `record other.Ref` does not.
+    /// Whether a bare `name` with no arguments is laid out as the program's own record or sum of
+    /// that name, which [`Types::shape_node`] builds before any std type of the name (R1417,
+    /// 17.2): a std shape matched by its name is the std type only when this is false.
+    pub(super) fn lays_out_own(&self, name: &str) -> bool {
+        self.recs.get(name).is_some_and(|r| r.tparams.is_empty())
+            || self.sums.get(name).is_some_and(|s| s.tparams.is_empty())
+    }
+
     pub(super) fn declares(&self, name: &str) -> bool {
         self.recs.get(name).is_some_and(|r| r.path.len() == 1)
             || self.sums.get(name).is_some_and(|s| s.path.len() == 1)

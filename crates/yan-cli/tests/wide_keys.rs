@@ -75,6 +75,41 @@ const KEYED_OUT: &str = "4 5 3 False
 {America/New_York: 3, UTC: 2}
 ";
 
+/// A module's own `TimeZone` and `PlainTime`, records with std names and their own layouts
+/// (R1417), key a dict by their fields as any record does: an `id` of 0 is no zone and an `ns`
+/// past one day no time of day (#4182 review). Nothing here shows one: native code still shows
+/// a record of a std name as the std type (#4181).
+const OWN_STD_NAMES: &str = "@derive(Eq, Hash)
+class TimeZone:
+    id: int
+
+@derive(Eq, Hash)
+class PlainTime:
+    ns: int
+
+pub def main() uses io:
+    z: dict[TimeZone, int] = {}
+    z[TimeZone(id=0)] = 1
+    z[TimeZone(id=7)] = 2
+    z[TimeZone(id=0)] = 3
+    io.print(f\"{len(z)} {z[TimeZone(id=0)]} {TimeZone(id=7) in z} {TimeZone(id=9) in z}\")
+    t: dict[PlainTime, int] = {}
+    t[PlainTime(ns=-1)] = 1
+    t[PlainTime(ns=100000000000000)] = 2
+    t[PlainTime(ns=-1)] = 3
+    io.print(f\"{len(t)} {t[PlainTime(ns=-1)]} {PlainTime(ns=5) in t}\")
+    s: sorted_dict[PlainTime, int] = sorted_dict()
+    s[PlainTime(ns=100000000000000)] = 1
+    s[PlainTime(ns=-1)] = 2
+    io.print(f\"{len(s)} {s[PlainTime(ns=-1)]} {s[PlainTime(ns=100000000000000)]}\")
+    io.print(f\"{t[PlainTime(ns=86400000000000)]}\")
+";
+
+const OWN_STD_NAMES_OUT: &str = "2 3 True False
+2 3 False
+2 2 1
+";
+
 /// A missing key of type `ty` made by `key`, in a dict or a sorted dict (`sorted`).
 fn missing(ty: &str, key: &str, sorted: bool) -> String {
     let (coll, new) = if sorted {
@@ -111,8 +146,8 @@ fn run(name: &str, flags: &[&str], src: &str) -> Output {
         .chars()
         .filter(char::is_ascii_alphanumeric)
         .collect();
-    let dir = std::env::temp_dir().join(format!("yan-wide-keys-{name}-{tag}"));
-    std::fs::create_dir_all(&dir).unwrap();
+    // Per process, so concurrent test runs never share a file.
+    let dir = common::TempDir::new(&format!("yan-wide-keys-{name}-{tag}"));
     let file = dir.join("m.yag");
     std::fs::write(&file, src).unwrap();
     Command::new(common::yan())
@@ -137,6 +172,20 @@ fn wide_time_and_civil_keys_agree_on_every_engine() {
         if flags.contains(&"--report-live") {
             assert!(err.contains("live: 0"), "{err}");
         }
+    }
+}
+
+#[test]
+fn a_module_s_own_std_named_records_key_by_their_fields_on_every_engine() {
+    for flags in ENGINES {
+        let out = run("own-std-names", flags, OWN_STD_NAMES);
+        let err = text(&out.stderr);
+        assert_eq!(out.status.code(), Some(101), "{flags:?}: {err}");
+        assert_eq!(text(&out.stdout), OWN_STD_NAMES_OUT, "{flags:?}: {err}");
+        assert!(
+            err.contains("panic(bounds): key PlainTime is not in the dict"),
+            "{flags:?}: {err}"
+        );
     }
 }
 

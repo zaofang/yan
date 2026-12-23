@@ -1723,6 +1723,20 @@ mod tests {
                 "(Duration.seconds(2), PlainDate(1999, 12, 31))",
                 "Tuple(Duration, PlainDate)",
             ),
+            // A module's own records of std names keep their own layout and encode by their
+            // fields (R1417, #4182 review): an `id` of 0 is no zone, an `ns` past a day no time.
+            (
+                "@derive(Eq, Hash)\nclass TimeZone:\n    id: int\n\n",
+                "d = {TimeZone(id=0): 1}",
+                "TimeZone(id=7)",
+                "TimeZone",
+            ),
+            (
+                "@derive(Eq, Hash)\nclass PlainTime:\n    ns: int\n\n",
+                "d = {PlainTime(ns=-1): 1}",
+                "PlainTime(ns=100000000000000)",
+                "PlainTime",
+            ),
             // A std record of them: its instant, wall-clock reading and zone.
             (
                 "def z(h: int) -> ZonedDateTime:\n    return PlainDateTime(PlainDate(2024, 2, 29), \

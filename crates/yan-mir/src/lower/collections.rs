@@ -198,7 +198,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let x = self.atom(x, &e)?;
                 let xb = self.key_buf(x);
                 let mut schema = String::new();
-                Self::key_schema(&e, &mut schema)?;
+                self.key_schema(&e, &mut schema)?;
                 let schema = self.lit(&schema);
                 let r = self.rt(RtFn::DqContains, I64, vec![l, schema, xb.clone()]);
                 self.free(RtFn::EnvFree, xb);
@@ -529,7 +529,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             };
             let e = self.shape(t)?;
             let mut schema = String::new();
-            Self::key_schema(&e, &mut schema)?;
+            self.key_schema(&e, &mut schema)?;
             let l = match args.as_slice() {
                 [] => self.rt(
                     RtFn::ListNew,
@@ -560,7 +560,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         };
         let l = v.remove(0);
         let mut schema = String::new();
-        Self::key_schema(&e, &mut schema)?;
+        self.key_schema(&e, &mut schema)?;
         let w = e.width() as i128;
         match (id, &args[1..]) {
             (id::STD_COLLECTIONS_HEAP_LEN, []) => {
@@ -640,7 +640,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             return unsupported("`set` of a non-list");
         };
         let mut schema = String::new();
-        Self::key_schema(e, &mut schema)?;
+        self.key_schema(e, &mut schema)?;
         let schema = self.lit(&schema);
         let m = self.rt(
             RtFn::MapNew,
@@ -720,7 +720,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         };
         let kw = k.width();
         let mut schema = String::new();
-        Self::key_schema(k, &mut schema)?;
+        self.key_schema(k, &mut schema)?;
         let schema = self.lit(&schema);
         let m = self.rt(
             RtFn::MapNew,
@@ -773,7 +773,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             };
             let (k, e) = (self.shape(k)?, self.shape(e)?);
             let mut schema = String::new();
-            Self::key_schema(&k, &mut schema)?;
+            self.key_schema(&k, &mut schema)?;
             let schema = self.lit(&schema);
             let r = self.rt(
                 RtFn::MapNew,
