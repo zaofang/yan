@@ -17085,6 +17085,24 @@
    "panic": "bounds: key 'zz' is not in the dict"
   },
   {
+   "path": "yag/run/std/dict_wide_and_civil_keys.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8.3",
+    "17.3"
+   ],
+   "rows": [
+    "R884",
+    "R1495"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "4 5 3 False\n[0, 170141183460469231731687303715884105728, 340282366920938463463374607431768211455]\n2 {-PT1M30S: 2, PT0.001S: 3}\n{2024-02-29: 'leap', 1969-12-31: 'before'} {(2024-02-29T09:05:00.5, P1D): 2}\n{America/New_York: 3, UTC: 2}\n3\n",
+   "exit": 101,
+   "panic": "bounds: key 340282366920938463463374607431768211455 is not in the dict"
+  },
+  {
    "path": "yag/run/std/encoding_base64.yag",
    "kind": "run",
    "milestone": "M1",
