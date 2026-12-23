@@ -187,7 +187,11 @@ impl Lower<'_, '_, '_> {
                 Some(Given::Recv(e)) => (e, p.conv == Conv::Inout, e.span),
                 None => match &p.default {
                     Some(d) => {
-                        let (a, t) = self.atom(&d.clone(), Some(&p.ty))?;
+                        let (a, t) = if std {
+                            self.std_written(&d.clone(), &p.ty)?
+                        } else {
+                            self.atom(&d.clone(), Some(&p.ty))?
+                        };
                         self.expect(&t, &p.ty, at);
                         // A default typed at its parameter's own type (`key=None`) says nothing
                         // about the parameters it mentions.

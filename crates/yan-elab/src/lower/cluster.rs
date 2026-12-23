@@ -46,7 +46,7 @@ impl Lower<'_, '_, '_> {
         let rest = self.encode_start_args(rest)?;
         if let Some(n) = node {
             let (cl, _) = self.atom(c, None)?;
-            let want = Ty::Data("Node".into());
+            let want = self.g.std_ty("Node");
             let (n, t) = self.atom(n, Some(&want))?;
             self.expect(&t, &want, at);
             let place = call(
@@ -191,12 +191,12 @@ impl Lower<'_, '_, '_> {
             "std.cluster.monitor",
             ts.iter()
                 .map(|t| t.targ())
-                .chain([Ty::Data("Stopped".into()).targ()])
+                .chain([self.g.std_ty("Stopped").targ()])
                 .collect(),
             vec![Arg::Cap("cluster".into(), at), let_arg(x)],
             at,
         );
-        let down = Ty::Coll("Receiver", vec![Ty::Data("Stopped".into())]);
+        let down = Ty::Coll("Receiver", vec![self.g.std_ty("Stopped")]);
         Ok((Rhs::Call(c), down, None))
     }
 }

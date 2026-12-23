@@ -1350,7 +1350,7 @@ impl<'a> Fold<'a> {
                 }
                 ([n], []) if n == "None" => Ok(e(ExprKind::Lit(Lit::None))),
                 _ => {
-                    let f = path_expr(path);
+                    let f = path_expr(&yan_core::std_copy::variant_written(path));
                     let args = fields
                         .iter()
                         .enumerate()

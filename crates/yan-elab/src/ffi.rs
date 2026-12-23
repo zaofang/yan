@@ -199,7 +199,7 @@ pub(crate) fn collect(g: &mut Globals, x: &j::Extern, at: Span, cx: &mut Cx) -> 
             }
             None => Ty::Unit,
         };
-        let fail = slot_check(attrs, &ret, name, cx).then(|| Ty::Data("SysError".into()));
+        let fail = slot_check(attrs, &ret, name, cx).then(|| g.std_ty("SysError"));
         for d in attrs.iter().filter(|d| d.path == ["thread_affine"]) {
             cx.err("E921", d.span, name, yan_diag::message("E921", &[]));
         }

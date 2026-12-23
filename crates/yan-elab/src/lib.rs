@@ -241,12 +241,30 @@ impl Globals {
         }
     }
 
+    /// The key of the `From` conversion from `from` to `to` in [`Self::froms`]: both types as
+    /// they display, so a std copy is keyed by its module path (`encoding.EncodingError`,
+    /// #4125) wherever the conversion is declared or looked up.
+    pub(crate) fn from_key(from: &Ty, to: &Ty) -> (String, String) {
+        (from.to_string(), to.to_string())
+    }
+
     /// Register variant `v` of `sum`; a bare name of another sum becomes shared.
     pub(crate) fn declare_variant(&mut self, v: &str, sum: &str) {
         if self.variant_of.get(v).is_some_and(|o| o != sum) {
             self.shared_variants.insert(v.to_owned());
         }
         self.variant_of.insert(v.to_owned(), sum.to_owned());
+    }
+
+    /// The Core path of variant `v` of sum `sum`: the bare name where it names that variant in
+    /// the module, else `[sum, v]` (R799), as for a variant two sums share, or one of a std
+    /// copy whose name the module's own sum takes (R1498, #4125).
+    pub(crate) fn variant_path(&self, v: &str, sum: &str) -> Vec<String> {
+        if self.variant_of.get(v).is_some_and(|s| s == sum) && !self.shared_variants.contains(v) {
+            vec![v.to_owned()]
+        } else {
+            vec![sum.to_owned(), v.to_owned()]
+        }
     }
 
     /// The sum `t` when `t.v` names its variant `v` (R799).
@@ -369,7 +387,8 @@ pub(crate) struct Globals {
     pub fns: HashMap<String, Sig>,
     /// The entries of `fns` that are std functions rather than the module's own.
     pub std_fns: HashSet<String>,
-    /// `@derive(From)` conversions (R432): (from type, sum) to the generated function.
+    /// `From` conversions, derived (R432) or implemented: (from type, to type), each as
+    /// [`Globals::from_key`] spells it, to the conversion function.
     pub froms: HashMap<(String, String), String>,
     /// Functions with a stage-0 (`Nat`) parameter, and its name: lowered per instance (10.4).
     pub templates: HashMap<String, (j::FuncDef, String)>,
@@ -692,7 +711,7 @@ impl Globals {
     /// Whether `f` gives a `Type` or `Decl`s, so it runs only at stage 0 (10.4, RFC 0104).
     pub(crate) fn stage0_fn(&self, f: &str) -> bool {
         self.fns.get(f).is_some_and(|s| {
-            s.ret == Ty::Type || s.ret == Ty::List(Box::new(Ty::Data("Decl".into())))
+            s.ret == Ty::Type || matches!(&s.ret, Ty::List(d) if self.is_std(d, "Decl"))
         })
     }
 
@@ -2073,7 +2092,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
             let name = from_fn_name(it, i, cx);
             let s = sig(g, f, cx)?;
             g.fns.insert(name.clone(), s);
-            g.froms.insert((a.to_string(), for_ty.to_string()), name);
+            g.froms.insert(Globals::from_key(&a, &for_ty), name);
             method_attrs::declare_from(g, &a, &for_ty, &i.fns[0].0);
             continue;
         }
@@ -2574,7 +2593,7 @@ fn derive_froms(g: &mut Globals, m: &j::Module) -> Vec<y::Item> {
                 }),
                 span: at,
             });
-            made.push(((d.clone(), t.name.clone()), name));
+            made.push((Globals::from_key(&Ty::Data(d.clone()), &sum), name));
         }
         g.froms.extend(made);
     }

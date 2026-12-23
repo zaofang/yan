@@ -972,7 +972,9 @@ fn a_cancel_scope_needs_timeout_in_the_fail_type() {
         d.into_iter().map(|d| d.code).collect::<Vec<_>>()
     };
     assert_eq!(codes(""), ["E310"]);
-    assert!(codes(" fail Timeout").is_empty());
+    // The module's own `Timeout` is not std's, which the scope fails with (R1274, #4125).
+    assert_eq!(codes(" fail Timeout"), ["E310"]);
+    assert!(codes(" fail error.Timeout").is_empty());
 }
 
 #[test]
@@ -5023,4 +5025,29 @@ pub def main() uses io:
 ";
     assert_eq!(codes(&src.replace("KW", "v")), ["E402"]);
     assert_eq!(codes(&src.replace("KW", "x=v")), ["E402"]);
+}
+
+/// #4125: an omitted std default that is a variant of another std module's sum stays omitted
+/// beside a module's own sum of that variant's name: `log_stderr()` of `std.test` defaults to
+/// `log.InfoLevel()`, which raise builds through `std.log`, not `std.test`.
+#[test]
+fn raise_omits_a_default_variant_of_another_std_modules_sum() {
+    let src = "\
+type Level = InfoLevel() | Loud()
+
+pub def main() uses io:
+    with log = log_stderr():
+        io.print(f\"{Loud() == Loud()}\")
+";
+    let round = "\
+type Round = NearestEven() | Up()
+
+pub def main() uses io:
+    io.print(f\"{math.floor_div(7.0, 2.0)} {Up() == Up()}\")
+";
+    for src in [src, round] {
+        let (text, unused) = raised_marked(src);
+        assert_eq!(text, src);
+        assert!(unused.is_empty(), "{unused:?}");
+    }
 }

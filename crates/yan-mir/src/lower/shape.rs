@@ -751,8 +751,9 @@ impl Types<'_> {
 
 /// The fieldless failure types of section 9, which std declares.
 /// Failures a `par` ranks below every other: a cancelled wait, and the `SessionClosed` a session
-/// operation turns it into (R394, R634).
-pub(super) const CANCEL_LIKE: &[&str] = &["Cancelled", "SessionClosed"];
+/// operation turns it into (R394, R634), each with the std module that declares it.
+pub(super) const CANCEL_LIKE: &[(&str, &str)] =
+    &[("error", "Cancelled"), ("session", "SessionClosed")];
 pub(super) const STD_FAILURES: &[&str] = &[
     "Cancelled",
     "Timeout",

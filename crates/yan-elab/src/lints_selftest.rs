@@ -43,6 +43,44 @@ fn library_items_failing_with_error_are_w834() {
     assert!(!has(&FAILS.replace("pub def", "def"), true, "W834"));
 }
 
+/// #4125: W818, the blocking check behind W855 and W834 name std's `Cancelled` and `Error` as
+/// the module has them: the copy beside a module's own type of that name, never the module's.
+#[test]
+fn std_failure_lints_see_std_types_beside_a_modules_own() {
+    let own = "class Cancelled:\n    why: str\n\n";
+    let discard = "def nap() -> None uses time:\n    time.sleep(10 * ms) else return\n";
+    assert!(has(discard, false, "W818"));
+    assert!(has(&format!("{own}{discard}"), false, "W818"));
+    let shield = "def hold() -> int fail error.Cancelled | Timeout | ShieldTimeout uses time, shield:\n\
+                  \x20   with shield(1 * s):\n        time.sleep(1 * ms)?\n        return 1\n";
+    assert!(!has(shield, false, "W855"));
+    assert!(!has(&format!("{own}{shield}"), false, "W855"));
+    let error = "pub class Error:\n    \"\"\"Mine.\"\"\"\n    why: str\n\n";
+    assert!(!has(&format!("{error}{FAILS}"), true, "W834"));
+    assert!(has(
+        &FAILS.replace("fail Error", "fail error.Error"),
+        true,
+        "W834"
+    ));
+}
+
+/// #4125: W834 follows the module's aliases. `type Error = error.Error` names std `Error`, so
+/// `fail Error` through it is W834; an alias to the module's own type is not.
+#[test]
+fn w834_follows_a_modules_alias_to_std_error() {
+    let std = "type Error = error.Error\n\n";
+    assert!(has(&format!("{std}{FAILS}"), true, "W834"));
+    let through =
+        "type Failure = error.Error | Gone\n\nclass Gone:\n    \"\"\"Gone.\"\"\"\n    pass\n\n";
+    assert!(has(
+        &format!("{through}{}", FAILS.replace("fail Error", "fail Failure")),
+        true,
+        "W834"
+    ));
+    let mine = "class Mine:\n    \"\"\"Mine.\"\"\"\n    why: str\n\ntype Error = Mine\n\n";
+    assert!(!has(&format!("{mine}{FAILS}"), true, "W834"));
+}
+
 #[test]
 fn easily_mistaken_names_are_w801() {
     let src = "def f(l1: int, ll: int) -> int:\n    return l1 + ll\n";

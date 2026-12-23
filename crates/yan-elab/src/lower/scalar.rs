@@ -7,7 +7,7 @@ impl Lower<'_, '_, '_> {
         {
             let t = self.g.handle(&jt, self.cx, e.span)?;
             // A function with a `Type` or `ModuleInfo` parameter runs only at stage 0 (10.4).
-            let reflection = Ty::Data("ModuleInfo".into());
+            let reflection = self.g.std_ty("ModuleInfo");
             if !self.item.starts_with("__stage0_")
                 && !self.g.stage0_fn(&self.item)
                 && !self
@@ -304,7 +304,7 @@ impl Lower<'_, '_, '_> {
                 self.lenient("N38", at, &yan_diag::message("N38", &[]));
                 self.int_float(r, at)
             }
-            (Ty::Str, Ty::Data(w)) if w == "Regex" => {
+            (Ty::Str, w) if self.g.is_std(w, "Regex") => {
                 let Rhs::Atom(Atom::Lit(Literal::Str(value), sp)) = r else {
                     return Ok((r, t));
                 };

@@ -201,7 +201,9 @@ impl Lower<'_, '_, '_> {
         }
         // W817: `day` and `week` are exact 24- and 168-hour durations, not calendar days.
         if op == "+"
-            && self.ty_of_local(a) == Some(Ty::Data("ZonedDateTime".into()))
+            && self
+                .ty_of_local(a)
+                .is_some_and(|t| self.g.is_std(&t, "ZonedDateTime"))
             && let j::ExprKind::Binary("*", l, r) = &b.kind
             && let Some((_, "day" | "week")) = self.unit_product(l, r)
         {
@@ -371,8 +373,9 @@ impl Lower<'_, '_, '_> {
                 }
             }
             (Ty::Coll(c, _), _) if let Some((p, rt)) = time_op(c, &ty, op) => (p, rt, vec![]),
-            (Ty::Data(z), Ty::Coll(c @ ("Duration" | "Period"), _))
-                if z == "ZonedDateTime" && (op == "+" || (op == "-" && *c == "Duration")) =>
+            (z, Ty::Coll(c @ ("Duration" | "Period"), _))
+                if self.g.is_std(z, "ZonedDateTime")
+                    && (op == "+" || (op == "-" && *c == "Duration")) =>
             {
                 let f = match (*c, op) {
                     ("Period", _) => "zoned_add_period",

@@ -245,9 +245,10 @@ impl<'m> Fn<'_, 'm> {
                 let flag = self.mismatch();
                 let lost = self.rt(RtFn::ClusterArrive, I64, vec![Operand::Local(flag)]);
                 let rejected = self.mismatched(d, v.clone())?;
+                let unreachable = self.std_name("cluster", "Unreachable");
                 let Some(gone) = shape
                     .variant("Err")
-                    .and_then(|(_, _, e)| Self::failure(&e[0].1, "Unreachable", Vec::new()))
+                    .and_then(|(_, _, e)| Self::failure(&e[0].1, &unreachable, Vec::new()))
                 else {
                     return unsupported(
                         "a call through `Remote` whose fail type lacks `Unreachable`",
@@ -355,7 +356,8 @@ impl<'m> Fn<'_, 'm> {
         let Some((_, _, err)) = d.shape.variant("Err") else {
             return unsupported("a call through `Remote` that is not a `Result`");
         };
-        let Some(e) = Self::failure(&err[0].1, "SchemaMismatch", Vec::new()) else {
+        let mismatch = self.std_name("cluster", "SchemaMismatch");
+        let Some(e) = Self::failure(&err[0].1, &mismatch, Vec::new()) else {
             return unsupported("a call through `Remote` whose fail type lacks `SchemaMismatch`");
         };
         let flag = self.mismatch();

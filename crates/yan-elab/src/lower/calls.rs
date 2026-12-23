@@ -704,7 +704,10 @@ impl Lower<'_, '_, '_> {
             return self.bits_ctor(name, fields.into_iter().map(|(_, a)| a).collect(), at);
         }
         let path = match sum {
-            Some(s) if self.g.shared_variants.contains(name) => vec![s.to_owned(), name.to_owned()],
+            // A generic record is its own constructor.
+            Some(s) if s != name || self.g.shared_variants.contains(name) => {
+                self.g.variant_path(name, s)
+            }
             _ => vec![name.to_owned()],
         };
         Ok(Rhs::Ctor(y::Ctor::Named {

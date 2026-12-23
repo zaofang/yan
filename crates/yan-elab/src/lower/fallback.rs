@@ -248,13 +248,13 @@ impl Lower<'_, '_, '_> {
                             *inner,
                             None,
                         ),
-                        Ty::Data(n) if n == "Regex" && !self.cx.strict => {
+                        t if self.g.is_std(&t, "Regex") && !self.cx.strict => {
                             self.lenient(
                                 "N40",
                                 at,
                                 &yan_diag::message("N40.else_regex_compile", &[]),
                             );
-                            return Ok((r, Ty::Data(n)));
+                            return Ok((r, t));
                         }
                         Ty::Err => return Ok((r, Ty::Err)),
                         t => {
@@ -290,11 +290,9 @@ impl Lower<'_, '_, '_> {
                 }
             }
         };
-        let cancels = |e: &Ty| match e {
-            Ty::Union(ms) => ms.contains(&Ty::Data("Cancelled".into())),
-            e => *e == Ty::Data("Cancelled".into()),
-        };
-        if err_ty.as_ref().is_some_and(cancels)
+        if err_ty
+            .as_ref()
+            .is_some_and(|e| self.g.fails_std(e, "Cancelled"))
             && !matches!(
                 fb,
                 j::Fallback::Fail(_) | j::Fallback::Bind(..) | j::Fallback::Block(Some(_), _)

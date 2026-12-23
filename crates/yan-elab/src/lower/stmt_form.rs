@@ -625,21 +625,28 @@ impl Lower<'_, '_, '_> {
                     );
                 }
                 let name = if shield { "ShieldTimeout" } else { "Timeout" };
-                let timeout = Ty::Data(name.into());
-                let lists = match &self.sig.fail {
-                    Some(Ty::Union(ms)) => ms.contains(&timeout),
-                    f => f.as_ref() == Some(&timeout),
-                };
+                let timeout = self.g.std_ty(name);
+                let lists = (self.sig.fail.as_ref()).is_some_and(|f| self.g.fails_std(f, name));
                 if !lists && self.inferring() {
                     // The scope's expiry is a failure of a function whose `fail` is inferred.
                     self.raise(&timeout, at);
                 } else if !lists {
+                    // Std's `Timeout` beside a module's own is written through its module (R1274).
+                    let written = if self.g.std_name(name) == name && self.g.is_std(&timeout, name)
+                    {
+                        name.to_owned()
+                    } else {
+                        format!(
+                            "{}.{name}",
+                            crate::stdlib::class_module(name).unwrap_or("error")
+                        )
+                    };
                     self.err(
                         "E310",
                         at,
                         yan_diag::message(
                             "E310.opens_cancel_scope",
-                            &[("item", &self.item), ("name", name)],
+                            &[("item", &self.item), ("name", &written)],
                         ),
                     );
                 }

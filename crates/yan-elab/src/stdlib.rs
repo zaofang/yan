@@ -1177,11 +1177,12 @@ fn reached(m: &j::Module) -> Vec<(String, &'static Decl)> {
 /// own functions.
 pub(crate) fn collect(g: &mut Globals, m: &j::Module) -> R<Vec<Body>> {
     // A method of a std class the program never names (regex's `Match.text` for a `Path.text`
-    // call) cannot be called, and its types are not registered.
+    // call) cannot be called, and its types are not registered: under its bare name, or its
+    // copy's where the module declares a class of that name too (#4125).
     let unnamed_class = |ty: &j::Type| {
         matches!(ty, j::Type::Named { path, .. }
             if path.len() == 1 && STD.classes.contains_key(&path[0])
-                && !g.std_records.contains(&path[0]))
+                && !g.std_records.contains(g.std_name(&path[0])))
     };
     // The same holds for a function that returns one (`scope.root`).
     let unnamed = |b: &Body| {

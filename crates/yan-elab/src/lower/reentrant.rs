@@ -27,7 +27,7 @@ pub(crate) fn lent_name(f: &str) -> String {
 pub(crate) fn lent(g: &Globals, f: &y::FnDef, sig: &Sig) -> y::FnDef {
     let state = sig.params[0].name.clone();
     let st = sig.params[0].ty.clone();
-    let fail = super::actor::actor_fail(sig.fail.as_ref());
+    let fail = super::actor::actor_fail(g, sig.fail.as_ref());
     let mut l = Lending {
         g,
         state,

@@ -41,12 +41,10 @@ impl Lower<'_, '_, '_> {
             self.passes_failing = passes.filter(|_| !lazy);
         }
         // A call that can fail `Cancelled` waits, so it is a blocking operation (R1111).
-        let cancelled = Ty::Data("Cancelled".into());
-        if match &r.2 {
-            Some(Ty::Union(ms)) => ms.contains(&cancelled),
-            Some(t) => *t == cancelled,
-            None => false,
-        } {
+        if r.2
+            .as_ref()
+            .is_some_and(|e| self.g.fails_std(e, "Cancelled"))
+        {
             self.blocking_seen = true;
         }
         Ok(r)
@@ -639,8 +637,12 @@ impl Lower<'_, '_, '_> {
                 }
                 if let j::ExprKind::Name(module) = &b.kind
                     && !self.value_bound(module)
-                    && self.std_variant(module, m)
+                    && let Some(s) = self.std_variant(module, m)
                 {
+                    // A variant whose bare name the module's own sum takes (#4125).
+                    if self.g.variant_path(m, &s).len() > 1 {
+                        return self.variant_call(m, &s, args, at, want);
+                    }
                     let f = j::Expr {
                         kind: j::ExprKind::Name(m.clone()),
                         span: *name_at,
@@ -728,8 +730,9 @@ impl Lower<'_, '_, '_> {
                     && !rest.is_empty()
                 {
                     if let j::ArgKind::Expr(p) = &pat.kind
-                        && let Some(Ty::Data(t)) = self.ty_of_local(p)
-                        && t == "Regex"
+                        && self
+                            .ty_of_local(p)
+                            .is_some_and(|t| self.g.is_std(&t, "Regex"))
                     {
                         self.lenient(
                             "N40",

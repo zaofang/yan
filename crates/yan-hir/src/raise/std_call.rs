@@ -250,7 +250,8 @@ impl<'a> Fold<'a> {
                     out.push(a)
                 }
                 (Some(_), _) => out.push(a),
-                (None, Some(d)) if same(x, d) => {}
+                (None, Some(d))
+                    if same(x, d) || through(module, d).is_some_and(|t| same(x, &t)) => {}
                 (None, Some(_)) if i > skip && !p.positional => out.push(Arg {
                     name: Some(p.name.clone()),
                     ..a
@@ -260,6 +261,29 @@ impl<'a> Fold<'a> {
         }
         Ok(out)
     }
+}
+
+/// Default `d`, a bare variant `V()` of a std sum, as `m.V()` with `m` the std module that
+/// declares the sum, the call's own `module` where it does (`math.NearestEven()`), else the one
+/// that does (`log.InfoLevel()` for `test.log_stderr`): how raise writes that variant where the
+/// module's own sum takes its bare name (R1274, #4125).
+fn through(module: Option<&str>, d: &Expr) -> Option<Expr> {
+    let ExprKind::Call(f, xs) = &d.kind else {
+        return None;
+    };
+    let ExprKind::Name(v) = &f.kind else {
+        return None;
+    };
+    if !xs.is_empty() {
+        return None;
+    }
+    let declares = |m: &str| std_sum_variant(m, v);
+    let m = module.filter(|m| declares(m)).or_else(|| {
+        (yan_std::SOURCES.iter())
+            .map(|(m, _)| *m)
+            .find(|m| declares(m))
+    })?;
+    Some(call(attr(name(m), v), Vec::new()))
 }
 
 /// Prefer raw spelling for regex escapes; the final printer checks its delimiter.
