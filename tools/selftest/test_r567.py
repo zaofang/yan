@@ -1,3 +1,4 @@
+import argparse
 import ast
 import importlib.util
 import json
@@ -153,3 +154,43 @@ def test_replay_keeps_the_stored_verdict_of_an_arm_it_does_not_rerun(
     row = replay.replay_one(path, "g", {("hard", "t"): None}, "no-yan", frozenset({"yag"}))
     assert row["first"]["ok"] and row["first"]["stored"] and row["first"]["kind"] is None
     assert row["final"]["kind"] == "no draft (spec phase failed)"
+
+
+skill = load("skill")
+SKILL = skill.SOURCE.read_text(encoding="utf-8")  # `yan skill` prints it as is (include_str)
+
+
+def test_the_skill_splits_into_prose_and_five_examples_that_join_back() -> None:
+    prose, examples = skill.split(SKILL)
+    assert len(examples) == 5 and "```" not in prose
+    assert skill.join(prose, examples) + "\n" == SKILL
+
+
+def prompt_args(primer: pathlib.Path | None, shots: int, d: pathlib.Path) -> list[str]:
+    run = load("run")
+    a = argparse.Namespace(primer=primer, shots=shots, skill=SKILL)
+    args: list[str] = run.prompt_args(a, d)
+    return args
+
+
+def test_default_arm_prompt_is_yan_skill(tmp_path: pathlib.Path) -> None:
+    # #4151: at 5 shots the harness passes no prompt flag, and `yan agent` with neither flag uses
+    # `yan skill` byte for byte (`the_default_prompt_is_yan_skill` in crates/yan-cli/src/agent.rs).
+    assert prompt_args(None, 5, tmp_path) == []
+    prose, _ = skill.split(SKILL)
+    zero = prompt_args(None, 0, tmp_path)
+    assert zero[0] == "--primer" and len(zero) == 2
+    assert pathlib.Path(zero[1]).read_text(encoding="utf-8") == prose
+    assert not (tmp_path / "shots").exists()
+
+
+def test_a_named_primer_takes_the_skill_examples_as_its_shots(tmp_path: pathlib.Path) -> None:
+    named = DIR / "primer-v4.md"
+    assert named.exists()
+    args = prompt_args(named, 5, tmp_path)
+    assert args[:2] == ["--primer", str(named)] and args[2] == "--shots"
+    files = sorted(pathlib.Path(args[3]).glob("*.yag"))
+    shots = [f.read_text(encoding="utf-8") for f in files]
+    assert shots == skill.split(SKILL)[1]
+    assert prompt_args(named, 0, tmp_path / "zero") == ["--primer", str(named)]
+    assert not list((DIR / "shots").glob("*.yag")), "the Yan Agent shots are the skill's examples"

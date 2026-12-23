@@ -38,6 +38,29 @@ uv run python bench/r567/report.py bench/r567/runs/claude-free-5shot --json summ
 - Reruns skip finished files. One JSON record per task and arm under `runs/MODEL-DECODING-Nshot/`.
 - `--limit` takes a seeded shuffle (`--seed`). Pass the same limit and seed for every model.
 
+## Prompts
+
+The Yan Agent arm's default prompt is `yan skill` of the binary under test (R289, R1499; #4151):
+at `--shots 5` the harness passes no `--primer` or `--shots`, and `yan agent` with neither uses the
+skill byte for byte; at `--shots 0` it passes the skill's prose, the text before its `Examples:`
+line, as `--primer`. `skill.py` splits the skill the way `yan agent` joins a primer and shots, and
+fails if the two parts do not join back to the same bytes. `tools/selftest/test_r567.py` and
+`the_default_prompt_is_yan_skill` in `crates/yan-cli/src/agent.rs` check it.
+
+Longer primers are named arms, run with `--primer bench/r567/primer-vN.md` and a `--tag`: at 5
+shots they get the skill's five examples, so only the prose differs from the default arm. The arms:
+
+- `primer-v1.md`, the skill's prose of 2026-11-14; `primer-v2.md`, seven rules added for that
+  sweep's top errors; `primer-v3.md`, one rule added to v1
+  (`docs/research/2026-11-14-openrouter-yag-followup.md`).
+- `primer-v4.md`, the harness default until #4151, then named `primer.md`: v3, adopted 2026-11-14,
+  with rules added since (the last on 2026-12-11, #3556), 4,550 bytes, about 1,420 prose tokens. Records that name `primer.md` ran it, or an earlier state of it (git
+  history). It kept its text and took the next free name, so those runs can be reproduced.
+
+The Yan Agent shots are the skill's examples only; `shots/` holds the `.py` shots of the Python arm
+and the `.yn` shots of the plain Yan arm. Until #4151 the default arm sent `shots/s*.yag`, the
+skill's examples except that `s1.yag` stored the pair without `w.copy()`.
+
 ## Hard suite (`--suite hard`)
 
 `hard.py` holds Yan-only tasks with hidden `yan test` cases; `uv run python bench/r567/hard.py --validate
@@ -136,8 +159,10 @@ uv run python bench/r567/run.py ... --model fireworks:accounts/fireworks/models/
 
 ## Inputs to review before the gate runs
 
-- `primer.md` is the earlier Xin primer renamed, 451 o200k tokens. Check it against main.
-- `shots/` holds five pairs (`.yag` and `.py`) that pass `yan test` and mypy. They are not benchmark
-  tasks. Two come from the syntax study samples.
+- The default primer is `yan skill`; `crates/yan-cli/tests/skill_drift.rs` checks it against the
+  toolchain and its R289 budget.
+- `shots/` holds the five Python shots, which pass mypy, and the skill holds the five Yan Agent
+  examples, which pass `yan test`; they are the same tasks. They are not benchmark tasks. Two come
+  from the syntax study samples.
 - Temperature is the CLI's default for `claude:`; the spec asks for temperature 0 and the deployment
   temperature. `compat:` sends 0.
