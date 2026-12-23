@@ -509,8 +509,10 @@ impl<'a, 'm> Fn<'a, 'm> {
         };
         let e = efs[0].1.clone();
         let join = self.block_new();
+        // std.chan's `Full[T]`, its copy's beside a module's own `Full` (#4145).
+        let full = format!("{}[", self.std_name("chan", "Full"));
         let full = match &e {
-            Shape::Sum(_, vs) => vs.iter().map(|(n, _)| n).find(|n| n.starts_with("Full[")),
+            Shape::Sum(_, vs) => vs.iter().map(|(n, _)| n).find(|n| n.starts_with(&full)),
             _ => None,
         }
         .cloned();
@@ -906,7 +908,10 @@ impl<'a, 'm> Fn<'a, 'm> {
                         })
                     };
                     let fail = y::Type::Union(vec![
-                        named("Full", vec![y::TArg::Type(t.clone())]),
+                        named(
+                            &self.std_name("chan", "Full"),
+                            vec![y::TArg::Type(t.clone())],
+                        ),
                         named(&self.std_name("error", "Cancelled"), Vec::new()),
                     ]);
                     Some(result(Shape::Scalar(Ty::Unit), self.shape(&fail)?))
