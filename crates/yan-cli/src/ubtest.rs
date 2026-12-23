@@ -181,9 +181,11 @@ pub(crate) fn run(
     }
     let (result, ub, leaks) = match ran.end {
         Ok(l) => (Ok(true), None, leaks(l)),
-        Err(yan_machine::Stop::Panic { kind, message }) => {
-            (Err(panic(kind, message)), None, Vec::new())
-        }
+        Err(yan_machine::Stop::Panic {
+            kind,
+            message,
+            fields,
+        }) => (Err(panic(kind, message, fields)), None, Vec::new()),
         Err(yan_machine::Stop::Fail(..)) => (Ok(false), None, Vec::new()),
         Err(yan_machine::Stop::Ub(item, what)) => (Ok(true), Some((item, what)), Vec::new()),
         Err(yan_machine::Stop::Unsupported(what)) => {
@@ -401,13 +403,15 @@ struct Machined {
     fault: Option<String>,
 }
 
-/// The interpreter's panic for one the machine raised.
-fn panic(kind: &str, message: String) -> Stop {
+/// The interpreter's panic for one the machine raised, with its operand fields (R796).
+fn panic(kind: &str, message: String, fields: Vec<(String, yan_rt::abi::PanicOperand)>) -> Stop {
     Stop::Panic(Box::new(yan_interp::Panic {
         kind: kind.to_owned(),
         message,
         trace: Vec::new(),
-        fields: Vec::new(),
+        fields: (fields.into_iter())
+            .map(|(n, v)| (n, yan_interp::Operand::from(v)))
+            .collect(),
     }))
 }
 
@@ -534,9 +538,11 @@ impl yan_interp::Engine for Engine<'_> {
                 self.leaks = leaks;
                 End::Returned(Ok(true))
             }
-            Err(yan_machine::Stop::Panic { kind, message }) => {
-                End::Returned(Err(panic(kind, message)))
-            }
+            Err(yan_machine::Stop::Panic {
+                kind,
+                message,
+                fields,
+            }) => End::Returned(Err(panic(kind, message, fields))),
             Err(yan_machine::Stop::Fail(..)) => End::Returned(Ok(false)),
             Err(yan_machine::Stop::Ub(item, what)) => End::Ub(item, what),
             Err(yan_machine::Stop::Discarded) => End::Discarded,
@@ -1509,6 +1515,83 @@ mod tests {
         let ids: Vec<&str> = r.tests.iter().map(|t| t.id.as_str()).collect();
         assert_eq!(ids, ["ub.m.test_clean"]);
         assert!(Path::new(&dir).join("ub/m.yn").is_file());
+    }
+
+    /// A missing dict or sorted-dict key panics `bounds` with one payload on the interpreter and
+    /// on the checked machine of `yan test --ub`, for every kind of key: R884's `key_hash` over
+    /// the key's canonical encoding, then `key_type`, its static type as Yan Core prints it
+    /// (#4088).
+    #[test]
+    fn a_missing_key_payload_is_one_on_both_engines() {
+        // (declarations, the dict and its entry, the missing key, the payload's `key_type`)
+        let cases = [
+            ("", "d = {1: 1}", "2", "i64"),
+            ("", "d = {\"a\": 1}", "\"b\"", "Str"),
+            ("", "d = {True: 1}", "False", "bool"),
+            ("", "d = {b\"a\": 1}", "b\"b\"", "Bytes"),
+            ("", "d = {(1, \"a\"): 1}", "(2, \"b\")", "Tuple(i64, Str)"),
+            (
+                "@derive(Eq, Hash)\nclass P:\n    x: int\n\n",
+                "d = {P(x=1): 1}",
+                "P(x=2)",
+                "P",
+            ),
+            (
+                "def b() -> char:\n    for c in \"b\".chars():\n        return c\n    return b()\n\n",
+                "d: dict[char, int] = {}\n    for c in \"a\".chars():\n        d[c] = 1",
+                "b()",
+                "char",
+            ),
+            (
+                "",
+                "d: sorted_dict[int, int] = sorted_dict()\n    d[1] = 1",
+                "2",
+                "i64",
+            ),
+            (
+                "",
+                "d: sorted_dict[float, int] = sorted_dict()\n    d[1.5] = 1",
+                "2.5",
+                "f64",
+            ),
+            (
+                "",
+                "d: sorted_dict[str, int] = sorted_dict()\n    d[\"a\"] = 1",
+                "\"b\"",
+                "Str",
+            ),
+            (
+                "",
+                "d: sorted_dict[tuple[int, str], int] = sorted_dict()\n    d[(1, \"a\")] = 1",
+                "(2, \"b\")",
+                "Tuple(i64, Str)",
+            ),
+        ];
+        let payload = |r: Result<bool, Stop>, how: &str| match r {
+            Err(Stop::Panic(p)) if p.kind == "bounds" => p.fields,
+            other => panic!("{how}: {other:?}"),
+        };
+        for (decls, dict, key, ty) in cases {
+            let src =
+                format!("{decls}def test_k():\n    {dict}\n    v = d[{key}]\n    assert v == 1\n");
+            let (m, run_m) = engines_module(&src);
+            let limits = yan_interp::Limits::default();
+            let (mut out, mut spent) = (Vec::new(), 0);
+            let interp =
+                yan_interp::test_metered(&run_m, &m, "test_k", limits, &mut out, &mut spent);
+            let interp = payload(interp, &src);
+            let ran = super::run(&m, "test_k", "m.yag", 0, None, limits)
+                .unwrap_or_else(|e| panic!("{src} refused: {e:?}"));
+            let machine = payload(ran.result, &src);
+            assert_eq!(interp, machine, "{src}");
+            let names: Vec<_> = interp.iter().map(|(n, _)| n.as_str()).collect();
+            assert_eq!(names, ["key_hash", "key_type"], "{src}");
+            assert_eq!(interp[1].1, yan_interp::Operand::Type(ty.into()), "{src}");
+            assert!(
+                matches!(interp[0].1, yan_interp::Operand::Int(h) if (0..=u64::MAX.into()).contains(&h)),
+                "{src}"
+            );
+        }
     }
 
     /// The checked module of `src`, a `.yag` module `m`, and its interpreter module.

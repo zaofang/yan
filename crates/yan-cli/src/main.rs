@@ -2537,7 +2537,7 @@ fn machine(p: &yan_mir::Program, ub: Option<UbRun>) -> ExitCode {
                 ExitCode::SUCCESS
             }
         }
-        Err(yan_machine::Stop::Panic { kind, message }) => {
+        Err(yan_machine::Stop::Panic { kind, message, .. }) => {
             eprintln!("panic({kind}): {message}");
             ExitCode::from(yan_rt::abi::panic_exit(kind) as u8)
         }

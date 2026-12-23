@@ -815,11 +815,11 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.cur = missing;
                 // The runtime panics showing the key as its static type says (R884); the term is
                 // not reached.
-                let [shown, code] = self.missing_key_operands(&key, &k, &ty)?;
+                let [ty, shown, code] = self.missing_key_operands(&key, &k, &ty)?;
                 self.emit(Inst::Rt {
                     dst: None,
                     f: RtFn::MapMissing,
-                    args: vec![m, buf.clone(), shown, code],
+                    args: vec![m, buf.clone(), ty, shown, code],
                 });
                 self.finish(Term::Panic("bounds"));
                 self.cur = present;

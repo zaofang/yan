@@ -313,13 +313,18 @@ impl<'a, 'm> Fn<'a, 'm> {
                     let ty = Self::key_type(c)?;
                     let (yes, no) = self.branch(found);
                     self.cur = no;
-                    // The runtime panics showing the key as its static type says (R884); the
-                    // term is not reached.
-                    let [shown, code] = self.missing_key_operands(&x, &k, &ty)?;
+                    // The runtime panics showing the key as its static type says, with the
+                    // key's hash over the slots a dict key's schema encodes (R884); the term is
+                    // not reached.
+                    let mut schema = String::new();
+                    Self::key_schema(&k, &mut schema)?;
+                    let schema = self.lit(&schema);
+                    let buf = self.key_buf(x.clone());
+                    let [ty, shown, code] = self.missing_key_operands(&x, &k, &ty)?;
                     self.emit(Inst::Rt {
                         dst: None,
                         f: RtFn::SortedMissing,
-                        args: vec![shown, code],
+                        args: vec![buf, schema, ty, shown, code],
                     });
                     self.finish(Term::Panic("bounds"));
                     self.cur = yes;

@@ -50,21 +50,22 @@ impl<'a, 'm> Fn<'a, 'm> {
     }
 
     /// The operands of a missing-key panic for key `key` of shape `k` and static type `ty`
-    /// (`MapMissing`, `SortedMissing`): the string the runtime shows and the side code of
-    /// `yan_rt::panic_text::Side::code`, as an `assert` side of that type is shown: a number's
-    /// `repr`, text's content, or the type name. Emitted on the panic path only.
+    /// (`MapMissing`, `SortedMissing`): the type name its payload carries (R884), then the string
+    /// the runtime shows and the side code of `yan_rt::panic_text::Side::code`, as an `assert`
+    /// side of that type is shown: a number's `repr`, text's content, or the type name (R1495).
+    /// Emitted on the panic path only.
     pub(super) fn missing_key_operands(
         &mut self,
         key: &[Operand],
         k: &Shape,
         ty: &str,
-    ) -> R<[Operand; 2]> {
+    ) -> R<[Operand; 3]> {
         use yan_rt::panic_text::{Side, SideKind, side_kind};
         let kind = side_kind(ty);
         let shown = match kind {
             SideKind::Type => self.lit(ty),
             _ => self.show(key, k, kind == SideKind::Value)?,
         };
-        Ok([shown, Operand::Int(Side::code(kind).into())])
+        Ok([self.lit(ty), shown, Operand::Int(Side::code(kind).into())])
     }
 }
