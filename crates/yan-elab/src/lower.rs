@@ -11,7 +11,7 @@ use std::mem;
 use std::rc::Rc;
 
 use yan_core::ast::{self as y, Arg, Atom, Conv, Literal, Place, Proj, Rhs, StmtKind};
-use yan_diag::{Applicability, Span};
+use yan_diag::{Applicability, Span, span_text};
 use yan_hir as j;
 
 use crate::bounds::{self, Site};
@@ -34,6 +34,7 @@ mod cluster;
 mod consume;
 mod conv;
 mod copyback;
+mod element_view;
 mod failing;
 mod fallback;
 mod field_vis;
@@ -116,9 +117,9 @@ struct Lower<'a, 'c, 's> {
     /// Each block's bindings, with the binding each hid.
     scopes: Vec<Vec<(String, Option<Local>)>>,
     locals: HashMap<String, Local>,
-    /// Names bound to a non-copy element of a list or array: a view, not an owner (E413 on a sink).
-    /// Names bound to an element of a list, with where they were bound.
-    index_views: HashMap<String, Span>,
+    /// Bindings that view a non-copy element of a list or array, by `Local::id`, with where
+    /// each was bound: a view, not an owner (E413 on a sink, `element_view`).
+    index_views: HashMap<u32, Span>,
     /// Names whose block has ended; a later use needs function-level scope.
     gone: HashMap<String, Ty>,
     mutable: HashSet<String>,
@@ -1355,12 +1356,7 @@ impl Lower<'_, '_, '_> {
     }
 
     fn bind(&mut self, name: &str, mutable: bool, ty: &Ty, rhs: Rhs, span: Span, at: Span) {
-        if let Rhs::Proj(p) = &rhs
-            && !ty.is_copy()
-            && p.projs.iter().any(|x| matches!(x, Proj::Index(_)))
-        {
-            self.index_views.insert(name.to_owned(), span);
-        }
+        let view = Self::views_element(&rhs, ty);
         match self.failing_bound(&rhs, &ty.core()) {
             Some(f) => self.failing.insert(name.to_owned(), f),
             None => self.failing.remove(name),
@@ -1377,6 +1373,9 @@ impl Lower<'_, '_, '_> {
             span,
         );
         self.declare(name, ty.clone());
+        if view {
+            self.mark_element_view(name, span);
+        }
     }
 
     fn declare(&mut self, name: &str, ty: Ty) {
@@ -2103,15 +2102,6 @@ fn wire(t: &Ty) -> bool {
 
 pub(crate) fn is_view(t: &j::Type) -> bool {
     matches!(t, j::Type::Named { path, .. } if path.len() == 1 && path[0] == "View")
-}
-
-/// The source text a one-line span covers.
-fn span_text(src: &str, at: Span) -> Option<&str> {
-    if at.line != at.end_line {
-        return None;
-    }
-    let line = src.lines().nth(at.line as usize - 1)?;
-    line.get(at.col as usize - 1..at.end_col as usize - 1)
 }
 
 /// std.session (9.5, R634): each operation calls the function the protocol generated for the

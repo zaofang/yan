@@ -584,6 +584,15 @@ impl Work {
     }
 }
 
+/// The source text a one-line span covers, when it lies within its line.
+pub fn span_text(src: &str, at: Span) -> Option<&str> {
+    if at.line != at.end_line {
+        return None;
+    }
+    let line = src.lines().nth((at.line as usize).checked_sub(1)?)?;
+    line.get((at.col as usize).checked_sub(1)?..(at.end_col as usize).checked_sub(1)?)
+}
+
 /// The quote for bytes `from..to` of `line` (R293): that text, extended outward by whole
 /// tokens until it is no longer repeated in `item` or cannot grow. On budget exhaustion,
 /// keep the original span text; it is still an exact source excerpt and may be ambiguous.

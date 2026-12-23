@@ -132,7 +132,7 @@ impl Lower<'_, '_, '_> {
             return self.guarded_match(a, &t, cases, sum && !open && !closed, at);
         }
         // A binder of a pattern on a list element is a view of the element, so moving it is E413.
-        let view = matches!(&a, Atom::Name(n, _) if self.index_views.contains_key(n));
+        let view = matches!(&a, Atom::Name(n, _) if self.element_view(n).is_some());
         let mut arms = Vec::new();
         for (i, c) in cases.iter().enumerate() {
             let mut pat = y::Pat::Wild;
@@ -144,14 +144,18 @@ impl Lower<'_, '_, '_> {
                 pat = p;
                 l.no_capability_names(binds.iter().map(|(n, _)| n.as_str()), c.span);
                 for (n, ty) in binds {
-                    if view && !ty.is_copy() {
-                        l.index_views.insert(n.clone(), at);
-                    }
+                    let copy = ty.is_copy();
                     l.declare(&n, ty);
+                    if view && !copy {
+                        l.mark_element_view(&n, at);
+                    }
                 }
                 if let Some(n) = alias {
                     l.no_capability_names([n], c.span);
                     l.bind(n, false, &t, Rhs::Atom(a.clone()), c.span, at);
+                    if view && !t.is_copy() {
+                        l.mark_element_view(n, at);
+                    }
                     crate::pat_marks::captured(at, cases.len(), i, &mut l.cx.marks);
                 }
                 l.stmts(&c.body.stmts)
@@ -175,6 +179,7 @@ impl Lower<'_, '_, '_> {
         cover: bool,
         at: Span,
     ) -> R<()> {
+        let view = matches!(&a, Atom::Name(n, _) if self.element_view(n).is_some());
         let mut covering: Vec<y::Pat> = Vec::new();
         let done = self.label();
         let leave = |at| y::Stmt {
@@ -200,11 +205,18 @@ impl Lower<'_, '_, '_> {
                     pat = p;
                     l.no_capability_names(binds.iter().map(|(n, _)| n.as_str()), c.span);
                     for (n, ty) in binds {
+                        let copy = ty.is_copy();
                         l.declare(&n, ty);
+                        if view && !copy {
+                            l.mark_element_view(&n, at);
+                        }
                     }
                     if let Some(n) = alias {
                         l.no_capability_names([n], c.span);
                         l.bind(n, false, t, Rhs::Atom(a.clone()), c.span, at);
+                        if view && !t.is_copy() {
+                            l.mark_element_view(n, at);
+                        }
                         crate::pat_marks::captured(c.span, 2, 0, &mut l.cx.marks);
                     }
                     let cond = match &c.guard {

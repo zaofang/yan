@@ -33,15 +33,20 @@ pub(crate) struct Body {
 }
 
 pub(crate) enum Finding {
+    /// `bound` is where the binding was made, for a name the source does not write (#4134).
     UseAfterMove {
         name: Name,
+        bound: Span,
         at: Span,
         moved: Span,
     },
-    /// A read of a value, or of a part of it, after a part it overlaps was moved out.
+    /// A read of a value, or of a part of it, after a part it overlaps was moved out; `part` is
+    /// how the source writes the part, when the move names it.
     UseAfterPartMove {
         name: Name,
+        bound: Span,
         path: Name,
+        part: Option<String>,
         at: Span,
         moved: Span,
     },
@@ -66,9 +71,9 @@ pub(crate) struct Flow {
     reads: Vec<(Binding, Vec<Name>, Point, Span)>,
     /// The field paths moved out or written, each with its `Field` (offset by `PATH_BASE`).
     paths: Vec<(Binding, Vec<Name>)>,
-    /// Each move's span; a move's site is its index.
-    /// Each move's binding, place and node, by its site.
-    moves: Vec<(Binding, Span, Node)>,
+    /// Each move's binding, place and node, by its site, and how the source writes the part a
+    /// field move takes.
+    moves: Vec<(Binding, Span, Node, Option<String>)>,
 }
 
 impl Flow {
@@ -146,11 +151,12 @@ impl Flow {
         Field(PATH_BASE + i as u32)
     }
 
-    /// The field at `path` leaves `b`; the rest of `b` stays with it.
-    pub(crate) fn move_path(&mut self, b: Binding, path: &[Name], at: Span) {
+    /// The field at `path` leaves `b`, written `part` in the source when the move names it; the
+    /// rest of `b` stays with it.
+    pub(crate) fn move_path(&mut self, b: Binding, path: &[Name], at: Span, part: Option<String>) {
         let field = self.path_field(b, path);
         let site = Site(self.moves.len() as u32);
-        self.moves.push((b, at, self.cur));
+        self.moves.push((b, at, self.cur, part));
         self.cfg.push(
             self.cur,
             Event::MoveField {
@@ -169,14 +175,14 @@ impl Flow {
     /// The bindings moved, wholly or in part, since `mark` at a node `from` reaches, with where.
     pub(crate) fn moved_since(&self, mark: usize, from: Node) -> Vec<(Binding, Span)> {
         (self.moves[mark..].iter())
-            .filter(|(_, _, n)| self.cfg.reaches(from, *n))
-            .map(|&(b, at, _)| (b, at))
+            .filter(|(_, _, n, _)| self.cfg.reaches(from, *n))
+            .map(|(b, at, ..)| (*b, *at))
             .collect()
     }
 
     pub(crate) fn moved(&mut self, b: Binding, at: Span) {
         let site = Site(self.moves.len() as u32);
-        self.moves.push((b, at, self.cur));
+        self.moves.push((b, at, self.cur, None));
         self.cfg.push(self.cur, Event::Move { binding: b, site });
     }
 
@@ -196,7 +202,7 @@ impl Flow {
             return;
         };
         let site = Site(self.moves.len() as u32);
-        self.moves.push((b, at, self.cur));
+        self.moves.push((b, at, self.cur, None));
         let field = Field(i as u32);
         self.cfg.push(
             self.cur,
@@ -320,12 +326,14 @@ impl Flow {
             if reported.contains(&b) {
                 continue;
             }
-            let name = self.info[b.0 as usize].name.clone();
+            let info = &self.info[b.0 as usize];
+            let (name, bound) = (info.name.clone(), info.span);
             if sol.maybe_moved(b, None, p) {
                 reported.insert(b);
                 let Site(last) = *sol.moves(b, p).last().expect("maybe-moved has a move");
                 out.push(Finding::UseAfterMove {
                     name,
+                    bound,
                     at,
                     moved: self.moves[last as usize].1,
                 });
@@ -343,7 +351,9 @@ impl Flow {
                 reported.insert(b);
                 out.push(Finding::UseAfterPartMove {
                     name,
+                    bound,
                     path: q,
+                    part: self.moves[site as usize].3.clone(),
                     at,
                     moved: self.moves[site as usize].1,
                 });
