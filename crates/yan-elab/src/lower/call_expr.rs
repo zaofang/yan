@@ -529,7 +529,8 @@ impl Lower<'_, '_, '_> {
             // A std function a desugaring names by its full path (`select`'s `select_wait`): no
             // written name has a dot, so no local or module function can take it (#4026).
             j::ExprKind::Name(n) if n.starts_with("std.") => {
-                let Some(p) = crate::stdlib::decl(n).and_then(|d| d.plain()) else {
+                let Some(p) = crate::stdlib::decl(n).and_then(|d| d.plain(&self.g.std_shadow))
+                else {
                     return unsupported(yan_diag::message("E017.message", &[("name", n)]));
                 };
                 let what = n.rsplit('.').next().unwrap_or(n);
@@ -590,14 +591,17 @@ impl Lower<'_, '_, '_> {
                     return self.variant_call(n, &s, args, at, want);
                 }
                 let path = format!("std.prelude.{n}");
-                if let Some(p) = crate::stdlib::decl(&path).and_then(|d| d.plain())
+                if let Some(p) =
+                    crate::stdlib::decl(&path).and_then(|d| d.plain(&self.g.std_shadow))
                     && p.fail.is_some()
                 {
                     return self.std_call(&path, p, Vec::new(), args, n, at);
                 }
                 if matches!(n.as_str(), "fence" | "compiler_fence") {
                     let path = format!("std.sync.atomic.{n}");
-                    if let Some(p) = crate::stdlib::decl(&path).and_then(|d| d.plain()) {
+                    if let Some(p) =
+                        crate::stdlib::decl(&path).and_then(|d| d.plain(&self.g.std_shadow))
+                    {
                         return self.std_call(&path, p, Vec::new(), args, n, at);
                     }
                 }

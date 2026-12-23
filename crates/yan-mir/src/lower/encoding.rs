@@ -51,10 +51,7 @@ impl<'a, 'm> Fn<'a, 'm> {
 
     /// The `Result` shape of a fallible call that returns `ok`.
     pub(super) fn encoding_shape(&mut self, ok: Shape) -> R<Shape> {
-        let e = self.shape(&y::Type::Named(y::Named {
-            path: vec!["EncodingError".into()],
-            args: Vec::new(),
-        }))?;
+        let e = self.std_named("encoding", "EncodingError")?;
         Ok(result(ok, e))
     }
 

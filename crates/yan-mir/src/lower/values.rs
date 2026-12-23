@@ -858,24 +858,13 @@ impl<'a, 'm> Fn<'a, 'm> {
             },
             Some(id::STD_ENCODING_DECODE_UTF8) => Some(self.encoding_shape(Shape::Str)?),
             Some(id::STD_REGEX_COMPILE) => {
-                let named = |me: &mut Self, n: &str| {
-                    me.shape(&y::Type::Named(y::Named {
-                        path: vec![n.into()],
-                        args: Vec::new(),
-                    }))
-                };
-                let ok = named(self, "Regex")?;
-                let err = named(self, "RegexError")?;
+                let ok = self.std_named("regex", "Regex")?;
+                let err = self.std_named("regex", "RegexError")?;
                 Some(result(ok, err))
             }
             Some(id::STD_PROC_RUN) => {
-                let named = |me: &mut Self, n: &str| {
-                    me.shape(&y::Type::Named(y::Named {
-                        path: vec![n.into()],
-                        args: Vec::new(),
-                    }))
-                };
-                let (ok, err) = (named(self, "Output")?, named(self, "ProcError")?);
+                let ok = self.std_named("proc", "Output")?;
+                let err = self.std_named("proc", "ProcError")?;
                 Some(result(ok, err))
             }
             Some(id::STD_CLI_PARSE_ARGS) => match self.targ(c)? {

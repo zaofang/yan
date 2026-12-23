@@ -693,6 +693,9 @@ impl std::fmt::Display for Ty {
                 let ts: Vec<String> = ts.iter().map(Ty::to_string).collect();
                 write!(f, "{}", ts.join(" | "))
             }
+            // The copy of a std type the module shadows reads as the module path that names
+            // it, `encoding.EncodingError` (R1274, #4110).
+            Ty::Data(n) if crate::stdlib::bare(n) != n => write!(f, "{}", &n["std.".len()..]),
             Ty::Data(n) | Ty::Param(n) | Ty::Nat(n) => write!(f, "{n}"),
             Ty::Inst(n, ts) => {
                 let ts: Vec<String> = ts.iter().map(Ty::to_string).collect();

@@ -415,6 +415,10 @@ pub(crate) struct Globals {
     pub kernels: HashMap<String, kernel::Grid>,
     /// The std sum types in scope.
     pub std_sums: std::collections::HashSet<String>,
+    /// The std types that the module's std items name where the module declares a type of
+    /// the same name, each by bare name to its copy's full path: a std signature or field
+    /// resolves its names in std (17.2, R1498, #4110).
+    pub std_shadow: stdlib::Shadow,
     /// The records marked `@newtype`, whose one field `widen` unwraps (R1266).
     pub newtypes: HashSet<String>,
     /// Functions called from a `test_` function (E601).
@@ -865,12 +869,21 @@ impl Globals {
                     name = last.clone();
                 }
                 // A std sum or class named through the module that declares it, as
-                // `math.FpClass` (#2913).
+                // `math.FpClass` (#2913), is the std type, a copy of it where the module
+                // declares one of that name too (R1274, #4110).
                 if let [m, last] = path.as_slice()
                     && (stdlib::sum_module(last) == Some(m.as_str())
                         || stdlib::class_module(last) == Some(m.as_str()))
                 {
-                    name = last.clone();
+                    name = self.std_shadow.get(last).unwrap_or(last).clone();
+                }
+                // A std item's own type names resolve in std: the copy of a std type the
+                // module shadows (17.2, R1498, #4110).
+                if cx.std
+                    && let [n] = path.as_slice()
+                    && let Some(q) = self.std_shadow.get(n)
+                {
+                    name = q.clone();
                 }
                 // A type the module declares hides a std type of the same name (17.2).
                 let declared = self.type_params.contains_key(&name)
@@ -2373,7 +2386,13 @@ fn sig_body(
             };
             let mut members = Vec::new();
             for p in &r.fail {
-                if matches!(p, j::Type::Named { path, .. } if path.len() != 1) {
+                // A std error type named through its module (R1274) resolves as a type does.
+                let std = |m: &str, n: &str| {
+                    stdlib::class_module(n).or_else(|| stdlib::sum_module(n)) == Some(m)
+                };
+                if matches!(p, j::Type::Named { path, .. }
+                    if path.len() != 1 && !matches!(path.as_slice(), [m, n] if std(m, n)))
+                {
                     return unsupported(yan_diag::message("E017.qualified_error_type", &[]));
                 }
                 let t = g.ty(p, cx, f.name_span)?;

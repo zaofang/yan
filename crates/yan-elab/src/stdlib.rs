@@ -10,6 +10,9 @@ use yan_hir as j;
 
 use crate::{Cx, Globals, R, Ty};
 
+mod shadow;
+pub(crate) use shadow::{Shadow, bare};
+
 pub(crate) struct Decl {
     pub module: &'static str,
     pub intrinsic: bool,
@@ -299,14 +302,14 @@ pub(crate) fn konst(path: &str) -> Option<&'static j::Expr> {
     STD.consts.get(path)
 }
 
-/// The std module that declares sum type `name`.
+/// The std module that declares sum type `name`, by its bare name or its copy's full path.
 pub(crate) fn sum_module(name: &str) -> Option<&'static str> {
-    STD.sums.get(name).map(|(m, _)| *m)
+    STD.sums.get(bare(name)).map(|(m, _)| *m)
 }
 
 /// Whether std sum `name` is `@non_exhaustive`.
 pub(crate) fn non_exhaustive(name: &str) -> bool {
-    STD.open.contains(name)
+    STD.open.contains(bare(name))
 }
 
 /// The declaration of std trait `name` and the module that declares it, when a std source
@@ -316,9 +319,9 @@ pub(crate) fn std_trait(name: &str) -> Option<(&'static str, &'static j::Trait)>
     STD.traits.get(name).map(|(m, t)| (*m, t))
 }
 
-/// The std module that declares class `name`.
+/// The std module that declares class `name`, by its bare name or its copy's full path.
 pub(crate) fn class_module(name: &str) -> Option<&'static str> {
-    STD.classes.get(name).map(|c| c.module)
+    STD.classes.get(bare(name)).map(|c| c.module)
 }
 
 /// A method instantiated at its receiver's type.
@@ -348,8 +351,9 @@ impl Decl {
             .collect()
     }
 
-    /// `None` when the receiver does not match `self` or a type is beyond [`Ty`].
-    pub fn method(&self, recv: &Ty) -> Option<Method> {
+    /// `None` when the receiver does not match `self` or a type is beyond [`Ty`]. A std type
+    /// the module shadows is its copy's (`shadow`, #4110).
+    pub fn method(&self, recv: &Ty, shadow: &Shadow) -> Option<Method> {
         let tps = self.tparams();
         let mut ps = self.def.params.iter().filter_map(|p| match p {
             j::Param::Value { conv, ty, .. } => Some((*conv, ty)),
@@ -357,14 +361,14 @@ impl Decl {
         });
         let (conv, self_ty) = ps.next()?;
         let mut b = HashMap::new();
-        if !unify(self_ty, recv, &tps, &mut b) {
+        if !unify(self_ty, recv, &tps, &mut b, shadow) {
             return None;
         }
         let params = ps
-            .map(|(c, t)| Some((c == Some(j::Conv::Take), subst(t, &b)?)))
+            .map(|(c, t)| Some((c == Some(j::Conv::Take), subst(t, &b, shadow)?)))
             .collect::<Option<_>>()?;
         let ret = match self.def.ret.as_ref().and_then(|r| r.ty.as_ref()) {
-            Some(t) => subst(t, &b)?,
+            Some(t) => subst(t, &b, shadow)?,
             None => Ty::Unit,
         };
         let targs = tps
@@ -378,6 +382,7 @@ impl Decl {
                 .map(|r| r.fail.as_slice())
                 .unwrap_or_default(),
             &b,
+            shadow,
         )?;
         Some(Method {
             inout: conv == Some(j::Conv::Var),
@@ -401,7 +406,7 @@ impl Decl {
             .map(|n| (n.to_owned(), Ty::Param(n.to_owned())))
             .collect();
         match self.def.ret.as_ref().and_then(|r| r.ty.as_ref()) {
-            Some(t) => subst(t, &b),
+            Some(t) => subst(t, &b, &Shadow::new()),
             None => Some(Ty::Unit),
         }
     }
@@ -468,8 +473,9 @@ impl Decl {
             .any(|n| !mentions(recv, n) && rest.iter().any(|t| mentions(t, n)))
     }
 
-    /// `None` for a generic function or a type beyond [`Ty`].
-    pub fn plain(&'static self) -> Option<Plain> {
+    /// `None` for a generic function or a type beyond [`Ty`]. A std type the module shadows is
+    /// its copy's (`shadow`, #4110).
+    pub fn plain(&'static self, shadow: &Shadow) -> Option<Plain> {
         if !self.def.tparams.is_empty() {
             return None;
         }
@@ -492,17 +498,17 @@ impl Decl {
             .filter(|p| !matches!(p, j::Param::Slash))
             .map(|p| match p {
                 j::Param::Value { conv, ty, .. } => {
-                    Some((*conv == Some(j::Conv::Take), subst(ty, &b)?))
+                    Some((*conv == Some(j::Conv::Take), subst(ty, &b, shadow)?))
                 }
                 _ => None,
             })
             .collect::<Option<_>>()?;
         let r = self.def.ret.as_ref();
         let ret = match r.and_then(|r| r.ty.as_ref()) {
-            Some(t) => subst(t, &b)?,
+            Some(t) => subst(t, &b, shadow)?,
             None => Ty::Unit,
         };
-        let fail = fail_ty(r.map(|r| r.fail.as_slice()).unwrap_or_default(), &b)?;
+        let fail = fail_ty(r.map(|r| r.fail.as_slice()).unwrap_or_default(), &b, shadow)?;
         let positional = self
             .def
             .params
@@ -712,7 +718,7 @@ pub(crate) fn classes(g: &mut Globals, m: &j::Module) -> R<Vec<String>> {
         let outer = g.scope.borrow().len();
         g.scope
             .borrow_mut()
-            .extend(g.type_params.get(*name).into_iter().flatten().cloned());
+            .extend(g.type_params.get(name).into_iter().flatten().cloned());
         let mut fs = Vec::new();
         for f in &c.class.fields {
             fs.push(crate::Field {
@@ -726,17 +732,18 @@ pub(crate) fn classes(g: &mut Globals, m: &j::Module) -> R<Vec<String>> {
             });
         }
         g.scope.borrow_mut().truncate(outer);
-        g.records.insert((*name).clone(), fs);
+        g.records.insert(name.clone(), fs);
         if c.wire {
-            g.wires.insert((*name).clone());
+            g.wires.insert(name.clone());
         }
     }
-    Ok(out.into_iter().map(|(n, _)| n.clone()).collect())
+    Ok(out.into_iter().map(|(n, _)| n).collect())
 }
 
 /// The std classes `m` may meet, registered in `g` without their fields, so a std sum's
-/// variant may name one before [`classes`] resolves them.
-fn declare_classes(g: &mut Globals, m: &j::Module) -> Vec<(&'static String, &'static Class)> {
+/// variant may name one before [`classes`] resolves them: each under its bare name, or under
+/// its full path where `m` shadows it ([`Shadow`]).
+fn declare_classes(g: &mut Globals, m: &j::Module) -> Vec<(String, &'static Class)> {
     let own = own_names(m);
     let words = words(m);
     let mut out = Vec::new();
@@ -744,27 +751,32 @@ fn declare_classes(g: &mut Globals, m: &j::Module) -> Vec<(&'static String, &'st
         let returned = CLASS_RETURNED_BY
             .iter()
             .any(|(k, f)| k == name && words.contains(*f));
-        if (words.contains(name.as_str()) || words.contains(c.module) || returned)
-            && !own.contains(name.as_str())
-        {
-            g.records.entry(name.clone()).or_default();
-            g.std_records.insert(name.clone());
-            let ps: Vec<String> = c
-                .class
-                .tparams
-                .iter()
-                .filter_map(|p| match p {
-                    j::TParam::Type { name, .. } => Some(name.clone()),
-                    _ => None,
-                })
-                .collect();
-            if !ps.is_empty() {
-                g.type_params.insert(name.clone(), ps);
-            }
-            out.push((name, c));
+        let named = (words.contains(name.as_str()) || words.contains(c.module) || returned)
+            && !own.contains(name.as_str());
+        let Some(name) = (if named {
+            Some(name)
+        } else {
+            g.std_shadow.get(name)
+        }) else {
+            continue;
+        };
+        g.records.entry(name.clone()).or_default();
+        g.std_records.insert(name.clone());
+        let ps: Vec<String> = c
+            .class
+            .tparams
+            .iter()
+            .filter_map(|p| match p {
+                j::TParam::Type { name, .. } => Some(name.clone()),
+                _ => None,
+            })
+            .collect();
+        if !ps.is_empty() {
+            g.type_params.insert(name.clone(), ps);
         }
+        out.push((name.clone(), c));
     }
-    out.sort_by_key(|(n, _)| *n);
+    out.sort_by(|a, b| a.0.cmp(&b.0));
     out
 }
 
@@ -793,9 +805,9 @@ pub(crate) fn sums(g: &mut Globals, m: &j::Module) -> R<Vec<String>> {
     let words = words(m);
     let mut out = Vec::new();
     for (name, (module, t)) in &STD.sums {
-        let j::TypeRhs::Sum(vs) = &t.rhs else {
+        if !matches!(t.rhs, j::TypeRhs::Sum(_)) {
             continue;
-        };
+        }
         // A std class may name a sum of its module in a field.
         let class_named = STD.classes.iter().any(|(c, k)| {
             k.module == *module && words.contains(c.as_str()) && !own.contains(c.as_str())
@@ -807,29 +819,27 @@ pub(crate) fn sums(g: &mut Globals, m: &j::Module) -> R<Vec<String>> {
         if (words.contains(name.as_str()) || words.contains(*module) || class_named || returned)
             && !own.contains(name.as_str())
         {
-            for v in vs {
-                g.declare_variant(&v.name, name);
-            }
-            // Registered empty first: a variant's field may name its own sum.
-            g.sums.insert(name.clone(), Vec::new());
-            let ps = t.tparams.iter().filter_map(|p| match p {
-                j::TParam::Type { name, .. } => Some(name.clone()),
-                _ => None,
-            });
-            let ps: Vec<String> = ps.collect();
-            if !ps.is_empty() {
-                g.type_params.insert(name.clone(), ps);
-            }
-            g.std_sums.insert(name.clone());
+            declare_sum(g, name, t, &HashSet::new());
             out.push(name.clone());
         }
     }
-    out.sort();
     for (name, ts) in &STD.aliases {
         if words.contains(name.as_str()) && !own.contains(name.as_str()) {
             g.aliases.insert(name.clone(), ts.clone());
         }
     }
+    let classes: Vec<String> = declare_classes(g, m).into_iter().map(|(n, _)| n).collect();
+    // The std types the module shadows that these std types or a std signature name, under
+    // their full paths, before any field is resolved (#4110).
+    let registered: Vec<&str> = out.iter().chain(&classes).map(String::as_str).collect();
+    g.std_shadow = shadow::of(m, &registered);
+    for (name, q) in &g.std_shadow.clone() {
+        if let Some((_, t)) = STD.sums.get(name) {
+            declare_sum(g, q, t, &own);
+            out.push(q.clone());
+        }
+    }
+    out.sort();
     declare_classes(g, m);
     let span = Span {
         line: 1,
@@ -838,7 +848,7 @@ pub(crate) fn sums(g: &mut Globals, m: &j::Module) -> R<Vec<String>> {
         end_col: 1,
     };
     for name in &out {
-        let (module, t) = &STD.sums[name];
+        let (module, t) = &STD.sums[bare(name)];
         let j::TypeRhs::Sum(vs) = &t.rhs else {
             unreachable!("a std sum")
         };
@@ -869,6 +879,27 @@ pub(crate) fn sums(g: &mut Globals, m: &j::Module) -> R<Vec<String>> {
     Ok(out)
 }
 
+/// Register std sum `t` as `name`, empty: a variant's field may name its own sum. A variant
+/// named like one of `kept`, the module's own names, stays the module's.
+fn declare_sum(g: &mut Globals, name: &str, t: &j::TypeDef, kept: &HashSet<&str>) {
+    let j::TypeRhs::Sum(vs) = &t.rhs else {
+        return;
+    };
+    for v in vs.iter().filter(|v| !kept.contains(v.name.as_str())) {
+        g.declare_variant(&v.name, name);
+    }
+    g.sums.insert(name.to_owned(), Vec::new());
+    let ps = t.tparams.iter().filter_map(|p| match p {
+        j::TParam::Type { name, .. } => Some(name.clone()),
+        _ => None,
+    });
+    let ps: Vec<String> = ps.collect();
+    if !ps.is_empty() {
+        g.type_params.insert(name.to_owned(), ps);
+    }
+    g.std_sums.insert(name.to_owned());
+}
+
 fn mentions(t: &j::Type, n: &str) -> bool {
     match t {
         j::Type::Named { path, args } => {
@@ -884,7 +915,13 @@ fn mentions(t: &j::Type, n: &str) -> bool {
     }
 }
 
-fn unify(pat: &j::Type, t: &Ty, tps: &[&str], b: &mut HashMap<String, Ty>) -> bool {
+fn unify(
+    pat: &j::Type,
+    t: &Ty,
+    tps: &[&str],
+    b: &mut HashMap<String, Ty>,
+    shadow: &Shadow,
+) -> bool {
     match pat {
         j::Type::Named { path, args }
             if args.is_empty() && tps.contains(&path.join(".").as_str()) =>
@@ -900,7 +937,8 @@ fn unify(pat: &j::Type, t: &Ty, tps: &[&str], b: &mut HashMap<String, Ty>) -> bo
         j::Type::None => *t == Ty::Unit,
         j::Type::Callable { .. } | j::Type::Call { .. } | j::Type::Dyn { .. } => false,
         j::Type::Named { path, args } if matches!(t, Ty::Data(_)) => {
-            args.is_empty() && matches!(t, Ty::Data(n) if path.as_slice() == [n.as_str()])
+            let std = |p: &String| shadow.get(p).unwrap_or(p).clone();
+            args.is_empty() && matches!((t, path.as_slice()), (Ty::Data(n), [p]) if std(p) == *n)
         }
         j::Type::Named { path, args } => {
             let Some((name, parts)) = shape(t) else {
@@ -909,7 +947,7 @@ fn unify(pat: &j::Type, t: &Ty, tps: &[&str], b: &mut HashMap<String, Ty>) -> bo
             path.as_slice() == [name]
                 && args.len() == parts.len()
                 && args.iter().zip(parts).all(|(p, x)| match p {
-                    j::TArg::Type(p) => unify(p, x, tps, b),
+                    j::TArg::Type(p) => unify(p, x, tps, b, shadow),
                     _ => false,
                 })
         }
@@ -944,8 +982,9 @@ fn shape(t: &Ty) -> Option<(&'static str, Vec<&Ty>)> {
     })
 }
 
-/// The type `pat` names once its type parameters are bound; `None` beyond [`Ty`].
-fn subst(pat: &j::Type, b: &HashMap<String, Ty>) -> Option<Ty> {
+/// The type `pat` names once its type parameters are bound; `None` beyond [`Ty`]. A std type
+/// the module shadows names its copy (#4110).
+fn subst(pat: &j::Type, b: &HashMap<String, Ty>, shadow: &Shadow) -> Option<Ty> {
     Some(match pat {
         j::Type::None => Ty::Unit,
         j::Type::Callable { .. } | j::Type::Call { .. } | j::Type::Dyn { .. } => return None,
@@ -953,7 +992,7 @@ fn subst(pat: &j::Type, b: &HashMap<String, Ty>) -> Option<Ty> {
             let a = args
                 .iter()
                 .map(|x| match x {
-                    j::TArg::Type(t) => subst(t, b),
+                    j::TArg::Type(t) => subst(t, b, shadow),
                     _ => None,
                 })
                 .collect::<Option<Vec<_>>>()?;
@@ -962,23 +1001,24 @@ fn subst(pat: &j::Type, b: &HashMap<String, Ty>) -> Option<Ty> {
                 [std, _, n] if std == "std" => n,
                 _ => return None,
             };
+            let std = shadow.get(n).unwrap_or(n);
             match (n.as_str(), a.as_slice()) {
                 (n, [])
                     if STD.classes.contains_key(n)
                         || STD.caps.contains(n)
                         || STD.sums.contains_key(n) =>
                 {
-                    Ty::Data(n.to_owned())
+                    Ty::Data(std.clone())
                 }
                 (n, []) if b.contains_key(n) => b[n].clone(),
-                (n, a) if STD.sums.contains_key(n) => Ty::Inst(n.to_owned(), a.to_vec()),
+                (n, a) if STD.sums.contains_key(n) => Ty::Inst(std.clone(), a.to_vec()),
                 (n, a)
                     if STD
                         .classes
                         .get(n)
                         .is_some_and(|c| !c.class.tparams.is_empty()) =>
                 {
-                    Ty::Inst(n.to_owned(), a.to_vec())
+                    Ty::Inst(std.clone(), a.to_vec())
                 }
                 ("Type", []) => Ty::Type,
                 ("Ptr", [t]) => Ty::Foreign("Ptr", vec![t.clone()]),
@@ -1040,6 +1080,34 @@ pub(crate) fn with_seeds<T>(seeds: Vec<String>, f: impl FnOnce() -> T) -> T {
 /// not define itself. Every lowered body counts, a free function's and an impl method's alike, so
 /// a std call resolves the same wherever it is written (#2749).
 fn bodies(m: &j::Module) -> Vec<Body> {
+    let mut out: Vec<Body> = (reached(m).into_iter())
+        .filter(|(_, d)| {
+            !d.cap
+                && if d.intrinsic {
+                    d.typed_at_call()
+                } else {
+                    d.def.body.is_some()
+                }
+        })
+        .map(|(key, d)| {
+            let mut def = d.def.clone();
+            def.name = key;
+            Body {
+                module: d.module,
+                def,
+                intrinsic: d.intrinsic,
+            }
+        })
+        .collect();
+    out.sort_by(|a, b| a.def.name.cmp(&b.def.name));
+    // A function reached by its full path and by its bare method name is one body.
+    out.dedup_by(|a, b| a.def.name == b.def.name);
+    out
+}
+
+/// Every std function and capability operation that `m` may call, directly or through the
+/// bodies of std functions, and does not define itself, each by the path a call names it with.
+fn reached(m: &j::Module) -> Vec<(String, &'static Decl)> {
     // A free function of the module, or an extern function it declares, hides the prelude
     // function of its name, the one a bare call would reach (#2361). It hides no std method: a
     // method is keyed by its path, and `x.f()` reaches the std `f` of `x`'s type even where the
@@ -1094,37 +1162,14 @@ fn bodies(m: &j::Module) -> Vec<Body> {
             .flatten()
             .map(|p| (p.clone(), &STD.fns[p]));
         for (key, d) in direct.into_iter().chain(prelude).chain(methods) {
-            if d.cap {
-                continue;
+            if let (false, false, Some(b)) = (d.cap, d.intrinsic, &d.def.body) {
+                let mut called = HashSet::new();
+                crate::calls::body_callees(b, &mut called);
+                todo.extend(called.into_iter().filter(|c| !seen.contains(c)));
             }
-            if d.intrinsic {
-                if d.typed_at_call() {
-                    let mut def = d.def.clone();
-                    def.name = key;
-                    out.push(Body {
-                        module: d.module,
-                        def,
-                        intrinsic: true,
-                    });
-                }
-                continue;
-            }
-            let Some(b) = &d.def.body else { continue };
-            let mut called = HashSet::new();
-            crate::calls::body_callees(b, &mut called);
-            todo.extend(called.into_iter().filter(|c| !seen.contains(c)));
-            let mut def = d.def.clone();
-            def.name = key;
-            out.push(Body {
-                module: d.module,
-                def,
-                intrinsic: false,
-            });
+            out.push((key, d));
         }
     }
-    out.sort_by(|a, b| a.def.name.cmp(&b.def.name));
-    // A function reached by its full path and by its bare method name is one body.
-    out.dedup_by(|a, b| a.def.name == b.def.name);
     out
 }
 
@@ -1222,10 +1267,10 @@ pub(crate) fn std_cx(module: &str) -> Cx<'static> {
 }
 
 /// A declared fail type: `None` inside when it cannot fail, a union for several members.
-fn fail_ty(types: &[j::Type], b: &HashMap<String, Ty>) -> Option<Option<Ty>> {
+fn fail_ty(types: &[j::Type], b: &HashMap<String, Ty>, shadow: &Shadow) -> Option<Option<Ty>> {
     let mut ms = types
         .iter()
-        .map(|t| subst(t, b))
+        .map(|t| subst(t, b, shadow))
         .collect::<Option<Vec<_>>>()?;
     Some(match ms.len() {
         0 => None,
