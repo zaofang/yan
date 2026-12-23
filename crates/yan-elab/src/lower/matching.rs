@@ -153,6 +153,9 @@ impl Lower<'_, '_, '_> {
                 if let Some(n) = alias {
                     l.no_capability_names([n], c.span);
                     l.bind(n, false, &t, Rhs::Atom(a.clone()), c.span, at);
+                    if view && !t.is_copy() {
+                        l.mark_element_view(n, at);
+                    }
                     crate::pat_marks::captured(at, cases.len(), i, &mut l.cx.marks);
                 }
                 l.stmts(&c.body.stmts)
@@ -176,6 +179,7 @@ impl Lower<'_, '_, '_> {
         cover: bool,
         at: Span,
     ) -> R<()> {
+        let view = matches!(&a, Atom::Name(n, _) if self.element_view(n).is_some());
         let mut covering: Vec<y::Pat> = Vec::new();
         let done = self.label();
         let leave = |at| y::Stmt {
@@ -201,11 +205,18 @@ impl Lower<'_, '_, '_> {
                     pat = p;
                     l.no_capability_names(binds.iter().map(|(n, _)| n.as_str()), c.span);
                     for (n, ty) in binds {
+                        let copy = ty.is_copy();
                         l.declare(&n, ty);
+                        if view && !copy {
+                            l.mark_element_view(&n, at);
+                        }
                     }
                     if let Some(n) = alias {
                         l.no_capability_names([n], c.span);
                         l.bind(n, false, t, Rhs::Atom(a.clone()), c.span, at);
+                        if view && !t.is_copy() {
+                            l.mark_element_view(n, at);
+                        }
                         crate::pat_marks::captured(c.span, 2, 0, &mut l.cx.marks);
                     }
                     let cond = match &c.guard {

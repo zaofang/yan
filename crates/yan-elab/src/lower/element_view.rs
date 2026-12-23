@@ -50,13 +50,13 @@ impl Lower<'_, '_, '_> {
         };
         let Some(mut from) = (0..end)
             .rev()
-            .find(|&k| word_at(src, k, "for"))
+            .find(|&k| word_at(src, k, "for") && !in_comment(src, k))
             .map(|k| k + 3)
         else {
             return found;
         };
         for (slot, n) in found.iter_mut().zip(target) {
-            let Some(k) = (from..end).find(|&k| word_at(src, k, n)) else {
+            let Some(k) = (from..end).find(|&k| word_at(src, k, n) && !in_comment(src, k)) else {
                 break;
             };
             let line = starts.partition_point(|&s| s <= k) as u32;
@@ -71,6 +71,13 @@ impl Lower<'_, '_, '_> {
         }
         found
     }
+}
+
+/// Byte `k` of `src` is inside a `#` comment: its line has a `#` before it. A loop's target and
+/// the `for` before it hold no string literal, so a `#` there starts a comment.
+fn in_comment(src: &str, k: usize) -> bool {
+    let start = src[..k].rfind('\n').map_or(0, |i| i + 1);
+    src[start..k].contains('#')
 }
 
 /// `w` stands as a whole word at byte `k` of `src`.
@@ -166,6 +173,45 @@ mod tests {
         let copied = "def pairs(d: dict[str, int]) -> list[tuple[str, int]]:\n\
                       \x20   return [(w.copy(), n) for w, n in d.items()]\n";
         assert!(diags(copied).is_empty(), "{:?}", diags(copied));
+    }
+
+    /// A `match` alias of a viewed element, and a guarded case's binders, view it too, whether
+    /// or not the alias reuses the view's name (#4157 review).
+    #[test]
+    fn a_match_alias_or_guarded_binder_of_an_element_is_a_view() {
+        let alias = "def f(xs: list[str]) -> list[str]:\n\
+                     \x20   out: list[str] = []\n\
+                     \x20   for w in xs:\n\
+                     \x20       match w:\n\
+                     \x20           case _ as w:\n\
+                     \x20               out.append(w)\n\
+                     \x20   return out\n";
+        assert_eq!(e413(alias).len(), 1, "{:?}", diags(alias));
+        let guarded = "def f(xs: list[tuple[str, int]], k: int) -> list[str]:\n\
+                       \x20   out: list[str] = []\n\
+                       \x20   for p in xs:\n\
+                       \x20       match p:\n\
+                       \x20           case (s, n) if n > k:\n\
+                       \x20               out.append(s)\n\
+                       \x20           case _:\n\
+                       \x20               pass\n\
+                       \x20   return out\n";
+        assert_eq!(e413(guarded).len(), 1, "{:?}", diags(guarded));
+    }
+
+    /// A comment between `for` and the iterable never supplies the binder's label.
+    #[test]
+    fn a_comment_in_the_loop_header_is_not_the_binder() {
+        let src = "def f(xs: list[str]) -> list[str]:\n\
+                   \x20   out: list[str] = []\n\
+                   \x20   for w in (  # for w\n\
+                   \x20       xs\n\
+                   \x20   ):\n\
+                   \x20       out.append(w)\n\
+                   \x20   return out\n";
+        let found = e413(src);
+        assert_eq!(found.len(), 1, "{:?}", diags(src));
+        assert_eq!(found[0].1, vec![(3, 9)]);
     }
 
     /// A later binding of a name that viewed an element owns its value: moving it is no E413.
