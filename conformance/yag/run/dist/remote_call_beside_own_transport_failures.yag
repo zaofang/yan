@@ -1,0 +1,33 @@
+# spec: 9.6.1, 17.2
+# rows: R408, R1498, R1274
+# note: a call through `Remote` fails with std.cluster's `Unreachable`, `Rejected` and `SchemaMismatch` beside a module's own classes of those names (#4145)
+# stdout:
+# 15
+# urs
+
+class Unreachable:
+    why: str
+
+class Rejected:
+    why: str
+
+class SchemaMismatch:
+    why: str
+
+class Counter:
+    n: int
+
+def bump(var self: Counter, by: int) -> int:
+    self.n += by
+    return self.n
+
+@remote
+def make(start: int) -> Counter:
+    return Counter(n=start)
+
+pub def main() -> None uses io, cluster:
+    with cluster = sim(2, 7):
+        ns = cluster.nodes()
+        a = cluster.spawn(ChildSpec(make, (10,)), placement=On(ns[1]))
+        io.print(f"{a.bump(5) else e -> -1}")
+    io.print(Unreachable(why="u").why + Rejected(why="r").why + SchemaMismatch(why="s").why)
