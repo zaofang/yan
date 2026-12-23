@@ -33,6 +33,8 @@ class ExceptionList:
     table: str  # the array of tables holding the entries
     key: str  # the field that names an entry
     reader: str  # the check that reads the list
+    issue_field: str = "issue"  # the field that names the entry's issue
+    mapped: bool = False  # `table` maps each entry's name to it; only table values are entries
 
 
 LISTS = (
@@ -46,6 +48,10 @@ LISTS = (
     ExceptionList("tools/case_with_row_allow.toml", "row", "rows", "tools/rows.py"),
     ExceptionList(
         "tools/loans_diff_allow.toml", "case", "program", "crates/yan-elab/tests/loans_diff.rs"
+    ),
+    ExceptionList("formal/drt_allow.toml", "allow", "case", "formal/drt.py"),
+    ExceptionList(
+        "spec/code-map.toml", "codes", "code", "tools/rows.py", "unimplemented", mapped=True
     ),
 )
 
@@ -89,7 +95,10 @@ def entries(lst: ExceptionList, root: Path = ROOT) -> list[dict[str, Any]]:
     path = root / lst.path
     if not path.exists():
         return []
-    found: list[dict[str, Any]] = tomllib.loads(path.read_text(encoding="utf-8")).get(lst.table, [])
+    table = tomllib.loads(path.read_text(encoding="utf-8")).get(lst.table, [])
+    if lst.mapped:
+        return [{lst.key: k, **v} for k, v in table.items() if isinstance(v, dict)]
+    found: list[dict[str, Any]] = table
     return found
 
 
@@ -98,8 +107,8 @@ def label(lst: ExceptionList, e: dict[str, Any]) -> str:
     return f"{e.get(lst.key)} [{extra}]" if extra else str(e.get(lst.key))
 
 
-def issue(e: dict[str, Any]) -> str:
-    value = e.get("issue", "")
+def issue(e: dict[str, Any], field: str = "issue") -> str:
+    value = e.get(field, "")
     return f"#{value}" if isinstance(value, int) else str(value)
 
 
@@ -121,7 +130,7 @@ def overdue(
             d = parse(e["expires"])
             assert d is not None  # check() refused every malformed date above
             if d < today:
-                found.append(Overdue(lst.path, label(lst, e), issue(e), d))
+                found.append(Overdue(lst.path, label(lst, e), issue(e, lst.issue_field), d))
     return sorted(found, key=lambda o: (o.expires, o.path, o.entry))
 
 
