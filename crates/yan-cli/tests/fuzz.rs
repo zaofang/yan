@@ -91,6 +91,20 @@ fn fuzz_with_ub_runs_on_the_checked_interpreter_and_for_needs_fuzz() {
 }
 
 #[test]
+fn fuzz_on_a_native_backend_is_refused_not_run_on_the_interpreter() {
+    let dir = package("native");
+    for backend in ["cranelift", "machine"] {
+        let (code, out, err) = yan(&dir, &["--backend", backend, "test", "--fuzz", "all"]);
+        assert_eq!((code, out.as_str()), (Some(2), ""), "{err}");
+        assert!(
+            err.contains("not supported yet: `yan test --fuzz` on a native backend"),
+            "{err}"
+        );
+    }
+    assert!(!dir.join(".yan/corpus").exists());
+}
+
+#[test]
 fn the_package_directory_is_removed_when_the_test_ends() {
     let dir = package("drop");
     let path = dir.to_path_buf();
