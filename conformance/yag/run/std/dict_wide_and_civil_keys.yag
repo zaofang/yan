@@ -1,6 +1,6 @@
 # spec: 8.3, 17.3
 # rows: R884, R1495
-# note: int128, uint128, Duration, Instant and the civil types key a dict by value on every backend, each uint128 its own key across its whole range, and a missing uint128 key panics bounds naming it by value (#4174)
+# note: uint128 keys a dict and a sorted dict, int128 a set, and Duration, PlainDate, a tuple of PlainDateTime and Period, and TimeZone key dicts by value on every backend; each uint128 is its own key across its whole range, and a missing uint128 key panics bounds naming it by value (#4174)
 # stdout:
 # 4 5 3 False
 # [0, 170141183460469231731687303715884105728, 340282366920938463463374607431768211455]
