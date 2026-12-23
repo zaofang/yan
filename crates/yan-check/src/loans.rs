@@ -1516,7 +1516,10 @@ impl<'g, 'm> Graph<'g, 'm> {
                 let before = self.binds.len();
                 // A projection copies no storage (it is a read of the place), so the temporary the
                 // elaborator reads a field into before calling a method on it (`_t1 = s.xs`) names
-                // that place, as a `match` binder does: a view of it is a view of the place.
+                // that place, as a `match` binder does: a view of it is a view of the place. A
+                // projection of a copy type is a copy (4.2), made before the statement that reads
+                // it, so it names no place: `xs.remove(xs[0])` on a `List[i64]` lends nothing
+                // the call's `inout xs` meets (#4159), as the older check and `post` treat it.
                 let named = match (pat, rhs, &v) {
                     (Pat::Bind(x), Rhs::Proj(p), Ve::Var(root, sel))
                         if !*mutable && !p.projs.is_empty() && is_temporary(x) =>
@@ -1531,6 +1534,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                 types.extend(self.bind_pat(n, pat, Some(ty), v, Site::Let));
                 if let Some(place) = named
                     && before < self.binds.len()
+                    && !self.binds[before].copy
                 {
                     self.binds[before].alias = Some(place);
                 }
@@ -3793,6 +3797,29 @@ show(cap io, let v)";
         assert!(codes(items, body).is_empty(), "{:?}", found(items, body));
         let written = body.replace("show(", "r.b = \"x\"\nshow(");
         assert_eq!(codes(items, &written), ["E402"]);
+    }
+
+    #[test]
+    fn a_copied_element_read_before_the_call_lends_nothing() {
+        // #4159: `xs.remove(xs[0])` on a `List[i64]`. The element is a copy (4.2) made before the
+        // call, so `inout xs` meets no access of `xs` in it.
+        let items = "fn drop_int(inout xs: List[i64], let x: i64) -> Unit {
+    ret ()
+}
+fn drop_str(inout xs: List[Str], let x: Str) -> Unit {
+    ret ()
+}";
+        let ints = "var xs: List[i64] = std.list.new[i64]()
+std.list.append[i64](inout xs, let 1)
+let _t1: i64 = xs[0]
+drop_int(inout xs, let _t1)";
+        assert!(codes(items, ints).is_empty(), "{:?}", found(items, ints));
+        // A `Str` element is read by view: passing it beside `inout xs` is still E402.
+        let strs = "var xs: List[Str] = std.list.new[Str]()
+std.list.append[Str](inout xs, sink \"a\")
+let _t1: Str = xs[0]
+drop_str(inout xs, let _t1)";
+        assert_eq!(codes(items, strs), ["E402"], "{:?}", found(items, strs));
     }
 
     #[test]
