@@ -457,7 +457,9 @@ impl Lower<'_, '_, '_> {
                         ..
                     },
                 ] = args
-                    && self.probe(e) == Some(Ty::Data("RandState".into())) =>
+                    && self
+                        .probe(e)
+                        .is_some_and(|t| self.g.is_std(&t, "RandState")) =>
             {
                 let path = "std.test.seeded_state";
                 let p = crate::stdlib::decl(path)

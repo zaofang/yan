@@ -972,7 +972,9 @@ fn a_cancel_scope_needs_timeout_in_the_fail_type() {
         d.into_iter().map(|d| d.code).collect::<Vec<_>>()
     };
     assert_eq!(codes(""), ["E310"]);
-    assert!(codes(" fail Timeout").is_empty());
+    // The module's own `Timeout` is not std's, which the scope fails with (R1274, #4125).
+    assert_eq!(codes(" fail Timeout"), ["E310"]);
+    assert!(codes(" fail error.Timeout").is_empty());
 }
 
 #[test]

@@ -52,12 +52,14 @@ pub(crate) fn duplicates(items: &[j::Item], cx: &mut Cx) {
     }
 }
 
-fn mentions_error(t: &j::Type) -> bool {
+/// Whether `t` names std `Error`: through a module, or bare where the module declares no
+/// `Error` of its own, which the bare name would name instead (R1274, #4125).
+fn mentions_error(t: &j::Type, own: bool) -> bool {
     match t {
         j::Type::Named { path, args } => {
-            path.last().is_some_and(|n| n == "Error")
+            (path.last().is_some_and(|n| n == "Error") && !(own && path.len() == 1))
                 || args.iter().any(|a| match a {
-                    j::TArg::Type(t) => mentions_error(t),
+                    j::TArg::Type(t) => mentions_error(t, own),
                     _ => false,
                 })
         }
@@ -70,6 +72,7 @@ pub(crate) fn library_error(items: &[j::Item], cx: &mut Cx) {
     if !cx.library {
         return;
     }
+    let own = items.iter().any(|it| it.kind.name() == "Error");
     for it in items {
         let j::ItemKind::Func(f) = &it.kind else {
             continue;
@@ -79,7 +82,7 @@ pub(crate) fn library_error(items: &[j::Item], cx: &mut Cx) {
         }
         if f.ret
             .as_ref()
-            .is_some_and(|r| r.fail.iter().any(mentions_error))
+            .is_some_and(|r| r.fail.iter().any(|t| mentions_error(t, own)))
         {
             cx.warn(
                 "W834",

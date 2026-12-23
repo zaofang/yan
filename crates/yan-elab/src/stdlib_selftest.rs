@@ -578,3 +578,47 @@ fn a_std_signature_keeps_its_std_types_beside_a_module_of_the_same_names() {
                \x20   io.print(f\"{EncodingError(at=3, reason=B()).at}\")\n";
     assert_eq!(run(src), "A\ninvalid scalar value at 0 0\n3\n");
 }
+
+/// #4125: what elaboration makes or recognizes of a std type names it as the module has it, the
+/// copy beside a module's own type of that name (`Globals::std_name`): an omitted std default
+/// and a module-qualified std variant (`Round`), `seeded(state)` (`RandState`), `Regex`'s
+/// methods, the log levels (`Level`) and a derived `From` (`EncodingError`). Each Core passes
+/// the checker and runs.
+#[test]
+fn elaboration_names_a_std_type_by_its_copy_beside_a_modules_own() {
+    let round = "type Round = NearestEven() | Up()\n\n\
+                 pub def main() uses io:\n\
+                 \x20   io.print(f\"{math.floor_div(7.0, 2.0)} {math.floor_div(7.0, 2.0, round=math.Up())}\")\n\
+                 \x20   io.print(f\"{Up() == Up()}\")\n";
+    assert_eq!(run(round), "3.0 3.0\nTrue\n");
+    let rand = "class RandState:\n    n: int\n\n\
+                pub def main() uses io, rand:\n\
+                \x20   with rand = seeded(7):\n\
+                \x20       st = rand.state() else return\n\
+                \x20       x = rand.next_u64()\n\
+                \x20       with rand = seeded(st):\n\
+                \x20           io.print(f\"{rand.next_u64() == x}\")\n";
+    assert_eq!(run(rand), "True\n");
+    let regex = "class Regex:\n    pat: str\n\n\
+                 def find(p: str, s: str) -> list[str] fail regex.RegexError:\n\
+                 \x20   r = regex.compile(p)?\n    return r.find_all_text(s)\n\n\
+                 pub def main() uses io:\n\
+                 \x20   io.print(f\"{find('[0-9]+', 'a12b3') else e -> []}\")\n";
+    assert_eq!(run(regex), "['12', '3']\n");
+    let level = "type Level = InfoLevel() | Loud()\n\n\
+                 pub def main() uses io, log:\n\
+                 \x20   log.info(\"a\")\n    log.warn(\"b\")\n    io.print(\"ok\")\n";
+    assert_eq!(run(level), "ok\n");
+    let from = "class EncodingError:\n    note: str\n\n\
+                @derive(From)\n\
+                type AppError = Enc(e: encoding.EncodingError) | Mine(m: EncodingError)\n\n\
+                def letter(n: int) -> char fail AppError:\n    return chr(n)?\n\n\
+                def text(n: int) -> str fail AppError:\n    c = letter(n)?\n    return f\"{c}\"\n\n\
+                def kind(e: AppError) -> str:\n    match e:\n\
+                \x20       case Enc(e=x):\n            return f\"enc {x.at}\"\n\
+                \x20       case Mine(m=x):\n            return x.note\n\n\
+                pub def main() uses io:\n\
+                \x20   io.print(text(65) else e -> kind(e))\n\
+                \x20   io.print(text(-1) else e -> kind(e))\n";
+    assert_eq!(run(from), "A\nenc 0\n");
+}

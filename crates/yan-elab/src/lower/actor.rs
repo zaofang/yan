@@ -71,7 +71,7 @@ impl Lower<'_, '_, '_> {
             )));
         }
         let reentrant = self.g.reentrant.contains(m);
-        let mut fail = actor_fail(sig.fail.as_ref());
+        let mut fail = actor_fail(self.g, sig.fail.as_ref());
         let (mut h, _) = self.atom(b, None)?;
         // A call through `Remote` fails `RemoteError` too (R408, RFC 0063 D4) and runs on the
         // actor's home node (D1).
@@ -87,7 +87,7 @@ impl Lower<'_, '_, '_> {
             }
             if let Ty::Union(ms) = &mut fail {
                 for n in ["Unreachable", "Rejected", "SchemaMismatch"] {
-                    crate::union_add(ms, Ty::Data(n.into()));
+                    crate::union_add(ms, self.g.std_ty(n));
                 }
             }
             let actor = Ty::Coll("Actor", vec![state.clone(), policy.clone()]);
@@ -273,9 +273,9 @@ impl Lower<'_, '_, '_> {
 }
 
 /// A handler call fails with the handler's own failures plus `ActorError` (RFC 0056 D1).
-pub(super) fn actor_fail(own: Option<&Ty>) -> Ty {
+pub(super) fn actor_fail(g: &Globals, own: Option<&Ty>) -> Ty {
     let mut ms = Vec::new();
-    let actor = ["Stopped", "Timeout", "Cancelled", "Deadlock"].map(|n| Ty::Data(n.into()));
+    let actor = ["Stopped", "Timeout", "Cancelled", "Deadlock"].map(|n| g.std_ty(n));
     for t in own.into_iter().cloned().chain(actor) {
         crate::union_add(&mut ms, t);
     }
@@ -576,14 +576,14 @@ impl Lower<'_, '_, '_> {
         self.sent_through = was;
         let (clo, ct) = clo?;
         let clo = self.tmp(&ct, clo, at);
-        let mut reason = send_reasons(&ts[1]);
+        let mut reason = send_reasons(self.g, &ts[1]);
         if remote_h.is_some() {
             let mut ms = match reason {
                 Ty::Union(ms) => ms,
                 r => vec![r],
             };
             for n in ["Unreachable", "Rejected", "SchemaMismatch"] {
-                crate::union_add(&mut ms, Ty::Data(n.into()));
+                crate::union_add(&mut ms, self.g.std_ty(n));
             }
             reason = Ty::Union(ms);
         }
@@ -599,8 +599,8 @@ impl Lower<'_, '_, '_> {
 }
 
 /// Why a send under policy `p` can fail (R976).
-fn send_reasons(p: &Ty) -> Ty {
-    let data = |n: &str| Ty::Data(n.into());
+fn send_reasons(g: &Globals, p: &Ty) -> Ty {
+    let data = |n: &str| g.std_ty(n);
     match p {
         Ty::Data(n) if n == "Reject" => Ty::Union(vec![data("Stopped"), data("Full")]),
         Ty::Data(n) if n == "DropOldest" || n == "DropNew" => data("Stopped"),
@@ -612,7 +612,7 @@ impl Lower<'_, '_, '_> {
     /// `with supervisor(spec): body`: the actors started in `body` are children of a supervisor
     /// with `spec`, stopped in shutdown order when `body` ends (9.6).
     pub(super) fn with_supervisor(&mut self, spec: &j::Expr, body: &j::Block, at: Span) -> R<()> {
-        let want = Ty::Data("Supervisor".into());
+        let want = self.g.std_ty("Supervisor");
         let (a, t) = self.atom(spec, Some(&want))?;
         self.expect(&t, &want, spec.span);
         let b = self.block(&body.stmts)?;

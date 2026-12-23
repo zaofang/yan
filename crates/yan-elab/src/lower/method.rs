@@ -16,7 +16,7 @@ impl Lower<'_, '_, '_> {
     /// Whether `module.v` names std variant `v` through the module that declares its sum, with
     /// no local or const hiding the module (R852).
     pub(super) fn module_variant(&self, module: &str, v: &str) -> bool {
-        !self.value_bound(module) && self.std_variant(module, v)
+        !self.value_bound(module) && self.std_variant(module, v).is_some()
     }
 
     /// Whether `n` names a local or a module-level const, either of which hides a std module.
@@ -92,7 +92,7 @@ impl Lower<'_, '_, '_> {
             .expect("declared")
             .1;
         let ps = field_params(fs, 0, at);
-        if ps.is_empty() && args.is_empty() && !self.g.shared_variants.contains(n) {
+        if ps.is_empty() && args.is_empty() && self.g.variant_path(n, s).len() == 1 {
             return Ok((
                 Rhs::Atom(Atom::Name(n.to_owned(), at)),
                 Ty::Data(s.to_owned()),
@@ -103,11 +103,9 @@ impl Lower<'_, '_, '_> {
         Ok((r, Ty::Data(s.to_owned()), None))
     }
 
-    pub(super) fn std_variant(&self, module: &str, v: &str) -> bool {
-        self.g
-            .variant_of
-            .get(v)
-            .is_some_and(|s| crate::stdlib::sum_module(s) == Some(module))
+    /// The std sum whose variant `module.v` names ([`Globals::std_variant_sum`]).
+    pub(super) fn std_variant(&self, module: &str, v: &str) -> Option<String> {
+        self.g.std_variant_sum(module, v).map(str::to_owned)
     }
 
     /// The arguments of a std call matched to `names`: positional, then by keyword, then the
@@ -212,8 +210,12 @@ impl Lower<'_, '_, '_> {
         let Some(xs) = self.bind_std(args, &p.names, p.positional, what, at)? else {
             return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
         };
-        for (x, (take, pt)) in xs.into_iter().zip(&p.params) {
-            let (a, t) = self.atom(x, Some(pt))?;
+        for ((x, (_, default)), (take, pt)) in xs.into_iter().zip(&p.names).zip(&p.params) {
+            let (a, t) = if default.is_some_and(|d| std::ptr::eq(d, x)) {
+                self.std_written(x, pt)?
+            } else {
+                self.atom(x, Some(pt))?
+            };
             self.expect(&t, pt, x.span);
             lead.push(Arg::Value(
                 if *take { Conv::Sink } else { Conv::Let },
@@ -483,8 +485,8 @@ impl Lower<'_, '_, '_> {
             (Ty::Str, "is_upper") => "isupper",
             (Ty::Str, "is_lower") => "islower",
             (Ty::Str, "is_space") => "isspace",
-            (Ty::Data(n), m) if n == "Regex" && m == FIND_ALL[0] => "find_all",
-            (Ty::Data(n), FIND_ALL_TEXT) if n == "Regex" => "find_all_text",
+            (t, m) if self.g.is_std(t, "Regex") && m == FIND_ALL[0] => "find_all",
+            (t, FIND_ALL_TEXT) if self.g.is_std(t, "Regex") => "find_all_text",
             (Ty::List(_), "pop") if args.len() == 1 => "remove_at",
             (Ty::Dict(..), "pop") if args.len() == 1 => "remove",
             _ => m,
@@ -511,7 +513,7 @@ impl Lower<'_, '_, '_> {
         }
         let m = if self.cx.strict { m } else { canon };
         // `find_all_text`'s `pre`, refuted at check time for a literal pattern (RFC 0196 D1).
-        if matches!(&t, Ty::Data(n) if n == "Regex")
+        if self.g.is_std(&t, "Regex")
             && m == "find_all_text"
             && let Some(n) = self.literal_groups(b)
             && n > 1
@@ -545,7 +547,11 @@ impl Lower<'_, '_, '_> {
             span: at,
         }];
         let args = match &t {
-            Ty::Data(n) if n == "Match" && m == "group" && args.is_empty() && !self.cx.strict => {
+            t if self.g.is_std(t, "Match")
+                && m == "group"
+                && args.is_empty()
+                && !self.cx.strict =>
+            {
                 let item = self.item.clone();
                 self.cx.note(
                     "N34",
@@ -842,11 +848,12 @@ impl Lower<'_, '_, '_> {
         };
         let mut out = vec![recv];
         for ((x, (_, default)), (take, pt)) in xs.into_iter().zip(&names).zip(&params) {
-            let (a, xt) = self.atom(x, Some(pt))?;
             if default.is_some_and(|d| std::ptr::eq(d, x)) {
+                let (a, _) = self.std_written(x, pt)?;
                 out.push(let_arg(a));
                 continue;
             }
+            let (a, xt) = self.atom(x, Some(pt))?;
             let (a, xt) = self.str_of_view(pt, a, xt, x.span);
             self.expect(&xt, pt, x.span);
             let conv = if *take { Conv::Sink } else { Conv::Let };

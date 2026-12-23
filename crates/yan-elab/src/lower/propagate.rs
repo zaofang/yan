@@ -11,14 +11,18 @@ impl Lower<'_, '_, '_> {
             self.raise(e, at);
         }
         // `?` injects any failure into `Error` with no `From` (R432).
-        let into_error = *e != Ty::Data("Error".into())
-            && self.sig.fail == Some(Ty::Data("Error".into()))
-            && self.g.std_records.contains("Error");
+        let into_error = !self.g.is_std(e, "Error")
+            && self
+                .sig
+                .fail
+                .as_ref()
+                .is_some_and(|f| self.g.is_std(f, "Error"))
+            && self.g.std_records.contains(self.g.std_name("Error"));
         let from = self
             .sig
             .fail
             .as_ref()
-            .and_then(|own| self.g.froms.get(&(e.to_string(), own.to_string())));
+            .and_then(|own| self.g.froms.get(&Globals::from_key(e, own)));
         let injects = matches!(&self.sig.fail, Some(Ty::Union(ms)) if ms.contains(e));
         if from.is_some() && injects {
             self.err(
@@ -49,11 +53,8 @@ impl Lower<'_, '_, '_> {
     /// or a member of a union one (RFC 0113 D2), can fail that way under `replay` (R305), so it
     /// is lowered as a `?` and ownership gives it a drop list.
     pub(super) fn replay_hook(&self, c: &y::Call) -> bool {
-        let diverged = Ty::Data("ReplayDiverged".into());
-        let declares = match &self.sig.fail {
-            Some(Ty::Union(ms)) => ms.contains(&diverged),
-            f => f.as_ref() == Some(&diverged),
-        };
+        let declares =
+            (self.sig.fail.as_ref()).is_some_and(|f| self.g.fails_std(f, "ReplayDiverged"));
         declares
             && registry::id(&c.path.join("."))
                 .is_some_and(|id| registry::entry(id).effect == registry::Effect::Cap)

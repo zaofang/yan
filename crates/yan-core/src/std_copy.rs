@@ -29,6 +29,19 @@ pub fn written(path: &[String]) -> Vec<String> {
     }
 }
 
+/// The constructor path a Yan Agent or Yan module writes for Core constructor path `path`: a
+/// variant of a std copy is named through its std module, `math.NearestEven` (R1274, #4125),
+/// and any other path is itself.
+pub fn variant_written(path: &[String]) -> Vec<String> {
+    match path {
+        [sum, v] => match sum.strip_prefix("std.").and_then(|r| r.split_once('.')) {
+            Some((module, _)) => vec![module.to_owned(), v.clone()],
+            None => path.to_vec(),
+        },
+        _ => path.to_vec(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -43,5 +56,9 @@ mod tests {
         let parsed: Vec<String> = p.split('.').map(str::to_owned).collect();
         assert_eq!(super::written(&parsed), agent);
         assert_eq!(super::written(&["Foo".to_owned()]), ["Foo"]);
+        let ctor = [super::path("math", "Round"), "Up".to_owned()];
+        assert_eq!(super::variant_written(&ctor), ["math", "Up"]);
+        let own = ["Round".to_owned(), "Up".to_owned()];
+        assert_eq!(super::variant_written(&own), own);
     }
 }

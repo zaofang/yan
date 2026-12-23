@@ -1011,10 +1011,10 @@ impl<'a, 'm> Fn<'a, 'm> {
             }
             (_, [xs @ .., (_, round)])
                 if math::rounded_op(id).is_some_and(|(_, n)| xs.len() == n)
-                    && math::round_tag(round).is_some() =>
+                    && self.round_mode(round).is_some() =>
             {
                 let (op, _) = math::rounded_op(id).unwrap_or((0, 0));
-                let mode = math::round_tag(round).unwrap_or(Operand::Int(0));
+                let mode = self.round_mode(round).unwrap_or(Operand::Int(0));
                 let mut ops = vec![Operand::Int(op), mode];
                 for (_, a) in xs {
                     ops.push(self.scalar1(a)?);
@@ -1028,9 +1028,9 @@ impl<'a, 'm> Fn<'a, 'm> {
                 id::STD_MATH_SUM_EXACT | id::STD_MATH_FSUM | id::STD_MATH_DOT_EXACT,
                 [lists @ .., (_, round)],
             ) if lists.len() == if id == id::STD_MATH_DOT_EXACT { 2 } else { 1 }
-                && math::round_tag(round).is_some() =>
+                && self.round_mode(round).is_some() =>
             {
-                let mode = math::round_tag(round).unwrap_or(Operand::Int(0));
+                let mode = self.round_mode(round).unwrap_or(Operand::Int(0));
                 let mut ops = Vec::new();
                 for (_, a) in lists {
                     ops.push(self.scalar1(a)?);

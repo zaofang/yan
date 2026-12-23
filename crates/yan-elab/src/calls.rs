@@ -84,6 +84,12 @@ fn expr_callees(e: &j::Expr, out: &mut HashSet<String>) {
                     if n == yan_hir::raise::lenient::FIND_ALL_TEXT {
                         out.insert("find_all_text".into());
                     }
+                    // `log.info(...)` and its siblings lower to std.log's `event` (17.3).
+                    if matches!(&f.kind, j::ExprKind::Attr(..))
+                        && matches!(n.as_str(), "debug" | "info" | "warn" | "error")
+                    {
+                        out.insert("std.log.event".into());
+                    }
                     // N37 may collect an `iter` from a source.
                     if matches!(n.as_str(), "chars" | "iter" | "graphemes" | "list") {
                         out.insert("collect".into());

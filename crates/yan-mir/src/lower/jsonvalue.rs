@@ -23,16 +23,29 @@ impl<'m> Fn<'_, 'm> {
     /// the module declares a type of that name itself (`yan_core::std_copy`, #4110), else of
     /// the bare name.
     pub(super) fn std_named(&self, module: &str, name: &str) -> R<Shape> {
+        self.shape(&y::Type::Named(y::Named {
+            path: vec![self.std_name(module, name)],
+            args: Vec::new(),
+        }))
+    }
+
+    /// The name std module `module`'s type `name` has here: its copy's full path where the
+    /// module declares a type of that name itself (`yan_core::std_copy`, #4110), else `name`.
+    /// MIR names and recognizes a std type by it, never by the bare name alone (#4125).
+    pub(super) fn std_name(&self, module: &str, name: &str) -> String {
         let copy = yan_core::std_copy::path(module, name);
-        let path = if self.types.declares(&copy) {
+        if self.types.declares(&copy) {
             copy
         } else {
             name.to_owned()
-        };
-        self.shape(&y::Type::Named(y::Named {
-            path: vec![path],
-            args: Vec::new(),
-        }))
+        }
+    }
+
+    /// The union of the `std.error` failures `names` (`Cancelled | Timeout`), each by
+    /// [`Self::std_name`].
+    pub(super) fn error_union(&self, names: &[&str]) -> Shape {
+        let names: Vec<String> = names.iter().map(|n| self.std_name("error", n)).collect();
+        failure_union(&names.iter().map(String::as_str).collect::<Vec<_>>())
     }
 
     /// The `Result` that `parse_value` (or `parse_float`) makes, for `?` on it.

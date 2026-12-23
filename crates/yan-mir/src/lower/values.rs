@@ -439,13 +439,14 @@ impl<'a, 'm> Fn<'a, 'm> {
         };
         let e = &efs[0].1;
         let join = self.block_new();
-        for (name, status) in [("Cancelled", 2), ("Timeout", 5)] {
+        for (bare, status) in [("Cancelled", 2), ("Timeout", 5)] {
+            let name = &*self.std_name("error", bare);
             let v = match e {
                 Shape::Rec(n, fs) if n == name && fs.is_empty() => Vec::new(),
                 Shape::Sum(_, _) if e.variant(name).is_some() => {
                     Self::variant_value(e, name, Vec::new())
                 }
-                _ if name == "Cancelled" => {
+                _ if bare == "Cancelled" => {
                     return unsupported("a channel failure without `Cancelled`");
                 }
                 _ => continue,
@@ -514,7 +515,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         }
         .cloned();
         for (k, name, payload) in [
-            (2, "Cancelled".to_owned(), Vec::new()),
+            (2, self.std_name("error", "Cancelled"), Vec::new()),
             (4, full.unwrap_or_default(), payload),
         ] {
             let Some(v) = Self::failure(&e, &name, payload) else {
@@ -556,7 +557,8 @@ impl<'a, 'm> Fn<'a, 'm> {
             return unsupported("`try_recv` without its result");
         };
         let (e, t) = (efs[0].1.clone(), ofs[0].1.clone());
-        let Some(cancelled) = Self::failure(&e, "Cancelled", Vec::new()) else {
+        let Some(cancelled) = Self::failure(&e, &self.std_name("error", "Cancelled"), Vec::new())
+        else {
             return unsupported("a channel failure without `Cancelled`");
         };
         let join = self.block_new();
@@ -850,7 +852,8 @@ impl<'a, 'm> Fn<'a, 'm> {
 
     /// The `Result` a fallible std call `c` makes, for `?` on it.
     fn intrinsic_result(&mut self, c: &y::Call) -> R<Option<Shape>> {
-        let cancelled = || Shape::Rec("Cancelled".into(), Vec::new());
+        let cancelled = Shape::Rec(self.std_name("error", "Cancelled"), Vec::new());
+        let cancelled = || cancelled.clone();
         Ok(match registry::id(&c.path.join(".")) {
             Some(id::STD_ACTOR_REPLY) => match Self::value_args(c)?.as_slice() {
                 [(_, a)] => Some(self.atom_any(a)?.1),
@@ -885,10 +888,10 @@ impl<'a, 'm> Fn<'a, 'm> {
             Some(id::STD_ENCODING_HEX_DECODE) => Some(self.encoding_shape(Shape::Bytes)?),
             Some(id::STD_CHAN_RECEIVER_RECV) => self
                 .targ(c)?
-                .map(|e| result(option(e), failure_union(&["Cancelled", "Timeout"]))),
+                .map(|e| result(option(e), self.error_union(&["Cancelled", "Timeout"]))),
             Some(id::STD_PRELUDE_SELECT_WAIT) => Some(result(
                 Shape::Scalar(I64),
-                failure_union(&["Cancelled", "Timeout"]),
+                self.error_union(&["Cancelled", "Timeout"]),
             )),
             Some(id::STD_CHAN_RECEIVER_TRY_RECV) => match c.targs.as_slice() {
                 [y::TArg::Type(t)] => Some(result(self.try_recv_shape(t)?, cancelled())),
@@ -904,7 +907,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     };
                     let fail = y::Type::Union(vec![
                         named("Full", vec![y::TArg::Type(t.clone())]),
-                        named("Cancelled", Vec::new()),
+                        named(&self.std_name("error", "Cancelled"), Vec::new()),
                     ]);
                     Some(result(Shape::Scalar(Ty::Unit), self.shape(&fail)?))
                 }
@@ -912,12 +915,12 @@ impl<'a, 'm> Fn<'a, 'm> {
             },
             Some(id::STD_CHAN_SENDER_SEND) => Some(result(
                 Shape::Scalar(Ty::Unit),
-                failure_union(&["Cancelled", "Timeout"]),
+                self.error_union(&["Cancelled", "Timeout"]),
             )),
             Some(id::STD_SYNC_ATOMIC_WAIT) => Some(result(Shape::Scalar(Ty::Unit), cancelled())),
             Some(id::STD_TIME_SLEEP | id::STD_TIME_SLEEP_UNTIL) => Some(result(
                 Shape::Scalar(Ty::Unit),
-                failure_union(&["Cancelled", "Timeout"]),
+                self.error_union(&["Cancelled", "Timeout"]),
             )),
             Some(id::STD_ACTOR_RETAKE) => match c.targs.get(2) {
                 Some(y::TArg::Type(f)) => Some(result(Shape::Scalar(Ty::Unit), self.shape(f)?)),

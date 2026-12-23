@@ -1,6 +1,8 @@
 //! A std signature resolves its type names in std (17.2, #4110): a module that declares its own
 //! `EncodingError`, or its own `EncodingReason`, and calls `chr` gets `chr`'s std error, with
-//! the same output on the interpreter, the machine, native code and `--ub`.
+//! the same output on the interpreter, the machine, native code and `--ub`. What elaboration
+//! makes or recognizes of a std type names it the same way (#4125): a derived `From`, a std
+//! default, `Cancelled` and the log levels, `seeded(state)` and `Regex`'s methods.
 
 mod common;
 
@@ -59,6 +61,130 @@ def main() uses io:
 
 const OWN_REASON_OUT: &str = "A\n?\ncustom\n";
 
+/// Item 7: `floor_div`'s omitted `NearestEven()` is std's beside a module's own `Round` that
+/// takes the variant's name; `sqrt` defaults its rounding the same way.
+const OWN_ROUND: &str = "type Round = NearestEven() | Up()
+
+def pick(r: Round) -> int:
+    match r:
+        case NearestEven():
+            return 0
+        case Up():
+            return 1
+
+def main() uses io:
+    io.print(f\"{math.floor_div(7.0, 2.0)} {math.sqrt(4.0)} {pick(Up())}\")
+";
+
+const OWN_ROUND_OUT: &str = "3.0 2.0 1\n";
+
+/// Item 8: `time.sleep` fails with std's `Cancelled` beside a module's own; native code reads
+/// the failure an `else` discards by the copy's name.
+const OWN_CANCELLED: &str = "class Cancelled:
+    why: str
+
+def nap() -> None uses time:
+    time.sleep(1 * ms) else return
+
+def main() uses io, time:
+    nap()
+    io.print(Cancelled(why=\"mine\").why)
+";
+
+const OWN_CANCELLED_OUT: &str = "mine\n";
+
+/// Item 9: `log.warn` is `log.event(WarnLevel(), ...)` with std's level beside a module's own
+/// `Level`, and `log.info` names std's `InfoLevel` though the module's `Level` has one too.
+const OWN_LEVEL: &str = "type Level = InfoLevel() | Loud()
+
+def name(l: Level) -> str:
+    match l:
+        case InfoLevel():
+            return \"mine\"
+        case Loud():
+            return \"loud\"
+
+def main() uses io, log:
+    log.info(\"hello\", n=1)
+    log.warn(\"careful\")
+    io.print(name(InfoLevel()))
+";
+
+const OWN_LEVEL_OUT: &str = "mine\n";
+
+/// Item 10: `seeded(state)` restores std's `RandState` beside a module's own.
+const OWN_RAND_STATE: &str = "class RandState:
+    n: int
+
+def two() -> str uses rand:
+    a = rand.next_u64()
+    b = rand.next_u64()
+    return f\"{a} {b}\"
+
+pub def main() uses io, rand:
+    with rand = seeded(7):
+        st = rand.state() else return
+        x = two()
+        with rand = seeded(st):
+            io.print(f\"{two() == x}\")
+    io.print(f\"{RandState(n=3).n}\")
+";
+
+const OWN_RAND_STATE_OUT: &str = "True\n3\n";
+
+/// Item 11: std `Regex`'s methods stay reachable beside a module's own `Regex`.
+const OWN_REGEX: &str = "class Regex:
+    pat: str
+
+def find(p: str, s: str) -> list[str] fail regex.RegexError:
+    r = regex.compile(p)?
+    return r.find_all_text(s)
+
+pub def main() uses io:
+    io.print(f\"{find(r'\\d+', 'a12b3') else e -> []}\")
+    io.print(Regex(pat=\"x\").pat)
+";
+
+const OWN_REGEX_OUT: &str = "['12', '3']\nx\n";
+
+/// Item 6: a derived `From` from std's `EncodingError` beside a module's own, through a `?` on
+/// `chr` and on a function of the module.
+const OWN_FROM: &str = "class EncodingError:
+    note: str
+
+@derive(From)
+type AppError = Enc(e: encoding.EncodingError) | Mine(m: EncodingError)
+
+def raw(n: int) -> char fail encoding.EncodingError:
+    return chr(n)?
+
+def direct(n: int) -> char fail AppError:
+    return chr(n)?
+
+def through(n: int) -> char fail AppError:
+    return raw(n)?
+
+def kind(e: AppError) -> str:
+    match e:
+        case Enc(e=x):
+            return f\"enc {x.at}\"
+        case Mine(m=x):
+            return x.note
+
+def text(n: int) -> str fail AppError:
+    c = direct(n)?
+    d = through(n)?
+    return f\"{c}{d}\"
+
+def main() uses io:
+    io.print(text(65) else e -> kind(e))
+    io.print(text(-1) else e -> kind(e))
+    io.print(text(-1) else e -> kind(e))
+    io.print(kind(Mine(m=EncodingError(note=\"mine\"))))
+";
+
+const OWN_FROM_OUT: &str = "AA\nenc 0\nenc 0\nmine\n";
+
 fn run(name: &str, flags: &[&str], src: &str) -> Output {
     let dir = std::env::temp_dir().join(format!("yan-std-shadow-{name}-{}", flags.join("")));
     std::fs::create_dir_all(&dir).unwrap();
@@ -81,6 +207,11 @@ fn a_module_shadowing_chrs_error_types_runs_alike_on_every_engine() {
     for (name, src, want) in [
         ("error", OWN_ERROR, OWN_ERROR_OUT),
         ("reason", OWN_REASON, OWN_REASON_OUT),
+        ("round", OWN_ROUND, OWN_ROUND_OUT),
+        ("cancelled", OWN_CANCELLED, OWN_CANCELLED_OUT),
+        ("level", OWN_LEVEL, OWN_LEVEL_OUT),
+        ("rand", OWN_RAND_STATE, OWN_RAND_STATE_OUT),
+        ("regex", OWN_REGEX, OWN_REGEX_OUT),
     ] {
         for flags in [
             &["--backend", "interp"][..],
@@ -96,6 +227,71 @@ fn a_module_shadowing_chrs_error_types_runs_alike_on_every_engine() {
                 text(&out.stderr)
             );
             assert_eq!(text(&out.stdout), want, "{name} {flags:?}");
+            if name == "level" {
+                let log = text(&out.stderr);
+                for line in ["level=info msg=hello n=1", "level=warn msg=careful"] {
+                    assert!(log.contains(line), "{flags:?}: {log}");
+                }
+            }
         }
     }
+}
+
+/// Item 6 on the interpreter. Native code has no `?` through a conversion yet, the same refusal
+/// with or without the module's own `EncodingError`, which this checks too.
+#[test]
+fn a_derived_from_of_a_std_copy_converts_its_failure() {
+    let out = run("from", &["--backend", "interp"], OWN_FROM);
+    assert!(
+        out.status.success(),
+        "{}{}",
+        text(&out.stdout),
+        text(&out.stderr)
+    );
+    assert_eq!(text(&out.stdout), OWN_FROM_OUT);
+    let plain = OWN_FROM
+        .replace("class EncodingError:", "class Note:")
+        .replace("m: EncodingError", "m: Note")
+        .replace("m=EncodingError(", "m=Note(");
+    for flags in [&["--backend", "cranelift"][..], &["--ub"]] {
+        let own = run("from", flags, OWN_FROM);
+        let base = run("from-plain", flags, &plain);
+        assert_eq!(text(&own.stdout), text(&base.stdout), "{flags:?}");
+        let err = |o: &Output| text(&o.stderr).replace("from-plain", "from");
+        assert_eq!(err(&own), err(&base), "{flags:?}");
+    }
+}
+
+/// Item 8: W818 and the W855 blocking check see std's `Cancelled` beside a module's own.
+#[test]
+fn cancelled_lints_see_std_cancelled_beside_a_modules_own() {
+    let check = |name: &str, src: &str| {
+        let dir = std::env::temp_dir().join(format!("yan-std-shadow-check-{name}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("m.yag");
+        std::fs::write(&file, src).unwrap();
+        let out = Command::new(common::yan())
+            .arg("check")
+            .arg(&file)
+            .output()
+            .unwrap();
+        text(&out.stdout) + &text(&out.stderr)
+    };
+    let discard = "class Cancelled:
+    why: str
+
+def nap() -> None uses time:
+    time.sleep(10 * ms) else return
+";
+    assert!(check("w818", discard).contains("W818"));
+    let shield = "class Cancelled:
+    why: str
+
+def hold() -> int fail error.Cancelled | Timeout | ShieldTimeout uses time, shield:
+    with shield(1 * s):
+        time.sleep(1 * ms)?
+        return 1
+";
+    let out = check("w855", shield);
+    assert!(!out.contains("W855"), "{out}");
 }

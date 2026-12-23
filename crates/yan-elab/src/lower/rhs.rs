@@ -478,12 +478,15 @@ impl Lower<'_, '_, '_> {
             K::Attr(b, m, _)
                 if let K::Name(module) = &b.kind
                     && !self.locals.contains_key(module)
-                    && self.std_variant(module, m) =>
+                    && let Some(s) = self.std_variant(module, m) =>
             {
-                (
-                    Rhs::Atom(Atom::Name(m.clone(), at)),
-                    Ty::Data(self.g.variant_of[m].clone()),
-                )
+                if self.g.variant_path(m, &s).len() > 1 {
+                    // A variant whose bare name the module's own sum takes (#4125).
+                    let (r, t, _) = self.variant_call(m, &s, &[], at, want)?;
+                    (r, t)
+                } else {
+                    (Rhs::Atom(Atom::Name(m.clone(), at)), Ty::Data(s))
+                }
             }
             K::Attr(b, m, _)
                 if let K::Name(t) = &b.kind

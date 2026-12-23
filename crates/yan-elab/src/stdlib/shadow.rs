@@ -13,6 +13,8 @@ use std::collections::{HashMap, HashSet};
 
 use yan_hir as j;
 
+use crate::ty::Ty;
+
 use super::{STD, own_names, reached};
 
 /// The std types the module shadows that its std items name, by bare name, to the Core name
@@ -60,6 +62,51 @@ pub(super) fn of(m: &j::Module, registered: &[&str]) -> Shadow {
         fields(&n, &mut todo);
     }
     out
+}
+
+impl crate::Globals {
+    /// The name std type `name` has in this module: its copy `std.<module>.<name>` where the
+    /// module declares a type of that name too ([`Shadow`]), else `name`. Elaboration names a
+    /// std type it synthesizes or recognizes (a failure, a lenient reading) through this, so a
+    /// module's own type of that name is never taken for std's (R1498, R1274, #4125).
+    pub(crate) fn std_name<'a>(&'a self, name: &'a str) -> &'a str {
+        self.std_shadow.get(name).map_or(name, String::as_str)
+    }
+
+    /// Std type `name` as a type of this module ([`Self::std_name`]).
+    pub(crate) fn std_ty(&self, name: &str) -> Ty {
+        Ty::Data(self.std_name(name).to_owned())
+    }
+
+    /// Whether `t` is std type `name`: its copy where the module shadows it, else `name` where
+    /// the module declares no type of that name, since a module's own type hides std's (R1274).
+    pub(crate) fn is_std(&self, t: &Ty, name: &str) -> bool {
+        let Ty::Data(n) = t else { return false };
+        let own = (self.records.contains_key(n) && !self.std_records.contains(n))
+            || (self.sums.contains_key(n) && !self.std_sums.contains(n));
+        n == self.std_name(name) && !own
+    }
+
+    /// The std sum of std module `module` that declares variant `v`, by its name in this module
+    /// ([`Self::std_name`]), when the module has it: `math.Up` names std `Round`'s `Up`, the
+    /// copy's beside a module's own `Round` (R1274, #4125).
+    pub(crate) fn std_variant_sum(&self, module: &str, v: &str) -> Option<&str> {
+        let (name, _) = (STD.sums.iter())
+            .filter(|(_, (m, t))| {
+                *m == module
+                    && matches!(&t.rhs, j::TypeRhs::Sum(vs) if vs.iter().any(|x| x.name == v))
+            })
+            .min_by_key(|(name, _)| name.as_str())?;
+        self.qualified_variant(self.std_name(name), v)
+    }
+
+    /// Whether failure `e` is std type `name` or a union with it as a member.
+    pub(crate) fn fails_std(&self, e: &Ty, name: &str) -> bool {
+        match e {
+            Ty::Union(ms) => ms.iter().any(|m| self.is_std(m, name)),
+            e => self.is_std(e, name),
+        }
+    }
 }
 
 /// The bare name of `name`: the std type a copy under its full path stands for, else `name`.

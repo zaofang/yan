@@ -250,7 +250,8 @@ impl<'a> Fold<'a> {
                     out.push(a)
                 }
                 (Some(_), _) => out.push(a),
-                (None, Some(d)) if same(x, d) => {}
+                (None, Some(d))
+                    if same(x, d) || module.is_some_and(|m| same(x, &through(m, d))) => {}
                 (None, Some(_)) if i > skip && !p.positional => out.push(Arg {
                     name: Some(p.name.clone()),
                     ..a
@@ -259,6 +260,18 @@ impl<'a> Fold<'a> {
             }
         }
         Ok(out)
+    }
+}
+
+/// Default `d`, a bare variant `V()` of std module `module`'s sum, as `module.V()`: how raise
+/// writes that variant where the module's own sum takes its bare name (R1274, #4125).
+fn through(module: &str, d: &Expr) -> Expr {
+    match &d.kind {
+        ExprKind::Call(f, xs) if xs.is_empty() => match &f.kind {
+            ExprKind::Name(v) => call(attr(name(module), v), Vec::new()),
+            _ => d.clone(),
+        },
+        _ => d.clone(),
     }
 }
 
