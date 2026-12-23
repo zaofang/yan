@@ -214,4 +214,4 @@ conformance case in the same PR set.
 | [0200](0200-yan-core-argument-conventions.md) | A Yan Core argument's `inout` matches its parameter's | accepted | R1478 (D1); D2 deferred |
 | [0201](0201-no-method-miss-beside-an-unread-module.md) | No method miss beside a module the impl search could not read | accepted | R1480 |
 | [0202](0202-freeze-of-the-raw-cell-holders.md) | Freeze of the RawCell holders | accepted | R1481, R1482 |
-| [0203](0203-proof-certificates.md) | Proof certificates for check removal | draft | none yet |
+| [0203](0203-proof-certificates.md) | Proof certificates for check removal | accepted | none yet (slices #4138 to #4143) |

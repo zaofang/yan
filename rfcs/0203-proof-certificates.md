@@ -1,10 +1,11 @@
 # 0203: Proof certificates for check removal
 
-- Status: draft
-- Research: Study: certified removal of bounds, overflow and division checks (#4116, 2026-12-23;
-  Claude Doc link pending). Code read at main `5cdf7bf0`.
-- Rows: filled in when accepted; they land with their conformance cases in the implementing PRs
-  (case with row, #1025)
+- Status: accepted (2026-12-23, under #2437; decisions #4137)
+- Research: [Certified removal of bounds, overflow and division
+  checks](https://claude.ai/artifact/MXpzUZ9LsBUR7Qw5ZMMNXW) (#4116, 2026-12-23). Code read at main
+  `5cdf7bf0`.
+- Rows: none yet; they land with their conformance cases in the implementing PRs (case with row,
+  #1025)
 
 ## Summary
 
@@ -47,8 +48,8 @@ Right stage; omitting checks in the backend is the Fast stage, and it waits for 
 
 ## Decisions
 
-Each item is decided under standing acceptance (#2437) with the evidence above and in the study;
-the decision issue is opened with the implementing PR.
+Each item is decided under standing acceptance (#2437) with the evidence above and in the study,
+recorded in #4137.
 
 ### D1: the checker runs on MIR in backend form
 
@@ -61,7 +62,7 @@ pass, which is the whole of what #4116 names. (c) ties the checker to one backen
 redone for LLVM (#372); it can complement (b) later. The backend itself stays trusted, as it is
 for every other instruction.
 
-- Decision: (b), recommended; to be recorded under #2437.
+- Decision: (b), accepted (#4137).
 
 ### D2: a certificate is block invariants plus derivations, and the checker never searches
 
@@ -77,7 +78,7 @@ conditions itself from MIR (D4) and only replays derivations. (b) and (c) make t
 solver with its own budgets and order rules, so the trusted base does not shrink. (d) cannot state
 `s + k - 1 < len(xs)` from `bench/s5/programs/iter/idx.yn` or the sums in `bench/programs/sieve`.
 
-- Decision: (a), recommended; to be recorded under #2437.
+- Decision: (a), accepted (#4137).
 
 ### D3: the derivation rules
 
@@ -102,7 +103,7 @@ Options weighed: Alethe as a whole (R608) is far larger than the fragment needs;
 `la_generic` rule is rule 1. Truss's form (#2643) is rule 1 with i128 overflow rejection, without
 rounding or splits, so it cannot certify every integer refutation.
 
-- Decision: rules 1 to 4, recommended; to be recorded under #2437.
+- Decision: rules 1 to 4, accepted (#4137).
 
 ### D4: the instruction model is exact for few instructions and unknown for the rest
 
@@ -128,7 +129,7 @@ R340 then holds by construction: a contract the mode does not check is not lower
 fact can come from it, and a checked `requires` is a branch to a panic the checker sees as an
 ordinary edge.
 
-- Decision: this model, recommended; to be recorded under #2437.
+- Decision: this model, accepted (#4137).
 
 ### D5: the sites a certificate can discharge
 
@@ -141,7 +142,7 @@ ordinary edge.
 Exclusivity, refinement and niche checks (also named in R340), string index checks and map key
 checks are left to later RFCs; their facts are not in the 8.6 linear fragment or need a heap model.
 
-- Decision: the three rows, recommended; to be recorded under #2437.
+- Decision: the three rows, accepted (#4137).
 
 ### D6: no bypass, by types
 
@@ -160,7 +161,7 @@ Options weighed: an unchecked MIR opcode with a validator rule, which leaves eve
 parser able to bypass it; a runtime assertion that the checker ran, which fails at run time
 instead of at compile time.
 
-- Decision: 1 to 4, recommended; to be recorded under #2437.
+- Decision: 1 to 4, accepted (#4137).
 
 ### D7: a refusal keeps every check of the function and is loud in CI
 
@@ -173,7 +174,7 @@ bug, never the user's: the build succeeds with the checks kept, the refusal appe
 of D8, and CI fails when any in-tree program (conformance, bench, examples, difftest programs) has
 one (DL7).
 
-- Decision: whole function, recommended; to be recorded under #2437.
+- Decision: whole function, accepted (#4137).
 
 ### D8: `yan build --emit checks` lists every check site
 
@@ -185,7 +186,7 @@ site with its source line and whether it is kept, removed, or kept after a refus
 observable to a conformance case, which a toolchain row in 18 needs (case with row), and gives the
 acceptance a figure to point at.
 
-- Decision: `--emit checks`, recommended; to be recorded under #2437.
+- Decision: `--emit checks`, accepted (#4137).
 
 ### D9: the prover is an untrusted MIR pass sharing the 8.6 solver code
 
@@ -203,7 +204,7 @@ R345 diagnostics stay with the normative solver and do not change. The prover ma
 that R345 leaves undecided, as R340 permits facts derived from the code; R381's unchecked loop copy,
 when it lands, is certified the same way.
 
-- Decision: (b), recommended; to be recorded under #2437.
+- Decision: (b), accepted (#4137).
 
 ### D10: one replayer, a canonical text form, no cache yet
 
@@ -213,7 +214,7 @@ disk in this RFC. The derivation rules of D3 are offered to #2643 as the 8.6-fra
 so `yan check` and the backend replay with one checker; the package-level file and its cache key
 stay #2643's.
 
-- Decision: in-memory with a canonical text form, recommended; to be recorded under #2437.
+- Decision: in-memory with a canonical text form, accepted (#4137).
 
 ### D11: stages, measurements and the default
 
@@ -232,7 +233,7 @@ is callgrind Ir of `yan build --level release` on the `bench/s3` program at 8x50
 the prover on and off. The prover becomes the default when that cost rises by at most 3 percent;
 otherwise it stays off with a dated issue. This criterion is fixed now, before any measurement.
 
-- Decision: as above, recommended; to be recorded under #2437.
+- Decision: as above, accepted (#4137).
 
 ## Acceptance
 
@@ -257,15 +258,15 @@ Rows and their cases land with the implementing PRs.
 
 ## Implementation slices
 
-To be filed as issues under M2a with `Depends on` lines:
+Filed under M2a with `Depends on` lines:
 
-1. Proof logging in the shared 8.6 solver (depends on #3741).
-2. Checker crate: certificate types, text form, VC generation per D4, replay per D3, token per D6,
-   with refusal tests.
-3. MIR prover pass (D9) and `--emit checks` (D8) with its row and case.
-4. `tools/difftest.py --level` and the release executor in `bench/callgrind.py`.
-5. Backend: Cranelift entry points take the token; omit the D5 guards; callgrind figure.
-6. Compile-cost measurement on `bench/s3` and the default decision (D11).
+1. #4138: Proof logging in the shared 8.6 solver (depends on #3741).
+2. #4139: Checker crate: certificate types, text form, VC generation per D4, replay per D3, token
+   per D6, with refusal tests.
+3. #4140: MIR prover pass (D9) and `--emit checks` (D8) with its row and case.
+4. #4141: `tools/difftest.py --level` and the release executor in `bench/callgrind.py`.
+5. #4142: Backend: Cranelift entry points take the token; omit the D5 guards; callgrind figure.
+6. #4143: Compile-cost measurement on `bench/s3` and the default decision (D11).
 
 ## Open questions
 
