@@ -1517,6 +1517,70 @@ mod tests {
         assert!(Path::new(&dir).join("ub/m.yn").is_file());
     }
 
+    /// `int128` and `uint128` keys for [`a_missing_key_payload_is_one_on_both_engines`].
+    const WIDE: &str = "def i(x: int128) -> int128:\n    return x\n\n\
+        def u(x: uint128) -> uint128:\n    return x\n\n\
+        def umax() -> uint128:\n    return 340282366920938463463374607431768211455\n\n";
+
+    /// The `key_hash` of the missing key `key` of a `dict[key_ty, int]` holding `held`, on the
+    /// interpreter and on the checked machine.
+    fn missing_key_hashes(
+        decls: &str,
+        key_ty: &str,
+        held: &str,
+        key: &str,
+    ) -> [yan_interp::Operand; 2] {
+        let src = format!(
+            "{decls}def test_k():\n    d: dict[{key_ty}, int] = {{}}\n    d[{held}] = 1\n    \
+             v = d[{key}]\n    assert v == 1\n"
+        );
+        let (m, run_m) = engines_module(&src);
+        let limits = yan_interp::Limits::default();
+        let (mut out, mut spent) = (Vec::new(), 0);
+        let hash = |r: Result<bool, Stop>| match r {
+            Err(Stop::Panic(p)) if p.kind == "bounds" => p.fields[0].1.clone(),
+            other => panic!("{src}: {other:?}"),
+        };
+        let interp = hash(yan_interp::test_metered(
+            &run_m, &m, "test_k", limits, &mut out, &mut spent,
+        ));
+        let machine = hash(
+            super::run(&m, "test_k", "m.yag", 0, None, limits)
+                .unwrap_or_else(|e| panic!("{src} refused: {e:?}"))
+                .result,
+        );
+        [interp, machine]
+    }
+
+    /// A `uint128` key hashes its value (#4174): two keys that differ, in either word or only
+    /// past `2**127`, hash differently, and on both engines alike.
+    #[test]
+    fn uint128_keys_hash_their_value() {
+        let keys = [
+            "u(0)",
+            "u(1)",
+            "u(18446744073709551616)",
+            "umax()",
+            "half()",
+        ];
+        let decls = format!(
+            "{WIDE}def half() -> uint128:\n    return 170141183460469231731687303715884105728\n\n"
+        );
+        let hashes: Vec<_> = keys
+            .iter()
+            .map(|k| {
+                let [interp, machine] = missing_key_hashes(&decls, "uint128", "u(9)", k);
+                assert_eq!(interp, machine, "{k}");
+                interp
+            })
+            .collect();
+        for (i, a) in hashes.iter().enumerate() {
+            for (j, b) in hashes.iter().enumerate().skip(i + 1) {
+                assert_ne!(a, b, "{} and {} hash alike", keys[i], keys[j]);
+            }
+        }
+    }
+
     /// A missing dict or sorted-dict key panics `bounds` with one payload on the interpreter and
     /// on the checked machine of `yan test --ub`, for every kind of key: R884's `key_hash` over
     /// the key's canonical encoding, then `key_type`, its static type as Yan Core prints it
@@ -1584,6 +1648,88 @@ mod tests {
                 "d: sorted_dict[bigint, int] = sorted_dict()\n    d[bigint(2) ** 80] = 1",
                 "bigint(-5)",
                 "bigint",
+            ),
+            // The wide, time and civil keys (#4174): native code holds them in two or more
+            // words, the interpreter as one value, and both encode the value.
+            (
+                WIDE,
+                "d: dict[int128, int] = {}\n    d[i(0)] = 1",
+                "i(-1267650600228229401496703205376)",
+                "i128",
+            ),
+            (
+                WIDE,
+                "d: sorted_dict[int128, int] = sorted_dict()\n    d[i(0)] = 1",
+                "i(5)",
+                "i128",
+            ),
+            (
+                WIDE,
+                "d: dict[uint128, int] = {}\n    d[u(0)] = 1",
+                "umax()",
+                "u128",
+            ),
+            (
+                WIDE,
+                "d: sorted_dict[uint128, int] = sorted_dict()\n    d[u(0)] = 1",
+                "u(7)",
+                "u128",
+            ),
+            (
+                "",
+                "d: dict[Duration, int] = {}\n    d[Duration.seconds(1)] = 1",
+                "Duration.seconds(-90) - Duration.millis(1)",
+                "Duration",
+            ),
+            (
+                "",
+                "d: sorted_dict[Instant, int] = sorted_dict()\n    d[Instant.from_unix_seconds(0)] = 1",
+                "Instant.from_unix_seconds(5)",
+                "Instant",
+            ),
+            (
+                "",
+                "d: dict[PlainDate, int] = {}\n    d[PlainDate(2024, 1, 1)] = 1",
+                "PlainDate(2024, 2, 29)",
+                "PlainDate",
+            ),
+            (
+                "",
+                "d: sorted_dict[PlainTime, int] = sorted_dict()\n    d[PlainTime(0, 0)] = 1",
+                "PlainTime(9, 5, 0, 500000000)",
+                "PlainTime",
+            ),
+            (
+                "",
+                "d: dict[PlainDateTime, int] = {}\n    d[PlainDateTime(PlainDate(2024, 1, 1), PlainTime(0, 0))] = 1",
+                "PlainDateTime(PlainDate(2024, 2, 29), PlainTime(9, 5))",
+                "PlainDateTime",
+            ),
+            (
+                "",
+                "d: dict[Period, int] = {}\n    d[Period(days=1)] = 1",
+                "Period(years=-1, months=-2, weeks=-3, days=-4)",
+                "Period",
+            ),
+            (
+                "",
+                "d: dict[TimeZone, int] = {}\n    d[TimeZone.utc()] = 1",
+                "TimeZone(\"America/New_York\")",
+                "TimeZone",
+            ),
+            (
+                "",
+                "d: dict[tuple[Duration, PlainDate], int] = {}\n    d[(Duration.seconds(1), PlainDate(2024, 1, 1))] = 1",
+                "(Duration.seconds(2), PlainDate(1999, 12, 31))",
+                "Tuple(Duration, PlainDate)",
+            ),
+            // A std record of them: its instant, wall-clock reading and zone.
+            (
+                "def z(h: int) -> ZonedDateTime:\n    return PlainDateTime(PlainDate(2024, 2, 29), \
+                 PlainTime(h, 5)).in_zone(TimeZone(\"America/New_York\"), Disambiguation.Compatible())\n\n",
+                "d: dict[ZonedDateTime, int] = {}\n    d[z(1)] = 1",
+                "z(2)",
+                "ZonedDateTime",
             ),
         ];
         let payload = |r: Result<bool, Stop>, how: &str| match r {

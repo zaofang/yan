@@ -843,6 +843,7 @@ pub(crate) fn missing_key(k: &Value, ty: &str) -> Vec<(&'static str, Operand)> {
             Value::Unit => out.unit(),
             Value::Bool(b) => out.bool(*b),
             Value::Int(n) => out.int(*n),
+            Value::U128(n) => out.uint(*n),
             Value::Float(x) => out.float(*x),
             Value::Char(c) => out.char(*c),
             Value::Str(s) | Value::Path(s) => out.text(s),
@@ -861,7 +862,7 @@ pub(crate) fn missing_key(k: &Value, ty: &str) -> Vec<(&'static str, Operand)> {
             Value::PlainDate(d) => out.civil(0, &d.to_string()),
             Value::PlainTime(t) => out.civil(1, &t.to_string()),
             Value::PlainDateTime(dt) => out.civil(2, &dt.to_string()),
-            Value::Period([y, m, w, d]) => out.period(&format!("{y}Y{m}M{w}W{d}D")),
+            Value::Period(p) => out.period(*p),
             Value::Zone(z) => out.zone(z.id()),
             _ => out.opaque(),
         }

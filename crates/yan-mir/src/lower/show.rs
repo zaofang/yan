@@ -624,6 +624,12 @@ impl<'a, 'm> Fn<'a, 'm> {
 
     /// How `yan_rt::map` encodes a key of shape `s`.
     pub(super) fn key_schema(s: &Shape, out: &mut String) -> R<()> {
+        // A value the interpreter holds as one, which native code holds in two or more words,
+        // orders and encodes as that one value (#4172, #4174).
+        if let Some(letter) = Self::std_key(s) {
+            out.push_str(letter);
+            return Ok(());
+        }
         match s {
             Shape::Scalar(Ty::Int(t)) => {
                 out.push(if t.signed { 'i' } else { 'u' });
@@ -638,9 +644,6 @@ impl<'a, 'm> Fn<'a, 'm> {
             Shape::Path => out.push('p'),
             Shape::WinPath => out.push('w'),
             Shape::Char => out.push('c'),
-            // A `uint128`'s two words order as one unsigned value, so its `hi` word is unsigned
-            // here, not the signed word of `time::wide` (#4172).
-            s if *s == super::time::wide("u128") => out.push_str("{u128|u64u64}"),
             Shape::Tuple(ss) => {
                 out.push('(');
                 for s in ss {
@@ -672,6 +675,32 @@ impl<'a, 'm> Fn<'a, 'm> {
             _ => return unsupported("a dict key of this type"),
         }
         Ok(())
+    }
+
+    /// The `yan_rt::map` schema of a std key type of shape `s` whose words native code splits
+    /// one value across, the value the interpreter encodes: an `int128` or `uint128` as one
+    /// integer, a `Duration`, `Instant` or `MonoInstant` as its nanoseconds, the civil types
+    /// as theirs (R884, #4174). `None` for any other shape.
+    fn std_key(s: &Shape) -> Option<&'static str> {
+        let Shape::Rec(name, _) = s else {
+            return None;
+        };
+        let letter = match name.as_str() {
+            "i128" => "i128",
+            "u128" => "u128",
+            "Duration" | "Instant" | "MonoInstant" => "t",
+            "PlainDate" => "D",
+            "PlainTime" => "T",
+            "PlainDateTime" => "X",
+            "Period" => "P",
+            "TimeZone" => "Z",
+            _ => return None,
+        };
+        let std = match name.as_str() {
+            "i128" | "u128" | "Duration" | "Instant" => super::time::wide(name),
+            _ => super::civil::std_type(name)?,
+        };
+        (*s == std).then_some(letter)
     }
 
     /// `key`'s slots in a fresh block, freed with `EnvFree`.

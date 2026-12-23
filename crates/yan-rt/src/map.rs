@@ -2,17 +2,24 @@
 //! canonical encoding of the key's slots ([`Enc`]), so equal keys (`Str` by content, `-0.0` as
 //! `0.0`) are one entry and the order matches the interpreter's (17.3, R475).
 
+use crate::envhandler::zone_id;
 use crate::keyhash::Enc;
+use crate::timeabi::{join, join_u128};
 
 use std::borrow::Cow;
 use std::collections::HashMap;
 
 /// How a key's slots encode, from the schema text the lowering builds:
 /// `i<bits>`, `u<bits>`, `c` (`char`), `f`, `b`, `n` (unit), `s` (`Str`), `y` (`bytes`), `g`
-/// (`bigint`), `p` (`Path`), `w` (`WindowsPath`), `(..)`
-/// tuple, `{name|..}` record, `<name|..;..>` sum (a tag slot, then every variant's fields).
+/// (`bigint`), `p` (`Path`), `w` (`WindowsPath`), `t` (nanoseconds: `Duration`, `Instant`,
+/// `MonoInstant`), `D` (`PlainDate`), `T` (`PlainTime`), `X` (`PlainDateTime`), `P` (`Period`),
+/// `Z` (`TimeZone`), `(..)` tuple, `{name|..}` record, `<name|..;..>` sum (a tag slot, then every
+/// variant's fields). A type the interpreter holds as one value encodes as that value, whatever
+/// slots native code splits it into, so its `key_hash` is the interpreter's (R884, #4174).
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Key {
+    /// An integer of `bits` bits: one slot, or for `i128` and `u128` two, `hi` then `lo`,
+    /// ordered and encoded as the one value they hold.
     Int(u32, bool),
     /// A `char` slot, its code point: ordered as one, encoded as a `char` is, so its `key_hash`
     /// is the interpreter's (R884).
@@ -30,6 +37,18 @@ pub(crate) enum Key {
     /// A `bigint` block (`yan_rt::bigint`): ordered by value, encoded by its decimal text as the
     /// interpreter encodes a `bigint` (RFC 0042, R884).
     BigInt,
+    /// Nanoseconds in two slots, `hi` then `lo`: a `Duration`, `Instant` or `MonoInstant`.
+    Nanos,
+    /// A `PlainDate`: its day number from 1970-01-01.
+    Date,
+    /// A `PlainTime`: its nanosecond of the day.
+    Time,
+    /// A `PlainDateTime`: a day number then a nanosecond of the day.
+    DateTime,
+    /// A `Period`: its years, months, weeks and days.
+    Period,
+    /// A `TimeZone`: its interned ID (`crate::envhandler::intern`).
+    Zone,
     Tuple(Vec<Key>),
     Rec(String, Vec<Key>),
     Sum(Vec<(String, Vec<Key>)>),
@@ -46,6 +65,8 @@ impl Key {
                     .map(Key::width)
                     .sum::<usize>()
             }
+            Key::Int(128, _) | Key::Nanos | Key::DateTime => 2,
+            Key::Period => 4,
             _ => 1,
         }
     }
@@ -130,7 +151,27 @@ impl Key {
         use std::cmp::Ordering::Equal;
         // Read lazily: an empty tuple or record has no slot, so `*at` may be past the end.
         let words = || (a[*at], b[*at]);
+        // A value of `n` slots: the two words of a 128-bit one, or its slots as `i64`s.
+        let n = self.width();
+        let pair = |w: &[u64]| (w[*at] as i64, w[*at + 1] as i64);
         let ord = match self {
+            Key::Int(128, false) => {
+                let ((xh, xl), (yh, yl)) = (pair(a), pair(b));
+                join_u128(xh, xl).cmp(&join_u128(yh, yl))
+            }
+            Key::Int(128, true) | Key::Nanos => {
+                let ((xh, xl), (yh, yl)) = (pair(a), pair(b));
+                join(xh, xl).cmp(&join(yh, yl))
+            }
+            Key::Date | Key::Time | Key::DateTime | Key::Period => {
+                let signed = |x: &u64| *x as i64;
+                let (x, y) = (&a[*at..*at + n], &b[*at..*at + n]);
+                x.iter().map(signed).cmp(y.iter().map(signed))
+            }
+            Key::Zone => {
+                let (x, y) = words();
+                zone_id(x as i64).cmp(&zone_id(y as i64))
+            }
             Key::Int(bits, signed) => {
                 let (x, y) = words();
                 let sh = 64 - bits;
@@ -210,7 +251,7 @@ impl Key {
                 return Ok(Equal);
             }
         };
-        *at += 1;
+        *at += n;
         Ok(ord)
     }
 
@@ -224,7 +265,18 @@ impl Key {
     ) -> Result<(), B::Err> {
         // Read lazily: an empty tuple or record has no slot, so `*at` may be past the end.
         let word = || w[*at];
+        let n = self.width();
+        // The slots of a value of more than one, as `i64`s.
+        let x = |i: usize| w[*at + i] as i64;
         match self {
+            Key::Int(128, false) => out.uint(join_u128(x(0), x(1))),
+            Key::Int(128, true) => out.int(join(x(0), x(1))),
+            Key::Nanos => out.nanos(join(x(0), x(1))),
+            Key::Date => out.civil(0, &crate::civil::key_iso(0, &[x(0)])),
+            Key::Time => out.civil(1, &crate::civil::key_iso(1, &[x(0)])),
+            Key::DateTime => out.civil(2, &crate::civil::key_iso(2, &[x(0), x(1)])),
+            Key::Period => out.period([x(0), x(1), x(2), x(3)]),
+            Key::Zone => out.zone(&zone_id(word() as i64)),
             Key::Int(bits, signed) => {
                 let x = word();
                 let sh = 64 - bits;
@@ -275,7 +327,7 @@ impl Key {
                 return Ok(());
             }
         }
-        *at += 1;
+        *at += n;
         Ok(())
     }
 }
@@ -352,6 +404,12 @@ pub(crate) fn parse(s: &mut &str) -> Key {
         b'g' => Key::BigInt,
         b'p' => Key::Path,
         b'w' => Key::WinPath,
+        b't' => Key::Nanos,
+        b'D' => Key::Date,
+        b'T' => Key::Time,
+        b'X' => Key::DateTime,
+        b'P' => Key::Period,
+        b'Z' => Key::Zone,
         b'(' => Key::Tuple(until(s, b')')),
         b'{' => {
             let n = name(s);
@@ -894,7 +952,7 @@ mod tests {
     /// hold, from 0 to 2**128 - 1 (#4172).
     #[test]
     fn uint128_keys_order_unsigned() {
-        let schema = "{u128|u64u64}".to_owned();
+        let schema = "u128".to_owned();
         let words = |v: u128| [(v >> 64) as u64, v as u64];
         let vs = [0, 1, u128::from(u64::MAX), 1 << 64, 1 << 127, u128::MAX];
         // SAFETY: the slots hold no blocks.
@@ -905,6 +963,122 @@ mod tests {
                     let o = yan_rt_key_cmp(&schema, a.as_ptr(), b.as_ptr());
                     assert_eq!(o, i.cmp(&j) as i64, "{i} vs {j}");
                 }
+            }
+        }
+    }
+
+    /// An `int128`, `Duration` or `Instant` key, a signed `hi` word then `lo`, orders as the one
+    /// value they hold (#4174).
+    #[test]
+    fn int128_and_nanos_keys_order_signed() {
+        let words = |v: i128| [(v >> 64) as u64, v as u64];
+        let vs = [i128::MIN, -(1 << 64), -1, 0, 1, 1 << 64, i128::MAX];
+        for schema in ["i128", "t"] {
+            let schema = schema.to_owned();
+            for (i, a) in vs.iter().enumerate() {
+                for (j, b) in vs.iter().enumerate() {
+                    let (a, b) = (words(*a), words(*b));
+                    // SAFETY: the slots hold no blocks.
+                    let o = unsafe { yan_rt_key_cmp(&schema, a.as_ptr(), b.as_ptr()) };
+                    assert_eq!(o, i.cmp(&j) as i64, "{schema}: {i} vs {j}");
+                }
+            }
+        }
+    }
+
+    /// The wide, time and civil keys (#4174) encode the value native code splits across its
+    /// slots as the interpreter encodes the one value it holds, so a missing key's payload from
+    /// the dict and the sorted-dict entry points native code calls is the interpreter's (R884):
+    /// an `int128` as an `int`, a `uint128` as a `uint`, a `Duration` or `Instant` as its
+    /// nanoseconds, a civil value as its ISO 8601 text, a period as its four counts and a zone
+    /// as its ID.
+    #[test]
+    fn wide_time_and_civil_keys_encode_their_value() {
+        use crate::abi::key_fields;
+        let days = crate::time::days_from_civil(2024, 2, 29) as u64;
+        let ns = (9 * 3600 + 5 * 60) * 1_000_000_000u64 + 500_000_000;
+        let zone = crate::envhandler::intern("America/New_York").expect("a zone") as u64;
+        let wide = |v: i128| vec![(v >> 64) as u64, v as u64];
+        let enc = |f: &dyn Fn(&mut Enc)| {
+            let mut e = Enc::new();
+            f(&mut e);
+            e
+        };
+        let neg = |n: i64| n as u64;
+        let cases: Vec<(&str, &str, Vec<u64>, Enc)> = vec![
+            (
+                "i128",
+                "i128",
+                wide(-(1 << 100)),
+                enc(&|e| e.int(-(1 << 100))),
+            ),
+            ("u128", "u128", wide(-1), enc(&|e| e.uint(u128::MAX))),
+            ("u128", "u128", wide(1 << 64), enc(&|e| e.uint(1 << 64))),
+            (
+                "t",
+                "Duration",
+                wide(-90_001_000_000),
+                enc(&|e| e.nanos(-90_001_000_000)),
+            ),
+            (
+                "D",
+                "PlainDate",
+                vec![days],
+                enc(&|e| e.civil(0, "2024-02-29")),
+            ),
+            (
+                "T",
+                "PlainTime",
+                vec![ns],
+                enc(&|e| e.civil(1, "09:05:00.5")),
+            ),
+            (
+                "X",
+                "PlainDateTime",
+                vec![days, ns],
+                enc(&|e| e.civil(2, "2024-02-29T09:05:00.5")),
+            ),
+            (
+                "P",
+                "Period",
+                vec![neg(-1), neg(-2), neg(-3), neg(-4)],
+                enc(&|e| e.period([-1, -2, -3, -4])),
+            ),
+            (
+                "Z",
+                "TimeZone",
+                vec![zone],
+                enc(&|e| e.zone("America/New_York")),
+            ),
+            (
+                "(tD)",
+                "Tuple(Duration, PlainDate)",
+                vec![0, 7, days],
+                enc(&|e| {
+                    e.seq(2);
+                    e.nanos(7);
+                    e.civil(0, "2024-02-29");
+                }),
+            ),
+        ];
+        for (schema, ty, key, want) in cases {
+            let layout = Layout::parse(schema);
+            assert_eq!(layout.width(), key.len(), "{schema}");
+            assert_eq!(
+                layout.encode(&key, &Raw).unwrap(),
+                want.as_bytes(),
+                "{schema}"
+            );
+            let fields = key_fields(want.hash(), ty);
+            let s = schema.to_owned();
+            // SAFETY: the slots hold no blocks; the zone is interned.
+            unsafe {
+                assert_eq!(sorted_missing_fields(key.as_ptr(), schema, ty), fields);
+                let m = yan_rt_map_new(key.len() as u64, 1, &s);
+                assert_eq!(map_missing_fields(m, key.as_ptr(), ty), fields, "{schema}");
+                *yan_rt_map_push(m, key.as_ptr()) = 1;
+                assert_eq!(*yan_rt_map_find(m, key.as_ptr()), 1, "{schema}");
+                yan_rt_map_free(m);
             }
         }
     }
