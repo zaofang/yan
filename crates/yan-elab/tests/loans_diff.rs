@@ -172,12 +172,92 @@ struct Allow {
 }
 
 #[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Entry {
     program: String,
     /// The side that alone rejects: `old` or `new`.
     side: String,
     finding: String,
     issue: u32,
+    /// The due date of the issue's milestone, `"YYYY-MM-DD"` (DL5, `tools/expiry.py`).
+    expires: String,
+}
+
+/// `s` is a quoted `YYYY-MM-DD` date that exists, as `tools/expiry.py` reads it.
+fn is_date(s: &str) -> bool {
+    let b = s.as_bytes();
+    let digits = |r: std::ops::Range<usize>| b[r].iter().all(u8::is_ascii_digit);
+    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
+        return false;
+    }
+    if !(digits(0..4) && digits(5..7) && digits(8..10)) {
+        return false;
+    }
+    let (y, m, d): (u32, u32, u32) = (
+        s[..4].parse().unwrap_or(0),
+        s[5..7].parse().unwrap_or(0),
+        s[8..].parse().unwrap_or(0),
+    );
+    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    let days = match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => 0,
+    };
+    (1..=days).contains(&d)
+}
+
+/// The allow list as committed: every entry well formed, `expires` included. A plain test, so
+/// it runs on every `cargo test` and not only with the corpus run.
+fn allow_list() -> Allow {
+    let allow: Allow = toml::from_str(
+        &std::fs::read_to_string(root().join("tools/loans_diff_allow.toml")).expect("allow file"),
+    )
+    .expect("allow file parses, every entry with expires");
+    for e in &allow.case {
+        assert!(
+            ["old", "new"].contains(&e.side.as_str()),
+            "{}: side",
+            e.program
+        );
+        assert!(
+            ["unsound", "over", "miss"].contains(&e.finding.as_str()),
+            "{}: finding",
+            e.program
+        );
+        assert!(e.issue > 0, "{}: issue", e.program);
+        assert!(
+            is_date(&e.expires),
+            "{}: expires = {:?}; write \"YYYY-MM-DD\"",
+            e.program,
+            e.expires
+        );
+    }
+    allow
+}
+
+#[test]
+fn the_allow_list_is_well_formed() {
+    allow_list();
+}
+
+#[test]
+fn dates_are_read_as_tools_expiry_reads_them() {
+    for ok in ["2027-01-04", "2028-02-29", "2000-02-29"] {
+        assert!(is_date(ok), "{ok}");
+    }
+    for bad in [
+        "2027-1-04",
+        "2027-02-30",
+        "1900-02-29",
+        "20270104",
+        "2027-13-01",
+        "",
+    ] {
+        assert!(!is_date(bad), "{bad}");
+    }
 }
 
 fn codes(s: &BTreeSet<(String, u32)>) -> String {
@@ -194,23 +274,7 @@ fn codes(s: &BTreeSet<(String, u32)>) -> String {
 fn old_and_new_borrow_checks_agree() {
     // Installs std, as every command does.
     let _ = yan_db::Database::new(false, false);
-    let allow: Allow = toml::from_str(
-        &std::fs::read_to_string(root().join("tools/loans_diff_allow.toml")).expect("allow file"),
-    )
-    .expect("allow file parses");
-    for e in &allow.case {
-        assert!(
-            ["old", "new"].contains(&e.side.as_str()),
-            "{}: side",
-            e.program
-        );
-        assert!(
-            ["unsound", "over", "miss"].contains(&e.finding.as_str()),
-            "{}: finding",
-            e.program
-        );
-        assert!(e.issue > 0, "{}: issue", e.program);
-    }
+    let allow = allow_list();
     let allowed: BTreeMap<&str, &str> = (allow.case.iter())
         .map(|e| (e.program.as_str(), e.side.as_str()))
         .collect();
