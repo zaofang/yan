@@ -2575,10 +2575,17 @@ impl Machine<'_> {
                     Err(m) => return unsupported(m),
                 }
             }
-            RtFn::PropChoice => match self.case.as_deref_mut() {
-                Some(c) => Val::I(i128::from(c.choice(a[0].int() as u64, a[1].int() as u64)?)),
-                None => return unsupported("`prop_choice` outside a property test case"),
-            },
+            RtFn::PropChoice => {
+                let (kind, bound) = (a[0].int() as u64, a[1].int() as u64);
+                // A step of the drawing, which the interpreter charges at the choice (`budget`).
+                if kind == yan_core::arbitrary::kind::STEP && self.case.is_some() {
+                    self.charge()?;
+                }
+                match self.case.as_deref_mut() {
+                    Some(c) => Val::I(i128::from(c.choice(kind, bound)?)),
+                    None => return unsupported("`prop_choice` outside a property test case"),
+                }
+            }
             RtFn::PropTarget => match self.case.as_deref_mut() {
                 Some(c) => {
                     c.target(a[0].float())?;

@@ -19,7 +19,6 @@ mod race;
 mod rt;
 mod tb;
 
-pub use cov::Cover;
 use mem::{Byte, Memory};
 use race::{Kind, Race};
 use std::cell::{Cell, RefCell};
@@ -155,10 +154,13 @@ pub struct Machine<'p> {
     pub(crate) out: Option<Vec<u8>>,
     /// The property test case the run is, which `prop_choice`, `target` and `assume` reach.
     pub(crate) case: Option<&'p mut (dyn Case + 'p)>,
+    /// The property test the case is a run of: its function, whose run `cover` records and
+    /// whose entry the budget meters as the interpreter's (`budget`).
+    pub(crate) test: Option<FuncId>,
     /// Where the case's edge coverage goes, under `yan test --fuzz NAME --ub` (R303).
-    pub(crate) cover: Option<Cover<'p>>,
-    /// Whether the test's own run, which `cover` records, is running.
-    pub(crate) covering: bool,
+    pub(crate) cover: Option<&'p mut yan_rt::cov::Trace>,
+    /// Whether the test's own run is running, from its entry to its return.
+    pub(crate) in_test: bool,
     /// The run's budget, for a test under `yan test --ub` (R309).
     pub(crate) budget: Option<budget::Budget<'p>>,
 }
@@ -208,25 +210,28 @@ pub fn run_captured(
     (r, m.out.take().unwrap_or_default())
 }
 
-/// [`run_captured`] under `--ub` for one case of a property test, `prop_choice`, `target` and
-/// `assume` reaching `case` (#4092); with `cover`, its trace is emptied and gets the edge
-/// coverage of the test's own run (R303).
+/// [`run_captured`] under `--ub` for one case of property test `test`, `prop_choice`, `target`
+/// and `assume` reaching `case` (#4092); with `cover`, that trace is emptied and gets the edge
+/// coverage of the test's own run (R303). The case spends `limits` as the interpreter's case
+/// does: one step for the case, then the draws' and the test's (`budget`).
 pub fn run_case<'p>(
     prog: &'p Program,
     seed: u64,
+    test: FuncId,
     case: &'p mut (dyn Case + 'p),
-    cover: Option<Cover<'p>>,
+    cover: Option<&'p mut yan_rt::cov::Trace>,
     limits: &'p mut yan_rt::limits::Limits,
 ) -> (Result<Vec<Leak>, Stop>, Vec<u8>) {
     let mut m = Machine::new(prog, true, seed, Some(Vec::new()));
     m.case = Some(case);
+    m.test = Some(test);
     m.budget = Some(budget::Budget::new(limits));
     let mut cover = cover;
-    if let Some(c) = &mut cover {
-        c.trace.clear();
+    if let Some(t) = &mut cover {
+        t.clear();
     }
     m.cover = cover;
-    let r = m.run_main();
+    let r = m.charge().and_then(|()| m.run_main());
     (r, m.out.take().unwrap_or_default())
 }
 
@@ -267,8 +272,9 @@ impl<'p> Machine<'p> {
             atomic_words: std::collections::HashSet::new(),
             out,
             case: None,
+            test: None,
             cover: None,
-            covering: false,
+            in_test: false,
             budget: None,
         }
     }
@@ -695,19 +701,22 @@ impl Machine<'_> {
     }
 
     pub fn call(&mut self, func: FuncId, args: Vec<Val>) -> Result<Vec<Val>, Stop> {
-        // The test's own run is covered until the call that entered it returns.
-        self.deeper()?;
-        let was = self.covering;
-        let r = self.call_frames(func, args);
-        self.covering = was;
-        self.shallower();
-        r
+        let opened = self.open()?;
+        // The test's own run lasts until the call that entered it returns.
+        let was = self.in_test;
+        let r = self.call_frames(func, args, opened.entry());
+        self.in_test = was;
+        self.close(opened, r)
     }
 
-    fn call_frames(&mut self, func: FuncId, args: Vec<Val>) -> Result<Vec<Val>, Stop> {
-        let (mut func, mut args) = (func, args);
+    /// Runs `func` on `args`; an `entry` charges no step for its call (`budget`).
+    fn call_frames(&mut self, func: FuncId, args: Vec<Val>, entry: bool) -> Result<Vec<Val>, Stop> {
+        let (mut func, mut args, mut entry) = (func, args, entry);
         'call: loop {
-            self.step()?;
+            // A tail call from an entry is still a call.
+            if !std::mem::take(&mut entry) {
+                self.step()?;
+            }
             self.enter(func);
             let prog = self.prog;
             let f = &prog.funcs[func as usize];
@@ -805,7 +814,7 @@ impl Machine<'_> {
             Inst::Scalar { dst, op, ty, args } => {
                 let a = self.evals(fr, args, f)?;
                 let v = ops::scalar(*op, *ty, &a);
-                if self.covering {
+                if self.covering() {
                     self.cover_scalar(self.mem.site, fr.at, *op, &a, v.as_ref());
                 }
                 let v = v?;
@@ -841,6 +850,7 @@ impl Machine<'_> {
                     self.cover_call(site, fr.at, &c, v.as_ref());
                 }
                 let v = v?;
+                self.allocated()?;
                 self.dispose()?;
                 match dst {
                     Some(d) => self.set(fr, f, *d, v),
