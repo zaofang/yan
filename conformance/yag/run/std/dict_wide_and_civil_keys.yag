@@ -1,0 +1,63 @@
+# spec: 8.3, 17.3
+# rows: R884, R1495
+# note: int128, uint128, Duration, Instant and the civil types key a dict by value on every backend, each uint128 its own key across its whole range, and a missing uint128 key panics bounds naming it by value (#4174)
+# stdout:
+# 4 5 3 False
+# [0, 170141183460469231731687303715884105728, 340282366920938463463374607431768211455]
+# 2 {-PT1M30S: 2, PT0.001S: 3}
+# {2024-02-29: 'leap', 1969-12-31: 'before'} {(2024-02-29T09:05:00.5, P1D): 2}
+# {America/New_York: 3, UTC: 2}
+# 3
+# exit: 101
+# panic: bounds: key 340282366920938463463374607431768211455 is not in the dict
+
+def u(x: uint128) -> uint128:
+    return x
+
+def i(x: int128) -> int128:
+    return x
+
+def umax() -> uint128:
+    return 340282366920938463463374607431768211455
+
+def half() -> uint128:
+    return 170141183460469231731687303715884105728
+
+pub def main() uses io:
+    w: dict[uint128, int] = {}
+    w[u(0)] = 1
+    w[half()] = 2
+    w[umax()] = 3
+    w[u(18446744073709551616)] = 4
+    w[half()] = 5
+    io.print(f"{len(w)} {w[half()]} {w[umax()]} {u(1) in w}")
+    s: sorted_dict[uint128, int] = sorted_dict()
+    s[umax()] = 1
+    s[u(0)] = 2
+    s[half()] = 3
+    io.print(f"{s.keys()}")
+    a: set[int128] = set()
+    a.add(i(-170141183460469231731687303715884105728))
+    a.add(i(170141183460469231731687303715884105727))
+    a.add(i(-170141183460469231731687303715884105728))
+    d: dict[Duration, int] = {}
+    d[Duration.seconds(-90)] = 1
+    d[Duration.seconds(-90)] = 2
+    d[Duration.millis(1)] = 3
+    io.print(f"{len(a)} {d}")
+    p: dict[PlainDate, str] = {}
+    p[PlainDate(2024, 2, 29)] = "leap"
+    p[PlainDate(1969, 12, 31)] = "before"
+    c: dict[tuple[PlainDateTime, Period], int] = {}
+    c[(PlainDateTime(PlainDate(2024, 2, 29), PlainTime(9, 5, 0, 500000000)), Period(days=1))] = 1
+    c[(PlainDateTime(PlainDate(2024, 2, 29), PlainTime(9, 5, 0, 500000000)), Period(days=1))] = 2
+    io.print(f"{p} {c}")
+    ny = TimeZone("America/New_York")
+    z: dict[TimeZone, int] = {}
+    z[ny] = 1
+    z[TimeZone.utc()] = 2
+    z[TimeZone("America/New_York")] = 3
+    io.print(f"{z}")
+    gone = w.remove(umax())
+    io.print(f"{gone}")
+    io.print(f"{w[umax()]}")
