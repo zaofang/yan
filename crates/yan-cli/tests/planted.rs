@@ -239,8 +239,22 @@ fn actor_mailbox_drops_a_message() {
         source: include_str!("planted/actor.yag"),
         test: "test_actor_keeps_messages",
         check: Check::Explore,
-        failure: "assert failed at tests/actor.yag:30: `(a.total() else 0) == 3`; left is 2, \
+        // Depth first, explore first preempts `add_and_check` at its `total` call, after its
+        // message filled the mailbox, so the dropped message is `add_only`'s 2 (#4127).
+        failure: "assert failed at tests/actor.yag:30: `(a.total() else 0) == 3`; left is 1, \
                   right is 3",
+    });
+}
+
+#[test]
+fn actor_increment_split_across_calls() {
+    planted(&Planted {
+        name: "actor_race",
+        source: include_str!("planted/actor_race.yag"),
+        test: "test_actor_bumps",
+        check: Check::Explore,
+        failure: "assert failed at tests/actor_race.yag:29: `(a.get() else 0) == 2`; left is 1, \
+                  right is 2",
     });
 }
 
