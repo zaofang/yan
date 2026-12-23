@@ -607,6 +607,11 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_ACTOR_TAKE,
         Bind::Vm(|vm, _, a| {
+            // A handler call takes the state, so the explorer orders it against the other
+            // tasks' calls and sends (R304, R397).
+            if preempt(&mut vm.it) {
+                return Ok(Value::Unit);
+            }
             let id = chan(&a[0]);
             let me = vm.task_path.clone();
             if let Some(e) = crate::simfault::refused(&mut vm.it, &me) {
@@ -647,6 +652,11 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_ACTOR_RETAKE,
         Bind::VmFallible(|vm, _, a| {
+            // A `@reentrant` handler takes the state back after its suspension, as a call takes
+            // it (R304, R397).
+            if preempt(&mut vm.it) {
+                return Ok(Ok(Value::Unit));
+            }
             let (id, me) = (chan(&a[0]), vm.task_path.clone());
             let Value::Int(since) = a[1] else {
                 return bad_args(STD_ACTOR_RETAKE);
@@ -682,6 +692,11 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_ACTOR_SEND,
         Bind::VmFallible(|vm, _, a| {
+            // Admission orders a message in the mailbox, with no order across senders (9.6), so
+            // the explorer chooses which sender's message is admitted first (R304).
+            if preempt(&mut vm.it) {
+                return Ok(Ok(Value::Unit));
+            }
             let id = chan(&a[0]);
             let me = vm.task_path.clone();
             if let Some(e) = crate::simfault::lost_send(&mut vm.it, &me) {
