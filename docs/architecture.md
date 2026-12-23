@@ -216,7 +216,8 @@ ask it for a module's front end, elaborated core, diagnostics and items, keyed b
 - **Reference agent loop** (`yan agent`, RFC 0014): two phases. Spec phase: the model writes the
   signature, contracts and `ex` examples; the spec gate checks them (E619, `post` names, R767). Body
   phase: the model writes the body under a frozen spec; holes (`...`) elaborate and run as
-  `unreachable`. Models are reached through a `cmd:` adapter; the toolchain has no HTTPS.
+  `unreachable`. Models are reached through a `cmd:` adapter; the toolchain has no HTTPS. The
+  system prompt is `yan skill` unless `--primer` names another (#4151).
 - **`yan review`** (RFC 0023): a review report over item hashes between two revisions, with the test
   verdict cache.
 - **Diagnostics** (`yan-diag`, section 18, 25): one record, three renderings (line, prose, JSON),

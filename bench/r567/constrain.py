@@ -7,7 +7,8 @@ token ids that may come next. `guided` is for a hosted model that only reports e
 its likeliest alternatives: a token outside the mask is replaced by the likeliest one inside.
 
 usage: uv run --with tokenizers python bench/r567/constrain.py check TOKENIZER_JSON [ENGINE]
-  walks the shots and oracle solutions token by token and fails if a mask lacks the next token
+  walks the oracle solutions and the skill's examples token by token and fails if a mask lacks
+  the next token
 """
 
 import contextlib
@@ -17,6 +18,8 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterator
+
+import skill
 
 HERE = pathlib.Path(__file__).parent
 SERVER = HERE.parents[1] / "target/release/examples/yag_decode"
@@ -129,11 +132,13 @@ def check(tokenizer_json: pathlib.Path, server: pathlib.Path) -> None:
     vocab = byte_level_vocab(tokenizer_json)
     engine = Engine(server)
     engine.vocab(vocab)
-    files = sorted([*HERE.glob("oracle/*.yag"), *HERE.glob("shots/*.yag")])
+    oracle = [(f.name, f.read_text()) for f in sorted(HERE.glob("oracle/*.yag"))]
+    _, examples = skill.split(skill.SOURCE.read_text())
+    files = oracle + [(f"skill.md example {i}", e) for i, e in enumerate(examples, 1)]
     steps, secs, allowed_total, slowest = 0, 0.0, 0, 0.0
-    for f in files:
+    for name, text in files:
         engine.start()
-        ids = tok.encode(f"```yag\n{f.read_text()}```", add_special_tokens=False).ids
+        ids = tok.encode(f"```yag\n{text}```", add_special_tokens=False).ids
         for n, i in enumerate(ids):
             t0 = time.perf_counter()
             allowed, done = engine.mask()
@@ -141,10 +146,10 @@ def check(tokenizer_json: pathlib.Path, server: pathlib.Path) -> None:
             steps, secs, slowest = steps + 1, secs + dt, max(slowest, dt)
             allowed_total += len(allowed)
             if done or i not in allowed:
-                sys.exit(f"{f.name}: token {n} {vocab[i]!r} is outside the mask")
+                sys.exit(f"{name}: token {n} {vocab[i]!r} is outside the mask")
             feed_token(engine, vocab[i])
         if not engine.mask()[1]:
-            sys.exit(f"{f.name}: the reply is not closed at its end")
+            sys.exit(f"{name}: the reply is not closed at its end")
     print(
         f"{len(files)} files, {steps} tokens, every next token inside its mask; "
         f"{allowed_total / steps:.0f} of {len(vocab)} ids allowed on average; "

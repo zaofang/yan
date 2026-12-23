@@ -25,8 +25,6 @@ pub struct Options {
     pub max_tokens: u64,
 }
 
-const SYSTEM: &str = "You write Yan Agent, the typed Python-shaped surface of Yan.";
-
 const SPEC_ASK: &str = "Task: {prompt}\n\nPhase 1, the spec. Write the Yan Agent declarations the task \
 needs and each function's def line, docstring, any pre and post lines and at least one ex line, \
 with `...` as the rest of each body. Reply with one ```yag code block only.";
@@ -583,11 +581,18 @@ fn toolchain_hash() -> Option<String> {
     Some(format!("blake3:{}", blake3::hash(&bytes).to_hex()))
 }
 
+/// The line `yan skill` puts between its prose and its examples, as the shots are joined below.
+const EXAMPLES: &str = "\n\nExamples:";
+
+/// The system prompt. With no `--primer` it is the shipped primer, `yan skill` byte for byte: its
+/// prose and its canonical examples (21.3, R289, R1499), or its prose with `--shots` in place of
+/// its examples. A `--primer` file is the whole primer, followed only by the `--shots` given.
 fn system_prompt(o: &Options) -> Result<String, String> {
     let read = |p: &Path| std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()));
-    let mut s = match &o.primer {
-        Some(p) => read(p)?,
-        None => SYSTEM.to_owned(),
+    let mut s = match (&o.primer, &o.shots) {
+        (Some(p), _) => read(p)?,
+        (None, None) => return Ok(crate::SKILL.to_owned()),
+        (None, Some(_)) => skill_prose().to_owned(),
     };
     if let Some(dir) = &o.shots {
         let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
@@ -596,12 +601,19 @@ fn system_prompt(o: &Options) -> Result<String, String> {
             .filter(|p| p.extension().is_some_and(|e| e == "yag"))
             .collect();
         files.sort();
-        s.push_str("\n\nExamples:");
+        s.push_str(EXAMPLES);
         for f in files {
             s.push_str(&format!("\n\n```yag\n{}```", read(&f)?));
         }
     }
     Ok(s)
+}
+
+/// The prose of `yan skill`: the primer proper, before its examples.
+fn skill_prose() -> &'static str {
+    crate::SKILL
+        .split_once(EXAMPLES)
+        .map_or(crate::SKILL, |(prose, _)| prose)
 }
 
 /// The first fenced code block of a reply, or the whole reply.
@@ -823,5 +835,68 @@ mod tests {
             "def f():\n    ...\n"
         );
         assert_eq!(extract("def f():\n    ...\n"), "def f():\n    ...\n");
+    }
+
+    /// Options that set only the prompt inputs.
+    fn prompt_opts(primer: Option<PathBuf>, shots: Option<PathBuf>) -> Options {
+        Options {
+            task: PathBuf::new(),
+            model: "stub:none".into(),
+            primer,
+            shots,
+            dir: None,
+            module: "task".into(),
+            spec_repairs: 0,
+            body_repairs: 0,
+            max_tokens: 1,
+        }
+    }
+
+    /// #4151: with no `--primer` and no `--shots`, the R567 harness's default 5-shot arm, the
+    /// system prompt and the run record's `system` are `yan skill` byte for byte.
+    #[test]
+    fn the_default_prompt_is_yan_skill() {
+        assert_eq!(
+            system_prompt(&prompt_opts(None, None)).unwrap(),
+            crate::SKILL
+        );
+        let stop = json!("STOP: the ex line is wrong");
+        let (rec, _) = go("skill", vec![json!(SPEC), stop.clone(), json!(SPEC), stop]);
+        assert_eq!(rec["system"].as_str().unwrap(), crate::SKILL);
+    }
+
+    /// The skill splits into its prose and five examples the way `system_prompt` joins a primer
+    /// and shots, which is how the harness builds its 0-shot arm (the prose as `--primer`) and a
+    /// named primer's shots (the examples as `--shots`, `bench/r567/skill.py`). The skill alone
+    /// ends in a newline the join does not add.
+    #[test]
+    fn the_skill_is_its_prose_joined_with_its_examples() {
+        let prose = skill_prose();
+        let examples: Vec<&str> = crate::SKILL[prose.len() + EXAMPLES.len()..]
+            .split("\n\n```yag\n")
+            .skip(1)
+            .map(|e| e.strip_suffix("```\n").or(e.strip_suffix("```")).unwrap())
+            .collect();
+        assert_eq!(examples.len(), 5);
+        let dir = std::env::temp_dir().join(format!("yan-agent-skill-{}", std::process::id()));
+        let shots = dir.join("shots");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&shots).unwrap();
+        for (i, e) in examples.iter().enumerate() {
+            std::fs::write(shots.join(format!("s{}.yag", i + 1)), e).unwrap();
+        }
+        let primer = dir.join("prose.md");
+        std::fs::write(&primer, prose).unwrap();
+        for o in [
+            prompt_opts(None, Some(shots.clone())),
+            prompt_opts(Some(primer.clone()), Some(shots)),
+        ] {
+            assert_eq!(format!("{}\n", system_prompt(&o).unwrap()), crate::SKILL);
+        }
+        assert_eq!(
+            system_prompt(&prompt_opts(Some(primer), None)).unwrap(),
+            prose
+        );
+        assert!(prose.starts_with("You write Yan Agent") && !prose.contains("```"));
     }
 }
