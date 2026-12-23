@@ -16665,6 +16665,38 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/chr_beside_own_encoding_error.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.2"
+   ],
+   "rows": [
+    "R1498",
+    "R801"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "A\ns\nB\ninvalid scalar value at 0 0\n7\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/std/chr_beside_own_encoding_reason.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.2"
+   ],
+   "rows": [
+    "R1498",
+    "R801"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "A\n?\n0 66\ncustom\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/cli_errors.yag",
    "kind": "run",
    "milestone": "M1",

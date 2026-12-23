@@ -106,7 +106,7 @@ fn every_intrinsic_method_instantiates() {
             let path = format!("std.{module}.{}", f.name);
             let d = stdlib::decl(&path).expect("declared");
             if is_method && !on_char && d.intrinsic && !d.typed_at_call() {
-                assert!(d.method(&t).is_some(), "{path} on {t}");
+                assert!(d.method(&t, &Default::default()).is_some(), "{path} on {t}");
             }
         }
     }
@@ -528,4 +528,53 @@ fn yan_core_names_of_std_types_declare_them() {
     m.items.extend(got);
     assert_eq!(crate::std_types(&["EncodingError"], &m), Ok(Vec::new()));
     assert_eq!(crate::std_types(&["NoSuchType"], &m), Ok(Vec::new()));
+}
+
+/// #4110: a std signature resolves its type names in std. Beside a module's own
+/// `EncodingError`, `chr` fails with std's, copied in as `std.encoding.EncodingError`, and the
+/// bare name stays the module's; beside a module's own `EncodingReason`, std's `EncodingError`
+/// keeps std's reason. `encoding.EncodingError` names the copy (R1274). A module that shadows
+/// nothing gets no copy.
+#[test]
+fn a_std_signature_keeps_its_std_types_beside_a_module_of_the_same_names() {
+    let core = |src: &str| {
+        let (m, d) = yan_yag::parse("t.yag", src, false);
+        assert!(d.is_empty(), "{d:?}");
+        let (y, d) =
+            elaborate("t.yag", src, &m.expect("parses"), Options::default()).expect("supported");
+        assert!(d.is_empty(), "{d:?}");
+        yan_core::print(&y)
+    };
+    let error = "type Foo = A() | B()\n\nclass EncodingError:\n    at: int\n    reason: Foo\n\n\
+                 def code(e: encoding.EncodingError) -> int:\n    return e.at\n\n\
+                 def f(n: int) -> char:\n    return chr(n) else e -> c'?'\n\n\
+                 def mine() -> EncodingError:\n    return EncodingError(at=1, reason=A())\n";
+    let text = core(error);
+    for want in [
+        "pub record std.encoding.EncodingError { pub at: i64, pub reason: EncodingReason }",
+        "record EncodingError { at: i64, reason: Foo }",
+        "fn code(let e: std.encoding.EncodingError) -> i64",
+        "Result[char, std.encoding.EncodingError] = try std.prelude.chr(let n)",
+        "fn mine() -> EncodingError",
+    ] {
+        assert!(text.contains(want), "{want}\n{text}");
+    }
+    let reason = "type EncodingReason = Custom()\n\n\
+                  def f(n: int) -> char:\n    return chr(n) else e -> c'?'\n";
+    let text = core(reason);
+    for want in [
+        "pub record EncodingError { pub at: i64, pub reason: std.encoding.EncodingReason }",
+        "pub sum std.encoding.EncodingReason { Utf8, Hex, Base64, Scalar }",
+        "sum EncodingReason { Custom }",
+    ] {
+        assert!(text.contains(want), "{want}\n{text}");
+    }
+    let plain = core("def f(n: int) -> char:\n    return chr(n) else e -> c'?'\n");
+    assert!(!plain.contains("std.encoding."), "{plain}");
+    let src = "type Foo = A() | B()\n\nclass EncodingError:\n    at: int\n    reason: Foo\n\n\
+               def text(n: int) -> str fail encoding.EncodingError:\n    c = chr(n)?\n    return f\"{c}\"\n\n\
+               pub def main() uses io:\n    io.print(text(65) else e -> f\"{e} {e.at}\")\n\
+               \x20   io.print(text(-1) else e -> f\"{e} {e.at}\")\n\
+               \x20   io.print(f\"{EncodingError(at=3, reason=B()).at}\")\n";
+    assert_eq!(run(src), "A\ninvalid scalar value at 0 0\n3\n");
 }

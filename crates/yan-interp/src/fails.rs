@@ -72,8 +72,10 @@ fn names(
             Some(())
         }
         Type::Named(n) => match decls.get(&n.path.join("."))?.at(&n.args) {
+            // A std copy's values carry its std type's name (`yan_core::std_copy`, #4110).
             Body::Record(_) => {
-                out.names.push(n.path.last()?.clone());
+                out.names
+                    .push(yan_core::std_copy::bare(n.path.last()?).into());
                 Some(())
             }
             Body::Sum(vs) => {

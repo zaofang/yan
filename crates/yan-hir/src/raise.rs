@@ -868,7 +868,7 @@ fn ty(t: &y::Type) -> R<Type> {
         y::Type::Named(n) => match (n.path.as_slice(), n.args.as_slice()) {
             ([u], []) if u == "Unit" => Type::None,
             (path, args) => Type::Named {
-                path: path.to_vec(),
+                path: yan_core::std_copy::written(path),
                 args: args
                     .iter()
                     .map(|a| {

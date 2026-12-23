@@ -245,7 +245,8 @@ impl Lower<'_, '_, '_> {
         if crate::stdlib::decl(&path).is_some_and(|d| d.typed_at_call()) {
             return self.user_call(&path, None, args, at);
         }
-        let Some(mut p) = crate::stdlib::decl(&path).and_then(|d| d.plain()) else {
+        let Some(mut p) = crate::stdlib::decl(&path).and_then(|d| d.plain(&self.g.std_shadow))
+        else {
             return unsupported(yan_diag::message(
                 "E017.message_6",
                 &[("path", &path.to_string())],
@@ -427,7 +428,10 @@ impl Lower<'_, '_, '_> {
             );
             return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
         };
-        let Some(p) = Some(d).filter(|d| d.cap).and_then(|d| d.plain()) else {
+        let Some(p) = Some(d)
+            .filter(|d| d.cap)
+            .and_then(|d| d.plain(&self.g.std_shadow))
+        else {
             return unsupported(yan_diag::message(
                 "E017.capability_operation",
                 &[("cap", cap), ("op", op)],
@@ -509,7 +513,7 @@ impl Lower<'_, '_, '_> {
         synth.push(arg(ex(j::ExprKind::List(fields))));
         let path = format!("std.log.{f}");
         let p = crate::stdlib::decl(&path)
-            .and_then(|d| d.plain())
+            .and_then(|d| d.plain(&self.g.std_shadow))
             .expect("std.log declares the operation");
         self.std_call(&path, p, vec![Arg::Cap(cap.to_owned(), at)], &synth, op, at)
     }

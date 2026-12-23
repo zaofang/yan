@@ -359,7 +359,7 @@ impl Lower<'_, '_, '_> {
             let writes = t
                 .module()
                 .and_then(|module| crate::stdlib::decl(&format!("std.{module}.{m}")))
-                .and_then(|d| d.method(&t))
+                .and_then(|d| d.method(&t, &self.g.std_shadow))
                 .is_some_and(|d| d.inout);
             if writes {
                 self.err("E403", b.span, temporary_receiver(&format!("`{m}`")));
@@ -749,7 +749,7 @@ impl Lower<'_, '_, '_> {
         // A fallible method (`b.decode_utf8()`) is typed as its plain signature, which carries
         // the failure type.
         if d.def.ret.as_ref().is_some_and(|r| !r.fail.is_empty())
-            && let Some(mut plain) = d.plain()
+            && let Some(mut plain) = d.plain(&self.g.std_shadow)
         {
             let (_, self_ty) = plain.params.remove(0);
             plain.names.remove(0);
@@ -791,7 +791,7 @@ impl Lower<'_, '_, '_> {
             ret,
             targs,
             fail,
-        }) = d.method(&t)
+        }) = d.method(&t, &self.g.std_shadow)
         else {
             return unsupported(yan_diag::message(
                 "E017.message_7",
