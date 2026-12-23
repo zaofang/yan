@@ -1,8 +1,8 @@
 # Disagreements of the differential gate of #3561 step 2 (crates/yan-elab/tests/loans_diff.rs).
 # Each entry: program, side (old or new: the side that alone rejects), finding (unsound, over or
 # miss) and the open issue that owns it: #3730 (retiring the view pass) for new-side entries and
-# old-side over-rejections, #3622 (loan analysis holes) for old-side misses, or a bug of its own
-# (#4159). An entry no run disagrees on is stale and fails the run.
+# old-side over-rejections, #3622 (loan analysis holes) for old-side misses. An entry no run
+# disagrees on is stale and fails the run.
 # Since #3637 retired the surface pass, the old side is the view pass and the checker: an error
 # only the surface pass reported is `unsound` on the old side.
 # Every entry carries expires = "YYYY-MM-DD", the due date of its issue's milestone (DL5, #4117).
@@ -240,12 +240,6 @@ finding = "unsound"
 issue = 3730
 expires = "2027-01-08"
 
-[[case]]
-program = "bench/r567/results/s1-nonclaude/gen-dsflash/mbpp_209.yag.json#first_draft.yag"
-side = "new"
-finding = "over"
-issue = 4159
-expires = "2027-01-04"
 
 [[case]]
 program = "conformance/yag/fail/ownership/e414_view_through_closure_parameter_unnamed.yag"
