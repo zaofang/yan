@@ -3,7 +3,7 @@
 - Status: accepted (2026-12-23, under standing acceptance #2437; decisions #4149)
 - Research: [What the yan skill's prose and examples buy an
   agent](https://claude.ai/artifact/GocDxrXnJoXT9yp7BL8Wsb) (#4133, 2026-12-23). Code read at main `52a8d657`.
-- Rows: none yet. The row amending R289 lands with its conformance case in the lead PR that trims
+- Rows: R1499 (D1, amends R289), with its conformance case in the lead PR that trims
   `crates/yan-cli/skill.md` (case with row, #1025): #4150.
 
 ## Summary
@@ -75,7 +75,7 @@ Recommendation: 3.
   the appendix A skill is compared with the current one on the same tasks and models, and it stands
   unless the task-clustered bootstrap 95% CI of the hidden_final difference lies wholly below zero.
   If it does, the prose returns to the current wording and D1 reopens by RFC.
-- Row: none yet; one row amending R289 lands in the lead PR (Spec changes).
+- Row: R1499, amending R289, in the lead PR #4150 (Spec changes).
 
 ### D2: how a budget is checked
 
