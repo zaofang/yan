@@ -1,0 +1,21 @@
+# Planted bug (R304, #4114): the initialization is guarded by a separate `get()`, so two tasks that
+# both see the cell unset both run it. `--explore` must find the second run.
+
+def first(runs: Atomic[int]) -> int:
+    _ = runs.fetch_add(1, Ordering.SeqCst())
+    return 7
+
+def init(o: Once[int], runs: Atomic[int]) -> None uses nondet:
+    if o.get() is None:  # planted
+        _ = first(runs)  # planted
+    _ = o.get_or_init(lambda: 7)  # planted
+    # fix: _ = o.get_or_init(lambda: first(runs))
+
+@explore
+def test_once_runs_once() uses nondet:
+    o = Once[int]()
+    runs = Atomic[int](0)
+    par concurrent:
+        init(o, runs)
+        init(o, runs)
+    assert runs.load(LoadOrdering.SeqCst()) == 1
