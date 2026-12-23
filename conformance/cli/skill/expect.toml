@@ -1,4 +1,4 @@
 spec = "21.3"
-rows = ["R289"]
+rows = ["R289", "R1499"]
 command = ["skill"]
 milestone = "M1"

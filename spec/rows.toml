@@ -4067,3 +4067,8 @@ sections = "18.4"
 rows = "R1498"
 topic = "the type names of a std item's signature and of a std type's fields resolve in std, never in the module that calls or names them: beside a module's own `EncodingError`, `chr` fails with the std `EncodingError`, which `else e` binds and `encoding.EncodingError` names, and beside a module's own `EncodingReason` the std `EncodingError` keeps the std reason; Yan Core holds a std type the module also declares by name as `std.<module>.<name>` (#4110)"
 sections = "17.2"
+
+[[entry]]
+rows = "R1499"
+topic = "R289's budget is per part: the prose of `yan skill`, the Yan Agent primer, stays at or under 500 tokens, and its canonical example set has at most five examples and costs no more tokens than the typed-Python example set the harness gives the other arm, both in the 21.6 unit (RFC 0204 D1, amends R289, #4150)"
+sections = "21.6"

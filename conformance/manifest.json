@@ -42765,14 +42765,16 @@
     "21.3"
    ],
    "rows": [
-    "R289"
+    "R289",
+    "R1499"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "21.3",
     "rows": [
-     "R289"
+     "R289",
+     "R1499"
     ],
     "command": [
      "skill"

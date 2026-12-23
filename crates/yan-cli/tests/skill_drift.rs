@@ -1,9 +1,10 @@
 //! `yan skill` teaches what this toolchain does (R289, #4115). The test reads `skill.md`, the text
 //! `yan skill` prints, and fails when an example stops checking or its `ex` lines stop passing,
 //! when a diagnostic code it names is retired or unimplemented, when a std name or method it
-//! teaches no longer resolves, or when a `yan` command it names is gone. Every list it checks
-//! against is the toolchain's own: the checker resolves std names, `conformance/catalogue.toml`
-//! and `spec/code-map.toml` hold the codes, and `yan --help` is the command table.
+//! teaches no longer resolves, when a `yan` command it names is gone, or when its prose or its
+//! examples outgrow their R289 budget. Every list it checks against is the toolchain's own: the
+//! checker resolves std names, `conformance/catalogue.toml` and `spec/code-map.toml` hold the
+//! codes, and `yan --help` is the command table.
 
 mod common;
 
@@ -24,19 +25,11 @@ struct Known {
     why: &'static str,
 }
 
-const KNOWN: &[Known] = &[
-    Known {
-        what: "top_words",
-        codes: &["E413"],
-        why: "`[(w, n) for w, n in counts.items()]` stores the borrowed `w` without `.copy()`; \
-              the fix is skill.md text, so the lead-owned conformance/cli/skill golden (#4131)",
-    },
-    Known {
-        what: "http.get_text",
-        codes: &["E200"],
-        why: "spec 17 lists std.http with get_text, but the toolchain has no http module (#2222)",
-    },
-];
+const KNOWN: &[Known] = &[Known {
+    what: "http.get_text",
+    codes: &["E200"],
+    why: "spec 17 lists std.http with get_text, but the toolchain has no http module (#2222)",
+}];
 
 fn known(what: &str) -> Option<&'static Known> {
     KNOWN.iter().find(|k| k.what == what)
@@ -443,27 +436,59 @@ fn each_taught_command_exists() {
     );
 }
 
-/// R289 (21.6): the primer, which `yan skill` is, stays at or under 500 tokens. No tokenizer is
-/// pinned in the repository and none is a dependency, so the bound is in bytes, at the ratio the
-/// legacy Anthropic tokenizer (`tokenizer.json` of the `anthropic` 0.34.2 Python package, read with
-/// `tokenizers` 0.22.1; the tokenizer the Yan Agent syntax study counted with beside o200k and
-/// cl100k) gives on skill.md itself: 1,273 tokens for 4,024 bytes, 3.16 bytes a token, measured
-/// 2026-12-23 at a84644b4. It is the densest public tokenizer at hand of the three R289 names (OpenAI
-/// publishes about 4 characters a token for o200k on English), so a text within the bound is within
-/// 500 tokens under each. The bound is about 1,580 bytes.
-const MEASURED_TOKENS: usize = 1_273;
-const MEASURED_BYTES: usize = 4_024;
+/// R289 (21.6), as RFC 0204 amends it: the prose of `yan skill`, the primer proper, stays at or
+/// under 500 tokens, and its examples, at most five, cost no more tokens than the typed-Python
+/// shots the R567 harness gives the other arm. No tokenizer is pinned in the repository and none is
+/// a dependency, so each bound is in bytes, at the ratio the legacy Anthropic tokenizer
+/// (`tokenizer.json` of the `anthropic` 0.34.2 Python package, read with `tokenizers` 0.22.1; the
+/// tokenizer the Yan Agent syntax study counted with beside o200k and cl100k) gives on that part's
+/// own text (RFC 0204 D2). A PR that edits a part re-measures it here.
+///
+/// The prose is the text outside every fence, as `split` takes it: 493 tokens in 1,508 bytes,
+/// measured 2026-12-23 on RFC 0204 appendix A at 73a13a82. 500 tokens at that ratio is 1,529 bytes.
+const PROSE_TOKENS: usize = 493;
+const PROSE_BYTES: usize = 1_508;
 const PRIMER_TOKENS: usize = 500;
 
+/// The examples are the fenced blocks, fences included: 635 tokens in 1,896 bytes, 2.99 bytes a
+/// token, measured with the prose. The typed-Python shots, `bench/r567/shots/s*.py` rendered as
+/// `bench/r567/run.py`'s `py_shots` joins them (without its `Examples:` line), are 673 tokens in
+/// 2,119 bytes, 3.15 bytes a token, measured the same day at the same commit. Their 673 tokens at the
+/// examples' ratio are 2,119 x 2.99 / 3.15, 2,011 bytes. Ratios are in hundredths, as D2 gives them.
+const SHOTS_BYTES: usize = 2_119;
+const SHOTS_BYTES_PER_TOKEN_X100: usize = 315;
+const EXAMPLE_BYTES_PER_TOKEN_X100: usize = 299;
+const MAX_EXAMPLES: usize = 5;
+
 #[test]
-#[ignore = "skill.md is about 1,273 tokens, over R289's 500 (#4133): an RFC on R289 or a trim of the lead-owned golden"]
-fn the_skill_is_within_the_primer_budget() {
-    let bytes = SKILL.len();
-    let tokens = (bytes * MEASURED_TOKENS).div_ceil(MEASURED_BYTES);
-    let bound = PRIMER_TOKENS * MEASURED_BYTES / MEASURED_TOKENS;
+fn the_prose_is_within_the_primer_budget() {
+    let (_, prose) = split(SKILL);
+    let bytes = prose.len();
+    let tokens = (bytes * PROSE_TOKENS).div_ceil(PROSE_BYTES);
+    let bound = PRIMER_TOKENS * PROSE_BYTES / PROSE_TOKENS;
+    assert_eq!(bound, 1_529);
     assert!(
-        tokens <= PRIMER_TOKENS,
-        "skill.md is {bytes} bytes, about {tokens} tokens at {MEASURED_BYTES} bytes per \
-         {MEASURED_TOKENS} tokens; R289 allows {PRIMER_TOKENS} tokens, {bound} bytes"
+        bytes <= bound,
+        "the prose of skill.md is {bytes} bytes, about {tokens} tokens at {PROSE_BYTES} bytes per \
+         {PROSE_TOKENS} tokens; R289 allows {PRIMER_TOKENS} tokens, {bound} bytes"
+    );
+}
+
+#[test]
+fn the_examples_cost_no_more_than_the_python_shots() {
+    let (fences, prose) = split(SKILL);
+    assert!(
+        fences.len() <= MAX_EXAMPLES,
+        "skill.md has {} examples; R289 allows {MAX_EXAMPLES}",
+        fences.len()
+    );
+    let bytes = SKILL.len() - prose.len();
+    let bound = SHOTS_BYTES * EXAMPLE_BYTES_PER_TOKEN_X100 / SHOTS_BYTES_PER_TOKEN_X100;
+    assert_eq!(bound, 2_011);
+    assert!(
+        bytes <= bound,
+        "the examples of skill.md are {bytes} bytes; R289 allows no more tokens than the \
+         typed-Python shots, {bound} bytes ({SHOTS_BYTES} x {EXAMPLE_BYTES_PER_TOKEN_X100} / \
+         {SHOTS_BYTES_PER_TOKEN_X100})"
     );
 }

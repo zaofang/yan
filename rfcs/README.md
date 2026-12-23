@@ -215,4 +215,4 @@ conformance case in the same PR set.
 | [0201](0201-no-method-miss-beside-an-unread-module.md) | No method miss beside a module the impl search could not read | accepted | R1480 |
 | [0202](0202-freeze-of-the-raw-cell-holders.md) | Freeze of the RawCell holders | accepted | R1481, R1482 |
 | [0203](0203-proof-certificates.md) | Proof certificates for check removal | accepted | none yet (slices #4138 to #4143) |
-| [0204](0204-skill-budget-per-part.md) | A budget for each part of the yan skill | accepted | none yet (one row amending R289 lands in the lead PR #4150) |
+| [0204](0204-skill-budget-per-part.md) | A budget for each part of the yan skill | accepted | R1499 (D1, amends R289) |
