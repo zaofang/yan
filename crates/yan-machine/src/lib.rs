@@ -31,10 +31,12 @@ use yan_mir::{
 /// Why a run stopped before `main` returned.
 #[derive(Debug)]
 pub enum Stop {
-    /// A panic of 8.3, with the message `yan_rt::panic_text` gives its site.
+    /// A panic of 8.3, with the message `yan_rt::panic_text` gives its site and its named
+    /// operand fields (R796), as native code sets them.
     Panic {
         kind: &'static str,
         message: String,
+        fields: Vec<(String, yan_rt::abi::PanicOperand)>,
     },
     /// `main` failed: the message for stderr and the exit status.
     Fail(String, i64),
@@ -58,12 +60,26 @@ impl Stop {
     /// A panic raised at site `key` with operand `fields` (R796), which its message may name.
     pub fn panic_fields(key: &str, fields: &[(&str, yan_rt::abi::PanicOperand)]) -> Stop {
         let (kind, message) = yan_rt::panic_text::describe(key, fields);
-        Stop::Panic { kind, message }
+        Stop::panic_with(kind, message).with_fields(fields)
     }
 
     /// A panic of `kind` with `message`, for a site whose message carries values.
     pub fn panic_with(kind: &'static str, message: String) -> Stop {
-        Stop::Panic { kind, message }
+        Stop::Panic {
+            kind,
+            message,
+            fields: Vec::new(),
+        }
+    }
+
+    /// This panic with operand `fields` (R796); any other stop unchanged.
+    pub fn with_fields(mut self, fields: &[(&str, yan_rt::abi::PanicOperand)]) -> Stop {
+        if let Stop::Panic { fields: f, .. } = &mut self {
+            *f = (fields.iter())
+                .map(|(n, v)| ((*n).to_owned(), v.clone()))
+                .collect();
+        }
+        self
     }
 }
 

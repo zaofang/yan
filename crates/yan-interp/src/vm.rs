@@ -240,7 +240,7 @@ fn int_panic<T>(kind: &str, op: IntOp, ty: u8, a: i128, b: i128) -> R<T> {
             kind,
             text::overflow(op, a, b, ty),
             vec![
-                ("type", Operand::Type(ty)),
+                ("type", Operand::Type(ty.into())),
                 ("left", Operand::Int(a)),
                 ("right", Operand::Int(b)),
             ],

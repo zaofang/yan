@@ -181,14 +181,14 @@ pub unsafe extern "C-unwind" fn yan_rt_panic_ops(
     unsafe { yan_rt_panic(ptr, len) }
 }
 
-/// The operand fields of a missing dict key (R884): `key_hash`, the hash of the canonical
-/// encoding `encoded` built with [`crate::keyhash::Enc`], and `key_type`, the type name `ty`.
-pub(crate) fn key_fields(encoded: &[u8], ty: &str) -> Vec<(&'static str, PanicOperand)> {
+/// The payload of a `bounds` panic for a dict or sorted-dict key that is not held (R884), the
+/// one representation every backend builds: `key_hash`, the first 64 bits of BLAKE3 over the
+/// key's canonical encoding ([`crate::keyhash::hash`]) as an unsigned integer, then `key_type`,
+/// the key's static type as Yan Core prints it (`i64`, `Str`, `Tuple(i64, Str)`), as R1495 names
+/// a key it does not show by value.
+pub fn key_fields(hash: u64, ty: &str) -> Vec<(&'static str, PanicOperand)> {
     vec![
-        (
-            "key_hash",
-            PanicOperand::Int(i128::from(crate::keyhash::hash(encoded))),
-        ),
+        ("key_hash", PanicOperand::Int(i128::from(hash))),
         ("key_type", PanicOperand::Type(ty.to_owned())),
     ]
 }
@@ -1758,9 +1758,14 @@ mod panic_ops_tests {
     fn key_fields_carry_hash_and_type() {
         let mut e = crate::keyhash::Enc::new();
         e.int(7);
-        let f = key_fields(e.as_bytes(), "int");
+        let f = key_fields(e.hash(), "i64");
         assert_eq!(f[0], ("key_hash", PanicOperand::Int(i128::from(e.hash()))));
-        assert_eq!(f[1], ("key_type", PanicOperand::Type("int".into())));
+        assert_eq!(f[1], ("key_type", PanicOperand::Type("i64".into())));
+        // The hash is unsigned: its top bit set stays a positive integer.
+        assert_eq!(
+            key_fields(u64::MAX, "i64")[0].1,
+            PanicOperand::Int(u64::MAX.into())
+        );
     }
 }
 

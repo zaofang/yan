@@ -95,7 +95,7 @@ fn checked(op: Arith, v: Option<u128>, a: u128, b: u128) -> R<Value> {
             "overflow",
             overflow(op, a, b, "u128"),
             vec![
-                ("type", Operand::Type("u128")),
+                ("type", Operand::Type("u128".into())),
                 ("left", Operand::Uint(a)),
                 ("right", Operand::Uint(b)),
             ],

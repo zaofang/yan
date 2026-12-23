@@ -2762,7 +2762,7 @@ fn rt_fn(
         RtFn::MapMissing => (
             "yan_rt_map_missing",
             map::yan_rt_map_missing as *const u8,
-            &[I64, I64, I64, I64],
+            &[I64, I64, I64, I64, I64],
             None,
         ),
         RtFn::AssertText => (
@@ -2774,7 +2774,7 @@ fn rt_fn(
         RtFn::SortedMissing => (
             "yan_rt_sorted_missing",
             map::yan_rt_sorted_missing as *const u8,
-            &[I64, I64],
+            &[I64, I64, I64, I64, I64],
             None,
         ),
         RtFn::MapPush => (

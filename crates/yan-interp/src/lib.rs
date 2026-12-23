@@ -498,9 +498,24 @@ pub enum Operand {
     Bool(bool),
     /// Nanoseconds of a duration, instant or monotonic reading.
     Nanos(i128),
-    Type(&'static str),
+    Type(String),
     /// An item identity hash (R874).
     Hash([u8; 32]),
+}
+
+impl From<yan_rt::abi::PanicOperand> for Operand {
+    /// A field native code and the checked machine build, as the interpreter carries it.
+    fn from(v: yan_rt::abi::PanicOperand) -> Operand {
+        use yan_rt::abi::PanicOperand as P;
+        match v {
+            P::Int(n) => Operand::Int(n),
+            P::Uint(n) => Operand::Uint(n),
+            P::Float(x) => Operand::Float(x),
+            P::Bool(b) => Operand::Bool(b),
+            P::Hash(h) => Operand::Hash(h),
+            P::Type(t) => Operand::Type(t),
+        }
+    }
 }
 
 impl Operand {
@@ -816,12 +831,13 @@ pub(crate) fn missing_key_panic<T>(k: &Value, ty: &str, sorted: bool) -> R<T> {
         SideKind::Text(_) => prelude::show(k, false),
     };
     let msg = yan_rt::panic_text::missing_key(Side::new(kind, ty, &shown), sorted);
-    panic_fields("bounds", msg, missing_key(k))
+    panic_fields("bounds", msg, missing_key(k, ty))
 }
 
-/// A missing key as panic operands: the first 64 bits of BLAKE3 over its canonical encoding and
-/// its type name (R876).
-pub(crate) fn missing_key(k: &Value) -> Vec<(&'static str, Operand)> {
+/// A missing key `k` of static type `ty` as panic operands, as every backend builds them
+/// (`yan_rt::abi::key_fields`): the first 64 bits of BLAKE3 over its canonical encoding and
+/// `ty` (R884).
+pub(crate) fn missing_key(k: &Value, ty: &str) -> Vec<(&'static str, Operand)> {
     fn enc(v: &Value, out: &mut yan_rt::keyhash::Enc) {
         match v {
             Value::Unit => out.unit(),
@@ -852,33 +868,9 @@ pub(crate) fn missing_key(k: &Value) -> Vec<(&'static str, Operand)> {
     }
     let mut buf = yan_rt::keyhash::Enc::new();
     enc(k, &mut buf);
-    let head = buf.hash();
-    let ty = match k {
-        Value::Int(_) => "int",
-        Value::Float(_) => "float",
-        Value::Bool(_) => "bool",
-        Value::Char(_) => "char",
-        Value::Str(_) => "text",
-        Value::Bytes(_) => "bytes",
-        Value::Tuple(_) => "tuple",
-        Value::List(_) => "list",
-        Value::Data { .. } => "record",
-        Value::BigInt(_) => "bigint",
-        Value::Path(_) | Value::WindowsPath(_) => "path",
-        Value::PlainDate(_) => "date",
-        Value::PlainTime(_) => "time",
-        Value::PlainDateTime(_) => "datetime",
-        Value::Period(_) => "period",
-        Value::Zone(_) => "zone",
-        Value::Duration(_) => "duration",
-        Value::Instant(_) => "instant",
-        Value::Mono(_) => "mono",
-        _ => "value",
-    };
-    vec![
-        ("key_hash", Operand::Int(i128::from(head))),
-        ("key_type", Operand::Type(ty)),
-    ]
+    (yan_rt::abi::key_fields(buf.hash(), ty).into_iter())
+        .map(|(n, v)| (n, Operand::from(v)))
+        .collect()
 }
 
 pub(crate) fn out_of_range<T>(i: i128, len: usize) -> R<T> {
@@ -1533,7 +1525,7 @@ fn checked(op: Arith, v: Option<i128>, ty: &str, a: i128, b: i128) -> R<Value> {
             "overflow",
             yan_rt::panic_text::overflow(op, a, b, ty_static(ty)),
             vec![
-                ("type", Operand::Type(ty_static(ty))),
+                ("type", Operand::Type(ty_static(ty).to_owned())),
                 ("left", Operand::Int(a)),
                 ("right", Operand::Int(b)),
             ],
@@ -2176,7 +2168,7 @@ end
         assert_eq!(
             panic_of(&ops("add_checked_i8")),
             own(vec![
-                ("type", Operand::Type("i8")),
+                ("type", Operand::Type("i8".into())),
                 ("left", Operand::Int(100)),
                 ("right", Operand::Int(100)),
             ])
@@ -2305,31 +2297,37 @@ end
         );
         let names: Vec<_> = a.iter().map(|(n, _)| n.as_str()).collect();
         assert_eq!(names, ["left", "right", "n", "m"]);
-        let k = missing_key(&Value::Int(7));
-        assert_eq!(k[1], ("key_type", Operand::Type("int")));
-        assert_eq!(k, missing_key(&Value::Int(7)));
-        assert_ne!(k[0].1, missing_key(&Value::Int(8))[0].1);
+        let k = missing_key(&Value::Int(7), "i64");
+        assert_eq!(k[1], ("key_type", Operand::Type("i64".into())));
+        assert_eq!(k, missing_key(&Value::Int(7), "i64"));
+        assert_ne!(k[0].1, missing_key(&Value::Int(8), "i64")[0].1);
         // Native code builds the same bytes with `yan_rt::keyhash::Enc`.
         let mut e = yan_rt::keyhash::Enc::new();
         e.seq(2);
         e.int(1);
         e.text("a");
-        let t = missing_key(&Value::Tuple(vec![Value::Int(1), Value::Str("a".into())]));
+        let t = missing_key(
+            &Value::Tuple(vec![Value::Int(1), Value::Str("a".into())]),
+            "Tuple(i64, Str)",
+        );
         assert_eq!(t[0].1, Operand::Int(i128::from(e.hash())));
-        let big = |n: &str| missing_key(&Value::BigInt(n.parse().unwrap()));
+        let big = |n: &str| missing_key(&Value::BigInt(n.parse().unwrap()), "BigInt");
         assert_ne!(big("1")[0].1, big("2")[0].1);
-        assert_eq!(big("1")[1].1, Operand::Type("bigint"));
-        let l = |n| missing_key(&Value::List(vec![Value::Int(n)]));
+        assert_eq!(big("1")[1].1, Operand::Type("BigInt".into()));
+        let l = |n| missing_key(&Value::List(vec![Value::Int(n)]), "List[i64]");
         assert_ne!(l(1)[0].1, l(2)[0].1);
-        assert_eq!(l(1)[1].1, Operand::Type("list"));
+        assert_eq!(l(1)[1].1, Operand::Type("List[i64]".into()));
         let sum = |v| {
-            missing_key(&Value::Data {
-                name: v,
-                fields: vec![],
-            })
+            missing_key(
+                &Value::Data {
+                    name: v,
+                    fields: vec![],
+                },
+                "S",
+            )
         };
         assert_ne!(sum("A".into())[0].1, sum("B".into())[0].1);
-        let p = |n| missing_key(&Value::Period([0, 0, 0, n]));
+        let p = |n| missing_key(&Value::Period([0, 0, 0, n]), "Period");
         assert_ne!(p(1)[0].1, p(2)[0].1);
     }
 

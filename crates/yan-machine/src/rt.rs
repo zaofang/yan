@@ -1774,17 +1774,21 @@ impl Machine<'_> {
                     None => Val::I(0),
                 }
             }
-            RtFn::MapMissing => {
-                let shown = self.str_of(a[2].addr())?;
-                let key = yan_rt::panic_text::Side::decode(a[3].int() as i64, &shown);
-                let m = yan_rt::panic_text::missing_key(key, false);
-                return Err(Stop::panic_with("bounds", m));
-            }
-            RtFn::SortedMissing => {
-                let shown = self.str_of(a[0].addr())?;
-                let key = yan_rt::panic_text::Side::decode(a[1].int() as i64, &shown);
-                let m = yan_rt::panic_text::missing_key(key, true);
-                return Err(Stop::panic_with("bounds", m));
+            RtFn::MapMissing | RtFn::SortedMissing => {
+                let sorted = f == RtFn::SortedMissing;
+                let enc = if sorted {
+                    let layout = yan_rt::map::Layout::parse(&self.str_of(a[1].addr())?);
+                    let w = self.words(a[0].addr(), layout.width())?;
+                    layout.encode(&w, &MemBlocks(self))?
+                } else {
+                    self.encode_key(a[0], a[1])?
+                };
+                let ty = self.str_of(a[2].addr())?;
+                let shown = self.str_of(a[3].addr())?;
+                let key = yan_rt::panic_text::Side::decode(a[4].int() as i64, &shown);
+                let m = yan_rt::panic_text::missing_key(key, sorted);
+                let fields = yan_rt::abi::key_fields(yan_rt::keyhash::hash(&enc), &ty);
+                return Err(Stop::panic_with("bounds", m).with_fields(&fields));
             }
             RtFn::AssertText => {
                 use yan_rt::panic_text::Side;

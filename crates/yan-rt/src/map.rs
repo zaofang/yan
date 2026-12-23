@@ -8,11 +8,14 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 
 /// How a key's slots encode, from the schema text the lowering builds:
-/// `i<bits>`, `u<bits>`, `f`, `b`, `n` (unit), `s` (`Str`), `y` (`bytes`), `(..)` tuple,
-/// `{name|..}` record, `<name|..;..>` sum (a tag slot, then every variant's fields).
+/// `i<bits>`, `u<bits>`, `c` (`char`), `f`, `b`, `n` (unit), `s` (`Str`), `y` (`bytes`), `(..)`
+/// tuple, `{name|..}` record, `<name|..;..>` sum (a tag slot, then every variant's fields).
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Key {
     Int(u32, bool),
+    /// A `char` slot, its code point: ordered as one, encoded as a `char` is, so its `key_hash`
+    /// is the interpreter's (R884).
+    Char,
     Float,
     Bool,
     Unit,
@@ -40,20 +43,6 @@ impl Key {
                     .sum::<usize>()
             }
             _ => 1,
-        }
-    }
-
-    fn type_name(&self) -> &'static str {
-        match self {
-            Key::Int(..) => "int",
-            Key::Float => "float",
-            Key::Bool => "bool",
-            Key::Unit => "value",
-            Key::Str => "text",
-            Key::Path | Key::WinPath => "text",
-            Key::Bytes => "bytes",
-            Key::Tuple(_) => "tuple",
-            Key::Rec(..) | Key::Sum(_) => "record",
         }
     }
 
@@ -148,6 +137,10 @@ impl Key {
                 };
                 n(x).cmp(&n(y))
             }
+            Key::Char => {
+                let (x, y) = words();
+                (x as u32).cmp(&(y as u32))
+            }
             Key::Float => {
                 let (x, y) = words();
                 crate::num::float_cmp(f64::from_bits(x), f64::from_bits(y))
@@ -231,6 +224,9 @@ impl Key {
                     i128::from((x << sh) >> sh)
                 };
                 out.int(n);
+            }
+            Key::Char => {
+                out.char(char::from_u32(word() as u32).expect("a `char` slot holds a code point"))
             }
             Key::Float => out.float(f64::from_bits(word())),
             Key::Bool => out.bool(word() as u8 != 0),
@@ -336,6 +332,7 @@ pub(crate) fn parse(s: &mut &str) -> Key {
     match c {
         b'i' => Key::Int(digits(s), true),
         b'u' => Key::Int(digits(s), false),
+        b'c' => Key::Char,
         b'f' => Key::Float,
         b'b' => Key::Bool,
         b'n' => Key::Unit,
@@ -561,38 +558,83 @@ pub unsafe extern "C" fn yan_rt_map_find(m: *mut Map, key: *const u64) -> *mut u
     }
 }
 
-/// A `bounds` panic for indexing with `key`, which is not in the dict: the message shows the key
-/// as the side `code` names with the string `shown` (`yan_rt::panic_text::Side::decode`: a
-/// number's `repr`, a type name, or text's content), and the fields are `key_hash` and
-/// `key_type` (R884).
+/// A `bounds` panic for indexing with `key` of static type `ty`, which is not in the dict: the
+/// message shows the key as the side `code` names with the string `shown`
+/// (`yan_rt::panic_text::Side::decode`: a number's `repr`, a type name, or text's content), and
+/// the fields are [`crate::abi::key_fields`] (R884).
 ///
 /// # Safety
-/// As [`yan_rt_map_find`]; `shown` is a `Str` block.
+/// As [`yan_rt_map_find`]; `ty` and `shown` are `Str` blocks.
 #[unsafe(no_mangle)]
 pub unsafe extern "C-unwind" fn yan_rt_map_missing(
     m: *mut Map,
     key: *const u64,
+    ty: *const String,
     shown: *const String,
     code: i64,
 ) -> ! {
     // SAFETY: the caller's contract.
-    let (enc, ty, shown) = unsafe { ((*m).encode(key), (*m).key.type_name(), &*shown) };
-    crate::abi::set_panic_fields(crate::abi::key_fields(&enc, ty));
+    let (fields, shown) = unsafe { (map_missing_fields(m, key, &*ty), &*shown) };
+    crate::abi::set_panic_fields(fields);
     let key = crate::panic_text::Side::decode(code, shown);
     crate::abi::panic_with("bounds", &crate::panic_text::missing_key(key, false))
 }
 
-/// A `bounds` panic for indexing a sorted dict with a key it does not hold, shown as the side
-/// `code` names with the string `shown`, as for [`yan_rt_map_missing`].
+/// The fields of [`yan_rt_map_missing`].
 ///
 /// # Safety
-/// `shown` is a `Str` block.
-#[unsafe(no_mangle)]
-pub unsafe extern "C-unwind" fn yan_rt_sorted_missing(shown: *const String, code: i64) -> ! {
+/// As [`yan_rt_map_find`].
+unsafe fn map_missing_fields(
+    m: *const Map,
+    key: *const u64,
+    ty: &str,
+) -> Vec<(&'static str, crate::abi::PanicOperand)> {
     // SAFETY: the caller's contract.
-    let shown = unsafe { &*shown };
+    let enc = unsafe { (*m).encode(key) };
+    crate::abi::key_fields(crate::keyhash::hash(&enc), ty)
+}
+
+/// A `bounds` panic for indexing a sorted dict with `key`, whose slots `schema` encodes as a
+/// dict key's (`yan_rt_map_new`) and whose static type is `ty`, which it does not hold: shown as
+/// the side `code` names with the string `shown`, with the fields of [`yan_rt_map_missing`].
+///
+/// # Safety
+/// `key` points to the slots of a live key; `schema`, `ty` and `shown` are `Str` blocks.
+#[unsafe(no_mangle)]
+pub unsafe extern "C-unwind" fn yan_rt_sorted_missing(
+    key: *const u64,
+    schema: *const String,
+    ty: *const String,
+    shown: *const String,
+    code: i64,
+) -> ! {
+    // SAFETY: the caller's contract.
+    let (fields, shown) = unsafe { (sorted_missing_fields(key, &*schema, &*ty), &*shown) };
+    crate::abi::set_panic_fields(fields);
     let key = crate::panic_text::Side::decode(code, shown);
     crate::abi::panic_with("bounds", &crate::panic_text::missing_key(key, true))
+}
+
+/// The fields of [`yan_rt_sorted_missing`].
+///
+/// # Safety
+/// As [`yan_rt_sorted_missing`].
+unsafe fn sorted_missing_fields(
+    key: *const u64,
+    schema: &str,
+    ty: &str,
+) -> Vec<(&'static str, crate::abi::PanicOperand)> {
+    let layout = Layout::parse(schema);
+    let w = match layout.width() {
+        0 => &[][..],
+        // SAFETY: the caller's contract.
+        n => unsafe { std::slice::from_raw_parts(key, n) },
+    };
+    let enc = match layout.encode(w, &Raw) {
+        Ok(e) => e,
+        Err(never) => match never {},
+    };
+    crate::abi::key_fields(crate::keyhash::hash(&enc), ty)
 }
 
 /// Add an entry for `key`, which is not in the dict: its slots are copied in, and the entry's
@@ -743,6 +785,34 @@ mod tests {
             assert_eq!(*yan_rt_map_find(m, &2), 20);
             assert!(yan_rt_map_find(m, &1).is_null());
             yan_rt_map_free(m);
+        }
+    }
+
+    /// A dict and a sorted dict give one missing-key payload for the same key: its hash over the
+    /// canonical encoding the interpreter builds too, and the static type it is given (R884).
+    #[test]
+    fn a_missing_key_payload_is_one_for_dict_and_sorted_dict() {
+        use crate::abi::{PanicOperand, key_fields};
+        let text = "k".to_owned();
+        let key = [7u64, &text as *const String as u64];
+        let schema = "(i64s)".to_owned();
+        let mut want = Enc::new();
+        want.seq(2);
+        want.int(7);
+        want.text("k");
+        let want = key_fields(want.hash(), "Tuple(i64, Str)");
+        // SAFETY: live blocks and slots throughout.
+        unsafe {
+            let m = yan_rt_map_new(2, 1, &schema);
+            assert_eq!(map_missing_fields(m, key.as_ptr(), "Tuple(i64, Str)"), want);
+            yan_rt_map_free(m);
+            let sorted = sorted_missing_fields(key.as_ptr(), &schema, "Tuple(i64, Str)");
+            assert_eq!(sorted, want);
+            // A key of no slots reads none.
+            let unit = sorted_missing_fields(std::ptr::null(), "()", "Tuple()");
+            let mut e = Enc::new();
+            e.seq(0);
+            assert_eq!(unit[0].1, PanicOperand::Int(e.hash().into()));
         }
     }
 

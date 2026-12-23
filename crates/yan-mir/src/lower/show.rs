@@ -637,7 +637,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             Shape::BigInt => out.push('g'),
             Shape::Path => out.push('p'),
             Shape::WinPath => out.push('w'),
-            Shape::Char => out.push_str("u32"),
+            Shape::Char => out.push('c'),
             Shape::Tuple(ss) => {
                 out.push('(');
                 for s in ss {
