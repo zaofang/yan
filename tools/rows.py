@@ -234,6 +234,8 @@ def code_map_errors() -> list[str]:
                 errors.append(f"{code} maps to {entry}, which does not mention it")
         elif not re.fullmatch(r"#\d+", str(entry.get("unimplemented", ""))):
             errors.append(f'{code} needs a file path or unimplemented = "#<gap issue>"')
+        else:
+            errors += expiry.errors([{"code": code, **entry}], "spec/code-map.toml", "code")
     unimplemented = {c for c, e in mapped.items() if isinstance(e, dict)}
     for path in sorted((ROOT / "crates").rglob("*.rs")):
         for code in sorted(unimplemented & set(CITED_CODE.findall(path.read_text()))):

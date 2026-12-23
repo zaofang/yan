@@ -1,5 +1,6 @@
 # Spec-code drift map (#755): every diagnostic code in spec section 25 or conformance/catalogue.toml.
-# A code maps to the crate file that emits or defines it, or to an explicit unimplemented entry with its gap issue.
+# A code maps to the crate file that emits or defines it, or to an explicit unimplemented entry with its gap issue
+# and `expires`, the due date of that issue's milestone (DL5, tools/expiry.py).
 # tools/rows.py check verifies the map against section 25, the catalogue, rows.toml and the files named here.
 # Retired and reserved catalogue codes need no entry.
 
@@ -9,12 +10,12 @@ E002 = "crates/yan-cli/src/publish.rs"
 E003 = "crates/yan-cli/src/deps.rs"
 E004 = "crates/yan-cli/src/deps.rs"
 E005 = "crates/yan-cli/src/deps.rs"
-E006 = { unimplemented = "#825" }
+E006 = { unimplemented = "#825", expires = "2027-01-04" }
 E007 = "crates/yan-cli/src/deps.rs"
 E008 = "crates/yan-cli/src/semver.rs"
-E009 = { unimplemented = "#825" }
+E009 = { unimplemented = "#825", expires = "2027-01-04" }
 E010 = "crates/yan-cli/src/build.rs"
-E011 = { unimplemented = "#825" }
+E011 = { unimplemented = "#825", expires = "2027-01-04" }
 E012 = "crates/yan-elab/src/std_since.rs"
 E013 = "crates/yan-cli/src/semver.rs"
 E014 = "crates/yan-cli/src/test.rs"
@@ -122,16 +123,16 @@ E315 = "crates/yan-elab/src/lower/rhs.rs"
 E316 = "crates/yan-elab/src/lower/replay.rs"
 E317 = "crates/yan-elab/src/lower/stmt_form.rs"
 E318 = "crates/yan-check/src/lib.rs"
-E319 = { unimplemented = "#825" }
+E319 = { unimplemented = "#825", expires = "2027-01-04" }
 E320 = "crates/yan-elab/src/profile.rs"
 E321 = "crates/yan-elab/src/profile.rs"
-E322 = { unimplemented = "#825" }
+E322 = { unimplemented = "#825", expires = "2027-01-04" }
 E323 = "crates/yan-elab/src/guard.rs"
-E325 = { unimplemented = "#825" }
+E325 = { unimplemented = "#825", expires = "2027-01-04" }
 E326 = "crates/yan-cli/src/mcp.rs"
 E327 = "crates/yan-check/src/lib.rs"
 E328 = "crates/yan-check/src/lib.rs"
-E329 = { unimplemented = "#825" }
+E329 = { unimplemented = "#825", expires = "2027-01-04" }
 E330 = "crates/yan-elab/src/decorators.rs"
 E331 = "crates/yan-elab/src/decorators.rs"
 E332 = "crates/yan-elab/src/desugar.rs"
@@ -146,7 +147,7 @@ E342 = "crates/yan-elab/src/lib.rs"
 E340 = "crates/yan-elab/src/reflect.rs"
 E341 = "crates/yan-elab/src/lower/stmt_form.rs"
 E343 = "crates/yan-elab/src/bound_names.rs"
-E344 = { unimplemented = "#2326" }
+E344 = { unimplemented = "#2326", expires = "2027-01-04" }
 E345 = "crates/yan-db/src/graph.rs"
 E401 = "crates/yan-check/src/lib.rs"
 E402 = "crates/yan-check/src/lib.rs"
@@ -181,13 +182,13 @@ E530 = "crates/yan-elab/src/lower/arith.rs"
 E540 = "crates/yan-elab/src/lower/calls.rs"
 E541 = "crates/yan-yn/src/lower.rs"
 E542 = "crates/yan-elab/src/lower/calls.rs"
-E543 = { unimplemented = "#825" }
-E544 = { unimplemented = "#825" }
+E543 = { unimplemented = "#825", expires = "2027-01-04" }
+E544 = { unimplemented = "#825", expires = "2027-01-04" }
 E545 = "crates/yan-elab/src/lower/std_calls.rs"
 E550 = "crates/yan-elab/src/lower/std_calls.rs"
 E551 = "crates/yan-elab/src/decorators.rs"
-E552 = { unimplemented = "#825" }
-E553 = { unimplemented = "#825" }
+E552 = { unimplemented = "#825", expires = "2027-01-04" }
+E553 = { unimplemented = "#825", expires = "2027-01-04" }
 E554 = "crates/yan-elab/src/decorators.rs"
 E555 = "crates/yan-elab/src/decorators.rs"
 E601 = "crates/yan-elab/src/lib.rs"
@@ -212,10 +213,10 @@ E716 = "crates/yan-elab/src/lower.rs"
 E717 = "crates/yan-elab/src/lower/arith.rs"
 E720 = "crates/yan-elab/src/lower/cluster.rs"
 E721 = "crates/yan-elab/src/lower/cluster.rs"
-E722 = { unimplemented = "#825" }
-E723 = { unimplemented = "#825" }
-E724 = { unimplemented = "#825" }
-E725 = { unimplemented = "#825" }
+E722 = { unimplemented = "#825", expires = "2027-01-04" }
+E723 = { unimplemented = "#825", expires = "2027-01-04" }
+E724 = { unimplemented = "#825", expires = "2027-01-04" }
+E725 = { unimplemented = "#825", expires = "2027-01-04" }
 E726 = "crates/yan-elab/src/lower.rs"
 E727 = "crates/yan-elab/src/lower.rs"
 E728 = "crates/yan-elab/src/session.rs"
@@ -251,8 +252,8 @@ P003 = "crates/yan-cli/src/mcp.rs"
 P004 = "crates/yan-cli/src/patch.rs"
 P005 = "crates/yan-cli/src/patch.rs"
 P006 = "crates/yan-cli/src/patch.rs"
-V401 = { unimplemented = "#825" }
-V402 = { unimplemented = "#825" }
+V401 = { unimplemented = "#825", expires = "2027-01-04" }
+V402 = { unimplemented = "#825", expires = "2027-01-04" }
 W014 = "crates/yan-cli/src/semver.rs"
 W111 = "crates/yan-yag/src/parser.rs"
 W420 = "crates/yan-elab/src/bounds/prove.rs"
@@ -261,7 +262,7 @@ W803 = "crates/yan-elab/src/lower/std_calls.rs"
 W805 = "crates/yan-elab/src/lib.rs"
 W806 = "crates/yan-cli/src/mcp.rs"
 W807 = "crates/yan-elab/src/bounds.rs"
-W808 = { unimplemented = "#825" }
+W808 = { unimplemented = "#825", expires = "2027-01-04" }
 W810 = "crates/yan-elab/src/decorators.rs"
 W811 = "crates/yan-elab/src/lower/matching.rs"
 W812 = "crates/yan-elab/src/lower.rs"
@@ -273,7 +274,7 @@ W817 = "crates/yan-elab/src/lower/arith.rs"
 W818 = "crates/yan-elab/src/lower/consume.rs"
 W819 = "crates/yan-elab/src/lower/method.rs"
 W820 = "crates/yan-elab/src/bounds.rs"
-W821 = { unimplemented = "#825" }
+W821 = { unimplemented = "#825", expires = "2027-01-04" }
 W822 = "crates/yan-elab/src/lower.rs"
 W823 = "crates/yan-elab/src/lower/assign.rs"
 W824 = "crates/yan-elab/src/lower/stmt_form.rs"
@@ -283,18 +284,18 @@ W832 = "crates/yan-db/src/docs.rs"
 W833 = "crates/yan-db/src/docs.rs"
 W834 = "crates/yan-elab/src/exports.rs"
 W840 = "crates/yan-elab/src/lower/rhs.rs"
-W841 = { unimplemented = "#825" }
-W843 = { unimplemented = "#825" }
-W850 = { unimplemented = "#825" }
+W841 = { unimplemented = "#825", expires = "2027-01-04" }
+W843 = { unimplemented = "#825", expires = "2027-01-04" }
+W850 = { unimplemented = "#825", expires = "2027-01-04" }
 W851 = "crates/yan-elab/src/cost.rs"
 W852 = "crates/yan-elab/src/accuracy.rs"
 W853 = "crates/yan-elab/src/lower/matching.rs"
 W854 = "crates/yan-diag/src/habit.rs"
 W855 = "crates/yan-elab/src/lower/stmt_form.rs"
 W856 = "crates/yan-elab/src/lower/stmt_form.rs"
-W857 = { unimplemented = "#825" }
-W858 = { unimplemented = "#825" }
-W859 = { unimplemented = "#825" }
+W857 = { unimplemented = "#825", expires = "2027-01-04" }
+W858 = { unimplemented = "#825", expires = "2027-01-04" }
+W859 = { unimplemented = "#825", expires = "2027-01-04" }
 W860 = "crates/yan-db/src/docs.rs"
 W861 = "crates/yan-db/src/docs.rs"
 W862 = "crates/yan-cli/src/main.rs"

@@ -131,7 +131,27 @@ def test_every_allow_list_is_registered() -> None:
     # A new *_allow.toml with entries is either registered or named here with the reason.
     not_entry_lists = {
         "names_allow.toml",  # permanent path allowlist for retired names, not debt
-        "catalogue_allow.toml",  # bare code lists with no issue per entry
     }
     found = {p.name for p in (expiry.ROOT / "tools").glob("*_allow.toml")} - not_entry_lists
     assert found <= {Path(lst.path).name for lst in expiry.LISTS}
+
+
+def test_a_mapped_list_takes_its_entries_from_the_table_values(tmp_path: Path) -> None:
+    (tmp_path / "m.toml").write_text(
+        '[codes]\nE1 = "crates/a.rs"\nE2 = { unimplemented = "#5", expires = "2000-01-01" }\n'
+        'E3 = { unimplemented = "#6" }\n'
+    )
+    ls = (expiry.ExceptionList("m.toml", "codes", "code", "test", "unimplemented", mapped=True),)
+    assert expiry.check(tmp_path, ls) == [
+        'm.toml: entry E3 needs expires = "YYYY-MM-DD", the due date of its issue\'s milestone'
+    ]
+    (tmp_path / "m.toml").write_text(
+        '[codes]\nE2 = { unimplemented = "#5", expires = "2000-01-01" }\n'
+    )
+    late = expiry.overdue(date(2027, 1, 1), tmp_path, ls)
+    assert [(o.entry, o.issue) for o in late] == [("E2", "#5")]
+
+
+def test_the_code_map_and_the_drt_list_are_registered() -> None:
+    paths = {lst.path for lst in expiry.LISTS}
+    assert {"spec/code-map.toml", "formal/drt_allow.toml"} <= paths

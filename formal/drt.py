@@ -43,6 +43,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))  # run as a script, where `tools` is not importable
+from tools import expiry  # noqa: E402
+
 YAN = str(ROOT / "target/release/yan")
 YANCORE = str(ROOT / "formal/.lake/build/bin/yancore")
 ALLOW = ROOT / "formal/drt_allow.toml"
@@ -93,10 +96,13 @@ def pinned(e: dict) -> Run:
 def allowed() -> dict[Path, Allow]:
     """Known differences, each with its issue and both pinned results."""
     with ALLOW.open("rb") as fh:
-        return {
-            ROOT / e["case"]: Allow(e["issue"], pinned(e["yan"]), pinned(e["yancore"]))
-            for e in tomllib.load(fh).get("allow", [])
-        }
+        entries = tomllib.load(fh).get("allow", [])
+    bad = expiry.errors(entries, ALLOW.name, "case")
+    if bad:
+        sys.exit("\n".join(bad))
+    return {
+        ROOT / e["case"]: Allow(e["issue"], pinned(e["yan"]), pinned(e["yancore"])) for e in entries
+    }
 
 
 def compare(
