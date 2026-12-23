@@ -1,10 +1,10 @@
 # 0204: A budget for each part of the yan skill
 
-- Status: accepted (2026-12-23, under standing acceptance #2437; #4133)
-- Research: What the yan skill's prose and examples buy an agent, and how to budget them (Claude Doc
-  link pending; #4133, 2026-12-23). Code read at main `52a8d657`.
+- Status: accepted (2026-12-23, under standing acceptance #2437; decisions #4149)
+- Research: [What the yan skill's prose and examples buy an
+  agent](https://claude.ai/artifact/GocDxrXnJoXT9yp7BL8Wsb) (#4133, 2026-12-23). Code read at main `52a8d657`.
 - Rows: none yet. The row amending R289 lands with its conformance case in the lead PR that trims
-  `crates/yan-cli/skill.md` (case with row, #1025).
+  `crates/yan-cli/skill.md` (case with row, #1025): #4150.
 
 ## Summary
 
@@ -121,6 +121,13 @@ The same PR, which is the lead's because it edits an existing conformance case:
    `check`.
 4. `crates/yan-cli/tests/skill_drift.rs`: the `top_words` KNOWN entry is removed (#4131); the budget
    test is un-ignored and split into a prose test and an example test with D2's per-part constants.
+
+## Follow-ups
+
+1. #4150: the lead PR that trims `skill.md` to appendix A, with the row amending R289, the
+   `conformance/cli/skill` golden and the drift-test changes. It closes #4131.
+2. #4151: the R567 harness takes its default primer and shots from `yan skill`.
+3. #4152: the paired rerun arm with the pre-registered criterion of D1.
 
 ## Appendix A: proposed `crates/yan-cli/skill.md`
 
