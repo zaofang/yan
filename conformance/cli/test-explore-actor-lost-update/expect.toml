@@ -1,0 +1,7 @@
+spec = "18.4"
+rows = ["R304", "R397"]
+note = "two tasks each increment an actor's state with a `get` call then a `put` call; the plain run passes, and `--explore` under the pinned `explore(1000)` yields before each handler call's take of the state, finds the order where the second task's `get` runs between the first's `get` and `put`, shrinks it to one preemption and writes it to .yan/found/ (#4127)"
+commands = [["test", "--no-cache"], ["test", "--explore"]]
+exit = 1
+files = [".yan/found/4bd461f617f16ff85d24f1b2af22ec42c18297e39b1682f424c3a068f4e7152f-dc29475d83cd7df0.toml"]
+milestone = "M1"

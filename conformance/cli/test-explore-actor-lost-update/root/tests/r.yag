@@ -1,0 +1,21 @@
+# rows: R304, R397
+class Counter:
+    n: int
+
+def get(var self: Counter) -> int:
+    return self.n
+
+def put(var self: Counter, v: int):
+    self.n = v
+
+def incr(a: Actor[Counter]) -> None uses nondet:
+    v = a.get() else return
+    a.put(v + 1) else return
+
+@explore(explore(1000))
+def test_lost_update() uses nondet:
+    a = actor.spawn(Counter(n=0), capacity=1)
+    par concurrent:
+        incr(a)
+        incr(a)
+    assert (a.get() else 0) == 2

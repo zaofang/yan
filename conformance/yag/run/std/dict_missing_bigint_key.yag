@@ -1,0 +1,13 @@
+# spec: 8.3, 17.3
+# rows: R884, R1495
+# note: indexing a bigint-keyed dict with a key it does not hold panics bounds showing the key by value on every backend (#4172)
+# stdout:
+# 1
+# exit: 101
+# panic: bounds: key -2361183241434822606848 is not in the dict
+
+def main() uses io:
+    d: dict[bigint, int] = {}
+    d[bigint(1)] = 1
+    io.print(f"{d[bigint(1)]}")
+    io.print(f"{d[bigint(-2) ** 71]}")
