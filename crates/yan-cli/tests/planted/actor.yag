@@ -1,0 +1,30 @@
+# Planted bug (R304, #4114): the mailbox drops a new message when full and has room for one, so when
+# the second sender runs first its message fills the mailbox and the other's is dropped. The default
+# `Block` policy makes a sender wait instead. `--explore` must find the order that drops one.
+
+class Log:
+    n: int
+
+def add(var self: Log, v: int):
+    self.n += v
+
+def total(var self: Log) -> int:
+    return self.n
+
+# fix: def add_and_check(a: Actor[Log]) -> None uses nondet:
+def add_and_check(a: Actor[Log, DropNew]) -> None uses nondet:  # planted
+    actor.send(a).add(1) else return
+    _ = a.total() else 0
+
+# fix: def add_only(a: Actor[Log]) -> None uses nondet:
+def add_only(a: Actor[Log, DropNew]) -> None uses nondet:  # planted
+    actor.send(a).add(2) else return
+
+@explore
+def test_actor_keeps_messages() uses nondet:
+    a: Actor[Log, DropNew] = actor.spawn(Log(n=0), capacity=1)  # planted
+    # fix: a = actor.spawn(Log(n=0), capacity=1)
+    par concurrent:
+        add_and_check(a)
+        add_only(a)
+    assert (a.total() else 0) == 3

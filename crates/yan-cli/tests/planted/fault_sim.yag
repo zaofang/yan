@@ -1,0 +1,15 @@
+# Planted bug (R1083, #4114): a write that the `disk.write` fault point failed reports success. A
+# seed under which the point fires breaks the test; `--sim` must find one.
+
+def save(var log: list[int], v: int) -> bool uses fault:
+    if fault.maybe("disk.write"):
+        return True  # planted
+        # fix: return False
+    log.append(v)
+    return True
+
+def test_saved_means_stored():
+    with fault = sim(0):
+        log: list[int] = []
+        ok = save(&log, 1)
+        assert ok == (len(log) == 1)

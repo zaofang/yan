@@ -1,0 +1,24 @@
+# Planted bug (R304, #4114): the read and the write of an increment take the lock separately, so
+# another task can lock between them and one increment is lost. `--explore` must find it.
+
+def read(m: Mutex[int]) -> int uses nondet:
+    g = m.lock()
+    return g.get()
+
+def write(m: Mutex[int], v: int) -> None uses nondet:
+    g = m.lock()
+    g.set(v)
+
+def bump(m: Mutex[int]) -> None uses nondet:
+    v = read(m)  # planted
+    write(m, v + 1)  # planted
+    # fix: g = m.lock()
+    # fix: g.set(g.get() + 1)
+
+@explore
+def test_mutex_bumps() uses nondet:
+    m = Mutex[int](0)
+    par concurrent:
+        bump(m)
+        bump(m)
+    assert m.lock().get() == 2

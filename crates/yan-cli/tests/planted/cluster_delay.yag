@@ -1,0 +1,22 @@
+# Planted bug (R992, #4114): a read under a deadline shorter than the delays the network can add
+# takes a timed-out call for the value 0. `--sim` must find a seed whose delays pass the deadline.
+
+class Box:
+    n: int
+
+def get(var self: Box) -> int:
+    return self.n
+
+@remote
+def make(start: int) -> Box:
+    return Box(n=start)
+
+def fetch(a: Remote[Actor[Box, Block]]) -> int fail Timeout uses cluster, time:
+    # fix: with timeout(5 * s):
+    with timeout(1 * s):  # planted
+        return a.get() else e -> 0
+
+def test_read_sees_value() uses cluster, time:
+    with cluster = sim(2, 0, Faults(delay=2 * s)):
+        a = cluster.spawn(ChildSpec(make, (5,)), placement=On(cluster.nodes()[1]))
+        assert (fetch(a) else e -> -1) == 5

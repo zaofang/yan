@@ -1,0 +1,15 @@
+# Planted bug (R304, #4114): an increment of an atomic as a load and then a store, not one
+# read-modify-write, so two tasks can both load the old value. `--explore` must find the lost update.
+
+def bump(c: Atomic[int]) -> None uses nondet:
+    v = c.load(LoadOrdering.SeqCst())  # planted
+    c.store(v + 1, StoreOrdering.SeqCst())  # planted
+    # fix: _ = c.fetch_add(1, Ordering.SeqCst())
+
+@explore
+def test_atomic_bumps() uses nondet:
+    c = Atomic[int](0)
+    par concurrent:
+        bump(c)
+        bump(c)
+    assert c.load(LoadOrdering.SeqCst()) == 2
