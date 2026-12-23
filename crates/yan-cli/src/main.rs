@@ -583,10 +583,11 @@ enum Command {
         /// `stub:FILE` (scripted replies) or `cmd:PROGRAM` (one JSON line per turn).
         #[arg(long)]
         model: String,
-        /// The system prompt; the Yan Agent primer.
+        /// The system prompt; the Yan Agent primer. Without it, `yan skill`, examples included.
         #[arg(long)]
         primer: Option<PathBuf>,
-        /// A directory of `.yag` examples appended to the system prompt.
+        /// A directory of `.yag` examples appended to the system prompt; without `--primer`, they
+        /// take the place of the skill's examples.
         #[arg(long)]
         shots: Option<PathBuf>,
         /// The work directory; a new temporary one by default.
