@@ -1,0 +1,47 @@
+# spec: 17.3
+# rows: R488, R493
+# note: bigint keys a dict, a set, a sorted dict, a sorted set and a heap on every backend, ordered by value across signs and past 64 bits (#4172)
+# stdout:
+# 4 THREE huge False
+# {3: 'THREE', -5: 'minus five', 0: 'zero', 1267650600228229401496703205376: 'huge'}
+# [-1208925819614629174706177, -9223372036854775808, -5, 0, 5, 18446744073709551616, 1267650600228229401496703205376]
+# 2 True False
+# sorted_set({-3, 3, 36893488147419103232}) heap([0, 9, 1180591620717411303424])
+# [-36893488147419103232, -3, 0, 7, 1180591620717411303424]
+
+pub def main() uses io:
+    d: dict[bigint, str] = {}
+    d[bigint(3)] = "three"
+    d[bigint(-5)] = "minus five"
+    d[bigint(0)] = "zero"
+    d[bigint(2) ** 100] = "huge"
+    d[bigint(3)] = "THREE"
+    io.print(f"{len(d)} {d[bigint(3)]} {d[bigint(2) ** 100]} {bigint(7) in d}")
+    io.print(f"{d}")
+    s: sorted_dict[bigint, int] = sorted_dict()
+    s[bigint(2) ** 100] = 1
+    s[bigint(-1) - bigint(2) ** 80] = 2
+    s[bigint(0)] = 3
+    s[bigint(-5)] = 4
+    s[bigint(5)] = 5
+    s[bigint(-2) ** 63] = 6
+    s[bigint(2) ** 64] = 7
+    io.print(f"{s.keys()}")
+    t: set[bigint] = set()
+    t.add(bigint(4))
+    t.add(bigint(4))
+    t.add(bigint(-4))
+    io.print(f"{len(t)} {bigint(-4) in t} {bigint(9) in t}")
+    ss: sorted_set[bigint] = sorted_set()
+    ss.add(bigint(3))
+    ss.add(bigint(-3))
+    ss.add(bigint(2) ** 65)
+    ss.add(bigint(3))
+    h: heap[bigint] = heap()
+    h.push(bigint(9))
+    h.push(bigint(2) ** 70)
+    h.push(bigint(0))
+    io.print(f"{ss} {h}")
+    xs = [bigint(2) ** 70, bigint(-3), bigint(0), bigint(-2) ** 65, bigint(7)]
+    xs.sort()
+    io.print(f"{xs}")

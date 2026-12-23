@@ -16578,6 +16578,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/bigint_keys.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R488",
+    "R493"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "4 THREE huge False\n{3: 'THREE', -5: 'minus five', 0: 'zero', 1267650600228229401496703205376: 'huge'}\n[-1208925819614629174706177, -9223372036854775808, -5, 0, 5, 18446744073709551616, 1267650600228229401496703205376]\n2 True False\nsorted_set({-3, 3, 36893488147419103232}) heap([0, 9, 1180591620717411303424])\n[-36893488147419103232, -3, 0, 7, 1180591620717411303424]\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/bisect_key.yag",
    "kind": "run",
    "milestone": "M1",
@@ -17031,6 +17047,24 @@
    "expect": [],
    "stdout": "deque([2, 3, 4], maxlen=3)\ndeque([0, 2, 3], maxlen=3)\ndeque([3, 7, 8], maxlen=3) 3\ndeque([4, 5, 1, 2, 3])\ndeque([2, 3, 4, 5, 1]) -1\ndeque([4, 5], maxlen=2)\ndeque([])\n",
    "exit": 0
+  },
+  {
+   "path": "yag/run/std/dict_missing_bigint_key.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8.3",
+    "17.3"
+   ],
+   "rows": [
+    "R884",
+    "R1495"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1\n",
+   "exit": 101,
+   "panic": "bounds: key -2361183241434822606848 is not in the dict"
   },
   {
    "path": "yag/run/std/dict_missing_key_names_key.yag",
@@ -33021,6 +33055,24 @@
    "ub": "8"
   },
   {
+   "path": "ub/wide_int_copy_is_not_a_move.yag",
+   "kind": "ub",
+   "milestone": "M1",
+   "spec": [
+    "4.2",
+    "6.7",
+    "6.9"
+   ],
+   "rows": [
+    "R1092",
+    "R1093",
+    "R1070"
+   ],
+   "flags": [],
+   "expect": [],
+   "ub": "none"
+  },
+  {
    "path": "semver/add_capability",
    "kind": "semver",
    "milestone": "M2a",
@@ -43253,6 +43305,43 @@
      ]
     ],
     "exit": 1,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/test-explore-actor-lost-update",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R304",
+    "R397"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R304",
+     "R397"
+    ],
+    "note": "two tasks each increment an actor's state with a `get` call then a `put` call; the plain run passes, and `--explore` under the pinned `explore(1000)` yields before each handler call's take of the state, finds the order where the second task's `get` runs between the first's `get` and `put`, shrinks it to one preemption and writes it to .yan/found/ (#4127)",
+    "commands": [
+     [
+      "test",
+      "--no-cache"
+     ],
+     [
+      "test",
+      "--explore"
+     ]
+    ],
+    "exit": 1,
+    "files": [
+     ".yan/found/4bd461f617f16ff85d24f1b2af22ec42c18297e39b1682f424c3a068f4e7152f-dc29475d83cd7df0.toml"
+    ],
     "milestone": "M1"
    }
   },

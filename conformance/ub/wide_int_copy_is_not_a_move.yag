@@ -1,0 +1,22 @@
+# spec: 4.2, 6.7, 6.9
+# rows: R1092, R1093, R1070
+# note: an `int128` or `uint128` is a copy scalar in two words: stored into a list, tuple, dict or record, wrapped in `Some`, or passed to a `take` parameter, it stays readable, so no later use is item 8 (#4175)
+# ub: none
+
+class Box:
+    u: uint128
+    i: int128
+
+def bump(take x: uint128) -> uint128:
+    return x + 1
+
+pub def main() uses io:
+    u: uint128 = 18446744073709551621
+    i: int128 = -18446744073709551619
+    us = [u]
+    it = (i, u)
+    du: dict[str, uint128] = {"u": u}
+    b = Box(u=u, i=i)
+    o = Some(i)
+    n = bump(u)
+    io.print(f"{u} {i} {us} {it} {du} {b.u} {b.i} {o} {n}")
