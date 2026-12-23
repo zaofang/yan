@@ -379,6 +379,7 @@ impl Machine<'_> {
         let a = self.mem.alloc(s.len());
         let bytes: Vec<Byte> = s.bytes().map(Byte::Init).collect();
         self.mem.write(a, &bytes).expect("fresh allocation");
+        self.mem.mark_text(a);
         a
     }
 

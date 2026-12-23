@@ -9,10 +9,10 @@
 //! - each `Branch` and `Switch` taken, keyed by function, block and arm;
 //! - the operands of each two-operand integer compare (comparison logging);
 //! - the classes of the operands and result of each other integer scalar op, unary ones
-//!   included, and of the
-//!   arguments and outcome of each runtime call (`yan_rt::cov::class`): the branches of the
-//!   operations the machine runs as Rust are not in the MIR, so these stand for them, as the
-//!   interpreter's `opcov` does for its Rust operations (#2597).
+//!   included, and of the arguments and outcome of each runtime call (`yan_rt::cov::class`), a
+//!   `Str` by its text as the interpreter classes a `str`: the branches of the operations the
+//!   machine runs as Rust are not in the MIR, so these stand for them, as the interpreter's
+//!   `opcov` does for its Rust operations (#2597).
 
 use yan_mir::{BlockId, FuncId, ScalarOp};
 use yan_rt::cov::class::{self, tagged};
@@ -116,12 +116,18 @@ impl Machine<'_> {
         t.feature(at, outcome.0, outcome.1);
     }
 
-    /// The class of `v`: a list, map or bytes handle by its bucketed length, as the interpreter
-    /// classes those values, any other word as the integer it is.
+    /// The class of `v`: a list, map or bytes handle by its bucketed length and a `Str` block by
+    /// its text's, as the interpreter classes those values, any other word as the integer it is.
     fn class(&self, v: Val) -> u32 {
         if let Val::I(x) = v
             && let Ok(a) = u64::try_from(x)
         {
+            // A `Str` block that is not UTF-8 is a fault of the call that reads it.
+            if self.mem.is_text(a)
+                && let Ok(s) = self.str_of(a)
+            {
+                return tagged(class::STR, class::text(&s));
+            }
             if let Some(l) = self.lists.get(&a) {
                 return tagged(class::LIST, class::size(l.len()));
             }

@@ -1295,22 +1295,7 @@ fn ub_record(
         None => verdict_of(ran.result, ran.gave_up, ex, shown, text, id)?,
     };
     let counterexample = ran.counterexample.filter(|_| verdict != Verdict::Pass);
-    let leaks = ran
-        .leaks
-        .iter()
-        .map(|(size, site)| {
-            let mut d = Diagnostic::error(
-                "W862",
-                shown,
-                at,
-                fname,
-                format!("leak: {size} bytes allocated in `{site}` live when the test returned"),
-            )
-            .with_item(id);
-            d.severity = Severity::Warning;
-            d
-        })
-        .collect();
+    let leaks = crate::ubtest::leak_warnings(&ran.leaks, (shown, at), (fname, id));
     let record = Record {
         id: id.to_owned(),
         hash: String::new(),
