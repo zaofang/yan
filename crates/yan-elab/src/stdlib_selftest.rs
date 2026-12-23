@@ -622,3 +622,100 @@ fn elaboration_names_a_std_type_by_its_copy_beside_a_modules_own() {
                 \x20   io.print(text(-1) else e -> kind(e))\n";
     assert_eq!(run(from), "A\nenc 0\n");
 }
+
+/// #4145: std.chan's `Full[T]` holds the bare name and std.actor's `Full` its full path, so each
+/// is its own std type, named through its module.
+#[test]
+fn two_std_classes_of_one_name_keep_their_own_keys() {
+    use crate::stdlib::{class_module, is_std_path, std_key};
+    assert_eq!(std_key("chan", "Full").as_deref(), Some("Full"));
+    assert_eq!(std_key("actor", "Full").as_deref(), Some("std.actor.Full"));
+    assert_eq!(class_module("Full"), Some("chan"));
+    assert_eq!(class_module("std.actor.Full"), Some("actor"));
+    assert_eq!(std_key("error", "Stopped").as_deref(), Some("Stopped"));
+    assert_eq!(std_key("util", "Stopped"), None);
+    assert_eq!(std_key("actor", "NoSuchType"), None);
+    assert!(is_std_path("std.actor.Full"));
+    assert!(is_std_path("std.chan.Full"));
+    assert!(!is_std_path("Full"));
+    assert_eq!(
+        crate::Ty::Data("std.actor.Full".into()).to_string(),
+        "actor.Full"
+    );
+}
+
+/// #4145: a failure elaboration adds where no signature names it is std's beside a module's own
+/// type of its name: a handler call's `Stopped`, copied in with the `StopReason` its field
+/// names, a send's `Full`, std.actor's beside a module's own and std.chan's, and a remote
+/// call's transport failures. A module that declares none of those names gets no copy. Each
+/// Core passes the checker and runs.
+#[test]
+fn a_synthesized_failure_is_std_beside_a_modules_own() {
+    let core = |src: &str| {
+        let (m, d) = yan_yag::parse("t.yag", src, false);
+        assert!(d.is_empty(), "{d:?}");
+        let (y, d) =
+            elaborate("t.yag", src, &m.expect("parses"), Options::default()).expect("supported");
+        assert!(d.is_empty(), "{d:?}");
+        yan_core::print(&y)
+    };
+    let stopped = "class Stopped:\n    why: str\n\nclass C:\n    n: int\n\n\
+                   def get(var self: C) -> int:\n    return self.n\n\n\
+                   pub def main() uses io:\n    c = actor.spawn(C(n=4))\n\
+                   \x20   io.print(f\"{c.get() else e -> -2}\")\n\
+                   \x20   io.print(Stopped(why=\"mine\").why)\n";
+    let text = core(stopped);
+    for want in [
+        "pub record std.error.Stopped { pub reason: StopReason }",
+        "pub sum StopReason {",
+        "record Stopped { why: Str }",
+        "std.error.Stopped | Timeout | Cancelled | Deadlock",
+    ] {
+        assert!(text.contains(want), "{want}\n{text}");
+    }
+    assert_eq!(run(stopped), "4\nmine\n");
+    let full = "class Full:\n    why: str\n\nclass Log:\n    n: int\n\n\
+                def add(var self: Log, v: int):\n    self.n += v\n\n\
+                pub def main() uses io, nondet:\n\
+                \x20   a: Actor[Log, Reject] = actor.spawn(Log(n=0), capacity=1)\n\
+                \x20   actor.send(a).add(1) else e -> io.print(f\"{e}\")\n\
+                \x20   actor.send(a).add(2) else e -> io.print(f\"{e}\")\n\
+                \x20   io.print(Full(why=\"mine\").why)\n";
+    let text = core(full);
+    for want in [
+        "pub record std.actor.Full {}",
+        "record Full { why: Str }",
+        "Stopped | std.actor.Full",
+    ] {
+        assert!(text.contains(want), "{want}\n{text}");
+    }
+    assert!(!text.contains("std.chan.Full"), "{text}");
+    assert_eq!(run(full), "Undelivered(reason=Full(), args=(2,))\nmine\n");
+    let both = "class Full:\n    why: str\n\nclass Log:\n    n: int\n\n\
+                def add(var self: Log, v: int):\n    self.n += v\n\n\
+                def push(var tx: Sender[int], v: int) -> str fail chan.Full[int] | Cancelled uses nondet:\n\
+                \x20   tx.try_send(v)?\n    return \"sent\"\n\n\
+                pub def main() uses io, nondet:\n\
+                \x20   a: Actor[Log, Reject] = actor.spawn(Log(n=0), capacity=1)\n\
+                \x20   actor.send(a).add(1) else e -> io.print(f\"{e}\")\n\
+                \x20   actor.send(a).add(2) else e -> io.print(f\"{e}\")\n\
+                \x20   tx, rx = Channel[int](1)\n\
+                \x20   io.print(push(&tx, 1) else e -> f\"{e}\")\n\
+                \x20   io.print(push(&tx, 2) else e -> f\"{e}\")\n\
+                \x20   io.print(Full(why=\"mine\").why)\n\
+                \x20   _ = rx\n";
+    let text = core(both);
+    for want in [
+        "pub record std.actor.Full {}",
+        "pub record std.chan.Full[T: Type] { pub value: T }",
+        "record Full { why: Str }",
+    ] {
+        assert!(text.contains(want), "{want}\n{text}");
+    }
+    assert_eq!(
+        run(both),
+        "Undelivered(reason=Full(), args=(2,))\nsent\nFull(value=2)\nmine\n"
+    );
+    let plain = core(&stopped.replace("Stopped", "Mine"));
+    assert!(!plain.contains("std.error."), "{plain}");
+}

@@ -889,12 +889,12 @@ impl Globals {
                 }
                 // A std sum or class named through the module that declares it, as
                 // `math.FpClass` (#2913), is the std type, a copy of it where the module
-                // declares one of that name too (R1274, #4110).
+                // declares one of that name too (R1274, #4110), and `actor.Full` std.actor's
+                // beside std.chan's `Full[T]` (#4145).
                 if let [m, last] = path.as_slice()
-                    && (stdlib::sum_module(last) == Some(m.as_str())
-                        || stdlib::class_module(last) == Some(m.as_str()))
+                    && let Some(key) = stdlib::std_key(m, last)
                 {
-                    name = self.std_shadow.get(last).unwrap_or(last).clone();
+                    name = self.std_name(&key).to_owned();
                 }
                 // A std item's own type names resolve in std: the copy of a std type the
                 // module shadows (17.2, R1498, #4110).
