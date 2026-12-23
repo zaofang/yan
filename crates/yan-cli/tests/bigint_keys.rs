@@ -40,6 +40,18 @@ const KEYED_OUT: &str = "4 THREE huge False
 2 True False
 ";
 
+/// A tuple whose sum field differs is unequal and reads its later fields at their own slots.
+const SUM_THEN_BIGINT: &str = "type Tag = A(v: int) | B(w: int)
+
+pub def main() uses io:
+    x = (A(1), bigint(2) ** 70, \"s\")
+    y = (B(1), bigint(2) ** 70, \"s\")
+    z = (A(1), bigint(2) ** 70, \"s\")
+    io.print(f\"{x == y} {x != y} {x == z}\")
+";
+
+const SUM_THEN_BIGINT_OUT: &str = "False True True\n";
+
 /// The other users of the key schema: sorts, `min` and `max`, a heap, tuple keys, a sorted set
 /// and sorted-dict queries.
 const ORDERED: &str = "pub def main() uses io:
@@ -166,6 +178,7 @@ fn bigint_keys_agree_on_every_engine() {
         ("keyed", KEYED, KEYED_OUT),
         ("ordered", ORDERED, ORDERED_OUT),
         ("uint128", UINT128, UINT128_OUT),
+        ("sum-then-bigint", SUM_THEN_BIGINT, SUM_THEN_BIGINT_OUT),
     ] {
         for flags in ENGINES {
             let out = run(name, flags, src);

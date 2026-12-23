@@ -86,6 +86,8 @@ impl Key {
             }
             Key::Sum(vs) => {
                 if a[*at] != b[*at] {
+                    // A tuple reads on past an unequal field, so `at` ends past the element.
+                    *at += self.width();
                     return Ok(false);
                 }
                 let tag = a[*at];
