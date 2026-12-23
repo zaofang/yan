@@ -206,7 +206,7 @@ fn is_date(s: &str) -> bool {
         2 => 28,
         _ => 0,
     };
-    (1..=days).contains(&d)
+    y >= 1 && (1..=days).contains(&d)
 }
 
 /// The allow list as committed: every entry well formed, `expires` included. A plain test, so
@@ -254,6 +254,8 @@ fn dates_are_read_as_tools_expiry_reads_them() {
         "1900-02-29",
         "20270104",
         "2027-13-01",
+        "0000-01-01",
+        "0000-02-29",
         "",
     ] {
         assert!(!is_date(bad), "{bad}");
