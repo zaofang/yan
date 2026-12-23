@@ -8,7 +8,8 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 
 /// How a key's slots encode, from the schema text the lowering builds:
-/// `i<bits>`, `u<bits>`, `c` (`char`), `f`, `b`, `n` (unit), `s` (`Str`), `y` (`bytes`), `(..)`
+/// `i<bits>`, `u<bits>`, `c` (`char`), `f`, `b`, `n` (unit), `s` (`Str`), `y` (`bytes`), `g`
+/// (`bigint`), `p` (`Path`), `w` (`WindowsPath`), `(..)`
 /// tuple, `{name|..}` record, `<name|..;..>` sum (a tag slot, then every variant's fields).
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Key {
@@ -26,6 +27,9 @@ pub(crate) enum Key {
     WinPath,
     /// A `bytes` block (`yan_rt::bytes`).
     Bytes,
+    /// A `bigint` block (`yan_rt::bigint`): ordered by value, encoded by its decimal text as the
+    /// interpreter encodes a `bigint` (RFC 0042, R884).
+    BigInt,
     Tuple(Vec<Key>),
     Rec(String, Vec<Key>),
     Sum(Vec<(String, Vec<Key>)>),
@@ -82,6 +86,8 @@ impl Key {
             }
             Key::Sum(vs) => {
                 if a[*at] != b[*at] {
+                    // A tuple reads on past an unequal field, so `at` ends past the element.
+                    *at += self.width();
                     return Ok(false);
                 }
                 let tag = a[*at];
@@ -170,6 +176,10 @@ impl Key {
                 let (x, y) = words();
                 blk.bytes(x)?.cmp(&blk.bytes(y)?)
             }
+            Key::BigInt => {
+                let (x, y) = words();
+                crate::bigint::order(&blk.bytes(x)?, &blk.bytes(y)?)
+            }
             Key::Tuple(ks) | Key::Rec(_, ks) => {
                 for k in ks {
                     let o = k.cmp_in(a, b, at, blk)?;
@@ -234,6 +244,7 @@ impl Key {
             Key::Str | Key::Path => out.text(&b.text(word())?),
             Key::WinPath => out.win_path(&b.text(word())?.to_lowercase()),
             Key::Bytes => out.bytes(&b.bytes(word())?),
+            Key::BigInt => out.bigint(&crate::bigint::show(&b.bytes(word())?)),
             Key::Tuple(ks) => {
                 out.seq(ks.len());
                 for k in ks {
@@ -338,6 +349,7 @@ pub(crate) fn parse(s: &mut &str) -> Key {
         b'n' => Key::Unit,
         b's' => Key::Str,
         b'y' => Key::Bytes,
+        b'g' => Key::BigInt,
         b'p' => Key::Path,
         b'w' => Key::WinPath,
         b'(' => Key::Tuple(until(s, b')')),
@@ -813,6 +825,87 @@ mod tests {
             let mut e = Enc::new();
             e.seq(0);
             assert_eq!(unit[0].1, PanicOperand::Int(e.hash().into()));
+        }
+    }
+
+    /// A `bigint` key (schema `g`, #4172) is one entry per value whatever block holds it, orders
+    /// by value across signs and widths, and encodes by its decimal text as the interpreter's
+    /// key encoding does, so its missing-key payload is the interpreter's (R884).
+    #[test]
+    fn bigint_keys_order_and_encode_by_value() {
+        use crate::abi::key_fields;
+        use num_bigint::BigInt;
+        let big = |s: &str| s.parse::<BigInt>().unwrap().to_signed_bytes_le();
+        let texts = [
+            "-1267650600228229401496703205376",
+            "-9223372036854775809",
+            "-5",
+            "-1",
+            "0",
+            "1",
+            "255",
+            "256",
+            "9223372036854775808",
+            "1267650600228229401496703205376",
+        ];
+        let blocks: Vec<Vec<u8>> = texts.iter().map(|t| big(t)).collect();
+        let slot = |b: &Vec<u8>| b as *const Vec<u8> as u64;
+        let schema = "g".to_owned();
+        assert_eq!(
+            parse(&mut "(gi64)"),
+            Key::Tuple(vec![Key::BigInt, Key::Int(64, true)])
+        );
+        // SAFETY: live blocks and slots throughout.
+        unsafe {
+            for (i, a) in blocks.iter().enumerate() {
+                for (j, b) in blocks.iter().enumerate() {
+                    let o = yan_rt_key_cmp(&schema, &slot(a), &slot(b));
+                    assert_eq!(o, i.cmp(&j) as i64, "{} vs {}", texts[i], texts[j]);
+                    assert_eq!(yan_rt_key_eq(&schema, &slot(a), &slot(b)), u8::from(i == j));
+                }
+            }
+            let m = yan_rt_map_new(1, 1, &schema);
+            for (i, b) in blocks.iter().enumerate() {
+                *yan_rt_map_push(m, &slot(b)) = i as u64;
+            }
+            // An equal value in another block finds the entry.
+            let again = big("-9223372036854775809");
+            assert_eq!(*yan_rt_map_find(m, &slot(&again)), 1);
+            assert!(yan_rt_map_find(m, &slot(&big("7"))).is_null());
+            assert_eq!(yan_rt_map_len(m), texts.len() as i64);
+            let huge = big("-1267650600228229401496703205376");
+            let mut want = Enc::new();
+            want.bigint("-1267650600228229401496703205376");
+            assert_eq!(
+                Layout::parse("g").encode(&[slot(&huge)], &Raw).unwrap(),
+                want.as_bytes()
+            );
+            let missing = big("-7");
+            let mut e = Enc::new();
+            e.bigint("-7");
+            let want = key_fields(e.hash(), "BigInt");
+            assert_eq!(map_missing_fields(m, &slot(&missing), "BigInt"), want);
+            assert_eq!(sorted_missing_fields(&slot(&missing), "g", "BigInt"), want);
+            yan_rt_map_free(m);
+        }
+    }
+
+    /// A `uint128` key's schema, its unsigned `hi` word then `lo`, orders as the one value they
+    /// hold, from 0 to 2**128 - 1 (#4172).
+    #[test]
+    fn uint128_keys_order_unsigned() {
+        let schema = "{u128|u64u64}".to_owned();
+        let words = |v: u128| [(v >> 64) as u64, v as u64];
+        let vs = [0, 1, u128::from(u64::MAX), 1 << 64, 1 << 127, u128::MAX];
+        // SAFETY: the slots hold no blocks.
+        unsafe {
+            for (i, a) in vs.iter().enumerate() {
+                for (j, b) in vs.iter().enumerate() {
+                    let (a, b) = (words(*a), words(*b));
+                    let o = yan_rt_key_cmp(&schema, a.as_ptr(), b.as_ptr());
+                    assert_eq!(o, i.cmp(&j) as i64, "{i} vs {j}");
+                }
+            }
         }
     }
 

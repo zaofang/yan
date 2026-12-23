@@ -638,6 +638,9 @@ impl<'a, 'm> Fn<'a, 'm> {
             Shape::Path => out.push('p'),
             Shape::WinPath => out.push('w'),
             Shape::Char => out.push('c'),
+            // A `uint128`'s two words order as one unsigned value, so its `hi` word is unsigned
+            // here, not the signed word of `time::wide` (#4172).
+            s if *s == super::time::wide("u128") => out.push_str("{u128|u64u64}"),
             Shape::Tuple(ss) => {
                 out.push('(');
                 for s in ss {
