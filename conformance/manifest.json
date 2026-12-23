@@ -11538,6 +11538,27 @@
    ]
   },
   {
+   "path": "yag/run/actor/actor_full_and_chan_full.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "9.5",
+    "9.6",
+    "17.2",
+    "17.3"
+   ],
+   "rows": [
+    "R976",
+    "R342",
+    "R1498",
+    "R1274"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "Undelivered(reason=Full(), args=(2,))\n1\nsent\nFull(value=2)\nmine\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/actor/call_back_deadlock.yag",
    "kind": "run",
    "milestone": "M1",
@@ -11599,6 +11620,26 @@
    "flags": [],
    "expect": [],
    "stdout": "Timeout() after PT1S\n7\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/actor/call_stopped_beside_own_stopped.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "9.6",
+    "17.2",
+    "17.3"
+   ],
+   "rows": [
+    "R956",
+    "R977",
+    "R1498",
+    "R1274"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1\n-1\n-2\nundelivered\nmine\n",
    "exit": 0
   },
   {
@@ -11732,6 +11773,25 @@
    "flags": [],
    "expect": [],
    "stdout": "11\n111\n111\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/actor/reject_full_beside_own_full.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "9.6",
+    "17.2",
+    "17.3"
+   ],
+   "rows": [
+    "R976",
+    "R1498",
+    "R1274"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "Undelivered(reason=Full(), args=(2,))\n1\nmine\n",
    "exit": 0
   },
   {
@@ -13138,6 +13198,24 @@
    "stdout": "1\n1\n1\n",
    "exit": 101,
    "panic": "contract: group `w` holds `Remote[Actor[Box]]`, so it cannot be opened as a group of `Remote[Actor[Other]]`"
+  },
+  {
+   "path": "yag/run/dist/remote_call_beside_own_transport_failures.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "9.6.1",
+    "17.2"
+   ],
+   "rows": [
+    "R408",
+    "R1498",
+    "R1274"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "15\nurs\n",
+   "exit": 0
   },
   {
    "path": "yag/run/dist/replay_cluster_ops.yag",
