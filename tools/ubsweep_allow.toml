@@ -1,2 +1,4 @@
 # Programs the abstract-byte machine reports on today (#1583). Each entry needs the issue that owns
 # the fix; an entry that no longer reports fails tools/ubsweep.py as stale, so the list only shrinks.
+# Every entry carries expires = "YYYY-MM-DD", the due date of its issue's milestone (DL5, #4117);
+# an entry without it fails the check, and one past its date is listed in the progress report.

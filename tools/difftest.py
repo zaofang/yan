@@ -22,7 +22,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from tools import conform
+from tools import conform, expiry
 
 ROOT = Path(__file__).resolve().parent.parent
 ORACLE = "interp"
@@ -129,6 +129,9 @@ def load_allowlist(path: Path) -> dict[tuple[str, str], str]:
     for e in entries:
         if not re.fullmatch(r"#\d+", e.get("issue", "")):
             sys.exit(f'difftest: allowlist entry {e.get("program")} needs issue = "#N"')
+    bad = expiry.errors(entries, "difftest", "program")
+    if bad:
+        sys.exit("\n".join(bad))
     return {(e["program"], e["backend"]): e["issue"] for e in entries}
 
 

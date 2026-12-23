@@ -1,93 +1,110 @@
 # Conformance cases that fail today (#1527 decision 2). tools/conform.py --expected-failures gates
 # every case: a failure not listed here fails CI, and a listed case that passes is stale and fails
 # CI too, so the list only shrinks. Each entry needs the issue that owns the fix.
+# Every entry carries expires = "YYYY-MM-DD", the due date of its issue's milestone (DL5, #4117);
+# an entry without it fails the check, and one past its date is listed in the progress report.
 
 [[fail]]
 case = "conformance/golden/g3_portfolio.yag"
 executor = "interp"
 issue = "#1527"
+expires = "2027-01-04"
 reason = "M2b std (`http`, `json.parse_float`, `sim_net`) is not implemented; fails loud (E017)."
 
 [[fail]]
 case = "conformance/yn/run/ffi/allocator_out_of_memory.yn"
 executor = "interp"
 issue = "#2324"
+expires = "2027-01-04"
 reason = "RFC 0150: `Global`, the `alloc` capability interface, `try_` collection methods, the allocator parameter of collections and `--ub` allocator tracking are not implemented; binding an `alloc` handler is E017, `Global` E200 and `try_append` E203 today."
 
 [[fail]]
 case = "conformance/ub/allocator_overlapping_blocks.yn"
 executor = "interp"
 issue = "#2324"
+expires = "2027-01-04"
 reason = "RFC 0150: `Global`, the `alloc` capability interface, `try_` collection methods, the allocator parameter of collections and `--ub` allocator tracking are not implemented; binding an `alloc` handler is E017, `Global` E200 and `try_append` E203 today."
 
 [[fail]]
 case = "conformance/ub/allocator_free_wrong_size.yn"
 executor = "interp"
 issue = "#2324"
+expires = "2027-01-04"
 reason = "RFC 0150: `Global`, the `alloc` capability interface, `try_` collection methods, the allocator parameter of collections and `--ub` allocator tracking are not implemented; binding an `alloc` handler is E017, `Global` E200 and `try_append` E203 today."
 
 [[fail]]
 case = "conformance/yn/fail/ffi/e415_allocator_not_send.yn"
 executor = "interp"
 issue = "#2324"
+expires = "2027-01-04"
 reason = "RFC 0150: `Global`, the `alloc` capability interface, `try_` collection methods, the allocator parameter of collections and `--ub` allocator tracking are not implemented; binding an `alloc` handler is E017, `Global` E200 and `try_append` E203 today."
 
 [[fail]]
 case = "conformance/yag/pass/docs/example_attribute.yag"
 executor = "interp"
 issue = "#2186"
+expires = "2027-01-24"
 reason = "`@example` (R1320) is not implemented; fails loud (E017)."
 
 [[fail]]
 case = "conformance/yn/run/meta/info_field_doc.yn"
 executor = "interp"
 issue = "#2186"
+expires = "2027-01-24"
 reason = "`DocText` and `doc` on reflection records (R1318) are not implemented; fails loud (E017)."
 
 [[fail]]
 case = "conformance/cli/grammar-yag-gbnf"
 executor = "interp"
 issue = "#2402"
+expires = "2027-01-24"
 reason = "`yag.ebnf` gained the block layout of a sum (R1314) and impl type parameters (R1227, #2765); the expected GBNF is regenerated in a lead PR."
 
 [[fail]]
 case = "conformance/cli/panic-backtrace-cranelift"
 executor = "interp"
 issue = "#2350"
+expires = "2027-01-08"
 reason = "native code prints the interpreter's `panic(assert)` line (#3087 item 1) but no frames; backtraces from frame pointers and DWARF are #2350 items 2 and 4."
 
 [[fail]]
 case = "conformance/cli/panic-backtrace-machine"
 executor = "interp"
 issue = "#2350"
+expires = "2027-01-08"
 reason = "native code prints the interpreter's `panic(assert)` line (#3087 item 1) but no frames; backtraces from frame pointers and DWARF are #2350 items 2 and 4."
 
 [[fail]]
 case = "conformance/yag/fail/caps/e344_mutable_global.yag"
 executor = "interp"
 issue = "#2326"
+expires = "2027-01-04"
 reason = "E344 (R1323) is not emitted yet; a non-literal top-level `let` fails loud (E017)."
 
 [[fail]]
 case = "conformance/yag/fail/caps/e714_top_level_lazy_capability.yag"
 executor = "interp"
 issue = "#2326"
+expires = "2027-01-04"
 reason = "A top-level `Lazy` (R1324) is not implemented; fails loud (E017)."
 
 [[fail]]
 case = "conformance/yag/run/concurrency/top_level_lazy.yag"
 executor = "interp"
 issue = "#2326"
+expires = "2027-01-04"
 reason = "A top-level `Lazy` (R1324) is not implemented; fails loud (E017)."
 
 [[fail]]
 case = "conformance/yir/pass/top_level_lazy.yir"
 executor = "interp"
 issue = "#2326"
+expires = "2027-01-04"
 reason = "The Yan Core `lazy` item (R1325) parses and prints but is not checked or run yet; fails loud (E017)."
 
 [[fail]]
 case = "conformance/yir/fail/e402_view_copied_at_loop_top.yir"
 executor = "interp"
 issue = "#3626"
+expires = "2027-01-04"
 reason = "The second expected E402 at 32:9 is the old view pass's finding for `a`, which is not read again before it is overwritten; the loan analysis (RFC 0191 D4 item 5) reports only `d`. The case change is the lead's."
