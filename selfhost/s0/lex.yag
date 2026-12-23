@@ -59,7 +59,7 @@ pub def main() uses io, fs, env:
         files += 1
         chars += src.char_count()
         for t in lex(src):
-            counts[t.kind] = counts.get(t.kind, 0) + 1
+            counts[t.kind.copy()] = counts.get(t.kind, 0) + 1
             arena.append(t.copy())
     io.print(f"files {files} chars {chars} tokens {len(arena)}")
     for k in sorted(counts.keys()):
