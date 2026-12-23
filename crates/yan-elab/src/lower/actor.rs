@@ -86,8 +86,8 @@ impl Lower<'_, '_, '_> {
                 self.err("E301", at, yan_diag::message("E301", &[("m", m)]));
             }
             if let Ty::Union(ms) = &mut fail {
-                for n in ["Unreachable", "Rejected", "SchemaMismatch"] {
-                    crate::union_add(ms, self.g.std_ty(n));
+                for f in crate::stdlib::TRANSPORT {
+                    crate::union_add(ms, self.g.std_ty_of(f));
                 }
             }
             let actor = Ty::Coll("Actor", vec![state.clone(), policy.clone()]);
@@ -275,7 +275,7 @@ impl Lower<'_, '_, '_> {
 /// A handler call fails with the handler's own failures plus `ActorError` (RFC 0056 D1).
 pub(super) fn actor_fail(g: &Globals, own: Option<&Ty>) -> Ty {
     let mut ms = Vec::new();
-    let actor = ["Stopped", "Timeout", "Cancelled", "Deadlock"].map(|n| g.std_ty(n));
+    let actor = crate::stdlib::ACTOR_ERROR.map(|f| g.std_ty_of(f));
     for t in own.into_iter().cloned().chain(actor) {
         crate::union_add(&mut ms, t);
     }
@@ -582,8 +582,8 @@ impl Lower<'_, '_, '_> {
                 Ty::Union(ms) => ms,
                 r => vec![r],
             };
-            for n in ["Unreachable", "Rejected", "SchemaMismatch"] {
-                crate::union_add(&mut ms, self.g.std_ty(n));
+            for f in crate::stdlib::TRANSPORT {
+                crate::union_add(&mut ms, self.g.std_ty_of(f));
             }
             reason = Ty::Union(ms);
         }
@@ -598,13 +598,14 @@ impl Lower<'_, '_, '_> {
     }
 }
 
-/// Why a send under policy `p` can fail (R976).
+/// Why a send under policy `p` can fail (R976), each failure std's whatever the module
+/// declares (#4145).
 fn send_reasons(g: &Globals, p: &Ty) -> Ty {
-    let data = |n: &str| g.std_ty(n);
+    let [stopped, timeout, cancelled, _] = crate::stdlib::ACTOR_ERROR.map(|f| g.std_ty_of(f));
     match p {
-        Ty::Data(n) if n == "Reject" => Ty::Union(vec![data("Stopped"), data("Full")]),
-        Ty::Data(n) if n == "DropOldest" || n == "DropNew" => data("Stopped"),
-        _ => Ty::Union(vec![data("Stopped"), data("Timeout"), data("Cancelled")]),
+        Ty::Data(n) if n == "Reject" => Ty::Union(vec![stopped, g.std_ty_of(crate::stdlib::FULL)]),
+        Ty::Data(n) if n == "DropOldest" || n == "DropNew" => stopped,
+        _ => Ty::Union(vec![stopped, timeout, cancelled]),
     }
 }
 

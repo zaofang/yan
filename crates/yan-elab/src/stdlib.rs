@@ -11,7 +11,7 @@ use yan_hir as j;
 use crate::{Cx, Globals, R, Ty};
 
 mod shadow;
-pub(crate) use shadow::{Shadow, bare};
+pub(crate) use shadow::{ACTOR_ERROR, EXPIRY, FULL, Shadow, TRANSPORT, bare, is_std_path};
 
 pub(crate) struct Decl {
     pub module: &'static str,
@@ -39,7 +39,8 @@ pub(crate) struct Std {
     /// The paths in `fns` outside the prelude, by their last segment: the std methods a call
     /// of that name can reach.
     methods: HashMap<String, Vec<String>>,
-    /// By bare name; std class names do not repeat across modules.
+    /// By bare name, or by full path `std.<module>.<name>` where another std module's class
+    /// holds the bare name ([`std_key`]).
     classes: HashMap<String, Class>,
     pub(crate) caps: HashSet<String>,
     /// The `@output_only` capability traits (7.6, E316).
@@ -143,15 +144,21 @@ pub(crate) static STD: LazyLock<Std> = LazyLock::new(|| {
                 }
                 j::ItemKind::Record(class) => {
                     let span = it.span;
-                    out.classes.insert(
-                        class.name.clone(),
-                        Class {
-                            module,
-                            class,
-                            span,
-                            wire,
-                        },
-                    );
+                    let name = class.name.clone();
+                    let c = Class {
+                        module,
+                        class,
+                        span,
+                        wire,
+                    };
+                    // Two std modules may declare a class of one name: std.actor's `Full`, why a
+                    // send failed (R976), and std.chan's `Full[T]` (9.5). The later module's
+                    // keeps the bare name and the earlier one is held under its full path
+                    // ([`std_key`]), so each stays its own type (#4145).
+                    if let Some(prev) = out.classes.insert(name.clone(), c) {
+                        let at = yan_core::std_copy::path(prev.module, &name);
+                        out.classes.insert(at, prev);
+                    }
                 }
                 _ => {}
             }
@@ -322,6 +329,18 @@ pub(crate) fn std_trait(name: &str) -> Option<(&'static str, &'static j::Trait)>
 /// The std module that declares class `name`, by its bare name or its copy's full path.
 pub(crate) fn class_module(name: &str) -> Option<&'static str> {
     STD.classes.get(bare(name)).map(|c| c.module)
+}
+
+/// The name std module `module`'s class or sum `name` has in std: `name`, or its full path
+/// `std.<module>.<name>` where another std module's class holds the bare name (`actor.Full`
+/// beside `chan`'s `Full[T]`, #4145). A module that declares a type of that name names std's
+/// through [`Globals::std_name`] of this.
+pub(crate) fn std_key(module: &str, name: &str) -> Option<String> {
+    if class_module(name).or_else(|| sum_module(name)) == Some(module) {
+        return Some(name.to_owned());
+    }
+    let at = yan_core::std_copy::path(module, name);
+    (STD.classes.get(&at).is_some_and(|c| c.module == module)).then_some(at)
 }
 
 /// A method instantiated at its receiver's type.

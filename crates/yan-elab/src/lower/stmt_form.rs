@@ -624,7 +624,7 @@ impl Lower<'_, '_, '_> {
                         yan_diag::message("E301.opens_shield_declare", &[("item", &self.item)]),
                     );
                 }
-                let name = if shield { "ShieldTimeout" } else { "Timeout" };
+                let (_, name) = crate::stdlib::EXPIRY[usize::from(shield)];
                 let timeout = self.g.std_ty(name);
                 let lists = (self.sig.fail.as_ref()).is_some_and(|f| self.g.fails_std(f, name));
                 if !lists && self.inferring() {
