@@ -1328,7 +1328,12 @@ impl<'g, 'm> Graph<'g, 'm> {
             if let Some(t) = t {
                 bound.push((b, t.clone()));
             }
+            // A binder names the part of the scrutinee it binds (R1068), unless its type is copy
+            // and holds no loan: then it is bound to a new name and so a plain value (4.2 rule 2),
+            // as the `let` of a copy projection is (#4159), and it lends nothing a call's `inout`
+            // of the scrutinee meets (#4161). A copy of a view (`MutView`) is still that view.
             if site == Site::Test
+                && !(self.binds[b].copy && !self.binds[b].carries)
                 && let Ve::Var(root, sel) = &ve
             {
                 let path = (sel.iter())
@@ -3819,6 +3824,43 @@ drop_int(inout xs, let _t1)";
 std.list.append[Str](inout xs, sink \"a\")
 let _t1: Str = xs[0]
 drop_str(inout xs, let _t1)";
+        assert_eq!(codes(items, strs), ["E402"], "{:?}", found(items, strs));
+    }
+
+    #[test]
+    fn a_copy_match_binder_lends_nothing() {
+        // #4161: `match out[0]` binds `n: i64`, a copy (4.2 rule 2), so passing it beside
+        // `inout out` meets no access of `out`, as for the `let` of a copy projection (#4159).
+        let items = "sum T { A { n: i64 }, B }
+sum U { C { s: Str }, D }
+fn put_t(inout xs: List[T], let n: i64) -> Unit {
+    ret ()
+}
+fn put_u(inout xs: List[U], let s: Str) -> Unit {
+    ret ()
+}";
+        let ints = "var out: List[T] = std.list.new[T]()
+let a: T = A { n: 1 }
+std.list.append[T](inout out, sink a)
+let _t1: T = out[0]
+match _t1 {
+    A { n: n } => {
+        put_t(inout out, let n)
+    }
+    B => {}
+}";
+        assert!(codes(items, ints).is_empty(), "{:?}", found(items, ints));
+        // A `Str` binder is a view of the element (R1068): beside `inout out` it is still E402.
+        let strs = "var out: List[U] = std.list.new[U]()
+let c: U = C { s: \"a\" }
+std.list.append[U](inout out, sink c)
+let _t1: U = out[0]
+match _t1 {
+    C { s: s } => {
+        put_u(inout out, let s)
+    }
+    D => {}
+}";
         assert_eq!(codes(items, strs), ["E402"], "{:?}", found(items, strs));
     }
 
