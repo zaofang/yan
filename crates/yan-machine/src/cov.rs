@@ -20,28 +20,27 @@ use yan_rt::cov::{ARITH, CALL, FAILED, OUTCOME, Trace};
 
 use crate::{Machine, Stop, Val};
 
-/// Where a case's coverage goes: `trace`, for the run of function `test` and what it calls.
-pub struct Cover<'t> {
-    pub trace: &'t mut Trace,
-    pub test: FuncId,
-}
-
 /// Instruction `inst` of block `block`, as one feature site.
 fn site(func: FuncId, (block, inst): (BlockId, usize)) -> u64 {
     u64::from(func) << 32 | (u64::from(block) << 12 ^ inst as u64) & 0xffff_ffff
 }
 
 impl Machine<'_> {
-    /// Function `func` starts running: from its entry on, the test's own run is covered.
+    /// Function `func` starts running: from the test's entry on, its own run is running.
     pub(crate) fn enter(&mut self, func: FuncId) {
-        if self.cover.as_ref().is_some_and(|c| c.test == func) {
-            self.covering = true;
+        if self.test == Some(func) {
+            self.in_test = true;
         }
+    }
+
+    /// Whether the test's own run is running with its coverage recorded.
+    pub(crate) fn covering(&self) -> bool {
+        self.in_test && self.cover.is_some()
     }
 
     fn trace(&mut self) -> Option<&mut Trace> {
         match &mut self.cover {
-            Some(c) if self.covering => Some(c.trace),
+            Some(t) if self.in_test => Some(t),
             _ => None,
         }
     }
@@ -93,7 +92,7 @@ impl Machine<'_> {
     /// The classes of a runtime call's arguments, taken before the call, which may consume
     /// them; `None` outside the test's run.
     pub(crate) fn classes(&self, args: &[Val]) -> Option<Vec<u32>> {
-        self.covering
+        self.covering()
             .then(|| args.iter().map(|v| self.class(*v)).collect())
     }
 

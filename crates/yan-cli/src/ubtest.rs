@@ -121,7 +121,9 @@ pub(crate) fn run(
     limits: yan_interp::Limits,
 ) -> Result<Ran, Refused> {
     let Prepared {
-        program, missing, ..
+        program,
+        missing,
+        test,
     } = prepare(m, fname, file, cases.is_some())?;
     let ran = on_machine(|| match cases {
         None => {
@@ -135,7 +137,10 @@ pub(crate) fn run(
             }
         }
         Some(c) => {
-            let mut engine = Engine::new(&program, None, missing.into(), (m, fname), seed, limits);
+            let Some(test) = test else {
+                unreachable!("a property test is prepared with its function")
+            };
+            let mut engine = Engine::new(&program, test, missing.into(), (m, fname), seed, limits);
             let mut out = Vec::new();
             let p = yan_interp::run_prop(&mut engine, &mut out, c.seed, c.budget, c.replay);
             Machined {
@@ -304,7 +309,7 @@ pub(crate) fn fuzz(
     };
     on_machine(|| {
         let missing = p.missing.clone().into();
-        let mut engine = Engine::new(&p.program, Some(test), missing, (m, fname), seed, limits);
+        let mut engine = Engine::new(&p.program, test, missing, (m, fname), seed, limits);
         let found = yan_interp::fuzz_on(&mut engine, out, fuzz, execs, until);
         match engine.fault {
             Some(what) => Err(format!("machine fault: {what}")),
@@ -325,9 +330,12 @@ pub(crate) fn passing_leaks(
     seed: u64,
     limits: yan_interp::Limits,
 ) -> Result<Vec<(usize, String)>, String> {
+    let Some(test) = p.test else {
+        return Err(format!("`{fname}` was not prepared as a property test"));
+    };
     on_machine(|| {
         let missing = p.missing.clone().into();
-        let mut engine = Engine::new(&p.program, None, missing, (m, fname), seed, limits);
+        let mut engine = Engine::new(&p.program, test, missing, (m, fname), seed, limits);
         yan_interp::run_prop(&mut engine, &mut Vec::new(), 0, 0, &[]);
         match engine.fault {
             Some(what) => Err(format!("machine fault: {what}")),
@@ -407,8 +415,9 @@ fn panic(kind: &str, message: String) -> Stop {
 /// of `program`, the test's entry with its arguments drawn first.
 struct Engine<'a> {
     program: &'a yan_mir::Program,
-    /// The test's function, whose run a covered case records (R303).
-    test: Option<yan_mir::FuncId>,
+    /// The test's function, whose run the case's budget meters as the interpreter's and a
+    /// covered case records (R303).
+    test: yan_mir::FuncId,
     /// What is left of the budget the cases spend together, as on the interpreter (R309).
     limits: yan_interp::Limits,
     /// The machine's seed, the same for every case (R1486), so a case is a function of its
@@ -429,7 +438,7 @@ struct Engine<'a> {
 impl<'a> Engine<'a> {
     fn new(
         program: &'a yan_mir::Program,
-        test: Option<yan_mir::FuncId>,
+        test: yan_mir::FuncId,
         missing: Rc<[String]>,
         (m, fname): (&'a y::Module, &'a str),
         seed: u64,
@@ -498,17 +507,14 @@ impl yan_interp::Engine for Engine<'_> {
             drawing: yan_interp::Drawing::new(prefix, rng, self.missing.clone()),
             score: None,
         };
-        let cover = match (cov, self.test) {
-            (Some(trace), Some(test)) => Some(yan_machine::Cover { trace, test }),
-            (Some(_), None) => {
-                self.fault
-                    .get_or_insert_with(|| "a covered case of no test function".into());
-                None
-            }
-            (None, _) => None,
-        };
-        let (r, printed) =
-            yan_machine::run_case(self.program, self.seed, &mut host, cover, &mut self.limits);
+        let (r, printed) = yan_machine::run_case(
+            self.program,
+            self.seed,
+            self.test,
+            &mut host,
+            cov,
+            &mut self.limits,
+        );
         out.extend_from_slice(&printed);
         self.leaks = Vec::new();
         let overrun = host.drawing.overrun();
@@ -755,6 +761,7 @@ fn property_main(def: &y::FnDef, arb: &yan_core::arbitrary::Arbitrary) -> Result
 mod tests {
     use std::path::{Path, PathBuf};
 
+    use super::{Stop, y};
     use crate::test::{Report, Verdict, run_ub};
 
     /// A directory holding `files`; a module under `ub/` may use raw memory (conformance
@@ -1502,5 +1509,139 @@ mod tests {
         let ids: Vec<&str> = r.tests.iter().map(|t| t.id.as_str()).collect();
         assert_eq!(ids, ["ub.m.test_clean"]);
         assert!(Path::new(&dir).join("ub/m.yn").is_file());
+    }
+
+    /// The checked module of `src`, a `.yag` module `m`, and its interpreter module.
+    fn engines_module(src: &str) -> (y::Module, y::Module) {
+        let mut db = yan_db::Database::new(false, false);
+        let f = db.file(Path::new("m.yag"), src);
+        let Ok(yan_db::Loaded::Ready(m, _, _)) = yan_db::load(&db, f) else {
+            panic!(
+                "m.yag does not load: {:?}",
+                yan_db::load(&db, f).as_ref().err()
+            );
+        };
+        let m = m.clone();
+        let run_m = crate::interp_module("m", &m).expect("drops elaborate");
+        (m, run_m)
+    }
+
+    /// How test `fname` of `m` ends on the interpreter and on the checked machine under `limits`,
+    /// a property test with `cases` cases from seed 7: `pass`, `fail` or the budget's name; and the
+    /// steps the interpreter spent.
+    fn verdicts(
+        (m, run_m): &(y::Module, y::Module),
+        fname: &str,
+        cases: Option<u32>,
+        limits: yan_interp::Limits,
+    ) -> (String, String, u64) {
+        fn named(r: Result<bool, Stop>) -> String {
+            match r {
+                Ok(true) => "pass".into(),
+                Ok(false) => "fail".into(),
+                Err(Stop::Limit(l)) => l.into(),
+                Err(e) => format!("{e:?}"),
+            }
+        }
+        let (mut out, mut spent) = (Vec::new(), 0);
+        let interp = match cases {
+            None => yan_interp::test_metered(run_m, m, fname, limits, &mut out, &mut spent),
+            Some(n) => {
+                let p = yan_interp::test_prop(
+                    run_m,
+                    m,
+                    fname,
+                    limits,
+                    &mut out,
+                    &mut spent,
+                    None,
+                    7,
+                    n,
+                    &[],
+                );
+                crate::test::property_result(p).0
+            }
+        };
+        let c = cases.map(|budget| super::Cases {
+            seed: 7,
+            budget,
+            replay: &[],
+        });
+        let ran = super::run(m, fname, "m.yag", 0, c, limits)
+            .unwrap_or_else(|e| panic!("{fname} refused: {e:?}"));
+        assert_eq!(ran.ub, None, "{fname}");
+        (named(interp), named(ran.result), spent)
+    }
+
+    #[test]
+    fn the_machine_allows_the_nested_calls_the_interpreter_allows() {
+        // The interpreter enters a test at depth 0 and stops at call 1,001 below it (R309); a
+        // property test's body is entered the same way after its arguments are drawn (#4109).
+        let src = "def down(n: int) -> int:\n    if n == 0:\n        return 0\n    \
+                   return down(n - 1)\n\n\
+                   def test_at():\n    assert down(999) == 0\n\n\
+                   def test_past():\n    assert down(1000) == 0\n\n\
+                   def test_p_at(k: int):\n    assert down(999) == 0\n\n\
+                   def test_p_past(k: int):\n    assert down(1000) == 0\n\n\
+                   def test_h_at() uses rand:\n    assert down(999) == 0\n\n\
+                   def test_h_past() uses rand:\n    assert down(1000) == 0\n";
+        let m = engines_module(src);
+        let limits = yan_interp::Limits::default();
+        for (fname, cases, want) in [
+            ("test_at", None, "pass"),
+            ("test_past", None, "depth"),
+            ("test_p_at", Some(3), "pass"),
+            ("test_p_past", Some(3), "depth"),
+            ("test_h_at", None, "pass"),
+            ("test_h_past", None, "depth"),
+        ] {
+            let (interp, machine, _) = verdicts(&m, fname, cases, limits);
+            assert_eq!(interp, want, "{fname} on the interpreter");
+            assert_eq!(machine, want, "{fname} on the machine");
+        }
+    }
+
+    #[test]
+    fn generating_a_case_charges_the_steps_the_interpreter_charges() {
+        // The interpreter draws with no step budget of its own: a case charges one step and one
+        // for each value and element drawn (`yan_core::arbitrary::kind::STEP`), so the machine
+        // passes with exactly the steps the interpreter spent and stops one short (#4109).
+        let src = "def test_gen(xss: list[list[int]], s: str):\n    pass\n";
+        let m = engines_module(src);
+        let (_, _, spent) = verdicts(&m, "test_gen", Some(20), yan_interp::Limits::default());
+        assert!(spent > 100, "{spent}");
+        for (steps, want) in [(spent, "pass"), (spent - 1, "steps")] {
+            let limits = yan_interp::Limits {
+                steps,
+                ..yan_interp::Limits::default()
+            };
+            let (interp, machine, _) = verdicts(&m, "test_gen", Some(20), limits);
+            assert_eq!(interp, want, "{steps} steps on the interpreter");
+            assert_eq!(machine, want, "{steps} steps on the machine");
+        }
+    }
+
+    #[test]
+    fn an_allocation_after_the_last_step_counts_against_a_finite_heap() {
+        // The interpreter checks a text's allocation before making it and the heap when the test
+        // returns, so an allocation after the last step is still past the budget; the machine
+        // checks after each runtime call and at its entry's return (#4109).
+        // Twenty doublings of an 8-byte text, 8 MiB, with no call or loop: no step after the
+        // test's entry.
+        let doubled = "    s = s + s\n".repeat(20);
+        let src = format!(
+            "def test_big():\n    s = \"abcdefgh\"\n{doubled}    assert len(s) > 0\n\n\
+             def test_p_big(k: int):\n    s = \"abcdefgh\"\n{doubled}    assert len(s) > 0\n"
+        );
+        let m = engines_module(&src);
+        let limits = yan_interp::Limits {
+            heap: 1 << 20,
+            ..yan_interp::Limits::default()
+        };
+        for (fname, cases) in [("test_big", None), ("test_p_big", Some(1))] {
+            let (interp, machine, _) = verdicts(&m, fname, cases, limits);
+            assert_eq!(interp, "heap", "{fname} on the interpreter");
+            assert_eq!(machine, "heap", "{fname} on the machine");
+        }
     }
 }
