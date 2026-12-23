@@ -29,7 +29,7 @@ const KNOWN: &[Known] = &[
         what: "top_words",
         codes: &["E413"],
         why: "`[(w, n) for w, n in counts.items()]` stores the borrowed `w` without `.copy()`; \
-              the fix is skill.md text, so the lead-owned conformance/cli/skill golden (#4115)",
+              the fix is skill.md text, so the lead-owned conformance/cli/skill golden (#4131)",
     },
     Known {
         what: "http.get_text",
@@ -456,7 +456,7 @@ const MEASURED_BYTES: usize = 4_024;
 const PRIMER_TOKENS: usize = 500;
 
 #[test]
-#[ignore = "skill.md is about 1,273 tokens, over R289's 500 (#4115): the lead decides between an RFC on R289 and a trim of the lead-owned golden"]
+#[ignore = "skill.md is about 1,273 tokens, over R289's 500 (#4133): an RFC on R289 or a trim of the lead-owned golden"]
 fn the_skill_is_within_the_primer_budget() {
     let bytes = SKILL.len();
     let tokens = (bytes * MEASURED_TOKENS).div_ceil(MEASURED_BYTES);
