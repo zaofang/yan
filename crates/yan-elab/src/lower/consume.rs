@@ -72,7 +72,7 @@ impl Lower<'_, '_, '_> {
         if t.is_copy() {
             return false;
         }
-        let later = if let Some(&bound) = self.index_views.get(n) {
+        let later = if let Some(bound) = self.element_view(n) {
             self.err(
                 "E413",
                 sp,

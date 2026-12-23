@@ -1224,38 +1224,93 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
     }
 
+    /// How the source writes the local `n` bound at `bound` (#4134, 18.2): its name, or for an
+    /// elaborator temporary (`_t4`), the text it was bound from, a call with its arguments, when
+    /// that is one line.
+    fn written(&self, n: &Name, bound: Span) -> Option<String> {
+        if !loans::is_temporary(n) {
+            return Some(n.clone());
+        }
+        let callee = yan_diag::span_text(self.src, bound)?.trim();
+        let line = self.src.lines().nth(bound.line as usize - 1)?;
+        let rest = line.get(bound.end_col as usize - 1..)?;
+        let args = rest.starts_with('(').then(|| {
+            let mut depth = 0;
+            let end = rest.char_indices().find_map(|(k, c)| {
+                depth += match c {
+                    '(' | '[' | '{' => 1,
+                    ')' | ']' | '}' => -1,
+                    _ => 0,
+                };
+                (depth == 0).then_some(k + 1)
+            });
+            end.map_or("", |e| &rest[..e])
+        });
+        let text = format!("{callee}{}", args.unwrap_or(""));
+        (!callee.is_empty()).then_some(text)
+    }
+
+    /// How the source writes the part at `path` of the owned local `root` that a statement
+    /// moves: the longest view of it a name the source wrote holds, and the fields past that
+    /// view (a tuple's `_0` as `[0]`). `None` when no such name views it.
+    fn written_part(&self, root: &Name, path: &[Name]) -> Option<String> {
+        let (n, v) = (self.views.iter())
+            .filter(|(n, v)| {
+                !loans::is_temporary(n) && v.root == *root && path.starts_with(&v.path)
+            })
+            .max_by_key(|(n, v)| (v.path.len(), std::cmp::Reverse((*n).clone())))?;
+        let mut out = n.clone();
+        for f in &path[v.path.len()..] {
+            let index = f.strip_prefix('_');
+            match index.filter(|k| !k.is_empty() && k.bytes().all(|c| c.is_ascii_digit())) {
+                Some(k) => out.push_str(&format!("[{k}]")),
+                None => out.push_str(&format!(".{f}")),
+            }
+        }
+        Some(out)
+    }
+
     fn flow_findings(&mut self) {
         let flow = mem::replace(&mut self.flow, flow::Flow::new());
         for f in flow.finish() {
             match f {
-                flow::Finding::UseAfterMove { name, at, moved } => {
-                    let d = error(
-                        self.file,
-                        self.src,
-                        &self.item,
-                        "E401",
-                        at,
-                        yan_diag::message("E401.used_after_was", &[("name", &name.to_string())]),
-                    );
+                flow::Finding::UseAfterMove {
+                    name,
+                    bound,
+                    at,
+                    moved,
+                } => {
+                    let message = match self.written(&name, bound) {
+                        Some(name) => yan_diag::message("E401.used_after_was", &[("name", &name)]),
+                        None => yan_diag::message("E401.value_used_after", &[]),
+                    };
+                    let d = error(self.file, self.src, &self.item, "E401", at, message);
                     self.diags.push(d.with_label(moved, "moved"));
                 }
                 flow::Finding::UseAfterPartMove {
                     name,
+                    bound,
                     path,
+                    part,
                     at,
                     moved,
                 } => {
-                    let d = error(
-                        self.file,
-                        self.src,
-                        &self.item,
-                        "E401",
-                        at,
-                        yan_diag::message(
+                    let message = match (self.written(&name, bound), part) {
+                        // A user's own local and field path, as the source writes them.
+                        (Some(written), _) if written == name => yan_diag::message(
                             "E401.used_after_was_2",
-                            &[("name", &name.to_string()), ("path", &path.to_string())],
+                            &[("name", &name), ("path", &path)],
                         ),
-                    );
+                        (Some(name), Some(part)) => yan_diag::message(
+                            "E401.used_after_part",
+                            &[("name", &name), ("part", &part)],
+                        ),
+                        (Some(name), None) => {
+                            yan_diag::message("E401.used_after_some_part", &[("name", &name)])
+                        }
+                        (None, _) => yan_diag::message("E401.value_used_after_part", &[]),
+                    };
+                    let d = error(self.file, self.src, &self.item, "E401", at, message);
                     self.diags.push(d.with_label(moved, "moved"));
                 }
                 flow::Finding::NotConsumed { name, at, missing } => {
@@ -1391,8 +1446,9 @@ impl<'g, 'm> Cx<'g, 'm> {
             if self.owns(root)
                 && let Some(id) = self.env.get(root).map(|b| b.id)
             {
+                let part = self.written_part(root, path);
                 self.flow.read(id, path, at);
-                self.flow.move_path(id, path, at);
+                self.flow.move_path(id, path, at, part);
             }
         }
         if part_move.is_some() {

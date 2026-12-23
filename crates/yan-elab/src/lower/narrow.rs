@@ -276,16 +276,22 @@ impl Lower<'_, '_, '_> {
         at: Span,
         span: Span,
     ) {
+        // A binder that views an element is labelled where the source writes it (#4134).
+        let written = self.target_spans(target, span);
         match (target, ty) {
             ([n], _) => {
                 let m = self.mutable.contains(n);
                 self.bind(n, m, ty, cur, at, span);
+                if let Some(w) = written[0] {
+                    self.relabel_element_view(n, w);
+                }
             }
             (ns, Ty::Tuple(ts)) if ns.len() == ts.len() => {
                 let e = self.tmp(ty, cur, at);
                 let Atom::Name(e, _) = e else {
                     unreachable!("a projection is bound")
                 };
+                let view = self.element_view(&e).is_some();
                 for (k, (n, t)) in ns.iter().zip(ts).enumerate() {
                     let p = Rhs::Proj(Place {
                         root: e.clone(),
@@ -294,6 +300,9 @@ impl Lower<'_, '_, '_> {
                     });
                     let m = self.mutable.contains(n);
                     self.bind(n, m, t, p, at, at);
+                    if view && !t.is_copy() {
+                        self.mark_element_view(n, written[k].unwrap_or(at));
+                    }
                 }
             }
             _ => {

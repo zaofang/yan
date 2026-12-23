@@ -2534,7 +2534,7 @@ pub(crate) fn check(
 }
 
 /// An elaborator temporary: a call's or display's result bound to `_tN` (`yan-elab`'s `tmp`).
-fn is_temporary(name: &str) -> bool {
+pub(crate) fn is_temporary(name: &str) -> bool {
     name.strip_prefix("_t")
         .is_some_and(|d| !d.is_empty() && d.bytes().all(|c| c.is_ascii_digit()))
 }
