@@ -57,6 +57,11 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Literal, Protocol
 
+# CI runs this file as a script, where `tools` is not importable.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from tools import expiry  # noqa: E402
+
 SURFACES = ("yag", "yn", "yir")
 SURFACE_KINDS = ("pass", "fail", "run", "opt")
 # Top-level directories of 24.1 and the kind each one is judged as. Kinds without a defined
@@ -1042,6 +1047,9 @@ def load_expected_failures(path: Path) -> dict[tuple[str, str], str]:
     for e in entries:
         if not re.fullmatch(r"#\d+", e.get("issue", "")):
             sys.exit(f'conform: expected failure {e.get("case")} needs issue = "#N"')
+    bad = expiry.errors(entries, "conform", "case")
+    if bad:
+        sys.exit("\n".join(bad))
     return {(e["case"], e["executor"]): e["issue"] for e in entries}
 
 

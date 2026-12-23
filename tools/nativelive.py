@@ -14,7 +14,7 @@ import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from tools import difftest
+from tools import difftest, expiry
 
 ROOT = difftest.ROOT
 ALLOWLIST = ROOT / "tools" / "nativelive_allow.toml"
@@ -54,6 +54,9 @@ def load_allowlist(path: Path) -> dict[str, str]:
     for e in entries:
         if not re.fullmatch(r"#\d+", e.get("issue", "")):
             sys.exit(f'nativelive: allowlist entry {e.get("program")} needs issue = "#N"')
+    bad = expiry.errors(entries, path.name, "program")
+    if bad:
+        sys.exit("\n".join(bad))
     return {e["program"]: e["issue"] for e in entries}
 
 

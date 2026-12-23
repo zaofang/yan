@@ -5,13 +5,19 @@ uv run python -m tools.report --status status.json [--github issues.json] [--out
 status.json is `tools.status` output. issues.json is optional: {"open": N, "closed": N} issue counts
 fetched by the caller (e.g. `gh issue list --json state`). The report is written to
 docs/reports/<date>-progress.md; with no --out it is printed.
+
+Exception-list entries whose `expires` date is before the report date are listed with their issue
+(DL5, #4117), read from the lists in the checked-out tree. Listing them fails nothing.
 """
 
 import argparse
 import json
 import re
+from datetime import date
 from pathlib import Path
 from typing import Any
+
+from tools import expiry
 
 ROOT = Path(__file__).resolve().parent.parent
 LAWS = ROOT / "docs" / "development-laws.md"
@@ -31,8 +37,27 @@ def pct(n: int, d: int) -> str:
     return f"{100 * n / d:.0f}%" if d else "n/a"
 
 
+def overdue_section(late: list[expiry.Overdue], commit: str, day: str) -> list[str]:
+    out = [
+        "",
+        "## Overdue exception entries",
+        "",
+        f"Entries of the exception lists whose `expires` date is before {day} (DL5, #4117). Each "
+        "should have left with its issue; an overdue entry fails no check.",
+        "",
+    ]
+    if not late:
+        return [*out, f"None at `{commit[:7]}`, {day}."]
+    out += ["| List | Entry | Issue | Expired |", "|---|---|---|---|"]
+    out += [f"| `{o.path}` | `{o.entry}` | {o.issue} | {o.expires.isoformat()} |" for o in late]
+    return out
+
+
 def render(
-    status: dict[str, Any], law_counts: dict[str, int], issues: dict[str, int] | None
+    status: dict[str, Any],
+    law_counts: dict[str, int],
+    issues: dict[str, int] | None,
+    overdue: list[expiry.Overdue] | None = None,
 ) -> str:
     commit, date = status["commit"], status["date"]
     conf, diff, debt = status["conformance"], status["differential"], status["spec_debt"]
@@ -85,6 +110,8 @@ def render(
             f"Open: {issues['open']}, closed: {issues['closed']}. "
             f"Counted {date} at `{commit[:7]}`.",
         ]
+    if overdue is not None:
+        out += overdue_section(overdue, commit, date)
     return "\n".join(out) + "\n"
 
 
@@ -96,7 +123,8 @@ def main(argv: list[str] | None = None) -> None:
     args = ap.parse_args(argv)
     status = json.loads(args.status.read_text())
     issues = json.loads(args.github.read_text()) if args.github else None
-    text = render(status, laws(LAWS.read_text(encoding="utf-8")), issues)
+    late = expiry.overdue(date.fromisoformat(status["date"]))
+    text = render(status, laws(LAWS.read_text(encoding="utf-8")), issues, late)
     if args.out:
         (args.out / f"{status['date']}-progress.md").write_text(text, encoding="utf-8")
     else:

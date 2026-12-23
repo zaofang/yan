@@ -1,2 +1,4 @@
 # Known backend divergences from the interpreter (DL5). Each entry needs an issue; an entry that
 # no longer mismatches fails tools/difftest.py as stale.
+# Every entry carries expires = "YYYY-MM-DD", the due date of its issue's milestone (DL5, #4117);
+# an entry without it fails the check, and one past its date is listed in the progress report.
