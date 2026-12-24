@@ -63,6 +63,9 @@ pub enum Disposal {
 thread_local! {
     /// `Some` while the machine disposes, which runs thunks as MIR: disposals queue here.
     static DEFERRED: RefCell<Option<Vec<Disposal>>> = const { RefCell::new(None) };
+    /// Native disposals made while [`STATE`] is borrowed, run once [`with`] releases it, so a
+    /// drop thunk whose glue reaches actor state again does not find it borrowed (#4230).
+    static PENDING: RefCell<Vec<Disposal>> = const { RefCell::new(Vec::new()) };
 }
 
 /// The machine disposes of what actors drop: [`take_disposals`] hands it out.
@@ -79,21 +82,43 @@ pub fn take_disposals() -> Vec<Disposal> {
     })
 }
 
+/// `d` is disposed of: by the machine when it defers disposals, else natively once no
+/// [`with`] holds [`STATE`] (#4230).
 fn dispose(d: Disposal) {
-    let queued = DEFERRED.with(|q| match q.borrow_mut().as_mut() {
+    let native = DEFERRED.with(|q| match q.borrow_mut().as_mut() {
         Some(q) => {
             q.push(d);
             None
         }
         None => Some(d),
     });
-    match queued {
-        None => {}
-        Some(Disposal::Env(env)) => {
+    if let Some(d) = native {
+        PENDING.with(|p| p.borrow_mut().push(d));
+        if STATE.with(|s| s.try_borrow_mut().is_ok()) {
+            run_pending();
+        }
+    }
+}
+
+/// Runs the native disposals queued while [`STATE`] was borrowed, and those they queue.
+fn run_pending() {
+    loop {
+        let queued = PENDING.with(|p| std::mem::take(&mut *p.borrow_mut()));
+        if queued.is_empty() {
+            return;
+        }
+        queued.into_iter().for_each(run_disposal);
+    }
+}
+
+/// A native disposal runs, outside every borrow of [`STATE`].
+fn run_disposal(d: Disposal) {
+    match d {
+        Disposal::Env(env) => {
             // SAFETY: the captures block of a start closure, owned by the actor.
             unsafe { crate::abi::yan_rt_free_env(env as *mut u64) }
         }
-        Some(Disposal::Message(m)) => {
+        Disposal::Message(m) => {
             // SAFETY: a message's captures and arguments blocks, from `yan_rt_alloc`, owned by
             // the mailbox; a nonzero drop thunk is a C-ABI entry that drops the arguments.
             unsafe {
@@ -105,7 +130,7 @@ fn dispose(d: Disposal) {
                 crate::abi::yan_rt_free_env(m[3] as *mut u64);
             }
         }
-        Some(Disposal::State(drop, state)) => {
+        Disposal::State(drop, state) => {
             // SAFETY: a fresh block of the state's slots, which the drop thunk, a C-ABI entry,
             // drops and this frees.
             unsafe {
@@ -156,11 +181,15 @@ struct Actor {
     mail: VecDeque<Message>,
     /// A queued message is running, so the actor takes no other from its mailbox.
     running: bool,
-    /// The task path of the handler holding the state, while one does.
-    holder: Option<Vec<usize>>,
+    /// Each handler's take of the state not yet put back (R435): its task path and the start it
+    /// took the state from, innermost last. Only a take from the running start of an actor that
+    /// has not stopped holds the live state ([`Actor::holder`]); the others hold a state the
+    /// actor dropped when it stopped, which goes when they put it back (#4230).
+    holds: Vec<(Vec<usize>, u64)>,
     /// Why it stopped, until it restarts.
     stopped: Option<Reason>,
-    /// Starts so far, so a `@reentrant` handler that lent the state cannot retake a restart's.
+    /// Starts so far, so neither a handler that took the state nor a `@reentrant` one that lent
+    /// it can put back or retake across a restart.
     starts: u64,
     /// Why the last start stopped, for a `@reentrant` handler that lent it the state.
     ended: Option<Reason>,
@@ -182,8 +211,22 @@ impl Actor {
     fn stop(&mut self, why: Reason) {
         self.stopped = Some(why);
         drop_state(self.drop, self.state.take());
-        self.holder = None;
         self.mail.drain(..).for_each(free);
+    }
+
+    /// A take from start `start` holds the live state: the actor still runs that start.
+    fn live(&self, start: u64) -> bool {
+        start == self.starts && self.stopped.is_none()
+    }
+
+    /// The task path of the handler holding the live state, while one does.
+    fn holder(&self) -> Option<&Vec<usize>> {
+        self.holds.iter().find(|h| self.live(h.1)).map(|h| &h.0)
+    }
+
+    /// Task `me`'s innermost take of the state, by its index in `holds`.
+    fn take_of(&self, me: &[usize]) -> Option<usize> {
+        self.holds.iter().rposition(|h| h.0 == me)
     }
 
     /// Stopped for good: the start closure goes too.
@@ -293,8 +336,11 @@ thread_local! {
     static STATE: RefCell<State> = RefCell::default();
 }
 
+/// `f` on the actor state; what it disposes of natively runs after the borrow ends (#4230).
 pub(crate) fn with<T>(f: impl FnOnce(&mut State) -> T) -> T {
-    STATE.with(|s| f(&mut s.borrow_mut()))
+    let r = STATE.with(|s| f(&mut s.borrow_mut()));
+    run_pending();
+    r
 }
 
 /// A panic raised at site `key` of [`crate::panic_text`] with no operands.
@@ -438,7 +484,7 @@ pub fn spawn(
             },
             mail: VecDeque::new(),
             running: false,
-            holder: None,
+            holds: Vec::new(),
             stopped: None,
             starts: 0,
             ended: None,
@@ -505,7 +551,7 @@ fn cycle(st: &State, me: &[usize], id: usize) -> Option<Vec<usize>> {
     let mut callers = vec![me.to_vec()];
     let mut at = id;
     for _ in 0..=st.actors.len() {
-        let h = st.actors[at].holder.as_ref()?;
+        let h = st.actors[at].holder()?;
         if callers.iter().any(|c| c.starts_with(h)) {
             return callers.into_iter().max();
         }
@@ -559,7 +605,8 @@ fn take_state(id: usize, in_task: bool, barrier: bool) -> (u64, Vec<u64>) {
             return Some((STOPPED, Vec::new()));
         }
         if let Some(s) = st.actors[id].state.take() {
-            st.actors[id].holder = Some(me.clone());
+            let a = &mut st.actors[id];
+            a.holds.push((me.clone(), a.starts));
             unwait(st, &me);
             // The handler runs on its actor's node (D1.3).
             let home = st.actors[id].home;
@@ -594,7 +641,7 @@ fn take_state(id: usize, in_task: bool, barrier: bool) -> (u64, Vec<u64>) {
 }
 
 /// A `@reentrant` handler lends the state slots at `state` back to actor `id` at a suspension
-/// (9.6): the actor's start count, for [`yan_rt_actor_retake`].
+/// (9.6): the start count it took the state from, for [`yan_rt_actor_retake`].
 ///
 /// # Safety
 /// `state` holds the actor's state slots.
@@ -621,12 +668,9 @@ pub fn words(id: u64) -> usize {
 
 /// [`yan_rt_actor_lend`] over the state's slots.
 pub fn lend(id: u64, state: &[u64]) -> u64 {
-    put(id, state);
-    with(|st| {
-        let a = &mut st.actors[id as usize];
-        a.lent.push((sched::path(), false));
-        a.starts
-    })
+    let since = release(id, state);
+    with(|st| st.actors[id as usize].lent.push((sched::path(), false)));
+    since
 }
 
 /// The `@reentrant` handler that lent actor `id`'s state while it had made `since` starts takes
@@ -675,9 +719,11 @@ pub fn retake(id: u64, since: u64, in_task: bool) -> (u64, Vec<u64>) {
     (r, state)
 }
 
-/// A handler call ends: the state slots at `state` go back to actor `id` if this task holds it.
-/// 1 when the handler's failure stops the actor (RFC 0060 D3): it held the state, or it is a
-/// `@reentrant` handler that failed while it lent it; 0 when its retake failed.
+/// A handler call ends: the state slots at `state` go back to actor `id` if this task took it,
+/// or are dropped if the start it took them from stopped meanwhile (#4230). 1 when the
+/// handler's failure stops the actor (RFC 0060 D3): it held the live state, or it is a
+/// `@reentrant` handler that failed while it lent it; 0 when its retake failed or its start
+/// stopped.
 ///
 /// # Safety
 /// `state` holds the actor's state slots.
@@ -687,13 +733,17 @@ pub unsafe extern "C" fn yan_rt_actor_give(id: u64, state: *const u64) -> u64 {
     give(id, unsafe { slots(id, state) })
 }
 
-/// [`yan_rt_actor_give`] over the state's slots.
+/// [`yan_rt_actor_give`] over the state's slots. A handler that took the state from a start
+/// that stopped meanwhile puts it back to be dropped, and its failure stops nothing (#4230).
 pub fn give(id: u64, state: &[u64]) -> u64 {
     let me = sched::path();
-    let held = with(|st| st.actors[id as usize].holder.as_ref() == Some(&me));
-    if held {
+    let took = with(|st| {
+        let a = &st.actors[id as usize];
+        a.take_of(&me).map(|k| a.live(a.holds[k].1))
+    });
+    if let Some(live) = took {
         put(id, state);
-        return 1;
+        return u64::from(live);
     }
     with(|st| {
         leave(st, &me);
@@ -715,24 +765,33 @@ pub unsafe extern "C" fn yan_rt_actor_put(id: u64, state: *const u64) {
     put(id, unsafe { slots(id, state) });
 }
 
-/// [`yan_rt_actor_put`] over the state's slots. A state put back into an actor that stopped
-/// meanwhile is dropped, as its state was when it stopped (#4219).
+/// [`yan_rt_actor_put`] over the state's slots. A state taken from a start that stopped
+/// meanwhile is dropped, as the actor's state was when it stopped (#4219), and never replaces
+/// the state a restart made (#4230).
 pub fn put(id: u64, state: &[u64]) {
+    release(id, state);
+}
+
+/// The running task's innermost take of actor `id`'s state ends with the state slots `state`:
+/// the live state goes back to the actor, a stale one is dropped. The start the take was from.
+fn release(id: u64, state: &[u64]) -> u64 {
     let me = sched::path();
-    let stale = with(|st| {
+    let since = with(|st| {
         leave(st, &me);
         let a = &mut st.actors[id as usize];
-        a.holder = None;
-        if a.stopped.is_some() {
-            return Some((a.drop, state.to_vec()));
+        let k = a
+            .take_of(&me)
+            .expect("a handler puts back only a state it took");
+        let (_, since) = a.holds.remove(k);
+        if a.live(since) {
+            a.state = Some(state.to_vec());
+        } else {
+            drop_state(a.drop, Some(state.to_vec()));
         }
-        a.state = Some(state.to_vec());
-        None
+        since
     });
-    if let Some((drop, s)) = stale {
-        drop_state(drop, Some(s));
-    }
     sched::progressed();
+    since
 }
 
 /// Enqueue on actor `id` the message `thunk(code, env, args)` (R813), whose arguments `drop` (a
@@ -1082,4 +1141,121 @@ fn adopter(st: &State) -> usize {
 pub extern "C" fn yan_rt_sup_end() {
     let n = with(|st| st.open.len() as u64);
     yan_rt_sup_end_to(n.saturating_sub(1));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    thread_local! {
+        /// The first slot of each state the test drop thunk dropped, in order.
+        static DROPPED: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
+    }
+
+    /// A state drop thunk that records the state's one slot.
+    extern "C" fn record(_: u64, _: u64, block: u64) {
+        // SAFETY: yan-rt hands the thunk a block holding the state's slot.
+        let v = unsafe { *(block as *const u64) };
+        DROPPED.with(|d| d.borrow_mut().push(v));
+    }
+
+    /// A state drop thunk whose glue reaches actor state again, as drop glue that sends to an
+    /// actor or drops a handle's monitor would.
+    extern "C" fn reenter(_: u64, _: u64, block: u64) {
+        record(0, 0, block);
+        assert_eq!(words(0), 1);
+    }
+
+    /// A drop thunk as yan-rt holds it.
+    fn thunk(f: extern "C" fn(u64, u64, u64)) -> u64 {
+        f as usize as u64
+    }
+
+    fn dropped() -> Vec<u64> {
+        DROPPED.with(|d| d.borrow().clone())
+    }
+
+    /// Two restartable one-slot children of a `one_for_all` scope, a and b, whose states drop
+    /// through `drop`.
+    fn siblings(drop: u64) -> (u64, u64) {
+        yan_rt_sup_begin(0, 1, 5, 5_000_000_000);
+        let a = spawn(&[1], 4, 0, 0, [0; 3], drop).unwrap();
+        let b = spawn(&[100], 4, 0, 0, [0; 3], drop).unwrap();
+        (a, b)
+    }
+
+    /// A handler holds b's state while a's crash stops every sibling; the restart makes b's
+    /// state 200 and a's 2.
+    fn crash_and_restart(a: u64, b: u64) {
+        crashed(a, "e".into()).unwrap();
+        assert_eq!(yan_rt_actor_restart_next(), 1);
+        restarted(a, &[2]);
+        assert_eq!(yan_rt_actor_restart_next(), 1);
+        restarted(b, &[200]);
+        assert_eq!(yan_rt_actor_restart_next(), 0);
+    }
+
+    #[test]
+    fn a_handler_that_held_the_state_across_a_stop_drops_it_at_give() {
+        let (a, b) = siblings(thunk(record));
+        let (r, s) = take(b, false);
+        assert_eq!((r, s.as_slice()), (0, &[100][..]));
+        // a's crash stops b (one_for_all), whose state its handler holds.
+        crashed(a, "e".into()).unwrap();
+        assert_eq!(dropped(), vec![1]);
+        // b's handler ends: its failure stops nothing, and the state it held is dropped.
+        assert_eq!(give(b, &[101]), 0);
+        assert_eq!(dropped(), vec![1, 101]);
+    }
+
+    #[test]
+    fn a_handler_that_held_the_state_across_a_restart_never_replaces_the_new_state() {
+        let (a, b) = siblings(thunk(record));
+        assert_eq!(take(b, false).0, 0);
+        crash_and_restart(a, b);
+        assert_eq!(dropped(), vec![1]);
+        // The stale handler puts back its state: it is dropped, and b keeps its restart's.
+        put(b, &[101]);
+        assert_eq!(dropped(), vec![1, 101]);
+        assert_eq!(take(b, false), (0, vec![200]));
+        put(b, &[201]);
+        yan_rt_sup_end_to(0);
+        assert_eq!(dropped(), vec![1, 101, 201, 2]);
+    }
+
+    #[test]
+    fn a_stale_take_and_a_live_one_by_the_same_task_end_apart() {
+        let (a, b) = siblings(thunk(record));
+        assert_eq!(take(b, false).0, 0);
+        crash_and_restart(a, b);
+        // The same task takes the restart's state inside the stale handler: a failure of that
+        // inner handler would stop b, one of the stale handler would not.
+        assert_eq!(take(b, false), (0, vec![200]));
+        assert_eq!(give(b, &[201]), 1);
+        assert_eq!(give(b, &[101]), 0);
+        assert_eq!(dropped(), vec![1, 101]);
+        assert_eq!(take(b, false), (0, vec![201]));
+        put(b, &[202]);
+    }
+
+    #[test]
+    fn a_lend_of_a_state_taken_before_a_restart_cannot_retake_the_new_one() {
+        let (a, b) = siblings(thunk(record));
+        assert_eq!(take(b, false).0, 0);
+        crash_and_restart(a, b);
+        assert_eq!(lend(b, &[101]), 0);
+        assert_eq!(dropped(), vec![1, 101]);
+        assert_eq!(retake(b, 0, false).0, STOPPED);
+        assert_eq!(give(b, &[0]), 0);
+        assert_eq!(take(b, false), (0, vec![200]));
+        put(b, &[200]);
+    }
+
+    #[test]
+    fn a_state_drop_thunk_may_reach_actor_state() {
+        yan_rt_sup_begin(0, 0, 1, 5_000_000_000);
+        spawn(&[7], 4, 0, 2, [0; 3], thunk(reenter)).unwrap();
+        yan_rt_sup_end_to(0);
+        assert_eq!(dropped(), vec![7]);
+    }
 }

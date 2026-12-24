@@ -121,3 +121,73 @@ def test_actor_list_state():
     assert!(text.contains("1 of 1 tests passed"), "{text}");
     assert!(!text.contains("W862"), "{text}");
 }
+
+/// A handler of `b` holds its state, waiting on a channel, while `a`'s crash stops every child
+/// of the `one_for_all` scope (#4230). `HANDLER` is the handler's signature line.
+const HELD: &str = "class Bag:
+    xs: list[int]
+
+def bag(n: int) -> Bag:
+    return Bag(xs=[n])
+
+HANDLER
+    got = rx.recv() else e -> None
+    self.xs.append(7)
+    return len(self.xs)
+
+def add(var self: Bag, by: int) -> int fail str:
+    if by < 0:
+        fail \"negative\"
+    self.xs.append(by)
+    return len(self.xs)
+
+def poke(a: Actor[Bag], var tx: Sender[int]) -> int:
+    r = a.add(-1) else -1
+    tx.send(7) else e -> None
+    return r
+
+def main() uses io:
+    with sched = sequential():
+        with supervisor(actor.one_for_all()):
+            a = actor.start(ChildSpec(bag, (0,)))
+            b = actor.start(ChildSpec(bag, (100,)RESTART))
+            tx, rx = Channel[int](1)
+            par concurrent:
+                print(b.hold(&rx) else -1)
+                print(poke(a, &tx))
+            print(b.add(1) else -2)
+            print(a.add(1) else -3)
+";
+
+fn held(handler: &str, restart: &str) -> String {
+    HELD.replace("HANDLER", handler).replace("RESTART", restart)
+}
+
+/// A fallible handler whose actor stopped for good while it held the state: the state it puts
+/// back is dropped, though the actor no longer names it its holder (#4230, hole 1).
+#[test]
+fn a_fallible_handler_drops_the_state_it_held_when_its_actor_stopped() {
+    let src = held(
+        "def hold(var self: Bag, var rx: Receiver[int]) -> int fail str:",
+        ", restart=temporary",
+    );
+    check("yan-actor-held-stop", &src, "-1\n2\n-2\n2\n");
+}
+
+/// A handler that took the state before a `one_for_all` restart puts it back after: the
+/// restart's state stays, and the stale one is dropped (#4230, hole 2).
+#[test]
+fn a_handler_that_held_the_state_across_a_restart_leaves_the_new_state() {
+    for (name, handler) in [
+        (
+            "yan-actor-held-restart",
+            "def hold(var self: Bag, var rx: Receiver[int]) -> int:",
+        ),
+        (
+            "yan-actor-held-restart-fail",
+            "def hold(var self: Bag, var rx: Receiver[int]) -> int fail str:",
+        ),
+    ] {
+        check(name, &held(handler, ""), "-1\n2\n2\n2\n");
+    }
+}
