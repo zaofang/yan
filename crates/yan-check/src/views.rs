@@ -83,9 +83,11 @@ pub(super) fn shows(t: &Type, leaf: &dyn Fn(&Type) -> bool) -> bool {
         }
 }
 
-/// A built-in container, whose type shows what it holds only through its arguments.
+/// A built-in container, whose type shows what it holds only through its arguments; a
+/// literal-sized `Array` is one, as its storage list is (RFC 0206 D2).
 pub(super) fn is_container(n: &Named) -> bool {
     matches!(n.path.as_slice(), [b] if ["List", "Set", "Map", "Option", "Result"].contains(&b.as_str()))
+        || yan_core::array::literal(n).is_some()
 }
 
 /// Whether a parameter of type `ty`, in a function returning `ret`, is passed on as itself, with

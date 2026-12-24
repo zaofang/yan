@@ -562,6 +562,11 @@ impl Types<'_> {
                             .generic_shape(n, stack)
                             .unwrap_or_else(|| unsupported(format!("type `{name}[..]`")));
                     }
+                    // A literal-sized `Array` is laid out as its storage, the row-major list
+                    // (11.2, RFC 0206 D3).
+                    ("Array", _) if let Some(list) = yan_core::array::storage(t) => {
+                        return self.shape_in(&list, stack);
+                    }
                     ("Str", []) => return Ok(Shape::Str),
                     // A `CStr` local holds the text of its `c"..."` literal; an extern call
                     // passes a NUL-terminated copy of it (12.1, 12.3, #2823).
@@ -776,7 +781,10 @@ impl Types<'_> {
         match t {
             y::Type::Named(n) => {
                 let head = n.path.last().expect("named").as_str();
-                if n.path.len() == 1 && self.behind_block(head) {
+                // A literal-sized `Array` is its list, whose elements are behind a block.
+                if n.path.len() == 1
+                    && (self.behind_block(head) || yan_core::array::literal(n).is_some())
+                {
                     return;
                 }
                 out.push(head);

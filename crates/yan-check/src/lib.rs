@@ -3,6 +3,8 @@
 //! It reports only what it can prove from the module alone. A type it cannot work out, such as
 //! a std result or a generic instance, is unknown and never produces a mismatch.
 
+#[cfg(test)]
+mod array_storage_tests;
 mod attrs;
 mod cover;
 mod ex_panics;
@@ -2657,7 +2659,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             // string literal and the surfaces' `c"..."` lowers to it (12.1, #2823).
             "{str}" => d == "Str" || d == "CStr",
             "Never" => true,
-            g => g == d,
+            g => g == d || storage_fits(decl, g),
         }
     }
 
@@ -3869,6 +3871,17 @@ fn lit_text(l: &Literal) -> &'static str {
         Literal::Bool(_) => "bool",
         Literal::Unit => "Unit",
     }
+}
+
+/// The storage rule of 11.2 (RFC 0206 D2): a literal-sized `Array[d.., T]` where its storage
+/// `List[T]` is declared, or the reverse. `got` is the text a value's type prints as; it is read
+/// back only where `decl` is one side of the rule.
+fn storage_fits(decl: &Type, got: &str) -> bool {
+    let Type::Named(n) = decl else {
+        return false;
+    };
+    let side = yan_core::array::literal(n).is_some() || n.path == ["List"];
+    side && yan_core::parse_type(got).is_ok_and(|g| yan_core::array::storage_fits(decl, &g))
 }
 
 fn value_text(t: &Type) -> String {

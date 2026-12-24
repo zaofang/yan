@@ -71,6 +71,17 @@ impl Decls {
                 yan_core::type_text(dst)
             ))
         };
+        // A literal-sized `Array` widens as the list it is stored as, at the same sizes
+        // (RFC 0206 D2).
+        if let (Some((a, _)), Some((b, _))) = (
+            yan_core::array::literal_ty(src),
+            yan_core::array::literal_ty(dst),
+        ) && a == b
+            && let (Some(s), Some(d)) =
+                (yan_core::array::storage(src), yan_core::array::storage(dst))
+        {
+            return self.plan(&s, &d);
+        }
         match (src, dst) {
             (Type::Refined { ty, .. }, _) => self.plan(ty, dst),
             (Type::Tuple(s), Type::Tuple(d)) if s.len() == d.len() => {

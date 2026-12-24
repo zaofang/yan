@@ -17,6 +17,7 @@ use yan_surface::{Attach, Inserted, Mark, Trivia, TriviaTable};
 use crate::*;
 use destructure::{destructured, read_whole, tuple_target};
 
+mod arrays;
 mod attrs;
 mod caps;
 mod clauses;
@@ -139,6 +140,7 @@ pub fn raise(m: &y::Module, trivia: &TriviaTable, std: &dyn Std) -> R<Raised> {
         })
         .collect();
     variants::declare(m);
+    arrays::declare(m);
     derives::declare(m, std);
     decorated::declare(m);
     let shapes = patterns::shapes(m);
@@ -1069,6 +1071,7 @@ fn func(f: &y::FnDef, std: &dyn Std, marks: &Marks) -> R<FuncDef> {
             if !marks.sourced {
                 drop_inferred(&mut stmts, r.as_ref(), &b.types);
             }
+            arrays::body(&mut stmts, &f.params, &f.ret, &b.types);
             if unit && matches!(stmts.last().map(|s| &s.kind), Some(StmtKind::Return(None))) {
                 stmts.pop();
             }
