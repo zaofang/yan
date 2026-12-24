@@ -2,6 +2,8 @@
 //! writes or constructs satisfies them, E221 otherwise. Generic code is checked once, so a type
 //! parameter given as an argument must carry the bound itself.
 
+use std::collections::HashSet;
+
 use yan_diag::Span;
 use yan_hir as j;
 
@@ -203,19 +205,44 @@ impl Globals {
     }
 
     /// The first type parameter that `==` on a value of `t` compares without a bound reaching
-    /// `Eq`: `t` itself, or an element of a list, view, set, tuple, option, result or dict of
-    /// it (10.3: comparison resolves to `Eq`; R1212: a parameter calls the functions of the
-    /// traits its bounds reach). A record or sum is left to its own impls (RFC 0208 D2).
+    /// `Eq`: `t` itself, an element of a list, view, set, tuple, option, result or dict of it,
+    /// or a field of a generic record or sum that derives `Eq`, at the instance's arguments
+    /// (10.3: comparison resolves to `Eq`; R1212: a parameter calls the functions of the traits
+    /// its bounds reach; R1183: a derived impl's field requirements hold per instance). Any
+    /// other record or sum is left to its own impls (RFC 0208 D2).
     pub(crate) fn eq_unbounded_param(&self, t: &Ty, scope: &Scope) -> Option<String> {
+        self.eq_unbounded(t, scope, &mut HashSet::new())
+    }
+
+    fn eq_unbounded(&self, t: &Ty, scope: &Scope, seen: &mut HashSet<String>) -> Option<String> {
         match t {
             Ty::Param(p) => (!self.implements(t, "Eq", scope)).then(|| p.clone()),
             Ty::List(e) | Ty::View(e) | Ty::Set(e) | Ty::Option(e) => {
-                self.eq_unbounded_param(e, scope)
+                self.eq_unbounded(e, scope, seen)
             }
             Ty::Dict(k, v) | Ty::Result(k, v) => self
-                .eq_unbounded_param(k, scope)
-                .or_else(|| self.eq_unbounded_param(v, scope)),
-            Ty::Tuple(ts) => ts.iter().find_map(|t| self.eq_unbounded_param(t, scope)),
+                .eq_unbounded(k, scope, seen)
+                .or_else(|| self.eq_unbounded(v, scope, seen)),
+            Ty::Tuple(ts) => ts.iter().find_map(|t| self.eq_unbounded(t, scope, seen)),
+            // A derived `Eq` compares each field at the instance's arguments (RFC 0208 D3); an
+            // instance already being walked, as through a recursive field, adds nothing.
+            Ty::Inst(n, args)
+                if self.derived.contains(&("Eq".to_owned(), n.clone()))
+                    && seen.insert(t.to_string()) =>
+            {
+                let ps = self.type_params.get(n).into_iter().flatten().cloned();
+                let map: Vec<(String, Ty)> = ps.zip(args.iter().cloned()).collect();
+                let record = self.records.get(n).into_iter().flatten();
+                let variants = self
+                    .sums
+                    .get(n)
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|(_, fs)| fs);
+                record
+                    .chain(variants)
+                    .find_map(|f| self.eq_unbounded(&f.ty.subst(&map), scope, seen))
+            }
             _ => None,
         }
     }
