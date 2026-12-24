@@ -1,0 +1,12 @@
+# spec: 5.2
+# rows: R1510 R1232
+# note: an instance of an ordered generic record at an argument of default layout has default layout itself
+# expect: E914 at 12:30
+
+@layout(ordered)
+class Pair[T]:
+    tag: uint8
+    v: T
+
+pub def main() uses io:
+    io.print(str(mem.size_of(Pair[str])))

@@ -184,7 +184,13 @@ impl Lower<'_, '_, '_> {
                     }
                     (e, r, sp)
                 }
-                Some(Given::Recv(e)) => (e, p.conv == Conv::Inout, e.span),
+                Some(Given::Recv(e)) => {
+                    let inout = p.conv == Conv::Inout;
+                    if inout {
+                        self.packed_borrow(e, e.span);
+                    }
+                    (e, inout, e.span)
+                }
                 None => match &p.default {
                     Some(d) => {
                         let (a, t) = if std {

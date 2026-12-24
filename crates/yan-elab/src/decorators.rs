@@ -596,8 +596,25 @@ fn layout(g: &Globals, it: &j::Item, args: &[j::Arg], item: &str, at: Span, cx: 
     {
         return cx.err("E918", at, item, yan_diag::message("E918.class_tag", &[]));
     }
+    // A type parameter's layout is its argument's (RFC 0209 D2): a field is judged with each
+    // type parameter standing for a portable type, and an instance whose argument has no fixed
+    // layout has default layout itself.
+    let owner = match &it.kind {
+        j::ItemKind::Record(c) => c.name.as_str(),
+        j::ItemKind::Type(t) => t.name.as_str(),
+        _ => "",
+    };
+    let portable: Vec<(String, Ty)> = g
+        .type_params
+        .get(owner)
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .filter(|(k, _)| !g.value_params.get(owner).is_some_and(|v| v[*k]))
+        .map(|(_, n)| (n.clone(), Ty::Unit))
+        .collect();
     for f in fields {
-        let class = facts(&|n| g.decl(n), &f.ty.core()).class;
+        let class = facts(&|n| g.decl(n), &f.ty.subst(&portable).core()).class;
         if class >= Class::Default {
             let what = if class == Class::None {
                 &yan_diag::message("decorators.layout_2", &[])

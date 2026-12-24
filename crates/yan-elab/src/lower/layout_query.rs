@@ -90,35 +90,47 @@ impl Lower<'_, '_, '_> {
 }
 
 impl Lower<'_, '_, '_> {
-    /// E917: `&x.f` where `f` is a field of a `packed` type that the packing under-aligns
-    /// (RFC 0083 D5). An inout reference assumes its type's alignment.
+    /// E917: an inout borrow of a place that a `packed(n)` record on its path places below the
+    /// place's own alignment, at any depth: `&x.f`, `&x.h.f`, `&xs[i].f`, and the receiver of a
+    /// `var self` method (RFC 0083 D5, RFC 0209 D1). An inout reference assumes its type's
+    /// alignment. The tightest packing on the path is the one reported.
     pub(super) fn packed_borrow(&mut self, e: &j::Expr, at: Span) {
-        let j::ExprKind::Attr(b, f, _) = &e.kind else {
+        let Some(t) = self.ty_of_local(e) else {
             return;
         };
-        let Some(Ty::Data(r)) = self.ty_of_local(b) else {
-            return;
-        };
-        let Some(packed) = self.g.layouts.get(&r).and_then(|x| x.packed) else {
-            return;
-        };
-        let Some(ft) = self
-            .g
-            .records
-            .get(&r)
-            .and_then(|fs| fs.iter().find(|x| x.name == *f))
+        let Ok(need) = fixed(&|n| self.g.decl(n), Target::host(), &t.core()).map(|l| l.align)
         else {
             return;
         };
-        if let Ok(l) = fixed(&|n| self.g.decl(n), Target::host(), &ft.ty.core())
-            && l.align > packed
-        {
+        let mut fields: Vec<&str> = Vec::new();
+        let mut worst: Option<(String, String, u64)> = None;
+        let mut cur = e;
+        loop {
+            match &cur.kind {
+                j::ExprKind::Attr(b, f, _) => {
+                    fields.push(f);
+                    if let Some(Ty::Data(r) | Ty::Inst(r, _)) = self.ty_of_local(b)
+                        && let Some(n) = self.g.layouts.get(&r).and_then(|x| x.packed)
+                        && n < need
+                        && worst.as_ref().is_none_or(|w| n < w.2)
+                    {
+                        let path: Vec<&str> = fields.iter().rev().copied().collect();
+                        worst = Some((r, path.join("."), n));
+                    }
+                    cur = b;
+                }
+                // An element sits at its own alignment in a list; no list is a fixed field.
+                j::ExprKind::Index(b, _) => cur = b,
+                _ => break,
+            }
+        }
+        if let Some((r, f, packed)) = worst {
             let msg = yan_diag::message(
                 "E917",
                 &[
                     ("r", &r.to_string()),
-                    ("f", &f.to_string()),
-                    ("align", &l.align.to_string()),
+                    ("f", &f),
+                    ("align", &need.to_string()),
                     ("packed", &packed.to_string()),
                 ],
             );

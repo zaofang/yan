@@ -35,7 +35,11 @@ C bitfields are reached only through generated accessors (section 12.3).
 
 **Fixed fields (R1235, D5).** A field of an `ordered`, `c`, `packed`, `align` or `transparent` type whose own type has default layout or none (a capability, a closure, a view, `str`, an unmarked record) is E916.
 
+**Generic fixed layouts (R1510, RFC 0209 D3).** A field whose type mentions a type parameter of its record or sum is judged for E916 with each type parameter standing for a portable type: `v: T` is legal, `v: List[T]` is E916. An instance has the greatest class of its instantiated fields: `core.mem` folds the size, alignment and offsets of `Pair[uint32]`, and `Pair[str]` has default layout, so asking for it is E914 and a `Pair[str]` field of a fixed layout is E916.
+
 **Packed fields (R1236, D5).** An inout argument `&x.f`, where `f` is a field of a `packed(n)` type and the field's alignment exceeds n, is E917: an inout place assumes its type's alignment. Copy the field out, update the copy and store it back.
+
+**Packed places (R1508, R1509, RFC 0209 D1, D2).** A place's guaranteed alignment is the least n of every `packed(n)` record on its path from the root local, through fields, tuple components and list elements. An inout borrow of a place whose type's alignment exceeds it is E917 at any depth: an `&` argument (`&x.h.f`, `&xs[i].f`) and the receiver of a method whose `self` is `var` (`x.h.grow()`), called directly or through a trait (R1508). A `let` argument, a `self` receiver that is not `var`, a pattern binder and a `let` binding of such a place read a value and are not E917; a backend whose layout under-aligns the place gives the reader an aligned copy (R1509).
 
 **Layout arguments (R1237, D5).** `@layout` arguments that name two of `ordered`, `c`, `transparent` and `bits`, give `packed` or `align` to `transparent` or `bits`, give both `packed` and `align`, give an n that is not a power of two, put `transparent` on a type without exactly one non-zero-size field, or give a record a tag, are E918.
 
