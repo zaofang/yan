@@ -3,7 +3,8 @@
 - Status: accepted (2026-12-24, under standing acceptance #2437; issue #2160)
 - Research: no study (no Claude Doc). The evidence is the recheck of #2160's twelve items at
   main `551d4fdd` and the repros below, run on the interpreter, Cranelift and `--ub`.
-- Rows: filled in when numbered
+- Rows: R1508 (D1), R1509 (D2), R1510 (D3), with their conformance cases in the same PR (case
+  with row, #1025). R1507 is left to the open PR #4247, which allocates it.
 
 ## Summary
 
@@ -46,7 +47,7 @@ fixed layout at all.
   accepts a by-value use of the same field, which copies it. `#[repr(C)] struct P<T>` is legal and
   laid out per instance.
 - **Existing output**: no conformance case or difftest program changes. On main `551d4fdd` with the
-  change: 2,364 cases on the interpreter, 2,349 passing and the 15 listed failures, every case's
+  change: 2,364 existing cases on the interpreter, 2,349 passing and the 15 listed failures, every case's
   result as on main; 888 difftest programs on Cranelift and the machine, 0 unexplained.
 
 ## Decisions
@@ -65,7 +66,7 @@ reopens the hole); check in the Core checker (it sees no layouts, and the receiv
 `inout` argument there, so the rule would be the same walk on a second representation).
 
 - Decision: accepted under standing acceptance (#2437), 2026-12-24.
-- Row: (numbered with the cases).
+- Row: R1508.
 
 ### D2: a read of an under-aligned place is a value
 
@@ -80,7 +81,7 @@ Options weighed: E917 on every borrow, as RFC 0083 D5's words read (it would rej
 hand-written copy that the backend can make itself).
 
 - Decision: accepted under standing acceptance (#2437), 2026-12-24.
-- Row: (numbered with the cases).
+- Row: R1509.
 
 ### D3: a type parameter's layout is its argument's
 
@@ -96,7 +97,7 @@ fixed layout, though RFC 0083 D1's classes are classes of instances); bounding t
 layout trait (no such trait exists, and the instance check already says what the bound would).
 
 - Decision: accepted under standing acceptance (#2437), 2026-12-24.
-- Row: (numbered with the cases).
+- Row: R1510.
 
 ## Spec changes
 
@@ -106,8 +107,8 @@ layout trait (no such trait exists, and the instance check already says what the
 
 ## Cases
 
-- `conformance/yag/fail/types/e917_packed_nested_place.yag` (D1).
-- `conformance/yag/fail/types/e917_packed_var_self_receiver.yag` (D1).
-- `conformance/yag/run/types/packed_field_reads.yag` (D2).
-- `conformance/yag/run/types/layout_generic_record.yag` (D3).
-- `conformance/yag/fail/types/e914_generic_record_default_argument.yag` (D3).
+- `conformance/yag/fail/types/e917_packed_nested_place.yag` (R1508, R1236).
+- `conformance/yag/fail/types/e917_packed_var_self_receiver.yag` (R1508, R1236).
+- `conformance/yag/run/types/packed_field_reads.yag` (R1509, R1508).
+- `conformance/yag/run/types/layout_generic_record.yag` (R1510, R1232, R1234).
+- `conformance/yag/fail/types/e914_generic_record_default_argument.yag` (R1510, R1232).

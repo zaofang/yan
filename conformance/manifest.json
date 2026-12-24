@@ -11298,6 +11298,25 @@
    ]
   },
   {
+   "path": "yag/fail/types/e914_generic_record_default_argument.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "5.2"
+   ],
+   "rows": [
+    "R1510 R1232"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E914",
+     "line": 12,
+     "col": 30
+    }
+   ]
+  },
+  {
    "path": "yag/fail/types/e916_default_field.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -11332,6 +11351,44 @@
      "code": "E917",
      "line": 20,
      "col": 11
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/types/e917_packed_nested_place.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "5.2"
+   ],
+   "rows": [
+    "R1508 R1236"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E917",
+     "line": 25,
+     "col": 11
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/types/e917_packed_var_self_receiver.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "5.2"
+   ],
+   "rows": [
+    "R1508 R1236"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E917",
+     "line": 21,
+     "col": 5
     }
    ]
   },
@@ -20348,6 +20405,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/types/layout_generic_record.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "5.2"
+   ],
+   "rows": [
+    "R1510 R1232 R1234"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "8 4 4\n16 8 8\n2 1 1\n5 1 1\n3\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/types/layout_size_of.yag",
    "kind": "run",
    "milestone": "M1",
@@ -20437,6 +20509,21 @@
    "flags": [],
    "expect": [],
    "stdout": "3 None\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/types/packed_field_reads.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "5.2"
+   ],
+   "rows": [
+    "R1509 R1508"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3/3\n4\n1 3 3\n7\n",
    "exit": 0
   },
   {
