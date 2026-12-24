@@ -10,6 +10,7 @@ use yan_hir as j;
 
 use crate::{Cx, Globals, R, Ty};
 
+pub(crate) mod built_in;
 mod shadow;
 mod within;
 pub use within::StdWithin;

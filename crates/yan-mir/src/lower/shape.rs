@@ -339,13 +339,37 @@ impl Types<'_> {
     /// ([`Types::lays_out_own`]). `None` for a module's own record of a std name, which is an
     /// ordinary record (R1274, R1417, 17.2), and for any other shape. Every pass that treats
     /// a record as a std type by its name asks this, so all of them agree with the layout.
+    /// A built-in spelled by its full path beside a module's own type of its name,
+    /// `std.time.TimeZone` (`yan_core::std_copy::built_in`, R1498, #4189), is the built-in.
     pub(super) fn built_in<'s>(&self, s: &'s Shape) -> Option<&'s str> {
         match s {
+            Shape::Rec(n, _) if yan_core::std_copy::built_in(n).is_some() => {
+                yan_core::std_copy::built_in(n)
+            }
             Shape::Rec(n, _) if BUILT_IN_RECS.contains(&n.as_str()) && !self.lays_out_own(n) => {
                 Some(n)
             }
             _ => None,
         }
+    }
+
+    /// The layout of the built-in std type `name` ([`yan_core::std_copy::BUILT_IN`]) at `args`,
+    /// whatever the module declares: the record [`Self::shape_node`] builds for it.
+    fn built_in_layout(&self, name: &str, args: &[y::TArg], stack: &mut Stack) -> Option<R<Shape>> {
+        yan_core::std_copy::built_in_module(name)?;
+        Some(Ok(match (name, args) {
+            ("Secret", [y::TArg::Type(e)]) => {
+                let value = match self.shape_in(e, stack) {
+                    Ok(v) => v,
+                    Err(e) => return Some(Err(e)),
+                };
+                Shape::Rec("Secret".into(), vec![("value".into(), value)])
+            }
+            ("Duration", []) => actor::duration(),
+            ("Instant", []) => time::shape(true),
+            (n, []) => proc::std_type(n).or_else(|| civil::std_type(n))?,
+            _ => return None,
+        }))
     }
 
     pub(super) fn declares(&self, name: &str) -> bool {
@@ -504,6 +528,21 @@ impl Types<'_> {
                     .map(|t| self.shape_in(t, stack))
                     .collect::<R<_>>()?,
             )),
+            // A built-in std type a std item names beside a module's own type of its name,
+            // spelled by its full path (R1498, #4189): the built-in's layout under that path,
+            // which [`Types::built_in`] reads as the built-in.
+            y::Type::Named(n)
+                if n.path.len() == 1 && yan_core::std_copy::built_in(&n.path[0]).is_some() =>
+            {
+                let name = n.path[0].as_str();
+                let bare = yan_core::std_copy::built_in(name).expect("checked");
+                match self.built_in_layout(bare, &n.args, stack) {
+                    Some(Ok(Shape::Rec(_, fs))) => Ok(Shape::Rec(name.to_owned(), fs)),
+                    Some(Ok(_)) => unreachable!("a built-in std type laid out as a record"),
+                    Some(Err(e)) => Err(e),
+                    None => unsupported(format!("type `{name}` with these arguments")),
+                }
+            }
             y::Type::Named(n) if n.path.len() == 1 => {
                 let name = n.path[0].as_str();
                 match (name, n.args.as_slice()) {
@@ -581,11 +620,10 @@ impl Types<'_> {
                     // RFC 0175: a byte offset.
                     ("StrIndex", []) => return Ok(Shape::Scalar(I64)),
                     ("StrView", []) => return Ok(Shape::StrView),
-                    ("Secret", [y::TArg::Type(e)]) => {
-                        return Ok(Shape::Rec(
-                            "Secret".into(),
-                            vec![("value".into(), self.shape_in(e, stack)?)],
-                        ));
+                    ("Secret", [_]) => {
+                        return self
+                            .built_in_layout(name, &n.args, stack)
+                            .expect("a built-in std type");
                     }
                     // No lazy adapters natively: an `iter` from `std.itertools` is its list.
                     ("List" | "Iter", [y::TArg::Type(e)]) => {
@@ -683,16 +721,12 @@ impl Types<'_> {
                             Shape::Sum(name.to_owned(), vs)
                         } else if STD_FAILURES.contains(&name) {
                             Shape::Rec(name.to_owned(), Vec::new())
-                        } else if name == "Duration" {
-                            actor::duration()
                         } else if matches!(name, "i128" | "u128") {
                             time::wide(name)
-                        } else if let Some(s) = proc::std_type(name) {
-                            s
+                        } else if let Some(s) = self.built_in_layout(name, &[], stack) {
+                            s?
                         } else if let Some(s) = civil::std_type(name) {
                             s
-                        } else if name == "Instant" {
-                            time::shape(true)
                         } else if name == "Stopped" {
                             actor::stopped()
                         } else if let Some(s) = cluster::std_type(name) {

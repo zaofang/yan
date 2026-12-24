@@ -887,6 +887,14 @@ impl Globals {
                 {
                     name = last.clone();
                 }
+                // A built-in std type a std item names, or the module names through its std
+                // module (`time.TimeZone`, R1274), is the built-in beside a module's own type
+                // of its name (R1498, #4189).
+                let std_built_in = match path.as_slice() {
+                    [n] => cx.std && yan_core::std_copy::built_in_module(n).is_some(),
+                    [m, last] => yan_core::std_copy::built_in_module(last) == Some(m.as_str()),
+                    _ => false,
+                };
                 // A std sum or class named through the module that declares it, as
                 // `math.FpClass` (#2913), is the std type, a copy of it where the module
                 // declares one of that name too (R1274, #4110), and `actor.Full` std.actor's
@@ -908,7 +916,7 @@ impl Globals {
                 let declared = self.type_params.contains_key(&name)
                     || self.records.contains_key(&name)
                     || self.sums.contains_key(&name);
-                if !(declared && ty::collection(&name).is_some())
+                if !(declared && ty::collection(&name).is_some() && !std_built_in)
                     && let Some(t) = ty::builtin(&name, &a)
                 {
                     return Ok(t);
@@ -1197,8 +1205,25 @@ pub fn elaborate_linking(
     elaborate_linked(file, src, linked, opts, manifest, &mut links)
 }
 
-/// Elaborate an already linked module, retaining declaration homes across stage-zero passes.
+/// Elaborate an already linked module, retaining declaration homes across stage-zero passes,
+/// with Yan Core spelling the built-in std types the module declares a type of the name of by
+/// their full paths (`stdlib::built_in`, R1498, #4189).
 fn elaborate_linked(
+    file: &str,
+    src: &str,
+    linked: j::Module,
+    opts: Options,
+    manifest: Option<Manifest>,
+    links: &mut package::Linked,
+) -> R<(y::Module, TriviaTable, Vec<Diagnostic>)> {
+    let shadowed = stdlib::built_in::of(&linked);
+    stdlib::built_in::within(shadowed, || {
+        elaborate_linked_in(file, src, linked, opts, manifest, links)
+    })
+}
+
+/// [`elaborate_linked`] once the module's shadowed built-ins are set.
+fn elaborate_linked_in(
     file: &str,
     src: &str,
     mut linked: j::Module,

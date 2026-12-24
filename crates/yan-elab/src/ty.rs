@@ -251,9 +251,14 @@ impl Ty {
             Ty::Coll("Actor", ts) if ts[1] == Ty::Data("Block".into()) => {
                 named("Actor", vec![ts[0].core()])
             }
+            // A built-in beside a module's own type of its name is spelled by its full path
+            // (R1498, #4189).
             Ty::Coll(n, ts) => {
                 let y = type_name(n, Surface::Yag, Surface::Yir).expect("a collection");
-                named(y, ts.iter().map(Ty::core).collect())
+                named(
+                    &crate::stdlib::built_in::spelled(y),
+                    ts.iter().map(Ty::core).collect(),
+                )
             }
             Ty::Tuple(ts) => y::Type::Tuple(ts.iter().map(Ty::core).collect()),
             Ty::Option(t) => named("Option", vec![t.core()]),

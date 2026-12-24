@@ -663,6 +663,12 @@ impl<'m> Globals<'m> {
         self.decls.get(name).cloned()
     }
 
+    /// Whether the module declares a record, sum or newtype by the bare name `name`, which
+    /// hides a built-in std type of that name from the module's own type names (17.2).
+    fn declares_type(&self, name: &str) -> bool {
+        self.decls.contains_key(name)
+    }
+
     /// The base type of newtype `n` at its arguments.
     fn newtype_base(&self, n: &Named) -> Option<Type> {
         let name = n.path.join(".");
@@ -3303,7 +3309,9 @@ impl<'g, 'm> Cx<'g, 'm> {
                 return (None, None);
             };
             self.std_args(c, id);
-            let ret = yan_core::std_call::result(id, &c.targs);
+            // The declaration is written in std: a built-in it names beside a module's own
+            // type of that name is spelled by its full path (R1498, #4189).
+            let ret = yan_core::std_call::result_in(id, &c.targs, &|n| self.g.declares_type(n));
             return (ret.as_ref().map(value_text), None);
         }
         // A method's arguments are checked against its signature as a function's are (#2748),
@@ -3495,7 +3503,8 @@ impl<'g, 'm> Cx<'g, 'm> {
     /// declaration, such as a capability's `Self`, is not checked. E328 where a `once` value
     /// meets a plain function parameter (R815).
     fn std_args(&mut self, c: &Call, id: yan_std::registry::Id) {
-        let params = yan_core::std_call::params(id, &c.targs);
+        // Written in std, as the result is (R1498, #4189).
+        let params = yan_core::std_call::params_in(id, &c.targs, &|n| self.g.declares_type(n));
         let env = self.g.methods.self_env(&self.key);
         for (arg, ty) in c.args.iter().zip(params) {
             let (Arg::Value(_, atom, _), Some(mut ty)) = (arg, ty) else {

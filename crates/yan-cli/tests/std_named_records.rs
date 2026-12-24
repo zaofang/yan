@@ -7,6 +7,12 @@
 //! "within a day". They show, compare, key and match as the interpreter's records now, with the
 //! fields equal to the std type's (`Duration`, `PlainTime`, `TimeZone`) or not (`PlainDate`).
 //! The std types themselves still show, key, match and measure as before.
+//!
+//! A std item's own type names resolve in std (R1498, #4189): a std `ZonedDateTime`'s `zone`,
+//! `instant` and `plain` are the built-in `TimeZone`, `Instant` and `PlainDateTime` beside a
+//! module's own types of those names, which Yan Core spells `std.time.TimeZone` and the like
+//! there, and so is `time.TimeZone` written in the module (R1274). The machine and `--ub` laid
+//! the zone out as the module's record and faulted, and cranelift showed it as one.
 
 mod common;
 
@@ -202,6 +208,140 @@ sorted_set({-5, 5}) -5
 {America/New_York: P1M, UTC: P2W} True True
 ";
 
+/// A std `ZonedDateTime` beside a module's own `TimeZone`, `Instant` and `PlainDateTime`: shown,
+/// its fields read, compared, keyed by zone and by itself, and the module's own types beside it.
+const ZONED_BESIDE_OWN: &str = "@derive(Eq, Hash)
+class TimeZone:
+    name: str
+
+@derive(Eq, Hash)
+class Instant:
+    n: int
+
+class PlainDateTime:
+    days: int
+
+def zoned(s: str) -> ZonedDateTime fail TimeError:
+    return ZonedDateTime.parse(s)?
+
+def show(s: str) -> str fail TimeError:
+    z = zoned(s)?
+    return f\"{z} {z.zone} {z.zone.id()} {z.instant} {z.plain} {z.offset_seconds()}\"
+
+def here(z: time.TimeZone) -> str:
+    return f\"{z}\"
+
+def both() -> str fail TimeError:
+    a = zoned(\"2024-03-10T03:00:00-04:00[America/New_York]\")?
+    b = zoned(\"2024-06-01T12:00:00+00:00[UTC]\")?
+    line = f\"{a.zone == b.zone} {a.zone == a.zone} {a == a} {a == b} {here(b.zone.copy())}\"
+    zs: dict[time.TimeZone, int] = {}
+    zs[a.zone.copy()] = 1
+    zs[b.zone.copy()] = 2
+    zs[a.zone.copy()] = 3
+    lst = f\"{zs} {[a.zone.copy(), b.zone.copy()]}\"
+    ks: dict[ZonedDateTime, str] = {}
+    ks[a] = \"a\"
+    ks[b] = \"b\"
+    return f\"{line}\\n{lst}\\n{ks}\"
+
+pub def main() uses io:
+    io.print(show(\"2024-03-10T03:00:00-04:00[America/New_York]\") else e -> f\"{e}\")
+    io.print(show(\"2024-03-10T03:00:00-05:00[America/New_York]\") else e -> f\"{e}\")
+    io.print(both() else e -> f\"{e}\")
+    own = TimeZone(name=\"x\")
+    mine: set[TimeZone] = set()
+    mine.add(own.copy())
+    mine.add(TimeZone(name=\"x\"))
+    io.print(f\"{own} {mine} {own == TimeZone(name='y')} {Instant(n=3)} {PlainDateTime(days=2)}\")
+";
+
+const ZONED_BESIDE_OWN_OUT: &str = "2024-03-10T03:00:00-04:00[America/New_York] America/New_York America/New_York 2024-03-10T07:00:00Z 2024-03-10T03:00:00 -14400
+time zone offset mismatch at 19
+False True True False UTC
+{America/New_York: 3, UTC: 2} [America/New_York, UTC]
+{2024-03-10T03:00:00-04:00[America/New_York]: 'a', 2024-06-01T12:00:00+00:00[UTC]: 'b'}
+TimeZone(name='x') {TimeZone(name='x')} False Instant(n=3) PlainDateTime(days=2)
+";
+
+/// A module's own record holding the std `TimeZone` and `Duration` beside its own types of
+/// those names, as a field, shown, compared and as a dict key.
+const HOLDS_STD_BESIDE_OWN: &str = "@derive(Eq, Hash)
+class TimeZone:
+    id: int
+
+@derive(Eq, Hash)
+class Duration:
+    hi: int
+    lo: uint64
+
+@derive(Eq, Hash)
+class Stamp:
+    zone: time.TimeZone
+    took: time.Duration
+    mine: TimeZone
+
+def at(s: str, t: str) -> Stamp fail TimeError:
+    z = ZonedDateTime.parse(s)?
+    w = ZonedDateTime.parse(t)?
+    return Stamp(zone=z.zone.copy(), took=w.instant - z.instant, mine=TimeZone(id=1))
+
+def run() -> str fail TimeError:
+    a = at(\"2024-03-10T03:00:00-04:00[America/New_York]\", \"2024-03-10T03:01:30-04:00[America/New_York]\")?
+    d: dict[Stamp, int] = {}
+    d[a.copy()] = 1
+    return f\"{a.copy()} {a.copy() == a.copy()}\\n{d} {Duration(hi=1, lo=2)} {a.took}\"
+
+pub def main() uses io:
+    io.print(run() else e -> f\"{e}\")
+";
+
+const HOLDS_STD_BESIDE_OWN_OUT: &str =
+    "Stamp(zone=America/New_York, took=PT1M30S, mine=TimeZone(id=1)) True
+{Stamp(zone=America/New_York, took=PT1M30S, mine=TimeZone(id=1)): 1} Duration(hi=1, lo=2) PT1M30S
+";
+
+/// The std records with no module type beside them: `ZonedDateTime` shown, read and keyed,
+/// `TimeError` and `EncodingError` built by `?` and `else` and shown.
+const STD_RECORDS: &str = "def zp(s: str) -> str fail TimeError:
+    z = ZonedDateTime.parse(s)?
+    return f\"{z} {z.zone} {z.zone.id()} {z.instant} {z.plain}\"
+
+def code(n: int) -> int fail EncodingError:
+    return ord(chr(n)?)
+
+def keys() -> str fail TimeError:
+    a = ZonedDateTime.parse(\"2024-03-10T03:00:00-04:00[America/New_York]\")?
+    b = ZonedDateTime.parse(\"2024-06-01T12:00:00+00:00[UTC]\")?
+    line = f\"{a == a} {a == b} {a.zone == b.zone} {[a.zone.copy(), TimeZone.utc()]}\"
+    zs: dict[TimeZone, int] = {}
+    zs[a.zone.copy()] = 1
+    zs[b.zone.copy()] = 2
+    zs[TimeZone.utc()] = 3
+    ks: dict[ZonedDateTime, str] = {}
+    ks[a] = \"a\"
+    ks[b] = \"b\"
+    return f\"{line}\\n{zs}\\n{ks}\"
+
+pub def main() uses io:
+    io.print(zp(\"2024-03-10T03:00:00-04:00[America/New_York]\") else e -> f\"{e}\")
+    io.print(zp(\"2024-03-10T03:00:00-05:00[America/New_York]\") else e -> f\"{e} {e.at}\")
+    io.print(zp(\"2024-03-10T03:00:00-04:00[Mars/Base]\") else e -> f\"{e}\")
+    io.print(f\"{code(66) else e -> -1} {code(-1) else e -> e.at}\")
+    io.print(f\"{chr(0xD800) else e -> c'?'} {code(0x110000) else e -> -2}\")
+    io.print(keys() else e -> f\"{e}\")
+";
+
+const STD_RECORDS_OUT: &str = "2024-03-10T03:00:00-04:00[America/New_York] America/New_York America/New_York 2024-03-10T07:00:00Z 2024-03-10T03:00:00
+time zone offset mismatch at 19 19
+unknown time zone at 25
+66 0
+? -2
+True False False [America/New_York, UTC]
+{America/New_York: 1, UTC: 3}
+{2024-03-10T03:00:00-04:00[America/New_York]: 'a', 2024-06-01T12:00:00+00:00[UTC]: 'b'}
+";
+
 const ENGINES: [&[&str]; 4] = [
     &["--backend", "interp"],
     &["--backend", "machine"],
@@ -256,4 +396,19 @@ fn own_records_of_other_built_in_names_are_records_on_every_engine() {
 #[test]
 fn std_types_still_show_key_and_match_as_std_types() {
     agree("std", STD, STD_OUT);
+}
+
+#[test]
+fn a_std_zoned_date_time_beside_own_time_types_keeps_std_fields_on_every_engine() {
+    agree("zoned-own", ZONED_BESIDE_OWN, ZONED_BESIDE_OWN_OUT);
+}
+
+#[test]
+fn an_own_record_holds_std_built_ins_beside_own_types_of_their_names() {
+    agree("holds-std", HOLDS_STD_BESIDE_OWN, HOLDS_STD_BESIDE_OWN_OUT);
+}
+
+#[test]
+fn std_records_still_show_fail_and_key_as_std_records() {
+    agree("std-records", STD_RECORDS, STD_RECORDS_OUT);
 }
