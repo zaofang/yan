@@ -16,6 +16,7 @@ use yan_core::hash::Hashed;
 use yan_db::{Database, Loaded};
 use yan_diag::{DEFAULT_MAX_ERRORS, Diagnostic, Severity, Span, finish};
 use yan_interp::{Limits, Stop};
+use yan_rt::fault::{Fired, plan_hash};
 
 use crate::mcp::Budget;
 
@@ -965,7 +966,7 @@ pub(crate) fn write_examples(
 
 /// The sweep seeds of a test are a function of its hash and an index, the same on every
 /// machine (RFC 0070 D3).
-type PropertyResult = (Result<bool, Stop>, Vec<(String, u64)>, Option<String>);
+type PropertyResult = (Result<bool, Stop>, Vec<Fired>, Option<String>);
 
 fn finish_property(
     root: &Path,
@@ -982,7 +983,7 @@ fn finish_property(
 }
 
 /// What a property test's outcome comes to (R301): its result, `Ok(false)` when it gave up on
-/// discards, the fault points that fired, and the counterexample, `name = value` for each
+/// discards, the fault plan, and the counterexample, `name = value` for each
 /// argument of the failing case.
 pub(crate) fn property_result(p: yan_interp::Prop) -> PropertyResult {
     if matches!(p.result, Err(Stop::Limit(_))) {
@@ -1036,15 +1037,6 @@ fn ub_seed(test_hash: &str) -> u64 {
     h.update(b"yan ub seed 1\0");
     h.update(test_hash.as_bytes());
     u64::from_le_bytes(h.finalize().as_bytes()[..8].try_into().expect("8 bytes"))
-}
-
-/// BLAKE3 prefix of a fault plan: the fired points, each as name and occurrence.
-fn plan_hash(fired: &[(String, u64)]) -> String {
-    let mut h = blake3::Hasher::new();
-    for (n, k) in fired {
-        h.update(format!("{n}#{k}\n").as_bytes());
-    }
-    h.finalize().to_hex()[..16].to_owned()
 }
 
 pub fn run_sim(

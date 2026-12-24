@@ -233,7 +233,7 @@ const SCAN_BELOW: u64 = 256;
 /// first failure after shrinking or else the last passing case.
 pub struct Prop {
     pub result: R<bool>,
-    pub fired: Vec<(String, u64)>,
+    pub fired: Vec<yan_rt::fault::Fired>,
     /// `name = value` for each value parameter of the failing case.
     pub args: Vec<String>,
     /// The failing case's choice sequence.
@@ -401,8 +401,8 @@ pub struct Ran {
     pub drawn: Vec<u64>,
     /// The case's highest `target` score, if it called `target`.
     pub score: Option<f64>,
-    /// The fault points that fired (RFC 0070).
-    pub fired: Vec<(String, u64)>,
+    /// The fault plan: the faults that fired, in order (RFC 0070 D2).
+    pub fired: Vec<yan_rt::fault::Fired>,
 }
 
 /// How a case ended.

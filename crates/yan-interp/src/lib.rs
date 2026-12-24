@@ -1025,7 +1025,7 @@ pub fn test_metered(
 }
 
 /// [`test_metered`] under `yan test --sim` (RFC 0070): every `sim(seed)` uses `seed` when given,
-/// and the fault points that fired and the snapshots taken (R302) come back with the result.
+/// and the fault plan and the snapshots taken (R302) come back with the result.
 pub fn test_sim(
     m: &Module,
     written: &Module,
@@ -1143,8 +1143,8 @@ pub fn test_explore(
 pub struct Tested {
     /// `Ok(false)` means the test returned a failure.
     pub result: R<bool>,
-    /// The fault points that fired, as (name, occurrence).
-    pub fired: Vec<(String, u64)>,
+    /// The fault plan: the faults that fired, in order (RFC 0070 D2).
+    pub fired: Vec<yan_rt::fault::Fired>,
     /// The snapshots the test took, in call order (R302).
     pub snaps: Vec<Snap>,
 }
