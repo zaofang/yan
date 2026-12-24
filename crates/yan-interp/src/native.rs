@@ -263,17 +263,23 @@ type Files = indexmap::IndexMap<Key, Value, std::hash::BuildHasherDefault<super:
 /// The `bytes` of an `OsStr` value.
 fn os_bytes(v: &Value) -> Option<Rc<[u8]>> {
     match v {
-        Data { name, fields } if crate::std_origin::is(name, "encoding", "OsStr") => match &fields[..] {
-            [(_, Bytes(b))] => Some(b.clone()),
-            _ => None,
-        },
+        Data { name, fields } if crate::std_origin::is(name, "encoding", "OsStr") => {
+            match &fields[..] {
+                [(_, Bytes(b))] => Some(b.clone()),
+                _ => None,
+            }
+        }
         _ => None,
     }
 }
 
 /// An `OsStr` of `b`.
 fn os_str(b: Vec<u8>) -> Value {
-    data(&crate::std_origin::name("encoding", "OsStr"), "bytes", Bytes(b.into()))
+    data(
+        &crate::std_origin::name("encoding", "OsStr"),
+        "bytes",
+        Bytes(b.into()),
+    )
 }
 
 /// The `fake_fs(files, os_files)` handler: its file map, keyed by each name's platform bytes. A

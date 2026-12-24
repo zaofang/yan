@@ -8,8 +8,8 @@ use yan_std::registry::{Id, id::*};
 
 use super::bind::{Bind, bad_args};
 use super::order::relate;
-use super::{R, Value, panic, panic_with, slice_out_of_range};
 use super::std_origin::is;
+use super::{R, Value, panic, panic_with, slice_out_of_range};
 use Value::*;
 
 macro_rules! f {

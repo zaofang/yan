@@ -75,9 +75,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             Shape::Set(k) => self.showable_in(k, seen),
             // `civil_show` takes at most ten words. These std types std declares as classes
             // are records of the program, std's by their origin, not their name (#4181, #4188).
-            Shape::Rec(..) if matches!(std, Some("ZonedDateTime" | "TimeError")) => {
-                s.width() <= 10
-            }
+            Shape::Rec(..) if matches!(std, Some("ZonedDateTime" | "TimeError")) => s.width() <= 10,
             Shape::Rec(_, fs) if std == Some("SysError") => {
                 fs.first().is_some_and(|(_, f)| self.showable_in(f, seen))
             }
@@ -757,7 +755,11 @@ impl<'a, 'm> Fn<'a, 'm> {
 const STD_SHOWN: [(&str, &str, &[&str]); 8] = [
     ("encoding", "EncodingError", &["at", "reason"]),
     ("json", "JsonError", &["line", "col", "reason"]),
-    ("csv", "CsvError", &["line", "col", "row", "column", "reason"]),
+    (
+        "csv",
+        "CsvError",
+        &["line", "col", "row", "column", "reason"],
+    ),
     ("proc", "ProcError", &["program", "reason", "message"]),
     ("cli", "CliError", &["message", "help"]),
     ("ffi", "SysError", &["code"]),
@@ -782,9 +784,12 @@ fn std_fields(std: Option<&str>, s: &Shape) -> bool {
     let (Some(n), Shape::Rec(_, fs)) = (std, s) else {
         return true;
     };
-    STD_SHOWN.iter().find(|(_, k, _)| *k == n).is_none_or(|(_, _, want)| {
-        fs.len() == want.len() && fs.iter().zip(*want).all(|((f, _), w)| f == w)
-    })
+    STD_SHOWN
+        .iter()
+        .find(|(_, k, _)| *k == n)
+        .is_none_or(|(_, _, want)| {
+            fs.len() == want.len() && fs.iter().zip(*want).all(|((f, _), w)| f == w)
+        })
 }
 
 /// A std record that a module shadows is copied in under its full path, `std.<module>.<name>`,

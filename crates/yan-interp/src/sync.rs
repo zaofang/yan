@@ -719,7 +719,10 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
             if full(&vm.it) {
                 match vm.it.actors[id].policy {
                     Policy::Reject => {
-                        return Ok(Err(undelivered(std_failure("actor", "Full"), std::mem::take(&mut a[1]))));
+                        return Ok(Err(undelivered(
+                            std_failure("actor", "Full"),
+                            std::mem::take(&mut a[1]),
+                        )));
                     }
                     Policy::DropNew => return Ok(Ok(Value::Unit)),
                     Policy::DropOldest => {

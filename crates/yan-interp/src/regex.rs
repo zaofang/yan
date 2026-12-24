@@ -69,7 +69,10 @@ fn first(r: &Value, s: &str, a: Anchor) -> Value {
 
 pub(super) fn compile(p: &str) -> Result<Value, Value> {
     match rx::build(p) {
-        Ok(_) => Ok(record(&crate::std_origin::name("regex", "Regex"), vec![("pattern", Str(p.into()))])),
+        Ok(_) => Ok(record(
+            &crate::std_origin::name("regex", "Regex"),
+            vec![("pattern", Str(p.into()))],
+        )),
         Err(reason) => Err(record(
             &crate::std_origin::name("regex", "RegexError"),
             vec![("pattern", Str(p.into())), ("reason", Str(reason.into()))],

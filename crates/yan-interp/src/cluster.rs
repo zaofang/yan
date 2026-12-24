@@ -195,8 +195,10 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
             |vm: &mut Vm, _, a| match roundtrip(a, STD_CLUSTER_WIRE_SEND)? {
                 Ok(v) => Ok(v),
                 Err(_) => {
-                    vm.it.sending =
-                        Some((vm.task_path.clone(), crate::sync::std_failure("cluster", "SchemaMismatch")));
+                    vm.it.sending = Some((
+                        vm.task_path.clone(),
+                        crate::sync::std_failure("cluster", "SchemaMismatch"),
+                    ));
                     Ok(std::mem::take(&mut a[0]))
                 }
             },

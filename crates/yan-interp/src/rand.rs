@@ -143,13 +143,15 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_TEST_SEEDED_STATE,
         Bind::Cap(|it, a| match a {
-            [Value::Data { name, fields }] if crate::std_origin::is(name, "rand", "RandState") => match &fields[..] {
-                [(_, Value::Bytes(b))] => match Stream::restore(b) {
-                    Some(st) => Ok(handler(it, st, None)),
-                    None => panic("value"),
-                },
-                _ => bad_args(STD_TEST_SEEDED_STATE),
-            },
+            [Value::Data { name, fields }] if crate::std_origin::is(name, "rand", "RandState") => {
+                match &fields[..] {
+                    [(_, Value::Bytes(b))] => match Stream::restore(b) {
+                        Some(st) => Ok(handler(it, st, None)),
+                        None => panic("value"),
+                    },
+                    _ => bad_args(STD_TEST_SEEDED_STATE),
+                }
+            }
             _ => bad_args(STD_TEST_SEEDED_STATE),
         }),
     ),
