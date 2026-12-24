@@ -24,9 +24,11 @@ const PACKAGE: &str = r#"package: Package = Package(
 )
 "#;
 
-/// Actor `A`, whose `hold` keeps its state while it waits on a channel, and actor `B`, whose
-/// messages reach `A` while a task holds it: they run at `par concurrent` quiescence, where no
-/// task can suspend.
+/// Actors `A` and `H`, whose `hold` and `wait` keep their state while they wait on a channel,
+/// and actor `B`, whose messages reach them while a task holds them: they run at `par concurrent`
+/// quiescence, where no task can suspend. A message reaches `A` through send-only handles, and
+/// `H` through a `Remote` handle shared before the block (R442), because a handle is move-only
+/// and a sibling branch may not move the one a branch calls (E401, 9.2).
 const ACTORS: &str = "class A:
     n: int
 
@@ -45,9 +47,23 @@ def total(var self: A) -> int:
 class B:
     n: int
 
-def poke(var self: B, a: Actor[A], take tx: Sender[int]):
+def pull(var rx: Receiver[int]) -> int fail Cancelled | Timeout:
+    return rx.recv()? else 0
+
+class H:
+    rx: Receiver[int]
+
+def wait(var self: H) -> int fail Cancelled | Timeout:
+    return pull(&self.rx)?
+
+def peek(var self: H) -> int:
+    return 7
+
+def poke(var self: B, h: Remote[Actor[H]], take tx: Sender[int]):
     out = tx
-    v = a.get() else e -> -1
+    v = -1
+    with cluster = sim(1, 1):
+        v = h.peek() else e -> -1
     out.send(v) else e -> None
 
 def nudge(var self: B, s: SendOnly[A, Block], take tx: Sender[int]):
@@ -103,13 +119,14 @@ def send_busy() -> int uses nondet, time:
     return r * 100 + (a.total() else e -> -1)
 
 def call_busy() -> int uses nondet, time:
-    a = actor.spawn(A(n=0))
-    b = actor.spawn(B(n=0))
     tx, rx = Channel[int](1)
+    h = actor.spawn(H(rx=rx))
+    rh = h.share()
+    b = actor.spawn(B(n=0))
     r = -3
     par concurrent:
-        r = a.hold(&rx) else e -> -2
-        actor.send(b).poke(a, tx) else e -> None
+        r = h.wait() else e -> -2
+        actor.send(b).poke(rh, tx) else e -> None
     return r
 ";
 
