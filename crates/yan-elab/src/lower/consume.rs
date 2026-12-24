@@ -247,11 +247,12 @@ impl Lower<'_, '_, '_> {
                 self.expect(&xt, &e, a.span);
             }
             // Membership compares by `Eq` as `==` does (10.3, RFC 0208 D1).
-            if let Some(p) = self.g.eq_unbounded_param(&xt, &self.sig.tparams) {
+            if let Some((p, b)) = self.g.eq_unbounded_param(&xt, &self.sig.tparams) {
+                let b = b.text(self.cx.yn);
                 self.err(
                     "E221",
                     at,
-                    yan_diag::message("E221", &[("t", &p), ("b", "Eq")]),
+                    yan_diag::message("E221", &[("t", &p), ("b", &b)]),
                 );
                 return Ok((Rhs::Atom(Atom::Lit(Literal::Bool(false), at)), Ty::Bool));
             }
@@ -405,12 +406,13 @@ impl Lower<'_, '_, '_> {
         // that reaches `Eq`, directly or through supertraits (R1212), as `<` needs `Ord`
         // (RFC 0208 D1).
         if matches!(name, "eq" | "ne")
-            && let Some(p) = self.g.eq_unbounded_param(&tx, &self.sig.tparams)
+            && let Some((p, b)) = self.g.eq_unbounded_param(&tx, &self.sig.tparams)
         {
+            let b = b.text(self.cx.yn);
             self.err(
                 "E221",
                 at,
-                yan_diag::message("E221", &[("t", &p), ("b", "Eq")]),
+                yan_diag::message("E221", &[("t", &p), ("b", &b)]),
             );
             return Ok((Rhs::Atom(Atom::Lit(Literal::Bool(false), at)), Ty::Bool));
         }
