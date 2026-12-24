@@ -842,6 +842,12 @@ pub enum RtFn {
     WireRoundtrip,
     /// `(words) -> Ptr` to that many zeroed words.
     Alloc,
+    /// `(index, words) -> Ptr`: the block of the module's top-level `Lazy` `index`, `words`
+    /// zeroed words the first time, kept until the process exits (RFC 0139 D2).
+    LazySlot,
+    /// `(start)`: a top-level `Lazy`'s initializer starts (1) or has returned (0) on this
+    /// thread; the blocks it takes meanwhile hold the item's value.
+    LazyInit,
     /// `(words, drop thunk, copy thunk) -> Ptr`: an owned closure environment.
     ClosureAlloc,
     /// `(Ptr) -> Ptr`: a copy of a closure environment that owns its own captures, through

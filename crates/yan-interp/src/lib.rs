@@ -592,6 +592,7 @@ impl<'o> Interp<'o> {
             atom_tys: Vec::new(),
             mutexes: Vec::new(),
             onces: Vec::new(),
+            lazy_items: Vec::new(),
             actors: Vec::new(),
             sups: Default::default(),
             actor_waits: Vec::new(),
@@ -711,6 +712,8 @@ pub(crate) struct Interp<'o> {
     mutexes: Vec<(Value, bool)>,
     /// Each `Once` and `Lazy`, by cell: the value once set, and a `Lazy`'s pending initializer (6.3).
     onces: Vec<(Option<Value>, Option<Value>)>,
+    /// Each top-level `Lazy`, by the slot `compile` gives its item (RFC 0139 D2).
+    lazy_items: Vec<once::LazyItem>,
     /// Each actor, by actor (9.6).
     actors: Vec<sync::Actor>,
     /// Every supervisor and the open `with supervisor` scopes (9.6).

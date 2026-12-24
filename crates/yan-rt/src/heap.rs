@@ -21,10 +21,11 @@ pub fn live() -> usize {
     LIVE.load(Relaxed)
 }
 
-/// Blocks handed to native code by the runtime ABI and not yet freed. Independent of
-/// [`Counting`]: the interpreter never takes blocks, so this stays 0 there.
+/// Blocks handed to native code by the runtime ABI and not yet freed, but for those that hold
+/// the value of a top-level `Lazy`, which lives until `main` returns (`crate::lazy`, R1100).
+/// Independent of [`Counting`]: the interpreter never takes blocks, so this stays 0 there.
 pub fn live_blocks() -> usize {
-    BLOCKS.load(Relaxed)
+    BLOCKS.load(Relaxed).saturating_sub(crate::lazy::held())
 }
 
 /// Have [`crate::abi::yan_rt_exit`] print `live: N`, as `YAN_REPORT_LIVE` does: `yan run
@@ -43,11 +44,13 @@ pub(crate) fn reports_live_at_exit() -> bool {
 pub fn block_taken(p: usize, release: unsafe fn(usize)) {
     BLOCKS.fetch_add(1, Relaxed);
     crate::pool::track(p, release);
+    crate::lazy::taken(p);
 }
 
 pub fn block_freed(p: usize) {
     BLOCKS.fetch_sub(1, Relaxed);
     crate::pool::untrack(p);
+    crate::lazy::freed(p);
 }
 
 /// Free a block that [`block_taken`] counted, without counting it twice.
@@ -55,6 +58,7 @@ pub(crate) fn block_released(p: usize, release: unsafe fn(usize)) {
     // SAFETY: `p` is a live block of the kind `release` frees.
     unsafe { release(p) };
     BLOCKS.fetch_sub(1, Relaxed);
+    crate::lazy::freed(p);
 }
 
 /// Releases a block that is a `Box<T>`.

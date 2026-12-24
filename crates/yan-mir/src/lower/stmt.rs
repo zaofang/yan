@@ -301,7 +301,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         match &s.kind {
             K::Let { pat, ty, rhs, .. } => {
                 if let y::Pat::Bind(n) = pat
-                    && self.pipe_let(n, ty, rhs)?
+                    && (self.pipe_let(n, ty, rhs)? || self.lazy_let(n, rhs)?)
                 {
                     return Ok(());
                 }

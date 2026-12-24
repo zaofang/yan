@@ -13,6 +13,7 @@
 mod budget;
 mod cov;
 mod ffi;
+mod lazy;
 mod mem;
 mod ops;
 mod race;
@@ -150,6 +151,8 @@ pub struct Machine<'p> {
     /// Closure environment blocks to their drop and copy thunks (`closure_alloc`), each or 0.
     closure_thunks: HashMap<u64, (i128, i128)>,
     scratch: Option<u64>,
+    /// The block of each top-level `Lazy` item asked for, by index (`lazy`).
+    lazy_slots: HashMap<i128, u64>,
     civil_out: Vec<i64>,
     /// `fake_fs` file systems by handler minus one; handler 0 is the real one.
     fs_reason: String,
@@ -278,6 +281,7 @@ impl<'p> Machine<'p> {
             closure_thunks: HashMap::new(),
             scratch: None,
             civil_out: Vec::new(),
+            lazy_slots: HashMap::new(),
             fs_reason: String::new(),
             race: RefCell::new(Race::seeded(seed)),
             move_sites: HashMap::new(),
@@ -307,9 +311,11 @@ impl<'p> Machine<'p> {
         let d = self.dispose();
         r?;
         d?;
+        // A top-level `Lazy`'s value lives until `main` returns (R1100).
+        let lazy = self.lazy_reached();
         Ok(self
             .mem
-            .live(|a| self.strs.contains(&Some(a)) || self.scratch == Some(a))
+            .live(|a| self.strs.contains(&Some(a)) || self.scratch == Some(a) || lazy.contains(&a))
             .into_iter()
             .map(|(size, site)| Leak {
                 size,

@@ -25,6 +25,7 @@ mod array;
 mod assign;
 pub(crate) mod bits;
 mod blocks;
+mod lazy_read;
 pub(crate) use blocks::{fallback_blocks, sub_blocks};
 use reach::{continues, reaches_end};
 mod builtin;

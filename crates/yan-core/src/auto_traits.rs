@@ -40,6 +40,28 @@ pub fn holds_mutex(d: Decls, t: &Type) -> bool {
     f.sync && !f.freeze
 }
 
+/// Why a top-level value is refused (E344): its type reaches a `RawCell`, or it is the value of a
+/// top-level `Lazy` that is not Sync (RFC 0139 D1, D2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Global {
+    Interior,
+    NotSync,
+}
+
+/// E344 for a top-level value of type `t`: a `let`'s, or with `lazy` the `T` of a top-level
+/// `Lazy[T]`, which every task reads. Freeze is the fold's "no `RawCell` reachable" (R1323,
+/// R1324).
+pub fn global_misfit(d: Decls, t: &Type, lazy: bool) -> Option<Global> {
+    let f = facts(d, t);
+    if !f.freeze {
+        Some(Global::Interior)
+    } else if lazy && !f.sync {
+        Some(Global::NotSync)
+    } else {
+        None
+    }
+}
+
 #[cfg(test)]
 mod selftest {
     use super::*;
@@ -175,6 +197,45 @@ mod structural_selftest {
         for n in ["Cell", "Lazy"] {
             assert!(!holds_mutex(&parts, &of(n)), "{n}");
         }
+    }
+
+    #[test]
+    fn a_global_reaching_a_raw_cell_is_refused() {
+        let of = |n: &str| named(n, vec![named("int", vec![])]);
+        for n in ["Cell", "Atomic", "Mutex", "RwLock", "Once"] {
+            assert_eq!(
+                global_misfit(&parts, &of(n), false),
+                Some(Global::Interior),
+                "{n}"
+            );
+        }
+        // a record holding a `Mutex`, and a `Lazy` of one
+        assert_eq!(
+            global_misfit(&parts, &named("S", vec![]), false),
+            Some(Global::Interior)
+        );
+        let lazy_mutex = named("Lazy", vec![of("Mutex")]);
+        assert_eq!(
+            global_misfit(&parts, &lazy_mutex, false),
+            Some(Global::Interior)
+        );
+        assert_eq!(global_misfit(&parts, &of("List"), false), None);
+        assert_eq!(global_misfit(&parts, &of("Rc"), false), None);
+    }
+
+    #[test]
+    fn the_value_of_a_top_level_lazy_is_sync() {
+        let of = |n: &str| named(n, vec![named("int", vec![])]);
+        assert_eq!(
+            global_misfit(&parts, &of("Rc"), true),
+            Some(Global::NotSync)
+        );
+        assert_eq!(
+            global_misfit(&parts, &of("Cell"), true),
+            Some(Global::Interior)
+        );
+        assert_eq!(global_misfit(&parts, &of("List"), true), None);
+        assert_eq!(global_misfit(&parts, &of("Arc"), true), None);
     }
 
     #[test]

@@ -547,6 +547,24 @@ impl<'o> Vm<'o> {
     /// [`Vm::apply`] for a closure that outlives the call that took it (an actor message, a
     /// supervisor's start, a `Lazy` initializer): only a non-escaping closure may fail (4.6),
     /// so a failure here is refused by name.
+    /// Run function `f` on `args` to its end, as [`Vm::apply`] runs a closure; a failure is
+    /// refused by name, as [`Vm::apply_stored`] refuses one.
+    pub(crate) fn run_code(&mut self, f: usize, args: Vec<Value>, what: &str) -> R<Value> {
+        let base = self.stack.len();
+        let n = args.len();
+        self.stack.extend(args);
+        self.enter(f, None, base, n);
+        let chain = mem::replace(&mut self.chain, false);
+        let r = self.exec(f, base);
+        self.chain = chain;
+        let r = r?;
+        release(&mut self.stack, base);
+        match r {
+            Ok(v) => Ok(v),
+            Err(_) => unsupported(format!("a failure of {what}")),
+        }
+    }
+
     pub(crate) fn apply_stored(&mut self, c: &Rc<Clo>, args: Vec<Value>, what: &str) -> R<Value> {
         match self.apply(c, args)? {
             Ok(v) => Ok(v),
@@ -1733,7 +1751,8 @@ impl<'o> Vm<'o> {
     fn target_at(&self, s: &Site, base: usize, args: usize) -> Target {
         match &s.callee {
             Callee::Item(f) => Target::Code(*f, None),
-            Callee::Native => Target::Native,
+            // `call_site` reads a top-level `Lazy`; only a `become` of one gets here.
+            Callee::Native | Callee::Lazy { .. } => Target::Native,
             Callee::Extern(e) => Target::Extern(e.clone()),
             Callee::Dyn {
                 methods,
@@ -1823,6 +1842,9 @@ impl<'o> Vm<'o> {
 
     fn call_site(&mut self, code: &Code, base: usize, site: u32) -> R<Result<Value, Value>> {
         let s = &code.sites[site as usize];
+        if let Callee::Lazy { slot, init } = s.callee {
+            return self.lazy_item(slot, init).map(Ok);
+        }
         let new_base = self.stack.len();
         let mut lent = self.push_args(code, base, s, true);
         let nargs = s.args.len();

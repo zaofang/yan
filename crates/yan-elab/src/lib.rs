@@ -34,6 +34,7 @@ mod exports;
 mod ffi;
 mod float_keys;
 mod genimpl;
+mod global;
 mod guard;
 mod impls;
 mod infer_fail;
@@ -2713,12 +2714,15 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
                 },
             ..
         } => return Ok(None),
-        j::ItemKind::Const { name, value, .. } => y::ItemKind::Const(y::Const {
-            vis: it.vis,
-            path: vec![name.clone()],
-            ty: g.consts[name].core(),
-            value: const_val(value)?,
-        }),
+        j::ItemKind::Const { name, value, .. } => match global::item(g, it.vis, name, value)? {
+            Some(k) => k,
+            None => y::ItemKind::Const(y::Const {
+                vis: it.vis,
+                path: vec![name.clone()],
+                ty: g.consts[name].core(),
+                value: const_val(value)?,
+            }),
+        },
         j::ItemKind::Lemma(f) => {
             let declared = matches!(&f.uses, Some(j::Uses::Caps(cs)) if !cs.is_empty());
             if declared {
@@ -2962,6 +2966,8 @@ mod auto_traits_selftest;
 mod bound_calls_selftest;
 #[cfg(test)]
 mod bound_names_selftest;
+#[cfg(test)]
+mod global_selftest;
 #[cfg(test)]
 mod std_traits_selftest;
 #[cfg(test)]
