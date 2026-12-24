@@ -11966,6 +11966,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/actor/send_busy_actor_from_message_in_deadline_scope.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "9.4",
+    "9.6"
+   ],
+   "rows": [
+    "R956"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "210\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/actor/stop_reasons.yag",
    "kind": "run",
    "milestone": "M1",
