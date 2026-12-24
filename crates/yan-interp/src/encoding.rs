@@ -17,7 +17,7 @@ fn bytes(b: impl Into<Rc<[u8]>>) -> Value {
 
 fn error(at: usize, kind: &str) -> Value {
     Data {
-        name: "EncodingError".into(),
+        name: crate::std_origin::name("encoding", "EncodingError"),
         fields: vec![
             ("at".into(), Int(at as i128)),
             (

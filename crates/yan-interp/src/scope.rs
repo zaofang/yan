@@ -8,7 +8,7 @@ use super::bind::{Bind, bad_args};
 
 fn handle(id: u64) -> Value {
     Data {
-        name: "Scope".into(),
+        name: crate::std_origin::name("scope", "Scope"),
         fields: vec![("id".into(), Int(i128::from(id)))],
     }
 }

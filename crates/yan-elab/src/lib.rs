@@ -88,7 +88,7 @@ pub use package::{DepScope, Linking, ModuleOptions, PULLED, PackageEnv, link_pkg
 pub use refs::contract_references;
 pub use stage0::{Analysis, with_analysis, with_served_root};
 pub use std_traits::check_declarations as check_std_declarations;
-pub use stdlib::{StdInfo, StdModule, install_std};
+pub use stdlib::{StdInfo, StdModule, StdWithin, install_std};
 pub use stdsrc::{StdSrc, install_std_src};
 pub use ty::Ty;
 

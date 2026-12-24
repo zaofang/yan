@@ -94,7 +94,7 @@ pub(super) fn error(e: JsonError) -> Value {
         _ => unreachable!("typed reasons come from jsonwire"),
     };
     data(
-        "JsonError",
+        &crate::std_origin::name("json", "JsonError"),
         vec![
             ("line", Int(e.line as i128)),
             ("col", Int(e.col as i128)),

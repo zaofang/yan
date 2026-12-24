@@ -554,7 +554,8 @@ fn raised(db: &dyn Db, file: SourceFile, marks: Marks) -> Result<yan_hir::Module
             } else {
                 trivia.clone()
             };
-            let raised = yan_hir::raise::raise(m, trivia, &yan_elab::StdInfo)
+            // A bare std name the module copies std's type of is its own (#4188).
+            let raised = yan_hir::raise::raise(m, trivia, &yan_elab::StdInfo.within(m))
                 .map_err(|e| unsupported(&format!("raising {e}")))?;
             if marks.strict {
                 let unused = yan_hir::raise::unconsumed(trivia, &raised);

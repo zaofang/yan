@@ -1622,10 +1622,10 @@ impl<'o> Vm<'o> {
     /// A `Timeout` that a shield's own expiry raised becomes `ShieldTimeout` as it leaves (R812).
     fn leave_shield(&mut self, mut e: Value) -> Value {
         if let Value::Data { name, .. } = &mut e
-            && name == "Timeout"
+            && crate::std_origin::is(name, "error", "Timeout")
             && self.it.shield_hit.take()
         {
-            *name = "ShieldTimeout".into();
+            *name = crate::std_origin::name("error", "ShieldTimeout");
         }
         e
     }
@@ -2344,7 +2344,9 @@ fn walk_mut<'v, 's>(
 }
 
 fn is_cancelled(v: &Value) -> bool {
-    matches!(v, Value::Data { name, .. } if matches!(&**name, "Cancelled" | "SessionClosed"))
+    matches!(v, Value::Data { name, .. }
+        if crate::std_origin::is(name, "error", "Cancelled")
+            || crate::std_origin::is(name, "session", "SessionClosed"))
 }
 
 /// A `cost steps` counter ran out: panic kind `contract` (R610, R211).
@@ -2577,7 +2579,7 @@ fn foreign_call(
     };
     Ok(if failed {
         Err(Value::Data {
-            name: "SysError".into(),
+            name: crate::std_origin::name("ffi", "SysError"),
             fields: vec![(
                 "code".into(),
                 Value::Int(i128::from(yan_rt::ffi::last_code())),
@@ -2608,7 +2610,7 @@ fn replay_panic_or(e: Value) -> R<Option<Result<Value, Value>>> {
     let Value::Data { name, fields } = &e else {
         return Ok(Some(Err(e)));
     };
-    if &**name != "ReplayDiverged" {
+    if !crate::std_origin::is(name, "test", "ReplayDiverged") {
         return Ok(Some(Err(e)));
     }
     let text = |f: &str| match fields.iter().find(|(n, _)| &**n == f) {

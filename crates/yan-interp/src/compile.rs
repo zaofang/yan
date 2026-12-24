@@ -599,6 +599,8 @@ pub(crate) fn compile_for(
     // call the pass leaves keeps it, and the checker reports E017 there.
     let (lent, _) = yan_core::lent::unlend(m);
     let m: &Module = &lent;
+    // The names its std values carry (#4188).
+    crate::std_origin::set(m);
     let mut g = Globals {
         fns: Map::default(),
         methods: Map::default(),
@@ -2396,7 +2398,8 @@ impl<'g, 'm> FnC<'g, 'm> {
                 match fs {
                     Ok(fields) => {
                         self.code.ctors.push(CtorC {
-                            name: path.last().expect("paths are non-empty").into(),
+                            // A std copy's value carries its full path (#4188).
+                            name: yan_core::std_origin::value_name(path).into(),
                             fields,
                         });
                         let ctor = self.code.ctors.len() as u32 - 1;
@@ -2480,7 +2483,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             Pat::Bind(n) if self.g.nullary.contains(n) => CPat::Nullary(n.clone()),
             Pat::Bind(n) => CPat::Bind(self.reg_of(n)),
             Pat::Ctor { path, fields } => CPat::Ctor {
-                name: path.last().expect("paths are non-empty").clone(),
+                name: yan_core::std_origin::value_name(path),
                 fields: fields
                     .as_ref()
                     .map(|(fs, _)| fs.iter().map(|(n, p)| (n.clone(), self.cpat(p))).collect()),

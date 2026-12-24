@@ -90,14 +90,15 @@ impl<'a, 'm> Fn<'a, 'm> {
     }
 
     /// Whether a function returning `ret` declares `ReplayDiverged` (R1201, RFC 0113 D2).
-    pub(super) fn replay_failure(ret: &Shape) -> bool {
-        Self::replay_diverged(ret).is_some()
+    pub(super) fn replay_failure(&self, ret: &Shape) -> bool {
+        self.replay_diverged(ret).is_some()
     }
 
     /// The `ReplayDiverged` record a function returning `ret` declares: its failure type, or a
     /// member of its union failure type (RFC 0113 D2).
-    fn replay_diverged(ret: &Shape) -> Option<&Shape> {
-        let is = |s: &Shape| matches!(s, Shape::Rec(n, _) if n == "ReplayDiverged");
+    /// std's `ReplayDiverged`, never a module's own record of the name (#4188).
+    fn replay_diverged<'s>(&self, ret: &'s Shape) -> Option<&'s Shape> {
+        let is = |s: &Shape| self.types.is_std_rec(s, "test", "ReplayDiverged");
         match &ret.variant("Err")?.2.first()?.1 {
             e if is(e) => Some(e),
             Shape::Sum(u, ms) if u == "Union" => {
@@ -123,7 +124,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         let (good, bad) = self.branch(ok);
         self.cur = bad;
         let mine = self.sig(self.me as FuncId).ret.clone();
-        match (Self::replay_diverged(&mine).cloned(), mine.variant("Err")) {
+        match (self.replay_diverged(&mine).cloned(), mine.variant("Err")) {
             (Some(rd), Some((_, _, efs))) => {
                 let e = efs[0].1.clone();
                 let ev: Vec<Operand> = (0..4)

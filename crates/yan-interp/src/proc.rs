@@ -67,7 +67,7 @@ fn text(v: &Value) -> &str {
 
 fn error(program: &str, reason: &str, message: String) -> Value {
     Value::Data {
-        name: "ProcError".into(),
+        name: crate::std_origin::name("proc", "ProcError"),
         fields: vec![
             ("program".into(), Value::Str(program.into())),
             (
@@ -101,7 +101,7 @@ pub(super) fn show_command(fields: &[(super::Sym, Value)]) -> String {
 
 fn output(code: Option<i32>, signal: Option<i32>, out: Vec<u8>, err: Vec<u8>) -> Value {
     Value::Data {
-        name: "Output".into(),
+        name: crate::std_origin::name("proc", "Output"),
         fields: vec![
             ("code".into(), opt(code.map(|c| Value::Int(c.into())))),
             ("signal".into(), opt(signal.map(|s| Value::Int(s.into())))),

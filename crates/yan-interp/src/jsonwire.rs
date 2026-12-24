@@ -426,7 +426,7 @@ fn error(s: &str, (at, reason): Fail) -> Value {
         ),
     };
     data(
-        "JsonError",
+        &crate::std_origin::name("json", "JsonError"),
         vec![
             ("line".into(), Int(line as i128)),
             ("col".into(), Int(col as i128)),

@@ -206,7 +206,7 @@ fn send(it: &mut Interp, from: usize, to: usize) -> R<Option<Value>> {
             return Ok(Some(crate::time::timeout(it)));
         }
     }
-    Ok(lost.then(|| crate::sync::failure("Unreachable")))
+    Ok(lost.then(|| crate::sync::std_failure("cluster", "Unreachable")))
 }
 
 /// Tells each monitor whose watcher a partition now separates from the actor's node that the
@@ -233,7 +233,7 @@ pub(crate) fn sweep(it: &mut Interp) -> R<()> {
     for (_, c, _) in down {
         let reason = crate::sync::failure("NodeDown");
         it.chans[c].q.push_back(Value::Data {
-            name: "Stopped".into(),
+            name: crate::std_origin::name("error", "Stopped"),
             fields: vec![("reason".into(), reason)],
         });
         it.progress += 1;
@@ -301,7 +301,7 @@ pub(crate) fn reply(it: &mut Interp, path: &[usize], outcome: Value) -> R<Value>
     };
     let p = it.remote.remove(k).1;
     let err = if p.mismatch {
-        Some(crate::sync::failure("SchemaMismatch"))
+        Some(crate::sync::std_failure("cluster", "SchemaMismatch"))
     } else if p.from == p.to {
         None
     } else {
@@ -331,7 +331,7 @@ pub(crate) fn admit(it: &mut Interp, path: &[usize]) -> Option<Value> {
         return None;
     }
     it.remote.remove(k);
-    Some(crate::sync::failure("SchemaMismatch"))
+    Some(crate::sync::std_failure("cluster", "SchemaMismatch"))
 }
 
 #[cfg(test)]

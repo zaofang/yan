@@ -71,7 +71,7 @@ fn check(trace: &[Value], spec: &Value) -> Value {
             }
             None => {
                 return Value::Data {
-                    name: "Rejected".into(),
+                    name: crate::std_origin::name("cluster", "Rejected"),
                     fields: vec![
                         ("index".into(), Value::Int(i as i128)),
                         ("actor".into(), Value::Str(actor.into())),

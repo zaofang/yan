@@ -24,7 +24,7 @@ pub(super) fn or_overflow(v: Option<i128>, f: fn(i128) -> Value) -> R<Value> {
 
 pub(super) fn error(at: usize, kind: &str) -> Value {
     Data {
-        name: "TimeError".into(),
+        name: crate::std_origin::name("time", "TimeError"),
         fields: vec![
             ("at".into(), Int(at as i128)),
             (
@@ -305,7 +305,7 @@ pub(crate) fn timeout(it: &Interp) -> Value {
     let drain = drain_cut(it);
     it.shield_hit.set(it.shielded && !drain);
     Data {
-        name: if drain { "Cancelled" } else { "Timeout" }.into(),
+        name: crate::std_origin::name("error", if drain { "Cancelled" } else { "Timeout" }),
         fields: Vec::new(),
     }
 }

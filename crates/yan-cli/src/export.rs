@@ -64,7 +64,7 @@ fn render(file: &Path) -> Result<String, ExitCode> {
         }
         Err(msg) => return Err(crate::tool_failure(msg)),
     };
-    let raised = raise::raise(m, trivia, &yan_elab::StdInfo)
+    let raised = raise::raise(m, trivia, &yan_elab::StdInfo.within(m))
         .map_err(|e| crate::tool_failure(&format!("raising {e}")))?
         .module;
     module(&raised).map_err(|stop| match stop {

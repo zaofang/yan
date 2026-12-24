@@ -7,7 +7,10 @@
 //! types resolve in the callee's scope in Rust, OCaml and Python modules. Elaboration declares
 //! one std type per bare name in the module, so a std type that a std item the module reaches
 //! names, and that the module declares too, is copied in under its full path
-//! `std.<module>.<name>`, which no module item can take.
+//! `std.<module>.<name>`, which no module item can take. A std type the module declares a type
+//! of the name of is copied in whether or not the module reaches it, so a bare std name in Yan
+//! Core is std's only where no copy of it is declared, and every engine tells the module's own
+//! type from std's by that (`yan_core::std_origin`, #4188).
 
 use std::collections::{HashMap, HashSet};
 
@@ -62,7 +65,8 @@ const SYNTHESIZED: [(&str, &str); 10] = [
 /// that a std function `m` reaches names in its signature, a field of a std type that `m`
 /// declares (`registered`, by bare name) or of such a shadowed type names, `m` names through
 /// their module (`encoding.EncodingError`, R1274), or elaboration adds as a failure
-/// ([`SYNTHESIZED`]).
+/// ([`SYNTHESIZED`]); and every other std class and sum `m` declares a type or variant of the
+/// name of (#4188).
 pub(super) fn of(m: &j::Module, registered: &[&str]) -> Shadow {
     let own = own_names(m);
     let mut todo: Vec<String> = (crate::refs::of(m).qualified.into_iter())
@@ -73,6 +77,14 @@ pub(super) fn of(m: &j::Module, registered: &[&str]) -> Shadow {
         SYNTHESIZED
             .iter()
             .filter_map(|(module, n)| super::std_key(module, n)),
+    );
+    // Every std class and sum the module declares a type or variant of the name of, reached or
+    // not, so that a bare name in Yan Core is std's only where no copy of it is declared and
+    // every engine tells the module's own type from std's (#4188).
+    todo.extend(
+        (own.iter())
+            .filter(|n| STD.classes.contains_key(**n) || is_sum(n))
+            .map(|n| (*n).to_owned()),
     );
     for (_, d) in reached(m) {
         for p in &d.def.params {
@@ -190,6 +202,11 @@ pub(crate) fn bare(name: &str) -> &str {
 pub(crate) fn is_std_path(name: &str) -> bool {
     name.starts_with("std.")
         && (bare(name) != name || STD.classes.contains_key(name) || STD.sums.contains_key(name))
+}
+
+/// Whether `name` is a std sum type by its bare name, not a union alias or another type.
+fn is_sum(name: &str) -> bool {
+    (STD.sums.get(name)).is_some_and(|(_, t)| matches!(t.rhs, j::TypeRhs::Sum(_)))
 }
 
 /// The type names the fields of std class or sum `name` write.

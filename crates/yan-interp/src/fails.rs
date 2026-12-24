@@ -72,10 +72,10 @@ fn names(
             Some(())
         }
         Type::Named(n) => match decls.get(&n.path.join("."))?.at(&n.args) {
-            // A std copy's values carry its std type's name (`yan_core::std_copy`, #4110).
+            // A std copy's values carry its full path, never a module's own type's name
+            // (`yan_core::std_origin`, #4110, #4188).
             Body::Record(_) => {
-                out.names
-                    .push(yan_core::std_copy::bare(n.path.last()?).into());
+                out.names.push(yan_core::std_origin::value_name(&n.path));
                 Some(())
             }
             Body::Sum(vs) => {
@@ -147,8 +147,12 @@ pub(crate) fn check(own: &Own, frame: &[Value], e: &Value) -> R<()> {
     let Value::Data { name, .. } = e else {
         return Ok(());
     };
-    // A constant's variant may carry its qualified path (`const_value`).
-    let short = name.rsplit('.').next().unwrap_or(name);
+    // A constant's variant may carry its qualified path (`const_value`); a std copy's value
+    // carries its full path, which is its name (#4188).
+    let short = match name.strip_prefix("std.") {
+        Some(_) => name.as_str(),
+        None => name.rsplit('.').next().unwrap_or(name),
+    };
     let admitted = match own {
         Own::Unchecked => return Ok(()),
         Own::Names(ns) => ns.iter().any(|n| n == short),

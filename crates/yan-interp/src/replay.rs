@@ -221,7 +221,7 @@ fn diverged(task: &[usize], index: usize, expected: String, got: String) -> Valu
         .collect::<Vec<_>>()
         .join(".");
     Value::Data {
-        name: "ReplayDiverged".into(),
+        name: crate::std_origin::name("test", "ReplayDiverged"),
         fields: vec![
             ("task".into(), Value::Str(task.into())),
             ("index".into(), Value::Int(index as i128)),
