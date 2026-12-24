@@ -1,7 +1,7 @@
 # spec: 14.1
 # rows: R210
 # note: `yan check` types an `ex` line as `yan test` does: `&` on an argument whose parameter is not `var` is E405 (#3183)
-# expect: E405 at 7:8
+# expect: E405 at 7:18
 
 def swap_ends(xs: list[int]) -> list[int]:
     ex swap_ends(&[1, 2]) == [2, 1]
