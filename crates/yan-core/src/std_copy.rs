@@ -87,14 +87,37 @@ pub fn in_module(t: &mut crate::ast::Type, own: &dyn Fn(&str) -> bool) {
     }
 }
 
-/// The type path a Yan Agent or Yan module writes for Core type path `path`: a std copy is named
-/// through its std module, `encoding.EncodingError` (R1274), and any other path is itself.
+/// The type path a Yan Agent or Yan module writes for Core type path `path`: a std copy, one
+/// segment ([`read`]), is named through its std module, `encoding.EncodingError` (R1274), and
+/// any other path is itself.
 pub fn written(path: &[String]) -> Vec<String> {
-    let joined = path.join(".");
-    match joined.strip_prefix("std.").filter(|r| r.contains('.')) {
-        Some(rest) => rest.split('.').map(str::to_owned).collect(),
-        None => path.to_vec(),
+    match path {
+        [one] => match one.strip_prefix("std.").filter(|r| r.contains('.')) {
+            Some(rest) => rest.split('.').map(str::to_owned).collect(),
+            None => path.to_vec(),
+        },
+        _ => path.to_vec(),
     }
+}
+
+/// Path `path` as the Yan Core parser reads it where a record, sum or newtype name stands (a
+/// type, a declaration, a constructor, a pattern or a constant): a std type named by its full
+/// path is one segment, `std.encoding.EncodingError`, as elaboration writes it ([`path`]), and
+/// a variant after it a second, `std.math.Round` then `Up` (R1498, R1500, #4200). A module's
+/// segments are value names and a type's name is a type name (13.1), so the copy's path runs to
+/// the first segment after `std.<module>` that begins with a capital. Any other path is itself,
+/// as is a call's path, which names a std function through its module (`std.io.print`,
+/// `std.arena.Arena`).
+pub fn read(mut path: Vec<String>) -> Vec<String> {
+    if path.first().is_some_and(|s| s == "std")
+        && let Some(end) = (path.iter().enumerate().skip(2))
+            .find(|(_, s)| s.starts_with(|c: char| c.is_ascii_uppercase()))
+            .map(|(i, _)| i)
+    {
+        let copy = path.drain(..=end).collect::<Vec<_>>().join(".");
+        path.insert(0, copy);
+    }
+    path
 }
 
 /// The constructor path a Yan Agent or Yan module writes for Core constructor path `path`: a
@@ -122,12 +145,45 @@ mod tests {
         let agent = ["encoding".to_owned(), "EncodingError".to_owned()];
         assert_eq!(super::written(std::slice::from_ref(&p)), agent);
         let parsed: Vec<String> = p.split('.').map(str::to_owned).collect();
-        assert_eq!(super::written(&parsed), agent);
+        assert_eq!(super::read(parsed.clone()), std::slice::from_ref(&p));
+        assert_eq!(super::written(&super::read(parsed)), agent);
         assert_eq!(super::written(&["Foo".to_owned()]), ["Foo"]);
         let ctor = [super::path("math", "Round"), "Up".to_owned()];
         assert_eq!(super::variant_written(&ctor), ["math", "Up"]);
         let own = ["Round".to_owned(), "Up".to_owned()];
         assert_eq!(super::variant_written(&own), own);
+    }
+
+    #[test]
+    fn the_parser_reads_a_copy_s_path_as_one_segment() {
+        let segs = |s: &str| s.split('.').map(str::to_owned).collect::<Vec<_>>();
+        let read = |s: &str| super::read(segs(s));
+        assert_eq!(
+            read("std.encoding.EncodingError"),
+            ["std.encoding.EncodingError"]
+        );
+        assert_eq!(read("std.math.Round.Up"), ["std.math.Round", "Up"]);
+        // A std module may have several segments: `std.sync.atomic`'s `Ordering`.
+        assert_eq!(
+            read("std.sync.atomic.Ordering"),
+            ["std.sync.atomic.Ordering"]
+        );
+        assert_eq!(
+            read("std.sync.atomic.Ordering.Relaxed"),
+            ["std.sync.atomic.Ordering", "Relaxed"]
+        );
+        for own in [
+            "EncodingError",
+            "Round.Up",
+            "std.io.print",
+            "std",
+            "std.Foo",
+        ] {
+            assert_eq!(read(own), segs(own), "{own}");
+        }
+        let copy = super::path("encoding", "EncodingError");
+        assert_eq!(super::bare(&read(&copy)[0]), "EncodingError");
+        assert_eq!(super::written(&segs(&copy)), segs(&copy));
     }
 
     #[test]

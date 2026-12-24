@@ -4,6 +4,7 @@
 
 mod claim;
 pub mod doc;
+pub mod in_module;
 pub mod raise;
 
 use std::sync::Arc;

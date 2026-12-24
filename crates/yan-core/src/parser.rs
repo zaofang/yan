@@ -310,6 +310,12 @@ impl Parser<'_> {
         Ok(path)
     }
 
+    /// A path where a record, sum or newtype name stands: a std copy's full path is one segment
+    /// (`crate::std_copy::read`, #4200), as elaboration writes it.
+    fn type_path(&mut self) -> PResult<Path> {
+        Ok(crate::std_copy::read(self.path()?))
+    }
+
     fn string(&mut self) -> PResult<String> {
         match self.peek() {
             Tok::Str(s) => {
@@ -407,7 +413,7 @@ impl Parser<'_> {
             }
             ("record", _, false) => {
                 self.bump();
-                let path = self.path()?;
+                let path = self.type_path()?;
                 let tparams = self.tparams()?;
                 let fields = self.list("{", "}", Self::field)?;
                 ItemKind::Record(Record {
@@ -419,7 +425,7 @@ impl Parser<'_> {
             }
             ("sum", _, false) => {
                 self.bump();
-                let path = self.path()?;
+                let path = self.type_path()?;
                 let tparams = self.tparams()?;
                 let variants = self.list("{", "}", |p| {
                     let name = p.name()?;
@@ -442,7 +448,7 @@ impl Parser<'_> {
             }
             ("newtype", _, false) => {
                 self.bump();
-                let path = self.path()?;
+                let path = self.type_path()?;
                 let tparams = self.tparams()?;
                 self.expect_punct("=")?;
                 let ty = self.ty()?;
@@ -1044,7 +1050,11 @@ impl Parser<'_> {
         if !matches!(self.peek(), Tok::Name(_)) {
             return self.unexpected(&yan_diag::message("parse.type", &[]));
         }
-        Ok(Type::Named(self.named()?))
+        let Named { path, args } = self.named()?;
+        Ok(Type::Named(Named {
+            path: crate::std_copy::read(path),
+            args,
+        }))
     }
 
     fn fail_ty(&mut self) -> PResult<Type> {
@@ -1519,7 +1529,7 @@ impl Parser<'_> {
                 Ok((n, p.atom()?))
             })?;
             return Ok(Rhs::Ctor(Ctor::Named {
-                path,
+                path: crate::std_copy::read(path),
                 targs,
                 fields,
             }));
@@ -1593,7 +1603,7 @@ impl Parser<'_> {
                 }
             };
         }
-        let path = self.path()?;
+        let path = self.type_path()?;
         let targs = if self.is_punct("[") {
             self.targs()?
         } else {
@@ -1788,9 +1798,10 @@ impl Parser<'_> {
             self.close("]", open)?;
             return Ok(Pat::Slice { elems, rest });
         }
-        let path = self.path()?;
+        let path = self.type_path()?;
         if !self.is_punct("{") {
-            return Ok(if path.len() == 1 {
+            // A name binds; a copy's one segment is a path (`std.encoding.EncodingError`).
+            return Ok(if path.len() == 1 && !path[0].contains('.') {
                 Pat::Bind(path.into_iter().next().expect("one name"))
             } else {
                 Pat::Ctor { path, fields: None }
@@ -1849,7 +1860,10 @@ impl Parser<'_> {
         if fields.is_none() && self.is_punct("(") {
             return Ok(ConstVal::Call(path, self.list("(", ")", Self::attr_arg)?));
         }
-        Ok(ConstVal::Path { path, fields })
+        Ok(ConstVal::Path {
+            path: crate::std_copy::read(path),
+            fields,
+        })
     }
 }
 

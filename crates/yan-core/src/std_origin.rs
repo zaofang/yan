@@ -29,8 +29,8 @@ impl Copies {
         }))
     }
 
-    /// The copies among the record and sum paths `paths`. Elaboration writes a copy's path as one
-    /// segment and the Yan Core parser as several; both are the copy.
+    /// The copies among the record and sum paths `paths`: each is one segment, as elaboration
+    /// writes it and the Yan Core parser reads it (`crate::std_copy::read`, #4200).
     pub fn among<'a>(paths: impl IntoIterator<Item = &'a Path>) -> Self {
         let copies = (paths.into_iter())
             .filter(|p| copy(p).is_some())
@@ -65,11 +65,11 @@ impl Copies {
 }
 
 /// The bare name of the std type that path `path` names by its full path, `std.<module>.<name>`,
-/// in one segment or several. `None` for any other path.
+/// the one segment elaboration writes and the Yan Core parser reads (`crate::std_copy::read`,
+/// #4200). `None` for any other path.
 pub fn copy(path: &Path) -> Option<&str> {
     match path.as_slice() {
         [one] => Some(crate::std_copy::bare(one)).filter(|b| b != one),
-        [std, _, name] if std == "std" => Some(name),
         _ => None,
     }
 }
@@ -115,6 +115,12 @@ mod tests {
         assert!(!full.is("Full", "actor", "Full"));
         let one = vec![copy_path.to_owned()];
         assert_eq!(copy(&one), Some("EncodingError"));
+        // The parser reads a copy's path as that one segment (#4200).
+        let (m, _) = crate::parse("t.yir", "module t\nrecord std.encoding.EncodingError {}\n");
+        let ItemKind::Record(r) = &m.expect("parses").items[0].kind else {
+            panic!("a record")
+        };
+        assert_eq!(r.path, one);
         assert_eq!(value_name(&one), copy_path);
         let own = vec!["EncodingError".to_owned()];
         assert_eq!(copy(&own), None);
