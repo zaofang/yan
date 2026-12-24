@@ -1,0 +1,6 @@
+spec = "18.1"
+rows = ["R18"]
+note = "`yan run --level` takes `check`, `release` or `prove` (8.5); any other value is refused as a usage error naming them, and the program does not run (#4215)"
+commands = [["run", "--level", "foo", "m.yag"]]
+exit = 2
+milestone = "M1"

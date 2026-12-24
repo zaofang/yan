@@ -1,0 +1,33 @@
+# spec: 6.9, 9.6
+# rows: R1098, R957, R978
+# note: an actor's state that holds a list and a string is dropped when the actor stops, at a restart, a scope's end and `main`'s return, so the machine reports no leak (#4219)
+# ub: none
+# warn: none
+# stdout:
+# 3
+# -1
+# 3
+# 2
+
+class Bag:
+    xs: list[int]
+    name: str
+
+def bag(n: int) -> Bag:
+    return Bag(xs=[n, n], name=f"b{n}")
+
+def add(var self: Bag, by: int) -> int fail str:
+    if by < 0:
+        fail "negative"
+    self.xs.append(by)
+    return len(self.xs)
+
+def main() uses io:
+    with supervisor(actor.one_for_all()):
+        a = actor.start(ChildSpec(bag, (0,)))
+        b = actor.start(ChildSpec(bag, (100,)))
+        print(b.add(5) else -1)
+        print(a.add(-1) else -1)
+        print(b.add(0) else -1)
+    c = actor.spawn(Bag(xs=[1], name="c"))
+    print(c.add(2) else -1)

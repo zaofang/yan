@@ -1,0 +1,4 @@
+error: invalid value 'foo' for '--level <LEVEL>'
+  [possible values: check, release, prove]
+
+For more information, try '--help'.

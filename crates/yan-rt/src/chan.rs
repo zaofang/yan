@@ -124,18 +124,25 @@ unsafe fn release(id: usize) {
     table.ends.retain(|_, channel| *channel != id as u64);
 }
 
-pub(crate) fn deadlock() -> ! {
-    let k = "deadlock";
-    // SAFETY: a static string.
-    unsafe { crate::abi::yan_rt_panic(k.as_ptr(), k.len()) }
+/// The panic site of a wait's `status` that ends the run: `deadlock` for [`DEADLOCK`],
+/// `shutdown` for [`SHUTDOWN`]; `None` for every status the wait's caller acts on. The Rust API
+/// returns these statuses and never raises them, so its caller, native code through [`raised`]
+/// or the checked interpreter, raises the panic (#4225, #4232).
+pub fn ending(status: u64) -> Option<&'static str> {
+    match status {
+        DEADLOCK => Some("deadlock"),
+        SHUTDOWN => Some("shutdown"),
+        _ => None,
+    }
 }
 
-/// `status` from a wait for native code: a [`DEADLOCK`] is the run's `deadlock` panic, raised
-/// at the runtime entry point so that a caller of the Rust API, such as the checked interpreter,
-/// raises it as its own panic and the process goes on (#4225).
+/// `status` from a wait for native code: one that ends the run ([`ending`]) is raised as its
+/// panic at the runtime entry point, so that a caller of the Rust API, such as the checked
+/// interpreter, raises it as its own panic and the process goes on (#4225, #4232).
 pub(crate) fn raised(status: u64) -> u64 {
-    if status == DEADLOCK {
-        deadlock();
+    if let Some(k) = ending(status) {
+        // SAFETY: a static string.
+        unsafe { crate::abi::yan_rt_panic(k.as_ptr(), k.len()) }
     }
     status
 }
@@ -184,6 +191,11 @@ pub const TIMEOUT: u64 = 5;
 /// return it; the Rust API returns it to its caller, which raises it as that panic.
 pub const DEADLOCK: u64 = 11;
 
+/// The status of a wait in a task still alive once the cancel grace after its drained scope's
+/// cancel has passed: the run aborts with the `shutdown` panic (9.4, R1128). Like [`DEADLOCK`],
+/// the native entry points raise it ([`raised`]) and the Rust API returns it (#4232).
+pub const SHUTDOWN: u64 = 12;
+
 /// A wait that cannot park leaves nothing else to run, so an idle actor runs a queued message
 /// first, as it would at `par concurrent` quiescence (RFC 0056 D4): [`crate::actor::WORK`].
 /// With no such message it waits out the enclosing deadline scope, and outside every scope it
@@ -200,15 +212,15 @@ pub(crate) fn idle_or_deadlock() -> u64 {
 }
 
 /// Sends an element, or returns a scheduler status when no room is available ([`DEADLOCK`]
-/// when nothing can make room).
+/// when nothing can make room, [`SHUTDOWN`] past a drain's cancel grace).
 pub fn send(ch: u64, v: &[u64], layout: Layout, in_task: bool, nonblocking: bool) -> Result<u64> {
     let mut table = CHANNELS.lock().expect("channel table");
     let (id, c) = table.lookup(ch, Some(true), Some(layout))?;
     if v.len() != layout.words {
         return Err(Error::InvalidBuffer);
     }
-    if in_task && sched::cancelled() {
-        return Ok(CANCELLED);
+    if in_task && let Some(s) = sched::cancellation() {
+        return Ok(s);
     }
     let id = id as usize;
     let room = if c.cap == 0 {
@@ -244,12 +256,12 @@ fn dequeue(c: &mut Chan) -> Vec<u64> {
 }
 
 /// Receives an element, or returns a scheduler status with an empty buffer ([`DEADLOCK`] when
-/// nothing can send).
+/// nothing can send, [`SHUTDOWN`] past a drain's cancel grace).
 pub fn recv(ch: u64, layout: Layout, in_task: bool, nonblocking: bool) -> Result<(u64, Vec<u64>)> {
     let mut table = CHANNELS.lock().expect("channel table");
     let (id, c) = table.lookup(ch, Some(false), Some(layout))?;
-    if in_task && sched::cancelled() {
-        return Ok((CANCELLED, Vec::new()));
+    if in_task && let Some(s) = sched::cancellation() {
+        return Ok((s, Vec::new()));
     }
     if c.len() != 0 {
         let v = dequeue(c);
@@ -357,7 +369,7 @@ const SEL_VALUE: i64 = 2;
 
 /// `select_wait` (15.3): the index of the first ready arm in source order into `out`, as the
 /// interpreter's; 0, or [`BLOCKED`], [`CANCELLED`] or [`crate::actor::WORK`] as for `recv`, with
-/// a [`DEADLOCK`] raised as the `deadlock` panic.
+/// a [`DEADLOCK`] or [`SHUTDOWN`] raised as its panic ([`raised`]).
 /// A timer arm takes the next of `at`'s readings (two words each) and is ready once the clock
 /// reaches it; with nothing else able to end the wait the clock runs up to the earliest.
 ///
@@ -397,8 +409,8 @@ pub fn select_wait(keys: &[u64], at: &[u64], in_task: bool) -> Result<(u64, u64)
         .map(|w| (i128::from(w[0] as i64) << 64) | i128::from(w[1]))
         .collect();
     loop {
-        if in_task && sched::cancelled() {
-            return Ok((CANCELLED, 0));
+        if in_task && let Some(s) = sched::cancellation() {
+            return Ok((s, 0));
         }
         let now = crate::civil::mono_now();
         let mut timers = at.iter();
@@ -600,6 +612,26 @@ mod tests {
             Err(Error::WrongLayout)
         );
         assert_eq!(recv(rx, layout, false, true), Ok((0, vec![1, 2])));
+        yan_rt_chan_drop_sender(rx | SENDER, 10);
+        yan_rt_chan_drop(rx, 10);
+    }
+
+    #[test]
+    fn a_wait_past_a_drains_cancel_grace_returns_shutdown_to_the_rust_api() {
+        let rx = yan_rt_chan_new(1, 1, 10);
+        let layout = Layout { id: 10, words: 1 };
+        // The root drained with a grace that ended past the cancel grace ago (9.4).
+        let grace = -(crate::scope::CANCEL_GRACE + 1_000_000_000);
+        crate::scope::yan_rt_scope_drain(crate::scope::ROOT, (grace >> 64) as i64, grace as i64);
+        // In a task, each wait is a cancellation point: the run's `shutdown`, returned (#4232).
+        assert_eq!(recv(rx, layout, true, false), Ok((SHUTDOWN, Vec::new())));
+        assert_eq!(send(rx | SENDER, &[1], layout, true, false), Ok(SHUTDOWN));
+        assert_eq!(select_wait(&[rx], &[], true), Ok((SHUTDOWN, 0)));
+        assert_eq!(crate::futex::wait(1, true, true), SHUTDOWN);
+        assert_eq!(ending(SHUTDOWN), Some("shutdown"));
+        assert_eq!(ending(DEADLOCK), Some("deadlock"));
+        assert_eq!(ending(CANCELLED), None);
+        crate::scope::reset();
         yan_rt_chan_drop_sender(rx | SENDER, 10);
         yan_rt_chan_drop(rx, 10);
     }

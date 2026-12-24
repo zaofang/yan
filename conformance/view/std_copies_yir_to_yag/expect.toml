@@ -1,0 +1,4 @@
+spec = "16.5"
+rows = ["R1500", "R1498"]
+as = "yag"
+note = "Yan Core read from its text holds a std copy's path as the one segment elaboration writes, so the module's own `Round` and `EncodingError` beside the copies `std.math.Round` and `std.encoding.EncodingError` raise as the module's own and the copies are left out (#4200)"
