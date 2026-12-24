@@ -1,7 +1,9 @@
 //! Last use of a local on the control-flow graph (RFC 0054 stage 2). E413 and the choice of
 //! `move` or `copy` ask whether a read is followed, on some path, by another read of the same
 //! name before it is reassigned. Loop back edges are ordinary edges, so a read inside a loop is
-//! followed by every read reachable around it.
+//! followed by every read reachable around it. The branches of a `par` block are laid out in
+//! source order, but a branch may run after a later sibling or at once with it (9.2), so a read
+//! in one branch is also followed by every read of the name in its siblings (#4239).
 
 use std::collections::{HashMap, HashSet};
 
@@ -20,6 +22,20 @@ pub(super) struct LastUse {
     spans: Vec<Span>,
     /// Names read anywhere, for W812.
     read: HashSet<String>,
+    /// The `par` branches each point keyed in `after` is in; a point in no branch has no entry.
+    par_of: HashMap<(u32, u32), Branches>,
+    /// The reads inside `par` branches: binding, site and branches.
+    par_reads: Vec<(Binding, Site, Branches)>,
+}
+
+/// The `par` branches a point is in, outermost first: each block's number and the branch's
+/// index.
+type Branches = Vec<(usize, usize)>;
+
+/// Two `par` branch stacks name different branches of one block.
+fn siblings(a: &[(usize, usize)], b: &[(usize, usize)]) -> bool {
+    a.iter()
+        .any(|&(p, x)| b.iter().any(|&(q, y)| p == q && x != y))
 }
 
 impl LastUse {
@@ -52,18 +68,25 @@ impl LastUse {
             after: HashMap::new(),
             spans: &spans,
             loops: Vec::new(),
+            par: Vec::new(),
+            pars: 0,
+            par_of: HashMap::new(),
+            par_reads: Vec::new(),
         };
         b.stmts(stmts);
         b.jump(Some(b.ret));
         b.cur = b.ret;
         b.read_all(post_reads);
-        let (cfg, names, after) = (b.cfg, b.names, b.after);
+        let (cfg, names, after, par_of, par_reads) =
+            (b.cfg, b.names, b.after, b.par_of, b.par_reads);
         Self {
             cfg,
             names,
             after,
             spans,
             read,
+            par_of,
+            par_reads,
         }
     }
 
@@ -77,12 +100,21 @@ impl LastUse {
     }
 
     /// The first read of `n` reachable from the read that starts at `at`, or from the end of
-    /// the assignment whose plain name target starts there, before `n` is reassigned.
+    /// the assignment whose plain name target starts there, before `n` is reassigned; else a
+    /// read of `n` in a sibling of a `par` branch `at` is in.
     pub(super) fn next_use(&self, n: &str, at: Span) -> Option<Span> {
         let b = *self.names.get(n)?;
-        let p = *self.after.get(&(at.line, at.col))?;
+        let key = (at.line, at.col);
+        let p = *self.after.get(&key)?;
+        let here = self.par_of.get(&key).map_or(&[][..], Vec::as_slice);
+        let sibling = || {
+            (self.par_reads.iter())
+                .find(|(x, _, par)| *x == b && siblings(here, par))
+                .map(|&(_, s, _)| s)
+        };
         self.cfg
             .next_use(b, p)
+            .or_else(sibling)
             .map(|Site(i)| self.spans[i as usize])
     }
 }
@@ -212,6 +244,11 @@ struct Build<'a> {
     after: HashMap<(u32, u32), Point>,
     spans: &'a [Span],
     loops: Vec<Loop<'a>>,
+    /// The `par` branches the walk is in, and how many `par` blocks it has entered.
+    par: Branches,
+    pars: usize,
+    par_of: HashMap<(u32, u32), Branches>,
+    par_reads: Vec<(Binding, Site, Branches)>,
 }
 
 impl<'a> Build<'a> {
@@ -228,14 +265,13 @@ impl<'a> Build<'a> {
                 .spans
                 .binary_search_by_key(&(at.line, at.col), |s| (s.line, s.col))
                 .expect("collected");
-            let p = self.cfg.push(
-                self.cur,
-                Event::Use {
-                    binding,
-                    site: Site(site as u32),
-                },
-            );
+            let site = Site(site as u32);
+            let p = self.cfg.push(self.cur, Event::Use { binding, site });
             self.after.insert((at.line, at.col), p);
+            if !self.par.is_empty() {
+                self.par_of.insert((at.line, at.col), self.par.clone());
+                self.par_reads.push((binding, site, self.par.clone()));
+            }
         }
     }
 
@@ -406,7 +442,15 @@ impl<'a> Build<'a> {
                 self.looped(None, std::slice::from_ref(target), body);
             }
             K::Par { body, .. } => match body {
-                j::ParBody::Block(b) => self.stmts(b),
+                j::ParBody::Block(b) => {
+                    let id = self.pars;
+                    self.pars += 1;
+                    for (i, s) in b.iter().enumerate() {
+                        self.par.push((id, i));
+                        self.stmt(s);
+                        self.par.pop();
+                    }
+                }
                 j::ParBody::For {
                     target, iter, body, ..
                 } => {
@@ -430,6 +474,9 @@ impl<'a> Build<'a> {
                 for t in name_targets(target) {
                     let p = self.cfg.end(self.cur);
                     self.after.entry((t.line, t.col)).or_insert(p);
+                    if !self.par.is_empty() {
+                        (self.par_of.entry((t.line, t.col))).or_insert_with(|| self.par.clone());
+                    }
                 }
                 for n in targets(target) {
                     self.def(n);
@@ -517,6 +564,32 @@ mod tests {
             "{head}def f(take s: str, n: int) -> int:\n    post out >= n\n    return sink(s)\n"
         );
         assert_eq!(diags(&other), []);
+    }
+
+    /// A read in a sibling `par` branch follows a branch's move whatever their order (#4239):
+    /// the move is E413, as when the sibling comes later; a branch's own earlier read, and
+    /// reads in two branches, are not.
+    #[test]
+    fn a_read_in_a_sibling_par_branch_follows_a_move() {
+        let head = "def eat(take xs: list[int]) -> int:\n    return len(xs)\n\n\
+                    def look(xs: list[int]) -> int:\n    return len(xs)\n\n\
+                    def f(take xs: list[int], take ys: list[int]) -> int:\n    r = 0\n    q = 0\n    par:\n";
+        let f = |arms: &str| diags(&format!("{head}{arms}    return r + q + len(ys)\n"));
+        assert_eq!(
+            f("        r = look(xs)\n        q = eat(xs)\n"),
+            [("E413".to_owned(), 12)]
+        );
+        assert_eq!(
+            f("        q = eat(xs)\n        r = look(xs)\n"),
+            [("E413".to_owned(), 11)]
+        );
+        let own =
+            "        if len(xs) > 0:\n            q = eat(xs)\n        r = look(ys) + look(ys)\n";
+        assert_eq!(f(own), []);
+        assert_eq!(
+            f("        r = look(ys)\n        q = look(ys) + eat(xs)\n"),
+            []
+        );
     }
 
     /// A name the `post` binds, the result `out` and a name under `old(...)` are not the body's
