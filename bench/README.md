@@ -49,11 +49,13 @@ native code generation lands, since the Rust times are near the timer floor toda
 
 Performance claims are callgrind instruction counts against the committed baseline
 `results/baseline-callgrind.json` (DL10); wall times are advisory. `bench/callgrind.py` runs every
-program, and `startup`, once under `valgrind --tool=callgrind` on the interpreter and on native, and
-takes the total Ir of the process. The programs run unchanged at the sizes in the table above, so
-each still asserts its result. The `bench/s5` view workloads (#3081) are in the same baseline, one
-row per Yan variant, named `s5/<program>/<variant>`: stdin from `s5/gen.py` (seeded), stdout
-checked against the program's Rust version. An executor a workload cannot run on today is listed
+program, and `startup`, once under `valgrind --tool=callgrind` on the interpreter, on native, and
+on `native-release`, native at `--level release` (8.5 `unchecked-proven`; RFC 0203 D11, #4141), and
+takes the total Ir of the process. `--executor NAME` measures only the executors named. The
+programs run unchanged at the sizes in the table above, so each still asserts its result. The
+`bench/s5` view workloads (#3081) are in the same baseline, one row per Yan variant, named
+`s5/<program>/<variant>`: stdin from `s5/gen.py` (seeded), stdout checked against the program's
+Rust version. An executor a workload cannot run on today is listed
 under the table with its reason (`SKIP` in `callgrind.py`).
 
 ```sh
@@ -61,13 +63,14 @@ cargo build --release -p yan-cli
 uv run python bench/callgrind.py check            # compare with the baseline; exit 1 over budget
 uv run python bench/callgrind.py check fib sieve  # a subset
 uv run python bench/callgrind.py check s5/iter/viewfield s5/iter/idx
+uv run python bench/callgrind.py check sieve --executor native --executor native-release
 uv run python bench/callgrind.py record           # new baseline, and the table below
 ```
 
 `check` fails when a count rises over its baseline by more than its executor's tolerance and lists
 counts that fell by more than it, which call for `record`. The tolerances, as fractions, are 0.001
-for the interpreter and 0.01 for native (`--tolerance` sets one for both). They come from the
-run-to-run spread, measured on commit 092fc5a8cb7f on 2026-12-02 (3 runs of every program on the
+for the interpreter and 0.01 for native and `native-release` (`--tolerance` sets one for all). They
+come from the run-to-run spread, measured on commit 092fc5a8cb7f on 2026-12-02 (3 runs of every program on the
 interpreter, 8 on native): the interpreter moved by at most 0.00005 of its count; native by up to
 0.0058 (fib, two modes 157k Ir apart), 0.0013 (sieve, mandel) and under 0.0005 elsewhere. The
 native spread is glibc `malloc_consolidate` during the JIT compile; the generated code ran the
@@ -76,6 +79,9 @@ The `s5/` workloads allocate heavily and move more on the interpreter: five runs
 (commit 1fc3d492ce30, 2026-12-09) spread by up to 0.00144 (lexer/copy; lexer/idx 0.00134,
 graph/arena 0.00065), so their interpreter budget is 0.003. Native keeps 0.01; in two runs of every
 s5 workload it moved by at most 0.00083 (graph/idx).
+`native-release` runs the same JIT compile in the same process; in two runs on commit 834fd9cc on
+2026-12-24 it moved by 0.00036 (fib) and 0.00066 (sieve). A baseline recorded before it existed
+has no `native-release` figures, and `check` lists them as not in the baseline until `record`.
 A rebaseline is its own commit: `record` writes the commit, date, host, rustc and valgrind versions into
 the JSON file and rewrites the table below.
 

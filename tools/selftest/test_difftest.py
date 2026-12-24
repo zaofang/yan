@@ -1,3 +1,8 @@
+import json
+from pathlib import Path
+
+import pytest
+
 from tools import difftest
 from tools.difftest import Outcome
 
@@ -55,3 +60,104 @@ def test_differential_programs_are_run() -> None:
     assert progs["examples/difftest/derived_ord.yag"] == []
     # One that needs an `ffi` module sits under ffi/ (#4079).
     assert progs["examples/difftest/ffi/show_ptr.yn"] == []
+
+
+def test_no_level_adds_no_flag() -> None:
+    # The run without --level is today's run (#4141).
+    assert difftest.at_level(["--strict"], None) == ["--strict"]
+    assert difftest.at_level(["--level", "release"], None) == ["--level", "release"]
+
+
+def test_a_level_is_added_to_every_program() -> None:
+    assert difftest.at_level([], "release") == ["--level", "release"]
+    assert difftest.at_level(["--strict"], "check") == ["--level", "check", "--strict"]
+
+
+def test_a_program_that_fixes_its_own_level() -> None:
+    # Kept at its own level, left out (None) at another.
+    assert difftest.at_level(["--level", "release"], "release") == ["--level", "release"]
+    assert difftest.at_level(["--level", "release"], "check") is None
+    assert difftest.at_level(["--level=prove"], "release") is None
+    assert difftest.own_level(["--strict", "--level=release"]) == "release"
+
+
+def test_an_unsupported_level_fails_loud(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as e:
+        difftest.main(["--level", "prove"])
+    assert e.value.code == 2
+    assert "invalid choice: 'prove'" in capsys.readouterr().err
+
+
+def fake_yan(tmp: Path) -> tuple[Path, Path]:
+    """A `yan` that lists two backends, prints the same on each, and logs its arguments."""
+    log = tmp / "argv.log"
+    yan = tmp / "yan"
+    yan.write_text(
+        "#!/bin/sh\n"
+        'if [ "$2" = "--help" ]; then\n'
+        "  echo '      --backend <BACKEND>  x [possible values: interp, cranelift]'\n"
+        "  exit 0\n"
+        "fi\n"
+        f'echo "$*" >> {log}\n'
+        "echo 1\n"
+    )
+    yan.chmod(0o755)
+    return yan, log
+
+
+PINNED = "conformance/yir/run/release_skips_ensures.yir"
+
+
+def allowlist(tmp: Path) -> Path:
+    path = tmp / "allow.toml"
+    path.write_text(
+        f'[[allow]]\nprogram = "{PINNED}"\nbackend = "cranelift"\nissue = "#1"\n'
+        'expires = "2999-01-01"\n'
+    )
+    return path
+
+
+def test_every_executor_runs_at_the_level(tmp_path: Path) -> None:
+    yan, log = fake_yan(tmp_path)
+    only = "examples/difftest/derived_ord.yag"
+    out = tmp_path / "r.json"
+    argv = ["--yan", str(yan), "--only", only, "--level", "release", "--json", str(out)]
+    assert difftest.main(argv) == 0
+    runs = log.read_text().splitlines()
+    assert len(runs) == 2  # the oracle and cranelift
+    assert all(
+        r.startswith(f"run --backend {b} --level release ")
+        for r, b in zip(sorted(runs), ["cranelift", "interp"], strict=True)
+    )
+    report = json.loads(out.read_text())
+    assert report["level"] == "release" and report["programs"] == 1
+
+
+def test_a_pinned_program_is_left_out_and_its_entry_is_not_stale(tmp_path: Path) -> None:
+    yan, log = fake_yan(tmp_path)
+    out = tmp_path / "r.json"
+    argv = ["--yan", str(yan), "--only", PINNED, "--allowlist", str(allowlist(tmp_path))]
+    assert difftest.main([*argv, "--level", "check", "--json", str(out)]) == 0
+    assert not log.exists()
+    assert json.loads(out.read_text())["pinned"] == [PINNED]
+    # At its own level it runs, matches, and the entry is stale.
+    assert difftest.main([*argv, "--level", "release"]) == 1
+    assert len(log.read_text().splitlines()) == 2
+
+
+def test_an_oracle_that_times_out_gives_no_verdict(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # At release a loop whose `decreases` is not checked may never end (8.5); the run says so.
+    yan, _ = fake_yan(tmp_path)
+    hung = Outcome("", -1, f"timeout after {difftest.TIMEOUT}s")
+    assert difftest.timed_out_run(hung)
+    monkeypatch.setattr(difftest, "run_one", lambda *_: hung)
+    out = tmp_path / "r.json"
+    only = "examples/difftest/derived_ord.yag"
+    argv = ["--yan", str(yan), "--only", only, "--level", "release", "--json", str(out)]
+    assert difftest.main(argv) == 0
+    printed = capsys.readouterr().out
+    assert f"NO VERDICT {only}: the oracle timed out" in printed
+    assert "1 with no verdict (the oracle timed out)" in printed
+    assert json.loads(out.read_text())["timed_out"] == [only]
