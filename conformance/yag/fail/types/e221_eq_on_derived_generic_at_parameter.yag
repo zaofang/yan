@@ -1,0 +1,40 @@
+# spec: 10.3, 10.4, 13.2
+# rows: R1508
+# note: Yan Agent compares as Yan does: a generic class or sum that derives `Eq` compares its fields at its type arguments, so `==`, `!=`, `in` and `not in` on one that holds a type parameter in a field need a bound on it that reaches `Eq` (RFC 0208 D3)
+# expect: E221 at 22:12
+# expect: E221 at 25:12
+# expect: E221 at 28:12
+# expect: E221 at 31:12
+
+@derive(Eq)
+class Box[T]:
+    v: T
+
+@derive(Eq)
+class Pair[A, B]:
+    a: A
+    b: B
+
+@derive(Eq)
+type Shape[T] = Dot() | Tag(v: T)
+
+def same[T](a: Box[T], b: Box[T]) -> bool:
+    return a == b
+
+def first[T](a: Pair[T, int], b: Pair[T, int]) -> bool:
+    return a != b
+
+def shapes[T](a: Shape[list[T]], b: Shape[list[T]]) -> bool:
+    return a == b
+
+def has[T](x: Box[T], xs: list[Box[T]]) -> bool:
+    return x in xs
+
+def by_eq[T: Eq](a: Box[T], b: Box[T]) -> bool:
+    return a == b
+
+def by_ord[T: Ord](x: Pair[int, T], xs: list[Pair[int, T]]) -> bool:
+    return x not in xs
+
+def main() uses io:
+    io.print("ok")

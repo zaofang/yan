@@ -10654,6 +10654,42 @@
    ]
   },
   {
+   "path": "yag/fail/types/e221_eq_on_derived_generic_at_parameter.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "10.3",
+    "10.4",
+    "13.2"
+   ],
+   "rows": [
+    "R1508"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E221",
+     "line": 22,
+     "col": 12
+    },
+    {
+     "code": "E221",
+     "line": 25,
+     "col": 12
+    },
+    {
+     "code": "E221",
+     "line": 28,
+     "col": 12
+    },
+    {
+     "code": "E221",
+     "line": 31,
+     "col": 12
+    }
+   ]
+  },
+  {
    "path": "yag/fail/types/e221_eq_on_unbounded_parameter.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -26126,6 +26162,61 @@
    ]
   },
   {
+   "path": "yn/fail/types/e221_eq_on_derived_generic_at_parameter.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.3",
+    "10.4"
+   ],
+   "rows": [
+    "R1508"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E221",
+     "line": 31,
+     "col": 41
+    },
+    {
+     "code": "E221",
+     "line": 33,
+     "col": 55
+    },
+    {
+     "code": "E221",
+     "line": 35,
+     "col": 54
+    },
+    {
+     "code": "E221",
+     "line": 37,
+     "col": 55
+    },
+    {
+     "code": "E221",
+     "line": 39,
+     "col": 47
+    },
+    {
+     "code": "E221",
+     "line": 41,
+     "col": 44
+    },
+    {
+     "code": "E221",
+     "line": 43,
+     "col": 52
+    },
+    {
+     "code": "E221",
+     "line": 45,
+     "col": 47
+    }
+   ]
+  },
+  {
    "path": "yn/fail/types/e221_eq_on_unbounded_parameter.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -27285,6 +27376,24 @@
    "flags": [],
    "expect": [],
    "stdout": "hi\nTrue\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/items/derived_eq_generic_through_bounds.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.3",
+    "10.4"
+   ],
+   "rows": [
+    "R1508",
+    "R1507",
+    "R1217"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True False\nTrue False\nTrue True\nFalse True\nTrue\n",
    "exit": 0
   },
   {

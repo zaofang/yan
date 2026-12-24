@@ -4,7 +4,8 @@
   #4249); D2 deferred
 - Research: no study (no Claude Doc). The evidence is the runs below, at main `3107c0b0` (D1,
   D2) and `758e0985` (D3), and the rule of other languages with type classes or traits.
-- Rows: R1507 (D1), with its conformance cases in the same PR (case with row, #1025).
+- Rows: R1507 (D1), R1508 (D3), each with its conformance cases in the same PR (case with row,
+  #1025).
 
 ## Summary
 
@@ -140,7 +141,7 @@ Options weighed:
    them keeps the wrapping hole open with no case to change.
 
 - Decision: accepted as recommended (standing acceptance, lead 2026-11-30, #2437; 2026-12-24)
-- Row: numbered with its cases after merging main
+- Row: R1508
 
 ## Spec changes
 
