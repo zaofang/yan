@@ -13,6 +13,13 @@ def test_frames_are_ignored() -> None:
     assert difftest.diagnostics(a) == difftest.diagnostics(b)
 
 
+def test_elided_frames_are_ignored() -> None:
+    # Past 100 frames the middle is one `  ... N more frames` line (R1312).
+    a = "panic(stack): the stack overflowed\n  at f x.yag:2:5\n  ... 7 more frames\n"
+    b = "panic(stack): the stack overflowed\n"
+    assert difftest.diagnostics(a) == difftest.diagnostics(b)
+
+
 def test_panic_message_differs() -> None:
     # An `ex ... panics kind "text"` matches the message, so it is compared (#2681 item 4).
     a = "panic(bounds): index 9 is out of range for length 2\n"

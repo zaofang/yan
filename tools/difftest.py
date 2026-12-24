@@ -127,16 +127,22 @@ def timed_out_run(o: Outcome) -> bool:
     return o.exit == -1 and o.stderr == f"timeout after {TIMEOUT}s"
 
 
+FRAMES_ELIDED = re.compile(r"  \.\.\. \d+ more frames")
+
+
 def diagnostics(stderr: str) -> str:
     """Stderr as the law compares it: everything but the backtrace frames.
 
     A panic's `panic(kind): message` line is compared whole, kind and message, since an
     `ex ... panics kind "text"` matches the message and RFC 0128 D6 requires every backend to
     give the same verdict (#2681 item 4). The `  at` frames are not compared: native code
-    carries no source frames.
+    carries no source frames. Nor is the `  ... N more frames` line that stands for the middle
+    of a trace past 100 frames (R1312).
     """
     lines = [
-        ln for ln in stderr.replace(str(ROOT) + "/", "").splitlines() if not ln.startswith("  at ")
+        ln
+        for ln in stderr.replace(str(ROOT) + "/", "").splitlines()
+        if not ln.startswith("  at ") and not FRAMES_ELIDED.fullmatch(ln)
     ]
     return "".join(ln + "\n" for ln in lines)
 
