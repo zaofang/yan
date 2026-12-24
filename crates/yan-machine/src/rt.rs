@@ -2280,11 +2280,13 @@ impl Machine<'_> {
             }
             RtFn::ActorTake => {
                 let (status, state) = yan_rt::actor::take(a[0].addr(), a[2].truth());
+                let status = actor_unblocked(status, false)?;
                 self.write_words(a[1].addr(), &state)?;
                 Val::I(i128::from(status))
             }
             RtFn::ActorRetake => {
                 let (status, state) = yan_rt::actor::retake(a[0].addr(), a[1].addr(), a[3].truth());
+                let status = actor_unblocked(status, false)?;
                 self.write_words(a[2].addr(), &state)?;
                 Val::I(i128::from(status))
             }
@@ -2307,15 +2309,15 @@ impl Machine<'_> {
                 Val::U
             }
             RtFn::ActorSend => {
-                let status = yan_rt::actor::yan_rt_actor_send(
-                    a[0].addr(),
+                let m = [
                     a[1].addr(),
                     a[2].addr(),
                     a[3].addr(),
                     a[4].addr(),
                     a[5].addr(),
-                    a[6].addr(),
-                );
+                ];
+                let status = yan_rt::actor::send(a[0].addr(), m, a[6].truth());
+                let status = actor_unblocked(status, true)?;
                 if status == 0 {
                     self.race.borrow_mut().actor_send(a[0].addr(), a[4].addr());
                 }
@@ -2696,14 +2698,24 @@ fn channel_fault(err: yan_rt::chan::Error) -> Stop {
     Stop::Fault(format!("invalid channel operation: {err:?}"))
 }
 
-/// A wait's status, or the run's `deadlock` panic when nothing can end the wait, as the
-/// interpreter raises it: the runtime leaves the panic to this caller, so a test's deadlock is
-/// its verdict and the run goes on (#4225).
+/// A wait's status, or the panic of a status that ends the run, as the interpreter raises it:
+/// `deadlock` when nothing can end the wait, `shutdown` past a drain's cancel grace. The runtime
+/// leaves the panic to this caller, so it is the test's verdict and the run goes on (#4225,
+/// #4232).
 fn unblocked(status: u64) -> Result<u64, Stop> {
-    if status == yan_rt::chan::DEADLOCK {
-        return Err(Stop::panic("deadlock"));
+    match yan_rt::chan::ending(status) {
+        Some(key) => Err(Stop::panic(key)),
+        None => Ok(status),
     }
-    Ok(status)
+}
+
+/// [`unblocked`] for a handler call or, with `send`, a send: a wait on a busy actor that can
+/// neither park nor time out is not supported, as in the interpreter (#4232).
+fn actor_unblocked(status: u64, send: bool) -> Result<u64, Stop> {
+    if status == yan_rt::actor::BUSY {
+        return Err(Stop::Unsupported(yan_rt::actor::busy(send)));
+    }
+    unblocked(status)
 }
 
 fn channel_layout(words: Val, id: Val) -> Result<yan_rt::chan::Layout, Stop> {

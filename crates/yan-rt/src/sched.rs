@@ -85,6 +85,10 @@ fn unwait(st: &mut State, c: usize) -> bool {
     }
 }
 
+/// Block `h`. An internal invariant, so a dead handle is a Rust panic and never a Yan failure:
+/// lowered code passes only the handle of a block it entered and has not left, and every
+/// failure inside a block leaves it through `yan_rt_par_end`, or ends the run (a panic, or the
+/// checked interpreter's `Stop`) before any later call (#4232).
 fn block(st: &mut State, h: u64) -> &mut Block {
     st.blocks[h as usize].as_mut().expect("a live par block")
 }
@@ -113,13 +117,16 @@ pub(crate) fn progressed() {
     with(|st| st.progress += 1);
 }
 
-/// The running task is cancelled: its block or one around it is.
-pub(crate) fn cancelled() -> bool {
-    if crate::scope::cancelled_or_abort() {
-        return true;
+/// At a cancellation point: [`crate::chan::CANCELLED`] when the running task is cancelled (its
+/// block or one around it is, or the grace of a drain around it has passed), or
+/// [`crate::chan::SHUTDOWN`] when it outlived a drain's cancel grace too
+/// ([`crate::scope::cancel_point`]).
+pub(crate) fn cancellation() -> Option<u64> {
+    if let Some(s) = crate::scope::cancel_point() {
+        return Some(s);
     }
     let held = crate::deadline::floor();
-    with(|st| {
+    let cancelled = with(|st| {
         let mut chain = Vec::new();
         let mut at = st.cur;
         while let Some(h) = at {
@@ -129,7 +136,8 @@ pub(crate) fn cancelled() -> bool {
         }
         // The blocks a shield held when it opened are the outermost `held` of the chain.
         chain.iter().rev().skip(held).any(|c| *c)
-    })
+    });
+    cancelled.then_some(crate::chan::CANCELLED)
 }
 
 /// The `std.scope` id of the block whose task is running; the root's outside every block.
@@ -248,7 +256,8 @@ pub extern "C" fn yan_rt_par_begin(n: u64, can_yield: u64) -> u64 {
     })
 }
 
-/// The running task of block `h` ended its branch.
+/// The running task of block `h` ended its branch. Only that task calls it, after
+/// [`yan_rt_par_next`] chose it, so the block has a running task (an internal invariant).
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_par_task_end(h: u64) {
     with(|st| {
@@ -266,7 +275,8 @@ pub extern "C" fn yan_rt_par_exit_kind(kind: u64) {
 
 /// The running task of block `h` leaves the function: it ends and cancels the others. 1 if
 /// its result is the one the block returns: the first exit, or a failure that is not
-/// `Cancelled` with a lower index than the failure kept (R394); 0 otherwise.
+/// `Cancelled` with a lower index than the failure kept (R394); 0 otherwise. As for
+/// [`yan_rt_par_task_end`], the block has a running task.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_par_cancel(h: u64) -> u64 {
     with(|st| {
