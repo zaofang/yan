@@ -130,6 +130,11 @@ fact can come from it, and a checked `requires` is a branch to a panic the check
 ordinary edge.
 
 - Decision: this model, accepted (#4137).
+- Amendment (2026-12-24, #4212, under #2437): `ListPush(l)` adds one to `len(l)` only where the
+  block shows the list has element slots (`ListNew` or `ListAt` on it with a constant `words >= 1`),
+  and otherwise makes `len(l)` unknown; only those `ListAt` instructions are bounds sites. A list
+  whose elements take no slots stays at length 0 after a push (`yan_rt_list_len` divides by
+  `words`), so the unamended rule could prove a false length.
 
 ### D5: the sites a certificate can discharge
 

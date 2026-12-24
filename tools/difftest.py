@@ -9,6 +9,12 @@ A program that needs an `ffi` module (`core.ptr`, A9) lives in `examples/difftes
 Backends are the values of `yan run --backend`; `vm` joins automatically once the CLI lists it.
 A mismatch is unexplained unless tools/difftest_allow.toml lists the program and backend with an
 issue link. An allowlist entry that no longer mismatches is stale and fails the run.
+
+`--level check|release` runs every executor, the oracle included, at that level of 8.5 (`yan run
+--level`), so native code is built in `checked-all` or `unchecked-proven` and compared with the
+interpreter in the same mode (RFC 0203 D11, #4141). A program whose own flags fix another level is
+left out of that run and counted as pinned; the run without `--level` covers it with its own flags.
+Without `--level` no level flag is added, as before.
 """
 
 import argparse
@@ -33,6 +39,9 @@ TOOL_FAILURE = 2
 REFUSAL = re.compile(r"^E017 \S+ .*: not supported by this toolchain yet$")
 EXAMPLES = ("examples/tally/g5_tally.yag", "examples/tally/g5_tally.yn")
 DIFFERENTIAL = ROOT / "examples" / "difftest"
+# The levels of 8.5 that fix a build mode: `check` is `checked-all`, `release` is
+# `unchecked-proven`. `prove` adds static goals (R1277) to "either" mode and is not offered.
+LEVELS = ("check", "release")
 
 
 @dataclass(frozen=True)
@@ -77,6 +86,28 @@ def programs() -> list[tuple[str, list[str]]]:
     return sorted(found.items())
 
 
+def own_level(flags: list[str]) -> str | None:
+    """The level a program's own flags fix (`--level L` or `--level=L`), if any."""
+    for i, f in enumerate(flags):
+        if f == "--level":
+            if i + 1 == len(flags):
+                sys.exit(f"difftest: `--level` with no value in flags {flags}")
+            return flags[i + 1]
+        if f.startswith("--level="):
+            return f.removeprefix("--level=")
+    return None
+
+
+def at_level(flags: list[str], level: str | None) -> list[str] | None:
+    """A program's flags for a run at `level`, or None when its own flags fix another level."""
+    if level is None:
+        return flags
+    own = own_level(flags)
+    if own is None:
+        return ["--level", level, *flags]
+    return flags if own == level else None
+
+
 def run_one(yan: Path, backend: str, program: str, flags: list[str]) -> Outcome:
     try:
         out = subprocess.run(
@@ -90,6 +121,10 @@ def run_one(yan: Path, backend: str, program: str, flags: list[str]) -> Outcome:
     except subprocess.TimeoutExpired:
         return Outcome("", -1, f"timeout after {TIMEOUT}s")
     return Outcome(out.stdout, out.returncode, diagnostics(out.stderr))
+
+
+def timed_out_run(o: Outcome) -> bool:
+    return o.exit == -1 and o.stderr == f"timeout after {TIMEOUT}s"
 
 
 def diagnostics(stderr: str) -> str:
@@ -148,15 +183,33 @@ def main(argv: list[str] | None = None) -> int:
         help="count `not supported yet` as a mismatch (#758)",
     )
     ap.add_argument("--report-only", action="store_true", help="always exit 0")
+    ap.add_argument(
+        "--level",
+        choices=LEVELS,
+        help="run every executor at this level (8.5); default: no level flag",
+    )
     args = ap.parse_args(argv)
 
     names = backends(args.yan)
-    progs = [(p, f) for p, f in programs() if args.only is None or args.only in p]
+    progs: list[tuple[str, list[str]]] = []
+    pinned: list[str] = []
+    for p, f in programs():
+        if args.only is not None and args.only not in p:
+            continue
+        flags = at_level(f, args.level)
+        if flags is None:
+            pinned.append(p)
+        else:
+            progs.append((p, flags))
     allow = load_allowlist(args.allowlist)
+
+    timed_out: list[str] = []
 
     def work(item: tuple[str, list[str]]) -> list[Mismatch]:
         program, flags = item
         oracle = run_one(args.yan, ORACLE, program, flags)
+        if timed_out_run(oracle):
+            timed_out.append(program)
         found: list[Mismatch] = []
         for b in names[1:]:
             found += compare(program, b, oracle, run_one(args.yan, b, program, flags))
@@ -164,12 +217,18 @@ def main(argv: list[str] | None = None) -> int:
 
     with ThreadPoolExecutor(args.jobs) as pool:
         found = [m for ms in pool.map(work, progs) for m in ms]
+    timed_out.sort()
     refusals = [m for m in found if m.field == "refused"]
     mismatches = found if args.strict_refusals else [m for m in found if m.field != "refused"]
 
     seen = {(m.program, m.backend) for m in mismatches}
     unexplained = [m for m in mismatches if (m.program, m.backend) not in allow]
-    stale = sorted(k for k in allow if k not in seen and (args.only is None or args.only in k[0]))
+    # An entry for a program this run left out (by --only, or pinned to another level) is not stale.
+    stale = sorted(
+        k
+        for k in allow
+        if k not in seen and (args.only is None or args.only in k[0]) and k[0] not in pinned
+    )
 
     by_pair: dict[tuple[str, str], list[Mismatch]] = defaultdict(list)
     for m in unexplained:
@@ -181,10 +240,17 @@ def main(argv: list[str] | None = None) -> int:
     for program, backend in stale:
         print(f"STALE allowlist entry {program} [{backend}] ({allow[(program, backend)]})")
     explained = len(seen) - len(by_pair)
+    at = "" if args.level is None else f" at --level {args.level}"
+    left_out = "" if args.level is None else f", {len(pinned)} pinned to another level"
+    # A program the oracle does not finish has no verdict; a backend that finishes it mismatches.
+    for program in timed_out:
+        print(f"NO VERDICT {program}: the oracle timed out after {TIMEOUT}s")
+    if timed_out:
+        left_out += f", {len(timed_out)} with no verdict (the oracle timed out)"
     print(
-        f"difftest: {len(progs)} programs x {names[1:]} vs {ORACLE}: "
+        f"difftest: {len(progs)} programs x {names[1:]} vs {ORACLE}{at}: "
         f"{len(by_pair)} unexplained, {explained} allowlisted, {len(stale)} stale, "
-        f"{len(refusals)} refused by a backend"
+        f"{len(refusals)} refused by a backend{left_out}"
     )
 
     if args.json:
@@ -192,7 +258,10 @@ def main(argv: list[str] | None = None) -> int:
             json.dumps(
                 {
                     "backends": names,
+                    "level": args.level,
                     "programs": len(progs),
+                    "pinned": pinned,
+                    "timed_out": timed_out,
                     "unexplained": [asdict(m) for m in unexplained],
                     "allowlisted": sorted(
                         f"{p} [{b}] {allow[(p, b)]}" for p, b in seen & allow.keys()
