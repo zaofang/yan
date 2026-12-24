@@ -4077,3 +4077,23 @@ sections = "21.6"
 rows = "R1500"
 topic = "a module that declares a type or variant by the name of a std class or sum holds that std type as its copy `std.<module>.<name>` whether or not it reaches it, so in Yan Core a bare std name is std's type only where no copy of it is declared; every engine gives a record std's behaviour (its shown text, its use as an `Error`, an `OsStr`, an `FsError` or a `ReplayDiverged`, a std failure the runtime makes) by that origin, never by the bare name, so a module's own `EncodingError` shows, compares, keys and matches as a record (RFC 0205 D1, amends R1498, #4188)"
 sections = "17.2"
+
+[[entry]]
+rows = "R1501"
+topic = "Yan Core spells an `Array` whose axes are all literal sizes as `Array[d1, ..., dn, T]`, the sizes in written order and in decimal, never as its storage list, so a group's element type, an item's identity hash, an impl head, a reified type and a generic instance tell `Array[3, T]` from `Array[4, T]` and from `List[T]`; items that mention such an array take a new identity hash once (RFC 0206 D1, #3593)"
+sections = "3.6, 11.2"
+
+[[entry]]
+rows = "R1502"
+topic = "the storage rule: in Yan Core a value of `List[T]` is accepted where a literal-sized `Array[d.., T]` is declared, and the reverse, for the same `T`; two arrays never fit each other by it, so `Array[3, T]` where `Array[4, T]` is declared stays E201, and it applies at the top of a type only (RFC 0206 D2, #3593)"
+sections = "3.5, 11.2"
+
+[[entry]]
+rows = "R1503"
+topic = "a literal-sized array is stored as the row-major list of its elements on every engine, one predicate deciding which array that is for every pass, and a property test draws exactly as many elements as the product of its sizes (RFC 0206 D3, #3593)"
+sections = "11.2, 18.4"
+
+[[entry]]
+rows = "R1504"
+topic = "raise prints a literal-sized array as written: its type, a list literal of rank 2 or more nested by row where an array is expected, also inside a literal of arrays, the type of the first binding to a literal of a local whose type holds an array, and `a[(i, j)]` for the row-major offset elaboration writes, so the round-trip laws hold for array programs (RFC 0206 D4, #3593)"
+sections = "16.5"

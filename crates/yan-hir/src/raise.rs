@@ -1071,7 +1071,7 @@ fn func(f: &y::FnDef, std: &dyn Std, marks: &Marks) -> R<FuncDef> {
             if !marks.sourced {
                 drop_inferred(&mut stmts, r.as_ref(), &b.types);
             }
-            arrays::body(&mut stmts, &f.params, &f.ret, &b.types);
+            arrays::body(&mut stmts, &f.params, &f.ret, &b.types, marks.sourced);
             if unit && matches!(stmts.last().map(|s| &s.kind), Some(StmtKind::Return(None))) {
                 stmts.pop();
             }

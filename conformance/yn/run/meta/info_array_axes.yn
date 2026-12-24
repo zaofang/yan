@@ -1,0 +1,33 @@
+-- spec: 10.4, 17.3, 11.2
+-- rows: R939, R1501
+-- note: info of a literal-sized array field is Array with one Positional axis per size, in written order, not the list that stores it (RFC 0206 D1, #3593)
+-- stdout:
+-- array 2 3 / builtin List
+
+@attribute
+shaped(d: DeclInfo) -> List[Decl] =
+  match d.subject
+    Type(ty:) -> [meta.const_item("shape_" + d.name.lower(), shape(ty))]
+    _ -> []
+
+shape(t: Type) -> str =
+  match meta.info(t)
+    Record(info:) -> "\(describe(info.fields[0].ty)) / \(describe(info.fields[1].ty))"
+    _ -> "other"
+
+describe(p: Type) -> str =
+  match meta.info(p)
+    Array(info:) -> "array \(size(info.axes[0])) \(size(info.axes[1]))"
+    Builtin(info:) -> "builtin \(info.name)"
+    _ -> "other"
+
+size(a: Axis) -> str =
+  match a
+    Positional(size:) -> "\(size)"
+    _ -> "?"
+
+@shaped
+type Grid = { a: Array[2, 3, int], b: List[int] }
+
+main() uses io =
+  io.print(shape_grid)

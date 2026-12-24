@@ -408,7 +408,8 @@ pub def main() uses io:
     g: Array[2, 2, int] = [[1, 2], [3, 4]]
     g = [[9, 9], [9, 9]]
     c = make(2)
-    io.print(f"{g} {c[1]}")
+    gs: list[Array[2, 2, int]] = [[[1, 2], [3, 4]], g.copy()]
+    io.print(f"{g} {c[1]} {gs}")
 "#;
 
 fn yan_in(dir: &std::path::Path, args: &[&str]) -> String {

@@ -5,10 +5,11 @@
 //! written form, so the raised module elaborates to the same Yan Core (16.5, laws 1 and 3):
 //!
 //! - a flat list literal where a literal-sized array of rank 2 or more is expected (a binding of
-//!   an array local, a `return`, an argument of a module function, a field of a module record)
-//!   nests by row, as the surfaces require (R463);
-//! - the first binding of an array local to a list literal keeps its written type, since a list
-//!   literal alone is a list;
+//!   an array local, a `return`, an argument of a module function, a field of a module record,
+//!   and inside a list, dict, tuple or option literal of arrays) nests by row, as the surfaces
+//!   require (R463);
+//! - without marks to go by (the bare raise of RFC 0034 D7), the first binding of a local whose
+//!   type holds an array to a literal keeps that type, since a list literal alone is a list;
 //! - an index that is the offset chain elaboration writes for `a[(i, j, ..)]` prints as that
 //!   tuple index.
 
@@ -60,6 +61,7 @@ pub(super) fn body(
     params: &[y::Param],
     ret: &y::Type,
     types: &HashMap<String, y::Type>,
+    sourced: bool,
 ) {
     let mut bound: HashSet<String> = (params.iter())
         .filter_map(|p| match p {
@@ -67,13 +69,14 @@ pub(super) fn body(
             y::Param::Cap { .. } => None,
         })
         .collect();
-    DECLS.with(|d| stmts(ss, ret, types, &d.borrow(), &mut bound));
+    DECLS.with(|d| stmts(ss, ret, types, sourced, &d.borrow(), &mut bound));
 }
 
 fn stmts(
     ss: &mut [Stmt],
     ret: &y::Type,
     types: &HashMap<String, y::Type>,
+    sourced: bool,
     d: &Decls,
     bound: &mut HashSet<String>,
 ) {
@@ -88,13 +91,17 @@ fn stmts(
                 ty,
                 value,
             } => {
-                if let Some(t) = types.get(n.as_str())
-                    && yan_core::array::literal_ty(t).is_some()
-                {
-                    let literal = matches!(value.kind, ExprKind::List(_));
+                if let Some(t) = types.get(n.as_str()) {
+                    let literal = matches!(
+                        value.kind,
+                        ExprKind::List(_) | ExprKind::Dict(_) | ExprKind::Tuple(_)
+                    );
                     nest(value, t);
-                    // A list literal alone is a list: the first binding keeps the array type.
+                    // A list literal alone is a list: without marks to go by, the first binding
+                    // keeps a type that holds an array (with marks, `Annotated` says).
                     if literal
+                        && !sourced
+                        && mentions(t)
                         && ty.is_none()
                         && !bound.contains(n.as_str())
                         && let Ok(t) = super::ty(t)
@@ -111,8 +118,23 @@ fn stmts(
             expr(x, types, d);
         }
         for b in blocks(&mut s.kind) {
-            stmts(b, ret, types, d, bound);
+            stmts(b, ret, types, sourced, d, bound);
         }
+    }
+}
+
+/// Whether `t` is or holds a literal-sized array.
+fn mentions(t: &y::Type) -> bool {
+    match t {
+        y::Type::Named(n) => {
+            yan_core::array::literal(n).is_some()
+                || n.args
+                    .iter()
+                    .any(|a| matches!(a, y::TArg::Type(t) if mentions(t)))
+        }
+        y::Type::Tuple(ts) | y::Type::Union(ts) => ts.iter().any(mentions),
+        y::Type::Refined { ty, .. } => mentions(ty),
+        y::Type::Dyn(_) | y::Type::Fn(_) => false,
     }
 }
 
@@ -188,10 +210,11 @@ fn expr(x: &mut Expr, types: &HashMap<String, y::Type>, d: &Decls) {
 }
 
 /// `v` nested by row when it is a flat list literal of every element of `t`, a literal-sized
-/// array of rank 2 or more.
+/// array of rank 2 or more, and likewise inside a list, dict, tuple or option literal of such
+/// arrays.
 fn nest(v: &mut Expr, t: &y::Type) {
     let Some((dims, _)) = yan_core::array::literal_ty(t) else {
-        return;
+        return inside(v, t);
     };
     let ExprKind::List(xs) = &v.kind else {
         return;
@@ -206,6 +229,38 @@ fn nest(v: &mut Expr, t: &y::Type) {
     })
     .into_iter();
     v.kind = rows(&mut flat, &dims);
+}
+
+/// [`nest`] in the elements of a literal of a built-in container of `t`.
+fn inside(v: &mut Expr, t: &y::Type) {
+    let arg = |n: &y::Named, k: usize| match n.args.get(k) {
+        Some(y::TArg::Type(t)) => Some(t.clone()),
+        _ => None,
+    };
+    match (t, &mut v.kind) {
+        (y::Type::Named(n), ExprKind::List(xs)) if n.path == ["List"] => {
+            if let Some(e) = arg(n, 0) {
+                xs.iter_mut().for_each(|x| nest(x, &e));
+            }
+        }
+        (y::Type::Named(n), ExprKind::Dict(kvs)) if n.path == ["Map"] => {
+            if let (Some(k), Some(e)) = (arg(n, 0), arg(n, 1)) {
+                for (a, b) in kvs {
+                    nest(a, &k);
+                    nest(b, &e);
+                }
+            }
+        }
+        (y::Type::Named(n), _) if n.path == ["Option"] => {
+            if let Some(e) = arg(n, 0) {
+                nest(v, &e);
+            }
+        }
+        (y::Type::Tuple(ts), ExprKind::Tuple(xs)) if ts.len() == xs.len() => {
+            xs.iter_mut().zip(ts).for_each(|(x, t)| nest(x, t));
+        }
+        _ => {}
+    }
 }
 
 /// The next `dims`-shaped grid of elements of `flat`, row-major.

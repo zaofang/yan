@@ -4,7 +4,7 @@
 - Research: no study (no Claude Doc). The evidence is the code analysis on #3593 and below, read
   at main `834fd9cc`, the five repros of that analysis, and the runs of
   `crates/yan-cli/tests/literal_arrays.rs`.
-- Rows: ROWS-D1 (D1), ROWS-D2 (D2), ROWS-D3 (D3), ROWS-D4 (D4), with their conformance cases in
+- Rows: R1501 (D1), R1502 (D2), R1503 (D3), R1504 (D4), with their conformance cases in
   the same PR (case with row, #1025).
 
 ## Summary
@@ -47,9 +47,13 @@ and adds the one typing rule that lets the two meet.
   for the three functions, then three, with the `list[int]` one unchanged.
 - **Not reachable**: remote handler signatures (an `Array` is not `Wire`, E720), wire schemas
   (E282) and dict keys (E221).
-- **Existing output**: no conformance case or difftest program changes. 2,324 cases on the
-  interpreter, 2,309 passing and the 15 listed failures, every case's result as at main; 870
-  difftest programs on the machine and cranelift with 0 unexplained (2026-12-24).
+- **Existing output**: no conformance case or difftest program changes. With this change merged
+  on main `946c09e4` (2026-12-24): 2,334 cases on the interpreter, 2,319 passing and the 15
+  listed failures, every existing case's result as at main `834fd9cc`, and the 10 new cases
+  passing; 875 difftest programs on the machine and cranelift with 0 unexplained. The 4 new
+  refusals are `cluster_group_array_or_list.yag` (a group of non-handles) and
+  `impl_array_sizes.yn` (a trait call on a built-in collection) on each native backend, E017 as
+  on main for those constructs, so both cases say they are interpreter-only.
 
 ## Decisions
 
@@ -72,7 +76,7 @@ base, trace root or remote message key could name the wrong item. Items that men
 literal-sized array keep their hashes; every hash case in the suite is unchanged.
 
 - Decision: accepted under standing acceptance (#2437), 2026-12-24.
-- Row: ROWS-D1.
+- Row: R1501.
 
 ### D2: the storage rule
 
@@ -91,7 +95,7 @@ value, which every backend would lower as a no-op), or giving each meeting point
 temporary (kernel launchers and std list calls take the list, so the rule is needed anyway).
 
 - Decision: accepted under standing acceptance (#2437), 2026-12-24.
-- Row: ROWS-D2.
+- Row: R1502.
 
 ### D3: the representation (11.2)
 
@@ -100,28 +104,30 @@ header; the sizes are in its type. One predicate decides which array that is
 (`yan_core::array::literal`) and what it is stored as (`yan_core::array::storage`), and every
 pass asks it: native layout (`yan-mir` shape and the recursion check), the interpreter's `widen`,
 the checker's view and closure containers, elaboration's cost proofs, raise's derive fields and
-the property-test generators. A drawn array has exactly the product of its sizes as elements;
-before, it was drawn as a list of any length (`counterexample: a = []` for `a: Array[3, int]`).
+the property-test generators. A drawn array has exactly as many elements as the product of its
+sizes; before, it was drawn as a list of any length (`counterexample: a = []` for
+`a: Array[3, int]`).
 An `Array` with a size variable or a labelled axis keeps the strided representation 11.2 names,
 and is still refused where it is not implemented (E017), never laid out as a list.
 
 - Decision: accepted under standing acceptance (#2437), 2026-12-24.
-- Row: ROWS-D3.
+- Row: R1503.
 
 ### D4: raise prints what was written
 
 Raise prints `Array[d.., T]` back as written, and a pass over each raised body
 (`yan-hir/src/raise/arrays.rs`) gives the rest its written form: a flat list literal where an
 array of rank 2 or more is expected (a binding, a `return`, a module function's argument, a module
-record's field) nests by row; the first binding of an array local to a list literal keeps its
-type, since a list literal alone is a list; and the offset chain elaboration writes for
-`a[(i, j)]` prints as that index. So law 1, its bare companion and law 3 (16.5) hold for array
-programs, which main broke by printing `list[int]`. A kernel body's bounds-checked chain
-(`std.array.checked2`) is not raised back; kernels are written in Yan, whose view does not go
-through raise.
+record's field, and inside a list, dict, tuple or option literal of arrays) nests by row; without
+marks to go by (the bare raise of RFC 0034 D7), the first binding of a local whose type holds an
+array to a literal keeps that type, since a list literal alone is a list; and the offset chain
+elaboration writes for `a[(i, j)]` prints as that index. So law 1, its bare companion and law 3
+(16.5) hold for array programs, which main broke by printing `list[int]`. A kernel body's
+bounds-checked chain (`std.array.checked2`) is not raised back; kernels are written in Yan, whose
+view does not go through raise.
 
 - Decision: accepted under standing acceptance (#2437), 2026-12-24.
-- Row: ROWS-D4.
+- Row: R1504.
 
 ### Not in scope: `Quantity[T, D]`
 
@@ -134,7 +140,21 @@ file.
 
 ## Spec changes
 
-- 3.5, rules on the grammar: the storage rule (D2).
-- 3.6: the identity of an item over a literal-sized array (D1).
-- 11.2, **Representation**: the literal-sized array's spelling and storage (D1, D3).
-- 16.5: raise of a literal-sized array (D4).
+- 3.5, rules on the grammar: **Literal-sized arrays**, the spelling (D1) and the storage rule
+  (D2).
+- 3.6: **Literal-sized arrays**, the identity of an item over one and the one-time hash change
+  (D1).
+- 11.2, **Representation**: **Literal sizes**, the spelling and the storage (D1, D3).
+- 18.4, **Property tests**: a drawn array has its size (D3).
+- 16.5: **Arrays through Yan Core**, raise of a literal-sized array (D4).
+
+## Cases
+
+- `conformance/yag/run/dist/cluster_group_array_sizes.yag` and
+  `cluster_group_array_or_list.yag` (R1450, R1501); `conformance/yn/run/meta/info_array_axes.yn`
+  (R939, R1501); `conformance/yn/run/traits/impl_array_sizes.yn` (R1501);
+  `conformance/cli/hash-literal-array-sizes` (R348, R1501).
+- `conformance/yir/pass/array_storage.yir` and `conformance/yir/fail/e201_array_sizes.yir`
+  (R1502); `conformance/yag/run/types/array_storage.yag` (R1502, R1503).
+- `conformance/cli/test-draws-literal-array-size` (R301, R1503).
+- `conformance/view/array_literals_yag_to_yag` (R1504).
