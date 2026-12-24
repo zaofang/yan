@@ -65,13 +65,15 @@ fn declared_ret<'c>(path: &str, c: &'c y::Call) -> Option<Declared<'c>> {
 
 /// A measure component's integer shape, `Err` with why native code cannot check it (a
 /// `bigint`, #3603, or a type it cannot tell), or `None` for a component that is not an
-/// integer.
-fn integer(s: Option<Shape>) -> Option<Result<Shape, &'static str>> {
+/// integer. `wide` says whether a shape is the built-in `int128` or `uint128`, not a module's
+/// own record of that name (`Types::built_in`, #4181).
+fn integer(
+    s: Option<Shape>,
+    wide: impl FnOnce(&Shape) -> bool,
+) -> Option<Result<Shape, &'static str>> {
     match s {
         Some(s @ Shape::Scalar(Ty::Int(_))) => Some(Ok(s)),
-        Some(Shape::Rec(n, f)) if matches!(n.as_str(), "i128" | "u128") => {
-            Some(Ok(Shape::Rec(n, f)))
-        }
+        Some(s @ Shape::Rec(..)) if wide(&s) => Some(Ok(s)),
         Some(Shape::BigInt) => Some(Err("a `bigint` `decreases` measure")),
         Some(_) => None,
         None => Some(Err("a `decreases` measure of unknown type")),
@@ -164,8 +166,13 @@ impl<'m> Fn<'_, 'm> {
                         )) => Some(Ty::Bool),
                         _ => match declared_ret(&path, c) {
                             Some(Declared::Named(None)) => return Ok(None),
-                            Some(Declared::Named(s)) => return Ok(integer(s)),
-                            Some(Declared::Param(t)) => return Ok(integer(Some(self.shape(t)?))),
+                            Some(Declared::Named(s)) => {
+                                return Ok(integer(s, |s| self.wide_int(s)));
+                            }
+                            Some(Declared::Param(t)) => {
+                                let s = self.shape(t)?;
+                                return Ok(integer(Some(s), |s| self.wide_int(s)));
+                            }
                             None => None,
                         },
                     };
@@ -173,14 +180,19 @@ impl<'m> Fn<'_, 'm> {
                 }
             },
         };
-        Ok(integer(shape))
+        Ok(integer(shape, |s| self.wide_int(s)))
+    }
+
+    /// Whether `s` is the built-in `int128` or `uint128`.
+    fn wide_int(&self, s: &Shape) -> bool {
+        matches!(self.types.built_in(s), Some("i128" | "u128"))
     }
 
     /// The value of measure component `e` of integer shape `shape`, as its words.
     fn measure_words(&mut self, e: &y::Expr, shape: Shape) -> R<Vec<(Operand, Ty)>> {
         let tys = match &shape {
             // `hi` compares as unsigned for a `u128`: the words are the two's-complement halves.
-            Shape::Rec(n, _) if n == "u128" => vec![time::U64, time::U64],
+            s if self.types.built_in(s) == Some("u128") => vec![time::U64, time::U64],
             s => s.tys(),
         };
         let v = match e {
@@ -518,12 +530,18 @@ mod tests {
     #[test]
     fn integer_shapes_are_checked_and_bigint_refused() {
         let rec = |n: &str| Some(Shape::Rec(n.into(), vec![]));
-        assert!(matches!(integer(Some(Shape::Scalar(I64))), Some(Ok(_))));
-        assert!(matches!(integer(rec("i128")), Some(Ok(_))));
-        assert!(matches!(integer(rec("u128")), Some(Ok(_))));
-        assert!(matches!(integer(Some(Shape::BigInt)), Some(Err(_))));
-        assert!(matches!(integer(None), Some(Err(_))));
-        assert!(integer(Some(Shape::Scalar(Ty::Bool))).is_none());
-        assert!(integer(rec("Point")).is_none());
+        let std = |s: &Shape| matches!(s, Shape::Rec(n, _) if n == "i128" || n == "u128");
+        assert!(matches!(
+            integer(Some(Shape::Scalar(I64)), std),
+            Some(Ok(_))
+        ));
+        assert!(matches!(integer(rec("i128"), std), Some(Ok(_))));
+        assert!(matches!(integer(rec("u128"), std), Some(Ok(_))));
+        assert!(matches!(integer(Some(Shape::BigInt), std), Some(Err(_))));
+        assert!(matches!(integer(None, std), Some(Err(_))));
+        assert!(integer(Some(Shape::Scalar(Ty::Bool)), std).is_none());
+        assert!(integer(rec("Point"), std).is_none());
+        // A module's own record named `i128` is no integer (#4181).
+        assert!(integer(rec("i128"), |_| false).is_none());
     }
 }

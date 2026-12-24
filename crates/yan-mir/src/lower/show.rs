@@ -26,13 +26,27 @@ impl<'a, 'm> Fn<'a, 'm> {
     /// Whether `show` of a value of shape `s` lowers: true of exactly the shapes `show_body`
     /// has a lowering for, with every shape it shows inside them, through named and boxed types
     /// too. A caller that may do without the text (an `assert` message) asks before emitting.
-    pub(super) fn showable(s: &Shape) -> bool {
-        Self::showable_in(s, &mut Vec::new())
+    pub(super) fn showable(&self, s: &Shape) -> bool {
+        self.showable_in(s, &mut Vec::new())
     }
 
     /// `showable`, `seen` holding the recursive types already being asked about.
-    fn showable_in(s: &Shape, seen: &mut Vec<String>) -> bool {
+    fn showable_in(&self, s: &Shape, seen: &mut Vec<String>) -> bool {
         let s = &*std_copy(s);
+        // A built-in std type, never a module's own record of its name (R1274, #4181).
+        if let Some(name) = self.types.built_in(s) {
+            return match name {
+                "SortedMap" | "SortedSet" => match super::sorted::kinds(s) {
+                    Some((k, e)) => self.showable_each(std::iter::once(&k).chain(e.as_ref()), seen),
+                    None => false,
+                },
+                // `civil_show` takes at most ten words.
+                "PlainDate" | "PlainTime" | "PlainDateTime" | "Period" | "MonoInstant" => {
+                    s.width() <= 10
+                }
+                _ => true,
+            };
+        }
         match s {
             Shape::Scalar(Ty::Ptr) => false,
             Shape::Scalar(_) | Shape::Fn(..) => true,
@@ -41,7 +55,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     return true;
                 }
                 seen.push(k.0.clone());
-                Self::showable_in(k.get(), seen)
+                self.showable_in(k.get(), seen)
             }
             Shape::Chan(..)
             | Shape::Actor(_)
@@ -52,48 +66,19 @@ impl<'a, 'm> Fn<'a, 'm> {
             | Shape::Once(_)
             | Shape::Lazy(_)
             | Shape::Guard(_) => false,
-            Shape::Set(k) => Self::showable_in(k, seen),
-            Shape::Rec(n, _) if n == "SortedMap" || n == "SortedSet" => {
-                match super::sorted::kinds(s) {
-                    Some((k, e)) => {
-                        Self::showable_each(std::iter::once(&k).chain(e.as_ref()), seen)
-                    }
-                    None => false,
-                }
-            }
-            // `civil_show` takes at most ten words.
-            Shape::Rec(name, _)
-                if matches!(
-                    name.as_str(),
-                    "PlainDate"
-                        | "PlainTime"
-                        | "PlainDateTime"
-                        | "Period"
-                        | "ZonedDateTime"
-                        | "TimeError"
-                        | "MonoInstant"
-                ) =>
-            {
+            Shape::Set(k) => self.showable_in(k, seen),
+            // `civil_show` takes at most ten words. These std types std declares as classes
+            // are records of the program, whose name does not say whose they are (#4181).
+            Shape::Rec(name, _) if matches!(name.as_str(), "ZonedDateTime" | "TimeError") => {
                 s.width() <= 10
             }
             Shape::Rec(name, fs) if name == "SysError" => {
-                fs.first().is_some_and(|(_, f)| Self::showable_in(f, seen))
+                fs.first().is_some_and(|(_, f)| self.showable_in(f, seen))
             }
             Shape::Rec(name, _)
                 if matches!(
                     name.as_str(),
-                    "CliError"
-                        | "Secret"
-                        | "Command"
-                        | "ProcError"
-                        | "TimeZone"
-                        | "Duration"
-                        | "Instant"
-                        | "i128"
-                        | "u128"
-                        | "EncodingError"
-                        | "JsonError"
-                        | "CsvError"
+                    "CliError" | "ProcError" | "EncodingError" | "JsonError" | "CsvError"
                 ) =>
             {
                 true
@@ -107,30 +92,84 @@ impl<'a, 'm> Fn<'a, 'm> {
             | Shape::WinPath
             | Shape::Str
             | Shape::StrView => true,
-            Shape::Rec(_, fs) => Self::showable_each(fs.iter().map(|(_, s)| s), seen),
-            Shape::Tuple(ss) => Self::showable_each(ss.iter(), seen),
+            Shape::Rec(_, fs) => self.showable_each(fs.iter().map(|(_, s)| s), seen),
+            Shape::Tuple(ss) => self.showable_each(ss.iter(), seen),
             // A union shows as its member, as `Option` shows as its value.
-            Shape::Sum(name, vs) if name == "Option" || name == "Union" => Self::showable_each(
+            Shape::Sum(name, vs) if name == "Option" || name == "Union" => self.showable_each(
                 vs.iter().filter_map(|(_, fs)| fs.first().map(|(_, s)| s)),
                 seen,
             ),
             Shape::Sum(_, vs) => {
-                Self::showable_each(vs.iter().flat_map(|(_, fs)| fs).map(|(_, s)| s), seen)
+                self.showable_each(vs.iter().flat_map(|(_, fs)| fs).map(|(_, s)| s), seen)
             }
-            Shape::Map(k, e) => Self::showable_each([&**k, &**e], seen),
-            Shape::Heap(e) => Self::keyable(e) && Self::showable_in(e, seen),
-            Shape::View(e) | Shape::Deque(e) | Shape::List(e) => Self::showable_in(e, seen),
+            Shape::Map(k, e) => self.showable_each([&**k, &**e], seen),
+            Shape::Heap(e) => Self::keyable(e) && self.showable_in(e, seen),
+            Shape::View(e) | Shape::Deque(e) | Shape::List(e) => self.showable_in(e, seen),
         }
     }
 
     /// Whether every one of `ss` is `showable`.
-    fn showable_each<'s>(ss: impl IntoIterator<Item = &'s Shape>, seen: &mut Vec<String>) -> bool {
-        ss.into_iter().all(|s| Self::showable_in(s, seen))
+    fn showable_each<'s>(
+        &self,
+        ss: impl IntoIterator<Item = &'s Shape>,
+        seen: &mut Vec<String>,
+    ) -> bool {
+        ss.into_iter().all(|s| self.showable_in(s, seen))
+    }
+
+    /// `show` of a value of built-in std type `name` (`Types::built_in`), of shape `s`.
+    fn show_built_in(&mut self, name: &str, v: &[Operand], s: &Shape) -> R<Operand> {
+        Ok(match name {
+            "SortedMap" | "SortedSet" => self.show_sorted(v, s)?,
+            "PlainDate" | "PlainTime" | "PlainDateTime" | "Period" | "MonoInstant" => {
+                let op = match name {
+                    "PlainDate" => "show.date",
+                    "PlainTime" => "show.time",
+                    "PlainDateTime" => "show.datetime",
+                    "Period" => "show.period",
+                    _ => "show.mono",
+                };
+                self.civil_show(op, v.to_vec())?
+            }
+            "Secret" => self.lit("Secret(***)"),
+            // `Command(['echo', 'hi'])`.
+            "Command" => {
+                let argv = self.argv(v)?;
+                let list = Shape::List(Box::new(Shape::Str));
+                let shown = self.show(std::slice::from_ref(&argv), &list, false)?;
+                self.glue(&list, &[argv]);
+                let (open, close) = (self.lit("Command("), self.lit(")"));
+                self.concat(vec![open, shown, close])
+            }
+            "TimeZone" => self.rt(
+                RtFn::TimeShow,
+                Ty::Ptr,
+                vec![Operand::Int(3), v[0].clone(), Operand::Int(0)],
+            ),
+            "Duration" | "Instant" | "i128" | "u128" => {
+                // `yan_rt::timeabi::time_show` kinds; a `uint128` joins its words unsigned.
+                let kind = Operand::Int(match name {
+                    "Duration" => 0,
+                    "Instant" => 1,
+                    "u128" => 4,
+                    _ => 2,
+                });
+                self.rt(
+                    RtFn::TimeShow,
+                    Ty::Ptr,
+                    vec![kind, v[0].clone(), v[1].clone()],
+                )
+            }
+            _ => unreachable!("every built-in record type shows: {name}"),
+        })
     }
 
     /// `show` of `s` with its own type expanded and the types it holds called.
     pub(super) fn show_body(&mut self, v: &[Operand], s: &Shape, nested: bool) -> R<Operand> {
         let s = &*std_copy(s);
+        if let Some(name) = self.types.built_in(s) {
+            return self.show_built_in(name, v, s);
+        }
         Ok(match s {
             Shape::Scalar(Ty::Int(t)) => {
                 let f = if t.signed {
@@ -160,43 +199,17 @@ impl<'a, 'm> Fn<'a, 'm> {
                 return unsupported("`show` of a `Mutex` or a `MutexGuard`");
             }
             Shape::Set(k) => self.show_set(v[0].clone(), k)?,
-            Shape::Rec(n, _) if n == "SortedMap" || n == "SortedSet" => self.show_sorted(v, s)?,
-            Shape::Rec(name, _)
-                if matches!(
-                    name.as_str(),
-                    "PlainDate"
-                        | "PlainTime"
-                        | "PlainDateTime"
-                        | "Period"
-                        | "ZonedDateTime"
-                        | "TimeError"
-                        | "MonoInstant"
-                ) =>
-            {
-                let op = match name.as_str() {
-                    "PlainDate" => "show.date",
-                    "PlainTime" => "show.time",
-                    "PlainDateTime" => "show.datetime",
-                    "Period" => "show.period",
-                    "ZonedDateTime" => "show.zoned",
-                    "MonoInstant" => "show.mono",
-                    _ => "show.error",
-                };
-                self.civil_show(op, v.to_vec())?
+            // Std types std declares as classes: records of the program, whose name does not
+            // say whose they are (#4181).
+            Shape::Rec(name, _) if name == "ZonedDateTime" => {
+                self.civil_show("show.zoned", v.to_vec())?
+            }
+            Shape::Rec(name, _) if name == "TimeError" => {
+                self.civil_show("show.error", v.to_vec())?
             }
             Shape::Rec(name, _) if name == "CliError" => {
                 let m = self.clone_value(v[..1].to_vec(), &Shape::Str)?;
                 m[0].clone()
-            }
-            Shape::Rec(name, _) if name == "Secret" => self.lit("Secret(***)"),
-            // `Command(['echo', 'hi'])` and `<program>: <message>`.
-            Shape::Rec(name, _) if name == "Command" => {
-                let argv = self.argv(v)?;
-                let list = Shape::List(Box::new(Shape::Str));
-                let shown = self.show(std::slice::from_ref(&argv), &list, false)?;
-                self.glue(&list, &[argv]);
-                let (open, close) = (self.lit("Command("), self.lit(")"));
-                self.concat(vec![open, shown, close])
             }
             // `os error <code>`, never the C library's text (RFC 0135 D3).
             Shape::Rec(name, fs) if name == "SysError" => {
@@ -204,32 +217,12 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let open = self.lit("os error ");
                 self.concat(vec![open, shown])
             }
+            // `<program>: <message>`.
             Shape::Rec(name, _) if name == "ProcError" => {
                 let p = self.clone_value(v[..1].to_vec(), &Shape::Str)?;
                 let m = self.clone_value(v[v.len() - 1..].to_vec(), &Shape::Str)?;
                 let sep = self.lit(": ");
                 self.concat(vec![p[0].clone(), sep, m[0].clone()])
-            }
-            Shape::Rec(name, _) if name == "TimeZone" => self.rt(
-                RtFn::TimeShow,
-                Ty::Ptr,
-                vec![Operand::Int(3), v[0].clone(), Operand::Int(0)],
-            ),
-            Shape::Rec(name, _)
-                if matches!(name.as_str(), "Duration" | "Instant" | "i128" | "u128") =>
-            {
-                // `yan_rt::timeabi::time_show` kinds; a `uint128` joins its words unsigned.
-                let instant = Operand::Int(match name.as_str() {
-                    "Duration" => 0,
-                    "Instant" => 1,
-                    "u128" => 4,
-                    _ => 2,
-                });
-                self.rt(
-                    RtFn::TimeShow,
-                    Ty::Ptr,
-                    vec![instant, v[0].clone(), v[1].clone()],
-                )
             }
             Shape::BigInt => self.rt(RtFn::BigStr, Ty::Ptr, vec![v[0].clone()]),
             Shape::Bytes => self.rt(RtFn::BytesRepr, Ty::Ptr, vec![v[0].clone()]),

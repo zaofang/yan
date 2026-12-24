@@ -334,6 +334,20 @@ impl Types<'_> {
             || self.sums.get(name).is_some_and(|s| s.tparams.is_empty())
     }
 
+    /// The built-in std type that record shape `s` is: its name when it is one of
+    /// [`BUILT_IN_RECS`] and the program does not lay that name out as its own type
+    /// ([`Types::lays_out_own`]). `None` for a module's own record of a std name, which is an
+    /// ordinary record (R1274, R1417, 17.2), and for any other shape. Every pass that treats
+    /// a record as a std type by its name asks this, so all of them agree with the layout.
+    pub(super) fn built_in<'s>(&self, s: &'s Shape) -> Option<&'s str> {
+        match s {
+            Shape::Rec(n, _) if BUILT_IN_RECS.contains(&n.as_str()) && !self.lays_out_own(n) => {
+                Some(n)
+            }
+            _ => None,
+        }
+    }
+
     pub(super) fn declares(&self, name: &str) -> bool {
         self.recs.get(name).is_some_and(|r| r.path.len() == 1)
             || self.sums.get(name).is_some_and(|s| s.path.len() == 1)
@@ -756,6 +770,28 @@ impl Types<'_> {
         ) && !self.declares(head)
     }
 }
+
+/// The std types laid out as records that [`Types::shape_node`] builds itself, with no record
+/// of the program: a `Shape::Rec` of one of these names is the std type exactly when the
+/// program declares no type of that name ([`Types::built_in`]). The std types std declares as
+/// classes (`ZonedDateTime`, `TimeError`, `EncodingError` and the like) are records of the
+/// program, so their name in a shape does not say whose they are (#4181).
+pub(super) const BUILT_IN_RECS: &[&str] = &[
+    "Duration",
+    "Instant",
+    "MonoInstant",
+    "PlainDate",
+    "PlainTime",
+    "PlainDateTime",
+    "Period",
+    "TimeZone",
+    "i128",
+    "u128",
+    "Command",
+    "Secret",
+    "SortedMap",
+    "SortedSet",
+];
 
 /// The fieldless failure types of section 9, which std declares.
 /// Failures a `par` ranks below every other: a cancelled wait, and the `SessionClosed` a session

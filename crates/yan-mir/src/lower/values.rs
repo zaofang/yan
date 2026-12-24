@@ -93,8 +93,8 @@ impl<'a, 'm> Fn<'a, 'm> {
                         continue;
                     }
                     // A sorted set is its one list of items.
-                    if let Shape::Rec(n, fs) = &shape
-                        && n == "SortedSet"
+                    if self.types.built_in(&shape) == Some("SortedSet")
+                        && let Shape::Rec(_, fs) = &shape
                         && let [(_, inner)] = fs.as_slice()
                     {
                         shape = inner.clone();

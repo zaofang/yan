@@ -119,7 +119,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             _ => {
                 let want = want.map(|t| self.shape(t)).transpose().ok()?;
                 let s = self.side_shape(a, other, want.as_ref())?;
-                Some(s).filter(Self::showable)
+                Some(s).filter(|s| self.showable(s))
             }
         };
         (kind == SideKind::Type || shape.is_some()).then_some(Plan { kind, ty, shape })
