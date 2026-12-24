@@ -1,0 +1,6 @@
+spec = "18.4"
+rows = ["R1083"]
+note = "under seed 5 a dropped reply and a partition each fail a `std.sim` cluster test, and each failure's `faults:` hash names the cluster faults that fired, so the two differ and neither is af1349b9f5f9a1a6, the hash of an empty plan (#4128)"
+commands = [["test", "--sim", "--seed", "5"]]
+exit = 1
+milestone = "M2a"

@@ -1,0 +1,60 @@
+# spec: 17.2, 17.3
+# rows: R1274, R1417, R493
+# note: a module's own record with a built-in std type's name keys a dict, a sorted dict, a set and a sorted set by its fields and shows there as a record, also past the std type's range (a `PlainTime` past one day) (#4181)
+# stdout:
+# {Duration(hi=1, lo=2): 3, Duration(hi=0, lo=0): 2} 2
+# sorted_dict({PlainTime(ns=-1): 'early', PlainTime(ns=100000000000000): 'late'})
+# sorted_set({Instant(hi=-1, lo=5), Instant(hi=0, lo=9)})
+# {TimeZone(id=7)} True False
+# {PlainDate(days=1, note='a'): Period(years=1, months=2, weeks=3, days=4)}
+
+@derive(Eq, Hash)
+class Duration:
+    hi: int
+    lo: uint64
+
+@derive(Eq, Hash, Ord)
+class Instant:
+    hi: int
+    lo: uint64
+
+@derive(Eq, Hash)
+class PlainDate:
+    days: int
+    note: str
+
+@derive(Eq, Hash, Ord)
+class PlainTime:
+    ns: int
+
+@derive(Eq, Hash)
+class TimeZone:
+    id: int
+
+class Period:
+    years: int
+    months: int
+    weeks: int
+    days: int
+
+pub def main() uses io:
+    dd: dict[Duration, int] = {}
+    dd[Duration(hi=1, lo=2)] = 1
+    dd[Duration(hi=0, lo=0)] = 2
+    dd[Duration(hi=1, lo=2)] = 3
+    io.print(f"{dd} {dd.get(Duration(hi=0, lo=0))}")
+    st: sorted_dict[PlainTime, str] = sorted_dict()
+    st[PlainTime(ns=100000000000000)] = "late"
+    st[PlainTime(ns=-1)] = "early"
+    io.print(f"{st}")
+    si: sorted_set[Instant] = sorted_set()
+    si.add(Instant(hi=0, lo=9))
+    si.add(Instant(hi=-1, lo=5))
+    io.print(f"{si}")
+    zs: set[TimeZone] = set()
+    zs.add(TimeZone(id=7))
+    zs.add(TimeZone(id=7))
+    io.print(f"{zs} {TimeZone(id=7) in zs} {TimeZone(id=0) in zs}")
+    pq: dict[PlainDate, Period] = {}
+    pq[PlainDate(days=1, note="a")] = Period(years=1, months=2, weeks=3, days=4)
+    io.print(f"{pq}")

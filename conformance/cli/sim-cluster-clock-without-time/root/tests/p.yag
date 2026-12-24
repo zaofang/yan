@@ -1,0 +1,20 @@
+class Box:
+    n: int
+
+def put(var self: Box, v: int) -> int:
+    self.n = v
+    return v
+
+@remote
+def make(start: int) -> Box:
+    return Box(n=start)
+
+def test_count() uses cluster, io:
+    with cluster = sim(2, 0, Faults(partition=2 * ms, heal=3 * ms)):
+        a = cluster.spawn(ChildSpec(make, (0,)), placement=On(cluster.nodes()[1]))
+        lost = 0
+        for i in range(400):
+            if (a.put(i) else e -> -1) != i:
+                lost += 1
+        print(f"lost {lost}")
+        assert lost == -1

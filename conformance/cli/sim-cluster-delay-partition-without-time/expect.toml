@@ -1,0 +1,6 @@
+spec = "18.4"
+rows = ["R1082", "R1083", "R992", "R377"]
+note = "in a sim cluster test that does not name `time`, message delays advance the test's virtual clock through the seeded partitions, so seed 7 gives one count of lost calls and one fault plan hash on every run"
+command = ["test", "--no-cache", "--sim", "--seed", "7"]
+exit = 1
+milestone = "M1"

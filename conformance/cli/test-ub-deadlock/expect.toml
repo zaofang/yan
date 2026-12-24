@@ -1,0 +1,6 @@
+spec = "18.4"
+rows = ["R1380", "R396"]
+note = "under `yan test --ub` a test whose wait nothing can end, an actor call whose handler waits on a channel nothing sends to or a plain `recv` on such a channel, fails with the `deadlock` panic as on the interpreter, with the `--ub` repro, and the next test still runs and passes (#4225)"
+commands = [["test", "--ub"]]
+exit = 1
+milestone = "M2a"

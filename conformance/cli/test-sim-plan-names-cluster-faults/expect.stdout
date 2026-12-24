@@ -1,0 +1,3 @@
+FAIL tests.drop.test_one_bump (proposed) failed: assert failed at tests/drop.yag:28: `v == 1`; left is 3, right is 1 | seed: 5 | faults: 43ee5329ace8e5a2 | repro: yan test --sim --seed 5 --only tests.drop.test_one_bump
+FAIL tests.partition.test_write_lands (proposed) failed: assert failed at tests/partition.yag:23: `ok` | seed: 5 | faults: 4eee59ad2f17c7a1 | repro: yan test --sim --seed 5 --only tests.partition.test_write_lands
+0 of 2 tests passed

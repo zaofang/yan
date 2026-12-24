@@ -1,0 +1,12 @@
+# spec: 13.1, 13.2
+# note: a class is declared by a type name, which is PascalCase, so a class named like a built-in type that Yan Agent or Yan Core spells in lowercase is E100 at the declaration, as Yan reports `type u128 = { v: int }`, never a module type that every use of the name in a type misses (#4190)
+# expect: E100 at 5:7
+
+class uint128:
+    v: int
+
+def get(x: uint128) -> int:
+    return x.v
+
+pub def main() uses io:
+    io.print(f"{get(uint128(v=3))}")
