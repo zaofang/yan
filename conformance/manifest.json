@@ -5624,6 +5624,24 @@
    ]
   },
   {
+   "path": "yag/fail/names/e100_class_named_like_built_in_type.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "13.1",
+    "13.2"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E100",
+     "line": 5,
+     "col": 7
+    }
+   ]
+  },
+  {
    "path": "yag/fail/names/e112_type_name_words.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -11762,6 +11780,40 @@
    "exit": 0
   },
   {
+   "path": "yag/run/actor/held_state_across_restart.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "9.6",
+    "17.3"
+   ],
+   "rows": [
+    "R958",
+    "R980"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "-1\n2\n2\n2\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/actor/held_state_across_stop.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "9.6",
+    "17.3"
+   ],
+   "rows": [
+    "R980",
+    "R981"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "-1\n2\n-2\n2\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/actor/idle_mail_outside_par.yag",
    "kind": "run",
    "milestone": "M1",
@@ -14162,6 +14214,42 @@
    "flags": [],
    "expect": [],
    "stdout": "True True True True False\nHigh() Low()\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/items/own_std_named_records_keys.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.2",
+    "17.3"
+   ],
+   "rows": [
+    "R1274",
+    "R1417",
+    "R493"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "{Duration(hi=1, lo=2): 3, Duration(hi=0, lo=0): 2} 2\nsorted_dict({PlainTime(ns=-1): 'early', PlainTime(ns=100000000000000): 'late'})\nsorted_set({Instant(hi=-1, lo=5), Instant(hi=0, lo=9)})\n{TimeZone(id=7)} True False\n{PlainDate(days=1, note='a'): Period(years=1, months=2, weeks=3, days=4)}\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/items/own_std_named_records_show.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.2",
+    "17.3"
+   ],
+   "rows": [
+    "R1274",
+    "R1417",
+    "R493"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "Duration(hi=1, lo=2) [Duration(hi=1, lo=2)] True True small 7 big 1\nPlainDate(days=1, note='a') epoch e x other\nPlainTime(ns=100000000000000) True [PlainTime(ns=-1)]\nTimeZone(id=0) True none zone 7\nInstant(hi=-1, lo=5) Period(years=1, months=2, weeks=3, days=4)\n",
    "exit": 0
   },
   {
@@ -17083,6 +17171,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/cli_parse_beside_own_cli_error.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.2"
+   ],
+   "rows": [
+    "R1498",
+    "R1274"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "a.txt Dark()\nerror: invalid value 'red' for <color>: expected one of dark, light\nusage: count [options] <path> <color> False\nCliError(message='m')\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/cli_parse_env.yag",
    "kind": "run",
    "milestone": "M1",
@@ -18699,6 +18803,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/read_dir_beside_own_dir_entry.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.2"
+   ],
+   "rows": [
+    "R1498",
+    "R1274"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "[DirEntry(name_os=OsStr(bytes=b'x'), path_os=OsStr(bytes=b'd/x'))]\nnope not found\nDirEntry(name='n') OsStr(text='o') FsError(path='p')\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/regex_anchors.yag",
    "kind": "run",
    "milestone": "M1",
@@ -19064,6 +19184,24 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/std_built_ins_beside_own_types.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.2",
+    "17.5"
+   ],
+   "rows": [
+    "R1498",
+    "R1274",
+    "R601"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2024-03-10T07:00:00Z 2024-03-10T03:00:00 Instant(n=3) PlainDateTime(days=2)\nStamp(zone=America/New_York, took=PT1M30S, mine=Duration(hi=1, lo=2)) True\n{Stamp(zone=America/New_York, took=PT1M30S, mine=Duration(hi=1, lo=2)): 1}\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/str_isascii.yag",
    "kind": "run",
    "milestone": "M1",
@@ -19417,6 +19555,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/time_parse_beside_own_time_error.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.2"
+   ],
+   "rows": [
+    "R1498",
+    "R1274"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2024-03-10T03:00:00-04:00[America/New_York] America/New_York\ntime zone offset mismatch at 19 19\nTimeError(at=1, reason='mine') True\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/time_range_checked.yag",
    "kind": "run",
    "milestone": "M1",
@@ -19532,6 +19686,24 @@
    "flags": [],
    "expect": [],
    "stdout": "0 0 1 -1 0 -1\n-1 1 0\n-1 1 0\n1 -1 -1\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/std/zoned_beside_own_time_zone.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.2",
+    "17.5"
+   ],
+   "rows": [
+    "R1498",
+    "R1274",
+    "R601"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2024-03-10T03:00:00-04:00[America/New_York] America/New_York America/New_York -14400\ntime zone offset mismatch at 19\nFalse True UTC\n{America/New_York: 3, UTC: 2}\n{2024-03-10T03:00:00-04:00[America/New_York]: 'a', 2024-06-01T12:00:00+00:00[UTC]: 'b'}\nTimeZone(name='x') {TimeZone(name='x')} False\n",
    "exit": 0
   },
   {
@@ -32365,6 +32537,40 @@
    "exit": 0
   },
   {
+   "path": "yir/run/std_copy_alone_written_by_hand.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "17.2"
+   ],
+   "rows": [
+    "R1498",
+    "R1500"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "invalid hex at 9\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/std_copy_written_by_hand.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "17.2"
+   ],
+   "rows": [
+    "R1500",
+    "R1498"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "EncodingError(note='x')\nB\ninvalid scalar value at 0 0\n3.0 1 1 2\ninvalid hex at 9 9\n",
+   "exit": 0
+  },
+  {
    "path": "yir/run/string_escapes.yir",
    "kind": "run",
    "milestone": "M0",
@@ -32934,6 +33140,24 @@
    ]
   },
   {
+   "path": "ub/actor_state_dropped_at_stop.yag",
+   "kind": "ub",
+   "milestone": "M1",
+   "spec": [
+    "6.9",
+    "9.6"
+   ],
+   "rows": [
+    "R1098",
+    "R957",
+    "R978"
+   ],
+   "flags": [],
+   "expect": [],
+   "ub": "none",
+   "warn": "none"
+  },
+  {
    "path": "ub/allocator_free_wrong_size.yn",
    "kind": "ub",
    "milestone": "M3",
@@ -33309,6 +33533,23 @@
    "flags": [],
    "expect": [],
    "ub": "none"
+  },
+  {
+   "path": "ub/sim_actor_list_state_no_leak.yag",
+   "kind": "ub",
+   "milestone": "M1",
+   "spec": [
+    "6.9",
+    "9.6.1"
+   ],
+   "rows": [
+    "R1098",
+    "R414"
+   ],
+   "flags": [],
+   "expect": [],
+   "ub": "none",
+   "warn": "none"
   },
   {
    "path": "ub/take_then_write_is_defined.yn",
@@ -38210,6 +38451,75 @@
     ],
     "as": "yag",
     "note": "a short-circuit and or or prints back as the operator: in a return, an if test, nested under not, in a while test, nested in a while test and in a match guard (#2854, #2855)"
+   }
+  },
+  {
+   "path": "view/std_copies_yag_to_yir",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1500",
+    "R1498"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1500",
+     "R1498"
+    ],
+    "as": "yir",
+    "note": "the Yan Agent that `std_copies_yir_to_yag` raises elaborates back to the same Yan Core, byte for byte (#4200)"
+   }
+  },
+  {
+   "path": "view/std_copies_yir_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1500",
+    "R1498"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1500",
+     "R1498"
+    ],
+    "as": "yag",
+    "note": "Yan Core read from its text holds a std copy's path as the one segment elaboration writes, so the module's own `Round` and `EncodingError` beside the copies `std.math.Round` and `std.encoding.EncodingError` raise as the module's own and the copies are left out (#4200)"
+   }
+  },
+  {
+   "path": "view/std_copies_yir_to_yir",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1500",
+    "R1498"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.5",
+    "rows": [
+     "R1500",
+     "R1498"
+    ],
+    "as": "yir",
+    "note": "hand-written Yan Core with std copies in a type, a declaration, a constructor and a pattern prints back byte for byte (#4200)"
    }
   },
   {
@@ -43285,6 +43595,36 @@
    }
   },
   {
+   "path": "cli/run-level-unknown-refused",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.1"
+   ],
+   "rows": [
+    "R18"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.1",
+    "rows": [
+     "R18"
+    ],
+    "note": "`yan run --level` takes `check`, `release` or `prove` (8.5); any other value is refused as a usage error naming them, and the program does not run (#4215)",
+    "commands": [
+     [
+      "run",
+      "--level",
+      "foo",
+      "m.yag"
+     ]
+    ],
+    "exit": 2,
+    "milestone": "M1"
+   }
+  },
+  {
    "path": "cli/run-reports-linked-errors-beside-own",
    "kind": "cli",
    "milestone": "M1",
@@ -43389,6 +43729,76 @@
      "gen",
      "trades.parquet"
     ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/sim-cluster-clock-without-time",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R1082",
+    "R1083",
+    "R960",
+    "R377"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R1082",
+     "R1083",
+     "R960",
+     "R377"
+    ],
+    "note": "a sim cluster test that does not name `time` runs on the test's virtual clock (7.3): nothing waits, so the clock stays at the binding, no seeded partition has begun and seed 7 loses no call, with the empty fault plan, on every run",
+    "command": [
+     "test",
+     "--no-cache",
+     "--sim",
+     "--seed",
+     "7"
+    ],
+    "exit": 1,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/sim-cluster-delay-partition-without-time",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R1082",
+    "R1083",
+    "R992",
+    "R377"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R1082",
+     "R1083",
+     "R992",
+     "R377"
+    ],
+    "note": "in a sim cluster test that does not name `time`, message delays advance the test's virtual clock through the seeded partitions, so seed 7 gives one count of lost calls and one fault plan hash on every run",
+    "command": [
+     "test",
+     "--no-cache",
+     "--sim",
+     "--seed",
+     "7"
+    ],
+    "exit": 1,
     "milestone": "M1"
    }
   },
@@ -44399,6 +44809,36 @@
    }
   },
   {
+   "path": "cli/test-sim-plan-names-cluster-faults",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R1083"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R1083"
+    ],
+    "note": "under seed 5 a dropped reply and a partition each fail a `std.sim` cluster test, and each failure's `faults:` hash names the cluster faults that fired, so the two differ and neither is af1349b9f5f9a1a6, the hash of an empty plan (#4128)",
+    "commands": [
+     [
+      "test",
+      "--sim",
+      "--seed",
+      "5"
+     ]
+    ],
+    "exit": 1,
+    "milestone": "M2a"
+   }
+  },
+  {
    "path": "cli/test-snap-changed",
    "kind": "cli",
    "milestone": "M1",
@@ -44559,6 +44999,36 @@
     ],
     "exit": 0,
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/test-ub-deadlock",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R1380",
+    "R396"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R1380",
+     "R396"
+    ],
+    "note": "under `yan test --ub` a test whose wait nothing can end, an actor call whose handler waits on a channel nothing sends to or a plain `recv` on such a channel, fails with the `deadlock` panic as on the interpreter, with the `--ub` repro, and the next test still runs and passes (#4225)",
+    "commands": [
+     [
+      "test",
+      "--ub"
+     ]
+    ],
+    "exit": 1,
+    "milestone": "M2a"
    }
   },
   {

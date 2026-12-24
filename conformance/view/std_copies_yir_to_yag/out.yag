@@ -1,0 +1,32 @@
+type Round = NearestEven() | Up()
+
+class EncodingError:
+    note: str
+
+def pick(r: Round) -> int:
+    match r:
+        case NearestEven():
+            return 0
+        case Up():
+            return 1
+
+def side(r: math.Round) -> int:
+    match r:
+        case NearestEven():
+            return 0
+        case Up():
+            return 1
+        case Down():
+            return 2
+        case TowardZero():
+            return 3
+
+def text(n: int) -> str fail encoding.EncodingError:
+    c = chr(n)?
+    return f"{c}"
+
+def main() uses io:
+    io.print(f"{EncodingError(note='x')}")
+    io.print(text(66) else e -> f"{e}")
+    io.print(text(55296) else e -> f"{e} {e.at}")
+    io.print(f"{math.floor_div(7.0, 2.0)} {pick(Up())} {side(math.Up())}")

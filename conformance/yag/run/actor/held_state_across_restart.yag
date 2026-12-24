@@ -1,0 +1,42 @@
+# spec: 9.6, 17.3
+# rows: R958, R980
+# note: a handler that held the state across a one_for_all restart puts it back after; the restart's state stays (#4230)
+# stdout:
+# -1
+# 2
+# 2
+# 2
+
+class Bag:
+    xs: list[int]
+
+def bag(n: int) -> Bag:
+    return Bag(xs=[n])
+
+def hold(var self: Bag, var rx: Receiver[int]) -> int:
+    got = rx.recv() else e -> None
+    self.xs.append(7)
+    return len(self.xs)
+
+def add(var self: Bag, by: int) -> int fail str:
+    if by < 0:
+        fail "negative"
+    self.xs.append(by)
+    return len(self.xs)
+
+def poke(a: Actor[Bag], var tx: Sender[int]) -> int:
+    r = a.add(-1) else -1
+    tx.send(7) else e -> None
+    return r
+
+def main() uses io:
+    with sched = sequential():
+        with supervisor(actor.one_for_all()):
+            a = actor.start(ChildSpec(bag, (0,)))
+            b = actor.start(ChildSpec(bag, (100,)))
+            tx, rx = Channel[int](1)
+            par concurrent:
+                print(b.hold(&rx) else -1)
+                print(poke(a, &tx))
+            print(b.add(1) else -2)
+            print(a.add(1) else -3)

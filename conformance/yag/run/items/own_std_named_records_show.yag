@@ -1,0 +1,71 @@
+# spec: 17.2, 17.3
+# rows: R1274, R1417, R493
+# note: a module's own record with a built-in std type's name is an ordinary record: it shows, compares, orders and matches by its own fields, never as the std type, whether its fields match the std layout (`Duration`, `PlainTime`, `TimeZone`) or not (`PlainDate`) (#4181)
+# stdout:
+# Duration(hi=1, lo=2) [Duration(hi=1, lo=2)] True True small 7 big 1
+# PlainDate(days=1, note='a') epoch e x other
+# PlainTime(ns=100000000000000) True [PlainTime(ns=-1)]
+# TimeZone(id=0) True none zone 7
+# Instant(hi=-1, lo=5) Period(years=1, months=2, weeks=3, days=4)
+
+@derive(Eq, Hash, Ord)
+class Duration:
+    hi: int
+    lo: uint64
+
+@derive(Eq, Hash, Ord)
+class PlainDate:
+    days: int
+    note: str
+
+@derive(Eq, Hash, Ord)
+class PlainTime:
+    ns: int
+
+@derive(Eq, Hash)
+class TimeZone:
+    id: int
+
+class Instant:
+    hi: int
+    lo: uint64
+
+class Period:
+    years: int
+    months: int
+    weeks: int
+    days: int
+
+def kind(d: Duration) -> str:
+    match d:
+        case Duration(hi=0, lo=l):
+            return f"small {l}"
+        case Duration(hi=h):
+            return f"big {h}"
+
+def place(p: PlainDate) -> str:
+    match p:
+        case PlainDate(days=0, note=n):
+            return f"epoch {n}"
+        case PlainDate(note="x"):
+            return "x"
+        case _:
+            return "other"
+
+def zone(z: TimeZone) -> str:
+    match z:
+        case TimeZone(id=0):
+            return "none"
+        case TimeZone(id=i):
+            return f"zone {i}"
+
+pub def main() uses io:
+    d = Duration(hi=1, lo=2)
+    io.print(f"{d.copy()} {[d.copy()]} {d.copy() == Duration(hi=1, lo=2)} {d.copy() < Duration(hi=1, lo=3)} {kind(Duration(hi=0, lo=7))} {kind(d)}")
+    p = PlainDate(days=1, note="a")
+    io.print(f"{p.copy()} {place(PlainDate(days=0, note='e'))} {place(PlainDate(days=3, note='x'))} {place(p)}")
+    t = PlainTime(ns=100000000000000)
+    io.print(f"{t.copy()} {t > PlainTime(ns=-1)} {[PlainTime(ns=-1)]}")
+    z = TimeZone(id=0)
+    io.print(f"{z.copy()} {z.copy() == TimeZone(id=0)} {zone(z)} {zone(TimeZone(id=7))}")
+    io.print(f"{Instant(hi=-1, lo=5)} {Period(years=1, months=2, weeks=3, days=4)}")

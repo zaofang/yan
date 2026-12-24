@@ -1,0 +1,119 @@
+-- spec: 3.5, 17.2
+-- rows: R1500, R1498
+-- note: a hand-written Yan Core module holds std's `EncodingError` and `Round` as their copies `std.encoding.EncodingError` and `std.math.Round` beside its own records of those names; a copy's path in a type, a declaration, a constructor and a pattern names std's type on every engine, and the bare names stay the module's (#4200)
+-- stdout:
+-- EncodingError(note='x')
+-- B
+-- invalid scalar value at 0 0
+-- 3.0 1 1 2
+-- invalid hex at 9 9
+
+module std_copy_written_by_hand
+
+pub record std.encoding.EncodingError { pub at: i64, pub reason: EncodingReason }
+
+pub sum EncodingReason { Utf8, Hex, Base64, Scalar }
+
+pub sum std.math.Round { NearestEven, Up, Down, TowardZero }
+
+sum Round { NearestEven, Up }
+
+record EncodingError { note: Str }
+
+fn pick(let r: Round) -> i64 {
+    match r {
+        NearestEven => {
+            ret 0
+        }
+        Up => {
+            ret 1
+        }
+    }
+}
+
+fn side(let r: std.math.Round) -> i64 {
+    match r {
+        NearestEven => {
+            ret 0
+        }
+        Up => {
+            ret 1
+        }
+        Down => {
+            ret 2
+        }
+        TowardZero => {
+            ret 3
+        }
+    }
+}
+
+fn at_of(let e: std.encoding.EncodingError) -> i64 {
+    match e {
+        std.encoding.EncodingError { at: a, reason: _ } => {
+            ret a
+        }
+    }
+}
+
+fn text(let n: i64) -> Str fail std.encoding.EncodingError {
+    let c: char = std.prelude.chr(let n)?
+    let s: Str = std.fmt.show[char](let c)
+    ret s
+}
+
+fn main(cap io: Io) -> Unit {
+    let own: EncodingError = EncodingError { note: "x" }
+    let s1: Str = std.fmt.show[EncodingError](let own)
+    std.io.print(cap io, let s1)
+    let r1: Result[Str, std.encoding.EncodingError] = try text(let 66)
+    match r1 {
+        Ok { value: v } => {
+            std.io.print(cap io, let v)
+        }
+        Err { error: e } => {
+            let s2: Str = std.fmt.show[std.encoding.EncodingError](let e)
+            std.io.print(cap io, let s2)
+        }
+    }
+    let r2: Result[Str, std.encoding.EncodingError] = try text(let 55296)
+    match r2 {
+        Ok { value: v } => {
+            std.io.print(cap io, let v)
+        }
+        Err { error: e } => {
+            let s3: Str = std.fmt.show[std.encoding.EncodingError](let e)
+            let s4: Str = std.text.concat(let s3, let " ")
+            let n: i64 = at_of(let e)
+            let s5: Str = std.fmt.show[i64](let n)
+            let s6: Str = std.text.concat(let s4, let s5)
+            std.io.print(cap io, let s6)
+        }
+    }
+    let even: std.math.Round = std.math.Round.NearestEven {}
+    let f: f64 = std.math.floor_div(let 7.0, let 2.0, let even)
+    let s7: Str = std.fmt.show[f64](let f)
+    let mine: i64 = pick(let Up)
+    let s8: Str = std.fmt.show[i64](let mine)
+    let up: std.math.Round = std.math.Round.Up {}
+    let u: i64 = side(let up)
+    let s9: Str = std.fmt.show[i64](let u)
+    let down: std.math.Round = std.math.Round.Down {}
+    let w: i64 = side(let down)
+    let s10: Str = std.fmt.show[i64](let w)
+    let t1: Str = std.text.concat(let s7, let " ")
+    let t2: Str = std.text.concat(let t1, let s8)
+    let t3: Str = std.text.concat(let t2, let " ")
+    let t4: Str = std.text.concat(let t3, let s9)
+    let t5: Str = std.text.concat(let t4, let " ")
+    let t6: Str = std.text.concat(let t5, let s10)
+    std.io.print(cap io, let t6)
+    let built: std.encoding.EncodingError = std.encoding.EncodingError { at: 9, reason: Hex }
+    let s11: Str = std.fmt.show[std.encoding.EncodingError](let built)
+    let s12: Str = std.text.concat(let s11, let " ")
+    let k: i64 = at_of(let built)
+    let s13: Str = std.fmt.show[i64](let k)
+    let s14: Str = std.text.concat(let s12, let s13)
+    std.io.print(cap io, let s14)
+    ret ()
+}

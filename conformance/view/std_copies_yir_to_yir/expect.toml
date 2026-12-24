@@ -1,0 +1,4 @@
+spec = "3.5"
+rows = ["R1500", "R1498"]
+as = "yir"
+note = "hand-written Yan Core with std copies in a type, a declaration, a constructor and a pattern prints back byte for byte (#4200)"

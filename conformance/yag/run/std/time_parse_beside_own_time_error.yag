@@ -1,0 +1,22 @@
+# spec: 17.2
+# rows: R1498, R1274
+# note: beside a module's own `TimeError`, `ZonedDateTime.parse` fails with std's `TimeError`, which `time.TimeError` names, `?` propagates and `else e` binds and shows, on every engine; the module's own shows as a record (#4188; native code refused the `?` across error types)
+# stdout:
+# 2024-03-10T03:00:00-04:00[America/New_York] America/New_York
+# time zone offset mismatch at 19 19
+# TimeError(at=1, reason='mine') True
+
+@derive(Eq, Hash)
+class TimeError:
+    at: int
+    reason: str
+
+def zp(s: str) -> str fail time.TimeError:
+    z = ZonedDateTime.parse(s)?
+    return f"{z} {z.zone}"
+
+pub def main() uses io:
+    io.print(zp("2024-03-10T03:00:00-04:00[America/New_York]") else e -> f"{e}")
+    io.print(zp("2024-03-10T03:00:00-05:00[America/New_York]") else e -> f"{e} {e.at}")
+    mine = TimeError(at=1, reason="mine")
+    io.print(f"{mine} {mine == TimeError(at=1, reason='mine')}")
