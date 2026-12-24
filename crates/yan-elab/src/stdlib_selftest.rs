@@ -689,7 +689,12 @@ fn a_synthesized_failure_is_std_beside_a_modules_own() {
     ] {
         assert!(text.contains(want), "{want}\n{text}");
     }
-    assert!(!text.contains("std.chan.Full"), "{text}");
+    // The module declares a `Full`, so it holds `std.chan.Full`'s copy too, reached or not
+    // (#4188), and the bare `Full` stays its own.
+    assert!(
+        text.contains("pub record std.chan.Full[T: Type] { pub value: T }"),
+        "{text}"
+    );
     assert_eq!(run(full), "Undelivered(reason=Full(), args=(2,))\nmine\n");
     let both = "class Full:\n    why: str\n\nclass Log:\n    n: int\n\n\
                 def add(var self: Log, v: int):\n    self.n += v\n\n\

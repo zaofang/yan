@@ -12,8 +12,6 @@ use crate::{Cx, Globals, R, Ty};
 
 pub(crate) mod built_in;
 mod shadow;
-mod within;
-pub use within::StdWithin;
 pub(crate) use shadow::{ACTOR_ERROR, EXPIRY, FULL, Shadow, TRANSPORT, bare, is_std_path};
 
 pub(crate) struct Decl {
