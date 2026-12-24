@@ -1,0 +1,14 @@
+module in
+
+pub record std.encoding.EncodingError { pub at: i64, pub reason: EncodingReason }
+
+pub sum EncodingReason { Utf8, Hex, Base64, Scalar }
+
+record EncodingError { note: Str }
+
+pub fn main(cap io: Io) -> Unit {
+    let _t1: EncodingError = EncodingError { note: "x" }
+    let _t2: Str = std.fmt.show[EncodingError](let _t1)
+    std.io.print(cap io, let _t2)
+    ret ()
+}

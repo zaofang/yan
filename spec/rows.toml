@@ -4072,3 +4072,8 @@ sections = "17.2"
 rows = "R1499"
 topic = "R289's budget is per part: the prose of `yan skill`, the Yan Agent primer, stays at or under 500 tokens, and its canonical example set has at most five examples and costs no more tokens than the typed-Python example set the harness gives the other arm, both in the 21.6 unit (RFC 0204 D1, amends R289, #4150)"
 sections = "21.6"
+
+[[entry]]
+rows = "R1500"
+topic = "a module that declares a type or variant by the name of a std class or sum holds that std type as its copy `std.<module>.<name>` whether or not it reaches it, so in Yan Core a bare std name is std's type only where no copy of it is declared; every engine gives a record std's behaviour (its shown text, its use as an `Error`, an `OsStr`, an `FsError` or a `ReplayDiverged`, a std failure the runtime makes) by that origin, never by the bare name, so a module's own `EncodingError` shows, compares, keys and matches as a record (RFC 0205 D1, amends R1498, #4188)"
+sections = "17.2"
