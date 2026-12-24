@@ -4109,6 +4109,11 @@ topic = "a function type's failure is covariant: a value that cannot fail fits a
 sections = "4.6"
 
 [[entry]]
+rows = "R1507"
+topic = "`==`, `!=`, `in` and `not in` on a value of a type parameter, or of a list, view, set, tuple, option, result or map that holds one, need a bound on the parameter that reaches `Eq`, directly or through supertraits (`T: Ord` does, `T: Hash` does not); E221 at the comparison otherwise, as `<` on a parameter without `Ord` is (RFC 0208 D1, #2140 item 1)"
+sections = "10.3"
+
+[[entry]]
 rows = "R1508"
 topic = "an inout borrow, an `&` argument or the receiver of a `var self` method, of a place whose type's alignment exceeds the least `packed(n)` on its path from the root local, at any depth (`&x.h.f`, `&xs[i].f`, `x.h.m()`), is E917 naming the packed record and the field path (RFC 0209 D1, #2160)"
 sections = "5.2"
