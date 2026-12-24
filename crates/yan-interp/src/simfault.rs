@@ -3,6 +3,7 @@
 
 use super::{Interp, Key, R, Value};
 use crate::time::mono_now;
+use yan_rt::fault::{Fired, MessageFault};
 
 /// A call through `Remote` that crossed from `from` to `to`, until its reply arrives.
 pub(crate) struct Pending {
@@ -166,7 +167,7 @@ impl Faults {
     }
 }
 
-/// Message `seq` from `from` to `to`: its delay in nanoseconds and whether it is lost.
+/// Message `seq` from `from` to `to`: its delay in nanoseconds and how it is lost, if it is.
 fn message(
     f: &Faults,
     from: usize,
@@ -174,10 +175,14 @@ fn message(
     seq: u64,
     t: i128,
     meter: &mut impl FnMut() -> R<()>,
-) -> R<(i128, bool)> {
+) -> R<(i128, Option<MessageFault>)> {
     let ix = [from as u64, to as u64, seq];
     let delay = (f.draw(b"delay", ix) * f.delay as f64) as i128;
-    let lost = f.cut(from, to, t.saturating_add(delay), meter)? || f.draw(b"drop", ix) < f.drop;
+    let lost = if f.cut(from, to, t.saturating_add(delay), meter)? {
+        Some(MessageFault::Partitioned)
+    } else {
+        (f.draw(b"drop", ix) < f.drop).then_some(MessageFault::Dropped)
+    };
     Ok((delay, lost))
 }
 
@@ -191,6 +196,17 @@ fn send(it: &mut Interp, from: usize, to: usize) -> R<Option<Value>> {
     *seq += 1;
     let now = mono_now(it);
     let (delay, lost) = message(&f, from, to, k, now - f.epoch, &mut || it.budget_step())?;
+    // The faults the network put on the message, in the order they act: the plan names them by
+    // pair and message number, which the seed's draws are indexed by (#4128).
+    let delayed = (delay > 0).then_some(MessageFault::Delayed(delay));
+    for fault in delayed.into_iter().chain(lost) {
+        crate::fault::record(|_| Fired::Message {
+            from: from as u64,
+            to: to as u64,
+            seq: k,
+            fault,
+        });
+    }
     if delay > 0 {
         let due = now.saturating_add(delay);
         if it.clocks.is_empty() {
@@ -206,7 +222,7 @@ fn send(it: &mut Interp, from: usize, to: usize) -> R<Option<Value>> {
             return Ok(Some(crate::time::timeout(it)));
         }
     }
-    Ok(lost.then(|| crate::sync::failure("Unreachable")))
+    Ok(lost.map(|_| crate::sync::failure("Unreachable")))
 }
 
 /// Tells each monitor whose watcher a partition now separates from the actor's node that the
@@ -230,7 +246,19 @@ pub(crate) fn sweep(it: &mut Interp) -> R<()> {
             it.monitors.push((id, c, owner));
         }
     }
-    for (_, c, _) in down {
+    for (id, c, owner) in down {
+        let (from, to) = (owner as u64, it.actors[id].home as u64);
+        crate::fault::record(|f| Fired::Down {
+            from,
+            to,
+            occurrence: f
+                .iter()
+                .filter(
+                    |d| matches!(d, Fired::Down { from: a, to: b, .. } if (*a, *b) == (from, to)),
+                )
+                .count() as u64
+                + 1,
+        });
         let reason = crate::sync::failure("NodeDown");
         it.chans[c].q.push_back(Value::Data {
             name: "Stopped".into(),
@@ -438,4 +466,88 @@ fn cut_validation_is_charged_as_it_runs() {
         validate(&mut it, &faults(vec![cut(0), cut(0)])),
         Ok(Ok(()))
     ));
+}
+
+#[cfg(test)]
+#[test]
+fn a_lost_message_is_a_fired_fault() {
+    let mut out = std::io::sink();
+    let mut it = Interp::new(&mut out);
+    it.sim = Some(std::rc::Rc::new(Faults {
+        seed: 0,
+        epoch: 0,
+        nodes: 2,
+        drop: 1.0,
+        delay: 0,
+        partition: 0,
+        heal: 0,
+        cuts: vec![],
+    }));
+    let lost = |from, to, seq| Fired::Message {
+        from,
+        to,
+        seq,
+        fault: MessageFault::Dropped,
+    };
+    // Outside a test run nothing is recorded.
+    assert!(send(&mut it, 0, 1).unwrap().is_some());
+    assert_eq!(crate::fault::take_fired(), vec![]);
+    crate::fault::begin(None);
+    assert!(send(&mut it, 0, 1).unwrap().is_some());
+    assert!(send(&mut it, 1, 0).unwrap().is_some());
+    assert!(send(&mut it, 0, 1).unwrap().is_some());
+    assert_eq!(
+        crate::fault::take_fired(),
+        vec![lost(0, 1, 1), lost(1, 0, 0), lost(0, 1, 2)]
+    );
+}
+
+#[cfg(test)]
+#[test]
+fn a_delay_and_a_partition_are_fired_faults_in_the_order_they_act() {
+    let mut out = std::io::sink();
+    let mut it = Interp::new(&mut out);
+    it.clocks.push(0);
+    let cut = Value::Data {
+        name: "Cut".into(),
+        fields: vec![
+            ("at".into(), Value::Duration(0)),
+            ("heal".into(), Value::Duration(i128::from(i64::MAX))),
+            (
+                "side".into(),
+                Value::Set([Key(Value::Int(0))].into_iter().collect()),
+            ),
+        ],
+    };
+    it.sim = Some(std::rc::Rc::new(Faults {
+        seed: 3,
+        epoch: 0,
+        nodes: 2,
+        drop: 0.0,
+        delay: 1_000,
+        partition: 0,
+        heal: 0,
+        cuts: vec![cut],
+    }));
+    crate::fault::begin(None);
+    assert!(send(&mut it, 1, 0).unwrap().is_some());
+    let plan = crate::fault::take_fired();
+    let [
+        Fired::Message {
+            from: 1,
+            to: 0,
+            seq: 0,
+            fault: MessageFault::Delayed(ns),
+        },
+        Fired::Message {
+            from: 1,
+            to: 0,
+            seq: 0,
+            fault: MessageFault::Partitioned,
+        },
+    ] = plan.as_slice()
+    else {
+        panic!("{plan:?}")
+    };
+    assert!((1..1_000).contains(ns), "{ns}");
 }
