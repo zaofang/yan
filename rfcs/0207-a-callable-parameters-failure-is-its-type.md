@@ -3,7 +3,8 @@
 - Status: accepted (2026-12-24, under standing acceptance #2437; issue #2119)
 - Research: no study (no Claude Doc). The evidence is the code reading and runs below, at main
   `f12f9f83`, and the precedent of other languages with typed failures.
-- Rows: pending
+- Rows: R1505 (D1), R1506 (D2), with their conformance cases in the same PR (case with row,
+  #1025).
 
 ## Summary
 
@@ -73,7 +74,7 @@ Options weighed:
    case yet. It can come later as its own RFC without changing D1's programs.
 
 - Decision: accepted as recommended (standing acceptance, lead 2026-11-30, #2437; 2026-12-24)
-- Row: pending
+- Row: R1505
 
 ### D2: fitting and lowering a failing function value
 
@@ -96,7 +97,7 @@ Options weighed:
    type already says it; a raise outside the type would then escape with no error.
 
 - Decision: accepted as recommended (standing acceptance, lead 2026-11-30, #2437; 2026-12-24)
-- Row: pending
+- Row: R1506
 
 ## Spec changes
 

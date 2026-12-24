@@ -218,4 +218,4 @@ conformance case in the same PR set.
 | [0204](0204-skill-budget-per-part.md) | A budget for each part of the yan skill | accepted | R1499 (D1, amends R289) |
 | [0205](0205-std-origin-of-std-declared-records.md) | Whose record a std name is in Yan Core | accepted | R1500 (D1, amends R1498) |
 | [0206](0206-literal-sized-arrays-keep-their-sizes.md) | A literal-sized array keeps its sizes in Yan Core | accepted | R1501 to R1504 (D1 to D4) |
-| [0207](0207-a-callable-parameters-failure-is-its-type.md) | A callable parameter's failure is its type's | accepted | pending |
+| [0207](0207-a-callable-parameters-failure-is-its-type.md) | A callable parameter's failure is its type's | accepted | R1505 (D1), R1506 (D2) |
