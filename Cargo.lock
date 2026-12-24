@@ -2602,6 +2602,14 @@ name = "yan-callgraph"
 version = "0.0.0"
 
 [[package]]
+name = "yan-cert"
+version = "0.0.0"
+dependencies = [
+ "yan-core",
+ "yan-mir",
+]
+
+[[package]]
 name = "yan-cg-cranelift"
 version = "0.0.0"
 dependencies = [

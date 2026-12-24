@@ -194,6 +194,12 @@ ask it for a module's front end, elaborated core, diagnostics and items, keyed b
   non-recursive sums are split into scalar slots (a sum is a tag slot followed by every variant's
   slots). `match` lowers to Maranget decision trees (#114). `Str` and `List` are pointers to `yan-rt`
   blocks that are never freed yet.
+- **Certificate checker** (`yan-cert`, RFC 0203, R340): the trusted base of check removal. It makes
+  the verification conditions of backend MIR itself (D4), replays an untrusted certificate's
+  derivations (combine, round, split, close; exact `i128`, D3) without search, and returns a
+  `Discharged<'p>` token that only its `check` builds and that borrows the program (D6). It depends
+  on `yan-mir` and `yan-core` only. Parked: no build calls it until the prover pass (#4140) and the
+  backend that honours the token (#4142).
 - **Cranelift** (`yan-cg-cranelift`): JIT with lazy stubs (a function compiles on first call, #117).
   No AOT object output or linking yet.
 - **Leak counter**: `yan run --report-live` prints `live: N` to stderr at exit, N being the
