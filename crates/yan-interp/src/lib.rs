@@ -1447,6 +1447,17 @@ fn entry_in(
     // The test handler set (7.3): `time = virtual(2000-01-01T00:00Z)`, `rand = seeded(0)`,
     // `env = fake_env()`, `proc = fake_proc()` and the empty in-memory file system,
     // `fs = fake_fs({})` (R1144, R1145). `log` writes into the test's output (`log.rs`).
+    // The test's clock is that `virtual` handler's whether or not the test names `time`: std's
+    // own timers read it, so a `sim` cluster's delays, partitions, heals and node-down sweeps,
+    // deadlines and supervisor windows advance it and never wait on the host (R960, R1082; #4194).
+    if it.test
+        && !replaying
+        && !args
+            .iter()
+            .any(|a| matches!(a, Value::Cap(n) if n == "time"))
+    {
+        time::test_default(&mut it);
+    }
     let args = args
         .into_iter()
         .map(|a| match a {
