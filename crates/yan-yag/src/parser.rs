@@ -908,7 +908,9 @@ impl Parser {
         } else if self.is_kw("class") {
             let ns = name_at(self);
             self.bump();
-            (ItemKind::Record(self.class_rest(vis)?), ns)
+            let r = self.class_rest(vis)?;
+            self.declared_type_name("class", &r.name, ns);
+            (ItemKind::Record(r), ns)
         } else if self.soft("type") && matches!(self.tok_at(1), Tok::Name(n) if is_type_name(n)) {
             let ns = name_at(self);
             self.bump();
@@ -916,7 +918,9 @@ impl Parser {
         } else if self.soft("trait") && matches!(self.tok_at(1), Tok::Name(_)) {
             let ns = name_at(self);
             self.bump();
-            (ItemKind::Trait(self.trait_rest()?), ns)
+            let t = self.trait_rest()?;
+            self.declared_type_name("trait", &t.name, ns);
+            (ItemKind::Trait(t), ns)
         } else if self.soft("impl")
             && (matches!(self.tok_at(1), Tok::Name(_))
                 || self.is_op_at(1, "[")
@@ -956,6 +960,31 @@ impl Parser {
             span,
             name_span,
         })
+    }
+
+    /// 13.2 declares a class or trait by a `TYPENAME`, which 13.1 shapes as PascalCase, so a
+    /// name that does not start with a capital is the token the grammar does not expect there
+    /// (E100), as Yan's reader reports `type u128 = ...`. Every built-in type word that 13.2's
+    /// `base` and `scalar` spell in lowercase, every name 16.3 respells and every Yan Core
+    /// spelling of a scalar (`uint128`, `int`, `str`, `u128`) is such a name, so a module's own
+    /// type never takes a built-in's name, which in a type is always the built-in (R460, #4190).
+    /// The parse goes on, so later items are still read. Consecutive capitals are `check_names`'s.
+    fn declared_type_name(&mut self, what: &str, name: &str, at: Span) {
+        if is_type_name(name) {
+            return;
+        }
+        let built_in = matches!(name, "bool" | "char" | "tuple" | "int64" | "float64")
+            || [Surface::Yag, Surface::Yir, Surface::Yn]
+                .into_iter()
+                .any(|s| type_row(name, s).is_some());
+        let message = if built_in {
+            yan_diag::message("E100.built_in_type", &[("n", name), ("what", what)])
+        } else {
+            let found = yan_diag::message("parse.quoted", &[("text", name)]);
+            let wanted = yan_diag::message("parse.type_name", &[]);
+            yan_diag::message("E100.unexpected", &[("found", &found), ("wanted", &wanted)])
+        };
+        self.error("E100", at, message);
     }
 
     /// After `def` or `lemma`.
@@ -3532,5 +3561,46 @@ mod resource_tests {
         );
         let (_, issues, _) = parse_with_syntax(&src, false);
         assert!(issues.iter().any(|i| i.message.contains("nesting")));
+    }
+}
+
+#[cfg(test)]
+mod declared_type_name_tests {
+    use super::*;
+
+    fn e100(src: &str, strict: bool) -> Vec<String> {
+        let (_, issues, _) = parse_with_syntax(src, strict);
+        issues
+            .iter()
+            .filter(|i| i.code == "E100")
+            .map(|i| i.message.clone())
+            .collect()
+    }
+
+    /// A class or trait is declared by a type name, so one named like a built-in that a
+    /// surface spells in lowercase is E100 in both readers, and a PascalCase one is not (#4190).
+    #[test]
+    fn lowercase_class_and_trait_names_are_e100() {
+        for strict in [false, true] {
+            for n in [
+                "uint128", "int128", "i128", "int", "str", "bool", "list", "uint3",
+            ] {
+                let got = e100(&format!("class {n}:\n    v: int\n"), strict);
+                assert_eq!(got.len(), 1, "{n}: {got:?}");
+                assert!(got[0].contains("built-in type"), "{n}: {got:?}");
+            }
+            let got = e100("trait int8:\n    def f(self: Self) -> int: ...\n", strict);
+            assert!(
+                got[0].ends_with("a trait is named in PascalCase (13.1)"),
+                "{got:?}"
+            );
+            let got = e100("class point:\n    x: int\n", strict);
+            assert_eq!(got.len(), 1, "{got:?}");
+            assert_eq!(
+                got[0], "unexpected `point`; expected a type name",
+                "{got:?}"
+            );
+            assert!(e100("class Uint128:\n    v: uint128\n", strict).is_empty());
+        }
     }
 }

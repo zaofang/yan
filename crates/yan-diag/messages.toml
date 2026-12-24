@@ -323,6 +323,7 @@
 "E026" = "`{name}` is pub and has no doc summary; publish needs one"
 "E027" = "the served root's reader refuses this file ({error}); its package is not checked without it"
 "E028" = "the approved test `{test}` reads `{path}`, which tests.lock does not list; approve it with `yan approve tests`"
+"E100.built_in_type" = "unexpected `{n}`; expected a type name: `{n}` spells a built-in type, and a {what} is named in PascalCase (13.1)"
 "E100.char_len" = "a char literal holds exactly one character"
 "E100.character" = "unexpected character"
 "E100.closing" = "unmatched closing bracket"
