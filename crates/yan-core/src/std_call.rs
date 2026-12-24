@@ -56,12 +56,22 @@ pub fn declared(id: Id) -> Option<(&'static [TParam], &'static Type)> {
 /// substituted. `None` where [`declared`] is, or where the result names a type parameter and
 /// `targs` does not give each one a type.
 pub fn result(id: Id, targs: &[TArg]) -> Option<Type> {
+    result_in(id, targs, &|_| false)
+}
+
+/// [`result`] in a module where `own` says which bare type names the module declares a type of:
+/// the declaration is written in std, so a built-in std type it names beside such a type is
+/// spelled by its full path (`crate::std_copy::in_module`, R1498, #4189) before `targs`, which
+/// are the module's, are substituted.
+pub fn result_in(id: Id, targs: &[TArg], own: &dyn Fn(&str) -> bool) -> Option<Type> {
     let (tparams, ret) = declared(id)?;
-    if !tparams.iter().any(|p| crate::subst::names(ret, &p.name)) {
-        return Some(ret.clone());
+    let mut ret = ret.clone();
+    crate::std_copy::in_module(&mut ret, own);
+    if !tparams.iter().any(|p| crate::subst::names(&ret, &p.name)) {
+        return Some(ret);
     }
     let typed = targs.len() == tparams.len() && targs.iter().all(|a| matches!(a, TArg::Type(_)));
-    typed.then(|| crate::subst::apply(ret, tparams, targs))
+    typed.then(|| crate::subst::apply(&ret, tparams, targs))
 }
 
 /// The Core type of each parameter of `id`'s declaration at type arguments `targs`, in order:
@@ -70,6 +80,12 @@ pub fn result(id: Id, targs: &[TArg]) -> Option<Type> {
 /// `par` and `once` kind; one nested in another type is `None`. Empty for a scalar op, whose
 /// `sig` is its arity.
 pub fn params(id: Id, targs: &[TArg]) -> Vec<Option<Type>> {
+    params_in(id, targs, &|_| false)
+}
+
+/// [`params`] in a module where `own` says which bare type names the module declares a type of,
+/// as [`result_in`] has it.
+pub fn params_in(id: Id, targs: &[TArg], own: &dyn Fn(&str) -> bool) -> Vec<Option<Type>> {
     let Some((names, written)) = registry::params(registry::entry(id)) else {
         return Vec::new();
     };
@@ -97,6 +113,8 @@ pub fn params(id: Id, targs: &[TArg]) -> Vec<Option<Type>> {
                 }),
                 w => core(w, &names)?,
             };
+            let mut t = t;
+            crate::std_copy::in_module(&mut t, own);
             if !tparams.iter().any(|p| crate::subst::names(&t, &p.name)) {
                 return Some(t);
             }

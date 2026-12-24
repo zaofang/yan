@@ -32,8 +32,8 @@ impl<'a, 'm> Fn<'a, 'm> {
 
     /// `showable`, `seen` holding the recursive types already being asked about.
     fn showable_in(&self, s: &Shape, seen: &mut Vec<String>) -> bool {
-        let s = &*std_copy(s);
-        // A built-in std type, never a module's own record of its name (R1274, #4181).
+        // A built-in std type, never a module's own record of its name (R1274, #4181), also
+        // under its full path beside one (#4189).
         if let Some(name) = self.types.built_in(s) {
             return match name {
                 "SortedMap" | "SortedSet" => match super::sorted::kinds(s) {
@@ -47,6 +47,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 _ => true,
             };
         }
+        let s = &*std_copy(s);
         match s {
             Shape::Scalar(Ty::Ptr) => false,
             Shape::Scalar(_) | Shape::Fn(..) => true,
@@ -166,10 +167,10 @@ impl<'a, 'm> Fn<'a, 'm> {
 
     /// `show` of `s` with its own type expanded and the types it holds called.
     pub(super) fn show_body(&mut self, v: &[Operand], s: &Shape, nested: bool) -> R<Operand> {
-        let s = &*std_copy(s);
         if let Some(name) = self.types.built_in(s) {
             return self.show_built_in(name, v, s);
         }
+        let s = &*std_copy(s);
         Ok(match s {
             Shape::Scalar(Ty::Int(t)) => {
                 let f = if t.signed {
@@ -686,13 +687,16 @@ impl<'a, 'm> Fn<'a, 'm> {
     /// as theirs (R884, #4174). `None` for any other shape, and for a record of the program's
     /// own type of a std name (`own`), which keeps its own layout and words (R1417).
     fn std_key(s: &Shape, own: &dyn std::ops::Fn(&str) -> bool) -> Option<&'static str> {
-        let Shape::Rec(name, _) = s else {
+        let Shape::Rec(name, fs) = s else {
             return None;
         };
-        if own(name) {
-            return None;
-        }
-        let letter = match name.as_str() {
+        // A built-in spelled by its full path beside a module's own type of its name (#4189).
+        let name = match yan_core::std_copy::built_in(name) {
+            Some(bare) => bare,
+            None if own(name) => return None,
+            None => name.as_str(),
+        };
+        let letter = match name {
             "i128" => "i128",
             "u128" => "u128",
             "Duration" | "Instant" | "MonoInstant" => "t",
@@ -703,11 +707,11 @@ impl<'a, 'm> Fn<'a, 'm> {
             "TimeZone" => "Z",
             _ => return None,
         };
-        let std = match name.as_str() {
+        let std = match name {
             "i128" | "u128" | "Duration" | "Instant" => super::time::wide(name),
             _ => super::civil::std_type(name)?,
         };
-        (*s == std).then_some(letter)
+        matches!(&std, Shape::Rec(_, sf) if sf == fs).then_some(letter)
     }
 
     /// `key`'s slots in a fresh block, freed with `EnvFree`.

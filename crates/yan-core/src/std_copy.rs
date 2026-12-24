@@ -3,6 +3,41 @@
 //! module declares its own `EncodingError` and calls `chr`, elaboration copies std's in as
 //! `std.encoding.EncodingError`, a path no module item can take, and the bare name stays the
 //! module's. A std type the module does not shadow keeps its bare name.
+//!
+//! A built-in std type ([`BUILT_IN`]) has no declaration to copy, but a std item that names one
+//! beside a module's own type of its name names it the same way: Yan Core spells
+//! a std `ZonedDateTime`'s `zone` as `std.time.TimeZone` where the module declares its own
+//! `TimeZone` (R1498, #4189), and the native backends lay that path out as the built-in.
+
+/// The built-in std types a module may declare a type of the name of, by Yan Core name, each
+/// with the std module that declares it: those the native backends lay out as records with no
+/// declaration of the program, which a std item's signature or field may name (17.2, R1498).
+pub const BUILT_IN: [(&str, &str); 10] = [
+    ("Duration", "time"),
+    ("Instant", "time"),
+    ("MonoInstant", "time"),
+    ("PlainDate", "time"),
+    ("PlainTime", "time"),
+    ("PlainDateTime", "time"),
+    ("Period", "time"),
+    ("TimeZone", "time"),
+    ("Command", "proc"),
+    ("Secret", "env"),
+];
+
+/// The std module of built-in std type `name` ([`BUILT_IN`]), by its Yan Core name.
+pub fn built_in_module(name: &str) -> Option<&'static str> {
+    BUILT_IN.iter().find(|(n, _)| *n == name).map(|(_, m)| *m)
+}
+
+/// The built-in std type ([`BUILT_IN`]) that `path` spells by its full path beside a module's
+/// own type of its name, `std.time.TimeZone`: its Yan Core name. `None` for any other path.
+pub fn built_in(path: &str) -> Option<&'static str> {
+    let (module, name) = path.strip_prefix("std.")?.rsplit_once('.')?;
+    (BUILT_IN.iter())
+        .find(|(n, m)| *n == name && *m == module)
+        .map(|(n, _)| *n)
+}
 
 /// The path of the copy of std type `name` of std module `module`.
 pub fn path(module: &str, name: &str) -> String {
@@ -16,6 +51,39 @@ pub fn bare(path: &str) -> &str {
     match path.strip_prefix("std.").and_then(|r| r.rsplit_once('.')) {
         Some((_, name)) => name,
         None => path,
+    }
+}
+
+/// Type `t` of a std declaration, which is written in std (R1498), as a module that declares a
+/// type of a built-in's name holds it: each bare built-in std type ([`BUILT_IN`]) that `own`
+/// says the module declares a record or sum of the name of is spelled by its full path,
+/// `std.time.TimeZone` (#4189), as elaboration spells it there.
+pub fn in_module(t: &mut crate::ast::Type, own: &dyn Fn(&str) -> bool) {
+    use crate::ast::{TArg, Type};
+    match t {
+        Type::Named(n) => {
+            if let [p] = n.path.as_mut_slice()
+                && let Some(m) = built_in_module(p)
+                && own(p)
+            {
+                *p = path(m, p);
+            }
+            for a in &mut n.args {
+                if let TArg::Type(t) = a {
+                    in_module(t, own);
+                }
+            }
+        }
+        Type::Tuple(ts) | Type::Union(ts) => ts.iter_mut().for_each(|t| in_module(t, own)),
+        Type::Refined { ty, .. } => in_module(ty, own),
+        Type::Fn(f) => {
+            f.params.iter_mut().for_each(|(_, t)| in_module(t, own));
+            in_module(&mut f.ret, own);
+            if let Some(e) = &mut f.fail {
+                in_module(e, own);
+            }
+        }
+        Type::Dyn(_) => {}
     }
 }
 
@@ -60,5 +128,22 @@ mod tests {
         assert_eq!(super::variant_written(&ctor), ["math", "Up"]);
         let own = ["Round".to_owned(), "Up".to_owned()];
         assert_eq!(super::variant_written(&own), own);
+    }
+
+    #[test]
+    fn a_built_in_beside_a_module_type_is_named_by_its_full_path() {
+        assert_eq!(super::built_in_module("TimeZone"), Some("time"));
+        assert_eq!(super::built_in_module("EncodingError"), None);
+        let p = super::path("time", "TimeZone");
+        assert_eq!(super::built_in(&p), Some("TimeZone"));
+        assert_eq!(super::built_in("TimeZone"), None);
+        assert_eq!(super::built_in("std.proc.TimeZone"), None);
+        assert_eq!(super::built_in("std.time.TimeZoneX"), None);
+        assert_eq!(super::built_in("std.env.Secret"), Some("Secret"));
+        assert_eq!(super::bare(&p), "TimeZone");
+        assert_eq!(
+            super::written(std::slice::from_ref(&p)),
+            ["time", "TimeZone"]
+        );
     }
 }

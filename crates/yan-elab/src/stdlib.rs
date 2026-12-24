@@ -10,6 +10,7 @@ use yan_hir as j;
 
 use crate::{Cx, Globals, R, Ty};
 
+pub(crate) mod built_in;
 mod shadow;
 pub(crate) use shadow::{ACTOR_ERROR, EXPIRY, FULL, Shadow, TRANSPORT, bare, is_std_path};
 
