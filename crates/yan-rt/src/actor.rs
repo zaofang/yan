@@ -24,6 +24,13 @@ pub const FULL: u64 = 7;
 pub const UNREACHABLE: u64 = 8;
 /// A send through `Remote` carried an argument the codec rejects: `SchemaMismatch` (R408).
 pub const SCHEMA_MISMATCH: u64 = 9;
+/// A wait on a busy actor that can neither park (it runs where no task can suspend, such as an
+/// actor message run at `par concurrent` quiescence) nor wait out a deadline scope: not
+/// supported yet, as in the interpreter ([`busy`]). The native entry points end the run with
+/// it ([`unsupported`]); the Rust API returns it, so the checked interpreter refuses the run
+/// and the process goes on (#4232). Past every status native code reads, and
+/// [`crate::chan::DEADLOCK`] and [`crate::chan::SHUTDOWN`].
+pub const BUSY: u64 = 13;
 /// A `Block` send in a cancelled task fails `Cancelled`.
 pub use crate::chan::CANCELLED;
 
@@ -356,6 +363,22 @@ pub(crate) fn panic_with(kind: &str, msg: &str) -> ! {
     std::process::exit(101)
 }
 
+/// The construct a [`BUSY`] status names: a handler call, or with `send` a `Block` send, that
+/// waits on a busy actor.
+pub fn busy(send: bool) -> String {
+    let what = if send { "a send" } else { "a handler call" };
+    format!("{what} that waits on a busy actor")
+}
+
+/// `status` from a handler call or a send for native code: a [`BUSY`] ends the run as not
+/// supported, and a status that ends the run raises its panic ([`crate::chan::raised`]).
+fn raised(status: u64, send: bool) -> u64 {
+    if status == BUSY {
+        unsupported(&busy(send));
+    }
+    crate::chan::raised(status)
+}
+
 pub(crate) fn unsupported(what: &str) -> ! {
     use std::io::Write;
     let _ = std::io::stdout().flush();
@@ -510,8 +533,10 @@ fn unwait(st: &mut State, me: &[usize]) {
 
 /// Task `me` waits on actor `id`, keyed apart from channels (R959): 1 when it parked. Where it
 /// cannot, nothing else runs, so it fails [`TIMEOUT`] at the enclosing deadline scope's end, or
-/// 5 s after the wait began outside every scope (9.6).
-fn wait(id: usize, me: Vec<usize>, in_task: bool, what: &str) -> u64 {
+/// outside every scope 5 s after the wait began (9.6) when no `par concurrent` block is running
+/// or one runs a task although every task is parked; otherwise, outside every scope, it is
+/// [`BUSY`], as the interpreter's wait is not supported there (#4232).
+fn wait(id: usize, me: Vec<usize>, in_task: bool) -> u64 {
     if sched::park(key(id), in_task) {
         with(|st| {
             if !st.since.iter().any(|(p, ..)| *p == me) {
@@ -521,8 +546,9 @@ fn wait(id: usize, me: Vec<usize>, in_task: bool, what: &str) -> u64 {
         });
         return 1;
     }
-    if !sched::forced() && !sched::idle() {
-        unsupported(&format!("{what} that waits on a busy actor"));
+    if !sched::forced() && !sched::idle() && crate::deadline::in_force().is_none() {
+        with(|st| unwait(st, &me));
+        return BUSY;
     }
     let since = with(|st| {
         let s = st.since.iter().find(|(p, ..)| *p == me).map(|w| (w.1, w.2));
@@ -573,10 +599,11 @@ pub unsafe extern "C" fn yan_rt_actor_take(id: u64, out: *mut u64, in_task: u64)
     let (r, state) = take(id, in_task != 0);
     // SAFETY: the caller's contract.
     unsafe { std::ptr::copy_nonoverlapping(state.as_ptr(), out, state.len()) };
-    r
+    raised(r, false)
 }
 
-/// [`yan_rt_actor_take`]: the status, and the state's slots when it is 0.
+/// [`yan_rt_actor_take`]: the status, and the state's slots when it is 0; [`BUSY`] where the
+/// call can neither wait nor time out, which the native entry point raises.
 pub fn take(id: u64, in_task: bool) -> (u64, Vec<u64>) {
     let me = sched::path();
     if with(|st| st.faults.refused(&me)) {
@@ -629,7 +656,7 @@ fn take_state(id: usize, in_task: bool, barrier: bool) -> (u64, Vec<u64>) {
     if let Some(r) = r {
         return r;
     }
-    let st = wait(id, me.clone(), in_task, "a handler call");
+    let st = wait(id, me.clone(), in_task);
     if st == 1 {
         with(|s| {
             if !s.waits.iter().any(|(p, _)| *p == me) {
@@ -689,10 +716,11 @@ pub unsafe extern "C" fn yan_rt_actor_retake(
     let (r, state) = retake(id, since, in_task != 0);
     // SAFETY: the caller's contract.
     unsafe { std::ptr::copy_nonoverlapping(state.as_ptr(), out, state.len()) };
-    r
+    raised(r, false)
 }
 
-/// [`yan_rt_actor_retake`]: the status, and the state's slots when it is 0.
+/// [`yan_rt_actor_retake`]: the status, and the state's slots when it is 0; [`BUSY`] as for
+/// [`take`].
 pub fn retake(id: u64, since: u64, in_task: bool) -> (u64, Vec<u64>) {
     let id = id as usize;
     let restarted = with(|st| st.actors[id].starts != since && st.actors[id].stopped.is_none());
@@ -705,6 +733,8 @@ pub fn retake(id: u64, since: u64, in_task: bool) -> (u64, Vec<u64>) {
         let me = sched::path();
         with(|st| {
             let lent = &mut st.actors[id].lent;
+            // Lowered code retakes only after its `lend` in the same task (an internal
+            // invariant).
             let k = lent
                 .iter()
                 .rposition(|(p, _)| *p == me)
@@ -779,6 +809,8 @@ fn release(id: u64, state: &[u64]) -> u64 {
     let since = with(|st| {
         leave(st, &me);
         let a = &mut st.actors[id as usize];
+        // Lowered code puts back or lends only after its take returned the state, in the same
+        // task (an internal invariant).
         let k = a
             .take_of(&me)
             .expect("a handler puts back only a state it took");
@@ -809,8 +841,14 @@ pub extern "C" fn yan_rt_actor_send(
     drop: u64,
     in_task: u64,
 ) -> u64 {
+    raised(send(id, [thunk, code, env, args, drop], in_task != 0), true)
+}
+
+/// [`yan_rt_actor_send`] of the message `m`, its thunk, code, captures, arguments and drop
+/// thunk: the same statuses, or [`BUSY`] where a `Block` send can neither wait nor time out, or
+/// [`crate::chan::SHUTDOWN`] where it outlived a drain's cancel grace.
+pub fn send(id: u64, m: Message, in_task: bool) -> u64 {
     let id = id as usize;
-    let m = [thunk, code, env, args, drop];
     let me = sched::path();
     let r = with(|st| {
         if let Some(s) = st.faults.lost_send(&me) {
@@ -831,8 +869,8 @@ pub extern "C" fn yan_rt_actor_send(
                 // A full mailbox parks a `Block` sender, so the actor runs its oldest message
                 // first; waiting is a cancellation point (9.6).
                 Policy::Block => {
-                    if sched::cancelled() {
-                        return Some(CANCELLED);
+                    if let Some(s) = sched::cancellation() {
+                        return Some(s);
                     }
                     return Some(if queued(st, id) { WORK } else { WAIT });
                 }
@@ -842,7 +880,7 @@ pub extern "C" fn yan_rt_actor_send(
         None
     });
     match r {
-        Some(WAIT) => wait(id, me, in_task != 0, "a send"),
+        Some(WAIT) => wait(id, me, in_task),
         Some(r) => r,
         None => {
             with(|st| unwait(st, &me));
@@ -1053,6 +1091,7 @@ pub extern "C" fn yan_rt_sup_begin(low: u64, strategy: u64, intensity: i64, peri
 pub extern "C" fn yan_rt_sup_end_to(depth: u64) {
     with(|st| {
         while st.open.len() as u64 > depth {
+            // The loop runs while a scope is open past `depth`.
             let s = st.open.pop().expect("an open scope");
             let nodes = st.sups[s].nodes.as_ref().map(|n| n.1.clone());
             for s in nodes.unwrap_or_default().into_iter().rev().chain([s]) {
@@ -1249,6 +1288,39 @@ mod tests {
         assert_eq!(give(b, &[0]), 0);
         assert_eq!(take(b, false), (0, vec![200]));
         put(b, &[200]);
+    }
+
+    /// Actor a's state taken by task 0 of a two-task `par concurrent` block, whose task 1 now
+    /// runs.
+    fn held_by_a_sibling() -> u64 {
+        let a = spawn(&[1], 4, 0, 0, [0; 3], 0).unwrap();
+        let h = sched::yan_rt_par_begin(2, 0);
+        assert_eq!(sched::yan_rt_par_next(h), 0);
+        assert_eq!(take(a, true).0, 0);
+        sched::yan_rt_par_task_end(h);
+        assert_eq!(sched::yan_rt_par_next(h), 1);
+        a
+    }
+
+    #[test]
+    fn a_call_on_a_busy_actor_that_can_neither_park_nor_time_out_is_busy() {
+        let a = held_by_a_sibling();
+        // A call where no task can suspend (an actor message run at quiescence), outside every
+        // deadline scope: not supported, returned to the Rust API's caller (#4232).
+        assert_eq!(take(a, false), (BUSY, Vec::new()));
+        assert_eq!(retake(a, 0, false).0, BUSY);
+        assert_eq!(busy(false), "a handler call that waits on a busy actor");
+        assert_eq!(busy(true), "a send that waits on a busy actor");
+    }
+
+    #[test]
+    fn a_call_on_a_busy_actor_inside_a_deadline_scope_times_out_there() {
+        let a = held_by_a_sibling();
+        // A deadline that has passed: the call fails `Timeout` there, as the interpreter's does.
+        let at = crate::civil::mono_now() - 1;
+        crate::deadline::yan_rt_deadline_begin(0, (at >> 64) as i64, at as i64);
+        assert_eq!(take(a, false), (TIMEOUT, Vec::new()));
+        crate::deadline::yan_rt_deadline_end();
     }
 
     #[test]
