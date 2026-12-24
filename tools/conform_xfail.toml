@@ -75,34 +75,6 @@ expires = "2027-01-08"
 reason = "native code prints the interpreter's `panic(assert)` line (#3087 item 1) but no frames; backtraces from frame pointers and DWARF are #2350 items 2 and 4."
 
 [[fail]]
-case = "conformance/yag/fail/caps/e344_mutable_global.yag"
-executor = "interp"
-issue = "#2326"
-expires = "2027-01-04"
-reason = "E344 (R1323) is not emitted yet; a non-literal top-level `let` fails loud (E017)."
-
-[[fail]]
-case = "conformance/yag/fail/caps/e714_top_level_lazy_capability.yag"
-executor = "interp"
-issue = "#2326"
-expires = "2027-01-04"
-reason = "A top-level `Lazy` (R1324) is not implemented; fails loud (E017)."
-
-[[fail]]
-case = "conformance/yag/run/concurrency/top_level_lazy.yag"
-executor = "interp"
-issue = "#2326"
-expires = "2027-01-04"
-reason = "A top-level `Lazy` (R1324) is not implemented; fails loud (E017)."
-
-[[fail]]
-case = "conformance/yir/pass/top_level_lazy.yir"
-executor = "interp"
-issue = "#2326"
-expires = "2027-01-04"
-reason = "The Yan Core `lazy` item (R1325) parses and prints but is not checked or run yet; fails loud (E017)."
-
-[[fail]]
 case = "conformance/yir/fail/e402_view_copied_at_loop_top.yir"
 executor = "interp"
 issue = "#3626"
