@@ -77,8 +77,7 @@ const KEYED_OUT: &str = "4 5 3 False
 
 /// A module's own `TimeZone` and `PlainTime`, records with std names and their own layouts
 /// (R1417), key a dict by their fields as any record does: an `id` of 0 is no zone and an `ns`
-/// past one day no time of day (#4182 review). Nothing here shows one: native code still shows
-/// a record of a std name as the std type (#4181).
+/// past one day no time of day (#4182 review). `std_named_records.rs` shows them (#4181).
 const OWN_STD_NAMES: &str = "@derive(Eq, Hash)
 class TimeZone:
     id: int
