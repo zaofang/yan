@@ -1057,8 +1057,9 @@ fn is_int(ty: &y::Type) -> bool {
     named(ty).is_some_and(|n| n.path == ["i64"])
 }
 
+/// A list, or a literal-sized `Array`, which is stored as one (RFC 0206 D2).
 fn is_list(ty: &y::Type) -> bool {
-    named(ty).is_some_and(|n| n.path == ["List"])
+    named(ty).is_some_and(|n| n.path == ["List"] || yan_core::array::literal(n).is_some())
 }
 
 /// Whether a value of `ty` may be a heap value the interpreter counts (R925): anything but a
