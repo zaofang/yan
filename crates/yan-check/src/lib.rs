@@ -942,7 +942,6 @@ struct Cx<'g, 'm> {
     retired: Vec<(Name, Binding, Vec<How>)>,
     flow: flow::Flow,
     reported: HashSet<Name>,
-    par: Vec<(usize, usize)>,
     next_par: usize,
     /// Accesses inside `par` branches to places bound outside them: name, par, branch, written.
     par_uses: Vec<(Name, usize, usize, bool)>,
@@ -1063,7 +1062,6 @@ impl<'g, 'm> Cx<'g, 'm> {
             retired: Vec::new(),
             flow: flow::Flow::new(),
             reported: HashSet::new(),
-            par: Vec::new(),
             next_par: 0,
             par_uses: Vec::new(),
             par_spans: Vec::new(),
@@ -1144,7 +1142,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             ty,
             kind,
             span,
-            tag: self.par.last().copied(),
+            tag: self.flow.par.last().copied(),
             local,
             try_at: None,
             try_uses: self.uses.get(name).map_or(0, Vec::len),
@@ -1570,7 +1568,7 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
         if let Some(b) = self.env.get(n)
             && let Some((pid, branch)) = b.tag
-            && self.par.iter().any(|&(p, x)| p == pid && x != branch)
+            && self.flow.par.iter().any(|&(p, x)| p == pid && x != branch)
         {
             let d = error(
                 self.file,
@@ -1623,7 +1621,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             .into_iter()
             .chain(b.unfrozen_captures.iter().cloned())
             .collect();
-        for &(pid, branch) in &self.par.clone() {
+        for &(pid, branch) in &self.flow.par.clone() {
             if inner.is_some_and(|(p, _)| p == pid) {
                 continue;
             }
@@ -2306,9 +2304,9 @@ impl<'g, 'm> Cx<'g, 'm> {
                 let outer = (!views::par_exports(blocks)).then(|| self.enter_scope());
                 self.task_depth += 1;
                 for (i, b) in blocks.iter().enumerate() {
-                    self.par.push((id, i));
+                    self.flow.par.push((id, i));
                     self.block(b);
-                    self.par.pop();
+                    self.flow.par.pop();
                 }
                 self.task_depth -= 1;
                 if let Some(outer) = outer {
@@ -2969,7 +2967,6 @@ impl<'g, 'm> Cx<'g, 'm> {
                 }
                 let saved = (
                     self.env.clone(),
-                    mem::take(&mut self.par),
                     self.is_gen,
                     mem::replace(&mut self.ret, c.ret.clone()),
                 );
@@ -3004,7 +3001,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.closure_once = self.once_pending[held..].iter().map(|p| p.span).collect();
                 self.failing_leave_body(failing);
                 self.flow.leave_body(body);
-                (self.env, self.par, self.is_gen, self.ret) = saved;
+                (self.env, self.is_gen, self.ret) = saved;
                 self.fail = outer_fail;
                 // E327 (R816): a body that consumes a capture on some path runs at most once, and
                 // a literal says so with `once`; it is never inferred.
@@ -3708,7 +3705,7 @@ impl<'g, 'm> Cx<'g, 'm> {
 
     /// R260: `become` rules (E273, E271, E420).
     fn become_(&mut self, c: &Call, at: Span) {
-        if !self.par.is_empty() || self.with_depth > 0 || self.is_gen {
+        if !self.flow.par.is_empty() || self.with_depth > 0 || self.is_gen {
             self.err("E273", at, yan_diag::message("E273.become_inside_par", &[]));
             return;
         }
@@ -4614,6 +4611,46 @@ fn caller(cap io: Rand) -> Unit {
             (d[0].labels[0].text.as_str(), d[0].labels[0].span.line),
             ("moved", 6)
         );
+    }
+
+    #[test]
+    fn a_move_in_one_par_branch_reaches_a_read_in_any_sibling() {
+        // #4239: branches run in any order or at once (9.2), so a later branch's move reaches an
+        // earlier branch's read; a branch's own read before its own move, and reads in two
+        // branches, are not use after move.
+        let head = "record A { xs: List[i64], n: i64 }\n\
+                    fn keep(sink xs: List[i64]) -> i64 {\n    ret 0\n}\n\
+                    fn look(let xs: List[i64]) -> i64 {\n    ret 0\n}\n";
+        let f = |par: &str, body: &str| {
+            codes(&format!(
+                "{head}fn f(sink xs: List[i64], sink ys: List[i64], sink h: A) -> Unit {{\n    {par} {{\n{body}    }}\n    ret ()\n}}\n"
+            ))
+        };
+        let read = "        { let a: i64 = look(let xs) }\n";
+        let take = "        { let b: i64 = keep(sink xs) }\n";
+        assert_eq!(
+            f("par concurrent", &format!("{read}{take}")),
+            [("E401".into(), 11, 33)]
+        );
+        assert_eq!(
+            f("par", &format!("{read}{take}")),
+            [("E401".into(), 11, 33)]
+        );
+        assert_eq!(
+            f("par", &format!("{take}{read}")),
+            [("E401".into(), 12, 33)]
+        );
+        // A part moved in one branch and the whole read in another.
+        let part = "        { let t: List[i64] = h.xs\n          let b: i64 = keep(sink t) }\n";
+        let whole = "        { let n: i64 = h.n\n          let u: List[i64] = h.xs }\n";
+        let got = f("par", &format!("{whole}{part}"));
+        assert_eq!(
+            got.iter().map(|d| d.0.as_str()).collect::<Vec<_>>(),
+            ["E401"]
+        );
+        let alone = "        { let a: i64 = look(let xs)\n          let b: i64 = keep(sink xs) }\n\
+                     \x20       { let c: i64 = look(let ys) }\n        { let d: i64 = look(let ys) }\n";
+        assert!(f("par", alone).is_empty(), "{:?}", f("par", alone));
     }
 
     #[test]
