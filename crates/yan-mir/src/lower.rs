@@ -35,6 +35,7 @@ mod int_sum;
 mod iter;
 mod jsonvalue;
 mod knot;
+mod lazy_item;
 mod log;
 mod math;
 mod measure;
@@ -201,7 +202,7 @@ pub fn lower_in(
                 consts.push(c);
                 continue;
             }
-            y::ItemKind::Trait(_) | y::ItemKind::Extern(_) => continue,
+            y::ItemKind::Trait(_) | y::ItemKind::Extern(_) | y::ItemKind::Lazy(_) => continue,
             y::ItemKind::Impl(im) => {
                 let ty = yan_core::type_text(&im.for_ty);
                 for f in &im.fns {
@@ -250,6 +251,7 @@ pub fn lower_in(
         costing,
         checks_ensures: mode.checks_ensures(),
         consts,
+        lazies: lazy_item::Items::of(m),
         traits: yan_core::trait_call::Traits::of(m),
     });
     let main = mono.borrow_mut().instance(&types, main)?;
@@ -327,6 +329,7 @@ struct Mono<'m> {
     /// Whether `ensures`, `invariant` and `decreases` run in this build mode (8.5).
     checks_ensures: bool,
     consts: Vec<&'m y::Const>,
+    lazies: lazy_item::Items<'m>,
     /// The traits a call through a bound names (`Same.same`, #2679).
     traits: yan_core::trait_call::Traits,
 }

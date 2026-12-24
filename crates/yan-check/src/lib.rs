@@ -20,6 +20,9 @@ pub mod own;
 mod post;
 #[cfg(test)]
 mod release_tests;
+mod top_level;
+#[cfg(test)]
+mod top_level_tests;
 mod views;
 mod widen;
 
@@ -333,17 +336,9 @@ fn run(
                     &mut diags,
                 );
             }
-            (ItemKind::Lazy(l), _) => diags.push(error(
-                file,
-                src,
-                &qualified(&module, &l.path.join(".")),
-                "E017",
-                it.span,
-                yan_diag::message(
-                    "E017.unsupported",
-                    &[("what", "a top-level `lazy` item (R1325, #2326)")],
-                ),
-            )),
+            (ItemKind::Lazy(_) | ItemKind::Const(_), _) => {
+                top_level::item(&g, file, src, &module, it, &mut diags)
+            }
             _ => {}
         }
     }
@@ -645,6 +640,8 @@ struct Globals<'m> {
     /// Trait functions, extern functions and lazy statics: callable, but not bodies of the
     /// module. An impl's methods are not here: `methods` holds them (#2770 item 3).
     other_fns: HashSet<String>,
+    /// The `lazy` items, by their path in the module (RFC 0139 D3).
+    lazies: HashMap<String, &'m Lazy>,
     foreign: HashMap<String, Option<Named>>,
     /// The traits the module declares, by name: its own, a sibling module's it names (R1225),
     /// and a std trait's the elaborator wrote in, marked `@std` (#2770 item 4). The one lookup
@@ -700,6 +697,7 @@ impl<'m> Globals<'m> {
             obs: own::Observable::new(m),
             ctors: own::ctors(&m.items),
             other_fns: HashSet::new(),
+            lazies: HashMap::new(),
             foreign: HashMap::new(),
             traits: HashMap::new(),
             std_traits: HashSet::new(),
@@ -774,9 +772,11 @@ impl<'m> Globals<'m> {
                         }
                     }
                 }
-                // Reported once at the item (E017); a read `Path()` is not a second error.
+                // A read `Path()` is a view of the value (`top_level`).
                 ItemKind::Lazy(l) => {
                     let p = l.path.join(".");
+                    let key = p.strip_prefix(&format!("{}.", g.module)).unwrap_or(&p);
+                    g.lazies.insert(key.to_owned(), l);
                     g.other_fns.insert(qualified(&g.module, &p));
                     g.other_fns.insert(
                         p.strip_prefix(&format!("{}.", g.module))
@@ -880,6 +880,8 @@ struct Binding {
     unsend_closure: bool,
     unsync_closure: Option<Name>,
     unfrozen_captures: Vec<Name>,
+    /// The value type this binding views whole: it holds a `lazy` item's view (`top_level`).
+    lazy: Option<Type>,
 }
 
 /// The marker a closure carries when its body runs a task-dependent operation (R1025).
@@ -1156,6 +1158,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             unsend_closure: false,
             unsync_closure: None,
             unfrozen_captures: Vec::new(),
+            lazy: None,
         };
         self.env.insert(name.clone(), b);
         self.env.get_mut(name).expect("just inserted")
@@ -1974,6 +1977,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     _ => Vec::new(),
                 };
                 let body_calls = self.body_calls(rhs);
+                let lazy = self.lazy_view_of(rhs);
                 let alias_once = self.once_of(rhs);
                 let closure_traits = self.closure_traits(rhs);
                 let widened = match rhs {
@@ -2021,6 +2025,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     b.cap_captures = cap_captures;
                     b.body_caps = body_caps;
                     b.body_calls = body_calls;
+                    b.lazy = lazy;
                     b.body_once = match rhs {
                         Rhs::Closure(_) => mem::take(&mut self.closure_once),
                         _ => alias_once,
@@ -2904,6 +2909,12 @@ impl<'g, 'm> Cx<'g, 'm> {
             Rhs::Copy(p) => {
                 self.linear_copy(p, at);
                 let t = self.place(p, How::Read)?;
+                // A copy of a `lazy` item's view is an owned value (`top_level`).
+                if p.projs.is_empty()
+                    && let Some(v) = self.lazy_view(&p.root)
+                {
+                    return Some(type_text(v));
+                }
                 if let Some(b) = base(&t).filter(|b| SHARE.contains(b)) {
                     self.err(
                         "E416",
@@ -3160,6 +3171,9 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
 
         let name = c.path.join(".");
+        if let Some(t) = self.lazy_call(c, &name) {
+            return (Some(t), None);
+        }
         let local = c.path.len() == 1 && self.env.contains_key(&name);
         // A local or a module function of the same name is checked against its own signature.
         let own = local || self.g.function(&name).is_some();
@@ -3554,6 +3568,8 @@ impl<'g, 'm> Cx<'g, 'm> {
     /// The known type of a value argument, as [`Self::compatible`] reads it.
     fn atom_text(&self, atom: &Atom) -> Option<String> {
         match atom {
+            // A `lazy` item's view is read as its value (`top_level`).
+            Atom::Name(n, _) if let Some(t) = self.lazy_view(n) => Some(value_text(t)),
             Atom::Name(n, _) => self.env.get(n).and_then(|b| b.ty.clone()).map(|mut t| {
                 default_policy(&mut t);
                 value_text(&t)
@@ -4247,11 +4263,12 @@ fn caller(cap io: Rand) -> Unit {
     }
 
     #[test]
-    fn a_lazy_item_is_e017_once_and_its_reads_resolve() {
+    fn a_lazy_item_is_checked_and_its_reads_resolve() {
+        // RFC 0139 D3: the item is checked (`top_level`), and a read is a view of its value.
         let src = "fn table() -> i64 {\n    ret 1\n}\n\
                    lazy t.TABLE: i64 = t.table\n\
                    fn f() -> i64 {\n    let v: View[i64] = t.TABLE()\n    ret 0\n}\n";
-        assert_eq!(codes(src), [("E017".into(), 5, 1)]);
+        assert_eq!(codes(src), []);
     }
 
     #[test]

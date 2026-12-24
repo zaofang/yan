@@ -339,6 +339,12 @@ pub(crate) enum Callee {
     Native,
     /// A function of a foreign library (12.1), by its name in the library.
     Extern(Rc<yan_mir::ffi::ExternFn>),
+    /// A top-level `Lazy` (RFC 0139 D3): the value in `slot`, set by the code `init` at the
+    /// first call.
+    Lazy {
+        slot: usize,
+        init: usize,
+    },
 }
 
 #[derive(Debug)]
@@ -543,6 +549,9 @@ struct Globals<'m> {
     decls: Option<std::collections::HashMap<String, yan_core::facts::Decl>>,
     /// The generic functions, by code index, whose callers pass failure names (`crate::fails`).
     generics: Map<usize, Rc<crate::fails::Generic>>,
+    /// Each top-level `Lazy`, by its full path and its path in the module: its slot and the
+    /// path of its initializer (RFC 0139 D3).
+    lazies: Map<Name, (usize, Name)>,
     /// Which locals are copy, so carry no drop flag (`yan_check::drop_flags`).
     ctors: yan_check::own::Ctors,
     /// Whether `ensures`, `invariant` and `decreases` run in this build mode (8.5).
@@ -620,6 +629,7 @@ pub(crate) fn compile_for(
         instances: Map::default(),
         decls: None,
         generics: Map::default(),
+        lazies: Map::default(),
         ctors: yan_check::own::ctors(&m.items),
         checks_ensures: build.checks_ensures(),
     };
@@ -667,6 +677,7 @@ pub(crate) fn compile_for(
                         .map(|v| v.name.clone()),
                 );
             }
+            ItemKind::Lazy(l) => crate::once::declare(&mut g.lazies, m, l),
             ItemKind::Const(c) => {
                 g.const_tys
                     .insert(c.path.join("."), yan_core::type_text(&c.ty));
@@ -977,6 +988,16 @@ struct FnC<'g, 'm> {
 }
 
 impl<'g, 'm> FnC<'g, 'm> {
+    /// The slot and initializer code of the top-level `Lazy` that call `c` of `name` reads,
+    /// unless a local of the name hides it (RFC 0139 D3).
+    fn lazy_callee(&self, c: &Call, name: &str) -> Option<(usize, usize)> {
+        if !c.args.is_empty() || (c.path.len() == 1 && self.regs.contains_key(name)) {
+            return None;
+        }
+        let (slot, init) = self.g.lazies.get(name)?;
+        Some((*slot, *self.g.fns.get(init)?))
+    }
+
     fn new(
         g: &'g mut Globals<'m>,
         params: &[Param],
@@ -2621,7 +2642,9 @@ impl<'g, 'm> FnC<'g, 'm> {
                 .copied(),
             _ => None,
         };
-        let callee = if let Some(f) = self
+        let callee = if let Some((slot, init)) = self.lazy_callee(c, &name) {
+            Callee::Lazy { slot, init }
+        } else if let Some(f) = self
             .g
             .fns
             .get(&instance_key(&c.path, &c.targs))

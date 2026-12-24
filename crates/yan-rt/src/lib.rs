@@ -53,6 +53,8 @@ pub mod json;
 #[allow(unsafe_code)]
 pub mod jsonslots;
 pub mod keyhash;
+#[allow(unsafe_code)]
+pub mod lazy;
 pub mod limits;
 pub mod list;
 #[allow(unsafe_code)]
