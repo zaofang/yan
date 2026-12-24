@@ -4107,3 +4107,8 @@ sections = "4.6, 14.1"
 rows = "R1506"
 topic = "a function type's failure is covariant: a value that cannot fail fits a callable type of its shape, a failing one a type whose `fail` admits each of its members, one with `fail` where none is written is E201; a lambda at a callable type with `fail` fails with it, its `?` injecting or converting into it (E310, E313), and a module function with `fail` named there passes its failure up (RFC 0207 D2, #2119)"
 sections = "4.6"
+
+[[entry]]
+rows = "R1507"
+topic = "`==`, `!=`, `in` and `not in` on a value of a type parameter, or of a list, view, set, tuple, option, result or map that holds one, need a bound on the parameter that reaches `Eq`, directly or through supertraits (`T: Ord` does, `T: Hash` does not); E221 at the comparison otherwise, as `<` on a parameter without `Ord` is (RFC 0208 D1, #2140 item 1)"
+sections = "10.3"

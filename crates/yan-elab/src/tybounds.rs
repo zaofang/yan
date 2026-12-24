@@ -202,6 +202,24 @@ impl Globals {
         }
     }
 
+    /// The first type parameter that `==` on a value of `t` compares without a bound reaching
+    /// `Eq`: `t` itself, or an element of a list, view, set, tuple, option, result or dict of
+    /// it (10.3: comparison resolves to `Eq`; R1212: a parameter calls the functions of the
+    /// traits its bounds reach). A record or sum is left to its own impls (RFC 0208 D2).
+    pub(crate) fn eq_unbounded_param(&self, t: &Ty, scope: &Scope) -> Option<String> {
+        match t {
+            Ty::Param(p) => (!self.implements(t, "Eq", scope)).then(|| p.clone()),
+            Ty::List(e) | Ty::View(e) | Ty::Set(e) | Ty::Option(e) => {
+                self.eq_unbounded_param(e, scope)
+            }
+            Ty::Dict(k, v) | Ty::Result(k, v) => self
+                .eq_unbounded_param(k, scope)
+                .or_else(|| self.eq_unbounded_param(v, scope)),
+            Ty::Tuple(ts) => ts.iter().find_map(|t| self.eq_unbounded_param(t, scope)),
+            _ => None,
+        }
+    }
+
     /// Each `(argument, trait, type)` where an instance inside `t` gives generic `type` an
     /// argument that does not implement a bound of its parameter.
     pub(crate) fn unmet(&self, t: &Ty, scope: &Scope, out: &mut Vec<(Ty, Bound, String)>) {

@@ -1,0 +1,39 @@
+-- spec: 10.3, 10.2
+-- rows: R1507, R1212, R1217
+-- note: a bound that reaches `Eq`, directly, through the std `Ord` or through a trait whose supertrait is `Ord`, lets `==`, `!=`, `in` and `not in` compare a value of the parameter and a list, option or tuple that holds one (RFC 0208 D1)
+-- stdout:
+-- True False
+-- True False
+-- True True
+-- False
+-- True False
+
+trait Keyed: Ord
+  key(self) -> int
+
+@derive(Eq, Ord)
+type K = { v: int }
+
+impl Keyed for K
+  key(self) -> int = self.v
+
+same[T: Eq](a: T, b: T) -> bool = a == b
+
+has[T: Ord](x: T, xs: List[T]) -> bool = x in xs
+
+lacks[T: Keyed](x: T, xs: List[T]) -> bool = x not in xs
+
+opts[T: Keyed](a: T?, b: T?) -> bool = a != b
+
+pairs[T: Ord](a: (int, T), b: (int, T)) -> bool = a == b
+
+lists[T: Keyed](a: List[T], b: List[T]) -> bool = a == b
+
+main() uses io =
+  let one: K? = K(v: 1)
+  let none: K? = None
+  io.print("\(same(3, 3)) \(same("a", "b"))")
+  io.print("\(has(2, [1, 2])) \(has(K(v: 5), [K(v: 1)]))")
+  io.print("\(lacks(K(v: 5), [K(v: 1)])) \(opts(one, none))")
+  io.print("\(pairs((1, 2), (1, 3)))")
+  io.print("\(lists([K(v: 1)], [K(v: 1)])) \(lists([K(v: 1)], []))")

@@ -1,0 +1,44 @@
+-- spec: 10.3, 10.2
+-- rows: R1507
+-- note: `==`, `!=` and `in` resolve to `Eq`, so they compare a value of a type parameter, or a list, view, set, tuple, option, result or map that holds one, only under a bound that reaches `Eq`, directly or through supertraits; E221 at the comparison otherwise, as `<` without `Ord` is (RFC 0208 D1)
+-- expect: E221 at 17:31
+-- expect: E221 at 19:38
+-- expect: E221 at 21:44
+-- expect: E221 at 23:46
+-- expect: E221 at 25:37
+-- expect: E221 at 27:51
+-- expect: E221 at 29:44
+-- expect: E221 at 31:47
+-- expect: E221 at 35:60
+
+trait Keyed: Ord
+  key(self) -> int
+
+same[T](a: T, b: T) -> bool = a == b
+
+apart[T: Hash](a: T, b: T) -> bool = a != b
+
+lists[T](a: List[T], b: List[T]) -> bool = a == b
+
+pairs[T](a: (int, T), b: (int, T)) -> bool = a == b
+
+has[T](x: T, xs: List[T]) -> bool = x in xs
+
+maps[T](a: Map[str, T], b: Map[str, T]) -> bool = a == b
+
+views[T](a: View[T], b: View[T]) -> bool = a == b
+
+sets[T: Hash](a: Set[T], b: Set[T]) -> bool = a != b
+
+type Bad = { code: int }
+
+results[T](a: Result[T, Bad], b: Result[T, Bad]) -> bool = a == b
+
+by_eq[T: Eq](a: List[T], b: List[T]) -> bool = a == b
+
+by_ord[T: Ord](x: T, xs: List[T]) -> bool = x in xs
+
+by_super[T: Keyed](a: T?, b: T?) -> bool = a != b
+
+main() uses io =
+  io.print("ok")
