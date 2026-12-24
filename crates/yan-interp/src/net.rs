@@ -74,7 +74,7 @@ fn text(v: &Value) -> &str {
 
 fn error(addr: &str, reason: &str, message: &str) -> Value {
     Value::Data {
-        name: "NetError".into(),
+        name: crate::std_origin::name("net", "NetError"),
         fields: vec![
             ("addr".into(), Value::Str(addr.into())),
             (

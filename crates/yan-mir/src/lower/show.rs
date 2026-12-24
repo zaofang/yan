@@ -32,6 +32,11 @@ impl<'a, 'm> Fn<'a, 'm> {
 
     /// `showable`, `seen` holding the recursive types already being asked about.
     fn showable_in(&self, s: &Shape, seen: &mut Vec<String>) -> bool {
+        // The std record `s` is, never a module's own record of its name (#4188).
+        let std = self.std_shown(s);
+        if !std_fields(std, s) {
+            return false;
+        }
         // A built-in std type, never a module's own record of its name (R1274, #4181), also
         // under its full path beside one (#4189).
         if let Some(name) = self.types.built_in(s) {
@@ -69,17 +74,15 @@ impl<'a, 'm> Fn<'a, 'm> {
             | Shape::Guard(_) => false,
             Shape::Set(k) => self.showable_in(k, seen),
             // `civil_show` takes at most ten words. These std types std declares as classes
-            // are records of the program, whose name does not say whose they are (#4181).
-            Shape::Rec(name, _) if matches!(name.as_str(), "ZonedDateTime" | "TimeError") => {
-                s.width() <= 10
-            }
-            Shape::Rec(name, fs) if name == "SysError" => {
+            // are records of the program, std's by their origin, not their name (#4181, #4188).
+            Shape::Rec(..) if matches!(std, Some("ZonedDateTime" | "TimeError")) => s.width() <= 10,
+            Shape::Rec(_, fs) if std == Some("SysError") => {
                 fs.first().is_some_and(|(_, f)| self.showable_in(f, seen))
             }
-            Shape::Rec(name, _)
+            Shape::Rec(..)
                 if matches!(
-                    name.as_str(),
-                    "CliError" | "ProcError" | "EncodingError" | "JsonError" | "CsvError"
+                    std,
+                    Some("CliError" | "ProcError" | "EncodingError" | "JsonError" | "CsvError")
                 ) =>
             {
                 true
@@ -167,6 +170,14 @@ impl<'a, 'm> Fn<'a, 'm> {
 
     /// `show` of `s` with its own type expanded and the types it holds called.
     pub(super) fn show_body(&mut self, v: &[Operand], s: &Shape, nested: bool) -> R<Operand> {
+        // The std record `s` is, never a module's own record of its name (#4188).
+        let std = self.std_shown(s);
+        if !std_fields(std, s) {
+            return unsupported(format!(
+                "`show` of a record `{}` with other fields than std's, and no copy of std's beside it",
+                std.unwrap_or_default()
+            ));
+        }
         if let Some(name) = self.types.built_in(s) {
             return self.show_built_in(name, v, s);
         }
@@ -200,26 +211,26 @@ impl<'a, 'm> Fn<'a, 'm> {
                 return unsupported("`show` of a `Mutex` or a `MutexGuard`");
             }
             Shape::Set(k) => self.show_set(v[0].clone(), k)?,
-            // Std types std declares as classes: records of the program, whose name does not
-            // say whose they are (#4181).
-            Shape::Rec(name, _) if name == "ZonedDateTime" => {
+            // Std types std declares as classes: records of the program, std's by their
+            // origin, not their name (#4181, #4188).
+            Shape::Rec(..) if std == Some("ZonedDateTime") => {
                 self.civil_show("show.zoned", v.to_vec())?
             }
-            Shape::Rec(name, _) if name == "TimeError" => {
+            Shape::Rec(..) if std == Some("TimeError") => {
                 self.civil_show("show.error", v.to_vec())?
             }
-            Shape::Rec(name, _) if name == "CliError" => {
+            Shape::Rec(..) if std == Some("CliError") => {
                 let m = self.clone_value(v[..1].to_vec(), &Shape::Str)?;
                 m[0].clone()
             }
             // `os error <code>`, never the C library's text (RFC 0135 D3).
-            Shape::Rec(name, fs) if name == "SysError" => {
+            Shape::Rec(_, fs) if std == Some("SysError") => {
                 let shown = self.show(&v[..1], &fs[0].1, false)?;
                 let open = self.lit("os error ");
                 self.concat(vec![open, shown])
             }
             // `<program>: <message>`.
-            Shape::Rec(name, _) if name == "ProcError" => {
+            Shape::Rec(..) if std == Some("ProcError") => {
                 let p = self.clone_value(v[..1].to_vec(), &Shape::Str)?;
                 let m = self.clone_value(v[v.len() - 1..].to_vec(), &Shape::Str)?;
                 let sep = self.lit(": ");
@@ -251,19 +262,19 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let empty = self.lit("");
                 self.rt(RtFn::Concat, Ty::Ptr, vec![v[0].clone(), empty])
             }
-            Shape::Rec(name, _) if name == "EncodingError" => self.rt(
+            Shape::Rec(..) if std == Some("EncodingError") => self.rt(
                 RtFn::EncodingErrorShow,
                 Ty::Ptr,
                 vec![v[0].clone(), v[1].clone()],
             ),
-            Shape::Rec(name, _) if name == "JsonError" => {
+            Shape::Rec(..) if std == Some("JsonError") => {
                 let buf = self.rt(RtFn::Alloc, Ty::Ptr, vec![Operand::Int(v.len() as i128)]);
                 self.write(&At::Mem(buf.clone(), 0), v.to_vec());
                 let r = self.rt(RtFn::JsonErrorShow, Ty::Ptr, vec![buf.clone()]);
                 self.free(RtFn::EnvFree, buf);
                 r
             }
-            Shape::Rec(name, _) if name == "CsvError" => {
+            Shape::Rec(..) if std == Some("CsvError") => {
                 let buf = self.rt(RtFn::Alloc, Ty::Ptr, vec![Operand::Int(v.len() as i128)]);
                 self.write(&At::Mem(buf.clone(), 0), v.to_vec());
                 let r = self.rt(RtFn::CsvErrorShow, Ty::Ptr, vec![buf.clone()]);
@@ -737,6 +748,48 @@ impl<'a, 'm> Fn<'a, 'm> {
         };
         Ok((v.remove(0), *k, *e))
     }
+}
+
+/// The std records `show` gives std's text, each by its std module, with their fields as std
+/// declares them.
+const STD_SHOWN: [(&str, &str, &[&str]); 8] = [
+    ("encoding", "EncodingError", &["at", "reason"]),
+    ("json", "JsonError", &["line", "col", "reason"]),
+    (
+        "csv",
+        "CsvError",
+        &["line", "col", "row", "column", "reason"],
+    ),
+    ("proc", "ProcError", &["program", "reason", "message"]),
+    ("cli", "CliError", &["message", "help"]),
+    ("ffi", "SysError", &["code"]),
+    ("time", "TimeError", &["at", "reason"]),
+    ("time", "ZonedDateTime", &["instant", "plain", "zone"]),
+];
+
+impl Fn<'_, '_> {
+    /// The record of [`STD_SHOWN`] that `s` is by its origin (`Types::is_std_rec`), by its bare
+    /// name: never a module's own record of the name (#4188).
+    fn std_shown(&self, s: &Shape) -> Option<&'static str> {
+        (STD_SHOWN.iter())
+            .find(|(m, n, _)| self.types.is_std_rec(s, m, n))
+            .map(|(_, n, _)| *n)
+    }
+}
+
+/// Whether record shape `s`, std's record `std` by its origin, has the fields std declares
+/// ([`STD_SHOWN`]). A bare std name with other fields and no copy of std's beside it, as
+/// hand-written Yan Core may write, is refused, never shown from slots it lacks (#4188).
+fn std_fields(std: Option<&str>, s: &Shape) -> bool {
+    let (Some(n), Shape::Rec(_, fs)) = (std, s) else {
+        return true;
+    };
+    STD_SHOWN
+        .iter()
+        .find(|(_, k, _)| *k == n)
+        .is_none_or(|(_, _, want)| {
+            fs.len() == want.len() && fs.iter().zip(*want).all(|((f, _), w)| f == w)
+        })
 }
 
 /// A std record that a module shadows is copied in under its full path, `std.<module>.<name>`,

@@ -36,7 +36,7 @@ pub(crate) fn seeded(it: &mut Interp, seed: u64, algorithm: &str) -> Value {
 fn state(it: &Interp, h: &Value) -> Value {
     super::native::opt(stream(h).map(|i| {
         let b = Value::Bytes(it.rngs[i].state().into());
-        super::data("RandState", "data", b)
+        super::data(&crate::std_origin::name("rand", "RandState"), "data", b)
     }))
 }
 
@@ -143,13 +143,15 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_TEST_SEEDED_STATE,
         Bind::Cap(|it, a| match a {
-            [Value::Data { name, fields }] if name == "RandState" => match &fields[..] {
-                [(_, Value::Bytes(b))] => match Stream::restore(b) {
-                    Some(st) => Ok(handler(it, st, None)),
-                    None => panic("value"),
-                },
-                _ => bad_args(STD_TEST_SEEDED_STATE),
-            },
+            [Value::Data { name, fields }] if crate::std_origin::is(name, "rand", "RandState") => {
+                match &fields[..] {
+                    [(_, Value::Bytes(b))] => match Stream::restore(b) {
+                        Some(st) => Ok(handler(it, st, None)),
+                        None => panic("value"),
+                    },
+                    _ => bad_args(STD_TEST_SEEDED_STATE),
+                }
+            }
             _ => bad_args(STD_TEST_SEEDED_STATE),
         }),
     ),

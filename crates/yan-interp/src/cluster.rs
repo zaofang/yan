@@ -41,7 +41,7 @@ fn node_id(seed: i128, i: i128) -> Value {
         .map(|b| format!("{b:02x}"))
         .collect();
     Value::Data {
-        name: "Node".into(),
+        name: crate::std_origin::name("cluster", "Node"),
         fields: vec![("id".into(), Value::Str(hex.into()))],
     }
 }
@@ -100,7 +100,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         Bind::Plain(|a| {
             let names = ["drop", "delay", "partition", "heal", "cuts"];
             Ok(Value::Data {
-                name: "FaultPlan".into(),
+                name: crate::std_origin::name("sim", "FaultPlan"),
                 fields: names
                     .iter()
                     .zip(a)
@@ -195,8 +195,10 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
             |vm: &mut Vm, _, a| match roundtrip(a, STD_CLUSTER_WIRE_SEND)? {
                 Ok(v) => Ok(v),
                 Err(_) => {
-                    vm.it.sending =
-                        Some((vm.task_path.clone(), crate::sync::failure("SchemaMismatch")));
+                    vm.it.sending = Some((
+                        vm.task_path.clone(),
+                        crate::sync::std_failure("cluster", "SchemaMismatch"),
+                    ));
                     Ok(std::mem::take(&mut a[0]))
                 }
             },
@@ -457,7 +459,7 @@ pub(crate) fn deliver(it: &mut Interp, id: usize) {
     it.monitors = rest;
     for (_, c, _) in fired {
         let down = Value::Data {
-            name: "Stopped".into(),
+            name: crate::std_origin::name("error", "Stopped"),
             fields: vec![("reason".into(), reason.clone())],
         };
         it.chans[c].q.push_back(down);

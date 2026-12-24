@@ -377,6 +377,20 @@ impl Types<'_> {
             || self.sums.get(name).is_some_and(|s| s.path.len() == 1)
     }
 
+    /// The std types the program holds under their full paths (`yan_core::std_origin`).
+    pub(super) fn copies(&self) -> yan_core::std_origin::Copies {
+        let recs = self.recs.values().map(|r| &r.path);
+        yan_core::std_origin::Copies::among(recs.chain(self.sums.values().map(|s| &s.path)))
+    }
+
+    /// Whether record shape `s` is std module `module`'s record `bare`: its copy, or the bare
+    /// name where the program declares no copy of it (`yan_core::std_origin`), never a module's
+    /// own record of the name, which is an ordinary record (R1274, R1417, #4188). Every pass
+    /// that gives a std-declared record std's behaviour by its name asks this.
+    pub(super) fn is_std_rec(&self, s: &Shape, module: &str, bare: &str) -> bool {
+        matches!(s, Shape::Rec(n, _) if self.copies().is(n, module, bare))
+    }
+
     /// A built-in capability handler, which a program cannot make from bytes (6.7 item 9).
     pub(super) fn is_capability(&self, t: &y::Type) -> bool {
         matches!(t, y::Type::Named(n) if n.args.is_empty()

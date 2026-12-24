@@ -8,6 +8,7 @@ use yan_std::registry::{Id, id::*};
 
 use super::bind::{Bind, bad_args};
 use super::order::relate;
+use super::std_origin::is;
 use super::{R, Value, panic, panic_with, slice_out_of_range};
 use Value::*;
 
@@ -391,24 +392,29 @@ pub(super) fn show(v: &Value, nested: bool) -> String {
         BigInt(b) => b.to_string(),
         Data { name, fields } if name == "Some" && fields.len() == 1 => show(&fields[0].1, nested),
         Data { name, fields } if name == "None" && fields.is_empty() => "None".into(),
-        Data { name, fields } if name == "EncodingError" => super::encoding::show_error(fields),
-        Data { name, fields } if name == "SysError" && fields.len() == 1 => {
+        // A std record shows as std declares, by its origin, never by its name alone: a
+        // module's own `EncodingError` is an ordinary record (#4188).
+        Data { name, fields } if is(name, "encoding", "EncodingError") => {
+            super::encoding::show_error(fields)
+        }
+        Data { name, fields } if is(name, "ffi", "SysError") && fields.len() == 1 => {
             format!("os error {}", show(&fields[0].1, false))
         }
-        Data { name, fields } if name == "JsonError" => super::json::show_error(fields),
-        Data { name, fields } if name == "CsvError" => super::csvwire::show_error(fields),
-        Data { name, fields } if name == "TimeError" => super::time::show_error(fields),
-        Data { name, fields } if name == "ProcError" => super::proc::show_error(fields),
-        Data { name, fields } if name == "NetError" => super::net::show_error(fields),
-        Data { name, fields } if name == "CliError" => super::cli::show_error(fields),
+        Data { name, fields } if is(name, "json", "JsonError") => super::json::show_error(fields),
+        Data { name, fields } if is(name, "csv", "CsvError") => super::csvwire::show_error(fields),
+        Data { name, fields } if is(name, "time", "TimeError") => super::time::show_error(fields),
+        Data { name, fields } if is(name, "proc", "ProcError") => super::proc::show_error(fields),
+        Data { name, fields } if is(name, "net", "NetError") => super::net::show_error(fields),
+        Data { name, fields } if is(name, "cli", "CliError") => super::cli::show_error(fields),
         Data { name, fields } if name == super::proc::COMMAND => super::proc::show_command(fields),
-        Data { name, .. } if name == "ZonedDateTime" => super::civil::show_zoned(v),
+        Data { name, .. } if is(name, "time", "ZonedDateTime") => super::civil::show_zoned(v),
         Data { name, fields } => {
             let fs: Vec<String> = fields
                 .iter()
                 .map(|(n, x)| format!("{n}={}", show(x, true)))
                 .collect();
-            format!("{name}({})", fs.join(", "))
+            // A std copy shows by its std type's bare name.
+            format!("{}({})", super::std_origin::shown(name), fs.join(", "))
         }
         Net(k, id) => show(&crate::data(k.name(), "id", Int(*id as i128)), nested),
         Seeded { .. } => "<capability rand>".into(),

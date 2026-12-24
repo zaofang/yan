@@ -403,7 +403,7 @@ impl Rec {
                 let (capability, op) = split(e.id);
                 let task = task_path(&e.task);
                 Value::Data {
-                    name: "TraceEntry".into(),
+                    name: crate::std_origin::name("test", "TraceEntry"),
                     fields: vec![
                         ("task".into(), Value::Str(task.into())),
                         ("index".into(), Value::Int(e.index)),
@@ -419,7 +419,7 @@ impl Rec {
             |xs: &[String]| Value::List(xs.iter().map(|x| Value::Str(x.as_str().into())).collect());
         let build = yan_rt::tracewire::build();
         let header = Value::Data {
-            name: "TraceHeader".into(),
+            name: crate::std_origin::name("test", "TraceHeader"),
             fields: vec![
                 ("toolchain".into(), Value::Str(toolchain().into())),
                 ("roots".into(), strs(&build.roots)),
@@ -438,7 +438,7 @@ impl Rec {
             ],
         };
         Value::Data {
-            name: "Trace".into(),
+            name: crate::std_origin::name("test", "Trace"),
             fields: vec![
                 ("header".into(), header),
                 ("entries".into(), Value::List(entries)),
@@ -463,7 +463,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
             }
             let id = it.recs.start(caps, it.remaining_heap(), it.heap_limit())?;
             Ok(Value::Data {
-                name: "Recorder".into(),
+                name: crate::std_origin::name("test", "Recorder"),
                 fields: vec![("id".into(), Value::Int(id as i128))],
             })
         }),

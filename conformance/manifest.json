@@ -18236,6 +18236,23 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/own_records_of_std_declared_names.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.2"
+   ],
+   "rows": [
+    "R1500",
+    "R1274",
+    "R1417"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "EncodingError(note='x') x other y\nTimeError(at=0, reason='r') SysError(code=4) ZonedDateTime(zone='z')\nError(message='e', context=['c']) True\n{TimeError(at=1, reason='a'): 2}\n3 2\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/path_construct.yag",
    "kind": "run",
    "milestone": "M1",
@@ -37735,6 +37752,29 @@
     ],
     "as": "yag",
     "note": "named arguments written out of parameter order, values and element places, keep their source evaluation order when raised: the earlier effectful one stays bound (#3675)"
+   }
+  },
+  {
+   "path": "view/own_record_of_std_name_holds_std_copy_yag_to_yir",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "17.2"
+   ],
+   "rows": [
+    "R1500",
+    "R1498"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "17.2",
+    "rows": [
+     "R1500",
+     "R1498"
+    ],
+    "as": "yir",
+    "note": "a module that declares its own `EncodingError` and never reaches std's holds std's as its copy `std.encoding.EncodingError`, with the std `EncodingReason` its field names, so the bare `EncodingError` in Yan Core is the module's own (#4188)"
    }
   },
   {

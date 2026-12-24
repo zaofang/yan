@@ -227,7 +227,7 @@ fn spec(strategy: &str, a: &mut [Value]) -> R<Value> {
     };
     let field = |n: &str, v: &mut Value| (n.into(), std::mem::take(v));
     Ok(Value::Data {
-        name: "Supervisor".into(),
+        name: crate::std_origin::name("actor", "Supervisor"),
         fields: vec![
             (
                 "strategy".into(),

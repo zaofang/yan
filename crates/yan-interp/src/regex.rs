@@ -48,7 +48,7 @@ fn found(re: &Regex, offsets: &mut rx::CharOffsets<'_>, c: &Captures) -> Value {
         .filter_map(|(i, n)| Some((Key(Str(n?.into())), Int(i as i128))))
         .collect();
     record(
-        "Match",
+        &crate::std_origin::name("regex", "Match"),
         vec![
             ("whole", Str(whole.as_str().into())),
             ("begin", Int(offsets.at(whole.start()) as i128)),
@@ -69,9 +69,12 @@ fn first(r: &Value, s: &str, a: Anchor) -> Value {
 
 pub(super) fn compile(p: &str) -> Result<Value, Value> {
     match rx::build(p) {
-        Ok(_) => Ok(record("Regex", vec![("pattern", Str(p.into()))])),
+        Ok(_) => Ok(record(
+            &crate::std_origin::name("regex", "Regex"),
+            vec![("pattern", Str(p.into()))],
+        )),
         Err(reason) => Err(record(
-            "RegexError",
+            &crate::std_origin::name("regex", "RegexError"),
             vec![("pattern", Str(p.into())), ("reason", Str(reason.into()))],
         )),
     }

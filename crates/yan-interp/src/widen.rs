@@ -104,7 +104,8 @@ impl Decls {
                     };
                 };
                 let (from, to) = (decl.at(&s.args), decl.at(&d.args));
-                let short = s.path.last().cloned().unwrap_or_default();
+                // The name its values carry: a std copy's full path (#4188).
+                let short = yan_core::std_origin::value_name(&s.path);
                 let shapes: Vec<(Name, Fields, Fields)> = match (from, to) {
                     (Body::Record(a), Body::Record(b)) => vec![(short, a, b)],
                     (Body::Sum(a), Body::Sum(b)) => a

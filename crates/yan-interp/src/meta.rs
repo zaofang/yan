@@ -415,7 +415,7 @@ fn layout_info(ty: &Type, types: &Types, deadline: Option<std::time::Instant>) -
     Ok(match types.layout(ty, deadline) {
         Ok(l) => {
             let offsets = l.offsets.iter().map(|&o| Value::Int(o.into())).collect();
-            let l = data(
+            let l = rec(
                 "Layout",
                 vec![
                     ("size", Value::Int(l.size.into())),
@@ -428,6 +428,12 @@ fn layout_info(ty: &Type, types: &Types, deadline: Option<std::time::Instant>) -
         Err(crate::Stop::Panic(_)) => data("None", Vec::new()),
         Err(e) => return Err(e),
     })
+}
+
+/// A value of std.meta's record `name`, by the name it carries in the running program
+/// (`crate::std_origin`, #4188).
+fn rec(name: &str, fields: Vec<(&str, Value)>) -> Value {
+    data(&crate::std_origin::name("meta", name), fields)
 }
 
 fn data(name: &str, fields: Vec<(&str, Value)>) -> Value {
@@ -454,7 +460,7 @@ fn info(
     let t = |ty: &Type| handle(ty.clone(), &h.types);
     let ts = |tys: &[Type]| Value::List(tys.iter().map(t).collect());
     let one =
-        |variant: &str, record: &str, fields| data(variant, vec![("info", data(record, fields))]);
+        |variant: &str, record: &str, fields| data(variant, vec![("info", rec(record, fields))]);
     Ok(match &h.ty {
         Type::Tuple(xs) => data("Tuple", vec![("elems", ts(xs))]),
         Type::Fn(f) => data(
@@ -513,7 +519,7 @@ fn info(
                         .sigs
                         .iter()
                         .map(|f| {
-                            data(
+                            rec(
                                 "MethodInfo",
                                 vec![("name", s(&f.path.join("."))), ("sig", sig(f, &h.types))],
                             )
@@ -622,7 +628,7 @@ fn fn_info<'a>(
         Some(Type::Union(xs)) => xs.iter().map(t).collect(),
         Some(x) => vec![t(x)],
     };
-    data(
+    rec(
         "FnInfo",
         vec![
             ("params", Value::List(params.map(t).collect())),
@@ -683,7 +689,7 @@ fn annotations(attrs: &[Attr]) -> Value {
     Value::List(
         attrs
             .iter()
-            .map(|a| data("Annotation", vec![("name", s(&a.name))]))
+            .map(|a| rec("Annotation", vec![("name", s(&a.name))]))
             .collect(),
     )
 }
@@ -713,7 +719,7 @@ fn declared(
         Value::List(
             fs.iter()
                 .map(|f| {
-                    data(
+                    rec(
                         "FieldInfo",
                         vec![
                             ("name", s(&f.name)),
@@ -726,7 +732,7 @@ fn declared(
                 .collect(),
         )
     };
-    let wrap = |variant: &str, record: &str, fs| data(variant, vec![("info", data(record, fs))]);
+    let wrap = |variant: &str, record: &str, fs| data(variant, vec![("info", rec(record, fs))]);
     let applied = || {
         Type::Named(Named {
             path: name.split('.').map(Into::into).collect(),
@@ -785,7 +791,7 @@ fn declared(
                         su.variants
                             .iter()
                             .map(|v| {
-                                data(
+                                rec(
                                     "VariantInfo",
                                     vec![
                                         ("name", s(&v.name)),
@@ -1228,7 +1234,7 @@ fn decl(kind: &str, names: &[&str], args: &[Value]) -> R<Value> {
     }
     let mut fields = vec![("kind", s(kind))];
     fields.extend(names.iter().copied().zip(args.iter().cloned()));
-    Ok(data("Decl", fields))
+    Ok(rec("Decl", fields))
 }
 
 /// The items a stage-0 `list[Decl]` adds, in order; none when `v` is not such a list. A `Decl`
@@ -1238,7 +1244,7 @@ pub(crate) fn decls(v: &Value) -> Option<Vec<crate::DeclOut>> {
     if xs.is_empty()
         || !xs
             .iter()
-            .all(|x| matches!(x, Value::Data { name, .. } if &**name == "Decl"))
+            .all(|x| matches!(x, Value::Data { name, .. } if crate::std_origin::is(name, "meta", "Decl")))
     {
         return None;
     }

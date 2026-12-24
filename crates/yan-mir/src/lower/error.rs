@@ -9,10 +9,8 @@ impl<'a, 'm> Fn<'a, 'm> {
             return Ok(None);
         };
         let ok = self.shape(t)?;
-        let err = self.shape(&y::Type::Named(y::Named {
-            path: vec!["Error".into()],
-            args: Vec::new(),
-        }))?;
+        // std's `Error`, its copy beside a module's own `Error` (#4188).
+        let err = self.std_named("error", "Error")?;
         Ok(Some(result(ok, err)))
     }
 
@@ -28,7 +26,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             return unsupported("`std.error.context` of a non-result");
         };
         let (ok_shape, e) = (ofs[0].1.clone(), efs[0].1.clone());
-        if matches!(&e, Shape::Rec(n, _) if n == "Error") {
+        if self.types.is_std_rec(&e, "error", "Error") {
             return unsupported("`std.error.context` of an `Error`");
         }
         let Some(d) = dst else {

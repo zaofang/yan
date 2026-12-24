@@ -88,6 +88,7 @@ mod site;
 mod snap;
 mod uint128;
 pub use snap::Snap;
+mod std_origin;
 #[cfg(test)]
 mod std_parity;
 #[cfg(test)]

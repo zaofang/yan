@@ -489,13 +489,19 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let Some((_, _, efs)) = dst.shape.variant("Err") else {
                     return unsupported(format!("`{name}` without its failure"));
                 };
-                if !matches!(&efs[0].1, Shape::Rec(n, fs) if n == "FsError" && fs.len() == 2) {
+                // std's `FsError` and `OsStr`, never a module's own of the name (#4188).
+                let fs_error = &efs[0].1;
+                if !(self.types.is_std_rec(fs_error, "fs", "FsError")
+                    && matches!(fs_error, Shape::Rec(_, fs) if fs.len() == 2))
+                {
                     return unsupported(format!("`{name}` with another failure type"));
                 }
                 let path = if id == id::STD_FS_READ_OS {
                     // An `OsStr` is its one `bytes` slot.
                     let (v, shape) = self.atom_any(path)?;
-                    if !matches!(&shape, Shape::Rec(n, fs) if n == "OsStr" && fs.len() == 1) {
+                    if !(self.types.is_std_rec(&shape, "encoding", "OsStr")
+                        && matches!(&shape, Shape::Rec(_, fs) if fs.len() == 1))
+                    {
                         return unsupported("`fs.read_os` of a value that is not an `OsStr`");
                     }
                     v[0].clone()

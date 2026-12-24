@@ -154,7 +154,7 @@ pub(super) static BINDS: &[(yan_std::registry::Id, Bind)] = &[
         [Str(t)] => match yan_std::locale::canonical(t) {
             Ok(c) => Ok(Str(c.into())),
             Err(reason) => Err(Data {
-                name: "LocaleError".into(),
+                name: crate::std_origin::name("i18n", "LocaleError"),
                 fields: vec![("tag".into(), Str(t.clone())), ("reason".into(), Str(reason.into()))],
             }),
         },
@@ -244,9 +244,9 @@ pub(super) static BINDS: &[(yan_std::registry::Id, Bind)] = &[
 /// `e` as an `Error`: itself when it is one, else its shown text with no context.
 fn wrap(e: &Value) -> Value {
     match e {
-        Value::Data { name, .. } if name == "Error" => e.clone(),
+        Value::Data { name, .. } if crate::std_origin::is(name, "error", "Error") => e.clone(),
         _ => Value::Data {
-            name: "Error".into(),
+            name: crate::std_origin::name("error", "Error"),
             fields: vec![
                 (
                     "message".into(),
@@ -263,17 +263,23 @@ type Files = indexmap::IndexMap<Key, Value, std::hash::BuildHasherDefault<super:
 /// The `bytes` of an `OsStr` value.
 fn os_bytes(v: &Value) -> Option<Rc<[u8]>> {
     match v {
-        Data { name, fields } if name == "OsStr" => match &fields[..] {
-            [(_, Bytes(b))] => Some(b.clone()),
-            _ => None,
-        },
+        Data { name, fields } if crate::std_origin::is(name, "encoding", "OsStr") => {
+            match &fields[..] {
+                [(_, Bytes(b))] => Some(b.clone()),
+                _ => None,
+            }
+        }
         _ => None,
     }
 }
 
 /// An `OsStr` of `b`.
 fn os_str(b: Vec<u8>) -> Value {
-    data("OsStr", "bytes", Bytes(b.into()))
+    data(
+        &crate::std_origin::name("encoding", "OsStr"),
+        "bytes",
+        Bytes(b.into()),
+    )
 }
 
 /// The `fake_fs(files, os_files)` handler: its file map, keyed by each name's platform bytes. A
@@ -342,7 +348,7 @@ fn fs_read_dir(h: &Value, path: &str, test: bool) -> Result<Value, Value> {
         entries
             .into_iter()
             .map(|(n, p)| Data {
-                name: "DirEntry".into(),
+                name: crate::std_origin::name("fs", "DirEntry"),
                 fields: vec![("name_os".into(), os_str(n)), ("path_os".into(), os_str(p))],
             })
             .collect(),
@@ -485,7 +491,7 @@ fn fs_op(
 /// bad sequence.
 fn fs_error(path: &[u8], reason: &str) -> Value {
     Value::Data {
-        name: "FsError".into(),
+        name: crate::std_origin::name("fs", "FsError"),
         fields: vec![
             (
                 "path".into(),

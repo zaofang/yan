@@ -308,7 +308,7 @@ fn cancelled(it: &Interp) -> R<Option<Value>> {
     let cancelled =
         super::time::drain_cancelled(it)? || it.cancel.iter().skip(it.shield_floor).any(|c| *c);
     Ok(cancelled.then(|| Value::Data {
-        name: "Cancelled".into(),
+        name: crate::std_origin::name("error", "Cancelled"),
         fields: Vec::new(),
     }))
 }
@@ -408,7 +408,7 @@ pub(crate) fn spawn(
 /// `Stopped(reason)` (R977).
 fn stopped(reason: &Value) -> Value {
     Value::Data {
-        name: "Stopped".into(),
+        name: crate::std_origin::name("error", "Stopped"),
         fields: vec![("reason".into(), reason.clone())],
     }
 }
@@ -513,7 +513,7 @@ fn take_state(vm: &mut Vm, id: usize, me: Vec<usize>) -> R<Option<Result<Value, 
     if let Some(k) = vm.it.doomed.iter().position(|p| *p == me) {
         vm.it.doomed.swap_remove(k);
         unwait(&mut vm.it, &me);
-        return Ok(Some(Err(failure("Deadlock"))));
+        return Ok(Some(Err(std_failure("error", "Deadlock"))));
     }
     if let Some(r) = &vm.it.actors[id].stopped {
         let e = stopped(r);
@@ -532,7 +532,7 @@ fn take_state(vm: &mut Vm, id: usize, me: Vec<usize>) -> R<Option<Result<Value, 
     match cycle(&vm.it, &me, id) {
         Some(y) if y == me => {
             unwait(&mut vm.it, &me);
-            return Ok(Some(Err(failure("Deadlock"))));
+            return Ok(Some(Err(std_failure("error", "Deadlock"))));
         }
         Some(y) if !vm.it.doomed.contains(&y) => {
             vm.it.doomed.push(y);
@@ -576,6 +576,15 @@ fn cycle(it: &Interp, me: &[usize], id: usize) -> Option<Vec<usize>> {
 pub(crate) fn failure(name: &str) -> Value {
     Value::Data {
         name: name.into(),
+        fields: Vec::new(),
+    }
+}
+
+/// A failure with no fields of std module `module`'s record `name`, by the name it carries in
+/// the running program (`crate::std_origin`, #4188).
+pub(crate) fn std_failure(module: &str, name: &str) -> Value {
+    Value::Data {
+        name: crate::std_origin::name(module, name),
         fields: Vec::new(),
     }
 }
@@ -710,7 +719,10 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
             if full(&vm.it) {
                 match vm.it.actors[id].policy {
                     Policy::Reject => {
-                        return Ok(Err(undelivered(failure("Full"), std::mem::take(&mut a[1]))));
+                        return Ok(Err(undelivered(
+                            std_failure("actor", "Full"),
+                            std::mem::take(&mut a[1]),
+                        )));
                     }
                     Policy::DropNew => return Ok(Ok(Value::Unit)),
                     Policy::DropOldest => {
@@ -926,7 +938,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
             }
             if !send_room(it, c) {
                 return Ok(Err(Value::Data {
-                    name: "Full".into(),
+                    name: crate::std_origin::name("chan", "Full"),
                     fields: vec![("value".into(), std::mem::take(&mut a[1]))],
                 }));
             }
@@ -1336,7 +1348,7 @@ fn cancelled_actor_wait_withdraws_registrations() {
     it.cancel.push(true);
     assert_eq!(
         wait_call(&mut it, 0, me).unwrap(),
-        Some(failure("Cancelled"))
+        Some(std_failure("error", "Cancelled"))
     );
     assert!(it.actor_waits.is_empty() && it.wait_since.is_empty() && it.park.is_none());
 }

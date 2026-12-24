@@ -775,7 +775,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         want: &Shape,
     ) -> R<Vec<Operand>> {
         let mine = self.sig(self.me as FuncId).ret.clone();
-        if self.callee(c)?.is_none() && Self::replay_failure(&mine) && Self::is_cap_op(c) {
+        if self.callee(c)?.is_none() && self.replay_failure(&mine) && Self::is_cap_op(c) {
             // The operation's own replay check fails `ReplayDiverged` with these drops.
             let v = self.var(want.clone());
             let ops = Self::ops(&v);
@@ -802,13 +802,12 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let Some((_, _, mine_e)) = mine.variant("Err") else {
                     return unsupported("`?` outside a failing function");
                 };
-                let os = Shape::Rec("OsStr".into(), vec![("bytes".into(), Shape::Bytes)]);
                 let ok = match registry::id(&c.path.join(".")) {
                     Some(id::STD_FS_LIST_DIR) => Shape::List(Box::new(Shape::Path)),
-                    Some(id::STD_FS_READ_DIR) => Shape::List(Box::new(Shape::Rec(
-                        "DirEntry".into(),
-                        vec![("name_os".into(), os.clone()), ("path_os".into(), os)],
-                    ))),
+                    // std's `DirEntry`, its copy beside a module's own (#4188).
+                    Some(id::STD_FS_READ_DIR) => {
+                        Shape::List(Box::new(self.std_named("fs", "DirEntry")?))
+                    }
                     _ => Shape::Str,
                 };
                 result(ok, mine_e[0].1.clone())
@@ -872,14 +871,19 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let err = self.std_named("proc", "ProcError")?;
                 Some(result(ok, err))
             }
+            // std's `CliError`, `TimeError` and `ZonedDateTime`, their copies beside a module's
+            // own types of their names (#4188).
             Some(id::STD_CLI_PARSE_ARGS) => match self.targ(c)? {
-                Some(ok) => super::civil::std_type("CliError").map(|e| result(ok, e)),
+                Some(ok) => Some(result(ok, self.std_named("cli", "CliError")?)),
                 None => None,
             },
             Some(i) if super::civil::fail_ok(i).is_some() => {
-                let ok = super::civil::std_type(super::civil::fail_ok(i).expect("checked"));
-                ok.zip(super::civil::std_type("TimeError"))
-                    .map(|(o, e)| result(o, e))
+                let ok = match super::civil::fail_ok(i).expect("checked") {
+                    "ZonedDateTime" => Some(self.std_named("time", "ZonedDateTime")?),
+                    n => super::civil::std_type(n),
+                };
+                let err = self.std_named("time", "TimeError")?;
+                ok.map(|o| result(o, err))
             }
             Some(id::STD_ERROR_CONTEXT) => self.context_shape(c)?,
             Some(i @ (id::STD_JSON_PARSE_VALUE | id::STD_JSON_PARSE_FLOAT)) => {
