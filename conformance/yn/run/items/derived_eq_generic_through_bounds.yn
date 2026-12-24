@@ -1,5 +1,5 @@
 -- spec: 10.3, 10.4
--- rows: R1508, R1507, R1217
+-- rows: R1511, R1507, R1217
 -- note: a bound that reaches `Eq`, directly, through the std `Ord` or through a trait whose supertrait is `Ord`, lets `==`, `!=`, `in` and `not in` compare an instance of a generic record or sum that derives `Eq` and holds the parameter in a field; a parameter no field holds needs none (RFC 0208 D3)
 -- stdout:
 -- True False

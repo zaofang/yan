@@ -1,5 +1,5 @@
 # spec: 10.3, 10.4, 13.2
-# rows: R1508
+# rows: R1511
 # note: Yan Agent compares as Yan does: a generic class or sum that derives `Eq` compares its fields at its type arguments, so `==`, `!=`, `in` and `not in` on one that holds a type parameter in a field need a bound on it that reaches `Eq` (RFC 0208 D3)
 # expect: E221 at 22:12
 # expect: E221 at 25:12

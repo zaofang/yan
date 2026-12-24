@@ -4114,6 +4114,6 @@ topic = "`==`, `!=`, `in` and `not in` on a value of a type parameter, or of a l
 sections = "10.3"
 
 [[entry]]
-rows = "R1508"
+rows = "R1511"
 topic = "`==`, `!=`, `in` and `not in` on an instance of a generic record or sum that derives `Eq`, alone or inside the containers of R1507, compare its fields at its type arguments (R1183, per instance): a type parameter a field's type holds, alone, in those containers or in another such instance, needs a bound reaching `Eq`, E221 at the comparison otherwise; a parameter no field holds needs none; types without a derived `Eq` are unchanged (RFC 0208 D3, #4249)"
 sections = "10.3"

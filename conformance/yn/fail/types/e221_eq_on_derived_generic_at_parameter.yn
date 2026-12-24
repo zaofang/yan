@@ -1,5 +1,5 @@
 -- spec: 10.3, 10.4
--- rows: R1508
+-- rows: R1511
 -- note: a generic record or sum that derives `Eq` compares its fields at its type arguments, so `==`, `!=`, `in` and `not in` on an instance that holds a type parameter in a field need a bound on it that reaches `Eq`, through nested instances, lists and variants too; a parameter no field holds needs none (RFC 0208 D3)
 -- expect: E221 at 31:41
 -- expect: E221 at 33:55
