@@ -914,7 +914,9 @@ pub enum RtFn {
     /// out of its end, else the code of the exit it left by. Returns the code of the lowest arm
     /// that left, 0 when none did.
     PoolRun,
-    /// `(state, words, capacity, policy, restart, thunk, code, env) -> actor` (`yan_rt::actor`).
+    /// `(state, words, capacity, policy, restart, thunk, code, env, drop) -> actor`
+    /// (`yan_rt::actor`); `drop` (a [`Operand::CFunc`] drop thunk, or 0) drops the state when the
+    /// actor stops.
     ActorSpawn,
     /// `(actor, out, in_task) -> status`: a handler takes the state.
     ActorTake,

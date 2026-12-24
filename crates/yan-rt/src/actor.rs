@@ -49,11 +49,15 @@ enum Reason {
 /// thunk, a C-ABI entry or 0, to drop the arguments of a message it disposes of (#3298).
 pub type Message = [u64; 5];
 
-/// What an actor leaves to be disposed of: a dropped message, or a start closure's captures.
+/// What an actor leaves to be disposed of: a dropped message, a start closure's captures, or a
+/// stopped actor's state.
 pub enum Disposal {
     /// The message's drop thunk on its arguments, then its captures and arguments blocks.
     Message(Message),
     Env(u64),
+    /// A C-ABI drop thunk and the state slots it drops, held in a block made for the call and
+    /// freed after it (#4219).
+    State(u64, Vec<u64>),
 }
 
 thread_local! {
@@ -101,6 +105,27 @@ fn dispose(d: Disposal) {
                 crate::abi::yan_rt_free_env(m[3] as *mut u64);
             }
         }
+        Some(Disposal::State(drop, state)) => {
+            // SAFETY: a fresh block of the state's slots, which the drop thunk, a C-ABI entry,
+            // drops and this frees.
+            unsafe {
+                let block = crate::abi::yan_rt_alloc(state.len().max(1) as u64);
+                std::ptr::copy_nonoverlapping(state.as_ptr(), block, state.len());
+                let drop: extern "C" fn(u64, u64, u64) = std::mem::transmute(drop as usize);
+                drop(0, 0, block as u64);
+                crate::abi::yan_rt_free_env(block);
+            }
+        }
+    }
+}
+
+/// The state slots `state` of an actor whose state drop thunk is `drop` (0 when the state holds
+/// nothing to drop) are dropped.
+fn drop_state(drop: u64, state: Option<Vec<u64>>) {
+    if let Some(s) = state
+        && drop != 0
+    {
+        dispose(Disposal::State(drop, s));
     }
 }
 
@@ -148,13 +173,15 @@ struct Actor {
     restart: Restart,
     /// The restart thunk, then the start closure's code and captures block.
     start: [u64; 3],
+    /// The C-ABI thunk that drops the state, or 0 when it holds nothing to drop (#4219).
+    drop: u64,
 }
 
 impl Actor {
     /// Its queue is dropped, and its state with it (R813).
     fn stop(&mut self, why: Reason) {
         self.stopped = Some(why);
-        self.state = None;
+        drop_state(self.drop, self.state.take());
         self.holder = None;
         self.mail.drain(..).for_each(free);
     }
@@ -356,7 +383,8 @@ pub extern "C" fn yan_rt_actor_ran() {
 
 /// A new actor with the `words` slots at `state`, a child of the innermost supervisor, with
 /// overflow `policy` 0 `Block`, 1 `DropOldest`, 2 `DropNew` or 3 `Reject` (R974): `restart` 0
-/// permanent, 1 transient, 2 temporary, restarted by calling `thunk(code, env, actor)`.
+/// permanent, 1 transient, 2 temporary, restarted by calling `thunk(code, env, actor)`. `drop`
+/// (a C-ABI drop thunk, or 0) drops the state when the actor stops (#4219).
 ///
 /// # Safety
 /// `state` holds `words` slots.
@@ -370,10 +398,11 @@ pub unsafe extern "C" fn yan_rt_actor_spawn(
     thunk: u64,
     code: u64,
     env: u64,
+    drop: u64,
 ) -> u64 {
     // SAFETY: the caller's contract.
     let v = unsafe { std::slice::from_raw_parts(state, words as usize) };
-    spawn(v, cap, policy, restart, [thunk, code, env]).unwrap_or_else(|kind| {
+    spawn(v, cap, policy, restart, [thunk, code, env], drop).unwrap_or_else(|kind| {
         panic_at(kind);
     })
 }
@@ -385,6 +414,7 @@ pub fn spawn(
     policy: u64,
     restart: u64,
     start: [u64; 3],
+    drop: u64,
 ) -> Result<u64, &'static str> {
     if cap < 1 {
         return Err("contract.spawn_capacity");
@@ -421,6 +451,7 @@ pub fn spawn(
                 _ => Restart::Temporary,
             },
             start,
+            drop,
         });
         id as u64
     }))
@@ -684,15 +715,23 @@ pub unsafe extern "C" fn yan_rt_actor_put(id: u64, state: *const u64) {
     put(id, unsafe { slots(id, state) });
 }
 
-/// [`yan_rt_actor_put`] over the state's slots.
+/// [`yan_rt_actor_put`] over the state's slots. A state put back into an actor that stopped
+/// meanwhile is dropped, as its state was when it stopped (#4219).
 pub fn put(id: u64, state: &[u64]) {
     let me = sched::path();
-    with(|st| {
+    let stale = with(|st| {
         leave(st, &me);
         let a = &mut st.actors[id as usize];
-        a.state = Some(state.to_vec());
         a.holder = None;
+        if a.stopped.is_some() {
+            return Some((a.drop, state.to_vec()));
+        }
+        a.state = Some(state.to_vec());
+        None
     });
+    if let Some((drop, s)) = stale {
+        drop_state(drop, Some(s));
+    }
     sched::progressed();
 }
 
@@ -857,14 +896,16 @@ pub unsafe extern "C" fn yan_rt_actor_restarted(id: u64, state: *const u64) {
     restarted(id, unsafe { slots(id, state) });
 }
 
-/// [`yan_rt_actor_restarted`] over the state's slots.
+/// [`yan_rt_actor_restarted`] over the state's slots. A state the actor still held is dropped
+/// (#4219).
 pub fn restarted(id: u64, state: &[u64]) {
-    with(|st| {
+    let (drop, old) = with(|st| {
         let a = &mut st.actors[id as usize];
         a.ended = a.stopped.take();
         a.starts += 1;
-        a.state = Some(state.to_vec());
+        (a.drop, a.state.replace(state.to_vec()))
     });
+    drop_state(drop, old);
 }
 
 /// Why actor `id` stopped, or why its last start did once it restarted.
