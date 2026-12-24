@@ -112,7 +112,7 @@ The list is closed; anything else is defined. Only unsafe code, foreign code or 
 
 **Moved-from places (R1092).** A place is moved-from from the move that takes its value until a store or assignment to that same place. A field moved out of a record is moved-from and its siblings stay defined (a drop of the remainder reads only them); a move out of a `Copy` place is not a move. A read, a `View` or `MutView` borrow, a second move, a `Copy` or a drop of a moved-from place is item 8. In safe code the static check (4.2) rejects every program the checker would flag, so item 8 arises only through unsafe code, foreign code or a compiler bug.
 
-Not UB: leaks; deadlock (a global deadlock panics and a partial one may hang until a deadline, R396); overflow and division by zero (they panic), races between atomics, infinite loops, reading padding as `Uninit`, comparing pointers across allocations.
+Not UB: leaks; deadlock (a global deadlock panics and a partial one may hang until a deadline, R396); overflow and division by zero (they panic), a stack overflow (it panics `stack`, R1512), races between atomics, infinite loops, reading padding as `Uninit`, comparing pointers across allocations.
 
 ### 6.8 The safety contract
 

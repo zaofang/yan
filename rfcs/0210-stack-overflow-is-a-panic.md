@@ -4,8 +4,8 @@
   on 2026-11-30); D5 deferred
 - Research: no study (no Claude Doc). The evidence is the runs below, at main `758e0985`, and the
   rule of Rust, Go and Java.
-- Rows: filled in when the rows are numbered, with their conformance cases in the same PR (case
-  with row, #1025).
+- Rows: R1512 (D1), R1513 (D2), R1514 (D3), R1515 (D4), with their conformance cases in the same
+  PR (case with row, #1025).
 
 ## Summary
 
@@ -66,6 +66,10 @@ caught) is rejected, since the code that would handle it runs on the stack that 
 8.3 makes bugs panics; UB is rejected, since safe code can recurse without bound. Recommended
 and taken: a panic.
 
+- Decision: accepted as recommended (standing acceptance, lead 2026-11-30, #2437; recorded in
+  #2204 on 2026-11-30)
+- Row: R1512
+
 ### D2: native code: a guard region, stack probes and a handler on an alternate stack
 
 Native code runs with a guard region below the stack of the main thread and of every thread Yan
@@ -89,6 +93,10 @@ Options weighed: Go's growable, copied stacks need moving pointers into the stac
 views and `Ptr` forbid; a depth counter in native code costs a compare per call and still misses
 an overflow in a foreign or runtime frame. Recommended and taken: Rust's design, with probes.
 
+- Decision: accepted as recommended (standing acceptance, lead 2026-11-30, #2437; recorded in
+  #2204 on 2026-11-30)
+- Row: R1513
+
 ### D3: the interpreter and the checked machine: a red zone at each call
 
 The interpreter and the checked machine are Rust code that recurses once per Yan call. Each
@@ -102,6 +110,10 @@ Options weighed: a fixed Yan call depth would make the interpreter's limit deter
 differ from native code anyway (D4), and would still let a deep runtime operation overflow the
 host; the red zone measures the resource that runs out. Recommended and taken: the red zone.
 
+- Decision: accepted as recommended (standing acceptance, lead 2026-11-30, #2437; recorded in
+  #2204 on 2026-11-30)
+- Row: R1514
+
 ### D4: the depth is nondeterministic, the panic is not
 
 The depth at which a stack overflows depends on the backend, the build mode, the thread and the
@@ -113,6 +125,10 @@ the overflow: no drop, no flush of held output; in native
 code the process ends in the handler, and output a `par` block held for arms not yet joined is
 not written.
 
+- Decision: accepted as recommended (standing acceptance, lead 2026-11-30, #2437; recorded in
+  #2204 on 2026-11-30)
+- Row: R1515
+
 ### D5: the static bound for hosted code (deferred)
 
 The decision of #2204 makes R321's static stack bound an opt-in proof attribute for hosted code,
@@ -120,6 +136,10 @@ so a function can be proven never to panic `stack`. It needs a sound per-frame s
 native code, which only the backend knows after register allocation, and a reserve to compare it
 with on each host thread. That is a backend pass of its own; this RFC records the decision and
 leaves it to a follow-up issue, with no row.
+
+- Decision: accepted, implementation deferred to a follow-up issue (standing acceptance, lead
+  2026-11-30, #2437)
+- Row: none
 
 ## Spec changes
 

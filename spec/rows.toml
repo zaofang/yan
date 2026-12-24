@@ -3265,7 +3265,7 @@ sections = "8.4, 13.1, 13.2, 15.2, 18.4"
 
 [[entry]]
 rows = "R1338"
-topic = "the panic kinds are one closed list in 8.3 (`overflow`, `div_zero`, `contract`, `exclusivity`, `bounds`, `shape`, `unreachable`, `assert`, `deadlock`, `diverged`, `value`, `conversion`, `alloc`, `crypto_rand`, `shutdown`, `supervisor`, `wire`), which 25.12 cites; the kind of an `ex ... panics` line outside it is E620 at the name (RFC 0128 D5, #2197)"
+topic = "the panic kinds are one closed list in 8.3 (`overflow`, `div_zero`, `contract`, `exclusivity`, `bounds`, `shape`, `unreachable`, `assert`, `deadlock`, `diverged`, `value`, `conversion`, `alloc`, `crypto_rand`, `shutdown`, `supervisor`, `wire`, `stack`), which 25.12 cites; the kind of an `ex ... panics` line outside it is E620 at the name (RFC 0128 D5, #2197)"
 sections = "8.3, 8.4, 25.8, 25.12"
 
 [[entry]]
@@ -4127,3 +4127,23 @@ sections = "5.2"
 rows = "R1510"
 topic = "a field of a fixed layout whose type mentions a type parameter is judged for E916 with each type parameter standing for a portable type; an instance has the greatest class of its instantiated fields, so `core.mem` folds `Pair[uint32]` and `Pair[str]` has default layout (E914, E916 as a fixed field) (RFC 0209 D3, #2160)"
 sections = "5.2"
+
+[[entry]]
+rows = "R1512"
+topic = "a thread that runs out of stack panics with kind `stack`, message `the stack overflowed`, no operand fields and status 101, on every backend; it joins the closed list of R1338 and is never UB (6.7) (RFC 0210 D1, #2204)"
+sections = "6.7, 8.3"
+
+[[entry]]
+rows = "R1513"
+topic = "native code runs with a guard region below the stack of the main thread and of every thread Yan starts and probes each frame larger than a page; a SIGSEGV or SIGBUS handler on an alternate signal stack prints the `stack` panic for a kernel fault inside the faulting thread's guard region and restores the earlier disposition for any other, and `yan run` installs it only after compiling; a host whose guard regions are unknown (all but Linux) writes that the fault could not be classified and dies by the signal (RFC 0210 D2, #2204)"
+sections = "8.3"
+
+[[entry]]
+rows = "R1514"
+topic = "the interpreter and the checked machine raise the `stack` panic at a Yan call when less than 512 KiB of the host thread's stack, or an eighth of a smaller one, is left, and print its frames as for any panic (RFC 0210 D3, #2204)"
+sections = "8.3"
+
+[[entry]]
+rows = "R1515"
+topic = "the depth at which a stack overflows is in the nondeterministic tier (7.7) and that a recursion with no end panics `stack` is not; nothing runs after an overflow, and output a `par` block holds for arms it has not joined is not written (RFC 0210 D4, #2204)"
+sections = "7.7, 8.3"
