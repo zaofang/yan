@@ -733,6 +733,10 @@ impl Machine<'_> {
 
     /// Runs `func` on `args`; an `entry` charges no step for its call (`budget`).
     fn call_frames(&mut self, func: FuncId, args: Vec<Val>, entry: bool) -> Result<Vec<Val>, Stop> {
+        // A call that would run past the host stack panics `stack` (RFC 0210 D3).
+        if yan_rt::stack_guard::near_end() {
+            return Err(Stop::panic(yan_rt::stack_guard::KIND));
+        }
         let (mut func, mut args, mut entry) = (func, args, entry);
         'call: loop {
             // A tail call from an entry is still a call.

@@ -1,0 +1,16 @@
+# spec: 6.7, 7.7, 8.3
+# rows: R1512, R1514, R1515
+# note: recursion with no end panics `stack` with status 101, never UB, at whatever depth the host stack runs out; the depth is nondeterministic, the panic is not (RFC 0210 D1, D3, D4, #2204)
+# stdout:
+# start
+# exit: 101
+# panic: stack: the stack overflowed
+
+def down(n: int) -> int:
+    if n == 0:
+        return 0
+    return down(n - 1) + 1
+
+pub def main() uses io:
+    io.print("start")
+    io.print(f"{down(1000000000)}")

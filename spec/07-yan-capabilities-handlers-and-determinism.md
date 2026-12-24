@@ -97,7 +97,7 @@ std MUST provide a recording handler and a replay handler for every built-in cap
 - Seeded randomness across tasks follows the task path: a branch's seed derives from its parent's seed, the parent's split counter and the branch index, so consecutive `par` blocks draw independent streams (R824, 17.3).
 - Query results do not depend on thread count, ISA or memory budget (section 11.9).
 
-**Scope of the strong guarantee (R342).** The bit-identical promise of law 7 holds when no stateful handler of a shared capability (7.1) is used by tasks that may run at once. When one is, results remain a deterministic function of the values its operations return, which `yan replay` reproduces, but they may differ between schedules. Buffered output of a split capability in a `par` branch cancelled by another branch's failure is dropped, never committed (9.2). Under a bounded alloc handler, try\_ results in tasks that may run at once also fall in this tier (R398).
+**Scope of the strong guarantee (R342).** The bit-identical promise of law 7 holds when no stateful handler of a shared capability (7.1) is used by tasks that may run at once. When one is, results remain a deterministic function of the values its operations return, which `yan replay` reproduces, but they may differ between schedules. Buffered output of a split capability in a `par` branch cancelled by another branch's failure is dropped, never committed (9.2). Under a bounded alloc handler, try\_ results in tasks that may run at once also fall in this tier (R398). So does the depth at which a thread's stack overflows, which depends on the backend, the build mode, the thread and the host's limits; that a recursion with no end panics `stack` (8.3) does not (R1515).
 
 **Determinism inputs.**
 
