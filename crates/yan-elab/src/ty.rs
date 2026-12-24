@@ -88,8 +88,10 @@ pub enum Ty {
     Param(String),
     /// A `Nat` argument of a generic record or sum (`Vec[3]`), as written.
     Nat(String),
-    /// `Callable[[params], ret]`, with its kind: `par` (R436) and `once` (R815) prefixes.
-    Fn(FnKind, Vec<Ty>, Box<Ty>),
+    /// `Callable[[params], ret]`, with its kind: `par` (R436) and `once` (R815) prefixes, and
+    /// the failure its type writes, `Callable[[params], ret, fail(E)]` (R373, R1339): each call
+    /// of such a value is a fallible call with that failure.
+    Fn(FnKind, Vec<Ty>, Box<Ty>, Option<Box<Ty>>),
     /// A `core.ffi` type in an ffi module (12.3, 12.5): `Ptr[T]`, `CStr`, `View[T]` and so on.
     Foreign(&'static str, Vec<Ty>),
     /// `Array[a1, ..., an, T]` (11.2): each axis, a size or a label type.
@@ -291,13 +293,13 @@ impl Ty {
                 path: t.split('.').map(str::to_owned).collect(),
                 args: ts.iter().map(Ty::targ).collect(),
             }),
-            Ty::Fn(k, ps, r) => y::Type::Fn(y::FnType {
+            Ty::Fn(k, ps, r, e) => y::Type::Fn(y::FnType {
                 par: k.par,
                 once: k.once,
                 params: ps.iter().map(|t| (y::Conv::Let, t.core())).collect(),
                 ret: Box::new(r.core()),
                 uses: None,
-                fail: None,
+                fail: e.as_ref().map(|e| Box::new(e.core())),
             }),
         }
     }
@@ -379,11 +381,12 @@ impl Ty {
             (Ty::Inst(m, a), Ty::Inst(n, b)) => {
                 m == n && a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.fits(y))
             }
-            (Ty::Fn(p, a, r), Ty::Fn(q, b, s)) => {
+            (Ty::Fn(p, a, r, e), Ty::Fn(q, b, s, f)) => {
                 p.fits(*q)
                     && a.len() == b.len()
                     && a.iter().zip(b).all(|(x, y)| x.fits(y))
                     && r.fits(s)
+                    && fail_fits(e.as_deref(), f.as_deref())
             }
             // A list passes as a view of its elements (12.5).
             (Ty::List(a), Ty::Foreign("View" | "MutView", b)) => b.len() == 1 && a.fits(&b[0]),
@@ -508,9 +511,12 @@ impl Ty {
             (Ty::Coll(m, a), Ty::Coll(n, b)) if m == n => {
                 a.iter().zip(b).for_each(|(x, y)| x.unify(y, map))
             }
-            (Ty::Fn(_, a, r), Ty::Fn(_, b, s)) => {
+            (Ty::Fn(_, a, r, e), Ty::Fn(_, b, s, f)) => {
                 a.iter().zip(b).for_each(|(x, y)| x.unify(y, map));
                 r.unify(s, map);
+                if let (Some(e), Some(f)) = (e, f) {
+                    e.unify(f, map);
+                }
             }
             (Ty::Option(a), b) => a.unify(b, map),
             (Ty::Array(a, x), Ty::Array(b, y)) => {
@@ -536,7 +542,9 @@ impl Ty {
             Ty::List(t) | Ty::View(t) | Ty::MutView(t) | Ty::Set(t) | Ty::Option(t) => t.open(),
             Ty::Dict(a, b) | Ty::Result(a, b) => a.open() || b.open(),
             Ty::Tuple(ts) | Ty::Coll(_, ts) | Ty::Inst(_, ts) => ts.iter().any(Ty::open),
-            Ty::Fn(_, ps, r) => r.open() || ps.iter().any(Ty::open),
+            Ty::Fn(_, ps, r, e) => {
+                r.open() || ps.iter().any(Ty::open) || e.as_ref().is_some_and(|e| e.open())
+            }
             Ty::Array(axes, t) => {
                 t.open()
                     || axes.iter().any(|a| match a {
@@ -556,7 +564,11 @@ impl Ty {
             }
             Ty::Dict(a, b) | Ty::Result(a, b) => a.mentions(p) || b.mentions(p),
             Ty::Tuple(ts) | Ty::Coll(_, ts) | Ty::Inst(_, ts) => ts.iter().any(|t| t.mentions(p)),
-            Ty::Fn(_, ps, r) => r.mentions(p) || ps.iter().any(|t| t.mentions(p)),
+            Ty::Fn(_, ps, r, e) => {
+                r.mentions(p)
+                    || ps.iter().any(|t| t.mentions(p))
+                    || e.as_ref().is_some_and(|e| e.mentions(p))
+            }
             _ => false,
         }
     }
@@ -578,7 +590,12 @@ impl Ty {
             Ty::Tuple(ts) => Ty::Tuple(ts.iter().map(|t| t.subst(map)).collect()),
             Ty::Coll(n, ts) => Ty::Coll(n, ts.iter().map(|t| t.subst(map)).collect()),
             Ty::Inst(n, ts) => Ty::Inst(n.clone(), ts.iter().map(|t| t.subst(map)).collect()),
-            Ty::Fn(p, ps, r) => Ty::Fn(*p, ps.iter().map(|t| t.subst(map)).collect(), s(r)),
+            Ty::Fn(p, ps, r, e) => Ty::Fn(
+                *p,
+                ps.iter().map(|t| t.subst(map)).collect(),
+                s(r),
+                e.as_deref().map(s),
+            ),
             Ty::Array(axes, t) => {
                 let axes = axes
                     .iter()
@@ -630,8 +647,11 @@ impl Ty {
             Ty::Union(ts) => ts.iter().map(Ty::yn).collect::<Vec<_>>().join(" | "),
             Ty::Dyn(t, ts) if ts.is_empty() => format!("dyn {t}"),
             Ty::Dyn(t, ts) => format!("dyn {t}[{}]", all(ts)),
-            Ty::Fn(p, ps, r) => {
+            Ty::Fn(p, ps, r, None) => {
                 format!("{p}({}) -> {}", all(ps), r.yn())
+            }
+            Ty::Fn(p, ps, r, Some(e)) => {
+                format!("{p}({}) -> {} fail {}", all(ps), r.yn(), e.yn())
             }
             t => named(&t.to_string()),
         }
@@ -711,10 +731,32 @@ impl std::fmt::Display for Ty {
                 let ts: Vec<String> = ts.iter().map(Ty::to_string).collect();
                 write!(f, "{n}[{}]", ts.join(", "))
             }
-            Ty::Fn(p, ps, r) => {
+            Ty::Fn(p, ps, r, e) => {
                 let ps: Vec<String> = ps.iter().map(Ty::to_string).collect();
-                write!(f, "{p}Callable[[{}], {r}]", ps.join(", "))
+                write!(f, "{p}Callable[[{}], {r}", ps.join(", "))?;
+                if let Some(e) = e {
+                    write!(f, ", fail({e})")?;
+                }
+                write!(f, "]")
             }
+        }
+    }
+}
+
+/// Whether a function value failing with `have` may stand where one failing with `want` is
+/// expected: a failure type is a result, so covariant, and each member it raises must be one the
+/// expected type admits (4.6, R1339). A value that cannot fail fits any.
+fn fail_fits(have: Option<&Ty>, want: Option<&Ty>) -> bool {
+    let members = |t: &Ty| match t {
+        Ty::Union(ms) => ms.clone(),
+        t => vec![t.clone()],
+    };
+    match (have, want) {
+        (None, _) | (Some(Ty::Err), _) | (_, Some(Ty::Err)) => true,
+        (Some(_), None) => false,
+        (Some(h), Some(w)) => {
+            let w = members(w);
+            members(h).iter().all(|m| w.iter().any(|n| m.fits(n)))
         }
     }
 }

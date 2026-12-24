@@ -50,7 +50,7 @@
 "E017.block_par_values" = "block and `par for` values"
 "E017.break_outside_loop" = "`break` outside its loop"
 "E017.byte_strings" = "byte strings"
-"E017.callable_types_fail" = "callable types with `fail` or `uses`"
+"E017.callable_types_uses" = "callable types with `uses`"
 "E017.calling_value" = "calling a value"
 "E017.capability_operation" = "capability operation `{cap}.{op}`"
 "E017.channel_type_name" = "`Channel` of a type that is not a name"

@@ -71,6 +71,11 @@ impl Lower<'_, '_, '_> {
     /// `e` is raised at `at` in a function without `fail`: the failure of the lambda being
     /// lowered, or E310.
     pub(super) fn raise(&mut self, e: &Ty, at: Span) {
+        // Inside a lambda bound at a callable type with `fail`, the closure's written failure
+        // takes it, as the Yan Core checker checks (E310, R1339).
+        if self.lambda_fail.is_some() {
+            return;
+        }
         if let Some(raised) = &mut self.raised {
             raised.push((e.clone(), at));
             return;
@@ -425,6 +430,7 @@ impl Lower<'_, '_, '_> {
                         },
                         Vec::new(),
                         Box::new(t.clone()),
+                        None,
                     );
                     let (f, ft) = self.atom(xs[0], Some(&want))?;
                     self.expect(&ft, &want, xs[0].span);
@@ -486,9 +492,10 @@ impl Lower<'_, '_, '_> {
                     crate::ty::FnKind::default(),
                     tys,
                     Box::new(Ty::Param(String::new())),
+                    None,
                 );
                 let (r, t) = self.rhs(f, Some(&want))?;
-                let Ty::Fn(_, _, ret) = t.clone() else {
+                let Ty::Fn(_, _, ret, _) = t.clone() else {
                     unreachable!("a lambda")
                 };
                 let tmp = self.fresh("t");
@@ -515,9 +522,10 @@ impl Lower<'_, '_, '_> {
                     crate::ty::FnKind::default(),
                     tys,
                     Box::new(Ty::Param(String::new())),
+                    None,
                 );
                 let (r, t) = self.rhs(&value, Some(&want))?;
-                let Ty::Fn(_, _, ret) = t.clone() else {
+                let Ty::Fn(_, _, ret, _) = t.clone() else {
                     unreachable!("a lambda")
                 };
                 self.store(&target, None, r, t, value.span)?;

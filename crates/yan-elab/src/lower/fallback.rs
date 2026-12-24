@@ -14,14 +14,17 @@ impl Lower<'_, '_, '_> {
             Some(Ty::Option(f)) => Some(&**f),
             w => w,
         };
-        let (par, ps, ret) = match want {
-            Some(Ty::Fn(par, ps, ret)) if ps.len() == names.len() && !ps.iter().any(has_param) => {
+        let (par, ps, ret, typed) = match want {
+            Some(Ty::Fn(par, ps, ret, typed))
+                if ps.len() == names.len() && !ps.iter().any(has_param) =>
+            {
                 // A lambda is never `once` unless marked (R816): a plain one fits a `once` slot.
                 let par = crate::ty::FnKind {
                     once: false,
                     ..*par
                 };
-                (par, ps.clone(), (!has_param(ret)).then(|| (**ret).clone()))
+                let ret = (!has_param(ret)).then(|| (**ret).clone());
+                (par, ps.clone(), ret, typed.as_deref().cloned())
             }
             _ => return unsupported(yan_diag::message("E017.lambda_without_known", &[])),
         };
@@ -62,10 +65,13 @@ impl Lower<'_, '_, '_> {
         }
         let mut rt = Ty::Err;
         let nondet_before = self.cx.nondet_ops;
-        let outer = self
-            .sig
-            .fail
-            .is_none()
+        // A lambda bound at a callable type with `fail` fails with that type's failure, so it is
+        // not fail-transparent: its `?` passes up into it (4.6, R1339).
+        let outer_typed = match &typed {
+            Some(t) => Some((self.lambda_fail.replace(t.clone()), self.raised.take())),
+            None => None,
+        };
+        let outer = (outer_typed.is_none() && self.fail_target().is_none())
             .then(|| self.raised.replace(Vec::new()));
         let block = self.block_with(|l| {
             for (n, t) in names.iter().zip(&ps) {
@@ -108,6 +114,10 @@ impl Lower<'_, '_, '_> {
             Some(outer) => std::mem::replace(&mut self.raised, outer).unwrap_or_default(),
             None => Vec::new(),
         };
+        if let Some((lambda_fail, raised)) = outer_typed {
+            self.lambda_fail = lambda_fail;
+            self.raised = raised;
+        }
         let block = block?;
         let mut members: Vec<Ty> = Vec::new();
         for (e, _) in &raised {
@@ -127,6 +137,7 @@ impl Lower<'_, '_, '_> {
             _ => Some(Ty::Union(members)),
         };
         self.own_fail = fail.clone().zip(raised.into_iter().next());
+        let fail = typed.clone().or(fail);
         let params = names
             .iter()
             .zip(&ps)
@@ -149,7 +160,8 @@ impl Lower<'_, '_, '_> {
             fail: fail.as_ref().map(Ty::core),
             body: block,
         };
-        Ok((Rhs::Closure(Box::new(clo)), Ty::Fn(par, ps, Box::new(rt))))
+        let ty = Ty::Fn(par, ps, Box::new(rt), typed.map(Box::new));
+        Ok((Rhs::Closure(Box::new(clo)), ty))
     }
 
     pub(super) fn fstr(&mut self, pieces: &[j::FPiece], at: Span) -> R<(Rhs, Ty)> {

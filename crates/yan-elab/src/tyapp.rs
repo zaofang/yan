@@ -89,8 +89,10 @@ fn ty(t: &mut j::Type, v: V) {
                 }
             }
         }
-        j::Type::Callable { params, ret, .. } => {
-            for p in params {
+        j::Type::Callable {
+            params, ret, fail, ..
+        } => {
+            for p in params.iter_mut().chain(fail.iter_mut()) {
                 ty(p, v);
             }
             ty(ret, v);

@@ -107,7 +107,7 @@ impl Lower<'_, '_, '_> {
                         Some(Ty::Option(f)) => Some(&**f),
                         w => w,
                     };
-                    let Some(w @ Ty::Fn(_, ps, _)) = known else {
+                    let Some(w @ Ty::Fn(_, ps, _, _)) = known else {
                         return unsupported(yan_diag::message("E017.lambda_expected_type", &[]));
                     };
                     if ps.iter().any(has_param) {
@@ -121,10 +121,11 @@ impl Lower<'_, '_, '_> {
                 } else if let Some(sig) = self.g.fns.get(n)
                     && sig.tparams.is_empty()
                     && sig.caps.is_empty()
-                    && sig.fail.is_none()
+                    && (sig.fail.is_none() || matches!(want, Some(Ty::Fn(.., Some(_)))))
                     && sig.params.iter().all(|p| p.conv == Conv::Let)
                 {
-                    // A function used as a value is the lambda that calls it.
+                    // A function used as a value is the lambda that calls it; one with `fail`,
+                    // where a callable type with `fail` is expected, passes its failure up (R1339).
                     let names: Vec<String> =
                         (0..sig.params.len()).map(|k| format!("_{n}_{k}")).collect();
                     let name = |x: &str| j::Expr {
@@ -141,20 +142,28 @@ impl Lower<'_, '_, '_> {
                             span: at,
                         })
                         .collect();
-                    let body = j::Expr {
+                    let mut body = j::Expr {
                         kind: K::Call(Box::new(name(n)), args),
                         span: at,
                         paren: false,
                     };
+                    if sig.fail.is_some() {
+                        body = j::Expr {
+                            kind: K::Try(Box::new(body)),
+                            span: at,
+                            paren: false,
+                        };
+                    }
                     let ty = Ty::Fn(
                         crate::ty::FnKind::default(),
                         sig.params.iter().map(|p| p.ty.clone()).collect(),
                         Box::new(sig.ret.clone()),
+                        sig.fail.clone().map(Box::new),
                     );
                     let (r, _) = self.lambda(&names, &body, Some(&ty))?;
                     (r, ty)
                 } else if BUILTINS.contains(&n.as_str())
-                    && let Some(f @ Ty::Fn(_, ps, _)) = match want {
+                    && let Some(f @ Ty::Fn(_, ps, _, _)) = match want {
                         Some(Ty::Option(t)) => Some(&**t),
                         w => w,
                     }
@@ -632,7 +641,7 @@ impl Lower<'_, '_, '_> {
                         _ => {
                             self.err("E315", at, yan_diag::message("E315", &[]));
                             if let (Some(whole), true) =
-                                (self.call_span(at), self.sig.fail.is_some())
+                                (self.call_span(at), self.fail_target().is_some())
                             {
                                 let fixed = format!("{}?", self.cx.text(whole));
                                 self.cx.fix(

@@ -234,9 +234,9 @@ fn parts(t: &Ty) -> Option<(String, Vec<&Ty>)> {
         Ty::Tuple(ts) => ("Tuple".into(), ts.iter().collect()),
         Ty::Coll(n, ts) => (format!("coll {n}"), ts.iter().collect()),
         Ty::Inst(n, ts) => (format!("inst {n}"), ts.iter().collect()),
-        Ty::Fn(k, ps, r) => (
-            format!("fn {} {}", k.par, k.once),
-            ps.iter().chain([&**r]).collect(),
+        Ty::Fn(k, ps, r, e) => (
+            format!("fn {} {} {}", k.par, k.once, e.is_some()),
+            ps.iter().chain([&**r]).chain(e.as_deref()).collect(),
         ),
         _ => return None,
     })

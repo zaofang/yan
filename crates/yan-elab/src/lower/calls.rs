@@ -470,7 +470,7 @@ impl Lower<'_, '_, '_> {
         // An omitted `key: Callable[[T], K] | None` is the identity: `K` is `T` (R514).
         for p in &sig.params {
             let Ty::Option(f) = &p.ty else { continue };
-            let Ty::Fn(_, ps, r) = &**f else { continue };
+            let Ty::Fn(_, ps, r, _) = &**f else { continue };
             let ([Ty::Param(t)], Ty::Param(k)) = (ps.as_slice(), &**r) else {
                 continue;
             };

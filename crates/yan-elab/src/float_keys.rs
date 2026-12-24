@@ -121,7 +121,7 @@ fn walk(g: &Globals, t: &Ty, out: &mut Vec<Ty>) {
         Ty::Tuple(ts) | Ty::Union(ts) | Ty::Coll(_, ts) | Ty::Inst(_, ts) => {
             ts.iter().for_each(|t| walk(g, t, out))
         }
-        Ty::Fn(_, ps, r) => {
+        Ty::Fn(_, ps, r, _) => {
             ps.iter().for_each(|t| walk(g, t, out));
             walk(g, r, out);
         }
