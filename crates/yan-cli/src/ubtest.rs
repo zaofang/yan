@@ -383,11 +383,13 @@ fn leaks(fname: &str, leaks: Vec<yan_machine::Leak>) -> Vec<(usize, String)> {
 }
 
 /// Run `f` on a thread of its own with the deep stack every run of the machine gets.
+/// The thread runs in the caller's local debug mode (8.3), as the interpreter's test thread does.
 fn on_machine<T: Send>(f: impl FnOnce() -> T + Send) -> T {
+    let debug_mode = yan_rt::panic_text::Mode::here();
     std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(256 << 20)
-            .spawn_scoped(s, f)
+            .spawn_scoped(s, || debug_mode.enter(f))
             .expect("a thread starts")
             .join()
             .expect("the machine does not panic")
@@ -1194,13 +1196,14 @@ mod tests {
     fn a_failing_assert_reads_as_it_does_in_a_plain_run() {
         // The machine's `assert` panic names the line and both sides (R885, R1492), so a failing
         // assert under `--ub` reads `assert failed at file:line: ...` as `yan test` words it, in
-        // a helper as in the test itself (#2890 item 6). No side is text: whether text shows as
-        // an excerpt follows the process-wide local debug mode, which tests running alongside
-        // this one set and reset.
+        // a helper as in the test itself (#2890 item 6). A test run is a local debug run, so a
+        // text side shows its excerpt on both; the mode is this thread's run's, whatever tests
+        // running alongside this one start and end (#4091).
         let src = "helper(n: int) =\n  assert n < 0\n\n\
                    test_helper() =\n  helper(5)\n\n\
                    test_list() =\n  let xs = [1, 2]\n  assert xs == [1, 3]\n\n\
                    test_float() =\n  let f = 1.5\n  assert f > 2.0\n\n\
+                   test_text() =\n  let s = \"al\\\"ice\"\n  assert s == \"bob\"\n\n\
                    test_plain() =\n  assert False\n";
         let dir = package("assert-sides", &[("m.yn", src)]);
         let plain = crate::test::run(&dir, None, false, None, None).unwrap();
@@ -1212,7 +1215,7 @@ mod tests {
                 .collect()
         };
         assert_eq!(verdicts(&ub), verdicts(&plain));
-        assert_eq!(ub.tests.len(), 4);
+        assert_eq!(ub.tests.len(), 5);
         assert_eq!(
             verdict(&ub, "m.test_helper"),
             &Verdict::Fail("assert failed at m.yn:2: `n < 0`; left is 5, right is 0".into())
@@ -1221,6 +1224,13 @@ mod tests {
             verdict(&ub, "m.test_list"),
             &Verdict::Fail(
                 "assert failed at m.yn:9: `xs == [1, 3]`; left is List[i64], right is List[i64]"
+                    .into()
+            )
+        );
+        assert_eq!(
+            verdict(&ub, "m.test_text"),
+            &Verdict::Fail(
+                "assert failed at m.yn:17: `s == \"bob\"`; left is 'al\"ice', right is 'bob'"
                     .into()
             )
         );
