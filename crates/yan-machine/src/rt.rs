@@ -31,6 +31,11 @@ pub struct Map {
 }
 
 impl List {
+    /// The allocation that holds its elements.
+    pub(crate) fn data(&self) -> u64 {
+        self.data
+    }
+
     /// Its elements, which its class for fuzzing coverage buckets (`crate::cov`).
     pub(crate) fn len(&self) -> usize {
         self.len
@@ -38,6 +43,11 @@ impl List {
 }
 
 impl Map {
+    /// The allocation that holds its entries.
+    pub(crate) fn data(&self) -> u64 {
+        self.data
+    }
+
     /// Its entries, which its class for fuzzing coverage buckets (`crate::cov`).
     pub(crate) fn len(&self) -> usize {
         self.index.len()
@@ -1618,6 +1628,9 @@ impl Machine<'_> {
                 Val::U
             }
             RtFn::Alloc => Val::I(i128::from(self.mem.alloc(8 * (a[0].int() as usize + 1)))),
+            RtFn::LazySlot => self.lazy_slot(a[0].int(), a[1].int())?,
+            // The machine finds what an item holds by reachability (`crate::lazy`).
+            RtFn::LazyInit => Val::U,
             RtFn::ClosureAlloc => {
                 let env = self.mem.alloc(8 * (a[0].int() as usize + 1));
                 self.closure_thunks.insert(env, (a[1].int(), a[2].int()));

@@ -1207,6 +1207,8 @@ const RT: &[RtFn] = &[
     RtFn::CsvErrorShow,
     RtFn::WireRoundtrip,
     RtFn::Alloc,
+    RtFn::LazySlot,
+    RtFn::LazyInit,
     RtFn::ClosureAlloc,
     RtFn::ClosureCopy,
     RtFn::StrFree,
@@ -2876,6 +2878,18 @@ fn rt_fn(
             abi::yan_rt_alloc as *const u8,
             &[I64],
             Some(I64),
+        ),
+        RtFn::LazySlot => (
+            "yan_rt_lazy_slot",
+            yan_rt::lazy::yan_rt_lazy_slot as *const u8,
+            &[I64, I64],
+            Some(I64),
+        ),
+        RtFn::LazyInit => (
+            "yan_rt_lazy_init",
+            yan_rt::lazy::yan_rt_lazy_init as *const u8,
+            &[I64],
+            None,
         ),
         RtFn::ClosureAlloc => (
             "yan_rt_closure_alloc",

@@ -84,6 +84,7 @@ impl Lower<'_, '_, '_> {
                 if let Some(l) = self.locals.get(n) {
                     (Rhs::Atom(Atom::Name(n.clone(), at)), l.ty.clone())
                 } else if let Some(t) = self.g.consts.get(n) {
+                    self.lazy_as_value(n)?;
                     (Rhs::Atom(Atom::Name(n.clone(), at)), t.clone())
                 } else if self.g.fns.get(n).is_some_and(|s| s.is_unsafe) {
                     self.err("E912", at, yan_diag::message("E912", &[("n", n)]));
