@@ -61,7 +61,8 @@ const UB_CAPS: [&str; 10] = [
 /// 2000-01-01T00:00Z, `env = fake_env()` with no arguments or variables in UTC,
 /// `proc = fake_proc()` with no outputs, `fs = fake_fs({})`, the empty in-memory file system,
 /// and `log = log_stdout(DebugLevel())`, whose events the test's output holds (R1488, R1489,
-/// R1490, R1493, R1494).
+/// R1490, R1493, R1494). `{epoch}` is the test clock's start, [`yan_rt::civil::TEST_EPOCH_NS`].
+/// A test that does not name `time` runs on a fresh such clock all the same ([`Prepared::clock`]).
 const TEST_HANDLERS: [(&str, &str); 6] = [
     (
         "rand",
@@ -69,7 +70,7 @@ const TEST_HANDLERS: [(&str, &str); 6] = [
     ),
     (
         "time",
-        "let _yan_time_t: Instant = std.time.instant.from_unix_seconds(let 946684800)\n    \
+        "let _yan_time_t: Instant = std.time.instant.from_unix_seconds(let {epoch})\n    \
          let _yan_time_h: Time = std.test.virtual(let _yan_time_t)",
     ),
     (
@@ -124,10 +125,14 @@ pub(crate) fn run(
         program,
         missing,
         test,
+        clock,
     } = prepare(m, fname, file, cases.is_some())?;
     let ran = on_machine(|| match cases {
         None => {
             let mut limits = limits;
+            if clock {
+                yan_rt::civil::test_clock();
+            }
             let (end, out) = yan_machine::run_captured(&program, true, seed, &mut limits);
             Machined {
                 end,
@@ -141,6 +146,7 @@ pub(crate) fn run(
                 unreachable!("a property test is prepared with its function")
             };
             let mut engine = Engine::new(&program, test, missing.into(), (m, fname), seed, limits);
+            engine.clock = clock;
             let mut out = Vec::new();
             let p = yan_interp::run_prop(&mut engine, &mut out, c.seed, c.budget, c.replay);
             Machined {
@@ -218,6 +224,11 @@ pub(crate) struct Prepared {
     program: yan_mir::Program,
     missing: Vec<String>,
     test: Option<yan_mir::FuncId>,
+    /// The test does not name `time`, so each run makes a fresh test clock of 7.3 first, outside
+    /// the program, as the interpreter binds it for every test (R377, #4210): std's own timers
+    /// read it, so a drain's grace advances it and never waits on the host (R1082), and its
+    /// setup charges the test no steps, heap or coverage (R303, R309).
+    clock: bool,
 }
 
 /// Lower test function `fname` of `m` for the machine, as a property test when `property`.
@@ -244,6 +255,9 @@ pub(crate) fn prepare(
         }
         false => None,
     };
+    let clock = !test_def(m, fname)?.params.iter().any(|p| {
+        matches!(p, y::Param::Cap { ty, .. } if ty.path.as_slice() == [yan_core::facts::capability_type("time")])
+    });
     let entry = entry_module(m, fname, arb.as_ref())?;
     let module = yan_opt::optimize(file, &entry).map_err(|e| match e {
         yan_opt::Error::Diag(d) => Refused::Diag(d),
@@ -280,6 +294,7 @@ pub(crate) fn prepare(
         program,
         missing,
         test,
+        clock,
     })
 }
 
@@ -312,6 +327,7 @@ pub(crate) fn fuzz(
     on_machine(|| {
         let missing = p.missing.clone().into();
         let mut engine = Engine::new(&p.program, test, missing, (m, fname), seed, limits);
+        engine.clock = p.clock;
         let found = yan_interp::fuzz_on(&mut engine, out, fuzz, execs, until);
         match engine.fault {
             Some(what) => Err(format!("machine fault: {what}")),
@@ -338,6 +354,7 @@ pub(crate) fn passing_leaks(
     on_machine(|| {
         let missing = p.missing.clone().into();
         let mut engine = Engine::new(&p.program, test, missing, (m, fname), seed, limits);
+        engine.clock = p.clock;
         yan_interp::run_prop(&mut engine, &mut Vec::new(), 0, 0, &[]);
         match engine.fault {
             Some(what) => Err(format!("machine fault: {what}")),
@@ -437,6 +454,9 @@ struct Engine<'a> {
     fault: Option<String>,
     /// The bound of each choice the last case drew.
     bounds: Vec<u64>,
+    /// Each case makes a fresh test clock first ([`Prepared::clock`]), as each case's run on the
+    /// interpreter binds one, so a case's timers do not depend on the cases before it.
+    clock: bool,
 }
 
 impl<'a> Engine<'a> {
@@ -459,6 +479,7 @@ impl<'a> Engine<'a> {
             leaks: Vec::new(),
             fault: None,
             bounds: Vec::new(),
+            clock: false,
         }
     }
 }
@@ -511,6 +532,9 @@ impl yan_interp::Engine for Engine<'_> {
             drawing: yan_interp::Drawing::new(prefix, rng, self.missing.clone()),
             score: None,
         };
+        if self.clock {
+            yan_rt::civil::test_clock();
+        }
         let (r, printed) = yan_machine::run_case(
             self.program,
             self.seed,
@@ -639,6 +663,10 @@ fn entry_module(
                  its own name)"
             )));
         }
+        let setup = setup.replace(
+            "{epoch}",
+            &(yan_rt::civil::TEST_EPOCH_NS / 1_000_000_000).to_string(),
+        );
         let src = format!(
             "module ub_handler\n\nfn w() -> Unit {{\n    {setup}\n    with {cap} = _yan_{cap}_h {{\n    }}\n    ret ()\n}}\n"
         );

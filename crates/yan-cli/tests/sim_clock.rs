@@ -2,10 +2,13 @@
 //! R960, R1082, RFC 0063 D3; #4194): its message delays advance the clock and never wait on the
 //! host, and its partitions and heals are read from that clock, so one seed gives one outcome
 //! and one fault plan on every run.
+//!
+//! `yan test --ub` binds the same clock (#4210): a time-free test whose drain grace ends runs it
+//! on the virtual clock and never waits on the host.
 
 mod common;
 
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
@@ -191,4 +194,78 @@ fn sim_delays_do_not_wait_on_the_host() {
         took.as_nanos() * 4 < waited as u128,
         "the run took {took:?} for {waited} ns of delays\n{text}"
     );
+}
+
+/// Tests that do not name `time` and block on a channel nobody sends on after draining their
+/// scope: the receive fails `Cancelled` when the drain's 30 s grace ends (R1126, R1127), which
+/// the test's virtual clock reaches at once and a host clock only after 30 s. The property test
+/// does so in each of its cases.
+const DRAINED: &str = "def wait(var rx: Receiver[int]) -> str fail Cancelled | Timeout:
+    return f\"{rx.recv()? else 0}\"
+
+def drained() -> str uses nondet:
+    tx, rx = Channel[int](1)
+    scope.current().drain()
+    r = wait(&rx) else e -> f\"{e}\"
+    tx.send(1) else e -> None
+    return r
+
+def test_drained() uses nondet:
+    assert drained() == \"Cancelled()\"
+
+def test_drained_cases(n: int) uses nondet:
+    assert drained() == \"Cancelled()\"
+";
+
+/// [`run`] on `source` as `tests/<name>.yag`, killed after `limit`: the exit code and output,
+/// or `None` when the run was still going at `limit`.
+fn run_within(
+    name: &str,
+    source: &str,
+    flags: &[&str],
+    limit: Duration,
+) -> Option<(Option<i32>, String)> {
+    static RUNS: AtomicUsize = AtomicUsize::new(0);
+    let run = RUNS.fetch_add(1, Ordering::Relaxed);
+    let dir = TempDir::new(&format!("yan-ub-clock-{name}-{run}"));
+    std::fs::write(dir.join("package.yag"), PACKAGE).unwrap();
+    std::fs::create_dir(dir.join("tests")).unwrap();
+    std::fs::write(dir.join("tests").join(format!("{name}.yag")), source).unwrap();
+    let mut child = Command::new(common::yan())
+        .args(["test", "--no-cache"])
+        .args(flags)
+        .current_dir(&*dir)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let start = Instant::now();
+    while child.try_wait().unwrap().is_none() {
+        if start.elapsed() > limit {
+            child.kill().unwrap();
+            child.wait().unwrap();
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let out = child.wait_with_output().unwrap();
+    let text = String::from_utf8(out.stdout).unwrap() + &String::from_utf8(out.stderr).unwrap();
+    Some((out.status.code(), text))
+}
+
+#[test]
+fn a_time_free_ub_test_runs_its_drain_grace_on_the_virtual_clock() {
+    let report = |flags: &[&str]| {
+        let (code, text) = run_within("g", DRAINED, flags, Duration::from_secs(10))
+            .unwrap_or_else(|| panic!("`yan test {flags:?}` waited on the host clock"));
+        assert_eq!(code, Some(0), "{text}");
+        assert!(text.contains("2 of 2 tests passed"), "{text}");
+        text
+    };
+    let ub = report(&["--ub"]);
+    for _ in 0..2 {
+        assert_eq!(report(&["--ub"]), ub, "`--ub` gave another result");
+    }
+    // The interpreter binds the same clock (#4194), so both engines give one result.
+    assert_eq!(report(&[]), ub);
 }

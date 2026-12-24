@@ -735,6 +735,21 @@ pub fn clocks_last() -> Option<i128> {
     CLOCKS.lock().expect("clock table").last().map(|c| c.slept)
 }
 
+/// The start of the test clock of 7.3, `virtual(2000-01-01T00:00Z)` (R377), in nanoseconds
+/// since the Unix epoch: the one source of it for every engine that runs a test.
+pub const TEST_EPOCH_NS: i128 = 946_684_800 * 1_000_000_000;
+
+/// Makes a fresh test clock of 7.3, `virtual(2000-01-01T00:00Z)`, the innermost handler clock,
+/// for a test that does not name `time`: std's own timers read it from here on, so they advance
+/// it and never wait on the host (R377, R1082).
+pub fn test_clock() {
+    CLOCKS.lock().expect("clock table").push(Clock {
+        start: TEST_EPOCH_NS,
+        fixed: false,
+        slept: 0,
+    });
+}
+
 /// A wait that nothing can end runs every handler clock up to `d`, as host time would pass.
 pub fn clocks_advance_to(d: i128) {
     for c in CLOCKS.lock().expect("clock table").iter_mut() {
