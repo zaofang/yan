@@ -27,7 +27,7 @@ class Wire:
     h: Header
 
 pub def main() uses io:
-    var w = Wire(kind=1, h=Header(tag=2, len=3))
+    w = Wire(kind=1, h=Header(tag=2, len=3))
     bump8(&w.h.tag)
     io.print(show(w.h))
     io.print(str(w.h.total()))
