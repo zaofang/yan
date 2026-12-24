@@ -2550,6 +2550,7 @@ fn machine(p: &yan_mir::Program, ub: Option<UbRun>) -> ExitCode {
         std::thread::Builder::new()
             .stack_size(256 << 20)
             .spawn_scoped(s, || {
+                let _guard = yan_rt::stack_guard::enter_thread();
                 debug_mode
                     .enter(|| yan_machine::run_seeded(p, ub.is_some(), ub.map_or(0, |u| u.seed)))
             })

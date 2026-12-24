@@ -146,6 +146,7 @@ pub fn generic(kind: &str) -> &'static str {
         "shutdown" => "a task outlived the cancel grace of a drained scope",
         "supervisor" => "a supervisor exceeded its restart intensity",
         "wire" => "a value the Wire codec rejects",
+        "stack" => "the stack overflowed",
         "compile_error" => "stage 0 reached `compile_error`",
         "toolchain" => "a toolchain query failed",
         "reify" => "a reified type names a field or variant twice",

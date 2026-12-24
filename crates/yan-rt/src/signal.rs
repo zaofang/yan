@@ -87,6 +87,8 @@ extern "C" fn on_signal(signo: libc::c_int) {
 /// before `main` on hosted platforms; a second call does nothing.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_signals() {
+    // An overflow is a `stack` panic from here on (RFC 0210 D2).
+    crate::stack_guard::install();
     #[cfg(unix)]
     {
         static ONCE: std::sync::Once = std::sync::Once::new();
