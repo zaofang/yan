@@ -1,0 +1,20 @@
+# spec: 4.2, 4.3
+# rows: R1068, R1462
+# expect: E402 at 17:23
+# note: a `match` binder of a non-copy type on a list element is a view of it, so passing it beside `&` of the list is E402; a copy binder is not (#4161)
+
+type T = A(s: str) | B()
+
+def put(var xs: list[T], s: str) -> None:
+    xs.append(A(s=s.copy()))
+
+def grow(xs: list[T]) -> list[T]:
+    out = xs.copy()
+    if out.len() == 0:
+        return out
+    match out[0]:
+        case A(s=s):
+            put(&out, s)
+        case B():
+            pass
+    return out

@@ -6142,6 +6142,27 @@
    ]
   },
   {
+   "path": "yag/fail/ownership/e402_match_str_binder_beside_inout.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2",
+    "4.3"
+   ],
+   "rows": [
+    "R1068",
+    "R1462"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 17,
+     "col": 23
+    }
+   ]
+  },
+  {
    "path": "yag/fail/ownership/e402_mut_views_overlap.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -16064,6 +16085,24 @@
    "flags": [],
    "expect": [],
    "stdout": "a!\nfresh\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/match_copy_binder.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.2",
+    "4.3"
+   ],
+   "rows": [
+    "R1068",
+    "R1449",
+    "R1462"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "A1 B A2\nB A0\nB A3\n14\n",
    "exit": 0
   },
   {
