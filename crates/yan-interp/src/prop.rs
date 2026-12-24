@@ -302,10 +302,11 @@ pub fn shown_args(m: &Module, f: &str, choices: &[u64]) -> R<Vec<String>> {
 /// A thread collecting coverage gets what the test covered (R303).
 pub(crate) fn on_test_thread<T: Send>(f: impl FnOnce() -> T + Send) -> Option<T> {
     let exact = crate::cov::collecting();
+    let debug_mode = yan_rt::panic_text::Mode::here();
     let (r, c) = std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(1 << 30)
-            .spawn_scoped(s, || crate::cov::exact(exact, f))
+            .spawn_scoped(s, || debug_mode.enter(|| crate::cov::exact(exact, f)))
             .expect("spawn the test thread")
             .join()
             .map_or((None, None), |(r, c)| (Some(r), c))

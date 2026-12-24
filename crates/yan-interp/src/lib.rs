@@ -998,23 +998,26 @@ pub fn test_metered(
     spent: &mut u64,
 ) -> R<bool> {
     let exact = cov::collecting();
+    let debug_mode = yan_rt::panic_text::Mode::here();
     let (r, c) = std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(1 << 30)
             .spawn_scoped(s, || {
-                cov::exact(exact, || {
-                    entry(
-                        m,
-                        written,
-                        f,
-                        out,
-                        Some(limits),
-                        Vec::new(),
-                        spent,
-                        Mode::Run,
-                        &mut None,
-                    )
-                    .map(|r| r.is_ok())
+                debug_mode.enter(|| {
+                    cov::exact(exact, || {
+                        entry(
+                            m,
+                            written,
+                            f,
+                            out,
+                            Some(limits),
+                            Vec::new(),
+                            spent,
+                            Mode::Run,
+                            &mut None,
+                        )
+                        .map(|r| r.is_ok())
+                    })
                 })
             })
             .expect("spawn the test thread")
@@ -1037,26 +1040,29 @@ pub fn test_sim(
     seed: Option<i128>,
 ) -> Tested {
     let exact = cov::collecting();
+    let debug_mode = yan_rt::panic_text::Mode::here();
     let ((result, fired, snaps), c) = std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(1 << 30)
             .spawn_scoped(s, || {
-                cov::exact(exact, || {
-                    fault::begin(seed);
-                    snap::begin();
-                    let r = entry(
-                        m,
-                        written,
-                        f,
-                        out,
-                        Some(limits),
-                        Vec::new(),
-                        spent,
-                        Mode::Run,
-                        &mut None,
-                    )
-                    .map(|r| r.is_ok());
-                    (r, fault::take_fired(), snap::take())
+                debug_mode.enter(|| {
+                    cov::exact(exact, || {
+                        fault::begin(seed);
+                        snap::begin();
+                        let r = entry(
+                            m,
+                            written,
+                            f,
+                            out,
+                            Some(limits),
+                            Vec::new(),
+                            spent,
+                            Mode::Run,
+                            &mut None,
+                        )
+                        .map(|r| r.is_ok());
+                        (r, fault::take_fired(), snap::take())
+                    })
                 })
             })
             .expect("spawn the test thread")
@@ -1091,29 +1097,32 @@ pub fn test_explore(
     spent: &mut u64,
     policy: explore::Policy,
 ) -> (Tested, explore::Schedule) {
+    let debug_mode = yan_rt::panic_text::Mode::here();
     let ((result, snaps, schedule), c) = std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(1 << 30)
             .spawn_scoped(s, || {
-                cov::exact(false, || {
-                    fault::begin(None);
-                    snap::begin();
-                    explore::begin(Some(policy));
-                    let r = entry(
-                        m,
-                        written,
-                        f,
-                        out,
-                        Some(limits),
-                        Vec::new(),
-                        spent,
-                        Mode::Run,
-                        &mut None,
-                    )
-                    .map(|r| r.is_ok());
-                    let schedule = explore::take();
-                    fault::take_fired();
-                    (r, snap::take(), schedule)
+                debug_mode.enter(|| {
+                    cov::exact(false, || {
+                        fault::begin(None);
+                        snap::begin();
+                        explore::begin(Some(policy));
+                        let r = entry(
+                            m,
+                            written,
+                            f,
+                            out,
+                            Some(limits),
+                            Vec::new(),
+                            spent,
+                            Mode::Run,
+                            &mut None,
+                        )
+                        .map(|r| r.is_ok());
+                        let schedule = explore::take();
+                        fault::take_fired();
+                        (r, snap::take(), schedule)
+                    })
                 })
             })
             .expect("spawn the test thread")
@@ -1161,6 +1170,8 @@ pub fn query(
     host: &(dyn Host + Sync),
     spent: &mut u64,
 ) -> R<Result<serde_json::Value, String>> {
+    // A query is no local debug run (8.3): its thread takes no `panic_text::Mode`, so a panic
+    // shows text sides by their type name whatever run the calling thread is in.
     std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(1 << 30)
@@ -1207,6 +1218,7 @@ pub fn tool(
     let Some(sc) = tool_schema(m, f) else {
         return unsupported(format!("`{f}` is not a tool"));
     };
+    // A tool call is no local debug run (8.3): its thread takes no `panic_text::Mode`.
     std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(1 << 30)

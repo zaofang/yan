@@ -473,6 +473,7 @@ pub fn bench(
     f: &str,
     out: &mut (dyn Write + Send),
 ) -> (R<bool>, Profile) {
+    let debug_mode = yan_rt::panic_text::Mode::here();
     std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(1 << 30)
@@ -486,7 +487,9 @@ pub fn bench(
                     Ok(program) => program,
                     Err(e) => return (crate::unsupported(e.to_string()), Profile::default()),
                 };
-                profiled(|| crate::bench::once(m, program, f, crate::Limits::default(), out).0)
+                debug_mode.enter(|| {
+                    profiled(|| crate::bench::once(m, program, f, crate::Limits::default(), out).0)
+                })
             })
             .expect("spawn the profile thread")
             .join()
