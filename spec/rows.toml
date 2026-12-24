@@ -4112,3 +4112,18 @@ sections = "4.6"
 rows = "R1507"
 topic = "`==`, `!=`, `in` and `not in` on a value of a type parameter, or of a list, view, set, tuple, option, result or map that holds one, need a bound on the parameter that reaches `Eq`, directly or through supertraits (`T: Ord` does, `T: Hash` does not); E221 at the comparison otherwise, as `<` on a parameter without `Ord` is (RFC 0208 D1, #2140 item 1)"
 sections = "10.3"
+
+[[entry]]
+rows = "R1508"
+topic = "an inout borrow, an `&` argument or the receiver of a `var self` method, of a place whose type's alignment exceeds the least `packed(n)` on its path from the root local, at any depth (`&x.h.f`, `&xs[i].f`, `x.h.m()`), is E917 naming the packed record and the field path (RFC 0209 D1, #2160)"
+sections = "5.2"
+
+[[entry]]
+rows = "R1509"
+topic = "a `let` argument, a `self` receiver that is not `var`, a pattern binder and a `let` binding of a place a packed record under-aligns read a value, not a borrow: no E917, and a backend whose layout under-aligns the place gives the reader an aligned copy (RFC 0209 D2, #2160)"
+sections = "5.2"
+
+[[entry]]
+rows = "R1510"
+topic = "a field of a fixed layout whose type mentions a type parameter is judged for E916 with each type parameter standing for a portable type; an instance has the greatest class of its instantiated fields, so `core.mem` folds `Pair[uint32]` and `Pair[str]` has default layout (E914, E916 as a fixed field) (RFC 0209 D3, #2160)"
+sections = "5.2"

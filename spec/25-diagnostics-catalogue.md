@@ -366,7 +366,7 @@ All warn by default and deny under `--strict` and `--level release`, except wher
 | E914 | `core.mem` layout query of a default-layout type outside an `ffi` module or std (R1232) *new* | 5.2 |
 | E915 | `core.mem` layout query of a capability or `dyn` type (R1232) *new* | 5.2 |
 | E916 | field of a fixed layout whose type has default layout or none (R1235) *new* | 5.2 |
-| E917 | inout argument of a `packed` field the packing under-aligns (R1236) *new* | 5.2 |
+| E917 | inout borrow (an `&` argument or a `var self` receiver) of a place a `packed` record under-aligns (R1236, R1508) *new* | 5.2 |
 | E918 | `@layout` arguments that name no layout (R1237) *new* | 5.2 |
 | E919 | extern block link name that is not a bare library name (R1253) *new* | 12.1 |
 | E920 | impl whose `unsafe` does not match its trait: an unsafe trait implemented without `unsafe impl`, or `unsafe impl` of a safe trait (R1288) *new* | 10.2 |

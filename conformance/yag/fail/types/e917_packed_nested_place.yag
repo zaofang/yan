@@ -1,0 +1,26 @@
+# spec: 5.2
+# rows: R1508 R1236
+# note: packed(1) places Header at offset 1, so h.len is at offset 5 of Wire; an inout uint32 there is under-aligned though Header itself is ordered, and h.tag is fine
+# expect: E917 at 25:11
+
+@layout(ordered)
+class Header:
+    tag: uint8
+    len: uint32
+
+@layout(ordered, packed(1))
+class Wire:
+    kind: uint8
+    h: Header
+
+def bump(var n: uint32) -> None:
+    n += 1
+
+def bump8(var n: uint8) -> None:
+    n += 1
+
+pub def main() uses io:
+    w = Wire(kind=1, h=Header(tag=2, len=3))
+    bump8(&w.h.tag)
+    bump(&w.h.len)
+    io.print(str(w.h.len))
