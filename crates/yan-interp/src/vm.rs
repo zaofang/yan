@@ -852,6 +852,11 @@ impl<'o> Vm<'o> {
     }
 
     fn exec(&mut self, f: usize, base: usize) -> R<Result<Value, Value>> {
+        // The call that would run past the host stack panics `stack` (RFC 0210 D3); the
+        // caller's frame names the call.
+        if yan_rt::stack_guard::near_end() {
+            return crate::panic(yan_rt::stack_guard::KIND);
+        }
         let mut code = self.codes[f].clone();
         let (deadline, shielded, floor) =
             (self.it.deadline, self.it.shielded, self.it.shield_floor);

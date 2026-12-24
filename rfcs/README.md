@@ -221,3 +221,4 @@ conformance case in the same PR set.
 | [0207](0207-a-callable-parameters-failure-is-its-type.md) | A callable parameter's failure is its type's | accepted | R1505 (D1), R1506 (D2) |
 | [0208](0208-comparing-a-type-parameter-needs-eq.md) | Comparing a type parameter needs `Eq` | accepted | R1507 (D1), R1511 (D3); D2 deferred |
 | [0209](0209-packed-places-and-generic-fixed-layouts.md) | Packed places at every depth, and generic fixed layouts | accepted | R1508 (D1), R1509 (D2), R1510 (D3) |
+| [0210](0210-stack-overflow-is-a-panic.md) | Stack overflow is a panic | accepted | R1512 (D1), R1513 (D2), R1514 (D3), R1515 (D4); D5 deferred |

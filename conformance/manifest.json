@@ -174,6 +174,20 @@
    "expect": []
   },
   {
+   "path": "yag/pass/contracts/ex_panics_stack.yag",
+   "kind": "pass",
+   "milestone": "M1",
+   "spec": [
+    "8.3",
+    "8.4"
+   ],
+   "rows": [
+    "R1512"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yag/pass/contracts/recursion_without_contracts.yag",
    "kind": "pass",
    "milestone": "M1",
@@ -14155,6 +14169,26 @@
    "expect": [],
    "stdout": "5 -1 9 -2\n",
    "exit": 0
+  },
+  {
+   "path": "yag/run/failure/stack_overflow_panics.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "6.7",
+    "7.7",
+    "8.3"
+   ],
+   "rows": [
+    "R1512",
+    "R1514",
+    "R1515"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "start\n",
+   "exit": 101,
+   "panic": "stack: the stack overflowed"
   },
   {
    "path": "yag/run/failure/undeclared_failure_panics_contract.yag",
@@ -44151,6 +44185,70 @@
      "skill"
     ],
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/stack-overflow-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "8.3"
+   ],
+   "rows": [
+    "R1512",
+    "R1513"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "8.3",
+    "rows": [
+     "R1512",
+     "R1513"
+    ],
+    "note": "native code that recurses with no end faults in the guard region below its stack; the handler on the alternate signal stack prints the panic line and exits 101, where main died of SIGSEGV or the toolchain's own report (RFC 0210 D2, #2204); native frames are #2350",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "m.yag"
+     ]
+    ],
+    "exit": 101,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/stack-overflow-ub",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "6.7",
+    "8.3"
+   ],
+   "rows": [
+    "R1512",
+    "R1514"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "6.7, 8.3",
+    "rows": [
+     "R1512",
+     "R1514"
+    ],
+    "note": "the checked machine raises the `stack` panic at a call when its host stack is near its end, and reports no UB: an overflow is not in the closed list of 6.7 (RFC 0210 D1, D3, #2204); machine frames are #2350",
+    "commands": [
+     [
+      "run",
+      "--ub",
+      "m.yag"
+     ]
+    ],
+    "exit": 101,
+    "milestone": "M2a"
    }
   },
   {

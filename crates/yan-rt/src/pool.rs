@@ -330,7 +330,10 @@ fn run(frame: *mut u64, n: usize, width: usize) -> i64 {
             .map(|_| {
                 std::thread::Builder::new()
                     .stack_size(STACK)
-                    .spawn_scoped(scope, || debug_mode.enter(|| work(&r)))
+                    .spawn_scoped(scope, || {
+                        let _guard = crate::stack_guard::enter_thread();
+                        debug_mode.enter(|| work(&r))
+                    })
                     .expect("a worker starts")
             })
             .collect();

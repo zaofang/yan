@@ -543,7 +543,8 @@ pub struct Frame {
 }
 
 impl Panic {
-    /// `panic(kind): message` and one `  at item line:col` line per frame (8.3).
+    /// `panic(kind): message` and one `  at item line:col` line per frame (8.3); past 100
+    /// frames, the first 50 and the last 50 with `  ... N more frames` between them (R1312).
     pub fn render(&self, path: &str) -> String {
         self.render_in(path, &|_| None)
     }
@@ -552,12 +553,23 @@ impl Panic {
     /// `file_of(item)`, falling back to `path`.
     pub fn render_in(&self, path: &str, file_of: &dyn Fn(&str) -> Option<String>) -> String {
         let mut s = format!("panic({}): {}", self.kind, self.message);
-        for f in &self.trace {
+        let n = self.trace.len();
+        for (i, f) in self.trace.iter().enumerate() {
+            if n > ELIDE_PAST && (ELIDE_KEEP..n - ELIDE_KEEP).contains(&i) {
+                if i == ELIDE_KEEP {
+                    s += &format!("\n  ... {} more frames", n - 2 * ELIDE_KEEP);
+                }
+                continue;
+            }
             s += &format!("\n  at {} {}", f.item, site(f.at, &f.item, path, file_of));
         }
         s
     }
 }
+
+/// A trace longer than this prints its first and last [`ELIDE_KEEP`] frames only (R1312).
+const ELIDE_PAST: usize = 100;
+const ELIDE_KEEP: usize = 50;
 
 /// `file:line:col` of `at` in `item` of the program at `path`: a span pulled from another module
 /// names that module's file, as `file_of` gives it for the item (R1312).

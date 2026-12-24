@@ -403,6 +403,10 @@ fn host_isa(pic: bool) -> R<std::sync::Arc<dyn cranelift_codegen::isa::TargetIsa
     flags.set("opt_level", "speed").map_err(err)?;
     // Cranelift's tail calls need frame pointers.
     flags.set("preserve_frame_pointers", "true").map_err(err)?;
+    // A frame larger than a page touches each page in order, so an overflow faults in the guard
+    // region below the stack, never past it, and is a `stack` panic (RFC 0210 D2).
+    flags.set("enable_probestack", "true").map_err(err)?;
+    flags.set("probestack_strategy", "inline").map_err(err)?;
     flags
         .set("is_pic", if pic { "true" } else { "false" })
         .map_err(err)?;
