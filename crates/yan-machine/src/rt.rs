@@ -2451,6 +2451,7 @@ impl Machine<'_> {
                 let status =
                     yan_rt::chan::send(ch, &v, layout, a[4].int() != 0, f == RtFn::ChanTrySend)
                         .map_err(channel_fault)?;
+                let status = unblocked(status)?;
                 if status == 0 {
                     self.race.borrow_mut().chan_send(channel);
                 }
@@ -2465,6 +2466,7 @@ impl Machine<'_> {
                 let (status, v) =
                     yan_rt::chan::recv(ch, layout, a[4].int() != 0, f == RtFn::ChanTryRecv)
                         .map_err(channel_fault)?;
+                let status = unblocked(status)?;
                 self.write_words(a[1].addr(), &v)?;
                 if status == 0 || status == yan_rt::chan::CLOSED {
                     self.race.borrow_mut().chan_recv(channel, status != 0);
@@ -2482,7 +2484,8 @@ impl Machine<'_> {
                     0,
                     None,
                 )?;
-                Val::I(i128::from(yan_rt::futex::wait(p as usize, equal, in_task)))
+                let status = unblocked(yan_rt::futex::wait(p as usize, equal, in_task))?;
+                Val::I(i128::from(status))
             }
             RtFn::FutexNotify => {
                 self.check_futex_word(a[0].addr(), "notify")?;
@@ -2497,6 +2500,7 @@ impl Machine<'_> {
                 self.channel_buffer(a[2].addr(), 1)?;
                 let (status, arm) = yan_rt::chan::select_wait(&keys, &at, a[3].int() != 0)
                     .map_err(channel_fault)?;
+                let status = unblocked(status)?;
                 // It waits on the first arm that receives, as the runtime parks it.
                 let waits = keys
                     .iter()
@@ -2690,6 +2694,16 @@ impl yan_rt::civil::Blocks for MachineBlocks<'_, '_> {
 
 fn channel_fault(err: yan_rt::chan::Error) -> Stop {
     Stop::Fault(format!("invalid channel operation: {err:?}"))
+}
+
+/// A wait's status, or the run's `deadlock` panic when nothing can end the wait, as the
+/// interpreter raises it: the runtime leaves the panic to this caller, so a test's deadlock is
+/// its verdict and the run goes on (#4225).
+fn unblocked(status: u64) -> Result<u64, Stop> {
+    if status == yan_rt::chan::DEADLOCK {
+        return Err(Stop::panic("deadlock"));
+    }
+    Ok(status)
 }
 
 fn channel_layout(words: Val, id: Val) -> Result<yan_rt::chan::Layout, Stop> {
