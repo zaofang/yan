@@ -395,7 +395,11 @@ impl Lower<'_, '_, '_> {
                 Ty::Tuple(ts) | Ty::Coll(_, ts) | Ty::Inst(_, ts) => {
                     ts.iter().any(|t| free(t, scope))
                 }
-                Ty::Fn(_, ps, r) => free(r, scope) || ps.iter().any(|t| free(t, scope)),
+                Ty::Fn(_, ps, r, e) => {
+                    free(r, scope)
+                        || ps.iter().any(|t| free(t, scope))
+                        || e.as_ref().is_some_and(|e| free(e, scope))
+                }
                 _ => false,
             }
         }
@@ -695,7 +699,7 @@ impl Lower<'_, '_, '_> {
             ))),
             Box::new(j::Fallback::Value(d)),
         ));
-        let want = Ty::Fn(crate::ty::FnKind::default(), ps, elem.clone());
+        let want = Ty::Fn(crate::ty::FnKind::default(), ps, elem.clone(), None);
         let (f, ft) = self.lambda(&names, &body, Some(&want))?;
         // A named local, not a temporary: the call takes it by name.
         let w = self.fresh(&format!("{m}_default_"));

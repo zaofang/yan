@@ -4097,3 +4097,13 @@ sections = "11.2, 18.4"
 rows = "R1504"
 topic = "raise prints a literal-sized array as written: its type, a list literal of rank 2 or more nested by row where an array is expected, also inside a literal of arrays, the type of the first binding to a literal of a local whose type holds an array, and `a[(i, j)]` for the row-major offset elaboration writes, so the round-trip laws hold for array programs (RFC 0206 D4, #3593)"
 sections = "16.5"
+
+[[entry]]
+rows = "R1505"
+topic = "a call of a value at a callable type without `fail`, a parameter included, is not a fallible call whatever closure a caller passes: `else`, `try` and a `Result` binding on it are E201 and the closure's failure stays the higher-order call's; a callee handles a closure's failure only through `fail` written on the parameter's type, each call of which is a fallible call with that failure (RFC 0207 D1, #2119)"
+sections = "4.6, 14.1"
+
+[[entry]]
+rows = "R1506"
+topic = "a function type's failure is covariant: a value that cannot fail fits a callable type of its shape, a failing one a type whose `fail` admits each of its members, one with `fail` where none is written is E201; a lambda at a callable type with `fail` fails with it, its `?` injecting or converting into it (E310, E313), and a module function with `fail` named there passes its failure up (RFC 0207 D2, #2119)"
+sections = "4.6"

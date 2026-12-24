@@ -180,6 +180,8 @@ struct Lower<'a, 'c, 's> {
     /// What the lambda being lowered raises, in a function without `fail`: the closure's own
     /// failure, which only a handler at the call it is passed to can take.
     raised: Option<Vec<(Ty, Span)>>,
+    /// The `fail` of the callable type the lambda being lowered is bound at (R1339).
+    lambda_fail: Option<Ty>,
     /// The failure and first raise of the lambda just lowered, for its binding.
     own_fail: Option<(Ty, (Ty, Span))>,
     /// Lowering `gpu.launch`, the one place a `TileOrigin` is built and a kernel called.
@@ -786,6 +788,7 @@ fn function_body_with(
         failing: HashMap::new(),
         passes_failing: None,
         raised: None,
+        lambda_fail: None,
         own_fail: None,
         stage,
         reflect: Vec::new(),
@@ -1888,7 +1891,7 @@ fn has_param(t: &Ty) -> bool {
         Ty::List(t) | Ty::Set(t) | Ty::Option(t) => has_param(t),
         Ty::Dict(a, b) | Ty::Result(a, b) => has_param(a) || has_param(b),
         Ty::Tuple(ts) | Ty::Coll(_, ts) => ts.iter().any(has_param),
-        Ty::Fn(_, ps, r) => has_param(r) || ps.iter().any(has_param),
+        Ty::Fn(_, ps, r, e) => has_param(r) || ps.iter().chain(e.as_deref()).any(has_param),
         _ => false,
     }
 }

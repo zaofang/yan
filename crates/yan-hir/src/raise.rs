@@ -894,7 +894,7 @@ fn ty(t: &y::Type) -> R<Type> {
             once: f.once,
             params: f.params.iter().map(|(_, t)| ty(t)).collect::<R<_>>()?,
             ret: Box::new(ty(&f.ret)?),
-            fail: Vec::new(),
+            fail: f.fail.as_deref().map_or(Ok(Vec::new()), fail_types)?,
             uses: match &f.uses {
                 Some(y::CapSet::Names(ns)) => ns.clone(),
                 _ => Vec::new(),

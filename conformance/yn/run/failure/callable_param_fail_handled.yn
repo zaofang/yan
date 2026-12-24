@@ -1,0 +1,24 @@
+-- spec: 4.6, 14.1
+-- rows: R1505, R1506
+-- note: Yan's `(A) -> R fail E` parameter: the callee handles the failure of a failing lambda and of a module function with `fail`, and a total lambda fits (RFC 0207)
+-- stdout:
+-- 4 -3 -5 70
+-- escaped -9
+
+type Bad = { code: int }
+
+check(x: int) -> int fail Bad =
+  if x < 0
+    fail Bad(code: x)
+  x
+
+handled(f: (int) -> int fail Bad, x: int) -> int = f(x) else e -> e.code
+
+shifted(k: int) -> (int) -> int fail Bad = v -> check(v - k)?
+
+pub main() uses io =
+  io.print(
+      "\(handled(v -> check(v)?, 4)) \(handled(v -> check(v)?, -3)) \(handled(check, -5)) \(handled(v -> v * 10, 7))",
+  )
+  let g = shifted(10)
+  io.print("escaped \(g(1) else e -> e.code)")

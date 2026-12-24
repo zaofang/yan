@@ -500,6 +500,7 @@ fn yn_spells_types_its_own_way() {
         crate::ty::FnKind::default(),
         vec![Ty::Dict(Box::new(Ty::Str), Box::new(Ty::Int))],
         Box::new(Ty::Option(Box::new(Ty::List(Box::new(Ty::BigInt))))),
+        None,
     );
     assert_eq!(t.yn(), "(Map[str, int]) -> List[BigInt]?");
     assert_eq!(
@@ -507,6 +508,33 @@ fn yn_spells_types_its_own_way() {
         "Callable[[dict[str, int]], list[bigint] | None]"
     );
     assert_eq!(Ty::Unit.yn(), "()");
+}
+
+/// A callable type that writes `fail` prints it on both surfaces, and a function value fits one
+/// whose `fail` admits each member it raises: the failure is covariant, as a result is (R1339).
+#[test]
+fn failing_callable_types_print_and_fit() {
+    let f = |fail: Option<Ty>| {
+        Ty::Fn(
+            crate::ty::FnKind::default(),
+            vec![Ty::Int],
+            Box::new(Ty::Int),
+            fail.map(Box::new),
+        )
+    };
+    let bad = Ty::Data("Bad".into());
+    let worse = Ty::Data("Worse".into());
+    let both = Ty::Union(vec![bad.clone(), worse.clone()]);
+    assert_eq!(
+        f(Some(bad.clone())).to_string(),
+        "Callable[[int], int, fail(Bad)]"
+    );
+    assert_eq!(f(Some(both.clone())).yn(), "(int) -> int fail Bad | Worse");
+    assert!(f(None).fits(&f(Some(bad.clone()))));
+    assert!(f(Some(bad.clone())).fits(&f(Some(both.clone()))));
+    assert!(!f(Some(both)).fits(&f(Some(bad.clone()))));
+    assert!(!f(Some(worse)).fits(&f(Some(bad.clone()))));
+    assert!(!f(Some(bad)).fits(&f(None)));
 }
 
 #[test]

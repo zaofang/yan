@@ -925,6 +925,9 @@ struct Cx<'g, 'm> {
     is_gen: bool,
     /// The result type `ret` checks against: the function's, or the innermost closure's.
     ret: Type,
+    /// The failure a `?` passes up into: the function's, or that of the innermost closure that
+    /// writes one; a closure without `fail` is fail-transparent (4.6, R1339).
+    fail: Option<Type>,
     env: HashMap<Name, Binding>,
     /// Bindings in order, for the end-of-body checks.
     order: Vec<Name>,
@@ -1051,6 +1054,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             outer: &[],
             is_gen,
             ret: def.ret.clone(),
+            fail: def.fail.clone(),
             env: HashMap::new(),
             order: Vec::new(),
             uses: HashMap::new(),
@@ -2804,8 +2808,18 @@ impl<'g, 'm> Cx<'g, 'm> {
                 }
                 let (ret, callee) = self.call(call);
                 self.flow.may_fail();
-                let callee_fail = callee.as_deref().and_then(|f| f.fail.as_ref());
-                if let (None, Some(cft), Some(own)) = (via, callee_fail, self.def.fail.as_ref()) {
+                // A local at a function type with `fail` fails with its type's failure (R1339).
+                let local_fail = match &call.path[..] {
+                    [n] => match self.env.get(n).and_then(|b| b.ty.as_ref()) {
+                        Some(Type::Fn(ft)) => ft.fail.as_deref().cloned(),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                let callee_fail = (callee.as_deref().and_then(|f| f.fail.clone())).or(local_fail);
+                if let (None, Some(cft), Some(own)) =
+                    (via, callee_fail.as_ref(), self.fail.as_ref())
+                {
                     let cf = type_text(cft);
                     let member = |c: &Type| match own {
                         Type::Union(ts) => ts.iter().any(|t| type_text(t) == type_text(c)),
@@ -2959,6 +2973,10 @@ impl<'g, 'm> Cx<'g, 'm> {
                     self.is_gen,
                     mem::replace(&mut self.ret, c.ret.clone()),
                 );
+                let outer_fail = match &c.fail {
+                    Some(f) => self.fail.replace(f.clone()),
+                    None => self.fail.clone(),
+                };
                 let captured: Vec<(yan_flow::Binding, &Name)> = (c.captures.iter())
                     .filter_map(|(_, n, _)| self.env.get(n).map(|b| (b.id, n)))
                     .collect();
@@ -2987,6 +3005,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.failing_leave_body(failing);
                 self.flow.leave_body(body);
                 (self.env, self.par, self.is_gen, self.ret) = saved;
+                self.fail = outer_fail;
                 // E327 (R816): a body that consumes a capture on some path runs at most once, and
                 // a literal says so with `once`; it is never inferred.
                 let consumed = (self.flow.moved_since(mark, entry).iter()).find_map(|(b, sp)| {
