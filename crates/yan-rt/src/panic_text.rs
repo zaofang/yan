@@ -11,7 +11,6 @@
 
 use std::cell::Cell;
 use std::fmt::Display;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::abi::PanicOperand;
 
@@ -416,56 +415,96 @@ impl<'a> Side<'a> {
     }
 }
 
-static LOCAL_DEBUG: AtomicBool = AtomicBool::new(false);
-
 thread_local! {
-    static HELD_OFF: Cell<bool> = const { Cell::new(false) };
+    /// Whether the run on this thread is a local debug run (8.3, R1492): the one place the mode
+    /// lives. It is per thread, not per process, so runs that overlap in one process (the MCP
+    /// server's `run_tests` and `query`, tests of the toolchain) keep their own modes; a thread a
+    /// run starts takes the run's mode with [`Mode::here`] and [`Mode::enter`]. Off on a thread
+    /// that was given none, so a thread that misses it shows type names, never an excerpt.
+    static LOCAL_DEBUG: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Mark this process's run as a local debug run (8.3): a run `yan run` starts at level `check`
-/// or one `yan test` starts. Text sides of a failed `assert` then show an excerpt in place of
-/// their type name. Off by default, so an executable `yan build` wrote never shows one.
+/// Mark the run this thread starts as a local debug run (8.3), or as none: a run `yan run`
+/// starts at level `check`, or one of `yan debug`, `yan replay` and `yan profile`. Text sides
+/// of a failed `assert` then show an excerpt in place of their type name. Off by default, so an
+/// executable `yan build` wrote never shows one. The threads the run starts inherit the mode
+/// through [`Mode`].
 pub fn set_local_debug(on: bool) {
-    LOCAL_DEBUG.store(on, Ordering::Relaxed);
+    LOCAL_DEBUG.with(|m| m.set(on));
 }
 
-/// A local debug run for as long as it lives: [`LocalDebugRun::start`] marks the process's run
-/// as one, and the drop puts back what was set before, on every exit, an error or an unwind
-/// included. A command that runs programs inside a longer-lived process (the MCP server's
-/// `run_tests`) leaves the mode as it found it for the next request.
+/// A local debug run on this thread for as long as it lives: [`LocalDebugRun::start`] marks the
+/// thread's run as one, and the drop puts back what was set before, on every exit, an error or
+/// an unwind included. A command that runs programs inside a longer-lived process (the MCP
+/// server's `run_tests`) leaves the mode as it found it for the next request, and a run on
+/// another thread never sees it. The guard is not `Send`: it ends on the thread it began on.
 #[must_use = "the mode ends when the guard drops"]
 pub struct LocalDebugRun {
     before: bool,
+    _here: std::marker::PhantomData<*const ()>,
 }
 
 impl LocalDebugRun {
-    /// Mark the run as a local debug run until the guard drops.
+    /// Mark this thread's run as a local debug run until the guard drops.
     pub fn start() -> LocalDebugRun {
         LocalDebugRun {
-            before: LOCAL_DEBUG.swap(true, Ordering::Relaxed),
+            before: LOCAL_DEBUG.with(|m| m.replace(true)),
+            _here: std::marker::PhantomData,
         }
     }
 }
 
 impl Drop for LocalDebugRun {
     fn drop(&mut self) {
-        LOCAL_DEBUG.store(self.before, Ordering::Relaxed);
+        LOCAL_DEBUG.with(|m| m.set(self.before));
     }
 }
 
-/// Whether a panic raised on this thread shows text excerpts: a local debug run, outside
-/// [`outside_local_debug`].
+/// The mode of the run on this thread, carried to a thread the run starts: take it with
+/// [`Mode::here`] before the spawn and run the thread's body under [`Mode::enter`]. Every
+/// thread that runs program code for a run (the interpreter's deep-stack thread, the machine's,
+/// a native `par` worker) takes it so; one that does not shows type names only.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[must_use = "a mode does nothing until a thread enters it"]
+pub struct Mode {
+    local_debug: bool,
+}
+
+impl Mode {
+    /// The mode of the run on this thread.
+    pub fn here() -> Mode {
+        Mode {
+            local_debug: local_debug(),
+        }
+    }
+
+    /// No local debug run, whatever the run on this thread: stage 0 (8.3).
+    pub const OFF: Mode = Mode { local_debug: false };
+
+    /// Run `f` on this thread in this mode, and put back the thread's own mode after it, on
+    /// every exit, an unwind included.
+    pub fn enter<T>(self, f: impl FnOnce() -> T) -> T {
+        struct Restore(bool);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                LOCAL_DEBUG.with(|m| m.set(self.0));
+            }
+        }
+        let _restore = Restore(LOCAL_DEBUG.with(|m| m.replace(self.local_debug)));
+        f()
+    }
+}
+
+/// Whether a panic raised on this thread shows text excerpts: the run on this thread is a local
+/// debug run, outside [`outside_local_debug`].
 pub fn local_debug() -> bool {
-    LOCAL_DEBUG.load(Ordering::Relaxed) && !HELD_OFF.with(Cell::get)
+    LOCAL_DEBUG.with(Cell::get)
 }
 
 /// Run `f` with text excerpts off on this thread, whatever the run: stage 0 evaluates at
-/// compile time, and its panics become diagnostics that read the same in every command.
+/// compile time, and its panics become diagnostics that read the same in every command (8.3).
 pub fn outside_local_debug<T>(f: impl FnOnce() -> T) -> T {
-    let before = HELD_OFF.with(|h| h.replace(true));
-    let out = f();
-    HELD_OFF.with(|h| h.set(before));
-    out
+    Mode::OFF.enter(f)
 }
 
 /// The escape of `c` inside an excerpt quoted with `q`, or `None` when it prints as itself:
@@ -788,6 +827,55 @@ mod tests {
         });
         assert!(unwound.is_err());
         assert_eq!(local_debug(), before);
+    }
+
+    #[test]
+    fn overlapping_runs_keep_their_own_modes() {
+        // Run `a` starts, then run `b`; a request `c` that is no local debug run reads its mode
+        // while both are open; `a` ends while `b` is still open, and `b` reads its mode after
+        // that (#4091). Each thread records what it read, so a wrong mode fails the asserts
+        // below and never leaves a thread stuck at the barrier.
+        let side = Side::Text {
+            ty: "Str",
+            text: "s",
+        };
+        let shown = || assert(1, Some([side, side]));
+        let step = std::sync::Barrier::new(3);
+        let (b, c) = std::thread::scope(|s| {
+            s.spawn(|| {
+                let run = LocalDebugRun::start();
+                step.wait();
+                step.wait();
+                step.wait();
+                drop(run);
+                step.wait();
+            });
+            let b = s.spawn(|| {
+                step.wait();
+                let _run = LocalDebugRun::start();
+                step.wait();
+                step.wait();
+                step.wait();
+                shown()
+            });
+            let c = s.spawn(|| {
+                step.wait();
+                step.wait();
+                let c = shown();
+                step.wait();
+                step.wait();
+                c
+            });
+            (b.join().unwrap(), c.join().unwrap())
+        });
+        assert_eq!(
+            [b.as_str(), c.as_str()],
+            [
+                "line 1: left is 's', right is 's'",
+                "line 1: left is Str, right is Str"
+            ],
+            "run b after run a ended, and a request while both ran"
+        );
     }
 
     #[test]

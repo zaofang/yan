@@ -1362,9 +1362,10 @@ fn run_all(
     ub: Option<Option<u64>>,
 ) -> Result<Report, String> {
     // Every test run is a local debug run (8.3): a failed `assert` shows an excerpt of a text
-    // side, so a verdict reads the same whichever command ran the tests. The mode ends with the
+    // side, so a verdict reads the same whichever command ran the tests. The mode is this
+    // thread's, and the threads the run starts take it (`panic_text::Mode`); it ends with the
     // run, on every exit: the MCP server's `run_tests` runs here, and its next request (`query`)
-    // is no test run.
+    // is no test run, nor is a run on another thread while this one goes on (#4091).
     let _local_debug = yan_rt::panic_text::LocalDebugRun::start();
     let mut seed_bytes = SEED_BYTES;
     let mut targets = Vec::new();

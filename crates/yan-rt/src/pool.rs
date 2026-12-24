@@ -323,12 +323,14 @@ fn run(frame: *mut u64, n: usize, width: usize) -> i64 {
         failed: Mutex::default(),
         out: Mutex::new(vec![Vec::new(); n]),
     };
+    // An arm runs in its program's local debug mode (8.3, R1492).
+    let debug_mode = crate::panic_text::Mode::here();
     let abandoned: Vec<_> = std::thread::scope(|scope| {
         let workers: Vec<_> = (0..width.min(n))
             .map(|_| {
                 std::thread::Builder::new()
                     .stack_size(STACK)
-                    .spawn_scoped(scope, || work(&r))
+                    .spawn_scoped(scope, || debug_mode.enter(|| work(&r)))
                     .expect("a worker starts")
             })
             .collect();
@@ -421,6 +423,29 @@ mod tests {
             yan_rt_list_free(outer);
         }
         assert!(kept.load(SeqCst));
+    }
+
+    #[test]
+    fn an_arm_runs_in_its_program_s_local_debug_mode() {
+        // A worker takes the mode of the thread that runs the region (8.3, R1492, #4091).
+        extern "C-unwind" fn first(frame: *mut u64) -> i64 {
+            // SAFETY: the test's frame holds a word for each arm after the two code addresses.
+            unsafe { *frame.add(2) = u64::from(crate::panic_text::local_debug()) };
+            0
+        }
+        extern "C-unwind" fn second(frame: *mut u64) -> i64 {
+            // SAFETY: as in first.
+            unsafe { *frame.add(3) = u64::from(crate::panic_text::local_debug()) };
+            0
+        }
+        let mut frame = [first as *const () as u64, second as *const () as u64, 9, 9];
+        {
+            let _run = crate::panic_text::LocalDebugRun::start();
+            assert_eq!(run(frame.as_mut_ptr(), 2, 2), 0);
+        }
+        assert_eq!(frame[2..], [1, 1], "arms of a local debug run");
+        assert_eq!(run(frame.as_mut_ptr(), 2, 2), 0);
+        assert_eq!(frame[2..], [0, 0], "arms of another run");
     }
 
     #[test]

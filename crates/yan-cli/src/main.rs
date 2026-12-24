@@ -2509,11 +2509,14 @@ const LEAK_CODE: &str = "W862";
 
 /// Run `p` on the abstract-byte machine, on a thread with room for deep recursion.
 fn machine(p: &yan_mir::Program, ub: Option<UbRun>) -> ExitCode {
+    // The thread runs in the command's local debug mode (8.3, R1492).
+    let debug_mode = yan_rt::panic_text::Mode::here();
     let result = std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(256 << 20)
             .spawn_scoped(s, || {
-                yan_machine::run_seeded(p, ub.is_some(), ub.map_or(0, |u| u.seed))
+                debug_mode
+                    .enter(|| yan_machine::run_seeded(p, ub.is_some(), ub.map_or(0, |u| u.seed)))
             })
             .expect("a thread starts")
             .join()
