@@ -4114,6 +4114,21 @@ topic = "`==`, `!=`, `in` and `not in` on a value of a type parameter, or of a l
 sections = "10.3"
 
 [[entry]]
+rows = "R1508"
+topic = "an inout borrow, an `&` argument or the receiver of a `var self` method, of a place whose type's alignment exceeds the least `packed(n)` on its path from the root local, at any depth (`&x.h.f`, `&xs[i].f`, `x.h.m()`), is E917 naming the packed record and the field path (RFC 0209 D1, #2160)"
+sections = "5.2"
+
+[[entry]]
+rows = "R1509"
+topic = "a `let` argument, a `self` receiver that is not `var`, a pattern binder and a `let` binding of a place a packed record under-aligns read a value, not a borrow: no E917, and a backend whose layout under-aligns the place gives the reader an aligned copy (RFC 0209 D2, #2160)"
+sections = "5.2"
+
+[[entry]]
+rows = "R1510"
+topic = "a field of a fixed layout whose type mentions a type parameter is judged for E916 with each type parameter standing for a portable type; an instance has the greatest class of its instantiated fields, so `core.mem` folds `Pair[uint32]` and `Pair[str]` has default layout (E914, E916 as a fixed field) (RFC 0209 D3, #2160)"
+sections = "5.2"
+
+[[entry]]
 rows = "R1511"
 topic = "`==`, `!=`, `in` and `not in` on an instance of a generic record or sum that derives `Eq`, alone or inside the containers of R1507, compare its fields at its type arguments (R1183, per instance): a type parameter a field's type holds, alone, in those containers or in another such instance, needs a bound reaching `Eq`, E221 at the comparison otherwise; a parameter no field holds needs none; types without a derived `Eq` are unchanged (RFC 0208 D3, #4249)"
 sections = "10.3"

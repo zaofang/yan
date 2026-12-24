@@ -220,3 +220,4 @@ conformance case in the same PR set.
 | [0206](0206-literal-sized-arrays-keep-their-sizes.md) | A literal-sized array keeps its sizes in Yan Core | accepted | R1501 to R1504 (D1 to D4) |
 | [0207](0207-a-callable-parameters-failure-is-its-type.md) | A callable parameter's failure is its type's | accepted | R1505 (D1), R1506 (D2) |
 | [0208](0208-comparing-a-type-parameter-needs-eq.md) | Comparing a type parameter needs `Eq` | accepted | R1507 (D1), R1511 (D3); D2 deferred |
+| [0209](0209-packed-places-and-generic-fixed-layouts.md) | Packed places at every depth, and generic fixed layouts | accepted | R1508 (D1), R1509 (D2), R1510 (D3) |
