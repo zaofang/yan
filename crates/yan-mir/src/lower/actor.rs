@@ -230,13 +230,18 @@ impl<'a, 'm> Fn<'a, 'm> {
     }
 
     /// A new actor with state `v` of shape `s`: `how` is the restart type, thunk and start
-    /// closure.
+    /// closure. yan-rt drops the state through its drop thunk when the actor stops (#4219).
     fn spawn(&mut self, s: &Shape, v: Vec<Operand>, cap: Operand, how: Vec<Operand>) -> Operand {
         let w = v.len();
         let buf = self.rt(RtFn::Alloc, Ty::Ptr, vec![Operand::Int(w.max(1) as i128)]);
         self.write(&At::Mem(buf.clone(), 0), v);
         let mut args = vec![buf.clone(), Operand::Int(s.width() as i128), cap];
         args.extend(how);
+        args.push(if Self::has_heap(s) {
+            Operand::CFunc(self.thunk_id(Thunk::Drop, s))
+        } else {
+            Operand::Int(0)
+        });
         let a = self.rt(RtFn::ActorSpawn, Ty::Ptr, args);
         self.free(RtFn::EnvFree, buf);
         a

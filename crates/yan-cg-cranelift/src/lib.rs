@@ -3062,7 +3062,7 @@ fn rt_fn(
         RtFn::ActorSpawn => (
             "yan_rt_actor_spawn",
             actor::yan_rt_actor_spawn as *const u8,
-            &[I64, I64, I64, I64, I64, I64, I64, I64],
+            &[I64, I64, I64, I64, I64, I64, I64, I64, I64],
             Some(I64),
         ),
         RtFn::ActorTake => (

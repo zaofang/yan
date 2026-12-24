@@ -411,7 +411,7 @@ rt_fns! {
     ParEnd = "par_end" / 1 -> 0,
     PoolBegin = "pool_begin" / 1 -> 1,
     PoolRun = "pool_run" / 2 -> 1,
-    ActorSpawn = "actor_spawn" / 8 -> 1,
+    ActorSpawn = "actor_spawn" / 9 -> 1,
     ActorTake = "actor_take" / 3 -> 1,
     ActorPut = "actor_put" / 2 -> 0,
     ActorLend = "actor_lend" / 2 -> 1,

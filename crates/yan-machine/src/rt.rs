@@ -302,6 +302,17 @@ impl Machine<'_> {
                             self.free_block(args)?;
                         }
                     }
+                    // A stopped actor's state (#4219): its slots in a block the thunk drops.
+                    Disposal::State(drop, state) => {
+                        let id = yan_mir::FuncId::try_from(i128::from(drop) - crate::FUNC_TAG)
+                            .map_err(|_| {
+                                Stop::Fault(format!("drop thunk {drop:#x} is not a function"))
+                            })?;
+                        let block = self.mem.alloc(8 * state.len().max(1));
+                        self.write_words(block, &state)?;
+                        self.call(id, vec![Val::I(0), Val::I(0), Val::I(i128::from(block))])?;
+                        self.free_block(block)?;
+                    }
                 }
             }
         }
@@ -2261,6 +2272,7 @@ impl Machine<'_> {
                     a[3].addr(),
                     a[4].addr(),
                     start,
+                    a[8].addr(),
                 )
                 .map_err(Stop::panic)?;
                 self.race.borrow_mut().actor_spawn(id as u64);
