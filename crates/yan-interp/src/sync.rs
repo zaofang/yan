@@ -331,11 +331,15 @@ pub(crate) struct Actor {
     mail: VecDeque<(Rc<Clo>, Value)>,
     /// A queued message is running, so the actor takes no other from its mailbox.
     running: bool,
-    /// The task path of the handler holding the state, while one does.
-    holder: Option<Vec<usize>>,
+    /// Each handler's take of the state not yet put back (R435): its task path and the start it
+    /// took the state from, innermost last. Only a take from the running start of an actor that
+    /// has not stopped holds the live state ([`Actor::holder`]); the others hold a state the
+    /// actor dropped when it stopped, which is dropped when they put it back (#4230).
+    holds: Vec<(Vec<usize>, i128)>,
     /// Why a failed handler or its supervisor stopped it, until it restarts (R977).
     pub(crate) stopped: Option<Value>,
-    /// Starts so far, so a `@reentrant` handler that lent the state cannot retake a restart's.
+    /// Starts so far, so neither a handler that took the state nor a `@reentrant` one that lent
+    /// it can put back or retake across a restart.
     starts: i128,
     /// Why the last start stopped, for a `@reentrant` handler that lent it the state.
     ended: Option<Value>,
@@ -352,8 +356,22 @@ impl Actor {
     pub(crate) fn stop(&mut self, reason: Value) {
         self.stopped = Some(reason);
         self.state = None;
-        self.holder = None;
         self.mail.clear();
+    }
+
+    /// A take from start `start` holds the live state: the actor still runs that start.
+    fn live(&self, start: i128) -> bool {
+        start == self.starts && self.stopped.is_none()
+    }
+
+    /// The task path of the handler holding the live state, while one does.
+    fn holder(&self) -> Option<&Vec<usize>> {
+        self.holds.iter().find(|h| self.live(h.1)).map(|h| &h.0)
+    }
+
+    /// Task `me`'s innermost take of the state, by its index in `holds`.
+    fn take_of(&self, me: &[usize]) -> Option<usize> {
+        self.holds.iter().rposition(|h| h.0 == me)
     }
 
     pub(crate) fn child(&self) -> &Child {
@@ -394,7 +412,7 @@ pub(crate) fn spawn(
         },
         mail: VecDeque::new(),
         running: false,
-        holder: None,
+        holds: Vec::new(),
         stopped: None,
         starts: 0,
         ended: None,
@@ -521,7 +539,8 @@ fn take_state(vm: &mut Vm, id: usize, me: Vec<usize>) -> R<Option<Result<Value, 
         return Ok(Some(Err(e)));
     }
     if let Some(s) = vm.it.actors[id].state.take() {
-        vm.it.actors[id].holder = Some(me.clone());
+        let a = &mut vm.it.actors[id];
+        a.holds.push((me.clone(), a.starts));
         unwait(&mut vm.it, &me);
         return Ok(Some(Ok(s)));
     }
@@ -548,12 +567,20 @@ fn unwait(it: &mut Interp, me: &[usize]) {
     it.wait_since.retain(|(p, _)| p != me);
 }
 
-/// The state goes back to actor `id` after a handler ran.
-fn give_back(it: &mut Interp, id: usize, state: Value) {
+/// Task `me`'s innermost take of actor `id`'s state ends with `state` after a handler ran: the
+/// live state goes back to the actor, a stale one is dropped, never replacing a restart's
+/// (#4230). The start the take was from.
+fn give_back(it: &mut Interp, id: usize, me: &[usize], state: Value) -> i128 {
     let a = &mut it.actors[id];
-    a.state = Some(state);
-    a.holder = None;
+    let k = a
+        .take_of(me)
+        .expect("a handler puts back only a state it took");
+    let (_, since) = a.holds.remove(k);
+    if a.live(since) {
+        a.state = Some(state);
+    }
     it.progress += 1;
+    since
 }
 
 /// The youngest caller of a wait cycle that `me` closes by waiting on actor `id`, if it closes
@@ -563,7 +590,7 @@ fn cycle(it: &Interp, me: &[usize], id: usize) -> Option<Vec<usize>> {
     let mut callers = vec![me.to_vec()];
     let mut at = id;
     for _ in 0..=it.actors.len() {
-        let h = it.actors[at].holder.as_ref()?;
+        let h = it.actors[at].holder()?;
         if callers.iter().any(|c| c.starts_with(h)) {
             return callers.into_iter().max();
         }
@@ -652,10 +679,9 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         Bind::Vm(|vm, _, a| {
             let id = chan(&a[0]);
             let me = vm.task_path.clone();
-            give_back(&mut vm.it, id, std::mem::take(&mut a[1]));
-            let a = &mut vm.it.actors[id];
-            a.lent.push((me, false));
-            Ok(Value::Int(a.starts))
+            let since = give_back(&mut vm.it, id, &me, std::mem::take(&mut a[1]));
+            vm.it.actors[id].lent.push((me, false));
+            Ok(Value::Int(since))
         }),
     ),
     (
@@ -761,7 +787,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         Bind::Vm(|vm, _, a| {
             let me = vm.task_path.clone();
             crate::cluster::leave(&mut vm.it, &me);
-            give_back(&mut vm.it, chan(&a[0]), std::mem::take(&mut a[1]));
+            give_back(&mut vm.it, chan(&a[0]), &me, std::mem::take(&mut a[1]));
             Ok(Value::Unit)
         }),
     ),
@@ -777,8 +803,14 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
                 _ => None,
             };
             let act = &mut vm.it.actors[id];
-            if act.holder.as_ref() == Some(&me) {
-                give_back(&mut vm.it, id, std::mem::take(&mut a[1]));
+            if let Some(k) = act.take_of(&me) {
+                // A handler that took the state from a start that stopped meanwhile stops
+                // nothing: its state is dropped (#4230).
+                let live = act.live(act.holds[k].1);
+                give_back(&mut vm.it, id, &me, std::mem::take(&mut a[1]));
+                if !live {
+                    return Ok(outcome);
+                }
             } else {
                 // A `@reentrant` handler failed while it lent the state, which stays with the
                 // actor, or its retake failed and it holds nothing to settle.
