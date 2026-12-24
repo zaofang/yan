@@ -246,6 +246,15 @@ impl Lower<'_, '_, '_> {
             if let Some(e) = view_or_in_elem(&ct) {
                 self.expect(&xt, &e, a.span);
             }
+            // Membership compares by `Eq` as `==` does (10.3, RFC 0208 D1).
+            if let Some(p) = self.g.eq_unbounded_param(&xt, &self.sig.tparams) {
+                self.err(
+                    "E221",
+                    at,
+                    yan_diag::message("E221", &[("t", &p), ("b", "Eq")]),
+                );
+                return Ok((Rhs::Atom(Atom::Lit(Literal::Bool(false), at)), Ty::Bool));
+            }
             let (path, targs) = match &ct {
                 Ty::List(e) => ("std.list.contains".to_owned(), vec![e.targ()]),
                 Ty::View(e) => ("std.slices.contains".to_owned(), vec![e.targ()]),
@@ -390,6 +399,19 @@ impl Lower<'_, '_, '_> {
             {
                 d.notes.push(yan_diag::message("E221.note_total_cmp", &[]));
             }
+            return Ok((Rhs::Atom(Atom::Lit(Literal::Bool(false), at)), Ty::Bool));
+        }
+        // `==` and `!=` resolve to `Eq` (10.3): a type parameter they compare needs a bound
+        // that reaches `Eq`, directly or through supertraits (R1212), as `<` needs `Ord`
+        // (RFC 0208 D1).
+        if matches!(name, "eq" | "ne")
+            && let Some(p) = self.g.eq_unbounded_param(&tx, &self.sig.tparams)
+        {
+            self.err(
+                "E221",
+                at,
+                yan_diag::message("E221", &[("t", &p), ("b", "Eq")]),
+            );
             return Ok((Rhs::Atom(Atom::Lit(Literal::Bool(false), at)), Ty::Bool));
         }
         let args = vec![let_arg(x), let_arg(y_)];
