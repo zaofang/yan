@@ -122,6 +122,42 @@ enum Jit {
     Eager,
 }
 
+/// A level of 8.5, the value of `--level` (18.1): `check` builds `checked-all`, `release`
+/// builds `unchecked-proven`, and `prove` adds the static goals of R1277. Any other value is a
+/// usage error that names these three (#4215).
+#[derive(Clone, Copy, PartialEq, ValueEnum)]
+enum Level {
+    Check,
+    Release,
+    Prove,
+}
+
+impl Level {
+    /// The level a conformance case's `flags:` header gives (`--level L` or `--level=L`), or
+    /// `check` when it gives none.
+    fn of_flags(flags: &str) -> Result<Level, String> {
+        let mut words = flags.split_whitespace();
+        while let Some(w) = words.next() {
+            let value = if w == "--level" {
+                Some(words.next().unwrap_or(""))
+            } else {
+                w.strip_prefix("--level=")
+            };
+            if let Some(v) = value {
+                return Level::from_str(v, false)
+                    .map_err(|_| format!("flags `{flags}` name `{v}`, not a level of 8.5"));
+            }
+        }
+        Ok(Level::Check)
+    }
+
+    /// The database that checks and builds at this level; `release` is `yan build --release`
+    /// (18.1), the same as `--level release`.
+    fn database(self, strict: bool, release: bool) -> Database {
+        Database::new(strict, release || self == Level::Release).prove(self == Level::Prove)
+    }
+}
+
 #[derive(Subcommand)]
 enum OpCommand {
     /// List the logged operations, oldest first.
@@ -275,8 +311,8 @@ enum Command {
         #[arg(long)]
         strict: bool,
         /// Check level (8.5); `release` enables the release-only rules.
-        #[arg(long)]
-        level: Option<String>,
+        #[arg(long, value_enum, default_value_t = Level::Check)]
+        level: Level,
         /// Fail with E020 unless `yan.lock` pins every requirement of the manifest (R896).
         #[arg(long)]
         locked: bool,
@@ -628,8 +664,9 @@ enum Command {
     Build {
         #[arg(long)]
         strict: bool,
-        #[arg(long)]
-        level: Option<String>,
+        /// Check level and build mode (8.5).
+        #[arg(long, value_enum, default_value_t = Level::Check)]
+        level: Level,
         /// Release build (18.1); same as `--level release`.
         #[arg(long)]
         release: bool,
@@ -648,8 +685,9 @@ enum Command {
     Run {
         #[arg(long)]
         strict: bool,
-        #[arg(long)]
-        level: Option<String>,
+        /// Check level and build mode (8.5).
+        #[arg(long, value_enum, default_value_t = Level::Check)]
+        level: Level,
         /// Print `live: N` to stderr at exit: runtime blocks (Str, List, closure captures) of native code not freed.
         #[arg(long)]
         report_live: bool,
@@ -785,8 +823,7 @@ fn run(cli: Cli) -> ExitCode {
             (locked, offline),
             format,
             max_errors,
-            Database::new(strict, level.as_deref() == Some("release"))
-                .prove(level.as_deref() == Some("prove")),
+            level.database(strict, false),
         ),
         Command::New {
             name,
@@ -889,8 +926,7 @@ fn run(cli: Cli) -> ExitCode {
             record,
             args,
         } => {
-            let db = Database::new(strict, level.as_deref() == Some("release"))
-                .prove(level.as_deref() == Some("prove"));
+            let db = level.database(strict, false);
             // `yan run` at level `check` is a local debug run (8.3, R1492); a tool `yan x` runs
             // is not, so `run_program` leaves the mode to its command.
             yan_rt::panic_text::set_local_debug(
@@ -947,8 +983,7 @@ fn run(cli: Cli) -> ExitCode {
             &output,
             verify,
             emit,
-            Database::new(strict, release || level.as_deref() == Some("release"))
-                .prove(level.as_deref() == Some("prove")),
+            level.database(strict, release),
         ),
         Command::Test {
             format,
@@ -1659,11 +1694,11 @@ fn explain(code: &str) -> ExitCode {
     }
     let mut any = false;
     for (_, path, flags, text) in cases::CASES.iter().filter(|c| c.0 == code) {
-        let mut db = Database::new(
-            flags.contains("--strict"),
-            flags.contains("--level release"),
-        )
-        .prove(flags.contains("--level prove"));
+        let level = match Level::of_flags(flags) {
+            Ok(level) => level,
+            Err(msg) => return tool_failure(&format!("{path}: {msg}")),
+        };
+        let mut db = level.database(flags.contains("--strict"), false);
         let f = db.file(Path::new(path), text);
         let Ok(diags) = yan_ide::diagnostics(&db, f) else {
             continue;
@@ -2636,6 +2671,17 @@ fn tool_failure(msg: &str) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn case_flags_name_a_level_of_8_5_or_none() {
+        let level = |f: &str| Level::of_flags(f).ok();
+        assert!(level("") == Some(Level::Check));
+        assert!(level("--strict") == Some(Level::Check));
+        assert!(level("--level release") == Some(Level::Release));
+        assert!(level("--strict --level=prove") == Some(Level::Prove));
+        assert!(level("--level relase").is_none());
+        assert!(level("--level").is_none());
+    }
 
     #[test]
     fn locked_check_distinguishes_absent_invalid_and_unreadable_manifests() {
