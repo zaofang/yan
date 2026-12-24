@@ -4127,3 +4127,8 @@ sections = "5.2"
 rows = "R1510"
 topic = "a field of a fixed layout whose type mentions a type parameter is judged for E916 with each type parameter standing for a portable type; an instance has the greatest class of its instantiated fields, so `core.mem` folds `Pair[uint32]` and `Pair[str]` has default layout (E914, E916 as a fixed field) (RFC 0209 D3, #2160)"
 sections = "5.2"
+
+[[entry]]
+rows = "R1511"
+topic = "`==`, `!=`, `in` and `not in` on an instance of a generic record or sum that derives `Eq`, alone or inside the containers of R1507, compare its fields at its type arguments (R1183, per instance): a type parameter a field's type holds, alone, in those containers or in another such instance, needs a bound reaching `Eq`, E221 at the comparison otherwise; a parameter no field holds needs none; types without a derived `Eq` are unchanged (RFC 0208 D3, #4249)"
+sections = "10.3"

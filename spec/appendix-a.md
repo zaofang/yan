@@ -832,6 +832,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1508 | an inout borrow, an `&` argument or the receiver of a `var self` method, of a place whose type's alignment exceeds the least `packed(n)` on its path from the root local, at any depth (`&x.h.f`, `&xs[i].f`, `x.h.m()`), is E917 naming the packed record and the field path (RFC 0209 D1, #2160) | 5.2 |
 | R1509 | a `let` argument, a `self` receiver that is not `var`, a pattern binder and a `let` binding of a place a packed record under-aligns read a value, not a borrow: no E917, and a backend whose layout under-aligns the place gives the reader an aligned copy (RFC 0209 D2, #2160) | 5.2 |
 | R1510 | a field of a fixed layout whose type mentions a type parameter is judged for E916 with each type parameter standing for a portable type; an instance has the greatest class of its instantiated fields, so `core.mem` folds `Pair[uint32]` and `Pair[str]` has default layout (E914, E916 as a fixed field) (RFC 0209 D3, #2160) | 5.2 |
+| R1511 | `==`, `!=`, `in` and `not in` on an instance of a generic record or sum that derives `Eq`, alone or inside the containers of R1507, compare its fields at its type arguments (R1183, per instance): a type parameter a field's type holds, alone, in those containers or in another such instance, needs a bound reaching `Eq`, E221 at the comparison otherwise; a parameter no field holds needs none; types without a derived `Eq` are unchanged (RFC 0208 D3, #4249) | 10.3 |
 
 <!-- /rows -->
 
