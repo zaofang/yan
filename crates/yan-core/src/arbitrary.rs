@@ -331,6 +331,19 @@ impl Emit<'_> {
             b.line(format!("ret {r}"));
             return self.func(name, "let depth: i64", &tt, b);
         }
+        // A literal-sized `Array` is its row-major list of exactly the product of its sizes
+        // (11.2, RFC 0206 D3): shrinking lowers the elements, never the length.
+        if let Some((dims, e)) = crate::array::literal(n) {
+            let (f, et) = (self.value_fn(e), ty(e));
+            let xs = b.tmp();
+            b.line(format!("var {xs}: List[{et}] = std.list.new[{et}]()"));
+            exactly(&mut b, dims.iter().product(), |b, d| {
+                let x = b.let_(&et, format!("{f}(let {d})"));
+                b.line(format!("std.list.append[{et}](inout {xs}, sink {x})"));
+            });
+            b.line(format!("ret {xs}"));
+            return self.func(name, "let depth: i64", &tt, b);
+        }
         match (path.as_str(), arg(0), arg(1)) {
             ("Unit", ..) => b.line("ret ()"),
             ("bool", ..) => {
@@ -657,6 +670,23 @@ impl Emit<'_> {
 /// `depth + 1`.
 fn deeper(b: &mut Body) -> String {
     b.let_("i64", "add_checked_i64(let depth, let 1)")
+}
+
+/// Exactly `count` elements, each drawn by `one` at the depth it is given, after its step.
+fn exactly(b: &mut Body, count: u64, one: impl FnOnce(&mut Body, &str)) {
+    let d1 = deeper(b);
+    let n = b.tmp();
+    b.line(format!("var {n}: i64 = 0"));
+    let l = b.tmp();
+    b.line(format!("loop '{l} {{"));
+    let full = b.let_("bool", format!("ge_i64(let {n}, let {count})"));
+    b.line(format!("if {full} {{"));
+    b.line(format!("break '{l}"));
+    b.line("}");
+    b.step();
+    one(b, &d1);
+    b.line(format!("{n} = add_checked_i64(let {n}, let 1)"));
+    b.line("}");
 }
 
 /// Elements while a continue choice is nonzero, at most [`MAX_LEN`]: zeroing one ends the

@@ -90,6 +90,24 @@ pub fn parse_const(src: &str) -> Result<ConstVal, String> {
     Ok(v)
 }
 
+/// Parse `src` as one type (3.5 `Type`), the text [`crate::type_text`] prints, so a pass that
+/// holds a type as its text can read it back.
+pub fn parse_type(src: &str) -> Result<Type, String> {
+    let lexed = lex(src).map_err(|e| e.message)?;
+    let mut p = Parser {
+        src,
+        square_end: square_ends(&lexed.tokens),
+        toks: lexed.tokens,
+        pos: 0,
+        nesting: 0,
+    };
+    let t = p.fail_ty().map_err(|e| e.message)?;
+    if !p.at_eof() {
+        return Err(describe(p.peek()));
+    }
+    Ok(t)
+}
+
 // Match square brackets once so checking a call never parses its types speculatively.
 fn square_ends(tokens: &[Token]) -> Vec<Option<usize>> {
     let mut ends = vec![None; tokens.len()];

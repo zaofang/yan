@@ -1,0 +1,24 @@
+-- spec: 3.5, 11.2
+-- rows: R1502
+-- note: the storage rule never lets one array stand for another: an `Array[3, i64]` where `Array[4, i64]` is declared is E201, at a binding and at an argument (RFC 0206 D2, #3593)
+-- expect: E201 at 21:28
+-- expect: E201 at 22:28
+
+module conf.array_sizes
+
+fn make() -> Array[3, i64] {
+    var xs: List[i64] = std.list.new[i64]()
+    std.list.append[i64](inout xs, sink 1)
+    ret xs
+}
+
+fn first(let xs: Array[4, i64]) -> i64 {
+    ret 0
+}
+
+fn f() -> i64 {
+    let a: Array[3, i64] = make()
+    let b: Array[4, i64] = copy a
+    let r: i64 = first(let a)
+    ret r
+}

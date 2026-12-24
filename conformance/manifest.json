@@ -13205,6 +13205,42 @@
    "exit": 0
   },
   {
+   "path": "yag/run/dist/cluster_group_array_or_list.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "9.6.1",
+    "11.2"
+   ],
+   "rows": [
+    "R1450",
+    "R1501"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "0\n",
+   "exit": 101,
+   "panic": "contract: group `w` holds `Array[3, i64]`, so it cannot be opened as a group of `List[i64]`"
+  },
+  {
+   "path": "yag/run/dist/cluster_group_array_sizes.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "9.6.1",
+    "11.2"
+   ],
+   "rows": [
+    "R1450",
+    "R1501"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1\n1\n",
+   "exit": 101,
+   "panic": "contract: group `w` holds `Remote[Actor[Cell[Array[3, i64]]]]`, so it cannot be opened as a group of `Remote[Actor[Cell[Array[4, i64]]]]`"
+  },
+  {
    "path": "yag/run/dist/cluster_group_element_type.yag",
    "kind": "run",
    "milestone": "M1",
@@ -19908,6 +19944,23 @@
    "flags": [],
    "expect": [],
    "stdout": "255 0 4294967295 18446744073709551615 340282366920938463463374607431768211455\n18446744073709551614 127\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/types/array_storage.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "11.2",
+    "3.5"
+   ],
+   "rows": [
+    "R1502",
+    "R1503"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "6 [1, 2, 3, 4, 5, 6]\nTrue\n12 [2, 4, 6]\n[11, 1, 7]\n3 Box(a=[1, 2, 3, 4], tag='t') [5, 6, 7, 8]\n[2, 4, 6] [1, 2, 3, 4, 5, 6]\n[[2, 4, 6], [11, 1, 7]] 2\n",
    "exit": 0
   },
   {
@@ -27474,6 +27527,24 @@
    "exit": 0
   },
   {
+   "path": "yn/run/meta/info_array_axes.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.4",
+    "17.3",
+    "11.2"
+   ],
+   "rows": [
+    "R939",
+    "R1501"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "array 2 3 / builtin List\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/meta/info_field_doc.yn",
    "kind": "run",
    "milestone": "M3",
@@ -28746,6 +28817,22 @@
    "exit": 0
   },
   {
+   "path": "yn/run/traits/impl_array_sizes.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "11.2"
+   ],
+   "rows": [
+    "R1501"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "three four list\nthree four list\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/traits/method_attributes.yn",
    "kind": "run",
    "milestone": "M3",
@@ -28790,6 +28877,20 @@
    "expect": [],
    "stdout": "28 50\n",
    "exit": 0
+  },
+  {
+   "path": "yir/pass/array_storage.yir",
+   "kind": "pass",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "11.2"
+   ],
+   "rows": [
+    "R1502"
+   ],
+   "flags": [],
+   "expect": []
   },
   {
    "path": "yir/pass/bound_with_arguments.yir",
@@ -29348,6 +29449,31 @@
      "code": "E200",
      "line": 7,
      "col": 18
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e201_array_sizes.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "11.2"
+   ],
+   "rows": [
+    "R1502"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 21,
+     "col": 28
+    },
+    {
+     "code": "E201",
+     "line": 22,
+     "col": 28
     }
    ]
   },
@@ -37149,6 +37275,27 @@
    }
   },
   {
+   "path": "view/array_literals_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1504"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1504"
+    ],
+    "as": "yag",
+    "note": "literal-sized arrays print back as written through Yan Core: their types, grid literals in a binding, a return, an argument, a field and a list of arrays, a reassignment, and tuple indices, where Yan Core holds one flat list indexed at its row-major offset (RFC 0206 D4, #3593)"
+   }
+  },
+  {
    "path": "view/byte_literal_yag_to_yag",
    "kind": "view",
    "milestone": "M1",
@@ -40241,6 +40388,33 @@
    }
   },
   {
+   "path": "cli/hash-literal-array-sizes",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "3.6"
+   ],
+   "rows": [
+    "R348",
+    "R1501"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.6",
+    "rows": [
+     "R348",
+     "R1501"
+    ],
+    "note": "an item's identity hash names the sizes of a literal-sized array it mentions: functions over `Array[3, int]`, `Array[4, int]`, `list[int]` and `Array[2, 3, int]` hash as their sizes say, where Yan Core once spelled each array as its storage list (RFC 0206 D1, #3593)",
+    "command": [
+     "hash",
+     "m.yag"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
    "path": "cli/hash-remote-call-stable",
    "kind": "cli",
    "milestone": "M1",
@@ -43312,6 +43486,33 @@
     "exit": 0,
     "files": [
      ".yan/coverage/lcov.info"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/test-draws-literal-array-size",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R301",
+    "R1503"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R301",
+     "R1503"
+    ],
+    "note": "a property test draws a literal-sized array with exactly as many elements as the product of its sizes, so indexing its last element never leaves it; it was drawn as a list of any length, and the empty one failed the test with a bounds panic (RFC 0206 D3, #3593)",
+    "command": [
+     "test",
+     "--no-cache"
     ],
     "milestone": "M1"
    }

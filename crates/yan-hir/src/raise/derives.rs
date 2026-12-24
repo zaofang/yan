@@ -154,8 +154,9 @@ fn field_types<'a>(t: &'a y::Type, types: &HashMap<String, Vec<&y::Type>>, out: 
         return;
     }
     match t {
-        y::Type::Named(y::Named { path, args }) => {
+        y::Type::Named(n @ y::Named { path, args }) => {
             if matches!(path.as_slice(), [p] if matches!(p.as_str(), "List" | "Set" | "Option" | "Map"))
+                || yan_core::array::literal(n).is_some()
             {
                 for a in args {
                     if let y::TArg::Type(t) = a {

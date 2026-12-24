@@ -217,3 +217,4 @@ conformance case in the same PR set.
 | [0203](0203-proof-certificates.md) | Proof certificates for check removal | accepted | none yet (slices #4138 to #4143) |
 | [0204](0204-skill-budget-per-part.md) | A budget for each part of the yan skill | accepted | R1499 (D1, amends R289) |
 | [0205](0205-std-origin-of-std-declared-records.md) | Whose record a std name is in Yan Core | accepted | R1500 (D1, amends R1498) |
+| [0206](0206-literal-sized-arrays-keep-their-sizes.md) | A literal-sized array keeps its sizes in Yan Core | accepted | R1501 to R1504 (D1 to D4) |

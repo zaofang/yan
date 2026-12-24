@@ -270,8 +270,12 @@ impl Ty {
                 args: ts.iter().map(Ty::targ).collect(),
             }),
             Ty::Foreign(n, ts) => named(n, ts.iter().map(Ty::core).collect()),
-            // Literal positional axes are stored flat, row-major, as one list (11.2).
-            Ty::Array(_, t) if self.dims().is_some() => named("List", vec![t.core()]),
+            // Literal sizes stay in the type, in decimal; the storage is the row-major list,
+            // which `yan_core::array` decides for every pass (11.2, RFC 0206 D1).
+            Ty::Array(_, t) if let Some(dims) = self.dims() => yan_core::array::spell(
+                &dims.iter().map(|&d| d as u64).collect::<Vec<_>>(),
+                t.core(),
+            ),
             Ty::Array(axes, t) => y::Type::Named(Named {
                 path: vec!["Array".into()],
                 args: axes

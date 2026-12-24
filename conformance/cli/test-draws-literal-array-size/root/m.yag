@@ -1,0 +1,2 @@
+def test_sizes(a: Array[3, int], g: Array[2, 2, int]):
+    assert a[2] == a[2] and g[(1, 1)] == g[(1, 1)]

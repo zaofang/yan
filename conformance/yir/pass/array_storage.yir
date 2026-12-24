@@ -1,0 +1,28 @@
+-- spec: 3.5, 11.2
+-- rows: R1502
+-- note: the storage rule: a `List[i64]` binds where `Array[3, i64]` is declared and is returned as one, and an `Array[3, i64]` passes where `List[i64]` is declared, to a module function and to a std list function (RFC 0206 D2, #3593)
+
+module conf.array_storage
+
+fn make() -> Array[3, i64] {
+    var xs: List[i64] = std.list.new[i64]()
+    std.list.append[i64](inout xs, sink 1)
+    std.list.append[i64](inout xs, sink 2)
+    std.list.append[i64](inout xs, sink 3)
+    ret xs
+}
+
+fn total(let xs: List[i64]) -> i64 {
+    let n: i64 = std.list.len[i64](let xs)
+    ret n
+}
+
+fn f() -> i64 {
+    let a: Array[3, i64] = make()
+    let n: i64 = std.list.len[i64](let a)
+    let t: i64 = total(let a)
+    let l: List[i64] = copy a
+    let b: Array[3, i64] = move l
+    let r: i64 = total(let b)
+    ret r
+}
