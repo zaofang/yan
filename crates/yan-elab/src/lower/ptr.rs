@@ -85,7 +85,12 @@ impl Lower<'_, '_, '_> {
                 }
                 (a, got)
             } else if f == "map_addr" {
-                let want = Ty::Fn(crate::ty::FnKind::default(), vec![ADDR], Box::new(ADDR));
+                let want = Ty::Fn(
+                    crate::ty::FnKind::default(),
+                    vec![ADDR],
+                    Box::new(ADDR),
+                    None,
+                );
                 let (a, got) = self.atom(x, Some(&want))?;
                 self.expect(&got, &want, x.span);
                 (a, got)

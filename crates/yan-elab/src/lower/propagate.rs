@@ -7,23 +7,18 @@ impl Lower<'_, '_, '_> {
     /// The `From` function or `Error` wrapper a propagated `e` goes through to become this
     /// function's failure, with E310 and E313 reported on the way.
     pub(super) fn fail_conversion(&mut self, e: &Ty, at: Span) -> Option<Vec<String>> {
-        if self.sig.fail.is_none() {
+        let own_fail = self.fail_target().cloned();
+        if own_fail.is_none() {
             self.raise(e, at);
         }
         // `?` injects any failure into `Error` with no `From` (R432).
         let into_error = !self.g.is_std(e, "Error")
-            && self
-                .sig
-                .fail
-                .as_ref()
-                .is_some_and(|f| self.g.is_std(f, "Error"))
+            && own_fail.as_ref().is_some_and(|f| self.g.is_std(f, "Error"))
             && self.g.std_records.contains(self.g.std_name("Error"));
-        let from = self
-            .sig
-            .fail
+        let from = own_fail
             .as_ref()
             .and_then(|own| self.g.froms.get(&Globals::from_key(e, own)));
-        let injects = matches!(&self.sig.fail, Some(Ty::Union(ms)) if ms.contains(e));
+        let injects = matches!(&own_fail, Some(Ty::Union(ms)) if ms.contains(e));
         if from.is_some() && injects {
             self.err(
                 "E313",
@@ -32,7 +27,7 @@ impl Lower<'_, '_, '_> {
             );
         }
         if from.is_some()
-            && let Some(own) = &self.sig.fail
+            && let Some(own) = &own_fail
             && let Some(name) = self.g.deprecated_from(e, own)
         {
             let item = self.item.clone();
@@ -47,6 +42,12 @@ impl Lower<'_, '_, '_> {
             Some(f) => Some(vec![f.clone()]),
             None => into_error.then(|| vec!["std".into(), "error".into(), "wrap".into()]),
         }
+    }
+
+    /// The failure a `?` here passes up into: the `fail` of the callable type the lambda being
+    /// lowered is bound at (R1339), else this function's.
+    pub(super) fn fail_target(&self) -> Option<&Ty> {
+        self.lambda_fail.as_ref().or(self.sig.fail.as_ref())
     }
 
     /// A capability operation in a function that declares `ReplayDiverged`, as its failure type
@@ -65,7 +66,7 @@ impl Lower<'_, '_, '_> {
     /// operation declaring `Cancelled | Timeout` would otherwise pass a function declaring
     /// `Cancelled` and fail `Timeout` at run time (R1111).
     pub(super) fn std_failure_injects(&mut self, e: &Ty, at: Span) {
-        let Some(own) = self.sig.fail.clone() else {
+        let Some(own) = self.fail_target().cloned() else {
             return;
         };
         let member = |m: &Ty| match &own {
@@ -92,7 +93,7 @@ impl Lower<'_, '_, '_> {
     /// members of it. The Yan Core checker reports this for a `Propagate`; a `?` lowered to a
     /// match on a `Result` (a value, or a call that lends) is checked here.
     pub(super) fn fail_injects(&mut self, e: &Ty, at: Span) {
-        let Some(own) = self.sig.fail.clone() else {
+        let Some(own) = self.fail_target().cloned() else {
             return;
         };
         let member = |m: &Ty| match &own {
@@ -164,7 +165,7 @@ impl Lower<'_, '_, '_> {
             let err_block = l.block_with(|l| {
                 l.declare(&e, err_ty.clone());
                 let mut f = Atom::Name(e.clone(), at);
-                if let (Some(path), Some(own)) = (&via, l.sig.fail.clone()) {
+                if let (Some(path), Some(own)) = (&via, l.fail_target().cloned()) {
                     let targs = if path.len() == 3 {
                         vec![err_ty.targ()]
                     } else {

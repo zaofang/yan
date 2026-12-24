@@ -928,9 +928,9 @@ fn mentions(t: &j::Type, n: &str) -> bool {
                     .iter()
                     .any(|a| matches!(a, j::TArg::Type(t) if mentions(t, n)))
         }
-        j::Type::Callable { params, ret, .. } => {
-            params.iter().any(|p| mentions(p, n)) || mentions(ret, n)
-        }
+        j::Type::Callable {
+            params, ret, fail, ..
+        } => params.iter().chain(fail).any(|p| mentions(p, n)) || mentions(ret, n),
         j::Type::Call { .. } | j::Type::Dyn { .. } | j::Type::None => false,
     }
 }

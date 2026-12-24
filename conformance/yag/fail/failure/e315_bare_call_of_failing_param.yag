@@ -1,0 +1,10 @@
+# spec: 4.6, 14.1
+# rows: R1505
+# note: a call of a parameter at a callable type with `fail` is a fallible call, so a bare call is E315 (RFC 0207 D1)
+# expect: E315 at 10:12
+
+class Bad:
+    code: int
+
+def c(f: Callable[[int], int, fail(Bad)], x: int) -> int:
+    return f(x)

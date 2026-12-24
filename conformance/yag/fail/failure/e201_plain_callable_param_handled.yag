@@ -1,0 +1,18 @@
+# spec: 4.6, 14.1
+# rows: R1505
+# note: the callee's call of a parameter at a callable type without `fail` is not fallible, whatever closure a caller passes, so `else` on it is E201; the callee writes `fail(Bad)` on the type to handle it (RFC 0207 D1, #2119)
+# expect: E201 at 15:12
+
+class Bad:
+    code: int
+
+def check(x: int) -> int fail Bad:
+    if x < 0:
+        fail Bad(code=x)
+    return x
+
+def c(f: Callable[[int], int], x: int) -> int:
+    return f(x) else e -> e.code
+
+def g(x: int) -> int:
+    return c(lambda v: check(v)?, x) else e -> e.code

@@ -1,0 +1,55 @@
+# spec: 4.6, 14.1
+# rows: R1505, R1506
+# note: a callee handles a closure parameter's failure through `fail` on the parameter's type: `else`, a `Result` binding and `?`, given a failing lambda, a total lambda, a module function with `fail` and a union (RFC 0207)
+# stdout:
+# 4
+# -2
+# 30
+# -7
+# kept 5
+# kept bad -6
+# 9
+# -1
+# either -100
+# either 9
+
+class Bad:
+    code: int
+
+class Worse:
+    why: str
+
+def check(x: int) -> int fail Bad:
+    if x < 0:
+        fail Bad(code=x)
+    return x
+
+def handled(f: Callable[[int], int, fail(Bad)], x: int) -> int:
+    return f(x) else e -> e.code
+
+def kept(f: Callable[[int], int, fail(Bad)], x: int) -> str:
+    r: Result[int, Bad] = f(x)
+    match r:
+        case Ok(value=v):
+            return f"kept {v}"
+        case Err(error=e):
+            return f"kept bad {e.code}"
+
+def through(f: Callable[[int], int, fail(Bad)], x: int) -> int fail Bad | Worse:
+    return f(x)? + 1
+
+def either(f: Callable[[int], int, fail(Bad | Worse)], x: int) -> str:
+    v = f(x) else e -> -100
+    return f"either {v}"
+
+pub def main() uses io:
+    io.print(handled(lambda v: check(v)?, 4))
+    io.print(handled(lambda v: check(v)?, -2))
+    io.print(handled(lambda v: v * 10, 3))
+    io.print(handled(check, -7))
+    io.print(kept(lambda v: check(v)?, 5))
+    io.print(kept(check, -6))
+    io.print(through(lambda v: check(v)?, 8) else e -> -1)
+    io.print(through(lambda v: check(v)?, -8) else e -> -1)
+    io.print(either(lambda v: check(v)?, -9))
+    io.print(either(lambda v: v, 9))

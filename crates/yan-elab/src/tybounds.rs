@@ -224,9 +224,12 @@ impl Globals {
             Ty::Coll(_, ts) | Ty::Tuple(ts) | Ty::Union(ts) | Ty::Foreign(_, ts) => {
                 ts.iter().for_each(|t| self.unmet(t, scope, out))
             }
-            Ty::Fn(_, ps, r) => {
+            Ty::Fn(_, ps, r, e) => {
                 ps.iter().for_each(|t| self.unmet(t, scope, out));
                 self.unmet(r, scope, out);
+                if let Some(e) = e {
+                    self.unmet(e, scope, out);
+                }
             }
             _ => {}
         }

@@ -2829,6 +2829,45 @@
    ]
   },
   {
+   "path": "yag/fail/failure/e201_failing_value_for_plain_callable.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [
+    "R1506"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 18,
+     "col": 18
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/failure/e201_plain_callable_param_handled.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.6",
+    "14.1"
+   ],
+   "rows": [
+    "R1505"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 15,
+     "col": 12
+    }
+   ]
+  },
+  {
    "path": "yag/fail/failure/e310_closure_fail_in_non_failing_caller.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -2859,6 +2898,25 @@
      "code": "E310",
      "line": 20,
      "col": 28
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/failure/e310_lambda_raise_outside_callable_fail.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [
+    "R1506"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E310",
+     "line": 21,
+     "col": 24
     }
    ]
   },
@@ -2914,6 +2972,26 @@
     {
      "code": "E310",
      "line": 14,
+     "col": 12
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/failure/e310_propagate_failing_param_outside_fail.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.6",
+    "14.1"
+   ],
+   "rows": [
+    "R1505"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E310",
+     "line": 13,
      "col": 12
     }
    ]
@@ -2987,6 +3065,26 @@
      "code": "E315",
      "line": 16,
      "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/failure/e315_bare_call_of_failing_param.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.6",
+    "14.1"
+   ],
+   "rows": [
+    "R1505"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E315",
+     "line": 10,
+     "col": 12
     }
    ]
   },
@@ -13504,6 +13602,23 @@
    "flags": [],
    "expect": [],
    "stdout": "15 1\nTrue True True\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/failure/callable_param_fail_handled.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.6",
+    "14.1"
+   ],
+   "rows": [
+    "R1505",
+    "R1506"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "4\n-2\n30\n-7\nkept 5\nkept bad -6\n9\n-1\neither -100\neither 9\n",
    "exit": 0
   },
   {
@@ -26573,6 +26688,23 @@
    "exit": 0
   },
   {
+   "path": "yn/run/failure/callable_param_fail_handled.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "4.6",
+    "14.1"
+   ],
+   "rows": [
+    "R1505",
+    "R1506"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "4 -3 -5 70\nescaped -9\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/failure/closure_fail_handled_not_inferred.yn",
    "kind": "run",
    "milestone": "M3",
@@ -32890,6 +33022,22 @@
     "any",
     16
    ]
+  },
+  {
+   "path": "ub/callable_param_fail.yag",
+   "kind": "ub",
+   "milestone": "M1",
+   "spec": [
+    "4.6",
+    "6.7"
+   ],
+   "rows": [
+    "R1505",
+    "R1506"
+   ],
+   "flags": [],
+   "expect": [],
+   "ub": "none"
   },
   {
    "path": "ub/channel_drop_releases_queued.yn",

@@ -1,0 +1,31 @@
+# spec: 4.6, 6.7
+# rows: R1505, R1506
+# note: a parameter at a failing callable type, handled, bound as a `Result` and propagated, runs clean on the abstract-byte machine (RFC 0207)
+# ub: none
+
+class Bad:
+    code: int
+
+def check(x: int) -> int fail Bad:
+    if x < 0:
+        fail Bad(code=x)
+    return x
+
+def handled(f: Callable[[int], int, fail(Bad)], x: int) -> int:
+    return f(x) else e -> e.code
+
+def kept(f: Callable[[int], int, fail(Bad)], x: int) -> int:
+    r: Result[int, Bad] = f(x)
+    match r:
+        case Ok(value=v):
+            return v
+        case Err(error=e):
+            return e.code - 1
+
+def through(f: Callable[[int], int, fail(Bad)], x: int) -> int fail Bad:
+    return f(x)? + 1
+
+pub def main() uses io:
+    io.print(handled(lambda v: check(v)?, -2) + handled(check, 3))
+    io.print(kept(lambda v: check(v)?, -4) + kept(lambda v: v, 5))
+    io.print(through(lambda v: check(v)?, -6) else e -> e.code)

@@ -1,0 +1,18 @@
+# spec: 4.6
+# rows: R1506
+# note: a function value with `fail` where a callable type without `fail` is expected is a type mismatch; the reverse, a total lambda at a failing type, fits (RFC 0207 D2)
+# expect: E201 at 18:18
+
+class Bad:
+    code: int
+
+def plain(f: Callable[[int], int], x: int) -> int:
+    return f(x)
+
+def failing(f: Callable[[int], int, fail(Bad)], x: int) -> int:
+    return f(x) else e -> e.code
+
+def g(x: int) -> int:
+    h: Callable[[int], int, fail(Bad)] = lambda v: v + 1
+    y = failing(lambda v: v * 2, x)
+    return plain(h, y)

@@ -757,8 +757,8 @@ impl Globals {
                 fail,
                 uses,
             } => {
-                if !fail.is_empty() || !uses.is_empty() {
-                    return unsupported(yan_diag::message("E017.callable_types_fail", &[]));
+                if !uses.is_empty() {
+                    return unsupported(yan_diag::message("E017.callable_types_uses", &[]));
                 }
                 let mut ps = Vec::new();
                 for p in params {
@@ -768,7 +768,17 @@ impl Globals {
                     par: *par,
                     once: *once,
                 };
-                Ty::Fn(kind, ps, Box::new(self.ty(ret, cx, span)?))
+                // `fail(E)` on a callable type (R373): its calls fail with `E` (4.6, R1339).
+                let mut members = Vec::new();
+                for e in fail {
+                    union_add(&mut members, self.ty(e, cx, span)?);
+                }
+                let fail = match members.len() {
+                    0 => None,
+                    1 => members.pop().map(Box::new),
+                    _ => Some(Box::new(Ty::Union(members))),
+                };
+                Ty::Fn(kind, ps, Box::new(self.ty(ret, cx, span)?), fail)
             }
             j::Type::Named { path, .. } if cx.ffi && ffi::c_scalar(&path.join(".")).is_some() => {
                 ffi::c_scalar(&path[0]).expect("checked")

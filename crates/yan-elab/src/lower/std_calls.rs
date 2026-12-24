@@ -13,7 +13,7 @@ impl Lower<'_, '_, '_> {
         args: &[j::Arg],
         at: Span,
     ) -> R<(Rhs, Ty, Option<Ty>)> {
-        let Ty::Fn(par, ps, ret) = t else {
+        let Ty::Fn(par, ps, ret, typed) = t else {
             unreachable!("a callable")
         };
         if args.len() != ps.len() || args.iter().any(|a| a.name.is_some()) {
@@ -39,11 +39,13 @@ impl Lower<'_, '_, '_> {
         if !par.par {
             self.fn_calls.push((n.to_owned(), f_span));
         }
-        // A direct call of a failing closure fails with the closure's own failure (4.6, RFC 0109).
+        // A direct call of a failing closure fails with the closure's own failure (4.6, RFC 0109),
+        // and a call of a value whose type writes `fail` with that failure (R1339).
         let fail = self.failing.get_mut(n).map(|f| {
             f.passed = true;
             f.fail.clone()
         });
+        let fail = typed.map(|e| *e).or(fail);
         Ok((Rhs::Call(call(n, vec![], out, at)), *ret, fail))
     }
 
