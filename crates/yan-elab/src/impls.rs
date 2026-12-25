@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 
+use yan_core::derive::STD_UNSAFE;
 use yan_hir as j;
 
 use crate::Cx;
@@ -99,9 +100,6 @@ pub(crate) fn check(m: &mut j::Module, cx: &mut Cx) {
         }
     }
 }
-
-/// The std traits declared `unsafe trait` (10.2, R1288).
-pub(crate) const STD_UNSAFE: [&str; 3] = ["Allocator", "Send", "Sync"];
 
 /// An impl's `unsafe` matches its trait's (E920), and an `unsafe impl` is in an ffi module (E901).
 fn unsafe_marker(is_unsafe: bool, unsafe_trait: bool, tr: &str, at: yan_diag::Span, cx: &mut Cx) {
