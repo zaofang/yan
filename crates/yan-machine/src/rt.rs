@@ -716,8 +716,7 @@ impl Machine<'_> {
 
     /// Write `bytes` to `to`, or hold them while a plain `par` is open (R1515).
     fn emit(&mut self, to: Stream, bytes: &[u8]) -> Result<(), Stop> {
-        if self.holds.holding() {
-            self.holds.hold(to, bytes);
+        if self.holds.hold(to, bytes) {
             return Ok(());
         }
         let done = match (to, self.out.as_mut()) {
@@ -735,11 +734,19 @@ impl Machine<'_> {
     }
 
     /// Write what a plain `par` stopped holding.
-    pub(crate) fn write_held(&mut self, held: Option<Held>) -> Result<(), Stop> {
-        for (to, b) in held.into_iter().flatten() {
+    pub(crate) fn write_held(&mut self, held: Held) -> Result<(), Stop> {
+        for (to, b) in held {
             self.emit(to, &b)?;
         }
         Ok(())
+    }
+
+    /// A `metrics` record through handler `h`, written as `print` and `eprint` are.
+    fn metric(&mut self, h: i64, kind: i64, name: &str, value: &str) -> Result<(), Stop> {
+        match yan_rt::metricshandler::record_out(h, kind, name, value) {
+            Some((to, line)) => self.emit(to, format!("{line}\n").as_bytes()),
+            None => Ok(()),
+        }
     }
 
     fn rt_call(&mut self, f: RtFn, a: &[Val]) -> Result<Val, Stop> {
@@ -1597,16 +1604,10 @@ impl Machine<'_> {
                 let msg = self.str_of(a[2].addr())?;
                 let fields = self.log_fields(a[3])?;
                 let (h, rank) = (a[0].int() as u64, a[1].int() as i64);
-                // A captured run keeps a `log_stdout` event with what it printed, as `print` does.
-                match (
-                    self.out.as_mut(),
-                    yan_rt::loghandler::stdout_line(h, rank, &msg, &fields),
-                ) {
-                    (Some(buf), Some(line)) => {
-                        buf.extend_from_slice(line.as_bytes());
-                        buf.push(b'\n');
-                    }
-                    _ => yan_rt::loghandler::event(h, rank, &msg, &fields),
+                // Written as `print` and `eprint` are: kept by a captured run, held in a plain
+                // `par` (R1515).
+                if let Some((to, line)) = yan_rt::loghandler::event_out(h, rank, &msg, &fields) {
+                    self.emit(to, format!("{line}\n").as_bytes())?;
                 }
                 Val::U
             }
@@ -1622,22 +1623,19 @@ impl Machine<'_> {
             | RtFn::SecretExpose => Val::U,
             RtFn::MetricsCounter => {
                 let name = self.str_of(a[1].addr())?;
-                yan_rt::metricshandler::record(
+                let value = (a[2].int() as i64).to_string();
+                self.metric(
                     a[0].int() as i64,
                     yan_rt::metricshandler::COUNTER,
                     &name,
-                    &(a[2].int() as i64).to_string(),
-                );
+                    &value,
+                )?;
                 Val::I(0)
             }
             RtFn::MetricsFloat => {
                 let name = self.str_of(a[2].addr())?;
-                yan_rt::metricshandler::record(
-                    a[0].int() as i64,
-                    a[1].int() as i64,
-                    &name,
-                    &format!("{:?}", a[3].float()),
-                );
+                let value = format!("{:?}", a[3].float());
+                self.metric(a[0].int() as i64, a[1].int() as i64, &name, &value)?;
                 Val::I(0)
             }
             RtFn::StrEq => Val::B(self.str_of(a[0].addr())? == self.str_of(a[1].addr())?),
@@ -2435,10 +2433,13 @@ impl Machine<'_> {
                 let n = a[0].addr();
                 let h = sched::yan_rt_par_begin(n, a[1].addr());
                 self.race.borrow_mut().block_begin(h, n as usize);
+                self.blocks.push((h, self.calls));
                 Val::I(i128::from(h))
             }
             RtFn::ParNext => {
-                let i = sched::yan_rt_par_next(a[0].addr());
+                // Each task writes through a hold context of its own (9.2, R1515).
+                let (i, held) = sched::next_with(a[0].addr(), &mut self.holds);
+                self.write_held(held)?;
                 self.race.borrow_mut().block_switch(a[0].addr(), i as usize);
                 Val::I(i128::from(i))
             }
@@ -2453,11 +2454,21 @@ impl Machine<'_> {
             RtFn::ParCancel => Val::I(i128::from(sched::yan_rt_par_cancel(a[0].addr()))),
             RtFn::ParEnd => {
                 sched::yan_rt_par_end(a[0].addr());
+                self.blocks.retain(|b| b.0 != a[0].addr());
                 self.race.borrow_mut().block_end(a[0].addr());
                 Val::U
             }
-            // The machine keeps arms inline, in source order.
+            // The machine keeps arms inline, in source order, and holds what they write.
             RtFn::PoolBegin => Val::I(0),
+            RtFn::HoldBegin => {
+                self.holds.begin(self.calls);
+                Val::U
+            }
+            RtFn::HoldEnd => {
+                let held = self.holds.end();
+                self.write_held(held)?;
+                Val::U
+            }
             RtFn::PoolRun => unreachable!("`PoolBegin` is 0 in the machine"),
             RtFn::SimPct => {
                 sched::sim_pct(a[0].int() as i64, a[1].int() as i64, a[2].int() as i64)
