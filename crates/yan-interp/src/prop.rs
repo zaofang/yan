@@ -209,8 +209,8 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         Bind::Cap(|it, a| match a {
             [v] => {
                 if it.test {
-                    writeln!(it.out, "{}", prelude::show(v, false))
-                        .or_else(|e| super::unsupported(format!("test output: {e}")))?;
+                    let note = prelude::show(v, false);
+                    crate::hold::line(it, yan_rt::held::Stream::Out, &note)?;
                 }
                 Ok(Value::Unit)
             }

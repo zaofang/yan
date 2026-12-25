@@ -182,6 +182,10 @@ pub struct Machine<'p> {
     pub(crate) in_test: bool,
     /// The run's budget, for a test under `yan test --ub` (R309).
     pub(crate) budget: Option<budget::Budget<'p>>,
+    /// What the open plain `par` blocks hold, by the call depth that opened each (R1515).
+    holds: yan_rt::held::Hold,
+    /// The call depth: frames running, the entry's included.
+    calls: usize,
 }
 
 /// The host of one property test case on the machine (#4092): what the derived generators'
@@ -296,6 +300,8 @@ impl<'p> Machine<'p> {
             cover: None,
             in_test: false,
             budget: None,
+            holds: Default::default(),
+            calls: 0,
         }
     }
 
@@ -726,7 +732,18 @@ impl Machine<'_> {
         let opened = self.open()?;
         // The test's own run lasts until the call that entered it returns.
         let was = self.in_test;
+        self.calls += 1;
         let r = self.call_frames(func, args, opened.entry());
+        // The plain `par` blocks the frame opened end with it: what they hold is written,
+        // unless it overflowed (R1515).
+        let overflowed =
+            matches!(&r, Err(Stop::Panic { kind, .. }) if *kind == yan_rt::stack_guard::KIND);
+        let held = self.holds.end_frame(self.calls, overflowed);
+        self.calls -= 1;
+        let r = match (self.write_held(held), r) {
+            (Err(e), Ok(_)) => Err(e),
+            (_, r) => r,
+        };
         self.in_test = was;
         self.close(opened, r)
     }
@@ -1006,15 +1023,32 @@ impl Machine<'_> {
             }
             Inst::Retag { .. } | Inst::Access { .. } => Ok(()),
             Inst::Arm(e) => {
-                let mut r = self.race.borrow_mut();
-                match e {
-                    ArmEvent::Fork => r.fork(),
-                    ArmEvent::Enter(k) => r.enter(*k),
-                    ArmEvent::Exit => r.exit(),
-                    ArmEvent::Join => r.join(),
-                    ArmEvent::Leave => {}
-                }
-                Ok(())
+                let held = {
+                    let mut r = self.race.borrow_mut();
+                    match e {
+                        ArmEvent::Fork => {
+                            r.fork();
+                            // The arms run in source order; what they write is held to the join.
+                            self.holds.begin(self.calls);
+                            None
+                        }
+                        ArmEvent::Enter(k) => {
+                            r.enter(*k);
+                            None
+                        }
+                        ArmEvent::Exit => {
+                            r.exit();
+                            None
+                        }
+                        ArmEvent::Join => {
+                            r.join();
+                            self.holds.end()
+                        }
+                        // The frame's end ends the blocks an arm leaves.
+                        ArmEvent::Leave => None,
+                    }
+                };
+                self.write_held(held)
             }
             Inst::AddrOf { dst, local } => {
                 let Some((base, word)) = fr.pinned.get(local) else {

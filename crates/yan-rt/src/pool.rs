@@ -126,15 +126,8 @@ pub(crate) fn on_worker() -> bool {
     arm().is_some()
 }
 
-/// The stream an arm wrote to.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Stream {
-    Out,
-    Err,
-}
-
-/// An arm's writes in order, consecutive writes to one stream merged.
-type Held = Vec<(Stream, Vec<u8>)>;
+/// The stream an arm wrote to, and its writes in order (`held`, R1515).
+pub(crate) use crate::held::{Held, Stream};
 
 /// Hold `bytes` for `to` until the join when this thread runs an arm; false when it should
 /// write them.
@@ -142,10 +135,7 @@ pub(crate) fn capture(to: Stream, bytes: &[u8]) -> bool {
     if arm().is_none() {
         return false;
     }
-    OUT.with_borrow_mut(|o| match o.last_mut() {
-        Some((s, b)) if *s == to => b.extend_from_slice(bytes),
-        _ => o.push((to, bytes.to_vec())),
-    });
+    OUT.with_borrow_mut(|o| crate::held::push(o, to, bytes));
     true
 }
 

@@ -1,0 +1,35 @@
+# spec: 10.1, 10.2, 10.3, 10.4, 13.2
+# rows: R1183, R1230
+# note: Yan Agent checks instances as Yan does: a derived trait holds where the fields meet it at the type arguments, a written generic impl where its bounds hold (#4256)
+# expect: E221 at 20:12
+# expect: E221 at 23:12
+# expect: E221 at 26:12
+
+@derive(Eq, Ord)
+class O[T]:
+    v: T
+
+class Plain[T]:
+    v: T
+
+impl[T: Eq] Eq for Plain[T]:
+    def eq(self: Plain[T], o: Plain[T]) -> bool:
+        return self.v == o.v
+
+def lt[T](a: O[T], b: O[T]) -> bool:
+    return a < b
+
+def same[T](a: Plain[T], b: Plain[T]) -> bool:
+    return a == b
+
+def has[T](a: Plain[T], xs: list[Plain[T]]) -> bool:
+    return a not in xs
+
+def by_ord[T: Ord](a: O[T], b: O[T]) -> bool:
+    return a < b
+
+def by_eq[T: Eq](a: Plain[T], b: Plain[T]) -> bool:
+    return a != b
+
+def main() uses io:
+    io.print(by_ord(O(v=1), O(v=2)))
