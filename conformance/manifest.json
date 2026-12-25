@@ -32268,6 +32268,32 @@
    ]
   },
   {
+   "path": "yir/fail/e429_contract_calls_once.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "8.4",
+    "4.6"
+   ],
+   "rows": [
+    "R1518",
+    "R815"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E429",
+     "line": 9,
+     "col": 51
+    },
+    {
+     "code": "E429",
+     "line": 14,
+     "col": 40
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e429_contract_sinks_old_snapshot.yir",
    "kind": "fail",
    "milestone": "M0",
