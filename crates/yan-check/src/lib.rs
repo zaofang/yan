@@ -6,6 +6,9 @@
 #[cfg(test)]
 mod array_storage_tests;
 mod attrs;
+mod bounds;
+#[cfg(test)]
+mod bounds_tests;
 mod cover;
 mod ex_panics;
 mod failing_escape;
@@ -346,6 +349,8 @@ fn run(
         graph.add_task_root(&f);
     }
     once_tasks::report(&graph, once_pending.take(), file, src, &mut diags);
+    // The bounds step of 22.3's check order, at the calls as written (#2140 item 11).
+    bounds::check(&g, file, src, &generic_calls.borrow(), &mut diags);
     // 8.4: recursion needs `decreases` only in a module that uses contracts.
     // Facts about type parameters are decided where the type arguments are known (#2775).
     let mut analysis = inst::Analysis::new();
