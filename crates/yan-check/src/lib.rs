@@ -1401,17 +1401,30 @@ impl<'g, 'm> Cx<'g, 'm> {
     }
 
     /// `@linear` by attribute, or an instance of a generic sum with a `@linear` substituted field.
+    ///
+    /// Whether an instance is linear depends only on the sum and on which of its arguments are,
+    /// so `seen` holds that pair, not the instance's text: a sum whose field grows its argument
+    /// (`G[T]` holding `G[List[T]]`) meets the same pair again and the walk ends (#4267).
     fn is_linear(&self, t: &Type, seen: &mut HashSet<String>) -> bool {
         let Type::Named(n) = t else { return false };
         let Some(b) = n.path.last() else { return false };
         if self.g.linear.contains(b.as_str()) {
             return true;
         }
-        let key = type_text(t);
-        let Some(def) = self.g.sum_defs.get(&n.path.join(".")) else {
+        let path = n.path.join(".");
+        let Some(def) = self.g.sum_defs.get(&path) else {
             return false;
         };
-        if def.tparams.is_empty() || !seen.insert(key) {
+        if def.tparams.is_empty() {
+            return false;
+        }
+        let args: String = (n.args.iter())
+            .map(|a| match a {
+                TArg::Type(t) if self.is_linear(t, &mut HashSet::new()) => '1',
+                _ => '0',
+            })
+            .collect();
+        if !seen.insert(format!("{path}[{args}]")) {
             return false;
         }
         def.variants
@@ -4703,6 +4716,23 @@ fn caller(cap io: Rand) -> Unit {
              \x20       Empty => {{ ret 0 }}\n    }}\n}}\n"
         );
         assert_eq!(codes(&src), []);
+    }
+
+    /// A sum whose field grows its own argument (`G[T]` holding `G[List[T]]`) meets a new
+    /// instance at every level; the walk ends, and an instance is linear where its field is
+    /// (#4267).
+    #[test]
+    fn a_sum_that_grows_its_argument_ends_the_linear_walk() {
+        let g = "sum G[T: Type] { Leaf { v: T }, Node { g: G[List[T]] } }\n";
+        let at = |arg: &str| {
+            format!(
+                "{GENERIC}{g}fn f(sink s: G[{arg}]) -> i64 {{\n    match s {{\n\
+                 \x20       Leaf {{ v: h }} => {{ ret 0 }}\n\
+                 \x20       Node {{ g: n }} => {{ ret 0 }}\n    }}\n}}\n"
+            )
+        };
+        assert_eq!(codes(&at("i64")), []);
+        assert_eq!(codes(&at("Handle")), [("E412".into(), 10, 5)]);
     }
 
     const HANDLE: &str =

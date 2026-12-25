@@ -1332,7 +1332,19 @@ pub fn diagnostics(db: &dyn Db, file: SourceFile) -> Result<Vec<Diagnostic>, Str
 /// E017 for a construct a later stage, such as native lowering, cannot handle yet: the record
 /// at `at` in `file`, whose text is `src`; at line 1 when no span is known (R649).
 pub fn unsupported_record(file: &str, src: &str, what: &str, at: Option<Span>) -> Diagnostic {
-    let mut d = unsupported(file, src, what, at, None, Vec::new());
+    refusal_record(file, src, what, at, None)
+}
+
+/// [`unsupported_record`] for a refusal with its own `code`, `what` its whole message, such as
+/// native lowering's E275 (R772); E017 when `code` is `None`.
+pub fn refusal_record(
+    file: &str,
+    src: &str,
+    what: &str,
+    at: Option<Span>,
+    code: Option<&'static str>,
+) -> Diagnostic {
+    let mut d = unsupported(file, src, what, at, code, Vec::new());
     d.pop().expect("one record")
 }
 

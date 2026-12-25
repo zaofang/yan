@@ -269,11 +269,20 @@ pub(crate) fn prepare(
     };
     let program = lower(&module, &entry, Default::default())
         .map(|(p, _)| p)
-        .map_err(|r| {
-            Refused::Unsupported(match r.item {
+        .map_err(|r| match r.code {
+            // An error of the program on every native build (E275, R772), as `yan_opt` reports
+            // its own: the same diagnostic, not a construct the machine lacks.
+            Some(code) => {
+                let at = r.at.unwrap_or_default();
+                // The test takes `main`'s place in the copy it runs in.
+                let item = r.item.filter(|i| i != "main");
+                let d = yan_diag::Diagnostic::error(code, file, at, "", r.what);
+                Refused::Diag(Box::new(d.with_item(item.as_deref().unwrap_or(fname))))
+            }
+            None => Refused::Unsupported(match r.item {
                 Some(item) if item != "main" => format!("{} in `{item}` under `--ub`", r.what),
                 _ => format!("{} under `--ub`", r.what),
-            })
+            }),
         })?;
     let missing: Vec<String> = arb.map(|a| a.missing).unwrap_or_default();
     // The test keeps its name in a property test's program; its run is what fuzzing covers.

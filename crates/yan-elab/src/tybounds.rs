@@ -58,7 +58,7 @@ impl Bound {
 
 /// The nested instances a walk of [`Globals::unbounded_param`] follows, the instantiation bound
 /// of R772.
-const INSTANCE_DEPTH: usize = 64;
+const INSTANCE_DEPTH: usize = yan_core::budget::INSTANCE_DEPTH;
 
 /// The type parameters in scope with the bounds on each.
 pub(crate) type Scope = [(String, Vec<Bound>)];
