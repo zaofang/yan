@@ -1,0 +1,48 @@
+# spec: 4.5, 7.2
+# rows: R1525, R1433
+# note: a var parameter is handed back to the caller, so a closure a callee stores in it, or in a field of it, outlives the call that made it and escapes with the capability it captures, decided from the callee's signature (#4306)
+# expect: E306 at 31:25
+# expect: E306 at 34:28
+# expect: E306 at 37:27
+# expect: E306 at 40:23
+# expect: E306 at 43:28
+# expect: E306 at 47:42
+
+class Box:
+    hs: list[Callable[[str], None]]
+    f: Callable[[str], None]
+
+def identity(f: Callable[[str], None]) -> Callable[[str], None] uses io:
+    return f
+
+def keep(var xs: list[Callable[[str], None]], f: Callable[[str], None]) -> None uses io:
+    xs.append(f)
+
+def through(var xs: list[Callable[[str], None]], f: Callable[[str], None]) -> None uses io:
+    keep(&xs, f)
+
+def put(var b: Box, f: Callable[[str], None]) -> None uses io:
+    b.f = f
+
+def push[T](var xs: list[T], x: T) -> None uses io:
+    xs.append(x)
+
+def fill(var xs: list[Callable[[str], None]]) -> None uses io:
+    keep(&xs, lambda s: io.print(s))
+
+def two_levels(var xs: list[Callable[[str], None]]) -> None uses io:
+    through(&xs, lambda s: io.print(s))
+
+def field(var b: Box) -> None uses io:
+    keep(&b.hs, lambda s: io.print(s))
+
+def record(var b: Box) -> None uses io:
+    put(&b, lambda s: io.print(s))
+
+def after_identity(var xs: list[Callable[[str], None]]) -> None uses io:
+    g = identity(lambda s: io.print(s))
+    keep(&xs, g)
+
+def generic(var xs: list[Callable[[str], None]]) -> None uses io:
+    g: Callable[[str], None] = lambda s: io.print(s)
+    push(&xs, g)
