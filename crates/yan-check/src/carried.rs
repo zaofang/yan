@@ -138,6 +138,27 @@ impl Cx<'_, '_> {
         vec![name.clone()]
     }
 
+    /// The unique view `root` is written whole at `at` from `rhs` (an assignment, or a jump to a
+    /// join point whose parameter it is): it lends what that value lends too, and keeps the
+    /// places it lent before. A join point's body is checked before its jumps, so what was
+    /// written through `root` already reaches the places it now lends (RFC 0221).
+    pub(super) fn relend(&mut self, root: &Name, rhs: &Rhs, at: Span) {
+        let Some(ty) = self.env.get(root).and_then(|b| b.ty.clone()) else {
+            return;
+        };
+        let lends = self.lent_by(&ty, rhs);
+        let Some(b) = self.env.get_mut(root) else {
+            return;
+        };
+        if lends.iter().all(|n| b.lends.contains(n)) {
+            return;
+        }
+        extend(&mut b.lends, lends);
+        let held = (b.bad_captures.clone(), b.cap_captures.clone());
+        self.hold(root, held);
+        self.failing_relend(root, at);
+    }
+
     /// The bindings a write into `root` writes: `root`, and the places a unique view it is
     /// lends, through views of views (RFC 0221 D1).
     pub(super) fn writes_into(&self, root: &Name) -> Vec<Name> {

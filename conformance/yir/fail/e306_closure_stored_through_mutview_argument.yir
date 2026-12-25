@@ -1,10 +1,12 @@
 -- spec: 4.5, 7.2
 -- rows: R1541, R1525, R1433
--- note: a write through a unique view, by a callee's MutView argument or in place, writes the place the view lends, so a closure written there escapes with the capability it captures when that place is a MutView parameter, a copy of one, or a local that is returned; a generic callee passes it on by its signature (#4316)
--- expect: E306 at 22:38
--- expect: E306 at 32:38
--- expect: E306 at 43:38
--- expect: E306 at 54:16
+-- note: a write through a unique view, by a callee's MutView argument or in place, writes the place the view lends, so a closure written there escapes with the capability it captures when that place is a MutView parameter, a copy of one, or a local that is returned; a view reassigned, or a join point's view parameter, lends each place it is given; a generic callee passes it on by its signature (#4316)
+-- expect: E306 at 24:38
+-- expect: E306 at 34:38
+-- expect: E306 at 45:38
+-- expect: E306 at 56:16
+-- expect: E306 at 68:38
+-- expect: E306 at 79:42
 
 module conf.e306_mutview_store
 
@@ -56,4 +58,35 @@ fn in_place(cap io: Io) -> List[Fn(let Str) -> Unit] {
         ret u
     }
     ret xs
+}
+
+fn reassigned(cap io: Io) -> List[Fn(let Str) -> Unit] {
+    var xs: List[Fn(let Str) -> Unit] = std.list.new[Fn(let Str) -> Unit]()
+    var ys: List[Fn(let Str) -> Unit] = std.list.new[Fn(let Str) -> Unit]()
+    var v: MutView[Fn(let Str) -> Unit] = std.list.mut_view[Fn(let Str) -> Unit](inout xs)
+    v = std.list.mut_view[Fn(let Str) -> Unit](inout ys)
+    let g: Fn(let Str) -> Unit = fn [let io](let s: Str) -> Unit {
+        let u: Unit = std.io.print(cap io, let s)
+        ret u
+    }
+    put(cap io, let v, let g)
+    ret ys
+}
+
+fn joined(cap io: Io, let c: bool, inout xs: List[Fn(let Str) -> Unit]) -> Unit {
+    var ys: List[Fn(let Str) -> Unit] = std.list.new[Fn(let Str) -> Unit]()
+    jp done(let v: MutView[Fn(let Str) -> Unit]) {
+        let g: Fn(let Str) -> Unit = fn [let io](let s: Str) -> Unit {
+            let u: Unit = std.io.print(cap io, let s)
+            ret u
+        }
+        put(cap io, let v, let g)
+        ret ()
+    }
+    if c {
+        let a: MutView[Fn(let Str) -> Unit] = std.list.mut_view[Fn(let Str) -> Unit](inout xs)
+        jump done(a)
+    }
+    let b: MutView[Fn(let Str) -> Unit] = std.list.mut_view[Fn(let Str) -> Unit](inout ys)
+    jump done(b)
 }

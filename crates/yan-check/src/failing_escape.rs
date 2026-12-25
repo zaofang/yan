@@ -135,6 +135,21 @@ impl Cx<'_, '_> {
         }
     }
 
+    /// The unique view `root` lends new places at `at` ([`Cx::relend`]): the failure it carries
+    /// reaches them, and is stored when one is a parameter the caller reads back (RFC 0221 D2).
+    pub(crate) fn failing_relend(&mut self, root: &Name, at: Span) {
+        let Some(e) = self.env.get(root).and_then(|b| b.fails.clone()) else {
+            return;
+        };
+        if self.hands_back(root) {
+            self.escaped(root, at, Some(How::Store));
+            return;
+        }
+        for r in self.writes_into(root) {
+            self.failing_gain(&r, &e);
+        }
+    }
+
     /// `root` carries the failure `e` too: so do the locals written from it, and its escaping
     /// uses checked before now are E426.
     fn failing_gain(&mut self, root: &Name, e: &Type) {

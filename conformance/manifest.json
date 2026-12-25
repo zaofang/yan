@@ -31602,23 +31602,33 @@
    "expect": [
     {
      "code": "E306",
-     "line": 22,
+     "line": 24,
      "col": 38
     },
     {
      "code": "E306",
-     "line": 32,
+     "line": 34,
      "col": 38
     },
     {
      "code": "E306",
-     "line": 43,
+     "line": 45,
      "col": 38
     },
     {
      "code": "E306",
-     "line": 54,
+     "line": 56,
      "col": 16
+    },
+    {
+     "code": "E306",
+     "line": 68,
+     "col": 38
+    },
+    {
+     "code": "E306",
+     "line": 79,
+     "col": 42
     }
    ]
   },
@@ -33058,18 +33068,23 @@
    "expect": [
     {
      "code": "E426",
-     "line": 36,
+     "line": 37,
      "col": 41
     },
     {
      "code": "E426",
-     "line": 46,
+     "line": 47,
      "col": 20
     },
     {
      "code": "E426",
-     "line": 58,
+     "line": 59,
      "col": 9
+    },
+    {
+     "code": "E426",
+     "line": 74,
+     "col": 19
     }
    ]
   },

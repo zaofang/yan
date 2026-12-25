@@ -2141,6 +2141,9 @@ impl<'g, 'm> Cx<'g, 'm> {
                 // a field or element) escapes through it, so what it captures travels with it.
                 let held = self.holds(rhs);
                 self.hold(&place.root, held);
+                if place.projs.is_empty() {
+                    self.relend(&place.root, rhs, *rhs_span);
+                }
                 let holds_linear = self.holds_linear(rhs);
                 // So does a failure carried outside the type (4.6); one written into a field
                 // is stored.
@@ -2278,6 +2281,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     if let Some(b) = self.env.get_mut(p) {
                         b.bad_captures.extend(carried);
                     }
+                    self.relend(p, &Rhs::Atom(a.clone()), a.span());
                     if let Atom::Name(n, sp) = a {
                         self.failing_assign(p, false, n, *sp);
                         self.linear_escape(n, *sp);

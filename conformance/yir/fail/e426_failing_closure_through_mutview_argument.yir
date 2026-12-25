@@ -1,9 +1,10 @@
 -- spec: 4.5, 4.6
 -- rows: R1542, R1537, R1536
--- note: a callee that writes a fail-transparent closure through its MutView argument writes the place the view lends, so the closure is stored when that place is a MutView parameter or a copy of one, and a local list that is returned carries its failure; a generic callee passes it on by its signature (#4316)
--- expect: E426 at 36:41
--- expect: E426 at 46:20
--- expect: E426 at 58:9
+-- note: a callee that writes a fail-transparent closure through its MutView argument writes the place the view lends, so the closure is stored when that place is a MutView parameter or a copy of one, and a local list that is returned carries its failure; a join point's view parameter lends each place it is given; a generic callee passes it on by its signature (#4316)
+-- expect: E426 at 37:41
+-- expect: E426 at 47:20
+-- expect: E426 at 59:9
+-- expect: E426 at 74:19
 
 module conf.e426_mutview_store
 
@@ -56,4 +57,22 @@ fn listed() -> List[Fn(let i64) -> i64] fail Bad {
     }
     put(let w, let k)
     ret xs
+}
+
+fn joined(let c: bool, inout xs: List[Fn(let i64) -> i64]) -> Unit fail Bad {
+    var ys: List[Fn(let i64) -> i64] = std.list.new[Fn(let i64) -> i64]()
+    jp done(let w: MutView[Fn(let i64) -> i64]) {
+        let k: Fn(let i64) -> i64 = fn [](let v: i64) -> i64 fail Bad {
+            let r: i64 = check(let v)?
+            ret r
+        }
+        put(let w, let k)
+        ret ()
+    }
+    if c {
+        let a: MutView[Fn(let i64) -> i64] = std.list.mut_view[Fn(let i64) -> i64](inout xs)
+        jump done(a)
+    }
+    let b: MutView[Fn(let i64) -> i64] = std.list.mut_view[Fn(let i64) -> i64](inout ys)
+    jump done(b)
 }
