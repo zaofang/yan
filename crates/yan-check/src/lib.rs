@@ -6,6 +6,7 @@
 #[cfg(test)]
 mod array_storage_tests;
 mod attrs;
+mod body_end;
 mod bounds;
 #[cfg(test)]
 mod bounds_tests;
@@ -201,6 +202,7 @@ fn run(
                 (def, placed): (&FnDef, &FnDef),
                 outer: &[TParam],
                 is_gen: bool,
+                ends: bool,
                 item: String,
                 diags: &mut Vec<Diagnostic>| {
         ex_panics::check(file, src, &item, def, diags);
@@ -223,7 +225,9 @@ fn run(
         cx.key = key.clone();
         cx.contracts(&def.contracts);
         if let Some(b) = &def.body {
+            let entry = cx.flow.cur;
             cx.block(b);
+            cx.body_end(entry, b, def.name_span, ends);
         }
         cx.finish();
         cx.flow_findings();
@@ -277,6 +281,7 @@ fn run(
                     (f, o),
                     &[],
                     matches!(it.kind, ItemKind::Gen(_)),
+                    matches!(it.kind, ItemKind::Gen(_)),
                     format!("{module}.{key}"),
                     &mut diags,
                 );
@@ -306,7 +311,15 @@ fn run(
                     let key = (g.methods.impl_body(imp, &name))
                         .expect("every impl body has a key")
                         .to_owned();
-                    let c = body(key.clone(), (f, o), &imp.tparams, false, item, &mut diags);
+                    let c = body(
+                        key.clone(),
+                        (f, o),
+                        &imp.tparams,
+                        false,
+                        false,
+                        item,
+                        &mut diags,
+                    );
                     graph.add_fn(&key, c, caps(f));
                 }
             }
@@ -319,6 +332,7 @@ fn run(
                         key.clone(),
                         (f, o),
                         g.methods.outer(&key),
+                        false,
                         false,
                         format!("{module}.{}", f.path.join(".")),
                         &mut diags,
@@ -348,6 +362,8 @@ fn run(
                     (&def(&t.body), &def(&o.body)),
                     &[],
                     false,
+                    // A test passes where its body ends (RFC 0220 D1).
+                    true,
                     format!("{module}.{}", t.path.join(".")),
                     &mut diags,
                 );
@@ -1988,9 +2004,9 @@ impl<'g, 'm> Cx<'g, 'm> {
         self.leave_scope(outer);
     }
 
-    /// A join point's body is entered only by its jumps and falls through to the end of the
-    /// block that declares it.
-    fn block(&mut self, b: &Block) {
+    /// A join point's body is entered only by its jumps and falls through to the statement
+    /// after the one of the block that jumped to it (R764).
+    fn block<'b>(&mut self, b: &'b Block) {
         let jps: Vec<(&Name, Option<yan_flow::Node>)> = b
             .stmts
             .iter()
@@ -1999,9 +2015,15 @@ impl<'g, 'm> Cx<'g, 'm> {
                 _ => None,
             })
             .collect();
-        let end = (!jps.is_empty()).then(|| self.flow.node());
+        let declared: Vec<&str> = jps.iter().map(|(n, _)| n.as_str()).collect();
+        let targets = |s: &'b Stmt| {
+            let mut ts = yan_core::bindings::jump_targets(s);
+            ts.retain(|k| declared.contains(k));
+            ts
+        };
+        let mut falls = flow::Falls::default();
         for s in &b.stmts {
-            if let (StmtKind::Jp { name, params, body }, Some(end)) = (&s.kind, end) {
+            if let StmtKind::Jp { name, params, body } = &s.kind {
                 let names = params
                     .iter()
                     .map(|p| match p {
@@ -2019,16 +2041,14 @@ impl<'g, 'm> Cx<'g, 'm> {
                 }
                 self.block(body);
                 self.end_jp_body(body, outer);
-                self.flow.edge(self.flow.cur, end);
+                falls.body(name, self.flow.cur, &targets(s));
                 self.flow.cur = resume;
             } else {
                 self.stmt(s);
+                self.flow.after_jumps(&mut falls, &targets(s));
             }
         }
-        if let Some(end) = end {
-            self.flow.edge(self.flow.cur, end);
-            self.flow.cur = end;
-        }
+        self.flow.link_falls(falls);
         for (name, prev) in jps {
             self.flow.restore_jp(name, prev);
         }
@@ -2205,7 +2225,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             }
             StmtKind::If { cond, then, els } | StmtKind::ComptimeIf { cond, then, els } => {
                 self.atom(cond, How::Read);
-                self.branches(std::iter::once(then).chain(els), els.is_none());
+                self.if_arms(cond, then, els.as_ref());
             }
             StmtKind::Match { scrutinee, arms } => {
                 self.atom(scrutinee, How::Read);
@@ -3109,6 +3129,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.is_gen = false;
                 let held = self.once_pending.len();
                 self.block(&c.body);
+                self.body_end(entry, &c.body, at, false);
                 self.closure_once = self.once_pending[held..].iter().map(|p| p.span).collect();
                 self.failing_leave_body(failing);
                 self.flow.leave_body(body);

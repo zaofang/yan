@@ -4262,3 +4262,18 @@ sections = "4.6"
 rows = "R1537"
 topic = "an `inout` (`var`) or `MutView` parameter is handed back at every exit (R1528), so writing a fail-transparent closure, or a value that carries one, into it, whole or through a callee's `var` argument, stores it: E426 at the write (RFC 0219 D2, #4305)"
 sections = "4.6"
+
+[[entry]]
+rows = "R1538"
+topic = "a function, method, `inst` or closure body leaves by `ret`, `fail` or `become`, or not at all: a path that reaches the end of the body is E201 at its last statement (at the function's name when it is empty), whatever its return type, so a `-> Unit` body ends each path with `ret ()`; the end of a generator's or a test's body may be reached and is an exit, which hands the `inout` parameters back (R1528), so one moved there is E401 at the last statement (RFC 0220 D1, #4309)"
+sections = "3.5, 4.1, 25.4"
+
+[[entry]]
+rows = "R1539"
+topic = "whether a path reaches the end of a body is read off the move analysis' control-flow graph: a join point body that falls through goes on after the statement of its block that jumped to it, a jump from another join point's body keeping that one's continuation (R764); an `if` on a literal `true` or `false` enters only the arm it selects, the other still checked; every other `if` and `match` arm is entered, a `loop` is left only by a `break` to it, and no call ends a path, whatever its result type (RFC 0220 D2, #4309)"
+sections = "3.5"
+
+[[entry]]
+rows = "R1540"
+topic = "elaboration ends the loop a guarded `match` lowers to with `unreachable` in place of its final `break` when the match is exhaustive by its cases (a sum, `Option` or `Result`, whose covering `match` checks it; an unguarded case whose pattern is a wildcard, a binder, an `as` of one, or a record or tuple pattern of such patterns, which is the catch-all W853 follows; or the `bool` and integer coverage of R606), and raise reads either ending (RFC 0220 D3, amends R1368, #4309)"
+sections = "16.5"

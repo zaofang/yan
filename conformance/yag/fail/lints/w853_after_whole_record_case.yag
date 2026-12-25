@@ -1,0 +1,17 @@
+# spec: 16.5, 8.6
+# rows: R1540
+# note: an unguarded `Pt(x, name=n)` matches every `Pt`, the catch-all of a guarded match's lowering, so a case after it matches no value left (W853) (#4309)
+# expect: W853 at 16:14
+
+class Pt:
+    x: int
+    name: str
+
+def label(p: Pt, short: bool) -> str:
+    match p:
+        case Pt(name=n, x=x) if short:
+            return n
+        case Pt(x, name=n):
+            return f"{n} at {x}"
+        case Pt(x=0, name=n):
+            return n

@@ -36,13 +36,8 @@ impl Lower<'_, '_, '_> {
             return Ok(());
         }
         let (a, t) = self.atom(scrutinee, None)?;
-        let catch_all = |p: &j::Pat| match p {
-            j::Pat::Wild => true,
-            j::Pat::Path { path, args: None } => {
-                path.len() == 1 && !self.g.variant_of.contains_key(&path[0])
-            }
-            _ => false,
-        };
+        let g = self.g;
+        let catch_all = |p: &j::Pat| catches_all(g, p);
         let open = matches!(&t, Ty::Data(d) if self.g.std_sums.contains(d) && crate::stdlib::non_exhaustive(d));
         if let Ty::Data(d) = &t
             && self.g.sums.contains_key(d)
@@ -129,7 +124,10 @@ impl Lower<'_, '_, '_> {
                 Ty::Option(_) | Ty::Result(..) => true,
                 _ => false,
             };
-            return self.guarded_match(a, &t, cases, sum && !open && !closed, at);
+            // Every value matches a case that leaves the block unless the type's values have
+            // no coverage check here (a list, a tuple) and no case catches the rest (RFC 0220 D3).
+            let exhaustive = sum || closed || covered;
+            return self.guarded_match(a, &t, cases, sum && !open && !closed, exhaustive, at);
         }
         // A binder of a pattern on a list element is a view of the element, so moving it is E413.
         let view = matches!(&a, Atom::Name(n, _) if self.element_view(n).is_some());
@@ -170,13 +168,16 @@ impl Lower<'_, '_, '_> {
     /// a one-case match per case whose arm runs the body when the guard holds and leaves.
     /// A guarded case covers nothing (R606), so when no case is a catch-all the block ends with
     /// a match of the unguarded cases' patterns, binders erased, that no value reaches: Yan
-    /// Core's coverage check on it is the check of the whole match (#3413, #3947).
+    /// Core's coverage check on it is the check of the whole match (#3413, #3947). The block
+    /// ends with a `break` a value that matches no case takes, or with `unreachable` when the
+    /// match is `exhaustive`, so no path falls out of it past its cases (RFC 0220 D3).
     pub(super) fn guarded_match(
         &mut self,
         a: Atom,
         t: &Ty,
         cases: &[j::Case],
         cover: bool,
+        exhaustive: bool,
         at: Span,
     ) -> R<()> {
         let view = matches!(&a, Atom::Name(n, _) if self.element_view(n).is_some());
@@ -266,7 +267,13 @@ impl Lower<'_, '_, '_> {
                     at,
                 );
             }
-            l.out.push(leave(at));
+            l.out.push(match exhaustive {
+                true => y::Stmt {
+                    kind: StmtKind::Unreachable,
+                    span: at,
+                },
+                false => leave(at),
+            });
             Ok(())
         })?;
         self.emit(
@@ -535,5 +542,25 @@ fn unbound(p: &y::Pat, names: &[&str]) -> y::Pat {
             rest: rest.as_ref().map(|_| None),
         },
         p => p.clone(),
+    }
+}
+
+/// Whether every value of the scrutinee's type matches `p`, which has that type: a wildcard, a
+/// binder, or a record or tuple pattern of such patterns (RFC 0220 D3).
+fn catches_all(g: &Globals, p: &j::Pat) -> bool {
+    match p {
+        j::Pat::Wild => true,
+        j::Pat::As(p, _) => catches_all(g, p),
+        j::Pat::Tuple(ps) => ps.iter().all(|p| catches_all(g, p)),
+        j::Pat::Path { path, args } => {
+            let [n] = path.as_slice() else {
+                return false;
+            };
+            !g.variant_of.contains_key(n)
+                && args.as_ref().is_none_or(|fs| {
+                    g.records.contains_key(n) && fs.iter().all(|(_, p)| catches_all(g, p))
+                })
+        }
+        j::Pat::Lit(_) => false,
     }
 }
