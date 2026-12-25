@@ -19,6 +19,7 @@ mod failing_escape;
 mod flags;
 mod float_keys;
 mod flow;
+mod hand_back;
 mod inst;
 mod keeps;
 #[cfg(test)]
@@ -1033,6 +1034,9 @@ struct Cx<'g, 'm> {
     /// The parameter read as owning a `@linear` value while a caller asks whether this body
     /// keeps it to one call (R1530).
     assumed: Option<yan_flow::Binding>,
+    /// The non-copy `inout` parameters of the body being walked, handed back at each of its
+    /// exits (RFC 0216 D2).
+    handed: Vec<yan_flow::Binding>,
     diags: Vec<Diagnostic>,
 }
 
@@ -1130,11 +1134,13 @@ impl<'g, 'm> Cx<'g, 'm> {
             fail_edges: Vec::new(),
             post_reads: Vec::new(),
             assumed: None,
+            handed: Vec::new(),
             diags: Vec::new(),
         };
         for p in &def.params {
             cx.bind_param(p, def.name_span);
         }
+        cx.handed = cx.handed_params(&def.params);
         cx
     }
 
@@ -1368,6 +1374,11 @@ impl<'g, 'm> Cx<'g, 'm> {
                     let d = error(self.file, self.src, &self.item, "E401", at, message);
                     self.diags.push(d.with_label(moved, "moved"));
                 }
+                flow::Finding::HandedBack { name, at, moved } => {
+                    let message = yan_diag::message("E401.handed_back", &[("name", &name)]);
+                    let d = error(self.file, self.src, &self.item, "E401", at, message);
+                    self.diags.push(d.with_label(moved, "moved"));
+                }
                 flow::Finding::NotConsumed { name, at, missing } => {
                     let message = if missing.is_empty() {
                         yan_diag::message("E412.linear_value_never", &[("name", &name.to_string())])
@@ -1495,11 +1506,15 @@ impl<'g, 'm> Cx<'g, 'm> {
     }
 
     /// `n` is an owned, non-copy local: storing it or passing it to a jump moves it, as
-    /// `own::consumed` has it. A borrowed parameter or a view already left by `copy` (R769).
+    /// `own::consumed` has it. A borrowed parameter or a view already left by `copy` (R769). An
+    /// `inout` parameter moves as an owned local does and is handed back (RFC 0216 D1).
     fn owns(&self, n: &Name) -> bool {
         self.env.get(n).is_some_and(|b| {
             !self.is_copy(b.ty.as_ref())
-                && matches!(b.kind, Kind::Let | Kind::Var | Kind::Param(Conv::Sink))
+                && matches!(
+                    b.kind,
+                    Kind::Let | Kind::Var | Kind::Param(Conv::Sink | Conv::Inout)
+                )
         })
     }
 
@@ -1514,6 +1529,9 @@ impl<'g, 'm> Cx<'g, 'm> {
             consumption.partial.push((v.root, v.path));
         }
         for (root, path) in &consumption.partial {
+            if self.inout_part(root, path, at) {
+                continue;
+            }
             self.check_part(root, path, at);
             if self.owns(root)
                 && let Some(id) = self.env.get(root).map(|b| b.id)
@@ -2329,11 +2347,13 @@ impl<'g, 'm> Cx<'g, 'm> {
                 let ret = self.ret.clone();
                 self.compatible(&ret, got, a.span());
                 self.consume(&s.kind, s.span);
+                self.hand_back(s.span);
                 self.flow.exit();
             }
             StmtKind::Fail(a) => {
                 self.atom(a, How::Ret);
                 self.consume(&s.kind, s.span);
+                self.hand_back(s.span);
                 self.flow.fail();
             }
             StmtKind::Yield(a) => {
@@ -2353,6 +2373,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             StmtKind::Become(c) => {
                 self.become_(c, s.span);
                 self.consume(&s.kind, s.span);
+                self.hand_back(s.span);
                 self.flow.exit();
             }
             StmtKind::With {
@@ -2960,7 +2981,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     self.err("I001", at, yan_diag::message("I001.drop_list_appears", &[]));
                 }
                 let (ret, callee) = self.call(call);
-                self.flow.may_fail();
+                self.may_fail_handing(at);
                 // A local at a function type with `fail` fails with its type's failure (R1339).
                 let local_fail = match &call.path[..] {
                     [n] => match self.env.get(n).and_then(|b| b.ty.as_ref()) {
@@ -3158,12 +3179,15 @@ impl<'g, 'm> Cx<'g, 'm> {
                 for p in &c.params {
                     self.bind_param(p, at);
                 }
+                let handed = self.handed_params(&c.params);
+                let handed = mem::replace(&mut self.handed, handed);
                 self.is_gen = false;
                 let held = self.once_pending.len();
                 self.block(&c.body);
                 self.closure_once = self.once_pending[held..].iter().map(|p| p.span).collect();
                 self.failing_leave_body(failing);
                 self.flow.leave_body(body);
+                self.handed = handed;
                 (self.env, self.is_gen, self.ret) = saved;
                 self.fail = outer_fail;
                 // E327 (R816): a body that consumes a capture on some path runs at most once, and

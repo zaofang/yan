@@ -4209,6 +4209,21 @@ topic = "a value that R1525 says may hold a closure is checked at a callee as th
 sections = "7.2"
 
 [[entry]]
+rows = "R1527"
+topic = "in the body, an `inout` parameter of a type that is not copy moves as an owned local does: `sink`, `move`, a constructor field, a tuple part, a jump argument, `ret` or a `sink` capture take it whole, a later read is E401, a whole assignment fills it again; an assignment drops the old value only where the parameter holds one, a path that kept it on a meet with one that moved it drops it before the meet, and no exit drops it (RFC 0216 D1, #4290)"
+sections = "4.1, 4.2"
+
+[[entry]]
+rows = "R1528"
+topic = "each exit of the body that declares an `inout` parameter hands it back and reads it whole: a `ret` after its value is taken, a `fail`, the failing edge of `?` and a `become`, a closure's for its own parameters; one that may have been moved there is E401 at the exit, so `ret xs` of the parameter itself is E401 (R765, RFC 0216 D2, #4290)"
+sections = "4.1"
+
+[[entry]]
+rows = "R1529"
+topic = "a field or payload moved out of an `inout` parameter on its own, by `move p.f` or through a name a `match` or projection binds on it, is E413: move the whole parameter and assign it again, or copy the part (RFC 0216 D3, #4290)"
+sections = "4.1, 4.2"
+
+[[entry]]
 rows = "R1530"
 topic = "a value that owns a `@linear` value its type does not show (a closure that took one by `sink`, R816, or a binding given one) goes only to a parameter of a function of the module whose body checks with that parameter's value read as `@linear`: a `sink` one called exactly once on every path or passed on to such a parameter, none copied; E428 where the callee copies it, E412 elsewhere, std, extern, methods, function values and `inout` among them (RFC 0217 D1, #4298)"
 sections = "4.6"
