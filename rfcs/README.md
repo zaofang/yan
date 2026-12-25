@@ -226,3 +226,4 @@ conformance case in the same PR set.
 | [0212](0212-contracts-read-and-never-consume.md) | Contracts read and never consume | accepted | R1518 (D1), R1519 (D2) |
 | [0213](0213-one-place-twice-in-one-call.md) | One place named twice by one call | accepted | R1520 (D1), R1521 (D2), R1522 (D3) |
 | [0214](0214-a-snapshot-is-a-copy.md) | A snapshot is a copy | accepted | R1523 (D1), R1524 (D2) |
+| [0216](0216-an-inout-parameter-is-handed-back-whole.md) | An `inout` parameter is handed back whole | accepted | R1527 (D1), R1528 (D2), R1529 (D3) |

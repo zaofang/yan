@@ -1,0 +1,24 @@
+-- spec: 4.1
+-- rows: R1528
+-- note: the `ret` hands `xs` back to the caller, but on the path that skips the assignment it was moved; the engines printed 1 for a list they had freed, cranelift exited 139 and the machine faulted (#4290)
+-- expect: E401 at 16:5
+
+module conf.e401_inout_moved_on_one_path
+
+fn eat(sink xs: List[i64]) -> i64 {
+    let n: i64 = std.list.len[i64](let xs)
+    ret n
+}
+
+fn take(inout xs: List[i64], let b: bool) -> i64 {
+    let n: i64 = eat(sink xs)
+    if b { xs = std.list.new[i64]() }
+    ret n
+}
+
+fn main() -> Unit {
+    var xs: List[i64] = std.list.new[i64]()
+    std.list.append[i64](inout xs, sink 3)
+    let n: i64 = take(inout xs, let false)
+    ret ()
+}

@@ -7,6 +7,10 @@
 //! consumed with them. A path that fails (`fail`, or the failing edge of `?`) is not an exit
 //! for E412: the handler's release intrinsic frees what it still owns (5.4, R443).
 //!
+//! An `inout` parameter is handed back to the caller at each exit of its body, so each exit reads
+//! it: a read the walk marks with [`Flow::hand_back`], reported as [`Finding::HandedBack`] when
+//! the parameter may have been moved there (RFC 0216 D2).
+//!
 //! The branches of a `par` are laid out in source order, which is right for what holds after
 //! the block, but a branch may run after a later sibling or at once with it (9.2): a move in one
 //! branch also reaches every read in its siblings, whatever their order (#4239).
@@ -60,6 +64,8 @@ pub(crate) enum Finding {
         at: Span,
         missing: Vec<Name>,
     },
+    /// An `inout` parameter handed back at the exit `at` that it may have been moved out of.
+    HandedBack { name: Name, at: Span, moved: Span },
 }
 
 pub(crate) struct Flow {
@@ -82,6 +88,8 @@ pub(crate) struct Flow {
     /// Each move by its site: the binding, place and node, how the source writes the part a
     /// field move takes, the path moved (empty for the whole value) and its `par` branches.
     moves: Vec<Move>,
+    /// The reads in `reads` that hand an `inout` parameter back at an exit, by index.
+    handed: HashSet<usize>,
 }
 
 struct Move {
@@ -121,6 +129,7 @@ impl Flow {
             reads: Vec::new(),
             paths: Vec::new(),
             moves: Vec::new(),
+            handed: HashSet::new(),
         }
     }
 
@@ -164,6 +173,14 @@ impl Flow {
         let site = Site(self.reads.len() as u32);
         let p = self.cfg.push(self.cur, Event::Use { binding: b, site });
         self.reads.push((b, path.to_vec(), p, at, self.par.clone()));
+    }
+
+    /// The exit at `at` hands the `inout` parameters `bs` back whole: each is read there.
+    pub(crate) fn hand_back(&mut self, bs: &[Binding], at: Span) {
+        for &b in bs {
+            self.handed.insert(self.reads.len());
+            self.read(b, &[], at);
+        }
     }
 
     fn path_field(&mut self, b: Binding, path: &[Name]) -> Field {
@@ -289,11 +306,17 @@ impl Flow {
         self.jump(Some(self.failed));
     }
 
-    /// The body may fail here and otherwise goes on (`?`).
-    pub(crate) fn may_fail(&mut self) {
+    /// The body may fail here and otherwise goes on (`?`). The failing edge hands the `inout`
+    /// parameters `bs` back at `at`, and only it does.
+    pub(crate) fn may_fail(&mut self, bs: &[Binding], at: Span) {
+        let from = self.cur;
+        if !bs.is_empty() {
+            self.cur = self.branch(from);
+            self.hand_back(bs, at);
+        }
         self.cfg.edge(self.cur, self.failed);
         // An edge leaves a node after all its events, so the body goes on in a new one.
-        self.cur = self.branch(self.cur);
+        self.cur = self.branch(from);
     }
 
     pub(crate) fn enter_loop(&mut self, label: &Name) -> Node {
@@ -366,7 +389,7 @@ impl Flow {
         let sol = self.cfg.solve();
         let mut out = Vec::new();
         let mut reported = HashSet::new();
-        for (b, path, p, at, par) in &self.reads {
+        for (i, (b, path, p, at, par)) in self.reads.iter().enumerate() {
             let (b, p, at) = (*b, *p, *at);
             if reported.contains(&b) {
                 continue;
@@ -376,11 +399,16 @@ impl Flow {
             if sol.maybe_moved(b, None, p) {
                 reported.insert(b);
                 let Site(last) = *sol.moves(b, p).last().expect("maybe-moved has a move");
-                out.push(Finding::UseAfterMove {
-                    name,
-                    bound,
-                    at,
-                    moved: self.moves[last as usize].at,
+                let moved = self.moves[last as usize].at;
+                out.push(if self.handed.contains(&i) {
+                    Finding::HandedBack { name, at, moved }
+                } else {
+                    Finding::UseAfterMove {
+                        name,
+                        bound,
+                        at,
+                        moved,
+                    }
                 });
                 continue;
             }

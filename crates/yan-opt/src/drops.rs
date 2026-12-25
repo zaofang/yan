@@ -91,7 +91,7 @@ fn settle(
             copy,
             facts: &facts,
             flags: flags.clone(),
-            inouts: inout_params(copy, params),
+            inouts: inout_params(copy, &facts, params, body),
             need: Vec::new(),
             tmp: 0,
             names: reserved.clone(),
@@ -115,7 +115,14 @@ fn settle(
     Err(Error::Unsupported("drop flags that do not settle".into()))
 }
 
-fn inout_params(copy: &own::Ctors, params: &[Param]) -> HashMap<Name, Type> {
+/// The non-copy `inout` parameters of a body, each with its type and its binding in the owned
+/// fact ([`crate::owned::entry_params`]).
+fn inout_params(
+    copy: &own::Ctors,
+    facts: &Facts,
+    params: &[Param],
+    body: &Block,
+) -> HashMap<Name, (Type, Binding)> {
     params
         .iter()
         .filter_map(|p| match p {
@@ -124,7 +131,9 @@ fn inout_params(copy: &own::Ctors, params: &[Param]) -> HashMap<Name, Type> {
                 name,
                 ty,
                 ..
-            } if !copy.is_copy(ty) => Some((name.clone(), ty.clone())),
+            } if !copy.is_copy(ty) => {
+                Some((name.clone(), (ty.clone(), facts.binding(addr(body), name))))
+            }
             _ => None,
         })
         .collect()
@@ -210,9 +219,10 @@ struct Elab<'a> {
     facts: &'a Facts,
     /// Local to the name of its drop flag.
     flags: HashMap<Name, Name>,
-    /// Non-copy `inout` parameters: the callee owns the value it was handed, so overwriting the
-    /// parameter drops it.
-    inouts: HashMap<Name, Type>,
+    /// Non-copy `inout` parameters of the body being walked, with their bindings: the callee
+    /// owns the value it was handed until it moves it, so overwriting the parameter drops the
+    /// old value where it still owns one, and no exit drops it (RFC 0216 D1).
+    inouts: HashMap<Name, (Type, Binding)>,
     /// Locals found to need a flag this run.
     need: Vec<Name>,
     tmp: usize,
@@ -522,12 +532,15 @@ impl Elab<'_> {
         }
     }
 
-    /// The old value of `x` before it is overwritten: an `inout` parameter always owns one.
+    /// The old value of `x` before it is overwritten. An `inout` parameter owns one unless it was
+    /// moved; where it was moved on some paths only, the edges into the meet dropped it.
     fn drop_old(&self, x: &Name, at: Span, k: Key, out: &mut Vec<Stmt>) {
-        if self.local(x).is_none() && self.inouts.contains_key(x) {
-            out.push(stmt(StmtKind::Drop(x.clone()), at));
-        } else {
-            self.drop_stmt(x, at, k, out);
+        match self.inouts.get(x).filter(|_| self.local(x).is_none()) {
+            Some(&(_, id)) if self.facts.must(k, id) => {
+                out.push(stmt(StmtKind::Drop(x.clone()), at));
+            }
+            Some(_) => {}
+            None => self.drop_stmt(x, at, k, out),
         }
     }
 
@@ -596,6 +609,29 @@ impl Elab<'_> {
                 self.flag_on(&x);
             }
         }
+        // An `inout` parameter moved on another path into `to` holds a value no exit reads before
+        // it is assigned again (RFC 0216 D2), so this edge drops what it still owns. The pass has
+        // no flag for a parameter: an observable drop that would run here is refused.
+        let mut inouts: Vec<(&Name, Binding, bool)> = (self.inouts.iter())
+            .filter(|(x, _)| self.local(x).is_none())
+            .map(|(x, (ty, id))| (x, *id, self.obs.of(ty)))
+            .collect();
+        inouts.sort_by(|a, b| a.0.cmp(b.0));
+        let mut drops = Vec::new();
+        for (x, id, obs) in inouts {
+            if self.facts.must(to, id) {
+                continue;
+            }
+            let here = self.facts.must(from, id);
+            if obs && (here || self.facts.may(to, id)) {
+                self.unsupported = Some(
+                    "an `inout` parameter moved on some paths only, whose old value has an observable drop",
+                );
+            } else if here {
+                drops.push(stmt(StmtKind::Drop(x.clone()), at));
+            }
+        }
+        out.extend(drops);
     }
 
     /// What `s` consumes, with a name bound by a `match` pattern standing for the scrutinee it
@@ -678,7 +714,10 @@ impl Elab<'_> {
     fn closure(&mut self, r: &mut Rhs, orig: &Rhs) {
         if let (Rhs::Closure(c), Rhs::Closure(o)) = (r, orig) {
             let saved = mem::take(&mut self.cx);
+            let inouts = inout_params(self.copy, self.facts, &o.params, &o.body);
+            let outer = mem::replace(&mut self.inouts, inouts);
             c.body = self.block(&o.body, owned_params(&o.params));
+            self.inouts = outer;
             self.cx = saved;
         }
     }
@@ -770,11 +809,11 @@ impl Elab<'_> {
                 let flagged = self.consume(&s.kind);
                 let x = &p.root;
                 let inout = self.local(x).is_none() && p.projs.is_empty();
-                match self
-                    .local(x)
-                    .map(|l| l.ty.clone())
-                    .or_else(|| inout.then(|| self.inouts.get(x).cloned()).flatten())
-                {
+                match self.local(x).map(|l| l.ty.clone()).or_else(|| {
+                    inout
+                        .then(|| self.inouts.get(x).map(|(t, _)| t.clone()))
+                        .flatten()
+                }) {
                     Some(ty) if p.projs.is_empty() => {
                         // What is left of the old value stays with its remainder.
                         for l in self.cx.scopes.iter_mut().flatten() {
@@ -1200,6 +1239,50 @@ mod tests {
             };
             at += i + 1;
         }
+    }
+
+    /// RFC 0216 D1 (#4290): an `inout` parameter owns its old value until it moves it. Moved and
+    /// filled again, nothing drops at the assignment; moved on one path only, the other path's
+    /// edge drops the value before the meet; never moved, the assignment drops it.
+    #[test]
+    fn an_inout_parameter_drops_its_old_value_only_where_it_owns_one() {
+        let src = "module t
+            fn eat(sink ys: List[i64]) -> i64 { ret 1 }
+            fn f(inout xs: List[i64]) -> i64 {
+                let n: i64 = eat(sink xs)
+                xs = std.list.new[i64]()
+                ret n
+            }
+            fn g(inout xs: List[i64], let b: bool) -> i64 {
+                if b {
+                    let n: i64 = eat(sink xs)
+                } else {
+                    let m: i64 = 2
+                }
+                xs = std.list.new[i64]()
+                ret 0
+            }
+            fn h(inout xs: List[i64]) -> Unit {
+                xs = std.list.new[i64]()
+                ret ()
+            }";
+        let t = elab(src);
+        let body = |f: &str| {
+            let at = t.find(&format!("fn {f}(")).expect("printed");
+            let end = t[at..].find("\n}").map_or(t.len(), |e| at + e);
+            t[at..end].lines().map(str::trim).collect::<Vec<_>>()
+        };
+        assert!(!body("f").contains(&"drop xs"), "{t}");
+        has(
+            &body("g").join("\n"),
+            &["let m: i64 = 2", "drop xs", "}", "xs = move _o1"],
+        );
+        assert_eq!(
+            body("g").iter().filter(|l| **l == "drop xs").count(),
+            1,
+            "{t}"
+        );
+        has(&body("h").join("\n"), &["drop xs", "xs = move _o1"]);
     }
 
     #[test]
