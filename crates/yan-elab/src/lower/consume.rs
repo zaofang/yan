@@ -106,6 +106,49 @@ impl Lower<'_, '_, '_> {
         true
     }
 
+    /// E413 (RFC 0213 D3): the argument `e`, passed to a taking parameter, names a place that an
+    /// earlier argument of the same call borrows (`lent`, each with its span). The borrow lasts
+    /// the call, so this is not the place's last use: it needs a copy. Returns whether it fired.
+    pub(super) fn lent_to_call(
+        &mut self,
+        lent: &[(Option<PlacePath>, Span)],
+        e: &j::Expr,
+        t: &Ty,
+        sp: Span,
+    ) -> bool {
+        let Some((root, path)) = place_path(e) else {
+            return false;
+        };
+        let borrowed_param =
+            (self.sig.params.iter()).any(|p| p.name == root && p.conv != Conv::Sink);
+        // A name the lowering made is its own to keep apart, as in `implicit_copy`.
+        let made = root.starts_with('_');
+        if t.is_copy() || made || !self.locals.contains_key(&root) || borrowed_param {
+            return false;
+        }
+        let Some(&(_, at)) = lent.iter().find(|(p, _)| {
+            p.as_ref()
+                .is_some_and(|(r, q)| *r == root && (q.starts_with(&path) || path.starts_with(q)))
+        }) else {
+            return false;
+        };
+        let text = self.cx.text(sp).to_owned();
+        self.err(
+            "E413",
+            sp,
+            yan_diag::message("E413.lent_to_this_call", &[("n", &text)]),
+        );
+        self.cx.fix(
+            Applicability::Auto,
+            &yan_diag::message("E413.fix_copy", &[]),
+            sp,
+            &format!("{text}.copy()"),
+        );
+        self.cx
+            .label(at, &yan_diag::message("E413.label_borrowed_here", &[]));
+        true
+    }
+
     /// `implicit_copy` for a value that leaves into a tuple, a list, a join or a fallback: a
     /// borrowed parameter is copied by `copy_out`, so only owned locals are checked.
     pub(super) fn moved_into(&mut self, a: &Atom, t: &Ty, sp: Span) {
@@ -434,5 +477,36 @@ fn view_or_in_elem(ct: &Ty) -> Option<Ty> {
     match ct {
         Ty::View(e) => Some((**e).clone()),
         t => in_elem(t),
+    }
+}
+
+/// A root local and the steps below it (`place_path`).
+pub(super) type PlacePath = (String, Vec<String>);
+
+/// The place an argument names: its root local and the steps below it, fields and literal
+/// indexes. A computed index stands for every element, so the path ends at what it indexes:
+/// two elements of one list may be one (4.3), and two literal indexes are one only when equal.
+pub(super) fn place_path(e: &j::Expr) -> Option<PlacePath> {
+    let (root, path, _) = steps(e)?;
+    Some((root, path))
+}
+
+/// `place_path`, and whether a computed index ended the path.
+fn steps(e: &j::Expr) -> Option<(String, Vec<String>, bool)> {
+    let step = |b: &j::Expr, s: String| {
+        let (root, mut path, open) = steps(b)?;
+        if !open {
+            path.push(s);
+        }
+        Some((root, path, open))
+    };
+    match &e.kind {
+        j::ExprKind::Name(n) => Some((n.clone(), Vec::new(), false)),
+        j::ExprKind::Attr(b, f, _) => step(b, f.clone()),
+        j::ExprKind::Index(b, k) => match &k.kind {
+            j::ExprKind::Lit(j::Lit::Int(i)) => step(b, format!("[{i}]")),
+            _ => steps(b).map(|(root, path, _)| (root, path, true)),
+        },
+        _ => None,
     }
 }
