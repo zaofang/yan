@@ -4,12 +4,13 @@
 //! E200 otherwise. Each name is checked here once, at the item that writes it, whatever reads it
 //! later; a signature is elaborated again for each instance, so the check is not in [`crate::sig`].
 
+use yan_core::derive::{STD_IMPLS, std_params};
 use yan_diag::Span;
 use yan_hir as j;
 
 use crate::ty::Ty;
 use crate::tybounds::Scope;
-use crate::{Cx, Globals, R, decorators, derived, impls, refuse, trait_args};
+use crate::{Cx, Globals, R, decorators, derived, refuse, trait_args};
 
 impl Globals {
     /// `tr` names a trait: one the module declares, before or after the bound (one of another
@@ -23,10 +24,7 @@ impl Globals {
     /// [`Self::names_trait`] accepts, one the std sources declare (`Sched`, `Concurrent`), or a
     /// std trait known by name alone (`Drop`, `Send`). Anything else is E200 in [`check`].
     pub(crate) fn knows_trait(&self, tr: &str) -> bool {
-        self.names_trait(tr)
-            || crate::stdlib::std_trait(tr).is_some()
-            || STD_IMPLS.iter().any(|(t, _)| *t == tr)
-            || impls::STD_UNSAFE.contains(&tr)
+        self.names_trait(tr) || yan_core::derive::known_std(tr)
     }
 
     /// The first trait a bound on type parameter `t` names that std declares or knows by name
@@ -51,23 +49,9 @@ impl Globals {
     }
 }
 
-/// The std traits an impl implements that no std source declares, besides the `unsafe` ones
-/// (R1288) and the derivable ones, with the number of their parameters: `Index[K]` (RFC 0115
-/// D4) and `Drop` (R343). `Exit` (R430) is declared in `std.result` (#2691 item 2).
-const STD_IMPLS: [(&str, usize); 2] = [("Index", 1), ("Drop", 0)];
-
 /// Whether `tr` is a std trait with functions and no declaration of its own: `Index`, `Drop`.
 pub(crate) fn std_impl(tr: &str) -> bool {
     STD_IMPLS.iter().any(|(t, _)| *t == tr)
-}
-
-/// The number of parameters of `tr`, a trait std declares or knows by name alone: those of
-/// [`STD_IMPLS`], none otherwise (no trait of the std sources, nor `Send` or `Sync`, has any).
-fn std_params(tr: &str) -> usize {
-    STD_IMPLS
-        .iter()
-        .find(|(t, _)| *t == tr)
-        .map_or(0, |(_, n)| *n)
 }
 
 /// E343 when a trait that takes `takes` type arguments is named with `given` (R1245).
