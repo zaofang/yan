@@ -1562,6 +1562,20 @@ mod tests {
     }
 
     #[test]
+    fn a_par_branch_matching_its_join_point_parameter_keeps_it_whole_on_every_jump() {
+        // `v = (f() else -1) else 7` in a `par` branch (#4276): the copy payload bound from the
+        // hoisted join point's parameter moves nothing, so both jumps reach `k6` with `v3` owned.
+        let t = elab(
+            "module t\nfn f(cap io: Io) -> Unit {\n par {\n  {\n   let o: Option[i64] = Some { value: 5 }\n\
+             jp k2(sink v3: Option[i64]) {\n    jp k6(sink v7: i64) {\n     let v: i64 = v7\n    }\n\
+             match v3 {\n     Some { value: o8 } => {\n      jump k6(o8)\n     }\n     None => {\n\
+             jump k6(7)\n     }\n    }\n   }\n   jump k2(o)\n  }\n }\n std.io.print(cap io, let v)\n ret ()\n}\n",
+        );
+        assert_eq!(t.matches("drop v3").count(), 1, "{t}");
+        assert!(!t.contains("rest v3"), "{t}");
+    }
+
+    #[test]
     fn a_copy_field_bound_by_a_pattern_passes_to_a_jump_without_moving_the_scrutinee() {
         let t = elab(
             "module t\nsum Sh { A { x: i64 }, B { x: i64, y: i64 } }\nfn f(let c: bool, let a: i64) -> i64 {\n let s: Sh = B { x: a, y: a }\n var r: i64 = 0\n match s {\n  A { x: p } => {\n   r = p\n  }\n  B { x: q, y: w } => {\n   jp k(let v: i64) {\n    r = v\n   }\n   if c {\n    jump k(w)\n   } else {\n    jump k(q)\n   }\n  }\n }\n ret r\n}\n",

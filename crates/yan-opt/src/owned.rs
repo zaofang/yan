@@ -267,14 +267,20 @@ impl<'a> Lower<'a> {
 
     fn block(&mut self, b: &'a Block, owned: &[(Name, Type)]) {
         self.scopes.push(Vec::new());
+        self.declare_owned(addr(b), owned);
+        self.seq(b, false);
+        self.scopes.pop();
+    }
+
+    /// Declare the owned locals a block binds on entry (its `sink` parameters) at `site`, with
+    /// their types: a `match` on one reads its payload types from them (#4276).
+    fn declare_owned(&mut self, site: usize, owned: &[(Name, Type)]) {
         for (n, ty) in owned {
             if !self.copy.is_copy(ty) {
                 self.tys.insert(n.clone(), ty.clone());
-                self.declare(addr(b), n);
+                self.declare(site, n);
             }
         }
-        self.seq(b, false);
-        self.scopes.pop();
     }
 
     /// A join point's body is entered only by its jumps; when it falls through it continues
@@ -323,11 +329,7 @@ impl<'a> Lower<'a> {
             self.cur = entry;
             self.mark(Key::Join(addr(s)));
             if hoisted {
-                for (n, ty) in owned_params(params) {
-                    if !self.copy.is_copy(&ty) {
-                        self.declare(addr(body), &n);
-                    }
-                }
+                self.declare_owned(addr(body), &owned_params(params));
                 self.seq(body, false);
             } else {
                 self.block(body, &owned_params(params));
