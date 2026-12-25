@@ -1,0 +1,45 @@
+-- spec: 10.1, 10.2, 10.3, 10.4
+-- rows: R1183, R1230
+-- note: an instance of a generic type has a derived trait only where its fields meet what the derived body asks at its type arguments, and a written generic impl only where its bounds hold, so `<`, a bound and `==` on one that holds an unbounded type parameter are E221 (#4256)
+-- expect: E221 at 24:35
+-- expect: E221 at 26:39
+-- expect: E221 at 28:33
+-- expect: E221 at 30:39
+-- expect: E221 at 32:45
+-- expect: E221 at 34:51
+-- expect: E221 at 36:51
+
+@derive(Eq, Ord, Hash)
+type O[T] = { v: T }
+
+type Plain[T] = { v: T }
+
+impl[T: Eq] Eq for Plain[T]
+  eq(self, o: Plain[T]) -> bool = self.v == o.v
+
+need[U: Eq](x: U) -> bool = x == x
+
+hash[U: Hash](x: U) -> U = x
+
+lt[T](a: O[T], b: O[T]) -> bool = a < b
+
+ge[T: Eq](a: O[T], b: O[T]) -> bool = a >= b
+
+pass[T](a: O[T]) -> bool = need(a)
+
+hashed[T: Eq](a: O[T]) -> O[T] = hash(a)
+
+same[T](a: Plain[T], b: Plain[T]) -> bool = a == b
+
+has[T](a: Plain[T], xs: List[Plain[T]]) -> bool = a in xs
+
+deep[T](a: O[Plain[T]], b: O[Plain[T]]) -> bool = a != b
+
+by_ord[T: Ord](a: O[T], b: O[T]) -> bool = a < b
+
+by_eq[T: Eq](a: Plain[T], xs: List[Plain[T]]) -> bool = a not in xs
+
+by_hash[T: Hash](a: O[T]) -> O[T] = hash(a)
+
+main() uses io =
+  io.print(by_ord(O(v: 1), O(v: 2)))

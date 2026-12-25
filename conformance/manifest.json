@@ -10668,6 +10668,40 @@
    ]
   },
   {
+   "path": "yag/fail/types/e221_derived_or_generic_impl_instance_at_parameter.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "10.1",
+    "10.2",
+    "10.3",
+    "10.4",
+    "13.2"
+   ],
+   "rows": [
+    "R1183",
+    "R1230"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E221",
+     "line": 20,
+     "col": 12
+    },
+    {
+     "code": "E221",
+     "line": 23,
+     "col": 12
+    },
+    {
+     "code": "E221",
+     "line": 26,
+     "col": 12
+    }
+   ]
+  },
+  {
    "path": "yag/fail/types/e221_eq_on_derived_generic_at_parameter.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -26279,6 +26313,59 @@
      "code": "E221",
      "line": 33,
      "col": 19
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/types/e221_derived_or_generic_impl_instance_at_parameter.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "10.1",
+    "10.2",
+    "10.3",
+    "10.4"
+   ],
+   "rows": [
+    "R1183",
+    "R1230"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E221",
+     "line": 24,
+     "col": 35
+    },
+    {
+     "code": "E221",
+     "line": 26,
+     "col": 39
+    },
+    {
+     "code": "E221",
+     "line": 28,
+     "col": 33
+    },
+    {
+     "code": "E221",
+     "line": 30,
+     "col": 39
+    },
+    {
+     "code": "E221",
+     "line": 32,
+     "col": 45
+    },
+    {
+     "code": "E221",
+     "line": 34,
+     "col": 51
+    },
+    {
+     "code": "E221",
+     "line": 36,
+     "col": 51
     }
    ]
   },
