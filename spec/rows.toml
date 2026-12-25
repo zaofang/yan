@@ -4237,3 +4237,18 @@ sections = "4.6"
 rows = "R1532"
 topic = "a `let` or `var` given such a value by a bare move owns it (a copy is E428, R1483), and a closure literal that takes it by `sink` must consume it on every path of its body, E412 otherwise (RFC 0217 D3, #4298)"
 sections = "4.6"
+
+[[entry]]
+rows = "R1533"
+topic = "a record or newtype whose field, a sum whose payload, or a tuple whose part holds a `@linear` value at the instance's type arguments is `@linear` itself: consumed exactly once (E412), by taking out its fields or parts that hold one or by a `match` arm that binds each of them, no `Drop` (E421); a built-in or std container is not (RFC 0218 D1, #4299)"
+sections = "5.4, 10.6"
+
+[[entry]]
+rows = "R1534"
+topic = "a copy reaches every value the copied one holds, the elements of a built-in or std container included: a copy, `let` capture or `old_p` snapshot of a value that holds a `@linear` value is E428; a view or arena reference duplicates nothing when copied itself, while `copy v` of a view of such elements is E428 (RFC 0218 D2, #4299)"
+sections = "4.2"
+
+[[entry]]
+rows = "R1535"
+topic = "a generic body is checked with its type parameters holding nothing `@linear`; a call that gives one a type that holds a `@linear` value reads the body checked with that parameter `@linear`: E428 where it copies a value of it, E412 where it may leave a `@linear` one unconsumed; a std function with no body is read from its signature (RFC 0218 D3, #4299)"
+sections = "10.1, 4.2"

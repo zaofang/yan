@@ -1,0 +1,32 @@
+-- spec: 5.4
+-- rows: R1533
+-- note: a `match` arm that leaves a part holding a `@linear` value to `_` consumes nothing, so the matched sum is still owed and is E412; the arm that binds it consumes it (RFC 0218 D1, #4299)
+-- expect: E412 at 23:9
+
+module conf.e412_match_arm_leaves_linear_part
+
+@linear
+record Handle { fd: i64 }
+
+sum Got { Found { value: i64, next: Handle }, Missing }
+
+fn close(sink h: Handle) -> i64 {
+    ret 0
+}
+
+fn recv(sink h: Handle) -> Got {
+    let g: Got = Found { value: 1, next: h }
+    ret g
+}
+
+fn f(sink h: Handle) -> i64 {
+    let got: Got = recv(sink h)
+    match got {
+        Found { value: v, next: _ } => {
+            ret v
+        }
+        Missing => {
+            ret 0
+        }
+    }
+}

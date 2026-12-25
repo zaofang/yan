@@ -1,0 +1,57 @@
+-- spec: 4.2
+-- rows: R1534, R1483
+-- note: a copy duplicates every value it reaches, so a copy of a record, a tuple or a list that holds a `@linear` value, and a `let` capture of such a list, is E428; a list of copy values copies (RFC 0218 D2, #4299)
+-- expect: E428 at 26:19
+-- expect: E428 at 36:33
+-- expect: E428 at 43:28
+-- expect: E428 at 48:30
+
+module conf.e428_copy_of_value_holding_linear
+
+@linear
+record Handle { fd: i64 }
+
+fn close(sink h: Handle) -> i64 {
+    ret 0
+}
+
+fn eat(sink t: Tuple(Handle, i64)) -> i64 {
+    ret 0
+}
+
+record Pair { h: Handle, n: i64 }
+
+fn pair(sink h: Handle) -> i64 {
+    let p: Pair = Pair { h: h, n: 1 }
+    let q: Pair = copy p
+    let a: Handle = move p.h
+    let b: Handle = move q.h
+    let x: i64 = close(sink a)
+    let y: i64 = close(sink b)
+    ret x
+}
+
+fn tuple(sink h: Handle) -> i64 {
+    let t: Tuple(Handle, i64) = (h, 1)
+    let u: Tuple(Handle, i64) = copy t
+    let x: i64 = eat(sink t)
+    let y: i64 = eat(sink u)
+    ret x
+}
+
+fn list(let xs: List[Handle]) -> i64 {
+    let ys: List[Handle] = copy xs
+    ret 0
+}
+
+fn capture(let xs: List[Handle]) -> i64 {
+    let f: Fn() -> i64 = fn [let xs]() -> i64 {
+        ret 0
+    }
+    ret 0
+}
+
+fn plain(let xs: List[i64]) -> i64 {
+    let ys: List[i64] = copy xs
+    ret 0
+}

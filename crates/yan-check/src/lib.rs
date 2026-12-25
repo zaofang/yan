@@ -24,6 +24,10 @@ mod inst;
 mod keeps;
 #[cfg(test)]
 mod keeps_tests;
+mod linear_targs;
+mod linear_ty;
+#[cfg(test)]
+mod linear_ty_tests;
 mod loans;
 mod methods;
 mod once_tasks;
@@ -460,7 +464,8 @@ fn run(
     (diags, alone.take(), viewed.take())
 }
 
-/// 5.4: a `drop` body uses no capability except `alloc`, and a `@linear` type has no `Drop`.
+/// 5.4: a `drop` body uses no capability except `alloc`, and a `@linear` type, or one that holds
+/// a `@linear` value (R1533), has no `Drop`.
 #[allow(clippy::too_many_arguments)]
 fn check_drop(
     g: &Globals,
@@ -486,7 +491,7 @@ fn check_drop(
             yan_diag::message("E421.drop_takes_capability", &[("name", &name.to_string())]),
         ));
     }
-    if base(&imp.for_ty).is_some_and(|t| g.linear.contains(t)) {
+    if g.holds_linear_ty(&imp.for_ty, linear_ty::Reach::Parts, None) {
         diags.push(error(
             file,
             src,
@@ -1037,6 +1042,9 @@ struct Cx<'g, 'm> {
     /// The parameter read as owning a `@linear` value while a caller asks whether this body
     /// keeps it to one call (R1530).
     assumed: Option<yan_flow::Binding>,
+    /// The type parameter read as `@linear` while a caller asks what this body does with a
+    /// value of it (R1535).
+    assumed_t: Option<Name>,
     /// The non-copy `inout` parameters of the body being walked, handed back at each of its
     /// exits (RFC 0216 D2).
     handed: Vec<yan_flow::Binding>,
@@ -1137,6 +1145,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             fail_edges: Vec::new(),
             post_reads: Vec::new(),
             assumed: None,
+            assumed_t: None,
             handed: Vec::new(),
             diags: Vec::new(),
         };
@@ -1410,7 +1419,7 @@ impl<'g, 'm> Cx<'g, 'm> {
 
     /// For a `@linear` type, its linear fields (empty when it is not a record).
     fn linear(&self, t: Option<&Type>) -> Option<Vec<Name>> {
-        t.filter(|t| self.is_linear(t, &mut HashSet::new()))
+        t.filter(|t| self.is_linear(t))
             .map(|t| self.linear_fields(Some(t)))
     }
 
@@ -1439,11 +1448,19 @@ impl<'g, 'm> Cx<'g, 'm> {
         })
     }
 
-    /// A copy of `n` would copy a `@linear` value: [`Self::owns_linear`], or a `var` that has
+    /// A copy of `n` would copy a `@linear` value: [`Self::carries_linear`], or a value whose
+    /// type holds one where a copy reaches, a container's elements among them (R1534).
+    fn copies_linear(&self, n: &Name) -> bool {
+        self.carries_linear(n)
+            || (self.env.get(n))
+                .is_some_and(|b| b.ty.as_ref().is_some_and(|t| self.copy_holds_linear(t)))
+    }
+
+    /// `n` owns a `@linear` value by its flow fact: [`Self::owns_linear`], or a `var` that has
     /// held a closure owning one. The `var` is read as still holding it, since which closure it
     /// holds at the copy is a flow fact the walk does not have; a `var` given a plain closure
     /// after its linear one was consumed is refused too.
-    fn copies_linear(&self, n: &Name) -> bool {
+    fn carries_linear(&self, n: &Name) -> bool {
         self.owns_linear(n)
             || self
                 .env
@@ -1452,12 +1469,13 @@ impl<'g, 'm> Cx<'g, 'm> {
     }
 
     /// E428 (R1483): a copy of a `@linear` value, of a place whose type is one (a field, a list
-    /// item, a tuple part), or of a closure that owns one, would be consumed twice.
+    /// item, a tuple part), of a value whose type holds one (R1534), or of a closure that owns
+    /// one, would be consumed twice.
     fn linear_copy(&mut self, p: &Place, at: Span) {
         let whole = p.projs.is_empty() && self.copies_linear(&p.root);
         let ty = (self.env.get(&p.root).and_then(|b| b.ty.clone()))
             .and_then(|t| yan_core::lent::place_ty(self.g.ast, &t, &p.projs));
-        if whole || ty.is_some_and(|t| self.is_linear(&t, &mut HashSet::new())) {
+        if whole || ty.is_some_and(|t| self.copy_op_holds_linear(&t)) {
             let n = p.projs.iter().fold(p.root.to_string(), |n, pr| match pr {
                 Proj::Field(f, _) => format!("{n}.{f}"),
                 Proj::Index(Atom::Name(i, _)) => format!("{n}[{i}]"),
@@ -1465,54 +1483,6 @@ impl<'g, 'm> Cx<'g, 'm> {
             });
             self.err("E428", at, yan_diag::message("E428.copy", &[("n", &n)]));
         }
-    }
-
-    /// `@linear` by attribute, or an instance of a generic sum with a `@linear` substituted field.
-    ///
-    /// Whether an instance is linear depends only on the sum and on which of its arguments are,
-    /// so `seen` holds that pair, not the instance's text: a sum whose field grows its argument
-    /// (`G[T]` holding `G[List[T]]`) meets the same pair again and the walk ends (#4267).
-    fn is_linear(&self, t: &Type, seen: &mut HashSet<String>) -> bool {
-        let Type::Named(n) = t else { return false };
-        let Some(b) = n.path.last() else { return false };
-        if self.g.linear.contains(b.as_str()) {
-            return true;
-        }
-        let path = n.path.join(".");
-        let Some(def) = self.g.sum_defs.get(&path) else {
-            return false;
-        };
-        if def.tparams.is_empty() {
-            return false;
-        }
-        let args: String = (n.args.iter())
-            .map(|a| match a {
-                TArg::Type(t) if self.is_linear(t, &mut HashSet::new()) => '1',
-                _ => '0',
-            })
-            .collect();
-        if !seen.insert(format!("{path}[{args}]")) {
-            return false;
-        }
-        def.variants
-            .iter()
-            .flat_map(|v| v.fields.iter().flatten())
-            .any(|f| self.is_linear(&subst::apply(&f.ty, &def.tparams, &n.args), seen))
-    }
-
-    /// The fields of a record type that are themselves `@linear`.
-    fn linear_fields(&self, t: Option<&Type>) -> Vec<Name> {
-        let Some(Type::Named(n)) = t else {
-            return Vec::new();
-        };
-        let Some(r) = self.g.records.get(&n.path.join(".")) else {
-            return Vec::new();
-        };
-        r.fields
-            .iter()
-            .filter(|f| base(&f.ty).is_some_and(|b| self.g.linear.contains(b)))
-            .map(|f| f.name.clone())
-            .collect()
     }
 
     /// `n` is an owned, non-copy local: storing it or passing it to a jump moves it, as
@@ -1586,7 +1556,7 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
         // A `@linear` record is consumed by taking its fields out (5.4), and what is left of it
         // is dropped field by field: only a custom `Drop` would run on a partial value.
-        if base(&ty).is_some_and(|b| self.g.linear.contains(b)) && !self.g.obs.is_custom_drop(&ty) {
+        if self.is_linear(&ty) && !self.g.obs.is_custom_drop(&ty) {
             return;
         }
         let field = self.field_ty(&ty, path);
@@ -1897,6 +1867,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             self.views.insert(n, v);
         }
         self.bind_pat_typed(p, scrutinee, span);
+        self.arm_consumes(p, scrutinee, view);
         scope
     }
 
@@ -3367,7 +3338,8 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.task_calls.insert(key.to_owned());
             }
             if !f.tparams.is_empty() && c.targs.len() == f.tparams.len() {
-                let targs = c.targs.iter().cloned().map(Some).collect();
+                let targs: Vec<_> = c.targs.iter().cloned().map(Some).collect();
+                self.linear_targs(key, &targs, c.span);
                 self.generic_calls.push((key.to_owned(), targs, c.span));
             }
             self.callee_args(c, &f.path.join("."), f);
@@ -3422,6 +3394,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 return (None, None);
             };
             self.std_args(c, id);
+            self.linear_std_targs(c, id);
             // The declaration is written in std: a built-in it names beside a module's own
             // type of that name is spelled by its full path (R1498, #4189).
             let ret = yan_core::std_call::result_in(id, &c.targs, &|n| self.g.declares_type(n));
