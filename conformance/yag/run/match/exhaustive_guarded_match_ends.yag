@@ -1,0 +1,50 @@
+# spec: 16.5, 3.5
+# rows: R1540, R1538
+# note: a guarded match no value leaves unmatched ends with `unreachable` in Yan Core, so a function whose last statement it is, and whose every case returns, has no path to its end: on a record matched whole by `Pt(x, name=n)`, a tuple matched whole by `(a, b)`, a sum, and integers covered by guards (#4309)
+# stdout:
+# p at 1
+# 3
+# big circle
+# -1 1
+
+class Pt:
+    x: int
+    name: str
+
+type Shape = Circle(r: float) | Square(s: float)
+
+def label(p: Pt, short: bool) -> str:
+    match p:
+        case Pt(name=n, x=x) if short:
+            return n
+        case Pt(x, name=n):
+            return f"{n} at {x}"
+
+def total(a: int, b: int) -> int:
+    match (a, b):
+        case (0, y) if y > 0:
+            return y
+        case (x, y):
+            return x + y
+
+def size(s: Shape) -> str:
+    match s:
+        case Circle(r) if r > 1.0:
+            return "big circle"
+        case Circle(r):
+            return "circle"
+        case Square(s):
+            return "square"
+
+def sign(n: int) -> int:
+    match n:
+        case m if m < 0:
+            return -1
+        case m if m >= 0:
+            return 1
+
+pub def main() uses io:
+    io.print(label(Pt(1, "p"), False))
+    io.print(str(total(1, 2)))
+    io.print(size(Circle(2.0)))
+    io.print(f"{sign(-4)} {sign(5)}")

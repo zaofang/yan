@@ -1,0 +1,4 @@
+spec = "16.5"
+rows = ["R1540"]
+as = "yir"
+note = "a guarded match whose last case matches every record ends its loop with `unreachable`, which no value reaches, in place of the final `break` (#4309)"
