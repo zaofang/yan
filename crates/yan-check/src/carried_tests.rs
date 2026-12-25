@@ -1,5 +1,6 @@
 //! A closure passed to a parameter that passes it on keeps its captured capabilities in the
-//! call's result and in the call's `var` arguments (RFC 0215, `carried`).
+//! call's result and in the call's `var` arguments (RFC 0215, `carried`), and an `inout` or
+//! `MutView` parameter that holds it lets it out of the call (R1433, R1525).
 
 use crate::check;
 
@@ -111,4 +112,82 @@ fn a_result_that_may_hold_the_closure_brings_its_capability_to_a_callee() {
         ),
     );
     assert_eq!(codes(&src), [("E301".to_owned(), 29)]);
+}
+
+/// `with_closure` with the parameters `params` after `cap io: Io`.
+fn with_params(params: &str, ret: &str, body: &str) -> String {
+    with_closure(ret, body).replace(
+        "fn later(cap io: Io)",
+        &format!("fn later(cap io: Io, {params})"),
+    )
+}
+
+#[test]
+fn an_inout_parameter_that_may_hold_the_closure_lets_it_out() {
+    let f = "Fn(let Str) -> Unit";
+    let xs = format!("inout xs: List[{f}]");
+    // Stored through a callee, one level or behind a copy of the result of another.
+    for body in [
+        "    keep(cap io, inout xs, let k)\n    ret ()".to_owned(),
+        format!(
+            "    let r: {f} = identity(cap io, let k)\n    keep(cap io, inout xs, let r)\n    ret ()"
+        ),
+    ] {
+        assert_eq!(
+            codes(&with_params(&xs, "Unit", &body)),
+            [("E306".to_owned(), 24)],
+            "{body}"
+        );
+    }
+    // Written into the parameter whole, or into a field or element of it.
+    let g = format!("inout g: {f}");
+    let body = "    g = k\n    ret ()";
+    assert_eq!(
+        codes(&with_params(&g, "Unit", body)),
+        [("E306".to_owned(), 24)]
+    );
+    let m = format!("let m: MutView[{f}]");
+    let body = "    m[0] = k\n    ret ()";
+    assert_eq!(
+        codes(&with_params(&m, "Unit", body)),
+        [("E306".to_owned(), 24)]
+    );
+}
+
+#[test]
+fn an_inout_parameter_that_holds_none_of_the_closure_keeps_it_in() {
+    let f = "Fn(let Str) -> Unit";
+    // The closure is kept in a local list and run there; the parameter only counts.
+    let body = format!(
+        "    var xs: List[{f}] = std.list.new[{f}]()\n    keep(cap io, inout xs, let k)\n    let h: {f} = xs[0]\n    h(let \"a\")\n    n = 1\n    ret ()"
+    );
+    assert_eq!(codes(&with_params("inout n: i64", "Unit", &body)), []);
+    // A callee that cannot store the closure in the parameter, by its signature.
+    let body = "    let c: i64 = count(cap io, let k)\n    n = c\n    ret ()";
+    assert_eq!(codes(&with_params("inout n: i64", "Unit", body)), []);
+}
+
+#[test]
+fn a_closure_written_into_a_binding_or_read_out_of_one_keeps_its_capability() {
+    let f = "Fn(let Str) -> Unit";
+    // An element read back from a list that holds the closure may be it.
+    let body = format!(
+        "    var xs: List[{f}] = std.list.new[{f}]()\n    keep(cap io, inout xs, let k)\n    let h: {f} = xs[0]\n    ret h"
+    );
+    assert_eq!(codes(&with_closure(f, &body)), [("E306".to_owned(), 24)]);
+    // A closure assigned over another is returned, or passed where `io` is not declared.
+    let body = format!(
+        "    var h: {f} = identity(cap io, let k)\n    h = fn [let io](let s: Str) -> Unit {{\n        let u: Unit = std.io.print(cap io, let s)\n        ret u\n    }}\n    ret h"
+    );
+    assert_eq!(
+        codes(&with_closure(f, &body)),
+        [("E306".to_owned(), 24), ("E306".to_owned(), 29)]
+    );
+    let body = format!(
+        "    var h: {f} = fn [](let s: Str) -> Unit {{\n        ret ()\n    }}\n    h = fn [let io](let s: Str) -> Unit {{\n        let u: Unit = std.io.print(cap io, let s)\n        ret u\n    }}\n    let u: Unit = quiet(let h)\n    ret u"
+    );
+    assert_eq!(
+        codes(&with_closure("Unit", &body)),
+        [("E301".to_owned(), 35)]
+    );
 }

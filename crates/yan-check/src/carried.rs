@@ -1,13 +1,16 @@
-//! What a call passes on of the closures it is given (RFC 0215). A parameter whose type does not
-//! show what it holds passes its argument on to the call's result and to each `var` argument
-//! that can hold it, decided at the caller from the signature (R1435, `loans::passing`). The
-//! capabilities a closure captures go with it: a value that may hold the closure escapes with
-//! them, E306 at the capture as for the closure (R1525), and is checked at a later callee as the
-//! closure is, E301 (R1526). A captured borrow travels as the closure's origin in `loans`, so its
-//! E406 stays with the closure.
+//! What a value holds of the closures it may be (7.2, RFC 0215): the closure a literal makes, a
+//! copy of a binding, a field or element written with one, and what a call passes on of the
+//! closures it is given. A parameter whose type does not show what it holds passes its argument
+//! on to the call's result and to each `var` argument that can hold it, decided at the caller
+//! from the signature (R1435, `loans::passing`). The capabilities a closure captures go with it:
+//! a value that may hold the closure escapes with them, E306 at the capture as for the closure
+//! (R1525), and is checked at a later callee as the closure is, E301 (R1526). An `inout` or
+//! `MutView` parameter is handed back at every exit, so a closure it holds escapes the call
+//! (R1433, R1528). A captured borrow travels as the closure's origin in `loans`, so its E406
+//! stays with the closure and its store through a parameter is E414 there.
 
-use super::{Cx, loans};
-use yan_core::ast::{Arg, Atom, Call, Conv, Name, Param, Rhs, Type};
+use super::{Binding, Cx, Kind, loans, nondet_marker, views};
+use yan_core::ast::{Arg, Atom, Call, Closure, Conv, Name, Param, Rhs, Type};
 use yan_diag::Span;
 
 /// What a value holds of the closures it may be: the captures that make it non-escaping, and
@@ -32,6 +35,63 @@ fn arg_name(a: &Arg) -> Option<&Name> {
 }
 
 impl Cx<'_, '_> {
+    /// What the value `rhs` makes holds of the closures it may be: a closure literal's own
+    /// captures; a copy's, a part's of the value it is read from (as a part has the whole's
+    /// origin, 4.5); and what a call passes on to its result (R1525, R1526).
+    pub(super) fn holds(&self, rhs: &Rhs) -> Held {
+        let name = match rhs {
+            Rhs::Closure(c) => return (self.bad_captures(c), self.cap_captures(c)),
+            Rhs::Atom(Atom::Name(n, _)) => n,
+            Rhs::Copy(p) | Rhs::Move(p) | Rhs::Proj(p) => &p.root,
+            _ => return self.rhs_holds(rhs),
+        };
+        self.env.get(name).map_or_else(Held::default, |b| {
+            (b.bad_captures.clone(), b.cap_captures.clone())
+        })
+    }
+
+    /// The captures that keep the closure `c` from escaping: a capability (E306, R467), an
+    /// `inout` capture or one whose type holds a borrow (E406).
+    fn bad_captures(&self, c: &Closure) -> Vec<(&'static str, Span)> {
+        (c.captures.iter())
+            .filter_map(|(cv, n, sp)| {
+                let b = self.env.get(n);
+                if b.is_some_and(|b| b.kind == Kind::Cap) {
+                    return Some(("E306", *sp));
+                }
+                let borrows = (b.and_then(|b| b.ty.as_ref()))
+                    .is_some_and(|t| views::holds_ref(&self.g.ctors, t));
+                (*cv == Conv::Inout || borrows).then_some(("E406", *sp))
+            })
+            .collect()
+    }
+
+    /// The capabilities the closure `c` captures, directly or through a closure it captures,
+    /// and its `nondet` marker (R1025).
+    fn cap_captures(&self, c: &Closure) -> Vec<(Name, Type)> {
+        (c.captures.iter())
+            .flat_map(|(_, n, _)| match self.env.get(n) {
+                Some(b) if b.kind == Kind::Cap => {
+                    b.ty.clone().map(|t| (n.clone(), t)).into_iter().collect()
+                }
+                Some(b) => b.cap_captures.clone(),
+                None => Vec::new(),
+            })
+            .chain(nondet_marker(c))
+            .collect()
+    }
+
+    /// The binding is a parameter its caller reads back after the call: an `inout` one, or a
+    /// `MutView` one, which writes the caller's elements. Every exit hands it back, so what it
+    /// holds escapes the call as a returned value does (R1433, R1528).
+    pub(super) fn handed_back(&self, b: &Binding) -> bool {
+        let (true, Kind::Param(conv)) = (b.param, b.kind) else {
+            return false;
+        };
+        let unique = (b.ty.as_ref()).is_some_and(|t| views::holds_mut_view(self.g, t));
+        loans::writes_back(Some(conv), unique)
+    }
+
     /// What the arguments of `c` at parameters that pass into a value of type `to` hold
     /// (`skip` excepted): the captured capabilities of their closures (R1525, R1526).
     fn passed(&self, c: &Call, to: &Type, skip: Option<usize>) -> Held {
@@ -86,7 +146,7 @@ impl Cx<'_, '_> {
 }
 
 /// Add what `xs` has that `to` lacks, once: one closure reaches a value by many paths.
-fn extend<T: PartialEq>(to: &mut Vec<T>, xs: impl IntoIterator<Item = T>) {
+pub(super) fn extend<T: PartialEq>(to: &mut Vec<T>, xs: impl IntoIterator<Item = T>) {
     for x in xs {
         if !to.contains(&x) {
             to.push(x);
