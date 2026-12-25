@@ -31744,6 +31744,73 @@
    ]
   },
   {
+   "path": "yir/fail/e412_closure_body_leaves_linear_closure.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [
+    "R1532",
+    "R816"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E412",
+     "line": 21,
+     "col": 40
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e412_linear_closure_carried_by_plain_closure.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.6",
+    "4.2"
+   ],
+   "rows": [
+    "R1530",
+    "R1531",
+    "R816"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E412",
+     "line": 28,
+     "col": 36
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e412_linear_closure_leaves_function.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [
+    "R1531",
+    "R816"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E412",
+     "line": 24,
+     "col": 9
+    },
+    {
+     "code": "E412",
+     "line": 33,
+     "col": 27
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e412_linear_closure_never_called.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -31761,6 +31828,38 @@
      "code": "E412",
      "line": 17,
      "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e412_linear_closure_to_at_most_once_parameter.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.6",
+    "5.4"
+   ],
+   "rows": [
+    "R1530",
+    "R816",
+    "R443"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E412",
+     "line": 36,
+     "col": 29
+    },
+    {
+     "code": "E412",
+     "line": 42,
+     "col": 30
+    },
+    {
+     "code": "E412",
+     "line": 48,
+     "col": 53
     }
    ]
   },
@@ -32386,6 +32485,64 @@
      "code": "E428",
      "line": 17,
      "col": 30
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e428_linear_closure_to_copying_parameter.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.6",
+    "4.2"
+   ],
+   "rows": [
+    "R1530",
+    "R816"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E428",
+     "line": 55,
+     "col": 29
+    },
+    {
+     "code": "E428",
+     "line": 61,
+     "col": 28
+    },
+    {
+     "code": "E428",
+     "line": 67,
+     "col": 57
+    },
+    {
+     "code": "E428",
+     "line": 75,
+     "col": 31
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e428_moved_linear_closure_copied.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.6",
+    "4.2"
+   ],
+   "rows": [
+    "R1532",
+    "R1483",
+    "R816"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E428",
+     "line": 22,
+     "col": 31
     }
    ]
   },
@@ -33433,6 +33590,22 @@
    "exit": 0
   },
   {
+   "path": "yir/run/linear_closure_to_exactly_once_parameter.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [
+    "R1530",
+    "R816"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3 4 1 6\n",
+   "exit": 0
+  },
+  {
    "path": "yir/run/linear_let_parameter_read_in_ensures.yir",
    "kind": "run",
    "milestone": "M0",
@@ -33586,6 +33759,22 @@
    "expect": [],
    "stdout": null,
    "exit": 101
+  },
+  {
+   "path": "yir/run/once_parameter_copied_without_linear.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [
+    "R1530",
+    "R815"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "14 0\n",
+   "exit": 0
   },
   {
    "path": "yir/run/overflow.yir",

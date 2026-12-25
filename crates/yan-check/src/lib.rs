@@ -21,6 +21,9 @@ mod float_keys;
 mod flow;
 mod hand_back;
 mod inst;
+mod keeps;
+#[cfg(test)]
+mod keeps_tests;
 mod loans;
 mod methods;
 mod once_tasks;
@@ -670,6 +673,8 @@ struct Globals<'m> {
     newtypes: HashSet<String>,
     /// Impl methods and trait default bodies, by call-graph key (#2739).
     methods: methods::Methods<'m>,
+    /// Which parameters of the module's bodies keep a hidden `@linear` value to one call (R1530).
+    keeps: keeps::Keeps,
 }
 
 impl<'m> Globals<'m> {
@@ -720,6 +725,7 @@ impl<'m> Globals<'m> {
             decls: yan_core::facts::decls(&m.items),
             newtypes: HashSet::new(),
             methods: methods::Methods::new(&m.items),
+            keeps: keeps::Keeps::default(),
         };
         for it in yan_core::prelude::items().iter().chain(&m.items) {
             let linear = it.attrs.iter().any(|a| a.name == "linear");
@@ -1025,6 +1031,9 @@ struct Cx<'g, 'm> {
     fail_edges: Vec<(Name, Name)>,
     /// The parameters the `ensures` name, read at each normal return (R1519).
     post_reads: Vec<(yan_flow::Binding, Span)>,
+    /// The parameter read as owning a `@linear` value while a caller asks whether this body
+    /// keeps it to one call (R1530).
+    assumed: Option<yan_flow::Binding>,
     /// The non-copy `inout` parameters of the body being walked, handed back at each of its
     /// exits (RFC 0216 D2).
     handed: Vec<yan_flow::Binding>,
@@ -1124,6 +1133,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             pending_escapes: Vec::new(),
             fail_edges: Vec::new(),
             post_reads: Vec::new(),
+            assumed: None,
             handed: Vec::new(),
             diags: Vec::new(),
         };
@@ -1403,15 +1413,19 @@ impl<'g, 'm> Cx<'g, 'm> {
                 (c.captures.iter()).any(|(cv, n, _)| *cv == Conv::Sink && self.owns_linear(n))
             }
             Rhs::Move(p) => p.projs.is_empty() && self.owns_linear(&p.root),
+            // `let k = g` moves `g` as `Rhs::Move` does (R1532).
+            Rhs::Atom(Atom::Name(n, _)) => self.owns_linear(n),
             _ => false,
         }
     }
 
-    /// `n` is a `@linear` value or a `let` closure that owns one (R816).
+    /// `n` is a `@linear` value or a `let` closure that owns one (R816), or the parameter a
+    /// caller's question reads as one (R1530).
     fn owns_linear(&self, n: &Name) -> bool {
         self.env.get(n).is_some_and(|b| {
             self.linear(b.ty.as_ref()).is_some()
                 || (b.kind == Kind::Let && self.flow.holds_linear(b.id))
+                || self.assumed == Some(b.id)
         })
     }
 
@@ -2291,6 +2305,9 @@ impl<'g, 'm> Cx<'g, 'm> {
             }
             StmtKind::Break { label, value } => {
                 if let Some(v) = value {
+                    if let Atom::Name(n, sp) = v {
+                        self.linear_escape(n, *sp);
+                    }
                     self.atom(v, How::Read);
                 }
                 self.consume(&s.kind, s.span);
@@ -2314,6 +2331,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     }
                     if let Atom::Name(n, sp) = a {
                         self.failing_assign(p, false, n, *sp);
+                        self.linear_escape(n, *sp);
                     }
                 }
                 for a in args {
@@ -3138,7 +3156,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     Some(f) => self.fail.replace(f.clone()),
                     None => self.fail.clone(),
                 };
-                let captured: Vec<(yan_flow::Binding, &Name)> = (c.captures.iter())
+                let mut captured: Vec<(yan_flow::Binding, &Name)> = (c.captures.iter())
                     .filter_map(|(_, n, _)| self.env.get(n).map(|b| (b.id, n)))
                     .collect();
                 // A capture the closure holds a value of, by `let` (a copy) or `sink`, is the
@@ -3155,6 +3173,8 @@ impl<'g, 'm> Cx<'g, 'm> {
                 let mark = self.flow.move_mark();
                 let body = self.flow.enter_body();
                 let entry = self.flow.cur;
+                let hidden = self.bind_hidden_captures(c);
+                captured.extend(hidden.iter().map(|(id, n)| (*id, n)));
                 let failing = self.failing_enter_body();
                 for p in &c.params {
                     self.bind_param(p, at);
@@ -3260,6 +3280,7 @@ impl<'g, 'm> Cx<'g, 'm> {
     /// `Methods::signature` gives it, #2757).
     fn call(&mut self, c: &Call) -> (Option<String>, Option<Cow<'m, FnDef>>) {
         self.pass_to_var_args(c);
+        self.linear_args(c);
         for a in &c.args {
             match a {
                 Arg::Value(conv, Atom::Name(n, sp), _) => {

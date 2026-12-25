@@ -1,0 +1,51 @@
+-- spec: 4.6, 5.4
+-- rows: R1530, R816, R443
+-- note: a closure that owns a `@linear` value must be called exactly once, so a call that gives it to a parameter the callee may leave uncalled (called on one path, never called, or std's at-most-once `Lazy`) is E412 at the argument (#4298)
+-- expect: E412 at 36:29
+-- expect: E412 at 42:30
+-- expect: E412 at 48:53
+
+module conf.e412_linear_closure_to_at_most_once_parameter
+
+@linear
+record Handle { fd: i64 }
+
+fn close(sink h: Handle) -> i64 {
+    ret 0
+}
+
+fn maybe(sink f: once Fn() -> i64, let c: bool) -> i64 {
+    if c {
+        let a: i64 = f()
+        ret a
+    }
+    ret 0
+}
+
+fn ignore(sink f: once Fn() -> i64) -> i64 {
+    ret 0
+}
+
+fn main() -> Unit {
+    let c: bool = lt_i64(let 2, let 1)
+    let h: Handle = Handle { fd: 3 }
+    let g: once Fn() -> i64 = once fn [sink h]() -> i64 {
+        let n: i64 = close(sink h)
+        ret n
+    }
+    let a: i64 = maybe(sink g, let c)
+    let k: Handle = Handle { fd: 4 }
+    let j: once Fn() -> i64 = once fn [sink k]() -> i64 {
+        let n: i64 = close(sink k)
+        ret n
+    }
+    let b: i64 = ignore(sink j)
+    let p: Handle = Handle { fd: 5 }
+    let m: once Fn() -> i64 = once fn [sink p]() -> i64 {
+        let n: i64 = close(sink p)
+        ret n
+    }
+    let l: Lazy[i64] = std.sync.lazy.Lazy[i64](sink m)
+    let d: i64 = std.sync.lazy.force[i64](let l)
+    ret ()
+}
