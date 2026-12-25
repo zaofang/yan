@@ -1,0 +1,46 @@
+# spec: 4.5, 7.2
+# rows: R1541, R1525, R1433
+# note: a callee that stores a closure through its MutView argument writes the list under it, so a closure given to it escapes with the capability it captures when that list is a MutView or var parameter of the caller, or a local the caller returns, decided from the callee's signature (#4316)
+# expect: E306 at 27:22
+# expect: E306 at 30:26
+# expect: E306 at 33:26
+# expect: E306 at 36:28
+# expect: E306 at 40:24
+# expect: E306 at 45:24
+
+class Box:
+    f: Callable[[str], None]
+
+def identity(f: Callable[[str], None]) -> Callable[[str], None] uses io:
+    return f
+
+def put(m: MutView[Callable[[str], None]], f: Callable[[str], None]) -> None uses io:
+    m[0] = f
+
+def through(m: MutView[Callable[[str], None]], f: Callable[[str], None]) -> None uses io:
+    put(m, f)
+
+def put_box(m: MutView[Box], f: Callable[[str], None]) -> None uses io:
+    m[0] = Box(f=f)
+
+def one(m: MutView[Callable[[str], None]]) -> None uses io:
+    put(m, lambda s: io.print(s))
+
+def two(m: MutView[Callable[[str], None]]) -> None uses io:
+    through(m, lambda s: io.print(s))
+
+def boxed(m: MutView[Box]) -> None uses io:
+    put_box(m, lambda s: io.print(s))
+
+def after_identity(m: MutView[Callable[[str], None]]) -> None uses io:
+    g = identity(lambda s: io.print(s))
+    put(m, g)
+
+def var_lent(var xs: list[Callable[[str], None]]) -> None uses io:
+    put(&xs, lambda s: io.print(s))
+
+def returned() -> list[Callable[[str], None]] uses io:
+    xs: list[Callable[[str], None]] = []
+    xs.append(lambda s: None)
+    put(&xs, lambda s: io.print(s))
+    return xs
