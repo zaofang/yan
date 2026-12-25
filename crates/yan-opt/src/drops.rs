@@ -187,6 +187,9 @@ struct Cx {
     tops: Vec<Top>,
     /// Names bound by projections and `match` patterns, to what they view.
     views: own::Views,
+    /// The join points of the `par` branches seen so far whose bodies declare into the branch's
+    /// scope (`bindings::branch_jps`).
+    branch_jps: HashSet<*const Stmt>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -352,13 +355,22 @@ impl Elab<'_> {
         }
     }
 
-    /// A `par` branch: what its top-level join points bind is visible after the `par`, so their
-    /// bodies declare into the enclosing scope.
-    fn hoisted_block(&mut self, b: &Block) -> Block {
+    /// A `par` branch: what the join points that are part of it bind (`bindings::branch_jps`) is
+    /// visible after the `par`, so their bodies declare into the enclosing scope.
+    fn branch_block(&mut self, b: &Block) -> Block {
+        self.cx.branch_jps.extend(yan_core::bindings::branch_jps(b));
         let mut out = Vec::new();
-        for s in &b.stmts {
+        self.branch_seq(&b.stmts, &mut out);
+        Block { stmts: out }
+    }
+
+    /// The statements of a `par` branch or of the body of one of its join points.
+    fn branch_seq(&mut self, stmts: &[Stmt], out: &mut Vec<Stmt>) {
+        for s in stmts {
             match &s.kind {
-                StmtKind::Jp { name, params, body } => {
+                StmtKind::Jp { name, params, body }
+                    if self.cx.branch_jps.contains(&std::ptr::from_ref(s)) =>
+                {
                     self.cx.jps.insert(
                         name.clone(),
                         Jp {
@@ -375,9 +387,7 @@ impl Elab<'_> {
                     let owned = owned_params(params);
                     let group: Vec<(&Name, &Type)> = owned.iter().map(|(n, t)| (n, t)).collect();
                     self.declare_group(&group, addr(body), s.span, &mut nb);
-                    for s in &body.stmts {
-                        self.stmt(s, &mut nb);
-                    }
+                    self.branch_seq(&body.stmts, &mut nb);
                     // What the body binds is not yet bound where the branch jumps to it, so
                     // those jumps drop only what the branch bound after the join point.
                     let here = self.here();
@@ -394,11 +404,10 @@ impl Elab<'_> {
                     ));
                 }
                 _ => {
-                    self.stmt(s, &mut out);
+                    self.stmt(s, out);
                 }
             }
         }
-        Block { stmts: out }
     }
 
     fn here(&self) -> Pos {
@@ -1054,7 +1063,7 @@ impl Elab<'_> {
                 flow
             }
             StmtKind::Par { concurrent, blocks } => {
-                let blocks = blocks.iter().map(|b| self.hoisted_block(b)).collect();
+                let blocks = blocks.iter().map(|b| self.branch_block(b)).collect();
                 out.push(stmt(
                     StmtKind::Par {
                         concurrent: *concurrent,
@@ -1573,6 +1582,95 @@ mod tests {
         );
         assert_eq!(t.matches("drop v3").count(), 1, "{t}");
         assert!(!t.contains("rest v3"), "{t}");
+    }
+
+    /// `v = (f() else e -> d) else d` in a `par` branch, with a payload that is not copy
+    /// (#4279), as the elaborator writes it: `k6` sits at the top of the body of `k2`.
+    const NESTED_ELSE: &str = "module t\nfn f(cap io: Io) -> Unit {\n par {\n  {\n\
+         let o: Option[Str] = Some { value: \"five\" }\n   jp k2(sink v3: Option[Str]) {\n\
+         jp k6(sink v7: Str) {\n     let v: Str = move v7\n    }\n    match v3 {\n\
+         Some { value: o8 } => {\n      jump k6(o8)\n     }\n     None => {\n\
+         jump k6(\"none\")\n     }\n    }\n   }\n   jump k2(o)\n  }\n }\n\
+         std.io.print(cap io, let v)\n ret ()\n}\n";
+
+    fn count_line(text: &str, line: &str) -> usize {
+        text.lines().filter(|l| l.trim() == line).count()
+    }
+
+    #[test]
+    fn a_par_branch_nested_else_binding_lives_to_the_end_of_the_scope() {
+        // On main `drop v` ended the body of `k6`, and `v` was read after the `par`: the
+        // interpreter read a cleared register, `--ub` reported ub(8) and native code read freed
+        // memory. The check walks `k6` as part of the branch too, so it accepts the drop after
+        // the read and nothing else.
+        let t = elab(NESTED_ELSE);
+        has(&t, &["std.io.print(cap io, let v)", "drop v", "ret ()"]);
+        assert_eq!(count_line(&t, "drop v"), 1, "{t}");
+    }
+
+    #[test]
+    fn three_nested_else_join_points_of_a_par_branch_all_declare_into_its_scope() {
+        let t = elab(
+            "module t\nfn f(cap io: Io) -> Unit {\n par {\n  {\n\
+             let o: Option[Option[Str]] = None\n   jp k2(sink v3: Option[Option[Str]]) {\n\
+             jp k6(sink v7: Option[Str]) {\n     jp k10(sink v11: Str) {\n\
+             let v: Str = move v11\n     }\n     match v7 {\n      Some { value: o12 } => {\n\
+             jump k10(o12)\n      }\n      None => {\n       jump k10(\"b\")\n      }\n     }\n\
+             }\n    match v3 {\n     Some { value: o8 } => {\n      jump k6(o8)\n     }\n\
+             None => {\n      let n: Option[Str] = Some { value: \"a\" }\n      jump k6(n)\n\
+             }\n    }\n   }\n   jump k2(o)\n  }\n }\n std.io.print(cap io, let v)\n ret ()\n}\n",
+        );
+        has(&t, &["std.io.print(cap io, let v)", "drop v", "ret ()"]);
+        assert_eq!(count_line(&t, "drop v"), 1, "{t}");
+    }
+
+    #[test]
+    fn a_join_point_in_an_arm_of_a_par_branch_keeps_its_own_scope() {
+        // Only the join points at the top of the branch, or of such a body, are part of it: one
+        // in a `match` arm of the branch is a scope of its own and drops what it binds there.
+        let t = elab(
+            "module t\nfn f(cap io: Io, let c: bool) -> Unit {\n par {\n  {\n   if c {\n\
+             let o: Option[Str] = None\n    jp k2(sink v3: Option[Str]) {\n\
+             jp k6(sink v7: Str) {\n      let u: Str = move v7\n      std.io.print(cap io, let u)\n\
+             }\n     match v3 {\n      Some { value: o8 } => {\n       jump k6(o8)\n      }\n\
+             None => {\n       jump k6(\"none\")\n      }\n     }\n    }\n    jump k2(o)\n   }\n\
+             }\n }\n ret ()\n}\n",
+        );
+        has(&t, &["std.io.print(cap io, let u)", "drop u", "}"]);
+        assert_eq!(count_line(&t, "drop u"), 1, "{t}");
+    }
+
+    #[test]
+    fn the_check_walks_a_nested_join_point_of_a_par_branch_as_part_of_it() {
+        // The elaborated program, with `v` dropped in the body of `k6` as well: before #4279 the
+        // check saw a `v` local to `k6`, and an unknown name after the `par`, and accepted it.
+        let good = elab(NESTED_ELSE);
+        let twice = good.replacen(
+            "let v: Str = move v7\n",
+            "let v: Str = move v7\n            drop v\n",
+            1,
+        );
+        assert_ne!(twice, good);
+        let diags = check(&twice);
+        assert_eq!(diags.len(), 1, "{diags:?}\n{twice}");
+        assert!(
+            diags[0]
+                .message
+                .contains("`v` was already consumed or dropped"),
+            "{diags:?}"
+        );
+        // Not dropped after the `par`: the leak is where the function leaves, not where `k6` ends.
+        let leak: String = good
+            .lines()
+            .filter(|l| l.trim() != "drop v")
+            .map(|l| format!("{l}\n"))
+            .collect();
+        let diags = check(&leak);
+        assert_eq!(diags.len(), 1, "{diags:?}\n{leak}");
+        assert!(
+            diags[0].message.contains("`v` is not consumed or dropped") && diags[0].span.line > 20,
+            "{diags:?}\n{leak}"
+        );
     }
 
     #[test]

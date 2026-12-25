@@ -73,6 +73,9 @@ struct V {
     copy: own::Ctors,
     /// Declared types of the locals and parameters, to resolve generic payloads in patterns.
     tys: HashMap<Name, Type>,
+    /// The join points of the `par` branches seen so far whose bodies declare into the branch's
+    /// scope (`bindings::branch_jps`).
+    branch_jps: HashSet<*const Stmt>,
     diags: Vec<Diagnostic>,
     file: String,
     item: String,
@@ -202,7 +205,7 @@ impl V {
         self.scopes.push(Vec::new());
         owned.iter().for_each(|n| self.declare(n));
         let (pending, prev) = self.seq(&b.stmts, true);
-        self.jp_bodies(pending, false);
+        self.jp_bodies(pending);
         self.restore_jps(prev);
         let end = b.stmts.last().map(|s| s.span).unwrap_or_default();
         if self.st.is_some() {
@@ -309,10 +312,11 @@ impl V {
     }
 
     /// Walk the bodies of `pending`, each from the state its jumps expect, reached ones first
-    /// since a body may jump to another. Without `hoisted` a body is a scope of its own and the
-    /// state afterwards is the one before; with it (a `par` branch) the body declares into the
-    /// enclosing scope and the state afterwards is its end.
-    fn jp_bodies(&mut self, mut pending: Vec<&Stmt>, hoisted: bool) {
+    /// since a body may jump to another. A body is a scope of its own and the state afterwards
+    /// is the one before, unless it is part of a `par` branch (`bindings::branch_jps`): then it
+    /// declares into the enclosing scope, its own join points are part of the branch too, and
+    /// the state afterwards is its end.
+    fn jp_bodies(&mut self, mut pending: Vec<&Stmt>) {
         let rest = self.st.take();
         let mut end = None;
         while !pending.is_empty() {
@@ -321,7 +325,7 @@ impl V {
                 .position(|s| matches!(&s.kind, StmtKind::Jp { name, .. } if self.jps[name].entry.is_some()))
                 .unwrap_or(0);
             let s = pending.remove(i);
-            if !hoisted {
+            if !self.branch_jps.contains(&std::ptr::from_ref(s)) {
                 self.walk_jp(s);
                 continue;
             }
@@ -338,8 +342,8 @@ impl V {
             // The body sees only what was declared before the join point.
             let _after = self.scopes[jp.pos.0].split_off(jp.pos.1);
             owned.iter().for_each(|n| self.declare(n));
-            let (inner, prev) = self.seq(&body.stmts, true);
-            self.jp_bodies(inner, false);
+            let (inner, prev) = self.seq(&body.stmts, false);
+            self.jp_bodies(inner);
             self.restore_jps(prev);
             end = Some(self.st.take());
         }
@@ -708,11 +712,13 @@ impl V {
                 self.block(body, &[]);
             }
             // Branch bindings stay visible after the `par`: they belong to the enclosing scope.
-            // A join point at the top of a branch (`r = f() else x`) declares its body into the
-            // enclosing scope too, and the code after the `par` continues from the body's end.
+            // The join points that are part of a branch (`r = f() else x`, nested in a nested
+            // `else`) declare their bodies into the enclosing scope too, and the code after the
+            // `par` continues from the end of the bodies.
             StmtKind::Par { blocks, .. } => blocks.iter().for_each(|b| {
+                self.branch_jps.extend(yan_core::bindings::branch_jps(b));
                 let (pending, prev) = self.seq(&b.stmts, false);
-                self.jp_bodies(pending, true);
+                self.jp_bodies(pending);
                 self.restore_jps(prev);
             }),
             StmtKind::Assert(_) | StmtKind::Asm { .. } => {}
