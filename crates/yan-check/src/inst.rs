@@ -57,7 +57,7 @@ pub(crate) type Dispatches = HashMap<String, BTreeMap<String, Dispatch>>;
 /// Nested instances allowed before polymorphic recursion is E275 (R772): a fact whose type nests
 /// deeper, or grows past `SIZE` nodes, comes from a body that instantiates itself at a growing
 /// type, which no number of instances ends.
-const DEPTH: usize = 64;
+const DEPTH: usize = yan_core::budget::INSTANCE_DEPTH;
 const SIZE: usize = 4096;
 
 /// The type parameters of a body: its own, then those of the impl it belongs to (`outer`, RFC

@@ -463,6 +463,18 @@ impl Types<'_> {
         if let Some(k) = knot(stack, &inst) {
             return Some(Ok(k));
         }
+        // A field that grows the type's own arguments (`G[T]` holding `G[List[T]]`) needs a new
+        // instance at every level, which native code, one shape per instance, cannot finish:
+        // E275 past R772's bound, as Rust refuses the drop glue of such a type (#4267).
+        let head = yan_core::subst::instance(&n.path, &[]);
+        let nested = (stack.active.iter())
+            .filter(|(a, _)| a.strip_prefix(&head).is_some_and(|r| r.starts_with('[')))
+            .count();
+        if nested >= yan_core::budget::INSTANCE_DEPTH {
+            let depth = yan_core::budget::INSTANCE_DEPTH.to_string();
+            let msg = yan_diag::message("E275", &[("name", &head), ("depth", &depth)]);
+            return Some(super::refusal::coded("E275", msg));
+        }
         stack.active.push((inst.clone(), Rc::default()));
         let built = (|| {
             let mut out = Vec::new();

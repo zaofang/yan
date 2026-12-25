@@ -18,7 +18,7 @@ use yan_diag::{Diagnostic, Span};
 use crate::{Error, generated::Names, impls};
 
 /// Nested instances allowed before polymorphic recursion is E275.
-pub const DEPTH: usize = 64;
+pub const DEPTH: usize = yan_core::budget::INSTANCE_DEPTH;
 
 /// The generic item's identity hash and its arguments' canonical text.
 type Key = (ItemHash, Vec<String>);

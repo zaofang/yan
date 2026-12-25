@@ -38,13 +38,21 @@ fn holds(g: &Globals, t: &Ty, seen: &mut HashSet<String>) -> bool {
 }
 
 /// Whether a field of record or sum `n`, with `map` substituted, holds a float.
+///
+/// The answer depends only on `n` and on which of its arguments hold a float, so `seen` holds
+/// that pair, not the instance's text: a type whose field grows its argument (`G[T]` holding
+/// `G[List[T]]`) meets the same pair again and the walk ends (#4267).
 fn fields(g: &Globals, n: &str, map: &[(String, Ty)], seen: &mut HashSet<String>) -> bool {
-    let key = if map.is_empty() {
-        n.to_owned()
-    } else {
-        let args: Vec<String> = map.iter().map(|(_, t)| t.to_string()).collect();
-        format!("{n}[{}]", args.join(", "))
-    };
+    let args: String = (map.iter())
+        .map(|(_, t)| {
+            if holds(g, t, &mut HashSet::new()) {
+                '1'
+            } else {
+                '0'
+            }
+        })
+        .collect();
+    let key = format!("{n}[{args}]");
     if !seen.insert(key) {
         return false;
     }
