@@ -4152,3 +4152,13 @@ sections = "8.3"
 rows = "R1515"
 topic = "the depth at which a stack overflows is in the nondeterministic tier (7.7) and that a recursion with no end panics `stack` is not; nothing runs after an overflow, and output a `par` block holds for arms it has not joined is not written (RFC 0210 D4, #2204)"
 sections = "7.7, 8.3"
+
+[[entry]]
+rows = "R1516"
+topic = "a join point body is a block: what the join point's parameters and body bind is in scope in the rest of the body only; before the jump, after it and after the declaring block a read or an assignment of the name is E200, and an outer binding of it is in scope again (RFC 0211 D1, #3406)"
+sections = "3.5"
+
+[[entry]]
+rows = "R1517"
+topic = "the join points of a `par` branch at its top, and at the top of such bodies, that the branch runs on every path by which it completes bind for the branch: owned to the end of the enclosing block; a name such a body binds that nothing else in the `par` binds is visible after it with its loans, any other ends with the body (RFC 0211 D2, #3406)"
+sections = "9.2"

@@ -1,0 +1,19 @@
+-- spec: 3.5
+-- rows: R1516
+-- note: a join point body is a block, so what it binds is out of scope before any jump reaches it; the checker bound it at the declaration and native code found no binding (#3406)
+-- expect: E200 at 10:9
+
+module conf.e200_join_point_binding_before_jump
+
+fn f() -> i64 {
+    jp k() { let a: i64 = 5 }
+    ret a
+    jump k()
+}
+
+fn main(cap io: Io) -> Unit {
+    let p: i64 = f()
+    let s: Str = std.fmt.show[i64](let p)
+    std.io.print(cap io, let s)
+    ret ()
+}
