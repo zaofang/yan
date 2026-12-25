@@ -1200,14 +1200,11 @@ impl<'g, 'm> Graph<'g, 'm> {
         // A user function's parameter whose type does not show what it holds passes its
         // argument's origin on to the result (R1435); a std function keeps its own signature.
         if lent.is_some()
-            && c.path.first().is_some_and(|s| s != "std")
-            && let Some((_, f)) = self.g.function(&c.path.join("."))
+            && let Some(f) = passing_callee(self.g, c)
         {
-            let tps: HashSet<String> = f.tparams.iter().map(|t| t.name.clone()).collect();
+            let passing = passing(self.g, f, &f.ret);
             for &(k, b) in &given {
-                if let Some(Param::Value { ty, .. }) = f.params.get(k)
-                    && passes_into(self.g, &tps, ty, &f.ret)
-                {
+                if passing.contains(&k) {
                     held.push(Ve::Var(b, vec![None]));
                     held.extend(reloans.get(&b).map(|&l| Ve::Loan(l)));
                     sunk.retain(|&x| x != b);
@@ -2051,6 +2048,26 @@ fn passes_into(g: &Globals<'_>, tps: &HashSet<String>, p: &Type, to: &Type) -> b
     views::shows_fn(p) && views::carries_view(g, to)
         || own::mentions(p, tps) && views::holds_fn(g, to)
         || (tps.iter()).any(|n| yields(p, n) && own::mentions(to, &HashSet::from([n.clone()])))
+}
+
+/// The user function call `c` reaches, whose signature decides what the call passes on
+/// (R1435); a std function keeps its own signature.
+pub(super) fn passing_callee<'m>(g: &Globals<'m>, c: &Call) -> Option<&'m FnDef> {
+    if c.path.first().is_none_or(|s| s == "std") {
+        return None;
+    }
+    g.function(&c.path.join(".")).map(|(_, f)| f)
+}
+
+/// The positions of `f`'s value parameters that pass what their argument holds into a value of
+/// type `to` (`passes_into`): its sources (R1435) and the capabilities its closures capture
+/// (RFC 0215 D1).
+pub(super) fn passing(g: &Globals<'_>, f: &FnDef, to: &Type) -> Vec<usize> {
+    let tps: HashSet<String> = f.tparams.iter().map(|t| t.name.clone()).collect();
+    (f.params.iter().enumerate())
+        .filter(|(_, p)| matches!(p, Param::Value { ty, .. } if passes_into(g, &tps, ty, to)))
+        .map(|(k, _)| k)
+        .collect()
 }
 
 fn origins(nodes: &[Node], by_ref: &ByRef, start: State) -> Vec<State> {
