@@ -1,8 +1,9 @@
 //! A `par` arm that overflows its stack ends the program with the `stack` panic, and what the
-//! block held for arms it had not joined is not written (RFC 0210 D4, R1515, #4260): the
-//! interpreter and the machine hold a plain `par`'s output to its join, as native code's pool
-//! does. Any other panic writes what the arms up to it wrote (R1088), and a block left by
-//! `return` writes what it held when its frame ends.
+//! block held for arms it had not joined is not written (RFC 0210 D4, R1515, #4260, #4270):
+//! every engine holds a plain `par`'s output to its join, whether native code runs its arms on
+//! the pool or inline (one worker, one arm, a `par` nested in a pool arm), and log and metrics
+//! lines with it. Any other panic writes what the arms up to it wrote (R1088), a block left by
+//! `return` writes what it held, and a `par concurrent` task's writes go out at once (9.2).
 
 mod common;
 
@@ -23,12 +24,13 @@ def say(tag: str) uses io:
 ";
 
 /// How each engine runs: the interpreter, the machine, the checked machine, and native code on
-/// the pool (more than one worker; one worker runs the arms inline, #4260 item 1).
-const ENGINES: [(&[&str], &str); 4] = [
+/// the pool (more than one worker) and inline (one worker, #4270).
+const ENGINES: [(&[&str], &str); 5] = [
     (&[], "1"),
     (&["--backend", "machine"], "1"),
     (&["--ub"], "1"),
     (&["--backend", "cranelift"], "4"),
+    (&["--backend", "cranelift"], "1"),
 ];
 
 fn file(name: &str, main: &str) -> PathBuf {
@@ -118,4 +120,101 @@ pub def main() uses io:
         "ex\n",
         "panic(stack): the stack overflowed",
     );
+}
+
+#[test]
+fn an_overflow_in_a_one_arm_par_writes_nothing_it_held() {
+    // One arm runs inline at every worker count (#4270).
+    agree(
+        "one-arm",
+        "def one() -> int uses io:
+    say(\"a\")
+    return down(1000000000)
+
+pub def main() uses io:
+    io.print(\"start\")
+    par:
+        x = one()
+    io.print(f\"{x}\")
+",
+        "start\n",
+        "",
+        "panic(stack): the stack overflowed",
+    );
+}
+
+#[test]
+fn a_par_nested_in_a_pool_arm_writes_nothing_after_an_overflow() {
+    agree(
+        "nested",
+        "def inner() -> int uses io:
+    par:
+        say(\"a\")
+        y = down(1000000000)
+    return y
+
+pub def main() uses io:
+    io.print(\"start\")
+    par:
+        x = inner()
+        say(\"b\")
+    io.print(f\"{x}\")
+",
+        "start\n",
+        "",
+        "panic(stack): the stack overflowed",
+    );
+}
+
+#[test]
+fn log_and_metrics_lines_are_held_with_print() {
+    agree(
+        "log",
+        "pub def main() uses io:
+    io.print(\"start\")
+    with log = log_stdout():
+        with metrics = metrics_stdout():
+            par:
+                log.info(\"a\")
+                metrics.counter(\"n\", 1)
+                x = down(1000000000)
+            io.print(f\"{x}\")
+",
+        "start\n",
+        "",
+        "panic(stack): the stack overflowed",
+    );
+}
+
+#[test]
+fn a_task_writes_at_once_while_another_task_s_par_holds() {
+    // Task 0's `par` waits on task 1, whose writes go out before the `par` joins (9.2).
+    let f = file(
+        "task",
+        "pub def main() uses io:
+    with sched = sequential():
+        tx, rx = Channel[int](0)
+        par concurrent:
+            for i in range(1):
+                par:
+                    say(\"a\")
+                    v = rx.recv() else e -> -1
+                io.print(f\"got {v}\")
+            for j in range(1):
+                say(\"b\")
+                tx.send(5) else e -> io.print(\"send cancelled\")
+                say(\"c\")
+",
+    );
+    for (flags, threads) in ENGINES {
+        let out = run(&f, flags, threads);
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(0), "{flags:?}: {err}");
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout),
+            "b\nc\na\ngot 5\n",
+            "{flags:?}"
+        );
+        assert_eq!(err, "eb\nec\nea\n", "{flags:?}");
+    }
 }

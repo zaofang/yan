@@ -431,7 +431,7 @@ fn the_runtime_functions_the_machine_calls_never_end_the_process() {
         "chan::recv",
         "chan::select_wait",
         "futex::wait",
-        "sched::yan_rt_par_next",
+        "sched::next_with",
     ] {
         assert!(
             called.contains(f),

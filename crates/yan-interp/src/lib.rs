@@ -632,7 +632,7 @@ impl<'o> Interp<'o> {
             park_timer: None,
             force: false,
             in_par: 0,
-            holds: vec![yan_rt::held::Hold::default()],
+            holds: yan_rt::held::Chain::new(),
             cancel: Vec::new(),
             scopes: yan_rt::scope::Scopes::default(),
             scope: yan_rt::scope::ROOT,
@@ -783,7 +783,7 @@ pub(crate) struct Interp<'o> {
     in_par: u32,
     /// The output plain `par` blocks hold, one context per running task, innermost last
     /// (R1088, R1515).
-    holds: Vec<yan_rt::held::Hold>,
+    holds: yan_rt::held::Chain,
     /// Per running `par concurrent` block, innermost last: a task left it and cancelled the
     /// rest (9.4).
     cancel: Vec<bool>,

@@ -920,6 +920,13 @@ pub enum RtFn {
     /// out of its end, else the code of the exit it left by. Returns the code of the lowest arm
     /// that left, 0 when none did.
     PoolRun,
+    /// `()`: a plain `par` begins; what its arms write is held to its join (`yan_rt::held`,
+    /// R1515). The pool pass puts it after each fork.
+    HoldBegin,
+    /// `()`: the innermost plain `par` joined or was left by `?`, `fail` or `return`; what it held
+    /// is written, or held by the block around it. The pool pass puts it after each join and
+    /// each exit.
+    HoldEnd,
     /// `(state, words, capacity, policy, restart, thunk, code, env, drop) -> actor`
     /// (`yan_rt::actor`); `drop` (a [`Operand::CFunc`] drop thunk, or 0) drops the state when the
     /// actor stops.
@@ -1059,6 +1066,8 @@ impl RtFn {
             Concat
                 | Print
                 | Eprint
+                | HoldBegin
+                | HoldEnd
                 | HookArg
                 | HookBegin
                 | HookEnd

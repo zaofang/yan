@@ -33,8 +33,8 @@ use yan_mir::{
 };
 use yan_rt::{
     abi, actor, bigint, bytes, chan, chars, civil, cluster, deadline, dq, envhandler, ffi,
-    fshandler, futex, loghandler, map, metricshandler, pathabi, pool, pq, regexabi, sched, select,
-    slice, strindex, strview, timeabi,
+    fshandler, futex, held, loghandler, map, metricshandler, pathabi, pool, pq, regexabi, sched,
+    select, slice, strindex, strview, timeabi,
 };
 
 type R<T> = Result<T, String>;
@@ -1238,6 +1238,8 @@ const RT: &[RtFn] = &[
     RtFn::ParEnd,
     RtFn::PoolBegin,
     RtFn::PoolRun,
+    RtFn::HoldBegin,
+    RtFn::HoldEnd,
     RtFn::CostBegin,
     RtFn::CostEnd,
     RtFn::CostCount,
@@ -3076,6 +3078,18 @@ fn rt_fn(
             pool::yan_rt_pool_run as *const u8,
             &[I64, I64],
             Some(I64),
+        ),
+        RtFn::HoldBegin => (
+            "yan_rt_hold_begin",
+            held::yan_rt_hold_begin as *const u8,
+            &[],
+            None,
+        ),
+        RtFn::HoldEnd => (
+            "yan_rt_hold_end",
+            held::yan_rt_hold_end as *const u8,
+            &[],
+            None,
         ),
         RtFn::ActorSpawn => (
             "yan_rt_actor_spawn",
