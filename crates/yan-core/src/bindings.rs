@@ -4,6 +4,7 @@
 
 use crate::ast::*;
 use crate::subst;
+use std::collections::HashSet;
 
 /// Where a pattern stands, which decides what a bare name in it means.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -149,6 +150,30 @@ pub fn par_exports(blocks: &[Block]) -> bool {
     blocks.iter().all(|b| jumps_out(b).is_empty())
 }
 
+/// The join points of the `par` branch `b` whose bodies are part of the branch rather than
+/// scopes of their own: those at the top of the branch and, recursively, those at the top of
+/// such a body. A binding the surface writes at the top of a branch (`v = f() else d`) lands in
+/// the body of a join point there, and a nested `else` (`v = (f() else e -> d) else d`) puts
+/// that join point at the top of another (#4279). What these bodies bind is what the branch
+/// binds: visible after the `par` (9.2) and owned to the end of the enclosing block, so the
+/// ownership fact (`yan-opt` `owned`), the drop pass, its check (`yan-check` `post`) and the
+/// join point rewrite (`yan-opt` `joins`) declare these bodies into the enclosing scope. Join
+/// points anywhere else in the branch (in an arm, a loop or any other nested block) keep a scope
+/// of their own. Identified by address.
+pub fn branch_jps(b: &Block) -> HashSet<*const Stmt> {
+    let mut out = HashSet::new();
+    let mut todo = vec![b];
+    while let Some(b) = todo.pop() {
+        for s in &b.stmts {
+            if let StmtKind::Jp { body, .. } = &s.kind {
+                out.insert(std::ptr::from_ref(s));
+                todo.push(body);
+            }
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -174,6 +199,34 @@ mod tests {
         assert_eq!(names(&Pat::Bind("a".into())), ["a"]);
         // `B` has a field, so a name `B` is a binder.
         assert_eq!(names(&Pat::Bind("B".into())), ["B"]);
+    }
+
+    #[test]
+    fn a_branch_holds_the_join_points_at_its_top_and_at_the_top_of_their_bodies() {
+        // `k2` and `k6` (a nested `else`, #4279) are part of the branch; `k9`, in an arm, is not.
+        let (m, d) = crate::parse(
+            "t.yir",
+            "module t\nfn f(let c: bool) -> Unit {\n par {\n  {\n   jp k2(let a: i64) {\n\
+             jp k6(let b: i64) {\n     let v: i64 = b\n    }\n    if c {\n\
+             jp k9() {\n      let w: i64 = a\n     }\n     jump k9()\n    }\n    jump k6(a)\n\
+             }\n   jump k2(1)\n  }\n }\n ret ()\n}\n",
+        );
+        assert!(d.is_empty(), "{d:?}");
+        let m = m.expect("parses");
+        let ItemKind::Fn(f) = &m.items[0].kind else {
+            panic!("a function")
+        };
+        let body = f.body.as_ref().expect("a body");
+        let StmtKind::Par { blocks, .. } = &body.stmts[0].kind else {
+            panic!("a par")
+        };
+        let jps = branch_jps(&blocks[0]);
+        let StmtKind::Jp { body: k2, .. } = &blocks[0].stmts[0].kind else {
+            panic!("k2")
+        };
+        assert_eq!(jps.len(), 2);
+        assert!(jps.contains(&std::ptr::from_ref(&blocks[0].stmts[0])));
+        assert!(jps.contains(&std::ptr::from_ref(&k2.stmts[0])));
     }
 
     #[test]

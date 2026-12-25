@@ -131,6 +131,9 @@ struct Lower<'a> {
     jps: HashMap<Name, Node>,
     /// Scope index and local count where each join point of an enclosing block was declared.
     jp_pos: HashMap<Name, (usize, usize)>,
+    /// The join points of the `par` branches seen so far whose bodies declare into the branch's
+    /// scope (`bindings::branch_jps`).
+    branch_jps: HashSet<*const Stmt>,
     /// Every jump's target, in lowering order.
     hits: Vec<Node>,
     sites: u32,
@@ -160,6 +163,7 @@ impl<'a> Lower<'a> {
             loops: Vec::new(),
             jps: HashMap::new(),
             jp_pos: HashMap::new(),
+            branch_jps: HashSet::new(),
             hits: Vec::new(),
             sites: 0,
             points: Vec::new(),
@@ -268,7 +272,7 @@ impl<'a> Lower<'a> {
     fn block(&mut self, b: &'a Block, owned: &[(Name, Type)]) {
         self.scopes.push(Vec::new());
         self.declare_owned(addr(b), owned);
-        self.seq(b, false);
+        self.seq(b);
         self.scopes.pop();
     }
 
@@ -286,9 +290,9 @@ impl<'a> Lower<'a> {
     /// A join point's body is entered only by its jumps; when it falls through it continues
     /// after the statement of the declaring block that jumped (R764), so what its body owns is
     /// the meet of its jumps and what follows that statement meets the body's end. A jump
-    /// leaves the locals the block declared after the join point. In a `par` branch (`hoisted`)
-    /// the body declares into the enclosing scope.
-    fn seq(&mut self, b: &'a Block, hoisted: bool) {
+    /// leaves the locals the block declared after the join point. The body of a join point that
+    /// is part of a `par` branch (`bindings::branch_jps`) declares into the enclosing scope.
+    fn seq(&mut self, b: &'a Block) {
         let declared: Vec<Shadowed> = b
             .stmts
             .iter()
@@ -318,6 +322,7 @@ impl<'a> Lower<'a> {
                 }
                 continue;
             };
+            let hoisted = self.branch_jps.contains(&std::ptr::from_ref(s));
             let from = self.cur;
             let resume = self.branch(from);
             let entry = self.jps[name];
@@ -330,7 +335,7 @@ impl<'a> Lower<'a> {
             self.mark(Key::Join(addr(s)));
             if hoisted {
                 self.declare_owned(addr(body), &owned_params(params));
-                self.seq(body, false);
+                self.seq(body);
             } else {
                 self.block(body, &owned_params(params));
             }
@@ -525,7 +530,8 @@ impl<'a> Lower<'a> {
             | StmtKind::Unsafe(body) => self.block(body, &[]),
             StmtKind::Par { blocks, .. } => {
                 for b in blocks {
-                    self.seq(b, true);
+                    self.branch_jps.extend(yan_core::bindings::branch_jps(b));
+                    self.seq(b);
                 }
             }
             StmtKind::Rhs(_)
