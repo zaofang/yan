@@ -99,6 +99,8 @@ struct Task {
     height: usize,
     /// The innermost cancel scope open in the task's own frame.
     scope: u64,
+    /// The output the task's plain `par` blocks hold (R1515).
+    hold: yan_rt::held::Hold,
 }
 
 /// A `par concurrent` block that yielded mid-run.
@@ -643,6 +645,7 @@ impl<'o> Vm<'o> {
                             seg: Vec::new(),
                             height: 0,
                             scope,
+                            hold: Default::default(),
                         })
                         .collect(),
                     None,
@@ -762,7 +765,9 @@ impl<'o> Vm<'o> {
             }
             let prev_chain = mem::replace(&mut self.chain, true);
             self.it.scope = tasks[i].scope;
+            crate::hold::enter_task(&mut self.it, mem::take(&mut tasks[i].hold));
             let r = self.resume_into(code, &mut pc, base, &chain);
+            tasks[i].hold = crate::hold::leave_task(&mut self.it);
             tasks[i].scope = mem::replace(&mut self.it.scope, outer_scope);
             self.chain = prev_chain;
             if self.cov == crate::cov::Mode::Profile {
@@ -813,6 +818,9 @@ impl<'o> Vm<'o> {
                 self.it.progress += 1;
             }
             t.done = true;
+            if let Err(e) = crate::hold::finish_task(&mut self.it, mem::take(&mut t.hold), false) {
+                break Err(e);
+            }
             if !self.it.task_done
                 && let Err(v) = &r
             {
@@ -856,6 +864,13 @@ impl<'o> Vm<'o> {
         if self.it.in_par == 0 {
             self.suspended.clear();
         }
+        // A run that stops writes what its tasks held, unless it overflowed (R1515).
+        if out.is_err() {
+            let overflowed = crate::hold::overflowed(&out);
+            for t in &mut tasks {
+                crate::hold::finish_task(&mut self.it, mem::take(&mut t.hold), overflowed)?;
+            }
+        }
         Ok(match out? {
             Some(r) => Flow::Exit(r),
             None => Flow::Done,
@@ -898,7 +913,7 @@ impl<'o> Vm<'o> {
         let outer = mem::replace(&mut self.it.deadline, deadline);
         let outer_shielded = mem::replace(&mut self.it.shielded, shielded);
         let outer_floor = mem::replace(&mut self.it.shield_floor, floor);
-        let r = self.resume_into(code, &mut pc, base, callee);
+        let mut r = self.resume_into(code, &mut pc, base, callee);
         let inner_floor = mem::replace(&mut self.it.shield_floor, outer_floor);
         let inner = mem::replace(&mut self.it.deadline, outer);
         let inner_shielded = mem::replace(&mut self.it.shielded, outer_shielded);
@@ -909,6 +924,12 @@ impl<'o> Vm<'o> {
         // So do its `with supervisor` scopes, unless the frame parked to resume later.
         if self.it.park.is_none() {
             crate::supervise::end_frame(&mut self.it, base);
+            // And its plain `par` blocks: what they hold is written, unless it overflowed.
+            if let Err(e) = crate::hold::end_frame(&mut self.it, base, &r)
+                && r.is_ok()
+            {
+                r = Err(e);
+            }
         }
         // So does its `cost` counter.
         if self.costs.last().is_some_and(|c| c.base >= base) {
@@ -1199,6 +1220,8 @@ impl<'o> Vm<'o> {
                     crate::supervise::begin(&mut self.it, &spec, base)?;
                 }
                 Op::SupEnd => crate::supervise::end(&mut self.it),
+                Op::HoldBegin => crate::hold::begin(&mut self.it, base),
+                Op::HoldEnd => crate::hold::end(&mut self.it)?,
                 Op::DeadlineEnd { saved, floor } => {
                     if let Value::Int(f) = self.stack[base + floor as usize] {
                         self.it.shield_floor = (f as u64 >> 1) as usize;

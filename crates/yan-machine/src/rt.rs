@@ -7,6 +7,7 @@ use crate::{Kind, Machine, Stop, Val, unsupported};
 use std::io::Write;
 use yan_mir::{MemOrder, RtFn};
 use yan_rt::abi::PanicOperand;
+use yan_rt::held::{Held, Stream};
 use yan_rt::jsonslots::Slot;
 use yan_rt::sched;
 
@@ -713,24 +714,44 @@ impl Machine<'_> {
         }
     }
 
+    /// Write `bytes` to `to`, or hold them while a plain `par` is open (R1515).
+    fn emit(&mut self, to: Stream, bytes: &[u8]) -> Result<(), Stop> {
+        if self.holds.holding() {
+            self.holds.hold(to, bytes);
+            return Ok(());
+        }
+        let done = match (to, self.out.as_mut()) {
+            (Stream::Out, Some(buf)) => {
+                buf.extend_from_slice(bytes);
+                Ok(())
+            }
+            (Stream::Out, None) => {
+                let mut out = std::io::stdout().lock();
+                out.write_all(bytes).and_then(|()| out.flush())
+            }
+            (Stream::Err, _) => std::io::stderr().write_all(bytes),
+        };
+        done.map_err(|e| Stop::Fault(e.to_string()))
+    }
+
+    /// Write what a plain `par` stopped holding.
+    pub(crate) fn write_held(&mut self, held: Option<Held>) -> Result<(), Stop> {
+        for (to, b) in held.into_iter().flatten() {
+            self.emit(to, &b)?;
+        }
+        Ok(())
+    }
+
     fn rt_call(&mut self, f: RtFn, a: &[Val]) -> Result<Val, Stop> {
         Ok(match f {
             RtFn::Print => {
                 let s = self.str_of(a[0].addr())?;
-                if let Some(buf) = self.out.as_mut() {
-                    buf.extend_from_slice(s.as_bytes());
-                    buf.push(b'\n');
-                    return Ok(Val::U);
-                }
-                let mut out = std::io::stdout().lock();
-                writeln!(out, "{s}")
-                    .and_then(|()| out.flush())
-                    .map_err(|e| Stop::Fault(e.to_string()))?;
+                self.emit(Stream::Out, format!("{s}\n").as_bytes())?;
                 Val::U
             }
             RtFn::Eprint => {
                 let s = self.str_of(a[0].addr())?;
-                writeln!(std::io::stderr(), "{s}").map_err(|e| Stop::Fault(e.to_string()))?;
+                self.emit(Stream::Err, format!("{s}\n").as_bytes())?;
                 Val::U
             }
             RtFn::FailMain => return Err(Stop::Fail(self.str_of(a[0].addr())?, a[1].int() as i64)),

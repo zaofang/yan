@@ -49,6 +49,7 @@ pub mod fshandler;
 pub mod futex;
 #[allow(unsafe_code)]
 pub mod heap;
+pub mod held;
 pub mod json;
 #[allow(unsafe_code)]
 pub mod jsonslots;

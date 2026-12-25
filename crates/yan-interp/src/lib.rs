@@ -49,6 +49,7 @@ mod fault;
 mod ffi_views;
 mod fuzz;
 pub use fuzz::{Fuzz, fuzz_on, fuzz_prop};
+mod hold;
 mod iter;
 mod json;
 mod jsonwire;
@@ -631,6 +632,7 @@ impl<'o> Interp<'o> {
             park_timer: None,
             force: false,
             in_par: 0,
+            holds: vec![yan_rt::held::Hold::default()],
             cancel: Vec::new(),
             scopes: yan_rt::scope::Scopes::default(),
             scope: yan_rt::scope::ROOT,
@@ -779,6 +781,9 @@ pub(crate) struct Interp<'o> {
     force: bool,
     /// How many `par concurrent` blocks are running tasks.
     in_par: u32,
+    /// The output plain `par` blocks hold, one context per running task, innermost last
+    /// (R1088, R1515).
+    holds: Vec<yan_rt::held::Hold>,
     /// Per running `par concurrent` block, innermost last: a task left it and cancelled the
     /// rest (9.4).
     cancel: Vec<bool>,
@@ -1731,20 +1736,18 @@ static BUILTINS: &[(yan_std::registry::Id, bind::Bind)] = {
         (
             STD_IO_PRINT,
             Bind::Cap(|it, a| match a {
-                [Value::Cap(_), Value::Str(s)] => match writeln!(it.out, "{s}") {
-                    Ok(()) => Ok(Value::Unit),
-                    Err(e) => unsupported(format!("stdout: {e}")),
-                },
+                [Value::Cap(_), Value::Str(s)] => {
+                    hold::line(it, yan_rt::held::Stream::Out, s).map(|()| Value::Unit)
+                }
                 _ => bad_args(STD_IO_PRINT),
             }),
         ),
         (
             STD_IO_EPRINT,
-            Bind::Cap(|_, a| match a {
-                [Value::Cap(_), Value::Str(s)] => match writeln!(std::io::stderr(), "{s}") {
-                    Ok(()) => Ok(Value::Unit),
-                    Err(e) => unsupported(format!("stderr: {e}")),
-                },
+            Bind::Cap(|it, a| match a {
+                [Value::Cap(_), Value::Str(s)] => {
+                    hold::line(it, yan_rt::held::Stream::Err, s).map(|()| Value::Unit)
+                }
                 _ => bad_args(STD_IO_EPRINT),
             }),
         ),
