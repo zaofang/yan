@@ -533,6 +533,7 @@ impl Cx<'_, '_> {
     pub(crate) fn instantiates(&mut self, key: &str, c: &Call) {
         let args = self.arg_types(c);
         if let Some(targs) = self.g.methods.call_targs(key, &c.targs, &args) {
+            self.linear_targs(key, &targs, c.span);
             self.generic_calls.push((key.to_owned(), targs, c.span));
         }
     }

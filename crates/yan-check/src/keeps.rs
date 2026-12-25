@@ -25,17 +25,25 @@ pub(crate) enum Verdict {
     Drops,
 }
 
-/// The verdicts of the module's bodies, by function and parameter position, and the walk in
-/// progress, so a recursive body is read as keeping its parameter until it is shown not to (a
-/// greatest fixed point: a path that only recurses never drops the value).
+/// What a verdict reads as `@linear` in a body: a value parameter by its position (R1530), or a
+/// type parameter by its name (RFC 0218 D3).
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+pub(crate) enum Seed {
+    Param(usize),
+    TParam(Name),
+}
+
+/// The verdicts of the module's bodies, by body and what is read as `@linear` in it, and the
+/// walk in progress, so a recursive body is read as keeping its parameter until it is shown not
+/// to (a greatest fixed point: a path that only recurses never drops the value).
 #[derive(Default)]
 pub(crate) struct Keeps {
-    verdicts: RefCell<HashMap<(String, usize), Verdict>>,
+    verdicts: RefCell<HashMap<(String, Seed), Verdict>>,
     /// The diagnostics of each body checked as written, the baseline a verdict is read against.
     plain: RefCell<HashMap<String, Vec<Diagnostic>>>,
     /// The verdicts being worked out, outermost first, each marked when a verdict below it
     /// assumed one of them; a marked verdict is not kept, as it rests on an assumption.
-    stack: RefCell<Vec<((String, usize), bool)>>,
+    stack: RefCell<Vec<((String, Seed), bool)>>,
     /// The bodies whose baseline is being checked.
     busy: RefCell<Vec<String>>,
 }
@@ -53,7 +61,7 @@ impl<'g, 'm> Cx<'g, 'm> {
     /// `n` owns a `@linear` value that its type does not show: a closure that took one by
     /// `sink` (R816), or a binding given such a closure. A `@linear` value's own type says so.
     pub(crate) fn hides_linear(&self, n: &Name) -> bool {
-        self.copies_linear(n)
+        self.carries_linear(n)
             && self
                 .env
                 .get(n)
@@ -77,7 +85,9 @@ impl<'g, 'm> Cx<'g, 'm> {
                 .filter(|(_, f)| f.body.is_some() && f.params.len() == c.args.len());
             let verdict = match found {
                 Some((key, f)) if *conv != Conv::Inout => match &f.params[k] {
-                    Param::Value { name: p, .. } => Some((p.clone(), self.verdict(key, k, f))),
+                    Param::Value { name: p, .. } => {
+                        Some((p.clone(), self.verdict(key, Seed::Param(k), f, &[])))
+                    }
                     Param::Cap { .. } => None,
                 },
                 _ => None,
@@ -118,11 +128,19 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
     }
 
-    /// Whether the body of `f` (the module function `key`) keeps its parameter `k` to one call:
-    /// its diagnostics when the parameter's value is read as `@linear` are its own.
-    fn verdict(&self, key: &str, k: usize, f: &'m FnDef) -> Verdict {
+    /// What the body of `f` (the module body `key`, of an impl with type parameters `outer`)
+    /// does with what `seed` names read as `@linear`: it keeps it when its diagnostics are then
+    /// its own (R1530), copies it when they add an E428, and drops it otherwise. For a type
+    /// parameter only an added E428 or E412 counts (RFC 0218 D3).
+    pub(crate) fn verdict(
+        &self,
+        key: &str,
+        seed: Seed,
+        f: &'m FnDef,
+        outer: &'m [TParam],
+    ) -> Verdict {
         let keeps = &self.g.keeps;
-        let at = (key.to_owned(), k);
+        let at = (key.to_owned(), seed.clone());
         if let Some(v) = keeps.verdicts.borrow().get(&at) {
             return *v;
         }
@@ -136,17 +154,21 @@ impl<'g, 'm> Cx<'g, 'm> {
             return Verdict::Keeps;
         }
         keeps.stack.borrow_mut().push((at.clone(), false));
-        let plain = self.plain_diags(key, f);
-        let mut assumed = self.body_diags(key, f, Some(k));
+        let plain = self.plain_diags(key, f, outer);
+        let mut assumed = self.body_diags(key, f, outer, Some(&seed));
         for d in &plain {
             if let Some(i) = assumed.iter().position(|x| x == d) {
                 assumed.remove(i);
             }
         }
-        let verdict = match assumed.first() {
-            None => Verdict::Keeps,
-            Some(d) if d.code == "E428" => Verdict::Copies,
-            Some(_) => Verdict::Drops,
+        let has = |code: &str| assumed.iter().any(|d| d.code == code);
+        let verdict = match (&seed, assumed.first()) {
+            (_, None) => Verdict::Keeps,
+            (Seed::Param(_), Some(d)) if d.code == "E428" => Verdict::Copies,
+            (Seed::Param(_), Some(_)) => Verdict::Drops,
+            (Seed::TParam(_), _) if has("E428") => Verdict::Copies,
+            (Seed::TParam(_), _) if has("E412") => Verdict::Drops,
+            (Seed::TParam(_), _) => Verdict::Keeps,
         };
         let (_, tentative) = keeps.stack.borrow_mut().pop().expect("pushed");
         if !tentative {
@@ -155,22 +177,28 @@ impl<'g, 'm> Cx<'g, 'm> {
         verdict
     }
 
-    fn plain_diags(&self, key: &str, f: &'m FnDef) -> Vec<Diagnostic> {
+    fn plain_diags(&self, key: &str, f: &'m FnDef, outer: &'m [TParam]) -> Vec<Diagnostic> {
         let keeps = &self.g.keeps;
         if let Some(ds) = keeps.plain.borrow().get(key) {
             return ds.clone();
         }
         keeps.busy.borrow_mut().push(key.to_owned());
-        let ds = self.body_diags(key, f, None);
+        let ds = self.body_diags(key, f, outer, None);
         keeps.busy.borrow_mut().pop();
         keeps.plain.borrow_mut().insert(key.to_owned(), ds.clone());
         ds
     }
 
-    /// The diagnostics of the module function `key`'s body, with its parameter `assume` read as
-    /// owning a `@linear` value: a `sink` one must be consumed on every path, and none may be
-    /// copied.
-    fn body_diags(&self, key: &str, f: &'m FnDef, assume: Option<usize>) -> Vec<Diagnostic> {
+    /// The diagnostics of the module body `key`, with what `seed` names read as owning a
+    /// `@linear` value: a `sink` parameter must be consumed on every path, and none may be
+    /// copied; a type parameter's values are `@linear` (RFC 0218 D3).
+    fn body_diags(
+        &self,
+        key: &str,
+        f: &'m FnDef,
+        outer: &'m [TParam],
+        seed: Option<&Seed>,
+    ) -> Vec<Diagnostic> {
         let item = format!("{}.{key}", self.g.module);
         let mut cx = Cx::new(
             self.g,
@@ -180,7 +208,15 @@ impl<'g, 'm> Cx<'g, 'm> {
             f,
             self.g.gens.contains(key),
         );
+        cx.outer = outer;
         cx.key = key.to_owned();
+        if let Some(Seed::TParam(p)) = seed {
+            cx.assumed_t = Some(p.clone());
+        }
+        let assume = match seed {
+            Some(Seed::Param(k)) => Some(*k),
+            _ => None,
+        };
         if let Some(Param::Value { conv, name, .. }) = assume.and_then(|k| f.params.get(k))
             && let Some(id) = cx.env.get(name).map(|b| b.id)
         {
