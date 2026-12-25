@@ -359,11 +359,15 @@ struct Binding {
 }
 
 impl Binding {
-    /// A parameter whose stores the caller sees after the call: an `inout` one, or a `MutView`
-    /// one, which writes the caller's elements (4.5).
     fn writes_back(&self) -> bool {
-        self.param == Some(Conv::Inout) || (self.param == Some(Conv::Let) && self.unique)
+        writes_back(self.param, self.unique)
     }
+}
+
+/// A parameter whose stores the caller sees after the call: an `inout` one, or a `MutView`
+/// (`unique`) one, which writes the caller's elements (4.5, R1433).
+pub(super) fn writes_back(param: Option<Conv>, unique: bool) -> bool {
+    param == Some(Conv::Inout) || (param == Some(Conv::Let) && unique)
 }
 
 struct LoopCx {
