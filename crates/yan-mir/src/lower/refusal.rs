@@ -158,16 +158,26 @@ mod tests {
     /// code refuses it with E275 past R772's bound, once, and ends (#4267).
     #[test]
     fn a_sum_that_grows_its_argument_is_e275() {
-        let r = refusal(
-            "module t\n\nsum G[T: Type] { Leaf { v: T }, Node { g: G[List[T]] } }\n\n\
-             fn main() -> Unit {\n    let g: G[i64] = Leaf { v: 1 }\n    ret ()\n}\n",
-        );
-        assert_eq!(r.code, Some("E275"));
+        // Lowering recurses once per nested instance up to R772's bound of 64; an unoptimised
+        // build needs more than the 2 MiB a test thread gets, so run it on a larger stack.
+        let (code, what, item) = std::thread::Builder::new()
+            .stack_size(64 << 20)
+            .spawn(|| {
+                let r = refusal(
+                    "module t\n\nsum G[T: Type] { Leaf { v: T }, Node { g: G[List[T]] } }\n\n\
+                     fn main() -> Unit {\n    let g: G[i64] = Leaf { v: 1 }\n    ret ()\n}\n",
+                );
+                (r.code, r.what, r.item)
+            })
+            .expect("a thread starts")
+            .join()
+            .expect("lowering does not panic");
+        assert_eq!(code, Some("E275"));
         assert_eq!(
-            r.what,
+            what,
             "instantiation depth exceeded: `G` nests past 64 instances"
         );
-        assert_eq!(r.item.as_deref(), Some("main"));
+        assert_eq!(item.as_deref(), Some("main"));
         // A regular recursive sum keeps one instance and lowers.
         let ok = "module t\n\nsum T[A: Type] { Leaf { v: A }, Node { l: T[A] } }\n\n\
                   fn main() -> Unit {\n    let t: T[i64] = Leaf { v: 1 }\n    ret ()\n}\n";
