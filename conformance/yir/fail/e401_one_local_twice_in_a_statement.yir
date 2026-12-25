@@ -1,0 +1,59 @@
+-- spec: 4.3
+-- rows: R1518
+-- note: a statement takes its atoms left to right, and a `sink` argument, a constructor field, a tuple part or a jump argument moves a non-copy local when it is taken, so a second atom of the same local reads it after the move; `yan check` and the interpreter accepted every one and only native code refused them (#4285)
+-- expect: E401 at 29:35
+-- expect: E401 at 35:40
+-- expect: E401 at 41:35
+-- expect: E401 at 47:34
+-- expect: E401 at 56:19
+
+module conf.e401_one_local_twice_in_a_statement
+
+record Pair { a: Str, b: Str }
+
+fn two(sink a: Str, sink b: Str) -> i64 {
+    ret 0
+}
+
+fn then_read(sink a: Str, let b: Str) -> i64 {
+    ret 0
+}
+
+fn make() -> Str {
+    let s: Str = std.text.concat(let "hel", let "lo-heap-string-long-enough")
+    ret s
+}
+
+fn sinks() -> i64 {
+    let x: Str = make()
+    let n: i64 = two(sink x, sink x)
+    ret n
+}
+
+fn sink_then_let() -> i64 {
+    let x: Str = make()
+    let n: i64 = then_read(sink x, let x)
+    ret n
+}
+
+fn fields() -> Unit {
+    let x: Str = make()
+    let p: Pair = Pair { a: x, b: x }
+    ret ()
+}
+
+fn parts() -> Unit {
+    let x: Str = make()
+    let t: Tuple(Str, Str) = (x, x)
+    ret ()
+}
+
+fn jumps() -> Unit {
+    let x: Str = make()
+    let c: bool = lt_i64(let 1, let 2)
+    if c {
+        jp k(sink a: Str, sink b: Str) { }
+        jump k(x, x)
+    } else { }
+    ret ()
+}

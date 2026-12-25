@@ -1,0 +1,30 @@
+# spec: 4.2
+# rows: R1520
+# note: with the `copy` fix the taking parameter owns a copy, so the callee may consume it and still read the borrowed argument; without it native code read the freed string and printed garbage (#4285)
+# stdout:
+# A-LONG-ENOUGH-HEAP-STRING-ZZZZ
+# A-LONG-ENOUGH-HEAP-STRING-ZZZZ
+# 2
+
+class H:
+    a: str
+    b: str
+
+def eat(take s: str) -> int:
+    return s.char_count()
+
+def rev(x: str, take y: str) -> str:
+    n = eat(y)
+    w = "zzzz".upper()
+    return f"{x}-{w}"
+
+def lens(x: str, take y: str) -> int:
+    return x.char_count() + eat(y)
+
+def main() uses io:
+    z = "a-long-enough-heap-string".upper()
+    io.print(rev(z, z.copy()))
+    h = H(a="a-long-enough-heap-string".upper(), b="b".upper())
+    io.print(rev(h.a, h.a.copy()))
+    k = H(a="a".upper(), b="b".upper())
+    io.print(f"{lens(k.b, k.a)}")

@@ -223,3 +223,4 @@ conformance case in the same PR set.
 | [0209](0209-packed-places-and-generic-fixed-layouts.md) | Packed places at every depth, and generic fixed layouts | accepted | R1508 (D1), R1509 (D2), R1510 (D3) |
 | [0210](0210-stack-overflow-is-a-panic.md) | Stack overflow is a panic | accepted | R1512 (D1), R1513 (D2), R1514 (D3), R1515 (D4); D5 deferred |
 | [0211](0211-join-point-body-scope.md) | What a join point body binds | accepted | R1516 (D1), R1517 (D2) |
+| [0213](0213-one-place-twice-in-one-call.md) | One place named twice by one call | accepted | R1518 (D1), R1519 (D2), R1520 (D3) |

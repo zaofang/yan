@@ -1,0 +1,39 @@
+-- spec: 4.3
+-- rows: R1519
+-- note: a `let` argument lends its place until the call returns, so a later `sink` argument of the same call that names the same place, the local itself or a second binder of its field, moves a lent value; native code read the freed string while the interpreter printed it (#4285)
+-- expect: E402 at 29:40
+-- expect: E402 at 37:40
+
+module conf.e402_sink_of_a_lent_argument
+
+record H { a: Str, b: Str }
+
+fn read_then_take(let a: Str, sink b: Str) -> i64 {
+    ret 0
+}
+
+fn make() -> Str {
+    let s: Str = std.text.concat(let "hel", let "lo-heap-string-long-enough")
+    ret s
+}
+
+fn h() -> H {
+    let a: Str = make()
+    let b: Str = make()
+    let r: H = H { a: a, b: b }
+    ret r
+}
+
+fn local() -> i64 {
+    let x: Str = make()
+    let n: i64 = read_then_take(let x, sink x)
+    ret n
+}
+
+fn field() -> i64 {
+    let r: H = h()
+    let v: Str = r.a
+    let w: Str = r.a
+    let n: i64 = read_then_take(let v, sink w)
+    ret n
+}

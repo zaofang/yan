@@ -1,0 +1,31 @@
+# spec: 4.2
+# rows: R1520
+# expect: E413 at 20:19
+# expect: E413 at 24:21
+# expect: E413 at 28:24
+# note: an argument a call borrows stays borrowed until the call returns, so the same place passed again to a taking parameter of that call is not at its last use; native code read the freed string while the interpreter printed it (#4285)
+
+class H:
+    a: str
+    b: str
+
+def rev(x: str, take y: str) -> int:
+    return x.char_count() + y.char_count()
+
+def revl(x: str, take y: list[str]) -> int:
+    return x.char_count() + len(y)
+
+def local() -> int:
+    z = "a".upper()
+    return rev(z, z)
+
+def field() -> int:
+    h = H(a="a".upper(), b="b".upper())
+    return rev(h.a, h.a)
+
+def element() -> int:
+    ys = ["a".upper()]
+    return revl(ys[0], ys)
+
+def main() uses io:
+    io.print(f"{local()} {field()} {element()}")
