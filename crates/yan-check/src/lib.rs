@@ -9,6 +9,7 @@ mod attrs;
 mod bounds;
 #[cfg(test)]
 mod bounds_tests;
+mod contracts;
 mod cover;
 mod ex_panics;
 mod failing_escape;
@@ -1004,6 +1005,8 @@ struct Cx<'g, 'm> {
     /// Source and target of each write of a local into another, so a failure a source takes on
     /// later reaches the target (4.6).
     fail_edges: Vec<(Name, Name)>,
+    /// The parameters the `ensures` name, read at each normal return (R1519).
+    post_reads: Vec<(yan_flow::Binding, Span)>,
     diags: Vec<Diagnostic>,
 }
 
@@ -1095,6 +1098,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             passing: Vec::new(),
             pending_escapes: Vec::new(),
             fail_edges: Vec::new(),
+            post_reads: Vec::new(),
             diags: Vec::new(),
         };
         for p in &def.params {
@@ -2215,6 +2219,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.flow.jump(to);
             }
             StmtKind::Ret(a) => {
+                self.post_reads_at_return();
                 let got = self.atom(a, How::Ret);
                 let ret = self.ret.clone();
                 self.compatible(&ret, got, a.span());
@@ -3117,34 +3122,6 @@ impl<'g, 'm> Cx<'g, 'm> {
         );
     }
 
-    /// The calls of a function's contracts pass only mutable places inout (E403, #3812). They
-    /// name only the parameters, so a name starting with `_` is one, not a temporary, and
-    /// `out`, the result in `ensures` and no binding, is not mutable either (#3843).
-    fn contracts(&mut self, contracts: &[Contract]) {
-        for c in contracts {
-            let exprs: Vec<&Expr> = match c {
-                Contract::Requires(e) | Contract::Ensures(e) | Contract::Example(e, _) => vec![e],
-                Contract::Decreases(es) => es.iter().collect(),
-                Contract::Cost { steps, alloc } => steps.iter().chain(alloc).collect(),
-            };
-            let result = matches!(c, Contract::Ensures(_));
-            for e in exprs {
-                let Expr::Call(call) = e else { continue };
-                for a in &call.args {
-                    let Arg::Value(Conv::Inout, Atom::Name(n, sp), _) = a else {
-                        continue;
-                    };
-                    let kind = self.env.get(n).map(|b| b.kind);
-                    if matches!(kind, Some(Kind::Let | Kind::Param(Conv::Let)))
-                        || (result && kind.is_none() && n == "out")
-                    {
-                        self.not_mutable(n, *sp);
-                    }
-                }
-            }
-        }
-    }
-
     /// Check a call and its arguments. Returns the result type, when known, and the callee
     /// when it is a function or a method of this module (a method's signature typed as
     /// `Methods::signature` gives it, #2757).
@@ -3196,27 +3173,7 @@ impl<'g, 'm> Cx<'g, 'm> {
         // A local or a module function of the same name is checked against its own signature.
         let own = local || self.g.function(&name).is_some();
         if let Some(id) = yan_std::registry::id(&name).filter(|_| !own) {
-            // The registry includes the receiver of a capability method, which Core may leave
-            // out of the call's arguments.
-            let receiver = yan_std::registry::entry(id).capability.is_some()
-                && !matches!(c.args.first(), Some(Arg::Cap(..)));
-            let params: Vec<_> = match yan_std::registry::param_modes(id) {
-                Some(ps) => ps
-                    .into_iter()
-                    .skip(usize::from(receiver))
-                    .map(|(n, mode)| {
-                        let conv = match mode {
-                            yan_std::registry::Mode::Let => Conv::Let,
-                            yan_std::registry::Mode::Var => Conv::Inout,
-                            yan_std::registry::Mode::Take => Conv::Sink,
-                        };
-                        Some((format!("parameter `{n}`"), conv))
-                    })
-                    .collect(),
-                None => (1..=c.args.len())
-                    .map(|k| Some((format!("parameter {k}"), Conv::Let)))
-                    .collect(),
-            };
+            let params = self.std_params(c, id);
             self.conventions(c, params);
         }
         if let Some(entry) = yan_std::registry::id(&name).map(yan_std::registry::entry)

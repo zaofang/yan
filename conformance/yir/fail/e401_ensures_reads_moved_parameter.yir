@@ -1,0 +1,33 @@
+-- spec: 8.4, 4.1
+-- rows: R1519
+-- note: an `ensures` reads the parameters it names at each normal return, so one the body passed `sink` before that return is used after its move (#4286)
+-- expect: E401 at 19:58
+
+module conf.e401_ensures_reads_moved_parameter
+
+fn eat(sink xs: List[i64]) -> i64 {
+    let n: i64 = std.list.len[i64](let xs)
+    ret n
+}
+
+fn nonempty(let xs: List[i64]) -> bool {
+    let n: i64 = std.list.len[i64](let xs)
+    let r: bool = gt_i64(let n, let 0)
+    ret r
+}
+
+fn count(sink xs: List[i64]) -> i64 ensures nonempty(let xs) {
+    let k: Fn() -> i64 = fn []() -> i64 {
+        ret 1
+    }
+    let one: i64 = k()
+    let n: i64 = eat(sink xs)
+    ret n
+}
+
+fn main() -> Unit {
+    var xs: List[i64] = std.list.new[i64]()
+    std.list.append[i64](inout xs, sink 1)
+    let n: i64 = count(sink xs)
+    ret ()
+}

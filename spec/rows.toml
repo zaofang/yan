@@ -4152,3 +4152,13 @@ sections = "8.3"
 rows = "R1515"
 topic = "the depth at which a stack overflows is in the nondeterministic tier (7.7) and that a recursion with no end panics `stack` is not; nothing runs after an overflow, and output a `par` block holds for arms it has not joined is not written (RFC 0210 D4, #2204)"
 sections = "7.7, 8.3"
+
+[[entry]]
+rows = "R1518"
+topic = "a Yan Core contract clause reads and never consumes: a parameter, `out` or an `old_p` snapshot whose type is not copy passed `sink` in a `requires`, `ensures`, `decreases` or `cost` clause is E429, and the clause's arguments follow R1478 and R1479, so `let` to a `sink` parameter is E427; a clause calls a helper that takes the value `let` and copies it (RFC 0212 D1, #4286)"
+sections = "8.4"
+
+[[entry]]
+rows = "R1519"
+topic = "in Yan Core an `ensures` reads the parameters it names, outside `out` and `old_p`, at each normal return of the body, so a parameter moved on a path to a return is E401 at its name in the clause; a closure's `ret` reads nothing (RFC 0212 D2, #4286)"
+sections = "8.4"

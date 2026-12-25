@@ -1,0 +1,266 @@
+//! The calls of a function's contracts (8.4). A clause reads the function's values and never
+//! consumes them (E429, R1518); its arguments follow their parameters' conventions as a body
+//! call's do (R1479); an `ensures` reads the parameters it names at each normal return, so one
+//! moved before that return is E401 (R1519).
+
+use yan_core::ast::*;
+use yan_diag::Span;
+
+use crate::{Cx, Kind};
+
+/// The expressions of one contract clause.
+fn exprs(c: &Contract) -> Vec<&Expr> {
+    match c {
+        Contract::Requires(e) | Contract::Ensures(e) | Contract::Example(e, _) => vec![e],
+        Contract::Decreases(es) => es.iter().collect(),
+        Contract::Cost { steps, alloc } => steps.iter().chain(alloc).collect(),
+    }
+}
+
+/// The names an expression reads, each with its span.
+fn names(e: &Expr) -> Vec<(&Name, Span)> {
+    match e {
+        Expr::Atom(Atom::Name(n, sp)) => vec![(n, *sp)],
+        Expr::Atom(Atom::Lit(..)) => Vec::new(),
+        Expr::Call(c) => (c.args.iter())
+            .filter_map(|a| match a {
+                Arg::Value(_, Atom::Name(n, sp), _) => Some((n, *sp)),
+                Arg::Place(p, _) => Some((&p.root, p.root_span)),
+                _ => None,
+            })
+            .collect(),
+    }
+}
+
+impl Cx<'_, '_> {
+    /// The calls of a function's contracts, checked before its body. They pass only mutable
+    /// places inout (E403, #3812); they name only the parameters, so a name starting with `_`
+    /// is one, not a temporary, and `out`, the result in `ensures` and no binding, is not
+    /// mutable either (#3843). They pass no value of a type that is not copy `sink` (E429), and
+    /// each argument's convention is its parameter's (R1479). An example calls the function
+    /// on values of its own, so only the E403 rule reads it.
+    pub(crate) fn contracts(&mut self, contracts: &[Contract]) {
+        for c in contracts {
+            let result = matches!(c, Contract::Ensures(_));
+            let example = matches!(c, Contract::Example(..));
+            for e in exprs(c) {
+                let Expr::Call(call) = e else { continue };
+                let mut consumed = false;
+                for a in &call.args {
+                    match a {
+                        Arg::Value(Conv::Inout, Atom::Name(n, sp), _) => {
+                            let kind = self.env.get(n).map(|b| b.kind);
+                            if matches!(kind, Some(Kind::Let | Kind::Param(Conv::Let)))
+                                || (result && kind.is_none() && n == "out")
+                            {
+                                self.not_mutable(n, *sp);
+                            }
+                        }
+                        Arg::Value(Conv::Sink, Atom::Name(n, sp), _)
+                            if !example && !self.clause_value_is_copy(n, result) =>
+                        {
+                            consumed = true;
+                            let msg =
+                                yan_diag::message("E429.contract_sink", &[("n", &n.to_string())]);
+                            self.err("E429", *sp, msg);
+                        }
+                        _ => {}
+                    }
+                }
+                if !example
+                    && !consumed
+                    && let Some(params) = self.clause_params(call)
+                {
+                    self.conventions(call, params);
+                }
+            }
+        }
+        // R1519: the parameters an `ensures` names, outside `out` and `old_p`, read at each
+        // normal return of the body.
+        let reads: Vec<_> = (contracts.iter())
+            .filter(|c| matches!(c, Contract::Ensures(_)))
+            .flat_map(exprs)
+            .flat_map(names)
+            .filter_map(|(n, sp)| {
+                let b = self.env.get(n)?;
+                matches!(b.kind, Kind::Param(_)).then_some((b.id, sp))
+            })
+            .collect();
+        self.post_reads = reads;
+    }
+
+    /// At a `ret` of the function's own body, not of a closure in it, the `ensures` read the
+    /// parameters they name (R1519), before the return moves its value out.
+    pub(crate) fn post_reads_at_return(&mut self) {
+        if !self.flow.in_fn_body() {
+            return;
+        }
+        for (id, sp) in self.post_reads.clone() {
+            self.flow.read(id, &[], sp);
+        }
+    }
+
+    /// Whether the value a clause names `n` is copy (4.2 rule 2): a parameter, the result
+    /// `out` or the entry snapshot `old_p` of a parameter `p` in an `ensures`. A name whose
+    /// type is unknown is not.
+    fn clause_value_is_copy(&self, n: &Name, ensures: bool) -> bool {
+        if let Some(b) = self.env.get(n) {
+            return self.is_copy(b.ty.as_ref());
+        }
+        if ensures && n == "out" {
+            return self.is_copy(Some(&self.def.ret));
+        }
+        if ensures
+            && let Some(p) = n.strip_prefix("old_")
+            && let Some(b) = self.env.get(p)
+        {
+            return self.is_copy(b.ty.as_ref());
+        }
+        false
+    }
+
+    /// The conventions of the parameters a clause's call passes its arguments to, lined up with
+    /// them as [`Self::conventions`] takes them: a local closure's, a module function's or a std
+    /// intrinsic's, as [`Self::call`] resolves the callee. `None` when the callee is none of
+    /// these or the arity differs, which the clause's other checks report.
+    fn clause_params(&self, c: &Call) -> Option<Vec<Option<(String, Conv)>>> {
+        let name = c.path.join(".");
+        if c.path.len() == 1
+            && let Some(b) = self.env.get(&name)
+        {
+            let Some(Type::Fn(ft)) = &b.ty else {
+                return None;
+            };
+            return (c.args.len() == ft.params.len()).then(|| {
+                (ft.params.iter().enumerate())
+                    .map(|(k, (cv, _))| Some((format!("parameter {}", k + 1), *cv)))
+                    .collect()
+            });
+        }
+        if let Some((_, f)) = self.g.function(&name) {
+            return (c.args.len() == f.params.len()).then(|| {
+                (f.params.iter())
+                    .map(|p| match p {
+                        Param::Value { conv, name, .. } => {
+                            Some((format!("parameter `{name}`"), *conv))
+                        }
+                        Param::Cap { .. } => None,
+                    })
+                    .collect()
+            });
+        }
+        let id = yan_std::registry::id(&name)?;
+        Some(self.std_params(c, id))
+    }
+
+    /// A std intrinsic's parameter conventions, lined up with the call's arguments. The
+    /// registry includes the receiver of a capability method, which Core may leave out of the
+    /// call's arguments.
+    pub(crate) fn std_params(
+        &self,
+        c: &Call,
+        id: yan_std::registry::Id,
+    ) -> Vec<Option<(String, Conv)>> {
+        let receiver = yan_std::registry::entry(id).capability.is_some()
+            && !matches!(c.args.first(), Some(Arg::Cap(..)));
+        match yan_std::registry::param_modes(id) {
+            Some(ps) => ps
+                .into_iter()
+                .skip(usize::from(receiver))
+                .map(|(n, mode)| {
+                    let conv = match mode {
+                        yan_std::registry::Mode::Let => Conv::Let,
+                        yan_std::registry::Mode::Var => Conv::Inout,
+                        yan_std::registry::Mode::Take => Conv::Sink,
+                    };
+                    Some((format!("parameter `{n}`"), conv))
+                })
+                .collect(),
+            None => (1..=c.args.len())
+                .map(|k| Some((format!("parameter {k}"), Conv::Let)))
+                .collect(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    fn codes(body: &str) -> Vec<(String, u32, u32)> {
+        let src = format!("module t\n{body}");
+        let (m, d) = yan_core::parse("t.yir", &src);
+        assert!(d.is_empty(), "{d:?}");
+        crate::check("t.yir", &src, &m.unwrap())
+            .into_iter()
+            .map(|d| (d.code, d.span.line, d.span.col))
+            .collect()
+    }
+
+    const LISTS: &str = "fn eat(sink xs: List[i64]) -> i64 {
+    let n: i64 = std.list.len[i64](let xs)
+    ret n
+}
+fn some(let xs: List[i64]) -> bool {
+    let n: i64 = std.list.len[i64](let xs)
+    let r: bool = gt_i64(let n, let 0)
+    ret r
+}
+";
+
+    /// A snapshot, the result and a parameter whose type is not copy go `sink` nowhere in a
+    /// clause (R1518, #4286); a copy type does, as in `decreases h(sink n)`.
+    #[test]
+    fn a_clause_passes_no_owned_value_sink() {
+        let src = format!(
+            "{LISTS}fn f(sink xs: List[i64]) -> List[i64]
+    requires some(let xs)
+    ensures eat(sink old_xs)
+    ensures eat(sink out)
+{{
+    ret xs
+}}
+fn small(sink n: i64) -> bool {{
+    let r: bool = lt_i64(let n, let 9)
+    ret r
+}}
+fn g(let n: i64) -> i64 requires small(sink n) {{
+    ret n
+}}
+"
+        );
+        let got: Vec<_> = codes(&src).into_iter().map(|(c, l, _)| (c, l)).collect();
+        assert_eq!(got, [("E429".into(), 13), ("E429".into(), 14)]);
+    }
+
+    /// An `ensures` reads its parameters at each normal return: after the move on one path
+    /// it is E401, a failing path reads nothing, and neither does a closure's `ret` (R1519).
+    #[test]
+    fn ensures_reads_its_parameters_at_each_return_only() {
+        let src = format!(
+            "{LISTS}fn f(sink xs: List[i64], let b: bool) -> i64 ensures some(let xs) {{
+    if b {{
+        let n: i64 = eat(sink xs)
+        let k: Fn() -> i64 = fn []() -> i64 {{
+            ret 0
+        }}
+        let z: i64 = k()
+        ret n
+    }}
+    ret 1
+}}
+"
+        );
+        assert_eq!(codes(&src), [("E401".into(), 11, 63)]);
+        let closure_only = format!(
+            "{LISTS}fn f(sink xs: List[i64]) -> i64 ensures some(let xs) {{
+    let k: once Fn() -> i64 = once fn [sink xs]() -> i64 {{
+        let n: i64 = eat(sink xs)
+        ret n
+    }}
+    unreachable
+}}
+"
+        );
+        let got = codes(&closure_only);
+        assert!(got.is_empty(), "{got:?}");
+    }
+}
