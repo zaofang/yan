@@ -6,6 +6,8 @@
 
 use std::cell::RefCell;
 
+use crate::held::{Chain, Held, Hold};
+
 /// A park: (is a receive, channel).
 pub(crate) type Park = (bool, usize);
 
@@ -23,6 +25,8 @@ struct Task {
     prio: i64,
     /// The deadline scopes the task has open while it is not running.
     deadlines: crate::deadline::Stack,
+    /// What the plain `par` blocks the task has open hold while it is not running (R1515).
+    hold: Hold,
 }
 
 struct Block {
@@ -301,6 +305,92 @@ pub extern "C" fn yan_rt_par_cancel(h: u64) -> u64 {
 /// to its enclosing task, or two past it to run an idle actor's message first.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_par_next(h: u64) -> u64 {
+    let (i, held) = crate::held::with_chain(|c| next_with(h, c));
+    crate::held::write_out(held);
+    i
+}
+
+/// [`yan_rt_par_next`] for an engine whose hold contexts are `chain`: the task that ran keeps its
+/// context, or ends it when it is done, and the task chosen runs with its own, so each task's
+/// writes go out at once or are held by its own open blocks (9.2, R1515). What a task that is
+/// done still held, to write.
+pub fn next_with(h: u64, chain: &mut Chain) -> (u64, Held) {
+    let mut held = Held::new();
+    with(|st| {
+        let b = block(st, h);
+        if let Some(i) = b.running {
+            let context = chain.leave();
+            if b.tasks[i].done {
+                held = chain.finish(context, false);
+            } else {
+                b.tasks[i].hold = context;
+            }
+        }
+    });
+    let i = next(h);
+    with(|st| {
+        let b = block(st, h);
+        if b.running == Some(i as usize) {
+            chain.enter(std::mem::take(&mut b.tasks[i as usize].hold));
+        }
+    });
+    (i, held)
+}
+
+/// Block `h` stops because the run, or the frame that began it, stopped: the contexts of its
+/// tasks end in task order, the running task's taken from `chain`, as the interpreter ends them
+/// (R1515). What is now to be written, and nothing after an overflow.
+pub fn stop_block(h: u64, chain: &mut Chain, overflowed: bool) -> Held {
+    let contexts: Vec<Hold> = with(|st| {
+        let Some(b) = st.blocks.get_mut(h as usize).and_then(Option::as_mut) else {
+            return Vec::new();
+        };
+        let running = b.running.take();
+        (b.tasks.iter_mut().enumerate())
+            .map(|(i, t)| match running == Some(i) {
+                true => chain.leave(),
+                false => std::mem::take(&mut t.hold),
+            })
+            .collect()
+    });
+    let mut out = Held::new();
+    for context in contexts {
+        for (to, b) in chain.finish(context, overflowed) {
+            crate::held::push(&mut out, to, &b);
+        }
+    }
+    out
+}
+
+/// A panic ends the run of native code: every open block stops, innermost first
+/// ([`stop_block`]). Nothing when the panic came from inside the scheduler.
+pub(crate) fn stop_all(chain: &mut Chain) -> Held {
+    let open = STATE
+        .try_with(|s| {
+            s.try_borrow().map_or_else(
+                |_| Vec::new(),
+                |st| {
+                    let mut open = Vec::new();
+                    let mut at = st.cur;
+                    while let Some(h) = at {
+                        open.push(h as u64);
+                        at = st.blocks[h].as_ref().and_then(|b| b.parent);
+                    }
+                    open
+                },
+            )
+        })
+        .unwrap_or_default();
+    let mut out = Held::new();
+    for h in open {
+        for (to, b) in stop_block(h, chain, false) {
+            crate::held::push(&mut out, to, &b);
+        }
+    }
+    out
+}
+
+fn next(h: u64) -> u64 {
     with(|st| {
         let parked = st.park.take();
         let timer = st.park_timer.take();

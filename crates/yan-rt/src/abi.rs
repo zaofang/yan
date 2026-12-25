@@ -19,13 +19,7 @@ unsafe fn text<'a>(ptr: *const u8, len: usize) -> &'a str {
 pub unsafe extern "C" fn yan_rt_print(ptr: *const u8, len: usize) {
     // SAFETY: forwarded.
     let s = unsafe { text(ptr, len) };
-    if crate::pool::capture(crate::pool::Stream::Out, format!("{s}\n").as_bytes()) {
-        return;
-    }
-    let mut out = std::io::stdout().lock();
-    if writeln!(out, "{s}").and_then(|()| out.flush()).is_err() {
-        std::process::exit(1);
-    }
+    crate::held::write(crate::held::Stream::Out, format!("{s}\n").as_bytes());
 }
 
 /// `std.io.eprint`: the text and a newline on stderr.
@@ -36,10 +30,7 @@ pub unsafe extern "C" fn yan_rt_print(ptr: *const u8, len: usize) {
 pub unsafe extern "C" fn yan_rt_eprint_str(s: *const String) {
     // SAFETY: the caller's contract.
     let s = unsafe { &*s };
-    if crate::pool::capture(crate::pool::Stream::Err, format!("{s}\n").as_bytes()) {
-        return;
-    }
-    let _ = writeln!(std::io::stderr(), "{s}");
+    crate::held::write(crate::held::Stream::Err, format!("{s}\n").as_bytes());
 }
 
 /// The exit status of a panic of `kind`: 134 for the abort that ends a drain (9.4), else 101.
@@ -76,6 +67,7 @@ pub unsafe extern "C-unwind" fn yan_rt_panic(ptr: *const u8, len: usize) -> ! {
 pub(crate) fn panic_with(kind: &str, message: &str) -> ! {
     let code = panic_exit(kind);
     crate::pool::arm_failed(format!("panic({kind}): {message}"), code);
+    crate::held::release_all();
     let _ = std::io::stdout().flush();
     eprintln!("panic({kind}): {message}");
     std::process::exit(code)
@@ -1794,6 +1786,7 @@ fn cost_panic(resource: usize, bound: i64, clause: i64) -> ! {
         ("clause", PanicOperand::Int(clause.into())),
         (RESOURCES[resource], PanicOperand::Int(bound.into())),
     ];
+    crate::held::release_all();
     let _ = std::io::stdout().flush();
     eprintln!(
         "panic(contract): a function exceeded its `cost {} <= {bound}`",

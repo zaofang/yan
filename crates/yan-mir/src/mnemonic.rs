@@ -413,6 +413,8 @@ rt_fns! {
     ParEnd = "par_end" / 1 -> 0,
     PoolBegin = "pool_begin" / 1 -> 1,
     PoolRun = "pool_run" / 2 -> 1,
+    HoldBegin = "hold_begin" / 0 -> 0,
+    HoldEnd = "hold_end" / 0 -> 0,
     ActorSpawn = "actor_spawn" / 9 -> 1,
     ActorTake = "actor_take" / 3 -> 1,
     ActorPut = "actor_put" / 2 -> 0,
@@ -559,7 +561,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 351, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 353, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

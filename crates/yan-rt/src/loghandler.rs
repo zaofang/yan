@@ -1,11 +1,10 @@
 //! `log` handlers for native code: logfmt events and spans as child handlers (RFC 0019 D8 to
 //! D10). Handler 0 is the default: info and above on stderr, with a timestamp.
 
-use crate::abi::{List, yan_rt_print};
+use crate::abi::List;
 use crate::record_text::{log_value, push_log_field};
 use crate::time::{NS, show_instant};
 use std::cell::RefCell;
-use std::io::Write as _;
 
 const STDERR: i64 = 0;
 const STDOUT: i64 = 1;
@@ -102,27 +101,31 @@ pub fn parent(h: u64) -> Option<u64> {
     HANDLERS.with(|hs| hs.borrow().get(h as usize)?.parent)
 }
 
-/// The line an event of level `rank` writes to standard output through handler `h`, or `None`
-/// when `h` writes it elsewhere or not at all: a run that captures its standard output (a test
-/// under `yan test --ub`) keeps the line with what it printed, as the interpreter does.
-pub fn stdout_line(h: u64, rank: i64, msg: &str, fields: &[(String, String)]) -> Option<String> {
-    let handler = HANDLERS.with(|hs| hs.borrow()[h as usize].clone());
-    (handler.sink == STDOUT && rank >= handler.min).then(|| event_line(&handler, rank, msg, fields))
-}
-
 /// An event of level `rank` (debug 0 to error 3).
 pub fn event(h: u64, rank: i64, msg: &str, fields: &[(String, String)]) {
+    if let Some((to, line)) = event_out(h, rank, msg, fields) {
+        crate::held::write(to, format!("{line}\n").as_bytes());
+    }
+}
+
+/// The stream an event of level `rank` through handler `h` writes to and its line, or `None`
+/// when `h` discards it: what every engine writes, or holds in a plain `par` (R1515).
+pub fn event_out(
+    h: u64,
+    rank: i64,
+    msg: &str,
+    fields: &[(String, String)],
+) -> Option<(crate::held::Stream, String)> {
     let handler = HANDLERS.with(|hs| hs.borrow()[h as usize].clone());
     if handler.sink == DISCARD || rank < handler.min {
-        return;
+        return None;
     }
-    let line = event_line(&handler, rank, msg, fields);
-    if handler.sink == STDOUT {
-        // SAFETY: a line of UTF-8.
-        unsafe { yan_rt_print(line.as_ptr(), line.len()) };
+    let to = if handler.sink == STDOUT {
+        crate::held::Stream::Out
     } else {
-        let _ = writeln!(std::io::stderr(), "{line}");
-    }
+        crate::held::Stream::Err
+    };
+    Some((to, event_line(&handler, rank, msg, fields)))
 }
 
 fn event_line(handler: &Handler, rank: i64, msg: &str, fields: &[(String, String)]) -> String {

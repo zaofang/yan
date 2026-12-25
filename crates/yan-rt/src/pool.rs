@@ -341,27 +341,15 @@ fn run(frame: *mut u64, n: usize, width: usize) -> i64 {
     }
     let failed = r.failed.into_inner().expect("not poisoned");
     // Output as the arms would have written it in source order: all of it, or up to and
-    // including the lowest failing arm.
+    // including the lowest failing arm, held by the block around this one if it holds.
     let upto = failed.as_ref().map_or(n, |f| f.0 + 1);
-    {
-        use std::io::Write;
-        let out = r.out.into_inner().expect("not poisoned");
-        let (mut o, mut e) = (std::io::stdout().lock(), std::io::stderr().lock());
-        for (to, b) in out[..upto].iter().flatten() {
-            match to {
-                Stream::Out => {
-                    if o.write_all(b).and_then(|()| o.flush()).is_err() {
-                        std::process::exit(1);
-                    }
-                }
-                Stream::Err => {
-                    let _ = e.write_all(b);
-                }
-            }
-        }
+    let out = r.out.into_inner().expect("not poisoned");
+    for (to, b) in out[..upto].iter().flatten() {
+        crate::held::write(*to, b);
     }
     match failed {
         Some((_, Left::Panic(report, code))) => {
+            crate::held::release_all();
             eprintln!("{report}");
             std::process::exit(code);
         }

@@ -182,10 +182,13 @@ pub struct Machine<'p> {
     pub(crate) in_test: bool,
     /// The run's budget, for a test under `yan test --ub` (R309).
     pub(crate) budget: Option<budget::Budget<'p>>,
-    /// What the open plain `par` blocks hold, by the call depth that opened each (R1515).
-    holds: yan_rt::held::Hold,
+    /// What the open plain `par` blocks hold, by the call depth that opened each, in a context
+    /// per running `par concurrent` task (R1515).
+    holds: yan_rt::held::Chain,
     /// The call depth: frames running, the entry's included.
     calls: usize,
+    /// The open `par concurrent` blocks, innermost last, with the call depth that began each.
+    blocks: Vec<(u64, usize)>,
 }
 
 /// The host of one property test case on the machine (#4092): what the derived generators'
@@ -302,6 +305,7 @@ impl<'p> Machine<'p> {
             budget: None,
             holds: Default::default(),
             calls: 0,
+            blocks: Vec::new(),
         }
     }
 
@@ -734,16 +738,26 @@ impl Machine<'_> {
         let was = self.in_test;
         self.calls += 1;
         let r = self.call_frames(func, args, opened.entry());
-        // The plain `par` blocks the frame opened end with it: what they hold is written,
-        // unless it overflowed (R1515).
-        let overflowed =
-            matches!(&r, Err(Stop::Panic { kind, .. }) if *kind == yan_rt::stack_guard::KIND);
-        let held = self.holds.end_frame(self.calls, overflowed);
+        // A block is joined or left by `?`, `fail` or `return` at its `hold_end`. One a frame
+        // that stopped leaves open ends with it: what it holds, and what the tasks of a
+        // `par concurrent` the frame began hold, is written unless it overflowed (R1515). A
+        // frame that suspends a task keeps its blocks open for the task to resume.
+        if let Err(stop) = &r {
+            let overflowed =
+                matches!(stop, Stop::Panic { kind, .. } if *kind == yan_rt::stack_guard::KIND);
+            let mut held = Vec::new();
+            while let Some(&(h, _)) = self.blocks.last().filter(|b| b.1 >= self.calls) {
+                self.blocks.pop();
+                held.extend(yan_rt::sched::stop_block(h, &mut self.holds, overflowed));
+            }
+            held.extend(self.holds.end_frame(self.calls, overflowed));
+            if let Err(e) = self.write_held(held) {
+                self.calls -= 1;
+                self.in_test = was;
+                return self.close(opened, Err(e));
+            }
+        }
         self.calls -= 1;
-        let r = match (self.write_held(held), r) {
-            (Err(e), Ok(_)) => Err(e),
-            (_, r) => r,
-        };
         self.in_test = was;
         self.close(opened, r)
     }
@@ -1023,32 +1037,15 @@ impl Machine<'_> {
             }
             Inst::Retag { .. } | Inst::Access { .. } => Ok(()),
             Inst::Arm(e) => {
-                let held = {
-                    let mut r = self.race.borrow_mut();
-                    match e {
-                        ArmEvent::Fork => {
-                            r.fork();
-                            // The arms run in source order; what they write is held to the join.
-                            self.holds.begin(self.calls);
-                            None
-                        }
-                        ArmEvent::Enter(k) => {
-                            r.enter(*k);
-                            None
-                        }
-                        ArmEvent::Exit => {
-                            r.exit();
-                            None
-                        }
-                        ArmEvent::Join => {
-                            r.join();
-                            self.holds.end()
-                        }
-                        // The frame's end ends the blocks an arm leaves.
-                        ArmEvent::Leave => None,
-                    }
-                };
-                self.write_held(held)
+                let mut r = self.race.borrow_mut();
+                match e {
+                    ArmEvent::Fork => r.fork(),
+                    ArmEvent::Enter(k) => r.enter(*k),
+                    ArmEvent::Exit => r.exit(),
+                    ArmEvent::Join => r.join(),
+                    ArmEvent::Leave => {}
+                }
+                Ok(())
             }
             Inst::AddrOf { dst, local } => {
                 let Some((base, word)) = fr.pinned.get(local) else {

@@ -358,6 +358,7 @@ pub(crate) fn panic_at(key: &str) -> ! {
 
 pub(crate) fn panic_with(kind: &str, msg: &str) -> ! {
     use std::io::Write;
+    crate::held::release_all();
     let _ = std::io::stdout().flush();
     eprintln!("panic({kind}): {msg}");
     std::process::exit(101)
@@ -381,6 +382,7 @@ fn raised(status: u64, send: bool) -> u64 {
 
 pub(crate) fn unsupported(what: &str) -> ! {
     use std::io::Write;
+    crate::held::release_all();
     let _ = std::io::stdout().flush();
     eprintln!("yan: not supported yet: {what} in native code");
     std::process::exit(2)
