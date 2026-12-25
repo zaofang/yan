@@ -45,7 +45,7 @@ impl Cx<'_, '_> {
             let example = matches!(c, Contract::Example(..));
             for e in exprs(c) {
                 let Expr::Call(call) = e else { continue };
-                let mut consumed = false;
+                let mut consumed = !example && self.once_call(call, result);
                 for a in &call.args {
                     match a {
                         Arg::Value(Conv::Inout, Atom::Name(n, sp), _) => {
@@ -87,6 +87,25 @@ impl Cx<'_, '_> {
             })
             .collect();
         self.post_reads = reads;
+    }
+
+    /// E429 (R1518): a clause that calls a `once` parameter, or the result `out` of `once`
+    /// function type in an `ensures`, consumes it, as a call of a `once` value does (R815).
+    fn once_call(&mut self, c: &Call, ensures: bool) -> bool {
+        let [n] = c.path.as_slice() else {
+            return false;
+        };
+        let ty = match self.env.get(n) {
+            Some(b) => b.ty.as_ref(),
+            None if ensures && n == "out" => Some(&self.def.ret),
+            None => None,
+        };
+        if !ty.is_some_and(crate::is_once_fn) {
+            return false;
+        }
+        let msg = yan_diag::message("E429.contract_once_call", &[("n", &n.to_string())]);
+        self.err("E429", c.span, msg);
+        true
     }
 
     /// At a `ret` of the function's own body, not of a closure in it, the `ensures` read the
@@ -262,5 +281,22 @@ fn g(let n: i64) -> i64 requires small(sink n) {{
         );
         let got = codes(&closure_only);
         assert!(got.is_empty(), "{got:?}");
+    }
+
+    /// A clause that calls a `once` parameter, or a `once` result, consumes it (R815, R1518).
+    #[test]
+    fn a_clause_calls_no_once_value() {
+        let src = "fn f(sink g: once Fn() -> bool) -> i64 requires g() {
+    let b: bool = g()
+    ret 0
+}
+fn mk() -> once Fn() -> bool ensures out() {
+    unreachable
+}
+fn h(let g: Fn() -> bool) -> i64 requires g() {
+    ret 0
+}
+";
+        assert_eq!(codes(src), [("E429".into(), 2, 49), ("E429".into(), 6, 38)]);
     }
 }

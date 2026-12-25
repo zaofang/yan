@@ -843,6 +843,7 @@
 "E428.copy" = "`{n}` is a `@linear` value, or a closure that holds one, so a copy of it would be consumed twice; move it with `sink`"
 "E428.let_capture" = "the closure captures `{n}`, a `@linear` value or a closure that holds one, with `let`, which copies it; capture it with `sink`"
 "E429.contract_sink" = "a contract reads `{n}` and never consumes it, so it passes `{n}` `let`; to call a function that takes it `sink`, call a helper that takes it `let` and passes a copy"
+"E429.contract_once_call" = "a contract reads `{n}` and never consumes it, but a call of a `once` function consumes it; state the clause without calling `{n}`"
 "E501.find_all_text_groups" = "this pattern has {n} groups, and `findall` (`find_all_text`) takes at most one; use `find_all` and `m.group(i)`"
 "E501.index_always_out" = "this index is always out of bounds"
 "E502" = "`case _` on the sum `{d}`; name each variant"
