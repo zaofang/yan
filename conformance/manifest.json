@@ -2295,6 +2295,31 @@
    ]
   },
   {
+   "path": "yag/fail/contracts/e428_post_old_of_linear.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "8.4",
+    "14.1"
+   ],
+   "rows": [
+    "R1523"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E428",
+     "line": 18,
+     "col": 10
+    },
+    {
+     "code": "E428",
+     "line": 22,
+     "col": 10
+    }
+   ]
+  },
+  {
    "path": "yag/fail/contracts/e601_pub_without_ex.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -21974,6 +21999,26 @@
    ]
   },
   {
+   "path": "yn/fail/contracts/e428_post_old_of_linear.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "8.4",
+    "15"
+   ],
+   "rows": [
+    "R1523"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E428",
+     "line": 14,
+     "col": 8
+    }
+   ]
+  },
+  {
    "path": "yn/fail/contracts/e602_missing_decreases.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -32161,6 +32206,68 @@
    ]
   },
   {
+   "path": "yir/fail/e428_snapshot_of_linear.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "8.4",
+    "4.2"
+   ],
+   "rows": [
+    "R1523",
+    "R1483"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E428",
+     "line": 27,
+     "col": 49
+    },
+    {
+     "code": "E428",
+     "line": 32,
+     "col": 48
+    },
+    {
+     "code": "E428",
+     "line": 36,
+     "col": 50
+    },
+    {
+     "code": "E428",
+     "line": 46,
+     "col": 48
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e428_snapshot_of_once_closure.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "8.4",
+    "4.6"
+   ],
+   "rows": [
+    "R1524",
+    "R816"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E428",
+     "line": 20,
+     "col": 61
+    },
+    {
+     "code": "E428",
+     "line": 25,
+     "col": 52
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e429_contract_sinks_old_snapshot.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -33097,6 +33204,21 @@
    "flags": [],
    "expect": [],
    "stdout": "body\nmid\nbody\nkept\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/linear_let_parameter_read_in_ensures.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.4"
+   ],
+   "rows": [
+    "R1523"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1\n3\n",
    "exit": 0
   },
   {

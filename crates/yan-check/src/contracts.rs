@@ -1,7 +1,10 @@
 //! The calls of a function's contracts (8.4). A clause reads the function's values and never
 //! consumes them (E429, R1518); its arguments follow their parameters' conventions as a body
 //! call's do (R1479); an `ensures` reads the parameters it names at each normal return, so one
-//! moved before that return is E401 (R1519).
+//! moved before that return is E401 (R1519). An `old_p` snapshot is a copy of `p` on entry
+//! (R1419), so a `p` whose copy could be consumed twice has none (E428, R1523, R1524).
+
+use std::collections::HashSet;
 
 use yan_core::ast::*;
 use yan_diag::Span;
@@ -32,6 +35,16 @@ fn names(e: &Expr) -> Vec<(&Name, Span)> {
     }
 }
 
+/// The names a clause's call reads, its callee first when that is a single name: a local closure,
+/// `out` or a snapshot.
+fn reads(e: &Expr) -> impl Iterator<Item = (&Name, Span)> {
+    let callee = match e {
+        Expr::Call(c) if c.path.len() == 1 => Some((&c.path[0], c.span)),
+        _ => None,
+    };
+    callee.into_iter().chain(names(e))
+}
+
 impl Cx<'_, '_> {
     /// The calls of a function's contracts, checked before its body. They pass only mutable
     /// places inout (E403, #3812); they name only the parameters, so a name starting with `_`
@@ -40,12 +53,13 @@ impl Cx<'_, '_> {
     /// each argument's convention is its parameter's (R1479). An example calls the function
     /// on values of its own, so only the E403 rule reads it.
     pub(crate) fn contracts(&mut self, contracts: &[Contract]) {
+        self.snapshots(contracts);
         for c in contracts {
             let result = matches!(c, Contract::Ensures(_));
             let example = matches!(c, Contract::Example(..));
             for e in exprs(c) {
                 let Expr::Call(call) = e else { continue };
-                let mut consumed = false;
+                let mut consumed = !example && self.once_call(call, result);
                 for a in &call.args {
                     match a {
                         Arg::Value(Conv::Inout, Atom::Name(n, sp), _) => {
@@ -87,6 +101,52 @@ impl Cx<'_, '_> {
             })
             .collect();
         self.post_reads = reads;
+    }
+
+    /// E428: an `ensures` that names `old_p` has the function copy `p` on entry (R1419),
+    /// whatever `p`'s convention. So `p` has no snapshot when a copy of it is E428 (R1483,
+    /// R1523), or when it is a `once` closure, which may own a `@linear` value the callee cannot
+    /// see and which a clause may not call (R1524). Reported once, at the first `old_p`.
+    fn snapshots(&mut self, contracts: &[Contract]) {
+        let mut seen = HashSet::new();
+        let ensures = (contracts.iter()).filter(|c| matches!(c, Contract::Ensures(_)));
+        for (n, sp) in ensures.flat_map(exprs).flat_map(reads) {
+            let Some(p) = n.strip_prefix("old_") else {
+                continue;
+            };
+            if self.env.contains_key(n) || !seen.insert(n.clone()) {
+                continue;
+            }
+            let p = p.to_owned();
+            let param = self
+                .env
+                .get(&p)
+                .filter(|b| matches!(b.kind, Kind::Param(_)));
+            let once = param.is_some_and(|b| b.ty.as_ref().is_some_and(crate::is_once_fn));
+            if param.is_some() && (once || self.copies_linear(&p)) {
+                let msg = yan_diag::message("E428.snapshot", &[("n", &n.to_string()), ("p", &p)]);
+                self.err("E428", sp, msg);
+            }
+        }
+    }
+
+    /// E429 (R1518): a clause that calls a `once` parameter, or the result `out` of `once`
+    /// function type in an `ensures`, consumes it, as a call of a `once` value does (R815).
+    fn once_call(&mut self, c: &Call, ensures: bool) -> bool {
+        let [n] = c.path.as_slice() else {
+            return false;
+        };
+        let ty = match self.env.get(n) {
+            Some(b) => b.ty.as_ref(),
+            None if ensures && n == "out" => Some(&self.def.ret),
+            None => None,
+        };
+        if !ty.is_some_and(crate::is_once_fn) {
+            return false;
+        }
+        let msg = yan_diag::message("E429.contract_once_call", &[("n", &n.to_string())]);
+        self.err("E429", c.span, msg);
+        true
     }
 
     /// At a `ret` of the function's own body, not of a closure in it, the `ensures` read the
@@ -262,5 +322,71 @@ fn g(let n: i64) -> i64 requires small(sink n) {{
         );
         let got = codes(&closure_only);
         assert!(got.is_empty(), "{got:?}");
+    }
+
+    const HANDLE: &str = "@linear
+record H { fd: i64 }
+@linear
+record P { h: H, n: i64 }
+fn seen(let h: H) -> bool {
+    ret true
+}
+fn whole(let p: P) -> bool {
+    ret true
+}
+fn called(let f: once Fn() -> bool) -> bool {
+    ret true
+}
+";
+
+    /// An `old_p` snapshot copies `p` on entry, so a `@linear` `p`, whatever its convention, a
+    /// `@linear` record and a `once` closure have none; a plain closure and a copy type do
+    /// (R1523, R1524). It is reported once, at its first `old_p`.
+    #[test]
+    fn a_snapshot_is_a_copy() {
+        let src = format!(
+            "{HANDLE}fn a(sink h: H) -> i64 ensures seen(let old_h) ensures seen(let old_h) {{
+    unreachable
+}}
+fn b(let h: H) -> i64 ensures seen(let old_h) {{
+    ret 0
+}}
+fn c(inout h: H) -> i64 ensures seen(let old_h) {{
+    ret 0
+}}
+fn d(sink p: P) -> i64 ensures whole(let old_p) {{
+    unreachable
+}}
+fn e(sink f: once Fn() -> bool) -> i64 ensures called(let old_f) {{
+    unreachable
+}}
+fn g(sink f: once Fn() -> bool) -> i64 ensures old_f() {{
+    unreachable
+}}
+fn k(sink f: Fn() -> bool, sink n: i64) -> i64 ensures f() ensures eq_i64(let old_n, let n) {{
+    ret 0
+}}
+"
+        );
+        let got: Vec<_> = codes(&src).into_iter().map(|(c, l, _)| (c, l)).collect();
+        let want = [15, 18, 21, 24, 27, 30].map(|l| ("E428".to_owned(), l));
+        assert_eq!(got, want);
+    }
+
+    /// A clause that calls a `once` parameter, or a `once` result, consumes it (R815, R1518).
+    #[test]
+    fn a_clause_calls_no_once_value() {
+        let src = "fn f(sink g: once Fn() -> bool) -> i64 requires g() {
+    let b: bool = g()
+    ret 0
+}
+fn mk() -> once Fn() -> bool ensures out() {
+    unreachable
+}
+fn h(let g: Fn() -> bool) -> i64 requires g() {
+    ret 0
+}
+";
+        assert_eq!(codes(src), [("E429".into(), 2, 49), ("E429".into(), 6, 38)]);
     }
 }
