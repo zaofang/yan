@@ -1,5 +1,5 @@
 -- spec: 4.3
--- rows: R1518
+-- rows: R1520
 -- note: a statement takes its atoms left to right, and a `sink` argument, a constructor field, a tuple part or a jump argument moves a non-copy local when it is taken, so a second atom of the same local reads it after the move; `yan check` and the interpreter accepted every one and only native code refused them (#4285)
 -- expect: E401 at 29:35
 -- expect: E401 at 35:40

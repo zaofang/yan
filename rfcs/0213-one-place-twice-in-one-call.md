@@ -3,7 +3,7 @@
 - Status: accepted (2026-12-25, under standing acceptance #2437); issue #4285
 - Research: no study (no Claude Doc). The evidence is the runs below, at main `c8824ca1`, the
   elaborators' output and the literature cited under the decisions.
-- Rows: R1518 (D1), R1519 (D2), R1520 (D3), with their conformance cases in the same PR (case
+- Rows: R1520 (D1), R1521 (D2), R1522 (D3), with their conformance cases in the same PR (case
   with row, #1025).
 
 ## Summary
@@ -69,7 +69,7 @@ Rejected. The check is the flow analysis itself: `Cx::consume` adds, after a sta
 a read of each later atom that names a moved place (`one_place.rs`), so E401 stays one fact.
 
 - Decision: accepted under standing acceptance (#2437), 2026-12-25
-- Row: R1518
+- Row: R1520
 
 ### D2: a `let` argument lends its place for the call
 
@@ -82,7 +82,7 @@ than at the argument, which makes `f(let x, sink x)` a read before a move and le
 then reads freed memory, as the runs show. Rejected.
 
 - Decision: accepted under standing acceptance (#2437), 2026-12-25
-- Row: R1519
+- Row: R1521
 
 ### D3: the surfaces copy, or report E413
 
@@ -96,7 +96,7 @@ Insert the copy silently; an implicit copy of a heap-backed value is E413 everyw
 Rejected.
 
 - Decision: accepted under standing acceptance (#2437), 2026-12-25
-- Row: R1520
+- Row: R1522
 
 ## Spec changes
 

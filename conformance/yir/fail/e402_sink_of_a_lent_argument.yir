@@ -1,5 +1,5 @@
 -- spec: 4.3
--- rows: R1519
+-- rows: R1521
 -- note: a `let` argument lends its place until the call returns, so a later `sink` argument of the same call that names the same place, the local itself or a second binder of its field, moves a lent value; native code read the freed string while the interpreter printed it (#4285)
 -- expect: E402 at 29:40
 -- expect: E402 at 37:40

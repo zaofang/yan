@@ -1,5 +1,5 @@
 # spec: 4.2
-# rows: R1520
+# rows: R1522
 # note: with the `copy` fix the taking parameter owns a copy, so the callee may consume it and still read the borrowed argument; without it native code read the freed string and printed garbage (#4285)
 # stdout:
 # A-LONG-ENOUGH-HEAP-STRING-ZZZZ

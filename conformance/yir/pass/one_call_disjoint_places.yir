@@ -1,5 +1,5 @@
 -- spec: 4.3
--- rows: R1518, R1519
+-- rows: R1520, R1521
 -- note: one call may pass two disjoint fields of a local, a copy value twice, or one place `let` twice: only overlapping places a call moves conflict (#4285)
 
 module conf.one_call_disjoint_places

@@ -1,5 +1,5 @@
 # spec: 4.2
-# rows: R1520
+# rows: R1522
 # expect: E413 at 20:19
 # expect: E413 at 24:21
 # expect: E413 at 28:24

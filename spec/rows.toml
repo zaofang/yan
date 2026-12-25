@@ -4164,16 +4164,16 @@ topic = "the join points of a `par` branch at its top, and at the top of such bo
 sections = "9.2"
 
 [[entry]]
-rows = "R1518"
+rows = "R1520"
 topic = "the atoms of a Yan Core statement are taken left to right; a `sink` argument, a constructor field, a tuple part and a jump argument move an owned, non-copy place when taken, so a later atom of the statement that names an overlapping place is E401 there: `f(sink x, sink x)`, `f(sink x, let x)`, `P { a: x, b: x }` (RFC 0213 D1, #4285)"
 sections = "4.3"
 
 [[entry]]
-rows = "R1519"
+rows = "R1521"
 topic = "a `let` argument lends its place until the call returns: a later `sink` argument of the same call naming an overlapping place is E402 there, `f(let x, sink x)` and two binders of `h.a`; disjoint fields and copy values conflict with nothing (RFC 0213 D2, #4285)"
 sections = "4.3"
 
 [[entry]]
-rows = "R1520"
+rows = "R1522"
 topic = "a place an earlier argument of a call borrows stays borrowed until the call returns, so passing it, or an overlapping place, again to a taking parameter of that call is E413 at it with the `copy` fix: `rev(z, z)`, `rev(h.a, h.a)` (RFC 0213 D3, #4285)"
 sections = "4.2"
