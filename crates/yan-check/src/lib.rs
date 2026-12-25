@@ -20,6 +20,7 @@ mod inst;
 mod loans;
 mod methods;
 mod once_tasks;
+mod one_place;
 pub mod own;
 mod post;
 #[cfg(test)]
@@ -1519,6 +1520,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.flow.release(id);
             }
         }
+        self.reads_after_moves(k);
     }
 
     /// 4.2 partial moves: a field leaves a local whose own type has a custom `Drop` or is an
@@ -3250,6 +3252,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             }
         }
         self.overlap(&c.args);
+        self.sink_of_lent(c);
         for a in &c.args {
             if let Arg::Value(Conv::Sink, Atom::Name(n, at), _) = a
                 && let Some(b) = self.env.get(n)

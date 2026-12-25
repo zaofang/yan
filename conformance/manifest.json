@@ -6823,6 +6823,35 @@
    ]
   },
   {
+   "path": "yag/fail/ownership/e413_argument_lent_to_the_same_call.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1522"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E413",
+     "line": 20,
+     "col": 19
+    },
+    {
+     "code": "E413",
+     "line": 24,
+     "col": 21
+    },
+    {
+     "code": "E413",
+     "line": 28,
+     "col": 24
+    }
+   ]
+  },
+  {
    "path": "yag/fail/ownership/e413_bind_in_loop.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -15910,6 +15939,21 @@
    "expect": [],
    "stdout": "before\n",
    "exit": 101
+  },
+  {
+   "path": "yag/run/ownership/argument_lent_to_the_same_call_copied.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1522"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "A-LONG-ENOUGH-HEAP-STRING-ZZZZ\nA-LONG-ENOUGH-HEAP-STRING-ZZZZ\n2\n",
+   "exit": 0
   },
   {
    "path": "yag/run/ownership/borrowed_param_copy_prints_as_written.yag",
@@ -29836,6 +29880,20 @@
    "expect": []
   },
   {
+   "path": "yir/pass/one_call_disjoint_places.yir",
+   "kind": "pass",
+   "milestone": "M0",
+   "spec": [
+    "4.3"
+   ],
+   "rows": [
+    "R1520",
+    "R1521"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yir/pass/par_fn_type.yir",
    "kind": "pass",
    "milestone": "M0",
@@ -31009,6 +31067,45 @@
    ]
   },
   {
+   "path": "yir/fail/e401_one_local_twice_in_a_statement.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.3"
+   ],
+   "rows": [
+    "R1520"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E401",
+     "line": 29,
+     "col": 35
+    },
+    {
+     "code": "E401",
+     "line": 35,
+     "col": 40
+    },
+    {
+     "code": "E401",
+     "line": 41,
+     "col": 35
+    },
+    {
+     "code": "E401",
+     "line": 47,
+     "col": 34
+    },
+    {
+     "code": "E401",
+     "line": 56,
+     "col": 19
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e401_use_after_move.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -31163,6 +31260,30 @@
      "code": "E402",
      "line": 15,
      "col": 19
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e402_sink_of_a_lent_argument.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.3"
+   ],
+   "rows": [
+    "R1521"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 29,
+     "col": 40
+    },
+    {
+     "code": "E402",
+     "line": 37,
+     "col": 40
     }
    ]
   },
