@@ -991,6 +991,25 @@
    ]
   },
   {
+   "path": "yag/fail/caps/e301_closure_assigned_then_passed.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "7.2"
+   ],
+   "rows": [
+    "R1025"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E301",
+     "line": 12,
+     "col": 11
+    }
+   ]
+  },
+  {
    "path": "yag/fail/caps/e301_closure_capability_not_declared.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -1253,6 +1272,93 @@
      "code": "E306",
      "line": 5,
      "col": 12
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/caps/e306_closure_assigned_into_parameter.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5",
+    "7.2"
+   ],
+   "rows": [
+    "R1433",
+    "R1525"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E306",
+     "line": 18,
+     "col": 19
+    },
+    {
+     "code": "E306",
+     "line": 21,
+     "col": 21
+    },
+    {
+     "code": "E306",
+     "line": 25,
+     "col": 26
+    },
+    {
+     "code": "E306",
+     "line": 29,
+     "col": 21
+    },
+    {
+     "code": "E306",
+     "line": 34,
+     "col": 19
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/caps/e306_closure_stored_through_var_parameter.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5",
+    "7.2"
+   ],
+   "rows": [
+    "R1525",
+    "R1433"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E306",
+     "line": 31,
+     "col": 25
+    },
+    {
+     "code": "E306",
+     "line": 34,
+     "col": 28
+    },
+    {
+     "code": "E306",
+     "line": 37,
+     "col": 27
+    },
+    {
+     "code": "E306",
+     "line": 40,
+     "col": 23
+    },
+    {
+     "code": "E306",
+     "line": 43,
+     "col": 28
+    },
+    {
+     "code": "E306",
+     "line": 47,
+     "col": 42
     }
    ]
   },
@@ -16138,6 +16244,23 @@
    "exit": 0
   },
   {
+   "path": "yag/run/ownership/closure_stored_in_local_list_runs_in_place.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.5",
+    "7.2"
+   ],
+   "rows": [
+    "R1525",
+    "R1433"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "in place\nhere\ncounted 0\nthere\n2\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/ownership/closure_through_closure_param_in_place.yag",
    "kind": "run",
    "milestone": "M1",
@@ -21824,6 +21947,27 @@
      "code": "E301",
      "line": 8,
      "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/caps/e306_closure_stored_through_var_parameter.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "4.5",
+    "7.2"
+   ],
+   "rows": [
+    "R1525",
+    "R1433"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E306",
+     "line": 10,
+     "col": 50
     }
    ]
   },
@@ -31010,6 +31154,37 @@
      "code": "E306",
      "line": 7,
      "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e306_closure_stored_through_inout_parameter.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.5",
+    "7.2"
+   ],
+   "rows": [
+    "R1525",
+    "R1433"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E306",
+     "line": 17,
+     "col": 38
+    },
+    {
+     "code": "E306",
+     "line": 26,
+     "col": 13
+    },
+    {
+     "code": "E306",
+     "line": 34,
+     "col": 16
     }
    ]
   },

@@ -1,0 +1,35 @@
+# spec: 4.5, 7.2
+# rows: R1433, R1525
+# note: a closure assigned into a var or MutView parameter, whole or into a field or element, is stored where the caller reads it after the call, and one assigned into a local that is then returned escapes; each escapes with the capability it captures (#4306)
+# expect: E306 at 18:19
+# expect: E306 at 21:21
+# expect: E306 at 25:26
+# expect: E306 at 29:21
+# expect: E306 at 34:19
+
+class Box:
+    f: Callable[[str], None]
+
+def quiet(_: str) -> None:
+    pass
+
+def whole(var g: Callable[[str], None]) -> None uses io:
+    g("before")
+    g = lambda s: io.print(s)
+
+def field(var b: Box) -> None uses io:
+    b.f = lambda s: io.print(s)
+
+def element(m: MutView[Callable[[str], None]]) -> None uses io:
+    if len(m) > 0:
+        m[0] = lambda s: io.print(s)
+
+def local_field() -> Box uses io:
+    b = Box(f=quiet)
+    b.f = lambda s: io.print(s)
+    return b
+
+def local_whole() -> Callable[[str], None] uses io:
+    g: Callable[[str], None] = quiet
+    g = lambda s: io.print(s)
+    return g

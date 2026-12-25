@@ -1,0 +1,16 @@
+-- spec: 4.5, 7.2
+-- rows: R1525, R1433
+-- note: a closure a callee stores in the caller's own var parameter outlives the call that made it and escapes with the capability it captures (#4306)
+-- expect: E306 at 10:50
+
+type Say = (str) -> ()
+
+keep(var xs: List[Say], f: Say) uses io = xs.append(f)
+
+fill(var xs: List[Say]) uses io = keep(&xs, s -> io.print(s))
+
+pub main() uses io =
+  var xs: List[Say] = []
+  fill(&xs)
+  for f in xs
+    f("hi")
