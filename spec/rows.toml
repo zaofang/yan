@@ -4154,6 +4154,16 @@ topic = "the depth at which a stack overflows is in the nondeterministic tier (7
 sections = "7.7, 8.3"
 
 [[entry]]
+rows = "R1516"
+topic = "a join point body is a block: what the join point's parameters and body bind is in scope in the rest of the body only; before the jump, after it and after the declaring block a read or an assignment of the name is E200, and an outer binding of it is in scope again (RFC 0211 D1, #3406)"
+sections = "3.5"
+
+[[entry]]
+rows = "R1517"
+topic = "the join points of a `par` branch at its top, and at the top of such bodies, that the branch runs on every path by which it completes bind for the branch: owned to the end of the enclosing block; a name such a body binds that nothing else in the `par` binds is visible after it with its loans, any other ends with the body (RFC 0211 D2, #3406)"
+sections = "9.2"
+
+[[entry]]
 rows = "R1518"
 topic = "a Yan Core contract clause reads and never consumes: a parameter, `out` or an `old_p` snapshot whose type is not copy passed `sink` in a `requires`, `ensures`, `decreases` or `cost` clause is E429, and the clause's arguments follow R1478 and R1479, so `let` to a `sink` parameter is E427; a clause calls a helper that takes the value `let` and copies it (RFC 0212 D1, #4286)"
 sections = "8.4"

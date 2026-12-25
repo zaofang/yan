@@ -17,6 +17,8 @@ pub(super) enum Scope {
         jps: Vec<(String, BlockId, Vec<Local>, Vec<Shape>)>,
         cont: Local,
         at: Option<i128>,
+        /// The statements a jump set `cont` to: only these resume through the switch.
+        used: Vec<i128>,
     },
     /// A `with proc` body whose handler, the `fake_proc` dict, the `with` owns: an exit through
     /// it drops the dict, as the end of the body does (#4068).

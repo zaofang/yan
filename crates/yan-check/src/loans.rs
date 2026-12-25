@@ -399,6 +399,11 @@ struct Graph<'g, 'm> {
     /// where that value is written.
     into: Vec<(usize, Bid, Ve, Span)>,
     scopes: Vec<Vec<(Name, Bid)>>,
+    /// The `let`s of `par` branch join point bodies whose names the `par` exports
+    /// (`bindings::jp_exports`), and their bindings: these outlive the body, to the end of the
+    /// block that holds the `par`.
+    jp_exports: HashMap<*const Stmt, Vec<Name>>,
+    kept: HashSet<Bid>,
     loops: Vec<LoopCx>,
     jps: Vec<JpCx>,
     /// The names the statement being built consumes (`own::consumed`).
@@ -464,6 +469,8 @@ impl<'g, 'm> Graph<'g, 'm> {
             by_ref: ByRef::new(),
             into: Vec::new(),
             scopes: vec![Vec::new()],
+            jp_exports: HashMap::new(),
+            kept: HashSet::new(),
             loops: Vec::new(),
             jps: Vec::new(),
             consumed: HashSet::new(),
@@ -1413,7 +1420,21 @@ impl<'g, 'm> Graph<'g, 'm> {
     fn dying(&self, depth: usize) -> Vec<Bid> {
         (self.scopes[depth..].iter().rev())
             .flat_map(|s| s.iter().rev().map(|&(_, b)| b))
+            .filter(|b| !self.kept.contains(b))
             .collect()
+    }
+
+    /// Ends the scopes from `depth` on; what a `par` exports from a join point body in them
+    /// moves to the scope that holds them (`kept`).
+    fn close(&mut self, depth: usize) {
+        let kept: Vec<(Name, Bid)> = (self.scopes[depth..].iter().flatten())
+            .filter(|(_, b)| self.kept.contains(b))
+            .cloned()
+            .collect();
+        self.scopes.truncate(depth);
+        if let Some(top) = self.scopes.last_mut() {
+            top.extend(kept);
+        }
     }
 
     fn die(&mut self, depth: usize, span: Span, cur: Option<usize>) -> Option<usize> {
@@ -1484,7 +1505,7 @@ impl<'g, 'm> Graph<'g, 'm> {
             return cur;
         }
         let out = self.die(depth, end, cur);
-        self.scopes.truncate(depth);
+        self.close(depth);
         out
     }
 
@@ -1536,7 +1557,14 @@ impl<'g, 'm> Graph<'g, 'm> {
                     }
                     _ => None,
                 };
+                let mark = self.scopes.last().map_or(0, Vec::len);
                 types.extend(self.bind_pat(n, pat, Some(ty), v, Site::Let));
+                if let Some(names) = self.jp_exports.get(&std::ptr::from_ref(s))
+                    && let Some(top) = self.scopes.last()
+                {
+                    let kept = (top[mark..].iter()).filter(|(x, _)| names.contains(x));
+                    self.kept.extend(kept.map(|&(_, b)| b).collect::<Vec<_>>());
+                }
                 if let Some(place) = named
                     && before < self.binds.len()
                     && !self.binds[before].copy
@@ -1733,7 +1761,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                 // The body sees the parameters; their scope is the body's.
                 let o = self.block(body, Some(entry), types);
                 let o = self.die(depth, sp, o);
-                self.scopes.truncate(depth);
+                self.close(depth);
                 self.jps[k].end = o;
                 self.jps[k].jumped = false;
                 for (i, was) in before.into_iter().enumerate() {
@@ -1834,6 +1862,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                 // after one that cannot end is still checked, from the block's start.
                 let n = self.node(sp, cur);
                 let scope = !views::par_exports(blocks);
+                (self.jp_exports).extend(yan_core::bindings::jp_exports(self.g.ast, blocks));
                 let mut exported = Vec::new();
                 let mut at = Some(n);
                 for b in blocks {

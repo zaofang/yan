@@ -1,0 +1,18 @@
+-- spec: 9.2
+-- rows: R1517
+-- note: two join point bodies of the branch bind `p`, one on each path, so neither is exported: one binding, one type, whichever arm jumped (#3406)
+-- expect: E200 at 15:40
+
+module conf.e200_par_join_point_binding_two_bodies
+
+fn main(cap io: Io) -> Unit {
+    let c: bool = lt_i64(let 1, let 2)
+    par {
+        { jp a() { let p: i64 = 5 }
+          jp b() { let p: i64 = 7 }
+          if c { jump a() } else { jump b() } }
+    }
+    let s: Str = std.fmt.show[i64](let p)
+    std.io.print(cap io, let s)
+    ret ()
+}

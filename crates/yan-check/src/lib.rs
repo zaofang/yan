@@ -995,6 +995,14 @@ struct Cx<'g, 'm> {
     has_invariant: bool,
     /// Each join point's parameter names, so a jump's arguments carry their captures in.
     jps: HashMap<Name, Vec<Name>>,
+    /// The `let`s of `par` branch join point bodies whose names the `par` exports
+    /// (`bindings::jp_exports`), and their bindings, held from the body's end to the `par`'s.
+    jp_exports: HashMap<*const Stmt, Vec<Name>>,
+    jp_stash: Vec<(Name, Binding, Option<own::View>)>,
+    jp_unhide: Vec<yan_flow::Binding>,
+    /// Bindings a join point's body made and its end took out of scope with no outer binding to
+    /// restore (`end_jp_body`): a read of one is E200.
+    hidden: HashSet<yan_flow::Binding>,
     /// Names bound by projections and `match` patterns, to the owned local part they view.
     views: own::Views,
     /// The locals whose failure the `let` being checked passes into the value it binds (4.6).
@@ -1094,6 +1102,10 @@ impl<'g, 'm> Cx<'g, 'm> {
             dispatches: Vec::new(),
             has_invariant: false,
             jps: HashMap::new(),
+            jp_exports: HashMap::new(),
+            jp_stash: Vec::new(),
+            jp_unhide: Vec::new(),
+            hidden: HashSet::new(),
             views: own::Views::new(),
             passing: Vec::new(),
             pending_escapes: Vec::new(),
@@ -1574,13 +1586,24 @@ impl<'g, 'm> Cx<'g, 'm> {
         Some(t)
     }
 
+    /// Whether `n` names a binding whose scope ended (E200).
+    fn unbound(&self, n: &Name) -> bool {
+        match self.env.get(n) {
+            Some(b) => self.hidden.contains(&b.id),
+            None => self.out_of_scope.contains(n),
+        }
+    }
+
     fn use_name(&mut self, n: &Name, span: Span, how: How) {
         self.use_path(n, &[], span, how);
     }
 
     /// A use of `n`, or of its field `path`.
     fn use_path(&mut self, n: &Name, path: &[Name], span: Span, how: How) {
-        if !self.env.contains_key(n) && self.out_of_scope.contains(n) {
+        // A `drop` of optimized Yan Core ends a value's life, not its name's scope: a `par`
+        // branch's join point body owns what it binds to the end of the enclosing block
+        // (`bindings::branch_jps`), whatever `jp_exports` makes visible there.
+        if how != How::Drop && self.unbound(n) {
             self.err(
                 "E200",
                 span,
@@ -1891,6 +1914,48 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
     }
 
+    /// Ends a join point's body: what it and its parameters bind goes out of scope (E200 on a
+    /// read), and an outer binding of the same name is in scope again. A binding with no outer
+    /// one stays in `env`, hidden: the jumps checked after the body still give its parameters
+    /// their values and failures (4.6). What a `par` exports from the body
+    /// (`bindings::jp_exports`) is in scope again where the `par` ends.
+    fn end_jp_body(&mut self, body: &Block, outer: Scope) {
+        let exported: HashSet<Name> = (body.stmts.iter())
+            .filter_map(|s| self.jp_exports.get(&std::ptr::from_ref(s)))
+            .flatten()
+            .cloned()
+            .collect();
+        let inner: Vec<Name> = (self.env.iter())
+            .filter(|(n, b)| outer.env.get(*n).is_none_or(|o| o.id != b.id))
+            .map(|(n, _)| n.clone())
+            .collect();
+        for n in inner {
+            // A hidden outer binding is no binding: it stays hidden.
+            let Some(o) = (outer.env.get(&n)).filter(|o| !self.hidden.contains(&o.id)) else {
+                let id = self.env[&n].id;
+                self.hidden.insert(id);
+                if exported.contains(&n) {
+                    self.jp_unhide.push(id);
+                }
+                continue;
+            };
+            let b = self.env.insert(n.clone(), o.clone()).expect("in scope");
+            let view = match outer.views.get(&n) {
+                Some(v) => self.views.insert(n.clone(), v.clone()),
+                None => self.views.remove(&n),
+            };
+            if exported.contains(&n) {
+                self.jp_stash.push((n, b, view));
+                continue;
+            }
+            let uses = match self.uses.get_mut(&n) {
+                Some(u) if u.len() > b.uses_from => u.split_off(b.uses_from),
+                _ => Vec::new(),
+            };
+            self.retired.push((n, b, uses));
+        }
+    }
+
     /// A block nested in another: what it binds ends with it (#3158).
     fn scoped_block(&mut self, b: &Block) {
         let outer = self.enter_scope();
@@ -1921,10 +1986,14 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.jps.insert(name.clone(), names);
                 let resume = self.flow.cur;
                 self.flow.cur = self.flow.jp(name).expect("declared");
+                // The body is a block: what it binds ends with it, so it is out of scope before
+                // the jump and after it, save what a `par` branch exports (#3406).
+                let outer = self.enter_scope();
                 for p in params {
                     self.bind_jp_param(p, s.span);
                 }
                 self.block(body);
+                self.end_jp_body(body, outer);
                 self.flow.edge(self.flow.cur, end);
                 self.flow.cur = resume;
             } else {
@@ -2068,6 +2137,11 @@ impl<'g, 'm> Cx<'g, 'm> {
                 rhs,
                 rhs_span,
             } => {
+                if self.unbound(&place.root) {
+                    let n = place.root.to_string();
+                    let m = yan_diag::message("E200.find_2", &[("n", &n)]);
+                    self.err("E200", place.root_span, m);
+                }
                 // A closure copied into another binding (an `if` or `match` result) escapes
                 // through it, so its bad captures travel with it.
                 let carried = self.carried_captures(rhs);
@@ -2330,6 +2404,10 @@ impl<'g, 'm> Cx<'g, 'm> {
                 // `views::par_exports` says): what its branches bind ends with it, and an outer
                 // binding of the same name is in scope again, as after a `with` (#3148).
                 let outer = (!views::par_exports(blocks)).then(|| self.enter_scope());
+                let exports = yan_core::bindings::jp_exports(self.g.ast, blocks);
+                let mark = self.jp_stash.len();
+                let unhide = self.jp_unhide.len();
+                self.jp_exports.extend(exports);
                 self.task_depth += 1;
                 for (i, b) in blocks.iter().enumerate() {
                     self.flow.par.push((id, i));
@@ -2339,6 +2417,22 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.task_depth -= 1;
                 if let Some(outer) = outer {
                     self.leave_scope(outer);
+                }
+                // What a branch's join point bodies bind on every path, and nothing else in the
+                // `par` binds, is visible after it (9.2, `bindings::jp_exports`).
+                for id in self.jp_unhide.split_off(unhide) {
+                    self.hidden.remove(&id);
+                }
+                for (n, b, view) in self.jp_stash.split_off(mark) {
+                    match view {
+                        Some(v) => {
+                            self.views.insert(n.clone(), v);
+                        }
+                        None => {
+                            self.views.remove(&n);
+                        }
+                    }
+                    self.env.insert(n, b);
                 }
             }
             StmtKind::ComptimeFor {

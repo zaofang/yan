@@ -1,0 +1,17 @@
+-- spec: 3.5, 9.2
+-- rows: R1516, R1517
+-- note: what a branch's join point body binds is visible after the `par`, not in the branch after the jump (#3406)
+-- expect: E200 at 12:24
+
+module conf.e200_par_join_point_binding_in_branch
+
+fn main(cap io: Io) -> Unit {
+    par {
+        { jp k() { let p: i64 = 5 }
+          jump k()
+          let q: i64 = p }
+    }
+    let s: Str = std.fmt.show[i64](let q)
+    std.io.print(cap io, let s)
+    ret ()
+}
