@@ -4240,7 +4240,7 @@ sections = "4.6"
 
 [[entry]]
 rows = "R1533"
-topic = "a record or newtype whose field, a sum whose payload, or a tuple whose part holds a `@linear` value at the instance's type arguments is `@linear` itself: consumed exactly once (E412), its fields that hold one taken out as from a `@linear` record, no `Drop` (E421); a built-in or std container is not (RFC 0218 D1, #4299)"
+topic = "a record or newtype whose field, a sum whose payload, or a tuple whose part holds a `@linear` value at the instance's type arguments is `@linear` itself: consumed exactly once (E412), by taking out its fields or parts that hold one or by a `match` arm that binds each of them, no `Drop` (E421); a built-in or std container is not (RFC 0218 D1, #4299)"
 sections = "5.4, 10.6"
 
 [[entry]]

@@ -7,9 +7,10 @@
 
 use std::collections::HashSet;
 
-use yan_core::ast::{Name, Named, TArg, Type};
+use yan_core::ast::{Name, Named, Pat, TArg, Type};
 use yan_core::subst;
 
+use crate::own::View;
 use crate::{Cx, Globals};
 
 /// How far [`Globals::holds_linear_ty`] looks into a type.
@@ -116,9 +117,15 @@ impl Globals<'_> {
         self.newtype_base(n).map(|t| vec![t])
     }
 
-    /// The fields of record type `t` that hold a `@linear` value (R1533): taking each out is how
-    /// the record is consumed (5.4).
+    /// The fields of record type `t`, or the parts `_0`, `_1`, ... of tuple type `t`, that hold
+    /// a `@linear` value (R1533): taking each out is how the value is consumed (5.4).
     pub(crate) fn linear_fields_of(&self, t: Option<&Type>, assumed: Option<&str>) -> Vec<Name> {
+        if let Some(Type::Tuple(ts)) = t {
+            return (ts.iter().enumerate())
+                .filter(|(_, t)| self.holds_linear_ty(t, Reach::Parts, assumed))
+                .map(|(k, _)| format!("_{k}"))
+                .collect();
+        }
         let Some(Type::Named(n)) = t else {
             return Vec::new();
         };
@@ -155,6 +162,82 @@ impl Cx<'_, '_> {
             }
             _ => self.copy_holds_linear(t),
         }
+    }
+
+    /// An arm of a `match` on an owned `@linear` local takes it apart when its pattern binds
+    /// every part that holds a `@linear` value: those go to the names it binds, each of which must
+    /// then be consumed, so the local itself is consumed on that arm (R1533). An arm that leaves
+    /// such a part to `_` or `..` consumes nothing, and the local is still owed.
+    pub(crate) fn arm_consumes(&mut self, p: &Pat, scrutinee: Option<&Type>, view: Option<&View>) {
+        let Some(v) = view.filter(|v| v.path.is_empty()) else {
+            return;
+        };
+        let Some(t) = scrutinee else { return };
+        if !self.pat_takes_linear(p, t) {
+            return;
+        }
+        if self.owns(&v.root)
+            && let Some(b) = self.env.get(&v.root)
+            && self.linear(b.ty.as_ref()).is_some()
+        {
+            self.flow.release(b.id);
+        }
+    }
+
+    /// Pattern `p` over a value of type `t` binds every part of it that holds a `@linear` value.
+    fn pat_takes_linear(&self, p: &Pat, t: &Type) -> bool {
+        if !self.is_linear(t) {
+            return true;
+        }
+        match (p, t) {
+            (Pat::Bind(n), _) => match self.g.variant_of.get(n) {
+                Some(_) => self.ctor_fields(n, t).is_some_and(|fs| fs.is_empty()),
+                None => n != "None",
+            },
+            (Pat::Ctor { path, fields }, _) => {
+                let Some(name) = path.last() else {
+                    return false;
+                };
+                let Some(fs) = self.ctor_fields(name, t) else {
+                    return false;
+                };
+                let given = fields
+                    .as_ref()
+                    .map(|(ps, _)| ps.as_slice())
+                    .unwrap_or_default();
+                fs.iter()
+                    .all(|(f, ft)| match given.iter().find(|(g, _)| g == f) {
+                        Some((_, sub)) => self.pat_takes_linear(sub, ft),
+                        None => !self.is_linear(ft),
+                    })
+            }
+            (Pat::Tuple(ps), Type::Tuple(ts)) if ps.len() == ts.len() => {
+                (ps.iter().zip(ts)).all(|(p, t)| self.pat_takes_linear(p, t))
+            }
+            (Pat::Or(ps), _) => ps.iter().all(|p| self.pat_takes_linear(p, t)),
+            _ => false,
+        }
+    }
+
+    /// The fields of constructor `name` (a variant of the sum `t` names, or the record `t`) at
+    /// `t`'s type arguments.
+    fn ctor_fields(&self, name: &str, t: &Type) -> Option<Vec<(Name, Type)>> {
+        let Type::Named(n) = t else { return None };
+        let path = n.path.join(".");
+        if let Some(s) = self.g.sum_defs.get(&path) {
+            let v = s.variants.iter().find(|v| v.name == name)?;
+            return Some(
+                (v.fields.iter().flatten())
+                    .map(|f| (f.name.clone(), subst::apply(&f.ty, &s.tparams, &n.args)))
+                    .collect(),
+            );
+        }
+        let r = self.g.records.get(&path)?;
+        Some(
+            (r.fields.iter())
+                .map(|f| (f.name.clone(), subst::apply(&f.ty, &r.tparams, &n.args)))
+                .collect(),
+        )
     }
 
     /// The fields of a record type that hold a `@linear` value.

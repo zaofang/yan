@@ -32014,6 +32014,25 @@
    ]
   },
   {
+   "path": "yir/fail/e412_match_arm_leaves_linear_part.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "5.4"
+   ],
+   "rows": [
+    "R1533"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E412",
+     "line": 23,
+     "col": 9
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e412_value_holding_linear_not_consumed.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -33862,6 +33881,21 @@
    "flags": [],
    "expect": [],
    "stdout": "3 4 5\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/linear_taken_apart_by_match_and_tuple.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "5.4"
+   ],
+   "rows": [
+    "R1533"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3 4\n",
    "exit": 0
   },
   {

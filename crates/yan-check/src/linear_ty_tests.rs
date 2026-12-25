@@ -200,3 +200,56 @@ fn a_view_is_copied_whole_only_by_a_copy() {
     // elements (4.2).
     assert_eq!(codes(src), [e("E428", 10), e("E428", 14)]);
 }
+
+#[test]
+fn a_match_that_binds_every_linear_part_consumes_the_value() {
+    let src = "sum Held { One { h: Handle, n: i64 }, Zero }
+fn mk(sink h: Handle) -> Held {
+    let s: Held = One { h: h, n: 1 }
+    ret s
+}
+fn f(sink h: Handle) -> i64 {
+    let s: Held = mk(sink h)
+    match s {
+        One { h: k, n: _ } => {
+            let r: i64 = close(sink k)
+            ret r
+        }
+        Zero => {
+            ret 0
+        }
+    }
+}
+fn g(sink h: Handle) -> i64 {
+    let s: Held = mk(sink h)
+    match s {
+        One { h: _, n: m } => {
+            ret m
+        }
+        Zero => {
+            ret 0
+        }
+    }
+}
+";
+    // `g` leaves the handle to `_`, so `s` is still owed on that arm.
+    assert_eq!(codes(src), [e("E412", 27)]);
+}
+
+#[test]
+fn a_tuple_is_consumed_when_its_linear_parts_are_taken_out() {
+    let src = "fn f(sink h: Handle) -> i64 {
+    let t: Tuple(i64, Handle) = (1, h)
+    let n: i64 = t._0
+    let k: Handle = t._1
+    let r: i64 = close(sink k)
+    ret r
+}
+fn g(sink h: Handle) -> i64 {
+    let t: Tuple(i64, Handle) = (1, h)
+    let n: i64 = t._0
+    ret n
+}
+";
+    assert_eq!(codes(src), [e("E412", 17)]);
+}

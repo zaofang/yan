@@ -1867,6 +1867,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             self.views.insert(n, v);
         }
         self.bind_pat_typed(p, scrutinee, span);
+        self.arm_consumes(p, scrutinee, view);
         scope
     }
 

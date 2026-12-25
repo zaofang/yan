@@ -36,6 +36,7 @@ learn from the body whether it copies or drops a value of that type (D3).
   | `dup[Handle](let h)` with `dup[T](let x: T) -> T` returning `copy x`; both handles closed | accepted, runs |
   | `check[Handle](sink h)` with `check[T](sink x: T) ensures ok[T](let old_x)` | accepted, runs (the snapshot is dropped unconsumed) |
   | `std.list.get[Handle](let xs, let 0)` | accepted |
+  | `match o` on a local `o: Option[Handle]`, the arm binding the handle and closing it | E412 on `o`: a `match` never consumed its scrutinee |
 
 - **Why.** `copies_linear` and `owns_linear` (`yan-check`) read `is_linear`, which looked at the
   type's own attribute and at a generic sum's substituted fields, and `linear_fields`, which
@@ -79,8 +80,10 @@ learn from the body whether it copies or drops a value of that type (D3).
 
 A record or a newtype whose field, a sum whose variant's payload, and a tuple whose part holds a
 `@linear` value at the instance's type arguments is linear itself, with the rules of a `@linear`
-type: it is consumed exactly once (E412), a copy of it is E428, taking its fields that hold one
-out consumes it (5.4), and it has no `Drop` (E421). A recursive type ends the walk where it meets
+type: it is consumed exactly once (E412), a copy of it is E428, taking its fields or tuple parts that
+hold one out consumes it (5.4), a `match` arm whose pattern binds every part that holds one
+consumes it there (an arm that leaves one to `_` or `..` consumes nothing), and it has no `Drop`
+(E421). A session's `recv` result, a sum carrying the next endpoint, is consumed this way. A recursive type ends the walk where it meets
 itself again. A built-in or std container (`List`, `Map`, `Set` and the like) is not linear for
 consumption: whether one still holds an element is a run-time fact, so a static E412 on every
 `List[Handle]` would refuse every program that empties one; D2 covers its copies.
@@ -148,5 +151,7 @@ an `inout` parameter drops it (E412).
   body, names no one body at the call, so D3 does not read it.
 - `impl[T] Drop for Box[T]` meets `Box[Handle]` only at an instance; D1's E421 sees only a
   for-type that holds a `@linear` value as written.
+- A catch-all `_` arm is read as leaving the value's `@linear` parts, even where only variants
+  without one remain, so it is E412; listing those variants is the fix.
 - As with R1530, a change to a generic body can turn a type parameter that takes a `@linear`
   type into one that does not, which breaks a caller; `yan semver` does not report it yet.
