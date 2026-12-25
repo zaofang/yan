@@ -100,6 +100,10 @@ pub(crate) enum Op {
     SupBegin(Opnd),
     /// Close it, stopping its children.
     SupEnd,
+    /// A plain `par` begins: what its arms write is held until it joins (R1088, R1515).
+    HoldBegin,
+    /// It joined: what it held is written.
+    HoldEnd,
     Move {
         dst: Reg,
         src: Opnd,
@@ -920,6 +924,8 @@ enum Scope {
         shield: bool,
     },
     Sup,
+    /// A plain `par` holding its arms' output.
+    Hold,
     Block {
         jps: Vec<(Name, u32, Vec<Reg>)>,
         cont: Option<Reg>,
@@ -2071,6 +2077,20 @@ impl<'g, 'm> FnC<'g, 'm> {
         if concurrent && blocks.len() > 1 {
             return self.par_tasks(blocks);
         }
+        // The arms run in source order; what they write is held to the join (R1515).
+        let hold = !concurrent;
+        if hold {
+            self.emit(Op::HoldBegin);
+            self.scopes.push(Scope::Hold);
+        }
+        self.par_arms(blocks);
+        if hold {
+            self.scopes.pop();
+            self.emit(Op::HoldEnd);
+        }
+    }
+
+    fn par_arms(&mut self, blocks: &[Block]) {
         let export = yan_check::par_exports(blocks);
         let Some(reg) = self.regs.get("rand").copied() else {
             return blocks.iter().for_each(|b| self.par_branch(b, export));
@@ -2194,6 +2214,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                     floor: *floor,
                 }),
                 Scope::Sup => Some(Op::SupEnd),
+                Scope::Hold => Some(Op::HoldEnd),
                 _ => None,
             })
             .collect();
@@ -2211,10 +2232,12 @@ impl<'g, 'm> FnC<'g, 'm> {
         else {
             return false;
         };
-        if self.scopes[i + 1..]
-            .iter()
-            .any(|s| matches!(s, Scope::With { .. } | Scope::Deadline { .. } | Scope::Sup))
-        {
+        if self.scopes[i + 1..].iter().any(|s| {
+            matches!(
+                s,
+                Scope::With { .. } | Scope::Deadline { .. } | Scope::Sup | Scope::Hold
+            )
+        }) {
             return false;
         }
         let at = self.branch(cond, true);
