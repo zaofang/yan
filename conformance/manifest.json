@@ -5872,6 +5872,26 @@
    ]
   },
   {
+   "path": "yag/fail/lints/w853_after_whole_record_case.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "16.5",
+    "8.6"
+   ],
+   "rows": [
+    "R1540"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W853",
+     "line": 16,
+     "col": 14
+    }
+   ]
+  },
+  {
    "path": "yag/fail/match/e017_bits_layout_pattern.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -15575,6 +15595,23 @@
    "flags": [],
    "expect": [],
    "stdout": "2.0\nCircle(r=1.5) 1.5\nRect(w=1.0, h=2.0)\nCircle(r=3.0) 3.0\n5\n6\nbig Circle(r=1.5) small Circle(r=0.5) flat Rect(w=0.0, h=0.0) 6 3\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/match/exhaustive_guarded_match_ends.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "16.5",
+    "3.5"
+   ],
+   "rows": [
+    "R1540",
+    "R1538"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "p at 1\n3\nbig circle\n-1 1\n",
    "exit": 0
   },
   {
@@ -31069,6 +31106,35 @@
    ]
   },
   {
+   "path": "yir/fail/e201_body_reaches_its_end.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1538"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 15,
+     "col": 5
+    },
+    {
+     "code": "E201",
+     "line": 19,
+     "col": 5
+    },
+    {
+     "code": "E201",
+     "line": 26,
+     "col": 9
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e201_bound_call_self_is_receiver.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -31148,6 +31214,26 @@
      "code": "E200",
      "line": 24,
      "col": 18
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e201_join_point_falls_off_the_end.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1539",
+    "R764"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 12,
+     "col": 5
     }
    ]
   },
@@ -31837,6 +31923,27 @@
      "code": "E401",
      "line": 19,
      "col": 58
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e401_generator_end_hands_back.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.1",
+    "3.5"
+   ],
+   "rows": [
+    "R1538",
+    "R1528"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E401",
+     "line": 14,
+     "col": 5
     }
    ]
   },
@@ -33690,6 +33797,22 @@
    "flags": [],
    "expect": [],
    "stdout": "",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/body_end_not_reached.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1539",
+    "R764"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "body\nafter\n3\n7\n",
    "exit": 0
   },
   {
@@ -40177,6 +40300,27 @@
     ],
     "as": "yag",
     "note": "a trait's default body prints once, in the trait, though the impl that leaves it out has it specialized; a parameter written `Self` in an impl method prints as `Self` and one written as the for-type prints as written (#2808)"
+   }
+  },
+  {
+   "path": "view/exhaustive_guarded_match_yag_to_yir",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1540"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1540"
+    ],
+    "as": "yir",
+    "note": "a guarded match whose last case matches every record ends its loop with `unreachable`, which no value reaches, in place of the final `break` (#4309)"
    }
   },
   {

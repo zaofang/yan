@@ -101,6 +101,28 @@ struct Move {
     par: Branches,
 }
 
+/// Where the bodies of one block's join points go on when they fall through (R764): after the
+/// statement of the block that jumped to the join point, which a jump from another join point's
+/// body leaves as that join point's own.
+#[derive(Default)]
+pub(crate) struct Falls<'b> {
+    /// Each join point of the block and the node its body ends in.
+    ends: Vec<(&'b str, Node)>,
+    /// A statement of the block that jumps to the join point goes on at the node.
+    after: Vec<(&'b str, Node)>,
+    /// The body of the second join point jumps to the first.
+    chains: Vec<(&'b str, &'b str)>,
+}
+
+impl<'b> Falls<'b> {
+    /// The body of the join point `k`, which jumps to the block's join points `targets`, ends
+    /// at `end`.
+    pub(crate) fn body(&mut self, k: &'b str, end: Node, targets: &[&'b str]) {
+        self.ends.push((k, end));
+        self.chains.extend(targets.iter().map(|&t| (t, k)));
+    }
+}
+
 /// The `par` branches a point is in, outermost first: each block's id and the branch's index.
 pub(crate) type Branches = Vec<(usize, usize)>;
 
@@ -295,6 +317,46 @@ impl Flow {
     /// The body returns here.
     pub(crate) fn exit(&mut self) {
         self.jump(Some(self.exit));
+    }
+
+    /// The statement just walked jumps to the block's join points `targets`: what follows it
+    /// starts in a node of its own, where their bodies go on.
+    pub(crate) fn after_jumps<'b>(&mut self, falls: &mut Falls<'b>, targets: &[&'b str]) {
+        if targets.is_empty() {
+            return;
+        }
+        self.cur = self.branch(self.cur);
+        falls.after.extend(targets.iter().map(|&k| (k, self.cur)));
+    }
+
+    /// The block's statements are walked: each join point body that falls through goes on
+    /// after each statement that jumped to it, directly or through other join points.
+    pub(crate) fn link_falls(&mut self, falls: Falls<'_>) {
+        let mut conts = falls.after;
+        let mut grew = true;
+        while grew {
+            grew = false;
+            for &(k, from) in &falls.chains {
+                let more: Vec<Node> = (conts.iter())
+                    .filter(|(j, _)| *j == from)
+                    .map(|&(_, n)| n)
+                    .filter(|n| !conts.contains(&(k, *n)))
+                    .collect();
+                grew |= !more.is_empty();
+                conts.extend(more.into_iter().map(|n| (k, n)));
+            }
+        }
+        for (k, end) in falls.ends {
+            for &(_, n) in conts.iter().filter(|(j, _)| *j == k) {
+                self.cfg.edge(end, n);
+            }
+        }
+    }
+
+    /// Whether control reaches the walk's current point from `entry`: at the end of a body
+    /// walked from `entry`, whether the body can fall off its end.
+    pub(crate) fn reaches_cur(&self, entry: Node) -> bool {
+        self.cfg.reaches(entry, self.cur)
     }
 
     /// The walk is in the function's own body, not in a closure body inside it.

@@ -1,0 +1,10 @@
+class Pt:
+    x: int
+    name: str
+
+def label(p: Pt, short: bool) -> str:
+    match p:
+        case Pt(name=n, x=x) if short:
+            return n
+        case Pt(x, name=n):
+            return f"{n} at {x}"
