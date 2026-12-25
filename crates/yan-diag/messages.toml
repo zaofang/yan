@@ -454,6 +454,7 @@
 "E200.use" = "`use {path}`: the package has no such module"
 "E200.variant_several_sums" = "is a variant of several sums; write `Sum.{n}`"
 "E201" = "`{name}` can reach its end without returning its `{ret}`; {fix}"
+"E201.falls_off" = "this body can reach its end without `ret`, `fail` or `become`; Yan Core leaves a body returning `{ret}` only by one of them, so end this path with `ret`"
 "E201.actor_send_takes" = "`actor.send_only` takes one `Actor` handle"
 "E201.actor_send_takes_2" = "`actor.send` takes an `Actor` or `SendOnly` handle"
 "E201.actor_spawn_takes" = "`actor.spawn` takes a state and an optional `capacity`"

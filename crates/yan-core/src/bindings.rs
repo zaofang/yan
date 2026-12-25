@@ -266,6 +266,19 @@ fn count_binders(m: &Module, b: &Block, out: &mut HashMap<Name, usize>) {
     }
 }
 
+/// The join points that `s`, a statement of a block, jumps to and that no block within it
+/// declares, sorted: a join point of the block among them that falls through continues after
+/// `s` (R764).
+pub fn jump_targets(s: &Stmt) -> Vec<&str> {
+    let mut targets: Vec<&str> = children(s).into_iter().flat_map(jumps_out).collect();
+    if let StmtKind::Jump { name, .. } = &s.kind {
+        targets.push(name);
+    }
+    targets.sort_unstable();
+    targets.dedup();
+    targets
+}
+
 /// The blocks nested directly in `s`.
 fn children(s: &Stmt) -> Vec<&Block> {
     match &s.kind {
@@ -309,13 +322,7 @@ fn ran(b: &Block) -> Option<HashSet<*const Stmt>> {
         if falls(s) {
             paths.push(now.clone());
         }
-        let mut targets: Vec<&str> = children(s).into_iter().flat_map(jumps_out).collect();
-        if let StmtKind::Jump { name, .. } = &s.kind {
-            targets.push(name);
-        }
-        targets.sort_unstable();
-        targets.dedup();
-        for k in targets {
+        for k in jump_targets(s) {
             if let Some(&(jp, body)) = bodies.get(k)
                 && let Some(r) = ran(body)
             {

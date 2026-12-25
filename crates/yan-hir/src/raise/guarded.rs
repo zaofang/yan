@@ -1,7 +1,8 @@
 //! A guarded `match` back from its lowering (#2843). Yan Core's `match` has no guards, so
 //! elaboration (`guarded_match` in yan-elab) lowers a `match` with a guard to a labelled loop
 //! that tries each case in turn: one `match` per case on the same scrutinee, with the case's
-//! pattern and an empty wildcard arm after it, then a `break` out of the loop. The case's arm is
+//! pattern and an empty wildcard arm after it, then a `break` out of the loop, or `unreachable`
+//! where the match is exhaustive (RFC 0220 D3). The case's arm is
 //! its body followed by that `break` (left out when the body ends in `return`, `fail` or
 //! `become`), or, for a guarded case, the guard's temporaries and an `if` on the guard around
 //! that body. A case whose pattern moves out of the scrutinee matches a copy of it that
@@ -96,7 +97,8 @@ pub(super) fn shape(s: &y::StmtKind) -> Option<Shape<'_>> {
     let body = body.stmts.as_slice();
     let leaves = |s: &y::Stmt| matches!(&s.kind, K::Break { label: l, value: None } if l == label);
     let (last, mut tries) = body.split_last()?;
-    if !leaves(last) || tries.is_empty() {
+    // An exhaustive match ends with `unreachable`, which no value reaches (RFC 0220 D3).
+    if !(leaves(last) || matches!(last.kind, K::Unreachable)) || tries.is_empty() {
         return None;
     }
     // The coverage match: every arm empty and none a wildcard, which a case's `match` has.
