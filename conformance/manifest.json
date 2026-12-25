@@ -1317,6 +1317,53 @@
    ]
   },
   {
+   "path": "yag/fail/caps/e306_closure_stored_through_mutview_argument.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5",
+    "7.2"
+   ],
+   "rows": [
+    "R1541",
+    "R1525",
+    "R1433"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E306",
+     "line": 29,
+     "col": 22
+    },
+    {
+     "code": "E306",
+     "line": 32,
+     "col": 26
+    },
+    {
+     "code": "E306",
+     "line": 35,
+     "col": 26
+    },
+    {
+     "code": "E306",
+     "line": 38,
+     "col": 28
+    },
+    {
+     "code": "E306",
+     "line": 42,
+     "col": 24
+    },
+    {
+     "code": "E306",
+     "line": 47,
+     "col": 24
+    }
+   ]
+  },
+  {
    "path": "yag/fail/caps/e306_closure_stored_through_var_parameter.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -3458,6 +3505,53 @@
      "code": "E426",
      "line": 32,
      "col": 11
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/failure/e426_failing_closure_through_mutview_argument.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5",
+    "4.6"
+   ],
+   "rows": [
+    "R1542",
+    "R1537",
+    "R1536"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E426",
+     "line": 37,
+     "col": 12
+    },
+    {
+     "code": "E426",
+     "line": 40,
+     "col": 16
+    },
+    {
+     "code": "E426",
+     "line": 43,
+     "col": 16
+    },
+    {
+     "code": "E426",
+     "line": 47,
+     "col": 12
+    },
+    {
+     "code": "E426",
+     "line": 50,
+     "col": 14
+    },
+    {
+     "code": "E426",
+     "line": 56,
+     "col": 12
     }
    ]
   },
@@ -16490,6 +16584,24 @@
    "exit": 0
   },
   {
+   "path": "yag/run/ownership/closure_stored_through_mutview_runs_in_place.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.5",
+    "4.6",
+    "7.2"
+   ],
+   "rows": [
+    "R1541",
+    "R1542"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "in place\nnoted\n7\nthere\n1\n4\n-2\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/ownership/closure_through_closure_param_in_place.yag",
    "kind": "run",
    "milestone": "M1",
@@ -22180,6 +22292,33 @@
    ]
   },
   {
+   "path": "yn/fail/caps/e306_closure_stored_through_mutview_argument.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "4.5",
+    "7.2"
+   ],
+   "rows": [
+    "R1541",
+    "R1525",
+    "R1433"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E306",
+     "line": 12,
+     "col": 45
+    },
+    {
+     "code": "E306",
+     "line": 14,
+     "col": 49
+    }
+   ]
+  },
+  {
    "path": "yn/fail/caps/e306_closure_stored_through_var_parameter.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -22701,6 +22840,38 @@
     {
      "code": "E426",
      "line": 23,
+     "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/failure/e426_failing_closure_through_mutview_argument.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "4.5",
+    "4.6"
+   ],
+   "rows": [
+    "R1542",
+    "R1537",
+    "R1536"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E426",
+     "line": 20,
+     "col": 39
+    },
+    {
+     "code": "E426",
+     "line": 22,
+     "col": 43
+    },
+    {
+     "code": "E426",
+     "line": 27,
      "col": 3
     }
    ]
@@ -31530,6 +31701,58 @@
    ]
   },
   {
+   "path": "yir/fail/e306_closure_stored_through_mutview_argument.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.5",
+    "7.2"
+   ],
+   "rows": [
+    "R1541",
+    "R1525",
+    "R1433"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E306",
+     "line": 27,
+     "col": 38
+    },
+    {
+     "code": "E306",
+     "line": 37,
+     "col": 38
+    },
+    {
+     "code": "E306",
+     "line": 48,
+     "col": 38
+    },
+    {
+     "code": "E306",
+     "line": 59,
+     "col": 16
+    },
+    {
+     "code": "E306",
+     "line": 71,
+     "col": 38
+    },
+    {
+     "code": "E306",
+     "line": 82,
+     "col": 42
+    },
+    {
+     "code": "E306",
+     "line": 100,
+     "col": 38
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e306_closure_through_closure_param.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -32995,6 +33218,43 @@
      "code": "E426",
      "line": 53,
      "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e426_failing_closure_through_mutview_argument.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.5",
+    "4.6"
+   ],
+   "rows": [
+    "R1542",
+    "R1537",
+    "R1536"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E426",
+     "line": 37,
+     "col": 41
+    },
+    {
+     "code": "E426",
+     "line": 47,
+     "col": 20
+    },
+    {
+     "code": "E426",
+     "line": 59,
+     "col": 9
+    },
+    {
+     "code": "E426",
+     "line": 74,
+     "col": 19
     }
    ]
   },

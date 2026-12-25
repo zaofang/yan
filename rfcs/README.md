@@ -232,3 +232,4 @@ conformance case in the same PR set.
 | [0218](0218-a-value-that-holds-a-linear-value-is-linear.md) | A value that holds a `@linear` value is linear | accepted | R1533 (D1), R1534 (D2), R1535 (D3) |
 | [0219](0219-a-failing-closure-passes-through-parameters.md) | A fail-transparent closure's failure passes through parameters | accepted | R1536 (D1), R1537 (D2) |
 | [0220](0220-a-body-leaves-by-ret-fail-or-become.md) | A body leaves by `ret`, `fail` or `become` | accepted | R1538 (D1), R1539 (D2), R1540 (D3) |
+| [0221](0221-a-mutview-argument-holds-what-its-callee-stores.md) | A `MutView` argument holds what its callee stores through it | accepted | R1541 (D1), R1542 (D2) |

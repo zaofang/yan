@@ -294,3 +294,112 @@ fn a_failing_closure_used_where_it_is_made_stays() {
     );
     assert_eq!(codes(&src), [("E426".to_owned(), 36)]);
 }
+
+/// A module whose `put` stores its closure through its `MutView` argument and whose `note`
+/// takes a `MutView` that cannot hold one, then `later` with the parameters `params`, which
+/// makes the closure `k` (capturing `io`, on line 11) and runs `body` (RFC 0221).
+fn with_mut_view(params: &str, ret: &str, body: &str) -> String {
+    let f = "Fn(let Str) -> Unit";
+    format!(
+        "fn put(cap io: Io, let m: MutView[{f}], let f: {f}) -> Unit {{
+    m[0] = copy f
+    ret ()
+}}
+fn note(cap io: Io, let m: MutView[i64], let f: {f}) -> Unit {{
+    f(let \"x\")
+    ret ()
+}}
+fn later(cap io: Io{params}) -> {ret} {{
+    let k: {f} = fn [let io](let s: Str) -> Unit {{
+        let u: Unit = std.io.print(cap io, let s)
+        ret u
+    }}
+{body}
+}}
+"
+    )
+}
+
+#[test]
+fn a_mut_view_argument_holds_what_its_callee_stores_through_it() {
+    let f = "Fn(let Str) -> Unit";
+    // The caller's own `MutView` parameter, or a copy of it, is handed back.
+    let params = format!(", let m: MutView[{f}]");
+    let src = with_mut_view(&params, "Unit", "    put(cap io, let m, let k)\n    ret ()");
+    assert_eq!(codes(&src), [("E306".to_owned(), 11)]);
+    let body =
+        format!("    let v: MutView[{f}] = copy m\n    put(cap io, let v, let k)\n    ret ()");
+    assert_eq!(
+        codes(&with_mut_view(&params, "Unit", &body)),
+        [("E306".to_owned(), 11)]
+    );
+    // A view of an `inout` parameter writes it.
+    let params = format!(", inout xs: List[{f}]");
+    let body = format!(
+        "    let v: MutView[{f}] = std.list.mut_view[{f}](inout xs)\n    put(cap io, let v, let k)\n    ret ()"
+    );
+    assert_eq!(
+        codes(&with_mut_view(&params, "Unit", &body)),
+        [("E306".to_owned(), 11)]
+    );
+    // A view of a local makes the local hold it, which escapes when returned.
+    let local = format!(
+        "    var xs: List[{f}] = std.list.new[{f}]()\n    let v: MutView[{f}] = std.list.mut_view[{f}](inout xs)\n    put(cap io, let v, let k)\n"
+    );
+    let ret = format!("List[{f}]");
+    let src = with_mut_view("", &ret, &format!("{local}    ret xs"));
+    assert_eq!(codes(&src), [("E306".to_owned(), 11)]);
+    // Kept in the function, it does not escape.
+    let src = with_mut_view("", "Unit", &format!("{local}    ret ()"));
+    assert_eq!(codes(&src), []);
+}
+
+#[test]
+fn a_mut_view_that_cannot_hold_the_closure_lets_nothing_out() {
+    let src = with_mut_view(
+        ", let ns: MutView[i64]",
+        "Unit",
+        "    note(cap io, let ns, let k)\n    ret ()",
+    );
+    assert_eq!(codes(&src), []);
+}
+
+#[test]
+fn a_mut_view_argument_carries_a_failing_closure_its_callee_stores() {
+    let f = "Fn(let i64) -> i64";
+    let src = |params: &str, ret: &str, body: &str| {
+        format!(
+            "record Bad {{ code: i64 }}
+fn check(let v: i64) -> i64 fail Bad {{
+    ret v
+}}
+fn put(let m: MutView[{f}], let f: {f}) -> Unit {{
+    m[0] = copy f
+    ret ()
+}}
+fn later({params}) -> {ret} fail Bad {{
+    let k: {f} = fn [](let v: i64) -> i64 fail Bad {{
+        let r: i64 = check(let v)?
+        ret r
+    }}
+{body}
+}}
+"
+        )
+    };
+    // Through the caller's `MutView` parameter it is stored, at the call.
+    let s = src(
+        &format!("let m: MutView[{f}]"),
+        "Unit",
+        "    put(let m, let k)\n    ret ()",
+    );
+    assert_eq!(codes(&s), [("E426".to_owned(), 15)]);
+    // Through a view of a local, the local carries it.
+    let local = format!(
+        "    var xs: List[{f}] = std.list.new[{f}]()\n    let w: MutView[{f}] = std.list.mut_view[{f}](inout xs)\n    put(let w, let k)\n"
+    );
+    let s = src("", &format!("List[{f}]"), &format!("{local}    ret xs"));
+    assert_eq!(codes(&s), [("E426".to_owned(), 18)]);
+    let s = src("", "Unit", &format!("{local}    ret ()"));
+    assert_eq!(codes(&s), []);
+}

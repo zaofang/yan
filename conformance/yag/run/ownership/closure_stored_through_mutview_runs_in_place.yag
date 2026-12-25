@@ -1,0 +1,59 @@
+# spec: 4.5, 4.6, 7.2
+# rows: R1541, R1542
+# note: a closure, or a fail-transparent one, that a callee stores through a MutView of a local list and that runs where it is made does not escape, and a MutView parameter whose elements cannot hold the closure, by the callee's signature, lets nothing out (#4316)
+# stdout:
+# in place
+# noted
+# 7
+# there
+# 1
+# 4
+# -2
+
+class Bad:
+    code: int
+
+def put(m: MutView[Callable[[str], None]], f: Callable[[str], None]) -> None uses io:
+    m[0] = f
+
+def put_i(m: MutView[Callable[[int], int]], f: Callable[[int], int]) -> None:
+    m[0] = f
+
+def note(m: MutView[int], f: Callable[[str], None]) -> None uses io:
+    f("noted")
+    m[0] = 7
+
+def count(m: MutView[Callable[[str], None]]) -> int:
+    return len(m)
+
+def check(v: int) -> int fail Bad:
+    if v < 0:
+        fail Bad(code=v)
+    return v
+
+def local(ns: MutView[int]) -> None uses io:
+    xs: list[Callable[[str], None]] = [lambda s: None]
+    put(&xs, lambda s: io.print(s))
+    for f in xs:
+        f("in place")
+    note(ns, lambda s: io.print(s))
+
+def local_fail(x: int) -> int fail Bad:
+    xs: list[Callable[[int], int]] = [lambda v: v]
+    put_i(&xs, lambda v: check(v)?)
+    total = 0
+    for f in xs:
+        total = total + f(x)
+    return total
+
+pub def main() uses io:
+    ns: list[int] = [0]
+    local(&ns)
+    io.print(f"{ns[0]}")
+    out: list[Callable[[str], None]] = [lambda s: None]
+    put(&out, lambda s: io.print(s))
+    for f in out:
+        f("there")
+    io.print(f"{count(&out)}")
+    io.print(f"{local_fail(4) else e -> e.code}")
+    io.print(f"{local_fail(-2) else e -> e.code}")

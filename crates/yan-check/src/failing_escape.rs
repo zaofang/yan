@@ -96,7 +96,9 @@ impl Cx<'_, '_> {
                     if field || self.hands_back(root) {
                         self.failing_report(None, ty, e, at, at, Some(How::Store));
                     } else {
-                        self.failing_gain(root, &e);
+                        for r in self.writes_into(root) {
+                            self.failing_gain(&r, &e);
+                        }
                     }
                 }
             }
@@ -109,22 +111,42 @@ impl Cx<'_, '_> {
         self.failing_write_held(root, field, ty, rhs);
     }
 
-    /// `root` is a parameter its caller reads back after the call (R1528).
+    /// A write into `root` writes a parameter its caller reads back after the call (R1528):
+    /// `root` itself, or a place a unique view it is lends ([`Cx::writes_into`], RFC 0221 D2).
     fn hands_back(&self, root: &Name) -> bool {
-        self.env.get(root).is_some_and(|b| self.handed_back(b))
+        (self.writes_into(root).iter())
+            .any(|r| self.env.get(r).is_some_and(|b| self.handed_back(b)))
     }
 
     /// `n`, or a value that may be its closure, is written to `root` (or a field of it when
-    /// `field`): `root` carries `n`'s failure from now on. A field stores it, and so does a
-    /// parameter the caller reads back, which every exit hands back (RFC 0219 D2, R1528).
+    /// `field`): `root`, and each binding the write writes ([`Cx::writes_into`]), carries `n`'s
+    /// failure from now on. A field stores it, and so does a parameter the caller reads back,
+    /// which every exit hands back (RFC 0219 D2, R1528, RFC 0221 D2).
     pub(crate) fn failing_write(&mut self, root: &Name, field: bool, n: &Name, at: Span) {
         if field || self.hands_back(root) {
             self.failing_leaves(n, at, Some(How::Store));
             return;
         }
-        self.fail_edges.push((n.clone(), root.clone()));
-        if let Some(e) = self.env.get(n).and_then(|b| b.fails.clone()) {
-            self.failing_gain(root, &e);
+        for r in self.writes_into(root) {
+            self.fail_edges.push((n.clone(), r.clone()));
+            if let Some(e) = self.env.get(n).and_then(|b| b.fails.clone()) {
+                self.failing_gain(&r, &e);
+            }
+        }
+    }
+
+    /// The unique view `root` lends new places at `at` ([`Cx::relend`]): the failure it carries
+    /// reaches them, and is stored when one is a parameter the caller reads back (RFC 0221 D2).
+    pub(crate) fn failing_relend(&mut self, root: &Name, at: Span) {
+        let Some(e) = self.env.get(root).and_then(|b| b.fails.clone()) else {
+            return;
+        };
+        if self.hands_back(root) {
+            self.escaped(root, at, Some(How::Store));
+            return;
+        }
+        for r in self.writes_into(root) {
+            self.failing_gain(&r, &e);
         }
     }
 

@@ -7,10 +7,14 @@
 //! (R1525), and is checked at a later callee as the closure is, E301 (R1526). An `inout` or
 //! `MutView` parameter is handed back at every exit, so a closure it holds escapes the call
 //! (R1433, R1528). A captured borrow travels as the closure's origin in `loans`, so its E406
-//! stays with the closure and its store through a parameter is E414 there.
+//! stays with the closure and its store through a parameter is E414 there. A `MutView` argument
+//! is written as a `var` one is: the list under it holds what the call passes to it, and a write
+//! through a unique view, by a callee or in place, writes the places the view lends (RFC 0221).
 
-use super::{Binding, Cx, Kind, loans, nondet_marker, views};
-use yan_core::ast::{Arg, Atom, Call, Closure, Conv, Name, Param, Rhs, Type};
+use std::borrow::Cow;
+
+use super::{Binding, Cx, Globals, Kind, loans, nondet_marker, views};
+use yan_core::ast::{Arg, Atom, Call, Closure, Conv, Ctor, Name, Named, Param, Rhs, Type};
 use yan_diag::Span;
 
 /// What a value holds of the closures it may be: the captures that make it non-escaping, and
@@ -31,6 +35,18 @@ fn arg_name(a: &Arg) -> Option<&Name> {
         Arg::Value(_, Atom::Name(n, _), _) => Some(n),
         Arg::Place(p, _) => Some(&p.root),
         _ => None,
+    }
+}
+
+/// What a callee writes through a parameter of type `t`: the list under a `MutView`, else the
+/// value whole (R1433, RFC 0221 D1).
+fn under_view<'t>(g: &Globals<'_>, t: &'t Type) -> Cow<'t, Type> {
+    match t {
+        Type::Named(n) if g.ctors.is_mut_view(t) => Cow::Owned(Type::Named(Named {
+            path: vec!["List".to_owned()],
+            args: n.args.clone(),
+        })),
+        _ => Cow::Borrowed(t),
     }
 }
 
@@ -99,6 +115,89 @@ impl Cx<'_, '_> {
         loans::writes_back(Some(conv), unique)
     }
 
+    /// The bindings whose elements a unique view bound at `ty` to `rhs` writes: the places the
+    /// call that makes it lends it from (`views::lent_positions`), the binding it is copied or
+    /// read from, or the parts a tuple or record is built from, as a value has its parts' origins
+    /// (R1462; RFC 0221 D1). Empty for a type that holds no `MutView`.
+    pub(super) fn lent_by(&self, ty: &Type, rhs: &Rhs) -> Vec<Name> {
+        if !views::holds_mut_view(self.g, ty) {
+            return Vec::new();
+        }
+        let parts = match rhs {
+            Rhs::Ctor(Ctor::Tuple(xs)) => xs.iter().collect(),
+            Rhs::Ctor(Ctor::Named { fields, .. }) => fields.iter().map(|(_, a)| a).collect(),
+            _ => Vec::new(),
+        };
+        if !parts.is_empty() {
+            return (parts.into_iter())
+                .filter_map(|a| match a {
+                    Atom::Name(n, _) => Some(n.clone()),
+                    Atom::Lit(..) => None,
+                })
+                .collect();
+        }
+        let name = match rhs {
+            Rhs::Atom(Atom::Name(n, _)) => n,
+            Rhs::Copy(p) | Rhs::Move(p) | Rhs::Proj(p) => &p.root,
+            _ => {
+                let Some(c) = call_of(rhs) else {
+                    return Vec::new();
+                };
+                let at = views::lent_positions(self.g, c, |x| self.env.contains_key(x));
+                return (at.unwrap_or_default().into_iter())
+                    .filter_map(|k| arg_name(c.args.get(k)?).cloned())
+                    .collect();
+            }
+        };
+        vec![name.clone()]
+    }
+
+    /// The unique view `root` is written whole at `at` from `rhs` (an assignment, or a jump to a
+    /// join point whose parameter it is): it lends what that value lends too, and keeps the
+    /// places it lent before. A join point's body is checked before its jumps, so what was
+    /// written through `root` already reaches the places it now lends (RFC 0221).
+    pub(super) fn relend(&mut self, root: &Name, rhs: &Rhs, at: Span) {
+        let Some(ty) = self.env.get(root).and_then(|b| b.ty.clone()) else {
+            return;
+        };
+        let lends = self.lent_by(&ty, rhs);
+        let Some(b) = self.env.get_mut(root) else {
+            return;
+        };
+        if lends.iter().all(|n| b.lends.contains(n)) {
+            return;
+        }
+        extend(&mut b.lends, lends);
+        let held = (b.bad_captures.clone(), b.cap_captures.clone());
+        self.hold(root, held);
+        self.failing_relend(root, at);
+    }
+
+    /// The bindings a write into `root` writes: `root`, and the places a unique view it is
+    /// lends, through views of views (RFC 0221 D1).
+    pub(super) fn writes_into(&self, root: &Name) -> Vec<Name> {
+        let mut out = vec![root.clone()];
+        let mut k = 0;
+        while let Some(n) = out.get(k).cloned() {
+            k += 1;
+            if let Some(b) = self.env.get(&n) {
+                extend(&mut out, b.lends.iter().cloned());
+            }
+        }
+        out
+    }
+
+    /// A write into `root` stores a value that holds `held`: `root` holds it from now on, and so
+    /// does each binding the write writes ([`Cx::writes_into`]).
+    pub(super) fn hold(&mut self, root: &Name, (bad, caps): Held) {
+        for r in self.writes_into(root) {
+            if let Some(b) = self.env.get_mut(&r) {
+                extend(&mut b.bad_captures, bad.iter().cloned());
+                extend(&mut b.cap_captures, caps.iter().cloned());
+            }
+        }
+    }
+
     /// The bindings the arguments of `c` name at parameters that pass into a value of type `to`
     /// (`skip` excepted), each with its argument's place (R1435).
     fn passed_args<'c>(
@@ -156,27 +255,27 @@ impl Cx<'_, '_> {
         }
     }
 
-    /// Each `var` argument of `c` holds after the call what the other arguments its parameter
-    /// can reach hold (R1525, R1526), and carries their failures (RFC 0219 D1).
+    /// Each `var` argument of `c`, and the list under each `MutView` one, holds after the call
+    /// what the other arguments its parameter can reach hold (R1525, R1526), and carries their
+    /// failures (RFC 0219 D1, RFC 0221).
     pub(super) fn pass_to_var_args(&mut self, c: &Call) {
         let Some(f) = loans::passing_callee(self.g, c) else {
             return;
         };
         for (k, (a, p)) in c.args.iter().zip(&f.params).enumerate() {
-            let (Arg::Value(Conv::Inout, ..) | Arg::Place(..), Param::Value { ty, .. }) = (a, p)
-            else {
+            let Param::Value { conv, ty, .. } = p else {
                 continue;
             };
-            let Some(root) = arg_name(a) else {
+            // The parameters whose writes the caller sees (R1433).
+            let unique = views::holds_mut_view(self.g, ty);
+            let Some(root) = arg_name(a).filter(|_| loans::writes_back(Some(*conv), unique)) else {
                 continue;
             };
-            let (bad, caps) = self.passed(c, ty, Some(k));
-            if let Some(b) = self.env.get_mut(root) {
-                extend(&mut b.bad_captures, bad);
-                extend(&mut b.cap_captures, caps);
-            }
+            let to = under_view(self.g, ty);
+            let held = self.passed(c, &to, Some(k));
+            self.hold(root, held);
             let field = matches!(a, Arg::Place(..));
-            for (n, at) in self.passed_args(c, ty, Some(k)) {
+            for (n, at) in self.passed_args(c, &to, Some(k)) {
                 self.failing_write(root, field, n, at);
             }
         }
