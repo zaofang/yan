@@ -1,0 +1,47 @@
+# spec: 4.5, 4.6
+# rows: R1536, R1435, R1339
+# note: a fail-transparent closure read back from a call that passes it on, from a part of its result or from a var argument may be called and passed on where it is made, and its failure passes up out of the function that made it (#4305)
+# stdout:
+# 11
+# -5
+
+class Bad:
+    code: int
+
+def identity(f: Callable[[int], int]) -> Callable[[int], int]:
+    return f
+
+def ident[T](x: T) -> T:
+    return x
+
+def twice(f: Callable[[int], int]) -> Callable[[int], int]:
+    return identity(f)
+
+def pair(f: Callable[[int], int]) -> tuple[Callable[[int], int], int]:
+    return (f, 1)
+
+def keep(var xs: list[Callable[[int], int]], f: Callable[[int], int]) -> None:
+    xs.append(f)
+
+def apply(f: Callable[[int], int], v: int) -> int:
+    return f(v)
+
+def check(v: int) -> int fail Bad:
+    if v < 0:
+        fail Bad(code=v)
+    return v
+
+def here(x: int) -> int fail Bad:
+    g = twice(lambda v: check(v)?)
+    h: Callable[[int], int] = ident(g)
+    k, n = pair(h)
+    xs: list[Callable[[int], int]] = []
+    keep(&xs, k)
+    t = g(1) + apply(h, 2) + identity(g)(3) + k(n)
+    for f in xs:
+        t = t + f(x)
+    return t
+
+pub def main() uses io:
+    io.print(str(here(4) else e -> e.code))
+    io.print(str(here(-5) else e -> e.code))

@@ -34,6 +34,13 @@ fn arg_name(a: &Arg) -> Option<&Name> {
     }
 }
 
+fn arg_span(a: &Arg) -> Span {
+    match a {
+        Arg::Value(_, Atom::Name(_, sp), _) => *sp,
+        Arg::Value(_, _, sp) | Arg::Place(_, sp) | Arg::Cap(_, sp) => *sp,
+    }
+}
+
 impl Cx<'_, '_> {
     /// What the value `rhs` makes holds of the closures it may be: a closure literal's own
     /// captures; a copy's, a part's of the value it is read from (as a part has the whole's
@@ -92,19 +99,32 @@ impl Cx<'_, '_> {
         loans::writes_back(Some(conv), unique)
     }
 
+    /// The bindings the arguments of `c` name at parameters that pass into a value of type `to`
+    /// (`skip` excepted), each with its argument's place (R1435).
+    fn passed_args<'c>(
+        &self,
+        c: &'c Call,
+        to: &Type,
+        skip: Option<usize>,
+    ) -> Vec<(&'c Name, Span)> {
+        let Some(f) = loans::passing_callee(self.g, c) else {
+            return Vec::new();
+        };
+        (loans::passing(self.g, f, to).into_iter())
+            .filter(|&k| Some(k) != skip)
+            .filter_map(|k| {
+                let a = c.args.get(k)?;
+                Some((arg_name(a)?, arg_span(a)))
+            })
+            .collect()
+    }
+
     /// What the arguments of `c` at parameters that pass into a value of type `to` hold
     /// (`skip` excepted): the captured capabilities of their closures (R1525, R1526).
     fn passed(&self, c: &Call, to: &Type, skip: Option<usize>) -> Held {
         let mut held: Held = (Vec::new(), Vec::new());
-        let Some(f) = loans::passing_callee(self.g, c) else {
-            return held;
-        };
-        for k in loans::passing(self.g, f, to) {
-            let Some(b) = (Some(k) != skip)
-                .then(|| c.args.get(k).and_then(arg_name))
-                .flatten()
-                .and_then(|n| self.env.get(n))
-            else {
+        for (n, _) in self.passed_args(c, to, skip) {
+            let Some(b) = self.env.get(n) else {
                 continue;
             };
             let bad = b.bad_captures.iter().filter(|(code, _)| *code == "E306");
@@ -125,8 +145,19 @@ impl Cx<'_, '_> {
         }
     }
 
+    /// The bindings whose closures the value `rhs` makes may be, as the call it makes passes
+    /// them on to its result (R1435), each with its argument's place: the value carries their
+    /// failures outside its type (RFC 0219 D1).
+    pub(super) fn passed_on<'r>(&self, rhs: &'r Rhs) -> Vec<(&'r Name, Span)> {
+        let call = call_of(rhs).and_then(|c| Some((c, loans::passing_callee(self.g, c)?)));
+        match call {
+            Some((c, f)) => self.passed_args(c, &f.ret, None),
+            None => Vec::new(),
+        }
+    }
+
     /// Each `var` argument of `c` holds after the call what the other arguments its parameter
-    /// can reach hold (R1525, R1526).
+    /// can reach hold (R1525, R1526), and carries their failures (RFC 0219 D1).
     pub(super) fn pass_to_var_args(&mut self, c: &Call) {
         let Some(f) = loans::passing_callee(self.g, c) else {
             return;
@@ -136,10 +167,17 @@ impl Cx<'_, '_> {
             else {
                 continue;
             };
+            let Some(root) = arg_name(a) else {
+                continue;
+            };
             let (bad, caps) = self.passed(c, ty, Some(k));
-            if let Some(b) = arg_name(a).and_then(|n| self.env.get_mut(n)) {
+            if let Some(b) = self.env.get_mut(root) {
                 extend(&mut b.bad_captures, bad);
                 extend(&mut b.cap_captures, caps);
+            }
+            let field = matches!(a, Arg::Place(..));
+            for (n, at) in self.passed_args(c, ty, Some(k)) {
+                self.failing_write(root, field, n, at);
             }
         }
     }
