@@ -465,7 +465,7 @@ fn run(
 }
 
 /// 5.4: a `drop` body uses no capability except `alloc`, and a `@linear` type, or one that holds
-/// a `@linear` value (RFC 0218 D1), has no `Drop`.
+/// a `@linear` value (R1533), has no `Drop`.
 #[allow(clippy::too_many_arguments)]
 fn check_drop(
     g: &Globals,
@@ -1040,7 +1040,7 @@ struct Cx<'g, 'm> {
     /// keeps it to one call (R1530).
     assumed: Option<yan_flow::Binding>,
     /// The type parameter read as `@linear` while a caller asks what this body does with a
-    /// value of it (RFC 0218 D3).
+    /// value of it (R1535).
     assumed_t: Option<Name>,
     /// The non-copy `inout` parameters of the body being walked, handed back at each of its
     /// exits (RFC 0216 D2).
@@ -1439,7 +1439,7 @@ impl<'g, 'm> Cx<'g, 'm> {
     }
 
     /// A copy of `n` would copy a `@linear` value: [`Self::carries_linear`], or a value whose
-    /// type holds one where a copy reaches, a container's elements among them (RFC 0218 D2).
+    /// type holds one where a copy reaches, a container's elements among them (R1534).
     fn copies_linear(&self, n: &Name) -> bool {
         self.carries_linear(n)
             || (self.env.get(n))
@@ -1459,7 +1459,7 @@ impl<'g, 'm> Cx<'g, 'm> {
     }
 
     /// E428 (R1483): a copy of a `@linear` value, of a place whose type is one (a field, a list
-    /// item, a tuple part), of a value whose type holds one (RFC 0218 D2), or of a closure that owns
+    /// item, a tuple part), of a value whose type holds one (R1534), or of a closure that owns
     /// one, would be consumed twice.
     fn linear_copy(&mut self, p: &Place, at: Span) {
         let whole = p.projs.is_empty() && self.copies_linear(&p.root);

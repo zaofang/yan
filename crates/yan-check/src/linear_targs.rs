@@ -2,7 +2,7 @@
 //! (10.1). Whether it copies a value of one, or leaves one unconsumed, is read from the body: it
 //! is checked once more with the parameter read as `@linear`, the question R1530 asks of a value
 //! parameter (`keeps`). A call that gives such a parameter a type that holds a `@linear` value is
-//! E428 where the body copies a value of it and E412 where it leaves one unconsumed (RFC 0218 D3).
+//! E428 where the body copies a value of it and E412 where it leaves one unconsumed (R1535).
 //! A std function with no body in the module is read from its signature instead: a result or
 //! `inout` parameter that holds the type argument's values, made from `let` parameters only,
 //! is a copy of them, and a `sink` parameter that nothing gives back is dropped.
@@ -17,7 +17,7 @@ use crate::inst::tparams;
 use crate::keeps::{Seed, Verdict};
 
 impl<'g, 'm> Cx<'g, 'm> {
-    /// RFC 0218 D3: the call at `at` of module body `key`, at type arguments `targs` in the order of
+    /// R1535: the call at `at` of module body `key`, at type arguments `targs` in the order of
     /// `inst::tparams`.
     pub(crate) fn linear_targs(&mut self, key: &str, targs: &[Option<TArg>], at: Span) {
         let g = self.g;
@@ -47,7 +47,7 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
     }
 
-    /// RFC 0218 D3 for a call of std function `id` with no body in the module: its signature at the
+    /// R1535 for a call of std function `id` with no body in the module: its signature at the
     /// call's type arguments says what it does with them.
     pub(crate) fn linear_std_targs(&mut self, c: &Call, id: registry::Id) {
         let Some(TArg::Type(_)) = c.targs.first() else {

@@ -1,9 +1,9 @@
 //! Which types hold a `@linear` value (RFC 0218). A value holds one when its type is `@linear`
 //! (R443), or is a record, sum, newtype or tuple a field, payload or part of which holds one at
-//! the instance's type arguments: such a type is linear itself (RFC 0218 D1). A copy duplicates every
+//! the instance's type arguments: such a type is linear itself (R1533). A copy duplicates every
 //! value it reaches, so a type also holds one for a copy when a type argument of a built-in or std
-//! container does (`List[Handle]`, RFC 0218 D2). A type parameter holds one only while its body is
-//! read with it `@linear`, which is how a call learns what the body does with it (RFC 0218 D3).
+//! container does (`List[Handle]`, R1534). A type parameter holds one only while its body is
+//! read with it `@linear`, which is how a call learns what the body does with it (R1535).
 
 use std::collections::HashSet;
 
@@ -15,18 +15,18 @@ use crate::{Cx, Globals};
 /// How far [`Globals::holds_linear_ty`] looks into a type.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum Reach {
-    /// The fields, payloads and parts that a value owns and must give up to be consumed (RFC 0218 D1):
+    /// The fields, payloads and parts that a value owns and must give up to be consumed (R1533):
     /// a value of a built-in container is not looked into, as how many elements it holds is a
     /// run-time fact.
     Parts,
-    /// Everything a copy duplicates (RFC 0218 D2): also the elements of a built-in or std container.
+    /// Everything a copy duplicates (R1534): also the elements of a built-in or std container.
     /// A view or an arena reference duplicates nothing when it is itself copied.
     Copy,
 }
 
 impl Globals<'_> {
     /// `t` holds a `@linear` value as far as `reach` looks; `assumed` is a type parameter read
-    /// as `@linear` (RFC 0218 D3).
+    /// as `@linear` (R1535).
     pub(crate) fn holds_linear_ty(&self, t: &Type, reach: Reach, assumed: Option<&str>) -> bool {
         self.holds_in(t, reach, assumed, &mut HashSet::new())
     }
@@ -116,7 +116,7 @@ impl Globals<'_> {
         self.newtype_base(n).map(|t| vec![t])
     }
 
-    /// The fields of record type `t` that hold a `@linear` value (RFC 0218 D1): taking each out is how
+    /// The fields of record type `t` that hold a `@linear` value (R1533): taking each out is how
     /// the record is consumed (5.4).
     pub(crate) fn linear_fields_of(&self, t: Option<&Type>, assumed: Option<&str>) -> Vec<Name> {
         let Some(Type::Named(n)) = t else {
@@ -136,12 +136,12 @@ impl Globals<'_> {
 }
 
 impl Cx<'_, '_> {
-    /// `t` is `@linear`, by attribute or by what it holds (R443, RFC 0218 D1).
+    /// `t` is `@linear`, by attribute or by what it holds (R443, R1533).
     pub(crate) fn is_linear(&self, t: &Type) -> bool {
         (self.g).holds_linear_ty(t, Reach::Parts, self.assumed_t.as_deref())
     }
 
-    /// A copy of a value of type `t` would copy a `@linear` value (R1483, RFC 0218 D2).
+    /// A copy of a value of type `t` would copy a `@linear` value (R1483, R1534).
     pub(crate) fn copy_holds_linear(&self, t: &Type) -> bool {
         (self.g).holds_linear_ty(t, Reach::Copy, self.assumed_t.as_deref())
     }

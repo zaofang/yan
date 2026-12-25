@@ -8246,6 +8246,42 @@
    ]
   },
   {
+   "path": "yag/fail/ownership/e428_copy_of_list_of_linear.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2",
+    "10.1"
+   ],
+   "rows": [
+    "R1534",
+    "R1535"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E428",
+     "line": 20,
+     "col": 10
+    },
+    {
+     "code": "E428",
+     "line": 21,
+     "col": 5
+    },
+    {
+     "code": "E428",
+     "line": 22,
+     "col": 10
+    },
+    {
+     "code": "E428",
+     "line": 23,
+     "col": 10
+    }
+   ]
+  },
+  {
    "path": "yag/fail/ownership/grid_assign__element__loop.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -24367,6 +24403,32 @@
    ]
   },
   {
+   "path": "yn/fail/ownership/e412_record_holding_linear_not_consumed.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "5.4",
+    "15"
+   ],
+   "rows": [
+    "R1533",
+    "R1534"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E412",
+     "line": 15,
+     "col": 7
+    },
+    {
+     "code": "E428",
+     "line": 19,
+     "col": 11
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ownership/e413_declared_ref_moves.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -31764,6 +31826,32 @@
    ]
   },
   {
+   "path": "yir/fail/e412_generic_leaves_linear_type_argument.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "10.1",
+    "5.4"
+   ],
+   "rows": [
+    "R1535",
+    "R1533"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E412",
+     "line": 34,
+     "col": 18
+    },
+    {
+     "code": "E412",
+     "line": 40,
+     "col": 18
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e412_linear_closure_carried_by_plain_closure.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -31921,6 +32009,41 @@
     {
      "code": "E412",
      "line": 11,
+     "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e412_value_holding_linear_not_consumed.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "5.4",
+    "10.6"
+   ],
+   "rows": [
+    "R1533"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E412",
+     "line": 23,
+     "col": 9
+    },
+    {
+     "code": "E412",
+     "line": 28,
+     "col": 9
+    },
+    {
+     "code": "E412",
+     "line": 33,
+     "col": 9
+    },
+    {
+     "code": "E412",
+     "line": 38,
      "col": 9
     }
    ]
@@ -32468,6 +32591,84 @@
    ]
   },
   {
+   "path": "yir/fail/e428_copy_of_value_holding_linear.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1534",
+    "R1483"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E428",
+     "line": 26,
+     "col": 19
+    },
+    {
+     "code": "E428",
+     "line": 36,
+     "col": 33
+    },
+    {
+     "code": "E428",
+     "line": 43,
+     "col": 28
+    },
+    {
+     "code": "E428",
+     "line": 48,
+     "col": 30
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e428_generic_copies_linear_type_argument.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "10.1",
+    "4.2",
+    "8.4"
+   ],
+   "rows": [
+    "R1535",
+    "R1534",
+    "R1523"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E428",
+     "line": 55,
+     "col": 21
+    },
+    {
+     "code": "E428",
+     "line": 59,
+     "col": 18
+    },
+    {
+     "code": "E428",
+     "line": 61,
+     "col": 21
+    },
+    {
+     "code": "E428",
+     "line": 67,
+     "col": 26
+    },
+    {
+     "code": "E428",
+     "line": 70,
+     "col": 29
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e428_let_capture_of_linear.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -32605,6 +32806,32 @@
      "code": "E428",
      "line": 25,
      "col": 52
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e428_snapshot_of_value_holding_linear.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "8.4",
+    "4.2"
+   ],
+   "rows": [
+    "R1523",
+    "R1534"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E428",
+     "line": 26,
+     "col": 46
+    },
+    {
+     "code": "E428",
+     "line": 31,
+     "col": 58
     }
    ]
   },
@@ -33618,6 +33845,23 @@
    "flags": [],
    "expect": [],
    "stdout": "1\n3\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/linear_moved_through_generics_and_records.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "5.4",
+    "10.1"
+   ],
+   "rows": [
+    "R1533",
+    "R1535"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3 4 5\n",
    "exit": 0
   },
   {

@@ -26,7 +26,7 @@ pub(crate) enum Verdict {
 }
 
 /// What a verdict reads as `@linear` in a body: a value parameter by its position (R1530), or a
-/// type parameter by its name (RFC 0218 D3).
+/// type parameter by its name (R1535).
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub(crate) enum Seed {
     Param(usize),
@@ -131,7 +131,7 @@ impl<'g, 'm> Cx<'g, 'm> {
     /// What the body of `f` (the module body `key`, of an impl with type parameters `outer`)
     /// does with what `seed` names read as `@linear`: it keeps it when its diagnostics are then
     /// its own (R1530), copies it when they add an E428, and drops it otherwise. For a type
-    /// parameter only an added E428 or E412 counts (RFC 0218 D3).
+    /// parameter only an added E428 or E412 counts (R1535).
     pub(crate) fn verdict(
         &self,
         key: &str,
@@ -191,7 +191,7 @@ impl<'g, 'm> Cx<'g, 'm> {
 
     /// The diagnostics of the module body `key`, with what `seed` names read as owning a
     /// `@linear` value: a `sink` parameter must be consumed on every path, and none may be
-    /// copied; a type parameter's values are `@linear` (RFC 0218 D3).
+    /// copied; a type parameter's values are `@linear` (R1535).
     fn body_diags(
         &self,
         key: &str,
