@@ -872,6 +872,9 @@ struct Binding {
     tag: Option<(usize, usize)>,
     /// Bound by `let` or `var` in this body, not a parameter.
     local: bool,
+    /// A parameter of the function or of a closure, which its caller passes; not a join
+    /// point's.
+    param: bool,
     try_at: Option<Span>,
     /// How many uses of this name were recorded when its value became the `try` result of
     /// `try_at`: a later one inspects it (E311).
@@ -1139,7 +1142,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             Param::Value { conv, name, ty, .. } => (name, ty.clone(), Kind::Param(*conv)),
             Param::Cap { name, ty } => (name, Type::Named(ty.clone()), Kind::Cap),
         };
-        self.bind(name, Some(ty), kind, span, false);
+        self.bind(name, Some(ty), kind, span, false).param = true;
     }
 
     /// A join point's parameters own what the jumps pass them.
@@ -1182,6 +1185,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             span,
             tag: self.flow.par.last().copied(),
             local,
+            param: false,
             try_at: None,
             try_uses: self.uses.get(name).map_or(0, Vec::len),
             uses_from: self.uses.get(name).map_or(0, Vec::len),
@@ -1244,8 +1248,14 @@ impl<'g, 'm> Cx<'g, 'm> {
                     yan_diag::message("E311.try_result_never", &[("n", &n.to_string())]),
                 );
             }
-            if uses.iter().any(|h| h.escapes()) {
-                for (code, at) in b.bad_captures {
+            // A parameter handed back to the caller lets out what it holds, as a return does
+            // (R1433, R1525, R1528); a borrow stored there is E414 in `loans`, not E406.
+            let escapes = uses.iter().any(|h| h.escapes());
+            let handed = self.handed_back(&b);
+            if escapes || handed {
+                let bad =
+                    (b.bad_captures.into_iter()).filter(|(code, _)| escapes || *code == "E306");
+                for (code, at) in bad {
                     let what = if code == "E306" {
                         &yan_diag::message("check.capability", &[])
                     } else {
@@ -2055,45 +2065,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 {
                     self.main_thread.insert(n.clone());
                 }
-                let bad_captures = match rhs {
-                    Rhs::Closure(c) => c
-                        .captures
-                        .iter()
-                        .filter_map(|(cv, n, sp)| {
-                            if self.env.get(n).is_some_and(|b| b.kind == Kind::Cap) {
-                                Some(("E306", *sp))
-                            } else {
-                                (*cv == Conv::Inout
-                                    || self
-                                        .env
-                                        .get(n)
-                                        .and_then(|b| b.ty.as_ref())
-                                        .is_some_and(|t| views::holds_ref(&self.g.ctors, t)))
-                                .then_some(("E406", *sp))
-                            }
-                        })
-                        .collect(),
-                    _ => self.carried_captures(rhs),
-                };
-                // A copy of a closure, and a closure that captures one, hold what it captures.
-                let cap_captures: Vec<(Name, Type)> = match rhs {
-                    Rhs::Closure(c) => c
-                        .captures
-                        .iter()
-                        .flat_map(|(_, n, _)| match self.env.get(n) {
-                            Some(b) if b.kind == Kind::Cap => {
-                                b.ty.clone().map(|t| (n.clone(), t)).into_iter().collect()
-                            }
-                            Some(b) => b.cap_captures.clone(),
-                            None => Vec::new(),
-                        })
-                        .chain(nondet_marker(c))
-                        .collect(),
-                    Rhs::Atom(Atom::Name(n, _)) => self.caps_of(n),
-                    Rhs::Copy(p) | Rhs::Move(p) if p.projs.is_empty() => self.caps_of(&p.root),
-                    // So does a call's result that may hold a closure it is given (R1526).
-                    _ => self.rhs_holds(rhs).1,
-                };
+                let (bad_captures, cap_captures) = self.holds(rhs);
                 let body_caps = match rhs {
                     Rhs::Closure(c) => self.body_caps(c),
                     _ => Vec::new(),
@@ -2173,13 +2145,12 @@ impl<'g, 'm> Cx<'g, 'm> {
                     let m = yan_diag::message("E200.find_2", &[("n", &n)]);
                     self.err("E200", place.root_span, m);
                 }
-                // A closure copied into another binding (an `if` or `match` result) escapes
-                // through it, so its bad captures travel with it.
-                let carried = self.carried_captures(rhs);
-                if !carried.is_empty()
-                    && let Some(b) = self.env.get_mut(&place.root)
-                {
-                    b.bad_captures.extend(carried);
+                // A closure copied or written into another binding (an `if` or `match` result,
+                // a field or element) escapes through it, so what it captures travels with it.
+                let (bad, caps) = self.holds(rhs);
+                if let Some(b) = self.env.get_mut(&place.root) {
+                    carried::extend(&mut b.bad_captures, bad);
+                    carried::extend(&mut b.cap_captures, caps);
                 }
                 let holds_linear = self.holds_linear(rhs);
                 // So does a failure carried outside the type (4.6); one written into a field
@@ -2308,7 +2279,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             StmtKind::Jump { name, args } => {
                 let params = self.jps.get(name).cloned().unwrap_or_default();
                 for (a, p) in args.iter().zip(&params) {
-                    let carried = self.carried_captures(&Rhs::Atom(a.clone()));
+                    let (carried, _) = self.holds(&Rhs::Atom(a.clone()));
                     if let Some(b) = self.env.get_mut(p) {
                         b.bad_captures.extend(carried);
                     }
@@ -2930,27 +2901,6 @@ impl<'g, 'm> Cx<'g, 'm> {
             Rhs::Copy(p) | Rhs::Move(p) if p.projs.is_empty() => of(&p.root).unwrap_or_default(),
             _ => (false, None, Vec::new()),
         }
-    }
-
-    fn caps_of(&self, n: &Name) -> Vec<(Name, Type)> {
-        self.env
-            .get(n)
-            .map(|b| b.cap_captures.clone())
-            .unwrap_or_default()
-    }
-
-    /// The captures that keep the closure `rhs` may be from escaping: a copy's, and those a call
-    /// passes on to its result (R1525).
-    fn carried_captures(&self, rhs: &Rhs) -> Vec<(&'static str, Span)> {
-        let name = match rhs {
-            Rhs::Atom(Atom::Name(n, _)) => n,
-            Rhs::Copy(p) | Rhs::Move(p) if p.projs.is_empty() => &p.root,
-            _ => return self.rhs_holds(rhs).0,
-        };
-        self.env
-            .get(name)
-            .map(|b| b.bad_captures.clone())
-            .unwrap_or_default()
     }
 
     /// The type text of `rhs` when it is known.
