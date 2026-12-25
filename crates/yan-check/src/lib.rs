@@ -9,6 +9,9 @@ mod attrs;
 mod bounds;
 #[cfg(test)]
 mod bounds_tests;
+mod carried;
+#[cfg(test)]
+mod carried_tests;
 mod contracts;
 mod cover;
 mod ex_panics;
@@ -1242,8 +1245,10 @@ impl<'g, 'm> Cx<'g, 'm> {
                     } else {
                         &yan_diag::message("check.borrow", &[])
                     };
-                    // A closure the elaborator named (`_t2`) has no name in the source.
-                    let closure = if n.starts_with('_') {
+                    // A closure the elaborator named (`_t2`) has no name in the source, and a
+                    // value that holds one (R1525) is not one.
+                    let named = !n.starts_with('_') && matches!(b.ty, None | Some(Type::Fn(_)));
+                    let closure = if !named {
                         yan_diag::message("check.this_closure", &[])
                     } else {
                         yan_diag::message("check.closure_named", &[("n", &n.to_string())])
@@ -2068,7 +2073,8 @@ impl<'g, 'm> Cx<'g, 'm> {
                         .collect(),
                     Rhs::Atom(Atom::Name(n, _)) => self.caps_of(n),
                     Rhs::Copy(p) | Rhs::Move(p) if p.projs.is_empty() => self.caps_of(&p.root),
-                    _ => Vec::new(),
+                    // So does a call's result that may hold a closure it is given (R1526).
+                    _ => self.rhs_holds(rhs).1,
                 };
                 let body_caps = match rhs {
                     Rhs::Closure(c) => self.body_caps(c),
@@ -2912,11 +2918,13 @@ impl<'g, 'm> Cx<'g, 'm> {
             .unwrap_or_default()
     }
 
+    /// The captures that keep the closure `rhs` may be from escaping: a copy's, and those a call
+    /// passes on to its result (R1525).
     fn carried_captures(&self, rhs: &Rhs) -> Vec<(&'static str, Span)> {
         let name = match rhs {
             Rhs::Atom(Atom::Name(n, _)) => n,
             Rhs::Copy(p) | Rhs::Move(p) if p.projs.is_empty() => &p.root,
-            _ => return Vec::new(),
+            _ => return self.rhs_holds(rhs).0,
         };
         self.env
             .get(name)
@@ -3227,6 +3235,7 @@ impl<'g, 'm> Cx<'g, 'm> {
     /// when it is a function or a method of this module (a method's signature typed as
     /// `Methods::signature` gives it, #2757).
     fn call(&mut self, c: &Call) -> (Option<String>, Option<Cow<'m, FnDef>>) {
+        self.pass_to_var_args(c);
         for a in &c.args {
             match a {
                 Arg::Value(conv, Atom::Name(n, sp), _) => {

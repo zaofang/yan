@@ -4197,3 +4197,13 @@ sections = "8.4, 4.2"
 rows = "R1524"
 topic = "a parameter of `once` function type has no `old_f` snapshot (E428): it may own a `@linear` value its function cannot see (R816) and a clause may not call it (R815, R1518); a plain closure parameter keeps its snapshot (RFC 0214 D2, #3377)"
 sections = "8.4"
+
+[[entry]]
+rows = "R1525"
+topic = "a call's result, and each `var` argument, that a closure or type-parameter parameter passes its argument to (R1435) holds the capabilities that argument's closure captures, decided at the caller from the signature, std callees keeping their own: returning, storing or passing it `sink` is E306 at the capture, calling it where it is made is not, and a captured borrow stays E414 as a source (RFC 0215 D1, #3334)"
+sections = "7.2"
+
+[[entry]]
+rows = "R1526"
+topic = "a value that R1525 says may hold a closure is checked at a callee as the closure is: passing it to a callee that does not declare a capability the closure captures is E301 (RFC 0215 D2, #3334)"
+sections = "7.2"
