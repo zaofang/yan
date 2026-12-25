@@ -1,0 +1,26 @@
+-- spec: 4.6
+-- rows: R1532, R816
+-- note: a closure that takes a closure owning a `@linear` value by `sink` must call it on every path of its body, here never (#4298)
+-- expect: E412 at 21:40
+
+module conf.e412_closure_body_leaves_linear_closure
+
+@linear
+record Handle { fd: i64 }
+
+fn close(sink h: Handle) -> i64 {
+    ret 0
+}
+
+fn main() -> Unit {
+    let h: Handle = Handle { fd: 3 }
+    let g: once Fn() -> i64 = once fn [sink h]() -> i64 {
+        let n: i64 = close(sink h)
+        ret n
+    }
+    let c: once Fn() -> i64 = once fn [sink g]() -> i64 {
+        ret 1
+    }
+    let a: i64 = c()
+    ret ()
+}

@@ -102,6 +102,10 @@ impl Cx<'_, '_> {
     /// checked before the jumps that give its parameter a value, so a use of a local that does
     /// not carry one yet waits for [`Cx::failing_assign`].
     pub(crate) fn failing_escape(&mut self, n: &Name, at: Span, how: Option<How>) {
+        // A value that hides a `@linear` one leaves the function at the same uses (R1531).
+        if matches!(how, None | Some(How::Ret | How::Store)) {
+            self.linear_escape(n, at);
+        }
         if !matches!(how, None | Some(How::Ret | How::Store | How::Sink))
             || self.passing.contains(n)
         {
