@@ -230,3 +230,4 @@ conformance case in the same PR set.
 | [0216](0216-an-inout-parameter-is-handed-back-whole.md) | An `inout` parameter is handed back whole | accepted | R1527 (D1), R1528 (D2), R1529 (D3) |
 | [0217](0217-a-hidden-linear-value-stays-in-sight.md) | A hidden `@linear` value stays in sight | accepted | R1530 (D1), R1531 (D2), R1532 (D3) |
 | [0218](0218-a-value-that-holds-a-linear-value-is-linear.md) | A value that holds a `@linear` value is linear | accepted | R1533 (D1), R1534 (D2), R1535 (D3) |
+| [0219](0219-a-failing-closure-passes-through-parameters.md) | A fail-transparent closure's failure passes through parameters | accepted | R1536 (D1), R1537 (D2) |

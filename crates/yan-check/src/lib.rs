@@ -2112,6 +2112,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     (b.unsend_closure, b.unsync_closure, b.unfrozen_captures) = closure_traits;
                     let fail_edges = fail_sources.into_iter().map(|f| (f, n.clone()));
                     self.fail_edges.extend(fail_edges);
+                    self.failing_write_held(n, false, Some(ty), rhs);
                 } else {
                     if holds_linear && matches!(pat, Pat::Wild) {
                         let msg = yan_diag::message("E412.linear_value_never", &[("name", "_")]);
@@ -2143,6 +2144,9 @@ impl<'g, 'm> Cx<'g, 'm> {
                 if let Rhs::Atom(Atom::Name(n, sp)) = rhs {
                     self.failing_assign(&place.root, !place.projs.is_empty(), n, *sp);
                 }
+                let ty = (self.env.get(&place.root).and_then(|b| b.ty.clone()))
+                    .and_then(|t| yan_core::lent::place_ty(self.g.ast, &t, &place.projs));
+                self.failing_assign_rhs(place, ty.as_ref(), rhs, *rhs_span);
                 let got = self.rhs(rhs, *rhs_span);
                 // An element of a `MutView` is written through the view, not the binding (4.5).
                 let through_view = matches!(place.projs.first(), Some(Proj::Index(_)))

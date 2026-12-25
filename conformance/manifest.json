@@ -3386,6 +3386,115 @@
    ]
   },
   {
+   "path": "yag/fail/failure/e426_failing_closure_handed_back.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5",
+    "4.6"
+   ],
+   "rows": [
+    "R1537",
+    "R1536",
+    "R1528"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E426",
+     "line": 38,
+     "col": 9
+    },
+    {
+     "code": "E426",
+     "line": 42,
+     "col": 15
+    },
+    {
+     "code": "E426",
+     "line": 46,
+     "col": 15
+    },
+    {
+     "code": "E426",
+     "line": 50,
+     "col": 15
+    },
+    {
+     "code": "E426",
+     "line": 53,
+     "col": 10
+    },
+    {
+     "code": "E426",
+     "line": 56,
+     "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/failure/e426_failing_closure_through_param.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5",
+    "4.6"
+   ],
+   "rows": [
+    "R1536",
+    "R1435",
+    "R1339"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E426",
+     "line": 52,
+     "col": 12
+    },
+    {
+     "code": "E426",
+     "line": 56,
+     "col": 12
+    },
+    {
+     "code": "E426",
+     "line": 60,
+     "col": 12
+    },
+    {
+     "code": "E426",
+     "line": 64,
+     "col": 18
+    },
+    {
+     "code": "E426",
+     "line": 69,
+     "col": 12
+    },
+    {
+     "code": "E426",
+     "line": 72,
+     "col": 12
+    },
+    {
+     "code": "E426",
+     "line": 75,
+     "col": 12
+    },
+    {
+     "code": "E426",
+     "line": 79,
+     "col": 12
+    },
+    {
+     "code": "E426",
+     "line": 84,
+     "col": 12
+    }
+   ]
+  },
+  {
    "path": "yag/fail/failure/e426_failing_iterator_escapes.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -14415,6 +14524,24 @@
    "exit": 0
   },
   {
+   "path": "yag/run/failure/failing_closure_through_param_in_place.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.5",
+    "4.6"
+   ],
+   "rows": [
+    "R1536",
+    "R1435",
+    "R1339"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "11\n-5\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/failure/generic_fail_param_panics_contract.yag",
    "kind": "run",
    "milestone": "M1",
@@ -22509,6 +22636,43 @@
      "code": "E426",
      "line": 23,
      "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/failure/e426_failing_closure_through_param.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "4.5",
+    "4.6"
+   ],
+   "rows": [
+    "R1536",
+    "R1537",
+    "R1435"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E426",
+     "line": 24,
+     "col": 27
+    },
+    {
+     "code": "E426",
+     "line": 28,
+     "col": 3
+    },
+    {
+     "code": "E426",
+     "line": 33,
+     "col": 3
+    },
+    {
+     "code": "E426",
+     "line": 35,
+     "col": 44
     }
    ]
   },
@@ -32666,6 +32830,48 @@
      "code": "E421",
      "line": 10,
      "col": 8
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e426_failing_closure_through_param.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.5",
+    "4.6"
+   ],
+   "rows": [
+    "R1536",
+    "R1537",
+    "R1435"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E426",
+     "line": 45,
+     "col": 9
+    },
+    {
+     "code": "E426",
+     "line": 54,
+     "col": 9
+    },
+    {
+     "code": "E426",
+     "line": 64,
+     "col": 9
+    },
+    {
+     "code": "E426",
+     "line": 72,
+     "col": 24
+    },
+    {
+     "code": "E426",
+     "line": 81,
+     "col": 9
     }
    ]
   },

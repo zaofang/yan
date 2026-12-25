@@ -3,10 +3,12 @@
 //! (`Binding::fails`), not with their type, so a call of one is checked only here. Such a value
 //! may not leave the function: returned, stored, passed to a `sink` parameter or yielded, it is
 //! E426. A closure bound at a function type with `fail` records its failure and is not
-//! transparent, so it may escape.
+//! transparent, so it may escape. A call's result and its `var` arguments that a parameter
+//! passes the closure on to (R1435, `carried`) carry its failure too, and a parameter the
+//! caller reads back lets out what it carries as a store does (RFC 0219).
 
-use super::{Cx, How, error};
-use yan_core::ast::{Name, Rhs, Type};
+use super::{Cx, How, error, views};
+use yan_core::ast::{Name, Place, Rhs, Type};
 use yan_core::failing::{call_fail_type, sources, transparent};
 use yan_core::type_text;
 use yan_diag::Span;
@@ -41,6 +43,83 @@ impl Cx<'_, '_> {
     pub(crate) fn failing_assign(&mut self, root: &Name, field: bool, n: &Name, at: Span) {
         if field {
             self.failing_escape(n, at, Some(How::Store));
+            return;
+        }
+        self.failing_write(root, false, n, at);
+    }
+
+    /// The value `rhs` makes, of type `ty` when known, is written to `root`, or to a field of it
+    /// when `field`: it may be the closures the call it makes passes on to its result (R1435),
+    /// or a part, which can hold a closure, of a value that carries a failure, so it carries
+    /// their failures (RFC 0219 D1).
+    pub(crate) fn failing_write_held(
+        &mut self,
+        root: &Name,
+        field: bool,
+        ty: Option<&Type>,
+        rhs: &Rhs,
+    ) {
+        let part = match rhs {
+            // The store back of a place lent to a call (`yan_core::lent`) is the whole variable.
+            Rhs::Proj(p) if p.projs.is_empty() => Some((&p.root, p.root_span)),
+            Rhs::Proj(p) | Rhs::Copy(p) | Rhs::Move(p)
+                if !p.projs.is_empty() && ty.is_some_and(|t| views::holds_fn(self.g, t)) =>
+            {
+                Some((&p.root, p.root_span))
+            }
+            _ => None,
+        };
+        for (n, at) in self.passed_on(rhs).into_iter().chain(part) {
+            self.failing_write(root, field, n, at);
+        }
+    }
+
+    /// `rhs` is assigned at `at` to `place`, of type `ty` when known: the place carries the
+    /// failure of a fail-transparent closure literal, of the locals the value is written from
+    /// ([`yan_core::failing::sources`]: a copy, a move, an `Option` holding the closure, an
+    /// iterator; R1339) and of those [`Cx::failing_write_held`] adds. A name is
+    /// [`Cx::failing_assign`]'s. A field, or a parameter the caller reads back, stores it.
+    pub(crate) fn failing_assign_rhs(
+        &mut self,
+        place: &Place,
+        ty: Option<&Type>,
+        rhs: &Rhs,
+        at: Span,
+    ) {
+        let (root, field) = (&place.root, !place.projs.is_empty());
+        let unknown = Type::Tuple(Vec::new());
+        let ty_or = ty.unwrap_or(&unknown);
+        match rhs {
+            Rhs::Atom(_) => {}
+            Rhs::Closure(c) => {
+                if let Some(e) = transparent(ty_or, c, self.def.fail.as_ref()) {
+                    if field || self.hands_back(root) {
+                        self.failing_report(None, ty, e, at, at, Some(How::Store));
+                    } else {
+                        self.failing_gain(root, &e);
+                    }
+                }
+            }
+            _ => {
+                for n in Self::failing_sources(ty_or, rhs) {
+                    self.failing_write(root, field, &n, at);
+                }
+            }
+        }
+        self.failing_write_held(root, field, ty, rhs);
+    }
+
+    /// `root` is a parameter its caller reads back after the call (R1528).
+    fn hands_back(&self, root: &Name) -> bool {
+        self.env.get(root).is_some_and(|b| self.handed_back(b))
+    }
+
+    /// `n`, or a value that may be its closure, is written to `root` (or a field of it when
+    /// `field`): `root` carries `n`'s failure from now on. A field stores it, and so does a
+    /// parameter the caller reads back, which every exit hands back (RFC 0219 D2, R1528).
+    pub(crate) fn failing_write(&mut self, root: &Name, field: bool, n: &Name, at: Span) {
+        if field || self.hands_back(root) {
+            self.failing_leaves(n, at, Some(How::Store));
             return;
         }
         self.fail_edges.push((n.clone(), root.clone()));
@@ -106,6 +185,11 @@ impl Cx<'_, '_> {
         if matches!(how, None | Some(How::Ret | How::Store)) {
             self.linear_escape(n, at);
         }
+        self.failing_leaves(n, at, how);
+    }
+
+    /// [`Cx::failing_escape`] of the failure alone.
+    fn failing_leaves(&mut self, n: &Name, at: Span, how: Option<How>) {
         if !matches!(how, None | Some(How::Ret | How::Store | How::Sink))
             || self.passing.contains(n)
         {
@@ -128,26 +212,45 @@ impl Cx<'_, '_> {
         if !self.reported.insert(format!("E426:{n}")) {
             return;
         }
+        let (made, ty) = (b.span, b.ty.clone());
+        self.failing_report(Some(n), ty.as_ref(), fail, made, at, how);
+    }
+
+    /// E426 at `at` for the local `n` (`None`: a closure literal), of type `ty`, made at `made`,
+    /// that carries `fail` outside its type and leaves the function as `how`.
+    fn failing_report(
+        &mut self,
+        n: Option<&Name>,
+        ty: Option<&Type>,
+        fail: Type,
+        made: Span,
+        at: Span,
+        how: Option<How>,
+    ) {
         let why = match how {
             None => "E426.yielded",
             Some(How::Ret) => "E426.returned",
             Some(How::Store) => "E426.stored",
             _ => "E426.sink",
         };
-        let made = b.span;
-        let is = |p: &str| match &b.ty {
+        let is = |p: &str| match ty {
             Some(Type::Named(t)) => t.path.len() == 1 && t.path[0] == p,
             _ => false,
         };
-        let (iter, opt) = (is("Iter"), is("Option"));
+        // A value that may hold a closure (RFC 0219 D1) is not one.
+        let (iter, opt) = (
+            is("Iter"),
+            !is("Iter") && !matches!(ty, None | Some(Type::Fn(_))),
+        );
         // A local the elaborator named (`_t2`) has no name in the source.
-        let what = match (iter, opt, n.starts_with('_')) {
-            (true, _, true) => yan_diag::message("E426.this_iterator", &[]),
-            (true, _, false) => yan_diag::message("E426.iterator_named", &[("n", n.as_str())]),
-            (_, true, true) => yan_diag::message("E426.this_value", &[]),
-            (_, true, false) => yan_diag::message("E426.value_named", &[("n", n.as_str())]),
-            (_, _, true) => yan_diag::message("check.this_closure", &[]),
-            _ => yan_diag::message("check.closure_named", &[("n", n.as_str())]),
+        let n = n.map(Name::as_str).filter(|n| !n.starts_with('_'));
+        let what = match (iter, opt, n) {
+            (true, _, None) => yan_diag::message("E426.this_iterator", &[]),
+            (true, _, Some(n)) => yan_diag::message("E426.iterator_named", &[("n", n)]),
+            (_, true, None) => yan_diag::message("E426.this_value", &[]),
+            (_, true, Some(n)) => yan_diag::message("E426.value_named", &[("n", n)]),
+            (_, _, None) => yan_diag::message("check.this_closure", &[]),
+            (_, _, Some(n)) => yan_diag::message("check.closure_named", &[("n", n)]),
         };
         let msg = yan_diag::message(
             "E426",

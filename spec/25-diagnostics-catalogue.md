@@ -215,7 +215,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E423 | subscript body fails under the let or inout mode it is used in (R457) new | 4.4 |
 | E424 | branch, index, division or early exit depends on a secret-derived value in a `@constant_time` function (R611) new | 17.4 |
 | E425 | `MutexGuard.get` of a non-`Copy` type (R1030) new | 6.3 |
-| E426 | a fail-transparent closure, or a value that carries or holds one, is returned, stored, passed to a `sink` parameter or yielded (R1339) new | 4.6 |
+| E426 | a fail-transparent closure, or a value that carries or holds one, is returned, stored, passed to a `sink` parameter or yielded (R1339, R1536, R1537) new | 4.6 |
 | E427 | a Yan Core `let` or `sink` argument to a parameter of the other convention (R1479) new | 4.1 |
 | E428 | `copy` of a `@linear` value, of a value that holds one (a container's elements among them, R1534), or of a closure that owns one, or a `let` capture of one (R1483); an `old_p` snapshot of one or of a `once` closure parameter (R1523, R1524); such a closure given to a parameter its callee copies (R1530); a type that holds one given to a generic body that copies a value of it (R1535) new | 4.2 |
 | E429 | a Yan Core contract passes a parameter, `out` or an `old_p` snapshot whose type is not copy `sink` (R1518) new | 8.4 |
