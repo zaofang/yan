@@ -1,14 +1,17 @@
 -- spec: 4.5, 7.2
 -- rows: R1541, R1525, R1433
--- note: a write through a unique view, by a callee's MutView argument or in place, writes the place the view lends, so a closure written there escapes with the capability it captures when that place is a MutView parameter, a copy of one, or a local that is returned; a view reassigned, or a join point's view parameter, lends each place it is given; a generic callee passes it on by its signature (#4316)
--- expect: E306 at 24:38
--- expect: E306 at 34:38
--- expect: E306 at 45:38
--- expect: E306 at 56:16
--- expect: E306 at 68:38
--- expect: E306 at 79:42
+-- note: a write through a unique view, by a callee's MutView argument or in place, writes the place the view lends, so a closure written there escapes with the capability it captures when that place is a MutView parameter, a copy of one or a part of a record holding one, or a local that is returned; a view reassigned, or a join point's view parameter, lends each place it is given; a generic callee passes it on by its signature (#4316)
+-- expect: E306 at 27:38
+-- expect: E306 at 37:38
+-- expect: E306 at 48:38
+-- expect: E306 at 59:16
+-- expect: E306 at 71:38
+-- expect: E306 at 82:42
+-- expect: E306 at 100:38
 
 module conf.e306_mutview_store
+
+record Hold { m: MutView[Fn(let Str) -> Unit], n: i64 }
 
 fn put(cap io: Io, let m: MutView[Fn(let Str) -> Unit], let f: Fn(let Str) -> Unit) -> Unit {
     m[0] = copy f
@@ -89,4 +92,15 @@ fn joined(cap io: Io, let c: bool, inout xs: List[Fn(let Str) -> Unit]) -> Unit 
     }
     let b: MutView[Fn(let Str) -> Unit] = std.list.mut_view[Fn(let Str) -> Unit](inout ys)
     jump done(b)
+}
+
+fn held(cap io: Io, let m: MutView[Fn(let Str) -> Unit]) -> Unit {
+    let h: Hold = Hold { m: m, n: 1 }
+    let w: MutView[Fn(let Str) -> Unit] = h.m
+    let g: Fn(let Str) -> Unit = fn [let io](let s: Str) -> Unit {
+        let u: Unit = std.io.print(cap io, let s)
+        ret u
+    }
+    put(cap io, let w, let g)
+    ret ()
 }

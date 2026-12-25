@@ -14,7 +14,7 @@
 use std::borrow::Cow;
 
 use super::{Binding, Cx, Globals, Kind, loans, nondet_marker, views};
-use yan_core::ast::{Arg, Atom, Call, Closure, Conv, Name, Named, Param, Rhs, Type};
+use yan_core::ast::{Arg, Atom, Call, Closure, Conv, Ctor, Name, Named, Param, Rhs, Type};
 use yan_diag::Span;
 
 /// What a value holds of the closures it may be: the captures that make it non-escaping, and
@@ -116,11 +116,25 @@ impl Cx<'_, '_> {
     }
 
     /// The bindings whose elements a unique view bound at `ty` to `rhs` writes: the places the
-    /// call that makes it lends it from (`views::lent_positions`), or the binding it is copied
-    /// from (R1462; RFC 0221 D1). Empty for a type that holds no `MutView`.
+    /// call that makes it lends it from (`views::lent_positions`), the binding it is copied or
+    /// read from, or the parts a tuple or record is built from, as a value has its parts' origins
+    /// (R1462; RFC 0221 D1). Empty for a type that holds no `MutView`.
     pub(super) fn lent_by(&self, ty: &Type, rhs: &Rhs) -> Vec<Name> {
         if !views::holds_mut_view(self.g, ty) {
             return Vec::new();
+        }
+        let parts = match rhs {
+            Rhs::Ctor(Ctor::Tuple(xs)) => xs.iter().collect(),
+            Rhs::Ctor(Ctor::Named { fields, .. }) => fields.iter().map(|(_, a)| a).collect(),
+            _ => Vec::new(),
+        };
+        if !parts.is_empty() {
+            return (parts.into_iter())
+                .filter_map(|a| match a {
+                    Atom::Name(n, _) => Some(n.clone()),
+                    Atom::Lit(..) => None,
+                })
+                .collect();
         }
         let name = match rhs {
             Rhs::Atom(Atom::Name(n, _)) => n,

@@ -31602,33 +31602,38 @@
    "expect": [
     {
      "code": "E306",
-     "line": 24,
+     "line": 27,
      "col": 38
     },
     {
      "code": "E306",
-     "line": 34,
+     "line": 37,
      "col": 38
     },
     {
      "code": "E306",
-     "line": 45,
+     "line": 48,
      "col": 38
     },
     {
      "code": "E306",
-     "line": 56,
+     "line": 59,
      "col": 16
     },
     {
      "code": "E306",
-     "line": 68,
+     "line": 71,
      "col": 38
     },
     {
      "code": "E306",
-     "line": 79,
+     "line": 82,
      "col": 42
+    },
+    {
+     "code": "E306",
+     "line": 100,
+     "col": 38
     }
    ]
   },

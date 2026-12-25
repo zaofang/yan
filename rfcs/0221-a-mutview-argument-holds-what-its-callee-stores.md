@@ -43,6 +43,7 @@ write into the places it lends.
   | `v = mut_view(inout xs); v[0] = closure; ret xs`, in place (yir) | accepted | E306 |
   | `var v = mut_view(inout xs); v = mut_view(inout ys); put(v, k); ret ys` (yir) | accepted | E306 |
   | a join point's `MutView` parameter given a view of a `var` parameter, `put` in its body (yir) | accepted | E306 |
+  | `h = Hold { m: m, n: 1 }; w = h.m; put(w, k)`, a view read from a record (yir) | accepted | E306 |
   | each of the rows above with a fail-transparent closure (yag, yn, yir) | accepted | E426 (stored, or returned for the local) |
   | `put(&xs, lambda ...)` on a local, run in place, list dropped | accepted, `in place` | accepted, `in place` |
   | `note(ns, lambda ...)`, `ns: MutView[i64]`, which cannot hold the closure | accepted, `noted` | accepted, `noted` |
@@ -78,7 +79,8 @@ type-parameter parameter passes its argument into that list (R1435), read at the
 type, so that `MutView[i64]` holds no closure, the list holds the closure and its captured
 capabilities after the call. A write through a unique view, by a callee or in place, writes the
 places the view lends (the arguments the call that made it lends it from, the view it is a copy
-of, and what is later assigned to it or passed to it as a join point's parameter). Through a `MutView` parameter, a copy of one, or a view of a `var` parameter, the
+of or a part of, the views a tuple or record is built from, and what is later assigned to it or
+passed to it as a join point's parameter). Through a `MutView` parameter, a copy of one, or a view of a `var` parameter, the
 closure leaves the function (R1433, R1528): E306 at the capture. Through a view of a local, the
 local holds the closure, which escapes if the local does. As for R1525, the edge is decided at the
 caller from the signature alone and std callees keep their own signatures.
