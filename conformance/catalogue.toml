@@ -176,6 +176,7 @@ E425 = { section = "6.3", status = "active", meaning = "`MutexGuard.get` of a no
 E426 = { section = "4.6", status = "active", meaning = "a failure outside the type escapes: a fail-transparent closure, or a value that carries or holds one, returned, stored, passed to sink or yielded (R1339)" }
 E427 = { section = "4.1", status = "active", meaning = "a Yan Core `let` or `sink` argument to a parameter of the other convention (R1479)" }
 E428 = { section = "4.2", status = "active", meaning = "copy of a @linear value or of a closure that owns one, or a let capture of one (R1483)" }
+E429 = { section = "8.4", status = "active", meaning = "a Yan Core contract passes a parameter, out or an old_ snapshot whose type is not copy sink (R1518)" }
 E501 = { section = "14.1", status = "active", meaning = "index, key or other goal refuted, with the counterexample (R211)" }
 E502 = { section = "14.1", status = "active", meaning = "wildcard on a sum (Yan Agent)" }
 E503 = { section = "14.1, 12.3", status = "active", meaning = "non-exhaustive match, including open C enums and @non_exhaustive types without _" }

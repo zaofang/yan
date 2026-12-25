@@ -280,6 +280,11 @@ impl Flow {
         self.jump(Some(self.exit));
     }
 
+    /// The walk is in the function's own body, not in a closure body inside it.
+    pub(crate) fn in_fn_body(&self) -> bool {
+        self.exits.first() == Some(&self.exit)
+    }
+
     pub(crate) fn fail(&mut self) {
         self.jump(Some(self.failed));
     }

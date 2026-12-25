@@ -38,6 +38,10 @@ A panic aborts the process. It prints `panic(kind): message` and the panicking t
 
 Contracts are expressions in Yan's pure fragment: calls only to functions with no capabilities other than `alloc`, plus `out` (the result, in `ensures`), `old(p)` (the entry value of an `inout` parameter, in `ensures`), and the bounded quantifiers `all i in a..b: P` and `any i in a..b: P`.
 
+**Contracts read (R1518).** A clause reads the function's values and never consumes them: 8.5 runs a clause in some levels and not others, so a clause that consumed a value would decide by build mode which drop frees it. In a Yan Core `requires`, `ensures`, `decreases` or `cost` clause, a parameter, `out` or an `old_p` snapshot whose type is not copy (4.2 rule 2) passed `sink` is E429 at the argument, whatever its parameter's convention; a value of a copy type passes `sink` as any copy does. The clause's other arguments follow R1478 and R1479 as a body call's do, so `let` to a `sink` parameter is E427. A clause that needs a function taking such a value `sink` calls a helper that takes it `let` and passes a `copy`, as the helpers of R1459 do. An `example` calls the function on values of its own and is not such a clause (RFC 0212 D1).
+
+**An `ensures` reads at each return (R1519).** In Yan Core an `ensures` reads the parameters it names, outside `out` and `old_p`, at each normal return of the body, before the return moves its value, as R1461 has a `post` read its names; a parameter moved on a path to a return is E401 at its name in the clause. A `ret` of a closure in the body is the closure's own and reads nothing (RFC 0212 D2).
+
 | Yan Core | Yan Agent and Yan | Where | Meaning |
 | --- | --- | --- | --- |
 | `requires P` | `pre P` | function header | caller must establish `P` |

@@ -31027,6 +31027,26 @@
    ]
   },
   {
+   "path": "yir/fail/e401_ensures_reads_moved_parameter.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "8.4",
+    "4.1"
+   ],
+   "rows": [
+    "R1519"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E401",
+     "line": 19,
+     "col": 58
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e401_move_in_loop.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -32005,6 +32025,31 @@
    ]
   },
   {
+   "path": "yir/fail/e427_contract_argument_conventions.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "8.4",
+    "4.1"
+   ],
+   "rows": [
+    "R1518"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E427",
+     "line": 15,
+     "col": 50
+    },
+    {
+     "code": "E427",
+     "line": 20,
+     "col": 43
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e427_core_let_sink_mismatch.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -32112,6 +32157,59 @@
      "code": "E428",
      "line": 17,
      "col": 30
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e429_contract_sinks_old_snapshot.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "8.4"
+   ],
+   "rows": [
+    "R1518"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E429",
+     "line": 21,
+     "col": 55
+    },
+    {
+     "code": "E429",
+     "line": 26,
+     "col": 59
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e429_contract_sinks_result_or_parameter.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "8.4"
+   ],
+   "rows": [
+    "R1518"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E429",
+     "line": 21,
+     "col": 46
+    },
+    {
+     "code": "E429",
+     "line": 27,
+     "col": 60
+    },
+    {
+     "code": "E429",
+     "line": 32,
+     "col": 58
     }
    ]
   },
@@ -32292,6 +32390,22 @@
    "flags": [],
    "expect": [],
    "stdout": "34\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/contract_helper_copies_snapshot.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.4",
+    "5.1"
+   ],
+   "rows": [
+    "R1518"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "7\n1\n",
    "exit": 0
   },
   {
