@@ -52,6 +52,24 @@ pub(crate) fn owned_params(params: &[Param]) -> Vec<(Name, Type)> {
         .collect()
 }
 
+/// What a function or closure body owns on entry: its `sink` parameters, then its `inout` ones.
+/// The callee owns what an `inout` parameter was handed until it moves it, and a whole
+/// assignment gives it a value again (RFC 0216 D1); it hands that value back, so drop
+/// elaboration never drops one at an exit.
+pub(crate) fn entry_params(params: &[Param]) -> Vec<(Name, Type)> {
+    let mut out = owned_params(params);
+    out.extend(params.iter().filter_map(|p| match p {
+        Param::Value {
+            conv: Conv::Inout,
+            name,
+            ty,
+            ..
+        } => Some((name.clone(), ty.clone())),
+        _ => None,
+    }));
+    out
+}
+
 pub(crate) fn rhs_of(k: &StmtKind) -> Option<&Rhs> {
     match k {
         StmtKind::Let { rhs, .. } | StmtKind::Assign { rhs, .. } | StmtKind::Rhs(rhs) => Some(rhs),
@@ -70,7 +88,7 @@ pub(crate) struct Facts {
 impl Facts {
     pub(crate) fn new(params: &[Param], body: &Block, copy: &own::Ctors) -> Self {
         let mut facts = Facts::default();
-        let mut bodies = vec![(owned_params(params), body)];
+        let mut bodies = vec![(entry_params(params), body)];
         while let Some((owned, b)) = bodies.pop() {
             let mut l = Lower::new(facts.decls.len() as u32, copy);
             l.block(b, &owned);
@@ -87,7 +105,7 @@ impl Facts {
             bodies.extend(
                 l.closures
                     .into_iter()
-                    .map(|c| (owned_params(&c.params), &c.body)),
+                    .map(|c| (entry_params(&c.params), &c.body)),
             );
         }
         facts
