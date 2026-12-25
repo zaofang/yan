@@ -1241,7 +1241,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                         &yan_diag::message("check.borrow", &[])
                     };
                     // A closure the elaborator named (`_t2`) has no name in the source, and a
-                    // value that holds one (RFC 0215 D1) is not one.
+                    // value that holds one (R1525) is not one.
                     let named = !n.starts_with('_') && matches!(b.ty, None | Some(Type::Fn(_)));
                     let closure = if !named {
                         yan_diag::message("check.this_closure", &[])
@@ -2068,7 +2068,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                         .collect(),
                     Rhs::Atom(Atom::Name(n, _)) => self.caps_of(n),
                     Rhs::Copy(p) | Rhs::Move(p) if p.projs.is_empty() => self.caps_of(&p.root),
-                    // So does a call's result that may hold a closure it is given (RFC 0215 D2).
+                    // So does a call's result that may hold a closure it is given (R1526).
                     _ => self.rhs_holds(rhs).1,
                 };
                 let body_caps = match rhs {
@@ -2914,7 +2914,7 @@ impl<'g, 'm> Cx<'g, 'm> {
     }
 
     /// The captures that keep the closure `rhs` may be from escaping: a copy's, and those a call
-    /// passes on to its result (RFC 0215 D1).
+    /// passes on to its result (R1525).
     fn carried_captures(&self, rhs: &Rhs) -> Vec<(&'static str, Span)> {
         let name = match rhs {
             Rhs::Atom(Atom::Name(n, _)) => n,

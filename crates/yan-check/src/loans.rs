@@ -2061,7 +2061,7 @@ pub(super) fn passing_callee<'m>(g: &Globals<'m>, c: &Call) -> Option<&'m FnDef>
 
 /// The positions of `f`'s value parameters that pass what their argument holds into a value of
 /// type `to` (`passes_into`): its sources (R1435) and the capabilities its closures capture
-/// (RFC 0215 D1).
+/// (R1525).
 pub(super) fn passing(g: &Globals<'_>, f: &FnDef, to: &Type) -> Vec<usize> {
     let tps: HashSet<String> = f.tparams.iter().map(|t| t.name.clone()).collect();
     (f.params.iter().enumerate())

@@ -225,4 +225,4 @@ conformance case in the same PR set.
 | [0211](0211-join-point-body-scope.md) | What a join point body binds | accepted | R1516 (D1), R1517 (D2) |
 | [0212](0212-contracts-read-and-never-consume.md) | Contracts read and never consume | accepted | R1518 (D1), R1519 (D2) |
 | [0213](0213-one-place-twice-in-one-call.md) | One place named twice by one call | accepted | R1520 (D1), R1521 (D2), R1522 (D3) |
-| [0215](0215-captured-capabilities-pass-through-parameters.md) | Captured capabilities pass through closure and type parameters | accepted | in the spec change |
+| [0215](0215-captured-capabilities-pass-through-parameters.md) | Captured capabilities pass through closure and type parameters | accepted | R1525 (D1), R1526 (D2) |

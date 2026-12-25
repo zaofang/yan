@@ -1,0 +1,47 @@
+# spec: 4.5, 7.2
+# rows: R1525, R1435
+# note: a call's result, or a var argument, that a closure or type parameter passes its argument to may be that closure, so it escapes with the capability the closure captures, decided from the signature (#3334)
+# expect: E306 at 31:31
+# expect: E306 at 34:42
+# expect: E306 at 38:34
+# expect: E306 at 43:25
+# expect: E306 at 47:30
+
+class Bad:
+    code: int
+
+def identity(f: Callable[[str], None]) -> Callable[[str], None] uses io:
+    return f
+
+def ident[T](x: T) -> T uses io:
+    return x
+
+def twice(f: Callable[[str], None]) -> Callable[[str], None] uses io:
+    return identity(f)
+
+def keep(var xs: list[Callable[[str], None]], f: Callable[[str], None]) -> None uses io:
+    xs.append(f)
+
+def checked(f: Callable[[str], None], n: int) -> Callable[[str], None] fail Bad uses io:
+    if n < 0:
+        fail Bad(code=n)
+    return f
+
+def direct() -> Callable[[str], None] uses io:
+    return identity(lambda s: io.print(s))
+
+def generic() -> Callable[[str], None] uses io:
+    g: Callable[[str], None] = lambda s: io.print(s)
+    return ident(g)
+
+def two_levels() -> Callable[[str], None] uses io:
+    h = identity(twice(lambda s: io.print(s)))
+    return h
+
+def var_argument() -> list[Callable[[str], None]] uses io:
+    xs: list[Callable[[str], None]] = []
+    keep(&xs, lambda s: io.print(s))
+    return xs
+
+def fallible() -> Callable[[str], None] fail Bad uses io:
+    return checked(lambda s: io.print(s), 1)?

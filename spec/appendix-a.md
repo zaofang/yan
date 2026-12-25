@@ -844,6 +844,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1520 | the atoms of a Yan Core statement are taken left to right; a `sink` argument, a constructor field, a tuple part and a jump argument move an owned, non-copy place when taken, so a later atom of the statement that names an overlapping place is E401 there: `f(sink x, sink x)`, `f(sink x, let x)`, `P { a: x, b: x }` (RFC 0213 D1, #4285) | 4.3 |
 | R1521 | a `let` argument lends its place until the call returns: a later `sink` argument of the same call naming an overlapping place is E402 there, `f(let x, sink x)` and two binders of `h.a`; disjoint fields and copy values conflict with nothing (RFC 0213 D2, #4285) | 4.3 |
 | R1522 | a place an earlier argument of a call borrows stays borrowed until the call returns, so passing it, or an overlapping place, again to a taking parameter of that call is E413 at it with the `copy` fix: `rev(z, z)`, `rev(h.a, h.a)` (RFC 0213 D3, #4285) | 4.2 |
+| R1525 | a call's result, and each `var` argument, that a closure or type-parameter parameter passes its argument to (R1435) holds the capabilities that argument's closure captures, decided at the caller from the signature, std callees keeping their own: returning, storing or passing it `sink` is E306 at the capture, calling it where it is made is not, and a captured borrow stays E414 as a source (RFC 0215 D1, #3334) | 7.2 |
+| R1526 | a value that R1525 says may hold a closure is checked at a callee as the closure is: passing it to a callee that does not declare a capability the closure captures is E301 (RFC 0215 D2, #3334) | 7.2 |
 
 <!-- /rows -->
 

@@ -1,0 +1,35 @@
+-- spec: 4.5, 7.2
+-- rows: R1525, R1435
+-- note: the result of a call that passes its closure or type-parameter argument on may be that closure, so returning it is E306 at the captured capability (#3334)
+-- expect: E306 at 20:38
+-- expect: E306 at 29:38
+
+module conf.e306_through
+
+fn identity(cap io: Io, let f: Fn(let Str) -> Unit) -> Fn(let Str) -> Unit {
+    let g: Fn(let Str) -> Unit = copy f
+    ret g
+}
+
+fn ident[T: Type](cap io: Io, let x: T) -> T {
+    let y: T = copy x
+    ret y
+}
+
+fn later(cap io: Io) -> Fn(let Str) -> Unit {
+    let k: Fn(let Str) -> Unit = fn [let io](let s: Str) -> Unit {
+        let u: Unit = std.io.print(cap io, let s)
+        ret u
+    }
+    let r: Fn(let Str) -> Unit = identity(cap io, let k)
+    ret r
+}
+
+fn later_generic(cap io: Io) -> Fn(let Str) -> Unit {
+    let k: Fn(let Str) -> Unit = fn [let io](let s: Str) -> Unit {
+        let u: Unit = std.io.print(cap io, let s)
+        ret u
+    }
+    let r: Fn(let Str) -> Unit = ident[Fn(let Str) -> Unit](cap io, let k)
+    ret r
+}

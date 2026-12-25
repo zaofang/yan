@@ -4187,3 +4187,13 @@ sections = "4.3"
 rows = "R1522"
 topic = "a place an earlier argument of a call borrows stays borrowed until the call returns, so passing it, or an overlapping place, again to a taking parameter of that call is E413 at it with the `copy` fix: `rev(z, z)`, `rev(h.a, h.a)` (RFC 0213 D3, #4285)"
 sections = "4.2"
+
+[[entry]]
+rows = "R1525"
+topic = "a call's result, and each `var` argument, that a closure or type-parameter parameter passes its argument to (R1435) holds the capabilities that argument's closure captures, decided at the caller from the signature, std callees keeping their own: returning, storing or passing it `sink` is E306 at the capture, calling it where it is made is not, and a captured borrow stays E414 as a source (RFC 0215 D1, #3334)"
+sections = "7.2"
+
+[[entry]]
+rows = "R1526"
+topic = "a value that R1525 says may hold a closure is checked at a callee as the closure is: passing it to a callee that does not declare a capability the closure captures is E301 (RFC 0215 D2, #3334)"
+sections = "7.2"

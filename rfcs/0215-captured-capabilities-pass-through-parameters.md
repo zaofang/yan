@@ -3,8 +3,8 @@
 - Status: accepted (2026-12-25, under standing acceptance #2437); issue #3334
 - Research: no study (no Claude Doc). The evidence is the runs below, at main `6bc9500a`, and the
   literature cited under the decisions.
-- Rows: filled in with the spec change, with their conformance cases in the same PR (case with
-  row, #1025).
+- Rows: R1525 (D1), R1526 (D2), with their conformance cases in the same PR (case with row,
+  #1025).
 
 ## Summary
 
@@ -84,7 +84,7 @@ Options weighed:
   know, and the fix is a callee type that does not pass the parameter on. Chosen.
 
 - Decision: accepted under standing acceptance (#2437), 2026-12-25
-- Row: in the spec change
+- Row: R1525
 
 ### D2: such a value meets a callee's `uses` as the closure does
 
@@ -95,7 +95,7 @@ binding alone; `quiet(identity(k))` then runs `io.print` inside a function with 
 hole R1025 closed for direct arguments. Rejected.
 
 - Decision: accepted under standing acceptance (#2437), 2026-12-25
-- Row: in the spec change
+- Row: R1526
 
 ## Spec changes
 

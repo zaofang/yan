@@ -2,8 +2,8 @@
 //! show what it holds passes its argument on to the call's result and to each `var` argument
 //! that can hold it, decided at the caller from the signature (R1435, `loans::passing`). The
 //! capabilities a closure captures go with it: a value that may hold the closure escapes with
-//! them, E306 at the capture as for the closure (D1), and is checked at a later callee as the
-//! closure is, E301 (D2). A captured borrow travels as the closure's origin in `loans`, so its
+//! them, E306 at the capture as for the closure (R1525), and is checked at a later callee as the
+//! closure is, E301 (R1526). A captured borrow travels as the closure's origin in `loans`, so its
 //! E406 stays with the closure.
 
 use super::{Cx, loans};
@@ -33,7 +33,7 @@ fn arg_name(a: &Arg) -> Option<&Name> {
 
 impl Cx<'_, '_> {
     /// What the arguments of `c` at parameters that pass into a value of type `to` hold
-    /// (`skip` excepted): the captured capabilities of their closures (D1, D2).
+    /// (`skip` excepted): the captured capabilities of their closures (R1525, R1526).
     fn passed(&self, c: &Call, to: &Type, skip: Option<usize>) -> Held {
         let mut held: Held = (Vec::new(), Vec::new());
         let Some(f) = loans::passing_callee(self.g, c) else {
@@ -54,7 +54,8 @@ impl Cx<'_, '_> {
         held
     }
 
-    /// What the value `rhs` makes may hold of the closures the call it makes is given (D1, D2).
+    /// What the value `rhs` makes may hold of the closures the call it makes is given (R1525,
+    /// R1526).
     /// A `become` call takes its arguments `sink` (E420), where a closure escapes already.
     pub(super) fn rhs_holds(&self, rhs: &Rhs) -> Held {
         let call = call_of(rhs).and_then(|c| Some((c, loans::passing_callee(self.g, c)?)));
@@ -65,7 +66,7 @@ impl Cx<'_, '_> {
     }
 
     /// Each `var` argument of `c` holds after the call what the other arguments its parameter
-    /// can reach hold (D1, D2).
+    /// can reach hold (R1525, R1526).
     pub(super) fn pass_to_var_args(&mut self, c: &Call) {
         let Some(f) = loans::passing_callee(self.g, c) else {
             return;
