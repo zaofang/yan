@@ -285,7 +285,14 @@ impl Globals {
         self.unmet_bounds(i, &map, scope)
     }
 
-    fn unmet_bounds(&self, i: &GenImpl, map: &[(String, Ty)], scope: &Scope) -> Vec<(Ty, Bound)> {
+    /// Each `(argument, bound)` of generic impl `i`, at the binding `map`, that `scope` does not
+    /// meet.
+    pub(crate) fn unmet_bounds(
+        &self,
+        i: &GenImpl,
+        map: &[(String, Ty)],
+        scope: &Scope,
+    ) -> Vec<(Ty, Bound)> {
         let mut out = Vec::new();
         for (n, bounds) in &i.tparams {
             let Some((_, a)) = map.iter().find(|(m, _)| m == n) else {
