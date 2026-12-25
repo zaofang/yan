@@ -1,0 +1,93 @@
+-- spec: 4.5, 4.6
+-- rows: R1536, R1537, R1435
+-- note: the result or var argument of a call that passes its closure or type-parameter argument on may be that fail-transparent closure, so returning it, or writing it into an inout parameter the caller reads back, is E426; calling it where it is made is not (#4305)
+-- expect: E426 at 45:9
+-- expect: E426 at 54:9
+-- expect: E426 at 64:9
+-- expect: E426 at 72:24
+-- expect: E426 at 81:9
+
+module conf.e426_through
+
+record Bad { code: i64 }
+
+fn check(let v: i64) -> i64 fail Bad {
+    let b: bool = lt_i64(let v, let 0)
+    if b {
+        let e: Bad = Bad { code: v }
+        fail e
+    }
+    ret v
+}
+
+fn identity(let f: Fn(let i64) -> i64) -> Fn(let i64) -> i64 {
+    let g: Fn(let i64) -> i64 = copy f
+    ret g
+}
+
+fn ident[T: Type](let x: T) -> T {
+    let y: T = copy x
+    ret y
+}
+
+fn keep(inout xs: List[Fn(let i64) -> i64], let f: Fn(let i64) -> i64) -> Unit {
+    let g: Fn(let i64) -> i64 = copy f
+    std.list.append[Fn(let i64) -> i64](inout xs, sink g)
+    ret ()
+}
+
+fn later() -> Fn(let i64) -> i64 fail Bad {
+    let k: Fn(let i64) -> i64 = fn [](let v: i64) -> i64 fail Bad {
+        let r: i64 = check(let v)?
+        ret r
+    }
+    let h: Fn(let i64) -> i64 = identity(let k)
+    ret h
+}
+
+fn later_generic() -> Fn(let i64) -> i64 fail Bad {
+    let k: Fn(let i64) -> i64 = fn [](let v: i64) -> i64 fail Bad {
+        let r: i64 = check(let v)?
+        ret r
+    }
+    let h: Fn(let i64) -> i64 = ident[Fn(let i64) -> i64](let k)
+    ret h
+}
+
+fn listed() -> List[Fn(let i64) -> i64] fail Bad {
+    let k: Fn(let i64) -> i64 = fn [](let v: i64) -> i64 fail Bad {
+        let r: i64 = check(let v)?
+        ret r
+    }
+    var xs: List[Fn(let i64) -> i64] = std.list.new[Fn(let i64) -> i64]()
+    keep(inout xs, let k)
+    ret xs
+}
+
+fn fill(inout xs: List[Fn(let i64) -> i64]) -> Unit fail Bad {
+    let k: Fn(let i64) -> i64 = fn [](let v: i64) -> i64 fail Bad {
+        let r: i64 = check(let v)?
+        ret r
+    }
+    keep(inout xs, let k)
+    ret ()
+}
+
+fn whole(inout g: Fn(let i64) -> i64) -> Unit fail Bad {
+    let k: Fn(let i64) -> i64 = fn [](let v: i64) -> i64 fail Bad {
+        let r: i64 = check(let v)?
+        ret r
+    }
+    g = move k
+    ret ()
+}
+
+fn here() -> i64 fail Bad {
+    let k: Fn(let i64) -> i64 = fn [](let v: i64) -> i64 fail Bad {
+        let r: i64 = check(let v)?
+        ret r
+    }
+    let h: Fn(let i64) -> i64 = identity(let k)
+    let n: i64 = h(let 1)?
+    ret n
+}

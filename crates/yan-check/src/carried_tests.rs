@@ -1,6 +1,7 @@
 //! A closure passed to a parameter that passes it on keeps its captured capabilities in the
 //! call's result and in the call's `var` arguments (RFC 0215, `carried`), and an `inout` or
-//! `MutView` parameter that holds it lets it out of the call (R1433, R1525).
+//! `MutView` parameter that holds it lets it out of the call (R1433, R1525). A fail-transparent
+//! closure's failure goes the same way (RFC 0219).
 
 use crate::check;
 
@@ -190,4 +191,106 @@ fn a_closure_written_into_a_binding_or_read_out_of_one_keeps_its_capability() {
         codes(&with_closure("Unit", &body)),
         [("E301".to_owned(), 35)]
     );
+}
+
+/// A module whose `later` makes the fail-transparent closure `k` (line 28 counting the
+/// `module` line; `body` starts on line 32), then runs `body`; `later` fails with `Bad` and has the parameters `params`.
+fn with_failing(params: &str, ret: &str, body: &str) -> String {
+    format!(
+        "record Bad {{ code: i64 }}
+fn check(let v: i64) -> i64 fail Bad {{
+    let b: bool = lt_i64(let v, let 0)
+    if b {{
+        let e: Bad = Bad {{ code: v }}
+        fail e
+    }}
+    ret v
+}}
+fn identity(let f: Fn(let i64) -> i64) -> Fn(let i64) -> i64 {{
+    let g: Fn(let i64) -> i64 = copy f
+    ret g
+}}
+fn ident[T: Type](let x: T) -> T {{
+    let y: T = copy x
+    ret y
+}}
+fn keep(inout xs: List[Fn(let i64) -> i64], let f: Fn(let i64) -> i64) -> Unit {{
+    let g: Fn(let i64) -> i64 = copy f
+    let u: Unit = std.list.append[Fn(let i64) -> i64](inout xs, sink g)
+    ret u
+}}
+fn count(let f: Fn(let i64) -> i64) -> i64 {{
+    ret 1
+}}
+fn later({params}) -> {ret} fail Bad {{
+    let k: Fn(let i64) -> i64 = fn [](let v: i64) -> i64 fail Bad {{
+        let r: i64 = check(let v)?
+        ret r
+    }}
+{body}
+}}
+"
+    )
+}
+
+#[test]
+fn a_result_that_may_hold_a_failing_closure_carries_its_failure() {
+    let f = "Fn(let i64) -> i64";
+    for call in ["identity(let k)", "ident[Fn(let i64) -> i64](let k)"] {
+        let src = with_failing("", f, &format!("    let r: {f} = {call}\n    ret r"));
+        assert_eq!(codes(&src), [("E426".to_owned(), 33)], "{call}");
+        let src = with_failing(
+            "",
+            f,
+            &format!("    let r: {f} = {call}\n    let r2: {f} = identity(let r)\n    ret r2"),
+        );
+        assert_eq!(codes(&src), [("E426".to_owned(), 34)], "{call}");
+    }
+    let src = with_failing(
+        "",
+        &format!("List[{f}]"),
+        &format!(
+            "    var xs: List[{f}] = std.list.new[{f}]()\n    keep(inout xs, let k)\n    ret xs"
+        ),
+    );
+    assert_eq!(codes(&src), [("E426".to_owned(), 34)]);
+}
+
+#[test]
+fn a_parameter_handed_back_stores_a_failing_closure() {
+    let f = "Fn(let i64) -> i64";
+    let src = with_failing(
+        &format!("inout xs: List[{f}]"),
+        "Unit",
+        "    keep(inout xs, let k)\n    ret ()",
+    );
+    assert_eq!(codes(&src), [("E426".to_owned(), 32)]);
+    let src = with_failing(
+        &format!("inout g: {f}"),
+        "Unit",
+        "    g = move k\n    ret ()",
+    );
+    assert_eq!(codes(&src), [("E426".to_owned(), 32)]);
+}
+
+#[test]
+fn a_failing_closure_used_where_it_is_made_stays() {
+    let f = "Fn(let i64) -> i64";
+    let src = with_failing(
+        "",
+        "i64",
+        &format!("    let r: {f} = identity(let k)\n    let n: i64 = r(let 1)?\n    ret n"),
+    );
+    assert_eq!(codes(&src), []);
+    let src = with_failing("", "i64", "    let n: i64 = count(let k)\n    ret n");
+    assert_eq!(codes(&src), []);
+    // A var local written from it carries it too (R1339).
+    let src = with_failing(
+        "",
+        f,
+        &format!(
+            "    var h: {f} = fn [](let v: i64) -> i64 {{\n        ret v\n    }}\n    h = move k\n    ret h"
+        ),
+    );
+    assert_eq!(codes(&src), [("E426".to_owned(), 36)]);
 }
