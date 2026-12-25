@@ -1,12 +1,12 @@
 # spec: 4.5, 4.6
 # rows: R1542, R1537, R1536
 # note: a callee that stores a fail-transparent closure through its MutView argument writes the list under it, so the closure is stored when that list is a MutView or var parameter the caller reads back, and a local the caller returns carries its failure (#4316)
-# expect: E426 at 35:12
-# expect: E426 at 38:16
-# expect: E426 at 41:16
-# expect: E426 at 45:12
-# expect: E426 at 48:14
-# expect: E426 at 54:12
+# expect: E426 at 37:12
+# expect: E426 at 40:16
+# expect: E426 at 43:16
+# expect: E426 at 47:12
+# expect: E426 at 50:14
+# expect: E426 at 56:12
 
 class Bad:
     code: int
@@ -18,13 +18,15 @@ def identity(f: Callable[[int], int]) -> Callable[[int], int]:
     return f
 
 def put(m: MutView[Callable[[int], int]], f: Callable[[int], int]) -> None:
-    m[0] = f
+    if len(m) > 0:
+        m[0] = f
 
 def through(m: MutView[Callable[[int], int]], f: Callable[[int], int]) -> None:
     put(m, f)
 
 def put_box(m: MutView[Box], f: Callable[[int], int]) -> None:
-    m[0] = Box(f=f)
+    if len(m) > 0:
+        m[0] = Box(f=f)
 
 def check(v: int) -> int fail Bad:
     if v < 0:
