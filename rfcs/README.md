@@ -224,3 +224,4 @@ conformance case in the same PR set.
 | [0210](0210-stack-overflow-is-a-panic.md) | Stack overflow is a panic | accepted | R1512 (D1), R1513 (D2), R1514 (D3), R1515 (D4); D5 deferred |
 | [0211](0211-join-point-body-scope.md) | What a join point body binds | accepted | R1516 (D1), R1517 (D2) |
 | [0212](0212-contracts-read-and-never-consume.md) | Contracts read and never consume | accepted | R1518 (D1), R1519 (D2) |
+| [0214](0214-a-snapshot-is-a-copy.md) | A snapshot is a copy | accepted | R1523 (D1), R1524 (D2) |

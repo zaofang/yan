@@ -42,6 +42,8 @@ Contracts are expressions in Yan's pure fragment: calls only to functions with n
 
 **An `ensures` reads at each return (R1519).** In Yan Core an `ensures` reads the parameters it names, outside `out` and `old_p`, at each normal return of the body, before the return moves its value, as R1461 has a `post` read its names; a parameter moved on a path to a return is E401 at its name in the clause. A `ret` of a closure in the body is the closure's own and reads nothing (RFC 0212 D2).
 
+**A snapshot is a copy (R1523, R1524).** In Yan Core an `ensures` that names `old_p` has the function copy the parameter `p` on entry, whatever its convention (R1419 for a closure), and Yan Agent's and Yan's `old(p)` elaborate to it (R1459). So `old_p` is E428 wherever `copy p` would be (R1483): `p` of a `@linear` type, passed `sink`, `let` or `inout`; a `let` parameter keeps its entry value, and its clause reads `p` itself (RFC 0214 D1). A parameter of `once` function type has no snapshot either: it may own a `@linear` value its function cannot see (R816), and a clause may not call it (R815, R1518), so its `old_f` is E428 (RFC 0214 D2). A plain closure parameter keeps its snapshot. Each is reported once, at the first `old_p` of the clauses.
+
 | Yan Core | Yan Agent and Yan | Where | Meaning |
 | --- | --- | --- | --- |
 | `requires P` | `pre P` | function header | caller must establish `P` |

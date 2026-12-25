@@ -841,6 +841,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1517 | the join points of a `par` branch at its top, and at the top of such bodies, that the branch runs on every path by which it completes bind for the branch: owned to the end of the enclosing block; a name such a body binds that nothing else in the `par` binds is visible after it with its loans, any other ends with the body (RFC 0211 D2, #3406) | 9.2 |
 | R1518 | a Yan Core contract clause reads and never consumes: a parameter, `out` or an `old_p` snapshot whose type is not copy passed `sink` in a `requires`, `ensures`, `decreases` or `cost` clause is E429, and the clause's arguments follow R1478 and R1479, so `let` to a `sink` parameter is E427; a clause calls a helper that takes the value `let` and copies it (RFC 0212 D1, #4286) | 8.4 |
 | R1519 | in Yan Core an `ensures` reads the parameters it names, outside `out` and `old_p`, at each normal return of the body, so a parameter moved on a path to a return is E401 at its name in the clause; a closure's `ret` reads nothing (RFC 0212 D2, #4286) | 8.4 |
+| R1523 | an `old_p` snapshot is a copy of the parameter `p` made on entry, whatever its convention, and the surfaces' `old(p)` elaborates to it, so it is E428 wherever `copy p` would be: `p` of a `@linear` type passed `sink`, `let` or `inout`; reported once, at the first `old_p`; a `let` parameter's clause reads `p` itself (R1419, R1483, RFC 0214 D1, #3377) | 8.4, 4.2 |
+| R1524 | a parameter of `once` function type has no `old_f` snapshot (E428): it may own a `@linear` value its function cannot see (R816) and a clause may not call it (R815, R1518); a plain closure parameter keeps its snapshot (RFC 0214 D2, #3377) | 8.4 |
 
 <!-- /rows -->
 

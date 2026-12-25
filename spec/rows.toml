@@ -4172,3 +4172,13 @@ sections = "8.4"
 rows = "R1519"
 topic = "in Yan Core an `ensures` reads the parameters it names, outside `out` and `old_p`, at each normal return of the body, so a parameter moved on a path to a return is E401 at its name in the clause; a closure's `ret` reads nothing (RFC 0212 D2, #4286)"
 sections = "8.4"
+
+[[entry]]
+rows = "R1523"
+topic = "an `old_p` snapshot is a copy of the parameter `p` made on entry, whatever its convention, and the surfaces' `old(p)` elaborates to it, so it is E428 wherever `copy p` would be: `p` of a `@linear` type passed `sink`, `let` or `inout`; reported once, at the first `old_p`; a `let` parameter's clause reads `p` itself (R1419, R1483, RFC 0214 D1, #3377)"
+sections = "8.4, 4.2"
+
+[[entry]]
+rows = "R1524"
+topic = "a parameter of `once` function type has no `old_f` snapshot (E428): it may own a `@linear` value its function cannot see (R816) and a clause may not call it (R815, R1518); a plain closure parameter keeps its snapshot (RFC 0214 D2, #3377)"
+sections = "8.4"
