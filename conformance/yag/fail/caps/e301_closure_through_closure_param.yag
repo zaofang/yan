@@ -1,0 +1,17 @@
+# spec: 7.2
+# rows: R1526, R1025
+# note: a value that may hold a closure, read back from a call that passes it on, brings the closure's captured capability to the next callee, which does not declare it (#3334)
+# expect: E301 at 14:11
+
+def identity(f: Callable[[str], None]) -> Callable[[str], None] uses io:
+    return f
+
+def quiet(f: Callable[[str], None]) -> None:
+    f("x")
+
+def here() -> None uses io:
+    g = identity(lambda s: io.print(s))
+    quiet(g)
+
+pub def main() uses io:
+    here()
