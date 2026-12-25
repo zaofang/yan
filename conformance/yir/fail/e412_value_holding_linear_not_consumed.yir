@@ -1,0 +1,52 @@
+-- spec: 5.4, 10.6
+-- rows: R1533
+-- note: a record, a generic record's instance, a tuple or a sum that holds a `@linear` value is `@linear` itself, so leaving one unconsumed is E412; taking its `@linear` field out and closing it consumes it (RFC 0218 D1, #4299)
+-- expect: E412 at 23:9
+-- expect: E412 at 28:9
+-- expect: E412 at 33:9
+-- expect: E412 at 38:9
+
+module conf.e412_value_holding_linear_not_consumed
+
+@linear
+record Handle { fd: i64 }
+
+fn close(sink h: Handle) -> i64 {
+    ret 0
+}
+
+record Pair { h: Handle, n: i64 }
+record Box[T: Type] { v: T }
+sum Held { One { h: Handle }, Zero }
+
+fn pair(sink h: Handle) -> i64 {
+    let p: Pair = Pair { h: h, n: 1 }
+    ret 0
+}
+
+fn boxed(sink h: Handle) -> i64 {
+    let b: Box[Handle] = Box[Handle] { v: h }
+    ret 0
+}
+
+fn tuple(sink h: Handle) -> i64 {
+    let t: Tuple(Handle, i64) = (h, 1)
+    ret 0
+}
+
+fn held(sink h: Handle) -> i64 {
+    let s: Held = One { h: h }
+    ret 0
+}
+
+fn taken(sink h: Handle) -> i64 {
+    let p: Pair = Pair { h: h, n: 1 }
+    let k: Handle = move p.h
+    let r: i64 = close(sink k)
+    ret r
+}
+
+fn plain(sink h: Box[i64]) -> i64 {
+    let b: Box[i64] = move h
+    ret 0
+}
