@@ -72,3 +72,30 @@ pub def main() uses io:
         "{d:#?}"
     );
 }
+
+/// A type whose field grows its own argument (`G[T]` holding `G[List[T]]`) meets a new
+/// instance at every level; the walk ends, and only the instance that holds a float is refused
+/// (#4267).
+#[test]
+fn a_type_that_grows_its_argument_ends_the_float_walk() {
+    let src = "@derive(Eq, Hash)
+type G[T] = Leaf(v: T) | Node(g: G[List[T]])
+
+floats(s: Set[G[float]]) -> int = len(s)
+
+ints(s: Set[G[int]]) -> int = len(s)
+";
+    let (ast, d) = yan_yn::parse("t.yn", src);
+    assert!(d.is_empty(), "{d:?}");
+    let (h, _) = yan_yn::lower("t.yn", src, &ast).expect("lowers");
+    let opts = Options {
+        yn: true,
+        ..Options::default()
+    };
+    let (_, d) = elaborate("t.yn", src, &h, opts).expect("elaborates");
+    let lines: Vec<u32> = (d.iter())
+        .filter(|d| d.code == "E221")
+        .map(|d| d.span.line)
+        .collect();
+    assert_eq!(lines, [4], "{:?}", errors(&d));
+}

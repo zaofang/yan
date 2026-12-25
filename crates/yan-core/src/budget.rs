@@ -1,5 +1,10 @@
 //! Checked accounting for compiler passes that can amplify source input.
 
+/// Nested instances of one generic item or type allowed before polymorphic recursion is E275
+/// (R772): every pass that unfolds instances (monomorphization, instance facts, bound walks,
+/// native type shapes) stops here.
+pub const INSTANCE_DEPTH: usize = 64;
+
 /// Work remaining in one analysis. A failed charge leaves the allowance unchanged.
 #[derive(Clone, Debug)]
 pub struct Work {

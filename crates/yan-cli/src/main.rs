@@ -2507,6 +2507,7 @@ fn lower_native_reporting(
 
 /// E017 at the construct native code cannot run yet (R649), in the file of the item it is in:
 /// a record, like any construct the toolchain does not support, not a tool failure (#2587).
+/// A refusal with its own code (E275, R772) keeps it.
 fn native_refusal(file: &str, files: &[(String, PathBuf)], r: &yan_mir::Refusal) -> Diagnostic {
     let path = r
         .item
@@ -2514,7 +2515,7 @@ fn native_refusal(file: &str, files: &[(String, PathBuf)], r: &yan_mir::Refusal)
         .and_then(|i| yan_db::file_of_item(files, i))
         .map_or_else(|| file.to_owned(), |p| p.display().to_string());
     let src = std::fs::read_to_string(&path).unwrap_or_default();
-    let d = yan_db::unsupported_record(&path, &src, &r.what, r.at);
+    let d = yan_db::refusal_record(&path, &src, &r.what, r.at, r.code);
     match &r.item {
         Some(item) => d.with_item(item.as_str()),
         None => d,
