@@ -96,7 +96,8 @@ parameter to one call when the callee is a function of the module whose body che
 parameter's value read as `@linear`: a `sink` parameter is then consumed on every path, by a call
 or by passing it on to a parameter that keeps it in turn, and no parameter is copied, captured
 with `let`, snapshotted or let out of the function (D2). Recursion is read as keeping it unless
-some path shows otherwise. A call that gives the argument to any other parameter is refused at
+some path shows otherwise. A contract clause's call is held to this as a body call is, so a
+`requires` that passes the parameter to a function that copies it copies it too. A call that gives the argument to any other parameter is refused at
 the argument: E428 when the body copies it, E412 otherwise, which includes an `inout` parameter,
 a std or `extern` function, a method, a call through a function value and a function of another
 module. `yan-check` asks the question by checking the callee's body once more with the parameter

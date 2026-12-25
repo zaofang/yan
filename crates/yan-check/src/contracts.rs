@@ -59,6 +59,8 @@ impl Cx<'_, '_> {
             let example = matches!(c, Contract::Example(..));
             for e in exprs(c) {
                 let Expr::Call(call) = e else { continue };
+                // A clause's callee is held to R1530 as a body call's is.
+                self.linear_args(call);
                 let mut consumed = !example && self.once_call(call, result);
                 for a in &call.args {
                     match a {

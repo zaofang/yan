@@ -32445,18 +32445,23 @@
    "expect": [
     {
      "code": "E428",
-     "line": 43,
+     "line": 55,
      "col": 29
     },
     {
      "code": "E428",
-     "line": 49,
+     "line": 61,
      "col": 28
     },
     {
      "code": "E428",
-     "line": 55,
+     "line": 67,
      "col": 57
+    },
+    {
+     "code": "E428",
+     "line": 75,
+     "col": 31
     }
    ]
   },

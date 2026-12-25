@@ -86,16 +86,22 @@ impl<'g, 'm> Cx<'g, 'm> {
             match verdict {
                 Some((_, Verdict::Keeps)) => {}
                 Some((p, Verdict::Copies)) => {
-                    let args = [("n", n.as_str()), ("f", name.as_str()), ("p", p.as_str())];
-                    self.err("E428", *sp, yan_diag::message("E428.hidden_arg", &args));
+                    let msg = yan_diag::message(
+                        "E428.hidden_arg",
+                        &[("n", &n), ("f", &name), ("p", &p.to_string())],
+                    );
+                    self.err("E428", *sp, msg);
                 }
                 Some((p, Verdict::Drops)) => {
-                    let args = [("n", n.as_str()), ("f", name.as_str()), ("p", p.as_str())];
-                    self.err("E412", *sp, yan_diag::message("E412.hidden_arg", &args));
+                    let msg = yan_diag::message(
+                        "E412.hidden_arg",
+                        &[("n", &n), ("f", &name), ("p", &p.to_string())],
+                    );
+                    self.err("E412", *sp, msg);
                 }
                 None => {
-                    let args = [("n", n.as_str()), ("f", name.as_str())];
-                    let msg = yan_diag::message("E412.hidden_arg_unseen", &args);
+                    let msg =
+                        yan_diag::message("E412.hidden_arg_unseen", &[("n", &n), ("f", &name)]);
                     self.err("E412", *sp, msg);
                 }
             }

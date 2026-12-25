@@ -142,3 +142,19 @@ fn a_closure_body_that_takes_a_linear_closure_calls_it() {
     );
     assert_eq!(codes(&src), []);
 }
+
+#[test]
+fn a_contract_that_copies_its_once_parameter_takes_no_linear_closure() {
+    let checked = "fn dupok(let f: once Fn() -> i64) -> bool {
+    let c: once Fn() -> i64 = copy f
+    let r: i64 = c()
+    ret true
+}
+fn checked(sink f: once Fn() -> i64) -> i64 requires dupok(let f) {
+    let a: i64 = f()
+    ret a
+}
+";
+    let src = caller(checked, "let n: i64 = checked(sink g)", true);
+    assert_eq!(codes(&src), [("E428".to_owned(), 13)]);
+}

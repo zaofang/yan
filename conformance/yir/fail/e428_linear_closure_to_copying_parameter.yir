@@ -1,9 +1,10 @@
 -- spec: 4.6, 4.2
 -- rows: R1530, R816
--- note: a `once` parameter may be given a closure that owns a `@linear` value its type does not show, so a call that gives one to a function whose body copies the parameter, by `copy` or a `let` capture, or to a generic function that copies it, is E428 at the argument (#4298)
--- expect: E428 at 43:29
--- expect: E428 at 49:28
--- expect: E428 at 55:57
+-- note: a `once` parameter may be given a closure that owns a `@linear` value its type does not show, so a call that gives one to a function whose body copies the parameter, by `copy` or a `let` capture, or to a generic function that copies it, or whose contract passes it to one that does, is E428 at the argument (#4298)
+-- expect: E428 at 55:29
+-- expect: E428 at 61:28
+-- expect: E428 at 67:57
+-- expect: E428 at 75:31
 
 module conf.e428_linear_closure_to_copying_parameter
 
@@ -25,6 +26,17 @@ fn held(sink f: once Fn() -> i64) -> i64 {
     let k: Fn() -> i64 = fn [let f]() -> i64 {
         ret 1
     }
+    let a: i64 = f()
+    ret a
+}
+
+fn dupok(let f: once Fn() -> i64) -> bool {
+    let c: once Fn() -> i64 = copy f
+    let r: i64 = c()
+    ret true
+}
+
+fn checked(sink f: once Fn() -> i64) -> i64 requires dupok(let f) {
     let a: i64 = f()
     ret a
 }
@@ -55,5 +67,11 @@ fn main() -> Unit {
     let q: once Fn() -> i64 = dup[once Fn() -> i64](let m)
     let c: i64 = m()
     let d: i64 = q()
+    let r: Handle = Handle { fd: 6 }
+    let t: once Fn() -> i64 = once fn [sink r]() -> i64 {
+        let n: i64 = close(sink r)
+        ret n
+    }
+    let e: i64 = checked(sink t)
     ret ()
 }
