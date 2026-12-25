@@ -1,0 +1,20 @@
+-- spec: 9.2
+-- rows: R1516, R1517
+-- note: a name the branch binds itself and in its join point body is exported by the branch's own `let`, whatever type the body gives it; native code printed the body's 5 and compared its `Str` as an `i64` (#3406)
+-- stdout:
+-- 3
+
+module par_join_point_binding_own_let_wins
+
+fn main(cap io: Io) -> Unit {
+    par {
+        { jp k() { let p: Str = "five" }
+          let p: i64 = 3
+          jump k() }
+    }
+    let c: bool = eq_i64(let p, let 3)
+    assert c
+    let s: Str = std.fmt.show[i64](let p)
+    std.io.print(cap io, let s)
+    ret ()
+}

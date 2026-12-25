@@ -1,0 +1,28 @@
+-- spec: 9.2
+-- rows: R1517
+-- note: heap values bound by the join point bodies of a `par concurrent` and a plain `par`, read after them and dropped once on every engine (#3406)
+-- stdout:
+-- hello-heap-string-long-enough
+-- hel-other-heap-string-long
+
+module par_join_point_heap_bindings
+
+fn main(cap io: Io) -> Unit {
+    let c: bool = lt_i64(let 1, let 2)
+    let h: Str = "hel"
+    par concurrent {
+        { jp k(sink v: Str) { let s: Str = move v }
+          if c { let a: Str = std.text.concat(let h, let "lo-heap-string-long-enough")
+                 jump k(a) } else { jump k("short") } }
+        { jp m(sink v: Str) { let t: Str = move v }
+          let b: Str = std.text.concat(let h, let "-other-heap-string-long")
+          jump m(b) }
+    }
+    par {
+        { jp n(sink v: Str) { let u: Str = move v }
+          jump n(s) }
+    }
+    std.io.print(cap io, let u)
+    std.io.print(cap io, let t)
+    ret ()
+}

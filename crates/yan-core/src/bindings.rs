@@ -4,7 +4,7 @@
 
 use crate::ast::*;
 use crate::subst;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// Where a pattern stands, which decides what a bare name in it means.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -152,26 +152,210 @@ pub fn par_exports(blocks: &[Block]) -> bool {
 
 /// The join points of the `par` branch `b` whose bodies are part of the branch rather than
 /// scopes of their own: those at the top of the branch and, recursively, those at the top of
-/// such a body. A binding the surface writes at the top of a branch (`v = f() else d`) lands in
-/// the body of a join point there, and a nested `else` (`v = (f() else e -> d) else d`) puts
+/// such a body, that the branch runs on every path by which it completes (`ran`). A binding the
+/// surface writes at the top of a branch (`v = f() else d`) lands in the body of a join point
+/// there that every arm jumps to, and a nested `else` (`v = (f() else e -> d) else d`) puts
 /// that join point at the top of another (#4279). What these bodies bind is what the branch
-/// binds: visible after the `par` (9.2) and owned to the end of the enclosing block, so the
-/// ownership fact (`yan-opt` `owned`), the drop pass, its check (`yan-check` `post`) and the
-/// join point rewrite (`yan-opt` `joins`) declare these bodies into the enclosing scope. Join
-/// points anywhere else in the branch (in an arm, a loop or any other nested block) keep a scope
-/// of their own. Identified by address.
+/// binds: owned to the end of the enclosing block, and visible after the `par` as `jp_exports`
+/// says (9.2), so the ownership fact (`yan-opt` `owned`), the drop pass, its check (`yan-check`
+/// `post`), the join point rewrite (`yan-opt` `joins`) and `unshadow` declare these bodies into
+/// the enclosing scope. A join point at the top that the branch may complete without running
+/// (`if c { jump k() } else { }`), and one anywhere else in the branch (in an arm, a loop or
+/// any other nested block), keeps a scope of its own: what it binds ends with its body (#3406).
+/// A branch with a body that jumps to a join point it does not declare is not followed; there
+/// every join point at the top is part of the branch. Identified by address.
 pub fn branch_jps(b: &Block) -> HashSet<*const Stmt> {
-    let mut out = HashSet::new();
+    let mut all = HashSet::new();
+    let mut closed = true;
+    walk_branch_jps(b, &mut |s, body| {
+        all.insert(std::ptr::from_ref(s));
+        closed &= jumps_out(body).is_empty();
+    });
+    if !closed {
+        return all;
+    }
+    (ran(b).into_iter().flatten())
+        .filter(|s| all.contains(s))
+        .collect()
+}
+
+fn walk_branch_jps<'b>(b: &'b Block, out: &mut dyn FnMut(&'b Stmt, &'b Block)) {
     let mut todo = vec![b];
     while let Some(b) = todo.pop() {
         for s in &b.stmts {
             if let StmtKind::Jp { body, .. } = &s.kind {
-                out.insert(std::ptr::from_ref(s));
+                out(s, body);
                 todo.push(body);
             }
         }
     }
+}
+
+/// The bindings of a `par`'s join point bodies that are visible after the `par` (9.2): for each
+/// `let` at the top of a body that is part of a branch (`branch_jps`), the names it binds that
+/// nothing else in the `par` binds. The branch runs that `let` on every path by which it
+/// completes, so the name has one binding there, one type and one value whatever the schedule
+/// and whichever arm jumped. Every other binding a join point body makes ends with the body, as
+/// a block's do (3.5): before the jump, after it and after the block it is out of scope
+/// (#3406). Each pass that scopes names (`yan-check` and its loan analysis, the interpreter,
+/// `yan-opt` `unshadow`) asks this; native lowering reads `unshadow`'s output. Empty for a
+/// `par` that exports nothing (`par_exports`). Identified by address.
+pub fn jp_exports(m: &Module, blocks: &[Block]) -> HashMap<*const Stmt, Vec<Name>> {
+    (exports(m, blocks).into_iter())
+        .map(|(s, ns)| (s, ns.into_iter().map(|(n, _)| n).collect()))
+        .collect()
+}
+
+/// The names `jp_exports` makes visible after the `par`, with their types.
+pub fn jp_export_types(m: &Module, blocks: &[Block]) -> Vec<(Name, Type)> {
+    exports(m, blocks).into_values().flatten().collect()
+}
+
+fn exports(m: &Module, blocks: &[Block]) -> HashMap<*const Stmt, Vec<(Name, Type)>> {
+    let mut out = HashMap::new();
+    if !par_exports(blocks) {
+        return out;
+    }
+    let mut count: HashMap<Name, usize> = HashMap::new();
+    blocks.iter().for_each(|b| count_binders(m, b, &mut count));
+    for b in blocks {
+        let jps = branch_jps(b);
+        let mut tops = Vec::new();
+        walk_branch_jps(b, &mut |s, body| {
+            if jps.contains(&std::ptr::from_ref(s)) {
+                tops.extend(&body.stmts);
+            }
+        });
+        for s in tops {
+            let StmtKind::Let { pat, ty, .. } = &s.kind else {
+                continue;
+            };
+            let mut names = Vec::new();
+            bind(m, pat, ty, Site::Let, &mut |n, t| {
+                if count.get(n) == Some(&1) {
+                    names.push((n.clone(), t.clone()))
+                }
+            });
+            if !names.is_empty() {
+                out.insert(std::ptr::from_ref(s), names);
+            }
+        }
+    }
     out
+}
+
+/// Counts the `let`s and join point parameters that bind each name anywhere in `b`, closure
+/// bodies aside.
+fn count_binders(m: &Module, b: &Block, out: &mut HashMap<Name, usize>) {
+    for s in &b.stmts {
+        match &s.kind {
+            StmtKind::Let { pat, ty, .. } => bind(m, pat, ty, Site::Let, &mut |n, _| {
+                *out.entry(n.clone()).or_default() += 1
+            }),
+            StmtKind::Jp { params, .. } => {
+                for p in params {
+                    let (Param::Value { name, .. } | Param::Cap { name, .. }) = p;
+                    *out.entry(name.clone()).or_default() += 1;
+                }
+            }
+            _ => {}
+        }
+        children(s)
+            .into_iter()
+            .for_each(|c| count_binders(m, c, out));
+    }
+}
+
+/// The blocks nested directly in `s`.
+fn children(s: &Stmt) -> Vec<&Block> {
+    match &s.kind {
+        StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
+            std::iter::once(then).chain(els).collect()
+        }
+        StmtKind::Match { arms, .. } => arms.iter().map(|(_, b)| b).collect(),
+        StmtKind::Loop { body, .. }
+        | StmtKind::ComptimeFor { body, .. }
+        | StmtKind::Jp { body, .. }
+        | StmtKind::With { body, .. }
+        | StmtKind::Deadline { body, .. }
+        | StmtKind::Unsafe(body) => vec![body],
+        StmtKind::Par { blocks, .. } => blocks.iter().collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The join points `b` declares, and recursively those at the top of their bodies, whose
+/// bodies run on every path by which `b` completes: by falling off its end, or by a jump to a
+/// join point it declares whose body falls through to the statement after the jump (R764).
+/// `None` when `b` cannot complete. A body's jump to a join point it does not declare is not
+/// followed (`branch_jps` checks there is none).
+fn ran(b: &Block) -> Option<HashSet<*const Stmt>> {
+    let bodies: HashMap<&str, (&Stmt, &Block)> = (b.stmts.iter())
+        .filter_map(|s| match &s.kind {
+            StmtKind::Jp { name, body, .. } => Some((name.as_str(), (s, body))),
+            _ => None,
+        })
+        .collect();
+    let mut cur = Some(HashSet::new());
+    for s in &b.stmts {
+        if matches!(s.kind, StmtKind::Jp { .. }) {
+            continue;
+        }
+        let Some(now) = cur.take() else {
+            // Reached only through a join point, which `ran` follows from the jump.
+            continue;
+        };
+        let mut paths: Vec<HashSet<*const Stmt>> = Vec::new();
+        if falls(s) {
+            paths.push(now.clone());
+        }
+        let mut targets: Vec<&str> = children(s).into_iter().flat_map(jumps_out).collect();
+        if let StmtKind::Jump { name, .. } = &s.kind {
+            targets.push(name);
+        }
+        targets.sort_unstable();
+        targets.dedup();
+        for k in targets {
+            if let Some(&(jp, body)) = bodies.get(k)
+                && let Some(r) = ran(body)
+            {
+                let mut p = now.clone();
+                p.insert(std::ptr::from_ref(jp));
+                p.extend(r);
+                paths.push(p);
+            }
+        }
+        cur = paths.into_iter().reduce(|mut a, p| {
+            a.retain(|k| p.contains(k));
+            a
+        });
+    }
+    cur
+}
+
+/// Whether `s` may complete normally, so that the statement after it runs next. Conservative:
+/// only statements that leave on every path say no.
+fn falls(s: &Stmt) -> bool {
+    let block = |b: &Block| {
+        b.stmts
+            .iter()
+            .any(|s| matches!(s.kind, StmtKind::Jp { .. }))
+            || b.stmts.last().is_none_or(falls)
+    };
+    match &s.kind {
+        StmtKind::Jump { .. }
+        | StmtKind::Ret(_)
+        | StmtKind::Fail(_)
+        | StmtKind::Become(_)
+        | StmtKind::Unreachable
+        | StmtKind::Break { .. }
+        | StmtKind::Continue { .. } => false,
+        StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
+            els.as_ref().is_none_or(|e| block(then) || block(e))
+        }
+        StmtKind::Match { arms, .. } => arms.iter().any(|(_, b)| block(b)),
+        _ => true,
+    }
 }
 
 #[cfg(test)]
@@ -227,6 +411,62 @@ mod tests {
         assert_eq!(jps.len(), 2);
         assert!(jps.contains(&std::ptr::from_ref(&blocks[0].stmts[0])));
         assert!(jps.contains(&std::ptr::from_ref(&k2.stmts[0])));
+    }
+
+    /// The module `src` parses to.
+    fn module_of(src: &str) -> Module {
+        let (m, d) = crate::parse("t.yir", src);
+        assert!(d.is_empty(), "{d:?}");
+        m.expect("parses")
+    }
+
+    fn par_blocks(m: &Module) -> &[Block] {
+        let ItemKind::Fn(f) = &m.items[0].kind else {
+            panic!("a function")
+        };
+        let body = f.body.as_ref().expect("a body");
+        let StmtKind::Par { blocks, .. } = &body.stmts[0].kind else {
+            panic!("a par")
+        };
+        blocks
+    }
+
+    #[test]
+    fn a_branch_exports_what_its_join_point_bodies_bind_on_every_path_and_nowhere_else() {
+        // `k` runs whichever arm is taken, so `a` is exported; `m` runs on one path only, so its
+        // `b` is not and `m` is no part of the branch; `p` is bound twice in the `par` (#3406).
+        let m = module_of(
+            "module t\nfn f(let c: bool) -> Unit {\n par {\n  {\n   jp k(let x: i64) {\n\
+             let a: i64 = x\n    let p: i64 = x\n   }\n   jp m() {\n    let b: i64 = 1\n   }\n\
+             if c {\n    jump k(1)\n   } else {\n    jump k(2)\n   }\n   if c {\n    jump m()\n\
+             }\n  }\n  {\n   let p: i64 = 3\n  }\n }\n ret ()\n}\n",
+        );
+        let blocks = par_blocks(&m);
+        let jps = branch_jps(&blocks[0]);
+        assert_eq!(jps.len(), 1);
+        assert!(jps.contains(&std::ptr::from_ref(&blocks[0].stmts[0])));
+        let StmtKind::Jp { body: k, .. } = &blocks[0].stmts[0].kind else {
+            panic!("k")
+        };
+        let exports = jp_exports(&m, blocks);
+        assert_eq!(exports.len(), 1, "{exports:?}");
+        assert_eq!(exports[&std::ptr::from_ref(&k.stmts[0])], ["a"]);
+    }
+
+    #[test]
+    fn a_par_whose_branch_jumps_out_exports_no_join_point_binding() {
+        let m = module_of(
+            "module t\nfn f() -> Unit {\n jp out() {\n  ret ()\n }\n par {\n  {\n\
+             jp k() {\n    let a: i64 = 1\n   }\n   jump k()\n   jump out()\n  }\n }\n\
+             ret ()\n}\n",
+        );
+        let ItemKind::Fn(f) = &m.items[0].kind else {
+            panic!("a function")
+        };
+        let StmtKind::Par { blocks, .. } = &f.body.as_ref().expect("a body").stmts[1].kind else {
+            panic!("a par")
+        };
+        assert!(jp_exports(&m, blocks).is_empty());
     }
 
     #[test]

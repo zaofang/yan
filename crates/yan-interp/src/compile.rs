@@ -948,6 +948,10 @@ struct FnC<'g, 'm> {
     shadows: Vec<Vec<Shadowed>>,
     /// Every name bound so far; a `let` of one of them is a new binding in its own register.
     bound: HashSet<Name>,
+    /// The `let`s of `par` branch join point bodies whose names the `par` exports
+    /// (`bindings::jp_exports`), and the register and type each such name got there.
+    jp_exports: std::collections::HashMap<*const Stmt, Vec<Name>>,
+    jp_regs: std::collections::HashMap<(*const Stmt, Name), (Reg, Option<Type>)>,
     /// For each name with a register now, the index in `code.names` of its open range.
     open: Map<Name, usize>,
     /// The `Read` of a lent element just compiled (`lends_element`), and the count of call
@@ -1029,6 +1033,8 @@ impl<'g, 'm> FnC<'g, 'm> {
                 })
                 .collect(),
             shadows: Vec::new(),
+            jp_exports: std::collections::HashMap::new(),
+            jp_regs: std::collections::HashMap::new(),
             bound: HashSet::new(),
             open: Map::default(),
             lent: None,
@@ -1637,6 +1643,13 @@ impl<'g, 'm> FnC<'g, 'm> {
             }
             let lends = lends_element(&b.stmts[i..]);
             self.stmt(s);
+            let at = std::ptr::from_ref(s);
+            for n in self.jp_exports.get(&at).cloned().unwrap_or_default() {
+                if let Some(&r) = self.regs.get(&n) {
+                    let ty = self.tys.get(&n).cloned();
+                    self.jp_regs.insert((at, n), (r, ty));
+                }
+            }
             // The element moves out only for a std binding: it runs no Yan frame that could see
             // the place before the store back, and a panic there ends the run (#2449).
             if let Some((at, sites)) = self.lent.take()
@@ -2074,6 +2087,35 @@ impl<'g, 'm> FnC<'g, 'm> {
     /// The branches of a `par` in source order. With `rand` in scope, branch `k` runs under the
     /// split handler of R685, so its stream depends on its task path only (RFC 0019 D5).
     fn par(&mut self, blocks: &[Block], concurrent: bool) {
+        let exports = yan_core::bindings::jp_exports(self.g.module, blocks);
+        let mine: Vec<(*const Stmt, Name)> = (exports.iter())
+            .flat_map(|(&s, ns)| ns.iter().map(move |n| (s, n.clone())))
+            .collect();
+        self.jp_exports.extend(exports);
+        self.par_body(blocks, concurrent);
+        // What a branch's join point bodies bind and the `par` exports is read after it in the
+        // register its `let` wrote (9.2, `bindings::jp_exports`), restored where the block
+        // that holds the `par` ends.
+        for (s, n) in mine {
+            let Some((reg, ty)) = self.jp_regs.get(&(s, n.clone())).cloned() else {
+                continue;
+            };
+            let old = self.regs.get(&n).copied();
+            if old == Some(reg) {
+                continue;
+            }
+            let old_ty = self.tys.get(&n).cloned();
+            if let Some(scope) = self.shadows.last_mut() {
+                scope.push((n.clone(), old, old_ty));
+            }
+            self.rebind(&n, Some(reg));
+            if let Some(t) = ty {
+                self.tys.insert(n, t);
+            }
+        }
+    }
+
+    fn par_body(&mut self, blocks: &[Block], concurrent: bool) {
         if concurrent && blocks.len() > 1 {
             return self.par_tasks(blocks);
         }

@@ -30147,6 +30147,103 @@
    ]
   },
   {
+   "path": "yir/fail/e200_join_point_binding_after_jump.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1516"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E200",
+     "line": 11,
+     "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e200_join_point_binding_before_jump.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1516"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E200",
+     "line": 10,
+     "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e200_par_join_point_binding_in_branch.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "9.2"
+   ],
+   "rows": [
+    "R1516",
+    "R1517"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E200",
+     "line": 12,
+     "col": 24
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e200_par_join_point_binding_one_path.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "9.2"
+   ],
+   "rows": [
+    "R1517"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E200",
+     "line": 14,
+     "col": 40
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e200_par_join_point_binding_two_bodies.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "9.2"
+   ],
+   "rows": [
+    "R1517"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E200",
+     "line": 15,
+     "col": 40
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e200_par_jump_binding_read_after.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -30940,6 +31037,27 @@
     "9.2"
    ],
    "rows": [
+    "R1462"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 21,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e402_par_join_point_view_written.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.5",
+    "9.2"
+   ],
+   "rows": [
+    "R1517",
     "R1462"
    ],
    "flags": [],
@@ -32656,6 +32774,22 @@
    "exit": 0
   },
   {
+   "path": "yir/run/join_point_body_rebinds_for_the_body.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1516",
+    "R764"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n",
+   "exit": 0
+  },
+  {
    "path": "yir/run/join_points_and_match.yir",
    "kind": "run",
    "milestone": "M0",
@@ -32898,6 +33032,69 @@
    "flags": [],
    "expect": [],
    "stdout": "",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/par_join_point_binding_exported.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "9.2"
+   ],
+   "rows": [
+    "R1517"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "5\n6\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/par_join_point_binding_own_let_wins.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "9.2"
+   ],
+   "rows": [
+    "R1516",
+    "R1517"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/par_join_point_body_skipped.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "9.2",
+    "5.3"
+   ],
+   "rows": [
+    "R1516",
+    "R1517"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "hel\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/par_join_point_heap_bindings.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "9.2"
+   ],
+   "rows": [
+    "R1517"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "hello-heap-string-long-enough\nhel-other-heap-string-long\n",
    "exit": 0
   },
   {

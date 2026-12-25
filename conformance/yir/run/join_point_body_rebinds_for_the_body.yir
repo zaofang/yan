@@ -1,0 +1,20 @@
+-- spec: 3.5
+-- rows: R1516, R764
+-- note: a join point body that rebinds an outer name rebinds it for the body only, so the outer binding is read after the jump on every engine; the interpreter printed the body's value (#3406)
+-- stdout:
+-- 3
+
+module join_point_body_rebinds_for_the_body
+
+fn main(cap io: Io) -> Unit {
+    let p: i64 = 3
+    let c: bool = lt_i64(let 1, let 2)
+    if c {
+        jp a() { let p: i64 = 5 }
+        jp b() { let p: i64 = 7 }
+        if c { jump a() } else { jump b() }
+    } else { }
+    let s: Str = std.fmt.show[i64](let p)
+    std.io.print(cap io, let s)
+    ret ()
+}
