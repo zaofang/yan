@@ -508,6 +508,11 @@ fn caps(f: &FnDef) -> Vec<Cap> {
         .collect()
 }
 
+/// `once Fn(..)`: a closure called at most once, which may own a `@linear` value (R815, R816).
+fn is_once_fn(t: &Type) -> bool {
+    matches!(t, Type::Fn(ft) if ft.once)
+}
+
 /// Where a value of type `got` cannot stand for `want` by the `once` kind (R815), the E328
 /// message key: plain is below `once`, a function type's parameters are contravariant and its
 /// result covariant, at any depth. `None` where it fits, or where either is not a function type.

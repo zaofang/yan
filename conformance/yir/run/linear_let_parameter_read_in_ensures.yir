@@ -1,0 +1,37 @@
+-- spec: 8.4
+-- rows: R1523
+-- note: a `let` parameter keeps its entry value, so a clause that needs a `@linear` one reads it by name, not by `old_p`, and the handle is closed once (#3377 item 5)
+-- stdout:
+-- 1
+-- 3
+
+module linear_let_parameter_read_in_ensures
+
+@linear
+record Handle { fd: i64 }
+
+fn close(sink h: Handle) -> i64 {
+    let fd: i64 = h.fd
+    ret fd
+}
+
+fn open(let h: Handle) -> bool {
+    let fd: i64 = h.fd
+    let r: bool = ge_i64(let fd, let 0)
+    ret r
+}
+
+fn look(let h: Handle) -> i64 ensures open(let h) {
+    ret 1
+}
+
+pub fn main(cap io: Io) -> Unit {
+    let h: Handle = Handle { fd: 3 }
+    let n: i64 = look(let h)
+    let s: Str = std.fmt.show[i64](let n)
+    std.io.print(cap io, let s)
+    let m: i64 = close(sink h)
+    let t: Str = std.fmt.show[i64](let m)
+    std.io.print(cap io, let t)
+    ret ()
+}
