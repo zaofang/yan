@@ -157,6 +157,8 @@ impl Lower<'_, '_, '_> {
         written.extend(recv.and_then(super::written::root_name).map(|(n, _)| n));
         let mut lent: Vec<(String, Atom)> = Vec::new();
         let mut deferred: Vec<(usize, Place, Ty, Span)> = Vec::new();
+        // The places the `let` arguments so far borrow for the call (RFC 0213 D3).
+        let mut lent_args = Vec::new();
         for k in order {
             let (p, slot) = (&ps[k], slots[k].take());
             let out = &mut done[k];
@@ -343,8 +345,13 @@ impl Lower<'_, '_, '_> {
                     let a = self.pin_name(a, &t, &written, sp);
                     self.expect(&t, &p.ty, sp);
                     self.arg_tys.push((p.ty.clone(), t.clone(), sp));
-                    if conv == Conv::Sink {
+                    if conv == Conv::Let && !t.is_copy() {
+                        lent_args.push((super::consume::place_path(e), sp));
+                    }
+                    if conv == Conv::Sink && !self.lent_to_call(&lent_args, e, &t, sp) {
                         self.implicit_copy(&a, &t, sp);
+                    }
+                    if conv == Conv::Sink {
                         // A parameter the result holds (`from`) does not escape: the result
                         // carries what the argument borrows (`it.map(f)`, R1335).
                         if !held.contains(&p.name) {
