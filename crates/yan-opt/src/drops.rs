@@ -999,6 +999,28 @@ impl Elab<'_> {
             }
             StmtKind::Jump { name, .. } => {
                 self.resume_point(name);
+                // A `par` branch's join point body falls through to the jump's statement too,
+                // where what the branch declared after the join point is still the branch's: the
+                // jump would drop what it still owns under a binding read after the `par`
+                // (#3406). What the jump passes on is no longer the branch's.
+                if let Some(&Jp {
+                    pos: (si, seen),
+                    hoisted: true,
+                    ..
+                }) = self.cx.jps.get(name)
+                {
+                    let late = (self.cx.scopes.get(si)).is_some_and(|sc| {
+                        (sc.iter().skip(seen)).any(|l| {
+                            !skip.contains(&l.name)
+                                && (self.flags.contains_key(&l.name) || self.owned(mid, &l.name))
+                        })
+                    });
+                    if late {
+                        self.unsupported = Some(
+                            "owned locals declared between a falling-through join point and its jump",
+                        );
+                    }
+                }
                 let jp = self.cx.jps.get(name).map(|j| (j.pos, j.key));
                 self.exit_drops(jp.map_or((0, 0), |j| j.0), &skip, at, mid, out);
                 let flagged = self.consume(&s.kind);

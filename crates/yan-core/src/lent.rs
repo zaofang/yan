@@ -314,7 +314,10 @@ impl Walk<'_> {
             | StmtKind::Unsafe(body) => scoped(self, body, env),
             // A `par` that exports binds its branches' names in the enclosing block.
             StmtKind::Par { blocks, .. } if crate::bindings::par_exports(blocks) => {
-                blocks.iter_mut().for_each(|b| self.block(b, env))
+                let exported = crate::bindings::jp_export_types(self.m, blocks);
+                blocks.iter_mut().for_each(|b| self.block(b, env));
+                // A join point body's bindings end with it, save what the `par` exports.
+                env.extend(exported);
             }
             StmtKind::Par { blocks, .. } => blocks.iter_mut().for_each(|b| scoped(self, b, env)),
             StmtKind::Become(c) => self.leaves(c),

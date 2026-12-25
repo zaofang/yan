@@ -25,10 +25,9 @@ impl<'a, 'm> Fn<'a, 'm> {
             });
         }
         let cont = self.local(I64);
-        let first = self.blocks.len();
         let mut jps = Vec::new();
         let mut jp_vars = Vec::new();
-        for (name, params, _) in &decls {
+        for (name, params, ..) in &decls {
             let mut ls = Vec::new();
             let mut shapes = Vec::new();
             let mut vs = Vec::new();
@@ -48,6 +47,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             jps: jps.clone(),
             cont,
             at: None,
+            used: Vec::new(),
         });
         let mut resume = Vec::new();
         // A join point's body sees the names declared before it, and its parameters.
@@ -67,23 +67,18 @@ impl<'a, 'm> Fn<'a, 'm> {
             resume.push(next);
         }
         let after = self.cur;
-        if let Some(Scope::Jps { at, .. }) = self.scopes.last_mut() {
-            *at = None;
-        }
+        let after_names = self.names.clone();
         // Only a statement that jumps resumes through the switch; the others' targets would let the
-        // validator see paths no jump takes.
+        // validator see paths no jump takes. A jump records its statement, wherever its block was
+        // made (a jump at the top of a `par` branch is in the branch's entry block, #3406).
+        let used = match self.scopes.last_mut() {
+            Some(Scope::Jps { at, used, .. }) => {
+                *at = None;
+                used.clone()
+            }
+            _ => Vec::new(),
+        };
         let dead = self.block_new();
-        let used: Vec<i128> = self.blocks[first..]
-            .iter()
-            .flat_map(|b| &b.insts)
-            .filter_map(|i| match i {
-                Inst::Copy {
-                    dst,
-                    src: Operand::Int(at),
-                } if *dst == cont => Some(*at),
-                _ => None,
-            })
-            .collect();
         let resume: Vec<BlockId> = resume
             .iter()
             .enumerate()
@@ -95,23 +90,32 @@ impl<'a, 'm> Fn<'a, 'm> {
                 }
             })
             .collect();
-        let single = decls.len() == 1;
+        // What a join point's body binds stays named after the block: a `par` branch's bodies
+        // (`bindings::branch_jps`) bind for the branch, so its results and the drops `yan-opt`
+        // puts after the `par` read them. Nothing reads another body's names there (`yan-check`
+        // scopes them to the body), and `unshadow` has made each name in scope distinct, so a
+        // name the block's statements bind wins (#3406).
+        let mut kept = Vec::new();
         let jps_in = decls.iter().zip(&jps).zip(jp_vars).zip(seen);
         for ((((_, _, body), (_, start, ..)), vs), names) in jps_in {
             self.cur = *start;
+            let before = names.clone();
             self.names = names;
             self.names.extend(vs);
-            if single {
-                // The one continuation is where the block's code resumes, so names its body binds
-                // stay visible to a `par` branch's results.
-                self.block_in(body)?;
-            } else {
-                self.block(body)?;
-            }
+            self.block_in(body)?;
+            kept.extend(
+                (self.names.iter())
+                    .filter(|(n, _)| !before.contains_key(*n))
+                    .map(|(n, v)| (n.clone(), v.clone())),
+            );
             self.switch(cont, resume.clone());
         }
         self.scopes.pop();
         self.cur = after;
+        self.names = after_names;
+        for (n, v) in kept {
+            self.names.entry(n).or_insert(v);
+        }
         Ok(())
     }
 
@@ -164,7 +168,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         let mut found = None;
         for (k, s) in self.scopes.iter().enumerate().rev() {
             match s {
-                Scope::Jps { jps, cont, at } => {
+                Scope::Jps { jps, cont, at, .. } => {
                     if let Some((_, b, ps, ss)) = jps.iter().find(|(n, ..)| n == name) {
                         found = Some((k, *b, ps.clone(), ss.clone(), *cont, *at));
                         break;
@@ -202,6 +206,9 @@ impl<'a, 'm> Fn<'a, 'm> {
                 dst: cont,
                 src: Operand::Int(at),
             });
+            if let Some(Scope::Jps { used, .. }) = self.scopes.get_mut(k) {
+                used.push(at);
+            }
         }
         self.drop_held(k + 1);
         for _ in 0..open {
