@@ -1,0 +1,35 @@
+-- spec: 4.6
+-- rows: R1531, R816
+-- note: a closure that owns a `@linear` value has a type that does not say so, so it may not leave its function: returned or stored in a record it is E412 (#4298)
+-- expect: E412 at 24:9
+-- expect: E412 at 33:27
+
+module conf.e412_linear_closure_leaves_function
+
+@linear
+record Handle { fd: i64 }
+
+fn close(sink h: Handle) -> i64 {
+    ret 0
+}
+
+record Box { f: once Fn() -> i64 }
+
+fn make() -> once Fn() -> i64 {
+    let h: Handle = Handle { fd: 3 }
+    let g: once Fn() -> i64 = once fn [sink h]() -> i64 {
+        let n: i64 = close(sink h)
+        ret n
+    }
+    ret g
+}
+
+fn store() -> Box {
+    let h: Handle = Handle { fd: 3 }
+    let g: once Fn() -> i64 = once fn [sink h]() -> i64 {
+        let n: i64 = close(sink h)
+        ret n
+    }
+    let b: Box = Box { f: g }
+    ret b
+}

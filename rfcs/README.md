@@ -228,3 +228,4 @@ conformance case in the same PR set.
 | [0214](0214-a-snapshot-is-a-copy.md) | A snapshot is a copy | accepted | R1523 (D1), R1524 (D2) |
 | [0215](0215-captured-capabilities-pass-through-parameters.md) | Captured capabilities pass through closure and type parameters | accepted | R1525 (D1), R1526 (D2) |
 | [0216](0216-an-inout-parameter-is-handed-back-whole.md) | An `inout` parameter is handed back whole | accepted | R1527 (D1), R1528 (D2), R1529 (D3) |
+| [0217](0217-a-hidden-linear-value-stays-in-sight.md) | A hidden `@linear` value stays in sight | accepted | R1530 (D1), R1531 (D2), R1532 (D3) |
