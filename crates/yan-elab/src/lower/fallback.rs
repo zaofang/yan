@@ -64,7 +64,6 @@ impl Lower<'_, '_, '_> {
             });
         }
         let mut rt = Ty::Err;
-        let nondet_before = self.cx.nondet_ops;
         // A lambda bound at a callable type with `fail` fails with that type's failure, so it is
         // not fail-transparent: its `?` passes up into it (4.6, R1339).
         let outer_typed = match &typed {
@@ -155,7 +154,7 @@ impl Lower<'_, '_, '_> {
             ret: rt.core(),
             // A closure that runs a task-dependent operation carries `nondet`, so the callee it is
             // given to must declare it (R1025).
-            uses: (self.cx.nondet_ops > nondet_before)
+            uses: yan_core::nondet::runs(&block)
                 .then(|| y::CapSet::Names(vec!["nondet".to_owned()])),
             fail: fail.as_ref().map(Ty::core),
             body: block,

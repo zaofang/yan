@@ -41,6 +41,9 @@ mod linear_ty;
 mod linear_ty_tests;
 mod loans;
 mod methods;
+mod nondet;
+#[cfg(test)]
+mod nondet_tests;
 mod once_tasks;
 mod one_place;
 pub mod own;
@@ -955,12 +958,11 @@ struct Binding {
     lends: Vec<Name>,
 }
 
-/// The marker a closure carries when its body runs a task-dependent operation (R1025).
+/// The marker a closure carries when its body runs a task-dependent operation (R1025), written
+/// `uses nondet` or not (`yan_core::nondet::runs`).
 fn nondet_marker(c: &Closure) -> Option<(Name, Type)> {
-    let Some(CapSet::Names(ns)) = &c.uses else {
-        return None;
-    };
-    ns.iter().any(|n| n == "nondet").then(|| {
+    let marked = matches!(&c.uses, Some(CapSet::Names(ns)) if ns.iter().any(|n| n == "nondet"));
+    (marked || yan_core::nondet::runs(&c.body)).then(|| {
         (
             "nondet".to_owned(),
             Type::Named(Named {
@@ -2476,7 +2478,10 @@ impl<'g, 'm> Cx<'g, 'm> {
                     self.env.remove(name);
                 }
             }
-            StmtKind::Deadline { at, body, .. } => {
+            StmtKind::Deadline { at, body, shield } => {
+                if *shield {
+                    self.opens_shield(s.span);
+                }
                 self.atom(at, How::Read);
                 self.scoped_block(body);
             }
@@ -3223,6 +3228,7 @@ impl<'g, 'm> Cx<'g, 'm> {
     /// when it is a function or a method of this module (a method's signature typed as
     /// `Methods::signature` gives it, #2757).
     fn call(&mut self, c: &Call) -> (Option<String>, Option<Cow<'m, FnDef>>) {
+        self.task_dependent(c);
         self.pass_to_var_args(c);
         self.linear_args(c);
         for a in &c.args {

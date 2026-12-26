@@ -516,9 +516,6 @@ pub(crate) struct Cx<'s> {
     pub lits: Vec<(Span, String)>,
     /// Calls elaboration inserted, by span (R565, R854).
     pub origins: Vec<(Span, yan_surface::Inserted)>,
-    /// Operations that depend on other tasks seen so far (E709), so a closure can tell whether its
-    /// body used one (R1025).
-    pub nondet_ops: usize,
     /// What the package linker left for the attribute pass.
     pub links: package::Linked,
     /// The fields a reflecting `#for` unrolls over, by the span of its sequence (RFC 0103 D6).
@@ -1270,7 +1267,6 @@ fn elaborate_linked_in(
         marks: Vec::new(),
         lits: Vec::new(),
         origins: Vec::new(),
-        nondet_ops: 0,
         links: std::mem::take(links),
         reflected: Default::default(),
         sequences: Default::default(),

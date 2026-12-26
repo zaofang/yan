@@ -2022,21 +2022,6 @@ fn literal_seconds(e: &j::Expr) -> Option<f64> {
 /// The default cancel grace in seconds (9.4).
 const DEFAULT_CANCEL_GRACE: f64 = 10.0;
 
-/// Operations whose result depends on other tasks, so they need `uses nondet` (6.5, E709).
-const NONDET_OPS: &[&str] = &[
-    "std.sync.arc.strong_count",
-    "std.sync.mutex.try_lock",
-    "std.chan.sender.share",
-    "std.chan.sender.try_send",
-    "std.chan.receiver.try_recv",
-    "std.chan.receiver.share",
-    "std.actor.share",
-    "std.sync.atomic.wait",
-    "std.sync.atomic.notify_one",
-    "std.sync.atomic.notify_all",
-    "std.scope.drain",
-];
-
 /// The size in bytes of a plain value of `t`, when it has a fixed one (5.1).
 fn byte_size(g: &Globals, t: &Ty) -> Option<usize> {
     Some(match t {
