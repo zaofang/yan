@@ -4312,3 +4312,8 @@ sections = "8.6, 14.1, 16.5"
 rows = "R1547"
 topic = "a `match` on a list, `View` or `MutView` is covered by length on R606's interval sets: an unguarded wildcard or binder covers every length, a case whose guard compares `len` of its binder or the scrutinee with an integer literal covers the lengths the guard allows, which is what Yan's slice patterns lower to, so `[]` and `[x, ..]` cover every list; E503 names the shortest length no case covers and W853 a case that can match no list left (RFC 0223 D3, #4329)"
 sections = "8.6, 15.3"
+
+[[entry]]
+rows = "R1550"
+topic = "a part of a value that may hold a closure, a tuple element or a field read by a projection or bound by a pattern of a `let` or a `match` arm, holds the capabilities the closure captures (R1525) and carries its failure (R1536) only when the part's type can hold a closure (a callable type, a lazy iterator, a type parameter, a `dyn` type, or a type holding one as an element, a type argument or a field of a declared record or sum); a part of any other type holds none, nor does a value written into a field or local of such a type (RFC 0225 D1, #4325)"
+sections = "7.2, 4.6"

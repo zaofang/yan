@@ -1451,6 +1451,65 @@
    ]
   },
   {
+   "path": "yag/fail/caps/e306_part_that_can_hold_the_closure.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "7.2"
+   ],
+   "rows": [
+    "R1550"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E306",
+     "line": 40,
+     "col": 27
+    },
+    {
+     "code": "E306",
+     "line": 44,
+     "col": 42
+    },
+    {
+     "code": "E306",
+     "line": 49,
+     "col": 42
+    },
+    {
+     "code": "E306",
+     "line": 55,
+     "col": 25
+    },
+    {
+     "code": "E306",
+     "line": 59,
+     "col": 31
+    },
+    {
+     "code": "E306",
+     "line": 63,
+     "col": 33
+    },
+    {
+     "code": "E306",
+     "line": 67,
+     "col": 27
+    },
+    {
+     "code": "E306",
+     "line": 72,
+     "col": 24
+    },
+    {
+     "code": "E306",
+     "line": 78,
+     "col": 25
+    }
+   ]
+  },
+  {
    "path": "yag/fail/caps/e314_outside_ceiling.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -3643,6 +3702,36 @@
      "code": "E426",
      "line": 28,
      "col": 12
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/failure/e426_part_that_can_hold_the_failing_closure.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.6",
+    "7.2"
+   ],
+   "rows": [
+    "R1550"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E426",
+     "line": 24,
+     "col": 12
+    },
+    {
+     "code": "E426",
+     "line": 30,
+     "col": 16
+    },
+    {
+     "code": "E426",
+     "line": 37,
+     "col": 20
     }
    ]
   },
@@ -17391,6 +17480,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/ownership/part_that_cannot_hold_a_closure_holds_no_capability.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "7.2"
+   ],
+   "rows": [
+    "R1550"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "a\n1\nb\n2\nc\n3\nd\n5\ne\n1\nf\n1\ng\n3\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/ownership/partial_move_branch.yag",
    "kind": "run",
    "milestone": "M1",
@@ -22488,6 +22592,55 @@
      "code": "E306",
      "line": 8,
      "col": 50
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/caps/e306_part_that_can_hold_the_closure.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "7.2"
+   ],
+   "rows": [
+    "R1550"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E306",
+     "line": 29,
+     "col": 26
+    },
+    {
+     "code": "E306",
+     "line": 33,
+     "col": 19
+    },
+    {
+     "code": "E306",
+     "line": 38,
+     "col": 30
+    },
+    {
+     "code": "E306",
+     "line": 42,
+     "col": 30
+    },
+    {
+     "code": "E306",
+     "line": 46,
+     "col": 32
+    },
+    {
+     "code": "E306",
+     "line": 50,
+     "col": 26
+    },
+    {
+     "code": "E306",
+     "line": 55,
+     "col": 21
     }
    ]
   },
@@ -29796,6 +29949,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/ownership/part_that_cannot_hold_a_closure_holds_no_capability.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.2"
+   ],
+   "rows": [
+    "R1550"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "a\nb\nc\nd\n7\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/qualified_variant.yn",
    "kind": "run",
    "milestone": "M3",
@@ -31979,6 +32147,60 @@
     {
      "code": "E306",
      "line": 29,
+     "col": 38
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e306_part_that_can_hold_the_closure.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "7.2"
+   ],
+   "rows": [
+    "R1550"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E306",
+     "line": 59,
+     "col": 40
+    },
+    {
+     "code": "E306",
+     "line": 72,
+     "col": 38
+    },
+    {
+     "code": "E306",
+     "line": 85,
+     "col": 40
+    },
+    {
+     "code": "E306",
+     "line": 98,
+     "col": 40
+    },
+    {
+     "code": "E306",
+     "line": 111,
+     "col": 40
+    },
+    {
+     "code": "E306",
+     "line": 124,
+     "col": 40
+    },
+    {
+     "code": "E306",
+     "line": 147,
+     "col": 38
+    },
+    {
+     "code": "E306",
+     "line": 157,
      "col": 38
     }
    ]
@@ -35296,6 +35518,21 @@
    "flags": [],
    "expect": [],
    "stdout": "hello-heap-string-long-enough\nhel-other-heap-string-long\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/part_that_cannot_hold_a_closure_holds_no_capability.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "7.2"
+   ],
+   "rows": [
+    "R1550"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "a\nb\nc\nd\ne\n10\n",
    "exit": 0
   },
   {

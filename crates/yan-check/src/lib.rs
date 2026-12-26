@@ -1833,6 +1833,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             blocks.into_iter().map(|b| (None, b)),
             None,
             None,
+            (&carried::Held::default(), &[]),
             fallthrough,
         );
     }
@@ -1843,6 +1844,7 @@ impl<'g, 'm> Cx<'g, 'm> {
         arms: impl IntoIterator<Item = (Option<(&'b Pat, Span)>, &'b Block)>,
         scrutinee: Option<&Type>,
         view: Option<&own::View>,
+        scrutinee_holds: (&carried::Held, &[(Name, Span)]),
         fallthrough: bool,
     ) {
         let from = self.flow.cur;
@@ -1850,7 +1852,8 @@ impl<'g, 'm> Cx<'g, 'm> {
         for (pat, b) in arms {
             self.flow.cur = self.flow.branch(from);
             let outer = self.enter_scope();
-            let scope = pat.map(|(p, span)| self.enter_arm(p, scrutinee, view, span));
+            let scope =
+                pat.map(|(p, span)| self.enter_arm(p, scrutinee, view, scrutinee_holds, span));
             self.block(b);
             if let Some(scope) = scope {
                 self.leave_arm(scope);
@@ -1869,6 +1872,7 @@ impl<'g, 'm> Cx<'g, 'm> {
         p: &Pat,
         scrutinee: Option<&Type>,
         view: Option<&own::View>,
+        (held, from): (&carried::Held, &[(Name, Span)]),
         span: Span,
     ) -> ArmScope {
         let mut names = Vec::new();
@@ -1890,6 +1894,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             self.views.insert(n, v);
         }
         self.bind_pat_typed(p, scrutinee, span);
+        self.pattern_holds(p, scrutinee, held, from);
         self.arm_consumes(p, scrutinee, view);
         scope
     }
@@ -1900,8 +1905,13 @@ impl<'g, 'm> Cx<'g, 'm> {
             self.views.remove(n);
         }
         for (n, env, uses) in scope.outer {
-            if self.env.contains_key(&n) {
-                self.uses.remove(&n);
+            if let Some(b) = self.env.get(&n).cloned() {
+                // The binder keeps its own uses for the end-of-body checks, as a block's
+                // bindings do: one that holds a part of the scrutinee may let it out (R1550).
+                let own = (self.uses.remove(&n).unwrap_or_default().into_iter())
+                    .skip(b.uses_from)
+                    .collect();
+                self.retired.push((n.clone(), b, own));
                 if let Some(u) = &uses {
                     self.uses
                         .entry(n.clone())
@@ -2077,7 +2087,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 {
                     self.main_thread.insert(n.clone());
                 }
-                let (bad_captures, cap_captures) = self.holds(rhs);
+                let (bad_captures, cap_captures) = self.holds(rhs, Some(ty));
                 let body_caps = match rhs {
                     Rhs::Closure(c) => self.body_caps(c),
                     _ => Vec::new(),
@@ -2148,6 +2158,8 @@ impl<'g, 'm> Cx<'g, 'm> {
                         self.err("E412", *pat_span, msg);
                     }
                     self.bind_pat(pat, *pat_span);
+                    let from = self.written_from(rhs);
+                    self.pattern_holds(pat, Some(ty), &(bad_captures, cap_captures), &from);
                 }
             }
             StmtKind::Assign {
@@ -2160,9 +2172,11 @@ impl<'g, 'm> Cx<'g, 'm> {
                     let m = yan_diag::message("E200.find_2", &[("n", &n)]);
                     self.err("E200", place.root_span, m);
                 }
+                let ty = (self.env.get(&place.root).and_then(|b| b.ty.clone()))
+                    .and_then(|t| yan_core::lent::place_ty(self.g.ast, &t, &place.projs));
                 // A closure copied or written into another binding (an `if` or `match` result,
                 // a field or element) escapes through it, so what it captures travels with it.
-                let held = self.holds(rhs);
+                let held = self.holds(rhs, ty.as_ref());
                 self.hold(&place.root, held);
                 if place.projs.is_empty() {
                     self.relend(&place.root, rhs, *rhs_span);
@@ -2173,8 +2187,6 @@ impl<'g, 'm> Cx<'g, 'm> {
                 if let Rhs::Atom(Atom::Name(n, sp)) = rhs {
                     self.failing_assign(&place.root, !place.projs.is_empty(), n, *sp);
                 }
-                let ty = (self.env.get(&place.root).and_then(|b| b.ty.clone()))
-                    .and_then(|t| yan_core::lent::place_ty(self.g.ast, &t, &place.projs));
                 self.failing_assign_rhs(place, ty.as_ref(), rhs, *rhs_span);
                 let got = self.rhs(rhs, ty.as_ref(), *rhs_span);
                 // An element of a `MutView` is written through the view, not the binding (4.5).
@@ -2249,10 +2261,14 @@ impl<'g, 'm> Cx<'g, 'm> {
                     }
                     _ => None,
                 };
+                // Each arm's binders are parts of the scrutinee (R1550).
+                let held = self.holds(&Rhs::Atom(scrutinee.clone()), None);
+                let from = self.written_from(&Rhs::Atom(scrutinee.clone()));
                 self.arms(
                     arms.iter().map(|(p, b)| (Some((p, s.span)), b)),
                     t.as_ref(),
                     view.as_ref(),
+                    (&held, &from),
                     false,
                 );
             }
@@ -2300,7 +2316,8 @@ impl<'g, 'm> Cx<'g, 'm> {
             StmtKind::Jump { name, args } => {
                 let params = self.jps.get(name).cloned().unwrap_or_default();
                 for (a, p) in args.iter().zip(&params) {
-                    let (carried, _) = self.holds(&Rhs::Atom(a.clone()));
+                    let ty = self.env.get(p).and_then(|b| b.ty.clone());
+                    let (carried, _) = self.holds(&Rhs::Atom(a.clone()), ty.as_ref());
                     if let Some(b) = self.env.get_mut(p) {
                         b.bad_captures.extend(carried);
                     }

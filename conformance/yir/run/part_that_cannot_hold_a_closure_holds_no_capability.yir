@@ -1,0 +1,112 @@
+-- spec: 7.2
+-- rows: R1550
+-- note: an i64 part, field, let-pattern binder or match binder of a value that holds a capability-capturing closure holds none of its capabilities, so returning it is not E306 (#4325)
+-- stdout:
+-- a
+-- b
+-- c
+-- d
+-- e
+-- 10
+
+module conf.part_int
+
+record Box { f: Fn(let Str) -> Unit, n: i64 }
+
+fn pair(cap io: Io, let f: Fn(let Str) -> Unit) -> Tuple(Fn(let Str) -> Unit, i64) {
+    let _cp1: Fn(let Str) -> Unit = copy f
+    let _t1: Tuple(Fn(let Str) -> Unit, i64) = (_cp1, 1)
+    ret _t1
+}
+
+fn pair_t[T: Type](cap io: Io, let x: T) -> Tuple(T, i64) {
+    let _cp1: T = copy x
+    let _t1: Tuple(T, i64) = (_cp1, 2)
+    ret _t1
+}
+
+fn boxed(cap io: Io, let f: Fn(let Str) -> Unit) -> Box {
+    let _cp1: Fn(let Str) -> Unit = copy f
+    let _t1: Box = Box { f: _cp1, n: 3 }
+    ret _t1
+}
+
+fn int_part(cap io: Io) -> i64 {
+    let _t2: Fn(let Str) -> Unit = fn [let io](let s: Str) -> Unit {
+        let _t1: Unit = std.io.print(cap io, let s)
+        ret _t1
+    }
+    let _t3: Tuple(Fn(let Str) -> Unit, i64) = pair(cap io, let _t2)
+    let _t4: Fn(let Str) -> Unit = _t3._0
+    let _t5: i64 = _t3._1
+    let h: Fn(let Str) -> Unit = move _t4
+    let n: i64 = _t5
+    h(let "a")
+    ret n
+}
+
+fn tparam_part(cap io: Io) -> i64 {
+    let g: Fn(let Str) -> Unit = fn [let io](let s: Str) -> Unit {
+        let _t1: Unit = std.io.print(cap io, let s)
+        ret _t1
+    }
+    let _t2: Tuple(Fn(let Str) -> Unit, i64) = pair_t[Fn(let Str) -> Unit](cap io, let g)
+    let _t3: Fn(let Str) -> Unit = _t2._0
+    let _t4: i64 = _t2._1
+    let h: Fn(let Str) -> Unit = move _t3
+    let n: i64 = _t4
+    h(let "b")
+    ret n
+}
+
+fn field_part(cap io: Io) -> i64 {
+    let _t2: Fn(let Str) -> Unit = fn [let io](let s: Str) -> Unit {
+        let _t1: Unit = std.io.print(cap io, let s)
+        ret _t1
+    }
+    let b: Box = boxed(cap io, let _t2)
+    let f: Fn(let Str) -> Unit = b.f
+    f(let "c")
+    let _t3: i64 = b.n
+    ret _t3
+}
+
+fn tuple_pattern_int(cap io: Io) -> i64 {
+    let k: Fn(let Str) -> Unit = fn [let io](let s: Str) -> Unit {
+        let u: Unit = std.io.print(cap io, let s)
+        ret u
+    }
+    let t: Tuple(Fn(let Str) -> Unit, i64) = pair(cap io, let k)
+    let (a, b): Tuple(Fn(let Str) -> Unit, i64) = move t
+    a(let "d")
+    ret b
+}
+
+fn match_int(cap io: Io) -> i64 {
+    let k: Fn(let Str) -> Unit = fn [let io](let s: Str) -> Unit {
+        let u: Unit = std.io.print(cap io, let s)
+        ret u
+    }
+    let b: Box = boxed(cap io, let k)
+    match b {
+        Box { f: g, n: n } => {
+            g(let "e")
+            ret n
+        }
+    }
+}
+
+pub fn main(cap io: Io) -> Unit {
+    let _t1: i64 = int_part(cap io)
+    let _t2: i64 = tparam_part(cap io)
+    let _t3: i64 = add_checked_i64(let _t1, let _t2)
+    let _t4: i64 = field_part(cap io)
+    let _t5: i64 = add_checked_i64(let _t3, let _t4)
+    let _t6: i64 = tuple_pattern_int(cap io)
+    let _t7: i64 = add_checked_i64(let _t5, let _t6)
+    let _t8: i64 = match_int(cap io)
+    let _t9: i64 = add_checked_i64(let _t7, let _t8)
+    let _t10: Str = std.fmt.show[i64](let _t9)
+    std.io.print(cap io, let _t10)
+    ret ()
+}

@@ -1,0 +1,60 @@
+-- spec: 7.2
+-- rows: R1550
+-- note: a part whose type can hold a closure (a callable, a type parameter's instance, a record, an Option, a list, a nested tuple, a match binder) keeps the capabilities the closure captures, so returning it is E306 (#4325)
+-- expect: E306 at 29:26
+-- expect: E306 at 33:19
+-- expect: E306 at 38:30
+-- expect: E306 at 42:30
+-- expect: E306 at 46:32
+-- expect: E306 at 50:26
+-- expect: E306 at 55:21
+
+type P = (str) -> ()
+
+type Box = { f: P, n: int }
+
+pair(f: P) -> (P, int) uses io = (f, 1)
+
+pair_t[T](x: T) -> (T, int) uses io = (x, 2)
+
+pair_box(f: P) -> (Box, int) uses io = (Box(f: f, n: 2), 1)
+
+pair_opt(f: P) -> (Option[P], int) uses io = (Some(f), 1)
+
+pair_list(f: P) -> (List[P], int) uses io = ([f], 1)
+
+nest(f: P) -> ((P, int), int) uses io = ((f, 2), 1)
+
+fn_part() -> P uses io =
+  let (h, _) = pair(s -> io.print(s))
+  h
+
+tparam_part() -> P uses io =
+  let g: P = s -> io.print(s)
+  let (h, _) = pair_t(g)
+  h
+
+record_part() -> Box uses io =
+  let (b, _) = pair_box(s -> io.print(s))
+  b
+
+opt_part() -> Option[P] uses io =
+  let (o, _) = pair_opt(s -> io.print(s))
+  o
+
+list_part() -> List[P] uses io =
+  let (xs, _) = pair_list(s -> io.print(s))
+  xs
+
+nested_part() -> P uses io =
+  let (t, _) = nest(s -> io.print(s))
+  let (g, _) = t
+  g
+
+match_binder() -> P uses io =
+  let t = pair(s -> io.print(s))
+  match t
+    (g, _) -> g
+
+pub main() uses io =
+  io.print("m")
