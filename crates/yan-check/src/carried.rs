@@ -12,7 +12,10 @@
 //! written as a `var` one is: the list under it holds what the call passes to it, and a write
 //! through a unique view, by a callee or in place, writes the places the view lends (RFC 0221).
 //! A part of such a value, read by a projection or bound by a pattern, holds what the whole holds
-//! only when its type can hold a closure (R1550, RFC 0225).
+//! only when its type can hold a closure (R1550, RFC 0225), and a tuple or record holds what its
+//! parts hold (R1462). The captures that keep a closure from an auto trait go with it too: a value
+//! that may hold it is checked as the closure is, at a `par` argument, a send and a `par` branch
+//! (6.4, R436, R1292; `closure_auto`).
 //!
 //! What a binding holds can grow after a value was written from it: a join point's body is
 //! checked before the jumps that give its parameters their values, and a loop jumps back to a
@@ -37,7 +40,24 @@ use yan_diag::Span;
 pub(super) struct Held {
     pub(super) bad: Vec<(&'static str, Span)>,
     pub(super) caps: Vec<(Name, Type)>,
+    /// The captures that keep the closures it may be from an auto trait, through inner closures
+    /// too: a closure has the auto traits of what it captures (6.4, R1041).
+    pub(super) auto: Vec<(Auto, Name)>,
     pub(super) from: Vec<(Name, Via)>,
+}
+
+impl Held {
+    fn is_empty(&self) -> bool {
+        self.bad.is_empty() && self.caps.is_empty() && self.auto.is_empty()
+    }
+}
+
+/// An auto trait a closure lacks by one of its captures (6.4).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Auto {
+    Send,
+    Sync,
+    Freeze,
 }
 
 /// What of a source's holdings a value written from it takes.
@@ -50,20 +70,27 @@ pub(super) enum Via {
     /// when it escapes (7.2). Their captured capabilities, E306 at the capture included
     /// (R467, R1525), and not their borrows, which `loans` follows as sources (E414, R1525).
     Inner,
+    /// A tuple or record built from it (R1462): the capabilities its closures capture. A
+    /// capture that keeps them from escaping is reported at the part, which the build stores.
+    Part,
 }
 
 impl Via {
-    fn take(self, bad: &[(&'static str, Span)], caps: &[(Name, Type)]) -> Held {
+    /// What a value written from a source that holds `h` takes of it; every way takes the
+    /// auto traits its closures lack, since it may be them (R1292).
+    fn take(self, h: &Held) -> Held {
         let bad = match self {
-            Via::Whole => bad.to_vec(),
-            Via::Inner => (bad.iter())
+            Via::Whole => h.bad.clone(),
+            Via::Inner => (h.bad.iter())
                 .filter(|(c, _)| *c == "E306")
                 .copied()
                 .collect(),
+            Via::Part => Vec::new(),
         };
         Held {
             bad,
-            caps: caps.to_vec(),
+            caps: h.caps.clone(),
+            auto: h.auto.clone(),
             from: Vec::new(),
         }
     }
@@ -144,9 +171,25 @@ impl Cx<'_, '_> {
             Rhs::Closure(c) => return self.closure_holds(c),
             Rhs::Atom(Atom::Name(n, _)) => n,
             Rhs::Copy(p) | Rhs::Move(p) | Rhs::Proj(p) => &p.root,
+            Rhs::Ctor(c) => return self.parts_hold(c),
             _ => return self.rhs_holds(rhs),
         };
         self.taken(name, Via::Whole)
+    }
+
+    /// What a tuple or record holds: what its parts hold, as it has their origins (R1462).
+    fn parts_hold(&self, c: &Ctor) -> Held {
+        let parts: Vec<&Atom> = match c {
+            Ctor::Tuple(xs) => xs.iter().collect(),
+            Ctor::Named { fields, .. } => fields.iter().map(|(_, a)| a).collect(),
+        };
+        let mut held = Held::default();
+        for a in parts {
+            if let Atom::Name(n, _) = a {
+                Self::join(&mut held, self.taken(n, Via::Part));
+            }
+        }
+        held
     }
 
     /// What a value written from the binding `n` takes of it, as `via` says, with `n` as its
@@ -155,15 +198,26 @@ impl Cx<'_, '_> {
         let Some(b) = self.env.get(n) else {
             return Held::default();
         };
-        let mut held = via.take(&b.bad_captures, &b.cap_captures);
+        let mut held = via.take(&Self::held_by(b));
         held.from.push((n.clone(), via));
         held
+    }
+
+    /// What the binding `b` holds, without its sources.
+    fn held_by(b: &Binding) -> Held {
+        Held {
+            bad: b.bad_captures.clone(),
+            caps: b.cap_captures.clone(),
+            auto: b.auto_captures.clone(),
+            from: Vec::new(),
+        }
     }
 
     /// Add what `x` holds to `held`.
     fn join(held: &mut Held, x: Held) {
         extend(&mut held.bad, x.bad);
         extend(&mut held.caps, x.caps);
+        extend(&mut held.auto, x.auto);
         extend(&mut held.from, x.from);
     }
 
@@ -178,8 +232,7 @@ impl Cx<'_, '_> {
         whole: &Held,
         from: &[(Name, Span)],
     ) {
-        if whole.bad.is_empty() && whole.caps.is_empty() && whole.from.is_empty() && from.is_empty()
-        {
+        if whole.is_empty() && whole.from.is_empty() && from.is_empty() {
             return;
         }
         let mut typed = HashMap::new();
@@ -229,7 +282,9 @@ impl Cx<'_, '_> {
     /// What the closure `c` holds: the captures that keep it from escaping, and the
     /// capabilities it captures, and its `nondet` marker (R1025), directly or through a value
     /// it captures that may hold a closure: a capability that closure captures escapes with
-    /// `c`, E306 at that capture (7.2, R467, R1525).
+    /// `c`, E306 at that capture (7.2, R467, R1525); and the captures that keep it from an auto
+    /// trait, through a closure it captures too, a capability its body passes on held like a
+    /// capture (6.4, RFC 0135 D4).
     fn closure_holds(&self, c: &Closure) -> Held {
         let mut held = Held {
             bad: self.bad_captures(c),
@@ -243,6 +298,10 @@ impl Cx<'_, '_> {
                 Some(_) => Self::join(&mut held, self.taken(n, Via::Inner)),
                 None => {}
             }
+            extend(&mut held.auto, self.own_auto(n));
+        }
+        for (n, _) in self.body_caps(c) {
+            extend(&mut held.auto, self.own_auto(&n));
         }
         extend(&mut held.caps, nondet_marker(c));
         held
@@ -362,30 +421,27 @@ impl Cx<'_, '_> {
                 });
             }
         }
-        let mut work = vec![(n.clone(), id, held.bad, held.caps)];
-        while let Some((n, id, bad, caps)) = work.pop() {
-            let Held { bad, caps, .. } = self.add_held(&n, id, bad, caps);
-            if bad.is_empty() && caps.is_empty() {
+        let mut work = vec![(n.clone(), id, held)];
+        while let Some((n, id, held)) = work.pop() {
+            let new = self.add_held(&n, id, &held);
+            if new.is_empty() {
                 continue;
             }
-            self.recheck_caps(id, &caps);
+            self.recheck_caps(id, &new.caps);
+            self.recheck_auto(id, &new.auto);
             for e in self.hold_edges.iter().filter(|e| e.from == id) {
-                let h = e.via.take(&bad, &caps);
-                work.push((e.to.0.clone(), e.to.1, h.bad, h.caps));
+                work.push((e.to.0.clone(), e.to.1, e.via.take(&new)));
             }
         }
     }
 
-    /// Add `bad` and `caps` to every record of the binding `n` with id `id`: in scope, hidden
+    /// Add what `held` holds to every record of the binding `n` with id `id`: in scope, hidden
     /// after its join point's body, held for a `par`'s exports or out of scope. Returns what
     /// was new.
-    fn add_held(
-        &mut self,
-        n: &Name,
-        id: yan_flow::Binding,
-        bad: Vec<(&'static str, Span)>,
-        caps: Vec<(Name, Type)>,
-    ) -> Held {
+    fn add_held(&mut self, n: &Name, id: yan_flow::Binding, held: &Held) -> Held {
+        let Held {
+            bad, caps, auto, ..
+        } = held;
         let mut new = Held::default();
         let is = |b: &Binding| b.id == id;
         let in_env = self.env.get_mut(n).filter(|b| is(b)).into_iter();
@@ -399,20 +455,28 @@ impl Cx<'_, '_> {
             extend(&mut new.bad, fresh.copied());
             let fresh = caps.iter().filter(|x| !b.cap_captures.contains(x));
             extend(&mut new.caps, fresh.cloned());
+            let fresh = auto.iter().filter(|x| !b.auto_captures.contains(x));
+            extend(&mut new.auto, fresh.cloned());
             extend(&mut b.bad_captures, bad.iter().copied());
             extend(&mut b.cap_captures, caps.iter().cloned());
+            extend(&mut b.auto_captures, auto.iter().cloned());
         }
         new
     }
 
     /// A closure's body is checked in the scope of its own bindings: its writes end with it.
-    pub(super) fn held_enter_body(&self) -> (usize, usize) {
-        (self.hold_edges.len(), self.cap_checks.len())
+    pub(super) fn held_enter_body(&self) -> (usize, usize, usize) {
+        (
+            self.hold_edges.len(),
+            self.cap_checks.len(),
+            self.auto_checks.len(),
+        )
     }
 
-    pub(super) fn held_leave_body(&mut self, (edges, checks): (usize, usize)) {
+    pub(super) fn held_leave_body(&mut self, (edges, checks, autos): (usize, usize, usize)) {
         self.hold_edges.truncate(edges);
         self.cap_checks.truncate(checks);
+        self.auto_checks.truncate(autos);
     }
 
     /// E301: a closure argument that captures a capability the callee does not declare. The
