@@ -38,6 +38,19 @@ pub fn transparent(ty: &Type, c: &Closure, around: Option<&Type>) -> Option<Type
     }
 }
 
+/// The failure a `?` or `fail` in the body of the closure `c` passes up into, when `c` is bound
+/// at `ty` (`None`: not known) in a body that fails with `around` (R1544, RFC 0222 D2): its own
+/// `fail` type, else that of the function type it is bound at (R1506), else `around`, since a
+/// fail-transparent closure fails with the failure of the body that makes it (R1339). `None`:
+/// the body cannot fail, and a raise in it has nowhere to go (E310, R1543).
+pub fn body_fail(ty: Option<&Type>, c: &Closure, around: Option<&Type>) -> Option<Type> {
+    let bound = match ty {
+        Some(Type::Fn(ft)) => ft.fail.as_deref(),
+        _ => None,
+    };
+    c.fail.as_ref().or(bound).or(around).cloned()
+}
+
 /// The local whose closure `rhs` holds unchanged: `Some { value: f }`, the form a std
 /// function's optional closure parameter (`key=`) receives. The value fails as `f` does, so a
 /// call that takes it takes a failing closure (R1173).

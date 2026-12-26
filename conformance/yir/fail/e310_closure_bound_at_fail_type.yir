@@ -1,0 +1,35 @@
+-- spec: 4.6, 8.1
+-- rows: R1544, R1506
+-- note: a closure that writes no `fail` and is bound at `Fn(let i64) -> i64 fail Other` raises into `Other`, not into the `Bad` of the function that makes it (R1506), so `?` on a call failing `Bad`, with no `From`, is E310 where it is written (#4324)
+-- expect: E310 at 23:22
+
+module conf.e310_closure_bound_at_fail_type
+
+record Bad { code: i64 }
+record Other { code: i64 }
+
+fn check(let v: i64) -> i64 fail Bad {
+    let neg: bool = lt_i64(let v, let 0)
+    if neg {
+        let b: Bad = Bad { code: v }
+        fail b
+    }
+    ret v
+}
+
+fn later(let w: i64) -> i64 fail Bad {
+    let x: i64 = check(let w)?
+    let g: Fn(let i64) -> i64 fail Other = fn [](let v: i64) -> i64 {
+        let t: i64 = check(let v)?
+        ret t
+    }
+    let r: Result[i64, Other] = try g(let x)
+    jp k(let y: i64) { ret y }
+    match r {
+        Ok { value: y } => { jump k(y) }
+        Err { error: e } => {
+            let c: i64 = e.code
+            jump k(c)
+        }
+    }
+}
