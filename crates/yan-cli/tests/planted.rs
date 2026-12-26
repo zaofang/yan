@@ -300,6 +300,6 @@ fn cluster_partition_retry_without_backoff() {
         source: include_str!("planted/cluster_partition.yag"),
         test: "test_write_lands",
         check: Check::Sim,
-        failure: "assert failed at tests/cluster_partition.yag:26: `write(a, 7)` |",
+        failure: "assert failed at tests/cluster_partition.yag:30: `write(a, 7)` |",
     });
 }
