@@ -1057,13 +1057,17 @@ impl<'a, 'm> Fn<'a, 'm> {
             }
             let v = self.name(n)?.clone();
             let slots = Self::ops(&v);
-            vals.extend(if *conv == y::Conv::Let {
+            if Self::env_owns(c, *conv) {
                 captured_owners.push(v.shape.clone());
+            } else {
+                // A word the environment does not own is a `Unit`, so offsets stay those of
+                // the captures.
+                captured_owners.extend(std::iter::repeat_n(Shape::Scalar(Ty::Unit), slots.len()));
+            }
+            vals.extend(if *conv == y::Conv::Let {
                 self.clone_value(slots, &v.shape)?
             } else {
-                // An explicit sink capture transfers its slots, as before. The drop and copy
-                // thunks own only the copies made here; preserve offsets past transferred slots.
-                captured_owners.extend(std::iter::repeat_n(Shape::Scalar(Ty::Unit), slots.len()));
+                // A `sink` capture moves the value in: its slots are the closure's now.
                 slots
             });
             caps.push((n.clone(), v.shape, v.handler));
