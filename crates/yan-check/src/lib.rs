@@ -1059,6 +1059,10 @@ struct Cx<'g, 'm> {
     /// Source and target of each write of a local into another, so a failure a source takes on
     /// later reaches the target (4.6).
     fail_edges: Vec<(Name, Name)>,
+    /// Writes of one binding into another, so what a source holds later reaches the target
+    /// (`carried`, R1525); and the calls checked against what a binding holds (R1526).
+    hold_edges: Vec<carried::HoldEdge>,
+    cap_checks: Vec<carried::CapCheck>,
     /// The parameters the `ensures` name, read at each normal return (R1519).
     post_reads: Vec<(yan_flow::Binding, Span)>,
     /// The parameter read as owning a `@linear` value while a caller asks whether this body
@@ -1165,6 +1169,8 @@ impl<'g, 'm> Cx<'g, 'm> {
             passing: Vec::new(),
             pending_escapes: Vec::new(),
             fail_edges: Vec::new(),
+            hold_edges: Vec::new(),
+            cap_checks: Vec::new(),
             post_reads: Vec::new(),
             assumed: None,
             assumed_t: None,
@@ -2087,7 +2093,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 {
                     self.main_thread.insert(n.clone());
                 }
-                let (bad_captures, cap_captures) = self.holds(rhs, Some(ty));
+                let held = self.holds(rhs, Some(ty));
                 let body_caps = match rhs {
                     Rhs::Closure(c) => self.body_caps(c),
                     _ => Vec::new(),
@@ -2138,8 +2144,6 @@ impl<'g, 'm> Cx<'g, 'm> {
                     let b = self.env.get_mut(n).expect("just bound");
                     b.try_at = matches!(rhs, Rhs::Try(_)).then_some(*rhs_span);
                     b.fails = fails;
-                    b.bad_captures = bad_captures;
-                    b.cap_captures = cap_captures;
                     b.body_caps = body_caps;
                     b.body_calls = body_calls;
                     b.lazy = lazy;
@@ -2149,6 +2153,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                         _ => alias_once,
                     };
                     (b.unsend_closure, b.unsync_closure, b.unfrozen_captures) = closure_traits;
+                    self.gain(n, held);
                     let fail_edges = fail_sources.into_iter().map(|f| (f, n.clone()));
                     self.fail_edges.extend(fail_edges);
                     self.failing_write_held(n, false, Some(ty), rhs);
@@ -2159,7 +2164,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     }
                     self.bind_pat(pat, *pat_span);
                     let from = self.written_from(rhs);
-                    self.pattern_holds(pat, Some(ty), &(bad_captures, cap_captures), &from);
+                    self.pattern_holds(pat, Some(ty), &held, &from);
                 }
             }
             StmtKind::Assign {
@@ -2316,11 +2321,11 @@ impl<'g, 'm> Cx<'g, 'm> {
             StmtKind::Jump { name, args } => {
                 let params = self.jps.get(name).cloned().unwrap_or_default();
                 for (a, p) in args.iter().zip(&params) {
+                    // The body read the parameter already: what it gains reaches what the body
+                    // wrote from it (R764, R1525).
                     let ty = self.env.get(p).and_then(|b| b.ty.clone());
-                    let (carried, _) = self.holds(&Rhs::Atom(a.clone()), ty.as_ref());
-                    if let Some(b) = self.env.get_mut(p) {
-                        b.bad_captures.extend(carried);
-                    }
+                    let held = self.holds(&Rhs::Atom(a.clone()), ty.as_ref());
+                    self.gain(p, held);
                     self.relend(p, &Rhs::Atom(a.clone()), a.span());
                     if let Atom::Name(n, sp) = a {
                         self.failing_assign(p, false, n, *sp);
@@ -3150,6 +3155,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 let hidden = self.bind_hidden_captures(c);
                 captured.extend(hidden.iter().map(|(id, n)| (*id, n)));
                 let failing = self.failing_enter_body();
+                let holding = self.held_enter_body();
                 for p in &c.params {
                     self.bind_param(p, at);
                 }
@@ -3161,6 +3167,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.body_end(entry, &c.body, at, false);
                 self.closure_once = self.once_pending[held..].iter().map(|p| p.span).collect();
                 self.failing_leave_body(failing);
+                self.held_leave_body(holding);
                 self.flow.leave_body(body);
                 self.handed = handed;
                 (self.env, self.is_gen, self.ret) = saved;
@@ -3182,36 +3189,6 @@ impl<'g, 'm> Cx<'g, 'm> {
                     self.diags.push(with_once_fix(d, self.src, at));
                 }
                 None
-            }
-        }
-    }
-
-    /// E301: a closure argument that captures a capability the callee does not declare. The
-    /// callee is checked per closure it is given (4.6), so a `uses none` function cannot run
-    /// the effects of its argument (R1025).
-    fn closure_caps(&mut self, c: &Call, path: &str, f: &FnDef) {
-        for a in &c.args {
-            let Arg::Value(_, Atom::Name(n, sp), _) = a else {
-                continue;
-            };
-            let Some(caps) = self.env.get(n).map(|b| b.cap_captures.clone()) else {
-                continue;
-            };
-            for (cap, ty) in caps {
-                let declared = f
-                    .params
-                    .iter()
-                    .any(|p| matches!(p, Param::Cap { ty: t, .. } if Type::Named(t.clone()) == ty));
-                if !declared {
-                    self.err(
-                        "E301",
-                        *sp,
-                        yan_diag::message(
-                            "E301.closure_captures_capability",
-                            &[("cap", &cap.to_string()), ("path", path)],
-                        ),
-                    );
-                }
             }
         }
     }
