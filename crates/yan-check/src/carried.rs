@@ -12,17 +12,80 @@
 //! through a unique view, by a callee or in place, writes the places the view lends (RFC 0221).
 //! A part of such a value, read by a projection or bound by a pattern, holds what the whole holds
 //! only when its type can hold a closure (R1550, RFC 0225).
+//!
+//! What a binding holds can grow after a value was written from it: a join point's body is
+//! checked before the jumps that give its parameters their values, and a loop jumps back to a
+//! join point from its own body (R764). So each write keeps an edge from the bindings it takes
+//! from to the one written, and what a source gains later its targets gain too, as a failure
+//! does (`fail_edges`); a call checked before such a gain is checked again for the capabilities
+//! gained (E301, R1526). A binding's holdings stay the one record of what it holds.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
 
 use super::{Binding, Cx, Globals, Kind, inst, loans, nondet_marker, pat_names, views};
-use yan_core::ast::{Arg, Atom, Call, Closure, Conv, Ctor, Name, Named, Param, Pat, Rhs, Type};
+use yan_core::ast::{
+    Arg, Atom, Call, Closure, Conv, Ctor, FnDef, Name, Named, Param, Pat, Rhs, Type,
+};
 use yan_diag::Span;
 
 /// What a value holds of the closures it may be: the captures that make it non-escaping, and
-/// the capabilities it captures.
-pub(super) type Held = (Vec<(&'static str, Span)>, Vec<(Name, Type)>);
+/// the capabilities it captures; and the bindings it takes them from, whose later gains it
+/// gains too.
+#[derive(Clone, Default)]
+pub(super) struct Held {
+    pub(super) bad: Vec<(&'static str, Span)>,
+    pub(super) caps: Vec<(Name, Type)>,
+    pub(super) from: Vec<(Name, Via)>,
+}
+
+/// What of a source's holdings a value written from it takes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Via {
+    /// A copy, a move or a part of it: all of it.
+    Whole,
+    /// A call's result or `var` argument it passes on to (R1435): its captured capabilities,
+    /// E306 included, and not its borrows, which `loans` follows as sources (R1525).
+    Call,
+    /// A closure that captures it: the capabilities it captures (R1025).
+    Capture,
+}
+
+impl Via {
+    fn take(self, bad: &[(&'static str, Span)], caps: &[(Name, Type)]) -> Held {
+        let bad = match self {
+            Via::Whole => bad.to_vec(),
+            Via::Call => (bad.iter())
+                .filter(|(c, _)| *c == "E306")
+                .copied()
+                .collect(),
+            Via::Capture => Vec::new(),
+        };
+        Held {
+            bad,
+            caps: caps.to_vec(),
+            from: Vec::new(),
+        }
+    }
+}
+
+/// A write from the binding `from` into the binding `to` (name and id): what `from` gains
+/// later, `to` gains too, as `via` takes it.
+pub(super) struct HoldEdge {
+    from: yan_flow::Binding,
+    to: (Name, yan_flow::Binding),
+    via: Via,
+}
+
+/// A call checked against a binding's captured capabilities (E301, R1025, R1526): the binding,
+/// the capability types the callee declares, the argument's place and the callee's path. A
+/// capability the binding gains later is checked against it then.
+pub(super) struct CapCheck {
+    arg: yan_flow::Binding,
+    declared: Vec<Type>,
+    at: Span,
+    path: String,
+}
 
 /// The call a right-hand side makes, whose result is the value bound (or its `Result`).
 fn call_of(rhs: &Rhs) -> Option<&Call> {
@@ -78,14 +141,30 @@ impl Cx<'_, '_> {
             return Held::default();
         }
         let name = match rhs {
-            Rhs::Closure(c) => return (self.bad_captures(c), self.cap_captures(c)),
+            Rhs::Closure(c) => return self.closure_holds(c),
             Rhs::Atom(Atom::Name(n, _)) => n,
             Rhs::Copy(p) | Rhs::Move(p) | Rhs::Proj(p) => &p.root,
             _ => return self.rhs_holds(rhs),
         };
-        self.env.get(name).map_or_else(Held::default, |b| {
-            (b.bad_captures.clone(), b.cap_captures.clone())
-        })
+        self.taken(name, Via::Whole)
+    }
+
+    /// What a value written from the binding `n` takes of it, as `via` says, with `n` as its
+    /// source.
+    fn taken(&self, n: &Name, via: Via) -> Held {
+        let Some(b) = self.env.get(n) else {
+            return Held::default();
+        };
+        let mut held = via.take(&b.bad_captures, &b.cap_captures);
+        held.from.push((n.clone(), via));
+        held
+    }
+
+    /// Add what `x` holds to `held`.
+    fn join(held: &mut Held, x: Held) {
+        extend(&mut held.bad, x.bad);
+        extend(&mut held.caps, x.caps);
+        extend(&mut held.from, x.from);
     }
 
     /// The binders of the pattern `p`, matched against a value of type `ty` when known that
@@ -99,7 +178,8 @@ impl Cx<'_, '_> {
         whole: &Held,
         from: &[(Name, Span)],
     ) {
-        if whole.0.is_empty() && whole.1.is_empty() && from.is_empty() {
+        if whole.bad.is_empty() && whole.caps.is_empty() && whole.from.is_empty() && from.is_empty()
+        {
             return;
         }
         let mut typed = HashMap::new();
@@ -110,10 +190,7 @@ impl Cx<'_, '_> {
             if typed.get(&n).is_some_and(|t| !self.can_hold_closure(t)) {
                 continue;
             }
-            if let Some(b) = self.env.get_mut(&n) {
-                extend(&mut b.bad_captures, whole.0.iter().cloned());
-                extend(&mut b.cap_captures, whole.1.iter().cloned());
-            }
+            self.gain(&n, whole.clone());
             for (m, at) in from {
                 self.failing_write(&n, false, m, *at);
             }
@@ -149,19 +226,25 @@ impl Cx<'_, '_> {
             .collect()
     }
 
-    /// The capabilities the closure `c` captures, directly or through a closure it captures,
-    /// and its `nondet` marker (R1025).
-    fn cap_captures(&self, c: &Closure) -> Vec<(Name, Type)> {
-        (c.captures.iter())
-            .flat_map(|(_, n, _)| match self.env.get(n) {
+    /// What the closure `c` holds: the captures that keep it from escaping, and the
+    /// capabilities it captures, directly or through a closure it captures, and its `nondet`
+    /// marker (R1025).
+    fn closure_holds(&self, c: &Closure) -> Held {
+        let mut held = Held {
+            bad: self.bad_captures(c),
+            ..Held::default()
+        };
+        for (_, n, _) in &c.captures {
+            match self.env.get(n) {
                 Some(b) if b.kind == Kind::Cap => {
-                    b.ty.clone().map(|t| (n.clone(), t)).into_iter().collect()
+                    extend(&mut held.caps, b.ty.clone().map(|t| (n.clone(), t)));
                 }
-                Some(b) => b.cap_captures.clone(),
-                None => Vec::new(),
-            })
-            .chain(nondet_marker(c))
-            .collect()
+                Some(_) => Self::join(&mut held, self.taken(n, Via::Capture)),
+                None => {}
+            }
+        }
+        extend(&mut held.caps, nondet_marker(c));
+        held
     }
 
     /// The binding is a parameter its caller reads back after the call: an `inout` one, or a
@@ -228,7 +311,8 @@ impl Cx<'_, '_> {
             return;
         }
         extend(&mut b.lends, lends);
-        let held = (b.bad_captures.clone(), b.cap_captures.clone());
+        // What `root` gains later, the places it now lends gain too.
+        let held = self.taken(root, Via::Whole);
         self.hold(root, held);
         self.failing_relend(root, at);
     }
@@ -249,12 +333,139 @@ impl Cx<'_, '_> {
 
     /// A write into `root` stores a value that holds `held`: `root` holds it from now on, and so
     /// does each binding the write writes ([`Cx::writes_into`]).
-    pub(super) fn hold(&mut self, root: &Name, (bad, caps): Held) {
+    pub(super) fn hold(&mut self, root: &Name, held: Held) {
         for r in self.writes_into(root) {
-            if let Some(b) = self.env.get_mut(&r) {
-                extend(&mut b.bad_captures, bad.iter().cloned());
-                extend(&mut b.cap_captures, caps.iter().cloned());
+            self.gain(&r, held.clone());
+        }
+    }
+
+    /// The binding `n` in scope is written a value that holds `held`: it holds that from now on,
+    /// and what the sources of `held` gain later it gains too. What it gains, the bindings
+    /// written from it gain, and a call checked against it is checked for the capabilities it
+    /// gains (E301).
+    pub(super) fn gain(&mut self, n: &Name, held: Held) {
+        let Some(id) = self.env.get(n).map(|b| b.id) else {
+            return;
+        };
+        for (m, via) in &held.from {
+            let Some(from) = self.env.get(m).map(|b| b.id) else {
+                continue;
+            };
+            let known =
+                (self.hold_edges.iter()).any(|e| e.from == from && e.to.1 == id && e.via == *via);
+            if from != id && !known {
+                self.hold_edges.push(HoldEdge {
+                    from,
+                    to: (n.clone(), id),
+                    via: *via,
+                });
             }
+        }
+        let mut work = vec![(n.clone(), id, held.bad, held.caps)];
+        while let Some((n, id, bad, caps)) = work.pop() {
+            let Held { bad, caps, .. } = self.add_held(&n, id, bad, caps);
+            if bad.is_empty() && caps.is_empty() {
+                continue;
+            }
+            self.recheck_caps(id, &caps);
+            for e in self.hold_edges.iter().filter(|e| e.from == id) {
+                let h = e.via.take(&bad, &caps);
+                work.push((e.to.0.clone(), e.to.1, h.bad, h.caps));
+            }
+        }
+    }
+
+    /// Add `bad` and `caps` to every record of the binding `n` with id `id`: in scope, hidden
+    /// after its join point's body, held for a `par`'s exports or out of scope. Returns what
+    /// was new.
+    fn add_held(
+        &mut self,
+        n: &Name,
+        id: yan_flow::Binding,
+        bad: Vec<(&'static str, Span)>,
+        caps: Vec<(Name, Type)>,
+    ) -> Held {
+        let mut new = Held::default();
+        let is = |b: &Binding| b.id == id;
+        let in_env = self.env.get_mut(n).filter(|b| is(b)).into_iter();
+        let retired = (self.retired.iter_mut()).filter(|(m, b, _)| m == n && is(b));
+        let stashed = (self.jp_stash.iter_mut()).filter(|(m, b, _)| m == n && is(b));
+        let records = in_env
+            .chain(retired.map(|(_, b, _)| b))
+            .chain(stashed.map(|(_, b, _)| b));
+        for b in records {
+            let fresh = bad.iter().filter(|x| !b.bad_captures.contains(x));
+            extend(&mut new.bad, fresh.copied());
+            let fresh = caps.iter().filter(|x| !b.cap_captures.contains(x));
+            extend(&mut new.caps, fresh.cloned());
+            extend(&mut b.bad_captures, bad.iter().copied());
+            extend(&mut b.cap_captures, caps.iter().cloned());
+        }
+        new
+    }
+
+    /// A closure's body is checked in the scope of its own bindings: its writes end with it.
+    pub(super) fn held_enter_body(&self) -> (usize, usize) {
+        (self.hold_edges.len(), self.cap_checks.len())
+    }
+
+    pub(super) fn held_leave_body(&mut self, (edges, checks): (usize, usize)) {
+        self.hold_edges.truncate(edges);
+        self.cap_checks.truncate(checks);
+    }
+
+    /// E301: a closure argument that captures a capability the callee does not declare. The
+    /// callee is checked per closure it is given (4.6), so a `uses none` function cannot run
+    /// the effects of its argument (R1025); a value that may hold the closure is checked as it
+    /// is, now and for what it gains later (R1526).
+    pub(super) fn closure_caps(&mut self, c: &Call, path: &str, f: &FnDef) {
+        let declared: Vec<Type> = (f.params.iter())
+            .filter_map(|p| match p {
+                Param::Cap { ty, .. } => Some(Type::Named(ty.clone())),
+                Param::Value { .. } => None,
+            })
+            .collect();
+        for a in &c.args {
+            let Arg::Value(_, Atom::Name(n, sp), _) = a else {
+                continue;
+            };
+            let Some(b) = self.env.get(n) else {
+                continue;
+            };
+            let (arg, caps) = (b.id, b.cap_captures.clone());
+            self.cap_checks.push(CapCheck {
+                arg,
+                declared: declared.clone(),
+                at: *sp,
+                path: path.to_owned(),
+            });
+            self.undeclared_caps(self.cap_checks.len() - 1, &caps);
+        }
+    }
+
+    /// The binding `id` gained the capabilities `caps`: each call checked against it before now
+    /// is checked for them (R1526).
+    fn recheck_caps(&mut self, id: yan_flow::Binding, caps: &[(Name, Type)]) {
+        for k in 0..self.cap_checks.len() {
+            if self.cap_checks[k].arg == id {
+                self.undeclared_caps(k, caps);
+            }
+        }
+    }
+
+    /// E301 at the place of the call check `k` for each of `caps` its callee does not declare.
+    fn undeclared_caps(&mut self, k: usize, caps: &[(Name, Type)]) {
+        for (cap, ty) in caps {
+            let check = &self.cap_checks[k];
+            if check.declared.contains(ty) {
+                continue;
+            }
+            let (at, path) = (check.at, check.path.clone());
+            let msg = yan_diag::message(
+                "E301.closure_captures_capability",
+                &[("cap", &cap.to_string()), ("path", &path)],
+            );
+            self.err("E301", at, msg);
         }
     }
 
@@ -281,14 +492,9 @@ impl Cx<'_, '_> {
     /// What the arguments of `c` at parameters that pass into a value of type `to` hold
     /// (`skip` excepted): the captured capabilities of their closures (R1525, R1526).
     fn passed(&self, c: &Call, to: &Type, skip: Option<usize>) -> Held {
-        let mut held: Held = (Vec::new(), Vec::new());
+        let mut held = Held::default();
         for (n, _) in self.passed_args(c, to, skip) {
-            let Some(b) = self.env.get(n) else {
-                continue;
-            };
-            let bad = b.bad_captures.iter().filter(|(code, _)| *code == "E306");
-            extend(&mut held.0, bad.cloned());
-            extend(&mut held.1, b.cap_captures.iter().cloned());
+            Self::join(&mut held, self.taken(n, Via::Call));
         }
         held
     }
@@ -300,7 +506,7 @@ impl Cx<'_, '_> {
         let call = call_of(rhs).and_then(|c| Some((c, loans::passing_callee(self.g, c)?)));
         match call {
             Some((c, f)) => self.passed(c, &f.ret, None),
-            None => (Vec::new(), Vec::new()),
+            None => Held::default(),
         }
     }
 

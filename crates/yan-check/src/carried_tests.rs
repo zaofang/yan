@@ -499,3 +499,58 @@ fn later() -> {ret} fail Bad {{
         assert_eq!(codes(&src("i64", &body)), [], "{body}");
     }
 }
+
+/// The closure `g`, capturing nothing, and a join point `j` whose parameter `v` is bound to
+/// `r` in its body, which ends with `tail`; the jumps to it pass `k` or `g` (#4351).
+fn through_join_point(tail: &str) -> String {
+    format!(
+        "    let g: Fn(let Str) -> Unit = fn [](let s: Str) -> Unit {{
+        ret ()
+    }}
+    let c: bool = lt_i64(let 1, let 2)
+    jp j(sink v: Fn(let Str) -> Unit) {{
+        let r: Fn(let Str) -> Unit = move v
+        {tail}
+    }}
+    if c {{
+        jump j(k)
+    }} else {{
+        jump j(g)
+    }}"
+    )
+}
+
+#[test]
+fn a_join_point_parameter_holds_what_its_jumps_pass() {
+    let f = "Fn(let Str) -> Unit";
+    // The body is checked before the jumps: what they pass still reaches `r` (R1525, R764).
+    let src = with_closure(f, &through_join_point("ret r"));
+    assert_eq!(codes(&src), [("E306".to_owned(), 24)]);
+    // Passed on to a callee that does not declare `io`, it is E301 at the argument (R1526).
+    let src = with_closure("Unit", &through_join_point("quiet(let r)\n        ret ()"));
+    assert_eq!(codes(&src), [("E301".to_owned(), 34)]);
+    // Called where it is made, it does not escape.
+    let src = with_closure("Unit", &through_join_point("r(let \"a\")\n        ret ()"));
+    assert_eq!(codes(&src), []);
+}
+
+#[test]
+fn a_join_point_jumped_to_from_its_own_body_holds_what_that_jump_passes() {
+    let body = "    let g: Fn(let Str) -> Unit = fn [](let s: Str) -> Unit {
+        ret ()
+    }
+    jp j(sink v: Fn(let Str) -> Unit, let i: i64) {
+        let r: Fn(let Str) -> Unit = move v
+        let d: bool = lt_i64(let i, let 2)
+        if d {
+            let w: Fn(let Str) -> Unit = copy k
+            let n: i64 = add_checked_i64(let i, let 1)
+            jump j(w, n)
+        } else {
+            ret r
+        }
+    }
+    jump j(g, 0)";
+    let src = with_closure("Fn(let Str) -> Unit", body);
+    assert_eq!(codes(&src), [("E306".to_owned(), 24)]);
+}
