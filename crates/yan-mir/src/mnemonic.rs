@@ -389,6 +389,7 @@ rt_fns! {
     StrFree = "str_free" / 1 -> 0,
     ListFree = "list_free" / 1 -> 0,
     EnvFree = "env_free" / 1 -> 0,
+    EnvTake = "env_take" / 1 -> 0,
     ArenaNew = "arena_new" / 0 -> 1,
     ArenaAlloc = "arena_alloc" / 3 -> 1,
     ArenaFree = "arena_free" / 1 -> 0,
@@ -561,7 +562,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 353, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 354, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

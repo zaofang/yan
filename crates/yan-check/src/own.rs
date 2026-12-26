@@ -56,6 +56,42 @@ fn rhs(r: &Rhs) -> Vec<&Name> {
     }
 }
 
+/// Whether a closure's environment holds a capture taken by `conv` as its own (R1419): the copy
+/// a `let` capture makes when the closure is made, or the value a `sink` capture moves in. Its
+/// drop thunk drops what it holds and its copy thunk copies it, until the call of a `once`
+/// literal takes it ([`entry_captures`]).
+pub fn env_owns(conv: Conv) -> bool {
+    matches!(conv, Conv::Let | Conv::Sink)
+}
+
+/// What the body of the closure literal `c` owns on entry besides its parameters, in capture
+/// order, with the types `tys` gives (`yan_core::bindings::capture_types`). A plain literal's body
+/// only reads its captures (E327, R816), so its environment keeps them and it owns none. The call
+/// of a `once` literal takes the environment by `sink` (4.6, R815): its body owns every capture
+/// the environment held ([`env_owns`]), consumes it or drops it (R770), and the native body
+/// takes it out of the environment on entry (`env_take`). `Err` names a capture of a `once`
+/// literal whose type is not known.
+pub fn entry_captures(
+    c: &Closure,
+    tys: &yan_core::bindings::CaptureTypes,
+) -> Result<Vec<(Name, Type)>, Name> {
+    if !c.once {
+        return Ok(Vec::new());
+    }
+    let known = tys.get(&std::ptr::from_ref(c));
+    let mut out = Vec::new();
+    for (k, (conv, n, _)) in c.captures.iter().enumerate() {
+        if !env_owns(*conv) {
+            continue;
+        }
+        match known.and_then(|ts| ts.get(k)).cloned().flatten() {
+            Some(t) => out.push((n.clone(), t)),
+            None => return Err(n.clone()),
+        }
+    }
+    Ok(out)
+}
+
 /// The names a statement consumes by itself, not counting its nested blocks. Whether a name is
 /// an owned local is the caller's question.
 pub fn consumed(k: &StmtKind) -> Vec<&Name> {

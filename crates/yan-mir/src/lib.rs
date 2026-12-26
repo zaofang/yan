@@ -859,6 +859,9 @@ pub enum RtFn {
     ListFree,
     /// `(Ptr)`: free a closure's captures block; null is ignored.
     EnvFree,
+    /// `(Ptr)`: the body of a `once` closure takes its captures out of its environment on entry
+    /// (4.6): the block's drop and copy thunks are cleared, so freeing it frees only the block.
+    EnvTake,
     /// `() -> Ptr`: an empty arena.
     ArenaNew,
     /// `(Ptr arena, words, Ptr drop) -> Ptr` to that many zeroed words, owned by the arena. `drop`
@@ -1273,6 +1276,7 @@ impl RtFn {
                 | StrFree
                 | ListFree
                 | EnvFree
+                | EnvTake
         )
     }
 

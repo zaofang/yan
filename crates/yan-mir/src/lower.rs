@@ -13,6 +13,7 @@ mod call;
 mod chars;
 mod civil;
 mod closure_copy;
+mod closure_entry;
 mod cluster;
 mod codec_layout;
 mod collections;
@@ -178,6 +179,7 @@ pub fn lower_in(
         sums: HashMap::new(),
         externs: crate::ffi::collect(m),
         ctors: yan_check::own::ctors(&m.items),
+        captures: yan_core::bindings::module_capture_types(m),
     };
     let mut defs = Vec::new();
     let mut by_name = HashMap::new();
@@ -802,34 +804,13 @@ impl<'a, 'm> Fn<'a, 'm> {
             &f.params,
             &f.contracts,
             body,
-            Vec::new(),
+            closure_entry::Env::default(),
         )?;
         out.unsafe_fn = f.is_unsafe;
         Ok(out)
     }
 
-    fn closure(
-        mut self,
-        c: &'m y::Closure,
-        caps: Vec<Capture>,
-        tys: Tys<'m>,
-        grants: authority::Bindings,
-    ) -> R<Func> {
-        self.caps = grants;
-        self.tys = tys;
-        self.tys.extend(value_tys(&c.params));
-        let mut names = vec![""];
-        for p in &c.params {
-            let y::Param::Value { name, .. } = p else {
-                return unsupported("a closure with a capability parameter");
-            };
-            names.push(name);
-        }
-        self.flags = yan_check::drop_flags(&self.types.ctors, &c.params, &c.body);
-        self.body("closure", &names, &c.params, &[], &c.body, caps)
-    }
-
-    /// With `caps`, the first parameter is the captures' block.
+    /// With `captures`, the first parameter is their block (`closure_entry`).
     fn body(
         mut self,
         name: &str,
@@ -837,7 +818,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         params: &[y::Param],
         contracts: &[y::Contract],
         body: &'m y::Block,
-        caps: Vec<Capture>,
+        captures: closure_entry::Env,
     ) -> R<Func> {
         let sig = self.sig(self.me as FuncId);
         let mut env = None;
@@ -865,15 +846,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             self.names.insert(n, var);
         }
         if let Some(env) = env {
-            let mut word = 0;
-            for (n, shape, handler) in caps {
-                let v = self.read(&At::Mem(env.clone(), word), &shape);
-                word += v.len() as u32;
-                let mut var = self.var(shape);
-                var.handler = handler;
-                self.copy_to(&var.locals.clone(), v);
-                self.names.insert(n, var);
-            }
+            self.bind_captures(env, captures);
         }
         let mut clause = 0;
         for c in contracts {
