@@ -554,3 +554,102 @@ fn a_join_point_jumped_to_from_its_own_body_holds_what_that_jump_passes() {
     let src = with_closure("Fn(let Str) -> Unit", body);
     assert_eq!(codes(&src), [("E306".to_owned(), 24)]);
 }
+
+/// The closure `name`, indented by `pad`, that captures `of` by `conv` and calls it.
+fn calling(pad: &str, name: &str, conv: &str, of: &str) -> String {
+    format!(
+        "{pad}let {name}: Fn(let Str) -> Unit = fn [{conv} {of}](let s: Str) -> Unit {{
+{pad}    let u: Unit = {of}(let s)
+{pad}    ret u
+{pad}}}
+"
+    )
+}
+
+#[test]
+fn a_closure_that_captures_the_closure_escapes_with_its_capability() {
+    let f = "Fn(let Str) -> Unit";
+    let w = |conv| calling("    ", "w", conv, "k");
+    // By `let` or `sink`, two and three closures deep: E306 at the capture of `io` (#4358).
+    for conv in ["let", "sink"] {
+        let src = with_closure(f, &format!("{}    ret w", w(conv)));
+        assert_eq!(codes(&src), [("E306".to_owned(), 24)], "{conv}");
+        let v = calling("    ", "v", conv, "w");
+        let src = with_closure(f, &format!("{}{v}    ret v", w("let")));
+        assert_eq!(codes(&src), [("E306".to_owned(), 24)], "{conv}");
+    }
+    // By reference, the reference is E406 too.
+    let src = with_closure(f, &format!("{}    ret w", w("inout")));
+    assert_eq!(
+        codes(&src),
+        [("E406".to_owned(), 28), ("E306".to_owned(), 24)]
+    );
+    // Stored through an `inout` parameter, it escapes as well.
+    let src = with_params(
+        &format!("inout xs: List[{f}]"),
+        "Unit",
+        &format!(
+            "{}    let u: Unit = std.list.append[{f}](inout xs, sink w)\n    ret u",
+            w("let")
+        ),
+    );
+    assert_eq!(codes(&src), [("E306".to_owned(), 24)]);
+    // What a join point's parameter gains from its jumps after its body was checked reaches
+    // the closure that captures it there (R764).
+    let tail = format!("{}ret w", calling("", "w", "let", "r"));
+    let src = with_closure(f, &through_join_point(&tail.replace('\n', "\n        ")));
+    assert_eq!(codes(&src), [("E306".to_owned(), 24)]);
+    // A tuple that holds the closure, captured whole, or the part of it that can hold the
+    // closure, captured after a pattern binds it (R1550).
+    let made = format!("    let t: Tuple({f}, i64) = pair(cap io, let k)\n");
+    let whole = format!(
+        "{made}    let w: {f} = fn [let t](let s: Str) -> Unit {{
+        let h: {f} = t._0
+        let u: Unit = h(let s)
+        ret u
+    }}
+    ret w"
+    );
+    let part = format!(
+        "{made}    let (h, n): Tuple({f}, i64) = move t\n{}    ret w",
+        calling("    ", "w", "let", "h")
+    );
+    for body in [whole, part] {
+        let src = format!("{}{PARTS}", with_closure(f, &body));
+        assert_eq!(codes(&src), [("E306".to_owned(), 24)], "{body}");
+    }
+}
+
+#[test]
+fn a_closure_that_captures_the_closure_and_stays_keeps_it_in() {
+    let f = "Fn(let Str) -> Unit";
+    let w = calling("    ", "w", "let", "k");
+    // Called where it is made, it does not escape; a closure that captures a closure that
+    // captures nothing may (#4358).
+    let src = with_closure("Unit", &format!("{w}    w(let \"a\")\n    ret ()"));
+    assert_eq!(codes(&src), []);
+    let g = "    let g: Fn(let Str) -> Unit = fn [](let s: Str) -> Unit {\n        ret ()\n    }\n";
+    let v = calling("    ", "v", "let", "g");
+    let src = with_closure(f, &format!("{g}{v}    ret v"));
+    assert_eq!(codes(&src), []);
+    // A part that cannot hold the closure, captured, holds none of it (R1550).
+    let body = format!(
+        "    let t: Tuple({f}, i64) = pair(cap io, let k)
+    let (h, n): Tuple({f}, i64) = move t
+    h(let \"a\")
+    let w: Fn(let i64) -> i64 = fn [let n](let i: i64) -> i64 {{
+        let r: i64 = add_checked_i64(let i, let n)
+        ret r
+    }}
+    ret w"
+    );
+    let src = format!("{}{PARTS}", with_closure("Fn(let i64) -> i64", &body));
+    assert_eq!(codes(&src), []);
+    // Passed on to a callee that does not declare `io`, it is E301, as before (R1526).
+    let v = calling("    ", "v", "let", "w");
+    let src = with_closure(
+        "Unit",
+        &format!("{w}{v}    let u: Unit = quiet(let v)\n    ret u"),
+    );
+    assert_eq!(codes(&src), [("E301".to_owned(), 36)]);
+}
