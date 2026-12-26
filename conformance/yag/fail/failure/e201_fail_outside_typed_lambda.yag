@@ -1,0 +1,20 @@
+# spec: 4.6, 8.1
+# rows: R1549, R1548
+# note: a lambda bound at `Callable[[int], int, fail(Other)]` raises into `Other`, not into the `Bad` of the function that makes it, so its `else fail Bad(...)` is E201 at the operand (#4342)
+# expect: E201 at 18:73
+
+class Bad:
+    code: int
+
+class Other:
+    code: int
+
+def check(x: int) -> int fail Bad:
+    if x < 0:
+        fail Bad(code=x)
+    return x
+
+def wrong(v: int) -> int fail Bad:
+    f: Callable[[int], int, fail(Other)] = lambda x: check(x) else fail Bad(code=x)
+    r = f(v) else e -> e.code
+    return r
