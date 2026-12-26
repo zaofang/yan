@@ -9,6 +9,7 @@ mod actor_msg_tests;
 #[cfg(test)]
 mod array_storage_tests;
 mod attrs;
+mod body_caps;
 mod body_end;
 mod bounds;
 #[cfg(test)]
@@ -46,6 +47,8 @@ mod post;
 mod raise_up;
 #[cfg(test)]
 mod release_tests;
+#[cfg(test)]
+mod std_hof_tests;
 #[cfg(test)]
 mod std_passing_tests;
 mod top_level;
@@ -3165,19 +3168,27 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
     }
 
-    /// The capabilities a closure body passes to calls, with their types.
+    /// The capabilities a closure body passes to calls, with their types: those of the enclosing
+    /// scope ([`Cx::body_cap_uses`]), and its `nondet` marker.
     fn body_caps(&self, c: &Closure) -> Vec<(Name, String)> {
-        let item = once_tasks::closure_item(c);
-        let mut out = Vec::new();
-        yan_core::path::walk(&item, &mut |_, n| {
-            if let yan_core::path::Node::Arg(Arg::Cap(name, _)) = n
-                && let Some(Type::Named(t)) = self.env.get(name).and_then(|b| b.ty.as_ref())
-            {
-                out.push((name.clone(), t.path.last().cloned().unwrap_or_default()));
-            }
-        });
+        let mut out: Vec<(Name, String)> = (self.body_cap_uses(c).into_iter())
+            .map(|(n, t, _)| (n, t.path.last().cloned().unwrap_or_default()))
+            .collect();
         out.extend(nondet_marker(c).map(|_| ("nondet".to_owned(), "Nondet".to_owned())));
         out
+    }
+
+    /// The capabilities of the enclosing scope that a closure body passes to calls, with their
+    /// types and the place of the first pass (`body_caps::passed`, 7.2).
+    fn body_cap_uses(&self, c: &Closure) -> Vec<(Name, Named, Span)> {
+        (body_caps::passed(c).into_iter())
+            .filter_map(
+                |(n, sp)| match self.env.get(&n).and_then(|b| b.ty.as_ref()) {
+                    Some(Type::Named(t)) => Some((n, t.clone(), sp)),
+                    _ => None,
+                },
+            )
+            .collect()
     }
 
     /// An inout argument is written back (4.1), so it must be a mutable place (E403); a `sink`

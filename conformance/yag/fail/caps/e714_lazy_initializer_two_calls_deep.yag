@@ -2,7 +2,7 @@
 # rows: R393
 # note: the task reaches the Lazy through two calls; its initializer prints, so it is E714 (#1948)
 # expect: E714 at 11:19
-
+# expect: E306 at 11:27
 def make() -> int uses io:
     print("init")
     return 1

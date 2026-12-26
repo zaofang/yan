@@ -2,7 +2,7 @@
 # rows: R393
 # note: the closure reaches the printing initializer only as the argument of a method's par parameter, which runs it in two tasks (#2748)
 # expect: E714 at 17:26
-
+# expect: E301 at 29:19
 trait Twice:
     def twice(self: Self, f: par Callable[[], int]) -> int: ...
 
