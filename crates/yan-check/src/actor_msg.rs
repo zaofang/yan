@@ -1,0 +1,68 @@
+//! Actor messages are Send (6.4): a handler call `h.f(args)` (R435) and a one-way send
+//! `actor.send(h).f(args)` (R813) carry their arguments to the actor's task, so each closure an
+//! argument may be is checked as a closure sent on a channel is, by what it holds of its
+//! captures (`closure_auto`, R1292, R1550, R1551). The argument's own type is checked where the
+//! call is elaborated (E415, R1040).
+//!
+//! Core spells a handler call as the elaborator lowers it: `std.actor.take(h)` takes the state,
+//! the `Ok` arm binds it and copies it into a `var`, and the handler is called with that `var` as
+//! its `inout` first argument. A one-way send moves the arguments into the tuple that
+//! `std.actor.send` takes.
+
+use yan_core::ast::{Arg, Atom, Call, Conv, Name, Pat, Rhs};
+
+use super::{Cx, closure_auto::Need};
+
+impl Cx<'_, '_> {
+    /// The binding `n` is bound to `rhs`: it is an actor's state taken for a message, or the
+    /// result that holds it, when `rhs` takes it or copies one that is. A binding of any other
+    /// value is not, so a name bound again is fresh.
+    pub(super) fn actor_take(&mut self, n: &Name, rhs: &Rhs) {
+        let taken = match rhs {
+            Rhs::Call(c) => c.path.join(".") == "std.actor.take",
+            Rhs::Atom(Atom::Name(o, _)) => self.actor_taken.contains(o),
+            _ => false,
+        };
+        if taken {
+            self.actor_taken.insert(n.clone());
+        } else {
+            self.actor_taken.remove(n);
+        }
+    }
+
+    /// A `match` on the result of taking an actor's state binds the state in its `Ok` arm.
+    pub(super) fn actor_arms<'p>(&mut self, scrutinee: &Atom, pats: impl Iterator<Item = &'p Pat>) {
+        if !matches!(scrutinee, Atom::Name(r, _) if self.actor_taken.contains(r)) {
+            return;
+        }
+        for p in pats {
+            if let Pat::Ctor {
+                path,
+                fields: Some((fields, _)),
+            } = p
+                && matches!(path.as_slice(), [ok] if ok == "Ok")
+                && let [(_, Pat::Bind(o))] = fields.as_slice()
+            {
+                self.actor_taken.insert(o.clone());
+            }
+        }
+    }
+
+    /// Check each argument a call carries to an actor: every value argument after the state of
+    /// a handler call (a `@reentrant` handler's lending call also passes the handle, which is
+    /// Send), and the arguments of a one-way send after the handle.
+    pub(super) fn actor_message(&mut self, c: &Call, name: &str) {
+        let message = name == "std.actor.send"
+            || c.path.first().is_some_and(|p| p != "std")
+                && matches!(c.args.first(), Some(Arg::Value(Conv::Inout, Atom::Name(s, _), _))
+                    if self.actor_taken.contains(s));
+        if !message {
+            return;
+        }
+        for a in c.args.iter().skip(1) {
+            if let Arg::Value(_, Atom::Name(n, sp), _) = a {
+                self.auto_check(n, *sp, Need::sent());
+            }
+        }
+    }
+}
