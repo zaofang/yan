@@ -13,6 +13,9 @@ mod bounds_tests;
 mod carried;
 #[cfg(test)]
 mod carried_tests;
+mod closure_auto;
+#[cfg(test)]
+mod closure_auto_tests;
 mod contracts;
 mod cover;
 mod ex_panics;
@@ -924,12 +927,10 @@ struct Binding {
     body_calls: Vec<String>,
     /// The held E714 initializers written in a closure's body, reported when it runs in a task.
     body_once: Vec<Span>,
-    /// The bound closure captures a value that is not Send, or names the capture that is not
-    /// Sync, and every capture that is not Freeze, through inner closures too (6.4, R1041): a
-    /// closure has the auto traits of what it captures.
-    unsend_closure: bool,
-    unsync_closure: Option<Name>,
-    unfrozen_captures: Vec<Name>,
+    /// The captures that keep the closures this binding may hold from an auto trait, through
+    /// inner closures too (6.4, R1041): a closure has the auto traits of what it captures, and
+    /// a binding of one is checked as the closure it holds (R1292, `closure_auto`).
+    auto_captures: Vec<(carried::Auto, Name)>,
     /// The value type this binding views whole: it holds a `lazy` item's view (`top_level`).
     lazy: Option<Type>,
     /// The bindings whose elements this unique view writes: what is written through it is
@@ -1065,6 +1066,8 @@ struct Cx<'g, 'm> {
     /// (`carried`, R1525); and the calls checked against what a binding holds (R1526).
     hold_edges: Vec<carried::HoldEdge>,
     cap_checks: Vec<carried::CapCheck>,
+    /// The checks made against what a binding's closures lack (`closure_auto`, R1292).
+    auto_checks: Vec<closure_auto::AutoCheck>,
     /// The parameters the `ensures` name, read at each normal return (R1519).
     post_reads: Vec<(yan_flow::Binding, Span)>,
     /// The parameter read as owning a `@linear` value while a caller asks whether this body
@@ -1173,6 +1176,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             fail_edges: Vec::new(),
             hold_edges: Vec::new(),
             cap_checks: Vec::new(),
+            auto_checks: Vec::new(),
             post_reads: Vec::new(),
             assumed: None,
             assumed_t: None,
@@ -1244,9 +1248,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             body_caps: Vec::new(),
             body_calls: Vec::new(),
             body_once: Vec::new(),
-            unsend_closure: false,
-            unsync_closure: None,
-            unfrozen_captures: Vec::new(),
+            auto_captures: Vec::new(),
             lazy: None,
             lends: Vec::new(),
         };
@@ -1711,19 +1713,12 @@ impl<'g, 'm> Cx<'g, 'm> {
                 })
             };
             let t = b.ty.as_ref().map(|t| auto_traits(&d, t));
-            (
-                b.unsync_closure.is_some() || t.is_some_and(|t| !t.sync),
-                !b.unsend_closure && t.is_none_or(|t| t.send),
-            )
+            (t.is_some_and(|t| !t.sync), t.is_none_or(|t| t.send))
         };
         let (strict, relaxed) = (traits(false), traits(true));
         let d = |n: &str| g.decl(n);
         let own = b.ty.as_ref().is_some_and(|t| holds_mutex(&d, t));
-        let frozen: Vec<Name> = own
-            .then(|| n.clone())
-            .into_iter()
-            .chain(b.unfrozen_captures.iter().cloned())
-            .collect();
+        let frozen: Vec<Name> = own.then(|| n.clone()).into_iter().collect();
         for &(pid, branch) in &self.flow.par.clone() {
             if inner.is_some_and(|(p, _)| p == pid) {
                 continue;
@@ -1756,11 +1751,9 @@ impl<'g, 'm> Cx<'g, 'm> {
                 .par_uses
                 .iter()
                 .any(|(m, p, x, w)| m == n && *p == pid && *x != branch && (*w || write));
-            let shared = unsync
-                && self
-                    .par_uses
-                    .iter()
-                    .any(|(m, p, x, _)| m == n && *p == pid && *x != branch);
+            let other =
+                (self.par_uses.iter()).any(|(m, p, x, _)| m == n && *p == pid && *x != branch);
+            let shared = unsync && other;
             if shared && !clash && self.reported.insert(format!("par:{n}")) {
                 self.err(
                     "E417",
@@ -1777,6 +1770,15 @@ impl<'g, 'm> Cx<'g, 'm> {
             }
             self.par_uses.push((n.clone(), pid, branch, write));
             self.par_shares(&frozen, pid, branch);
+            // What the closures it may hold lack, now and once it gains more (R1292).
+            let need = closure_auto::Need::Branch {
+                name: n.clone(),
+                pid,
+                branch,
+                how,
+                shared: other && !clash,
+            };
+            self.auto_check(n, span, need);
         }
     }
 
@@ -2104,7 +2106,6 @@ impl<'g, 'm> Cx<'g, 'm> {
                 let lazy = self.lazy_view_of(rhs);
                 let lends = self.lent_by(ty, rhs);
                 let alias_once = self.once_of(rhs);
-                let closure_traits = self.closure_traits(rhs);
                 let widened = match rhs {
                     Rhs::Widen { place, .. } => Some(self.place_ty(place)),
                     _ => None,
@@ -2154,7 +2155,6 @@ impl<'g, 'm> Cx<'g, 'm> {
                         Rhs::Closure(_) => mem::take(&mut self.closure_once),
                         _ => alias_once,
                     };
-                    (b.unsend_closure, b.unsync_closure, b.unfrozen_captures) = closure_traits;
                     self.gain(n, held);
                     let fail_edges = fail_sources.into_iter().map(|f| (f, n.clone()));
                     self.fail_edges.extend(fail_edges);
@@ -2903,56 +2903,6 @@ impl<'g, 'm> Cx<'g, 'm> {
         self.place_ty(p)
     }
 
-    /// The bad captures of the closure binding `rhs` names, if it names one.
-    /// Whether the closure `rhs` binds, or copies, captures a value that is not Send, and one
-    /// that is not Sync.
-    fn closure_traits(&self, rhs: &Rhs) -> (bool, Option<Name>, Vec<Name>) {
-        let of = |n: &Name| {
-            self.env.get(n).map(|b| {
-                (
-                    b.unsend_closure,
-                    b.unsync_closure.clone(),
-                    b.unfrozen_captures.clone(),
-                )
-            })
-        };
-        match rhs {
-            // A capability the body passes on is held like a capture (RFC 0135 D4).
-            Rhs::Closure(c) => c
-                .captures
-                .iter()
-                .map(|(_, n, _)| n.clone())
-                .chain(self.body_caps(c).into_iter().map(|(n, _)| n))
-                .fold((false, None, Vec::new()), |mut acc, n| {
-                    let Some(b) = self.env.get(&n) else {
-                        return acc;
-                    };
-                    let g = self.g;
-                    let d = |n: &str| g.decl(n);
-                    let t = b.ty.as_ref().map(|t| auto_traits(&d, t));
-                    let unfrozen = b.ty.as_ref().is_some_and(|t| holds_mutex(&d, t));
-                    let named = |inner: &Option<Name>, own: bool| {
-                        inner.clone().or_else(|| own.then(|| n.clone()))
-                    };
-                    let own = unfrozen.then(|| n.clone());
-                    for f in b.unfrozen_captures.iter().cloned().chain(own) {
-                        if !acc.2.contains(&f) {
-                            acc.2.push(f);
-                        }
-                    }
-                    (
-                        acc.0 || b.unsend_closure || t.is_some_and(|t| !t.send),
-                        acc.1
-                            .or_else(|| named(&b.unsync_closure, t.is_some_and(|t| !t.sync))),
-                        acc.2,
-                    )
-                }),
-            Rhs::Atom(Atom::Name(n, _)) => of(n).unwrap_or_default(),
-            Rhs::Copy(p) | Rhs::Move(p) if p.projs.is_empty() => of(&p.root).unwrap_or_default(),
-            _ => (false, None, Vec::new()),
-        }
-    }
-
     /// The type text of `rhs`, bound at `ty` when known, when it is known.
     fn rhs(&mut self, rhs: &Rhs, ty: Option<&Type>, at: Span) -> Option<String> {
         match rhs {
@@ -3326,14 +3276,8 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.sends(t);
             }
             for a in &c.args {
-                if let Arg::Value(_, Atom::Name(n, sp), _) = a
-                    && self.env.get(n).is_some_and(|b| b.unsend_closure)
-                {
-                    self.err(
-                        "E415",
-                        *sp,
-                        yan_diag::message("E415.closure_captures_value", &[]),
-                    );
+                if let Arg::Value(_, Atom::Name(n, sp), _) = a {
+                    self.auto_check(n, *sp, closure_auto::Need::sent());
                 }
             }
         }
@@ -3723,7 +3667,8 @@ impl<'g, 'm> Cx<'g, 'm> {
     }
 
     /// E417 (R436): a closure passed to a `par` parameter may run in several tasks at once, so it
-    /// must be Sync by its captures (6.4).
+    /// must be Sync by its captures (6.4), and so must what a binding passed there may hold, now
+    /// and once it gains more (R1292, `closure_auto`).
     fn par_args<'t>(&mut self, c: &Call, params: impl Iterator<Item = &'t Type>) {
         let values = c.args.iter().filter_map(|a| match a {
             Arg::Value(_, atom, _) => Some(Some(atom)),
@@ -3739,26 +3684,8 @@ impl<'g, 'm> Cx<'g, 'm> {
             }
             // The closure may run in several tasks at once (R436).
             self.closure_in_task(n);
-            let b = &self.env[n];
-            let (unsync, unfrozen) = (
-                b.unsync_closure.clone(),
-                b.unfrozen_captures.first().cloned(),
-            );
-            if let Some(cap) = unsync {
-                self.err(
-                    "E417",
-                    *sp,
-                    yan_diag::message("E417.par_argument", &[("n", &cap)]),
-                );
-            } else if let Some(cap) = unfrozen
-                && !self.env.get("nondet").is_some_and(|b| b.kind == Kind::Cap)
-            {
-                self.err(
-                    "E709",
-                    *sp,
-                    yan_diag::message("E709.par_argument", &[("n", &cap)]),
-                );
-            }
+            let nondet = self.has_nondet();
+            self.auto_check(n, *sp, closure_auto::Need::par(nondet));
         }
     }
 

@@ -1,0 +1,200 @@
+//! The auto traits of the closures a value may be (6.4): a closure has the auto traits of what
+//! it captures, through the closures it captures (R1041), and a binding of a closure value is
+//! checked as the closure it holds (R436, R1292). What a closure lacks is part of what a value
+//! holds of it (`carried::Held`), so it follows every copy, part, join point, `var` store,
+//! argument and capture that its captures follow (R1525, R1550). A check made against a binding
+//! before a later write gives it more (a join point's body before its jumps, a loop's body before
+//! its back edge, R764) is made again for what the binding gains: a `par` argument (E417, E709,
+//! R1292), a closure sent to another task (E415, R1037) and a use from a `par` branch (E417,
+//! E415, E709, R1066).
+
+use super::carried::Auto;
+use super::{Cx, How, Kind};
+use yan_core::ast::Name;
+use yan_core::auto_traits::{auto_traits, holds_mutex};
+use yan_diag::Span;
+
+/// A check of what a binding's closures lack, made now and for what the binding gains later.
+pub(super) struct AutoCheck {
+    arg: yan_flow::Binding,
+    at: Span,
+    need: Need,
+}
+
+/// What an [`AutoCheck`] needs of the binding, and what it has reported.
+pub(super) enum Need {
+    /// An argument to a `par` parameter: Sync (E417), and Freeze where the caller does not
+    /// declare `uses nondet` (E709), each reported once (R1292).
+    Par {
+        nondet: bool,
+        sync_told: bool,
+        freeze_told: bool,
+    },
+    /// A closure sent on a channel: Send (E415), reported once (R1037).
+    Sent { told: bool },
+    /// A use `how` of the binding `name`, declared outside the `par` `pid`, from its branch
+    /// `branch` (R1066): Sync to borrow it, Send to take it, and Freeze when another branch
+    /// reaches the same capture (E709). `shared`: another branch used it before, and neither
+    /// writes it.
+    Branch {
+        name: Name,
+        pid: usize,
+        branch: usize,
+        how: How,
+        shared: bool,
+    },
+}
+
+impl Need {
+    pub(super) fn par(nondet: bool) -> Need {
+        Need::Par {
+            nondet,
+            sync_told: false,
+            freeze_told: false,
+        }
+    }
+
+    pub(super) fn sent() -> Need {
+        Need::Sent { told: false }
+    }
+}
+
+/// The first capture in `facts` that keeps a closure from `a`.
+fn lacks(facts: &[(Auto, Name)], a: Auto) -> Option<Name> {
+    (facts.iter()).find_map(|(x, n)| (*x == a).then(|| n.clone()))
+}
+
+impl Cx<'_, '_> {
+    /// The auto traits the capture `n` keeps a closure from by its own type (6.4): Send and Sync
+    /// as its type has them, and Freeze when its type holds shared mutable state (R1041).
+    pub(super) fn own_auto(&self, n: &Name) -> Vec<(Auto, Name)> {
+        let Some(t) = self.env.get(n).and_then(|b| b.ty.as_ref()) else {
+            return Vec::new();
+        };
+        let g = self.g;
+        let d = |n: &str| g.decl(n);
+        let traits = auto_traits(&d, t);
+        let lacking = [
+            (Auto::Send, !traits.send),
+            (Auto::Sync, !traits.sync),
+            (Auto::Freeze, holds_mutex(&d, t)),
+        ];
+        (lacking.into_iter())
+            .filter(|(_, lacks)| *lacks)
+            .map(|(a, _)| (a, n.clone()))
+            .collect()
+    }
+
+    /// Check the binding `n` for `need`, at `at`: against what its closures lack now, and again
+    /// for what it gains later.
+    pub(super) fn auto_check(&mut self, n: &Name, at: Span, need: Need) {
+        let Some(b) = self.env.get(n) else {
+            return;
+        };
+        let (arg, facts) = (b.id, b.auto_captures.clone());
+        self.auto_checks.push(AutoCheck { arg, at, need });
+        self.auto_told(self.auto_checks.len() - 1, &facts);
+    }
+
+    /// The binding `id` gained the captures `facts` that keep its closures from an auto trait:
+    /// each check made against it before now is made for them.
+    pub(super) fn recheck_auto(&mut self, id: yan_flow::Binding, facts: &[(Auto, Name)]) {
+        if facts.is_empty() {
+            return;
+        }
+        for k in 0..self.auto_checks.len() {
+            if self.auto_checks[k].arg == id {
+                self.auto_told(k, facts);
+            }
+        }
+    }
+
+    /// Report what the check `k` finds in `facts`.
+    fn auto_told(&mut self, k: usize, facts: &[(Auto, Name)]) {
+        let at = self.auto_checks[k].at;
+        match &mut self.auto_checks[k].need {
+            Need::Par {
+                nondet,
+                sync_told,
+                freeze_told,
+            } => {
+                if *sync_told {
+                    return;
+                }
+                if let Some(cap) = lacks(facts, Auto::Sync) {
+                    *sync_told = true;
+                    let msg = yan_diag::message("E417.par_argument", &[("n", &cap)]);
+                    self.err("E417", at, msg);
+                } else if let Some(cap) = lacks(facts, Auto::Freeze)
+                    && !*nondet
+                    && !*freeze_told
+                {
+                    *freeze_told = true;
+                    let msg = yan_diag::message("E709.par_argument", &[("n", &cap)]);
+                    self.err("E709", at, msg);
+                }
+            }
+            Need::Sent { told } => {
+                if !*told && lacks(facts, Auto::Send).is_some() {
+                    *told = true;
+                    let msg = yan_diag::message("E415.closure_captures_value", &[]);
+                    self.err("E415", at, msg);
+                }
+            }
+            Need::Branch {
+                name,
+                pid,
+                branch,
+                how,
+                shared,
+            } => {
+                let (name, pid, branch, how, shared) = (name.clone(), *pid, *branch, *how, *shared);
+                self.branch_told(&name, (pid, branch), at, how, shared, facts);
+            }
+        }
+    }
+
+    /// A `par` branch use of `name` whose closures lack what `facts` says: E417 to borrow a
+    /// closure that is not Sync, E415 to take one that is not Send, by its type in each branch
+    /// (R1066) and at the second branch that borrows it; E709 where another branch reaches a
+    /// capture that is not Freeze (R1041).
+    fn branch_told(
+        &mut self,
+        name: &Name,
+        (pid, branch): (usize, usize),
+        at: Span,
+        how: How,
+        shared: bool,
+        facts: &[(Auto, Name)],
+    ) {
+        let unsync = lacks(facts, Auto::Sync).is_some();
+        let by_type = match how {
+            How::Read if unsync => Some(("E417", "Sync", "borrows")),
+            How::Inout | How::Sink if lacks(facts, Auto::Send).is_some() => {
+                Some(("E415", "Send", "takes"))
+            }
+            _ => None,
+        };
+        if let Some((code, tr, verb)) = by_type {
+            let msg = yan_diag::message(
+                "check.branch_par",
+                &[("n", &name.to_string()), ("tr", tr), ("verb", verb)],
+            );
+            self.par_by_type.push((name.clone(), pid, at, code, msg));
+        }
+        if unsync && shared && self.reported.insert(format!("par:{name}")) {
+            let msg = yan_diag::message("E417.sync_another_branch", &[("n", &name.to_string())]);
+            self.err("E417", at, msg);
+        }
+        let frozen: Vec<Name> = (facts.iter())
+            .filter(|(a, _)| *a == Auto::Freeze)
+            .map(|(_, n)| n.clone())
+            .collect();
+        self.par_shares(&frozen, pid, branch);
+    }
+
+    /// Whether the caller declares `uses nondet` (6.5).
+    pub(super) fn has_nondet(&self) -> bool {
+        self.env.get("nondet").is_some_and(|b| b.kind == Kind::Cap)
+    }
+}
