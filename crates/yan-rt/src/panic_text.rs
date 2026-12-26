@@ -119,6 +119,11 @@ pub const SITES: &[Site] = &[
         "a `Lazy` forced inside its own initializer",
     ),
     site(
+        "value.closure_copy",
+        "value",
+        "a copy of a closure that owns a value native code cannot copy",
+    ),
+    site(
         "unreachable.ref_dropped",
         "unreachable",
         "a `Ref` was used after its arena was dropped",
