@@ -47,6 +47,8 @@ mod raise_up;
 #[cfg(test)]
 mod release_tests;
 #[cfg(test)]
+mod std_hof_tests;
+#[cfg(test)]
 mod std_passing_tests;
 mod top_level;
 #[cfg(test)]

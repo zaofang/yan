@@ -484,8 +484,14 @@ impl Cx<'_, '_> {
     /// E301: a closure argument that captures a capability the callee does not declare. The
     /// callee is checked per closure it is given (4.6), so a `uses none` function cannot run
     /// the effects of its argument (R1025); a value that may hold the closure is checked as it
-    /// is, now and for what it gains later (R1526).
+    /// is, now and for what it gains later (R1526). A std callee is monomorphized per closure,
+    /// and so is its capability set (4.6): its instance declares what the closure captures,
+    /// whether the module carries its body (`std.list.map`) or it is an intrinsic, which no
+    /// signature here checks.
     pub(super) fn closure_caps(&mut self, c: &Call, path: &str, f: &FnDef) {
+        if path.starts_with("std.") {
+            return;
+        }
         let declared: Vec<Type> = (f.params.iter())
             .filter_map(|p| match p {
                 Param::Cap { ty, .. } => Some(Type::Named(ty.clone())),
