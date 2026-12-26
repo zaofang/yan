@@ -1,6 +1,6 @@
 # 0228: A view has the auto traits and capabilities of what it lends
 
-- Status: accepted (2026-12-26, under standing acceptance #2437); issue #4376, decision #DECISION
+- Status: accepted (2026-12-26, under standing acceptance #2437); issue #4376, decision #4388
 - Research: no study (no Claude Doc). The evidence is the runs below, at the #4374 fix `a738e53c`,
   the spec's own rules (R1025, R1066, R1292, R1526, R1541, R1550, R1551) and the three languages
   cited under the decision.
@@ -79,7 +79,7 @@ Options weighed:
 - (C) Give the view everything its places hold, escape facts included. A view passed or copied
   would look like it lets its closures out, the false E306 RFC 0221 avoids. Rejected.
 
-- Decision: accepted under standing acceptance (#2437), 2026-12-26, decision issue #DECISION
+- Decision: accepted under standing acceptance (#2437), 2026-12-26, decision issue #4388
 - Row: R1554
 
 ## Spec changes
