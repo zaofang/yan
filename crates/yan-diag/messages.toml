@@ -864,6 +864,7 @@
 "E501.index_always_out" = "this index is always out of bounds"
 "E502" = "`case _` on the sum `{d}`; name each variant"
 "E503" = "this `match` on `{t}` needs `case _`"
+"E503.list_length" = "this `match` on `{t}` leaves a list of length {n} unmatched; add a case for it or `case _`"
 "E503.match_does_handle" = "match on `{sum}` does not handle {missing}"
 "E504" = "`str` has no integer indexing; use `{s}.char_at(i)`, which walks the string (O(n)), or index by a `StrIndex`"
 "E504.len_str_use" = "`len` of a `str`; use `{s}.char_count()` or `{s}.byte_len()`"

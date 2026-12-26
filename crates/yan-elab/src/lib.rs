@@ -23,6 +23,7 @@ mod cost_proof;
 pub use cost_proof::inferred as inferred_cost;
 mod config;
 mod coverage;
+mod covering;
 mod csvwire;
 mod decor_marks;
 mod decorators;

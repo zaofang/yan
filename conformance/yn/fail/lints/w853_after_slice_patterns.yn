@@ -1,0 +1,10 @@
+-- spec: 15.3, 8.6
+-- rows: R1547
+-- note: after `[]` and `[x, ..]` no list is left, so `_` is W853 (#4329)
+-- expect: W853 at 10:5
+
+head_or_nine(xs: List[i64]) -> i64 =
+  match xs
+    [] -> 0
+    [x, ..] -> x
+    _ -> 9

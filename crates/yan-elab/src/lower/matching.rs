@@ -58,7 +58,6 @@ impl Lower<'_, '_, '_> {
                 self.err("E502", c.span, yan_diag::message("E502", &[("d", d)]));
             }
         }
-        let scalar = matches!(t, Ty::Int | Ty::Float | Ty::Str | Ty::Char | Ty::Fixed(_));
         // A guarded case covers nothing: its guard may fail, and an unmatched value would leave
         // the `match` (#3424).
         let bools = |b: bool| {
@@ -67,20 +66,25 @@ impl Lower<'_, '_, '_> {
                     && matches!(&c.pat, j::Pat::Lit(e) if matches!(e.kind, j::ExprKind::Lit(j::Lit::Bool(x)) if x == b))
             })
         };
-        let int_cov = if matches!(t, Ty::Int) {
-            crate::coverage::int_match(scrutinee, cases, |n| self.g.variant_of.contains_key(n))
-        } else {
-            None
+        let variant = |n: &str| self.g.variant_of.contains_key(n);
+        let (int_cov, short) = match &t {
+            Ty::Int => (crate::coverage::int_match(scrutinee, cases, variant), None),
+            t if crate::covering::by_length(t) => {
+                match crate::coverage::len_match(scrutinee, cases, variant) {
+                    Some((dead, short)) => (Some((dead, short.is_none())), short),
+                    None => (None, None),
+                }
+            }
+            _ => (None, None),
         };
         let covered = cases.iter().any(|c| c.guard.is_none() && catch_all(&c.pat))
             || (matches!(t, Ty::Bool) && bools(true) && bools(false))
             || int_cov.as_ref().is_some_and(|(_, all)| *all);
-        if (scalar || open || matches!(t, Ty::Bool)) && !covered {
-            self.err(
-                "E503",
-                at,
-                yan_diag::message("E503", &[("t", &self.ty_text(&t).to_string())]),
-            );
+        // Yan Core decides a sum, tuple or record (RFC 0223 D1); elaboration decides the rest.
+        let core = crate::covering::by_core(self.g, &t) && !open;
+        if !core && !covered {
+            let message = crate::covering::uncovered(&self.ty_text(&t).to_string(), short);
+            self.err("E503", at, message);
         }
         let mut seen_variants: Vec<&str> = Vec::new();
         let mut closed = false;
@@ -118,16 +122,10 @@ impl Lower<'_, '_, '_> {
             }
         }
         if cases.iter().any(|c| c.guard.is_some()) {
-            // Yan Core checks coverage of a sum, `Option` and `Result`.
-            let sum = match &t {
-                Ty::Data(d) | Ty::Inst(d, _) => self.g.sums.contains_key(d),
-                Ty::Option(_) | Ty::Result(..) => true,
-                _ => false,
-            };
-            // Every value matches a case that leaves the block unless the type's values have
-            // no coverage check here (a list, a tuple) and no case catches the rest (RFC 0220 D3).
-            let exhaustive = sum || closed || covered;
-            return self.guarded_match(a, &t, cases, sum && !open && !closed, exhaustive, at);
+            // Every value matches a case that leaves the block: Yan Core checks the covering
+            // match of a sum, tuple or record, and elaboration the rest (RFC 0220 D3, 0223 D2).
+            let exhaustive = core || closed || covered;
+            return self.guarded_match(a, &t, cases, core && !closed, exhaustive, at);
         }
         // A binder of a pattern on a list element is a view of the element, so moving it is E413.
         let view = matches!(&a, Atom::Name(n, _) if self.element_view(n).is_some());

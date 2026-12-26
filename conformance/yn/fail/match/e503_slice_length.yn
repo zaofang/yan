@@ -1,0 +1,9 @@
+-- spec: 15.3
+-- rows: R1547
+-- note: `[]` and `[x]` leave every list of two or more elements unmatched: E503 names length 2 (#4329)
+-- expect: E503 at 7:3
+
+one(xs: List[i64]) -> i64 =
+  match xs
+    [] -> 0
+    [x] -> x
