@@ -5,12 +5,20 @@
 //! (`Cx::sends`, R1040): E415 when it is not Send, decided at the calls that instantiate the
 //! body when the type names one of its type parameters (#4371, #4372).
 //!
+//! An actor's state crosses too (R1552, #4373): `std.actor.spawn_as[S, P](sink state, ..)`
+//! moves the state into the actor, and `std.actor.start[S, P](sink start, ..)` hands the
+//! supervisor the start closure, which holds the `ChildSpec`'s arguments and makes the state `S`
+//! at each start and restart, so the state's type and what the state or the closure holds are
+//! checked as a payload is. A handler call's reply (R1553), `std.actor.reply[T, F](sink outcome)`,
+//! carries the handler's result `T` and failure `F` back to the caller's task, so both are
+//! checked by type.
+//!
 //! Core spells a handler call as the elaborator lowers it: `std.actor.take(h)` takes the state,
 //! the `Ok` arm binds it and copies it into a `var`, and the handler is called with that `var` as
 //! its `inout` first argument. A one-way send moves the arguments into the tuple that
 //! `std.actor.send` takes.
 
-use yan_core::ast::{Arg, Atom, Call, Conv, Name, Pat, Rhs};
+use yan_core::ast::{Arg, Atom, Call, Conv, Name, Pat, Rhs, TArg};
 
 use super::{Cx, closure_auto::Need};
 
@@ -53,6 +61,9 @@ impl Cx<'_, '_> {
     /// a handler call (a `@reentrant` handler's lending call also passes the handle, which is
     /// Send), and the arguments of a one-way send after the handle.
     pub(super) fn actor_message(&mut self, c: &Call, name: &str) {
+        if self.actor_state(c, name) {
+            return;
+        }
         let message = name == "std.actor.send"
             || c.path.first().is_some_and(|p| p != "std")
                 && matches!(c.args.first(), Some(Arg::Value(Conv::Inout, Atom::Name(s, _), _))
@@ -68,5 +79,31 @@ impl Cx<'_, '_> {
                 self.auto_check(n, *sp, Need::sent());
             }
         }
+    }
+
+    /// Check what a spawn, a start or a reply carries to another task: the state of a spawn,
+    /// the state a start makes and the closure that holds its arguments, by their types and the
+    /// closures they hold; a reply's result and failure by their types. Whether `c` was one.
+    fn actor_state(&mut self, c: &Call, name: &str) -> bool {
+        let (types, held): (&[TArg], bool) = match name {
+            // The state `S` (the policy `P` is a fieldless std type).
+            "std.actor.spawn_as" | "std.actor.start" => (c.targs.get(..1).unwrap_or(&[]), true),
+            // The result `T` and the failure `F`.
+            "std.actor.reply" => (&c.targs, false),
+            _ => return false,
+        };
+        let Some(Arg::Value(_, a, _)) = c.args.first() else {
+            return true;
+        };
+        let at = a.span();
+        for t in types {
+            if let TArg::Type(t) = t {
+                self.sends(t, at);
+            }
+        }
+        if held && let Atom::Name(n, sp) = a {
+            self.auto_check(n, *sp, Need::sent());
+        }
+        true
     }
 }

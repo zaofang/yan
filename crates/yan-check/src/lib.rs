@@ -7,6 +7,8 @@ mod actor_msg;
 #[cfg(test)]
 mod actor_msg_tests;
 #[cfg(test)]
+mod actor_state_tests;
+#[cfg(test)]
 mod array_storage_tests;
 mod attrs;
 mod body_caps;
