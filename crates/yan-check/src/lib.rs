@@ -1311,6 +1311,12 @@ impl<'g, 'm> Cx<'g, 'm> {
                 let bad =
                     (b.bad_captures.into_iter()).filter(|(code, _)| escapes || *code == "E306");
                 for (code, at) in bad {
+                    // A capture is reported once, however many values that hold its closure
+                    // escape (R1525).
+                    let key = format!("escape:{code}:{}:{}", at.line, at.col);
+                    if !self.reported.insert(key) {
+                        continue;
+                    }
                     let what = if code == "E306" {
                         &yan_diag::message("check.capability", &[])
                     } else {
