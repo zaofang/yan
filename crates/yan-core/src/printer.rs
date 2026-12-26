@@ -279,7 +279,8 @@ pub fn const_val(c: &ConstVal) -> String {
     }
 }
 
-fn pat(p: &Pat) -> String {
+/// A pattern as Yan Core text.
+pub fn pat(p: &Pat) -> String {
     match p {
         Pat::Wild => "_".into(),
         Pat::Lit(l) => literal(l),

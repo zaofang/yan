@@ -33,7 +33,9 @@ mod parser;
 mod printer;
 
 pub use parser::{parse, parse_const, parse_type};
-pub use printer::{const_val as const_text, expr as expr_text, print, ty as type_text};
+pub use printer::{
+    const_val as const_text, expr as expr_text, pat as pat_text, print, ty as type_text,
+};
 
 #[cfg(test)]
 mod selftest {

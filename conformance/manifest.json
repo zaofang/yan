@@ -6048,6 +6048,80 @@
    ]
   },
   {
+   "path": "yag/fail/match/e503_guarded_tuple.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "14.1",
+    "16.5"
+   ],
+   "rows": [
+    "R1546"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E503",
+     "line": 13,
+     "col": 5
+    },
+    {
+     "code": "E503",
+     "line": 21,
+     "col": 5
+    },
+    {
+     "code": "E503",
+     "line": 30,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/match/e503_guarded_without_catch_all.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "14.1"
+   ],
+   "rows": [
+    "R1546"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E503",
+     "line": 9,
+     "col": 5
+    },
+    {
+     "code": "E503",
+     "line": 16,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/match/e503_list_length_guards.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "15.3",
+    "8.6"
+   ],
+   "rows": [
+    "R1547"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E503",
+     "line": 8,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yag/fail/match/e503_missing_variant.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -6098,6 +6172,31 @@
     {
      "code": "E503",
      "line": 6,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/match/e503_unguarded_tuple_and_record.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "14.1",
+    "8.6"
+   ],
+   "rows": [
+    "R1545"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E503",
+     "line": 12,
+     "col": 5
+    },
+    {
+     "code": "E503",
+     "line": 19,
      "col": 5
     }
    ]
@@ -15697,6 +15796,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/match/guarded_tuple_covered.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.1",
+    "16.5"
+   ],
+   "rows": [
+    "R1546"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "0 1 2 3\n1 2 3\n3 1 2\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/match/keyword_pattern_fields.yag",
    "kind": "run",
    "milestone": "M1",
@@ -15710,6 +15825,22 @@
    "flags": [],
    "expect": [],
    "stdout": "p at 3\n5 7\n4 -1\n3\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/match/list_length_guards.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "15.3",
+    "8.6"
+   ],
+   "rows": [
+    "R1547"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "0 9\n",
    "exit": 0
   },
   {
@@ -24634,6 +24765,46 @@
    ]
   },
   {
+   "path": "yn/fail/lints/w853_after_slice_patterns.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "15.3",
+    "8.6"
+   ],
+   "rows": [
+    "R1547"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W853",
+     "line": 10,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/match/e503_guarded_tuple.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "15.3",
+    "16.5"
+   ],
+   "rows": [
+    "R1546"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E503",
+     "line": 7,
+     "col": 3
+    }
+   ]
+  },
+  {
    "path": "yn/fail/match/e503_missing_variant.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -24641,6 +24812,25 @@
     "15.3"
    ],
    "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E503",
+     "line": 7,
+     "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/match/e503_slice_length.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "15.3"
+   ],
+   "rows": [
+    "R1547"
+   ],
    "flags": [],
    "expect": [
     {
@@ -28885,6 +29075,21 @@
    "flags": [],
    "expect": [],
    "stdout": "2\n12\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/match/slice_patterns_cover_lists.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "15.3"
+   ],
+   "rows": [
+    "R1547"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "7 0\n10 3 7\n",
    "exit": 0
   },
   {
@@ -33961,6 +34166,35 @@
     {
      "code": "E503",
      "line": 10,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e503_tuple_and_scalar_uncovered.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "8.6"
+   ],
+   "rows": [
+    "R1545"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E503",
+     "line": 12,
+     "col": 5
+    },
+    {
+     "code": "E503",
+     "line": 23,
+     "col": 5
+    },
+    {
+     "code": "E503",
+     "line": 31,
      "col": 5
     }
    ]

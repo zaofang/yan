@@ -1,0 +1,21 @@
+-- spec: 15.3
+-- rows: R1547
+-- note: a list match is covered by length, so `[]` and `[x, ..]` cover every list and a function that returns on each has no path to its end, where main gave E201 (#4329)
+-- stdout:
+-- 7 0
+-- 10 3 7
+
+head_or_zero(xs: List[i64]) -> i64 =
+  match xs
+    [] -> 0
+    [x, ..] -> x
+
+sum2(xs: List[i64]) -> i64 =
+  match xs
+    [] -> 10
+    [x] -> x
+    [x, y, ..] -> x + y
+
+pub main() uses io =
+  io.print("\(head_or_zero([7, 2])) \(head_or_zero([]))")
+  io.print("\(sum2([])) \(sum2([3])) \(sum2([3, 4, 5]))")
