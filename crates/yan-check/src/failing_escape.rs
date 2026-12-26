@@ -7,7 +7,7 @@
 //! passes the closure on to (R1435, `carried`) carry its failure too, and a parameter the
 //! caller reads back lets out what it carries as a store does (RFC 0219).
 
-use super::{Cx, How, error};
+use super::{Cx, How, error, views};
 use yan_core::ast::{Name, Place, Rhs, Type};
 use yan_core::failing::{call_fail_type, sources, transparent};
 use yan_core::type_text;
@@ -61,13 +61,20 @@ impl Cx<'_, '_> {
     ) {
         let part = match rhs {
             // The store back of a place lent to a call (`yan_core::lent`) is the whole variable.
-            Rhs::Proj(p) if p.projs.is_empty() => Some((&p.root, p.root_span)),
+            Rhs::Proj(p) if p.projs.is_empty() => vec![(p.root.clone(), p.root_span)],
+            // A part read through a view is read from the places the view lends (#4369).
             Rhs::Proj(p) | Rhs::Copy(p) | Rhs::Move(p)
                 if !p.projs.is_empty() && ty.is_some_and(|t| self.can_hold_closure(t)) =>
             {
-                Some((&p.root, p.root_span))
+                let lent = ty.is_some_and(|t| !views::holds_view(self.g, t));
+                let roots = if lent {
+                    self.read_through(&p.root)
+                } else {
+                    vec![p.root.clone()]
+                };
+                roots.into_iter().map(|n| (n, p.root_span)).collect()
             }
-            _ => None,
+            _ => Vec::new(),
         };
         // A value of a type that cannot hold a closure carries none of its failure (R1550).
         let passed = match ty {
@@ -75,7 +82,7 @@ impl Cx<'_, '_> {
             _ => self.passed_on(rhs),
         };
         for (n, at) in passed.into_iter().chain(part) {
-            self.failing_write(root, field, n, at);
+            self.failing_write(root, field, &n, at);
         }
     }
 
@@ -152,6 +159,42 @@ impl Cx<'_, '_> {
         }
         for r in self.writes_into(root) {
             self.failing_gain(&r, &e);
+        }
+    }
+
+    /// The view `root` lends `places` from now on ([`Cx::relend`]): each local read through it
+    /// before, or through a view of it, carries their failures too, as it would had it been read
+    /// after (#4369). A place it already lends is written through it, not read.
+    pub(crate) fn failing_reread(&mut self, root: &Name, places: &[Name]) {
+        let lent = self.writes_into(root);
+        let mut readers: Vec<Name> = Vec::new();
+        let (mut seen, mut work) = (vec![root.clone()], vec![root.clone()]);
+        while let Some(v) = work.pop() {
+            let to: Vec<Name> = (self.fail_edges.iter())
+                .filter(|(s, d)| *s == v && !lent.contains(d))
+                .map(|(_, d)| d.clone())
+                .collect();
+            for d in to {
+                let view = (self.env.get(&d)).is_some_and(|b| self.is_view(&d, b.id));
+                if !view {
+                    if !readers.contains(&d) {
+                        readers.push(d);
+                    }
+                } else if !seen.contains(&d) {
+                    seen.push(d.clone());
+                    work.push(d);
+                }
+            }
+        }
+        for q in places {
+            for d in &readers {
+                if !self.fail_edges.contains(&(q.clone(), d.clone())) {
+                    self.fail_edges.push((q.clone(), d.clone()));
+                }
+                if let Some(e) = self.env.get(q).and_then(|b| b.fails.clone()) {
+                    self.failing_gain(d, &e);
+                }
+            }
         }
     }
 

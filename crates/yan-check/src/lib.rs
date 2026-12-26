@@ -54,6 +54,8 @@ mod std_passing_tests;
 mod top_level;
 #[cfg(test)]
 mod top_level_tests;
+#[cfg(test)]
+mod view_read_tests;
 mod views;
 mod widen;
 
@@ -942,8 +944,8 @@ struct Binding {
     auto_captures: Vec<(carried::Auto, Name)>,
     /// The value type this binding views whole: it holds a `lazy` item's view (`top_level`).
     lazy: Option<Type>,
-    /// The bindings whose elements this unique view writes: what is written through it is
-    /// written there (`carried::lent_by`, RFC 0221).
+    /// The places this view lends (`carried::lent_by`): a read through it reads them (#4369),
+    /// and what is written through a unique view is written there (RFC 0221).
     lends: Vec<Name>,
 }
 

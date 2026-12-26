@@ -12,6 +12,9 @@
 //! the return of a closure that captures that closure, is E414 there. A `MutView` argument is
 //! written as a `var` one is: the list under it holds what the call passes to it, and a write
 //! through a unique view, by a callee or in place, writes the places the view lends (RFC 0221).
+//! A view holds none of the closures of what it lends, so that it never makes them look like they
+//! escape; a read through it, an element or field, an argument a call passes on or a capture,
+//! reads the places it lends and takes what they hold, now and once it lends more (#4369).
 //! A part of such a value, read by a projection or bound by a pattern, holds what the whole holds
 //! only when its type can hold a closure (R1550, RFC 0225), and a tuple or record holds what its
 //! parts hold (R1462). The captures that keep a closure from an auto trait go with it too: a value
@@ -31,7 +34,7 @@ use std::collections::HashMap;
 use super::passing::{self, Sig};
 use super::{Binding, Cx, Globals, Kind, inst, loans, nondet_marker, pat_names, views};
 use yan_core::ast::{
-    Arg, Atom, Call, Closure, Conv, Ctor, FnDef, Name, Named, Param, Pat, Rhs, Type,
+    Arg, Atom, Call, Closure, Conv, Ctor, FnDef, Name, Named, Param, Pat, Place, Rhs, Type,
 };
 use yan_diag::Span;
 
@@ -172,11 +175,35 @@ impl Cx<'_, '_> {
         let name = match rhs {
             Rhs::Closure(c) => return self.closure_holds(c),
             Rhs::Atom(Atom::Name(n, _)) => n,
-            Rhs::Copy(p) | Rhs::Move(p) | Rhs::Proj(p) => &p.root,
+            Rhs::Copy(p) | Rhs::Move(p) | Rhs::Proj(p) => {
+                let mut held = Held::default();
+                for m in self.read_roots(p, ty) {
+                    Self::join(&mut held, self.taken(&m, Via::Whole));
+                }
+                return held;
+            }
             Rhs::Ctor(c) => return self.parts_hold(c),
             _ => return self.rhs_holds(rhs),
         };
         self.taken(name, Via::Whole)
+    }
+
+    /// The bindings a read through the binding `n` reads: `n`, and the places it lends when it is
+    /// a view, through views of views ([`Cx::lent_by`]). A view holds none of their closures
+    /// itself (R1551), so a value read through it takes what they hold (#4369).
+    pub(super) fn read_through(&self, n: &Name) -> Vec<Name> {
+        self.writes_into(n)
+    }
+
+    /// The bindings the value read from the place `p`, of type `ty` when known, is read from: its
+    /// root, and the places the root lends for an element or field of a view ([`Cx::read_through`]).
+    /// A copy of a view whole, or a part that is itself a view, lends them instead (`lent_by`).
+    fn read_roots(&self, p: &Place, ty: Option<&Type>) -> Vec<Name> {
+        let whole = p.projs.is_empty() || ty.is_some_and(|t| views::holds_view(self.g, t));
+        if whole {
+            return vec![p.root.clone()];
+        }
+        self.read_through(&p.root)
     }
 
     /// What a tuple or record holds: what its parts hold, as it has their origins (R1462).
@@ -258,10 +285,10 @@ impl Cx<'_, '_> {
     pub(super) fn written_from(&self, rhs: &Rhs) -> Vec<(Name, Span)> {
         match rhs {
             Rhs::Atom(Atom::Name(n, sp)) => vec![(n.clone(), *sp)],
-            Rhs::Copy(p) | Rhs::Move(p) | Rhs::Proj(p) => vec![(p.root.clone(), p.root_span)],
-            _ => (self.passed_on(rhs).into_iter())
-                .map(|(n, at)| (n.clone(), at))
+            Rhs::Copy(p) | Rhs::Move(p) | Rhs::Proj(p) => (self.read_roots(p, None).into_iter())
+                .map(|n| (n, p.root_span))
                 .collect(),
+            _ => self.passed_on(rhs),
         }
     }
 
@@ -298,7 +325,12 @@ impl Cx<'_, '_> {
                 Some(b) if b.kind == Kind::Cap => {
                     extend(&mut held.caps, b.ty.clone().map(|t| (n.clone(), t)));
                 }
-                Some(_) => Self::join(&mut held, self.taken(n, Via::Inner)),
+                // A closure that captures a view may read through it (#4369).
+                Some(_) => {
+                    for m in self.read_through(n) {
+                        Self::join(&mut held, self.taken(&m, Via::Inner));
+                    }
+                }
                 None => {}
             }
             extend(&mut held.auto, self.capture_auto(*conv, n));
@@ -331,12 +363,13 @@ impl Cx<'_, '_> {
         loans::writes_back(Some(conv), unique)
     }
 
-    /// The bindings whose elements a unique view bound at `ty` to `rhs` writes: the places the
-    /// call that makes it lends it from (`views::lent_positions`), the binding it is copied or
+    /// The places a view bound at `ty` to `rhs` lends: those the call that makes it lends it from
+    /// (`views::lent_positions`, the borrow sources `loans` follows), the binding it is copied or
     /// read from, or the parts a tuple or record is built from, as a value has its parts' origins
-    /// (R1462; RFC 0221 D1). Empty for a type that holds no `MutView`.
+    /// (R1462). A read through it reads them (#4369), and a write through a unique view writes
+    /// them (RFC 0221 D1). Empty for a type that holds no view.
     pub(super) fn lent_by(&self, ty: &Type, rhs: &Rhs) -> Vec<Name> {
-        if !views::holds_mut_view(self.g, ty) {
+        if !views::holds_view(self.g, ty) {
             return Vec::new();
         }
         let parts = match rhs {
@@ -380,7 +413,11 @@ impl Cx<'_, '_> {
         let Some(b) = self.env.get_mut(root) else {
             return;
         };
-        if lends.iter().all(|n| b.lends.contains(n)) {
+        let new: Vec<Name> = (lends.iter())
+            .filter(|n| !b.lends.contains(n))
+            .cloned()
+            .collect();
+        if new.is_empty() {
             return;
         }
         extend(&mut b.lends, lends);
@@ -388,6 +425,69 @@ impl Cx<'_, '_> {
         let held = self.taken(root, Via::Whole);
         self.hold(root, held);
         self.failing_relend(root, at);
+        // What was read through it before, it read from them too (#4369).
+        let places: Vec<Name> = new.iter().flat_map(|n| self.read_through(n)).collect();
+        self.reread(root, &places);
+        self.failing_reread(root, &places);
+    }
+
+    /// The view `root` lends `places` from now on: each value read through it before, or through
+    /// a view of it, reads them too, as a join point's body, or a loop's, is checked before the
+    /// write that gives its view more to lend (R764, #4369). A place it already lends is written
+    /// through it, not read.
+    fn reread(&mut self, root: &Name, places: &[Name]) {
+        let Some(rid) = self.env.get(root).map(|b| b.id) else {
+            return;
+        };
+        let lent: Vec<yan_flow::Binding> = (self.writes_into(root).iter())
+            .filter_map(|n| self.env.get(n).map(|b| b.id))
+            .collect();
+        let mut readers: Vec<((Name, yan_flow::Binding), Via)> = Vec::new();
+        let (mut seen, mut work) = (vec![rid], vec![rid]);
+        while let Some(v) = work.pop() {
+            for e in self.hold_edges.iter().filter(|e| e.from == v) {
+                if lent.contains(&e.to.1) {
+                    continue;
+                }
+                if self.is_view(&e.to.0, e.to.1) {
+                    if !seen.contains(&e.to.1) {
+                        seen.push(e.to.1);
+                        work.push(e.to.1);
+                    }
+                    continue;
+                }
+                extend(&mut readers, [(e.to.clone(), e.via)]);
+            }
+        }
+        for q in places {
+            let Some((qid, held)) = self.env.get(q).map(|b| (b.id, Self::held_by(b))) else {
+                continue;
+            };
+            for ((n, id), via) in &readers {
+                let known = (self.hold_edges.iter())
+                    .any(|e| e.from == qid && e.to.1 == *id && e.via == *via);
+                if !known && qid != *id {
+                    self.hold_edges.push(HoldEdge {
+                        from: qid,
+                        to: (n.clone(), *id),
+                        via: *via,
+                    });
+                }
+                self.spread(n.clone(), *id, via.take(&held));
+            }
+        }
+    }
+
+    /// Whether the binding `n` with id `id`, in scope or not, is bound at a type that holds a
+    /// view, which lends what it is read from rather than holding it ([`Cx::lent_by`]).
+    pub(super) fn is_view(&self, n: &Name, id: yan_flow::Binding) -> bool {
+        let in_env = self.env.get(n).filter(|b| b.id == id);
+        let retired = (self.retired.iter()).find(|(m, b, _)| m == n && b.id == id);
+        let stashed = (self.jp_stash.iter()).find(|(m, b, _)| m == n && b.id == id);
+        let b = in_env
+            .or(retired.map(|(_, b, _)| b))
+            .or(stashed.map(|(_, b, _)| b));
+        (b.and_then(|b| b.ty.as_ref())).is_some_and(|t| views::holds_view(self.g, t))
     }
 
     /// The bindings a write into `root` writes: `root`, and the places a unique view it is
@@ -434,7 +534,13 @@ impl Cx<'_, '_> {
                 });
             }
         }
-        let mut work = vec![(n.clone(), id, held)];
+        self.spread(n.clone(), id, held);
+    }
+
+    /// The binding `n` with id `id` gains `held`, and so do the bindings written from it, as
+    /// their edges take it; a call checked against one is checked for what it gains.
+    fn spread(&mut self, n: Name, id: yan_flow::Binding, held: Held) {
+        let mut work = vec![(n, id, held)];
         while let Some((n, id, held)) = work.pop() {
             let new = self.add_held(&n, id, &held);
             if new.is_empty() {
@@ -555,20 +661,32 @@ impl Cx<'_, '_> {
 
     /// The bindings the arguments of `c`, a call of `sig`, name at parameters that pass into a
     /// value of type `to` (`skip` excepted), each with its argument's place (R1435).
-    fn passed_args<'c>(
+    /// A view argument passes on what is read through it ([`Cx::read_through`]), unless `to` is
+    /// itself a view, which lends it (#4369).
+    fn passed_args(
         &self,
-        c: &'c Call,
+        c: &Call,
         sig: &Sig<'_>,
         to: &Type,
         skip: Option<usize>,
-    ) -> Vec<(&'c Name, Span)> {
-        (sig.passing(self.g, to).into_iter())
-            .filter(|&k| Some(k) != skip)
-            .filter_map(|k| {
-                let a = c.args.get(k)?;
-                Some((arg_name(a)?, arg_span(a)))
-            })
-            .collect()
+    ) -> Vec<(Name, Span)> {
+        let lends = views::holds_view(self.g, to);
+        let mut out = Vec::new();
+        for k in sig.passing(self.g, to) {
+            let Some(a) = c.args.get(k).filter(|_| Some(k) != skip) else {
+                continue;
+            };
+            let Some(n) = arg_name(a) else {
+                continue;
+            };
+            let names = if lends {
+                vec![n.clone()]
+            } else {
+                self.read_through(n)
+            };
+            extend(&mut out, names.into_iter().map(|n| (n, arg_span(a))));
+        }
+        out
     }
 
     /// What the arguments of `c`, a call of `sig`, at parameters that pass into a value of type
@@ -576,7 +694,7 @@ impl Cx<'_, '_> {
     fn passed(&self, c: &Call, sig: &Sig<'_>, to: &Type, skip: Option<usize>) -> Held {
         let mut held = Held::default();
         for (n, _) in self.passed_args(c, sig, to, skip) {
-            Self::join(&mut held, self.taken(n, Via::Inner));
+            Self::join(&mut held, self.taken(&n, Via::Inner));
         }
         held
     }
@@ -603,7 +721,7 @@ impl Cx<'_, '_> {
     /// The bindings whose closures the value `rhs` makes may be, as the call it makes passes
     /// them on to its result (R1435), each with its argument's place: the value carries their
     /// failures outside its type (RFC 0219 D1).
-    pub(super) fn passed_on<'r>(&self, rhs: &'r Rhs) -> Vec<(&'r Name, Span)> {
+    pub(super) fn passed_on(&self, rhs: &Rhs) -> Vec<(Name, Span)> {
         match self.passing_call(rhs) {
             Some((c, sig)) => match &sig.ret {
                 Some(ret) => self.passed_args(c, &sig, ret, None),
@@ -640,7 +758,7 @@ impl Cx<'_, '_> {
             self.hold(root, held);
             let field = matches!(a, Arg::Place(..));
             for (n, at) in self.passed_args(c, &sig, &to, Some(k)) {
-                self.failing_write(root, field, n, at);
+                self.failing_write(root, field, &n, at);
             }
         }
     }
