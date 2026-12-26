@@ -403,3 +403,99 @@ fn later({params}) -> {ret} fail Bad {{
     let s = src("", "Unit", &format!("{local}    ret ()"));
     assert_eq!(codes(&s), []);
 }
+
+/// Functions that return a tuple and a record holding their closure argument beside an `i64`.
+const PARTS: &str =
+    "fn pair(cap io: Io, let f: Fn(let Str) -> Unit) -> Tuple(Fn(let Str) -> Unit, i64) {
+    let g: Fn(let Str) -> Unit = copy f
+    let t: Tuple(Fn(let Str) -> Unit, i64) = (g, 1)
+    ret t
+}
+record Box { f: Fn(let Str) -> Unit, n: i64 }
+fn boxed(cap io: Io, let f: Fn(let Str) -> Unit) -> Box {
+    let g: Fn(let Str) -> Unit = copy f
+    let b: Box = Box { f: g, n: 2 }
+    ret b
+}
+";
+
+#[test]
+fn a_part_holds_the_captures_only_when_its_type_can_hold_a_closure() {
+    let f = "Fn(let Str) -> Unit";
+    let t = format!("Tuple({f}, i64)");
+    let made = format!("    let t: {t} = pair(cap io, let k)\n");
+    let boxed = "    let b: Box = boxed(cap io, let k)\n";
+    // A part that can hold the closure escapes with its capability: read by a projection, bound
+    // by a pattern or by a `match` arm.
+    for (ret, body) in [
+        (f, format!("{made}    let h: {f} = t._0\n    ret h")),
+        (f, format!("{made}    let (h, n): {t} = move t\n    ret h")),
+        (
+            f,
+            format!(
+                "{boxed}    match b {{\n        Box {{ f: g, n: _ }} => {{\n            ret g\n        }}\n    }}"
+            ),
+        ),
+    ] {
+        let src = format!("{}{PARTS}", with_closure(ret, &body));
+        assert_eq!(codes(&src), [("E306".to_owned(), 24)], "{body}");
+    }
+    // A part that cannot holds none (#4325).
+    for body in [
+        format!("{made}    let n: i64 = t._1\n    ret n"),
+        format!("{made}    let (h, n): {t} = move t\n    h(let \"a\")\n    ret n"),
+        format!("{boxed}    let n: i64 = b.n\n    ret n"),
+        format!(
+            "{boxed}    match b {{\n        Box {{ f: _, n: n }} => {{\n            ret n\n        }}\n    }}"
+        ),
+    ] {
+        let src = format!("{}{PARTS}", with_closure("i64", &body));
+        assert_eq!(codes(&src), [], "{body}");
+    }
+}
+
+#[test]
+fn a_part_carries_a_failing_closure_only_when_its_type_can_hold_it() {
+    let f = "Fn(let i64) -> i64";
+    let t = format!("Tuple({f}, i64)");
+    let src = |ret: &str, body: &str| {
+        format!(
+            "record Bad {{ code: i64 }}
+fn check(let v: i64) -> i64 fail Bad {{
+    ret v
+}}
+fn pair(let f: {f}) -> {t} {{
+    let g: {f} = copy f
+    let p: {t} = (g, 1)
+    ret p
+}}
+fn later() -> {ret} fail Bad {{
+    let k: {f} = fn [](let v: i64) -> i64 fail Bad {{
+        let r: i64 = check(let v)?
+        ret r
+    }}
+    let t: {t} = pair(let k)
+{body}
+}}
+"
+        )
+    };
+    // A binder of a `let` pattern or a `match` arm that can hold the closure carries it: E426
+    // at its `ret`.
+    for (body, line) in [
+        (format!("    let (h, n): {t} = move t\n    ret h"), 18),
+        (
+            "    match t {\n        (h, _) => {\n            ret h\n        }\n    }".to_owned(),
+            19,
+        ),
+    ] {
+        assert_eq!(codes(&src(f, &body)), [("E426".to_owned(), line)], "{body}");
+    }
+    // One of type `i64` carries nothing.
+    for body in [
+        format!("    let (h, n): {t} = move t\n    ret n"),
+        "    match t {\n        (_, n) => {\n            ret n\n        }\n    }".to_owned(),
+    ] {
+        assert_eq!(codes(&src("i64", &body)), [], "{body}");
+    }
+}

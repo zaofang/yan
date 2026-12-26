@@ -69,6 +69,14 @@ pub(super) fn holds_fn(g: &Globals<'_>, t: &Type) -> bool {
     })
 }
 
+/// Whether a value of type `t`, in a body with type parameters `tparams`, can hold a closure:
+/// its type holds one ([`holds_fn`]), or names a type parameter or `dyn` type, which may stand
+/// for one. A value whose type cannot holds no closure, so none of a closure's captures or its
+/// failure (R1536, R1550).
+pub(super) fn holds_closure(g: &Globals<'_>, t: &Type, tparams: &HashSet<String>) -> bool {
+    holds_fn(g, t) || own::mentions(t, tparams)
+}
+
 /// Whether `t` is, or holds inside a built-in container, tuple, union or refinement, a type
 /// `leaf` accepts. A declared record or sum hides what it holds.
 pub(super) fn shows(t: &Type, leaf: &dyn Fn(&Type) -> bool) -> bool {

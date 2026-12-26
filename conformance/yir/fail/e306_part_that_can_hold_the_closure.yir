@@ -1,0 +1,172 @@
+-- spec: 7.2
+-- rows: R1550
+-- note: a part whose type can hold a closure, read by a projection or bound by a let pattern or a match arm, keeps the capabilities the closure captures, so returning it is E306 (#4325)
+-- expect: E306 at 59:40
+-- expect: E306 at 72:38
+-- expect: E306 at 85:40
+-- expect: E306 at 98:40
+-- expect: E306 at 111:40
+-- expect: E306 at 124:40
+-- expect: E306 at 147:38
+-- expect: E306 at 157:38
+
+module conf.e306_part
+
+record Box { f: Fn(let Str) -> Unit, n: i64 }
+
+fn pair(cap io: Io, let f: Fn(let Str) -> Unit) -> Tuple(Fn(let Str) -> Unit, i64) {
+    let _cp1: Fn(let Str) -> Unit = copy f
+    let _t1: Tuple(Fn(let Str) -> Unit, i64) = (_cp1, 1)
+    ret _t1
+}
+
+fn pair_t[T: Type](cap io: Io, let x: T) -> Tuple(T, i64) {
+    let _cp1: T = copy x
+    let _t1: Tuple(T, i64) = (_cp1, 2)
+    ret _t1
+}
+
+fn pair_box(cap io: Io, let f: Fn(let Str) -> Unit) -> Tuple(Box, i64) {
+    let _cp1: Fn(let Str) -> Unit = copy f
+    let _t1: Box = Box { f: _cp1, n: 2 }
+    let _t2: Tuple(Box, i64) = (_t1, 1)
+    ret _t2
+}
+
+fn pair_opt(cap io: Io, let f: Fn(let Str) -> Unit) -> Tuple(Option[Fn(let Str) -> Unit], i64) {
+    let _cp1: Fn(let Str) -> Unit = copy f
+    let _t1: Option[Fn(let Str) -> Unit] = Some { value: _cp1 }
+    let _t2: Tuple(Option[Fn(let Str) -> Unit], i64) = (_t1, 1)
+    ret _t2
+}
+
+fn pair_list(cap io: Io, let f: Fn(let Str) -> Unit) -> Tuple(List[Fn(let Str) -> Unit], i64) {
+    var _t1: List[Fn(let Str) -> Unit] = std.list.new[Fn(let Str) -> Unit]()
+    let _cp1: Fn(let Str) -> Unit = copy f
+    std.list.append[Fn(let Str) -> Unit](inout _t1, sink _cp1)
+    let _t2: Tuple(List[Fn(let Str) -> Unit], i64) = (_t1, 1)
+    ret _t2
+}
+
+fn nest(cap io: Io, let f: Fn(let Str) -> Unit) -> Tuple(Tuple(Fn(let Str) -> Unit, i64), i64) {
+    let _cp1: Fn(let Str) -> Unit = copy f
+    let _t1: Tuple(Fn(let Str) -> Unit, i64) = (_cp1, 2)
+    let _t2: Tuple(Tuple(Fn(let Str) -> Unit, i64), i64) = (_t1, 1)
+    ret _t2
+}
+
+fn fn_part(cap io: Io) -> Fn(let Str) -> Unit {
+    let _t2: Fn(let Str) -> Unit = fn [let io](let s: Str) -> Unit {
+        let _t1: Unit = std.io.print(cap io, let s)
+        ret _t1
+    }
+    let _t3: Tuple(Fn(let Str) -> Unit, i64) = pair(cap io, let _t2)
+    let _t4: Fn(let Str) -> Unit = _t3._0
+    let _t5: i64 = _t3._1
+    let h: Fn(let Str) -> Unit = move _t4
+    let _: i64 = _t5
+    ret h
+}
+
+fn tparam_part(cap io: Io) -> Fn(let Str) -> Unit {
+    let g: Fn(let Str) -> Unit = fn [let io](let s: Str) -> Unit {
+        let _t1: Unit = std.io.print(cap io, let s)
+        ret _t1
+    }
+    let _t2: Tuple(Fn(let Str) -> Unit, i64) = pair_t[Fn(let Str) -> Unit](cap io, let g)
+    let _t3: Fn(let Str) -> Unit = _t2._0
+    let _t4: i64 = _t2._1
+    let h: Fn(let Str) -> Unit = move _t3
+    let _: i64 = _t4
+    ret h
+}
+
+fn record_part(cap io: Io) -> Box {
+    let _t2: Fn(let Str) -> Unit = fn [let io](let s: Str) -> Unit {
+        let _t1: Unit = std.io.print(cap io, let s)
+        ret _t1
+    }
+    let _t3: Tuple(Box, i64) = pair_box(cap io, let _t2)
+    let _t4: Box = _t3._0
+    let _t5: i64 = _t3._1
+    let b: Box = move _t4
+    let _: i64 = _t5
+    ret b
+}
+
+fn opt_part(cap io: Io) -> Option[Fn(let Str) -> Unit] {
+    let _t2: Fn(let Str) -> Unit = fn [let io](let s: Str) -> Unit {
+        let _t1: Unit = std.io.print(cap io, let s)
+        ret _t1
+    }
+    let _t3: Tuple(Option[Fn(let Str) -> Unit], i64) = pair_opt(cap io, let _t2)
+    let _t4: Option[Fn(let Str) -> Unit] = _t3._0
+    let _t5: i64 = _t3._1
+    let o: Option[Fn(let Str) -> Unit] = move _t4
+    let _: i64 = _t5
+    ret o
+}
+
+fn list_part(cap io: Io) -> List[Fn(let Str) -> Unit] {
+    let _t2: Fn(let Str) -> Unit = fn [let io](let s: Str) -> Unit {
+        let _t1: Unit = std.io.print(cap io, let s)
+        ret _t1
+    }
+    let _t3: Tuple(List[Fn(let Str) -> Unit], i64) = pair_list(cap io, let _t2)
+    let _t4: List[Fn(let Str) -> Unit] = _t3._0
+    let _t5: i64 = _t3._1
+    let xs: List[Fn(let Str) -> Unit] = move _t4
+    let _: i64 = _t5
+    ret xs
+}
+
+fn nested_part(cap io: Io) -> Fn(let Str) -> Unit {
+    let _t2: Fn(let Str) -> Unit = fn [let io](let s: Str) -> Unit {
+        let _t1: Unit = std.io.print(cap io, let s)
+        ret _t1
+    }
+    let _t3: Tuple(Tuple(Fn(let Str) -> Unit, i64), i64) = nest(cap io, let _t2)
+    let _t4: Tuple(Fn(let Str) -> Unit, i64) = _t3._0
+    let _t5: i64 = _t3._1
+    let t: Tuple(Fn(let Str) -> Unit, i64) = move _t4
+    let _: i64 = _t5
+    let _t6: Fn(let Str) -> Unit = t._0
+    let _t7: i64 = t._1
+    let g: Fn(let Str) -> Unit = move _t6
+    let _: i64 = _t7
+    ret g
+}
+
+fn boxed(cap io: Io, let f: Fn(let Str) -> Unit) -> Box {
+    let _cp1: Fn(let Str) -> Unit = copy f
+    let _t1: Box = Box { f: _cp1, n: 3 }
+    ret _t1
+}
+
+fn tuple_pattern(cap io: Io) -> Fn(let Str) -> Unit {
+    let k: Fn(let Str) -> Unit = fn [let io](let s: Str) -> Unit {
+        let u: Unit = std.io.print(cap io, let s)
+        ret u
+    }
+    let t: Tuple(Fn(let Str) -> Unit, i64) = pair(cap io, let k)
+    let (a, b): Tuple(Fn(let Str) -> Unit, i64) = move t
+    ret a
+}
+
+fn match_binder(cap io: Io) -> Fn(let Str) -> Unit {
+    let k: Fn(let Str) -> Unit = fn [let io](let s: Str) -> Unit {
+        let u: Unit = std.io.print(cap io, let s)
+        ret u
+    }
+    let b: Box = boxed(cap io, let k)
+    match b {
+        Box { f: g, n: _ } => {
+            ret g
+        }
+    }
+}
+
+pub fn main(cap io: Io) -> Unit {
+    std.io.print(cap io, let "m")
+    ret ()
+}

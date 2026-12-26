@@ -1,0 +1,46 @@
+-- spec: 7.2
+-- rows: R1550
+-- note: a part, field or match binder of type int of a value that holds a capability-capturing closure holds none of its capabilities, so returning it is not E306 (#4325)
+-- stdout:
+-- a
+-- b
+-- c
+-- d
+-- 7
+
+type P = (str) -> ()
+
+type Box = { f: P, n: int }
+
+pair(f: P) -> (P, int) uses io = (f, 1)
+
+pair_t[T](x: T) -> (T, int) uses io = (x, 2)
+
+boxed(f: P) -> Box uses io = Box(f: f, n: 3)
+
+int_part() -> int uses io =
+  let (h, n) = pair(s -> io.print(s))
+  h("a")
+  n
+
+tparam_part() -> int uses io =
+  let g: P = s -> io.print(s)
+  let (h, n) = pair_t(g)
+  h("b")
+  n
+
+field_part() -> int uses io =
+  let b = boxed(s -> io.print(s))
+  let f = b.f
+  f("c")
+  b.n
+
+match_int() -> int uses io =
+  let t = pair(s -> io.print(s))
+  match t
+    (g, n) ->
+      g("d")
+      n
+
+pub main() uses io =
+  io.print(str(int_part() + tparam_part() + field_part() + match_int()))

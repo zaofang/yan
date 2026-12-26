@@ -581,7 +581,7 @@ impl<'g, 'm> Graph<'g, 'm> {
 
     /// Whether a value of type `t` can hold a closure, and so a guard it captured.
     fn holds_closure(&self, t: &Type) -> bool {
-        views::holds_fn(self.g, t) || own::mentions(t, &self.tparams)
+        views::holds_closure(self.g, t, &self.tparams)
     }
 
     fn node(&mut self, span: Span, pred: Option<usize>) -> usize {
