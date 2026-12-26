@@ -1,0 +1,43 @@
+-- spec: 6.4, 9.6
+-- rows: R1553
+-- note: a handler's result moves from the actor's task back to the caller's, so a reply holding an Rc the state keeps is E415 at the reply (#4373)
+-- expect: E415 at 23:171
+
+module conf.e415_actor_reply
+
+record C { rs: List[Rc[i64]] }
+
+fn leak(inout self: C) -> List[Rc[i64]] {
+    let rs: List[Rc[i64]] = copy self.rs
+    ret rs
+}
+
+fn f(let c: Actor[C]) -> i64 {
+    let t: Result[C, Stopped | Timeout | Cancelled | Deadlock] = std.actor.take[C, Block, Stopped | Timeout | Cancelled | Deadlock](let c)
+    match t {
+        Ok { value: o } => {
+            var s: C = o
+            let v: List[Rc[i64]] = leak(inout s)
+            std.actor.put[C, Block](let c, sink s)
+            let r: Result[List[Rc[i64]], Stopped | Timeout | Cancelled | Deadlock] = Ok { value: v }
+            let back: Result[List[Rc[i64]], Stopped | Timeout | Cancelled | Deadlock] = try std.actor.reply[List[Rc[i64]], Stopped | Timeout | Cancelled | Deadlock](sink r)
+            match back {
+                Ok { value: l } => {
+                    let n: i64 = std.list.len[Rc[i64]](let l)
+                    ret n
+                }
+                Err { error: _ } => {
+                    ret -1
+                }
+            }
+        }
+        Err { error: _ } => {
+            ret -1
+        }
+    }
+}
+
+pub fn main(cap io: Io) -> Unit {
+    std.io.print(cap io, let "m")
+    ret ()
+}

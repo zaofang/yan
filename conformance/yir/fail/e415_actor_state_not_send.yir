@@ -1,0 +1,69 @@
+-- spec: 6.4, 9.6
+-- rows: R1552
+-- note: an actor's state moves into the actor's task, so the state of a spawn, the state a start closure returns and what that closure captures are Send; a state holding an Rc, or a closure that captures one, is E415 (#4373)
+-- expect: E415 at 31:57
+-- expect: E415 at 42:57
+-- expect: E415 at 52:58
+-- expect: E415 at 62:54
+
+module conf.e415_actor_state
+
+record W { r: Rc[i64] }
+
+record B { f: Fn() -> i64 }
+
+record Bad { r: Option[Rc[i64]] }
+
+record A { n: i64 }
+
+fn size(let r: Rc[i64]) -> i64 {
+    ret 1
+}
+
+fn keep(let r: Rc[i64]) -> A {
+    let a: A = A { n: 1 }
+    ret a
+}
+
+fn spawn_rc(let r: Rc[i64]) -> Unit {
+    let c: Rc[i64] = std.rc.share[i64](let r)
+    let w: W = W { r: c }
+    var h: Actor[W] = std.actor.spawn_as[W, Block](sink w, let 1024, let 0)
+    ret ()
+}
+
+fn spawn_closure(let r: Rc[i64]) -> Unit {
+    let c: Rc[i64] = std.rc.share[i64](let r)
+    let g: Fn() -> i64 = fn [let c]() -> i64 {
+        let n: i64 = size(let c)
+        ret n
+    }
+    let b: B = B { f: g }
+    var h: Actor[B] = std.actor.spawn_as[B, Block](sink b, let 1024, let 0)
+    ret ()
+}
+
+fn start_bad() -> Unit {
+    let s: Fn() -> Bad = fn []() -> Bad {
+        let o: Option[Rc[i64]] = None
+        let b: Bad = Bad { r: o }
+        ret b
+    }
+    var h: Actor[Bad] = std.actor.start[Bad, Block](sink s, let 0, let 1024, let 0)
+    ret ()
+}
+
+fn start_rc(let r: Rc[i64]) -> Unit {
+    let c: Rc[i64] = std.rc.share[i64](let r)
+    let t: Fn() -> A = fn [let c]() -> A {
+        let a: A = keep(let c)
+        ret a
+    }
+    var h: Actor[A] = std.actor.start[A, Block](sink t, let 0, let 1024, let 0)
+    ret ()
+}
+
+pub fn main(cap io: Io) -> Unit {
+    std.io.print(cap io, let "m")
+    ret ()
+}
