@@ -1,0 +1,65 @@
+-- spec: 4.5, 6.4, 7.2
+-- rows: R1025, R1066, R1554
+-- note: a view has what its places' closures have and no more: two branches call a Sync closure through one view, a callee that declares `io` is given a view of a closure that captures it, and passing the view lets none of its closures out (#4376)
+
+module conf.view_sync_closures_and_declared_io
+
+fn put(cap io: Io, let m: MutView[Fn(let Str) -> Unit], let f: Fn(let Str) -> Unit) -> Unit {
+    m[0] = copy f
+    ret ()
+}
+
+fn run_io(cap io: Io, let v: View[Fn(let Str) -> Unit]) -> Unit {
+    let _t1: Fn(let Str) -> Unit = v[0]
+    _t1(let "x")
+    ret ()
+}
+
+fn both(let k: i64) -> i64 {
+    let h: par Fn(let i64) -> i64 = fn [let k](let x: i64) -> i64 {
+        let _t1: i64 = add_checked_i64(let x, let k)
+        ret _t1
+    }
+    var _t2: List[par Fn(let i64) -> i64] = std.list.new[par Fn(let i64) -> i64]()
+    std.list.append[par Fn(let i64) -> i64](inout _t2, sink h)
+    let xs: List[par Fn(let i64) -> i64] = move _t2
+    let v: View[par Fn(let i64) -> i64] = std.list.view[par Fn(let i64) -> i64](let xs)
+    par {
+        {
+            let _t3: par Fn(let i64) -> i64 = v[0]
+            let a: i64 = _t3(let 1)
+        }
+        {
+            let _t4: par Fn(let i64) -> i64 = v[0]
+            let b: i64 = _t4(let 2)
+        }
+    }
+    let _t5: i64 = add_checked_i64(let a, let b)
+    ret _t5
+}
+
+fn declared(cap io: Io) -> Unit {
+    let _t1: Fn(let Str) -> Unit = fn [](let s: Str) -> Unit {
+        ret ()
+    }
+    var _t2: List[Fn(let Str) -> Unit] = std.list.new[Fn(let Str) -> Unit]()
+    std.list.append[Fn(let Str) -> Unit](inout _t2, sink _t1)
+    var xs: List[Fn(let Str) -> Unit] = move _t2
+    let _t5: Fn(let Str) -> Unit = fn [let io](let s: Str) -> Unit {
+        let _t4: Unit = std.io.print(cap io, let s)
+        ret _t4
+    }
+    let _t3: MutView[Fn(let Str) -> Unit] = std.list.mut_view[Fn(let Str) -> Unit](inout xs)
+    put(cap io, let _t3, let _t5)
+    let _t6: View[Fn(let Str) -> Unit] = std.list.view[Fn(let Str) -> Unit](let xs)
+    run_io(cap io, let _t6)
+    ret ()
+}
+
+pub fn main(cap io: Io) -> Unit {
+    declared(cap io)
+    let _t1: i64 = both(let 1)
+    let _t2: Str = std.fmt.show[i64](let _t1)
+    std.io.print(cap io, let _t2)
+    ret ()
+}

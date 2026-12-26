@@ -4342,3 +4342,8 @@ sections = "6.4, 9.6, 17.3"
 rows = "R1553"
 topic = "a handler call's reply is a payload (6.4): the handler's result and failure move from the actor's task back to the caller's and are Send (E415) by type (R1040) at the call, decided where a generic handler is instantiated (RFC 0227 D2, #4373)"
 sections = "6.4, 9.6"
+
+[[entry]]
+rows = "R1554"
+topic = "a view a std call returns, a copy, slice or other view of it and a view a callee returns from it lend the places it is made from: a read through it reads them and takes what they hold, and the view has the auto traits (R1292) and the captured capabilities (R1025, R1526) of their closures when its type can hold a closure (R1550), and none of their escape facts or failure, so passing, copying or sinking it lets nothing out; a `par` branch that borrows it is checked by type (R1066, E417) and a callee given it must declare those capabilities (E301) (RFC 0228 D1, amends R1551, #4376)"
+sections = "7.2, 6.4"

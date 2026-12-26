@@ -1,0 +1,23 @@
+-- spec: 4.5, 6.4
+-- rows: R1066, R1554
+-- note: a view has the auto traits of the places it lends, so a `par` branch that borrows a view of a closure that is not Sync needs it Sync by its type, as for the list: two branches, and one branch alone, are E417 (#4376)
+-- expect: E417 at 13:13
+-- expect: E417 at 21:13
+
+two(c: Cell[int]) -> int =
+  let h: (int) -> int = x -> x + c.get()
+  let xs = [h]
+  let v = xs.view()
+  par
+    let a = v[0](1)
+    let b = v[0](2)
+  a + b
+
+one(c: Cell[int]) -> int =
+  let h: (int) -> int = x -> x + c.get()
+  let xs = [h]
+  let v = xs.view()
+  par
+    let a = v[0](1)
+    let b = 2
+  a + b

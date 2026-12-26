@@ -155,6 +155,23 @@
    "expect": []
   },
   {
+   "path": "yag/pass/concurrency/view_of_sync_closures_and_declared_io.yag",
+   "kind": "pass",
+   "milestone": "M1",
+   "spec": [
+    "4.5",
+    "6.4",
+    "7.2"
+   ],
+   "rows": [
+    "R1025",
+    "R1066",
+    "R1554"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yag/pass/contracts/clauses.yag",
    "kind": "pass",
    "milestone": "M1",
@@ -1209,6 +1226,53 @@
    ]
   },
   {
+   "path": "yag/fail/caps/e301_view_of_closure_capturing_io.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5",
+    "7.2"
+   ],
+   "rows": [
+    "R1025",
+    "R1541",
+    "R1554"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W820",
+     "line": 12,
+     "col": 5
+    },
+    {
+     "code": "W820",
+     "line": 15,
+     "col": 5
+    },
+    {
+     "code": "W820",
+     "line": 18,
+     "col": 5
+    },
+    {
+     "code": "E301",
+     "line": 23,
+     "col": 9
+    },
+    {
+     "code": "E301",
+     "line": 28,
+     "col": 11
+    },
+    {
+     "code": "E301",
+     "line": 34,
+     "col": 9
+    }
+   ]
+  },
+  {
    "path": "yag/fail/caps/e306_capability_captured.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -2057,6 +2121,47 @@
    ]
   },
   {
+   "path": "yag/fail/concurrency/e417_view_of_closure_not_sync_in_branch.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5",
+    "6.4"
+   ],
+   "rows": [
+    "R1066",
+    "R1554"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W820",
+     "line": 15,
+     "col": 13
+    },
+    {
+     "code": "E417",
+     "line": 16,
+     "col": 13
+    },
+    {
+     "code": "W820",
+     "line": 16,
+     "col": 13
+    },
+    {
+     "code": "E417",
+     "line": 24,
+     "col": 13
+    },
+    {
+     "code": "W820",
+     "line": 24,
+     "col": 13
+    }
+   ]
+  },
+  {
    "path": "yag/fail/concurrency/e705_branch_reads_sibling.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -2363,6 +2468,38 @@
      "code": "E709",
      "line": 7,
      "col": 11
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/concurrency/e709_view_of_closure_reaching_mutex.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5",
+    "6.4",
+    "6.5"
+   ],
+   "rows": [
+    "R1041",
+    "R1554"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E709",
+     "line": 12,
+     "col": 5
+    },
+    {
+     "code": "W820",
+     "line": 13,
+     "col": 13
+    },
+    {
+     "code": "W820",
+     "line": 14,
+     "col": 13
     }
    ]
   },
@@ -22348,6 +22485,21 @@
    "expect": []
   },
   {
+   "path": "yn/pass/caps/view_to_callee_that_declares_io.yn",
+   "kind": "pass",
+   "milestone": "M3",
+   "spec": [
+    "4.5",
+    "7.2"
+   ],
+   "rows": [
+    "R1025",
+    "R1554"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yn/pass/concurrency/mutex_of_int_send_sync.yn",
    "kind": "pass",
    "milestone": "M3",
@@ -22356,6 +22508,21 @@
    ],
    "rows": [
     "R1040"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
+   "path": "yn/pass/concurrency/view_of_sync_closures_in_branches.yn",
+   "kind": "pass",
+   "milestone": "M3",
+   "spec": [
+    "4.5",
+    "6.4"
+   ],
+   "rows": [
+    "R1066",
+    "R1554"
    ],
    "flags": [],
    "expect": []
@@ -22832,6 +22999,38 @@
    ]
   },
   {
+   "path": "yn/fail/caps/e301_view_of_closure_capturing_io.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "4.5",
+    "7.2"
+   ],
+   "rows": [
+    "R1025",
+    "R1541",
+    "R1554"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E301",
+     "line": 22,
+     "col": 7
+    },
+    {
+     "code": "E301",
+     "line": 27,
+     "col": 9
+    },
+    {
+     "code": "E301",
+     "line": 33,
+     "col": 7
+    }
+   ]
+  },
+  {
    "path": "yn/fail/caps/e306_closure_read_back_from_list.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -23129,6 +23328,32 @@
    ]
   },
   {
+   "path": "yn/fail/concurrency/e417_view_of_closure_not_sync_in_branch.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "4.5",
+    "6.4"
+   ],
+   "rows": [
+    "R1066",
+    "R1554"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E417",
+     "line": 13,
+     "col": 13
+    },
+    {
+     "code": "E417",
+     "line": 21,
+     "col": 13
+    }
+   ]
+  },
+  {
    "path": "yn/fail/concurrency/e705_branch_reads_sibling.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -23183,6 +23408,28 @@
      "code": "E709",
      "line": 7,
      "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/concurrency/e709_view_of_closure_reaching_mutex.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "4.5",
+    "6.4",
+    "6.5"
+   ],
+   "rows": [
+    "R1041",
+    "R1554"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E709",
+     "line": 10,
+     "col": 3
     }
    ]
   },
@@ -31631,6 +31878,23 @@
    "expect": []
   },
   {
+   "path": "yir/pass/view_of_sync_closures_and_declared_io.yir",
+   "kind": "pass",
+   "milestone": "M0",
+   "spec": [
+    "4.5",
+    "6.4",
+    "7.2"
+   ],
+   "rows": [
+    "R1025",
+    "R1066",
+    "R1554"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yir/fail/e017_place_argument_leaves.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -32583,6 +32847,38 @@
      "code": "E301",
      "line": 18,
      "col": 41
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e301_view_of_closure_capturing_io.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.5",
+    "7.2"
+   ],
+   "rows": [
+    "R1025",
+    "R1541",
+    "R1554"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E301",
+     "line": 41,
+     "col": 13
+    },
+    {
+     "code": "E301",
+     "line": 59,
+     "col": 15
+    },
+    {
+     "code": "E301",
+     "line": 80,
+     "col": 13
     }
    ]
   },
@@ -34293,6 +34589,32 @@
    ]
   },
   {
+   "path": "yir/fail/e417_view_of_closure_not_sync_in_branch.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.5",
+    "6.4"
+   ],
+   "rows": [
+    "R1066",
+    "R1554"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E417",
+     "line": 25,
+     "col": 43
+    },
+    {
+     "code": "E417",
+     "line": 45,
+     "col": 43
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e420_become_borrows_local.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -34996,6 +35318,28 @@
      "code": "E705",
      "line": 9,
      "col": 44
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e709_view_of_closure_reaching_mutex.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.5",
+    "6.4",
+    "6.5"
+   ],
+   "rows": [
+    "R1041",
+    "R1554"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E709",
+     "line": 19,
+     "col": 5
     }
    ]
   },
