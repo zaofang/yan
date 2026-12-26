@@ -29,7 +29,7 @@ impl Cx<'_, '_> {
     /// is fail-transparent, else the union of its sources' ([`Cx::failing_sources`]).
     pub(crate) fn failing_of(&self, ty: &Type, rhs: &Rhs) -> Option<Type> {
         if let Rhs::Closure(c) = rhs {
-            return transparent(ty, c, self.def.fail.as_ref());
+            return transparent(ty, c, self.fail.as_ref());
         }
         Self::failing_sources(ty, rhs)
             .iter()
@@ -92,7 +92,7 @@ impl Cx<'_, '_> {
         match rhs {
             Rhs::Atom(_) => {}
             Rhs::Closure(c) => {
-                if let Some(e) = transparent(ty_or, c, self.def.fail.as_ref()) {
+                if let Some(e) = transparent(ty_or, c, self.fail.as_ref()) {
                     if field || self.hands_back(root) {
                         self.failing_report(None, ty, e, at, at, Some(How::Store));
                     } else {

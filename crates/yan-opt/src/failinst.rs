@@ -11,7 +11,7 @@
 use std::collections::{HashMap, HashSet};
 
 use yan_core::ast::*;
-use yan_core::failing::{call_fail_type, raises, transparent};
+use yan_core::failing::{body_fail, call_fail_type, raises, transparent};
 use yan_core::type_text;
 
 use crate::Error;
@@ -303,16 +303,20 @@ impl<'p, 'a> Walk<'p, 'a> {
     }
 
     /// Walks the body of `c`, bound at the type `ty`. What it fails with when it is
-    /// fail-transparent is returned, and written on a closure that took the `fail` type around it.
+    /// fail-transparent is returned. A closure that raises and writes no `fail` gets the one its
+    /// body raises into (R1544): the `fail` type around it, or that of the function type it is
+    /// bound at (R1506).
     fn closure(&mut self, ty: &Type, c: &mut Closure) -> Result<Option<Type>, Error> {
-        if c.fail.is_none() && self.fail.is_none() && raises(&c.body) {
-            return unsupported("a failing closure in a function without `fail`");
+        let inner = body_fail(Some(ty), c, self.fail.as_ref());
+        if c.fail.is_none() && raises(&c.body) {
+            // `yan check` reports such a raise (E310, R1543).
+            if inner.is_none() {
+                return unsupported("a failing closure in a function without `fail`");
+            }
+            c.fail = inner;
         }
         let made = transparent(ty, c, self.fail.as_ref());
         self.body(c)?;
-        if made.is_some() {
-            c.fail = made.clone();
-        }
         Ok(made)
     }
 

@@ -31556,6 +31556,27 @@
    ]
   },
   {
+   "path": "yir/fail/e310_closure_bound_at_fail_type.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.6",
+    "8.1"
+   ],
+   "rows": [
+    "R1544",
+    "R1506"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E310",
+     "line": 23,
+     "col": 22
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e310_method.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -31589,6 +31610,42 @@
      "code": "E310",
      "line": 14,
      "col": 18
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e310_raise_outside_fail.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "8.1",
+    "4.6"
+   ],
+   "rows": [
+    "R1543",
+    "R1544"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E310",
+     "line": 23,
+     "col": 18
+    },
+    {
+     "code": "E310",
+     "line": 29,
+     "col": 5
+    },
+    {
+     "code": "E310",
+     "line": 34,
+     "col": 22
+    },
+    {
+     "code": "E310",
+     "line": 43,
+     "col": 9
     }
    ]
   },
@@ -33041,6 +33098,26 @@
    ]
   },
   {
+   "path": "yir/fail/e426_transparent_closure_in_failing_closure.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [
+    "R1544",
+    "R1339"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E426",
+     "line": 27,
+     "col": 31
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e427_contract_argument_conventions.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -33642,6 +33719,24 @@
    "flags": [],
    "expect": [],
    "stdout": "7\n[7]\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/closure_raises_into_its_binding.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "4.6",
+    "8.1"
+   ],
+   "rows": [
+    "R1544",
+    "R1543",
+    "R1506"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "7\n-4\n-6\n9\n",
    "exit": 0
   },
   {

@@ -35,6 +35,7 @@ mod once_tasks;
 mod one_place;
 pub mod own;
 mod post;
+mod raise_up;
 #[cfg(test)]
 mod release_tests;
 mod top_level;
@@ -973,8 +974,9 @@ struct Cx<'g, 'm> {
     is_gen: bool,
     /// The result type `ret` checks against: the function's, or the innermost closure's.
     ret: Type,
-    /// The failure a `?` passes up into: the function's, or that of the innermost closure that
-    /// writes one; a closure without `fail` is fail-transparent (4.6, R1339).
+    /// The failure a `?` or `fail` passes up into: the function's, or the innermost closure's
+    /// ([`yan_core::failing::body_fail`], R1544); a closure without `fail` bound at a function
+    /// type without `fail` is fail-transparent (4.6, R1339). `None`: a raise is E310 (R1543).
     fail: Option<Type>,
     env: HashMap<Name, Binding>,
     /// Bindings in order, for the end-of-body checks.
@@ -2088,7 +2090,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 let fail_sources = Self::failing_sources(ty, rhs);
                 let holds_linear = self.holds_linear(rhs);
                 self.passing.clone_from(&fail_sources);
-                let got = self.rhs(rhs, *rhs_span);
+                let got = self.rhs(rhs, Some(ty), *rhs_span);
                 self.passing.clear();
                 self.rhs_compatible(rhs, ty, got, *rhs_span);
                 if let Rhs::Dyn { place, .. } = rhs {
@@ -2167,7 +2169,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 let ty = (self.env.get(&place.root).and_then(|b| b.ty.clone()))
                     .and_then(|t| yan_core::lent::place_ty(self.g.ast, &t, &place.projs));
                 self.failing_assign_rhs(place, ty.as_ref(), rhs, *rhs_span);
-                let got = self.rhs(rhs, *rhs_span);
+                let got = self.rhs(rhs, ty.as_ref(), *rhs_span);
                 // An element of a `MutView` is written through the view, not the binding (4.5).
                 let through_view = matches!(place.projs.first(), Some(Proj::Index(_)))
                     && self.env.get(&place.root).is_some_and(|b| {
@@ -2317,7 +2319,8 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.flow.exit();
             }
             StmtKind::Fail(a) => {
-                self.atom(a, How::Ret);
+                let raised = self.atom(a, How::Ret);
+                self.raise_up(raised.as_deref(), s.span, true);
                 self.consume(&s.kind, s.span);
                 self.hand_back(s.span);
                 self.flow.fail();
@@ -2484,10 +2487,10 @@ impl<'g, 'm> Cx<'g, 'm> {
                     yan_diag::message("I001.reuse_appears_optimized", &[]),
                 );
                 self.use_name(name, s.span, How::Move);
-                self.rhs(&Rhs::Ctor(ctor.clone()), s.span);
+                self.rhs(&Rhs::Ctor(ctor.clone()), None, s.span);
             }
             StmtKind::Rhs(rhs) => {
-                let got = self.rhs(rhs, s.span);
+                let got = self.rhs(rhs, None, s.span);
                 match rhs {
                     Rhs::Try(_) => self.err(
                         "E311",
@@ -2916,8 +2919,8 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
     }
 
-    /// The type text of `rhs` when it is known.
-    fn rhs(&mut self, rhs: &Rhs, at: Span) -> Option<String> {
+    /// The type text of `rhs`, bound at `ty` when known, when it is known.
+    fn rhs(&mut self, rhs: &Rhs, ty: Option<&Type>, at: Span) -> Option<String> {
         match rhs {
             Rhs::Atom(a) => self.atom(a, How::Read),
             Rhs::Call(c) => self.call(c).0,
@@ -2936,6 +2939,15 @@ impl<'g, 'm> Cx<'g, 'm> {
                     _ => None,
                 };
                 let callee_fail = (callee.as_deref().and_then(|f| f.fail.clone())).or(local_fail);
+                // A local fail-transparent closure fails with the failure it carries (R1200).
+                let carried = match &call.path[..] {
+                    [n] => self.env.get(n).and_then(|b| b.fails.clone()),
+                    _ => None,
+                };
+                let raised = callee_fail.as_ref().or(carried.as_ref()).map(type_text);
+                if self.raise_up(raised.as_deref(), call.span, false) {
+                    return ret;
+                }
                 if let (None, Some(cft), Some(own)) =
                     (via, callee_fail.as_ref(), self.fail.as_ref())
                 {
@@ -3097,10 +3109,9 @@ impl<'g, 'm> Cx<'g, 'm> {
                     self.is_gen,
                     mem::replace(&mut self.ret, c.ret.clone()),
                 );
-                let outer_fail = match &c.fail {
-                    Some(f) => self.fail.replace(f.clone()),
-                    None => self.fail.clone(),
-                };
+                // The failure the body raises into (R1544): `None` makes a raise in it E310.
+                let inner = yan_core::failing::body_fail(ty, c, self.fail.as_ref());
+                let outer_fail = mem::replace(&mut self.fail, inner);
                 let mut captured: Vec<(yan_flow::Binding, &Name)> = (c.captures.iter())
                     .filter_map(|(_, n, _)| self.env.get(n).map(|b| (b.id, n)))
                     .collect();
