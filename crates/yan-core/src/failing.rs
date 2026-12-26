@@ -95,6 +95,16 @@ pub fn call_fail_type(callee: Option<&Type>, closure: &Type) -> Type {
     }
 }
 
+/// Whether a failure of type `raised` passes into the failure `own` with no conversion (8.1):
+/// `own` itself, a member of it, or a union of its members. A `?` without `via` injects only so,
+/// and a `fail` statement raises only so (R1548); anything else is the `?`'s `From` (E310) or
+/// the `fail` operand's type mismatch (E201).
+pub fn injects(own: &Type, raised: &Type) -> bool {
+    let text = crate::type_text;
+    let own_ms: Vec<String> = members(own).iter().map(text).collect();
+    text(own) == text(raised) || members(raised).iter().all(|m| own_ms.contains(&text(m)))
+}
+
 /// The built-in lazy iterator type `iter[T]`, spelled `Iter` in Core.
 pub fn is_iter(t: &Type) -> bool {
     matches!(t, Type::Named(n) if matches!(n.path.as_slice(), [p] if p == "Iter"))

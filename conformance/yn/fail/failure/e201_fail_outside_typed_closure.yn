@@ -1,0 +1,16 @@
+-- spec: 4.6, 8.1
+-- rows: R1549, R1548
+-- note: a closure bound at `(int) -> int fail Other` raises into `Other`, not into the `Bad` of the function that makes it, so its `else fail Bad(...)` is E201 at the operand (#4342)
+-- expect: E201 at 15:60
+
+type Bad = { code: int }
+type Other = { code: int }
+
+check(x: int) -> int fail Bad =
+  if x < 0
+    fail Bad(code: x)
+  x
+
+wrong(v: int) -> int fail Bad =
+  let f: (int) -> int fail Other = x -> check(x) else fail Bad(code: x)
+  f(v) else e -> e.code

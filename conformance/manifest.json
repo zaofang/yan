@@ -3082,6 +3082,27 @@
    ]
   },
   {
+   "path": "yag/fail/failure/e201_fail_outside_typed_lambda.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.6",
+    "8.1"
+   ],
+   "rows": [
+    "R1549",
+    "R1548"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 18,
+     "col": 73
+    }
+   ]
+  },
+  {
    "path": "yag/fail/failure/e201_failing_value_for_plain_callable.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -14637,6 +14658,23 @@
    "exit": 0
   },
   {
+   "path": "yag/run/failure/fail_into_typed_lambda.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.6",
+    "8.1"
+   ],
+   "rows": [
+    "R1549",
+    "R1548"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3 -4\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/failure/fail_scalar_member_panics_contract.yag",
    "kind": "run",
    "milestone": "M1",
@@ -22724,6 +22762,27 @@
    ]
   },
   {
+   "path": "yn/fail/failure/e201_fail_outside_typed_closure.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "4.6",
+    "8.1"
+   ],
+   "rows": [
+    "R1549",
+    "R1548"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 15,
+     "col": 60
+    }
+   ]
+  },
+  {
    "path": "yn/fail/failure/e310_missing_from.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -28147,6 +28206,23 @@
    "exit": 3
   },
   {
+   "path": "yn/run/failure/fail_into_typed_closure.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "4.6",
+    "8.1"
+   ],
+   "rows": [
+    "R1549",
+    "R1548"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3 -4\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/failure/fallback_block.yn",
    "kind": "run",
    "milestone": "M3",
@@ -30544,6 +30620,21 @@
    "expect": []
   },
   {
+   "path": "yir/pass/fail_in_impl_reads_its_associated_failure.yir",
+   "kind": "pass",
+   "milestone": "M0",
+   "spec": [
+    "8.1",
+    "10.2"
+   ],
+   "rows": [
+    "R1548",
+    "R1216"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yir/pass/generators_and_stage0.yir",
    "kind": "pass",
    "milestone": "M0",
@@ -31217,6 +31308,47 @@
      "code": "E201",
      "line": 33,
      "col": 18
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e201_fail_outside_its_failure.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "8.1",
+    "4.6"
+   ],
+   "rows": [
+    "R1548",
+    "R1544"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 18,
+     "col": 10
+    },
+    {
+     "code": "E201",
+     "line": 23,
+     "col": 10
+    },
+    {
+     "code": "E201",
+     "line": 29,
+     "col": 14
+    },
+    {
+     "code": "E201",
+     "line": 38,
+     "col": 14
+    },
+    {
+     "code": "E201",
+     "line": 54,
+     "col": 14
     }
    ]
   },
@@ -34152,6 +34284,23 @@
    "flags": [],
    "expect": [],
    "stdout": "0.3\n16777216.0\n(16777216.0, 0.2)\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/fail_raises_its_failure.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.1",
+    "4.6"
+   ],
+   "rows": [
+    "R1548",
+    "R1544"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "-2\n-5\nfailed\n",
    "exit": 0
   },
   {

@@ -1,0 +1,26 @@
+# spec: 4.6, 8.1
+# rows: R1549, R1548
+# note: a lambda bound at `Callable[[int], int, fail(Other)]` in a function failing `Bad` raises `Other` with `else fail`, as its `?` would pass up into `Other` (R1506); the caller handles it (#4342)
+# stdout:
+# 3 -4
+
+class Bad:
+    code: int
+
+class Other:
+    code: int
+
+def check(x: int) -> int fail Bad:
+    if x < 0:
+        fail Bad(code=x)
+    return x
+
+def legal(v: int) -> int fail Bad:
+    f: Callable[[int], int, fail(Other)] = lambda x: check(x) else fail Other(code=x)
+    r = f(v) else e -> e.code
+    return r
+
+def main() uses io:
+    a = legal(3) else e -> -1
+    b = legal(-4) else e -> -1
+    print(f"{a} {b}")
