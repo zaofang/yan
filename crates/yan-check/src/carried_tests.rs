@@ -746,3 +746,47 @@ fn a_closure_that_names_and_passes_a_capability_is_reported_once() {
     );
     assert_eq!(codes(&src), [("E306".to_owned(), 24)]);
 }
+
+/// A closure whose body runs `strong_count` itself carries `nondet` (R1025), made in `nd`, which
+/// holds it as a capability, then `body`.
+fn nondet_closure(ret: &str, body: &str) -> String {
+    format!(
+        "fn nd(cap nondet: Nondet, let a: Arc[i64]) -> {ret} {{
+    let g: Fn(let i64) -> i64 = fn [let a](let k: i64) -> i64 uses nondet {{
+        let n: i64 = std.sync.arc.strong_count[i64](let a)
+        ret n
+    }}
+{body}
+}}
+fn quiet(let f: Fn(let i64) -> i64) -> i64 {{
+    let n: i64 = f(let 1)
+    ret n
+}}
+fn identity(cap nondet: Nondet, let f: Fn(let i64) -> i64) -> Fn(let i64) -> i64 {{
+    ret f
+}}
+"
+    )
+}
+
+#[test]
+fn a_closure_that_runs_a_task_dependent_operation_captures_nondet() {
+    let f = "Fn(let i64) -> i64";
+    // Returned, directly or through a call that passes it on, it escapes with `nondet`: E306 at
+    // the closure, as a capability its body passes to a call is (7.2, R467, R1525).
+    assert_eq!(
+        codes(&nondet_closure(f, "    ret g")),
+        [("E306".to_owned(), 3)]
+    );
+    let body = "    let h: Fn(let i64) -> i64 = identity(cap nondet, let g)\n    ret h";
+    assert_eq!(codes(&nondet_closure(f, body)), [("E306".to_owned(), 3)]);
+    // Called where it is made it stays; passed to a callee that does not declare `nondet`, it
+    // is E301 there and not an escape (R1025).
+    let body = "    let n: i64 = g(let 1)\n    ret n";
+    assert_eq!(codes(&nondet_closure("i64", body)), []);
+    let body = "    let n: i64 = quiet(let g)\n    ret n";
+    assert_eq!(
+        codes(&nondet_closure("i64", body)),
+        [("E301".to_owned(), 7)]
+    );
+}
