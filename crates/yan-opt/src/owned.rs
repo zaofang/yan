@@ -86,7 +86,14 @@ pub(crate) struct Facts {
 }
 
 impl Facts {
-    pub(crate) fn new(params: &[Param], body: &Block, copy: &own::Ctors) -> Self {
+    /// `captures` types the captures a `once` closure body owns on entry (`own::entry_captures`);
+    /// drop elaboration refuses one whose type is not known, so none is assumed here.
+    pub(crate) fn new(
+        params: &[Param],
+        body: &Block,
+        copy: &own::Ctors,
+        captures: &yan_core::bindings::CaptureTypes,
+    ) -> Self {
         let mut facts = Facts::default();
         let mut bodies = vec![(entry_params(params), body)];
         while let Some((owned, b)) = bodies.pop() {
@@ -102,11 +109,11 @@ impl Facts {
             }
             facts.decls.extend(l.decls);
             facts.rests.extend(l.rests);
-            bodies.extend(
-                l.closures
-                    .into_iter()
-                    .map(|c| (entry_params(&c.params), &c.body)),
-            );
+            bodies.extend(l.closures.into_iter().map(|c| {
+                let mut owned = entry_params(&c.params);
+                owned.extend(own::entry_captures(c, captures).unwrap_or_default());
+                (owned, &c.body)
+            }));
         }
         facts
     }

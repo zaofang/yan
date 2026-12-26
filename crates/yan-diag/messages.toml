@@ -975,6 +975,7 @@
 "E923.last_error" = "`@last_error` reads `GetLastError`, which only Windows has; use `@errno`"
 "E923.no_result" = "`@{marker}` needs a result that says whether the call failed"
 "E923.twice" = "an extern function reads one error slot; keep one `@errno` or `@last_error`"
+"I001.capture_type" = "a `once` closure captures `{name}`, whose type is not known"
 "I001.drop_appears_optimized" = "`drop` appears only in optimized Yan Core (R770)"
 "I001.drop_list" = "`{name}` in the `?` drop list is not an owned local"
 "I001.drop_list_appears" = "a `?` drop list appears only in optimized Yan Core (R770)"

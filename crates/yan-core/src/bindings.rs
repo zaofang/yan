@@ -365,6 +365,141 @@ fn falls(s: &Stmt) -> bool {
     }
 }
 
+/// The type of each capture of each closure literal, by the literal's address, in capture order:
+/// the type of the binding the captured name refers to where the literal stands (a parameter, a
+/// `let`, a pattern binder, a join point, `comptime for` or closure parameter, a name a `par`
+/// exports, or a capture of an enclosing literal), `None` where none is declared. The passes
+/// that decide what a `once` closure's body owns on entry read its captures' types here
+/// (`yan_check::own::entry_captures`), as the literal does not write them.
+pub type CaptureTypes = HashMap<*const Closure, Vec<Option<Type>>>;
+
+/// [`CaptureTypes`] of the closure literals in a body with parameters `params`, at any depth.
+pub fn capture_types(m: &Module, params: &[Param], body: &Block) -> CaptureTypes {
+    let mut w = Captures {
+        m,
+        scopes: vec![param_types(params)],
+        out: HashMap::new(),
+    };
+    w.block(body);
+    w.out
+}
+
+/// [`CaptureTypes`] of every closure literal in the bodies of `m`'s functions, instances,
+/// methods and tests.
+pub fn module_capture_types(m: &Module) -> CaptureTypes {
+    let mut out = HashMap::new();
+    for it in &m.items {
+        match &it.kind {
+            ItemKind::Fn(f) | ItemKind::Gen(f) | ItemKind::Inst(Inst { def: f, .. }) => {
+                if let Some(b) = &f.body {
+                    out.extend(capture_types(m, &f.params, b));
+                }
+            }
+            ItemKind::Impl(i) => {
+                for f in &i.fns {
+                    if let Some(b) = &f.body {
+                        out.extend(capture_types(m, &f.params, b));
+                    }
+                }
+            }
+            ItemKind::Test(t) => out.extend(capture_types(m, &[], &t.body)),
+            _ => {}
+        }
+    }
+    out
+}
+
+fn param_types(params: &[Param]) -> HashMap<Name, Type> {
+    params
+        .iter()
+        .filter_map(|p| match p {
+            Param::Value { name, ty, .. } => Some((name.clone(), ty.clone())),
+            Param::Cap { .. } => None,
+        })
+        .collect()
+}
+
+struct Captures<'m> {
+    m: &'m Module,
+    scopes: Vec<HashMap<Name, Type>>,
+    out: CaptureTypes,
+}
+
+impl Captures<'_> {
+    fn ty(&self, n: &str) -> Option<Type> {
+        self.scopes.iter().rev().find_map(|s| s.get(n)).cloned()
+    }
+
+    fn block(&mut self, b: &Block) {
+        self.within(HashMap::new(), b);
+    }
+
+    /// `b` as a scope of its own that starts with `bound`.
+    fn within(&mut self, bound: HashMap<Name, Type>, b: &Block) {
+        self.scopes.push(bound);
+        b.stmts.iter().for_each(|s| self.stmt(s));
+        self.scopes.pop();
+    }
+
+    fn stmt(&mut self, s: &Stmt) {
+        if let StmtKind::Let { rhs, .. } | StmtKind::Assign { rhs, .. } | StmtKind::Rhs(rhs) =
+            &s.kind
+            && let Rhs::Closure(c) = rhs
+        {
+            self.closure(c);
+        }
+        let m = self.m;
+        match &s.kind {
+            StmtKind::Let { pat, ty, .. } => {
+                let scope = self.scopes.last_mut().expect("in a scope");
+                bind(m, pat, ty, Site::Let, &mut |n, t| {
+                    scope.insert(n.clone(), t.clone());
+                });
+            }
+            StmtKind::Match { scrutinee, arms } => {
+                let ty = match scrutinee {
+                    Atom::Name(n, _) => self.ty(n),
+                    Atom::Lit(..) => None,
+                };
+                for (p, b) in arms {
+                    let mut bound = HashMap::new();
+                    if let Some(t) = &ty {
+                        bind(m, p, t, Site::Test, &mut |n, t| {
+                            bound.insert(n.clone(), t.clone());
+                        });
+                    }
+                    self.within(bound, b);
+                }
+            }
+            StmtKind::Jp { params, body, .. } => self.within(param_types(params), body),
+            StmtKind::ComptimeFor { name, ty, body, .. } => {
+                self.within(HashMap::from([(name.clone(), ty.clone())]), body)
+            }
+            StmtKind::Par { blocks, .. } => {
+                blocks.iter().for_each(|b| self.block(b));
+                let exported = jp_export_types(m, blocks);
+                (self.scopes.last_mut().expect("in a scope")).extend(exported);
+            }
+            _ => children(s).into_iter().for_each(|b| self.block(b)),
+        }
+    }
+
+    /// A closure's body sees its parameters and its captures, typed where the literal stands.
+    fn closure(&mut self, c: &Closure) {
+        let tys: Vec<Option<Type>> = c.captures.iter().map(|(_, n, _)| self.ty(n)).collect();
+        let mut bound = param_types(&c.params);
+        for ((_, n, _), t) in c.captures.iter().zip(&tys) {
+            if let Some(t) = t {
+                bound.entry(n.clone()).or_insert_with(|| t.clone());
+            }
+        }
+        self.out.insert(std::ptr::from_ref(c), tys);
+        let outer = std::mem::replace(&mut self.scopes, vec![bound]);
+        self.block(&c.body);
+        self.scopes = outer;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1392,6 +1392,24 @@ pub unsafe extern "C" fn yan_rt_closure_copy(p: *const u64) -> *mut u64 {
     }
 }
 
+/// The body of a `once` closure takes its captures out of the environment `p` on entry (4.6):
+/// its drop and copy thunks are cleared, so freeing it afterwards frees only the block. Null is
+/// ignored.
+///
+/// # Safety
+/// `p` is null or a live block from [`yan_rt_closure_alloc`] or [`yan_rt_alloc`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_env_take(p: *mut u64) {
+    if p.is_null() {
+        return;
+    }
+    // SAFETY: both allocation entry points write the copy and drop thunks before `p`.
+    unsafe {
+        *p.sub(3) = 0;
+        *p.sub(2) = 0;
+    }
+}
+
 /// Free a block from [`yan_rt_alloc`]; null (a closure without captures) is ignored.
 ///
 /// # Safety

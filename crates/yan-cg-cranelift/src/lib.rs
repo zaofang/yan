@@ -1214,6 +1214,7 @@ const RT: &[RtFn] = &[
     RtFn::StrFree,
     RtFn::ListFree,
     RtFn::EnvFree,
+    RtFn::EnvTake,
     RtFn::ArenaNew,
     RtFn::ArenaAlloc,
     RtFn::ArenaFree,
@@ -2938,6 +2939,12 @@ fn rt_fn(
         RtFn::EnvFree => (
             "yan_rt_free_env",
             abi::yan_rt_free_env as *const u8,
+            &[I64],
+            None,
+        ),
+        RtFn::EnvTake => (
+            "yan_rt_env_take",
+            abi::yan_rt_env_take as *const u8,
             &[I64],
             None,
         ),

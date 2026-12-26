@@ -248,6 +248,8 @@ pub(super) struct Types<'m> {
     pub(super) externs: HashMap<String, R<crate::ffi::ExternFn>>,
     /// What constructors say about which pattern binders view their scrutinee.
     pub(super) ctors: yan_check::own::Ctors,
+    /// The types of the module's closure captures, for what a `once` body owns on entry.
+    pub(super) captures: yan_core::bindings::CaptureTypes,
 }
 
 /// The default-target layout of `ty` against the records and sums in `items`, or what it uses that
@@ -258,6 +260,7 @@ pub fn layout_of<'a>(items: impl IntoIterator<Item = &'a y::ItemKind>, ty: &y::T
         sums: HashMap::new(),
         externs: HashMap::new(),
         ctors: Default::default(),
+        captures: HashMap::new(),
     };
     for it in items {
         match it {
@@ -948,6 +951,7 @@ fn default_layout_query_shares_completed_nominal_shapes() {
         sums: HashMap::new(),
         externs: HashMap::new(),
         ctors: Default::default(),
+        captures: HashMap::new(),
     };
     for i in &m.items {
         if let y::ItemKind::Record(r) = &i.kind {
@@ -1008,6 +1012,7 @@ fn a_declared_recursive_ref_sum_boxes_its_recurrence() {
         sums: HashMap::new(),
         externs: HashMap::new(),
         ctors: Default::default(),
+        captures: HashMap::new(),
     };
     assert!(matches!(types.shape(&ref_i64), Ok(Shape::Ref(_))));
 }
@@ -1036,6 +1041,7 @@ mod declared_builtin_names {
             sums: HashMap::new(),
             externs: HashMap::new(),
             ctors: Default::default(),
+            captures: HashMap::new(),
         };
         for i in &m.items {
             match &i.kind {

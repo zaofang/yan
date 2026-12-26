@@ -11,17 +11,6 @@ use super::actor::Thunk;
 use super::*;
 
 impl Fn<'_, '_> {
-    /// Whether the environment of `c` owns a capture taken by `conv`, so its drop thunk drops
-    /// it and its copy thunk copies it (R1419). It owns a `let` capture's copy, made when the
-    /// closure is made, and, for a plain literal, a `sink` capture's value, which the capture
-    /// moved in: a plain literal's body only reads its captures (E327, R816), so nothing else
-    /// drops it (#4291). The body of a `once` literal may consume a `sink` capture (R816) and
-    /// does not yet take the environment's ownership when it is called, so its `sink`
-    /// captures stay unowned there (#4291 holes).
-    pub(super) fn env_owns(c: &y::Closure, conv: y::Conv) -> bool {
-        conv == y::Conv::Let || !c.once
-    }
-
     /// The environment block for `words` capture words, of which the environment owns the
     /// captures `owned` describes (a capture it does not own is a `Unit` per word, so offsets
     /// stay those of the captures). With nothing owned on the heap the words are copied as
@@ -196,11 +185,11 @@ pub fn main(cap io: Io) -> Unit {
         );
     }
 
-    /// The body of a `once` literal may consume what it captures by `sink` (R816), so its
-    /// environment does not own that capture (a #4291 hole): no thunk would know whether the
-    /// body moved it out.
+    /// A `once` literal's environment owns its captures until the call, so a closure never
+    /// called frees them with the block; its body takes them out of the block on entry, as the
+    /// call takes the environment by `sink` and the body owns them from there (4.6, #4354).
     #[test]
-    fn a_once_closure_leaves_its_sink_capture_unowned() {
+    fn a_once_closure_body_takes_its_captures() {
         let src = "module m
 
 pub fn main(cap io: Io) -> Unit {
@@ -214,10 +203,27 @@ pub fn main(cap io: Io) -> Unit {
 }
 ";
         let funcs = rt_calls(src);
-        let main = &funcs.iter().find(|(n, _)| n == "main").expect("main").1;
+        let calls = |name: &str| {
+            &funcs
+                .iter()
+                .find(|(n, _)| n == name)
+                .unwrap_or_else(|| panic!("a `{name}` function: {funcs:?}"))
+                .1
+        };
         assert!(
-            !main.contains(&RtFn::ClosureAlloc) && main.contains(&RtFn::Alloc),
-            "a `once` literal's `sink` capture is the body's to consume: {main:?}"
+            calls("main").contains(&RtFn::ClosureAlloc),
+            "the environment owns the capture until the call: {:?}",
+            calls("main")
+        );
+        assert!(
+            calls("drop").contains(&RtFn::StrFree),
+            "dropping a closure never called frees its capture: {:?}",
+            calls("drop")
+        );
+        assert!(
+            calls("closure").contains(&RtFn::EnvTake),
+            "the body takes its captures out of the environment: {:?}",
+            calls("closure")
         );
     }
 }

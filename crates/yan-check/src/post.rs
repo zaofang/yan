@@ -8,11 +8,12 @@
 
 use std::collections::{HashMap, HashSet};
 use std::mem;
+use std::rc::Rc;
 
 use yan_core::ast::*;
 use yan_diag::{Diagnostic, Span};
 
-use crate::flags::{drop_flags, is_flag_init, owned_binders, owned_params};
+use crate::flags::{closure_drop_flags, drop_flags, is_flag_init, owned_binders, owned_params};
 use crate::own;
 
 const CODE: &str = "I001";
@@ -73,6 +74,8 @@ struct V {
     copy: own::Ctors,
     /// Declared types of the locals and parameters, to resolve generic payloads in patterns.
     tys: HashMap<Name, Type>,
+    /// The types of the module's closure captures, for what a `once` body owns on entry.
+    captures: Rc<yan_core::bindings::CaptureTypes>,
     /// The join points of the `par` branches seen so far whose bodies declare into the branch's
     /// scope (`bindings::branch_jps`).
     branch_jps: HashSet<*const Stmt>,
@@ -86,6 +89,7 @@ pub fn check_optimized(file: &str, m: &Module) -> Vec<Diagnostic> {
     let mut v = V {
         file: file.to_owned(),
         copy: own::ctors(&m.items),
+        captures: Rc::new(yan_core::bindings::module_capture_types(m)),
         ..V::default()
     };
     for it in &m.items {
@@ -94,7 +98,8 @@ pub fn check_optimized(file: &str, m: &Module) -> Vec<Diagnostic> {
             ItemKind::Impl(i) => i.fns.iter().for_each(|f| v.func(&m.path, f)),
             ItemKind::Test(t) => {
                 v.item = format!("{}.{}", m.path.join("."), t.path.join("."));
-                v.run(&[], HashMap::new(), &t.body);
+                let flags = drop_flags(&v.copy, &[], &t.body);
+                v.run(&[], &[], HashMap::new(), &t.body, flags);
             }
             _ => {}
         }
@@ -130,7 +135,8 @@ impl V {
     fn func(&mut self, path: &Path, f: &FnDef) {
         self.item = format!("{}.{}", path.join("."), f.path.join("."));
         if let Some(b) = &f.body {
-            self.run(&f.params, param_tys(&f.params), b);
+            let flags = drop_flags(&self.copy, &f.params, b);
+            self.run(&f.params, &[], param_tys(&f.params), b, flags);
         }
     }
 
@@ -140,17 +146,28 @@ impl V {
     }
 
     /// `tys` seeds the declared types: a function's parameters, or a closure's and its captures'.
-    fn run(&mut self, params: &[Param], tys: HashMap<Name, Type>, b: &Block) {
+    /// The body owns its owned parameters and `entry` on entry, and `flags` are its drop flags.
+    fn run(
+        &mut self,
+        params: &[Param],
+        entry: &[(Name, Type)],
+        tys: HashMap<Name, Type>,
+        b: &Block,
+        flags: HashMap<Name, Name>,
+    ) {
         let saved = mem::take(self);
         self.copy = saved.copy.clone();
-        self.guards = drop_flags(&self.copy, params, b)
-            .into_iter()
-            .map(|(x, f)| (f, x))
-            .collect();
-        let owned: Vec<Name> = owned_params(&self.copy, params)
+        self.captures = Rc::clone(&saved.captures);
+        self.guards = flags.into_iter().map(|(x, f)| (f, x)).collect();
+        let mut owned: Vec<Name> = owned_params(&self.copy, params)
             .into_iter()
             .cloned()
             .collect();
+        owned.extend(
+            (entry.iter())
+                .filter(|(_, t)| !self.copy.is_copy(t))
+                .map(|(n, _)| n.clone()),
+        );
         self.file = saved.file.clone();
         self.item = saved.item.clone();
         self.tys = tys;
@@ -441,7 +458,7 @@ impl V {
         }
     }
 
-    fn closure(&mut self, r: &Rhs) {
+    fn closure(&mut self, r: &Rhs, at: Span) {
         if let Rhs::Closure(c) = r {
             let mut tys: HashMap<Name, Type> = c
                 .captures
@@ -449,7 +466,18 @@ impl V {
                 .filter_map(|(_, n, _)| Some((n.clone(), self.tys.get(n)?.clone())))
                 .collect();
             tys.extend(param_tys(&c.params));
-            self.run(&c.params, tys, &c.body);
+            // A `once` body owns its captures on entry (R815, R816); their types come from
+            // where the literal stands, which drop elaboration had to know too.
+            let entry = match own::entry_captures(c, &self.captures) {
+                Ok(entry) => entry,
+                Err(n) => {
+                    let msg = yan_diag::message("I001.capture_type", &[("name", &n)]);
+                    self.err(at, msg);
+                    return;
+                }
+            };
+            let flags = closure_drop_flags(&self.copy, c, &entry);
+            self.run(&c.params, &entry, tys, &c.body, flags);
         }
     }
 
@@ -514,7 +542,7 @@ impl V {
                     }
                     return;
                 }
-                self.closure(rhs);
+                self.closure(rhs, at);
                 self.consume(&s.kind, next, at, false);
                 if let (Rhs::Proj(p), Pat::Bind(x)) = (rhs, pat)
                     && !self.copy.is_copy(ty)
@@ -538,7 +566,7 @@ impl V {
                 }
             }
             StmtKind::Assign { place, rhs, .. } => {
-                self.closure(rhs);
+                self.closure(rhs, at);
                 self.consume(&s.kind, next, at, false);
                 let x = &place.root;
                 if place.projs.is_empty()
@@ -568,7 +596,7 @@ impl V {
                 }
             }
             StmtKind::Rhs(rhs) => {
-                self.closure(rhs);
+                self.closure(rhs, at);
                 self.consume(&s.kind, next, at, false);
             }
             StmtKind::Yield(_) => self.consume(&s.kind, next, at, false),
