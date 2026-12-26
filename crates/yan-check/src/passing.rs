@@ -146,7 +146,8 @@ pub(super) fn callee<'m>(g: &Globals<'m>, c: &Call) -> Option<Sig<'m>> {
         None => Sig::of_std(registry::id(&path)?)?,
     };
     // A view a std call returns lends the places it is made from (`Cx::lent_by`, RFC 0221) and
-    // holds none of their closures itself: what they hold stays with them.
+    // holds none of their closures itself: what they hold stays with them, and a read through
+    // the view reads them (`Cx::read_through`, #4369).
     if sig.ret.as_ref().is_some_and(|t| g.ctors.is_view(t)) {
         sig.ret = None;
     }
