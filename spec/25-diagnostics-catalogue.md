@@ -89,7 +89,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | Code | Meaning | Section |
 | --- | --- | --- |
 | E200 | unresolved name, including std items newer than the package's `yan` version *new* | 20.3 |
-| E201 | type mismatch, with the differing parts of the two types marked; arithmetic on an `int`, `float` or `str` optional adds the `choice` fix `(x else 0)`, `(x else 0.0)` or `(x else "")` (R929); a Yan Core body that can reach its end (R1538)* new* | 10.1, 14.1, 3.5 |
+| E201 | type mismatch, with the differing parts of the two types marked; arithmetic on an `int`, `float` or `str` optional adds the `choice` fix `(x else 0)`, `(x else 0.0)` or `(x else "")` (R929); a Yan Core body that can reach its end (R1538); a `fail` operand outside the failure its body raises into (R1548)* new* | 10.1, 14.1, 3.5, 8.1 |
 | E202 | wrong number of arguments, or unknown keyword or label argument* new* | 14.1, 15.3 |
 | E203 | no such field or method; nearest names suggested* new* | 10.2, 17.2 |
 | E205 | `ptr.dangling`, `ptr.without_provenance` or `ptr.with_exposed_provenance` without a pointee type, from `[T]` or the expected type (R1055) | 6.6 |
