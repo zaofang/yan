@@ -23,7 +23,7 @@ def note(m: MutView[int], f: Callable[[str], None]) -> None uses io:
     f("noted")
     m[0] = 7
 
-def count(m: MutView[Callable[[str], None]]) -> int:
+def count(m: MutView[Callable[[str], None]]) -> int uses io:
     return len(m)
 
 def check(v: int) -> int fail Bad:
