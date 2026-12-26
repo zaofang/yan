@@ -2328,7 +2328,9 @@ impl<'g, 'm> Cx<'g, 'm> {
             }
             StmtKind::Fail(a) => {
                 let raised = self.atom(a, How::Ret);
-                self.raise_up(raised.as_deref(), s.span, true);
+                if !self.raise_up(raised.as_deref(), s.span, true) {
+                    self.fail_operand(a, raised.as_deref());
+                }
                 self.consume(&s.kind, s.span);
                 self.hand_back(s.span);
                 self.flow.fail();
@@ -2960,16 +2962,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     (via, callee_fail.as_ref(), self.fail.as_ref())
                 {
                     let cf = type_text(cft);
-                    let member = |c: &Type| match own {
-                        Type::Union(ts) => ts.iter().any(|t| type_text(t) == type_text(c)),
-                        t => type_text(t) == type_text(c),
-                    };
-                    let injects = type_text(own) == cf
-                        || match cft {
-                            Type::Union(cs) => cs.iter().all(member),
-                            c => member(c),
-                        };
-                    if !injects {
+                    if !self.admits(cft) {
                         let own = type_text(own);
                         self.err(
                             "E310",

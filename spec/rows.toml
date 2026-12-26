@@ -4312,3 +4312,13 @@ sections = "8.6, 14.1, 16.5"
 rows = "R1547"
 topic = "a `match` on a list, `View` or `MutView` is covered by length on R606's interval sets: an unguarded wildcard or binder covers every length, a case whose guard compares `len` of its binder or the scrutinee with an integer literal covers the lengths the guard allows, which is what Yan's slice patterns lower to, so `[]` and `[x, ..]` cover every list; E503 names the shortest length no case covers and W853 a case that can match no list left (RFC 0223 D3, #4329)"
 sections = "8.6, 15.3"
+
+[[entry]]
+rows = "R1548"
+topic = "a `fail` statement's operand is of the failure its body raises into (the function's `fail`, a closure's or lambda's as R1544 and R1549 say, an impl's associated types read as R1216 substitutes them), a member of it or a union of its members, the injection of a `?` without `via`; a `fail` names no `From`, so any other operand is E201 at the operand, in every surface (RFC 0224 D1, #4342)"
+sections = "8.1, 25"
+
+[[entry]]
+rows = "R1549"
+topic = "in Yan Agent and Yan a `fail`, as a statement or in `else fail e`, in a lambda bound at a callable type with `fail` raises into that type's failure, as its `?` does (R1506), else into the failure of the body that makes it (RFC 0224 D2, #4342)"
+sections = "4.6"

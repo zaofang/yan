@@ -272,7 +272,9 @@ impl Lower<'_, '_, '_> {
                 self.ret(a, at)?;
             }
             K::Fail(e) => {
-                let want = self.sig.fail.clone();
+                // A `fail` raises into what a `?` here passes up into: a typed lambda's own
+                // failure, else the function's (4.6, R1548).
+                let want = self.fail_target().cloned();
                 if want.is_none() && !self.inferring() {
                     return unsupported(yan_diag::message("E017.fail_function_without", &[]));
                 }
