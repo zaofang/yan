@@ -59,6 +59,8 @@ mod top_level;
 #[cfg(test)]
 mod top_level_tests;
 #[cfg(test)]
+mod view_lent_tests;
+#[cfg(test)]
 mod view_read_tests;
 mod views;
 mod widen;
@@ -2178,12 +2180,13 @@ impl<'g, 'm> Cx<'g, 'm> {
                     b.body_caps = body_caps;
                     b.body_calls = body_calls;
                     b.lazy = lazy;
-                    b.lends = lends;
+                    b.lends = lends.clone();
                     b.body_once = match rhs {
                         Rhs::Closure(_) => mem::take(&mut self.closure_once),
                         _ => alias_once,
                     };
                     self.gain(n, held);
+                    self.lend_held(n, &lends);
                     let fail_edges = fail_sources.into_iter().map(|f| (f, n.clone()));
                     self.fail_edges.extend(fail_edges);
                     self.failing_write_held(n, false, Some(ty), rhs);

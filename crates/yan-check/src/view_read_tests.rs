@@ -25,7 +25,7 @@ fn run(let f: Fn(let Str) -> Unit) -> Unit {
     let u: Unit = f(let \"x\")
     ret u
 }
-fn count(let v: View[Fn(let Str) -> Unit]) -> i64 {
+fn count(cap io: Io, let v: View[Fn(let Str) -> Unit]) -> i64 {
     ret 0
 }
 fn check_v(let v: i64) -> i64 fail Bad {
@@ -161,14 +161,15 @@ fn a_closure_read_through_a_view_keeps_its_capabilities() {
     let m: MutView[Fn(let Str) -> Unit] = std.list.mut_view[Fn(let Str) -> Unit](inout xs)
     m[0] = copy g
     let v: View[Fn(let Str) -> Unit] = std.list.view[Fn(let Str) -> Unit](let xs)
-    let k: i64 = count(let v)
+    let k: i64 = count(cap io, let v)
     let e: Fn(let Str) -> Unit = v[0]
     let u: Unit = run(let e)
     let w: Unit = e(let \"y\")
     ret w
 }
 ";
-    // Passing the view itself lends the list and holds none of its closures (R1551).
+    // Passing the view itself lends the list and lets out none of its closures (R1551); it has
+    // their capabilities, which `count` declares (#4376).
     assert_eq!(codes(src), at("E301", &[16]));
 }
 

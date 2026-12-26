@@ -14,7 +14,10 @@
 //! through a unique view, by a callee or in place, writes the places the view lends (RFC 0221).
 //! A view holds none of the closures of what it lends, so that it never makes them look like they
 //! escape; a read through it, an element or field, an argument a call passes on or a capture,
-//! reads the places it lends and takes what they hold, now and once it lends more (#4369).
+//! reads the places it lends and takes what they hold, now and once it lends more (#4369). It has
+//! their auto traits and the capabilities their closures capture (`Via::Lent`), as a reference
+//! has its referent's, so a `par` branch that borrows it and a callee given it are checked as for
+//! the places themselves (R1066, R1025, #4376).
 //! A part of such a value, read by a projection or bound by a pattern, holds what the whole holds
 //! only when its type can hold a closure (R1550, RFC 0225), and a tuple or record holds what its
 //! parts hold (R1462). The captures that keep a closure from an auto trait go with it too: a value
@@ -78,6 +81,10 @@ pub(super) enum Via {
     /// A tuple or record built from it (R1462): the capabilities its closures capture. A
     /// capture that keeps them from escaping is reported at the part, which the build stores.
     Part,
+    /// A view that lends it: the auto traits its closures lack and the capabilities they
+    /// capture, which a branch that borrows the view or a callee given it reaches, and none of
+    /// the captures that keep them from escaping, since the view does not hold them (#4376).
+    Lent,
 }
 
 impl Via {
@@ -90,7 +97,7 @@ impl Via {
                 .filter(|(c, _)| *c == "E306")
                 .copied()
                 .collect(),
-            Via::Part => Vec::new(),
+            Via::Part | Via::Lent => Vec::new(),
         };
         Held {
             bad,
@@ -411,6 +418,22 @@ impl Cx<'_, '_> {
         vec![name.clone()]
     }
 
+    /// The view `n` lends `places`: it has the auto traits their closures lack and the
+    /// capabilities they capture, now and once they gain more (`Via::Lent`), when its type can
+    /// hold a closure (R1550), as a reference has its referent's auto traits and capture set
+    /// (#4376).
+    pub(super) fn lend_held(&mut self, n: &Name, places: &[Name]) {
+        let can =
+            (self.env.get(n).and_then(|b| b.ty.as_ref())).is_some_and(|t| self.can_hold_closure(t));
+        if !can {
+            return;
+        }
+        for p in places {
+            let held = self.taken(p, Via::Lent);
+            self.gain(n, held);
+        }
+    }
+
     /// The unique view `root` is written whole at `at` from `rhs` (an assignment, or a jump to a
     /// join point whose parameter it is): it lends what that value lends too, and keeps the
     /// places it lent before. A join point's body is checked before its jumps, so what was
@@ -431,6 +454,7 @@ impl Cx<'_, '_> {
             return;
         }
         extend(&mut b.lends, lends);
+        self.lend_held(root, &new);
         // What `root` gains later, the places it now lends gain too.
         let held = self.taken(root, Via::Whole);
         self.hold(root, held);
