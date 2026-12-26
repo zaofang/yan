@@ -3,12 +3,13 @@
 //! closures it is given. A parameter whose type does not show what it holds passes its argument
 //! on to the call's result and to each `var` argument that can hold it, decided at the caller
 //! from the signature (R1435, `loans::passing`). The capabilities a closure captures go with it:
-//! a value that may hold the closure escapes with them, E306 at the capture as for the closure
-//! (R1525), and is checked at a later callee as the closure is, E301 (R1526). An `inout` or
-//! `MutView` parameter is handed back at every exit, so a closure it holds escapes the call
-//! (R1433, R1528). A captured borrow travels as the closure's origin in `loans`, so its E406
-//! stays with the closure and its store through a parameter is E414 there. A `MutView` argument
-//! is written as a `var` one is: the list under it holds what the call passes to it, and a write
+//! a value that may hold the closure, a closure that captures one included, escapes with them,
+//! E306 at the capture as for the closure (R467, R1525), and is checked at a later callee as the
+//! closure is, E301 (R1526). An `inout` or `MutView` parameter is handed back at every exit, so a
+//! closure it holds escapes the call (R1433, R1528). A captured borrow travels as the closure's
+//! origin in `loans`, so its E406 stays with the closure and its store through a parameter, or
+//! the return of a closure that captures that closure, is E414 there. A `MutView` argument is
+//! written as a `var` one is: the list under it holds what the call passes to it, and a write
 //! through a unique view, by a callee or in place, writes the places the view lends (RFC 0221).
 //! A part of such a value, read by a projection or bound by a pattern, holds what the whole holds
 //! only when its type can hold a closure (R1550, RFC 0225), and a tuple or record holds what its
@@ -64,11 +65,11 @@ pub(super) enum Auto {
 pub(super) enum Via {
     /// A copy, a move or a part of it: all of it.
     Whole,
-    /// A call's result or `var` argument it passes on to (R1435): its captured capabilities,
-    /// E306 included, and not its borrows, which `loans` follows as sources (R1525).
-    Call,
-    /// A closure that captures it: the capabilities it captures (R1025).
-    Capture,
+    /// A value that holds the closures it may be without being it: a call's result or `var`
+    /// argument it passes on to (R1435), or a closure that captures it, which lets them out
+    /// when it escapes (7.2). Their captured capabilities, E306 at the capture included
+    /// (R467, R1525), and not their borrows, which `loans` follows as sources (E414, R1525).
+    Inner,
     /// A tuple or record built from it (R1462): the capabilities its closures capture. A
     /// capture that keeps them from escaping is reported at the part, which the build stores.
     Part,
@@ -80,11 +81,11 @@ impl Via {
     fn take(self, h: &Held) -> Held {
         let bad = match self {
             Via::Whole => h.bad.clone(),
-            Via::Call => (h.bad.iter())
+            Via::Inner => (h.bad.iter())
                 .filter(|(c, _)| *c == "E306")
                 .copied()
                 .collect(),
-            Via::Capture | Via::Part => Vec::new(),
+            Via::Part => Vec::new(),
         };
         Held {
             bad,
@@ -279,9 +280,11 @@ impl Cx<'_, '_> {
     }
 
     /// What the closure `c` holds: the captures that keep it from escaping, and the
-    /// capabilities it captures, directly or through a closure it captures, and its `nondet`
-    /// marker (R1025); and the captures that keep it from an auto trait, through a closure it
-    /// captures too, a capability its body passes on held like a capture (6.4, RFC 0135 D4).
+    /// capabilities it captures, and its `nondet` marker (R1025), directly or through a value
+    /// it captures that may hold a closure: a capability that closure captures escapes with
+    /// `c`, E306 at that capture (7.2, R467, R1525); and the captures that keep it from an auto
+    /// trait, through a closure it captures too, a capability its body passes on held like a
+    /// capture (6.4, RFC 0135 D4).
     fn closure_holds(&self, c: &Closure) -> Held {
         let mut held = Held {
             bad: self.bad_captures(c),
@@ -292,7 +295,7 @@ impl Cx<'_, '_> {
                 Some(b) if b.kind == Kind::Cap => {
                     extend(&mut held.caps, b.ty.clone().map(|t| (n.clone(), t)));
                 }
-                Some(_) => Self::join(&mut held, self.taken(n, Via::Capture)),
+                Some(_) => Self::join(&mut held, self.taken(n, Via::Inner)),
                 None => {}
             }
             extend(&mut held.auto, self.own_auto(n));
@@ -556,7 +559,7 @@ impl Cx<'_, '_> {
     fn passed(&self, c: &Call, to: &Type, skip: Option<usize>) -> Held {
         let mut held = Held::default();
         for (n, _) in self.passed_args(c, to, skip) {
-            Self::join(&mut held, self.taken(n, Via::Call));
+            Self::join(&mut held, self.taken(n, Via::Inner));
         }
         held
     }
