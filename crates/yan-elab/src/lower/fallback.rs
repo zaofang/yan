@@ -154,7 +154,7 @@ impl Lower<'_, '_, '_> {
             ret: rt.core(),
             // A closure that runs a task-dependent operation carries `nondet`, so the callee it is
             // given to must declare it (R1025).
-            uses: yan_core::nondet::runs(&block)
+            uses: yan_core::nondet::runs(&block, yan_core::nondet::Marker::Nondet)
                 .then(|| y::CapSet::Names(vec!["nondet".to_owned()])),
             fail: fail.as_ref().map(Ty::core),
             body: block,

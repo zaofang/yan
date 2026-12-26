@@ -35,7 +35,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 
 use super::passing::{self, Sig};
-use super::{Binding, Cx, Globals, Kind, inst, loans, nondet_marker, pat_names, views};
+use super::{Binding, Cx, Globals, Kind, inst, loans, markers, pat_names, views};
 use yan_core::ast::{
     Arg, Atom, Call, Closure, Conv, Ctor, FnDef, Name, Named, Param, Pat, Place, Rhs, Type,
 };
@@ -175,7 +175,7 @@ impl Cx<'_, '_> {
     /// is read from (as a part has the whole's origin, 4.5); and what a call passes on to its
     /// result (R1525, R1526). A value whose type cannot hold a closure holds none, whatever the
     /// value it is a part of holds (R1550). `at` is the place of `rhs`, where a closure literal
-    /// captures its `nondet` marker (7.2).
+    /// captures its markers, `nondet` and `shield` (7.2).
     pub(super) fn holds(&self, rhs: &Rhs, ty: Option<&Type>, at: Span) -> Held {
         if ty.is_some_and(|t| !self.can_hold_closure(t)) {
             return Held::default();
@@ -318,7 +318,7 @@ impl Cx<'_, '_> {
 
     /// What the closure `c`, made at `at`, holds: the captures that keep it from escaping, and
     /// the capabilities it captures, by name or by passing one of the enclosing scope to a call
-    /// in its body, and its `nondet` marker (R1025), directly or through a value it captures that
+    /// in its body, and its markers, `nondet` and `shield` (R1025), directly or through a value it captures that
     /// may hold a closure: a capability that closure captures escapes with
     /// `c`, E306 at that capture (7.2, R467, R1525); and the captures that keep it from an auto
     /// trait, by its type or by reference, through a closure it captures too, a capability its
@@ -357,9 +357,10 @@ impl Cx<'_, '_> {
             extend(&mut held.caps, [(n, Type::Named(ty))]);
         }
         // A body that runs an operation that depends on other tasks (6.5) captures the
-        // enclosing scope's `nondet` the same way (7.2): E306 at the closure, unless a call in
-        // its body passes it on, which is reported there.
-        if let Some((n, ty)) = nondet_marker(c) {
+        // enclosing scope's `nondet` the same way (7.2), and one that opens a `shield` block its
+        // `shield` (9.4): E306 at the closure, unless a call in its body passes it on, which is
+        // reported there.
+        for (n, ty) in markers(c) {
             let passed = held.caps.iter().any(|(m, _)| *m == n);
             if !passed && self.env.get(&n).is_some_and(|b| b.kind == Kind::Cap) {
                 extend(&mut held.bad, [("E306", at)]);

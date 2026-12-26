@@ -91,22 +91,46 @@ pub fn site(c: &Call) -> Option<Site> {
     }
 }
 
-/// Whether `b` runs a call that depends on other tasks, closures in it included: a closure whose
-/// body runs one captures `nondet` (7.2, R1025).
-pub fn runs(b: &Block) -> bool {
+/// A marker capability (7.1): neither has operations or is passed as a `cap` argument, so the
+/// code that needs one is found by its shape.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Marker {
+    /// Needed by a call that depends on other tasks ([`site`], 6.5).
+    Nondet,
+    /// Needed by a `shield` block (9.4, R812).
+    Shield,
+}
+
+impl Marker {
+    pub const ALL: [Marker; 2] = [Marker::Nondet, Marker::Shield];
+
+    /// The capability's name in `uses`, and its type.
+    pub fn name(self) -> (&'static str, &'static str) {
+        match self {
+            Marker::Nondet => ("nondet", "Nondet"),
+            Marker::Shield => ("shield", "Shield"),
+        }
+    }
+}
+
+/// Whether `b` runs code that needs the marker `m`, closures in it included: a closure whose body
+/// runs a call that depends on other tasks captures `nondet` (7.2, R1025), and one whose body
+/// opens a `shield` block captures `shield` the same way (#4385).
+pub fn runs(b: &Block, m: Marker) -> bool {
+    let runs = |b: &Block| runs(b, m);
     b.stmts.iter().any(|s| match &s.kind {
         StmtKind::Let { rhs, .. } | StmtKind::Assign { rhs, .. } | StmtKind::Rhs(rhs) => {
-            rhs_runs(rhs)
+            rhs_runs(rhs, m)
         }
-        StmtKind::Become(c) => site(c).is_some(),
+        StmtKind::Become(c) => m == Marker::Nondet && site(c).is_some(),
         StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
             runs(then) || els.as_ref().is_some_and(runs)
         }
         StmtKind::Match { arms, .. } => arms.iter().any(|(_, b)| runs(b)),
+        StmtKind::Deadline { body, shield, .. } => (*shield && m == Marker::Shield) || runs(body),
         StmtKind::Loop { body, .. }
         | StmtKind::Jp { body, .. }
         | StmtKind::With { body, .. }
-        | StmtKind::Deadline { body, .. }
         | StmtKind::ComptimeFor { body, .. }
         | StmtKind::Unsafe(body) => runs(body),
         StmtKind::Par { blocks, .. } => blocks.iter().any(runs),
@@ -114,17 +138,19 @@ pub fn runs(b: &Block) -> bool {
     })
 }
 
-fn rhs_runs(rhs: &Rhs) -> bool {
+fn rhs_runs(rhs: &Rhs, m: Marker) -> bool {
     match rhs {
-        Rhs::Call(c) | Rhs::Propagate { call: c, .. } | Rhs::Try(c) => site(c).is_some(),
-        Rhs::Closure(c) => runs(&c.body),
+        Rhs::Call(c) | Rhs::Propagate { call: c, .. } | Rhs::Try(c) => {
+            m == Marker::Nondet && site(c).is_some()
+        }
+        Rhs::Closure(c) => runs(&c.body, m),
         _ => false,
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Site, runs, site};
+    use super::{Marker, Site, runs, site};
     use crate::ast::{ItemKind, Rhs, StmtKind};
 
     /// The body of the module's first function.
@@ -189,9 +215,21 @@ mod tests {
     ret ()
 }",
         );
-        assert!(runs(&b));
-        assert!(!runs(&body(
-            "fn f() -> Unit {\n    let n: i64 = g(let a)\n    ret ()\n}"
-        )));
+        assert!(runs(&b, Marker::Nondet));
+        assert!(!runs(&b, Marker::Shield));
+        let plain = body("fn f() -> Unit {\n    let n: i64 = g(let a)\n    ret ()\n}");
+        assert!(!runs(&plain, Marker::Nondet));
+        let shield = body(
+            "fn f() -> Unit {
+    let g: Fn() -> i64 = fn [let t]() -> i64 {
+        shield t {
+            ret 1
+        }
+    }
+    ret ()
+}",
+        );
+        assert!(runs(&shield, Marker::Shield));
+        assert!(!runs(&shield, Marker::Nondet));
     }
 }

@@ -215,3 +215,39 @@ fn sharing_a_handle_needs_nondet_but_cluster_spawns_own_coercion_does_not() {
     // `cluster.spawn` elaborates to the `share` of its start's temporary (R989).
     assert_eq!(codes(&func("", "", ret, &share("_t1"))), []);
 }
+
+/// `mk` makes a closure `g` that opens a `shield` block, then `rest`; `mk` declares `shield`
+/// when `held`.
+fn shielding(held: bool, rest: &str) -> String {
+    let cap = if held { "cap shield: Shield, " } else { "" };
+    format!(
+        "pub record ShieldTimeout {{}}
+fn mk({cap}cap time: Time) -> Fn(let MonoInstant) -> i64 fail ShieldTimeout {{
+    let g: Fn(let MonoInstant) -> i64 fail ShieldTimeout = fn [](let t: MonoInstant) -> i64 fail ShieldTimeout {{
+        shield t {{
+            ret 1
+        }}
+    }}
+{rest}
+}}
+fn quiet(let f: Fn(let MonoInstant) -> i64 fail ShieldTimeout) -> Fn(let MonoInstant) -> i64 fail ShieldTimeout {{
+    ret f
+}}
+"
+    )
+}
+
+#[test]
+fn a_closure_that_opens_a_shield_captures_shield() {
+    // It escapes with `shield` as a `nondet` capture does (E306 at the closure, R467).
+    assert_eq!(codes(&shielding(true, "    ret g")), at("E306", &[4]));
+    // Given to a callee that does not declare `shield`, it is E301 there (R1025), and returned
+    // through the callee that passes it on, E306 at the closure (R1525).
+    let to_quiet =
+        "    let h: Fn(let MonoInstant) -> i64 fail ShieldTimeout = quiet(let g)\n    ret h";
+    let mut got = codes(&shielding(true, to_quiet));
+    got.sort();
+    assert_eq!(got, [("E301".to_owned(), 9), ("E306".to_owned(), 4)]);
+    // Without `shield` in scope the block is E301 once, and the closure carries nothing out.
+    assert_eq!(codes(&shielding(false, "    ret g")), at("E301", &[5]));
+}

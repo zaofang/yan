@@ -958,19 +958,26 @@ struct Binding {
     lends: Vec<Name>,
 }
 
-/// The marker a closure carries when its body runs a task-dependent operation (R1025), written
-/// `uses nondet` or not (`yan_core::nondet::runs`).
-fn nondet_marker(c: &Closure) -> Option<(Name, Type)> {
-    let marked = matches!(&c.uses, Some(CapSet::Names(ns)) if ns.iter().any(|n| n == "nondet"));
-    (marked || yan_core::nondet::runs(&c.body)).then(|| {
-        (
-            "nondet".to_owned(),
-            Type::Named(Named {
-                path: vec!["Nondet".to_owned()],
-                args: Vec::new(),
-            }),
-        )
-    })
+/// The markers a closure captures (7.1): `nondet` when its body runs a task-dependent operation
+/// (R1025), `shield` when it opens a `shield` block, written in its `uses` or not
+/// (`yan_core::nondet::runs`).
+fn markers(c: &Closure) -> Vec<(Name, Type)> {
+    use yan_core::nondet::{Marker, runs};
+    let marked = |n: &str| matches!(&c.uses, Some(CapSet::Names(ns)) if ns.iter().any(|u| u == n));
+    (Marker::ALL.into_iter())
+        .filter(|m| marked(m.name().0) || runs(&c.body, *m))
+        .map(|m| {
+            let (n, t) = m.name();
+            let path = vec![t.to_owned()];
+            (
+                n.to_owned(),
+                Type::Named(Named {
+                    path,
+                    args: Vec::new(),
+                }),
+            )
+        })
+        .collect()
 }
 
 type Shadowed = (Name, Option<Binding>, Option<Vec<How>>);
@@ -3183,12 +3190,15 @@ impl<'g, 'm> Cx<'g, 'm> {
     }
 
     /// The capabilities a closure body passes to calls, with their types: those of the enclosing
-    /// scope ([`Cx::body_cap_uses`]), and its `nondet` marker.
+    /// scope ([`Cx::body_cap_uses`]), and its markers (`nondet`, `shield`).
     fn body_caps(&self, c: &Closure) -> Vec<(Name, String)> {
         let mut out: Vec<(Name, String)> = (self.body_cap_uses(c).into_iter())
             .map(|(n, t, _)| (n, t.path.last().cloned().unwrap_or_default()))
             .collect();
-        out.extend(nondet_marker(c).map(|_| ("nondet".to_owned(), "Nondet".to_owned())));
+        out.extend(markers(c).into_iter().filter_map(|(n, t)| match t {
+            Type::Named(t) => Some((n, t.path.concat())),
+            _ => None,
+        }));
         out
     }
 
