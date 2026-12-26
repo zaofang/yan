@@ -36,8 +36,7 @@ pub main() uses io =
   let f: F = () -> k + 10
   let b = actor.spawn(B(f: f))
   io.print(str(b.run_f() else e -> -1))
-  with supervisor(actor.one_for_one(intensity: 3))
-    let d = actor.start(ChildSpec(make, (10,), restart: permanent))
-    io.print(str(d.count() else e -> -1))
+  let d = actor.start(ChildSpec(make, (10,), restart: permanent))
+  io.print(str(d.count() else e -> -1))
   let xs = c.items() else e -> []
   io.print(str(xs.len()))
