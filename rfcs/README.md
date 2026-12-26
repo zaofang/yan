@@ -239,3 +239,4 @@ conformance case in the same PR set.
 | [0225](0225-a-part-holds-a-closure-only-if-its-type-can.md) | A part holds a closure only if its type can | accepted | R1550 (D1) |
 | [0226](0226-a-std-container-holds-the-closures-put-into-it.md) | A std container holds the closures put into it | accepted | R1551 (D1) |
 | [0227](0227-an-actors-state-and-reply-are-send.md) | An actor's state and its replies are Send | accepted | R1552 (D1), R1553 (D2) |
+| [0228](0228-a-view-has-what-it-lends.md) | A view has the auto traits and capabilities of what it lends | accepted | R1554 (D1) |

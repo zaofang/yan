@@ -30,7 +30,7 @@ fn put_i(let m: MutView[Fn(let i64) -> i64], let f: Fn(let i64) -> i64) -> Unit 
     m[0] = copy f
     ret ()
 }
-fn count(let m: MutView[Fn(let Str) -> Unit]) -> i64 {
+fn count(cap io: Io, let m: MutView[Fn(let Str) -> Unit]) -> i64 {
     ret 0
 }
 ";
@@ -183,10 +183,11 @@ fn a_read_of_a_list_holds_the_capabilities_of_its_closures() {
 
 #[test]
 fn a_view_of_a_list_holds_none_of_its_closures() {
-    // The view lends the list (RFC 0221); what the list holds stays with it.
+    // The view lends the list (RFC 0221); what the list holds stays with it, and the view has the
+    // capabilities of its closures, which `count` declares (#4376).
     let body =
         "    let v: MutView[Fn(let Str) -> Unit] = std.list.mut_view[Fn(let Str) -> Unit](inout xs)
-    let n: i64 = count(let v)
+    let n: i64 = count(cap io, let v)
     ret n";
     assert_eq!(codes(&with_io("i64", body)), []);
 }

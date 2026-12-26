@@ -1,0 +1,26 @@
+# spec: 4.5, 6.4
+# rows: R1066, R1554
+# note: a view has the auto traits of the places it lends, so a `par` branch that borrows a view of a closure that is not Sync needs it Sync by its type, as for the list: two branches, and one branch alone, are E417 (#4376)
+# expect: W820 at 15:13
+# expect: E417 at 16:13
+# expect: W820 at 16:13
+# expect: E417 at 24:13
+# expect: W820 at 24:13
+
+def two(c: Cell[int]) -> int:
+    h: Callable[[int], int] = lambda x: x + c.get()
+    xs = [h]
+    v = xs.view()
+    par:
+        a = v[0](1)
+        b = v[0](2)
+    return a + b
+
+def one(c: Cell[int]) -> int:
+    h: Callable[[int], int] = lambda x: x + c.get()
+    xs = [h]
+    v = xs.view()
+    par:
+        a = v[0](1)
+        b = 2
+    return a + b

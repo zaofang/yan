@@ -1,0 +1,16 @@
+-- spec: 4.5, 7.2
+-- rows: R1025, R1554
+-- note: a view has the capabilities its places' closures capture, so a callee that declares `io` is given a view of a closure that captures it, and passing the view lets none of its closures out (#4376)
+
+type Say = (str) -> ()
+
+put(m: MutView[Say], f: Say) uses io =
+  m[0] = f
+
+run_io(v: View[Say]) uses io =
+  v[0]("x")
+
+declared() uses io =
+  var xs: List[Say] = []
+  put(&xs, s -> io.print(s))
+  run_io(xs.view())
