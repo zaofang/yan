@@ -1,6 +1,6 @@
 # 0227: An actor's state and its replies are Send
 
-- Status: accepted (2026-12-26, under standing acceptance #2437); issue #4373, decision #DECISION
+- Status: accepted (2026-12-26, under standing acceptance #2437); issue #4373, decision #4380
 - Research: no study (no Claude Doc). The evidence is the runtime and spec facts below, at the
   #4371 fix `56d5ccc6`, and the three languages cited under the decisions.
 - Rows: R1552 (D1), R1553 (D2), with their conformance cases in the same PR (case with row,
@@ -72,7 +72,7 @@ Options weighed:
   and a restart in the crashing caller's), and a spawn's state is built by the spawner, so the
   state itself crosses. Rejected.
 
-- Decision: accepted under standing acceptance (#2437), 2026-12-26, decision issue #DECISION
+- Decision: accepted under standing acceptance (#2437), 2026-12-26, decision issue #4380
 - Row: R1552
 
 ### D2: a handler call's reply is a payload
@@ -91,7 +91,7 @@ Options weighed:
 One-way sends (R813) have a unit result and an empty failure, so D2 adds nothing to them. A reply
 through `Remote` is still Wire (R408), which is stronger.
 
-- Decision: accepted under standing acceptance (#2437), 2026-12-26, decision issue #DECISION
+- Decision: accepted under standing acceptance (#2437), 2026-12-26, decision issue #4380
 - Row: R1553
 
 ## Spec changes
