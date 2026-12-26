@@ -1,5 +1,6 @@
 //! The auto traits of the closures a value may be (6.4): a closure has the auto traits of what
-//! it captures, through the closures it captures (R1041), and a binding of a closure value is
+//! it captures, through the closures it captures (R1041), and is neither Send nor Sync when it
+//! captures a `var` or an `inout` parameter by reference (R436); a binding of a closure value is
 //! checked as the closure it holds (R436, R1292). What a closure lacks is part of what a value
 //! holds of it (`carried::Held`), so it follows every copy, part, join point, `var` store,
 //! argument and capture that its captures follow (R1525, R1550). A check made against a binding
@@ -10,7 +11,7 @@
 
 use super::carried::Auto;
 use super::{Cx, How, Kind};
-use yan_core::ast::Name;
+use yan_core::ast::{Conv, Name};
 use yan_core::auto_traits::{auto_traits, holds_mutex};
 use yan_diag::Span;
 
@@ -83,6 +84,21 @@ impl Cx<'_, '_> {
             .filter(|(_, lacks)| *lacks)
             .map(|(a, _)| (a, n.clone()))
             .collect()
+    }
+
+    /// The auto traits the capture `n`, taken by `conv`, keeps a closure from (6.4): those of its
+    /// type, and Send and Sync for a by-reference (`inout`) capture of a `var` or an `inout`
+    /// parameter, which two tasks would write at once (R436, R1292).
+    pub(super) fn capture_auto(&self, conv: Conv, n: &Name) -> Vec<(Auto, Name)> {
+        let mut facts = self.own_auto(n);
+        if conv == Conv::Inout {
+            for a in [Auto::Send, Auto::Sync] {
+                if !facts.iter().any(|(x, _)| *x == a) {
+                    facts.push((a, n.clone()));
+                }
+            }
+        }
+        facts
     }
 
     /// Check the binding `n` for `need`, at `at`: against what its closures lack now, and again

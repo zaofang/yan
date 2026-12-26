@@ -285,14 +285,14 @@ impl Cx<'_, '_> {
     /// capabilities it captures, and its `nondet` marker (R1025), directly or through a value
     /// it captures that may hold a closure: a capability that closure captures escapes with
     /// `c`, E306 at that capture (7.2, R467, R1525); and the captures that keep it from an auto
-    /// trait, through a closure it captures too, a capability its body passes on held like a
-    /// capture (6.4, RFC 0135 D4).
+    /// trait, by its type or by reference, through a closure it captures too, a capability its
+    /// body passes on held like a capture (6.4, RFC 0135 D4).
     fn closure_holds(&self, c: &Closure) -> Held {
         let mut held = Held {
             bad: self.bad_captures(c),
             ..Held::default()
         };
-        for (_, n, _) in &c.captures {
+        for (conv, n, _) in &c.captures {
             match self.env.get(n) {
                 Some(b) if b.kind == Kind::Cap => {
                     extend(&mut held.caps, b.ty.clone().map(|t| (n.clone(), t)));
@@ -300,7 +300,7 @@ impl Cx<'_, '_> {
                 Some(_) => Self::join(&mut held, self.taken(n, Via::Inner)),
                 None => {}
             }
-            extend(&mut held.auto, self.own_auto(n));
+            extend(&mut held.auto, self.capture_auto(*conv, n));
         }
         for (n, _) in self.body_caps(c) {
             extend(&mut held.auto, self.own_auto(&n));
