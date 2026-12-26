@@ -200,20 +200,26 @@ fn a_shield_block_needs_shield() {
 }
 
 #[test]
-fn sharing_a_handle_needs_nondet_but_cluster_spawns_own_coercion_does_not() {
-    let share = |h: &str| {
+fn sharing_a_handle_needs_nondet_but_cluster_spawns_remote_does_not() {
+    let share = |h: &str, f: &str| {
         format!(
             "    let s: C = C {{ n: 0 }}
     let {h}: Actor[C, Block] = std.actor.spawn_as[C, Block](sink s, let 8, let 0)
-    let r: Remote[Actor[C, Block]] = std.actor.share[C, Block](let {h})
+    let r: Remote[Actor[C, Block]] = {f}[C, Block](let {h})
     ret r"
         )
     };
     let ret = "Remote[Actor[C, Block]]";
-    assert_eq!(codes(&func("", "", ret, &share("h"))), at("E709", &[10]));
-    assert_eq!(codes(&func(ND, "", ret, &share("h"))), []);
-    // `cluster.spawn` elaborates to the `share` of its start's temporary (R989).
-    assert_eq!(codes(&func("", "", ret, &share("_t1"))), []);
+    for h in ["h", "_t1"] {
+        let src = func("", "", ret, &share(h, "std.actor.share"));
+        assert_eq!(codes(&src), at("E709", &[10]));
+        assert_eq!(codes(&func(ND, "", ret, &share(h, "std.actor.share"))), []);
+    }
+    // `cluster.spawn` elaborates to `std.cluster.remote` of its start's handle (R989).
+    assert_eq!(
+        codes(&func("", "", ret, &share("_t1", "std.cluster.remote"))),
+        []
+    );
 }
 
 /// `mk` makes a closure `g` that opens a `shield` block, then `rest`; `mk` declares `shield`

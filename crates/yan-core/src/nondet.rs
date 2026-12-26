@@ -55,16 +55,10 @@ fn is(c: &Call, path: &str) -> bool {
 
 /// The site `c` is, if it depends on other tasks. A spawn's runtime code decides how the actor
 /// behaves, so only the literal code of `Block` needs nothing; any other code, or one that is not
-/// a literal, is named by the policy it gives or else by the type argument `P`. `cluster.spawn`
-/// returns `Remote[Actor[S, P]]` whatever the placement (R989), which elaboration makes by `share`
-/// of the handle the start returns, held by a temporary nothing else reads, so that `share` makes
-/// no second sender (R442) and is no site; a `share` the source writes is checked where it is
-/// written ([`op`]), and names starting with `_` are elaborator temporaries.
+/// a literal, is named by the policy it gives or else by the type argument `P`.
 pub fn site(c: &Call) -> Option<Site> {
     if let Some(op) = op(c) {
-        let coerces = is(c, "std.actor.share")
-            && matches!(c.args.as_slice(), [Arg::Value(_, Atom::Name(n, _), _)] if n.starts_with('_'));
-        return (!coerces).then_some(Site::Op(op));
+        return Some(Site::Op(op));
     }
     let at = |n: &str| is(c, n);
     if at(SELECT_WAIT) {
@@ -196,10 +190,11 @@ mod tests {
         assert_eq!(f("select_wait(let a, let b)"), None);
         assert_eq!(f("strong_count(let a)"), None);
         assert_eq!(f("std.rc.strong_count[i64](let a)"), None);
-        // `cluster.spawn`'s own `share` of its temporary makes no second sender (R989, R442).
-        assert_eq!(f("std.actor.share[C, Block](let _t1)"), None);
-        let share = f("std.actor.share[C, Block](let h)");
+        // Every `share` makes a second sender (R442), a temporary's too; `cluster.spawn` makes its
+        // `Remote` with `std.cluster.remote`, which does not (R989).
+        let share = f("std.actor.share[C, Block](let _t1)");
         assert_eq!(share.as_deref(), Some("Op(\"share\")"));
+        assert_eq!(f("std.cluster.remote[C, Block](let h)"), None);
     }
 
     #[test]

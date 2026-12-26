@@ -205,6 +205,8 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         ),
     ),
     (STD_CLUSTER_HANDLE, Bind::Plain(|a| Ok(a[0].clone()))),
+    // `cluster.spawn`'s handle as the `Remote` it returns (R989): the same value, as `share`.
+    (STD_CLUSTER_REMOTE, Bind::Plain(|a| Ok(a[0].clone()))),
     (
         STD_CLUSTER_FAULT_SEND,
         Bind::Vm(|vm: &mut Vm, _, a| {

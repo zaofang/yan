@@ -201,7 +201,13 @@ impl<'m> Fn<'_, 'm> {
                 args: Vec::new(),
             }),
             // A `Remote` is its handle; a lost request fails the call at `take` (D5).
-            (id::STD_CLUSTER_REACH | id::STD_CLUSTER_HANDLE | id::STD_ACTOR_SHARE, [(_, h)]) => {
+            (
+                id::STD_CLUSTER_REACH
+                | id::STD_CLUSTER_HANDLE
+                | id::STD_CLUSTER_REMOTE
+                | id::STD_ACTOR_SHARE,
+                [(_, h)],
+            ) => {
                 let h = self.scalar1(h)?;
                 if id == id::STD_CLUSTER_REACH {
                     self.emit(Inst::Rt {
