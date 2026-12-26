@@ -1,0 +1,19 @@
+# spec: 14.1
+# rows: R1546
+# note: elaboration decides a match on a type no constructor names, a type parameter or a `dict`: only an unguarded wildcard or binder covers it, so cases that are all guarded are E503 (#4329)
+# expect: E503 at 9:5
+# expect: E503 at 16:5
+
+def first[T](x: T, n: int) -> int:
+    r = 0
+    match x:
+        case y if n > 0:
+            r = 1
+    return r
+
+def any_key(d: dict[str, int]) -> int:
+    r = 0
+    match d:
+        case e if len(e) > 0:
+            r = 1
+    return r

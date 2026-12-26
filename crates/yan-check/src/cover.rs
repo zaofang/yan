@@ -1,8 +1,12 @@
-//! Match coverage (R606): which variants of a sum the arms of a match leave unmatched, reading
-//! payload patterns as well as variant names. This is the usefulness check of Maranget,
-//! "Warnings for pattern matching" (JFP 2007): a value is unmatched when a row of wildcards is
-//! useful against the arms. A type whose values are not a finite set of constructors (an
-//! integer, a string) is covered only by a wildcard or binder; its literals cover nothing here.
+//! Match coverage (R606): which values of the scrutinee the arms of a match leave unmatched,
+//! reading payload, tuple, record and list patterns as well as variant names. This is the
+//! usefulness check of Maranget, "Warnings for pattern matching" (JFP 2007): a value is
+//! unmatched when a row of wildcards is useful against the arms, and the computation that
+//! decides it builds a witness, a pattern of values no arm matches. A type whose values are not
+//! a finite set of constructors (an integer, a string) is covered only by a wildcard or binder;
+//! its literals cover nothing here. A list's constructors are its lengths: each length up to one
+//! past the longest fixed pattern and the longest prefix, and every longer length as one (RFC
+//! 0223 D1).
 
 use std::collections::HashSet;
 
@@ -12,6 +16,26 @@ use yan_core::ast::{Literal, Name, Pat, Type};
 pub(crate) struct Ctor {
     pub name: String,
     pub fields: Vec<(Name, Type)>,
+    pub form: Form,
+}
+
+/// How a constructor is written as a pattern.
+#[derive(Clone, Copy)]
+pub(crate) enum Form {
+    Tuple,
+    Bool,
+    Named,
+}
+
+/// The values of a type, for coverage.
+pub(crate) enum Space {
+    Ctors(Vec<Ctor>),
+    /// A list or view of the element type: its lengths.
+    List(Type),
+    /// Values no constructor names, such as integers: only a wildcard or binder covers them.
+    Open,
+    /// A type whose declaration the module does not hold: its patterns are not checked.
+    Unknown,
 }
 
 static WILD: Pat = Pat::Wild;
@@ -24,47 +48,172 @@ enum Head<'p> {
 }
 
 /// The variants in `ctors` of the scrutinee that some value reaches without matching any of
-/// `arms`. `space` gives a type's constructors, or `None` for a type with no finite set of them.
+/// `arms`. `space` gives a type's values.
 pub(crate) fn unmatched<'a>(
     ctors: &'a [Ctor],
     arms: &[&Pat],
-    space: &dyn Fn(&Type) -> Option<Vec<Ctor>>,
+    space: &dyn Fn(&Type) -> Space,
 ) -> Vec<&'a str> {
     let rows: Vec<Vec<&Pat>> = arms.iter().map(|p| vec![*p]).collect();
     let rows = expand(rows);
     (ctors.iter().enumerate())
         .filter(|(i, c)| {
             let tys: Vec<Type> = c.fields.iter().map(|(_, t)| t.clone()).collect();
-            useful(&specialize(&rows, *i, ctors), &tys, space)
+            missing(&specialize(&rows, *i, ctors), &tys, space).is_some()
         })
         .map(|(_, c)| c.name.as_str())
         .collect()
 }
 
-/// Whether a row of wildcards over `tys` matches a value that no row of `rows` matches.
-fn useful(rows: &[Vec<&Pat>], tys: &[Type], space: &dyn Fn(&Type) -> Option<Vec<Ctor>>) -> bool {
+/// A value of type `ty` that no arm matches, written as a pattern; `None` when every value
+/// matches one.
+pub(crate) fn witness(ty: &Type, arms: &[&Pat], space: &dyn Fn(&Type) -> Space) -> Option<Pat> {
+    let rows: Vec<Vec<&Pat>> = arms.iter().map(|p| vec![*p]).collect();
+    missing(&rows, std::slice::from_ref(ty), space).and_then(|mut w| w.pop())
+}
+
+/// A row of patterns over `tys` that matches values no row of `rows` matches, or `None` when
+/// a row of wildcards is not useful against `rows`.
+fn missing(rows: &[Vec<&Pat>], tys: &[Type], space: &dyn Fn(&Type) -> Space) -> Option<Vec<Pat>> {
     let Some((ty, rest)) = tys.split_first() else {
-        return rows.is_empty();
+        return rows.is_empty().then(Vec::new);
     };
     let rows = expand(rows.to_vec());
-    if let Some(ctors) = space(ty) {
-        let used: HashSet<usize> = (rows.iter())
-            .filter_map(|r| match head(r[0], &ctors) {
-                Head::Ctor(i, _) => Some(i),
-                _ => None,
+    let heads_wild = rows.iter().all(|r| wild(r[0], &[]));
+    let (head, tail) = match space(ty) {
+        Space::Ctors(ctors) => {
+            let used: HashSet<usize> = (rows.iter())
+                .filter_map(|r| match head(r[0], &ctors) {
+                    Head::Ctor(i, _) => Some(i),
+                    _ => None,
+                })
+                .collect();
+            if !ctors.is_empty() && used.len() == ctors.len() {
+                return (0..ctors.len()).find_map(|i| {
+                    let c = &ctors[i];
+                    let tys: Vec<Type> = (c.fields.iter().map(|(_, t)| t.clone()))
+                        .chain(rest.iter().cloned())
+                        .collect();
+                    let mut w = missing(&specialize(&rows, i, &ctors), &tys, space)?;
+                    let tail = w.split_off(c.fields.len());
+                    Some([vec![build(c, w)], tail].concat())
+                });
+            }
+            let tail = missing(&default(&rows, Some(&ctors)), rest, space)?;
+            // A constructor no row names, with wildcards for its fields.
+            let head = match (0..ctors.len()).find(|i| !used.contains(i)) {
+                Some(i) if !used.is_empty() => {
+                    let c = &ctors[i];
+                    build(c, vec![Pat::Wild; c.fields.len()])
+                }
+                _ => Pat::Wild,
+            };
+            (head, tail)
+        }
+        Space::List(elem) if !heads_wild => return list(&rows, &elem, rest, space),
+        Space::Unknown if !heads_wild => return None,
+        Space::Open => {
+            let tail = missing(&default(&rows, None), rest, space)?;
+            (fresh_int(&rows).unwrap_or(Pat::Wild), tail)
+        }
+        Space::List(_) | Space::Unknown => {
+            (Pat::Wild, missing(&default(&rows, None), rest, space)?)
+        }
+    };
+    Some([vec![head], tail].concat())
+}
+
+/// [`missing`] for a list column whose rows hold slice patterns: each length up to `n` is a
+/// constructor with that many elements, and every length from `n` on is one with `n`, where `n`
+/// is one past the longest fixed pattern and at least the longest prefix.
+fn list(
+    rows: &[Vec<&Pat>],
+    elem: &Type,
+    rest: &[Type],
+    space: &dyn Fn(&Type) -> Space,
+) -> Option<Vec<Pat>> {
+    let shape = |p: &Pat| match p {
+        Pat::Slice { elems, rest } => Some((elems.len(), rest.is_some())),
+        _ => None,
+    };
+    let n = (rows.iter().filter_map(|r| shape(r[0])))
+        .map(|(k, open)| if open { k } else { k + 1 })
+        .max()
+        .unwrap_or(0);
+    (0..=n).find_map(|len| {
+        let longer = len == n;
+        let spec: Vec<Vec<&Pat>> = (rows.iter())
+            .filter_map(|r| {
+                let mut out: Vec<&Pat> = match r[0] {
+                    p if wild(p, &[]) => vec![&WILD; len],
+                    Pat::Slice { elems, rest } => {
+                        let fits = match rest {
+                            Some(_) => elems.len() <= len,
+                            None => elems.len() == len && !longer,
+                        };
+                        if !fits {
+                            return None;
+                        }
+                        let mut out: Vec<&Pat> = elems.iter().collect();
+                        out.resize(len, &WILD);
+                        out
+                    }
+                    _ => return None,
+                };
+                out.extend_from_slice(&r[1..]);
+                Some(out)
             })
             .collect();
-        if !ctors.is_empty() && used.len() == ctors.len() {
-            return (0..ctors.len()).any(|i| {
-                let tys: Vec<Type> = (ctors[i].fields.iter().map(|(_, t)| t.clone()))
-                    .chain(rest.iter().cloned())
-                    .collect();
-                useful(&specialize(&rows, i, &ctors), &tys, space)
-            });
-        }
-        return useful(&default(&rows, Some(&ctors)), rest, space);
+        let tys: Vec<Type> = std::iter::repeat_n(elem.clone(), len)
+            .chain(rest.iter().cloned())
+            .collect();
+        let mut w = missing(&spec, &tys, space)?;
+        let tail = w.split_off(len);
+        let head = Pat::Slice {
+            elems: w,
+            rest: longer.then_some(None),
+        };
+        Some([vec![head], tail].concat())
+    })
+}
+
+/// A constructor's pattern over `fields`.
+fn build(c: &Ctor, fields: Vec<Pat>) -> Pat {
+    match c.form {
+        Form::Tuple => Pat::Tuple(fields),
+        Form::Bool => Pat::Lit(Literal::Bool(c.name == "true")),
+        Form::Named => Pat::Ctor {
+            path: c.name.split('.').map(str::to_owned).collect(),
+            fields: (!c.fields.is_empty()).then(|| {
+                let names = c.fields.iter().map(|(n, _)| n.clone());
+                (names.zip(fields).collect(), false)
+            }),
+        },
     }
-    useful(&default(&rows, None), rest, space)
+}
+
+/// An integer no literal or range at the head of `rows` matches, the one nearest zero, when an
+/// integer literal is among them: a witness that reads as a value.
+fn fresh_int(rows: &[Vec<&Pat>]) -> Option<Pat> {
+    let int = |l: &Literal| match l {
+        Literal::Int(s) => s.replace('_', "").parse::<i128>().ok(),
+        _ => None,
+    };
+    let mut taken: Vec<(i128, i128)> = Vec::new();
+    for r in rows {
+        match r[0] {
+            Pat::Lit(l) => taken.push(int(l).map(|k| (k, k))?),
+            Pat::Range(a, b) => taken.push((int(a)?, int(b)?)),
+            _ => {}
+        }
+    }
+    if taken.is_empty() {
+        return None;
+    }
+    (0..=taken.len() as i128)
+        .flat_map(|k| [k, -k])
+        .find(|k| !taken.iter().any(|(a, b)| a <= k && k <= b))
+        .map(|k| Pat::Lit(Literal::Int(k.to_string())))
 }
 
 /// Rows whose first pattern is an or-pattern, one row per alternative.

@@ -4297,3 +4297,18 @@ sections = "8.1, 4.6, 25"
 rows = "R1544"
 topic = "a `?` or `fail` in a Yan Core closure's body passes up into the closure's own `fail`, else that of the function type it is bound at (R1506), else the failure of the body that makes it, the function's or an enclosing closure's (R1339); a fail-transparent closure made in a closure that fails is that closure's, and leaving it is E426 (RFC 0222 D2, #4324)"
 sections = "4.6"
+
+[[entry]]
+rows = "R1545"
+topic = "Yan Core checks every `match` on a named scrutinee for coverage with the usefulness check of Maranget (2007) over the values of its type: a sum, `Option` and `Result` by variants, a record or tuple as one constructor of its fields, `bool` as `false` and `true`, a `List`, `View` or `MutView` by its lengths (each length to one past the longest fixed slice pattern and the longest prefix, every longer length as one), and an integer, float, char, string or `BigInt` as values only a wildcard or binder covers; a type whose declaration the module does not hold is not checked; E503 names a sum's missing variants, and on any other type one pattern of values no arm matches, such as `(_, 1)` (RFC 0223 D1, #4329)"
+sections = "8.6, 14.1"
+
+[[entry]]
+rows = "R1546"
+topic = "Yan Core decides a `match` on a sum, `Option`, `Result`, tuple, record or union of sums: elaboration writes the unguarded cases of a guarded one on a tuple or record as the covering `match` of R1368, as for a sum, so its loop ends with `unreachable` (amends R1540); inside a tuple, record or payload a guarded case covers nothing; elaboration decides `bool`, integers (R606), lists (R1547) and every other type, which only an unguarded wildcard or binder covers, E503 otherwise, and not a scrutinee whose type is an error already reported (RFC 0223 D2, #4329)"
+sections = "8.6, 14.1, 16.5"
+
+[[entry]]
+rows = "R1547"
+topic = "a `match` on a list, `View` or `MutView` is covered by length on R606's interval sets: an unguarded wildcard or binder covers every length, a case whose guard compares `len` of its binder or the scrutinee with an integer literal covers the lengths the guard allows, which is what Yan's slice patterns lower to, so `[]` and `[x, ..]` cover every list; E503 names the shortest length no case covers and W853 a case that can match no list left (RFC 0223 D3, #4329)"
+sections = "8.6, 15.3"
