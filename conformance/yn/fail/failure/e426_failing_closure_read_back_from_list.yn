@@ -1,0 +1,32 @@
+-- spec: 4.6
+-- rows: R1339, R1536, R1542, R1551
+-- note: a list holds the fail-transparent closure a callee stores into it through a `MutView`, and `get` and `pop` give it back with its failure, so returning what they return is E426; calling it where it is read is not an escape (#4363)
+-- expect: E426 at 21:3
+-- expect: E426 at 26:3
+
+type Bad = { code: int }
+type F = (int) -> int
+
+check(v: int) -> int fail Bad =
+  if v < 0
+    fail Bad(code: v)
+  v
+
+put(m: MutView[F], f: F) =
+  m[0] = f
+
+via_get() -> Option[F] fail Bad =
+  var xs: List[F] = [v -> v]
+  put(&xs, v -> check(v)?)
+  xs.get(0)
+
+via_pop() -> F fail Bad =
+  var xs: List[F] = [v -> v]
+  put(&xs, v -> check(v)?)
+  xs.pop()
+
+called() -> int fail Bad =
+  var xs: List[F] = [v -> v]
+  put(&xs, v -> check(v)?)
+  let g = xs.pop()
+  g(1)

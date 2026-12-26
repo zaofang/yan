@@ -1,0 +1,112 @@
+-- spec: 4.5, 4.6, 6.4
+-- rows: R1291, R1292, R1551
+-- note: a std container holds the closures put into it, so a closure that is not Sync, read back by an index, a loop over the list, `std.dict.index` or `std.list.get`, is E417 at a `par` parameter (#4363)
+-- expect: E417 at 34:29
+-- expect: E417 at 57:33
+-- expect: E417 at 73:29
+-- expect: E417 at 90:41
+
+module conf.e417_std_container
+
+fn both(let f: par Fn(let i64) -> i64) -> i64 {
+    par {
+        {
+            let a: i64 = f(let 1)
+        }
+        {
+            let b: i64 = f(let 2)
+        }
+    }
+    let _t1: i64 = add_checked_i64(let a, let b)
+    ret _t1
+}
+
+fn via_index(let c: Cell[i64]) -> i64 {
+    let h: par Fn(let i64) -> i64 = fn [let c](let x: i64) -> i64 {
+        let _t1: i64 = std.sync.cell.get[i64](let c)
+        let _t2: i64 = add_checked_i64(let x, let _t1)
+        ret _t2
+    }
+    var _t3: List[par Fn(let i64) -> i64] = std.list.new[par Fn(let i64) -> i64]()
+    std.list.append[par Fn(let i64) -> i64](inout _t3, sink h)
+    let xs: List[par Fn(let i64) -> i64] = move _t3
+    let _t4: par Fn(let i64) -> i64 = xs[0]
+    let _t5: i64 = both(let _t4)
+    ret _t5
+}
+
+fn via_for(let c: Cell[i64]) -> i64 {
+    let h: par Fn(let i64) -> i64 = fn [let c](let x: i64) -> i64 {
+        let _t1: i64 = std.sync.cell.get[i64](let c)
+        let _t2: i64 = add_checked_i64(let x, let _t1)
+        ret _t2
+    }
+    var _t3: List[par Fn(let i64) -> i64] = std.list.new[par Fn(let i64) -> i64]()
+    std.list.append[par Fn(let i64) -> i64](inout _t3, sink h)
+    let xs: List[par Fn(let i64) -> i64] = move _t3
+    var s: i64 = 0
+    var _i5: i64 = 0
+    let _t6: i64 = std.list.len[par Fn(let i64) -> i64](let xs)
+    loop '_l4 {
+        let _t7: bool = ge_i64(let _i5, let _t6)
+        if _t7 {
+            break '_l4
+        }
+        let f: par Fn(let i64) -> i64 = xs[_i5]
+        _i5 = add_checked_i64(let _i5, let 1)
+        let _t8: i64 = both(let f)
+        s = add_checked_i64(let s, let _t8)
+    }
+    ret s
+}
+
+fn via_dict(let c: Cell[i64]) -> i64 {
+    let h: par Fn(let i64) -> i64 = fn [let c](let x: i64) -> i64 {
+        let _t1: i64 = std.sync.cell.get[i64](let c)
+        let _t2: i64 = add_checked_i64(let x, let _t1)
+        ret _t2
+    }
+    var _t3: Map[Str, par Fn(let i64) -> i64] = std.dict.new[Str, par Fn(let i64) -> i64]()
+    std.dict.insert[Str, par Fn(let i64) -> i64](inout _t3, sink "a", sink h)
+    let d: Map[Str, par Fn(let i64) -> i64] = move _t3
+    let _t4: par Fn(let i64) -> i64 = std.dict.index[Str, par Fn(let i64) -> i64](let d, let "a")
+    let _t5: i64 = both(let _t4)
+    ret _t5
+}
+
+fn via_get(let c: Cell[i64]) -> i64 {
+    let h: par Fn(let i64) -> i64 = fn [let c](let x: i64) -> i64 {
+        let _t1: i64 = std.sync.cell.get[i64](let c)
+        let _t2: i64 = add_checked_i64(let x, let _t1)
+        ret _t2
+    }
+    var _t3: List[par Fn(let i64) -> i64] = std.list.new[par Fn(let i64) -> i64]()
+    std.list.append[par Fn(let i64) -> i64](inout _t3, sink h)
+    let xs: List[par Fn(let i64) -> i64] = move _t3
+    let g: Option[par Fn(let i64) -> i64] = std.list.get[par Fn(let i64) -> i64](let xs, let 0)
+    jp _k4(sink _v5: bool) {
+        if _v5 {
+            jp _k7(sink _v8: par Fn(let i64) -> i64) {
+                let _t9: i64 = both(let _v8)
+                ret _t9
+            }
+            match g {
+                Some { value: _n6 } => {
+                    jump _k7(_n6)
+                }
+                None => {
+                    unreachable
+                }
+            }
+        }
+        ret 0
+    }
+    match g {
+        Some { value: _ } => {
+            jump _k4(true)
+        }
+        None => {
+            jump _k4(false)
+        }
+    }
+}

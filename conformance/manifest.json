@@ -136,6 +136,25 @@
    "expect": []
   },
   {
+   "path": "yag/pass/concurrency/std_container_of_plain_or_sync_closures.yag",
+   "kind": "pass",
+   "milestone": "M1",
+   "spec": [
+    "4.5",
+    "4.6",
+    "6.4",
+    "7.2"
+   ],
+   "rows": [
+    "R436",
+    "R1292",
+    "R1525",
+    "R1551"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yag/pass/contracts/clauses.yag",
    "kind": "pass",
    "milestone": "M1",
@@ -1317,6 +1336,37 @@
    ]
   },
   {
+   "path": "yag/fail/caps/e306_closure_read_back_from_list.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "7.2"
+   ],
+   "rows": [
+    "R1525",
+    "R1541",
+    "R1551"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W820",
+     "line": 9,
+     "col": 5
+    },
+    {
+     "code": "E306",
+     "line": 13,
+     "col": 24
+    },
+    {
+     "code": "E306",
+     "line": 18,
+     "col": 24
+    }
+   ]
+  },
+  {
    "path": "yag/fail/caps/e306_closure_stored_through_mutview_argument.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -1901,6 +1951,48 @@
      "code": "E415",
      "line": 10,
      "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/concurrency/e417_closure_read_from_std_container.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.5",
+    "4.6",
+    "6.4"
+   ],
+   "rows": [
+    "R1292",
+    "R1551"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E417",
+     "line": 19,
+     "col": 17
+    },
+    {
+     "code": "E417",
+     "line": 26,
+     "col": 22
+    },
+    {
+     "code": "E417",
+     "line": 32,
+     "col": 17
+    },
+    {
+     "code": "W820",
+     "line": 32,
+     "col": 17
+    },
+    {
+     "code": "E417",
+     "line": 39,
+     "col": 21
     }
    ]
   },
@@ -3556,6 +3648,38 @@
      "code": "E426",
      "line": 56,
      "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/failure/e426_failing_closure_read_back_from_list.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [
+    "R1339",
+    "R1536",
+    "R1542",
+    "R1551"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W820",
+     "line": 17,
+     "col": 5
+    },
+    {
+     "code": "E426",
+     "line": 22,
+     "col": 12
+    },
+    {
+     "code": "E426",
+     "line": 27,
+     "col": 12
     }
    ]
   },
@@ -8505,6 +8629,57 @@
      "code": "E415",
      "line": 19,
      "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/e415_list_of_closure_capturing_rc_over_channel.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.6",
+    "6.4"
+   ],
+   "rows": [
+    "R1292",
+    "R1551"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W863",
+     "line": 19,
+     "col": 5
+    },
+    {
+     "code": "E415",
+     "line": 19,
+     "col": 13
+    },
+    {
+     "code": "W863",
+     "line": 25,
+     "col": 5
+    },
+    {
+     "code": "E415",
+     "line": 25,
+     "col": 13
+    },
+    {
+     "code": "W863",
+     "line": 31,
+     "col": 5
+    },
+    {
+     "code": "E415",
+     "line": 31,
+     "col": 13
+    },
+    {
+     "code": "W820",
+     "line": 31,
+     "col": 13
     }
    ]
   },
@@ -22565,6 +22740,32 @@
    ]
   },
   {
+   "path": "yn/fail/caps/e306_closure_read_back_from_list.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "7.2"
+   ],
+   "rows": [
+    "R1525",
+    "R1541",
+    "R1551"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E306",
+     "line": 14,
+     "col": 17
+    },
+    {
+     "code": "E306",
+     "line": 19,
+     "col": 17
+    }
+   ]
+  },
+  {
    "path": "yn/fail/caps/e306_closure_stored_through_mutview_argument.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -22775,6 +22976,43 @@
      "code": "E200",
      "line": 6,
      "col": 18
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/concurrency/e417_closure_read_from_std_container.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "4.5",
+    "4.6",
+    "6.4"
+   ],
+   "rows": [
+    "R1292",
+    "R1551"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E417",
+     "line": 18,
+     "col": 8
+    },
+    {
+     "code": "E417",
+     "line": 25,
+     "col": 18
+    },
+    {
+     "code": "E417",
+     "line": 31,
+     "col": 8
+    },
+    {
+     "code": "E417",
+     "line": 37,
+     "col": 21
     }
    ]
   },
@@ -23183,6 +23421,33 @@
     {
      "code": "E426",
      "line": 23,
+     "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/failure/e426_failing_closure_read_back_from_list.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [
+    "R1339",
+    "R1536",
+    "R1542",
+    "R1551"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E426",
+     "line": 21,
+     "col": 3
+    },
+    {
+     "code": "E426",
+     "line": 26,
      "col": 3
     }
    ]
@@ -33746,6 +34011,44 @@
      "code": "E416",
      "line": 7,
      "col": 22
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e417_closure_read_from_std_container.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.5",
+    "4.6",
+    "6.4"
+   ],
+   "rows": [
+    "R1291",
+    "R1292",
+    "R1551"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E417",
+     "line": 34,
+     "col": 29
+    },
+    {
+     "code": "E417",
+     "line": 57,
+     "col": 33
+    },
+    {
+     "code": "E417",
+     "line": 73,
+     "col": 29
+    },
+    {
+     "code": "E417",
+     "line": 90,
+     "col": 41
     }
    ]
   },
