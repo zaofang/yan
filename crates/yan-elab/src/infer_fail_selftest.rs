@@ -146,12 +146,14 @@ fn a_cancel_scope_is_inferred() {
     assert_eq!(fail_of(&m, "twice"), ["Timeout"]);
 }
 
-/// `?` on a std call is not inferred yet (#2698 D3): it stays E310.
+/// `?` on a std call is not inferred yet (#2698 D3): it stays E310. Elaboration reports it, and
+/// so does the Yan Core check of the module it writes, whose `listed` cannot fail (R1543); `yan
+/// check` runs that check only on a module elaboration reports no error in.
 #[test]
 fn a_std_failure_is_not_inferred() {
     let src = "listed(p: str) -> int uses fs =\n  let xs = fs.list_dir(p)?\n  len(xs)\n";
     let (codes, m) = yn(src);
-    assert_eq!(codes, ["E310"]);
+    assert_eq!(codes, ["E310", "E310"]);
     assert!(fail_of(&m, "listed").is_empty());
 }
 
