@@ -1660,6 +1660,11 @@ impl Machine<'_> {
                 self.free_env(a[0].addr())?;
                 Val::U
             }
+            // A `once` body took its captures (4.6): the block no longer drops or copies them.
+            RtFn::EnvTake => {
+                self.closure_thunks.remove(&a[0].addr());
+                Val::U
+            }
             RtFn::ListNew => Val::I(i128::from(self.list_new(a[0].int() as usize))),
             RtFn::ListPush => Val::I(i128::from(self.list_push(a[0])?)),
             RtFn::ListLen => Val::I(self.list(a[0])?.len as i128),

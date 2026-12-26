@@ -46,50 +46,64 @@ pub(crate) fn elaborate_in(file: &str, m: &Module) -> Result<Module, Error> {
     let copy = own::ctors(&m.items);
     let obs = own::Observable::new(m);
     let names = Names::new(m);
+    let module = Shared {
+        m,
+        names: &names,
+        obs: &obs,
+        copy: &copy,
+        file,
+    };
     let mut out = m.clone();
     let mut joins = yan_core::budget::Work::new(1_000_000);
     for it in &mut out.items {
         match &mut it.kind {
             ItemKind::Fn(f) | ItemKind::Inst(Inst { def: f, .. }) => {
                 if let Some(b) = &f.body {
-                    f.body = Some(settle(&names, &obs, &copy, &f.params, b, &mut joins, file)?);
+                    f.body = Some(settle(&module, &f.params, b, &mut joins)?);
                 }
             }
             ItemKind::Impl(i) => {
                 for f in &mut i.fns {
                     if let Some(b) = &f.body {
-                        f.body = Some(settle(&names, &obs, &copy, &f.params, b, &mut joins, file)?);
+                        f.body = Some(settle(&module, &f.params, b, &mut joins)?);
                     }
                 }
             }
-            ItemKind::Test(t) => {
-                t.body = settle(&names, &obs, &copy, &[], &t.body, &mut joins, file)?
-            }
+            ItemKind::Test(t) => t.body = settle(&module, &[], &t.body, &mut joins)?,
             _ => {}
         }
     }
     Ok(out)
 }
 
+/// What the pass reads of the module whose bodies it elaborates.
+struct Shared<'a> {
+    m: &'a Module,
+    names: &'a Names,
+    obs: &'a own::Observable,
+    copy: &'a own::Ctors,
+    file: &'a str,
+}
+
 /// Run the pass over one body until the set of flagged locals stops growing.
 fn settle(
-    reserved: &Names,
-    obs: &own::Observable,
-    copy: &own::Ctors,
+    module: &Shared,
     params: &[Param],
     body: &Block,
     joins: &mut yan_core::budget::Work,
-    file: &str,
 ) -> Result<Block, Error> {
-    let mut reserved = reserved.clone();
-    let body = &crate::joins::split(copy, body, &mut reserved, joins, file)?;
-    let facts = Facts::new(params, body, copy);
+    let (obs, copy) = (module.obs, module.copy);
+    let mut reserved = module.names.clone();
+    let body = &crate::joins::split(copy, body, &mut reserved, joins, module.file)?;
+    let captures = yan_core::bindings::capture_types(module.m, params, body);
+    let facts = Facts::new(params, body, copy, &captures);
     let mut flags: HashMap<Name, Name> = HashMap::new();
     for _ in 0..8 {
         let mut e = Elab {
             obs,
             copy,
             facts: &facts,
+            captures: &captures,
             flags: flags.clone(),
             inouts: inout_params(copy, &facts, params, body),
             need: Vec::new(),
@@ -217,6 +231,8 @@ struct Elab<'a> {
     obs: &'a own::Observable,
     copy: &'a own::Ctors,
     facts: &'a Facts,
+    /// The types of the body's closure captures, for what a `once` body owns on entry.
+    captures: &'a yan_core::bindings::CaptureTypes,
     /// Local to the name of its drop flag.
     flags: HashMap<Name, Name>,
     /// Non-copy `inout` parameters of the body being walked, with their bindings: the callee
@@ -710,13 +726,24 @@ impl Elab<'_> {
         }
     }
 
-    /// Elaborates the body of a closure in `orig` into its copy `r`.
+    /// Elaborates the body of a closure in `orig` into its copy `r`. A `once` body owns its
+    /// captures on entry as it owns its `sink` parameters, and drops those it does not consume
+    /// (R815, R816, R770).
     fn closure(&mut self, r: &mut Rhs, orig: &Rhs) {
         if let (Rhs::Closure(c), Rhs::Closure(o)) = (r, orig) {
+            let mut owned = owned_params(&o.params);
+            match own::entry_captures(o, self.captures) {
+                Ok(entry) => owned.extend(entry),
+                Err(_) => {
+                    self.unsupported
+                        .get_or_insert("a `once` closure capturing a name of unknown type");
+                    return;
+                }
+            }
             let saved = mem::take(&mut self.cx);
             let inouts = inout_params(self.copy, self.facts, &o.params, &o.body);
             let outer = mem::replace(&mut self.inouts, inouts);
-            c.body = self.block(&o.body, owned_params(&o.params));
+            c.body = self.block(&o.body, owned);
             self.inouts = outer;
             self.cx = saved;
         }
@@ -1239,6 +1266,55 @@ mod tests {
             };
             at += i + 1;
         }
+    }
+
+    /// #4354: the call of a `once` literal takes its environment by `sink` (4.6), so its body
+    /// owns its captures on entry, typed as the bindings they captured (a `match` binder here):
+    /// a `sink` capture moved on one path only drops on the other path's edge, and a `let`
+    /// capture it returns moves out. A plain literal's body drops none of its captures.
+    #[test]
+    fn a_once_body_owns_its_captures() {
+        let src = "module t
+            record Box { s: Str }
+            fn eat(sink s: Str) -> i64 { ret 1 }
+            fn f(let c: bool) -> Unit {
+                let a: Str = std.text.concat(let \"ab\", let \"cd\")
+                let b: Str = std.text.concat(let \"ef\", let \"gh\")
+                let o: Box = Box { s: b }
+                match o {
+                    Box { s: x } => {
+                        let g: once Fn() -> Str = once fn [let a sink x let c]() -> Str {
+                            if c {
+                                let n: i64 = eat(sink x)
+                            }
+                            ret a
+                        }
+                        let r: Str = g()
+                        let h: Fn() -> i64 = fn [let a]() -> i64 {
+                            ret 1
+                        }
+                        let k: i64 = h()
+                    }
+                }
+                ret ()
+            }";
+        let t = elab(src);
+        let once = &t[t.find("once fn").expect("printed")..t.find("let r: Str").expect("call")];
+        has(
+            once,
+            &[
+                "if c {",
+                "let n: i64 = eat(sink x)",
+                "} else {",
+                "drop x",
+                "}",
+                "ret a",
+            ],
+        );
+        assert!(!once.contains("drop a"), "{once}");
+        let plain = &t[t.find("= fn [let a]").expect("plain")..];
+        let plain = &plain[..plain.find('}').expect("closed")];
+        assert!(!plain.contains("drop"), "{plain}");
     }
 
     /// RFC 0216 D1 (#4290): an `inout` parameter owns its old value until it moves it. Moved and

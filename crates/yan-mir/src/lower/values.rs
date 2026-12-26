@@ -1057,7 +1057,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             }
             let v = self.name(n)?.clone();
             let slots = Self::ops(&v);
-            if Self::env_owns(c, *conv) {
+            if yan_check::own::env_owns(*conv) {
                 captured_owners.push(v.shape.clone());
             } else {
                 // A word the environment does not own is a `Unit`, so offsets stay those of
