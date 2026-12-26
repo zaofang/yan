@@ -929,6 +929,9 @@ struct Binding {
     unfrozen_captures: Vec<Name>,
     /// The value type this binding views whole: it holds a `lazy` item's view (`top_level`).
     lazy: Option<Type>,
+    /// The bindings whose elements this unique view writes: what is written through it is
+    /// written there (`carried::lent_by`, RFC 0221).
+    lends: Vec<Name>,
 }
 
 /// The marker a closure carries when its body runs a task-dependent operation (R1025).
@@ -1236,6 +1239,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             unsync_closure: None,
             unfrozen_captures: Vec::new(),
             lazy: None,
+            lends: Vec::new(),
         };
         self.env.insert(name.clone(), b);
         self.env.get_mut(name).expect("just inserted")
@@ -2079,6 +2083,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 };
                 let body_calls = self.body_calls(rhs);
                 let lazy = self.lazy_view_of(rhs);
+                let lends = self.lent_by(ty, rhs);
                 let alias_once = self.once_of(rhs);
                 let closure_traits = self.closure_traits(rhs);
                 let widened = match rhs {
@@ -2127,6 +2132,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     b.body_caps = body_caps;
                     b.body_calls = body_calls;
                     b.lazy = lazy;
+                    b.lends = lends;
                     b.body_once = match rhs {
                         Rhs::Closure(_) => mem::take(&mut self.closure_once),
                         _ => alias_once,
@@ -2155,10 +2161,10 @@ impl<'g, 'm> Cx<'g, 'm> {
                 }
                 // A closure copied or written into another binding (an `if` or `match` result,
                 // a field or element) escapes through it, so what it captures travels with it.
-                let (bad, caps) = self.holds(rhs);
-                if let Some(b) = self.env.get_mut(&place.root) {
-                    carried::extend(&mut b.bad_captures, bad);
-                    carried::extend(&mut b.cap_captures, caps);
+                let held = self.holds(rhs);
+                self.hold(&place.root, held);
+                if place.projs.is_empty() {
+                    self.relend(&place.root, rhs, *rhs_span);
                 }
                 let holds_linear = self.holds_linear(rhs);
                 // So does a failure carried outside the type (4.6); one written into a field
@@ -2297,6 +2303,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     if let Some(b) = self.env.get_mut(p) {
                         b.bad_captures.extend(carried);
                     }
+                    self.relend(p, &Rhs::Atom(a.clone()), a.span());
                     if let Atom::Name(n, sp) = a {
                         self.failing_assign(p, false, n, *sp);
                         self.linear_escape(n, *sp);

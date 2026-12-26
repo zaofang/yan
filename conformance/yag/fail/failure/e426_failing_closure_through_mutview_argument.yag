@@ -1,0 +1,56 @@
+# spec: 4.5, 4.6
+# rows: R1542, R1537, R1536
+# note: a callee that stores a fail-transparent closure through its MutView argument writes the list under it, so the closure is stored when that list is a MutView or var parameter the caller reads back, and a local the caller returns carries its failure (#4316)
+# expect: E426 at 37:12
+# expect: E426 at 40:16
+# expect: E426 at 43:16
+# expect: E426 at 47:12
+# expect: E426 at 50:14
+# expect: E426 at 56:12
+
+class Bad:
+    code: int
+
+class Box:
+    f: Callable[[int], int]
+
+def identity(f: Callable[[int], int]) -> Callable[[int], int]:
+    return f
+
+def put(m: MutView[Callable[[int], int]], f: Callable[[int], int]) -> None:
+    if len(m) > 0:
+        m[0] = f
+
+def through(m: MutView[Callable[[int], int]], f: Callable[[int], int]) -> None:
+    put(m, f)
+
+def put_box(m: MutView[Box], f: Callable[[int], int]) -> None:
+    if len(m) > 0:
+        m[0] = Box(f=f)
+
+def check(v: int) -> int fail Bad:
+    if v < 0:
+        fail Bad(code=v)
+    return v
+
+def one(m: MutView[Callable[[int], int]]) -> None fail Bad:
+    put(m, lambda v: check(v)?)
+
+def two(m: MutView[Callable[[int], int]]) -> None fail Bad:
+    through(m, lambda v: check(v)?)
+
+def boxed(m: MutView[Box]) -> None fail Bad:
+    put_box(m, lambda v: check(v)?)
+
+def after_identity(m: MutView[Callable[[int], int]]) -> None fail Bad:
+    g = identity(lambda v: check(v)?)
+    put(m, g)
+
+def var_lent(var xs: list[Callable[[int], int]]) -> None fail Bad:
+    put(&xs, lambda v: check(v)?)
+
+def returned() -> list[Callable[[int], int]] fail Bad:
+    xs: list[Callable[[int], int]] = []
+    xs.append(lambda v: v)
+    put(&xs, lambda v: check(v)?)
+    return xs
