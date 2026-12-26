@@ -191,3 +191,13 @@ fn a_handler_called_on_its_own_state_is_no_message() {
 ";
     assert_eq!(codes(src), []);
 }
+
+#[test]
+fn a_closure_capturing_a_var_parameter_by_reference() {
+    let pre = "    let g: Fn() -> i64 = fn [inout m]() -> i64 {
+        ret m
+    }
+";
+    let src = handler_call(", inout m: i64", pre, "put(inout s, let g)");
+    assert_eq!(codes(&src), at("E415", &[9]));
+}

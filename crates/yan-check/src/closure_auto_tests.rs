@@ -234,3 +234,107 @@ fn legal_programs_stay_accepted() {
     }";
     assert_eq!(codes(&with_cell("i64", body)), []);
 }
+
+/// `fn f(inout m: i64, let k: bool)` that binds `h`, a closure capturing `capture` (`n`, a `var`,
+/// or the `inout` parameter `m`) by reference, and `g` capturing nothing, then runs `body`; its
+/// first line is 10.
+fn by_reference(capture: &str, body: &str) -> String {
+    format!(
+        "fn f(inout m: i64, let k: bool) -> i64 {{
+    var n: i64 = 0
+    let h: par Fn(let i64) -> i64 = fn [inout {capture}](let x: i64) -> i64 {{
+        {capture} = add_checked_i64(let {capture}, let x)
+        ret {capture}
+    }}
+    let g: par Fn(let i64) -> i64 = fn [](let x: i64) -> i64 {{
+        ret x
+    }}
+{body}
+}}
+"
+    )
+}
+
+#[test]
+fn a_by_reference_capture_is_not_sync() {
+    let body = "    let r: i64 = both(let h)
+    ret r";
+    for capture in ["n", "m"] {
+        assert_eq!(codes(&by_reference(capture, body)), at("E417", &[10]));
+    }
+}
+
+#[test]
+fn a_by_reference_capture_through_a_copy_a_join_point_and_a_closure() {
+    let body = "    let c: par Fn(let i64) -> i64 = move h
+    let r: i64 = both(let c)
+    ret r";
+    assert_eq!(codes(&by_reference("n", body)), at("E417", &[11]));
+    assert_eq!(codes(&by_reference("m", JOIN)), at("E417", &[12]));
+    let body = "    let w: par Fn(let i64) -> i64 = fn [let h](let x: i64) -> i64 {
+        let y: i64 = h(let x)
+        ret y
+    }
+    let r: i64 = both(let w)
+    ret r";
+    assert_eq!(codes(&by_reference("n", body)), at("E417", &[14]));
+}
+
+#[test]
+fn a_by_reference_capture_in_par_branches() {
+    // Run by two branches (R436), and by one, checked by its type (R1066).
+    let two = "    par {
+        { let a: i64 = h(let 1) }
+        { let b: i64 = h(let 2) }
+    }
+    let c: i64 = add_checked_i64(let a, let b)
+    ret c";
+    assert_eq!(codes(&by_reference("n", two)), at("E417", &[12]));
+    let one = "    par {
+        { let a: i64 = h(let 1) }
+        { let b: i64 = copy n }
+    }
+    let c: i64 = add_checked_i64(let a, let b)
+    ret c";
+    assert_eq!(codes(&by_reference("n", one)), at("E417", &[11]));
+}
+
+#[test]
+fn a_by_reference_capture_on_a_channel() {
+    // Sending it escapes too (E406, 4.6); it is not Send either (E415).
+    let src = "fn f(inout tx: Sender[Fn() -> i64], inout m: i64) -> Unit fail Cancelled {
+    let h: Fn() -> i64 = fn [inout m]() -> i64 {
+        ret m
+    }
+    std.chan.sender.send[Fn() -> i64](inout tx, sink h)?
+    ret ()
+}
+";
+    let found = codes(src);
+    assert!(found.contains(&("E415".to_owned(), 5)), "{found:?}");
+}
+
+#[test]
+fn legal_by_reference_and_by_value_captures_stay_accepted() {
+    // A by-reference capture run by a plain callee and called where it is made.
+    let body = "    let r: i64 = one(let h)
+    let s: i64 = h(let 2)
+    let t: i64 = add_checked_i64(let r, let s)
+    ret t";
+    for capture in ["n", "m"] {
+        assert_eq!(codes(&by_reference(capture, body)), []);
+    }
+    // A by-value capture of a `var` passed to a `par` parameter.
+    let src = "fn f() -> i64 {
+    var n: i64 = 0
+    n = add_checked_i64(let n, let 1)
+    let h: par Fn(let i64) -> i64 = fn [let n](let x: i64) -> i64 {
+        let y: i64 = add_checked_i64(let n, let x)
+        ret y
+    }
+    let r: i64 = both(let h)
+    ret r
+}
+";
+    assert_eq!(codes(src), []);
+}
