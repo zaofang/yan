@@ -57,3 +57,31 @@ fn a_mutex_reached_through_a_closure_is_shared_between_par_branches() {
         assert!(checked_codes(&free).is_empty(), "{f}");
     }
 }
+
+/// An actor message is Send by its own type, checked once in Yan Core (6.4, R1040): a generic
+/// handler at its instantiation, directly, through a generic relay and by a one-way send, each
+/// one E415 (#4371); at `int` and `Arc[int]` it is accepted.
+#[test]
+fn a_generic_handler_is_checked_at_its_instantiation() {
+    let prelude = "class A:
+    n: int
+
+def put[T](var self: A, v: T) -> None:
+    self.n += 1
+
+def relay[U](a: Actor[A], v: U) -> None:
+    a.put(v) else e -> None
+";
+    for (call, want) in [
+        ("a.put(r.share()) else e -> None", &["E415"][..]),
+        ("relay(a, r.share())", &["E415"]),
+        ("actor.send(a).put(r.share()) else e -> None", &["E415"]),
+        ("a.put(k) else e -> None", &[]),
+        ("relay(a, s.share())", &[]),
+    ] {
+        let src = format!(
+            "{prelude}\ndef f(a: Actor[A], r: Rc[int], k: int, s: Arc[int]) -> None:\n    {call}\n"
+        );
+        assert_eq!(checked_codes(&src), want, "{call}");
+    }
+}

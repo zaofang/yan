@@ -468,6 +468,7 @@ pub(crate) fn generic_sends(
         if !analysis.charge(c, 1 + sent.get(&c.callee).map_or(0, BTreeMap::len)) {
             return;
         }
+        // One E415 per call, whichever of the callee's sent types is not Send there.
         for t in (sent.get(&c.callee).into_iter().flatten()).map(|(_, t)| t) {
             if let Some(At::Type(t)) = at(g, c, t)
                 && not_send(g, &t)
@@ -480,6 +481,7 @@ pub(crate) fn generic_sends(
                     c.span,
                     yan_diag::message("E415.sends_value_type", &[("callee", &c.callee)]),
                 ));
+                break;
             }
         }
     }
@@ -591,15 +593,21 @@ impl Cx<'_, '_> {
         }
     }
 
-    /// Records that this body sends a value of type `t` to another task, when `t` names one of
-    /// its type parameters: `Self` in an impl's body is the impl's for-type (R1216).
-    pub(crate) fn sends(&mut self, t: &TArg) {
-        let TArg::Type(t) = t else {
-            return;
-        };
+    /// This body sends a value of type `t` to another task at `at`, a channel payload or an
+    /// actor message (6.4): E415 here when `t` is not Send by R1040's one computation with this
+    /// body's type parameters counting as Send, so no instantiation makes it Send; otherwise,
+    /// when `t` names one of them, a fact the calls that instantiate them decide
+    /// (`generic_sends`). `Self` in an impl's body is the impl's for-type (R1216). Reported once
+    /// per place: a one-way send's arguments cross in its tuple, and the handler call in its
+    /// message, which the elaborator places at the same send (R813), takes them from it.
+    pub(crate) fn sends(&mut self, t: &Type, at: Span) {
         let mut t = t.clone();
         subst::ty(&mut t, &self.g.methods.self_env(&self.key), &mut |_| {});
-        if names_any(&t, tparams(self.def, self.outer)) {
+        if not_send(self.g, &t) {
+            if self.reported.insert(format!("send:{at:?}")) {
+                self.err("E415", at, yan_diag::message("E415.not_send", &[]));
+            }
+        } else if names_any(&t, tparams(self.def, self.outer)) {
             self.sent.push(t);
         }
     }
