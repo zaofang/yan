@@ -167,13 +167,14 @@ impl Cx<'_, '_> {
     /// closures it may be: a closure literal's own captures; a copy's, a part's of the value it
     /// is read from (as a part has the whole's origin, 4.5); and what a call passes on to its
     /// result (R1525, R1526). A value whose type cannot hold a closure holds none, whatever the
-    /// value it is a part of holds (R1550).
-    pub(super) fn holds(&self, rhs: &Rhs, ty: Option<&Type>) -> Held {
+    /// value it is a part of holds (R1550). `at` is the place of `rhs`, where a closure literal
+    /// captures its `nondet` marker (7.2).
+    pub(super) fn holds(&self, rhs: &Rhs, ty: Option<&Type>, at: Span) -> Held {
         if ty.is_some_and(|t| !self.can_hold_closure(t)) {
             return Held::default();
         }
         let name = match rhs {
-            Rhs::Closure(c) => return self.closure_holds(c),
+            Rhs::Closure(c) => return self.closure_holds(c, at),
             Rhs::Atom(Atom::Name(n, _)) => n,
             Rhs::Copy(p) | Rhs::Move(p) | Rhs::Proj(p) => {
                 let mut held = Held::default();
@@ -308,14 +309,14 @@ impl Cx<'_, '_> {
             .collect()
     }
 
-    /// What the closure `c` holds: the captures that keep it from escaping, and the
-    /// capabilities it captures, by name or by passing one of the enclosing scope to a call in
-    /// its body, and its `nondet` marker (R1025), directly or through a value it captures that
+    /// What the closure `c`, made at `at`, holds: the captures that keep it from escaping, and
+    /// the capabilities it captures, by name or by passing one of the enclosing scope to a call
+    /// in its body, and its `nondet` marker (R1025), directly or through a value it captures that
     /// may hold a closure: a capability that closure captures escapes with
     /// `c`, E306 at that capture (7.2, R467, R1525); and the captures that keep it from an auto
     /// trait, by its type or by reference, through a closure it captures too, a capability its
     /// body passes on held like a capture (6.4, RFC 0135 D4).
-    fn closure_holds(&self, c: &Closure) -> Held {
+    fn closure_holds(&self, c: &Closure, at: Span) -> Held {
         let mut held = Held {
             bad: self.bad_captures(c),
             ..Held::default()
@@ -348,7 +349,16 @@ impl Cx<'_, '_> {
             extend(&mut held.bad, [("E306", at)]);
             extend(&mut held.caps, [(n, Type::Named(ty))]);
         }
-        extend(&mut held.caps, nondet_marker(c));
+        // A body that runs an operation that depends on other tasks (6.5) captures the
+        // enclosing scope's `nondet` the same way (7.2): E306 at the closure, unless a call in
+        // its body passes it on, which is reported there.
+        if let Some((n, ty)) = nondet_marker(c) {
+            let passed = held.caps.iter().any(|(m, _)| *m == n);
+            if !passed && self.env.get(&n).is_some_and(|b| b.kind == Kind::Cap) {
+                extend(&mut held.bad, [("E306", at)]);
+            }
+            extend(&mut held.caps, [(n, ty)]);
+        }
         held
     }
 

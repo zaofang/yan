@@ -2125,7 +2125,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 if let Pat::Bind(n) = pat {
                     self.actor_take(n, rhs);
                 }
-                let held = self.holds(rhs, Some(ty));
+                let held = self.holds(rhs, Some(ty), *rhs_span);
                 let body_caps = match rhs {
                     Rhs::Closure(c) => self.body_caps(c),
                     _ => Vec::new(),
@@ -2211,7 +2211,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     .and_then(|t| yan_core::lent::place_ty(self.g.ast, &t, &place.projs));
                 // A closure copied or written into another binding (an `if` or `match` result,
                 // a field or element) escapes through it, so what it captures travels with it.
-                let held = self.holds(rhs, ty.as_ref());
+                let held = self.holds(rhs, ty.as_ref(), *rhs_span);
                 self.hold(&place.root, held);
                 if place.projs.is_empty() {
                     self.relend(&place.root, rhs, *rhs_span);
@@ -2298,7 +2298,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 };
                 self.actor_arms(scrutinee, arms.iter().map(|(p, _)| p));
                 // Each arm's binders are parts of the scrutinee (R1550).
-                let held = self.holds(&Rhs::Atom(scrutinee.clone()), None);
+                let held = self.holds(&Rhs::Atom(scrutinee.clone()), None, scrutinee.span());
                 let from = self.written_from(&Rhs::Atom(scrutinee.clone()));
                 self.arms(
                     arms.iter().map(|(p, b)| (Some((p, s.span)), b)),
@@ -2355,7 +2355,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     // The body read the parameter already: what it gains reaches what the body
                     // wrote from it (R764, R1525).
                     let ty = self.env.get(p).and_then(|b| b.ty.clone());
-                    let held = self.holds(&Rhs::Atom(a.clone()), ty.as_ref());
+                    let held = self.holds(&Rhs::Atom(a.clone()), ty.as_ref(), a.span());
                     self.gain(p, held);
                     self.relend(p, &Rhs::Atom(a.clone()), a.span());
                     if let Atom::Name(n, sp) = a {
