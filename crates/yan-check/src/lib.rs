@@ -48,6 +48,8 @@ mod raise_up;
 #[cfg(test)]
 mod release_tests;
 #[cfg(test)]
+mod send_ty_tests;
+#[cfg(test)]
 mod std_hof_tests;
 #[cfg(test)]
 mod std_passing_tests;
@@ -3305,8 +3307,16 @@ impl<'g, 'm> Cx<'g, 'm> {
             name.as_str(),
             "std.chan.sender.send" | "std.chan.sender.try_send"
         ) {
+            // The payload's type is the call's type argument (`send[T](inout Sender[T], sink T)`),
+            // reported at the value sent (6.4, R1040).
+            let at = c.args.get(1).map_or(c.span, |a| match a {
+                Arg::Value(_, a, _) => a.span(),
+                Arg::Place(_, s) | Arg::Cap(_, s) => *s,
+            });
             for t in &c.targs {
-                self.sends(t);
+                if let TArg::Type(t) = t {
+                    self.sends(t, at);
+                }
             }
             // The value sent, not the sender, which holds it after the call (`carried`).
             for a in c.args.iter().skip(1) {

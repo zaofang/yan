@@ -1,8 +1,9 @@
 //! Actor messages are Send (6.4): a handler call `h.f(args)` (R435) and a one-way send
 //! `actor.send(h).f(args)` (R813) carry their arguments to the actor's task, so each closure an
 //! argument may be is checked as a closure sent on a channel is, by what it holds of its
-//! captures (`closure_auto`, R1292, R1550, R1551). The argument's own type is checked where the
-//! call is elaborated (E415, R1040).
+//! captures (`closure_auto`, R1292, R1550, R1551), and by its own type as a channel payload is
+//! (`Cx::sends`, R1040): E415 when it is not Send, decided at the calls that instantiate the
+//! body when the type names one of its type parameters (#4371, #4372).
 //!
 //! Core spells a handler call as the elaborator lowers it: `std.actor.take(h)` takes the state,
 //! the `Ok` arm binds it and copies it into a `var`, and the handler is called with that `var` as
@@ -61,6 +62,9 @@ impl Cx<'_, '_> {
         }
         for a in c.args.iter().skip(1) {
             if let Arg::Value(_, Atom::Name(n, sp), _) = a {
+                if let Some(t) = self.env.get(n).and_then(|b| b.ty.clone()) {
+                    self.sends(&t, *sp);
+                }
                 self.auto_check(n, *sp, Need::sent());
             }
         }

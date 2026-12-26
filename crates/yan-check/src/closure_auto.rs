@@ -153,6 +153,10 @@ impl Cx<'_, '_> {
             Need::Sent { told } => {
                 if !*told && lacks(facts, Auto::Send).is_some() {
                     *told = true;
+                    // One E415 per place: the value's own type may already be (`Cx::sends`).
+                    if !self.reported.insert(format!("send:{at:?}")) {
+                        return;
+                    }
                     let msg = yan_diag::message("E415.closure_captures_value", &[]);
                     self.err("E415", at, msg);
                 }

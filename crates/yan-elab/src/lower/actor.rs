@@ -37,15 +37,12 @@ impl Lower<'_, '_, '_> {
         else {
             return Ok(None);
         };
-        // A message crosses to the actor's task, so every argument is Send (6.4), and so is every
-        // capability the handler uses: a thread-affine library's is not (RFC 0135 D4).
+        // A message crosses to the actor's task, so every capability the handler uses is Send: a
+        // thread-affine library's is not (RFC 0135 D4). Every argument is Send too (6.4), checked
+        // once by its own type in Yan Core (`yan_check::actor_msg`), where a generic handler's
+        // instantiation is known (#4371).
         let g = self.g;
         let send = |t: &y::Type| yan_core::auto_traits::auto_traits(&|n| g.decl(n), t).send;
-        for (p, a) in sig.params.iter().skip(1).zip(args) {
-            if !send(&p.ty.core()) {
-                self.err("E415", a.span, yan_diag::message("E415.not_send", &[]));
-            }
-        }
         for c in &sig.caps {
             let t = sig.cap_trait(c);
             if !send(&y::Type::Named(y::Named {
