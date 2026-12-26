@@ -10,16 +10,19 @@
 //! stays with the closure and its store through a parameter is E414 there. A `MutView` argument
 //! is written as a `var` one is: the list under it holds what the call passes to it, and a write
 //! through a unique view, by a callee or in place, writes the places the view lends (RFC 0221).
+//! A part of such a value, read by a projection or bound by a pattern, holds what the whole holds
+//! only when its type can hold a closure (R1550, RFC 0225).
 
 use std::borrow::Cow;
+use std::collections::HashMap;
 
-use super::{Binding, Cx, Globals, Kind, loans, nondet_marker, views};
-use yan_core::ast::{Arg, Atom, Call, Closure, Conv, Ctor, Name, Named, Param, Rhs, Type};
+use super::{Binding, Cx, Globals, Kind, inst, loans, nondet_marker, pat_names, views};
+use yan_core::ast::{Arg, Atom, Call, Closure, Conv, Ctor, Name, Named, Param, Pat, Rhs, Type};
 use yan_diag::Span;
 
 /// What a value holds of the closures it may be: the captures that make it non-escaping, and
 /// the capabilities it captures.
-type Held = (Vec<(&'static str, Span)>, Vec<(Name, Type)>);
+pub(super) type Held = (Vec<(&'static str, Span)>, Vec<(Name, Type)>);
 
 /// The call a right-hand side makes, whose result is the value bound (or its `Result`).
 fn call_of(rhs: &Rhs) -> Option<&Call> {
@@ -58,10 +61,22 @@ fn arg_span(a: &Arg) -> Span {
 }
 
 impl Cx<'_, '_> {
-    /// What the value `rhs` makes holds of the closures it may be: a closure literal's own
-    /// captures; a copy's, a part's of the value it is read from (as a part has the whole's
-    /// origin, 4.5); and what a call passes on to its result (R1525, R1526).
-    pub(super) fn holds(&self, rhs: &Rhs) -> Held {
+    /// Whether a value of type `t` can hold a closure in this body ([`views::holds_closure`]):
+    /// one whose type cannot holds none of a closure's captures or its failure (R1536, R1550).
+    pub(super) fn can_hold_closure(&self, t: &Type) -> bool {
+        let tparams = inst::tparams(self.def, self.outer).map(|q| q.name.clone());
+        views::holds_closure(self.g, t, &tparams.collect())
+    }
+
+    /// What the value `rhs` makes, bound or written at type `ty` when known, holds of the
+    /// closures it may be: a closure literal's own captures; a copy's, a part's of the value it
+    /// is read from (as a part has the whole's origin, 4.5); and what a call passes on to its
+    /// result (R1525, R1526). A value whose type cannot hold a closure holds none, whatever the
+    /// value it is a part of holds (R1550).
+    pub(super) fn holds(&self, rhs: &Rhs, ty: Option<&Type>) -> Held {
+        if ty.is_some_and(|t| !self.can_hold_closure(t)) {
+            return Held::default();
+        }
         let name = match rhs {
             Rhs::Closure(c) => return (self.bad_captures(c), self.cap_captures(c)),
             Rhs::Atom(Atom::Name(n, _)) => n,
@@ -71,6 +86,51 @@ impl Cx<'_, '_> {
         self.env.get(name).map_or_else(Held::default, |b| {
             (b.bad_captures.clone(), b.cap_captures.clone())
         })
+    }
+
+    /// The binders of the pattern `p`, matched against a value of type `ty` when known that
+    /// holds `whole` and is written from the locals `from` (a `let` or a `match` arm), are
+    /// parts of it: each holds `whole` too, and carries the failures of `from` (R1536), unless
+    /// its type cannot hold a closure (R1550).
+    pub(super) fn pattern_holds(
+        &mut self,
+        p: &Pat,
+        ty: Option<&Type>,
+        whole: &Held,
+        from: &[(Name, Span)],
+    ) {
+        if whole.0.is_empty() && whole.1.is_empty() && from.is_empty() {
+            return;
+        }
+        let mut typed = HashMap::new();
+        self.field_binders(p, ty, &mut typed);
+        let mut names = Vec::new();
+        pat_names(p, &mut names, &self.g.variant_of);
+        for n in names {
+            if typed.get(&n).is_some_and(|t| !self.can_hold_closure(t)) {
+                continue;
+            }
+            if let Some(b) = self.env.get_mut(&n) {
+                extend(&mut b.bad_captures, whole.0.iter().cloned());
+                extend(&mut b.cap_captures, whole.1.iter().cloned());
+            }
+            for (m, at) in from {
+                self.failing_write(&n, false, m, *at);
+            }
+        }
+    }
+
+    /// The locals a value `rhs` makes is written from, as a pattern's binders read them
+    /// ([`Cx::pattern_holds`]): the one it is copied, moved or read from, or those the call it
+    /// makes passes on to its result (R1435).
+    pub(super) fn written_from(&self, rhs: &Rhs) -> Vec<(Name, Span)> {
+        match rhs {
+            Rhs::Atom(Atom::Name(n, sp)) => vec![(n.clone(), *sp)],
+            Rhs::Copy(p) | Rhs::Move(p) | Rhs::Proj(p) => vec![(p.root.clone(), p.root_span)],
+            _ => (self.passed_on(rhs).into_iter())
+                .map(|(n, at)| (n.clone(), at))
+                .collect(),
+        }
     }
 
     /// The captures that keep the closure `c` from escaping: a capability (E306, R467), an

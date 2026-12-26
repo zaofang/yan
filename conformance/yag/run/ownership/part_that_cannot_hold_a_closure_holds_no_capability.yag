@@ -1,0 +1,88 @@
+# spec: 7.2
+# rows: R1550
+# note: a part of a value that holds a capability-capturing closure holds none of its capabilities when its type cannot hold a closure, so returning an int part, field or match binder is not E306 (#4325)
+# stdout:
+# a
+# 1
+# b
+# 2
+# c
+# 3
+# d
+# 5
+# e
+# 1
+# f
+# 1
+# g
+# 3
+
+class Box:
+    f: Callable[[str], None]
+    n: int
+
+def pair(f: Callable[[str], None]) -> tuple[Callable[[str], None], int] uses io:
+    return (f, 1)
+
+def pair_t[T](x: T) -> tuple[T, int] uses io:
+    return (x, 2)
+
+def boxed(f: Callable[[str], None]) -> Box uses io:
+    return Box(f=f, n=3)
+
+def nest(f: Callable[[str], None]) -> tuple[tuple[Callable[[str], None], int], int] uses io:
+    return ((f, 5), 4)
+
+def int_part() -> int uses io:
+    h, n = pair(lambda s: io.print(s))
+    h("a")
+    return n
+
+def instantiated_int_part() -> int uses io:
+    g: Callable[[str], None] = lambda s: io.print(s)
+    h, n = pair_t(g)
+    h("b")
+    return n
+
+def record_int_field() -> int uses io:
+    b = boxed(lambda s: io.print(s))
+    f = b.f
+    f("c")
+    return b.n
+
+def nested_int_part() -> int uses io:
+    t, _ = nest(lambda s: io.print(s))
+    g, m = t
+    g("d")
+    return m
+
+def written_into_a_local(c: bool) -> int uses io:
+    h, n = pair(lambda s: io.print(s))
+    h("e")
+    r = 0
+    if c:
+        r = n
+    return r
+
+def match_int_binder() -> int uses io:
+    t = pair(lambda s: io.print(s))
+    match t:
+        case (g, n):
+            g("f")
+            return n
+
+def match_int_field() -> int uses io:
+    b = boxed(lambda s: io.print(s))
+    match b:
+        case Box(f=g, n=n):
+            g("g")
+            return n
+
+pub def main() uses io:
+    io.print(str(int_part()))
+    io.print(str(instantiated_int_part()))
+    io.print(str(record_int_field()))
+    io.print(str(nested_int_part()))
+    io.print(str(written_into_a_local(True)))
+    io.print(str(match_int_binder()))
+    io.print(str(match_int_field()))

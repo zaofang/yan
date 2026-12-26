@@ -1,0 +1,81 @@
+# spec: 7.2
+# rows: R1550
+# note: a part whose type can hold a closure (a callable, a type parameter, an Option, a list, a record field, a nested tuple, a match binder) keeps the capabilities the closure captures, so returning it is E306 (#4325)
+# expect: E306 at 40:27
+# expect: E306 at 44:42
+# expect: E306 at 49:42
+# expect: E306 at 55:25
+# expect: E306 at 59:31
+# expect: E306 at 63:33
+# expect: E306 at 67:27
+# expect: E306 at 72:24
+# expect: E306 at 78:25
+
+class Box:
+    f: Callable[[str], None]
+    n: int
+
+def pair(f: Callable[[str], None]) -> tuple[Callable[[str], None], int] uses io:
+    return (f, 1)
+
+def pair_t[T](x: T) -> tuple[T, int] uses io:
+    return (x, 1)
+
+def both[A, B](a: A, b: B) -> tuple[A, B] uses io:
+    return (a, b)
+
+def boxed(f: Callable[[str], None]) -> Box uses io:
+    return Box(f=f, n=1)
+
+def pair_opt(f: Callable[[str], None]) -> tuple[Callable[[str], None] | None, int] uses io:
+    return (f, 1)
+
+def pair_list(f: Callable[[str], None]) -> tuple[list[Callable[[str], None]], int] uses io:
+    return ([f], 1)
+
+def nest(f: Callable[[str], None]) -> tuple[tuple[Callable[[str], None], int], int] uses io:
+    return ((f, 2), 1)
+
+def callable_part() -> Callable[[str], None] uses io:
+    h, _ = pair(lambda s: io.print(s))
+    return h
+
+def instantiated_part() -> Callable[[str], None] uses io:
+    g: Callable[[str], None] = lambda s: io.print(s)
+    h, _ = pair_t(g)
+    return h
+
+def type_parameter_part[T](x: T) -> T uses io:
+    k: Callable[[str], None] = lambda s: io.print(s)
+    a, b = both(k, x)
+    a("t")
+    return b
+
+def record_field() -> Callable[[str], None] uses io:
+    b = boxed(lambda s: io.print(s))
+    return b.f
+
+def option_part() -> Callable[[str], None] | None uses io:
+    o, _ = pair_opt(lambda s: io.print(s))
+    return o
+
+def list_part() -> list[Callable[[str], None]] uses io:
+    xs, _ = pair_list(lambda s: io.print(s))
+    return xs
+
+def nested_part() -> Callable[[str], None] uses io:
+    t, _ = nest(lambda s: io.print(s))
+    g, _ = t
+    return g
+
+def match_binder() -> Callable[[str], None] uses io:
+    t = pair(lambda s: io.print(s))
+    match t:
+        case (g, _):
+            return g
+
+def match_field() -> Callable[[str], None] uses io:
+    b = boxed(lambda s: io.print(s))
+    match b:
+        case Box(f=g, n=_):
+            return g

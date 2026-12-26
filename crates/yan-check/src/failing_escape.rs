@@ -7,7 +7,7 @@
 //! passes the closure on to (R1435, `carried`) carry its failure too, and a parameter the
 //! caller reads back lets out what it carries as a store does (RFC 0219).
 
-use super::{Cx, How, error, views};
+use super::{Cx, How, error};
 use yan_core::ast::{Name, Place, Rhs, Type};
 use yan_core::failing::{call_fail_type, sources, transparent};
 use yan_core::type_text;
@@ -63,7 +63,7 @@ impl Cx<'_, '_> {
             // The store back of a place lent to a call (`yan_core::lent`) is the whole variable.
             Rhs::Proj(p) if p.projs.is_empty() => Some((&p.root, p.root_span)),
             Rhs::Proj(p) | Rhs::Copy(p) | Rhs::Move(p)
-                if !p.projs.is_empty() && ty.is_some_and(|t| views::holds_fn(self.g, t)) =>
+                if !p.projs.is_empty() && ty.is_some_and(|t| self.can_hold_closure(t)) =>
             {
                 Some((&p.root, p.root_span))
             }

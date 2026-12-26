@@ -4322,3 +4322,8 @@ sections = "8.1, 25"
 rows = "R1549"
 topic = "in Yan Agent and Yan a `fail`, as a statement or in `else fail e`, in a lambda bound at a callable type with `fail` raises into that type's failure, as its `?` does (R1506), else into the failure of the body that makes it (RFC 0224 D2, #4342)"
 sections = "4.6"
+
+[[entry]]
+rows = "R1550"
+topic = "a part of a value that may hold a closure, a tuple element or a field read by a projection or bound by a pattern of a `let` or a `match` arm, holds the capabilities the closure captures (R1525) and carries its failure (R1536) only when the part's type can hold a closure (a callable type, a lazy iterator, a type parameter, a `dyn` type, or a type holding one as an element, a type argument or a field of a declared record or sum); a part of any other type holds none, nor does a value written into a field or local of such a type (RFC 0225 D1, #4325)"
+sections = "7.2, 4.6"
