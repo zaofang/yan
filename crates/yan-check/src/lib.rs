@@ -3,6 +3,9 @@
 //! It reports only what it can prove from the module alone. A type it cannot work out, such as
 //! a std result or a generic instance, is unknown and never produces a mismatch.
 
+mod actor_msg;
+#[cfg(test)]
+mod actor_msg_tests;
 #[cfg(test)]
 mod array_storage_tests;
 mod attrs;
@@ -1019,6 +1022,9 @@ struct Cx<'g, 'm> {
     main_thread: HashSet<Name>,
     main_thread_depth: usize,
     main_thread_pars: HashSet<usize>,
+    /// Bindings of an actor's state taken for a message, or of the result that holds it
+    /// (`actor_msg`, 6.4).
+    actor_taken: HashSet<Name>,
     callees: HashSet<(String, Edge)>,
     /// This body's key in the call graph.
     key: String,
@@ -1156,6 +1162,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             main_thread: HashSet::new(),
             main_thread_depth: 0,
             main_thread_pars: HashSet::new(),
+            actor_taken: HashSet::new(),
             callees: HashSet::new(),
             key: def.path.join("."),
             task_depth: 0,
@@ -2106,6 +2113,9 @@ impl<'g, 'm> Cx<'g, 'm> {
                 {
                     self.main_thread.insert(n.clone());
                 }
+                if let Pat::Bind(n) = pat {
+                    self.actor_take(n, rhs);
+                }
                 let held = self.holds(rhs, Some(ty));
                 let body_caps = match rhs {
                     Rhs::Closure(c) => self.body_caps(c),
@@ -2277,6 +2287,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     }
                     _ => None,
                 };
+                self.actor_arms(scrutinee, arms.iter().map(|(p, _)| p));
                 // Each arm's binders are parts of the scrutinee (R1550).
                 let held = self.holds(&Rhs::Atom(scrutinee.clone()), None);
                 let from = self.written_from(&Rhs::Atom(scrutinee.clone()));
@@ -3291,6 +3302,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 }
             }
         }
+        self.actor_message(c, &name);
         self.once_initializer(c, &name);
         if local {
             if self.task_depth > 0 {
