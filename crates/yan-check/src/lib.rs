@@ -38,10 +38,13 @@ mod methods;
 mod once_tasks;
 mod one_place;
 pub mod own;
+mod passing;
 mod post;
 mod raise_up;
 #[cfg(test)]
 mod release_tests;
+#[cfg(test)]
+mod std_passing_tests;
 mod top_level;
 #[cfg(test)]
 mod top_level_tests;
@@ -3275,7 +3278,8 @@ impl<'g, 'm> Cx<'g, 'm> {
             for t in &c.targs {
                 self.sends(t);
             }
-            for a in &c.args {
+            // The value sent, not the sender, which holds it after the call (`carried`).
+            for a in c.args.iter().skip(1) {
                 if let Arg::Value(_, Atom::Name(n, sp), _) = a {
                     self.auto_check(n, *sp, closure_auto::Need::sent());
                 }

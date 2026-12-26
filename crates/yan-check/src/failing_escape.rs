@@ -50,8 +50,8 @@ impl Cx<'_, '_> {
 
     /// The value `rhs` makes, of type `ty` when known, is written to `root`, or to a field of it
     /// when `field`: it may be the closures the call it makes passes on to its result (R1435),
-    /// or a part, which can hold a closure, of a value that carries a failure, so it carries
-    /// their failures (RFC 0219 D1).
+    /// when its type can hold one, or a part, which can hold a closure, of a value that carries
+    /// a failure, so it carries their failures (RFC 0219 D1, R1550).
     pub(crate) fn failing_write_held(
         &mut self,
         root: &Name,
@@ -69,7 +69,12 @@ impl Cx<'_, '_> {
             }
             _ => None,
         };
-        for (n, at) in self.passed_on(rhs).into_iter().chain(part) {
+        // A value of a type that cannot hold a closure carries none of its failure (R1550).
+        let passed = match ty {
+            Some(t) if !self.can_hold_closure(t) => Vec::new(),
+            _ => self.passed_on(rhs),
+        };
+        for (n, at) in passed.into_iter().chain(part) {
             self.failing_write(root, field, n, at);
         }
     }
