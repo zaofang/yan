@@ -1,7 +1,8 @@
 //! A std higher-order callee is monomorphized per closure, and so is its capability set (4.6):
-//! a closure argument that captures a capability is no E301 at it, whether the module carries
-//! the callee's body (`std.list.map`, `filter`, `fold`) or it is an intrinsic (`sorted`). A user
-//! callee still declares what it runs (R1025).
+//! a closure argument that captures a capability, by name or by passing it to a call (#4368),
+//! is no E301 at it, whether the module carries the callee's body (`std.list.map`, `filter`,
+//! `fold`) or it is an intrinsic (`sorted`). A user callee still declares what it runs
+//! (R1025).
 
 use crate::check;
 
@@ -142,6 +143,11 @@ fn a_user_higher_order_callee_still_declares_them() {
     ret ys
 }
 ";
+    let src = format!("{HOF}{user}").replace(
+        "std.list.map[i64, i64](let xs, let _t2)",
+        "apply(let xs, let _t2)",
+    );
+    assert_eq!(codes(&src), [("E301".to_owned(), 13)]);
     let src = format!("{}{user}", named(HOF)).replace(
         "std.list.map[i64, i64](let xs, let _t2)",
         "apply(let xs, let _t2)",
@@ -151,13 +157,14 @@ fn a_user_higher_order_callee_still_declares_them() {
 
 #[test]
 fn an_intrinsic_higher_order_callee_takes_them_too() {
-    // No E301 at `sorted`. Building its `key=` `Option` from the closure stores it (4.6),
-    // which is E306.
+    // No E301 at `sorted`, named or through `show`. Building its `key=` `Option` from the
+    // closure stores it (4.6), which is E306 for both alike.
     let codes_of = |src: &str| -> Vec<String> {
         codes(&format!("{HOF}{src}"))
             .into_iter()
             .map(|(c, _)| c)
             .collect()
     };
+    assert_eq!(codes_of(SORTED), ["E306"]);
     assert_eq!(codes_of(&named(SORTED)), ["E306"]);
 }

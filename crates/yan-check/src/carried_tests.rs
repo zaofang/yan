@@ -653,3 +653,96 @@ fn a_closure_that_captures_the_closure_and_stays_keeps_it_in() {
     );
     assert_eq!(codes(&src), [("E301".to_owned(), 36)]);
 }
+
+/// `with_closure` whose closure `k` captures nothing and reaches `io` only by calling `say`, a
+/// function that uses it (#4368); the call is on line 25.
+fn calling_say(ret: &str, body: &str) -> String {
+    let src = with_closure(ret, body)
+        .replace("fn [let io](let s: Str)", "fn [](let s: Str)")
+        .replace("std.io.print(cap io, let s)", "say(cap io, let s)");
+    format!(
+        "{src}{PARTS}fn say(cap io: Io, let s: Str) -> Unit {{
+    let u: Unit = std.io.print(cap io, let s)
+    ret u
+}}
+fn take(sink f: Fn(let Str) -> Unit) -> Unit {{
+    ret ()
+}}
+"
+    )
+}
+
+#[test]
+fn a_closure_that_passes_a_capability_to_a_call_captures_it() {
+    let f = "Fn(let Str) -> Unit";
+    // Returned, through a copy, a callee that passes it on, a record or a list: E306 at the
+    // call that passes `io` (7.2, R467, R1525).
+    for body in [
+        "    ret k".to_owned(),
+        format!("    let g: {f} = copy k\n    ret g"),
+        format!("    let r: {f} = identity(cap io, let k)\n    ret r"),
+        format!(
+            "    var xs: List[{f}] = std.list.new[{f}]()\n    keep(cap io, inout xs, let k)\n    ret xs"
+        ),
+    ] {
+        let ret = if body.contains("xs") {
+            format!("List[{f}]")
+        } else {
+            f.to_owned()
+        };
+        assert_eq!(
+            codes(&calling_say(&ret, &body)),
+            [("E306".to_owned(), 25)],
+            "{body}"
+        );
+    }
+    let body = "    let b: Box = boxed(cap io, let k)\n    ret b";
+    assert_eq!(codes(&calling_say("Box", body)), [("E306".to_owned(), 25)]);
+    // Passed `sink` to a callee that does not declare `io`: it escapes, and the callee lacks
+    // the capability (R1025).
+    let body = "    let u: Unit = take(sink k)\n    ret u";
+    assert_eq!(
+        codes(&calling_say("Unit", body)),
+        [("E301".to_owned(), 28), ("E306".to_owned(), 25)]
+    );
+    // A closure that captures nothing but makes `k` in its body passes `io` there too.
+    let body = format!(
+        "    let w: {f} = fn [](let t: Str) -> Unit {{
+        let v: {f} = fn [](let s: Str) -> Unit {{
+            let u: Unit = say(cap io, let s)
+            ret u
+        }}
+        let u: Unit = v(let t)
+        ret u
+    }}
+    ret w"
+    );
+    assert_eq!(codes(&calling_say(f, &body)), [("E306".to_owned(), 30)]);
+}
+
+#[test]
+fn a_closure_that_passes_a_capability_to_a_call_is_checked_at_its_callee() {
+    // Not escaping, it brings `io` to a callee that must declare it (R1025, R1526).
+    let body = "    let u: Unit = quiet(let k)\n    ret u";
+    assert_eq!(codes(&calling_say("Unit", body)), [("E301".to_owned(), 28)]);
+    // A callee that declares it, or a call where it is made, is accepted.
+    let body = "    let n: i64 = count(cap io, let k)\n    ret n";
+    assert_eq!(codes(&calling_say("i64", body)), []);
+    let body = "    k(let \"a\")\n    ret ()";
+    assert_eq!(codes(&calling_say("Unit", body)), []);
+}
+
+#[test]
+fn a_closure_that_names_and_passes_a_capability_is_reported_once() {
+    // `k` captures `io` by name and passes it to `say` as well: one E306, at the capture.
+    let src = format!(
+        "{}fn say(cap io: Io, let s: Str) -> Unit {{
+    let u: Unit = std.io.print(cap io, let s)
+    ret u
+}}
+",
+        with_closure("Fn(let Str) -> Unit", "    ret k")
+            .replace("std.io.print(cap io, let s)", "say(cap io, let s)")
+    );
+    assert_eq!(codes(&src), [("E306".to_owned(), 24)]);
+}

@@ -282,8 +282,9 @@ impl Cx<'_, '_> {
     }
 
     /// What the closure `c` holds: the captures that keep it from escaping, and the
-    /// capabilities it captures, and its `nondet` marker (R1025), directly or through a value
-    /// it captures that may hold a closure: a capability that closure captures escapes with
+    /// capabilities it captures, by name or by passing one of the enclosing scope to a call in
+    /// its body, and its `nondet` marker (R1025), directly or through a value it captures that
+    /// may hold a closure: a capability that closure captures escapes with
     /// `c`, E306 at that capture (7.2, R467, R1525); and the captures that keep it from an auto
     /// trait, by its type or by reference, through a closure it captures too, a capability its
     /// body passes on held like a capture (6.4, RFC 0135 D4).
@@ -304,6 +305,16 @@ impl Cx<'_, '_> {
         }
         for (n, _) in self.body_caps(c) {
             extend(&mut held.auto, self.own_auto(&n));
+        }
+        // A capability of the enclosing scope its body passes to a call is captured as one it
+        // names is (7.2, 4.6): E306 at the first pass, and checked at a callee (R1025).
+        for (n, ty, at) in self.body_cap_uses(c) {
+            let named = c.captures.iter().any(|(_, m, _)| *m == n);
+            if named || self.env.get(&n).is_none_or(|b| b.kind != Kind::Cap) {
+                continue;
+            }
+            extend(&mut held.bad, [("E306", at)]);
+            extend(&mut held.caps, [(n, Type::Named(ty))]);
         }
         extend(&mut held.caps, nondet_marker(c));
         held
