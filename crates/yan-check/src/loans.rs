@@ -24,7 +24,7 @@ use yan_core::ast::*;
 use yan_core::bindings::Site;
 use yan_diag::{Diagnostic, Span};
 
-use super::{Globals, error, own, views};
+use super::{Globals, error, own, passing, views};
 
 type Bid = usize;
 type Lid = usize;
@@ -1204,9 +1204,9 @@ impl<'g, 'm> Graph<'g, 'm> {
         // A user function's parameter whose type does not show what it holds passes its
         // argument's origin on to the result (R1435); a std function keeps its own signature.
         if lent.is_some()
-            && let Some(f) = passing_callee(self.g, c)
+            && let Some(f) = passing::user_callee(self.g, c)
         {
-            let passing = passing(self.g, f, &f.ret);
+            let passing = passing::Sig::of(f).passing(self.g, &f.ret);
             for &(k, b) in &given {
                 if passing.contains(&k) {
                     held.push(Ve::Var(b, vec![None]));
@@ -2025,55 +2025,6 @@ fn guard_escapes(
 }
 
 /// The forward origins: the state before each node.
-/// Whether type `t` hands out values of the type parameter `p`: it is `p`, holds it, or is a
-/// closure that returns one. The types a closure takes are not what it holds.
-fn yields(t: &Type, p: &str) -> bool {
-    match t {
-        Type::Named(n) if n.args.is_empty() && n.path.len() == 1 && n.path[0] == p => true,
-        Type::Named(n)
-            if views::is_container(n)
-                || matches!(n.path.as_slice(), [b] if b == "View" || b == "MutView") =>
-        {
-            (n.args.iter()).any(|a| matches!(a, TArg::Type(t) if yields(t, p)))
-        }
-        Type::Fn(f) => yields(&f.ret, p),
-        Type::Tuple(ts) | Type::Union(ts) => ts.iter().any(|t| yields(t, p)),
-        Type::Refined { ty, .. } => yields(ty, p),
-        _ => false,
-    }
-}
-
-/// Whether a parameter of type `p`, of a function with type parameters `tps`, passes what its
-/// argument holds into a value of type `to` while its own type does not show it (R1435): a
-/// closure or lazy iterator reaches a value that can hold a closure or a view (#3555); a value
-/// of a type parameter
-/// reaches one that can hold a closure, or whose type mentions a parameter it yields.
-fn passes_into(g: &Globals<'_>, tps: &HashSet<String>, p: &Type, to: &Type) -> bool {
-    views::shows_fn(p) && views::carries_view(g, to)
-        || own::mentions(p, tps) && views::holds_fn(g, to)
-        || (tps.iter()).any(|n| yields(p, n) && own::mentions(to, &HashSet::from([n.clone()])))
-}
-
-/// The user function call `c` reaches, whose signature decides what the call passes on
-/// (R1435); a std function keeps its own signature.
-pub(super) fn passing_callee<'m>(g: &Globals<'m>, c: &Call) -> Option<&'m FnDef> {
-    if c.path.first().is_none_or(|s| s == "std") {
-        return None;
-    }
-    g.function(&c.path.join(".")).map(|(_, f)| f)
-}
-
-/// The positions of `f`'s value parameters that pass what their argument holds into a value of
-/// type `to` (`passes_into`): its sources (R1435) and the capabilities its closures capture
-/// (R1525).
-pub(super) fn passing(g: &Globals<'_>, f: &FnDef, to: &Type) -> Vec<usize> {
-    let tps: HashSet<String> = f.tparams.iter().map(|t| t.name.clone()).collect();
-    (f.params.iter().enumerate())
-        .filter(|(_, p)| matches!(p, Param::Value { ty, .. } if passes_into(g, &tps, ty, to)))
-        .map(|(k, _)| k)
-        .collect()
-}
-
 fn origins(nodes: &[Node], by_ref: &ByRef, start: State) -> Vec<State> {
     let mut ins: Vec<Option<State>> = vec![None; nodes.len()];
     ins[0] = Some(start);

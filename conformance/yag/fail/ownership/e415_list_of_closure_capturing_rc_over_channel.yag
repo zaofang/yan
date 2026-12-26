@@ -1,0 +1,31 @@
+# spec: 4.6, 6.4
+# rows: R1292, R1551
+# note: a list or dict holds the closures put into it, so one holding a closure that captures an `Rc`, or a closure read back from it, is not Send and cannot cross a channel (#4363)
+# expect: W863 at 19:5
+# expect: E415 at 19:13
+# expect: W863 at 25:5
+# expect: E415 at 25:13
+# expect: W863 at 31:5
+# expect: E415 at 31:13
+# expect: W820 at 31:13
+
+def size(rs: list[Rc[int]]) -> int:
+    return len(rs)
+
+def send_list(var tx: Sender[list[Callable[[], int]]], r: Rc[int]) -> None fail Cancelled:
+    rs = [r.share()]
+    f: Callable[[], int] = lambda: size(rs)
+    xs = [f]
+    tx.send(xs)?
+
+def send_dict(var tx: Sender[dict[str, Callable[[], int]]], r: Rc[int]) -> None fail Cancelled:
+    rs = [r.share()]
+    f: Callable[[], int] = lambda: size(rs)
+    d = {"k": f}
+    tx.send(d)?
+
+def send_read_back(var tx: Sender[Callable[[], int]], r: Rc[int]) -> None fail Cancelled:
+    rs = [r.share()]
+    f: Callable[[], int] = lambda: size(rs)
+    d = {"k": f}
+    tx.send(d["k"])?

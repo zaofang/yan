@@ -1,0 +1,52 @@
+# spec: 4.5, 4.6, 6.4, 7.2
+# rows: R436, R1292, R1525, R1551
+# note: a std container holds the closures put into it and no more: a Sync closure read back from a list or dict goes to a `par` parameter, one that is not Sync goes to a plain parameter, a list of closures that capture nothing escapes, and what a closure read back returns holds nothing of it (#4363)
+
+def both(f: par Callable[[int], int]) -> int:
+    par:
+        a = f(1)
+        b = f(2)
+    return a + b
+
+def one(f: Callable[[int], int]) -> int:
+    return f(1)
+
+def sync_from_list() -> int:
+    h: par Callable[[int], int] = lambda x: x + 1
+    xs = [h]
+    s = both(xs[0])
+    for f in xs:
+        s = s + both(f)
+    return s
+
+def sync_from_dict(k: int) -> int:
+    h: par Callable[[int], int] = lambda x: x + k
+    d = {"a": h}
+    return both(d["a"])
+
+def plain_from_list(c: Cell[int]) -> int:
+    h: Callable[[int], int] = lambda x: x + c.get()
+    xs = [h]
+    g = xs.get(0)
+    if g is not None:
+        return one(g)
+    return one(xs.pop())
+
+def kept() -> list[Callable[[int], int]]:
+    h: Callable[[int], int] = lambda x: x * 2
+    xs = [h]
+    xs.append(lambda x: x + 1)
+    return xs
+
+def results(c: Cell[int]) -> list[int]:
+    h: Callable[[int], int] = lambda x: x + c.get()
+    xs = [h]
+    return [f(1) for f in xs]
+
+def count() -> int uses io:
+    h: Callable[[str], None] = lambda s: io.print(s)
+    h("x")
+    return len([1, 2])
+
+pub def main() uses io:
+    io.print(str(sync_from_list() + sync_from_dict(2) + one(kept()[0]) + count()))

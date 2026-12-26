@@ -4,8 +4,8 @@
 # expect: E426 at 21:12
 # expect: E426 at 24:18
 # expect: E426 at 29:15
+# expect: E426 at 30:12
 # expect: E426 at 36:12
-
 class Bad:
     code: int
 
