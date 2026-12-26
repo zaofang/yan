@@ -153,7 +153,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E301 | missing capability (fix inserts `uses`) | 7.2 |
 | E306 | capability stored, returned or captured by an escaping closure | 7.2 |
 | E307 | dynamic handler for a capability that must be static | 7.3 |
-| E310 | missing `From` conversion | 8.1 |
+| E310 | missing `From` conversion; a `?` or `fail` in a body that cannot fail, a Yan Core closure's read as R1544 says (R1543, R1544) new | 8.1, 4.6 |
 | E311 | `try` result never inspected | 8.1 |
 | E312 | non-unit result discarded | 8.1 |
 | E313 | both injection and `From` apply | 8.1 |
