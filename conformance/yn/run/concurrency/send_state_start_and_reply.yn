@@ -1,0 +1,43 @@
+-- spec: 6.4, 9.6
+-- rows: R1552, R1553
+-- note: a state of Send values, a state holding a closure that captures an int, a ChildSpec of ints and a reply of ints are Send, so each crosses to and from the actor's task (#4373)
+-- stdout:
+-- 2
+-- 12
+-- 10
+-- 3
+
+type C = { xs: List[int] }
+
+type F = () -> int
+
+type B = { f: F }
+
+type K = { n: int }
+
+size(var self: C) -> int = self.xs.len()
+
+run_f(var self: B) -> int =
+  let g = self.f
+  g()
+
+count(var self: K) -> int = self.n
+
+items(var self: C) -> List[int] =
+  self.xs.append(0)
+  self.xs
+
+make(n: int) -> K = K(n: n)
+
+pub main() uses io =
+  let c = actor.spawn(C(xs: [1, 2]))
+  io.print(str(c.size() else e -> -1))
+  let k = 2
+  let f: F = () -> k + 10
+  let b = actor.spawn(B(f: f))
+  io.print(str(b.run_f() else e -> -1))
+  with supervisor(actor.one_for_one(intensity: 3))
+    let d = actor.start(ChildSpec(make, (10,), restart: permanent))
+    io.print(str(d.count() else e -> -1))
+  let xs = c.items() else e -> []
+  io.print(str(xs.len()))

@@ -1,0 +1,14 @@
+# spec: 6.4, 9.6
+# rows: R1553
+# note: a handler's result moves from the actor's task back to the caller's, so a reply holding an Rc its state keeps is E415 at the call (#4373)
+# expect: E415 at 13:9
+
+class C:
+    rs: list[Rc[int]]
+
+def leak(var self: C) -> list[Rc[int]]:
+    return self.rs
+
+def f(c: Actor[C]) -> int:
+    l = c.leak() else e -> []
+    return len(l)

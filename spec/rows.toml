@@ -4332,3 +4332,13 @@ sections = "7.2, 4.6"
 rows = "R1551"
 topic = "a std callee's own signature (R1435, R1525, R1536) is its declaration read by R1435's test: a parameter whose type mentions a type parameter of the declaration passes its argument into the result and into each `var` argument whose type mentions it, a std type holding its type arguments, so a list or dict holds the capabilities, failure and auto traits (R1292) of the closures put into it and an index, a `for` loop, `get`, `pop` or `remove_at` gives them back; a result or `var` argument whose type cannot hold a closure holds none (R1550); a std call's sources still follow its `from` clause, and a view it returns holds none of the closures of what it lends (RFC 0226 D1, #4363)"
 sections = "7.2, 4.5, 4.6"
+
+[[entry]]
+rows = "R1552"
+topic = "an actor's state is Send (E415): the state `actor.spawn` moves into the actor's task, and for `actor.start` and `cluster.spawn` the `ChildSpec`'s arguments and the state its start returns at each start and restart, checked by type (R1040) and by the closures the state or the start holds (R1292, R1550), at the spawn or start; a generic state is decided where it is instantiated (RFC 0227 D1, #4373)"
+sections = "6.4, 9.6, 17.3"
+
+[[entry]]
+rows = "R1553"
+topic = "a handler call's reply is a payload (6.4): the handler's result and failure move from the actor's task back to the caller's and are Send (E415) by type (R1040) at the call, decided where a generic handler is instantiated (RFC 0227 D2, #4373)"
+sections = "6.4, 9.6"

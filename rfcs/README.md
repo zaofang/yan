@@ -238,3 +238,4 @@ conformance case in the same PR set.
 | [0224](0224-a-fail-raises-its-failure.md) | A `fail` raises its body's failure | accepted | R1548 (D1), R1549 (D2) |
 | [0225](0225-a-part-holds-a-closure-only-if-its-type-can.md) | A part holds a closure only if its type can | accepted | R1550 (D1) |
 | [0226](0226-a-std-container-holds-the-closures-put-into-it.md) | A std container holds the closures put into it | accepted | R1551 (D1) |
+| [0227](0227-an-actors-state-and-reply-are-send.md) | An actor's state and its replies are Send | accepted | R1552 (D1), R1553 (D2) |
