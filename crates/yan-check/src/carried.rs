@@ -37,7 +37,7 @@ use std::collections::HashMap;
 use super::passing::{self, Sig};
 use super::{Binding, Cx, Globals, Kind, inst, loans, markers, pat_names, views};
 use yan_core::ast::{
-    Arg, Atom, Call, Closure, Conv, Ctor, FnDef, Name, Named, Param, Pat, Place, Rhs, Type,
+    Arg, Atom, Call, CapSet, Closure, Conv, Ctor, FnDef, Name, Named, Param, Pat, Place, Rhs, Type,
 };
 use yan_diag::Span;
 
@@ -117,13 +117,20 @@ pub(super) struct HoldEdge {
 }
 
 /// A call checked against a binding's captured capabilities (E301, R1025, R1526): the binding,
-/// the capability types the callee declares, the argument's place and the callee's path. A
-/// capability the binding gains later is checked against it then.
+/// the capability types the callee declares, the argument's place and the callee's path, or a
+/// binding or parameter at a function type with `uses none`, which declares none (RFC 0229 D2),
+/// with what it names. A capability the binding gains later is checked against it then.
 pub(super) struct CapCheck {
     arg: yan_flow::Binding,
     declared: Vec<Type>,
     at: Span,
     path: String,
+    uses_none: bool,
+}
+
+/// Whether `t` is a function type with `uses none`, which forbids every capability (7.2).
+fn says_uses_none(t: &Type) -> bool {
+    matches!(t, Type::Fn(f) if f.uses == Some(CapSet::None))
 }
 
 /// The call a right-hand side makes, whose result is the value bound (or its `Result`).
@@ -639,7 +646,8 @@ impl Cx<'_, '_> {
     /// is, now and for what it gains later (R1526). A std callee is monomorphized per closure,
     /// and so is its capability set (4.6): its instance declares what the closure captures,
     /// whether the module carries its body (`std.list.map`) or it is an intrinsic, which no
-    /// signature here checks.
+    /// signature here checks. An argument at a parameter of a function type with `uses none`
+    /// may hold none, whatever the callee declares (RFC 0229 D2).
     pub(super) fn closure_caps(&mut self, c: &Call, path: &str, f: &FnDef) {
         if path.starts_with("std.") {
             return;
@@ -650,7 +658,8 @@ impl Cx<'_, '_> {
                 Param::Value { .. } => None,
             })
             .collect();
-        for a in &c.args {
+        let aligned = c.args.len() == f.params.len();
+        for (k, a) in c.args.iter().enumerate() {
             let Arg::Value(_, Atom::Name(n, sp), _) = a else {
                 continue;
             };
@@ -658,14 +667,48 @@ impl Cx<'_, '_> {
                 continue;
             };
             let (arg, caps) = (b.id, b.cap_captures.clone());
+            let none = match f.params.get(k).filter(|_| aligned) {
+                Some(Param::Value { name, ty, .. }) if says_uses_none(ty) => Some(name),
+                _ => None,
+            };
             self.cap_checks.push(CapCheck {
                 arg,
-                declared: declared.clone(),
+                declared: if none.is_some() {
+                    Vec::new()
+                } else {
+                    declared.clone()
+                },
                 at: *sp,
-                path: path.to_owned(),
+                path: match none {
+                    Some(p) => format!("parameter `{p}` of `{path}`"),
+                    None => path.to_owned(),
+                },
+                uses_none: none.is_some(),
             });
             self.undeclared_caps(self.cap_checks.len() - 1, &caps);
         }
+    }
+
+    /// E301 for each capability the binding `n`, bound at type `ty`, holds or gains later, when
+    /// `ty` is a function type with `uses none`, which forbids every capability (7.2, RFC 0229
+    /// D2): a closure bound there may capture none, as one given to a callee may capture only
+    /// what the callee declares (R1025, R1526).
+    pub(super) fn bound_uses_none(&mut self, n: &Name, ty: &Type, at: Span) {
+        if !says_uses_none(ty) {
+            return;
+        }
+        let Some(b) = self.env.get(n) else {
+            return;
+        };
+        let (arg, caps) = (b.id, b.cap_captures.clone());
+        self.cap_checks.push(CapCheck {
+            arg,
+            declared: Vec::new(),
+            at,
+            path: format!("`{n}`"),
+            uses_none: true,
+        });
+        self.undeclared_caps(self.cap_checks.len() - 1, &caps);
     }
 
     /// The binding `id` gained the capabilities `caps`: each call checked against it before now
@@ -686,10 +729,12 @@ impl Cx<'_, '_> {
                 continue;
             }
             let (at, path) = (check.at, check.path.clone());
-            let msg = yan_diag::message(
-                "E301.closure_captures_capability",
-                &[("cap", &cap.to_string()), ("path", &path)],
-            );
+            let key = if check.uses_none {
+                "E301.closure_captures_uses_none"
+            } else {
+                "E301.closure_captures_capability"
+            };
+            let msg = yan_diag::message(key, &[("cap", &cap.to_string()), ("path", &path)]);
             self.err("E301", at, msg);
         }
     }

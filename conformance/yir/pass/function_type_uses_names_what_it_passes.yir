@@ -1,0 +1,27 @@
+-- spec: 7.2
+-- rows: R1025, R1555
+-- note: a function value whose type uses `io` fits a function type that names `io`, or more, and one whose type names nothing fits any; a function taking an `io` one stands where one taking a pure one is expected (#4395)
+
+module conf.function_type_uses_names_what_it_passes
+
+fn loud(cap io: Io, let f: Fn(let Str) -> Unit uses io) -> Unit {
+    let n: Unit = f(let "x")
+    ret n
+}
+
+fn pure(let s: Str) -> Unit {
+    ret ()
+}
+
+fn widen(cap io: Io, let h: Fn(let Str) -> Unit uses io) -> Fn(let Str) -> Unit uses io, nondet {
+    ret h
+}
+
+fn run(cap io: Io, let g: Fn(let Fn(let Str) -> Unit uses io) -> Unit, let h: Fn(let Str) -> Unit uses io) -> Unit {
+    let a: Unit = loud(cap io, let h)
+    let p: Fn(let Str) -> Unit = pure
+    let b: Unit = loud(cap io, let p)
+    let z: Fn(let Str) -> Unit uses none = copy p
+    let k: Fn(let Fn(let Str) -> Unit) -> Unit = g
+    ret ()
+}

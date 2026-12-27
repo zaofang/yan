@@ -31684,6 +31684,20 @@
    "expect": []
   },
   {
+   "path": "yir/pass/function_type_uses_names_what_it_passes.yir",
+   "kind": "pass",
+   "milestone": "M0",
+   "spec": [
+    "7.2"
+   ],
+   "rows": [
+    "R1025",
+    "R1555"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yir/pass/generators_and_stage0.yir",
    "kind": "pass",
    "milestone": "M0",
@@ -32419,6 +32433,46 @@
    ]
   },
   {
+   "path": "yir/fail/e201_function_type_uses_is_covariant.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "7.2"
+   ],
+   "rows": [
+    "R1025",
+    "R1555"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 22,
+     "col": 29
+    },
+    {
+     "code": "E201",
+     "line": 27,
+     "col": 44
+    },
+    {
+     "code": "E201",
+     "line": 32,
+     "col": 9
+    },
+    {
+     "code": "E201",
+     "line": 38,
+     "col": 57
+    },
+    {
+     "code": "E201",
+     "line": 43,
+     "col": 37
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e201_generic_impl_method_by_type.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -32826,6 +32880,42 @@
      "code": "E301",
      "line": 12,
      "col": 11
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e301_closure_at_uses_none.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "7.2"
+   ],
+   "rows": [
+    "R1025",
+    "R1526",
+    "R1556"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E301",
+     "line": 17,
+     "col": 44
+    },
+    {
+     "code": "E301",
+     "line": 25,
+     "col": 44
+    },
+    {
+     "code": "E301",
+     "line": 37,
+     "col": 44
+    },
+    {
+     "code": "E301",
+     "line": 46,
+     "col": 38
     }
    ]
   },
@@ -35434,6 +35524,23 @@
    "flags": [],
    "expect": [],
    "stdout": "True False\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/closure_at_uses_none_and_named_uses.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "7.2"
+   ],
+   "rows": [
+    "R1025",
+    "R1555",
+    "R1556"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "pure\nloud\n",
    "exit": 0
   },
   {

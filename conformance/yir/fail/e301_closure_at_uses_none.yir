@@ -1,0 +1,48 @@
+-- spec: 7.2
+-- rows: R1025, R1526, R1556
+-- note: `uses none` forbids every capability, so a closure that captures `io`, by name or by passing it in its body, bound at a function type with `uses none`, a binding of one rebound there and one passed to a parameter there are each E301, whatever the callee declares (#4395)
+-- expect: E301 at 17:44
+-- expect: E301 at 25:44
+-- expect: E301 at 37:44
+-- expect: E301 at 46:38
+
+module conf.e301_closure_at_uses_none
+
+fn strict(cap io: Io, let f: Fn(let Str) -> Unit uses none) -> Unit {
+    let n: Unit = f(let "x")
+    ret n
+}
+
+fn named(cap io: Io) -> Unit {
+    let k: Fn(let Str) -> Unit uses none = fn [let io](let s: Str) -> Unit {
+        let u: Unit = std.io.print(cap io, let s)
+        ret u
+    }
+    ret ()
+}
+
+fn in_body(cap io: Io) -> Unit {
+    let k: Fn(let Str) -> Unit uses none = fn [](let s: Str) -> Unit {
+        let u: Unit = std.io.print(cap io, let s)
+        ret u
+    }
+    ret ()
+}
+
+fn rebound(cap io: Io) -> Unit {
+    let k: Fn(let Str) -> Unit = fn [let io](let s: Str) -> Unit {
+        let u: Unit = std.io.print(cap io, let s)
+        ret u
+    }
+    let g: Fn(let Str) -> Unit uses none = k
+    ret ()
+}
+
+fn given(cap io: Io) -> Unit {
+    let k: Fn(let Str) -> Unit = fn [let io](let s: Str) -> Unit {
+        let u: Unit = std.io.print(cap io, let s)
+        ret u
+    }
+    let n: Unit = strict(cap io, let k)
+    ret n
+}

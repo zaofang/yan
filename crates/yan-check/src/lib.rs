@@ -30,6 +30,9 @@ mod failing_escape;
 mod flags;
 mod float_keys;
 mod flow;
+mod fn_fits;
+#[cfg(test)]
+mod fn_type_uses_tests;
 #[cfg(test)]
 mod fn_value_caps_tests;
 mod hand_back;
@@ -565,41 +568,6 @@ fn caps(f: &FnDef) -> Vec<Cap> {
 /// `once Fn(..)`: a closure called at most once, which may own a `@linear` value (R815, R816).
 fn is_once_fn(t: &Type) -> bool {
     matches!(t, Type::Fn(ft) if ft.once)
-}
-
-/// Where a value of type `got` cannot stand for `want` by the `once` kind (R815), the E328
-/// message key: plain is below `once`, a function type's parameters are contravariant and its
-/// result covariant, at any depth. `None` where it fits, or where either is not a function type.
-fn once_misfit(want: &Type, got: &Type) -> Option<&'static str> {
-    let (Type::Fn(w), Type::Fn(g)) = (want, got) else {
-        return None;
-    };
-    if g.once && !w.once {
-        return Some("E328.once_where_plain");
-    }
-    let nested = (w.params.iter().zip(&g.params))
-        .any(|((_, wp), (_, gp))| once_misfit(gp, wp).is_some())
-        || once_misfit(&w.ret, &g.ret).is_some();
-    nested.then_some("E328.once_nested")
-}
-
-/// The function type a closure literal declares, for the kind comparison of [`once_misfit`].
-fn closure_ty(c: &Closure) -> Type {
-    Type::Fn(FnType {
-        par: false,
-        once: c.once,
-        params: c
-            .params
-            .iter()
-            .filter_map(|p| match p {
-                Param::Value { conv, ty, .. } => Some((*conv, ty.clone())),
-                Param::Cap { .. } => None,
-            })
-            .collect(),
-        ret: Box::new(c.ret.clone()),
-        uses: c.uses.clone(),
-        fail: c.fail.clone().map(Box::new),
-    })
 }
 
 /// E327's fix (R816): `once` before the literal at `at`, and before the `Fn` of a plain function
@@ -2197,6 +2165,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                         _ => alias_once,
                     };
                     self.gain(n, held);
+                    self.bound_uses_none(n, ty, *rhs_span);
                     self.lend_held(n, &lends);
                     let fail_edges = fail_sources.into_iter().map(|f| (f, n.clone()));
                     self.fail_edges.extend(fail_edges);
@@ -2388,6 +2357,13 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.post_reads_at_return();
                 let got = self.atom(a, How::Ret);
                 let ret = self.ret.clone();
+                // A function value returned at a function type of another kind or `uses` (R815,
+                // RFC 0229 D1).
+                if let (Type::Fn(_), Atom::Name(n, sp)) = (&ret, a)
+                    && let Some(t) = self.env.get(n).and_then(|b| b.ty.clone())
+                {
+                    self.fn_value_fits(&ret, &t, n, *sp);
+                }
                 self.compatible(&ret, got, a.span());
                 self.consume(&s.kind, s.span);
                 self.hand_back(s.span);
@@ -2743,7 +2719,8 @@ impl<'g, 'm> Cx<'g, 'm> {
     }
 
     fn rhs_compatible(&mut self, rhs: &Rhs, decl: &Type, got: Option<String>, at: Span) {
-        // E328 (R815): a `once` value bound or assigned where a plain function type is declared.
+        // E328 (R815) and E201 (RFC 0229 D1): a function value bound or assigned where a
+        // function type of another kind, or one that does not name its capabilities, is declared.
         if let Type::Fn(_) = decl
             && let Some(p) = match rhs {
                 Rhs::Atom(Atom::Name(n, sp)) => Some(Place {
@@ -2755,21 +2732,14 @@ impl<'g, 'm> Cx<'g, 'm> {
                 _ => None,
             }
             && let Some(got) = self.value_ty(&p)
-            && let Some(key) = once_misfit(decl, &got)
         {
             let n = field_path(&p)
                 .iter()
                 .fold(p.root.to_string(), |n, f| format!("{n}.{f}"));
-            self.err("E328", at, yan_diag::message(key, &[("n", &n)]));
+            self.fn_value_fits(decl, &got, &n, at);
         }
-        if let (Type::Fn(_), Rhs::Closure(c)) = (decl, rhs)
-            && let Some(key) = once_misfit(decl, &closure_ty(c))
-        {
-            let key = match key {
-                "E328.once_where_plain" => "E328.once_literal_where_plain",
-                _ => "E328.once_literal_nested",
-            };
-            self.err("E328", at, yan_diag::message(key, &[]));
+        if let (Type::Fn(_), Rhs::Closure(c)) = (decl, rhs) {
+            self.fn_literal_fits(decl, c, at);
         }
         if matches!(rhs, Rhs::Call(c) if arena_id(c).is_some()) {
             if let Some(got) = got {
@@ -3211,7 +3181,12 @@ impl<'g, 'm> Cx<'g, 'm> {
             Some(Type::Fn(f)) => body_caps::called(f).to_vec(),
             _ => Vec::new(),
         };
-        (body_caps::passed(c, &outer).into_iter())
+        let binders = |p: &Pat, t: &Type| {
+            let mut out = HashMap::new();
+            self.field_binders(p, Some(t), &mut out);
+            out
+        };
+        (body_caps::passed(c, &outer, &binders).into_iter())
             .filter_map(
                 |(n, sp)| match self.env.get(&n).and_then(|b| b.ty.as_ref()) {
                     Some(Type::Named(t)) => Some((n, t.clone(), sp)),
@@ -3369,7 +3344,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                         self.conventions(c, params);
                     }
                     self.arity(c, ft.params.len());
-                    self.once_args(c, ft.params.iter().map(|(_, t)| t));
+                    self.fn_value_args(c, ft.params.iter().map(|(_, t)| t));
                     self.par_args(c, ft.params.iter().map(|(_, t)| t));
                     (Some(value_text(&ft.ret)), None)
                 }
@@ -3604,7 +3579,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 Param::Cap { .. } => None,
             })
         };
-        self.once_args(c, value_tys());
+        self.fn_value_args(c, value_tys());
         self.par_args(c, value_tys());
         // 7.2: a capability reaches a callee only through `uses`; as an ordinary argument it
         // becomes data the callee can return, store or rebind.
@@ -3643,7 +3618,8 @@ impl<'g, 'm> Cx<'g, 'm> {
     /// E201 where a value argument's known type cannot be its std parameter's, as `value_args`
     /// checks a declared function's (#3963). A parameter whose type Core cannot spell from the
     /// declaration, such as a capability's `Self`, is not checked. E328 where a `once` value
-    /// meets a plain function parameter (R815).
+    /// meets a plain function parameter (R815), E201 where a function value's `uses` names a
+    /// capability its parameter's does not (RFC 0229 D1).
     fn std_args(&mut self, c: &Call, id: yan_std::registry::Id) {
         // Written in std, as the result is (R1498, #4189).
         let params = yan_core::std_call::params_in(id, &c.targs, &|n| self.g.declares_type(n));
@@ -3658,14 +3634,12 @@ impl<'g, 'm> Cx<'g, 'm> {
             // `send[Self](..)` in an impl: `Self` is the impl's type.
             subst::ty(&mut ty, &env, &mut |_| {});
             default_policy(&mut ty);
-            // A function value meets a function parameter by its kind; `fits` compares no
-            // conventions, capabilities or failure, which the declaration does not spell.
+            // A function value meets a function parameter by its kind and its `uses`; `fits`
+            // compares no conventions or failure, which the declaration does not spell.
             if let (Type::Fn(_), Atom::Name(n, sp)) = (&ty, atom)
-                && let Some(got) = self.env.get(n).and_then(|b| b.ty.as_ref())
-                && let Some(key) = once_misfit(&ty, got)
+                && let Some(got) = self.env.get(n).and_then(|b| b.ty.clone())
             {
-                let msg = yan_diag::message(key, &[("n", &n.to_string())]);
-                self.err("E328", *sp, msg);
+                self.fn_value_fits(&ty, &got, n, *sp);
             }
             // No value has type `Never`: a call at it is unreachable, as is the elaborator's
             // recovery from an error it reported, which spells the failed type `Never`.
@@ -3724,9 +3698,10 @@ impl<'g, 'm> Cx<'g, 'm> {
     }
 
     /// E328 (R815): a `once` value passed where a plain function type is expected, which could
-    /// call it twice. `par` is below plain below `once`; there is no automatic fix. A std
+    /// call it twice. `par` is below plain below `once`; there is no automatic fix. E201 where
+    /// the value's type names a capability the parameter's does not (RFC 0229 D1). A std
     /// intrinsic's parameters are checked in [`Self::std_args`].
-    fn once_args<'t>(&mut self, c: &Call, params: impl Iterator<Item = &'t Type>) {
+    fn fn_value_args<'t>(&mut self, c: &Call, params: impl Iterator<Item = &'t Type>) {
         let values = c.args.iter().filter_map(|a| match a {
             Arg::Value(_, atom, _) => Some(Some(atom)),
             Arg::Place(..) => Some(None),
@@ -3736,11 +3711,8 @@ impl<'g, 'm> Cx<'g, 'm> {
             let (Some(Atom::Name(n, sp)), Type::Fn(_)) = (atom, ty) else {
                 continue;
             };
-            if let Some(got) = self.env.get(n).and_then(|b| b.ty.as_ref())
-                && let Some(key) = once_misfit(ty, got)
-            {
-                let msg = yan_diag::message(key, &[("n", &n.to_string())]);
-                self.err("E328", *sp, msg);
+            if let Some(got) = self.env.get(n).and_then(|b| b.ty.clone()) {
+                self.fn_value_fits(ty, &got, n, *sp);
             }
         }
     }
