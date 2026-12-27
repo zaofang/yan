@@ -1,0 +1,17 @@
+-- spec: 3.5
+-- note: a `ret` value is checked against the result type, and inside a closure against the closure's (#2312)
+-- expect: E201 at 9:9
+-- expect: E201 at 14:13
+
+module conf.e201_ret
+
+fn f(let b: bool) -> i64 {
+    ret b
+}
+
+fn g(let x: i64) -> Unit {
+    let h: Fn(let i64) -> bool = fn [] (let y: i64) -> bool {
+        ret y
+    }
+    ret ()
+}

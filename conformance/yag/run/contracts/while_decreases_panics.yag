@@ -1,0 +1,13 @@
+# spec: 8.5
+# rows: R1455
+# note: a .yag loop clause is checked at run time at level check (#3519)
+# panic: contract: decreases measure failed
+# stdout:
+# exit: 101
+
+pub def main() uses io:
+    var i = 0
+    while i < 5:
+        decreases i
+        i = i + 1
+    io.print(str(i))

@@ -164,7 +164,7 @@ E413 = { section = "4.2", status = "active", meaning = "implicit copy of a heap-
 E414 = { section = "4.5", status = "active", meaning = "view or second-class value escapes or outlives its source" }
 E415 = { section = "6.4", status = "active", meaning = "non-Send value crosses a task boundary" }
 E416 = { section = "4.2", status = "active", meaning = "copy of a Share value (fix: share)" }
-E417 = { section = "6.4", status = "active", meaning = "non-Sync value borrowed by two par branches" }
+E417 = { section = "6.4", status = "active", meaning = "non-Sync value borrowed by two par branches, or captured by a closure passed to a par parameter" }
 E418 = { section = "6.2", status = "active", meaning = "Atomic[T] where the target has no lock-free form" }
 E419 = { section = "6.6", status = "active", meaning = "exposed provenance outside an ffi module" }
 E420 = { section = "3.5", status = "active", meaning = "become argument borrows a caller local" }
@@ -211,7 +211,7 @@ E620 = { section = "8.4", status = "active", meaning = "the kind of an ex ... pa
 E702 = { section = "21.2", status = "active", meaning = "hole in a release build" }
 E705 = { section = "9.2", status = "active", meaning = "par branch reads a binding another branch makes, or a place it writes" }
 E708 = { section = "9.1", status = "active", meaning = "par concurrent under a handler without concurrent forward progress" }
-E709 = { section = "6.5", status = "active", meaning = "shared mutable state or nondeterministic channel operation without nondet" }
+E709 = { section = "6.5", status = "active", meaning = "shared mutable state or nondeterministic channel operation without nondet, a closure passed to a par parameter among them" }
 E710 = { section = "7.3", status = "active", meaning = "virtual time handler under the pool scheduler" }
 E711 = { section = "15.3", status = "active", meaning = "select arm is not recv(), send(v), after(d) or deadline(t)" }
 E712 = { section = "9.3", status = "active", meaning = "body of a streaming (unit-bodied) par for can fail" }

@@ -1,0 +1,13 @@
+# spec: 8.5
+# rows: R1455
+# flags: --level release
+# note: at release the clause is not checked (8.5 build-mode table, #3519)
+# stdout:
+# 5
+
+pub def main() uses io:
+    var i = 0
+    while i < 5:
+        decreases i
+        i = i + 1
+    io.print(str(i))

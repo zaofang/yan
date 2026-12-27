@@ -13572,6 +13572,21 @@
    "exit": 0
   },
   {
+   "path": "yag/run/collections/list_get_bounds.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R475"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "0 2 0 1\nbc none\n7\n2 0 2\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/collections/list_show.yag",
    "kind": "run",
    "milestone": "M1",
@@ -14548,6 +14563,56 @@
    "exit": 101
   },
   {
+   "path": "yag/run/contracts/for_invariant_panics.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1454"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 101,
+   "panic": "contract: loop invariant failed"
+  },
+  {
+   "path": "yag/run/contracts/for_invariant_release.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1454"
+   ],
+   "flags": [
+    "--level",
+    "release"
+   ],
+   "expect": [],
+   "stdout": "10\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/contracts/loop_clauses_hold.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1454",
+    "R1455"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "5\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/contracts/post_old_ignores_body_local.yag",
    "kind": "run",
    "milestone": "M1",
@@ -14652,6 +14717,74 @@
    "flags": [],
    "expect": [],
    "stdout": "False True\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/contracts/while_decreases_panics.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1455"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 101,
+   "panic": "contract: decreases measure failed"
+  },
+  {
+   "path": "yag/run/contracts/while_decreases_release.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1455"
+   ],
+   "flags": [
+    "--level",
+    "release"
+   ],
+   "expect": [],
+   "stdout": "5\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/contracts/while_invariant_panics.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1454"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 101,
+   "panic": "contract: loop invariant failed"
+  },
+  {
+   "path": "yag/run/contracts/while_invariant_release.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1454"
+   ],
+   "flags": [
+    "--level",
+    "release"
+   ],
+   "expect": [],
+   "stdout": "5\n",
    "exit": 0
   },
   {
@@ -29129,6 +29262,22 @@
    "exit": 0
   },
   {
+   "path": "yn/run/contracts/while_invariant_panics.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "8.5"
+   ],
+   "rows": [
+    "R1454"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 101,
+   "panic": "contract: loop invariant failed"
+  },
+  {
    "path": "yn/run/diverging_branch.yn",
    "kind": "run",
    "milestone": "M3",
@@ -30714,6 +30863,23 @@
    "expect": [],
    "stdout": "a\nb\nc\nd\n7\n",
    "exit": 0
+  },
+  {
+   "path": "yn/run/ownership/view_negative_index_panics.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "4.5",
+    "8.3"
+   ],
+   "rows": [
+    "R796"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 101,
+   "panic": "bounds: index -1 is out of range for length 2"
   },
   {
    "path": "yn/run/qualified_variant.yn",
@@ -32968,6 +33134,28 @@
    ]
   },
   {
+   "path": "yir/fail/e201_ret_value_type.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 9,
+     "col": 9
+    },
+    {
+     "code": "E201",
+     "line": 14,
+     "col": 13
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e201_std_argument_option.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -34097,12 +34285,7 @@
    "expect": [
     {
      "code": "E402",
-     "line": 32,
-     "col": 9
-    },
-    {
-     "code": "E402",
-     "line": 32,
+     "line": 31,
      "col": 9
     }
    ]
@@ -34143,6 +34326,25 @@
     {
      "code": "E402",
      "line": 21,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e402_view_in_tuple_part.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1462"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 22,
      "col": 5
     }
    ]
@@ -34224,6 +34426,25 @@
      "code": "E402",
      "line": 16,
      "col": 16
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e402_view_stored_through_inout.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.5"
+   ],
+   "rows": [
+    "R1462"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 14,
+     "col": 5
     }
    ]
   },
