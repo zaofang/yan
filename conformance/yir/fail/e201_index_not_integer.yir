@@ -1,5 +1,5 @@
 -- spec: 3.5, 11.2
--- rows: D3
+-- rows: R1559
 -- note: an index into a `List`, `View`, `MutView`, `Deque` or `Array` is an `i64`, as the surfaces' `int` is: a `Str`, `bool`, `f64`, `i32` or `u8` index is E201 at the index, in a read and in an assignment's target, where native code read a string's address as the index and the interpreter refused it (#4416)
 -- expect: E201 at 14:22
 -- expect: E201 at 15:21

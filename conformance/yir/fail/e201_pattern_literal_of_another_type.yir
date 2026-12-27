@@ -1,5 +1,5 @@
 -- spec: 3.5
--- rows: D2
+-- rows: R1558
 -- note: a literal, range, tuple or slice pattern is of its scrutinee's type, and each part of a pattern of the type of its field or element: an integer literal, a tuple and a slice on a `Str`, a string literal and a range of chars on an `i64`, a tuple of another arity and a `Str` literal for an `i64` field are E201 at the `match` (#4416)
 -- expect: E201 at 17:5
 -- expect: E201 at 17:5

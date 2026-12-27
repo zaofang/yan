@@ -5,7 +5,7 @@
   (`yan check`, `yan run` on the interpreter and on Cranelift), the spec's own rules on Yan
   Agent's conditions (R906), on match coverage (R1545, R1546) and on array indexing (11.2), and
   what both surfaces already report for each form.
-- Rows: D1, D2, D3, with their conformance cases in the same PR (case with row, #1025).
+- Rows: R1557 (D1), R1558 (D2), R1559 (D3), with their conformance cases in the same PR (case with row, #1025).
 
 ## Summary
 
@@ -86,7 +86,7 @@ Options weighed:
   Rejected.
 
 - Decision: accepted under standing acceptance (#2437), 2026-12-27
-- Row: D1
+- Row: R1557
 
 ### D2: each pattern of a `match` is of its scrutinee's type
 
@@ -112,7 +112,7 @@ Options weighed:
 - (C) Leave it unchecked. Rejected.
 
 - Decision: accepted under standing acceptance (#2437), 2026-12-27
-- Row: D2
+- Row: R1558
 
 ### D3: an index into a list is an `i64`
 
@@ -136,7 +136,7 @@ Yan Core has no range index: a surface slice `xs[a:b]` lowers to a call
 one.
 
 - Decision: accepted under standing acceptance (#2437), 2026-12-27
-- Row: D3
+- Row: R1559
 
 ## Spec changes
 

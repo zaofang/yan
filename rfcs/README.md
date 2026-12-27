@@ -241,4 +241,4 @@ conformance case in the same PR set.
 | [0227](0227-an-actors-state-and-reply-are-send.md) | An actor's state and its replies are Send | accepted | R1552 (D1), R1553 (D2) |
 | [0228](0228-a-view-has-what-it-lends.md) | A view has the auto traits and capabilities of what it lends | accepted | R1554 (D1) |
 | [0229](0229-a-function-types-uses-is-covariant.md) | A function type's `uses` is covariant | accepted | R1555 (D1), R1556 (D2) |
-| [0230](0230-a-condition-pattern-and-index-have-their-types.md) | A condition, a pattern and an index have their types | accepted | D1, D2, D3 |
+| [0230](0230-a-condition-pattern-and-index-have-their-types.md) | A condition, a pattern and an index have their types | accepted | R1557 (D1), R1558 (D2), R1559 (D3) |

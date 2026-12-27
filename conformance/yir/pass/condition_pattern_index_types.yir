@@ -1,5 +1,5 @@
 -- spec: 3.5
--- rows: D1, D2, D3
+-- rows: R1557, R1558, R1559
 -- note: an `if` or `comptime if` on a `bool`, a `bool` literal or a refined `bool`; a `match` whose patterns are of its scrutinee's type (a sum's variants, bare or after its sum's name, `Option`, `Result`, a record, a tuple, a slice, literals and ranges of the scrutinee's type, alternatives, and parts of their fields' types); and an index into a `List`, `View`, `MutView`, `Deque` or `Array` by an `i64`, an integer literal or a refined `i64` (RFC 0230, #4416)
 
 module conf.condition_pattern_index_types

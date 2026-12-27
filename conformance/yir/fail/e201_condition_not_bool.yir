@@ -1,5 +1,5 @@
 -- spec: 3.5
--- rows: D1
+-- rows: R1557
 -- note: an `if` or `comptime if` condition is a `bool`: a `Str`, an `i64`, an integer literal, a newtype of `bool` or a comptime `i64` is E201 at the condition, where native code took the `then` branch of a non-empty string and the interpreter refused it (#4416)
 -- expect: E201 at 18:8
 -- expect: E201 at 19:8

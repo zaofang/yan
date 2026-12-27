@@ -1,5 +1,5 @@
 -- spec: 3.5
--- rows: D2
+-- rows: R1558
 -- note: a constructor pattern names a constructor of its scrutinee's type: a variant of another sum, with fields or bare, a record of another type, a variant on a `Str` and an `Option` pattern on an `i64` are E201 at the `match`, where the interpreter reached `unreachable` and native code refused the match (E017) (#4416)
 -- expect: E201 at 19:5
 -- expect: E201 at 19:5
