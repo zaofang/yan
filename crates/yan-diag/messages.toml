@@ -489,6 +489,7 @@
 "E201.evolve_takes_record" = "`evolve` takes a record, found `{t}`"
 "E201.expected_found" = "expected `{want}`, found `{got}`"
 "E201.expected_found_2" = "expected `{d}`, found {got}"
+"E201.own_type_literal" = "expected `{d}`, which this module declares, found a {lit} literal, whose type is the built-in `{d}` (R1274)"
 "E201.fix_unwrap_default" = "unwrap with a default"
 "E201.fix_wrap" = "wrap"
 "E201.heap_iterable_use" = "a `heap` is not iterable; use `h.into_sorted()`"

@@ -62,6 +62,9 @@ mod operand_ty;
 #[cfg(test)]
 mod operand_ty_tests;
 pub mod own;
+mod own_name;
+#[cfg(test)]
+mod own_name_tests;
 mod passing;
 mod pat_fits;
 mod post;
@@ -103,6 +106,7 @@ use yan_core::{intrinsics, subst, type_text};
 use yan_diag::{Applicability, Diagnostic, Span};
 
 use inst::{Facts, GenericCall, at_calls, own_tparam, tparams};
+use own_name::Written;
 
 /// Types whose `copy` is E416: they implement `Share` (4.2).
 const SHARE: [&str; 5] = ["Rc", "Arc", "Weak", "Sender", "Receiver"];
@@ -2884,8 +2888,15 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
     }
 
-    /// Whether a value whose type `compatible` reads as `got` can have the declared type.
+    /// Whether a value whose type `compatible` reads as `got` can have the declared type,
+    /// written in the module.
     fn fits(&self, decl: &Type, got: &str) -> bool {
+        self.fits_in(decl, got, Written::Module)
+    }
+
+    /// [`Self::fits`] for a declared type written where `w` says, which decides whether a bare
+    /// `Str` in it is the module's own type (R1274) or the built-in (R1498).
+    fn fits_in(&self, decl: &Type, got: &str, w: Written) -> bool {
         let d = type_text(decl);
         let (int, float) = if matches!(got, "{int}" | "{float}") {
             let mut scalar = decl.clone();
@@ -2915,11 +2926,14 @@ impl<'g, 'm> Cx<'g, 'm> {
             ("Never", _) => true,
             // A refinement erases at the top (R1264): a value enters it at its base, and its
             // predicate is checked by R340.
-            (g, Type::Refined { ty, .. }) => g == d || self.fits(ty, g),
-            (g, Type::Tuple(ws)) => self.tuple_fits(ws, g),
-            // A string literal is a `Str`, or a `CStr` where one is declared: Yan Core has one
-            // string literal and the surfaces' `c"..."` lowers to it (12.1, #2823).
-            ("{str}", Type::Named(_)) => d == "Str" || d == "CStr",
+            (g, Type::Refined { ty, .. }) => g == d || self.fits_in(ty, g, w),
+            (g, Type::Tuple(ws)) => self.tuple_fits(ws, g, w),
+            // A string literal is the built-in `Str`, or a `CStr` where one is declared: Yan
+            // Core has one string literal and the surfaces' `c"..."` lowers to it (12.1,
+            // #2823). A `Str` the module declares is its own type (R1274, #4438).
+            ("{str}", Type::Named(_)) => {
+                d == "CStr" || (d == "Str" && !self.hides_built_in(decl, w))
+            }
             (g, Type::Named(_)) => g == d || storage_fits(decl, g),
             // A `dyn Trait` is nominal, and a value enters it only by the explicit coercion
             // `dyn copy` or `dyn move` (R1004), so only a `dyn` value of the trait fits.
@@ -2933,14 +2947,13 @@ impl<'g, 'm> Cx<'g, 'm> {
     /// a tuple's text, whose elements are type texts as `compatible` reads them (a tuple
     /// constructor's literal is `{int}`, an element of unknown type `_`), or another type's.
     /// An element of unknown type, and a type that does not read back, fit (R901).
-    fn tuple_fits(&self, ws: &[Type], got: &str) -> bool {
+    fn tuple_fits(&self, ws: &[Type], got: &str, written: Written) -> bool {
         match tuple_parts(got) {
             Some(gs) => {
                 gs.len() == ws.len()
-                    && ws
-                        .iter()
-                        .zip(&gs)
-                        .all(|(w, g)| *g == "_" || type_text(w) == *g || self.fits(w, g))
+                    && ws.iter().zip(&gs).all(|(w, g)| {
+                        *g == "_" || type_text(w) == *g || self.fits_in(w, g, written)
+                    })
             }
             None if got == "{str}" => false,
             None => yan_core::parse_type(got).is_err(),
@@ -2948,6 +2961,13 @@ impl<'g, 'm> Cx<'g, 'm> {
     }
 
     fn incompatible(&mut self, decl: &Type, got: &str, at: Span) {
+        // A literal at the module's own type of its built-in type's name (R1274, #4438).
+        if got == "{str}" && self.hides_built_in(decl, Written::Module) {
+            let d = type_text(decl).to_string();
+            let msg = yan_diag::message("E201.own_type_literal", &[("d", &d), ("lit", "string")]);
+            self.err("E201", at, msg);
+            return;
+        }
         let got = (got.replace("{str}", "Str"))
             .replace("{int}", "int")
             .replace("{float}", "float");
@@ -3750,7 +3770,11 @@ impl<'g, 'm> Cx<'g, 'm> {
     /// capability its parameter's does not (RFC 0229 D1).
     fn std_args(&mut self, c: &Call, id: yan_std::registry::Id) {
         // Written in std, as the result is (R1498, #4189).
-        let params = yan_core::std_call::params_in(id, &c.targs, &|n| self.g.declares_type(n));
+        let own = |n: &str| self.g.declares_type(n);
+        let params = yan_core::std_call::params_in(id, &c.targs, &own);
+        // A parameter that names no type parameter is std's whole, so a bare `Str` in it is the
+        // built-in; one that does is the call's type arguments, which the module writes.
+        let std_written = yan_core::std_call::params_in(id, &[], &own);
         let callable = yan_core::std_call::callable_params(id);
         let env = self.g.methods.self_env(&self.key);
         for (k, (arg, ty)) in c.args.iter().zip(params).enumerate() {
@@ -3770,9 +3794,13 @@ impl<'g, 'm> Cx<'g, 'm> {
             let Some(got) = self.atom_text(atom) else {
                 continue;
             };
+            let w = match std_written.get(k) {
+                Some(Some(_)) => Written::Std,
+                _ => Written::Module,
+            };
             // No value has type `Never`: a call at it is unreachable, as is the elaborator's
             // recovery from an error it reported, which spells the failed type `Never`.
-            if !self.fits(&ty, &got) && type_text(&ty) != "Never" {
+            if !self.fits_in(&ty, &got, w) && type_text(&ty) != "Never" {
                 self.incompatible(&ty, &got, atom.span());
             }
         }
