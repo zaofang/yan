@@ -1,9 +1,9 @@
-# 0234: Sum-qualified variants, method decorators and std constructors print back
+# 0235: Sum-qualified variants, method decorators and std constructors print back
 
 - Status: accepted
 - Research: none; the law 1 run (`tools/conform.py --laws`, interp) and `yan view --as yag --strict` on each
   case, main 1c1c428d, 2026-12-27 UTC
-- Rows: R1565 (D1), R1566 (D2), R1567 (D3)
+- Rows: R1569 (D1), R1570 (D2), R1571 (D3)
 
 ## Summary
 
@@ -35,7 +35,7 @@ Evidence: on this branch the four cases of #2810 (`match/qualified_variant`, `ma
 under `--strict`.
 
 - Decision: accepted under the lead's standing acceptance (#2437), 2026-12-27
-- Row: R1565
+- Row: R1569
 
 ### D2: `@prove` and method decorators print back
 
@@ -56,7 +56,7 @@ walker has no node for a method, only for its parameters, contracts and statemen
 Evidence: `proof/prove_fn_proven` prints back byte for byte under `--strict` on this branch.
 
 - Decision: accepted under the lead's standing acceptance (#2437), 2026-12-27
-- Row: R1566
+- Row: R1570
 
 ### D3: std class constructors print with their type argument
 
@@ -71,7 +71,7 @@ Evidence: `concurrency/once_in_method_body`, `once_method_beside_own_fn`, `mutex
 `ownership/once_callable_to_std_once_params` and, with D1, `concurrency/atomic_ops` print back byte for byte.
 
 - Decision: accepted under the lead's standing acceptance (#2437), 2026-12-27
-- Row: R1567
+- Row: R1571
 
 ## Impact
 

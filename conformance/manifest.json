@@ -42965,14 +42965,14 @@
     "16.5"
    ],
    "rows": [
-    "R1566"
+    "R1570"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "16.5",
     "rows": [
-     "R1566"
+     "R1570"
     ],
     "as": "yag",
     "note": "`@prove` on a function and the decorators written on a method of a trait or impl print back in their written order (#2808)"
@@ -43236,14 +43236,14 @@
     "16.5"
    ],
    "rows": [
-    "R1567"
+    "R1571"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "16.5",
     "rows": [
-     "R1567"
+     "R1571"
     ],
     "as": "yag",
     "note": "a `Once`, `Lazy`, `Mutex` or `Atomic` constructor prints with its type argument, `Once[list[int]]()` (#2808)"
@@ -43417,14 +43417,14 @@
     "16.5"
    ],
    "rows": [
-    "R1565"
+    "R1569"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "16.5",
     "rows": [
-     "R1565"
+     "R1569"
     ],
     "as": "yag",
     "note": "a variant of the module's own sum written qualified by the sum's name prints so, in a `let`, an argument, a constructor field and a pattern at any depth; one written bare prints bare (#2808)"

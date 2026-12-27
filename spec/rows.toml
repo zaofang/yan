@@ -4400,16 +4400,16 @@ topic = "Yan Core checks a `match` for coverage (R1545, R1546) whatever its scru
 sections = "14.1, 8.6"
 
 [[entry]]
-rows = "R1565"
-topic = "the `SumQualified` spelling mark: elaboration puts it on a variant of a sum the module declares written `Sum.V`, where Yan Core names the variant bare: on the `let` or assignment whose right side is the constructor or the nullary variant's name, on the argument or constructor field that takes that name, or on the `match` pattern; raise prints `Sum.V` while the node is a variant exactly one sum of the module declares, or one already qualified by a sum that declares it, else refuses the mark (RFC 0234 D1, #2808)"
+rows = "R1569"
+topic = "the `SumQualified` spelling mark: elaboration puts it on a variant of a sum the module declares written `Sum.V`, where Yan Core names the variant bare: on the `let` or assignment whose right side is the constructor or the nullary variant's name, on the argument or constructor field that takes that name, or on the `match` pattern; raise prints `Sum.V` while the node is a variant exactly one sum of the module declares, or one already qualified by a sum that declares it, else refuses the mark (RFC 0235 D1, #2808)"
 sections = "16.5"
 
 [[entry]]
-rows = "R1566"
-topic = "`@prove` on a function joins the decorators the `Decorator` mark records, valid on a function with no arguments; the `MethodDecorator(m, k, name, args)` spelling mark records each decorator written on method `m` of a trait or impl (`@prove`, `@inline`, `@deprecated`, `@constant_time`, `@deny`, `@expect`, `@forbid`), which Yan Core keeps on no method; raise prints it on `m` at position `k` while `m` prints in the item and the decorator fits a method with the arguments elaboration reads, else drops it (RFC 0234 D2, #2808)"
+rows = "R1570"
+topic = "`@prove` on a function joins the decorators the `Decorator` mark records, valid on a function with no arguments; the `MethodDecorator(m, k, name, args)` spelling mark records each decorator written on method `m` of a trait or impl (`@prove`, `@inline`, `@deprecated`, `@constant_time`, `@deny`, `@expect`, `@forbid`), which Yan Core keeps on no method; raise prints it on `m` at position `k` while `m` prints in the item and the decorator fits a method with the arguments elaboration reads, else drops it (RFC 0235 D2, #2808)"
 sections = "16.5"
 
 [[entry]]
-rows = "R1567"
-topic = "a call of the constructor of `Once`, `Lazy`, `Mutex` or `Atomic` raises as `C[T](..)` with its type argument in Yan Agent's names, the one spelling that reaches the constructor, with no mark; a type argument Yan Agent cannot write as an index prints the module path as before (RFC 0234 D3, #2808)"
+rows = "R1571"
+topic = "a call of the constructor of `Once`, `Lazy`, `Mutex` or `Atomic` raises as `C[T](..)` with its type argument in Yan Agent's names, the one spelling that reaches the constructor, with no mark; a type argument Yan Agent cannot write as an index prints the module path as before (RFC 0235 D3, #2808)"
 sections = "16.5"
