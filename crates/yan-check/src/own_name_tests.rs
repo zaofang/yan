@@ -3,6 +3,11 @@
 //! module function, a function value, a generic callee or a std type parameter at `Str`, a
 //! pattern and a `fail`. A std parameter written `Str` is the built-in (R1498), so a literal
 //! still fits it.
+//!
+//! Beside a module's own `Str`, `CStr` or `Unit`, Yan Core spells the built-in by its full path,
+//! `std.text.Str`, `std.ffi.CStr` and `std.prelude.Unit` (RFC 0234 D1, #4447): a std result or
+//! parameter, a string or unit literal and a value of the module's own type never fit each
+//! other, and the full path names the built-in.
 
 use crate::check;
 
@@ -154,4 +159,148 @@ fn main(cap io: Io) -> Unit {{
 "
     );
     assert_eq!(e201(&src).0, [(6, 41)]);
+}
+
+/// The E201 and E312 diagnostics of `src` after a `module t` line, by code, line and column.
+fn codes(src: &str) -> Vec<(String, u32, u32)> {
+    let src = format!("module t\n{src}");
+    let (m, d) = yan_core::parse("t.yir", &src);
+    assert!(
+        d.is_empty(),
+        "{:?}",
+        d.iter().map(|d| d.render_line(None)).collect::<Vec<_>>()
+    );
+    (check("t.yir", &src, &m.unwrap()).into_iter())
+        .filter(|d| matches!(d.code.as_str(), "E201" | "E312"))
+        .map(|d| (d.code.to_string(), d.span.line, d.span.col))
+        .collect()
+}
+
+fn e(line: u32, col: u32) -> (String, u32, u32) {
+    ("E201".to_owned(), line, col)
+}
+
+#[test]
+fn a_std_result_str_is_not_the_modules_str() {
+    let src = format!(
+        "{OWN}
+fn main(cap io: Io) -> Unit {{
+    let w: Str = std.text.concat(let \"a\", let \"b\")
+    let t: i64 = w.n
+    ret ()
+}}
+"
+    );
+    assert_eq!(codes(&src), [e(5, 18)]);
+}
+
+#[test]
+fn the_modules_str_is_not_a_std_parameter_str() {
+    let src = format!(
+        "{OWN}
+fn main(cap io: Io) -> Unit {{
+    let s: Str = Str {{ n: 7 }}
+    std.io.print(cap io, let s)
+    ret ()
+}}
+"
+    );
+    assert_eq!(codes(&src), [e(6, 30)]);
+}
+
+#[test]
+fn a_string_literal_is_not_the_modules_cstr() {
+    let src = "record CStr { n: i64 }
+
+fn f() -> CStr {
+    ret \"x\"
+}
+";
+    let (at, msg) = e201(src);
+    assert_eq!(at, [(5, 9)]);
+    assert_eq!(
+        msg,
+        "expected `CStr`, which this module declares, found a string literal, whose type is the \
+         built-in `CStr` (R1274)"
+    );
+}
+
+#[test]
+fn the_unit_literal_is_not_the_modules_unit() {
+    let src = "record Unit { n: i64 }
+
+fn f() -> Unit {
+    ret ()
+}
+
+fn g() -> std.prelude.Unit {
+    ret ()
+}
+";
+    let (at, msg) = e201(src);
+    assert_eq!(at, [(5, 9)]);
+    assert_eq!(
+        msg,
+        "expected `Unit`, which this module declares, found a unit literal, whose type is the \
+         built-in `Unit` (R1274)"
+    );
+}
+
+#[test]
+fn the_full_paths_name_the_built_ins_beside_the_modules_own_types() {
+    let src = "record Str { n: i64 }
+
+record CStr { n: i64 }
+
+record Unit { n: i64 }
+
+fn pick(let s: std.text.Str) -> i64 {
+    match s {
+        \"ab\" => { ret 1 }
+        _ => { ret 0 }
+    }
+}
+
+fn main(cap io: Io) -> std.prelude.Unit {
+    let w: std.text.Str = std.text.concat(let \"a\", let \"b\")
+    let c: std.ffi.CStr = \"c\"
+    std.io.print(cap io, let w)
+    let _: std.prelude.Unit = std.io.print(cap io, let \"x\")
+    let k: i64 = pick(let w)
+    let own: Unit = Unit { n: k }
+    ret ()
+}
+";
+    assert_eq!(codes(src), []);
+}
+
+#[test]
+fn a_std_result_unit_beside_the_modules_unit_is_no_discarded_value() {
+    let src = "record Unit { n: i64 }
+
+fn own() -> Unit {
+    let u: Unit = Unit { n: 1 }
+    ret u
+}
+
+fn main(cap io: Io) -> std.prelude.Unit {
+    std.io.print(cap io, let \"x\")
+    own()
+    let u: Unit = std.io.print(cap io, let \"y\")
+    ret ()
+}
+";
+    assert_eq!(codes(src), [("E312".to_owned(), 11, 5), e(12, 19)]);
+}
+
+#[test]
+fn the_bare_names_are_the_built_ins_where_the_module_declares_none() {
+    let src = "fn main(cap io: Io) -> Unit {
+    let w: Str = std.text.concat(let \"a\", let \"b\")
+    let c: CStr = \"c\"
+    let _: Unit = std.io.print(cap io, let w)
+    ret ()
+}
+";
+    assert_eq!(codes(src), []);
 }

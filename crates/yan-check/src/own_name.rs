@@ -1,42 +1,63 @@
-//! A literal against a module's own type named like the literal's built-in type (17.2, R1274,
-//! decision #4440, #4438). A string literal has the built-in `Str`. A type name written in a
-//! module resolves to a type the module declares before a built-in of that name (R1274), so a
-//! module that declares its own `record Str` names its own type by `Str`, and no literal has
-//! it. A std item's signature is written in std and names the built-in there (R1498), so a
-//! literal still fits a std parameter `Str` beside the module's own `Str`.
+//! A built-in type beside a module's own type of its name (17.2, R1274, decision #4440, RFC
+//! 0234, #4438, #4447). A type name written in a module resolves to a type the module declares
+//! before a built-in of that name (R1274), so a module that declares its own `record Str` names
+//! its own type by `Str`. The built-in is then spelled by its full path, `std.text.Str`, as
+//! every built-in std type is beside a module's own type of its name
+//! (`yan_core::std_copy::spelled`, R1498): a std item's signature, which is written in std
+//! (`yan_core::std_call::params_in`, `result_in`), and a literal. So the types of the string and
+//! unit literals are `Str`, `CStr` and `Unit` where the module declares none of the name, and
+//! their full paths where it does; a value of one never fits the other, by its text.
 //!
-//! [`HIDDEN`] is the one list of the literals' built-in types that a module's own type of the
-//! name hides in Yan Core. The other literals' types are not in it:
-//! - `i64`, `f64`, `bool`, `char` and the other scalar words: whether a Yan Core record may take
-//!   one as its name is the open question of #4205 (R460 makes them keywords in a type).
-//! - `Unit` and `CStr`: the elaborator writes Yan's `None` result and `c"..."` type by those
-//!   bare names beside a Yan Agent `class Unit` or `class CStr` of the module, so Yan Core
-//!   cannot tell them apart from the module's own type yet.
+//! The scalar words (`i64`, `bool`, `char` and the rest) are not built-in std types: whether a
+//! Yan Core record may take one as its name is the open question of #4205 (R460 makes them
+//! keywords in a type).
 
-use yan_core::ast::Type;
+use std::borrow::Cow;
+
+use yan_core::ast::{Literal, Type};
 
 use crate::Cx;
 
-/// Where a declared type was written, which says what a bare type name in it names.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Written {
-    /// In the module: a type the module declares before a built-in of its name (R1274).
-    Module,
-    /// In std, as a std item's signature is (R1498): the built-in.
-    Std,
-}
-
-/// The built-in types of literals, by Yan Core name, that a type the module declares of that
-/// name hides from the module's own type names (R1274).
-const HIDDEN: [&str; 1] = ["Str"];
-
 impl Cx<'_, '_> {
-    /// Whether `decl`, written where `w` says, is a type the module declares by the name of a
-    /// literal's built-in type ([`HIDDEN`]): a value of the module's type, which no literal is.
-    pub(crate) fn hides_built_in(&self, decl: &Type, w: Written) -> bool {
-        let Type::Named(n) = decl else { return false };
-        w == Written::Module
-            && n.args.is_empty()
-            && matches!(n.path.as_slice(), [p] if HIDDEN.contains(&&**p) && self.g.declares_type(p))
+    /// The Yan Core spelling of built-in std type `name` in this module: its full path where the
+    /// module declares a type of its name (`yan_core::std_copy::spelled`).
+    pub(crate) fn built_in(&self, name: &str) -> String {
+        yan_core::std_copy::spelled(name, &|n| self.g.declares_type(n))
+    }
+
+    /// The type text of a literal: `{int}`, `{float}` and `{str}` take their type from where
+    /// they go (`Cx::compatible`), and the unit literal has the built-in `Unit`, spelled as this
+    /// module spells it ([`Self::built_in`]).
+    pub(crate) fn lit_text(&self, l: &Literal) -> Cow<'static, str> {
+        match l {
+            Literal::Int(_) => "{int}".into(),
+            Literal::Float(_) => "{float}".into(),
+            Literal::Str(_) => "{str}".into(),
+            Literal::Char(_) => "char".into(),
+            Literal::Bool(_) => "bool".into(),
+            Literal::Unit => self.built_in("Unit").into(),
+        }
+    }
+
+    /// Whether a string literal can have the declared type whose text is `d`: the built-in
+    /// `Str`, or a `CStr` where one is declared, each as this module spells it. Yan Core has one
+    /// string literal and the surfaces' `c"..."` lowers to it (12.1, #2823).
+    pub(crate) fn str_lit_fits(&self, d: &str) -> bool {
+        d == self.built_in("Str") || d == self.built_in("CStr")
+    }
+
+    /// The built-in std type that `decl`, a module's own type of its bare name, hides from the
+    /// module's type names (R1274): `Str` for a declared `record Str`. `None` for any other type.
+    pub(crate) fn hidden_built_in<'t>(&self, decl: &'t Type) -> Option<&'t str> {
+        let Type::Named(n) = decl else { return None };
+        match n.path.as_slice() {
+            [p] if n.args.is_empty()
+                && yan_core::std_copy::built_in_module(p).is_some()
+                && self.g.declares_type(p) =>
+            {
+                Some(p)
+            }
+            _ => None,
+        }
     }
 }

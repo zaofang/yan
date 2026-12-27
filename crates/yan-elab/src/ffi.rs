@@ -10,6 +10,20 @@ use crate::{Cx, Globals, P, R, Sig, unsupported};
 /// The `core.ffi` types beyond the C scalars.
 pub(crate) const FOREIGN: [&str; 6] = ["Ptr", "CStr", "CString", "Owned", "View", "MutView"];
 
+/// The index in [`FOREIGN`] of the `core.ffi` type that type path `path` names in an ffi module
+/// where `own` says which bare type names the module declares: a bare name, unless the module
+/// declares its own type of a built-in std type's name, `CStr`, which then hides it (R1274), or
+/// one named through its std module, `ffi.CStr` (`yan_core::std_copy::BUILT_IN`, RFC 0234 D3).
+pub(crate) fn foreign(path: &[String], own: &dyn Fn(&str) -> bool) -> Option<usize> {
+    let built_in = |n: &str| yan_core::std_copy::built_in_module(n);
+    let (name, hidden) = match path {
+        [n] => (n, built_in(n).is_some() && own(n)),
+        [m, n] if built_in(n) == Some(m.as_str()) => (n, false),
+        _ => return None,
+    };
+    FOREIGN.iter().position(|f| f == name).filter(|_| !hidden)
+}
+
 /// Functions with returns-twice semantics (12.5, E906).
 const RETURNS_TWICE: [&str; 6] = [
     "setjmp",
