@@ -58,8 +58,12 @@ mod nondet;
 mod nondet_tests;
 mod once_tasks;
 mod one_place;
+mod operand_ty;
+#[cfg(test)]
+mod operand_ty_tests;
 pub mod own;
 mod passing;
+mod pat_fits;
 mod post;
 mod raise_up;
 #[cfg(test)]
@@ -2238,9 +2242,10 @@ impl<'g, 'm> Cx<'g, 'm> {
                 {
                     self.flow.read(id, &field_path(place), place.root_span);
                 }
-                for p in &place.projs {
+                for (k, p) in place.projs.iter().enumerate() {
                     if let Proj::Index(a) = p {
-                        self.atom(a, How::Read);
+                        let got = self.atom(a, How::Read);
+                        self.index_is_int(place, k, got);
                     }
                 }
                 if let Some(t) = self.place_ty(place) {
@@ -2273,7 +2278,8 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.consume(&s.kind, s.span);
             }
             StmtKind::If { cond, then, els } | StmtKind::ComptimeIf { cond, then, els } => {
-                self.atom(cond, How::Read);
+                let got = self.atom(cond, How::Read);
+                self.cond_is_bool(cond, got);
                 self.if_arms(cond, then, els.as_ref());
             }
             StmtKind::Match { scrutinee, arms } => {
@@ -2282,6 +2288,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     Atom::Name(n, _) => self.env.get(n).and_then(|b| b.ty.clone()),
                     Atom::Lit(..) => None,
                 };
+                self.pats_fit(arms.iter().map(|(p, _)| p), t.as_ref(), s.span);
                 self.exhaustive(scrutinee, arms, s.span);
                 let view = match scrutinee {
                     Atom::Name(n, _) if self.owns(n) || self.views.contains_key(n) => {
@@ -2981,9 +2988,10 @@ impl<'g, 'm> Cx<'g, 'm> {
         {
             self.flow.take(b.id, f, *at);
         }
-        for proj in &p.projs {
+        for (k, proj) in p.projs.iter().enumerate() {
             if let Proj::Index(a) = proj {
-                self.atom(a, How::Read);
+                let got = self.atom(a, How::Read);
+                self.index_is_int(p, k, got);
             }
         }
         self.place_ty(p)
