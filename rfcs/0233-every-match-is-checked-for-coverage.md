@@ -4,7 +4,7 @@
 - Research: no study (no Claude Doc). The evidence is the runs below, on the #4422 fix
   (`yan check`, `yan run` on the interpreter and on Cranelift), the coverage rows (R1545,
   R1546), what both surfaces do with a `match` on a literal, and what Rust does.
-- Rows: filled in when numbered, with the conformance cases in the same PR (case with row, #1025).
+- Rows: R1564 (D1), with its conformance cases in the same PR (case with row, #1025).
 
 ## Summary
 
@@ -77,7 +77,7 @@ Options weighed:
 - (D) Leave it. Both backends panic `unreachable`. Rejected.
 
 - Decision: accepted under standing acceptance (#2437), 2026-12-27
-- Row: filled in when numbered
+- Row: R1564
 
 ## Spec changes
 

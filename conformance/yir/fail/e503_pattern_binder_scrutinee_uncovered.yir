@@ -1,5 +1,5 @@
 -- spec: 14.1, 8.6, 3.5
--- rows: D1
+-- rows: R1564
 -- note: a name a pattern binds has the type of the part of the matched value it binds, so a `match` on it is checked for coverage (RFC 0233): a part of a `let` pattern, a whole arm pattern, an or-pattern's binder, a slice element and a slice's rest matched without covering their types are each E503, where `yan check` accepted them and the interpreter reached `unreachable` (#4426)
 -- expect: E503 at 16:5
 -- expect: E503 at 26:13

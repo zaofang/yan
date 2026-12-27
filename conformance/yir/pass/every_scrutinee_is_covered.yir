@@ -1,5 +1,5 @@
 -- spec: 14.1, 8.6, 3.5
--- rows: D1
+-- rows: R1564
 -- note: a `match` on a literal or on a name a pattern binds is checked at that type (RFC 0233) and passes when its arms cover it: a wildcard after an integer or string literal, both `bool` values, a `let` pattern's part, a whole arm pattern whose fields are typed by the scrutinee's type arguments, an or-pattern's binder, a slice element and a slice's rest (#4426)
 
 module conf.every_scrutinee_is_covered
