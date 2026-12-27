@@ -1977,13 +1977,16 @@ fn checked_or<'a>(
     db: &'a mut Database,
     file: &Path,
 ) -> Result<&'a yan_core::ast::Module, Result<Vec<Diagnostic>, String>> {
+    // A run elaborates its root's closure, as `check FILE` does, and takes its program from that
+    // unit (RFC 0187 D3).
+    db.check_named(&[file.to_path_buf()]);
     let f = db.open(file).map_err(Err)?;
     let key = f.path(db).display().to_string();
     // A run stops on the errors `check FILE` reports: the file's and those of every module its
     // link reads, also when the file itself stops (#2785).
     let mut diags = linked_errors(db, f).map_err(Err)?;
-    match yan_db::load(db, f) {
-        Ok(Loaded::Ready(m, _, _)) => {
+    match yan_db::program(db, f) {
+        Ok(yan_db::Program::Ready(m)) => {
             merge(&mut diags, &key, yan_ide::diagnostics(db, f).map_err(Err)?);
             diags.extend(db.graph_diagnostics());
             diags.extend(yan_db::export_collisions(db, f));
@@ -1993,15 +1996,15 @@ fn checked_or<'a>(
             }
             Ok(m)
         }
-        Ok(Loaded::Stopped(d)) => {
-            merge(&mut diags, &key, d.clone());
+        Ok(yan_db::Program::Stopped(d)) => {
+            merge(&mut diags, &key, d.to_vec());
             if yan_db::has_error(&diags) {
                 Err(Ok(finish(diags, DEFAULT_MAX_ERRORS)))
             } else {
                 Err(Err(format!("{} does not parse", file.display())))
             }
         }
-        Err(msg) => Err(Err(msg.to_string())),
+        Err(msg) => Err(Err(msg)),
     }
 }
 

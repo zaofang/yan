@@ -10,8 +10,8 @@ use yan_diag::{Diagnostic, Severity};
 
 use crate::layout::{self, Root};
 use crate::{
-    Db, FileIndex, Front, PackageGraph, Scope, Settings, SourceFile, front, link_reads, owner,
-    package_env_in, package_manifest,
+    Db, FileIndex, Front, Loaded, PackageGraph, Scope, Settings, SourceFile, front, link_reads,
+    owner, package_env_in, package_manifest,
 };
 
 /// The `src/` modules of one package, the unit its files are elaborated in.
@@ -22,11 +22,15 @@ pub struct Unit<'db> {
 }
 
 /// What a unit found: each file's diagnostics, in the order of the unit's files, and the modules
-/// its link read, as files.
+/// its link read, as files; and its Yan Core, its trivia and its modules' lines, from which a run
+/// of one of its files takes its program.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Found {
     pub diagnostics: Vec<Vec<Diagnostic>>,
     pub reads: Vec<SourceFile>,
+    core: yan_core::ast::Module,
+    table: yan_surface::TriviaTable,
+    starts: Vec<(String, u32, u32)>,
 }
 
 /// The unit of `file`: the `src/` modules of its package, when `file` is one and they are two or
@@ -71,6 +75,55 @@ pub fn file_diagnostics(db: &dyn Db, file: SourceFile) -> Result<Option<Vec<Diag
     };
     let k = unit.files(db).iter().position(|f| *f == file);
     Ok(k.map(|k| found.diagnostics[k].clone()))
+}
+
+/// What a run of `file` executes, from the unit of `file` (RFC 0187 D3): the unit's items seen
+/// from `file` as the root of its closure, as its own closure lowers them (D2); `None` when it
+/// has no unit, the unit holds a module `file` does not reach, the unit stops (D4) or its stage
+/// 0 reflected on declarations ([`yan_elab::rooted`]), and a run elaborates its own closure. A
+/// run names its root (`check_named`), so its unit is its closure.
+#[salsa::tracked(returns(ref))]
+pub fn unit_program(db: &dyn Db, file: SourceFile) -> Result<Option<yan_elab::Rooted>, String> {
+    let Some(unit) = unit_of(db, file) else {
+        return Ok(None);
+    };
+    // A module outside the closure may have the unit lower an item of `file`'s module for it,
+    // as an instance of a generic, which the closure does not.
+    let reached = crate::linked_modules(db, file);
+    if !unit.files(db).iter().all(|f| reached.contains(f)) {
+        return Ok(None);
+    }
+    let Some(found) = unit_found(db, unit).as_ref().map_err(Clone::clone)? else {
+        return Ok(None);
+    };
+    let Some(k) = unit.files(db).iter().position(|f| *f == file) else {
+        return Ok(None);
+    };
+    let stem = file
+        .path(db)
+        .file_stem()
+        .map_or(String::new(), |s| s.to_string_lossy().into_owned());
+    Ok(yan_elab::rooted(&found.core, &found.starts, k, &stem))
+}
+
+/// [`unit_program`] with its trivia, as [`crate::load`] gives a module's.
+#[salsa::tracked(returns(ref))]
+pub fn unit_loaded(db: &dyn Db, file: SourceFile) -> Result<Option<Loaded>, String> {
+    let Some(rooted) = unit_program(db, file).as_ref().map_err(Clone::clone)? else {
+        return Ok(None);
+    };
+    let Some(unit) = unit_of(db, file) else {
+        return Ok(None);
+    };
+    let Some(found) = unit_found(db, unit).as_ref().map_err(Clone::clone)? else {
+        return Ok(None);
+    };
+    let table = rooted.trivia(&found.core, &found.table)?;
+    Ok(Some(Loaded::Ready(
+        rooted.module.clone(),
+        table,
+        Vec::new(),
+    )))
 }
 
 /// The modules of `files` the links of their checks read, in their own package or another, and
@@ -251,7 +304,7 @@ pub(crate) fn unit_found<'db>(db: &'db dyn Db, unit: Unit<'db>) -> Result<Option
         }
         run(&added).map(|(elaborated, reads, _)| (elaborated, reads))
     });
-    let Some((Ok((y, _, errs)), reads)) = linked else {
+    let Some((Ok((y, table, errs)), reads)) = linked else {
         return Ok(None);
     };
     if errs.iter().any(|x| x.severity == Severity::Error) {
@@ -333,6 +386,9 @@ pub(crate) fn unit_found<'db>(db: &'db dyn Db, unit: Unit<'db>) -> Result<Option
     Ok(Some(Found {
         diagnostics: out,
         reads,
+        core: y,
+        table,
+        starts: text.starts,
     }))
 }
 

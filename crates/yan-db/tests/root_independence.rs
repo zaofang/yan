@@ -3,7 +3,8 @@
 //! item a root copies from a sibling must lower as it does in its own module, and every
 //! diagnostic a root reports on a sibling's file must be one the sibling reports itself. The
 //! package's unit (D3) gives each file what its own root reports on it, record for record, unless
-//! the unit stops (D4).
+//! the unit stops (D4). A run of each root takes from the unit the program its own closure
+//! elaborates (D3).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -76,6 +77,12 @@ fn item_text(m: &yan_core::ast::Module, i: usize, modules: &[String]) -> String 
 
 /// The differences between roots in the package made of `files` (path under `src/`, text).
 fn differences(files: &[(&str, &str)]) -> Vec<String> {
+    differences_lines(files, false)
+}
+
+/// [`differences`]; with `unmoved`, a program's lines are compared in their own modules' lines,
+/// for a root whose own closure leaves some lines of a copy unmoved.
+fn differences_lines(files: &[(&str, &str)], unmoved: bool) -> Vec<String> {
     yan_db::install_graph_builder(builder);
     let dir = tempfile::Builder::new()
         .prefix("rootind")
@@ -164,6 +171,23 @@ fn differences(files: &[(&str, &str)]) -> Vec<String> {
             }
         }
     }
+    // A run of each root takes its program from a unit, the package's when the root reaches every
+    // module of it, or its closure's (D3): item for item, line for line and trivia for trivia
+    // what its own closure elaborates.
+    for (rel, _) in files {
+        let path = root.join("src").join(rel);
+        let mut closure = Database::new(false, false);
+        closure.check_named(std::slice::from_ref(&path));
+        for (scope, db) in [("package", &mut db), ("closure", &mut closure)] {
+            let file = db.open(&path).unwrap();
+            out.extend(program_differences(
+                db,
+                file,
+                &format!("{} ({scope})", module(rel)),
+                unmoved,
+            ));
+        }
+    }
     // The modules each root's link reads, directly or through each other.
     let mut reach: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (rel, _) in files {
@@ -218,6 +242,109 @@ fn differences(files: &[(&str, &str)]) -> Vec<String> {
                 ));
             }
         }
+    }
+    out
+}
+
+/// How the program a run of `file` takes from its unit differs from the one its own closure
+/// elaborates, `root` naming it; nothing when the unit gives none.
+fn program_differences(
+    db: &Database,
+    file: yan_db::SourceFile,
+    root: &str,
+    unmoved: bool,
+) -> Vec<String> {
+    let Some(Loaded::Ready(u, ut, _)) = yan_db::unit_loaded(db, file).as_ref().unwrap() else {
+        return Vec::new();
+    };
+    let Loaded::Ready(m, t, _) = yan_db::load(db, file).as_ref().unwrap() else {
+        return vec![format!(
+            "root {root} runs the unit's program, and its own closure stops"
+        )];
+    };
+    // `line: N` as N in its own module's lines.
+    let own_lines = |text: String| -> String {
+        if !unmoved {
+            return text;
+        }
+        let mut out = String::new();
+        let mut rest = text.as_str();
+        while let Some(i) = rest.find("line: ") {
+            let (head, tail) = rest.split_at(i + "line: ".len());
+            out.push_str(head);
+            let digits = tail.bytes().take_while(u8::is_ascii_digit).count();
+            let n: u64 = tail[..digits].parse().unwrap_or(0);
+            out.push_str(&(n % u64::from(yan_diag::PULLED)).to_string());
+            rest = &tail[digits..];
+        }
+        out.push_str(rest);
+        out
+    };
+    let items = |m: &yan_core::ast::Module| {
+        let mut v: Vec<String> = m
+            .items
+            .iter()
+            .map(|it| own_lines(format!("{it:#?}")))
+            .collect();
+        v.sort();
+        v
+    };
+    let (a, b) = (items(u), items(m));
+    let mut out = Vec::new();
+    if (&u.path, &u.header) != (&m.path, &m.header) {
+        out.push(format!(
+            "root {root}: the unit's program is module {:?}, its own {:?}",
+            u.path, m.path
+        ));
+    }
+    for x in a.iter().filter(|x| !b.contains(x)) {
+        out.push(format!("root {root}: only the unit's program has\n{x}"));
+    }
+    for x in b.iter().filter(|x| !a.contains(x)) {
+        out.push(format!("root {root}: only its own closure has\n{x}"));
+    }
+    // The unit's text has no module docstring of its own: a run reads no comment.
+    let doc = match yan_db::front(db, file).as_ref().unwrap() {
+        yan_db::Front::Hir(h, _) => h.doc.as_ref().map(|d| d.text.clone()),
+        _ => None,
+    };
+    let mut t = t.clone();
+    t.retain(|_, path, x| {
+        !(path.is_empty()
+            && matches!(x, yan_surface::Trivia::Comment { text, attach: yan_surface::Attach::Leading }
+                if Some(text) == doc.as_ref()))
+    });
+    let t = &t;
+    if ut != t {
+        let entries = |t: &yan_surface::TriviaTable| -> Vec<String> {
+            t.entries().map(|e| format!("{e:?}")).collect()
+        };
+        let names = |m: &yan_core::ast::Module, t: &yan_surface::TriviaTable| -> Vec<String> {
+            let mut v: Vec<String> = yan_core::hash::hash_module(m)
+                .unwrap()
+                .iter()
+                .map(|h| {
+                    let id = h.identity.to_string();
+                    let ns: Vec<&str> = (0..).map_while(|k| t.name(&id, k)).collect();
+                    format!("{} {} {ns:?}", h.key, t.has_names(&id))
+                })
+                .collect();
+            v.sort();
+            v
+        };
+        let (ea, eb) = (entries(ut), entries(t));
+        let (na, nb) = (names(u, ut), names(m, t));
+        let only = |a: &[String], b: &[String]| -> Vec<String> {
+            a.iter().filter(|x| !b.contains(x)).cloned().collect()
+        };
+        out.push(format!(
+            "root {root}: the unit's program has other trivia: only the unit's {:?} {:?}, only its \
+             own closure's {:?} {:?}",
+            only(&ea, &eb),
+            only(&na, &nb),
+            only(&eb, &ea),
+            only(&nb, &na)
+        ));
     }
     out
 }
@@ -385,31 +512,36 @@ fn a_capability_error_reached_from_another_root() {
     ]);
 }
 
+/// A root's own closure lowers a copy's use of its module's free subscript at the subscript's own
+/// lines, not moved down as the copy's other lines are; the unit's program has them moved.
 #[test]
 fn a_free_subscript_used_by_a_copied_item() {
-    assert_independent(&[
-        (
-            "main.yag",
-            "\"\"\"Entry point.\"\"\"\n\npub def main() uses io:\n    io.print(b.first(3))\n",
-        ),
-        (
-            "a.yn",
-            "--- A.\n\n--- A box.\npub type Box = { v: int }\n\n--- Make.\npub mk(n: int) -> Box =\n  \
+    let d = differences_lines(&FREE_SUBSCRIPT, true);
+    assert!(d.is_empty(), "{}", d.join("\n\n"));
+}
+
+const FREE_SUBSCRIPT: [(&str, &str); 4] = [
+    (
+        "main.yag",
+        "\"\"\"Entry point.\"\"\"\n\npub def main() uses io:\n    io.print(b.first(3))\n",
+    ),
+    (
+        "a.yn",
+        "--- A.\n\n--- A box.\npub type Box = { v: int }\n\n--- Make.\npub mk(n: int) -> Box =\n  \
              ex mk(1).v == 1\n  Box(v: n)\n\nsub at(self: Box, k: int) -> int =\n  yield self.v\n\n\
              --- Get.\npub get(bx: Box) -> int =\n  ex get(mk(2)) == 2\n  bx.at(0)\n\n\
              lemma quiet(n: int) =\n  post n + 0 == n\n  assert n + 0 == n\n\n\
              lonely(n: int) -> int =\n  let y = 1\n  n\n",
-        ),
-        (
-            "b.yn",
-            "--- B.\n\n--- First.\npub first(n: int) -> int =\n  ex first(1) == 1\n  a.get(a.mk(n))\n",
-        ),
-        (
-            "c.yag",
-            "\"\"\"C.\"\"\"\n\ndef lonely(n: int) -> int:\n    \"\"\"Lonely.\"\"\"\n    io.print(n)\n    return n\n",
-        ),
-    ]);
-}
+    ),
+    (
+        "b.yn",
+        "--- B.\n\n--- First.\npub first(n: int) -> int =\n  ex first(1) == 1\n  a.get(a.mk(n))\n",
+    ),
+    (
+        "c.yag",
+        "\"\"\"C.\"\"\"\n\ndef lonely(n: int) -> int:\n    \"\"\"Lonely.\"\"\"\n    io.print(n)\n    return n\n",
+    ),
+];
 
 #[test]
 fn a_lenient_yag_item_copied_into_a_yn_root() {
@@ -481,4 +613,32 @@ fn an_attribute_function_of_a_yag_module_applied_in_a_yn_root() {
         ],
         &["m1"],
     );
+}
+
+/// A run of a root takes its program from the unit, unless the unit's stage 0 reflected on
+/// declarations, where a run elaborates its own closure (#3461).
+#[test]
+fn a_run_takes_its_program_from_the_unit() {
+    let runs = |files: &[(&str, &str)]| {
+        yan_db::install_graph_builder(builder);
+        let dir = tempfile::Builder::new()
+            .prefix("unitrun")
+            .tempdir()
+            .unwrap();
+        std::fs::write(dir.path().join("package.yag"), MANIFEST).unwrap();
+        std::fs::create_dir(dir.path().join("src")).unwrap();
+        for (rel, text) in files {
+            std::fs::write(dir.path().join("src").join(rel), text).unwrap();
+        }
+        let main = dir.path().join("src").join(files[0].0);
+        let mut db = Database::new(false, false);
+        db.check_named(std::slice::from_ref(&main));
+        let f = db.open(&main).unwrap();
+        yan_db::unit_program(&db, f).as_ref().unwrap().is_some()
+    };
+    let shapes = "--- Shapes.\npub type Shape = Circle(r: int) | Square(s: int)\n\n--- Area.\npub area(s: Shape) -> int =\n  match s\n    Circle(r:) -> 3 * r * r\n    Square(s:) -> s * s\n";
+    let main = "pub main() uses io =\n  io.print(\"\\(shapes.area(shapes.Circle(r: 2)))\")\n";
+    assert!(runs(&[("main.yn", main), ("shapes.yn", shapes)]));
+    let reflects = "name(t: Type) -> str =\n  match meta.info(t)\n    Sum(info:) -> info.name\n    _ -> \"?\"\n\nlet shown: str = #name(shapes.Shape)\n\npub main() uses io =\n  io.print(shown)\n";
+    assert!(!runs(&[("main.yn", reflects), ("shapes.yn", shapes)]));
 }
