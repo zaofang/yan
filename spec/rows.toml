@@ -4357,3 +4357,18 @@ sections = "7.2"
 rows = "R1556"
 topic = "a closure bound at a function type with `uses none`, or a value that may hold one (R1525) bound, assigned or passed to a parameter of such a type, captures no capability: each one it captures or gains later is E301 at the binding or the argument, whatever the callee declares (RFC 0229 D2, #4395)"
 sections = "7.2"
+
+[[entry]]
+rows = "R1557"
+topic = "Yan Core's `if` and `comptime if` take a `bool` condition, a binding of `bool` or a refinement of it or a `bool` literal; any other, such as an integer, a `Str`, a newtype of `bool` or a comptime integer, is E201 at the condition, and Yan Core has no truth test, which Yan Agent's reader writes out (N15, R906) (RFC 0230 D1, #4416)"
+sections = "3.5"
+
+[[entry]]
+rows = "R1558"
+topic = "each pattern of a Yan Core `match` is of its scrutinee's type, part by part: a constructor pattern names a constructor of it (the record, or a variant of the sum bare or after its sum's name, `Option` and `Result` among them), a literal or range pattern's literals fit it as a bound literal does, a tuple pattern has its arity and a slice pattern matches a `List`, `View`, `MutView` or `Array`; a union takes a pattern one member does, a type whose values the module cannot name takes any (R1545), and any other is E201 at the `match`; the surfaces' `if e is P` and `let P = e else d` lower to a `match` (RFC 0230 D2, #4416)"
+sections = "3.5"
+
+[[entry]]
+rows = "R1559"
+topic = "an index into a Yan Core `List`, `View`, `MutView`, `Deque` or `Array`, read or assigned, is an `i64`, the surfaces' `int`, a binding of `i64` or a refinement of it or an integer literal; any other, such as a `Str`, a `bool`, a float or another integer type, is E201 at the index; Yan Core has no range index, and a `Map` is read by `std.dict.index`, whose key is checked as its argument (RFC 0230 D3, #4416)"
+sections = "3.5"
