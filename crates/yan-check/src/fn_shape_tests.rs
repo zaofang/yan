@@ -4,7 +4,7 @@
 //! wherever the value goes, a binding, an argument to a declared, std or function-value callee,
 //! a `ret`, a call's result, a constructor's field or a join point (`fn_fits`, #4398). A
 //! function value bound by a `match` arm in a closure's body is called as a `let` of it is. A
-//! plain function where a `par` one is expected is E328 (R815, R1291), and a closure literal's
+//! plain function where a `par` one is expected is E201 (R815, R1291), and a closure literal's
 //! written `fail` is compared where the type has one (R1506, #4402).
 
 use crate::check;
@@ -275,7 +275,7 @@ fn run(let c: Cell[i64], let p: Fn(let i64) -> i64, let s: Fn(let i64, let i64) 
 #[test]
 fn a_plain_function_does_not_stand_where_a_par_one_is_expected() {
     // `par` below plain (R815, R1291): a plain value bound, passed, returned or put in a field
-    // at a `par` type is E328, and so is one reached through a parameter or the result; a
+    // at a `par` type is E201, and so is one reached through a parameter or the result; a
     // literal takes the binding's `par`, its captures checked where it goes (R1292).
     let src = "record Box { f: par Fn(let i64) -> i64 }
 fn both(let f: par Fn(let i64) -> i64) -> i64 {
@@ -310,7 +310,7 @@ fn run(let f: Fn(let i64) -> i64, let p: par Fn(let i64) -> i64, let h: Fn(let F
     ret a
 }
 ";
-    assert_eq!(codes(src), at("E328", &[10, 13, 14, 15, 16, 18, 19]));
+    assert_eq!(codes(src), at("E201", &[10, 13, 14, 15, 16, 18, 19]));
 }
 
 #[test]

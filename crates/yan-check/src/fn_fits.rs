@@ -13,11 +13,11 @@ use yan_core::failing::injects;
 use yan_core::{subst, type_text};
 use yan_diag::Span;
 
-/// Where a value of type `got` cannot stand for `want` by its kind, the E328 message key: the
-/// kinds are related by subtyping, `par` below plain below `once` (R815), so a `once` value does
-/// not stand where a plain one is expected and a plain one does not stand where a `par` one is
-/// (R1291); a function type's parameters are contravariant and its result covariant, at any
-/// depth. `None` where it fits, or where either is not a function type.
+/// Where a value of type `got` cannot stand for `want` by its kind, the message key, whose code
+/// is its prefix: the kinds are related by subtyping, `par` below plain below `once` (R815), so
+/// a `once` value where a plain one is expected is E328 (R815) and a plain one where a `par` one
+/// is expected is E201 (R1291); a function type's parameters are contravariant and its result
+/// covariant, at any depth. `None` where it fits, or where either is not a function type.
 fn kind_misfit(want: &Type, got: &Type) -> Option<&'static str> {
     let (Type::Fn(w), Type::Fn(g)) = (want, got) else {
         return None;
@@ -26,15 +26,20 @@ fn kind_misfit(want: &Type, got: &Type) -> Option<&'static str> {
         return Some("E328.once_where_plain");
     }
     if w.par && !g.par {
-        return Some("E328.plain_where_par");
+        return Some("E201.plain_where_par");
     }
     let nested = (w.params.iter().zip(&g.params))
         .find_map(|((_, wp), (_, gp))| kind_misfit(gp, wp))
         .or_else(|| kind_misfit(&w.ret, &g.ret))?;
     Some(match nested {
         "E328.once_where_plain" | "E328.once_nested" => "E328.once_nested",
-        _ => "E328.par_nested",
+        _ => "E201.par_nested",
     })
+}
+
+/// The code of a message key: its prefix.
+fn code_of(key: &'static str) -> &'static str {
+    key.split_once('.').map_or(key, |(code, _)| code)
 }
 
 /// The part of a function type by which a value of it cannot stand where another is expected.
@@ -193,7 +198,8 @@ impl Cx<'_, '_> {
 
     /// E201 where `got`, the type of the function value `n`, cannot stand where the function
     /// type `want` is expected: a value that is not a function, or one whose parameters, result
-    /// or failure do not fit (R815, R1506). Else E328 where it is of another kind (R815, R1291), and
+    /// or failure do not fit (R815, R1506). Before those, E328 where it is `once` where a plain
+    /// kind is expected (R815) and E201 where it is plain where a `par` kind is (R1291). Else
     /// E201 where its type names a capability in `uses` that `want` does not, at the top or
     /// through a parameter or the result (RFC 0229 D1): a caller of `want` passes only what
     /// `want` names (7.2). `free` as [`Cx::same_ty`] has it; `std` where `want` is a function
@@ -222,7 +228,7 @@ impl Cx<'_, '_> {
         };
         let shape = shape_misfit(want, got, &cmp);
         if let Some(key) = kind_misfit(want, got) {
-            self.err("E328", at, yan_diag::message(key, &[("n", n)]));
+            self.err(code_of(key), at, yan_diag::message(key, &[("n", n)]));
         } else if let Some(part) = shape {
             let key = match part {
                 Part::Params => "E201.fn_value_params",
@@ -269,9 +275,9 @@ impl Cx<'_, '_> {
             let key = match key {
                 "E328.once_where_plain" => "E328.once_literal_where_plain",
                 "E328.once_nested" => "E328.once_literal_nested",
-                _ => "E328.par_literal_nested",
+                _ => "E201.par_literal_nested",
             };
-            self.err("E328", at, yan_diag::message(key, &[]));
+            self.err(code_of(key), at, yan_diag::message(key, &[]));
         } else if let Some(part) = shape {
             let key = match part {
                 Part::Params => "E201.fn_literal_params",
