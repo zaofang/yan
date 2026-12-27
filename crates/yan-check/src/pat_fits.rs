@@ -14,7 +14,7 @@ use yan_core::lent::elem_ty;
 use yan_core::{pat_text, type_text};
 use yan_diag::Span;
 
-use crate::{Cx, lit_text};
+use crate::Cx;
 
 impl Cx<'_, '_> {
     /// E201 at `at` for each of `pats` that is not of the scrutinee's type `ty`, when known.
@@ -55,9 +55,9 @@ impl Cx<'_, '_> {
         }
         let bad = Some((p, ty.clone()));
         match p {
-            Pat::Lit(l) => (!self.fits(ty, lit_text(l))).then_some((p, ty.clone())),
+            Pat::Lit(l) => (!self.fits(ty, &self.lit_text(l))).then_some((p, ty.clone())),
             Pat::Range(a, b) => {
-                let fit = self.fits(ty, lit_text(a)) && self.fits(ty, lit_text(b));
+                let fit = self.fits(ty, &self.lit_text(a)) && self.fits(ty, &self.lit_text(b));
                 (!fit).then_some((p, ty.clone()))
             }
             Pat::Tuple(ps) => match ty {
@@ -129,8 +129,10 @@ impl Cx<'_, '_> {
                 let [name] = n.path.as_slice() else {
                     return false;
                 };
+                // `std.text.Str` beside a module's own `Str` is the built-in (RFC 0234 D1).
+                let name = yan_core::std_copy::built_in(name).unwrap_or(name);
                 matches!(
-                    name.as_str(),
+                    name,
                     "Str"
                         | "BigInt"
                         | "List"

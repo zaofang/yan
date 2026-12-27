@@ -5,6 +5,8 @@ use std::fmt;
 use yan_core::ast::{self as y, Named, TArg};
 use yan_names::{Surface, type_name};
 
+use crate::stdlib::built_in::spelled;
+
 /// An `Array` axis (11.2): positional, a literal size or a size variable, or labelled.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Axis {
@@ -242,10 +244,10 @@ impl Ty {
             Ty::Float => named("f64", vec![]),
             Ty::BigInt => named("bigint", vec![]),
             Ty::Bool => named("bool", vec![]),
-            Ty::Str => named("Str", vec![]),
+            Ty::Str => named(&spelled("Str"), vec![]),
             Ty::Char => named("char", vec![]),
             Ty::Fixed(n) => named(n, vec![]),
-            Ty::Unit => named("Unit", vec![]),
+            Ty::Unit => named(&spelled("Unit"), vec![]),
             Ty::Type => named("Type", vec![]),
             Ty::Never | Ty::Err => named("Never", vec![]),
             Ty::List(t) => named("List", vec![t.core()]),
@@ -264,10 +266,7 @@ impl Ty {
             // (R1498, #4189).
             Ty::Coll(n, ts) => {
                 let y = type_name(n, Surface::Yag, Surface::Yir).expect("a collection");
-                named(
-                    &crate::stdlib::built_in::spelled(y),
-                    ts.iter().map(Ty::core).collect(),
-                )
+                named(&spelled(y), ts.iter().map(Ty::core).collect())
             }
             Ty::Tuple(ts) => y::Type::Tuple(ts.iter().map(Ty::core).collect()),
             Ty::Option(t) => named("Option", vec![t.core()]),
@@ -278,7 +277,8 @@ impl Ty {
                 path: vec![n.clone()],
                 args: ts.iter().map(Ty::targ).collect(),
             }),
-            Ty::Foreign(n, ts) => named(n, ts.iter().map(Ty::core).collect()),
+            // `CStr` beside a module's own type of its name is `std.ffi.CStr` (RFC 0234 D1).
+            Ty::Foreign(n, ts) => named(&spelled(n), ts.iter().map(Ty::core).collect()),
             // Literal sizes stay in the type, in decimal; the storage is the row-major list,
             // which `yan_core::array` decides for every pass (11.2, RFC 0206 D1).
             Ty::Array(_, t) if let Some(dims) = self.dims() => yan_core::array::spell(

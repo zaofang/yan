@@ -19,6 +19,8 @@ use destructure::{destructured, read_whole, tuple_target};
 
 mod arrays;
 mod attrs;
+mod built_in;
+pub use built_in::raise;
 mod caps;
 mod clauses;
 mod closure_let;
@@ -116,8 +118,8 @@ pub struct Raised {
 }
 
 /// `m` as HIR, reading spelling marks from `trivia` (RFC 0034). Items elaboration copied in from
-/// std are left out.
-pub fn raise(m: &y::Module, trivia: &TriviaTable, std: &dyn Std) -> R<Raised> {
+/// std are left out. [`raise`] calls it with the module's own type words fixed.
+fn raised(m: &y::Module, trivia: &TriviaTable, std: &dyn Std) -> R<Raised> {
     let hashes = yan_core::hash::hash_module(m).map_err(|e| Unraised(e.to_string(), Some(e.0)))?;
     let fns: HashMap<_, _> = signatures(m)
         .into_iter()
@@ -868,7 +870,7 @@ fn bound_args(args: &[y::TArg]) -> R<Vec<Type>> {
 fn ty(t: &y::Type) -> R<Type> {
     Ok(match t {
         y::Type::Named(n) => match (n.path.as_slice(), n.args.as_slice()) {
-            ([u], []) if u == "Unit" => Type::None,
+            _ if let Some(h) = built_in::hir(t) => h,
             (path, args) => Type::Named {
                 path: yan_core::std_copy::written(path),
                 args: args
@@ -971,7 +973,7 @@ fn func(f: &y::FnDef, std: &dyn Std, marks: &Marks) -> R<FuncDef> {
             );
         }
     }
-    let unit = matches!(&f.ret, y::Type::Named(n) if n.path == ["Unit"]);
+    let unit = built_in::unit(&f.ret);
     let fail = f
         .fail
         .as_ref()

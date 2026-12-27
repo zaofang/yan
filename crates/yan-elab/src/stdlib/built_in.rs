@@ -59,8 +59,5 @@ pub(crate) fn shadowed(name: &str) -> bool {
 /// `std.<module>.<name>` where the module declares a type of its name ([`shadowed`]), else
 /// `name`.
 pub(crate) fn spelled(name: &str) -> String {
-    match yan_core::std_copy::built_in_module(name).filter(|_| shadowed(name)) {
-        Some(module) => yan_core::std_copy::path(module, name),
-        None => name.to_owned(),
-    }
+    yan_core::std_copy::spelled(name, &shadowed)
 }

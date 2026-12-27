@@ -1,0 +1,29 @@
+-- spec: 17.2, 3.5
+-- rows: R1565
+-- note: beside a module's own `Str`, `CStr` and `Unit` the built-in is `std.text.Str`, `std.ffi.CStr` and `std.prelude.Unit`, so a std result `Str` at the module's `Str`, the module's `Str` at a std parameter, a string literal at the module's `CStr` and `()` at the module's `Unit` are each E201; `yan check` took all four and Cranelift read the string's memory as the record (RFC 0234 D1, #4447)
+-- expect: E201 at 18:18
+-- expect: E201 at 19:30
+-- expect: E201 at 24:9
+-- expect: E201 at 28:9
+
+module conf.e201_built_in_word_beside_own_type
+
+record Str { n: i64 }
+
+record CStr { n: i64 }
+
+record Unit { n: i64 }
+
+fn main(cap io: Io) -> std.prelude.Unit {
+    let w: Str = std.text.concat(let "a", let "b")
+    std.io.print(cap io, let w)
+    ret ()
+}
+
+fn c() -> CStr {
+    ret "x"
+}
+
+fn u() -> Unit {
+    ret ()
+}

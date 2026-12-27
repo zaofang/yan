@@ -1,0 +1,40 @@
+-- spec: 17.2, 3.5
+-- rows: R1565, R1568
+-- note: beside a module's own `Str`, `CStr` and `Unit`, the full paths `std.text.Str`, `std.ffi.CStr` and `std.prelude.Unit` name the built-ins: a std result, a string and a unit literal, a literal pattern and a std argument are of them, a discarded `std.prelude.Unit` result is no value, and each engine lays the paths out as the built-ins and the module's own types as records (RFC 0234 D1, D4, #4447)
+-- stdout:
+-- ab
+-- 8
+
+module conf.built_in_word_full_paths
+
+record Str { n: i64 }
+
+record CStr { n: i64 }
+
+record Unit { n: i64 }
+
+fn pick(let s: std.text.Str) -> i64 {
+    match s {
+        "ab" => {
+            ret 1
+        }
+        _ => {
+            ret 0
+        }
+    }
+}
+
+fn main(cap io: Io) -> std.prelude.Unit {
+    let w: std.text.Str = std.text.concat(let "a", let "b")
+    let c: std.ffi.CStr = "c"
+    let _: std.prelude.Unit = std.io.print(cap io, let w)
+    let own: Str = Str { n: 7 }
+    let k: i64 = pick(let w)
+    let n: i64 = own.n
+    let u: Unit = Unit { n: n }
+    let un: i64 = u.n
+    let t: i64 = add_checked_i64(let un, let k)
+    let x: std.text.Str = std.fmt.show[i64](let t)
+    std.io.print(cap io, let x)
+    ret ()
+}

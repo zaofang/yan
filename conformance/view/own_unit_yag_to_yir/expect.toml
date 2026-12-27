@@ -1,0 +1,4 @@
+spec = "17.2"
+rows = ["R1566"]
+as = "yir"
+note = "beside a module's own `class Unit`, Yan Core spells the built-in `None` result `std.prelude.Unit` and the module's own type `Unit`; elaboration wrote both `Unit` before (RFC 0234 D2, #4447)"

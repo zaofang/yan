@@ -140,3 +140,29 @@ fn a_bound_view_still_needs_a_c_element() {
         ["E904"]
     );
 }
+
+/// In an ffi module, a module's own `class CStr` hides the built-in `CStr` (R1274), which the
+/// module names through its std module, `ffi.CStr`, and Yan Core spells `std.ffi.CStr` there
+/// (RFC 0234 D2).
+#[test]
+fn an_own_cstr_hides_the_ffi_type_which_its_std_module_names() {
+    let src = "class CStr:\n    n: int\n\ndef f(s: ffi.CStr) -> int:\n    return 1\n\n\
+               def g(c: CStr) -> int:\n    return c.n\n";
+    let (m, d) = yan_yag::parse("ffi/t.yag", src, false);
+    assert!(
+        d.iter().all(|d| d.severity != yan_diag::Severity::Error),
+        "{d:?}"
+    );
+    let opts = Options {
+        ffi: true,
+        ..Options::default()
+    };
+    let (y, d) = elaborate("ffi/t.yag", src, &m.expect("parses"), opts).expect("supported");
+    assert!(
+        d.iter().all(|d| d.severity != yan_diag::Severity::Error),
+        "{d:?}"
+    );
+    let text = yan_core::print(&y);
+    assert!(text.contains("fn f(let s: std.ffi.CStr) -> i64"), "{text}");
+    assert!(text.contains("fn g(let c: CStr) -> i64"), "{text}");
+}
