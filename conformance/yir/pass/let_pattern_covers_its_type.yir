@@ -1,5 +1,5 @@
 -- spec: 3.5, 8.6
--- rows: D1
+-- rows: R1563
 -- note: a `let` or `var` pattern that covers every value of its declared type: a tuple of binders and wildcards, nested, a record pattern with `..`, a one-variant sum's variant, a tuple of records and a wildcard (RFC 0232, #4422)
 
 module conf.let_pattern_covers_its_type

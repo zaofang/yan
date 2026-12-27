@@ -1,5 +1,5 @@
 -- spec: 3.5, 8.6
--- rows: D1
+-- rows: R1563
 -- note: a `let` or `var` pattern covers every value of its declared type, by the coverage a one-case `match` has (R1545): a variant of `Option` or of a two-variant sum, a literal part, a `bool` literal and a nested variant are E503 at the pattern, where the interpreter and native code reached `unreachable` (#4422)
 -- expect: E503 at 15:9
 -- expect: E503 at 16:9

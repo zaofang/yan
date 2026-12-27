@@ -4,7 +4,7 @@
 - Research: no study (no Claude Doc). The evidence is the runs below, on the #4420 fix
   (`yan check`, `yan run` on the interpreter and on Cranelift), the spec's coverage rules (R1545,
   R1546), what both surfaces accept in a `let`, and how other languages treat a refutable binding.
-- Rows: filled in when numbered, with the conformance cases in the same PR (case with row, #1025).
+- Rows: R1563 (D1), with its conformance cases in the same PR (case with row, #1025).
 
 ## Summary
 
@@ -68,7 +68,7 @@ Options weighed:
 - (D) Leave it unchecked. Both backends panic `unreachable`. Rejected.
 
 - Decision: accepted under standing acceptance (#2437), 2026-12-27
-- Row: filled in when numbered
+- Row: R1563
 
 ## Spec changes
 
