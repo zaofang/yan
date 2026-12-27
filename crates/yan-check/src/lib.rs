@@ -24,6 +24,9 @@ mod closure_auto;
 mod closure_auto_tests;
 mod contracts;
 mod cover;
+mod ctor_fits;
+#[cfg(test)]
+mod ctor_fits_tests;
 mod ex_panics;
 mod exhaustive;
 mod failing_escape;
@@ -2595,6 +2598,49 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
     }
 
+    /// The fields of the constructor `path`, a record or a variant, with their types at the type
+    /// arguments of `scrut`, the type its value has: a generic one's fields only where `scrut`
+    /// names its type with all of them, else `None`, rather than typed by its parameters (#3963).
+    fn ctor_field_tys(&self, path: &Path, scrut: Option<&Named>) -> Option<Vec<Field>> {
+        let name = path.join(".");
+        Some(match self.g.records.get(&name) {
+            Some(r) if r.tparams.is_empty() => r.fields.clone(),
+            // A generic record's fields are typed at the scrutinee's type arguments; with none
+            // known, its binders stay untyped rather than typed by its parameters (#3963).
+            Some(r) => match scrut {
+                Some(n) if n.path.join(".") == name && n.args.len() == r.tparams.len() => r
+                    .fields
+                    .iter()
+                    .map(|f| Field {
+                        ty: subst::apply(&f.ty, &r.tparams, &n.args),
+                        ..f.clone()
+                    })
+                    .collect(),
+                _ => return None,
+            },
+            None => {
+                let v = path.last().expect("paths are non-empty");
+                let sum = scrut
+                    .map(|n| n.path.join("."))
+                    .filter(|t| self.g.variant_fields.contains_key(&(t.clone(), v.clone())))
+                    .or_else(|| self.g.variant_of.get(v).cloned());
+                let sum = sum?;
+                let fs = self.g.variant_fields.get(&(sum.clone(), v.clone()))?;
+                let def = self.g.sum_defs.get(&sum);
+                match (def, scrut) {
+                    (Some(d), Some(n)) if !d.tparams.is_empty() && n.path.join(".") == sum => fs
+                        .iter()
+                        .map(|f| Field {
+                            ty: subst::apply(&f.ty, &d.tparams, &n.args),
+                            ..f.clone()
+                        })
+                        .collect(),
+                    _ => fs.to_vec(),
+                }
+            }
+        })
+    }
+
     /// The types of the binders of pattern `p` over a scrutinee of type `ty`: a constructor's
     /// fields', and a tuple's elements' when `ty` is a tuple of as many elements (#2793 item 3).
     fn field_binders(&self, p: &Pat, ty: Option<&Type>, out: &mut HashMap<Name, Type>) {
@@ -2618,48 +2664,12 @@ impl<'g, 'm> Cx<'g, 'm> {
         else {
             return;
         };
-        let name = path.join(".");
         let scrut = ty.and_then(|t| match t {
             Type::Named(n) => Some(n),
             _ => None,
         });
-        let fields: Vec<Field> = match self.g.records.get(&name) {
-            Some(r) if r.tparams.is_empty() => r.fields.clone(),
-            // A generic record's fields are typed at the scrutinee's type arguments; with none
-            // known, its binders stay untyped rather than typed by its parameters (#3963).
-            Some(r) => match scrut {
-                Some(n) if n.path.join(".") == name && n.args.len() == r.tparams.len() => r
-                    .fields
-                    .iter()
-                    .map(|f| Field {
-                        ty: subst::apply(&f.ty, &r.tparams, &n.args),
-                        ..f.clone()
-                    })
-                    .collect(),
-                _ => return,
-            },
-            None => {
-                let v = path.last().expect("paths are non-empty");
-                let sum = scrut
-                    .map(|n| n.path.join("."))
-                    .filter(|t| self.g.variant_fields.contains_key(&(t.clone(), v.clone())))
-                    .or_else(|| self.g.variant_of.get(v).cloned());
-                let Some(sum) = sum else { return };
-                let Some(fs) = self.g.variant_fields.get(&(sum.clone(), v.clone())) else {
-                    return;
-                };
-                let def = self.g.sum_defs.get(&sum);
-                match (def, scrut) {
-                    (Some(d), Some(n)) if !d.tparams.is_empty() && n.path.join(".") == sum => fs
-                        .iter()
-                        .map(|f| Field {
-                            ty: subst::apply(&f.ty, &d.tparams, &n.args),
-                            ..f.clone()
-                        })
-                        .collect(),
-                    _ => fs.to_vec(),
-                }
-            }
+        let Some(fields) = self.ctor_field_tys(path, scrut) else {
+            return;
         };
         for (f, sub) in ps {
             let Some(field) = fields.iter().find(|x| x.name == *f) else {
@@ -2759,8 +2769,8 @@ impl<'g, 'm> Cx<'g, 'm> {
             let n = format!("{}(..)", c.path.join("."));
             self.fn_value_fits(decl, &t, &n, at, (&[], false));
         }
-        if let Rhs::Ctor(Ctor::Named { path, fields, .. }) = rhs {
-            self.ctor_fn_fields(decl, path, fields);
+        if let Rhs::Ctor(c) = rhs {
+            self.ctor_parts(decl, c);
         }
         if matches!(rhs, Rhs::Call(c) if arena_id(c).is_some()) {
             if let Some(got) = got {
@@ -2768,29 +2778,6 @@ impl<'g, 'm> Cx<'g, 'm> {
             }
         } else {
             self.compatible(decl, got, at);
-        }
-    }
-
-    /// A function value given to a field of a constructor of the declared type `decl`, compared
-    /// with the field's type at `decl`'s type arguments as at a binding (`fn_fits`).
-    fn ctor_fn_fields(&mut self, decl: &Type, path: &Path, fields: &[(Name, Atom)]) {
-        let pat = Pat::Ctor {
-            path: path.clone(),
-            fields: Some((
-                (fields.iter())
-                    .map(|(f, _)| (f.clone(), Pat::Bind(f.clone())))
-                    .collect(),
-                false,
-            )),
-        };
-        let mut tys = HashMap::new();
-        self.field_binders(&pat, Some(decl), &mut tys);
-        for (f, a) in fields {
-            if let (Some(want @ Type::Fn(_)), Atom::Name(n, sp)) = (tys.get(f), a)
-                && let Some(got) = self.named_value_ty(n)
-            {
-                self.fn_value_fits(want, &got, n, *sp, (&[], false));
-            }
         }
     }
 
@@ -2890,15 +2877,37 @@ impl<'g, 'm> Cx<'g, 'm> {
         } else {
             (false, false)
         };
-        match got {
-            "{int}" => float || int,
-            "{float}" => float,
-            _ if !matches!(decl, Type::Named(_)) => true,
+        match (got, decl) {
+            ("{int}", _) => float || int,
+            ("{float}", _) => float,
+            ("Never", _) => true,
+            // A refinement erases at the top (R1264): a value enters it at its base, and its
+            // predicate is checked by R340.
+            (g, Type::Refined { ty, .. }) => g == d || self.fits(ty, g),
+            (g, Type::Tuple(ws)) => self.tuple_fits(ws, g),
             // A string literal is a `Str`, or a `CStr` where one is declared: Yan Core has one
             // string literal and the surfaces' `c"..."` lowers to it (12.1, #2823).
-            "{str}" => d == "Str" || d == "CStr",
-            "Never" => true,
-            g => g == d || storage_fits(decl, g),
+            ("{str}", Type::Named(_)) => d == "Str" || d == "CStr",
+            (g, Type::Named(_)) => g == d || storage_fits(decl, g),
+            _ => true,
+        }
+    }
+
+    /// Whether a value whose type `compatible` reads as `got` can be a tuple of the types `ws`:
+    /// a tuple is structural (3.5), so one of as many elements, each fitting its own. A type
+    /// that does not read back is unknown and fits (R901).
+    fn tuple_fits(&self, ws: &[Type], got: &str) -> bool {
+        match yan_core::parse_type(got) {
+            _ if got == "{str}" => false,
+            Ok(Type::Tuple(gs)) => {
+                gs.len() == ws.len()
+                    && ws.iter().zip(&gs).all(|(w, g)| {
+                        let g = type_text(g);
+                        type_text(w) == g || self.fits(w, &g)
+                    })
+            }
+            Ok(_) => false,
+            Err(_) => true,
         }
     }
 
