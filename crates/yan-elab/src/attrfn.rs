@@ -434,9 +434,9 @@ fn qualify(a: &mut Added, module: &str) {
     }
 }
 
-/// Record what `a`, added by an application in `module` of a unit, adds that the module's items
-/// write bare (RFC 0187 D3): its own root names it so, and the unit is linked again with it as
-/// one of the module's names.
+/// Record what `a`, added by an application in `module`, a module items are copied from or one
+/// of a unit's, adds that the module's items write bare (RFC 0187 D2): its own root names it so,
+/// and the link is made again with it as one of the module's names.
 fn added_bare(a: &Added, module: &str, links: &crate::package::Linked) {
     let prefix = format!("{module}.");
     for it in &a.items {

@@ -1,6 +1,7 @@
 //! `yan check` on a package's unit (RFC 0187 D3): named files are checked with the closure they
 //! reach, a copy of an `ffi/` item is reported as each module's own closure reports it, and a
-//! fix is judged by what its file reports (#3460).
+//! fix is judged by what its file reports, and a name an attribute application adds is one of
+//! its module's names in a copy too (#3460).
 
 mod common;
 
@@ -10,6 +11,13 @@ const MANIFEST: &str = "package: Package = Package(name=\"@t/unit\", version=\"1
 
 /// The line output of `yan check` with `args` in a package of `files`.
 fn check(files: &[(&str, &str)], args: &[&str], tag: &str) -> String {
+    let mut all = vec!["check", "--format", "line"];
+    all.extend(args);
+    yan(files, &all, tag)
+}
+
+/// The output of `yan` with `args` in a package of `files`.
+fn yan(files: &[(&str, &str)], args: &[&str], tag: &str) -> String {
     let dir = std::env::temp_dir().join(format!("yan-check-unit-{}-{tag}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     for (rel, text) in [("package.yag", MANIFEST)].iter().chain(files) {
@@ -18,7 +26,6 @@ fn check(files: &[(&str, &str)], args: &[&str], tag: &str) -> String {
         std::fs::write(file, text).unwrap();
     }
     let out = Command::new(common::yan())
-        .args(["check", "--format", "line"])
         .args(args)
         .current_dir(&dir)
         .output()
@@ -73,4 +80,20 @@ fn a_fix_is_kept_beside_a_sibling_copy_warning() {
         .find(|l| l.starts_with("W812 src/main.yn:2:7"))
         .expect(&out);
     assert!(line.contains("maybe: r -> _"), "{out}");
+}
+
+#[test]
+fn a_name_an_attribute_adds_is_its_module_s_in_a_copy() {
+    let module = "@attribute\nlisted(d: DeclInfo) -> List[Decl] =\n  match d.subject\n    Type(ty:) -> [meta.const_item(\"facts\", \"hello\")]\n    _ -> []\n\n@listed\ntype Pair = { a: int }\n\npkg say() -> str = facts\n";
+    let files = [
+        ("src/gen.yn", module),
+        (
+            "src/main.yn",
+            "pub main() uses io =\n  io.print(gen.say())\n",
+        ),
+    ];
+    let out = check(&files, &[], "names");
+    assert!(!out.contains("E200"), "{out}");
+    let run = yan(&files, &["run", "src/main.yn"], "names-run");
+    assert_eq!(run.trim(), "hello", "{run}");
 }

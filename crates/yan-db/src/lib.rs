@@ -837,29 +837,48 @@ fn elaborate(
     };
     let name = path.display().to_string();
     package_env(db, file, |env, modules| {
-        let elaborated: Result<Result<_, Vec<Diagnostic>>, String> =
-            yan_elab::with_served_root(settings.served_root(db).as_deref(), || {
+        let elaborated: Result<Result<_, Vec<Diagnostic>>, String> = yan_elab::with_served_root(
+            settings.served_root(db).as_deref(),
+            || {
                 yan_elab::with_analysis(settings.analysis(db), || {
-                    let linking = env.map(|env| yan_elab::link_pkg(m, env));
-                    // A module that needs an item, impl or alias of one the front end stopped on,
-                    // directly or through an item it copies, stops with that module's errors, not
-                    // with follow-on errors at its uses (#2785).
-                    if let Some(l) = &linking {
-                        let stopped = unread_errors(db, &l.unread, modules)?;
-                        if !stopped.is_empty() {
-                            return Ok(Err(stopped));
+                    let run = |added: &yan_elab::UnitNames| -> Result<Result<_, Vec<Diagnostic>>, String> {
+                        let linking = env.map(|env| yan_elab::link_pkg_with(m, env, added));
+                        // A module that needs an item, impl or alias of one the front end stopped
+                        // on, directly or through an item it copies, stops with that module's
+                        // errors, not with follow-on errors at its uses (#2785).
+                        if let Some(l) = &linking {
+                            let stopped = unread_errors(db, &l.unread, modules)?;
+                            if !stopped.is_empty() {
+                                return Ok(Err(stopped));
+                            }
                         }
-                    }
-                    Ok(Ok(yan_elab::elaborate_linking(
-                        &name,
-                        file.text(db),
-                        m,
-                        linking,
-                        opts,
-                        package_manifest(packages, path),
-                    )))
+                        let found = linking.as_ref().map(yan_elab::Linking::added);
+                        let elaborated = yan_elab::elaborate_linking(
+                            &name,
+                            file.text(db),
+                            m,
+                            linking,
+                            opts,
+                            package_manifest(packages, path),
+                        );
+                        Ok(Ok((
+                            elaborated,
+                            found.map(|f| f.take()).unwrap_or_default(),
+                        )))
+                    };
+                    // A name an attribute application of a copied module adds, which its items
+                    // write bare, is one of that module's names, as in its own closure (D2).
+                    let first = run(&Default::default())?;
+                    let added = first.as_ref().map(|(_, a)| a.clone()).unwrap_or_default();
+                    let last = if added.is_empty() {
+                        first
+                    } else {
+                        run(&added)?
+                    };
+                    Ok(last.map(|(elaborated, _)| elaborated))
                 })
-            });
+            },
+        );
         let elaborated = match elaborated? {
             Ok(e) => e,
             Err(stopped) => return Ok(Loaded::Stopped(stopped)),
