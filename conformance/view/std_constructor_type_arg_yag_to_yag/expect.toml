@@ -1,0 +1,4 @@
+spec = "16.5"
+rows = ["R1567"]
+as = "yag"
+note = "a `Once`, `Lazy`, `Mutex` or `Atomic` constructor prints with its type argument, `Once[list[int]]()` (#2808)"

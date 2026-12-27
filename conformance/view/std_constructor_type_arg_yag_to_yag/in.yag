@@ -1,0 +1,12 @@
+def make() -> list[int]:
+    return [1, 2]
+
+pub def main() uses io:
+    o = Once[list[int]]()
+    io.print(len(o.get_or_init(lambda: make())))
+    l = Lazy[int](lambda: 7)
+    io.print(l.force())
+    m = Mutex[str]("a")
+    io.print(m.into_inner())
+    a = Atomic[int](5)
+    io.print(a.into_inner())
