@@ -1,0 +1,10 @@
+class CStr:
+    n: int
+
+def main() uses io:
+    s = c"abc"
+    _ = s
+    own = CStr(n=2)
+    k = own.n
+    t = f"{k}"
+    io.print(t)

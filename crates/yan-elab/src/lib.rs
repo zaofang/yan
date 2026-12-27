@@ -808,10 +808,12 @@ impl Globals {
                 ffi::c_scalar(&path[0]).expect("checked")
             }
             j::Type::Named { path, args }
-                if cx.ffi && path.len() == 1 && ffi::FOREIGN.contains(&path[0].as_str()) =>
+                if cx.ffi
+                    && let Some(k) = ffi::foreign(path, &|n| {
+                        self.records.contains_key(n) || self.sums.contains_key(n)
+                    }) =>
             {
-                let n = path[0].as_str();
-                let k = ffi::FOREIGN.iter().position(|f| *f == n).expect("checked");
+                let n = ffi::FOREIGN[k];
                 let mut a = Vec::new();
                 for (k, arg) in args.iter().enumerate() {
                     match arg {

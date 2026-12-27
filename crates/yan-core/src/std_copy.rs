@@ -10,9 +10,12 @@
 //! `TimeZone` (R1498, #4189), and the native backends lay that path out as the built-in.
 
 /// The built-in std types a module may declare a type of the name of, by Yan Core name, each
-/// with the std module that declares it: those the native backends lay out as records with no
-/// declaration of the program, which a std item's signature or field may name (17.2, R1498).
-pub const BUILT_IN: [(&str, &str); 10] = [
+/// with the std module that declares it: those the native backends lay out with no declaration
+/// of the program, which a std item's signature or field, a literal or elaboration may name
+/// (17.2, R1498). The time types, `Command` and `Secret` are laid out as records; `Str`, `CStr`
+/// and `Unit` are Yan Core's own type words (3.5), the types of the string and unit literals,
+/// named through the std module that documents them (RFC 0234 D1).
+pub const BUILT_IN: [(&str, &str); 13] = [
     ("Duration", "time"),
     ("Instant", "time"),
     ("MonoInstant", "time"),
@@ -23,6 +26,9 @@ pub const BUILT_IN: [(&str, &str); 10] = [
     ("TimeZone", "time"),
     ("Command", "proc"),
     ("Secret", "env"),
+    ("Str", "text"),
+    ("CStr", "ffi"),
+    ("Unit", "prelude"),
 ];
 
 /// The std module of built-in std type `name` ([`BUILT_IN`]), by its Yan Core name.
@@ -37,6 +43,17 @@ pub fn built_in(path: &str) -> Option<&'static str> {
     (BUILT_IN.iter())
         .find(|(n, m)| *n == name && *m == module)
         .map(|(n, _)| *n)
+}
+
+/// The Yan Core spelling of built-in std type `name` ([`BUILT_IN`]) in a module where `own` says
+/// which bare type names the module declares a record, sum or newtype of: its full path,
+/// `std.text.Str`, where the module declares a type of its name, which then hides the bare name
+/// (R1274), and `name` everywhere else (R1498, RFC 0234 D1). Any other name is itself.
+pub fn spelled(name: &str, own: &dyn Fn(&str) -> bool) -> String {
+    match built_in_module(name).filter(|_| own(name)) {
+        Some(module) => path(module, name),
+        None => name.to_owned(),
+    }
 }
 
 /// The path of the copy of std type `name` of std module `module`.
@@ -62,11 +79,8 @@ pub fn in_module(t: &mut crate::ast::Type, own: &dyn Fn(&str) -> bool) {
     use crate::ast::{TArg, Type};
     match t {
         Type::Named(n) => {
-            if let [p] = n.path.as_mut_slice()
-                && let Some(m) = built_in_module(p)
-                && own(p)
-            {
-                *p = path(m, p);
+            if let [p] = n.path.as_mut_slice() {
+                *p = spelled(p, own);
             }
             for a in &mut n.args {
                 if let TArg::Type(t) = a {
@@ -200,6 +214,31 @@ mod tests {
         assert_eq!(
             super::written(std::slice::from_ref(&p)),
             ["time", "TimeZone"]
+        );
+    }
+
+    #[test]
+    fn the_type_words_are_spelled_by_their_full_paths_beside_a_module_s_own_type() {
+        let own = |n: &str| matches!(n, "Str" | "CStr" | "Unit" | "Point");
+        let none = |_: &str| false;
+        for (word, path) in [
+            ("Str", "std.text.Str"),
+            ("CStr", "std.ffi.CStr"),
+            ("Unit", "std.prelude.Unit"),
+            ("TimeZone", "TimeZone"),
+        ] {
+            assert_eq!(super::spelled(word, &own), path);
+            assert_eq!(super::spelled(word, &none), word);
+            assert_eq!(super::built_in(path), (path != word).then_some(word));
+        }
+        assert_eq!(super::spelled("Point", &own), "Point");
+        let segs = |s: &str| s.split('.').map(str::to_owned).collect::<Vec<_>>();
+        assert_eq!(super::read(segs("std.prelude.Unit")), ["std.prelude.Unit"]);
+        let mut t = crate::parse_type("Map[Str, List[Unit]]").unwrap();
+        super::in_module(&mut t, &own);
+        assert_eq!(
+            crate::type_text(&t).to_string(),
+            "Map[std.text.Str, List[std.prelude.Unit]]"
         );
     }
 }

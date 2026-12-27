@@ -4400,6 +4400,26 @@ topic = "Yan Core checks a `match` for coverage (R1545, R1546) whatever its scru
 sections = "14.1, 8.6"
 
 [[entry]]
+rows = "R1565"
+topic = "in a module that declares a record, sum or newtype named `Str`, `CStr` or `Unit`, the bare name is the module's own type (R1274) and Yan Core spells the built-in by its full path `std.<module>.<name>` as R1498 spells a built-in std type: `std.text.Str`, `std.ffi.CStr`, `std.prelude.Unit`; that path names the built-in in every module, and is the type of a std signature's built-in, of the string literal and of the unit literal there, so a value of the built-in never fits the module's own type nor the reverse (E201, naming the literal), and discarding a `std.prelude.Unit` result discards no value (RFC 0234 D1, amends R1498, #4447)"
+sections = "17.2, 3.5"
+
+[[entry]]
+rows = "R1566"
+topic = "elaboration writes the built-in `Str`, `CStr` (the type of `c\"...\"`) and `Unit` (the surfaces' `None` result) by their full paths in a module that declares a type of the name and by their bare names elsewhere, so `yan view --as yir` of a Yan Agent `class Unit` program prints `-> std.prelude.Unit` beside `-> Unit`; in a Yan Agent ffi module a `class CStr` hides the ffi `CStr`, which the module names `ffi.CStr` (RFC 0234 D2, #4447)"
+sections = "17.2"
+
+[[entry]]
+rows = "R1567"
+topic = "raise reads a bare `Str`, `CStr` or `Unit` as the module's own type where the module declares one and as the built-in elsewhere, and writes the built-in `Unit` as `None`, `std.text.Str` as `str`, a string literal bound at the built-in `CStr` as `c\"...\"` whether or not the module declares a `CStr`, and `std.ffi.CStr` as `ffi.CStr`, so the view of a `class Unit` program keeps `def f() -> Unit:` and `s = c\"abc\"` keeps its prefix (RFC 0234 D3, #4450)"
+sections = "16.5"
+
+[[entry]]
+rows = "R1568"
+topic = "every engine (the interpreter, Cranelift, the machine backend and `--ub`) lays out `std.text.Str`, `std.ffi.CStr` and `std.prelude.Unit` as the built-in of the name and a module's own `Str`, `CStr` or `Unit` as the record or sum it declares, so a module's own `record Unit` is a record, not the unit (RFC 0234 D4, #4447)"
+sections = "17.2"
+
+[[entry]]
 rows = "R1569"
 topic = "the `SumQualified` spelling mark: elaboration puts it on a variant of a sum the module declares written `Sum.V`, where Yan Core names the variant bare: on the `let` or assignment whose right side is the constructor or the nullary variant's name, on the argument or constructor field that takes that name, or on the `match` pattern; raise prints `Sum.V` while the node is a variant exactly one sum of the module declares, or one already qualified by a sum that declares it, else refuses the mark (RFC 0235 D1, #2808)"
 sections = "16.5"

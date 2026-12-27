@@ -1,8 +1,7 @@
 -- spec: 4.5, 4.3
 -- rows: R2
 -- note: a copy made at the top of a loop body reads the view the previous iteration left in a variable; assigning the source before the copy's read dropped the old value under it, and native code read freed memory (#3143)
--- expect: E402 at 32:9
--- expect: E402 at 32:9
+-- expect: E402 at 31:9
 
 module conf.e402_view_copied_at_loop_top
 

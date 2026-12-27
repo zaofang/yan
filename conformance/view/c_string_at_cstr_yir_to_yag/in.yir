@@ -1,0 +1,13 @@
+module in
+
+record CStr { n: i64 }
+
+fn main(cap io: Io) -> Unit {
+    let s: std.ffi.CStr = "abc"
+    let _: std.ffi.CStr = s
+    let own: CStr = CStr { n: 2 }
+    let k: i64 = own.n
+    let t: Str = std.fmt.show[i64](let k)
+    std.io.print(cap io, let t)
+    ret ()
+}

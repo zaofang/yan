@@ -318,10 +318,16 @@ impl Cx<'_, '_> {
         let [name] = n.path.as_slice() else {
             return false;
         };
-        !n.args.is_empty()
-            || self.g.decls.contains_key(name)
-            || yan_core::facts::scalar(name).is_some()
-            || matches!(name.as_str(), "Str" | "bool" | "char" | "Unit" | "BigInt")
+        let built_in = |n: &str| {
+            yan_core::facts::scalar(n).is_some()
+                || matches!(n, "Str" | "bool" | "char" | "Unit" | "BigInt")
+        };
+        // A built-in std type spelled by its full path beside a module's own type of its name,
+        // `std.text.Str`, is the built-in (R1498, RFC 0234 D1).
+        if let Some(b) = yan_core::std_copy::built_in(name) {
+            return built_in(b);
+        }
+        !n.args.is_empty() || self.g.decls.contains_key(name) || built_in(name)
     }
 
     fn impls_of<'i>(&'i self, tr: &'i str) -> impl Iterator<Item = &'i yan_core::ast::Impl> + 'i {

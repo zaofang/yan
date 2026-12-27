@@ -74,9 +74,3 @@ issue = "#2350"
 expires = "2027-01-08"
 reason = "native code prints the interpreter's `panic(assert)` line (#3087 item 1) but no frames; backtraces from frame pointers and DWARF are #2350 items 2 and 4."
 
-[[fail]]
-case = "conformance/yir/fail/e402_view_copied_at_loop_top.yir"
-executor = "interp"
-issue = "#3626"
-expires = "2027-01-04"
-reason = "The second expected E402 at 32:9 is the old view pass's finding for `a`, which is not read again before it is overwritten; the loan analysis (RFC 0191 D4 item 5) reports only `d`. The case change is the lead's."

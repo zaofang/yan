@@ -75,7 +75,12 @@ impl Cx<'_, '_> {
                 (Some("List" | "View" | "MutView"), [TArg::Type(e)]) if n.path.len() == 1 => {
                     Space::List(e.clone())
                 }
-                (Some(s), []) if n.path.len() == 1 && open(s) => Space::Open,
+                // `std.text.Str` beside a module's own `Str` is the built-in (RFC 0234 D1).
+                (Some(s), [])
+                    if n.path.len() == 1 && open(yan_core::std_copy::built_in(s).unwrap_or(s)) =>
+                {
+                    Space::Open
+                }
                 _ => Space::Unknown,
             },
             Type::Union(ts) => {

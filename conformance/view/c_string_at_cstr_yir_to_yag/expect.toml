@@ -1,0 +1,4 @@
+spec = "16.5"
+rows = ["R1567"]
+as = "yag"
+note = "a string literal bound at the built-in `CStr` raises as `c\"...\"`, and a module's own `CStr` stays its record; the view wrote `s = \"abc\"`, a `str`, with or without a module's own `CStr` (RFC 0234 D3, #4450)"

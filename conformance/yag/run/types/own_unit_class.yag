@@ -1,0 +1,17 @@
+# spec: 17.2
+# rows: R1568, R1566
+# note: a module's own `class Unit` is a record on every engine beside the built-in `None` result, which Yan Core spells `std.prelude.Unit` there; Cranelift laid the own `Unit` out as the unit and stopped with E017 (RFC 0234 D2, D4, #4447)
+# stdout:
+# 1
+# Unit(n=3) True
+
+class Unit:
+    n: int
+
+def f() -> Unit:
+    return Unit(n=1)
+
+def main() uses io:
+    io.print(f"{f().n}")
+    u = Unit(n=3)
+    io.print(f"{u} {u == Unit(n=3)}")

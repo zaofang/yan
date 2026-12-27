@@ -551,6 +551,10 @@ impl Types<'_> {
             {
                 let name = n.path[0].as_str();
                 let bare = yan_core::std_copy::built_in(name).expect("checked");
+                // A type word, `std.text.Str`, is laid out as the bare built-in (RFC 0234 D4).
+                if let (Some(s), []) = (word(bare), n.args.as_slice()) {
+                    return Ok(s);
+                }
                 match self.built_in_layout(bare, &n.args, stack) {
                     Some(Ok(Shape::Rec(_, fs))) => Ok(Shape::Rec(name.to_owned(), fs)),
                     Some(Ok(_)) => unreachable!("a built-in std type laid out as a record"),
@@ -582,10 +586,7 @@ impl Types<'_> {
                     ("Array", _) if let Some(list) = yan_core::array::storage(t) => {
                         return self.shape_in(&list, stack);
                     }
-                    ("Str", []) => return Ok(Shape::Str),
-                    // A `CStr` local holds the text of its `c"..."` literal; an extern call
-                    // passes a NUL-terminated copy of it (12.1, 12.3, #2823).
-                    ("CStr", []) => return Ok(Shape::Str),
+                    (w, []) if let Some(s) = word(w) => return Ok(s),
                     ("Bytes", []) => return Ok(Shape::Bytes),
                     ("ByteArray", []) => return Ok(Shape::ByteArray),
                     ("bigint", []) => return Ok(Shape::BigInt),
@@ -712,7 +713,8 @@ impl Types<'_> {
                         return unsupported(format!("type `{name}[..]`"));
                     }
                 }
-                if let Some(t) = scalar_ty(name) {
+                // A module's own `record Unit` is a record, not the unit (R1274, #4447).
+                if let Some(t) = scalar_ty(name).filter(|_| word(name).is_none()) {
                     return Ok(Shape::Scalar(t));
                 }
                 if let Some(k) = knot(stack, name) {
@@ -840,6 +842,20 @@ impl Types<'_> {
                 | "Ptr"
         ) && !self.declares(head)
     }
+}
+
+/// The layout of Yan Core's type word `name` among the built-in std types
+/// ([`yan_core::std_copy::BUILT_IN`]), by its bare name or under its full path beside a module's
+/// own type of its name (RFC 0234 D4). `None` for any other name.
+fn word(name: &str) -> Option<Shape> {
+    Some(match name {
+        "Str" => Shape::Str,
+        // A `CStr` local holds the text of its `c"..."` literal; an extern call passes a
+        // NUL-terminated copy of it (12.1, 12.3, #2823).
+        "CStr" => Shape::Str,
+        "Unit" => Shape::Scalar(Ty::Unit),
+        _ => return None,
+    })
 }
 
 /// The std types laid out as records that [`Types::shape_node`] builds itself, with no record

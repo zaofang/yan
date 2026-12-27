@@ -116,7 +116,7 @@ impl<'a> Fold<'a> {
                         return Ok(1);
                     }
                 }
-                let value = self.rhs(rhs)?;
+                let value = super::built_in::c_str(self.rhs(rhs)?, t);
                 let ty = match self.marks.annotated(s) {
                     Some(true) => match ty(t) {
                         Ok(t) => Some(t),
@@ -481,7 +481,8 @@ impl<'a> Fold<'a> {
 
 /// Whether a value of type `t` left unused is a discard: anything but `Unit` and `Never`.
 fn discards_value(t: &y::Type) -> bool {
-    !matches!(t, y::Type::Named(n) if n.args.is_empty() && matches!(n.path.as_slice(), [p] if p == "Unit" || p == "Never"))
+    !(super::built_in::unit(t)
+        || matches!(t, y::Type::Named(n) if n.args.is_empty() && n.path == ["Never"]))
 }
 
 /// yan-elab's binder for an owned value discarded with `_ = e` (`_wN`), which drop elaboration

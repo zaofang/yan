@@ -5081,3 +5081,37 @@ pub def main() uses io:
         assert!(unused.is_empty(), "{unused:?}");
     }
 }
+
+/// Beside a module's own `class Unit` or `class CStr`, Yan Core spells the built-in by its full
+/// path, `std.prelude.Unit` and `std.ffi.CStr`, the checker takes the program, and the view back
+/// writes the module's own `Unit` return type, the built-in as `None`, and a C string literal
+/// with its prefix (RFC 0234 D2, D3, #4447, #4450).
+#[test]
+fn the_built_in_unit_beside_a_module_s_own_unit_is_its_full_path_and_raises_back() {
+    let src = "class Unit:\n    n: int\n\ndef f() -> Unit:\n    return Unit(n=1)\n\n\
+               def main() -> None uses io:\n    x = f()\n    print(x.n)\n";
+    let (m, _) = lower(src);
+    let text = yan_core::print(&m);
+    assert!(text.contains("fn f() -> Unit {"), "{text}");
+    assert!(
+        text.contains("fn main(cap io: Io) -> std.prelude.Unit {"),
+        "{text}"
+    );
+    assert_eq!(run(src), "1\n");
+    assert_eq!(
+        raised(src),
+        "class Unit:\n    n: int\n\ndef f() -> Unit:\n    return Unit(n=1)\n\n\
+         def main() uses io:\n    x = f()\n    io.print(f\"{x.n}\")\n"
+    );
+}
+
+#[test]
+fn a_c_string_literal_raises_back_with_its_prefix_beside_a_module_s_own_cstr_or_not() {
+    let plain = "def main() uses io:\n    s = c\"abc\"\n    _ = s\n    io.print(\"ok\")\n";
+    assert_eq!(raised(plain), plain);
+    let own = format!("class CStr:\n    n: int\n\n{plain}");
+    let text = yan_core::print(&lower(&own).0);
+    assert!(text.contains("let s: std.ffi.CStr = \"abc\""), "{text}");
+    assert_eq!(run(&own), "ok\n");
+    assert_eq!(raised(&own), own);
+}
