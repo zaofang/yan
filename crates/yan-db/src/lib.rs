@@ -985,7 +985,7 @@ fn module_options(db: &dyn Db, path: &Path) -> yan_elab::ModuleOptions {
 /// package's manifest and ceilings (RFC 0084 D12 step 3): a linked module with errors stops the
 /// build (#2785).
 pub fn named_modules(db: &dyn Db, file: SourceFile) -> Vec<SourceFile> {
-    linked_modules(db, file).into_iter().skip(1).collect()
+    linked_modules(db, file).iter().skip(1).copied().collect()
 }
 
 /// The modules `file` can name, by dotted path, with the file of each: the paths in a trace through
@@ -1010,25 +1010,12 @@ pub fn file_of_item<'a>(files: &'a [(String, PathBuf)], item: &str) -> Option<&'
 
 /// `file` and every module of any package its link copies from or names, directly or through
 /// each other: a module holding an impl of a linked type counts though nothing names it.
+#[salsa::tracked(returns(ref))]
 pub(crate) fn linked_modules(db: &dyn Db, file: SourceFile) -> Vec<SourceFile> {
-    let index = FileIndex::get(db).by_path(db);
     let mut seen: Vec<SourceFile> = vec![file];
     let mut work = vec![file];
     while let Some(f) = work.pop() {
-        let Ok(Front::Hir(h, _)) = front(db, f) else {
-            continue;
-        };
-        let files: Vec<SourceFile> = package_env(db, f, |env, modules| {
-            let Some(env) = env else {
-                return Vec::new();
-            };
-            yan_elab::linked(h, env)
-                .iter()
-                .filter_map(|used| modules.iter().find(|(n, _)| n == used))
-                .filter_map(|(_, p)| index.get(p).copied())
-                .collect()
-        });
-        for sf in files {
+        for &sf in link_reads(db, f) {
             if !seen.contains(&sf) {
                 seen.push(sf);
                 work.push(sf);
@@ -1036,6 +1023,26 @@ pub(crate) fn linked_modules(db: &dyn Db, file: SourceFile) -> Vec<SourceFile> {
         }
     }
     seen
+}
+
+/// The modules a link of `file` alone reads ([`yan_elab::linked`]), as files: one link per module
+/// however many closures reach it (#2422).
+#[salsa::tracked(returns(ref))]
+fn link_reads(db: &dyn Db, file: SourceFile) -> Vec<SourceFile> {
+    let Ok(Front::Hir(h, _)) = front(db, file) else {
+        return Vec::new();
+    };
+    let index = FileIndex::get(db).by_path(db);
+    package_env(db, file, |env, modules| {
+        let Some(env) = env else {
+            return Vec::new();
+        };
+        yan_elab::linked(h, env)
+            .iter()
+            .filter_map(|used| modules.iter().find(|(n, _)| n == used))
+            .filter_map(|(_, p)| index.get(p).copied())
+            .collect()
+    })
 }
 
 /// The modules of the package's `src/` root as (dotted path, file).
