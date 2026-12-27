@@ -1,6 +1,8 @@
 //! Yan IR: data types, the `.yir` text parser and the canonical printer.
 
+pub mod arbitrary;
 pub mod arena;
+pub mod array;
 pub mod ast;
 pub mod attrs;
 pub mod auto_traits;
@@ -13,10 +15,15 @@ pub mod discovery;
 pub mod facts;
 pub mod failing;
 pub mod hash;
+pub mod lent;
 pub mod mangle;
+pub mod nondet;
 pub mod object_safety;
 pub mod path;
 pub mod prelude;
+pub mod std_call;
+pub mod std_copy;
+pub mod std_origin;
 pub mod subst;
 pub mod target;
 pub mod trait_call;
@@ -26,8 +33,10 @@ pub mod lexer;
 mod parser;
 mod printer;
 
-pub use parser::{parse, parse_const};
-pub use printer::{const_val as const_text, expr as expr_text, print, ty as type_text};
+pub use parser::{parse, parse_const, parse_type};
+pub use printer::{
+    const_val as const_text, expr as expr_text, pat as pat_text, print, ty as type_text,
+};
 
 #[cfg(test)]
 mod selftest {
@@ -182,6 +191,17 @@ fn refined(let x: {v: i64 | ge_i64(let v, let 0)}) -> Never {
     fn every_production_round_trips() {
         let printed = roundtrip(SAMPLE);
         assert!(printed.starts_with("-- header line kept\nmodule app.pricing\n"));
+    }
+
+    #[test]
+    fn function_kinds_round_trip() {
+        // R436, R815: `par`, `once` and `par once` before `Fn`.
+        let src = "module m\nfn f(let a: par Fn(let i64) -> i64, let b: once Fn(let i64) -> i64, \
+                   let c: par once Fn() -> Unit) -> Unit {\n    ret ()\n}\n";
+        let printed = roundtrip(src);
+        for k in ["par Fn(", "once Fn(", "par once Fn("] {
+            assert!(printed.contains(k), "{k} in {printed}");
+        }
     }
 
     #[test]

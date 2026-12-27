@@ -1,0 +1,24 @@
+# spec: 4.2, 10.1
+# rows: R1534, R1535
+# note: a list of `@linear` values is copied by `.copy()` of the list or of a view of it, by std's `extend`, whose body copies each element, and by a generic function that copies its argument, so each is E428 (RFC 0218 D2, D3, #4299)
+# expect: E428 at 20:10
+# expect: E428 at 21:5
+# expect: E428 at 22:10
+# expect: E428 at 23:10
+
+@linear
+class Handle:
+    fd: int
+
+def dup[T](x: T) -> T:
+    return x.copy()
+
+def keep(take xs: list[Handle]) -> int:
+    return len(xs)
+
+def f(xs: list[Handle], var ys: list[Handle], v: View[Handle]) -> int:
+    zs = xs.copy()
+    ys.extend(xs)
+    ws = dup(xs)
+    vs = v.copy()
+    return keep(zs) + keep(ws) + keep(vs)

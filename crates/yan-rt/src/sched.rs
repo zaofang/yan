@@ -6,6 +6,8 @@
 
 use std::cell::RefCell;
 
+use crate::held::{Chain, Held, Hold};
+
 /// A park: (is a receive, channel).
 pub(crate) type Park = (bool, usize);
 
@@ -23,6 +25,8 @@ struct Task {
     prio: i64,
     /// The deadline scopes the task has open while it is not running.
     deadlines: crate::deadline::Stack,
+    /// What the plain `par` blocks the task has open hold while it is not running (R1515).
+    hold: Hold,
 }
 
 struct Block {
@@ -85,6 +89,10 @@ fn unwait(st: &mut State, c: usize) -> bool {
     }
 }
 
+/// Block `h`. An internal invariant, so a dead handle is a Rust panic and never a Yan failure:
+/// lowered code passes only the handle of a block it entered and has not left, and every
+/// failure inside a block leaves it through `yan_rt_par_end`, or ends the run (a panic, or the
+/// checked interpreter's `Stop`) before any later call (#4232).
 fn block(st: &mut State, h: u64) -> &mut Block {
     st.blocks[h as usize].as_mut().expect("a live par block")
 }
@@ -113,13 +121,16 @@ pub(crate) fn progressed() {
     with(|st| st.progress += 1);
 }
 
-/// The running task is cancelled: its block or one around it is.
-pub(crate) fn cancelled() -> bool {
-    if crate::scope::cancelled_or_abort() {
-        return true;
+/// At a cancellation point: [`crate::chan::CANCELLED`] when the running task is cancelled (its
+/// block or one around it is, or the grace of a drain around it has passed), or
+/// [`crate::chan::SHUTDOWN`] when it outlived a drain's cancel grace too
+/// ([`crate::scope::cancel_point`]).
+pub(crate) fn cancellation() -> Option<u64> {
+    if let Some(s) = crate::scope::cancel_point() {
+        return Some(s);
     }
     let held = crate::deadline::floor();
-    with(|st| {
+    let cancelled = with(|st| {
         let mut chain = Vec::new();
         let mut at = st.cur;
         while let Some(h) = at {
@@ -129,7 +140,8 @@ pub(crate) fn cancelled() -> bool {
         }
         // The blocks a shield held when it opened are the outermost `held` of the chain.
         chain.iter().rev().skip(held).any(|c| *c)
-    })
+    });
+    cancelled.then_some(crate::chan::CANCELLED)
 }
 
 /// The `std.scope` id of the block whose task is running; the root's outside every block.
@@ -248,7 +260,8 @@ pub extern "C" fn yan_rt_par_begin(n: u64, can_yield: u64) -> u64 {
     })
 }
 
-/// The running task of block `h` ended its branch.
+/// The running task of block `h` ended its branch. Only that task calls it, after
+/// [`yan_rt_par_next`] chose it, so the block has a running task (an internal invariant).
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_par_task_end(h: u64) {
     with(|st| {
@@ -266,7 +279,8 @@ pub extern "C" fn yan_rt_par_exit_kind(kind: u64) {
 
 /// The running task of block `h` leaves the function: it ends and cancels the others. 1 if
 /// its result is the one the block returns: the first exit, or a failure that is not
-/// `Cancelled` with a lower index than the failure kept (R394); 0 otherwise.
+/// `Cancelled` with a lower index than the failure kept (R394); 0 otherwise. As for
+/// [`yan_rt_par_task_end`], the block has a running task.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_par_cancel(h: u64) -> u64 {
     with(|st| {
@@ -291,6 +305,92 @@ pub extern "C" fn yan_rt_par_cancel(h: u64) -> u64 {
 /// to its enclosing task, or two past it to run an idle actor's message first.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_par_next(h: u64) -> u64 {
+    let (i, held) = crate::held::with_chain(|c| next_with(h, c));
+    crate::held::write_out(held);
+    i
+}
+
+/// [`yan_rt_par_next`] for an engine whose hold contexts are `chain`: the task that ran keeps its
+/// context, or ends it when it is done, and the task chosen runs with its own, so each task's
+/// writes go out at once or are held by its own open blocks (9.2, R1515). What a task that is
+/// done still held, to write.
+pub fn next_with(h: u64, chain: &mut Chain) -> (u64, Held) {
+    let mut held = Held::new();
+    with(|st| {
+        let b = block(st, h);
+        if let Some(i) = b.running {
+            let context = chain.leave();
+            if b.tasks[i].done {
+                held = chain.finish(context, false);
+            } else {
+                b.tasks[i].hold = context;
+            }
+        }
+    });
+    let i = next(h);
+    with(|st| {
+        let b = block(st, h);
+        if b.running == Some(i as usize) {
+            chain.enter(std::mem::take(&mut b.tasks[i as usize].hold));
+        }
+    });
+    (i, held)
+}
+
+/// Block `h` stops because the run, or the frame that began it, stopped: the contexts of its
+/// tasks end in task order, the running task's taken from `chain`, as the interpreter ends them
+/// (R1515). What is now to be written, and nothing after an overflow.
+pub fn stop_block(h: u64, chain: &mut Chain, overflowed: bool) -> Held {
+    let contexts: Vec<Hold> = with(|st| {
+        let Some(b) = st.blocks.get_mut(h as usize).and_then(Option::as_mut) else {
+            return Vec::new();
+        };
+        let running = b.running.take();
+        (b.tasks.iter_mut().enumerate())
+            .map(|(i, t)| match running == Some(i) {
+                true => chain.leave(),
+                false => std::mem::take(&mut t.hold),
+            })
+            .collect()
+    });
+    let mut out = Held::new();
+    for context in contexts {
+        for (to, b) in chain.finish(context, overflowed) {
+            crate::held::push(&mut out, to, &b);
+        }
+    }
+    out
+}
+
+/// A panic ends the run of native code: every open block stops, innermost first
+/// ([`stop_block`]). Nothing when the panic came from inside the scheduler.
+pub(crate) fn stop_all(chain: &mut Chain) -> Held {
+    let open = STATE
+        .try_with(|s| {
+            s.try_borrow().map_or_else(
+                |_| Vec::new(),
+                |st| {
+                    let mut open = Vec::new();
+                    let mut at = st.cur;
+                    while let Some(h) = at {
+                        open.push(h as u64);
+                        at = st.blocks[h].as_ref().and_then(|b| b.parent);
+                    }
+                    open
+                },
+            )
+        })
+        .unwrap_or_default();
+    let mut out = Held::new();
+    for h in open {
+        for (to, b) in stop_block(h, chain, false) {
+            crate::held::push(&mut out, to, &b);
+        }
+    }
+    out
+}
+
+fn next(h: u64) -> u64 {
     with(|st| {
         let parked = st.park.take();
         let timer = st.park_timer.take();

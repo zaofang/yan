@@ -1,0 +1,6 @@
+spec = "18.2"
+rows = ["R1475"]
+note = "a label whose span is in another file than its record carries that file as `file` (RFC 0198 D5, #2785)"
+commands = [["check", "--format", "json", "src/traits.yn"]]
+exit = 1
+milestone = "M1"

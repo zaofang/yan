@@ -300,12 +300,16 @@ impl Display for Term {
                 f.write_str("panic ")?;
                 quoted(f, kind)
             }
-            Term::PanicFields { kind, fields } => {
+            Term::PanicFields { kind, fields, msg } => {
                 f.write_str("panic ")?;
                 quoted(f, kind)?;
                 f.write_str(" (")?;
                 list(f, fields, |f, (name, v)| write!(f, "{name}: {v}"))?;
-                f.write_char(')')
+                f.write_char(')')?;
+                match msg {
+                    Some(m) => write!(f, " msg {m}"),
+                    None => Ok(()),
+                }
             }
             Term::Par { tasks, join } => {
                 f.write_str("par ")?;
@@ -500,6 +504,7 @@ pub(crate) mod tests {
                     Term::PanicFields {
                         kind: "overflow",
                         fields: vec![(Operand::Str(1), Operand::Local(0))],
+                        msg: None,
                     },
                 ),
             ],

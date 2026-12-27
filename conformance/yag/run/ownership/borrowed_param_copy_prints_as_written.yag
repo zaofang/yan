@@ -1,0 +1,13 @@
+# spec: 4.2, 16.5
+# rows: R565, R769
+# stdout:
+# Circle(r=1.0)
+
+type Shape = Circle(r: float) | Rect(w: float, h: float)
+
+def flat(s: Shape) -> str:
+    c = s
+    return f"{c}"
+
+def main() uses io:
+    io.print(flat(Shape.Circle(r=1.0)))

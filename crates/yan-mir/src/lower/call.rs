@@ -55,6 +55,14 @@ impl<'a, 'm> Fn<'a, 'm> {
     }
 
     pub(super) fn call(&mut self, c: &y::Call, dst: Option<Var>) -> R<()> {
+        if self.yan_handler_call(c, dst.clone())? {
+            return Ok(());
+        }
+        self.call_host(c, dst)
+    }
+
+    /// `call` with the handler a host handler.
+    pub(super) fn call_host(&mut self, c: &y::Call, dst: Option<Var>) -> R<()> {
         let name = c.path.join(".");
         if let Some(func) = self.callee(c)? {
             self.call_measure(func, c)?;
@@ -195,7 +203,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         if self.replay_call(id, c, dst.clone())? {
             return Ok(());
         }
-        if self.prop_call(id, c)? {
+        if self.prop_call(id, c, dst.clone())? {
             return Ok(());
         }
         if self.view_call(id, c, dst.as_ref())? {
@@ -261,6 +269,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             id::STD_REGEX_MATCH,
             id::STD_REGEX_FULLMATCH,
             id::STD_REGEX_FIND_ALL,
+            id::STD_REGEX_GROUP_COUNT,
             id::STD_REGEX_SPLIT,
             id::STD_REGEX_SUB,
             id::STD_REGEX_GROUP,
@@ -480,13 +489,19 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let Some((_, _, efs)) = dst.shape.variant("Err") else {
                     return unsupported(format!("`{name}` without its failure"));
                 };
-                if !matches!(&efs[0].1, Shape::Rec(n, fs) if n == "FsError" && fs.len() == 2) {
+                // std's `FsError` and `OsStr`, never a module's own of the name (#4188).
+                let fs_error = &efs[0].1;
+                if !(self.types.is_std_rec(fs_error, "fs", "FsError")
+                    && matches!(fs_error, Shape::Rec(_, fs) if fs.len() == 2))
+                {
                     return unsupported(format!("`{name}` with another failure type"));
                 }
                 let path = if id == id::STD_FS_READ_OS {
                     // An `OsStr` is its one `bytes` slot.
                     let (v, shape) = self.atom_any(path)?;
-                    if !matches!(&shape, Shape::Rec(n, fs) if n == "OsStr" && fs.len() == 1) {
+                    if !(self.types.is_std_rec(&shape, "encoding", "OsStr")
+                        && matches!(&shape, Shape::Rec(_, fs) if fs.len() == 1))
+                    {
                         return unsupported("`fs.read_os` of a value that is not an `OsStr`");
                     }
                     v[0].clone()
@@ -1002,10 +1017,10 @@ impl<'a, 'm> Fn<'a, 'm> {
             }
             (_, [xs @ .., (_, round)])
                 if math::rounded_op(id).is_some_and(|(_, n)| xs.len() == n)
-                    && math::round_tag(round).is_some() =>
+                    && self.round_mode(round).is_some() =>
             {
                 let (op, _) = math::rounded_op(id).unwrap_or((0, 0));
-                let mode = math::round_tag(round).unwrap_or(Operand::Int(0));
+                let mode = self.round_mode(round).unwrap_or(Operand::Int(0));
                 let mut ops = vec![Operand::Int(op), mode];
                 for (_, a) in xs {
                     ops.push(self.scalar1(a)?);
@@ -1019,9 +1034,9 @@ impl<'a, 'm> Fn<'a, 'm> {
                 id::STD_MATH_SUM_EXACT | id::STD_MATH_FSUM | id::STD_MATH_DOT_EXACT,
                 [lists @ .., (_, round)],
             ) if lists.len() == if id == id::STD_MATH_DOT_EXACT { 2 } else { 1 }
-                && math::round_tag(round).is_some() =>
+                && self.round_mode(round).is_some() =>
             {
-                let mode = math::round_tag(round).unwrap_or(Operand::Int(0));
+                let mode = self.round_mode(round).unwrap_or(Operand::Int(0));
                 let mut ops = Vec::new();
                 for (_, a) in lists {
                     ops.push(self.scalar1(a)?);

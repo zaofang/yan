@@ -1,0 +1,3 @@
+@replay("tests/traces/t.trace")
+def test_replay_t() uses io, env:
+    pk.main()

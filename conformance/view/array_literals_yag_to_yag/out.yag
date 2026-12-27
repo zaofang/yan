@@ -1,0 +1,22 @@
+class Box:
+    a: Array[2, 2, int]
+    tag: str
+
+def grid(n: int) -> Array[2, 2, int]:
+    return [[n, n], [n, n]]
+
+def first(g: Array[2, 2, int]) -> int:
+    return g[(0, 0)]
+
+def make(n: int) -> Array[3, int]:
+    return [n, n * 2, n * 3]
+
+pub def main() uses io:
+    bx = Box(a=[[1, 2], [3, 4]], tag="t")
+    w = bx.a[(1, 0)]
+    io.print(f"{w} {first([[5, 6], [7, 8]])} {grid(3)}")
+    g: Array[2, 2, int] = [[1, 2], [3, 4]]
+    g = [[9, 9], [9, 9]]
+    c = make(2)
+    gs: list[Array[2, 2, int]] = [[[1, 2], [3, 4]], g.copy()]
+    io.print(f"{g} {c[1]} {gs}")

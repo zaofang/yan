@@ -1,0 +1,58 @@
+-- spec: 8.1, 4.6
+-- rows: R1548, R1544
+-- note: a `fail` operand is of the failure its body raises into or a member of it, as a `?` without `via` injects; a `fail` names no `From`, so `Other` in a function failing `Bad`, `Third` in one failing `Bad | Other`, and a closure raising outside its own `fail`, the `fail` of the type it is bound at, or, fail-transparent, its maker's, are each E201 at the operand (#4342)
+-- expect: E201 at 18:10
+-- expect: E201 at 23:10
+-- expect: E201 at 29:14
+-- expect: E201 at 38:14
+-- expect: E201 at 54:14
+
+module conf.e201_fail_outside_its_failure
+
+record Bad { code: i64 }
+record Other { code: i64 }
+record Third { code: i64 }
+
+fn f(let v: i64) -> i64 fail Bad {
+    let o: Other = Other { code: v }
+    fail o
+}
+
+fn u(let v: i64) -> i64 fail Bad | Other {
+    let t: Third = Third { code: v }
+    fail t
+}
+
+fn own(let w: i64) -> i64 fail Bad {
+    let g: Fn(let i64) -> i64 fail Bad = fn [](let v: i64) -> i64 fail Bad {
+        let o: Other = Other { code: v }
+        fail o
+    }
+    let r: i64 = g(let w)?
+    ret r
+}
+
+fn bound(let w: i64) -> i64 {
+    let g: Fn(let i64) -> i64 fail Other = fn [](let v: i64) -> i64 {
+        let b: Bad = Bad { code: v }
+        fail b
+    }
+    let r: Result[i64, Other] = try g(let w)
+    jp k(let y: i64) { ret y }
+    match r {
+        Ok { value: y } => { jump k(y) }
+        Err { error: e } => {
+            let c: i64 = e.code
+            jump k(c)
+        }
+    }
+}
+
+fn transparent(let w: i64) -> i64 fail Bad {
+    let g: Fn(let i64) -> i64 = fn [](let v: i64) -> i64 {
+        let o: Other = Other { code: v }
+        fail o
+    }
+    let r: i64 = g(let w)?
+    ret r
+}

@@ -1,0 +1,41 @@
+# spec: 17.2
+# rows: R1498, R801
+# note: a module's own `EncodingError` does not change `chr`'s: `else e` binds the std error, whose reason is the std `EncodingReason`, and `encoding.EncodingError` names it; the bare name stays the module's (#4110)
+# stdout:
+# A
+# s
+# B
+# invalid scalar value at 0 0
+# 7
+
+type Foo = A() | B()
+
+class EncodingError:
+    at: int
+    reason: Foo
+
+def kind(r: EncodingReason) -> char:
+    match r:
+        case Scalar():
+            return c's'
+        case Utf8():
+            return c'u'
+        case Hex():
+            return c'h'
+        case Base64():
+            return c'b'
+
+def mine() -> EncodingError:
+    return EncodingError(at=7, reason=B())
+
+def text(n: int) -> str fail encoding.EncodingError:
+    c = chr(n)?
+    return f"{c}"
+
+pub def main() uses io:
+    c = chr(65) else e -> c'x'
+    io.print(f"{c}")
+    io.print(f"{chr(-1) else e -> kind(e.reason)}")
+    io.print(text(66) else e -> f"{e}")
+    io.print(text(0xD800) else e -> f"{e} {e.at}")
+    io.print(f"{mine().at}")

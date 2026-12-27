@@ -1,0 +1,38 @@
+# spec: 5.2
+# rows: R1509 R1508
+# note: a let argument, a plain self receiver, a record pattern and an assignment read or write a packed record's under-aligned field as a value, with no E917; an inout of a field the packing does not under-align is legal
+# stdout:
+# 3/3
+# 4
+# 1 3 3
+# 7
+
+@layout(ordered)
+class Header:
+    tag: uint8
+    len: uint32
+
+def total(self: Header) -> uint32:
+    return self.len + 1
+
+def show(h: Header) -> str:
+    return f"{h.tag}/{h.len}"
+
+def bump8(var n: uint8) -> None:
+    n += 1
+
+@layout(ordered, packed(1))
+class Wire:
+    kind: uint8
+    h: Header
+
+pub def main() uses io:
+    w = Wire(kind=1, h=Header(tag=2, len=3))
+    bump8(&w.h.tag)
+    io.print(show(w.h))
+    io.print(str(w.h.total()))
+    match w:
+        case Wire(kind=k, h=Header(tag=t, len=n)):
+            io.print(f"{k} {t} {n}")
+    w.h.len += 4
+    io.print(str(w.h.len))

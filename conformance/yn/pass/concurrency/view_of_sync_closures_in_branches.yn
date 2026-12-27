@@ -1,0 +1,12 @@
+-- spec: 4.5, 6.4
+-- rows: R1066, R1554
+-- note: a view has the auto traits of the closures its places hold and no more, so two branches call a Sync closure through one view (#4376)
+
+both(k: int) -> int =
+  let h: par (int) -> int = x -> x + k
+  let xs = [h]
+  let v = xs.view()
+  par
+    let a = v[0](1)
+    let b = v[0](2)
+  a + b

@@ -36,13 +36,8 @@ impl Lower<'_, '_, '_> {
             return Ok(());
         }
         let (a, t) = self.atom(scrutinee, None)?;
-        let catch_all = |p: &j::Pat| match p {
-            j::Pat::Wild => true,
-            j::Pat::Path { path, args: None } => {
-                path.len() == 1 && !self.g.variant_of.contains_key(&path[0])
-            }
-            _ => false,
-        };
+        let g = self.g;
+        let catch_all = |p: &j::Pat| catches_all(g, p);
         let open = matches!(&t, Ty::Data(d) if self.g.std_sums.contains(d) && crate::stdlib::non_exhaustive(d));
         if let Ty::Data(d) = &t
             && self.g.sums.contains_key(d)
@@ -63,7 +58,6 @@ impl Lower<'_, '_, '_> {
                 self.err("E502", c.span, yan_diag::message("E502", &[("d", d)]));
             }
         }
-        let scalar = matches!(t, Ty::Int | Ty::Float | Ty::Str | Ty::Char | Ty::Fixed(_));
         // A guarded case covers nothing: its guard may fail, and an unmatched value would leave
         // the `match` (#3424).
         let bools = |b: bool| {
@@ -72,20 +66,25 @@ impl Lower<'_, '_, '_> {
                     && matches!(&c.pat, j::Pat::Lit(e) if matches!(e.kind, j::ExprKind::Lit(j::Lit::Bool(x)) if x == b))
             })
         };
-        let int_cov = if matches!(t, Ty::Int) {
-            crate::coverage::int_match(scrutinee, cases, |n| self.g.variant_of.contains_key(n))
-        } else {
-            None
+        let variant = |n: &str| self.g.variant_of.contains_key(n);
+        let (int_cov, short) = match &t {
+            Ty::Int => (crate::coverage::int_match(scrutinee, cases, variant), None),
+            t if crate::covering::by_length(t) => {
+                match crate::coverage::len_match(scrutinee, cases, variant) {
+                    Some((dead, short)) => (Some((dead, short.is_none())), short),
+                    None => (None, None),
+                }
+            }
+            _ => (None, None),
         };
         let covered = cases.iter().any(|c| c.guard.is_none() && catch_all(&c.pat))
             || (matches!(t, Ty::Bool) && bools(true) && bools(false))
             || int_cov.as_ref().is_some_and(|(_, all)| *all);
-        if (scalar || open || matches!(t, Ty::Bool)) && !covered {
-            self.err(
-                "E503",
-                at,
-                yan_diag::message("E503", &[("t", &self.ty_text(&t).to_string())]),
-            );
+        // Yan Core decides a sum, tuple or record (RFC 0223 D1); elaboration decides the rest.
+        let core = crate::covering::by_core(self.g, &t) && !open;
+        if !core && !covered {
+            let message = crate::covering::uncovered(&self.ty_text(&t).to_string(), short);
+            self.err("E503", at, message);
         }
         let mut seen_variants: Vec<&str> = Vec::new();
         let mut closed = false;
@@ -113,7 +112,7 @@ impl Lower<'_, '_, '_> {
                 );
             }
             if c.guard.is_none() {
-                closed |= catch_all(&c.pat);
+                closed |= catch_all(split_as(&c.pat).0);
                 if let j::Pat::Path { path, args: None } = &c.pat
                     && path.len() == 1
                     && self.g.variant_of.contains_key(&path[0])
@@ -123,17 +122,15 @@ impl Lower<'_, '_, '_> {
             }
         }
         if cases.iter().any(|c| c.guard.is_some()) {
-            return self.guarded_match(a, &t, cases, at);
+            // Every value matches a case that leaves the block: Yan Core checks the covering
+            // match of a sum, tuple or record, and elaboration the rest (RFC 0220 D3, 0223 D2).
+            let exhaustive = core || closed || covered;
+            return self.guarded_match(a, &t, cases, core && !closed, exhaustive, at);
         }
         // A binder of a pattern on a list element is a view of the element, so moving it is E413.
-        let view = matches!(&a, Atom::Name(n, _) if self.index_views.contains_key(n));
+        let view = matches!(&a, Atom::Name(n, _) if self.element_view(n).is_some());
         let mut arms = Vec::new();
-        // Each arm starts from the loans before the `match`; after it a binding borrows what it
-        // borrows on any arm that reaches the join (#3361).
-        let before = self.borrows.clone();
-        let mut joined: Option<HashMap<String, Vec<String>>> = None;
         for (i, c) in cases.iter().enumerate() {
-            self.borrows = before.clone();
             let mut pat = y::Pat::Wild;
             let b = self.block_with(|l| {
                 let (inner, alias) = split_as(&c.pat);
@@ -141,34 +138,48 @@ impl Lower<'_, '_, '_> {
                 let n25 = l.n25(inner);
                 crate::pat_marks::arm(at, cases.len(), i, inner, &p, n25, &mut l.cx.marks);
                 pat = p;
+                l.no_capability_names(binds.iter().map(|(n, _)| n.as_str()), c.span);
                 for (n, ty) in binds {
-                    if view && !ty.is_copy() {
-                        l.index_views.insert(n.clone(), at);
-                    }
+                    let copy = ty.is_copy();
                     l.declare(&n, ty);
+                    if view && !copy {
+                        l.mark_element_view(&n, at);
+                    }
                 }
                 if let Some(n) = alias {
+                    l.no_capability_names([n], c.span);
                     l.bind(n, false, &t, Rhs::Atom(a.clone()), c.span, at);
+                    if view && !t.is_copy() {
+                        l.mark_element_view(n, at);
+                    }
                     crate::pat_marks::captured(at, cases.len(), i, &mut l.cx.marks);
                 }
                 l.stmts(&c.body.stmts)
             })?;
             arms.push((pat, b));
-            if reaches_end(&c.body.stmts, &self.stage) {
-                match &mut joined {
-                    Some(j) => super::borrows::join_loans(j, &self.borrows),
-                    None => joined = Some(self.borrows.clone()),
-                }
-            }
         }
-        self.borrows = joined.unwrap_or(before);
         self.emit(StmtKind::Match { scrutinee: a, arms }, at);
         Ok(())
     }
 
     /// Yan's `match` has no guards, so a guarded one is a block that tries each case in turn:
     /// a one-case match per case whose arm runs the body when the guard holds and leaves.
-    pub(super) fn guarded_match(&mut self, a: Atom, t: &Ty, cases: &[j::Case], at: Span) -> R<()> {
+    /// A guarded case covers nothing (R606), so when no case is a catch-all the block ends with
+    /// a match of the unguarded cases' patterns, binders erased, that no value reaches: Yan
+    /// Core's coverage check on it is the check of the whole match (#3413, #3947). The block
+    /// ends with a `break` a value that matches no case takes, or with `unreachable` when the
+    /// match is `exhaustive`, so no path falls out of it past its cases (RFC 0220 D3).
+    pub(super) fn guarded_match(
+        &mut self,
+        a: Atom,
+        t: &Ty,
+        cases: &[j::Case],
+        cover: bool,
+        exhaustive: bool,
+        at: Span,
+    ) -> R<()> {
+        let view = matches!(&a, Atom::Name(n, _) if self.element_view(n).is_some());
+        let mut covering: Vec<y::Pat> = Vec::new();
         let done = self.label();
         let leave = |at| y::Stmt {
             kind: StmtKind::Break {
@@ -177,18 +188,8 @@ impl Lower<'_, '_, '_> {
             },
             span: at,
         };
-        // A case is tried with the loans of the cases tried before it: their guards ran, their
-        // bodies did not. After the `match` a binding borrows what it borrows at the end of any
-        // body that reaches it. A `match` is exhaustive (R606), so no path leaves it unmatched
-        // (#3361).
-        let mut tried = self.borrows.clone();
-        let mut joined: Option<HashMap<String, Vec<String>>> = None;
         let b = self.block_with(|l| {
-            // What a case's guard and body leave is seen at the depth of this block, past the
-            // bindings of the case's pattern and body (#3171 item 8).
-            let depth = l.scopes.len();
             for c in cases {
-                l.borrows = tried.clone();
                 let mut pat = y::Pat::Wild;
                 let arm = l.block_with(|l| {
                     let (inner, alias) = split_as(&c.pat);
@@ -196,21 +197,32 @@ impl Lower<'_, '_, '_> {
                     // Each case is a match of its own, with the wildcard arm after it.
                     let n25 = l.n25(inner);
                     crate::pat_marks::arm(c.span, 2, 0, inner, &p, n25, &mut l.cx.marks);
+                    if c.guard.is_none() {
+                        let names: Vec<&str> = binds.iter().map(|(n, _)| n.as_str()).collect();
+                        covering.push(unbound(&p, &names));
+                    }
                     pat = p;
+                    l.no_capability_names(binds.iter().map(|(n, _)| n.as_str()), c.span);
                     for (n, ty) in binds {
+                        let copy = ty.is_copy();
                         l.declare(&n, ty);
+                        if view && !copy {
+                            l.mark_element_view(&n, at);
+                        }
                     }
                     if let Some(n) = alias {
+                        l.no_capability_names([n], c.span);
                         l.bind(n, false, t, Rhs::Atom(a.clone()), c.span, at);
+                        if view && !t.is_copy() {
+                            l.mark_element_view(n, at);
+                        }
                         crate::pat_marks::captured(c.span, 2, 0, &mut l.cx.marks);
                     }
-                    // The guard runs before the body, and its loans stay when it fails.
                     let cond = match &c.guard {
                         None => None,
                         Some(g) => {
                             let (cond, gt) = l.atom(g, Some(&Ty::Bool))?;
                             l.expect(&gt, &Ty::Bool, g.span);
-                            super::borrows::join_loans(&mut tried, &l.loans_at(depth));
                             Some(cond)
                         }
                     };
@@ -218,13 +230,6 @@ impl Lower<'_, '_, '_> {
                         l.stmts(&c.body.stmts)?;
                         if !ends(&c.body.stmts) {
                             l.out.push(leave(c.span));
-                        }
-                        if reaches_end(&c.body.stmts, &l.stage) {
-                            let now = l.loans_at(depth);
-                            match &mut joined {
-                                Some(j) => super::borrows::join_loans(j, &now),
-                                None => joined = Some(now),
-                            }
                         }
                         Ok(())
                     })?;
@@ -250,10 +255,25 @@ impl Lower<'_, '_, '_> {
                     c.span,
                 );
             }
-            l.out.push(leave(at));
+            if cover {
+                let empty = || y::Block { stmts: Vec::new() };
+                l.emit(
+                    StmtKind::Match {
+                        scrutinee: a.clone(),
+                        arms: covering.drain(..).map(|p| (p, empty())).collect(),
+                    },
+                    at,
+                );
+            }
+            l.out.push(match exhaustive {
+                true => y::Stmt {
+                    kind: StmtKind::Unreachable,
+                    span: at,
+                },
+                false => leave(at),
+            });
             Ok(())
         })?;
-        self.borrows = joined.unwrap_or(tried);
         self.emit(
             StmtKind::Loop {
                 label: done.clone(),
@@ -500,5 +520,45 @@ impl Lower<'_, '_, '_> {
             }
             _ => return unsupported(yan_diag::message("E017.qualified_patterns", &[])),
         })
+    }
+}
+
+/// `p` with the binders `names` read as wildcards, for a match that binds nothing.
+fn unbound(p: &y::Pat, names: &[&str]) -> y::Pat {
+    let go = |p: &y::Pat| unbound(p, names);
+    match p {
+        y::Pat::Bind(n) if names.contains(&n.as_str()) => y::Pat::Wild,
+        y::Pat::Ctor { path, fields } => y::Pat::Ctor {
+            path: path.clone(),
+            fields: (fields.as_ref())
+                .map(|(fs, rest)| (fs.iter().map(|(n, p)| (n.clone(), go(p))).collect(), *rest)),
+        },
+        y::Pat::Tuple(ps) => y::Pat::Tuple(ps.iter().map(go).collect()),
+        y::Pat::Or(ps) => y::Pat::Or(ps.iter().map(go).collect()),
+        y::Pat::Slice { elems, rest } => y::Pat::Slice {
+            elems: elems.iter().map(go).collect(),
+            rest: rest.as_ref().map(|_| None),
+        },
+        p => p.clone(),
+    }
+}
+
+/// Whether every value of the scrutinee's type matches `p`, which has that type: a wildcard, a
+/// binder, or a record or tuple pattern of such patterns (RFC 0220 D3).
+fn catches_all(g: &Globals, p: &j::Pat) -> bool {
+    match p {
+        j::Pat::Wild => true,
+        j::Pat::As(p, _) => catches_all(g, p),
+        j::Pat::Tuple(ps) => ps.iter().all(|p| catches_all(g, p)),
+        j::Pat::Path { path, args } => {
+            let [n] = path.as_slice() else {
+                return false;
+            };
+            !g.variant_of.contains_key(n)
+                && args.as_ref().is_none_or(|fs| {
+                    g.records.contains_key(n) && fs.iter().all(|(_, p)| catches_all(g, p))
+                })
+        }
+        j::Pat::Lit(_) => false,
     }
 }

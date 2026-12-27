@@ -1,0 +1,19 @@
+-- spec: 3.5
+-- rows: R1516
+-- note: what a join point body binds ends with the body, so it is out of scope after the jump even where every arm jumps to it (#3406)
+-- expect: E200 at 11:9
+
+module conf.e200_join_point_binding_after_jump
+
+fn f(let c: bool) -> i64 {
+    jp k() { let a: i64 = 5 }
+    if c { jump k() } else { jump k() }
+    ret a
+}
+
+fn main(cap io: Io) -> Unit {
+    let p: i64 = f(let true)
+    let s: Str = std.fmt.show[i64](let p)
+    std.io.print(cap io, let s)
+    ret ()
+}

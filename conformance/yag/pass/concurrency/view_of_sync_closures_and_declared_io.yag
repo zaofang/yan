@@ -1,0 +1,27 @@
+# spec: 4.5, 6.4, 7.2
+# rows: R1025, R1066, R1554
+# note: a view has what its places' closures have and no more: two branches call a Sync closure through one view, a callee that declares `io` is given a view of a closure that captures it, and passing the view lets none of its closures out (#4376)
+
+def put(m: MutView[Callable[[str], None]], f: Callable[[str], None]) -> None uses io:
+    m[0] = f
+
+def run_io(v: View[Callable[[str], None]]) -> None uses io:
+    v[0]("x")
+
+def both(k: int) -> int:
+    h: par Callable[[int], int] = lambda x: x + k
+    xs = [h]
+    v = xs.view()
+    par:
+        a = v[0](1)
+        b = v[0](2)
+    return a + b
+
+def declared() uses io:
+    xs: list[Callable[[str], None]] = [lambda s: None]
+    put(&xs, lambda s: io.print(s))
+    run_io(xs.view())
+
+pub def main() uses io:
+    declared()
+    io.print(str(both(1)))

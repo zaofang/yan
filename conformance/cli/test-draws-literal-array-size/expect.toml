@@ -1,0 +1,5 @@
+spec = "18.4"
+rows = ["R301", "R1503"]
+note = "a property test draws a literal-sized array with exactly as many elements as the product of its sizes, so indexing its last element never leaves it; it was drawn as a list of any length, and the empty one failed the test with a bounds panic (RFC 0206 D3, #3593)"
+command = ["test", "--no-cache"]
+milestone = "M1"

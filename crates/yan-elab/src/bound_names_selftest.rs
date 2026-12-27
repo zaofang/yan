@@ -346,3 +346,27 @@ impl Owned for P
     assert_eq!(got.len(), 1, "{got:#?}");
     assert!(got[0].starts_with("E296 14:1 "), "{got:#?}");
 }
+
+#[test]
+fn a_type_parameter_named_like_a_module_type_is_e230() {
+    let named = |p: &str| {
+        format!(
+            "class E:\n    x: int\n\nclass A:\n    y: int\n\ndef first[{p}](tag: {p}) -> {p}:\n    return tag\n"
+        )
+    };
+    let e230 = |d: &[Diagnostic]| {
+        errors(d)
+            .into_iter()
+            .filter(|e| e.starts_with("E230"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        e230(&yag(&named("E"))),
+        [
+            "E230 7:5 type parameter `E` has the name of a type this module names, which would hide it; rename the parameter"
+        ]
+    );
+    assert!(errors(&yag(&named("T"))).is_empty());
+    let yn_src = "type E = { x: int }\n\nfirst[E](tag: E) -> E = tag\n";
+    assert_eq!(e230(&yn(yn_src)).len(), 1, "{:?}", errors(&yn(yn_src)));
+}

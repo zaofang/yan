@@ -8,11 +8,12 @@
 
 use std::collections::{HashMap, HashSet};
 use std::mem;
+use std::rc::Rc;
 
 use yan_core::ast::*;
 use yan_diag::{Diagnostic, Span};
 
-use crate::flags::{drop_flags, is_flag_init, owned_binders, owned_params};
+use crate::flags::{closure_drop_flags, drop_flags, is_flag_init, owned_binders, owned_params};
 use crate::own;
 
 const CODE: &str = "I001";
@@ -73,6 +74,11 @@ struct V {
     copy: own::Ctors,
     /// Declared types of the locals and parameters, to resolve generic payloads in patterns.
     tys: HashMap<Name, Type>,
+    /// The types of the module's closure captures, for what a `once` body owns on entry.
+    captures: Rc<yan_core::bindings::CaptureTypes>,
+    /// The join points of the `par` branches seen so far whose bodies declare into the branch's
+    /// scope (`bindings::branch_jps`).
+    branch_jps: HashSet<*const Stmt>,
     diags: Vec<Diagnostic>,
     file: String,
     item: String,
@@ -83,6 +89,7 @@ pub fn check_optimized(file: &str, m: &Module) -> Vec<Diagnostic> {
     let mut v = V {
         file: file.to_owned(),
         copy: own::ctors(&m.items),
+        captures: Rc::new(yan_core::bindings::module_capture_types(m)),
         ..V::default()
     };
     for it in &m.items {
@@ -91,7 +98,8 @@ pub fn check_optimized(file: &str, m: &Module) -> Vec<Diagnostic> {
             ItemKind::Impl(i) => i.fns.iter().for_each(|f| v.func(&m.path, f)),
             ItemKind::Test(t) => {
                 v.item = format!("{}.{}", m.path.join("."), t.path.join("."));
-                v.run(&[], HashMap::new(), &t.body);
+                let flags = drop_flags(&v.copy, &[], &t.body);
+                v.run(&[], &[], HashMap::new(), &t.body, flags);
             }
             _ => {}
         }
@@ -127,7 +135,8 @@ impl V {
     fn func(&mut self, path: &Path, f: &FnDef) {
         self.item = format!("{}.{}", path.join("."), f.path.join("."));
         if let Some(b) = &f.body {
-            self.run(&f.params, param_tys(&f.params), b);
+            let flags = drop_flags(&self.copy, &f.params, b);
+            self.run(&f.params, &[], param_tys(&f.params), b, flags);
         }
     }
 
@@ -137,17 +146,28 @@ impl V {
     }
 
     /// `tys` seeds the declared types: a function's parameters, or a closure's and its captures'.
-    fn run(&mut self, params: &[Param], tys: HashMap<Name, Type>, b: &Block) {
+    /// The body owns its owned parameters and `entry` on entry, and `flags` are its drop flags.
+    fn run(
+        &mut self,
+        params: &[Param],
+        entry: &[(Name, Type)],
+        tys: HashMap<Name, Type>,
+        b: &Block,
+        flags: HashMap<Name, Name>,
+    ) {
         let saved = mem::take(self);
         self.copy = saved.copy.clone();
-        self.guards = drop_flags(&self.copy, params, b)
-            .into_iter()
-            .map(|(x, f)| (f, x))
-            .collect();
-        let owned: Vec<Name> = owned_params(&self.copy, params)
+        self.captures = Rc::clone(&saved.captures);
+        self.guards = flags.into_iter().map(|(x, f)| (f, x)).collect();
+        let mut owned: Vec<Name> = owned_params(&self.copy, params)
             .into_iter()
             .cloned()
             .collect();
+        owned.extend(
+            (entry.iter())
+                .filter(|(_, t)| !self.copy.is_copy(t))
+                .map(|(n, _)| n.clone()),
+        );
         self.file = saved.file.clone();
         self.item = saved.item.clone();
         self.tys = tys;
@@ -202,7 +222,7 @@ impl V {
         self.scopes.push(Vec::new());
         owned.iter().for_each(|n| self.declare(n));
         let (pending, prev) = self.seq(&b.stmts, true);
-        self.jp_bodies(pending, false);
+        self.jp_bodies(pending);
         self.restore_jps(prev);
         let end = b.stmts.last().map(|s| s.span).unwrap_or_default();
         if self.st.is_some() {
@@ -309,10 +329,11 @@ impl V {
     }
 
     /// Walk the bodies of `pending`, each from the state its jumps expect, reached ones first
-    /// since a body may jump to another. Without `hoisted` a body is a scope of its own and the
-    /// state afterwards is the one before; with it (a `par` branch) the body declares into the
-    /// enclosing scope and the state afterwards is its end.
-    fn jp_bodies(&mut self, mut pending: Vec<&Stmt>, hoisted: bool) {
+    /// since a body may jump to another. A body is a scope of its own and the state afterwards
+    /// is the one before, unless it is part of a `par` branch (`bindings::branch_jps`): then it
+    /// declares into the enclosing scope, its own join points are part of the branch too, and
+    /// the state afterwards is its end.
+    fn jp_bodies(&mut self, mut pending: Vec<&Stmt>) {
         let rest = self.st.take();
         let mut end = None;
         while !pending.is_empty() {
@@ -321,7 +342,7 @@ impl V {
                 .position(|s| matches!(&s.kind, StmtKind::Jp { name, .. } if self.jps[name].entry.is_some()))
                 .unwrap_or(0);
             let s = pending.remove(i);
-            if !hoisted {
+            if !self.branch_jps.contains(&std::ptr::from_ref(s)) {
                 self.walk_jp(s);
                 continue;
             }
@@ -338,8 +359,8 @@ impl V {
             // The body sees only what was declared before the join point.
             let _after = self.scopes[jp.pos.0].split_off(jp.pos.1);
             owned.iter().for_each(|n| self.declare(n));
-            let (inner, prev) = self.seq(&body.stmts, true);
-            self.jp_bodies(inner, false);
+            let (inner, prev) = self.seq(&body.stmts, false);
+            self.jp_bodies(inner);
             self.restore_jps(prev);
             end = Some(self.st.take());
         }
@@ -437,7 +458,7 @@ impl V {
         }
     }
 
-    fn closure(&mut self, r: &Rhs) {
+    fn closure(&mut self, r: &Rhs, at: Span) {
         if let Rhs::Closure(c) = r {
             let mut tys: HashMap<Name, Type> = c
                 .captures
@@ -445,7 +466,18 @@ impl V {
                 .filter_map(|(_, n, _)| Some((n.clone(), self.tys.get(n)?.clone())))
                 .collect();
             tys.extend(param_tys(&c.params));
-            self.run(&c.params, tys, &c.body);
+            // A `once` body owns its captures on entry (R815, R816); their types come from
+            // where the literal stands, which drop elaboration had to know too.
+            let entry = match own::entry_captures(c, &self.captures) {
+                Ok(entry) => entry,
+                Err(n) => {
+                    let msg = yan_diag::message("I001.capture_type", &[("name", &n)]);
+                    self.err(at, msg);
+                    return;
+                }
+            };
+            let flags = closure_drop_flags(&self.copy, c, &entry);
+            self.run(&c.params, &entry, tys, &c.body, flags);
         }
     }
 
@@ -510,7 +542,7 @@ impl V {
                     }
                     return;
                 }
-                self.closure(rhs);
+                self.closure(rhs, at);
                 self.consume(&s.kind, next, at, false);
                 if let (Rhs::Proj(p), Pat::Bind(x)) = (rhs, pat)
                     && !self.copy.is_copy(ty)
@@ -534,7 +566,7 @@ impl V {
                 }
             }
             StmtKind::Assign { place, rhs, .. } => {
-                self.closure(rhs);
+                self.closure(rhs, at);
                 self.consume(&s.kind, next, at, false);
                 let x = &place.root;
                 if place.projs.is_empty()
@@ -564,7 +596,7 @@ impl V {
                 }
             }
             StmtKind::Rhs(rhs) => {
-                self.closure(rhs);
+                self.closure(rhs, at);
                 self.consume(&s.kind, next, at, false);
             }
             StmtKind::Yield(_) => self.consume(&s.kind, next, at, false),
@@ -708,11 +740,13 @@ impl V {
                 self.block(body, &[]);
             }
             // Branch bindings stay visible after the `par`: they belong to the enclosing scope.
-            // A join point at the top of a branch (`r = f() else x`) declares its body into the
-            // enclosing scope too, and the code after the `par` continues from the body's end.
+            // The join points that are part of a branch (`r = f() else x`, nested in a nested
+            // `else`) declare their bodies into the enclosing scope too, and the code after the
+            // `par` continues from the end of the bodies.
             StmtKind::Par { blocks, .. } => blocks.iter().for_each(|b| {
+                self.branch_jps.extend(yan_core::bindings::branch_jps(b));
                 let (pending, prev) = self.seq(&b.stmts, false);
-                self.jp_bodies(pending, true);
+                self.jp_bodies(pending);
                 self.restore_jps(prev);
             }),
             StmtKind::Assert(_) | StmtKind::Asm { .. } => {}

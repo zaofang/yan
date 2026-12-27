@@ -8,7 +8,7 @@
 def name(o: Once[str]) -> str:
     return o.get_or_init(lambda: "yan")
 
-def main() uses io:
+def main() uses io, nondet:
     o = Once[str]()
     par:
         a = name(o)

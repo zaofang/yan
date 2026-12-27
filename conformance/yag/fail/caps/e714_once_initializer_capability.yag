@@ -7,7 +7,7 @@ def init() -> int uses io:
     print("init")
     return 1
 
-def main() uses io:
+def main() uses io, nondet:
     o = Once[int]()
     par:
         print(o.get_or_init(lambda: init()))

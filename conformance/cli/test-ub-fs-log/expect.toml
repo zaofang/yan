@@ -1,0 +1,6 @@
+spec = "18.4"
+rows = ["R1494", "R1381"]
+note = "under `yan test --ub` a test that uses `fs` or `log` runs with it bound to its test handler, the empty `fake_fs({})` or `log_stdout(DebugLevel())`, as on the interpreter: a read fails `not found`, a test that returns early inside the handlers' scope reports no leak, and a log event goes into the test's output after what it printed, which `test_events` fails on purpose to show; `uses log as l` is E017 there"
+commands = [["test", "--ub"]]
+exit = 1
+milestone = "M2a"

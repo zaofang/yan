@@ -1,0 +1,4 @@
+spec = "16.5"
+rows = ["R1500", "R1498"]
+as = "yir"
+note = "the Yan Agent that `std_copies_yir_to_yag` raises elaborates back to the same Yan Core, byte for byte (#4200)"

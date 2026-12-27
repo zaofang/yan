@@ -1,0 +1,6 @@
+spec = "10.2, 18.2"
+rows = ["R1474", "R1475"]
+note = "both impls are in legal places, one in the trait's module and one in the type's, and they overlap: E220 once, at the impl in the trait's module, with the type's module's impl as its first-implemented label in that file (RFC 0198 D4, D5, #2785)"
+commands = [["run", "src/main.yn"]]
+exit = 1
+milestone = "M1"

@@ -32,10 +32,34 @@ pub fn auto_traits(d: Decls, t: &Type) -> AutoTraits {
     }
 }
 
-/// Whether a `Mutex` is reachable in `t` without going through another handle: such a value is
-/// not Freeze, and sharing it between tasks is a `nondet` site (R1041).
+/// Whether `t` is Sync but not Freeze: a `RawCell` holder (`Atomic`, `Mutex`, `RwLock`, `Once`) is
+/// reachable in it without going through another handle (6.4), so sharing it between tasks is a
+/// `nondet` site (R1041, R436). A value that is not Sync cannot be shared at all (E417).
 pub fn holds_mutex(d: Decls, t: &Type) -> bool {
-    !facts(d, t).freeze
+    let f = facts(d, t);
+    f.sync && !f.freeze
+}
+
+/// Why a top-level value is refused (E344): its type reaches a `RawCell`, or it is the value of a
+/// top-level `Lazy` that is not Sync (RFC 0139 D1, D2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Global {
+    Interior,
+    NotSync,
+}
+
+/// E344 for a top-level value of type `t`: a `let`'s, or with `lazy` the `T` of a top-level
+/// `Lazy[T]`, which every task reads. Freeze is the fold's "no `RawCell` reachable" (R1323,
+/// R1324).
+pub fn global_misfit(d: Decls, t: &Type, lazy: bool) -> Option<Global> {
+    let f = facts(d, t);
+    if !f.freeze {
+        Some(Global::Interior)
+    } else if lazy && !f.sync {
+        Some(Global::NotSync)
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]
@@ -161,5 +185,69 @@ mod structural_selftest {
         assert!(holds_mutex(&parts, &named("S", vec![])));
         assert!(!holds_mutex(&parts, &named("W", vec![])));
         assert!(!holds_mutex(&parts, &named("Node", vec![])));
+    }
+
+    #[test]
+    fn every_shared_raw_cell_holder_but_lazy_is_a_nondet_site() {
+        let of = |n: &str| named(n, vec![named("int", vec![])]);
+        for n in ["Atomic", "RwLock", "Once"] {
+            assert!(holds_mutex(&parts, &of(n)), "{n}");
+        }
+        // a `Cell` is not Sync (E417), and a `Lazy` runs one initializer (R1323)
+        for n in ["Cell", "Lazy"] {
+            assert!(!holds_mutex(&parts, &of(n)), "{n}");
+        }
+    }
+
+    #[test]
+    fn a_global_reaching_a_raw_cell_is_refused() {
+        let of = |n: &str| named(n, vec![named("int", vec![])]);
+        for n in ["Cell", "Atomic", "Mutex", "RwLock", "Once"] {
+            assert_eq!(
+                global_misfit(&parts, &of(n), false),
+                Some(Global::Interior),
+                "{n}"
+            );
+        }
+        // a record holding a `Mutex`, and a `Lazy` of one
+        assert_eq!(
+            global_misfit(&parts, &named("S", vec![]), false),
+            Some(Global::Interior)
+        );
+        let lazy_mutex = named("Lazy", vec![of("Mutex")]);
+        assert_eq!(
+            global_misfit(&parts, &lazy_mutex, false),
+            Some(Global::Interior)
+        );
+        assert_eq!(global_misfit(&parts, &of("List"), false), None);
+        assert_eq!(global_misfit(&parts, &of("Rc"), false), None);
+    }
+
+    #[test]
+    fn the_value_of_a_top_level_lazy_is_sync() {
+        let of = |n: &str| named(n, vec![named("int", vec![])]);
+        assert_eq!(
+            global_misfit(&parts, &of("Rc"), true),
+            Some(Global::NotSync)
+        );
+        assert_eq!(
+            global_misfit(&parts, &of("Cell"), true),
+            Some(Global::Interior)
+        );
+        assert_eq!(global_misfit(&parts, &of("List"), true), None);
+        assert_eq!(global_misfit(&parts, &of("Arc"), true), None);
+    }
+
+    #[test]
+    fn a_declared_type_is_not_the_builtin_of_its_name() {
+        let declared = |n: &str| {
+            (n == "Cell").then(|| crate::facts::Decl {
+                params: Vec::new(),
+                body: crate::facts::Body::Record(vec![("n".to_owned(), named("int", vec![]))]),
+                repr: None,
+            })
+        };
+        assert_eq!(auto_traits(&declared, &named("Cell", vec![])), BOTH);
+        assert!(!holds_mutex(&declared, &named("Cell", vec![])));
     }
 }

@@ -1,0 +1,62 @@
+-- spec: 5.4
+-- rows: R1533
+-- note: a sum or tuple that holds a `@linear` value is consumed by a `match` arm that binds every part holding one, or by taking those parts out, as a session's `recv` result is (RFC 0218 D1, #4299)
+-- stdout:
+-- 3 4
+
+module conf.linear_taken_apart_by_match_and_tuple
+
+@linear
+record Handle { fd: i64 }
+
+sum Got { Found { value: i64, next: Handle }, Missing { next: Handle } }
+
+fn close(sink h: Handle) -> i64 {
+    let n: i64 = h.fd
+    ret n
+}
+
+fn recv(sink h: Handle) -> Got {
+    let g: Got = Found { value: 1, next: h }
+    ret g
+}
+
+fn pair(sink h: Handle) -> Tuple(i64, Handle) {
+    let t: Tuple(i64, Handle) = (2, h)
+    ret t
+}
+
+fn client(sink h: Handle) -> i64 {
+    let got: Got = recv(sink h)
+    match got {
+        Found { value: v, next: done } => {
+            let n: i64 = close(sink done)
+            ret n
+        }
+        Missing { next: gone } => {
+            let n: i64 = close(sink gone)
+            ret n
+        }
+    }
+}
+
+fn server(sink h: Handle) -> i64 {
+    let t: Tuple(i64, Handle) = pair(sink h)
+    let k: i64 = t._0
+    let ep: Handle = t._1
+    let n: i64 = close(sink ep)
+    ret n
+}
+
+fn main(cap io: Io) -> Unit {
+    let a: Handle = Handle { fd: 3 }
+    let b: Handle = Handle { fd: 4 }
+    let x: i64 = client(sink a)
+    let y: i64 = server(sink b)
+    let s1: Str = std.fmt.show[i64](let x)
+    let s2: Str = std.fmt.show[i64](let y)
+    let t1: Str = std.text.concat(let s1, let " ")
+    let t2: Str = std.text.concat(let t1, let s2)
+    std.io.print(cap io, let t2)
+    ret ()
+}

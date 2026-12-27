@@ -1,0 +1,35 @@
+-- spec: 8.4, 4.6
+-- rows: R1518, R815
+-- note: a call of a `once` value consumes it as if passed `sink`, so a `requires` that calls a `once` parameter frees what the body then calls again, and an `ensures` that calls a `once` result frees what the caller receives (#3377 item 5)
+-- expect: E429 at 9:51
+-- expect: E429 at 14:40
+
+module conf.e429_contract_calls_once
+
+fn run(sink f: once Fn() -> bool) -> i64 requires f() {
+    let b: bool = f()
+    ret 0
+}
+
+fn make() -> once Fn() -> bool ensures out() {
+    let g: once Fn() -> bool = once fn []() -> bool {
+        ret true
+    }
+    ret g
+}
+
+fn main() -> Unit {
+    var _t: List[i64] = std.list.new[i64]()
+    std.list.append[i64](inout _t, sink 7)
+    let xs: List[i64] = move _t
+    let g: once Fn() -> bool = once fn [sink xs]() -> bool {
+        let n: i64 = std.list.len[i64](let xs)
+        let ys: List[i64] = move xs
+        let r: bool = eq_i64(let n, let 1)
+        ret r
+    }
+    let n: i64 = run(sink g)
+    let h: once Fn() -> bool = make()
+    let b: bool = h()
+    ret ()
+}

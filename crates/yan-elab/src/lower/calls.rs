@@ -35,10 +35,11 @@ impl Lower<'_, '_, '_> {
                 return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
             }
         }
-        // A prelude intrinsic typed here is still called by its std path.
+        // A prelude intrinsic typed here is still called by its std path; a function of the
+        // module's own of that name is not (#2361).
         let path = format!("std.prelude.{name}");
         let name = match crate::stdlib::decl(&path) {
-            Some(d) if d.intrinsic => &path,
+            Some(d) if d.intrinsic && self.g.std_fns.contains(name) => &path,
             _ => name,
         };
         self.call_sig(name, sig, recv, args, at)
@@ -78,9 +79,33 @@ impl Lower<'_, '_, '_> {
         self.err("E542", e.span, msg);
     }
 
+    /// A literal `TimeZone` ID that is neither `UTC`, a fixed offset (checked where it is read)
+    /// nor an IANA zone of the bundled tzdb.
+    fn zone_literal(&mut self, args: &[j::Arg], at: Span) {
+        let [a] = args else { return };
+        let (None, j::ArgKind::Expr(e)) = (&a.name, &a.kind) else {
+            return;
+        };
+        let j::ExprKind::Lit(j::Lit::Str { prefix, value }) = &e.kind else {
+            return;
+        };
+        if !prefix.is_empty()
+            || value == "UTC"
+            || value.starts_with(['+', '-'])
+            || yan_rt::envhandler::iana_zone(value)
+        {
+            return;
+        }
+        self.err("E540", at, yan_diag::message("E540.zone", &[("id", value)]));
+    }
+
     /// E540: `PlainDate` and `PlainTime` called with integer literals only must name a real
-    /// date or time (14.2).
+    /// date or time, and `TimeZone` called with a string literal a zone of the bundled tzdb
+    /// (14.2, R600).
     pub(super) fn civil_literal(&mut self, name: &str, args: &[j::Arg], at: Span) {
+        if name == "TimeZone" {
+            return self.zone_literal(args, at);
+        }
         let (params, mut vals): (&[&str], Vec<Option<i128>>) = match name {
             "PlainDate" => (&["y", "m", "d"], vec![None; 3]),
             "PlainTime" => (&["h", "mi", "s", "ns"], vec![None, None, Some(0), Some(0)]),
@@ -430,10 +455,6 @@ impl Lower<'_, '_, '_> {
         };
         let std = path.starts_with("std.") || self.g.std_fns.contains(path);
         let vals = self.args(&sig.params, recv, args, std, &sig.from, at);
-        // After the arguments, whose own effects come first: `f(&hs, reset(&xs), g(xs))`.
-        if !std {
-            self.note_call_store(sig, recv, args);
-        }
         let got = mem::replace(&mut self.arg_tys, outer);
         let Some(vals) = vals? else {
             return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
@@ -449,7 +470,7 @@ impl Lower<'_, '_, '_> {
         // An omitted `key: Callable[[T], K] | None` is the identity: `K` is `T` (R514).
         for p in &sig.params {
             let Ty::Option(f) = &p.ty else { continue };
-            let Ty::Fn(_, ps, r) = &**f else { continue };
+            let Ty::Fn(_, ps, r, ..) = &**f else { continue };
             let ([Ty::Param(t)], Ty::Param(k)) = (ps.as_slice(), &**r) else {
                 continue;
             };
@@ -676,14 +697,17 @@ impl Lower<'_, '_, '_> {
             .zip(vals)
             .map(|(p, a)| match a {
                 Arg::Value(_, a, _) => (p.name.clone(), a),
-                Arg::Cap(..) => unreachable!("constructors take no capabilities"),
+                Arg::Place(..) | Arg::Cap(..) => unreachable!("constructors take values"),
             })
             .collect();
         if self.g.bits(name).is_some() {
             return self.bits_ctor(name, fields.into_iter().map(|(_, a)| a).collect(), at);
         }
         let path = match sum {
-            Some(s) if self.g.shared_variants.contains(name) => vec![s.to_owned(), name.to_owned()],
+            // A generic record is its own constructor.
+            Some(s) if s != name || self.g.shared_variants.contains(name) => {
+                self.g.variant_path(name, s)
+            }
             _ => vec![name.to_owned()],
         };
         Ok(Rhs::Ctor(y::Ctor::Named {
@@ -691,113 +715,6 @@ impl Lower<'_, '_, '_> {
             targs: Vec::new(),
             fields,
         }))
-    }
-
-    /// A returned closure may capture a view only when everything the view borrows is a
-    /// parameter the `from` clause names, else E406; a returned value that holds a view must
-    /// borrow from parameters only, not a local (E414, 4.5).
-    pub(super) fn view_escape(&mut self, e: &j::Expr) {
-        if let j::ExprKind::Lambda(..) = &e.kind {
-            self.lambda_escape(e, true);
-            return;
-        }
-        if holds_fn(&self.sig.ret) {
-            self.closure_escape(e);
-        }
-        if !self.returns_view {
-            return;
-        }
-        // What the value lends at the written return type: a tuple, list or `Some` display
-        // lends what each element does at its own type (#2454). An owned local returned as a
-        // view lends itself.
-        let ret = self.sig.ret.clone();
-        let mut sources = self.lent_at(e, &ret);
-        if let (true, j::ExprKind::Name(x)) = (sources.is_empty(), &e.kind) {
-            sources.push(x.clone());
-        }
-        if let Some(root) = self.root_of(&sources) {
-            match super::borrows::temporary_at(&root) {
-                Some(t) => self.err("E414", t, yan_diag::message("E414.returns_temporary", &[])),
-                None => self.err(
-                    "E414",
-                    e.span,
-                    yan_diag::message("E414.value_borrows_from", &[("root", &root)]),
-                ),
-            }
-        }
-    }
-
-    /// E406 at the first name the escaping lambda `e` captures that it may not: a view, a
-    /// guard or a `var` binding (4.6). A returned lambda may capture a view whose sources are
-    /// all parameters the `from` clause names (`from_ok`, R1416); one passed to a `sink`
-    /// parameter may not (#3333).
-    pub(super) fn lambda_escape(&mut self, e: &j::Expr, from_ok: bool) {
-        let j::ExprKind::Lambda(ps, body) = &e.kind else {
-            return;
-        };
-        let mut hit = None;
-        walk(body, &mut |x| {
-            if let j::ExprKind::Name(n) = &x.kind
-                && hit.is_none()
-                && ((self.views.contains(n)
-                    || self.borrows.contains_key(n)
-                    || self
-                        .ty_of_local(x)
-                        .is_some_and(|t| self.g.views.holds_ty(&t)))
-                    && !(from_ok && self.lent_from(n))
-                    || self.captured_var(n))
-                && !ps.contains(n)
-            {
-                hit = Some((n.clone(), x.span));
-            }
-        });
-        if let Some((n, sp)) = hit {
-            self.err("E406", sp, yan_diag::message("E406", &[("n", &n)]));
-        }
-    }
-
-    /// [`Self::view_escape`] again once the returned value `e` has run, when the first check
-    /// found nothing: a call inside it can store a borrower where a later part reads it,
-    /// `return pick(put(&hs, adder(s)), hs[0])` (R1415, #3368).
-    pub(super) fn escape_after_call(&mut self, e: &j::Expr, checked: bool) {
-        if !checked && !matches!(e.kind, j::ExprKind::Lambda(..)) && super::borrows::has_call(e) {
-            self.view_escape(e);
-        }
-    }
-
-    /// A returned closure that a `from` function made keeps the views it captured, so it
-    /// borrows that call's `from` arguments (4.6), and an iterator borrows what its `from`
-    /// adapters hold (R1335): each must be a parameter the `from` clause names, not a local
-    /// (E414).
-    fn closure_escape(&mut self, e: &j::Expr) {
-        let Some(sources) = self.sources(e) else {
-            return;
-        };
-        // A function that returns a view reports a local source below, with its other values.
-        if !self.returns_view
-            && let Some(root) = self.root_of(&sources)
-        {
-            match super::borrows::temporary_at(&root) {
-                Some(t) => self.err("E414", t, yan_diag::message("E414.returns_temporary", &[])),
-                None => self.err(
-                    "E414",
-                    e.span,
-                    yan_diag::message("E414.value_borrows_from", &[("root", &root)]),
-                ),
-            }
-            return;
-        }
-        let unnamed = sources
-            .iter()
-            .find(|s| self.is_param(s) && !self.is_from(s))
-            .map(|s| super::borrows::plain(s).to_owned());
-        if let Some(n) = unnamed {
-            let key = match self.sig.ret {
-                Ty::Coll("iter", _) => "E414.iter_unnamed_source",
-                _ => "E414.closure_unnamed_source",
-            };
-            self.err("E414", e.span, yan_diag::message(key, &[("n", &n)]));
-        }
     }
 
     /// `return C(..., become f(x))` (R456): `become` is legal as the last argument of a constructor
@@ -859,17 +776,5 @@ impl Lower<'_, '_, '_> {
             kind: j::ExprKind::Call(f.clone(), args),
             ..e.clone()
         }
-    }
-}
-
-/// Whether a value of type `t` is or holds a closure: an iterator holds what its adapters take
-/// (R1335).
-pub(super) fn holds_fn(t: &Ty) -> bool {
-    match t {
-        Ty::Fn(..) | Ty::Coll("iter", _) => true,
-        Ty::Option(x) | Ty::List(x) | Ty::Set(x) => holds_fn(x),
-        Ty::Dict(a, b) | Ty::Result(a, b) => holds_fn(a) || holds_fn(b),
-        Ty::Tuple(ts) => ts.iter().any(holds_fn),
-        _ => false,
     }
 }

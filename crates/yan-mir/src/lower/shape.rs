@@ -248,6 +248,8 @@ pub(super) struct Types<'m> {
     pub(super) externs: HashMap<String, R<crate::ffi::ExternFn>>,
     /// What constructors say about which pattern binders view their scrutinee.
     pub(super) ctors: yan_check::own::Ctors,
+    /// The types of the module's closure captures, for what a `once` body owns on entry.
+    pub(super) captures: yan_core::bindings::CaptureTypes,
 }
 
 /// The default-target layout of `ty` against the records and sums in `items`, or what it uses that
@@ -258,6 +260,7 @@ pub fn layout_of<'a>(items: impl IntoIterator<Item = &'a y::ItemKind>, ty: &y::T
         sums: HashMap::new(),
         externs: HashMap::new(),
         ctors: Default::default(),
+        captures: HashMap::new(),
     };
     for it in items {
         match it {
@@ -326,9 +329,69 @@ fn tie(stack: &mut Stack, built: R<Shape>) -> R<Shape> {
 impl Types<'_> {
     /// The module declares a record or sum by the bare name `name`, which hides the built-in
     /// type of that name (17.2); a qualified `record other.Ref` does not.
-    fn declares(&self, name: &str) -> bool {
+    /// Whether a bare `name` with no arguments is laid out as the program's own record or sum of
+    /// that name, which [`Types::shape_node`] builds before any std type of the name (R1417,
+    /// 17.2): a std shape matched by its name is the std type only when this is false.
+    pub(super) fn lays_out_own(&self, name: &str) -> bool {
+        self.recs.get(name).is_some_and(|r| r.tparams.is_empty())
+            || self.sums.get(name).is_some_and(|s| s.tparams.is_empty())
+    }
+
+    /// The built-in std type that record shape `s` is: its name when it is one of
+    /// [`BUILT_IN_RECS`] and the program does not lay that name out as its own type
+    /// ([`Types::lays_out_own`]). `None` for a module's own record of a std name, which is an
+    /// ordinary record (R1274, R1417, 17.2), and for any other shape. Every pass that treats
+    /// a record as a std type by its name asks this, so all of them agree with the layout.
+    /// A built-in spelled by its full path beside a module's own type of its name,
+    /// `std.time.TimeZone` (`yan_core::std_copy::built_in`, R1498, #4189), is the built-in.
+    pub(super) fn built_in<'s>(&self, s: &'s Shape) -> Option<&'s str> {
+        match s {
+            Shape::Rec(n, _) if yan_core::std_copy::built_in(n).is_some() => {
+                yan_core::std_copy::built_in(n)
+            }
+            Shape::Rec(n, _) if BUILT_IN_RECS.contains(&n.as_str()) && !self.lays_out_own(n) => {
+                Some(n)
+            }
+            _ => None,
+        }
+    }
+
+    /// The layout of the built-in std type `name` ([`yan_core::std_copy::BUILT_IN`]) at `args`,
+    /// whatever the module declares: the record [`Self::shape_node`] builds for it.
+    fn built_in_layout(&self, name: &str, args: &[y::TArg], stack: &mut Stack) -> Option<R<Shape>> {
+        yan_core::std_copy::built_in_module(name)?;
+        Some(Ok(match (name, args) {
+            ("Secret", [y::TArg::Type(e)]) => {
+                let value = match self.shape_in(e, stack) {
+                    Ok(v) => v,
+                    Err(e) => return Some(Err(e)),
+                };
+                Shape::Rec("Secret".into(), vec![("value".into(), value)])
+            }
+            ("Duration", []) => actor::duration(),
+            ("Instant", []) => time::shape(true),
+            (n, []) => proc::std_type(n).or_else(|| civil::std_type(n))?,
+            _ => return None,
+        }))
+    }
+
+    pub(super) fn declares(&self, name: &str) -> bool {
         self.recs.get(name).is_some_and(|r| r.path.len() == 1)
             || self.sums.get(name).is_some_and(|s| s.path.len() == 1)
+    }
+
+    /// The std types the program holds under their full paths (`yan_core::std_origin`).
+    pub(super) fn copies(&self) -> yan_core::std_origin::Copies {
+        let recs = self.recs.values().map(|r| &r.path);
+        yan_core::std_origin::Copies::among(recs.chain(self.sums.values().map(|s| &s.path)))
+    }
+
+    /// Whether record shape `s` is std module `module`'s record `bare`: its copy, or the bare
+    /// name where the program declares no copy of it (`yan_core::std_origin`), never a module's
+    /// own record of the name, which is an ordinary record (R1274, R1417, #4188). Every pass
+    /// that gives a std-declared record std's behaviour by its name asks this.
+    pub(super) fn is_std_rec(&self, s: &Shape, module: &str, bare: &str) -> bool {
+        matches!(s, Shape::Rec(n, _) if self.copies().is(n, module, bare))
     }
 
     /// A built-in capability handler, which a program cannot make from bytes (6.7 item 9).
@@ -403,6 +466,18 @@ impl Types<'_> {
         if let Some(k) = knot(stack, &inst) {
             return Some(Ok(k));
         }
+        // A field that grows the type's own arguments (`G[T]` holding `G[List[T]]`) needs a new
+        // instance at every level, which native code, one shape per instance, cannot finish:
+        // E275 past R772's bound, as Rust refuses the drop glue of such a type (#4267).
+        let head = yan_core::subst::instance(&n.path, &[]);
+        let nested = (stack.active.iter())
+            .filter(|(a, _)| a.strip_prefix(&head).is_some_and(|r| r.starts_with('[')))
+            .count();
+        if nested >= yan_core::budget::INSTANCE_DEPTH {
+            let depth = yan_core::budget::INSTANCE_DEPTH.to_string();
+            let msg = yan_diag::message("E275", &[("name", &head), ("depth", &depth)]);
+            return Some(super::refusal::coded("E275", msg));
+        }
         stack.active.push((inst.clone(), Rc::default()));
         let built = (|| {
             let mut out = Vec::new();
@@ -468,6 +543,21 @@ impl Types<'_> {
                     .map(|t| self.shape_in(t, stack))
                     .collect::<R<_>>()?,
             )),
+            // A built-in std type a std item names beside a module's own type of its name,
+            // spelled by its full path (R1498, #4189): the built-in's layout under that path,
+            // which [`Types::built_in`] reads as the built-in.
+            y::Type::Named(n)
+                if n.path.len() == 1 && yan_core::std_copy::built_in(&n.path[0]).is_some() =>
+            {
+                let name = n.path[0].as_str();
+                let bare = yan_core::std_copy::built_in(name).expect("checked");
+                match self.built_in_layout(bare, &n.args, stack) {
+                    Some(Ok(Shape::Rec(_, fs))) => Ok(Shape::Rec(name.to_owned(), fs)),
+                    Some(Ok(_)) => unreachable!("a built-in std type laid out as a record"),
+                    Some(Err(e)) => Err(e),
+                    None => unsupported(format!("type `{name}` with these arguments")),
+                }
+            }
             y::Type::Named(n) if n.path.len() == 1 => {
                 let name = n.path[0].as_str();
                 match (name, n.args.as_slice()) {
@@ -486,6 +576,11 @@ impl Types<'_> {
                         return self
                             .generic_shape(n, stack)
                             .unwrap_or_else(|| unsupported(format!("type `{name}[..]`")));
+                    }
+                    // A literal-sized `Array` is laid out as its storage, the row-major list
+                    // (11.2, RFC 0206 D3).
+                    ("Array", _) if let Some(list) = yan_core::array::storage(t) => {
+                        return self.shape_in(&list, stack);
                     }
                     ("Str", []) => return Ok(Shape::Str),
                     // A `CStr` local holds the text of its `c"..."` literal; an extern call
@@ -545,11 +640,10 @@ impl Types<'_> {
                     // RFC 0175: a byte offset.
                     ("StrIndex", []) => return Ok(Shape::Scalar(I64)),
                     ("StrView", []) => return Ok(Shape::StrView),
-                    ("Secret", [y::TArg::Type(e)]) => {
-                        return Ok(Shape::Rec(
-                            "Secret".into(),
-                            vec![("value".into(), self.shape_in(e, stack)?)],
-                        ));
+                    ("Secret", [_]) => {
+                        return self
+                            .built_in_layout(name, &n.args, stack)
+                            .expect("a built-in std type");
                     }
                     // No lazy adapters natively: an `iter` from `std.itertools` is its list.
                     ("List" | "Iter", [y::TArg::Type(e)]) => {
@@ -647,16 +741,12 @@ impl Types<'_> {
                             Shape::Sum(name.to_owned(), vs)
                         } else if STD_FAILURES.contains(&name) {
                             Shape::Rec(name.to_owned(), Vec::new())
-                        } else if name == "Duration" {
-                            actor::duration()
                         } else if matches!(name, "i128" | "u128") {
                             time::wide(name)
-                        } else if let Some(s) = proc::std_type(name) {
-                            s
+                        } else if let Some(s) = self.built_in_layout(name, &[], stack) {
+                            s?
                         } else if let Some(s) = civil::std_type(name) {
                             s
-                        } else if name == "Instant" {
-                            time::shape(true)
                         } else if name == "Stopped" {
                             actor::stopped()
                         } else if let Some(s) = cluster::std_type(name) {
@@ -706,7 +796,10 @@ impl Types<'_> {
         match t {
             y::Type::Named(n) => {
                 let head = n.path.last().expect("named").as_str();
-                if n.path.len() == 1 && self.behind_block(head) {
+                // A literal-sized `Array` is its list, whose elements are behind a block.
+                if n.path.len() == 1
+                    && (self.behind_block(head) || yan_core::array::literal(n).is_some())
+                {
                     return;
                 }
                 out.push(head);
@@ -749,10 +842,33 @@ impl Types<'_> {
     }
 }
 
+/// The std types laid out as records that [`Types::shape_node`] builds itself, with no record
+/// of the program: a `Shape::Rec` of one of these names is the std type exactly when the
+/// program declares no type of that name ([`Types::built_in`]). The std types std declares as
+/// classes (`ZonedDateTime`, `TimeError`, `EncodingError` and the like) are records of the
+/// program, so their name in a shape does not say whose they are (#4181).
+pub(super) const BUILT_IN_RECS: &[&str] = &[
+    "Duration",
+    "Instant",
+    "MonoInstant",
+    "PlainDate",
+    "PlainTime",
+    "PlainDateTime",
+    "Period",
+    "TimeZone",
+    "i128",
+    "u128",
+    "Command",
+    "Secret",
+    "SortedMap",
+    "SortedSet",
+];
+
 /// The fieldless failure types of section 9, which std declares.
 /// Failures a `par` ranks below every other: a cancelled wait, and the `SessionClosed` a session
-/// operation turns it into (R394, R634).
-pub(super) const CANCEL_LIKE: &[&str] = &["Cancelled", "SessionClosed"];
+/// operation turns it into (R394, R634), each with the std module that declares it.
+pub(super) const CANCEL_LIKE: &[(&str, &str)] =
+    &[("error", "Cancelled"), ("session", "SessionClosed")];
 pub(super) const STD_FAILURES: &[&str] = &[
     "Cancelled",
     "Timeout",
@@ -835,6 +951,7 @@ fn default_layout_query_shares_completed_nominal_shapes() {
         sums: HashMap::new(),
         externs: HashMap::new(),
         ctors: Default::default(),
+        captures: HashMap::new(),
     };
     for i in &m.items {
         if let y::ItemKind::Record(r) = &i.kind {
@@ -895,6 +1012,7 @@ fn a_declared_recursive_ref_sum_boxes_its_recurrence() {
         sums: HashMap::new(),
         externs: HashMap::new(),
         ctors: Default::default(),
+        captures: HashMap::new(),
     };
     assert!(matches!(types.shape(&ref_i64), Ok(Shape::Ref(_))));
 }
@@ -923,6 +1041,7 @@ mod declared_builtin_names {
             sums: HashMap::new(),
             externs: HashMap::new(),
             ctors: Default::default(),
+            captures: HashMap::new(),
         };
         for i in &m.items {
             match &i.kind {

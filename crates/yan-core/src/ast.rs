@@ -336,6 +336,8 @@ pub enum Type {
 pub struct FnType {
     /// `par Fn(..)`: a closure of this type may run in several tasks at once (R436).
     pub par: bool,
+    /// `once Fn(..)`: a call consumes the value, as if it were passed `sink` (R815).
+    pub once: bool,
     pub params: Vec<(Conv, Type)>,
     pub ret: Box<Type>,
     pub uses: Option<CapSet>,
@@ -567,6 +569,9 @@ pub struct Call {
 /// The span is the argument's first token.
 pub enum Arg {
     Value(Conv, Atom, Span),
+    /// `inout` of a field or element of a binding (RFC 0191 D1); `inout x` of a whole binding is
+    /// a `Value`, so each argument has one form.
+    Place(Place, Span),
     Cap(Name, Span),
 }
 
@@ -580,14 +585,14 @@ pub enum Ctor {
     Tuple(Vec<Atom>),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Place {
     pub root: Name,
     pub root_span: Span,
     pub projs: Vec<Proj>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Proj {
     Field(Name, Span),
     Index(Atom),
@@ -595,6 +600,8 @@ pub enum Proj {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Closure {
+    /// Marked `once`: a call consumes it, and its body may consume what it captures (R816).
+    pub once: bool,
     pub captures: Vec<(Conv, Name, Span)>,
     pub params: Vec<Param>,
     pub ret: Type,
@@ -652,6 +659,21 @@ pub enum Literal {
     Char(char),
     Bool(bool),
     Unit,
+}
+
+impl Literal {
+    /// The type a literal has where nothing else gives it one, as `type_text` prints it: an
+    /// integer is `i64` and a float `f64`.
+    pub fn type_text(&self) -> &'static str {
+        match self {
+            Literal::Int(_) => "i64",
+            Literal::Float(_) => "f64",
+            Literal::Str(_) => "Str",
+            Literal::Char(_) => "char",
+            Literal::Bool(_) => "bool",
+            Literal::Unit => "Unit",
+        }
+    }
 }
 
 /// An integer literal's text as its sign and magnitude: an optional `-`, then decimal, `0x`,

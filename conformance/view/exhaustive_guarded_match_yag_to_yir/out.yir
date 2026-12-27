@@ -1,0 +1,27 @@
+module in
+
+record Pt { x: i64, name: Str }
+
+fn label(let p: Pt, let short: bool) -> Str {
+    loop '_l1 {
+        let _cp1: Pt = copy p
+        match _cp1 {
+            Pt { name: n, x: x } => {
+                if short {
+                    ret n
+                }
+            }
+            _ => {}
+        }
+        match p {
+            Pt { x: x, name: n } => {
+                let _t2: Str = std.text.concat(let n, let " at ")
+                let _t3: Str = std.fmt.show[i64](let x)
+                let _t4: Str = std.text.concat(let _t2, let _t3)
+                ret _t4
+            }
+            _ => {}
+        }
+        unreachable
+    }
+}

@@ -1,0 +1,35 @@
+-- spec: 4.5, 4.6
+-- rows: R1542, R1537, R1536
+-- note: a callee that stores a fail-transparent closure through its MutView argument writes the list under it, so the closure is stored when that list is the caller's MutView or var parameter, and a local list the caller returns carries its failure (#4316)
+-- expect: E426 at 20:39
+-- expect: E426 at 22:43
+-- expect: E426 at 27:3
+
+type Bad = { code: int }
+
+type F = (int) -> int
+
+put(m: MutView[F], f: F) =
+  m[0] = f
+
+check(x: int) -> int fail Bad =
+  if x < 0
+    fail Bad(code: x)
+  x
+
+fill(m: MutView[F]) fail Bad = put(m, v -> check(v)?)
+
+lent(var xs: List[F]) fail Bad = put(&xs, v -> check(v)?)
+
+listed() -> List[F] fail Bad =
+  var xs: List[F] = [v -> v]
+  put(&xs, v -> check(v)?)
+  xs
+
+here(x: int) -> int fail Bad =
+  var xs: List[F] = [v -> v]
+  put(&xs, v -> check(v)?)
+  xs[0](x)
+
+pub main() uses io =
+  io.print(str(here(3) else e -> e.code))

@@ -1,0 +1,46 @@
+# spec: 9.4, 9.6
+# rows: R956
+# note: an actor message run at `par concurrent` quiescence makes a `Block` send to a full, busy actor; inside a deadline scope the send fails `Timeout` at the scope's end, so the message's add never lands (#4232)
+# stdout:
+# 210
+
+class A:
+    n: int
+
+def hold(var self: A, var rx: Receiver[int]) -> int fail Cancelled | Timeout:
+    return rx.recv()? else 0
+
+def add(var self: A, v: int):
+    self.n += v
+
+def total(var self: A) -> int:
+    return self.n
+
+class B:
+    n: int
+
+def nudge(var self: B, s: SendOnly[A, Block], take tx: Sender[int]):
+    out = tx
+    actor.send(s).add(1) else e -> None
+    out.send(2) else e -> None
+
+def fill(s: SendOnly[A, Block], b: Actor[B], t: SendOnly[A, Block], take tx: Sender[int]):
+    actor.send(s).add(10) else e -> None
+    actor.send(b).nudge(t, tx) else e -> None
+
+def send_in_scope() -> int fail Timeout uses nondet, time:
+    a: Actor[A, Block] = actor.spawn(A(n=0), capacity=1)
+    u = actor.send_only(a)
+    t = actor.send_only(a)
+    b = actor.spawn(B(n=0))
+    tx, rx = Channel[int](1)
+    r = -3
+    with timeout(1 * s):
+        par concurrent:
+            r = a.hold(&rx) else e -> -2
+            fill(u, b, t, tx)
+    return r * 100 + (a.total() else e -> -1)
+
+def main() uses io, nondet, time:
+    with sched = sequential():
+        print(send_in_scope() else e -> -9)

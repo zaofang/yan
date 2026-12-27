@@ -4,6 +4,7 @@
 # stdout:
 # 127 -128
 # exit: 101
+# panic: overflow: float to integer conversion of NaN or of a value outside the integer type
 
 def main() uses io:
     a: float = 127.9

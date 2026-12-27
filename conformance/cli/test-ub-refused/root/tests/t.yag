@@ -4,6 +4,5 @@ def test_sum():
 def test_same(a: int):
     assert a == a
 
-def test_draw() uses rand:
-    n = rand.next_u64()
-    assert n == n
+def test_socket() uses net:
+    pass

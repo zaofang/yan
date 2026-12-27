@@ -32,7 +32,7 @@ Shape and unit errors are type errors. All shape-label and unit information MUST
 
 **Indexing.** `x[A: i]` selects along labelled axis `A` by position (integer) or by coordinate (a value of type `A`). Positional axes index by integer. Ranges `a..b` slice. Slices, transposes and broadcasts are strided views (4.5) and never alias mutable data. Indexing follows the rule for undecided goals (8.6): a refuted index is E501, and an index that cannot be proven compiles to a bounds check (with lint W820 in Yan Agent).
 
-**Representation.** `Buffer` pointer, shape and strides, row-major by default. Coordinates of a labelled axis are stored once as an index array beside the buffer.
+**Representation.** `Buffer` pointer, shape and strides, row-major by default. Coordinates of a labelled axis are stored once as an index array beside the buffer. **Literal sizes (R1501, R1503).** An array whose axes are all literal sizes keeps its sizes in its type, `Array[2, 3, f64]` in Yan Core (3.5), and is stored as the row-major list of its elements, `List[f64]`, with no shape or strides beside it, on every engine. One predicate decides which array that is and what it is stored as, for every pass: layout, `widen`, the checker and the property-test generators, which draw exactly as many elements as the product of its sizes (18.4, R301). A literal list and the array meet by the storage rule of 3.5 (R1502). An array with a size variable or a labelled axis keeps the representation above (RFC 0206 D1, D3).
 
 **Fusion.** Within one statement, elementwise operations and the reductions consuming them MUST be fused into a single loop nest. Loops whose body has no capabilities SHOULD be vectorized.
 

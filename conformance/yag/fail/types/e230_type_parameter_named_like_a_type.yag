@@ -1,0 +1,13 @@
+# spec: 3.6
+# rows: R519
+# note: a type parameter named like a module type is E230, not a reference to that type (#3495)
+# expect: E230 at 12:5
+
+class E:
+    x: int
+
+class A:
+    y: int
+
+def first[E](tag: E) -> E:
+    return tag

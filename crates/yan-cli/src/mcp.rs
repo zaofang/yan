@@ -564,6 +564,7 @@ fn query(root: &Path, body: &str, args: &Value, budget: &mut Budget) -> Result<V
     let deadline = limits.deadline;
     let r = yan_interp::query(
         &m,
+        &m,
         "query",
         limits,
         &mut std::io::sink(),
@@ -640,6 +641,7 @@ fn spec_check(
         let mut out = Vec::new();
         let (start, mut steps) = (Instant::now(), 0);
         let r = yan_interp::test_metered(
+            &m,
             &m,
             &x.name,
             budget.limits(Limits::default()),
@@ -1866,7 +1868,7 @@ def query() -> str fail JsonError:
         assert_eq!(r["structuredContent"]["ok"], true, "{r}");
     }
 
-    const MEM_NET: &str = r#"def serve(l: TcpListener) -> str fail NetError | Timeout:
+    const MEM_NET: &str = r#"def serve(var l: TcpListener) -> str fail NetError | Timeout:
     s = l.accept()?
     b = s.recv(100)?
     s.send(b)?
@@ -1877,7 +1879,7 @@ def roundtrip() -> str fail NetError | Timeout uses net:
     l = net.tcp_listen("127.0.0.1:0")?
     c = net.tcp_connect(l.addr())?
     c.send("ping".bytes())?
-    who = serve(l)?
+    who = serve(&l)?
     got = c.recv(2)?
     rest = c.recv(100)?
     end = c.recv(100)?

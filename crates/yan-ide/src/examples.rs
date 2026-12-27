@@ -1197,11 +1197,16 @@ pub fn ex_errors(db: &mut Database, path: &Path, src: &str) -> Result<Vec<Diagno
 /// Diagnostics of the augmented text, named `file`, as the written text reports them: errors in
 /// an appended function move to its `ex` line under the item of the function, and its other
 /// diagnostics go. A diagnostic of another file, such as a stopped import's, stays as it is.
+/// The example of `found` that diagnostic `d` of the augmented text of `file` belongs to.
+pub fn owner<'x>(file: &str, d: &Diagnostic, found: &'x [Example]) -> Option<&'x Example> {
+    found.iter().find(|x| x.covers(file, d))
+}
+
 pub fn remap(file: &str, diags: Vec<Diagnostic>, found: &[Example]) -> Vec<Diagnostic> {
     diags
         .into_iter()
         .filter_map(|mut d| {
-            let Some(x) = found.iter().find(|x| x.covers(file, &d)) else {
+            let Some(x) = owner(file, &d, found) else {
                 return Some(d);
             };
             if d.severity != Severity::Error {

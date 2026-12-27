@@ -24,6 +24,13 @@ pub const FULL: u64 = 7;
 pub const UNREACHABLE: u64 = 8;
 /// A send through `Remote` carried an argument the codec rejects: `SchemaMismatch` (R408).
 pub const SCHEMA_MISMATCH: u64 = 9;
+/// A wait on a busy actor that can neither park (it runs where no task can suspend, such as an
+/// actor message run at `par concurrent` quiescence) nor wait out a deadline scope: not
+/// supported yet, as in the interpreter ([`busy`]). The native entry points end the run with
+/// it ([`unsupported`]); the Rust API returns it, so the checked interpreter refuses the run
+/// and the process goes on (#4232). Past every status native code reads, and
+/// [`crate::chan::DEADLOCK`] and [`crate::chan::SHUTDOWN`].
+pub const BUSY: u64 = 13;
 /// A `Block` send in a cancelled task fails `Cancelled`.
 pub use crate::chan::CANCELLED;
 
@@ -49,16 +56,23 @@ enum Reason {
 /// thunk, a C-ABI entry or 0, to drop the arguments of a message it disposes of (#3298).
 pub type Message = [u64; 5];
 
-/// What an actor leaves to be disposed of: a dropped message, or a start closure's captures.
+/// What an actor leaves to be disposed of: a dropped message, a start closure's captures, or a
+/// stopped actor's state.
 pub enum Disposal {
     /// The message's drop thunk on its arguments, then its captures and arguments blocks.
     Message(Message),
     Env(u64),
+    /// A C-ABI drop thunk and the state slots it drops, held in a block made for the call and
+    /// freed after it (#4219).
+    State(u64, Vec<u64>),
 }
 
 thread_local! {
     /// `Some` while the machine disposes, which runs thunks as MIR: disposals queue here.
     static DEFERRED: RefCell<Option<Vec<Disposal>>> = const { RefCell::new(None) };
+    /// Native disposals made while [`STATE`] is borrowed, run once [`with`] releases it, so a
+    /// drop thunk whose glue reaches actor state again does not find it borrowed (#4230).
+    static PENDING: RefCell<Vec<Disposal>> = const { RefCell::new(Vec::new()) };
 }
 
 /// The machine disposes of what actors drop: [`take_disposals`] hands it out.
@@ -75,21 +89,43 @@ pub fn take_disposals() -> Vec<Disposal> {
     })
 }
 
+/// `d` is disposed of: by the machine when it defers disposals, else natively once no
+/// [`with`] holds [`STATE`] (#4230).
 fn dispose(d: Disposal) {
-    let queued = DEFERRED.with(|q| match q.borrow_mut().as_mut() {
+    let native = DEFERRED.with(|q| match q.borrow_mut().as_mut() {
         Some(q) => {
             q.push(d);
             None
         }
         None => Some(d),
     });
-    match queued {
-        None => {}
-        Some(Disposal::Env(env)) => {
+    if let Some(d) = native {
+        PENDING.with(|p| p.borrow_mut().push(d));
+        if STATE.with(|s| s.try_borrow_mut().is_ok()) {
+            run_pending();
+        }
+    }
+}
+
+/// Runs the native disposals queued while [`STATE`] was borrowed, and those they queue.
+fn run_pending() {
+    loop {
+        let queued = PENDING.with(|p| std::mem::take(&mut *p.borrow_mut()));
+        if queued.is_empty() {
+            return;
+        }
+        queued.into_iter().for_each(run_disposal);
+    }
+}
+
+/// A native disposal runs, outside every borrow of [`STATE`].
+fn run_disposal(d: Disposal) {
+    match d {
+        Disposal::Env(env) => {
             // SAFETY: the captures block of a start closure, owned by the actor.
             unsafe { crate::abi::yan_rt_free_env(env as *mut u64) }
         }
-        Some(Disposal::Message(m)) => {
+        Disposal::Message(m) => {
             // SAFETY: a message's captures and arguments blocks, from `yan_rt_alloc`, owned by
             // the mailbox; a nonzero drop thunk is a C-ABI entry that drops the arguments.
             unsafe {
@@ -101,6 +137,27 @@ fn dispose(d: Disposal) {
                 crate::abi::yan_rt_free_env(m[3] as *mut u64);
             }
         }
+        Disposal::State(drop, state) => {
+            // SAFETY: a fresh block of the state's slots, which the drop thunk, a C-ABI entry,
+            // drops and this frees.
+            unsafe {
+                let block = crate::abi::yan_rt_alloc(state.len().max(1) as u64);
+                std::ptr::copy_nonoverlapping(state.as_ptr(), block, state.len());
+                let drop: extern "C" fn(u64, u64, u64) = std::mem::transmute(drop as usize);
+                drop(0, 0, block as u64);
+                crate::abi::yan_rt_free_env(block);
+            }
+        }
+    }
+}
+
+/// The state slots `state` of an actor whose state drop thunk is `drop` (0 when the state holds
+/// nothing to drop) are dropped.
+fn drop_state(drop: u64, state: Option<Vec<u64>>) {
+    if let Some(s) = state
+        && drop != 0
+    {
+        dispose(Disposal::State(drop, s));
     }
 }
 
@@ -131,11 +188,15 @@ struct Actor {
     mail: VecDeque<Message>,
     /// A queued message is running, so the actor takes no other from its mailbox.
     running: bool,
-    /// The task path of the handler holding the state, while one does.
-    holder: Option<Vec<usize>>,
+    /// Each handler's take of the state not yet put back (R435): its task path and the start it
+    /// took the state from, innermost last. Only a take from the running start of an actor that
+    /// has not stopped holds the live state ([`Actor::holder`]); the others hold a state the
+    /// actor dropped when it stopped, which goes when they put it back (#4230).
+    holds: Vec<(Vec<usize>, u64)>,
     /// Why it stopped, until it restarts.
     stopped: Option<Reason>,
-    /// Starts so far, so a `@reentrant` handler that lent the state cannot retake a restart's.
+    /// Starts so far, so neither a handler that took the state nor a `@reentrant` one that lent
+    /// it can put back or retake across a restart.
     starts: u64,
     /// Why the last start stopped, for a `@reentrant` handler that lent it the state.
     ended: Option<Reason>,
@@ -148,15 +209,31 @@ struct Actor {
     restart: Restart,
     /// The restart thunk, then the start closure's code and captures block.
     start: [u64; 3],
+    /// The C-ABI thunk that drops the state, or 0 when it holds nothing to drop (#4219).
+    drop: u64,
 }
 
 impl Actor {
     /// Its queue is dropped, and its state with it (R813).
     fn stop(&mut self, why: Reason) {
         self.stopped = Some(why);
-        self.state = None;
-        self.holder = None;
+        drop_state(self.drop, self.state.take());
         self.mail.drain(..).for_each(free);
+    }
+
+    /// A take from start `start` holds the live state: the actor still runs that start.
+    fn live(&self, start: u64) -> bool {
+        start == self.starts && self.stopped.is_none()
+    }
+
+    /// The task path of the handler holding the live state, while one does.
+    fn holder(&self) -> Option<&Vec<usize>> {
+        self.holds.iter().find(|h| self.live(h.1)).map(|h| &h.0)
+    }
+
+    /// Task `me`'s innermost take of the state, by its index in `holds`.
+    fn take_of(&self, me: &[usize]) -> Option<usize> {
+        self.holds.iter().rposition(|h| h.0 == me)
     }
 
     /// Stopped for good: the start closure goes too.
@@ -266,8 +343,11 @@ thread_local! {
     static STATE: RefCell<State> = RefCell::default();
 }
 
+/// `f` on the actor state; what it disposes of natively runs after the borrow ends (#4230).
 pub(crate) fn with<T>(f: impl FnOnce(&mut State) -> T) -> T {
-    STATE.with(|s| f(&mut s.borrow_mut()))
+    let r = STATE.with(|s| f(&mut s.borrow_mut()));
+    run_pending();
+    r
 }
 
 /// A panic raised at site `key` of [`crate::panic_text`] with no operands.
@@ -278,13 +358,31 @@ pub(crate) fn panic_at(key: &str) -> ! {
 
 pub(crate) fn panic_with(kind: &str, msg: &str) -> ! {
     use std::io::Write;
+    crate::held::release_all();
     let _ = std::io::stdout().flush();
     eprintln!("panic({kind}): {msg}");
     std::process::exit(101)
 }
 
+/// The construct a [`BUSY`] status names: a handler call, or with `send` a `Block` send, that
+/// waits on a busy actor.
+pub fn busy(send: bool) -> String {
+    let what = if send { "a send" } else { "a handler call" };
+    format!("{what} that waits on a busy actor")
+}
+
+/// `status` from a handler call or a send for native code: a [`BUSY`] ends the run as not
+/// supported, and a status that ends the run raises its panic ([`crate::chan::raised`]).
+fn raised(status: u64, send: bool) -> u64 {
+    if status == BUSY {
+        unsupported(&busy(send));
+    }
+    crate::chan::raised(status)
+}
+
 pub(crate) fn unsupported(what: &str) -> ! {
     use std::io::Write;
+    crate::held::release_all();
     let _ = std::io::stdout().flush();
     eprintln!("yan: not supported yet: {what} in native code");
     std::process::exit(2)
@@ -356,7 +454,8 @@ pub extern "C" fn yan_rt_actor_ran() {
 
 /// A new actor with the `words` slots at `state`, a child of the innermost supervisor, with
 /// overflow `policy` 0 `Block`, 1 `DropOldest`, 2 `DropNew` or 3 `Reject` (R974): `restart` 0
-/// permanent, 1 transient, 2 temporary, restarted by calling `thunk(code, env, actor)`.
+/// permanent, 1 transient, 2 temporary, restarted by calling `thunk(code, env, actor)`. `drop`
+/// (a C-ABI drop thunk, or 0) drops the state when the actor stops (#4219).
 ///
 /// # Safety
 /// `state` holds `words` slots.
@@ -370,10 +469,11 @@ pub unsafe extern "C" fn yan_rt_actor_spawn(
     thunk: u64,
     code: u64,
     env: u64,
+    drop: u64,
 ) -> u64 {
     // SAFETY: the caller's contract.
     let v = unsafe { std::slice::from_raw_parts(state, words as usize) };
-    spawn(v, cap, policy, restart, [thunk, code, env]).unwrap_or_else(|kind| {
+    spawn(v, cap, policy, restart, [thunk, code, env], drop).unwrap_or_else(|kind| {
         panic_at(kind);
     })
 }
@@ -385,6 +485,7 @@ pub fn spawn(
     policy: u64,
     restart: u64,
     start: [u64; 3],
+    drop: u64,
 ) -> Result<u64, &'static str> {
     if cap < 1 {
         return Err("contract.spawn_capacity");
@@ -408,7 +509,7 @@ pub fn spawn(
             },
             mail: VecDeque::new(),
             running: false,
-            holder: None,
+            holds: Vec::new(),
             stopped: None,
             starts: 0,
             ended: None,
@@ -421,6 +522,7 @@ pub fn spawn(
                 _ => Restart::Temporary,
             },
             start,
+            drop,
         });
         id as u64
     }))
@@ -433,8 +535,10 @@ fn unwait(st: &mut State, me: &[usize]) {
 
 /// Task `me` waits on actor `id`, keyed apart from channels (R959): 1 when it parked. Where it
 /// cannot, nothing else runs, so it fails [`TIMEOUT`] at the enclosing deadline scope's end, or
-/// 5 s after the wait began outside every scope (9.6).
-fn wait(id: usize, me: Vec<usize>, in_task: bool, what: &str) -> u64 {
+/// outside every scope 5 s after the wait began (9.6) when no `par concurrent` block is running
+/// or one runs a task although every task is parked; otherwise, outside every scope, it is
+/// [`BUSY`], as the interpreter's wait is not supported there (#4232).
+fn wait(id: usize, me: Vec<usize>, in_task: bool) -> u64 {
     if sched::park(key(id), in_task) {
         with(|st| {
             if !st.since.iter().any(|(p, ..)| *p == me) {
@@ -444,8 +548,9 @@ fn wait(id: usize, me: Vec<usize>, in_task: bool, what: &str) -> u64 {
         });
         return 1;
     }
-    if !sched::forced() && !sched::idle() {
-        unsupported(&format!("{what} that waits on a busy actor"));
+    if !sched::forced() && !sched::idle() && crate::deadline::in_force().is_none() {
+        with(|st| unwait(st, &me));
+        return BUSY;
     }
     let since = with(|st| {
         let s = st.since.iter().find(|(p, ..)| *p == me).map(|w| (w.1, w.2));
@@ -474,7 +579,7 @@ fn cycle(st: &State, me: &[usize], id: usize) -> Option<Vec<usize>> {
     let mut callers = vec![me.to_vec()];
     let mut at = id;
     for _ in 0..=st.actors.len() {
-        let h = st.actors[at].holder.as_ref()?;
+        let h = st.actors[at].holder()?;
         if callers.iter().any(|c| c.starts_with(h)) {
             return callers.into_iter().max();
         }
@@ -496,10 +601,11 @@ pub unsafe extern "C" fn yan_rt_actor_take(id: u64, out: *mut u64, in_task: u64)
     let (r, state) = take(id, in_task != 0);
     // SAFETY: the caller's contract.
     unsafe { std::ptr::copy_nonoverlapping(state.as_ptr(), out, state.len()) };
-    r
+    raised(r, false)
 }
 
-/// [`yan_rt_actor_take`]: the status, and the state's slots when it is 0.
+/// [`yan_rt_actor_take`]: the status, and the state's slots when it is 0; [`BUSY`] where the
+/// call can neither wait nor time out, which the native entry point raises.
 pub fn take(id: u64, in_task: bool) -> (u64, Vec<u64>) {
     let me = sched::path();
     if with(|st| st.faults.refused(&me)) {
@@ -528,7 +634,8 @@ fn take_state(id: usize, in_task: bool, barrier: bool) -> (u64, Vec<u64>) {
             return Some((STOPPED, Vec::new()));
         }
         if let Some(s) = st.actors[id].state.take() {
-            st.actors[id].holder = Some(me.clone());
+            let a = &mut st.actors[id];
+            a.holds.push((me.clone(), a.starts));
             unwait(st, &me);
             // The handler runs on its actor's node (D1.3).
             let home = st.actors[id].home;
@@ -551,7 +658,7 @@ fn take_state(id: usize, in_task: bool, barrier: bool) -> (u64, Vec<u64>) {
     if let Some(r) = r {
         return r;
     }
-    let st = wait(id, me.clone(), in_task, "a handler call");
+    let st = wait(id, me.clone(), in_task);
     if st == 1 {
         with(|s| {
             if !s.waits.iter().any(|(p, _)| *p == me) {
@@ -563,7 +670,7 @@ fn take_state(id: usize, in_task: bool, barrier: bool) -> (u64, Vec<u64>) {
 }
 
 /// A `@reentrant` handler lends the state slots at `state` back to actor `id` at a suspension
-/// (9.6): the actor's start count, for [`yan_rt_actor_retake`].
+/// (9.6): the start count it took the state from, for [`yan_rt_actor_retake`].
 ///
 /// # Safety
 /// `state` holds the actor's state slots.
@@ -590,12 +697,9 @@ pub fn words(id: u64) -> usize {
 
 /// [`yan_rt_actor_lend`] over the state's slots.
 pub fn lend(id: u64, state: &[u64]) -> u64 {
-    put(id, state);
-    with(|st| {
-        let a = &mut st.actors[id as usize];
-        a.lent.push((sched::path(), false));
-        a.starts
-    })
+    let since = release(id, state);
+    with(|st| st.actors[id as usize].lent.push((sched::path(), false)));
+    since
 }
 
 /// The `@reentrant` handler that lent actor `id`'s state while it had made `since` starts takes
@@ -614,10 +718,11 @@ pub unsafe extern "C" fn yan_rt_actor_retake(
     let (r, state) = retake(id, since, in_task != 0);
     // SAFETY: the caller's contract.
     unsafe { std::ptr::copy_nonoverlapping(state.as_ptr(), out, state.len()) };
-    r
+    raised(r, false)
 }
 
-/// [`yan_rt_actor_retake`]: the status, and the state's slots when it is 0.
+/// [`yan_rt_actor_retake`]: the status, and the state's slots when it is 0; [`BUSY`] as for
+/// [`take`].
 pub fn retake(id: u64, since: u64, in_task: bool) -> (u64, Vec<u64>) {
     let id = id as usize;
     let restarted = with(|st| st.actors[id].starts != since && st.actors[id].stopped.is_none());
@@ -630,6 +735,8 @@ pub fn retake(id: u64, since: u64, in_task: bool) -> (u64, Vec<u64>) {
         let me = sched::path();
         with(|st| {
             let lent = &mut st.actors[id].lent;
+            // Lowered code retakes only after its `lend` in the same task (an internal
+            // invariant).
             let k = lent
                 .iter()
                 .rposition(|(p, _)| *p == me)
@@ -644,9 +751,11 @@ pub fn retake(id: u64, since: u64, in_task: bool) -> (u64, Vec<u64>) {
     (r, state)
 }
 
-/// A handler call ends: the state slots at `state` go back to actor `id` if this task holds it.
-/// 1 when the handler's failure stops the actor (RFC 0060 D3): it held the state, or it is a
-/// `@reentrant` handler that failed while it lent it; 0 when its retake failed.
+/// A handler call ends: the state slots at `state` go back to actor `id` if this task took it,
+/// or are dropped if the start it took them from stopped meanwhile (#4230). 1 when the
+/// handler's failure stops the actor (RFC 0060 D3): it held the live state, or it is a
+/// `@reentrant` handler that failed while it lent it; 0 when its retake failed or its start
+/// stopped.
 ///
 /// # Safety
 /// `state` holds the actor's state slots.
@@ -656,13 +765,17 @@ pub unsafe extern "C" fn yan_rt_actor_give(id: u64, state: *const u64) -> u64 {
     give(id, unsafe { slots(id, state) })
 }
 
-/// [`yan_rt_actor_give`] over the state's slots.
+/// [`yan_rt_actor_give`] over the state's slots. A handler that took the state from a start
+/// that stopped meanwhile puts it back to be dropped, and its failure stops nothing (#4230).
 pub fn give(id: u64, state: &[u64]) -> u64 {
     let me = sched::path();
-    let held = with(|st| st.actors[id as usize].holder.as_ref() == Some(&me));
-    if held {
+    let took = with(|st| {
+        let a = &st.actors[id as usize];
+        a.take_of(&me).map(|k| a.live(a.holds[k].1))
+    });
+    if let Some(live) = took {
         put(id, state);
-        return 1;
+        return u64::from(live);
     }
     with(|st| {
         leave(st, &me);
@@ -684,16 +797,35 @@ pub unsafe extern "C" fn yan_rt_actor_put(id: u64, state: *const u64) {
     put(id, unsafe { slots(id, state) });
 }
 
-/// [`yan_rt_actor_put`] over the state's slots.
+/// [`yan_rt_actor_put`] over the state's slots. A state taken from a start that stopped
+/// meanwhile is dropped, as the actor's state was when it stopped (#4219), and never replaces
+/// the state a restart made (#4230).
 pub fn put(id: u64, state: &[u64]) {
+    release(id, state);
+}
+
+/// The running task's innermost take of actor `id`'s state ends with the state slots `state`:
+/// the live state goes back to the actor, a stale one is dropped. The start the take was from.
+fn release(id: u64, state: &[u64]) -> u64 {
     let me = sched::path();
-    with(|st| {
+    let since = with(|st| {
         leave(st, &me);
         let a = &mut st.actors[id as usize];
-        a.state = Some(state.to_vec());
-        a.holder = None;
+        // Lowered code puts back or lends only after its take returned the state, in the same
+        // task (an internal invariant).
+        let k = a
+            .take_of(&me)
+            .expect("a handler puts back only a state it took");
+        let (_, since) = a.holds.remove(k);
+        if a.live(since) {
+            a.state = Some(state.to_vec());
+        } else {
+            drop_state(a.drop, Some(state.to_vec()));
+        }
+        since
     });
     sched::progressed();
+    since
 }
 
 /// Enqueue on actor `id` the message `thunk(code, env, args)` (R813), whose arguments `drop` (a
@@ -711,8 +843,14 @@ pub extern "C" fn yan_rt_actor_send(
     drop: u64,
     in_task: u64,
 ) -> u64 {
+    raised(send(id, [thunk, code, env, args, drop], in_task != 0), true)
+}
+
+/// [`yan_rt_actor_send`] of the message `m`, its thunk, code, captures, arguments and drop
+/// thunk: the same statuses, or [`BUSY`] where a `Block` send can neither wait nor time out, or
+/// [`crate::chan::SHUTDOWN`] where it outlived a drain's cancel grace.
+pub fn send(id: u64, m: Message, in_task: bool) -> u64 {
     let id = id as usize;
-    let m = [thunk, code, env, args, drop];
     let me = sched::path();
     let r = with(|st| {
         if let Some(s) = st.faults.lost_send(&me) {
@@ -733,8 +871,8 @@ pub extern "C" fn yan_rt_actor_send(
                 // A full mailbox parks a `Block` sender, so the actor runs its oldest message
                 // first; waiting is a cancellation point (9.6).
                 Policy::Block => {
-                    if sched::cancelled() {
-                        return Some(CANCELLED);
+                    if let Some(s) = sched::cancellation() {
+                        return Some(s);
                     }
                     return Some(if queued(st, id) { WORK } else { WAIT });
                 }
@@ -744,7 +882,7 @@ pub extern "C" fn yan_rt_actor_send(
         None
     });
     match r {
-        Some(WAIT) => wait(id, me, in_task != 0, "a send"),
+        Some(WAIT) => wait(id, me, in_task),
         Some(r) => r,
         None => {
             with(|st| unwait(st, &me));
@@ -857,14 +995,16 @@ pub unsafe extern "C" fn yan_rt_actor_restarted(id: u64, state: *const u64) {
     restarted(id, unsafe { slots(id, state) });
 }
 
-/// [`yan_rt_actor_restarted`] over the state's slots.
+/// [`yan_rt_actor_restarted`] over the state's slots. A state the actor still held is dropped
+/// (#4219).
 pub fn restarted(id: u64, state: &[u64]) {
-    with(|st| {
+    let (drop, old) = with(|st| {
         let a = &mut st.actors[id as usize];
         a.ended = a.stopped.take();
         a.starts += 1;
-        a.state = Some(state.to_vec());
+        (a.drop, a.state.replace(state.to_vec()))
     });
+    drop_state(drop, old);
 }
 
 /// Why actor `id` stopped, or why its last start did once it restarted.
@@ -953,6 +1093,7 @@ pub extern "C" fn yan_rt_sup_begin(low: u64, strategy: u64, intensity: i64, peri
 pub extern "C" fn yan_rt_sup_end_to(depth: u64) {
     with(|st| {
         while st.open.len() as u64 > depth {
+            // The loop runs while a scope is open past `depth`.
             let s = st.open.pop().expect("an open scope");
             let nodes = st.sups[s].nodes.as_ref().map(|n| n.1.clone());
             for s in nodes.unwrap_or_default().into_iter().rev().chain([s]) {
@@ -1041,4 +1182,154 @@ fn adopter(st: &State) -> usize {
 pub extern "C" fn yan_rt_sup_end() {
     let n = with(|st| st.open.len() as u64);
     yan_rt_sup_end_to(n.saturating_sub(1));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    thread_local! {
+        /// The first slot of each state the test drop thunk dropped, in order.
+        static DROPPED: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
+    }
+
+    /// A state drop thunk that records the state's one slot.
+    extern "C" fn record(_: u64, _: u64, block: u64) {
+        // SAFETY: yan-rt hands the thunk a block holding the state's slot.
+        let v = unsafe { *(block as *const u64) };
+        DROPPED.with(|d| d.borrow_mut().push(v));
+    }
+
+    /// A state drop thunk whose glue reaches actor state again, as drop glue that sends to an
+    /// actor or drops a handle's monitor would.
+    extern "C" fn reenter(_: u64, _: u64, block: u64) {
+        record(0, 0, block);
+        assert_eq!(words(0), 1);
+    }
+
+    /// A drop thunk as yan-rt holds it.
+    fn thunk(f: extern "C" fn(u64, u64, u64)) -> u64 {
+        f as usize as u64
+    }
+
+    fn dropped() -> Vec<u64> {
+        DROPPED.with(|d| d.borrow().clone())
+    }
+
+    /// Two restartable one-slot children of a `one_for_all` scope, a and b, whose states drop
+    /// through `drop`.
+    fn siblings(drop: u64) -> (u64, u64) {
+        yan_rt_sup_begin(0, 1, 5, 5_000_000_000);
+        let a = spawn(&[1], 4, 0, 0, [0; 3], drop).unwrap();
+        let b = spawn(&[100], 4, 0, 0, [0; 3], drop).unwrap();
+        (a, b)
+    }
+
+    /// A handler holds b's state while a's crash stops every sibling; the restart makes b's
+    /// state 200 and a's 2.
+    fn crash_and_restart(a: u64, b: u64) {
+        crashed(a, "e".into()).unwrap();
+        assert_eq!(yan_rt_actor_restart_next(), 1);
+        restarted(a, &[2]);
+        assert_eq!(yan_rt_actor_restart_next(), 1);
+        restarted(b, &[200]);
+        assert_eq!(yan_rt_actor_restart_next(), 0);
+    }
+
+    #[test]
+    fn a_handler_that_held_the_state_across_a_stop_drops_it_at_give() {
+        let (a, b) = siblings(thunk(record));
+        let (r, s) = take(b, false);
+        assert_eq!((r, s.as_slice()), (0, &[100][..]));
+        // a's crash stops b (one_for_all), whose state its handler holds.
+        crashed(a, "e".into()).unwrap();
+        assert_eq!(dropped(), vec![1]);
+        // b's handler ends: its failure stops nothing, and the state it held is dropped.
+        assert_eq!(give(b, &[101]), 0);
+        assert_eq!(dropped(), vec![1, 101]);
+    }
+
+    #[test]
+    fn a_handler_that_held_the_state_across_a_restart_never_replaces_the_new_state() {
+        let (a, b) = siblings(thunk(record));
+        assert_eq!(take(b, false).0, 0);
+        crash_and_restart(a, b);
+        assert_eq!(dropped(), vec![1]);
+        // The stale handler puts back its state: it is dropped, and b keeps its restart's.
+        put(b, &[101]);
+        assert_eq!(dropped(), vec![1, 101]);
+        assert_eq!(take(b, false), (0, vec![200]));
+        put(b, &[201]);
+        yan_rt_sup_end_to(0);
+        assert_eq!(dropped(), vec![1, 101, 201, 2]);
+    }
+
+    #[test]
+    fn a_stale_take_and_a_live_one_by_the_same_task_end_apart() {
+        let (a, b) = siblings(thunk(record));
+        assert_eq!(take(b, false).0, 0);
+        crash_and_restart(a, b);
+        // The same task takes the restart's state inside the stale handler: a failure of that
+        // inner handler would stop b, one of the stale handler would not.
+        assert_eq!(take(b, false), (0, vec![200]));
+        assert_eq!(give(b, &[201]), 1);
+        assert_eq!(give(b, &[101]), 0);
+        assert_eq!(dropped(), vec![1, 101]);
+        assert_eq!(take(b, false), (0, vec![201]));
+        put(b, &[202]);
+    }
+
+    #[test]
+    fn a_lend_of_a_state_taken_before_a_restart_cannot_retake_the_new_one() {
+        let (a, b) = siblings(thunk(record));
+        assert_eq!(take(b, false).0, 0);
+        crash_and_restart(a, b);
+        assert_eq!(lend(b, &[101]), 0);
+        assert_eq!(dropped(), vec![1, 101]);
+        assert_eq!(retake(b, 0, false).0, STOPPED);
+        assert_eq!(give(b, &[0]), 0);
+        assert_eq!(take(b, false), (0, vec![200]));
+        put(b, &[200]);
+    }
+
+    /// Actor a's state taken by task 0 of a two-task `par concurrent` block, whose task 1 now
+    /// runs.
+    fn held_by_a_sibling() -> u64 {
+        let a = spawn(&[1], 4, 0, 0, [0; 3], 0).unwrap();
+        let h = sched::yan_rt_par_begin(2, 0);
+        assert_eq!(sched::yan_rt_par_next(h), 0);
+        assert_eq!(take(a, true).0, 0);
+        sched::yan_rt_par_task_end(h);
+        assert_eq!(sched::yan_rt_par_next(h), 1);
+        a
+    }
+
+    #[test]
+    fn a_call_on_a_busy_actor_that_can_neither_park_nor_time_out_is_busy() {
+        let a = held_by_a_sibling();
+        // A call where no task can suspend (an actor message run at quiescence), outside every
+        // deadline scope: not supported, returned to the Rust API's caller (#4232).
+        assert_eq!(take(a, false), (BUSY, Vec::new()));
+        assert_eq!(retake(a, 0, false).0, BUSY);
+        assert_eq!(busy(false), "a handler call that waits on a busy actor");
+        assert_eq!(busy(true), "a send that waits on a busy actor");
+    }
+
+    #[test]
+    fn a_call_on_a_busy_actor_inside_a_deadline_scope_times_out_there() {
+        let a = held_by_a_sibling();
+        // A deadline that has passed: the call fails `Timeout` there, as the interpreter's does.
+        let at = crate::civil::mono_now() - 1;
+        crate::deadline::yan_rt_deadline_begin(0, (at >> 64) as i64, at as i64);
+        assert_eq!(take(a, false), (TIMEOUT, Vec::new()));
+        crate::deadline::yan_rt_deadline_end();
+    }
+
+    #[test]
+    fn a_state_drop_thunk_may_reach_actor_state() {
+        yan_rt_sup_begin(0, 0, 1, 5_000_000_000);
+        spawn(&[7], 4, 0, 2, [0; 3], thunk(reenter)).unwrap();
+        yan_rt_sup_end_to(0);
+        assert_eq!(dropped(), vec![7]);
+    }
 }

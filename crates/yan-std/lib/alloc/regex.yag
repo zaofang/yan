@@ -46,6 +46,22 @@ pub def find_all(self: Regex, s: str) -> list[Match]: ...
 
 @intrinsic
 @since("1.0")
+pub def group_count(self: Regex) -> int: ...
+
+@since("1.0")
+pub def find_all_text(self: Regex, s: str) -> list[str]:
+    """Python's `re.findall` for a pattern of at most one group: each whole match, or the text of
+    group 1, "" where it did not take part."""
+    pre self.group_count() <= 1
+    n = self.group_count()
+    out: list[str] = []
+    for m in self.find_all(s):
+        t = m.group(n) else ""
+        out.append(t)
+    return out
+
+@intrinsic
+@since("1.0")
 pub def split(self: Regex, s: str) -> list[str]: ...
 
 @intrinsic

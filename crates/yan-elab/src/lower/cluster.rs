@@ -46,7 +46,7 @@ impl Lower<'_, '_, '_> {
         let rest = self.encode_start_args(rest)?;
         if let Some(n) = node {
             let (cl, _) = self.atom(c, None)?;
-            let want = Ty::Data("Node".into());
+            let want = self.g.std_ty("Node");
             let (n, t) = self.atom(n, Some(&want))?;
             self.expect(&t, &want, at);
             let place = call(
@@ -67,8 +67,10 @@ impl Lower<'_, '_, '_> {
             return Ok((Rhs::Atom(h), Ty::Err, None));
         };
         self.wire_handlers(&ts[0], at);
+        // The only handle to the new actor becomes the `Remote` (R989): no second sender, so
+        // not `share`, which needs `uses nondet` (R442).
         let share = call(
-            "std.actor.share",
+            "std.cluster.remote",
             ts.iter().map(|t| t.targ()).collect(),
             vec![let_arg(h)],
             at,
@@ -191,12 +193,12 @@ impl Lower<'_, '_, '_> {
             "std.cluster.monitor",
             ts.iter()
                 .map(|t| t.targ())
-                .chain([Ty::Data("Stopped".into()).targ()])
+                .chain([self.g.std_ty("Stopped").targ()])
                 .collect(),
             vec![Arg::Cap("cluster".into(), at), let_arg(x)],
             at,
         );
-        let down = Ty::Coll("Receiver", vec![Ty::Data("Stopped".into())]);
+        let down = Ty::Coll("Receiver", vec![self.g.std_ty("Stopped")]);
         Ok((Rhs::Call(c), down, None))
     }
 }

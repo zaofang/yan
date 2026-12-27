@@ -170,6 +170,7 @@ fn run(m: &yan_core::ast::Module, name: &str, plain: bool, budget: &mut Budget) 
     let start = Instant::now();
     let r = yan_interp::test_metered(
         m,
+        m,
         name,
         budget.limits(Limits::default()),
         &mut std::io::sink(),

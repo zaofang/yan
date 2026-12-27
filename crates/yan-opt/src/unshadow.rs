@@ -5,7 +5,7 @@
 //! interpreter scopes names itself (R962) and keeps the source names its debugger shows. The
 //! hashed text names locals by binding order (R519), so a module's hash does not change.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use yan_core::ast::*;
 
@@ -14,8 +14,11 @@ use crate::generated::Names;
 pub(crate) fn module(m: &Module) -> Module {
     let copy = yan_check::own::ctors(&m.items);
     let mut u = Unshadow {
+        m,
         names: Names::new(m),
         units: copy.units(),
+        branch_jps: HashSet::new(),
+        hoisted: Vec::new(),
     };
     let mut out = m.clone();
     for it in &mut out.items {
@@ -32,8 +35,16 @@ pub(crate) fn module(m: &Module) -> Module {
 }
 
 struct Unshadow<'a> {
+    m: &'a Module,
     names: Names,
     units: &'a HashSet<Name>,
+    /// The join points that are part of a `par` branch (`bindings::branch_jps`): what their
+    /// bodies bind is owned to the end of the enclosing block, so a later binder of one of
+    /// those names hides it, as drop elaboration keys by name.
+    branch_jps: HashSet<*const Stmt>,
+    /// The names the join point walked last binds, its parameters and the top of its body,
+    /// renamed.
+    hoisted: Vec<Name>,
 }
 
 impl Unshadow<'_> {
@@ -51,7 +62,11 @@ impl Unshadow<'_> {
         let mut made = Vec::new();
         for i in 0..b.stmts.len() {
             let mut bound = Vec::new();
+            let branch = self.branch_jps.contains(&std::ptr::from_ref(&b.stmts[i]));
             let mut renames = self.nested(&mut b.stmts[i].kind, &vis, &mut bound);
+            if branch {
+                vis.extend(std::mem::take(&mut self.hoisted));
+            }
             if let StmtKind::Let { pat, .. } = &b.stmts[i].kind {
                 binders(pat, true, self.units, &mut bound);
             }
@@ -86,13 +101,14 @@ impl Unshadow<'_> {
     }
 
     /// A scope that binds `bound` over `body`, which `rename` renames in what declares them.
+    /// Returns the names it binds, `bound` and those at the top of `body`, renamed.
     fn scope(
         &mut self,
         bound: Vec<Name>,
         body: &mut Block,
         vis: &HashSet<Name>,
         rename: &mut dyn FnMut(&Ren),
-    ) {
+    ) -> Vec<Name> {
         let mut inner = vis.clone();
         for x in bound {
             if inner.contains(&x) {
@@ -104,7 +120,8 @@ impl Unshadow<'_> {
                 inner.insert(x);
             }
         }
-        self.block(body, &inner);
+        let (end, _) = self.block(body, &inner);
+        end.into_iter().filter(|n| !vis.contains(n)).collect()
     }
 
     /// Unshadows the blocks inside `k`. A `par` whose branches all fall through keeps what they
@@ -145,7 +162,7 @@ impl Unshadow<'_> {
             }
             StmtKind::Jp { params, body, .. } => {
                 let names = params.iter().map(|p| param_name(p).clone()).collect();
-                self.scope(names, body, vis, &mut |r| r.params(params));
+                self.hoisted = self.scope(names, body, vis, &mut |r| r.params(params));
             }
             StmtKind::ComptimeFor { name, body, .. } => {
                 let names = vec![name.clone()];
@@ -159,9 +176,18 @@ impl Unshadow<'_> {
             }
             StmtKind::Par { blocks, .. } => {
                 let exports = yan_check::par_exports(blocks);
+                // What a branch's join point bodies bind that the `par` exports
+                // (`bindings::jp_exports`): each `let` with its names in binding order.
+                let jp = yan_core::bindings::jp_exports(self.m, blocks);
+                let want: HashSet<*const Stmt> = jp.keys().copied().collect();
+                let mut before = HashMap::new();
+                let_binders(blocks, &want, self.units, &mut before);
+                for b in blocks.iter() {
+                    self.branch_jps.extend(yan_core::bindings::branch_jps(b));
+                }
                 let mut made: Vec<Ren> = Vec::new();
                 let mut seen = vis.clone();
-                for b in blocks {
+                for b in blocks.iter_mut() {
                     for r in &made {
                         r.block(b);
                     }
@@ -173,11 +199,60 @@ impl Unshadow<'_> {
                     return Vec::new();
                 }
                 bound.extend(seen.into_iter().filter(|n| !vis.contains(n)));
+                // Each exported name is read after the `par` by the name its `let` has now.
+                let mut after = HashMap::new();
+                let_binders(blocks, &want, self.units, &mut after);
+                for (s, names) in jp {
+                    let (Some(before), Some(after)) = (before.get(&s), after.get(&s)) else {
+                        continue;
+                    };
+                    for (x, y) in before.iter().zip(after) {
+                        if !names.contains(x) {
+                            continue;
+                        }
+                        if !bound.contains(y) {
+                            bound.push(y.clone());
+                        }
+                        if x != y {
+                            made.push(Ren {
+                                x: x.clone(),
+                                y: y.clone(),
+                                unit: self.units.contains(x),
+                            });
+                        }
+                    }
+                }
                 return made;
             }
             _ => {}
         }
         Vec::new()
+    }
+}
+
+/// The names each `let` of `want` binds, in order, by address: lets at the top of `blocks` or of
+/// the join point bodies there, as `bindings::jp_exports` gives them. Renaming writes names in
+/// place, so a statement keeps its address.
+fn let_binders(
+    blocks: &[Block],
+    want: &HashSet<*const Stmt>,
+    units: &HashSet<Name>,
+    out: &mut HashMap<*const Stmt, Vec<Name>>,
+) {
+    for b in blocks {
+        for s in &b.stmts {
+            match &s.kind {
+                StmtKind::Let { pat, .. } if want.contains(&std::ptr::from_ref(s)) => {
+                    let mut names = Vec::new();
+                    binders(pat, true, units, &mut names);
+                    out.insert(std::ptr::from_ref(s), names);
+                }
+                StmtKind::Jp { body, .. } => {
+                    let_binders(std::slice::from_ref(body), want, units, out)
+                }
+                _ => {}
+            }
+        }
     }
 }
 

@@ -1,0 +1,34 @@
+# spec: 17.4
+# rows: R886
+# note: two sums sharing a variant name keep their own item-level wire names in csv and json (#1382)
+# stdout:
+# c,d
+# r,rouge
+# Green,Blue
+#
+# True
+# {"c":{"tag":"r"},"d":{"tag":"rouge"}}
+# P(c=Red(), d=Red())
+
+@derive(Wire, Show, Eq)
+@wire(names={"Red": "r"})
+type C = Red() | Green()
+
+@derive(Wire, Show, Eq)
+@wire(names={"Red": "rouge"})
+type D = Red() | Blue()
+
+@derive(Wire, Show, Eq)
+class P:
+    c: C
+    d: D
+
+pub def main() uses io:
+    ps = [P(c=C.Red(), d=D.Red()), P(c=C.Green(), d=D.Blue())]
+    out = csv.dump[P](ps)
+    io.print(out)
+    back = csv.parse[P](out) else err -> []
+    io.print(back == ps)
+    j = json.dump[P](P(c=C.Red(), d=D.Red()))
+    io.print(j)
+    io.print(json.parse[P](j) else err -> P(c=C.Green(), d=D.Blue()))

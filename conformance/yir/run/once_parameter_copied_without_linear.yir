@@ -1,0 +1,42 @@
+-- spec: 4.6
+-- rows: R1530, R815
+-- note: a closure that owns no `@linear` value may still go to a `once` parameter whose callee copies it or calls it on one path only (#4298)
+-- stdout:
+-- 14 0
+
+module conf.once_parameter_copied_without_linear
+
+fn twice(sink f: once Fn() -> i64) -> i64 {
+    let k: once Fn() -> i64 = copy f
+    let a: i64 = f()
+    let b: i64 = k()
+    let r: i64 = add_checked_i64(let a, let b)
+    ret r
+}
+
+fn maybe(sink f: once Fn() -> i64, let c: bool) -> i64 {
+    if c {
+        let a: i64 = f()
+        ret a
+    }
+    ret 0
+}
+
+fn main(cap io: Io) -> Unit {
+    let x: i64 = 7
+    let g: once Fn() -> i64 = once fn [sink x]() -> i64 {
+        ret x
+    }
+    let a: i64 = twice(sink g)
+    let c: bool = lt_i64(let 2, let 1)
+    let j: once Fn() -> i64 = once fn []() -> i64 {
+        ret 9
+    }
+    let b: i64 = maybe(sink j, let c)
+    let s1: Str = std.fmt.show[i64](let a)
+    let s2: Str = std.fmt.show[i64](let b)
+    let t1: Str = std.text.concat(let s1, let " ")
+    let t2: Str = std.text.concat(let t1, let s2)
+    std.io.print(cap io, let t2)
+    ret ()
+}

@@ -13,7 +13,7 @@ impl Lower<'_, '_, '_> {
         args: &[j::Arg],
         at: Span,
     ) -> R<(Rhs, Ty, Option<Ty>)> {
-        let Ty::Fn(par, ps, ret) = t else {
+        let Ty::Fn(par, ps, ret, typed, _) = t else {
             unreachable!("a callable")
         };
         if args.len() != ps.len() || args.iter().any(|a| a.name.is_some()) {
@@ -36,14 +36,16 @@ impl Lower<'_, '_, '_> {
             self.expect(&t, p, a.span);
             out.push(let_arg(x));
         }
-        if !par {
+        if !par.par {
             self.fn_calls.push((n.to_owned(), f_span));
         }
-        // A direct call of a failing closure fails with the closure's own failure (4.6, RFC 0109).
+        // A direct call of a failing closure fails with the closure's own failure (4.6, RFC 0109),
+        // and a call of a value whose type writes `fail` with that failure (R1339).
         let fail = self.failing.get_mut(n).map(|f| {
             f.passed = true;
             f.fail.clone()
         });
+        let fail = typed.map(|e| *e).or(fail);
         Ok((Rhs::Call(call(n, vec![], out, at)), *ret, fail))
     }
 
@@ -80,7 +82,7 @@ impl Lower<'_, '_, '_> {
             vec![sink_arg(tried), let_arg(msg)],
             at,
         );
-        Ok((Rhs::Call(c), t, Some(Ty::Data("Error".into()))))
+        Ok((Rhs::Call(c), t, Some(self.g.std_ty("Error"))))
     }
 
     /// `bits.f(x, ...)` as the typed `<f>_<type>` operation for `x`'s integer type.
@@ -245,7 +247,8 @@ impl Lower<'_, '_, '_> {
         if crate::stdlib::decl(&path).is_some_and(|d| d.typed_at_call()) {
             return self.user_call(&path, None, args, at);
         }
-        let Some(mut p) = crate::stdlib::decl(&path).and_then(|d| d.plain()) else {
+        let Some(mut p) = crate::stdlib::decl(&path).and_then(|d| d.plain(&self.g.std_shadow))
+        else {
             return unsupported(yan_diag::message(
                 "E017.message_6",
                 &[("path", &path.to_string())],
@@ -427,13 +430,43 @@ impl Lower<'_, '_, '_> {
             );
             return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
         };
-        let Some(p) = Some(d).filter(|d| d.cap).and_then(|d| d.plain()) else {
+        let Some(p) = Some(d)
+            .filter(|d| d.cap)
+            .and_then(|d| d.plain(&self.g.std_shadow))
+        else {
             return unsupported(yan_diag::message(
                 "E017.capability_operation",
                 &[("cap", cap), ("op", op)],
             ));
         };
         self.std_call(&path, p, vec![Arg::Cap(cap.to_owned(), at)], args, op, at)
+    }
+
+    /// `e`, an argument written in std (a parameter's omitted default) or made for a std call, at
+    /// std parameter type `pt`. Its names resolve in std (17.2, R1498): a bare variant `V` or
+    /// `V(...)` of `pt`'s std sum is that sum's variant, also where the module's own sum takes
+    /// the bare name (`NearestEven()` for `math.floor_div` beside a module's own `Round`, #4125).
+    pub(super) fn std_written(&mut self, e: &j::Expr, pt: &Ty) -> R<(Atom, Ty)> {
+        let (v, args) = match &e.kind {
+            j::ExprKind::Name(v) => (v, &[][..]),
+            j::ExprKind::Call(f, args) => match &f.kind {
+                j::ExprKind::Name(v) => (v, args.as_slice()),
+                _ => return self.atom(e, Some(pt)),
+            },
+            _ => return self.atom(e, Some(pt)),
+        };
+        match pt {
+            Ty::Data(s)
+                if self.g.std_sums.contains(s)
+                    && self.g.qualified_variant(s, v).is_some()
+                    && self.g.variant_path(v, s).len() > 1 =>
+            {
+                let s = s.clone();
+                let (r, t, _) = self.variant_call(v, &s, args, e.span, Some(pt))?;
+                self.atom_of(r, t, Some(pt), e.span)
+            }
+            _ => self.atom(e, Some(pt)),
+        }
     }
 
     /// `log.info(msg, key=value, ...)` as `log.event(InfoLevel(), msg, [("key", show(value))])`,
@@ -494,24 +527,26 @@ impl Lower<'_, '_, '_> {
             kind: j::ArgKind::Expr(e),
             span: at,
         };
-        let mut synth = Vec::new();
-        let f = if op == "span" {
-            "span"
-        } else {
+        let f = if op == "span" { "span" } else { "event" };
+        let path = format!("std.log.{f}");
+        let mut p = crate::stdlib::decl(&path)
+            .and_then(|d| d.plain(&self.g.std_shadow))
+            .expect("std.log declares the operation");
+        let mut lead = vec![Arg::Cap(cap.to_owned(), at)];
+        // The level is std's `Level`, a copy beside a module's own `Level` (R1498, #4125).
+        if f == "event" {
             let level = format!("{}{}Level", op[..1].to_uppercase(), &op[1..]);
-            synth.push(arg(ex(j::ExprKind::Call(
+            let level = ex(j::ExprKind::Call(
                 Box::new(ex(j::ExprKind::Name(level))),
                 Vec::new(),
-            ))));
-            "event"
-        };
-        synth.push(arg(msg));
-        synth.push(arg(ex(j::ExprKind::List(fields))));
-        let path = format!("std.log.{f}");
-        let p = crate::stdlib::decl(&path)
-            .and_then(|d| d.plain())
-            .expect("std.log declares the operation");
-        self.std_call(&path, p, vec![Arg::Cap(cap.to_owned(), at)], &synth, op, at)
+            ));
+            p.names.remove(0);
+            let (_, pt) = p.params.remove(0);
+            let (a, _) = self.std_written(&level, &pt)?;
+            lead.push(Arg::Value(Conv::Let, a, at));
+        }
+        let synth = vec![arg(msg), arg(ex(j::ExprKind::List(fields)))];
+        self.std_call(&path, p, lead, &synth, op, at)
     }
 
     /// A log message is a `Template` (R452): an interpolating f-string is E233, and a t-string
@@ -658,7 +693,7 @@ impl Lower<'_, '_, '_> {
             at,
         );
         if op == "parse" {
-            Ok((Rhs::Call(c), rt, Some(Ty::Data("JsonError".into()))))
+            Ok((Rhs::Call(c), rt, Some(self.g.std_ty("JsonError"))))
         } else {
             Ok((Rhs::Call(c), Ty::Str, None))
         }
@@ -757,7 +792,7 @@ impl Lower<'_, '_, '_> {
             Ok((
                 Rhs::Call(c),
                 Ty::List(Box::new(rt)),
-                Some(Ty::Data("CsvError".into())),
+                Some(self.g.std_ty("CsvError")),
             ))
         } else {
             Ok((Rhs::Call(c), Ty::Str, None))
@@ -835,7 +870,7 @@ impl Lower<'_, '_, '_> {
             vec![let_arg(xs), let_arg(Atom::Lit(Literal::Str(schema), at))],
             at,
         );
-        Ok((Rhs::Call(c), rt, Some(Ty::Data("CliError".into()))))
+        Ok((Rhs::Call(c), rt, Some(self.g.std_ty("CliError"))))
     }
 
     /// `rand.choice(xs)` and `rand.shuffle(&xs)`, the generic operations of `Rand`.

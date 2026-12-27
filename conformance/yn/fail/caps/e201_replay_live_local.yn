@@ -1,0 +1,9 @@
+-- spec: 7.6
+-- rows: R1473
+-- note: a local named in replay(t, live: [...]) is not a capability handle, so it is E201, not the text of its name
+-- expect: E201 at 8:36
+
+pass(t: Trace) -> int uses log =
+  metrics = 3
+  with log = replay(t, live: [log, metrics])
+    metrics

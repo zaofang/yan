@@ -1,0 +1,8 @@
+-- spec: 7.6
+-- rows: R1473
+-- note: replay(t, live: [...]) names only capabilities the function holds, as record(caps) does
+-- expect: E201 at 7:36
+
+pass(t: Trace) -> int uses log =
+  with log = replay(t, live: [log, metrics])
+    1

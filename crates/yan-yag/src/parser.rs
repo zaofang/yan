@@ -92,6 +92,15 @@ struct Parser {
     comps: usize,
     nesting: usize,
     deadline: Option<Instant>,
+    /// Token ranges of the top-level constructs the module loop read, failed ones included (18.5).
+    tops: Vec<(usize, usize)>,
+}
+
+/// The file's leading comment lines, which the printer keeps on their own (R376). A `#:` doc
+/// line documents the item below it (R1313), so it ends the header.
+pub(crate) fn header(src: &str) -> impl Iterator<Item = &str> {
+    src.lines()
+        .take_while(|l| l.starts_with('#') && !l.starts_with("#:"))
 }
 
 /// Parse a `.yag` file. The module is `None` only when the lexer stopped early.
@@ -110,6 +119,21 @@ pub(crate) fn parse_with_deadline(
     strict: bool,
     deadline: Option<Instant>,
 ) -> (Option<Module>, Vec<Issue>, Cst) {
+    let (m, issues, cst, _) = read(src, strict, deadline);
+    (m, issues, cst)
+}
+
+/// The lenient `parse` and the line range of each top-level construct it read, an item that
+/// failed to parse included (18.5).
+pub fn parse_tops(src: &str) -> (Option<Module>, Vec<Issue>, Vec<(u32, u32)>) {
+    let (m, issues, _, tops) = read(src, false, None);
+    (m, issues, tops)
+}
+
+/// A read: the module, its issues, its lossless tree and its top-level line ranges.
+type Read = (Option<Module>, Vec<Issue>, Cst, Vec<(u32, u32)>);
+
+fn read(src: &str, strict: bool, deadline: Option<Instant>) -> Read {
     let lexed = lex(src);
     let mut p = Parser {
         toks: lexed.tokens,
@@ -125,6 +149,7 @@ pub(crate) fn parse_with_deadline(
         comps: 0,
         nesting: 0,
         deadline,
+        tops: Vec::new(),
     };
     let m = (!lexed.fatal).then(|| {
         p.check_names();
@@ -132,15 +157,21 @@ pub(crate) fn parse_with_deadline(
             let notes = crate::nested::lift(&mut p.toks);
             p.issues.extend(notes);
         }
-        let header = src
-            .lines()
-            .take_while(|l| l.starts_with('#'))
-            .map(str::to_owned)
-            .collect();
+        let header = header(src).map(str::to_owned).collect();
         p.module(header)
     });
     let cst = syntax(src, &p.toks, &lexed.comments, &p.nodes);
-    (m, p.issues, cst)
+    let code = |t: &&Token| !matches!(t.tok, Tok::Newline | Tok::Indent | Tok::Dedent | Tok::Eof);
+    let tops = p
+        .tops
+        .iter()
+        .filter_map(|&(from, to)| {
+            let toks = p.toks[from..to].iter().filter(code);
+            let first = toks.clone().map(|t| t.span.line).min()?;
+            Some((first, toks.map(|t| t.span.end_line).max()?))
+        })
+        .collect();
+    (m, p.issues, cst, tops)
 }
 
 fn syntax(
@@ -621,45 +652,52 @@ impl Parser {
                 self.bump();
                 continue;
             }
-            if self.is_kw("import") || (self.is_kw("from") && self.toks[self.pos].line_start) {
-                let sp = self.span();
-                self.note("N01", sp, yan_diag::message("N01", &[]));
-                self.skip_line();
-                continue;
-            }
-            if !self.strict
-                && self.at_loose_ex()
-                && let Some(ItemKind::Func(FuncDef {
-                    body: Some(body), ..
-                })) = m.items.last_mut().map(|it| &mut it.kind)
-            {
-                let sp = self.span();
-                match self.contract() {
-                    Ok(c) => {
-                        self.note("N32", sp, yan_diag::message("N32", &[]));
-                        body.contracts.push(c);
-                    }
-                    Err(e) => self.recover(e),
-                }
-                continue;
-            }
-            if self.is_kw("pub") && matches!(self.tok_at(1), Tok::Name(n) if n == "use") {
-                match self.reexport() {
-                    Ok(r) => m.reexports.push(r),
-                    Err(e) => self.recover(e),
-                }
-                continue;
-            }
-            match self.item() {
-                Ok(it) => m.items.push(it),
-                Err(e) => self.recover(e),
-            }
-            m.items.append(&mut self.lifted);
+            let from = self.pos;
+            self.top(&mut m);
+            self.tops.push((from, self.pos));
         }
         if !self.strict {
             self.sums_from_aliases(&mut m);
         }
         m
+    }
+
+    /// One top-level construct of the module loop.
+    fn top(&mut self, m: &mut Module) {
+        if self.is_kw("import") || (self.is_kw("from") && self.toks[self.pos].line_start) {
+            let sp = self.span();
+            self.note("N01", sp, yan_diag::message("N01", &[]));
+            self.skip_line();
+            return;
+        }
+        if !self.strict
+            && self.at_loose_ex()
+            && let Some(ItemKind::Func(FuncDef {
+                body: Some(body), ..
+            })) = m.items.last_mut().map(|it| &mut it.kind)
+        {
+            let sp = self.span();
+            match self.contract() {
+                Ok(c) => {
+                    self.note("N32", sp, yan_diag::message("N32", &[]));
+                    body.contracts.push(c);
+                }
+                Err(e) => self.recover(e),
+            }
+            return;
+        }
+        if self.is_kw("pub") && matches!(self.tok_at(1), Tok::Name(n) if n == "use") {
+            match self.reexport() {
+                Ok(r) => m.reexports.push(r),
+                Err(e) => self.recover(e),
+            }
+            return;
+        }
+        match self.item() {
+            Ok(it) => m.items.push(it),
+            Err(e) => self.recover(e),
+        }
+        m.items.append(&mut self.lifted);
     }
 
     /// N13 and N24: `type S = A | B` over undeclared names, or over classes used nowhere else,
@@ -870,7 +908,9 @@ impl Parser {
         } else if self.is_kw("class") {
             let ns = name_at(self);
             self.bump();
-            (ItemKind::Record(self.class_rest(vis)?), ns)
+            let r = self.class_rest(vis)?;
+            self.declared_type_name("class", &r.name, ns);
+            (ItemKind::Record(r), ns)
         } else if self.soft("type") && matches!(self.tok_at(1), Tok::Name(n) if is_type_name(n)) {
             let ns = name_at(self);
             self.bump();
@@ -878,7 +918,9 @@ impl Parser {
         } else if self.soft("trait") && matches!(self.tok_at(1), Tok::Name(_)) {
             let ns = name_at(self);
             self.bump();
-            (ItemKind::Trait(self.trait_rest()?), ns)
+            let t = self.trait_rest()?;
+            self.declared_type_name("trait", &t.name, ns);
+            (ItemKind::Trait(t), ns)
         } else if self.soft("impl")
             && (matches!(self.tok_at(1), Tok::Name(_))
                 || self.is_op_at(1, "[")
@@ -918,6 +960,31 @@ impl Parser {
             span,
             name_span,
         })
+    }
+
+    /// 13.2 declares a class or trait by a `TYPENAME`, which 13.1 shapes as PascalCase, so a
+    /// name that does not start with a capital is the token the grammar does not expect there
+    /// (E100), as Yan's reader reports `type u128 = ...`. Every built-in type word that 13.2's
+    /// `base` and `scalar` spell in lowercase, every name 16.3 respells and every Yan Core
+    /// spelling of a scalar (`uint128`, `int`, `str`, `u128`) is such a name, so a module's own
+    /// type never takes a built-in's name, which in a type is always the built-in (R460, #4190).
+    /// The parse goes on, so later items are still read. Consecutive capitals are `check_names`'s.
+    fn declared_type_name(&mut self, what: &str, name: &str, at: Span) {
+        if is_type_name(name) {
+            return;
+        }
+        let built_in = matches!(name, "bool" | "char" | "tuple" | "int64" | "float64")
+            || [Surface::Yag, Surface::Yir, Surface::Yn]
+                .into_iter()
+                .any(|s| type_row(name, s).is_some());
+        let message = if built_in {
+            yan_diag::message("E100.built_in_type", &[("n", name), ("what", what)])
+        } else {
+            let found = yan_diag::message("parse.quoted", &[("text", name)]);
+            let wanted = yan_diag::message("parse.type_name", &[]);
+            yan_diag::message("E100.unexpected", &[("found", &found), ("wanted", &wanted)])
+        };
+        self.error("E100", at, message);
     }
 
     /// After `def` or `lemma`.
@@ -1908,8 +1975,15 @@ impl Parser {
                 args: Vec::new(),
             });
         }
-        let par = self.is_kw("par") && self.is_kw_at(1, "Callable");
+        // `par`, `once` or `par once` before `Callable` (R436, R815).
+        let par = self.is_kw("par")
+            && (self.is_kw_at(1, "Callable")
+                || self.is_kw_at(1, "once") && self.is_kw_at(2, "Callable"));
         if par {
+            self.bump();
+        }
+        let once = self.is_kw("once") && self.is_kw_at(1, "Callable");
+        if once {
             self.bump();
         }
         if self.is_kw("Callable") && self.is_op_at(1, "[") {
@@ -1938,6 +2012,7 @@ impl Parser {
             self.expect_op("]")?;
             return Ok(Type::Callable {
                 par,
+                once,
                 params,
                 ret,
                 fail,
@@ -3368,6 +3443,7 @@ impl Parser {
             comps: 0,
             nesting: self.nesting,
             deadline: self.deadline,
+            tops: Vec::new(),
         };
         let r = sub.expr();
         self.issues.append(&mut sub.issues);
@@ -3485,5 +3561,46 @@ mod resource_tests {
         );
         let (_, issues, _) = parse_with_syntax(&src, false);
         assert!(issues.iter().any(|i| i.message.contains("nesting")));
+    }
+}
+
+#[cfg(test)]
+mod declared_type_name_tests {
+    use super::*;
+
+    fn e100(src: &str, strict: bool) -> Vec<String> {
+        let (_, issues, _) = parse_with_syntax(src, strict);
+        issues
+            .iter()
+            .filter(|i| i.code == "E100")
+            .map(|i| i.message.clone())
+            .collect()
+    }
+
+    /// A class or trait is declared by a type name, so one named like a built-in that a
+    /// surface spells in lowercase is E100 in both readers, and a PascalCase one is not (#4190).
+    #[test]
+    fn lowercase_class_and_trait_names_are_e100() {
+        for strict in [false, true] {
+            for n in [
+                "uint128", "int128", "i128", "int", "str", "bool", "list", "uint3",
+            ] {
+                let got = e100(&format!("class {n}:\n    v: int\n"), strict);
+                assert_eq!(got.len(), 1, "{n}: {got:?}");
+                assert!(got[0].contains("built-in type"), "{n}: {got:?}");
+            }
+            let got = e100("trait int8:\n    def f(self: Self) -> int: ...\n", strict);
+            assert!(
+                got[0].ends_with("a trait is named in PascalCase (13.1)"),
+                "{got:?}"
+            );
+            let got = e100("class point:\n    x: int\n", strict);
+            assert_eq!(got.len(), 1, "{got:?}");
+            assert_eq!(
+                got[0], "unexpected `point`; expected a type name",
+                "{got:?}"
+            );
+            assert!(e100("class Uint128:\n    v: uint128\n", strict).is_empty());
+        }
     }
 }

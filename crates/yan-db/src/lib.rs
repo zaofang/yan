@@ -15,7 +15,8 @@ use foreign::is_ffi_module;
 pub use foreign::{ForeignLib, ForeignSet, foreign_set, foreign_set_scoped};
 pub use graph::{
     GraphBuilder, Package, PackageGraph, Refused, Role, consented, dependency_roots,
-    graph_diagnostics, install_graph_builder, owner, refusal_diagnostics, same_dir,
+    dependency_roots_in, graph_diagnostics, install_graph_builder, owner, refusal_diagnostics,
+    same_dir,
 };
 pub use layout::{
     Issue as LayoutIssue, Located, Module as PackageModule, Root, dependency_issues,
@@ -762,6 +763,9 @@ fn load_ordered(db: &dyn Db, file: SourceFile, reverse: bool) -> Result<Loaded, 
             // Hand-written Yan Core: a `@std` declaration is the std sources' (R1351).
             let name = file.path(db).display().to_string();
             let d = yan_elab::check_std_declarations(&name, &m);
+            // The std bodies its calls reach, as the elaborator links them for Yan Agent (#3968).
+            let linked = yan_elab::std_bodies(&m);
+            m.items.extend(linked);
             Loaded::Ready(m, TriviaTable::default(), d)
         }
         Front::Hir(mut h, diags) => {
@@ -815,69 +819,107 @@ fn elaborate(
     };
     let name = path.display().to_string();
     package_env(db, file, |env, modules| {
-        if let Some(env) = env {
-            // A module that names one the front end stopped on stops with that module's errors.
-            for used in yan_elab::referenced(m, &env.modules) {
-                let Some((_, f)) = modules.iter().find(|(n, _)| *n == used) else {
-                    continue;
-                };
-                if let Some(error) = FileIndex::get(db).read_errors(db).get(f) {
-                    return Err(error.clone());
-                }
-                if let Some(sf) = FileIndex::get(db).by_path(db).get(f)
-                    && let Ok(Front::Stopped(d)) = front(db, *sf)
-                {
-                    return Ok(Loaded::Stopped(d.clone()));
-                }
-            }
-        }
-        Ok(
-            match yan_elab::with_served_root(settings.served_root(db).as_deref(), || {
+        let elaborated: Result<Result<_, Vec<Diagnostic>>, String> =
+            yan_elab::with_served_root(settings.served_root(db).as_deref(), || {
                 yan_elab::with_analysis(settings.analysis(db), || {
-                    yan_elab::elaborate_pkg(
+                    let linking = env.map(|env| yan_elab::link_pkg(m, env));
+                    // A module that needs an item, impl or alias of one the front end stopped on,
+                    // directly or through an item it copies, stops with that module's errors, not
+                    // with follow-on errors at its uses (#2785).
+                    if let Some(l) = &linking {
+                        let stopped = unread_errors(db, &l.unread, modules)?;
+                        if !stopped.is_empty() {
+                            return Ok(Err(stopped));
+                        }
+                    }
+                    Ok(Ok(yan_elab::elaborate_linking(
                         &name,
                         file.text(db),
                         m,
+                        linking,
                         opts,
                         package_manifest(packages, path),
-                        env,
-                    )
+                    )))
                 })
-            }) {
-                Err(u) => Loaded::Stopped(unsupported(
-                    &name,
-                    file.text(db),
-                    &u.what,
-                    u.at,
-                    u.code,
-                    diags,
-                )),
-                Ok((y, table, mut errs)) => {
-                    let stop = has_error(&errs);
-                    errs.extend(diags);
-                    if let (Some(sf), Some(index)) = (surface(path), doc_index(db, file)) {
-                        errs.extend(docs::lint(
-                            &name,
-                            index,
-                            m,
-                            sf,
-                            match pkg {
-                                Some(p) => p.sub_item_lint,
-                                None => {
-                                    lone_sub_item_lint(path, settings.served_root(db).as_deref())?
-                                }
-                            },
-                        ));
-                    }
-                    if stop {
-                        Loaded::Stopped(errs)
-                    } else {
-                        Loaded::Ready(y, table, errs)
-                    }
+            });
+        let elaborated = match elaborated? {
+            Ok(e) => e,
+            Err(stopped) => return Ok(Loaded::Stopped(stopped)),
+        };
+        Ok(match elaborated {
+            Err(u) => Loaded::Stopped(unsupported(
+                &name,
+                file.text(db),
+                &u.what,
+                u.at,
+                u.code,
+                diags,
+            )),
+            Ok((y, table, errs)) => {
+                // An error in a copied item stops its own module, whose check reports it, not
+                // this one (RFC 0187 D2).
+                let stop = errs
+                    .iter()
+                    .any(|x| x.severity == Severity::Error && !x.span.is_pulled());
+                let files = module_files(db, file);
+                let index = FileIndex::get(db).by_path(db);
+                let reaches = |f: &Path| {
+                    index
+                        .get(f)
+                        .is_some_and(|&home| linked_modules(db, home).contains(&file))
+                };
+                // The build reports the unread module's errors, the cause (#3862).
+                let mut errs: Vec<_> = errs
+                    .into_iter()
+                    .filter(|x| !x.follow_on)
+                    .filter_map(|x| unlink_copied(db, x, &files, reaches))
+                    .collect();
+                errs.iter_mut().for_each(|x| place_labels(x, &files));
+                errs.extend(diags);
+                if let (Some(sf), Some(index)) = (surface(path), doc_index(db, file)) {
+                    errs.extend(docs::lint(
+                        &name,
+                        index,
+                        m,
+                        sf,
+                        match pkg {
+                            Some(p) => p.sub_item_lint,
+                            None => lone_sub_item_lint(path, settings.served_root(db).as_deref())?,
+                        },
+                    ));
                 }
-            },
-        )
+                if stop {
+                    Loaded::Stopped(errs)
+                } else {
+                    Loaded::Ready(y, table, errs)
+                }
+            }
+        })
     })
+}
+
+/// The front-end errors of the modules in `unread`, by dotted path, in order; a module whose file
+/// could not be read is a tool failure.
+fn unread_errors(
+    db: &dyn Db,
+    unread: &[String],
+    modules: &[(String, PathBuf)],
+) -> Result<Vec<Diagnostic>, String> {
+    let mut errors = Vec::new();
+    for used in unread {
+        let Some((_, f)) = modules.iter().find(|(n, _)| n == used) else {
+            continue;
+        };
+        if let Some(error) = FileIndex::get(db).read_errors(db).get(f) {
+            return Err(error.clone());
+        }
+        if let Some(sf) = FileIndex::get(db).by_path(db).get(f)
+            && let Ok(Front::Stopped(d)) = front(db, *sf)
+        {
+            errors.extend(d.iter().cloned());
+        }
+    }
+    Ok(errors)
 }
 
 /// The package `file` is a module of, as the linker sees it: its sibling and dependency modules,
@@ -894,7 +936,10 @@ fn package_env<R>(
         .map(|p| visible_modules(packages, p, path))
         .unwrap_or_default();
     let deps = pkg
-        .map(|p| dependency_scopes(packages, p, path))
+        .map(|p| dependency_packages(packages, p, path))
+        .unwrap_or_default();
+    let sees = pkg
+        .map(|p| dependency_sees(packages, &p.workspace, &deps))
         .unwrap_or_default();
     let index = FileIndex::get(db).by_path(db);
     let sibling = |dotted: &str| {
@@ -917,9 +962,14 @@ fn package_env<R>(
             .collect(),
         deps: deps
             .iter()
-            .map(|(local, mods)| yan_elab::DepScope {
+            .zip(sees)
+            .map(|((local, dep), sees)| yan_elab::DepScope {
                 local: local.clone(),
-                modules: mods.iter().map(|(rel, _)| rel.clone()).collect(),
+                modules: source_modules(dep)
+                    .into_iter()
+                    .map(|(rel, _)| rel)
+                    .collect(),
+                sees,
             })
             .collect(),
         load: &sibling,
@@ -949,7 +999,7 @@ fn module_options(db: &dyn Db, path: &Path) -> yan_elab::ModuleOptions {
 /// package's manifest and ceilings (RFC 0084 D12 step 3): a linked module with errors stops the
 /// build (#2785).
 pub fn named_modules(db: &dyn Db, file: SourceFile) -> Vec<SourceFile> {
-    linked_modules(db, file).into_iter().skip(1).collect()
+    linked_modules(db, file).iter().skip(1).copied().collect()
 }
 
 /// The modules `file` can name, by dotted path, with the file of each: the paths in a trace through
@@ -974,25 +1024,12 @@ pub fn file_of_item<'a>(files: &'a [(String, PathBuf)], item: &str) -> Option<&'
 
 /// `file` and every module of any package its link copies from or names, directly or through
 /// each other: a module holding an impl of a linked type counts though nothing names it.
+#[salsa::tracked(returns(ref))]
 pub(crate) fn linked_modules(db: &dyn Db, file: SourceFile) -> Vec<SourceFile> {
-    let index = FileIndex::get(db).by_path(db);
     let mut seen: Vec<SourceFile> = vec![file];
     let mut work = vec![file];
     while let Some(f) = work.pop() {
-        let Ok(Front::Hir(h, _)) = front(db, f) else {
-            continue;
-        };
-        let files: Vec<SourceFile> = package_env(db, f, |env, modules| {
-            let Some(env) = env else {
-                return Vec::new();
-            };
-            yan_elab::linked(h, env)
-                .iter()
-                .filter_map(|used| modules.iter().find(|(n, _)| n == used))
-                .filter_map(|(_, p)| index.get(p).copied())
-                .collect()
-        });
-        for sf in files {
+        for &sf in link_reads(db, f) {
             if !seen.contains(&sf) {
                 seen.push(sf);
                 work.push(sf);
@@ -1000,6 +1037,26 @@ pub(crate) fn linked_modules(db: &dyn Db, file: SourceFile) -> Vec<SourceFile> {
         }
     }
     seen
+}
+
+/// The modules a link of `file` alone reads ([`yan_elab::linked`]), as files: one link per module
+/// however many closures reach it (#2422).
+#[salsa::tracked(returns(ref))]
+fn link_reads(db: &dyn Db, file: SourceFile) -> Vec<SourceFile> {
+    let Ok(Front::Hir(h, _)) = front(db, file) else {
+        return Vec::new();
+    };
+    let index = FileIndex::get(db).by_path(db);
+    package_env(db, file, |env, modules| {
+        let Some(env) = env else {
+            return Vec::new();
+        };
+        yan_elab::linked(h, env)
+            .iter()
+            .filter_map(|used| modules.iter().find(|(n, _)| n == used))
+            .filter_map(|(_, p)| index.get(p).copied())
+            .collect()
+    })
 }
 
 /// The modules of the package's `src/` root as (dotted path, file).
@@ -1028,14 +1085,26 @@ fn dependency_scopes(
     pkg: &Package,
     path: &Path,
 ) -> Vec<(String, Vec<(String, PathBuf)>)> {
+    dependency_packages(packages, pkg, path)
+        .into_iter()
+        .map(|(local, dep)| (local, source_modules(dep)))
+        .collect()
+}
+
+/// [`dependency_scopes`], with the package of each dependency.
+fn dependency_packages<'a>(
+    packages: &'a [Package],
+    pkg: &'a Package,
+    path: &Path,
+) -> Vec<(String, &'a Package)> {
     let root = layout::locate(packages, path).map(|l| l.root);
     let in_src = root.is_none_or(|r| r == Root::Src);
-    let mut out: Vec<(String, Vec<(String, PathBuf)>)> = Vec::new();
+    let mut out: Vec<(String, &Package)> = Vec::new();
     // A black-box file sees its own package exactly as a dependent does (D8).
     if root.is_some_and(Root::is_black_box)
         && let Some(local) = pkg.name.as_deref().and_then(|n| n.rsplit('/').next())
     {
-        out.push((local.to_owned(), source_modules(pkg)));
+        out.push((local.to_owned(), pkg));
     }
     for (d, found) in dependency_roots(packages, pkg) {
         let wanted = match d.kind {
@@ -1046,10 +1115,38 @@ fn dependency_scopes(
         if let Some(dep) = found.filter(|_| wanted)
             && !out.iter().any(|(l, _)| *l == d.local)
         {
-            out.push((d.local.clone(), source_modules(dep)));
+            out.push((d.local.clone(), dep));
         }
     }
     out
+}
+
+/// For each of `deps`, the local names of the others that its package depends on, directly or
+/// through other packages, by the pins of the workspace at `ws` that reached them.
+fn dependency_sees(
+    packages: &[Package],
+    ws: &Path,
+    deps: &[(String, &Package)],
+) -> Vec<Vec<String>> {
+    deps.iter()
+        .map(|(_, p)| {
+            let mut reached: HashSet<&Path> = HashSet::new();
+            let mut work = vec![*p];
+            while let Some(q) = work.pop() {
+                for (d, found) in dependency_roots_in(packages, ws, q) {
+                    if let Some(r) = found.filter(|_| d.kind == yan_elab::DepKind::Normal)
+                        && reached.insert(&r.root)
+                    {
+                        work.push(r);
+                    }
+                }
+            }
+            deps.iter()
+                .filter(|(_, o)| o.root != p.root && reached.contains(o.root.as_path()))
+                .map(|(l, _)| l.clone())
+                .collect()
+        })
+        .collect()
 }
 
 /// Every module the file at `path` can name: its package's own, and each dependency's under the
@@ -1142,6 +1239,44 @@ fn package_manifest(packages: &[Package], path: &Path) -> Option<yan_elab::Manif
     Some(manifest)
 }
 
+/// Whether the module that holds the copied item `x` is in, `x` put back on its file, stopped with
+/// an error in that item: its own report is then the one diagnostic of the cause, and the copy's
+/// is not reported again from the root (RFC 0187 D2, #3858).
+fn home_reports(db: &dyn Db, x: &Diagnostic, files: &[(String, PathBuf)]) -> bool {
+    let Some((module, f)) = files
+        .iter()
+        .filter(|(m, _)| {
+            x.item
+                .strip_prefix(m.as_str())
+                .is_some_and(|r| r.starts_with('.'))
+        })
+        .max_by_key(|(m, _)| m.len())
+    else {
+        return false;
+    };
+    stopped_in(db, f, &own_item(&x.item, module))
+}
+
+/// Whether the module whose file is `f` stopped with an error in its item `item`: its own report
+/// is then the one diagnostic of the cause, and a copy's are not reported from a root (#3858).
+fn stopped_in(db: &dyn Db, f: &Path, item: &str) -> bool {
+    let Some(&home) = FileIndex::get(db).by_path(db).get(f) else {
+        return false;
+    };
+    matches!(load(db, home), Ok(Loaded::Stopped(errs))
+        if errs.iter().any(|e| e.severity == Severity::Error && e.item == item))
+}
+
+/// The name `module` gives the copied item `item`: without the module, which names its own types
+/// unqualified, so a copied `From[Oops]` impl's function is `i64__from_conv.Oops` here and
+/// `i64__from_Oops` there (#3882).
+fn own_item(item: &str, module: &str) -> String {
+    item.strip_prefix(module)
+        .and_then(|r| r.strip_prefix('.'))
+        .unwrap_or(item)
+        .replace(&format!("{module}."), "")
+}
+
 /// A diagnostic of an item copied from a module this one names, put back on that module's file and
 /// lines. The item is named `<this module>.<module>.<item>`; a module that cannot be found keeps the
 /// diagnostic here, at line 1, saying so.
@@ -1176,6 +1311,98 @@ fn unlink_pulled(mut x: Diagnostic, module: &str, files: &[(String, PathBuf)]) -
     x
 }
 
+/// A diagnostic the elaborator found in an item copied from the module of this package that
+/// `x.module` names, put back on that module's file and lines and named as that module names its
+/// own items, unqualified, so it is the one its own module reports (RFC 0187 D2). Its fixes edit
+/// that file, whose own check offers them. `None` when that module's own check is the one report
+/// of the copy: it `reaches` this module, so it names this module's items qualified where the copy
+/// has them bare (#3459), or it stopped with an error in the item (#3858). Neither asks for this
+/// module's load. One the elaborator could not place stays here, at line 1, saying so.
+fn unlink_copied(
+    db: &dyn Db,
+    mut x: Diagnostic,
+    files: &[(String, PathBuf)],
+    reaches: impl Fn(&Path) -> bool,
+) -> Option<Diagnostic> {
+    if !x.span.is_pulled() {
+        return Some(x);
+    }
+    let module = std::mem::take(&mut x.module);
+    let Some((_, f)) = files.iter().find(|(m, _)| *m == module) else {
+        return Some(unlink_pulled(x, "", &[]));
+    };
+    let item = own_item(&x.item, &module);
+    if reaches(f) || stopped_in(db, f, &item) {
+        return None;
+    }
+    let here = std::mem::replace(&mut x.file, f.display().to_string());
+    // A label at an item of this module is in this module's file.
+    for l in x
+        .labels
+        .iter_mut()
+        .filter(|l| !l.span.is_pulled() && l.file.is_empty())
+    {
+        l.file = here.clone();
+    }
+    x.item = item;
+    x.message = unqualified(&x.message, &module);
+    x.notes = x.notes.iter().map(|n| unqualified(n, &module)).collect();
+    for c in &mut x.children {
+        c.text = unqualified(&c.text, &module);
+    }
+    for l in &mut x.labels {
+        l.text = unqualified(&l.text, &module);
+    }
+    x.span = x.span.unlinked();
+    x.quote.clear();
+    x.fixes.clear();
+    Some(x)
+}
+
+/// `text` with each `module.` that starts a name taken off, as `module` writes its own names.
+fn unqualified(text: &str, module: &str) -> String {
+    let prefix = format!("{module}.");
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(k) = rest.find(&prefix) {
+        let starts = rest[..k]
+            .chars()
+            .next_back()
+            .is_none_or(|c| !(c.is_alphanumeric() || c == '_' || c == '.'));
+        let named = rest[k + prefix.len()..]
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_alphabetic() || c == '_');
+        out.push_str(&rest[..k]);
+        if !(starts && named) {
+            out.push_str(&prefix);
+        }
+        rest = &rest[k + prefix.len()..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Each label of `x` at an item copied from another module, put on that module's file and lines;
+/// `file` is set when that is not `x`'s own file. A copied label whose module has no file here has
+/// no position to show and is dropped (R290).
+fn place_labels(x: &mut Diagnostic, files: &[(String, PathBuf)]) {
+    let own = x.file.clone();
+    x.labels.retain_mut(|l| {
+        if !l.span.is_pulled() {
+            return true;
+        }
+        let Some((_, f)) = files.iter().find(|(m, _)| *m == l.module) else {
+            return false;
+        };
+        let f = f.display().to_string();
+        l.span = l.span.unlinked();
+        l.file = if f == own { String::new() } else { f };
+        l.module.clear();
+        true
+    });
+}
+
 /// Every diagnostic of the module: the front end's, the elaborator's and the Yan Core checker's.
 #[salsa::tracked(returns(ref))]
 pub fn diagnostics(db: &dyn Db, file: SourceFile) -> Result<Vec<Diagnostic>, String> {
@@ -1186,11 +1413,15 @@ pub fn diagnostics(db: &dyn Db, file: SourceFile) -> Result<Vec<Diagnostic>, Str
             let files = module_files(db, file);
             let release = Settings::get(db).release(db);
             let checked = yan_check::check_after(&path, file.text(db), &m, release, &d);
-            d.extend(
-                checked
-                    .into_iter()
-                    .map(|x| unlink_pulled(x, &module, &files)),
-            );
+            for x in checked {
+                let pulled = x.span.is_pulled();
+                let mut x = unlink_pulled(x, &module, &files);
+                if pulled && home_reports(db, &x, &files) {
+                    continue;
+                }
+                place_labels(&mut x, &files);
+                d.push(x);
+            }
             // One cause, one diagnostic: an unconsumed `@linear` binding is E412, not also W812.
             let unconsumed: Vec<_> = d
                 .iter()
@@ -1207,7 +1438,19 @@ pub fn diagnostics(db: &dyn Db, file: SourceFile) -> Result<Vec<Diagnostic>, Str
 /// E017 for a construct a later stage, such as native lowering, cannot handle yet: the record
 /// at `at` in `file`, whose text is `src`; at line 1 when no span is known (R649).
 pub fn unsupported_record(file: &str, src: &str, what: &str, at: Option<Span>) -> Diagnostic {
-    let mut d = unsupported(file, src, what, at, None, Vec::new());
+    refusal_record(file, src, what, at, None)
+}
+
+/// [`unsupported_record`] for a refusal with its own `code`, `what` its whole message, such as
+/// native lowering's E275 (R772); E017 when `code` is `None`.
+pub fn refusal_record(
+    file: &str,
+    src: &str,
+    what: &str,
+    at: Option<Span>,
+    code: Option<&'static str>,
+) -> Diagnostic {
+    let mut d = unsupported(file, src, what, at, code, Vec::new());
     d.pop().expect("one record")
 }
 
@@ -1504,6 +1747,42 @@ mod selftest {
         assert_eq!((d.file.as_str(), d.item.as_str()), ("src/gen.yn", "gen.f"));
         assert_eq!((d.span.line, d.span.col), (5, 7));
         assert_eq!(d.message, "never consumed");
+    }
+
+    #[test]
+    fn a_label_at_a_copied_item_goes_to_its_modules_file() {
+        let files = vec![
+            ("main".to_owned(), PathBuf::from("src/main.yn")),
+            ("traits".to_owned(), PathBuf::from("src/traits.yn")),
+        ];
+        let at = |line| Span {
+            line,
+            col: 1,
+            end_line: line,
+            end_col: 2,
+        };
+        let mut d = Diagnostic::error("E220", "src/main.yn", at(4), "impl", "again")
+            .with_label(at(2), "own");
+        for module in ["traits", "main", "gone", ""] {
+            let mut l = yan_diag::Label::new(at(yan_diag::PULLED + 7), module);
+            l.module = module.to_owned();
+            d.labels.push(l);
+        }
+        place_labels(&mut d, &files);
+        let got: Vec<_> = d
+            .labels
+            .iter()
+            .map(|l| (l.text.as_str(), l.file.as_str(), l.span.line))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("own", "", 2),
+                ("traits", "src/traits.yn", 7),
+                ("main", "", 7)
+            ]
+        );
+        assert!(d.labels.iter().all(|l| l.module.is_empty()));
     }
 
     #[test]

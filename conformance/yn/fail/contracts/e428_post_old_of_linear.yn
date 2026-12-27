@@ -1,0 +1,15 @@
+-- spec: 8.4, 15
+-- rows: R1523
+-- note: `old(h)` in a `post` elaborates to the snapshot `old_h`, a copy of `h` made on entry, so a `@linear` parameter has none (#3377 item 5)
+-- expect: E428 at 14:8
+
+@linear
+type Handle = { fd: int }
+
+close(take h: Handle) -> int = h.fd
+
+is_open(h: Handle) -> bool = h.fd >= 0
+
+shut(take h: Handle) -> int =
+  post is_open(old(h))
+  close(h)

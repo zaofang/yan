@@ -69,6 +69,53 @@ pub(super) fn holds_fn(g: &Globals<'_>, t: &Type) -> bool {
     })
 }
 
+/// Whether a value of type `t`, in a body with type parameters `tparams`, can hold a closure:
+/// its type holds one ([`holds_fn`]), or names a type parameter or `dyn` type, which may stand
+/// for one. A value whose type cannot holds no closure, so none of a closure's captures or its
+/// failure (R1536, R1550).
+pub(super) fn holds_closure(g: &Globals<'_>, t: &Type, tparams: &HashSet<String>) -> bool {
+    holds_fn(g, t) || own::mentions(t, tparams)
+}
+
+/// Whether `t` is, or holds inside a built-in container, tuple, union or refinement, a type
+/// `leaf` accepts. A declared record or sum hides what it holds.
+pub(super) fn shows(t: &Type, leaf: &dyn Fn(&Type) -> bool) -> bool {
+    leaf(t)
+        || match t {
+            Type::Named(n) if is_container(n) => {
+                (n.args.iter()).any(|a| matches!(a, TArg::Type(t) if shows(t, leaf)))
+            }
+            Type::Tuple(ts) | Type::Union(ts) => ts.iter().any(|t| shows(t, leaf)),
+            Type::Refined { ty, .. } => shows(ty, leaf),
+            _ => false,
+        }
+}
+
+/// A built-in container, whose type shows what it holds only through its arguments; a
+/// literal-sized `Array` is one, as its storage list is (RFC 0206 D2).
+pub(super) fn is_container(n: &Named) -> bool {
+    matches!(n.path.as_slice(), [b] if ["List", "Set", "Map", "Option", "Result"].contains(&b.as_str()))
+        || yan_core::array::literal(n).is_some()
+}
+
+/// Whether a parameter of type `ty`, in a function returning `ret`, is passed on as itself, with
+/// no loan of its own in the callee (#3299). One that holds closures or iterators its type shows
+/// passes its argument's sources to the caller's result (R1435); one that holds no view, where
+/// the result holds none, cannot be viewed into it. Closures held only through a declared record
+/// or sum reach the caller only through `from` (R1416, #3712).
+pub(super) fn passed_on(g: &Globals<'_>, ty: &Type, ret: &Type) -> bool {
+    !holds_view(g, ty)
+        && (shows_fn(ty) || !holds_view(g, ret) && !(holds_fn(g, ty) && holds_fn(g, ret)))
+}
+
+/// Whether `t` shows a closure or a lazy iterator (`shows`): one held other than through a
+/// declared record or sum, whose sources its type does not name.
+pub(super) fn shows_fn(t: &Type) -> bool {
+    shows(t, &|t| {
+        matches!(t, Type::Fn(_)) || yan_core::failing::is_iter(t)
+    })
+}
+
 /// The names of a tuple's fields, as a projection spells them, for the tuples a field trail
 /// follows; a binder deeper in a wider tuple holds the whole value.
 const TUPLE_FIELDS: [&str; 16] = [
@@ -550,45 +597,7 @@ fn param_name(p: &Param) -> &str {
     name
 }
 
-/// The join points a block jumps to that no block within it declares (`Block.jumpsOut`).
-fn jumps_out(b: &Block) -> Vec<&str> {
-    let mut out = Vec::new();
-    for s in &b.stmts {
-        let inner: Vec<&Block> = match &s.kind {
-            StmtKind::Jump { name, .. } => {
-                out.push(name.as_str());
-                continue;
-            }
-            StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
-                std::iter::once(then).chain(els).collect()
-            }
-            StmtKind::Match { arms, .. } => arms.iter().map(|(_, b)| b).collect(),
-            StmtKind::Loop { body, .. }
-            | StmtKind::ComptimeFor { body, .. }
-            | StmtKind::Jp { body, .. }
-            | StmtKind::With { body, .. }
-            | StmtKind::Deadline { body, .. }
-            | StmtKind::Unsafe(body) => vec![body],
-            StmtKind::Par { blocks, .. } => blocks.iter().collect(),
-            _ => Vec::new(),
-        };
-        out.extend(inner.into_iter().flat_map(jumps_out));
-    }
-    let declared: Vec<&str> = (jps(b).into_iter())
-        .filter_map(|s| match &s.kind {
-            StmtKind::Jp { name, .. } => Some(name.as_str()),
-            _ => None,
-        })
-        .collect();
-    out.retain(|k| !declared.contains(k));
-    out
-}
-
-/// A `par` whose branches jump to no join point outside them exports what its branches bind
-/// to the enclosing block (`parExports`), so their bindings are no boundary.
-pub fn par_exports(blocks: &[Block]) -> bool {
-    blocks.iter().all(|b| jumps_out(b).is_empty())
-}
+pub use yan_core::bindings::par_exports;
 
 /// A statement with blocks: one whose carries a loop's fixed point may ask for again.
 fn has_blocks(s: &Stmt) -> bool {
@@ -635,6 +644,13 @@ impl<'g, 'a> Fx<'g, 'a> {
         for a in &c.args {
             match a {
                 Arg::Value(_, a, _) => out.extend(atom_name(a)),
+                Arg::Place(p, _) => {
+                    out.insert(&p.root);
+                    out.extend(p.projs.iter().filter_map(|pr| match pr {
+                        Proj::Index(a) => atom_name(a),
+                        Proj::Field(..) => None,
+                    }));
+                }
                 Arg::Cap(n, _) => {
                     out.insert(n);
                 }
@@ -893,6 +909,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         at.iter()
             .filter_map(|&k| match c.args.get(k)? {
                 Arg::Value(_, a, _) => atom_name(a),
+                Arg::Place(p, _) => Some(p.root.as_str()),
                 Arg::Cap(..) => None,
             })
             .collect()
@@ -2278,18 +2295,13 @@ impl<'g, 'a> Fx<'g, 'a> {
     }
 
     /// Whether a returned value may borrow parameter `p`: its `from` clause names it, or it is
-    /// passed on as itself, never viewed. A parameter that holds closures and no view is, as
-    /// such, since a view of its storage is `Viewed`; so is any parameter that holds no view
-    /// when the return type holds none, since no view of its storage can be in the result. A
+    /// passed on as itself, never viewed (`passed_on`); a view of its storage is `Viewed`, so a
     /// view of a container of closures borrows it and needs `from`. What a closure parameter's
     /// argument carries is not followed through it (#3299).
     fn lends(&self, p: &str) -> bool {
-        let ret_views = holds_view(self.g, &self.def.ret);
         self.names_from(p)
             || self.def.params.iter().any(|q| match q {
-                Param::Value { name, ty, .. } if name == p => {
-                    !holds_view(self.g, ty) && (holds_fn(self.g, ty) || !ret_views)
-                }
+                Param::Value { name, ty, .. } if name == p => passed_on(self.g, ty, &self.def.ret),
                 _ => false,
             })
     }
@@ -3529,5 +3541,33 @@ fn f(let A: Str) -> StrView from A {
             0
         );
         assert_eq!(e414(&ok.replace("let t: Str", "inout t: Str")), 0);
+    }
+
+    #[test]
+    fn a_record_parameter_that_holds_a_closure_is_returned_only_from_it() {
+        // #3712: a declared record hides its closure from R1435, so returning the parameter
+        // needs `from`, as for a record that holds a view (R1415, R1416).
+        let holder = "record Holder { value: Fn(let i64) -> i64 }\n\n";
+        let keep = |from: &str| {
+            codes(&format!(
+                "{holder}fn keep(let h: Holder) -> Holder{from} {{\n    ret h\n}}\n"
+            ))
+        };
+        assert_eq!(keep(""), [("E414".to_string(), 6)]);
+        assert_eq!(keep(" from h"), []);
+        // The caller then keeps what the closure borrows: here a local, E414 at the return.
+        let leak = format!(
+            "{holder}fn keep(let h: Holder) -> Holder from h {{\n    ret h\n}}\n\n\
+             fn leak() -> Holder {{\n    let t: Str = \"hello\"\n    let s: StrView = std.text.view(let t)\n    \
+             let f: Fn(let i64) -> i64 = fn [let s](let i: i64) -> i64 {{\n        \
+             let n: i64 = std.str_slices.char_count(let s)\n        ret n\n    }}\n    \
+             let h: Holder = Holder {{ value: f }}\n    let k: Holder = keep(let h)\n    ret k\n}}\n"
+        );
+        assert_eq!(codes(&leak), [("E414".to_string(), 18)]);
+        // A bare closure parameter passes its argument's sources on to the caller (R1435).
+        assert_eq!(
+            codes("fn id(let g: Fn(let i64) -> i64) -> Fn(let i64) -> i64 {\n    ret g\n}\n"),
+            []
+        );
     }
 }

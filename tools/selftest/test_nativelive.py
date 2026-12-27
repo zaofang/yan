@@ -14,7 +14,9 @@ def test_allowlist_entry_needs_an_issue(tmp_path: Path) -> None:
 
 def test_allowlist_maps_program_to_issue(tmp_path: Path) -> None:
     f = tmp_path / "a.toml"
-    f.write_text('[[allow]]\nprogram = "x.yag"\nissue = "#1"\n', encoding="utf-8")
+    f.write_text(
+        '[[allow]]\nprogram = "x.yag"\nissue = "#1"\nexpires = "2027-01-04"\n', encoding="utf-8"
+    )
     assert nativelive.load_allowlist(f) == {"x.yag": "#1"}
 
 

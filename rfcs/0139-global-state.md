@@ -46,4 +46,24 @@ Recommended: in Yan Core a top-level `Lazy` is the item `lazy Path: Type = Path`
 
 ## Implementation
 
-Partly implemented: Yan Core parses, prints and hashes the `lazy` item (D3), and `yan check` reports it as E017 until it is checked and run. A top-level `let` that is not a literal is E017. The cases are listed in `tools/conform_xfail.toml` under #2326, which implements D1 to D3.
+Implemented in #2326 (D1 to D3). The elaborator turns a top-level `Lazy` of Yan Agent or Yan into the Yan Core `lazy` item and refuses any other top-level `let` whose type reaches a `RawCell`; `yan-check` checks the item and the Core `const`; the interpreter, native code and the checked machine run it. Both refusals ask one fold, the Freeze and Sync facts that Send and Sync use, through one function in `yan_core::auto_traits`. The decisions below were taken under the standing acceptance where the spec is silent.
+
+### D4: the type of a read
+
+A call `Path()` of a `lazy` item has the Yan Core type `View[T]`, and that view is of the whole value, not of a run of elements: where a `let` argument of type `T` is expected it is read as the `T`, and `copy` of it is an owned `T`. The conformance case for D3 spells the read so (`let v: View[List[i64]] = TABLE()` passed as `let v` to `std.list.len[i64]`), and Rust's `LazyLock<T>` derefs to `&T`, a shared borrow of the whole value. Only a binding of the call, or a binding of such a binding, is that view; the checker keeps the value type on the binding, so the slice reading of `View` is unchanged everywhere else.
+
+### D5: the initializer takes no capability
+
+The initializer of a top-level `Lazy` may use no capability but `alloc`, `nondet` included, because the read passes none and any task may be the first to force it (6.3). In Yan Core that is a function with no value parameters and no `cap` parameter but `alloc`, returning `T` and unable to fail; the refusal has a message of its own, since the message for a local `Once` or `Lazy` offers `uses nondet`. Swift's lazy globals and Rust's `LazyLock` likewise run an initializer that takes no arguments.
+
+### D6: one block per item, the `Lazy` protocol
+
+In native code each item has a block that the runtime allocates zeroed at the first request and keeps for the process (`yan_rt_lazy_slot`, by the item's index in the module): a state word and the value. A read runs the protocol of a `std.sync.lazy` cell: a compare-exchange claims the block, a release store publishes it and a read that finds it set acquires, as `std::sync::Once` and `dispatch_once` do. The atomic state keeps a function that reads an item off the worker pool, so the tasks that force an item are cooperative; an initializer suspends on nothing it may use, so a second reader never meets one running except inside that initializer, which is the deadlock of a local `Lazy`. The interpreter keeps one cell per item the same way.
+
+### D7: what an item reaches is not a leak
+
+At the return of `main` the checked machine excludes from the leak report every allocation reachable from an item's block: through each initialised word that is the base of a live allocation, and from a list or map handle to its storage. The scan is conservative, as a collector's root scan is: a word that equals a live allocation's address by chance hides that allocation from the report, and never reports a false leak. Native code has no layouts at run time, so its count of live blocks leaves out the item's block and the blocks its initializer took and had not freed when it returned, which native code brackets for the runtime. Nothing drops the value at exit, as Rust drops no `static` and Swift deinitializes no global, so a `Drop` with an effect never runs at the end of a run on one engine and not another.
+
+### D8: Yan Agent and Yan read an item with `force()`
+
+`NAME.force()` reads a top-level `Lazy` and copies the value out, as `force()` of a local one returns it. Any other use of the name, such as passing the `Lazy` to a function, is not supported yet and fails loud.

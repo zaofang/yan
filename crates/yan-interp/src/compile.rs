@@ -100,6 +100,10 @@ pub(crate) enum Op {
     SupBegin(Opnd),
     /// Close it, stopping its children.
     SupEnd,
+    /// A plain `par` begins: what its arms write is held until it joins (R1088, R1515).
+    HoldBegin,
+    /// It joined: what it held is written.
+    HoldEnd,
     Move {
         dst: Reg,
         src: Opnd,
@@ -339,6 +343,12 @@ pub(crate) enum Callee {
     Native,
     /// A function of a foreign library (12.1), by its name in the library.
     Extern(Rc<yan_mir::ffi::ExternFn>),
+    /// A top-level `Lazy` (RFC 0139 D3): the value in `slot`, set by the code `init` at the
+    /// first call.
+    Lazy {
+        slot: usize,
+        init: usize,
+    },
 }
 
 #[derive(Debug)]
@@ -408,6 +418,9 @@ pub(crate) struct CloC {
     pub captures: Vec<Opnd>,
     /// How many of `captures` are values; capabilities make no heap closure (R610).
     pub values: usize,
+    /// The registers of the places the captures taken by reference (`inout`) reach, in
+    /// capture order: a call reads and writes those places (RFC 0121 D3).
+    pub by_ref: Vec<u32>,
 }
 
 /// A name bound to a register from the op at `live.start` up to the one at `live.end`.
@@ -431,6 +444,10 @@ pub(crate) struct Code {
     pub nparams: u32,
     /// For a closure, the registers its captured values land in, in capture order.
     pub capture_regs: Vec<Reg>,
+    /// For a closure, each capture taken by reference, in capture order: the register the
+    /// place's value is moved into for the call, and the one holding the stack slot it goes
+    /// back to when the frame ends (RFC 0121 D3, `Vm::hand_back`).
+    pub by_ref: Vec<(Reg, Reg)>,
     pub places: Vec<PlaceC>,
     pub sites: Vec<Site>,
     pub pats: Vec<CPat>,
@@ -499,11 +516,12 @@ impl ClauseKind {
     }
 }
 
-/// Where an `assert` is, and the operands of the comparison it tests, if any.
+/// Where an `assert` is, and the operands of the comparison it tests, if any, each with how the
+/// message shows it and its static type (`yan_rt::panic_text::side_kind`).
 #[derive(Debug)]
 pub(crate) struct AssertC {
     pub line: u32,
-    pub sides: Vec<Opnd>,
+    pub sides: Vec<(Opnd, yan_rt::panic_text::SideKind, String)>,
     pub vars: Vec<(Name, Reg)>,
 }
 
@@ -523,9 +541,12 @@ struct Globals<'m> {
     nullary: HashSet<Name, std::hash::BuildHasherDefault<Fnv>>,
     /// Module constants with literal or materialized (stage-0) values.
     consts: Map<Name, Value>,
+    /// The declared type of each module constant, as Yan Core prints it, for the message of an
+    /// `assert` on one (R1492).
+    const_tys: Map<Name, String>,
     codes: Vec<Option<Code>>,
     pending: Vec<PendingCode<'m>>,
-    hashes: Option<Vec<yan_core::hash::Hashed>>,
+    ids: yan_core::hash::Identities,
     module: &'m Module,
     types: Rc<crate::meta::Types>,
     /// Extern functions by name, or why one cannot be called yet (practice 13: the call reports it).
@@ -539,6 +560,9 @@ struct Globals<'m> {
     decls: Option<std::collections::HashMap<String, yan_core::facts::Decl>>,
     /// The generic functions, by code index, whose callers pass failure names (`crate::fails`).
     generics: Map<usize, Rc<crate::fails::Generic>>,
+    /// Each top-level `Lazy`, by its full path and its path in the module: its slot and the
+    /// path of its initializer (RFC 0139 D3).
+    lazies: Map<Name, (usize, Name)>,
     /// Which locals are copy, so carry no drop flag (`yan_check::drop_flags`).
     ctors: yan_check::own::Ctors,
     /// Whether `ensures`, `invariant` and `decreases` run in this build mode (8.5).
@@ -581,26 +605,31 @@ pub(crate) fn compile(m: &Module) -> Result<Program, yan_core::hash::NestingLimi
 }
 
 /// `compile`, for a stage-0 run of `entry` when there is one: reflection reads the parameters
-/// `entry` is written over. `build` decides which contracts run (8.5).
+/// `entry` is written over. `written` is `m` before monomorphization and drop elaboration, and
+/// gives the item hashes. `build` decides which contracts run (8.5).
 pub(crate) fn compile_for(
     m: &Module,
     written: &Module,
     entry: Option<&str>,
     build: BuildMode,
 ) -> Result<Program, yan_core::hash::NestingLimit> {
+    // A failing check names its item by the hash `written` gives it (R796, #3673).
+    let ids = yan_core::hash::Identities::of(written)?;
+    // A place argument passes by value-result through a variable (RFC 0191), as on native; a
+    // call the pass leaves keeps it, and the checker reports E017 there.
+    let (lent, _) = yan_core::lent::unlend(m);
+    let m: &Module = &lent;
+    // The names its std values carry (#4188).
+    crate::std_origin::set(m);
     let mut g = Globals {
         fns: Map::default(),
         methods: Map::default(),
         nullary: ["None".to_owned()].into_iter().collect(),
         consts: Map::default(),
+        const_tys: Map::default(),
         codes: Vec::new(),
         pending: Vec::new(),
-        hashes: m
-            .items
-            .iter()
-            .any(yan_core::hash::checked_at_run_time)
-            .then(|| yan_core::hash::hash_module(m))
-            .transpose()?,
+        ids,
         module: m,
         types: Rc::new(crate::meta::Types::of(written, entry)),
         externs: yan_mir::ffi::collect(m)
@@ -611,11 +640,12 @@ pub(crate) fn compile_for(
         instances: Map::default(),
         decls: None,
         generics: Map::default(),
+        lazies: Map::default(),
         ctors: yan_check::own::ctors(&m.items),
         checks_ensures: build.checks_ensures(),
     };
-    for (ix, item) in m.items.iter().enumerate() {
-        let ih = g.hashes.as_ref().map(|h| *h[ix].identity.group.as_bytes());
+    for item in &m.items {
+        let ih = g.ids.get(item).map(|h| *h.group.as_bytes());
         match &item.kind {
             // The interpreter erases types, so an instance runs as its generic function.
             ItemKind::Fn(f) | ItemKind::Inst(Inst { def: f, .. }) => {
@@ -658,7 +688,10 @@ pub(crate) fn compile_for(
                         .map(|v| v.name.clone()),
                 );
             }
+            ItemKind::Lazy(l) => crate::once::declare(&mut g.lazies, m, l),
             ItemKind::Const(c) => {
+                g.const_tys
+                    .insert(c.path.join("."), yan_core::type_text(&c.ty));
                 if let ConstVal::Lit(l) = &c.value
                     && let Some(v) = typed_of(l, &c.ty)
                 {
@@ -744,7 +777,8 @@ fn free_vars(e: &Expr) -> Vec<Name> {
             .iter()
             .filter_map(|a| match a {
                 Arg::Value(_, a, _) => Some(a),
-                Arg::Cap(..) => None,
+                // A predicate takes no place argument (E017).
+                Arg::Place(..) | Arg::Cap(..) => None,
             })
             .collect(),
     };
@@ -780,6 +814,25 @@ fn param_name(p: &Param) -> &Name {
     name
 }
 
+/// The names pattern `p` binds; a unit variant's name is no binding.
+fn pat_binds(p: &Pat, n: &HashSet<Name, std::hash::BuildHasherDefault<Fnv>>, out: &mut Vec<Name>) {
+    match p {
+        Pat::Bind(x) if !n.contains(x) => out.push(x.clone()),
+        Pat::Ctor {
+            fields: Some((fs, _)),
+            ..
+        } => fs.iter().for_each(|(_, p)| pat_binds(p, n, out)),
+        Pat::Tuple(ps) | Pat::Or(ps) => ps.iter().for_each(|p| pat_binds(p, n, out)),
+        Pat::Slice { elems, rest } => {
+            elems.iter().for_each(|p| pat_binds(p, n, out));
+            if let Some(Some(x)) = rest {
+                out.push(x.clone());
+            }
+        }
+        _ => {}
+    }
+}
+
 /// The names a body binds, outside nested closures; with `writes`, also the names it assigns or
 /// passes `inout`.
 fn binds(
@@ -788,23 +841,6 @@ fn binds(
     writes: bool,
     out: &mut Vec<Name>,
 ) {
-    fn pat(p: &Pat, n: &HashSet<Name, std::hash::BuildHasherDefault<Fnv>>, out: &mut Vec<Name>) {
-        match p {
-            Pat::Bind(x) if !n.contains(x) => out.push(x.clone()),
-            Pat::Ctor {
-                fields: Some((fs, _)),
-                ..
-            } => fs.iter().for_each(|(_, p)| pat(p, n, out)),
-            Pat::Tuple(ps) | Pat::Or(ps) => ps.iter().for_each(|p| pat(p, n, out)),
-            Pat::Slice { elems, rest } => {
-                elems.iter().for_each(|p| pat(p, n, out));
-                if let Some(Some(x)) = rest {
-                    out.push(x.clone());
-                }
-            }
-            _ => {}
-        }
-    }
     fn call(c: &Call, writes: bool, out: &mut Vec<Name>) {
         if !writes {
             return;
@@ -830,7 +866,7 @@ fn binds(
         match &s.kind {
             StmtKind::Let { pat: p, rhs: r, .. } => {
                 rhs(r, writes, out);
-                pat(p, nullary, out);
+                pat_binds(p, nullary, out);
             }
             StmtKind::Assign { place, rhs: r, .. } => {
                 rhs(r, writes, out);
@@ -847,7 +883,7 @@ fn binds(
             }
             StmtKind::Match { arms, .. } => {
                 for (p, b) in arms {
-                    pat(p, nullary, out);
+                    pat_binds(p, nullary, out);
                     binds(b, nullary, writes, out);
                 }
             }
@@ -895,6 +931,8 @@ enum Scope {
         shield: bool,
     },
     Sup,
+    /// A plain `par` holding its arms' output.
+    Hold,
     Block {
         jps: Vec<(Name, u32, Vec<Reg>)>,
         cont: Option<Reg>,
@@ -917,6 +955,10 @@ struct FnC<'g, 'm> {
     shadows: Vec<Vec<Shadowed>>,
     /// Every name bound so far; a `let` of one of them is a new binding in its own register.
     bound: HashSet<Name>,
+    /// The `let`s of `par` branch join point bodies whose names the `par` exports
+    /// (`bindings::jp_exports`), and the register and type each such name got there.
+    jp_exports: std::collections::HashMap<*const Stmt, Vec<Name>>,
+    jp_regs: std::collections::HashMap<(*const Stmt, Name), (Reg, Option<Type>)>,
     /// For each name with a register now, the index in `code.names` of its open range.
     open: Map<Name, usize>,
     /// The `Read` of a lent element just compiled (`lends_element`), and the count of call
@@ -929,7 +971,9 @@ struct FnC<'g, 'm> {
     /// The statement being compiled.
     at: Span,
     /// Booleans bound to a comparison of two atoms, for the message of an `assert` on them.
-    cmps: Map<Name, [Atom; 2]>,
+    /// The sides of each comparison result bound by `let`, and the type the call names
+    /// (`std.cmp.ne[T]`), the type of both sides.
+    cmps: Map<Name, ([Atom; 2], Option<Type>)>,
     /// `ensures` predicates with their clause position, checked at every `ret` (R882).
     ensures: Vec<(Expr, u32)>,
     /// The entry value of each parameter `p` an `ensures` reads as `old_p`, with its type, in a
@@ -961,6 +1005,16 @@ struct FnC<'g, 'm> {
 }
 
 impl<'g, 'm> FnC<'g, 'm> {
+    /// The slot and initializer code of the top-level `Lazy` that call `c` of `name` reads,
+    /// unless a local of the name hides it (RFC 0139 D3).
+    fn lazy_callee(&self, c: &Call, name: &str) -> Option<(usize, usize)> {
+        if !c.args.is_empty() || (c.path.len() == 1 && self.regs.contains_key(name)) {
+            return None;
+        }
+        let (slot, init) = self.g.lazies.get(name)?;
+        Some((*slot, *self.g.fns.get(init)?))
+    }
+
     fn new(
         g: &'g mut Globals<'m>,
         params: &[Param],
@@ -986,6 +1040,8 @@ impl<'g, 'm> FnC<'g, 'm> {
                 })
                 .collect(),
             shadows: Vec::new(),
+            jp_exports: std::collections::HashMap::new(),
+            jp_regs: std::collections::HashMap::new(),
             bound: HashSet::new(),
             open: Map::default(),
             lent: None,
@@ -1030,12 +1086,20 @@ impl<'g, 'm> FnC<'g, 'm> {
             c.fail_regs.push((t.clone(), r));
         }
         c.code.nparams = c.code.nregs;
-        let mut names = extra.to_vec();
+        // A capture is a local, whatever constant it shadows.
+        for n in extra {
+            c.reg_of(n);
+        }
+        let mut names = Vec::new();
         if let Some(b) = body {
             binds(b, &c.g.nullary, true, &mut names);
         }
+        // A name that is also a constant gets its register where it is bound, so a read
+        // before then is the constant's.
         for n in names {
-            c.reg_of(&n);
+            if !c.g.consts.contains_key(&n) {
+                c.reg_of(&n);
+            }
         }
         c
     }
@@ -1299,6 +1363,13 @@ impl<'g, 'm> FnC<'g, 'm> {
         c.code.decl = self.at;
         c.at = self.at;
         c.code.capture_regs = names.iter().map(|n| c.regs[n]).collect();
+        let by_ref: Vec<Reg> = k
+            .captures
+            .iter()
+            .filter(|(conv, ..)| *conv == Conv::Inout)
+            .map(|(_, n, _)| c.regs[n])
+            .collect();
+        c.code.by_ref = by_ref.into_iter().map(|r| (r, c.temp())).collect();
         c.block(&k.body);
         c.fell_off("function body ended without `ret`");
         let code = c.code;
@@ -1446,6 +1517,29 @@ impl<'g, 'm> FnC<'g, 'm> {
         Err(format!("unbound name `{n}`"))
     }
 
+    /// The static type of side `a` of a comparison whose other side is `other`, as native code
+    /// finds it (`yan_mir`'s `lower::assert`): the type the call names; without one, a local's
+    /// own, a module constant's declared one or a literal's, and a name that is neither a local
+    /// nor a constant (a fieldless variant) takes the other side's.
+    fn side_type(&self, a: &Atom, other: &Atom, want: Option<&Type>) -> Option<String> {
+        if let Some(t) = want {
+            return Some(yan_core::type_text(t));
+        }
+        let own = |x: &Atom| match x {
+            Atom::Name(n, _) if !self.regs.contains_key(n) && self.g.consts.contains_key(n) => {
+                self.g.const_tys.get(n).cloned()
+            }
+            Atom::Name(n, _) => self.tys.get(n).map(yan_core::type_text),
+            Atom::Lit(l, _) => Some(l.type_text().to_owned()),
+        };
+        match a {
+            Atom::Name(n, _) if !self.regs.contains_key(n) && !self.g.consts.contains_key(n) => {
+                own(other)
+            }
+            _ => own(a),
+        }
+    }
+
     fn atom(&mut self, a: &Atom) -> Result<Opnd, String> {
         match a {
             Atom::Lit(l, _) => match literal(l) {
@@ -1563,6 +1657,13 @@ impl<'g, 'm> FnC<'g, 'm> {
             }
             let lends = lends_element(&b.stmts[i..]);
             self.stmt(s);
+            let at = std::ptr::from_ref(s);
+            for n in self.jp_exports.get(&at).cloned().unwrap_or_default() {
+                if let Some(&r) = self.regs.get(&n) {
+                    let ty = self.tys.get(&n).cloned();
+                    self.jp_regs.insert((at, n), (r, ty));
+                }
+            }
             // The element moves out only for a std binding: it runs no Yan frame that could see
             // the place before the store back, and a panic there ends the run (#2449).
             if let Some((at, sites)) = self.lent.take()
@@ -1614,9 +1715,12 @@ impl<'g, 'm> FnC<'g, 'm> {
                 Pat::Bind(n) => {
                     // A `let`'s whole name binds even where a unit variant or an outer binding
                     // shares it (`bindings::Site::Let`, R962); that one is read again after the
-                    // block. The initializer still reads the binding it replaces.
-                    let fresh = (self.g.nullary.contains(n) || !self.bound.insert(n.clone()))
-                        .then(|| self.temp());
+                    // block. The initializer still reads the binding it replaces, a constant's
+                    // too.
+                    let fresh = (self.g.nullary.contains(n)
+                        || self.g.consts.contains_key(n)
+                        || !self.bound.insert(n.clone()))
+                    .then(|| self.temp());
                     let dst = match fresh {
                         Some(r) => r,
                         None => self.reg_of(n),
@@ -1647,7 +1751,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                         self.guards.push(n.clone());
                     }
                     match comparison(rhs) {
-                        Some(sides) => self.cmps.insert(n.clone(), sides),
+                        Some(cmp) => self.cmps.insert(n.clone(), cmp),
                         None => self.cmps.remove(n),
                     };
                 }
@@ -1742,12 +1846,32 @@ impl<'g, 'm> FnC<'g, 'm> {
                     Atom::Lit(..) => None,
                 };
                 for (p, b) in arms {
+                    // An arm's binders end with the arm (R1466): one that hides a local gets a
+                    // register of its own, and the local is read again after the arm (#3657).
+                    let mut names = Vec::new();
+                    pat_binds(p, &self.g.nullary, &mut names);
+                    names.sort();
+                    names.dedup();
+                    names.retain(|n| self.regs.contains_key(n));
+                    let mut hidden: Vec<Shadowed> = Vec::new();
+                    for n in names {
+                        let ty = self.tys.get(&n).cloned();
+                        let r = self.temp();
+                        let reg = self.rebind(&n, Some(r));
+                        hidden.push((n, reg, ty));
+                    }
                     if let Some(t) = &ty {
                         self.bind_tys(p, t, yan_core::bindings::Site::Test);
                     }
                     let p = self.pat(p);
                     let at = self.emit(Op::Match { pat: p, src, to: 0 });
                     self.block(b);
+                    for (n, reg, ty) in hidden.into_iter().rev() {
+                        self.rebind(&n, reg);
+                        if let Some(t) = ty {
+                            self.tys.insert(n, t);
+                        }
+                    }
                     ends.push(self.emit(Op::Jmp(0)));
                     let next = self.pc();
                     self.patch(at, next);
@@ -1820,9 +1944,12 @@ impl<'g, 'm> FnC<'g, 'm> {
             StmtKind::Assert(e) => {
                 let t = self.temp();
                 self.expr(e, t);
-                let sides = match e {
-                    Expr::Atom(Atom::Name(n, _)) => self.cmps.get(n).cloned(),
-                    _ => None,
+                let (sides, want) = match e {
+                    Expr::Atom(Atom::Name(n, _)) => match self.cmps.get(n).cloned() {
+                        Some((sides, want)) => (Some(sides), want),
+                        None => (None, None),
+                    },
+                    _ => (None, None),
                 };
                 let mut vars: Vec<(Name, Reg)> = Vec::new();
                 for a in sides.iter().flatten() {
@@ -1834,7 +1961,17 @@ impl<'g, 'm> FnC<'g, 'm> {
                     }
                 }
                 let sides = sides
-                    .and_then(|[a, b]| Some(vec![self.atom(&a).ok()?, self.atom(&b).ok()?]))
+                    .and_then(|[a, b]| {
+                        let (ta, tb) = (
+                            self.side_type(&a, &b, want.as_ref())?,
+                            self.side_type(&b, &a, want.as_ref())?,
+                        );
+                        let side = |me: &mut Self, x: &Atom, ty: String| {
+                            let kind = yan_rt::panic_text::side_kind(&ty);
+                            Some((me.atom(x).ok()?, kind, ty))
+                        };
+                        Some(vec![side(self, &a, ta)?, side(self, &b, tb)?])
+                    })
                     .unwrap_or_default();
                 self.code.asserts.push(AssertC {
                     line: s.span.unlinked().line,
@@ -1852,7 +1989,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             // drops it once, as the native `Unwind` does (R394).
             StmtKind::Drop(n) if self.task_binds.last().is_some_and(|b| !b.contains(n)) => {}
             StmtKind::Drop(n) => {
-                self.cmps.retain(|_, sides| {
+                self.cmps.retain(|_, (sides, _)| {
                     !sides
                         .iter()
                         .any(|a| matches!(a, Atom::Name(m, _) if m == n))
@@ -1964,9 +2101,52 @@ impl<'g, 'm> FnC<'g, 'm> {
     /// The branches of a `par` in source order. With `rand` in scope, branch `k` runs under the
     /// split handler of R685, so its stream depends on its task path only (RFC 0019 D5).
     fn par(&mut self, blocks: &[Block], concurrent: bool) {
+        let exports = yan_core::bindings::jp_exports(self.g.module, blocks);
+        let mine: Vec<(*const Stmt, Name)> = (exports.iter())
+            .flat_map(|(&s, ns)| ns.iter().map(move |n| (s, n.clone())))
+            .collect();
+        self.jp_exports.extend(exports);
+        self.par_body(blocks, concurrent);
+        // What a branch's join point bodies bind and the `par` exports is read after it in the
+        // register its `let` wrote (9.2, `bindings::jp_exports`), restored where the block
+        // that holds the `par` ends.
+        for (s, n) in mine {
+            let Some((reg, ty)) = self.jp_regs.get(&(s, n.clone())).cloned() else {
+                continue;
+            };
+            let old = self.regs.get(&n).copied();
+            if old == Some(reg) {
+                continue;
+            }
+            let old_ty = self.tys.get(&n).cloned();
+            if let Some(scope) = self.shadows.last_mut() {
+                scope.push((n.clone(), old, old_ty));
+            }
+            self.rebind(&n, Some(reg));
+            if let Some(t) = ty {
+                self.tys.insert(n, t);
+            }
+        }
+    }
+
+    fn par_body(&mut self, blocks: &[Block], concurrent: bool) {
         if concurrent && blocks.len() > 1 {
             return self.par_tasks(blocks);
         }
+        // The arms run in source order; what they write is held to the join (R1515).
+        let hold = !concurrent;
+        if hold {
+            self.emit(Op::HoldBegin);
+            self.scopes.push(Scope::Hold);
+        }
+        self.par_arms(blocks);
+        if hold {
+            self.scopes.pop();
+            self.emit(Op::HoldEnd);
+        }
+    }
+
+    fn par_arms(&mut self, blocks: &[Block]) {
         let export = yan_check::par_exports(blocks);
         let Some(reg) = self.regs.get("rand").copied() else {
             return blocks.iter().for_each(|b| self.par_branch(b, export));
@@ -2090,6 +2270,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                     floor: *floor,
                 }),
                 Scope::Sup => Some(Op::SupEnd),
+                Scope::Hold => Some(Op::HoldEnd),
                 _ => None,
             })
             .collect();
@@ -2107,10 +2288,12 @@ impl<'g, 'm> FnC<'g, 'm> {
         else {
             return false;
         };
-        if self.scopes[i + 1..]
-            .iter()
-            .any(|s| matches!(s, Scope::With { .. } | Scope::Deadline { .. } | Scope::Sup))
-        {
+        if self.scopes[i + 1..].iter().any(|s| {
+            matches!(
+                s,
+                Scope::With { .. } | Scope::Deadline { .. } | Scope::Sup | Scope::Hold
+            )
+        }) {
             return false;
         }
         let at = self.branch(cond, true);
@@ -2315,7 +2498,8 @@ impl<'g, 'm> FnC<'g, 'm> {
                 match fs {
                     Ok(fields) => {
                         self.code.ctors.push(CtorC {
-                            name: path.last().expect("paths are non-empty").into(),
+                            // A std copy's value carries its full path (#4188).
+                            name: yan_core::std_origin::value_name(path).into(),
                             fields,
                         });
                         let ctor = self.code.ctors.len() as u32 - 1;
@@ -2344,14 +2528,26 @@ impl<'g, 'm> FnC<'g, 'm> {
                     }
                 }
                 let caps: Result<Vec<_>, String> = names.iter().map(|n| self.lookup(n)).collect();
-                match caps {
-                    Ok(captures) => {
+                // A capture by reference reaches the place itself, so it names a local's
+                // register, never a constant (RFC 0121 D1, D3).
+                let by_ref: Result<Vec<u32>, String> = k
+                    .captures
+                    .iter()
+                    .filter(|(conv, ..)| *conv == Conv::Inout)
+                    .map(|(_, n, _)| match self.regs.get(n) {
+                        Some(r) => Ok(*r),
+                        None => Err(format!("an `inout` capture of `{n}`, which is no local")),
+                    })
+                    .collect();
+                match caps.and_then(|c| Ok((c, by_ref?))) {
+                    Ok((captures, by_ref)) => {
                         let code = self.closure(k, &names);
                         let values = k.captures.len();
                         self.code.clos.push(CloC {
                             code,
                             captures,
                             values,
+                            by_ref,
                         });
                         let clo = self.code.clos.len() as u32 - 1;
                         self.emit(Op::Closure { dst, clo });
@@ -2399,7 +2595,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             Pat::Bind(n) if self.g.nullary.contains(n) => CPat::Nullary(n.clone()),
             Pat::Bind(n) => CPat::Bind(self.reg_of(n)),
             Pat::Ctor { path, fields } => CPat::Ctor {
-                name: path.last().expect("paths are non-empty").clone(),
+                name: yan_core::std_origin::value_name(path),
                 fields: fields
                     .as_ref()
                     .map(|(fs, _)| fs.iter().map(|(n, p)| (n.clone(), self.cpat(p))).collect()),
@@ -2452,6 +2648,11 @@ impl<'g, 'm> FnC<'g, 'm> {
                     let ty = want.get(i).and_then(Option::as_ref);
                     self.typed_atom(a, ty).map(ArgC::Val)
                 }
+                // A call `yan_core::lent::unlend` leaves keeps its place (E017).
+                Arg::Place(..) => Err(yan_diag::message(
+                    "E017.unsupported",
+                    &[("what", "an `inout` place argument to this call")],
+                )),
                 Arg::Cap(n, _) => self.lookup(n).map(ArgC::Val),
             };
             match r {
@@ -2469,6 +2670,19 @@ impl<'g, 'm> FnC<'g, 'm> {
             && let Some(t) = n.path.last()
         {
             let k = self.konst(Value::Str(t.as_str().into()));
+            args.push(ArgC::Val(k));
+        }
+        // A missing key shows as its static type says (R884, R1495), which a value does not
+        // carry: the binding takes the key type as Yan Core prints it.
+        if matches!(
+            name.as_str(),
+            "std.dict.index" | "std.collections.sorted_dict.index"
+        ) {
+            let Some(TArg::Type(t)) = c.targs.first() else {
+                self.unsupported(format!("call of `{name}` without its key type"));
+                return None;
+            };
+            let k = self.konst(Value::Str(yan_core::type_text(t).into()));
             args.push(ArgC::Val(k));
         }
         // A float sum takes its zero, `+0.0` (R1406), which an empty input cannot show: an
@@ -2519,7 +2733,9 @@ impl<'g, 'm> FnC<'g, 'm> {
                 .copied(),
             _ => None,
         };
-        let callee = if let Some(f) = self
+        let callee = if let Some((slot, init)) = self.lazy_callee(c, &name) {
+            Callee::Lazy { slot, init }
+        } else if let Some(f) = self
             .g
             .fns
             .get(&instance_key(&c.path, &c.targs))
@@ -2549,7 +2765,30 @@ impl<'g, 'm> FnC<'g, 'm> {
                 [one] => self.regs.get(one).copied(),
                 _ => None,
             };
-            if methods.is_empty() && local.is_none() {
+            if let Some(cap) = registry::id(&name).and_then(|id| registry::entry(id).capability)
+                && let Some(op) = c.path.last()
+                && methods.is_empty()
+                && local.is_none()
+            {
+                // A capability operation on a handler written in Yan runs that handler's method
+                // (7.3, R672, #3686); a host handler, or any value without one, takes the std op.
+                let suffix = yan_core::trait_call::method_suffix(Some(&[cap.into()]), op);
+                let methods: Vec<(Rc<str>, usize)> = self
+                    .g
+                    .methods
+                    .iter()
+                    .filter_map(|(k, f)| k.strip_suffix(&suffix).map(|ty| (ty.into(), *f)))
+                    .collect();
+                if methods.is_empty() {
+                    Callee::Native
+                } else {
+                    Callee::Dyn {
+                        methods,
+                        local: None,
+                        recv: 0,
+                    }
+                }
+            } else if methods.is_empty() && local.is_none() {
                 Callee::Native
             } else {
                 Callee::Dyn {
@@ -2869,14 +3108,19 @@ fn typed_of(l: &Literal, ty: &Type) -> Option<Value> {
 }
 
 /// The two sides of `rhs` when it is a comparison call on atoms.
-fn comparison(rhs: &Rhs) -> Option<[Atom; 2]> {
+/// The sides of a comparison call, and the type it names (`std.cmp.ne[T]`), if one.
+fn comparison(rhs: &Rhs) -> Option<([Atom; 2], Option<Type>)> {
     let Rhs::Call(c) = rhs else { return None };
     let f = c.path.last()?;
     let cmp = ["eq", "ne", "lt", "le", "gt", "ge"]
         .iter()
         .any(|p| f == p || f.strip_prefix(p).is_some_and(|r| r.starts_with('_')));
+    let want = match c.targs.as_slice() {
+        [TArg::Type(t)] => Some(t.clone()),
+        _ => None,
+    };
     match c.args.as_slice() {
-        [Arg::Value(_, a, _), Arg::Value(_, b, _)] if cmp => Some([a.clone(), b.clone()]),
+        [Arg::Value(_, a, _), Arg::Value(_, b, _)] if cmp => Some(([a.clone(), b.clone()], want)),
         _ => None,
     }
 }

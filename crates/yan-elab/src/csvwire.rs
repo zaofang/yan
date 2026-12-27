@@ -20,7 +20,7 @@ fn cell(g: &Globals, t: &Ty, plain: bool) -> Result<J, String> {
                 .is_some_and(|vs| vs.iter().all(|(_, fs)| fs.is_empty())) =>
         {
             let vs = &g.sums[n];
-            json!({"enum": vs.iter().map(|(v, _)| match g.variant_wire.get(v).filter(|_| !plain) {
+            json!({"enum": vs.iter().map(|(v, _)| match g.variant_wire_of(n, v).filter(|_| !plain) {
                 Some(w) => json!({"n": v, "w": w}),
                 None => json!({"n": v}),
             }).collect::<Vec<_>>()})
@@ -88,7 +88,7 @@ fn build(g: &Globals, root: &Ty, plain: bool) -> Result<J, String> {
                 }
             }
             let mut out_v = json!({"n": v, "fs": fields(v, fs)?});
-            if let Some(w) = g.variant_wire.get(v).filter(|_| !plain) {
+            if let Some(w) = g.variant_wire_of(n, v).filter(|_| !plain) {
                 out_v["w"] = json!(w);
             }
             out.push(out_v);

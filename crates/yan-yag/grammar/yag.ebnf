@@ -108,7 +108,7 @@ base      = scalar | "str" | "bytes" | "char" | "bigint" | "decimal" | "None"
           | "soa" "[" type "]" | "tuple" "[" type {"," type} "]" | "Result" "[" type "," errtype "]"
           | "View" "[" type "]" | "MutView" "[" type "]" | "StrView"
           | "Array" "[" atarg {"," atarg} "]" | "Table" "[" type "]" | "Quantity" "[" type "," dim "]"
-          | ["par"] "Callable" "[" "[" [type {"," type}] "]" "," type [callsfx] "]"
+          | ["par"] ["once"] "Callable" "[" "[" [type {"," type}] "]" "," type [callsfx] "]"
           | path ["[" (type | INT) {"," (type | INT)} "]"] ;
 scalar    = "int" | "float" | "bool"
           | "int8" | "int16" | "int32" | "int128"

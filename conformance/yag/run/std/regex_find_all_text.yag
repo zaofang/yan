@@ -1,0 +1,16 @@
+# spec: 17.3
+# rows: R1468
+# note: find_all_text is Python's re.findall for at most one group: the whole match, else group 1, "" where it did not take part
+# stdout:
+# 0 1 2
+# ['12', '3']
+# ['1', '3']
+# ['b', '']
+# []
+
+pub def main() uses io:
+    io.print(f"{regex.compile('a').group_count()} {regex.compile('(a)').group_count()} {regex.compile(r'(?P<x>a)(b)').group_count()}")
+    io.print(f"{regex.compile(r'\d+').find_all_text('a12b3')}")
+    io.print(f"{regex.compile(r'(\d)x').find_all_text('1x2y3x')}")
+    io.print(f"{regex.compile('a(b)?').find_all_text('ab a')}")
+    io.print(f"{regex.compile('z').find_all_text('abc')}")

@@ -1,0 +1,8 @@
+--- A trait and a type with its impl.
+pub trait Size
+  size(self) -> int
+
+pub type Q = { pub v: int }
+
+impl Size for Q
+  size(self) -> int = self.v

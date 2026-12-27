@@ -1,0 +1,29 @@
+type Mine = { v: int }
+
+pkg trait Wide
+  wide(self) -> int
+
+impl[T] traits.Size for shapes.Box[T]
+  size(self) -> int = 1
+
+impl From[str] for int
+  convert(s: str) -> int = s.byte_len()
+
+impl Index[str] for shapes.R
+  sub at(self, k: str) -> int =
+    yield self.w
+
+impl traits.Size for int
+  size(self) -> int = self
+
+impl traits.Size for Mine
+  size(self) -> int = self.v
+
+impl Wide for shapes.R
+  wide(self) -> int = self.w
+
+impl Wide for int
+  wide(self) -> int = self
+
+pub main() uses io =
+  io.print(str(3.size() + Mine(v: 2).size() + shapes.R(w: 4).wide() + 5.wide()))

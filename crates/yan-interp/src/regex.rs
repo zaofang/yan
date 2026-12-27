@@ -48,7 +48,7 @@ fn found(re: &Regex, offsets: &mut rx::CharOffsets<'_>, c: &Captures) -> Value {
         .filter_map(|(i, n)| Some((Key(Str(n?.into())), Int(i as i128))))
         .collect();
     record(
-        "Match",
+        &crate::std_origin::name("regex", "Match"),
         vec![
             ("whole", Str(whole.as_str().into())),
             ("begin", Int(offsets.at(whole.start()) as i128)),
@@ -62,14 +62,19 @@ fn found(re: &Regex, offsets: &mut rx::CharOffsets<'_>, c: &Captures) -> Value {
 fn first(r: &Value, s: &str, a: Anchor) -> Value {
     let re = compiled(r, a);
     let mut offsets = rx::CharOffsets::new(s);
-    opt(re.captures(s).map(|c| found(&re, &mut offsets, &c)))
+    opt(re
+        .captures(s)
+        .map(|c| found(&re, &mut offsets, &rx::captures(s, &c))))
 }
 
 pub(super) fn compile(p: &str) -> Result<Value, Value> {
     match rx::build(p) {
-        Ok(_) => Ok(record("Regex", vec![("pattern", Str(p.into()))])),
+        Ok(_) => Ok(record(
+            &crate::std_origin::name("regex", "Regex"),
+            vec![("pattern", Str(p.into()))],
+        )),
         Err(reason) => Err(record(
-            "RegexError",
+            &crate::std_origin::name("regex", "RegexError"),
             vec![("pattern", Str(p.into())), ("reason", Str(reason.into()))],
         )),
     }
@@ -93,10 +98,13 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     f!(STD_REGEX_SEARCH, |a| [r, Str(s)] => first(r, s, Anchor::None)),
     f!(STD_REGEX_MATCH, |a| [r, Str(s)] => first(r, s, Anchor::Start)),
     f!(STD_REGEX_FULLMATCH, |a| [r, Str(s)] => first(r, s, Anchor::Both)),
+    f!(STD_REGEX_GROUP_COUNT, |a| [r] => {
+        Int(rx::groups(&compiled(r, Anchor::None)) as i128)
+    }),
     f!(STD_REGEX_FIND_ALL, |a| [r, Str(s)] => {
         let re = compiled(r, Anchor::None);
         let mut offsets = rx::CharOffsets::new(s);
-        List(re.captures_iter(s).map(|c| found(&re, &mut offsets, &c)).collect())
+        List(rx::matches(&re, s).iter().map(|c| found(&re, &mut offsets, c)).collect())
     }),
     f!(STD_REGEX_SPLIT, |a| [r, Str(s)] => List(
         rx::split(&compiled(r, Anchor::None), s)

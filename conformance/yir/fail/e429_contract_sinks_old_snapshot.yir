@@ -1,0 +1,40 @@
+-- spec: 8.4
+-- rows: R1518
+-- note: an `ensures` that passes the entry snapshot `old_f` of a `sink` closure parameter `sink` would consume a copy the function drops after its clauses, so the snapshot was dropped twice; so does `old_xs` of a `sink` list (#4286)
+-- expect: E429 at 21:55
+-- expect: E429 at 26:59
+
+module conf.e429_contract_sinks_old_snapshot
+
+fn yes(sink g: Fn() -> i64) -> bool {
+    let n: i64 = g()
+    let r: bool = eq_i64(let n, let 0)
+    ret r
+}
+
+fn nonempty(sink xs: List[i64]) -> bool {
+    let n: i64 = std.list.len[i64](let xs)
+    let r: bool = gt_i64(let n, let 0)
+    ret r
+}
+
+fn check(sink f: Fn() -> i64) -> i64 ensures yes(sink old_f) {
+    let r: i64 = f()
+    ret r
+}
+
+fn count(sink xs: List[i64]) -> i64 ensures nonempty(sink old_xs) {
+    let n: i64 = std.list.len[i64](let xs)
+    ret n
+}
+
+fn main() -> Unit {
+    let g: Fn() -> i64 = fn []() -> i64 {
+        ret 0
+    }
+    let n: i64 = check(sink g)
+    var xs: List[i64] = std.list.new[i64]()
+    std.list.append[i64](inout xs, sink 1)
+    let m: i64 = count(sink xs)
+    ret ()
+}

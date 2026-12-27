@@ -190,7 +190,7 @@ fn ex_errors_keep_their_fixes_when_written_as_printed() {
 }
 
 /// An `ex` error in a module that stops at elaboration keeps a fix only once it is verified
-/// (R292): the unwrap fix covers only the call's head here, so it goes.
+/// (R292): the unwrap fix wraps the whole call (#3401), so it verifies and stays.
 #[test]
 fn a_stopped_modules_ex_fixes_are_verified() {
     let src = "def g(n: int) -> int | None:\n    ex g(1) + 1 == 2\n    return n\n";
@@ -202,7 +202,11 @@ fn a_stopped_modules_ex_fixes_are_verified() {
     );
     let d = json_diags(&out, "E201");
     assert_eq!(d.len(), 1, "{out}");
-    assert_eq!(d[0]["fixes"], serde_json::json!([]), "{out}");
+    assert_eq!(d[0]["fixes"][0]["verified"], true, "{out}");
+    assert_eq!(
+        d[0]["fixes"][0]["edits"][0]["text"], "(g(1) else 0)",
+        "{out}"
+    );
 }
 
 /// An `ex` pass over its fix budget still leaves the written diagnostics in the report.

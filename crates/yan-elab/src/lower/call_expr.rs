@@ -1,19 +1,12 @@
 use super::*;
 use yan_core::auto_traits::auto_traits;
-use yan_hir::raise::lenient::FIND_ALL;
+use yan_hir::raise::lenient::{FIND_ALL, FIND_ALL_TEXT};
 
 impl Lower<'_, '_, '_> {
-    /// Whether a lambda's body names a reassigned local other than its parameters.
-    fn captures_mutable(&self, ps: &[String], body: &j::Expr) -> bool {
+    /// Whether a lambda captures a reassigned local.
+    pub(super) fn captures_mutable(&self, ps: &[String], body: &j::Expr) -> bool {
         let mut found = false;
-        walk(body, &mut |e| {
-            if let j::ExprKind::Name(m) = &e.kind
-                && !ps.contains(m)
-                && self.mutable.contains(m)
-            {
-                found = true;
-            }
-        });
+        super::subexprs::free_names(ps, body, &mut |m, _| found |= self.mutable.contains(m));
         found
     }
 
@@ -48,12 +41,10 @@ impl Lower<'_, '_, '_> {
             self.passes_failing = passes.filter(|_| !lazy);
         }
         // A call that can fail `Cancelled` waits, so it is a blocking operation (R1111).
-        let cancelled = Ty::Data("Cancelled".into());
-        if match &r.2 {
-            Some(Ty::Union(ms)) => ms.contains(&cancelled),
-            Some(t) => *t == cancelled,
-            None => false,
-        } {
+        if r.2
+            .as_ref()
+            .is_some_and(|e| self.g.fails_std(e, "Cancelled"))
+        {
             self.blocking_seen = true;
         }
         Ok(r)
@@ -80,6 +71,11 @@ impl Lower<'_, '_, '_> {
     /// `e` is raised at `at` in a function without `fail`: the failure of the lambda being
     /// lowered, or E310.
     pub(super) fn raise(&mut self, e: &Ty, at: Span) {
+        // Inside a lambda bound at a callable type with `fail`, the closure's written failure
+        // takes it, as the Yan Core checker checks (E310, R1339).
+        if self.lambda_fail.is_some() {
+            return;
+        }
         if let Some(raised) = &mut self.raised {
             raised.push((e.clone(), at));
             return;
@@ -426,7 +422,17 @@ impl Lower<'_, '_, '_> {
                 let (path, vals) = if once {
                     ("std.sync.once.Once", Vec::new())
                 } else {
-                    let want = Ty::Fn(false, Vec::new(), Box::new(t.clone()));
+                    // `Lazy` calls its initializer at most once (R816).
+                    let want = Ty::Fn(
+                        crate::ty::FnKind {
+                            par: false,
+                            once: true,
+                        },
+                        Vec::new(),
+                        Box::new(t.clone()),
+                        None,
+                        None,
+                    );
                     let (f, ft) = self.atom(xs[0], Some(&want))?;
                     self.expect(&ft, &want, xs[0].span);
                     ("std.sync.lazy.Lazy", vec![sink_arg(f)])
@@ -483,9 +489,15 @@ impl Lower<'_, '_, '_> {
                     vals.push(let_arg(x));
                     tys.push(t);
                 }
-                let want = Ty::Fn(false, tys, Box::new(Ty::Param(String::new())));
+                let want = Ty::Fn(
+                    crate::ty::FnKind::default(),
+                    tys,
+                    Box::new(Ty::Param(String::new())),
+                    None,
+                    None,
+                );
                 let (r, t) = self.rhs(f, Some(&want))?;
-                let Ty::Fn(_, _, ret) = t.clone() else {
+                let Ty::Fn(_, _, ret, ..) = t.clone() else {
                     unreachable!("a lambda")
                 };
                 let tmp = self.fresh("t");
@@ -506,16 +518,32 @@ impl Lower<'_, '_, '_> {
                     vals.push(let_arg(x));
                     tys.push(t);
                 }
-                let (target, value) = self.pending.remove(n).expect("checked");
+                let (target, value) = self.take_pending(n)?;
                 // An unbound parameter as the return type: the lambda's body decides it.
-                let want = Ty::Fn(false, tys, Box::new(Ty::Param(String::new())));
+                let want = Ty::Fn(
+                    crate::ty::FnKind::default(),
+                    tys,
+                    Box::new(Ty::Param(String::new())),
+                    None,
+                    None,
+                );
                 let (r, t) = self.rhs(&value, Some(&want))?;
-                let Ty::Fn(_, _, ret) = t.clone() else {
+                let Ty::Fn(_, _, ret, ..) = t.clone() else {
                     unreachable!("a lambda")
                 };
                 self.store(&target, None, r, t, value.span)?;
                 self.fn_calls.push((n.clone(), f.span));
                 Ok((Rhs::Call(call(n, vec![], vals, at)), *ret, None))
+            }
+            // A std function a desugaring names by its full path (`select`'s `select_wait`): no
+            // written name has a dot, so no local or module function can take it (#4026).
+            j::ExprKind::Name(n) if n.starts_with("std.") => {
+                let Some(p) = crate::stdlib::decl(n).and_then(|d| d.plain(&self.g.std_shadow))
+                else {
+                    return unsupported(yan_diag::message("E017.message", &[("name", n)]));
+                };
+                let what = n.rsplit('.').next().unwrap_or(n);
+                self.std_call(n, p, Vec::new(), args, what, at)
             }
             j::ExprKind::Name(n)
                 if matches!(self.locals.get(n), Some(Local { ty: Ty::Fn(..), .. })) =>
@@ -572,14 +600,17 @@ impl Lower<'_, '_, '_> {
                     return self.variant_call(n, &s, args, at, want);
                 }
                 let path = format!("std.prelude.{n}");
-                if let Some(p) = crate::stdlib::decl(&path).and_then(|d| d.plain())
+                if let Some(p) =
+                    crate::stdlib::decl(&path).and_then(|d| d.plain(&self.g.std_shadow))
                     && p.fail.is_some()
                 {
                     return self.std_call(&path, p, Vec::new(), args, n, at);
                 }
                 if matches!(n.as_str(), "fence" | "compiler_fence") {
                     let path = format!("std.sync.atomic.{n}");
-                    if let Some(p) = crate::stdlib::decl(&path).and_then(|d| d.plain()) {
+                    if let Some(p) =
+                        crate::stdlib::decl(&path).and_then(|d| d.plain(&self.g.std_shadow))
+                    {
                         return self.std_call(&path, p, Vec::new(), args, n, at);
                     }
                 }
@@ -617,8 +648,12 @@ impl Lower<'_, '_, '_> {
                 }
                 if let j::ExprKind::Name(module) = &b.kind
                     && !self.value_bound(module)
-                    && self.std_variant(module, m)
+                    && let Some(s) = self.std_variant(module, m)
                 {
+                    // A variant whose bare name the module's own sum takes (#4125).
+                    if self.g.variant_path(m, &s).len() > 1 {
+                        return self.variant_call(m, &s, args, at, want);
+                    }
                     let f = j::Expr {
                         kind: j::ExprKind::Name(m.clone()),
                         span: *name_at,
@@ -698,6 +733,7 @@ impl Lower<'_, '_, '_> {
                     && let Some(meth) = match m.as_str() {
                         "match" | "search" | "fullmatch" | "split" | "sub" => Some(m.as_str()),
                         f if FIND_ALL.contains(&f) => Some("find_all"),
+                        FIND_ALL_TEXT => Some("find_all_text"),
                         _ => None,
                     }
                     && let [pat, rest @ ..] = args
@@ -705,8 +741,9 @@ impl Lower<'_, '_, '_> {
                     && !rest.is_empty()
                 {
                     if let j::ArgKind::Expr(p) = &pat.kind
-                        && let Some(Ty::Data(t)) = self.ty_of_local(p)
-                        && t == "Regex"
+                        && self
+                            .ty_of_local(p)
+                            .is_some_and(|t| self.g.is_std(&t, "Regex"))
                     {
                         self.lenient(
                             "N40",
@@ -779,12 +816,7 @@ impl Lower<'_, '_, '_> {
                 }
                 let r = self.method(b, m, *name_at, args, at)?;
                 if let (Rhs::Call(c), _, _) = &r
-                    && NONDET_OPS.contains(&c.path.join(".").as_str())
-                {
-                    self.cx.nondet_ops += 1;
-                }
-                if let (Rhs::Call(c), _, _) = &r
-                    && NONDET_OPS.contains(&c.path.join(".").as_str())
+                    && yan_core::nondet::op(c).is_some()
                     && !self.sig.caps.iter().any(|c| c == "nondet")
                 {
                     self.err(

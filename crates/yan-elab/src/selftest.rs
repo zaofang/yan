@@ -169,6 +169,101 @@ pub def main() uses io:
     assert_eq!(raised(src), src);
 }
 
+/// A place argument's index atoms are uses: raise folds a single-use temporary into the place
+/// and keeps its binding when it is used again (#3629, #3674 review).
+#[test]
+fn raise_restores_place_arguments_with_computed_indexes() {
+    let src = "\
+def bump(var n: int):
+    n += 1
+
+def index() -> int:
+    return 1
+
+pub def main() uses io:
+    xs = [1, 2, 3]
+    bump(&xs[index()])
+    io.print(f\"{xs}\")
+";
+    assert_eq!(raised(src), src);
+}
+
+#[test]
+fn raise_restores_a_place_argument_to_a_capability_operation() {
+    let src = "\
+@capability
+trait Touch:
+    def touch(self: Self, var n: int): ...
+
+def go(var xs: list[int]) uses Touch as cap:
+    cap.touch(&xs[0])
+";
+    assert_eq!(raised(src), src);
+}
+
+#[test]
+fn raise_restores_a_place_argument_to_a_trait_method_of_a_builtin_type() {
+    let src = "\
+trait Touch:
+    def touch(self: Self, var n: int): ...
+
+impl Touch for int:
+    def touch(self: int, var n: int):
+        n += self
+
+pub def main() uses io:
+    xs = [1, 2, 3]
+    x = 5
+    x.touch(&xs[0])
+    io.print(f\"{xs}\")
+";
+    assert_eq!(raised(src), src);
+}
+
+/// A local named like the trait method does not stop the place argument raising (#3676).
+#[test]
+fn raise_restores_a_place_argument_to_a_trait_method_shadowed_by_a_parameter() {
+    let src = "\
+trait Touch:
+    def touch(self: Self, var n: int): ...
+
+impl Touch for int:
+    def touch(self: int, var n: int):
+        n += self
+
+def go(touch: int, var xs: list[int]):
+    touch.touch(&xs[0])
+";
+    assert_eq!(raised_marked(src).0, src);
+}
+
+/// Named arguments written out of parameter order keep their effects' source order: the
+/// earlier temporary stays bound rather than fold after the later one (#3675).
+#[test]
+fn raise_keeps_the_source_order_of_effectful_named_arguments() {
+    let src = "\
+def h(a: int, b: int) uses io:
+    io.print(f\"{a} {b}\")
+
+def index() -> int uses io:
+    io.print(\"index\")
+    return 1
+
+def other() -> int uses io:
+    io.print(\"other\")
+    return 5
+
+pub def main() uses io:
+    h(b=index(), a=other())
+    h(a=other(), b=index())
+";
+    let (text, _) = raised_marked(src);
+    assert!(
+        text.contains("    t1 = index()\n    h(a=other(), b=t1)\n    h(a=other(), b=index())\n"),
+        "{text}"
+    );
+}
+
 #[test]
 fn question_mark_needs_a_function_that_can_fail() {
     let g = "def g() -> int fail str:\n    fail \"x\"\n\n";
@@ -179,6 +274,15 @@ fn question_mark_needs_a_function_that_can_fail() {
     );
     let (_, d) = lower(&format!("{g}def f() -> int fail str:\n    return g()?\n"));
     assert!(d.is_empty(), "{d:?}");
+}
+
+#[test]
+fn a_reified_failure_of_another_type_is_one_e201() {
+    let src = "class A:\n    pass\n\nclass B:\n    pass\n\ndef f() -> int fail A:\n    fail A()\n\n\
+               def main() -> None:\n    r: Result[int, A | B] = f()\n";
+    let (_, d) = lower(src);
+    let got: Vec<_> = d.iter().map(|d| (d.code.as_str(), d.span.line)).collect();
+    assert_eq!(got, [("E201", 11)], "{d:?}");
 }
 
 #[test]
@@ -321,6 +425,22 @@ fn str_advice_names_the_receiver() {
     );
 }
 
+/// `len(it)` on an `iter` parameter is E203, as `it.len()` is (#3644).
+#[test]
+fn len_of_an_iter_parameter_is_e203() {
+    for body in ["len(it)", "it.len()"] {
+        let (_, d) = lower(&format!(
+            "def f(it: iter[int]) -> int:\n    return {body}\n"
+        ));
+        assert_eq!(d.len(), 1, "{body}: {d:?}");
+        assert_eq!(d[0].code, "E203", "{body}: {d:?}");
+        assert!(
+            d[0].message.contains("`.count()` consumes it"),
+            "{body}: {d:?}"
+        );
+    }
+}
+
 /// A strict slice of a `str` by `int` names what can be sliced, not `chars()`, a single-pass
 /// iterator (#3404).
 #[test]
@@ -377,9 +497,11 @@ def char(s: str, c: bool) -> str:
 #[test]
 fn yn_spells_types_its_own_way() {
     let t = Ty::Fn(
-        false,
+        crate::ty::FnKind::default(),
         vec![Ty::Dict(Box::new(Ty::Str), Box::new(Ty::Int))],
         Box::new(Ty::Option(Box::new(Ty::List(Box::new(Ty::BigInt))))),
+        None,
+        None,
     );
     assert_eq!(t.yn(), "(Map[str, int]) -> List[BigInt]?");
     assert_eq!(
@@ -387,6 +509,34 @@ fn yn_spells_types_its_own_way() {
         "Callable[[dict[str, int]], list[bigint] | None]"
     );
     assert_eq!(Ty::Unit.yn(), "()");
+}
+
+/// A callable type that writes `fail` prints it on both surfaces, and a function value fits one
+/// whose `fail` admits each member it raises: the failure is covariant, as a result is (R1339).
+#[test]
+fn failing_callable_types_print_and_fit() {
+    let f = |fail: Option<Ty>| {
+        Ty::Fn(
+            crate::ty::FnKind::default(),
+            vec![Ty::Int],
+            Box::new(Ty::Int),
+            fail.map(Box::new),
+            None,
+        )
+    };
+    let bad = Ty::Data("Bad".into());
+    let worse = Ty::Data("Worse".into());
+    let both = Ty::Union(vec![bad.clone(), worse.clone()]);
+    assert_eq!(
+        f(Some(bad.clone())).to_string(),
+        "Callable[[int], int, fail(Bad)]"
+    );
+    assert_eq!(f(Some(both.clone())).yn(), "(int) -> int fail Bad | Worse");
+    assert!(f(None).fits(&f(Some(bad.clone()))));
+    assert!(f(Some(bad.clone())).fits(&f(Some(both.clone()))));
+    assert!(!f(Some(both)).fits(&f(Some(bad.clone()))));
+    assert!(!f(Some(worse)).fits(&f(Some(bad.clone()))));
+    assert!(!f(Some(bad)).fits(&f(None)));
 }
 
 #[test]
@@ -462,6 +612,54 @@ fn mechanical_fixes_remove_their_diagnostics() {
 }
 
 #[test]
+fn a_name_a_lambda_binds_inside_itself_is_not_a_capture() {
+    // The comprehension binds `x`, so the returned lambda captures no `var` (#3482).
+    let src = "\
+def mk() -> Callable[[int], int]:
+    x = 1
+    x = 2
+    return lambda i: sum([x for x in [i]])
+
+pub def main() uses io:
+    f = mk()
+    print(f(5) + mk()(1))
+";
+    assert_eq!(run(src), "6\n");
+    // Reading the outer `x` is still a capture of a reassigned local.
+    let (_, d) = lower(&src.replace("[x for x in [i]]", "[x + y for y in [i]]"));
+    assert_eq!(
+        d.iter().map(|d| d.code.as_str()).collect::<Vec<_>>(),
+        ["E406"],
+        "{d:?}"
+    );
+}
+
+#[test]
+fn a_lambda_made_at_its_first_call_keeps_its_definitions_bindings() {
+    // `g` is lowered where it is first called; there the comprehension's `x` would be captured
+    // in place of the outer one (#3953).
+    let src = |at: &str| {
+        format!("pub def main() uses io:\n    x = 1\n    g = lambda: x + 1\n    print({at})\n")
+    };
+    assert_eq!(run(&src("g() + g()")), "4\n");
+    assert_eq!(e_codes(&src("sum([g() for x in [5]])")), ["E017"]);
+    assert_eq!(run(&src("sum([g() for y in [5]])")), "2\n");
+}
+
+#[test]
+fn the_unwrap_fix_wraps_a_whole_call_operand() {
+    // A call's span is its callee's name; the fix must cover its arguments too (#3401).
+    let src =
+        "def g(n: int) -> int | None:\n    return n\n\ndef h() -> int:\n    return g(0) + 1\n";
+    let (_, d) = lower(src);
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert_eq!(d[0].code, "E201");
+    assert_eq!(d[0].fixes[0]["edits"][0]["text"], "(g(0) else 0)");
+    let (_, d) = lower(&apply_fixes(src, &d));
+    assert!(d.is_empty(), "{d:?}");
+}
+
+#[test]
 fn unhandled_failure_in_a_total_function_gets_the_default_template() {
     let src = "def parse(s: str) -> int fail str:\n    if s == \"\":\n        fail \"empty\"\n    return 1\n\n\
                def a(s: str) -> int:\n    x = parse(s)\n    return x + 1\n";
@@ -488,7 +686,6 @@ fn unhandled_failure_in_a_failing_function_gets_the_question_mark_fix() {
 
 #[test]
 fn early_return_guards_prove_indices() {
-    let codes = |src: &str| -> Vec<String> { lower(src).1.into_iter().map(|d| d.code).collect() };
     let guarded = "\
 def first(xs: list[int]) -> int:
     if len(xs) == 0:
@@ -513,7 +710,6 @@ def inner(xs: list[int], i: int) -> int:
 
 #[test]
 fn binary_search_and_counting_loops_prove_indices() {
-    let codes = |src: &str| -> Vec<String> { lower(src).1.into_iter().map(|d| d.code).collect() };
     let proven = "\
 def find(xs: list[int], t: int) -> int:
     lo = 0
@@ -572,6 +768,47 @@ fn a_var_method_on_a_field_or_element_is_stored_back() {
     ]
     .join("\n");
     assert_eq!(run(&src), "[1, 3] [[1], [2, 4]] [1, 2]\n");
+}
+
+#[test]
+fn a_dict_element_is_stored_under_the_key_it_was_read_with() {
+    // The call writes the key after `d[k]` read it; the element goes back where it came from
+    // (R1449, #3838): a str key, an int key, a tuple key lent by component and a key written
+    // in a conditional argument.
+    let src = [
+        "def change(var k: str) -> int:",
+        "    k = k + \"b\"",
+        "    return 1",
+        "",
+        "def bump(var i: int) -> int:",
+        "    i = i + 5",
+        "    return 1",
+        "",
+        "pub def main() uses io:",
+        "    key = \"a\"",
+        "    d: dict[str, list[int]] = {\"a\": [0]}",
+        "    if key in d:",
+        "        d[key].append(change(&key))",
+        "    i = 0",
+        "    e: dict[int, list[int]] = {0: [0]}",
+        "    if i in e:",
+        "        e[i].append(bump(&i))",
+        "    t = (0, 0)",
+        "    g: dict[tuple[int, int], list[int]] = {(0, 0): [0]}",
+        "    if t in g:",
+        "        g[t].append(bump(&t[0]))",
+        "    j = 0",
+        "    h: dict[int, list[int]] = {0: [0]}",
+        "    if j in h:",
+        "        h[j].append(bump(&j) if len(h) > 0 else 2)",
+        "    io.print(f\"{key} {d} {i} {e} {t} {g} {j} {h}\")",
+        "",
+    ]
+    .join("\n");
+    assert_eq!(
+        run(&src),
+        "ab {'a': [0, 1]} 5 {0: [0, 1]} (5, 0) {(0, 0): [0, 1]} 5 {0: [0, 1]}\n"
+    );
 }
 
 #[test]
@@ -765,7 +1002,9 @@ fn a_cancel_scope_needs_timeout_in_the_fail_type() {
         d.into_iter().map(|d| d.code).collect::<Vec<_>>()
     };
     assert_eq!(codes(""), ["E310"]);
-    assert!(codes(" fail Timeout").is_empty());
+    // The module's own `Timeout` is not std's, which the scope fails with (R1274, #4125).
+    assert_eq!(codes(" fail Timeout"), ["E310"]);
+    assert!(codes(" fail error.Timeout").is_empty());
 }
 
 #[test]
@@ -910,8 +1149,15 @@ pub def main() uses io:
     assert!(unused.is_empty(), "{unused:?}");
 }
 
+/// The codes of elaboration, then those of the loan analysis that follows it (RFC 0191 D5.1).
 fn codes(src: &str) -> Vec<String> {
-    lower(src).1.into_iter().map(|d| d.code).collect()
+    let (m, d) = lower(src);
+    let loans: Vec<String> = yan_check::check_after("t.yag", src, &m, false, &d)
+        .into_iter()
+        .map(|d| d.code)
+        .filter(|c| ["E402", "E406", "E414"].contains(&c.as_str()))
+        .collect();
+    d.into_iter().map(|d| d.code).chain(loans).collect()
 }
 
 #[test]
@@ -978,7 +1224,6 @@ pub def main() uses io:
 
 #[test]
 fn nested_optional_levels_are_not_added_inside_containers() {
-    let codes = |src: &str| -> Vec<String> { lower(src).1.into_iter().map(|d| d.code).collect() };
     let src = "type M = int | None\n\ndef f(xs: list[int | None]) -> int:\n    ys: list[M | None] = xs\n    return len(ys)\n";
     assert!(codes(src).contains(&"E201".to_string()));
     let ok = "type M = int | None\n\ndef f(x: int | None) -> int:\n    y: M | None = x\n    if y is None:\n        return 0\n    return 1\n";
@@ -1080,6 +1325,40 @@ pub def main() uses io:
         run(src),
         "{\"user-id\":1,\"name\":\"a\"}\n{\"kind\":\"circle\",\"radius\":1.5}\n\
          user-id,name\n1,a\n\nc\ng\n\n{\"kind\":\"circle\",\"radius\":2.0}\n3\n4\nRed()\n"
+    );
+}
+
+/// #1382: two sums that share a variant name and write it differently keep their own wire names
+/// in json and csv; neither rename overwrites the other or reads as a second rename.
+#[test]
+fn shared_variant_keeps_each_sums_wire_name() {
+    let src = r#"@derive(Wire, Show, Eq)
+@wire(names={"Red": "r"})
+type C = Red() | Green()
+
+@derive(Wire, Show, Eq)
+@wire(names={"Red": "rouge"})
+type D = Red() | Blue()
+
+@derive(Wire, Show, Eq)
+class P:
+    c: C
+    d: D
+
+pub def main() uses io:
+    ps = [P(c=C.Red(), d=D.Red()), P(c=C.Green(), d=D.Blue())]
+    out = csv.dump[P](ps)
+    io.print(out)
+    back = csv.parse[P](out) else err -> []
+    io.print(back == ps)
+    j = json.dump[P](P(c=C.Red(), d=D.Red()))
+    io.print(j)
+    io.print(json.parse[P](j) else err -> P(c=C.Green(), d=D.Blue()))
+"#;
+    assert_eq!(
+        run(src),
+        "c,d\nr,rouge\nGreen,Blue\n\nTrue\n{\"c\":{\"tag\":\"r\"},\"d\":{\"tag\":\"rouge\"}}\n\
+         P(c=Red(), d=Red())\n"
     );
 }
 
@@ -1295,6 +1574,54 @@ pub def f(n: int) -> int:
             return 0
 ";
     assert_eq!(codes(partial), ["E503"]);
+}
+
+/// Error codes from elaboration and Yan Core, where match coverage is checked (R606).
+fn covered(src: &str) -> Vec<String> {
+    let (m, d) = lower(src);
+    let checked = yan_check::check_after("t.yag", src, &m, false, &d);
+    d.into_iter()
+        .chain(checked)
+        .filter(|d| d.severity == yan_diag::Severity::Error)
+        .map(|d| d.code)
+        .collect()
+}
+
+#[test]
+fn a_guarded_case_on_a_sum_covers_nothing() {
+    // R606: `case A if c` may not match, so `A` is still to be handled (#3413).
+    let src = |last: &str| {
+        format!(
+            "type S = A() | B()\n\npub def f(s: S, c: bool) -> int:\n    \"doc\"\n    match s:\n        case A() if c:\n            return 0\n{last}"
+        )
+    };
+    assert_eq!(
+        covered(&src("        case B():\n            return 1\n")),
+        ["E503"]
+    );
+    let ok = "        case A():\n            return 1\n        case B():\n            return 2\n";
+    assert_eq!(covered(&src(ok)), Vec::<String>::new());
+    let wild = "        case other:\n            return 1\n";
+    assert_eq!(covered(&src(wild)), Vec::<String>::new());
+    let aliased = "        case other as whole:\n            return 1\n";
+    assert_eq!(covered(&src(aliased)), Vec::<String>::new());
+    // A generic sum is checked as its instance.
+    let generic = |last: &str| {
+        format!(
+            "type M[T] = J(value: T) | N()\n\npub def g(m: M[int], c: bool) -> int:\n    \"doc\"\n    match m:\n        case J(value=v) if c:\n            return v\n{last}"
+        )
+    };
+    assert_eq!(
+        covered(&generic("        case N():\n            return 1\n")),
+        ["E503"]
+    );
+    let both =
+        "        case J(value=v):\n            return 0\n        case N():\n            return 1\n";
+    assert_eq!(covered(&generic(both)), Vec::<String>::new());
+    // A payload pattern covers only its values (#3947).
+    let one =
+        "        case J(value=1):\n            return 0\n        case N():\n            return 1\n";
+    assert_eq!(covered(&generic(one)), ["E503"]);
 }
 
 #[test]
@@ -1986,7 +2313,6 @@ fn trait_methods_on_sum_values_dispatch_by_the_sum() {
 
 #[test]
 fn a_returned_value_holding_a_view_of_a_local_is_e414() {
-    let codes = |src: &str| -> Vec<String> { lower(src).1.into_iter().map(|d| d.code).collect() };
     let tok = "class Tok:\n    text: View[int]\n\n";
     let head = "def head(xs: View[int]) -> View[int] from xs:\n    return xs\n\n";
     assert_eq!(
@@ -2023,7 +2349,6 @@ fn a_view_of_a_parameter_field_returned_through_a_local_is_not_e414() {
     // #2524: `v = w.xs[a:b]` borrows the parameter `w`, and so does a call `from` it given
     // `&r.inner`; returning either under `from` is legal (4.5). The same through a local record
     // still escapes.
-    let codes = |src: &str| -> Vec<String> { lower(src).1.into_iter().map(|d| d.code).collect() };
     let types = "class Windows:\n    xs: View[int]\n    pos: int\n\n\
                  class Rising:\n    inner: Windows\n\n";
     let ok = format!(
@@ -2034,9 +2359,14 @@ fn a_view_of_a_parameter_field_returned_through_a_local_is_not_e414() {
          \x20       return None\n    v = w.xs[w.pos:w.pos + 1]\n    w.pos += 1\n    return v\n\n\
          def opt(var r: Rising) -> View[int] | None from r:\n    w = next(&r.inner) else return None\n\
          \x20   return w\n\n\
-         def first(xs: List[int]) -> View[int] from xs:\n    v = xs[0:1]\n    return v\n"
+         def first(xs: List[int]) -> View[int] from xs:\n    v: View[int] = xs[0:1]\n    return v\n"
     );
     assert!(codes(&ok).is_empty(), "{:?}", codes(&ok));
+    // Unannotated, `v` is an owned copy (R1410), and its view is of a local.
+    assert_eq!(
+        codes("def first(xs: List[int]) -> View[int] from xs:\n    v = xs[0:1]\n    return v\n"),
+        ["E414"]
+    );
     assert_eq!(
         codes(&format!(
             "{types}def f() -> View[int]:\n    xs = [1, 2]\n    w = Windows(xs=xs, pos=0)\n\
@@ -2051,10 +2381,12 @@ fn a_view_of_a_parameter_field_returned_through_a_local_is_not_e414() {
 }
 
 /// The E402 and E414 codes that elaborating `src` reports, in order.
+/// The E402 and E414 of `src`, which the loan analysis reports (RFC 0191 D5.1).
 fn view_codes(src: &str) -> Vec<String> {
-    lower(src)
-        .1
-        .into_iter()
+    let (m, d) = lower(src);
+    let checked = yan_check::check_after("t.yag", src, &m, false, &d);
+    d.into_iter()
+        .chain(checked)
         .map(|d| d.code)
         .filter(|c| c == "E402" || c == "E414")
         .collect()
@@ -2247,8 +2579,9 @@ fn yn_view_codes(src: &str) -> Vec<String> {
     assert!(d.is_empty(), "{d:?}");
     let (h, d) = yan_yn::lower("t.yn", src, &ast).expect("lowers");
     assert!(d.is_empty(), "{d:?}");
-    let (_, d) = elaborate("t.yn", src, &h, Options::default()).expect("supported");
-    let codes = d.into_iter().map(|d| d.code);
+    let (m, d) = elaborate("t.yn", src, &h, Options::default()).expect("supported");
+    let checked = yan_check::check_after("t.yn", src, &m, false, &d);
+    let codes = d.into_iter().chain(checked).map(|d| d.code);
     codes.filter(|c| c == "E402" || c == "E414").collect()
 }
 
@@ -2383,14 +2716,15 @@ fn a_lambda_parameter_is_not_the_outer_binding_it_hides() {
 fn a_block_binding_keeps_the_loans_of_the_one_it_hides_apart() {
     // The annotated `out` in the block assigns the outer one (R214, #3437), so after the block
     // `out` may view `xs` or `ys` and a write to either is E402, while a write to the loop's own
-    // `ys` leaves the outer view `a` alone (#3171 item 8).
+    // `zs` leaves the outer view `a` alone (#3171 item 8). `a` views its own list: a view of
+    // `ys` beside the unique `a` would be E402 itself.
     let src = |write: &str| {
         format!(
             "def tail(m: MutView[int]) -> MutView[int] from m:\n    return m[1:]\n\n\
-             def f(c: bool) -> int:\n    xs = [1, 2]\n    ys = [3]\n    a = tail(&ys)\n\
-             \x20   out: list[View[int]] = [ys]\n    n = 0\n    if c:\n\
-             \x20       out: list[View[int]] = [xs]\n        for ys in [[4]]:\n\
-             \x20           ys.append(5)\n        n = len(out)\n\
+             def f(c: bool) -> int:\n    xs = [1, 2]\n    ys = [3]\n    zs = [6]\n\
+             \x20   a = tail(&zs)\n    out: list[View[int]] = [ys]\n    n = 0\n    if c:\n\
+             \x20       out: list[View[int]] = [xs]\n        for zs in [[4]]:\n\
+             \x20           zs.append(5)\n        n = len(out)\n\
              \x20   {write}.append(4)\n    return len(out) + len(a) + n\n"
         )
     };
@@ -2720,8 +3054,10 @@ fn yan_reports_the_same_view_holes() {
         let (ast, d) = yan_yn::parse("t.yn", src);
         assert!(d.is_empty(), "{d:?}");
         let (h, _) = yan_yn::lower("t.yn", src, &ast).expect("lowers");
-        let (_, d) = elaborate("t.yn", src, &h, Options::default()).expect("supported");
+        let (m, d) = elaborate("t.yn", src, &h, Options::default()).expect("supported");
+        let checked = yan_check::check_after("t.yn", src, &m, false, &d);
         d.into_iter()
+            .chain(checked)
             .map(|d| d.code)
             .filter(|c| c == "E402" || c == "E414")
             .collect()
@@ -2772,6 +3108,12 @@ fn a_wildcard_discards_a_value_on_purpose_in_both_surfaces() {
     assert_eq!(raised(yag), yag);
     let bare = "def half(x: int) -> int:\n    return x // 2\n\ndef f():\n    half(0)\n";
     let codes: Vec<String> = lower(bare).1.into_iter().map(|d| d.code).collect();
+    assert_eq!(codes, ["E312"]);
+    // A discarded `?` is a discarded result too; the elaborator says so before the check does
+    // (#3824 item 3).
+    let tried = "def g() -> int fail str:\n    fail \"x\"\n\n\
+                 def f() -> int fail str:\n    g()?\n    return 0\n";
+    let codes: Vec<String> = lower(tried).1.into_iter().map(|d| d.code).collect();
     assert_eq!(codes, ["E312"]);
 
     let yn = "noisy(x: int) -> int uses io =\n  io.print(\"noisy \\(x)\")\n  x * 2\n\n\
@@ -2917,6 +3259,14 @@ pub def main() uses io:
 }
 
 #[test]
+fn a_function_of_the_module_hides_the_prelude_function_of_its_name() {
+    // #2361: the module's own `abs` is called, not the prelude intrinsic.
+    let src = "def abs(x: int) -> int:\n    return x + 100\n\n\
+               pub def main() uses io:\n    io.print(str(abs(-3)))\n";
+    assert_eq!(run(src), "97\n");
+}
+
+#[test]
 fn abs_of_an_unsigned_integer_is_the_value() {
     // #2946: `abs[T: Num]` admits every unsigned type, and `abs(x)` of one is `x`.
     let src = "pub def main() uses io:\n    a: uint8 = 255\n    c: uint64 = 18446744073709551615\n\
@@ -2978,7 +3328,8 @@ fn a_std_sum_named_through_its_module_is_the_sum_in_types_and_patterns() {
 fn a_call_argument_diagnostic_spans_the_whole_argument() {
     let src = "def both(a: MutView[int], b: MutView[int]) -> int:\n    return len(a) + len(b)\n\n\
                def f() -> int:\n    xs = [1, 2, 3, 4]\n    return both(&xs[0:2], &xs[1:3])\n";
-    let (_, d) = lower(src);
+    let (m, d) = lower(src);
+    let d = yan_check::check_after("t.yag", src, &m, false, &d);
     let e402: Vec<_> = d.iter().filter(|d| d.code == "E402").collect();
     assert_eq!(e402.len(), 1, "{d:?}");
     let s = e402[0].span;
@@ -4251,7 +4602,8 @@ fn the_statement_check_follows_a_method_that_lends_a_view() {
         )
     };
     let src = f("(c.part(&xs), c.part(&xs))");
-    let made = lower(&src).1;
+    let (m, d) = lower(&src);
+    let made = yan_check::check_after("t.yag", &src, &m, false, &d);
     let e402: Vec<_> = made.iter().filter(|d| d.code == "E402").collect();
     assert_eq!(e402.len(), 1, "{src}");
     assert!(
@@ -4703,4 +5055,29 @@ pub def main() uses io:
 ";
     assert_eq!(codes(&src.replace("KW", "v")), ["E402"]);
     assert_eq!(codes(&src.replace("KW", "x=v")), ["E402"]);
+}
+
+/// #4125: an omitted std default that is a variant of another std module's sum stays omitted
+/// beside a module's own sum of that variant's name: `log_stderr()` of `std.test` defaults to
+/// `log.InfoLevel()`, which raise builds through `std.log`, not `std.test`.
+#[test]
+fn raise_omits_a_default_variant_of_another_std_modules_sum() {
+    let src = "\
+type Level = InfoLevel() | Loud()
+
+pub def main() uses io:
+    with log = log_stderr():
+        io.print(f\"{Loud() == Loud()}\")
+";
+    let round = "\
+type Round = NearestEven() | Up()
+
+pub def main() uses io:
+    io.print(f\"{math.floor_div(7.0, 2.0)} {Up() == Up()}\")
+";
+    for src in [src, round] {
+        let (text, unused) = raised_marked(src);
+        assert_eq!(text, src);
+        assert!(unused.is_empty(), "{unused:?}");
+    }
 }

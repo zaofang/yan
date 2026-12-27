@@ -48,56 +48,6 @@ impl Lower<'_, '_, '_> {
         Some(Ok((Rhs::Call(c), tx.clone())))
     }
 
-    /// E709 (R1041): a non-Freeze local (a `Mutex`) named in two branches of a `par` block is shared
-    /// between tasks that may run at once, which needs `uses nondet`.
-    pub(super) fn par_shares(&mut self, branches: &[j::Stmt], at: Span) {
-        fn names(s: &j::Stmt, out: &mut Vec<(String, Span)>) {
-            for e in stmt_exprs(s) {
-                walk(e, &mut |e| {
-                    if let j::ExprKind::Name(n) = &e.kind {
-                        out.push((n.clone(), e.span));
-                    }
-                });
-            }
-            for b in sub_blocks(s) {
-                b.iter().for_each(|s| names(s, out));
-            }
-        }
-        if self.sig.caps.iter().any(|c| c == "nondet") {
-            return;
-        }
-        let used: Vec<Vec<(String, Span)>> = branches
-            .iter()
-            .map(|s| {
-                let mut v = Vec::new();
-                names(s, &mut v);
-                v
-            })
-            .collect();
-        let mut seen: Vec<String> = Vec::new();
-        for (k, ns) in used.iter().enumerate() {
-            for (n, _) in ns {
-                let shared = used
-                    .iter()
-                    .enumerate()
-                    .any(|(j, o)| j != k && o.iter().any(|(m, _)| m == n));
-                if shared
-                    && !seen.contains(n)
-                    && self.locals.get(n).is_some_and(|l| {
-                        yan_core::auto_traits::holds_mutex(&|n| self.g.decl(n), &l.ty.core())
-                    })
-                {
-                    seen.push(n.clone());
-                    self.err(
-                        "E709",
-                        at,
-                        yan_diag::message("E709.freeze_shared_between", &[("n", n)]),
-                    );
-                }
-            }
-        }
-    }
-
     /// The waits a `par` block may not hold: in a plain one a branch receiving what a sibling sends
     /// (E713, R390), and a `Lub` read in a block that writes it (E717, R454).
     pub(super) fn par_waits(&mut self, branches: &[j::Stmt], concurrent: bool) {
@@ -251,7 +201,9 @@ impl Lower<'_, '_, '_> {
         }
         // W817: `day` and `week` are exact 24- and 168-hour durations, not calendar days.
         if op == "+"
-            && self.ty_of_local(a) == Some(Ty::Data("ZonedDateTime".into()))
+            && self
+                .ty_of_local(a)
+                .is_some_and(|t| self.g.is_std(&t, "ZonedDateTime"))
             && let j::ExprKind::Binary("*", l, r) = &b.kind
             && let Some((_, "day" | "week")) = self.unit_product(l, r)
         {
@@ -284,9 +236,9 @@ impl Lower<'_, '_, '_> {
         if op == "**" && matches!(tx, Ty::Int | Ty::BigInt) {
             let (n, nt) = self.atom(b, Some(&Ty::Int))?;
             let f = if tx == Ty::Int {
-                "int_pow"
+                "std.prelude.int_pow"
             } else {
-                "bigint_pow"
+                "std.prelude.bigint_pow"
             };
             return match nt {
                 Ty::Err => Ok((Rhs::Atom(x), Ty::Err)),
@@ -421,8 +373,9 @@ impl Lower<'_, '_, '_> {
                 }
             }
             (Ty::Coll(c, _), _) if let Some((p, rt)) = time_op(c, &ty, op) => (p, rt, vec![]),
-            (Ty::Data(z), Ty::Coll(c @ ("Duration" | "Period"), _))
-                if z == "ZonedDateTime" && (op == "+" || (op == "-" && *c == "Duration")) =>
+            (z, Ty::Coll(c @ ("Duration" | "Period"), _))
+                if self.g.is_std(z, "ZonedDateTime")
+                    && (op == "+" || (op == "-" && *c == "Duration")) =>
             {
                 let f = match (*c, op) {
                     ("Period", _) => "zoned_add_period",
@@ -449,11 +402,13 @@ impl Lower<'_, '_, '_> {
                 ("std.list.concat".to_owned(), tx.clone(), vec![e.targ()])
             }
             (Ty::Option(_), _) | (_, Ty::Option(_)) => {
-                let (t, sp) = if matches!(tx, Ty::Option(_)) {
-                    (&tx, a.span)
+                let (t, operand) = if matches!(tx, Ty::Option(_)) {
+                    (&tx, a)
                 } else {
-                    (&ty, b.span)
+                    (&ty, b)
                 };
+                // The fix wraps the whole operand: a call's span is its callee's name (#3401).
+                let sp = crate::accuracy::extent(operand, self.cx);
                 let default = match t {
                     Ty::Option(i) => match **i {
                         Ty::Int => Some("0"),
@@ -524,7 +479,7 @@ impl Lower<'_, '_, '_> {
         };
         let path = format!("std.math.{f}");
         let p = crate::stdlib::decl(&path)
-            .and_then(|d| d.plain())
+            .and_then(|d| d.plain(&self.g.std_shadow))
             .expect("std.math declares pow and pown");
         let (_, round) = p.names[2];
         let (r, _) = self.atom(round.expect("a default rounding"), Some(&p.params[2].1))?;

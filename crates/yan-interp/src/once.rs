@@ -78,3 +78,53 @@ impl Vm<'_> {
         Ok(Ok(slot.get_or_insert(v).clone()))
     }
 }
+
+/// A top-level `Lazy` (RFC 0139 D2): pending, running its initializer, or set for the rest of
+/// the run.
+#[derive(Clone, Default)]
+pub(crate) enum LazyItem {
+    #[default]
+    Pending,
+    Running,
+    Set(Value),
+}
+
+/// Gives the `lazy` item `l` of `m` the next slot, by its full path and its path in the module.
+pub(crate) fn declare(
+    lazies: &mut crate::Map<String, (usize, String)>,
+    m: &yan_core::ast::Module,
+    l: &yan_core::ast::Lazy,
+) {
+    let slot = lazies.values().map(|(s, _)| s + 1).max().unwrap_or(0);
+    let module = m.path.join(".");
+    let strip = |p: &[String]| {
+        let p = p.join(".");
+        p.strip_prefix(&format!("{module}."))
+            .map(str::to_owned)
+            .unwrap_or(p)
+    };
+    let (path, init) = (strip(&l.path), strip(&l.init));
+    lazies.insert(format!("{module}.{path}"), (slot, init.clone()));
+    lazies.insert(path, (slot, init));
+}
+
+impl Vm<'_> {
+    /// The value of the top-level `Lazy` in `slot`: the first read runs `init`, every later one
+    /// reads what it returned. A cooperative task never runs two initializers at once and an
+    /// initializer uses no capability but `alloc`, so it never suspends; one found running is
+    /// forced inside its own initializer, a deadlock (R396).
+    pub(crate) fn lazy_item(&mut self, slot: usize, init: usize) -> R<Value> {
+        if self.it.lazy_items.len() <= slot {
+            self.it.lazy_items.resize(slot + 1, LazyItem::Pending);
+        }
+        match &self.it.lazy_items[slot] {
+            LazyItem::Set(v) => return Ok(v.clone()),
+            LazyItem::Running => return panic("deadlock.lazy_reentry"),
+            LazyItem::Pending => {}
+        }
+        self.it.lazy_items[slot] = LazyItem::Running;
+        let v = self.run_code(init, Vec::new(), "a top-level `Lazy` initializer")?;
+        self.it.lazy_items[slot] = LazyItem::Set(v.clone());
+        Ok(v)
+    }
+}

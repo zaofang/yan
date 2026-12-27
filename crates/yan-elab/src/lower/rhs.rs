@@ -84,6 +84,7 @@ impl Lower<'_, '_, '_> {
                 if let Some(l) = self.locals.get(n) {
                     (Rhs::Atom(Atom::Name(n.clone(), at)), l.ty.clone())
                 } else if let Some(t) = self.g.consts.get(n) {
+                    self.lazy_as_value(n)?;
                     (Rhs::Atom(Atom::Name(n.clone(), at)), t.clone())
                 } else if self.g.fns.get(n).is_some_and(|s| s.is_unsafe) {
                     self.err("E912", at, yan_diag::message("E912", &[("n", n)]));
@@ -107,24 +108,26 @@ impl Lower<'_, '_, '_> {
                         Some(Ty::Option(f)) => Some(&**f),
                         w => w,
                     };
-                    let Some(w @ Ty::Fn(_, ps, _)) = known else {
+                    let Some(w @ Ty::Fn(_, ps, ..)) = known else {
                         return unsupported(yan_diag::message("E017.lambda_expected_type", &[]));
                     };
                     if ps.iter().any(has_param) {
                         return unsupported(yan_diag::message("E017.lambda_expected_type", &[]));
                     }
                     let w = w.clone();
-                    let (target, value) = self.pending.remove(n).expect("checked");
+                    let (target, value) = self.take_pending(n)?;
                     let (r, t) = self.rhs(&value, Some(&w))?;
                     self.store(&target, None, r, t, value.span)?;
                     return self.rhs_inner(e, want);
                 } else if let Some(sig) = self.g.fns.get(n)
                     && sig.tparams.is_empty()
-                    && sig.caps.is_empty()
-                    && sig.fail.is_none()
+                    && (sig.fail.is_none() || matches!(want, Some(Ty::Fn(_, _, _, Some(_), _))))
                     && sig.params.iter().all(|p| p.conv == Conv::Let)
                 {
-                    // A function used as a value is the lambda that calls it.
+                    // A function used as a value is the lambda that calls it; one with `fail`,
+                    // where a callable type with `fail` is expected, passes its failure up (R1339),
+                    // and one with `uses` passes its capabilities, so the lambda captures them
+                    // (7.2, R1025).
                     let names: Vec<String> =
                         (0..sig.params.len()).map(|k| format!("_{n}_{k}")).collect();
                     let name = |x: &str| j::Expr {
@@ -141,20 +144,29 @@ impl Lower<'_, '_, '_> {
                             span: at,
                         })
                         .collect();
-                    let body = j::Expr {
+                    let mut body = j::Expr {
                         kind: K::Call(Box::new(name(n)), args),
                         span: at,
                         paren: false,
                     };
+                    if sig.fail.is_some() {
+                        body = j::Expr {
+                            kind: K::Try(Box::new(body)),
+                            span: at,
+                            paren: false,
+                        };
+                    }
                     let ty = Ty::Fn(
-                        false,
+                        crate::ty::FnKind::default(),
                         sig.params.iter().map(|p| p.ty.clone()).collect(),
                         Box::new(sig.ret.clone()),
+                        sig.fail.clone().map(Box::new),
+                        None,
                     );
                     let (r, _) = self.lambda(&names, &body, Some(&ty))?;
                     (r, ty)
                 } else if BUILTINS.contains(&n.as_str())
-                    && let Some(f @ Ty::Fn(_, ps, _)) = match want {
+                    && let Some(f @ Ty::Fn(_, ps, ..)) = match want {
                         Some(Ty::Option(t)) => Some(&**t),
                         w => w,
                     }
@@ -264,6 +276,10 @@ impl Lower<'_, '_, '_> {
                     && let mut cs = value.chars()
                     && let (Some(c), None) = (cs.next(), cs.next())
                 {
+                    // The written `str` spelling, so raise prints `"0"`, not `c'0'` (R855).
+                    if prefix.is_empty() {
+                        self.cx.lits.push((at, format!("\"{value}\"")));
+                    }
                     return Ok((Rhs::Atom(Atom::Lit(Literal::Char(c), at)), Ty::Char));
                 }
                 if let (j::Lit::Int(s), Some(Ty::BigInt)) = (l, want) {
@@ -474,12 +490,15 @@ impl Lower<'_, '_, '_> {
             K::Attr(b, m, _)
                 if let K::Name(module) = &b.kind
                     && !self.locals.contains_key(module)
-                    && self.std_variant(module, m) =>
+                    && let Some(s) = self.std_variant(module, m) =>
             {
-                (
-                    Rhs::Atom(Atom::Name(m.clone(), at)),
-                    Ty::Data(self.g.variant_of[m].clone()),
-                )
+                if self.g.variant_path(m, &s).len() > 1 {
+                    // A variant whose bare name the module's own sum takes (#4125).
+                    let (r, t, _) = self.variant_call(m, &s, &[], at, want)?;
+                    (r, t)
+                } else {
+                    (Rhs::Atom(Atom::Name(m.clone(), at)), Ty::Data(s))
+                }
             }
             K::Attr(b, m, _)
                 if let K::Name(t) = &b.kind
@@ -614,13 +633,18 @@ impl Lower<'_, '_, '_> {
                     (Some(fl), Rhs::Call(c)) => match want {
                         Some(w @ Ty::Result(..)) => {
                             let got = Ty::Result(Box::new(t), Box::new(fl));
-                            self.expect(&got, w, at);
-                            (Rhs::Try(c), got)
+                            if got.fits(w) {
+                                (Rhs::Try(c), got)
+                            } else {
+                                // reported once here, not again where the value is stored (#2631)
+                                self.expect(&got, w, at);
+                                (Rhs::Try(c), Ty::Err)
+                            }
                         }
                         _ => {
                             self.err("E315", at, yan_diag::message("E315", &[]));
                             if let (Some(whole), true) =
-                                (self.call_span(at), self.sig.fail.is_some())
+                                (self.call_span(at), self.fail_target().is_some())
                             {
                                 let fixed = format!("{}?", self.cx.text(whole));
                                 self.cx.fix(

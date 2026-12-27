@@ -6,7 +6,7 @@
 //! `WaitOnAddress`. One table serves both, so a `notify` from any thread reaches both kinds.
 
 use crate::actor::TIMEOUT;
-use crate::chan::{BLOCKED, CANCELLED};
+use crate::chan::BLOCKED;
 use crate::sched;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::SeqCst};
@@ -52,14 +52,15 @@ fn me() -> Task {
 }
 
 /// `wait` on `addr`, whose word `equal`s the expected value now: 0 when it returns, or
-/// [`BLOCKED`] when it parked the task (run it again on resume), [`CANCELLED`], or the status of
-/// a wait that cannot park (an idle actor's [`crate::actor::WORK`], or a deadlock).
+/// [`BLOCKED`] when it parked the task (run it again on resume), [`crate::chan::CANCELLED`] (or
+/// [`crate::chan::SHUTDOWN`] past a drain's cancel grace), or the status of a wait that cannot
+/// park (an idle actor's [`crate::actor::WORK`], or [`crate::chan::DEADLOCK`]).
 pub fn wait(addr: usize, equal: bool, in_task: bool) -> u64 {
     let me = me();
     let leave = |st: &mut State| st.parked.retain(|(p, _)| *p != me);
-    if in_task && sched::cancelled() {
+    if in_task && let Some(s) = sched::cancellation() {
         with(leave);
-        return CANCELLED;
+        return s;
     }
     let released = with(|st| match st.woken.iter().position(|p| *p == me) {
         Some(k) => {
@@ -154,7 +155,7 @@ pub unsafe extern "C" fn yan_rt_futex_wait(
         });
         return wait_os(p, expected as u32, end);
     }
-    wait(p as usize, equal, in_task != 0)
+    crate::chan::raised(wait(p as usize, equal, in_task != 0))
 }
 
 /// `notify_one` (`count` 1) and `notify_all` (`count` `u64::MAX`) on the word at `p`.

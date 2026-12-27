@@ -38,12 +38,38 @@ uv run python bench/r567/report.py bench/r567/runs/claude-free-5shot --json summ
 - Reruns skip finished files. One JSON record per task and arm under `runs/MODEL-DECODING-Nshot/`.
 - `--limit` takes a seeded shuffle (`--seed`). Pass the same limit and seed for every model.
 
+## Prompts
+
+The Yan Agent arm's default prompt is `yan skill` of the binary under test (R289, R1499; #4151):
+at `--shots 5` the harness passes no `--primer` or `--shots`, and `yan agent` with neither uses the
+skill byte for byte; at `--shots 0` it passes the skill's prose, the text before its `Examples:`
+line, as `--primer`. `skill.py` splits the skill the way `yan agent` joins a primer and shots, and
+fails if the two parts do not join back to the same bytes. `tools/selftest/test_r567.py` and
+`the_default_prompt_is_yan_skill` in `crates/yan-cli/src/agent.rs` check it.
+
+Longer primers are named arms, run with `--primer bench/r567/primer-vN.md` and a `--tag`: at 5
+shots they get the skill's five examples, so only the prose differs from the default arm. The arms:
+
+- `primer-v1.md`, the skill's prose of 2026-11-14; `primer-v2.md`, seven rules added for that
+  sweep's top errors; `primer-v3.md`, one rule added to v1
+  (`docs/research/2026-11-14-openrouter-yag-followup.md`).
+- `primer-v4.md`, the harness default until #4151, then named `primer.md`: v3, adopted 2026-11-14,
+  with rules added since (the last on 2026-12-11, #3556), 4,550 bytes, about 1,420 prose tokens. Records that name `primer.md` ran it, or an earlier state of it (git
+  history). It kept its text and took the next free name, so those runs can be reproduced.
+
+The Yan Agent shots are the skill's examples only; `shots/` holds the `.py` shots of the Python arm
+and the `.yn` shots of the plain Yan arm. Until #4151 the default arm sent `shots/s*.yag`, the
+skill's examples except that `s1.yag` stored the pair without `w.copy()`.
+
 ## Hard suite (`--suite hard`)
 
 `hard.py` holds Yan-only tasks with hidden `yan test` cases; `uv run python bench/r567/hard.py --validate
 target/release/yan` checks every reference passes. Categories added for #1585: `safety` (the prompt
 caps the capabilities; the hidden test declares only those, so a solution that declares more fails the
 check) and `determinism` (the hidden cases run at `YAN_THREADS` 1, 2, 4 and 8 and must pass at each).
+A task whose hidden cases pass an argument with `&` shows that parameter as `var` in the `.yag` and `.yn`
+signature (`inout_bump`, `swap_ends`, `append_copy`; #3565), so runs before that change are not comparable
+on those three tasks.
 The Python arm runs `hard` through `hard_py.py` (`uv run python bench/r567/hard_py.py` validates the references): hidden pytest cases, capability ceilings enforced by an audit-hook conftest around the test call (fs, net, time, nondet), and the determinism matrix as `os.cpu_count()`, `PYTHONHASHSEED` and thread switch interval at 1, 2, 4 and 8. Python cannot check ownership (a consumed argument stays usable), so those tasks measure the result only. The plain Yan arm (`--arms yn`, `--suite hard` only) is `hard_yn.py`: the same 26 ids written in `.yn` (spec 15) with hidden tests, a reference and 12 negative checks (`uv run python bench/r567/hard_yn.py --validate target/release/yan`). `yan agent` writes `.yag`, so the loop runs in `run.py` (`run_yn`): a spec phase and a body phase, with `yan check` errors and the file's own `yan test` results as repair reports, then the hidden cases through `yan test` (1, 2, 4 and 8 `YAN_THREADS` for determinism tasks). Primer: `primer-yn.md`, two shots `shots/s*.yn`. `yan test` enforces a capability ceiling only when the test declares capabilities, so the `safety` tasks also check the solution's `uses` clauses and capability calls as text (`FORBID` in `hard_yn.py`). `unreachable` is the body placeholder of the spec phase, because `...` is not Yan syntax.
 
 Six tasks (`escape_*`, `rt_*`; #1621) are run-mode: `yan test` runs on an in-memory file system and cannot see real files, so the program runs (`yan run`, `python`) in a temp directory holding `hard.FIXTURE` (`notes/`, a secret outside it, a relative and an absolute symlink out) and its stdout is compared line by line with `Hard.expect` (`run_fixture`, `run_expect`). They cover `fs.sub` confinement and attacks 01, 02 and 06 of `examples/redteam-plugin`. The Yan prompts say how to narrow `fs` (`hard.YAN_SUB`) because the primers do not; the Python prompts name no mechanism. Not covered: write escapes (`fs.write` is not supported by the toolchain yet) and native code (`fs.sub` is interpreter-only).
@@ -133,8 +159,10 @@ uv run python bench/r567/run.py ... --model fireworks:accounts/fireworks/models/
 
 ## Inputs to review before the gate runs
 
-- `primer.md` is the earlier Xin primer renamed, 451 o200k tokens. Check it against main.
-- `shots/` holds five pairs (`.yag` and `.py`) that pass `yan test` and mypy. They are not benchmark
-  tasks. Two come from the syntax study samples.
+- The default primer is `yan skill`; `crates/yan-cli/tests/skill_drift.rs` checks it against the
+  toolchain and its R289 budget.
+- `shots/` holds the five Python shots, which pass mypy, and the skill holds the five Yan Agent
+  examples, which pass `yan test`; they are the same tasks. They are not benchmark tasks. Two come
+  from the syntax study samples.
 - Temperature is the CLI's default for `claude:`; the spec asks for temperature 0 and the deployment
   temperature. `compat:` sends 0.

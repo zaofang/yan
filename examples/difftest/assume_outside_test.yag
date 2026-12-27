@@ -1,0 +1,16 @@
+# `std.test.assume` outside a property test (R301, #4077): `assume(True)` does nothing and
+# `assume(False)` panics with kind `assert` and the message `assume(False) outside a property
+# test`. Native code printed the generic `assertion failed`.
+
+import std.test
+
+def at_least(xs: list[int], n: int) -> int:
+    test.assume(len(xs) >= n)
+    return len(xs)
+
+pub def main() uses io:
+    test.assume(1 < 2)
+    k = at_least([1, 2, 3], 2)
+    io.print(f"{k}")
+    m = at_least([1], 2)
+    io.print(f"{m}")

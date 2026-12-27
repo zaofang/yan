@@ -1,0 +1,4 @@
+spec = "17.2"
+rows = ["R1500", "R1498"]
+as = "yir"
+note = "a module that declares its own `EncodingError` and never reaches std's holds std's as its copy `std.encoding.EncodingError`, with the std `EncodingReason` its field names, so the bare `EncodingError` in Yan Core is the module's own (#4188)"

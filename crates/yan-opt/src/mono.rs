@@ -18,7 +18,7 @@ use yan_diag::{Diagnostic, Span};
 use crate::{Error, generated::Names, impls};
 
 /// Nested instances allowed before polymorphic recursion is E275.
-pub const DEPTH: usize = 64;
+pub const DEPTH: usize = yan_core::budget::INSTANCE_DEPTH;
 
 /// The generic item's identity hash and its arguments' canonical text.
 type Key = (ItemHash, Vec<String>);
@@ -339,7 +339,8 @@ fn bind_comptime_values(
                 .iter_mut()
                 .filter_map(|a| match a {
                     Arg::Value(_, a, _) => Some(a),
-                    Arg::Cap(..) => None,
+                    // A contract takes no place argument (E017).
+                    Arg::Place(..) | Arg::Cap(..) => None,
                 })
                 .collect(),
         };

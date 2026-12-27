@@ -184,6 +184,9 @@ impl<'m> Fn<'_, 'm> {
 
     /// `with rand = handler: body`: `name` is the handler in `body`.
     pub(super) fn with_rand(&mut self, name: &str, handler: &y::Atom, body: &'m y::Block) -> R<()> {
+        if self.with_yan_handler(name, handler, body)? {
+            return Ok(());
+        }
         let h = self.scalar1(handler)?;
         // The `Proc` handler is the dict of fake outputs.
         let ty = if name == "proc" { Ty::Ptr } else { I64 };

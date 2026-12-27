@@ -1,0 +1,2 @@
+E222 src/conv.yn:4:1 From: `impl From[Oops] for int` this module declares neither `From` nor `int`, so it cannot hold an impl of one for the other | neither is declared in this package: declare a newtype over `int` in this module and implement the trait for that
+E201 src/conv.yn:5:29 i64__from_Oops: `"no"` expected `int`, found `str`

@@ -90,6 +90,24 @@ pub fn parse_const(src: &str) -> Result<ConstVal, String> {
     Ok(v)
 }
 
+/// Parse `src` as one type (3.5 `Type`), the text [`crate::type_text`] prints, so a pass that
+/// holds a type as its text can read it back.
+pub fn parse_type(src: &str) -> Result<Type, String> {
+    let lexed = lex(src).map_err(|e| e.message)?;
+    let mut p = Parser {
+        src,
+        square_end: square_ends(&lexed.tokens),
+        toks: lexed.tokens,
+        pos: 0,
+        nesting: 0,
+    };
+    let t = p.fail_ty().map_err(|e| e.message)?;
+    if !p.at_eof() {
+        return Err(describe(p.peek()));
+    }
+    Ok(t)
+}
+
 // Match square brackets once so checking a call never parses its types speculatively.
 fn square_ends(tokens: &[Token]) -> Vec<Option<usize>> {
     let mut ends = vec![None; tokens.len()];
@@ -310,6 +328,12 @@ impl Parser<'_> {
         Ok(path)
     }
 
+    /// A path where a record, sum or newtype name stands: a std copy's full path is one segment
+    /// (`crate::std_copy::read`, #4200), as elaboration writes it.
+    fn type_path(&mut self) -> PResult<Path> {
+        Ok(crate::std_copy::read(self.path()?))
+    }
+
     fn string(&mut self) -> PResult<String> {
         match self.peek() {
             Tok::Str(s) => {
@@ -407,7 +431,7 @@ impl Parser<'_> {
             }
             ("record", _, false) => {
                 self.bump();
-                let path = self.path()?;
+                let path = self.type_path()?;
                 let tparams = self.tparams()?;
                 let fields = self.list("{", "}", Self::field)?;
                 ItemKind::Record(Record {
@@ -419,7 +443,7 @@ impl Parser<'_> {
             }
             ("sum", _, false) => {
                 self.bump();
-                let path = self.path()?;
+                let path = self.type_path()?;
                 let tparams = self.tparams()?;
                 let variants = self.list("{", "}", |p| {
                     let name = p.name()?;
@@ -442,7 +466,7 @@ impl Parser<'_> {
             }
             ("newtype", _, false) => {
                 self.bump();
-                let path = self.path()?;
+                let path = self.type_path()?;
                 let tparams = self.tparams()?;
                 self.expect_punct("=")?;
                 let ty = self.ty()?;
@@ -1003,7 +1027,23 @@ impl Parser<'_> {
             self.bump();
             return Ok(Type::Fn(self.fn_type()?));
         }
-        if self.is_kw("par") && matches!(self.peek_at(1), Tok::Name(n) if n == "Fn") {
+        // `par`, `once` or `par once` before `Fn` (R436, R815).
+        let par = self.is_kw("par")
+            && matches!(self.peek_at(1), Tok::Name(n) if n == "Fn" || n == "once");
+        let at = usize::from(par);
+        if matches!(self.peek_at(at), Tok::Name(n) if n == "once")
+            && matches!(self.peek_at(at + 1), Tok::Name(n) if n == "Fn")
+        {
+            for _ in 0..at + 2 {
+                self.bump();
+            }
+            return Ok(Type::Fn(FnType {
+                par,
+                once: true,
+                ..self.fn_type()?
+            }));
+        }
+        if par {
             self.bump();
             self.bump();
             return Ok(Type::Fn(FnType {
@@ -1028,7 +1068,11 @@ impl Parser<'_> {
         if !matches!(self.peek(), Tok::Name(_)) {
             return self.unexpected(&yan_diag::message("parse.type", &[]));
         }
-        Ok(Type::Named(self.named()?))
+        let Named { path, args } = self.named()?;
+        Ok(Type::Named(Named {
+            path: crate::std_copy::read(path),
+            args,
+        }))
     }
 
     fn fail_ty(&mut self) -> PResult<Type> {
@@ -1056,6 +1100,7 @@ impl Parser<'_> {
         };
         Ok(FnType {
             par: false,
+            once: false,
             params,
             ret,
             uses,
@@ -1125,14 +1170,15 @@ impl Parser<'_> {
                 self.expect_punct(":")?;
                 let ty = self.ty()?;
                 self.expect_punct("=")?;
-                let rhs_span = self.span();
+                let start = self.span();
+                let rhs = self.rhs()?;
                 StmtKind::Let {
                     mutable: kw == "var",
                     pat,
                     pat_span,
                     ty,
-                    rhs: self.rhs()?,
-                    rhs_span,
+                    rhs,
+                    rhs_span: join_end(start, self.prev_span()),
                 }
             }
             "if" => {
@@ -1346,11 +1392,12 @@ impl Parser<'_> {
                 };
                 match place {
                     Some(place) if self.eat_punct("=") => {
-                        let rhs_span = self.span();
+                        let start = self.span();
+                        let rhs = self.rhs()?;
                         StmtKind::Assign {
                             place,
-                            rhs: self.rhs()?,
-                            rhs_span,
+                            rhs,
+                            rhs_span: join_end(start, self.prev_span()),
                         }
                     }
                     _ => StmtKind::Rhs(rhs),
@@ -1439,7 +1486,16 @@ impl Parser<'_> {
         }
         if self.is_kw("fn") && matches!(self.peek_at(1), Tok::Punct("[")) {
             self.bump();
-            return Ok(Rhs::Closure(Box::new(self.closure_rest()?)));
+            return Ok(Rhs::Closure(Box::new(self.closure_rest(false)?)));
+        }
+        // A closure literal marked `once` (R816).
+        if self.is_kw("once")
+            && matches!(self.peek_at(1), Tok::Name(n) if n == "fn")
+            && matches!(self.peek_at(2), Tok::Punct("["))
+        {
+            self.bump();
+            self.bump();
+            return Ok(Rhs::Closure(Box::new(self.closure_rest(true)?)));
         }
         if self.is_punct("(") {
             let at = self.span();
@@ -1491,7 +1547,7 @@ impl Parser<'_> {
                 Ok((n, p.atom()?))
             })?;
             return Ok(Rhs::Ctor(Ctor::Named {
-                path,
+                path: crate::std_copy::read(path),
                 targs,
                 fields,
             }));
@@ -1542,7 +1598,17 @@ impl Parser<'_> {
         if self.eat_kw("cap") {
             return Ok(Arg::Cap(self.name()?, span));
         }
-        Ok(Arg::Value(self.conv()?, self.atom()?, span))
+        let conv = self.conv()?;
+        if conv == Conv::Inout && matches!(self.peek(), Tok::Name(n) if n != "true" && n != "false")
+        {
+            let p = self.place()?;
+            return Ok(if p.projs.is_empty() {
+                Arg::Value(conv, Atom::Name(p.root, p.root_span), span)
+            } else {
+                Arg::Place(p, span)
+            });
+        }
+        Ok(Arg::Value(conv, self.atom()?, span))
     }
 
     fn ctor(&mut self) -> PResult<Ctor> {
@@ -1555,7 +1621,7 @@ impl Parser<'_> {
                 }
             };
         }
-        let path = self.path()?;
+        let path = self.type_path()?;
         let targs = if self.is_punct("[") {
             self.targs()?
         } else {
@@ -1613,8 +1679,8 @@ impl Parser<'_> {
         Ok(path)
     }
 
-    /// After `fn`.
-    fn closure_rest(&mut self) -> PResult<Closure> {
+    /// After `fn`, or `once fn`.
+    fn closure_rest(&mut self, once: bool) -> PResult<Closure> {
         let open = self.pos;
         self.expect_punct("[")?;
         let mut captures = Vec::new();
@@ -1633,6 +1699,7 @@ impl Parser<'_> {
             None
         };
         Ok(Closure {
+            once,
             captures,
             params,
             ret,
@@ -1749,9 +1816,10 @@ impl Parser<'_> {
             self.close("]", open)?;
             return Ok(Pat::Slice { elems, rest });
         }
-        let path = self.path()?;
+        let path = self.type_path()?;
         if !self.is_punct("{") {
-            return Ok(if path.len() == 1 {
+            // A name binds; a copy's one segment is a path (`std.encoding.EncodingError`).
+            return Ok(if path.len() == 1 && !path[0].contains('.') {
                 Pat::Bind(path.into_iter().next().expect("one name"))
             } else {
                 Pat::Ctor { path, fields: None }
@@ -1810,7 +1878,10 @@ impl Parser<'_> {
         if fields.is_none() && self.is_punct("(") {
             return Ok(ConstVal::Call(path, self.list("(", ")", Self::attr_arg)?));
         }
-        Ok(ConstVal::Path { path, fields })
+        Ok(ConstVal::Path {
+            path: crate::std_copy::read(path),
+            fields,
+        })
     }
 }
 

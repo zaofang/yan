@@ -1,4 +1,5 @@
 {
+  "guides": [],
   "modules": [
     {
       "doc": {
@@ -63,5 +64,5 @@
       "module": "m"
     }
   ],
-  "schema": 5
+  "schema": 6
 }

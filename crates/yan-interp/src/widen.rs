@@ -71,6 +71,17 @@ impl Decls {
                 yan_core::type_text(dst)
             ))
         };
+        // A literal-sized `Array` widens as the list it is stored as, at the same sizes
+        // (RFC 0206 D2).
+        if let (Some((a, _)), Some((b, _))) = (
+            yan_core::array::literal_ty(src),
+            yan_core::array::literal_ty(dst),
+        ) && a == b
+            && let (Some(s), Some(d)) =
+                (yan_core::array::storage(src), yan_core::array::storage(dst))
+        {
+            return self.plan(&s, &d);
+        }
         match (src, dst) {
             (Type::Refined { ty, .. }, _) => self.plan(ty, dst),
             (Type::Tuple(s), Type::Tuple(d)) if s.len() == d.len() => {
@@ -104,7 +115,8 @@ impl Decls {
                     };
                 };
                 let (from, to) = (decl.at(&s.args), decl.at(&d.args));
-                let short = s.path.last().cloned().unwrap_or_default();
+                // The name its values carry: a std copy's full path (#4188).
+                let short = yan_core::std_origin::value_name(&s.path);
                 let shapes: Vec<(Name, Fields, Fields)> = match (from, to) {
                     (Body::Record(a), Body::Record(b)) => vec![(short, a, b)],
                     (Body::Sum(a), Body::Sum(b)) => a

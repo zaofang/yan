@@ -1,0 +1,14 @@
+def test_now() uses time:
+    assert f"{time.now()}" == "2000-01-01T00:00:00Z"
+
+def test_env() uses env:
+    assert len(env.args()) == 0
+    assert env.var("HOME") is None
+    assert len(env.vars()) == 0
+
+def test_both() uses time, env:
+    assert f"{time.now()}" == "2000-01-01T00:00:00Z"
+    assert len(env.vars()) == 0
+
+def test_alias() uses env as e:
+    assert len(e.vars()) == 0

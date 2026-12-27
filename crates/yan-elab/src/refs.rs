@@ -30,6 +30,9 @@ pub(crate) struct Refs {
     pub floored: bool,
     /// A byte string literal, which is a `bytes` (R1275).
     pub bytes: bool,
+    /// The type paths of two segments, `encoding.EncodingError`, which reach a std type
+    /// through its module even where the module declares one of that name (R1274).
+    pub qualified: HashSet<(String, String)>,
 }
 
 /// The references of `m`.
@@ -240,10 +243,14 @@ fn ty(t: &j::Type, r: &mut Refs) {
     match t {
         j::Type::Named { path, args } | j::Type::Dyn { path, args } => {
             r.path(path);
+            if let [m, n] = path.as_slice() {
+                r.qualified.insert((m.clone(), n.clone()));
+            }
             targs(args, r);
         }
         j::Type::Callable {
             par: _,
+            once: _,
             params,
             ret,
             fail,

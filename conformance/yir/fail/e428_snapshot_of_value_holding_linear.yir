@@ -1,0 +1,33 @@
+-- spec: 8.4, 4.2
+-- rows: R1523, R1534
+-- note: an `old_p` snapshot copies `p` on entry, so a parameter whose record or list type holds a `@linear` value has none, as a `@linear` one has none (RFC 0218 D2, #4299)
+-- expect: E428 at 26:46
+-- expect: E428 at 31:58
+
+module conf.e428_snapshot_of_value_holding_linear
+
+@linear
+record Handle { fd: i64 }
+
+record Pair { h: Handle, n: i64 }
+
+fn ok(let p: Pair) -> bool {
+    ret true
+}
+
+fn some(let xs: List[Handle]) -> bool {
+    ret true
+}
+
+fn eat(sink p: Pair) -> i64 {
+    ret 0
+}
+
+fn check(sink p: Pair) -> i64 ensures ok(let old_p) {
+    let n: i64 = eat(sink p)
+    ret n
+}
+
+fn grow(inout xs: List[Handle]) -> Unit ensures some(let old_xs) {
+    ret ()
+}

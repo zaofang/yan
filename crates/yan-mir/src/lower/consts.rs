@@ -1,5 +1,6 @@
-//! Module constants (`let x: int = 1` at module level): each function binds them on entry, so a
-//! later local of the same name shadows one as it does in the interpreter.
+//! Module constants (`let x: int = 1` at module level): each function binds them on entry, with
+//! their declared types, so a later local of the same name shadows one as it does in the
+//! interpreter.
 
 use super::*;
 
@@ -23,6 +24,8 @@ impl<'m> Fn<'_, 'm> {
             };
             let var = self.var(shape);
             self.copy_to(&var.locals.clone(), value);
+            // Its declared type, as a `let`'s: an `assert` on it names it (R1492).
+            self.tys.entry(name.clone()).or_insert(&c.ty);
             self.names.insert(name, var);
         }
         Ok(())

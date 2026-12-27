@@ -92,7 +92,8 @@ pub fn method_suffix(tr: Option<&[Name]>, method: &str) -> String {
 /// (7.2), so `Say.say(cap io, let x)` dispatches on `x`, never on `io`. `None` when the call
 /// has no value argument.
 pub fn receiver_at(args: &[Arg]) -> Option<usize> {
-    args.iter().position(|a| matches!(a, Arg::Value(..)))
+    args.iter()
+        .position(|a| matches!(a, Arg::Value(..) | Arg::Place(..)))
 }
 
 /// The argument at [`receiver_at`].

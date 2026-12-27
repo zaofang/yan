@@ -1,0 +1,26 @@
+# spec: 9.6, 17.2, 17.3
+# rows: R976, R1498, R1274
+# note: a `Reject` send fails with std.actor's `Full` beside a module's own `class Full`, which no signature of the module names; the bare name stays the module's (#4145)
+# stdout:
+# Undelivered(reason=Full(), args=(2,))
+# 1
+# mine
+
+class Full:
+    why: str
+
+class Log:
+    n: int
+
+def add(var self: Log, v: int):
+    self.n += v
+
+def total(var self: Log) -> int:
+    return self.n
+
+def main() uses io, nondet:
+    a: Actor[Log, Reject] = actor.spawn(Log(n=0), capacity=1)
+    actor.send(a).add(1) else e -> print(f"{e}")
+    actor.send(a).add(2) else e -> print(f"{e}")
+    print(a.total() else -1)
+    print(Full(why="mine").why)

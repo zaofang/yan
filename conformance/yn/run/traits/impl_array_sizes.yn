@@ -1,0 +1,27 @@
+-- spec: 10.2, 11.2
+-- rows: R1501
+-- note: impls of one trait for `Array[3, int]`, `Array[4, int]` and `List[int]` are three impls, and a call dispatches on the receiver's sizes, directly and through a generic function's instance (RFC 0206 D1, #3593); native code refuses a trait call on a built-in collection (E017), so this case is interpreter-only
+-- stdout:
+-- three four list
+-- three four list
+
+trait Named
+  name(self) -> str
+
+impl Named for Array[3, int]
+  name(self) -> str = "three"
+
+impl Named for Array[4, int]
+  name(self) -> str = "four"
+
+impl Named for List[int]
+  name(self) -> str = "list"
+
+describe[T: Named](x: T) -> str = x.name()
+
+main() uses io =
+  let a: Array[3, int] = [1, 2, 3]
+  let b: Array[4, int] = [1, 2, 3, 4]
+  let l: List[int] = [1, 2]
+  io.print("\(a.name()) \(b.name()) \(l.name())")
+  io.print("\(describe(a)) \(describe(b)) \(describe(l))")

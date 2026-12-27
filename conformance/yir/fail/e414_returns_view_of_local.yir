@@ -1,7 +1,7 @@
 -- spec: 4.5
 -- rows: R2
 -- note: a function returns only views of the parameters its `from` clause names; a view of a local ends with the function (#3044)
--- expect: E414 at 11:5
+-- expect: E414 at 11:9
 
 module conf.e414_returns_view_of_local
 

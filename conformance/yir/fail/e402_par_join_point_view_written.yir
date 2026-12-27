@@ -1,0 +1,24 @@
+-- spec: 4.5, 9.2
+-- rows: R1517, R1462
+-- note: a view a branch binds in its join point body is exported with its loan, so writing its source while it is read later is E402; the checker dropped the loan at the body's end and native code reached `unreachable` (#3145)
+-- expect: E402 at 21:5
+
+module conf.e402_par_join_point_view_written
+
+fn show(cap io: Io, let v: StrView) -> Unit {
+    let o: Str = std.text.of_view(let v)
+    std.io.print(cap io, let o)
+    ret ()
+}
+
+fn main(cap io: Io) -> Unit {
+    let h: Str = "hel"
+    var y: Str = std.text.concat(let h, let "lo-heap-string-long-enough")
+    par {
+        { jp k() { let v: StrView = std.text.view(let y) }
+          jump k() }
+    }
+    y = std.text.concat(let h, let "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX")
+    show(cap io, let v)
+    ret ()
+}

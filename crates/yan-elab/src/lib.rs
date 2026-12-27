@@ -14,6 +14,7 @@ mod bounds;
 mod calls;
 mod chan_names;
 mod cli;
+mod coherence;
 mod confusable;
 mod consttime;
 mod copy_out;
@@ -22,6 +23,7 @@ mod cost_proof;
 pub use cost_proof::inferred as inferred_cost;
 mod config;
 mod coverage;
+mod covering;
 mod csvwire;
 mod decor_marks;
 mod decorators;
@@ -32,7 +34,9 @@ mod ex_panics;
 mod exports;
 mod ffi;
 mod float_keys;
+mod fn_uses;
 mod genimpl;
+mod global;
 mod guard;
 mod impls;
 mod infer_fail;
@@ -57,6 +61,7 @@ mod self_param;
 mod session;
 mod spin;
 mod stage0;
+pub mod std_since;
 mod std_traits;
 mod stdlib;
 mod stdsrc;
@@ -82,7 +87,7 @@ pub use config::{Config, config};
 pub use decor_marks::test_support;
 pub use desugar::{DepKind, DepName, Manifest, manifest, package_args, package_call};
 pub use exports::export_symbols;
-pub use package::{DepScope, ModuleOptions, PULLED, PackageEnv, linked, referenced};
+pub use package::{DepScope, Linking, ModuleOptions, PULLED, PackageEnv, link_pkg, linked};
 pub use refs::contract_references;
 pub use stage0::{Analysis, with_analysis, with_served_root};
 pub use std_traits::check_declarations as check_std_declarations;
@@ -239,12 +244,30 @@ impl Globals {
         }
     }
 
+    /// The key of the `From` conversion from `from` to `to` in [`Self::froms`]: both types as
+    /// they display, so a std copy is keyed by its module path (`encoding.EncodingError`,
+    /// #4125) wherever the conversion is declared or looked up.
+    pub(crate) fn from_key(from: &Ty, to: &Ty) -> (String, String) {
+        (from.to_string(), to.to_string())
+    }
+
     /// Register variant `v` of `sum`; a bare name of another sum becomes shared.
     pub(crate) fn declare_variant(&mut self, v: &str, sum: &str) {
         if self.variant_of.get(v).is_some_and(|o| o != sum) {
             self.shared_variants.insert(v.to_owned());
         }
         self.variant_of.insert(v.to_owned(), sum.to_owned());
+    }
+
+    /// The Core path of variant `v` of sum `sum`: the bare name where it names that variant in
+    /// the module, else `[sum, v]` (R799), as for a variant two sums share, or one of a std
+    /// copy whose name the module's own sum takes (R1498, #4125).
+    pub(crate) fn variant_path(&self, v: &str, sum: &str) -> Vec<String> {
+        if self.variant_of.get(v).is_some_and(|s| s == sum) && !self.shared_variants.contains(v) {
+            vec![v.to_owned()]
+        } else {
+            vec![sum.to_owned(), v.to_owned()]
+        }
     }
 
     /// The sum `t` when `t.v` names its variant `v` (R799).
@@ -259,6 +282,11 @@ impl Globals {
             .get(name)
             .and_then(|(t, _)| t.as_deref())
             .unwrap_or("tag")
+    }
+
+    /// The `@wire` name of variant `v` of sum `sum`, if it has one.
+    pub(crate) fn variant_wire_of(&self, sum: &str, v: &str) -> Option<&String> {
+        self.variant_wire.get(&(sum.to_string(), v.to_string()))
     }
 
     /// `def`, the schema of `name`, with its json tag key and `unknown: "ignore"` (R886).
@@ -351,8 +379,9 @@ pub(crate) struct Globals {
     /// Variant names declared by two or more sums: written bare they are ambiguous (E200), and
     /// Core names them by `[sum, variant]` paths (R799).
     pub shared_variants: HashSet<String>,
-    /// Variants with `@wire(name: ...)`, by variant name: the tag value in json and csv.
-    pub variant_wire: HashMap<String, String>,
+    /// Variants with `@wire(name: ...)`, by sum and variant name: the tag value in json and csv.
+    /// Keyed by the sum, since two sums may share a variant name and write it differently.
+    pub variant_wire: HashMap<(String, String), String>,
     /// Types with an item-level `@wire`: the json tag key of a sum and whether unknown members
     /// are ignored (R886).
     pub wire_opts: HashMap<String, (Option<String>, bool)>,
@@ -361,7 +390,8 @@ pub(crate) struct Globals {
     pub fns: HashMap<String, Sig>,
     /// The entries of `fns` that are std functions rather than the module's own.
     pub std_fns: HashSet<String>,
-    /// `@derive(From)` conversions (R432): (from type, sum) to the generated function.
+    /// `From` conversions, derived (R432) or implemented: (from type, to type), each as
+    /// [`Globals::from_key`] spells it, to the conversion function.
     pub froms: HashMap<(String, String), String>,
     /// Functions with a stage-0 (`Nat`) parameter, and its name: lowered per instance (10.4).
     pub templates: HashMap<String, (j::FuncDef, String)>,
@@ -407,6 +437,10 @@ pub(crate) struct Globals {
     pub kernels: HashMap<String, kernel::Grid>,
     /// The std sum types in scope.
     pub std_sums: std::collections::HashSet<String>,
+    /// The std types that the module's std items name where the module declares a type of
+    /// the same name, each by bare name to its copy's full path: a std signature or field
+    /// resolves its names in std (17.2, R1498, #4110).
+    pub std_shadow: stdlib::Shadow,
     /// The records marked `@newtype`, whose one field `widen` unwraps (R1266).
     pub newtypes: HashSet<String>,
     /// Functions called from a `test_` function (E601).
@@ -483,9 +517,6 @@ pub(crate) struct Cx<'s> {
     pub lits: Vec<(Span, String)>,
     /// Calls elaboration inserted, by span (R565, R854).
     pub origins: Vec<(Span, yan_surface::Inserted)>,
-    /// Operations that depend on other tasks seen so far (E709), so a closure can tell whether its
-    /// body used one (R1025).
-    pub nondet_ops: usize,
     /// What the package linker left for the attribute pass.
     pub links: package::Linked,
     /// The fields a reflecting `#for` unrolls over, by the span of its sequence (RFC 0103 D6).
@@ -510,9 +541,21 @@ pub(crate) struct Cx<'s> {
     pub std: bool,
     /// The function whose `fail` is being inferred (15.3).
     pub(crate) inferring: Option<infer_fail::Inferring>,
+    /// The byte offset each line of `src` starts at, built on first use ([`Cx::line_starts`]).
+    pub(crate) line_starts: std::cell::OnceCell<Vec<usize>>,
 }
 
 impl<'s> Cx<'s> {
+    /// The byte offset each line of `src` starts at, line 1 first: built once per module, not
+    /// once per lookup (#2422).
+    pub(crate) fn line_starts(&self) -> &[usize] {
+        self.line_starts.get_or_init(|| {
+            std::iter::once(0)
+                .chain(self.src.match_indices('\n').map(|(k, _)| k + 1))
+                .collect()
+        })
+    }
+
     /// The options the module being lowered has as its own (RFC 0187 D2).
     pub(crate) fn module_options(&self) -> ModuleOptions {
         ModuleOptions {
@@ -549,6 +592,16 @@ impl<'s> Cx<'s> {
         let quote = self.text(span);
         self.diags
             .push(Diagnostic::error(code, self.file, span, quote, message).with_item(item));
+    }
+
+    /// Marks the last diagnostic, a method found on no receiver, as a follow-on when the search
+    /// for impls could not load a module that may hold it (#3862).
+    pub(crate) fn miss_may_be_unread(&mut self) {
+        if self.links.impls_unknown
+            && let Some(d) = self.diags.last_mut()
+        {
+            d.follow_on = true;
+        }
     }
 
     /// How many spelling marks, literals and origins are recorded, for [`Cx::restore_spelling`].
@@ -624,12 +677,29 @@ impl<'s> Cx<'s> {
 
     /// Adds a secondary span to the last diagnostic.
     pub fn label(&mut self, span: Span, text: &str) {
+        self.label_in(span, text, "");
+    }
+
+    /// Adds a secondary span to the last diagnostic, in an item copied from `module` (a dotted
+    /// path) when `span` is pulled, so the driver puts the label on that module's file (R290).
+    pub(crate) fn label_in(&mut self, span: Span, text: &str, module: &str) {
         if let Some(d) = self.diags.last_mut() {
-            d.labels.push(yan_diag::Label {
-                span,
-                text: text.to_owned(),
-            });
+            let mut l = yan_diag::Label::new(span, text);
+            if span.is_pulled() {
+                l.module = module.to_owned();
+            }
+            d.labels.push(l);
         }
+    }
+
+    /// The module a copied item named `name` in the linked module came from; "" when the linker
+    /// did not record one.
+    pub(crate) fn module_of(&self, name: &str) -> String {
+        self.links
+            .homes
+            .get(name)
+            .map(|d| d.home.module.clone())
+            .unwrap_or_default()
     }
 }
 
@@ -653,7 +723,7 @@ impl Globals {
     /// Whether `f` gives a `Type` or `Decl`s, so it runs only at stage 0 (10.4, RFC 0104).
     pub(crate) fn stage0_fn(&self, f: &str) -> bool {
         self.fns.get(f).is_some_and(|s| {
-            s.ret == Ty::Type || s.ret == Ty::List(Box::new(Ty::Data("Decl".into())))
+            s.ret == Ty::Type || matches!(&s.ret, Ty::List(d) if self.is_std(d, "Decl"))
         })
     }
 
@@ -693,19 +763,38 @@ impl Globals {
             }
             j::Type::Callable {
                 par,
+                once,
                 params,
                 ret,
                 fail,
                 uses,
             } => {
-                if !fail.is_empty() || !uses.is_empty() {
-                    return unsupported(yan_diag::message("E017.callable_types_fail", &[]));
+                // A capability set (R431) is expanded only in a function's own `uses`.
+                if let Some(n) = fn_uses::not_a_capability(uses, |n| self.traits.contains_key(n)) {
+                    let msg = yan_diag::message("E017.callable_uses_set", &[("n", n)]);
+                    return unsupported(msg);
                 }
                 let mut ps = Vec::new();
                 for p in params {
                     ps.push(self.ty(p, cx, span)?);
                 }
-                Ty::Fn(*par, ps, Box::new(self.ty(ret, cx, span)?))
+                let kind = ty::FnKind {
+                    par: *par,
+                    once: *once,
+                };
+                // `fail(E)` on a callable type (R373): its calls fail with `E` (4.6, R1339).
+                let mut members = Vec::new();
+                for e in fail {
+                    union_add(&mut members, self.ty(e, cx, span)?);
+                }
+                let fail = match members.len() {
+                    0 => None,
+                    1 => members.pop().map(Box::new),
+                    _ => Some(Box::new(Ty::Union(members))),
+                };
+                // `uses` on a callable type (7.2): what a call of its values passes (R1555).
+                let uses = fn_uses::written(uses);
+                Ty::Fn(kind, ps, Box::new(self.ty(ret, cx, span)?), fail, uses)
             }
             j::Type::Named { path, .. } if cx.ffi && ffi::c_scalar(&path.join(".")).is_some() => {
                 ffi::c_scalar(&path[0]).expect("checked")
@@ -824,19 +913,36 @@ impl Globals {
                 {
                     name = last.clone();
                 }
+                // A built-in std type a std item names, or the module names through its std
+                // module (`time.TimeZone`, R1274), is the built-in beside a module's own type
+                // of its name (R1498, #4189).
+                let std_built_in = match path.as_slice() {
+                    [n] => cx.std && yan_core::std_copy::built_in_module(n).is_some(),
+                    [m, last] => yan_core::std_copy::built_in_module(last) == Some(m.as_str()),
+                    _ => false,
+                };
                 // A std sum or class named through the module that declares it, as
-                // `math.FpClass` (#2913).
+                // `math.FpClass` (#2913), is the std type, a copy of it where the module
+                // declares one of that name too (R1274, #4110), and `actor.Full` std.actor's
+                // beside std.chan's `Full[T]` (#4145).
                 if let [m, last] = path.as_slice()
-                    && (stdlib::sum_module(last) == Some(m.as_str())
-                        || stdlib::class_module(last) == Some(m.as_str()))
+                    && let Some(key) = stdlib::std_key(m, last)
                 {
-                    name = last.clone();
+                    name = self.std_name(&key).to_owned();
+                }
+                // A std item's own type names resolve in std: the copy of a std type the
+                // module shadows (17.2, R1498, #4110).
+                if cx.std
+                    && let [n] = path.as_slice()
+                    && let Some(q) = self.std_shadow.get(n)
+                {
+                    name = q.clone();
                 }
                 // A type the module declares hides a std type of the same name (17.2).
                 let declared = self.type_params.contains_key(&name)
                     || self.records.contains_key(&name)
                     || self.sums.contains_key(&name);
-                if !(declared && ty::collection(&name).is_some())
+                if !(declared && ty::collection(&name).is_some() && !std_built_in)
                     && let Some(t) = ty::builtin(&name, &a)
                 {
                     return Ok(t);
@@ -953,6 +1059,119 @@ impl Globals {
     }
 }
 
+/// The std functions with a body that hand-written Yan Core `m` calls and does not define, with
+/// the std functions they call, lowered as for a Yan Agent module that calls them (#3968). A call
+/// of an intrinsic needs no body. Empty when the lowering stops, so the run reports the call.
+pub fn std_bodies(m: &y::Module) -> Vec<y::Item> {
+    let defined = |it: &y::Item| match &it.kind {
+        y::ItemKind::Fn(f) | y::ItemKind::Gen(f) => Some(f.path.join(".")),
+        _ => None,
+    };
+    let own: HashSet<String> = m.items.iter().filter_map(defined).collect();
+    let mut seeds = Vec::new();
+    for it in &m.items {
+        yan_core::path::walk(it, &mut |_, n| {
+            let yan_core::path::Node::Call(c) = n else {
+                return;
+            };
+            let p = c.path.join(".");
+            // A bare name is a prelude function, as Yan Agent lowers its calls.
+            let std = match c.path.as_slice() {
+                [one] => format!("std.prelude.{one}"),
+                [first, ..] if first == "std" => p.clone(),
+                _ => return,
+            };
+            if !own.contains(&p)
+                && stdlib::decl(&std).is_some_and(|d| !d.intrinsic && d.def.body.is_some())
+            {
+                seeds.push(p);
+            }
+        });
+    }
+    if seeds.is_empty() {
+        return Vec::new();
+    }
+    seeds.sort_unstable();
+    seeds.dedup();
+    let (h, _) = yan_yag::parse("std.yag", "", false);
+    let Some(h) = h else { return Vec::new() };
+    let Ok((lowered, _)) =
+        stdlib::with_seeds(seeds, || elaborate("std.yag", "", &h, Options::default()))
+    else {
+        return Vec::new();
+    };
+    (lowered.items.into_iter())
+        .filter(|it| defined(it).is_some_and(|p| !own.contains(&p)))
+        .collect()
+}
+
+/// The declarations of the std types `names` that hand-written Yan Core `m` names and does not
+/// declare, with the std types their fields name, as the elaborator declares them for a Yan Agent
+/// module that names them: one declaration of each std type, wherever its Core comes from. Empty
+/// when none of `names` is a std type `m` lacks, or the lowering stops, so the run reports the
+/// type. `Err` names a type of that set that `m` declares with another layout than the std's
+/// (`same_layout`): the std type's layout depends on it, so neither declaration serves (#4102).
+pub fn std_types(names: &[&str], m: &y::Module) -> Result<Vec<y::Item>, String> {
+    let declared = |it: &y::Item| match &it.kind {
+        y::ItemKind::Record(r) => Some(r.path.join(".")),
+        y::ItemKind::Sum(s) => Some(s.path.join(".")),
+        _ => None,
+    };
+    // Every type item of `m` claims its name, a newtype or a trait as much as a record or a sum.
+    let own: HashMap<String, &y::ItemKind> = (m.items.iter())
+        .filter_map(|it| match &it.kind {
+            y::ItemKind::Newtype(n) => Some((n.path.join("."), &it.kind)),
+            y::ItemKind::Trait(t) => Some((t.path.join("."), &it.kind)),
+            _ => declared(it).map(|n| (n, &it.kind)),
+        })
+        .collect();
+    if names.is_empty() {
+        return Ok(Vec::new());
+    }
+    let seeds: Vec<String> = names.iter().map(|n| (*n).to_owned()).collect();
+    let (h, _) = yan_yag::parse("std.yag", "", false);
+    let Some(h) = h else { return Ok(Vec::new()) };
+    let Ok((lowered, _)) =
+        stdlib::with_type_seeds(seeds, || elaborate("std.yag", "", &h, Options::default()))
+    else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    for it in lowered.items {
+        let Some(name) = declared(&it) else { continue };
+        match own.get(&name) {
+            None => out.push(it),
+            Some(mine) if same_layout(mine, &it.kind) => {}
+            Some(_) => return Err(name),
+        }
+    }
+    Ok(out)
+}
+
+/// Whether type declarations `a` and `b` give their type one layout: the same kind, name and
+/// type parameters, and the same fields or variants in order, by name and type. Visibility,
+/// attributes and field defaults leave it unchanged.
+fn same_layout(a: &y::ItemKind, b: &y::ItemKind) -> bool {
+    fn fields(fs: &[y::Field]) -> Vec<(&str, &y::Type)> {
+        fs.iter().map(|f| (f.name.as_str(), &f.ty)).collect()
+    }
+    match (a, b) {
+        (y::ItemKind::Record(a), y::ItemKind::Record(b)) => {
+            a.path == b.path && a.tparams == b.tparams && fields(&a.fields) == fields(&b.fields)
+        }
+        (y::ItemKind::Sum(a), y::ItemKind::Sum(b)) => {
+            a.path == b.path
+                && a.tparams == b.tparams
+                && a.variants.len() == b.variants.len()
+                && (a.variants.iter().zip(&b.variants)).all(|(x, y)| {
+                    x.name == y.name
+                        && x.fields.as_deref().map(fields) == y.fields.as_deref().map(fields)
+                })
+        }
+        _ => false,
+    }
+}
+
 /// Elaborate a parsed Yan Agent module. Returns the Yan Core module and the elaboration diagnostics;
 /// when none is an error, the module is ready for `yan_check::check`.
 pub fn elaborate(
@@ -987,20 +1206,50 @@ pub fn elaborate_pkg(
     manifest: Option<Manifest>,
     env: Option<&PackageEnv>,
 ) -> Result<(y::Module, TriviaTable, Vec<Diagnostic>), Unsupported> {
-    let mut links = package::Linked::default();
-    let mut linked = m.clone();
-    if let Some(env) = env {
-        links = package::link(&mut linked, env).map_err(|e| Unsupported {
+    let linking = env.map(|env| link_pkg(m, env));
+    elaborate_linking(file, src, m, linking, opts, manifest)
+}
+
+/// [`elaborate_pkg`] of `m` as [`link_pkg`] linked it, so a driver can stop on the modules the
+/// link could not read before elaborating (#2785); `None` for a module outside a package.
+pub fn elaborate_linking(
+    file: &str,
+    src: &str,
+    m: &j::Module,
+    linking: Option<Linking>,
+    opts: Options,
+    manifest: Option<Manifest>,
+) -> Result<(y::Module, TriviaTable, Vec<Diagnostic>), Unsupported> {
+    let (linked, mut links) = match linking {
+        None => (m.clone(), package::Linked::default()),
+        Some(l) => l.linked.map_err(|e| Unsupported {
             what: e.what,
             at: e.at,
             code: e.code,
-        })?;
-    }
+        })?,
+    };
     elaborate_linked(file, src, linked, opts, manifest, &mut links)
 }
 
-/// Elaborate an already linked module, retaining declaration homes across stage-zero passes.
+/// Elaborate an already linked module, retaining declaration homes across stage-zero passes,
+/// with Yan Core spelling the built-in std types the module declares a type of the name of by
+/// their full paths (`stdlib::built_in`, R1498, #4189).
 fn elaborate_linked(
+    file: &str,
+    src: &str,
+    linked: j::Module,
+    opts: Options,
+    manifest: Option<Manifest>,
+    links: &mut package::Linked,
+) -> R<(y::Module, TriviaTable, Vec<Diagnostic>)> {
+    let shadowed = stdlib::built_in::of(&linked);
+    stdlib::built_in::within(shadowed, || {
+        elaborate_linked_in(file, src, linked, opts, manifest, links)
+    })
+}
+
+/// [`elaborate_linked`] once the module's shadowed built-ins are set.
+fn elaborate_linked_in(
     file: &str,
     src: &str,
     mut linked: j::Module,
@@ -1035,7 +1284,6 @@ fn elaborate_linked(
         marks: Vec::new(),
         lits: Vec::new(),
         origins: Vec::new(),
-        nondet_ops: 0,
         links: std::mem::take(links),
         reflected: Default::default(),
         sequences: Default::default(),
@@ -1046,6 +1294,7 @@ fn elaborate_linked(
         site: None,
         std: false,
         inferring: None,
+        line_starts: Default::default(),
     };
     let manifest = manifest.or_else(|| desugar::manifest(m));
     desugar::edition(m, &mut cx);
@@ -1099,6 +1348,11 @@ fn elaborate_linked(
     };
     let std_sums = stdlib::sums(&mut g, m)?;
     let std_classes = stdlib::classes(&mut g, m)?;
+    // The std types and bodies copied into the module get no name table: none was written in
+    // the source, and raise leaves out exactly such items under a std name (#2869, #3559).
+    let mut copied: HashSet<(bool, String)> = (std_classes.iter().chain(&std_sums))
+        .map(|n| (false, n.clone()))
+        .collect();
     collect(&mut g, m, &mut cx)?;
     tybounds::declared(&g, m, &mut cx);
     g.kernels = kernel::grids(&m.items, &kernel_consts);
@@ -1252,10 +1506,12 @@ fn elaborate_linked(
                     None => cx.err("E017", at, it.kind.name(), unsupported_message(&u.what)),
                 }
                 derived::resite(start, &mut cx);
+                cx.links.place_copied(it, &mut cx.diags[start..]);
                 continue;
             }
         };
         derived::resite(start, &mut cx);
+        cx.links.place_copied(it, &mut cx.diags[start..]);
         if k.is_none() && matches!(it.kind, j::ItemKind::Lemma(_)) && !cx.yn {
             lemmas.push(lines_text(cx.src, it.span));
         }
@@ -1351,6 +1607,14 @@ fn elaborate_linked(
                             }]
                         }),
                     }))
+                    // 7.6: `yan test` reads the trace a test binds.
+                    .chain(decorators::replay(it).map(|path| y::Attr {
+                        name: "replay".into(),
+                        args: Some(vec![y::AttrArg {
+                            name: None,
+                            value: y::ConstVal::Lit(y::Literal::Str(path.into())),
+                        }]),
+                    }))
                     .chain(
                         matches!(it.kind, j::ItemKind::Record(_) | j::ItemKind::Type(_))
                             .then(|| g.layouts.get(it.kind.name()))
@@ -1370,7 +1634,12 @@ fn elaborate_linked(
     exports::library_error(&m.items, &mut cx);
     confusable::check(&m.items, &mut cx);
     spin::check(&m.items, &mut cx);
-    items.extend(stdlib::lower(&g, &std_fns)?);
+    let std_items = stdlib::lower(&g, &std_fns)?;
+    copied.extend(std_items.iter().filter_map(|it| match &it.kind {
+        y::ItemKind::Fn(f) => Some((true, f.path.join("."))),
+        _ => None,
+    }));
+    items.extend(std_items);
     items.extend(g.generated.take());
     for (it, name, e) in stage0::in_dependency_order(&m.items) {
         let j::ItemKind::Const { value, .. } = &it.kind else {
@@ -1415,7 +1684,16 @@ fn elaborate_linked(
     let placer = marks::Placer::new(&cx.marks, &cx.lits, &cx.origins);
     for (n, (it, h)) in module.items.iter().zip(hashes).enumerate() {
         let key = h.identity.to_string();
-        table.set_names(&key, h.names);
+        let copy = match &it.kind {
+            y::ItemKind::Fn(f) => copied.contains(&(true, f.path.join("."))),
+            y::ItemKind::Record(y::Record { path, .. }) | y::ItemKind::Sum(y::Sum { path, .. }) => {
+                copied.contains(&(false, path.join(".")))
+            }
+            _ => false,
+        };
+        if !copy {
+            table.set_names(&key, h.names);
+        }
         for (_, attach, text) in docs.iter().filter(|d| d.0 == n) {
             let t = Trivia::Comment {
                 text: text.clone(),
@@ -1433,11 +1711,35 @@ fn elaborate_linked(
             placer.place(&key, it, copied, &mut table);
         }
     }
-    // A diagnostic about a copied item was reported by its own module's check, and a label at a
-    // copied item has no position in this file: the message names the item by its path.
-    cx.diags.retain(|d| d.span.line < package::PULLED);
+    // A diagnostic about an item copied from a module of this package is that item's own, as its
+    // module reports it: `module` names the module, whose file the driver puts it on (RFC 0187
+    // D2). One about a std item or a dependency's is its own package's. One whose item names no
+    // copy keeps no module, and the driver shows it here at line 1, saying so. A label at a
+    // copied item goes to its module's file, which the driver finds from the module it names;
+    // one that names none has no position to show, and the message names the item by its path.
+    let homes = &cx.links.homes;
+    cx.diags.retain_mut(|d| {
+        if !d.span.is_pulled() {
+            return true;
+        }
+        if d.module == package::NOT_OURS {
+            return false;
+        }
+        if !d.module.is_empty() {
+            return true;
+        }
+        match package::copied_home(homes, &d.item) {
+            Some(None) => false,
+            Some(Some(module)) => {
+                d.module = module;
+                true
+            }
+            None => true,
+        }
+    });
     for d in &mut cx.diags {
-        d.labels.retain(|l| !l.span.is_pulled());
+        d.labels
+            .retain(|l| !l.span.is_pulled() || !l.module.is_empty());
     }
     *links = cx.links;
     Ok((module, table, cx.diags))
@@ -1619,7 +1921,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     if let Some(w) =
                         decorators::wire_name(&v.decorators).map_err(|u| u.at(it.span))?
                     {
-                        g.variant_wire.insert(v.name.clone(), w);
+                        g.variant_wire.insert((name.clone(), v.name.clone()), w);
                     }
                 }
                 g.scope.borrow_mut().truncate(outer);
@@ -1629,7 +1931,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                     let variant = out.iter().any(|(v, _)| v == key);
                     let field = out.iter().any(|(_, fs)| fs.iter().any(|f| f.name == *key));
                     let again = if variant {
-                        g.variant_wire.contains_key(key)
+                        g.variant_wire_of(name, key).is_some()
                     } else {
                         out.iter()
                             .flat_map(|(_, fs)| fs)
@@ -1656,7 +1958,8 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                             yan_diag::message("E331.renamed_twice", &[("key", key)]),
                         );
                     } else if variant {
-                        g.variant_wire.insert(key.clone(), wire.clone());
+                        g.variant_wire
+                            .insert((name.clone(), key.clone()), wire.clone());
                     } else {
                         for f in out.iter_mut().flat_map(|(_, fs)| fs.iter_mut()) {
                             if f.name == *key {
@@ -1667,7 +1970,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                 }
                 let mut seen = HashSet::new();
                 for (v, fs) in &out {
-                    let w = g.variant_wire.get(v).unwrap_or(v);
+                    let w = g.variant_wire_of(name, v).unwrap_or(v);
                     if !seen.insert(w.clone()) {
                         cx.err(
                             "E331",
@@ -1807,102 +2110,144 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
     }
     cx.set_module_options(own);
     let mut heads: Vec<genimpl::Head> = Vec::new();
+    // The trait and type of each misplaced impl that was registered: a placed impl of the pair
+    // takes its place rather than being refused for it.
+    let mut misplaced_pairs: HashSet<(String, String)> = HashSet::new();
     for it in &m.items {
+        let j::ItemKind::Impl(i) = &it.kind else {
+            continue;
+        };
         // An impl of a trait that is none is E200 in `bound_names::check`, and has nothing to add.
-        if let j::ItemKind::Impl(i) = &it.kind
-            && !g.impl_names_trait(i)
-        {
+        if !g.impl_names_trait(i) {
             continue;
         }
-        if let j::ItemKind::Impl(i) = &it.kind
-            && !i.tparams.is_empty()
-        {
-            if let Some((tr, ps, for_ty, at)) = genimpl::collect(g, i, it.span, cx)? {
-                if let Some(first) = genimpl::overlap(&heads, &tr, &ps, &for_ty) {
+        // The module of a copied impl, where a label at it goes.
+        let module = if it.span.is_pulled() {
+            cx.module_of(&package::impl_key(i))
+        } else {
+            String::new()
+        };
+        if !i.tparams.is_empty() {
+            if let Some(mut head) = genimpl::collect(g, i, it.span, cx)? {
+                // A misplaced impl is reported once, by its own module, and overlaps nothing.
+                if coherence::misplaced(cx, it, i, &head.tr, &head.for_ty) {
+                    continue;
+                }
+                if let Some(first) = genimpl::overlap(&heads, &head.tr, &head.params, &head.for_ty)
+                    && coherence::reports_overlap(cx, it, &first.module, &head.for_ty)
+                {
+                    let (at, from) = (first.at, first.module.clone());
                     cx.err(
                         "E220",
-                        at,
-                        &tr,
+                        head.at,
+                        &head.tr,
                         yan_diag::message(
                             "E220.impl_overlaps_earlier",
-                            &[("tr", &tr.to_string()), ("for_ty", &for_ty.to_string())],
+                            &[
+                                ("tr", &head.tr.to_string()),
+                                ("for_ty", &head.for_ty.to_string()),
+                            ],
                         ),
                     );
-                    cx.label(first, "first implemented");
+                    cx.label_in(
+                        at,
+                        &yan_diag::message("E220.label_first_implemented", &[]),
+                        &from,
+                    );
                 }
-                heads.push((tr, ps, for_ty, at));
+                head.module = module;
+                heads.push(head);
             }
             continue;
         }
-        if let j::ItemKind::Impl(i) = &it.kind
-            && let Some((from, f)) = from_impl(i)
-        {
+        if let Some((from, f)) = from_impl(i) {
             let a = g.ty(from, cx, it.span)?;
             let for_ty = g.ty(&i.for_ty, cx, it.span)?;
-            let name = from_fn_name(i);
+            coherence::misplaced(cx, it, i, "From", &for_ty);
+            let name = from_fn_name(it, i, cx);
             let s = sig(g, f, cx)?;
             g.fns.insert(name.clone(), s);
-            g.froms.insert((a.to_string(), for_ty.to_string()), name);
+            g.froms.insert(Globals::from_key(&a, &for_ty), name);
             method_attrs::declare_from(g, &a, &for_ty, &i.fns[0].0);
             continue;
         }
-        if let j::ItemKind::Impl(i) = &it.kind
-            && is_index_impl(i)
-        {
+        if is_index_impl(i) {
             let for_ty = g.ty(&i.for_ty, cx, it.span)?;
+            coherence::misplaced(cx, it, i, "Index", &for_ty);
             let at = &i.subs[0].1;
             lower::subscript::check_yields(at, cx);
             g.subs.insert(for_ty.to_string(), at.clone());
             method_attrs::declare(g, &for_ty.to_string(), &i.subs);
             continue;
         }
-        if let j::ItemKind::Impl(i) = &it.kind {
-            if reported_std_impl(g, i) {
-                continue;
-            }
-            let Some(tr) = impl_trait(i) else {
-                return unsupported(yan_diag::message("E017.generic_impls", &[]));
-            };
-            let args = trait_args(g, &tr, &i.args, "E017.generic_impls", it.span, cx)?;
-            let for_ty = g.ty(&i.for_ty, cx, it.span)?;
-            let key = for_ty.to_string();
-            // Overlap is of the for-type and the trait's arguments together (R1229).
-            let head = if args.is_empty() {
-                for_ty.clone()
-            } else {
-                Ty::Tuple([for_ty.clone()].into_iter().chain(args.clone()).collect())
-            };
-            // A method is found by its type and name alone, so a second impl of the trait
-            // at other arguments has nowhere to put its methods yet.
-            if g.impls
-                .get(&(tr.clone(), key.clone()))
-                .is_some_and(|a| *a != args)
-            {
-                return unsupported(yan_diag::message(
-                    "E017.second_impl_arguments",
-                    &[("tr", &tr), ("key", &key)],
-                ));
-            }
-            *g.self_ty.borrow_mut() = Some(for_ty);
-            for (_, f) in &i.fns {
-                let s = sig(g, f, cx)?;
-                g.methods.insert((key.clone(), f.name.clone()), s);
-            }
-            method_attrs::declare(g, &key, &i.fns);
-            *g.self_ty.borrow_mut() = None;
-            if let Some(at) = genimpl::overlap(&heads, &tr, &[], &head) {
+        if reported_std_impl(g, i) {
+            continue;
+        }
+        let Some(tr) = impl_trait(i) else {
+            return unsupported(yan_diag::message("E017.generic_impls", &[]));
+        };
+        let args = trait_args(g, &tr, &i.args, "E017.generic_impls", it.span, cx)?;
+        let for_ty = g.ty(&i.for_ty, cx, it.span)?;
+        let key = for_ty.to_string();
+        // Overlap is of the for-type and the trait's arguments together (R1229).
+        let head = if args.is_empty() {
+            for_ty.clone()
+        } else {
+            Ty::Tuple([for_ty.clone()].into_iter().chain(args.clone()).collect())
+        };
+        let misplaced = coherence::misplaced(cx, it, i, &tr, &for_ty);
+        let pair = (tr.clone(), key.clone());
+        let clash = g.impls.get(&pair).is_some_and(|a| *a != args);
+        let first = genimpl::overlap(&heads, &tr, &[], &head).map(|h| (h.at, h.module.clone()));
+        // A misplaced impl, reported once, gives way to any other impl of the pair.
+        if misplaced && (clash || first.is_some()) {
+            continue;
+        }
+        // A method is found by its type and name alone, so a second impl of the trait
+        // at other arguments has nowhere to put its methods yet.
+        if clash && !misplaced_pairs.contains(&pair) {
+            return unsupported(yan_diag::message(
+                "E017.second_impl_arguments",
+                &[("tr", &tr), ("key", &key)],
+            ));
+        }
+        *g.self_ty.borrow_mut() = Some(for_ty.clone());
+        for (_, f) in &i.fns {
+            let s = sig(g, f, cx)?;
+            g.methods.insert((key.clone(), f.name.clone()), s);
+        }
+        method_attrs::declare(g, &key, &i.fns);
+        *g.self_ty.borrow_mut() = None;
+        if misplaced {
+            misplaced_pairs.insert(pair.clone());
+            g.impls.insert(pair, args);
+            continue;
+        }
+        if let Some((at, from)) = first {
+            if coherence::reports_overlap(cx, it, &from, &for_ty) {
                 cx.err(
                     "E220",
                     it.span,
                     &tr,
                     yan_diag::message("E220.already_implements", &[("key", &key), ("tr", &tr)]),
                 );
-                cx.label(at, &yan_diag::message("E220.label_first_implemented", &[]));
-            } else {
-                g.impls.insert((tr.clone(), key), args);
+                cx.label_in(
+                    at,
+                    &yan_diag::message("E220.label_first_implemented", &[]),
+                    &from,
+                );
             }
-            heads.push((tr, Vec::new(), head, it.span));
+        } else {
+            misplaced_pairs.remove(&pair);
+            g.impls.insert(pair, args);
         }
+        heads.push(genimpl::Head {
+            tr,
+            params: Vec::new(),
+            for_ty: head,
+            at: it.span,
+            module,
+        });
     }
     std_traits::collect(g, m);
     bound_names::check(g, m, cx);
@@ -1928,12 +2273,24 @@ fn from_impl(i: &j::Impl) -> Option<(&j::Type, &j::FuncDef)> {
     }
 }
 
-fn from_fn_name(i: &j::Impl) -> String {
+/// The function an `impl From` lowers to. A copied impl's name starts with its own module, as a
+/// copied function's does, so a diagnostic in its body goes back to that module's file (#3799).
+fn from_fn_name(it: &j::Item, i: &j::Impl, cx: &Cx) -> String {
     let text = |t: &j::Type| match t {
         j::Type::Named { path, .. } => path.join("_"),
         _ => "t".into(),
     };
-    format!("{}__from_{}", text(&i.for_ty), text(&i.args[0]))
+    let name = format!("{}__from_{}", text(&i.for_ty), text(&i.args[0]));
+    let module = if it.span.is_pulled() {
+        cx.module_of(&package::impl_key(i))
+    } else {
+        String::new()
+    };
+    if module.is_empty() {
+        name
+    } else {
+        format!("{module}.{name}")
+    }
 }
 
 /// `impl Index[K] for T` with its one subscript `at` (4.4, R457).
@@ -2123,7 +2480,13 @@ fn sig_body(
             };
             let mut members = Vec::new();
             for p in &r.fail {
-                if matches!(p, j::Type::Named { path, .. } if path.len() != 1) {
+                // A std error type named through its module (R1274) resolves as a type does.
+                let std = |m: &str, n: &str| {
+                    stdlib::class_module(n).or_else(|| stdlib::sum_module(n)) == Some(m)
+                };
+                if matches!(p, j::Type::Named { path, .. }
+                    if path.len() != 1 && !matches!(path.as_slice(), [m, n] if std(m, n)))
+                {
                     return unsupported(yan_diag::message("E017.qualified_error_type", &[]));
                 }
                 let t = g.ty(p, cx, f.name_span)?;
@@ -2305,7 +2668,7 @@ fn derive_froms(g: &mut Globals, m: &j::Module) -> Vec<y::Item> {
                 }),
                 span: at,
             });
-            made.push(((d.clone(), t.name.clone()), name));
+            made.push((Globals::from_key(&Ty::Data(d.clone()), &sum), name));
         }
         g.froms.extend(made);
     }
@@ -2390,12 +2753,15 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
                 },
             ..
         } => return Ok(None),
-        j::ItemKind::Const { name, value, .. } => y::ItemKind::Const(y::Const {
-            vis: it.vis,
-            path: vec![name.clone()],
-            ty: g.consts[name].core(),
-            value: const_val(value)?,
-        }),
+        j::ItemKind::Const { name, value, .. } => match global::item(g, it.vis, name, value)? {
+            Some(k) => k,
+            None => y::ItemKind::Const(y::Const {
+                vis: it.vis,
+                path: vec![name.clone()],
+                ty: g.consts[name].core(),
+                value: const_val(value)?,
+            }),
+        },
         j::ItemKind::Lemma(f) => {
             let declared = matches!(&f.uses, Some(j::Uses::Caps(cs)) if !cs.is_empty());
             if declared {
@@ -2575,7 +2941,7 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
         }
         j::ItemKind::Impl(i) if is_index_impl(i) || reported_std_impl(g, i) => return Ok(None),
         j::ItemKind::Impl(i) if let Some((_, f)) = from_impl(i) => {
-            let name = from_fn_name(i);
+            let name = from_fn_name(it, i, cx);
             let f = j::FuncDef {
                 unsafe_at: None,
                 name: name.clone(),
@@ -2640,6 +3006,8 @@ mod bound_calls_selftest;
 #[cfg(test)]
 mod bound_names_selftest;
 #[cfg(test)]
+mod global_selftest;
+#[cfg(test)]
 mod std_traits_selftest;
 #[cfg(test)]
 mod supervisor_selftest;
@@ -2654,6 +3022,8 @@ mod session_selftest;
 
 #[cfg(test)]
 mod package_selftest;
+#[cfg(test)]
+mod packed_place_selftest;
 #[cfg(test)]
 mod stdlib_selftest;
 
@@ -2682,6 +3052,8 @@ mod copy_closure_fail_selftest;
 
 #[cfg(test)]
 mod float_keys_selftest;
+#[cfg(test)]
+mod fn_uses_selftest;
 
 #[cfg(test)]
 mod iter_view_selftest;
@@ -2693,6 +3065,8 @@ mod pass_through_selftest;
 mod sink_escape_selftest;
 #[cfg(test)]
 mod view_copy_selftest;
+#[cfg(test)]
+mod zone_literal_selftest;
 
 /// The rest of the line from the start of `span`: an `ex` expression runs to the end of its line.
 fn source_text(src: &str, span: yan_diag::Span) -> Option<String> {

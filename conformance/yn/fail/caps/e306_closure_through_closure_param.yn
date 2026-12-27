@@ -1,0 +1,13 @@
+-- spec: 4.5, 7.2
+-- rows: R1525, R1435
+-- note: a closure handed to a closure parameter and read back from the result escapes with the capability it captures (#3334)
+-- expect: E306 at 8:50
+
+identity(f: (str) -> ()) -> ((str) -> ()) uses io = f
+
+later() -> ((str) -> ()) uses io = identity(s -> io.print(s))
+
+pub main() uses io =
+  g = identity(s -> io.print(s))
+  g("here")
+  later()("hi")

@@ -45,24 +45,24 @@ fn expr_callees(e: &j::Expr, out: &mut HashSet<String>) {
         if matches!(e.kind, j::ExprKind::Binary("**", ..))
             || matches!(&e.kind, j::ExprKind::Call(f, _) if matches!(&f.kind, j::ExprKind::Name(n) if n == "pow"))
         {
-            out.insert("int_pow".into());
-            out.insert("bigint_pow".into());
+            out.insert("std.prelude.int_pow".into());
+            out.insert("std.prelude.bigint_pow".into());
         }
         // `abs(x)` of a `bigint` (R1445), also as `math.abs` and `math.fabs`, which the lenient
         // reader reads as `abs` (N39).
         if matches!(&e.kind, j::ExprKind::Call(f, _) if matches!(&f.kind,
             j::ExprKind::Name(n) | j::ExprKind::Attr(_, n, _) if n == "abs" || n == "fabs"))
         {
-            out.insert("bigint_abs".into());
+            out.insert("std.prelude.bigint_abs".into());
         }
         if is_formatted_template(e)
             || matches!(&e.kind, j::ExprKind::FStr { pieces, .. }
                 if pieces.iter().any(|p| matches!(p, j::FPiece::Expr(_, Some(_)))))
         {
-            out.insert("fmt_pad".into());
-            out.insert("fmt_num".into());
-            out.insert("fmt_radix".into());
-            out.insert("fmt_cut".into());
+            out.insert("std.prelude.fmt_pad".into());
+            out.insert("std.prelude.fmt_num".into());
+            out.insert("std.prelude.fmt_radix".into());
+            out.insert("std.prelude.fmt_cut".into());
         }
         // `x in v` of a view is the view's `contains` (R494).
         if matches!(e.kind, j::ExprKind::Compare("in" | "not in", ..)) {
@@ -79,6 +79,16 @@ fn expr_callees(e: &j::Expr, out: &mut HashSet<String>) {
                     // `max(xs)` lowers to the iterator's `max_nonempty` (R658).
                     if n == "min" || n == "max" {
                         out.insert(format!("{n}_nonempty"));
+                    }
+                    // N34 and N35 read `findall` as `find_all_text` (RFC 0196 D1).
+                    if n == yan_hir::raise::lenient::FIND_ALL_TEXT {
+                        out.insert("find_all_text".into());
+                    }
+                    // `log.info(...)` and its siblings lower to std.log's `event` (17.3).
+                    if matches!(&f.kind, j::ExprKind::Attr(..))
+                        && matches!(n.as_str(), "debug" | "info" | "warn" | "error")
+                    {
+                        out.insert("std.log.event".into());
                     }
                     // N37 may collect an `iter` from a source.
                     if matches!(n.as_str(), "chars" | "iter" | "graphemes" | "list") {

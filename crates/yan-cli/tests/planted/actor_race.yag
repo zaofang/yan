@@ -1,0 +1,29 @@
+# Planted bug (R304, #4127): an increment reads the count with one handler call and writes it back
+# with another, so the other task's call can run between the two and one increment is lost. One
+# handler that does the whole increment holds the state across it. `--explore` must find the order
+# that loses one.
+
+class Counter:
+    n: int
+
+def get(var self: Counter) -> int:
+    return self.n
+
+def put(var self: Counter, v: int):
+    self.n = v
+
+def bump(var self: Counter):
+    self.n += 1
+
+def add_one(a: Actor[Counter]) -> None uses nondet:
+    v = a.get() else return  # planted
+    a.put(v + 1) else return  # planted
+    # fix: a.bump() else return
+
+@explore
+def test_actor_bumps() uses nondet:
+    a = actor.spawn(Counter(n=0), capacity=1)
+    par concurrent:
+        add_one(a)
+        add_one(a)
+    assert (a.get() else 0) == 2

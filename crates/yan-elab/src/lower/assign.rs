@@ -1,5 +1,16 @@
 use super::*;
 
+/// A dict element a place reads out by key and stores back when the statement ends.
+pub(super) struct DictPlace {
+    pub(super) map: Ty,
+    pub(super) root: String,
+    pub(super) root_span: Span,
+    pub(super) key: Atom,
+    /// The type and span of a local key, which the store passes as it was read (R1449, #3838).
+    pub(super) local: Option<(Ty, Span)>,
+    pub(super) value: String,
+}
+
 impl Lower<'_, '_, '_> {
     pub(super) fn assign(
         &mut self,
@@ -64,7 +75,15 @@ impl Lower<'_, '_, '_> {
                     j::ExprKind::Tuple(vs) if vs.len() == ts.len() => {
                         // R216: snapshot names too, so `a, b = b, a` swaps.
                         for (v, tg) in vs.iter().zip(ts) {
-                            let (a, t) = self.atom(v, None)?;
+                            let (a, mut t) = self.atom(v, None)?;
+                            // A name snapshotted for a view target is viewed, not moved (4.5).
+                            let want = match &tg.kind {
+                                j::ExprKind::Name(m) => self.locals.get(m).map(|l| l.ty.clone()),
+                                j::ExprKind::Attr(..) | j::ExprKind::Index(..) => {
+                                    self.ty_of_local(tg)
+                                }
+                                _ => None,
+                            };
                             let a = match a {
                                 // A discarded name is read, not snapshotted (4.2, #2694).
                                 Atom::Name(..) if matches!(tg.kind, j::ExprKind::Wild) => a,
@@ -75,7 +94,16 @@ impl Lower<'_, '_, '_> {
                                         && ts.iter().any(
                                             |e| matches!(&e.kind, j::ExprKind::Name(m) if m == x),
                                         );
-                                    let r = if overwritten {
+                                    let (viewed, vt) = self.view_of(
+                                        Rhs::Atom(a.clone()),
+                                        t.clone(),
+                                        want.as_ref(),
+                                        sp,
+                                    );
+                                    let r = if vt != t {
+                                        t = vt;
+                                        viewed
+                                    } else if overwritten {
                                         Rhs::Move(Place {
                                             root: x.clone(),
                                             root_span: sp,
@@ -175,21 +203,10 @@ impl Lower<'_, '_, '_> {
                 // the same only when nothing it captures is reassigned.
                 if let (None, j::ExprKind::Lambda(ps, body)) = (&want, &value.kind)
                     && !self.mutable.contains(n)
+                    && !self.captures_mutable(ps, body)
                 {
-                    let mut stable = true;
-                    walk(body, &mut |e| {
-                        if let j::ExprKind::Name(m) = &e.kind
-                            && !ps.contains(m)
-                            && self.mutable.contains(m)
-                        {
-                            stable = false;
-                        }
-                    });
-                    if stable {
-                        self.pending
-                            .insert(n.clone(), (target.clone(), value.clone()));
-                        return Ok(());
-                    }
+                    self.defer(n, target, value);
+                    return Ok(());
                 }
                 let outer = self.target.replace(n.clone());
                 let r = self.rhs(value, want.as_ref());
@@ -225,13 +242,16 @@ impl Lower<'_, '_, '_> {
                 self.store(target, ann, r, t, value.span)
             }
             _ => {
-                // An element's type types a literal stored into it: `ba[0] = 66` is a `uint8`.
+                // An element's type types a literal stored into it: `ba[0] = 66` is a `uint8`;
+                // an element's or a field's, so a slice stored where a view is held is a view
+                // (R1410).
                 let want = match &target.kind {
                     j::ExprKind::Index(b, _) => match self.ty_of_local(b) {
                         Some(Ty::List(x)) => Some(*x),
                         Some(Ty::Coll("bytearray", _)) => Some(Ty::Fixed("u8")),
-                        _ => None,
+                        _ => self.ty_of_local(target),
                     },
+                    j::ExprKind::Attr(..) => self.ty_of_local(target),
                     _ => None,
                 };
                 let (r, t) = self.rhs(value, want.as_ref())?;
@@ -260,7 +280,7 @@ impl Lower<'_, '_, '_> {
         let from_name = matches!(r, Rhs::Atom(Atom::Name(..)) | Rhs::Proj(_));
         let lent = match &r {
             Rhs::Call(c) | Rhs::Propagate { call: c, .. } => self.lends(c),
-            Rhs::Try(c) => borrows::root_name(target).is_some_and(|(n, _)| self.lends_to(c, &n)),
+            Rhs::Try(c) => written::root_name(target).is_some_and(|(n, _)| self.lends_to(c, &n)),
             _ => false,
         };
         let r = if lent {
@@ -272,6 +292,7 @@ impl Lower<'_, '_, '_> {
         let declared = match &target.kind {
             j::ExprKind::Name(n) if ann.is_none() => self.locals.get(n).map(|l| l.ty.clone()),
             j::ExprKind::Name(_) => ann.clone(),
+            j::ExprKind::Attr(..) | j::ExprKind::Index(..) => self.ty_of_local(target),
             _ => None,
         };
         let (r, t) = self.view_of(r, t, declared.as_ref(), at);
@@ -390,6 +411,7 @@ impl Lower<'_, '_, '_> {
                 let (ka, kty) = self.atom(k, Some(&kt))?;
                 self.expect(&kty, &kt, k.span);
                 self.expect(&t, &vt, at);
+                let ka = self.owned_key(k, ka, &kt, k.span);
                 let v = self.tmp(&t, r, at);
                 let recv = match &held {
                     None => {
@@ -409,7 +431,7 @@ impl Lower<'_, '_, '_> {
                     vec![kt.targ(), vt.targ()],
                     vec![
                         Arg::Value(Conv::Inout, Atom::Name(recv.clone(), d.span), d.span),
-                        Arg::Value(Conv::Let, ka, k.span),
+                        Arg::Value(Conv::Sink, ka, k.span),
                         Arg::Value(Conv::Sink, v, at),
                     ],
                     target.span,
@@ -568,12 +590,13 @@ impl Lower<'_, '_, '_> {
         };
         let (ka, kty) = self.atom(k, Some(kt))?;
         self.expect(&kty, kt, k.span);
+        let ka = self.owned_key(k, ka, kt, k.span);
         let c = call(
             "std.dict.setdefault",
             vec![kt.targ(), vt.targ()],
             vec![
                 Arg::Value(Conv::Inout, Atom::Name(dn.clone(), d.span), d.span),
-                Arg::Value(Conv::Let, ka, k.span),
+                Arg::Value(Conv::Sink, ka, k.span),
                 Arg::Value(Conv::Sink, zero, at),
             ],
             at,
@@ -898,6 +921,9 @@ impl Lower<'_, '_, '_> {
                 self.sites.insert(e.span, Site::Dict);
                 let (ka, kty) = self.atom(i, Some(&kt))?;
                 self.expect(&kty, &kt, i.span);
+                let local = (matches!(i.kind, j::ExprKind::Name(_))
+                    && matches!(ka, Atom::Name(..)))
+                .then(|| (kt.clone(), i.span));
                 let path = format!("std.{}.index", t.module().expect("a map"));
                 let root = Atom::Name(p.root.clone(), p.root_span);
                 let c = call(
@@ -913,6 +939,7 @@ impl Lower<'_, '_, '_> {
                     root: p.root,
                     root_span: p.root_span,
                     key: ka,
+                    local,
                     value: v.clone(),
                 });
                 let place = Place {
@@ -952,22 +979,103 @@ impl Lower<'_, '_, '_> {
         );
     }
 
+    /// A map key the map takes (`take key`, RFC 0200 D2): a store leaves a local key with the
+    /// caller, so a non-copy one is passed as elaboration's copy, which raise removes (R565).
+    pub(super) fn owned_key(&mut self, src: &j::Expr, k: Atom, t: &Ty, at: Span) -> Atom {
+        if !t.is_copy() && matches!(src.kind, j::ExprKind::Name(_)) {
+            self.copied_key(k, t, at)
+        } else {
+            k
+        }
+    }
+
+    /// Elaboration's copy of a local key `k`, which raise removes (R565).
+    fn copied_key(&mut self, k: Atom, t: &Ty, at: Span) -> Atom {
+        match k {
+            Atom::Name(n, sp) => {
+                let place = Place {
+                    root: n,
+                    root_span: sp,
+                    projs: Vec::new(),
+                };
+                self.cx.origins.push((at, yan_surface::Inserted::Copy));
+                self.tmp(t, Rhs::Copy(place), at)
+            }
+            k => k,
+        }
+    }
+
     /// Stores the dict elements `place` copied out back into their dicts.
     pub(super) fn store_dict_places(&mut self, places: Vec<DictPlace>, at: Span) {
         for d in places.into_iter().rev() {
             let (kt, vt) = map_kv(&d.map).expect("a map");
+            let key = match d.local {
+                Some((t, sp)) => self.store_key(d.key, &d.value, &t, sp),
+                None => d.key,
+            };
             let c = call(
                 &format!("std.{}.insert", d.map.module().expect("a map")),
                 vec![kt.targ(), vt.targ()],
                 vec![
                     Arg::Value(Conv::Inout, Atom::Name(d.root, d.root_span), at),
-                    Arg::Value(Conv::Let, d.key, at),
+                    Arg::Value(Conv::Sink, key, at),
                     Arg::Value(Conv::Sink, Atom::Name(d.value, at), at),
                 ],
                 at,
             );
             self.emit(StmtKind::Rhs(Rhs::Call(c)), at);
         }
+    }
+
+    /// The key a dict place read through `value` stores under: the local `key` as the lookup
+    /// read it. A statement that writes `key` after the lookup, in this block or in a join it
+    /// split into (`f(&k) if c else 1`), gets elaboration's copy of it, made just before the
+    /// lookup (R1449, R565); any other passes `key` as before.
+    fn store_key(&mut self, key: Atom, value: &str, t: &Ty, at: Span) -> Atom {
+        let Atom::Name(n, _) = &key else { return key };
+        let lookup = |s: &y::Stmt| matches!(&s.kind, StmtKind::Let { pat: y::Pat::Bind(b), .. } if b == value);
+        let joins = self.joins.last().map_or(&[][..], Vec::as_slice);
+        let mut written = HashSet::new();
+        let mut walk = |s: &[y::Stmt]| crate::cost_proof::written(s, &HashSet::new(), &mut written);
+        let found = match self.out.iter().position(lookup) {
+            Some(i) => {
+                walk(&self.out[i + 1..]);
+                Some((None, i))
+            }
+            None => joins.iter().enumerate().rev().find_map(|(j, jn)| {
+                let i = jn.before.iter().position(lookup)?;
+                walk(&jn.before[i + 1..]);
+                walk(std::slice::from_ref(&jn.branch));
+                for later in &joins[j + 1..] {
+                    walk(&later.before);
+                    walk(std::slice::from_ref(&later.branch));
+                }
+                walk(&self.out);
+                Some((Some(j), i))
+            }),
+        };
+        let Some((j, i)) = found.filter(|_| written.contains(n)) else {
+            return if t.is_copy() {
+                key
+            } else {
+                self.copied_key(key, t, at)
+            };
+        };
+        let read = self.copied_key(key.clone(), t, at);
+        let made = self.out.pop().expect("the copy just bound");
+        let stmts = match j {
+            None => &mut self.out,
+            Some(j) => &mut self.joins.last_mut().expect("found in a join")[j].before,
+        };
+        stmts.insert(i, made);
+        if let StmtKind::Let {
+            rhs: Rhs::Call(c), ..
+        } = &mut stmts[i + 1].kind
+            && let Some(Arg::Value(_, a, _)) = c.args.get_mut(1)
+        {
+            *a = read.clone();
+        }
+        read
     }
 }
 

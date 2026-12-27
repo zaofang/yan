@@ -8,6 +8,7 @@
 //! freed yet. Anything else is reported as unsupported.
 
 mod co;
+mod devirt;
 pub mod ffi;
 pub mod layout;
 mod lower;
@@ -19,7 +20,7 @@ mod text;
 mod validate;
 
 pub use layout::{Layout, SumLayout, layout};
-pub use lower::refusal::{Refusal, lower_located};
+pub use lower::refusal::{Refusal, lower_located, lower_property_case, lower_test};
 pub use lower::shape::layout_of;
 pub use lower::{Shape, lower, lower_in, lower_reporting};
 pub use parse::ParseError;
@@ -345,6 +346,9 @@ pub enum RtFn {
     /// `(caps) -> recorder`: starts the recorder of `record(caps)`, which logs the operations of
     /// the capabilities `caps` (a `List` of `Str` blocks) names (R305, RFC 0176 D3).
     RecStart,
+    /// `(recorder, Str, handler)`: the recorder also logs the operations run under `handler` of
+    /// the capability the `Str` names, and under the handlers derived from it (RFC 0176 D3).
+    RecThrough,
     /// `(part) -> block`: a part of the `Trace` of `trace()`: 0 toolchain, 1 root item hashes,
     /// 2 edition, 3 bindings, 4 seeds, 5 entries.
     RecPart,
@@ -417,6 +421,8 @@ pub enum RtFn {
     ShowI64,
     /// `(u64) -> Str`
     ShowU64,
+    /// `(addr) -> Str`, `show` of a `Ptr`: `yan_rt::fmt::ptr_text`.
+    ShowPtr,
     /// `(f64) -> Str`
     ShowF64,
     /// `(i64, i64) -> f64`, correctly rounded `int / int`.
@@ -541,6 +547,8 @@ pub enum RtFn {
     RegexSub,
     RegexFind,
     RegexFindAll,
+    /// `(pattern) -> int`: `group_count`, the capturing groups of the pattern.
+    RegexGroupCount,
     /// `(name)`: `named(name)` on a match whose pattern has no group `name`; panics `bounds`
     /// with the text of `yan_rt::panic_text::no_group` and does not return (R910).
     RegexNoGroup,
@@ -719,8 +727,21 @@ pub enum RtFn {
     MapNew,
     /// `(Map, Ptr key) -> Ptr` to the entry's value slots, or null.
     MapFind,
-    /// `(Map, Ptr key) -> Ptr` to the entry's value slots; panics `bounds`.
-    MapIndex,
+    /// `(Map, Ptr key, Str ty, Str shown, i64 code)`: indexing with a key of static type `ty`
+    /// the map does not hold; panics `bounds` with the text of
+    /// `yan_rt::panic_text::missing_key`, the key shown as the side `code` names
+    /// (`yan_rt::panic_text::Side::code`) with `shown` a number's `repr`, a type name or text's
+    /// content, and the fields of `yan_rt::abi::key_fields`; does not return (R884).
+    MapMissing,
+    /// `(Ptr key, Str schema, Str ty, Str shown, i64 code)`: indexing a sorted dict with a key it
+    /// does not hold, its slots encoded as the dict key schema `schema` says; panics `bounds` as
+    /// `MapMissing` does, and does not return.
+    SortedMissing,
+    /// `(i64 line, Str left, Str right, i64 codes) -> Str`: the message of an `assert` panic,
+    /// `yan_rt::panic_text::assert`, with the sides as `codes` names them
+    /// (`yan_rt::panic_text::Side::code`, left in the low byte) or, when both are null, without
+    /// sides (R885).
+    AssertText,
     /// `(Map, Ptr key) -> Ptr` to a new entry's value slots; the key is not in the map.
     MapPush,
     /// `(Map, Ptr key, Ptr out) -> i64`: 1 with the entry's key and value slots in `out`, or 0.
@@ -821,6 +842,12 @@ pub enum RtFn {
     WireRoundtrip,
     /// `(words) -> Ptr` to that many zeroed words.
     Alloc,
+    /// `(index, words) -> Ptr`: the block of the module's top-level `Lazy` `index`, `words`
+    /// zeroed words the first time, kept until the process exits (RFC 0139 D2).
+    LazySlot,
+    /// `(start)`: a top-level `Lazy`'s initializer starts (1) or has returned (0) on this
+    /// thread; the blocks it takes meanwhile hold the item's value.
+    LazyInit,
     /// `(words, drop thunk, copy thunk) -> Ptr`: an owned closure environment.
     ClosureAlloc,
     /// `(Ptr) -> Ptr`: a copy of a closure environment that owns its own captures, through
@@ -832,6 +859,9 @@ pub enum RtFn {
     ListFree,
     /// `(Ptr)`: free a closure's captures block; null is ignored.
     EnvFree,
+    /// `(Ptr)`: the body of a `once` closure takes its captures out of its environment on entry
+    /// (4.6): the block's drop and copy thunks are cleared, so freeing it frees only the block.
+    EnvTake,
     /// `() -> Ptr`: an empty arena.
     ArenaNew,
     /// `(Ptr arena, words, Ptr drop) -> Ptr` to that many zeroed words, owned by the arena. `drop`
@@ -893,7 +923,16 @@ pub enum RtFn {
     /// out of its end, else the code of the exit it left by. Returns the code of the lowest arm
     /// that left, 0 when none did.
     PoolRun,
-    /// `(state, words, capacity, policy, restart, thunk, code, env) -> actor` (`yan_rt::actor`).
+    /// `()`: a plain `par` begins; what its arms write is held to its join (`yan_rt::held`,
+    /// R1515). The pool pass puts it after each fork.
+    HoldBegin,
+    /// `()`: the innermost plain `par` joined or was left by `?`, `fail` or `return`; what it held
+    /// is written, or held by the block around it. The pool pass puts it after each join and
+    /// each exit.
+    HoldEnd,
+    /// `(state, words, capacity, policy, restart, thunk, code, env, drop) -> actor`
+    /// (`yan_rt::actor`); `drop` (a [`Operand::CFunc`] drop thunk, or 0) drops the state when the
+    /// actor stops.
     ActorSpawn,
     /// `(actor, out, in_task) -> status`: a handler takes the state.
     ActorTake,
@@ -1004,6 +1043,16 @@ pub enum RtFn {
     CostEnd,
     /// `(resource, n)`: count `n`; panics `contract` past a running bound.
     CostCount,
+    /// `(kind, bound) -> u64`: the next choice of the running property test case
+    /// (`prop_choice`, `yan_core::arbitrary::kind`), which only the derived generators call
+    /// (#4092). Only the checked machine binds it.
+    PropChoice,
+    /// `(f64)`: `std.test.target` in a property test case lowered by
+    /// [`lower_property_case`]. Only the checked machine binds it.
+    PropTarget,
+    /// `(bool)`: `std.test.assume` in a property test case lowered by
+    /// [`lower_property_case`]; `False` discards the case. Only the checked machine binds it.
+    PropAssume,
 }
 
 impl RtFn {
@@ -1020,6 +1069,8 @@ impl RtFn {
             Concat
                 | Print
                 | Eprint
+                | HoldBegin
+                | HoldEnd
                 | HookArg
                 | HookBegin
                 | HookEnd
@@ -1044,6 +1095,7 @@ impl RtFn {
                 | RandBelow
                 | ShowI64
                 | ShowU64
+                | ShowPtr
                 | ShowF64
                 | DivI64
                 | DivU64
@@ -1106,6 +1158,7 @@ impl RtFn {
                 | RegexSub
                 | RegexFind
                 | RegexFindAll
+                | RegexGroupCount
                 | RegexNoGroup
                 | CharStr
                 | StrChars
@@ -1183,7 +1236,9 @@ impl RtFn {
                 | ListCopy
                 | MapNew
                 | MapFind
-                | MapIndex
+                | MapMissing
+                | SortedMissing
+                | AssertText
                 | MapPush
                 | MapRemove
                 | MapLen
@@ -1221,6 +1276,7 @@ impl RtFn {
                 | StrFree
                 | ListFree
                 | EnvFree
+                | EnvTake
         )
     }
 
@@ -1248,12 +1304,14 @@ impl RtFn {
                 | RtFn::FsFailedAt
                 | RtFn::ShowI64
                 | RtFn::ShowU64
+                | RtFn::ShowPtr
                 | RtFn::ShowF64
                 | RtFn::FloatHex
                 | RtFn::ShowFixed
                 | RtFn::ShowFloat
                 | RtFn::ShowBool
                 | RtFn::Repr
+                | RtFn::AssertText
                 | RtFn::ListSliceExact
                 | RtFn::StrViewCopy
                 | RtFn::Base64
@@ -1340,10 +1398,13 @@ pub enum Term {
     /// gives its message.
     Panic(&'static str),
     /// A panic at this site, as for `Panic`, with named scalar operands (R796): each field is a
-    /// name (a `Str` literal) and its value.
+    /// name (a `Str` literal) and its value. `msg`, a `Str`, is the message in place of the one
+    /// the site and the fields give, for a message that shows values the fields leave out (an
+    /// `assert`'s line and sides, R885).
     PanicFields {
         kind: &'static str,
         fields: Vec<(Operand, Operand)>,
+        msg: Option<Operand>,
     },
     /// The branches of a `par concurrent` as tasks, then `join`. This and the next three exist
     /// only between lowering and the task transform (RFC 0043).

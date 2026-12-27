@@ -1,0 +1,54 @@
+# spec: 17.2
+# rows: R1500, R1274, R1417
+# note: a module's own records named like records std declares, with no std use beside them, show, compare, key, match and fail as records: `EncodingError`, `TimeError`, `SysError`, `Error`, `ZonedDateTime` and `ProcError` are the module's, not std's (#4188)
+# stdout:
+# EncodingError(note='x') x other y
+# TimeError(at=0, reason='r') SysError(code=4) ZonedDateTime(zone='z')
+# Error(message='e', context=['c']) True
+# {TimeError(at=1, reason='a'): 2}
+# 3 2
+
+@derive(Eq, Hash)
+class EncodingError:
+    note: str
+
+@derive(Eq, Hash)
+class TimeError:
+    at: int
+    reason: str
+
+@derive(Eq, Hash)
+class SysError:
+    code: int
+
+class Error:
+    message: str
+    context: list[str]
+
+class ZonedDateTime:
+    zone: str
+
+class ProcError:
+    program: str
+
+def kind(e: EncodingError) -> str:
+    match e:
+        case EncodingError(note="x"):
+            return "x"
+        case EncodingError(note=n):
+            return f"other {n}"
+
+def bad(n: int) -> int fail ProcError:
+    if n < 0:
+        fail ProcError(program="neg")
+    return n
+
+pub def main() uses io:
+    io.print(f"{EncodingError(note='x')} {kind(EncodingError(note='x'))} {kind(EncodingError(note='y'))}")
+    io.print(f"{TimeError(at=0, reason='r')} {SysError(code=4)} {ZonedDateTime(zone='z')}")
+    io.print(f"{Error(message='e', context=['c'])} {SysError(code=1) == SysError(code=1)}")
+    d: dict[TimeError, int] = {}
+    d[TimeError(at=1, reason="a")] = 1
+    d[TimeError(at=1, reason="a")] = 2
+    io.print(f"{d}")
+    io.print(f"{bad(-1) else e -> e.program.len()} {bad(2) else e -> 0}")

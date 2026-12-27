@@ -1,0 +1,27 @@
+-- spec: 4.5, 4.3
+-- rows: R1462
+-- note: a view stored in a record field and read through the record after its source is assigned; native code read freed memory (#3141)
+-- expect: E402 at 21:5
+
+module conf.e402_view_in_record_field_source_assigned
+
+record Box { value: StrView }
+
+fn show(cap io: Io, let v: StrView) -> Unit {
+    let o: Str = std.text.of_view(let v)
+    std.io.print(cap io, let o)
+    ret ()
+}
+
+fn main(cap io: Io) -> Unit {
+    let h: Str = "hel"
+    var y: Str = std.text.concat(let h, let "lo-heap-string-long-enough")
+    let v: StrView = std.text.view(let y)
+    let bx: Box = Box { value: v }
+    y = std.text.concat(let h, let "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX")
+    let q: Str = std.text.concat(let h, let "YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY")
+    std.io.print(cap io, let q)
+    let u: StrView = bx.value
+    show(cap io, let u)
+    ret ()
+}

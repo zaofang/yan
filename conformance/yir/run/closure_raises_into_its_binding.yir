@@ -1,0 +1,89 @@
+-- spec: 4.6, 8.1
+-- rows: R1544, R1543, R1506
+-- note: in functions without `fail`, a closure bound at `Fn(let i64) -> i64 fail Bad` raises into `Bad` and is returned, a closure that handles its failure inside cannot fail, and a closure made in a failing closure is fail-transparent there and called in place; the caller catches each failure (#4324)
+-- stdout:
+-- 7
+-- -4
+-- -6
+-- 9
+
+module conf.closure_raises_into_its_binding
+
+record Bad { code: i64 }
+
+fn check(let v: i64) -> i64 fail Bad {
+    let neg: bool = lt_i64(let v, let 0)
+    if neg {
+        let b: Bad = Bad { code: v }
+        fail b
+    }
+    ret v
+}
+
+fn bound() -> Fn(let i64) -> i64 fail Bad {
+    let g: Fn(let i64) -> i64 fail Bad = fn [](let v: i64) -> i64 {
+        let t: i64 = check(let v)?
+        ret t
+    }
+    ret g
+}
+
+fn handled() -> Fn(let i64) -> i64 {
+    let g: Fn(let i64) -> i64 = fn [](let v: i64) -> i64 {
+        let r: Result[i64, Bad] = try check(let v)
+        jp k(let x: i64) { ret x }
+        match r {
+            Ok { value: x } => { jump k(x) }
+            Err { error: e } => {
+                let c: i64 = e.code
+                jump k(c)
+            }
+        }
+    }
+    ret g
+}
+
+fn nested() -> Fn(let i64) -> i64 fail Bad {
+    let o: Fn(let i64) -> i64 fail Bad = fn [](let w: i64) -> i64 fail Bad {
+        let g: Fn(let i64) -> i64 = fn [](let v: i64) -> i64 {
+            let t: i64 = check(let v)?
+            ret t
+        }
+        let r: i64 = g(let w)?
+        ret r
+    }
+    ret o
+}
+
+fn code(let r: Result[i64, Bad]) -> i64 {
+    jp k(let x: i64) { ret x }
+    match r {
+        Ok { value: x } => { jump k(x) }
+        Err { error: e } => {
+            let c: i64 = e.code
+            jump k(c)
+        }
+    }
+}
+
+fn main(cap io: Io) -> Unit {
+    let g: Fn(let i64) -> i64 fail Bad = bound()
+    let a: Result[i64, Bad] = try g(let 7)
+    let x: i64 = code(let a)
+    let xs: Str = std.fmt.show[i64](let x)
+    std.io.print(cap io, let xs)
+    let b: Result[i64, Bad] = try g(let -4)
+    let y: i64 = code(let b)
+    let ys: Str = std.fmt.show[i64](let y)
+    std.io.print(cap io, let ys)
+    let h: Fn(let i64) -> i64 = handled()
+    let z: i64 = h(let -6)
+    let zs: Str = std.fmt.show[i64](let z)
+    std.io.print(cap io, let zs)
+    let o: Fn(let i64) -> i64 fail Bad = nested()
+    let c: Result[i64, Bad] = try o(let 9)
+    let w: i64 = code(let c)
+    let ws: Str = std.fmt.show[i64](let w)
+    std.io.print(cap io, let ws)
+    ret ()
+}

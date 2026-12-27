@@ -1,2 +1,4 @@
 # Ownership grid cells that fail the #1500 oracle today (#2161). Each entry needs the issue that owns
 # the fix; an entry that passes fails tools/ownergrid.py as stale, so the list only shrinks.
+# Every entry carries expires = "YYYY-MM-DD", the due date of its issue's milestone (DL5, #4117);
+# an entry without it fails the check, and one past its date is listed in the progress report.

@@ -66,13 +66,13 @@ impl Lower<'_, '_, '_> {
     /// implicit copy, because `a` names a list element or is read again later. Returns whether
     /// it fired; the fix inserts `.copy()`.
     pub(super) fn implicit_copy(&mut self, a: &Atom, t: &Ty, sp: Span) -> bool {
-        let Atom::Name(n, read) = a else {
+        let Atom::Name(n, _) = a else {
             return false;
         };
         if t.is_copy() {
             return false;
         }
-        let later = if let Some(&bound) = self.index_views.get(n) {
+        let later = if let Some(bound) = self.element_view(n) {
             self.err(
                 "E413",
                 sp,
@@ -90,8 +90,6 @@ impl Lower<'_, '_, '_> {
             self.err("E413", sp, yan_diag::message("E413", &[("n", n)]));
             Some(later)
         } else {
-            // The value leaves by `move`: a view of it must not be read later (E402).
-            self.moved_source(n, *read, sp);
             return false;
         };
         let copied = format!("{}.copy()", self.cx.text(sp));
@@ -105,6 +103,49 @@ impl Lower<'_, '_, '_> {
             self.cx
                 .label(later, &yan_diag::message("E413.label_used_again", &[]));
         }
+        true
+    }
+
+    /// E413 (RFC 0213 D3): the argument `e`, passed to a taking parameter, names a place that an
+    /// earlier argument of the same call borrows (`lent`, each with its span). The borrow lasts
+    /// the call, so this is not the place's last use: it needs a copy. Returns whether it fired.
+    pub(super) fn lent_to_call(
+        &mut self,
+        lent: &[(Option<PlacePath>, Span)],
+        e: &j::Expr,
+        t: &Ty,
+        sp: Span,
+    ) -> bool {
+        let Some((root, path)) = place_path(e) else {
+            return false;
+        };
+        let borrowed_param =
+            (self.sig.params.iter()).any(|p| p.name == root && p.conv != Conv::Sink);
+        // A name the lowering made is its own to keep apart, as in `implicit_copy`.
+        let made = root.starts_with('_');
+        if t.is_copy() || made || !self.locals.contains_key(&root) || borrowed_param {
+            return false;
+        }
+        let Some(&(_, at)) = lent.iter().find(|(p, _)| {
+            p.as_ref()
+                .is_some_and(|(r, q)| *r == root && (q.starts_with(&path) || path.starts_with(q)))
+        }) else {
+            return false;
+        };
+        let text = self.cx.text(sp).to_owned();
+        self.err(
+            "E413",
+            sp,
+            yan_diag::message("E413.lent_to_this_call", &[("n", &text)]),
+        );
+        self.cx.fix(
+            Applicability::Auto,
+            &yan_diag::message("E413.fix_copy", &[]),
+            sp,
+            &format!("{text}.copy()"),
+        );
+        self.cx
+            .label(at, &yan_diag::message("E413.label_borrowed_here", &[]));
         true
     }
 
@@ -147,6 +188,8 @@ impl Lower<'_, '_, '_> {
             .any(|p| p.name == x && p.conv != Conv::Sink);
         let copied = self.implicit_copy(&Atom::Name(x.clone(), sp), t, at);
         if borrowed || copied || self.next_use(&x, at).is_some() {
+            // The source wrote the name, so raise leaves the copy out (R565).
+            self.cx.origins.push((at, yan_surface::Inserted::Copy));
             Rhs::Copy(place)
         } else {
             Rhs::Move(place)
@@ -245,6 +288,16 @@ impl Lower<'_, '_, '_> {
             let (x, xt) = self.str_of_view(&Ty::Str, x, xt, at);
             if let Some(e) = view_or_in_elem(&ct) {
                 self.expect(&xt, &e, a.span);
+            }
+            // Membership compares by `Eq` as `==` does (10.3, RFC 0208 D1).
+            if let Some((p, b)) = self.g.eq_unbounded_param(&xt, &self.sig.tparams) {
+                let b = b.text(self.cx.yn);
+                self.err(
+                    "E221",
+                    at,
+                    yan_diag::message("E221", &[("t", &p), ("b", &b)]),
+                );
+                return Ok((Rhs::Atom(Atom::Lit(Literal::Bool(false), at)), Ty::Bool));
             }
             let (path, targs) = match &ct {
                 Ty::List(e) => ("std.list.contains".to_owned(), vec![e.targ()]),
@@ -392,6 +445,20 @@ impl Lower<'_, '_, '_> {
             }
             return Ok((Rhs::Atom(Atom::Lit(Literal::Bool(false), at)), Ty::Bool));
         }
+        // `==` and `!=` resolve to `Eq` (10.3): a type parameter they compare needs a bound
+        // that reaches `Eq`, directly or through supertraits (R1212), as `<` needs `Ord`
+        // (RFC 0208 D1).
+        if matches!(name, "eq" | "ne")
+            && let Some((p, b)) = self.g.eq_unbounded_param(&tx, &self.sig.tparams)
+        {
+            let b = b.text(self.cx.yn);
+            self.err(
+                "E221",
+                at,
+                yan_diag::message("E221", &[("t", &p), ("b", &b)]),
+            );
+            return Ok((Rhs::Atom(Atom::Lit(Literal::Bool(false), at)), Ty::Bool));
+        }
         let args = vec![let_arg(x), let_arg(y_)];
         let c = match tx.scalar() {
             Some("bool") if !matches!(name, "eq" | "ne") => {
@@ -410,5 +477,36 @@ fn view_or_in_elem(ct: &Ty) -> Option<Ty> {
     match ct {
         Ty::View(e) => Some((**e).clone()),
         t => in_elem(t),
+    }
+}
+
+/// A root local and the steps below it (`place_path`).
+pub(super) type PlacePath = (String, Vec<String>);
+
+/// The place an argument names: its root local and the steps below it, fields and literal
+/// indexes. A computed index stands for every element, so the path ends at what it indexes:
+/// two elements of one list may be one (4.3), and two literal indexes are one only when equal.
+pub(super) fn place_path(e: &j::Expr) -> Option<PlacePath> {
+    let (root, path, _) = steps(e)?;
+    Some((root, path))
+}
+
+/// `place_path`, and whether a computed index ended the path.
+fn steps(e: &j::Expr) -> Option<(String, Vec<String>, bool)> {
+    let step = |b: &j::Expr, s: String| {
+        let (root, mut path, open) = steps(b)?;
+        if !open {
+            path.push(s);
+        }
+        Some((root, path, open))
+    };
+    match &e.kind {
+        j::ExprKind::Name(n) => Some((n.clone(), Vec::new(), false)),
+        j::ExprKind::Attr(b, f, _) => step(b, f.clone()),
+        j::ExprKind::Index(b, k) => match &k.kind {
+            j::ExprKind::Lit(j::Lit::Int(i)) => step(b, format!("[{i}]")),
+            _ => steps(b).map(|(root, path, _)| (root, path, true)),
+        },
+        _ => None,
     }
 }

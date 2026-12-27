@@ -41,7 +41,7 @@ fn node_id(seed: i128, i: i128) -> Value {
         .map(|b| format!("{b:02x}"))
         .collect();
     Value::Data {
-        name: "Node".into(),
+        name: crate::std_origin::name("cluster", "Node"),
         fields: vec![("id".into(), Value::Str(hex.into()))],
     }
 }
@@ -75,9 +75,9 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
                     return crate::panic_with("contract", message);
                 }
                 let seed = &super::fault::seed(*seed);
-                let sim = Value::Data {
-                    name: "Sim".into(),
-                    fields: vec![
+                let sim = crate::record::host(
+                    "Sim",
+                    vec![
                         (
                             "nodes".into(),
                             Value::List((0..*n).map(|i| node_id(*seed, i)).collect()),
@@ -86,7 +86,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
                         ("seed".into(), Value::Int(*seed)),
                         ("epoch".into(), Value::Int(crate::time::mono_now(it))),
                     ],
-                };
+                );
                 it.sim = Some(std::rc::Rc::new(crate::simfault::Faults::of(&sim, it)?));
                 it.seq.clear();
                 Ok(sim)
@@ -100,7 +100,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         Bind::Plain(|a| {
             let names = ["drop", "delay", "partition", "heal", "cuts"];
             Ok(Value::Data {
-                name: "FaultPlan".into(),
+                name: crate::std_origin::name("sim", "FaultPlan"),
                 fields: names
                     .iter()
                     .zip(a)
@@ -195,14 +195,18 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
             |vm: &mut Vm, _, a| match roundtrip(a, STD_CLUSTER_WIRE_SEND)? {
                 Ok(v) => Ok(v),
                 Err(_) => {
-                    vm.it.sending =
-                        Some((vm.task_path.clone(), crate::sync::failure("SchemaMismatch")));
+                    vm.it.sending = Some((
+                        vm.task_path.clone(),
+                        crate::sync::std_failure("cluster", "SchemaMismatch"),
+                    ));
                     Ok(std::mem::take(&mut a[0]))
                 }
             },
         ),
     ),
     (STD_CLUSTER_HANDLE, Bind::Plain(|a| Ok(a[0].clone()))),
+    // `cluster.spawn`'s handle as the `Remote` it returns (R989): the same value, as `share`.
+    (STD_CLUSTER_REMOTE, Bind::Plain(|a| Ok(a[0].clone()))),
     (
         STD_CLUSTER_FAULT_SEND,
         Bind::Vm(|vm: &mut Vm, _, a| {
@@ -457,7 +461,7 @@ pub(crate) fn deliver(it: &mut Interp, id: usize) {
     it.monitors = rest;
     for (_, c, _) in fired {
         let down = Value::Data {
-            name: "Stopped".into(),
+            name: crate::std_origin::name("error", "Stopped"),
             fields: vec![("reason".into(), reason.clone())],
         };
         it.chans[c].q.push_back(down);

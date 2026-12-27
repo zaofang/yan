@@ -102,7 +102,7 @@ _ROWS = [
     (
         "hard/inout_bump",
         "ownership",
-        "Add `by` to every element of the list, in place, so the caller sees the change.\n\nFunction: bump_all(xs: List[int], by: int)",
+        "Add `by` to every element of the list, in place, so the caller sees the change.\n\nFunction: bump_all(var xs: List[int], by: int)",
         "test_hidden_0() =\n  var v = [1, 2, 3]\n  bump_all(&v, 10)\n  assert v == [11, 12, 13]\n\ntest_hidden_1() =\n  var v: List[int] = []\n  bump_all(&v, 1)\n  assert v == []\n",
         "bump_all(var xs: List[int], by: int) =\n  for var x in xs\n    x += by\n",
     ),
@@ -116,14 +116,14 @@ _ROWS = [
     (
         "hard/swap_ends",
         "ownership",
-        "Swap the first and last elements of the list in place. An empty or one-element list is unchanged.\n\nFunction: swap_ends(xs: List[int])",
+        "Swap the first and last elements of the list in place. An empty or one-element list is unchanged.\n\nFunction: swap_ends(var xs: List[int])",
         "test_hidden_0() =\n  var v = [1, 2, 3, 4]\n  swap_ends(&v)\n  assert v == [4, 2, 3, 1]\n\ntest_hidden_1() =\n  var v = [7]\n  swap_ends(&v)\n  assert v == [7]\n\ntest_hidden_2() =\n  var v: List[int] = []\n  swap_ends(&v)\n  assert v == []\n",
         "swap_ends(var xs: List[int]) =\n  let n = xs.len()\n  if n < 2\n    return\n  let t = xs[0]\n  xs[0] = xs[n - 1]\n  xs[n - 1] = t\n",
     ),
     (
         "hard/append_copy",
         "ownership",
-        "Append a copy of `s` to the borrowed list `dst` and return nothing. The list is the caller's, edited in place.\n\nFunction: add_name(dst: List[str], s: str)",
+        "Append a copy of `s` to the borrowed list `dst` and return nothing. The list is the caller's, edited in place.\n\nFunction: add_name(var dst: List[str], s: str)",
         'test_hidden_0() =\n  var v = ["a"]\n  add_name(&v, "b")\n  assert v == ["a", "b"]\n',
         "add_name(var dst: List[str], s: str) =\n  dst.append(copy s)\n",
     ),

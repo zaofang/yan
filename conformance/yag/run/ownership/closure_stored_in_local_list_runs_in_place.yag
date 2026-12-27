@@ -1,0 +1,37 @@
+# spec: 4.5, 7.2
+# rows: R1525, R1433
+# note: a closure a callee stores in a local list, run where it is made, does not escape, and a var parameter that cannot hold the closure, by the callee's signature, lets nothing out (#4306)
+# stdout:
+# in place
+# here
+# counted 0
+# there
+# 2
+
+def keep(var xs: list[Callable[[str], None]], f: Callable[[str], None]) -> None uses io:
+    xs.append(f)
+
+def count(var xs: list[Callable[[str], None]]) -> int:
+    return len(xs)
+
+def note(var ns: list[int], f: Callable[[str], None]) -> None uses io:
+    f("here")
+    ns.append(1)
+
+def fill(var out: list[Callable[[str], None]], var ns: list[int]) -> None uses io:
+    xs: list[Callable[[str], None]] = []
+    keep(&xs, lambda s: io.print(s))
+    for f in xs:
+        f("in place")
+    note(&ns, lambda s: io.print(s))
+    io.print(f"counted {count(&out)}")
+
+pub def main() uses io:
+    out: list[Callable[[str], None]] = []
+    ns: list[int] = []
+    fill(&out, &ns)
+    keep(&out, lambda s: io.print(s))
+    for f in out:
+        f("there")
+    ns.append(len(out))
+    io.print(f"{len(ns)}")

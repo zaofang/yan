@@ -288,6 +288,11 @@ impl<'m> Methods<'m> {
         self.impls.get(key).copied()
     }
 
+    /// The trait whose default body `key` is (R1358), if it is one.
+    pub(crate) fn default_of(&self, key: &str) -> Option<&'m Trait> {
+        self.defaults.get(key).map(|(t, _)| *t)
+    }
+
     /// The type parameters of body `key` beside its own: those of the impl that holds it (RFC
     /// 0114), or the implicit ones of a trait's default body, `Self` and the trait's own (#2793
     /// item 2).

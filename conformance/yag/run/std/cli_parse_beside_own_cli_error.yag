@@ -1,0 +1,27 @@
+# spec: 17.2
+# rows: R1498, R1274
+# note: beside a module's own `CliError`, `cli.parse_args` fails with std's `CliError`, which `?` propagates and shows as its message, on every engine; the module's own shows as a record (#4188; native code refused the `?`)
+# stdout:
+# a.txt Dark()
+# error: invalid value 'red' for <color>: expected one of dark, light
+# usage: count [options] <path> <color> False
+# CliError(message='m')
+
+type Color = Dark() | Light()
+
+@derive(Cli)
+class Count:
+    path: str
+    color: Color
+
+class CliError:
+    message: str
+
+def check(xs: list[str]) -> str fail cli.CliError:
+    a = cli.parse_args[Count](xs)?
+    return f"{a.path} {a.color}"
+
+pub def main() uses io:
+    io.print(check(["a.txt", "dark"]) else e -> f"{e}")
+    io.print(check(["a.txt", "red"]) else e -> f"{e} {e.help}")
+    io.print(f"{CliError(message='m')}")

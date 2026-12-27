@@ -1,0 +1,46 @@
+-- spec: 8.4, 4.6
+-- rows: R1524, R816
+-- note: a `once` closure parameter may own a `@linear` value its function cannot see, here the handle `main` captured with `sink`, so it has no `old_f` snapshot, whether the clause passes it on or calls it (#3377 item 5)
+-- expect: E428 at 20:61
+-- expect: E428 at 25:52
+
+module conf.e428_snapshot_of_once_closure
+
+@linear
+record Handle { fd: i64 }
+
+fn close(sink h: Handle) -> i64 {
+    ret 0
+}
+
+fn held(let g: once Fn() -> bool) -> bool {
+    ret true
+}
+
+fn check(sink f: once Fn() -> bool) -> i64 ensures held(let old_f) {
+    let b: bool = f()
+    ret 0
+}
+
+fn again(sink f: once Fn() -> bool) -> i64 ensures old_f() {
+    let b: bool = f()
+    ret 0
+}
+
+fn main() -> Unit {
+    let h: Handle = Handle { fd: 3 }
+    let g: once Fn() -> bool = once fn [sink h]() -> bool {
+        let n: i64 = close(sink h)
+        let r: bool = eq_i64(let n, let 0)
+        ret r
+    }
+    let n: i64 = check(sink g)
+    let k: Handle = Handle { fd: 4 }
+    let j: once Fn() -> bool = once fn [sink k]() -> bool {
+        let n: i64 = close(sink k)
+        let r: bool = eq_i64(let n, let 0)
+        ret r
+    }
+    let m: i64 = again(sink j)
+    ret ()
+}

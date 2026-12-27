@@ -1,0 +1,18 @@
+-- spec: 3.5, 17.2
+-- rows: R1498, R1500
+-- note: a hand-written Yan Core module that holds std's `EncodingError` only as its copy `std.encoding.EncodingError` builds, shows and keys it as std's on every engine: the parser reads the copy's path as the one segment elaboration writes, never a compound path (#4200)
+-- stdout:
+-- invalid hex at 9
+
+module std_copy_alone_written_by_hand
+
+pub record std.encoding.EncodingError { pub at: i64, pub reason: EncodingReason }
+
+pub sum EncodingReason { Utf8, Hex, Base64, Scalar }
+
+fn main(cap io: Io) -> Unit {
+    let e: std.encoding.EncodingError = std.encoding.EncodingError { at: 9, reason: Hex }
+    let s: Str = std.fmt.show[std.encoding.EncodingError](let e)
+    std.io.print(cap io, let s)
+    ret ()
+}

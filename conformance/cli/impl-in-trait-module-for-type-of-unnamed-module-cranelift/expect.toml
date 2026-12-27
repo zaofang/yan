@@ -1,0 +1,5 @@
+spec = "10.2, 17.2, 18.2"
+rows = ["R1476"]
+note = "native code from the cranelift backend finds the method of an impl in the trait's module for a type of another module, from a module that names only the type, as the interpreter does (RFC 0199 D1, #2785 item 1)"
+commands = [["run", "--backend", "cranelift", "src/main.yn"]]
+milestone = "M1"

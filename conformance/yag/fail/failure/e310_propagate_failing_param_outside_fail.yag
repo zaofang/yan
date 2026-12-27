@@ -1,0 +1,13 @@
+# spec: 4.6, 14.1
+# rows: R1505
+# note: a call of a parameter at `fail(Worse)` fails with `Worse`, so `?` on it in a function that fails `Bad`, with no `From`, is E310 (RFC 0207 D1)
+# expect: E310 at 13:12
+
+class Bad:
+    code: int
+
+class Worse:
+    why: str
+
+def p(f: Callable[[int], int, fail(Worse)], x: int) -> int fail Bad:
+    return f(x)?

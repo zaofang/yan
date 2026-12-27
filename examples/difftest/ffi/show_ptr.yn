@@ -1,0 +1,19 @@
+-- A `Ptr` shows as `Ptr(0x...)`, its address in hexadecimal without provenance, alone, inside a
+-- list, a tuple and an `Option`, and as a side of a failing `assert` (6.6, R885, #4079). Native
+-- `show` refused a `Ptr` (E017), and an `assert` on two of them named only its line. Under `ffi/`
+-- because `ptr` resolves only in an `ffi` module (conformance assumption A9).
+
+main() uses io =
+  let p = ptr.without_provenance[c_int](8)
+  let q = ptr.with_addr(p.copy(), 4104)
+  let d = ptr.dangling[c_int]()
+  let z = ptr.without_provenance[c_int](0)
+  let e = ptr.with_exposed_provenance[c_int](255)
+  io.print(str(p.copy()))
+  io.print("\(q.copy()) \(d.copy()) \(z) \(e)")
+  io.print("\([p.copy(), q.copy(), d])")
+  io.print("\((p.copy(), 3))")
+  let m: Option[Ptr[c_int]] = Some(p.copy())
+  io.print("\(m)")
+  assert p.copy() == p.copy()
+  assert p == q

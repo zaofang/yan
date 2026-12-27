@@ -1,0 +1,5 @@
+spec = "3.6"
+rows = ["R348", "R1501"]
+note = "an item's identity hash names the sizes of a literal-sized array it mentions: functions over `Array[3, int]`, `Array[4, int]`, `list[int]` and `Array[2, 3, int]` hash as their sizes say, where Yan Core once spelled each array as its storage list (RFC 0206 D1, #3593)"
+command = ["hash", "m.yag"]
+milestone = "M1"

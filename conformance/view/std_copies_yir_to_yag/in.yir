@@ -1,0 +1,99 @@
+module in
+
+pub record OsStr { pub bytes: Bytes }
+
+pub record std.encoding.EncodingError { pub at: i64, pub reason: EncodingReason }
+
+pub sum EncodingReason { Utf8, Hex, Base64, Scalar }
+
+pub sum FpClass { SignalingNan, QuietNan, NegativeInfinity, NegativeNormal, NegativeSubnormal, NegativeZero, PositiveZero, PositiveSubnormal, PositiveNormal, PositiveInfinity }
+
+pub sum std.math.Round { NearestEven, Up, Down, TowardZero }
+
+sum Round { NearestEven, Up }
+
+record EncodingError { note: Str }
+
+fn pick(let r: Round) -> i64 {
+    match r {
+        NearestEven => {
+            ret 0
+        }
+        Up => {
+            ret 1
+        }
+    }
+}
+
+fn side(let r: std.math.Round) -> i64 {
+    match r {
+        NearestEven => {
+            ret 0
+        }
+        Up => {
+            ret 1
+        }
+        Down => {
+            ret 2
+        }
+        TowardZero => {
+            ret 3
+        }
+    }
+}
+
+fn text(let n: i64) -> Str fail std.encoding.EncodingError {
+    let c: char = std.prelude.chr(let n)?
+    let _t1: Str = std.fmt.show[char](let c)
+    ret _t1
+}
+
+fn main(cap io: Io) -> Unit {
+    let _t1: EncodingError = EncodingError { note: "x" }
+    let _t2: Str = std.fmt.show[EncodingError](let _t1)
+    std.io.print(cap io, let _t2)
+    let _t3: Result[Str, std.encoding.EncodingError] = try text(let 66)
+    jp _k4(sink _v5: Str) {
+        std.io.print(cap io, let _v5)
+        let _t8: Result[Str, std.encoding.EncodingError] = try text(let 55296)
+        jp _k9(sink _v10: Str) {
+            std.io.print(cap io, let _v10)
+            let _t17: std.math.Round = std.math.Round.NearestEven {}
+            let _t18: f64 = std.math.floor_div(let 7.0, let 2.0, let _t17)
+            let _t19: Str = std.fmt.show[f64](let _t18)
+            let _t20: Str = std.text.concat(let _t19, let " ")
+            let _t21: i64 = pick(let Up)
+            let _t22: Str = std.fmt.show[i64](let _t21)
+            let _t23: Str = std.text.concat(let _t20, let _t22)
+            let _t24: Str = std.text.concat(let _t23, let " ")
+            let _t25: std.math.Round = std.math.Round.Up {}
+            let _t26: i64 = side(let _t25)
+            let _t27: Str = std.fmt.show[i64](let _t26)
+            let _t28: Str = std.text.concat(let _t24, let _t27)
+            std.io.print(cap io, let _t28)
+            ret ()
+        }
+        match _t8 {
+            Ok { value: _o11 } => {
+                jump _k9(_o11)
+            }
+            Err { error: e } => {
+                let _t12: Str = std.fmt.show[std.encoding.EncodingError](let e)
+                let _t13: Str = std.text.concat(let _t12, let " ")
+                let _t14: i64 = e.at
+                let _t15: Str = std.fmt.show[i64](let _t14)
+                let _t16: Str = std.text.concat(let _t13, let _t15)
+                jump _k9(_t16)
+            }
+        }
+    }
+    match _t3 {
+        Ok { value: _o6 } => {
+            jump _k4(_o6)
+        }
+        Err { error: e } => {
+            let _t7: Str = std.fmt.show[std.encoding.EncodingError](let e)
+            jump _k4(_t7)
+        }
+    }
+}

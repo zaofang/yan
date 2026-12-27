@@ -1,0 +1,19 @@
+# `get_mut` of a mutex held in a record field, passed inout: the interpreter wrote back only
+# through a mutex at the root of the place and stopped with "assignment through this projection";
+# cranelift and machine printed 101 (#1377).
+
+class B:
+    m: Mutex[int]
+
+def grow(var n: int) -> None:
+    n += 100
+
+pub def main() uses io:
+    b = B(m=Mutex[int](1))
+    grow(&b.m.get_mut)
+    xs = [Mutex[int](2)]
+    grow(&xs[0].get_mut)
+    g = b.m.lock()
+    io.print(f"{g.get()}")
+    h = xs[0].lock()
+    io.print(f"{h.get()}")

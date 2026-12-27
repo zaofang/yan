@@ -4,6 +4,7 @@
 
 mod claim;
 pub mod doc;
+pub mod in_module;
 pub mod raise;
 
 use std::sync::Arc;
@@ -339,9 +340,13 @@ pub enum Type {
     },
     Callable {
         par: bool,
+        /// `once Callable[..]`: a call consumes the value (R815).
+        once: bool,
         params: Vec<Type>,
         ret: Box<Type>,
         fail: Vec<Type>,
+        /// The capabilities written after `uses`, none when none is; `uses none` is the one
+        /// name `none`.
         uses: Vec<Name>,
     },
     /// A type function applied in type position, `session.protocol("...")` (10.4): its

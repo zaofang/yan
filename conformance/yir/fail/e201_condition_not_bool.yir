@@ -1,0 +1,23 @@
+-- spec: 3.5
+-- rows: R1557
+-- note: an `if` or `comptime if` condition is a `bool`: a `Str`, an `i64`, an integer literal, a newtype of `bool` or a comptime `i64` is E201 at the condition, where native code took the `then` branch of a non-empty string and the interpreter refused it (#4416)
+-- expect: E201 at 18:8
+-- expect: E201 at 19:8
+-- expect: E201 at 20:8
+-- expect: E201 at 21:8
+-- expect: E201 at 22:17
+
+module conf.e201_condition_not_bool
+
+newtype Flag = bool
+
+fn f(let s: Str, let n: i64, let g: Flag, comptime let k: i64) -> i64 {
+    jp done(let r: i64) {
+        ret r
+    }
+    if s { jump done(1) }
+    if n { jump done(2) }
+    if 1 { jump done(3) }
+    if g { jump done(4) }
+    comptime if k { jump done(5) } else { jump done(6) }
+}

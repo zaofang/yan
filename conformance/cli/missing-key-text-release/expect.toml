@@ -1,0 +1,6 @@
+spec = "8.3"
+rows = ["R1495"]
+note = "outside a local debug run, here `yan run --level release`, a missing dict key of type `Str` shows its type name only (#4085)"
+commands = [["run", "--level", "release", "m.yag"]]
+exit = 101
+milestone = "M2b"

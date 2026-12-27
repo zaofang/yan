@@ -1,0 +1,82 @@
+-- spec: 4.5, 7.2
+-- rows: R1025, R1541, R1554
+-- note: a view has the capabilities its places' closures capture, so a callee given a view, a `MutView` or a slice of a view of a closure that captures `io` runs it and must declare `io`, as for the list (#4376)
+-- expect: E301 at 41:13
+-- expect: E301 at 59:15
+-- expect: E301 at 80:13
+
+module conf.e301_view_closure_capturing_io
+
+fn put(cap io: Io, let m: MutView[Fn(let Str) -> Unit], let f: Fn(let Str) -> Unit) -> Unit {
+    m[0] = copy f
+    ret ()
+}
+
+fn run(let v: View[Fn(let Str) -> Unit]) -> Unit {
+    let _t1: Fn(let Str) -> Unit = v[0]
+    _t1(let "x")
+    ret ()
+}
+
+fn run_m(let m: MutView[Fn(let Str) -> Unit]) -> Unit {
+    let _t1: Fn(let Str) -> Unit = m[0]
+    _t1(let "x")
+    ret ()
+}
+
+fn via_view(cap io: Io) -> Unit {
+    let _t1: Fn(let Str) -> Unit = fn [](let s: Str) -> Unit {
+        ret ()
+    }
+    var _t2: List[Fn(let Str) -> Unit] = std.list.new[Fn(let Str) -> Unit]()
+    std.list.append[Fn(let Str) -> Unit](inout _t2, sink _t1)
+    var xs: List[Fn(let Str) -> Unit] = move _t2
+    let _t5: Fn(let Str) -> Unit = fn [let io](let s: Str) -> Unit {
+        let _t4: Unit = std.io.print(cap io, let s)
+        ret _t4
+    }
+    let _t3: MutView[Fn(let Str) -> Unit] = std.list.mut_view[Fn(let Str) -> Unit](inout xs)
+    put(cap io, let _t3, let _t5)
+    let _t6: View[Fn(let Str) -> Unit] = std.list.view[Fn(let Str) -> Unit](let xs)
+    run(let _t6)
+    ret ()
+}
+
+fn via_mut_view(cap io: Io) -> Unit {
+    let _t1: Fn(let Str) -> Unit = fn [](let s: Str) -> Unit {
+        ret ()
+    }
+    var _t2: List[Fn(let Str) -> Unit] = std.list.new[Fn(let Str) -> Unit]()
+    std.list.append[Fn(let Str) -> Unit](inout _t2, sink _t1)
+    var xs: List[Fn(let Str) -> Unit] = move _t2
+    let _t5: Fn(let Str) -> Unit = fn [let io](let s: Str) -> Unit {
+        let _t4: Unit = std.io.print(cap io, let s)
+        ret _t4
+    }
+    let _t3: MutView[Fn(let Str) -> Unit] = std.list.mut_view[Fn(let Str) -> Unit](inout xs)
+    put(cap io, let _t3, let _t5)
+    let _t6: MutView[Fn(let Str) -> Unit] = std.list.mut_view[Fn(let Str) -> Unit](inout xs)
+    run_m(let _t6)
+    ret ()
+}
+
+fn via_slice(cap io: Io) -> Unit {
+    let _t1: Fn(let Str) -> Unit = fn [](let s: Str) -> Unit {
+        ret ()
+    }
+    var _t2: List[Fn(let Str) -> Unit] = std.list.new[Fn(let Str) -> Unit]()
+    std.list.append[Fn(let Str) -> Unit](inout _t2, sink _t1)
+    var xs: List[Fn(let Str) -> Unit] = move _t2
+    let _t5: Fn(let Str) -> Unit = fn [let io](let s: Str) -> Unit {
+        let _t4: Unit = std.io.print(cap io, let s)
+        ret _t4
+    }
+    let _t3: MutView[Fn(let Str) -> Unit] = std.list.mut_view[Fn(let Str) -> Unit](inout xs)
+    put(cap io, let _t3, let _t5)
+    let v: View[Fn(let Str) -> Unit] = std.list.view[Fn(let Str) -> Unit](let xs)
+    let _t6: Option[i64] = Some { value: 0 }
+    let _t7: Option[i64] = Some { value: 1 }
+    let _t8: View[Fn(let Str) -> Unit] = std.slices.slice_clamped[Fn(let Str) -> Unit](let v, let _t6, let _t7)
+    run(let _t8)
+    ret ()
+}

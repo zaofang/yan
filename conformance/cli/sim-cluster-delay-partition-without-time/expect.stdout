@@ -1,0 +1,2 @@
+FAIL tests.p.test_count (proposed) failed: assert failed at tests/p.yag:20: `lost == -1`; left is 348, right is -1 | seed: 7 | faults: 6fd23b2000502518 | output: lost 348 | repro: yan test --sim --seed 7 --only tests.p.test_count
+0 of 1 tests passed

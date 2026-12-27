@@ -1,0 +1,43 @@
+-- spec: 3.5
+-- rows: R1558
+-- note: a literal, range, tuple or slice pattern is of its scrutinee's type, and each part of a pattern of the type of its field or element: an integer literal, a tuple and a slice on a `Str`, a string literal and a range of chars on an `i64`, a tuple of another arity and a `Str` literal for an `i64` field are E201 at the `match` (#4416)
+-- expect: E201 at 17:5
+-- expect: E201 at 17:5
+-- expect: E201 at 17:5
+-- expect: E201 at 26:5
+-- expect: E201 at 26:5
+-- expect: E201 at 34:5
+-- expect: E201 at 37:13
+
+module conf.e201_pattern_literal_of_another_type
+
+sum Shape { Circle { r: i64 }, Dot }
+
+fn on_str(let s: Str) -> i64 {
+    match s {
+        1 => { ret 1 }
+        (a, b) => { ret 2 }
+        [x] => { ret 3 }
+        _ => { ret 4 }
+    }
+}
+
+fn on_int(let n: i64) -> i64 {
+    match n {
+        "a" => { ret 0 }
+        'a' ..= 'z' => { ret 1 }
+        _ => { ret 2 }
+    }
+}
+
+fn parts(let s: Shape, let t: Tuple(i64, i64)) -> i64 {
+    match s {
+        Circle { r: "x" } => { ret 0 }
+        _ => {
+            match t {
+                (a, b, c) => { ret a }
+                _ => { ret 0 }
+            }
+        }
+    }
+}

@@ -1,0 +1,47 @@
+# spec: 17.2, 17.5
+# rows: R1498, R1274, R601
+# note: a module's own `TimeZone` does not change a std `ZonedDateTime`'s `zone`, which std writes and which resolves in std: it shows, reads, compares and keys as the built-in `TimeZone`, `time.TimeZone` names it, and the bare name stays the module's (#4189)
+# stdout:
+# 2024-03-10T03:00:00-04:00[America/New_York] America/New_York America/New_York -14400
+# time zone offset mismatch at 19
+# False True UTC
+# {America/New_York: 3, UTC: 2}
+# {2024-03-10T03:00:00-04:00[America/New_York]: 'a', 2024-06-01T12:00:00+00:00[UTC]: 'b'}
+# TimeZone(name='x') {TimeZone(name='x')} False
+
+@derive(Eq, Hash)
+class TimeZone:
+    name: str
+
+def zoned(s: str) -> ZonedDateTime fail TimeError:
+    return ZonedDateTime.parse(s)?
+
+def show(s: str) -> str fail TimeError:
+    z = zoned(s)?
+    return f"{z} {z.zone} {z.zone.id()} {z.offset_seconds()}"
+
+def here(z: time.TimeZone) -> str:
+    return f"{z}"
+
+def both() -> str fail TimeError:
+    a = zoned("2024-03-10T03:00:00-04:00[America/New_York]")?
+    b = zoned("2024-06-01T12:00:00+00:00[UTC]")?
+    line = f"{a.zone == b.zone} {a == a} {here(b.zone.copy())}"
+    zs: dict[time.TimeZone, int] = {}
+    zs[a.zone.copy()] = 1
+    zs[b.zone.copy()] = 2
+    zs[a.zone.copy()] = 3
+    ks: dict[ZonedDateTime, str] = {}
+    ks[a] = "a"
+    ks[b] = "b"
+    return f"{line}\n{zs}\n{ks}"
+
+pub def main() uses io:
+    io.print(show("2024-03-10T03:00:00-04:00[America/New_York]") else e -> f"{e}")
+    io.print(show("2024-03-10T03:00:00-05:00[America/New_York]") else e -> f"{e}")
+    io.print(both() else e -> f"{e}")
+    own = TimeZone(name="x")
+    mine: set[TimeZone] = set()
+    mine.add(own.copy())
+    mine.add(TimeZone(name="x"))
+    io.print(f"{own} {mine} {own == TimeZone(name='y')}")

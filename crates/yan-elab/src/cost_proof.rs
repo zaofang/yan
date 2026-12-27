@@ -486,13 +486,17 @@ impl An<'_, '_> {
     /// A module function's cost for this call: its `cost` clause as the specification, else its
     /// own envelope with the arguments' values.
     fn callee(&mut self, d: &y::FnDef, c: &y::Call, env: &Env) -> Option<Vec<Lin>> {
+        // A place argument has no value here to bind its parameter to.
+        if c.args.iter().any(|a| matches!(a, Arg::Place(..))) {
+            return None;
+        }
         let mut inner = Env::default();
         let args: Vec<&Atom> = c
             .args
             .iter()
             .filter_map(|a| match a {
                 Arg::Value(_, a, _) => Some(a),
-                Arg::Cap(..) => None,
+                Arg::Place(..) | Arg::Cap(..) => None,
             })
             .collect();
         let params: Vec<(&String, &y::Type, Conv)> = d
@@ -656,8 +660,10 @@ fn written_in(
         };
         if let Some(Rhs::Call(c) | Rhs::Try(c) | Rhs::Propagate { call: c, .. }) = rhs {
             for a in &c.args {
-                if let Arg::Value(Conv::Inout, Atom::Name(n, _), _) = a {
-                    write(n);
+                match a {
+                    Arg::Value(Conv::Inout, Atom::Name(n, _), _) => write(n),
+                    Arg::Place(p, _) => write(&p.root),
+                    _ => {}
                 }
             }
         }
@@ -940,12 +946,15 @@ fn value_expr(prog: &Prog, env: &Env, e: &y::Expr) -> Option<Lin> {
 }
 
 fn value_call(prog: &Prog, env: &Env, c: &y::Call) -> Option<Lin> {
+    if c.args.iter().any(|a| matches!(a, Arg::Place(..))) {
+        return None;
+    }
     let vals: Vec<&Atom> = c
         .args
         .iter()
         .filter_map(|a| match a {
             Arg::Value(_, a, _) => Some(a),
-            Arg::Cap(..) => None,
+            Arg::Place(..) | Arg::Cap(..) => None,
         })
         .collect();
     let path: Vec<&str> = c.path.iter().map(String::as_str).collect();
@@ -1048,8 +1057,9 @@ fn is_int(ty: &y::Type) -> bool {
     named(ty).is_some_and(|n| n.path == ["i64"])
 }
 
+/// A list, or a literal-sized `Array`, which is stored as one (RFC 0206 D2).
 fn is_list(ty: &y::Type) -> bool {
-    named(ty).is_some_and(|n| n.path == ["List"])
+    named(ty).is_some_and(|n| n.path == ["List"] || yan_core::array::literal(n).is_some())
 }
 
 /// Whether a value of `ty` may be a heap value the interpreter counts (R925): anything but a

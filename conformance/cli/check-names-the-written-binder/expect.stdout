@@ -1,0 +1,3 @@
+E413 m.yag:5:15 top_words: `(w, n)` an element of a list cannot be moved out; use `.copy()`, or take it out with `pop` | bound to the element here at 5:25 | fix: w -> w.copy()
+E401 n.yag:9:27 n.keys: `d.items` `d.items()` is used after `w` was moved out of it | moved at 9:12
+E401 n.yag:12:29 n.names: `in mk()` `mk()` is used after `p.name` was moved out of it | moved at 12:12

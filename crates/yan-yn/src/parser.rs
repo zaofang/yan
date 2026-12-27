@@ -49,6 +49,8 @@ pub struct Parser<'a> {
     let_value: bool,
     /// Syntax nodes as token index ranges, for the lossless tree (R995).
     pub nodes: Vec<(Kind, usize, usize)>,
+    /// Token ranges of the items the module loop read, failed ones included (18.5).
+    pub tops: Vec<(usize, usize)>,
 }
 
 fn join(a: Span, b: Span) -> Span {
@@ -101,6 +103,7 @@ impl<'a> Parser<'a> {
             reported: HashSet::new(),
             let_value: false,
             nodes: Vec::new(),
+            tops: Vec::new(),
         }
     }
 
@@ -394,10 +397,12 @@ impl<'a> Parser<'a> {
         }
         let mut items = Vec::new();
         while *self.peek() != Tok::Eof {
+            let from = self.pos;
             match self.item() {
                 Ok(i) => items.push(i),
                 Err(()) => self.recover(),
             }
+            self.tops.push((from, self.pos));
         }
         Module {
             header: Vec::new(),
@@ -2993,7 +2998,11 @@ impl<'a> Parser<'a> {
     // ---- types
 
     fn at_fn_type(&self) -> bool {
-        self.is_kw("par") || (self.is_p("(") && self.closes_with_arrow(0))
+        self.is_kw("par")
+            || (self.is_word("once")
+                && matches!(self.peek_n(1), Tok::Punct("("))
+                && self.closes_with_arrow(1))
+            || (self.is_p("(") && self.closes_with_arrow(0))
     }
 
     pub fn ty(&mut self) -> P<Type> {
@@ -3010,6 +3019,8 @@ impl<'a> Parser<'a> {
     fn fn_type(&mut self) -> P<Type> {
         let start = self.span();
         let par = self.eat_kw("par");
+        // `once (A) -> R`: a call consumes the value (R815).
+        let once = self.eat_word("once");
         self.expect_p("(")?;
         let params = self.types_until(")")?;
         self.expect_p("->")?;
@@ -3038,6 +3049,7 @@ impl<'a> Parser<'a> {
         Ok(Type {
             kind: TypeKind::Fn {
                 par,
+                once,
                 params,
                 ret: Box::new(ret),
                 fail,

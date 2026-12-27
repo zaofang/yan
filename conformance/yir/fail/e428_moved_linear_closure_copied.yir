@@ -1,0 +1,26 @@
+-- spec: 4.6, 4.2
+-- rows: R1532, R1483, R816
+-- note: a `let` given a closure that owns a `@linear` value owns it too, so a copy of it is E428; before #4298 `let k = g` dropped the fact
+-- expect: E428 at 22:31
+
+module conf.e428_moved_linear_closure_copied
+
+@linear
+record Handle { fd: i64 }
+
+fn close(sink h: Handle) -> i64 {
+    ret 0
+}
+
+fn main() -> Unit {
+    let h: Handle = Handle { fd: 3 }
+    let g: once Fn() -> i64 = once fn [sink h]() -> i64 {
+        let n: i64 = close(sink h)
+        ret n
+    }
+    let k: once Fn() -> i64 = g
+    let j: once Fn() -> i64 = copy k
+    let a: i64 = k()
+    let b: i64 = j()
+    ret ()
+}

@@ -1,0 +1,11 @@
+def three(x: Array[3, int]) -> int:
+    return x[0]
+
+def four(x: Array[4, int]) -> int:
+    return x[0]
+
+def listed(x: list[int]) -> int:
+    return x[0]
+
+def grid(x: Array[2, 3, int]) -> int:
+    return x[(1, 2)]

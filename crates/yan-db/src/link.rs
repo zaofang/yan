@@ -11,7 +11,7 @@ use crate::{Db, Front, SourceFile, front, linked_modules};
 pub fn export_collisions(db: &dyn Db, file: SourceFile) -> Vec<Diagnostic> {
     let mut first: HashMap<String, (SourceFile, String)> = HashMap::new();
     let mut out = Vec::new();
-    for f in linked_modules(db, file) {
+    for &f in linked_modules(db, file) {
         let Ok(Front::Hir(h, _)) = front(db, f) else {
             continue;
         };

@@ -190,6 +190,16 @@ fn in_zone(dt: DateTime, z: i64, how: i64) -> Done {
     )
 }
 
+/// A `PlainDate`, `PlainTime` or `PlainDateTime` (`kind` 0, 1 or 2) in the words `w` as the
+/// interpreter's key encoding takes one: Jiff's ISO 8601 text of the value (R884, #4174).
+pub(crate) fn key_iso(kind: u8, w: &[i64]) -> String {
+    match kind {
+        0 => date_of(w[0]).to_string(),
+        1 => time_of(w[0]).to_string(),
+        _ => dt_of(w).to_string(),
+    }
+}
+
 fn show_date(d: Date) -> String {
     format!("{}-{:02}-{:02}", year(d.year().into()), d.month(), d.day())
 }
@@ -723,6 +733,21 @@ pub fn mono_now() -> i128 {
 /// The monotonic reading of the innermost `fixed_time` or `virtual` handler made, if any.
 pub fn clocks_last() -> Option<i128> {
     CLOCKS.lock().expect("clock table").last().map(|c| c.slept)
+}
+
+/// The start of the test clock of 7.3, `virtual(2000-01-01T00:00Z)` (R377), in nanoseconds
+/// since the Unix epoch: the one source of it for every engine that runs a test.
+pub const TEST_EPOCH_NS: i128 = 946_684_800 * 1_000_000_000;
+
+/// Makes a fresh test clock of 7.3, `virtual(2000-01-01T00:00Z)`, the innermost handler clock,
+/// for a test that does not name `time`: std's own timers read it from here on, so they advance
+/// it and never wait on the host (R377, R1082).
+pub fn test_clock() {
+    CLOCKS.lock().expect("clock table").push(Clock {
+        start: TEST_EPOCH_NS,
+        fixed: false,
+        slept: 0,
+    });
 }
 
 /// A wait that nothing can end runs every handler clock up to `d`, as host time would pass.

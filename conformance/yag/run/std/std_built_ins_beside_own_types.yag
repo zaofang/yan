@@ -1,0 +1,37 @@
+# spec: 17.2, 17.5
+# rows: R1498, R1274, R601
+# note: beside a module's own `Instant`, `PlainDateTime` and `Duration`, a std `ZonedDateTime`'s `instant` and `plain` and the `Duration` between two instants are the built-in std types, and `time.TimeZone` and `time.Duration` name them in a field of the module's own record, which shows, compares and keys; the module's own types stay its own (#4189)
+# stdout:
+# 2024-03-10T07:00:00Z 2024-03-10T03:00:00 Instant(n=3) PlainDateTime(days=2)
+# Stamp(zone=America/New_York, took=PT1M30S, mine=Duration(hi=1, lo=2)) True
+# {Stamp(zone=America/New_York, took=PT1M30S, mine=Duration(hi=1, lo=2)): 1}
+
+@derive(Eq, Hash)
+class Instant:
+    n: int
+
+class PlainDateTime:
+    days: int
+
+@derive(Eq, Hash)
+class Duration:
+    hi: int
+    lo: uint64
+
+@derive(Eq, Hash)
+class Stamp:
+    zone: time.TimeZone
+    took: time.Duration
+    mine: Duration
+
+def run() -> str fail TimeError:
+    z = ZonedDateTime.parse("2024-03-10T03:00:00-04:00[America/New_York]")?
+    w = ZonedDateTime.parse("2024-03-10T03:01:30-04:00[America/New_York]")?
+    head = f"{z.instant} {z.plain} {Instant(n=3)} {PlainDateTime(days=2)}"
+    a = Stamp(zone=z.zone.copy(), took=w.instant - z.instant, mine=Duration(hi=1, lo=2))
+    d: dict[Stamp, int] = {}
+    d[a.copy()] = 1
+    return f"{head}\n{a.copy()} {a.copy() == a.copy()}\n{d}"
+
+pub def main() uses io:
+    io.print(run() else e -> f"{e}")

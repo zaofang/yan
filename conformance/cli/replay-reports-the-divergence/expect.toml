@@ -1,0 +1,6 @@
+spec = "7.6"
+rows = ["R1484", "R305"]
+note = "a program that prints before it reads its arguments diverges from the trace of the run that did not: `yan replay` names the operation's line and the expected and actual operations, and exits 1"
+commands = [["run", "--record", "t.trace", "m.yag", "--", "a", "b"], ["replay", "t.trace", "m2.yag"]]
+exit = 1
+milestone = "M2a"

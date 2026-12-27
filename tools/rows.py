@@ -35,7 +35,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))  # CI runs this file as a script, where `tools` is not importable
 
-from tools import conform  # noqa: E402
+from tools import conform, expiry  # noqa: E402
 
 SPEC = ROOT / "spec"
 REGISTRY = SPEC / "rows.toml"
@@ -234,6 +234,8 @@ def code_map_errors() -> list[str]:
                 errors.append(f"{code} maps to {entry}, which does not mention it")
         elif not re.fullmatch(r"#\d+", str(entry.get("unimplemented", ""))):
             errors.append(f'{code} needs a file path or unimplemented = "#<gap issue>"')
+        else:
+            errors += expiry.errors([{"code": code, **entry}], "spec/code-map.toml", "code")
     unimplemented = {c for c, e in mapped.items() if isinstance(e, dict)}
     for path in sorted((ROOT / "crates").rglob("*.rs")):
         for code in sorted(unimplemented & set(CITED_CODE.findall(path.read_text()))):
@@ -248,7 +250,9 @@ def case_with_row_errors(owner: dict[str, int]) -> list[str]:
         r for c in conform.discover(ROOT / "conformance") for label in c.rows for r in expand(label)
     }
     allowed: dict[str, str] = {}
-    for e in tomllib.loads(CASE_ALLOW.read_text()).get("row", []):
+    listed = tomllib.loads(CASE_ALLOW.read_text()).get("row", [])
+    expiry_errors = expiry.errors(listed, "case_with_row_allow.toml", "rows")
+    for e in listed:
         for rid in expand(e["rows"]):
             allowed[rid] = e["issue"]
     errors = [
@@ -265,7 +269,7 @@ def case_with_row_errors(owner: dict[str, int]) -> list[str]:
         for rid, issue in sorted(allowed.items())
         if rid in cased or rid not in owner
     ]
-    return errors
+    return errors + expiry_errors
 
 
 def check() -> list[str]:

@@ -1,5 +1,6 @@
 import YanCore.Sem
 import YanCore.Typing
+import YanCore.Views
 
 /-! The reference semantics of Yan-K (formal core, phase 2, T2).
 
@@ -12,9 +13,24 @@ the frame's own, an `inout` parameter is the location of the caller's argument. 
 caller's variable as it runs; nothing is copied back. Statements that call nothing run the same
 functions as `YanCore.Sem`, on the renamed text.
 
+A direct call passes a variable that may hold a view (`Prog.mv`) to an `inout` parameter of view
+type that may too (`Param.viewIn`) by copy-in, copy-out, as `YanCore.Sem` does (`copies`): the
+parameter gets a location of the callee's frame and the variable's entry, and when the call ends
+normally or fails the variable takes the parameter's final value and re-points to its final entry
+(`copyEnd`, #3134).
+
 A `become` passes the frame's `inout` locations on by position, which is the pointer reading only
 for the `become` that `Module.typeOk` accepts: each `inout` argument is the function's own
-`inout` parameter in the same position.
+`inout` parameter in the same position. A parameter the frame got by copy has no such location:
+the function it becomes gets the parameter's value in a frame of its own, and when it ends
+normally or fails the parameter takes, as a copy, the final value of the parameter in its position
+(`passEnd`, `becomeCopies`), which is what `YanCore.Sem` hands back for it. So does any other
+`inout` parameter the frame got no location for. The function it becomes gets no entry for it: it
+holds a copy there. The parameter drops its own entry when it takes the final value, so `Module.clean`
+reads such a `become` as a re-point of the parameter, as it reads a direct call that passes it by
+copy (`Stmt.noWriteK`, #3134). A `let` argument is passed as its value only, with no entry, so a
+`let` parameter of view type passed on that way keeps its own entry: `Module.clean` reads the
+`become` as leaving it (`Call.becLets`, #3134).
 
 A call through a closure variable passes the captures first, as `YanCore.Sem` does; an argument
 is passed as a pointer only where the lifted function declares its parameter `inout`
@@ -24,7 +40,13 @@ records, at the parameter's location, the closure's function and the locations o
 variables (`ptrBinds`). A call through that parameter passes those locations for the `inout`
 captures (`ptrsAt`, `capTargets`), so the callee writes the caller's variables as it runs. Any
 other `inout` capture gets a location of a new frame (`capFresh`, `capAlloc`). When the call
-ends, the closure variable takes the final values of its `inout` captures (`closEnd`).
+ends, the closure variable takes the final values of its `inout` captures (`closEnd`). A parameter
+that may hold a view (`Param.viewIn`) gets no pointer, as an argument or as a capture: it is
+passed by copy, as `YanCore.Sem` passes it through a closure the same way as in a direct call
+(`viewMask`). When the call ends normally or fails, the location the call would have passed for
+it, the argument's, the captured variable's or the new frame's, takes its final value
+(`viewCopies`, `copyBackEnd`) before the closure takes its captures, as `YanCore.closRet` and
+`YanCore.writeBack` write it back (#3134).
 
 The pointers are not values. They live in `St.ptrs`, a side table of the store that only the two
 call rules above touch: no expression reads it, no `Value` holds an entry, and its keys and the
@@ -41,6 +63,19 @@ namespace YanCore.Ref
 /-- The location of variable `x` in frame `n`. No source name starts with a NUL, and the frame
 number is a run of `a`s ended by a NUL, so distinct pairs have distinct locations. -/
 def key (n : Nat) (x : String) : String := ⟨'\x00' :: (List.replicate n 'a' ++ '\x00' :: x.data)⟩
+
+theorem unkey_key (n : Nat) (x : String) : unkey (key n x) = unkey x := by
+  have h : ∀ m : Nat, (List.replicate m 'a' ++ '\x00' :: x.data).dropWhile (· == 'a') = '\x00' :: x.data := by
+    intro m; induction m with
+    | zero => simp
+    | succ m ih => simp [List.replicate_succ, ih]
+  simp only [unkey, key]
+  rw [unkeyData]; split
+  · rename_i xs hd; rw [h] at hd; cases hd; rfl
+  · rename_i hn; exact absurd (h n) (hn _)
+
+theorem mv_key (p : Prog) (n : Nat) (x : String) : p.mv (key n x) = p.mv x := by
+  simp only [Prog.mv, unkey_key]
 
 section
 variable (p : Prog) (ρ : String → String)
@@ -129,10 +164,21 @@ end
 
 end
 
-/-- The locations a frame's `inout` parameters stand for, by position: the caller's arguments. -/
-def targets (c : Call) (f : Fn) : List (Option String) :=
+/-- The locations a frame's `inout` parameters stand for, by position: the caller's arguments, but
+one that may hold a view (`Prog.mv`) passed to a parameter that may too (`Param.viewIn`), which the
+call passes by copy (`copies`, #3134). -/
+def targets (p : Prog) (c : Call) (f : Fn) : List (Option String) :=
   (f.params.zip c.args).map fun
-    | ({ conv := .inout, .. }, .val _ (.var k)) => some k
+    | (q@{ conv := .inout, .. }, .val _ (.var k)) => if q.viewIn p && p.mv k then none else some k
+    | _ => none
+
+/-- The variables a direct call of `f` passes by copy-in, copy-out, each with its parameter's
+location in frame `n`: one that may hold a view (`Prog.mv`) passed to an `inout` parameter that may
+too (`Param.viewIn`). A pointer to it would let an assignment in the frame write it without
+re-pointing its entry (#3134). -/
+def copies (p : Prog) (n : Nat) (c : Call) (f : Fn) : List (String × String) :=
+  (f.params.zip c.args).filterMap fun
+    | (q, .val .inout (.var k)) => if q.viewIn p && p.mv k then some (k, key n q.name) else none
     | _ => none
 
 /-- Frame `n` of `f` with `inout` locations `tgt`: each name to its location. -/
@@ -203,6 +249,39 @@ def ptrBinds (n : Nat) (f : Fn) (args : List Arg) : List (String × (String × L
 def addPtrs (bs : List (String × (String × List (Option String)))) (st : St) : St :=
   { st with ptrs := bs.foldl (fun m b => m.insert b.1 b.2) st.ptrs }
 
+mutual
+/-- The strings a value holds, through its tuples' items and its variants' fields. -/
+def _root_.YanCore.Value.strs : Value → List String
+  | .str s => [s]
+  | .tuple vs => Value.strsItems vs
+  | .data _ fs => Value.strsFields fs
+  | _ => []
+
+def _root_.YanCore.Value.strsItems : List Value → List String
+  | [] => []
+  | v :: vs => Value.strs v ++ Value.strsItems vs
+
+def _root_.YanCore.Value.strsFields : List (String × Value) → List String
+  | [] => []
+  | (_, v) :: fs => Value.strs v ++ Value.strsFields fs
+end
+
+/-- The only string item of a value: a string itself, or the only string a tuple or variant holds,
+through nested tuples and variants (`Value.strs`). A location with a view entry holds a value with
+one, the chars the entry covers: a view, or a one-view tuple or `Some` a `let` copied the view
+into, `Some` inside a tuple among them (#3806 items 2, 8). -/
+def _root_.YanCore.Value.strItem : Value → Option String
+  | .str s => some s
+  | .tuple vs =>
+    match Value.strsItems vs with
+    | [s] => some s
+    | _ => none
+  | .data _ fs =>
+    match Value.strsFields fs with
+    | [s] => some s
+    | _ => none
+  | _ => none
+
 /-- What a view of `y` covers: `y`'s entry, or all of `y` when it has none. -/
 def viewOf (st : St) (y : String) : Option (String × Nat × Nat) :=
   match st.views[y]? with
@@ -213,32 +292,36 @@ def viewOf (st : St) (y : String) : Option (String × Nat × Nat) :=
     | _ => none
 
 /-- The entry an argument passes to parameter `q` of `f`: a variable's entry, where `q` is a `let`
-parameter of view type; what a view of the variable covers, where `q` is a `let` parameter of
-type `Str` in `f`'s `from` clause (`Fn.strFrom`). -/
-def viewArgEnt (f : Fn) (st : St) (q : Param) : Arg → Option (String × Nat × Nat)
-  | .val _ (.var y) => if q.viewLet then st.views[y]? else if f.strFrom q then viewOf st y else none
+parameter of view type, or an `inout` one passed by copy (`Param.viewIn`); what a view of the
+variable covers, where `q` is a `let` parameter of type `Str` in `f`'s `from` clause
+(`Fn.strFrom`). -/
+def viewArgEnt (p : Prog) (f : Fn) (st : St) (q : Param) : Arg → Option (String × Nat × Nat)
+  | .val _ (.var y) =>
+    if q.viewLet then st.views[y]? else if f.strFrom q then viewOf st y
+    else if q.viewIn p && p.mv y then st.views[y]? else none
   | _ => none
 
 /-- What a call of `f` on `args` records in the view table (4.5): each `let` parameter of view
 type passed a variable whose location has an entry gets that entry, and each `let` parameter of
 type `Str` in the `from` clause passed a string variable gets an entry covering it, at its
 location in frame `n`. The callee then reads the parameter through the table, at its source's
-current value, which is a location of an older frame: it borrows the caller's string. -/
-def viewBinds (n : Nat) (f : Fn) (args : List Arg) (st : St) : List (String × (String × Nat × Nat)) :=
-  (f.params.zip args).filterMap fun (q, a) => (viewArgEnt f st q a).map (key n q.name, ·)
+current value, which is a location of an older frame: it borrows the caller's string. An `inout`
+parameter of view type passed by copy gets the entry of the variable passed (#3134). -/
+def viewBinds (p : Prog) (n : Nat) (f : Fn) (args : List Arg) (st : St) : List (String × (String × Nat × Nat)) :=
+  (f.params.zip args).filterMap fun (q, a) => (viewArgEnt p f st q a).map (key n q.name, ·)
 
 /-- The sources of the entries a call of `f` on `args` records at the parameters `f`'s `from`
 clause names: what a view `f` returns may cover, in the caller's store. -/
-def fromSrcs (f : Fn) (args : List Arg) (st : St) : List String :=
+def fromSrcs (p : Prog) (f : Fn) (args : List Arg) (st : St) : List String :=
   (f.params.zip args).filterMap fun (q, a) =>
-    if f.from_.contains q.name then (viewArgEnt f st q a).map (·.1) else none
+    if f.from_.contains q.name then (viewArgEnt p f st q a).map (·.1) else none
 
 /-- The entry a direct call of `f` hands back with its value (4.5): the entry of the view `f`
 returned, where `f` returns a view and the entry's source is one of the caller's that a `from`
 parameter borrows; else none, and the caller holds a copy. -/
-def retEntry (f : Fn) (args : List Arg) (st : St) (e : Option (String × Nat × Nat)) :
+def retEntry (p : Prog) (f : Fn) (args : List Arg) (st : St) (e : Option (String × Nat × Nat)) :
     Option (String × Nat × Nat) :=
-  if f.ret == tyName "StrView" then e.filter fun e => (fromSrcs f args st).contains e.1 else none
+  if f.ret == tyName "StrView" then e.filter fun e => (fromSrcs p f args st).contains e.1 else none
 
 /-- A result with the entry `e` handed back. -/
 def _root_.YanCore.Res.setRview (e : Option (String × Nat × Nat)) : Res α → Res α
@@ -256,8 +339,14 @@ def _root_.YanCore.Res.retMark : Stmt → Res Unit → Res Unit
   | .ret a, .err e s => .err e { s with rview := retView s a }
   | _, r => r
 
+/-- What a call records in the view table: each entry, and at its location its source's version
+plus one (`St.ver`), so the entry is live. -/
 def addViews (bs : List (String × (String × Nat × Nat))) (st : St) : St :=
-  { st with views := bs.foldl (fun m b => m.insert b.1 b.2) st.views }
+  { st with
+    views := bs.foldl (fun m b => m.insert b.1 b.2) st.views
+    ver := fun z => match (bs.reverse.lookup z) with
+      | some e => st.ver e.1 + 1
+      | none => st.ver z }
 
 /-- The final values of a closure call's `inout` captures. -/
 def capOuts (tc : List (Option String)) (st : St) : List (Option Value) :=
@@ -311,9 +400,44 @@ def viewEntry (p : Prog) (st : St) (c : Call) : Option (String × Nat × Nat) :=
         | _, _ => none
       | _ => none
 
-/-- The entry a `let` records, at the location it binds. -/
-def letEntry (p : Prog) (st : St) : Pat → Rhs → Option (String × (String × Nat × Nat))
+/-- The entry of `y` copied to `x` by a `let` of `pat` and `r` that copies a view into or out of a
+one-view tuple (#3806 item 2): where the value the `let` binds at `x` has the same only string item
+as `y`'s (`Value.strItem`), which is the view's chars. -/
+def holdEntry (p : Prog) (st : St) (pat : Pat) (r : Rhs) (x y : String) :
+    Option (String × (String × Nat × Nat)) :=
+  match simpleRhs p r st with
+  | .ok v _ =>
+    match matchPat p pat v with
+    | some bs =>
+      if ((bindEnv bs st.env)[x]?).bind Value.strItem == (st.env[y]?).bind Value.strItem then
+        st.views[y]?.map (x, ·)
+      else none
+    | none => none
+  | .err _ _ => none
+
+/-- The entry a `let` records, at the location it binds: a view a call makes, or the entry of the
+view a `let` of type `StrView` copies, which the copy shares (4.5, #3134). A `let` of a one-view
+tuple built from atoms copies the entry of the view at its view item to the tuple, and a tuple
+pattern of a variable copies the variable's entry to the first name at an item of type `StrView`
+that holds the variable's only string item (`Rhs.copySrcs`, `Pat.unpackPairs`, `holdEntry`, #3806
+item 2); `Some { value: v }` of type `Option[StrView]` and
+the pattern `Some { value: x }` of that type do the same. -/
+def letEntry (p : Prog) (st : St) (ty : Ty) : Pat → Rhs → Option (String × (String × Nat × Nat))
   | .bind x, .call c => (viewEntry p st c).map (x, ·)
+  | .bind x, .atom (.var y) => if ty == tyName "StrView" then st.views[y]?.map (x, ·) else none
+  | .bind x, .tuple as =>
+    match Rhs.copySrcs ty (.tuple as) with
+    | [y] => holdEntry p st (.bind x) (.tuple as) x y
+    | _ => none
+  | .tuple ps, .atom (.var y) =>
+    (Pat.unpackPairs ty (.tuple ps) (.atom (.var y))).findSome? fun xz => holdEntry p st (.tuple ps) (.atom (.var y)) xz.1 y
+  | .bind x, .ctor n fs =>
+    match Rhs.copySrcs ty (.ctor n fs) with
+    | [y] => holdEntry p st (.bind x) (.ctor n fs) x y
+    | _ => none
+  | .ctor n fs rest, .atom (.var y) =>
+    (Pat.unpackPairs ty (.ctor n fs rest) (.atom (.var y))).findSome? fun xz =>
+      holdEntry p st (.ctor n fs rest) (.atom (.var y)) xz.1 y
   | _, _ => none
 
 /-- The entry a `let` of a direct call records, from the result's store: the entry the call handed
@@ -323,21 +447,230 @@ def callEntry (pat : Pat) (r : Rhs) (s : St) : Option (String × (String × Nat 
   | .bind x, .call c => if c.viaVar then none else s.rview.map (x, ·)
   | _, _ => none
 
+/-- The store with entry `e` made at `k`: `k` takes the version of `e`'s source plus one, or keeps
+its own where that is higher, so a version never goes down and an entry made from `k` that a write
+of `k` ended stays dead (#3701 item 1). -/
+def stamp (k : String) (e : String × Nat × Nat) (st : St) : St :=
+  { st with views := st.views.insert k e, ver := fun z => if z = k then max (st.ver k) (st.ver e.1 + 1) else st.ver z }
+
 /-- A `let` that ended normally records its entry. -/
 def _root_.YanCore.Res.record : Option (String × (String × Nat × Nat)) → Res Unit → Res Unit
-  | some (k, e), .ok u s => .ok u { s with views := s.views.insert k e }
+  | some (k, e), .ok u s => .ok u (stamp k e s)
   | _, r => r
 
-/-- An argument read through the table: a variable with an entry is the chars of its source. A
-variable whose source holds no string, which no clean run reaches, is read as it is. -/
+/-- The result with the entry at `k` taken off, however the run ended. -/
+def _root_.YanCore.Res.eraseView (k : String) : Res α → Res α
+  | .ok a s => .ok a { s with views := s.views.erase k }
+  | .err e s => .err e { s with views := s.views.erase k }
+
+/-! ### The loan table (RFC 0191 D5.2)
+
+The view table is a table of loans. Each write of a location moves its version past every
+version an entry's location or a written location has (`touch`), and an entry takes its source's
+version plus one when it is made, or keeps a higher one (`stamp`, `addViews`). An entry is live
+while its source's version stays below the version of the entry's location (`Live`): no write of
+the source since the entry was made (`touch_kills`), since a view's location is never written
+while it has an entry. A write that conflicts with a loan invalidates it, and reading an invalidated entry
+has no rule: a std function on views, a direct call and a `ret` each need the entries they read
+live (`LiveArgs`, `RetLive`). `YanCore.T2` proves a clean module never reads one. -/
+
+/-- The highest version of an entry's location or of a location of `ks`. -/
+def verTop (ks : List String) (st : St) : Nat :=
+  max (st.views.fold (fun m k _ => max m (st.ver k)) 0) (ks.foldl (fun m z => max m (st.ver z)) 0)
+
+/-- The store after a write of the locations `ks`: each one's version moves past `verTop`, so
+every entry whose source is written is dead, whatever its location's version (#3701 item 1). -/
+def touch (ks : List String) (st : St) : St :=
+  { st with ver := fun z => if z ∈ ks then verTop ks st + 1 else st.ver z }
+
+theorem le_foldl_max (f : String → Nat) : ∀ (l : List String) (a : Nat),
+    a ≤ l.foldl (fun m z => max m (f z)) a ∧ ∀ z ∈ l, f z ≤ l.foldl (fun m z => max m (f z)) a
+  | [], _ => ⟨Nat.le_refl _, fun _ h => nomatch h⟩
+  | y :: l, a => by
+    obtain ⟨h1, h2⟩ := le_foldl_max f l (max a (f y))
+    refine ⟨Nat.le_trans (Nat.le_max_left _ _) h1, fun z hz => ?_⟩
+    rcases List.mem_cons.1 hz with rfl | hz
+    · exact Nat.le_trans (Nat.le_max_right _ _) h1
+    · exact h2 z hz
+
+theorem ver_le_top (ks : List String) (st : St) (z : String)
+    (h : z ∈ ks ∨ (st.views[z]?).isSome) : st.ver z ≤ verTop ks st := by
+  unfold verTop
+  rcases h with h | h
+  · exact Nat.le_trans ((le_foldl_max st.ver ks 0).2 z h) (Nat.le_max_right _ _)
+  · obtain ⟨e, he⟩ := Option.isSome_iff_exists.1 h
+    refine Nat.le_trans ?_ (Nat.le_max_left _ _)
+    rw [Std.HashMap.fold_eq_foldl_toList]
+    have hm : (z, e) ∈ st.views.toList := Std.HashMap.mem_toList_iff_getElem?_eq_some.2 he
+    have := (le_foldl_max st.ver (st.views.toList.map Prod.fst) 0).2 z (List.mem_map.2 ⟨_, hm, rfl⟩)
+    rwa [List.foldl_map] at this
+
+/-- A write of a location moves its version up, and keeps every other. -/
+theorem touch_ver (ks : List String) (st : St) (z : String) :
+    st.ver z ≤ (touch ks st).ver z ∧ (z ∉ ks → (touch ks st).ver z = st.ver z) := by
+  show st.ver z ≤ (if z ∈ ks then _ else _) ∧ (z ∉ ks → (if z ∈ ks then _ else _) = _)
+  by_cases hz : z ∈ ks
+  · rw [if_pos hz]; exact ⟨Nat.le_succ_of_le (ver_le_top ks st z (.inl hz)), fun h => absurd hz h⟩
+  · rw [if_neg hz]; exact ⟨Nat.le_refl _, fun _ => rfl⟩
+
+def _root_.YanCore.Res.touch (ks : List String) : Res α → Res α
+  | .ok a s => .ok a (YanCore.Ref.touch ks s)
+  | r => r
+
+/-- `bindSt`, moving on the version of each location it writes. -/
+def bindT (bs : List (String × Value)) (st : St) : St := touch (bs.map Prod.fst) (bindSt bs st)
+
+/-- `letTail`, moving on the version of each location it binds. -/
+def letTailT (p : Prog) (pat : Pat) (v : Value) : M Unit := fun st =>
+  match matchPat p pat v with
+  | some bs => .ok () (bindT bs st)
+  | none => panic "unreachable" st
+
+/-- `assignTail`, moving on the version of the variable it writes. -/
+def assignTailT (pl : Place) (v : Value) : M Unit := fun st => (assignTail pl v st).touch [pl.root]
+
+/-- An assignment that writes whole the location of a variable that may hold a view (`Prog.mv`),
+from a view it makes (`Rhs.letSrcs`), re-points its entry: it drops the old entry once the
+right-hand side has run, whether it ended normally or not, writes, and records the entry a `let`
+of type `StrView` would (#3562 step 4b), unless that entry's source is the variable it writes:
+`d = slice_clamped(let d, ..)` of a `d` with no entry leaves `d` with none, holding the chars the
+call returned (#3701 item 3). Any other assignment writes. -/
+def repoint (p : Prog) (st : St) (pl : Place) (r : Rhs) (r1 : Res Value) : Res Unit :=
+  if pl.path.isEmpty && p.mv pl.root && !(Rhs.letSrcs p (tyName "StrView") r).isEmpty then
+    ((r1.eraseView pl.root).andThen (assignTailT pl)).record
+      (((letEntry p st (tyName "StrView") (.bind pl.root) r).or (callEntry (.bind pl.root) r r1.st)).filter
+        fun ke => ke.2.1 != ke.1)
+  else r1.andThen (assignTailT pl)
+
+/-- After a direct call, the variable at `kz.1` it passed by copy to the parameter at `kz.2`
+(`copies`): the variable takes the parameter's final value, drops its entry and, where the
+parameter's final entry points at the source of an entry the call recorded (`srcs`) other than
+the variable, re-points to it, as an assignment from a view does (`repoint`); else it has none and
+holds a copy (#3134). -/
+def copyOut (srcs : List String) (st : St) (kz : String × String) : St :=
+  match st.env[kz.2]? with
+  | none => st
+  | some v =>
+    let st' := touch [kz.1] { st with env := st.env.insert kz.1 v, views := st.views.erase kz.1 }
+    match st.views[kz.2]? with
+    | some e => if srcs.contains e.1 && e.1 != kz.1 then stamp kz.1 e st' else st'
+    | none => st'
+
+/-- After a direct call that ended normally or failed (R765): each variable it passed by copy
+takes its parameter's final value, and its entry where `copyOut` keeps one. -/
+def copyEnd (srcs : List String) (cs : List (String × String)) : Res Value → Res Value
+  | .ok v s => .ok v (cs.foldl (copyOut srcs) s)
+  | .err (.fail v) s => .err (.fail v) (cs.foldl (copyOut srcs) s)
+  | r => r
+
+/-- A call through a closure passes a parameter that may hold a view (`Param.viewIn`) by copy, as
+`YanCore.Sem` passes every parameter: it gets no pointer, so it starts at its location in the new
+frame, holding its argument or capture (#3134). -/
+def viewMask (p : Prog) : List Param → List (Option String) → List (Option String)
+  | q :: qs, t :: ts => (if q.viewIn p then none else t) :: viewMask p qs ts
+  | _, ts => ts
+
+/-- The copies a call through a closure makes when it ends, each with its parameter's location in
+frame `m`: at each parameter passed by copy (`Param.viewIn`), the location the call would have
+passed for it (`ts`), as `YanCore.closRet` and `YanCore.writeBack` write it back. -/
+def viewCopies (p : Prog) (m : Nat) (ps : List Param) (ts : List (Option String)) : List (String × String) :=
+  (ps.zip ts).filterMap fun (q, t) => if q.viewIn p then t.map (·, key m q.name) else none
+
+/-- Location `kz.1` takes the final value of location `kz.2`, as a write does. -/
+def copyBack (st : St) (kz : String × String) : St :=
+  match st.env[kz.2]? with
+  | none => st
+  | some v => touch [kz.1] { st with env := st.env.insert kz.1 v }
+
+/-- After a call through a closure that ended normally or failed: each copy it makes
+(`viewCopies`, `copyBack`). -/
+def copyBackEnd (cs : List (String × String)) : Res Value → Res Value
+  | .ok v s => .ok v (cs.foldl copyBack s)
+  | .err (.fail v) s => .err (.fail v) (cs.foldl copyBack s)
+  | r => r
+
+/-- A frame's location `kz.1` takes the final value of location `kz.2` as a copy: it drops its
+entry. -/
+def passOut (st : St) (kz : String × String) : St :=
+  match st.env[kz.2]? with
+  | none => st
+  | some v => touch [kz.1] { st with env := st.env.insert kz.1 v, views := st.views.erase kz.1 }
+
+/-- After a `become` that ended normally or failed: each `inout` parameter the frame got no
+location for takes the final value of the parameter of the function it became in the same
+position, which is what `YanCore.Sem` hands back for it (`becomeCopies`). -/
+def passEnd (cs : List (String × String)) : Res Value → Res Value
+  | .ok v s => .ok v (cs.foldl passOut s)
+  | .err (.fail v) s => .err (.fail v) (cs.foldl passOut s)
+  | r => r
+
+/-- The locations a `become` from frame `ρ` of `f` with `inout` locations `tgt` to `g` in frame
+`m` hands back: each `inout` parameter of `f` with no location (`tgt`), such as one passed by copy
+(`Param.viewIn`), from the parameter of `g` in its position. -/
+def becomeCopies (f : Fn) (tgt : List (Option String)) (ρ : String → String) (g : Fn) (m : Nat) :
+    List (String × String) :=
+  ((f.params.zip tgt).zip g.params).filterMap fun ((q, t), q') =>
+    if q.conv == .inout && t.isNone then some (ρ q.name, key m q'.name) else none
+
+/-- The map without the keys `ks`. -/
+def eraseAll : List String → Std.HashMap String (String × Nat × Nat) → Std.HashMap String (String × Nat × Nat)
+  | [], m => m
+  | k :: ks, m => eraseAll ks (m.erase k)
+
+theorem eraseAll_get : ∀ (ks : List String) (m : Std.HashMap String (String × Nat × Nat)) (k : String),
+    (eraseAll ks m)[k]? = if k ∈ ks then none else m[k]?
+  | [], _, _ => by simp [eraseAll]
+  | a :: ks, m, k => by
+    rw [eraseAll, eraseAll_get ks, Std.HashMap.getElem?_erase]
+    by_cases h : k ∈ ks
+    · simp [h]
+    · by_cases e : a = k
+      · subst e; simp
+      · simp [h, e, Ne.symm e]
+
+/-- The store with the view entries at `ks` taken off. -/
+def dropViews (ks : List String) (st : St) : St := { st with views := eraseAll ks st.views }
+
+/-- The views a loop body binds: their scope ends with the body, so their entries go at the back
+edge (#3035). A join point body's views go the same way when it ends normally or jumps (#3806
+item 6). -/
+def loopDrops (p : Prog) (b : Block) : List String := (Block.locals b).filter (· ∈ vkeys (Block.vlets p b))
+
+/-- The result with the view entries at `ks` taken off where the run ended normally. -/
+def _root_.YanCore.Res.dropOk (ks : List String) : Res Unit → Res Unit
+  | .ok u s => .ok u (dropViews ks s)
+  | r => r
+
+/-- The entry `e` at `k` is live: its source was not written since it was made. -/
+def Live (st : St) (k : String) (e : String × Nat × Nat) : Prop := st.ver e.1 < st.ver k
+
+/-- A write of an entry's source kills the entry, where its location is not written too. -/
+theorem touch_kills (ks : List String) (st : St) (k : String) (e : String × Nat × Nat)
+    (he : st.views[k]? = some e) (hs : e.1 ∈ ks) (hk : k ∉ ks) : ¬Live (touch ks st) k e := by
+  have h1 := ver_le_top ks st k (.inr (by rw [he]; rfl))
+  show ¬(if e.1 ∈ ks then _ else _) < (if k ∈ ks then _ else _)
+  rw [if_pos hs, if_neg hk]; omega
+
+/-- Every variable passed with a view entry has a live one. -/
+def LiveArgs (st : St) (args : List Arg) : Prop :=
+  ∀ k y e, Arg.val k (.var y) ∈ args → st.views[y]? = some e → Live st y e
+
+/-- A `ret` of a variable with a view entry hands back a live one. -/
+def RetLive (st : St) : Stmt → Prop
+  | .ret (.var y) => ∀ e, st.views[y]? = some e → Live st y e
+  | _ => True
+
+/-- An argument read through the table: a view, a variable holding a string with an entry, is the
+chars of its source. A variable whose source holds no string, which no clean run reaches, is read
+as it is, and so is a tuple a view was copied into, which only carries the entry (#3806 item 2). -/
 def viewArg (st : St) : Arg → Value → Value
-  | .val _ (.var y), v =>
+  | .val _ (.var y), .str t =>
     match st.views[y]? with
     | some (src, lo, hi) =>
       match st.env[src]? with
       | some (.str s) => .str (sub s lo hi)
-      | _ => v
-    | none => v
+      | _ => .str t
+    | none => .str t
   | _, v => v
 
 /-- The arguments a built-in takes: a std function on views reads its view arguments through the
@@ -345,13 +678,33 @@ table. -/
 def viewArgs (st : St) (c : Call) (vs : List Value) : List Value :=
   if strName c.callee then (c.args.zip vs).map fun (a, v) => viewArg st a v else vs
 
+/-- No location a frame of `f` writes through, an `inout` parameter's or a by-reference capture's,
+carries a variable that may hold a view (`Prog.mv`), nor does the parameter's name: an assignment
+in the frame re-points no entry of the caller's. A body runs only then; `YanCore.T2` proves a clean
+module always has it. -/
+def TgtFree (p : Prog) (f : Fn) (tgt : List (Option String)) : Prop :=
+  ∀ q k, (q, some k) ∈ f.params.zip tgt → p.mv k = false ∧ p.mv q.name = false
+
+/-- The arm a value selects, with its pattern: `selectArm`, keeping the pattern. -/
+def selectArmQ (p : Prog) (arms : List (Pat × Block)) (v : Value) : Option (Pat × List (String × Value) × Block) :=
+  arms.findSome? fun (q, b) => (matchPat p q v).map (q, ·, b)
+
+theorem selectArm_q (p : Prog) : ∀ (arms : List (Pat × Block)) (v : Value),
+    selectArm p arms v = (selectArmQ p arms v).map fun t => (t.2.1, t.2.2)
+  | [], _ => rfl
+  | (q, b) :: arms, v => by
+    simp only [selectArm, selectArmQ, List.findSome?_cons]
+    cases matchPat p q v with
+    | none => exact selectArm_q p arms v
+    | some bs => rfl
+
 mutual
 
 inductive InvokeLoop : Prog → List (Option String) → Fn → List Value → St → Res Value → Prop
   | requiresErr :
       CheckAll p (enter f tgt args st) (f.requires.map (Rhs.ren p (frameRen f tgt st.next))) (.err e s) →
       InvokeLoop p tgt f args st (.err e.escape s)
-  | body :
+  | body : TgtFree p f tgt →
       CheckAll p (enter f tgt args st) (f.requires.map (Rhs.ren p (frameRen f tgt st.next))) (.ok () s) →
       ExecBlock p s (Block.ren p (frameRen f tgt st.next) f.body) r →
       AfterBody p tgt f (frameRen f tgt st.next) r.sig r.st r' →
@@ -359,7 +712,7 @@ inductive InvokeLoop : Prog → List (Option String) → Fn → List Value → S
 
 inductive AfterBody : Prog → List (Option String) → Fn → (String → String) → Option Sig → St → Res Value → Prop
   | become : p.fns[g]? = some g' → InvokeLoop p tgt g' gargs st r →
-      AfterBody p tgt f ρ (some (.become g gargs)) st r
+      AfterBody p tgt f ρ (some (.become g gargs)) st (passEnd (becomeCopies f tgt ρ g' st.next) r)
   | becomeUnknown : p.fns[g]? = none →
       AfterBody p tgt f ρ (some (.become g gargs)) st (.err (.unsupported s!"become to `{g}`") st)
   | ret : (sig = none ∨ ∃ v, sig = some (.ret v)) →
@@ -381,23 +734,26 @@ inductive CheckAll : Prog → St → List Rhs → Res Unit → Prop
 
 inductive CallFn : Prog → St → Call → Res Value → Prop
   | argsErr : evalArgs p c.args st = .err e s → CallFn p st c (.err e s)
-  | builtin : evalArgs p c.args st = .ok vs s → c.viaVar = false → builtin c (viewArgs s c vs) = some act →
-      CallFn p st c (act { s with rview := none })
+  | builtin : evalArgs p c.args st = .ok vs s → c.viaVar = false → (strName c.callee → LiveArgs s c.args) →
+      builtin c (viewArgs s c vs) = some act → CallFn p st c (act { s with rview := none })
   | unknown : evalArgs p c.args st = .ok vs s → c.viaVar = false → builtin c vs = none →
       p.fns[c.callee]? = none → CallFn p st c (.err (.unsupported s!"call to `{c.callee}`") s)
   | fn : evalArgs p c.args st = .ok vs s → c.viaVar = false → builtin c vs = none →
-      p.fns[c.callee]? = some f →
-      InvokeLoop p (targets c f) f vs (addViews (viewBinds s.next f c.args s) (addPtrs (ptrBinds s.next f c.args) s)) r →
-      CallFn p st c (r.setRview (retEntry f c.args s r.st.rview))
+      p.fns[c.callee]? = some f → LiveArgs s c.args →
+      InvokeLoop p (targets p c f) f vs (addViews (viewBinds p s.next f c.args s) (addPtrs (ptrBinds s.next f c.args) s)) r →
+      CallFn p st c (copyEnd ((viewBinds p s.next f c.args s).map (·.2.1)) (copies p s.next c f)
+        (r.setRview (retEntry p f c.args s r.st.rview)))
   | closNone : evalArgs p c.args st = .ok vs s → c.viaVar = true → closAt s c.callee = none →
       CallFn p st c (.err (.unsupported s!"`{c.callee}` is not a closure") s)
   | closUnknown : evalArgs p c.args st = .ok vs s → c.viaVar = true → closAt s c.callee = some (g, cv) →
       closFn p g cv.length c.args = none → CallFn p st c (.err (.unsupported s!"closure of `{g}`") s)
   | clos : evalArgs p c.args st = .ok vs s → c.viaVar = true → closAt s c.callee = some (g, cv) →
       closFn p g cv.length c.args = some f →
-      InvokeLoop p (capTargets s.next f cv.length (ptrsAt s c.callee) ++ viaTargets f cv.length c.args)
+      InvokeLoop p (viewMask p f.params (capTargets s.next f cv.length (ptrsAt s c.callee) ++ viaTargets f cv.length c.args))
         f (cv ++ vs) (capAlloc f cv (ptrsAt s c.callee) s) r →
-      CallFn p st c (closEnd c.callee g (capTargets s.next f cv.length (ptrsAt s c.callee)) r)
+      CallFn p st c (closEnd c.callee g (capTargets s.next f cv.length (ptrsAt s c.callee))
+        (copyBackEnd (viewCopies p (s.next + 1) f.params
+          (capTargets s.next f cv.length (ptrsAt s c.callee) ++ viaTargets f cv.length c.args)) r))
 
 inductive EvalRhs : Prog → St → Rhs → Res Value → Prop
   | call : CallFn p st c r → EvalRhs p st (.call c) r
@@ -422,37 +778,46 @@ inductive ExecSeq : Prog → List (String × (List String × Block)) → St → 
       RunJp p jps s1 k args (.err e s2) →
       ExecSeq p jps st (s :: ss) (.err e s2)
 
+/-- A join point body runs where a `jump` reaches it. When it ends normally or jumps, the view
+entries of the names it binds go (`loopDrops`), as their scope ends with the body; a read of such a
+name later reads the chars its location holds, as `YanCore.Sem` does (#3806 item 6). -/
 inductive RunJp : Prog → List (String × (List String × Block)) → St → String → List Value → Res Unit → Prop
   | unknown : jps.lookup k = none → RunJp p jps st k args (.err (.jump k args) st)
-  | done : jps.lookup k = some (ps, body) → ExecBlock p (bindSt (ps.zip args) st) body r →
-      r.jump? = none → RunJp p jps st k args r
+  | done : jps.lookup k = some (ps, body) → ExecBlock p (bindT (ps.zip args) st) body r →
+      r.jump? = none → RunJp p jps st k args (r.dropOk (loopDrops p body))
   | jump : jps.lookup k = some (ps, body) →
-      ExecBlock p (bindSt (ps.zip args) st) body (.err (.jump k' a') s) →
-      RunJp p jps s k' a' r → RunJp p jps st k args r
+      ExecBlock p (bindT (ps.zip args) st) body (.err (.jump k' a') s) →
+      RunJp p jps (dropViews (loopDrops p body) s) k' a' r → RunJp p jps st k args r
 
 inductive ExecStmt : Prog → St → Stmt → Res Unit → Prop
   | let_ : EvalRhs p st r r1 →
       ExecStmt p st (.let_ m pat t r)
-        ((r1.andThen (letTail p pat)).record ((letEntry p st pat r).or (callEntry pat r r1.st)))
-  | assign : EvalRhs p st r r1 → ExecStmt p st (.assign pl r) (r1.andThen (assignTail pl))
+        ((r1.andThen (letTailT p pat)).record ((letEntry p st t pat r).or (callEntry pat r r1.st)))
+  | assign : EvalRhs p st r r1 → ExecStmt p st (.assign pl r) (repoint p st pl r r1)
   | ifErr : (atomValue p c >>= asBool) st = .err e s → ExecStmt p st (.if_ c t el) (.err e s)
   | ifTrue : (atomValue p c >>= asBool) st = .ok true s → ExecBlock p s t r →
       ExecStmt p st (.if_ c t el) r
   | ifFalse : (atomValue p c >>= asBool) st = .ok false s → ExecBlock p s el r →
       ExecStmt p st (.if_ c t el) r
   | matchErr : atomValue p a st = .err e s → ExecStmt p st (.match_ a arms) (.err e s)
-  | matchArm : atomValue p a st = .ok v s → selectArm p arms v = some (bs, b) →
-      ExecBlock p (bindSt bs s) b r → ExecStmt p st (.match_ a arms) r
+  | matchArm : atomValue p a st = .ok v s → selectArmQ p arms v = some (q, bs, b) → p.armLet a q = none →
+      ExecBlock p (bindT bs s) b r → ExecStmt p st (.match_ a arms) r
+  | matchLet : atomValue p a st = .ok v s → selectArmQ p arms v = some (q, bs, b) → p.armLet a q = some xy →
+      ExecBlock p s (p.armB a q b) r → ExecStmt p st (.match_ a arms) r
   | matchNone : atomValue p a st = .ok v s → selectArm p arms v = none →
       ExecStmt p st (.match_ a arms) (.err (.panic "unreachable") s)
   | loop : LoopIter p st l body r → ExecStmt p st (.loop l body) r
   | par : ExecPar p st bs r → ExecStmt p st (.par bs) r
   | assert : EvalRhs p st r r1 → ExecStmt p st (.assert r) (r1.andThen assertTail)
   | rhs : EvalRhs p st r r1 → ExecStmt p st (.rhs r) (r1.andThen fun _ => pure ())
-  | simple : s.compound = false → ExecStmt p st s ((simpleStmt p s st).retMark s)
+  | simple : s.compound = false → RetLive st s → ExecStmt p st s ((simpleStmt p s st).retMark s)
 
+/-- A loop runs its body again from the store its back edge leaves: the view entries of the
+names the body binds go (`loopDrops`), as their scope ends with the body. A view a later run binds
+again gets a fresh entry; until then a read of that name reads the chars its location holds, as
+`YanCore.Sem` does (#3035). -/
 inductive LoopIter : Prog → St → String → Block → Res Unit → Prop
-  | again : ExecBlock p st body r1 → loopStep l r1 = .ok true s → LoopIter p s l body r →
+  | again : ExecBlock p st body r1 → loopStep l r1 = .ok true s → LoopIter p (dropViews (loopDrops p body) s) l body r →
       LoopIter p st l body r
   | exit : ExecBlock p st body r1 → loopStep l r1 = .ok false s → LoopIter p st l body (.ok () s)
   | err : ExecBlock p st body r1 → loopStep l r1 = .err e s → LoopIter p st l body (.err e s)

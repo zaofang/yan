@@ -1,0 +1,54 @@
+-- spec: 4.5, 6.4
+-- rows: R1066, R1554
+-- note: a view has the auto traits of the places it lends, so a `par` branch that borrows a view of a closure that is not Sync needs it Sync by its type, as for the list: two branches, and one branch alone, are E417 (#4376)
+-- expect: E417 at 25:43
+-- expect: E417 at 45:43
+
+module conf.e417_view_closure_not_sync_in_branch
+
+fn two(let c: Cell[i64]) -> i64 {
+    let h: Fn(let i64) -> i64 = fn [let c](let x: i64) -> i64 {
+        let _t1: i64 = std.sync.cell.get[i64](let c)
+        let _t2: i64 = add_checked_i64(let x, let _t1)
+        ret _t2
+    }
+    var _t3: List[Fn(let i64) -> i64] = std.list.new[Fn(let i64) -> i64]()
+    std.list.append[Fn(let i64) -> i64](inout _t3, sink h)
+    let xs: List[Fn(let i64) -> i64] = move _t3
+    let v: View[Fn(let i64) -> i64] = std.list.view[Fn(let i64) -> i64](let xs)
+    par {
+        {
+            let _t4: Fn(let i64) -> i64 = v[0]
+            let a: i64 = _t4(let 1)
+        }
+        {
+            let _t5: Fn(let i64) -> i64 = v[0]
+            let b: i64 = _t5(let 2)
+        }
+    }
+    let _t6: i64 = add_checked_i64(let a, let b)
+    ret _t6
+}
+
+fn one(let c: Cell[i64]) -> i64 {
+    let h: Fn(let i64) -> i64 = fn [let c](let x: i64) -> i64 {
+        let _t1: i64 = std.sync.cell.get[i64](let c)
+        let _t2: i64 = add_checked_i64(let x, let _t1)
+        ret _t2
+    }
+    var _t3: List[Fn(let i64) -> i64] = std.list.new[Fn(let i64) -> i64]()
+    std.list.append[Fn(let i64) -> i64](inout _t3, sink h)
+    let xs: List[Fn(let i64) -> i64] = move _t3
+    let v: View[Fn(let i64) -> i64] = std.list.view[Fn(let i64) -> i64](let xs)
+    par {
+        {
+            let _t4: Fn(let i64) -> i64 = v[0]
+            let a: i64 = _t4(let 1)
+        }
+        {
+            let b: i64 = 2
+        }
+    }
+    let _t5: i64 = add_checked_i64(let a, let b)
+    ret _t5
+}

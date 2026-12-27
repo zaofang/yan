@@ -1,0 +1,46 @@
+# spec: 4.6, 7.2
+# rows: R1550
+# note: a part whose type can hold a closure, a type parameter's or a match binder's included, carries a fail-transparent closure's failure, so returning it is E426; a match binder of type int carries none (#4325)
+# expect: E426 at 24:12
+# expect: E426 at 30:16
+# expect: E426 at 37:20
+
+class Bad:
+    code: int
+
+def check(x: int) -> int fail Bad:
+    if x < 0:
+        fail Bad(code=x)
+    return x
+
+def pair(f: Callable[[int], int]) -> tuple[Callable[[int], int], int]:
+    return (f, 1)
+
+def both[A, B](a: A, b: B) -> tuple[A, B]:
+    return (a, b)
+
+def callable_part() -> Callable[[int], int] fail Bad:
+    h, _ = pair(lambda v: check(v)?)
+    return h
+
+def type_parameter_part[T](x: T) -> T fail Bad:
+    g: Callable[[int], int] = lambda v: check(v)?
+    a, b = both(g, x)
+    if a(1) > 0:
+        return b
+    return x
+
+def match_binder() -> Callable[[int], int] fail Bad:
+    t = pair(lambda v: check(v)?)
+    match t:
+        case (g, _):
+            return g
+
+def match_int_binder() -> int fail Bad:
+    t = pair(lambda v: check(v)?)
+    match t:
+        case (g, n):
+            return g(n) + n
+
+pub def main() uses io:
+    io.print(str(match_int_binder() else e -> e.code))

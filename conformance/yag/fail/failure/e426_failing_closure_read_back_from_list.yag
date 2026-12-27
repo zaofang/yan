@@ -1,0 +1,33 @@
+# spec: 4.6
+# rows: R1339, R1536, R1542, R1551
+# note: a list holds the fail-transparent closure a callee stores into it through a `MutView`, and `get` and `pop` give it back with its failure, so returning what they return is E426; calling it where it is read is not an escape (#4363)
+# expect: W820 at 17:5
+# expect: E426 at 22:12
+# expect: E426 at 27:12
+
+class Bad:
+    code: int
+
+def check(v: int) -> int fail Bad:
+    if v < 0:
+        fail Bad(code=v)
+    return v
+
+def put(m: MutView[Callable[[int], int]], f: Callable[[int], int]) -> None:
+    m[0] = f
+
+def via_get() -> Callable[[int], int] | None fail Bad:
+    xs: list[Callable[[int], int]] = [lambda v: v]
+    put(&xs, lambda v: check(v)?)
+    return xs.get(0)
+
+def via_pop() -> Callable[[int], int] fail Bad:
+    xs: list[Callable[[int], int]] = [lambda v: v]
+    put(&xs, lambda v: check(v)?)
+    return xs.pop()
+
+def called() -> int fail Bad:
+    xs: list[Callable[[int], int]] = [lambda v: v]
+    put(&xs, lambda v: check(v)?)
+    g = xs.pop()
+    return g(1)

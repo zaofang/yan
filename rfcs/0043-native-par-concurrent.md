@@ -168,8 +168,11 @@ that were not moved. This is independent of `par` and lands first.
 
 ## Limits
 
-- An indirect call (a closure or function value) does not suspend: a function value carries the plain
-  variant only. Carrying the `$co` entry in function values changes their layout and is a follow-up.
+- A function value carries the plain variant only. An indirect call reaches a `$co` variant through
+  `yan-mir/src/devirt.rs` (#3790): where its signature fits an address-taken function that may suspend,
+  it compares the code address with each such function and calls the match directly, keeping the indirect
+  call for the rest. The program is whole, so the set is complete. Under the lazy JIT a function value is
+  its stub's address, which does not change when the function compiles, so the compare holds.
 - No deadlines on native, so no `Timeout` from a wait.
 - The interpreter keeps its nested-call limit until it gets the same model; a program the interpreter stops
   on can run natively, but where both run the output is the same.

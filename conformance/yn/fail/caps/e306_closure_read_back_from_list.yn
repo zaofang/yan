@@ -1,0 +1,26 @@
+-- spec: 7.2
+-- rows: R1525, R1541, R1551
+-- note: a list holds the closure a callee stores into it through a `MutView`, and `get` and `pop` give it back, so returning what they return is E306 at the capture; calling it where it is read is not an escape (#4363)
+-- expect: E306 at 14:17
+-- expect: E306 at 19:17
+
+type Say = (str) -> ()
+
+put(m: MutView[Say], f: Say) uses io =
+  m[0] = f
+
+via_get() -> Option[Say] uses io =
+  var xs: List[Say] = [s -> ()]
+  put(&xs, s -> io.print(s))
+  xs.get(0)
+
+via_pop() -> Say uses io =
+  var xs: List[Say] = [s -> ()]
+  put(&xs, s -> io.print(s))
+  xs.pop()
+
+called() uses io =
+  var xs: List[Say] = [s -> ()]
+  put(&xs, s -> io.print(s))
+  let g = xs.pop()
+  g("x")

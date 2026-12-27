@@ -77,7 +77,7 @@ fn layout(args: Option<&[AttrArg]>) -> bool {
 
 /// Each item attribute of Yan Core: its name, the items it applies to and the arguments it
 /// takes.
-const ATTRS: [(&str, &[On], Takes); 10] = [
+const ATTRS: [(&str, &[On], Takes); 11] = [
     // 5.4: values of the type are consumed exactly once (E412).
     ("linear", &[On::Record, On::Sum], none),
     // A record that stands for a newtype of the surfaces: one `value` field.
@@ -90,6 +90,8 @@ const ATTRS: [(&str, &[On], Takes); 10] = [
     ("cases", &[On::Fn, On::Test], count),
     // R304: the handler `yan test --explore` runs the test under.
     ("explore", &[On::Fn, On::Test], handler),
+    // 7.6: the stored trace a test replays.
+    ("replay", &[On::Fn, On::Test], text),
     // The schema of a function served as a tool.
     ("tool", &[On::Fn], text),
     // R1351: the declaration of a std trait.

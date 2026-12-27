@@ -23,6 +23,7 @@ pub mod cli;
 #[allow(unsafe_code)]
 pub mod cluster;
 pub mod collections;
+pub mod cov;
 pub mod cputime;
 #[allow(unsafe_code)]
 pub mod crypto_rand;
@@ -48,10 +49,15 @@ pub mod fshandler;
 pub mod futex;
 #[allow(unsafe_code)]
 pub mod heap;
+#[allow(unsafe_code)]
+pub mod held;
 pub mod json;
 #[allow(unsafe_code)]
 pub mod jsonslots;
 pub mod keyhash;
+#[allow(unsafe_code)]
+pub mod lazy;
+pub mod limits;
 pub mod list;
 #[allow(unsafe_code)]
 pub mod loghandler;
@@ -92,6 +98,8 @@ pub mod signal;
 #[allow(unsafe_code)]
 pub mod slice;
 pub mod sort;
+#[allow(unsafe_code)]
+pub mod stack_guard;
 #[allow(unsafe_code)]
 pub mod strindex;
 #[allow(unsafe_code)]

@@ -1,0 +1,3 @@
+--- A trait other modules implement.
+pkg trait Size
+  size(self) -> int

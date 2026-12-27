@@ -720,6 +720,59 @@ pub magnitude(x: i32) -> i32 uses libc =\n  unsafe\n    abs(x)\n",
         }
     }
 
+    /// A shared archive's own requirements resolve by the pins of the workspace that asks: two
+    /// workspaces pin one archive `x` and different compatible versions of its dependency `y`,
+    /// and each reaches its own `y` through `x` (#3591).
+    #[test]
+    fn a_shared_archive_resolves_its_dependencies_by_the_asking_workspace() {
+        install();
+        let d = tmp("shared-transitive");
+        let x = d.join("x");
+        std::fs::create_dir_all(x.join("src")).unwrap();
+        let needs = ", dependencies={\"y\": \"@t/y 0.1.0\"}";
+        std::fs::write(x.join("package.yag"), manifest("@t/x", needs)).unwrap();
+        for (dir, version) in [("y1", "0.1.0"), ("y2", "0.1.1")] {
+            let y = d.join(dir);
+            std::fs::create_dir_all(y.join("src")).unwrap();
+            std::fs::write(
+                y.join("package.yag"),
+                format!(
+                    "package: Package = Package(name=\"@t/y\", version=\"{version}\", yan=\"1.x\", platform=\"cli\")\n"
+                ),
+            )
+            .unwrap();
+        }
+        let mut db = yan_db::Database::new(false, false);
+        for (w, y) in [("one", "y1"), ("two", "y2")] {
+            let root = d.join(w);
+            std::fs::create_dir_all(root.join("src")).unwrap();
+            let needs = ", dependencies={\"x\": \"@t/x 0.1.0\"}";
+            std::fs::write(
+                root.join("package.yag"),
+                manifest(&format!("@t/{w}"), needs),
+            )
+            .unwrap();
+            let lock = format!(
+                "[[package]]\npath = '{}'\n\n[[package]]\npath = '{}'\n",
+                x.display(),
+                d.join(y).display()
+            );
+            std::fs::write(root.join("yan.lock"), lock).unwrap();
+            let entry = root.join("src/main.yag");
+            std::fs::write(&entry, "pub def f() -> int:\n    return 1\n").unwrap();
+            db.open(&entry).unwrap();
+        }
+        let packages = yan_db::PackageGraph::get(&db).packages(&db);
+        let shared = packages.iter().find(|p| p.root == x).unwrap();
+        for (w, y) in [("one", "y1"), ("two", "y2")] {
+            let found: Vec<_> = yan_db::dependency_roots_in(packages, &d.join(w), shared)
+                .into_iter()
+                .map(|(_, p)| p.map(|p| p.root.clone()))
+                .collect();
+            assert_eq!(found, [Some(d.join(y))], "{w}");
+        }
+    }
+
     /// Beneath a served root, a pin written with `..` resolves to the package another workspace
     /// of the session already holds (#3509).
     #[cfg(unix)]

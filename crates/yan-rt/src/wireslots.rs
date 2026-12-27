@@ -37,7 +37,7 @@ fn key_schema(sc: &Schemas, t: &Schema, out: &mut String) {
         Schema::Float => out.push('f'),
         Schema::Str => out.push('s'),
         // A `char` is its code point, as `yan-mir` keys it.
-        Schema::Char => out.push_str("u32"),
+        Schema::Char => out.push('c'),
         Schema::Tuple(ts) => {
             out.push('(');
             ts.iter().for_each(|t| key_schema(sc, t, out));

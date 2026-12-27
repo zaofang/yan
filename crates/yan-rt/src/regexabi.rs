@@ -114,7 +114,8 @@ fn match_slots(re: &Regex, offsets: &mut rx::CharOffsets<'_>, c: &Captures) -> V
 pub fn find_slots(pattern: &str, s: &str, anchor: i64) -> Option<Vec<Slot>> {
     let re = anchored_text(pattern, anchor);
     let mut offsets = rx::CharOffsets::new(s);
-    re.captures(s).map(|c| match_slots(&re, &mut offsets, &c))
+    re.captures(s)
+        .map(|c| match_slots(&re, &mut offsets, &rx::captures(s, &c)))
 }
 
 /// `find_all`: a list of five-slot `Match` elements.
@@ -123,8 +124,9 @@ pub fn find_all_slots(pattern: &str, s: &str) -> Slot {
     let mut offsets = rx::CharOffsets::new(s);
     Slot::List(
         5,
-        re.captures_iter(s)
-            .flat_map(|c| match_slots(&re, &mut offsets, &c))
+        rx::matches(&re, s)
+            .iter()
+            .flat_map(|c| match_slots(&re, &mut offsets, c))
             .collect(),
     )
 }
@@ -157,6 +159,15 @@ pub unsafe extern "C" fn yan_rt_regex_find(
         }
         None => 0,
     }
+}
+
+/// `group_count`: the capturing groups of pattern `p`.
+///
+/// # Safety
+/// `p` is a `Str` block.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_regex_group_count(p: *const String) -> i64 {
+    rx::groups(&anchored(p, 0)) as i64
 }
 
 /// `find_all`: a list of five-word `Match` elements.

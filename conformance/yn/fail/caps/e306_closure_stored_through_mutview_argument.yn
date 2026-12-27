@@ -1,0 +1,22 @@
+-- spec: 4.5, 7.2
+-- rows: R1541, R1525, R1433
+-- note: a callee that stores a closure through its MutView argument writes the list under it, so a closure given to it escapes with the capability it captures when that list is the caller's MutView or var parameter (#4316)
+-- expect: E306 at 12:45
+-- expect: E306 at 14:49
+
+type Say = (str) -> ()
+
+put(m: MutView[Say], f: Say) uses io =
+  m[0] = f
+
+fill(m: MutView[Say]) uses io = put(m, s -> io.print(s))
+
+lent(var xs: List[Say]) uses io = put(&xs, s -> io.print(s))
+
+pub main() uses io =
+  var xs: List[Say] = [s -> ()]
+  fill(&xs)
+  lent(&xs)
+  put(&xs, s -> io.print(s))
+  for f in xs
+    f("hi")

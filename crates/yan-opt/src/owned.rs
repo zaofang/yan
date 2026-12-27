@@ -52,6 +52,24 @@ pub(crate) fn owned_params(params: &[Param]) -> Vec<(Name, Type)> {
         .collect()
 }
 
+/// What a function or closure body owns on entry: its `sink` parameters, then its `inout` ones.
+/// The callee owns what an `inout` parameter was handed until it moves it, and a whole
+/// assignment gives it a value again (RFC 0216 D1); it hands that value back, so drop
+/// elaboration never drops one at an exit.
+pub(crate) fn entry_params(params: &[Param]) -> Vec<(Name, Type)> {
+    let mut out = owned_params(params);
+    out.extend(params.iter().filter_map(|p| match p {
+        Param::Value {
+            conv: Conv::Inout,
+            name,
+            ty,
+            ..
+        } => Some((name.clone(), ty.clone())),
+        _ => None,
+    }));
+    out
+}
+
 pub(crate) fn rhs_of(k: &StmtKind) -> Option<&Rhs> {
     match k {
         StmtKind::Let { rhs, .. } | StmtKind::Assign { rhs, .. } | StmtKind::Rhs(rhs) => Some(rhs),
@@ -68,9 +86,16 @@ pub(crate) struct Facts {
 }
 
 impl Facts {
-    pub(crate) fn new(params: &[Param], body: &Block, copy: &own::Ctors) -> Self {
+    /// `captures` types the captures a `once` closure body owns on entry (`own::entry_captures`);
+    /// drop elaboration refuses one whose type is not known, so none is assumed here.
+    pub(crate) fn new(
+        params: &[Param],
+        body: &Block,
+        copy: &own::Ctors,
+        captures: &yan_core::bindings::CaptureTypes,
+    ) -> Self {
         let mut facts = Facts::default();
-        let mut bodies = vec![(owned_params(params), body)];
+        let mut bodies = vec![(entry_params(params), body)];
         while let Some((owned, b)) = bodies.pop() {
             let mut l = Lower::new(facts.decls.len() as u32, copy);
             l.block(b, &owned);
@@ -84,11 +109,11 @@ impl Facts {
             }
             facts.decls.extend(l.decls);
             facts.rests.extend(l.rests);
-            bodies.extend(
-                l.closures
-                    .into_iter()
-                    .map(|c| (owned_params(&c.params), &c.body)),
-            );
+            bodies.extend(l.closures.into_iter().map(|c| {
+                let mut owned = entry_params(&c.params);
+                owned.extend(own::entry_captures(c, captures).unwrap_or_default());
+                (owned, &c.body)
+            }));
         }
         facts
     }
@@ -131,6 +156,9 @@ struct Lower<'a> {
     jps: HashMap<Name, Node>,
     /// Scope index and local count where each join point of an enclosing block was declared.
     jp_pos: HashMap<Name, (usize, usize)>,
+    /// The join points of the `par` branches seen so far whose bodies declare into the branch's
+    /// scope (`bindings::branch_jps`).
+    branch_jps: HashSet<*const Stmt>,
     /// Every jump's target, in lowering order.
     hits: Vec<Node>,
     sites: u32,
@@ -160,6 +188,7 @@ impl<'a> Lower<'a> {
             loops: Vec::new(),
             jps: HashMap::new(),
             jp_pos: HashMap::new(),
+            branch_jps: HashSet::new(),
             hits: Vec::new(),
             sites: 0,
             points: Vec::new(),
@@ -267,22 +296,28 @@ impl<'a> Lower<'a> {
 
     fn block(&mut self, b: &'a Block, owned: &[(Name, Type)]) {
         self.scopes.push(Vec::new());
+        self.declare_owned(addr(b), owned);
+        self.seq(b);
+        self.scopes.pop();
+    }
+
+    /// Declare the owned locals a block binds on entry (its `sink` parameters) at `site`, with
+    /// their types: a `match` on one reads its payload types from them (#4276).
+    fn declare_owned(&mut self, site: usize, owned: &[(Name, Type)]) {
         for (n, ty) in owned {
             if !self.copy.is_copy(ty) {
                 self.tys.insert(n.clone(), ty.clone());
-                self.declare(addr(b), n);
+                self.declare(site, n);
             }
         }
-        self.seq(b, false);
-        self.scopes.pop();
     }
 
     /// A join point's body is entered only by its jumps; when it falls through it continues
     /// after the statement of the declaring block that jumped (R764), so what its body owns is
     /// the meet of its jumps and what follows that statement meets the body's end. A jump
-    /// leaves the locals the block declared after the join point. In a `par` branch (`hoisted`)
-    /// the body declares into the enclosing scope.
-    fn seq(&mut self, b: &'a Block, hoisted: bool) {
+    /// leaves the locals the block declared after the join point. The body of a join point that
+    /// is part of a `par` branch (`bindings::branch_jps`) declares into the enclosing scope.
+    fn seq(&mut self, b: &'a Block) {
         let declared: Vec<Shadowed> = b
             .stmts
             .iter()
@@ -312,6 +347,7 @@ impl<'a> Lower<'a> {
                 }
                 continue;
             };
+            let hoisted = self.branch_jps.contains(&std::ptr::from_ref(s));
             let from = self.cur;
             let resume = self.branch(from);
             let entry = self.jps[name];
@@ -323,12 +359,8 @@ impl<'a> Lower<'a> {
             self.cur = entry;
             self.mark(Key::Join(addr(s)));
             if hoisted {
-                for (n, ty) in owned_params(params) {
-                    if !self.copy.is_copy(&ty) {
-                        self.declare(addr(body), &n);
-                    }
-                }
-                self.seq(body, false);
+                self.declare_owned(addr(body), &owned_params(params));
+                self.seq(body);
             } else {
                 self.block(body, &owned_params(params));
             }
@@ -523,7 +555,8 @@ impl<'a> Lower<'a> {
             | StmtKind::Unsafe(body) => self.block(body, &[]),
             StmtKind::Par { blocks, .. } => {
                 for b in blocks {
-                    self.seq(b, true);
+                    self.branch_jps.extend(yan_core::bindings::branch_jps(b));
+                    self.seq(b);
                 }
             }
             StmtKind::Rhs(_)

@@ -1,0 +1,21 @@
+-- spec: 4.2, 5.4
+-- rows: R1483, R443
+-- note: a copy of a `@linear` value would be consumed twice
+-- expect: E428 at 17:21
+
+module conf.e428_copy
+
+@linear
+record Handle { fd: i64 }
+
+fn close(sink h: Handle) -> i64 {
+    ret 0
+}
+
+fn f() -> i64 {
+    let h: Handle = Handle { fd: 3 }
+    let k: Handle = copy h
+    let a: i64 = close(sink h)
+    let b: i64 = close(sink k)
+    ret 0
+}

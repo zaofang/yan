@@ -1,5 +1,6 @@
-//! `yan test --fuzz NAME [--for D]` (18.4, R303): coverage-guided fuzzing of property tests on the
-//! interpreter. The loop is `yan_interp::fuzz_prop`; this module seeds it from the saved inputs,
+//! `yan test --fuzz NAME [--for D] [--ub]` (18.4, R303): coverage-guided fuzzing of property
+//! tests on the interpreter, or with `--ub` on the checked interpreter (#4093). The loop is
+//! `yan_interp::fuzz_prop`, or `crate::ubtest::fuzz` over the machine; this module seeds it from the saved inputs,
 //! round-robins the selected tests, keeps the corpus in `.yan/corpus/<test hash>/`, and writes a
 //! shrunk failure to `.yan/found/` as a proposed regression test (R300) and to
 //! `.yan/examples/<test hash>`, so plain `yan test` replays it first (R301).
@@ -34,10 +35,34 @@ pub(crate) struct Target {
     pub build: yan_rt::tracewire::Build,
     pub fname: String,
     pub m: Rc<y::Module>,
+    /// The checked module `m` was rewritten from, whose item hashes a failing check names (R796).
+    pub written: Rc<y::Module>,
     /// The file the test is in, as shown, and the source it was loaded from.
     pub shown: String,
     pub text: Rc<str>,
     pub reach: Vec<String>,
+    /// Under `--ub`, how the test runs on the checked interpreter instead.
+    pub ub: Option<Ub>,
+}
+
+/// A target of `--fuzz NAME --ub` (R303, #4093): the test lowered once for the machine, the
+/// machine's seed of every case (R1486), `--seed N` when one pinned it, and where the test is,
+/// for an E017.
+pub(crate) struct Ub {
+    pub prepared: crate::ubtest::Prepared,
+    pub seed: u64,
+    pub pinned: Option<u64>,
+    pub at: yan_diag::Span,
+}
+
+impl Ub {
+    /// The command that repeats a failure the fuzzer saved: `--ub` replays the saved input first.
+    fn repro(&self, id: &str) -> String {
+        match self.pinned {
+            Some(n) => format!("yan test --ub --only {id} --seed {n}"),
+            None => format!("yan test --ub --only {id}"),
+        }
+    }
 }
 
 /// One test's fuzzing, for the report.
@@ -159,7 +184,11 @@ fn write_found(
     if !output.is_empty() {
         fields.push(("output", output.into()));
     }
-    fields.push(("repro", format!("yan test --only {}", t.id).into()));
+    let repro = match &t.ub {
+        Some(u) => u.repro(&t.id),
+        None => format!("yan test --only {}", t.id),
+    };
+    fields.push(("repro", repro.into()));
     let mut text = "# A proposed regression test (R300): a failing input `yan test --fuzz` found \
                     and shrunk (R303).\n"
         .to_owned();
@@ -170,15 +199,25 @@ fn write_found(
     Ok(file)
 }
 
+/// The allocations a test's reported case left live under `--ub` (6.9), as
+/// [`crate::ubtest::Ran::leaks`] has them.
+type Leaks = Vec<(usize, String)>;
+
+/// What fuzzing came to: a record per test that ran, each test's statistics, and under `--ub` an
+/// E017 for each test the checked interpreter could not run and a W862 for each allocation the
+/// reported case of a test left live (R1380).
+pub(crate) type Outcome = (Vec<Record>, Vec<Fuzzed>, Vec<yan_diag::Diagnostic>);
+
 /// Fuzz `targets` in turns of `SLICE` cases until each has failed or run its budget, or `--for`
-/// has passed. Each test's seed is a function of its hash and the toolchain's (R301).
+/// has passed. Each test's seed is a function of its hash and the toolchain's (R301). A target
+/// with `ub` runs on the checked interpreter, from the same seed, saved inputs and corpus.
 pub(crate) fn run(
     root: &Path,
     targets: Vec<Target>,
     opts: &Opts,
     limits: Limits,
     seed_of: impl Fn(&str) -> u64,
-) -> Result<(Vec<Record>, Vec<Fuzzed>), String> {
+) -> Result<Outcome, String> {
     let until = opts.time.map(|d| Instant::now() + d);
     let budget = if until.is_some() {
         u64::MAX
@@ -186,12 +225,13 @@ pub(crate) fn run(
         DEFAULT_CASES
     };
     let mut seed_bytes = crate::test::SEED_BYTES;
-    let mut states: Vec<(Fuzz, Option<Prop>, Vec<u8>)> = targets
+    let mut states: Vec<(Fuzz, Option<Prop>, Vec<u8>, Leaks)> = targets
         .iter()
         .map(|t| {
             Ok((
                 Fuzz::new(seed_of(&t.hash), seeds(root, &t.hash, &mut seed_bytes)?),
                 None,
+                Vec::new(),
                 Vec::new(),
             ))
         })
@@ -199,17 +239,34 @@ pub(crate) fn run(
     let over = || until.is_some_and(|t| Instant::now() >= t);
     loop {
         let mut turned = false;
-        for (t, (fuzz, found, out)) in targets.iter().zip(&mut states) {
+        for (t, (fuzz, found, out, leaks)) in targets.iter().zip(&mut states) {
             if found.is_some() || fuzz.execs() >= budget || (fuzz.execs() > 0 && over()) {
                 continue;
             }
             turned = true;
             let n = SLICE.min(budget - fuzz.execs());
             yan_rt::tracewire::set_build(t.build.clone());
-            let mut steps = 0;
-            *found = yan_interp::fuzz_prop(
-                &t.m, &t.fname, limits, out, &mut steps, None, fuzz, n, until,
-            );
+            *found = match &t.ub {
+                None => yan_interp::fuzz_prop(
+                    &t.m, &t.written, &t.fname, limits, out, &mut 0, None, fuzz, n, until,
+                ),
+                Some(u) => crate::ubtest::fuzz(
+                    &u.prepared,
+                    &t.written,
+                    &t.fname,
+                    u.seed,
+                    fuzz,
+                    n,
+                    until,
+                    out,
+                    limits,
+                )
+                .map_err(|e| format!("{}: {e}", t.id))?
+                .map(|(p, l)| {
+                    *leaks = l;
+                    p
+                }),
+            };
             save_corpus(root, &t.hash, fuzz.take_added())?;
         }
         if !turned {
@@ -218,17 +275,41 @@ pub(crate) fn run(
     }
     let mut records = Vec::new();
     let mut fuzzed = Vec::new();
-    for (t, (fuzz, found, out)) in targets.into_iter().zip(states) {
+    let mut diags = Vec::new();
+    for (t, (fuzz, found, out, mut leaks)) in targets.into_iter().zip(states) {
         let output = String::from_utf8_lossy(&out).into_owned();
+        // Under `--ub` a test that found no failure reports its simplest case, as a plain
+        // `--ub` run of it does, and the leaks of that case are its W862s (R1380).
+        if let (None, Some(u)) = (&found, &t.ub) {
+            leaks = crate::ubtest::passing_leaks(&u.prepared, &t.written, &t.fname, u.seed, limits)
+                .map_err(|e| format!("{}: {e}", t.id))?;
+        }
         let (verdict, counterexample, file) = match found {
             None => (Verdict::Pass, None, None),
             Some(Prop {
                 result,
                 args,
                 choices,
+                ub,
                 ..
             }) => {
-                let v = verdict_of(result, None, None, &t.shown, &t.text, &t.id)?;
+                let v = match (ub, &t.ub, result) {
+                    // A UB fails the case whatever the test returned (6.7, R1496).
+                    (Some((item, what)), _, _) => Verdict::Fail(format!("ub({item}): {what}")),
+                    // A construct the checked interpreter cannot run: the test's E017 (R1381).
+                    (None, Some(u), Err(yan_interp::Stop::Unsupported(what))) => {
+                        let what = match what.ends_with("under `--ub`") {
+                            true => what,
+                            false => format!("{what} under `--ub`"),
+                        };
+                        diags.push(
+                            yan_db::unsupported_record(&t.shown, &t.text, &what, Some(u.at))
+                                .with_item(&t.id),
+                        );
+                        continue;
+                    }
+                    (None, _, result) => verdict_of(result, None, None, &t.shown, &t.text, &t.id)?,
+                };
                 let why = match &v {
                     Verdict::Pass | Verdict::Budget => None,
                     Verdict::Fail(why) | Verdict::Incomplete(why) => Some(why.as_str()),
@@ -250,6 +331,14 @@ pub(crate) fn run(
             edges: fuzz.edges(),
             found: file.map(|f| f.strip_prefix(root).map(Path::to_path_buf).unwrap_or(f)),
         });
+        if let Some(u) = &t.ub {
+            diags.extend(crate::ubtest::leak_warnings(
+                &leaks,
+                (&t.shown, u.at),
+                (&t.fname, &t.id),
+            ));
+        }
+        let repro = t.ub.as_ref().map(|u| u.repro(&t.id));
         records.push(Record {
             id: t.id,
             hash: t.hash,
@@ -262,10 +351,11 @@ pub(crate) fn run(
             counterexample,
             instructions: None,
             snapshots: Vec::new(),
-            repro: None,
+            trace: None,
+            repro,
         });
     }
-    Ok((records, fuzzed))
+    Ok((records, fuzzed, diags))
 }
 
 #[cfg(test)]
@@ -360,15 +450,18 @@ mod tests {
         let (m, notes) =
             yan_core::parse("test.yir", "module t\nfn check() -> Unit {\n ret ()\n}\n");
         assert!(notes.is_empty(), "{notes:?}");
+        let m = std::rc::Rc::new(m.unwrap());
         let target = super::Target {
             id: "t.check".into(),
             hash: "test".into(),
             build: yan_rt::tracewire::build(),
             fname: "check".into(),
-            m: std::rc::Rc::new(m.unwrap()),
+            m: m.clone(),
+            written: m,
             shown: "test.yir".into(),
             text: "".into(),
             reach: vec![],
+            ub: None,
         };
         let example = super::examples_file(&dir, "test");
         super::write_examples(&dir, &example, Some(&[1])).unwrap();
@@ -376,7 +469,8 @@ mod tests {
             steps: 0,
             ..yan_interp::Limits::default()
         };
-        let (records, stats) = super::run(&dir, vec![target], &opts("all"), limits, |_| 0).unwrap();
+        let (records, stats, _) =
+            super::run(&dir, vec![target], &opts("all"), limits, |_| 0).unwrap();
         assert_eq!(records[0].verdict, Verdict::Budget);
         assert!(stats[0].found.is_none());
         assert!(!dir.join(".yan/found").exists());

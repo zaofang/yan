@@ -6,12 +6,14 @@ use std::rc::Rc;
 
 mod actor;
 mod arena;
+mod assert;
 mod authority;
 mod bigint;
 mod call;
 mod chars;
 mod civil;
 mod closure_copy;
+mod closure_entry;
 mod cluster;
 mod codec_layout;
 mod collections;
@@ -24,14 +26,17 @@ mod encoding;
 mod entry;
 mod env;
 mod error;
+mod exits;
 mod extern_call;
 mod fault;
+mod fields;
 mod handler_id;
 mod hook;
 mod int_sum;
 mod iter;
 mod jsonvalue;
 mod knot;
+mod lazy_item;
 mod log;
 mod math;
 mod measure;
@@ -66,7 +71,9 @@ mod unwind;
 mod values;
 mod view;
 mod wide;
+mod yan_handler;
 
+use exits::Scope;
 pub use shape::Shape;
 use shape::*;
 
@@ -157,30 +164,31 @@ pub fn lower(m: &y::Module) -> R<Program> {
 
 /// [`lower`], with the plain `par` blocks whose arms stay off the worker pool.
 pub fn lower_reporting(m: &y::Module) -> R<(Program, Vec<crate::pool::Inline>)> {
-    lower_in(m, BuildMode::CheckedAll)
+    lower_in(m, m, BuildMode::CheckedAll)
 }
 
-/// [`lower_reporting`] for build mode `mode`, which decides which contracts run (8.5).
-pub fn lower_in(m: &y::Module, mode: BuildMode) -> R<(Program, Vec<crate::pool::Inline>)> {
+/// [`lower_reporting`] for build mode `mode`, which decides which contracts run (8.5), of `m`
+/// optimized from `written`, the checked module, whose item hashes a failing check names (R796).
+pub fn lower_in(
+    m: &y::Module,
+    written: &y::Module,
+    mode: BuildMode,
+) -> R<(Program, Vec<crate::pool::Inline>)> {
     let mut types = Types {
         recs: HashMap::new(),
         sums: HashMap::new(),
         externs: crate::ffi::collect(m),
         ctors: yan_check::own::ctors(&m.items),
+        captures: yan_core::bindings::module_capture_types(m),
     };
     let mut defs = Vec::new();
     let mut by_name = HashMap::new();
-    let hashes = m
-        .items
-        .iter()
-        .any(yan_core::hash::checked_at_run_time)
-        .then(|| yan_core::hash::hash_module(m))
-        .transpose()
-        .map_err(|e| e.to_string())?;
+    let ids = yan_core::hash::Identities::of(written).map_err(|e| e.to_string())?;
     let mut item_hashes = Vec::new();
     let mut sources = Vec::new();
     let mut consts = Vec::new();
-    for (ix, i) in m.items.iter().enumerate() {
+    for i in &m.items {
+        let ih = ids.get(i).map(|h| h.group.to_hex().to_string());
         let (f, args) = match &i.kind {
             y::ItemKind::Fn(f) => (f, &[][..]),
             y::ItemKind::Inst(i) => (&i.def, &i.args[..]),
@@ -196,17 +204,13 @@ pub fn lower_in(m: &y::Module, mode: BuildMode) -> R<(Program, Vec<crate::pool::
                 consts.push(c);
                 continue;
             }
-            y::ItemKind::Trait(_) | y::ItemKind::Extern(_) => continue,
+            y::ItemKind::Trait(_) | y::ItemKind::Extern(_) | y::ItemKind::Lazy(_) => continue,
             y::ItemKind::Impl(im) => {
                 let ty = yan_core::type_text(&im.for_ty);
                 for f in &im.fns {
                     authority::register_method(&mut by_name, &ty, im, f, defs.len());
                     // A method's checks name its impl, as on the interpreter.
-                    item_hashes.push(
-                        hashes
-                            .as_ref()
-                            .map(|h| h[ix].identity.group.to_hex().to_string()),
-                    );
+                    item_hashes.push(ih.clone());
                     sources.push(None);
                     defs.push(f);
                 }
@@ -225,11 +229,7 @@ pub fn lower_in(m: &y::Module, mode: BuildMode) -> R<(Program, Vec<crate::pool::
             ));
         }
         by_name.insert(key(&f.path, args), defs.len());
-        item_hashes.push(
-            hashes
-                .as_ref()
-                .map(|h| h[ix].identity.group.to_hex().to_string()),
-        );
+        item_hashes.push(ih);
         sources.push(Some(f.path.join(".")));
         defs.push(f);
     }
@@ -253,6 +253,7 @@ pub fn lower_in(m: &y::Module, mode: BuildMode) -> R<(Program, Vec<crate::pool::
         costing,
         checks_ensures: mode.checks_ensures(),
         consts,
+        lazies: lazy_item::Items::of(m),
         traits: yan_core::trait_call::Traits::of(m),
     });
     let main = mono.borrow_mut().instance(&types, main)?;
@@ -330,6 +331,7 @@ struct Mono<'m> {
     /// Whether `ensures`, `invariant` and `decreases` run in this build mode (8.5).
     checks_ensures: bool,
     consts: Vec<&'m y::Const>,
+    lazies: lazy_item::Items<'m>,
     /// The traits a call through a bound names (`Same.same`, #2679).
     traits: yan_core::trait_call::Traits,
 }
@@ -628,23 +630,6 @@ enum At {
     Mem(Operand, u32),
 }
 
-enum Scope {
-    Loop {
-        label: String,
-        head: BlockId,
-        exit: BlockId,
-    },
-    /// A `with deadline` body, left by `break` or `continue` through it.
-    Deadline,
-    /// A block that declares join points. A jump from its statement `at` sets `cont` to `at`,
-    /// and the end of a join point's body resumes after that statement.
-    Jps {
-        jps: Vec<(String, BlockId, Vec<Local>, Vec<Shape>)>,
-        cont: Local,
-        at: Option<i128>,
-    },
-}
-
 type Tys<'m> = HashMap<String, &'m y::Type>;
 
 struct Fn<'a, 'm> {
@@ -654,8 +639,9 @@ struct Fn<'a, 'm> {
     me: usize,
     locals: Vec<Ty>,
     names: HashMap<String, Var>,
-    /// The sides of each comparison result bound by `let`, for `assert` panics (R796).
-    cmps: HashMap<String, [y::Atom; 2]>,
+    /// The sides of each comparison result bound by `let`, for `assert` panics (R796), and the
+    /// type the call names (`std.cmp.ne[T]`), the type of both sides (`lower::assert`).
+    cmps: HashMap<String, ([y::Atom; 2], Option<&'m y::Type>)>,
     /// Temps bound by a projection (`&place` arguments): they alias the place, so storing one
     /// back must not drop the place's old value.
     projected: HashMap<String, y::Place>,
@@ -818,34 +804,13 @@ impl<'a, 'm> Fn<'a, 'm> {
             &f.params,
             &f.contracts,
             body,
-            Vec::new(),
+            closure_entry::Env::default(),
         )?;
         out.unsafe_fn = f.is_unsafe;
         Ok(out)
     }
 
-    fn closure(
-        mut self,
-        c: &'m y::Closure,
-        caps: Vec<Capture>,
-        tys: Tys<'m>,
-        grants: authority::Bindings,
-    ) -> R<Func> {
-        self.caps = grants;
-        self.tys = tys;
-        self.tys.extend(value_tys(&c.params));
-        let mut names = vec![""];
-        for p in &c.params {
-            let y::Param::Value { name, .. } = p else {
-                return unsupported("a closure with a capability parameter");
-            };
-            names.push(name);
-        }
-        self.flags = yan_check::drop_flags(&self.types.ctors, &c.params, &c.body);
-        self.body("closure", &names, &c.params, &[], &c.body, caps)
-    }
-
-    /// With `caps`, the first parameter is the captures' block.
+    /// With `captures`, the first parameter is their block (`closure_entry`).
     fn body(
         mut self,
         name: &str,
@@ -853,7 +818,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         params: &[y::Param],
         contracts: &[y::Contract],
         body: &'m y::Block,
-        caps: Vec<Capture>,
+        captures: closure_entry::Env,
     ) -> R<Func> {
         let sig = self.sig(self.me as FuncId);
         let mut env = None;
@@ -881,15 +846,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             self.names.insert(n, var);
         }
         if let Some(env) = env {
-            let mut word = 0;
-            for (n, shape, handler) in caps {
-                let v = self.read(&At::Mem(env.clone(), word), &shape);
-                word += v.len() as u32;
-                let mut var = self.var(shape);
-                var.handler = handler;
-                self.copy_to(&var.locals.clone(), v);
-                self.names.insert(n, var);
-            }
+            self.bind_captures(env, captures);
         }
         let mut clause = 0;
         for c in contracts {
@@ -1041,24 +998,6 @@ impl<'a, 'm> Fn<'a, 'm> {
         (t, e)
     }
 
-    /// `cond` or a panic of `kind` carrying `fields`.
-    fn check_fields(&mut self, cond: Operand, kind: &'static str, fields: Vec<(Operand, Operand)>) {
-        let (ok, bad) = self.branch(cond);
-        self.cur = bad;
-        self.finish(Term::PanicFields { kind, fields });
-        self.cur = ok;
-    }
-
-    /// An integer, float or bool atom's value; other types are left out of a panic (R796).
-    fn scalar_field(&mut self, a: &y::Atom) -> Option<Operand> {
-        match self.atom_any(a).ok()? {
-            (v, Shape::Scalar(Ty::Int(_) | Ty::F64 | Ty::Bool)) if v.len() == 1 => {
-                v.into_iter().next()
-            }
-            _ => None,
-        }
-    }
-
     fn copy_to(&mut self, dst: &[Local], src: Vec<Operand>) {
         for (d, s) in dst.iter().zip(src) {
             self.emit(Inst::Copy { dst: *d, src: s });
@@ -1073,60 +1012,6 @@ impl<'a, 'm> Fn<'a, 'm> {
             args,
         });
         Operand::Local(d)
-    }
-
-    /// In a task, tell the scheduler that the exit that follows fails with `ev` of shape `e`,
-    /// and whether that is `Cancelled` (R394).
-    fn exit_kind(&mut self, e: &Shape, ev: &[Operand]) {
-        if !self.in_task() {
-            return;
-        }
-        let kind = match e {
-            Shape::Rec(n, fs) if CANCEL_LIKE.contains(&n.as_str()) && fs.is_empty() => {
-                Operand::Int(2)
-            }
-            Shape::Sum(_, _) if CANCEL_LIKE.iter().any(|n| e.variant(n).is_some()) => {
-                let k = self.local(I64);
-                self.emit(Inst::Copy {
-                    dst: k,
-                    src: Operand::Int(1),
-                });
-                for n in CANCEL_LIKE {
-                    let Some((tag, _, _)) = e.variant(n) else {
-                        continue;
-                    };
-                    let is =
-                        self.scalar_op(ScalarOp::Eq, I64, vec![ev[0].clone(), Operand::Int(tag)]);
-                    let (c, o) = self.branch(is);
-                    let join = self.block_new();
-                    self.cur = c;
-                    self.emit(Inst::Copy {
-                        dst: k,
-                        src: Operand::Int(2),
-                    });
-                    self.goto(join);
-                    self.cur = o;
-                    self.goto(join);
-                    self.cur = join;
-                }
-                Operand::Local(k)
-            }
-            _ => Operand::Int(1),
-        };
-        self.emit(Inst::Rt {
-            dst: None,
-            f: RtFn::ParExitKind,
-            args: vec![kind],
-        });
-    }
-
-    /// Return `v` with the final `inout` slots.
-    fn ret(&mut self, mut v: Vec<Operand>) {
-        v.extend(self.inout.iter().map(|l| Operand::Local(*l)));
-        self.end_costs();
-        self.end_sups();
-        self.end_deadlines();
-        self.end(Term::Return(v));
     }
 
     /// The slots of sum `s` holding variant `name` with fields `v`.
@@ -1291,6 +1176,8 @@ impl<'a, 'm> Fn<'a, 'm> {
             .iter()
             .filter_map(|a| match a {
                 y::Arg::Value(conv, a, _) => Some(Ok((*conv, a))),
+                // `yan_opt::optimize` passes each place through a variable first (RFC 0191).
+                y::Arg::Place(..) => Some(unsupported("an `inout` place argument")),
                 y::Arg::Cap(..) => None,
             })
             .collect()
@@ -1338,7 +1225,8 @@ fn free_names(e: &y::Expr) -> Vec<String> {
             .iter()
             .filter_map(|a| match a {
                 y::Arg::Value(_, a, _) => Some(a),
-                y::Arg::Cap(..) => None,
+                // A contract takes no place argument (E017).
+                y::Arg::Place(..) | y::Arg::Cap(..) => None,
             })
             .collect(),
     };
@@ -1353,15 +1241,17 @@ fn free_names(e: &y::Expr) -> Vec<String> {
     out
 }
 
-/// The two sides of a comparison call like `gt_i64(let n, let m)`.
-fn comparison(rhs: &y::Rhs) -> Option<[y::Atom; 2]> {
+/// The two sides of a comparison call like `gt_i64(let n, let m)`, and the call.
+fn comparison(rhs: &y::Rhs) -> Option<([y::Atom; 2], &y::Call)> {
     let y::Rhs::Call(c) = rhs else { return None };
     let f = c.path.last()?;
     let cmp = ["eq", "ne", "lt", "le", "gt", "ge"]
         .iter()
         .any(|p| f == p || f.strip_prefix(p).is_some_and(|r| r.starts_with('_')));
     match c.args.as_slice() {
-        [y::Arg::Value(_, a, _), y::Arg::Value(_, b, _)] if cmp => Some([a.clone(), b.clone()]),
+        [y::Arg::Value(_, a, _), y::Arg::Value(_, b, _)] if cmp => {
+            Some(([a.clone(), b.clone()], c))
+        }
         _ => None,
     }
 }
@@ -1464,6 +1354,7 @@ mod selftest {
                 Term::PanicFields {
                     kind: "assert",
                     fields,
+                    ..
                 } => Some(fields.clone()),
                 _ => None,
             })
@@ -1493,6 +1384,7 @@ mod selftest {
                 Term::PanicFields {
                     kind: "contract",
                     fields,
+                    ..
                 } => Some(fields.clone()),
                 _ => None,
             })

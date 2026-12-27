@@ -25,11 +25,16 @@ pub type Settle<'a> = &'a dyn Fn(&Path, &str, Guard) -> Result<(String, usize), 
 /// Whether an `auto` fix may edit bytes `from..to` of `src`.
 pub type Guard<'a> = &'a dyn Fn(&str, usize, usize) -> bool;
 
-/// The errors of `now` whose code and item no diagnostic of `was` has.
+/// The errors of `now` whose code, file and item no diagnostic of `was` has: an error of a module
+/// the patched one links (R1477) is new though the patched module had one of that code and item
+/// name (#3818).
 pub fn introduced(was: &[Diagnostic], now: Vec<Diagnostic>) -> Vec<Diagnostic> {
     now.into_iter()
         .filter(|d| d.severity == Severity::Error)
-        .filter(|d| !was.iter().any(|w| w.code == d.code && w.item == d.item))
+        .filter(|d| {
+            !was.iter()
+                .any(|w| w.code == d.code && w.file == d.file && w.item == d.item)
+        })
         .collect()
 }
 
@@ -313,7 +318,7 @@ pub fn plan(
     }
     let planned = Module { items, ..m.clone() };
     let items = &planned.items;
-    let mut after = yan_yag::print(&planned);
+    let mut after = splice(&before, &m.items, &planned, &touched);
     if after != before {
         let real = target.canonicalize().map_err(|e| format!("{file}: {e}"))?;
         let real_dir = dir
@@ -645,6 +650,87 @@ fn unguarded(file: &str, old: &[Item], src: &str, from: usize, to: usize) -> boo
     })
 }
 
+/// `before` with each item the patch touched rewritten in place in canonical form, each deleted
+/// item removed with the `#:` doc right above it and the comment lines it ends with, and each
+/// added item appended, so every item the patch did not touch keeps its bytes, comments and docs
+/// (18.5, #3994). When an item cannot be told apart by its name, or a top-level construct of
+/// `before` is not exactly one item (a class whose methods the lenient reader lifts, a loose
+/// `ex` line, an import), the whole planned module is printed as before.
+fn splice(before: &str, old: &[Item], module: &Module, touched: &[String]) -> String {
+    let whole = || yan_yag::print(module);
+    let planned = &module.items[..];
+    let tops = yan_yag::tops(before);
+    let names = |items: &[Item]| {
+        let mut ns: Vec<&str> = items.iter().map(|it| it.kind.name()).collect();
+        ns.sort_unstable();
+        ns.windows(2).all(|w| w[0] != w[1])
+    };
+    let one_each = tops.iter().all(|&(s, e)| {
+        old.iter()
+            .filter(|it| s <= it.span.line && it.span.line <= e)
+            .count()
+            == 1
+    });
+    if before.contains('\r') || !names(old) || !names(planned) || !one_each {
+        return whole();
+    }
+    let lines: Vec<&str> = before.split_inclusive('\n').collect();
+    let blank = |l: &str| l.trim().is_empty();
+    let mut out: Vec<String> = Vec::new();
+    let mut next = 0;
+    for it in old {
+        let name = it.kind.name();
+        if !touched.iter().any(|t| t == name) {
+            continue;
+        }
+        let line = it.span.line;
+        let Some(&(s, e)) = tops.iter().find(|&&(s, e)| s <= line && line <= e) else {
+            return whole();
+        };
+        let (s, mut e) = (s as usize - 1, e as usize);
+        out.extend(lines[next..s].iter().map(|l| l.to_string()));
+        match find(planned, name) {
+            Some(n) => out.extend(item_text(n).split_inclusive('\n').map(str::to_owned)),
+            None => {
+                while out.last().is_some_and(|l| l.starts_with("#:")) {
+                    out.pop();
+                }
+                // Comment lines indented under the item belong to it.
+                while lines.get(e).is_some_and(|l| {
+                    l.starts_with(char::is_whitespace) && l.trim_start().starts_with('#')
+                }) {
+                    e += 1;
+                }
+                let at_end = lines[e..].iter().all(|l| blank(l));
+                if at_end {
+                    while out.last().is_some_and(|l| blank(l)) {
+                        out.pop();
+                    }
+                    e = lines.len();
+                } else if out.last().is_none_or(|l| blank(l))
+                    && lines.get(e).is_some_and(|l| blank(l))
+                {
+                    e += 1;
+                }
+            }
+        }
+        next = e;
+    }
+    out.extend(lines[next.min(lines.len())..].iter().map(|l| l.to_string()));
+    for it in planned {
+        if old.iter().all(|o| o.kind.name() != it.kind.name()) {
+            if out.last().is_some_and(|l| !l.ends_with('\n')) {
+                out.push("\n".into());
+            }
+            if out.last().is_some_and(|l| !blank(l)) {
+                out.push("\n".into());
+            }
+            out.extend(item_text(it).split_inclusive('\n').map(str::to_owned));
+        }
+    }
+    out.concat()
+}
+
 pub fn find<'m>(items: &'m [Item], name: &str) -> Option<&'m Item> {
     items.iter().find(|it| it.kind.name() == name)
 }
@@ -949,6 +1035,20 @@ pub fn undo(dir: &Path, n: usize) -> Result<Vec<Op>, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_error_of_a_linked_module_is_new_beside_one_of_the_patched_module() {
+        let at = yan_diag::Span {
+            line: 1,
+            col: 1,
+            end_line: 1,
+            end_col: 2,
+        };
+        let e = |file: &str| yan_diag::Diagnostic::error("E201", file, at, "f", "x");
+        let got = super::introduced(&[e("src/main.yn")], vec![e("src/main.yn"), e("src/sib.yn")]);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].file, "src/sib.yn");
+    }
+
     #[cfg(unix)]
     #[test]
     fn agent_module_creation_checks_the_parent_of_a_missing_file() {
@@ -1000,6 +1100,51 @@ mod tests {
             Ok(_) => None,
             Err(d) => Some(d[0].message.clone()),
         }
+    }
+
+    /// The planned text of applying plain `patch` to a module holding `before`.
+    fn planned(name: &str, before: &str, patch: &str) -> String {
+        let dir = std::env::temp_dir().join(format!("yan-patch-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("m.yag"), before).unwrap();
+        let ops = Ops::Plain(dir.join("m.yag"), patch.to_owned());
+        plan(&dir, ops, None, None).unwrap().unwrap().after
+    }
+
+    #[test]
+    fn an_untouched_item_keeps_its_docs_and_comments() {
+        // #3994: only the replaced item is reprinted.
+        let before = "#: First.\nlimit: int = 3\n\ndef f() -> int:\n    # one\n    return 1\n\n#: Last.\nedge: int = 4\n";
+        let after = planned("keep", before, "def f() -> int:\n    return 2\n");
+        assert_eq!(
+            after,
+            "#: First.\nlimit: int = 3\n\ndef f() -> int:\n    return 2\n\n#: Last.\nedge: int = 4\n"
+        );
+        let added = planned("add", before, "def g() -> int:\n    return 5\n");
+        assert_eq!(added, format!("{before}\ndef g() -> int:\n    return 5\n"));
+        let dir = std::env::temp_dir().join(format!("yan-patch-del-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("m.yag"), before).unwrap();
+        let ops = Ops::Json(serde_json::json!({"module": "m", "delete": ["edge"]}));
+        let deleted = plan(&dir, ops, None, None).unwrap().unwrap().after;
+        assert_eq!(
+            deleted,
+            "#: First.\nlimit: int = 3\n\ndef f() -> int:\n    # one\n    return 1\n"
+        );
+    }
+
+    #[test]
+    fn a_deleted_item_takes_its_trailing_comments_and_crlf_falls_back() {
+        let dir = std::env::temp_dir().join(format!("yan-patch-trail-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let before = "def edge() -> int:\n    return 4\n    # trailing note\n\ndef g() -> int:\n    return 2\n";
+        std::fs::write(dir.join("m.yag"), before).unwrap();
+        let ops = Ops::Json(serde_json::json!({"module": "m", "delete": ["edge"]}));
+        let after = plan(&dir, ops, None, None).unwrap().unwrap().after;
+        assert_eq!(after, "def g() -> int:\n    return 2\n");
+        // A file with CRLF line ends is printed whole, as before #3994.
+        let crlf = planned("crlf", "a: int = 1\r\n\r\nb: int = 2\r\n", "b: int = 3\n");
+        assert_eq!(crlf, "a: int = 1\n\nb: int = 3\n");
     }
 
     #[test]

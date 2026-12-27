@@ -1,0 +1,20 @@
+-- spec: 4.6, 8.1
+-- rows: R1549, R1548
+-- note: a closure bound at `(int) -> int fail Other` in a function failing `Bad` raises `Other` with `else fail`, as its `?` would pass up into `Other` (R1506); the caller handles it (#4342)
+-- stdout:
+-- 3 -4
+
+type Bad = { code: int }
+type Other = { code: int }
+
+check(x: int) -> int fail Bad =
+  if x < 0
+    fail Bad(code: x)
+  x
+
+legal(v: int) -> int fail Bad =
+  let f: (int) -> int fail Other = x -> check(x) else fail Other(code: x)
+  f(v) else e -> e.code
+
+main() uses io =
+  io.print("\(legal(3) else e -> -1) \(legal(-4) else e -> -1)")

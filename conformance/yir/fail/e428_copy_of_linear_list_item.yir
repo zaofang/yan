@@ -1,0 +1,19 @@
+-- spec: 4.2
+-- rows: R1483
+-- note: a list item whose type is `@linear` is copied by `copy xs[0]` as a local would be
+-- expect: E428 at 16:21
+
+module conf.e428_list_item
+
+@linear
+record Handle { fd: i64 }
+
+fn close(sink h: Handle) -> i64 {
+    ret 0
+}
+
+fn f(let xs: List[Handle]) -> i64 {
+    let k: Handle = copy xs[0]
+    let a: i64 = close(sink k)
+    ret a
+}

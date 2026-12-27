@@ -57,7 +57,7 @@ pub(crate) type Dispatches = HashMap<String, BTreeMap<String, Dispatch>>;
 /// Nested instances allowed before polymorphic recursion is E275 (R772): a fact whose type nests
 /// deeper, or grows past `SIZE` nodes, comes from a body that instantiates itself at a growing
 /// type, which no number of instances ends.
-const DEPTH: usize = 64;
+const DEPTH: usize = yan_core::budget::INSTANCE_DEPTH;
 const SIZE: usize = 4096;
 
 /// The type parameters of a body: its own, then those of the impl it belongs to (`outer`, RFC
@@ -468,6 +468,7 @@ pub(crate) fn generic_sends(
         if !analysis.charge(c, 1 + sent.get(&c.callee).map_or(0, BTreeMap::len)) {
             return;
         }
+        // One E415 per call, whichever of the callee's sent types is not Send there.
         for t in (sent.get(&c.callee).into_iter().flatten()).map(|(_, t)| t) {
             if let Some(At::Type(t)) = at(g, c, t)
                 && not_send(g, &t)
@@ -480,6 +481,7 @@ pub(crate) fn generic_sends(
                     c.span,
                     yan_diag::message("E415.sends_value_type", &[("callee", &c.callee)]),
                 ));
+                break;
             }
         }
     }
@@ -522,7 +524,7 @@ impl Cx<'_, '_> {
                 Arg::Value(_, Atom::Name(n, _), _) => {
                     Some(self.env.get(n).and_then(|b| b.ty.as_ref()))
                 }
-                Arg::Value(_, Atom::Lit(..), _) => Some(None),
+                Arg::Value(_, Atom::Lit(..), _) | Arg::Place(..) => Some(None),
                 Arg::Cap(..) => None,
             })
             .collect()
@@ -533,6 +535,7 @@ impl Cx<'_, '_> {
     pub(crate) fn instantiates(&mut self, key: &str, c: &Call) {
         let args = self.arg_types(c);
         if let Some(targs) = self.g.methods.call_targs(key, &c.targs, &args) {
+            self.linear_targs(key, &targs, c.span);
             self.generic_calls.push((key.to_owned(), targs, c.span));
         }
     }
@@ -590,15 +593,21 @@ impl Cx<'_, '_> {
         }
     }
 
-    /// Records that this body sends a value of type `t` to another task, when `t` names one of
-    /// its type parameters: `Self` in an impl's body is the impl's for-type (R1216).
-    pub(crate) fn sends(&mut self, t: &TArg) {
-        let TArg::Type(t) = t else {
-            return;
-        };
+    /// This body sends a value of type `t` to another task at `at`, a channel payload or an
+    /// actor message (6.4): E415 here when `t` is not Send by R1040's one computation with this
+    /// body's type parameters counting as Send, so no instantiation makes it Send; otherwise,
+    /// when `t` names one of them, a fact the calls that instantiate them decide
+    /// (`generic_sends`). `Self` in an impl's body is the impl's for-type (R1216). Reported once
+    /// per place: a one-way send's arguments cross in its tuple, and the handler call in its
+    /// message, which the elaborator places at the same send (R813), takes them from it.
+    pub(crate) fn sends(&mut self, t: &Type, at: Span) {
         let mut t = t.clone();
         subst::ty(&mut t, &self.g.methods.self_env(&self.key), &mut |_| {});
-        if names_any(&t, tparams(self.def, self.outer)) {
+        if not_send(self.g, &t) {
+            if self.reported.insert(format!("send:{at:?}")) {
+                self.err("E415", at, yan_diag::message("E415.not_send", &[]));
+            }
+        } else if names_any(&t, tparams(self.def, self.outer)) {
             self.sent.push(t);
         }
     }
@@ -624,6 +633,7 @@ mod tests {
         use super::*;
         let f = Type::Fn(yan_core::ast::FnType {
             par: false,
+            once: false,
             uses: None,
             params: Vec::new(),
             ret: Box::new(param("Unit")),
@@ -742,8 +752,8 @@ fn main(let w: W, inout tx: Sender[Rc[i64]], let r: Rc[i64], let s: S[Rc[i64]], 
 
     /// #2775 item 4: an impl parameter the receiver's type does not fix is fixed by another
     /// argument's type, and is E017 at a call where no argument's type fixes it. The binder of a
-    /// tuple pattern has the element's type (#2793 item 3), so a call on it is decided; the
-    /// binder of a slice pattern has none here.
+    /// tuple pattern has the element's type (#2793 item 3), and so does the binder of a slice
+    /// pattern (RFC 0233 D1), so a call on either is decided and none is E017.
     #[test]
     fn an_impl_parameter_is_fixed_by_any_argument_or_is_e017() {
         let src = "record S[T: Type] { tx: Sender[T], v: T }
@@ -789,8 +799,8 @@ fn other(let q: S[Rc[i64]], let xs: List[S[Rc[i64]]]) -> Unit fail Cancelled {
     }
 }
 ";
-        assert_eq!(codes(src, "E415"), [27, 28, 37]);
-        assert_eq!(codes(src, "E017"), [38]);
+        assert_eq!(codes(src, "E415"), [27, 28, 37, 38]);
+        assert!(codes(src, "E017").is_empty());
     }
 
     /// Impls whose for-types share a head share a body key (RFC 0114 D4): the receiver's type

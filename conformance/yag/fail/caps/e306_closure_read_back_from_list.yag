@@ -1,0 +1,25 @@
+# spec: 7.2
+# rows: R1525, R1541, R1551
+# note: a list holds the closure a callee stores into it through a `MutView`, and `get` and `pop` give it back, so returning what they return is E306 at the capture; calling it where it is read is not an escape (#4363)
+# expect: W820 at 9:5
+# expect: E306 at 13:24
+# expect: E306 at 18:24
+
+def put(m: MutView[Callable[[str], None]], f: Callable[[str], None]) -> None uses io:
+    m[0] = f
+
+def via_get() -> Callable[[str], None] | None uses io:
+    xs: list[Callable[[str], None]] = [lambda s: None]
+    put(&xs, lambda s: io.print(s))
+    return xs.get(0)
+
+def via_pop() -> Callable[[str], None] uses io:
+    xs: list[Callable[[str], None]] = [lambda s: None]
+    put(&xs, lambda s: io.print(s))
+    return xs.pop()
+
+def called() uses io:
+    xs: list[Callable[[str], None]] = [lambda s: None]
+    put(&xs, lambda s: io.print(s))
+    g = xs.pop()
+    g("x")

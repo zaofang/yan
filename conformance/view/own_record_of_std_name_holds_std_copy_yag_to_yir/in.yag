@@ -1,0 +1,5 @@
+class EncodingError:
+    note: str
+
+pub def main() uses io:
+    io.print(f"{EncodingError(note='x')}")

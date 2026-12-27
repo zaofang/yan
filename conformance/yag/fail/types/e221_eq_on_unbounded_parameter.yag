@@ -1,0 +1,31 @@
+# spec: 10.3, 10.2, 13.2
+# rows: R1507
+# note: Yan Agent compares as Yan does: `==`, `!=`, `in` and `not in` on a value of a type parameter, or a list or optional that holds one, need a bound that reaches `Eq`, directly or through supertraits (class bases), E221 at the comparison otherwise (RFC 0208 D1)
+# expect: E221 at 13:12
+# expect: E221 at 16:12
+# expect: E221 at 19:12
+# expect: E221 at 22:12
+
+trait Keyed(Ord):
+    def key(self: Self) -> int: ...
+
+def same[T](a: T, b: T) -> bool:
+    return a == b
+
+def opts[T](a: T | None, b: T | None) -> bool:
+    return a != b
+
+def has[T](x: T, xs: list[T]) -> bool:
+    return x in xs
+
+def lacks[T](x: T, xs: list[T]) -> bool:
+    return x not in xs
+
+def by_eq[T: Eq](a: list[T], b: list[T]) -> bool:
+    return a == b
+
+def by_super[T: Keyed](x: T, xs: list[T]) -> bool:
+    return x not in xs
+
+def main() uses io:
+    io.print("ok")

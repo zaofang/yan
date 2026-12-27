@@ -113,6 +113,12 @@ pub def record(caps: list[str]) -> Recorder: ...
 
 @intrinsic
 @since("1.0")
+pub def record_through[H](self: Recorder, capability: str, handle: H) -> None:
+    """Records the operations performed through `handle`, a handle of `capability`, and through the handlers derived from it (RFC 0176 D3). `record(caps)` calls it for each handle of its list."""
+    ...
+
+@intrinsic
+@since("1.0")
 pub def trace(self: Recorder) -> Trace: ...
 
 @intrinsic

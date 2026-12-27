@@ -149,19 +149,17 @@ pub(crate) fn cancelled() -> bool {
     cancel_at().is_some_and(|c| crate::civil::mono_now() >= c)
 }
 
-/// As [`cancelled`], at a cancellation point: a task still alive once the cancel grace has also
-/// passed aborts the process.
-pub(crate) fn cancelled_or_abort() -> bool {
-    let Some(c) = cancel_at() else {
-        return false;
-    };
+/// As [`cancelled`], at a cancellation point: [`crate::chan::CANCELLED`] once the grace of a
+/// drain around the running task has passed, or [`crate::chan::SHUTDOWN`] once the cancel grace
+/// has also passed, which aborts the run (9.4). The caller raises the abort: native code at its
+/// entry point, the checked interpreter as its own panic (#4232).
+pub(crate) fn cancel_point() -> Option<u64> {
+    let c = cancel_at()?;
     let now = crate::civil::mono_now();
     if now >= c + CANCEL_GRACE {
-        let k = "shutdown";
-        // SAFETY: a static string.
-        unsafe { crate::abi::yan_rt_panic(k.as_ptr(), k.len()) }
+        return Some(crate::chan::SHUTDOWN);
     }
-    now >= c
+    (now >= c).then_some(crate::chan::CANCELLED)
 }
 
 /// The program ends: the next one on this thread starts with a fresh root.

@@ -1,0 +1,6 @@
+spec = "8.3"
+rows = ["R1492"]
+note = "a failed `assert` in a local debug run shows a text side as an excerpt: quoted as `repr` quotes text, controls and bidirectional controls escaped, cut before 64 escaped chars and followed by its length (#4078)"
+commands = [["run", "m.yag"]]
+exit = 101
+milestone = "M2b"

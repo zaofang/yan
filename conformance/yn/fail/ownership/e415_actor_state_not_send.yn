@@ -1,0 +1,45 @@
+-- spec: 6.4, 9.6
+-- rows: R1552
+-- note: an actor's state moves into the actor's task, so a spawned state, a ChildSpec's arguments and the state its start returns are Send; a state holding an Rc, or a closure that captures one, is E415 (#4373)
+-- expect: E415 at 32:23
+-- expect: E415 at 38:23
+-- expect: E415 at 43:13
+-- expect: E415 at 44:13
+
+type C = { rs: List[Rc[int]] }
+
+type F = () -> int
+
+type B = { f: F }
+
+type K = { n: int }
+
+size(rs: List[Rc[int]]) -> int = rs.len()
+
+get(var self: C) -> int = self.rs.len()
+
+run_f(var self: B) -> int =
+  let g = self.f
+  g()
+
+count(var self: K) -> int = self.n
+
+make(rs: List[Rc[int]]) -> C = C(rs: rs)
+
+keep(rs: List[Rc[int]]) -> K = K(n: rs.len())
+
+spawn_rc(r: Rc[int]) -> int fail Timeout =
+  let c = actor.spawn(C(rs: [r.share()]))
+  c.get() else e -> -1
+
+spawn_closure(r: Rc[int]) -> int fail Timeout =
+  let rs = [r.share()]
+  let f: F = () -> size(rs)
+  let b = actor.spawn(B(f: f))
+  b.run_f() else e -> -1
+
+start_rc(r: Rc[int]) -> int fail Timeout =
+  with supervisor(actor.one_for_one(intensity: 3))
+    let d = actor.start(ChildSpec(make, ([r.share()],), restart: permanent))
+    let k = actor.start(ChildSpec(keep, ([r.share()],), restart: permanent))
+    (d.get() else e -> -1) + (k.count() else e -> -1)

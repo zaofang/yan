@@ -1,0 +1,33 @@
+-- spec: 4.5, 7.2
+-- rows: R1025, R1541, R1554
+-- note: a view has the capabilities its places' closures capture, so a callee given a view, a `MutView` or a slice of a view of a closure that captures `io` runs it and must declare `io`, as for the list (#4376)
+-- expect: E301 at 22:7
+-- expect: E301 at 27:9
+-- expect: E301 at 33:7
+
+type Say = (str) -> ()
+
+put(m: MutView[Say], f: Say) uses io =
+  m[0] = f
+
+run(v: View[Say]) =
+  v[0]("x")
+
+run_m(m: MutView[Say]) =
+  m[0]("x")
+
+via_view() uses io =
+  var xs: List[Say] = [s -> ()]
+  put(&xs, s -> io.print(s))
+  run(xs.view())
+
+via_mut_view() uses io =
+  var xs: List[Say] = [s -> ()]
+  put(&xs, s -> io.print(s))
+  run_m(&xs)
+
+via_slice() uses io =
+  var xs: List[Say] = [s -> ()]
+  put(&xs, s -> io.print(s))
+  let v = xs.view()
+  run(v[0..1])

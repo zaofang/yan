@@ -27,7 +27,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         let from_int = id == id::STD_PRELUDE_BIGINT;
         let Some(op) = (if from_int {
             Some("from_int")
-        } else if name == "bigint_pow" {
+        } else if name == "std.prelude.bigint_pow" {
             Some("pow")
         } else {
             name.strip_suffix("_bigint")

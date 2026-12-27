@@ -1,0 +1,1 @@
+E220 src/traits.yn:5:1 Size: `impl Size for shapes.R` `shapes.R` already implements `Size` | first implemented at src/shapes.yn:4:1

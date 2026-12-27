@@ -87,3 +87,28 @@ fn rebinding_what_an_iterator_was_built_from_frees_nothing_it_holds() {
         );
     }
 }
+
+#[test]
+fn an_iterator_passed_through_a_wrapper_keeps_its_sources() {
+    // A wrapper with no `from` hands back the argument iterator, so the result borrows what the
+    // argument borrows (#3555).
+    let src = "def mymap(it: iter[int], f: Callable[[int], int]) -> iter[int]:\n    return BODY\n\n\
+               pub def main() uses io:\n    xs = [1, 2, 3]\n    v: View[int] = xs\n    j = mymap(v.iter(), lambda i: i + 1)\n    CHANGE\n    for k in j:\n        io.print(f\"{k}\")\n";
+    for body in ["it.map(f)", "it"] {
+        let src = src.replace("BODY", body);
+        assert_eq!(
+            codes(&src.replace("CHANGE", "xs.clear()")),
+            ["E402"],
+            "{body}"
+        );
+        assert!(codes(&src.replace("CHANGE", "pass")).is_empty(), "{body}");
+    }
+}
+
+#[test]
+fn a_conditional_passes_iterator_parameters_on_as_themselves() {
+    let src = "def choose(a: iter[int], b: iter[int], c: bool) -> iter[int]:\n    return a if c else b\n\n\
+               pub def main() uses io:\n    xs = [1, 2, 3]\n    v: View[int] = xs\n    j = choose(v.iter(), [4].iter(), True)\n    CHANGE\n    for k in j:\n        io.print(f\"{k}\")\n";
+    assert!(codes(&src.replace("CHANGE", "pass")).is_empty());
+    assert_eq!(codes(&src.replace("CHANGE", "xs.clear()")), ["E402"]);
+}

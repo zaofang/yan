@@ -1,0 +1,14 @@
+# spec: 6.4, 6.5
+# rows: R1481
+# note: an Atomic holds a RawCell, so it is not Freeze, and sharing one between par branches needs uses nondet (RFC 0202 D1)
+# expect: E709 at 11:5
+
+def bump(a: Atomic[int]) -> None:
+    _ = a.fetch_add(1, Ordering.Relaxed())
+
+def main() uses io:
+    a = Atomic[int](0)
+    par:
+        bump(a)
+        bump(a)
+    print(a.into_inner())

@@ -1,0 +1,30 @@
+-- spec: 4.1, 4.2
+-- rows: R1529
+-- note: a `match` binder views the payload of the `inout` parameter `o`, so moving it out would hand `o` back with a hole; the engines printed 1 twice for one list, cranelift exited 139 (#4290)
+-- expect: E413 at 17:13
+
+module conf.e413_part_of_inout_parameter
+
+fn eat(sink xs: List[i64]) -> i64 {
+    let n: i64 = std.list.len[i64](let xs)
+    ret n
+}
+
+fn take(inout o: Option[List[i64]]) -> i64 {
+    jp k(let n: i64) { ret n }
+    match o {
+        Some { value: v } => {
+            let n: i64 = eat(sink v)
+            jump k(n)
+        }
+        None => { jump k(0) }
+    }
+}
+
+fn main() -> Unit {
+    var xs: List[i64] = std.list.new[i64]()
+    std.list.append[i64](inout xs, sink 3)
+    var o: Option[List[i64]] = Some { value: xs }
+    let n: i64 = take(inout o)
+    ret ()
+}

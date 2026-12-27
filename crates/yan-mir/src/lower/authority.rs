@@ -84,7 +84,7 @@ impl Fn<'_, '_> {
             .iter()
             .filter_map(|a| match a {
                 y::Arg::Cap(n, _) => Some(n),
-                y::Arg::Value(..) => None,
+                y::Arg::Value(..) | y::Arg::Place(..) => None,
             })
             .collect();
         self.require_caps(

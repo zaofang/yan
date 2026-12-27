@@ -116,6 +116,7 @@ fn expr(e: &Expr) -> String {
 fn arg(a: &Arg) -> String {
     match a {
         Arg::Value(c, x, s) => node("arg", &[conv(*c), atom(x), sp(s)]),
+        Arg::Place(p, s) => node("arg", &[conv(Conv::Inout), place(p), sp(s)]),
         Arg::Cap(n, s) => node("cap", &[n.clone(), sp(s)]),
     }
 }

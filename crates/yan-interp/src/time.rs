@@ -24,7 +24,7 @@ pub(super) fn or_overflow(v: Option<i128>, f: fn(i128) -> Value) -> R<Value> {
 
 pub(super) fn error(at: usize, kind: &str) -> Value {
     Data {
-        name: "TimeError".into(),
+        name: crate::std_origin::name("time", "TimeError"),
         fields: vec![
             ("at".into(), Int(at as i128)),
             (
@@ -206,13 +206,18 @@ pub(super) fn dur(v: &Value) -> i128 {
 /// A `fixed_time` or `virtual` handler: its start and the index of its clock in the interpreter.
 fn handler(it: &mut Interp, name: &str, start: &Value) -> Value {
     it.clocks.push(0);
-    Data {
-        name: name.into(),
-        fields: vec![
+    crate::record::host(
+        name,
+        vec![
             ("start".into(), start.clone()),
             ("clock".into(), Int(it.clocks.len() as i128 - 1)),
         ],
-    }
+    )
+}
+
+/// The test default `virtual(2000-01-01T00:00Z)` (7.3).
+pub(crate) fn test_default(it: &mut Interp) -> Value {
+    handler(it, "VirtualTime", &Instant(yan_rt::civil::TEST_EPOCH_NS))
 }
 
 /// Nanoseconds slept under handler `h`, or `None` for the host clock.
@@ -300,7 +305,7 @@ pub(crate) fn timeout(it: &Interp) -> Value {
     let drain = drain_cut(it);
     it.shield_hit.set(it.shielded && !drain);
     Data {
-        name: if drain { "Cancelled" } else { "Timeout" }.into(),
+        name: crate::std_origin::name("error", if drain { "Cancelled" } else { "Timeout" }),
         fields: Vec::new(),
     }
 }

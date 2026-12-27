@@ -1,0 +1,13 @@
+# spec: 4.6
+# rows: R815
+# note: a once callable is called at most once, so passing it where a plain callable is expected, which may call it twice, is an error
+# expect: E328 at 10:18
+
+def plain(f: Callable[[int], int]) -> int:
+    return f(1)
+
+def pass_on(f: once Callable[[int], int]) -> int:
+    return plain(f)
+
+pub def main() uses io:
+    io.print(f"{pass_on(lambda i: i + 1)}")

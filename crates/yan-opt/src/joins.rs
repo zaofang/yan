@@ -21,27 +21,38 @@ pub fn split(
     file: &str,
 ) -> Result<Block, crate::Error> {
     let mut b = b.clone();
-    block(copy, &mut b, false, reserved, work, file)?;
+    let mut branch = HashSet::new();
+    block(copy, &mut b, false, &mut branch, reserved, work, file)?;
     Ok(b)
 }
 
+/// `par_branch`: `b` is a `par` branch or the body of a join point that is part of one
+/// (`bindings::branch_jps`, collected in `branch`); its join points declare into the enclosing
+/// scope and are not rewritten.
 fn block(
     copy: &own::Ctors,
     b: &mut Block,
     par_branch: bool,
+    branch: &mut HashSet<*const Stmt>,
     reserved: &mut crate::generated::Names,
     work: &mut yan_core::budget::Work,
     file: &str,
 ) -> Result<(), crate::Error> {
     for s in &mut b.stmts {
+        if let StmtKind::Par { blocks, .. } = &s.kind {
+            blocks
+                .iter()
+                .for_each(|b| branch.extend(yan_core::bindings::branch_jps(b)));
+        }
+        let part = branch.contains(&std::ptr::from_ref(&*s));
         for (child, par) in kids_mut(&mut s.kind) {
-            block(copy, child, par, reserved, work, file)?;
+            block(copy, child, par || part, branch, reserved, work, file)?;
         }
         if let StmtKind::Let { rhs, .. } | StmtKind::Assign { rhs, .. } | StmtKind::Rhs(rhs) =
             &mut s.kind
             && let Rhs::Closure(c) = rhs
         {
-            block(copy, &mut c.body, false, reserved, work, file)?;
+            block(copy, &mut c.body, false, branch, reserved, work, file)?;
         }
     }
     if !par_branch {

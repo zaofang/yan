@@ -1,0 +1,12 @@
+class P:
+    name: str
+    n: int
+
+def mk() -> list[P]:
+    return [P(name="a" + "b", n=1)]
+
+def keys(d: dict[str, int]) -> list[str]:
+    return [w for w, n in d.items()]
+
+def names() -> list[str]:
+    return [p.name for p in mk()]

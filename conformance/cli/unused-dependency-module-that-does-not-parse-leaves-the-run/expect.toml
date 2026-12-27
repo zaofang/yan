@@ -1,0 +1,5 @@
+spec = "19.1, 10.2"
+rows = ["R1476", "R1477"]
+note = "`ext` does not depend on `sz`, so none of its modules can write an impl for `sz.Q`: the search for impls does not read `ext.junk`, which does not parse, and the run goes ahead (#3818)"
+commands = [["run", "src/main.yn"]]
+milestone = "M2a"

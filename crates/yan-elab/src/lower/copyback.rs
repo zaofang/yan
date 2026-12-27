@@ -92,19 +92,26 @@ impl Lower<'_, '_, '_> {
         );
     }
 
-    /// Whether `c` takes a lent temporary, which its statement stores back.
+    /// Whether `c` takes a lent temporary or a place (R1467), which its statement stores back.
     pub(super) fn lends(&self, c: &y::Call) -> bool {
-        c.args.iter().any(|a| {
-            matches!(a, Arg::Value(Conv::Inout, Atom::Name(n, _), _)
-                if self.writeback.iter().any(|(t, ..)| t == n))
+        c.args.iter().any(|a| match a {
+            Arg::Value(Conv::Inout, Atom::Name(n, _), _) => {
+                self.writeback.iter().any(|(t, ..)| t == n)
+            }
+            Arg::Place(..) => true,
+            _ => false,
         })
     }
 
-    /// Whether `c` takes a lent temporary that its statement stores back into `root`.
+    /// Whether `c` takes a lent temporary that its statement stores back into `root`, or a
+    /// place of `root`.
     pub(super) fn lends_to(&self, c: &y::Call, root: &str) -> bool {
-        c.args.iter().any(|a| {
-            matches!(a, Arg::Value(Conv::Inout, Atom::Name(n, _), _)
-                if self.writeback.iter().any(|(t, p, _)| t == n && p.root == root))
+        c.args.iter().any(|a| match a {
+            Arg::Value(Conv::Inout, Atom::Name(n, _), _) => {
+                (self.writeback.iter()).any(|(t, p, _)| t == n && p.root == root)
+            }
+            Arg::Place(p, _) => p.root == root,
+            _ => false,
         })
     }
 
@@ -133,6 +140,11 @@ impl Lower<'_, '_, '_> {
             })
             .collect();
         let mut stored = lent.clone();
+        // A place is stored back by the backends, right after the call (R1467).
+        stored.extend(call.args.iter().filter_map(|a| match a {
+            Arg::Place(p, _) => Some(p.root.clone()),
+            _ => None,
+        }));
         for n in lent {
             let Some(k) = self.writeback.iter().position(|(t, ..)| *t == n) else {
                 continue;

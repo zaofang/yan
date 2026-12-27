@@ -235,8 +235,8 @@ impl<'a, 'm> Fn<'a, 'm> {
         let occ = cols[col].clone();
         match &occ.shape {
             // An `int128` or `uint128` is two words but one value: its literal patterns test
-            // both words at once below (#2937).
-            Shape::Rec(n, _) if matches!(n.as_str(), "i128" | "u128") => {
+            // both words at once below (#2937). A module's own record of the name is a record.
+            s if matches!(self.types.built_in(s), Some("i128" | "u128")) => {
                 self.test_column(v, &occ, col, cols, rows, decision)
             }
             Shape::Tuple(_) | Shape::Rec(..) => {

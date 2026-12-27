@@ -1,0 +1,21 @@
+# spec: 4.6
+# rows: R1506
+# note: a lambda bound at `fail(Bad)` fails with `Bad`, so its `?` on a call failing `Worse`, with no `From`, is E310 where it is written, though the enclosing function cannot fail (RFC 0207 D2)
+# expect: E310 at 21:24
+
+class Bad:
+    code: int
+
+class Worse:
+    why: str
+
+def worse(x: int) -> int fail Worse:
+    if x < 0:
+        fail Worse(why="negative")
+    return x
+
+def h(f: Callable[[int], int, fail(Bad)], x: int) -> int:
+    return f(x) else 0
+
+def g(x: int) -> int:
+    return h(lambda v: worse(v)?, x)

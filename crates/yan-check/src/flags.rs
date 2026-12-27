@@ -31,6 +31,20 @@ pub fn drop_flags(c: &own::Ctors, params: &[Param], body: &Block) -> HashMap<Nam
     out
 }
 
+/// [`drop_flags`] of the body of the closure literal `c`, whose group on entry is its owned
+/// parameters followed by `entry`, the captures it owns on entry ([`own::entry_captures`]).
+pub fn closure_drop_flags(
+    k: &own::Ctors,
+    c: &Closure,
+    entry: &[(Name, Type)],
+) -> HashMap<Name, Name> {
+    let mut group = owned_params(k, &c.params);
+    group.extend(entry.iter().filter(|(_, t)| !k.is_copy(t)).map(|(n, _)| n));
+    let mut out = HashMap::new();
+    walk(k, group, &c.body, &mut out);
+    out
+}
+
 /// The names of `group` that need a flag when `flagged` says which already have one: every
 /// name after the first flagged one, so that the flags follow the group as [`drop_flags`]
 /// reads them.

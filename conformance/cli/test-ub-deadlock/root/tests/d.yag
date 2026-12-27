@@ -1,0 +1,21 @@
+class A:
+    n: int
+
+def hold(var self: A, var rx: Receiver[int]) -> int fail Cancelled | Timeout:
+    return rx.recv()? else 0
+
+def test_call_t() uses nondet, time:
+    a = actor.spawn(A(n=0))
+    tx, rx = Channel[int](1)
+    r = f"{a.hold(&rx) else e -> -1}"
+    assert r == "-1"
+    tx.send(1) else e -> None
+
+def test_recv():
+    tx, rx = Channel[int](1)
+    v = rx.recv() else 0
+    assert v == 0
+    tx.send(1) else e -> None
+
+def test_after():
+    assert 1 + 1 == 2

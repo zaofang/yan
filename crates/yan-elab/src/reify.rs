@@ -835,24 +835,24 @@ pub(crate) fn stage0_only(g: &crate::Globals, item: &str, callee: &str, at: Span
     }
 }
 
-/// D6: Yan Agent applies type functions but does not define one (14, L5).
+/// D6: Yan Agent applies type functions but does not define one (14, L5). A copy of the package
+/// is judged by its own module's surface and named as there (RFC 0187 D2); std's are not the
+/// package's.
 pub(crate) fn surface(m: &j::Module, cx: &mut Cx) {
-    if cx.yn {
-        return;
-    }
-    for it in m
-        .items
-        .iter()
-        .filter(|it| it.span.line < crate::package::PULLED)
-    {
+    let own = cx.module_options();
+    for it in &m.items {
+        if cx.links.item_options(it, own).yn || cx.links.is_std(it.kind.name()) {
+            continue;
+        }
         if let j::ItemKind::Func(f) = &it.kind
             && type_fn(m, std::slice::from_ref(&f.name)).is_some()
         {
+            let name = crate::attrfn::written(it).1;
             cx.err(
                 "E283",
                 it.name_span,
                 &f.name,
-                yan_diag::message("E283.returns_type_yan", &[("name", &f.name)]),
+                yan_diag::message("E283.returns_type_yan", &[("name", name)]),
             );
         }
     }

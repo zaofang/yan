@@ -1,0 +1,4 @@
+--- Types other modules implement traits for.
+pkg type R = { pkg w: int }
+
+pkg type Box[T] = { pkg item: T }

@@ -1,0 +1,12 @@
+# spec: 4.2, 14.1
+# rows: R962
+# note: a `for` target named like a bound local is a new binding to the end of its body; native code no longer fails with I001 on it (#3653)
+# stdout:
+# 3
+
+pub def main() uses io:
+    cs = [5]
+    n = len(cs)
+    for cs in [[1, 2]]:
+        n += len(cs)
+    io.print(f"{n}")

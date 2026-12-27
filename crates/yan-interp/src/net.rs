@@ -74,7 +74,7 @@ fn text(v: &Value) -> &str {
 
 fn error(addr: &str, reason: &str, message: &str) -> Value {
     Value::Data {
-        name: "NetError".into(),
+        name: crate::std_origin::name("net", "NetError"),
         fields: vec![
             ("addr".into(), Value::Str(addr.into())),
             (
@@ -237,14 +237,14 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_NET_ONLY,
         Bind::Plain(|a| match a {
-            [h, connect, listen] => Ok(Value::Data {
-                name: "OnlyNet".into(),
-                fields: vec![
+            [h, connect, listen] => Ok(crate::record::host(
+                "OnlyNet",
+                vec![
                     ("inner".into(), h.clone()),
                     ("connect".into(), connect.clone()),
                     ("listen".into(), listen.clone()),
                 ],
-            }),
+            )),
             _ => bad_args(STD_NET_ONLY),
         }),
     ),

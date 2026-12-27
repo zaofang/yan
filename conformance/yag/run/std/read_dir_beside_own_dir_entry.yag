@@ -1,0 +1,30 @@
+# spec: 17.2
+# rows: R1498, R1274
+# note: beside a module's own `DirEntry`, `OsStr` and `FsError`, `fs.read_dir` and `fs.read` fail and return std's, which `?` propagates, on every engine; the module's own show as records (#4188; native code refused the `?` on `fs.read_dir`)
+# stdout:
+# [DirEntry(name_os=OsStr(bytes=b'x'), path_os=OsStr(bytes=b'd/x'))]
+# nope not found
+# DirEntry(name='n') OsStr(text='o') FsError(path='p')
+
+class DirEntry:
+    name: str
+
+class OsStr:
+    text: str
+
+@derive(Eq, Hash)
+class FsError:
+    path: str
+
+def entries(p: str) -> str fail fs.FsError uses fs:
+    es = fs.read_dir(p)?
+    return f"{es}"
+
+def rd(p: str) -> str fail fs.FsError uses fs:
+    return fs.read(p)?
+
+pub def main() uses fs, io:
+    with fs = fake_fs({"d/x": "1"}):
+        io.print(entries("d") else e -> f"{e}")
+        io.print(rd("nope") else e -> f"{e.path} {e.reason}")
+    io.print(f"{DirEntry(name='n')} {OsStr(text='o')} {FsError(path='p')}")

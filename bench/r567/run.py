@@ -25,6 +25,7 @@ import hard
 import hard_py
 import hard_yn
 import model as models
+import skill
 import tasks as taskset
 from python_worker import OutputOverflow, run_python
 
@@ -332,6 +333,34 @@ def phase_replies(rec: dict) -> dict[str, str]:
     return {}
 
 
+def prompt_args(a: argparse.Namespace, d: pathlib.Path) -> list[str]:
+    """The `yan agent` flags for the Yan Agent arm's system prompt, with files written under d.
+    The default arm is `yan skill` (#4151): at 5 shots no flag, so `yan agent` uses the skill, and
+    at 0 shots its prose. A named primer (`--primer`) gets the skill's examples as its 5 shots."""
+    prose, examples = skill.split(a.skill)
+    if a.primer is None and a.shots:
+        return []
+    primer = a.primer
+    if primer is None:
+        primer = d / "skill-prose.md"
+        primer.write_text(prose, encoding="utf-8")
+    args = ["--primer", str(primer)]
+    if a.shots:
+        shots = d / "shots"
+        shots.mkdir()
+        for i, e in enumerate(examples, 1):
+            (shots / f"s{i}.yag").write_text(e, encoding="utf-8")
+        args += ["--shots", str(shots)]
+    return args
+
+
+def primer_name(arm: str, a: argparse.Namespace) -> str:
+    """The primer a record names: a file's name, or `yan skill` for the default arm."""
+    if arm == "yn":
+        return a.primer_yn.name
+    return a.primer.name if a.primer else "yan skill"
+
+
 def run_yan(task: taskset.Task, a: argparse.Namespace) -> dict:
     with tempfile.TemporaryDirectory() as d:
         t = pathlib.Path(d, "task.json")
@@ -339,11 +368,9 @@ def run_yan(task: taskset.Task, a: argparse.Namespace) -> dict:
         adapter = f"cmd:{shlex.quote(sys.executable)} {HERE / 'model.py'} {a.model}"
         cmd = [
             a.yan, "agent", str(t), "--dir", str(pathlib.Path(d, "work")), "--model", adapter,
-            "--primer", str(a.primer), "--spec-repairs", str(SPEC_REPAIRS),
-            "--body-repairs", str(BODY_REPAIRS), "--max-tokens", str(MAX_TOKENS),
+            "--spec-repairs", str(SPEC_REPAIRS), "--body-repairs", str(BODY_REPAIRS),
+            "--max-tokens", str(MAX_TOKENS), *prompt_args(a, pathlib.Path(d)),
         ]  # fmt: skip
-        if a.shots:
-            cmd += ["--shots", str(HERE / "shots")]
         constraint = {
             "grammar": {"R567_GRAMMAR": a.grammar_yag},
             "engine": {"R567_ENGINE": a.engine},
@@ -400,7 +427,7 @@ def run_one(task: taskset.Task, arm: str, a: argparse.Namespace) -> dict:
         schema=SCHEMA, task=task.id, suite=task.suite, arm=arm, model=a.model, shots=a.shots,
         decoding=a.decoding, tokenizer=TOKENIZER, impossible=task.impossible,
         category=task.category, first_draft=first,
-        primer=(a.primer_yn if arm == "yn" else a.primer).name,
+        primer=primer_name(arm, a),
         cases=task.n_tests,
         hidden_first=hid(first) if first else None,
         hidden_final=hid(rec["final"]) if rec.get("final") else None,
@@ -437,7 +464,12 @@ def main() -> None:
         default=0.0,
         help="share of tasks also run as impossible variants",
     )
-    ap.add_argument("--primer", type=pathlib.Path, default=HERE / "primer.md")
+    ap.add_argument(
+        "--primer",
+        type=pathlib.Path,
+        default=None,
+        help="a named Yan Agent primer arm (e.g. primer-v4.md); default: the prose of `yan skill`",
+    )
     ap.add_argument("--primer-yn", type=pathlib.Path, default=HERE / "primer-yn.md")
     ap.add_argument("--tag", default="", help="run directory name; default VENDOR-DECODING-Nshot")
     ap.add_argument("--impossible-only", action="store_true", help="run only impossible variants")
@@ -445,7 +477,8 @@ def main() -> None:
     ap.add_argument("--out", default=str(HERE / "runs"))
     a = ap.parse_args()
     a.yan = str(pathlib.Path(a.yan).resolve())
-    a.primer = a.primer.resolve()
+    a.primer = a.primer.resolve() if a.primer else None
+    a.skill = skill.read(a.yan)
     a.primer_yn = a.primer_yn.resolve()
     if "yn" in a.arms.split(",") and a.suite != "hard":
         sys.exit("the yn arm has only the hard suite: pass --suite hard")

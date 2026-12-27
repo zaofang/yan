@@ -477,7 +477,7 @@ fn error(s: &str, f: Fail) -> Value {
         Why::Heap => unreachable!("a heap stop is not a CsvError"),
     };
     data(
-        "CsvError",
+        &crate::std_origin::name("csv", "CsvError"),
         vec![
             ("line", Int(line as i128)),
             ("col", Int(col as i128)),

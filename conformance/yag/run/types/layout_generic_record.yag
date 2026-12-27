@@ -1,0 +1,31 @@
+# spec: 5.2
+# rows: R1510 R1232 R1234
+# note: a field whose type is a type parameter does not make a fixed layout E916; each instance is laid out with its argument, so core.mem folds per instance
+# stdout:
+# 8 4 4
+# 16 8 8
+# 2 1 1
+# 5 1 1
+# 3
+
+@layout(ordered)
+class Pair[T]:
+    tag: uint8
+    v: T
+
+@layout(ordered, packed(1))
+class Slot[T]:
+    tag: uint8
+    v: T
+
+def bump8(var n: uint8) -> None:
+    n += 1
+
+pub def main() uses io:
+    io.print(f"{mem.size_of(Pair[uint32])} {mem.align_of(Pair[uint32])} {mem.offset_of(Pair[uint32], 'v')}")
+    io.print(f"{mem.size_of(Pair[uint64])} {mem.align_of(Pair[uint64])} {mem.offset_of(Pair[uint64], 'v')}")
+    io.print(f"{mem.size_of(Pair[uint8])} {mem.align_of(Pair[uint8])} {mem.offset_of(Pair[uint8], 'v')}")
+    io.print(f"{mem.size_of(Slot[uint32])} {mem.align_of(Slot[uint32])} {mem.offset_of(Slot[uint32], 'v')}")
+    d: Slot[uint8] = Slot(tag=1, v=2)
+    bump8(&d.v)
+    io.print(str(d.v))

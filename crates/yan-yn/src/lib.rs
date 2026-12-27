@@ -17,12 +17,50 @@ use yan_diag::Diagnostic;
 /// Parse a `.yn` file. The module is returned whenever parsing recovered, with every lexical
 /// and syntax diagnostic; a module with error diagnostics must not be lowered.
 pub fn parse(file: &str, src: &str) -> (ast::Module, Vec<Diagnostic>) {
+    let (m, d, _) = read(file, src);
+    (m, d)
+}
+
+/// `yan fmt` of a `.yn` file (18.5): the canonical text with each item that holds an error kept
+/// byte for byte, and the file's diagnostics. The text is `None` when an error lies outside
+/// every item.
+pub fn format(file: &str, src: &str) -> (Option<String>, Vec<Diagnostic>) {
+    let (m, diags, tops) = read(file, src);
+    let errors: Vec<u32> = diags
+        .iter()
+        .filter(|d| d.severity == yan_diag::Severity::Error)
+        .map(|d| d.span.line)
+        .collect();
+    if errors.is_empty() {
+        return (Some(print(&m)), diags);
+    }
+    let hole = |k| format!("{}{k}() -> int =\n  0\n", yan_cst::HOLE);
+    let text = yan_cst::keep_broken(src, &tops, &errors, hole, |held| {
+        let (m, d) = parse(file, held);
+        (!d.iter().any(|d| d.severity == yan_diag::Severity::Error)).then(|| print(&m))
+    });
+    (text, diags)
+}
+
+/// `parse`, and the line range of each item the module loop read, failed ones included.
+fn read(file: &str, src: &str) -> (ast::Module, Vec<Diagnostic>, Vec<(u32, u32)>) {
     let (lexed, mut diags) = lexer::lex(file, src);
     let mut p = parser::Parser::new(&lexed.tokens, file, src);
     let mut module = p.module();
     module.cst = syntax(src, &lexed, &p.nodes);
     diags.append(&mut p.diags);
-    (module, diags)
+    let code =
+        |t: &&lexer::Token| !matches!(t.tok, Tok::Newline | Tok::Indent | Tok::Dedent | Tok::Eof);
+    let tops = p
+        .tops
+        .iter()
+        .filter_map(|&(from, to)| {
+            let toks = lexed.tokens[from..to].iter().filter(code);
+            let first = toks.clone().map(|t| t.span.line).min()?;
+            Some((first, toks.map(|t| t.span.end_line).max()?))
+        })
+        .collect();
+    (module, diags, tops)
 }
 
 /// [`parse`] for a std source copied into the modules that name it (RFC 0150): every span is
@@ -77,6 +115,27 @@ mod selftest {
         "E100", "E101", "E102", "E104", "E105", "E110", "E112", "E132", "E133", "E134", "E135",
         "E141", "E143", "W865",
     ];
+
+    /// 18.5 broken input: an item that fails to read keeps its bytes, comments included, and
+    /// the items around it are formatted (#3782).
+    #[test]
+    fn fmt_keeps_a_broken_item_as_written() {
+        let bad = "worse(a: int) -> int =\n  let = 3   -- why\n  a\n";
+        let src = format!(
+            "fetch(a:int)->int =\n  a\n\n\n{bad}\n-- about total\ntotal(a:int)->int =\n  a\n"
+        );
+        let (text, d) = crate::format("t.yn", &src);
+        assert!(d.iter().any(|d| d.severity == yan_diag::Severity::Error));
+        let want = format!(
+            "fetch(a: int) -> int =\n  a\n\n{bad}\n-- about total\ntotal(a: int) -> int =\n  a\n"
+        );
+        let text = text.expect("formats around the broken item");
+        assert_eq!(text, want);
+        assert_eq!(
+            crate::format("t.yn", &text).0.as_deref(),
+            Some(want.as_str())
+        );
+    }
 
     fn files(dir: &Path, out: &mut Vec<PathBuf>) {
         for e in std::fs::read_dir(dir).unwrap() {

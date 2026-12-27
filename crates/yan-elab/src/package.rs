@@ -37,6 +37,9 @@ pub struct PackageEnv<'a> {
 pub struct DepScope {
     pub local: String,
     pub modules: Vec<String>,
+    /// The local names of the package's other dependencies that this one depends on, directly or
+    /// through others: the only packages besides its own whose types its modules can name.
+    pub sees: Vec<String>,
 }
 
 impl DepScope {
@@ -83,6 +86,32 @@ pub(crate) fn visible(vis: j::Vis, decl: &Home, from: &Home) -> bool {
 /// The module the item `item` was written in; `std` tells a std function from one of the package.
 pub(crate) fn written_in(homes: &Homes, item: &str, std: bool) -> Home {
     declaring_home(homes, item, std).unwrap_or_default()
+}
+
+/// The module of a diagnostic about a std item or a dependency's, which its own package reports.
+pub(crate) const NOT_OURS: &str = "\0";
+
+/// Where a diagnostic about the copied item `item` belongs (RFC 0187 D2): `Some(Some(module))`
+/// for a module of this package, which reports it on its file; `Some(None)` for a std item or one
+/// of a dependency, which its own package's check reports; `None` when no copied item has that
+/// name or one of its module's prefixes.
+pub(crate) fn copied_home(homes: &Homes, item: &str) -> Option<Option<String>> {
+    let of = |h: &Home| (h.package.is_empty() && !h.module.is_empty()).then(|| h.module.clone());
+    if let Some(d) = homes.get(item).filter(|d| d.home != Home::default()) {
+        return Some(of(&d.home));
+    }
+    // A diagnostic may name a method, a field or a generated item under its module's prefix.
+    homes
+        .values()
+        .map(|d| &d.home)
+        .filter(|h| {
+            h.package.is_empty()
+                && item
+                    .strip_prefix(h.module.as_str())
+                    .is_some_and(|r| r.starts_with('.'))
+        })
+        .max_by_key(|h| h.module.len())
+        .map(|h| Some(h.module.clone()))
 }
 
 pub(crate) fn declaring_home(homes: &Homes, item: &str, std: bool) -> Option<Home> {
@@ -169,6 +198,9 @@ pub(crate) struct Linked {
     pub reflected: Vec<Reflected>,
     /// Each module's own options, from [`PackageEnv::options`].
     pub options: HashMap<String, ModuleOptions>,
+    /// The search for impls could not load a module, so a method found on no receiver may be
+    /// one of its impls: the miss stops the module but is not reported (#3862).
+    pub impls_unknown: bool,
 }
 
 /// The options a module has as its own, from its file and package: the rest of
@@ -212,15 +244,53 @@ impl Linked {
             )
     }
 
+    /// Where the item `it` of the linked module is declared: an impl by its key, an extern block
+    /// by its first item.
+    pub(crate) fn item_home(&self, it: &j::Item) -> Option<&Declared> {
+        match &it.kind {
+            j::ItemKind::Extern(x) => x
+                .items
+                .first()
+                .and_then(|xi| self.homes.get(xitem_name(xi))),
+            j::ItemKind::Impl(i) => self.homes.get(&impl_key(i)),
+            k => self.homes.get(k.name()),
+        }
+    }
+
+    /// Give the module of this package whose copied item `it` is to each of `diags`, found while
+    /// lowering it, that names no copied item itself (RFC 0187 D2); [`NOT_OURS`] for a std item
+    /// or a dependency's.
+    pub(crate) fn place_copied(&self, it: &j::Item, diags: &mut [yan_diag::Diagnostic]) {
+        if !it.span.is_pulled() {
+            return;
+        }
+        let Some(d) = self.item_home(it) else {
+            return;
+        };
+        let module = match (d.home.package.as_str(), d.home.module.as_str()) {
+            ("", "") => return,
+            ("", m) => m,
+            _ => NOT_OURS,
+        };
+        for x in diags.iter_mut().filter(|x| {
+            x.span.is_pulled() && x.module.is_empty() && copied_home(&self.homes, &x.item).is_none()
+        }) {
+            x.module = module.to_owned();
+        }
+    }
+
+    /// Whether `item`, by its name in the linked module, is a std item copied in (`stdsrc`).
+    pub(crate) fn is_std(&self, item: &str) -> bool {
+        self.homes
+            .get(item)
+            .is_some_and(|d| d.home.package == "std")
+    }
+
     /// The options to elaborate `it` with, where `own` are the linked module's: a copy has its
     /// own module's (RFC 0187 D2), and a std item written in Yan (`stdsrc`) is ffi code, which
     /// may hold `unsafe`, C types and extern declarations (E901, E902).
     pub(crate) fn item_options(&self, it: &j::Item, own: ModuleOptions) -> ModuleOptions {
-        let name = match &it.kind {
-            j::ItemKind::Extern(x) => x.items.first().map(xitem_name),
-            k => Some(k.name()),
-        };
-        match name.and_then(|n| self.homes.get(n)) {
+        match self.item_home(it) {
             Some(d) if d.home.package == "std" => ModuleOptions { ffi: true, ..own },
             Some(d) if !d.home.module.is_empty() => {
                 self.options.get(&d.home.module).copied().unwrap_or(own)
@@ -250,7 +320,7 @@ pub(crate) fn method_body<T>(
     lower: impl FnOnce(&mut crate::Cx) -> crate::R<T>,
 ) -> crate::R<T> {
     let key = impl_key(imp);
-    let home = cx
+    let mut home = cx
         .links
         .homes
         .get(&format!("{key}:{}", f.name))
@@ -262,6 +332,11 @@ pub(crate) fn method_body<T>(
             at: Some(f.name_span),
             code: None,
         })?;
+    // A body written in this module is its own: a copied impl for a type of this module and
+    // one trait has the same key as its own impl, and whichever came last would name the home.
+    if !f.name_span.is_pulled() {
+        home.home = Home::default();
+    }
     cx.links.homes.insert(core_name, home.clone());
     let old = cx.links.body_home.replace((f.name.clone(), home.home));
     let result = lower(cx);
@@ -348,34 +423,47 @@ pub(crate) struct LinkError {
     pub at: Option<Span>,
 }
 
-/// The sibling modules `m` names in a path, which the driver checks before elaborating `m`.
-pub fn referenced(m: &j::Module, modules: &[String]) -> Vec<String> {
-    let mut m = m.clone();
-    let env = PackageEnv {
-        this: String::new(),
-        modules: modules.to_vec(),
-        options: Vec::new(),
-        deps: Vec::new(),
-        load: &|_| None,
-    };
-    let mut l = Linker::new(&env);
-    l.items(&mut m.items);
-    l.used.into_iter().collect()
-}
-
-/// The modules a link of `m` copies items or impls from, with those it names in a path: the
-/// modules whose errors a build of `m` reports (#2785).
+/// The modules a link of `m` reads: those it copies items or impls from, those it names in a
+/// path, and those it could not load, whose impls it could not search: the modules whose errors
+/// a build of `m` reports (#2785).
 pub fn linked(m: &j::Module, env: &PackageEnv) -> Vec<String> {
-    link_from(&mut m.clone(), env).1
+    link_from(&mut m.clone(), env).1.read
 }
 
 /// Copy into `m` the items of the sibling modules it references.
+#[cfg(test)]
 pub(crate) fn link(m: &mut j::Module, env: &PackageEnv) -> Result<Linked, LinkError> {
     link_from(m, env).0
 }
 
-/// [`link`], with the modules it copied from or named.
-fn link_from(m: &mut j::Module, env: &PackageEnv) -> (Result<Linked, LinkError>, Vec<String>) {
+/// A module linked with the items of the modules it references, and what the link could not
+/// read (#2785).
+pub struct Linking {
+    /// The modules the link needs an item, impl or alias of and could not load, because their
+    /// front end stopped: the linked module stops with their errors rather than with follow-on
+    /// errors at its uses of them.
+    pub unread: Vec<String>,
+    pub(crate) linked: Result<(j::Module, Linked), LinkError>,
+}
+
+/// Link `m` with the modules it references, for [`crate::elaborate_linking`].
+pub fn link_pkg(m: &j::Module, env: &PackageEnv) -> Linking {
+    let mut copy = m.clone();
+    let (linked, reads) = link_from(&mut copy, env);
+    Linking {
+        unread: reads.unread,
+        linked: linked.map(|l| (copy, l)),
+    }
+}
+
+/// The modules a link read, and those it needed and could not load.
+struct Reads {
+    read: Vec<String>,
+    unread: Vec<String>,
+}
+
+/// [`link`], with the modules it read.
+fn link_from(m: &mut j::Module, env: &PackageEnv) -> (Result<Linked, LinkError>, Reads) {
     let mut l = Linker::new(env);
     let own: HashSet<&str> = m
         .items
@@ -420,15 +508,20 @@ fn link_from(m: &mut j::Module, env: &PackageEnv) -> (Result<Linked, LinkError>,
             pulled.push(l.pull_impl(&module, it));
         }
     }
-    let modules = l
-        .used
-        .iter()
-        .chain(&l.pulled_from)
-        .filter(|n| **n != env.this)
-        .cloned()
-        .collect::<std::collections::BTreeSet<_>>()
-        .into_iter()
-        .collect();
+    let modules = Reads {
+        read: l
+            .used
+            .iter()
+            .chain(&l.pulled_from)
+            .chain(&l.unread)
+            .chain(&l.unscanned)
+            .filter(|n| **n != env.this)
+            .cloned()
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect(),
+        unread: l.unread.iter().cloned().collect(),
+    };
     if let Some(e) = l.error {
         return (Err(e), modules);
     }
@@ -442,6 +535,7 @@ fn link_from(m: &mut j::Module, env: &PackageEnv) -> (Result<Linked, LinkError>,
         body_home: None,
         reflected: l.reflected,
         options: env.options.iter().cloned().collect(),
+        impls_unknown: !l.unscanned.is_empty(),
     };
     (Ok(linked), modules)
 }
@@ -502,6 +596,12 @@ struct Linker<'a> {
     pulled_from: std::collections::BTreeSet<String>,
     /// The impls copied in, by module and position among its items.
     impls_done: HashSet<(String, usize)>,
+    /// The modules the link needed an item, impl or alias of and could not load (#2785).
+    unread: std::collections::BTreeSet<String>,
+    /// The modules the search for impls could not load: which impls they hold is unknown.
+    unscanned: std::collections::BTreeSet<String>,
+    /// Set while the impls due are searched for, so a module it cannot load is `unscanned`.
+    scanning: bool,
     /// The module whose item is being rewritten; its bare names are its own.
     at: Option<String>,
     own: Rc<HashSet<String>>,
@@ -528,6 +628,9 @@ struct Linker<'a> {
     site: Span,
     unwritten: Vec<(String, Span)>,
     homes: Homes,
+    /// The dependencies, by local name, that a linked type comes from: the only ones whose
+    /// types another dependency's impl can be for (#3818).
+    typed_deps: HashSet<String>,
 }
 
 impl<'a> Linker<'a> {
@@ -555,6 +658,9 @@ impl<'a> Linker<'a> {
             done: HashSet::new(),
             pulled_from: Default::default(),
             impls_done: HashSet::new(),
+            unread: Default::default(),
+            unscanned: Default::default(),
+            scanning: false,
             at: None,
             own: Rc::default(),
             own_types: Rc::default(),
@@ -572,6 +678,7 @@ impl<'a> Linker<'a> {
             site: Span::default(),
             unwritten: Vec::new(),
             homes: Homes::new(),
+            typed_deps: HashSet::new(),
         }
     }
 
@@ -589,10 +696,19 @@ impl<'a> Linker<'a> {
         }
     }
 
+    /// The HIR of `name`; a module of the environment that does not load is recorded as one the
+    /// link could not read.
     fn module(&mut self, name: &str) -> Option<&j::Module> {
         if !self.mods.contains_key(name) {
             let m = (self.env.load)(name);
             self.mods.insert(name.to_owned(), m);
+        }
+        if self.mods[name].is_none() && self.env.modules.iter().any(|m| m == name) {
+            if self.scanning {
+                self.unscanned.insert(name.to_owned());
+            } else {
+                self.unread.insert(name.to_owned());
+            }
         }
         self.mods[name].as_ref()
     }
@@ -929,6 +1045,11 @@ impl<'a> Linker<'a> {
                 newtype: matches!(&it.kind, j::ItemKind::Type(t) if matches!(t.rhs, j::TypeRhs::Newtype(_))),
             },
         );
+        if matches!(it.kind, j::ItemKind::Type(_) | j::ItemKind::Record(_))
+            && let Some(d) = self.dep_of(module)
+        {
+            self.typed_deps.insert(d.local.clone());
+        }
         self.rewrite_in(module, &mut it);
         let q = format!("{module}.{item}");
         match &mut it.kind {
@@ -988,6 +1109,14 @@ impl<'a> Linker<'a> {
     /// type, since a type has the methods of all its impls (R1342) wherever its trait lives.
     /// Coherence puts an impl in the module of its trait or of its type (10.2).
     fn impls_due(&mut self) -> Vec<(String, usize)> {
+        self.scanning = true;
+        let due = self.search_impls();
+        self.scanning = false;
+        due
+    }
+
+    /// [`Self::impls_due`], while a module that does not load is recorded as unscanned.
+    fn search_impls(&mut self) -> Vec<(String, usize)> {
         let mut due = Vec::new();
         for module in self.pulled_from.clone() {
             for (k, tr, for_path) in self.impl_heads(&module) {
@@ -1008,11 +1137,20 @@ impl<'a> Linker<'a> {
                 }
             }
         }
+        // A dependency's module names only its own package and the dependencies it sees, so it
+        // can write an impl only for a linked type of one of those (10.2): the search reads no
+        // other dependency's modules (#3818).
+        let linked = &self.typed_deps;
         let others: Vec<String> = self
             .env
             .modules
             .iter()
             .filter(|m| **m != self.env.this && !self.pulled_from.contains(*m))
+            .filter(|m| {
+                self.dep_of(m).is_none_or(|d| {
+                    linked.contains(&d.local) || d.sees.iter().any(|s| linked.contains(s))
+                })
+            })
             .cloned()
             .collect();
         for module in others {

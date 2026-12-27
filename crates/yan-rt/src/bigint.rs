@@ -105,6 +105,11 @@ pub fn bits(width: i64, a: &[u8]) -> i64 {
     }
 }
 
+/// How the values `a` and `b` order, as `bigint`'s `Ord` does.
+pub fn order(a: &[u8], b: &[u8]) -> std::cmp::Ordering {
+    get(a).cmp(&get(b))
+}
+
 pub fn show(a: &[u8]) -> String {
     get(a).to_string()
 }

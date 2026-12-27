@@ -1,0 +1,31 @@
+# Planted bug (R304, #4114): the consumer takes an empty channel for the end of the stream, so when
+# it runs before the producer has sent, the messages are never received. `--explore` must find it.
+
+def produce(var tx: Sender[int]) -> None uses nondet:
+    tx.send(1) else return
+    tx.send(2) else return
+    tx.close()
+
+def drain(var rx: Receiver[int], got: Atomic[int]) -> None uses nondet:
+    while True:
+        r = rx.try_recv() else return  # planted
+        match r:  # planted
+            case Got(v):  # planted
+                _ = got.fetch_add(v, Ordering.SeqCst())  # planted
+            case Empty():  # planted
+                return  # planted
+            case Closed():  # planted
+                return  # planted
+        # fix: v = rx.recv() else return
+        # fix: if v is None:
+        # fix:     return
+        # fix: _ = got.fetch_add(v, Ordering.SeqCst())
+
+@explore
+def test_chan_delivers_all() uses nondet:
+    tx, rx = Channel[int](4)
+    got = Atomic[int](0)
+    par concurrent:
+        produce(&tx)
+        drain(&rx, got)
+    assert got.load(LoadOrdering.SeqCst()) == 3

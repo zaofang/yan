@@ -27,6 +27,8 @@ inductive Value where
   | cap (name : String)
   /-- a closure: its lifted function and the values of its captures, in order -/
   | clos (fn : String) (caps : List Value)
+  /-- a `List[T]`: its items, in order -/
+  | list (items : List Value)
   deriving Inhabited
 
 /-- Abrupt completion of a statement. -/
@@ -59,6 +61,10 @@ structure St where
   /-- the view entry a `ret` or a direct call hands back with the value it returns: what a view
   returned `from` a parameter covers of its source; only `YanCore.Ref` uses it -/
   rview : Option (String × Nat × Nat) := none
+  /-- each location's version (RFC 0191 D5.2): a write moves it on, and a view's location takes
+  its source's version plus one when the entry is made, so the entry is live while its source's
+  version stays below its own; only `YanCore.Ref` uses it -/
+  ver : String → Nat := fun _ => 0
 
 /-- The result of running an action from a state. -/
 inductive Res (α : Type) where
@@ -145,6 +151,13 @@ def divRound (a b : Int) : Float :=
   let f := Float.scaleB (UInt64.toFloat q.toUInt64) (-k)
   if neg then -f else f
 
+/-- `a / 0` as IEEE division of the converted operands (3.4, R1395): +∞, −∞ or the canonical
+(positive quiet) NaN, never a panic. -/
+def divZero (a : Int) : Float :=
+  if a > 0 then Float.ofBits 0x7FF0000000000000
+  else if a < 0 then Float.ofBits 0xFFF0000000000000
+  else Float.ofBits 0x7FF8000000000000
+
 def floorDiv (a b : Int) : Int := Int.fdiv a b
 def floorMod (a b : Int) : Int := Int.fmod a b
 
@@ -193,6 +206,171 @@ def strOp (name : String) (args : List Value) : M Value :=
     | [.str s] => pure (.str s)
     | _ => unsupported s!"{name} arguments"
 
+/-! ### Lists
+
+A `List[T]` is its items. The reader names each std function on lists with its element type,
+`std.list.new[T]`, and reads `std.list.append[T](inout xs, sink v)` as `xs =
+std.list.append[T](let xs, let v)` and `let x: T = xs[i]` as `let x: T = std.list.at[T](let xs, let
+i)` (`Parse.lean`), so every function on lists takes its arguments by `let` and returns a value. -/
+
+/-- The operation and the element type of a std function on lists the reader named
+`std.list.op[T]`. -/
+def listOp? (name : String) : Option (String × String) :=
+  if name.startsWith "std.list." && name.endsWith "]" then
+    match ((name.drop 9).dropRight 1).splitOn "[" with
+    | op :: e :: rest => some (op, "[".intercalate (e :: rest))
+    | _ => none
+  else none
+
+/-- The start and length of `[a:b]` in `n` items, clamped as `sliceClamped` is. -/
+def clampRange (n : Int) (a b : Option Int) : Int × Int :=
+  let norm := fun (i : Int) => if i < 0 then max 0 (n + i) else min i n
+  let lo := (a.map norm).getD 0
+  let hi := (b.map norm).getD n
+  (lo, max 0 (hi - lo))
+
+/-- A unique view of a list (4.5): the start and length of the items it covers in its source,
+which the reader names at each use (`Parse.lean`). -/
+def mutViewOf (lo len : Int) : Value := .data "std.MutView" [("lo", .int lo), ("len", .int len)]
+
+/-- The binary search `yan` runs for `bisect_left` (`right` false) and `bisect_right`
+(`keyed.rs`): halve `[lo, hi)` at `mid`, going right when the item at `mid` is below `x` (`right`:
+at or below). Each step narrows the range, so `fuel` of the list's length is enough. -/
+def bisectGo (xs : List Int) (x : Int) (right : Bool) : Nat → Nat → Nat → Nat
+  | 0, lo, _ => lo
+  | fuel + 1, lo, hi =>
+    if lo < hi then
+      let mid := (lo + hi) / 2
+      let y := xs.getD mid 0
+      if y < x || (right && y == x) then bisectGo xs x right fuel (mid + 1) hi
+      else bisectGo xs x right fuel lo mid
+    else lo
+
+/-- `bisect_left` or `bisect_right` of `x` in the items of a view of `i64`s: on a sorted view the
+first index whose item is not below `x` (`right`: above `x`), and on any view what `yan`'s search
+gives. The reader passes only views of `i64`; an item of another kind reads as 0. -/
+def bisect (xs : List Value) (x : Int) (right : Bool) : Int :=
+  let ys := xs.map fun | .int i => i | _ => 0
+  bisectGo ys x right ys.length 0 ys.length
+
+/-- Whether an item of a view of `i64`s equals `x`, as `count` and `contains` in yan's std
+(`core/slices.yag`, `y == x` for `T: Eq`) test it. The reader passes only views of `i64`; an item
+of another kind equals nothing. -/
+def itemEq (x : Int) : Value → Bool
+  | .int i => i == x
+  | _ => false
+
+/-- A std function on lists, applied: `new`, `append` (the list with one more item), `at` (an
+item; `bounds` panics outside the list) and `len`. A shared view of a list, `View[T]`, is a copy of
+its items: `view`, `v_len`, `v_at`, `v_slice`, `v_exact` (`slice_exact`, which panics with
+`bounds` unless `0 <= a <= b <= len`, R499), `v_bisl` and `v_bisr` (`bisect_left` and
+`bisect_right` of an `i64` with no key, `bisect`), `v_count` and `v_has` (`count` and `contains`
+of an `i64`: how many items equal it, and whether any does, `itemEq`). A unique view, `MutView[T]`, is the range it covers
+(`mutViewOf`), and its source comes as an argument: `mut_view`, `mv_len`, `mv_slice`, `mv_at`,
+`mv_set` (the source with the item set) and `mv_view` (a shared view of its items). -/
+def listFn (op : String) (args : List Value) : Option (M Value) :=
+  if op == "new" then
+    some (match args with
+      | [] => pure (.list [])
+      | _ => unsupported "std.list.new arguments")
+  else if op == "append" then
+    some (match args with
+      | [.list xs, v] => pure (.list (xs ++ [v]))
+      | _ => unsupported "std.list.append arguments")
+  else if op == "at" then
+    some (match args with
+      | [.list xs, .int i] =>
+        if i < 0 then panic "bounds" else
+        match xs[i.toNat]? with
+        | some v => pure v
+        | none => panic "bounds"
+      | _ => unsupported "list indexing arguments")
+  else if op == "len" then
+    some (match args with
+      | [.list xs] => pure (.int xs.length)
+      | _ => unsupported "std.list.len arguments")
+  else if op == "view" then
+    some (match args with
+      | [.list xs] => pure (.list xs)
+      | _ => unsupported "std.list.view arguments")
+  else if op == "v_len" then
+    some (match args with
+      | [.list xs] => pure (.int xs.length)
+      | _ => unsupported "std.slices.len arguments")
+  else if op == "v_at" then
+    some (match args with
+      | [.list xs, .int i] =>
+        if i < 0 then panic "bounds" else
+        match xs[i.toNat]? with
+        | some v => pure v
+        | none => panic "bounds"
+      | _ => unsupported "view indexing arguments")
+  else if op == "v_slice" then
+    some (match args with
+      | [.list xs, a, b] =>
+        match optInt? a, optInt? b with
+        | some a, some b =>
+          pure (.list ((xs.drop (clampRange xs.length a b).1.toNat).take (clampRange xs.length a b).2.toNat))
+        | _, _ => unsupported "std.slices.slice_clamped bounds"
+      | _ => unsupported "std.slices.slice_clamped arguments")
+  else if op == "mut_view" then
+    some (match args with
+      | [.list xs] => pure (mutViewOf 0 xs.length)
+      | _ => unsupported "std.list.mut_view arguments")
+  else if op == "mv_len" then
+    some (match args with
+      | [.data "std.MutView" [("lo", .int _), ("len", .int n)]] => pure (.int n)
+      | _ => unsupported "std.mut_slices.len arguments")
+  else if op == "mv_slice" then
+    some (match args with
+      | [.data "std.MutView" [("lo", .int lo), ("len", .int n)], a, b] =>
+        match optInt? a, optInt? b with
+        | some a, some b => pure (mutViewOf (lo + (clampRange n a b).1) (clampRange n a b).2)
+        | _, _ => unsupported "std.mut_slices.slice_clamped bounds"
+      | _ => unsupported "std.mut_slices.slice_clamped arguments")
+  else if op == "mv_at" then
+    some (match args with
+      | [.list xs, .data "std.MutView" [("lo", .int lo), ("len", .int n)], .int i] =>
+        if i < 0 || n <= i || lo + i < 0 then panic "bounds" else
+        match xs[(lo + i).toNat]? with
+        | some v => pure v
+        | none => panic "bounds"
+      | _ => unsupported "unique view indexing arguments")
+  else if op == "mv_set" then
+    some (match args with
+      | [.list xs, .data "std.MutView" [("lo", .int lo), ("len", .int n)], .int i, v] =>
+        if i < 0 || n <= i || lo + i < 0 || xs.length <= lo + i then panic "bounds" else
+        pure (.list (xs.set (lo + i).toNat v))
+      | _ => unsupported "unique view assignment arguments")
+  else if op == "mv_view" then
+    some (match args with
+      | [.list xs, .data "std.MutView" [("lo", .int lo), ("len", .int n)]] =>
+        pure (.list ((xs.drop lo.toNat).take n.toNat))
+      | _ => unsupported "std.mut_slices.view arguments")
+  else if op == "v_exact" then
+    some (match args with
+      | [.list xs, .int a, .int b] =>
+        if a < 0 || b < a || xs.length < b then panic "bounds" else
+        pure (.list ((xs.drop a.toNat).take (b - a).toNat))
+      | _ => unsupported "std.slices.slice_exact arguments")
+  else if op == "v_bisl" then
+    some (match args with
+      | [.list xs, .int x] => pure (.int (bisect xs x false))
+      | _ => unsupported "std.slices.bisect_left arguments")
+  else if op == "v_bisr" then
+    some (match args with
+      | [.list xs, .int x] => pure (.int (bisect xs x true))
+      | _ => unsupported "std.slices.bisect_right arguments")
+  else if op == "v_count" then
+    some (match args with
+      | [.list xs, .int x] => pure (.int (xs.countP (itemEq x)))
+      | _ => unsupported "std.slices.count arguments")
+  else if op == "v_has" then
+    some (match args with
+      | [.list xs, .int x] => pure (.bool (xs.any (itemEq x)))
+      | _ => unsupported "std.slices.contains arguments")
+  else none
+
 def intrinsic (name : String) (args : List Value) : Option (M Value) :=
   if name == "exclusive_check" then
     some (match args with
@@ -204,6 +382,9 @@ def intrinsic (name : String) (args : List Value) : Option (M Value) :=
     | _ => none
   else if strName name then some (strOp name args)
   else
+  match listOp? name with
+  | some (op, _) => listFn op args
+  | none =>
   match name.splitOn "_" |>.reverse with
   | [] => none
   | ty :: rest =>
@@ -217,7 +398,7 @@ def intrinsic (name : String) (args : List Value) : Option (M Value) :=
       | "mul_checked" => some (checked (a * b))
       | "floordiv" => some (if b == 0 then panic "div_zero" else checked (floorDiv a b))
       | "mod" => some (if b == 0 then panic "div_zero" else checked (floorMod a b))
-      | "div" => some (if b == 0 then panic "div_zero" else pure (.float (divRound a b)))
+      | "div" => some (pure (.float (if b == 0 then divZero a else divRound a b)))
       | "eq" => some (pure (.bool (a == b))) | "ne" => some (pure (.bool (a != b)))
       | "lt" => some (pure (.bool (a < b))) | "le" => some (pure (.bool (a <= b)))
       | "gt" => some (pure (.bool (a > b))) | "ge" => some (pure (.bool (a >= b)))

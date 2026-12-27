@@ -39,7 +39,9 @@ impl Fn<'_, '_> {
     /// The body of the copy thunk for `owned`: `block` holds a word-for-word copy of an
     /// environment, and each capture it owns is replaced by a copy of its own. Only the owned
     /// heap captures are touched, so the words of a capture the environment does not own stay
-    /// as copied.
+    /// as copied. A `sink` capture native code has no copy of (a `Mutex`, an `Atomic`, an arena
+    /// or an actor handle) makes the copy panic when it runs, never share the value: the closure
+    /// may be made and dropped without ever being copied.
     pub(super) fn copy_owned_captures(&mut self, owned: &Shape, block: &Operand) {
         let fields = owned
             .fields()
@@ -53,11 +55,10 @@ impl Fn<'_, '_> {
             }
             let at = At::Mem(block.clone(), at as u32);
             let v = self.read(&at, &s);
-            // `make_closure` copied a value of this shape into the environment when it made
-            // the closure, so this copy lowers too.
-            let c = self
-                .clone_value(v, &s)
-                .expect("a capture copied when the closure was made has a copy");
+            let Ok(c) = self.clone_value(v, &s) else {
+                self.finish(Term::Panic("value.closure_copy"));
+                return;
+            };
             self.write(&at, c);
         }
     }
@@ -132,6 +133,97 @@ pub fn main(cap io: Io) -> Unit {
             copy.1.contains(&RtFn::ClosureCopy),
             "the copy thunk of an environment holding a closure copies that closure: {:?}",
             copy.1
+        );
+    }
+
+    /// A plain closure owns what it captures by `sink` (R1419, #4291): its environment has a
+    /// drop thunk that frees the captured list and a copy thunk that copies it, so dropping the
+    /// closure, wherever its owner drops it, frees the capture.
+    #[test]
+    fn a_plain_closure_owns_its_sink_capture() {
+        let src = "module m
+
+fn yes(sink g: Fn() -> i64) -> i64 {
+    let n: i64 = g()
+    ret n
+}
+
+pub fn main(cap io: Io) -> Unit {
+    var t: List[i64] = std.list.new[i64]()
+    std.list.append[i64](inout t, sink 7)
+    let ys: List[i64] = move t
+    let f: Fn() -> i64 = fn [sink ys]() -> i64 {
+        let n: i64 = std.list.len[i64](let ys)
+        ret n
+    }
+    let n: i64 = yes(sink f)
+    ret ()
+}
+";
+        let funcs = rt_calls(src);
+        let calls = |name: &str| {
+            &funcs
+                .iter()
+                .find(|(n, _)| n == name)
+                .unwrap_or_else(|| panic!("a `{name}` function: {funcs:?}"))
+                .1
+        };
+        assert!(
+            calls("main").contains(&RtFn::ClosureAlloc),
+            "an environment that owns a list has thunks: {:?}",
+            calls("main")
+        );
+        assert!(
+            calls("drop").contains(&RtFn::ListFree),
+            "the drop thunk frees the captured list: {:?}",
+            calls("drop")
+        );
+        assert!(
+            calls("copy").contains(&RtFn::ListCopy),
+            "the copy thunk copies the captured list: {:?}",
+            calls("copy")
+        );
+    }
+
+    /// A `once` literal's environment owns its captures until the call, so a closure never
+    /// called frees them with the block; its body takes them out of the block on entry, as the
+    /// call takes the environment by `sink` and the body owns them from there (4.6, #4354).
+    #[test]
+    fn a_once_closure_body_takes_its_captures() {
+        let src = "module m
+
+pub fn main(cap io: Io) -> Unit {
+    let a: Str = std.text.concat(let \"ab\", let \"cd\")
+    let f: once Fn() -> Str = once fn [sink a]() -> Str {
+        ret a
+    }
+    let s: Str = f()
+    std.io.print(cap io, let s)
+    ret ()
+}
+";
+        let funcs = rt_calls(src);
+        let calls = |name: &str| {
+            &funcs
+                .iter()
+                .find(|(n, _)| n == name)
+                .unwrap_or_else(|| panic!("a `{name}` function: {funcs:?}"))
+                .1
+        };
+        assert!(
+            calls("main").contains(&RtFn::ClosureAlloc),
+            "the environment owns the capture until the call: {:?}",
+            calls("main")
+        );
+        assert!(
+            calls("drop").contains(&RtFn::StrFree),
+            "dropping a closure never called frees its capture: {:?}",
+            calls("drop")
+        );
+        assert!(
+            calls("closure").contains(&RtFn::EnvTake),
+            "the body takes its captures out of the environment: {:?}",
+            calls("closure")
         );
     }
 }

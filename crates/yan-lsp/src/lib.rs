@@ -8,6 +8,7 @@ use lsp_server::{Connection, ErrorCode, Message, Notification, Request, RequestI
 use pos::Encoding;
 use serde_json::{Value, json};
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::Arc;
 use yan_diag::{Diagnostic, Severity, Span};
 use yan_ide::{Database, SourceFile, SymbolKind};
@@ -132,6 +133,16 @@ impl Server {
         }
     }
 
+    /// The text of the file at `path` as the session sees it: an open document's, else what is
+    /// on disk.
+    fn text_at(&self, path: &str) -> Option<String> {
+        self.docs
+            .values()
+            .find(|d| d.file.path(&self.db).display().to_string() == path)
+            .map(|d| d.file.text(&self.db).clone())
+            .or_else(|| std::fs::read_to_string(path).ok())
+    }
+
     fn update(&mut self, uri: &str, text: &str) -> Vec<Message> {
         let path = pos::uri_to_path(uri);
         let file = self.db.file(&path, text);
@@ -151,7 +162,7 @@ impl Server {
                     .map(|msg| tool_failure(&yan_ide::examples::failure(msg)));
                 d.extend(ex.unwrap_or_default());
                 d.iter()
-                    .map(|d| diagnostic(d, uri, text, self.encoding))
+                    .map(|d| diagnostic(d, uri, text, self.encoding, &|p| self.text_at(p)))
                     .chain(failed)
                     .collect()
             }
@@ -324,7 +335,7 @@ impl Server {
                     "title": title,
                     "kind": "quickfix",
                     "isPreferred": preferred,
-                    "diagnostics": [diagnostic(d, &uri, text, self.encoding)],
+                    "diagnostics": [diagnostic(d, &uri, text, self.encoding, &|p| self.text_at(p))],
                     "edit": { "changes": { uri.clone(): edits } },
                 }));
             }
@@ -414,24 +425,60 @@ fn range(s: Span, text: &str, enc: Encoding) -> Value {
     })
 }
 
-fn diagnostic(d: &Diagnostic, uri: &str, text: &str, enc: Encoding) -> Value {
-    let mut message = d.message.clone();
+/// The LSP form of `d`, a diagnostic of the document `uri` whose text is `text`. A label in another
+/// file (R290) is related information at that file's URI, its position read in `other`'s text of
+/// it, or by byte column when that is not known. An error of another module the document's link
+/// reads (R1477) sits at the document's start, names its file, and has its place as the first
+/// related information (#3818).
+fn diagnostic(
+    d: &Diagnostic,
+    uri: &str,
+    text: &str,
+    enc: Encoding,
+    other: &dyn Fn(&str) -> Option<String>,
+) -> Value {
+    let elsewhere = !d.file.is_empty() && Path::new(&d.file) != pos::uri_to_path(uri);
+    let at_other = |file: &str, span: Span| match other(file) {
+        Some(t) => range(span, &t, enc),
+        None => range(span, "", Encoding::Utf8),
+    };
+    let mut message = if elsewhere {
+        format!("{}: {}", d.file, d.message)
+    } else {
+        d.message.clone()
+    };
     for n in &d.notes {
         message.push_str("\nnote: ");
         message.push_str(n);
     }
-    let related: Vec<Value> = d
-        .labels
-        .iter()
-        .map(|l| {
-            json!({
-                "location": { "uri": uri, "range": range(l.span, text, enc) },
-                "message": l.text,
-            })
+    let own = elsewhere.then(|| {
+        json!({
+            "location": { "uri": pos::path_to_uri(&d.file), "range": at_other(&d.file, d.span) },
+            "message": d.message,
         })
+    });
+    let related: Vec<Value> = own
+        .into_iter()
+        .chain(d.labels.iter().map(|l| {
+            let location = match (l.file.is_empty(), elsewhere) {
+                (true, false) => json!({ "uri": uri, "range": range(l.span, text, enc) }),
+                (true, true) => {
+                    json!({ "uri": pos::path_to_uri(&d.file), "range": at_other(&d.file, l.span) })
+                }
+                (false, _) => {
+                    json!({ "uri": pos::path_to_uri(&l.file), "range": at_other(&l.file, l.span) })
+                }
+            };
+            json!({ "location": location, "message": l.text })
+        }))
         .collect();
+    let at = if elsewhere {
+        json!({ "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 0 } })
+    } else {
+        range(d.span, text, enc)
+    };
     json!({
-        "range": range(d.span, text, enc),
+        "range": at,
         "severity": match d.severity {
             Severity::Error => 1,
             Severity::Warning => 2,
@@ -539,6 +586,84 @@ mod alias_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_error_of_a_linked_module_points_to_its_own_file() {
+        let at = Span {
+            line: 3,
+            col: 18,
+            end_line: 3,
+            end_col: 20,
+        };
+        let d = Diagnostic::error("E102", "/p/src/sib.yn", at, "f", "unclosed bracket");
+        let other =
+            |p: &str| (p == "/p/src/sib.yn").then(|| "a\nb\npub f() -> int = (1 +\n".to_owned());
+        let v = diagnostic(
+            &d,
+            "file:///p/src/main.yn",
+            "main\n",
+            Encoding::Utf16,
+            &other,
+        );
+        assert_eq!(v["range"]["start"], json!({"line": 0, "character": 0}));
+        assert_eq!(v["message"], "/p/src/sib.yn: unclosed bracket");
+        let related = &v["relatedInformation"][0]["location"];
+        assert_eq!(related["uri"], "file:///p/src/sib.yn");
+        assert_eq!(
+            related["range"]["start"],
+            json!({"line": 2, "character": 17})
+        );
+        let own = diagnostic(
+            &Diagnostic::error("E102", "/p/src/main.yn", at, "f", "x"),
+            "file:///p/src/main.yn",
+            "a\nb\npub f() -> int = (1 +\n",
+            Encoding::Utf16,
+            &other,
+        );
+        assert_eq!(own["range"]["start"], json!({"line": 2, "character": 17}));
+        assert_eq!(own["relatedInformation"], json!([]));
+    }
+
+    #[test]
+    fn a_label_in_another_file_is_related_information_there() {
+        let at = |line, col| Span {
+            line,
+            col,
+            end_line: line,
+            end_col: col + 4,
+        };
+        let mut d = Diagnostic::error("E220", "/p/src/main.yn", at(1, 1), "impl", "again")
+            .with_label(at(1, 1), "here");
+        d.labels.push(yan_diag::Label {
+            file: "/p/src/traits.yn".into(),
+            ..yan_diag::Label::new(at(2, 6), "first implemented")
+        });
+        let other = |p: &str| (p == "/p/src/traits.yn").then(|| "x\n😀 impl\n".to_owned());
+        let v = diagnostic(
+            &d,
+            "file:///p/src/main.yn",
+            "impl\n",
+            Encoding::Utf16,
+            &other,
+        );
+        let related = &v["relatedInformation"];
+        assert_eq!(related[0]["location"]["uri"], "file:///p/src/main.yn");
+        assert_eq!(related[1]["location"]["uri"], "file:///p/src/traits.yn");
+        assert_eq!(
+            related[1]["location"]["range"]["start"],
+            json!({"line": 1, "character": 3})
+        );
+        assert_eq!(related[1]["message"], "first implemented");
+        let v = diagnostic(
+            &d,
+            "file:///p/src/main.yn",
+            "impl\n",
+            Encoding::Utf16,
+            &|_| None,
+        );
+        let start = &v["relatedInformation"][1]["location"]["range"]["start"];
+        assert_eq!(*start, json!({"line": 1, "character": 5}));
+    }
 
     #[test]
     fn a_panicking_handler_answers_with_i002() {

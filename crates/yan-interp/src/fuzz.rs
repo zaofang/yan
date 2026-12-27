@@ -2,7 +2,8 @@
 //! sequences the R301 generators read, keep every input that reaches a new edge or hit-count
 //! bucket of the VM's coverage map (`cov`), and shrink the first failing one with the R301
 //! shrinker. Inputs are drawn, run and shrunk by `prop::Runner`, so a fuzzed case is exactly a
-//! property test case.
+//! property test case, on whichever [`Engine`] runs it: the interpreter, or the checked machine
+//! of `--ub`, each recording into the one [`cov::Trace`] the loop reads.
 //!
 //! The mutations are AFL's havoc stage over choices instead of bytes (Zalewski; Fioraldi et al.,
 //! "AFL++", WOOT 2020), each value kept inside the bound its draw had, plus input-to-state
@@ -20,7 +21,7 @@ use yan_rt::rand::{ChaCha8, below, split};
 
 use crate::Limits;
 use crate::cov;
-use crate::prop::{Outcome, Prop, Runner, on_test_thread};
+use crate::prop::{Engine, Outcome, Prop, Runner, on_test_thread};
 
 /// Random cases run after the seeds and before mutation, the first with every choice zero.
 const RANDOM_SEEDS: u64 = 16;
@@ -35,7 +36,7 @@ const HAVOC: u64 = u64::MAX;
 
 /// One compare's operands as choice-sized magnitudes, and whether their signs differ.
 ///
-/// An integer draws a sign choice (bound 1) and then its magnitude (`prop::Gen::int`), so
+/// An integer draws a sign choice (bound 1) and then its magnitude (`yan_core::arbitrary`), so
 /// writing one operand's magnitude where the other's stands reaches it only with the sign
 /// choice before it turned over too.
 type Pair = (u64, u64, bool);
@@ -299,7 +300,8 @@ impl Fuzz {
 }
 
 /// Turn over the sign choice of the integer whose magnitude is choice `j`: the choice before it,
-/// when that one has bound 1 (`prop::Gen::int` draws a sign, then a magnitude).
+/// when that one has bound 1 (the derived generator of an integer draws a sign, then a magnitude,
+/// `yan_core::arbitrary`).
 fn flip_sign(c: &mut [u64], bounds: &[u64], j: usize) {
     if let Some(s) = j.checked_sub(1)
         && bounds.get(s) == Some(&1)
@@ -309,12 +311,13 @@ fn flip_sign(c: &mut [u64], bounds: &[u64], j: usize) {
     }
 }
 
-/// Fuzz property test `f` of `m` for up to `execs` more cases, stopping early at `until` once it
-/// has run one. Returns
-/// the shrunk failure, reported as `test_prop` reports one, when a case fails or cannot run.
+/// Fuzz property test `f` of `m` on the interpreter for up to `execs` more cases, stopping early
+/// at `until` once it has run one. Returns the shrunk failure, reported as `test_prop` reports
+/// one, when a case fails or cannot run.
 #[allow(clippy::too_many_arguments)]
 pub fn fuzz_prop(
     m: &Module,
+    written: &Module,
     f: &str,
     limits: Limits,
     out: &mut (dyn Write + Send),
@@ -324,33 +327,54 @@ pub fn fuzz_prop(
     execs: u64,
     until: Option<Instant>,
 ) -> Option<Prop> {
-    on_test_thread(|| {
-        let mut runner = match Runner::new(m, f, limits, spent, sim) {
-            Ok(runner) => runner,
-            Err(e) => return Some(Prop::unsupported(e.to_string(), 0)),
-        };
-        let end = fuzz.execs.saturating_add(execs);
-        // A test runs at least one case, so a pass under `--for` never rests on none.
-        while fuzz.execs < end && (fuzz.execs == 0 || until.is_none_or(|t| Instant::now() < t)) {
-            let (prefix, tail) = fuzz.next();
-            cov::begin();
-            let (o, drawn) = runner.case(&prefix, tail, &mut Vec::new());
-            let (new, pairs) = cov::end(|t| fuzz.merge(t));
-            fuzz.execs += 1;
-            let ran = u32::try_from(fuzz.execs).unwrap_or(u32::MAX);
-            match o {
-                Outcome::Limit(l) => return Some(Prop::limited(l, ran)),
-                Outcome::Fail(kind) => return Some(runner.minimize(out, &kind, drawn, ran)),
-                Outcome::Unsupported(what) => return Some(Prop::unsupported(what, ran)),
-                Outcome::Pass | Outcome::Discard if new => {
-                    fuzz.add(drawn, std::mem::take(&mut runner.bounds), pairs);
-                }
-                Outcome::Pass | Outcome::Discard => {}
-            }
-        }
-        None
+    on_test_thread(|| match Runner::new(m, written, f, limits, spent, sim) {
+        Ok(mut runner) => fuzz_cases(&mut runner, out, fuzz, execs, until),
+        Err(e) => Some(Prop::unsupported(e.to_string(), 0)),
     })
     .unwrap_or_else(|| Some(Prop::crashed()))
+}
+
+/// [`fuzz_prop`] over `engine`, on the calling thread: the checked machine's fuzzing under
+/// `yan test --fuzz NAME --ub`, steered by the coverage the engine records (R303, #4093).
+pub fn fuzz_on<E: Engine>(
+    engine: E,
+    out: &mut (dyn Write + Send),
+    fuzz: &mut Fuzz,
+    execs: u64,
+    until: Option<Instant>,
+) -> Option<Prop> {
+    fuzz_cases(&mut Runner::with(engine), out, fuzz, execs, until)
+}
+
+/// The fuzzing loop of every engine: each case runs with a trace the engine fills, which is
+/// folded into the coverage reached so far.
+fn fuzz_cases<E: Engine>(
+    runner: &mut Runner<E>,
+    out: &mut (dyn Write + Send),
+    fuzz: &mut Fuzz,
+    execs: u64,
+    until: Option<Instant>,
+) -> Option<Prop> {
+    let mut trace = cov::Trace::default();
+    let end = fuzz.execs.saturating_add(execs);
+    // A test runs at least one case, so a pass under `--for` never rests on none.
+    while fuzz.execs < end && (fuzz.execs == 0 || until.is_none_or(|t| Instant::now() < t)) {
+        let (prefix, tail) = fuzz.next();
+        let (o, drawn) = runner.covered(&prefix, tail, &mut trace);
+        let (new, pairs) = fuzz.merge(&trace);
+        fuzz.execs += 1;
+        let ran = u32::try_from(fuzz.execs).unwrap_or(u32::MAX);
+        match o {
+            Outcome::Limit(l) => return Some(Prop::limited(l, ran)),
+            Outcome::Fail(kind) => return Some(runner.minimize(out, &kind, drawn, ran)),
+            Outcome::Unsupported(what) => return Some(Prop::unsupported(what, ran)),
+            Outcome::Pass | Outcome::Discard if new => {
+                fuzz.add(drawn, runner.take_bounds(), pairs);
+            }
+            Outcome::Pass | Outcome::Discard => {}
+        }
+    }
+    None
 }
 
 #[cfg(test)]
@@ -382,6 +406,7 @@ mod tests {
         let mut f = Fuzz::new(seed, Vec::new());
         let found = fuzz_prop(
             m,
+            m,
             "test_rare",
             Limits::default(),
             &mut Vec::new(),
@@ -399,6 +424,7 @@ mod tests {
         let m = module(RARE);
         for seed in 0..4 {
             let p = test_prop(
+                &m,
                 &m,
                 "test_rare",
                 Limits::default(),
@@ -487,6 +513,7 @@ jump _k2(false)\n\
         let mut split = Fuzz::new(3, Vec::new());
         for _ in 0..2 {
             fuzz_prop(
+                &m,
                 &m,
                 "test_rare",
                 Limits::default(),

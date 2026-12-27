@@ -1,0 +1,5 @@
+spec = "18.4"
+rows = ["R1485", "R300"]
+note = "a stored trace is approved by its hash: a locked trace whose bytes no longer match is E014 under the gate (#4050)"
+command = ["test", "--gate"]
+code = "E014"

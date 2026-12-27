@@ -33,9 +33,20 @@ impl Lower<'_, '_, '_> {
         inouts.push((pl.root.clone(), key, whole));
     }
 
-    /// Whether `n`, named in an escaping closure, is a `var` local it would capture by reference
-    /// (4.6, E406).
-    pub(super) fn captured_var(&self, n: &str) -> bool {
-        self.mutable.contains(n) && self.locals.contains_key(n)
+    /// E406 at the first `var` local the escaping lambda `e` captures, which it would capture
+    /// by reference (4.6).
+    pub(super) fn var_capture(&mut self, e: &j::Expr) {
+        let j::ExprKind::Lambda(ps, body) = &e.kind else {
+            return;
+        };
+        let mut hit = None;
+        super::subexprs::free_names(ps, body, &mut |n, x| {
+            if hit.is_none() && self.mutable.contains(n) && self.locals.contains_key(n) {
+                hit = Some((n.to_owned(), x.span));
+            }
+        });
+        if let Some((n, sp)) = hit {
+            self.err("E406", sp, yan_diag::message("E406", &[("n", &n)]));
+        }
     }
 }

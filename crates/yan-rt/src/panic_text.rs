@@ -9,6 +9,7 @@
 //! fields of R796 to `yan_rt_panic*`, which call [`describe`]. A key outside both lists is a
 //! compiler bug and stops the process (fail loud).
 
+use std::cell::Cell;
 use std::fmt::Display;
 
 use crate::abi::PanicOperand;
@@ -118,6 +119,11 @@ pub const SITES: &[Site] = &[
         "a `Lazy` forced inside its own initializer",
     ),
     site(
+        "value.closure_copy",
+        "value",
+        "a copy of a closure that owns a value native code cannot copy",
+    ),
+    site(
         "unreachable.ref_dropped",
         "unreachable",
         "a `Ref` was used after its arena was dropped",
@@ -145,6 +151,7 @@ pub fn generic(kind: &str) -> &'static str {
         "shutdown" => "a task outlived the cancel grace of a drained scope",
         "supervisor" => "a supervisor exceeded its restart intensity",
         "wire" => "a value the Wire codec rejects",
+        "stack" => "the stack overflowed",
         "compile_error" => "stage 0 reached `compile_error`",
         "toolchain" => "a toolchain query failed",
         "reify" => "a reified type names a field or variant twice",
@@ -171,6 +178,17 @@ pub fn kind_of(key: &str) -> Option<&'static str> {
         return Some(k);
     }
     SITES.iter().find(|s| s.key == key).map(|s| s.kind)
+}
+
+/// The kind a panic raised at site `key` reports.
+///
+/// # Panics
+/// When `key` names no kind or site: a compiler bug.
+pub fn raised_kind(key: &str) -> &'static str {
+    match kind_of(key) {
+        Some(kind) => kind,
+        None => panic!("`{key}` is no panic kind of 8.3 and no site of yan_rt::panic_text::SITES"),
+    }
 }
 
 /// The integer operation of an `overflow` or `div_zero` panic.
@@ -244,15 +262,336 @@ pub fn wire_start(why: impl std::fmt::Display) -> String {
     format!("a start argument: {why}")
 }
 
-/// A `conversion` panic of `int(s)` on text `s` that is no integer literal (R935).
+/// A `conversion` panic of `int(s)` on text `s` that is no integer literal (R935): `s` shows as a
+/// `Str` side of an `assert` does, its type name or in a local debug run an excerpt (R1495).
 pub fn int_literal(s: &str) -> String {
-    format!("invalid literal for int(): {s:?}")
+    int_literal_shown(s, local_debug())
 }
 
-/// A `conversion` panic of `float(s)` on text `s` that is no float literal (R935).
-pub fn float_literal(s: &str) -> String {
-    format!("could not convert string to float: {s:?}")
+fn int_literal_shown(s: &str, excerpts: bool) -> String {
+    format!("invalid literal for int(): {}", str_side(s).shown(excerpts))
 }
+
+/// A `conversion` panic of `float(s)` on text `s` that is no float literal (R1057), `s` shown as
+/// in [`int_literal`].
+pub fn float_literal(s: &str) -> String {
+    float_literal_shown(s, local_debug())
+}
+
+fn float_literal_shown(s: &str, excerpts: bool) -> String {
+    format!(
+        "could not convert string to float: {}",
+        str_side(s).shown(excerpts)
+    )
+}
+
+/// The input of `int(s)` or `float(s)`, a `Str`.
+fn str_side(text: &str) -> Side<'_> {
+    Side::Text {
+        ty: TEXT_TYPES[0],
+        text,
+    }
+}
+
+/// A `bounds` panic of indexing a dict, or a sorted dict when `sorted`, with a key it does not
+/// hold (R884): the key shows as a side of an `assert` does, a number by value, other keys by
+/// their type name, and a text key in a local debug run as an excerpt (R1495).
+pub fn missing_key(key: Side<'_>, sorted: bool) -> String {
+    missing_key_shown(key, sorted, local_debug())
+}
+
+fn missing_key_shown(key: Side<'_>, sorted: bool, excerpts: bool) -> String {
+    let dict = if sorted { "sorted dict" } else { "dict" };
+    format!("key {} is not in the {dict}", key.shown(excerpts))
+}
+
+/// The static types whose `assert` sides are text (8.3, R796): a local debug run may show an
+/// excerpt of such a side. [`Side::code`] numbers them from 2.
+pub const TEXT_TYPES: [&str; 3] = ["Str", "char", "StrView"];
+
+/// The static types other than the integers whose `assert` sides are numbers, as Yan Core prints
+/// them: the types R796 gives operand fields, a float, a `bool` or a unit-carrying number.
+const NUMBER_TYPES: &[&str] = &["f32", "f64", "bool", "Duration", "Instant"];
+
+/// Whether `ty` is an integer type as Yan Core prints it (3.4, 11): a fixed or arbitrary width
+/// `iN` or `uN` of 1 to 128 bits, `bigint`, or an address, `Addr`. Each is a number of R796.
+pub fn is_integer_type(ty: &str) -> bool {
+    if matches!(ty, "bigint" | "Addr") {
+        return true;
+    }
+    ty.split_at_checked(1).is_some_and(|(sign, bits)| {
+        matches!(sign, "i" | "u")
+            && !bits.starts_with('0')
+            && bits.bytes().all(|b| b.is_ascii_digit())
+            && bits.parse::<u8>().is_ok_and(|n| (1..=128).contains(&n))
+    })
+}
+
+/// The generic types whose instances are unit-carrying numbers (11.4).
+const NUMBER_HEADS: &[&str] = &["Quantity", "QuantityPoint"];
+
+/// The longest excerpt of a text side a local debug run shows, in chars of its escaped form,
+/// quotes left out (8.3).
+pub const EXCERPT_CHARS: usize = 64;
+
+/// How an `assert` message shows a side of the comparison it tested.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SideKind {
+    /// A number (R796): its value, as `repr` shows it inside a container.
+    Value,
+    /// Text, of type `TEXT_TYPES[i]`: its type name, or in a local debug run an escaped excerpt.
+    Text(usize),
+    /// Anything else (text inside a container, bytes, a collection, a record or sum, `Secret`,
+    /// `Untrusted`, a pointer): its type name only.
+    Type,
+}
+
+/// How an `assert` message shows a side of static type `ty`, the type as Yan Core prints it
+/// (`yan_core::type_text`). The interpreter and native code both ask here, so a side reads the
+/// same on every backend.
+pub fn side_kind(ty: &str) -> SideKind {
+    if let Some(i) = TEXT_TYPES.iter().position(|t| *t == ty) {
+        return SideKind::Text(i);
+    }
+    let head = ty.split_once('[').map_or(ty, |(h, _)| h);
+    if is_integer_type(ty) || NUMBER_TYPES.contains(&ty) || NUMBER_HEADS.contains(&head) {
+        SideKind::Value
+    } else {
+        SideKind::Type
+    }
+}
+
+/// One side of the comparison a failed `assert` tested.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side<'a> {
+    /// A number, as `repr` shows it inside a container.
+    Value(&'a str),
+    /// Text: its type name `ty` and its content `text`, unescaped.
+    Text { ty: &'a str, text: &'a str },
+    /// Its type name.
+    Type(&'a str),
+}
+
+impl<'a> Side<'a> {
+    /// The side of kind `kind` and static type `ty`, with `s` its `repr` for a number, its content
+    /// for text, and unused otherwise.
+    pub fn new(kind: SideKind, ty: &'a str, s: &'a str) -> Side<'a> {
+        match kind {
+            SideKind::Value => Side::Value(s),
+            SideKind::Text(_) => Side::Text { ty, text: s },
+            SideKind::Type => Side::Type(ty),
+        }
+    }
+
+    /// The number native code passes for a side of `kind` (`yan_rt_assert_text`): 0 for a number,
+    /// 1 for a type name, `2 + i` for text of type `TEXT_TYPES[i]`.
+    pub fn code(kind: SideKind) -> i64 {
+        match kind {
+            SideKind::Value => 0,
+            SideKind::Type => 1,
+            SideKind::Text(i) => 2 + i as i64,
+        }
+    }
+
+    /// The side native code passes as `code` with the string `s`: a number's `repr`, a type name,
+    /// or text's content.
+    ///
+    /// # Panics
+    /// On a code [`Side::code`] does not give: a compiler bug.
+    pub fn decode(code: i64, s: &'a str) -> Side<'a> {
+        match code {
+            0 => Side::Value(s),
+            1 => Side::Type(s),
+            _ => match usize::try_from(code - 2)
+                .ok()
+                .and_then(|i| TEXT_TYPES.get(i))
+            {
+                Some(ty) => Side::Text { ty, text: s },
+                None => panic!("{code} is no `assert` side code (yan_rt::panic_text::Side::code)"),
+            },
+        }
+    }
+
+    fn shown(self, excerpts: bool) -> String {
+        match self {
+            Side::Value(s) | Side::Type(s) => s.to_owned(),
+            Side::Text { text, .. } if excerpts => excerpt(text),
+            Side::Text { ty, .. } => ty.to_owned(),
+        }
+    }
+}
+
+thread_local! {
+    /// Whether the run on this thread is a local debug run (8.3, R1492): the one place the mode
+    /// lives. It is per thread, not per process, so runs that overlap in one process (the MCP
+    /// server's `run_tests` and `query`, tests of the toolchain) keep their own modes; a thread a
+    /// run starts takes the run's mode with [`Mode::here`] and [`Mode::enter`]. Off on a thread
+    /// that was given none, so a thread that misses it shows type names, never an excerpt.
+    static LOCAL_DEBUG: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Mark the run this thread starts as a local debug run (8.3), or as none: a run `yan run`
+/// starts at level `check`, or one of `yan debug`, `yan replay` and `yan profile`. Text sides
+/// of a failed `assert` then show an excerpt in place of their type name. Off by default, so an
+/// executable `yan build` wrote never shows one. The threads the run starts inherit the mode
+/// through [`Mode`].
+pub fn set_local_debug(on: bool) {
+    LOCAL_DEBUG.with(|m| m.set(on));
+}
+
+/// A local debug run on this thread for as long as it lives: [`LocalDebugRun::start`] marks the
+/// thread's run as one, and the drop puts back what was set before, on every exit, an error or
+/// an unwind included. A command that runs programs inside a longer-lived process (the MCP
+/// server's `run_tests`) leaves the mode as it found it for the next request, and a run on
+/// another thread never sees it. The guard is not `Send`: it ends on the thread it began on.
+#[must_use = "the mode ends when the guard drops"]
+pub struct LocalDebugRun {
+    before: bool,
+    _here: std::marker::PhantomData<*const ()>,
+}
+
+impl LocalDebugRun {
+    /// Mark this thread's run as a local debug run until the guard drops.
+    pub fn start() -> LocalDebugRun {
+        LocalDebugRun {
+            before: LOCAL_DEBUG.with(|m| m.replace(true)),
+            _here: std::marker::PhantomData,
+        }
+    }
+}
+
+impl Drop for LocalDebugRun {
+    fn drop(&mut self) {
+        LOCAL_DEBUG.with(|m| m.set(self.before));
+    }
+}
+
+/// The mode of the run on this thread, carried to a thread the run starts: take it with
+/// [`Mode::here`] before the spawn and run the thread's body under [`Mode::enter`]. Every
+/// thread that runs program code for a run (the interpreter's deep-stack thread, the machine's,
+/// a native `par` worker) takes it so; one that does not shows type names only.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[must_use = "a mode does nothing until a thread enters it"]
+pub struct Mode {
+    local_debug: bool,
+}
+
+impl Mode {
+    /// The mode of the run on this thread.
+    pub fn here() -> Mode {
+        Mode {
+            local_debug: local_debug(),
+        }
+    }
+
+    /// No local debug run, whatever the run on this thread: stage 0 (8.3).
+    pub const OFF: Mode = Mode { local_debug: false };
+
+    /// Run `f` on this thread in this mode, and put back the thread's own mode after it, on
+    /// every exit, an unwind included.
+    pub fn enter<T>(self, f: impl FnOnce() -> T) -> T {
+        struct Restore(bool);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                LOCAL_DEBUG.with(|m| m.set(self.0));
+            }
+        }
+        let _restore = Restore(LOCAL_DEBUG.with(|m| m.replace(self.local_debug)));
+        f()
+    }
+}
+
+/// Whether a panic raised on this thread shows text excerpts: the run on this thread is a local
+/// debug run, outside [`outside_local_debug`].
+pub fn local_debug() -> bool {
+    LOCAL_DEBUG.with(Cell::get)
+}
+
+/// Run `f` with text excerpts off on this thread, whatever the run: stage 0 evaluates at
+/// compile time, and its panics become diagnostics that read the same in every command (8.3).
+pub fn outside_local_debug<T>(f: impl FnOnce() -> T) -> T {
+    Mode::OFF.enter(f)
+}
+
+/// The escape of `c` inside an excerpt quoted with `q`, or `None` when it prints as itself:
+/// backslash and the quote, then as R1444 escapes diagnostic text a control character, U+2028
+/// and U+2029, and also the bidirectional controls, which reorder a terminal line.
+fn escape(c: char, q: char) -> Option<String> {
+    Some(match c {
+        '\\' => "\\\\".to_owned(),
+        '\n' => "\\n".to_owned(),
+        '\r' => "\\r".to_owned(),
+        '\t' => "\\t".to_owned(),
+        c if c == q => format!("\\{c}"),
+        c if c.is_control()
+            || matches!(
+                c,
+                '\u{2028}'
+                    | '\u{2029}'
+                    | '\u{61c}'
+                    | '\u{200e}'
+                    | '\u{200f}'
+                    | '\u{202a}'..='\u{202e}'
+                    | '\u{2066}'..='\u{2069}'
+            ) =>
+        {
+            format!("\\u{{{:x}}}", c as u32)
+        }
+        _ => return None,
+    })
+}
+
+/// The excerpt of a text side a local debug run shows (8.3): quoted as `repr` quotes text, each
+/// character [`escape`] names escaped, cut at [`EXCERPT_CHARS`] chars of escaped text; a cut
+/// excerpt ends `... (N chars)`, with `N` the length of the whole text.
+pub fn excerpt(text: &str) -> String {
+    let q = if text.contains('\'') && !text.contains('"') {
+        '"'
+    } else {
+        '\''
+    };
+    let (mut body, mut width, mut cut) = (String::new(), 0, false);
+    for c in text.chars() {
+        let e = escape(c, q);
+        let w = e.as_ref().map_or(1, |e| e.chars().count());
+        if width + w > EXCERPT_CHARS {
+            cut = true;
+            break;
+        }
+        width += w;
+        match e {
+            Some(e) => body.push_str(&e),
+            None => body.push(c),
+        }
+    }
+    if cut {
+        format!("{q}{body}{q}... ({} chars)", text.chars().count())
+    } else {
+        format!("{q}{body}{q}")
+    }
+}
+
+/// An `assert` panic at source line `line` (R885): `line N`, and when the asserted bool was bound
+/// by a comparison, `: left is L, right is R`. A number shows its value and any other side its
+/// type name, except that a local debug run shows an excerpt of a text side (8.3, R796).
+pub fn assert(line: impl Display, sides: Option<[Side<'_>; 2]>) -> String {
+    assert_shown(line, sides, local_debug())
+}
+
+/// [`assert`], with `excerpts` in place of whether this is a local debug run.
+pub fn assert_shown(line: impl Display, sides: Option<[Side<'_>; 2]>, excerpts: bool) -> String {
+    match sides {
+        Some([l, r]) => format!(
+            "line {line}: left is {}, right is {}",
+            l.shown(excerpts),
+            r.shown(excerpts)
+        ),
+        None => format!("line {line}"),
+    }
+}
+
+/// The `assert` panic of `std.test.assume(False)` outside a property test (R301).
+pub const ASSUME_OUTSIDE: &str = "assume(False) outside a property test";
 
 /// A `bounds` panic of `named(name)` on a match whose pattern has no group `name` (R910).
 pub fn no_group(name: &str) -> String {
@@ -292,9 +631,7 @@ fn ty<'a>(fields: &'a [(&str, PanicOperand)]) -> Option<&'a str> {
 /// # Panics
 /// When `key` names no kind or site: a compiler bug.
 pub fn describe(key: &str, fields: &[(&str, PanicOperand)]) -> (&'static str, String) {
-    let Some(kind) = kind_of(key) else {
-        panic!("`{key}` is no panic kind of 8.3 and no site of yan_rt::panic_text::SITES");
-    };
+    let kind = raised_kind(key);
     let built = match kind {
         // An index, or an exact slice's `start` and `stop` (R499).
         "bounds" if key == kind => match int(fields, "index") {
@@ -354,6 +691,200 @@ mod tests {
     }
 
     #[test]
+    fn assert_names_the_line_and_both_sides() {
+        assert_eq!(assert_shown(9, None, true), "line 9");
+        let text = Side::Text {
+            ty: "Str",
+            text: "a",
+        };
+        let sides = [text, Side::Type("List[i64]")];
+        assert_eq!(
+            assert_shown(8, Some(sides), true),
+            "line 8: left is 'a', right is List[i64]"
+        );
+        assert_eq!(
+            assert_shown(8, Some(sides), false),
+            "line 8: left is Str, right is List[i64]"
+        );
+        let nums = [Side::Value("0.5"), Side::Value("1.0")];
+        for excerpts in [false, true] {
+            assert_eq!(
+                assert_shown(3, Some(nums), excerpts),
+                "line 3: left is 0.5, right is 1.0"
+            );
+        }
+    }
+
+    #[test]
+    fn sides_are_classed_by_their_static_type() {
+        assert_eq!(side_kind("i64"), SideKind::Value);
+        assert_eq!(side_kind("bool"), SideKind::Value);
+        assert_eq!(side_kind("Quantity[f64, m]"), SideKind::Value);
+        for ty in ["u8", "i128", "u128", "i24", "u7", "i1", "bigint", "Addr"] {
+            assert_eq!(side_kind(ty), SideKind::Value, "{ty}");
+        }
+        for ty in [
+            "i0",
+            "i129",
+            "u08",
+            "int",
+            "item",
+            "T",
+            "List[bigint]",
+            "Ptr[Addr]",
+        ] {
+            assert_eq!(side_kind(ty), SideKind::Type, "{ty}");
+        }
+        assert_eq!(side_kind("Str"), SideKind::Text(0));
+        assert_eq!(side_kind("char"), SideKind::Text(1));
+        for ty in [
+            "Secret[Str]",
+            "Untrusted[Str]",
+            "List[Str]",
+            "Bytes",
+            "Color",
+            "Unit",
+        ] {
+            assert_eq!(side_kind(ty), SideKind::Type, "{ty}");
+        }
+        for kind in [SideKind::Value, SideKind::Type, SideKind::Text(2)] {
+            let s = Side::new(kind, "StrView", "x");
+            assert_eq!(
+                Side::decode(
+                    Side::code(kind),
+                    if kind == SideKind::Type {
+                        "StrView"
+                    } else {
+                        "x"
+                    }
+                ),
+                s
+            );
+        }
+    }
+
+    #[test]
+    fn a_long_text_side_is_cut_at_the_bound() {
+        let short = "a".repeat(EXCERPT_CHARS);
+        assert_eq!(excerpt(&short), format!("'{short}'"));
+        let long = "b".repeat(300);
+        assert_eq!(
+            excerpt(&long),
+            format!("'{}'... (300 chars)", "b".repeat(EXCERPT_CHARS))
+        );
+        // An escape is never split: the cut falls before it.
+        let text = format!("{}\u{1b}", "c".repeat(EXCERPT_CHARS - 2));
+        assert_eq!(
+            excerpt(&text),
+            format!(
+                "'{}'... ({} chars)",
+                "c".repeat(EXCERPT_CHARS - 2),
+                EXCERPT_CHARS - 1
+            )
+        );
+        assert_eq!(excerpt("\u{e9}t\u{e9}"), "'\u{e9}t\u{e9}'");
+    }
+
+    #[test]
+    fn a_text_side_escapes_controls_and_quotes() {
+        assert_eq!(excerpt("al\"ice"), "'al\"ice'");
+        assert_eq!(excerpt("it's"), "\"it's\"");
+        assert_eq!(excerpt("'\""), "'\\'\"'");
+        assert_eq!(
+            excerpt("a\tb\nc\r\\\u{1b}[31m\u{7f}\u{85}"),
+            "'a\\tb\\nc\\r\\\\\\u{1b}[31m\\u{7f}\\u{85}'"
+        );
+        assert_eq!(
+            excerpt("x\u{2028}y\u{202e}z\u{2066}"),
+            "'x\\u{2028}y\\u{202e}z\\u{2066}'"
+        );
+    }
+
+    #[test]
+    fn stage_zero_never_shows_an_excerpt() {
+        let side = Side::Text {
+            ty: "Str",
+            text: "s",
+        };
+        assert_eq!(
+            outside_local_debug(|| assert(1, Some([side, side]))),
+            "line 1: left is Str, right is Str"
+        );
+    }
+
+    #[test]
+    fn a_local_debug_run_ends_with_its_guard() {
+        let side = Side::Text {
+            ty: "Str",
+            text: "s",
+        };
+        let before = local_debug();
+        {
+            let _run = LocalDebugRun::start();
+            assert_eq!(
+                assert(1, Some([side, side])),
+                "line 1: left is 's', right is 's'"
+            );
+        }
+        assert_eq!(local_debug(), before);
+        let unwound = std::panic::catch_unwind(|| {
+            let _run = LocalDebugRun::start();
+            panic!("a failed run");
+        });
+        assert!(unwound.is_err());
+        assert_eq!(local_debug(), before);
+    }
+
+    #[test]
+    fn overlapping_runs_keep_their_own_modes() {
+        // Run `a` starts, then run `b`; a request `c` that is no local debug run reads its mode
+        // while both are open; `a` ends while `b` is still open, and `b` reads its mode after
+        // that (#4091). Each thread records what it read, so a wrong mode fails the asserts
+        // below and never leaves a thread stuck at the barrier.
+        let side = Side::Text {
+            ty: "Str",
+            text: "s",
+        };
+        let shown = || assert(1, Some([side, side]));
+        let step = std::sync::Barrier::new(3);
+        let (b, c) = std::thread::scope(|s| {
+            s.spawn(|| {
+                let run = LocalDebugRun::start();
+                step.wait();
+                step.wait();
+                step.wait();
+                drop(run);
+                step.wait();
+            });
+            let b = s.spawn(|| {
+                step.wait();
+                let _run = LocalDebugRun::start();
+                step.wait();
+                step.wait();
+                step.wait();
+                shown()
+            });
+            let c = s.spawn(|| {
+                step.wait();
+                step.wait();
+                let c = shown();
+                step.wait();
+                step.wait();
+                c
+            });
+            (b.join().unwrap(), c.join().unwrap())
+        });
+        assert_eq!(
+            [b.as_str(), c.as_str()],
+            [
+                "line 1: left is 's', right is 's'",
+                "line 1: left is Str, right is Str"
+            ],
+            "run b after run a ended, and a request while both ran"
+        );
+    }
+
+    #[test]
     fn outside_kinds_are_not_in_the_list() {
         for k in OUTSIDE {
             assert!(!is_kind(k), "{k}");
@@ -409,12 +940,65 @@ mod tests {
     }
 
     #[test]
-    fn value_texts_quote_what_they_name() {
-        assert_eq!(int_literal("4x"), r#"invalid literal for int(): "4x""#);
+    fn conversion_texts_show_their_input_as_a_str_side() {
         assert_eq!(
-            float_literal("a\"b"),
-            r#"could not convert string to float: "a\"b""#
+            int_literal_shown("4x", false),
+            "invalid literal for int(): Str"
         );
+        assert_eq!(
+            int_literal_shown("4x\t", true),
+            "invalid literal for int(): '4x\\t'"
+        );
+        assert_eq!(
+            float_literal_shown("z\t", false),
+            "could not convert string to float: Str"
+        );
+        assert_eq!(
+            float_literal_shown("a\"b\u{202e}", true),
+            "could not convert string to float: 'a\"b\\u{202e}'"
+        );
+        let long = "9".repeat(100);
+        assert_eq!(
+            float_literal_shown(&long, true),
+            format!(
+                "could not convert string to float: '{}'... (100 chars)",
+                "9".repeat(EXCERPT_CHARS)
+            )
+        );
+        assert_eq!(
+            outside_local_debug(|| int_literal("secret")),
+            "invalid literal for int(): Str"
+        );
+    }
+
+    #[test]
+    fn a_missing_key_shows_as_an_assert_side() {
+        let text = Side::Text {
+            ty: "Str",
+            text: "al\u{202e}ice",
+        };
+        assert_eq!(
+            missing_key_shown(text, false, true),
+            "key 'al\\u{202e}ice' is not in the dict"
+        );
+        assert_eq!(
+            missing_key_shown(text, true, false),
+            "key Str is not in the sorted dict"
+        );
+        for excerpts in [false, true] {
+            assert_eq!(
+                missing_key_shown(Side::Value("7"), false, excerpts),
+                "key 7 is not in the dict"
+            );
+            assert_eq!(
+                missing_key_shown(Side::Type("Tuple(i64, Str)"), true, excerpts),
+                "key Tuple(i64, Str) is not in the sorted dict"
+            );
+        }
+    }
+
+    #[test]
+    fn value_texts_quote_what_they_name() {
         assert_eq!(no_group("b"), "the pattern has no group named `b`");
         assert_eq!(
             diverged(0, "", "m.c(1)", "m.c(2)"),

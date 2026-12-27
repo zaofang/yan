@@ -147,6 +147,7 @@ p_call(pl: Pools, c: Call) -> str uses none =
 p_arg(a: Arg) -> str uses none =
   match a
     ArgVal(cv, x, _) -> cv + " " + p_atom(x)
+    ArgPlace(pp, _) -> "inout " + p_place(pp)
     ArgCap(n, _) -> "cap " + n
 
 p_expr(pl: Pools, e: Expr) -> str uses none =

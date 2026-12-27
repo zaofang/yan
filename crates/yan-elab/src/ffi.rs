@@ -44,7 +44,8 @@ fn is_c(g: &Globals, t: &Ty) -> bool {
         Ty::Int | Ty::Float | Ty::Fixed(_) | Ty::Bool | Ty::Unit | Ty::Err => true,
         Ty::Foreign("View" | "MutView", ts) => ts.iter().all(|t| is_c_elem(g, t)),
         Ty::Foreign(..) => true,
-        Ty::Fn(_, ps, r) => ps.iter().all(|p| is_c(g, p)) && is_c(g, r),
+        // A C callback cannot fail (12.5).
+        Ty::Fn(_, ps, r, None, _) => ps.iter().all(|p| is_c(g, p)) && is_c(g, r),
         Ty::Option(t) => matches!(**t, Ty::Fn(..) | Ty::Foreign("Ptr" | "Owned", _)),
         Ty::Data(n) => g.is_layout_c(n),
         _ => false,
@@ -199,7 +200,7 @@ pub(crate) fn collect(g: &mut Globals, x: &j::Extern, at: Span, cx: &mut Cx) -> 
             }
             None => Ty::Unit,
         };
-        let fail = slot_check(attrs, &ret, name, cx).then(|| Ty::Data("SysError".into()));
+        let fail = slot_check(attrs, &ret, name, cx).then(|| g.std_ty("SysError"));
         for d in attrs.iter().filter(|d| d.path == ["thread_affine"]) {
             cx.err("E921", d.span, name, yan_diag::message("E921", &[]));
         }
@@ -371,11 +372,12 @@ pub(crate) fn lower(g: &Globals, x: &j::Extern, cx: &mut Cx) -> R<y::Extern> {
 /// A parameter of an extern item written as a value or a callback, typed `s`.
 fn xparam(p: &j::XParam, s: &P) -> y::XParam {
     match (&s.ty, p.callback) {
-        (Ty::Fn(_, ps, r), Some(c)) => y::XParam::Callback {
+        (Ty::Fn(_, ps, r, ..), Some(c)) => y::XParam::Callback {
             name: p.name.clone(),
             escaping: c == j::Callback::Escaping,
             ty: y::FnType {
                 par: false,
+                once: false,
                 params: ps.iter().map(|t| (y::Conv::Let, t.core())).collect(),
                 ret: Box::new(r.core()),
                 uses: None,
@@ -637,7 +639,13 @@ mod tests {
             assert!(is_c(&g, &view("View", ok.clone())), "{ok}");
             assert!(is_c(&g, &view("MutView", ok.clone())), "{ok}");
         }
-        let callback = Ty::Fn(false, vec![Ty::Int], Box::new(Ty::Int));
+        let callback = Ty::Fn(
+            crate::ty::FnKind::default(),
+            vec![Ty::Int],
+            Box::new(Ty::Int),
+            None,
+            None,
+        );
         let nested = view("View", Ty::Fixed("u8"));
         for bad in [
             Ty::Str,

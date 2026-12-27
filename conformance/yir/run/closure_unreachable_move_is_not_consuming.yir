@@ -1,0 +1,24 @@
+-- spec: 4.6
+-- rows: R816
+-- note: a move a closure body cannot reach does not consume its capture, so the literal needs no `once` marker and can be called twice
+-- stdout:
+-- ab
+
+module conf.closure_unreachable_move_is_not_consuming
+
+fn keep(sink s: Str) -> Str {
+    let f: Fn() -> Str = fn [let s]() -> Str {
+        let t: Str = "ab"
+        ret t
+        ret s
+    }
+    let a: Str = f()
+    let b: Str = f()
+    ret b
+}
+
+fn main(cap io: Io) -> Unit {
+    let t: Str = keep(sink "cd")
+    std.io.print(cap io, let t)
+    ret ()
+}

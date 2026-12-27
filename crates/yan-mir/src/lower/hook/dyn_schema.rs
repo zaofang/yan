@@ -157,6 +157,7 @@ mod tests {
             sums: HashMap::new(),
             externs: HashMap::new(),
             ctors: Default::default(),
+            captures: HashMap::new(),
         }
     }
 

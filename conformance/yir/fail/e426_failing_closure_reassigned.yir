@@ -1,0 +1,54 @@
+-- spec: 4.6
+-- rows: R1339
+-- note: a var reassigned from a fail-transparent closure, by a move, a copy or a closure literal, is a local written from it and carries its failure (#4305)
+-- expect: E426 at 30:9
+-- expect: E426 at 42:9
+-- expect: E426 at 53:9
+
+module conf.e426_reassigned
+
+record Bad { code: i64 }
+
+fn check(let v: i64) -> i64 fail Bad {
+    let b: bool = lt_i64(let v, let 0)
+    if b {
+        let e: Bad = Bad { code: v }
+        fail e
+    }
+    ret v
+}
+
+fn moved() -> Fn(let i64) -> i64 fail Bad {
+    let k: Fn(let i64) -> i64 = fn [](let v: i64) -> i64 fail Bad {
+        let r: i64 = check(let v)?
+        ret r
+    }
+    var h: Fn(let i64) -> i64 = fn [](let v: i64) -> i64 {
+        ret v
+    }
+    h = move k
+    ret h
+}
+
+fn copied() -> Fn(let i64) -> i64 fail Bad {
+    let k: Fn(let i64) -> i64 = fn [](let v: i64) -> i64 fail Bad {
+        let r: i64 = check(let v)?
+        ret r
+    }
+    var h: Fn(let i64) -> i64 = fn [](let v: i64) -> i64 {
+        ret v
+    }
+    h = copy k
+    ret h
+}
+
+fn literal() -> Fn(let i64) -> i64 fail Bad {
+    var h: Fn(let i64) -> i64 = fn [](let v: i64) -> i64 {
+        ret v
+    }
+    h = fn [](let v: i64) -> i64 fail Bad {
+        let r: i64 = check(let v)?
+        ret r
+    }
+    ret h
+}

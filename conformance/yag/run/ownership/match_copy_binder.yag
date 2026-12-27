@@ -1,0 +1,51 @@
+# spec: 4.2, 4.3
+# rows: R1068, R1449, R1462
+# note: a `match` binder of a copy type on a list element is a copy, as the `let` of a copy projection is, so a call that takes the list `inout` may read it: `out.insert(n, B())` checks clean, also when the element's type is not copy (#4161)
+# stdout:
+# A1 B A2
+# B A0
+# B A3
+# 14
+
+type T = A(n: int) | B()
+
+type U = C(n: int) | D(s: str) | E()
+
+def grow(xs: list[T]) -> list[T]:
+    out = xs.copy()
+    if out.len() == 0:
+        return out
+    match out[0]:
+        case A(n=n):
+            out.insert(n, B())
+        case B():
+            pass
+    return out
+
+def name(t: T) -> str:
+    match t:
+        case A(n=n):
+            return f"A{n}"
+        case B():
+            return "B"
+
+def late(xs: list[U]) -> int:
+    out = xs.copy()
+    if out.len() == 0:
+        return 0
+    match out[0]:
+        case C(n=n):
+            for i in range(5):
+                out.insert(0, E())
+            return n + out.len()
+        case D(s=s):
+            return 0
+        case E():
+            return 0
+
+def main() uses io:
+    for xs in [[A(n=1), A(n=2)], [A(n=0)], [B(), A(n=3)]]:
+        ys = grow(xs)
+        io.print(" ".join([name(t) for t in ys]))
+    k = late([C(n=7), D(s="x")])
+    io.print(f"{k}")

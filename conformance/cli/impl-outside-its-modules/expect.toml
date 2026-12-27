@@ -1,0 +1,6 @@
+spec = "10.2"
+rows = ["R1474"]
+note = "an impl in a module that declares neither its trait nor its type's head constructor is E222, for an impl with parameters, a From impl, an Index impl and a plain impl of a sibling trait for a built-in type; an impl for the module's own type or of its own trait is legal, and a call to a misplaced impl's method reports nothing more (RFC 0198 D1, D3, #2785)"
+commands = [["check", "src/main.yn"]]
+exit = 1
+milestone = "M1"

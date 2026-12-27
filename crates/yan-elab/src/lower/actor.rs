@@ -37,15 +37,12 @@ impl Lower<'_, '_, '_> {
         else {
             return Ok(None);
         };
-        // A message crosses to the actor's task, so every argument is Send (6.4), and so is every
-        // capability the handler uses: a thread-affine library's is not (RFC 0135 D4).
+        // A message crosses to the actor's task, so every capability the handler uses is Send: a
+        // thread-affine library's is not (RFC 0135 D4). Every argument is Send too (6.4), checked
+        // once by its own type in Yan Core (`yan_check::actor_msg`), where a generic handler's
+        // instantiation is known (#4371).
         let g = self.g;
         let send = |t: &y::Type| yan_core::auto_traits::auto_traits(&|n| g.decl(n), t).send;
-        for (p, a) in sig.params.iter().skip(1).zip(args) {
-            if !send(&p.ty.core()) {
-                self.err("E415", a.span, yan_diag::message("E415.not_send", &[]));
-            }
-        }
         for c in &sig.caps {
             let t = sig.cap_trait(c);
             if !send(&y::Type::Named(y::Named {
@@ -71,7 +68,7 @@ impl Lower<'_, '_, '_> {
             )));
         }
         let reentrant = self.g.reentrant.contains(m);
-        let mut fail = actor_fail(sig.fail.as_ref());
+        let mut fail = actor_fail(self.g, sig.fail.as_ref());
         let (mut h, _) = self.atom(b, None)?;
         // A call through `Remote` fails `RemoteError` too (R408, RFC 0063 D4) and runs on the
         // actor's home node (D1).
@@ -86,8 +83,8 @@ impl Lower<'_, '_, '_> {
                 self.err("E301", at, yan_diag::message("E301", &[("m", m)]));
             }
             if let Ty::Union(ms) = &mut fail {
-                for n in ["Unreachable", "Rejected", "SchemaMismatch"] {
-                    crate::union_add(ms, Ty::Data(n.into()));
+                for f in crate::stdlib::TRANSPORT {
+                    crate::union_add(ms, self.g.std_ty_of(f));
                 }
             }
             let actor = Ty::Coll("Actor", vec![state.clone(), policy.clone()]);
@@ -273,9 +270,9 @@ impl Lower<'_, '_, '_> {
 }
 
 /// A handler call fails with the handler's own failures plus `ActorError` (RFC 0056 D1).
-pub(super) fn actor_fail(own: Option<&Ty>) -> Ty {
+pub(super) fn actor_fail(g: &Globals, own: Option<&Ty>) -> Ty {
     let mut ms = Vec::new();
-    let actor = ["Stopped", "Timeout", "Cancelled", "Deadlock"].map(|n| Ty::Data(n.into()));
+    let actor = crate::stdlib::ACTOR_ERROR.map(|f| g.std_ty_of(f));
     for t in own.into_iter().cloned().chain(actor) {
         crate::union_add(&mut ms, t);
     }
@@ -371,7 +368,7 @@ impl Lower<'_, '_, '_> {
             _ => Ty::Data("Block".into()),
         };
         let code = match &p {
-            Ty::Data(n) => POLICIES.iter().position(|q| q == n),
+            Ty::Data(n) => yan_core::nondet::POLICIES.iter().position(|q| q == n),
             Ty::Err => Some(0),
             _ => None,
         };
@@ -388,15 +385,12 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E709",
                 at,
-                yan_diag::message("E709", &[("code", POLICIES[code])]),
+                yan_diag::message("E709", &[("code", yan_core::nondet::POLICIES[code])]),
             );
         }
         (p, Atom::Lit(Literal::Int(code.to_string()), at))
     }
 }
-
-/// The overflow policies, by their runtime code (R974).
-const POLICIES: [&str; 4] = ["Block", "DropOldest", "DropNew", "Reject"];
 
 impl Lower<'_, '_, '_> {
     /// `actor.send(h).f(args)` (R813): move the arguments now and enqueue `lambda: h.f(args)` in
@@ -566,20 +560,26 @@ impl Lower<'_, '_, '_> {
         // actor, so the call's `ActorError` cannot occur; a stopped actor drops it (R813).
         let none = j::Fallback::Bind(self.fresh("e"), ex(j::ExprKind::Lit(j::Lit::None)));
         let body = ex(j::ExprKind::Fallback(Box::new(msg), Box::new(none)));
-        let want = Ty::Fn(false, vec![at_ty.clone()], Box::new(Ty::Unit));
+        let want = Ty::Fn(
+            crate::ty::FnKind::default(),
+            vec![at_ty.clone()],
+            Box::new(Ty::Unit),
+            None,
+            None,
+        );
         let was = self.sent_through.replace(hn);
         let clo = self.lambda(&[pn], &body, Some(&want));
         self.sent_through = was;
         let (clo, ct) = clo?;
         let clo = self.tmp(&ct, clo, at);
-        let mut reason = send_reasons(&ts[1]);
+        let mut reason = send_reasons(self.g, &ts[1]);
         if remote_h.is_some() {
             let mut ms = match reason {
                 Ty::Union(ms) => ms,
                 r => vec![r],
             };
-            for n in ["Unreachable", "Rejected", "SchemaMismatch"] {
-                crate::union_add(&mut ms, Ty::Data(n.into()));
+            for f in crate::stdlib::TRANSPORT {
+                crate::union_add(&mut ms, self.g.std_ty_of(f));
             }
             reason = Ty::Union(ms);
         }
@@ -594,13 +594,14 @@ impl Lower<'_, '_, '_> {
     }
 }
 
-/// Why a send under policy `p` can fail (R976).
-fn send_reasons(p: &Ty) -> Ty {
-    let data = |n: &str| Ty::Data(n.into());
+/// Why a send under policy `p` can fail (R976), each failure std's whatever the module
+/// declares (#4145).
+fn send_reasons(g: &Globals, p: &Ty) -> Ty {
+    let [stopped, timeout, cancelled, _] = crate::stdlib::ACTOR_ERROR.map(|f| g.std_ty_of(f));
     match p {
-        Ty::Data(n) if n == "Reject" => Ty::Union(vec![data("Stopped"), data("Full")]),
-        Ty::Data(n) if n == "DropOldest" || n == "DropNew" => data("Stopped"),
-        _ => Ty::Union(vec![data("Stopped"), data("Timeout"), data("Cancelled")]),
+        Ty::Data(n) if n == "Reject" => Ty::Union(vec![stopped, g.std_ty_of(crate::stdlib::FULL)]),
+        Ty::Data(n) if n == "DropOldest" || n == "DropNew" => stopped,
+        _ => Ty::Union(vec![stopped, timeout, cancelled]),
     }
 }
 
@@ -608,7 +609,7 @@ impl Lower<'_, '_, '_> {
     /// `with supervisor(spec): body`: the actors started in `body` are children of a supervisor
     /// with `spec`, stopped in shutdown order when `body` ends (9.6).
     pub(super) fn with_supervisor(&mut self, spec: &j::Expr, body: &j::Block, at: Span) -> R<()> {
-        let want = Ty::Data("Supervisor".into());
+        let want = self.g.std_ty("Supervisor");
         let (a, t) = self.atom(spec, Some(&want))?;
         self.expect(&t, &want, spec.span);
         let b = self.block(&body.stmts)?;
@@ -694,7 +695,13 @@ impl Lower<'_, '_, '_> {
             paren: false,
         };
         let state = sig.ret.clone();
-        let starts = Ty::Fn(false, Vec::new(), Box::new(state.clone()));
+        let starts = Ty::Fn(
+            crate::ty::FnKind::default(),
+            Vec::new(),
+            Box::new(state.clone()),
+            None,
+            None,
+        );
         let (clo, ct) = self.lambda(&[], &body, Some(&starts))?;
         let clo = self.tmp(&ct, clo, at);
         let cap = self.capacity(cap, at)?;

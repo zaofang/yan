@@ -1,0 +1,6 @@
+spec = "18.4"
+rows = ["R1488", "R1381"]
+note = "under `yan test --ub` a test that uses `rand` runs with `rand` bound to its test handler `seeded(0)`, drawing the interpreter's ChaCha8 stream for seed 0; `uses rand as r` is E017 there, and the run fails while the other tests pass"
+commands = [["test", "--ub"]]
+exit = 1
+milestone = "M2a"

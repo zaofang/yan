@@ -278,7 +278,7 @@ impl<'a, 'm> Fn<'a, 'm> {
     ) -> R<()> {
         let ks = &key.1;
         let mut schema = String::new();
-        if Self::key_schema(ks, &mut schema).is_err() {
+        if self.key_schema(ks, &mut schema).is_err() {
             return unsupported(format!("call of `{name}` with this key type"));
         }
         let schema = self.lit(&schema);
@@ -372,7 +372,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         // `x` and the compared values have the key's shape when there is a key function.
         let ke = key.map_or(e, |(_, ks)| ks);
         let mut schema = String::new();
-        if Self::key_schema(ke, &mut schema).is_err() {
+        if self.key_schema(ke, &mut schema).is_err() {
             return unsupported(format!("call of `{name}` on this type"));
         }
         let schema = self.lit(&schema);
@@ -435,7 +435,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         name: &str,
     ) -> R<Operand> {
         let mut schema = String::new();
-        if Self::key_schema(shape, &mut schema).is_err() {
+        if self.key_schema(shape, &mut schema).is_err() {
             return unsupported(format!("call of `{name}` on this type"));
         }
         let schema = self.lit(&schema);
@@ -451,7 +451,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             return unsupported("a sort of a non-list");
         };
         let mut schema = String::new();
-        if Self::key_schema(e, &mut schema).is_err() {
+        if self.key_schema(e, &mut schema).is_err() {
             return self.sort_by_cmp(list, e, reverse);
         }
         let schema = self.lit(&schema);

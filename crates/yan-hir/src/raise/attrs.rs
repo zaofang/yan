@@ -30,6 +30,10 @@ fn value(v: &y::ConstVal) -> R<Expr> {
             xs.iter().map(arg).collect::<R<_>>()?,
         )),
         y::ConstVal::Lit(y::Literal::Int(n)) => e(ExprKind::Lit(Lit::Int(n.clone()))),
+        y::ConstVal::Lit(y::Literal::Str(t)) => e(ExprKind::Lit(Lit::Str {
+            prefix: String::new(),
+            value: t.clone(),
+        })),
         _ => return no("this attribute argument"),
     })
 }

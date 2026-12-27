@@ -1,0 +1,19 @@
+# spec: 14.4
+# rows: R1469
+# note: re.findall and Regex.findall give Python's strings, re.finditer gives Match values
+# stdout:
+# ['12', '3']
+# ['hi', 'there']
+# 7 88
+
+def digits(s: str) -> list[str]:
+    return re.findall(r"\d+", s)
+
+def words(s: str) -> list[str]:
+    r = re.compile(r"[a-z]+")
+    return r.findall(s)
+
+pub def main() uses io:
+    io.print(f"{digits('a12b3')}")
+    io.print(f"{words('hi there')}")
+    io.print(" ".join([m.text() for m in re.finditer(r"\d+", "x7y88")]))

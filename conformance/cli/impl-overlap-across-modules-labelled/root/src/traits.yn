@@ -1,0 +1,6 @@
+--- A trait, and its impl for a type of `shapes`.
+pkg trait Size
+  size(self) -> int
+
+impl Size for shapes.R
+  size(self) -> int = self.w

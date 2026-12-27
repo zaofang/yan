@@ -1,0 +1,20 @@
+-- spec: 4.6
+-- rows: R816
+-- note: a closure whose body consumes a capture can run at most once, and a literal is marked `once` explicitly, never inferred; the fix marks the literal and the binding's type
+-- expect: E327 at 9:26
+
+module conf.e327_closure_consumes_capture
+
+fn give(sink s: Str) -> Str {
+    let f: Fn() -> Str = fn [sink s]() -> Str {
+        ret s
+    }
+    let a: Str = f()
+    ret a
+}
+
+fn main(cap io: Io) -> Unit {
+    let t: Str = give(sink "ab")
+    std.io.print(cap io, let t)
+    ret ()
+}

@@ -1,0 +1,6 @@
+spec = "18.4"
+rows = ["R1486", "R1380"]
+note = "`yan test --ub --seed 7` runs every test under seed 7, and the repro of a UB names the seed"
+commands = [["test", "--ub", "--seed", "7"]]
+exit = 1
+milestone = "M2a"

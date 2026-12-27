@@ -209,3 +209,39 @@ conformance case in the same PR set.
 | [0195](0195-invariant-and-decreases-at-run-time.md) | Invariant and decreases at run time | accepted | R1454 to R1458 |
 | [0196](0196-python-names-first-drafts-reach-for.md) | Python names first drafts reach for | accepted | R1464 (D2); D1 pending |
 | [0197](0197-iter-repeat-with-a-negative-n.md) | `iter.repeat` with a negative `n` | accepted | R1465 |
+| [0198](0198-where-an-impl-may-be-written.md) | Where an impl may be written, and labels in another file | accepted | R1474, R1475 |
+| [0199](0199-what-a-link-reads.md) | What a link reads, and the errors a build of a file reports | accepted | R1476, R1477 |
+| [0200](0200-yan-core-argument-conventions.md) | A Yan Core argument's `inout` matches its parameter's | accepted | R1478 (D1); D2 deferred |
+| [0201](0201-no-method-miss-beside-an-unread-module.md) | No method miss beside a module the impl search could not read | accepted | R1480 |
+| [0202](0202-freeze-of-the-raw-cell-holders.md) | Freeze of the RawCell holders | accepted | R1481, R1482 |
+| [0203](0203-proof-certificates.md) | Proof certificates for check removal | accepted | none yet (slices #4138 to #4143) |
+| [0204](0204-skill-budget-per-part.md) | A budget for each part of the yan skill | accepted | R1499 (D1, amends R289) |
+| [0205](0205-std-origin-of-std-declared-records.md) | Whose record a std name is in Yan Core | accepted | R1500 (D1, amends R1498) |
+| [0206](0206-literal-sized-arrays-keep-their-sizes.md) | A literal-sized array keeps its sizes in Yan Core | accepted | R1501 to R1504 (D1 to D4) |
+| [0207](0207-a-callable-parameters-failure-is-its-type.md) | A callable parameter's failure is its type's | accepted | R1505 (D1), R1506 (D2) |
+| [0208](0208-comparing-a-type-parameter-needs-eq.md) | Comparing a type parameter needs `Eq` | accepted | R1507 (D1), R1511 (D3); D2 deferred |
+| [0209](0209-packed-places-and-generic-fixed-layouts.md) | Packed places at every depth, and generic fixed layouts | accepted | R1508 (D1), R1509 (D2), R1510 (D3) |
+| [0210](0210-stack-overflow-is-a-panic.md) | Stack overflow is a panic | accepted | R1512 (D1), R1513 (D2), R1514 (D3), R1515 (D4); D5 deferred |
+| [0211](0211-join-point-body-scope.md) | What a join point body binds | accepted | R1516 (D1), R1517 (D2) |
+| [0212](0212-contracts-read-and-never-consume.md) | Contracts read and never consume | accepted | R1518 (D1), R1519 (D2) |
+| [0213](0213-one-place-twice-in-one-call.md) | One place named twice by one call | accepted | R1520 (D1), R1521 (D2), R1522 (D3) |
+| [0214](0214-a-snapshot-is-a-copy.md) | A snapshot is a copy | accepted | R1523 (D1), R1524 (D2) |
+| [0215](0215-captured-capabilities-pass-through-parameters.md) | Captured capabilities pass through closure and type parameters | accepted | R1525 (D1), R1526 (D2) |
+| [0216](0216-an-inout-parameter-is-handed-back-whole.md) | An `inout` parameter is handed back whole | accepted | R1527 (D1), R1528 (D2), R1529 (D3) |
+| [0217](0217-a-hidden-linear-value-stays-in-sight.md) | A hidden `@linear` value stays in sight | accepted | R1530 (D1), R1531 (D2), R1532 (D3) |
+| [0218](0218-a-value-that-holds-a-linear-value-is-linear.md) | A value that holds a `@linear` value is linear | accepted | R1533 (D1), R1534 (D2), R1535 (D3) |
+| [0219](0219-a-failing-closure-passes-through-parameters.md) | A fail-transparent closure's failure passes through parameters | accepted | R1536 (D1), R1537 (D2) |
+| [0220](0220-a-body-leaves-by-ret-fail-or-become.md) | A body leaves by `ret`, `fail` or `become` | accepted | R1538 (D1), R1539 (D2), R1540 (D3) |
+| [0221](0221-a-mutview-argument-holds-what-its-callee-stores.md) | A `MutView` argument holds what its callee stores through it | accepted | R1541 (D1), R1542 (D2) |
+| [0222](0222-a-raise-with-nowhere-to-go.md) | A raise with nowhere to go | accepted | R1543 (D1), R1544 (D2) |
+| [0223](0223-every-match-is-checked-for-coverage.md) | Every `match` is checked for coverage | accepted | R1545 (D1), R1546 (D2), R1547 (D3) |
+| [0224](0224-a-fail-raises-its-failure.md) | A `fail` raises its body's failure | accepted | R1548 (D1), R1549 (D2) |
+| [0225](0225-a-part-holds-a-closure-only-if-its-type-can.md) | A part holds a closure only if its type can | accepted | R1550 (D1) |
+| [0226](0226-a-std-container-holds-the-closures-put-into-it.md) | A std container holds the closures put into it | accepted | R1551 (D1) |
+| [0227](0227-an-actors-state-and-reply-are-send.md) | An actor's state and its replies are Send | accepted | R1552 (D1), R1553 (D2) |
+| [0228](0228-a-view-has-what-it-lends.md) | A view has the auto traits and capabilities of what it lends | accepted | R1554 (D1) |
+| [0229](0229-a-function-types-uses-is-covariant.md) | A function type's `uses` is covariant | accepted | R1555 (D1), R1556 (D2) |
+| [0230](0230-a-condition-pattern-and-index-have-their-types.md) | A condition, a pattern and an index have their types | accepted | R1557 (D1), R1558 (D2), R1559 (D3) |
+| [0231](0231-a-let-pattern-and-every-index-have-their-types.md) | A `let` pattern and every index have their types | accepted | R1560 (D1), R1561 (D2), R1562 (D3) |
+| [0232](0232-a-let-pattern-covers-its-type.md) | A `let` pattern covers its type | accepted | R1563 (D1) |
+| [0233](0233-every-match-is-checked-for-coverage.md) | Every `match` is checked for coverage | accepted | R1564 (D1) |

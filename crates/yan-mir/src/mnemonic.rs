@@ -137,6 +137,7 @@ rt_fns! {
     MetricsCounter = "metrics_counter" / 3 -> 1,
     MetricsFloat = "metrics_float" / 4 -> 1,
     RecStart = "rec_start" / 1 -> 1,
+    RecThrough = "rec_through" / 3 -> 0,
     RecPart = "rec_part" / 2 -> 1,
     ReplayNew = "replay_new" / 2 -> 1,
     ReplayDiv = "replay_div" / 1 -> 1,
@@ -169,6 +170,7 @@ rt_fns! {
     Concat = "concat" / 2 -> 1,
     ShowI64 = "show_i64" / 1 -> 1,
     ShowU64 = "show_u64" / 1 -> 1,
+    ShowPtr = "show_ptr" / 1 -> 1,
     ShowF64 = "show_f64" / 1 -> 1,
     DivI64 = "div_i64" / 2 -> 1,
     DivU64 = "div_u64" / 2 -> 1,
@@ -234,6 +236,7 @@ rt_fns! {
     RegexSub = "regex_sub" / 3 -> 1,
     RegexFind = "regex_find" / 4 -> 1,
     RegexFindAll = "regex_find_all" / 2 -> 1,
+    RegexGroupCount = "regex_group_count" / 1 -> 1,
     RegexNoGroup = "regex_no_group" / 1 -> 0,
     CharStr = "char_str" / 1 -> 1,
     StrChars = "str_chars" / 1 -> 1,
@@ -329,7 +332,9 @@ rt_fns! {
     ListCopy = "list_copy" / 1 -> 1,
     MapNew = "map_new" / 3 -> 1,
     MapFind = "map_find" / 2 -> 1,
-    MapIndex = "map_index" / 2 -> 1,
+    MapMissing = "map_missing" / 5 -> 0,
+    SortedMissing = "sorted_missing" / 5 -> 0,
+    AssertText = "assert_text" / 4 -> 1,
     MapPush = "map_push" / 2 -> 1,
     MapRemove = "map_remove" / 3 -> 1,
     MapLen = "map_len" / 1 -> 1,
@@ -377,11 +382,14 @@ rt_fns! {
     CsvErrorShow = "csv_error_show" / 1 -> 1,
     WireRoundtrip = "wire_roundtrip" / 5 -> 1,
     Alloc = "alloc" / 1 -> 1,
+    LazySlot = "lazy_slot" / 2 -> 1,
+    LazyInit = "lazy_init" / 1 -> 0,
     ClosureAlloc = "closure_alloc" / 3 -> 1,
     ClosureCopy = "closure_copy" / 1 -> 1,
     StrFree = "str_free" / 1 -> 0,
     ListFree = "list_free" / 1 -> 0,
     EnvFree = "env_free" / 1 -> 0,
+    EnvTake = "env_take" / 1 -> 0,
     ArenaNew = "arena_new" / 0 -> 1,
     ArenaAlloc = "arena_alloc" / 3 -> 1,
     ArenaFree = "arena_free" / 1 -> 0,
@@ -406,7 +414,9 @@ rt_fns! {
     ParEnd = "par_end" / 1 -> 0,
     PoolBegin = "pool_begin" / 1 -> 1,
     PoolRun = "pool_run" / 2 -> 1,
-    ActorSpawn = "actor_spawn" / 8 -> 1,
+    HoldBegin = "hold_begin" / 0 -> 0,
+    HoldEnd = "hold_end" / 0 -> 0,
+    ActorSpawn = "actor_spawn" / 9 -> 1,
     ActorTake = "actor_take" / 3 -> 1,
     ActorPut = "actor_put" / 2 -> 0,
     ActorLend = "actor_lend" / 2 -> 1,
@@ -459,6 +469,9 @@ rt_fns! {
     CostBegin = "cost_begin" / 3 -> 1,
     CostEnd = "cost_end" / 1 -> 0,
     CostCount = "cost_count" / 2 -> 0,
+    PropChoice = "prop_choice" / 2 -> 1,
+    PropTarget = "prop_target" / 1 -> 0,
+    PropAssume = "prop_assume" / 1 -> 0,
 }
 
 impl ArmEvent {
@@ -549,7 +562,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 341, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 354, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]
