@@ -1,11 +1,11 @@
 //! E503: a `match` leaves no value of its scrutinee unmatched (R606, 14.1). Every match whose
-//! scrutinee's values the module can name is checked by the usefulness check of
-//! [`crate::cover`]: a sum, `Option` and `Result` by the variants it leaves out, any other type
-//! by a witness value, a tuple, record, `bool`, list and integer among them (RFC 0223 D1). A
-//! `let` or `var` pattern covers every value of its declared type by the same check (RFC 0232
-//! D1).
+//! scrutinee's values the module can name, a literal's and a pattern binder's among them
+//! (RFC 0233), is checked by the usefulness check of [`crate::cover`]: a sum, `Option` and
+//! `Result` by the variants it leaves out, any other type by a witness value, a tuple, record,
+//! `bool`, list and integer among them (RFC 0223 D1). A `let` or `var` pattern covers every
+//! value of its declared type by the same check (RFC 0232 D1).
 
-use yan_core::ast::{Atom, Block, Field, Name, Named, Pat, TArg, TParam, Type};
+use yan_core::ast::{Block, Field, Name, Named, Pat, TArg, TParam, Type};
 use yan_core::subst;
 use yan_diag::Span;
 
@@ -13,14 +13,13 @@ use crate::cover::{self, Ctor, Form, Space};
 use crate::{Cx, base};
 
 impl Cx<'_, '_> {
-    /// E503 at `at` when some value of the scrutinee matches none of `arms`.
-    pub(crate) fn exhaustive(&mut self, scrutinee: &Atom, arms: &[(Pat, Block)], at: Span) {
-        let Atom::Name(n, _) = scrutinee else { return };
-        let Some(ty) = self.env.get(n).and_then(|b| b.ty.clone()) else {
-            return;
-        };
+    /// E503 at `at` when some value of the scrutinee's type `ty` matches none of `arms`: a
+    /// name's declared or bound type, a literal's own (RFC 0233 D1). A scrutinee whose type is
+    /// not known is not checked.
+    pub(crate) fn exhaustive(&mut self, ty: Option<&Type>, arms: &[(Pat, Block)], at: Span) {
+        let Some(ty) = ty else { return };
         let pats: Vec<&Pat> = arms.iter().map(|(p, _)| p).collect();
-        if let Some((t, missing)) = self.uncovered(&ty, &pats) {
+        if let Some((t, missing)) = self.uncovered(ty, &pats) {
             let message = yan_diag::message(
                 "E503.match_does_handle",
                 &[("sum", &t), ("missing", &missing)],

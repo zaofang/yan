@@ -752,8 +752,8 @@ fn main(let w: W, inout tx: Sender[Rc[i64]], let r: Rc[i64], let s: S[Rc[i64]], 
 
     /// #2775 item 4: an impl parameter the receiver's type does not fix is fixed by another
     /// argument's type, and is E017 at a call where no argument's type fixes it. The binder of a
-    /// tuple pattern has the element's type (#2793 item 3), so a call on it is decided; the
-    /// binder of a slice pattern has none here.
+    /// tuple pattern has the element's type (#2793 item 3), and so does the binder of a slice
+    /// pattern (RFC 0233 D1), so a call on either is decided and none is E017.
     #[test]
     fn an_impl_parameter_is_fixed_by_any_argument_or_is_e017() {
         let src = "record S[T: Type] { tx: Sender[T], v: T }
@@ -799,8 +799,8 @@ fn other(let q: S[Rc[i64]], let xs: List[S[Rc[i64]]]) -> Unit fail Cancelled {
     }
 }
 ";
-        assert_eq!(codes(src, "E415"), [27, 28, 37]);
-        assert_eq!(codes(src, "E017"), [38]);
+        assert_eq!(codes(src, "E415"), [27, 28, 37, 38]);
+        assert!(codes(src, "E017").is_empty());
     }
 
     /// Impls whose for-types share a head share a body key (RFC 0114 D4): the receiver's type

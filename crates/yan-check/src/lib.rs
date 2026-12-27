@@ -97,6 +97,7 @@ use std::mem;
 use yan_callgraph::{Cap, Edge, Graph};
 use yan_core::ast::*;
 use yan_core::auto_traits::{auto_traits, holds_mutex};
+use yan_core::bindings::Site;
 use yan_core::failing::call_fail_type;
 use yan_core::{intrinsics, subst, type_text};
 use yan_diag::{Applicability, Diagnostic, Span};
@@ -1923,7 +1924,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             scope.viewing.push(n.clone());
             self.views.insert(n, v);
         }
-        self.bind_pat_typed(p, scrutinee, span);
+        self.bind_pat_typed(p, scrutinee, Site::Test, span);
         self.pattern_holds(p, scrutinee, held, from);
         self.arm_consumes(p, scrutinee, view);
         scope
@@ -2194,7 +2195,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                         let msg = yan_diag::message("E412.linear_value_never", &[("name", "_")]);
                         self.err("E412", *pat_span, msg);
                     }
-                    self.bind_pat(pat, *pat_span);
+                    self.bind_pat_typed(pat, Some(ty), Site::Let, *pat_span);
                     let from = self.written_from(rhs);
                     self.pattern_holds(pat, Some(ty), &held, &from);
                 }
@@ -2294,7 +2295,17 @@ impl<'g, 'm> Cx<'g, 'm> {
                     Atom::Lit(..) => None,
                 };
                 self.pats_fit(arms.iter().map(|(p, _)| p), t.as_ref(), s.span);
-                self.exhaustive(scrutinee, arms, s.span);
+                // A literal scrutinee is a value of the type it has where nothing else gives it
+                // one, `3` an `i64`, and its match is checked for coverage at that type, not at
+                // its value (RFC 0233 D1).
+                let lit = match scrutinee {
+                    Atom::Lit(l, _) => Some(Type::Named(Named {
+                        path: vec![l.type_text().to_owned()],
+                        args: Vec::new(),
+                    })),
+                    Atom::Name(..) => None,
+                };
+                self.exhaustive(t.as_ref().or(lit.as_ref()), arms, s.span);
                 let view = match scrutinee {
                     Atom::Name(n, _) if self.owns(n) || self.views.contains_key(n) => {
                         Some(own::scrutinee_view(&self.views, n))
@@ -2600,13 +2611,21 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
     }
 
-    /// Like [`Cx::bind_pat`], giving each binder of a constructor's field the field's type and
-    /// each binder of a tuple's element the element's type, so a `@linear` value taken out of a
-    /// sum, record or tuple must still be consumed (E412) and a call on the binder is typed by
-    /// it (#2793 item 3).
-    fn bind_pat_typed(&mut self, p: &Pat, scrutinee: Option<&Type>, span: Span) {
+    /// Binds the names of `p`, a pattern at `site` matching a value of type `scrutinee`, giving
+    /// each binder of a constructor's field the field's type and each binder of a tuple's
+    /// element the element's type, so a `@linear` value taken out of a sum, record or tuple
+    /// must still be consumed (E412) and a call on the binder is typed by it (#2793 item 3).
+    /// Any other binder has the type [`yan_core::bindings::bind`] gives it, the one the other
+    /// passes read: a whole pattern's, an alternative's, a slice element's or rest's, so a
+    /// `match` on it is checked for coverage (RFC 0233 D1).
+    fn bind_pat_typed(&mut self, p: &Pat, scrutinee: Option<&Type>, site: Site, span: Span) {
         let mut typed = HashMap::new();
         self.field_binders(p, scrutinee, &mut typed);
+        if let Some(t) = scrutinee {
+            yan_core::bindings::bind(self.g.ast, p, t, site, &mut |n, t| {
+                typed.entry(n.clone()).or_insert_with(|| t.clone());
+            });
+        }
         let mut names = Vec::new();
         pat_names(p, &mut names, &self.g.variant_of);
         for n in names {
@@ -2698,14 +2717,6 @@ impl<'g, 'm> Cx<'g, 'm> {
                 }
                 _ => self.field_binders(sub, Some(&field.ty), out),
             }
-        }
-    }
-
-    fn bind_pat(&mut self, p: &Pat, span: Span) {
-        let mut names = Vec::new();
-        pat_names(p, &mut names, &self.g.variant_of);
-        for n in names {
-            self.bind(&n, None, Kind::Let, span, true);
         }
     }
 

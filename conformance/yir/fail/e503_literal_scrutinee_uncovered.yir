@@ -1,0 +1,50 @@
+-- spec: 14.1, 8.6
+-- rows: D1
+-- note: a `match` on a literal is checked for coverage at the literal's own type, not its value (RFC 0233): an integer, a float, a string, a `char` and a `bool` literal matched by one literal arm are each E503 naming a value no arm matches; `yan check` accepted them and the interpreter reached `unreachable` on all but the `bool` (#4426)
+-- expect: E503 at 13:5
+-- expect: E503 at 21:5
+-- expect: E503 at 29:5
+-- expect: E503 at 37:5
+-- expect: E503 at 45:5
+
+module conf.e503_literal_scrutinee_uncovered
+
+fn int() -> i64 {
+    match 3 {
+        0 => {
+            ret 1
+        }
+    }
+}
+
+fn float() -> i64 {
+    match 1.5 {
+        0.5 => {
+            ret 1
+        }
+    }
+}
+
+fn str() -> i64 {
+    match "a" {
+        "b" => {
+            ret 1
+        }
+    }
+}
+
+fn chr() -> i64 {
+    match 'a' {
+        'b' => {
+            ret 1
+        }
+    }
+}
+
+fn flag() -> i64 {
+    match true {
+        true => {
+            ret 1
+        }
+    }
+}
