@@ -37,9 +37,13 @@ fn kind_misfit(want: &Type, got: &Type) -> Option<&'static str> {
     })
 }
 
-/// The code of a message key: its prefix.
+/// The code of a message key: E328 for the `once` step of the kind order, E201 for the rest.
 fn code_of(key: &'static str) -> &'static str {
-    key.split_once('.').map_or(key, |(code, _)| code)
+    if key.starts_with("E328.") {
+        "E328"
+    } else {
+        "E201"
+    }
 }
 
 /// The part of a function type by which a value of it cannot stand where another is expected.
