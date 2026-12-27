@@ -30,6 +30,8 @@ mod failing_escape;
 mod flags;
 mod float_keys;
 mod flow;
+#[cfg(test)]
+mod fn_value_caps_tests;
 mod hand_back;
 mod inst;
 mod keeps;
@@ -3205,7 +3207,11 @@ impl<'g, 'm> Cx<'g, 'm> {
     /// The capabilities of the enclosing scope that a closure body passes to calls, with their
     /// types and the place of the first pass (`body_caps::passed`, 7.2).
     fn body_cap_uses(&self, c: &Closure) -> Vec<(Name, Named, Span)> {
-        (body_caps::passed(c).into_iter())
+        let outer = |n: &Name| match self.env.get(n).and_then(|b| b.ty.as_ref()) {
+            Some(Type::Fn(f)) => body_caps::called(f).to_vec(),
+            _ => Vec::new(),
+        };
+        (body_caps::passed(c, &outer).into_iter())
             .filter_map(
                 |(n, sp)| match self.env.get(&n).and_then(|b| b.ty.as_ref()) {
                     Some(Type::Named(t)) => Some((n, t.clone(), sp)),
@@ -3257,17 +3263,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 Arg::Value(_, Atom::Lit(..), _) => {}
                 // Only a call the value-result pass leaves (E017) keeps a place (RFC 0191).
                 Arg::Place(p, _) => self.use_name(&p.root, p.root_span, How::Inout),
-                Arg::Cap(n, sp) => {
-                    if self.env.get(n).is_some_and(|b| b.kind == Kind::Cap) {
-                        self.use_name(n, *sp, How::Read);
-                    } else {
-                        self.err(
-                            "E301",
-                            *sp,
-                            yan_diag::message("E301.capability_scope", &[("n", &n.to_string())]),
-                        );
-                    }
-                }
+                Arg::Cap(n, sp) => self.cap_in_scope(n, *sp),
             }
         }
         self.overlap(&c.args);
@@ -3361,6 +3357,11 @@ impl<'g, 'm> Cx<'g, 'm> {
             }
             return match self.env.get(&name).and_then(|b| b.ty.clone()) {
                 Some(Type::Fn(ft)) => {
+                    // A call of a function value passes the capabilities its type names, as a
+                    // direct call passes its callee's as `cap` arguments (7.2, #4392).
+                    for n in body_caps::called(&ft) {
+                        self.cap_in_scope(n, c.span);
+                    }
                     if c.args.len() == ft.params.len() {
                         let params = (ft.params.iter().enumerate())
                             .map(|(k, (cv, _))| Some((format!("parameter {}", k + 1), *cv)))
@@ -3531,6 +3532,18 @@ impl<'g, 'm> Cx<'g, 'm> {
             _ => return None,
         };
         Some((Some(p.clone()), m, tr))
+    }
+
+    /// A capability a call passes from the caller's scope (7.2): a `cap` argument, or one the
+    /// type of a function value it calls names in `uses` (#4392). E301 where the scope holds no
+    /// capability of that name.
+    fn cap_in_scope(&mut self, n: &Name, at: Span) {
+        if self.env.get(n).is_some_and(|b| b.kind == Kind::Cap) {
+            self.use_name(n, at, How::Read);
+        } else {
+            let msg = yan_diag::message("E301.capability_scope", &[("n", &n.to_string())]);
+            self.err("E301", at, msg);
+        }
     }
 
     /// A capability argument must be in scope and have the callee's declared trait.

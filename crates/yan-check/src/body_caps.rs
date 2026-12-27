@@ -4,38 +4,88 @@
 //! names it does. Yan Core passes them as `cap` arguments, which the elaborator adds to calls
 //! after it has listed the names the surface captures, so they are not in the closure's capture
 //! list. A capability the closure binds itself (a `cap` parameter of it, of a join point or of a
-//! closure inside it, or a `with` handler) is its own, not the enclosing scope's.
+//! closure inside it, or a `with` handler) is its own, not the enclosing scope's. A call of a
+//! function value passes the capabilities its type names in `uses` the same way, with no `cap`
+//! arguments written ([`called`], #4392).
 
-use yan_core::ast::{Arg, Block, Call, Closure, Name, Param, Rhs, StmtKind};
+use crate::own::pat_binders;
+use yan_core::ast::{
+    Arg, Block, Call, CapSet, Closure, FnType, Name, Param, Pat, Rhs, StmtKind, Type,
+};
 use yan_diag::Span;
 
+/// The capabilities a call of a value of type `f` passes from the caller's scope: those its
+/// `uses` names (7.2), none for `uses none` or no `uses`.
+pub(super) fn called(f: &FnType) -> &[Name] {
+    match &f.uses {
+        Some(CapSet::Names(ns)) => ns,
+        Some(CapSet::None) | None => &[],
+    }
+}
+
 /// The names the body of `c` passes as `cap` arguments that it does not bind, closures inside
-/// it included: each once, at its first pass.
-pub(super) fn passed(c: &Closure) -> Vec<(Name, Span)> {
+/// it included, and those a call in it of a function value passes (`called`): each once, at its
+/// first pass. `outer` gives what a call of a binding of the enclosing scope passes, by name.
+pub(super) fn passed(c: &Closure, outer: &dyn Fn(&Name) -> Vec<Name>) -> Vec<(Name, Span)> {
     let mut w = Walk {
         bound: Vec::new(),
+        locals: Vec::new(),
+        outer,
         out: Vec::new(),
     };
     w.closure(c);
     w.out
 }
 
-struct Walk {
+struct Walk<'a> {
     /// The capabilities bound inside the closure where the walk is, innermost last.
     bound: Vec<Name>,
+    /// The values bound inside the closure where the walk is, innermost last, with what a call
+    /// of each passes: they hide the enclosing scope's of the same name.
+    locals: Vec<(Name, Vec<Name>)>,
+    outer: &'a dyn Fn(&Name) -> Vec<Name>,
     out: Vec<(Name, Span)>,
 }
 
-impl Walk {
+/// What a call of a value of type `t` passes (`called`): nothing unless it is a function type.
+fn passes(t: &Type) -> Vec<Name> {
+    match t {
+        Type::Fn(f) => called(f).to_vec(),
+        _ => Vec::new(),
+    }
+}
+
+impl Walk<'_> {
     fn scoped(&mut self, params: &[Param], f: impl FnOnce(&mut Self)) {
-        let mark = self.bound.len();
+        let (mark, locals) = (self.bound.len(), self.locals.len());
         for p in params {
-            if let Param::Cap { name, .. } = p {
-                self.bound.push(name.clone());
+            match p {
+                Param::Cap { name, .. } => self.bound.push(name.clone()),
+                Param::Value { name, ty, .. } => self.locals.push((name.clone(), passes(ty))),
             }
         }
         f(self);
         self.bound.truncate(mark);
+        self.locals.truncate(locals);
+    }
+
+    /// Bind the names `p` binds, at `ty` when it binds the whole value, else as values a call
+    /// of which passes nothing.
+    fn bind(&mut self, p: &Pat, ty: Option<&Type>) {
+        if let (Pat::Bind(n), Some(t)) = (p, ty) {
+            self.locals.push((n.clone(), passes(t)));
+            return;
+        }
+        let mut names = Vec::new();
+        pat_binders(p, &mut names);
+        self.locals
+            .extend(names.into_iter().map(|n| (n, Vec::new())));
+    }
+
+    fn pass(&mut self, n: &Name, sp: Span) {
+        if !self.bound.contains(n) && !self.out.iter().any(|(m, _)| m == n) {
+            self.out.push((n.clone(), sp));
+        }
     }
 
     fn closure(&mut self, c: &Closure) {
@@ -43,18 +93,28 @@ impl Walk {
     }
 
     fn block(&mut self, b: &Block) {
+        let locals = self.locals.len();
         for s in &b.stmts {
             match &s.kind {
-                StmtKind::Let { rhs, .. } | StmtKind::Assign { rhs, .. } | StmtKind::Rhs(rhs) => {
+                StmtKind::Let { pat, ty, rhs, .. } => {
                     self.rhs(rhs);
+                    self.bind(pat, Some(ty));
                 }
+                StmtKind::Assign { rhs, .. } | StmtKind::Rhs(rhs) => self.rhs(rhs),
                 StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
                     self.block(then);
                     if let Some(e) = els {
                         self.block(e);
                     }
                 }
-                StmtKind::Match { arms, .. } => arms.iter().for_each(|(_, b)| self.block(b)),
+                StmtKind::Match { arms, .. } => {
+                    for (p, b) in arms {
+                        let mark = self.locals.len();
+                        self.bind(p, None);
+                        self.block(b);
+                        self.locals.truncate(mark);
+                    }
+                }
                 StmtKind::Jp { params, body, .. } => self.scoped(params, |w| w.block(body)),
                 StmtKind::With { name, body, .. } => {
                     self.bound.push(name.clone());
@@ -70,6 +130,7 @@ impl Walk {
                 _ => {}
             }
         }
+        self.locals.truncate(locals);
     }
 
     fn rhs(&mut self, rhs: &Rhs) {
@@ -82,11 +143,17 @@ impl Walk {
 
     fn call(&mut self, c: &Call) {
         for a in &c.args {
-            if let Arg::Cap(n, sp) = a
-                && !self.bound.contains(n)
-                && !self.out.iter().any(|(m, _)| m == n)
-            {
-                self.out.push((n.clone(), *sp));
+            if let Arg::Cap(n, sp) = a {
+                self.pass(n, *sp);
+            }
+        }
+        if let [n] = c.path.as_slice() {
+            let caps = match self.locals.iter().rev().find(|(m, _)| m == n) {
+                Some((_, caps)) => caps.clone(),
+                None => (self.outer)(n),
+            };
+            for cap in &caps {
+                self.pass(cap, c.span);
             }
         }
     }
@@ -114,7 +181,10 @@ mod tests {
         else {
             panic!("no closure");
         };
-        passed(c).into_iter().map(|(n, _)| n).collect()
+        passed(c, &|_| Vec::new())
+            .into_iter()
+            .map(|(n, _)| n)
+            .collect()
     }
 
     /// A closure that passes `io` twice, once from a closure in its body, and `fs` inside a
