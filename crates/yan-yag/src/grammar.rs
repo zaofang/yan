@@ -461,4 +461,53 @@ mod tests {
         xgrammar_differs_from_gbnf_only_in_header_and_dot(&g);
         output_is_byte_stable(&g, &grammar());
     }
+
+    /// 13.2 `lbody`: `invariant` and `decreases` lines open a `while` or a `for` body, before its
+    /// first statement (#4451).
+    const LOOP_CLAUSES: &str = "\
+def f(n: int) -> int:
+    i = 0
+    t = 0
+    while i < n:
+        invariant i >= 0
+        invariant i <= n
+        decreases n - i
+        i = i + 1
+    for x in range(n):
+        invariant t >= 0
+        decreases n - x
+        t = t + x
+    return t
+";
+
+    #[test]
+    fn recognizer_accepts_loop_clauses() {
+        assert!(parses(LOOP_CLAUSES));
+        assert_eq!(grammar().check_source(LOOP_CLAUSES), Ok(()));
+    }
+
+    /// A clause after the loop's first statement, and a clause with no expression: the parser
+    /// rejects both, and so must the recognizer.
+    #[test]
+    fn recognizer_rejects_loop_clause_mutants() {
+        let g = grammar();
+        let late = LOOP_CLAUSES.replace(
+            "        decreases n - i\n        i = i + 1\n",
+            "        i = i + 1\n        decreases n - i\n",
+        );
+        let bare = LOOP_CLAUSES.replace("        decreases n - x\n", "        decreases\n");
+        for m in [late, bare] {
+            assert_ne!(m, LOOP_CLAUSES);
+            assert!(!parses(&m), "{m}");
+            assert!(g.check_source(&m).is_err(), "{m}");
+        }
+    }
+
+    /// `var x = e` on a local is the lenient reader's N14 (14.4), not a 13.2 statement, so the
+    /// recognizer rejects it at the name after `var` (#4451).
+    #[test]
+    fn recognizer_rejects_var_on_a_local() {
+        let src = LOOP_CLAUSES.replace("    i = 0\n", "    var i = 0\n");
+        assert_eq!(grammar().check_source(&src), Err(13));
+    }
 }
