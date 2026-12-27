@@ -1,5 +1,5 @@
 //! Item decorators that elaboration reads and Yan Core does not keep: `@capability`, `@export`,
-//! `@messages`, `@deny` and `@help`. Each rides on its item as a `Decorator` mark, which raise
+//! `@messages`, `@deny`, `@help` and `@prove`, and every decorator of a method (#2808). Each rides on its item as a `Decorator` mark, which raise
 //! prints at its written position while it fits the item; one that does not is dropped. A trait
 //! that a function of the module takes as a `cap` is a capability whatever the marks say, so it
 //! prints `@capability` without one, as a raise without marks must (R842).
@@ -62,6 +62,37 @@ pub(super) fn insert(marks: &Marks, kind: &ItemKind, derived: &[String], out: &m
     }
 }
 
+/// The decorators of method `f` of the item as its `MethodDecorator` marks give them, in
+/// written order, each while it is one a method may carry with the arguments elaboration reads
+/// (10.2): `@prove`, `@inline` and `@constant_time` take none, `@deny`, `@expect` and `@forbid`
+/// one or more codes; a mark that fits no decorator is dropped (R840).
+pub(super) fn method(marks: &Marks, f: &str) -> Vec<Decorator> {
+    let mut found = marks.root(|m| match m {
+        Mark::MethodDecorator(g, k, n, args) if g == f => Some((*k, n.clone(), args.clone())),
+        _ => None,
+    });
+    found.retain(|(_, n, args)| match n.as_str() {
+        "prove" | "inline" | "constant_time" => args.is_none(),
+        "deny" | "expect" | "forbid" => args.as_deref().is_some_and(|xs| {
+            !xs.is_empty()
+                && xs
+                    .iter()
+                    .all(|a| a.name.is_none() && matches!(a.value, DecoratorValue::Name(_)))
+        }),
+        "deprecated" => true,
+        _ => false,
+    });
+    found.sort_by_key(|(k, _, _)| *k);
+    found
+        .into_iter()
+        .map(|(_, n, args)| Decorator {
+            path: vec![n],
+            args: args.map(|xs| xs.iter().map(arg).collect()),
+            span: AT,
+        })
+        .collect()
+}
+
 /// Whether decorator `n` with `args` applies to an item of `kind` (10.6) with the arguments
 /// elaboration reads.
 fn fits(n: &str, args: Option<&[DecoratorArg]>, kind: &ItemKind, derived: &[String]) -> bool {
@@ -74,6 +105,7 @@ fn fits(n: &str, args: Option<&[DecoratorArg]>, kind: &ItemKind, derived: &[Stri
     };
     match n {
         "capability" => matches!(kind, ItemKind::Trait(_)) && args.is_none(),
+        "prove" => matches!(kind, ItemKind::Func(_)) && args.is_none(),
         "export" => {
             matches!(kind, ItemKind::Func(_))
                 && keyword(Some("name"))

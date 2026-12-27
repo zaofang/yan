@@ -69,6 +69,9 @@ impl<'a> Fold<'a> {
     }
 
     pub(super) fn std_call(&mut self, c: &y::Call, module: &str, f: &str) -> R<Expr> {
+        if let Some(x) = self.std_ctor(c, module, f)? {
+            return Ok(x);
+        }
         let vals = self.values(c);
         // Collection constructors and builtins (13.3).
         match (module, f, vals.len()) {

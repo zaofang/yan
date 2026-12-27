@@ -40,6 +40,12 @@ pub(super) fn shapes(m: &y::Module) -> HashMap<String, Vec<String>> {
 impl Fold<'_> {
     /// Pattern `p` as written: the marks at its path, checked against the node (R840).
     pub(super) fn pat(&self, p: &y::Pat) -> R<Pat> {
+        let out = self.pat_fields(p)?;
+        Ok(self.sum_pat(p, out))
+    }
+
+    /// Pattern `p` with its fields as written.
+    fn pat_fields(&self, p: &y::Pat) -> R<Pat> {
         Ok(match p {
             y::Pat::Wild => Pat::Wild,
             y::Pat::Bind(n) if self.bare_variant(p, n) => Pat::Path {

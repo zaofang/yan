@@ -8,9 +8,17 @@ use crate::{Impl, ItemKind, Trait, Vis};
 
 pub(super) fn raise(kind: &y::ItemKind, std: &dyn Std, marks: &Marks) -> R<(Vis, ItemKind)> {
     // Each method raises from its own node: the marks are found by node (16.5).
-    let all = |xs: &mut dyn Iterator<Item = &y::FnDef>| {
-        xs.map(|f| Ok((Vec::new(), func(f, std, marks)?)))
-            .collect::<R<Vec<_>>>()
+    // A written method's decorators are marks on the item (#2808); a `derived` block has none.
+    let all = |xs: &mut dyn Iterator<Item = &y::FnDef>, written: bool| {
+        xs.map(|f| {
+            let decs = if written {
+                super::decorated::method(marks, &f.path.join("."))
+            } else {
+                Vec::new()
+            };
+            Ok((decs, func(f, std, marks)?))
+        })
+        .collect::<R<Vec<_>>>()
     };
     Ok(match kind {
         y::ItemKind::Trait(t) => (
@@ -22,9 +30,9 @@ pub(super) fn raise(kind: &y::ItemKind, std: &dyn Std, marks: &Marks) -> R<(Vis,
                 supers: t.supers.iter().map(bound).collect::<R<_>>()?,
                 doc: None,
                 assoc: t.assoc.clone(),
-                sigs: all(&mut t.sigs.iter())?,
+                sigs: all(&mut t.sigs.iter(), true)?,
                 derived: (t.derived.as_deref())
-                    .map(|d| all(&mut d.iter()))
+                    .map(|d| all(&mut d.iter(), false))
                     .transpose()?,
             }),
         ),
@@ -54,7 +62,10 @@ pub(super) fn raise(kind: &y::ItemKind, std: &dyn Std, marks: &Marks) -> R<(Vis,
                     fns: {
                         // A default body prints once, in its trait (#2808).
                         let completed = marks.completed(i);
-                        all(&mut (i.fns.iter()).filter(|f| !completed.contains(&f.path.join("."))))?
+                        all(
+                            &mut (i.fns.iter()).filter(|f| !completed.contains(&f.path.join("."))),
+                            true,
+                        )?
                     },
                     subs: Vec::new(),
                 }),
