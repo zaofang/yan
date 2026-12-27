@@ -469,7 +469,7 @@ pub fn expr(e: &Expr, min: u8) -> String {
         }
         ExprKind::Attr(b, n, _) => format!("{}.{n}", expr(b, 15)),
         ExprKind::Call(f, a) => format!("{}({})", expr(f, 15), args(a)),
-        ExprKind::Index(b, i) => format!("{}[{}]", expr(b, 15), expr(i, 0)),
+        ExprKind::Index(b, i) => format!("{}[{}]", expr(b, 15), exprs(i)),
         ExprKind::Slice(b, [lo, hi, step], has_step) => {
             let part = |x: &Option<Box<Expr>>| x.as_ref().map(|e| expr(e, 0)).unwrap_or_default();
             let mut s = format!("{}[{}:{}", expr(b, 15), part(lo), part(hi));

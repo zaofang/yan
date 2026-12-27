@@ -1735,6 +1735,32 @@ mod tests {
         let mut f = Fenced::new(d.start());
         assert!(f.viable(b"```yag\ndef") && !f.viable(b"```py") && !f.viable(b"```yag\n  def"));
     }
+
+    /// A comma list in a subscript (13.2 `postfix`, #2830): the mask takes it as the parser
+    /// does, in both modes, and refuses a trailing comma or a slice in the list.
+    #[test]
+    fn a_comma_list_in_a_subscript() {
+        let d = Decoder::new(true);
+        let stops = |src: &str| run(&d, src).map_err(|i| src[i..].to_owned());
+        for src in [
+            "y: str = json.dump[dict[str, int]](s)\n",
+            "y: int = e[1, 2]\n",
+            "def f():\n    e[i, j] = 3\n",
+        ] {
+            assert!(parses(src), "{src}");
+            assert_eq!(stops(src), Ok(true), "{src}");
+        }
+        for (src, rest) in [
+            ("y: int = e[1, 2,]\n", "]\n"),
+            ("y: int = e[1, 2:3]\n", ":3]\n"),
+        ] {
+            assert_eq!(stops(src), Err(rest.into()), "{src}");
+        }
+        assert!(!parses("y: int = e[1, 2,]\n") && !parses("y: int = e[1, 2:3]\n"));
+        let loose = Decoder::new(false);
+        assert!(accepts(&loose, "y: int = e[1,  2]\n"));
+        assert!(!accepts(&loose, "y: int = e[1, 2,]\n"));
+    }
 }
 
 #[cfg(test)]

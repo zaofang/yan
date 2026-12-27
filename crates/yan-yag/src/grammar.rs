@@ -510,4 +510,33 @@ def f(n: int) -> int:
         let src = LOOP_CLAUSES.replace("    i = 0\n", "    var i = 0\n");
         assert_eq!(grammar().check_source(&src), Err(13));
     }
+
+    /// 13.2 `postfix` and `place`: a subscript holds a comma list, a tuple written bare, so the
+    /// type `dict[str, int]` is the index of a codec call as in an annotation (#2830).
+    const COMMA_INDEX: &str = "\
+def main(e: dict[tuple[int, int], int]) uses io:
+    d = json.parse[dict[str, int]](\"{}\") else err -> {}
+    t = e[1, 2]
+    e[1, 2] = 3
+    io.print(f\"{len(d)} {t}\")
+";
+
+    #[test]
+    fn recognizer_accepts_a_comma_list_in_a_subscript() {
+        assert!(parses(COMMA_INDEX));
+        assert_eq!(grammar().check_source(COMMA_INDEX), Ok(()));
+    }
+
+    /// A trailing comma or a slice in the list: the parser rejects both, and so must the
+    /// recognizer.
+    #[test]
+    fn recognizer_rejects_comma_list_mutants() {
+        let g = grammar();
+        for (from, to) in [("e[1, 2]\n", "e[1, 2,]\n"), ("e[1, 2]\n", "e[1, 2:3]\n")] {
+            let m = COMMA_INDEX.replacen(from, to, 1);
+            assert_ne!(m, COMMA_INDEX);
+            assert!(!parses(&m), "{m}");
+            assert!(g.check_source(&m).is_err(), "{m}");
+        }
+    }
 }

@@ -202,7 +202,12 @@ fn expr(x: &mut Expr, types: &HashMap<String, y::Type>, d: &Decls) {
                     None => true,
                 }
             {
-                **i = e(ExprKind::Tuple(is));
+                // In parentheses, `g[(i, j)]`, as the axes have been printed; a bare tuple
+                // prints bare (13.2 `postfix`, #2830).
+                **i = Expr {
+                    paren: true,
+                    ..e(ExprKind::Tuple(is))
+                };
             }
         }
         _ => {}

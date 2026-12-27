@@ -1,0 +1,14 @@
+# spec: 13.2, 17.3
+# rows: R1572
+# note: the type `dict[str, int]`, written as in an annotation, is the type argument of a codec call: a comma list in a subscript is a tuple, and on a generic call target its type-argument list (RFC 0236 D1, #2830)
+# stdout:
+# 1
+# {"a":1,"b":2}
+# 0
+
+pub def main() uses io:
+    d = json.parse[dict[str, int]]("{\"k\":1}") else err -> {}
+    io.print(f"{len(d)}")
+    io.print(json.dump[dict[str, int]]({"a": 1, "b": 2}))
+    xs = json.parse[list[dict[str, int]]]("[{}]") else err -> []
+    io.print(f"{len(xs[0])}")

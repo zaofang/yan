@@ -1,0 +1,4 @@
+spec = "16.5"
+rows = ["R1573"]
+as = "yag"
+note = "a codec call's `Map` type argument prints back as written, `dict[str, int]`: raise prints a tuple index bare, so the `WireCall` mark is accepted (RFC 0236 D2, #2830)"
