@@ -3,7 +3,9 @@
 //! expected one (R815) and its failure is one the expected type admits (R1506): E201 otherwise,
 //! wherever the value goes, a binding, an argument to a declared, std or function-value callee,
 //! a `ret`, a call's result, a constructor's field or a join point (`fn_fits`, #4398). A
-//! function value bound by a `match` arm in a closure's body is called as a `let` of it is.
+//! function value bound by a `match` arm in a closure's body is called as a `let` of it is. A
+//! plain function where a `par` one is expected is E201 (R815, R1291), and a closure literal's
+//! written `fail` is compared where the type has one (R1506, #4402).
 
 use crate::check;
 
@@ -268,4 +270,93 @@ fn run(let c: Cell[i64], let p: Fn(let i64) -> i64, let s: Fn(let i64, let i64) 
 }
 ";
     assert_eq!(codes(src), at("E201", &[13]));
+}
+
+#[test]
+fn a_plain_function_does_not_stand_where_a_par_one_is_expected() {
+    // `par` below plain (R815, R1291): a plain value bound, passed, returned or put in a field
+    // at a `par` type is E201, and so is one reached through a parameter or the result; a
+    // literal takes the binding's `par`, its captures checked where it goes (R1292).
+    let src = "record Box { f: par Fn(let i64) -> i64 }
+fn both(let f: par Fn(let i64) -> i64) -> i64 {
+    ret 0
+}
+fn inc(let x: i64) -> i64 {
+    ret x
+}
+fn back(let f: Fn(let i64) -> i64) -> par Fn(let i64) -> i64 {
+    ret f
+}
+fn run(let f: Fn(let i64) -> i64, let p: par Fn(let i64) -> i64, let h: Fn(let Fn(let i64) -> i64) -> i64) -> i64 {
+    let a: i64 = both(let f)
+    let g: par Fn(let i64) -> i64 = f
+    let b: Box = Box { f: f }
+    let c: i64 = both(let inc)
+    let k: Fn(let par Fn(let i64) -> i64) -> i64 = h
+    let m: Fn(let Fn(let i64) -> i64) -> i64 = both
+    let l: Fn(let Fn(let i64) -> i64) -> i64 = fn [](let q: par Fn(let i64) -> i64) -> i64 {
+        ret 0
+    }
+    let d: i64 = both(let p)
+    let e: Fn(let i64) -> i64 = p
+    let n: Fn(let Fn(let i64) -> i64) -> i64 = h
+    let o: Fn(let par Fn(let i64) -> i64) -> i64 = fn [](let q: Fn(let i64) -> i64) -> i64 {
+        ret 0
+    }
+    let r: par Fn(let i64) -> i64 = fn [](let x: i64) -> i64 {
+        ret x
+    }
+    let s: i64 = both(let r)
+    ret a
+}
+";
+    assert_eq!(codes(src), at("E201", &[10, 13, 14, 15, 16, 18, 19]));
+}
+
+#[test]
+fn a_closure_literal_that_writes_fail_fits_only_a_type_that_admits_it() {
+    // A literal's written `fail` is its failure (R1200), covariant where the type has a `fail`
+    // (R1506); one that writes none raises into the type's, and one bound at a type without
+    // `fail` is fail-transparent (R1339).
+    let src = "record Bad { code: i64 }
+record Other { code: i64 }
+fn check(let v: i64) -> i64 fail Bad {
+    ret v
+}
+fn run(let w: i64) -> Fn(let i64) -> i64 fail Bad | Other {
+    let k: Fn(let i64) -> i64 fail Other = fn [](let v: i64) -> i64 fail Bad {
+        let r: i64 = check(let v)?
+        ret r
+    }
+    var j: Fn(let i64) -> i64 fail Other = fn [](let v: i64) -> i64 {
+        ret v
+    }
+    j = fn [](let v: i64) -> i64 fail Bad | Other {
+        let r: i64 = check(let v)?
+        ret r
+    }
+    let inherits: Fn(let i64) -> i64 fail Bad = fn [](let v: i64) -> i64 {
+        let r: i64 = check(let v)?
+        ret r
+    }
+    let same: Fn(let i64) -> i64 fail Bad = fn [](let v: i64) -> i64 fail Bad {
+        let r: i64 = check(let v)?
+        ret r
+    }
+    let narrower: Fn(let i64) -> i64 fail Bad | Other = fn [](let v: i64) -> i64 fail Bad {
+        let r: i64 = check(let v)?
+        ret r
+    }
+    ret narrower
+}
+fn transparent(let w: i64) -> i64 fail Bad {
+    let t: Fn(let i64) -> i64 = fn [](let v: i64) -> i64 fail Bad {
+        let r: i64 = check(let v)?
+        ret r
+    }
+    let n: i64 = t(let w)?
+    ret n
+}
+";
+    assert_eq!(codes(src), at("E201", &[8, 15]));
 }
