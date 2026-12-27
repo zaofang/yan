@@ -8,6 +8,8 @@
 //! function value passes the capabilities its type names in `uses` the same way, with no `cap`
 //! arguments written ([`called`], #4392).
 
+use std::collections::HashMap;
+
 use crate::own::pat_binders;
 use yan_core::ast::{
     Arg, Block, Call, CapSet, Closure, FnType, Name, Param, Pat, Rhs, StmtKind, Type,
@@ -23,14 +25,24 @@ pub(super) fn called(f: &FnType) -> &[Name] {
     }
 }
 
+/// The types of the binders of a pattern over a value of a type: a tuple's elements', a
+/// constructor's fields' (`Cx::field_binders`).
+pub(super) type Binders<'a> = &'a dyn Fn(&Pat, &Type) -> HashMap<Name, Type>;
+
 /// The names the body of `c` passes as `cap` arguments that it does not bind, closures inside
 /// it included, and those a call in it of a function value passes (`called`): each once, at its
-/// first pass. `outer` gives what a call of a binding of the enclosing scope passes, by name.
-pub(super) fn passed(c: &Closure, outer: &dyn Fn(&Name) -> Vec<Name>) -> Vec<(Name, Span)> {
+/// first pass. `outer` gives what a call of a binding of the enclosing scope passes, by name,
+/// and `binders` the types of the names a `let` pattern binds.
+pub(super) fn passed(
+    c: &Closure,
+    outer: &dyn Fn(&Name) -> Vec<Name>,
+    binders: Binders<'_>,
+) -> Vec<(Name, Span)> {
     let mut w = Walk {
         bound: Vec::new(),
         locals: Vec::new(),
         outer,
+        binders,
         out: Vec::new(),
     };
     w.closure(c);
@@ -44,6 +56,7 @@ struct Walk<'a> {
     /// of each passes: they hide the enclosing scope's of the same name.
     locals: Vec<(Name, Vec<Name>)>,
     outer: &'a dyn Fn(&Name) -> Vec<Name>,
+    binders: Binders<'a>,
     out: Vec<(Name, Span)>,
 }
 
@@ -69,17 +82,22 @@ impl Walk<'_> {
         self.locals.truncate(locals);
     }
 
-    /// Bind the names `p` binds, at `ty` when it binds the whole value, else as values a call
-    /// of which passes nothing.
+    /// Bind the names `p` binds over a value of type `ty`: the whole value's, or each part's
+    /// that a tuple or constructor pattern binds (`binders`), as a `let` of that part would; a
+    /// name whose type is not known is a value a call of which passes nothing.
     fn bind(&mut self, p: &Pat, ty: Option<&Type>) {
         if let (Pat::Bind(n), Some(t)) = (p, ty) {
             self.locals.push((n.clone(), passes(t)));
             return;
         }
+        let typed = ty.map(|t| (self.binders)(p, t)).unwrap_or_default();
         let mut names = Vec::new();
         pat_binders(p, &mut names);
-        self.locals
-            .extend(names.into_iter().map(|n| (n, Vec::new())));
+        let locals = names.into_iter().map(|n| {
+            let caps = typed.get(&n).map(passes).unwrap_or_default();
+            (n, caps)
+        });
+        self.locals.extend(locals);
     }
 
     fn pass(&mut self, n: &Name, sp: Span) {
@@ -181,7 +199,7 @@ mod tests {
         else {
             panic!("no closure");
         };
-        passed(c, &|_| Vec::new())
+        passed(c, &|_| Vec::new(), &|_, _| Default::default())
             .into_iter()
             .map(|(n, _)| n)
             .collect()
