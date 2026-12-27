@@ -148,18 +148,22 @@ pub fn place_ty(m: &Module, root: &Type, projs: &[Proj]) -> Option<Type> {
                     _ => return None,
                 },
             },
-            Proj::Index(_) => match (n.path.as_slice(), n.args.as_slice()) {
-                ([c], [TArg::Type(e)])
-                    if ["List", "View", "MutView", "Deque"].contains(&c.as_str()) =>
-                {
-                    e.clone()
-                }
-                ([c], [.., TArg::Type(e)]) if c == "Array" => e.clone(),
-                _ => return None,
-            },
+            Proj::Index(_) => elem_ty(n)?,
         };
     }
     Some(t)
+}
+
+/// The type of an element of a value of type `n` read through an index, `xs[i]`; `None` where
+/// `n` is not a type Yan Core indexes.
+pub fn elem_ty(n: &Named) -> Option<Type> {
+    match (n.path.as_slice(), n.args.as_slice()) {
+        ([c], [TArg::Type(e)]) if ["List", "View", "MutView", "Deque"].contains(&c.as_str()) => {
+            Some(e.clone())
+        }
+        ([c], [.., TArg::Type(e)]) if c == "Array" => Some(e.clone()),
+        _ => None,
+    }
 }
 
 /// The type of the module constant `n`.

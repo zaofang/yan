@@ -139,3 +139,90 @@ fn pair[T: Type](sink x: T) -> Tuple(T, i64) {
 ";
     assert_eq!(codes(src), []);
 }
+
+#[test]
+fn a_tuple_of_another_arity_or_at_another_type_is_compared_whole() {
+    let src = main_with(
+        "    let t: Tuple(i64, i64) = (1, 2, 3)
+    let u: i64 = (1, 2)
+    let s: Str = \"x\"
+    let v: Tuple(Tuple(i64, i64), i64) = (s, 1)
+    let w: Tuple(i64, i64) = (1, 2)
+    let x: Tuple(Tuple(i64, i64), i64) = (w, 3)
+",
+    );
+    assert_eq!(codes(&src), e201(&[8, 9, 11]));
+}
+
+#[test]
+fn written_type_arguments_are_compared_with_the_declared_ones() {
+    let src = main_with(
+        "    let b: Box[i64] = Box[Str] { v: \"w\" }
+    let o: Opt[i64] = Has[Str] { value: \"x\" }
+    let c: Box[Str] = Box[Str] { v: \"y\" }
+    let d: Box[Str] = Box[Str] { v: 1 }
+",
+    );
+    assert_eq!(codes(&src), e201(&[8, 9, 11]));
+}
+
+#[test]
+fn a_generic_variant_is_of_its_own_sum() {
+    let src = main_with(
+        "    let x: Shape = Has { value: 1 }
+    let b: P = Box { v: 2 }
+    let o: Opt[Str] = Has { value: \"z\" }
+",
+    );
+    assert_eq!(codes(&src), e201(&[8, 9]));
+}
+
+#[test]
+fn a_dyn_field_takes_only_a_dyn_value_of_its_trait() {
+    let src = "trait Sh {
+    fn area(let self: Self) -> i64
+}
+record C { r: i64 }
+impl Sh for C {
+    fn area(let self: C) -> i64 {
+        let r: i64 = self.r
+        ret r
+    }
+}
+record H { s: dyn Sh }
+fn main() -> i64 {
+    let v: Str = \"x\"
+    let a: H = H { s: v }
+    let c: C = C { r: 1 }
+    let b: H = H { s: c }
+    let e: C = C { r: 2 }
+    let d: dyn Sh = dyn move e
+    let f: H = H { s: d }
+    ret 0
+}
+";
+    assert_eq!(codes(src), e201(&[15, 17]));
+}
+
+#[test]
+fn an_element_read_has_its_list_element_type() {
+    let src = "fn main() -> i64 {
+    var xs: List[Str] = std.list.new[Str]()
+    std.list.append[Str](inout xs, sink \"x\")
+    let n: i64 = xs[0]
+    let s: Str = xs[0]
+    var ys: List[i64] = std.list.new[i64]()
+    ys[0] = \"y\"
+    let h: Fn(let Str) -> i64 = fn[](let s: Str) -> i64 {
+        ret 3
+    }
+    var fs: List[Fn(let Str) -> i64] = std.list.new[Fn(let Str) -> i64]()
+    std.list.append[Fn(let Str) -> i64](inout fs, sink h)
+    let f: Fn(let i64) -> i64 = fs[0]
+    let g: par Fn(let Str) -> i64 = fs[0]
+    let k: Fn(let Str) -> i64 = fs[0]
+    ret 0
+}
+";
+    assert_eq!(codes(src), e201(&[5, 8, 14, 15]));
+}

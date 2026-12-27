@@ -1625,15 +1625,18 @@ impl<'g, 'm> Cx<'g, 'm> {
         );
     }
 
-    /// The known type of the value at `p`, through its field projections, without the E203 that
-    /// [`Self::place_ty`] reports; `None` past an index.
+    /// The known type of the value at `p`, through its field and index projections, without
+    /// the E203 that [`Self::place_ty`] reports.
     fn value_ty(&self, p: &Place) -> Option<Type> {
-        let root = self.env.get(&p.root)?.ty.as_ref()?;
-        let path = field_path(p);
-        if path.len() != p.projs.len() {
-            return None;
+        let mut t = self.env.get(&p.root)?.ty.clone()?;
+        let mut path = Vec::new();
+        for proj in &p.projs {
+            match proj {
+                Proj::Field(f, _) => path.push(f.clone()),
+                Proj::Index(_) => t = elem_ty(&self.field_ty(&t, &mem::take(&mut path))?)?,
+            }
         }
-        self.field_ty(root, &path)
+        self.field_ty(&t, &path)
     }
 
     /// The type at `path` below `ty`, through records and the variants of sums.
@@ -2756,9 +2759,10 @@ impl<'g, 'm> Cx<'g, 'm> {
                 false => self.value_ty(&p),
             }
         {
-            let n = field_path(&p)
-                .iter()
-                .fold(p.root.to_string(), |n, f| format!("{n}.{f}"));
+            let n = (p.projs.iter()).fold(p.root.to_string(), |n, pr| match pr {
+                Proj::Field(f, _) => format!("{n}.{f}"),
+                Proj::Index(_) => format!("{n}[..]"),
+            });
             self.fn_value_fits(decl, &got, &n, at, (&[], false));
         }
         if let (Type::Fn(_), Rhs::Closure(c)) = (decl, rhs) {
@@ -2771,8 +2775,11 @@ impl<'g, 'm> Cx<'g, 'm> {
             let n = format!("{}(..)", c.path.join("."));
             self.fn_value_fits(decl, &t, &n, at, (&[], false));
         }
-        if let Rhs::Ctor(c) = rhs {
-            self.ctor_parts(decl, c);
+        // A tuple at a tuple type of its arity is compared part by part, and not again whole.
+        if let Rhs::Ctor(c) = rhs
+            && self.ctor_parts(decl, c)
+        {
+            return;
         }
         if matches!(rhs, Rhs::Call(c) if arena_id(c).is_some()) {
             if let Some(got) = got {
@@ -2891,39 +2898,42 @@ impl<'g, 'm> Cx<'g, 'm> {
             // string literal and the surfaces' `c"..."` lowers to it (12.1, #2823).
             ("{str}", Type::Named(_)) => d == "Str" || d == "CStr",
             (g, Type::Named(_)) => g == d || storage_fits(decl, g),
+            // A `dyn Trait` is nominal, and a value enters it only by the explicit coercion
+            // `dyn copy` or `dyn move` (R1004), so only a `dyn` value of the trait fits.
+            (g, Type::Dyn(_)) => g == d,
             _ => true,
         }
     }
 
     /// Whether a value whose type `compatible` reads as `got` can be a tuple of the types `ws`:
-    /// a tuple is structural (3.5), so one of as many elements, each fitting its own. A type
-    /// that does not read back is unknown and fits (R901).
+    /// a tuple is structural (3.5), so one of as many elements, each fitting its own. `got` is
+    /// a tuple's text, whose elements are type texts as `compatible` reads them (a tuple
+    /// constructor's literal is `{int}`, an element of unknown type `_`), or another type's.
+    /// An element of unknown type, and a type that does not read back, fit (R901).
     fn tuple_fits(&self, ws: &[Type], got: &str) -> bool {
-        match yan_core::parse_type(got) {
-            _ if got == "{str}" => false,
-            Ok(Type::Tuple(gs)) => {
+        match tuple_parts(got) {
+            Some(gs) => {
                 gs.len() == ws.len()
-                    && ws.iter().zip(&gs).all(|(w, g)| {
-                        let g = type_text(g);
-                        type_text(w) == g || self.fits(w, &g)
-                    })
+                    && ws
+                        .iter()
+                        .zip(&gs)
+                        .all(|(w, g)| *g == "_" || type_text(w) == *g || self.fits(w, g))
             }
-            Ok(_) => false,
-            Err(_) => true,
+            None if got == "{str}" => false,
+            None => yan_core::parse_type(got).is_err(),
         }
     }
 
     fn incompatible(&mut self, decl: &Type, got: &str, at: Span) {
-        let got = match got {
-            "{str}" => "Str",
-            g => g.trim_matches(|c| c == '{' || c == '}'),
-        };
+        let got = (got.replace("{str}", "Str"))
+            .replace("{int}", "int")
+            .replace("{float}", "float");
         self.err(
             "E201",
             at,
             yan_diag::message(
                 "E201.expected_found_2",
-                &[("d", &type_text(decl).to_string()), ("got", got)],
+                &[("d", &type_text(decl).to_string()), ("got", &got)],
             ),
         );
     }
@@ -2931,8 +2941,13 @@ impl<'g, 'm> Cx<'g, 'm> {
     fn place_ty(&mut self, p: &Place) -> Option<Type> {
         let mut t = self.env.get(&p.root)?.ty.clone()?;
         for proj in &p.projs {
-            let Proj::Field(f, at) = proj else {
-                return None;
+            let (f, at) = match proj {
+                Proj::Field(f, at) => (f, at),
+                // An element read through an index has its container's element type (#4406).
+                Proj::Index(_) => {
+                    t = elem_ty(&t)?;
+                    continue;
+                }
             };
             let Type::Named(n) = &t else { return None };
             let r = *self.g.records.get(&n.path.join("."))?;
@@ -3048,11 +3063,16 @@ impl<'g, 'm> Cx<'g, 'm> {
                 };
                 Some(format!("Result[{}, {}]", ret?, type_text(&fail)))
             }
+            // A tuple is structural (3.5): its type is that of its elements, a literal's as
+            // `compatible` reads it and an element of unknown type `_` (R901).
             Rhs::Ctor(Ctor::Tuple(xs)) => {
                 xs.iter().for_each(|a| {
                     self.atom(a, How::Store);
                 });
-                None
+                let parts: Vec<String> = (xs.iter())
+                    .map(|a| self.atom_text(a).unwrap_or_else(|| "_".into()))
+                    .collect();
+                Some(format!("Tuple({})", parts.join(", ")))
             }
             Rhs::Ctor(Ctor::Named {
                 path,
@@ -3062,22 +3082,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 for (_, a) in fields {
                     self.atom(a, How::Store);
                 }
-                let name = path.join(".");
-                if !targs.is_empty() {
-                    return None;
-                }
-                match self.g.records.get(&name) {
-                    Some(r) if r.tparams.is_empty() => Some(name),
-                    Some(_) => None,
-                    // A generic sum's variant without type arguments (`Some { value: v }`, R476)
-                    // takes them from context.
-                    None => self
-                        .g
-                        .variant_of
-                        .get(&name)
-                        .cloned()
-                        .filter(|s| self.g.sum_defs.get(s).is_none_or(|d| d.tparams.is_empty())),
-                }
+                self.ctor_ty(path, targs, ty)
             }
             Rhs::Proj(p) => self.place(p, How::Read).as_ref().map(type_text),
             Rhs::Copy(p) => {
@@ -4008,6 +4013,37 @@ fn storage_fits(decl: &Type, got: &str) -> bool {
     };
     let side = yan_core::array::literal(n).is_some() || n.path == ["List"];
     side && yan_core::parse_type(got).is_ok_and(|g| yan_core::array::storage_fits(decl, &g))
+}
+
+/// The element texts of `got` where it is a tuple's text, `Tuple(a, b)`: split at the commas
+/// outside brackets, parentheses and braces.
+fn tuple_parts(got: &str) -> Option<Vec<&str>> {
+    let inner = got.strip_prefix("Tuple(")?.strip_suffix(')')?;
+    let (mut parts, mut depth, mut from) = (Vec::new(), 0usize, 0);
+    for (i, c) in inner.char_indices() {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth = depth.checked_sub(1)?,
+            ',' if depth == 0 => {
+                parts.push(inner[from..i].trim());
+                from = i + 1;
+            }
+            _ => {}
+        }
+    }
+    (depth == 0).then_some(())?;
+    parts.push(inner[from..].trim());
+    Some(parts)
+}
+
+/// The type of an element of a value of type `t` read through an index (`lent::elem_ty`), a
+/// refinement erased at the top (R1264).
+fn elem_ty(t: &Type) -> Option<Type> {
+    match t {
+        Type::Refined { ty, .. } => elem_ty(ty),
+        Type::Named(n) => yan_core::lent::elem_ty(n),
+        _ => None,
+    }
 }
 
 fn value_text(t: &Type) -> String {
