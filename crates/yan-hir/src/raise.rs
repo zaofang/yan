@@ -22,6 +22,7 @@ mod attrs;
 mod built_in;
 pub use built_in::raise;
 mod caps;
+mod clamped_slice;
 mod clauses;
 mod closure_let;
 mod conversions;
