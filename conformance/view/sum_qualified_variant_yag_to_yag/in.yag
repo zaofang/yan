@@ -1,0 +1,39 @@
+type Shape = Circle(r: int) | Square(s: int) | Dot()
+
+type Tile = Square(s: int) | Blank()
+
+class Pair:
+    a: Shape
+    b: Shape
+
+def area(s: Shape) -> int:
+    match s:
+        case Shape.Circle(r):
+            return r * 3
+        case Shape.Square(w):
+            return w * w
+        case Shape.Dot():
+            return 0
+
+def first(p: Pair) -> int:
+    match p:
+        case Pair(a=Shape.Circle(r), b=_):
+            return r
+        case _:
+            return area(p.b)
+
+def tile(t: Tile) -> int:
+    match t:
+        case Tile.Square(w):
+            return w
+        case Blank():
+            return 1
+
+pub def main() uses io:
+    a = Shape.Circle(2)
+    b = Circle(3)
+    d = Shape.Dot()
+    p = Pair(a=Shape.Square(4), b=Shape.Dot())
+    io.print(area(a) + area(b) + area(d))
+    io.print(first(p) + first(Pair(a=Shape.Circle(5), b=Dot())))
+    io.print(tile(Tile.Square(6)) + tile(Tile.Blank()))

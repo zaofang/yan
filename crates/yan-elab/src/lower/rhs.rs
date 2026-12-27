@@ -506,6 +506,7 @@ impl Lower<'_, '_, '_> {
                     && let Some(s) = self.g.qualified_variant(t, m).map(str::to_owned) =>
             {
                 let (r, t, _) = self.variant_call(m, &s, &[], at, want)?;
+                crate::sum_marks::value(at, &r, &mut self.cx.marks);
                 (r, t)
             }
             K::Attr(b, m, fsp)

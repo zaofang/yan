@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 yan-core.workspace = true
 yan-diag.workspace = true
+yan-names.workspace = true
 yan-std.workspace = true
 yan-surface.workspace = true
 

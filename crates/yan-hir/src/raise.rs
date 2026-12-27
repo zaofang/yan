@@ -43,7 +43,9 @@ mod spelled;
 mod spelling;
 pub use spelling::{Unused, unconsumed};
 mod std_call;
+mod std_ctor;
 mod stmt;
+mod sum_qualified;
 mod trait_call;
 mod variants;
 mod widen;
@@ -142,6 +144,7 @@ fn raised(m: &y::Module, trivia: &TriviaTable, std: &dyn Std) -> R<Raised> {
         })
         .collect();
     variants::declare(m);
+    sum_qualified::declare(m);
     arrays::declare(m);
     derives::declare(m, std);
     decorated::declare(m);
@@ -260,6 +263,8 @@ struct Marks<'a> {
     /// The path of each parameter, and the for-type of an impl (#2808).
     params: HashMap<*const y::Param, Vec<u32>>,
     for_ty: Option<y::Type>,
+    /// The path of each `let` by the address of its constructor or atom right side (#2808).
+    rhs: HashMap<usize, Vec<u32>>,
     /// The module's traits' default bodies, as `Trait.m` (#2808).
     defaults: &'a HashSet<String>,
     fns: &'a HashMap<String, Vec<String>>,
@@ -315,6 +320,7 @@ impl<'a> Marks<'a> {
             copied: spelled::copied(trivia, &key, it),
             params: defaults::params(it),
             for_ty: defaults::for_ty(it),
+            rhs: sum_qualified::rhs_paths(it),
             defaults,
             trivia,
             key,
@@ -1315,7 +1321,7 @@ impl<'a> Fold<'a> {
 
     fn rhs(&mut self, r: &y::Rhs) -> R<Expr> {
         match r {
-            y::Rhs::Atom(a) => self.atom(a),
+            y::Rhs::Atom(a) => self.atom(a).map(|x| self.sum_rhs(r, x)),
             y::Rhs::Call(c) | y::Rhs::Try(c) => self.call(c),
             y::Rhs::Propagate {
                 call, via: None, ..
@@ -1333,7 +1339,7 @@ impl<'a> Fold<'a> {
                 let x = self.place(p)?;
                 Ok(call(attr(x, "copy"), Vec::new()))
             }
-            y::Rhs::Ctor(c) => self.ctor(c),
+            y::Rhs::Ctor(c) => self.ctor(c).map(|x| self.sum_rhs(r, x)),
             y::Rhs::Closure(c) => self.closure(c),
         }
     }

@@ -105,6 +105,13 @@ pub enum Mark {
     /// decorators, its name, and its arguments in written order, `None` when written without
     /// parentheses.
     Decorator(usize, String, Option<Vec<DecoratorArg>>),
+    /// A decorator written on a method of a trait or impl, which Yan Core does not keep on a
+    /// method: on the item, the method's name, then as [`Mark::Decorator`] among the method's
+    /// written decorators.
+    MethodDecorator(String, usize, String, Option<Vec<DecoratorArg>>),
+    /// A variant of a sum the module declares, written qualified by the sum's name
+    /// (`Shape.Circle(r)`): on a constructor, a variant value or a pattern.
+    SumQualified,
     /// An `ex` line of a Yan Agent function, as written (R867).
     Example(String),
     /// The `steps` and `alloc` bounds of a Yan Agent `cost` line, as written (R610).

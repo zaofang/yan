@@ -92,6 +92,7 @@ impl Fold<'_> {
     pub(super) fn atom(&mut self, a: &y::Atom) -> R<Expr> {
         let interpolated = self.marks.atom_mark(a, &Mark::Interpolated);
         let x = self.atom_value(a)?;
+        let x = self.sum_atom(a, x);
         Ok(match interpolated {
             Some(p) if self.atom_is_str(a) => {
                 self.marks.accept(p);
