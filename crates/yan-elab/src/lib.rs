@@ -54,6 +54,7 @@ mod reflect;
 mod refs;
 mod reify;
 mod rollback;
+mod rooted;
 mod s0caps;
 mod s0impls;
 mod s0mono;
@@ -93,6 +94,7 @@ pub use package::{
     link_pkg_with, link_unit, linked, own_link_stops,
 };
 pub use refs::contract_references;
+pub use rooted::{Rooted, rooted};
 pub use stage0::{Analysis, with_analysis, with_served_root};
 pub use std_traits::check_declarations as check_std_declarations;
 pub use stdlib::{StdInfo, StdModule, install_std};
