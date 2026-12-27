@@ -1,0 +1,21 @@
+-- spec: 3.5, 8.6
+-- rows: D1
+-- note: a `let` or `var` pattern covers every value of its declared type, by the coverage a one-case `match` has (R1545): a variant of `Option` or of a two-variant sum, a literal part, a `bool` literal and a nested variant are E503 at the pattern, where the interpreter and native code reached `unreachable` (#4422)
+-- expect: E503 at 15:9
+-- expect: E503 at 16:9
+-- expect: E503 at 17:9
+-- expect: E503 at 18:9
+-- expect: E503 at 19:9
+
+module conf.e503_let_pattern_can_fail
+
+sum S { A { n: i64 }, B }
+
+fn f(let o: Option[i64], let s: S, let t: Tuple(i64, i64), let b: bool, let u: Tuple(i64, Option[i64])) -> i64 {
+    let Some { value: x }: Option[i64] = o
+    let A { n: k }: S = s
+    let (a, 0): Tuple(i64, i64) = t
+    var true: bool = b
+    let (c, Some { value: d }): Tuple(i64, Option[i64]) = u
+    ret 0
+}

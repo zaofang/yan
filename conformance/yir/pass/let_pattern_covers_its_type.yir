@@ -1,0 +1,18 @@
+-- spec: 3.5, 8.6
+-- rows: D1
+-- note: a `let` or `var` pattern that covers every value of its declared type: a tuple of binders and wildcards, nested, a record pattern with `..`, a one-variant sum's variant, a tuple of records and a wildcard (RFC 0232, #4422)
+
+module conf.let_pattern_covers_its_type
+
+record P { x: i64, y: Str }
+sum One { Only { v: i64 } }
+
+fn f(let t: Tuple(i64, Tuple(i64, i64), Str), let p: P, let w: One, let q: Tuple(P, i64)) -> i64 {
+    let (a, (b, _), s): Tuple(i64, Tuple(i64, i64), Str) = t
+    var (c, _, _): Tuple(i64, Tuple(i64, i64), Str) = t
+    let P { x: n, .. }: P = p
+    let Only { v: m }: One = w
+    let (P { x: k, y: _ }, _): Tuple(P, i64) = q
+    let _: One = w
+    ret m
+}
