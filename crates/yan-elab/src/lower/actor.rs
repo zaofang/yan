@@ -368,7 +368,7 @@ impl Lower<'_, '_, '_> {
             _ => Ty::Data("Block".into()),
         };
         let code = match &p {
-            Ty::Data(n) => POLICIES.iter().position(|q| q == n),
+            Ty::Data(n) => yan_core::nondet::POLICIES.iter().position(|q| q == n),
             Ty::Err => Some(0),
             _ => None,
         };
@@ -385,15 +385,12 @@ impl Lower<'_, '_, '_> {
             self.err(
                 "E709",
                 at,
-                yan_diag::message("E709", &[("code", POLICIES[code])]),
+                yan_diag::message("E709", &[("code", yan_core::nondet::POLICIES[code])]),
             );
         }
         (p, Atom::Lit(Literal::Int(code.to_string()), at))
     }
 }
-
-/// The overflow policies, by their runtime code (R974).
-const POLICIES: [&str; 4] = ["Block", "DropOldest", "DropNew", "Reject"];
 
 impl Lower<'_, '_, '_> {
     /// `actor.send(h).f(args)` (R813): move the arguments now and enqueue `lambda: h.f(args)` in

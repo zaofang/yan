@@ -67,8 +67,10 @@ impl Lower<'_, '_, '_> {
             return Ok((Rhs::Atom(h), Ty::Err, None));
         };
         self.wire_handlers(&ts[0], at);
+        // The only handle to the new actor becomes the `Remote` (R989): no second sender, so
+        // not `share`, which needs `uses nondet` (R442).
         let share = call(
-            "std.actor.share",
+            "std.cluster.remote",
             ts.iter().map(|t| t.targ()).collect(),
             vec![let_arg(h)],
             at,

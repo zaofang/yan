@@ -17,6 +17,7 @@ pub mod failing;
 pub mod hash;
 pub mod lent;
 pub mod mangle;
+pub mod nondet;
 pub mod object_safety;
 pub mod path;
 pub mod prelude;

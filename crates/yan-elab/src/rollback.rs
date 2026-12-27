@@ -18,7 +18,6 @@ pub(crate) struct Pass {
     marks: usize,
     lits: usize,
     origins: usize,
-    nondet_ops: usize,
     generated: usize,
     instances: usize,
     sub_n: u32,
@@ -33,7 +32,6 @@ impl Pass {
             marks: cx.marks.len(),
             lits: cx.lits.len(),
             origins: cx.origins.len(),
-            nondet_ops: cx.nondet_ops,
             generated: g.generated.borrow().len(),
             instances: g.instance_order.borrow().len(),
             sub_n: g.sub_n.get(),
@@ -47,7 +45,6 @@ impl Pass {
         cx.marks.truncate(self.marks);
         cx.lits.truncate(self.lits);
         cx.origins.truncate(self.origins);
-        cx.nondet_ops = self.nondet_ops;
         g.generated.borrow_mut().truncate(self.generated);
         let mut instances = g.instances.borrow_mut();
         for n in g.instance_order.borrow_mut().drain(self.instances..) {
