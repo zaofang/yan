@@ -1,0 +1,13 @@
+# spec: 8.5
+# rows: R1454
+# flags: --level release
+# note: at release the clause is not checked (8.5 build-mode table, #3519)
+# stdout:
+# 10
+
+pub def main() uses io:
+    t = 0
+    for x in range(5):
+        invariant t < 3
+        t = t + x
+    io.print(str(t))

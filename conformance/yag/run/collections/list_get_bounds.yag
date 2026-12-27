@@ -1,0 +1,22 @@
+# spec: 17.3
+# rows: R475
+# note: list.get is Some of the element in range and None outside it, negative indices included (#3651)
+# stdout:
+# 0 2 0 1
+# bc none
+# 7
+# 2 0 2
+
+def main() uses io:
+    xs = [1, 2]
+    io.print(f"{xs.get(5) else 0} {xs.get(1) else 0} {xs.get(-1) else 0} {xs.get(0) else 0}")
+    ss = ["a", "bc"]
+    a = ss.get(1) else "none"
+    b = ss.get(2) else "none"
+    io.print(f"{a} {b}")
+    ys: list[int] = []
+    io.print(f"{ys.get(0) else 7}")
+    ls = [[1], [2, 3]]
+    l = ls.get(1) else []
+    m = ls.get(9) else []
+    io.print(f"{len(l)} {len(m)} {len(ls)}")

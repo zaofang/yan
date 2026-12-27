@@ -1,0 +1,19 @@
+-- spec: 4.5
+-- rows: R1462
+-- note: a view stored in a list through inout keeps its source borrowed (#3162)
+-- expect: E402 at 14:5
+
+module conf.e402_view_stored_through_inout
+
+fn main(cap io: Io) -> Unit {
+    let h: Str = "hel"
+    var y: Str = std.text.concat(let h, let "lo-heap-string-long-enough")
+    let v: StrView = std.text.view(let y)
+    var xs: List[StrView] = std.list.new[StrView]()
+    std.list.append[StrView](inout xs, sink v)
+    y = "bye"
+    let n: i64 = std.list.len[StrView](let xs)
+    let s: Str = std.fmt.show[i64](let n)
+    std.io.print(cap io, let s)
+    ret ()
+}

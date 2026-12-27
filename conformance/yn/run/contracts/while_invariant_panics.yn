@@ -1,0 +1,13 @@
+-- spec: 8.5
+-- rows: R1454
+-- note: a .yn loop invariant is checked at run time at level check (#3519)
+-- panic: contract: loop invariant failed
+-- stdout:
+-- exit: 101
+
+main() uses io =
+  var i = 0
+  while i < 5
+    invariant i < 3
+    i = i + 1
+  print(i)

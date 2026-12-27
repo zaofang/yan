@@ -1,0 +1,25 @@
+-- spec: 4.5
+-- rows: R1462
+-- note: a view in a tuple part, read after its source is assigned (#3162)
+-- expect: E402 at 22:5
+
+module conf.e402_view_in_tuple_part
+
+fn show(cap io: Io, let v: StrView) -> Unit {
+    let o: Str = std.text.of_view(let v)
+    std.io.print(cap io, let o)
+    ret ()
+}
+
+fn main(cap io: Io) -> Unit {
+    let h: Str = "hel"
+    var y: Str = std.text.concat(let h, let "lo-heap-string-long-enough")
+    let z: Str = std.text.concat(let h, let "p-other-string")
+    let v: StrView = std.text.view(let y)
+    let w: StrView = std.text.view(let z)
+    let p: Tuple(StrView, StrView) = (v, w)
+    let (a, b): Tuple(StrView, StrView) = p
+    y = "bye"
+    show(cap io, let a)
+    ret ()
+}

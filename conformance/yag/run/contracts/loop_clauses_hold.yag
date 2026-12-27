@@ -1,0 +1,15 @@
+# spec: 8.5
+# rows: R1454, R1455
+# note: loop clauses that hold do not panic (#3519)
+# stdout:
+# 5
+
+pub def main() uses io:
+    i = 0
+    n = 5
+    while i < n:
+        invariant i >= 0
+        invariant i <= n
+        decreases n - i
+        i = i + 1
+    io.print(str(i))
