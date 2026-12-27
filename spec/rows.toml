@@ -4393,3 +4393,8 @@ sections = "3.5"
 rows = "R1563"
 topic = "a Yan Core `let` or `var` pattern matches every value of its declared type, decided by the coverage check of a `match` on that type (R1545, R1546) with the pattern as the one case: one that leaves a value unmatched, such as a variant of a sum with two or more, a literal or a nested variant, is E503 at the pattern, naming a sum's missing variants or one witness value; a pattern that is E201 already (R1560) and a declared type whose values the module cannot name are not checked, and a pattern that may fail goes in a `match`, which the surfaces' `let P = e else d` lowers to (RFC 0232 D1, #4422)"
 sections = "3.5"
+
+[[entry]]
+rows = "R1564"
+topic = "Yan Core checks a `match` for coverage (R1545, R1546) whatever its scrutinee: a name at its binding's type, where a name a pattern binds (a part of a `let` pattern, a whole arm pattern, an alternative of an or-pattern, a slice element or a slice's rest) has the type of the part of the matched value it binds, and a literal at the type it has where nothing else gives it one (an integer `i64`, a float `f64`, a string `Str`, a `char`, a `bool`), decided by that type and not the literal's value, so `match 3 { 0 => .. }` is E503 naming `1`; a scrutinee whose type the module cannot name, or a binder whose type is not known, is not checked (RFC 0233 D1, amends R1545, #4426)"
+sections = "14.1, 8.6"

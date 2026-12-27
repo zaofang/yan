@@ -31670,6 +31670,21 @@
    "expect": []
   },
   {
+   "path": "yir/pass/every_scrutinee_is_covered.yir",
+   "kind": "pass",
+   "milestone": "M0",
+   "spec": [
+    "14.1",
+    "8.6",
+    "3.5"
+   ],
+   "rows": [
+    "R1564"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yir/pass/example_panics.yir",
    "kind": "pass",
    "milestone": "M0",
@@ -35710,6 +35725,46 @@
    ]
   },
   {
+   "path": "yir/fail/e503_literal_scrutinee_uncovered.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "14.1",
+    "8.6"
+   ],
+   "rows": [
+    "R1564"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E503",
+     "line": 13,
+     "col": 5
+    },
+    {
+     "code": "E503",
+     "line": 21,
+     "col": 5
+    },
+    {
+     "code": "E503",
+     "line": 29,
+     "col": 5
+    },
+    {
+     "code": "E503",
+     "line": 37,
+     "col": 5
+    },
+    {
+     "code": "E503",
+     "line": 45,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e503_missing_variant.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -35723,6 +35778,47 @@
      "code": "E503",
      "line": 10,
      "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e503_pattern_binder_scrutinee_uncovered.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "14.1",
+    "8.6",
+    "3.5"
+   ],
+   "rows": [
+    "R1564"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E503",
+     "line": 16,
+     "col": 5
+    },
+    {
+     "code": "E503",
+     "line": 26,
+     "col": 13
+    },
+    {
+     "code": "E503",
+     "line": 38,
+     "col": 13
+    },
+    {
+     "code": "E503",
+     "line": 50,
+     "col": 13
+    },
+    {
+     "code": "E503",
+     "line": 65,
+     "col": 13
     }
    ]
   },

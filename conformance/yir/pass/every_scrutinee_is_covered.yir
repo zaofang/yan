@@ -1,0 +1,107 @@
+-- spec: 14.1, 8.6, 3.5
+-- rows: R1564
+-- note: a `match` on a literal or on a name a pattern binds is checked at that type (RFC 0233) and passes when its arms cover it: a wildcard after an integer or string literal, both `bool` values, a `let` pattern's part, a whole arm pattern whose fields are typed by the scrutinee's type arguments, an or-pattern's binder, a slice element and a slice's rest (#4426)
+
+module conf.every_scrutinee_is_covered
+
+sum S { A { n: i64 }, B { n: i64 } }
+
+fn int() -> i64 {
+    match 3 {
+        0 => {
+            ret 1
+        }
+        _ => {
+            ret 0
+        }
+    }
+}
+
+fn str() -> i64 {
+    match "a" {
+        "b" => {
+            ret 1
+        }
+        s => {
+            ret 0
+        }
+    }
+}
+
+fn flag() -> i64 {
+    match true {
+        true => {
+            ret 1
+        }
+        false => {
+            ret 0
+        }
+    }
+}
+
+fn let_part(let t: Tuple(i64, bool)) -> i64 {
+    let (a, b): Tuple(i64, bool) = t
+    match b {
+        true => {
+            ret a
+        }
+        false => {
+            ret 0
+        }
+    }
+}
+
+fn whole_arm(let o: Option[i64]) -> i64 {
+    match o {
+        v => {
+            match v {
+                Some { value: x } => {
+                    ret x
+                }
+                None => {
+                    ret 0
+                }
+            }
+        }
+    }
+}
+
+fn alternative(let s: S) -> i64 {
+    match s {
+        A { n: k } | B { n: k } => {
+            match k {
+                0 => {
+                    ret 1
+                }
+                m => {
+                    ret m
+                }
+            }
+        }
+    }
+}
+
+fn element(let xs: List[Option[i64]]) -> i64 {
+    match xs {
+        [x, .. rest] => {
+            match x {
+                Some { value: v } => {
+                    ret v
+                }
+                None => {
+                    match rest {
+                        [] => {
+                            ret 0
+                        }
+                        [y, ..] => {
+                            ret 1
+                        }
+                    }
+                }
+            }
+        }
+        _ => {
+            ret 0
+        }
+    }
+}

@@ -1,0 +1,75 @@
+-- spec: 14.1, 8.6, 3.5
+-- rows: R1564
+-- note: a name a pattern binds has the type of the part of the matched value it binds, so a `match` on it is checked for coverage (RFC 0233): a part of a `let` pattern, a whole arm pattern, an or-pattern's binder, a slice element and a slice's rest matched without covering their types are each E503, where `yan check` accepted them and the interpreter reached `unreachable` (#4426)
+-- expect: E503 at 16:5
+-- expect: E503 at 26:13
+-- expect: E503 at 38:13
+-- expect: E503 at 50:13
+-- expect: E503 at 65:13
+
+module conf.e503_pattern_binder_scrutinee_uncovered
+
+sum S { A { n: i64 }, B { n: i64 } }
+
+fn let_part(let t: Tuple(i64, i64)) -> i64 {
+    let (a, b): Tuple(i64, i64) = t
+    match a {
+        0 => {
+            ret b
+        }
+    }
+}
+
+fn whole_arm(let o: Option[i64]) -> i64 {
+    match o {
+        v => {
+            match v {
+                Some { value: x } => {
+                    ret x
+                }
+            }
+        }
+    }
+}
+
+fn alternative(let s: S) -> i64 {
+    match s {
+        A { n: k } | B { n: k } => {
+            match k {
+                0 => {
+                    ret 1
+                }
+            }
+        }
+    }
+}
+
+fn element(let xs: List[i64]) -> i64 {
+    match xs {
+        [x, .. rest] => {
+            match x {
+                0 => {
+                    ret 1
+                }
+            }
+        }
+        _ => {
+            ret 0
+        }
+    }
+}
+
+fn slice_rest(let xs: List[i64]) -> i64 {
+    match xs {
+        [x, .. rest] => {
+            match rest {
+                [] => {
+                    ret x
+                }
+            }
+        }
+        _ => {
+            ret 0
+        }
+    }
+}
