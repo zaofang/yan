@@ -1,7 +1,9 @@
 //! E503: a `match` leaves no value of its scrutinee unmatched (R606, 14.1). Every match whose
 //! scrutinee's values the module can name is checked by the usefulness check of
 //! [`crate::cover`]: a sum, `Option` and `Result` by the variants it leaves out, any other type
-//! by a witness value, a tuple, record, `bool`, list and integer among them (RFC 0223 D1).
+//! by a witness value, a tuple, record, `bool`, list and integer among them (RFC 0223 D1). A
+//! `let` or `var` pattern covers every value of its declared type by the same check (RFC 0232
+//! D1).
 
 use yan_core::ast::{Atom, Block, Field, Name, Named, Pat, TArg, TParam, Type};
 use yan_core::subst;
@@ -18,31 +20,48 @@ impl Cx<'_, '_> {
             return;
         };
         let pats: Vec<&Pat> = arms.iter().map(|(p, _)| p).collect();
-        let space = |t: &Type| self.space(t);
-        if let Some(sum) = base(&ty).filter(|s| self.g.sums.contains_key(*s)) {
-            let Some(ctors) = self.ctor_space(&ty) else {
-                return;
-            };
-            let missing = cover::unmatched(&ctors, &pats, &space);
-            if !missing.is_empty() {
-                let message = yan_diag::message(
-                    "E503.match_does_handle",
-                    &[("sum", sum), ("missing", &missing.join(", ").to_string())],
-                );
-                self.err("E503", at, message);
-            }
-            return;
-        }
-        if matches!(space(&ty), Space::Unknown) {
-            return;
-        }
-        if let Some(w) = cover::witness(&ty, &pats, &space) {
-            let t = yan_core::type_text(&ty);
-            let w = format!("`{}`", yan_core::pat_text(&w));
-            let message =
-                yan_diag::message("E503.match_does_handle", &[("sum", &t), ("missing", &w)]);
+        if let Some((t, missing)) = self.uncovered(&ty, &pats) {
+            let message = yan_diag::message(
+                "E503.match_does_handle",
+                &[("sum", &t), ("missing", &missing)],
+            );
             self.err("E503", at, message);
         }
+    }
+
+    /// E503 at the pattern when a `let` or `var` pattern leaves a value of its declared type
+    /// unmatched, by the coverage a one-case `match` has (RFC 0232 D1); a pattern of another
+    /// type is E201 already (R1560) and is not checked again.
+    pub(crate) fn let_covers(&mut self, pat: &Pat, ty: &Type, mutable: bool, at: Span) {
+        if self.misfit(pat, ty).is_some() {
+            return;
+        }
+        if let Some((t, missing)) = self.uncovered(ty, &[pat]) {
+            let kw = if mutable { "var" } else { "let" };
+            let message = yan_diag::message(
+                "E503.let_does_cover",
+                &[("kw", kw), ("ty", &t), ("missing", &missing)],
+            );
+            self.err("E503", at, message);
+        }
+    }
+
+    /// The values of `ty` that none of `pats` matches, as E503 names them, with the type's
+    /// name: a sum's missing variants, any other type's one witness pattern (R1545); `None`
+    /// when every value matches or the module cannot name the type's values.
+    fn uncovered(&self, ty: &Type, pats: &[&Pat]) -> Option<(String, String)> {
+        let space = |t: &Type| self.space(t);
+        if let Some(sum) = base(ty).filter(|s| self.g.sums.contains_key(*s)) {
+            let ctors = self.ctor_space(ty)?;
+            let missing = cover::unmatched(&ctors, pats, &space);
+            return (!missing.is_empty()).then(|| (sum.to_owned(), missing.join(", ")));
+        }
+        if matches!(space(ty), Space::Unknown) {
+            return None;
+        }
+        let w = cover::witness(ty, pats, &space)?;
+        let t = yan_core::type_text(ty).to_string();
+        Some((t, format!("`{}`", yan_core::pat_text(&w))))
     }
 
     /// A type's values for match coverage: its constructors, a list's lengths, an integer's or

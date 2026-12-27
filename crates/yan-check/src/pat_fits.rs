@@ -36,7 +36,7 @@ impl Cx<'_, '_> {
 
     /// The first part of `p` that is not of the type it meets, with that type; `None` where
     /// `p` is of type `ty`.
-    fn misfit<'p>(&self, p: &'p Pat, ty: &Type) -> Option<(&'p Pat, Type)> {
+    pub(crate) fn misfit<'p>(&self, p: &'p Pat, ty: &Type) -> Option<(&'p Pat, Type)> {
         let mut ty = ty;
         while let Type::Refined { ty: base, .. } = ty {
             ty = base;

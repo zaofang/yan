@@ -31769,6 +31769,20 @@
    "expect": []
   },
   {
+   "path": "yir/pass/let_pattern_covers_its_type.yir",
+   "kind": "pass",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "8.6"
+   ],
+   "rows": [
+    "R1563"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yir/pass/linear_released_on_failing_path.yir",
    "kind": "pass",
    "milestone": "M0",
@@ -35652,6 +35666,46 @@
      "code": "E429",
      "line": 32,
      "col": 58
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e503_let_pattern_can_fail.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "8.6"
+   ],
+   "rows": [
+    "R1563"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E503",
+     "line": 15,
+     "col": 9
+    },
+    {
+     "code": "E503",
+     "line": 16,
+     "col": 9
+    },
+    {
+     "code": "E503",
+     "line": 17,
+     "col": 9
+    },
+    {
+     "code": "E503",
+     "line": 18,
+     "col": 9
+    },
+    {
+     "code": "E503",
+     "line": 19,
+     "col": 9
     }
    ]
   },

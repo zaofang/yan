@@ -243,3 +243,4 @@ conformance case in the same PR set.
 | [0229](0229-a-function-types-uses-is-covariant.md) | A function type's `uses` is covariant | accepted | R1555 (D1), R1556 (D2) |
 | [0230](0230-a-condition-pattern-and-index-have-their-types.md) | A condition, a pattern and an index have their types | accepted | R1557 (D1), R1558 (D2), R1559 (D3) |
 | [0231](0231-a-let-pattern-and-every-index-have-their-types.md) | A `let` pattern and every index have their types | accepted | R1560 (D1), R1561 (D2), R1562 (D3) |
+| [0232](0232-a-let-pattern-covers-its-type.md) | A `let` pattern covers its type | accepted | R1563 (D1) |
