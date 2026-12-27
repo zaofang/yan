@@ -1,7 +1,9 @@
 //! RFC 0187 D2: an item's lowered Yan Core and its diagnostics do not depend on which module of its
 //! package is elaborated as the root. Each fixture package is elaborated once per module: every
 //! item a root copies from a sibling must lower as it does in its own module, and every
-//! diagnostic a root reports on a sibling's file must be one the sibling reports itself.
+//! diagnostic a root reports on a sibling's file must be one the sibling reports itself. The
+//! package's unit (D3) gives each file what its own root reports on it, record for record, unless
+//! the unit stops (D4).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -121,9 +123,21 @@ fn differences(files: &[(&str, &str)]) -> Vec<String> {
             }
         }
         let file_name = root.join("src").join(rel).display().to_string();
-        let d: Vec<(String, String, String, u32, u32, String)> = yan_db::diagnostics(&db, file)
-            .as_ref()
-            .unwrap()
+        let all = yan_db::module_diagnostics(&db, file).as_ref().unwrap();
+        // The unit's report of the file is the file's own root's, on the file itself (D3).
+        let own: Vec<_> = all
+            .iter()
+            .filter(|d| d.file == file_name)
+            .cloned()
+            .collect();
+        match yan_db::unit_diagnostics(&db, file).unwrap() {
+            Some(unit) if unit != own => out.push(format!(
+                "the unit reports on {this}:\n{unit:#?}\nits own root:\n{own:#?}"
+            )),
+            Some(_) => {}
+            None => out.push(format!("the unit of {this} stops")),
+        }
+        let d: Vec<(String, String, String, u32, u32, String)> = all
             .iter()
             .map(|d| {
                 (
@@ -220,6 +234,8 @@ fn assert_independent_stopping(files: &[(&str, &str)], stops: &[&str]) {
             !stops
                 .iter()
                 .any(|m| d.starts_with(&format!("root {m} stops: ")))
+                // A module that stops stops its unit, and each module falls back to its own root.
+                && !(!stops.is_empty() && d.starts_with("the unit of "))
         })
         .collect();
     assert!(d.is_empty(), "{}", d.join("\n\n"));

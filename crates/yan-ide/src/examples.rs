@@ -1186,7 +1186,7 @@ pub fn ex_errors(db: &mut Database, path: &Path, src: &str) -> Result<Vec<Diagno
     // A module that stops keeps its diagnostics' quotes as found, but still verifies their fixes:
     // its type errors carry them.
     let found = match yan_db::load(db, f) {
-        Ok(Loaded::Ready(..)) => crate::diagnostics_where(db, f, ours)?,
+        Ok(Loaded::Ready(..)) => crate::module_diagnostics_where(db, f, ours)?,
         Ok(Loaded::Stopped(_)) => crate::verified_where(db, f, ours)?,
         Err(msg) => return Err(msg.clone()),
     };

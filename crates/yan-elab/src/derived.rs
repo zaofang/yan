@@ -425,8 +425,10 @@ pub(crate) fn at_fields(rounds: &[(Option<Span>, std::ops::Range<usize>)], cx: &
                 continue;
             }
             let quote = cx.text(ty).to_owned();
+            let span = cx.diags[i].span;
+            let here = !span.is_pulled() && !in_other_unit_module(&cx.links, span, ty);
             let d = &mut cx.diags[i];
-            if d.span.line < crate::package::PULLED {
+            if here {
                 d.labels.push(yan_diag::Label::new(
                     d.span,
                     yan_diag::message("derived.derived_block", &[]),
@@ -439,6 +441,13 @@ pub(crate) fn at_fields(rounds: &[(Option<Span>, std::ops::Range<usize>)], cx: &
     }
 }
 
+/// Whether `span` is in another module's text than `at`, in a unit (RFC 0187 D3): such a block
+/// has no position in the file the derive is in, as a copied one has none.
+fn in_other_unit_module(links: &crate::package::Linked, span: Span, at: Span) -> bool {
+    let module = |s: Span| links.unit_module(s.line).map(|u| u.offset);
+    !links.unit.is_empty() && module(span) != module(at)
+}
+
 /// D4: each diagnostic from `start` on was found in the impl of the derive being elaborated, so
 /// it is reported at the derive, with where in the `derived` block it arose as a label.
 pub(crate) fn resite(start: usize, cx: &mut Cx) {
@@ -449,7 +458,7 @@ pub(crate) fn resite(start: usize, cx: &mut Cx) {
     for d in &mut cx.diags[start..] {
         if d.span != at && !cx.field_sites.contains(&d.span) {
             // A block of another module has no position in this file.
-            if d.span.line < crate::package::PULLED {
+            if !d.span.is_pulled() && !in_other_unit_module(&cx.links, d.span, at) {
                 d.labels.push(yan_diag::Label::new(
                     d.span,
                     yan_diag::message("derived.derived_block", &[]),

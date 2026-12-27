@@ -24,7 +24,8 @@ pub(crate) fn misplaced(cx: &mut Cx, it: &j::Item, i: &j::Impl, tr: &str, for_ty
     }
     let homes = &cx.links.homes;
     let own = !it.span.is_pulled();
-    let at = if own {
+    // In a unit every impl is copied in from its own module (RFC 0187 D3).
+    let at = if own && cx.links.unit.is_empty() {
         Home::default()
     } else {
         match homes.get(&package::impl_key(i)) {

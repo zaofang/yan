@@ -71,6 +71,7 @@ mod ty;
 mod tyapp;
 mod tybounds;
 mod typefn;
+mod unit;
 mod views;
 mod wire;
 mod wire_schema;
@@ -87,13 +88,17 @@ pub use config::{Config, config};
 pub use decor_marks::test_support;
 pub use desugar::{DepKind, DepName, Manifest, manifest, package_args, package_call};
 pub use exports::export_symbols;
-pub use package::{DepScope, Linking, ModuleOptions, PULLED, PackageEnv, link_pkg, linked};
+pub use package::{
+    DepScope, Linking, ModuleOptions, PULLED, PackageEnv, UNIT, link_pkg, link_unit, linked,
+    own_link_stops,
+};
 pub use refs::contract_references;
 pub use stage0::{Analysis, with_analysis, with_served_root};
 pub use std_traits::check_declarations as check_std_declarations;
 pub use stdlib::{StdInfo, StdModule, install_std};
 pub use stdsrc::{StdSrc, install_std_src};
 pub use ty::Ty;
+pub use unit::{UnitText, unit_misfit, unit_text};
 
 /// How the module is checked.
 #[derive(Clone, Copy, Debug, Default)]
@@ -2068,7 +2073,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                 if it.decorators.iter().any(|d| d.path == ["remote"]) {
                     g.remote.insert(f.name.clone());
                 }
-                if f.name.starts_with("test_")
+                if package::own_name(&f.name).starts_with("test_")
                     && let Some(b) = &f.body
                 {
                     calls::callees(&b.stmts, &mut g.tested);
@@ -2281,7 +2286,7 @@ fn from_fn_name(it: &j::Item, i: &j::Impl, cx: &Cx) -> String {
         _ => "t".into(),
     };
     let name = format!("{}__from_{}", text(&i.for_ty), text(&i.args[0]));
-    let module = if it.span.is_pulled() {
+    let module = if it.span.is_pulled() || !cx.links.unit.is_empty() {
         cx.module_of(&package::impl_key(i))
     } else {
         String::new()
@@ -2794,7 +2799,7 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
         j::ItemKind::Func(f) if g.templates.contains_key(&f.name) => return Ok(None),
         j::ItemKind::Func(f) => {
             ex_panics::check(cx, f);
-            if it.vis.is_pub() && f.name != "main" {
+            if it.vis.is_pub() && package::own_name(&f.name) != "main" {
                 let body = f.body.as_ref();
                 let documented = body
                     .and_then(|b| b.doc.as_ref())

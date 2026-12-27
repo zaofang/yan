@@ -78,7 +78,7 @@ pub(crate) fn surface(m: &j::Module, cx: &mut Cx) {
         if cx.links.item_options(it, own).yn || cx.links.is_std(it.kind.name()) {
             continue;
         }
-        let name = written(it).1;
+        let name = written(it, !cx.links.unit.is_empty()).1;
         cx.err(
             "E283",
             it.name_span,
@@ -376,11 +376,11 @@ fn value_expr(v: &y::ConstVal, span: Span) -> R<j::Expr> {
 }
 
 /// The module a copied declaration is from, and its name there; the linker names the copy
-/// `module.name`.
-pub(crate) fn written(it: &j::Item) -> (Option<&str>, &str) {
+/// `module.name`. In a `unit` every declaration is a copy (RFC 0187 D3).
+pub(crate) fn written(it: &j::Item, unit: bool) -> (Option<&str>, &str) {
     let name = it.kind.name();
     match name.rsplit_once('.') {
-        Some((module, n)) if it.span.line >= PULLED => (Some(module), n),
+        Some((module, n)) if it.span.line >= PULLED || unit => (Some(module), n),
         _ => (None, name),
     }
 }
@@ -467,7 +467,7 @@ fn check(
     fns: &HashSet<String>,
     cx: &mut Cx,
 ) -> R<Option<Added>> {
-    let (module, target) = written(from);
+    let (module, target) = written(from, !cx.links.unit.is_empty());
     let (qualified, target) = (from.kind.name(), target.to_owned());
     let is_type = !matches!(from.kind, j::ItemKind::Func(_));
     let before = cx.diags.len();
@@ -589,18 +589,20 @@ fn check(
     if let Some(module) = module {
         qualify(&mut out, module);
         // D4: what an application adds has its declaration's visibility.
-        let hidden = cx
-            .links
-            .homes
-            .get(qualified)
-            .is_some_and(|d| !crate::package::visible(d.vis, &d.home, &Default::default()));
-        if hidden {
+        // A name written in the module being elaborated, or in a unit in its own module.
+        let declared = cx.links.homes.get(qualified).cloned();
+        let hidden = |from: &crate::package::Home| {
+            declared
+                .as_ref()
+                .is_some_and(|d| !crate::package::visible(d.vis, &d.home, from))
+        };
+        {
             let refs: Vec<(String, Span)> = cx
                 .links
                 .unwritten
                 .iter()
-                .filter(|(n, _)| out.items.iter().any(|i| i.kind.name() == n))
-                .cloned()
+                .filter(|(n, _, from)| hidden(from) && out.items.iter().any(|i| i.kind.name() == n))
+                .map(|(n, at, _)| (n.clone(), *at))
                 .collect();
             for (n, at) in refs {
                 cx.err(
@@ -736,11 +738,13 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<()> {
     let reflected = cx.links.reflected.clone();
     let mut listed: HashSet<&str> = HashSet::new();
     let mut moved: std::collections::HashMap<&str, Vec<(j::Vis, j::Item)>> = Default::default();
+    let unit = !cx.links.unit.is_empty();
     loop {
         let mut progress = false;
         for r in &reflected {
-            let applies =
-                |&(at, _): &(usize, usize)| written(&m.items[at]).0.unwrap_or(&this) == r.module;
+            let applies = |&(at, _): &(usize, usize)| {
+                written(&m.items[at], unit).0.unwrap_or(&this) == r.module
+            };
             if listed.contains(r.lister.as_str()) || pending.iter().any(applies) {
                 continue;
             }
@@ -765,7 +769,7 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<()> {
             let d = &it.decorators[k];
             let [f] = d.path.as_slice() else { continue };
             let span = decorators::decorator_span(it, k);
-            let (module, name) = written(it);
+            let (module, name) = written(it, unit);
             let (module, name) = (module.unwrap_or(&this).to_owned(), name.to_owned());
             let Some(subject) = subject(it, span).map_err(|u| u.at(span))? else {
                 cx.err("E289", span, &name, yan_diag::message("E289", &[("f", f)]));

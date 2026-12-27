@@ -398,7 +398,9 @@ pub(crate) fn cases(it: &j::Item) -> Option<u32> {
                     }),
                 ..
             },
-        ] if f.name.starts_with("test_") => n.replace('_', "").parse().ok().filter(|&n| n > 0),
+        ] if crate::package::own_name(&f.name).starts_with("test_") => {
+            n.replace('_', "").parse().ok().filter(|&n| n > 0)
+        }
         _ => None,
     }
 }
@@ -411,7 +413,7 @@ pub(crate) fn explore(it: &j::Item) -> Option<Option<(&'static str, Vec<u64>)>> 
         return None;
     };
     let d = it.decorators.iter().find(|d| d.path == ["explore"])?;
-    if !f.name.starts_with("test_") {
+    if !crate::package::own_name(&f.name).starts_with("test_") {
         return None;
     }
     let Some(args) = d.args.as_deref() else {
@@ -476,7 +478,7 @@ pub(crate) fn replay(it: &j::Item) -> Option<&str> {
     };
     let path = str_lit(e)?;
     let under = path.strip_prefix("tests/traces/")?;
-    (f.name.starts_with("test_")
+    (crate::package::own_name(&f.name).starts_with("test_")
         && !under.is_empty()
         && under
             .split('/')

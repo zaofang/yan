@@ -12,7 +12,11 @@ pub(crate) fn check(it: &j::Item, cx: &mut Cx) {
     };
     let Some(body) = &f.body else { return };
     let mut bad = Vec::new();
-    stmts(&body.stmts, f.name == "main", &mut bad);
+    stmts(
+        &body.stmts,
+        crate::package::own_name(&f.name) == "main",
+        &mut bad,
+    );
     for at in bad {
         cx.err(
             "E921",
