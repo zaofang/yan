@@ -25,7 +25,9 @@ pub use layout::{
     scan_scoped as scan_layout_scoped,
 };
 pub use link::export_collisions;
-pub use unit::{Unit, file_diagnostics as unit_diagnostics, linked_of, unit_of};
+pub use unit::{
+    Unit, file_diagnostics as unit_diagnostics, linked_of, unit_loaded, unit_of, unit_program,
+};
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -756,6 +758,36 @@ pub fn yn_syntax(db: &dyn Db, file: SourceFile) -> (yan_yn::ast::Module, Vec<Dia
 #[salsa::tracked(returns(ref))]
 pub fn load(db: &dyn Db, file: SourceFile) -> Result<Loaded, String> {
     load_ordered(db, file, false)
+}
+
+/// The program a run of a module executes, or the diagnostics that stop it.
+pub enum Program<'db> {
+    Ready(&'db y::Module),
+    Stopped(&'db [Diagnostic]),
+}
+
+/// What a run of `file` executes (`yan run`, `yan build`, `yan profile`): of a module of a
+/// package's unit, the unit's items seen from it as the root of its closure (RFC 0187 D3), and
+/// otherwise, or when the unit has none for it (D4), [`load`]: its own closure elaborated.
+pub fn program(db: &dyn Db, file: SourceFile) -> Result<Program<'_>, String> {
+    if let Some(r) = unit::unit_program(db, file)
+        .as_ref()
+        .map_err(Clone::clone)?
+    {
+        return Ok(Program::Ready(&r.module));
+    }
+    Ok(match load(db, file).as_ref().map_err(Clone::clone)? {
+        Loaded::Ready(m, _, _) => Program::Ready(m),
+        Loaded::Stopped(d) => Program::Stopped(d),
+    })
+}
+
+/// [`program`] with its trivia, as [`load`] gives a module's (`yan test`).
+pub fn program_loaded(db: &dyn Db, file: SourceFile) -> Result<&Loaded, String> {
+    if let Some(l) = unit::unit_loaded(db, file).as_ref().map_err(Clone::clone)? {
+        return Ok(l);
+    }
+    load(db, file).as_ref().map_err(Clone::clone)
 }
 
 /// [`load`] with the module's items reversed before elaborating, for checking law 4 (16.5).

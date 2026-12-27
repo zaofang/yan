@@ -208,6 +208,24 @@ impl TriviaTable {
         });
     }
 
+    /// The table with each item's key replaced by what `key` gives for it, and the entries of
+    /// an item it gives nothing for dropped.
+    pub fn rekeyed(&self, key: impl Fn(&str) -> Option<String>) -> TriviaTable {
+        TriviaTable {
+            nodes: self
+                .nodes
+                .iter()
+                .filter_map(|((item, path), ts)| Some(((key(item)?, path.clone()), ts.clone())))
+                .collect(),
+            names: self
+                .names
+                .iter()
+                .filter_map(|(item, names)| Some((key(item)?, names.clone())))
+                .collect(),
+            bare: self.bare,
+        }
+    }
+
     /// An item's name table: `names[k]` is the written name of local `%k`.
     pub fn set_names(&mut self, item: &str, names: Vec<String>) {
         self.names.insert(item.to_owned(), names);

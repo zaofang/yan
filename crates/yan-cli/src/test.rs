@@ -1460,6 +1460,8 @@ fn run_all(
             }
             d
         };
+        // Each module runs as the root of its own closure, as `yan run` runs it (RFC 0187 D3).
+        db.check_named(std::slice::from_ref(&file));
         let f = db.file(&file, &text);
         let path = file.display().to_string();
         for d in db.graph_diagnostics() {
@@ -1469,7 +1471,7 @@ fn run_all(
         }
         // Items holding a typed hole (H701): a test that reaches one is incomplete (R309).
         let mut holes = Vec::new();
-        let (m, trivia) = match yan_db::load(&db, f) {
+        let (m, trivia) = match yan_db::program_loaded(&db, f) {
             Ok(Loaded::Ready(m, trivia, _)) => {
                 let raw = yan_ide::diagnostics(&db, f)?;
                 for (id, why) in uncompiled_fences(&path, &name, &raw, &exs) {
@@ -1508,7 +1510,7 @@ fn run_all(
                 }
                 continue;
             }
-            Err(msg) => return Err(msg.clone()),
+            Err(msg) => return Err(msg),
         };
         let hashes = yan_core::hash::hash_module(&m).map_err(|e| e.to_string())?;
         let module_files = yan_db::module_files(&db, f);
