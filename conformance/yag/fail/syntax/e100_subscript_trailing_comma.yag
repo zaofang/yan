@@ -1,0 +1,10 @@
+# spec: 13.2
+# rows: R1572
+# note: a comma list in a subscript takes no trailing comma and no slice (RFC 0236 D1, #2830)
+# expect: E100 at 10:16
+
+def f(d: dict[tuple[int, int], int]) -> int:
+    return d[1, 2]
+
+def g(d: dict[tuple[int, int], int]) -> int:
+    return d[1,]

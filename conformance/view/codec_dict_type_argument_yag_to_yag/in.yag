@@ -1,0 +1,4 @@
+pub def main() uses io:
+    d = json.parse[dict[str, int]]("{\"k\":1}") else err -> {}
+    io.print(f"{len(d)}")
+    io.print(json.dump[dict[str, int]]({"a": 1}))

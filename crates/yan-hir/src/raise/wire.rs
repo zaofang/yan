@@ -191,6 +191,10 @@ fn type_expr(t: &y::Type) -> Option<Expr> {
         ("List", 1) => index("list", args),
         ("Set", 1) => index("set", args),
         ("Option", 1) => index("Option", args),
+        ("Map", 2) => Some(e(ExprKind::Index(
+            Box::new(name("dict")),
+            Box::new(e(ExprKind::Tuple(args))),
+        ))),
         (n, 0) if n.starts_with(|c: char| c.is_ascii_uppercase()) => Some(name(n)),
         _ => None,
     }
@@ -265,5 +269,30 @@ mod selftest {
     fn a_tuple_type_has_no_codec_type_argument() {
         assert!(type_expr(&y::Type::Tuple(vec![named("i64", vec![])])).is_none());
         assert!(type_expr(&named("List", vec![named("i64", vec![])])).is_some());
+    }
+
+    /// `Map` prints as written in an annotation, `dict[str, int]`: a bare tuple in the index
+    /// (13.2 `postfix`, #2830), not `dict[(str, int)]`.
+    #[test]
+    fn a_map_type_argument_is_dict_of_a_bare_pair() {
+        let d = named("Map", vec![named("Str", vec![]), named("i64", vec![])]);
+        let t = type_expr(&d).expect("a spelling");
+        let ExprKind::Index(b, k) = &t.kind else {
+            panic!("an index: {t:?}")
+        };
+        assert!(matches!(&b.kind, ExprKind::Name(n) if n == "dict"));
+        let ExprKind::Tuple(xs) = &k.kind else {
+            panic!("a tuple: {k:?}")
+        };
+        assert!(!k.paren);
+        let names: Vec<_> = xs
+            .iter()
+            .map(|x| match &x.kind {
+                ExprKind::Name(n) => n.as_str(),
+                k => panic!("a name: {k:?}"),
+            })
+            .collect();
+        assert_eq!(names, ["str", "int"]);
+        assert!(type_expr(&named("Map", vec![named("Str", vec![])])).is_none());
     }
 }

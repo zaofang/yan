@@ -86,11 +86,11 @@ arith     = term {("+" | "-") term} ;
 term      = unary {("*" | "/" | "//" | "%" | "@") unary} ;
 unary     = ("-" | "+" | "~") unary | power ;
 power     = postfix ["**" unary] ;
-postfix   = atom {"." (NAME | TYPENAME) | "(" [args] ")" | "[" (expr | slice) "]" | "?"} ;
+postfix   = atom {"." (NAME | TYPENAME) | "(" [args] ")" | "[" (expr {"," expr} | slice) "]" | "?"} ;
 args      = arg {"," arg} [","] ;
 arg       = expr | "&" place ["[" slice "]"] | "become" postfix
           | (NAME | TYPENAME) "=" ("&" place ["[" slice "]"] | "become" postfix | expr) ;
-place     = NAME {"." NAME | "[" expr "]"} ;
+place     = NAME {"." NAME | "[" expr {"," expr} "]"} ;
 atom      = literal | fstring | NAME | TYPENAME | "_" | "..." | "(" expr ")" | "(" expr "," [expr {"," expr} [","]] ")"
           | "[" [expr {"," expr} [","]] "]" | "{" [kv {"," kv} [","]] "}" | "{" expr {"," expr} [","] "}"
           | comprehension | "par" ["concurrent"] comprehension | "fail" unary ;

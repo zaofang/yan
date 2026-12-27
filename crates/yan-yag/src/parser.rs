@@ -2978,7 +2978,21 @@ impl Parser {
             let Some(idx) = first else {
                 return self.unexpected(&yan_diag::message("parse.index", &[]));
             };
-            let idx = *idx;
+            let mut idx = *idx;
+            if self.is_op(",") {
+                // A comma list is a tuple, as in Python's subscription: `dict[str, int]` is
+                // `dict[(str, int)]` written bare, a type-argument list on a generic call target.
+                let at = idx.span;
+                let mut xs = vec![idx];
+                while self.eat_op(",") {
+                    xs.push(self.expr()?);
+                }
+                idx = Expr {
+                    kind: ExprKind::Tuple(xs),
+                    span: at,
+                    paren: false,
+                };
+            }
             if !self.strict
                 && let ExprKind::Lit(Lit::Int(s)) = &idx.kind
                 && s.starts_with('-')

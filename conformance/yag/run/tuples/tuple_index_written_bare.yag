@@ -1,0 +1,14 @@
+# spec: 13.2, 14.1
+# rows: R1572
+# note: a comma list in a subscript is a tuple written bare, so `d[1, 2]` reads and stores at the key `(1, 2)` (RFC 0236 D1, #2830)
+# stdout:
+# 3 3
+# 7 7
+
+pub def main() uses io:
+    d: dict[tuple[int, int], int] = {(1, 2): 3}
+    k = (1, 2)
+    io.print(f"{d[1, 2]} {d[k]}")
+    d[3, 4] = 7
+    j = (3, 4)
+    io.print(f"{d[j]} {d[3, 4]}")

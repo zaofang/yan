@@ -716,6 +716,56 @@ def opt(x: int | None, f: Callable[[int], int, fail(E), uses(io)]) -> int | None
         }
         assert!(n == 0 || n > 50, "found {n} files");
     }
+
+    /// A comma list in a subscript is a tuple written bare, as in Python's subscription:
+    /// `dict[str, int]` in the index of a codec call is the type `dict[str, int]` (#2830), and
+    /// `d[1, 2]` indexes by the tuple `(1, 2)`. A parenthesized tuple keeps its parentheses, and a
+    /// trailing comma or a slice in the list is refused, in both modes.
+    #[test]
+    fn a_comma_list_in_a_subscript_is_a_bare_tuple() {
+        let src = "def main() uses io:\n    d = json.parse[dict[str, int]](\"{}\") else err -> {}\n    t = d[1, 2]\n    u = d[(1, 2)]\n    d[1, 2] = 3\n    io.print(f\"{len(d)} {e[i, j]}\")\n";
+        assert_eq!(roundtrip(src), src);
+        let (m, _) = parse("t.yag", src, true);
+        let m = m.expect("parses");
+        let ast::ItemKind::Func(f) = &m.items[0].kind else {
+            panic!("a function")
+        };
+        let stmts = &f.body.as_ref().expect("a body").stmts;
+        // The arity and parentheses of the first tuple that is a subscript, outside in.
+        fn tuple_index(e: &ast::Expr) -> Option<(usize, bool)> {
+            match &e.kind {
+                ast::ExprKind::Index(_, i) if let ast::ExprKind::Tuple(xs) = &i.kind => {
+                    Some((xs.len(), i.paren))
+                }
+                ast::ExprKind::Index(b, i) => tuple_index(i).or_else(|| tuple_index(b)),
+                ast::ExprKind::Fallback(x, _) | ast::ExprKind::Call(x, _) => tuple_index(x),
+                _ => None,
+            }
+        }
+        let index = |k: usize| match &stmts[k].kind {
+            ast::StmtKind::Assign { value, .. } | ast::StmtKind::Bind { value, .. } => {
+                tuple_index(value)
+            }
+            k => panic!("an assignment: {k:?}"),
+        };
+        assert_eq!(index(0), Some((2, false)));
+        assert_eq!(index(1), Some((2, false)));
+        assert_eq!(index(2), Some((2, true)));
+        for strict in [true, false] {
+            for bad in [
+                "    t = d[1,]\n",
+                "    t = d[1, 2:3]\n",
+                "    t = d[1:2, 3]\n",
+            ] {
+                let src = format!("def main():\n{bad}");
+                let (_, d) = parse("t.yag", &src, strict);
+                assert!(
+                    d.iter().any(|d| d.code == "E100"),
+                    "{bad:?} strict {strict}: {d:?}"
+                );
+            }
+        }
+    }
 }
 
 #[cfg(test)]
