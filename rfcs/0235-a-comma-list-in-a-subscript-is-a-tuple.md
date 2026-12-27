@@ -5,7 +5,8 @@
   fix (`yan run` on the interpreter and Cranelift, `yan view --as yag`, `yan fmt`), the 13.2
   grammar and the tools that read it, elaboration's readers of a type in an index, and Python's
   subscription grammar as CPython 3.13's `ast` module parses it.
-- Rows: filled in when the rows are numbered, in the last commit of the PR.
+- Rows: R1569 (D1), R1570 (D2), with their conformance cases in the same PR (case with row,
+  #1025).
 
 ## Summary
 
@@ -89,7 +90,7 @@ Python also allows a slice inside the list (`a[1:2, 3]`) and a trailing comma (`
 has a meaning in Yan Agent yet, so both stay refused and each spelling stays single.
 
 - Decision: accepted under standing acceptance (#2437), 2026-12-27
-- Row: (numbered in the last commit)
+- Row: R1569
 
 ### D2: printing a tuple in a subscript
 
@@ -98,8 +99,15 @@ parentheses. Raise prints a tuple index bare, so a codec call's `Map` type argum
 `dict[K, V]`, the `WireCall` mark is accepted, and the program of #2830 prints back as written.
 Raise keeps the parentheses on an array's axes, `g[(i, j)]`, as before.
 
+Bare is the canonical print because Python reads both forms as one tree, the corpus writes no
+parenthesized index outside array axes, and the type argument must print as in an annotation.
+Raise has no mark that records parentheses around an index, so a written `d[(1, 2)]` prints back
+as `d[1, 2]`, the same tree; on main raise printed every tuple index in parentheses. The law 1 run (`tools/conform.py
+--laws`) on main and on the fix differs only in this RFC's new cases, which pass law 1. A mark
+for a parenthesized index is a follow-up.
+
 - Decision: accepted under standing acceptance (#2437), 2026-12-27
-- Row: (numbered in the last commit)
+- Row: R1570
 
 ## Out of scope
 
@@ -114,5 +122,5 @@ Raise keeps the parentheses on an array's axes, `g[(i, j)]`, as before.
 
 ## Spec changes
 
-- 13.2, the grammar's `postfix` and `place` rules, and the factorings: D1.
-- 13.2, after the factorings: D1 and D2, a paragraph on subscripts.
+- 13.2, the grammar's `postfix` and `place` rules, and the factorings: D1 (R1569).
+- 13.2, after the factorings: D1 and D2, a paragraph on subscripts (R1569, R1570).
