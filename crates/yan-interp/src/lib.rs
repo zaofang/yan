@@ -2089,6 +2089,55 @@ end
         assert_eq!(s, 0);
     }
 
+    /// A closure's `inout` capture of a `var` reaches the `var` itself: each call reads and
+    /// writes it, called where it is made or passed on, and two closures made one after the
+    /// other on one `var` each see the other's writes (RFC 0121 D1, D3; #4408).
+    #[test]
+    fn an_inout_capture_writes_the_var() {
+        let add = "fn [inout t](let x: i64) -> i64 {\n let w: i64 = add_checked_i64(let t, let x)\n t = copy w\n ret w\n }";
+        let src = format!(
+            "fn once1(let f: Fn(let i64) -> i64) -> i64 {{\n let r: i64 = f(let 5)\n ret r\n}}\n\
+             fn inner(let f: Fn(let i64) -> i64) -> i64 {{\n let r: i64 = f(let 4)\n ret r\n}}\n\
+             fn outer(let f: Fn(let i64) -> i64) -> i64 {{\n let a: i64 = f(let 1)\n let b: i64 = inner(let f)\n ret b\n}}\n\
+             fn main() -> Unit {{\n var t: i64 = 0\n\
+             let h: Fn(let i64) -> i64 = {add}\n\
+             let a: i64 = h(let 5)\n let b: i64 = once1(let h)\n let c: i64 = h(let 2)\n\
+             let d: i64 = outer(let h)\n assert eq_i64(let a, let 5)\n assert eq_i64(let b, let 10)\n\
+             assert eq_i64(let c, let 12)\n assert eq_i64(let d, let 17)\n assert eq_i64(let t, let 17)\n\
+             let g: Fn(let i64) -> i64 = fn [inout t](let x: i64) -> i64 {{\n let w: i64 = mul_checked_i64(let t, let x)\n t = copy w\n ret w\n }}\n\
+             let e: i64 = g(let 2)\n assert eq_i64(let e, let 34)\n assert eq_i64(let t, let 34)\n ret ()\n}}\n"
+        );
+        assert_eq!(run_src(&src), (0, String::new()));
+    }
+
+    /// A capture by reference of an `inout` parameter, of a list, through a nested closure,
+    /// a closure a lazy iterator holds and a `become` all write the place; a failing call
+    /// leaves it the value the body last gave it (RFC 0121 D3, R765; #4408).
+    #[test]
+    fn an_inout_capture_writes_back_on_every_exit() {
+        let src = "record Bad { code: i64 }\n\
+             fn bump(inout n: i64) -> Unit {\n let f: Fn(let i64) -> Unit = fn [inout n](let x: i64) -> Unit {\n let w: i64 = add_checked_i64(let n, let x)\n n = copy w\n ret ()\n }\n f(let 3)\n f(let 4)\n ret ()\n}\n\
+             fn twice(let f: Fn(let i64) -> i64, let x: i64) -> i64 {\n let a: i64 = f(let x)\n become f(let a)\n}\n\
+             fn main() -> Unit {\n var t: i64 = 1\n bump(inout t)\n assert eq_i64(let t, let 8)\n\
+             var xs: List[i64] = std.list.new[i64]()\n\
+             let g: Fn(let i64) -> Unit = fn [inout xs](let x: i64) -> Unit {\n std.list.append[i64](inout xs, sink x)\n ret ()\n }\n\
+             g(let 7)\n g(let 8)\n let n: i64 = std.list.len[i64](let xs)\n assert eq_i64(let n, let 2)\n\
+             let h: Fn(let i64) -> i64 = fn [inout t](let x: i64) -> i64 {\n\
+             let k: Fn(let i64) -> i64 = fn [inout t](let y: i64) -> i64 {\n let w: i64 = add_checked_i64(let t, let y)\n t = copy w\n ret w\n }\n\
+             let u: i64 = k(let x)\n let v: i64 = k(let x)\n ret v\n }\n\
+             let a: i64 = h(let 1)\n let b: i64 = twice(let h, let 1)\n assert eq_i64(let a, let 10)\n\
+             assert eq_i64(let b, let 36)\n assert eq_i64(let t, let 36)\n\
+             var acc: i64 = 0\n\
+             let m: Fn(let i64) -> i64 = fn [inout acc](let x: i64) -> i64 {\n let w: i64 = add_checked_i64(let acc, let x)\n acc = copy w\n ret w\n }\n\
+             let it: Iter[i64] = std.list.iter[i64](let xs)\n let mi: Iter[i64] = std.iter.ops.map[i64, i64](sink it, let m)\n\
+             let ys: List[i64] = std.iter.ops.collect[i64](let mi)\n assert eq_i64(let acc, let 15)\n\
+             let f: Fn(let i64) -> i64 fail Bad = fn [inout acc](let x: i64) -> i64 fail Bad {\n acc = copy x\n let e: Bad = Bad { code: x }\n fail e\n }\n\
+             let r: Result[i64, Bad] = try f(let 3)\n\
+             match r {\n Ok { value: v } => {\n unreachable\n }\n Err { error: e } => {\n }\n }\n\
+             assert eq_i64(let acc, let 3)\n ret ()\n}\n";
+        assert_eq!(run_src(src), (0, String::new()));
+    }
+
     #[test]
     fn panic_names_values_and_each_frame() {
         let src = "module t\nfn half(let n: i64, let d: i64) -> i64 {\n let h: i64 = floordiv_i64(let n, let d)\n ret h\n}\n\

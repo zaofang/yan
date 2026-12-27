@@ -17,6 +17,10 @@ pub(crate) struct Clo {
     pub(crate) captured: Vec<Value>,
     /// How many of `captured` are values; the rest are capability handles.
     values: usize,
+    /// The stack slot of each place a capture by reference reaches, in `Code::by_ref` order
+    /// (RFC 0121 D3). The closure does not escape (E406), so the place outlives it, and the
+    /// place is not otherwise accessed while it lives (E402).
+    slots: Vec<usize>,
 }
 
 pub(crate) struct Vm<'o> {
@@ -610,6 +614,31 @@ impl<'o> Vm<'o> {
                     self.stack[base + *r as usize] = v.clone();
                 }
             }
+            // A capture by reference moves the place's value in for the call; the frame's
+            // end hands it back (`hand_back`).
+            for (&(r, at_reg), &at) in code.by_ref.iter().zip(&c.slots) {
+                if (r as usize) >= nargs.min(np) {
+                    self.stack[base + r as usize] = mem::take(&mut self.stack[at]);
+                    self.stack[base + at_reg as usize] = Value::Int(at as i128);
+                }
+            }
+        }
+    }
+
+    /// Write each capture by reference of the frame at `base` back to its place, however the
+    /// frame ends: a call of the closure reads and writes the place itself, and a failing call
+    /// leaves it the value the body last gave it (RFC 0121 D3, R765).
+    #[inline(never)]
+    fn hand_back(&mut self, code: &Code, base: usize) {
+        for &(r, at_reg) in &code.by_ref {
+            let Some(slot) = self.stack.get_mut(base + at_reg as usize) else {
+                continue;
+            };
+            let Value::Int(at) = mem::take(slot) else {
+                continue;
+            };
+            let v = mem::take(&mut self.stack[base + r as usize]);
+            self.stack[at as usize] = v;
         }
     }
 
@@ -929,6 +958,9 @@ impl<'o> Vm<'o> {
                 && r.is_ok()
             {
                 r = Err(e);
+            }
+            if !code.by_ref.is_empty() {
+                self.hand_back(code, base);
             }
         }
         // So does its `cost` counter.
@@ -1377,8 +1409,23 @@ impl<'o> Vm<'o> {
                 Op::Become { site } => {
                     let s = &code.sites[site as usize];
                     let new_base = self.stack.len();
-                    // The frame ends with the tail call, so nothing is lent back to it.
+                    // A capture by reference passed on `inout` would have no place to go back
+                    // to once the frame ends (RFC 0121 D3).
+                    if !code.by_ref.is_empty()
+                        && s.args.iter().any(|a| {
+                            matches!(a, ArgC::Inout(q) if code.by_ref.iter().any(|(r, _)| r == q))
+                        })
+                    {
+                        return unsupported(
+                            "`become` passing a closure's capture by reference `inout`",
+                        );
+                    }
+                    // The frame ends with the tail call, so nothing is lent back to it, and its
+                    // captures by reference go back to their places.
                     self.push_args(code, base, s, false);
+                    if !code.by_ref.is_empty() {
+                        self.hand_back(code, base);
+                    }
                     let target = match self.unbox(s, new_base) {
                         Some((f, _)) => Target::Code(f, None),
                         None => self.target_at(s, base, new_base),
@@ -1625,14 +1672,24 @@ impl<'o> Vm<'o> {
                         self.count(ALLOC, 1)?;
                     }
                     let c = &code.clos[clo as usize];
+                    // A capture by reference holds its place's slot, not a copy (RFC 0121 D3).
                     let v = Value::Closure(Rc::new(Clo {
                         code: c.code,
                         captured: c
                             .captures
                             .iter()
-                            .map(|o| self.val(code, base, *o).clone())
+                            .map(|o| {
+                                let by_ref = o.konst().is_none()
+                                    && c.by_ref.iter().any(|r| *r as usize == o.idx());
+                                if by_ref {
+                                    Value::Unit
+                                } else {
+                                    self.val(code, base, *o).clone()
+                                }
+                            })
                             .collect(),
                         values: c.values,
+                        slots: c.by_ref.iter().map(|r| base + *r as usize).collect(),
                     }));
                     self.stack[base + dst as usize] = v;
                 }

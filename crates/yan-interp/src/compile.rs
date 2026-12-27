@@ -418,6 +418,9 @@ pub(crate) struct CloC {
     pub captures: Vec<Opnd>,
     /// How many of `captures` are values; capabilities make no heap closure (R610).
     pub values: usize,
+    /// The registers of the places the captures taken by reference (`inout`) reach, in
+    /// capture order: a call reads and writes those places (RFC 0121 D3).
+    pub by_ref: Vec<u32>,
 }
 
 /// A name bound to a register from the op at `live.start` up to the one at `live.end`.
@@ -441,6 +444,10 @@ pub(crate) struct Code {
     pub nparams: u32,
     /// For a closure, the registers its captured values land in, in capture order.
     pub capture_regs: Vec<Reg>,
+    /// For a closure, each capture taken by reference, in capture order: the register the
+    /// place's value is moved into for the call, and the one holding the stack slot it goes
+    /// back to when the frame ends (RFC 0121 D3, `Vm::hand_back`).
+    pub by_ref: Vec<(Reg, Reg)>,
     pub places: Vec<PlaceC>,
     pub sites: Vec<Site>,
     pub pats: Vec<CPat>,
@@ -1356,6 +1363,13 @@ impl<'g, 'm> FnC<'g, 'm> {
         c.code.decl = self.at;
         c.at = self.at;
         c.code.capture_regs = names.iter().map(|n| c.regs[n]).collect();
+        let by_ref: Vec<Reg> = k
+            .captures
+            .iter()
+            .filter(|(conv, ..)| *conv == Conv::Inout)
+            .map(|(_, n, _)| c.regs[n])
+            .collect();
+        c.code.by_ref = by_ref.into_iter().map(|r| (r, c.temp())).collect();
         c.block(&k.body);
         c.fell_off("function body ended without `ret`");
         let code = c.code;
@@ -2514,14 +2528,26 @@ impl<'g, 'm> FnC<'g, 'm> {
                     }
                 }
                 let caps: Result<Vec<_>, String> = names.iter().map(|n| self.lookup(n)).collect();
-                match caps {
-                    Ok(captures) => {
+                // A capture by reference reaches the place itself, so it names a local's
+                // register, never a constant (RFC 0121 D1, D3).
+                let by_ref: Result<Vec<u32>, String> = k
+                    .captures
+                    .iter()
+                    .filter(|(conv, ..)| *conv == Conv::Inout)
+                    .map(|(_, n, _)| match self.regs.get(n) {
+                        Some(r) => Ok(*r),
+                        None => Err(format!("an `inout` capture of `{n}`, which is no local")),
+                    })
+                    .collect();
+                match caps.and_then(|c| Ok((c, by_ref?))) {
+                    Ok((captures, by_ref)) => {
                         let code = self.closure(k, &names);
                         let values = k.captures.len();
                         self.code.clos.push(CloC {
                             code,
                             captures,
                             values,
+                            by_ref,
                         });
                         let clo = self.code.clos.len() as u32 - 1;
                         self.emit(Op::Closure { dst, clo });
