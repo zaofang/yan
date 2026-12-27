@@ -37,9 +37,7 @@ impl Lower<'_, '_, '_> {
     /// iterable at `iter`, in order. A name not found there has no span of its own.
     pub(super) fn target_spans(&self, target: &[String], iter: Span) -> Vec<Option<Span>> {
         let src = self.cx.src;
-        let starts: Vec<usize> = std::iter::once(0)
-            .chain(src.match_indices('\n').map(|(k, _)| k + 1))
-            .collect();
+        let starts = self.cx.line_starts();
         let offset = |line: u32, col: u32| {
             let start = *starts.get(line.saturating_sub(1) as usize)?;
             Some((start + col.saturating_sub(1) as usize).min(src.len()))

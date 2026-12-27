@@ -37,6 +37,7 @@ fn diags(src: &str) -> (Globals, Vec<Diagnostic>) {
         site: None,
         std: false,
         inferring: None,
+        line_starts: Default::default(),
     };
     let e = typefn::expand(&mut m, &mut cx).expect("supported");
     let mut g = Globals {

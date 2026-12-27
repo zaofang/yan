@@ -541,9 +541,21 @@ pub(crate) struct Cx<'s> {
     pub std: bool,
     /// The function whose `fail` is being inferred (15.3).
     pub(crate) inferring: Option<infer_fail::Inferring>,
+    /// The byte offset each line of `src` starts at, built on first use ([`Cx::line_starts`]).
+    pub(crate) line_starts: std::cell::OnceCell<Vec<usize>>,
 }
 
 impl<'s> Cx<'s> {
+    /// The byte offset each line of `src` starts at, line 1 first: built once per module, not
+    /// once per lookup (#2422).
+    pub(crate) fn line_starts(&self) -> &[usize] {
+        self.line_starts.get_or_init(|| {
+            std::iter::once(0)
+                .chain(self.src.match_indices('\n').map(|(k, _)| k + 1))
+                .collect()
+        })
+    }
+
     /// The options the module being lowered has as its own (RFC 0187 D2).
     pub(crate) fn module_options(&self) -> ModuleOptions {
         ModuleOptions {
@@ -1282,6 +1294,7 @@ fn elaborate_linked_in(
         site: None,
         std: false,
         inferring: None,
+        line_starts: Default::default(),
     };
     let manifest = manifest.or_else(|| desugar::manifest(m));
     desugar::edition(m, &mut cx);

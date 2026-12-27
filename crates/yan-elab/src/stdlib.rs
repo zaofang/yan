@@ -1283,6 +1283,7 @@ pub(crate) fn std_cx(module: &str) -> Cx<'static> {
         site: None,
         std: true,
         inferring: None,
+        line_starts: Default::default(),
     }
 }
 
