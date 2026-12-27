@@ -2317,20 +2317,9 @@ match o {
 }""",
     ),
     # A view copied into `Some` of type `Option[StrView]` keeps its entry, and so does the binder
-    # of a `Some { value: u }` arm or `let` pattern that takes it out (`Ty.optView`,
-    # `Pat.unpackPairs`, `Pat.armTy`, #3806 item 2); one read after its source is written stays
-    # E402.
-    (
-        "option_let_unpack_after_last_use",
-        False,
-        """var t: Str = "hello"
-let v: StrView = std.text.view(let t)
-let o: Option[StrView] = Some { value: v }
-let Some { value: u }: Option[StrView] = o
-show(cap io, let u)
-t = "bye"
-std.io.print(cap io, let t)""",
-    ),
+    # of a `Some { value: u }` arm that takes it out (`Ty.optView`, `Pat.armTy`, #3806 item 2);
+    # one read after its source is written stays E402. A `let` can no longer take it out, since
+    # `let Some { .. }` does not cover `None` (R1563, E503).
     (
         "option_of_slice_after_last_use",
         False,
@@ -2347,16 +2336,6 @@ t = "bye"
 std.io.print(cap io, let t)""",
     ),
     (
-        "option_let_unpack_read_after_write",
-        True,
-        """var t: Str = "hello"
-let v: StrView = std.text.view(let t)
-let o: Option[StrView] = Some { value: v }
-let Some { value: u }: Option[StrView] = o
-t = "bye"
-show(cap io, let u)""",
-    ),
-    (
         "option_match_binder_read_after_write",
         True,
         """var t: Str = "hello"
@@ -2371,8 +2350,9 @@ match o {
 }""",
     ),
     # A view copied into `Some` and then into a tuple keeps its entry, and so does the binder of a
-    # `Some { value: x }` item of a tuple pattern, in a `match` arm or a `let` (`Value.strs`,
-    # `bindsTy`, `Pat.armItem`, #3806 item 8); one read after its source is written stays E402.
+    # `Some { value: x }` item of a tuple pattern in a `match` arm (`Value.strs`, `bindsTy`,
+    # `Pat.armItem`, #3806 item 8); one read after its source is written stays E402. A `let` with
+    # that pattern does not cover `(_, None)` (R1563, E503).
     (
         "tuple_match_nested_some_after_last_use",
         False,
@@ -2401,29 +2381,6 @@ match q {
     }
     (None, n) => { say(cap io, let n) }
 }""",
-    ),
-    (
-        "tuple_let_nested_some_after_last_use",
-        False,
-        """var t: Str = "hello"
-let v: StrView = std.text.view(let t)
-let o: Option[StrView] = Some { value: v }
-let q: Tuple(i64, Option[StrView]) = (1, o)
-let (n, Some { value: x }): Tuple(i64, Option[StrView]) = q
-show(cap io, let x)
-t = "bye"
-std.io.print(cap io, let t)""",
-    ),
-    (
-        "tuple_let_nested_some_read_after_write",
-        True,
-        """var t: Str = "hello"
-let v: StrView = std.text.view(let t)
-let o: Option[StrView] = Some { value: v }
-let q: Tuple(i64, Option[StrView]) = (1, o)
-let (n, Some { value: x }): Tuple(i64, Option[StrView]) = q
-t = "bye"
-show(cap io, let x)""",
     ),
     (
         "closure_from_after_last_use",
@@ -4903,12 +4860,10 @@ def clean_check(d: Path, yancore: str) -> int:
     want.append((d / "borrow_tuple_item_read_after_write.yir", 1))
     want.append((d / "borrow_tuple_unpacked_view_read_after_write.yir", 1))
     want.append((d / "borrow_option_of_view_in_use.yir", 1))
-    want.append((d / "borrow_option_let_unpack_read_after_write.yir", 1))
     want.append((d / "borrow_option_match_binder_read_after_write.yir", 1))
     want.append((d / "borrow_tuple_match_view_binder_read_after_write.yir", 1))
     want.append((d / "borrow_tuple_match_two_binders_read_after_write.yir", 1))
     want.append((d / "borrow_tuple_match_nested_some_read_after_write.yir", 1))
-    want.append((d / "borrow_tuple_let_nested_some_read_after_write.yir", 1))
     want.append((d / "borrow_part_assign_in_use.yir", 1))
     want.append((d / "borrow_closure_kept_while_in_use.yir", 1))
     want.append((d / "borrow_closure_stowed_while_in_use.yir", 1))
