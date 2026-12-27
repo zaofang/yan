@@ -1,5 +1,5 @@
 -- spec: 3.5, 17.3
--- rows: D1, D2
+-- rows: R1560, R1561
 -- note: a `let` or `var` pattern of its declared type (a tuple of its arity, nested, with wildcards and literals of its parts' types, and a record pattern of the record), and an index into a `Bytes` or `ByteArray` by an `i64`, an integer literal or a refined `i64`, read as a `u8` and assigned a `u8` (RFC 0231, #4420)
 
 module conf.let_pattern_and_byte_index_types

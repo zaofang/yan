@@ -1,5 +1,5 @@
 -- spec: 3.5
--- rows: D1
+-- rows: R1560
 -- note: a `let` or `var` pattern is of its declared type as a `match` pattern is of its scrutinee's: a tuple pattern with fewer or more parts than the tuple type, a record pattern of another type and a literal part of another type are E201 at the pattern, where the interpreter reached `unreachable` and native code refused the pattern (E017) (#4420)
 -- expect: E201 at 16:9
 -- expect: E201 at 17:9

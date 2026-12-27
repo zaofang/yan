@@ -1,5 +1,5 @@
 -- spec: 3.3, 3.5
--- rows: D3
+-- rows: R1562
 -- note: Yan Core indexes a `List`, `View`, `MutView`, `Deque`, `Array`, `Bytes` or `ByteArray` and nothing else: an index into a `Str`, an `i64`, a tuple, a record, a sum, an `Option`, a `Map` or a `Set` is E201 at the index, in a read and in an assignment's target, where the interpreter refused the projection and native code refused it as indexing a non-list (E017) (#4420)
 -- expect: E201 at 20:21
 -- expect: E201 at 21:21

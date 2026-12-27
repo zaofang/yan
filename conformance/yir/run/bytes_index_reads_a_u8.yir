@@ -1,5 +1,5 @@
 -- spec: 3.5, 17.3
--- rows: D2
+-- rows: R1561
 -- note: an index into a `Bytes` or a `ByteArray` by an `i64` reads a `u8`, and one in an assignment's target writes it, on every backend (#4420)
 -- stdout:
 -- 98

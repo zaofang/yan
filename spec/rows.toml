@@ -4372,3 +4372,19 @@ sections = "3.5"
 rows = "R1559"
 topic = "an index into a Yan Core `List`, `View`, `MutView`, `Deque` or `Array`, read or assigned, is an `i64`, the surfaces' `int`, a binding of `i64` or a refinement of it or an integer literal; any other, such as a `Str`, a `bool`, a float or another integer type, is E201 at the index; Yan Core has no range index, and a `Map` is read by `std.dict.index`, whose key is checked as its argument (RFC 0230 D3, #4416)"
 sections = "3.5"
+
+
+[[entry]]
+rows = "R1560"
+topic = "a Yan Core `let` or `var` pattern is of its declared type as a `match` pattern is of its scrutinee's (R1558), part by part: a tuple pattern has the tuple's arity, a constructor pattern names a constructor of it and a literal part fits its part's type as a bound literal does; any other is E201 at the pattern, and a declared type whose values the module cannot name takes any pattern (RFC 0231 D1, amends R1558, #4420)"
+sections = "3.5"
+
+[[entry]]
+rows = "R1561"
+topic = "an index into a Yan Core `Bytes` or `ByteArray`, read or assigned, is an `i64` as R1559 says for a list, and the element it reads or writes is a `u8` (R579, R585); any other index is E201 at the index, and an element bound or assigned at another type is E201 as any element read is (RFC 0231 D2, amends R1559, #4420)"
+sections = "3.5"
+
+[[entry]]
+rows = "R1562"
+topic = "Yan Core indexes a `List`, `View`, `MutView`, `Deque`, `Array`, `Bytes` and `ByteArray` and nothing else: an index, read or assigned, into a value whose type the module can name as R1558 reads it (a scalar, `Str`, `BigInt`, a tuple, `Option`, `Result`, a `Map`, a `Set`, or a record or sum it holds) and that is not one of them is E201 at the index; a type it cannot name, such as a type parameter, is not checked (RFC 0231 D3, #4420)"
+sections = "3.5"

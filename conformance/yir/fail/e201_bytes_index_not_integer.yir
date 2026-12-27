@@ -1,5 +1,5 @@
 -- spec: 3.5, 17.3
--- rows: D2
+-- rows: R1561
 -- note: a `Bytes` or `ByteArray` is indexed as a list of `u8`s: a `Str`, `i32` or `bool` index is E201 at the index, in a read and in an assignment's target, where native code read a string's address as the index and the interpreter refused it, and its element is a `u8`, so binding one as an `i64` is E201 (#4420)
 -- expect: E201 at 13:20
 -- expect: E201 at 14:21

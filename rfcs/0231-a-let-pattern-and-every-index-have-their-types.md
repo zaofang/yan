@@ -5,7 +5,7 @@
   (`yan check`, `yan run` on the interpreter and on Cranelift), the spec's own rules on patterns
   (R1558), indexes (R1559), `Str` (3.3, R1426) and `bytes` and `bytearray` (R579, R585), and
   what both surfaces already report for each form.
-- Rows: D1, D2, D3, with their conformance cases in the same PR (case with row, #1025).
+- Rows: R1560 (D1), R1561 (D2), R1562 (D3), with their conformance cases in the same PR (case with row, #1025).
 
 ## Summary
 
@@ -70,7 +70,7 @@ Options weighed:
 - (C) Leave it unchecked. The interpreter panics `unreachable`. Rejected.
 
 - Decision: accepted under standing acceptance (#2437), 2026-12-27
-- Row: D1
+- Row: R1560
 
 ### D2: a `Bytes` or `ByteArray` is indexed by an `i64` and holds `u8`s
 
@@ -89,7 +89,7 @@ Options weighed:
 - (C) Leave it unchecked. Native code reads a pointer as the index. Rejected.
 
 - Decision: accepted under standing acceptance (#2437), 2026-12-27
-- Row: D2
+- Row: R1561
 
 ### D3: an index into a type Yan Core does not index is E201
 
@@ -111,7 +111,7 @@ Options weighed:
   missing feature. Rejected.
 
 - Decision: accepted under standing acceptance (#2437), 2026-12-27
-- Row: D3
+- Row: R1562
 
 ## Spec changes
 
