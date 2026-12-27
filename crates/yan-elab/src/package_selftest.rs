@@ -610,3 +610,40 @@ fn a_signature_label_at_a_copied_trait_carries_its_module() {
     let l = &d[0].labels[0];
     assert_eq!((l.module.as_str(), l.span.unlinked().line), ("traits", 2));
 }
+
+/// RFC 0187 D2: a copied item's own diagnostics come out of the root's elaboration with the
+/// module they belong to, judged by that module's options: an attribute function of a Yan Agent
+/// module applied in a Yan root is E283 there, as in its own module.
+#[test]
+fn a_copied_items_diagnostics_name_its_module() {
+    let m1 = "@attribute\npub def tag(d: DeclInfo) -> list[Decl]:\n    \
+              return [meta.const_item(d.name + \"_n\", 1)]\n";
+    let load = |n: &str| (n == "m1").then(|| parse(m1));
+    let env = PackageEnv {
+        this: "main".into(),
+        modules: ["main", "m1"].map(String::from).to_vec(),
+        options: vec![("m1".into(), ModuleOptions::default())],
+        deps: Vec::new(),
+        load: &load,
+    };
+    let main = "@m1.tag\ntype Box = { v: int }\n\nmain() uses io =\n  io.print(1)\n";
+    let opts = Options {
+        strict: true,
+        yn: true,
+        ..Options::default()
+    };
+    let (_, _, d) = elaborate_pkg("main.yn", main, &parse_yn(main), opts, None, Some(&env))
+        .expect("elaborates");
+    let e283: Vec<_> = d
+        .iter()
+        .filter(|d| d.code == "E283")
+        .map(|d| {
+            (
+                d.module.as_str(),
+                d.span.is_pulled(),
+                d.span.unlinked().line,
+            )
+        })
+        .collect();
+    assert_eq!(e283, [("m1", true, 2)], "{d:?}");
+}

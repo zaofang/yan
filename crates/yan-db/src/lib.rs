@@ -855,11 +855,25 @@ fn elaborate(
                 u.code,
                 diags,
             )),
-            Ok((y, table, mut errs)) => {
-                let stop = has_error(&errs);
-                // The build reports the unread module's errors, the cause (#3862).
-                errs.retain(|x| !x.follow_on);
+            Ok((y, table, errs)) => {
+                // An error in a copied item stops its own module, whose check reports it, not
+                // this one (RFC 0187 D2).
+                let stop = errs
+                    .iter()
+                    .any(|x| x.severity == Severity::Error && !x.span.is_pulled());
                 let files = module_files(db, file);
+                let index = FileIndex::get(db).by_path(db);
+                let reaches = |f: &Path| {
+                    index
+                        .get(f)
+                        .is_some_and(|&home| linked_modules(db, home).contains(&file))
+                };
+                // The build reports the unread module's errors, the cause (#3862).
+                let mut errs: Vec<_> = errs
+                    .into_iter()
+                    .filter(|x| !x.follow_on)
+                    .filter_map(|x| unlink_copied(db, x, &files, reaches))
+                    .collect();
                 errs.iter_mut().for_each(|x| place_labels(x, &files));
                 errs.extend(diags);
                 if let (Some(sf), Some(index)) = (surface(path), doc_index(db, file)) {
@@ -1240,14 +1254,27 @@ fn home_reports(db: &dyn Db, x: &Diagnostic, files: &[(String, PathBuf)]) -> boo
     else {
         return false;
     };
-    // The home module names its own types unqualified: a copied `From[Oops]` impl's function is
-    // `i64__from_conv.Oops` here and `i64__from_Oops` there (#3882).
-    let item = x.item[module.len() + 1..].replace(&format!("{module}."), "");
+    stopped_in(db, f, &own_item(&x.item, module))
+}
+
+/// Whether the module whose file is `f` stopped with an error in its item `item`: its own report
+/// is then the one diagnostic of the cause, and a copy's are not reported from a root (#3858).
+fn stopped_in(db: &dyn Db, f: &Path, item: &str) -> bool {
     let Some(&home) = FileIndex::get(db).by_path(db).get(f) else {
         return false;
     };
     matches!(load(db, home), Ok(Loaded::Stopped(errs))
         if errs.iter().any(|e| e.severity == Severity::Error && e.item == item))
+}
+
+/// The name `module` gives the copied item `item`: without the module, which names its own types
+/// unqualified, so a copied `From[Oops]` impl's function is `i64__from_conv.Oops` here and
+/// `i64__from_Oops` there (#3882).
+fn own_item(item: &str, module: &str) -> String {
+    item.strip_prefix(module)
+        .and_then(|r| r.strip_prefix('.'))
+        .unwrap_or(item)
+        .replace(&format!("{module}."), "")
 }
 
 /// A diagnostic of an item copied from a module this one names, put back on that module's file and
@@ -1282,6 +1309,78 @@ fn unlink_pulled(mut x: Diagnostic, module: &str, files: &[(String, PathBuf)]) -
         }
     }
     x
+}
+
+/// A diagnostic the elaborator found in an item copied from the module of this package that
+/// `x.module` names, put back on that module's file and lines and named as that module names its
+/// own items, unqualified, so it is the one its own module reports (RFC 0187 D2). Its fixes edit
+/// that file, whose own check offers them. `None` when that module's own check is the one report
+/// of the copy: it `reaches` this module, so it names this module's items qualified where the copy
+/// has them bare (#3459), or it stopped with an error in the item (#3858). Neither asks for this
+/// module's load. One the elaborator could not place stays here, at line 1, saying so.
+fn unlink_copied(
+    db: &dyn Db,
+    mut x: Diagnostic,
+    files: &[(String, PathBuf)],
+    reaches: impl Fn(&Path) -> bool,
+) -> Option<Diagnostic> {
+    if !x.span.is_pulled() {
+        return Some(x);
+    }
+    let module = std::mem::take(&mut x.module);
+    let Some((_, f)) = files.iter().find(|(m, _)| *m == module) else {
+        return Some(unlink_pulled(x, "", &[]));
+    };
+    let item = own_item(&x.item, &module);
+    if reaches(f) || stopped_in(db, f, &item) {
+        return None;
+    }
+    let here = std::mem::replace(&mut x.file, f.display().to_string());
+    // A label at an item of this module is in this module's file.
+    for l in x
+        .labels
+        .iter_mut()
+        .filter(|l| !l.span.is_pulled() && l.file.is_empty())
+    {
+        l.file = here.clone();
+    }
+    x.item = item;
+    x.message = unqualified(&x.message, &module);
+    x.notes = x.notes.iter().map(|n| unqualified(n, &module)).collect();
+    for c in &mut x.children {
+        c.text = unqualified(&c.text, &module);
+    }
+    for l in &mut x.labels {
+        l.text = unqualified(&l.text, &module);
+    }
+    x.span = x.span.unlinked();
+    x.quote.clear();
+    x.fixes.clear();
+    Some(x)
+}
+
+/// `text` with each `module.` that starts a name taken off, as `module` writes its own names.
+fn unqualified(text: &str, module: &str) -> String {
+    let prefix = format!("{module}.");
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(k) = rest.find(&prefix) {
+        let starts = rest[..k]
+            .chars()
+            .next_back()
+            .is_none_or(|c| !(c.is_alphanumeric() || c == '_' || c == '.'));
+        let named = rest[k + prefix.len()..]
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_alphabetic() || c == '_');
+        out.push_str(&rest[..k]);
+        if !(starts && named) {
+            out.push_str(&prefix);
+        }
+        rest = &rest[k + prefix.len()..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Each label of `x` at an item copied from another module, put on that module's file and lines;
