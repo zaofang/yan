@@ -31754,6 +31754,21 @@
    "expect": []
   },
   {
+   "path": "yir/pass/let_pattern_and_byte_index_types.yir",
+   "kind": "pass",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "17.3"
+   ],
+   "rows": [
+    "R1560",
+    "R1561"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yir/pass/linear_released_on_failing_path.yir",
    "kind": "pass",
    "milestone": "M0",
@@ -32376,6 +32391,46 @@
    ]
   },
   {
+   "path": "yir/fail/e201_bytes_index_not_integer.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "17.3"
+   ],
+   "rows": [
+    "R1561"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 13,
+     "col": 20
+    },
+    {
+     "code": "E201",
+     "line": 14,
+     "col": 21
+    },
+    {
+     "code": "E201",
+     "line": 15,
+     "col": 8
+    },
+    {
+     "code": "E201",
+     "line": 16,
+     "col": 19
+    },
+    {
+     "code": "E201",
+     "line": 17,
+     "col": 20
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e201_condition_not_bool.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -32598,6 +32653,66 @@
    ]
   },
   {
+   "path": "yir/fail/e201_index_of_type_not_indexed.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.3",
+    "3.5"
+   ],
+   "rows": [
+    "R1562"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 20,
+     "col": 21
+    },
+    {
+     "code": "E201",
+     "line": 21,
+     "col": 21
+    },
+    {
+     "code": "E201",
+     "line": 22,
+     "col": 21
+    },
+    {
+     "code": "E201",
+     "line": 23,
+     "col": 21
+    },
+    {
+     "code": "E201",
+     "line": 24,
+     "col": 21
+    },
+    {
+     "code": "E201",
+     "line": 25,
+     "col": 21
+    },
+    {
+     "code": "E201",
+     "line": 26,
+     "col": 21
+    },
+    {
+     "code": "E201",
+     "line": 27,
+     "col": 21
+    },
+    {
+     "code": "E201",
+     "line": 28,
+     "col": 7
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e201_join_point_falls_off_the_end.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -32614,6 +32729,45 @@
      "code": "E201",
      "line": 12,
      "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e201_let_pattern_of_another_type.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1560"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 16,
+     "col": 9
+    },
+    {
+     "code": "E201",
+     "line": 17,
+     "col": 9
+    },
+    {
+     "code": "E201",
+     "line": 18,
+     "col": 9
+    },
+    {
+     "code": "E201",
+     "line": 19,
+     "col": 9
+    },
+    {
+     "code": "E201",
+     "line": 20,
+     "col": 9
     }
    ]
   },
@@ -35701,6 +35855,22 @@
    "flags": [],
    "expect": [],
    "stdout": "body\nafter\n3\n7\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/bytes_index_reads_a_u8.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "17.3"
+   ],
+   "rows": [
+    "R1561"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "98\n7\n",
    "exit": 0
   },
   {

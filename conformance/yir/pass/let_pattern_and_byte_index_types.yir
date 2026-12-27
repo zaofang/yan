@@ -1,0 +1,24 @@
+-- spec: 3.5, 17.3
+-- rows: R1560, R1561
+-- note: a `let` or `var` pattern of its declared type (a tuple of its arity, nested, with wildcards and literals of its parts' types, and a record pattern of the record), and an index into a `Bytes` or `ByteArray` by an `i64`, an integer literal or a refined `i64`, read as a `u8` and assigned a `u8` (RFC 0231, #4420)
+
+module conf.let_pattern_and_byte_index_types
+
+record P { x: i64, y: Str }
+
+fn lets(let t: Tuple(i64, Tuple(i64, i64), Str), let p: P) -> i64 {
+    let (a, (b, _), s): Tuple(i64, Tuple(i64, i64), Str) = t
+    var (c, _, _): Tuple(i64, Tuple(i64, i64), Str) = t
+    let P { x: n, .. }: P = p
+    let _: P = p
+    ret n
+}
+
+fn bytes(let b: Bytes, inout ba: ByteArray, let i: i64, let j: {k: i64 | ge_i64(let k, let 0)}) -> u8 {
+    let x0: u8 = b[i]
+    let x1: u8 = b[0]
+    let x2: u8 = ba[j]
+    ba[i] = x0
+    ba[1] = 7
+    ret x2
+}
