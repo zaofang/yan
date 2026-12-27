@@ -70,6 +70,11 @@ pub struct Diagnostic {
     /// the link could not read, whose own errors the build reports (#3862). Not part of the record.
     #[serde(skip)]
     pub follow_on: bool,
+    /// The dotted path of the module of this package whose copied item the diagnostic is about,
+    /// while its span is still `PULLED` lines down; the driver puts it on that module's file
+    /// (RFC 0187 D2). Not part of the record.
+    #[serde(skip)]
+    pub module: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -136,6 +141,7 @@ impl Diagnostic {
             labels: Vec::new(),
             children: Vec::new(),
             follow_on: false,
+            module: String::new(),
         }
     }
 

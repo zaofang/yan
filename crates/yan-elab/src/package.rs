@@ -88,6 +88,32 @@ pub(crate) fn written_in(homes: &Homes, item: &str, std: bool) -> Home {
     declaring_home(homes, item, std).unwrap_or_default()
 }
 
+/// The module of a diagnostic about a std item or a dependency's, which its own package reports.
+pub(crate) const NOT_OURS: &str = "\0";
+
+/// Where a diagnostic about the copied item `item` belongs (RFC 0187 D2): `Some(Some(module))`
+/// for a module of this package, which reports it on its file; `Some(None)` for a std item or one
+/// of a dependency, which its own package's check reports; `None` when no copied item has that
+/// name or one of its module's prefixes.
+pub(crate) fn copied_home(homes: &Homes, item: &str) -> Option<Option<String>> {
+    let of = |h: &Home| (h.package.is_empty() && !h.module.is_empty()).then(|| h.module.clone());
+    if let Some(d) = homes.get(item).filter(|d| d.home != Home::default()) {
+        return Some(of(&d.home));
+    }
+    // A diagnostic may name a method, a field or a generated item under its module's prefix.
+    homes
+        .values()
+        .map(|d| &d.home)
+        .filter(|h| {
+            h.package.is_empty()
+                && item
+                    .strip_prefix(h.module.as_str())
+                    .is_some_and(|r| r.starts_with('.'))
+        })
+        .max_by_key(|h| h.module.len())
+        .map(|h| Some(h.module.clone()))
+}
+
 pub(crate) fn declaring_home(homes: &Homes, item: &str, std: bool) -> Option<Home> {
     if let Some(d) = homes.get(item) {
         return Some(d.home.clone());
@@ -218,15 +244,53 @@ impl Linked {
             )
     }
 
+    /// Where the item `it` of the linked module is declared: an impl by its key, an extern block
+    /// by its first item.
+    pub(crate) fn item_home(&self, it: &j::Item) -> Option<&Declared> {
+        match &it.kind {
+            j::ItemKind::Extern(x) => x
+                .items
+                .first()
+                .and_then(|xi| self.homes.get(xitem_name(xi))),
+            j::ItemKind::Impl(i) => self.homes.get(&impl_key(i)),
+            k => self.homes.get(k.name()),
+        }
+    }
+
+    /// Give the module of this package whose copied item `it` is to each of `diags`, found while
+    /// lowering it, that names no copied item itself (RFC 0187 D2); [`NOT_OURS`] for a std item
+    /// or a dependency's.
+    pub(crate) fn place_copied(&self, it: &j::Item, diags: &mut [yan_diag::Diagnostic]) {
+        if !it.span.is_pulled() {
+            return;
+        }
+        let Some(d) = self.item_home(it) else {
+            return;
+        };
+        let module = match (d.home.package.as_str(), d.home.module.as_str()) {
+            ("", "") => return,
+            ("", m) => m,
+            _ => NOT_OURS,
+        };
+        for x in diags.iter_mut().filter(|x| {
+            x.span.is_pulled() && x.module.is_empty() && copied_home(&self.homes, &x.item).is_none()
+        }) {
+            x.module = module.to_owned();
+        }
+    }
+
+    /// Whether `item`, by its name in the linked module, is a std item copied in (`stdsrc`).
+    pub(crate) fn is_std(&self, item: &str) -> bool {
+        self.homes
+            .get(item)
+            .is_some_and(|d| d.home.package == "std")
+    }
+
     /// The options to elaborate `it` with, where `own` are the linked module's: a copy has its
     /// own module's (RFC 0187 D2), and a std item written in Yan (`stdsrc`) is ffi code, which
     /// may hold `unsafe`, C types and extern declarations (E901, E902).
     pub(crate) fn item_options(&self, it: &j::Item, own: ModuleOptions) -> ModuleOptions {
-        let name = match &it.kind {
-            j::ItemKind::Extern(x) => x.items.first().map(xitem_name),
-            k => Some(k.name()),
-        };
-        match name.and_then(|n| self.homes.get(n)) {
+        match self.item_home(it) {
             Some(d) if d.home.package == "std" => ModuleOptions { ffi: true, ..own },
             Some(d) if !d.home.module.is_empty() => {
                 self.options.get(&d.home.module).copied().unwrap_or(own)

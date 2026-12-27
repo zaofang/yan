@@ -1506,10 +1506,12 @@ fn elaborate_linked_in(
                     None => cx.err("E017", at, it.kind.name(), unsupported_message(&u.what)),
                 }
                 derived::resite(start, &mut cx);
+                cx.links.place_copied(it, &mut cx.diags[start..]);
                 continue;
             }
         };
         derived::resite(start, &mut cx);
+        cx.links.place_copied(it, &mut cx.diags[start..]);
         if k.is_none() && matches!(it.kind, j::ItemKind::Lemma(_)) && !cx.yn {
             lemmas.push(lines_text(cx.src, it.span));
         }
@@ -1709,10 +1711,32 @@ fn elaborate_linked_in(
             placer.place(&key, it, copied, &mut table);
         }
     }
-    // A diagnostic about a copied item was reported by its own module's check. A label at a
+    // A diagnostic about an item copied from a module of this package is that item's own, as its
+    // module reports it: `module` names the module, whose file the driver puts it on (RFC 0187
+    // D2). One about a std item or a dependency's is its own package's. One whose item names no
+    // copy keeps no module, and the driver shows it here at line 1, saying so. A label at a
     // copied item goes to its module's file, which the driver finds from the module it names;
     // one that names none has no position to show, and the message names the item by its path.
-    cx.diags.retain(|d| d.span.line < package::PULLED);
+    let homes = &cx.links.homes;
+    cx.diags.retain_mut(|d| {
+        if !d.span.is_pulled() {
+            return true;
+        }
+        if d.module == package::NOT_OURS {
+            return false;
+        }
+        if !d.module.is_empty() {
+            return true;
+        }
+        match package::copied_home(homes, &d.item) {
+            Some(None) => false,
+            Some(Some(module)) => {
+                d.module = module;
+                true
+            }
+            None => true,
+        }
+    });
     for d in &mut cx.diags {
         d.labels
             .retain(|l| !l.span.is_pulled() || !l.module.is_empty());
