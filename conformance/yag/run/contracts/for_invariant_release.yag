@@ -6,7 +6,7 @@
 # 10
 
 pub def main() uses io:
-    var t = 0
+    t = 0
     for x in range(5):
         invariant t < 3
         t = t + x
