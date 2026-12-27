@@ -431,6 +431,7 @@ impl Lower<'_, '_, '_> {
                         Vec::new(),
                         Box::new(t.clone()),
                         None,
+                        None,
                     );
                     let (f, ft) = self.atom(xs[0], Some(&want))?;
                     self.expect(&ft, &want, xs[0].span);
@@ -493,9 +494,10 @@ impl Lower<'_, '_, '_> {
                     tys,
                     Box::new(Ty::Param(String::new())),
                     None,
+                    None,
                 );
                 let (r, t) = self.rhs(f, Some(&want))?;
-                let Ty::Fn(_, _, ret, _) = t.clone() else {
+                let Ty::Fn(_, _, ret, ..) = t.clone() else {
                     unreachable!("a lambda")
                 };
                 let tmp = self.fresh("t");
@@ -523,9 +525,10 @@ impl Lower<'_, '_, '_> {
                     tys,
                     Box::new(Ty::Param(String::new())),
                     None,
+                    None,
                 );
                 let (r, t) = self.rhs(&value, Some(&want))?;
-                let Ty::Fn(_, _, ret, _) = t.clone() else {
+                let Ty::Fn(_, _, ret, ..) = t.clone() else {
                     unreachable!("a lambda")
                 };
                 self.store(&target, None, r, t, value.span)?;

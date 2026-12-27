@@ -565,6 +565,7 @@ impl Lower<'_, '_, '_> {
             vec![at_ty.clone()],
             Box::new(Ty::Unit),
             None,
+            None,
         );
         let was = self.sent_through.replace(hn);
         let clo = self.lambda(&[pn], &body, Some(&want));
@@ -698,6 +699,7 @@ impl Lower<'_, '_, '_> {
             crate::ty::FnKind::default(),
             Vec::new(),
             Box::new(state.clone()),
+            None,
             None,
         );
         let (clo, ct) = self.lambda(&[], &body, Some(&starts))?;

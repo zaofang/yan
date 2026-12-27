@@ -34,6 +34,7 @@ mod ex_panics;
 mod exports;
 mod ffi;
 mod float_keys;
+mod fn_uses;
 mod genimpl;
 mod global;
 mod guard;
@@ -756,8 +757,10 @@ impl Globals {
                 fail,
                 uses,
             } => {
-                if !uses.is_empty() {
-                    return unsupported(yan_diag::message("E017.callable_types_uses", &[]));
+                // A capability set (R431) is expanded only in a function's own `uses`.
+                if let Some(n) = fn_uses::not_a_capability(uses, |n| self.traits.contains_key(n)) {
+                    let msg = yan_diag::message("E017.callable_uses_set", &[("n", n)]);
+                    return unsupported(msg);
                 }
                 let mut ps = Vec::new();
                 for p in params {
@@ -777,7 +780,9 @@ impl Globals {
                     1 => members.pop().map(Box::new),
                     _ => Some(Box::new(Ty::Union(members))),
                 };
-                Ty::Fn(kind, ps, Box::new(self.ty(ret, cx, span)?), fail)
+                // `uses` on a callable type (7.2): what a call of its values passes (R1555).
+                let uses = fn_uses::written(uses);
+                Ty::Fn(kind, ps, Box::new(self.ty(ret, cx, span)?), fail, uses)
             }
             j::Type::Named { path, .. } if cx.ffi && ffi::c_scalar(&path.join(".")).is_some() => {
                 ffi::c_scalar(&path[0]).expect("checked")
@@ -3010,6 +3015,8 @@ mod copy_closure_fail_selftest;
 
 #[cfg(test)]
 mod float_keys_selftest;
+#[cfg(test)]
+mod fn_uses_selftest;
 
 #[cfg(test)]
 mod iter_view_selftest;

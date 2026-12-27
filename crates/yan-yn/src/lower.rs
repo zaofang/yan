@@ -887,15 +887,21 @@ impl Lower<'_> {
                     Some(f) => self.fail_types(f)?,
                     None => Vec::new(),
                 },
-                uses: uses
-                    .iter()
-                    .flatten()
-                    .filter_map(|c| match c {
-                        CapItem::Named { name, .. } => Some(name.clone()),
-                        CapItem::Set(s) => Some(s.clone()),
-                        CapItem::None => None,
-                    })
-                    .collect(),
+                // `uses none` is the one name `none`, as Yan Agent writes `uses(none)` (7.2).
+                uses: match uses {
+                    Some(cs) if cs.iter().any(|c| matches!(c, CapItem::None)) => {
+                        vec!["none".to_owned()]
+                    }
+                    cs => cs
+                        .iter()
+                        .flatten()
+                        .filter_map(|c| match c {
+                            CapItem::Named { name, .. } => Some(name.clone()),
+                            CapItem::Set(s) => Some(s.clone()),
+                            CapItem::None => None,
+                        })
+                        .collect(),
+                },
             },
             TypeKind::Union(_) => {
                 return unsupported(yan_diag::message("E017.union_types_outside", &[]));

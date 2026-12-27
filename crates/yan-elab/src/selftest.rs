@@ -501,6 +501,7 @@ fn yn_spells_types_its_own_way() {
         vec![Ty::Dict(Box::new(Ty::Str), Box::new(Ty::Int))],
         Box::new(Ty::Option(Box::new(Ty::List(Box::new(Ty::BigInt))))),
         None,
+        None,
     );
     assert_eq!(t.yn(), "(Map[str, int]) -> List[BigInt]?");
     assert_eq!(
@@ -520,6 +521,7 @@ fn failing_callable_types_print_and_fit() {
             vec![Ty::Int],
             Box::new(Ty::Int),
             fail.map(Box::new),
+            None,
         )
     };
     let bad = Ty::Data("Bad".into());

@@ -39,6 +39,8 @@ mod fn_shape_tests;
 #[cfg(test)]
 mod fn_type_uses_tests;
 #[cfg(test)]
+mod fn_value_callee_tests;
+#[cfg(test)]
 mod fn_value_caps_tests;
 mod hand_back;
 mod inst;
@@ -3387,6 +3389,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     for n in body_caps::called(&ft) {
                         self.cap_in_scope(n, c.span);
                     }
+                    self.value_closure_caps(c, &name, &ft);
                     if c.args.len() == ft.params.len() {
                         let params = (ft.params.iter().enumerate())
                             .map(|(k, (cv, _))| Some((format!("parameter {}", k + 1), *cv)))

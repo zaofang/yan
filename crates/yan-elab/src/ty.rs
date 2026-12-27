@@ -90,8 +90,15 @@ pub enum Ty {
     Nat(String),
     /// `Callable[[params], ret]`, with its kind: `par` (R436) and `once` (R815) prefixes, and
     /// the failure its type writes, `Callable[[params], ret, fail(E)]` (R373, R1339): each call
-    /// of such a value is a fallible call with that failure.
-    Fn(FnKind, Vec<Ty>, Box<Ty>, Option<Box<Ty>>),
+    /// of such a value is a fallible call with that failure. Last, the `uses` it writes, which
+    /// Yan Core compares where a value meets the type (R1555, [`crate::fn_uses`]).
+    Fn(
+        FnKind,
+        Vec<Ty>,
+        Box<Ty>,
+        Option<Box<Ty>>,
+        crate::fn_uses::Uses,
+    ),
     /// A `core.ffi` type in an ffi module (12.3, 12.5): `Ptr[T]`, `CStr`, `View[T]` and so on.
     Foreign(&'static str, Vec<Ty>),
     /// `Array[a1, ..., an, T]` (11.2): each axis, a size or a label type.
@@ -293,12 +300,12 @@ impl Ty {
                 path: t.split('.').map(str::to_owned).collect(),
                 args: ts.iter().map(Ty::targ).collect(),
             }),
-            Ty::Fn(k, ps, r, e) => y::Type::Fn(y::FnType {
+            Ty::Fn(k, ps, r, e, u) => y::Type::Fn(y::FnType {
                 par: k.par,
                 once: k.once,
                 params: ps.iter().map(|t| (y::Conv::Let, t.core())).collect(),
                 ret: Box::new(r.core()),
-                uses: None,
+                uses: u.clone(),
                 fail: e.as_ref().map(|e| Box::new(e.core())),
             }),
         }
@@ -381,7 +388,8 @@ impl Ty {
             (Ty::Inst(m, a), Ty::Inst(n, b)) => {
                 m == n && a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.fits(y))
             }
-            (Ty::Fn(p, a, r, e), Ty::Fn(q, b, s, f)) => {
+            // `uses` is compared in Yan Core, where a value meets a function type (R1555).
+            (Ty::Fn(p, a, r, e, _), Ty::Fn(q, b, s, f, _)) => {
                 p.fits(*q)
                     && a.len() == b.len()
                     && a.iter().zip(b).all(|(x, y)| x.fits(y))
@@ -511,7 +519,7 @@ impl Ty {
             (Ty::Coll(m, a), Ty::Coll(n, b)) if m == n => {
                 a.iter().zip(b).for_each(|(x, y)| x.unify(y, map))
             }
-            (Ty::Fn(_, a, r, e), Ty::Fn(_, b, s, f)) => {
+            (Ty::Fn(_, a, r, e, _), Ty::Fn(_, b, s, f, _)) => {
                 a.iter().zip(b).for_each(|(x, y)| x.unify(y, map));
                 r.unify(s, map);
                 if let (Some(e), Some(f)) = (e, f) {
@@ -542,7 +550,7 @@ impl Ty {
             Ty::List(t) | Ty::View(t) | Ty::MutView(t) | Ty::Set(t) | Ty::Option(t) => t.open(),
             Ty::Dict(a, b) | Ty::Result(a, b) => a.open() || b.open(),
             Ty::Tuple(ts) | Ty::Coll(_, ts) | Ty::Inst(_, ts) => ts.iter().any(Ty::open),
-            Ty::Fn(_, ps, r, e) => {
+            Ty::Fn(_, ps, r, e, _) => {
                 r.open() || ps.iter().any(Ty::open) || e.as_ref().is_some_and(|e| e.open())
             }
             Ty::Array(axes, t) => {
@@ -564,7 +572,7 @@ impl Ty {
             }
             Ty::Dict(a, b) | Ty::Result(a, b) => a.mentions(p) || b.mentions(p),
             Ty::Tuple(ts) | Ty::Coll(_, ts) | Ty::Inst(_, ts) => ts.iter().any(|t| t.mentions(p)),
-            Ty::Fn(_, ps, r, e) => {
+            Ty::Fn(_, ps, r, e, _) => {
                 r.mentions(p)
                     || ps.iter().any(|t| t.mentions(p))
                     || e.as_ref().is_some_and(|e| e.mentions(p))
@@ -590,11 +598,12 @@ impl Ty {
             Ty::Tuple(ts) => Ty::Tuple(ts.iter().map(|t| t.subst(map)).collect()),
             Ty::Coll(n, ts) => Ty::Coll(n, ts.iter().map(|t| t.subst(map)).collect()),
             Ty::Inst(n, ts) => Ty::Inst(n.clone(), ts.iter().map(|t| t.subst(map)).collect()),
-            Ty::Fn(p, ps, r, e) => Ty::Fn(
+            Ty::Fn(p, ps, r, e, u) => Ty::Fn(
                 *p,
                 ps.iter().map(|t| t.subst(map)).collect(),
                 s(r),
                 e.as_deref().map(s),
+                u.clone(),
             ),
             Ty::Array(axes, t) => {
                 let axes = axes
@@ -647,11 +656,13 @@ impl Ty {
             Ty::Union(ts) => ts.iter().map(Ty::yn).collect::<Vec<_>>().join(" | "),
             Ty::Dyn(t, ts) if ts.is_empty() => format!("dyn {t}"),
             Ty::Dyn(t, ts) => format!("dyn {t}[{}]", all(ts)),
-            Ty::Fn(p, ps, r, None) => {
-                format!("{p}({}) -> {}", all(ps), r.yn())
+            Ty::Fn(p, ps, r, None, u) => {
+                let u = crate::fn_uses::yn_suffix(u);
+                format!("{p}({}) -> {}{u}", all(ps), r.yn())
             }
-            Ty::Fn(p, ps, r, Some(e)) => {
-                format!("{p}({}) -> {} fail {}", all(ps), r.yn(), e.yn())
+            Ty::Fn(p, ps, r, Some(e), u) => {
+                let u = crate::fn_uses::yn_suffix(u);
+                format!("{p}({}) -> {} fail {}{u}", all(ps), r.yn(), e.yn())
             }
             t => named(&t.to_string()),
         }
@@ -731,13 +742,13 @@ impl std::fmt::Display for Ty {
                 let ts: Vec<String> = ts.iter().map(Ty::to_string).collect();
                 write!(f, "{n}[{}]", ts.join(", "))
             }
-            Ty::Fn(p, ps, r, e) => {
+            Ty::Fn(p, ps, r, e, u) => {
                 let ps: Vec<String> = ps.iter().map(Ty::to_string).collect();
                 write!(f, "{p}Callable[[{}], {r}", ps.join(", "))?;
                 if let Some(e) = e {
                     write!(f, ", fail({e})")?;
                 }
-                write!(f, "]")
+                write!(f, "{}]", crate::fn_uses::yag_suffix(u))
             }
         }
     }

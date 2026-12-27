@@ -45,7 +45,7 @@ fn is_c(g: &Globals, t: &Ty) -> bool {
         Ty::Foreign("View" | "MutView", ts) => ts.iter().all(|t| is_c_elem(g, t)),
         Ty::Foreign(..) => true,
         // A C callback cannot fail (12.5).
-        Ty::Fn(_, ps, r, None) => ps.iter().all(|p| is_c(g, p)) && is_c(g, r),
+        Ty::Fn(_, ps, r, None, _) => ps.iter().all(|p| is_c(g, p)) && is_c(g, r),
         Ty::Option(t) => matches!(**t, Ty::Fn(..) | Ty::Foreign("Ptr" | "Owned", _)),
         Ty::Data(n) => g.is_layout_c(n),
         _ => false,
@@ -372,7 +372,7 @@ pub(crate) fn lower(g: &Globals, x: &j::Extern, cx: &mut Cx) -> R<y::Extern> {
 /// A parameter of an extern item written as a value or a callback, typed `s`.
 fn xparam(p: &j::XParam, s: &P) -> y::XParam {
     match (&s.ty, p.callback) {
-        (Ty::Fn(_, ps, r, _), Some(c)) => y::XParam::Callback {
+        (Ty::Fn(_, ps, r, ..), Some(c)) => y::XParam::Callback {
             name: p.name.clone(),
             escaping: c == j::Callback::Escaping,
             ty: y::FnType {
@@ -643,6 +643,7 @@ mod tests {
             crate::ty::FnKind::default(),
             vec![Ty::Int],
             Box::new(Ty::Int),
+            None,
             None,
         );
         let nested = view("View", Ty::Fixed("u8"));
