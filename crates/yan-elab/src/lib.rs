@@ -89,8 +89,8 @@ pub use decor_marks::test_support;
 pub use desugar::{DepKind, DepName, Manifest, manifest, package_args, package_call};
 pub use exports::export_symbols;
 pub use package::{
-    DepScope, Linking, ModuleOptions, PULLED, PackageEnv, UNIT, link_pkg, link_unit, linked,
-    own_link_stops,
+    DepScope, Linking, ModuleOptions, PULLED, PackageEnv, UNIT, UnitNames, copied, link_pkg,
+    link_pkg_with, link_unit, linked, own_link_stops,
 };
 pub use refs::contract_references;
 pub use stage0::{Analysis, with_analysis, with_served_root};

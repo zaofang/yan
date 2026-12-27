@@ -1,6 +1,7 @@
 //! RFC 0187 D3, D4: the `src/` modules of a package elaborated once, as one unit, and each file
-//! given the diagnostics on its own items. A unit that stops falls back to each module's own
-//! closure, whose diagnostics are the same (D2).
+//! given the diagnostics on its own items; for `yan check FILE...`, the modules the named files
+//! reach. A unit that stops falls back to each module's own closure, whose diagnostics are the
+//! same (D2).
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -9,7 +10,7 @@ use yan_diag::{Diagnostic, Severity};
 
 use crate::layout::{self, Root};
 use crate::{
-    Db, FileIndex, Front, PackageGraph, Settings, SourceFile, front, link_reads, owner,
+    Db, FileIndex, Front, PackageGraph, Scope, Settings, SourceFile, front, link_reads, owner,
     package_env_in, package_manifest,
 };
 
@@ -29,7 +30,8 @@ pub struct Found {
 }
 
 /// The unit of `file`: the `src/` modules of its package, when `file` is one and they are two or
-/// more, each known to the database. One module is its own closure.
+/// more, each known to the database; for `yan check FILE...`, those of them the named files
+/// reach (D3). One module is its own closure.
 pub fn unit_of(db: &dyn Db, file: SourceFile) -> Option<Unit<'_>> {
     let packages = PackageGraph::get(db).packages(db);
     let path = file.path(db);
@@ -43,6 +45,18 @@ pub fn unit_of(db: &dyn Db, file: SourceFile) -> Option<Unit<'_>> {
         .iter()
         .map(|(_, f)| index.get(f).copied())
         .collect::<Option<_>>()?;
+    let files = match Scope::get(db).named(db) {
+        None => files,
+        Some(named) => {
+            // A leaf file costs its own closure, as a run of it does.
+            let reached: HashSet<SourceFile> = named
+                .iter()
+                .filter_map(|p| index.get(p))
+                .flat_map(|&f| crate::linked_modules(db, f).iter().copied())
+                .collect();
+            files.into_iter().filter(|f| reached.contains(f)).collect()
+        }
+    };
     (files.len() > 1 && files.contains(&file)).then(|| Unit::new(db, files))
 }
 
@@ -138,7 +152,8 @@ fn shares_a_symbol(db: &dyn Db, files: &[SourceFile]) -> bool {
 /// a diagnostic at no line of a module (D4). A module that stops stops alone, under its own
 /// closure, and an error found in an item is reported by its own module, which stops on it: each
 /// module falls back to its own closure, which says the same of its items (D2). So does a check
-/// at `--level release`, whose E318 the checker judges from the root's own `main`.
+/// at `--level release`, whose E318 the checker judges from the root's own `main`. Each file also
+/// has what its own closure carries of its copies of the package's `ffi/` items.
 #[salsa::tracked(returns(ref))]
 pub(crate) fn unit_found<'db>(db: &'db dyn Db, unit: Unit<'db>) -> Result<Option<Found>, String> {
     let files = unit.files(db);
@@ -200,29 +215,41 @@ pub(crate) fn unit_found<'db>(db: &'db dyn Db, unit: Unit<'db>) -> Result<Option
     let index = FileIndex::get(db).by_path(db);
     let linked = package_env_in(db, files[0], true, |env, visible| {
         let env = env?;
-        let linking = yan_elab::link_unit(env, &text.starts);
-        if !linking.unread.is_empty() {
-            return None;
+        let run = |added: &yan_elab::UnitNames| {
+            let linking = yan_elab::link_unit(env, &text.starts, added);
+            if !linking.unread.is_empty() {
+                return None;
+            }
+            let reads: Vec<SourceFile> = linking
+                .reads
+                .iter()
+                .filter_map(|used| visible.iter().find(|(n, _)| n == used))
+                .filter_map(|(_, p)| index.get(p).copied())
+                .collect();
+            let found = linking.added();
+            let elaborated =
+                yan_elab::with_served_root(settings.served_root(db).as_deref(), || {
+                    yan_elab::with_analysis(settings.analysis(db), || {
+                        yan_elab::elaborate_linking(
+                            yan_elab::UNIT,
+                            &text.text,
+                            &empty,
+                            Some(linking),
+                            opts,
+                            manifest.clone(),
+                        )
+                    })
+                });
+            let found = found.take();
+            Some((elaborated, reads, found))
+        };
+        // A name an attribute application of a module adds, which the module's own items write
+        // bare, is one of its names, as in its own closure: the unit is linked again with it.
+        let (elaborated, reads, added) = run(&Default::default())?;
+        if added.is_empty() {
+            return Some((elaborated, reads));
         }
-        let reads: Vec<SourceFile> = linking
-            .reads
-            .iter()
-            .filter_map(|used| visible.iter().find(|(n, _)| n == used))
-            .filter_map(|(_, p)| index.get(p).copied())
-            .collect();
-        let elaborated = yan_elab::with_served_root(settings.served_root(db).as_deref(), || {
-            yan_elab::with_analysis(settings.analysis(db), || {
-                yan_elab::elaborate_linking(
-                    yan_elab::UNIT,
-                    &text.text,
-                    &empty,
-                    Some(linking),
-                    opts,
-                    manifest,
-                )
-            })
-        });
-        Some((elaborated, reads))
+        run(&added).map(|(elaborated, reads, _)| (elaborated, reads))
     });
     let Some((Ok((y, _, errs)), reads)) = linked else {
         return Ok(None);
@@ -247,7 +274,14 @@ pub(crate) fn unit_found<'db>(db: &'db dyn Db, unit: Unit<'db>) -> Result<Option
         let k = module_at(&text.starts, x.span.line)?;
         own_lines(x, k, &text.starts, &paths).map(|x| Some((k, x)))
     };
-    for x in errs.into_iter().filter(|x| !x.follow_on) {
+    let files_of = crate::module_files(db, files[0]);
+    // A copy of an item of another module of the package (one of its `ffi/` modules) is placed
+    // below, as each module's own closure places it.
+    let (copies, errs): (Vec<_>, Vec<_>) = errs
+        .into_iter()
+        .filter(|x| !x.follow_on)
+        .partition(|x| x.span.is_pulled() && files_of.iter().any(|(m, _)| *m == x.module));
+    for x in errs {
         match place(x) {
             None => return Ok(None),
             Some(Some((k, x))) => out[k].push(x),
@@ -261,9 +295,32 @@ pub(crate) fn unit_found<'db>(db: &'db dyn Db, unit: Unit<'db>) -> Result<Option
             Some(None) => {}
         }
     }
-    let files_of = crate::module_files(db, files[0]);
     for (k, (f, _, h, diags)) in modules.into_iter().enumerate() {
         let d = &mut out[k];
+        // Its own closure reports a copy it makes on the copy's file, before its own items
+        // (RFC 0187 D2), unless that module reaches this one or stopped in the item.
+        let made: &[String] = if copies.is_empty() {
+            &[]
+        } else {
+            crate::copied_items(db, f)
+        };
+        let reaches = |p: &std::path::Path| {
+            index
+                .get(p)
+                .is_some_and(|&g| crate::linked_modules(db, g).contains(&f))
+        };
+        let carried = copies.iter().filter(|x| {
+            made.iter().any(|n| {
+                x.item == *n
+                    || x.item
+                        .strip_prefix(n.as_str())
+                        .is_some_and(|r| r.starts_with('.'))
+            })
+        });
+        let carried: Vec<Diagnostic> = carried
+            .filter_map(|x| crate::unlink_copied(db, x.clone(), &files_of, reaches))
+            .collect();
+        d.splice(0..0, carried);
         d.iter_mut().for_each(|x| crate::place_labels(x, &files_of));
         d.extend(diags.iter().cloned());
         d.extend(crate::doc_lints(db, f, h)?);

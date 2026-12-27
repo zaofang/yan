@@ -262,6 +262,64 @@ fn a_yn_module_and_a_warning_reached_from_two_roots() {
 }
 
 #[test]
+fn a_name_an_attribute_adds_written_bare_in_its_module() {
+    let main = [
+        "@attribute",
+        "listed(d: DeclInfo) -> List[Decl] =",
+        "  match d.subject",
+        "    Type(ty:) -> [meta.const_item(\"facts\", \"hello\")]",
+        "    _ -> []",
+        "",
+        "@listed",
+        "type Pair = { a: int }",
+        "",
+        "pub main() uses io =",
+        "  io.print(facts)",
+        "  io.print(b.say())",
+        "",
+    ]
+    .join("\n");
+    assert_independent(&[
+        ("main.yn", &main),
+        ("b.yn", "--- B.\npkg say() -> str = \"b\"\n"),
+    ]);
+}
+
+#[test]
+fn a_derived_block_of_a_sibling_trait_run_at_stage_0() {
+    let main = [
+        "@derive(traits.Describe)",
+        "pkg type Mine = { pub a: int, pkg b: int, c: int }",
+        "",
+        "pub main() uses io =",
+        "  io.print(Mine(a: 1, b: 2, c: 3).describe())",
+        "",
+    ]
+    .join("\n");
+    let traits = [
+        "--- Describe.",
+        "pub trait Describe",
+        "  describe(self) -> str",
+        "  derived",
+        "    describe(self) -> str =",
+        "      var out = prefix()",
+        "      #for f in fields(meta.info(Self))",
+        "        out = out + \" \" + f.name",
+        "      out",
+        "",
+        "prefix() -> str = \"fields:\"",
+        "",
+        "fields(i: TypeInfo) -> List[FieldInfo] =",
+        "  match i",
+        "    Record(info:) -> info.fields",
+        "    _ -> []",
+        "",
+    ]
+    .join("\n");
+    assert_independent(&[("main.yn", &main), ("traits.yn", &traits)]);
+}
+
+#[test]
 fn a_module_cycle() {
     assert_independent(&[
         (

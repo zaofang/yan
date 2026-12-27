@@ -138,6 +138,15 @@ pub struct Settings {
     pub served_root: Option<PathBuf>,
 }
 
+/// The files `yan check FILE...` names (RFC 0187 D3): a package's unit is then the closure of
+/// the named files among its modules. `None` for the whole package: `yan check` with no files,
+/// the IDE and the MCP diagnostics tool.
+#[salsa::input(singleton, debug)]
+pub struct Scope {
+    #[returns(ref)]
+    pub named: Option<Vec<PathBuf>>,
+}
+
 /// An item of a module, keyed by its file, its name and its salted hash (3.6): an edited item
 /// is a new key, an unchanged one keeps its cached results.
 #[salsa::interned(debug)]
@@ -222,7 +231,15 @@ impl Database {
         );
         PackageGraph::new(&db, Vec::new());
         FileIndex::new(&db, HashMap::new(), HashMap::new());
+        Scope::new(&db, None);
         db
+    }
+
+    /// Check only `files` and what they reach (RFC 0187 D3): each package's unit is the closure
+    /// of the named files among its `src/` modules.
+    pub fn check_named(&mut self, files: &[PathBuf]) {
+        use salsa::Setter;
+        Scope::get(self).set_named(self).to(Some(files.to_vec()));
     }
 
     /// Select the stage-zero budget enforced for interactive analysis.
@@ -820,29 +837,48 @@ fn elaborate(
     };
     let name = path.display().to_string();
     package_env(db, file, |env, modules| {
-        let elaborated: Result<Result<_, Vec<Diagnostic>>, String> =
-            yan_elab::with_served_root(settings.served_root(db).as_deref(), || {
+        let elaborated: Result<Result<_, Vec<Diagnostic>>, String> = yan_elab::with_served_root(
+            settings.served_root(db).as_deref(),
+            || {
                 yan_elab::with_analysis(settings.analysis(db), || {
-                    let linking = env.map(|env| yan_elab::link_pkg(m, env));
-                    // A module that needs an item, impl or alias of one the front end stopped on,
-                    // directly or through an item it copies, stops with that module's errors, not
-                    // with follow-on errors at its uses (#2785).
-                    if let Some(l) = &linking {
-                        let stopped = unread_errors(db, &l.unread, modules)?;
-                        if !stopped.is_empty() {
-                            return Ok(Err(stopped));
+                    let run = |added: &yan_elab::UnitNames| -> Result<Result<_, Vec<Diagnostic>>, String> {
+                        let linking = env.map(|env| yan_elab::link_pkg_with(m, env, added));
+                        // A module that needs an item, impl or alias of one the front end stopped
+                        // on, directly or through an item it copies, stops with that module's
+                        // errors, not with follow-on errors at its uses (#2785).
+                        if let Some(l) = &linking {
+                            let stopped = unread_errors(db, &l.unread, modules)?;
+                            if !stopped.is_empty() {
+                                return Ok(Err(stopped));
+                            }
                         }
-                    }
-                    Ok(Ok(yan_elab::elaborate_linking(
-                        &name,
-                        file.text(db),
-                        m,
-                        linking,
-                        opts,
-                        package_manifest(packages, path),
-                    )))
+                        let found = linking.as_ref().map(yan_elab::Linking::added);
+                        let elaborated = yan_elab::elaborate_linking(
+                            &name,
+                            file.text(db),
+                            m,
+                            linking,
+                            opts,
+                            package_manifest(packages, path),
+                        );
+                        Ok(Ok((
+                            elaborated,
+                            found.map(|f| f.take()).unwrap_or_default(),
+                        )))
+                    };
+                    // A name an attribute application of a copied module adds, which its items
+                    // write bare, is one of that module's names, as in its own closure (D2).
+                    let first = run(&Default::default())?;
+                    let added = first.as_ref().map(|(_, a)| a.clone()).unwrap_or_default();
+                    let last = if added.is_empty() {
+                        first
+                    } else {
+                        run(&added)?
+                    };
+                    Ok(last.map(|(elaborated, _)| elaborated))
                 })
-            });
+            },
+        );
         let elaborated = match elaborated? {
             Ok(e) => e,
             Err(stopped) => return Ok(Loaded::Stopped(stopped)),
@@ -1085,6 +1121,17 @@ fn link_reads(db: &dyn Db, file: SourceFile) -> Vec<SourceFile> {
             .filter_map(|used| modules.iter().find(|(n, _)| n == used))
             .filter_map(|(_, p)| index.get(p).copied())
             .collect()
+    })
+}
+
+/// The names of the items the link of `file`, as its own root, copies in ([`yan_elab::copied`]).
+#[salsa::tracked(returns(ref))]
+fn copied_items(db: &dyn Db, file: SourceFile) -> Vec<String> {
+    let Ok(Front::Hir(h, _)) = front(db, file) else {
+        return Vec::new();
+    };
+    package_env(db, file, |env, _| {
+        env.map_or_else(Vec::new, |env| yan_elab::copied(h, env))
     })
 }
 

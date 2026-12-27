@@ -434,6 +434,24 @@ fn qualify(a: &mut Added, module: &str) {
     }
 }
 
+/// Record what `a`, added by an application in `module`, a module items are copied from or one
+/// of a unit's, adds that the module's items write bare (RFC 0187 D2): its own root names it so,
+/// and the link is made again with it as one of the module's names.
+fn added_bare(a: &Added, module: &str, links: &crate::package::Linked) {
+    let prefix = format!("{module}.");
+    for it in &a.items {
+        if let Some(n) = it.kind.name().strip_prefix(&prefix)
+            && links.bare.contains(&(module.to_owned(), n.to_owned()))
+        {
+            let mut added = links.added.borrow_mut();
+            added
+                .entry(module.to_owned())
+                .or_default()
+                .insert(n.to_owned());
+        }
+    }
+}
+
 fn strip(it: &mut j::Item, fns: &HashSet<String>) {
     it.decorators
         .retain(|d| !matches!(d.path.as_slice(), [n] if fns.contains(n)));
@@ -588,6 +606,7 @@ fn check(
     let ok = cx.diags.len() == before;
     if let Some(module) = module {
         qualify(&mut out, module);
+        added_bare(&out, module, &cx.links);
         // D4: what an application adds has its declaration's visibility.
         // A name written in the module being elaborated, or in a unit in its own module.
         let declared = cx.links.homes.get(qualified).cloned();

@@ -4,7 +4,8 @@
 //! under their qualified names (`fees.bps`), as std items are pulled into their callers, so check,
 //! MIR, the interpreter and native see one module. Variant names stay bare: they are wire tags.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 use yan_diag::Span;
@@ -205,7 +206,17 @@ pub(crate) struct Linked {
     /// The modules of a unit (RFC 0187 D3), each with the lines its items take in the unit's
     /// text; empty when one module is elaborated.
     pub unit: Vec<UnitLines>,
+    /// Each bare name an item copied from a module, or one of a unit's, writes that names no
+    /// item of that module and no local, by module.
+    pub bare: HashSet<(String, String)>,
+    /// Of those, the ones an attribute application of the module adds, found as the module is
+    /// elaborated: its own root names them bare, so the link is made again with them as the
+    /// module's own ([`link_unit`], [`link_pkg_with`]).
+    pub added: Rc<RefCell<UnitNames>>,
 }
+
+/// Names by module, of the modules a link copies from (RFC 0187 D2, D3).
+pub type UnitNames = BTreeMap<String, BTreeSet<String>>;
 
 /// A module of a unit (RFC 0187 D3): its items are copied in at their own lines plus `offset`,
 /// in the unit's text, which holds the module's `lines` lines there.
@@ -475,13 +486,13 @@ pub(crate) struct LinkError {
 /// path, and those it could not load, whose impls it could not search: the modules whose errors
 /// a build of `m` reports (#2785).
 pub fn linked(m: &j::Module, env: &PackageEnv) -> Vec<String> {
-    link_from(&mut m.clone(), env).1.read
+    link_from(&mut m.clone(), env, &UnitNames::new()).1.read
 }
 
 /// Copy into `m` the items of the sibling modules it references.
 #[cfg(test)]
 pub(crate) fn link(m: &mut j::Module, env: &PackageEnv) -> Result<Linked, LinkError> {
-    link_from(m, env).0
+    link_from(m, env, &UnitNames::new()).0
 }
 
 /// A module linked with the items of the modules it references, and what the link could not
@@ -496,14 +507,45 @@ pub struct Linking {
     pub(crate) linked: Result<(j::Module, Linked), LinkError>,
 }
 
+impl Linking {
+    /// The names an attribute application of a module adds that its copied items write bare,
+    /// filled in when the linked module is elaborated ([`Linked::added`]).
+    pub fn added(&self) -> Rc<RefCell<UnitNames>> {
+        self.linked
+            .as_ref()
+            .map_or_else(|_| Rc::default(), |(_, l)| l.added.clone())
+    }
+}
+
 /// Link `m` with the modules it references, for [`crate::elaborate_linking`].
 pub fn link_pkg(m: &j::Module, env: &PackageEnv) -> Linking {
+    link_pkg_with(m, env, &UnitNames::new())
+}
+
+/// [`link_pkg`], where `added` names, by module, what its attribute applications add that its
+/// copied items name bare: names of the module, as they are where it is the root.
+pub fn link_pkg_with(m: &j::Module, env: &PackageEnv, added: &UnitNames) -> Linking {
     let mut copy = m.clone();
-    let (linked, reads) = link_from(&mut copy, env);
+    let (linked, reads) = link_from(&mut copy, env, added);
     Linking {
         unread: reads.unread,
         reads: reads.read,
         linked: linked.map(|l| (copy, l)),
+    }
+}
+
+/// The names of the items a link of `m` alone, as its own root, copies in from other modules;
+/// none when the link stops.
+pub fn copied(m: &j::Module, env: &PackageEnv) -> Vec<String> {
+    let mut copy = m.clone();
+    match link_from(&mut copy, env, &UnitNames::new()).0 {
+        Ok(_) => copy
+            .items
+            .iter()
+            .filter(|it| it.span.is_pulled())
+            .map(|it| it.kind.name().to_owned())
+            .collect(),
+        Err(_) => Vec::new(),
     }
 }
 
@@ -514,8 +556,13 @@ struct Reads {
 }
 
 /// [`link`], with the modules it read.
-fn link_from(m: &mut j::Module, env: &PackageEnv) -> (Result<Linked, LinkError>, Reads) {
+fn link_from(
+    m: &mut j::Module,
+    env: &PackageEnv,
+    added: &UnitNames,
+) -> (Result<Linked, LinkError>, Reads) {
     let mut l = Linker::new(env);
+    l.added = added.clone();
     adopt(&mut l, m);
     l.items(&mut m.items);
     finish(l, m, env, Vec::new())
@@ -604,6 +651,8 @@ fn finish(
         options: env.options.iter().cloned().collect(),
         impls_unknown: !l.unscanned.is_empty(),
         unit,
+        bare: l.bare,
+        added: Rc::default(),
     };
     (Ok(linked), modules)
 }
@@ -624,10 +673,13 @@ pub fn own_link_stops(m: &j::Module, env: &PackageEnv) -> bool {
 
 /// Link the unit of the modules `starts` (RFC 0187 D3): each item of each module copied into one
 /// root, `env.this` being [`UNIT`], at its own lines plus its module's offset in the unit's text,
-/// in its module's order. `lines` is each module's line count.
-pub fn link_unit(env: &PackageEnv, starts: &[(String, u32, u32)]) -> Linking {
+/// in its module's order. `lines` is each module's line count. `added` names, by module, what
+/// its attribute applications add that its items name bare: names of the module, as they are
+/// where it is the root.
+pub fn link_unit(env: &PackageEnv, starts: &[(String, u32, u32)], added: &UnitNames) -> Linking {
     let mut l = Linker::new(env);
     l.unit = starts.iter().map(|(m, k, _)| (m.clone(), *k)).collect();
+    l.added = added.clone();
     // The queue is a stack: the last item pushed is copied first.
     for (module, _, _) in starts.iter().rev() {
         l.pulled_from.insert(module.clone());
@@ -767,6 +819,12 @@ struct Linker<'a> {
     /// The modules of a unit, by dotted path, to the offset of their lines (RFC 0187 D3): their
     /// items are its own, copied in at those lines and with their own visibility and examples.
     unit: HashMap<String, u32>,
+    /// Names a module adds by an attribute application, its own as its written ones.
+    added: UnitNames,
+    /// [`Linked::bare`].
+    bare: HashSet<(String, String)>,
+    /// Whether each module an item is copied from carries an attribute application.
+    applying: HashMap<String, bool>,
     error: Option<LinkError>,
     /// The statement or item being walked, where a type or pattern has no span of its own.
     site: Span,
@@ -820,6 +878,9 @@ impl<'a> Linker<'a> {
             shift: false,
             offset: PULLED,
             unit: HashMap::new(),
+            added: UnitNames::new(),
+            bare: HashSet::new(),
+            applying: HashMap::new(),
             error: None,
             site: Span::default(),
             unwritten: Vec::new(),
@@ -868,7 +929,7 @@ impl<'a> Linker<'a> {
         let m = self
             .module(module)
             .expect("a module an item is copied from is loaded");
-        let (own, own_types) = modinfo::own_names(&m.items);
+        let (mut own, mut own_types) = modinfo::own_names(&m.items);
         let subs = m
             .items
             .iter()
@@ -877,6 +938,10 @@ impl<'a> Linker<'a> {
                 _ => None,
             })
             .collect();
+        if let Some(added) = self.added.get(module) {
+            own.extend(added.iter().cloned());
+            own_types.extend(added.iter().cloned());
+        }
         let o = (Rc::new(own), Rc::new(own_types), Rc::new(subs));
         self.owns.insert(module.to_owned(), o.clone());
         o
@@ -2004,7 +2069,38 @@ impl<'a> Linker<'a> {
             let n = n.clone();
             self.need(&m, &n);
             *path = vec![format!("{m}.{n}")];
+        } else {
+            self.bare.insert((m.clone(), n.clone()));
+            // It may be a name an application of the module adds: the applications are copied
+            // (RFC 0104 D4), as a unit holds them already.
+            if !self.unit.contains_key(&m) && self.applies(&m) {
+                let n = n.clone();
+                self.need(&m, &n);
+            }
         }
+    }
+
+    /// Whether an item of `module` carries an application of an attribute function.
+    fn applies(&mut self, module: &str) -> bool {
+        if let Some(&a) = self.applying.get(module) {
+            return a;
+        }
+        let a = self.module(module).is_some_and(|m| {
+            let fns: HashSet<&str> = m
+                .items
+                .iter()
+                .filter(|it| is_attribute(it))
+                .map(|it| it.kind.name())
+                .collect();
+            m.items.iter().any(|it| {
+                it.decorators.iter().any(|d| match d.path.as_slice() {
+                    [f] => fns.contains(f.as_str()),
+                    _ => true,
+                })
+            })
+        });
+        self.applying.insert(module.to_owned(), a);
+        a
     }
 
     /// `x.at(...)` in a copy, where `at` is a free subscript of the copy's module: the copied
