@@ -108,7 +108,7 @@ impl Lower<'_, '_, '_> {
                         Some(Ty::Option(f)) => Some(&**f),
                         w => w,
                     };
-                    let Some(w @ Ty::Fn(_, ps, _, _)) = known else {
+                    let Some(w @ Ty::Fn(_, ps, ..)) = known else {
                         return unsupported(yan_diag::message("E017.lambda_expected_type", &[]));
                     };
                     if ps.iter().any(has_param) {
@@ -121,12 +121,13 @@ impl Lower<'_, '_, '_> {
                     return self.rhs_inner(e, want);
                 } else if let Some(sig) = self.g.fns.get(n)
                     && sig.tparams.is_empty()
-                    && sig.caps.is_empty()
-                    && (sig.fail.is_none() || matches!(want, Some(Ty::Fn(.., Some(_)))))
+                    && (sig.fail.is_none() || matches!(want, Some(Ty::Fn(_, _, _, Some(_), _))))
                     && sig.params.iter().all(|p| p.conv == Conv::Let)
                 {
                     // A function used as a value is the lambda that calls it; one with `fail`,
-                    // where a callable type with `fail` is expected, passes its failure up (R1339).
+                    // where a callable type with `fail` is expected, passes its failure up (R1339),
+                    // and one with `uses` passes its capabilities, so the lambda captures them
+                    // (7.2, R1025).
                     let names: Vec<String> =
                         (0..sig.params.len()).map(|k| format!("_{n}_{k}")).collect();
                     let name = |x: &str| j::Expr {
@@ -160,11 +161,12 @@ impl Lower<'_, '_, '_> {
                         sig.params.iter().map(|p| p.ty.clone()).collect(),
                         Box::new(sig.ret.clone()),
                         sig.fail.clone().map(Box::new),
+                        None,
                     );
                     let (r, _) = self.lambda(&names, &body, Some(&ty))?;
                     (r, ty)
                 } else if BUILTINS.contains(&n.as_str())
-                    && let Some(f @ Ty::Fn(_, ps, _, _)) = match want {
+                    && let Some(f @ Ty::Fn(_, ps, ..)) = match want {
                         Some(Ty::Option(t)) => Some(&**t),
                         w => w,
                     }

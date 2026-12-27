@@ -13,7 +13,7 @@ impl Lower<'_, '_, '_> {
         args: &[j::Arg],
         at: Span,
     ) -> R<(Rhs, Ty, Option<Ty>)> {
-        let Ty::Fn(par, ps, ret, typed) = t else {
+        let Ty::Fn(par, ps, ret, typed, _) = t else {
             unreachable!("a callable")
         };
         if args.len() != ps.len() || args.iter().any(|a| a.name.is_some()) {

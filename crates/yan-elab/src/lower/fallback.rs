@@ -15,7 +15,7 @@ impl Lower<'_, '_, '_> {
             w => w,
         };
         let (par, ps, ret, typed) = match want {
-            Some(Ty::Fn(par, ps, ret, typed))
+            Some(Ty::Fn(par, ps, ret, typed, _))
                 if ps.len() == names.len() && !ps.iter().any(has_param) =>
             {
                 // A lambda is never `once` unless marked (R816): a plain one fits a `once` slot.
@@ -159,7 +159,8 @@ impl Lower<'_, '_, '_> {
             fail: fail.as_ref().map(Ty::core),
             body: block,
         };
-        let ty = Ty::Fn(par, ps, Box::new(rt), typed.map(Box::new));
+        // A closure literal's own `uses` is what it captures, checked where it goes (R1555).
+        let ty = Ty::Fn(par, ps, Box::new(rt), typed.map(Box::new), None);
         Ok((Rhs::Closure(Box::new(clo)), ty))
     }
 

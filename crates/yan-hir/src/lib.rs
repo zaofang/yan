@@ -345,6 +345,8 @@ pub enum Type {
         params: Vec<Type>,
         ret: Box<Type>,
         fail: Vec<Type>,
+        /// The capabilities written after `uses`, none when none is; `uses none` is the one
+        /// name `none`.
         uses: Vec<Name>,
     },
     /// A type function applied in type position, `session.protocol("...")` (10.4): its

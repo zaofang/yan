@@ -1892,7 +1892,7 @@ fn has_param(t: &Ty) -> bool {
         Ty::List(t) | Ty::Set(t) | Ty::Option(t) => has_param(t),
         Ty::Dict(a, b) | Ty::Result(a, b) => has_param(a) || has_param(b),
         Ty::Tuple(ts) | Ty::Coll(_, ts) => ts.iter().any(has_param),
-        Ty::Fn(_, ps, r, e) => has_param(r) || ps.iter().chain(e.as_deref()).any(has_param),
+        Ty::Fn(_, ps, r, e, _) => has_param(r) || ps.iter().chain(e.as_deref()).any(has_param),
         _ => false,
     }
 }
