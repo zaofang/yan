@@ -123,6 +123,18 @@ pub fn params_in(id: Id, targs: &[TArg], own: &dyn Fn(&str) -> bool) -> Vec<Opti
         .collect()
 }
 
+/// Whether each parameter of `id`'s declaration is written as a `Callable`, whose function type
+/// [`params_in`] gives with `let` parameters and no `uses` or `fail`, which the declaration does
+/// not spell; a parameter over a type parameter is not, whatever its type arguments are.
+pub fn callable_params(id: Id) -> Vec<bool> {
+    let Some((_, written)) = registry::params(registry::entry(id)) else {
+        return Vec::new();
+    };
+    (written.iter())
+        .map(|w| matches!(parse(w), Some(Written::Callable { .. })))
+        .collect()
+}
+
 /// A Yan Agent type as a declaration writes it: a name at its arguments, a union, or a
 /// `Callable` with its `par` and `once` prefixes (R436, R815).
 #[derive(Debug, PartialEq)]

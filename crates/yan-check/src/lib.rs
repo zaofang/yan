@@ -32,6 +32,8 @@ mod float_keys;
 mod flow;
 mod fn_fits;
 #[cfg(test)]
+mod fn_shape_tests;
+#[cfg(test)]
 mod fn_type_uses_tests;
 #[cfg(test)]
 mod fn_value_caps_tests;
@@ -2338,6 +2340,12 @@ impl<'g, 'm> Cx<'g, 'm> {
                     // The body read the parameter already: what it gains reaches what the body
                     // wrote from it (R764, R1525).
                     let ty = self.env.get(p).and_then(|b| b.ty.clone());
+                    // A function value passed to a join point's parameter, as at a binding.
+                    if let (Some(want @ Type::Fn(_)), Atom::Name(n, sp)) = (&ty, a)
+                        && let Some(got) = self.named_value_ty(n)
+                    {
+                        self.fn_value_fits(want, &got, n, *sp, (&[], false));
+                    }
                     let held = self.holds(&Rhs::Atom(a.clone()), ty.as_ref(), a.span());
                     self.gain(p, held);
                     self.relend(p, &Rhs::Atom(a.clone()), a.span());
@@ -2357,12 +2365,12 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.post_reads_at_return();
                 let got = self.atom(a, How::Ret);
                 let ret = self.ret.clone();
-                // A function value returned at a function type of another kind or `uses` (R815,
+                // A function value returned at a function type it does not fit (R815, R1506,
                 // RFC 0229 D1).
                 if let (Type::Fn(_), Atom::Name(n, sp)) = (&ret, a)
-                    && let Some(t) = self.env.get(n).and_then(|b| b.ty.clone())
+                    && let Some(t) = self.named_value_ty(n)
                 {
-                    self.fn_value_fits(&ret, &t, n, *sp);
+                    self.fn_value_fits(&ret, &t, n, *sp, (&[], false));
                 }
                 self.compatible(&ret, got, a.span());
                 self.consume(&s.kind, s.span);
@@ -2719,8 +2727,8 @@ impl<'g, 'm> Cx<'g, 'm> {
     }
 
     fn rhs_compatible(&mut self, rhs: &Rhs, decl: &Type, got: Option<String>, at: Span) {
-        // E328 (R815) and E201 (RFC 0229 D1): a function value bound or assigned where a
-        // function type of another kind, or one that does not name its capabilities, is declared.
+        // A function value bound or assigned where a function type it does not fit is declared
+        // (`fn_fits`: R815, R1506, RFC 0229 D1).
         if let Type::Fn(_) = decl
             && let Some(p) = match rhs {
                 Rhs::Atom(Atom::Name(n, sp)) => Some(Place {
@@ -2731,15 +2739,28 @@ impl<'g, 'm> Cx<'g, 'm> {
                 Rhs::Copy(p) | Rhs::Move(p) | Rhs::Proj(p) => Some(p.clone()),
                 _ => None,
             }
-            && let Some(got) = self.value_ty(&p)
+            && let Some(got) = match p.projs.is_empty() {
+                true => self.named_value_ty(&p.root),
+                false => self.value_ty(&p),
+            }
         {
             let n = field_path(&p)
                 .iter()
                 .fold(p.root.to_string(), |n, f| format!("{n}.{f}"));
-            self.fn_value_fits(decl, &got, &n, at);
+            self.fn_value_fits(decl, &got, &n, at, (&[], false));
         }
         if let (Type::Fn(_), Rhs::Closure(c)) = (decl, rhs) {
             self.fn_literal_fits(decl, c, at);
+        }
+        // A call's result, of the type `call` reads it at, is a function value too.
+        if let (Type::Fn(_), Rhs::Call(c) | Rhs::Propagate { call: c, .. }) = (decl, rhs)
+            && let Some(Ok(t @ Type::Fn(_))) = got.as_deref().map(yan_core::parse_type)
+        {
+            let n = format!("{}(..)", c.path.join("."));
+            self.fn_value_fits(decl, &t, &n, at, (&[], false));
+        }
+        if let Rhs::Ctor(Ctor::Named { path, fields, .. }) = rhs {
+            self.ctor_fn_fields(decl, path, fields);
         }
         if matches!(rhs, Rhs::Call(c) if arena_id(c).is_some()) {
             if let Some(got) = got {
@@ -2747,6 +2768,29 @@ impl<'g, 'm> Cx<'g, 'm> {
             }
         } else {
             self.compatible(decl, got, at);
+        }
+    }
+
+    /// A function value given to a field of a constructor of the declared type `decl`, compared
+    /// with the field's type at `decl`'s type arguments as at a binding (`fn_fits`).
+    fn ctor_fn_fields(&mut self, decl: &Type, path: &Path, fields: &[(Name, Atom)]) {
+        let pat = Pat::Ctor {
+            path: path.clone(),
+            fields: Some((
+                (fields.iter())
+                    .map(|(f, _)| (f.clone(), Pat::Bind(f.clone())))
+                    .collect(),
+                false,
+            )),
+        };
+        let mut tys = HashMap::new();
+        self.field_binders(&pat, Some(decl), &mut tys);
+        for (f, a) in fields {
+            if let (Some(want @ Type::Fn(_)), Atom::Name(n, sp)) = (tys.get(f), a)
+                && let Some(got) = self.named_value_ty(n)
+            {
+                self.fn_value_fits(want, &got, n, *sp, (&[], false));
+            }
         }
     }
 
@@ -3177,10 +3221,7 @@ impl<'g, 'm> Cx<'g, 'm> {
     /// The capabilities of the enclosing scope that a closure body passes to calls, with their
     /// types and the place of the first pass (`body_caps::passed`, 7.2).
     fn body_cap_uses(&self, c: &Closure) -> Vec<(Name, Named, Span)> {
-        let outer = |n: &Name| match self.env.get(n).and_then(|b| b.ty.as_ref()) {
-            Some(Type::Fn(f)) => body_caps::called(f).to_vec(),
-            _ => Vec::new(),
-        };
+        let outer = |n: &Name| self.env.get(n).and_then(|b| b.ty.clone());
         let binders = |p: &Pat, t: &Type| {
             let mut out = HashMap::new();
             self.field_binders(p, Some(t), &mut out);
@@ -3344,7 +3385,8 @@ impl<'g, 'm> Cx<'g, 'm> {
                         self.conventions(c, params);
                     }
                     self.arity(c, ft.params.len());
-                    self.fn_value_args(c, ft.params.iter().map(|(_, t)| t));
+                    self.fn_value_args(c, ft.params.iter().map(|(_, t)| t), &[]);
+                    self.local_value_args(c, &ft);
                     self.par_args(c, ft.params.iter().map(|(_, t)| t));
                     (Some(value_text(&ft.ret)), None)
                 }
@@ -3361,7 +3403,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.linear_targs(key, &targs, c.span);
                 self.generic_calls.push((key.to_owned(), targs, c.span));
             }
-            self.callee_args(c, &f.path.join("."), f);
+            self.callee_args(c, &f.path.join("."), f, &[]);
             self.value_args(c, f);
             let ret = if self.g.gens.contains(key) {
                 None
@@ -3423,7 +3465,18 @@ impl<'g, 'm> Cx<'g, 'm> {
         // and its result and failure are typed by it (#2757).
         let (targets, sig) = self.method_call(c);
         let typed = sig.map(|m| {
-            self.callee_args(c, &m.name, m.body);
+            // Its signature is over the type parameters of its impl or trait and `Self` too,
+            // which the call's type arguments do not give.
+            let mut outer: Vec<Name> = (self.g.methods.outer(&m.name).iter())
+                .map(|p| p.name.clone())
+                .collect();
+            outer.push("Self".into());
+            if let Some((tr, _)) = m.name.rsplit_once('.')
+                && let Some(t) = self.g.traits.get(tr)
+            {
+                outer.extend(t.tparams.iter().map(|p| p.name.clone()));
+            }
+            self.callee_args(c, &m.name, m.body, &outer);
             (m.ret, m.callee.map(Cow::Owned))
         });
         if let Some(fact) = self.std_bound_call(c) {
@@ -3557,7 +3610,9 @@ impl<'g, 'm> Cx<'g, 'm> {
     /// The checks of a call's arguments against the signature of the body it calls, a function
     /// of the module or a method (#2748): E301 for a closure's captured capability, R436 for a
     /// closure passed to a `par` parameter, E306 for a capability passed as a value, and arity.
-    fn callee_args(&mut self, c: &Call, path: &str, f: &FnDef) {
+    /// `outer` are the type parameters of a method's impl or trait, and `Self`, which a function
+    /// value argument's type is compared with as with any type (`fn_value_args`).
+    fn callee_args(&mut self, c: &Call, path: &str, f: &FnDef, outer: &[Name]) {
         self.closure_caps(c, path, f);
         if c.args.len() == f.params.len() {
             for (arg, param) in c.args.iter().zip(&f.params) {
@@ -3579,7 +3634,21 @@ impl<'g, 'm> Cx<'g, 'm> {
                 Param::Cap { .. } => None,
             })
         };
-        self.fn_value_args(c, value_tys());
+        // A generic callee's parameters are its declaration's at the call's type arguments; a
+        // call that leaves them to inference compares its type parameters with any type.
+        let typed = !f.tparams.is_empty() && c.targs.len() == f.tparams.len();
+        let at_targs: Vec<Type> = value_tys()
+            .map(|t| match typed {
+                true => subst::apply(t, &f.tparams, &c.targs),
+                false => t.clone(),
+            })
+            .collect();
+        let own = f.tparams.iter().map(|p| p.name.clone());
+        let free: Vec<Name> = match typed {
+            true => outer.to_vec(),
+            false => own.chain(outer.iter().cloned()).collect(),
+        };
+        self.fn_value_args(c, at_targs.iter(), &free);
         self.par_args(c, value_tys());
         // 7.2: a capability reaches a callee only through `uses`; as an ordinary argument it
         // becomes data the callee can return, store or rebind.
@@ -3615,6 +3684,24 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
     }
 
+    /// E201 where a value argument's known type cannot be its parameter's in a call of a
+    /// function value of type `ft`, as `value_args` checks a declared function's; a function
+    /// value argument is compared by `fn_value_args`.
+    fn local_value_args(&mut self, c: &Call, ft: &FnType) {
+        if c.args.len() != ft.params.len() {
+            return;
+        }
+        for (arg, (_, ty)) in c.args.iter().zip(&ft.params) {
+            let Arg::Value(_, atom, _) = arg else {
+                continue;
+            };
+            let mut ty = ty.clone();
+            default_policy(&mut ty);
+            let got = self.atom_text(atom);
+            self.compatible(&ty, got, atom.span());
+        }
+    }
+
     /// E201 where a value argument's known type cannot be its std parameter's, as `value_args`
     /// checks a declared function's (#3963). A parameter whose type Core cannot spell from the
     /// declaration, such as a capability's `Self`, is not checked. E328 where a `once` value
@@ -3623,24 +3710,25 @@ impl<'g, 'm> Cx<'g, 'm> {
     fn std_args(&mut self, c: &Call, id: yan_std::registry::Id) {
         // Written in std, as the result is (R1498, #4189).
         let params = yan_core::std_call::params_in(id, &c.targs, &|n| self.g.declares_type(n));
+        let callable = yan_core::std_call::callable_params(id);
         let env = self.g.methods.self_env(&self.key);
-        for (arg, ty) in c.args.iter().zip(params) {
+        for (k, (arg, ty)) in c.args.iter().zip(params).enumerate() {
             let (Arg::Value(_, atom, _), Some(mut ty)) = (arg, ty) else {
-                continue;
-            };
-            let Some(got) = self.atom_text(atom) else {
                 continue;
             };
             // `send[Self](..)` in an impl: `Self` is the impl's type.
             subst::ty(&mut ty, &env, &mut |_| {});
             default_policy(&mut ty);
-            // A function value meets a function parameter by its kind and its `uses`; `fits`
-            // compares no conventions or failure, which the declaration does not spell.
+            // A function value meets a function parameter as at a binding (`fn_fits`).
             if let (Type::Fn(_), Atom::Name(n, sp)) = (&ty, atom)
-                && let Some(got) = self.env.get(n).and_then(|b| b.ty.clone())
+                && let Some(got) = self.named_value_ty(n)
             {
-                self.fn_value_fits(&ty, &got, n, *sp);
+                let std = callable.get(k).copied().unwrap_or(true);
+                self.fn_value_fits(&ty, &got, n, *sp, (&[], std));
             }
+            let Some(got) = self.atom_text(atom) else {
+                continue;
+            };
             // No value has type `Never`: a call at it is unreachable, as is the elaborator's
             // recovery from an error it reported, which spells the failed type `Never`.
             if !self.fits(&ty, &got) && type_text(&ty) != "Never" {
@@ -3697,11 +3785,18 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
     }
 
-    /// E328 (R815): a `once` value passed where a plain function type is expected, which could
-    /// call it twice. `par` is below plain below `once`; there is no automatic fix. E201 where
-    /// the value's type names a capability the parameter's does not (RFC 0229 D1). A std
-    /// intrinsic's parameters are checked in [`Self::std_args`].
-    fn fn_value_args<'t>(&mut self, c: &Call, params: impl Iterator<Item = &'t Type>) {
+    /// A function value passed where a function type is expected, compared as at a binding
+    /// (`fn_fits`): E201 where its parameters, result or failure do not fit (R815, R1506), E328
+    /// where a `once` value meets a plain function type, which could call it twice (R815), E201
+    /// where its type names a capability the parameter's does not (RFC 0229 D1). `free` are
+    /// the callee's type parameters the call leaves to inference. A std intrinsic's parameters
+    /// are checked in [`Self::std_args`].
+    fn fn_value_args<'t>(
+        &mut self,
+        c: &Call,
+        params: impl Iterator<Item = &'t Type>,
+        free: &[Name],
+    ) {
         let values = c.args.iter().filter_map(|a| match a {
             Arg::Value(_, atom, _) => Some(Some(atom)),
             Arg::Place(..) => Some(None),
@@ -3711,8 +3806,8 @@ impl<'g, 'm> Cx<'g, 'm> {
             let (Some(Atom::Name(n, sp)), Type::Fn(_)) = (atom, ty) else {
                 continue;
             };
-            if let Some(got) = self.env.get(n).and_then(|b| b.ty.clone()) {
-                self.fn_value_fits(ty, &got, n, *sp);
+            if let Some(got) = self.named_value_ty(n) {
+                self.fn_value_fits(ty, &got, n, *sp, (free, false));
             }
         }
     }

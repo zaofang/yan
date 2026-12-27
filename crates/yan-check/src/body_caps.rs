@@ -12,7 +12,7 @@ use std::collections::HashMap;
 
 use crate::own::pat_binders;
 use yan_core::ast::{
-    Arg, Block, Call, CapSet, Closure, FnType, Name, Param, Pat, Rhs, StmtKind, Type,
+    Arg, Atom, Block, Call, CapSet, Closure, FnType, Name, Param, Pat, Rhs, StmtKind, Type,
 };
 use yan_diag::Span;
 
@@ -31,11 +31,11 @@ pub(super) type Binders<'a> = &'a dyn Fn(&Pat, &Type) -> HashMap<Name, Type>;
 
 /// The names the body of `c` passes as `cap` arguments that it does not bind, closures inside
 /// it included, and those a call in it of a function value passes (`called`): each once, at its
-/// first pass. `outer` gives what a call of a binding of the enclosing scope passes, by name,
-/// and `binders` the types of the names a `let` pattern binds.
+/// first pass. `outer` gives the type of a binding of the enclosing scope, by name, and
+/// `binders` the types of the names a `let` or `match` pattern binds.
 pub(super) fn passed(
     c: &Closure,
-    outer: &dyn Fn(&Name) -> Vec<Name>,
+    outer: &dyn Fn(&Name) -> Option<Type>,
     binders: Binders<'_>,
 ) -> Vec<(Name, Span)> {
     let mut w = Walk {
@@ -52,10 +52,10 @@ pub(super) fn passed(
 struct Walk<'a> {
     /// The capabilities bound inside the closure where the walk is, innermost last.
     bound: Vec<Name>,
-    /// The values bound inside the closure where the walk is, innermost last, with what a call
-    /// of each passes: they hide the enclosing scope's of the same name.
-    locals: Vec<(Name, Vec<Name>)>,
-    outer: &'a dyn Fn(&Name) -> Vec<Name>,
+    /// The values bound inside the closure where the walk is, innermost last, with their types
+    /// where known: they hide the enclosing scope's of the same name.
+    locals: Vec<(Name, Option<Type>)>,
+    outer: &'a dyn Fn(&Name) -> Option<Type>,
     binders: Binders<'a>,
     out: Vec<(Name, Span)>,
 }
@@ -74,7 +74,7 @@ impl Walk<'_> {
         for p in params {
             match p {
                 Param::Cap { name, .. } => self.bound.push(name.clone()),
-                Param::Value { name, ty, .. } => self.locals.push((name.clone(), passes(ty))),
+                Param::Value { name, ty, .. } => self.locals.push((name.clone(), Some(ty.clone()))),
             }
         }
         f(self);
@@ -87,17 +87,25 @@ impl Walk<'_> {
     /// name whose type is not known is a value a call of which passes nothing.
     fn bind(&mut self, p: &Pat, ty: Option<&Type>) {
         if let (Pat::Bind(n), Some(t)) = (p, ty) {
-            self.locals.push((n.clone(), passes(t)));
+            self.locals.push((n.clone(), Some(t.clone())));
             return;
         }
-        let typed = ty.map(|t| (self.binders)(p, t)).unwrap_or_default();
+        let mut typed = ty.map(|t| (self.binders)(p, t)).unwrap_or_default();
         let mut names = Vec::new();
         pat_binders(p, &mut names);
         let locals = names.into_iter().map(|n| {
-            let caps = typed.get(&n).map(passes).unwrap_or_default();
-            (n, caps)
+            let t = typed.remove(&n);
+            (n, t)
         });
         self.locals.extend(locals);
+    }
+
+    /// The type of the value `n` where the walk is, where known.
+    fn ty_of(&self, n: &Name) -> Option<Type> {
+        match self.locals.iter().rev().find(|(m, _)| m == n) {
+            Some((_, t)) => t.clone(),
+            None => (self.outer)(n),
+        }
     }
 
     fn pass(&mut self, n: &Name, sp: Span) {
@@ -125,10 +133,15 @@ impl Walk<'_> {
                         self.block(e);
                     }
                 }
-                StmtKind::Match { arms, .. } => {
+                StmtKind::Match { scrutinee, arms } => {
+                    // An arm binds parts of the scrutinee, typed by its type (#4398).
+                    let ty = match scrutinee {
+                        Atom::Name(n, _) => self.ty_of(n),
+                        Atom::Lit(..) => None,
+                    };
                     for (p, b) in arms {
                         let mark = self.locals.len();
-                        self.bind(p, None);
+                        self.bind(p, ty.as_ref());
                         self.block(b);
                         self.locals.truncate(mark);
                     }
@@ -166,10 +179,7 @@ impl Walk<'_> {
             }
         }
         if let [n] = c.path.as_slice() {
-            let caps = match self.locals.iter().rev().find(|(m, _)| m == n) {
-                Some((_, caps)) => caps.clone(),
-                None => (self.outer)(n),
-            };
+            let caps = self.ty_of(n).as_ref().map(passes).unwrap_or_default();
             for cap in &caps {
                 self.pass(cap, c.span);
             }
@@ -199,7 +209,7 @@ mod tests {
         else {
             panic!("no closure");
         };
-        passed(c, &|_| Vec::new(), &|_, _| Default::default())
+        passed(c, &|_| None, &|_, _| Default::default())
             .into_iter()
             .map(|(n, _)| n)
             .collect()
