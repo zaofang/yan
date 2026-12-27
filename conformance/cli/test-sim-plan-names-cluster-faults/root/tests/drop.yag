@@ -1,0 +1,28 @@
+# A retried call whose reply was lost runs its handler twice: the plan names the lost messages.
+
+class Counter:
+    n: int
+
+def bump(var self: Counter) -> int:
+    self.n += 1
+    return self.n
+
+def get(var self: Counter) -> int:
+    return self.n
+
+@remote
+def make(start: int) -> Counter:
+    return Counter(n=start)
+
+def test_one_bump() uses cluster:
+    with cluster = sim(2, 1, Faults(drop=0.5)):
+        a = cluster.spawn(ChildSpec(make, (0,)), placement=On(cluster.nodes()[1]))
+        for _ in range(100):
+            if (a.bump() else e -> -1) > 0:
+                break
+        var v = -1
+        for _ in range(100):
+            v = a.get() else e -> -1
+            if v >= 0:
+                break
+        assert v == 1

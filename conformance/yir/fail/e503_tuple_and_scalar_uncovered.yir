@@ -1,0 +1,36 @@
+-- spec: 8.6
+-- rows: R1545
+-- note: Yan Core checks every match whose values it names: a tuple matched by `(0, true)` and `(x, false)`, which leave `(1, true)`, an `i64` matched by one literal, and a `bool` without `false` are each E503 naming a value no arm matches (#4329)
+-- expect: E503 at 12:5
+-- expect: E503 at 23:5
+-- expect: E503 at 31:5
+
+module conf.e503_cover
+
+fn pair(let a: i64, let b: bool) -> i64 {
+    let t: Tuple(i64, bool) = (a, b)
+    match t {
+        (0, true) => {
+            ret 1
+        }
+        (x, false) => {
+            ret 2
+        }
+    }
+}
+
+fn one(let a: i64) -> i64 {
+    match a {
+        0 => {
+            ret 1
+        }
+    }
+}
+
+fn flag(let b: bool) -> i64 {
+    match b {
+        true => {
+            ret 1
+        }
+    }
+}

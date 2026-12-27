@@ -107,6 +107,7 @@ fn add(a: Value, b: Value, r: Range) -> R<Value> {
         },
         (Value::Float(a), Value::Float(b)) => Ok(Value::Float(yan_rt::nan::add(a, b))),
         (Value::F32(a), Value::F32(b)) => Ok(Value::F32(yan_rt::nan::canon32(a + b))),
+        (Value::BigInt(a), Value::BigInt(b)) => Ok(Value::BigInt(a + b)),
         (a @ Value::U128(_), b @ Value::U128(_)) => {
             crate::uint128::op("add_checked", &[a, b]).expect("a uint128 operation")
         }
@@ -571,7 +572,7 @@ impl Vm<'_> {
 
 /// `sum` in the reduction order of 9.3 (R382). Integers are summed exactly and then checked
 /// against the element type's range `r` (3.4), so whether it overflows does not depend on the
-/// order.
+/// order; a `bigint` sum is exact and never overflows (#3566).
 fn sum(xs: Vec<Value>, r: Range) -> R<Value> {
     // An `f32` sum folds in binary32 (#2892 item 2); an empty one cannot tell its type here.
     if !xs.is_empty() && xs.iter().all(|x| matches!(x, Value::F32(_))) {
@@ -588,6 +589,13 @@ fn sum(xs: Vec<Value>, r: Range) -> R<Value> {
         return xs
             .into_iter()
             .try_fold(Value::U128(0), |a, b| add(a, b, INT));
+    }
+    if !xs.is_empty() && xs.iter().all(|x| matches!(x, Value::BigInt(_))) {
+        let bs = xs.iter().filter_map(|x| match x {
+            Value::BigInt(b) => Some(b),
+            _ => None,
+        });
+        return Ok(Value::BigInt(bs.sum()));
     }
     if xs.iter().all(|x| matches!(x, Value::Int(_))) {
         let ns = xs.iter().map(|x| match x {
@@ -700,6 +708,15 @@ mod tests {
         );
         assert!(sum(ints(&[i128::MAX, 1]), i128r).is_err());
         assert_eq!(range_of(&[]).ok(), Some(INT));
+    }
+
+    #[test]
+    fn a_bigint_sum_is_an_exact_bigint() {
+        // #3566: it was summed as floats, so `sum([bigint(1), bigint(2)])` gave `0.0`.
+        let big = |n: i128| Value::BigInt(num_bigint::BigInt::from(n));
+        let xs = vec![big(i64::MAX.into()), big(i64::MAX.into()), big(3)];
+        assert_eq!(sum(xs, INT).ok(), Some(big(2 * i128::from(i64::MAX) + 3)));
+        assert_eq!(add(big(1), big(2), INT).ok(), Some(big(3)));
     }
 
     #[test]

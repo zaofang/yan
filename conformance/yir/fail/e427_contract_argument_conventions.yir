@@ -1,0 +1,32 @@
+-- spec: 8.4, 4.1
+-- rows: R1518
+-- note: a contract's arguments follow their parameters' conventions as a body call's do (R1479): `let old_f` to a `sink` parameter made the callee drop a snapshot the function drops again, and `sink n` to a `let` parameter is refused as in a body (#4286)
+-- expect: E427 at 15:50
+-- expect: E427 at 20:43
+
+module conf.e427_contract_argument_conventions
+
+fn yes(sink g: Fn() -> i64) -> bool {
+    let n: i64 = g()
+    let r: bool = eq_i64(let n, let 0)
+    ret r
+}
+
+fn check(sink f: Fn() -> i64) -> i64 ensures yes(let old_f) {
+    let r: i64 = f()
+    ret r
+}
+
+fn dec(let n: i64) -> i64 requires ge_i64(sink n, let 0) {
+    let r: i64 = sub_checked_i64(let n, let 1)
+    ret r
+}
+
+fn main() -> Unit {
+    let g: Fn() -> i64 = fn []() -> i64 {
+        ret 0
+    }
+    let n: i64 = check(sink g)
+    let m: i64 = dec(let 4)
+    ret ()
+}

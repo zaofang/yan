@@ -1,7 +1,9 @@
 //! Last use of a local on the control-flow graph (RFC 0054 stage 2). E413 and the choice of
 //! `move` or `copy` ask whether a read is followed, on some path, by another read of the same
 //! name before it is reassigned. Loop back edges are ordinary edges, so a read inside a loop is
-//! followed by every read reachable around it.
+//! followed by every read reachable around it. The branches of a `par` block are laid out in
+//! source order, but a branch may run after a later sibling or at once with it (9.2), so a read
+//! in one branch is also followed by every read of the name in its siblings (#4239).
 
 use std::collections::{HashMap, HashSet};
 
@@ -20,33 +22,71 @@ pub(super) struct LastUse {
     spans: Vec<Span>,
     /// Names read anywhere, for W812.
     read: HashSet<String>,
+    /// The `par` branches each point keyed in `after` is in; a point in no branch has no entry.
+    par_of: HashMap<(u32, u32), Branches>,
+    /// The reads inside `par` branches: binding, site and branches.
+    par_reads: Vec<(Binding, Site, Branches)>,
+}
+
+/// The `par` branches a point is in, outermost first: each block's number and the branch's
+/// index.
+type Branches = Vec<(usize, usize)>;
+
+/// Two `par` branch stacks name different branches of one block.
+fn siblings(a: &[(usize, usize)], b: &[(usize, usize)]) -> bool {
+    a.iter()
+        .any(|&(p, x)| b.iter().any(|&(q, y)| p == q && x != y))
 }
 
 impl LastUse {
-    pub(super) fn new(stmts: &[j::Stmt]) -> Self {
+    /// `contracts` are the function's: each `post` that runs (not ghost) reads its names, outside
+    /// `old(...)`, at every return (8.4, R1459), so a value it reads must not be moved before.
+    pub(super) fn new(
+        stmts: &[j::Stmt],
+        contracts: &[j::Contract],
+        ghosts: &[(usize, String)],
+    ) -> Self {
         let (mut spans, mut read) = (Vec::new(), HashSet::new());
         collect(stmts, &mut spans, &mut read);
+        let posts = run_posts(contracts, ghosts);
+        let mut post_reads = Vec::new();
+        for e in &posts {
+            post_reads_of(e, &mut post_reads);
+        }
+        spans.extend(post_reads.iter().map(|(_, sp)| *sp));
         spans.sort_by_key(|s| (s.line, s.col));
         let mut cfg = Cfg::new();
         let cur = cfg.node();
         let exit = cfg.node();
+        let ret = cfg.node();
         let mut b = Build {
             cfg,
             cur,
             exit,
+            ret,
             names: HashMap::new(),
             after: HashMap::new(),
             spans: &spans,
             loops: Vec::new(),
+            par: Vec::new(),
+            pars: 0,
+            par_of: HashMap::new(),
+            par_reads: Vec::new(),
         };
         b.stmts(stmts);
-        let (cfg, names, after) = (b.cfg, b.names, b.after);
+        b.jump(Some(b.ret));
+        b.cur = b.ret;
+        b.read_all(post_reads);
+        let (cfg, names, after, par_of, par_reads) =
+            (b.cfg, b.names, b.after, b.par_of, b.par_reads);
         Self {
             cfg,
             names,
             after,
             spans,
             read,
+            par_of,
+            par_reads,
         }
     }
 
@@ -60,12 +100,21 @@ impl LastUse {
     }
 
     /// The first read of `n` reachable from the read that starts at `at`, or from the end of
-    /// the assignment whose plain name target starts there, before `n` is reassigned.
+    /// the assignment whose plain name target starts there, before `n` is reassigned; else a
+    /// read of `n` in a sibling of a `par` branch `at` is in.
     pub(super) fn next_use(&self, n: &str, at: Span) -> Option<Span> {
         let b = *self.names.get(n)?;
-        let p = *self.after.get(&(at.line, at.col))?;
+        let key = (at.line, at.col);
+        let p = *self.after.get(&key)?;
+        let here = self.par_of.get(&key).map_or(&[][..], Vec::as_slice);
+        let sibling = || {
+            (self.par_reads.iter())
+                .find(|(x, _, par)| *x == b && siblings(here, par))
+                .map(|&(_, s, _)| s)
+        };
         self.cfg
             .next_use(b, p)
+            .or_else(sibling)
             .map(|Site(i)| self.spans[i as usize])
     }
 }
@@ -100,6 +149,47 @@ fn expr_reads<'e>(e: &'e j::Expr, out: &mut Vec<(&'e str, Span)>) {
             out.push((n, e.span));
         }
     });
+}
+
+/// What `post` `e` reads at a return: its free names but the result `out`, outside `old(...)`,
+/// which reads its argument on entry.
+fn post_reads_of<'e>(e: &'e j::Expr, out: &mut Vec<(&'e str, Span)>) {
+    let mut entry = Vec::new();
+    walk(e, &mut |x| {
+        if let j::ExprKind::Call(f, _) = &x.kind
+            && matches!(&f.kind, j::ExprKind::Name(o) if o == "old")
+        {
+            walk(x, &mut |y| entry.push(y.span));
+        }
+    });
+    super::subexprs::walk_scoped(e, &mut Vec::new(), &mut |x, bound| {
+        if let j::ExprKind::Name(n) = &x.kind
+            && n != "out"
+            && !bound.contains(&n.as_str())
+            && !entry.contains(&x.span)
+        {
+            out.push((n, x.span));
+        }
+    });
+}
+
+/// The `post` clauses that run.
+fn run_posts(contracts: &[j::Contract], ghosts: &[(usize, String)]) -> Vec<j::Expr> {
+    let ghost = |n: &str| ghosts.iter().any(|(_, g)| g == n);
+    let ghostly = |e: &j::Expr| {
+        let mut hit = false;
+        walk(e, &mut |x| {
+            hit |= matches!(&x.kind, j::ExprKind::Name(n) if ghost(n))
+        });
+        hit
+    };
+    contracts
+        .iter()
+        .filter_map(|c| match c {
+            j::Contract::Post(e) if !ghostly(e) => Some(e.clone()),
+            _ => None,
+        })
+        .collect()
 }
 
 fn collect(stmts: &[j::Stmt], spans: &mut Vec<Span>, names: &mut HashSet<String>) {
@@ -148,10 +238,17 @@ struct Build<'a> {
     cfg: Cfg,
     cur: Node,
     exit: Node,
+    /// Where a normal return goes: a `post` reads its names here.
+    ret: Node,
     names: HashMap<String, Binding>,
     after: HashMap<(u32, u32), Point>,
     spans: &'a [Span],
     loops: Vec<Loop<'a>>,
+    /// The `par` branches the walk is in, and how many `par` blocks it has entered.
+    par: Branches,
+    pars: usize,
+    par_of: HashMap<(u32, u32), Branches>,
+    par_reads: Vec<(Binding, Site, Branches)>,
 }
 
 impl<'a> Build<'a> {
@@ -168,14 +265,13 @@ impl<'a> Build<'a> {
                 .spans
                 .binary_search_by_key(&(at.line, at.col), |s| (s.line, s.col))
                 .expect("collected");
-            let p = self.cfg.push(
-                self.cur,
-                Event::Use {
-                    binding,
-                    site: Site(site as u32),
-                },
-            );
+            let site = Site(site as u32);
+            let p = self.cfg.push(self.cur, Event::Use { binding, site });
             self.after.insert((at.line, at.col), p);
+            if !self.par.is_empty() {
+                self.par_of.insert((at.line, at.col), self.par.clone());
+                self.par_reads.push((binding, site, self.par.clone()));
+            }
         }
     }
 
@@ -346,7 +442,15 @@ impl<'a> Build<'a> {
                 self.looped(None, std::slice::from_ref(target), body);
             }
             K::Par { body, .. } => match body {
-                j::ParBody::Block(b) => self.stmts(b),
+                j::ParBody::Block(b) => {
+                    let id = self.pars;
+                    self.pars += 1;
+                    for (i, s) in b.iter().enumerate() {
+                        self.par.push((id, i));
+                        self.stmt(s);
+                        self.par.pop();
+                    }
+                }
                 j::ParBody::For {
                     target, iter, body, ..
                 } => {
@@ -370,6 +474,9 @@ impl<'a> Build<'a> {
                 for t in name_targets(target) {
                     let p = self.cfg.end(self.cur);
                     self.after.entry((t.line, t.col)).or_insert(p);
+                    if !self.par.is_empty() {
+                        (self.par_of.entry((t.line, t.col))).or_insert_with(|| self.par.clone());
+                    }
                 }
                 for n in targets(target) {
                     self.def(n);
@@ -379,11 +486,15 @@ impl<'a> Build<'a> {
                 self.reads(s);
                 self.def(target);
             }
-            K::Return(_) | K::Fail(_) | K::Become(_) | K::Unreachable => {
+            K::Return(_) => {
+                self.reads(s);
+                self.jump(Some(self.ret));
+            }
+            K::Fail(_) | K::Become(_) | K::Unreachable => {
                 self.reads(s);
                 self.jump(Some(self.exit));
             }
-            K::Expr(_) if is_hole(s) => self.jump(Some(self.exit)),
+            K::Expr(_) if is_hole(s) => self.jump(Some(self.ret)),
             K::Break | K::BreakTo(_) | K::Continue | K::ContinueTo(_) => {
                 let (label, cont) = match &s.kind {
                     K::BreakTo(l) => (Some(l.as_str()), false),
@@ -438,5 +549,66 @@ mod tests {
     fn a_read_in_a_match_guard_counts() {
         let src = "type Light = Red() | Amber()\n\ndef wait(l: Light, slow: bool, unused: int) -> int:\n    match l:\n        case Red() if slow:\n            return 60\n        case Red():\n            return 30\n        case Amber():\n            return 5\n";
         assert_eq!(diags(src), [("W812".to_owned(), 3)]);
+    }
+
+    /// A `post` reads its names at each return (R1461): moving one before is E413, moving
+    /// another parameter is not.
+    #[test]
+    fn a_post_reads_at_each_return() {
+        let head = "def sink(take s: str) -> int:\n    return s.char_count()\n\n";
+        let moved = format!(
+            "{head}def f(take s: str, n: int) -> int:\n    post s.char_count() == n\n    return sink(s)\n"
+        );
+        assert_eq!(diags(&moved), [("E413".to_owned(), 6)]);
+        let other = format!(
+            "{head}def f(take s: str, n: int) -> int:\n    post out >= n\n    return sink(s)\n"
+        );
+        assert_eq!(diags(&other), []);
+    }
+
+    /// A read in a sibling `par` branch follows a branch's move whatever their order (#4239):
+    /// the move is E413, as when the sibling comes later; a branch's own earlier read, and
+    /// reads in two branches, are not.
+    #[test]
+    fn a_read_in_a_sibling_par_branch_follows_a_move() {
+        let head = "def eat(take xs: list[int]) -> int:\n    return len(xs)\n\n\
+                    def look(xs: list[int]) -> int:\n    return len(xs)\n\n\
+                    def f(take xs: list[int], take ys: list[int]) -> int:\n    r = 0\n    q = 0\n    par:\n";
+        let f = |arms: &str| diags(&format!("{head}{arms}    return r + q + len(ys)\n"));
+        assert_eq!(
+            f("        r = look(xs)\n        q = eat(xs)\n"),
+            [("E413".to_owned(), 12)]
+        );
+        assert_eq!(
+            f("        q = eat(xs)\n        r = look(xs)\n"),
+            [("E413".to_owned(), 11)]
+        );
+        let own =
+            "        if len(xs) > 0:\n            q = eat(xs)\n        r = look(ys) + look(ys)\n";
+        assert_eq!(f(own), []);
+        assert_eq!(
+            f("        r = look(ys)\n        q = look(ys) + eat(xs)\n"),
+            []
+        );
+    }
+
+    /// A name the `post` binds, the result `out` and a name under `old(...)` are not the body's
+    /// names, so moving a body value of the same name before the return is no E413.
+    #[test]
+    fn a_post_reads_only_its_free_names() {
+        let head = "def sink(take s: str) -> int:\n    return s.char_count()\n\n\
+                    def keep(take s: str) -> str:\n    return s\n\n";
+        let bound = format!(
+            "{head}def f(take s: str) -> int:\n    post len([s for s in [1]]) == 1\n    return sink(s)\n"
+        );
+        assert_eq!(diags(&bound), []);
+        let result = format!(
+            "{head}def f(n: int) -> str:\n    post out.char_count() >= n\n    out = \"x\".upper()\n    return keep(out)\n"
+        );
+        assert_eq!(diags(&result), []);
+        let entry = format!(
+            "{head}def f(var s: str) -> int:\n    post old(s).char_count() >= 0\n    old_s = \"x\".upper()\n    return sink(old_s)\n"
+        );
+        assert_eq!(diags(&entry), []);
     }
 }

@@ -1,0 +1,19 @@
+-- spec: 8.5
+-- rows: R1456
+-- note: the comptime parameter k has the type parameter T, which is u64 in this instance, so the measure k, 2^63, stays a u64 in the instance's measure and is at least 0, so the run ends normally (RFC 0195 D1, #3519)
+-- stdout:
+-- ok
+
+module conf.fn_decreases_comptime_generic_u64
+
+fn f[T: Type](comptime let k: T, let n: T) -> T
+    decreases k
+{
+    ret n
+}
+
+fn main(cap io: Io) -> Unit {
+    let a: u64 = f[u64](let 9223372036854775808, let 1)
+    std.io.print(cap io, let "ok")
+    ret ()
+}

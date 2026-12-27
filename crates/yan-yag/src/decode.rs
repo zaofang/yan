@@ -1119,7 +1119,6 @@ mod tests {
             "conformance/yag/run",
             "conformance/golden",
             "bench/r567/oracle",
-            "bench/r567/shots",
         ];
         let mut out = Vec::new();
         let mut stack: Vec<_> = dirs.iter().map(|d| root.join(d)).collect();
@@ -1133,6 +1132,13 @@ mod tests {
                     out.push((p.display().to_string(), src));
                 }
             }
+        }
+        // The canonical examples of `yan skill`, which the R567 harness sends as its shots (#4151).
+        let skill = root.join("crates/yan-cli/skill.md");
+        let text = std::fs::read_to_string(&skill).unwrap();
+        for (i, block) in text.split("```yag\n").skip(1).enumerate() {
+            let src = &block[..block.find("```").unwrap()];
+            out.push((format!("{}#{}", skill.display(), i + 1), src.to_owned()));
         }
         out.sort();
         out
@@ -1198,10 +1204,16 @@ mod tests {
     #[test]
     fn strict_takes_formatted_modules() {
         let d = Decoder::new(true);
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bench/r567");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let (bench, skill) = (
+            root.join("bench/r567"),
+            root.join("crates/yan-cli/skill.md"),
+        );
         let files: Vec<_> = corpus()
             .into_iter()
-            .filter(|(p, _)| Path::new(p).starts_with(&root))
+            .filter(|(p, _)| {
+                Path::new(p).starts_with(&bench) || p.starts_with(&*skill.to_string_lossy())
+            })
             .collect();
         assert!(files.len() >= 15, "{} files", files.len());
         for (p, s) in files {

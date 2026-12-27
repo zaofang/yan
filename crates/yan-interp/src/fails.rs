@@ -72,8 +72,10 @@ fn names(
             Some(())
         }
         Type::Named(n) => match decls.get(&n.path.join("."))?.at(&n.args) {
+            // A std copy's values carry its full path, never a module's own type's name
+            // (`yan_core::std_origin`, #4110, #4188).
             Body::Record(_) => {
-                out.names.push(n.path.last()?.clone());
+                out.names.push(yan_core::std_origin::value_name(&n.path));
                 Some(())
             }
             Body::Sum(vs) => {
@@ -145,8 +147,12 @@ pub(crate) fn check(own: &Own, frame: &[Value], e: &Value) -> R<()> {
     let Value::Data { name, .. } = e else {
         return Ok(());
     };
-    // A constant's variant may carry its qualified path (`const_value`).
-    let short = name.rsplit('.').next().unwrap_or(name);
+    // A constant's variant may carry its qualified path (`const_value`); a std copy's value
+    // carries its full path, which is its name (#4188).
+    let short = match name.strip_prefix("std.") {
+        Some(_) => name.as_str(),
+        None => name.rsplit('.').next().unwrap_or(name),
+    };
     let admitted = match own {
         Own::Unchecked => return Ok(()),
         Own::Names(ns) => ns.iter().any(|n| n == short),
@@ -308,6 +314,37 @@ fn main(cap io: Io) -> Unit {
 
     #[test]
     fn an_undeclared_failure_panics_contract() {
+        assert_eq!(run(1), Err(contract()));
+    }
+
+    /// `f` as the failing edge of a lent call lowers `?` (R765): the call caught as a `Result`
+    /// and its failure raised by `fail`, which compares it as a `?` does.
+    #[test]
+    fn a_fail_of_an_undeclared_failure_panics_contract() {
+        let caught = "let r: Result[i64, A | B] = try g(let n)
+    match r {
+        Ok { value: v } => {
+            ret v
+        }
+        Err { error: e } => {
+            fail e
+        }
+    }";
+        let run = |n: i64| {
+            let src = SRC
+                .replace("let x: i64 = g(let n)?\n    ret x", caught)
+                .replace("let N", &format!("let {n}"));
+            assert!(src.contains("try g"));
+            let (m, d) = yan_core::parse("t.yir", &src);
+            assert!(d.is_empty(), "{d:?}");
+            let mut out = Vec::new();
+            match crate::run(&m.expect("parses"), &mut out) {
+                Ok(s) => Ok((s, String::from_utf8(out).expect("utf-8"))),
+                Err(Stop::Panic(p)) => Err(format!("panic({}): {}", p.kind, p.message)),
+                Err(_) => Err("stopped".into()),
+            }
+        };
+        assert_eq!(run(0), Ok((0, "A\n".into())));
         assert_eq!(run(1), Err(contract()));
     }
 

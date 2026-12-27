@@ -41,6 +41,7 @@ def main (args : List String) : IO UInt32 := do
       let S := Shapes.ofModule m
       for f in m.fns do
         if !fnOk p S (gamma S f) f then IO.eprintln s!"ill-typed: fn `{f.name}`"
+        if !f.mutOk p then IO.eprintln s!"error[E403]: `{f.name}` writes a variable that is not mutable"
       for (n, e) in m.viewErrors do IO.eprintln s!"error[E414]: `{n}` {e}"
       for (n, e) in m.borrowErrors do IO.eprintln s!"error[E402]: `{n}` {e}"
       return 1
@@ -52,8 +53,9 @@ def main (args : List String) : IO UInt32 := do
     | .ok m =>
       if m.clean then return 0
       let p := Prog.ofModule m
+      let S := Shapes.ofModule m
       for f in m.fns do
-        if !(f.clean p && (!f.copiesView p m.stdSum || f.cleanStrict p)) then
-          IO.eprintln s!"not clean: fn `{f.name}`{if f.copiesView p m.stdSum then " (copies a view: the strict rule)" else ""}"
+        if !(f.clean p && (!f.copiesView p S m.stdSum || f.cleanStrict p)) then
+          IO.eprintln s!"not clean: fn `{f.name}`{if f.copiesView p S m.stdSum then " (copies a view: the strict rule)" else ""}"
       return 1
   | _ => IO.eprintln usage; return 2

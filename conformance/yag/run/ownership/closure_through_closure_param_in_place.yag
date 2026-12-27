@@ -1,0 +1,39 @@
+# spec: 4.5, 7.2
+# rows: R1525, R1526
+# note: a capability-capturing closure read back from a call that passes it on may be called, passed on again and passed to a callee that declares the capability where it is made (#3334)
+# stdout:
+# a
+# b
+# c
+# d
+# e
+
+def identity(f: Callable[[str], None]) -> Callable[[str], None] uses io:
+    return f
+
+def ident[T](x: T) -> T uses io:
+    return x
+
+def twice(f: Callable[[str], None]) -> Callable[[str], None] uses io:
+    return identity(f)
+
+def apply(f: Callable[[str], None], s: str) -> None uses io:
+    f(s)
+
+def count(f: Callable[[str], None]) -> int uses io:
+    f("c")
+    return 1
+
+def here() -> int uses io:
+    g = twice(lambda s: io.print(s))
+    g("a")
+    h: Callable[[str], None] = ident(g)
+    apply(h, "b")
+    n = count(identity(h))
+    identity(g)("d")
+    return n
+
+pub def main() uses io:
+    n = here()
+    if n == 1:
+        print("e")

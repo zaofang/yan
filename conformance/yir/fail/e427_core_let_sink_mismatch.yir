@@ -1,0 +1,25 @@
+-- spec: 4.1
+-- rows: R1479
+-- note: a Core `let` argument to a `sink` parameter and a `sink` argument to a `let` parameter are refused, a std intrinsic's too (#3826)
+-- expect: E427 at 21:14
+-- expect: E427 at 22:14
+-- expect: E427 at 23:36
+
+module conf.core_let_sink
+
+fn keep(sink x: i64) -> i64 {
+    ret x
+}
+
+fn read(let x: i64) -> i64 {
+    ret x
+}
+
+fn main(cap io: Io) -> Unit {
+    var xs: List[i64] = std.list.new[i64]()
+    let a: i64 = 1
+    _ = keep(let a)
+    _ = read(sink a)
+    std.list.append[i64](inout xs, let a)
+    ret ()
+}

@@ -1,0 +1,24 @@
+def get(p: str) -> str fail FsError uses fs:
+    t = fs.read(p)?
+    return t
+
+def test_files() uses fs:
+    assert (get("a.txt") else e -> e.reason) == "not found"
+    with fs = fake_fs({"a.txt": "A"}):
+        assert (get("a.txt") else _ -> "") == "A"
+
+def test_early() uses fs, log:
+    log.info("start")
+    xs = [1]
+    if len(xs) == 1:
+        return
+    assert False
+
+def test_events() uses io, log:
+    print("before")
+    with log = log.span("s", n=1):
+        log.debug("inside")
+    assert False
+
+def test_alias() uses log as l:
+    pass

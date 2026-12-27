@@ -121,7 +121,13 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<Expanded> {
                             Ty::Err
                         }
                         Some(p) => {
-                            let items = session::items(&p, it.vis.is_pub(), at);
+                            let owner = cx.links.homes.get(name).cloned().unwrap_or(
+                                crate::package::Declared {
+                                    vis: it.vis,
+                                    ..Default::default()
+                                },
+                            );
+                            let mut items = session::items(&p, owner.vis, at);
                             let clash = items
                                 .iter()
                                 .flat_map(|i| {
@@ -149,6 +155,19 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<Expanded> {
                                 out.broken.push(name.clone());
                                 Ty::Err
                             } else {
+                                for generated in &mut items {
+                                    cx.links.homes.insert(
+                                        generated.kind.name().to_owned(),
+                                        crate::package::Declared {
+                                            home: owner.home.clone(),
+                                            vis: generated.vis,
+                                            newtype: false,
+                                        },
+                                    );
+                                    if it.span.is_pulled() {
+                                        generated.vis = j::Vis::Private;
+                                    }
+                                }
                                 added.extend(items);
                                 out.endpoints.extend(p.endpoints());
                                 // The alias becomes the protocol's type.

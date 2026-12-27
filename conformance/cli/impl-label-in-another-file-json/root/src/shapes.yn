@@ -1,0 +1,5 @@
+--- A type that implements `traits.Size` in its own module too.
+pkg type R = { pkg w: int }
+
+impl traits.Size for R
+  size(self) -> int = self.w * 2

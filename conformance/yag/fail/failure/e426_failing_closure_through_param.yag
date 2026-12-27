@@ -1,0 +1,84 @@
+# spec: 4.5, 4.6
+# rows: R1536, R1435, R1339
+# note: a call's result, a var argument and a part of either that a closure or type parameter passes its argument to may be that fail-transparent closure, so they carry its failure and may not leave the function, decided from the signature (#4305)
+# expect: E426 at 52:12
+# expect: E426 at 56:12
+# expect: E426 at 60:12
+# expect: E426 at 64:18
+# expect: E426 at 69:12
+# expect: E426 at 72:12
+# expect: E426 at 75:12
+# expect: E426 at 79:12
+# expect: E426 at 84:12
+
+class Bad:
+    code: int
+
+class Box:
+    f: Callable[[int], int]
+
+def identity(f: Callable[[int], int]) -> Callable[[int], int]:
+    return f
+
+def ident[T](x: T) -> T:
+    return x
+
+def one[T](x: T) -> list[T]:
+    return [x]
+
+def twice(f: Callable[[int], int]) -> Callable[[int], int]:
+    return identity(f)
+
+def wrap(f: Callable[[int], int]) -> Callable[[int], int] | None:
+    return Some(f)
+
+def pair(f: Callable[[int], int]) -> tuple[Callable[[int], int], int]:
+    return (f, 1)
+
+def keep(var xs: list[Callable[[int], int]], f: Callable[[int], int]) -> None:
+    xs.append(f)
+
+def checked(f: Callable[[int], int], n: int) -> Callable[[int], int] fail Bad:
+    if n < 0:
+        fail Bad(code=n)
+    return f
+
+def check(v: int) -> int fail Bad:
+    if v < 0:
+        fail Bad(code=v)
+    return v
+
+def direct() -> Callable[[int], int] fail Bad:
+    return identity(lambda v: check(v)?)
+
+def generic() -> Callable[[int], int] fail Bad:
+    g: Callable[[int], int] = lambda v: check(v)?
+    return ident(g)
+
+def two_levels() -> Callable[[int], int] fail Bad:
+    h = identity(twice(lambda v: check(v)?))
+    return h
+
+def stored() -> Box fail Bad:
+    g = identity(lambda v: check(v)?)
+    return Box(f=g)
+
+def var_argument() -> list[Callable[[int], int]] fail Bad:
+    xs: list[Callable[[int], int]] = []
+    keep(&xs, lambda v: check(v)?)
+    return xs
+
+def fallible() -> Callable[[int], int] fail Bad:
+    return checked(lambda v: check(v)?, 1)?
+
+def optional() -> Callable[[int], int] | None fail Bad:
+    return wrap(lambda v: check(v)?)
+
+def listed() -> list[Callable[[int], int]] fail Bad:
+    g: Callable[[int], int] = lambda v: check(v)?
+    return one(g)
+
+def part() -> Callable[[int], int] fail Bad:
+    g: Callable[[int], int] = lambda v: check(v)?
+    h, _ = pair(g)
+    return h

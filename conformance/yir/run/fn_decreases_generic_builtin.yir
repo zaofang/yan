@@ -1,0 +1,26 @@
+-- spec: 8.5
+-- rows: R1456
+-- note: a measure whose builtin result is a type parameter takes its type from the call, so abs[i64] is an integer measure and is checked natively as in the interpreter; f passes n + 1 from 0, which raises |n|, so the call panics with kind contract (RFC 0195 D1, #3519)
+-- stdout:
+-- exit: 101
+
+module conf.fn_decreases_generic_builtin
+
+fn f(let n: i64) -> i64
+    decreases std.prelude.abs[i64](let n)
+{
+    let done: bool = ge_i64(let n, let 1)
+    if done {
+        ret n
+    }
+    let m: i64 = add_checked_i64(let n, let 1)
+    let r: i64 = f(let m)
+    ret r
+}
+
+fn main(cap io: Io) -> Unit {
+    let n: i64 = f(let 0)
+    let s: Str = std.fmt.show[i64](let n)
+    std.io.print(cap io, let s)
+    ret ()
+}

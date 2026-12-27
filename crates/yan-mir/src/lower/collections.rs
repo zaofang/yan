@@ -41,9 +41,14 @@ impl<'a, 'm> Fn<'a, 'm> {
                     vec![Operand::Int(e.width() as i128)],
                 ),
             };
+            // `maxlen` is an `int | None`: `None` leaves the deque unbounded.
             let l = match limit {
                 Some(m) => {
-                    let m = self.scalar1(m)?;
+                    let (some, m) = self.opt_int(m)?;
+                    let r = self.local(Ty::Ptr);
+                    let (bounded, open) = self.branch(some);
+                    let join = self.block_new();
+                    self.cur = bounded;
                     let d = self.rt(
                         RtFn::ListNew,
                         Ty::Ptr,
@@ -54,9 +59,14 @@ impl<'a, 'm> Fn<'a, 'm> {
                         f: RtFn::DqLimit,
                         args: vec![d.clone(), m],
                     });
-                    let out = self.rt(RtFn::DqExtend, Ty::Ptr, vec![d.clone(), l]);
+                    let out = self.rt(RtFn::DqExtend, Ty::Ptr, vec![d.clone(), l.clone()]);
                     self.glue(&Shape::List(Box::new(e)), &[out]);
-                    d
+                    self.emit(Inst::Copy { dst: r, src: d });
+                    self.goto(join);
+                    self.cur = open;
+                    self.emit(Inst::Copy { dst: r, src: l });
+                    self.goto(join);
+                    Operand::Local(r)
                 }
                 None => l,
             };
@@ -188,7 +198,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let x = self.atom(x, &e)?;
                 let xb = self.key_buf(x);
                 let mut schema = String::new();
-                Self::key_schema(&e, &mut schema)?;
+                self.key_schema(&e, &mut schema)?;
                 let schema = self.lit(&schema);
                 let r = self.rt(RtFn::DqContains, I64, vec![l, schema, xb.clone()]);
                 self.free(RtFn::EnvFree, xb);
@@ -427,8 +437,8 @@ impl<'a, 'm> Fn<'a, 'm> {
         self.clone_value(v, e)
     }
 
-    /// The payload of an `int | None` argument, or `none` for the `None`.
-    pub(super) fn int_or(&mut self, a: &y::Atom, none: Operand) -> R<Operand> {
+    /// Whether an `int | None` argument holds an `int`, and its payload, valid only then.
+    pub(super) fn int_opt(&mut self, a: &y::Atom) -> R<(Operand, Operand)> {
         let want = Shape::Sum(
             "Union".into(),
             vec![
@@ -437,15 +447,18 @@ impl<'a, 'm> Fn<'a, 'm> {
             ],
         );
         let v = self.atom(a, &want)?;
-        let r = self.local(I64);
         let some = self.scalar_op(ScalarOp::Eq, I64, vec![v[0].clone(), Operand::Int(0)]);
+        Ok((some, v[1].clone()))
+    }
+
+    /// The payload of an `int | None` argument, or `none` for the `None`.
+    pub(super) fn int_or(&mut self, a: &y::Atom, none: Operand) -> R<Operand> {
+        let (some, v) = self.int_opt(a)?;
+        let r = self.local(I64);
         let (yes, no) = self.branch(some);
         let join = self.block_new();
         self.cur = yes;
-        self.emit(Inst::Copy {
-            dst: r,
-            src: v[1].clone(),
-        });
+        self.emit(Inst::Copy { dst: r, src: v });
         self.goto(join);
         self.cur = no;
         self.emit(Inst::Copy { dst: r, src: none });
@@ -516,7 +529,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             };
             let e = self.shape(t)?;
             let mut schema = String::new();
-            Self::key_schema(&e, &mut schema)?;
+            self.key_schema(&e, &mut schema)?;
             let l = match args.as_slice() {
                 [] => self.rt(
                     RtFn::ListNew,
@@ -547,7 +560,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         };
         let l = v.remove(0);
         let mut schema = String::new();
-        Self::key_schema(&e, &mut schema)?;
+        self.key_schema(&e, &mut schema)?;
         let w = e.width() as i128;
         match (id, &args[1..]) {
             (id::STD_COLLECTIONS_HEAP_LEN, []) => {
@@ -627,7 +640,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             return unsupported("`set` of a non-list");
         };
         let mut schema = String::new();
-        Self::key_schema(e, &mut schema)?;
+        self.key_schema(e, &mut schema)?;
         let schema = self.lit(&schema);
         let m = self.rt(
             RtFn::MapNew,
@@ -660,14 +673,26 @@ impl<'a, 'm> Fn<'a, 'm> {
     }
 
     /// `range(n)` / `range(lo, hi)` as a list; empty when `hi <= lo`.
+    /// An `int | None` argument: whether it is `Some`, and the `int` it holds (meaningful only
+    /// then).
+    fn opt_int(&mut self, a: &y::Atom) -> R<(Operand, Operand)> {
+        let opt = option(Shape::Scalar(I64));
+        let v = self.atom(a, &opt)?;
+        let (tag, at, _) = opt.variant("Some").expect("an option");
+        let some = self.scalar_op(ScalarOp::Eq, I64, vec![v[0].clone(), Operand::Int(tag)]);
+        Ok((some, v[at].clone()))
+    }
+
     pub(super) fn range_list(&mut self, args: &[(y::Conv, &y::Atom)]) -> R<Operand> {
-        let ints = args
-            .iter()
-            .map(|(_, a)| self.scalar1(a))
-            .collect::<R<Vec<_>>>()?;
-        let (lo, hi) = match ints.as_slice() {
-            [hi] => (Operand::Int(0), hi.clone()),
-            [lo, hi] => (lo.clone(), hi.clone()),
+        let (lo, hi) = match args {
+            [(_, a)] => (Operand::Int(0), self.scalar1(a)?),
+            // `stop` is an `int | None`: `None` makes the one bound the stop, as `range(x)`.
+            [(_, a), (_, b)] => {
+                let x = self.scalar1(a)?;
+                let (some, y) = self.opt_int(b)?;
+                let lo = self.pick(some.clone(), x.clone(), Operand::Int(0));
+                (lo, self.pick(some, y, x))
+            }
             _ => return unsupported("`range` arity"),
         };
         let n = self.scalar_op(ScalarOp::SubChecked, I64, vec![hi, lo.clone()]);
@@ -695,7 +720,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         };
         let kw = k.width();
         let mut schema = String::new();
-        Self::key_schema(k, &mut schema)?;
+        self.key_schema(k, &mut schema)?;
         let schema = self.lit(&schema);
         let m = self.rt(
             RtFn::MapNew,
@@ -748,7 +773,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             };
             let (k, e) = (self.shape(k)?, self.shape(e)?);
             let mut schema = String::new();
-            Self::key_schema(&k, &mut schema)?;
+            self.key_schema(&k, &mut schema)?;
             let schema = self.lit(&schema);
             let r = self.rt(
                 RtFn::MapNew,
@@ -781,9 +806,23 @@ impl<'a, 'm> Fn<'a, 'm> {
                 set(self, vec![r]);
             }
             (id::STD_DICT_INDEX, [(_, key)]) => {
+                let ty = Self::key_type(c)?;
                 let key = self.atom(key, &k)?;
-                let buf = self.key_buf(key);
-                let p = self.rt(RtFn::MapIndex, Ty::Ptr, vec![m, buf.clone()]);
+                let buf = self.key_buf(key.clone());
+                let p = self.rt(RtFn::MapFind, Ty::Ptr, vec![m.clone(), buf.clone()]);
+                let none = self.scalar_op(ScalarOp::Eq, I64, vec![p.clone(), Operand::Int(0)]);
+                let (missing, present) = self.branch(none);
+                self.cur = missing;
+                // The runtime panics showing the key as its static type says (R884); the term is
+                // not reached.
+                let [ty, shown, code] = self.missing_key_operands(&key, &k, &ty)?;
+                self.emit(Inst::Rt {
+                    dst: None,
+                    f: RtFn::MapMissing,
+                    args: vec![m, buf.clone(), ty, shown, code],
+                });
+                self.finish(Term::Panic("bounds"));
+                self.cur = present;
                 self.free(RtFn::EnvFree, buf);
                 let v = self.read(&At::Mem(p, 0), &e);
                 let v = self.clone_value(v, &e)?;

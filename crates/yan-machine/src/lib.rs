@@ -10,7 +10,10 @@
 //! Tasks, supervisors and clusters are yan-rt's own thread-local state, so the machine makes the
 //! scheduling decisions native code makes; a run owns its thread.
 
+mod budget;
+mod cov;
 mod ffi;
+mod lazy;
 mod mem;
 mod ops;
 mod race;
@@ -29,10 +32,12 @@ use yan_mir::{
 /// Why a run stopped before `main` returned.
 #[derive(Debug)]
 pub enum Stop {
-    /// A panic of 8.3, with the message `yan_rt::panic_text` gives its site.
+    /// A panic of 8.3, with the message `yan_rt::panic_text` gives its site and its named
+    /// operand fields (R796), as native code sets them.
     Panic {
         kind: &'static str,
         message: String,
+        fields: Vec<(String, yan_rt::abi::PanicOperand)>,
     },
     /// `main` failed: the message for stderr and the exit status.
     Fail(String, i64),
@@ -40,6 +45,11 @@ pub enum Stop {
     Fault(String),
     /// A 6.7 item violated under `--ub`.
     Ub(u8, String),
+    /// A property test case was discarded: its `assume` failed, or its drawing overran (R301).
+    Discarded,
+    /// The run went past a budget of its [`yan_rt::limits::Limits`], named as the interpreter
+    /// names it: `depth`, `steps`, `heap` or `time` (R309).
+    Limit(&'static str),
 }
 
 impl Stop {
@@ -51,12 +61,26 @@ impl Stop {
     /// A panic raised at site `key` with operand `fields` (R796), which its message may name.
     pub fn panic_fields(key: &str, fields: &[(&str, yan_rt::abi::PanicOperand)]) -> Stop {
         let (kind, message) = yan_rt::panic_text::describe(key, fields);
-        Stop::Panic { kind, message }
+        Stop::panic_with(kind, message).with_fields(fields)
     }
 
     /// A panic of `kind` with `message`, for a site whose message carries values.
     pub fn panic_with(kind: &'static str, message: String) -> Stop {
-        Stop::Panic { kind, message }
+        Stop::Panic {
+            kind,
+            message,
+            fields: Vec::new(),
+        }
+    }
+
+    /// This panic with operand `fields` (R796); any other stop unchanged.
+    pub fn with_fields(mut self, fields: &[(&str, yan_rt::abi::PanicOperand)]) -> Stop {
+        if let Stop::Panic { fields: f, .. } = &mut self {
+            *f = (fields.iter())
+                .map(|(n, v)| ((*n).to_owned(), v.clone()))
+                .collect();
+        }
+        self
     }
 }
 
@@ -116,6 +140,7 @@ pub struct Machine<'p> {
     ub: bool,
     mem: Memory,
     strs: Vec<Option<u64>>,
+    channels: std::collections::HashSet<u64>,
     pub(crate) lists: HashMap<u64, rt::List>,
     pub(crate) maps: HashMap<u64, rt::Map>,
     /// `bytes` and `bytearray` contents by handle block; handles stay valid as they grow.
@@ -126,6 +151,8 @@ pub struct Machine<'p> {
     /// Closure environment blocks to their drop and copy thunks (`closure_alloc`), each or 0.
     closure_thunks: HashMap<u64, (i128, i128)>,
     scratch: Option<u64>,
+    /// The block of each top-level `Lazy` item asked for, by index (`lazy`).
+    lazy_slots: HashMap<i128, u64>,
     civil_out: Vec<i64>,
     /// `fake_fs` file systems by handler minus one; handler 0 is the real one.
     fs_reason: String,
@@ -144,6 +171,36 @@ pub struct Machine<'p> {
     /// What `print` wrote, when the run's standard output is captured (a test under
     /// `yan test --ub`); otherwise `print` writes to the process's standard output.
     pub(crate) out: Option<Vec<u8>>,
+    /// The property test case the run is, which `prop_choice`, `target` and `assume` reach.
+    pub(crate) case: Option<&'p mut (dyn Case + 'p)>,
+    /// The property test the case is a run of: its function, whose run `cover` records and
+    /// whose entry the budget meters as the interpreter's (`budget`).
+    pub(crate) test: Option<FuncId>,
+    /// Where the case's edge coverage goes, under `yan test --fuzz NAME --ub` (R303).
+    pub(crate) cover: Option<&'p mut yan_rt::cov::Trace>,
+    /// Whether the test's own run is running, from its entry to its return.
+    pub(crate) in_test: bool,
+    /// The run's budget, for a test under `yan test --ub` (R309).
+    pub(crate) budget: Option<budget::Budget<'p>>,
+    /// What the open plain `par` blocks hold, by the call depth that opened each, in a context
+    /// per running `par concurrent` task (R1515).
+    holds: yan_rt::held::Chain,
+    /// The call depth: frames running, the entry's included.
+    calls: usize,
+    /// The open `par concurrent` blocks, innermost last, with the call depth that began each.
+    blocks: Vec<(u64, usize)>,
+}
+
+/// The host of one property test case on the machine (#4092): what the derived generators'
+/// `prop_choice` reads, and where the case's `target` and `assume` go. A program lowered by
+/// `yan_mir::lower_property_case` calls it.
+pub trait Case {
+    /// `prop_choice(kind, bound)`: the case's next choice (`yan_core::arbitrary::kind`).
+    fn choice(&mut self, kind: u64, bound: u64) -> Result<u64, Stop>;
+    /// `target(score)`.
+    fn target(&mut self, score: f64) -> Result<(), Stop>;
+    /// `assume(holds)`; [`Stop::Discarded`] ends a case whose assumption fails.
+    fn assume(&mut self, holds: bool) -> Result<(), Stop>;
 }
 
 /// An allocation still live when `main` returned (the leak report of 6.9; leaks are not UB).
@@ -165,10 +222,43 @@ pub fn run_seeded(prog: &Program, ub: bool, seed: u64) -> Result<Vec<Leak>, Stop
 }
 
 /// [`run_seeded`] with `print` writing to a buffer instead of standard output, which comes back
-/// with the result: the run of one test under `yan test --ub` (6.7).
-pub fn run_captured(prog: &Program, ub: bool, seed: u64) -> (Result<Vec<Leak>, Stop>, Vec<u8>) {
-    let (r, out) = run_with(prog, ub, seed, Some(Vec::new()));
-    (r, out.unwrap_or_default())
+/// with the result, and the run spending `limits` (R309): the run of one test under
+/// `yan test --ub` (6.7).
+pub fn run_captured(
+    prog: &Program,
+    ub: bool,
+    seed: u64,
+    limits: &mut yan_rt::limits::Limits,
+) -> (Result<Vec<Leak>, Stop>, Vec<u8>) {
+    let mut m = Machine::new(prog, ub, seed, Some(Vec::new()));
+    m.budget = Some(budget::Budget::new(limits));
+    let r = m.run_main();
+    (r, m.out.take().unwrap_or_default())
+}
+
+/// [`run_captured`] under `--ub` for one case of property test `test`, `prop_choice`, `target`
+/// and `assume` reaching `case` (#4092); with `cover`, that trace is emptied and gets the edge
+/// coverage of the test's own run (R303). The case spends `limits` as the interpreter's case
+/// does: one step for the case, then the draws' and the test's (`budget`).
+pub fn run_case<'p>(
+    prog: &'p Program,
+    seed: u64,
+    test: FuncId,
+    case: &'p mut (dyn Case + 'p),
+    cover: Option<&'p mut yan_rt::cov::Trace>,
+    limits: &'p mut yan_rt::limits::Limits,
+) -> (Result<Vec<Leak>, Stop>, Vec<u8>) {
+    let mut m = Machine::new(prog, true, seed, Some(Vec::new()));
+    m.case = Some(case);
+    m.test = Some(test);
+    m.budget = Some(budget::Budget::new(limits));
+    let mut cover = cover;
+    if let Some(t) = &mut cover {
+        t.clear();
+    }
+    m.cover = cover;
+    let r = m.charge().and_then(|()| m.run_main());
+    (r, m.out.take().unwrap_or_default())
 }
 
 fn run_with(
@@ -177,44 +267,65 @@ fn run_with(
     seed: u64,
     out: Option<Vec<u8>>,
 ) -> (Result<Vec<Leak>, Stop>, Option<Vec<u8>>) {
-    let mut m = Machine {
-        prog,
-        ub,
-        mem: Memory::new(),
-        strs: vec![None; prog.strings.len()],
-        lists: HashMap::new(),
-        maps: HashMap::new(),
-        bytes: HashMap::new(),
-        exposed: HashMap::new(),
-        arenas: HashMap::new(),
-        closure_thunks: HashMap::new(),
-        scratch: None,
-        civil_out: Vec::new(),
-        fs_reason: String::new(),
-        race: RefCell::new(Race::seeded(seed)),
-        move_sites: HashMap::new(),
-        trees: RefCell::new(HashMap::new()),
-        via: Cell::new(0),
-        held: Vec::new(),
-        gc_at: 256,
-        atomic_words: std::collections::HashSet::new(),
-        out,
-    };
+    let mut m = Machine::new(prog, ub, seed, out);
     let r = m.run_main();
     (r, m.out.take())
 }
 
-impl Machine<'_> {
+impl<'p> Machine<'p> {
+    fn new(prog: &'p Program, ub: bool, seed: u64, out: Option<Vec<u8>>) -> Self {
+        Self {
+            prog,
+            ub,
+            mem: Memory::new(),
+            strs: vec![None; prog.strings.len()],
+            channels: Default::default(),
+            lists: HashMap::new(),
+            maps: HashMap::new(),
+            bytes: HashMap::new(),
+            exposed: HashMap::new(),
+            arenas: HashMap::new(),
+            closure_thunks: HashMap::new(),
+            scratch: None,
+            civil_out: Vec::new(),
+            lazy_slots: HashMap::new(),
+            fs_reason: String::new(),
+            race: RefCell::new(Race::seeded(seed)),
+            move_sites: HashMap::new(),
+            trees: RefCell::new(HashMap::new()),
+            via: Cell::new(0),
+            held: Vec::new(),
+            gc_at: 256,
+            atomic_words: std::collections::HashSet::new(),
+            out,
+            case: None,
+            test: None,
+            cover: None,
+            in_test: false,
+            budget: None,
+            holds: Default::default(),
+            calls: 0,
+            blocks: Vec::new(),
+        }
+    }
+
     fn run_main(&mut self) -> Result<Vec<Leak>, Stop> {
         yan_rt::actor::defer_disposal();
         yan_rt::actor::defer_stopped_text();
-        self.call(self.prog.main, vec![])?;
+        // The root ends and what its actors drop is disposed even when main stops, as natively
+        // (`yan_rt_exit`), so a later run on this thread starts with no actor or group (R1450).
+        // The stop wins over a failure while disposing.
+        let r = self.call(self.prog.main, vec![]);
         yan_rt::actor::end_root();
         self.deliver_stopped();
-        self.dispose()?;
+        let d = self.dispose();
+        r?;
+        d?;
+        // A top-level `Lazy`'s value lives until `main` returns (R1100).
+        let lazy = self.lazy_reached();
         Ok(self
             .mem
-            .live(|a| self.strs.contains(&Some(a)) || self.scratch == Some(a))
+            .live(|a| self.strs.contains(&Some(a)) || self.scratch == Some(a) || lazy.contains(&a))
             .into_iter()
             .map(|(size, site)| Leak {
                 size,
@@ -255,7 +366,13 @@ impl Machine<'_> {
         f: &Func,
         key: &str,
         fields: &[(Operand, Operand)],
+        msg: Option<&Operand>,
     ) -> Result<Stop, Stop> {
+        if let Some(m) = msg {
+            let m = self.eval(fr, m, f)?.addr();
+            let kind = yan_rt::panic_text::raised_kind(key);
+            return Ok(Stop::panic_with(kind, self.str_of(m)?));
+        }
         let mut out = Vec::new();
         for (k, v) in fields {
             let Operand::Str(k) = k else { continue };
@@ -616,8 +733,48 @@ impl Machine<'_> {
     }
 
     pub fn call(&mut self, func: FuncId, args: Vec<Val>) -> Result<Vec<Val>, Stop> {
-        let (mut func, mut args) = (func, args);
+        let opened = self.open()?;
+        // The test's own run lasts until the call that entered it returns.
+        let was = self.in_test;
+        self.calls += 1;
+        let r = self.call_frames(func, args, opened.entry());
+        // A block is joined or left by `?`, `fail` or `return` at its `hold_end`. One a frame
+        // that stopped leaves open ends with it: what it holds, and what the tasks of a
+        // `par concurrent` the frame began hold, is written unless it overflowed (R1515). A
+        // frame that suspends a task keeps its blocks open for the task to resume.
+        if let Err(stop) = &r {
+            let overflowed =
+                matches!(stop, Stop::Panic { kind, .. } if *kind == yan_rt::stack_guard::KIND);
+            let mut held = Vec::new();
+            while let Some(&(h, _)) = self.blocks.last().filter(|b| b.1 >= self.calls) {
+                self.blocks.pop();
+                held.extend(yan_rt::sched::stop_block(h, &mut self.holds, overflowed));
+            }
+            held.extend(self.holds.end_frame(self.calls, overflowed));
+            if let Err(e) = self.write_held(held) {
+                self.calls -= 1;
+                self.in_test = was;
+                return self.close(opened, Err(e));
+            }
+        }
+        self.calls -= 1;
+        self.in_test = was;
+        self.close(opened, r)
+    }
+
+    /// Runs `func` on `args`; an `entry` charges no step for its call (`budget`).
+    fn call_frames(&mut self, func: FuncId, args: Vec<Val>, entry: bool) -> Result<Vec<Val>, Stop> {
+        // A call that would run past the host stack panics `stack` (RFC 0210 D3).
+        if yan_rt::stack_guard::near_end() {
+            return Err(Stop::panic(yan_rt::stack_guard::KIND));
+        }
+        let (mut func, mut args, mut entry) = (func, args, entry);
         'call: loop {
+            // A tail call from an entry is still a call.
+            if !std::mem::take(&mut entry) {
+                self.step()?;
+            }
+            self.enter(func);
             let prog = self.prog;
             let f = &prog.funcs[func as usize];
             let mut fr = self.frame(f, &args)?;
@@ -629,14 +786,13 @@ impl Machine<'_> {
                     self.mem.site = func;
                     self.inst(&mut fr, f, inst)?;
                 }
+                let at = block;
                 match &b.term {
                     Term::Jump(t) => block = *t,
                     Term::Branch { cond, then, els } => {
-                        block = if self.eval(&fr, cond, f)?.truth() {
-                            *then
-                        } else {
-                            *els
-                        };
+                        let taken = self.eval(&fr, cond, f)?.truth();
+                        self.cover_branch(func, block, taken);
+                        block = if taken { *then } else { *els };
                     }
                     Term::Switch {
                         on,
@@ -644,10 +800,12 @@ impl Machine<'_> {
                         otherwise,
                     } => {
                         let i = self.get(&fr, f, *on)?.int();
-                        block = *usize::try_from(i)
+                        let arm = usize::try_from(i)
                             .ok()
-                            .and_then(|i| targets.get(i))
-                            .unwrap_or(otherwise);
+                            .filter(|&i| i < targets.len())
+                            .unwrap_or(targets.len());
+                        self.cover_switch(func, block, arm);
+                        block = *targets.get(arm).unwrap_or(otherwise);
                     }
                     Term::Return(os) => {
                         let out = self.evals(&fr, os, f)?;
@@ -683,10 +841,10 @@ impl Machine<'_> {
                         ));
                     }
                     Term::Panic(key) => return Err(Stop::panic(key)),
-                    Term::PanicFields { kind, fields } => {
+                    Term::PanicFields { kind, fields, msg } => {
                         return Err(match self.ub && f.unsafe_fn && *kind == "contract" {
                             true => self.precondition_ub(f, fields),
-                            false => self.panic_fields(&fr, f, kind, fields)?,
+                            false => self.panic_fields(&fr, f, kind, fields, msg.as_ref())?,
                         });
                     }
                     Term::Par { .. }
@@ -695,6 +853,10 @@ impl Machine<'_> {
                     | Term::Unwind { .. } => {
                         return unsupported("tasks in the machine");
                     }
+                }
+                // A jump back is a loop iteration (`budget`).
+                if block <= at {
+                    self.step()?;
                 }
             }
         }
@@ -708,7 +870,11 @@ impl Machine<'_> {
             }
             Inst::Scalar { dst, op, ty, args } => {
                 let a = self.evals(fr, args, f)?;
-                let v = ops::scalar(*op, *ty, &a)?;
+                let v = ops::scalar(*op, *ty, &a);
+                if self.covering() {
+                    self.cover_scalar(self.mem.site, fr.at, *op, &a, v.as_ref());
+                }
+                let v = v?;
                 match dst {
                     Some(d) => self.set(fr, f, *d, v),
                     None => Ok(()),
@@ -734,7 +900,14 @@ impl Machine<'_> {
             }
             Inst::Rt { dst, f: rt, args } => {
                 let a = self.evals(fr, args, f)?;
-                let v = self.rt(*rt, &a)?;
+                // The call may run thunks, which move `mem.site` on.
+                let (site, classes) = (self.mem.site, self.classes(&a));
+                let v = self.rt(*rt, &a);
+                if let Some(c) = classes {
+                    self.cover_call(site, fr.at, &c, v.as_ref());
+                }
+                let v = v?;
+                self.allocated()?;
                 self.dispose()?;
                 match dst {
                     Some(d) => self.set(fr, f, *d, v),

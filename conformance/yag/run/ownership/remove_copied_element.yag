@@ -1,0 +1,22 @@
+# spec: 4.3, 4.5
+# rows: R1449, R1462
+# note: an int element read as a call's argument is a copy made before the call, so the call may take its list `inout`: `out.remove(out[0])` checks clean (#4159)
+# stdout:
+# [1, 3]
+# [5, 5]
+
+def rest(xs: list[int]) -> list[int]:
+    out = xs.copy()
+    if out.len() > 0:
+        out.remove(out[0])
+    return out
+
+def doubled(xs: list[int]) -> list[int]:
+    out = xs.copy()
+    if out.len() > 0:
+        out.append(out[0])
+    return out
+
+def main() uses io:
+    io.print(f"{rest([3, 1, 3])}")
+    io.print(f"{doubled([5])}")

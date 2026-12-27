@@ -1,0 +1,42 @@
+-- spec: 4.5, 4.6
+-- rows: R1536, R1537, R1435
+-- note: a fail-transparent closure read back from a call that passes it on, or from a var argument, carries its failure and may not be returned or stored in the caller's var parameter; called where it is made, it stays (#4305)
+-- expect: E426 at 24:27
+-- expect: E426 at 28:3
+-- expect: E426 at 33:3
+-- expect: E426 at 35:44
+
+type Bad = { code: int }
+
+type F = (int) -> int
+
+identity(f: F) -> F = f
+
+ident[T](x: T) -> T = x
+
+keep(var xs: List[F], f: F) = xs.append(f)
+
+check(x: int) -> int fail Bad =
+  if x < 0
+    fail Bad(code: x)
+  x
+
+later() -> (F) fail Bad = identity(v -> check(v)?)
+
+generic() -> (F) fail Bad =
+  let g: F = v -> check(v)?
+  ident(g)
+
+listed() -> List[F] fail Bad =
+  var xs: List[F] = []
+  keep(&xs, v -> check(v)?)
+  xs
+
+fill(var xs: List[F]) fail Bad = keep(&xs, v -> check(v)?)
+
+here() -> int fail Bad =
+  let g = identity(v -> check(v)?)
+  g(1) + ident(g)(2)
+
+pub main() uses io =
+  io.print(str(here() else e -> e.code))

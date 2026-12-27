@@ -155,6 +155,9 @@ structure Fn where
   body : Block
   /-- has a `decreases` clause (8.4) -/
   decreases : Bool := false
+  /-- the expressions of its `example` and `decreases` clauses, which only E403 reads
+  (`Fn.mutOk`, #3843) -/
+  checks : List Rhs := []
   /-- has an `example` clause or a loop `invariant`; with `requires`/`ensures` these make a module contractual (R940) -/
   contractual : Bool := false
   deriving Repr, Inhabited
@@ -171,5 +174,119 @@ structure Module where
   fns : List Fn
   shapes : List Shape
   deriving Repr, Inhabited
+
+/-- The join points a block declares itself. -/
+def blockJpNames (b : Block) : List String :=
+  b.filterMap fun | .jp k _ _ => some k | _ => none
+
+mutual
+/-- The join points a statement jumps to that no block within it declares (`Block.jumpsOut` is
+a block's before its own join points are taken out). -/
+def Stmt.jumpsOut : Stmt → List String
+  | .jump k _ => [k]
+  | .if_ _ t e =>
+    (Block.jumpsOut t).filter (· ∉ blockJpNames t) ++ (Block.jumpsOut e).filter (· ∉ blockJpNames e)
+  | .match_ _ arms => Stmt.jumpsOutArms arms
+  | .loop _ b | .jp _ _ b => (Block.jumpsOut b).filter (· ∉ blockJpNames b)
+  | .par bs => Stmt.jumpsOutBranches bs
+  | _ => []
+
+def Block.jumpsOut : Block → List String
+  | [] => []
+  | s :: ss => Stmt.jumpsOut s ++ Block.jumpsOut ss
+
+def Stmt.jumpsOutArms : List (Pat × Block) → List String
+  | [] => []
+  | (_, b) :: rest => (Block.jumpsOut b).filter (· ∉ blockJpNames b) ++ Stmt.jumpsOutArms rest
+
+def Stmt.jumpsOutBranches : List Block → List String
+  | [] => []
+  | b :: bs => (Block.jumpsOut b).filter (· ∉ blockJpNames b) ++ Stmt.jumpsOutBranches bs
+end
+
+/-- A `par` whose branches jump to no join point outside them: `stmtOk` then exports what its
+branches bind to the enclosing block, so their bindings are no boundary. -/
+def parExports (bs : List Block) : Bool := (Stmt.jumpsOutBranches bs).isEmpty
+
+def tyName (t : String) : Ty := .named t []
+
+/-- A shared view type: `StrView` or `View[T]`. -/
+def isViewTy : Ty → Bool
+  | .named "StrView" [] | .named "std.View" [_] => true
+  | _ => false
+
+/-- A parameter a result may borrow (4.5): a `let` or `inout` parameter of type `Str`, of view
+type or a list of views, whose items it lends (#3162). One passed `inout` lends, at the call's end, the caller's variable or what its view borrows
+(`next(self: inout) -> View[T] from self`, #3049). -/
+def Param.lends (q : Param) : Bool :=
+  (q.conv == .let_ || q.conv == .inout) && !q.isCap &&
+    (q.ty == tyName "Str" || isViewTy q.ty || q.ty == .named "List" [tyName "StrView"])
+
+/-- A type as one string, `Name` or `Name[a,b]`: the element type a std function on lists
+carries in its name (`std.list.at[Option[i64]]`), read back by `Ty.dec`. -/
+partial def Ty.enc : Ty → String
+  | .named p [] => p
+  | .named p as => p ++ "[" ++ ",".intercalate (as.map Ty.enc) ++ "]"
+
+mutual
+/-- A type read from the front of `cs`, and what follows it; `n` bounds the depth and width. -/
+def Ty.decAux : Nat → List Char → Option (Ty × List Char)
+  | 0, _ => none
+  | n + 1, cs =>
+    let name := cs.takeWhile fun c => c != '[' && c != ',' && c != ']'
+    match cs.drop name.length with
+    | '[' :: r => do
+      let (as, r) ← Ty.decArgs n r
+      pure (.named (String.mk name) as, r)
+    | r => some (.named (String.mk name) [], r)
+
+/-- Types separated by `,` up to the `]` that closes them. -/
+def Ty.decArgs : Nat → List Char → Option (List Ty × List Char)
+  | 0, _ => none
+  | n + 1, cs => do
+    let (t, r) ← Ty.decAux n cs
+    match r with
+    | ',' :: r => do
+      let (ts, r) ← Ty.decArgs n r
+      pure (t :: ts, r)
+    | ']' :: r => pure ([t], r)
+    | _ => none
+end
+
+/-- The type `Ty.enc` wrote; a string it did not write is the name of a type without arguments. -/
+def Ty.dec (s : String) : Ty :=
+  match Ty.decAux (2 * s.length + 2) s.toList with
+  | some (t, []) => t
+  | _ => tyName s
+
+/-- A function the parser lifted a closure's body to. -/
+def isClosureFn (name : String) : Bool := (name.splitOn "%closure").length > 1
+
+mutual
+/-- The names a statement binds by `var` with a type `P` holds. -/
+def Stmt.varsWhere (P : Ty → Bool) : Stmt → List String
+  | .let_ true (.bind x) ty _ => if P ty then [x] else []
+  | .if_ _ t e => Block.varsWhere P t ++ Block.varsWhere P e
+  | .match_ _ arms => Stmt.varsWhereArms P arms
+  | .loop _ b | .jp _ _ b => Block.varsWhere P b
+  | .par bs => Stmt.varsWhereBranches P bs
+  | _ => []
+
+def Block.varsWhere (P : Ty → Bool) : Block → List String
+  | [] => []
+  | s :: ss => Stmt.varsWhere P s ++ Block.varsWhere P ss
+
+def Stmt.varsWhereArms (P : Ty → Bool) : List (Pat × Block) → List String
+  | [] => []
+  | (_, b) :: rest => Block.varsWhere P b ++ Stmt.varsWhereArms P rest
+
+def Stmt.varsWhereBranches (P : Ty → Bool) : List Block → List String
+  | [] => []
+  | b :: bs => Block.varsWhere P b ++ Stmt.varsWhereBranches P bs
+end
+
+/-- The names a block binds by `var` with type `StrView`: the variables an assignment may
+re-point. -/
+def Block.viewVars (b : Block) : List String := Block.varsWhere (· == tyName "StrView") b
 
 end YanCore

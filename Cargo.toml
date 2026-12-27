@@ -33,6 +33,7 @@ num-bigint = "0.4"
 num-integer = "0.1"
 num-traits = "0.2"
 regex = "1"
+regex-automata = { version = "0.4", default-features = false, features = ["std", "syntax", "nfa-pikevm", "unicode"] }
 unicode-segmentation = "1"
 rowan = "0.16"
 egg = { version = "0.11", default-features = false, features = ["deterministic"] }

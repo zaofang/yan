@@ -7,6 +7,7 @@ use crate::{Kind, Machine, Stop, Val, unsupported};
 use std::io::Write;
 use yan_mir::{MemOrder, RtFn};
 use yan_rt::abi::PanicOperand;
+use yan_rt::held::{Held, Stream};
 use yan_rt::jsonslots::Slot;
 use yan_rt::sched;
 
@@ -30,8 +31,32 @@ pub struct Map {
     data: u64,
 }
 
+impl List {
+    /// The allocation that holds its elements.
+    pub(crate) fn data(&self) -> u64 {
+        self.data
+    }
+
+    /// Its elements, which its class for fuzzing coverage buckets (`crate::cov`).
+    pub(crate) fn len(&self) -> usize {
+        self.len
+    }
+}
+
+impl Map {
+    /// The allocation that holds its entries.
+    pub(crate) fn data(&self) -> u64 {
+        self.data
+    }
+
+    /// Its entries, which its class for fuzzing coverage buckets (`crate::cov`).
+    pub(crate) fn len(&self) -> usize {
+        self.index.len()
+    }
+}
+
 /// Resolves `Str` and `bytes` slots against the machine's memory.
-struct MemBlocks<'a>(&'a Machine<'a>);
+struct MemBlocks<'a, 'p>(&'a Machine<'p>);
 
 fn word_bytes(words: &[u64]) -> Vec<Byte> {
     words
@@ -288,6 +313,17 @@ impl Machine<'_> {
                             self.free_block(args)?;
                         }
                     }
+                    // A stopped actor's state (#4219): its slots in a block the thunk drops.
+                    Disposal::State(drop, state) => {
+                        let id = yan_mir::FuncId::try_from(i128::from(drop) - crate::FUNC_TAG)
+                            .map_err(|_| {
+                                Stop::Fault(format!("drop thunk {drop:#x} is not a function"))
+                            })?;
+                        let block = self.mem.alloc(8 * state.len().max(1));
+                        self.write_words(block, &state)?;
+                        self.call(id, vec![Val::I(0), Val::I(0), Val::I(i128::from(block))])?;
+                        self.free_block(block)?;
+                    }
                 }
             }
         }
@@ -365,6 +401,7 @@ impl Machine<'_> {
         let a = self.mem.alloc(s.len());
         let bytes: Vec<Byte> = s.bytes().map(Byte::Init).collect();
         self.mem.write(a, &bytes).expect("fresh allocation");
+        self.mem.mark_text(a);
         a
     }
 
@@ -381,7 +418,7 @@ impl Machine<'_> {
             .ok_or_else(|| Stop::Fault(format!("StrView {start}+{len} is outside its Str")))
     }
 
-    fn str_of(&self, addr: u64) -> Result<String, Stop> {
+    pub(crate) fn str_of(&self, addr: u64) -> Result<String, Stop> {
         let n = self.str_len(addr)?;
         let raw = self.str_bytes(addr, 0, n)?;
         String::from_utf8(raw).map_err(|_| Stop::Fault(format!("Str block {addr:#x} is not UTF-8")))
@@ -414,6 +451,28 @@ impl Machine<'_> {
         };
         let boundary = i == len || !is_continuation(self.str_bytes(addr, i, 1)?[0]);
         Ok(boundary.then_some(n))
+    }
+
+    /// The length of the slice `a..b` of the `StrView` of `len` bytes at byte `start` of a Str,
+    /// when both ends are char boundaries of the view and `a <= b`. It reads the one byte at
+    /// each end, not the view (#3313); `None` when it refuses, read again whole for the message.
+    fn str_view_bytes(&self, args: &[Val]) -> Result<Option<i64>, Stop> {
+        let addr = args[0].addr();
+        let (start, len) = (args[1].int(), args[2].int());
+        let (a, b) = (args[3].int(), args[4].int());
+        let total = self.str_len(addr)? as i128;
+        if start < 0 || len < 0 || start + len > total || a > b {
+            return Ok(None);
+        }
+        for n in [a, b] {
+            if n < 0 || n > len {
+                return Ok(None);
+            }
+            if n < len && is_continuation(self.str_bytes(addr, (start + n) as usize, 1)?[0]) {
+                return Ok(None);
+            }
+        }
+        Ok(Some((b - a) as i64))
     }
 
     /// `index_at_char(k)`: the byte offset of char `k` of the Str at `addr`, its length when `k`
@@ -610,6 +669,28 @@ impl Machine<'_> {
         Ok(at)
     }
 
+    fn channel(&self, ch: u64) -> Result<u64, Stop> {
+        if !self.channels.contains(&ch) {
+            return Err(channel_fault(yan_rt::chan::Error::InvalidHandle));
+        }
+        yan_rt::chan::channel_key(ch).map_err(channel_fault)
+    }
+
+    fn channel_buffer(&self, addr: u64, words: usize) -> Result<(), Stop> {
+        if words == 0 {
+            return Ok(());
+        }
+        self.aligned("channel buffer access", addr)?;
+        if words
+            .checked_mul(8)
+            .is_some_and(|n| self.mem.contains(addr, n))
+        {
+            Ok(())
+        } else {
+            Err(self.bad_access("channel buffer access", addr))
+        }
+    }
+
     pub(crate) fn rt(&mut self, f: RtFn, a: &[Val]) -> Result<Val, Stop> {
         // The arity `yan-mir` gives each runtime function, which the validator checks (I104).
         if a.len() != f.arity() {
@@ -633,29 +714,59 @@ impl Machine<'_> {
         }
     }
 
+    /// Write `bytes` to `to`, or hold them while a plain `par` is open (R1515).
+    fn emit(&mut self, to: Stream, bytes: &[u8]) -> Result<(), Stop> {
+        if self.holds.hold(to, bytes) {
+            return Ok(());
+        }
+        let done = match (to, self.out.as_mut()) {
+            (Stream::Out, Some(buf)) => {
+                buf.extend_from_slice(bytes);
+                Ok(())
+            }
+            (Stream::Out, None) => {
+                let mut out = std::io::stdout().lock();
+                out.write_all(bytes).and_then(|()| out.flush())
+            }
+            (Stream::Err, _) => std::io::stderr().write_all(bytes),
+        };
+        done.map_err(|e| Stop::Fault(e.to_string()))
+    }
+
+    /// Write what a plain `par` stopped holding.
+    pub(crate) fn write_held(&mut self, held: Held) -> Result<(), Stop> {
+        for (to, b) in held {
+            self.emit(to, &b)?;
+        }
+        Ok(())
+    }
+
+    /// A `metrics` record through handler `h`, written as `print` and `eprint` are.
+    fn metric(&mut self, h: i64, kind: i64, name: &str, value: &str) -> Result<(), Stop> {
+        match yan_rt::metricshandler::record_out(h, kind, name, value) {
+            Some((to, line)) => self.emit(to, format!("{line}\n").as_bytes()),
+            None => Ok(()),
+        }
+    }
+
     fn rt_call(&mut self, f: RtFn, a: &[Val]) -> Result<Val, Stop> {
         Ok(match f {
             RtFn::Print => {
                 let s = self.str_of(a[0].addr())?;
-                if let Some(buf) = self.out.as_mut() {
-                    buf.extend_from_slice(s.as_bytes());
-                    buf.push(b'\n');
-                    return Ok(Val::U);
-                }
-                let mut out = std::io::stdout().lock();
-                writeln!(out, "{s}")
-                    .and_then(|()| out.flush())
-                    .map_err(|e| Stop::Fault(e.to_string()))?;
+                self.emit(Stream::Out, format!("{s}\n").as_bytes())?;
                 Val::U
             }
             RtFn::Eprint => {
                 let s = self.str_of(a[0].addr())?;
-                writeln!(std::io::stderr(), "{s}").map_err(|e| Stop::Fault(e.to_string()))?;
+                self.emit(Stream::Err, format!("{s}\n").as_bytes())?;
                 Val::U
             }
             RtFn::FailMain => return Err(Stop::Fail(self.str_of(a[0].addr())?, a[1].int() as i64)),
             RtFn::ShowI64 => Val::I(i128::from(self.new_str(&(a[0].int() as i64).to_string()))),
             RtFn::ShowU64 => Val::I(i128::from(self.new_str(&(a[0].int() as u64).to_string()))),
+            RtFn::ShowPtr => Val::I(i128::from(
+                self.new_str(&yan_rt::fmt::ptr_text(a[0].int() as u64)),
+            )),
             RtFn::ShowF64 => Val::I(i128::from(
                 self.new_str(&yan_rt::fmt::float_repr(a[0].float())),
             )),
@@ -921,7 +1032,8 @@ impl Machine<'_> {
             RtFn::RandRestore => Val::I(i128::from(
                 yan_rt::rand::restored(self.bytes_ref(a[0])?).ok_or(Stop::panic("value"))?,
             )),
-            RtFn::RandNext => Val::I(i128::from(
+            // The machine neither records nor replays, so the hooked `next_u64` runs live.
+            RtFn::RandNext | RtFn::RandNextOp => Val::I(i128::from(
                 yan_rt::rand::next(a[0].int() as i64).map_err(invalid_rand)? as i64,
             )),
             RtFn::CryptoFill => {
@@ -993,6 +1105,26 @@ impl Machine<'_> {
                     .ok_or_else(|| Stop::panic_with("bounds", refusal(&s, n, Op::At)))?;
                 Val::I(i128::from(u32::from(c)))
             }
+            RtFn::StrFind | RtFn::StrRfind => {
+                let (v, p) = (self.str_view(a)?, self.str_of(a[3].addr())?);
+                let i = if f == RtFn::StrFind {
+                    v.find(p.as_str())
+                } else {
+                    v.rfind(p.as_str())
+                };
+                Val::I(i.map_or(-1, |i| i as i128))
+            }
+            RtFn::StrViewBytes => match self.str_view_bytes(a)? {
+                Some(n) => Val::I(i128::from(n)),
+                None => {
+                    use yan_rt::strindex::{bytes, refusal};
+                    let v = self.str_view(a)?;
+                    let (i, j) = (a[3].int() as i64, a[4].int() as i64);
+                    let r = bytes(&v, i, j)
+                        .map_err(|(i, op)| Stop::panic_with("bounds", refusal(&v, i, op)))?;
+                    Val::I(i128::from(r))
+                }
+            },
             RtFn::StrAfter | RtFn::StrBefore | RtFn::StrBytes => {
                 use yan_rt::strindex::{Op, after, before, bytes, refusal};
                 let s = self.str_of(a[0].addr())?;
@@ -1158,6 +1290,11 @@ impl Machine<'_> {
                 Val::I(i128::from(self.new_str(&s)))
             }
             RtFn::BigToF64 => Val::F(yan_rt::bigint::to_f64(self.bytes_ref(a[0])?)),
+            RtFn::BigToI64 => Val::I(
+                yan_rt::bigint::to_i64(self.bytes_ref(a[0])?)
+                    .map_err(Stop::panic)?
+                    .into(),
+            ),
             RtFn::BigTruncF64 => {
                 let r = yan_rt::bigint::trunc_f64(a[0].float()).map_err(Stop::panic)?;
                 self.new_bytes(r)
@@ -1370,16 +1507,7 @@ impl Machine<'_> {
                     RtFn::RandSplit => yan_rt::rand::split_op(h, a[1].int() as u64),
                     _ => yan_rt::rand::branch(h, a[1].int() as u64, a[2].int() as u64),
                 };
-                match b.map_err(invalid_rand)? {
-                    Some(b) => Val::I(i128::from(b)),
-                    None => {
-                        return Err(Stop::Fail(
-                            "yan: `seeded(seed, Pcg64Dxsm())` in a `par` cannot split (E402)"
-                                .into(),
-                            101,
-                        ));
-                    }
-                }
+                Val::I(i128::from(b.map_err(invalid_rand)?))
             }
             RtFn::Select => {
                 let slots = yan_rt::select::selections(
@@ -1475,11 +1603,17 @@ impl Machine<'_> {
             RtFn::LogEvent => {
                 let msg = self.str_of(a[2].addr())?;
                 let fields = self.log_fields(a[3])?;
-                yan_rt::loghandler::event(a[0].int() as u64, a[1].int() as i64, &msg, &fields);
+                let (h, rank) = (a[0].int() as u64, a[1].int() as i64);
+                // Written as `print` and `eprint` are: kept by a captured run, held in a plain
+                // `par` (R1515).
+                if let Some((to, line)) = yan_rt::loghandler::event_out(h, rank, &msg, &fields) {
+                    self.emit(to, format!("{line}\n").as_bytes())?;
+                }
                 Val::U
             }
-            // The machine neither records nor replays: every hooked operation runs live.
-            RtFn::HookBegin => Val::I(0),
+            // The machine neither records nor replays: every hooked operation runs live, and none
+            // diverges, so each field of the last divergence reads 0.
+            RtFn::HookBegin | RtFn::ReplayDiv => Val::I(0),
             // Nor does it hold a replayed secret, so `expose` has nothing to refuse.
             RtFn::HookArg
             | RtFn::HookEnd
@@ -1489,22 +1623,19 @@ impl Machine<'_> {
             | RtFn::SecretExpose => Val::U,
             RtFn::MetricsCounter => {
                 let name = self.str_of(a[1].addr())?;
-                yan_rt::metricshandler::record(
+                let value = (a[2].int() as i64).to_string();
+                self.metric(
                     a[0].int() as i64,
                     yan_rt::metricshandler::COUNTER,
                     &name,
-                    &(a[2].int() as i64).to_string(),
-                );
+                    &value,
+                )?;
                 Val::I(0)
             }
             RtFn::MetricsFloat => {
                 let name = self.str_of(a[2].addr())?;
-                yan_rt::metricshandler::record(
-                    a[0].int() as i64,
-                    a[1].int() as i64,
-                    &name,
-                    &format!("{:?}", a[3].float()),
-                );
+                let value = format!("{:?}", a[3].float());
+                self.metric(a[0].int() as i64, a[1].int() as i64, &name, &value)?;
                 Val::I(0)
             }
             RtFn::StrEq => Val::B(self.str_of(a[0].addr())? == self.str_of(a[1].addr())?),
@@ -1516,6 +1647,9 @@ impl Machine<'_> {
                 Val::U
             }
             RtFn::Alloc => Val::I(i128::from(self.mem.alloc(8 * (a[0].int() as usize + 1)))),
+            RtFn::LazySlot => self.lazy_slot(a[0].int(), a[1].int())?,
+            // The machine finds what an item holds by reachability (`crate::lazy`).
+            RtFn::LazyInit => Val::U,
             RtFn::ClosureAlloc => {
                 let env = self.mem.alloc(8 * (a[0].int() as usize + 1));
                 self.closure_thunks.insert(env, (a[1].int(), a[2].int()));
@@ -1524,6 +1658,11 @@ impl Machine<'_> {
             RtFn::ClosureCopy => Val::I(i128::from(self.copy_env(a[0].addr())?)),
             RtFn::EnvFree => {
                 self.free_env(a[0].addr())?;
+                Val::U
+            }
+            // A `once` body took its captures (4.6): the block no longer drops or copies them.
+            RtFn::EnvTake => {
+                self.closure_thunks.remove(&a[0].addr());
                 Val::U
             }
             RtFn::ListNew => Val::I(i128::from(self.list_new(a[0].int() as usize))),
@@ -1673,16 +1812,44 @@ impl Machine<'_> {
                 );
                 Val::I(i128::from(h))
             }
-            RtFn::MapFind | RtFn::MapIndex => {
+            RtFn::MapFind => {
                 let enc = self.encode_key(a[0], a[1])?;
                 let m = self.map(a[0])?;
                 match m.index.find(&enc) {
                     Some(i) => {
                         Val::I(i128::from(m.data) + (8 * (m.kw + m.vw) * i + 8 * m.kw) as i128)
                     }
-                    None if f == RtFn::MapIndex => return Err(Stop::panic("bounds")),
                     None => Val::I(0),
                 }
+            }
+            RtFn::MapMissing | RtFn::SortedMissing => {
+                let sorted = f == RtFn::SortedMissing;
+                let enc = if sorted {
+                    let layout = yan_rt::map::Layout::parse(&self.str_of(a[1].addr())?);
+                    let w = self.words(a[0].addr(), layout.width())?;
+                    layout.encode(&w, &MemBlocks(self))?
+                } else {
+                    self.encode_key(a[0], a[1])?
+                };
+                let ty = self.str_of(a[2].addr())?;
+                let shown = self.str_of(a[3].addr())?;
+                let key = yan_rt::panic_text::Side::decode(a[4].int() as i64, &shown);
+                let m = yan_rt::panic_text::missing_key(key, sorted);
+                let fields = yan_rt::abi::key_fields(yan_rt::keyhash::hash(&enc), &ty);
+                return Err(Stop::panic_with("bounds", m).with_fields(&fields));
+            }
+            RtFn::AssertText => {
+                use yan_rt::panic_text::Side;
+                let sides = match (a[1].addr(), a[2].addr()) {
+                    (0, _) | (_, 0) => None,
+                    (l, r) => Some((self.str_of(l)?, self.str_of(r)?)),
+                };
+                let codes = a[3].int() as i64;
+                let sides = sides
+                    .as_ref()
+                    .map(|(l, r)| [Side::decode(codes & 0xff, l), Side::decode(codes >> 8, r)]);
+                let m = yan_rt::panic_text::assert(a[0].int(), sides);
+                Val::I(i128::from(self.new_str(&m)))
             }
             RtFn::MapPush => {
                 let enc = self.encode_key(a[0], a[1])?;
@@ -1891,12 +2058,21 @@ impl Machine<'_> {
             ))),
             RtFn::ClusterReplied => Val::B(yan_rt::cluster::yan_rt_cluster_replied() != 0),
             RtFn::ClusterMonitor => {
-                yan_rt::cluster::yan_rt_cluster_monitor(a[0].addr(), a[1].addr());
+                let ch = a[1].addr();
+                self.channel(ch)?;
+                let id = a[2].addr();
+                yan_rt::chan::check(ch, Some(true), Some(yan_rt::chan::Layout { id, words: 2 }))
+                    .map_err(channel_fault)?;
+                self.channels.remove(&ch);
+                yan_rt::cluster::yan_rt_cluster_monitor(a[0].addr(), ch, id);
                 Val::U
             }
             RtFn::ClusterGroup => {
-                let name = self.str_of(a[0].addr())?;
-                Val::I(i128::from(yan_rt::cluster::group(&name)))
+                let (name, ty) = (self.str_of(a[0].addr())?, self.str_of(a[1].addr())?);
+                match yan_rt::cluster::group(&name, &ty) {
+                    Ok(g) => Val::I(i128::from(g)),
+                    Err(msg) => return Err(Stop::panic_with("contract", msg)),
+                }
             }
             RtFn::GroupJoin => {
                 yan_rt::cluster::yan_rt_group_join(a[0].addr(), a[1].addr());
@@ -1955,7 +2131,14 @@ impl Machine<'_> {
             }
             RtFn::WireRoundtrip => {
                 let sc = yan_rt::wireslots::schemas(&self.str_of(a[2].addr())?);
-                let w = self.words(a[1].addr(), yan_rt::wireslots::root_width(&sc))?;
+                let capacity = a[4].int() as usize;
+                if capacity != yan_rt::wireslots::root_width(&sc) {
+                    return Err(Stop::panic_with(
+                        "wire",
+                        "Wire schema does not match the value layout".into(),
+                    ));
+                }
+                let w = self.words(a[1].addr(), capacity)?;
                 let (slots, why) = yan_rt::wireslots::roundtrip_in(&MemBlocks(self), &sc, &w)?;
                 if let Some(why) = why.as_ref().filter(|_| a[3].int() != 0) {
                     let m = yan_rt::panic_text::wire_start(format!("{why:?}"));
@@ -2040,6 +2223,11 @@ impl Machine<'_> {
                 let l = yan_rt::regexabi::split_slots(&p, &s);
                 Val::I(i128::from(self.materialize(vec![l])?[0]))
             }
+            RtFn::RegexGroupCount => {
+                let p = self.str_of(a[0].addr())?;
+                let re = yan_rt::regex::compiled(&p, yan_rt::regex::Anchor::None);
+                Val::I(yan_rt::regex::groups(&re) as i128)
+            }
             RtFn::RegexFindAll => {
                 let (p, s) = (self.str_of(a[0].addr())?, self.str_of(a[1].addr())?);
                 let l = yan_rt::regexabi::find_all_slots(&p, &s);
@@ -2121,6 +2309,7 @@ impl Machine<'_> {
                     a[3].addr(),
                     a[4].addr(),
                     start,
+                    a[8].addr(),
                 )
                 .map_err(Stop::panic)?;
                 self.race.borrow_mut().actor_spawn(id as u64);
@@ -2128,11 +2317,13 @@ impl Machine<'_> {
             }
             RtFn::ActorTake => {
                 let (status, state) = yan_rt::actor::take(a[0].addr(), a[2].truth());
+                let status = actor_unblocked(status, false)?;
                 self.write_words(a[1].addr(), &state)?;
                 Val::I(i128::from(status))
             }
             RtFn::ActorRetake => {
                 let (status, state) = yan_rt::actor::retake(a[0].addr(), a[1].addr(), a[3].truth());
+                let status = actor_unblocked(status, false)?;
                 self.write_words(a[2].addr(), &state)?;
                 Val::I(i128::from(status))
             }
@@ -2155,15 +2346,15 @@ impl Machine<'_> {
                 Val::U
             }
             RtFn::ActorSend => {
-                let status = yan_rt::actor::yan_rt_actor_send(
-                    a[0].addr(),
+                let m = [
                     a[1].addr(),
                     a[2].addr(),
                     a[3].addr(),
                     a[4].addr(),
                     a[5].addr(),
-                    a[6].addr(),
-                );
+                ];
+                let status = yan_rt::actor::send(a[0].addr(), m, a[6].truth());
+                let status = actor_unblocked(status, true)?;
                 if status == 0 {
                     self.race.borrow_mut().actor_send(a[0].addr(), a[4].addr());
                 }
@@ -2247,10 +2438,13 @@ impl Machine<'_> {
                 let n = a[0].addr();
                 let h = sched::yan_rt_par_begin(n, a[1].addr());
                 self.race.borrow_mut().block_begin(h, n as usize);
+                self.blocks.push((h, self.calls));
                 Val::I(i128::from(h))
             }
             RtFn::ParNext => {
-                let i = sched::yan_rt_par_next(a[0].addr());
+                // Each task writes through a hold context of its own (9.2, R1515).
+                let (i, held) = sched::next_with(a[0].addr(), &mut self.holds);
+                self.write_held(held)?;
                 self.race.borrow_mut().block_switch(a[0].addr(), i as usize);
                 Val::I(i128::from(i))
             }
@@ -2265,11 +2459,21 @@ impl Machine<'_> {
             RtFn::ParCancel => Val::I(i128::from(sched::yan_rt_par_cancel(a[0].addr()))),
             RtFn::ParEnd => {
                 sched::yan_rt_par_end(a[0].addr());
+                self.blocks.retain(|b| b.0 != a[0].addr());
                 self.race.borrow_mut().block_end(a[0].addr());
                 Val::U
             }
-            // The machine keeps arms inline, in source order.
+            // The machine keeps arms inline, in source order, and holds what they write.
             RtFn::PoolBegin => Val::I(0),
+            RtFn::HoldBegin => {
+                self.holds.begin(self.calls);
+                Val::U
+            }
+            RtFn::HoldEnd => {
+                let held = self.holds.end();
+                self.write_held(held)?;
+                Val::U
+            }
             RtFn::PoolRun => unreachable!("`PoolBegin` is 0 in the machine"),
             RtFn::SimPct => {
                 sched::sim_pct(a[0].int() as i64, a[1].int() as i64, a[2].int() as i64)
@@ -2277,38 +2481,49 @@ impl Machine<'_> {
                 Val::U
             }
             RtFn::ChanNew => {
-                let ch = yan_rt::chan::yan_rt_chan_new(a[0].int() as u64, a[1].int() as u64) as u64;
+                let layout = channel_layout(a[1], a[2])?;
+                let ch = yan_rt::chan::yan_rt_chan_new(a[0].int() as u64, layout.words, layout.id);
+                self.channels.insert(ch);
+                self.channels.insert(ch | yan_rt::chan::SENDER);
                 self.race.borrow_mut().chan_new(ch, a[0].int() as u64);
                 Val::I(i128::from(ch))
             }
             RtFn::ChanSend | RtFn::ChanTrySend => {
                 let ch = a[0].addr();
-                let v = self.words(a[1].addr(), yan_rt::chan::words(ch as usize))?;
-                let in_task = a[2].int() != 0;
-                let status = if f == RtFn::ChanSend {
-                    yan_rt::chan::send(ch as usize, &v, in_task)
+                let buf = a[1].addr();
+                let layout = channel_layout(a[2], a[3])?;
+                let channel = self.channel(ch)?;
+                yan_rt::chan::check(ch, Some(true), Some(layout)).map_err(channel_fault)?;
+                self.channel_buffer(buf, layout.words)?;
+                let v = if layout.words == 0 {
+                    Vec::new()
                 } else {
-                    yan_rt::chan::try_send(ch as usize, &v, in_task)
+                    self.words(buf, layout.words)?
                 };
+                let status =
+                    yan_rt::chan::send(ch, &v, layout, a[4].int() != 0, f == RtFn::ChanTrySend)
+                        .map_err(channel_fault)?;
+                let status = unblocked(status)?;
                 if status == 0 {
-                    self.race.borrow_mut().chan_send(ch);
+                    self.race.borrow_mut().chan_send(channel);
                 }
                 Val::I(i128::from(status))
             }
             RtFn::ChanRecv | RtFn::ChanTryRecv => {
-                let ch = a[0].addr() as usize;
-                let in_task = a[2].int() != 0;
-                let (status, v) = if f == RtFn::ChanRecv {
-                    yan_rt::chan::recv(ch, in_task)
-                } else {
-                    yan_rt::chan::try_recv(ch, in_task)
-                };
+                let ch = a[0].addr();
+                let layout = channel_layout(a[2], a[3])?;
+                let channel = self.channel(ch)?;
+                yan_rt::chan::check(ch, Some(false), Some(layout)).map_err(channel_fault)?;
+                self.channel_buffer(a[1].addr(), layout.words)?;
+                let (status, v) =
+                    yan_rt::chan::recv(ch, layout, a[4].int() != 0, f == RtFn::ChanTryRecv)
+                        .map_err(channel_fault)?;
+                let status = unblocked(status)?;
                 self.write_words(a[1].addr(), &v)?;
                 if status == 0 || status == yan_rt::chan::CLOSED {
-                    let closed = status != 0;
-                    self.race.borrow_mut().chan_recv(ch as u64, closed);
+                    self.race.borrow_mut().chan_recv(channel, status != 0);
                 } else if status == yan_rt::chan::BLOCKED {
-                    self.race.borrow_mut().chan_recv_park(ch as u64);
+                    self.race.borrow_mut().chan_recv_park(channel);
                 }
                 Val::I(i128::from(status))
             }
@@ -2321,7 +2536,8 @@ impl Machine<'_> {
                     0,
                     None,
                 )?;
-                Val::I(i128::from(yan_rt::futex::wait(p as usize, equal, in_task)))
+                let status = unblocked(yan_rt::futex::wait(p as usize, equal, in_task))?;
+                Val::I(i128::from(status))
             }
             RtFn::FutexNotify => {
                 self.check_futex_word(a[0].addr(), "notify")?;
@@ -2330,13 +2546,20 @@ impl Machine<'_> {
             }
             RtFn::SelectWait => {
                 let (keys, at) = (self.list_words(a[0])?, self.list_words(a[1])?);
-                let (status, arm) = yan_rt::chan::select_wait(&keys, &at, a[3].int() != 0);
+                for &key in keys.iter().filter(|&&key| (key as i64) >= 0) {
+                    self.channel(key & !3)?;
+                }
+                self.channel_buffer(a[2].addr(), 1)?;
+                let (status, arm) = yan_rt::chan::select_wait(&keys, &at, a[3].int() != 0)
+                    .map_err(channel_fault)?;
+                let status = unblocked(status)?;
                 // It waits on the first arm that receives, as the runtime parks it.
                 let waits = keys
                     .iter()
                     .map(|&k| k as i64)
                     .find(|&k| k >= 0 && k & 3 != 1)
-                    .map(|k| (k & !3) as u64);
+                    .map(|k| self.channel((k & !3) as u64))
+                    .transpose()?;
                 if let Some(ch) = waits {
                     let mut race = self.race.borrow_mut();
                     if status == yan_rt::chan::BLOCKED {
@@ -2350,31 +2573,52 @@ impl Machine<'_> {
                     // A close arm observes the close without a receive, so it acquires here.
                     let key = keys[arm as usize] as i64;
                     if key >= 0 && key & 3 == 3 {
-                        self.race.borrow_mut().chan_recv((key & !3) as u64, true);
+                        let channel = self.channel((key & !3) as u64)?;
+                        self.race.borrow_mut().chan_recv(channel, true);
                     }
                 }
                 Val::I(i128::from(status))
             }
-            RtFn::ChanDrain => match yan_rt::chan::drain(a[0].addr() as usize) {
-                Some(v) => {
-                    self.write_words(a[1].addr(), &v)?;
-                    Val::I(1)
+            RtFn::ChanDrain => {
+                let ch = a[0].addr();
+                let sender = a[4].int() != 0;
+                if ch == 0 && sender {
+                    return Ok(Val::I(0));
                 }
-                None => Val::I(0),
-            },
+                let layout = channel_layout(a[2], a[3])?;
+                self.channel(ch)?;
+                yan_rt::chan::check(ch, Some(sender), Some(layout)).map_err(channel_fault)?;
+                self.channel_buffer(a[1].addr(), layout.words)?;
+                match yan_rt::chan::drain(ch, layout, sender).map_err(channel_fault)? {
+                    Some(v) => {
+                        self.write_words(a[1].addr(), &v)?;
+                        Val::I(1)
+                    }
+                    None => Val::I(0),
+                }
+            }
             RtFn::ChanDrop | RtFn::ChanDropSender | RtFn::ChanClone | RtFn::ChanCloneSender => {
-                use yan_rt::chan::End;
-                let op = match f {
-                    RtFn::ChanDrop => End::Drop,
-                    RtFn::ChanDropSender => End::DropSender,
-                    RtFn::ChanClone => End::Clone,
-                    _ => End::CloneSender,
-                };
-                yan_rt::chan::end(a[0].addr() as usize, op);
-                if f == RtFn::ChanDropSender {
-                    self.race.borrow_mut().chan_sender_dropped(a[0].addr());
+                let ch = a[0].addr();
+                let sender = matches!(f, RtFn::ChanDropSender | RtFn::ChanCloneSender);
+                let clone = matches!(f, RtFn::ChanClone | RtFn::ChanCloneSender);
+                if ch == 0 && sender {
+                    return Ok(if clone { Val::I(0) } else { Val::U });
                 }
-                Val::U
+                let channel = self.channel(ch)?;
+                let layout = a[1].addr();
+                if clone {
+                    let copy =
+                        yan_rt::chan::clone_end(ch, sender, layout).map_err(channel_fault)?;
+                    self.channels.insert(copy);
+                    Val::I(i128::from(copy))
+                } else {
+                    yan_rt::chan::drop_end(ch, sender, Some(layout)).map_err(channel_fault)?;
+                    self.channels.remove(&ch);
+                    if sender {
+                        self.race.borrow_mut().chan_sender_dropped(channel);
+                    }
+                    Val::U
+                }
             }
             RtFn::FfiCall | RtFn::FfiCallF64 => {
                 use yan_rt::ffi::{CLEAR, LAST_ERROR, SAVE};
@@ -2404,12 +2648,37 @@ impl Machine<'_> {
                     Err(m) => return unsupported(m),
                 }
             }
+            RtFn::PropChoice => {
+                let (kind, bound) = (a[0].int() as u64, a[1].int() as u64);
+                // A step of the drawing, which the interpreter charges at the choice (`budget`).
+                if kind == yan_core::arbitrary::kind::STEP && self.case.is_some() {
+                    self.charge()?;
+                }
+                match self.case.as_deref_mut() {
+                    Some(c) => Val::I(i128::from(c.choice(kind, bound)?)),
+                    None => return unsupported("`prop_choice` outside a property test case"),
+                }
+            }
+            RtFn::PropTarget => match self.case.as_deref_mut() {
+                Some(c) => {
+                    c.target(a[0].float())?;
+                    Val::U
+                }
+                None => return unsupported("`target` bound to no property test case"),
+            },
+            RtFn::PropAssume => match self.case.as_deref_mut() {
+                Some(c) => {
+                    c.assume(a[0].truth())?;
+                    Val::U
+                }
+                None => return unsupported("`assume` bound to no property test case"),
+            },
             other => return unsupported(format!("runtime function {other:?} in the machine")),
         })
     }
 }
 
-impl yan_rt::wireslots::Heap for MemBlocks<'_> {
+impl yan_rt::wireslots::Heap for MemBlocks<'_, '_> {
     type Err = Stop;
 
     fn text(&self, block: u64) -> Result<String, Stop> {
@@ -2435,7 +2704,7 @@ impl yan_rt::wireslots::Heap for MemBlocks<'_> {
     }
 }
 
-impl yan_rt::map::Blocks for MemBlocks<'_> {
+impl yan_rt::map::Blocks for MemBlocks<'_, '_> {
     type Err = Stop;
 
     fn text(&self, block: u64) -> Result<std::borrow::Cow<'_, str>, Stop> {
@@ -2475,6 +2744,41 @@ impl yan_rt::civil::Blocks for MachineBlocks<'_, '_> {
     }
 }
 
+fn channel_fault(err: yan_rt::chan::Error) -> Stop {
+    Stop::Fault(format!("invalid channel operation: {err:?}"))
+}
+
+/// A wait's status, or the panic of a status that ends the run, as the interpreter raises it:
+/// `deadlock` when nothing can end the wait, `shutdown` past a drain's cancel grace. The runtime
+/// leaves the panic to this caller, so it is the test's verdict and the run goes on (#4225,
+/// #4232).
+fn unblocked(status: u64) -> Result<u64, Stop> {
+    match yan_rt::chan::ending(status) {
+        Some(key) => Err(Stop::panic(key)),
+        None => Ok(status),
+    }
+}
+
+/// [`unblocked`] for a handler call or, with `send`, a send: a wait on a busy actor that can
+/// neither park nor time out is not supported, as in the interpreter (#4232).
+fn actor_unblocked(status: u64, send: bool) -> Result<u64, Stop> {
+    if status == yan_rt::actor::BUSY {
+        return Err(Stop::Unsupported(yan_rt::actor::busy(send)));
+    }
+    unblocked(status)
+}
+
+fn channel_layout(words: Val, id: Val) -> Result<yan_rt::chan::Layout, Stop> {
+    let words = usize::try_from(words.int())
+        .ok()
+        .filter(|&n| n <= isize::MAX as usize / 8)
+        .ok_or_else(|| channel_fault(yan_rt::chan::Error::InvalidBuffer))?;
+    Ok(yan_rt::chan::Layout {
+        id: id.addr(),
+        words,
+    })
+}
+
 /// A byte inside a UTF-8 char, not at its start.
 fn is_continuation(b: u8) -> bool {
     b & 0xC0 == 0x80
@@ -2486,4 +2790,88 @@ fn invalid_rand(e: yan_rt::rand::InvalidHandler) -> Stop {
 
 fn duplicate_map_key() -> Stop {
     Stop::panic_with("value", "duplicate map key".into())
+}
+
+#[cfg(test)]
+mod channel_tests {
+    use super::*;
+
+    const ID: Val = Val::I(9);
+    const ONE: Val = Val::I(1);
+    const ZERO: Val = Val::I(0);
+    const SENDER: u64 = yan_rt::chan::SENDER;
+
+    fn program() -> yan_mir::Program {
+        yan_mir::Program {
+            funcs: Vec::new(),
+            main: 0,
+            strings: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn receive_checks_machine_handle_and_buffer_before_consuming() {
+        let p = program();
+        let mut m = Machine::new(&p, false, 0, None);
+        let rx = m.rt_call(RtFn::ChanNew, &[ONE, ONE, ID]).unwrap();
+        let tx = Val::I(i128::from(rx.addr() | SENDER));
+        let buf = m.mem.alloc(8);
+        let at = Val::I(i128::from(buf));
+        m.write_words(buf, &[42]).unwrap();
+        m.rt_call(RtFn::ChanSend, &[tx, at, ONE, ID, ZERO]).unwrap();
+        let outsider = yan_rt::chan::yan_rt_chan_new(1, 1, ID.addr());
+        assert!(matches!(
+            m.rt_call(
+                RtFn::ChanTryRecv,
+                &[Val::I(i128::from(outsider)), at, ONE, ID, ZERO]
+            ),
+            Err(Stop::Fault(_))
+        ));
+        assert!(matches!(
+            m.rt_call(RtFn::ChanRecv, &[rx, ZERO, ONE, ID, ZERO]),
+            Err(Stop::Fault(_))
+        ));
+        assert_eq!(
+            m.rt_call(RtFn::ChanRecv, &[rx, at, ONE, ID, ZERO])
+                .unwrap()
+                .int(),
+            0
+        );
+        assert_eq!(m.words(buf, 1).unwrap(), [42]);
+        m.rt_call(RtFn::ChanDropSender, &[tx, ID]).unwrap();
+        m.rt_call(RtFn::ChanDrop, &[rx, ID]).unwrap();
+        yan_rt::chan::yan_rt_chan_drop_sender(outsider | SENDER, ID.addr());
+        yan_rt::chan::yan_rt_chan_drop(outsider, ID.addr());
+    }
+
+    #[test]
+    fn endpoint_operations_reject_wrong_kind_and_stale_generation() {
+        let p = program();
+        let mut m = Machine::new(&p, false, 0, None);
+        let rx = m.rt_call(RtFn::ChanNew, &[ONE, ONE, ID]).unwrap();
+        let tx = Val::I(i128::from(rx.addr() | SENDER));
+        assert!(matches!(
+            m.rt_call(RtFn::ChanDropSender, &[rx, ID]),
+            Err(Stop::Fault(_))
+        ));
+        let copy = m.rt_call(RtFn::ChanCloneSender, &[tx, ID]).unwrap();
+        m.rt_call(RtFn::ChanDropSender, &[tx, ID]).unwrap();
+        assert!(matches!(
+            m.rt_call(RtFn::ChanCloneSender, &[tx, ID]),
+            Err(Stop::Fault(_))
+        ));
+        m.rt_call(RtFn::ChanDropSender, &[copy, ID]).unwrap();
+        m.rt_call(RtFn::ChanDrop, &[rx, ID]).unwrap();
+        let next = m.rt_call(RtFn::ChanNew, &[ONE, ONE, ID]).unwrap();
+        assert!(matches!(
+            m.rt_call(RtFn::ChanClone, &[rx, ID]),
+            Err(Stop::Fault(_))
+        ));
+        m.rt_call(
+            RtFn::ChanDropSender,
+            &[Val::I(i128::from(next.addr() | SENDER)), ID],
+        )
+        .unwrap();
+        m.rt_call(RtFn::ChanDrop, &[next, ID]).unwrap();
+    }
 }

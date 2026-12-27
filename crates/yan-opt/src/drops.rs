@@ -43,55 +43,69 @@ pub fn elaborate(m: &Module) -> Result<Module, Error> {
 }
 
 pub(crate) fn elaborate_in(file: &str, m: &Module) -> Result<Module, Error> {
-    let obs = own::Observable::new(m);
     let copy = own::ctors(&m.items);
+    let obs = own::Observable::new(m);
     let names = Names::new(m);
+    let module = Shared {
+        m,
+        names: &names,
+        obs: &obs,
+        copy: &copy,
+        file,
+    };
     let mut out = m.clone();
     let mut joins = yan_core::budget::Work::new(1_000_000);
     for it in &mut out.items {
         match &mut it.kind {
             ItemKind::Fn(f) | ItemKind::Inst(Inst { def: f, .. }) => {
                 if let Some(b) = &f.body {
-                    f.body = Some(settle(&names, &obs, &copy, &f.params, b, &mut joins, file)?);
+                    f.body = Some(settle(&module, &f.params, b, &mut joins)?);
                 }
             }
             ItemKind::Impl(i) => {
                 for f in &mut i.fns {
                     if let Some(b) = &f.body {
-                        f.body = Some(settle(&names, &obs, &copy, &f.params, b, &mut joins, file)?);
+                        f.body = Some(settle(&module, &f.params, b, &mut joins)?);
                     }
                 }
             }
-            ItemKind::Test(t) => {
-                t.body = settle(&names, &obs, &copy, &[], &t.body, &mut joins, file)?
-            }
+            ItemKind::Test(t) => t.body = settle(&module, &[], &t.body, &mut joins)?,
             _ => {}
         }
     }
     Ok(out)
 }
 
+/// What the pass reads of the module whose bodies it elaborates.
+struct Shared<'a> {
+    m: &'a Module,
+    names: &'a Names,
+    obs: &'a own::Observable,
+    copy: &'a own::Ctors,
+    file: &'a str,
+}
+
 /// Run the pass over one body until the set of flagged locals stops growing.
 fn settle(
-    reserved: &Names,
-    obs: &own::Observable,
-    copy: &own::Ctors,
+    module: &Shared,
     params: &[Param],
     body: &Block,
     joins: &mut yan_core::budget::Work,
-    file: &str,
 ) -> Result<Block, Error> {
-    let mut reserved = reserved.clone();
-    let body = &crate::joins::split(copy, body, &mut reserved, joins, file)?;
-    let facts = Facts::new(params, body, copy);
+    let (obs, copy) = (module.obs, module.copy);
+    let mut reserved = module.names.clone();
+    let body = &crate::joins::split(copy, body, &mut reserved, joins, module.file)?;
+    let captures = yan_core::bindings::capture_types(module.m, params, body);
+    let facts = Facts::new(params, body, copy, &captures);
     let mut flags: HashMap<Name, Name> = HashMap::new();
     for _ in 0..8 {
         let mut e = Elab {
             obs,
             copy,
             facts: &facts,
+            captures: &captures,
             flags: flags.clone(),
-            inouts: inout_params(copy, params),
+            inouts: inout_params(copy, &facts, params, body),
             need: Vec::new(),
             tmp: 0,
             names: reserved.clone(),
@@ -115,7 +129,14 @@ fn settle(
     Err(Error::Unsupported("drop flags that do not settle".into()))
 }
 
-fn inout_params(copy: &own::Ctors, params: &[Param]) -> HashMap<Name, Type> {
+/// The non-copy `inout` parameters of a body, each with its type and its binding in the owned
+/// fact ([`crate::owned::entry_params`]).
+fn inout_params(
+    copy: &own::Ctors,
+    facts: &Facts,
+    params: &[Param],
+    body: &Block,
+) -> HashMap<Name, (Type, Binding)> {
     params
         .iter()
         .filter_map(|p| match p {
@@ -124,7 +145,9 @@ fn inout_params(copy: &own::Ctors, params: &[Param]) -> HashMap<Name, Type> {
                 name,
                 ty,
                 ..
-            } if !copy.is_copy(ty) => Some((name.clone(), ty.clone())),
+            } if !copy.is_copy(ty) => {
+                Some((name.clone(), (ty.clone(), facts.binding(addr(body), name))))
+            }
             _ => None,
         })
         .collect()
@@ -187,6 +210,9 @@ struct Cx {
     tops: Vec<Top>,
     /// Names bound by projections and `match` patterns, to what they view.
     views: own::Views,
+    /// The join points of the `par` branches seen so far whose bodies declare into the branch's
+    /// scope (`bindings::branch_jps`).
+    branch_jps: HashSet<*const Stmt>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -205,11 +231,14 @@ struct Elab<'a> {
     obs: &'a own::Observable,
     copy: &'a own::Ctors,
     facts: &'a Facts,
+    /// The types of the body's closure captures, for what a `once` body owns on entry.
+    captures: &'a yan_core::bindings::CaptureTypes,
     /// Local to the name of its drop flag.
     flags: HashMap<Name, Name>,
-    /// Non-copy `inout` parameters: the callee owns the value it was handed, so overwriting the
-    /// parameter drops it.
-    inouts: HashMap<Name, Type>,
+    /// Non-copy `inout` parameters of the body being walked, with their bindings: the callee
+    /// owns the value it was handed until it moves it, so overwriting the parameter drops the
+    /// old value where it still owns one, and no exit drops it (RFC 0216 D1).
+    inouts: HashMap<Name, (Type, Binding)>,
     /// Locals found to need a flag this run.
     need: Vec<Name>,
     tmp: usize,
@@ -352,13 +381,22 @@ impl Elab<'_> {
         }
     }
 
-    /// A `par` branch: what its top-level join points bind is visible after the `par`, so their
-    /// bodies declare into the enclosing scope.
-    fn hoisted_block(&mut self, b: &Block) -> Block {
+    /// A `par` branch: what the join points that are part of it bind (`bindings::branch_jps`) is
+    /// visible after the `par`, so their bodies declare into the enclosing scope.
+    fn branch_block(&mut self, b: &Block) -> Block {
+        self.cx.branch_jps.extend(yan_core::bindings::branch_jps(b));
         let mut out = Vec::new();
-        for s in &b.stmts {
+        self.branch_seq(&b.stmts, &mut out);
+        Block { stmts: out }
+    }
+
+    /// The statements of a `par` branch or of the body of one of its join points.
+    fn branch_seq(&mut self, stmts: &[Stmt], out: &mut Vec<Stmt>) {
+        for s in stmts {
             match &s.kind {
-                StmtKind::Jp { name, params, body } => {
+                StmtKind::Jp { name, params, body }
+                    if self.cx.branch_jps.contains(&std::ptr::from_ref(s)) =>
+                {
                     self.cx.jps.insert(
                         name.clone(),
                         Jp {
@@ -375,9 +413,7 @@ impl Elab<'_> {
                     let owned = owned_params(params);
                     let group: Vec<(&Name, &Type)> = owned.iter().map(|(n, t)| (n, t)).collect();
                     self.declare_group(&group, addr(body), s.span, &mut nb);
-                    for s in &body.stmts {
-                        self.stmt(s, &mut nb);
-                    }
+                    self.branch_seq(&body.stmts, &mut nb);
                     // What the body binds is not yet bound where the branch jumps to it, so
                     // those jumps drop only what the branch bound after the join point.
                     let here = self.here();
@@ -394,11 +430,10 @@ impl Elab<'_> {
                     ));
                 }
                 _ => {
-                    self.stmt(s, &mut out);
+                    self.stmt(s, out);
                 }
             }
         }
-        Block { stmts: out }
     }
 
     fn here(&self) -> Pos {
@@ -513,12 +548,15 @@ impl Elab<'_> {
         }
     }
 
-    /// The old value of `x` before it is overwritten: an `inout` parameter always owns one.
+    /// The old value of `x` before it is overwritten. An `inout` parameter owns one unless it was
+    /// moved; where it was moved on some paths only, the edges into the meet dropped it.
     fn drop_old(&self, x: &Name, at: Span, k: Key, out: &mut Vec<Stmt>) {
-        if self.local(x).is_none() && self.inouts.contains_key(x) {
-            out.push(stmt(StmtKind::Drop(x.clone()), at));
-        } else {
-            self.drop_stmt(x, at, k, out);
+        match self.inouts.get(x).filter(|_| self.local(x).is_none()) {
+            Some(&(_, id)) if self.facts.must(k, id) => {
+                out.push(stmt(StmtKind::Drop(x.clone()), at));
+            }
+            Some(_) => {}
+            None => self.drop_stmt(x, at, k, out),
         }
     }
 
@@ -587,6 +625,29 @@ impl Elab<'_> {
                 self.flag_on(&x);
             }
         }
+        // An `inout` parameter moved on another path into `to` holds a value no exit reads before
+        // it is assigned again (RFC 0216 D2), so this edge drops what it still owns. The pass has
+        // no flag for a parameter: an observable drop that would run here is refused.
+        let mut inouts: Vec<(&Name, Binding, bool)> = (self.inouts.iter())
+            .filter(|(x, _)| self.local(x).is_none())
+            .map(|(x, (ty, id))| (x, *id, self.obs.of(ty)))
+            .collect();
+        inouts.sort_by(|a, b| a.0.cmp(b.0));
+        let mut drops = Vec::new();
+        for (x, id, obs) in inouts {
+            if self.facts.must(to, id) {
+                continue;
+            }
+            let here = self.facts.must(from, id);
+            if obs && (here || self.facts.may(to, id)) {
+                self.unsupported = Some(
+                    "an `inout` parameter moved on some paths only, whose old value has an observable drop",
+                );
+            } else if here {
+                drops.push(stmt(StmtKind::Drop(x.clone()), at));
+            }
+        }
+        out.extend(drops);
     }
 
     /// What `s` consumes, with a name bound by a `match` pattern standing for the scrutinee it
@@ -665,11 +726,25 @@ impl Elab<'_> {
         }
     }
 
-    /// Elaborates the body of a closure in `orig` into its copy `r`.
+    /// Elaborates the body of a closure in `orig` into its copy `r`. A `once` body owns its
+    /// captures on entry as it owns its `sink` parameters, and drops those it does not consume
+    /// (R815, R816, R770).
     fn closure(&mut self, r: &mut Rhs, orig: &Rhs) {
         if let (Rhs::Closure(c), Rhs::Closure(o)) = (r, orig) {
+            let mut owned = owned_params(&o.params);
+            match own::entry_captures(o, self.captures) {
+                Ok(entry) => owned.extend(entry),
+                Err(_) => {
+                    self.unsupported
+                        .get_or_insert("a `once` closure capturing a name of unknown type");
+                    return;
+                }
+            }
             let saved = mem::take(&mut self.cx);
-            c.body = self.block(&o.body, owned_params(&o.params));
+            let inouts = inout_params(self.copy, self.facts, &o.params, &o.body);
+            let outer = mem::replace(&mut self.inouts, inouts);
+            c.body = self.block(&o.body, owned);
+            self.inouts = outer;
             self.cx = saved;
         }
     }
@@ -761,11 +836,11 @@ impl Elab<'_> {
                 let flagged = self.consume(&s.kind);
                 let x = &p.root;
                 let inout = self.local(x).is_none() && p.projs.is_empty();
-                match self
-                    .local(x)
-                    .map(|l| l.ty.clone())
-                    .or_else(|| inout.then(|| self.inouts.get(x).cloned()).flatten())
-                {
+                match self.local(x).map(|l| l.ty.clone()).or_else(|| {
+                    inout
+                        .then(|| self.inouts.get(x).map(|(t, _)| t.clone()))
+                        .flatten()
+                }) {
                     Some(ty) if p.projs.is_empty() => {
                         // What is left of the old value stays with its remainder.
                         for l in self.cx.scopes.iter_mut().flatten() {
@@ -990,6 +1065,28 @@ impl Elab<'_> {
             }
             StmtKind::Jump { name, .. } => {
                 self.resume_point(name);
+                // A `par` branch's join point body falls through to the jump's statement too,
+                // where what the branch declared after the join point is still the branch's: the
+                // jump would drop what it still owns under a binding read after the `par`
+                // (#3406). What the jump passes on is no longer the branch's.
+                if let Some(&Jp {
+                    pos: (si, seen),
+                    hoisted: true,
+                    ..
+                }) = self.cx.jps.get(name)
+                {
+                    let late = (self.cx.scopes.get(si)).is_some_and(|sc| {
+                        (sc.iter().skip(seen)).any(|l| {
+                            !skip.contains(&l.name)
+                                && (self.flags.contains_key(&l.name) || self.owned(mid, &l.name))
+                        })
+                    });
+                    if late {
+                        self.unsupported = Some(
+                            "owned locals declared between a falling-through join point and its jump",
+                        );
+                    }
+                }
                 let jp = self.cx.jps.get(name).map(|j| (j.pos, j.key));
                 self.exit_drops(jp.map_or((0, 0), |j| j.0), &skip, at, mid, out);
                 let flagged = self.consume(&s.kind);
@@ -1054,7 +1151,7 @@ impl Elab<'_> {
                 flow
             }
             StmtKind::Par { concurrent, blocks } => {
-                let blocks = blocks.iter().map(|b| self.hoisted_block(b)).collect();
+                let blocks = blocks.iter().map(|b| self.branch_block(b)).collect();
                 out.push(stmt(
                     StmtKind::Par {
                         concurrent: *concurrent,
@@ -1153,7 +1250,8 @@ mod tests {
     fn elab(src: &str) -> String {
         let (m, d) = yan_core::parse("t.yir", src);
         assert!(d.is_empty(), "{d:?}");
-        let out = elaborate(&m.expect("parses")).expect("elaborates");
+        let m = crate::unshadow::module(&m.expect("parses"));
+        let out = elaborate(&m).expect("elaborates");
         let diags = yan_check::check_optimized("t.yir", &out);
         assert!(diags.is_empty(), "{diags:?}\n{}", yan_core::print(&out));
         yan_core::print(&out)
@@ -1168,6 +1266,137 @@ mod tests {
             };
             at += i + 1;
         }
+    }
+
+    /// #4354: the call of a `once` literal takes its environment by `sink` (4.6), so its body
+    /// owns its captures on entry, typed as the bindings they captured (a `match` binder here):
+    /// a `sink` capture moved on one path only drops on the other path's edge, and a `let`
+    /// capture it returns moves out. A plain literal's body drops none of its captures.
+    #[test]
+    fn a_once_body_owns_its_captures() {
+        let src = "module t
+            record Box { s: Str }
+            fn eat(sink s: Str) -> i64 { ret 1 }
+            fn f(let c: bool) -> Unit {
+                let a: Str = std.text.concat(let \"ab\", let \"cd\")
+                let b: Str = std.text.concat(let \"ef\", let \"gh\")
+                let o: Box = Box { s: b }
+                match o {
+                    Box { s: x } => {
+                        let g: once Fn() -> Str = once fn [let a sink x let c]() -> Str {
+                            if c {
+                                let n: i64 = eat(sink x)
+                            }
+                            ret a
+                        }
+                        let r: Str = g()
+                        let h: Fn() -> i64 = fn [let a]() -> i64 {
+                            ret 1
+                        }
+                        let k: i64 = h()
+                    }
+                }
+                ret ()
+            }";
+        let t = elab(src);
+        let once = &t[t.find("once fn").expect("printed")..t.find("let r: Str").expect("call")];
+        has(
+            once,
+            &[
+                "if c {",
+                "let n: i64 = eat(sink x)",
+                "} else {",
+                "drop x",
+                "}",
+                "ret a",
+            ],
+        );
+        assert!(!once.contains("drop a"), "{once}");
+        let plain = &t[t.find("= fn [let a]").expect("plain")..];
+        let plain = &plain[..plain.find('}').expect("closed")];
+        assert!(!plain.contains("drop"), "{plain}");
+    }
+
+    /// RFC 0216 D1 (#4290): an `inout` parameter owns its old value until it moves it. Moved and
+    /// filled again, nothing drops at the assignment; moved on one path only, the other path's
+    /// edge drops the value before the meet; never moved, the assignment drops it.
+    #[test]
+    fn an_inout_parameter_drops_its_old_value_only_where_it_owns_one() {
+        let src = "module t
+            fn eat(sink ys: List[i64]) -> i64 { ret 1 }
+            fn f(inout xs: List[i64]) -> i64 {
+                let n: i64 = eat(sink xs)
+                xs = std.list.new[i64]()
+                ret n
+            }
+            fn g(inout xs: List[i64], let b: bool) -> i64 {
+                if b {
+                    let n: i64 = eat(sink xs)
+                } else {
+                    let m: i64 = 2
+                }
+                xs = std.list.new[i64]()
+                ret 0
+            }
+            fn h(inout xs: List[i64]) -> Unit {
+                xs = std.list.new[i64]()
+                ret ()
+            }";
+        let t = elab(src);
+        let body = |f: &str| {
+            let at = t.find(&format!("fn {f}(")).expect("printed");
+            let end = t[at..].find("\n}").map_or(t.len(), |e| at + e);
+            t[at..end].lines().map(str::trim).collect::<Vec<_>>()
+        };
+        assert!(!body("f").contains(&"drop xs"), "{t}");
+        has(
+            &body("g").join("\n"),
+            &["let m: i64 = 2", "drop xs", "}", "xs = move _o1"],
+        );
+        assert_eq!(
+            body("g").iter().filter(|l| **l == "drop xs").count(),
+            1,
+            "{t}"
+        );
+        has(&body("h").join("\n"), &["drop xs", "xs = move _o1"]);
+    }
+
+    #[test]
+    fn a_binder_that_hides_a_local_is_its_own_local() {
+        // #3653: an inner `let`, a second `let` in one block and a `match` arm binder of a name
+        // in scope each own their value; both bindings drop, and the outer one is the one read.
+        let src = "module t
+            sum Opt { Full { value: Str }, Empty }
+            fn size(let s: Str) -> i64 { ret 1 }
+            fn f(sink xs: List[List[i64]], let b: bool) -> i64 {
+                let cs: Str = \"a\"
+                if b {
+                    let cs: List[i64] = xs[0]
+                    let n: i64 = std.list.len[i64](let cs)
+                }
+                let cs: Str = \"bc\"
+                let m: Opt = Full { value: cs }
+                match m {
+                    Full { value: cs } => { let k: i64 = size(let cs) }
+                    Empty => {}
+                }
+                let r: i64 = size(let cs)
+                ret r
+            }";
+        let t = elab(src);
+        has(
+            &t,
+            &[
+                "let cs: Str = \"a\"",
+                "let cs_1: List[i64] = xs[0]",
+                "let n: i64 = std.list.len[i64](let cs_1)",
+                "let cs_2: Str = \"bc\"",
+                "let m: Opt = Full { value: cs_2 }",
+                "Full { value: cs_2_1 } => {",
+                "let k: i64 = size(let cs_2_1)",
+                "let r: i64 = size(let cs_2)",
+            ],
+        );
     }
 
     #[test]
@@ -1520,6 +1749,109 @@ mod tests {
              fn f(cap io: Io) -> Unit {\n par {\n  {\n   let _t: Result[Str, Bad] = try mk(let 1)\n   jp k(sink v: Str) {\n    let r: Str = move v\n   }\n   match _t {\n    Ok { value: o } => {\n     jump k(o)\n    }\n    Err { error: _ } => {\n     let z: Str = \"e\"\n     jump k(z)\n    }\n   }\n  }\n }\n std.io.print(cap io, let r)\n ret ()\n}\n",
         );
         has(&t, &["std.io.print(cap io, let r)", "drop r", "ret ()"]);
+    }
+
+    #[test]
+    fn a_par_branch_matching_its_join_point_parameter_keeps_it_whole_on_every_jump() {
+        // `v = (f() else -1) else 7` in a `par` branch (#4276): the copy payload bound from the
+        // hoisted join point's parameter moves nothing, so both jumps reach `k6` with `v3` owned.
+        let t = elab(
+            "module t\nfn f(cap io: Io) -> Unit {\n par {\n  {\n   let o: Option[i64] = Some { value: 5 }\n\
+             jp k2(sink v3: Option[i64]) {\n    jp k6(sink v7: i64) {\n     let v: i64 = v7\n    }\n\
+             match v3 {\n     Some { value: o8 } => {\n      jump k6(o8)\n     }\n     None => {\n\
+             jump k6(7)\n     }\n    }\n   }\n   jump k2(o)\n  }\n }\n std.io.print(cap io, let v)\n ret ()\n}\n",
+        );
+        assert_eq!(t.matches("drop v3").count(), 1, "{t}");
+        assert!(!t.contains("rest v3"), "{t}");
+    }
+
+    /// `v = (f() else e -> d) else d` in a `par` branch, with a payload that is not copy
+    /// (#4279), as the elaborator writes it: `k6` sits at the top of the body of `k2`.
+    const NESTED_ELSE: &str = "module t\nfn f(cap io: Io) -> Unit {\n par {\n  {\n\
+         let o: Option[Str] = Some { value: \"five\" }\n   jp k2(sink v3: Option[Str]) {\n\
+         jp k6(sink v7: Str) {\n     let v: Str = move v7\n    }\n    match v3 {\n\
+         Some { value: o8 } => {\n      jump k6(o8)\n     }\n     None => {\n\
+         jump k6(\"none\")\n     }\n    }\n   }\n   jump k2(o)\n  }\n }\n\
+         std.io.print(cap io, let v)\n ret ()\n}\n";
+
+    fn count_line(text: &str, line: &str) -> usize {
+        text.lines().filter(|l| l.trim() == line).count()
+    }
+
+    #[test]
+    fn a_par_branch_nested_else_binding_lives_to_the_end_of_the_scope() {
+        // On main `drop v` ended the body of `k6`, and `v` was read after the `par`: the
+        // interpreter read a cleared register, `--ub` reported ub(8) and native code read freed
+        // memory. The check walks `k6` as part of the branch too, so it accepts the drop after
+        // the read and nothing else.
+        let t = elab(NESTED_ELSE);
+        has(&t, &["std.io.print(cap io, let v)", "drop v", "ret ()"]);
+        assert_eq!(count_line(&t, "drop v"), 1, "{t}");
+    }
+
+    #[test]
+    fn three_nested_else_join_points_of_a_par_branch_all_declare_into_its_scope() {
+        let t = elab(
+            "module t\nfn f(cap io: Io) -> Unit {\n par {\n  {\n\
+             let o: Option[Option[Str]] = None\n   jp k2(sink v3: Option[Option[Str]]) {\n\
+             jp k6(sink v7: Option[Str]) {\n     jp k10(sink v11: Str) {\n\
+             let v: Str = move v11\n     }\n     match v7 {\n      Some { value: o12 } => {\n\
+             jump k10(o12)\n      }\n      None => {\n       jump k10(\"b\")\n      }\n     }\n\
+             }\n    match v3 {\n     Some { value: o8 } => {\n      jump k6(o8)\n     }\n\
+             None => {\n      let n: Option[Str] = Some { value: \"a\" }\n      jump k6(n)\n\
+             }\n    }\n   }\n   jump k2(o)\n  }\n }\n std.io.print(cap io, let v)\n ret ()\n}\n",
+        );
+        has(&t, &["std.io.print(cap io, let v)", "drop v", "ret ()"]);
+        assert_eq!(count_line(&t, "drop v"), 1, "{t}");
+    }
+
+    #[test]
+    fn a_join_point_in_an_arm_of_a_par_branch_keeps_its_own_scope() {
+        // Only the join points at the top of the branch, or of such a body, are part of it: one
+        // in a `match` arm of the branch is a scope of its own and drops what it binds there.
+        let t = elab(
+            "module t\nfn f(cap io: Io, let c: bool) -> Unit {\n par {\n  {\n   if c {\n\
+             let o: Option[Str] = None\n    jp k2(sink v3: Option[Str]) {\n\
+             jp k6(sink v7: Str) {\n      let u: Str = move v7\n      std.io.print(cap io, let u)\n\
+             }\n     match v3 {\n      Some { value: o8 } => {\n       jump k6(o8)\n      }\n\
+             None => {\n       jump k6(\"none\")\n      }\n     }\n    }\n    jump k2(o)\n   }\n\
+             }\n }\n ret ()\n}\n",
+        );
+        has(&t, &["std.io.print(cap io, let u)", "drop u", "}"]);
+        assert_eq!(count_line(&t, "drop u"), 1, "{t}");
+    }
+
+    #[test]
+    fn the_check_walks_a_nested_join_point_of_a_par_branch_as_part_of_it() {
+        // The elaborated program, with `v` dropped in the body of `k6` as well: before #4279 the
+        // check saw a `v` local to `k6`, and an unknown name after the `par`, and accepted it.
+        let good = elab(NESTED_ELSE);
+        let twice = good.replacen(
+            "let v: Str = move v7\n",
+            "let v: Str = move v7\n            drop v\n",
+            1,
+        );
+        assert_ne!(twice, good);
+        let diags = check(&twice);
+        assert_eq!(diags.len(), 1, "{diags:?}\n{twice}");
+        assert!(
+            diags[0]
+                .message
+                .contains("`v` was already consumed or dropped"),
+            "{diags:?}"
+        );
+        // Not dropped after the `par`: the leak is where the function leaves, not where `k6` ends.
+        let leak: String = good
+            .lines()
+            .filter(|l| l.trim() != "drop v")
+            .map(|l| format!("{l}\n"))
+            .collect();
+        let diags = check(&leak);
+        assert_eq!(diags.len(), 1, "{diags:?}\n{leak}");
+        assert!(
+            diags[0].message.contains("`v` is not consumed or dropped") && diags[0].span.line > 20,
+            "{diags:?}\n{leak}"
+        );
     }
 
     #[test]

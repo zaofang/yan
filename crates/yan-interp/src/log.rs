@@ -1,11 +1,10 @@
 //! std.log: logfmt events, spans as child handlers, and the three handlers (RFC 0019 D8 to D10).
 
-use std::io::Write as _;
-
+use yan_rt::record_text::{log_value, push_log_field};
 use yan_std::registry::{Id, id::*};
 
 use super::bind::{Bind, bad_args};
-use super::{Interp, R, Value, unsupported};
+use super::{Interp, R, Value};
 
 const STDERR: i128 = 0;
 const STDOUT: i128 = 1;
@@ -23,16 +22,16 @@ fn rank(level: &Value) -> i128 {
     }
 }
 
-fn handler(sink: i128, min: i128, span: &str, fields: Vec<Value>) -> Value {
-    Value::Data {
-        name: "LogHandler".into(),
-        fields: vec![
-            ("sink".into(), Value::Int(sink)),
-            ("min".into(), Value::Int(min)),
-            ("span".into(), Value::Str(span.into())),
-            ("fields".into(), Value::List(fields)),
-        ],
-    }
+/// A log handler; a span keeps its parent as `inner` (RFC 0176 D3).
+fn handler(sink: i128, min: i128, span: &str, fields: Vec<Value>, inner: Option<Value>) -> Value {
+    let mut fs = vec![
+        ("sink".into(), Value::Int(sink)),
+        ("min".into(), Value::Int(min)),
+        ("span".into(), Value::Str(span.into())),
+        ("fields".into(), Value::List(fields)),
+    ];
+    fs.extend(inner.map(|p| ("inner".into(), p)));
+    crate::record::host("LogHandler", fs)
 }
 
 /// The handler a `log` capability value stands for: the default for its mode, or itself.
@@ -44,6 +43,7 @@ fn resolve(it: &Interp, h: &Value) -> (i128, i128, String, Vec<Value>) {
                 (_, Value::Int(m)),
                 (_, Value::Str(sp)),
                 (_, Value::List(fs)),
+                ..,
             ] => (*s, *m, sp.to_string(), fs.clone()),
             _ => unreachable!("a log handler"),
         },
@@ -54,32 +54,12 @@ fn resolve(it: &Interp, h: &Value) -> (i128, i128, String, Vec<Value>) {
     }
 }
 
-fn quoted(v: &str) -> String {
-    if !v.is_empty()
-        && !v
-            .chars()
-            .any(|c| c == ' ' || c == '=' || c == '"' || c.is_control())
-    {
-        return v.to_owned();
-    }
-    let mut out = String::from("\"");
-    for c in v.chars() {
-        match c {
-            '"' => out += "\\\"",
-            '\\' => out += "\\\\",
-            '\n' => out += "\\n",
-            c => out.push(c),
-        }
-    }
-    out + "\""
-}
-
 fn pairs(fields: &[Value], line: &mut String) {
     for f in fields {
         if let Value::Tuple(kv) = f
             && let [Value::Str(k), Value::Str(v)] = &kv[..]
         {
-            line.push_str(&format!(" {k}={}", quoted(v)));
+            push_log_field(line, k, v);
         }
     }
 }
@@ -93,26 +73,35 @@ fn event(it: &mut Interp, a: &[Value]) -> R<Value> {
     if sink == DISCARD || r < min {
         return Ok(Value::Unit);
     }
-    let name = ["debug", "info", "warn", "error"][r as usize];
+    let line = event_line(sink == STDERR, r, msg, &span, &inherited, fields);
+    let to = if sink == STDOUT {
+        yan_rt::held::Stream::Out
+    } else {
+        yan_rt::held::Stream::Err
+    };
+    crate::hold::line(it, to, &line).map(|()| Value::Unit)
+}
+
+fn event_line(
+    timestamp: bool,
+    rank: i128,
+    msg: &str,
+    span: &str,
+    inherited: &[Value],
+    fields: &[Value],
+) -> String {
+    let name = ["debug", "info", "warn", "error"][rank as usize];
     let mut line = String::new();
-    if sink == STDERR {
+    if timestamp {
         line = format!("ts={:.6} ", jiff::Timestamp::now());
     }
-    line += &format!("level={name} msg={}", quoted(msg));
+    line += &format!("level={name} msg={}", log_value(msg));
     if !span.is_empty() {
-        line += &format!(" span={}", quoted(&span));
+        line += &format!(" span={}", log_value(span));
     }
-    pairs(&inherited, &mut line);
+    pairs(inherited, &mut line);
     pairs(fields, &mut line);
-    let done = if sink == STDOUT {
-        writeln!(it.out, "{line}")
-    } else {
-        writeln!(std::io::stderr(), "{line}")
-    };
-    match done {
-        Ok(()) => Ok(Value::Unit),
-        Err(e) => unsupported(format!("log output: {e}")),
-    }
+    line
 }
 
 fn span(it: &mut Interp, a: &[Value]) -> R<Value> {
@@ -126,7 +115,7 @@ fn span(it: &mut Interp, a: &[Value]) -> R<Value> {
         format!("{parent}/{name}")
     };
     inherited.extend(fields.iter().cloned());
-    Ok(handler(sink, min, &path, inherited))
+    Ok(handler(sink, min, &path, inherited, Some(h.clone())))
 }
 
 pub(super) static BINDS: &[(Id, Bind)] = &[
@@ -134,14 +123,40 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (STD_LOG_SPAN, Bind::Cap(|it, a| span(it, a))),
     (
         STD_TEST_LOG_STDERR,
-        Bind::Plain(|a| Ok(handler(STDERR, rank(&a[0]), "", Vec::new()))),
+        Bind::Plain(|a| Ok(handler(STDERR, rank(&a[0]), "", Vec::new(), None))),
     ),
     (
         STD_TEST_LOG_STDOUT,
-        Bind::Plain(|a| Ok(handler(STDOUT, rank(&a[0]), "", Vec::new()))),
+        Bind::Plain(|a| Ok(handler(STDOUT, rank(&a[0]), "", Vec::new(), None))),
     ),
     (
         STD_TEST_DISCARD_LOG,
-        Bind::Plain(|_| Ok(handler(DISCARD, 0, "", Vec::new()))),
+        Bind::Plain(|_| Ok(handler(DISCARD, 0, "", Vec::new(), None))),
     ),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn renders_direct_and_inherited_keys_as_single_tokens() {
+        let field =
+            |name: &str| Value::Tuple(vec![Value::Str(name.into()), Value::Str("v".into())]);
+        assert_eq!(
+            event_line(
+                false,
+                1,
+                "item",
+                "parent/child",
+                &[field("request.id"), field("line\nname")],
+                &[
+                    field("attribute=name"),
+                    field("attribute%3Dname"),
+                    field("")
+                ],
+            ),
+            "level=info msg=item span=parent/child request.id=v line%0Aname=v attribute%3Dname=v attribute%253Dname=v %=v"
+        );
+    }
+}

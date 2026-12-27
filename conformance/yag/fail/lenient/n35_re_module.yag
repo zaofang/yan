@@ -15,7 +15,7 @@ def f(s: str) -> Match | None:
 def r(s: str) -> str:
     return re.sub("a", "b", s)
 
-def a(s: str) -> list[Match]:
+def a(s: str) -> list[str]:
     return re.findall("a", s)
 
 def p(s: str) -> list[str]:

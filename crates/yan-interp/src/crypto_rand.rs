@@ -10,10 +10,10 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_TEST_FAKE_CRYPTO_RAND,
         Bind::Plain(|a| match a {
-            [data @ Value::Bytes(_)] => Ok(Value::Data {
-                name: "FakeCryptoRand".into(),
-                fields: vec![("data".into(), data.clone())],
-            }),
+            [data @ Value::Bytes(_)] => Ok(crate::record::host(
+                "FakeCryptoRand",
+                vec![("data".into(), data.clone())],
+            )),
             _ => bad_args(STD_TEST_FAKE_CRYPTO_RAND),
         }),
     ),

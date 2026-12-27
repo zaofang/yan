@@ -1,5 +1,5 @@
 use super::*;
-use yan_hir::raise::lenient::FIND_ALL;
+use yan_hir::raise::lenient::{FIND_ALL, FIND_ALL_TEXT};
 
 impl Lower<'_, '_, '_> {
     /// `module.v` names variant `v` of a std sum type declared in `module`, as `math.Up`.
@@ -16,12 +16,61 @@ impl Lower<'_, '_, '_> {
     /// Whether `module.v` names std variant `v` through the module that declares its sum, with
     /// no local or const hiding the module (R852).
     pub(super) fn module_variant(&self, module: &str, v: &str) -> bool {
-        !self.value_bound(module) && self.std_variant(module, v)
+        !self.value_bound(module) && self.std_variant(module, v).is_some()
     }
 
     /// Whether `n` names a local or a module-level const, either of which hides a std module.
     pub(super) fn value_bound(&self, n: &str) -> bool {
         self.locals.contains_key(n) || self.g.consts.contains_key(n)
+    }
+
+    /// E230 for each written name in `names` that is a capability or handler the function uses:
+    /// the binding would hide it, from the code written after and from the clock `select` and
+    /// `with timeout` read (no shadowing, R519; #4026). A loop target may rebind a local (R962),
+    /// not a capability.
+    pub(super) fn no_capability_names<'n>(
+        &mut self,
+        names: impl IntoIterator<Item = &'n str>,
+        at: Span,
+    ) {
+        for n in names {
+            if self.sig.caps.iter().any(|c| c == n) || self.handlers.iter().any(|c| c == n) {
+                self.err(
+                    "E230",
+                    at,
+                    yan_diag::message("E230.capability", &[("target", n)]),
+                );
+            }
+        }
+    }
+
+    /// The capturing groups of the pattern when `x` is the std module's `regex.compile` (or
+    /// `re.compile`) of a string literal, with no local or const hiding the module.
+    fn literal_groups(&self, x: &j::Expr) -> Option<usize> {
+        let j::ExprKind::Call(f, args) = &x.kind else {
+            return None;
+        };
+        let j::ExprKind::Attr(m, c, _) = &f.kind else {
+            return None;
+        };
+        let ([a], true) = (args.as_slice(), c == "compile") else {
+            return None;
+        };
+        let j::ExprKind::Name(n) = &m.kind else {
+            return None;
+        };
+        if !matches!(n.as_str(), "regex" | "re") || self.value_bound(n) || a.name.is_some() {
+            return None;
+        }
+        match &a.kind {
+            j::ArgKind::Expr(j::Expr {
+                kind: j::ExprKind::Lit(j::Lit::Str { prefix, value }),
+                ..
+            }) if matches!(prefix.as_str(), "" | "r") => yan_std::regex::build(value)
+                .ok()
+                .map(|r| yan_std::regex::groups(&r)),
+            _ => None,
+        }
     }
 
     /// Construct variant `n` of sum `s`, written bare or as `S.n` (R799).
@@ -43,7 +92,7 @@ impl Lower<'_, '_, '_> {
             .expect("declared")
             .1;
         let ps = field_params(fs, 0, at);
-        if ps.is_empty() && args.is_empty() && !self.g.shared_variants.contains(n) {
+        if ps.is_empty() && args.is_empty() && self.g.variant_path(n, s).len() == 1 {
             return Ok((
                 Rhs::Atom(Atom::Name(n.to_owned(), at)),
                 Ty::Data(s.to_owned()),
@@ -54,11 +103,9 @@ impl Lower<'_, '_, '_> {
         Ok((r, Ty::Data(s.to_owned()), None))
     }
 
-    pub(super) fn std_variant(&self, module: &str, v: &str) -> bool {
-        self.g
-            .variant_of
-            .get(v)
-            .is_some_and(|s| crate::stdlib::sum_module(s) == Some(module))
+    /// The std sum whose variant `module.v` names ([`Globals::std_variant_sum`]).
+    pub(super) fn std_variant(&self, module: &str, v: &str) -> Option<String> {
+        self.g.std_variant_sum(module, v).map(str::to_owned)
     }
 
     /// The arguments of a std call matched to `names`: positional, then by keyword, then the
@@ -163,8 +210,12 @@ impl Lower<'_, '_, '_> {
         let Some(xs) = self.bind_std(args, &p.names, p.positional, what, at)? else {
             return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
         };
-        for (x, (take, pt)) in xs.into_iter().zip(&p.params) {
-            let (a, t) = self.atom(x, Some(pt))?;
+        for ((x, (_, default)), (take, pt)) in xs.into_iter().zip(&p.names).zip(&p.params) {
+            let (a, t) = if default.is_some_and(|d| std::ptr::eq(d, x)) {
+                self.std_written(x, pt)?
+            } else {
+                self.atom(x, Some(pt))?
+            };
             self.expect(&t, pt, x.span);
             lead.push(Arg::Value(
                 if *take { Conv::Sink } else { Conv::Let },
@@ -189,6 +240,41 @@ impl Lower<'_, '_, '_> {
             .is_some_and(|t| self.g.std_bound(&t, m, &self.sig.tparams).is_some())
     }
 
+    /// The place `p` of type `t` as an atom: its root, or a temporary of its projection.
+    fn place_atom(&mut self, p: Place, t: &Ty, at: Span) -> Atom {
+        if p.projs.is_empty() {
+            Atom::Name(p.root, p.root_span)
+        } else {
+            self.tmp(t, Rhs::Proj(p), at)
+        }
+    }
+
+    /// `copy v` of a `StrView` is the `str` of its chars (4.2), and a `str` method reads that
+    /// copy, whatever expression the view `a` came from.
+    #[allow(clippy::too_many_arguments)]
+    fn view_text_method(
+        &mut self,
+        a: Atom,
+        t: Ty,
+        span: Span,
+        m: &str,
+        name_at: Span,
+        args: &[j::Arg],
+        at: Span,
+    ) -> R<(Rhs, Ty, Option<Ty>)> {
+        let (a, t) = self.str_of_view(&Ty::Str, a, t, span);
+        if m == "copy" && args.is_empty() {
+            return Ok((Rhs::Atom(a), t, None));
+        }
+        let n = self.fresh("t");
+        self.bind(&n, false, &t, Rhs::Atom(a), span, span);
+        let recv = j::Expr {
+            kind: j::ExprKind::Name(n),
+            span,
+            paren: false,
+        };
+        self.method(&recv, m, name_at, args, at)
+    }
     pub(super) fn method(
         &mut self,
         b: &j::Expr,
@@ -197,6 +283,9 @@ impl Lower<'_, '_, '_> {
         args: &[j::Arg],
         at: Span,
     ) -> R<(Rhs, Ty, Option<Ty>)> {
+        if let Some(r) = self.lazy_force(b, m, args, at)? {
+            return Ok(r);
+        }
         if let Some(Ty::MutView(_)) = self.ty_of_local(b)
             && crate::stdlib::decl(&format!("std.mut_slices.{m}")).is_none()
             && (m == "copy" || crate::stdlib::decl(&format!("std.slices.{m}")).is_some())
@@ -217,27 +306,18 @@ impl Lower<'_, '_, '_> {
             && crate::stdlib::decl(&format!("std.str_slices.{m}")).is_none()
             && (m == "copy" || crate::stdlib::decl(&format!("std.text.{m}")).is_some())
         {
-            // `copy v` of a `StrView` is the `str` of its chars (4.2), and a `str` method reads
-            // that copy.
             let (a, t) = self.atom(b, None)?;
-            let (a, t) = self.str_of_view(&Ty::Str, a, t, b.span);
-            if m == "copy" && args.is_empty() {
-                return Ok((Rhs::Atom(a), t, None));
-            }
-            let n = self.fresh("t");
-            self.bind(&n, false, &t, Rhs::Atom(a), b.span, b.span);
-            let recv = j::Expr {
-                kind: j::ExprKind::Name(n),
-                span: b.span,
-                paren: false,
-            };
-            return self.method(&recv, m, name_at, args, at);
+            return self.view_text_method(a, t, b.span, m, name_at, args, at);
         }
         if m == "copy" && args.is_empty() {
             let (p, t) = self.place(b)?;
             if let Ty::View(e) = &t {
                 let (r, t) = self.copy_view(p, e, at);
                 return Ok((r, t, None));
+            }
+            if t == Ty::StrView {
+                let a = self.place_atom(p, &t, b.span);
+                return self.view_text_method(a, t, b.span, m, name_at, args, at);
             }
             return Ok((Rhs::Copy(p), t, None));
         }
@@ -273,8 +353,30 @@ impl Lower<'_, '_, '_> {
         if let Some(r) = self.handler_call(b, m, args, at)? {
             return Ok(r);
         }
-        // A call receiver has no type until lowered; bind it so a function of this module or
-        // the prelude (`set`) does not hide the receiver's own method.
+        // A call or slice receiver has no type until lowered; bind it so a function of this
+        // module or the prelude (`set`) does not hide the receiver's own method. A slice is a
+        // new value or a view, never a place a method writes back to: a method that writes to
+        // its receiver is E403 on it, and any other is looked up again as a local's.
+        if self.g.fns.contains_key(m)
+            && matches!(b.kind, j::ExprKind::Slice(..))
+            && let (Atom::Name(n, _), t) = self.atom(b, None)?
+        {
+            let writes = t
+                .module()
+                .and_then(|module| crate::stdlib::decl(&format!("std.{module}.{m}")))
+                .and_then(|d| d.method(&t, &self.g.std_shadow))
+                .is_some_and(|d| d.inout);
+            if writes {
+                self.err("E403", b.span, temporary_receiver(&format!("`{m}`")));
+                return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
+            }
+            let recv = j::Expr {
+                kind: j::ExprKind::Name(n),
+                span: b.span,
+                paren: false,
+            };
+            return self.method(&recv, m, name_at, args, at);
+        }
         let bound;
         let b = if self.g.fns.contains_key(m)
             && matches!(b.kind, j::ExprKind::Call(..))
@@ -386,7 +488,8 @@ impl Lower<'_, '_, '_> {
             (Ty::Str, "is_upper") => "isupper",
             (Ty::Str, "is_lower") => "islower",
             (Ty::Str, "is_space") => "isspace",
-            (Ty::Data(n), m) if n == "Regex" && FIND_ALL[..2].contains(&m) => "find_all",
+            (t, m) if self.g.is_std(t, "Regex") && m == FIND_ALL[0] => "find_all",
+            (t, FIND_ALL_TEXT) if self.g.is_std(t, "Regex") => "find_all_text",
             (Ty::List(_), "pop") if args.len() == 1 => "remove_at",
             (Ty::Dict(..), "pop") if args.len() == 1 => "remove",
             _ => m,
@@ -407,12 +510,20 @@ impl Lower<'_, '_, '_> {
                 ),
             );
         }
-        if canon == "find_all" && canon != m && !self.cx.strict {
-            // The written name is one of two N34 reads as `find_all` (R853).
+        if matches!(canon, "find_all" | "find_all_text") && canon != m && !self.cx.strict {
+            // Raise prints the Python name back (R853).
             self.mark_call(at, yan_surface::Mark::Lenient("N34".into()));
-            self.mark_call(at, yan_surface::Mark::Alias(m.to_owned()));
         }
         let m = if self.cx.strict { m } else { canon };
+        // `find_all_text`'s `pre`, refuted at check time for a literal pattern (RFC 0196 D1).
+        if self.g.is_std(&t, "Regex")
+            && m == "find_all_text"
+            && let Some(n) = self.literal_groups(b)
+            && n > 1
+        {
+            let msg = yan_diag::message("E501.find_all_text_groups", &[("n", &n.to_string())]);
+            self.err("E501", at, msg);
+        }
         let m = if t == Ty::Str && m == "len" {
             if self.cx.strict {
                 let s = self.cx.text(b.span);
@@ -439,7 +550,11 @@ impl Lower<'_, '_, '_> {
             span: at,
         }];
         let args = match &t {
-            Ty::Data(n) if n == "Match" && m == "group" && args.is_empty() && !self.cx.strict => {
+            t if self.g.is_std(t, "Match")
+                && m == "group"
+                && args.is_empty()
+                && !self.cx.strict =>
+            {
                 let item = self.item.clone();
                 self.cx.note(
                     "N34",
@@ -451,6 +566,25 @@ impl Lower<'_, '_, '_> {
             }
             _ => args,
         };
+        // N53: `x.to_str()` on anything but a `char`, and `x.to_string()` and `x.__str__()`, are
+        // `str(x)`.
+        if !self.cx.strict
+            && args.is_empty()
+            && (matches!(m, "to_string" | "__str__") || m == "to_str" && t != Ty::Char)
+            && !self.has_trait_method(b, m)
+            && !self.std_bound_method(b, m)
+        {
+            let x = if p.projs.is_empty() {
+                Atom::Name(p.root, p.root_span)
+            } else {
+                self.tmp(&t, Rhs::Proj(p), b.span)
+            };
+            let msg = yan_diag::message("N53.str_method", &[("m", m)]);
+            self.lenient("N53", at, &msg);
+            self.mark_call(at, yan_surface::Mark::Lenient("N53".into()));
+            self.mark_call(at, yan_surface::Mark::Alias(m.to_owned()));
+            return Ok((Rhs::Atom(self.show(x, &t, at)), Ty::Str, None));
+        }
         // `std.text` declares these on `str` only; a `char` goes through its text.
         if t == Ty::Char
             && matches!(m, "upper" | "lower" | "parse_int" | "parse_float")
@@ -501,6 +635,7 @@ impl Lower<'_, '_, '_> {
             } else {
                 let msg = yan_diag::message("E200.function_takes_first", &[("m", m), ("t", &ty)]);
                 self.err("E200", at, msg);
+                self.cx.miss_may_be_unread();
             }
             return Ok((Rhs::Proj(p), e(), None));
         };
@@ -521,10 +656,13 @@ impl Lower<'_, '_, '_> {
                 yan_diag::message("E903.dereferences_ptr_call", &[("m", m)]),
             );
         }
-        if path == "std.arena.ref.set" {
-            self.ref_set_exclusive(b, at);
-        }
         let Some(d) = crate::stdlib::decl(&path) else {
+            if t == Ty::StrView
+                && (m == "copy" || crate::stdlib::decl(&format!("std.text.{m}")).is_some())
+            {
+                let a = self.place_atom(p, &t, b.span);
+                return self.view_text_method(a, t, b.span, m, name_at, args, at);
+            }
             let names = crate::stdlib::members(module);
             if matches!(t, Ty::Coll("iter", _)) && m == "len" {
                 self.err(
@@ -559,19 +697,46 @@ impl Lower<'_, '_, '_> {
                 m,
                 names,
             );
+            self.cx.miss_may_be_unread();
             return Ok((Rhs::Proj(p), e(), None));
         };
         if m == "len"
             || matches!(
                 path.as_str(),
-                "std.dict.index" | "std.collections.sorted_dict.index" | "std.list.concat"
+                "std.dict.index"
+                    | "std.collections.sorted_dict.index"
+                    | "std.list.concat"
+                    // Its Core is a store's, `m[k] = v` (RFC 0200 D2).
+                    | "std.dict.insert"
+                    | "std.collections.sorted_dict.insert"
             )
         {
             self.mark_call(at, yan_surface::Mark::Method);
         }
-        if let Some(stored) = d.method(&t).filter(|s| s.inout) {
-            self.note_store(b, args, &stored.params);
+        let mut slash = None;
+        let mut names = Vec::new();
+        for p in &d.def.params {
+            match p {
+                j::Param::Value { name, default, .. } => {
+                    names.push((name.as_str(), default.as_ref()))
+                }
+                j::Param::Slash => slash = Some(names.len()),
+                _ => {}
+            }
         }
+        // A std function with no parameter takes no receiver (`xs.new()`), so it is no method.
+        if names.is_empty() {
+            self.err(
+                "E203",
+                name_at,
+                yan_diag::message(
+                    "E203.method",
+                    &[("t", &self.ty_text(&t).to_string()), ("m", m)],
+                ),
+            );
+            return Ok((Rhs::Proj(p), e(), None));
+        }
+        names.remove(0);
         if !d.intrinsic || d.typed_at_call() {
             // A receiver that is not a place was lowered into `p.root` above; naming it keeps
             // `user_call` from lowering it a second time.
@@ -593,17 +758,40 @@ impl Lower<'_, '_, '_> {
         // A fallible method (`b.decode_utf8()`) is typed as its plain signature, which carries
         // the failure type.
         if d.def.ret.as_ref().is_some_and(|r| !r.fail.is_empty())
-            && let Some(mut plain) = d.plain()
+            && let Some(mut plain) = d.plain(&self.g.std_shadow)
         {
             let (_, self_ty) = plain.params.remove(0);
             plain.names.remove(0);
             self.expect(&t, &self_ty, b.span);
-            let a = if p.projs.is_empty() {
-                Atom::Name(p.root, p.root_span)
+            // A `var self` (`l.accept()?`) is passed `inout`, as the infallible branch below
+            // passes it (4.1, R1478).
+            let var_self = matches!(
+                d.def.params.first(),
+                Some(j::Param::Value {
+                    conv: Some(j::Conv::Var),
+                    ..
+                })
+            );
+            let recv = if var_self {
+                if self.view_write(b) {
+                    return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
+                }
+                if root(b).is_none() {
+                    self.err("E403", b.span, temporary_receiver(&format!("`{m}`")));
+                }
+                if !p.projs.is_empty() {
+                    return unsupported(yan_diag::message(
+                        "E017.fallible_field_element",
+                        &[("m", m)],
+                    ));
+                }
+                Arg::Value(Conv::Inout, Atom::Name(p.root, p.root_span), b.span)
+            } else if p.projs.is_empty() {
+                let_arg(Atom::Name(p.root, p.root_span))
             } else {
-                self.tmp(&t, Rhs::Proj(p), b.span)
+                let_arg(self.tmp(&t, Rhs::Proj(p), b.span))
             };
-            return self.std_call(&path, plain, vec![let_arg(a)], args, m, at);
+            return self.std_call(&path, plain, vec![recv], args, m, at);
         }
         let Some(crate::stdlib::Method {
             inout,
@@ -612,7 +800,7 @@ impl Lower<'_, '_, '_> {
             ret,
             targs,
             fail,
-        }) = d.method(&t)
+        }) = d.method(&t, &self.g.std_shadow)
         else {
             return unsupported(yan_diag::message(
                 "E017.message_7",
@@ -631,9 +819,6 @@ impl Lower<'_, '_, '_> {
             if root(b).is_none() {
                 self.err("E403", b.span, temporary_receiver(&format!("`{m}`")));
             }
-            if let Some((r, sp)) = super::borrows::root_name(b) {
-                self.source_exclusive(&r, sp, at, super::borrows::Access::Write);
-            }
             if p.projs.is_empty() {
                 Arg::Value(Conv::Inout, Atom::Name(p.root, p.root_span), b.span)
             } else {
@@ -643,7 +828,6 @@ impl Lower<'_, '_, '_> {
                 Arg::Value(Conv::Inout, w, b.span)
             }
         } else if take {
-            self.move_exclusive(b, at);
             if !p.projs.is_empty() {
                 return unsupported(yan_diag::message(
                     "E017.consuming_place_inside",
@@ -659,36 +843,27 @@ impl Lower<'_, '_, '_> {
             };
             let_arg(a)
         };
-        // Trailing parameters with a default may be left out (`s.split()`, `sc.drain()`).
-        let defaults: Vec<_> = d
-            .def
-            .params
-            .iter()
-            .filter_map(|p| match p {
-                j::Param::Value { default, .. } => Some(default),
-                _ => None,
-            })
-            .skip(1)
-            .collect();
-        let defaulted = defaults.iter().rev().take_while(|d| d.is_some()).count();
-        let n = args.len().clamp(params.len() - defaulted, params.len());
-        let Some(xs) = self.positional(args, n, m, at)? else {
+        // Arguments bind by position or by the declared name, as a non-intrinsic std method's
+        // do; a parameter with a default may be left out (`s.split()`, `sc.drain()`).
+        let positional = slash.map_or(0, |s| s.saturating_sub(1));
+        let Some(xs) = self.bind_std(args, &names, positional, m, at)? else {
             return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), e(), None));
         };
         let mut out = vec![recv];
-        for (x, (take, pt)) in xs.into_iter().zip(&params) {
+        for ((x, (_, default)), (take, pt)) in xs.into_iter().zip(&names).zip(&params) {
+            if default.is_some_and(|d| std::ptr::eq(d, x)) {
+                let (a, _) = self.std_written(x, pt)?;
+                out.push(let_arg(a));
+                continue;
+            }
             let (a, xt) = self.atom(x, Some(pt))?;
+            let (a, xt) = self.str_of_view(pt, a, xt, x.span);
             self.expect(&xt, pt, x.span);
             let conv = if *take { Conv::Sink } else { Conv::Let };
             if *take {
                 self.implicit_copy(&a, &xt, x.span);
             }
             out.push(Arg::Value(conv, a, x.span));
-        }
-        for (d, (_, pt)) in defaults.iter().zip(&params).skip(n) {
-            let d = d.as_ref().expect("a trailing default");
-            let (a, _) = self.atom(d, Some(pt))?;
-            out.push(let_arg(a));
         }
         let rhs = Rhs::Call(call(&path, targs, out, at));
         let stored = inout && !stores.is_empty();
@@ -718,6 +893,9 @@ impl Lower<'_, '_, '_> {
         let (Some((x, tx)), Some((y_, ty))) = (self.pure_atom(a), self.pure_atom(b)) else {
             return Ok(None);
         };
+        // An integer literal takes the other operand's integer type, as a comparison's does.
+        let tx = self.pure_lit(&x, tx, &ty);
+        let ty = self.pure_lit(&y_, ty, &tx);
         if tx != ty {
             return Ok(None);
         }
@@ -748,11 +926,17 @@ impl Lower<'_, '_, '_> {
         self.operation(f, e, name, "i64", false)
     }
 
-    /// A `pre` of an `unsafe fn` as one Yan Core `requires`, so every backend sees the clause and
-    /// `--ub` can report it as item 16 (RFC 0076 D5): itself when it is one operation, else a
-    /// call of a generated `__pre_<f>_<k>` over `f`'s value parameters that returns it.
-    pub(super) fn unsafe_pre(&mut self, f: &j::FuncDef, k: usize, e: &j::Expr) -> R<y::Expr> {
-        let name = format!("__pre_{}_{k}", f.name);
+    /// A `pre` or `post` as one Yan Core `requires` or `ensures`, so a violation panics with kind
+    /// `contract` naming its clause on every backend (8.5, R882): itself when it is one
+    /// operation, else a call of a generated helper that returns it, over the value parameters
+    /// it reads and, for a `post`, `out` and each `old_p` it reads (`word` is `pre` or `post`).
+    pub(super) fn clause(
+        &mut self,
+        f: &j::FuncDef,
+        word: &str,
+        k: usize,
+        e: &j::Expr,
+    ) -> R<y::Expr> {
         let mut read = Vec::new();
         super::walk(e, &mut |x| {
             if let j::ExprKind::Name(n) = &x.kind {
@@ -763,7 +947,122 @@ impl Lower<'_, '_, '_> {
         for n in &read {
             self.last_use.mark_read(n);
         }
-        self.operation(f, e, name, "bool", true)
+        let mut e = e.clone();
+        // The helper is a function of its own, so the instance's stage-0 values go in as
+        // literals (10.1).
+        let stage: HashMap<String, j::Expr> = self
+            .stage
+            .iter()
+            .map(|(n, v)| (n.clone(), stage_lit(*v, e.span)))
+            .collect();
+        super::subscript::subst(&mut e, &stage);
+        let mut extra: Vec<(String, j::Type, Ty)> = Vec::new();
+        if word == "post" {
+            for p in super::olds(std::slice::from_ref(&e)) {
+                let ty = f.params.iter().find_map(|q| match q {
+                    j::Param::Value { name, ty, .. } if *name == p => Some(ty.clone()),
+                    _ => None,
+                });
+                let core = self.sig.params.iter().find(|q| q.name == p);
+                if let (Some(ty), Some(q)) = (ty, core) {
+                    extra.push((format!("old_{p}"), ty, q.ty.clone()));
+                }
+            }
+            unold(&mut e);
+            if read.iter().any(|n| n == "out") {
+                // No annotation is `Unit`, written `None` (6.1).
+                let ty = f.ret.as_ref().and_then(|r| r.ty.clone());
+                let ty = ty.unwrap_or(j::Type::None);
+                extra.insert(0, ("out".into(), ty, self.sig.ret.clone()));
+            }
+        }
+        self.clause_names = extra
+            .iter()
+            .map(|(n, _, t)| (n.clone(), t.clone()))
+            .collect();
+        // Only a `bool` is a clause as it stands; the helper takes any other through the
+        // condition rule (N15, or E201 under `--strict`).
+        let boolean = matches!(e.kind, j::ExprKind::Compare(..))
+            || self.pure_atom(&e).is_some_and(|(_, t)| t == Ty::Bool);
+        let pure = if boolean { self.pure(&e) } else { Ok(None) };
+        self.clause_names.clear();
+        if let Some(x) = pure? {
+            return Ok(x);
+        }
+        let extra = extra.into_iter().map(|(n, t, _)| (n, t)).collect();
+        self.helper(
+            f,
+            &e,
+            &format!("__{word}_{}_{k}", f.name),
+            "bool",
+            true,
+            extra,
+        )
+    }
+
+    /// Whether contract `e` reads a ghost value, so it is a proof obligation only (8.7).
+    pub(super) fn ghostly(&self, e: &j::Expr) -> bool {
+        let mut hit = false;
+        super::walk(e, &mut |x| {
+            hit |= matches!(&x.kind, j::ExprKind::Name(n)
+                if self.ghosts.contains(n) && !self.locals.contains_key(n))
+        });
+        hit
+    }
+
+    /// What a `post` gives meaning to (13.1, R1461): `out` is the result and `old_p` the entry
+    /// value of `p` for each `old(p)` it reads, so a parameter or a name the `post` binds with
+    /// one of those names is E230. A `post` on values that are not ghost is an `ensures`, which
+    /// checks the result after the body, so no call is in tail position (E273 at each `become`).
+    pub(super) fn post_names(&mut self, body: &j::Body, sig: &Sig) {
+        let posts: Vec<j::Expr> = body
+            .contracts
+            .iter()
+            .filter_map(|c| match c {
+                j::Contract::Post(e) => Some(e.clone()),
+                _ => None,
+            })
+            .collect();
+        if posts.is_empty() {
+            return;
+        }
+        let item = self.item.clone();
+        if let Some(p) = sig.params.iter().find(|p| p.name == "out") {
+            self.cx
+                .err("E230", p.span, &item, yan_diag::message("E230", &[]));
+        }
+        for p in super::olds(&posts) {
+            let old = format!("old_{p}");
+            let message = || yan_diag::message("E230.old_name", &[("name", &old), ("p", &p)]);
+            if let Some(q) = sig.params.iter().find(|q| q.name == old) {
+                self.cx.err("E230", q.span, &item, message());
+            }
+            for e in &posts {
+                super::walk(e, &mut |x| {
+                    let binds = match &x.kind {
+                        j::ExprKind::Comp { target, .. } => target.contains(&old),
+                        j::ExprKind::Lambda(params, _) => params.contains(&old),
+                        j::ExprKind::Fallback(_, fb) => {
+                            matches!(&**fb, j::Fallback::Bind(n, _) if *n == old)
+                        }
+                        _ => false,
+                    };
+                    if binds {
+                        self.cx.err("E230", x.span, &item, message());
+                    }
+                });
+            }
+        }
+        // A `post` on ghost values is a proof obligation only (8.7), with no `ensures`.
+        self.ensures = posts.iter().any(|e| !self.ghostly(e));
+    }
+
+    /// E273 for a `become` at `at` in a function whose `ensures` checks the result after it
+    /// (R1461); lowering reaches only the taken branch of a stage-0 `if` (10.1).
+    pub(super) fn become_with_ensures(&mut self, at: Span) {
+        if self.ensures {
+            self.err("E273", at, yan_diag::message("E273.become_with_post", &[]));
+        }
     }
 
     fn operation(
@@ -774,6 +1073,24 @@ impl Lower<'_, '_, '_> {
         ret: &str,
         only_read: bool,
     ) -> R<y::Expr> {
+        if let Some(x) = self.pure(e)? {
+            return Ok(x);
+        }
+        self.helper(f, e, &name, ret, only_read, Vec::new())
+    }
+
+    /// A generated function returning `e` over `f`'s value parameters (those `e` reads when
+    /// `only_read`) and then `extra`, and its call. A clause's helper (`only_read`) is named
+    /// `prefix` plus its content hash, so two of one name are one function.
+    fn helper(
+        &mut self,
+        f: &j::FuncDef,
+        e: &j::Expr,
+        prefix: &str,
+        ret: &str,
+        only_read: bool,
+        extra: Vec<(String, j::Type)>,
+    ) -> R<y::Expr> {
         let mut read = HashSet::new();
         if only_read {
             super::walk(e, &mut |x| {
@@ -781,9 +1098,6 @@ impl Lower<'_, '_, '_> {
                     read.insert(n.clone());
                 }
             });
-        }
-        if let Some(x) = self.pure(e)? {
-            return Ok(x);
         }
         let params: Vec<j::Param> = f
             .params
@@ -800,6 +1114,13 @@ impl Lower<'_, '_, '_> {
                 }
                 _ => None,
             })
+            .chain(extra.into_iter().map(|(name, ty)| j::Param::Value {
+                conv: None,
+                name,
+                span: e.span,
+                ty,
+                default: None,
+            }))
             .collect();
         let args = params
             .iter()
@@ -812,7 +1133,7 @@ impl Lower<'_, '_, '_> {
             .collect();
         let h = j::FuncDef {
             unsafe_at: None,
-            name: name.clone(),
+            name: prefix.to_owned(),
             name_span: e.span,
             tparams: f.tparams.clone(),
             params,
@@ -837,10 +1158,28 @@ impl Lower<'_, '_, '_> {
         };
         // The helper has no source of its own, so it leaves no spelling marks.
         let kept = self.cx.spelling();
-        let sig = crate::sig(self.g, &h, self.cx)?;
+        let mut sig = crate::sig(self.g, &h, self.cx)?;
+        sig.cond_ret = ret == "bool";
+        // The helper takes the enclosing function's type parameters, and the call passes them on.
+        let targs = sig
+            .tparams
+            .iter()
+            .map(|(n, _)| Ty::Param(n.clone()).targ())
+            .collect();
+        let seen = self.cx.diags.len();
         let fd = function(self.g, &h, &sig, false, self.cx);
+        // What the helper reports is about its clause, in the enclosing function.
+        for d in &mut self.cx.diags[seen..] {
+            d.item = self.item.clone();
+        }
         self.cx.restore_spelling(kept);
-        let fd = fd?;
+        let mut fd = fd?;
+        let name = if only_read {
+            content_name(prefix, &fd)
+        } else {
+            prefix.to_owned()
+        };
+        fd.path = vec![name.clone()];
         let mut generated = self.g.generated.borrow_mut();
         if !generated
             .iter()
@@ -852,15 +1191,27 @@ impl Lower<'_, '_, '_> {
                 span: e.span,
             });
         }
-        Ok(y::Expr::Call(call(&name, Vec::new(), args, e.span)))
+        Ok(y::Expr::Call(call(&name, targs, args, e.span)))
+    }
+
+    fn pure_lit(&mut self, a: &Atom, t: Ty, other: &Ty) -> Ty {
+        match (a, other) {
+            (Atom::Lit(Literal::Int(s), at), Ty::Fixed(_)) if t == Ty::Int && !other.is_float() => {
+                self.int_lit_ty(s, Some(other), *at)
+            }
+            _ => t,
+        }
     }
 
     pub(super) fn pure_atom(&self, e: &j::Expr) -> Option<(Atom, Ty)> {
         match &e.kind {
             j::ExprKind::Name(n) => self
-                .locals
-                .get(n)
-                .map(|l| (Atom::Name(n.clone(), e.span), l.ty.clone())),
+                .clause_names
+                .iter()
+                .find(|(c, _)| c == n)
+                .map(|(_, t)| t.clone())
+                .or_else(|| self.locals.get(n).map(|l| l.ty.clone()))
+                .map(|t| (Atom::Name(n.clone(), e.span), t)),
             j::ExprKind::Lit(l) if !matches!(l, j::Lit::None) => {
                 Some((Atom::Lit(literal(l).ok()?, e.span), lit_ty(l)))
             }
@@ -874,4 +1225,62 @@ impl Lower<'_, '_, '_> {
             _ => None,
         }
     }
+}
+
+/// `old(p)` in a `post` as the name `old_p`, the entry value `ensures` reads (R882).
+/// Stage-0 value `v` as a literal expression at `at`.
+fn stage_lit(v: super::Sv, at: Span) -> j::Expr {
+    let lit = |l| j::Expr {
+        kind: j::ExprKind::Lit(l),
+        span: at,
+        paren: false,
+    };
+    match v {
+        super::Sv::Bool(b) => lit(j::Lit::Bool(b)),
+        super::Sv::Int(n) if n < 0 => j::Expr {
+            kind: j::ExprKind::Unary(
+                "-",
+                Box::new(lit(j::Lit::Int(n.unsigned_abs().to_string()))),
+            ),
+            span: at,
+            paren: false,
+        },
+        super::Sv::Int(n) => lit(j::Lit::Int(n.to_string())),
+    }
+}
+
+fn unold(e: &mut j::Expr) {
+    if let j::ExprKind::Call(f, args) = &e.kind
+        && matches!(&f.kind, j::ExprKind::Name(o) if o == "old")
+        && let [
+            j::Arg {
+                kind: j::ArgKind::Expr(x),
+                ..
+            },
+        ] = args.as_slice()
+        && let j::ExprKind::Name(p) = &x.kind
+    {
+        e.kind = j::ExprKind::Name(format!("old_{p}"));
+        return;
+    }
+    j::children_mut(e, &mut unold);
+}
+
+/// `prefix` and the first 8 hex digits of the hash of helper `fd`, so a name fixes its body.
+fn content_name(prefix: &str, fd: &y::FnDef) -> String {
+    let m = y::Module {
+        header: Vec::new(),
+        path: Default::default(),
+        items: vec![y::Item {
+            attrs: Vec::new(),
+            kind: y::ItemKind::Fn(fd.clone()),
+            span: Default::default(),
+        }],
+    };
+    let h = yan_core::hash::hash_module(&m)
+        .ok()
+        .and_then(|h| h.into_iter().next())
+        .map(|h| h.identity.to_string())
+        .unwrap_or_default();
+    format!("{prefix}_{}", &h[..h.len().min(8)])
 }

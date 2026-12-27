@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 
+use yan_core::derive::STD_UNSAFE;
 use yan_hir as j;
 
 use crate::Cx;
@@ -70,6 +71,9 @@ pub(crate) fn check(m: &mut j::Module, cx: &mut Cx) {
         if let Some((t, _)) = traits.get(tr) {
             let written = i.fns.len();
             conform(i, t, true, at, cx);
+            for (_, f) in &i.fns[written..] {
+                crate::package::inherit_method(&mut cx.links.homes, i, &f.name, &t.name);
+            }
             // The trait keeps each default body in Yan Core (RFC 0115 D1); its specializations
             // here are named so that `raise` prints the body once, in the trait (#2808).
             let kept = |m: &str| {
@@ -96,9 +100,6 @@ pub(crate) fn check(m: &mut j::Module, cx: &mut Cx) {
         }
     }
 }
-
-/// The std traits declared `unsafe trait` (10.2, R1288).
-pub(crate) const STD_UNSAFE: [&str; 3] = ["Allocator", "Send", "Sync"];
 
 /// An impl's `unsafe` matches its trait's (E920), and an `unsafe impl` is in an ffi module (E901).
 fn unsafe_marker(is_unsafe: bool, unsafe_trait: bool, tr: &str, at: yan_diag::Span, cx: &mut Cx) {
@@ -237,7 +238,8 @@ fn std_signature(f: &j::FuncDef, i: &j::Impl, from: bool, arity: usize) -> bool 
     derived::same_signature(&want, f)
 }
 
-/// `local`: `t` is declared in the module, so its signatures are labelled where they are written.
+/// `local`: `t` is declared in the package, so its signatures are labelled where they are written,
+/// in its own module's file for a trait copied from another (R290).
 fn conform(i: &mut j::Impl, t: &j::Trait, local: bool, at: yan_diag::Span, cx: &mut Cx) {
     let tr = &t.name;
     let mut missing = Vec::new();
@@ -279,9 +281,11 @@ fn conform(i: &mut j::Impl, t: &j::Trait, local: bool, at: yan_diag::Span, cx: &
                 ),
             );
             if local {
-                cx.label(
+                let module = cx.module_of(&t.name);
+                cx.label_in(
                     sig.name_span,
                     &yan_diag::message("E298.label_declared", &[]),
+                    &module,
                 );
             }
         } else if sig.unsafe_at.is_some() != f.unsafe_at.is_some() {
@@ -293,9 +297,11 @@ fn conform(i: &mut j::Impl, t: &j::Trait, local: bool, at: yan_diag::Span, cx: &
             let msg = yan_diag::message(key, &[("name", f.name.as_str()), ("tr", tr.as_str())]);
             cx.err(CODE, f.name_span, tr, msg);
             if local {
-                cx.label(
+                let module = cx.module_of(&t.name);
+                cx.label_in(
                     sig.name_span,
                     &yan_diag::message("E298.label_declared", &[]),
+                    &module,
                 );
             }
         }

@@ -300,6 +300,11 @@ pub(crate) fn check(
             "explore" => {
                 return unsupported(yan_diag::message("decorators.explore_other_than", &[]));
             }
+            // Carried to Core, where `yan test` reads the trace it binds (7.6).
+            "replay" if replay(it).is_some() => {}
+            "replay" => {
+                return unsupported(yan_diag::message("decorators.replay_other_than", &[]));
+            }
             "capability" if matches!(it.kind, j::ItemKind::Trait(_)) => {}
             // Carried to Core, where the auto-trait facts read it (RFC 0135 D4).
             "thread_affine" if matches!(it.kind, j::ItemKind::Extern(_)) => {}
@@ -447,6 +452,38 @@ pub(crate) fn explore(it: &j::Item) -> Option<Option<(&'static str, Vec<u64>)>> 
     ns.filter(|ns| ns.len() == arity).map(|ns| Some((h, ns)))
 }
 
+/// The stored trace `@replay(path)` binds a `test_` function to (7.6): written once, on a test
+/// with no value parameters, as one string literal, a relative path under `tests/traces/` with
+/// no `..` component.
+pub(crate) fn replay(it: &j::Item) -> Option<&str> {
+    let j::ItemKind::Func(f) = &it.kind else {
+        return None;
+    };
+    let mut ds = it.decorators.iter().filter(|d| d.path == ["replay"]);
+    let d = ds.next()?;
+    if ds.next().is_some() || !f.params.is_empty() {
+        return None;
+    }
+    let [
+        j::Arg {
+            name: None,
+            kind: j::ArgKind::Expr(e),
+            ..
+        },
+    ] = d.args.as_deref()?
+    else {
+        return None;
+    };
+    let path = str_lit(e)?;
+    let under = path.strip_prefix("tests/traces/")?;
+    (f.name.starts_with("test_")
+        && !under.is_empty()
+        && under
+            .split('/')
+            .all(|c| !c.is_empty() && c != "." && c != ".."))
+    .then_some(path)
+}
+
 /// The layout `@layout(args)` fixes (5.2, RFC 0083 D5), or why the arguments name none.
 pub(crate) fn repr(args: &[j::Arg]) -> Result<Repr, String> {
     let unsigned = |a: &j::Arg| match &a.kind {
@@ -559,8 +596,25 @@ fn layout(g: &Globals, it: &j::Item, args: &[j::Arg], item: &str, at: Span, cx: 
     {
         return cx.err("E918", at, item, yan_diag::message("E918.class_tag", &[]));
     }
+    // A type parameter's layout is its argument's (RFC 0209 D2): a field is judged with each
+    // type parameter standing for a portable type, and an instance whose argument has no fixed
+    // layout has default layout itself.
+    let owner = match &it.kind {
+        j::ItemKind::Record(c) => c.name.as_str(),
+        j::ItemKind::Type(t) => t.name.as_str(),
+        _ => "",
+    };
+    let portable: Vec<(String, Ty)> = g
+        .type_params
+        .get(owner)
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .filter(|(k, _)| !g.value_params.get(owner).is_some_and(|v| v[*k]))
+        .map(|(_, n)| (n.clone(), Ty::Unit))
+        .collect();
     for f in fields {
-        let class = facts(&|n| g.decl(n), &f.ty.core()).class;
+        let class = facts(&|n| g.decl(n), &f.ty.subst(&portable).core()).class;
         if class >= Class::Default {
             let what = if class == Class::None {
                 &yan_diag::message("decorators.layout_2", &[])

@@ -1,0 +1,46 @@
+-- spec: 8.1, 4.6
+-- rows: R1543, R1544
+-- note: a `?` or `fail` in a Yan Core body that cannot fail has nowhere to go, in a function without `fail` and in a closure that writes no `fail`, is bound at a type without one and is made in such a function, so the closure is never read as fail-transparent and returned (#4324)
+-- expect: E310 at 23:18
+-- expect: E310 at 29:5
+-- expect: E310 at 34:22
+-- expect: E310 at 43:9
+
+module conf.e310_raise_outside_fail
+
+record Bad { code: i64 }
+
+fn check(let v: i64) -> i64 fail Bad {
+    let neg: bool = lt_i64(let v, let 0)
+    if neg {
+        let b: Bad = Bad { code: v }
+        fail b
+    }
+    ret v
+}
+
+fn named(let v: i64) -> i64 {
+    let t: i64 = check(let v)?
+    ret t
+}
+
+fn raw(let v: i64) -> i64 {
+    let b: Bad = Bad { code: v }
+    fail b
+}
+
+fn later() -> Fn(let i64) -> i64 fail Bad {
+    let g: Fn(let i64) -> i64 = fn [](let v: i64) -> i64 {
+        let t: i64 = check(let v)?
+        ret t
+    }
+    ret g
+}
+
+fn raises() -> Fn(let i64) -> i64 {
+    let g: Fn(let i64) -> i64 = fn [](let v: i64) -> i64 {
+        let b: Bad = Bad { code: v }
+        fail b
+    }
+    ret g
+}

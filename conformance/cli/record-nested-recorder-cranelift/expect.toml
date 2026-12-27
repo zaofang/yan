@@ -1,6 +1,6 @@
 spec = "7.6"
 rows = ["R305"]
-note = "an in-program record() starts a recorder beside yan run --record's, so the trace file keeps the operations before it and each in-program trace holds what ran since its own record(), on the cranelift backend (#2497)"
+note = "an in-program record(caps) starts a recorder beside yan run --record's, so the trace file keeps the operations before it and each in-program trace holds what ran since its own record(caps), on the cranelift backend (#2497)"
 commands = [["run", "--backend", "cranelift", "--record", "t.trace", "m.yn"]]
 files = ["t.trace"]
 milestone = "M1"

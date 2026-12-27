@@ -1,0 +1,15 @@
+# spec: 4.5, 6.4, 6.5
+# rows: R1041, R1554
+# note: a view has the auto traits of the places it lends, so two branches that call a closure capturing a Mutex through one view share the Mutex, as through the list (#4376)
+# expect: E709 at 12:5
+# expect: W820 at 13:13
+# expect: W820 at 14:13
+
+def shared(m: Mutex[int]) -> int:
+    h: Callable[[int], int] = lambda x: x + m.lock().get()
+    xs = [h]
+    v = xs.view()
+    par:
+        a = v[0](1)
+        b = v[0](2)
+    return a + b

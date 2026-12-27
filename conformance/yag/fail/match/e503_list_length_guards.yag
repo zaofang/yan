@@ -1,0 +1,13 @@
+# spec: 15.3, 8.6
+# rows: R1547
+# note: `len(ys) > 2` and `len(ys) == 0` leave lists of one and two elements unmatched, so the match is E503 naming length 1, where main skipped it (#4329)
+# expect: E503 at 8:5
+
+def count(xs: list[int]) -> int:
+    r = 0
+    match xs:
+        case ys if len(ys) > 2:
+            r = 1
+        case ys if len(ys) == 0:
+            r = 2
+    return r

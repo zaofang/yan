@@ -91,8 +91,41 @@ pub fn type_param_args(e: &Entry) -> Vec<Option<usize>> {
         .collect()
 }
 
+/// How a std parameter is declared: plain, `var` (Yan Core passes it `inout`) or `take`
+/// (Yan Core passes it `sink`), 4.1.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Let,
+    Var,
+    Take,
+}
+
+/// Each parameter of `id`'s declaration, in order, with its name and [`Mode`] (4.1, R1478).
+/// `None` for a scalar op, whose `sig` is its arity and all of whose operands are plain.
+pub fn param_modes(id: Id) -> Option<Vec<(&'static str, Mode)>> {
+    let (_, params, _) = parts(entry(id))?;
+    Some(
+        split_top(params)
+            .into_iter()
+            .map(str::trim)
+            .filter(|p| *p != "/" && *p != "*")
+            .map(|p| {
+                let mode = if p.starts_with("var ") {
+                    Mode::Var
+                } else if p.starts_with("take ") {
+                    Mode::Take
+                } else {
+                    Mode::Let
+                };
+                (param_name(p), mode)
+            })
+            .collect(),
+    )
+}
+
 /// The positions of the parameters a std function's result borrows, when the result is a view
-/// (`StrView`, `View[T]` or `MutView[T]`) returned `from` them (4.5): `[0]` for
+/// (`StrView`, `View[T]` or `MutView[T]`) or a lazy iterator (`iter[T]`, which holds the
+/// views and closures it is built from, R1335) returned `from` them (4.5): `[0]` for
 /// `def view(self: str) -> StrView from self`. `None` for any other entry.
 pub fn view_from(e: &Entry) -> Option<Vec<usize>> {
     let (_, params, after) = parts(e)?;
@@ -104,7 +137,8 @@ pub fn view_from(e: &Entry) -> Option<Vec<usize>> {
     if !(ty == "StrView"
         || ty.starts_with("View[")
         || ty.starts_with("MutView[")
-        || ty.starts_with("Ref["))
+        || ty.starts_with("Ref[")
+        || ty.starts_with("iter["))
     {
         return None;
     }
@@ -119,13 +153,14 @@ pub fn view_from(e: &Entry) -> Option<Vec<usize>> {
     (!at.is_empty()).then_some(at)
 }
 
-type ArenaDeclaration = (Vec<&'static str>, Vec<(bool, &'static str)>, &'static str);
+type ArenaDeclaration = (Vec<&'static str>, Vec<(bool, &'static str)>);
 
-/// The value signature of an arena operation, in its std declaration's own type spelling.
-/// These declarations have only Type parameters and required, non-capability arguments.
+/// The value parameters of an arena operation, in its std declaration's own type spelling; its
+/// result is [`result`]'s. These declarations have only Type parameters and required,
+/// non-capability arguments.
 pub fn arena_declaration(id: Id) -> ArenaDeclaration {
     let e = entry(id);
-    let (tparams, params, after) = parts(e).expect("arena intrinsic declaration");
+    let (tparams, params, _) = parts(e).expect("arena intrinsic declaration");
     let params = split_top(params)
         .into_iter()
         .map(|p| {
@@ -136,23 +171,49 @@ pub fn arena_declaration(id: Id) -> ArenaDeclaration {
             )
         })
         .collect();
-    let ret = after
-        .trim()
-        .strip_prefix("->")
-        .expect("arena return type")
+    (tparams, params)
+}
+
+/// The names of the type parameters of `e`'s declaration and its written result type, without
+/// the `from` and `fail` clauses: `(["T"], "T | None")` for
+/// `def get[T](self: list[T], i: int) -> T | None: ...`. `None` for a scalar op, whose `sig` is
+/// its arity.
+pub fn result(e: &Entry) -> Option<(Vec<&'static str>, &'static str)> {
+    let (tparams, _, after) = parts(e)?;
+    let ret = after.trim().strip_prefix("->")?.trim();
+    let ret = ret.strip_suffix("...")?.trim_end();
+    let ret = ret.strip_suffix(':')?;
+    let ret = [" from ", " fail "]
+        .iter()
+        .fold(ret, |r, k| r.split_once(k).map_or(r, |(t, _)| t))
         .trim();
-    let ret = ret
-        .strip_suffix("...")
-        .expect("arena intrinsic body")
-        .trim_end();
-    let ret = ret.strip_suffix(':').expect("arena intrinsic colon");
-    let ret = ret.split_once(" from ").map_or(ret, |(ty, _)| ty);
-    (tparams, params, ret)
+    let names = tparams
+        .iter()
+        .map(|t| t.split(':').next().unwrap_or("").trim())
+        .collect();
+    Some((names, ret))
+}
+
+/// The names of the type parameters of `e`'s declaration and the written type of each of its
+/// parameters, in order (`x: T = d` gives `T`). `None` for a scalar op, whose `sig` is its arity.
+pub fn params(e: &Entry) -> Option<(Vec<&'static str>, Vec<&'static str>)> {
+    let (tparams, params, _) = parts(e)?;
+    let names = tparams
+        .iter()
+        .map(|t| t.split(':').next().unwrap_or("").trim())
+        .collect();
+    let types = split_top(params)
+        .into_iter()
+        .map(str::trim)
+        .filter(|p| *p != "/" && *p != "*")
+        .map(param_type)
+        .collect::<Option<_>>()?;
+    Some((names, types))
 }
 
 /// The type parameters, the parameter list and the text after it of `e`'s declaration; `None`
 /// for a scalar op, whose `sig` is its arity.
-fn parts(e: &Entry) -> Option<(Vec<&str>, &str, &str)> {
+fn parts(e: &Entry) -> Option<(Vec<&'static str>, &'static str, &'static str)> {
     let rest = e.sig.split_once("def ")?.1;
     let open = rest.find(['[', '('])?;
     let (tparams, rest) = match rest[open..].strip_prefix('[') {
@@ -225,6 +286,20 @@ mod selftest {
     use super::*;
 
     #[test]
+    fn a_parameter_declares_its_mode() {
+        let at = |p: &str| param_modes(id(p).unwrap());
+        assert_eq!(
+            at("std.list.append").unwrap(),
+            [("self", Mode::Var), ("x", Mode::Take)]
+        );
+        assert_eq!(
+            at("std.list.get").unwrap(),
+            [("self", Mode::Let), ("i", Mode::Let)]
+        );
+        assert!(at("add_checked_i64").is_none());
+    }
+
+    #[test]
     fn a_parameter_typed_by_a_type_parameter_names_its_index() {
         let at = |p: &str| type_param_args(entry(id(p).unwrap()));
         assert_eq!(at("std.fmt.show"), [Some(0)]);
@@ -233,6 +308,36 @@ mod selftest {
         assert_eq!(at("std.dict.insert"), [None, Some(0), Some(1)]);
         assert_eq!(at("std.math.sqrt"), [None, None]);
         assert!(at("add_checked_i64").is_empty());
+    }
+
+    #[test]
+    fn a_parameter_is_written_as_declared() {
+        let at = |p: &str| params(entry(id(p).unwrap()));
+        assert_eq!(
+            at("std.str_slices.slice_clamped"),
+            Some((vec![], vec!["StrView", "int | None", "int | None"]))
+        );
+        assert_eq!(
+            at("std.prelude.range"),
+            Some((vec![], vec!["int", "int | None"]))
+        );
+        assert_eq!(
+            at("std.list.get"),
+            Some((vec!["T"], vec!["list[T]", "int"]))
+        );
+        assert!(at("add_checked_i64").is_none());
+    }
+
+    #[test]
+    fn a_result_is_written_without_its_from_and_fail_clauses() {
+        let at = |p: &str| result(entry(id(p).unwrap()));
+        assert_eq!(at("std.list.get"), Some((vec!["T"], "T | None")));
+        assert_eq!(at("std.text.view"), Some((vec![], "StrView")));
+        assert_eq!(at("std.arena.alloc"), Some((vec!["T"], "Ref[T]")));
+        assert_eq!(at("std.chan.receiver.recv"), Some((vec!["T"], "T | None")));
+        assert_eq!(at("std.actor.reply"), Some((vec!["T", "F"], "T")));
+        assert_eq!(at("std.io.print"), Some((vec![], "None")));
+        assert_eq!(at("add_checked_i64"), None);
     }
 
     #[test]
@@ -253,6 +358,9 @@ mod selftest {
         assert_eq!(at("std.arena.alloc"), Some(vec![0]));
         assert_eq!(at("std.text.of_view"), None);
         assert_eq!(at("std.list.get"), None);
+        // A lazy adapter holds its input iterator and closure (R1335).
+        assert_eq!(at("std.iter.ops.filter"), Some(vec![0, 1]));
+        assert_eq!(at("std.slices.iter"), Some(vec![0]));
     }
 
     #[test]

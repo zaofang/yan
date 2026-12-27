@@ -1,0 +1,6 @@
+# spec: 4.2
+# rows: R1068
+# expect: E413 at 6:14
+
+def pairs(d: dict[str, int]) -> list[tuple[str, int]]:
+    return [(w, n) for w, n in d.items()]

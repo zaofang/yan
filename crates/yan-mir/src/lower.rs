@@ -6,12 +6,16 @@ use std::rc::Rc;
 
 mod actor;
 mod arena;
+mod assert;
+mod authority;
 mod bigint;
 mod call;
 mod chars;
 mod civil;
 mod closure_copy;
+mod closure_entry;
 mod cluster;
+mod codec_layout;
 mod collections;
 mod compare;
 mod consts;
@@ -22,15 +26,20 @@ mod encoding;
 mod entry;
 mod env;
 mod error;
+mod exits;
 mod extern_call;
 mod fault;
+mod fields;
+mod handler_id;
 mod hook;
 mod int_sum;
 mod iter;
 mod jsonvalue;
 mod knot;
+mod lazy_item;
 mod log;
 mod math;
+mod measure;
 mod metrics;
 mod moves;
 mod mutex;
@@ -62,11 +71,14 @@ mod unwind;
 mod values;
 mod view;
 mod wide;
+mod yan_handler;
 
+use exits::Scope;
 pub use shape::Shape;
 use shape::*;
 
 use yan_core::ast as y;
+use yan_core::build_mode::BuildMode;
 use yan_std::registry::{self, id};
 
 use crate::*;
@@ -152,30 +164,31 @@ pub fn lower(m: &y::Module) -> R<Program> {
 
 /// [`lower`], with the plain `par` blocks whose arms stay off the worker pool.
 pub fn lower_reporting(m: &y::Module) -> R<(Program, Vec<crate::pool::Inline>)> {
+    lower_in(m, m, BuildMode::CheckedAll)
+}
+
+/// [`lower_reporting`] for build mode `mode`, which decides which contracts run (8.5), of `m`
+/// optimized from `written`, the checked module, whose item hashes a failing check names (R796).
+pub fn lower_in(
+    m: &y::Module,
+    written: &y::Module,
+    mode: BuildMode,
+) -> R<(Program, Vec<crate::pool::Inline>)> {
     let mut types = Types {
         recs: HashMap::new(),
         sums: HashMap::new(),
         externs: crate::ffi::collect(m),
         ctors: yan_check::own::ctors(&m.items),
+        captures: yan_core::bindings::module_capture_types(m),
     };
     let mut defs = Vec::new();
     let mut by_name = HashMap::new();
-    let hashes = m
-        .items
-        .iter()
-        .any(|i| match &i.kind {
-            y::ItemKind::Fn(f) | y::ItemKind::Inst(y::Inst { def: f, .. }) => f
-                .contracts
-                .iter()
-                .any(|k| matches!(k, y::Contract::Requires(_))),
-            _ => false,
-        })
-        .then(|| yan_core::hash::hash_module(m))
-        .transpose()
-        .map_err(|e| e.to_string())?;
+    let ids = yan_core::hash::Identities::of(written).map_err(|e| e.to_string())?;
     let mut item_hashes = Vec::new();
+    let mut sources = Vec::new();
     let mut consts = Vec::new();
-    for (ix, i) in m.items.iter().enumerate() {
+    for i in &m.items {
+        let ih = ids.get(i).map(|h| h.group.to_hex().to_string());
         let (f, args) = match &i.kind {
             y::ItemKind::Fn(f) => (f, &[][..]),
             y::ItemKind::Inst(i) => (&i.def, &i.args[..]),
@@ -191,12 +204,14 @@ pub fn lower_reporting(m: &y::Module) -> R<(Program, Vec<crate::pool::Inline>)> 
                 consts.push(c);
                 continue;
             }
-            y::ItemKind::Trait(_) | y::ItemKind::Extern(_) => continue,
+            y::ItemKind::Trait(_) | y::ItemKind::Extern(_) | y::ItemKind::Lazy(_) => continue,
             y::ItemKind::Impl(im) => {
                 let ty = yan_core::type_text(&im.for_ty);
                 for f in &im.fns {
-                    by_name.insert(format!("{ty}.{}", f.path.join(".")), defs.len());
-                    item_hashes.push(None);
+                    authority::register_method(&mut by_name, &ty, im, f, defs.len());
+                    // A method's checks name its impl, as on the interpreter.
+                    item_hashes.push(ih.clone());
+                    sources.push(None);
                     defs.push(f);
                 }
                 continue;
@@ -214,11 +229,8 @@ pub fn lower_reporting(m: &y::Module) -> R<(Program, Vec<crate::pool::Inline>)> 
             ));
         }
         by_name.insert(key(&f.path, args), defs.len());
-        item_hashes.push(
-            hashes
-                .as_ref()
-                .map(|h| h[ix].identity.group.to_hex().to_string()),
-        );
+        item_hashes.push(ih);
+        sources.push(Some(f.path.join(".")));
         defs.push(f);
     }
     let main = *by_name.get("main").ok_or("no `fn main` in the module")?;
@@ -230,14 +242,18 @@ pub fn lower_reporting(m: &y::Module) -> R<(Program, Vec<crate::pool::Inline>)> 
     let mono = RefCell::new(Mono {
         defs,
         item_hashes,
+        sources,
         by_name,
         insts: HashMap::new(),
         sigs: Vec::new(),
         todo: Vec::new(),
         thunks: HashMap::new(),
         walks: HashMap::new(),
+        chan_layouts: HashMap::new(),
         costing,
+        checks_ensures: mode.checks_ensures(),
         consts,
+        lazies: lazy_item::Items::of(m),
         traits: yan_core::trait_call::Traits::of(m),
     });
     let main = mono.borrow_mut().instance(&types, main)?;
@@ -261,8 +277,8 @@ pub fn lower_reporting(m: &y::Module) -> R<(Program, Vec<crate::pool::Inline>)> 
                 let item = mono.borrow().item_hashes[def].clone();
                 Fn::new(&mono, &types, &mut prog.strings, me).func_located(f, item)?
             }
-            Todo::Closure(c, caps, tys) => {
-                Fn::new(&mono, &types, &mut prog.strings, me).closure(c, caps, tys)?
+            Todo::Closure(c, caps, tys, grants) => {
+                Fn::new(&mono, &types, &mut prog.strings, me).closure(c, caps, tys, grants)?
             }
             Todo::Thunk(k, s) => Fn::new(&mono, &types, &mut prog.strings, me).thunk(k, &s),
             Todo::Walk(w, s) => Fn::new(&mono, &types, &mut prog.strings, me).walk(w, &s)?,
@@ -297,6 +313,9 @@ struct Mono<'m> {
     defs: Vec<&'m y::FnDef>,
     /// The identity hash of each definition's item, in hex, when a contract needs it (R882).
     item_hashes: Vec<Option<String>>,
+    /// The function each definition instantiates, for a recursive call's measure (R1456);
+    /// `None` for a method.
+    sources: Vec<Option<String>>,
     by_name: HashMap<String, usize>,
     insts: HashMap<usize, FuncId>,
     sigs: Vec<Sig>,
@@ -306,19 +325,26 @@ struct Mono<'m> {
     thunks: HashMap<(actor::Thunk, Shape), FuncId>,
     /// The walks made, by walk and type (`knot.rs`).
     walks: HashMap<(knot::Walk, Shape), FuncId>,
+    chan_layouts: HashMap<String, usize>,
     /// Some function has a `cost` bound, so every function counts steps and allocations.
     costing: bool,
+    /// Whether `ensures`, `invariant` and `decreases` run in this build mode (8.5).
+    checks_ensures: bool,
     consts: Vec<&'m y::Const>,
+    lazies: lazy_item::Items<'m>,
     /// The traits a call through a bound names (`Same.same`, #2679).
     traits: yan_core::trait_call::Traits,
 }
+
+/// A closure capture carries the identity of any handler in its slots.
+type Capture = (String, Shape, Option<&'static str>);
 
 #[derive(Clone)]
 enum Todo<'m> {
     Def(usize),
     /// A closure body with its captures' names and types, read from the block in its first
     /// parameter, and the captures' declared types where known.
-    Closure(&'m y::Closure, Vec<(String, Shape)>, Tys<'m>),
+    Closure(&'m y::Closure, Vec<Capture>, Tys<'m>, authority::Bindings),
     /// An actor thunk (`actor.rs`).
     Thunk(actor::Thunk, Shape),
     /// A walk over a recursive type (`knot.rs`).
@@ -594,6 +620,7 @@ fn same_test(h: &y::Pat, p: &y::Pat) -> Option<bool> {
 struct Var {
     locals: Vec<Local>,
     shape: Shape,
+    handler: Option<&'static str>,
 }
 
 /// Where a place's slots are.
@@ -601,23 +628,6 @@ enum At {
     Reg(Vec<Local>),
     /// Slots from `word` on in the block at `ptr`.
     Mem(Operand, u32),
-}
-
-enum Scope {
-    Loop {
-        label: String,
-        head: BlockId,
-        exit: BlockId,
-    },
-    /// A `with deadline` body, left by `break` or `continue` through it.
-    Deadline,
-    /// A block that declares join points. A jump from its statement `at` sets `cont` to `at`,
-    /// and the end of a join point's body resumes after that statement.
-    Jps {
-        jps: Vec<(String, BlockId, Vec<Local>, Vec<Shape>)>,
-        cont: Local,
-        at: Option<i128>,
-    },
 }
 
 type Tys<'m> = HashMap<String, &'m y::Type>;
@@ -629,8 +639,9 @@ struct Fn<'a, 'm> {
     me: usize,
     locals: Vec<Ty>,
     names: HashMap<String, Var>,
-    /// The sides of each comparison result bound by `let`, for `assert` panics (R796).
-    cmps: HashMap<String, [y::Atom; 2]>,
+    /// The sides of each comparison result bound by `let`, for `assert` panics (R796), and the
+    /// type the call names (`std.cmp.ne[T]`), the type of both sides (`lower::assert`).
+    cmps: HashMap<String, ([y::Atom; 2], Option<&'m y::Type>)>,
     /// Temps bound by a projection (`&place` arguments): they alias the place, so storing one
     /// back must not drop the place's old value.
     projected: HashMap<String, y::Place>,
@@ -639,6 +650,7 @@ struct Fn<'a, 'm> {
     /// Declared types of parameters, captures and `let` names, to resolve a generic payload's
     /// copy-ness in a pattern (`own::pat_views`).
     tys: Tys<'m>,
+    caps: authority::Bindings,
     /// The hex identity hash of the function's item, for `contract` panics.
     item: Option<String>,
     /// `ensures` predicates with their clause position, checked at every normal return (R882).
@@ -669,6 +681,8 @@ struct Fn<'a, 'm> {
     flags: HashMap<String, String>,
     /// Whether the program counts steps and allocations for `cost` bounds (R610).
     costing: bool,
+    /// Whether `ensures`, `invariant` and `decreases` run in this build mode (8.5).
+    checks_ensures: bool,
     /// The tokens of this function's `cost` counters, ended on every exit.
     cost_tokens: Vec<Operand>,
     pinned: Vec<Vec<Local>>,
@@ -678,8 +692,8 @@ struct Fn<'a, 'm> {
     deadline_depth: Option<Local>,
     /// The `shield` blocks open at this point of the function (R812).
     shields: u32,
-    /// `main`'s `Rand` capabilities, bound to the OS generator.
-    os_rand: Vec<String>,
+    /// The host handlers bound at entry to `main`, by name and capability trait.
+    host_handlers: Vec<(String, &'static str)>,
     /// The names of `Rand` handlers, which a `par` splits per branch.
     rands: Vec<String>,
     /// Whether the codec rejected a value of the call through `Remote` being made (`cluster.rs`).
@@ -709,6 +723,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             projected: HashMap::new(),
             views: HashMap::new(),
             tys: HashMap::new(),
+            caps: Default::default(),
             item: None,
             ensures: contracts::Ensures::default(),
             inout: Vec::new(),
@@ -725,12 +740,13 @@ impl<'a, 'm> Fn<'a, 'm> {
             replay_drops: Vec::new(),
             flags: HashMap::new(),
             costing: mono.borrow().costing,
+            checks_ensures: mono.borrow().checks_ensures,
             cost_tokens: Vec::new(),
             pinned: Vec::new(),
             sup_depth: None,
             deadline_depth: None,
             shields: 0,
-            os_rand: Vec::new(),
+            host_handlers: Vec::new(),
             rands: Vec::new(),
             hooking: false,
             mismatch: None,
@@ -760,29 +776,13 @@ impl<'a, 'm> Fn<'a, 'm> {
         self.mono.borrow_mut().instance(self.types, def).map(Some)
     }
 
-    /// A trait method call dispatches on the type of its receiver (R1343), known statically here.
-    fn method_def(&self, c: &y::Call) -> Option<usize> {
-        let m = self.mono.borrow().traits.dispatched(&c.path)?;
-        let names: Vec<String> = match yan_core::trait_call::receiver(&c.args)? {
-            y::Arg::Value(_, y::Atom::Name(n, _), _) => match &self.names.get(n)?.shape {
-                Shape::Rec(ty, _) | Shape::Sum(ty, _) => vec![ty.clone()],
-                other => builtin_names(other),
-            },
-            y::Arg::Value(_, y::Atom::Lit(l, _), _) => literal_names(l),
-            _ => return None,
-        };
-        let mono = self.mono.borrow();
-        names
-            .iter()
-            .find_map(|ty| mono.by_name.get(&format!("{ty}.{m}")).copied())
-    }
-
     fn func(mut self, f: &'m y::FnDef, item: Option<String>) -> R<Func> {
         self.line = f.name_span.line;
         self.item = item;
         let names: Vec<&str> = params(f)?.into_iter().map(|(n, ..)| n).collect();
         let body = f.body.as_ref().expect("filtered on body");
         self.tys = value_tys(&f.params);
+        self.caps = authority::bindings(&f.params);
         self.rands = f
             .params
             .iter()
@@ -790,46 +790,41 @@ impl<'a, 'm> Fn<'a, 'm> {
             .map(str::to_owned)
             .collect();
         if f.path == ["main"] {
-            self.os_rand = f
+            self.host_handlers = f
                 .params
                 .iter()
                 .filter_map(handler_cap)
-                .map(|(n, _)| n.to_owned())
+                .map(|(n, kind)| (n.to_owned(), kind))
                 .collect();
         }
         self.flags = yan_check::drop_flags(&self.types.ctors, &f.params, body);
-        let mut out = self.body(&f.path.join("."), &names, &f.contracts, body, Vec::new())?;
+        let mut out = self.body(
+            &f.path.join("."),
+            &names,
+            &f.params,
+            &f.contracts,
+            body,
+            closure_entry::Env::default(),
+        )?;
         out.unsafe_fn = f.is_unsafe;
         Ok(out)
     }
 
-    fn closure(mut self, c: &'m y::Closure, caps: Vec<(String, Shape)>, tys: Tys<'m>) -> R<Func> {
-        self.tys = tys;
-        self.tys.extend(value_tys(&c.params));
-        let mut names = vec![""];
-        for p in &c.params {
-            let y::Param::Value { name, .. } = p else {
-                return unsupported("a closure with a capability parameter");
-            };
-            names.push(name);
-        }
-        self.flags = yan_check::drop_flags(&self.types.ctors, &c.params, &c.body);
-        self.body("closure", &names, &[], &c.body, caps)
-    }
-
-    /// With `caps`, the first parameter is the captures' block.
+    /// With `captures`, the first parameter is their block (`closure_entry`).
     fn body(
         mut self,
         name: &str,
         param_names: &[&str],
+        params: &[y::Param],
         contracts: &[y::Contract],
         body: &'m y::Block,
-        caps: Vec<(String, Shape)>,
+        captures: closure_entry::Env,
     ) -> R<Func> {
         let sig = self.sig(self.me as FuncId);
         let mut env = None;
         for (name, (conv, shape)) in param_names.iter().zip(&sig.params) {
-            let v = self.var(shape.clone());
+            let mut v = self.var(shape.clone());
+            v.handler = handler_id::param_handler(params, name);
             if *conv == y::Conv::Inout {
                 self.inout.extend(&v.locals);
             }
@@ -844,30 +839,26 @@ impl<'a, 'm> Fn<'a, 'm> {
         ret.extend(sig.inout());
         self.cur = self.block_new();
         self.bind_consts()?;
-        for n in std::mem::take(&mut self.os_rand) {
-            let var = self.var(Shape::Scalar(I64));
+        for (n, kind) in std::mem::take(&mut self.host_handlers) {
+            let mut var = self.var(Shape::Scalar(I64));
+            var.handler = Some(kind);
             self.copy_to(&var.locals.clone(), vec![Operand::Int(0)]);
             self.names.insert(n, var);
         }
         if let Some(env) = env {
-            let mut word = 0;
-            for (n, shape) in caps {
-                let v = self.read(&At::Mem(env.clone(), word), &shape);
-                word += v.len() as u32;
-                let var = self.var(shape);
-                self.copy_to(&var.locals.clone(), v);
-                self.names.insert(n, var);
-            }
+            self.bind_captures(env, captures);
         }
         let mut clause = 0;
         for c in contracts {
             match c {
                 y::Contract::Requires(e) => {
-                    self.check_clause(e, clause)?;
+                    self.check_clause(e, clause, "contract")?;
                     clause += 1;
                 }
                 y::Contract::Ensures(e) => {
-                    self.ensures.clauses.push((e.clone(), clause));
+                    if self.checks_ensures {
+                        self.ensures.clauses.push((e.clone(), clause));
+                    }
                     clause += 1;
                 }
                 y::Contract::Cost { steps, alloc } => {
@@ -891,6 +882,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 _ => {}
             }
         }
+        self.fn_measure(contracts, body, clause)?;
         self.bind_olds()?;
         self.block(body)?;
         self.finish(Term::Panic("unreachable"));
@@ -913,7 +905,11 @@ impl<'a, 'm> Fn<'a, 'm> {
 
     fn var(&mut self, shape: Shape) -> Var {
         let locals = shape.tys().into_iter().map(|t| self.local(t)).collect();
-        Var { locals, shape }
+        Var {
+            locals,
+            shape,
+            handler: None,
+        }
     }
 
     fn block_new(&mut self) -> BlockId {
@@ -1002,24 +998,6 @@ impl<'a, 'm> Fn<'a, 'm> {
         (t, e)
     }
 
-    /// `cond` or a panic of `kind` carrying `fields`.
-    fn check_fields(&mut self, cond: Operand, kind: &'static str, fields: Vec<(Operand, Operand)>) {
-        let (ok, bad) = self.branch(cond);
-        self.cur = bad;
-        self.finish(Term::PanicFields { kind, fields });
-        self.cur = ok;
-    }
-
-    /// An integer, float or bool atom's value; other types are left out of a panic (R796).
-    fn scalar_field(&mut self, a: &y::Atom) -> Option<Operand> {
-        match self.atom_any(a).ok()? {
-            (v, Shape::Scalar(Ty::Int(_) | Ty::F64 | Ty::Bool)) if v.len() == 1 => {
-                v.into_iter().next()
-            }
-            _ => None,
-        }
-    }
-
     fn copy_to(&mut self, dst: &[Local], src: Vec<Operand>) {
         for (d, s) in dst.iter().zip(src) {
             self.emit(Inst::Copy { dst: *d, src: s });
@@ -1034,60 +1012,6 @@ impl<'a, 'm> Fn<'a, 'm> {
             args,
         });
         Operand::Local(d)
-    }
-
-    /// In a task, tell the scheduler that the exit that follows fails with `ev` of shape `e`,
-    /// and whether that is `Cancelled` (R394).
-    fn exit_kind(&mut self, e: &Shape, ev: &[Operand]) {
-        if !self.in_task() {
-            return;
-        }
-        let kind = match e {
-            Shape::Rec(n, fs) if CANCEL_LIKE.contains(&n.as_str()) && fs.is_empty() => {
-                Operand::Int(2)
-            }
-            Shape::Sum(_, _) if CANCEL_LIKE.iter().any(|n| e.variant(n).is_some()) => {
-                let k = self.local(I64);
-                self.emit(Inst::Copy {
-                    dst: k,
-                    src: Operand::Int(1),
-                });
-                for n in CANCEL_LIKE {
-                    let Some((tag, _, _)) = e.variant(n) else {
-                        continue;
-                    };
-                    let is =
-                        self.scalar_op(ScalarOp::Eq, I64, vec![ev[0].clone(), Operand::Int(tag)]);
-                    let (c, o) = self.branch(is);
-                    let join = self.block_new();
-                    self.cur = c;
-                    self.emit(Inst::Copy {
-                        dst: k,
-                        src: Operand::Int(2),
-                    });
-                    self.goto(join);
-                    self.cur = o;
-                    self.goto(join);
-                    self.cur = join;
-                }
-                Operand::Local(k)
-            }
-            _ => Operand::Int(1),
-        };
-        self.emit(Inst::Rt {
-            dst: None,
-            f: RtFn::ParExitKind,
-            args: vec![kind],
-        });
-    }
-
-    /// Return `v` with the final `inout` slots.
-    fn ret(&mut self, mut v: Vec<Operand>) {
-        v.extend(self.inout.iter().map(|l| Operand::Local(*l)));
-        self.end_costs();
-        self.end_sups();
-        self.end_deadlines();
-        self.end(Term::Return(v));
     }
 
     /// The slots of sum `s` holding variant `name` with fields `v`.
@@ -1239,6 +1163,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     Some(Var {
                         locals: vec![t],
                         shape: Shape::Scalar(ty),
+                        handler: None,
                     }),
                 )?;
                 Ok(Operand::Local(t))
@@ -1251,6 +1176,8 @@ impl<'a, 'm> Fn<'a, 'm> {
             .iter()
             .filter_map(|a| match a {
                 y::Arg::Value(conv, a, _) => Some(Ok((*conv, a))),
+                // `yan_opt::optimize` passes each place through a variable first (RFC 0191).
+                y::Arg::Place(..) => Some(unsupported("an `inout` place argument")),
                 y::Arg::Cap(..) => None,
             })
             .collect()
@@ -1287,44 +1214,6 @@ impl<'a, 'm> Fn<'a, 'm> {
         }
         Ok((ops, back))
     }
-
-    /// The handlers a call passes for the `Rand` capability parameters of `func`: the call's
-    /// capability arguments at the positions of those parameters.
-    fn rand_args(&mut self, func: FuncId, c: &y::Call) -> R<Vec<Operand>> {
-        let def: Option<&'m y::FnDef> = match self.mono.borrow().todo.get(func as usize) {
-            Some(Todo::Def(d)) => Some(self.mono.borrow().defs[*d]),
-            _ => None,
-        };
-        let Some(def) = def else {
-            return Ok(Vec::new());
-        };
-        let given: Vec<&String> = c
-            .args
-            .iter()
-            .filter_map(|a| match a {
-                y::Arg::Cap(n, _) => Some(n),
-                y::Arg::Value(..) => None,
-            })
-            .collect();
-        let mut out = Vec::new();
-        let caps = def
-            .params
-            .iter()
-            .filter(|p| matches!(p, y::Param::Cap { .. }));
-        for (p, n) in caps.zip(given) {
-            match handler_cap(p) {
-                // An unbound `Fs`, `Log` or `Env` is the ambient one.
-                Some((
-                    _,
-                    "Fs" | "Log" | "Metrics" | "Env" | "Time" | "Proc" | "Io" | "CryptoRand"
-                    | "Fault",
-                )) if !self.names.contains_key(n) => out.push(Operand::Int(0)),
-                Some(_) if def.path != ["main"] => out.extend(Self::ops(self.name(n)?)),
-                _ => {}
-            }
-        }
-        Ok(out)
-    }
 }
 
 /// The names a contract predicate reads, in first-use order.
@@ -1336,7 +1225,8 @@ fn free_names(e: &y::Expr) -> Vec<String> {
             .iter()
             .filter_map(|a| match a {
                 y::Arg::Value(_, a, _) => Some(a),
-                y::Arg::Cap(..) => None,
+                // A contract takes no place argument (E017).
+                y::Arg::Place(..) | y::Arg::Cap(..) => None,
             })
             .collect(),
     };
@@ -1351,15 +1241,17 @@ fn free_names(e: &y::Expr) -> Vec<String> {
     out
 }
 
-/// The two sides of a comparison call like `gt_i64(let n, let m)`.
-fn comparison(rhs: &y::Rhs) -> Option<[y::Atom; 2]> {
+/// The two sides of a comparison call like `gt_i64(let n, let m)`, and the call.
+fn comparison(rhs: &y::Rhs) -> Option<([y::Atom; 2], &y::Call)> {
     let y::Rhs::Call(c) = rhs else { return None };
     let f = c.path.last()?;
     let cmp = ["eq", "ne", "lt", "le", "gt", "ge"]
         .iter()
         .any(|p| f == p || f.strip_prefix(p).is_some_and(|r| r.starts_with('_')));
     match c.args.as_slice() {
-        [y::Arg::Value(_, a, _), y::Arg::Value(_, b, _)] if cmp => Some([a.clone(), b.clone()]),
+        [y::Arg::Value(_, a, _), y::Arg::Value(_, b, _)] if cmp => {
+            Some(([a.clone(), b.clone()], c))
+        }
         _ => None,
     }
 }
@@ -1462,6 +1354,7 @@ mod selftest {
                 Term::PanicFields {
                     kind: "assert",
                     fields,
+                    ..
                 } => Some(fields.clone()),
                 _ => None,
             })
@@ -1491,6 +1384,7 @@ mod selftest {
                 Term::PanicFields {
                     kind: "contract",
                     fields,
+                    ..
                 } => Some(fields.clone()),
                 _ => None,
             })

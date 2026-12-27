@@ -1,28 +1,24 @@
 //! std.metrics: counters, gauges and histograms as `metric=` lines, and the three handlers.
 
-use std::io::Write as _;
-
+use yan_rt::record_text::metric_line;
 use yan_std::registry::{Id, id::*};
 
 use super::bind::{Bind, bad_args};
-use super::{Interp, R, Value, unsupported};
+use super::{Interp, R, Value};
 
 const STDERR: i128 = 0;
 const STDOUT: i128 = 1;
 const DISCARD: i128 = 2;
 
 fn handler(sink: i128) -> Value {
-    Value::Data {
-        name: "MetricsHandler".into(),
-        fields: vec![("sink".into(), Value::Int(sink))],
-    }
+    crate::record::host("MetricsHandler", vec![("sink".into(), Value::Int(sink))])
 }
 
 /// The sink a `metrics` capability value stands for: the default for its mode, or itself.
 fn sink(it: &Interp, h: &Value) -> i128 {
     match h {
         Value::Data { name, fields } if name == "MetricsHandler" => match &fields[..] {
-            [(_, Value::Int(s))] => *s,
+            [(_, Value::Int(s)), ..] => *s,
             _ => unreachable!("a metrics handler"),
         },
         _ if it.test => STDOUT,
@@ -35,16 +31,13 @@ fn record(it: &mut Interp, h: &Value, kind: &str, name: &str, value: String) -> 
     if sink == DISCARD {
         return Ok(Value::Unit);
     }
-    let line = format!("metric={kind} name={name} value={value}");
-    let done = if sink == STDOUT {
-        writeln!(it.out, "{line}")
+    let line = metric_line(kind, name, &value);
+    let to = if sink == STDOUT {
+        yan_rt::held::Stream::Out
     } else {
-        writeln!(std::io::stderr(), "{line}")
+        yan_rt::held::Stream::Err
     };
-    match done {
-        Ok(()) => Ok(Value::Unit),
-        Err(e) => unsupported(format!("metrics output: {e}")),
-    }
+    crate::hold::line(it, to, &line).map(|()| Value::Unit)
 }
 
 fn counter(it: &mut Interp, a: &[Value]) -> R<Value> {

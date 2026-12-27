@@ -1,0 +1,17 @@
+# spec: 6.4, 6.5
+# rows: R1482
+# note: a Lazy is Freeze when its value is, so a Lazy holding an Atomic shared between par branches still needs uses nondet (RFC 0202 D2)
+# expect: E709 at 14:5
+
+def make() -> Atomic[int]:
+    return Atomic[int](0)
+
+def bump(l: Lazy[Atomic[int]]) -> None:
+    _ = l.force().fetch_add(1, Ordering.Relaxed())
+
+def main() uses io:
+    l = Lazy[Atomic[int]](make)
+    par:
+        bump(l)
+        bump(l)
+    print(l.force().load(LoadOrdering.SeqCst()))

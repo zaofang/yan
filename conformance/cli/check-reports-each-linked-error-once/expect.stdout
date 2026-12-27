@@ -1,0 +1,2 @@
+E102 src/sib.yn:2:18 `(1` unclosed bracket
+E100 src/sib.yn:2:20 `end of line` unexpected token; expected `)`

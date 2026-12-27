@@ -46,10 +46,31 @@ impl Cx<'_, '_> {
             .unwrap_or_default()
     }
 
-    /// A closure bound to `n` runs in a task: what it calls are task roots.
+    /// The held initializers of the closure a binding of `rhs` copies.
+    pub(crate) fn once_of(&self, rhs: &Rhs) -> Vec<Span> {
+        let n = match rhs {
+            Rhs::Atom(Atom::Name(n, _)) => n,
+            Rhs::Copy(p) | Rhs::Move(p) if p.projs.is_empty() => &p.root,
+            _ => return Vec::new(),
+        };
+        self.env
+            .get(n)
+            .map(|b| b.body_once.clone())
+            .unwrap_or_default()
+    }
+
+    /// A closure bound to `n` runs in a task: what it calls are task roots, and an initializer
+    /// written in its body breaks R393 here, whatever reaches the enclosing function (#2741).
     pub(crate) fn closure_in_task(&mut self, n: &str) {
         let calls = self.calls_of(n);
         self.task_calls.extend(calls);
+        let held = self.env.get(n).map(|b| b.body_once.clone());
+        for sp in held.unwrap_or_default() {
+            if let Some(k) = self.once_pending.iter().position(|p| p.span == sp) {
+                let p = self.once_pending.remove(k);
+                self.err("E714", p.span, e714_message(&p.cap));
+            }
+        }
     }
 
     /// E714 (R393): the initializer of a `Once` or `Lazy` passes on a capability other than
@@ -236,5 +257,62 @@ fn main(cap io: Io) -> Unit {{
 "
         );
         assert_eq!(e714(&par_param), [(11, 60)]);
+    }
+
+    /// An initializer written in the closure's own body, in a function no task reaches (#2741).
+    #[test]
+    fn an_initializer_in_a_closure_body_is_checked_where_the_closure_runs_in_a_task() {
+        let init = "fn init(cap io: Io) -> i64 {
+    std.io.print(cap io, let \"init\")
+    ret 1
+}
+";
+        let body = "    let o: Once[i64] = std.sync.once.Once[i64]()
+    let g: Fn() -> i64 = fn [let o]() -> i64 {
+        let f: Fn() -> i64 = fn []() -> i64 {
+            let v: i64 = init(cap io)
+            ret v
+        }
+        let r: i64 = std.sync.once.get_or_init[i64](let o, let f)
+        ret r
+    }
+";
+        let branch = format!(
+            "{init}fn main(cap io: Io) -> Unit {{
+{body}    par {{
+        {{
+            let a: i64 = g()
+        }}
+        {{
+            std.io.print(cap io, let \"b\")
+        }}
+    }}
+    ret ()
+}}
+"
+        );
+        assert_eq!(e714(&branch), [(13, 64)]);
+        let par_param = format!(
+            "{init}fn twice(let f: par Fn() -> i64) -> i64 {{
+    let a: i64 = f()
+    ret a
+}}
+fn main(cap io: Io) -> Unit {{
+{body}    let h: Fn() -> i64 = g
+    let a: i64 = twice(let h)
+    let b: i64 = twice(let g)
+    ret ()
+}}
+"
+        );
+        assert_eq!(e714(&par_param), [(17, 64)]);
+        let sequential = format!(
+            "{init}fn main(cap io: Io) -> Unit {{
+{body}    let a: i64 = g()
+    ret ()
+}}
+"
+        );
+        assert_eq!(e714(&sequential), []);
     }
 }

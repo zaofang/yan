@@ -1,0 +1,4 @@
+{
+ "id": "bump_all",
+ "prompt": "Add by to every element of the list in place.\n\nFunction: bump_all(xs: list[int], by: int) -> None"
+}

@@ -1,0 +1,31 @@
+-- spec: 4.6, 4.2
+-- rows: R1530, R1531, R816
+-- note: a function that takes a `once` parameter into a plain closure and returns it would let a closure that owns a `@linear` value be copied and dropped uncalled, so giving it one is E412 at the argument (#4298)
+-- expect: E412 at 28:36
+
+module conf.e412_linear_closure_carried_by_plain_closure
+
+@linear
+record Handle { fd: i64 }
+
+fn close(sink h: Handle) -> i64 {
+    ret 0
+}
+
+fn wrap(sink f: once Fn() -> i64) -> Fn() -> i64 {
+    let w: Fn() -> i64 = fn [sink f]() -> i64 {
+        ret 1
+    }
+    ret w
+}
+
+fn main() -> Unit {
+    let h: Handle = Handle { fd: 3 }
+    let g: once Fn() -> i64 = once fn [sink h]() -> i64 {
+        let n: i64 = close(sink h)
+        ret n
+    }
+    let w: Fn() -> i64 = wrap(sink g)
+    let k: Fn() -> i64 = copy w
+    ret ()
+}

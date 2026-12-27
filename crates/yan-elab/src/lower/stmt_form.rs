@@ -1,12 +1,81 @@
 use super::*;
 
 impl Lower<'_, '_, '_> {
-    /// Lowers `s`; the views its expressions make are found before it lowers, against the
-    /// borrows that stand before it, and checked after, beside what its calls report (E402).
+    /// `e` with its indexes lowered once, left to right, into temporaries when one of them
+    /// calls anything, so a target that is both read and written evaluates its indexes once
+    /// and in order (R457, #3489).
+    fn pinned_place(&mut self, e: &j::Expr) -> R<j::Expr> {
+        fn calls(e: &j::Expr) -> bool {
+            match &e.kind {
+                j::ExprKind::Index(b, k) => calls(b) || super::written::has_call(k),
+                j::ExprKind::Attr(b, ..) => calls(b),
+                _ => false,
+            }
+        }
+        if calls(e) {
+            self.pinned(e)
+        } else {
+            Ok(e.clone())
+        }
+    }
+
+    fn pinned(&mut self, e: &j::Expr) -> R<j::Expr> {
+        let kind = match &e.kind {
+            j::ExprKind::Index(b, k) => {
+                let b = self.pinned(b)?;
+                // A dict key is lowered at the key type, so `d[0 + 0]` of a `dict[uint8, _]` is
+                // a `uint8` as it is unpinned.
+                let key = match self.ty_of_local(&b) {
+                    Some(Ty::Dict(k, _)) => Some(*k),
+                    _ => None,
+                };
+                // The parts of an array's tuple index are pinned each, so it stays a tuple.
+                let k = match &k.kind {
+                    j::ExprKind::Tuple(xs) => j::Expr {
+                        kind: j::ExprKind::Tuple(
+                            xs.iter()
+                                .map(|x| self.pinned_index(x, None))
+                                .collect::<R<_>>()?,
+                        ),
+                        ..(**k).clone()
+                    },
+                    _ => self.pinned_index(k, key.as_ref())?,
+                };
+                j::ExprKind::Index(Box::new(b), Box::new(k))
+            }
+            j::ExprKind::Attr(b, n, at) => {
+                j::ExprKind::Attr(Box::new(self.pinned(b)?), n.clone(), *at)
+            }
+            _ => return Ok(e.clone()),
+        };
+        Ok(j::Expr { kind, ..e.clone() })
+    }
+
+    /// An index read before a later index's call: a name of a copy type is copied too, since
+    /// the call can change it through `&`.
+    fn pinned_index(&mut self, k: &j::Expr, want: Option<&Ty>) -> R<j::Expr> {
+        if let j::ExprKind::Name(n) = &k.kind
+            && self.locals.get(n).is_some_and(|l| l.ty.is_copy())
+        {
+            let (a, t) = self.atom(k, want)?;
+            let v = self.fresh("t");
+            self.bind(&v, false, &t, Rhs::Atom(a), k.span, k.span);
+            return Ok(j::Expr {
+                kind: j::ExprKind::Name(v),
+                span: k.span,
+                paren: false,
+            });
+        }
+        self.reusable_as(k, want)
+    }
+
+    /// Lowers `s`.
     pub(super) fn stmt_inner(&mut self, s: &j::Stmt) -> R<()> {
-        let loans = self.statement_loans(s);
+        // N37 collects nothing in a statement that reaches an unbounded iterator (RFC 0189 D1).
+        let reaches = self.n37.reaches(s);
+        let off = std::mem::replace(&mut self.n37.off, reaches);
         let r = self.stmt_lowered(s);
-        self.report_loans(loans);
+        self.n37.off = off;
         r
     }
 
@@ -68,7 +137,8 @@ impl Lower<'_, '_, '_> {
             K::Expr(e) => {
                 let (rhs, t) = self.rhs(e, None)?;
                 if !matches!(t, Ty::Unit | Ty::Never | Ty::Err)
-                    && (matches!(rhs, Rhs::Call(_)) || matches!(e.kind, j::ExprKind::Name(_)))
+                    && (matches!(rhs, Rhs::Call(_) | Rhs::Propagate { .. })
+                        || matches!(e.kind, j::ExprKind::Name(_)))
                 {
                     let hint = if t == self.sig.ret {
                         &yan_diag::message("stmt_form.loop_does_yield", &[])
@@ -107,39 +177,29 @@ impl Lower<'_, '_, '_> {
                         mark: yan_surface::Mark::Expanded,
                     });
                 }
-                // An annotated assignment to a bound local assigns that local (R214, #3437):
-                // `assign` checks the annotation, and the loans are those of the assignment.
-                let ann = match &target.kind {
-                    j::ExprKind::Name(n) if self.locals.contains_key(n) => None,
-                    _ => ty.as_ref(),
-                };
-                let mut borrowed = self.assigned_by(target, value, ann);
-                let mut parts = self.unpacked(target, value);
-                self.guard_escape_expr(value);
-                self.try_lock_named(value);
-                self.target_exclusive(target, false, at);
-                self.assign(target, ty.as_ref(), value, at)?;
-                self.after_call(&mut borrowed, value, ann);
-                self.after_call_unpacked(&mut parts, target, value);
-                // `assign` resolved the annotation: the new binding lends at its own type.
-                if ann.is_some()
-                    && let Some(t) = self.ty_of_local(target)
-                {
-                    self.lend_into(&mut borrowed, value, &t);
-                }
-                match &target.kind {
-                    j::ExprKind::Tuple(_) => self.note_unpack(parts),
-                    j::ExprKind::Name(n) => {
-                        // An annotated name is a new binding, never a parameter.
-                        if ann.is_none()
-                            && let Some(from) = &borrowed
-                        {
-                            self.leaves_through(n, from, value.span);
-                        }
-                        self.note_borrow(n, borrowed)
+                // A name a destructuring assignment (`let (a, b) = e`) or a let-else
+                // (`let Some(x) = e else d`, the fallback `x = e else d`) declares is a new
+                // binding. A bare `x = e` that declares `x` is not checked yet: the case
+                // `e201_record_not_handle` holds a local `io = 3` under `uses io` (#4026 item 4).
+                let declared: Vec<&str> = match &target.kind {
+                    j::ExprKind::Name(n) if matches!(value.kind, j::ExprKind::Fallback(..)) => {
+                        vec![n.as_str()]
                     }
-                    _ => self.note_place_store(target, borrowed, value.span),
-                }
+                    j::ExprKind::Tuple(ts) => ts
+                        .iter()
+                        .filter_map(|t| match &t.kind {
+                            j::ExprKind::Name(n) => Some(n.as_str()),
+                            _ => None,
+                        })
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                let declared: Vec<&str> = declared
+                    .into_iter()
+                    .filter(|n| !self.locals.contains_key(*n))
+                    .collect();
+                self.no_capability_names(declared, target.span);
+                self.assign(target, ty.as_ref(), value, at)?;
             }
             K::Bind {
                 mutable,
@@ -149,6 +209,7 @@ impl Lower<'_, '_, '_> {
                 value,
                 ..
             } => {
+                self.no_capability_names([target.as_str()], *target_span);
                 if self.locals.contains_key(target) {
                     self.err(
                         "E230",
@@ -162,14 +223,6 @@ impl Lower<'_, '_, '_> {
                     span: *target_span,
                     paren: false,
                 };
-                let mut borrowed = self.borrowed_by(value, ty.as_ref());
-                self.guard_escape_expr(value);
-                if !target
-                    .strip_prefix('_')
-                    .is_some_and(|t| t.starts_with(super::matching::TRY_LOCK_TMP))
-                {
-                    self.try_lock_named(value);
-                }
                 // The declaration says, not the name: a `let` of the same name in a sibling
                 // branch does not make this `var` immutable.
                 if *mutable {
@@ -178,14 +231,14 @@ impl Lower<'_, '_, '_> {
                     self.mutable.remove(target);
                 }
                 self.assign(&t, ty.as_ref(), value, at)?;
-                self.after_call(&mut borrowed, value, ty.as_ref());
-                self.note_borrow(target, borrowed);
             }
             K::AugAssign { target, op, value } => {
                 let op: &'static str = op.trim_end_matches('=');
                 if !["+", "-", "*", "/", "//", "%"].contains(&op) {
                     return unsupported(yan_diag::message("E017.message_2", &[("op", op)]));
                 }
+                // The target is read and written, so its place is chosen once (R457, #3489).
+                let target = &self.pinned_place(target)?;
                 let bin = j::Expr {
                     kind: j::ExprKind::Binary(
                         op,
@@ -200,30 +253,28 @@ impl Lower<'_, '_, '_> {
                 {
                     self.insert_default(d, k, &kt, &vt, at)?;
                 }
-                self.target_exclusive(target, true, at);
                 self.assign(target, None, &bin, at)?;
             }
             K::Return(e) => {
                 let want = self.sig.ret.clone();
                 let a = match e {
                     None => Atom::Lit(Literal::Unit, at),
+                    Some(e) if self.sig.cond_ret => self.cond(e)?,
                     Some(e) => {
-                        let seen = self.cx.diags.len();
-                        self.view_escape(e);
-                        let checked = self.cx.diags.len() > seen;
+                        self.var_capture(e);
                         let lowered = &self.become_in_ctor(e, true);
                         let (a, t) = self.atom(lowered, Some(&want))?;
                         self.expect(&t, &want, lowered.span);
-                        self.guard_escape(&t, lowered.span);
                         self.implicit_copy(&a, &t, lowered.span);
-                        self.escape_after_call(lowered, checked);
                         a
                     }
                 };
                 self.ret(a, at)?;
             }
             K::Fail(e) => {
-                let want = self.sig.fail.clone();
+                // A `fail` raises into what a `?` here passes up into: a typed lambda's own
+                // failure, else the function's (4.6, R1548).
+                let want = self.fail_target().cloned();
                 if want.is_none() && !self.inferring() {
                     return unsupported(yan_diag::message("E017.fail_function_without", &[]));
                 }
@@ -238,14 +289,11 @@ impl Lower<'_, '_, '_> {
             K::Become(e) => {
                 // A `become` returns its callee's result, so it is checked as that value
                 // returned (#3343).
-                let seen = self.cx.diags.len();
-                self.view_escape(e);
-                let checked = self.cx.diags.len() > seen;
+                self.become_with_ensures(at);
                 self.in_become = true;
                 let r = self.rhs(e, None);
                 self.in_become = false;
                 let (rhs, _) = r?;
-                self.escape_after_call(e, checked);
                 let Rhs::Call(c) = rhs else {
                     return unsupported(yan_diag::message("E017.become_constructor", &[]));
                 };
@@ -272,21 +320,13 @@ impl Lower<'_, '_, '_> {
                         .loops
                         .iter()
                         .rev()
-                        .find(|(_, name, _)| name.as_ref() == Some(n))
-                        .map(|(l, _, d)| (l.clone(), *d)),
-                    _ => self.loops.last().map(|(l, _, d)| (l.clone(), *d)),
+                        .find(|(_, name)| name.as_ref() == Some(n))
+                        .map(|(l, _)| l.clone()),
+                    _ => self.loops.last().map(|(l, _)| l.clone()),
                 };
-                let Some((label, depth)) = label else {
+                let Some(label) = label else {
                     return unsupported(yan_diag::message("E017.break_outside_loop", &[]));
                 };
-                let now = self.loans_at(depth);
-                super::borrows::join_loans(self.jumped.entry(label.clone()).or_default(), &now);
-                if matches!(s.kind, K::Continue | K::ContinueTo(_)) {
-                    super::borrows::join_loans(
-                        self.continued.entry(label.clone()).or_default(),
-                        &now,
-                    );
-                }
                 let kind = if matches!(s.kind, K::Break | K::BreakTo(_)) {
                     StmtKind::Break { label, value: None }
                 } else {
@@ -303,13 +343,13 @@ impl Lower<'_, '_, '_> {
             K::While {
                 label: name,
                 cond,
+                contracts,
                 body,
-                ..
             } => {
+                let clauses = self.loop_clauses(contracts, &[])?;
+                self.unnarrow_loop(name.as_deref(), Some(cond), &[], body);
                 let label = self.label();
-                self.loops
-                    .push((label.clone(), name.clone(), self.scopes.len()));
-                let before = self.loop_entry(at);
+                self.loops.push((label.clone(), name.clone()));
                 let b = self.block_with(|l| {
                     let c = l.cond(cond)?;
                     let stop = y::Block {
@@ -333,17 +373,15 @@ impl Lower<'_, '_, '_> {
                         l.narrow_to(&x, inner, cond.span);
                     }
                     l.stmts(body)?;
-                    l.body_ends = super::reaches_end(body, &l.stage);
                     Ok(())
                 });
                 self.loops.pop();
-                self.loop_exit(&label, &before);
                 let body = b?;
                 self.emit(
                     StmtKind::Loop {
                         label,
-                        invariants: Vec::new(),
-                        decreases: Vec::new(),
+                        invariants: clauses.0,
+                        decreases: clauses.1,
                         body,
                     },
                     at,
@@ -353,13 +391,17 @@ impl Lower<'_, '_, '_> {
                 label,
                 target,
                 iter,
+                contracts,
                 body,
-                ..
-            } => self.for_(label.as_deref(), target, iter, at, |l| {
-                l.stmts(body)?;
-                l.body_ends = super::reaches_end(body, &l.stage);
-                Ok(())
-            })?,
+            } => {
+                self.no_capability_names(target.iter().map(String::as_str), at);
+                let clauses = self.loop_clauses(contracts, target)?;
+                self.for_(label.as_deref(), target, iter, at, clauses, |l| {
+                    l.unnarrow_loop(label.as_deref(), None, target, body);
+                    l.stmts(body)?;
+                    Ok(())
+                })?
+            }
             K::Match { scrutinee, cases } => self.match_(scrutinee, cases, at)?,
             K::Par {
                 concurrent,
@@ -367,7 +409,6 @@ impl Lower<'_, '_, '_> {
                 body: j::ParBody::Block(b),
             } => {
                 self.par_waits(b, *concurrent);
-                self.par_shares(b, at);
                 if *concurrent && self.sched.not_concurrent {
                     self.err("E708", at, yan_diag::message("E708", &[]));
                 }
@@ -585,22 +626,29 @@ impl Lower<'_, '_, '_> {
                         yan_diag::message("E301.opens_shield_declare", &[("item", &self.item)]),
                     );
                 }
-                let name = if shield { "ShieldTimeout" } else { "Timeout" };
-                let timeout = Ty::Data(name.into());
-                let lists = match &self.sig.fail {
-                    Some(Ty::Union(ms)) => ms.contains(&timeout),
-                    f => f.as_ref() == Some(&timeout),
-                };
+                let (_, name) = crate::stdlib::EXPIRY[usize::from(shield)];
+                let timeout = self.g.std_ty(name);
+                let lists = (self.sig.fail.as_ref()).is_some_and(|f| self.g.fails_std(f, name));
                 if !lists && self.inferring() {
                     // The scope's expiry is a failure of a function whose `fail` is inferred.
                     self.raise(&timeout, at);
                 } else if !lists {
+                    // Std's `Timeout` beside a module's own is written through its module (R1274).
+                    let written = if self.g.std_name(name) == name && self.g.is_std(&timeout, name)
+                    {
+                        name.to_owned()
+                    } else {
+                        format!(
+                            "{}.{name}",
+                            crate::stdlib::class_module(name).unwrap_or("error")
+                        )
+                    };
                     self.err(
                         "E310",
                         at,
                         yan_diag::message(
                             "E310.opens_cancel_scope",
-                            &[("item", &self.item), ("name", name)],
+                            &[("item", &self.item), ("name", &written)],
                         ),
                     );
                 }
@@ -778,17 +826,12 @@ impl Lower<'_, '_, '_> {
         let c = self.cond(cond)?;
         let yes = self.narrowings(cond, true);
         let no = self.narrowings(cond, false);
-        // Each arm starts from the loans before the `if`; after it a binding borrows what it
-        // borrows on any arm that reaches the join (#3361).
-        let before = self.borrows.clone();
         let then = self.block_with(|l| {
             for (x, inner) in yes.clone() {
                 l.narrow_to(&x, inner, cond.span);
             }
             l.stmts(&body.stmts)
         })?;
-        let after_then = mem::replace(&mut self.borrows, before);
-        let then_loans = reaches_end(&body.stmts, &self.stage).then_some(after_then);
         let narrow_else = |l: &mut Self| {
             for (x, inner) in no.clone() {
                 l.narrow_to(&x, inner, cond.span);
@@ -812,87 +855,35 @@ impl Lower<'_, '_, '_> {
                 None => (None, false),
             }
         };
-        if els_exits {
-            self.borrows.clear();
-        }
-        match then_loans {
-            Some(t) if els_exits => self.borrows = t,
-            Some(t) => super::borrows::join_loans(&mut self.borrows, &t),
-            None => {}
-        }
-        self.emit(StmtKind::If { cond: c, then, els }, at);
-        // A branch that exits narrows the rest of the block by the other branch's test.
-        if ends(&body.stmts) && arms.len() == 1 {
-            narrow_else(self);
-        }
-        if els_exits {
-            for (x, inner) in yes {
-                self.narrow_to(&x, inner, cond.span);
+        // A branch that exits narrows the rest of the block by the other branch's test, except
+        // a name the branch that falls through assigns on a path that reaches its end: it may hold
+        // `None` again. A `let` there binds a new name, which the branch's end unbinds.
+        let variants = self.variant_names();
+        let kept = |v: Vec<(String, Ty)>, b: Option<&y::Block>| {
+            let mut w = HashSet::new();
+            if let Some(b) = b {
+                crate::cost_proof::written_reaching(&b.stmts, &variants, &mut w);
             }
-        }
-        Ok(())
-    }
-
-    /// A hole body never returns, so its `post` lines would go unchecked until the body is
-    /// written, after the spec is frozen. Check them against `out` in a block that is dropped.
-    pub(super) fn check_posts_of_hole(&mut self, at: Span) -> R<()> {
-        if self.posts.is_empty() {
-            return Ok(());
-        }
-        let ty = self.sig.ret.clone();
-        let posts = self.posts.clone();
-        self.block_with(|l| {
-            let out = l.fresh("out");
-            l.bind(
-                &out,
-                false,
-                &ty,
-                Rhs::Atom(Atom::Lit(Literal::Unit, at)),
-                at,
-                at,
-            );
-            let depth = l.scopes.len();
-            l.narrow
-                .push(("out".into(), out.clone(), depth, l.binding("out")));
-            for p in &posts {
-                l.cond(p)?;
-            }
-            l.narrow.retain(|m| m.1 != out || m.0 != "out");
-            Ok(())
-        })?;
-        Ok(())
-    }
-
-    /// Return `a`, after checking each `post` with `out` naming it.
-    pub(super) fn ret(&mut self, a: Atom, at: Span) -> R<()> {
-        if self.posts.is_empty() {
-            self.emit(StmtKind::Ret(a), at);
-            return Ok(());
-        }
-        let ty = self.sig.ret.clone();
-        let out = match &a {
-            Atom::Name(n, _) if self.locals.contains_key(n) => n.clone(),
-            _ => {
-                let n = self.fresh("out");
-                self.bind(&n, false, &ty, Rhs::Atom(a), at, at);
-                n
-            }
+            v.into_iter()
+                .filter(|(x, _)| !w.contains(x))
+                .collect::<Vec<_>>()
         };
-        let depth = self.scopes.len();
-        self.narrow
-            .push(("out".into(), out.clone(), depth, self.binding("out")));
-        for p in self.posts.clone() {
-            let c = self.cond(&p)?;
-            self.cx.marks.push(crate::marks::Pending {
-                span: p.span,
-                kind: crate::marks::Kind::Assert,
-                call: None,
-                mark: yan_surface::Mark::FromPost,
-            });
-            self.emit(StmtKind::Assert(y::Expr::Atom(c)), p.span);
+        let after = if ends(&body.stmts) && arms.len() == 1 {
+            kept(no, els.as_ref())
+        } else if els_exits {
+            kept(yes, Some(&then))
+        } else {
+            Vec::new()
+        };
+        self.emit(StmtKind::If { cond: c, then, els }, at);
+        for (x, inner) in after {
+            self.narrow_to(&x, inner, cond.span);
         }
-        self.narrow.retain(|m| m.1 != out || m.0 != "out");
-        self.emit(StmtKind::Ret(Atom::Name(out, at)), at);
+        Ok(())
+    }
+
+    pub(super) fn ret(&mut self, a: Atom, at: Span) -> R<()> {
+        self.emit(StmtKind::Ret(a), at);
         Ok(())
     }
 }
@@ -965,11 +956,19 @@ impl Lower<'_, '_, '_> {
             let is_chan = matches!(&f.kind, j::ExprKind::Attr(..));
             if is_chan {
                 let op = ex(j::ExprKind::Try(Box::new(a.op.clone())));
+                // An arm that binds nothing drops a received value on purpose, as `_ =` does
+                // (8.1, R374): the `Option` is no discarded result (E312, #3823).
+                let discard = |op: j::Expr| match &f.kind {
+                    j::ExprKind::Attr(_, m, _) if m == "recv" => st(K::Assign {
+                        target: ex(j::ExprKind::Wild),
+                        ty: None,
+                        value: op,
+                    }),
+                    _ => st(K::Expr(op)),
+                };
                 body = match &a.pat {
                     // `is None` waits for the close, so the received value is the `None`.
-                    Some(_) if recv_kind == 3 => {
-                        std::iter::once(st(K::Expr(op))).chain(body).collect()
-                    }
+                    Some(_) if recv_kind == 3 => std::iter::once(discard(op)).chain(body).collect(),
                     Some(pat) => {
                         let mut cases = vec![j::Case {
                             pat: pat.clone(),
@@ -1002,7 +1001,7 @@ impl Lower<'_, '_, '_> {
                             cases,
                         })]
                     }
-                    None => std::iter::once(st(K::Expr(op))).chain(body).collect(),
+                    None => std::iter::once(discard(op)).chain(body).collect(),
                 };
             }
             ops.push(j::Block {
@@ -1020,7 +1019,9 @@ impl Lower<'_, '_, '_> {
                 value: call(attr(name("time"), "monotonic"), Vec::new()),
             }));
         }
-        let wait = name("select_wait");
+        // By its full path, which no written name can be, so a module function named
+        // `select_wait` does not take the call (#4026).
+        let wait = name("std.prelude.select_wait");
         out.push(st(K::Bind {
             mutable: false,
             target: idx.clone(),

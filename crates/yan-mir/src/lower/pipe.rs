@@ -198,10 +198,9 @@ impl<'a, 'm> Fn<'a, 'm> {
                 }
                 let x = self.atom(atom_at(0)?, e)?;
                 let x = self.hold(e, x);
-                let n = self.int_or(atom_at(1)?, Operand::Int(-1))?;
-                let unbounded =
-                    self.scalar_op(ScalarOp::Eq, I64, vec![n.clone(), Operand::Int(-1)]);
-                let (inf, fin) = self.branch(unbounded);
+                // `left` is -1 for no `n`, else `max(n, 0)`, so a present negative `n` is empty.
+                let (some, n) = self.int_opt(atom_at(1)?)?;
+                let (fin, inf) = self.branch(some);
                 let left = self.local(I64);
                 let join = self.block_new();
                 self.cur = inf;
@@ -211,6 +210,15 @@ impl<'a, 'm> Fn<'a, 'm> {
                 });
                 self.goto(join);
                 self.cur = fin;
+                let neg = self.scalar_op(ScalarOp::Lt, I64, vec![n.clone(), Operand::Int(0)]);
+                let (zero, keep) = self.branch(neg);
+                self.cur = zero;
+                self.emit(Inst::Copy {
+                    dst: left,
+                    src: Operand::Int(0),
+                });
+                self.goto(join);
+                self.cur = keep;
                 self.emit(Inst::Copy { dst: left, src: n });
                 self.goto(join);
                 Ok(self.lazy(

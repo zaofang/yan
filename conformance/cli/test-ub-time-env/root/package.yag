@@ -1,0 +1,8 @@
+package: Package = Package(
+    name="@conf/ubtimeenv",
+    version="0.1.0",
+    yan="1.x",
+    platform="cli",
+    capabilities=["time", "env"],
+    edition="next",
+)

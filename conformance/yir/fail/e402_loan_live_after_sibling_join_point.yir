@@ -1,0 +1,27 @@
+-- spec: 4.5, 3.5
+-- rows: R1462
+-- note: `m` jumps to its sibling `k`, whose body falls through to after the `if` that jumped to `m`; the view `v` is read there, so the write to `t` in `k` conflicts with a live loan (#3625 item 2)
+-- expect: E402 at 18:9
+
+module conf.e402_loan_live_after_sibling_join_point
+
+fn show(cap io: Io, let v: StrView) -> Unit {
+    let o: Str = std.text.of_view(let v)
+    std.io.print(cap io, let o)
+    ret ()
+}
+
+fn main(cap io: Io) -> Unit {
+    var t: Str = "a"
+    let v: StrView = std.text.view(let t)
+    jp k() {
+        t = "b"
+    }
+    jp m() {
+        jump k()
+    }
+    let c: bool = lt_i64(let 1, let 2)
+    if c { jump m() } else { jump m() }
+    show(cap io, let v)
+    ret ()
+}

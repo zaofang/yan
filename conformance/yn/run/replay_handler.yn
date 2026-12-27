@@ -6,7 +6,7 @@
 
 main() uses io, metrics =
   with metrics = discard_metrics()
-    r = record()
+    r = record([metrics])
     metrics.counter("hits", 2)
     t = trace(r)
     with metrics = replay(t)

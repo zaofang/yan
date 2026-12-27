@@ -1,0 +1,19 @@
+# spec: 6.3
+# rows: R1039
+# note: get_mut is a place: it takes an augmented assignment, passes inout, and is read back through a guard
+# stdout:
+# 120
+
+def grow(var n: int) -> None:
+    n += 100
+
+def bump(var m: Mutex[int]) -> None:
+    m.get_mut += 1
+
+pub def main() uses io:
+    m = Mutex[int](1)
+    bump(&m)
+    m.get_mut = m.get_mut * 10
+    grow(&m.get_mut)
+    g = m.lock()
+    io.print(f"{g.get()}")

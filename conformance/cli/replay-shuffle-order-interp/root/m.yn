@@ -2,7 +2,7 @@ type P = { x: int, s: str }
 
 main() uses io, rand =
   with rand = seeded(5)
-    r = record()
+    r = record([rand])
     var xs = [1, 2, 3, 4, 5, 6, 7]
     rand.shuffle(&xs)
     var ss = ["a", "b", "c", "d"]

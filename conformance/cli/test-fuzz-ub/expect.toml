@@ -1,0 +1,7 @@
+spec = "18.4"
+rows = ["R1497", "R303", "R1496"]
+note = "under `--ub` 100 random cases miss the rare branch and both tests pass; `--fuzz --ub` steers by the machine's coverage of the test's own run, passes the test whose reads stay inside the list, and reaches the rare branch's read outside it: the case fails as `ub(3)`, shrinks keeping the item, and is written to .yan/found/ with the `--ub` repro and to .yan/examples/ for `yan test --ub` to replay first"
+commands = [["test", "--ub"], ["test", "--fuzz", "ub.u.test_inside", "--ub"], ["test", "--fuzz", "ub.u.test_rare", "--ub"]]
+exit = 1
+files = [".yan/found/8b911e0650c5489eb2a8436b49fcaa04c19cb790c01cf29616dd0b71fed8250b-b0bb84aa64bb4451.toml", ".yan/examples/8b911e0650c5489eb2a8436b49fcaa04c19cb790c01cf29616dd0b71fed8250b"]
+milestone = "M2a"

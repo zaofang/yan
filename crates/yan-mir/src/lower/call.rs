@@ -10,15 +10,15 @@ pub(super) struct ClosureCall {
 }
 
 impl<'a, 'm> Fn<'a, 'm> {
-    /// The `fs` handler a call is made through; an unbound one is the ambient real file system (0).
-    fn fs_handler(&self, c: &y::Call) -> Operand {
-        match c.args.iter().find_map(|a| match a {
-            y::Arg::Cap(n, _) => self.names.get(n),
-            y::Arg::Value(..) => None,
-        }) {
-            Some(v) => Self::ops(v)[0].clone(),
-            None => Operand::Int(0),
+    /// The filesystem ABI takes the handle of the active Fs binding.
+    pub(super) fn fs_handler(&self, c: &y::Call) -> R<Operand> {
+        if let Some(y::Arg::Cap(n, _)) = c.args.first()
+            && let Some(v) = self.names.get(n)
+            && v.handler == Some("Fs")
+        {
+            return Ok(Self::ops(v)[0].clone());
         }
+        unsupported("a filesystem operation without an active Fs handler")
     }
 
     pub(super) fn closure_call(&mut self, c: &y::Call) -> R<Option<ClosureCall>> {
@@ -27,6 +27,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             Some(Var {
                 shape: Shape::Fn(ps, ret),
                 locals,
+                ..
             }),
         ) = (
             c.path.as_slice(),
@@ -54,8 +55,17 @@ impl<'a, 'm> Fn<'a, 'm> {
     }
 
     pub(super) fn call(&mut self, c: &y::Call, dst: Option<Var>) -> R<()> {
+        if self.yan_handler_call(c, dst.clone())? {
+            return Ok(());
+        }
+        self.call_host(c, dst)
+    }
+
+    /// `call` with the handler a host handler.
+    pub(super) fn call_host(&mut self, c: &y::Call, dst: Option<Var>) -> R<()> {
         let name = c.path.join(".");
         if let Some(func) = self.callee(c)? {
+            self.call_measure(func, c)?;
             let (args, back) = self.user_args(func, c)?;
             let mut d = match dst {
                 Some(v) => v.locals,
@@ -119,6 +129,21 @@ impl<'a, 'm> Fn<'a, 'm> {
         let Some(id) = registry::id(&name) else {
             return unsupported(format!("call of `{name}`"));
         };
+        if let Some(cap) = registry::entry(id).capability {
+            self.require_caps(
+                c,
+                [y::Named {
+                    path: vec![cap.to_owned()],
+                    args: vec![],
+                }],
+            )?;
+        }
+        if matches!(
+            id,
+            id::STD_JSON_DUMP | id::STD_JSON_PARSE | id::STD_CSV_DUMP | id::STD_CSV_PARSE
+        ) {
+            self.checked_codec(c, id, dst.as_ref())?;
+        }
         if self.site_call(id, c, dst.clone())? {
             return Ok(());
         }
@@ -178,7 +203,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         if self.replay_call(id, c, dst.clone())? {
             return Ok(());
         }
-        if self.prop_call(id, c)? {
+        if self.prop_call(id, c, dst.clone())? {
             return Ok(());
         }
         if self.view_call(id, c, dst.as_ref())? {
@@ -244,6 +269,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             id::STD_REGEX_MATCH,
             id::STD_REGEX_FULLMATCH,
             id::STD_REGEX_FIND_ALL,
+            id::STD_REGEX_GROUP_COUNT,
             id::STD_REGEX_SPLIT,
             id::STD_REGEX_SUB,
             id::STD_REGEX_GROUP,
@@ -463,20 +489,26 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let Some((_, _, efs)) = dst.shape.variant("Err") else {
                     return unsupported(format!("`{name}` without its failure"));
                 };
-                if !matches!(&efs[0].1, Shape::Rec(n, fs) if n == "FsError" && fs.len() == 2) {
+                // std's `FsError` and `OsStr`, never a module's own of the name (#4188).
+                let fs_error = &efs[0].1;
+                if !(self.types.is_std_rec(fs_error, "fs", "FsError")
+                    && matches!(fs_error, Shape::Rec(_, fs) if fs.len() == 2))
+                {
                     return unsupported(format!("`{name}` with another failure type"));
                 }
                 let path = if id == id::STD_FS_READ_OS {
                     // An `OsStr` is its one `bytes` slot.
                     let (v, shape) = self.atom_any(path)?;
-                    if !matches!(&shape, Shape::Rec(n, fs) if n == "OsStr" && fs.len() == 1) {
+                    if !(self.types.is_std_rec(&shape, "encoding", "OsStr")
+                        && matches!(&shape, Shape::Rec(_, fs) if fs.len() == 1))
+                    {
                         return unsupported("`fs.read_os` of a value that is not an `OsStr`");
                     }
                     v[0].clone()
                 } else {
                     self.scalar1(path)?
                 };
-                let h = self.fs_handler(c);
+                let h = self.fs_handler(c)?;
                 let p = self.rt(f, Ty::Ptr, vec![h, path.clone()]);
                 let failed = self.scalar_op(ScalarOp::Eq, I64, vec![p.clone(), Operand::Int(0)]);
                 let (e, o) = self.branch(failed);
@@ -505,7 +537,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 set(self, h);
             }
             (id::STD_FS_ONLY, [(c1, read), (c2, write)]) => {
-                let h = self.fs_handler(c);
+                let h = self.fs_handler(c)?;
                 let ((r, sr), (w, sw)) = (self.atom_any(read)?, self.atom_any(write)?);
                 let derived = self.rt(RtFn::FsOnly, I64, vec![h, r[0].clone()]);
                 if matches!(c1, y::Conv::Sink) {
@@ -517,7 +549,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 set(self, derived);
             }
             (id::STD_FS_SUB, [(conv, dir)]) => {
-                let h = self.fs_handler(c);
+                let h = self.fs_handler(c)?;
                 let (d, s) = self.atom_any(dir)?;
                 let derived = self.rt(RtFn::FsSub, I64, vec![h, d[0].clone()]);
                 if matches!(conv, y::Conv::Sink) {
@@ -623,38 +655,78 @@ impl<'a, 'm> Fn<'a, 'm> {
                 set(self, r);
             }
             (id::STD_CHAN_CHANNEL, [(_, cap)]) => {
-                let (Some(e), Some(dst)) = (self.targ(c)?, dst) else {
+                let ([y::TArg::Type(ty)], Some(dst)) = (c.targs.as_slice(), dst) else {
                     return unsupported("`Channel` without its type or result");
                 };
+                let e = self.shape(ty)?;
+                let ty = yan_core::type_text(ty);
+                let Shape::Tuple(ends) = &dst.shape else {
+                    return unsupported("a Channel result without both endpoints");
+                };
+                let [tx, rx] = ends.as_slice() else {
+                    return unsupported("a Channel result without both endpoints");
+                };
+                self.chan_endpoint(tx, &ty, true)?;
+                self.chan_endpoint(rx, &ty, false)?;
                 let cap = self.scalar1(cap)?;
                 let words = Operand::Int(e.width() as i128);
-                let ch = self.rt(RtFn::ChanNew, Ty::Ptr, vec![cap, words]);
-                self.copy_to(&dst.locals, vec![ch.clone(), ch]);
+                let rx = self.rt(RtFn::ChanNew, I64, vec![cap, words, self.chan_layout(&ty)]);
+                let tx = self.chan_sender(rx.clone());
+                self.copy_to(&dst.locals, vec![tx, rx]);
             }
             (id::STD_CHAN_SENDER_SEND, [(_, tx), (_, a)]) => {
-                let (Some(e), Some(dst)) = (self.targ(c)?, dst) else {
+                let ([y::TArg::Type(ty)], Some(dst)) = (c.targs.as_slice(), dst) else {
                     return unsupported("`send` without its type or result");
                 };
+                let e = self.shape(ty)?;
+                let ty = yan_core::type_text(ty);
+                let y::Atom::Name(name, _) = tx else {
+                    return unsupported("a send without a Sender");
+                };
+                self.chan_endpoint(&self.name(name)?.shape, &ty, true)?;
                 let tx = self.open_sender(tx)?;
-                let v = self.atom(a, &e)?;
+                let v = self.chan_payload(a, &e)?;
                 let buf = self.rt(RtFn::Alloc, Ty::Ptr, vec![Operand::Int(v.len() as i128)]);
                 self.write(&At::Mem(buf.clone(), 0), v);
-                let st = self.blocking(RtFn::ChanSend, vec![tx, buf.clone()]);
+                let st = self.blocking(
+                    RtFn::ChanSend,
+                    vec![
+                        tx,
+                        buf.clone(),
+                        Operand::Int(e.width() as i128),
+                        self.chan_layout(&ty),
+                    ],
+                );
                 self.free(RtFn::EnvFree, buf);
                 self.chan_result(&dst, st, |_| Vec::new())?;
             }
             (id::STD_CHAN_RECEIVER_RECV, [(_, rx)]) => {
-                let (Some(e), Some(dst)) = (self.targ(c)?, dst) else {
+                let ([y::TArg::Type(ty)], Some(dst)) = (c.targs.as_slice(), dst) else {
                     return unsupported("`recv` without its type or result");
                 };
+                let e = self.shape(ty)?;
+                let ty = yan_core::type_text(ty);
+                let y::Atom::Name(name, _) = rx else {
+                    return unsupported("a receive without a Receiver");
+                };
+                self.chan_endpoint(&self.name(name)?.shape, &ty, false)?;
+                self.chan_out(&dst.shape, "Some", &e)?;
                 let rx = self.scalar1(rx)?;
                 let out = self.rt(RtFn::Alloc, Ty::Ptr, vec![Operand::Int(e.width() as i128)]);
-                let st = self.blocking(RtFn::ChanRecv, vec![rx, out.clone()]);
+                let st = self.blocking(
+                    RtFn::ChanRecv,
+                    vec![
+                        rx,
+                        out.clone(),
+                        Operand::Int(e.width() as i128),
+                        self.chan_layout(&ty),
+                    ],
+                );
                 self.chan_result_with(&dst, st, true, |me| me.read(&At::Mem(out.clone(), 0), &e))?;
                 self.free(RtFn::EnvFree, out);
             }
             (id::STD_CHAN_RECEIVER_SELECT_KEY | id::STD_CHAN_SENDER_SELECT_KEY, [(_, ch)]) => {
-                // The channel block is 8-aligned, so its address carries the arm kind (`yan_rt::chan`).
+                // The handle reserves its low two bits for the arm kind (`yan_rt::chan`).
                 let key = if id == id::STD_CHAN_SENDER_SELECT_KEY {
                     let ch = self.open_sender(ch)?;
                     self.scalar_op(ScalarOp::AddChecked, I64, vec![ch, Operand::Int(1)])
@@ -678,15 +750,28 @@ impl<'a, 'm> Fn<'a, 'm> {
             (id::STD_CHAN_SENDER_CLOSE, [(_, y::Atom::Name(tx, _))]) => {
                 // A closed `Sender` is the null channel: its drop does nothing (`yan_rt::chan`).
                 let tx = self.name(tx)?.clone();
-                self.free(RtFn::ChanDropSender, Self::ops(&tx)[0].clone());
+                let Shape::Chan(_, true, ty) = &tx.shape else {
+                    return unsupported("`close` without a Sender layout");
+                };
+                self.emit(Inst::Rt {
+                    dst: None,
+                    f: RtFn::ChanDropSender,
+                    args: vec![Self::ops(&tx)[0].clone(), self.chan_layout(ty)],
+                });
                 self.copy_to(&tx.locals, vec![Operand::Int(0)]);
             }
             (id::STD_CHAN_SENDER_TRY_SEND, [(_, tx), (_, a)]) => {
-                let (Some(e), Some(dst)) = (self.targ(c)?, dst) else {
+                let ([y::TArg::Type(ty)], Some(dst)) = (c.targs.as_slice(), dst) else {
                     return unsupported("`try_send` without its type or result");
                 };
+                let e = self.shape(ty)?;
+                let ty = yan_core::type_text(ty);
+                let y::Atom::Name(name, _) = tx else {
+                    return unsupported("a try_send without a Sender");
+                };
+                self.chan_endpoint(&self.name(name)?.shape, &ty, true)?;
                 let tx = self.open_sender(tx)?;
-                let v_ops = self.atom(a, &e)?;
+                let v_ops = self.chan_payload(a, &e)?;
                 let buf = self.rt(
                     RtFn::Alloc,
                     Ty::Ptr,
@@ -694,18 +779,45 @@ impl<'a, 'm> Fn<'a, 'm> {
                 );
                 self.write(&At::Mem(buf.clone(), 0), v_ops.clone());
                 let in_task = Operand::Int(i128::from(self.in_task()));
-                let st = self.rt(RtFn::ChanTrySend, I64, vec![tx, buf.clone(), in_task]);
+                let st = self.rt(
+                    RtFn::ChanTrySend,
+                    I64,
+                    vec![
+                        tx,
+                        buf.clone(),
+                        Operand::Int(e.width() as i128),
+                        self.chan_layout(&ty),
+                        in_task,
+                    ],
+                );
                 self.free(RtFn::EnvFree, buf);
                 self.try_send_result(&dst, st, v_ops)?;
             }
             (id::STD_CHAN_RECEIVER_TRY_RECV, [(_, rx)]) => {
-                let (Some(e), Some(dst)) = (self.targ(c)?, dst) else {
+                let ([y::TArg::Type(ty)], Some(dst)) = (c.targs.as_slice(), dst) else {
                     return unsupported("`try_recv` without its type or result");
                 };
+                let e = self.shape(ty)?;
+                let ty = yan_core::type_text(ty);
+                let y::Atom::Name(name, _) = rx else {
+                    return unsupported("a receive without a Receiver");
+                };
+                self.chan_endpoint(&self.name(name)?.shape, &ty, false)?;
+                self.chan_out(&dst.shape, "Got", &e)?;
                 let rx = self.scalar1(rx)?;
                 let out = self.rt(RtFn::Alloc, Ty::Ptr, vec![Operand::Int(e.width() as i128)]);
                 let in_task = Operand::Int(i128::from(self.in_task()));
-                let st = self.rt(RtFn::ChanTryRecv, I64, vec![rx, out.clone(), in_task]);
+                let st = self.rt(
+                    RtFn::ChanTryRecv,
+                    I64,
+                    vec![
+                        rx,
+                        out.clone(),
+                        Operand::Int(e.width() as i128),
+                        self.chan_layout(&ty),
+                        in_task,
+                    ],
+                );
                 self.try_recv_result(&dst, st, |me| me.read(&At::Mem(out.clone(), 0), &e))?;
                 self.free(RtFn::EnvFree, out);
             }
@@ -905,10 +1017,10 @@ impl<'a, 'm> Fn<'a, 'm> {
             }
             (_, [xs @ .., (_, round)])
                 if math::rounded_op(id).is_some_and(|(_, n)| xs.len() == n)
-                    && math::round_tag(round).is_some() =>
+                    && self.round_mode(round).is_some() =>
             {
                 let (op, _) = math::rounded_op(id).unwrap_or((0, 0));
-                let mode = math::round_tag(round).unwrap_or(Operand::Int(0));
+                let mode = self.round_mode(round).unwrap_or(Operand::Int(0));
                 let mut ops = vec![Operand::Int(op), mode];
                 for (_, a) in xs {
                     ops.push(self.scalar1(a)?);
@@ -922,9 +1034,9 @@ impl<'a, 'm> Fn<'a, 'm> {
                 id::STD_MATH_SUM_EXACT | id::STD_MATH_FSUM | id::STD_MATH_DOT_EXACT,
                 [lists @ .., (_, round)],
             ) if lists.len() == if id == id::STD_MATH_DOT_EXACT { 2 } else { 1 }
-                && math::round_tag(round).is_some() =>
+                && self.round_mode(round).is_some() =>
             {
-                let mode = math::round_tag(round).unwrap_or(Operand::Int(0));
+                let mode = self.round_mode(round).unwrap_or(Operand::Int(0));
                 let mut ops = Vec::new();
                 for (_, a) in lists {
                     ops.push(self.scalar1(a)?);
@@ -1190,6 +1302,34 @@ impl<'a, 'm> Fn<'a, 'm> {
                     Some(d) => self.copy_to(&d.locals.clone(), v),
                     None => self.glue(e, &v),
                 }
+            }
+            (id::STD_LIST_GET, [(_, a), (_, i)]) => {
+                let Some(d) = &dst else {
+                    return Ok(());
+                };
+                let (ds, locals) = (d.shape.clone(), d.locals.clone());
+                let (l, s) = self.atom_any(a)?;
+                let Shape::List(e) = &s else {
+                    return unsupported(format!("call of `{name}`"));
+                };
+                let list = l[0].clone();
+                let i = self.scalar1(i)?;
+                let n = self.rt(RtFn::ListLen, I64, vec![list.clone()]);
+                let join = self.block_new();
+                let below = self.scalar_op(ScalarOp::Lt, I64, vec![i.clone(), Operand::Int(0)]);
+                let (neg, rest) = self.branch(below);
+                self.cur = rest;
+                let past = self.scalar_op(ScalarOp::Ge, I64, vec![i.clone(), n]);
+                let (over, some) = self.branch(past);
+                for b in [neg, over] {
+                    self.cur = b;
+                    self.copy_to(&locals, Self::variant_value(&ds, "None", vec![]));
+                    self.goto(join);
+                }
+                self.cur = some;
+                let v = self.element(&list, i, e)?;
+                self.copy_to(&locals, Self::variant_value(&ds, "Some", v));
+                self.goto(join);
             }
             (id::STD_LIST_INSERT, [(_, y::Atom::Name(l, _)), (_, i), (_, x)]) => {
                 let list = self.name(l)?.clone();

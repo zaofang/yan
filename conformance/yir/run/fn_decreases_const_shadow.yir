@@ -1,0 +1,21 @@
+-- spec: 8.5
+-- rows: R1456
+-- note: the measure reads the module constant K, which the body later shadows with a local; the measure is taken at entry, before the local, so it is 1 and the run ends normally (RFC 0195 D1, #3519)
+-- stdout:
+-- exit: 0
+
+module conf.fn_decreases_const_shadow
+
+const K: i64 = 1
+
+fn f() -> Unit
+    decreases K
+{
+    let K: i64 = 0
+    ret ()
+}
+
+fn main() -> Unit {
+    f()
+    ret ()
+}

@@ -1,0 +1,56 @@
+# spec: 4.5, 4.6
+# rows: R1537, R1536, R1528
+# note: a var parameter is handed back to the caller, so a fail-transparent closure written into it, whole or by a callee through its var argument, is stored and outlives the function whose failure it carries (#4305)
+# expect: E426 at 38:9
+# expect: E426 at 42:15
+# expect: E426 at 46:15
+# expect: E426 at 50:15
+# expect: E426 at 53:10
+# expect: E426 at 56:13
+
+class Bad:
+    code: int
+
+class Box:
+    hs: list[Callable[[int], int]]
+    f: Callable[[int], int]
+
+def identity(f: Callable[[int], int]) -> Callable[[int], int]:
+    return f
+
+def keep(var xs: list[Callable[[int], int]], f: Callable[[int], int]) -> None:
+    xs.append(f)
+
+def put(var b: Box, f: Callable[[int], int]) -> None:
+    b.f = f
+
+def push[T](var xs: list[T], x: T) -> None:
+    xs.append(x)
+
+def check(v: int) -> int fail Bad:
+    if v < 0:
+        fail Bad(code=v)
+    return v
+
+def assigned(var f: Callable[[int], int]) -> int fail Bad:
+    n = f(0)
+    g: Callable[[int], int] = lambda v: check(v)?
+    f = g
+    return n
+
+def filled(var xs: list[Callable[[int], int]]) -> None fail Bad:
+    keep(&xs, lambda v: check(v)?)
+
+def after_identity(var xs: list[Callable[[int], int]]) -> None fail Bad:
+    g = identity(lambda v: check(v)?)
+    keep(&xs, g)
+
+def generic(var xs: list[Callable[[int], int]]) -> None fail Bad:
+    g: Callable[[int], int] = lambda v: check(v)?
+    push(&xs, g)
+
+def field(var b: Box) -> None fail Bad:
+    keep(&b.hs, lambda v: check(v)?)
+
+def record(var b: Box) -> None fail Bad:
+    put(&b, lambda v: check(v)?)

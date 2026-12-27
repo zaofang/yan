@@ -1,0 +1,32 @@
+-- spec: 3.5
+-- rows: R1538
+-- note: a body leaves only by `ret`, `fail` or `become`: a `-> Unit` body ending in a `let`, an `if` with no `else` and a closure body each reach their end (#4309)
+-- expect: E201 at 15:5
+-- expect: E201 at 19:5
+-- expect: E201 at 26:9
+module conf.e201_body_reaches_its_end
+
+fn eat(sink xs: List[i64]) -> i64 {
+    let n: i64 = std.list.len[i64](let xs)
+    ret n
+}
+
+fn take(inout xs: List[i64]) -> Unit {
+    let n: i64 = eat(sink xs)
+}
+
+fn pick(let c: bool) -> i64 {
+    if c {
+        ret 1
+    }
+}
+
+pub fn main(cap io: Io) -> Unit {
+    let f: Fn(let i64) -> i64 = fn [](let x: i64) -> i64 {
+        let y: i64 = add_checked_i64(let x, let 1)
+    }
+    var xs: List[i64] = std.list.new[i64]()
+    std.list.append[i64](inout xs, sink 3)
+    take(inout xs)
+    ret ()
+}

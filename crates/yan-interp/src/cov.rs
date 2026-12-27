@@ -1,8 +1,9 @@
 //! The interpreter's coverage sinks (R303), recorded on this thread only while one is set.
 //!
 //! The edge sink serves `--fuzz`: the edges the VM's conditional ops take and the integer operands
-//! its compares see. An edge is (code index, op index, outcome) hashed into a 64 KiB map of hit
-//! counts, as AFL's shared map (Zalewski, AFL technical details).
+//! its compares see. An edge is (code index, op index, outcome) hashed into the 64 KiB map of hit
+//! counts of a [`yan_rt::cov::Trace`], the one coverage representation the checked machine
+//! records into too (R303).
 //!
 //! The exact sink serves `--coverage`: it keys by (code, op, outcome) with no hashing, and also
 //! counts every op run and every call, so each op maps back to its statement span
@@ -22,10 +23,7 @@ pub use crate::compile::ClauseKind;
 use crate::compile::{Code, Op};
 use yan_diag::Span;
 
-/// Map size: 64 KiB of 8-bit hit counters.
-pub const MAP: usize = 1 << 16;
-/// Compares one case may log; the rest of a long loop's compares add nothing new.
-const MAX_CMPS: usize = 1024;
+pub use yan_rt::cov::{MAP, Trace, bucket};
 
 /// Which sink is set on a thread.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,37 +49,26 @@ thread_local! {
     static COLLECT: RefCell<Option<Coverage>> = const { RefCell::new(None) };
 }
 
-/// What the running case covered.
-pub struct Trace {
-    /// Hit counts by hashed edge, saturating.
-    pub hits: Box<[u8; MAP]>,
-    /// Integer compare operands as (a, b), each first seen, in order (comparison logging).
-    pub cmps: Vec<(i128, i128)>,
-}
-
-impl Default for Trace {
-    fn default() -> Trace {
-        Trace {
-            hits: Box::new([0; MAP]),
-            cmps: Vec::new(),
-        }
-    }
-}
-
 /// The sink set on this thread.
 pub(crate) fn mode() -> Mode {
     MODE.get()
 }
 
 /// Set the debug sink's mode on this thread until the guard drops (R306).
-pub(crate) fn debug() -> DebugGuard {
-    DebugGuard(MODE.replace(Mode::Debug))
+pub(crate) fn debug() -> ModeGuard {
+    ModeGuard(MODE.replace(Mode::Debug))
 }
 
-/// Restores the mode a debug run replaced.
-pub(crate) struct DebugGuard(Mode);
+/// Set no sink on this thread until the guard drops: a property test's generators run meanwhile,
+/// and they are no part of what the test covers or compares (R301, R303).
+pub(crate) fn quiet() -> ModeGuard {
+    ModeGuard(MODE.replace(Mode::Off))
+}
 
-impl Drop for DebugGuard {
+/// Restores the mode a debug run or a generator replaced.
+pub(crate) struct ModeGuard(Mode);
+
+impl Drop for ModeGuard {
     fn drop(&mut self) {
         MODE.set(self.0);
     }
@@ -89,10 +76,7 @@ impl Drop for DebugGuard {
 
 /// Set an empty edge sink on this thread, so VMs made from now on record into it.
 pub fn begin() {
-    TRACE.with_borrow_mut(|t| {
-        t.hits.fill(0);
-        t.cmps.clear();
-    });
+    TRACE.with_borrow_mut(Trace::clear);
     MODE.set(Mode::Edges);
 }
 
@@ -102,10 +86,16 @@ pub fn end<T>(f: impl FnOnce(&Trace) -> T) -> T {
     TRACE.with_borrow(f)
 }
 
-/// The edge slot of op `pc` of code `code` with `outcome`.
-fn slot(code: u32, pc: usize, outcome: bool) -> usize {
-    let k = (u64::from(code) << 33) | ((pc as u64) << 1) | u64::from(outcome);
-    (k.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 48) as usize
+/// Run `f` with `trace`, emptied first, as the edge sink of this thread, so the VMs it makes
+/// record into it (R303); the sink set before is set again after.
+pub(crate) fn record<T>(trace: &mut Trace, f: impl FnOnce() -> T) -> T {
+    trace.clear();
+    TRACE.with_borrow_mut(|t| std::mem::swap(t, trace));
+    let was = MODE.replace(Mode::Edges);
+    let r = f();
+    MODE.set(was);
+    TRACE.with_borrow_mut(|t| std::mem::swap(t, trace));
+    r
 }
 
 /// Record that conditional op `pc` of code `code` went `outcome`, in whichever sink is set.
@@ -117,10 +107,7 @@ pub(crate) fn edge(code: u32, pc: usize, outcome: bool) {
             let i = s.at(code, pc);
             s.taken[i][usize::from(outcome)] += 1;
         }),
-        Mode::Edges => TRACE.with_borrow_mut(|t| {
-            let h = &mut t.hits[slot(code, pc, outcome)];
-            *h = h.saturating_add(1);
-        }),
+        Mode::Edges => TRACE.with_borrow_mut(|t| t.edge(code, pc, outcome)),
         Mode::Off | Mode::Debug | Mode::Profile => {}
     }
 }
@@ -128,16 +115,9 @@ pub(crate) fn edge(code: u32, pc: usize, outcome: bool) {
 /// Record feature `class` at position `pos` of operation `at` under the edge sink: a value class
 /// an operation implemented in Rust saw ([`crate::opcov`]), hashed into the edge map.
 pub(crate) fn feature(at: u64, pos: u32, class: u32) {
-    if MODE.get() != Mode::Edges {
-        return;
+    if MODE.get() == Mode::Edges {
+        TRACE.with_borrow_mut(|t| t.feature(at, pos, class));
     }
-    let k = at.wrapping_mul(0x9E37_79B9_7F4A_7C15).rotate_left(29)
-        ^ (u64::from(pos) << 32 | u64::from(class));
-    let s = (k.wrapping_mul(0xBF58_476D_1CE4_E5B9) >> 48) as usize;
-    TRACE.with_borrow_mut(|t| {
-        let h = &mut t.hits[s];
-        *h = h.saturating_add(1);
-    });
 }
 
 /// `edge` of an integer compare and branch, with `cmp` of its operands.
@@ -152,14 +132,9 @@ pub(crate) fn cmp_edge(code: u32, pc: usize, outcome: bool, a: i128, b: i128) {
 #[cold]
 #[inline(never)]
 pub(crate) fn cmp(a: i128, b: i128) {
-    if a == b || MODE.get() != Mode::Edges {
-        return;
+    if MODE.get() == Mode::Edges {
+        TRACE.with_borrow_mut(|t| t.cmp(a, b));
     }
-    TRACE.with_borrow_mut(|t| {
-        if t.cmps.len() < MAX_CMPS && !t.cmps.contains(&(a, b)) {
-            t.cmps.push((a, b));
-        }
-    });
 }
 
 /// The exact counts of one program: per op by `start[code] + pc`.
@@ -403,7 +378,9 @@ fn resolve(codes: &[Rc<Code>], s: Option<&Session>) -> Coverage {
                     | Op::JmpIfNot { .. }
                     | Op::CmpJmp { .. }
                     | Op::Match { .. } => OpKind::Branch { taken: taken(pc) },
-                    Op::Check { info, .. } | Op::CostBegin { info, .. } => {
+                    Op::Check { info, .. }
+                    | Op::CostBegin { info, .. }
+                    | Op::Decreases { info, .. } => {
                         let k = &c.contracts[info as usize];
                         OpKind::Clause {
                             kind: k.kind,
@@ -479,24 +456,10 @@ pub(crate) fn set(mode: Mode) -> Mode {
     MODE.replace(mode)
 }
 
-/// AFL's hit-count bucket of a counter, as one bit: 1, 2, 3, 4-7, 8-15, 16-31, 32-127, 128+.
-pub fn bucket(n: u8) -> u8 {
-    match n {
-        0 => 0,
-        1 => 1,
-        2 => 2,
-        3 => 4,
-        4..=7 => 8,
-        8..=15 => 16,
-        16..=31 => 32,
-        32..=127 => 64,
-        _ => 128,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use yan_rt::cov::slot;
 
     #[test]
     fn edges_hash_into_distinct_slots_and_record_only_under_a_sink() {
@@ -544,11 +507,26 @@ mod tests {
         assert!(d.is_empty(), "{d:?}");
         let m = m.unwrap();
         // Without collecting, a test runs with no sink and nothing is kept.
-        assert!(crate::test(&m, "test_clamp", crate::Limits::default(), &mut Vec::new()).unwrap());
+        assert!(
+            crate::test(
+                &m,
+                &m,
+                "test_clamp",
+                crate::Limits::default(),
+                &mut Vec::new()
+            )
+            .unwrap()
+        );
         assert!(collect_end().codes.is_empty());
         collect_begin();
         for _ in 0..2 {
-            let r = crate::test(&m, "test_clamp", crate::Limits::default(), &mut Vec::new());
+            let r = crate::test(
+                &m,
+                &m,
+                "test_clamp",
+                crate::Limits::default(),
+                &mut Vec::new(),
+            );
             assert!(r.unwrap());
         }
         let mut c = collect_end();
@@ -610,6 +588,52 @@ mod tests {
     }
 
     #[test]
+    fn an_unchecked_measure_records_no_clause() {
+        let src = "module t\n\
+            fn by_int(let n: i64) -> i64\n\
+                decreases n\n\
+            {\n\
+                ret n\n\
+            }\n\
+            fn by_bool(let b: bool) -> bool\n\
+                decreases b\n\
+            {\n\
+                ret b\n\
+            }\n\
+            fn test_both() -> bool {\n\
+                let x: i64 = by_int(let 1)\n\
+                let y: bool = by_bool(let true)\n\
+                ret true\n\
+            }\n";
+        let (m, d) = yan_core::parse("t.yir", src);
+        assert!(d.is_empty(), "{d:?}");
+        let m = m.unwrap();
+        collect_begin();
+        assert!(
+            crate::test(
+                &m,
+                &m,
+                "test_both",
+                crate::Limits::default(),
+                &mut Vec::new()
+            )
+            .unwrap()
+        );
+        let c = collect_end();
+        let held = |name| {
+            (code(&c, name).ops.iter())
+                .filter_map(|o| match o.kind {
+                    OpKind::Clause { taken, .. } => Some(taken),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        // A bool measure is not checked (RFC 0195 D3): its clause is never counted as held.
+        assert_eq!(held("by_int"), [[0, 1]]);
+        assert_eq!(held("by_bool"), [[0, 0]]);
+    }
+
+    #[test]
     fn ops_no_path_reaches_are_marked_and_never_run() {
         let src = "module t\n\
             fn pick(let b: bool) -> i64 {\n\
@@ -624,7 +648,16 @@ mod tests {
         assert!(d.is_empty(), "{d:?}");
         let m = m.unwrap();
         collect_begin();
-        assert!(crate::test(&m, "test_pick", crate::Limits::default(), &mut Vec::new()).unwrap());
+        assert!(
+            crate::test(
+                &m,
+                &m,
+                "test_pick",
+                crate::Limits::default(),
+                &mut Vec::new()
+            )
+            .unwrap()
+        );
         let c = collect_end();
         let pick = code(&c, "pick");
         // Both arms ran; what no path reaches did not, and every other op did.

@@ -2602,6 +2602,14 @@ name = "yan-callgraph"
 version = "0.0.0"
 
 [[package]]
+name = "yan-cert"
+version = "0.0.0"
+dependencies = [
+ "yan-core",
+ "yan-mir",
+]
+
+[[package]]
 name = "yan-cg-cranelift"
 version = "0.0.0"
 dependencies = [
@@ -2679,6 +2687,7 @@ dependencies = [
  "serde",
  "toml",
  "yan-diag",
+ "yan-names",
  "yan-std",
 ]
 
@@ -2732,7 +2741,9 @@ dependencies = [
  "egg",
  "num-bigint 0.4.8",
  "num-traits",
+ "serde",
  "serde_json",
+ "toml",
  "unicode-normalization",
  "yan-callgraph",
  "yan-check",
@@ -2880,6 +2891,7 @@ dependencies = [
  "rand_core 0.9.5",
  "rand_pcg",
  "regex",
+ "regex-automata",
  "serde",
  "serde_json",
  "unicode-segmentation",

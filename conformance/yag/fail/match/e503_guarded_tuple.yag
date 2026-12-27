@@ -1,0 +1,35 @@
+# spec: 14.1, 16.5
+# rows: R1546
+# note: a guarded case covers nothing inside a tuple or record, so a guarded match that leaves values unmatched is E503 at the `match`, at the end of a body and mid-body, where main gave E201 or skipped the match (#4329)
+# expect: E503 at 13:5
+# expect: E503 at 21:5
+# expect: E503 at 30:5
+
+class Pt:
+    x: int
+    y: int
+
+def sign2(a: int, b: int) -> int:
+    match (a, b):
+        case (0, y) if y > 0:
+            return 1
+        case (x, 0):
+            return 2
+
+def pick(a: int, b: int) -> int:
+    r = 0
+    match (a, b):
+        case (0, y) if y > 0:
+            r = 1
+        case (x, 0):
+            r = 2
+    return r
+
+def above(p: Pt) -> int:
+    r = 0
+    match p:
+        case Pt(x=x, y=y) if x > y:
+            r = 1
+        case Pt(x=0, y=y):
+            r = 2
+    return r

@@ -46,6 +46,8 @@ pub(crate) fn to_dyn(v: &Value) -> Val {
                     .map(|(k, v)| Val::Tuple(vec![to_dyn(&k.0), to_dyn(v)])),
             ))],
         ),
+        // Trace identity participates in digests but decodes as plain data.
+        Value::Net(kind, id) => to_dyn(&crate::data(kind.name(), "id", Value::Int(*id as i128))),
         Value::Data { name, fields } => Val::Variant(
             DATA,
             vec![

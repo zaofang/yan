@@ -66,6 +66,15 @@ pub struct Diagnostic {
     /// Nested notes (R290), such as the habit behind the diagnostic (R662).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<Child>,
+    /// A follow-on error the driver stops on and does not report: its cause may be in a module
+    /// the link could not read, whose own errors the build reports (#3862). Not part of the record.
+    #[serde(skip)]
+    pub follow_on: bool,
+    /// The dotted path of the module of this package whose copied item the diagnostic is about,
+    /// while its span is still `PULLED` lines down; the driver puts it on that module's file
+    /// (RFC 0187 D2). Not part of the record.
+    #[serde(skip)]
+    pub module: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -76,10 +85,37 @@ pub struct Child {
     pub text: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Label {
     pub span: Span,
     pub text: String,
+    /// The file the span is in, when it is not the diagnostic's own: a label at an item of
+    /// another module (R290).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub file: String,
+    /// The dotted path of the module whose copied item holds the span, while the span is still
+    /// `PULLED` lines down; the driver turns it into `file`. Not part of the record.
+    #[serde(skip)]
+    pub module: String,
+}
+
+impl Label {
+    pub fn new(span: Span, text: impl Into<String>) -> Self {
+        Self {
+            span,
+            text: text.into(),
+            ..Self::default()
+        }
+    }
+
+    /// `line:col`, after `file:` when the label is in another file than its diagnostic.
+    fn place(&self) -> String {
+        if self.file.is_empty() {
+            format!("{}:{}", self.span.line, self.span.col)
+        } else {
+            format!("{}:{}:{}", self.file, self.span.line, self.span.col)
+        }
+    }
 }
 
 impl Diagnostic {
@@ -104,6 +140,8 @@ impl Diagnostic {
             quote: quote.to_owned(),
             labels: Vec::new(),
             children: Vec::new(),
+            follow_on: false,
+            module: String::new(),
         }
     }
 
@@ -117,27 +155,52 @@ impl Diagnostic {
         self
     }
 
+    /// Add a nested note (R290): `notes` keeps its text too, so a reader of the record's notes
+    /// sees it.
+    pub fn push_child(&mut self, child: Child) {
+        self.notes.push(child.text.clone());
+        self.children.push(child);
+    }
+
+    /// The notes that are not the text of a child, which renders on its own.
+    fn own_notes(&self) -> impl Iterator<Item = &String> {
+        self.notes
+            .iter()
+            .filter(|n| !self.children.iter().any(|c| c.text == **n))
+    }
+
     pub fn with_label(mut self, span: Span, text: impl Into<String>) -> Self {
-        self.labels.push(Label {
-            span,
-            text: text.into(),
-        });
+        self.labels.push(Label::new(span, text));
         self
     }
 
     /// Adds a one-edit fix that replaces `search` at `span` with `text` (R292).
     pub fn with_fix(
-        mut self,
+        self,
         applicability: Applicability,
         title: impl Into<String>,
         span: Span,
         search: &str,
         text: &str,
     ) -> Self {
+        self.with_fix_edits(applicability, title, &[(span, search, text)])
+    }
+
+    /// A fix of several edits, each replacing `search` at its span with its text.
+    pub fn with_fix_edits(
+        mut self,
+        applicability: Applicability,
+        title: impl Into<String>,
+        edits: &[(Span, &str, &str)],
+    ) -> Self {
+        let edits: Vec<_> = edits
+            .iter()
+            .map(|(s, search, text)| serde_json::json!({"span": s, "search": search, "text": text}))
+            .collect();
         self.fixes.push(serde_json::json!({
             "title": title.into(),
             "applicability": applicability,
-            "edits": [{"span": span, "search": search, "text": text}],
+            "edits": edits,
         }));
         self
     }
@@ -164,7 +227,8 @@ impl Diagnostic {
     }
 
     /// `[#n ] code path:line:col[ item:][ `quote`] message { | note } { | kind: old -> new }`
-    /// (R294, R650). A label renders as the note `text at line:col`.
+    /// (R294, R650). A label renders as the note `text at line:col`, or `text at path:line:col`
+    /// when it is in another file. A child, such as a habit (R662), is left out (R290).
     pub fn render_line(&self, id: Option<usize>) -> String {
         let mut out = String::new();
         if let Some(n) = id {
@@ -183,12 +247,19 @@ impl Diagnostic {
         out.push(' ');
         out.push_str(&self.message);
         for l in &self.labels {
-            out.push_str(&format!(" | {} at {}:{}", l.text, l.span.line, l.span.col));
+            out.push_str(&format!(" | {} at {}", l.text, l.place()));
         }
-        for note in &self.notes {
+        for note in self.own_notes() {
             out.push_str(" | ");
             out.push_str(note);
         }
+        out.push_str(&self.fix_text());
+        terminal_text(&out).into_owned()
+    }
+
+    /// The line form's fix part: ` | kind: old -> new` for each fix (R294).
+    fn fix_text(&self) -> String {
+        let mut out = String::new();
         for fix in &self.fixes {
             let kind = match fix["applicability"].as_str() {
                 Some("auto") => "fix",
@@ -201,11 +272,43 @@ impl Diagnostic {
                 out.push_str(&format!(" | {kind}: {old} -> {new}"));
             }
         }
-        for c in &self.children {
-            out.push_str(&format!(" | note: {}", c.text));
-        }
-        out.replace('\n', "\\n")
+        out
     }
+}
+
+/// The line form of `diags` (R294): one with the code and fix of an earlier one in the same item
+/// collapses into that one's line as ` (+k like this at l:c, ...)`. One with no fix keeps its own
+/// line.
+pub fn render_lines(diags: &[Diagnostic]) -> Vec<String> {
+    let mut groups: Vec<(&Diagnostic, String, Vec<Span>)> = Vec::new();
+    for d in diags {
+        let fix = d.fix_text();
+        let group = groups.iter_mut().find(|(h, f, _)| {
+            !fix.is_empty() && *f == fix && h.code == d.code && h.file == d.file && h.item == d.item
+        });
+        match group {
+            Some(g) => g.2.push(d.span),
+            None => groups.push((d, fix, Vec::new())),
+        }
+    }
+    groups
+        .into_iter()
+        .map(|(d, _, more)| {
+            let mut line = d.render_line(None);
+            if !more.is_empty() {
+                let at: Vec<String> = more
+                    .iter()
+                    .map(|s| format!("{}:{}", s.line, s.col))
+                    .collect();
+                line.push_str(&format!(
+                    " (+{} like this at {})",
+                    more.len(),
+                    at.join(", ")
+                ));
+            }
+            line
+        })
+        .collect()
 }
 
 pub mod habit;
@@ -265,6 +368,24 @@ pub fn catalogue(code: &str) -> Option<(String, &'static str)> {
     })
 }
 
+/// Represent controls in diagnostic data as visible escapes. Layout and styling are
+/// added separately by the renderers.
+fn terminal_text(text: &str) -> std::borrow::Cow<'_, str> {
+    let escape = |c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}');
+    if !text.contains(escape) {
+        return text.into();
+    }
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if escape(c) {
+            out.extend(c.escape_debug());
+        } else {
+            out.push(c);
+        }
+    }
+    out.into()
+}
+
 const LENIENT: &str =
     include_str!("../../../spec/14-agent-semantics-canonical-form-and-lenient-reader.md");
 
@@ -313,6 +434,17 @@ impl Diagnostic {
     /// and labels, notes, each fix as a diff, and the `yan explain` pointer. `src` is the
     /// file's text.
     pub fn render_prose(&self, src: &str) -> String {
+        self.render_prose_with(src, |_| None)
+    }
+
+    /// [`Self::render_prose`], where `other` gives the text of another file a label is in, so
+    /// the label is shown in an excerpt of that file under a `:::` location; a label whose file
+    /// `other` does not give is shown at its location alone.
+    pub fn render_prose_with<'a>(
+        &self,
+        src: &str,
+        other: impl Fn(&str) -> Option<&'a str>,
+    ) -> String {
         let lines: Vec<&str> = src.lines().collect();
         // Glyph first, so the severity reads without colour (Workshop Standard L5).
         let (glyph, kind) = match self.severity {
@@ -322,48 +454,49 @@ impl Diagnostic {
         };
         let title = catalogue(&self.code).map_or_else(|| self.message.clone(), |(m, _)| m);
         let mut marks: Vec<(Span, char, &str)> = vec![(self.span, '^', self.message.as_str())];
-        marks.extend(self.labels.iter().map(|l| (l.span, '-', l.text.as_str())));
+        marks.extend(
+            self.labels
+                .iter()
+                .filter(|l| l.file.is_empty())
+                .map(|l| (l.span, '-', l.text.as_str())),
+        );
         marks.sort_by_key(|(s, ..)| (s.line, s.col));
         let width = marks
             .iter()
             .map(|(s, ..)| s.line)
+            .chain(self.labels.iter().map(|l| l.span.line))
             .max()
             .unwrap_or(1)
             .to_string()
             .len();
         let pad = " ".repeat(width);
+        let title = terminal_text(&title);
+        let code = terminal_text(&self.code);
+        let file = terminal_text(&self.file);
         let mut out = format!(
-            "{glyph} {kind}[{}]: {title}\n{pad}--> {}:{}:{}\n{pad} |\n",
-            self.code, self.file, self.span.line, self.span.col
+            "{glyph} {kind}[{code}]: {title}\n{pad}--> {file}:{}:{}\n{pad} |\n",
+            self.span.line, self.span.col
         );
-        let mut shown = None;
-        for (span, mark, text) in marks {
-            let Some(line) = lines.get((span.line as usize).wrapping_sub(1)) else {
-                continue;
-            };
-            if shown != Some(span.line) {
-                out += &format!("{:>width$} | {line}\n", span.line);
-                shown = Some(span.line);
+        excerpt(&mut out, &lines, marks, &pad, width);
+        for l in self.labels.iter().filter(|l| !l.file.is_empty()) {
+            out += &format!("{pad} ::: {}\n", terminal_text(&l.place()));
+            match other(&l.file) {
+                Some(text) => {
+                    out += &format!("{pad} |\n");
+                    let lines: Vec<&str> = text.lines().collect();
+                    excerpt(
+                        &mut out,
+                        &lines,
+                        vec![(l.span, '-', l.text.as_str())],
+                        &pad,
+                        width,
+                    );
+                }
+                None => out += &format!("{pad} | {}\n", terminal_text(&l.text)),
             }
-            let from = (span.col as usize).saturating_sub(1).min(line.len());
-            let to = if span.end_line == span.line {
-                (span.end_col as usize)
-                    .saturating_sub(1)
-                    .clamp(from + 1, line.len().max(from + 1))
-            } else {
-                line.len().max(from + 1)
-            };
-            let indent: String = line[..from]
-                .chars()
-                .map(|c| if c == '\t' { '\t' } else { ' ' })
-                .collect();
-            let under = mark
-                .to_string()
-                .repeat(line[from..to.min(line.len())].chars().count().max(1));
-            out += &format!("{pad} | {indent}{under} {text}\n");
         }
-        for note in &self.notes {
-            out += &format!("{pad} = note: {note}\n");
+        for note in self.own_notes() {
+            out += &format!("{pad} = note: {}\n", terminal_text(note));
         }
         for fix in &self.fixes {
             let kind = match fix["applicability"].as_str() {
@@ -371,7 +504,8 @@ impl Diagnostic {
                 Some("choice") => "maybe",
                 _ => "fill",
             };
-            out += &format!("{pad} = {kind}: {}\n", fix["title"].as_str().unwrap_or(""));
+            let title = terminal_text(fix["title"].as_str().unwrap_or(""));
+            out += &format!("{pad} = {kind}: {title}\n");
             for e in fix["edits"].as_array().into_iter().flatten() {
                 let at = e["span"]["line"].as_u64().unwrap_or(0) as usize;
                 let (Some(line), Some(search), Some(text)) = (
@@ -384,15 +518,55 @@ impl Diagnostic {
                 let col = e["span"]["col"].as_u64().unwrap_or(1) as usize - 1;
                 if line.get(col..col + search.len()) == Some(search) {
                     let new = format!("{}{text}{}", &line[..col], &line[col + search.len()..]);
-                    out += &format!("{pad}   - {line}\n{pad}   + {new}\n");
+                    out += &format!("{pad}   - {}\n", terminal_text(line));
+                    for added in new.split('\n') {
+                        out += &format!("{pad}   + {}\n", terminal_text(added));
+                    }
                 }
             }
         }
         for c in &self.children {
-            out += &format!("{pad} = note: {}\n", c.text);
+            out += &format!("{pad} = note: {}\n", terminal_text(&c.text));
         }
-        out += &format!("{pad} = more: yan explain {}\n", self.code);
+        out += &format!("{pad} = more: yan explain {code}\n");
         out
+    }
+}
+
+/// The excerpt lines of `lines` that `marks` fall on, each mark underlined below its line.
+fn excerpt(
+    out: &mut String,
+    lines: &[&str],
+    marks: Vec<(Span, char, &str)>,
+    pad: &str,
+    width: usize,
+) {
+    let mut shown = None;
+    for (span, mark, text) in marks {
+        let Some(line) = lines.get((span.line as usize).wrapping_sub(1)) else {
+            continue;
+        };
+        if shown != Some(span.line) {
+            *out += &format!("{:>width$} | {}\n", span.line, terminal_text(line));
+            shown = Some(span.line);
+        }
+        let from = (span.col as usize).saturating_sub(1).min(line.len());
+        let to = if span.end_line == span.line {
+            (span.end_col as usize)
+                .saturating_sub(1)
+                .clamp(from + 1, line.len().max(from + 1))
+        } else {
+            line.len().max(from + 1)
+        };
+        // Span columns are byte offsets into the original source, not the escaped text.
+        let from = line.floor_char_boundary(from);
+        let to = line.ceil_char_boundary(to.min(line.len()));
+        let indent = " ".repeat(terminal_text(&line[..from]).chars().count());
+        let under = mark
+            .to_string()
+            .repeat(terminal_text(&line[from..to]).chars().count().max(1));
+        let text = terminal_text(text);
+        *out += &format!("{pad} | {indent}{under} {text}\n");
     }
 }
 
@@ -414,6 +588,15 @@ impl Work {
         self.0 = self.0.checked_sub(amount)?;
         Some(())
     }
+}
+
+/// The source text a one-line span covers, when it lies within its line.
+pub fn span_text(src: &str, at: Span) -> Option<&str> {
+    if at.line != at.end_line {
+        return None;
+    }
+    let line = src.lines().nth((at.line as usize).checked_sub(1)?)?;
+    line.get((at.col as usize).checked_sub(1)?..(at.end_col as usize).checked_sub(1)?)
 }
 
 /// The quote for bytes `from..to` of `line` (R293): that text, extended outward by whole
@@ -628,6 +811,45 @@ mod selftest {
             end_line: line,
             end_col: col + 1,
         }
+    }
+
+    /// R294 (#3540): the same code and fix in one item collapse into the first line.
+    #[test]
+    fn the_same_code_and_fix_in_one_item_collapse_into_one_line() {
+        let e200 = |line, item: &str| {
+            Diagnostic::error("E200", "m.yag", at(line, 5), "", "cannot find `foo`")
+                .with_item(item)
+                .with_fix(
+                    Applicability::Choice,
+                    "call `food`",
+                    at(line, 5),
+                    "foo",
+                    "food",
+                )
+        };
+        let bare =
+            Diagnostic::error("E200", "m.yag", at(9, 1), "", "cannot find `bar`").with_item("f");
+        let lines = render_lines(&[
+            e200(2, "f"),
+            e200(4, "f"),
+            e200(6, "g"),
+            e200(7, "f"),
+            bare.clone(),
+        ]);
+        assert_eq!(
+            lines,
+            [
+                "E200 m.yag:2:5 f: cannot find `foo` | maybe: foo -> food (+2 like this at 4:5, 7:5)",
+                "E200 m.yag:6:5 g: cannot find `foo` | maybe: foo -> food",
+                "E200 m.yag:9:1 f: cannot find `bar`",
+            ]
+        );
+        let twice = render_lines(&[bare.clone(), bare]);
+        assert_eq!(
+            twice.len(),
+            2,
+            "a diagnostic with no fix keeps its own line"
+        );
     }
 
     #[test]
@@ -863,6 +1085,75 @@ mod selftest {
              \x20 = fix: copy\n    -     ys = xs\n    +     ys = xs.copy()\n\
              \x20 = more: yan explain E413\n"
         );
+    }
+
+    #[test]
+    fn a_label_in_another_file_names_its_file() {
+        let mut d = Diagnostic::error("E220", "src/main.yn", at(4, 1), "impl", "again")
+            .with_label(at(2, 3), "here");
+        d.labels.push(Label {
+            file: "src/traits.yn".into(),
+            ..Label::new(at(7, 1), "first implemented")
+        });
+        assert_eq!(
+            d.render_line(None),
+            "E220 src/main.yn:4:1 `impl` again | here at 2:3 | first implemented at src/traits.yn:7:1"
+        );
+        let v = serde_json::to_value(&d).unwrap();
+        assert!(v["labels"][0].get("file").is_none());
+        assert_eq!(v["labels"][1]["file"], "src/traits.yn");
+        assert!(v["labels"][1].get("module").is_none());
+        let src = "a\nb x\nc\nimpl T for R\n";
+        let other = "x\nx\nx\nx\nx\nx\nimpl T for R\n";
+        let prose = d.render_prose_with(src, |f| (f == "src/traits.yn").then_some(other));
+        assert!(
+            prose.contains(
+                " ::: src/traits.yn:7:1\n  |\n7 | impl T for R\n  | - first implemented\n"
+            ),
+            "{prose}"
+        );
+        assert!(!prose.contains("2 | b x\n  |   - first"), "{prose}");
+        let alone = d.render_prose(src);
+        assert!(
+            alone.contains(" ::: src/traits.yn:7:1\n  | first implemented\n"),
+            "{alone}"
+        );
+    }
+
+    #[test]
+    fn terminal_controls_are_visible_in_diagnostic_text() {
+        let mut d = Diagnostic::error("E-test", "a\rb.yag", at(1, 4), "\x1b", "bad\x1b name")
+            .with_label(at(1, 1), "a\tlabel")
+            .with_note("first\nsecond")
+            .with_fix(Applicability::Auto, "fix\x07", at(1, 4), "x", "y\nz\x07");
+        d.children.push(Child {
+            kind: "note".into(),
+            lang: None,
+            text: "child\x7f".into(),
+        });
+        let prose = d.render_prose("\x1béx");
+        assert!(prose.chars().all(|c| c == '\n' || !c.is_control()));
+        for expected in [
+            r"✗ error[E-test]: bad\u{1b} name",
+            r"a\rb.yag:1:4",
+            r"1 | \u{1b}éx",
+            r"| ------ a\tlabel",
+            r"  |        ^ bad\u{1b} name",
+            r"note: first\nsecond",
+            r"fix: fix\u{7}",
+            r"- \u{1b}éx",
+            r"+ \u{1b}éy",
+            r"+ z\u{7}",
+            r"note: child\u{7f}",
+        ] {
+            assert!(
+                prose.contains(expected),
+                "{expected:?} missing in {prose:?}"
+            );
+        }
+        let line = d.render_line(None);
+        assert!(line.chars().all(|c| !c.is_control()));
+        assert!(line.contains(r"`\u{1b}` bad\u{1b} name"));
     }
 
     #[test]

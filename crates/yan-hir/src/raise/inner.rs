@@ -80,12 +80,8 @@ impl<'a> Fold<'a> {
                         self.bind_pending(n, b);
                         return Ok(1);
                     }
-                    // yan-elab leaves unused temporaries where it lowers an expression twice;
-                    // a std call without capabilities or `inout` arguments has no effect.
-                    let pure = matches!(rhs, y::Rhs::Closure(_) | y::Rhs::Atom(y::Atom::Lit(..)))
-                        || matches!(rhs, y::Rhs::Call(c)
-                            if c.path.first().is_some_and(|p| p == "std")
-                                && c.args.iter().all(|a| matches!(a, y::Arg::Value(y::Conv::Let, ..))));
+                    // yan-elab leaves unused temporaries where it lowers an expression twice.
+                    let pure = order::pure(rhs);
                     if self.uses(n) == 0 && pure && !discarded(n) {
                         return Ok(1);
                     }
@@ -98,7 +94,10 @@ impl<'a> Fold<'a> {
                         self.bind_pending(n, Pending::Expr(x));
                         return Ok(1);
                     }
-                    if self.uses(n) <= 1 {
+                    if self.uses(n) <= 1
+                        && !super::stmt::crosses_handler(rhs, n, &ss[1..])
+                        && !order::read_late(rhs, n, &ss[1..])
+                    {
                         let x = self.rhs(rhs)?;
                         let Err(x) = self.fold_single_use(n, x) else {
                             return Ok(1);
@@ -258,12 +257,13 @@ impl<'a> Fold<'a> {
             K::Rhs(y::Rhs::Call(c))
                 if matches!(
                     c.path.join(".").as_str(),
-                    "std.dict.insert" | "std.collections.sorted_dict.insert" // `m[k] = v` passes the key by `let`; the method takes it by `sink`.
-                ) && let [
-                    y::Arg::Value(y::Conv::Inout, d, _),
-                    y::Arg::Value(y::Conv::Let, k, _),
-                    y::Arg::Value(_, v, _),
-                ] = c.args.as_slice() =>
+                    "std.dict.insert" | "std.collections.sorted_dict.insert"
+                ) && self.marks.spelling(c).is_none()
+                    && let [
+                        y::Arg::Value(y::Conv::Inout, d, _),
+                        y::Arg::Value(y::Conv::Sink, k, _),
+                        y::Arg::Value(_, v, _),
+                    ] = c.args.as_slice() =>
             {
                 let d = self.atom(d)?;
                 let k = self.atom(k)?;
@@ -447,7 +447,7 @@ impl<'a> Fold<'a> {
                 body,
             } => {
                 let h = self.atom(handler)?;
-                let body = self.block(body)?;
+                let body = self.handler_body(body)?;
                 let kind = if n == "supervisor" {
                     WithKind::Supervisor(h)
                 } else {
@@ -469,15 +469,7 @@ impl<'a> Fold<'a> {
             }
             K::Assert(x) => {
                 let x = self.pure(x)?;
-                if out.is_empty() && self.marks.marked_pre(s) {
-                    self.pre.push(x);
-                } else if self.marks.marked_post(s) {
-                    if !self.post.contains(&x) {
-                        self.post.push(x);
-                    }
-                } else {
-                    out.push(stmt(StmtKind::Assert(x)));
-                }
+                out.push(stmt(StmtKind::Assert(x)));
             }
             K::Unreachable => out.push(stmt(StmtKind::Unreachable)),
             K::Drop(_) => {}

@@ -49,7 +49,8 @@ pub fn config(m: &j::Module) -> Config {
                     .filter_map(|(k, v)| Some((str_of(k)?, str_of(v)?))),
             ),
             ("min_release_age", j::ExprKind::Lit(j::Lit::Int(d))) => {
-                out.min_release_age = d.replace('_', "").parse().ok();
+                out.min_release_age =
+                    yan_core::ast::int_value(d).and_then(|n| i64::try_from(n).ok());
                 out.invalid_release_age |= out.min_release_age.is_none_or(|d| d < 0);
             }
             ("trust", j::ExprKind::List(xs)) => out.trust = xs.iter().filter_map(str_of).collect(),

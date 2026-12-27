@@ -1,9 +1,10 @@
 //! Schedule exploration (18.4, R304): the scheduler `yan test --explore` binds for one run of a
 //! test. At each decision of a `par concurrent` block where two or more tasks can run, it chooses
 //! by its policy and records the choice. While it is bound a task also yields before each
-//! synchronizing operation (an atomic, channel, `select` or `Mutex` operation), so the explorer
-//! decides which task performs it next: the scheduling points of CHESS (Musuvathi et al., OSDI
-//! 2008). Without it nothing here runs, and tasks switch only where they block (R390).
+//! synchronizing operation (an atomic, channel, `select` or `Mutex` operation, an actor send, or a
+//! handler call or `@reentrant` retake taking an actor's state), so the explorer decides which
+//! task performs it next: the scheduling points of CHESS (Musuvathi et al., OSDI 2008). Without it
+//! nothing here runs, and tasks switch only where they block (R390).
 //!
 //! A run is a function of its choices: the rest of the test handler set is deterministic (7.3),
 //! so replaying the choices of a run repeats it, which is what the depth-first search, the

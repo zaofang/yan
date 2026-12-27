@@ -1,0 +1,5 @@
+spec = "4.2, 18.2"
+rows = ["R1068", "R1086"]
+note = "E413 on a binder a comprehension destructures labels that binder, not an earlier loop's of the same name, and E401 on a part of an elaborator temporary names the call it holds and the part as the source writes it, never `_t4` (#4134)"
+commands = [["check", "m.yag", "n.yag"]]
+exit = 1

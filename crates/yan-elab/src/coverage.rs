@@ -1,5 +1,7 @@
 //! Integer match coverage (R606): arm patterns and guards of the form `name <cmp> literal` as interval
-//! sets. A guard outside that fragment covers nothing, so it can only cost a missed warning.
+//! sets. A guard outside that fragment covers nothing, so it can only cost a missed warning. A list
+//! is covered by its length the same way, with guards `len(name) <cmp> literal`, which is what
+//! Yan's slice patterns lower to (RFC 0223 D3).
 
 use yan_hir as j;
 
@@ -77,13 +79,20 @@ fn flip(op: &str) -> &str {
     }
 }
 
-/// The values for which `g` holds, when `g` compares one of `names` with an integer literal.
-fn guard_set(g: &j::Expr, names: &[&str]) -> Option<Set> {
+/// The values for which `g` holds, when `g` compares one of `names` (or its length, for `len`)
+/// with an integer literal.
+fn guard_set(g: &j::Expr, names: &[&str], len: bool) -> Option<Set> {
     let j::ExprKind::Compare(op, a, b) = &g.kind else {
         return None;
     };
-    let is_name =
-        |e: &j::Expr| matches!(&e.kind, j::ExprKind::Name(n) if names.contains(&n.as_str()));
+    let name = |e: &j::Expr| matches!(&e.kind, j::ExprKind::Name(n) if names.contains(&n.as_str()));
+    let is_name = |e: &j::Expr| match &e.kind {
+        j::ExprKind::Call(f, args) if len => {
+            matches!(&f.kind, j::ExprKind::Name(n) if n == "len")
+                && matches!(args.as_slice(), [j::Arg { name: None, kind: j::ArgKind::Expr(x), .. }] if name(x))
+        }
+        _ => !len && name(e),
+    };
     let (op, k) = match (is_name(a), is_name(b)) {
         (true, false) => (*op, int(b)?),
         (false, true) => (flip(op), int(a)?),
@@ -99,10 +108,40 @@ pub fn int_match(
     cases: &[j::Case],
     is_variant: impl Fn(&str) -> bool,
 ) -> Option<(Vec<bool>, bool)> {
+    let (dead, covered) = cover(scrutinee, cases, is_variant, false)?;
+    Some((dead, subset(&full(), &covered)))
+}
+
+/// What a `match` on a list covers by length, as [`int_match`] for an integer: for each arm whether
+/// it can match no list left by the arms before it, and a length no arm covers, the shortest
+/// (RFC 0223 D3). `None` when a pattern is not a name or wildcard.
+pub fn len_match(
+    scrutinee: &j::Expr,
+    cases: &[j::Case],
+    is_variant: impl Fn(&str) -> bool,
+) -> Option<(Vec<bool>, Option<i128>)> {
+    let (dead, covered) = cover(scrutinee, cases, is_variant, true)?;
+    let mut next = 0;
+    for &(a, b) in &covered {
+        if a > next {
+            break;
+        }
+        next = next.max(b + 1);
+    }
+    Some((dead, (next <= HI).then_some(next)))
+}
+
+fn cover(
+    scrutinee: &j::Expr,
+    cases: &[j::Case],
+    is_variant: impl Fn(&str) -> bool,
+    len: bool,
+) -> Option<(Vec<bool>, Set)> {
     let mut names: Vec<&str> = Vec::new();
     if let j::ExprKind::Name(n) = &scrutinee.kind {
         names.push(n);
     }
+    let all = if len { vec![(0, HI)] } else { full() };
     let mut covered: Set = Vec::new();
     let mut dead = Vec::new();
     for c in cases {
@@ -113,17 +152,17 @@ pub fn int_match(
             pat = inner;
         }
         let set = match pat {
-            j::Pat::Wild => full(),
+            j::Pat::Wild => all.clone(),
             j::Pat::Path { path, args: None } if path.len() == 1 && !is_variant(&path[0]) => {
                 local.push(&path[0]);
-                full()
+                all.clone()
             }
-            j::Pat::Lit(e) => vec![(int(e)?, int(e)?)],
+            j::Pat::Lit(e) if !len => vec![(int(e)?, int(e)?)],
             _ => return None,
         };
         let (possible, exact) = match c.guard.as_ref() {
             None => (set, true),
-            Some(g) => match guard_set(g, &local) {
+            Some(g) => match guard_set(g, &local, len) {
                 Some(gs) => (intersect(&set, &gs), true),
                 None => (set, false),
             },
@@ -133,5 +172,6 @@ pub fn int_match(
             covered = normalize([covered, possible].concat());
         }
     }
-    Some((dead, subset(&full(), &covered)))
+    let covered = intersect(&covered, &all);
+    Some((dead, covered))
 }

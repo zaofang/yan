@@ -97,7 +97,7 @@ fn defs(g: &Globals, mut todo: Vec<String>, plain: bool) -> Option<serde_json::M
                     .map(|f| field(g, f, &mut todo, plain))
                     .collect::<Option<Vec<_>>>()?;
                 let mut out_v = json!({"n": v, "fs": fs});
-                if let Some(w) = g.variant_wire.get(v).filter(|_| !plain) {
+                if let Some(w) = g.variant_wire_of(&n, v).filter(|_| !plain) {
                     out_v["w"] = json!(w);
                 }
                 out.push(out_v);

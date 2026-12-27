@@ -1,0 +1,7 @@
+def under(x: float, y: float) -> float:
+    pre x > 1.0
+    return -y
+
+def big(n: int, k: int) -> int:
+    post out > k
+    return n * 2

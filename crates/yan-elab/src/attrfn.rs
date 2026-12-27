@@ -41,6 +41,7 @@ const BUILTIN: &[&str] = &[
     "preview",
     "prove",
     "reentrant",
+    "replay",
     "shared",
     "since",
     "splittable",
@@ -68,18 +69,20 @@ fn well_typed(f: &j::FuncDef) -> bool {
     first && ret && f.tparams.is_empty()
 }
 
-/// D6: Yan Agent applies attribute functions but does not define one (14, L5).
+/// D6: Yan Agent applies attribute functions but does not define one (14, L5). A copy of the
+/// package is judged by its own module's surface and named as there (RFC 0187 D2); std's are not
+/// the package's.
 pub(crate) fn surface(m: &j::Module, cx: &mut Cx) {
-    if cx.yn {
-        return;
-    }
-    let own = |it: &&j::Item| is_attribute(it) && it.span.line < PULLED;
-    for it in m.items.iter().filter(own) {
-        let name = it.kind.name();
+    let own = cx.module_options();
+    for it in m.items.iter().filter(|it| is_attribute(it)) {
+        if cx.links.item_options(it, own).yn || cx.links.is_std(it.kind.name()) {
+            continue;
+        }
+        let name = written(it).1;
         cx.err(
             "E283",
             it.name_span,
-            name,
+            it.kind.name(),
             yan_diag::message("E283", &[("name", name)]),
         );
     }
@@ -374,7 +377,7 @@ fn value_expr(v: &y::ConstVal, span: Span) -> R<j::Expr> {
 
 /// The module a copied declaration is from, and its name there; the linker names the copy
 /// `module.name`.
-fn written(it: &j::Item) -> (Option<&str>, &str) {
+pub(crate) fn written(it: &j::Item) -> (Option<&str>, &str) {
     let name = it.kind.name();
     match name.rsplit_once('.') {
         Some((module, n)) if it.span.line >= PULLED => (Some(module), n),
@@ -816,9 +819,9 @@ pub(crate) fn expand(m: &mut j::Module, cx: &mut Cx) -> R<()> {
                 tparams: tparams(it).to_vec(),
             };
             let decls = match reify::eval(m, run, cx)? {
-                Some(Stage0::Decls(ds)) => ds,
+                Some((Stage0::Decls(ds), _)) => ds,
                 // An empty list holds no `Decl` to tell it from other lists.
-                Some(Stage0::Value(y::ConstVal::List(xs))) if xs.is_empty() => Vec::new(),
+                Some((Stage0::Value(y::ConstVal::List(xs)), _)) if xs.is_empty() => Vec::new(),
                 Some(_) => {
                     return unsupported(yan_diag::message("E017.attribute_function_result", &[]))
                         .map_err(|u| u.at(span));

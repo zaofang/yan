@@ -1,0 +1,23 @@
+# Retries without backoff give up inside one partition: the plan names the partitioned messages.
+
+class Box:
+    n: int
+
+def put(var self: Box, v: int) -> int:
+    self.n = v
+    return v
+
+@remote
+def make(start: int) -> Box:
+    return Box(n=start)
+
+def test_write_lands() uses cluster, time:
+    with cluster = sim(2, 0, Faults(partition=1 * s, heal=2 * s)):
+        a = cluster.spawn(ChildSpec(make, (0,)), placement=On(cluster.nodes()[1]))
+        time.sleep(1 * s) else return
+        var ok = False
+        for _ in range(5):
+            if (a.put(7) else e -> -1) == 7:
+                ok = True
+                break
+        assert ok

@@ -53,12 +53,12 @@ pub(crate) fn run(g: &mut Globals, m: &j::Module, cx: &mut Cx) {
             s.fail = None;
         }
     }
-    let module_ffi = cx.ffi;
+    let own = cx.module_options();
     // Each round adds a member to some failure or ends; the members are finitely many.
     loop {
         let mut changed = false;
         for (it, f) in &fns {
-            let fail = raised(g, it, f, module_ffi, cx);
+            let fail = raised(g, it, f, own, cx);
             let s = g
                 .fns
                 .get_mut(&f.name)
@@ -72,18 +72,25 @@ pub(crate) fn run(g: &mut Globals, m: &j::Module, cx: &mut Cx) {
             break;
         }
     }
-    cx.ffi = module_ffi;
+    cx.set_module_options(own);
 }
 
 /// What `f`'s body raises where the failure passes up, lowered as a function without `fail`
 /// against the failures `g` holds now: the members, sorted by name as the inlay hint and `yan
 /// view` print them. The lowering leaves nothing behind: its diagnostics, marks and generated
 /// instances belong to the real lowering, which follows with the inferred `fail`.
-fn raised(g: &Globals, it: &j::Item, f: &j::FuncDef, module_ffi: bool, cx: &mut Cx) -> Option<Ty> {
+fn raised(
+    g: &Globals,
+    it: &j::Item,
+    f: &j::FuncDef,
+    own: crate::ModuleOptions,
+    cx: &mut Cx,
+) -> Option<Ty> {
     let mut sig = g.fns[&f.name].clone();
     sig.fail = None;
     let saved = Pass::take(g, cx);
-    cx.ffi = module_ffi || cx.links.copied_from_ffi(it) || f.unsafe_at.is_some();
+    cx.set_module_options(cx.links.item_options(it, own));
+    cx.ffi |= f.unsafe_at.is_some();
     cx.inferring = Some(Inferring {
         item: f.name.clone(),
         raised: Vec::new(),

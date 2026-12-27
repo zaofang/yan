@@ -5,8 +5,10 @@
 //! tree gives the source back byte for byte. Comments and blank lines are read back from the
 //! tree alone ([`Comments`]); no reader keeps trivia in another form.
 
+mod broken;
 mod comments;
 
+pub use broken::{HOLE, keep_broken};
 pub use comments::{Comments, Lead};
 
 use std::cmp::Reverse;

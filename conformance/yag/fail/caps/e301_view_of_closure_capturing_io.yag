@@ -1,0 +1,34 @@
+# spec: 4.5, 7.2
+# rows: R1025, R1541, R1554
+# note: a view has the capabilities its places' closures capture, so a callee given a view, a `MutView` or a slice of a view of a closure that captures `io` runs it and must declare `io`, as for the list (#4376)
+# expect: W820 at 12:5
+# expect: W820 at 15:5
+# expect: W820 at 18:5
+# expect: E301 at 23:9
+# expect: E301 at 28:11
+# expect: E301 at 34:9
+
+def put(m: MutView[Callable[[str], None]], f: Callable[[str], None]) -> None uses io:
+    m[0] = f
+
+def run(v: View[Callable[[str], None]]) -> None:
+    v[0]("x")
+
+def run_m(m: MutView[Callable[[str], None]]) -> None:
+    m[0]("x")
+
+def via_view() uses io:
+    xs: list[Callable[[str], None]] = [lambda s: None]
+    put(&xs, lambda s: io.print(s))
+    run(xs.view())
+
+def via_mut_view() uses io:
+    xs: list[Callable[[str], None]] = [lambda s: None]
+    put(&xs, lambda s: io.print(s))
+    run_m(&xs)
+
+def via_slice() uses io:
+    xs: list[Callable[[str], None]] = [lambda s: None]
+    put(&xs, lambda s: io.print(s))
+    v = xs.view()
+    run(v[0:1])

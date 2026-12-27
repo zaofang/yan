@@ -30,6 +30,7 @@ E024 = { section = "19.1", status = "active", meaning = "layout error in a packa
 E025 = { section = "20.3", status = "active", meaning = "the installed toolchain is older than the `yan` requirement of the package or one of its locked dependencies (R1141)" }
 E026 = { section = "8.4", status = "active", meaning = "`yan publish` or `--level release`: a `pub` item with no doc summary after inheritance (R1322)" }
 E027 = { section = "19.1", status = "active", meaning = "under a served root, the confined reader refuses a `package.yag` or `yan.lock`; reported on that file, and the package or workspace stops (R1414)" }
+E028 = { section = "18.4", status = "active", meaning = "an approved test reads a snapshot file or stored trace that tests.lock does not list (R1487)" }
 E100 = { section = "13.2, 15.2", status = "active", meaning = "unexpected token; the expected set is listed" }
 E101 = { section = "13.2, 15.2", status = "active", meaning = "operator mix that requires parentheses" }
 E102 = { section = "13.1, 15.1", status = "active", meaning = "unclosed bracket, string or block" }
@@ -63,6 +64,7 @@ E205 = { section = "6.6", status = "active", meaning = "pointer constructor with
 E210 = { section = "14.1, 15.3", status = "active", meaning = "keyword or label arguments required (parameters share a type)" }
 E220 = { section = "10.2", status = "active", meaning = "overlapping impls" }
 E221 = { section = "10.2", status = "active", meaning = "type does not implement a required trait; the trait's @diagnostic hint is shown when present" }
+E222 = { section = "10.2", status = "active", meaning = "an impl written outside the module that declares its trait and the one that declares its type (R1474)" }
 E230 = { section = "14.1, 15.3", status = "active", meaning = "rebinding a name (no shadowing)" }
 E231 = { section = "14.1", status = "retired", meaning = "retired (R214): unused bindings and parameters are lint W812" }
 E240 = { section = "14.1", status = "active", meaning = "missing parameter or return annotation" }
@@ -145,6 +147,7 @@ E338 = { section = "10.5", status = "active", meaning = "an operation of an @out
 E342 = { section = "10.1", status = "active", meaning = "a type argument is given where the declaration takes a `Nat`, or a `Nat` where it takes a type (RFC 0118 D3, R1220)" }
 E343 = { section = "10.2", status = "active", meaning = "a trait is named, in an impl or in a bound, with a number of type arguments other than the number of its parameters (RFC 0126 D1, R1245)" }
 E344 = { section = "6.3", status = "active", meaning = "a top-level let holds a value with interior mutability, or a top-level Lazy of a type that is not Sync (RFC 0139 D1, D2, R1323, R1324)" }
+E345 = { section = "19.1", status = "active", meaning = "two packages of one workspace share a name and compatibility major (R1451)" }
 E339 = { section = "10.4", status = "active", meaning = "a stage-0 run inside the expansion of a derive that calls a method of that derive's own impl, directly or through another derive's expansion (RFC 0110 D2, R1198)" }
 E340 = { section = "10.4", status = "active", meaning = "the sequence of a #for that does not reflect on its target reads a run-time value or has no IntoIter (R1208)" }
 E341 = { section = "10.4", status = "active", meaning = "break or continue in a #for body that is not reached under #if alone (R1209)" }
@@ -171,6 +174,9 @@ E423 = { section = "4.4", status = "active", meaning = "subscript body fails und
 E424 = { section = "17.4", status = "active", meaning = "branch, index, division or early exit depends on a secret-derived value in a @constant_time function (R611)" }
 E425 = { section = "6.3", status = "active", meaning = "`MutexGuard.get` of a non-`Copy` type (R1030)" }
 E426 = { section = "4.6", status = "active", meaning = "a failure outside the type escapes: a fail-transparent closure, or a value that carries or holds one, returned, stored, passed to sink or yielded (R1339)" }
+E427 = { section = "4.1", status = "active", meaning = "a Yan Core `let` or `sink` argument to a parameter of the other convention (R1479)" }
+E428 = { section = "4.2", status = "active", meaning = "copy of a @linear value or of a closure that owns one, or a let capture of one (R1483)" }
+E429 = { section = "8.4", status = "active", meaning = "a Yan Core contract passes a parameter, out or an old_ snapshot whose type is not copy sink (R1518)" }
 E501 = { section = "14.1", status = "active", meaning = "index, key or other goal refuted, with the counterexample (R211)" }
 E502 = { section = "14.1", status = "active", meaning = "wildcard on a sum (Yan Agent)" }
 E503 = { section = "14.1, 12.3", status = "active", meaning = "non-exhaustive match, including open C enums and @non_exhaustive types without _" }

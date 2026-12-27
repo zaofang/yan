@@ -9,7 +9,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         // An unbound handler is the host environment (0).
         let handler = |me: &Self| match c.args.iter().find_map(|a| match a {
             y::Arg::Cap(n, _) => me.names.get(n),
-            y::Arg::Value(..) => None,
+            y::Arg::Value(..) | y::Arg::Place(..) => None,
         }) {
             Some(v) => Self::ops(v)[0].clone(),
             None => Operand::Int(0),

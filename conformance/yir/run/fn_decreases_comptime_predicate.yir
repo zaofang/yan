@@ -1,0 +1,29 @@
+-- spec: 8.5
+-- rows: R1458
+-- note: the measure calls the comptime function parameter p, which returns bool, so it is not an integer and is unchecked though the same value repeats at each call (RFC 0195 D3, #3519)
+-- stdout:
+-- 3
+
+module conf.fn_decreases_comptime_predicate
+
+fn f(comptime let p: Fn(let i64) -> bool, let n: i64) -> i64
+    decreases p(let n)
+{
+    let done: bool = ge_i64(let n, let 3)
+    if done {
+        ret n
+    }
+    let m: i64 = add_checked_i64(let n, let 1)
+    let r: i64 = f(let p, let m)
+    ret r
+}
+
+fn main(cap io: Io) -> Unit {
+    let g: Fn(let i64) -> bool = fn [](let v: i64) -> bool {
+        ret true
+    }
+    let n: i64 = f(let g, let 0)
+    let s: Str = std.fmt.show[i64](let n)
+    std.io.print(cap io, let s)
+    ret ()
+}

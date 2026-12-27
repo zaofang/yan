@@ -1,0 +1,40 @@
+# spec: 4.5, 4.6, 6.4
+# rows: R1292, R1551
+# note: a std container holds the closures put into it, so a closure that is not Sync, read back by an index, a `for` loop, a dict index or `get`, is E417 at a `par` parameter (#4363)
+# expect: E417 at 19:17
+# expect: E417 at 26:22
+# expect: E417 at 32:17
+# expect: W820 at 32:17
+# expect: E417 at 39:21
+
+def both(f: par Callable[[int], int]) -> int:
+    par:
+        a = f(1)
+        b = f(2)
+    return a + b
+
+def via_index(c: Cell[int]) -> int:
+    h: par Callable[[int], int] = lambda x: x + c.get()
+    xs = [h]
+    return both(xs[0])
+
+def via_for(c: Cell[int]) -> int:
+    h: par Callable[[int], int] = lambda x: x + c.get()
+    xs = [h]
+    s = 0
+    for f in xs:
+        s = s + both(f)
+    return s
+
+def via_dict(c: Cell[int]) -> int:
+    h: par Callable[[int], int] = lambda x: x + c.get()
+    d = {"a": h}
+    return both(d["a"])
+
+def via_get(c: Cell[int]) -> int:
+    h: par Callable[[int], int] = lambda x: x + c.get()
+    xs = [h]
+    g = xs.get(0)
+    if g is not None:
+        return both(g)
+    return 0

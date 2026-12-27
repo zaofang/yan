@@ -1,0 +1,9 @@
+-- spec: 15.3, 16.5
+-- rows: R1546
+-- note: in Yan as in Yan Agent, a guarded case covers nothing inside a tuple, so `(0, y) if y > 0` and `(x, 0)` leave `(_, 1)` unmatched (#4329)
+-- expect: E503 at 7:3
+
+sign2(a: i64, b: i64) -> i64 =
+  match (a, b)
+    (0, y) if y > 0 -> 1
+    (x, 0) -> 2

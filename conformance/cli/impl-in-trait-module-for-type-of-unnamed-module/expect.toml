@@ -1,0 +1,5 @@
+spec = "10.2, 17.2"
+rows = ["R1476"]
+note = "an impl that the trait's module writes for a type of another module gives the type its method in `main`, which names only the type and nothing of the trait's module (RFC 0199 D1, #2785 item 1)"
+commands = [["run", "src/main.yn"]]
+milestone = "M1"

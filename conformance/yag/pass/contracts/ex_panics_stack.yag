@@ -1,0 +1,12 @@
+# spec: 8.3, 8.4
+# rows: R1512
+# note: `stack` is a panic kind of the closed list, so an `ex ... panics stack` line is no E620 (RFC 0210 D1, #2204)
+
+def depth(n: int) -> int:
+    ex depth(-1) panics stack
+    if n == 0:
+        return 0
+    return depth(n - 1) + 1
+
+pub def main() uses io:
+    io.print(f"{depth(3)}")

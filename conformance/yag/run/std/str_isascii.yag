@@ -1,0 +1,9 @@
+# spec: 17.3
+# rows: R1464
+# note: str.isascii is true when every char is ASCII, U+0000 to U+007F, and for the empty string, as in Python
+# stdout:
+# True True True False False False
+
+def main() uses io:
+    xs = ["", "abc", "~\x7f", "\x80", "aé", "中"]
+    print(" ".join([str(s.isascii()) for s in xs]))

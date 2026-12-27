@@ -62,6 +62,10 @@ pub(crate) fn of(code: &Code, op: &Op, reads: &mut Vec<Opnd>, writes: &mut Vec<R
         Op::CostBegin { src, .. } | Op::Check { src, .. } | Op::Assert { src, .. } => {
             reads.push(reg(src))
         }
+        Op::Decreases { info, .. } => {
+            let k = &code.contracts[info as usize];
+            reads.extend(k.now.iter().chain(&k.prev).map(|r| reg(*r)));
+        }
         Op::Match { pat, src, .. } => {
             reads.push(reg(src));
             binds(&code.pats[pat as usize], writes);
@@ -82,6 +86,8 @@ pub(crate) fn of(code: &Code, op: &Op, reads: &mut Vec<Opnd>, writes: &mut Vec<R
         Op::SupBegin(src) => reads.push(src),
         Op::DeadlineEnd { .. }
         | Op::SupEnd
+        | Op::HoldBegin
+        | Op::HoldEnd
         | Op::Clear(_)
         | Op::DropSender(_)
         | Op::DropGuard(_)
@@ -128,6 +134,7 @@ pub(crate) fn clobbers(op: &Op, out: &mut Vec<Reg>) {
         | Op::Become { .. }
         | Op::CostBegin { .. }
         | Op::Check { .. }
+        | Op::Decreases { .. }
         | Op::Assert { .. }
         | Op::Match { .. }
         | Op::Tuple { .. }
@@ -136,6 +143,8 @@ pub(crate) fn clobbers(op: &Op, out: &mut Vec<Reg>) {
         | Op::SupBegin(_)
         | Op::DeadlineEnd { .. }
         | Op::SupEnd
+        | Op::HoldBegin
+        | Op::HoldEnd
         | Op::Jmp(_)
         | Op::Loop(_)
         | Op::Par(_)

@@ -1,0 +1,16 @@
+-- spec: 15.3
+-- rows: R342
+-- note: a module function named `select_wait` does not take the call `select` lowers to (#4026)
+-- stdout:
+-- got 4
+
+select_wait(a: int) -> int =
+  a + 1
+
+main() fail Cancelled | Timeout uses io, nondet =
+  let (tx, rx) = Channel[int](1)
+  var a = rx
+  var s = tx
+  s.send(4)?
+  select
+    a.recv() is Some(v) -> io.print("got \(v)")

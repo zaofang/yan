@@ -12,6 +12,7 @@ pub(crate) fn monomorphize(
     file: &str,
     core: &y::Module,
     driver: &str,
+    homes: &mut crate::package::Homes,
 ) -> Result<y::Module, yan_opt::Error> {
     let is_driver = |it: &y::Item| matches!(&it.kind, y::ItemKind::Fn(f) if f.path == [driver]);
     let mut rooted = core.clone();
@@ -21,7 +22,32 @@ pub(crate) fn monomorphize(
             kept = std::mem::take(&mut f.tparams);
         }
     }
-    let mut out = yan_opt::monomorphize(file, &rooted)?;
+    let method = |imp: &y::Impl, f: &y::FnDef| {
+        format!("{}.{}", yan_core::type_text(&imp.for_ty), f.path.join("."))
+    };
+    let mut out = yan_opt::monomorphize_with_origins(file, &rooted, |source, index, output| {
+        let mut inherit = |from: String, to: String| {
+            if let Some(owner) = homes.get(&from).cloned() {
+                homes.insert(to, owner);
+            }
+        };
+        match (source, index, output) {
+            (y::ItemKind::Fn(f), _, y::ItemKind::Inst(i)) => inherit(
+                f.path.join("."),
+                yan_interp::instance_key(&i.def.path, &i.args),
+            ),
+            (y::ItemKind::Impl(s), Some(n), y::ItemKind::Inst(i)) => inherit(
+                method(s, &s.fns[n]),
+                yan_interp::instance_key(&i.def.path, &i.args),
+            ),
+            (y::ItemKind::Impl(s), None, y::ItemKind::Impl(i)) => {
+                for f in &i.fns {
+                    inherit(method(s, f), method(i, f));
+                }
+            }
+            _ => {}
+        }
+    })?;
     for it in out.items.iter_mut().filter(|it| is_driver(it)) {
         if let y::ItemKind::Fn(f) = &mut it.kind {
             f.tparams = kept.clone();

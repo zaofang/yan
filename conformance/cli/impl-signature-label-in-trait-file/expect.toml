@@ -1,0 +1,6 @@
+spec = "10.2, 18.2"
+rows = ["R1475"]
+note = "an impl whose method differs from the signature a sibling module's trait declares is E298, with the trait's declaration as its label in the trait's file (RFC 0198 D5, #2785)"
+commands = [["run", "src/main.yn"]]
+exit = 1
+milestone = "M1"

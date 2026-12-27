@@ -1,0 +1,6 @@
+spec = "18.4"
+rows = ["R1082", "R1083", "R960", "R377"]
+note = "a sim cluster test that does not name `time` runs on the test's virtual clock (7.3): nothing waits, so the clock stays at the binding, no seeded partition has begun and seed 7 loses no call, with the empty fault plan, on every run"
+command = ["test", "--no-cache", "--sim", "--seed", "7"]
+exit = 1
+milestone = "M1"

@@ -1,7 +1,73 @@
 use super::*;
 use lookahead::Lookahead;
 
+fn capability_call(rhs: &y::Rhs) -> bool {
+    let c = match rhs {
+        y::Rhs::Call(c) | y::Rhs::Try(c) | y::Rhs::Propagate { call: c, .. } => c,
+        _ => return false,
+    };
+    c.args.iter().any(|a| matches!(a, y::Arg::Cap(..)))
+}
+
+/// A capability call must stay before any handler binding that encloses its use.
+pub(super) fn crosses_handler(rhs: &y::Rhs, name: &str, rest: &[y::Stmt]) -> bool {
+    if !capability_call(rhs) {
+        return false;
+    }
+    fn inside(ss: &[y::Stmt], name: &str) -> bool {
+        use y::StmtKind as K;
+        let nested = |b: &y::Block| inside(&b.stmts, name);
+        ss.iter().any(|s| match &s.kind {
+            K::With { body, .. } => {
+                let mut uses = HashMap::new();
+                count_stmts(&body.stmts, &mut uses);
+                uses.contains_key(name)
+            }
+            K::If { then, els, .. } | K::ComptimeIf { then, els, .. } => {
+                nested(then) || els.as_ref().is_some_and(nested)
+            }
+            K::Match { arms, .. } => arms.iter().any(|(_, b)| nested(b)),
+            K::Par { blocks, .. } => blocks.iter().any(nested),
+            K::Deadline { body, .. }
+            | K::Loop { body, .. }
+            | K::Jp { body, .. }
+            | K::ComptimeFor { body, .. }
+            | K::Unsafe(body) => nested(body),
+            _ => false,
+        })
+    }
+    inside(rest, name)
+}
+
 impl<'a> Fold<'a> {
+    /// When the one use is outside this handler, keep the binding in its original body.
+    pub(super) fn handler_body(&mut self, body: &y::Block) -> R<Block> {
+        let mut here = HashMap::new();
+        count_stmts(&body.stmts, &mut here);
+        let keep: Vec<_> = body
+            .stmts
+            .iter()
+            .filter_map(|s| match &s.kind {
+                y::StmtKind::Let {
+                    pat: y::Pat::Bind(n),
+                    rhs,
+                    ..
+                } if capability_call(rhs) && self.uses(n) == 1 && !here.contains_key(n) => {
+                    Some(n.clone())
+                }
+                _ => None,
+            })
+            .collect();
+        for n in &keep {
+            self.uses.insert(n.clone(), 2);
+        }
+        let raised = self.block(body);
+        for n in keep {
+            self.uses.insert(n, 1);
+        }
+        raised
+    }
+
     pub(super) fn bind_pending(&mut self, n: &str, x: Pending) {
         self.pending.insert(n.to_owned(), x);
     }
@@ -491,5 +557,35 @@ impl<'a> Fold<'a> {
             .for_each(|m| self.marks.refuse(m));
         out.extend(raised);
         Ok(Some(i))
+    }
+}
+
+#[cfg(test)]
+mod handler_selftest {
+    use super::*;
+
+    #[test]
+    fn a_capability_call_cannot_be_sunk_into_a_handler_body() {
+        let src = "module t
+fn f(cap fs: Fs) -> Str {
+    let _t: Str = std.fs.read(cap fs, let \"fixture\")
+    with fs = fs {
+        ret _t
+    }
+}
+";
+        let (m, ds) = yan_core::parse("t.yir", src);
+        assert!(ds.is_empty(), "{ds:?}");
+        let y::ItemKind::Fn(f) = &m.as_ref().unwrap().items[0].kind else {
+            panic!("fn")
+        };
+        let [first, rest @ ..] = &f.body.as_ref().unwrap().stmts[..] else {
+            panic!("body")
+        };
+        let y::StmtKind::Let { rhs, .. } = &first.kind else {
+            panic!("let")
+        };
+        assert!(crosses_handler(rhs, "_t", rest));
+        assert!(!crosses_handler(rhs, "unrelated", rest));
     }
 }

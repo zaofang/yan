@@ -201,7 +201,13 @@ impl<'m> Fn<'_, 'm> {
                 args: Vec::new(),
             }),
             // A `Remote` is its handle; a lost request fails the call at `take` (D5).
-            (id::STD_CLUSTER_REACH | id::STD_CLUSTER_HANDLE | id::STD_ACTOR_SHARE, [(_, h)]) => {
+            (
+                id::STD_CLUSTER_REACH
+                | id::STD_CLUSTER_HANDLE
+                | id::STD_CLUSTER_REMOTE
+                | id::STD_ACTOR_SHARE,
+                [(_, h)],
+            ) => {
                 let h = self.scalar1(h)?;
                 if id == id::STD_CLUSTER_REACH {
                     self.emit(Inst::Rt {
@@ -245,9 +251,10 @@ impl<'m> Fn<'_, 'm> {
                 let flag = self.mismatch();
                 let lost = self.rt(RtFn::ClusterArrive, I64, vec![Operand::Local(flag)]);
                 let rejected = self.mismatched(d, v.clone())?;
+                let unreachable = self.std_name("cluster", "Unreachable");
                 let Some(gone) = shape
                     .variant("Err")
-                    .and_then(|(_, _, e)| Self::failure(&e[0].1, "Unreachable", Vec::new()))
+                    .and_then(|(_, _, e)| Self::failure(&e[0].1, &unreachable, Vec::new()))
                 else {
                     return unsupported(
                         "a call through `Remote` whose fail type lacks `Unreachable`",
@@ -292,24 +299,37 @@ impl<'m> Fn<'_, 'm> {
                     return unsupported("`cluster.monitor` without its result");
                 };
                 let h = self.scalar1(h)?;
-                let ch = self.rt(
+                let Shape::Chan(e, false, ty) = &d.shape else {
+                    return unsupported("`cluster.monitor` without a Receiver layout");
+                };
+                let rx = self.rt(
                     RtFn::ChanNew,
-                    Ty::Ptr,
-                    vec![Operand::Int(1), Operand::Int(2)],
+                    I64,
+                    vec![
+                        Operand::Int(1),
+                        Operand::Int(e.width() as i128),
+                        self.chan_layout(ty),
+                    ],
                 );
+                let tx = self.chan_sender(rx.clone());
                 self.emit(Inst::Rt {
                     dst: None,
                     f: RtFn::ClusterMonitor,
-                    args: vec![h, ch.clone()],
+                    args: vec![h, tx, self.chan_layout(ty)],
                 });
-                self.copy_to(&d.locals, vec![ch]);
+                self.copy_to(&d.locals, vec![rx]);
             }
             (id::STD_CLUSTER_GROUP, [.., (_, name)]) => {
                 let Some(d) = dst else {
                     return unsupported("`cluster.group` without its result");
                 };
                 let name = self.scalar1(name)?;
-                let g = self.rt(RtFn::ClusterGroup, I64, vec![name]);
+                let [y::TArg::Type(t)] = c.targs.as_slice() else {
+                    return unsupported("`cluster.group` without its element type");
+                };
+                let ty = y::Atom::Lit(y::Literal::Str(yan_core::type_text(t)), c.span);
+                let ty = self.scalar1(&ty)?;
+                let g = self.rt(RtFn::ClusterGroup, I64, vec![name, ty]);
                 self.copy_to(&d.locals, vec![g]);
             }
             (id::STD_CLUSTER_GROUP_JOIN | id::STD_CLUSTER_GROUP_LEAVE, [(_, g), (_, m)]) => {
@@ -342,7 +362,8 @@ impl<'m> Fn<'_, 'm> {
         let Some((_, _, err)) = d.shape.variant("Err") else {
             return unsupported("a call through `Remote` that is not a `Result`");
         };
-        let Some(e) = Self::failure(&err[0].1, "SchemaMismatch", Vec::new()) else {
+        let mismatch = self.std_name("cluster", "SchemaMismatch");
+        let Some(e) = Self::failure(&err[0].1, &mismatch, Vec::new()) else {
             return unsupported("a call through `Remote` whose fail type lacks `SchemaMismatch`");
         };
         let flag = self.mismatch();
@@ -369,21 +390,34 @@ impl<'m> Fn<'_, 'm> {
 
     fn wire(&mut self, id: registry::Id, c: &y::Call, dst: Option<&Var>) -> R<()> {
         let args = Self::value_args(c)?;
-        let ([(_, x), (_, schema)], Some(shape), Some(dst)) = (args.as_slice(), self.targ(c)?, dst)
+        let ([(_, x), (_, _)], Some(shape), Some(dst)) = (args.as_slice(), self.targ(c)?, dst)
         else {
             return unsupported(format!("call of `{}`", c.path.join(".")));
         };
+        let compatible = match x {
+            y::Atom::Name(n, _) if !self.names.contains_key(n) => {
+                shape.variant(n).is_some_and(|(_, _, fs)| fs.is_empty())
+            }
+            y::Atom::Lit(y::Literal::Int(_), _) if shape == Shape::Scalar(Ty::F64) => true,
+            _ => self.atom_any(x)?.1 == shape,
+        };
+        if dst.shape != shape || !compatible {
+            return unsupported(format!("wire layout mismatch in `{}`", c.path.join(".")));
+        }
+        let schema = self.lit(&hook::dyn_schema::remote(self.types, &shape)?);
         let v = self.atom(x, &shape)?;
-        let schema = self.scalar1(schema)?;
+        if v.len() != shape.width() {
+            return unsupported("a Wire value with incompatible slots");
+        }
         let n = Operand::Int(v.len() as i128);
         let buf = self.rt(RtFn::Alloc, Ty::Ptr, vec![n.clone()]);
         self.write(&At::Mem(buf.clone(), 0), v);
-        let out = self.rt(RtFn::Alloc, Ty::Ptr, vec![n]);
+        let out = self.rt(RtFn::Alloc, Ty::Ptr, vec![n.clone()]);
         let start = Operand::Int(i128::from(id == id::STD_CLUSTER_WIRE_START));
         let st = self.rt(
             RtFn::WireRoundtrip,
             I64,
-            vec![out.clone(), buf.clone(), schema, start],
+            vec![out.clone(), buf.clone(), schema, start, n],
         );
         // The argument is borrowed: free the block, not the value.
         self.free(RtFn::EnvFree, buf);
@@ -407,5 +441,24 @@ impl<'m> Fn<'_, 'm> {
         });
         self.copy_to(&dst.locals, back);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod wire_tests {
+    use super::*;
+
+    #[test]
+    fn native_wire_uses_the_compiled_layout() {
+        let src = r#"module t
+fn main() -> i64 {
+    let x: i64 = std.cluster.wire[i64](let 7, let "unused")
+    ret x
+}
+"#;
+        let m = yan_core::parse("t.yir", src).0.unwrap();
+        let p = lower(&m).unwrap();
+        assert!(!p.strings.iter().any(|s| s == "unused"));
+        assert!(p.strings.iter().any(|s| s.contains("\"Int\"")));
     }
 }

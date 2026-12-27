@@ -1,0 +1,46 @@
+-- spec: 3.5
+-- rows: R1558
+-- note: a constructor pattern names a constructor of its scrutinee's type: a variant of another sum, with fields or bare, a record of another type, a variant on a `Str` and an `Option` pattern on an `i64` are E201 at the `match`, where the interpreter reached `unreachable` and native code refused the match (E017) (#4416)
+-- expect: E201 at 19:5
+-- expect: E201 at 19:5
+-- expect: E201 at 27:5
+-- expect: E201 at 27:5
+-- expect: E201 at 35:5
+-- expect: E201 at 42:5
+
+module conf.e201_pattern_constructor_of_another_type
+
+record P { x: i64 }
+record Q { x: i64 }
+sum Shape { Circle { r: i64 }, Dot }
+sum Other { Dot2 }
+
+fn on_str(let s: Str) -> i64 {
+    match s {
+        Circle { r: r } => { ret r }
+        Dot => { ret 0 }
+        _ => { ret 1 }
+    }
+}
+
+fn on_sum(let s: Shape) -> i64 {
+    match s {
+        Dot2 => { ret 1 }
+        P { x: x } => { ret x }
+        _ => { ret 2 }
+    }
+}
+
+fn on_record(let p: P) -> i64 {
+    match p {
+        Q { x: x } => { ret x }
+        _ => { ret 0 }
+    }
+}
+
+fn on_int(let n: i64) -> i64 {
+    match n {
+        Some { value: _ } => { ret 0 }
+        _ => { ret 1 }
+    }
+}

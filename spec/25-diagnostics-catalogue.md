@@ -18,7 +18,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | W8xx | lints |
 | E9xx | unsafe, FFI, layout, linking and inline assembly |
 | P0xx | patches |
-| N01 to N61 | lenient-reader notes (14.4) |
+| N01 to N62 | lenient-reader notes (14.4) |
 | I001 to I999 | internal errors |
 
 ### 25.2 Packages, registry and stability
@@ -45,6 +45,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E024 | layout error in a package: two files with one module path, a file or directory name that is not a value name or is a Windows device name, a reserved top-level module name, or a dependency local name that is reserved, equals an own top-level module or repeats another dependency's (R1064, R1074) *new* | 19.1 |
 | E026 | `yan publish` or `--level release`: a `pub` item with no doc summary after inheritance, a summary of `...` counting as none (R1322) *new* | 8.4, 19.4 |
 | E027 | under a served root, the confined reader refuses a `package.yag` or `yan.lock`, such as a symbolic link; reported on that file, the package or workspace stays in the graph and its modules stop (R1414) *new* | 19.1, 21.4 |
+| E028 | an approved test reads a snapshot file or stored trace that tests.lock does not list (R1487) *new* | 18.4 |
 | E025 | the installed toolchain is older than the `yan` requirement of the package or one of its locked dependencies (R1141) *new* | 18, 20.3 |
 | E018 | `package.yag` or `.yan/config.yag` has a field not in its table, or lacks `name`, `version`, `edition` or `yan` where required *new* | 19.1 |
 | E019 | `yan.lock` has a `format` newer than this toolchain reads *new* | 19.1 |
@@ -88,13 +89,14 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | Code | Meaning | Section |
 | --- | --- | --- |
 | E200 | unresolved name, including std items newer than the package's `yan` version *new* | 20.3 |
-| E201 | type mismatch, with the differing parts of the two types marked; arithmetic on an `int`, `float` or `str` optional adds the `choice` fix `(x else 0)`, `(x else 0.0)` or `(x else "")` (R929)* new* | 10.1, 14.1 |
+| E201 | type mismatch, with the differing parts of the two types marked; arithmetic on an `int`, `float` or `str` optional adds the `choice` fix `(x else 0)`, `(x else 0.0)` or `(x else "")` (R929); a Yan Core body that can reach its end (R1538); a `fail` operand outside the failure its body raises into (R1548)* new* | 10.1, 14.1, 3.5, 8.1 |
 | E202 | wrong number of arguments, or unknown keyword or label argument* new* | 14.1, 15.3 |
 | E203 | no such field or method; nearest names suggested* new* | 10.2, 17.2 |
 | E205 | `ptr.dangling`, `ptr.without_provenance` or `ptr.with_exposed_provenance` without a pointee type, from `[T]` or the expected type (R1055) | 6.6 |
 | E210 | keyword or label arguments required (two parameters of a callee with three or more share a type); under the lenient reader this is note N49 | 14.1, 15.3 |
 | E220 | overlapping impls | 10.2 |
 | E221 | type does not implement a required trait; the trait's @diagnostic hint is shown when present* new* | 10.2 |
+| E222 | an impl written in a module that declares neither its trait nor the head type constructor of its for-type, for every impl form, std and built-in traits and types belonging to no module of the package; it takes no part in the overlap check, so it is never also E220 (RFC 0198 D1 to D3, R1474) | 10.2 |
 | E230 | rebinding a name (no shadowing) | 14.1, 15.3 |
 | E231 | retired (R214): unused bindings and parameters are lint W812 | 14.1 |
 | E240 | missing parameter or return annotation | 14.1 |
@@ -151,7 +153,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E301 | missing capability (fix inserts `uses`) | 7.2 |
 | E306 | capability stored, returned or captured by an escaping closure | 7.2 |
 | E307 | dynamic handler for a capability that must be static | 7.3 |
-| E310 | missing `From` conversion | 8.1 |
+| E310 | missing `From` conversion; a `?` or `fail` in a body that cannot fail, a Yan Core closure's read as R1544 says (R1543, R1544) new | 8.1, 4.6 |
 | E311 | `try` result never inspected | 8.1 |
 | E312 | non-unit result discarded | 8.1 |
 | E313 | both injection and `From` apply | 8.1 |
@@ -182,6 +184,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E342 | a type argument is given where the declaration takes a `Nat`, or a `Nat` where it takes a type (RFC 0118 D3, R1220) *new* | 10.1 |
 | E343 | a trait is named, in an impl or in a bound, with a number of type arguments other than the number of its parameters (RFC 0126 D1, R1245) *new* | 10.2 |
 | E344 | a top-level `let` holds a value with interior mutability, or a top-level `Lazy` of a type that is not `Sync` (RFC 0139 D1, D2, R1323, R1324) *new* | 6.3 |
+| E345 | two packages of one workspace share a name and compatibility major, such as two members, or a member and a package `yan.lock` pins (RFC 0176 D1, R1452) *new* | 19.1 |
 | E339 | a stage-0 run inside the expansion of a derive calls a method of that derive's own impl, directly or through another derive's expansion (RFC 0110 D2, R1198) *new* | 10.4 |
 | E340 | the sequence of a `#for` that does not reflect on its target reads a run-time value or has no `IntoIter` (RFC 0117 D3, R1208) *new* | 10.4 |
 | E341 | `break` or `continue` in a `#for` body that is not reached under `#if` alone (RFC 0117 D4, R1209) *new* | 10.4 |
@@ -198,7 +201,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E406 | escaping closure captures an inout parameter, `var` or view; a captured capability is E306, not E406 (R467) | 4.6 |
 | E407 | `retired by R441; an arena Ref that escapes is E414` | 4.7 |
 | E408 | retired by R441; arena data that escapes is E414 | 5.5 |
-| E412 | `@linear` value not consumed | 10.6 |
+| E412 | `@linear` value not consumed, a record, sum or tuple that holds one among them (R1533), or a closure that owns one given to a parameter its callee may not call exactly once, let out of its function, or left uncalled by a closure body that took it (R1530, R1531, R1532); a `@linear` type given to a generic body that may leave a value of it unconsumed (R1535) | 10.6 |
 | E413 | implicit copy of a heap-backed value (fix inserts `copy` or `share`) | 4.2 |
 | E414 | view or second-class value escapes or outlives its source | 4.5 |
 | E415 | non-Send value crosses a task boundary | 6.4 |
@@ -212,7 +215,10 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E423 | subscript body fails under the let or inout mode it is used in (R457) new | 4.4 |
 | E424 | branch, index, division or early exit depends on a secret-derived value in a `@constant_time` function (R611) new | 17.4 |
 | E425 | `MutexGuard.get` of a non-`Copy` type (R1030) new | 6.3 |
-| E426 | a fail-transparent closure, or a value that carries or holds one, is returned, stored, passed to a `sink` parameter or yielded (R1339) new | 4.6 |
+| E426 | a fail-transparent closure, or a value that carries or holds one, is returned, stored, passed to a `sink` parameter or yielded (R1339, R1536, R1537, R1542) new | 4.6 |
+| E427 | a Yan Core `let` or `sink` argument to a parameter of the other convention (R1479) new | 4.1 |
+| E428 | `copy` of a `@linear` value, of a value that holds one (a container's elements among them, R1534), or of a closure that owns one, or a `let` capture of one (R1483); an `old_p` snapshot of one or of a `once` closure parameter (R1523, R1524); such a closure given to a parameter its callee copies (R1530); a type that holds one given to a generic body that copies a value of it (R1535) new | 4.2 |
+| E429 | a Yan Core contract passes a parameter, `out` or an `old_p` snapshot whose type is not copy `sink` (R1518) new | 8.4 |
 
 ### 25.7 Exhaustiveness, bounds, shapes, units and literals
 
@@ -361,7 +367,7 @@ All warn by default and deny under `--strict` and `--level release`, except wher
 | E914 | `core.mem` layout query of a default-layout type outside an `ffi` module or std (R1232) *new* | 5.2 |
 | E915 | `core.mem` layout query of a capability or `dyn` type (R1232) *new* | 5.2 |
 | E916 | field of a fixed layout whose type has default layout or none (R1235) *new* | 5.2 |
-| E917 | inout argument of a `packed` field the packing under-aligns (R1236) *new* | 5.2 |
+| E917 | inout borrow (an `&` argument or a `var self` receiver) of a place a `packed` record under-aligns (R1236, R1508) *new* | 5.2 |
 | E918 | `@layout` arguments that name no layout (R1237) *new* | 5.2 |
 | E919 | extern block link name that is not a bare library name (R1253) *new* | 12.1 |
 | E920 | impl whose `unsafe` does not match its trait: an unsafe trait implemented without `unsafe impl`, or `unsafe impl` of a safe trait (R1288) *new* | 10.2 |
@@ -379,7 +385,7 @@ All warn by default and deny under `--strict` and `--level release`, except wher
 | P004 | replaced or deleted item missing |
 | P005 | added item already exists |
 | P006 | patch touches a protected target without a human confirmation token |
-| N01 to N61 | lenient-reader normalizations (14.4) |
+| N01 to N62 | lenient-reader normalizations (14.4) |
 | I001 to I999 | internal errors, including Yan validator failures |
 | I002 | an internal compiler error: a panic caught at a command or request boundary, with its record under `.yan/ice/` (R1244) |
 | I101 | a MIR local, function, string, pinned member or `main` signature that does not exist or does not fit (R1115) |

@@ -1,0 +1,40 @@
+# A top-level `Lazy` (RFC 0139 D2, #2326): a record and a list made by functions with no
+# parameters, forced from `main`, from a function and from both arms of a `par`, read through
+# fields and indexing, and copied out so that a change to the copy leaves the value alone. Every
+# backend runs the initializer once, at the first `force()`.
+
+
+class Table:
+    names: list[str]
+    total: int
+
+
+def build() -> Table:
+    xs = [i * i for i in range(5)]
+    return Table(names=["a", "b", "c"], total=sum(xs))
+
+
+def primes_below_20() -> list[int]:
+    return [p for p in range(2, 20) if all(p % d != 0 for d in range(2, p))]
+
+
+TABLE: Lazy[Table] = Lazy[Table](build)
+PRIMES: Lazy[list[int]] = Lazy[list[int]](primes_below_20)
+
+
+def count() -> int:
+    return len(PRIMES.force())
+
+
+def main() uses io:
+    print(TABLE.force().total)
+    par:
+        print(count())
+        print(PRIMES.force()[3])
+    mine = PRIMES.force()
+    mine.append(23)
+    print(len(mine))
+    print(count())
+    t = TABLE.force()
+    print(t.names[2])
+    print(len(TABLE.force().names))

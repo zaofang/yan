@@ -1,0 +1,9 @@
+# A failed `int(s)` shows `s` as a failed `assert` shows a `Str` side (8.3, #4085): in a local
+# debug run such as `yan run` an escaped excerpt, quoted with `"` when the text holds a `'`;
+# every backend printed the whole text before, in Rust's quoting.
+
+pub def main() uses io:
+    n = int("7")
+    io.print(f"{n}")
+    m = int("it's\r\u{85}")
+    io.print(f"{m}")

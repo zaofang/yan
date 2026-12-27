@@ -3,23 +3,90 @@
 //! It reports only what it can prove from the module alone. A type it cannot work out, such as
 //! a std result or a generic instance, is unknown and never produces a mismatch.
 
+mod actor_msg;
+#[cfg(test)]
+mod actor_msg_tests;
+#[cfg(test)]
+mod actor_state_tests;
+#[cfg(test)]
+mod array_storage_tests;
 mod attrs;
+mod body_caps;
+mod body_end;
+mod bounds;
+#[cfg(test)]
+mod bounds_tests;
+mod carried;
+#[cfg(test)]
+mod carried_tests;
+mod closure_auto;
+#[cfg(test)]
+mod closure_auto_tests;
+mod contracts;
+mod cover;
+mod ctor_fits;
+#[cfg(test)]
+mod ctor_fits_tests;
 mod ex_panics;
+mod exhaustive;
 mod failing_escape;
 mod flags;
 mod float_keys;
 mod flow;
+mod fn_fits;
+#[cfg(test)]
+mod fn_shape_tests;
+#[cfg(test)]
+mod fn_type_uses_tests;
+#[cfg(test)]
+mod fn_value_callee_tests;
+#[cfg(test)]
+mod fn_value_caps_tests;
+mod hand_back;
 mod inst;
+mod keeps;
+#[cfg(test)]
+mod keeps_tests;
+mod linear_targs;
+mod linear_ty;
+#[cfg(test)]
+mod linear_ty_tests;
+mod loans;
 mod methods;
+mod nondet;
+#[cfg(test)]
+mod nondet_tests;
 mod once_tasks;
+mod one_place;
+mod operand_ty;
+#[cfg(test)]
+mod operand_ty_tests;
 pub mod own;
+mod passing;
+mod pat_fits;
 mod post;
+mod raise_up;
 #[cfg(test)]
 mod release_tests;
+#[cfg(test)]
+mod send_ty_tests;
+#[cfg(test)]
+mod std_hof_tests;
+#[cfg(test)]
+mod std_passing_tests;
+mod top_level;
+#[cfg(test)]
+mod top_level_tests;
+#[cfg(test)]
+mod view_lent_tests;
+#[cfg(test)]
+mod view_read_tests;
 mod views;
 mod widen;
 
-pub use flags::{drop_flags, flag_suffix, flagged_drop, owned_binders, return_check_at};
+pub use flags::{
+    closure_drop_flags, drop_flags, flag_suffix, flagged_drop, owned_binders, return_check_at,
+};
 pub use post::check_optimized;
 pub use views::par_exports;
 
@@ -30,9 +97,10 @@ use std::mem;
 use yan_callgraph::{Cap, Edge, Graph};
 use yan_core::ast::*;
 use yan_core::auto_traits::{auto_traits, holds_mutex};
+use yan_core::bindings::Site;
 use yan_core::failing::call_fail_type;
 use yan_core::{intrinsics, subst, type_text};
-use yan_diag::{Diagnostic, Span};
+use yan_diag::{Applicability, Diagnostic, Span};
 
 use inst::{Facts, GenericCall, at_calls, own_tparam, tparams};
 
@@ -87,12 +155,84 @@ pub fn check(file: &str, src: &str, m: &Module) -> Vec<Diagnostic> {
 
 /// [`check`] for `--level release` (8.5) when `release` is set.
 pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnostic> {
+    run(file, src, m, release, Loans::Beside(&[])).0
+}
+
+/// [`check_in`] with the loan analysis (#3561 step 1) beside the old passes. `prior` holds the
+/// elaborator's diagnostics: a body the surface pass already reports a borrow error in is left
+/// to it.
+pub fn check_after(
+    file: &str,
+    src: &str,
+    m: &Module,
+    release: bool,
+    prior: &[Diagnostic],
+) -> Vec<Diagnostic> {
+    run(file, src, m, release, Loans::Beside(prior)).0
+}
+
+/// Where the loan analysis (#3561) runs while it lives beside the old passes.
+#[derive(Clone, Copy)]
+enum Loans<'a> {
+    /// Only in a body where neither the old passes nor `prior` report E402, E406 or E414.
+    Beside(&'a [Diagnostic]),
+    /// Not at all.
+    Off,
+    /// In every body, its findings kept apart.
+    Alone,
+}
+
+const BORROW_CODES: [&str; 3] = ["E402", "E406", "E414"];
+
+/// The borrow findings (E402, E406, E414) the differential gate of #3561 compares.
+pub struct BorrowVerdicts {
+    /// The old passes' in this crate.
+    pub old: Vec<Diagnostic>,
+    /// The part of `old` the view pass reports, which step 3 switches off.
+    pub views: Vec<Diagnostic>,
+    /// The loan analysis's, run alone in every body.
+    pub loans: Vec<Diagnostic>,
+}
+
+pub fn borrow_verdicts(file: &str, src: &str, m: &Module) -> BorrowVerdicts {
+    let mut old = run(file, src, m, false, Loans::Off).0;
+    old.retain(|d| BORROW_CODES.contains(&d.code.as_str()));
+    let (_, loans, views) = run(file, src, m, false, Loans::Alone);
+    BorrowVerdicts { old, views, loans }
+}
+
+fn run(
+    file: &str,
+    src: &str,
+    m: &Module,
+    release: bool,
+    loans: Loans<'_>,
+) -> (Vec<Diagnostic>, Vec<Diagnostic>, Vec<Diagnostic>) {
+    // The passes see each place argument through a variable, as the backends pass it (RFC
+    // 0191); the loan analysis sees the place.
+    let (lent, unlent) = yan_core::lent::unlend(m);
+    let original = m;
+    let m: &Module = &lent;
     let g = Globals::new(m);
     let mut diags = Vec::new();
+    let module = m.path.join(".");
+    for u in unlent {
+        let what = yan_diag::message(u.what, &[]);
+        let msg = yan_diag::message("E017.unsupported", &[("what", &what)]);
+        diags.push(error(
+            file,
+            src,
+            &qualified(&module, &u.item),
+            "E017",
+            u.at,
+            msg,
+        ));
+    }
+    let alone: std::cell::RefCell<Vec<Diagnostic>> = Default::default();
+    let viewed: std::cell::RefCell<Vec<Diagnostic>> = Default::default();
     attrs::check(file, src, m, &mut diags);
     float_keys::check(file, src, m, &mut diags);
     let mut graph = Graph::default();
-    let module = m.path.join(".");
     let has_invariant = std::cell::Cell::new(false);
     let sent: std::cell::RefCell<Facts<()>> = Default::default();
     let bound_calls: std::cell::RefCell<Facts<BoundCall>> = Default::default();
@@ -103,23 +243,56 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
     // `outer` holds the type parameters of the impl a method belongs to (RFC 0114).
     // `key` is the body's call-graph key: its path, or `Type.m` for a method (#2739).
     let body = |key: String,
-                def: &FnDef,
+                (def, placed): (&FnDef, &FnDef),
                 outer: &[TParam],
                 is_gen: bool,
+                ends: bool,
                 item: String,
                 diags: &mut Vec<Diagnostic>| {
         ex_panics::check(file, src, &item, def, diags);
-        views::check(&g, file, src, &item, def, diags);
-        let mut cx = Cx::new(&g, file, src, item, def, is_gen);
+        let start = diags.len();
+        match loans {
+            Loans::Beside(_) => views::signature(&g, file, src, &item, def, diags),
+            _ => views::check(&g, file, src, &item, def, diags),
+        }
+        // The `from` rules are on the signature and leave the body to the loan analysis.
+        let body_start = diags.len();
+        if matches!(loans, Loans::Alone) {
+            let mut sig = Vec::new();
+            views::signature(&g, file, src, &item, def, &mut sig);
+            let borrow = (diags[start..].iter())
+                .filter(|d| BORROW_CODES.contains(&d.code.as_str()) && !sig.contains(d));
+            viewed.borrow_mut().extend(borrow.cloned());
+        }
+        let mut cx = Cx::new(&g, file, src, item.clone(), def, is_gen);
         cx.outer = outer;
         cx.key = key.clone();
+        cx.contracts(&def.contracts);
         if let Some(b) = &def.body {
+            let entry = cx.flow.cur;
             cx.block(b);
+            cx.body_end(entry, b, def.name_span, ends);
         }
         cx.finish();
         cx.flow_findings();
         has_invariant.set(has_invariant.get() || cx.has_invariant);
         diags.append(&mut cx.diags);
+        match loans {
+            Loans::Beside(prior) => {
+                let elaborated = prior
+                    .iter()
+                    .filter(|d| d.item == item || format!("{module}.{}", d.item) == item);
+                let reported: HashSet<String> = (diags[body_start..].iter().chain(elaborated))
+                    .map(|d| d.code.clone())
+                    .collect();
+                loans::check(&g, file, src, &item, placed, &reported, diags);
+            }
+            Loans::Off => {}
+            Loans::Alone => {
+                let none = HashSet::new();
+                loans::check(&g, file, src, &item, placed, &none, &mut alone.borrow_mut());
+            }
+        }
         let sends = mem::take(&mut cx.sent)
             .into_iter()
             .map(|t| ((type_text(&t), ()), t));
@@ -143,21 +316,22 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
         }
         cx.callees
     };
-    for it in &m.items {
-        match &it.kind {
-            ItemKind::Fn(f) | ItemKind::Gen(f) => {
+    for (it, orig) in m.items.iter().zip(&original.items) {
+        match (&it.kind, &orig.kind) {
+            (ItemKind::Fn(f) | ItemKind::Gen(f), ItemKind::Fn(o) | ItemKind::Gen(o)) => {
                 let key = f.path.join(".");
                 let c = body(
                     key.clone(),
-                    f,
+                    (f, o),
                     &[],
+                    matches!(it.kind, ItemKind::Gen(_)),
                     matches!(it.kind, ItemKind::Gen(_)),
                     format!("{module}.{key}"),
                     &mut diags,
                 );
                 graph.add_fn(&key, c, caps(f));
             }
-            ItemKind::Impl(imp) => {
+            (ItemKind::Impl(imp), ItemKind::Impl(oimp)) => {
                 if let (_, Some(a)) = methods::assoc_env(imp) {
                     let what = format!(
                         "associated type `{a}`, which grows past the instantiation bound (R772)"
@@ -172,7 +346,7 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
                     ));
                 }
                 let is_drop = imp.trait_.path.last().is_some_and(|n| n == "Drop");
-                for f in &imp.fns {
+                for (f, o) in imp.fns.iter().zip(&oimp.fns) {
                     let item = format!("{module}.{}", f.path.join("."));
                     if is_drop {
                         check_drop(&g, file, src, &item, f, imp, it.span, &mut diags);
@@ -181,19 +355,28 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
                     let key = (g.methods.impl_body(imp, &name))
                         .expect("every impl body has a key")
                         .to_owned();
-                    let c = body(key.clone(), f, &imp.tparams, false, item, &mut diags);
+                    let c = body(
+                        key.clone(),
+                        (f, o),
+                        &imp.tparams,
+                        false,
+                        false,
+                        item,
+                        &mut diags,
+                    );
                     graph.add_fn(&key, c, caps(f));
                 }
             }
-            ItemKind::Trait(t) => {
-                for f in t.sigs.iter().filter(|f| f.body.is_some()) {
+            (ItemKind::Trait(t), ItemKind::Trait(ot)) => {
+                for (f, o) in (t.sigs.iter().zip(&ot.sigs)).filter(|(f, _)| f.body.is_some()) {
                     let key = format!("{}.{}", t.path.join("."), f.path.join("."));
                     // A default body's `Self` and the trait's parameters are its own (#2793
                     // item 2).
                     let c = body(
                         key.clone(),
-                        f,
+                        (f, o),
                         g.methods.outer(&key),
+                        false,
                         false,
                         format!("{module}.{}", f.path.join(".")),
                         &mut diags,
@@ -201,8 +384,8 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
                     graph.add_fn(&key, c, caps(f));
                 }
             }
-            ItemKind::Test(t) => {
-                let def = FnDef {
+            (ItemKind::Test(t), ItemKind::Test(o)) => {
+                let def = |body: &Block| FnDef {
                     vis: Vis::Private,
                     is_unsafe: false,
                     path: t.path.clone(),
@@ -216,28 +399,22 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
                     from: Vec::new(),
                     fail: None,
                     contracts: Vec::new(),
-                    body: Some(t.body.clone()),
+                    body: Some(body.clone()),
                 };
                 body(
                     t.path.join("."),
-                    &def,
+                    (&def(&t.body), &def(&o.body)),
                     &[],
                     false,
+                    // A test passes where its body ends (RFC 0220 D1).
+                    true,
                     format!("{module}.{}", t.path.join(".")),
                     &mut diags,
                 );
             }
-            ItemKind::Lazy(l) => diags.push(error(
-                file,
-                src,
-                &qualified(&module, &l.path.join(".")),
-                "E017",
-                it.span,
-                yan_diag::message(
-                    "E017.unsupported",
-                    &[("what", "a top-level `lazy` item (R1325, #2326)")],
-                ),
-            )),
+            (ItemKind::Lazy(_) | ItemKind::Const(_), _) => {
+                top_level::item(&g, file, src, &module, it, &mut diags)
+            }
             _ => {}
         }
     }
@@ -245,6 +422,8 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
         graph.add_task_root(&f);
     }
     once_tasks::report(&graph, once_pending.take(), file, src, &mut diags);
+    // The bounds step of 22.3's check order, at the calls as written (#2140 item 11).
+    bounds::check(&g, file, src, &generic_calls.borrow(), &mut diags);
     // 8.4: recursion needs `decreases` only in a module that uses contracts.
     // Facts about type parameters are decided where the type arguments are known (#2775).
     let mut analysis = inst::Analysis::new();
@@ -342,10 +521,11 @@ pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnos
             ));
         }
     }
-    diags
+    (diags, alone.take(), viewed.take())
 }
 
-/// 5.4: a `drop` body uses no capability except `alloc`, and a `@linear` type has no `Drop`.
+/// 5.4: a `drop` body uses no capability except `alloc`, and a `@linear` type, or one that holds
+/// a `@linear` value (R1533), has no `Drop`.
 #[allow(clippy::too_many_arguments)]
 fn check_drop(
     g: &Globals,
@@ -371,7 +551,7 @@ fn check_drop(
             yan_diag::message("E421.drop_takes_capability", &[("name", &name.to_string())]),
         ));
     }
-    if base(&imp.for_ty).is_some_and(|t| g.linear.contains(t)) {
+    if g.holds_linear_ty(&imp.for_ty, linear_ty::Reach::Parts, None) {
         diags.push(error(
             file,
             src,
@@ -395,6 +575,40 @@ fn caps(f: &FnDef) -> Vec<Cap> {
             Param::Value { .. } => None,
         })
         .collect()
+}
+
+/// `once Fn(..)`: a closure called at most once, which may own a `@linear` value (R815, R816).
+fn is_once_fn(t: &Type) -> bool {
+    matches!(t, Type::Fn(ft) if ft.once)
+}
+
+/// E327's fix (R816): `once` before the literal at `at`, and before the `Fn` of a plain function
+/// type its `let` declares on the same line, so the binding takes the marked literal (E328).
+fn with_once_fix(d: Diagnostic, src: &str, at: Span) -> Diagnostic {
+    let word = |col: u32, w: &'static str| {
+        let end_col = col + w.len() as u32;
+        let span = Span {
+            line: at.line,
+            col,
+            end_line: at.line,
+            end_col,
+        };
+        (span, w, if w == "fn" { "once fn" } else { "once Fn" })
+    };
+    let mut edits = vec![word(at.col, "fn")];
+    let line = src
+        .lines()
+        .nth(at.line.saturating_sub(1) as usize)
+        .unwrap_or("");
+    let head = line.get(..at.col.saturating_sub(1) as usize).unwrap_or("");
+    if let Some(colon) = head.rfind(": ") {
+        let ty = &head[colon + 2..];
+        let skip = if ty.starts_with("par Fn(") { 4 } else { 0 };
+        if ty[skip..].starts_with("Fn(") {
+            edits.push(word((colon + 3 + skip) as u32, "Fn"));
+        }
+    }
+    d.with_fix_edits(Applicability::Auto, "mark the closure `once`", &edits)
 }
 
 fn error(file: &str, src: &str, item: &str, code: &str, span: Span, message: String) -> Diagnostic {
@@ -475,6 +689,9 @@ struct Globals<'m> {
     /// Trait functions, extern functions and lazy statics: callable, but not bodies of the
     /// module. An impl's methods are not here: `methods` holds them (#2770 item 3).
     other_fns: HashSet<String>,
+    /// The `lazy` items, by their path in the module (RFC 0139 D3).
+    lazies: HashMap<String, &'m Lazy>,
+    foreign: HashMap<String, Option<Named>>,
     /// The traits the module declares, by name: its own, a sibling module's it names (R1225),
     /// and a std trait's the elaborator wrote in, marked `@std` (#2770 item 4). The one lookup
     /// for a trait's signatures, whichever module declares it.
@@ -486,12 +703,20 @@ struct Globals<'m> {
     newtypes: HashSet<String>,
     /// Impl methods and trait default bodies, by call-graph key (#2739).
     methods: methods::Methods<'m>,
+    /// Which parameters of the module's bodies keep a hidden `@linear` value to one call (R1530).
+    keeps: keeps::Keeps,
 }
 
 impl<'m> Globals<'m> {
     /// A record's, sum's or newtype's declaration, for the structural facts (6.4).
     fn decl(&self, name: &str) -> Option<yan_core::facts::Decl> {
         self.decls.get(name).cloned()
+    }
+
+    /// Whether the module declares a record, sum or newtype by the bare name `name`, which
+    /// hides a built-in std type of that name from the module's own type names (17.2).
+    fn declares_type(&self, name: &str) -> bool {
+        self.decls.contains_key(name)
     }
 
     /// The base type of newtype `n` at its arguments.
@@ -523,11 +748,14 @@ impl<'m> Globals<'m> {
             obs: own::Observable::new(m),
             ctors: own::ctors(&m.items),
             other_fns: HashSet::new(),
+            lazies: HashMap::new(),
+            foreign: HashMap::new(),
             traits: HashMap::new(),
             std_traits: HashSet::new(),
             decls: yan_core::facts::decls(&m.items),
             newtypes: HashSet::new(),
             methods: methods::Methods::new(&m.items),
+            keeps: keeps::Keeps::default(),
         };
         for it in yan_core::prelude::items().iter().chain(&m.items) {
             let linear = it.attrs.iter().any(|a| a.name == "linear");
@@ -586,15 +814,21 @@ impl<'m> Globals<'m> {
                 // item 3): one record of which methods the module has.
                 ItemKind::Extern(x) => {
                     for xi in &x.items {
-                        if let XItem::Fn { name, .. } = xi {
-                            g.other_fns.insert(name.clone());
-                            g.other_fns.insert(format!("{}.{name}", x.lib));
+                        if let XItem::Fn {
+                            name, uses_none, ..
+                        } = xi
+                        {
+                            let cap = yan_core::facts::foreign_capability(&x.lib, *uses_none);
+                            g.foreign.insert(name.clone(), cap.clone());
+                            g.foreign.insert(format!("{}.{name}", x.lib), cap);
                         }
                     }
                 }
-                // Reported once at the item (E017); a read `Path()` is not a second error.
+                // A read `Path()` is a view of the value (`top_level`).
                 ItemKind::Lazy(l) => {
                     let p = l.path.join(".");
+                    let key = p.strip_prefix(&format!("{}.", g.module)).unwrap_or(&p);
+                    g.lazies.insert(key.to_owned(), l);
                     g.other_fns.insert(qualified(&g.module, &p));
                     g.other_fns.insert(
                         p.strip_prefix(&format!("{}.", g.module))
@@ -674,7 +908,15 @@ struct Binding {
     tag: Option<(usize, usize)>,
     /// Bound by `let` or `var` in this body, not a parameter.
     local: bool,
+    /// A parameter of the function or of a closure, which its caller passes; not a join
+    /// point's.
+    param: bool,
     try_at: Option<Span>,
+    /// How many uses of this name were recorded when its value became the `try` result of
+    /// `try_at`: a later one inspects it (E311).
+    try_uses: usize,
+    /// How many uses of this name were recorded before this binding: later ones are its own.
+    uses_from: usize,
     /// What the bound closure fails with, when it is fail-transparent (4.6).
     fails: Option<Type>,
     /// Captures that make the bound closure non-escaping: E406, or E306 for a capability (R467).
@@ -685,30 +927,48 @@ struct Binding {
     body_caps: Vec<(Name, String)>,
     /// The functions of the module a closure's body calls: task roots when it runs in a task.
     body_calls: Vec<String>,
-    /// The bound closure captures a value that is not Send, or names the capture that is not
-    /// Sync, or not Freeze (6.4, R1041): a closure has the auto traits of what it captures.
-    unsend_closure: bool,
-    unsync_closure: Option<Name>,
-    unfrozen_closure: Option<Name>,
+    /// The held E714 initializers written in a closure's body, reported when it runs in a task.
+    body_once: Vec<Span>,
+    /// The captures that keep the closures this binding may hold from an auto trait, through
+    /// inner closures too (6.4, R1041): a closure has the auto traits of what it captures, and
+    /// a binding of one is checked as the closure it holds (R1292, `closure_auto`).
+    auto_captures: Vec<(carried::Auto, Name)>,
+    /// The value type this binding views whole: it holds a `lazy` item's view (`top_level`).
+    lazy: Option<Type>,
+    /// The places this view lends (`carried::lent_by`): a read through it reads them (#4369),
+    /// and what is written through a unique view is written there (RFC 0221).
+    lends: Vec<Name>,
 }
 
-/// The marker a closure carries when its body runs a task-dependent operation (R1025).
-fn nondet_marker(c: &Closure) -> Option<(Name, Type)> {
-    let Some(CapSet::Names(ns)) = &c.uses else {
-        return None;
-    };
-    ns.iter().any(|n| n == "nondet").then(|| {
-        (
-            "nondet".to_owned(),
-            Type::Named(Named {
-                path: vec!["Nondet".to_owned()],
-                args: Vec::new(),
-            }),
-        )
-    })
+/// The markers a closure captures (7.1): `nondet` when its body runs a task-dependent operation
+/// (R1025), `shield` when it opens a `shield` block, written in its `uses` or not
+/// (`yan_core::nondet::runs`).
+fn markers(c: &Closure) -> Vec<(Name, Type)> {
+    use yan_core::nondet::{Marker, runs};
+    let marked = |n: &str| matches!(&c.uses, Some(CapSet::Names(ns)) if ns.iter().any(|u| u == n));
+    (Marker::ALL.into_iter())
+        .filter(|m| marked(m.name().0) || runs(&c.body, *m))
+        .map(|m| {
+            let (n, t) = m.name();
+            let path = vec![t.to_owned()];
+            (
+                n.to_owned(),
+                Type::Named(Named {
+                    path,
+                    args: Vec::new(),
+                }),
+            )
+        })
+        .collect()
 }
 
 type Shadowed = (Name, Option<Binding>, Option<Vec<How>>);
+
+/// The bindings and views in scope where a block starts.
+struct Scope {
+    env: HashMap<Name, Binding>,
+    views: own::Views,
+}
 
 /// What a `match` arm's binders shadowed, to restore when the arm ends.
 struct ArmScope {
@@ -729,19 +989,32 @@ struct Cx<'g, 'm> {
     is_gen: bool,
     /// The result type `ret` checks against: the function's, or the innermost closure's.
     ret: Type,
+    /// The failure a `?` or `fail` passes up into: the function's, or the innermost closure's
+    /// ([`yan_core::failing::body_fail`], R1544); a closure without `fail` bound at a function
+    /// type without `fail` is fail-transparent (4.6, R1339). `None`: a raise is E310 (R1543).
+    fail: Option<Type>,
     env: HashMap<Name, Binding>,
     /// Bindings in order, for the end-of-body checks.
     order: Vec<Name>,
     uses: HashMap<Name, Vec<How>>,
+    /// The number of uses of each name at the entry of each enclosing loop, outermost first
+    /// (E311 on a `try` result assigned in a loop).
+    loop_uses: Vec<HashMap<Name, usize>>,
     /// Names a scope bound and its end took out of scope, with no outer binding to restore: a
     /// read of one is E200 (a `par` whose branches jump out exports nothing, #3148).
     out_of_scope: HashSet<Name>,
+    /// Bindings whose block ended, with their own uses, for the end-of-body checks.
+    retired: Vec<(Name, Binding, Vec<How>)>,
     flow: flow::Flow,
     reported: HashSet<Name>,
-    par: Vec<(usize, usize)>,
     next_par: usize,
     /// Accesses inside `par` branches to places bound outside them: name, par, branch, written.
     par_uses: Vec<(Name, usize, usize, bool)>,
+    /// Each `par` block's span, by its id.
+    par_spans: Vec<Span>,
+    /// Values that are not Freeze a `par` branch reaches, by name or through a closure it calls:
+    /// name, par, branch (E709, R1041).
+    par_frozen: Vec<(Name, usize, usize)>,
     /// Uses of a non-Send or non-Sync outer binding in a `par` branch, reported at the end when
     /// no other branch used it (that case is E417 at the second use).
     par_by_type: Vec<(Name, usize, Span, &'static str, String)>,
@@ -751,6 +1024,9 @@ struct Cx<'g, 'm> {
     main_thread: HashSet<Name>,
     main_thread_depth: usize,
     main_thread_pars: HashSet<usize>,
+    /// Bindings of an actor's state taken for a message, or of the result that holds it
+    /// (`actor_msg`, 6.4).
+    actor_taken: HashSet<Name>,
     callees: HashSet<(String, Edge)>,
     /// This body's key in the call graph.
     key: String,
@@ -760,6 +1036,8 @@ struct Cx<'g, 'm> {
     task_calls: HashSet<String>,
     /// E714 candidates outside every `par` branch, settled by the call graph.
     once_pending: Vec<once_tasks::Pending>,
+    /// The held E714 initializers of the closure body walked last, for its binding.
+    closure_once: Vec<Span>,
     /// The kind of edge `call` records: `become` makes it a tail transfer.
     edge: Edge,
     /// The types of the values this body sends to another task that name its type parameters,
@@ -777,6 +1055,14 @@ struct Cx<'g, 'm> {
     has_invariant: bool,
     /// Each join point's parameter names, so a jump's arguments carry their captures in.
     jps: HashMap<Name, Vec<Name>>,
+    /// The `let`s of `par` branch join point bodies whose names the `par` exports
+    /// (`bindings::jp_exports`), and their bindings, held from the body's end to the `par`'s.
+    jp_exports: HashMap<*const Stmt, Vec<Name>>,
+    jp_stash: Vec<(Name, Binding, Option<own::View>)>,
+    jp_unhide: Vec<yan_flow::Binding>,
+    /// Bindings a join point's body made and its end took out of scope with no outer binding to
+    /// restore (`end_jp_body`): a read of one is E200.
+    hidden: HashSet<yan_flow::Binding>,
     /// Names bound by projections and `match` patterns, to the owned local part they view.
     views: own::Views,
     /// The locals whose failure the `let` being checked passes into the value it binds (4.6).
@@ -787,6 +1073,23 @@ struct Cx<'g, 'm> {
     /// Source and target of each write of a local into another, so a failure a source takes on
     /// later reaches the target (4.6).
     fail_edges: Vec<(Name, Name)>,
+    /// Writes of one binding into another, so what a source holds later reaches the target
+    /// (`carried`, R1525); and the calls checked against what a binding holds (R1526).
+    hold_edges: Vec<carried::HoldEdge>,
+    cap_checks: Vec<carried::CapCheck>,
+    /// The checks made against what a binding's closures lack (`closure_auto`, R1292).
+    auto_checks: Vec<closure_auto::AutoCheck>,
+    /// The parameters the `ensures` name, read at each normal return (R1519).
+    post_reads: Vec<(yan_flow::Binding, Span)>,
+    /// The parameter read as owning a `@linear` value while a caller asks whether this body
+    /// keeps it to one call (R1530).
+    assumed: Option<yan_flow::Binding>,
+    /// The type parameter read as `@linear` while a caller asks what this body does with a
+    /// value of it (R1535).
+    assumed_t: Option<Name>,
+    /// The non-copy `inout` parameters of the body being walked, handed back at each of its
+    /// exits (RFC 0216 D2).
+    handed: Vec<yan_flow::Binding>,
     diags: Vec<Diagnostic>,
 }
 
@@ -843,25 +1146,31 @@ impl<'g, 'm> Cx<'g, 'm> {
             outer: &[],
             is_gen,
             ret: def.ret.clone(),
+            fail: def.fail.clone(),
             env: HashMap::new(),
             order: Vec::new(),
             uses: HashMap::new(),
+            loop_uses: Vec::new(),
             out_of_scope: HashSet::new(),
+            retired: Vec::new(),
             flow: flow::Flow::new(),
             reported: HashSet::new(),
-            par: Vec::new(),
             next_par: 0,
             par_uses: Vec::new(),
+            par_spans: Vec::new(),
+            par_frozen: Vec::new(),
             par_by_type: Vec::new(),
             with_depth: 0,
             main_thread: HashSet::new(),
             main_thread_depth: 0,
             main_thread_pars: HashSet::new(),
+            actor_taken: HashSet::new(),
             callees: HashSet::new(),
             key: def.path.join("."),
             task_depth: 0,
             task_calls: HashSet::new(),
             once_pending: Vec::new(),
+            closure_once: Vec::new(),
             edge: Edge::Call,
             sent: Vec::new(),
             bound_calls: HashSet::new(),
@@ -869,15 +1178,27 @@ impl<'g, 'm> Cx<'g, 'm> {
             dispatches: Vec::new(),
             has_invariant: false,
             jps: HashMap::new(),
+            jp_exports: HashMap::new(),
+            jp_stash: Vec::new(),
+            jp_unhide: Vec::new(),
+            hidden: HashSet::new(),
             views: own::Views::new(),
             passing: Vec::new(),
             pending_escapes: Vec::new(),
             fail_edges: Vec::new(),
+            hold_edges: Vec::new(),
+            cap_checks: Vec::new(),
+            auto_checks: Vec::new(),
+            post_reads: Vec::new(),
+            assumed: None,
+            assumed_t: None,
+            handed: Vec::new(),
             diags: Vec::new(),
         };
         for p in &def.params {
             cx.bind_param(p, def.name_span);
         }
+        cx.handed = cx.handed_params(&def.params);
         cx
     }
 
@@ -886,7 +1207,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             Param::Value { conv, name, ty, .. } => (name, ty.clone(), Kind::Param(*conv)),
             Param::Cap { name, ty } => (name, Type::Named(ty.clone()), Kind::Cap),
         };
-        self.bind(name, Some(ty), kind, span, false);
+        self.bind(name, Some(ty), kind, span, false).param = true;
     }
 
     /// A join point's parameters own what the jumps pass them.
@@ -927,17 +1248,21 @@ impl<'g, 'm> Cx<'g, 'm> {
             ty,
             kind,
             span,
-            tag: self.par.last().copied(),
+            tag: self.flow.par.last().copied(),
             local,
+            param: false,
             try_at: None,
+            try_uses: self.uses.get(name).map_or(0, Vec::len),
+            uses_from: self.uses.get(name).map_or(0, Vec::len),
             fails: None,
             bad_captures: Vec::new(),
             cap_captures: Vec::new(),
             body_caps: Vec::new(),
             body_calls: Vec::new(),
-            unsend_closure: false,
-            unsync_closure: None,
-            unfrozen_closure: None,
+            body_once: Vec::new(),
+            auto_captures: Vec::new(),
+            lazy: None,
+            lends: Vec::new(),
         };
         self.env.insert(name.clone(), b);
         self.env.get_mut(name).expect("just inserted")
@@ -962,13 +1287,24 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
         let order = mem::take(&mut self.order);
         let mut seen = HashSet::new();
-        for n in order.iter().filter(|n| seen.insert(n.as_str())) {
-            let Some(b) = self.env.get(n).cloned() else {
-                continue;
-            };
-            let uses = self.uses.get(n).cloned().unwrap_or_default();
+        let live: Vec<(Name, Binding, Vec<How>)> = (order.iter())
+            .filter(|n| seen.insert(n.as_str()))
+            .filter_map(|n| {
+                let b = self.env.get(n).cloned()?;
+                Some((n.clone(), b, self.uses.get(n).cloned().unwrap_or_default()))
+            })
+            .collect();
+        let retired = mem::take(&mut self.retired);
+        let live = live.into_iter().map(|(n, b, u)| (n, b, u, 0));
+        let retired = retired.into_iter().map(|(n, b, u)| {
+            let before = b.uses_from;
+            (n, b, u, before)
+        });
+        for (n, b, uses, before) in live.chain(retired) {
+            let n = &n;
+            // `uses` of a retired binding start at its own; `before` counts the earlier ones.
             if let Some(at) = b.try_at
-                && uses.is_empty()
+                && before + uses.len() <= b.try_uses
             {
                 self.err(
                     "E311",
@@ -976,15 +1312,29 @@ impl<'g, 'm> Cx<'g, 'm> {
                     yan_diag::message("E311.try_result_never", &[("n", &n.to_string())]),
                 );
             }
-            if uses.iter().any(|h| h.escapes()) {
-                for (code, at) in b.bad_captures {
+            // A parameter handed back to the caller lets out what it holds, as a return does
+            // (R1433, R1525, R1528); a borrow stored there is E414 in `loans`, not E406.
+            let escapes = uses.iter().any(|h| h.escapes());
+            let handed = self.handed_back(&b);
+            if escapes || handed {
+                let bad =
+                    (b.bad_captures.into_iter()).filter(|(code, _)| escapes || *code == "E306");
+                for (code, at) in bad {
+                    // A capture is reported once, however many values that hold its closure
+                    // escape (R1525).
+                    let key = format!("escape:{code}:{}:{}", at.line, at.col);
+                    if !self.reported.insert(key) {
+                        continue;
+                    }
                     let what = if code == "E306" {
                         &yan_diag::message("check.capability", &[])
                     } else {
                         &yan_diag::message("check.borrow", &[])
                     };
-                    // A closure the elaborator named (`_t2`) has no name in the source.
-                    let closure = if n.starts_with('_') {
+                    // A closure the elaborator named (`_t2`) has no name in the source, and a
+                    // value that holds one (R1525) is not one.
+                    let named = !n.starts_with('_') && matches!(b.ty, None | Some(Type::Fn(_)));
+                    let closure = if !named {
                         yan_diag::message("check.this_closure", &[])
                     } else {
                         yan_diag::message("check.closure_named", &[("n", &n.to_string())])
@@ -1005,38 +1355,98 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
     }
 
+    /// How the source writes the local `n` bound at `bound` (#4134, 18.2): its name, or for an
+    /// elaborator temporary (`_t4`), the text it was bound from, a call with its arguments, when
+    /// that is one line.
+    fn written(&self, n: &Name, bound: Span) -> Option<String> {
+        if !loans::is_temporary(n) {
+            return Some(n.clone());
+        }
+        let callee = yan_diag::span_text(self.src, bound)?.trim();
+        let line = self.src.lines().nth(bound.line as usize - 1)?;
+        let rest = line.get(bound.end_col as usize - 1..)?;
+        let args = rest.starts_with('(').then(|| {
+            let mut depth = 0;
+            let end = rest.char_indices().find_map(|(k, c)| {
+                depth += match c {
+                    '(' | '[' | '{' => 1,
+                    ')' | ']' | '}' => -1,
+                    _ => 0,
+                };
+                (depth == 0).then_some(k + 1)
+            });
+            end.map_or("", |e| &rest[..e])
+        });
+        let text = format!("{callee}{}", args.unwrap_or(""));
+        (!callee.is_empty()).then_some(text)
+    }
+
+    /// How the source writes the part at `path` of the owned local `root` that a statement
+    /// moves: the longest view of it a name the source wrote holds, and the fields past that
+    /// view (a tuple's `_0` as `[0]`). `None` when no such name views it.
+    fn written_part(&self, root: &Name, path: &[Name]) -> Option<String> {
+        let (n, v) = (self.views.iter())
+            .filter(|(n, v)| {
+                !loans::is_temporary(n) && v.root == *root && path.starts_with(&v.path)
+            })
+            .max_by_key(|(n, v)| (v.path.len(), std::cmp::Reverse((*n).clone())))?;
+        let mut out = n.clone();
+        for f in &path[v.path.len()..] {
+            let index = f.strip_prefix('_');
+            match index.filter(|k| !k.is_empty() && k.bytes().all(|c| c.is_ascii_digit())) {
+                Some(k) => out.push_str(&format!("[{k}]")),
+                None => out.push_str(&format!(".{f}")),
+            }
+        }
+        Some(out)
+    }
+
     fn flow_findings(&mut self) {
         let flow = mem::replace(&mut self.flow, flow::Flow::new());
         for f in flow.finish() {
             match f {
-                flow::Finding::UseAfterMove { name, at, moved } => {
-                    let d = error(
-                        self.file,
-                        self.src,
-                        &self.item,
-                        "E401",
-                        at,
-                        yan_diag::message("E401.used_after_was", &[("name", &name.to_string())]),
-                    );
+                flow::Finding::UseAfterMove {
+                    name,
+                    bound,
+                    at,
+                    moved,
+                } => {
+                    let message = match self.written(&name, bound) {
+                        Some(name) => yan_diag::message("E401.used_after_was", &[("name", &name)]),
+                        None => yan_diag::message("E401.value_used_after", &[]),
+                    };
+                    let d = error(self.file, self.src, &self.item, "E401", at, message);
                     self.diags.push(d.with_label(moved, "moved"));
                 }
                 flow::Finding::UseAfterPartMove {
                     name,
+                    bound,
                     path,
+                    part,
                     at,
                     moved,
                 } => {
-                    let d = error(
-                        self.file,
-                        self.src,
-                        &self.item,
-                        "E401",
-                        at,
-                        yan_diag::message(
+                    let message = match (self.written(&name, bound), part) {
+                        // A user's own local and field path, as the source writes them.
+                        (Some(written), _) if written == name => yan_diag::message(
                             "E401.used_after_was_2",
-                            &[("name", &name.to_string()), ("path", &path.to_string())],
+                            &[("name", &name), ("path", &path)],
                         ),
-                    );
+                        (Some(name), Some(part)) => yan_diag::message(
+                            "E401.used_after_part",
+                            &[("name", &name), ("part", &part)],
+                        ),
+                        (Some(name), None) => {
+                            yan_diag::message("E401.used_after_some_part", &[("name", &name)])
+                        }
+                        (None, _) => yan_diag::message("E401.value_used_after_part", &[]),
+                    };
+                    let d = error(self.file, self.src, &self.item, "E401", at, message);
+                    self.diags.push(d.with_label(moved, "moved"));
+                }
+                flow::Finding::HandedBack { name, at, moved } => {
+                    let message = yan_diag::message("E401.handed_back", &[("name", &name)]);
+                    let d = error(self.file, self.src, &self.item, "E401", at, message);
                     self.diags.push(d.with_label(moved, "moved"));
                 }
                 flow::Finding::NotConsumed { name, at, missing } => {
@@ -1060,51 +1470,82 @@ impl<'g, 'm> Cx<'g, 'm> {
 
     /// For a `@linear` type, its linear fields (empty when it is not a record).
     fn linear(&self, t: Option<&Type>) -> Option<Vec<Name>> {
-        t.filter(|t| self.is_linear(t, &mut HashSet::new()))
+        t.filter(|t| self.is_linear(t))
             .map(|t| self.linear_fields(Some(t)))
     }
 
-    /// `@linear` by attribute, or an instance of a generic sum with a `@linear` substituted field.
-    fn is_linear(&self, t: &Type, seen: &mut HashSet<String>) -> bool {
-        let Type::Named(n) = t else { return false };
-        let Some(b) = n.path.last() else { return false };
-        if self.g.linear.contains(b.as_str()) {
-            return true;
+    /// A value that owns a `@linear` one (R816): a closure literal that takes a `@linear` value,
+    /// or a `let` closure that owns one, by `sink`, or such a `let` closure moved. A `var` may
+    /// have been given a plain closure since, so only a `let` is read here.
+    fn holds_linear(&self, rhs: &Rhs) -> bool {
+        match rhs {
+            Rhs::Closure(c) => {
+                (c.captures.iter()).any(|(cv, n, _)| *cv == Conv::Sink && self.owns_linear(n))
+            }
+            Rhs::Move(p) => p.projs.is_empty() && self.owns_linear(&p.root),
+            // `let k = g` moves `g` as `Rhs::Move` does (R1532).
+            Rhs::Atom(Atom::Name(n, _)) => self.owns_linear(n),
+            _ => false,
         }
-        let key = type_text(t);
-        let Some(def) = self.g.sum_defs.get(&n.path.join(".")) else {
-            return false;
-        };
-        if def.tparams.is_empty() || !seen.insert(key) {
-            return false;
-        }
-        def.variants
-            .iter()
-            .flat_map(|v| v.fields.iter().flatten())
-            .any(|f| self.is_linear(&subst::apply(&f.ty, &def.tparams, &n.args), seen))
     }
 
-    /// The fields of a record type that are themselves `@linear`.
-    fn linear_fields(&self, t: Option<&Type>) -> Vec<Name> {
-        let Some(Type::Named(n)) = t else {
-            return Vec::new();
-        };
-        let Some(r) = self.g.records.get(&n.path.join(".")) else {
-            return Vec::new();
-        };
-        r.fields
-            .iter()
-            .filter(|f| base(&f.ty).is_some_and(|b| self.g.linear.contains(b)))
-            .map(|f| f.name.clone())
-            .collect()
+    /// `n` is a `@linear` value or a `let` closure that owns one (R816), or the parameter a
+    /// caller's question reads as one (R1530).
+    fn owns_linear(&self, n: &Name) -> bool {
+        self.env.get(n).is_some_and(|b| {
+            self.linear(b.ty.as_ref()).is_some()
+                || (b.kind == Kind::Let && self.flow.holds_linear(b.id))
+                || self.assumed == Some(b.id)
+        })
+    }
+
+    /// A copy of `n` would copy a `@linear` value: [`Self::carries_linear`], or a value whose
+    /// type holds one where a copy reaches, a container's elements among them (R1534).
+    fn copies_linear(&self, n: &Name) -> bool {
+        self.carries_linear(n)
+            || (self.env.get(n))
+                .is_some_and(|b| b.ty.as_ref().is_some_and(|t| self.copy_holds_linear(t)))
+    }
+
+    /// `n` owns a `@linear` value by its flow fact: [`Self::owns_linear`], or a `var` that has
+    /// held a closure owning one. The `var` is read as still holding it, since which closure it
+    /// holds at the copy is a flow fact the walk does not have; a `var` given a plain closure
+    /// after its linear one was consumed is refused too.
+    fn carries_linear(&self, n: &Name) -> bool {
+        self.owns_linear(n)
+            || self
+                .env
+                .get(n)
+                .is_some_and(|b| b.kind == Kind::Var && self.flow.holds_linear(b.id))
+    }
+
+    /// E428 (R1483): a copy of a `@linear` value, of a place whose type is one (a field, a list
+    /// item, a tuple part), of a value whose type holds one (R1534), or of a closure that owns
+    /// one, would be consumed twice.
+    fn linear_copy(&mut self, p: &Place, at: Span) {
+        let whole = p.projs.is_empty() && self.copies_linear(&p.root);
+        let ty = (self.env.get(&p.root).and_then(|b| b.ty.clone()))
+            .and_then(|t| yan_core::lent::place_ty(self.g.ast, &t, &p.projs));
+        if whole || ty.is_some_and(|t| self.copy_op_holds_linear(&t)) {
+            let n = p.projs.iter().fold(p.root.to_string(), |n, pr| match pr {
+                Proj::Field(f, _) => format!("{n}.{f}"),
+                Proj::Index(Atom::Name(i, _)) => format!("{n}[{i}]"),
+                Proj::Index(Atom::Lit(..)) => format!("{n}[..]"),
+            });
+            self.err("E428", at, yan_diag::message("E428.copy", &[("n", &n)]));
+        }
     }
 
     /// `n` is an owned, non-copy local: storing it or passing it to a jump moves it, as
-    /// `own::consumed` has it. A borrowed parameter or a view already left by `copy` (R769).
+    /// `own::consumed` has it. A borrowed parameter or a view already left by `copy` (R769). An
+    /// `inout` parameter moves as an owned local does and is handed back (RFC 0216 D1).
     fn owns(&self, n: &Name) -> bool {
         self.env.get(n).is_some_and(|b| {
             !self.is_copy(b.ty.as_ref())
-                && matches!(b.kind, Kind::Let | Kind::Var | Kind::Param(Conv::Sink))
+                && matches!(
+                    b.kind,
+                    Kind::Let | Kind::Var | Kind::Param(Conv::Sink | Conv::Inout)
+                )
         })
     }
 
@@ -1119,12 +1560,16 @@ impl<'g, 'm> Cx<'g, 'm> {
             consumption.partial.push((v.root, v.path));
         }
         for (root, path) in &consumption.partial {
+            if self.inout_part(root, path, at) {
+                continue;
+            }
             self.check_part(root, path, at);
             if self.owns(root)
                 && let Some(id) = self.env.get(root).map(|b| b.id)
             {
+                let part = self.written_part(root, path);
                 self.flow.read(id, path, at);
-                self.flow.move_path(id, path, at);
+                self.flow.move_path(id, path, at, part);
             }
         }
         if part_move.is_some() {
@@ -1148,6 +1593,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.flow.release(id);
             }
         }
+        self.reads_after_moves(k);
     }
 
     /// 4.2 partial moves: a field leaves a local whose own type has a custom `Drop` or is an
@@ -1161,7 +1607,7 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
         // A `@linear` record is consumed by taking its fields out (5.4), and what is left of it
         // is dropped field by field: only a custom `Drop` would run on a partial value.
-        if base(&ty).is_some_and(|b| self.g.linear.contains(b)) && !self.g.obs.is_custom_drop(&ty) {
+        if self.is_linear(&ty) && !self.g.obs.is_custom_drop(&ty) {
             return;
         }
         let field = self.field_ty(&ty, path);
@@ -1184,6 +1630,20 @@ impl<'g, 'm> Cx<'g, 'm> {
         );
     }
 
+    /// The known type of the value at `p`, through its field and index projections, without
+    /// the E203 that [`Self::place_ty`] reports.
+    fn value_ty(&self, p: &Place) -> Option<Type> {
+        let mut t = self.env.get(&p.root)?.ty.clone()?;
+        let mut path = Vec::new();
+        for proj in &p.projs {
+            match proj {
+                Proj::Field(f, _) => path.push(f.clone()),
+                Proj::Index(_) => t = elem_ty(&self.field_ty(&t, &mem::take(&mut path))?)?,
+            }
+        }
+        self.field_ty(&t, &path)
+    }
+
     /// The type at `path` below `ty`, through records and the variants of sums.
     fn field_ty(&self, ty: &Type, path: &[Name]) -> Option<Type> {
         let mut t = ty.clone();
@@ -1204,13 +1664,24 @@ impl<'g, 'm> Cx<'g, 'm> {
         Some(t)
     }
 
+    /// Whether `n` names a binding whose scope ended (E200).
+    fn unbound(&self, n: &Name) -> bool {
+        match self.env.get(n) {
+            Some(b) => self.hidden.contains(&b.id),
+            None => self.out_of_scope.contains(n),
+        }
+    }
+
     fn use_name(&mut self, n: &Name, span: Span, how: How) {
         self.use_path(n, &[], span, how);
     }
 
     /// A use of `n`, or of its field `path`.
     fn use_path(&mut self, n: &Name, path: &[Name], span: Span, how: How) {
-        if !self.env.contains_key(n) && self.out_of_scope.contains(n) {
+        // A `drop` of optimized Yan Core ends a value's life, not its name's scope: a `par`
+        // branch's join point body owns what it binds to the end of the enclosing block
+        // (`bindings::branch_jps`), whatever `jp_exports` makes visible there.
+        if how != How::Drop && self.unbound(n) {
             self.err(
                 "E200",
                 span,
@@ -1223,7 +1694,7 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
         if let Some(b) = self.env.get(n)
             && let Some((pid, branch)) = b.tag
-            && self.par.iter().any(|&(p, x)| p == pid && x != branch)
+            && self.flow.par.iter().any(|&(p, x)| p == pid && x != branch)
         {
             let d = error(
                 self.file,
@@ -1263,13 +1734,13 @@ impl<'g, 'm> Cx<'g, 'm> {
                 })
             };
             let t = b.ty.as_ref().map(|t| auto_traits(&d, t));
-            (
-                b.unsync_closure.is_some() || t.is_some_and(|t| !t.sync),
-                !b.unsend_closure && t.is_none_or(|t| t.send),
-            )
+            (t.is_some_and(|t| !t.sync), t.is_none_or(|t| t.send))
         };
         let (strict, relaxed) = (traits(false), traits(true));
-        for &(pid, branch) in &self.par.clone() {
+        let d = |n: &str| g.decl(n);
+        let own = b.ty.as_ref().is_some_and(|t| holds_mutex(&d, t));
+        let frozen: Vec<Name> = own.then(|| n.clone()).into_iter().collect();
+        for &(pid, branch) in &self.flow.par.clone() {
             if inner.is_some_and(|(p, _)| p == pid) {
                 continue;
             }
@@ -1301,11 +1772,9 @@ impl<'g, 'm> Cx<'g, 'm> {
                 .par_uses
                 .iter()
                 .any(|(m, p, x, w)| m == n && *p == pid && *x != branch && (*w || write));
-            let shared = unsync
-                && self
-                    .par_uses
-                    .iter()
-                    .any(|(m, p, x, _)| m == n && *p == pid && *x != branch);
+            let other =
+                (self.par_uses.iter()).any(|(m, p, x, _)| m == n && *p == pid && *x != branch);
+            let shared = unsync && other;
             if shared && !clash && self.reported.insert(format!("par:{n}")) {
                 self.err(
                     "E417",
@@ -1321,6 +1790,37 @@ impl<'g, 'm> Cx<'g, 'm> {
                 );
             }
             self.par_uses.push((n.clone(), pid, branch, write));
+            self.par_shares(&frozen, pid, branch);
+            // What the closures it may hold lack, now and once it gains more (R1292).
+            let need = closure_auto::Need::Branch {
+                name: n.clone(),
+                pid,
+                branch,
+                how,
+                shared: other && !clash,
+            };
+            self.auto_check(n, span, need);
+        }
+    }
+
+    /// E709 (R1041): a value that is not Freeze reached from two branches of one `par`, by name or
+    /// through a closure a branch calls, without `uses nondet` (6.4).
+    fn par_shares(&mut self, frozen: &[Name], pid: usize, branch: usize) {
+        if self.env.get("nondet").is_some_and(|b| b.kind == Kind::Cap) {
+            return;
+        }
+        for f in frozen {
+            let shared =
+                (self.par_frozen.iter()).any(|(m, p, x)| m == f && *p == pid && *x != branch);
+            if shared && self.reported.insert(format!("freeze:{pid}:{f}")) {
+                let at = self.par_spans[pid];
+                self.err(
+                    "E709",
+                    at,
+                    yan_diag::message("E709.freeze_shared_between", &[("n", &f.to_string())]),
+                );
+            }
+            self.par_frozen.push((f.clone(), pid, branch));
         }
     }
 
@@ -1342,17 +1842,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.use_name(n, *sp, how);
                 self.env.get(n).and_then(|b| b.ty.as_ref()).map(value_text)
             }
-            Atom::Lit(l, _) => Some(
-                match l {
-                    Literal::Int(_) => "{int}",
-                    Literal::Float(_) => "{float}",
-                    Literal::Str(_) => "{str}",
-                    Literal::Char(_) => "char",
-                    Literal::Bool(_) => "bool",
-                    Literal::Unit => "Unit",
-                }
-                .into(),
-            ),
+            Atom::Lit(l, _) => Some(lit_text(l).into()),
         }
     }
 
@@ -1374,6 +1864,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             blocks.into_iter().map(|b| (None, b)),
             None,
             None,
+            (&carried::Held::default(), &[]),
             fallthrough,
         );
     }
@@ -1384,17 +1875,21 @@ impl<'g, 'm> Cx<'g, 'm> {
         arms: impl IntoIterator<Item = (Option<(&'b Pat, Span)>, &'b Block)>,
         scrutinee: Option<&Type>,
         view: Option<&own::View>,
+        scrutinee_holds: (&carried::Held, &[(Name, Span)]),
         fallthrough: bool,
     ) {
         let from = self.flow.cur;
         let join = self.flow.node();
         for (pat, b) in arms {
             self.flow.cur = self.flow.branch(from);
-            let scope = pat.map(|(p, span)| self.enter_arm(p, scrutinee, view, span));
+            let outer = self.enter_scope();
+            let scope =
+                pat.map(|(p, span)| self.enter_arm(p, scrutinee, view, scrutinee_holds, span));
             self.block(b);
             if let Some(scope) = scope {
                 self.leave_arm(scope);
             }
+            self.leave_scope(outer);
             self.flow.edge(self.flow.cur, join);
         }
         if fallthrough {
@@ -1408,6 +1903,7 @@ impl<'g, 'm> Cx<'g, 'm> {
         p: &Pat,
         scrutinee: Option<&Type>,
         view: Option<&own::View>,
+        (held, from): (&carried::Held, &[(Name, Span)]),
         span: Span,
     ) -> ArmScope {
         let mut names = Vec::new();
@@ -1428,7 +1924,9 @@ impl<'g, 'm> Cx<'g, 'm> {
             scope.viewing.push(n.clone());
             self.views.insert(n, v);
         }
-        self.bind_pat_typed(p, scrutinee, span);
+        self.bind_pat_typed(p, scrutinee, Site::Test, span);
+        self.pattern_holds(p, scrutinee, held, from);
+        self.arm_consumes(p, scrutinee, view);
         scope
     }
 
@@ -1438,8 +1936,13 @@ impl<'g, 'm> Cx<'g, 'm> {
             self.views.remove(n);
         }
         for (n, env, uses) in scope.outer {
-            if self.env.contains_key(&n) {
-                self.uses.remove(&n);
+            if let Some(b) = self.env.get(&n).cloned() {
+                // The binder keeps its own uses for the end-of-body checks, as a block's
+                // bindings do: one that holds a part of the scrutinee may let it out (R1550).
+                let own = (self.uses.remove(&n).unwrap_or_default().into_iter())
+                    .skip(b.uses_from)
+                    .collect();
+                self.retired.push((n.clone(), b, own));
                 if let Some(u) = &uses {
                     self.uses
                         .entry(n.clone())
@@ -1458,9 +1961,100 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
     }
 
-    /// A join point's body is entered only by its jumps and falls through to the end of the
-    /// block that declares it.
-    fn block(&mut self, b: &Block) {
+    /// What is in scope where a block starts, to restore where it ends.
+    fn enter_scope(&self) -> Scope {
+        Scope {
+            env: self.env.clone(),
+            views: self.views.clone(),
+        }
+    }
+
+    /// End a block: what it bound goes out of scope and an outer binding of the same name is in
+    /// scope again, as in the model (`stmtOk`, #3158). Its bindings keep their own uses for the
+    /// end-of-body checks.
+    fn leave_scope(&mut self, mut outer: Scope) {
+        let inner: Vec<Name> = (self.env.iter())
+            .filter(|(n, b)| outer.env.get(*n).is_none_or(|o| o.id != b.id))
+            .map(|(n, _)| n.clone())
+            .collect();
+        for n in inner {
+            let b = self.env.remove(&n).expect("in scope");
+            let uses = match self.uses.get_mut(&n) {
+                Some(u) if u.len() > b.uses_from => u.split_off(b.uses_from),
+                _ => Vec::new(),
+            };
+            self.retired.push((n.clone(), b, uses));
+            match outer.views.remove(&n) {
+                Some(v) => {
+                    self.views.insert(n.clone(), v);
+                }
+                None => {
+                    self.views.remove(&n);
+                }
+            }
+            match outer.env.remove(&n) {
+                Some(b) => {
+                    self.env.insert(n, b);
+                }
+                None => {
+                    self.out_of_scope.insert(n);
+                }
+            }
+        }
+    }
+
+    /// Ends a join point's body: what it and its parameters bind goes out of scope (E200 on a
+    /// read), and an outer binding of the same name is in scope again. A binding with no outer
+    /// one stays in `env`, hidden: the jumps checked after the body still give its parameters
+    /// their values and failures (4.6). What a `par` exports from the body
+    /// (`bindings::jp_exports`) is in scope again where the `par` ends.
+    fn end_jp_body(&mut self, body: &Block, outer: Scope) {
+        let exported: HashSet<Name> = (body.stmts.iter())
+            .filter_map(|s| self.jp_exports.get(&std::ptr::from_ref(s)))
+            .flatten()
+            .cloned()
+            .collect();
+        let inner: Vec<Name> = (self.env.iter())
+            .filter(|(n, b)| outer.env.get(*n).is_none_or(|o| o.id != b.id))
+            .map(|(n, _)| n.clone())
+            .collect();
+        for n in inner {
+            // A hidden outer binding is no binding: it stays hidden.
+            let Some(o) = (outer.env.get(&n)).filter(|o| !self.hidden.contains(&o.id)) else {
+                let id = self.env[&n].id;
+                self.hidden.insert(id);
+                if exported.contains(&n) {
+                    self.jp_unhide.push(id);
+                }
+                continue;
+            };
+            let b = self.env.insert(n.clone(), o.clone()).expect("in scope");
+            let view = match outer.views.get(&n) {
+                Some(v) => self.views.insert(n.clone(), v.clone()),
+                None => self.views.remove(&n),
+            };
+            if exported.contains(&n) {
+                self.jp_stash.push((n, b, view));
+                continue;
+            }
+            let uses = match self.uses.get_mut(&n) {
+                Some(u) if u.len() > b.uses_from => u.split_off(b.uses_from),
+                _ => Vec::new(),
+            };
+            self.retired.push((n, b, uses));
+        }
+    }
+
+    /// A block nested in another: what it binds ends with it (#3158).
+    fn scoped_block(&mut self, b: &Block) {
+        let outer = self.enter_scope();
+        self.block(b);
+        self.leave_scope(outer);
+    }
+
+    /// A join point's body is entered only by its jumps and falls through to the statement
+    /// after the one of the block that jumped to it (R764).
+    fn block<'b>(&mut self, b: &'b Block) {
         let jps: Vec<(&Name, Option<yan_flow::Node>)> = b
             .stmts
             .iter()
@@ -1469,9 +2063,15 @@ impl<'g, 'm> Cx<'g, 'm> {
                 _ => None,
             })
             .collect();
-        let end = (!jps.is_empty()).then(|| self.flow.node());
+        let declared: Vec<&str> = jps.iter().map(|(n, _)| n.as_str()).collect();
+        let targets = |s: &'b Stmt| {
+            let mut ts = yan_core::bindings::jump_targets(s);
+            ts.retain(|k| declared.contains(k));
+            ts
+        };
+        let mut falls = flow::Falls::default();
         for s in &b.stmts {
-            if let (StmtKind::Jp { name, params, body }, Some(end)) = (&s.kind, end) {
+            if let StmtKind::Jp { name, params, body } = &s.kind {
                 let names = params
                     .iter()
                     .map(|p| match p {
@@ -1481,20 +2081,22 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.jps.insert(name.clone(), names);
                 let resume = self.flow.cur;
                 self.flow.cur = self.flow.jp(name).expect("declared");
+                // The body is a block: what it binds ends with it, so it is out of scope before
+                // the jump and after it, save what a `par` branch exports (#3406).
+                let outer = self.enter_scope();
                 for p in params {
                     self.bind_jp_param(p, s.span);
                 }
                 self.block(body);
-                self.flow.edge(self.flow.cur, end);
+                self.end_jp_body(body, outer);
+                falls.body(name, self.flow.cur, &targets(s));
                 self.flow.cur = resume;
             } else {
                 self.stmt(s);
+                self.flow.after_jumps(&mut falls, &targets(s));
             }
         }
-        if let Some(end) = end {
-            self.flow.edge(self.flow.cur, end);
-            self.flow.cur = end;
-        }
+        self.flow.link_falls(falls);
         for (name, prev) in jps {
             self.flow.restore_jp(name, prev);
         }
@@ -1516,50 +2118,18 @@ impl<'g, 'm> Cx<'g, 'm> {
                 {
                     self.main_thread.insert(n.clone());
                 }
-                let bad_captures = match rhs {
-                    Rhs::Closure(c) => c
-                        .captures
-                        .iter()
-                        .filter_map(|(cv, n, sp)| {
-                            if self.env.get(n).is_some_and(|b| b.kind == Kind::Cap) {
-                                Some(("E306", *sp))
-                            } else {
-                                (*cv == Conv::Inout
-                                    || self
-                                        .env
-                                        .get(n)
-                                        .and_then(|b| b.ty.as_ref())
-                                        .is_some_and(|t| views::holds_ref(&self.g.ctors, t)))
-                                .then_some(("E406", *sp))
-                            }
-                        })
-                        .collect(),
-                    _ => self.carried_captures(rhs),
-                };
-                // A copy of a closure, and a closure that captures one, hold what it captures.
-                let cap_captures: Vec<(Name, Type)> = match rhs {
-                    Rhs::Closure(c) => c
-                        .captures
-                        .iter()
-                        .flat_map(|(_, n, _)| match self.env.get(n) {
-                            Some(b) if b.kind == Kind::Cap => {
-                                b.ty.clone().map(|t| (n.clone(), t)).into_iter().collect()
-                            }
-                            Some(b) => b.cap_captures.clone(),
-                            None => Vec::new(),
-                        })
-                        .chain(nondet_marker(c))
-                        .collect(),
-                    Rhs::Atom(Atom::Name(n, _)) => self.caps_of(n),
-                    Rhs::Copy(p) | Rhs::Move(p) if p.projs.is_empty() => self.caps_of(&p.root),
-                    _ => Vec::new(),
-                };
+                if let Pat::Bind(n) = pat {
+                    self.actor_take(n, rhs);
+                }
+                let held = self.holds(rhs, Some(ty), *rhs_span);
                 let body_caps = match rhs {
                     Rhs::Closure(c) => self.body_caps(c),
                     _ => Vec::new(),
                 };
                 let body_calls = self.body_calls(rhs);
-                let closure_traits = self.closure_traits(rhs);
+                let lazy = self.lazy_view_of(rhs);
+                let lends = self.lent_by(ty, rhs);
+                let alias_once = self.once_of(rhs);
                 let widened = match rhs {
                     Rhs::Widen { place, .. } => Some(self.place_ty(place)),
                     _ => None,
@@ -1567,10 +2137,16 @@ impl<'g, 'm> Cx<'g, 'm> {
                 // A failing closure carried in an `Option` (`key=`), or held by the iterator a
                 // call returns, passes its failure into this local (R1173, R1335).
                 let fail_sources = Self::failing_sources(ty, rhs);
+                let holds_linear = self.holds_linear(rhs);
                 self.passing.clone_from(&fail_sources);
-                let got = self.rhs(rhs, *rhs_span);
+                let got = self.rhs(rhs, Some(ty), *rhs_span);
                 self.passing.clear();
                 self.rhs_compatible(rhs, ty, got, *rhs_span);
+                // A `let` or `var` pattern is of the declared type, as a `match` pattern is of
+                // its scrutinee's (RFC 0231 D1, R1558).
+                self.pats_fit(std::iter::once(pat), Some(ty), *pat_span);
+                // and covers every value of it, as a one-case `match` would (RFC 0232 D1).
+                self.let_covers(pat, ty, *mutable, *pat_span);
                 if let Rhs::Dyn { place, .. } = rhs {
                     self.dyn_target(ty, *rhs_span);
                     if let (Type::Dyn(to), Some(from)) = (ty, self.place_ty(place)) {
@@ -1593,17 +2169,35 @@ impl<'g, 'm> Cx<'g, 'm> {
                 if let Pat::Bind(n) = pat {
                     let fails = self.failing_of(ty, rhs);
                     let b = self.bind(n, Some(ty.clone()), kind, *pat_span, true);
+                    if holds_linear {
+                        let id = b.id;
+                        self.flow.define_closure(id, true);
+                    }
+                    let b = self.env.get_mut(n).expect("just bound");
                     b.try_at = matches!(rhs, Rhs::Try(_)).then_some(*rhs_span);
                     b.fails = fails;
-                    b.bad_captures = bad_captures;
-                    b.cap_captures = cap_captures;
                     b.body_caps = body_caps;
                     b.body_calls = body_calls;
-                    (b.unsend_closure, b.unsync_closure, b.unfrozen_closure) = closure_traits;
+                    b.lazy = lazy;
+                    b.lends = lends.clone();
+                    b.body_once = match rhs {
+                        Rhs::Closure(_) => mem::take(&mut self.closure_once),
+                        _ => alias_once,
+                    };
+                    self.gain(n, held);
+                    self.bound_uses_none(n, ty, *rhs_span);
+                    self.lend_held(n, &lends);
                     let fail_edges = fail_sources.into_iter().map(|f| (f, n.clone()));
                     self.fail_edges.extend(fail_edges);
+                    self.failing_write_held(n, false, Some(ty), rhs);
                 } else {
-                    self.bind_pat(pat, *pat_span);
+                    if holds_linear && matches!(pat, Pat::Wild) {
+                        let msg = yan_diag::message("E412.linear_value_never", &[("name", "_")]);
+                        self.err("E412", *pat_span, msg);
+                    }
+                    self.bind_pat_typed(pat, Some(ty), Site::Let, *pat_span);
+                    let from = self.written_from(rhs);
+                    self.pattern_holds(pat, Some(ty), &held, &from);
                 }
             }
             StmtKind::Assign {
@@ -1611,20 +2205,28 @@ impl<'g, 'm> Cx<'g, 'm> {
                 rhs,
                 rhs_span,
             } => {
-                // A closure copied into another binding (an `if` or `match` result) escapes
-                // through it, so its bad captures travel with it.
-                let carried = self.carried_captures(rhs);
-                if !carried.is_empty()
-                    && let Some(b) = self.env.get_mut(&place.root)
-                {
-                    b.bad_captures.extend(carried);
+                if self.unbound(&place.root) {
+                    let n = place.root.to_string();
+                    let m = yan_diag::message("E200.find_2", &[("n", &n)]);
+                    self.err("E200", place.root_span, m);
                 }
+                let ty = (self.env.get(&place.root).and_then(|b| b.ty.clone()))
+                    .and_then(|t| yan_core::lent::place_ty(self.g.ast, &t, &place.projs));
+                // A closure copied or written into another binding (an `if` or `match` result,
+                // a field or element) escapes through it, so what it captures travels with it.
+                let held = self.holds(rhs, ty.as_ref(), *rhs_span);
+                self.hold(&place.root, held);
+                if place.projs.is_empty() {
+                    self.relend(&place.root, rhs, *rhs_span);
+                }
+                let holds_linear = self.holds_linear(rhs);
                 // So does a failure carried outside the type (4.6); one written into a field
                 // is stored.
                 if let Rhs::Atom(Atom::Name(n, sp)) = rhs {
                     self.failing_assign(&place.root, !place.projs.is_empty(), n, *sp);
                 }
-                let got = self.rhs(rhs, *rhs_span);
+                self.failing_assign_rhs(place, ty.as_ref(), rhs, *rhs_span);
+                let got = self.rhs(rhs, ty.as_ref(), *rhs_span);
                 // An element of a `MutView` is written through the view, not the binding (4.5).
                 let through_view = matches!(place.projs.first(), Some(Proj::Index(_)))
                     && self.env.get(&place.root).is_some_and(|b| {
@@ -1646,24 +2248,45 @@ impl<'g, 'm> Cx<'g, 'm> {
                 {
                     self.flow.read(id, &field_path(place), place.root_span);
                 }
-                for p in &place.projs {
+                for (k, p) in place.projs.iter().enumerate() {
                     if let Proj::Index(a) = p {
-                        self.atom(a, How::Read);
+                        let got = self.atom(a, How::Read);
+                        self.index_is_int(place, k, got);
                     }
                 }
                 if let Some(t) = self.place_ty(place) {
                     self.rhs_compatible(rhs, &t, got, *rhs_span);
                 }
+                // E311 (8.1): a `try` result assigned to a variable must be inspected too.
+                // A read anywhere in an enclosing loop may come after it by the back edge, so
+                // inside a loop the uses since the outermost loop's entry count.
+                if place.projs.is_empty()
+                    && let Rhs::Try(_) = rhs
+                {
+                    let now = self.uses.get(&place.root).map_or(0, Vec::len);
+                    let entry =
+                        (self.loop_uses.first()).map(|m| m.get(&place.root).copied().unwrap_or(0));
+                    if let Some(b) = self.env.get_mut(&place.root) {
+                        b.try_at = Some(*rhs_span);
+                        b.try_uses = entry.map_or(now, |e| e.max(b.uses_from));
+                    }
+                }
                 if place.projs.is_empty()
                     && let Some(b) = self.env.get(&place.root)
                 {
-                    self.flow.redefine(b.id);
+                    let id = b.id;
+                    if matches!(b.ty, Some(Type::Fn(..))) {
+                        self.flow.define_closure(id, holds_linear);
+                    } else {
+                        self.flow.redefine(id);
+                    }
                 }
                 self.consume(&s.kind, s.span);
             }
             StmtKind::If { cond, then, els } | StmtKind::ComptimeIf { cond, then, els } => {
-                self.atom(cond, How::Read);
-                self.branches(std::iter::once(then).chain(els), els.is_none());
+                let got = self.atom(cond, How::Read);
+                self.cond_is_bool(cond, got);
+                self.if_arms(cond, then, els.as_ref());
             }
             StmtKind::Match { scrutinee, arms } => {
                 self.atom(scrutinee, How::Read);
@@ -1671,17 +2294,33 @@ impl<'g, 'm> Cx<'g, 'm> {
                     Atom::Name(n, _) => self.env.get(n).and_then(|b| b.ty.clone()),
                     Atom::Lit(..) => None,
                 };
-                self.exhaustive(scrutinee, arms, s.span);
+                self.pats_fit(arms.iter().map(|(p, _)| p), t.as_ref(), s.span);
+                // A literal scrutinee is a value of the type it has where nothing else gives it
+                // one, `3` an `i64`, and its match is checked for coverage at that type, not at
+                // its value (RFC 0233 D1).
+                let lit = match scrutinee {
+                    Atom::Lit(l, _) => Some(Type::Named(Named {
+                        path: vec![l.type_text().to_owned()],
+                        args: Vec::new(),
+                    })),
+                    Atom::Name(..) => None,
+                };
+                self.exhaustive(t.as_ref().or(lit.as_ref()), arms, s.span);
                 let view = match scrutinee {
                     Atom::Name(n, _) if self.owns(n) || self.views.contains_key(n) => {
                         Some(own::scrutinee_view(&self.views, n))
                     }
                     _ => None,
                 };
+                self.actor_arms(scrutinee, arms.iter().map(|(p, _)| p));
+                // Each arm's binders are parts of the scrutinee (R1550).
+                let held = self.holds(&Rhs::Atom(scrutinee.clone()), None, scrutinee.span());
+                let from = self.written_from(&Rhs::Atom(scrutinee.clone()));
                 self.arms(
                     arms.iter().map(|(p, b)| (Some((p, s.span)), b)),
                     t.as_ref(),
                     view.as_ref(),
+                    (&held, &from),
                     false,
                 );
             }
@@ -1692,16 +2331,26 @@ impl<'g, 'm> Cx<'g, 'm> {
                 body,
             } => {
                 self.has_invariant |= !invariants.is_empty();
+                let marks = self
+                    .uses
+                    .iter()
+                    .map(|(n, u)| (n.clone(), u.len()))
+                    .collect();
+                self.loop_uses.push(marks);
                 self.flow.enter_loop(label);
                 invariants
                     .iter()
                     .chain(decreases)
                     .for_each(|e| self.expr(e));
-                self.block(body);
+                self.scoped_block(body);
                 self.flow.leave_loop();
+                self.loop_uses.pop();
             }
             StmtKind::Break { label, value } => {
                 if let Some(v) = value {
+                    if let Atom::Name(n, sp) = v {
+                        self.linear_escape(n, *sp);
+                    }
                     self.atom(v, How::Read);
                 }
                 self.consume(&s.kind, s.span);
@@ -1719,12 +2368,21 @@ impl<'g, 'm> Cx<'g, 'm> {
             StmtKind::Jump { name, args } => {
                 let params = self.jps.get(name).cloned().unwrap_or_default();
                 for (a, p) in args.iter().zip(&params) {
-                    let carried = self.carried_captures(&Rhs::Atom(a.clone()));
-                    if let Some(b) = self.env.get_mut(p) {
-                        b.bad_captures.extend(carried);
+                    // The body read the parameter already: what it gains reaches what the body
+                    // wrote from it (R764, R1525).
+                    let ty = self.env.get(p).and_then(|b| b.ty.clone());
+                    // A function value passed to a join point's parameter, as at a binding.
+                    if let (Some(want @ Type::Fn(_)), Atom::Name(n, sp)) = (&ty, a)
+                        && let Some(got) = self.named_value_ty(n)
+                    {
+                        self.fn_value_fits(want, &got, n, *sp, (&[], false));
                     }
+                    let held = self.holds(&Rhs::Atom(a.clone()), ty.as_ref(), a.span());
+                    self.gain(p, held);
+                    self.relend(p, &Rhs::Atom(a.clone()), a.span());
                     if let Atom::Name(n, sp) = a {
                         self.failing_assign(p, false, n, *sp);
+                        self.linear_escape(n, *sp);
                     }
                 }
                 for a in args {
@@ -1735,15 +2393,28 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.flow.jump(to);
             }
             StmtKind::Ret(a) => {
+                self.post_reads_at_return();
                 let got = self.atom(a, How::Ret);
                 let ret = self.ret.clone();
+                // A function value returned at a function type it does not fit (R815, R1506,
+                // RFC 0229 D1).
+                if let (Type::Fn(_), Atom::Name(n, sp)) = (&ret, a)
+                    && let Some(t) = self.named_value_ty(n)
+                {
+                    self.fn_value_fits(&ret, &t, n, *sp, (&[], false));
+                }
                 self.compatible(&ret, got, a.span());
                 self.consume(&s.kind, s.span);
+                self.hand_back(s.span);
                 self.flow.exit();
             }
             StmtKind::Fail(a) => {
-                self.atom(a, How::Ret);
+                let raised = self.atom(a, How::Ret);
+                if !self.raise_up(raised.as_deref(), s.span, true) {
+                    self.fail_operand(a, raised.as_deref());
+                }
                 self.consume(&s.kind, s.span);
+                self.hand_back(s.span);
                 self.flow.fail();
             }
             StmtKind::Yield(a) => {
@@ -1763,6 +2434,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             StmtKind::Become(c) => {
                 self.become_(c, s.span);
                 self.consume(&s.kind, s.span);
+                self.hand_back(s.span);
                 self.flow.exit();
             }
             StmtKind::With {
@@ -1821,7 +2493,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     && matches!(handler, Atom::Name(h, _) if self.main_thread.contains(h));
                 self.with_depth += 1;
                 self.main_thread_depth += usize::from(main_thread);
-                self.block(body);
+                self.scoped_block(body);
                 self.main_thread_depth -= usize::from(main_thread);
                 self.with_depth -= 1;
                 if let Some(b) = outer {
@@ -1830,43 +2502,53 @@ impl<'g, 'm> Cx<'g, 'm> {
                     self.env.remove(name);
                 }
             }
-            StmtKind::Deadline { at, body, .. } => {
+            StmtKind::Deadline { at, body, shield } => {
+                if *shield {
+                    self.opens_shield(s.span);
+                }
                 self.atom(at, How::Read);
-                self.block(body);
+                self.scoped_block(body);
             }
             StmtKind::Par { blocks, .. } => {
                 let id = self.next_par;
                 self.next_par += 1;
+                self.par_spans.push(s.span);
                 if self.main_thread_depth > 0 {
                     self.main_thread_pars.insert(id);
                 }
                 // A `par` whose branches can jump out of it exports nothing (`stmtOk`, as
                 // `views::par_exports` says): what its branches bind ends with it, and an outer
                 // binding of the same name is in scope again, as after a `with` (#3148).
-                let outer = (!views::par_exports(blocks)).then(|| self.env.clone());
+                let outer = (!views::par_exports(blocks)).then(|| self.enter_scope());
+                let exports = yan_core::bindings::jp_exports(self.g.ast, blocks);
+                let mark = self.jp_stash.len();
+                let unhide = self.jp_unhide.len();
+                self.jp_exports.extend(exports);
                 self.task_depth += 1;
                 for (i, b) in blocks.iter().enumerate() {
-                    self.par.push((id, i));
+                    self.flow.par.push((id, i));
                     self.block(b);
-                    self.par.pop();
+                    self.flow.par.pop();
                 }
                 self.task_depth -= 1;
-                if let Some(mut outer) = outer {
-                    let inner: Vec<Name> = (self.env.iter())
-                        .filter(|(n, b)| outer.get(*n).is_none_or(|o| o.id != b.id))
-                        .map(|(n, _)| n.clone())
-                        .collect();
-                    for n in inner {
-                        match outer.remove(&n) {
-                            Some(b) => {
-                                self.env.insert(n, b);
-                            }
-                            None => {
-                                self.env.remove(&n);
-                                self.out_of_scope.insert(n);
-                            }
+                if let Some(outer) = outer {
+                    self.leave_scope(outer);
+                }
+                // What a branch's join point bodies bind on every path, and nothing else in the
+                // `par` binds, is visible after it (9.2, `bindings::jp_exports`).
+                for id in self.jp_unhide.split_off(unhide) {
+                    self.hidden.remove(&id);
+                }
+                for (n, b, view) in self.jp_stash.split_off(mark) {
+                    match view {
+                        Some(v) => {
+                            self.views.insert(n.clone(), v);
+                        }
+                        None => {
+                            self.views.remove(&n);
                         }
                     }
+                    self.env.insert(n, b);
                 }
             }
             StmtKind::ComptimeFor {
@@ -1879,12 +2561,12 @@ impl<'g, 'm> Cx<'g, 'm> {
                 let head = self.flow.enter_loop(name);
                 self.bind(name, Some(ty.clone()), Kind::Let, s.span, false);
                 self.flow.cur = self.flow.branch(head);
-                self.block(body);
+                self.scoped_block(body);
                 self.flow.leave_loop();
                 self.flow.cur = self.flow.branch(head);
             }
             StmtKind::Assert(e) => self.expr(e),
-            StmtKind::Unsafe(b) => self.block(b),
+            StmtKind::Unsafe(b) => self.scoped_block(b),
             StmtKind::Drop(n) => {
                 self.err(
                     "I001",
@@ -1900,10 +2582,10 @@ impl<'g, 'm> Cx<'g, 'm> {
                     yan_diag::message("I001.reuse_appears_optimized", &[]),
                 );
                 self.use_name(name, s.span, How::Move);
-                self.rhs(&Rhs::Ctor(ctor.clone()), s.span);
+                self.rhs(&Rhs::Ctor(ctor.clone()), None, s.span);
             }
             StmtKind::Rhs(rhs) => {
-                let got = self.rhs(rhs, s.span);
+                let got = self.rhs(rhs, None, s.span);
                 match rhs {
                     Rhs::Try(_) => self.err(
                         "E311",
@@ -1929,19 +2611,70 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
     }
 
-    /// Like [`Cx::bind_pat`], giving each binder of a constructor's field the field's type and
-    /// each binder of a tuple's element the element's type, so a `@linear` value taken out of a
-    /// sum, record or tuple must still be consumed (E412) and a call on the binder is typed by
-    /// it (#2793 item 3).
-    fn bind_pat_typed(&mut self, p: &Pat, scrutinee: Option<&Type>, span: Span) {
+    /// Binds the names of `p`, a pattern at `site` matching a value of type `scrutinee`, giving
+    /// each binder of a constructor's field the field's type and each binder of a tuple's
+    /// element the element's type, so a `@linear` value taken out of a sum, record or tuple
+    /// must still be consumed (E412) and a call on the binder is typed by it (#2793 item 3).
+    /// Any other binder has the type [`yan_core::bindings::bind`] gives it, the one the other
+    /// passes read: a whole pattern's, an alternative's, a slice element's or rest's, so a
+    /// `match` on it is checked for coverage (RFC 0233 D1).
+    fn bind_pat_typed(&mut self, p: &Pat, scrutinee: Option<&Type>, site: Site, span: Span) {
         let mut typed = HashMap::new();
         self.field_binders(p, scrutinee, &mut typed);
+        if let Some(t) = scrutinee {
+            yan_core::bindings::bind(self.g.ast, p, t, site, &mut |n, t| {
+                typed.entry(n.clone()).or_insert_with(|| t.clone());
+            });
+        }
         let mut names = Vec::new();
         pat_names(p, &mut names, &self.g.variant_of);
         for n in names {
             let t = typed.remove(&n);
             self.bind(&n, t, Kind::Let, span, true);
         }
+    }
+
+    /// The fields of the constructor `path`, a record or a variant, with their types at the type
+    /// arguments of `scrut`, the type its value has: a generic one's fields only where `scrut`
+    /// names its type with all of them, else `None`, rather than typed by its parameters (#3963).
+    fn ctor_field_tys(&self, path: &Path, scrut: Option<&Named>) -> Option<Vec<Field>> {
+        let name = path.join(".");
+        Some(match self.g.records.get(&name) {
+            Some(r) if r.tparams.is_empty() => r.fields.clone(),
+            // A generic record's fields are typed at the scrutinee's type arguments; with none
+            // known, its binders stay untyped rather than typed by its parameters (#3963).
+            Some(r) => match scrut {
+                Some(n) if n.path.join(".") == name && n.args.len() == r.tparams.len() => r
+                    .fields
+                    .iter()
+                    .map(|f| Field {
+                        ty: subst::apply(&f.ty, &r.tparams, &n.args),
+                        ..f.clone()
+                    })
+                    .collect(),
+                _ => return None,
+            },
+            None => {
+                let v = path.last().expect("paths are non-empty");
+                let sum = scrut
+                    .map(|n| n.path.join("."))
+                    .filter(|t| self.g.variant_fields.contains_key(&(t.clone(), v.clone())))
+                    .or_else(|| self.g.variant_of.get(v).cloned());
+                let sum = sum?;
+                let fs = self.g.variant_fields.get(&(sum.clone(), v.clone()))?;
+                let def = self.g.sum_defs.get(&sum);
+                match (def, scrut) {
+                    (Some(d), Some(n)) if !d.tparams.is_empty() && n.path.join(".") == sum => fs
+                        .iter()
+                        .map(|f| Field {
+                            ty: subst::apply(&f.ty, &d.tparams, &n.args),
+                            ..f.clone()
+                        })
+                        .collect(),
+                    _ => fs.to_vec(),
+                }
+            }
+        })
     }
 
     /// The types of the binders of pattern `p` over a scrutinee of type `ty`: a constructor's
@@ -1967,35 +2700,12 @@ impl<'g, 'm> Cx<'g, 'm> {
         else {
             return;
         };
-        let name = path.join(".");
-        let fields: Vec<Field> = match self.g.records.get(&name) {
-            Some(r) => r.fields.clone(),
-            None => {
-                let v = path.last().expect("paths are non-empty");
-                let scrut = ty.and_then(|t| match t {
-                    Type::Named(n) => Some(n),
-                    _ => None,
-                });
-                let sum = scrut
-                    .map(|n| n.path.join("."))
-                    .filter(|t| self.g.variant_fields.contains_key(&(t.clone(), v.clone())))
-                    .or_else(|| self.g.variant_of.get(v).cloned());
-                let Some(sum) = sum else { return };
-                let Some(fs) = self.g.variant_fields.get(&(sum.clone(), v.clone())) else {
-                    return;
-                };
-                let def = self.g.sum_defs.get(&sum);
-                match (def, scrut) {
-                    (Some(d), Some(n)) if !d.tparams.is_empty() && n.path.join(".") == sum => fs
-                        .iter()
-                        .map(|f| Field {
-                            ty: subst::apply(&f.ty, &d.tparams, &n.args),
-                            ..f.clone()
-                        })
-                        .collect(),
-                    _ => fs.to_vec(),
-                }
-            }
+        let scrut = ty.and_then(|t| match t {
+            Type::Named(n) => Some(n),
+            _ => None,
+        });
+        let Some(fields) = self.ctor_field_tys(path, scrut) else {
+            return;
         };
         for (f, sub) in ps {
             let Some(field) = fields.iter().find(|x| x.name == *f) else {
@@ -2007,14 +2717,6 @@ impl<'g, 'm> Cx<'g, 'm> {
                 }
                 _ => self.field_binders(sub, Some(&field.ty), out),
             }
-        }
-    }
-
-    fn bind_pat(&mut self, p: &Pat, span: Span) {
-        let mut names = Vec::new();
-        pat_names(p, &mut names, &self.g.variant_of);
-        for n in names {
-            self.bind(&n, None, Kind::Let, span, true);
         }
     }
 
@@ -2063,6 +2765,45 @@ impl<'g, 'm> Cx<'g, 'm> {
     }
 
     fn rhs_compatible(&mut self, rhs: &Rhs, decl: &Type, got: Option<String>, at: Span) {
+        // A function value bound or assigned where a function type it does not fit is declared
+        // (`fn_fits`: R815, R1506, RFC 0229 D1).
+        if let Type::Fn(_) = decl
+            && let Some(p) = match rhs {
+                Rhs::Atom(Atom::Name(n, sp)) => Some(Place {
+                    root: n.clone(),
+                    root_span: *sp,
+                    projs: Vec::new(),
+                }),
+                Rhs::Copy(p) | Rhs::Move(p) | Rhs::Proj(p) => Some(p.clone()),
+                _ => None,
+            }
+            && let Some(got) = match p.projs.is_empty() {
+                true => self.named_value_ty(&p.root),
+                false => self.value_ty(&p),
+            }
+        {
+            let n = (p.projs.iter()).fold(p.root.to_string(), |n, pr| match pr {
+                Proj::Field(f, _) => format!("{n}.{f}"),
+                Proj::Index(_) => format!("{n}[..]"),
+            });
+            self.fn_value_fits(decl, &got, &n, at, (&[], false));
+        }
+        if let (Type::Fn(_), Rhs::Closure(c)) = (decl, rhs) {
+            self.fn_literal_fits(decl, c, at);
+        }
+        // A call's result, of the type `call` reads it at, is a function value too.
+        if let (Type::Fn(_), Rhs::Call(c) | Rhs::Propagate { call: c, .. }) = (decl, rhs)
+            && let Some(Ok(t @ Type::Fn(_))) = got.as_deref().map(yan_core::parse_type)
+        {
+            let n = format!("{}(..)", c.path.join("."));
+            self.fn_value_fits(decl, &t, &n, at, (&[], false));
+        }
+        // A tuple at a tuple type of its arity is compared part by part, and not again whole.
+        if let Rhs::Ctor(c) = rhs
+            && self.ctor_parts(decl, c)
+        {
+            return;
+        }
         if matches!(rhs, Rhs::Call(c) if arena_id(c).is_some()) {
             if let Some(got) = got {
                 self.expect_type(decl, &got, at);
@@ -2138,8 +2879,15 @@ impl<'g, 'm> Cx<'g, 'm> {
 
     fn compatible(&mut self, decl: &Type, got: Option<String>, at: Span) {
         let Some(got) = got else { return };
+        if !self.fits(decl, &got) {
+            self.incompatible(decl, &got, at);
+        }
+    }
+
+    /// Whether a value whose type `compatible` reads as `got` can have the declared type.
+    fn fits(&self, decl: &Type, got: &str) -> bool {
         let d = type_text(decl);
-        let (int, float) = if matches!(got.as_str(), "{int}" | "{float}") {
+        let (int, float) = if matches!(got, "{int}" | "{float}") {
             let mut scalar = decl.clone();
             subst::ty(
                 &mut scalar,
@@ -2161,37 +2909,68 @@ impl<'g, 'm> Cx<'g, 'm> {
         } else {
             (false, false)
         };
-        let ok = match got.as_str() {
-            "{int}" => float || int,
-            "{float}" => float,
-            _ if !matches!(decl, Type::Named(_)) => true,
+        match (got, decl) {
+            ("{int}", _) => float || int,
+            ("{float}", _) => float,
+            ("Never", _) => true,
+            // A refinement erases at the top (R1264): a value enters it at its base, and its
+            // predicate is checked by R340.
+            (g, Type::Refined { ty, .. }) => g == d || self.fits(ty, g),
+            (g, Type::Tuple(ws)) => self.tuple_fits(ws, g),
             // A string literal is a `Str`, or a `CStr` where one is declared: Yan Core has one
             // string literal and the surfaces' `c"..."` lowers to it (12.1, #2823).
-            "{str}" => d == "Str" || d == "CStr",
-            "Never" => true,
-            g => g == d,
-        };
-        if !ok {
-            let got = match got.as_str() {
-                "{str}" => "Str",
-                g => g.trim_matches(|c| c == '{' || c == '}'),
-            };
-            self.err(
-                "E201",
-                at,
-                yan_diag::message(
-                    "E201.expected_found_2",
-                    &[("d", &d.to_string()), ("got", got)],
-                ),
-            );
+            ("{str}", Type::Named(_)) => d == "Str" || d == "CStr",
+            (g, Type::Named(_)) => g == d || storage_fits(decl, g),
+            // A `dyn Trait` is nominal, and a value enters it only by the explicit coercion
+            // `dyn copy` or `dyn move` (R1004), so only a `dyn` value of the trait fits.
+            (g, Type::Dyn(_)) => g == d,
+            _ => true,
         }
+    }
+
+    /// Whether a value whose type `compatible` reads as `got` can be a tuple of the types `ws`:
+    /// a tuple is structural (3.5), so one of as many elements, each fitting its own. `got` is
+    /// a tuple's text, whose elements are type texts as `compatible` reads them (a tuple
+    /// constructor's literal is `{int}`, an element of unknown type `_`), or another type's.
+    /// An element of unknown type, and a type that does not read back, fit (R901).
+    fn tuple_fits(&self, ws: &[Type], got: &str) -> bool {
+        match tuple_parts(got) {
+            Some(gs) => {
+                gs.len() == ws.len()
+                    && ws
+                        .iter()
+                        .zip(&gs)
+                        .all(|(w, g)| *g == "_" || type_text(w) == *g || self.fits(w, g))
+            }
+            None if got == "{str}" => false,
+            None => yan_core::parse_type(got).is_err(),
+        }
+    }
+
+    fn incompatible(&mut self, decl: &Type, got: &str, at: Span) {
+        let got = (got.replace("{str}", "Str"))
+            .replace("{int}", "int")
+            .replace("{float}", "float");
+        self.err(
+            "E201",
+            at,
+            yan_diag::message(
+                "E201.expected_found_2",
+                &[("d", &type_text(decl).to_string()), ("got", &got)],
+            ),
+        );
     }
 
     fn place_ty(&mut self, p: &Place) -> Option<Type> {
         let mut t = self.env.get(&p.root)?.ty.clone()?;
         for proj in &p.projs {
-            let Proj::Field(f, at) = proj else {
-                return None;
+            let (f, at) = match proj {
+                Proj::Field(f, at) => (f, at),
+                // An element read through an index has its container's element type (#4406).
+                Proj::Index(_) => {
+                    t = elem_ty(&t)?;
+                    continue;
+                }
             };
             let Type::Named(n) = &t else { return None };
             let r = *self.g.records.get(&n.path.join("."))?;
@@ -2225,78 +3004,17 @@ impl<'g, 'm> Cx<'g, 'm> {
         {
             self.flow.take(b.id, f, *at);
         }
-        for proj in &p.projs {
+        for (k, proj) in p.projs.iter().enumerate() {
             if let Proj::Index(a) = proj {
-                self.atom(a, How::Read);
+                let got = self.atom(a, How::Read);
+                self.index_is_int(p, k, got);
             }
         }
         self.place_ty(p)
     }
 
-    /// The bad captures of the closure binding `rhs` names, if it names one.
-    /// Whether the closure `rhs` binds, or copies, captures a value that is not Send, and one
-    /// that is not Sync.
-    fn closure_traits(&self, rhs: &Rhs) -> (bool, Option<Name>, Option<Name>) {
-        let of = |n: &Name| {
-            self.env.get(n).map(|b| {
-                (
-                    b.unsend_closure,
-                    b.unsync_closure.clone(),
-                    b.unfrozen_closure.clone(),
-                )
-            })
-        };
-        match rhs {
-            // A capability the body passes on is held like a capture (RFC 0135 D4).
-            Rhs::Closure(c) => c
-                .captures
-                .iter()
-                .map(|(_, n, _)| n.clone())
-                .chain(self.body_caps(c).into_iter().map(|(n, _)| n))
-                .fold((false, None, None), |acc, n| {
-                    let Some(b) = self.env.get(&n) else {
-                        return acc;
-                    };
-                    let g = self.g;
-                    let d = |n: &str| g.decl(n);
-                    let t = b.ty.as_ref().map(|t| auto_traits(&d, t));
-                    let unfrozen = b.ty.as_ref().is_some_and(|t| holds_mutex(&d, t));
-                    let named = |inner: &Option<Name>, own: bool| {
-                        inner.clone().or_else(|| own.then(|| n.clone()))
-                    };
-                    (
-                        acc.0 || b.unsend_closure || t.is_some_and(|t| !t.send),
-                        acc.1
-                            .or_else(|| named(&b.unsync_closure, t.is_some_and(|t| !t.sync))),
-                        acc.2.or_else(|| named(&b.unfrozen_closure, unfrozen)),
-                    )
-                }),
-            Rhs::Atom(Atom::Name(n, _)) => of(n).unwrap_or_default(),
-            Rhs::Copy(p) | Rhs::Move(p) if p.projs.is_empty() => of(&p.root).unwrap_or_default(),
-            _ => (false, None, None),
-        }
-    }
-
-    fn caps_of(&self, n: &Name) -> Vec<(Name, Type)> {
-        self.env
-            .get(n)
-            .map(|b| b.cap_captures.clone())
-            .unwrap_or_default()
-    }
-
-    fn carried_captures(&self, rhs: &Rhs) -> Vec<(&'static str, Span)> {
-        match rhs {
-            Rhs::Atom(Atom::Name(n, _)) => self
-                .env
-                .get(n)
-                .map(|b| b.bad_captures.clone())
-                .unwrap_or_default(),
-            _ => Vec::new(),
-        }
-    }
-
-    /// The type text of `rhs` when it is known.
-    fn rhs(&mut self, rhs: &Rhs, at: Span) -> Option<String> {
+    /// The type text of `rhs`, bound at `ty` when known, when it is known.
+    fn rhs(&mut self, rhs: &Rhs, ty: Option<&Type>, at: Span) -> Option<String> {
         match rhs {
             Rhs::Atom(a) => self.atom(a, How::Read),
             Rhs::Call(c) => self.call(c).0,
@@ -2305,20 +3023,30 @@ impl<'g, 'm> Cx<'g, 'm> {
                     self.err("I001", at, yan_diag::message("I001.drop_list_appears", &[]));
                 }
                 let (ret, callee) = self.call(call);
-                self.flow.may_fail();
-                let callee_fail = callee.as_deref().and_then(|f| f.fail.as_ref());
-                if let (None, Some(cft), Some(own)) = (via, callee_fail, self.def.fail.as_ref()) {
+                self.may_fail_handing(at);
+                // A local at a function type with `fail` fails with its type's failure (R1339).
+                let local_fail = match &call.path[..] {
+                    [n] => match self.env.get(n).and_then(|b| b.ty.as_ref()) {
+                        Some(Type::Fn(ft)) => ft.fail.as_deref().cloned(),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                let callee_fail = (callee.as_deref().and_then(|f| f.fail.clone())).or(local_fail);
+                // A local fail-transparent closure fails with the failure it carries (R1200).
+                let carried = match &call.path[..] {
+                    [n] => self.env.get(n).and_then(|b| b.fails.clone()),
+                    _ => None,
+                };
+                let raised = callee_fail.as_ref().or(carried.as_ref()).map(type_text);
+                if self.raise_up(raised.as_deref(), call.span, false) {
+                    return ret;
+                }
+                if let (None, Some(cft), Some(own)) =
+                    (via, callee_fail.as_ref(), self.fail.as_ref())
+                {
                     let cf = type_text(cft);
-                    let member = |c: &Type| match own {
-                        Type::Union(ts) => ts.iter().any(|t| type_text(t) == type_text(c)),
-                        t => type_text(t) == type_text(c),
-                    };
-                    let injects = type_text(own) == cf
-                        || match cft {
-                            Type::Union(cs) => cs.iter().all(member),
-                            c => member(c),
-                        };
-                    if !injects {
+                    if !self.admits(cft) {
                         let own = type_text(own);
                         self.err(
                             "E310",
@@ -2334,7 +3062,17 @@ impl<'g, 'm> Cx<'g, 'm> {
             }
             Rhs::Try(c) => {
                 let (ret, callee) = self.call(c);
-                let fail = callee.as_deref().and_then(|f| f.fail.as_ref());
+                // A generic callee's failure is its declared one at the call's type arguments.
+                let fail = callee.as_deref().and_then(|f| {
+                    let t = f.fail.as_ref()?;
+                    Some(
+                        if !f.tparams.is_empty() && c.targs.len() == f.tparams.len() {
+                            subst::apply(t, &f.tparams, &c.targs)
+                        } else {
+                            t.clone()
+                        },
+                    )
+                });
                 // A failing closure's failure is the call's too (4.6).
                 let passed = c.args.iter().find_map(|a| match a {
                     Arg::Value(_, Atom::Name(n, _), _) => self.env.get(n)?.fails.as_ref(),
@@ -2343,17 +3081,22 @@ impl<'g, 'm> Cx<'g, 'm> {
                 let fail = match passed {
                     Some(e) => {
                         callee.as_ref()?;
-                        call_fail_type(fail, e)
+                        call_fail_type(fail.as_ref(), e)
                     }
-                    None => fail.filter(|t| !matches!(t, Type::Union(_)))?.clone(),
+                    None => fail.filter(|t| !matches!(t, Type::Union(_)))?,
                 };
                 Some(format!("Result[{}, {}]", ret?, type_text(&fail)))
             }
+            // A tuple is structural (3.5): its type is that of its elements, a literal's as
+            // `compatible` reads it and an element of unknown type `_` (R901).
             Rhs::Ctor(Ctor::Tuple(xs)) => {
                 xs.iter().for_each(|a| {
                     self.atom(a, How::Store);
                 });
-                None
+                let parts: Vec<String> = (xs.iter())
+                    .map(|a| self.atom_text(a).unwrap_or_else(|| "_".into()))
+                    .collect();
+                Some(format!("Tuple({})", parts.join(", ")))
             }
             Rhs::Ctor(Ctor::Named {
                 path,
@@ -2363,26 +3106,18 @@ impl<'g, 'm> Cx<'g, 'm> {
                 for (_, a) in fields {
                     self.atom(a, How::Store);
                 }
-                let name = path.join(".");
-                if !targs.is_empty() {
-                    return None;
-                }
-                match self.g.records.get(&name) {
-                    Some(r) if r.tparams.is_empty() => Some(name),
-                    Some(_) => None,
-                    // A generic sum's variant without type arguments (`Some { value: v }`, R476)
-                    // takes them from context.
-                    None => self
-                        .g
-                        .variant_of
-                        .get(&name)
-                        .cloned()
-                        .filter(|s| self.g.sum_defs.get(s).is_none_or(|d| d.tparams.is_empty())),
-                }
+                self.ctor_ty(path, targs, ty)
             }
             Rhs::Proj(p) => self.place(p, How::Read).as_ref().map(type_text),
             Rhs::Copy(p) => {
+                self.linear_copy(p, at);
                 let t = self.place(p, How::Read)?;
+                // A copy of a `lazy` item's view is an owned value (`top_level`).
+                if p.projs.is_empty()
+                    && let Some(v) = self.lazy_view(&p.root)
+                {
+                    return Some(type_text(v));
+                }
                 if let Some(b) = base(&t).filter(|b| SHARE.contains(b)) {
                     self.err(
                         "E416",
@@ -2406,16 +3141,27 @@ impl<'g, 'm> Cx<'g, 'm> {
             }
             // The `let` declares the `dyn` type (R1004); `dyn_target` checks it.
             Rhs::Dyn { copy, place } => {
+                if *copy {
+                    self.linear_copy(place, at);
+                }
                 self.place(place, if *copy { How::Read } else { How::Move });
                 None
             }
             // The `let` declares the widened type; `widen_target` checks it.
             Rhs::Widen { copy, place } => {
+                if *copy {
+                    self.linear_copy(place, at);
+                }
                 self.place(place, if *copy { How::Read } else { How::Move });
                 None
             }
             Rhs::Closure(c) => {
                 for (cv, n, sp) in &c.captures {
+                    // A `let` capture is a copy (R816).
+                    if *cv == Conv::Let && self.copies_linear(n) {
+                        let msg = yan_diag::message("E428.let_capture", &[("n", &n.to_string())]);
+                        self.err("E428", *sp, msg);
+                    }
                     self.use_name(
                         n,
                         *sp,
@@ -2435,74 +3181,128 @@ impl<'g, 'm> Cx<'g, 'm> {
                 }
                 let saved = (
                     self.env.clone(),
-                    mem::take(&mut self.par),
                     self.is_gen,
                     mem::replace(&mut self.ret, c.ret.clone()),
                 );
+                // The failure the body raises into (R1544): `None` makes a raise in it E310.
+                let inner = yan_core::failing::body_fail(ty, c, self.fail.as_ref());
+                let outer_fail = mem::replace(&mut self.fail, inner);
+                let mut captured: Vec<(yan_flow::Binding, &Name)> = (c.captures.iter())
+                    .filter_map(|(_, n, _)| self.env.get(n).map(|b| (b.id, n)))
+                    .collect();
+                // A capture the closure holds a value of, by `let` (a copy) or `sink`, is the
+                // body's own: consuming it moves it out of the closure (R816), whatever owns the
+                // name outside. `saved` restores the enclosing kinds.
+                for (cv, n, _) in &c.captures {
+                    if *cv != Conv::Inout
+                        && let Some(b) = self.env.get_mut(n)
+                        && matches!(b.kind, Kind::Param(_))
+                    {
+                        b.kind = Kind::Let;
+                    }
+                }
+                let mark = self.flow.move_mark();
                 let body = self.flow.enter_body();
+                let entry = self.flow.cur;
+                let hidden = self.bind_hidden_captures(c);
+                captured.extend(hidden.iter().map(|(id, n)| (*id, n)));
                 let failing = self.failing_enter_body();
+                let holding = self.held_enter_body();
                 for p in &c.params {
                     self.bind_param(p, at);
                 }
+                let handed = self.handed_params(&c.params);
+                let handed = mem::replace(&mut self.handed, handed);
                 self.is_gen = false;
+                let held = self.once_pending.len();
                 self.block(&c.body);
+                self.body_end(entry, &c.body, at, false);
+                self.closure_once = self.once_pending[held..].iter().map(|p| p.span).collect();
                 self.failing_leave_body(failing);
+                self.held_leave_body(holding);
                 self.flow.leave_body(body);
-                (self.env, self.par, self.is_gen, self.ret) = saved;
+                self.handed = handed;
+                (self.env, self.is_gen, self.ret) = saved;
+                self.fail = outer_fail;
+                // E327 (R816): a body that consumes a capture on some path runs at most once, and
+                // a literal says so with `once`; it is never inferred.
+                let consumed = (self.flow.moved_since(mark, entry).iter()).find_map(|(b, sp)| {
+                    captured
+                        .iter()
+                        .find(|(id, _)| id == b)
+                        .map(|(_, n)| (n, *sp))
+                });
+                if !c.once
+                    && let Some((n, sp)) = consumed
+                {
+                    let msg = yan_diag::message("E327.consumes_capture", &[("n", &n.to_string())]);
+                    let d = error(self.file, self.src, &self.item, "E327", at, msg)
+                        .with_label(sp, "consumed here");
+                    self.diags.push(with_once_fix(d, self.src, at));
+                }
                 None
             }
         }
     }
 
-    /// E301: a closure argument that captures a capability the callee does not declare. The
-    /// callee is checked per closure it is given (4.6), so a `uses none` function cannot run
-    /// the effects of its argument (R1025).
-    fn closure_caps(&mut self, c: &Call, path: &str, f: &FnDef) {
-        for a in &c.args {
-            let Arg::Value(_, Atom::Name(n, sp), _) = a else {
-                continue;
-            };
-            let Some(caps) = self.env.get(n).map(|b| b.cap_captures.clone()) else {
-                continue;
-            };
-            for (cap, ty) in caps {
-                let declared = f
-                    .params
-                    .iter()
-                    .any(|p| matches!(p, Param::Cap { ty: t, .. } if Type::Named(t.clone()) == ty));
-                if !declared {
-                    self.err(
-                        "E301",
-                        *sp,
-                        yan_diag::message(
-                            "E301.closure_captures_capability",
-                            &[("cap", &cap.to_string()), ("path", path)],
-                        ),
-                    );
-                }
-            }
+    /// The capabilities a closure body passes to calls, with their types: those of the enclosing
+    /// scope ([`Cx::body_cap_uses`]), and its markers (`nondet`, `shield`).
+    fn body_caps(&self, c: &Closure) -> Vec<(Name, String)> {
+        let mut out: Vec<(Name, String)> = (self.body_cap_uses(c).into_iter())
+            .map(|(n, t, _)| (n, t.path.last().cloned().unwrap_or_default()))
+            .collect();
+        out.extend(markers(c).into_iter().filter_map(|(n, t)| match t {
+            Type::Named(t) => Some((n, t.path.concat())),
+            _ => None,
+        }));
+        out
+    }
+
+    /// The capabilities of the enclosing scope that a closure body passes to calls, with their
+    /// types and the place of the first pass (`body_caps::passed`, 7.2).
+    fn body_cap_uses(&self, c: &Closure) -> Vec<(Name, Named, Span)> {
+        let outer = |n: &Name| self.env.get(n).and_then(|b| b.ty.clone());
+        let binders = |p: &Pat, t: &Type| {
+            let mut out = HashMap::new();
+            self.field_binders(p, Some(t), &mut out);
+            out
+        };
+        (body_caps::passed(c, &outer, &binders).into_iter())
+            .filter_map(
+                |(n, sp)| match self.env.get(&n).and_then(|b| b.ty.as_ref()) {
+                    Some(Type::Named(t)) => Some((n, t.clone(), sp)),
+                    _ => None,
+                },
+            )
+            .collect()
+    }
+
+    /// An inout argument is written back (4.1), so it must be a mutable place (E403); a `sink`
+    /// parameter is owned and may be changed in place. Names starting with `_` are elaborator
+    /// temporaries, which the surface reports.
+    fn inout_mutable(&mut self, n: &Name, sp: Span) {
+        if !n.starts_with('_')
+            && let Some(Kind::Let | Kind::Param(Conv::Let)) = self.env.get(n).map(|b| b.kind)
+        {
+            self.not_mutable(n, sp);
         }
     }
 
-    /// The capabilities a closure body passes to calls, with their types.
-    fn body_caps(&self, c: &Closure) -> Vec<(Name, String)> {
-        let item = once_tasks::closure_item(c);
-        let mut out = Vec::new();
-        yan_core::path::walk(&item, &mut |_, n| {
-            if let yan_core::path::Node::Arg(Arg::Cap(name, _)) = n
-                && let Some(Type::Named(t)) = self.env.get(name).and_then(|b| b.ty.as_ref())
-            {
-                out.push((name.clone(), t.path.last().cloned().unwrap_or_default()));
-            }
-        });
-        out.extend(nondet_marker(c).map(|_| ("nondet".to_owned(), "Nondet".to_owned())));
-        out
+    fn not_mutable(&mut self, n: &Name, sp: Span) {
+        self.err(
+            "E403",
+            sp,
+            yan_diag::message("E403.mutable_2", &[("n", &n.to_string())]),
+        );
     }
 
     /// Check a call and its arguments. Returns the result type, when known, and the callee
     /// when it is a function or a method of this module (a method's signature typed as
     /// `Methods::signature` gives it, #2757).
     fn call(&mut self, c: &Call) -> (Option<String>, Option<Cow<'m, FnDef>>) {
+        self.task_dependent(c);
+        self.pass_to_var_args(c);
+        self.linear_args(c);
         for a in &c.args {
             match a {
                 Arg::Value(conv, Atom::Name(n, sp), _) => {
@@ -2511,37 +3311,19 @@ impl<'g, 'm> Cx<'g, 'm> {
                         Conv::Inout => How::Inout,
                         Conv::Sink => How::Sink,
                     };
-                    // An inout argument is written back (4.1), so it must be a mutable place; a
-                    // `sink` parameter is owned and may be changed in place. Names starting with
-                    // `_` are elaborator temporaries, which the surface reports.
-                    if *conv == Conv::Inout
-                        && !n.starts_with('_')
-                        && let Some(Kind::Let | Kind::Param(Conv::Let)) =
-                            self.env.get(n).map(|b| b.kind)
-                    {
-                        self.err(
-                            "E403",
-                            *sp,
-                            yan_diag::message("E403.mutable_2", &[("n", &n.to_string())]),
-                        );
+                    if *conv == Conv::Inout {
+                        self.inout_mutable(n, *sp);
                     }
                     self.use_name(n, *sp, how);
                 }
                 Arg::Value(_, Atom::Lit(..), _) => {}
-                Arg::Cap(n, sp) => {
-                    if self.env.get(n).is_some_and(|b| b.kind == Kind::Cap) {
-                        self.use_name(n, *sp, How::Read);
-                    } else {
-                        self.err(
-                            "E301",
-                            *sp,
-                            yan_diag::message("E301.capability_scope", &[("n", &n.to_string())]),
-                        );
-                    }
-                }
+                // Only a call the value-result pass leaves (E017) keeps a place (RFC 0191).
+                Arg::Place(p, _) => self.use_name(&p.root, p.root_span, How::Inout),
+                Arg::Cap(n, sp) => self.cap_in_scope(n, *sp),
             }
         }
         self.overlap(&c.args);
+        self.sink_of_lent(c);
         for a in &c.args {
             if let Arg::Value(Conv::Sink, Atom::Name(n, at), _) = a
                 && let Some(b) = self.env.get(n)
@@ -2552,9 +3334,39 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
 
         let name = c.path.join(".");
-        if let Some(capability) =
-            yan_std::registry::id(&name).and_then(|id| yan_std::registry::entry(id).capability)
+        if let Some(t) = self.lazy_call(c, &name) {
+            return (Some(t), None);
+        }
+        let local = c.path.len() == 1 && self.env.contains_key(&name);
+        // A local or a module function of the same name is checked against its own signature.
+        let own = local || self.g.function(&name).is_some();
+        if let Some(id) = yan_std::registry::id(&name).filter(|_| !own) {
+            let params = self.std_params(c, id);
+            self.conventions(c, params);
+        }
+        if let Some(entry) = yan_std::registry::id(&name).map(yan_std::registry::entry)
+            && let Some(capability) = entry.capability
         {
+            // The registry includes the receiver. Core passes it as a leading `cap`
+            // argument, with the rest of the signature supplied as value arguments.
+            let supplied =
+                c.args.len() + usize::from(!matches!(c.args.first(), Some(Arg::Cap(..))));
+            if !(entry.min_args..=entry.max_args).contains(&supplied) {
+                let expected = supplied.clamp(entry.min_args, entry.max_args);
+                self.arity_given(c, expected);
+            }
+            for arg in c.args.iter().skip(1) {
+                if let Arg::Cap(_, at) = arg {
+                    self.err(
+                        "E201",
+                        *at,
+                        yan_diag::message(
+                            "E201.expected_found_2",
+                            &[("d", "value argument"), ("got", "capability argument")],
+                        ),
+                    );
+                }
+            }
             self.cap_arg(
                 c.args.first(),
                 &Named {
@@ -2568,30 +3380,54 @@ impl<'g, 'm> Cx<'g, 'm> {
             name.as_str(),
             "std.chan.sender.send" | "std.chan.sender.try_send"
         ) {
+            // The payload's type is the call's type argument (`send[T](inout Sender[T], sink T)`),
+            // reported at the value sent (6.4, R1040).
+            let at = c.args.get(1).map_or(c.span, |a| match a {
+                Arg::Value(_, a, _) => a.span(),
+                Arg::Place(_, s) | Arg::Cap(_, s) => *s,
+            });
             for t in &c.targs {
-                self.sends(t);
+                if let TArg::Type(t) = t {
+                    self.sends(t, at);
+                }
             }
-            for a in &c.args {
-                if let Arg::Value(_, Atom::Name(n, sp), _) = a
-                    && self.env.get(n).is_some_and(|b| b.unsend_closure)
-                {
-                    self.err(
-                        "E415",
-                        *sp,
-                        yan_diag::message("E415.closure_captures_value", &[]),
-                    );
+            // The value sent, not the sender, which holds it after the call (`carried`).
+            for a in c.args.iter().skip(1) {
+                if let Arg::Value(_, Atom::Name(n, sp), _) = a {
+                    self.auto_check(n, *sp, closure_auto::Need::sent());
                 }
             }
         }
+        self.actor_message(c, &name);
         self.once_initializer(c, &name);
-        if c.path.len() == 1 && self.env.contains_key(&name) {
+        if local {
             if self.task_depth > 0 {
                 self.closure_in_task(&name);
             }
             self.use_name(&name, c.span, How::Read);
+            // A call of a `once` value consumes it, as if it were passed `sink` (R815).
+            if let Some(b) = self.env.get(&name)
+                && matches!(b.ty.as_ref(), Some(Type::Fn(f)) if f.once)
+            {
+                self.flow.moved(b.id, c.span);
+            }
             return match self.env.get(&name).and_then(|b| b.ty.clone()) {
                 Some(Type::Fn(ft)) => {
+                    // A call of a function value passes the capabilities its type names, as a
+                    // direct call passes its callee's as `cap` arguments (7.2, #4392).
+                    for n in body_caps::called(&ft) {
+                        self.cap_in_scope(n, c.span);
+                    }
+                    self.value_closure_caps(c, &name, &ft);
+                    if c.args.len() == ft.params.len() {
+                        let params = (ft.params.iter().enumerate())
+                            .map(|(k, (cv, _))| Some((format!("parameter {}", k + 1), *cv)))
+                            .collect();
+                        self.conventions(c, params);
+                    }
                     self.arity(c, ft.params.len());
+                    self.fn_value_args(c, ft.params.iter().map(|(_, t)| t), &[]);
+                    self.local_value_args(c, &ft);
                     self.par_args(c, ft.params.iter().map(|(_, t)| t));
                     (Some(value_text(&ft.ret)), None)
                 }
@@ -2604,15 +3440,40 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.task_calls.insert(key.to_owned());
             }
             if !f.tparams.is_empty() && c.targs.len() == f.tparams.len() {
-                let targs = c.targs.iter().cloned().map(Some).collect();
+                let targs: Vec<_> = c.targs.iter().cloned().map(Some).collect();
+                self.linear_targs(key, &targs, c.span);
                 self.generic_calls.push((key.to_owned(), targs, c.span));
             }
-            self.callee_args(c, &f.path.join("."), f);
-            let generic = !f.tparams.is_empty() || self.g.gens.contains(key);
-            return (
-                (!generic).then(|| value_text(&f.ret)),
-                Some(Cow::Borrowed(f)),
-            );
+            self.callee_args(c, &f.path.join("."), f, &[]);
+            self.value_args(c, f);
+            let ret = if self.g.gens.contains(key) {
+                None
+            } else if f.tparams.is_empty() {
+                Some(value_text(&f.ret))
+            } else if c.targs.len() == f.tparams.len() {
+                Some(value_text(&subst::apply(&f.ret, &f.tparams, &c.targs)))
+            } else {
+                None
+            };
+            return (ret, Some(Cow::Borrowed(f)));
+        }
+        if let Some(cap) = self.g.foreign.get(&name).cloned() {
+            if let Some(ty) = cap.as_ref() {
+                self.cap_arg(c.args.first(), ty, c.span);
+            }
+            if let Some(Arg::Cap(n, at)) = c
+                .args
+                .iter()
+                .skip(usize::from(cap.is_some()))
+                .find(|a| matches!(a, Arg::Cap(..)))
+            {
+                self.err(
+                    "E301",
+                    *at,
+                    yan_diag::message("E301.capability_scope", &[("n", n)]),
+                );
+            }
+            return (None, None);
         }
         if let Some(id) = arena_id(c) {
             return (self.arena_call(id, c), None);
@@ -2622,13 +3483,41 @@ impl<'g, 'm> Cx<'g, 'm> {
             return (Some(s.ret), None);
         }
         if name.starts_with("std.") {
-            return (None, None);
+            // A std intrinsic's arguments and result are its declaration's at the call's type
+            // arguments (R561, #3823, #3963); a type Core cannot spell from it stays unknown.
+            // A std path that names neither an intrinsic nor a body the module carries (#3968)
+            // names no std function (#4017).
+            let Some(id) = yan_std::registry::id(&name) else {
+                if yan_core::std_call::BUILTIN.contains(&name.as_str()) {
+                    return (None, None);
+                }
+                let msg = yan_diag::message("E200.find_function_3", &[("name", &name)]);
+                self.err("E200", c.span, msg);
+                return (None, None);
+            };
+            self.std_args(c, id);
+            self.linear_std_targs(c, id);
+            // The declaration is written in std: a built-in it names beside a module's own
+            // type of that name is spelled by its full path (R1498, #4189).
+            let ret = yan_core::std_call::result_in(id, &c.targs, &|n| self.g.declares_type(n));
+            return (ret.as_ref().map(value_text), None);
         }
         // A method's arguments are checked against its signature as a function's are (#2748),
         // and its result and failure are typed by it (#2757).
         let (targets, sig) = self.method_call(c);
         let typed = sig.map(|m| {
-            self.callee_args(c, &m.name, m.body);
+            // Its signature is over the type parameters of its impl or trait and `Self` too,
+            // which the call's type arguments do not give.
+            let mut outer: Vec<Name> = (self.g.methods.outer(&m.name).iter())
+                .map(|p| p.name.clone())
+                .collect();
+            outer.push("Self".into());
+            if let Some((tr, _)) = m.name.rsplit_once('.')
+                && let Some(t) = self.g.traits.get(tr)
+            {
+                outer.extend(t.tparams.iter().map(|p| p.name.clone()));
+            }
+            self.callee_args(c, &m.name, m.body, &outer);
             (m.ret, m.callee.map(Cow::Owned))
         });
         if let Some(fact) = self.std_bound_call(c) {
@@ -2714,6 +3603,18 @@ impl<'g, 'm> Cx<'g, 'm> {
         Some((Some(p.clone()), m, tr))
     }
 
+    /// A capability a call passes from the caller's scope (7.2): a `cap` argument, or one the
+    /// type of a function value it calls names in `uses` (#4392). E301 where the scope holds no
+    /// capability of that name.
+    fn cap_in_scope(&mut self, n: &Name, at: Span) {
+        if self.env.get(n).is_some_and(|b| b.kind == Kind::Cap) {
+            self.use_name(n, at, How::Read);
+        } else {
+            let msg = yan_diag::message("E301.capability_scope", &[("n", &n.to_string())]);
+            self.err("E301", at, msg);
+        }
+    }
+
     /// A capability argument must be in scope and have the callee's declared trait.
     fn cap_arg(&mut self, arg: Option<&Arg>, ty: &Named, at: Span) {
         let Some(Arg::Cap(name, span)) = arg else {
@@ -2750,7 +3651,9 @@ impl<'g, 'm> Cx<'g, 'm> {
     /// The checks of a call's arguments against the signature of the body it calls, a function
     /// of the module or a method (#2748): E301 for a closure's captured capability, R436 for a
     /// closure passed to a `par` parameter, E306 for a capability passed as a value, and arity.
-    fn callee_args(&mut self, c: &Call, path: &str, f: &FnDef) {
+    /// `outer` are the type parameters of a method's impl or trait, and `Self`, which a function
+    /// value argument's type is compared with as with any type (`fn_value_args`).
+    fn callee_args(&mut self, c: &Call, path: &str, f: &FnDef, outer: &[Name]) {
         self.closure_caps(c, path, f);
         if c.args.len() == f.params.len() {
             for (arg, param) in c.args.iter().zip(&f.params) {
@@ -2758,14 +3661,36 @@ impl<'g, 'm> Cx<'g, 'm> {
                     self.cap_arg(Some(arg), ty, c.span);
                 }
             }
+            let params = (f.params.iter())
+                .map(|p| match p {
+                    Param::Value { conv, name, .. } => Some((format!("parameter `{name}`"), *conv)),
+                    Param::Cap { .. } => None,
+                })
+                .collect();
+            self.conventions(c, params);
         }
-        self.par_args(
-            c,
+        let value_tys = || {
             f.params.iter().filter_map(|p| match p {
                 Param::Value { ty, .. } => Some(ty),
                 Param::Cap { .. } => None,
-            }),
-        );
+            })
+        };
+        // A generic callee's parameters are its declaration's at the call's type arguments; a
+        // call that leaves them to inference compares its type parameters with any type.
+        let typed = !f.tparams.is_empty() && c.targs.len() == f.tparams.len();
+        let at_targs: Vec<Type> = value_tys()
+            .map(|t| match typed {
+                true => subst::apply(t, &f.tparams, &c.targs),
+                false => t.clone(),
+            })
+            .collect();
+        let own = f.tparams.iter().map(|p| p.name.clone());
+        let free: Vec<Name> = match typed {
+            true => outer.to_vec(),
+            false => own.chain(outer.iter().cloned()).collect(),
+        };
+        self.fn_value_args(c, at_targs.iter(), &free);
+        self.par_args(c, value_tys());
         // 7.2: a capability reaches a callee only through `uses`; as an ordinary argument it
         // becomes data the callee can return, store or rebind.
         for a in &c.args {
@@ -2782,15 +3707,163 @@ impl<'g, 'm> Cx<'g, 'm> {
         self.arity(c, f.params.len());
     }
 
-    /// E417 (R436): a closure passed to a `par` parameter may run in several tasks at once, so it
-    /// must be Sync by its captures (6.4).
-    fn par_args<'t>(&mut self, c: &Call, params: impl Iterator<Item = &'t Type>) {
+    /// E201 where a value argument's known type cannot be its parameter's, as for a `let` of
+    /// that type (#3941). A generic callee's parameters take the call's type arguments; a call
+    /// that leaves them to inference, or whose arity is wrong, is not checked here.
+    fn value_args(&mut self, c: &Call, f: &FnDef) {
+        if c.args.len() != f.params.len() || c.targs.len() != f.tparams.len() {
+            return;
+        }
+        for (arg, param) in c.args.iter().zip(&f.params) {
+            let (Arg::Value(_, atom, _), Param::Value { ty, .. }) = (arg, param) else {
+                continue;
+            };
+            let mut ty = subst::apply(ty, &f.tparams, &c.targs);
+            default_policy(&mut ty);
+            let got = self.atom_text(atom);
+            self.compatible(&ty, got, atom.span());
+        }
+    }
+
+    /// E201 where a value argument's known type cannot be its parameter's in a call of a
+    /// function value of type `ft`, as `value_args` checks a declared function's; a function
+    /// value argument is compared by `fn_value_args`.
+    fn local_value_args(&mut self, c: &Call, ft: &FnType) {
+        if c.args.len() != ft.params.len() {
+            return;
+        }
+        for (arg, (_, ty)) in c.args.iter().zip(&ft.params) {
+            let Arg::Value(_, atom, _) = arg else {
+                continue;
+            };
+            let mut ty = ty.clone();
+            default_policy(&mut ty);
+            let got = self.atom_text(atom);
+            self.compatible(&ty, got, atom.span());
+        }
+    }
+
+    /// E201 where a value argument's known type cannot be its std parameter's, as `value_args`
+    /// checks a declared function's (#3963). A parameter whose type Core cannot spell from the
+    /// declaration, such as a capability's `Self`, is not checked. E328 where a `once` value
+    /// meets a plain function parameter (R815), E201 where a function value's `uses` names a
+    /// capability its parameter's does not (RFC 0229 D1).
+    fn std_args(&mut self, c: &Call, id: yan_std::registry::Id) {
+        // Written in std, as the result is (R1498, #4189).
+        let params = yan_core::std_call::params_in(id, &c.targs, &|n| self.g.declares_type(n));
+        let callable = yan_core::std_call::callable_params(id);
+        let env = self.g.methods.self_env(&self.key);
+        for (k, (arg, ty)) in c.args.iter().zip(params).enumerate() {
+            let (Arg::Value(_, atom, _), Some(mut ty)) = (arg, ty) else {
+                continue;
+            };
+            // `send[Self](..)` in an impl: `Self` is the impl's type.
+            subst::ty(&mut ty, &env, &mut |_| {});
+            default_policy(&mut ty);
+            // A function value meets a function parameter as at a binding (`fn_fits`).
+            if let (Type::Fn(_), Atom::Name(n, sp)) = (&ty, atom)
+                && let Some(got) = self.named_value_ty(n)
+            {
+                let std = callable.get(k).copied().unwrap_or(true);
+                self.fn_value_fits(&ty, &got, n, *sp, (&[], std));
+            }
+            let Some(got) = self.atom_text(atom) else {
+                continue;
+            };
+            // No value has type `Never`: a call at it is unreachable, as is the elaborator's
+            // recovery from an error it reported, which spells the failed type `Never`.
+            if !self.fits(&ty, &got) && type_text(&ty) != "Never" {
+                self.incompatible(&ty, &got, atom.span());
+            }
+        }
+    }
+
+    /// The known type of a value argument, as [`Self::compatible`] reads it.
+    fn atom_text(&self, atom: &Atom) -> Option<String> {
+        match atom {
+            // A `lazy` item's view is read as its value (`top_level`).
+            Atom::Name(n, _) if let Some(t) = self.lazy_view(n) => Some(value_text(t)),
+            Atom::Name(n, _) => self.env.get(n).and_then(|b| b.ty.clone()).map(|mut t| {
+                default_policy(&mut t);
+                value_text(&t)
+            }),
+            Atom::Lit(l, _) => Some(lit_text(l).into()),
+        }
+    }
+
+    /// E404, E405 (R1478) and E427 (R1479): a Core argument's convention is its
+    /// parameter's (4.1): E404 and E405 when one of them is `inout`, E427 when one is `let` and
+    /// the other `sink`. `params` lines up with the call's arguments; `None` is a capability
+    /// parameter, and a parameter past the last argument is one the call leaves to its default.
+    fn conventions(&mut self, c: &Call, params: Vec<Option<(String, Conv)>>) {
+        for (arg, param) in c.args.iter().zip(params) {
+            let Some((param, want)) = param else {
+                continue;
+            };
+            let inout = want == Conv::Inout;
+            let (conv, at) = match arg {
+                Arg::Value(conv, _, at) => (*conv, *at),
+                Arg::Place(_, at) => (Conv::Inout, *at),
+                Arg::Cap(..) => continue,
+            };
+            let given = conv == Conv::Inout;
+            if given != inout {
+                let (code, key) = if inout {
+                    ("E404", "E404.core")
+                } else {
+                    ("E405", "E405.core")
+                };
+                let conv = conv_text(want);
+                let args = [("param", param.as_str()), ("conv", conv)];
+                self.err(code, at, yan_diag::message(key, &args));
+            } else if conv != want {
+                let key = match want {
+                    Conv::Sink => "E427.core_sink",
+                    _ => "E427.core_let",
+                };
+                self.err("E427", at, yan_diag::message(key, &[("param", &param)]));
+            }
+        }
+    }
+
+    /// A function value passed where a function type is expected, compared as at a binding
+    /// (`fn_fits`): E201 where its parameters, result or failure do not fit (R815, R1506), E328
+    /// where a `once` value meets a plain function type, which could call it twice (R815), E201
+    /// where its type names a capability the parameter's does not (RFC 0229 D1). `free` are
+    /// the callee's type parameters the call leaves to inference. A std intrinsic's parameters
+    /// are checked in [`Self::std_args`].
+    fn fn_value_args<'t>(
+        &mut self,
+        c: &Call,
+        params: impl Iterator<Item = &'t Type>,
+        free: &[Name],
+    ) {
         let values = c.args.iter().filter_map(|a| match a {
-            Arg::Value(_, atom, _) => Some(atom),
+            Arg::Value(_, atom, _) => Some(Some(atom)),
+            Arg::Place(..) => Some(None),
             Arg::Cap(..) => None,
         });
         for (atom, ty) in values.zip(params) {
-            let (Atom::Name(n, sp), Type::Fn(ft)) = (atom, ty) else {
+            let (Some(Atom::Name(n, sp)), Type::Fn(_)) = (atom, ty) else {
+                continue;
+            };
+            if let Some(got) = self.named_value_ty(n) {
+                self.fn_value_fits(ty, &got, n, *sp, (free, false));
+            }
+        }
+    }
+
+    /// E417 (R436): a closure passed to a `par` parameter may run in several tasks at once, so it
+    /// must be Sync by its captures (6.4), and so must what a binding passed there may hold, now
+    /// and once it gains more (R1292, `closure_auto`).
+    fn par_args<'t>(&mut self, c: &Call, params: impl Iterator<Item = &'t Type>) {
+        let values = c.args.iter().filter_map(|a| match a {
+            Arg::Value(_, atom, _) => Some(Some(atom)),
+            Arg::Place(..) => Some(None),
+            Arg::Cap(..) => None,
+        });
+        for (atom, ty) in values.zip(params) {
+            let (Some(Atom::Name(n, sp)), Type::Fn(ft)) = (atom, ty) else {
                 continue;
             };
             if !ft.par || !self.env.contains_key(n) {
@@ -2798,42 +3871,31 @@ impl<'g, 'm> Cx<'g, 'm> {
             }
             // The closure may run in several tasks at once (R436).
             self.closure_in_task(n);
-            let b = &self.env[n];
-            let (unsync, unfrozen) = (b.unsync_closure.clone(), b.unfrozen_closure.clone());
-            if let Some(cap) = unsync {
-                self.err(
-                    "E417",
-                    *sp,
-                    yan_diag::message("E417.par_argument", &[("n", &cap)]),
-                );
-            } else if let Some(cap) = unfrozen
-                && !self.env.get("nondet").is_some_and(|b| b.kind == Kind::Cap)
-            {
-                self.err(
-                    "E709",
-                    *sp,
-                    yan_diag::message("E709.par_argument", &[("n", &cap)]),
-                );
-            }
+            let nondet = self.has_nondet();
+            self.auto_check(n, *sp, closure_auto::Need::par(nondet));
         }
     }
 
     fn arity(&mut self, c: &Call, expected: usize) {
         if c.args.len() != expected {
-            let name = c.path.join(".");
-            self.err(
-                "E202",
-                c.span,
-                yan_diag::message(
-                    "E202.takes_arguments_given",
-                    &[
-                        ("name", &name.to_string()),
-                        ("expected", &expected.to_string()),
-                        ("args", &c.args.len().to_string()),
-                    ],
-                ),
-            );
+            self.arity_given(c, expected);
         }
+    }
+
+    fn arity_given(&mut self, c: &Call, expected: usize) {
+        let name = c.path.join(".");
+        self.err(
+            "E202",
+            c.span,
+            yan_diag::message(
+                "E202.takes_arguments_given",
+                &[
+                    ("name", &name.to_string()),
+                    ("expected", &expected.to_string()),
+                    ("args", &c.args.len().to_string()),
+                ],
+            ),
+        );
     }
 
     /// E402: a place passed `inout` may not be passed again in the same call.
@@ -2860,7 +3922,7 @@ impl<'g, 'm> Cx<'g, 'm> {
 
     /// R260: `become` rules (E273, E271, E420).
     fn become_(&mut self, c: &Call, at: Span) {
-        if !self.par.is_empty() || self.with_depth > 0 || self.is_gen {
+        if !self.flow.par.is_empty() || self.with_depth > 0 || self.is_gen {
             self.err("E273", at, yan_diag::message("E273.become_inside_par", &[]));
             return;
         }
@@ -2913,60 +3975,6 @@ impl<'g, 'm> Cx<'g, 'm> {
             }
         }
     }
-
-    /// E503: a match on a sum names every variant or has a catch-all arm.
-    fn exhaustive(&mut self, scrutinee: &Atom, arms: &[(Pat, Block)], at: Span) {
-        let Atom::Name(n, _) = scrutinee else { return };
-        let Some(sum) = self.env.get(n).and_then(|b| b.ty.as_ref()).and_then(base) else {
-            return;
-        };
-        let Some(variants) = self.g.sums.get(sum) else {
-            return;
-        };
-        let mut covered = HashSet::new();
-        fn cover<'p>(p: &'p Pat, variants: &[String], covered: &mut HashSet<&'p str>) -> bool {
-            match p {
-                Pat::Wild => true,
-                Pat::Bind(n) if !variants.contains(n) => true,
-                Pat::Bind(n) => {
-                    covered.insert(n);
-                    false
-                }
-                Pat::Ctor { path, .. } => {
-                    if let Some(v) = path.last() {
-                        covered.insert(v);
-                    }
-                    false
-                }
-                // Every alternative is visited, so each one marks its variant.
-                Pat::Or(ps) => ps
-                    .iter()
-                    .map(|p| cover(p, variants, covered))
-                    .collect::<Vec<_>>()
-                    .contains(&true),
-                _ => false,
-            }
-        }
-        let mut catch_all = false;
-        for (p, _) in arms {
-            catch_all |= cover(p, variants, &mut covered);
-        }
-        let missing: Vec<&str> = variants
-            .iter()
-            .map(String::as_str)
-            .filter(|v| !covered.contains(v))
-            .collect();
-        if !catch_all && !missing.is_empty() {
-            self.err(
-                "E503",
-                at,
-                yan_diag::message(
-                    "E503.match_does_handle",
-                    &[("sum", sum), ("missing", &missing.join(", ").to_string())],
-                ),
-            );
-        }
-    }
 }
 
 fn arena_id(c: &Call) -> Option<yan_std::registry::Id> {
@@ -2976,6 +3984,92 @@ fn arena_id(c: &Call) -> Option<yan_std::registry::Id> {
 
 /// The text of a value's type for assignment checks. A refinement erases to its base type
 /// (RFC 0134); only the outermost one, since type arguments are invariant.
+/// `t` with each `Actor[S]` and `SendOnly[S]` in it written `Actor[S, Block]`, the type it
+/// means (R974), so the two spellings compare equal.
+fn default_policy(t: &mut Type) {
+    match t {
+        Type::Named(n) | Type::Dyn(n) => {
+            for a in &mut n.args {
+                if let TArg::Type(t) = a {
+                    default_policy(t);
+                }
+            }
+            if n.args.len() == 1
+                && matches!(
+                    n.path.last().map(String::as_str),
+                    Some("Actor" | "SendOnly")
+                )
+            {
+                n.args.push(TArg::Type(Type::Named(Named {
+                    path: vec!["Block".into()],
+                    args: vec![],
+                })));
+            }
+        }
+        Type::Tuple(ts) | Type::Union(ts) => ts.iter_mut().for_each(default_policy),
+        Type::Fn(f) => {
+            f.params.iter_mut().for_each(|(_, t)| default_policy(t));
+            default_policy(&mut f.ret);
+        }
+        Type::Refined { ty, .. } => default_policy(ty),
+    }
+}
+
+/// The type text of a literal: `{int}`, `{float}` and `{str}` take their type from where they
+/// go (`Cx::compatible`).
+fn lit_text(l: &Literal) -> &'static str {
+    match l {
+        Literal::Int(_) => "{int}",
+        Literal::Float(_) => "{float}",
+        Literal::Str(_) => "{str}",
+        Literal::Char(_) => "char",
+        Literal::Bool(_) => "bool",
+        Literal::Unit => "Unit",
+    }
+}
+
+/// The storage rule of 11.2 (RFC 0206 D2): a literal-sized `Array[d.., T]` where its storage
+/// `List[T]` is declared, or the reverse. `got` is the text a value's type prints as; it is read
+/// back only where `decl` is one side of the rule.
+fn storage_fits(decl: &Type, got: &str) -> bool {
+    let Type::Named(n) = decl else {
+        return false;
+    };
+    let side = yan_core::array::literal(n).is_some() || n.path == ["List"];
+    side && yan_core::parse_type(got).is_ok_and(|g| yan_core::array::storage_fits(decl, &g))
+}
+
+/// The element texts of `got` where it is a tuple's text, `Tuple(a, b)`: split at the commas
+/// outside brackets, parentheses and braces.
+fn tuple_parts(got: &str) -> Option<Vec<&str>> {
+    let inner = got.strip_prefix("Tuple(")?.strip_suffix(')')?;
+    let (mut parts, mut depth, mut from) = (Vec::new(), 0usize, 0);
+    for (i, c) in inner.char_indices() {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth = depth.checked_sub(1)?,
+            ',' if depth == 0 => {
+                parts.push(inner[from..i].trim());
+                from = i + 1;
+            }
+            _ => {}
+        }
+    }
+    (depth == 0).then_some(())?;
+    parts.push(inner[from..].trim());
+    Some(parts)
+}
+
+/// The type of an element of a value of type `t` read through an index (`lent::elem_ty`), a
+/// refinement erased at the top (R1264).
+fn elem_ty(t: &Type) -> Option<Type> {
+    match t {
+        Type::Refined { ty, .. } => elem_ty(ty),
+        Type::Named(n) => yan_core::lent::elem_ty(n),
+        _ => None,
+    }
+}
+
 fn value_text(t: &Type) -> String {
     match t {
         Type::Refined { ty, .. } => value_text(ty),
@@ -3051,6 +4145,34 @@ mod selftest {
     }
 
     #[test]
+    fn a_value_argument_has_its_parameters_type() {
+        let got = codes(
+            "fn g(let o: i64) -> i64 {
+            ret o
+        }
+        fn h(let o: Option[i64]) -> i64 {
+            ret 0
+        }
+        fn id[T: Type](let x: T) -> T {
+            ret x
+        }
+        fn f() -> Unit {
+            let s: Str = \"s\"
+            let a: i64 = g(let s)
+            let b: i64 = h(let 2)
+            let c: i64 = id[i64](let s)
+            let d: i64 = g(let 7)
+            let e: i64 = id[i64](let 8)
+            ret ()
+        }",
+        );
+        assert_eq!(
+            got.iter().map(|d| (d.0.as_str(), d.1)).collect::<Vec<_>>(),
+            [("E201", 13), ("E201", 14), ("E201", 15)]
+        );
+    }
+
+    #[test]
     fn an_arena_call_takes_a_string_literal_at_cstr() {
         let got = codes(
             "fn f(let a: Arena) -> Unit {
@@ -3085,6 +4207,52 @@ mod selftest {
         );
     }
 
+    #[test]
+    fn a_match_covers_a_variant_only_when_its_payload_patterns_do() {
+        // R606, #3947: `A { x: 1 }` leaves `A { x: 2 }` unmatched.
+        let m = |arms: &str| {
+            let got = codes(&format!(
+                "sum S {{ A {{ x: i64 }}, B }}
+                fn f(let s: S) -> i64 {{
+                    jp k(let a: i64) {{ ret a }}
+                    match s {{
+                        {arms}
+                    }}
+                }}"
+            ));
+            got.into_iter().map(|d| d.0).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            m("A { x: 1 } => { jump k(0) }\n B => { jump k(1) }"),
+            ["E503"]
+        );
+        assert!(m("A { x: n } => { jump k(n) }\n B => { jump k(1) }").is_empty());
+        assert!(
+            m("A { x: 1 } => { jump k(0) }\n A { x: n } => { jump k(n) }\n B => { jump k(1) }")
+                .is_empty()
+        );
+        assert!(m("A { x: 1 } => { jump k(0) }\n _ => { jump k(1) }").is_empty());
+        let t = |arms: &str| {
+            let got = codes(&format!(
+                "sum P {{ Yes {{ v: i64 }}, No }}
+                sum T {{ C {{ p: P }}, D }}
+                fn f(let t: T) -> i64 {{
+                    jp k(let a: i64) {{ ret a }}
+                    match t {{
+                        {arms}
+                    }}
+                }}"
+            ));
+            got.into_iter().map(|d| d.0).collect::<Vec<_>>()
+        };
+        // Two arms that split a nested sum cover it together.
+        assert!(t("C { p: Yes { v: v } } => { jump k(v) }\n C { p: No } => { jump k(0) }\n D => { jump k(1) }").is_empty());
+        assert_eq!(
+            t("C { p: No } => { jump k(0) }\n D => { jump k(1) }"),
+            ["E503"]
+        );
+    }
+
     fn codes(body: &str) -> Vec<(String, u32, u32)> {
         let src = format!("module t\n{body}");
         let (m, d) = yan_core::parse("t.yir", &src);
@@ -3097,6 +4265,112 @@ mod selftest {
             .into_iter()
             .map(|d| (d.code, d.span.line, d.span.col))
             .collect()
+    }
+
+    #[test]
+    fn a_local_fn_named_like_an_intrinsic_keeps_its_own_conventions() {
+        let got = codes(
+            "fn f(let add_checked_i64: Fn(sink i64, sink i64) -> i64) -> i64 {
+    let r: i64 = add_checked_i64(sink 1, sink 2)
+    ret r
+}",
+        );
+        assert!(got.is_empty(), "{got:?}");
+    }
+
+    #[test]
+    fn a_module_fn_named_like_an_intrinsic_keeps_its_own_conventions() {
+        let got = codes(
+            "fn add_checked_i64(sink a: i64, sink b: i64) -> i64 {
+    ret a
+}
+
+fn f() -> i64 {
+    let r: i64 = add_checked_i64(sink 1, sink 2)
+    ret r
+}",
+        );
+        assert!(got.is_empty(), "{got:?}");
+    }
+
+    #[test]
+    fn closure_aliases_keep_restricted_captures() {
+        for op in ["copy", "move"] {
+            let src = format!(
+                "fn f(cap fs: Fs) -> Fn() -> Unit {{
+    let read: Fn() -> Unit = fn [let fs]() -> Unit {{
+        ret ()
+    }}
+    let alias: Fn() -> Unit = {op} read
+    ret alias
+}}
+"
+            );
+            assert!(
+                codes(&src)
+                    .iter()
+                    .any(|(code, line, _)| code == "E306" && *line == 3)
+            );
+        }
+    }
+
+    #[test]
+    fn leaving_a_handler_restores_the_capability_binding() {
+        let src = "fn f(cap io: Io) -> Unit {
+    with io = io {
+        std.io.print(cap io, let \"inside\")
+    }
+    std.io.print(cap io, let \"after\")
+    ret ()
+}
+";
+        assert!(codes(src).is_empty(), "{:?}", codes(src));
+    }
+
+    #[test]
+    fn filesystem_calls_require_the_receiver_and_value_arguments() {
+        let src = "fn f(cap fs: Fs) -> Unit {
+    std.fs.read(let \"fixture\")
+    std.fs.read(cap fs)
+    ret ()
+}
+";
+        let got = codes(src);
+        assert!(
+            got.iter().any(|(c, l, _)| c == "E301" && *l == 3),
+            "{got:?}"
+        );
+        assert!(
+            got.iter().any(|(c, l, _)| c == "E202" && *l == 4),
+            "{got:?}"
+        );
+    }
+
+    #[test]
+    fn foreign_calls_require_the_declared_library_capability() {
+        let src = "unsafe extern \"C\" lib fixture link \"fixture\" {
+    unsafe fn f(x: i32) -> i32
+}
+fn caller(cap lib: Fixture, cap other: Io) -> Unit {
+    f(cap lib, let 1)
+    f(cap other, let 1)
+    f(let 1)
+    ret ()
+}
+";
+        let got = codes(src);
+        assert!(
+            got.iter().any(|(c, l, _)| c == "E201" && *l == 7),
+            "{got:?}"
+        );
+        assert!(
+            got.iter().any(|(c, l, _)| c == "E301" && *l == 8),
+            "{got:?}"
+        );
+        assert!(
+            !got.iter().any(|(c, l, _)| c == "E201" && *l == 6),
+            "{got:?}"
+        );
     }
 
     #[test]
@@ -3143,11 +4417,12 @@ fn caller(cap io: Rand) -> Unit {
     }
 
     #[test]
-    fn a_lazy_item_is_e017_once_and_its_reads_resolve() {
+    fn a_lazy_item_is_checked_and_its_reads_resolve() {
+        // RFC 0139 D3: the item is checked (`top_level`), and a read is a view of its value.
         let src = "fn table() -> i64 {\n    ret 1\n}\n\
                    lazy t.TABLE: i64 = t.table\n\
                    fn f() -> i64 {\n    let v: View[i64] = t.TABLE()\n    ret 0\n}\n";
-        assert_eq!(codes(src), [("E017".into(), 5, 1)]);
+        assert_eq!(codes(src), []);
     }
 
     #[test]
@@ -3180,6 +4455,231 @@ fn caller(cap io: Rand) -> Unit {
         let src = "fn f(let b: bool) -> i64 {\n    ret b\n}\n\
                    fn g(let x: i64) -> Unit {\n    let h: Fn(let i64) -> i64 = fn [] (let y: i64) -> i64 {\n        ret y\n    }\n    ret ()\n}\n";
         assert_eq!(codes(src), [("E201".into(), 3, 9)]);
+    }
+
+    #[test]
+    fn a_call_of_a_once_value_consumes_it() {
+        // R815: calling a `once` value moves it, so a second call is E401; one call is fine.
+        let once = "fn twice(let f: once Fn(let i64) -> i64) -> i64 {\n    let a: i64 = f(let 1)\n\
+                    \x20   let b: i64 = f(let 2)\n    ret b\n}\n";
+        assert_eq!(codes(once), [("E401".into(), 4, 18)]);
+        let plain = once.replace("once Fn", "Fn");
+        assert_eq!(codes(&plain), []);
+    }
+
+    #[test]
+    fn a_closure_that_consumes_a_capture_is_marked_once() {
+        // R816: a literal whose body consumes a capture is E327 unless marked `once`, with a fix
+        // that marks it; a `once` literal is called once, and a second call is E401.
+        let plain = "fn give(sink s: Str) -> Str {\n    let f: Fn() -> Str = fn [sink s]() -> Str {\n\
+                     \x20       ret s\n    }\n    let a: Str = f()\n    ret a\n}\n";
+        assert_eq!(codes(plain), [("E327".into(), 3, 26)]);
+        let src = format!("module t\n{plain}");
+        let d = check("t.yir", &src, &yan_core::parse("t.yir", &src).0.unwrap());
+        assert_eq!(d[0].labels[0].span.line, 4, "{d:?}");
+        let edits = &d[0].fixes[0]["edits"];
+        assert_eq!(edits[0]["text"], "once fn", "{d:?}");
+        assert_eq!(
+            (edits[1]["span"]["col"].as_u64(), &edits[1]["text"]),
+            (Some(12), &"once Fn".into())
+        );
+        let once = plain.replace(
+            "let f: Fn() -> Str = fn",
+            "let f: once Fn() -> Str = once fn",
+        );
+        assert_eq!(codes(&once), []);
+        let twice = once.replace("    ret a\n", "    let b: Str = f()\n    ret b\n");
+        assert_eq!(codes(&twice), [("E401".into(), 7, 18)]);
+        // a `let` capture of a `let` parameter is the closure's copy: returning it consumes it
+        let copied = plain
+            .replace("give(sink s", "give(let s")
+            .replace("[sink s]", "[let s]");
+        assert_eq!(codes(&copied), [("E327".into(), 3, 26)]);
+        // a move the body cannot reach consumes nothing
+        let unreached = plain.replace(
+            "        ret s\n",
+            "        let t: Str = \"t\"\n        ret t\n        ret s\n",
+        );
+        assert!(
+            !codes(&unreached).iter().any(|(c, ..)| c == "E327"),
+            "{:?}",
+            codes(&unreached)
+        );
+        // reading a capture consumes nothing
+        let reads = "fn keep(let s: Str) -> i64 {\n    let f: Fn() -> i64 = fn [let s]() -> i64 {\n\
+                     \x20       let v: StrView = std.text.view(let s)\n\
+                     \x20       let n: i64 = std.str_slices.char_count(let v)\n        ret n\n    }\n\
+                     \x20   let a: i64 = f()\n    ret a\n}\n";
+        assert_eq!(codes(reads), []);
+    }
+
+    #[test]
+    fn a_copy_of_a_linear_place_or_var_closure_is_e428() {
+        // R1483: a list item, a tuple part, `widen copy` and a `var` closure that owns one.
+        let head =
+            "@linear\nrecord Handle { fd: i64 }\nfn close(sink h: Handle) -> i64 {\n    ret 0\n}\n";
+        let item = format!(
+            "{head}fn f(let xs: List[Handle]) -> i64 {{\n    let k: Handle = copy xs[0]\n\
+             \x20   let a: i64 = close(sink k)\n    ret a\n}}\n"
+        );
+        assert_eq!(codes(&item), [("E428".into(), 8, 21)]);
+        let part = format!(
+            "{head}fn f(let t: Tuple(Handle, i64)) -> i64 {{\n    let k: Handle = copy t._0\n\
+             \x20   let a: i64 = close(sink k)\n    ret a\n}}\n"
+        );
+        assert_eq!(codes(&part), [("E428".into(), 8, 21)]);
+        let widened = format!(
+            "{head}fn f() -> i64 {{\n    let h: Handle = Handle {{ fd: 3 }}\n\
+             \x20   let k: Handle = widen copy h\n    let a: i64 = close(sink h)\n\
+             \x20   let b: i64 = close(sink k)\n    ret 0\n}}\n"
+        );
+        assert_eq!(codes(&widened), [("E428".into(), 9, 21)]);
+        let var = format!(
+            "{head}fn f() -> i64 {{\n    let h: Handle = Handle {{ fd: 3 }}\n\
+             \x20   var g: once Fn() -> i64 = once fn [sink h]() -> i64 {{\n\
+             \x20       let n: i64 = close(sink h)\n        ret n\n    }}\n\
+             \x20   let k: once Fn() -> i64 = copy g\n    let a: i64 = g()\n\
+             \x20   let b: i64 = k()\n    ret 0\n}}\n"
+        );
+        assert_eq!(codes(&var), [("E428".into(), 13, 31)]);
+        let plain = format!(
+            "{head}fn f(let xs: List[i64]) -> i64 {{\n    let k: i64 = copy xs[0]\n    ret k\n}}\n"
+        );
+        assert_eq!(codes(&plain), []);
+    }
+
+    #[test]
+    fn a_closure_holding_a_linear_capture_is_called_exactly_once() {
+        // R816: a closure that takes a `@linear` value by `sink` is `@linear` and `once`.
+        let head = "@linear\nrecord Handle { fd: i64 }\nfn close(sink h: Handle) -> i64 {\n    ret 0\n}\n\
+                    fn f() -> i64 {\n    let h: Handle = Handle { fd: 3 }\n\
+                    \x20   let g: once Fn() -> i64 = once fn [sink h]() -> i64 {\n\
+                    \x20       let n: i64 = close(sink h)\n        ret n\n    }\n";
+        let once = format!("{head}    let n: i64 = g()\n    ret n\n}}\n");
+        assert_eq!(codes(&once), []);
+        let never = format!("{head}    ret 0\n}}\n");
+        assert_eq!(codes(&never), [("E412".into(), 9, 9)]);
+        let twice = format!("{head}    let n: i64 = g()\n    let m: i64 = g()\n    ret m\n}}\n");
+        assert_eq!(codes(&twice), [("E401".into(), 14, 18)]);
+        // a `let` capture copies the value (4.6), which a `@linear` value refuses (R1483)
+        let reads = "@linear\nrecord Handle { fd: i64 }\nfn close(sink h: Handle) -> i64 {\n    ret 0\n}\n\
+                     fn f() -> i64 {\n    let h: Handle = Handle { fd: 3 }\n\
+                     \x20   let g: Fn() -> i64 = fn [let h]() -> i64 {\n        ret 1\n    }\n\
+                     \x20   let n: i64 = close(sink h)\n    ret n\n}\n";
+        assert_eq!(codes(reads), [("E428".into(), 9, 30)]);
+        // a `var` given a plain closure after the call holds nothing linear
+        let replaced = format!(
+            "{}    let n: i64 = g()\n    g = once fn []() -> i64 {{\n        ret 0\n    }}\n    ret n\n}}\n",
+            head.replace("let g:", "var g:")
+        );
+        assert_eq!(codes(&replaced), []);
+        // the obligation is the value's: a `var`, a move, a nested capture, an assignment and
+        // a discard each carry it (#3926)
+        let var_never = format!("{}    ret 0\n}}\n", head.replace("let g:", "var g:"));
+        assert_eq!(codes(&var_never), [("E412".into(), 9, 9)]);
+        let moved =
+            |tail: &str| format!("{head}    let alias: once Fn() -> i64 = move g\n{tail}}}\n");
+        assert_eq!(codes(&moved("    ret 0\n")), [("E412".into(), 13, 9)]);
+        assert_eq!(codes(&moved("    let n: i64 = alias()\n    ret n\n")), []);
+        let nested = format!(
+            "{head}    let o: once Fn() -> i64 = once fn [sink g]() -> i64 {{\n\
+             \x20       let n: i64 = g()\n        ret n\n    }}\n    ret 0\n}}\n"
+        );
+        assert_eq!(codes(&nested), [("E412".into(), 13, 9)]);
+        let assigned = "@linear\nrecord Handle { fd: i64 }\nfn close(sink h: Handle) -> i64 {\n    ret 0\n}\n\
+                        fn f() -> i64 {\n    let h: Handle = Handle { fd: 3 }\n\
+                        \x20   var g: once Fn() -> i64 = once fn []() -> i64 {\n        ret 0\n    }\n\
+                        \x20   g = once fn [sink h]() -> i64 {\n\
+                        \x20       let n: i64 = close(sink h)\n        ret n\n    }\n    ret 0\n}\n";
+        assert_eq!(codes(assigned), [("E412".into(), 9, 9)]);
+        let discarded = format!("{}    ret 0\n}}\n", head.replace("let g:", "let _:"));
+        assert_eq!(codes(&discarded), [("E412".into(), 9, 9)]);
+    }
+
+    #[test]
+    fn a_once_literal_where_a_plain_one_is_expected_is_e328() {
+        let src = "fn give(sink s: Str) -> Str {\n    let f: Fn() -> Str = once fn [sink s]() -> Str {\n\
+                   \x20       ret s\n    }\n    let a: Str = f()\n    ret a\n}\n";
+        assert_eq!(codes(src), [("E328".into(), 3, 26)]);
+    }
+
+    #[test]
+    fn a_once_value_where_a_plain_one_is_expected_is_e328() {
+        // R815: `par` below plain below `once`, so a plain closure passes as `once` and not back.
+        let src = "fn plain(let g: Fn(let i64) -> i64) -> i64 {\n    let r: i64 = g(let 1)\n    ret r\n}\n\
+                   fn pass(let f: once Fn(let i64) -> i64) -> i64 {\n    let r: i64 = plain(let f)\n    ret r\n}\n";
+        assert_eq!(codes(src), [("E328".into(), 7, 28)]);
+        let up = src
+            .replace("plain(let g: Fn", "plain(let g: once Fn")
+            .replace("pass(let f: once Fn", "pass(let f: Fn");
+        assert_eq!(codes(&up), []);
+        let bound = "fn bind(let f: once Fn(let i64) -> i64) -> i64 {\n    let g: Fn(let i64) -> i64 = f\n    ret 0\n}\n";
+        assert_eq!(codes(bound), [("E328".into(), 3, 33)]);
+    }
+
+    #[test]
+    fn a_once_kind_is_checked_through_parameters_and_results() {
+        // R815: a function type's parameters are contravariant and its result covariant, so a
+        // function taking a plain function cannot stand where one taking a `once` is expected.
+        let src = "fn twice(let g: Fn() -> i64) -> i64 {\n    let a: i64 = g()\n    ret a\n}\n\
+                   fn apply(let h: Fn(let once Fn() -> i64) -> i64) -> i64 {\n    ret 0\n}\n\
+                   fn main() -> i64 {\n    let t: Fn(let Fn() -> i64) -> i64 = twice\n\
+                   \x20   let r: i64 = apply(let t)\n    ret r\n}\n";
+        assert_eq!(codes(src), [("E328".into(), 11, 28)]);
+        let wider = src
+            .replace("twice(let g: Fn", "twice(let g: once Fn")
+            .replace(
+                "let t: Fn(let Fn() -> i64)",
+                "let t: Fn(let once Fn() -> i64)",
+            );
+        assert_eq!(codes(&wider), []);
+        // A result: a function returning a `once` function where one returning a plain one is
+        // expected, and not the other way.
+        let ret = "fn use_it(let m: Fn() -> Fn() -> i64) -> i64 {\n    ret 0\n}\n\
+                   fn pass(let m: Fn() -> once Fn() -> i64) -> i64 {\n\
+                   \x20   let r: i64 = use_it(let m)\n    ret r\n}\n";
+        assert_eq!(codes(ret), [("E328".into(), 6, 29)]);
+        let up = ret
+            .replace("use_it(let m: Fn() -> Fn", "use_it(let m: Fn() -> once Fn")
+            .replace("pass(let m: Fn() -> once Fn", "pass(let m: Fn() -> Fn");
+        assert_eq!(codes(&up), []);
+    }
+
+    #[test]
+    fn a_once_kind_is_checked_for_closure_literals_and_record_fields() {
+        // R815 at a binding: a closure literal's declared type, and a field's type, by kind.
+        let lit = "fn main() -> i64 {\n    let t: Fn(let once Fn() -> i64) -> i64 = fn [](let g: Fn() -> i64) -> i64 {\n\
+                   \x20       let a: i64 = g()\n        ret a\n    }\n    ret 0\n}\n";
+        assert_eq!(codes(lit).len(), 1);
+        assert_eq!(codes(lit)[0].0, "E328");
+        let fine = lit.replace("(let g: Fn() -> i64)", "(let g: once Fn() -> i64)");
+        assert_eq!(codes(&fine), []);
+        let field = "record R {\n    f: once Fn() -> i64\n}\n\
+                     fn take(sink r: R) -> i64 {\n    let g: Fn() -> i64 = r.f\n    ret 0\n}\n";
+        assert_eq!(codes(field).len(), 1);
+        assert_eq!(codes(field)[0].0, "E328");
+        let plain = field.replace("f: once Fn", "f: Fn");
+        assert_eq!(codes(&plain), []);
+    }
+
+    #[test]
+    fn a_once_value_meets_a_std_parameter_by_its_kind() {
+        // R815, R816: std's at-most-once parameters are `once`; its other function parameters
+        // are plain, so a `once` value passed to one is E328.
+        let src = "fn init(let o: Once[i64], let f: once Fn() -> i64) -> i64 {\n\
+                   \x20   let r: i64 = std.sync.once.get_or_init[i64](let o, let f)\n    ret r\n}\n";
+        assert_eq!(codes(src), []);
+        let lazy = "fn make(let f: once Fn() -> i64) -> Lazy[i64] {\n\
+                    \x20   let l: Lazy[i64] = std.sync.lazy.Lazy[i64](sink f)\n    ret l\n}\n";
+        assert_eq!(codes(lazy), []);
+        let plain = "fn any(let it: Iter[i64], let p: once Fn(let i64) -> bool) -> bool {\n\
+                     \x20   let r: bool = std.iter.ops.any[i64](let it, let p)\n    ret r\n}\n";
+        assert_eq!(codes(plain), [("E328".into(), 3, 53)]);
+        // A literal is no function value, whether the parameter is a `Callable` or a type
+        // parameter at a function type.
+        let literal = "fn add(inout xs: List[Fn() -> i64]) -> Unit {\n\
+                       \x20   std.list.append[Fn() -> i64](inout xs, sink 1)\n    ret ()\n}\n";
+        assert_eq!(codes(literal).first().map(|c| c.0.as_str()), Some("E201"));
     }
 
     #[test]
@@ -3285,6 +4785,46 @@ fn caller(cap io: Rand) -> Unit {
     }
 
     #[test]
+    fn a_move_in_one_par_branch_reaches_a_read_in_any_sibling() {
+        // #4239: branches run in any order or at once (9.2), so a later branch's move reaches an
+        // earlier branch's read; a branch's own read before its own move, and reads in two
+        // branches, are not use after move.
+        let head = "record A { xs: List[i64], n: i64 }\n\
+                    fn keep(sink xs: List[i64]) -> i64 {\n    ret 0\n}\n\
+                    fn look(let xs: List[i64]) -> i64 {\n    ret 0\n}\n";
+        let f = |par: &str, body: &str| {
+            codes(&format!(
+                "{head}fn f(sink xs: List[i64], sink ys: List[i64], sink h: A) -> Unit {{\n    {par} {{\n{body}    }}\n    ret ()\n}}\n"
+            ))
+        };
+        let read = "        { let a: i64 = look(let xs) }\n";
+        let take = "        { let b: i64 = keep(sink xs) }\n";
+        assert_eq!(
+            f("par concurrent", &format!("{read}{take}")),
+            [("E401".into(), 11, 33)]
+        );
+        assert_eq!(
+            f("par", &format!("{read}{take}")),
+            [("E401".into(), 11, 33)]
+        );
+        assert_eq!(
+            f("par", &format!("{take}{read}")),
+            [("E401".into(), 12, 33)]
+        );
+        // A part moved in one branch and the whole read in another.
+        let part = "        { let t: List[i64] = h.xs\n          let b: i64 = keep(sink t) }\n";
+        let whole = "        { let n: i64 = h.n\n          let u: List[i64] = h.xs }\n";
+        let got = f("par", &format!("{whole}{part}"));
+        assert_eq!(
+            got.iter().map(|d| d.0.as_str()).collect::<Vec<_>>(),
+            ["E401"]
+        );
+        let alone = "        { let a: i64 = look(let xs)\n          let b: i64 = keep(sink xs) }\n\
+                     \x20       { let c: i64 = look(let ys) }\n        { let d: i64 = look(let ys) }\n";
+        assert!(f("par", alone).is_empty(), "{:?}", f("par", alone));
+    }
+
+    #[test]
     fn match_arms_binding_one_name_are_checked_separately() {
         let src = "@linear\nrecord Handle { fd: i64 }\n\
                    sum Found { Hit { next: Handle }, Miss { next: Handle } }\n\
@@ -3317,6 +4857,23 @@ fn caller(cap io: Rand) -> Unit {
              \x20       Empty => {{ ret 0 }}\n    }}\n}}\n"
         );
         assert_eq!(codes(&src), []);
+    }
+
+    /// A sum whose field grows its own argument (`G[T]` holding `G[List[T]]`) meets a new
+    /// instance at every level; the walk ends, and an instance is linear where its field is
+    /// (#4267).
+    #[test]
+    fn a_sum_that_grows_its_argument_ends_the_linear_walk() {
+        let g = "sum G[T: Type] { Leaf { v: T }, Node { g: G[List[T]] } }\n";
+        let at = |arg: &str| {
+            format!(
+                "{GENERIC}{g}fn f(sink s: G[{arg}]) -> i64 {{\n    match s {{\n\
+                 \x20       Leaf {{ v: h }} => {{ ret 0 }}\n\
+                 \x20       Node {{ g: n }} => {{ ret 0 }}\n    }}\n}}\n"
+            )
+        };
+        assert_eq!(codes(&at("i64")), []);
+        assert_eq!(codes(&at("Handle")), [("E412".into(), 10, 5)]);
     }
 
     const HANDLE: &str =
@@ -3394,6 +4951,22 @@ fn caller(cap io: Rand) -> Unit {
     }
 
     #[test]
+    fn a_contract_passes_only_a_mutable_place_inout() {
+        // E403 holds in a contract as in a body (#3812); an `inout` parameter may be passed.
+        let src = "fn bump(inout n: i64) -> bool {\n    ret true\n}\n\
+                   fn f(let x: i64, inout y: i64) -> i64\n    requires bump(inout x)\n    ensures bump(inout y)\n{\n    ret x\n}\n";
+        assert_eq!(codes(src), [("E403".into(), 6, 25)]);
+    }
+
+    #[test]
+    fn a_contract_passes_neither_an_underscore_parameter_nor_the_result_inout() {
+        // A parameter named `_x` is no temporary, and `out` is not mutable (#3843).
+        let src = "fn bump(inout n: i64) -> bool {\n    ret true\n}\n\
+                   fn f(let _x: i64) -> i64\n    requires bump(inout _x)\n    ensures bump(inout out)\n{\n    ret _x\n}\n";
+        assert_eq!(codes(src), [("E403".into(), 6, 25), ("E403".into(), 7, 24)]);
+    }
+
+    #[test]
     fn mutual_recursion_needs_decreases() {
         let src = "fn a(let n: i64) -> i64\n    requires true\n{\n    let r: i64 = b(let n)\n    ret r\n}\n\
                    fn b(let n: i64) -> i64 {\n    let r: i64 = a(let n)\n    ret r\n}\n";
@@ -3442,21 +5015,23 @@ fn caller(cap io: Rand) -> Unit {
         };
         assert_eq!(
             only(
-                &format!("{head}{jumps}    let n: i64 = std.text.len(let v)\n    ret ()\n}}\n"),
+                &format!(
+                    "{head}{jumps}    let n: i64 = std.text.byte_len(let v)\n    ret ()\n}}\n"
+                ),
                 "E200"
             ),
             [11]
         );
         assert!(
-            only(&format!("{head}    let v: Str = \"a\"\n{jumps}    let n: i64 = std.text.len(let v)\n    ret ()\n}}\n"), "E200")
+            only(&format!("{head}    let v: Str = \"a\"\n{jumps}    let n: i64 = std.text.byte_len(let v)\n    ret ()\n}}\n"), "E200")
                 .is_empty()
         );
         assert!(
-            only(&format!("{head}    par {{\n        {{ let v: Str = y }}\n    }}\n    let n: i64 = std.text.len(let v)\n    ret ()\n}}\n"), "E200")
+            only(&format!("{head}    par {{\n        {{ let v: Str = y }}\n    }}\n    let n: i64 = std.text.byte_len(let v)\n    ret ()\n}}\n"), "E200")
                 .is_empty()
         );
         assert!(
-            only(&format!("{head}{jumps}    let v: Str = \"b\"\n    let n: i64 = std.text.len(let v)\n    ret ()\n}}\n"), "E200")
+            only(&format!("{head}{jumps}    let v: Str = \"b\"\n    let n: i64 = std.text.byte_len(let v)\n    ret ()\n}}\n"), "E200")
                 .is_empty()
         );
     }
@@ -3465,5 +5040,226 @@ fn caller(cap io: Rand) -> Unit {
     fn storing_a_borrowed_parameter_or_a_copy_value_moves_nothing() {
         let src = "fn f(let d: Str, let n: i64) -> i64 {\n    let p: Tuple(Str, i64) = (d, n)\n    let q: Tuple(Str, i64) = (d, n)\n    ret n\n}\n";
         assert_eq!(codes(src), []);
+    }
+
+    #[test]
+    fn a_returned_iterator_names_the_views_it_holds() {
+        // `filter` keeps its iterator and its closure (R1335), and both hold `xs`.
+        let src = "fn f(let xs: View[i64]) -> Iter[i64]FROM {
+            let it: Iter[i64] = std.slices.iter[i64](let xs)
+            let p: Fn(let i64) -> bool = fn [let xs](let i: i64) -> bool {
+                let a: i64 = xs[0]
+                let b: bool = lt_i64(let a, let i)
+                ret b
+            }
+            let out: Iter[i64] = std.iter.ops.filter[i64](sink it, let p)
+            ret out
+        }";
+        let got = codes(&src.replace("FROM", ""));
+        assert_eq!(
+            got.iter().map(|d| (d.0.as_str(), d.1)).collect::<Vec<_>>(),
+            [("E414", 10)]
+        );
+        assert_eq!(codes(&src.replace("FROM", " from xs")), []);
+    }
+
+    #[test]
+    fn a_lazy_iterator_keeps_the_views_its_closure_captured() {
+        let src = "fn f(let ys: List[i64]) -> i64 {
+            var xs: List[i64] = std.list.new[i64]()
+            std.list.append[i64](inout xs, sink 1)
+            let v: View[i64] = std.list.view[i64](let xs)
+            let it: Iter[i64] = std.list.iter[i64](let ys)
+            let p: Fn(let i64) -> bool = fn [let v](let i: i64) -> bool {
+                let a: i64 = v[0]
+                let b: bool = lt_i64(let a, let i)
+                ret b
+            }
+            let kept: Iter[i64] = std.iter.ops.filter[i64](sink it, let p)
+            std.list.append[i64](inout xs, sink 2)
+            let n: i64 = std.iter.ops.count[i64](let kept)
+            ret n
+        }";
+        let got = codes(src);
+        assert_eq!(
+            got.iter().map(|d| (d.0.as_str(), d.1)).collect::<Vec<_>>(),
+            [("E402", 13)]
+        );
+    }
+
+    #[test]
+    fn reinitializing_a_consumed_iterator_frees_nothing_its_adapter_holds() {
+        let src = "fn f(let xs: View[i64]) -> i64 {
+            var it: Iter[i64] = std.slices.iter[i64](let xs)
+            let next: Iter[i64] = std.iter.ops.take[i64](sink it, let 1)
+            it = std.slices.iter[i64](let xs)
+            let a: i64 = std.iter.ops.count[i64](let next)
+            let b: i64 = std.iter.ops.count[i64](let it)
+            let c: i64 = add_checked_i64(let a, let b)
+            ret c
+        }";
+        assert_eq!(codes(src), []);
+    }
+
+    /// #3823: a std call's result is its declaration's at the call's type arguments, checked
+    /// against the binding as a function call's is.
+    #[test]
+    fn a_std_result_is_checked_against_its_binding() {
+        let src = "fn main(cap io: Io) -> Unit {
+    let t: Str = \"hello\"
+    let u: i64 = std.text.view(let t)
+    ret ()
+}";
+        assert_eq!(codes(src), [("E201".into(), 4, 18)]);
+        let src = "fn main(cap io: Io) -> Unit {
+    let t: Str = \"hello\"
+    var xs: List[StrView] = std.list.new[StrView]()
+    let v: StrView = std.text.view(let t)
+    std.list.append[StrView](inout xs, sink v)
+    let u: StrView = std.list.get[StrView](let xs, let 0)
+    let w: i64 = std.list.get[StrView](let xs, let 0)
+    ret ()
+}";
+        assert_eq!(codes(src), [("E201".into(), 7, 22), ("E201".into(), 8, 18)]);
+    }
+
+    /// #3824: a generic function's result is its declared result at the call's type
+    /// arguments, checked against the binding.
+    #[test]
+    fn a_generic_result_is_checked_against_its_binding() {
+        let src = "fn id[T: Type](let x: T) -> T {
+    ret x
+}
+
+fn main(cap io: Io) -> Unit {
+    let t: Str = \"a\"
+    let u: i64 = id[Str](let t)
+    ret ()
+}";
+        assert_eq!(codes(src), [("E201".into(), 8, 18)]);
+        let src = "fn id[T: Type](let x: T) -> T {
+    ret x
+}
+
+fn main(cap io: Io) -> Unit {
+    let t: Str = \"a\"
+    let u: Str = id[Str](let t)
+    ret ()
+}";
+        assert_eq!(codes(src), []);
+    }
+
+    #[test]
+    fn a_well_typed_std_result_is_clean() {
+        let src = "fn main(cap io: Io) -> Unit {
+    let t: Str = \"hello\"
+    var xs: List[StrView] = std.list.new[StrView]()
+    let v: StrView = std.text.view(let t)
+    std.list.append[StrView](inout xs, sink v)
+    let n: i64 = std.list.len[StrView](let xs)
+    let o: Option[StrView] = std.list.get[StrView](let xs, let 0)
+    let d: Map[Str, i64] = std.dict.new[Str, i64]()
+    let k: Option[i64] = std.dict.get[Str, i64](let d, let t)
+    ret ()
+}";
+        assert_eq!(codes(src), []);
+    }
+
+    #[test]
+    fn a_std_result_core_cannot_spell_is_not_compared() {
+        // `get` without its type argument names no type, so its result stays unknown, as
+        // before #3823.
+        let src = "fn main(cap io: Io) -> Unit {
+    var xs: List[i64] = std.list.new[i64]()
+    std.list.append[i64](inout xs, sink 1)
+    let u: Str = std.list.get(let xs, let 0)
+    ret ()
+}";
+        assert_eq!(codes(src), []);
+    }
+
+    #[test]
+    fn a_std_result_mismatch_spans_the_whole_call() {
+        // The quote grows from the span, so a span of `std` alone quoted part of the line
+        // (#3824 item 2).
+        let src = "module t
+fn main(cap io: Io) -> Unit {
+    let t: Str = \"hello\"
+    let u: i64 = std.text.view(let t)
+    ret ()
+}";
+        let (m, d) = yan_core::parse("t.yir", src);
+        assert!(d.is_empty());
+        let got: Vec<_> = check("t.yir", src, &m.unwrap())
+            .into_iter()
+            .map(|d| {
+                (
+                    d.code,
+                    d.span.line,
+                    d.span.col,
+                    d.span.end_line,
+                    d.span.end_col,
+                )
+            })
+            .collect();
+        assert_eq!(got, [("E201".into(), 4, 18, 4, 38)]);
+    }
+
+    #[test]
+    fn a_discarded_std_result_is_e312() {
+        let src = "fn main(cap io: Io) -> Unit {
+    let t: Str = \"hello\"
+    std.text.view(let t)
+    ret ()
+}";
+        assert_eq!(codes(src), [("E312".into(), 4, 5)]);
+    }
+
+    #[test]
+    fn an_assigned_try_result_must_be_inspected() {
+        let never = "fn f() -> i64 fail Str {
+    ret 1
+}
+fn main(cap io: Io) -> Unit {
+    var r: Result[i64, Str] = Ok { value: 0 }
+    r = try f()
+    ret ()
+}";
+        assert_eq!(codes(never), [("E311".into(), 7, 9)]);
+        let read = "fn f() -> i64 fail Str {
+    ret 1
+}
+fn main(cap io: Io) -> Unit {
+    var r: Result[i64, Str] = Ok { value: 0 }
+    r = try f()
+    match r {
+        Ok { value: v } => {}
+        Err { error: e } => { std.io.print(cap io, let e) }
+    }
+    ret ()
+}";
+        assert_eq!(codes(read), []);
+        let in_loop = "fn f() -> i64 fail Str {
+    ret 1
+}
+fn main(cap io: Io) -> Unit {
+    var r: Result[i64, Str] = Ok { value: 0 }
+    var i: i64 = 0
+    loop 'l {
+        let c: bool = lt_i64(let i, let 3)
+        if c {
+        } else {
+            break 'l
+        }
+        r = try f()
+        i = add_checked_i64(let i, let 1)
+    }
+    match r {
+        Ok { value: v } => {}
+        Err { error: e } => { std.io.print(cap io, let e) }
+    }
+    ret ()
+}";
+        assert_eq!(codes(in_loop), []);
     }
 }

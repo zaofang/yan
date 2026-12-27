@@ -1,0 +1,6 @@
+spec = "19.1, 18.2"
+rows = ["R1477"]
+note = "`main` copies `conv.bad`, whose body has a type error: the check of `main` reports it once, as `conv`'s own check does, and not again from the Yan Core checker on the copy (RFC 0187 D2, #3858)"
+commands = [["check", "src/main.yn"]]
+exit = 1
+milestone = "M2a"

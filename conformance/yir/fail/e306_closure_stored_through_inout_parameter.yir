@@ -1,0 +1,39 @@
+-- spec: 4.5, 7.2
+-- rows: R1525, R1433
+-- note: an `inout` or `MutView` parameter is handed back to the caller, so a closure stored in it by a callee or assigned into it escapes with the capability it captures (#4306)
+-- expect: E306 at 17:38
+-- expect: E306 at 26:13
+-- expect: E306 at 34:16
+
+module conf.e306_inout_store
+
+fn keep(cap io: Io, inout xs: List[Fn(let Str) -> Unit], let f: Fn(let Str) -> Unit) -> Unit {
+    let g: Fn(let Str) -> Unit = copy f
+    std.list.append[Fn(let Str) -> Unit](inout xs, sink g)
+    ret ()
+}
+
+fn fill(cap io: Io, inout xs: List[Fn(let Str) -> Unit]) -> Unit {
+    let k: Fn(let Str) -> Unit = fn [let io](let s: Str) -> Unit {
+        let u: Unit = std.io.print(cap io, let s)
+        ret u
+    }
+    keep(cap io, inout xs, let k)
+    ret ()
+}
+
+fn whole(cap io: Io, inout g: Fn(let Str) -> Unit) -> Unit {
+    g = fn [let io](let s: Str) -> Unit {
+        let u: Unit = std.io.print(cap io, let s)
+        ret u
+    }
+    ret ()
+}
+
+fn element(cap io: Io, let m: MutView[Fn(let Str) -> Unit]) -> Unit {
+    m[0] = fn [let io](let s: Str) -> Unit {
+        let u: Unit = std.io.print(cap io, let s)
+        ret u
+    }
+    ret ()
+}

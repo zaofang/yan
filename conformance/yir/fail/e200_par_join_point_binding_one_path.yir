@@ -1,0 +1,17 @@
+-- spec: 9.2
+-- rows: R1517
+-- note: the branch completes without running its join point body when `c` is false, so what the body binds is not exported; the engines printed `None` and 0 (#3406)
+-- expect: E200 at 14:40
+
+module conf.e200_par_join_point_binding_one_path
+
+fn main(cap io: Io) -> Unit {
+    let c: bool = lt_i64(let 2, let 1)
+    par {
+        { jp k() { let p: i64 = 5 }
+          if c { jump k() } else { } }
+    }
+    let s: Str = std.fmt.show[i64](let p)
+    std.io.print(cap io, let s)
+    ret ()
+}

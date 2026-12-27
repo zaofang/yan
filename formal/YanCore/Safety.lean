@@ -283,12 +283,29 @@ theorem atomOk_ok (hp : ProgOk c.p c.S) (he : EnvOk c st.env) (hs : InScope sc s
       cases args with
       | nil => exact ⟨_, rfl, .int (by simpa [isIntTy] using h)⟩
       | cons => simp [isIntTy] at h
+  · rename_i x
+    simp only [Bool.or_eq_true, beq_iff_eq, Bool.and_eq_true] at h
+    rcases h with h | ⟨⟨⟨rfl, _⟩, hnul⟩, ht⟩
+    · exact atomTy_ok hp he hs h
+    · obtain ⟨u, rfl⟩ : ∃ u, t = .named "Option" [u] := by
+        unfold Ty.isOption at ht; split at ht
+        · exact ⟨_, rfl⟩
+        · cases ht
+      have hnone : st.env["None"]? = none := by
+        cases hv : st.env["None"]? with
+        | none => rfl
+        | some v => obtain ⟨_, _, _, hn⟩ := he "None" v hv; rw [hnul] at hn; cases hn
+      refine ⟨.data "None" [], ?_, .none⟩
+      have := shapes_nullary hp "None"
+      rw [hnul] at this
+      simp [atomValue, hnone, this]
   · exact atomTy_ok hp he hs (by simpa using h)
 
 theorem atomOk_of_atomTy (h : c.atomTy sc a = some t) : c.atomOk sc a t = true := by
   unfold Ctx.atomOk
   split
   · simp [Ctx.atomTy] at h; subst h; rfl
+  · simp [h]
   · simp [h]
 
 theorem getVar_ok (h : st.env[x]? = some v) : getVar x st = .ok v st := by simp [getVar, h]
@@ -504,20 +521,30 @@ theorem writePath_ok (hp : ProgOk c.p c.S) : ∀ (path : List Step) (old new : V
 theorem vty_data_inv (h : VTy S (.data n vs) t) :
     (∃ sh, S[n]? = some sh ∧ t = tyName (sh.sum.getD n) ∧ builtinTy (sh.sum.getD n) = false ∧ FTy S vs sh.fields) ∨
     (∃ v a e, n = "Ok" ∧ vs = [("value", v)] ∧ t = .named "Result" [a, e] ∧ VTy S v a) ∨
-    (∃ v a e, n = "Err" ∧ vs = [("error", v)] ∧ t = .named "Result" [a, e] ∧ VTy S v e) := by
+    (∃ v a e, n = "Err" ∧ vs = [("error", v)] ∧ t = .named "Result" [a, e] ∧ VTy S v e) ∨
+    (∃ v a, n = "Some" ∧ vs = [("value", v)] ∧ t = .named "Option" [a] ∧ VTy S v a) ∨
+    (∃ a, n = "None" ∧ vs = [] ∧ t = .named "Option" [a]) ∨
+    (∃ a b u, n = "std.MutView" ∧ vs = [("lo", .int a), ("len", .int b)] ∧ t = .named "std.MutView" [u]) := by
   cases h with
   | data h1 h2 h3 => exact .inl ⟨_, h1, rfl, h2, h3⟩
   | ok h => exact .inr (.inl ⟨_, _, _, rfl, rfl, rfl, h⟩)
-  | err h => exact .inr (.inr ⟨_, _, _, rfl, rfl, rfl, h⟩)
+  | err h => exact .inr (.inr (.inl ⟨_, _, _, rfl, rfl, rfl, h⟩))
+  | some h => exact .inr (.inr (.inr (.inl ⟨_, _, rfl, rfl, rfl, h⟩)))
+  | none => exact .inr (.inr (.inr (.inr (.inl ⟨_, rfl, rfl, rfl⟩))))
+  | mutView => exact .inr (.inr (.inr (.inr (.inr ⟨_, _, _, rfl, rfl, rfl⟩))))
 
 theorem ctorFields_fty (h : c.ctorFields t n = some fts) (hv : VTy c.S (.data n vs) t) : FTy c.S vs fts := by
-  rcases vty_data_inv hv with ⟨sh, hsh, rfl, hb, hf⟩ | ⟨v, a, e, rfl, rfl, rfl, hva⟩ | ⟨v, a, e, rfl, rfl, rfl, hve⟩
+  rcases vty_data_inv hv with ⟨sh, hsh, rfl, hb, hf⟩ | ⟨v, a, e, rfl, rfl, rfl, hva⟩ | ⟨v, a, e, rfl, rfl, rfl, hve⟩ |
+    ⟨v, a, rfl, rfl, rfl, hva⟩ | ⟨a, rfl, rfl, rfl⟩ | ⟨a, b, u, rfl, rfl, rfl⟩
   · simp only [Ctx.ctorFields, tyName, hsh] at h
     split at h
     · cases h; exact hf
     · cases h
   · simp [Ctx.ctorFields] at h; subst h; exact .cons hva .nil
   · simp [Ctx.ctorFields] at h; subst h; exact .cons hve .nil
+  · simp [Ctx.ctorFields] at h; subst h; exact .cons hva .nil
+  · simp [Ctx.ctorFields] at h; subst h; exact .nil
+  · simp [Ctx.ctorFields] at h
 
 mutual
 theorem matchPat_ok (hp : ProgOk c.p c.S) : ∀ (q : Pat) (t : Ty) (v : Value) (xs : List String)
@@ -553,7 +580,15 @@ theorem matchPat_ok (hp : ProgOk c.p c.S) : ∀ (q : Pat) (t : Ty) (v : Value) (
       · rename_i hnm; simp only [bne_iff_ne, ne_eq, Decidable.not_not] at hnm; subst hnm
         exact matchFields_ok hp fs fts vs xs bs hf (ctorFields_fty hc hv) hm
     | _ => simp [matchPat] at hm
-  | .tuple qs, t, v, xs, bs, hq, _, _ => by simp [Ctx.patOk] at hq
+  | .tuple qs, t, v, xs, bs, hq, hv, hm => by
+    cases hv with
+    | tuple hl =>
+      simp only [Ctx.patOk] at hq
+      simp only [matchPat] at hm
+      split at hm
+      · cases hm
+      · exact matchItems_ok hp qs _ _ xs bs hq hl hm
+    | _ => simp [Ctx.patOk, tyName, Ty.fn] at hq
   | .alt a b, t, v, xs, bs, hq, hv, hm => by
     simp only [Ctx.patOk] at hq
     split at hq
@@ -599,6 +634,38 @@ theorem matchFields_ok (hp : ProgOk c.p c.S) : ∀ (fs : List (String × Pat)) (
           · simp [s2 y h]
       · cases hq
     · cases hq
+
+theorem matchItems_ok (hp : ProgOk c.p c.S) : ∀ (qs : List Pat) (ts : List Ty) (vs : List Value)
+    (xs : List String) (bs : List (String × Value)),
+    c.patItems qs ts = some xs → LTy c.S vs ts → matchItems c.p qs vs = some bs →
+    BindsOk c bs ∧ ∀ x ∈ xs, x ∈ bs.map (·.1)
+  | [], ts, vs, xs, bs, hq, _, hm => by
+    cases ts with
+    | nil =>
+      simp [Ctx.patItems] at hq; subst hq
+      cases vs <;> simp [matchItems] at hm <;> subst hm <;> exact ⟨(fun _ _ h => nomatch h), by simp⟩
+    | cons _ _ => simp [Ctx.patItems] at hq
+  | q :: qs, [], vs, xs, bs, hq, _, _ => by simp [Ctx.patItems] at hq
+  | q :: qs, t :: ts, vs, xs, bs, hq, hv, hm => by
+    cases hv with
+    | cons hvt hvs =>
+      simp only [Ctx.patItems] at hq
+      split at hq
+      · rename_i x1 x2 h1 h2
+        cases hq
+        simp only [matchItems, Option.bind_eq_bind, Option.bind_eq_some_iff] at hm
+        obtain ⟨b1, hb1, b2, hb2, hb⟩ := hm
+        simp only [pure, Option.some.injEq] at hb; subst hb
+        obtain ⟨o1, s1⟩ := matchPat_ok hp q t _ x1 b1 h1 hvt hb1
+        obtain ⟨o2, s2⟩ := matchItems_ok hp qs ts _ x2 b2 h2 hvs hb2
+        refine ⟨fun y w hy => ?_, fun y hy => ?_⟩
+        · rcases List.mem_append.1 hy with h | h
+          · exact o1 y w h
+          · exact o2 y w h
+        · rcases List.mem_append.1 hy with h | h
+          · simp [s1 y h]
+          · simp [s2 y h]
+      · cases hq
 end
 
 /-! ## Built-ins -/
@@ -653,10 +720,16 @@ theorem vtys_three (h : VTys S vs [t1, t2, t3]) :
   match vs, h with
   | [v1, v2, v3], ⟨h1, h2, h3, _⟩ => exact ⟨v1, v2, v3, rfl, h1, h2, h3⟩
 
-/-- No value has type `Option[T]`: the checker types no `Some` or `None`. -/
-theorem vty_option (h : VTy S v (.named "Option" [t])) : False := by
-  generalize hT : Ty.named "Option" [t] = T at h
-  cases h <;> simp_all [tyName, Ty.fn]
+/-- A value of type `Option[i64]` is a slice bound. -/
+theorem vty_optInt (h : VTy S v (.named "Option" [tyName "i64"])) : ∃ o, optInt? v = some o := by
+  generalize hT : Ty.named "Option" [tyName "i64"] = T at h
+  cases h
+  case some hv =>
+    simp only [Ty.named.injEq, List.cons.injEq, and_true, true_and] at hT; subst hT
+    obtain ⟨i, rfl⟩ := vty_int hv (by decide)
+    exact ⟨_, rfl⟩
+  case none => exact ⟨_, rfl⟩
+  all_goals simp_all [tyName, Ty.fn]
 
 /-- A std function on string views, given values of its argument types, returns a value of its
 result type. -/
@@ -670,9 +743,13 @@ theorem strOp_ok (hv : VTys S vs (strSig name).1) : IntrOk S (strOp name vs) (st
     exact intrOk_pure (.int (by decide))
   simp only [h1, if_false, Bool.false_eq_true] at hv ⊢
   by_cases h2 : (name == "std.str_slices.slice_clamped") = true
-  · simp only [h2, if_true] at hv
-    obtain ⟨_, _, _, _, _, hv2, _⟩ := vtys_three hv
-    exact (vty_option hv2).elim
+  · simp only [h2, if_true] at hv ⊢
+    obtain ⟨v1, v2, v3, rfl, hv1, hv2, hv3⟩ := vtys_three hv
+    obtain ⟨x, rfl⟩ := vty_strView hv1
+    obtain ⟨o2, e2⟩ := vty_optInt hv2
+    obtain ⟨o3, e3⟩ := vty_optInt hv3
+    simp only [e2, e3]
+    exact intrOk_pure .strView
   simp only [h2, if_false, Bool.false_eq_true] at hv ⊢
   by_cases h3 : (name == "std.text.view") = true
   · simp only [h3, if_true] at hv ⊢
@@ -683,6 +760,297 @@ theorem strOp_ok (hv : VTys S vs (strSig name).1) : IntrOk S (strOp name vs) (st
     obtain ⟨v1, rfl, hv1⟩ := vtys_one hv
     obtain ⟨x, rfl⟩ := vty_strView hv1
     exact intrOk_pure .str
+
+/-- A value of a list type is a list of values of its element type. -/
+theorem vty_list (h : VTy S v (.named "List" [t])) : ∃ xs, v = .list xs ∧ ETy S xs t := by
+  generalize hT : Ty.named "List" [t] = T at h
+  cases h
+  case list hl =>
+    simp only [Ty.named.injEq, List.cons.injEq, and_true, true_and] at hT; subst hT
+    exact ⟨_, rfl, hl⟩
+  all_goals simp_all [tyName, Ty.fn]
+
+theorem ety_append : ETy S xs t → VTy S v t → ETy S (xs ++ [v]) t
+  | .nil, h => .cons h .nil
+  | .cons h1 h2, h => .cons h1 (ety_append h2 h)
+
+theorem ety_get : ∀ {xs : List Value} {i : Nat}, ETy S xs t → xs[i]? = some v → VTy S v t
+  | [], _, _, h => by simp at h
+  | _ :: _, 0, .cons h1 _, h => by simp at h; subst h; exact h1
+  | _ :: _, _ + 1, .cons _ h2, h => ety_get h2 (by simpa using h)
+
+theorem vty_view (h : VTy S v (.named "std.View" [t])) : ∃ xs, v = .list xs ∧ ETy S xs t := by
+  generalize hT : Ty.named "std.View" [t] = T at h
+  cases h
+  case view hl =>
+    simp only [Ty.named.injEq, List.cons.injEq, and_true, true_and] at hT; subst hT
+    exact ⟨_, rfl, hl⟩
+  all_goals simp_all [tyName, Ty.fn]
+
+theorem vty_mutView (h : VTy S v (.named "std.MutView" [t])) :
+    ∃ a b, v = .data "std.MutView" [("lo", .int a), ("len", .int b)] := by
+  generalize hT : Ty.named "std.MutView" [t] = T at h
+  cases h
+  case mutView => exact ⟨_, _, rfl⟩
+  all_goals simp_all [tyName, Ty.fn]
+
+theorem ety_drop : ∀ {xs : List Value} {n : Nat}, ETy S xs t → ETy S (xs.drop n) t
+  | [], _, h => by simpa using h
+  | _ :: _, 0, h => by simpa using h
+  | _ :: _, _ + 1, .cons _ h2 => by simpa using ety_drop h2
+
+theorem ety_take : ∀ {xs : List Value} {n : Nat}, ETy S xs t → ETy S (xs.take n) t
+  | [], _, _ => by simpa using ETy.nil
+  | _ :: _, 0, _ => by simpa using ETy.nil
+  | _ :: _, _ + 1, .cons h1 h2 => by simpa using ETy.cons h1 (ety_take h2)
+
+theorem ety_set : ∀ {xs : List Value} {i : Nat}, ETy S xs t → VTy S v t → ETy S (xs.set i v) t
+  | [], _, h, _ => by simpa using h
+  | _ :: _, 0, .cons _ h2, h => by simpa using ETy.cons h h2
+  | _ :: _, _ + 1, .cons h1 h2, h => by simpa using ETy.cons h1 (ety_set h2 h)
+
+theorem vtys_four (h : VTys S vs [t1, t2, t3, t4]) :
+    ∃ v1 v2 v3 v4, vs = [v1, v2, v3, v4] ∧ VTy S v1 t1 ∧ VTy S v2 t2 ∧ VTy S v3 t3 ∧ VTy S v4 t4 := by
+  match vs, h with
+  | [v1, v2, v3, v4], ⟨h1, h2, h3, h4, _⟩ => exact ⟨v1, v2, v3, v4, rfl, h1, h2, h3, h4⟩
+
+/-- A std function on lists, given values of its argument types, returns a value of its result
+type or panics. -/
+theorem listFn_ok (h : listSig op t = some (ts, r)) (hv : VTys S vs ts) :
+    ∃ act, listFn op vs = some act ∧ IntrOk S act r := by
+  unfold listSig at h
+  unfold listFn
+  by_cases h1 : (op == "new") = true
+  · simp only [h1, if_true, Option.some.injEq, Prod.mk.injEq] at h ⊢
+    obtain ⟨rfl, rfl⟩ := h
+    match vs, hv with
+    | [], _ => exact ⟨_, rfl, intrOk_pure (.list .nil)⟩
+  simp only [h1, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h2 : (op == "append") = true
+  · simp only [h2, if_true, Option.some.injEq, Prod.mk.injEq] at h ⊢
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨v1, v2, rfl, hv1, hv2⟩ := vtys_two hv
+    obtain ⟨xs, rfl, hxs⟩ := vty_list hv1
+    exact ⟨_, rfl, intrOk_pure (.list (ety_append hxs hv2))⟩
+  simp only [h2, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h3 : (op == "at") = true
+  · simp only [h3, if_true, Option.some.injEq, Prod.mk.injEq] at h ⊢
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨v1, v2, rfl, hv1, hv2⟩ := vtys_two hv
+    obtain ⟨xs, rfl, hxs⟩ := vty_list hv1
+    obtain ⟨i, rfl⟩ := vty_int hv2 (by decide)
+    refine ⟨_, rfl, ?_⟩
+    dsimp only
+    refine intrOk_ite intrOk_panic ?_
+    split
+    · rename_i w hw; exact intrOk_pure (ety_get hxs hw)
+    · exact intrOk_panic
+  simp only [h3, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h4 : (op == "len") = true
+  · simp only [h4, if_true, Option.some.injEq, Prod.mk.injEq] at h ⊢
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨v1, rfl, hv1⟩ := vtys_one hv
+    obtain ⟨xs, rfl, _⟩ := vty_list hv1
+    exact ⟨_, rfl, intrOk_pure (.int (by decide))⟩
+  simp only [h4, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h5 : (op == "view") = true
+  · simp only [h5, if_true, Option.some.injEq, Prod.mk.injEq] at h ⊢
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨v1, rfl, hv1⟩ := vtys_one hv
+    obtain ⟨xs, rfl, hxs⟩ := vty_list hv1
+    exact ⟨_, rfl, intrOk_pure (.view hxs)⟩
+  simp only [h5, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h6 : (op == "v_len") = true
+  · simp only [h6, if_true, Option.some.injEq, Prod.mk.injEq] at h ⊢
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨v1, rfl, hv1⟩ := vtys_one hv
+    obtain ⟨xs, rfl, _⟩ := vty_view hv1
+    exact ⟨_, rfl, intrOk_pure (.int (by decide))⟩
+  simp only [h6, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h7 : (op == "v_at") = true
+  · simp only [h7, if_true, Option.some.injEq, Prod.mk.injEq] at h ⊢
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨v1, v2, rfl, hv1, hv2⟩ := vtys_two hv
+    obtain ⟨xs, rfl, hxs⟩ := vty_view hv1
+    obtain ⟨i, rfl⟩ := vty_int hv2 (by decide)
+    refine ⟨_, rfl, ?_⟩
+    dsimp only
+    refine intrOk_ite intrOk_panic ?_
+    split
+    · rename_i w hw; exact intrOk_pure (ety_get hxs hw)
+    · exact intrOk_panic
+  simp only [h7, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h8 : (op == "v_slice") = true
+  · simp only [h8, if_true, Option.some.injEq, Prod.mk.injEq] at h ⊢
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨v1, v2, v3, rfl, hv1, hv2, hv3⟩ := vtys_three hv
+    obtain ⟨xs, rfl, hxs⟩ := vty_view hv1
+    obtain ⟨o2, e2⟩ := vty_optInt hv2
+    obtain ⟨o3, e3⟩ := vty_optInt hv3
+    refine ⟨_, rfl, ?_⟩
+    simp only [e2, e3]
+    exact intrOk_pure (.view (ety_take (ety_drop hxs)))
+  simp only [h8, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h9 : (op == "mut_view") = true
+  · simp only [h9, if_true, Option.some.injEq, Prod.mk.injEq] at h ⊢
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨v1, rfl, hv1⟩ := vtys_one hv
+    obtain ⟨xs, rfl, _⟩ := vty_list hv1
+    exact ⟨_, rfl, intrOk_pure .mutView⟩
+  simp only [h9, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h10 : (op == "mv_len") = true
+  · simp only [h10, if_true, Option.some.injEq, Prod.mk.injEq] at h ⊢
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨v1, rfl, hv1⟩ := vtys_one hv
+    obtain ⟨a, b, rfl⟩ := vty_mutView hv1
+    exact ⟨_, rfl, intrOk_pure (.int (by decide))⟩
+  simp only [h10, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h11 : (op == "mv_slice") = true
+  · simp only [h11, if_true, Option.some.injEq, Prod.mk.injEq] at h ⊢
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨v1, v2, v3, rfl, hv1, hv2, hv3⟩ := vtys_three hv
+    obtain ⟨a, b, rfl⟩ := vty_mutView hv1
+    obtain ⟨o2, e2⟩ := vty_optInt hv2
+    obtain ⟨o3, e3⟩ := vty_optInt hv3
+    refine ⟨_, rfl, ?_⟩
+    simp only [e2, e3]
+    exact intrOk_pure .mutView
+  simp only [h11, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h12 : (op == "mv_at") = true
+  · simp only [h12, if_true, Option.some.injEq, Prod.mk.injEq] at h ⊢
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨v1, v2, v3, rfl, hv1, hv2, hv3⟩ := vtys_three hv
+    obtain ⟨xs, rfl, hxs⟩ := vty_list hv1
+    obtain ⟨a, b, rfl⟩ := vty_mutView hv2
+    obtain ⟨i, rfl⟩ := vty_int hv3 (by decide)
+    refine ⟨_, rfl, ?_⟩
+    dsimp only
+    refine intrOk_ite intrOk_panic ?_
+    split
+    · rename_i w hw; exact intrOk_pure (ety_get hxs hw)
+    · exact intrOk_panic
+  simp only [h12, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h13 : (op == "mv_set") = true
+  · simp only [h13, if_true, Option.some.injEq, Prod.mk.injEq] at h ⊢
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨v1, v2, v3, v4, rfl, hv1, hv2, hv3, hv4⟩ := vtys_four hv
+    obtain ⟨xs, rfl, hxs⟩ := vty_list hv1
+    obtain ⟨a, b, rfl⟩ := vty_mutView hv2
+    obtain ⟨i, rfl⟩ := vty_int hv3 (by decide)
+    exact ⟨_, rfl, intrOk_ite intrOk_panic (intrOk_pure (.list (ety_set hxs hv4)))⟩
+  simp only [h13, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h14 : (op == "mv_view") = true
+  · simp only [h14, if_true, Option.some.injEq, Prod.mk.injEq] at h ⊢
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨v1, v2, rfl, hv1, hv2⟩ := vtys_two hv
+    obtain ⟨xs, rfl, hxs⟩ := vty_list hv1
+    obtain ⟨a, b, rfl⟩ := vty_mutView hv2
+    exact ⟨_, rfl, intrOk_pure (.view (ety_take (ety_drop hxs)))⟩
+  simp only [h14, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h15 : (op == "v_exact") = true
+  · simp only [h15, if_true, Option.some.injEq, Prod.mk.injEq] at h ⊢
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨v1, v2, v3, rfl, hv1, hv2, hv3⟩ := vtys_three hv
+    obtain ⟨xs, rfl, hxs⟩ := vty_view hv1
+    obtain ⟨a, rfl⟩ := vty_int hv2 (by decide)
+    obtain ⟨b, rfl⟩ := vty_int hv3 (by decide)
+    exact ⟨_, rfl, intrOk_ite intrOk_panic (intrOk_pure (.view (ety_take (ety_drop hxs))))⟩
+  simp only [h15, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h16 : (op == "v_bisl") = true
+  · simp only [h16, if_true, Option.some.injEq, Prod.mk.injEq] at h ⊢
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨v1, v2, rfl, hv1, hv2⟩ := vtys_two hv
+    obtain ⟨xs, rfl, _⟩ := vty_view hv1
+    obtain ⟨a, rfl⟩ := vty_int hv2 (by decide)
+    exact ⟨_, rfl, intrOk_pure (.int (by decide))⟩
+  simp only [h16, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h17 : (op == "v_bisr") = true
+  · simp only [h17, if_true, Option.some.injEq, Prod.mk.injEq] at h ⊢
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨v1, v2, rfl, hv1, hv2⟩ := vtys_two hv
+    obtain ⟨xs, rfl, _⟩ := vty_view hv1
+    obtain ⟨a, rfl⟩ := vty_int hv2 (by decide)
+    exact ⟨_, rfl, intrOk_pure (.int (by decide))⟩
+  simp only [h17, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h18 : (op == "v_count") = true
+  · simp only [h18, if_true, Option.some.injEq, Prod.mk.injEq] at h ⊢
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨v1, v2, rfl, hv1, hv2⟩ := vtys_two hv
+    obtain ⟨xs, rfl, _⟩ := vty_view hv1
+    obtain ⟨a, rfl⟩ := vty_int hv2 (by decide)
+    exact ⟨_, rfl, intrOk_pure (.int (by decide))⟩
+  simp only [h18, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h19 : (op == "v_has") = true
+  · simp only [h19, if_true, Option.some.injEq, Prod.mk.injEq] at h ⊢
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨v1, v2, rfl, hv1, hv2⟩ := vtys_two hv
+    obtain ⟨xs, rfl, _⟩ := vty_view hv1
+    obtain ⟨a, rfl⟩ := vty_int hv2 (by decide)
+    exact ⟨_, rfl, intrOk_pure .bool⟩
+  simp only [h19, if_false, Bool.false_eq_true] at h
+  cases h
+
+theorem listFn_none (h : listSig op t = none) : listFn op vs = none := by
+  unfold listSig at h
+  unfold listFn
+  by_cases h1 : (op == "new") = true
+  · simp only [h1, if_true] at h; cases h
+  simp only [h1, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h2 : (op == "append") = true
+  · simp only [h2, if_true] at h; cases h
+  simp only [h2, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h3 : (op == "at") = true
+  · simp only [h3, if_true] at h; cases h
+  simp only [h3, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h4 : (op == "len") = true
+  · simp only [h4, if_true] at h; cases h
+  simp only [h4, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h5 : (op == "view") = true
+  · simp only [h5, if_true] at h; cases h
+  simp only [h5, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h6 : (op == "v_len") = true
+  · simp only [h6, if_true] at h; cases h
+  simp only [h6, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h7 : (op == "v_at") = true
+  · simp only [h7, if_true] at h; cases h
+  simp only [h7, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h8 : (op == "v_slice") = true
+  · simp only [h8, if_true] at h; cases h
+  simp only [h8, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h9 : (op == "mut_view") = true
+  · simp only [h9, if_true] at h; cases h
+  simp only [h9, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h10 : (op == "mv_len") = true
+  · simp only [h10, if_true] at h; cases h
+  simp only [h10, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h11 : (op == "mv_slice") = true
+  · simp only [h11, if_true] at h; cases h
+  simp only [h11, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h12 : (op == "mv_at") = true
+  · simp only [h12, if_true] at h; cases h
+  simp only [h12, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h13 : (op == "mv_set") = true
+  · simp only [h13, if_true] at h; cases h
+  simp only [h13, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h14 : (op == "mv_view") = true
+  · simp only [h14, if_true] at h; cases h
+  simp only [h14, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h15 : (op == "v_exact") = true
+  · simp only [h15, if_true] at h; cases h
+  simp only [h15, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h16 : (op == "v_bisl") = true
+  · simp only [h16, if_true] at h; cases h
+  simp only [h16, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h17 : (op == "v_bisr") = true
+  · simp only [h17, if_true] at h; cases h
+  simp only [h17, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h18 : (op == "v_count") = true
+  · simp only [h18, if_true] at h; cases h
+  simp only [h18, if_false, Bool.false_eq_true] at h ⊢
+  by_cases h19 : (op == "v_has") = true
+  · simp only [h19, if_true] at h; cases h
+  simp only [h19, if_false, Bool.false_eq_true] at h ⊢
+  try rfl
 
 theorem intrinsic_ok (h : intrinsicSig name = some (ts, r)) (hv : VTys S vs ts) :
     ∃ act, intrinsic name vs = some act ∧ IntrOk S act r := by
@@ -707,6 +1075,13 @@ theorem intrinsic_ok (h : intrinsicSig name = some (ts, r)) (hv : VTys S vs ts) 
     rw [if_pos hs]; exact ⟨_, rfl, hok⟩
   rename_i hs
   rw [if_neg hs]
+  cases hl : listOp? name with
+  | some ol =>
+    obtain ⟨op, e⟩ := ol
+    simp only [hl] at h ⊢
+    exact listFn_ok h hv
+  | none =>
+  simp only [hl] at h ⊢
   generalize (name.splitOn "_").reverse = L at h ⊢
   cases L with
   | nil => cases h
@@ -765,6 +1140,13 @@ theorem intrinsic_none (hx : ¬(name == "exclusive_check") = true) (h : intrinsi
   rename_i hs
   unfold intrinsic
   rw [if_neg hx, if_neg hn, if_neg hs]
+  cases hl : listOp? name with
+  | some ol =>
+    obtain ⟨op, e⟩ := ol
+    simp only [hl] at h ⊢
+    exact listFn_none h
+  | none =>
+  simp only [hl] at h ⊢
   generalize (name.splitOn "_").reverse = L at h ⊢
   cases L with
   | nil => rfl
@@ -960,7 +1342,7 @@ theorem wbOk_of_args (hp : ProgOk c.p c.S) (he : EnvOk c env) (hs : InScope sc e
               intro x v hm
               obtain ⟨hx, t, ht, hvt⟩ := caps_zip_ok f.params caps.length _ caps _
                 (capsOk_all2 _ _ hc) hcv .inout x v hm
-              obtain ⟨u, hu, _⟩ := var_ok (st := ⟨env, #[], 0, {}, {}, none⟩) he hs hx ht
+              obtain ⟨u, hu, _⟩ := var_ok (st := { env := env }) he hs hx ht
               obtain ⟨_, _, _, hn⟩ := he x u hu
               exact ⟨t, ht, hvt, hn⟩
             · cases h2
@@ -975,7 +1357,7 @@ theorem wbOk_of_args (hp : ProgOk c.p c.S) (he : EnvOk c env) (hs : InScope sc e
       have h2 := ho.1
       split at h2
       · obtain ⟨w, hw, hwt⟩ := h2; cases hw
-        obtain ⟨u, hu, _⟩ := var_ok (st := ⟨env, #[], 0, {}, {}, none⟩) he hs h1.1 h1.2
+        obtain ⟨u, hu, _⟩ := var_ok (st := { env := env }) he hs h1.1 h1.2
         obtain ⟨_, _, _, hn⟩ := he x u hu
         exact ⟨q.ty, h1.2, hwt, hn⟩
       · cases h2
@@ -1243,9 +1625,19 @@ theorem bindsOk_zip {nm : α → String} {ty : α → Ty} : ∀ (ps : List α) (
     · exact bindsOk_zip qs as (fun q' h' => hb q' (by simp [h'])) hvs x v h
   | _ :: _, [], _, h => h.elim
 
+theorem someOk_inv (h : c.someOk sc n fs t = true) :
+    ∃ a u, n = "Some" ∧ fs = [("value", a)] ∧ t = .named "Option" [u] ∧ c.atomOk sc a u = true := by
+  unfold Ctx.someOk at h
+  split at h
+  · simp only [Bool.and_eq_true, beq_iff_eq] at h
+    obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, ha⟩ := h
+    exact ⟨_, _, rfl, rfl, rfl, ha⟩
+  · cases h
+
 theorem rhsOk_of_rhsTy (h : c.rhsTy sc r = some t) : c.rhsOk sc r t = true := by
   cases r with
   | atom a => exact atomOk_of_atomTy h
+  | tuple _ => simp [Ctx.rhsTy] at h
   | _ => simp [Ctx.rhsOk, h]
 
 theorem simpleRhs_ok (hp : ProgOk c.p c.S) (he : EnvOk c st.env) (hs : InScope sc st.env)
@@ -1253,19 +1645,33 @@ theorem simpleRhs_ok (hp : ProgOk c.p c.S) (he : EnvOk c st.env) (hs : InScope s
   cases r with
   | atom a => exact atomOk_ok hp he hs h
   | call _ | prop _ | try_ _ => cases hc
-  | tuple _ => simp [Ctx.rhsOk, Ctx.rhsTy] at h
-  | ctor n fs =>
-    simp only [Ctx.rhsOk, Ctx.rhsTy, beq_iff_eq] at h
+  | tuple xs =>
+    simp only [Ctx.rhsOk] at h
     split at h
-    · rename_i sh hsh
-      split at h
-      · rename_i hc'
-        cases h
-        simp only [Bool.and_eq_true, Bool.not_eq_true'] at hc'
-        obtain ⟨vs, e, hf⟩ := fields_ok hp he hs hc'.2
-        exact ⟨_, by simp only [simpleRhs, M.bind_apply, e, M.pure_apply], .data hsh hc'.1 hf⟩
-      · cases h
+    · rename_i u us
+      obtain ⟨vs, e, hv⟩ := atoms_ok hp he hs h
+      exact ⟨_, by simp only [simpleRhs, M.bind_apply, e, M.pure_apply], .tuple (lty_of_vtys hv)⟩
     · cases h
+  | ctor n fs =>
+    simp only [Ctx.rhsOk, Bool.or_eq_true, beq_iff_eq] at h
+    rcases h with h | h
+    · simp only [Ctx.rhsTy] at h
+      split at h
+      · rename_i sh hsh
+        split at h
+        · rename_i hc'
+          cases h
+          simp only [Bool.and_eq_true, Bool.not_eq_true'] at hc'
+          obtain ⟨vs, e, hf⟩ := fields_ok hp he hs hc'.2
+          exact ⟨_, by simp only [simpleRhs, M.bind_apply, e, M.pure_apply], .data hsh hc'.1 hf⟩
+        · cases h
+      · cases h
+    · obtain ⟨a, u, rfl, rfl, rfl, ha⟩ := someOk_inv h
+      obtain ⟨vs, e, hf⟩ := fields_ok (fs := [("value", a)]) (fts := [("value", u)]) hp he hs (by simp [Ctx.fieldsOk, ha])
+      cases hf with
+      | cons hv hn =>
+        cases hn
+        exact ⟨_, by simp only [simpleRhs, M.bind_apply, e, M.pure_apply], .some hv⟩
   | proj pl | copy pl | move pl =>
     simp only [Ctx.rhsOk, Ctx.rhsTy, Ctx.placeTy, beq_iff_eq] at h
     split at h

@@ -1,0 +1,22 @@
+-- spec: 8.5
+-- rows: R1454, R1457
+-- flags: --level release
+-- note: at release a loop `invariant` is not checked, so the loop runs to 5 although the invariant fails at 3; at check the same program panics with `loop invariant failed` (8.5 build-mode table, #3596)
+-- stdout:
+-- 5
+
+module conf.release_skips_invariant
+
+fn main(cap io: Io) -> Unit {
+    var i: i64 = 0
+    loop 'l invariant lt_i64(let i, let 3) {
+        let done: bool = ge_i64(let i, let 5)
+        if done {
+            break 'l
+        }
+        i = add_checked_i64(let i, let 1)
+    }
+    let s: Str = std.fmt.show[i64](let i)
+    std.io.print(cap io, let s)
+    ret ()
+}

@@ -4,6 +4,7 @@
 # stdout:
 # 2
 # exit: 101
+# panic: bounds: slice 1:9 is out of range for length 3
 
 def main() uses io:
     b = b"abc"

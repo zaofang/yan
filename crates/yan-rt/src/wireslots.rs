@@ -37,7 +37,7 @@ fn key_schema(sc: &Schemas, t: &Schema, out: &mut String) {
         Schema::Float => out.push('f'),
         Schema::Str => out.push('s'),
         // A `char` is its code point, as `yan-mir` keys it.
-        Schema::Char => out.push_str("u32"),
+        Schema::Char => out.push('c'),
         Schema::Tuple(ts) => {
             out.push('(');
             ts.iter().for_each(|t| key_schema(sc, t, out));
@@ -51,7 +51,7 @@ fn key_schema(sc: &Schemas, t: &Schema, out: &mut String) {
         Schema::Named(n) => match fields(sc, n) {
             Def::Record(r) => {
                 out.push('{');
-                out.push_str(n);
+                out.push_str(crate::dynslots::source_name(n));
                 out.push('|');
                 fs(r, out);
                 out.push('}');
@@ -384,7 +384,8 @@ mod tests {
         let mut out = [0u64];
         let schema = str_block(json);
         // SAFETY: `w` is a live dict of the root type; `out` has its one slot.
-        let st = unsafe { yan_rt_wire_roundtrip(out.as_mut_ptr(), w.as_ptr(), schema, 0) };
+        let st =
+            unsafe { yan_rt_wire_roundtrip(out.as_mut_ptr(), w.as_ptr(), schema, 0, out.len()) };
         assert_eq!(st, 0);
         assert_ne!(out[0], w[0]);
         let root = Schema::Named(sc.root.clone());

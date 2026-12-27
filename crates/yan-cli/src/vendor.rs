@@ -131,14 +131,7 @@ pub fn vendor(root: &Path) -> Result<Vec<String>, Failure> {
             crate::lock::malformed(&e.to_string())
         }
     })?;
-    let table: toml::Table = text
-        .parse()
-        .map_err(|e: toml::de::Error| crate::lock::malformed(&e.to_string()))?;
-    let records = table
-        .get("package")
-        .and_then(toml::Value::as_array)
-        .cloned()
-        .unwrap_or_default();
+    let records = crate::lock::checked_records(&text)?;
     let roots = store::workspace_roots(root);
     let registries = Registries::load(root)?;
     let (mut out, mut archives, mut bundles) = (Vec::new(), HashSet::new(), HashSet::new());
@@ -233,7 +226,7 @@ mod tests {
         let outside = tmp.path().join("outside");
         fs::create_dir_all(root.join("vendor")).unwrap();
         fs::create_dir_all(&outside).unwrap();
-        fs::write(root.join("yan.lock"), "").unwrap();
+        fs::write(root.join("yan.lock"), "format = 1\n").unwrap();
         let archive = outside.join("unused.zip");
         fs::write(&archive, b"keep").unwrap();
 

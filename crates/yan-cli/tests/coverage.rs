@@ -98,7 +98,7 @@ fn coverage_counts_lines_branches_and_clauses_as_counted_by_hand() {
         clamp["clauses"],
         serde_json::json!([
             {"kind": "pre", "index": 1, "clause": 0, "line": 2, "evaluated": 2, "held": 2},
-            {"kind": "post", "index": 1, "line": 3, "evaluated": 2, "held": 2},
+            {"kind": "post", "index": 1, "clause": 1, "line": 3, "evaluated": 2, "held": 2},
             {"kind": "ex", "index": 1, "line": 4, "evaluated": 1},
             {"kind": "ex", "index": 2, "line": 5, "evaluated": 1},
         ])
@@ -168,6 +168,33 @@ fn code_pulled_into_another_module_counts_in_its_own_file() {
     );
     // std code the tests reach is not the package's.
     assert_eq!(lcov.matches("SF:").count(), 2, "{lcov}");
+}
+
+/// A ghost `pre` has no check, so which written `pre` a Core `requires` checks is unknown: the
+/// check is still counted, as a `requires` row of its own.
+#[test]
+fn a_check_beside_a_ghost_pre_is_still_counted() {
+    let src = "def size(xs: list[int], ghost bound: int) -> int:
+    pre len(xs) <= bound
+    pre len(xs) >= 0
+    return len(xs)
+
+def test_size():
+    assert size([1, 2], 5) == 2
+";
+    let dir = package("ghost", &[("src/m.yag", src)]);
+    let (code, out, err) = yan(&dir, &["test", "--coverage"]);
+    assert_eq!(code, Some(0), "{err}");
+    assert!(out.contains("clauses 1 of 1"), "{out}");
+    let (_, json) = report(&dir);
+    assert_eq!(
+        json["files"][0]["items"][0]["clauses"],
+        serde_json::json!([
+            {"kind": "pre", "index": 1, "line": 2, "evaluated": null},
+            {"kind": "pre", "index": 2, "line": 3, "evaluated": null},
+            {"kind": "requires", "index": 1, "clause": 0, "evaluated": 1, "held": 1},
+        ])
+    );
 }
 
 #[test]

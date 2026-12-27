@@ -1,0 +1,33 @@
+-- spec: 4.1, 8.1
+-- rows: R1528
+-- note: the failing edge of `?` hands `xs` back to the caller (R765) after the body moved it, though the normal path assigns it again (#4290)
+-- expect: E401 at 20:18
+
+module conf.e401_inout_moved_before_propagate
+
+fn eat(sink xs: List[i64]) -> i64 {
+    let n: i64 = std.list.len[i64](let xs)
+    ret n
+}
+
+fn boom() -> i64 fail Str {
+    let e: Str = "no"
+    fail e
+}
+
+fn take(inout xs: List[i64]) -> i64 fail Str {
+    let n: i64 = eat(sink xs)
+    let m: i64 = boom()?
+    xs = std.list.new[i64]()
+    ret n
+}
+
+fn main() -> Unit {
+    var xs: List[i64] = std.list.new[i64]()
+    let r: Result[i64, Str] = try take(inout xs)
+    jp k() { ret () }
+    match r {
+        Ok { value: v } => { jump k() }
+        Err { error: e } => { jump k() }
+    }
+}

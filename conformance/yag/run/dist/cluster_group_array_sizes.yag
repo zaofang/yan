@@ -1,0 +1,30 @@
+# spec: 9.6.1, 11.2
+# rows: R1450, R1501
+# note: a literal-sized array keeps its sizes in a group's element type, directly and through a generic function: `Array[3, int]` and `Array[4, int]` are different element types, so opening the group at the second panics contract (RFC 0206 D1, #3593)
+# stdout:
+# 1
+# 1
+# exit: 101
+# panic: contract: group `w` holds `Remote[Actor[Cell[Array[3, i64]]]]`, so it cannot be opened as a group of `Remote[Actor[Cell[Array[4, i64]]]]`
+
+class Cell[T]:
+    v: T
+
+def count[A](name: str, like: list[A]) -> int uses cluster:
+    g: Group[Remote[Actor[Cell[A]]]] = cluster.group(name)
+    return len(g.members()) + len(like)
+
+@remote
+def make(start: int) -> Cell[Array[3, int]]:
+    return Cell(v=[start, start, start])
+
+pub def main() -> None uses io, cluster:
+    with cluster = sim(2, 3):
+        a = cluster.spawn(ChildSpec(make, (1,), restart=temporary), placement=On(cluster.nodes()[1]))
+        g: Group[Remote[Actor[Cell[Array[3, int]]]]] = cluster.group("w")
+        g.join(a)
+        io.print(f"{len(g.members())}")
+        same: list[Array[3, int]] = []
+        io.print(f"{count('w', same)}")
+        other: list[Array[4, int]] = []
+        io.print(f"{count('w', other)}")

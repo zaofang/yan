@@ -1,0 +1,43 @@
+-- spec: 10.1, 5.4
+-- rows: R1535, R1533
+-- note: a call that gives a type parameter a `@linear` type, or a record that holds one, is E412 where the generic body may leave a value of it unconsumed; a body that passes it on `sink` consumes it, and a copy type leaves nothing behind (RFC 0218 D3, #4299)
+-- expect: E412 at 34:18
+-- expect: E412 at 40:18
+
+module conf.e412_generic_leaves_linear_type_argument
+
+@linear
+record Handle { fd: i64 }
+
+record Pair { h: Handle, n: i64 }
+
+fn close(sink h: Handle) -> i64 {
+    ret 0
+}
+
+fn leave[T: Type](sink x: T) -> i64 {
+    let y: T = move x
+    ret 0
+}
+
+fn pass[T: Type](sink x: T) -> i64 {
+    let n: i64 = close_any[T](sink x)
+    ret n
+}
+
+fn close_any[T: Type](sink x: T) -> i64 {
+    ret 0
+}
+
+fn main() -> Unit {
+    let h: Handle = Handle { fd: 3 }
+    let a: i64 = leave[Handle](sink h)
+    let k: Handle = Handle { fd: 4 }
+    let p: Pair = Pair { h: k, n: 1 }
+    let b: i64 = pass[Pair](sink p)
+    let q: Handle = Handle { fd: 5 }
+    let r: Pair = Pair { h: q, n: 2 }
+    let c: i64 = leave[Pair](sink r)
+    let d: i64 = leave[i64](sink 1)
+    ret ()
+}

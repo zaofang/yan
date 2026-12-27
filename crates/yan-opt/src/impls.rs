@@ -67,6 +67,7 @@ impl<'a> Table<'a> {
         let mut with = self
             .impls
             .iter()
+            .filter(|(_, i)| self.traits.admits(&c.path, &i.trait_.path))
             .filter(|(_, i)| i.fns.iter().any(|f| f.path == [m.as_str()]))
             .peekable();
         if with.peek().is_none() {
@@ -110,6 +111,7 @@ impl<'a> Table<'a> {
         let mut with = self
             .generic_methods
             .iter()
+            .filter(|(_, i)| self.traits.admits(&c.path, &i.trait_.path))
             .filter_map(|&(def, i)| Some((def, i, method(i)?)))
             .peekable();
         if c.targs.is_empty() || with.peek().is_none() {
@@ -159,11 +161,25 @@ impl<'a> Table<'a> {
                 specs: Vec::new(),
             })
         });
-        if found.is_some() {
-            c.path = path;
+        if let Some(selected) = &found {
+            let ItemKind::Impl(im) = &self.m.items[selected.def].kind else {
+                unreachable!()
+            };
+            c.path = self.generated_path(path, im, m);
             c.targs = of_type.into_iter().chain(own).collect();
         }
         Ok(found)
+    }
+
+    /// Preserve the existing canonical instance name when it identifies a single trait.
+    pub(crate) fn generated_path(&self, mut path: Path, im: &Impl, method: &str) -> Path {
+        if self.generic_methods.iter().any(|(_, other)| !yan_core::trait_call::same_trait(&other.trait_.path, &im.trait_.path)
+            && matches!((&other.for_ty, &im.for_ty), (Type::Named(a), Type::Named(b)) if a.path == b.path)
+            && other.fns.iter().any(|f| f.path == [method])) {
+            let at = path.len()-1;
+            path.splice(at..at, im.trait_.path.iter().cloned());
+        }
+        path
     }
 
     /// Gives each name `p` binds its type when the matched value has type `t` and `p` stands at

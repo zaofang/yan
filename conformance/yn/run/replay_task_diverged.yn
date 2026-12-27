@@ -14,7 +14,7 @@ replayed(t: Trace) -> int fail ReplayDiverged uses nondet =
 
 main() uses io, metrics, nondet =
   with metrics = discard_metrics()
-    r = record()
+    r = record([metrics])
     with sched = sequential()
       par concurrent
         metrics.counter("a", 1)

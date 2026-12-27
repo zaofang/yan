@@ -1,10 +1,10 @@
 //! `log` handlers for native code: logfmt events and spans as child handlers (RFC 0019 D8 to
 //! D10). Handler 0 is the default: info and above on stderr, with a timestamp.
 
-use crate::abi::{List, yan_rt_print};
+use crate::abi::List;
+use crate::record_text::{log_value, push_log_field};
 use crate::time::{NS, show_instant};
 use std::cell::RefCell;
-use std::io::Write as _;
 
 const STDERR: i64 = 0;
 const STDOUT: i64 = 1;
@@ -16,6 +16,8 @@ struct Handler {
     min: i64,
     span: String,
     fields: Vec<(String, String)>,
+    /// The handler a span was made from (RFC 0176 D3).
+    parent: Option<u64>,
 }
 
 thread_local! {
@@ -24,6 +26,7 @@ thread_local! {
         min: 1,
         span: String::new(),
         fields: Vec::new(),
+        parent: None,
     }]);
 }
 
@@ -45,29 +48,9 @@ pub(crate) unsafe fn pairs(l: *const List) -> Vec<(String, String)> {
         .collect()
 }
 
-fn quoted(v: &str) -> String {
-    if !v.is_empty()
-        && !v
-            .chars()
-            .any(|c| c == ' ' || c == '=' || c == '"' || c.is_control())
-    {
-        return v.to_owned();
-    }
-    let mut out = String::from("\"");
-    for c in v.chars() {
-        match c {
-            '"' => out += "\\\"",
-            '\\' => out += "\\\\",
-            '\n' => out += "\\n",
-            c => out.push(c),
-        }
-    }
-    out + "\""
-}
-
 fn push_pairs(fields: &[(String, String)], line: &mut String) {
     for (k, v) in fields {
-        line.push_str(&format!(" {k}={}", quoted(v)));
+        push_log_field(line, k, v);
     }
 }
 
@@ -81,6 +64,7 @@ pub extern "C" fn yan_rt_log_new(sink: i64, min: i64) -> u64 {
             min,
             span: String::new(),
             fields: Vec::new(),
+            parent: None,
         });
         h.len() as u64 - 1
     })
@@ -97,6 +81,7 @@ pub fn span(h: u64, name: String, fields: Vec<(String, String)>) -> u64 {
             format!("{}/{name}", child.span)
         };
         child.fields.extend(fields);
+        child.parent = Some(h);
         hs.push(child);
         hs.len() as u64 - 1
     })
@@ -111,12 +96,39 @@ pub unsafe extern "C" fn yan_rt_log_span(h: u64, name: *const String, fields: *c
     span(h, name, fields)
 }
 
+/// The handler span `h` was made from, if it was.
+pub fn parent(h: u64) -> Option<u64> {
+    HANDLERS.with(|hs| hs.borrow().get(h as usize)?.parent)
+}
+
 /// An event of level `rank` (debug 0 to error 3).
 pub fn event(h: u64, rank: i64, msg: &str, fields: &[(String, String)]) {
+    if let Some((to, line)) = event_out(h, rank, msg, fields) {
+        crate::held::write(to, format!("{line}\n").as_bytes());
+    }
+}
+
+/// The stream an event of level `rank` through handler `h` writes to and its line, or `None`
+/// when `h` discards it: what every engine writes, or holds in a plain `par` (R1515).
+pub fn event_out(
+    h: u64,
+    rank: i64,
+    msg: &str,
+    fields: &[(String, String)],
+) -> Option<(crate::held::Stream, String)> {
     let handler = HANDLERS.with(|hs| hs.borrow()[h as usize].clone());
     if handler.sink == DISCARD || rank < handler.min {
-        return;
+        return None;
     }
+    let to = if handler.sink == STDOUT {
+        crate::held::Stream::Out
+    } else {
+        crate::held::Stream::Err
+    };
+    Some((to, event_line(&handler, rank, msg, fields)))
+}
+
+fn event_line(handler: &Handler, rank: i64, msg: &str, fields: &[(String, String)]) -> String {
     let mut line = String::new();
     if handler.sink == STDERR {
         let now = std::time::SystemTime::now()
@@ -128,19 +140,14 @@ pub fn event(h: u64, rank: i64, msg: &str, fields: &[(String, String)]) {
     line += &format!(
         "level={} msg={}",
         ["debug", "info", "warn", "error"][rank.clamp(0, 3) as usize],
-        quoted(msg)
+        log_value(msg)
     );
     if !handler.span.is_empty() {
-        line += &format!(" span={}", quoted(&handler.span));
+        line += &format!(" span={}", log_value(&handler.span));
     }
     push_pairs(&handler.fields, &mut line);
     push_pairs(fields, &mut line);
-    if handler.sink == STDOUT {
-        // SAFETY: a line of UTF-8.
-        unsafe { yan_rt_print(line.as_ptr(), line.len()) };
-    } else {
-        let _ = writeln!(std::io::stderr(), "{line}");
-    }
+    line
 }
 
 /// # Safety
@@ -155,4 +162,26 @@ pub unsafe extern "C" fn yan_rt_log_event(
     // SAFETY: the caller's contract.
     let (msg, fields) = unsafe { (&*msg, pairs(fields)) };
     event(h, rank, msg, &fields);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn renders_span_and_event_keys_as_single_tokens() {
+        let root = yan_rt_log_new(STDOUT, 0);
+        let child = span(
+            root,
+            "parent".into(),
+            vec![("span\r\nkey".into(), "1".into())],
+        );
+        let child = span(child, "child".into(), vec![("trace.id".into(), "2".into())]);
+        let handler = HANDLERS.with(|hs| hs.borrow()[child as usize].clone());
+        let line = event_line(&handler, 1, "item", &[("key =\"\t".into(), "3".into())]);
+        assert_eq!(
+            line,
+            "level=info msg=item span=parent/child span%0D%0Akey=1 trace.id=2 key%20%3D%22%09=3"
+        );
+    }
 }

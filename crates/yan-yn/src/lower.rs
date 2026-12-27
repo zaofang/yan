@@ -183,8 +183,8 @@ fn mk(kind: h::ExprKind, span: Span) -> h::Expr {
     }
 }
 
-/// E540 for a date or time that does not exist, E541 for a zoned time in a gap or an
-/// unresolved fold of the bundled tzdb (14.2). `None` when the literal is well formed.
+/// E540 for a date or time that does not exist or a zone the bundled tzdb lacks (R600), E541
+/// for a zoned time in a gap or an unresolved fold of it (14.2). `None` when the literal is well formed.
 fn invalid_temporal(text: &str) -> Option<(&'static str, String)> {
     use jiff::tz::AmbiguousOffset;
     let num = |r: std::ops::Range<usize>| text.get(r)?.parse::<i16>().ok();
@@ -216,11 +216,15 @@ fn invalid_temporal(text: &str) -> Option<(&'static str, String)> {
         return Some(("E540", yan_diag::message("E540.time", &[("text", text)])));
     };
     let zone = rest.split_once('[')?.1.strip_suffix(']')?;
+    let tz = jiff::tz::TimeZone::get(zone);
+    if tz.is_err() && zone != "UTC" && !zone.starts_with(['+', '-']) {
+        return Some(("E540", yan_diag::message("E540.zone", &[("id", zone)])));
+    }
     let has_offset = rest.split('[').next()?.contains(['Z', '+', '-']);
     if has_offset {
         return None;
     }
-    let tz = jiff::tz::TimeZone::get(zone).ok()?;
+    let tz = tz.ok()?;
     let dt = date.to_datetime(time);
     let why = match tz.to_ambiguous_zoned(dt).offset() {
         AmbiguousOffset::Unambiguous { .. } => return None,
@@ -869,27 +873,35 @@ impl Lower<'_> {
             TypeKind::Option(t) => named(&["Option"], vec![h::TArg::Type(self.ty(t)?)]),
             TypeKind::Fn {
                 par,
+                once,
                 params,
                 ret,
                 fail,
                 uses,
             } => h::Type::Callable {
                 par: *par,
+                once: *once,
                 params: params.iter().map(|t| self.ty(t)).collect::<R<_>>()?,
                 ret: Box::new(self.ty(ret)?),
                 fail: match fail {
                     Some(f) => self.fail_types(f)?,
                     None => Vec::new(),
                 },
-                uses: uses
-                    .iter()
-                    .flatten()
-                    .filter_map(|c| match c {
-                        CapItem::Named { name, .. } => Some(name.clone()),
-                        CapItem::Set(s) => Some(s.clone()),
-                        CapItem::None => None,
-                    })
-                    .collect(),
+                // `uses none` is the one name `none`, as Yan Agent writes `uses(none)` (7.2).
+                uses: match uses {
+                    Some(cs) if cs.iter().any(|c| matches!(c, CapItem::None)) => {
+                        vec!["none".to_owned()]
+                    }
+                    cs => cs
+                        .iter()
+                        .flatten()
+                        .filter_map(|c| match c {
+                            CapItem::Named { name, .. } => Some(name.clone()),
+                            CapItem::Set(s) => Some(s.clone()),
+                            CapItem::None => None,
+                        })
+                        .collect(),
+                },
             },
             TypeKind::Union(_) => {
                 return unsupported(yan_diag::message("E017.union_types_outside", &[]));
@@ -1762,6 +1774,12 @@ impl Lower<'_> {
         };
         if continues(body) {
             return unsupported(yan_diag::message("E017.continue_var_body", &[]));
+        }
+        // The loop's target is the index, so a clause naming the element would read an outer `x`.
+        let mut read = Names::new();
+        (invariants.iter()).for_each(|c| expr_names(&c.expr, &mut read, &mut HashSet::new()));
+        if read.contains_key(x) {
+            return unsupported(yan_diag::message("E017.loop_contract_reads_target", &[]));
         }
         let mut used = Names::new();
         body.iter()
@@ -2685,7 +2703,14 @@ fn stmt_names(s: &Stmt, names: &mut Names, bound: &mut HashSet<String>) {
             match kind {
                 WithKind::Bind { name, value, .. } => {
                     e(value, names, bound);
-                    bound.insert(name.clone());
+                    // Only references made inside the body see this handler.
+                    let mut inner = Names::new();
+                    block(body, &mut inner, bound);
+                    inner.remove(name);
+                    for (n, at) in inner.seen {
+                        names.entry(n).or_insert(at);
+                    }
+                    return;
                 }
                 WithKind::Deadline(x)
                 | WithKind::Timeout(x)
@@ -2852,6 +2877,21 @@ fn expr_names(e: &Expr, names: &mut Names, bound: &mut HashSet<String>) {
 }
 
 #[cfg(test)]
+mod cap_selftest {
+    use super::*;
+
+    #[test]
+    fn a_handler_excludes_only_uses_inside_its_block() {
+        let src = "f() =\n  with io = handler()\n    io.print(\"inside\")\n  io.print(\"outside\")\n\ng() =\n  with io = handler()\n    io.print(\"inside\")\n";
+        let (m, ds) = crate::parse("t.yn", src);
+        assert!(ds.is_empty(), "{ds:?}");
+        let caps = infer_caps(&m);
+        assert_eq!(caps["f"], ["io"]);
+        assert!(caps["g"].is_empty());
+    }
+}
+
+#[cfg(test)]
 mod resource_tests {
     use super::*;
 
@@ -2922,5 +2962,20 @@ mod resource_tests {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod temporal_tests {
+    use super::invalid_temporal;
+
+    /// R600: a zone the bundled tzdb lacks is E540 in a zoned literal too (#1209).
+    #[test]
+    fn a_zoned_literal_in_an_unknown_zone_is_e540() {
+        let code = |t: &str| invalid_temporal(t).map(|(c, _)| c);
+        assert_eq!(code("2026-03-01T10:00[Mars/Olympus]"), Some("E540"));
+        assert_eq!(code("2026-03-01T10:00[Europe/Paris]"), None);
+        assert_eq!(code("2026-03-01T10:00Z[UTC]"), None);
+        assert_eq!(code("2026-02-30T10:00[Europe/Paris]"), Some("E540"));
     }
 }

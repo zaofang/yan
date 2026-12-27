@@ -1,0 +1,20 @@
+type Link = { rx: Receiver[Link], s: str }
+
+make() -> Ptr[int] =
+  let xs = [1]
+  xs.as_ptr()
+
+test_clean() =
+  let xs = [1, 2, 3]
+  assert xs[1] == 2
+
+-- safety: none; the read is through a freed allocation on purpose
+test_dead_read() =
+  let p = make()
+  unsafe
+    assert p.read() == 1
+
+test_leak() fail Cancelled uses nondet =
+  let (tx, rx) = Channel[Link](1)
+  var t = tx
+  t.send(Link(rx, "abc".upper()))?

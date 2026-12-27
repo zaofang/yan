@@ -1,0 +1,13 @@
+-- spec: 3.5
+-- rows: R1539, R764
+-- note: a join point body that falls through goes on after the statement that jumped to it; jumped to by the body's last statement, it reaches the end (#4309)
+-- expect: E201 at 12:5
+module conf.e201_join_point_falls_off_the_end
+
+pub fn main(cap io: Io) -> Unit {
+    jp k() {
+        std.io.print(cap io, let "body")
+    }
+    let c: bool = lt_i64(let 1, let 2)
+    if c { jump k() } else { jump k() }
+}

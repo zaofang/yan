@@ -1,0 +1,35 @@
+# spec: 9.6, 17.2, 17.3
+# rows: R956, R977, R1498, R1274
+# note: a handler call fails with std's `Stopped`, whose `StopReason` comes with it, beside a module's own `class Stopped` that no `error.Stopped` names; a failed handler stops the actor, so the next call and the send fail (#4145)
+# stdout:
+# 1
+# -1
+# -2
+# undelivered
+# mine
+
+class Stopped:
+    why: str
+
+class C:
+    n: int
+
+def inc(var self: C, by: int) -> int fail str:
+    if by < 0:
+        fail "negative"
+    self.n += by
+    return self.n
+
+def get(var self: C) -> int:
+    return self.n
+
+def add(var self: C, by: int):
+    self.n += by
+
+def main() uses io:
+    c = actor.spawn(C(n=0))
+    print(c.inc(1) else e -> -1)
+    print(c.inc(-1) else e -> -1)
+    print(c.get() else e -> -2)
+    actor.send(c).add(5) else e -> print("undelivered")
+    print(Stopped(why="mine").why)

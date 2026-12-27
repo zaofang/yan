@@ -1,0 +1,55 @@
+-- spec: 10.3, 10.4
+-- rows: R1511, R1507, R1217
+-- note: a bound that reaches `Eq`, directly, through the std `Ord` or through a trait whose supertrait is `Ord`, lets `==`, `!=`, `in` and `not in` compare an instance of a generic record or sum that derives `Eq` and holds the parameter in a field; a parameter no field holds needs none (RFC 0208 D3)
+-- stdout:
+-- True False
+-- True False
+-- True True
+-- False True
+-- True
+
+trait Keyed: Ord
+  key(self) -> int
+
+@derive(Eq, Ord)
+type K = { v: int }
+
+impl Keyed for K
+  key(self) -> int = self.v
+
+@derive(Eq)
+type Box[T] = { v: T }
+
+@derive(Eq)
+type Pair[A, B] = { a: A, b: B }
+
+@derive(Eq)
+type Tree[T] = Leaf() | Node(l: Tree[T], v: T, r: Tree[T])
+
+@derive(Eq)
+type Tagged[T] = { id: int }
+
+same[T: Eq](a: Box[T], b: Box[T]) -> bool = a == b
+
+lists[T: Ord](a: Box[List[T]], b: Box[List[T]]) -> bool = a != b
+
+has[T: Keyed](x: Pair[T, int], xs: List[Pair[T, int]]) -> bool = x in xs
+
+lacks[T: Keyed](x: Pair[T, int], xs: List[Pair[T, int]]) -> bool = x not in xs
+
+trees[T: Eq](a: Tree[T], b: Tree[T]) -> bool = a == b
+
+phantom[T](a: Tagged[T], b: Tagged[T]) -> bool = a == b
+
+main() uses io =
+  let t1: Tree[int] = Node(l: Leaf(), v: 1, r: Leaf())
+  let t2: Tree[int] = Node(l: Node(l: Leaf(), v: 1, r: Leaf()), v: 2, r: Leaf())
+  let t3: Tree[int] = Node(l: Node(l: Leaf(), v: 1, r: Leaf()), v: 2, r: Leaf())
+  let u: Tagged[str] = Tagged(id: 4)
+  io.print("\(same(Box(v: 3), Box(v: 3))) \(same(Box(v: "a"), Box(v: "b")))")
+  io.print("\(lists(Box(v: [1, 2]), Box(v: [1]))) \(lists(Box(v: [1]), Box(v: [1])))")
+  let p = Pair(a: K(v: 1), b: 2)
+  let q = Pair(a: K(v: 1), b: 2)
+  io.print("\(has(p, [Pair(a: K(v: 1), b: 2)])) \(lacks(q, [Pair(a: K(v: 1), b: 3)]))")
+  io.print("\(trees(t1, t2)) \(trees(t2, t3))")
+  io.print("\(phantom(u, Tagged(id: 4)))")

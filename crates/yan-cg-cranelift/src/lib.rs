@@ -33,8 +33,8 @@ use yan_mir::{
 };
 use yan_rt::{
     abi, actor, bigint, bytes, chan, chars, civil, cluster, deadline, dq, envhandler, ffi,
-    fshandler, futex, loghandler, map, metricshandler, pathabi, pool, pq, regexabi, sched, select,
-    slice, strindex, strview, timeabi,
+    fshandler, futex, held, loghandler, map, metricshandler, pathabi, pool, pq, regexabi, sched,
+    select, slice, strindex, strview, timeabi,
 };
 
 type R<T> = Result<T, String>;
@@ -73,7 +73,8 @@ pub enum Jit {
     Eager,
     /// Each one at its first call (debug `yan run`). Calls go through the debug jump table of
     /// 18.4: one code address per function, first that of a stub that compiles the function,
-    /// stores its address in the table and tail-calls it. Hot reload writes the same table.
+    /// stores its address in the table and tail-calls it. Hot reload writes the same table. A
+    /// function value is the stub's address, which never changes (#3790).
     Lazy,
 }
 
@@ -129,7 +130,8 @@ type Clif = Vec<(String, String)>;
 /// Owns the module; its address is baked into the stubs, so it is boxed.
 struct Lazy {
     state: RefCell<State<JITModule>>,
-    /// The jump table, read by the JIT code at its address. Empty for [`Jit::Eager`].
+    /// The jump table, read by the JIT code at its address: each function's current code, then
+    /// each function's stub, its value as an [`Operand::Func`]. Empty for [`Jit::Eager`].
     table: Box<[Cell<usize>]>,
     done: RefCell<Vec<bool>>,
 }
@@ -401,6 +403,10 @@ fn host_isa(pic: bool) -> R<std::sync::Arc<dyn cranelift_codegen::isa::TargetIsa
     flags.set("opt_level", "speed").map_err(err)?;
     // Cranelift's tail calls need frame pointers.
     flags.set("preserve_frame_pointers", "true").map_err(err)?;
+    // A frame larger than a page touches each page in order, so an overflow faults in the guard
+    // region below the stack, never past it, and is a `stack` panic (RFC 0210 D2).
+    flags.set("enable_probestack", "true").map_err(err)?;
+    flags.set("probestack_strategy", "inline").map_err(err)?;
     flags
         .set("is_pic", if pic { "true" } else { "false" })
         .map_err(err)?;
@@ -659,7 +665,7 @@ pub fn compile_with(p: &Program, jit: Jit) -> R<Compiled> {
             lines: Vec::new(),
             clif: None,
         }),
-        table: (0..if jit == Jit::Lazy { n } else { 0 })
+        table: (0..if jit == Jit::Lazy { 2 * n } else { 0 })
             .map(|_| Cell::new(0))
             .collect(),
         done: RefCell::new(vec![false; n]),
@@ -678,8 +684,10 @@ pub fn compile_with(p: &Program, jit: Jit) -> R<Compiled> {
                 let stubs = stubs(&mut st, &lazy, resolve)?;
                 st.define_c_entries(Some(lazy.table_addr()))?;
                 st.module.finalize_definitions().map_err(err)?;
-                for (slot, id) in lazy.table.iter().zip(&stubs) {
-                    slot.set(st.module.get_finalized_function(*id) as usize);
+                for (i, id) in stubs.iter().enumerate() {
+                    let stub = st.module.get_finalized_function(*id) as usize;
+                    lazy.table[i].set(stub);
+                    lazy.table[n + i].set(stub);
                 }
                 stubs[p.main as usize]
             }
@@ -738,6 +746,7 @@ fn declare_rt<M: Module>(module: &mut M) -> R<([CFuncId; 3], CFuncId, Vec<CFuncI
         AbiParam::new(ptr),
         AbiParam::new(ptr),
         AbiParam::new(types::I64),
+        AbiParam::new(ptr),
         AbiParam::new(ptr),
     ]);
     let panic_fields = module
@@ -814,12 +823,15 @@ fn declare_funcs<M: Module>(module: &mut M, p: &Program) -> R<Declared> {
     Ok((sigs, ids, c_entries))
 }
 
-/// One stub per function, with its signature: resolve the function, then tail-call it with
-/// the same arguments.
+/// One stub per function, with its signature: resolve the function unless its slot already
+/// holds other code, then tail-call that code with the same arguments. A function value is
+/// the stub, so a call through one made before the function compiled skips the resolve.
 fn stubs(st: &mut State<JITModule>, lazy: &Lazy, resolve: CFuncId) -> R<Vec<CFuncId>> {
     let me = std::ptr::from_ref(lazy) as i64;
+    let table = lazy.table_addr();
+    let n = st.sigs.len();
     let mut out = Vec::new();
-    for i in 0..st.sigs.len() {
+    for i in 0..n {
         let State {
             module,
             sigs,
@@ -837,12 +849,26 @@ fn stubs(st: &mut State<JITModule>, lazy: &Lazy, resolve: CFuncId) -> R<Vec<CFun
         b.switch_to_block(blk);
         b.seal_block(blk);
         let args = b.block_params(blk).to_vec();
+        let base = b.ins().iconst(types::I64, table);
+        let flags = MemFlagsData::trusted();
+        let slot = b.ins().load(types::I64, flags, base, 8 * i as i32);
+        let stub = b.ins().load(types::I64, flags, base, 8 * (n + i) as i32);
+        let cold = b.ins().icmp(IntCC::Equal, slot, stub);
+        let slow = b.create_block();
+        let call = b.create_block();
+        let code = b.append_block_param(call, types::I64);
+        b.ins().brif(cold, slow, &[], call, &[slot.into()]);
+        b.switch_to_block(slow);
+        b.seal_block(slow);
         let resolve = module.declare_func_in_func(resolve, b.func);
         let ptr = module.target_config().pointer_type();
         let me = b.ins().iconst(ptr, me);
         let idx = b.ins().iconst(types::I64, i as i64);
         let c = b.ins().call(resolve, &[me, idx]);
-        let code = b.inst_results(c)[0];
+        let resolved = b.inst_results(c)[0];
+        b.ins().jump(call, &[resolved.into()]);
+        b.switch_to_block(call);
+        b.seal_block(call);
         let sig = b.import_signature(sigs[i].clone());
         b.ins().return_call_indirect(sig, code, &args);
         b.finalize(module.target_config());
@@ -936,6 +962,7 @@ const RT: &[RtFn] = &[
     RtFn::MetricsCounter,
     RtFn::MetricsFloat,
     RtFn::RecStart,
+    RtFn::RecThrough,
     RtFn::RecPart,
     RtFn::ReplayNew,
     RtFn::ReplayDiv,
@@ -968,6 +995,7 @@ const RT: &[RtFn] = &[
     RtFn::Concat,
     RtFn::ShowI64,
     RtFn::ShowU64,
+    RtFn::ShowPtr,
     RtFn::ShowF64,
     RtFn::DivI64,
     RtFn::DivU64,
@@ -1033,6 +1061,7 @@ const RT: &[RtFn] = &[
     RtFn::RegexSub,
     RtFn::RegexFind,
     RtFn::RegexFindAll,
+    RtFn::RegexGroupCount,
     RtFn::RegexNoGroup,
     RtFn::CharStr,
     RtFn::StrChars,
@@ -1084,6 +1113,7 @@ const RT: &[RtFn] = &[
     RtFn::BigBits,
     RtFn::BigStr,
     RtFn::BigToF64,
+    RtFn::BigToI64,
     RtFn::BigTruncF64,
     RtFn::BytesIndex,
     RtFn::BytesAt,
@@ -1142,6 +1172,9 @@ const RT: &[RtFn] = &[
     RtFn::StrBefore,
     RtFn::StrBytes,
     RtFn::StrCharAtIndex,
+    RtFn::StrViewBytes,
+    RtFn::StrFind,
+    RtFn::StrRfind,
     RtFn::ListSlice,
     RtFn::Select,
     RtFn::DqLimit,
@@ -1155,7 +1188,9 @@ const RT: &[RtFn] = &[
     RtFn::DqSuffix,
     RtFn::MapNew,
     RtFn::MapFind,
-    RtFn::MapIndex,
+    RtFn::MapMissing,
+    RtFn::SortedMissing,
+    RtFn::AssertText,
     RtFn::MapPush,
     RtFn::MapRemove,
     RtFn::MapLen,
@@ -1172,11 +1207,14 @@ const RT: &[RtFn] = &[
     RtFn::CsvErrorShow,
     RtFn::WireRoundtrip,
     RtFn::Alloc,
+    RtFn::LazySlot,
+    RtFn::LazyInit,
     RtFn::ClosureAlloc,
     RtFn::ClosureCopy,
     RtFn::StrFree,
     RtFn::ListFree,
     RtFn::EnvFree,
+    RtFn::EnvTake,
     RtFn::ArenaNew,
     RtFn::ArenaAlloc,
     RtFn::ArenaFree,
@@ -1201,9 +1239,14 @@ const RT: &[RtFn] = &[
     RtFn::ParEnd,
     RtFn::PoolBegin,
     RtFn::PoolRun,
+    RtFn::HoldBegin,
+    RtFn::HoldEnd,
     RtFn::CostBegin,
     RtFn::CostEnd,
     RtFn::CostCount,
+    RtFn::PropChoice,
+    RtFn::PropTarget,
+    RtFn::PropAssume,
     RtFn::ActorSpawn,
     RtFn::ActorTake,
     RtFn::ActorPut,
@@ -1420,8 +1463,14 @@ fn rt_fn(
         RtFn::RecStart => (
             "yan_rt_rec_start",
             yan_rt::replay::yan_rt_rec_start as *const u8,
-            &[],
+            &[I64],
             Some(I64),
+        ),
+        RtFn::RecThrough => (
+            "yan_rt_rec_through",
+            yan_rt::replay::yan_rt_rec_through as *const u8,
+            &[I64, I64, I64],
+            None,
         ),
         RtFn::RecPart => (
             "yan_rt_rec_part",
@@ -1480,7 +1529,7 @@ fn rt_fn(
         RtFn::HookOutDyn => (
             "yan_rt_hook_out_dyn",
             yan_rt::replay::yan_rt_hook_out_dyn as *const u8,
-            &[I64, I64],
+            &[I64, I64, I64],
             None,
         ),
         RtFn::HookRefuse => (
@@ -1570,6 +1619,12 @@ fn rt_fn(
         RtFn::ShowU64 => (
             "yan_rt_show_u64",
             abi::yan_rt_show_u64 as *const u8,
+            &[I64],
+            Some(I64),
+        ),
+        RtFn::ShowPtr => (
+            "yan_rt_show_ptr",
+            abi::yan_rt_show_ptr as *const u8,
             &[I64],
             Some(I64),
         ),
@@ -2065,6 +2120,12 @@ fn rt_fn(
             &[I64],
             Some(F64),
         ),
+        RtFn::BigToI64 => (
+            "yan_rt_big_to_i64",
+            bigint::yan_rt_big_to_i64 as *const u8,
+            &[I64],
+            Some(I64),
+        ),
         RtFn::BigTruncF64 => (
             "yan_rt_big_trunc_f64",
             bigint::yan_rt_big_trunc_f64 as *const u8,
@@ -2279,6 +2340,12 @@ fn rt_fn(
             "yan_rt_regex_find_all",
             regexabi::yan_rt_regex_find_all as *const u8,
             &[I64, I64],
+            Some(I64),
+        ),
+        RtFn::RegexGroupCount => (
+            "yan_rt_regex_group_count",
+            regexabi::yan_rt_regex_group_count as *const u8,
+            &[I64],
             Some(I64),
         ),
         RtFn::RegexNoGroup => (
@@ -2605,6 +2672,24 @@ fn rt_fn(
             &[I64, I64],
             Some(I64),
         ),
+        RtFn::StrViewBytes => (
+            "yan_rt_str_view_bytes",
+            strindex::yan_rt_str_view_bytes as *const u8,
+            &[I64, I64, I64, I64, I64],
+            Some(I64),
+        ),
+        RtFn::StrFind => (
+            "yan_rt_str_find",
+            strindex::yan_rt_str_find as *const u8,
+            &[I64, I64, I64, I64],
+            Some(I64),
+        ),
+        RtFn::StrRfind => (
+            "yan_rt_str_rfind",
+            strindex::yan_rt_str_rfind as *const u8,
+            &[I64, I64, I64, I64],
+            Some(I64),
+        ),
         RtFn::ListSlice => (
             "yan_rt_list_slice",
             slice::yan_rt_list_slice as *const u8,
@@ -2683,11 +2768,23 @@ fn rt_fn(
             &[I64, I64],
             Some(I64),
         ),
-        RtFn::MapIndex => (
-            "yan_rt_map_index",
-            map::yan_rt_map_index as *const u8,
-            &[I64, I64],
+        RtFn::MapMissing => (
+            "yan_rt_map_missing",
+            map::yan_rt_map_missing as *const u8,
+            &[I64, I64, I64, I64, I64],
+            None,
+        ),
+        RtFn::AssertText => (
+            "yan_rt_assert_text",
+            abi::yan_rt_assert_text as *const u8,
+            &[I64, I64, I64, I64],
             Some(I64),
+        ),
+        RtFn::SortedMissing => (
+            "yan_rt_sorted_missing",
+            map::yan_rt_sorted_missing as *const u8,
+            &[I64, I64, I64, I64, I64],
+            None,
         ),
         RtFn::MapPush => (
             "yan_rt_map_push",
@@ -2764,7 +2861,7 @@ fn rt_fn(
         RtFn::WireRoundtrip => (
             "yan_rt_wire_roundtrip",
             abi::yan_rt_wire_roundtrip as *const u8,
-            &[I64, I64, I64, I64],
+            &[I64, I64, I64, I64, I64],
             Some(I64),
         ),
         RtFn::CsvErrorShow => (
@@ -2784,6 +2881,18 @@ fn rt_fn(
             abi::yan_rt_alloc as *const u8,
             &[I64],
             Some(I64),
+        ),
+        RtFn::LazySlot => (
+            "yan_rt_lazy_slot",
+            yan_rt::lazy::yan_rt_lazy_slot as *const u8,
+            &[I64, I64],
+            Some(I64),
+        ),
+        RtFn::LazyInit => (
+            "yan_rt_lazy_init",
+            yan_rt::lazy::yan_rt_lazy_init as *const u8,
+            &[I64],
+            None,
         ),
         RtFn::ClosureAlloc => (
             "yan_rt_closure_alloc",
@@ -2833,6 +2942,12 @@ fn rt_fn(
             &[I64],
             None,
         ),
+        RtFn::EnvTake => (
+            "yan_rt_env_take",
+            abi::yan_rt_env_take as *const u8,
+            &[I64],
+            None,
+        ),
         RtFn::ListReverse => (
             "yan_rt_list_reverse",
             abi::yan_rt_list_reverse as *const u8,
@@ -2848,31 +2963,31 @@ fn rt_fn(
         RtFn::ChanNew => (
             "yan_rt_chan_new",
             chan::yan_rt_chan_new as *const u8,
-            &[I64, I64],
+            &[I64, I64, I64],
             Some(I64),
         ),
         RtFn::ChanSend => (
             "yan_rt_chan_send",
             chan::yan_rt_chan_send as *const u8,
-            &[I64, I64, I64],
+            &[I64, I64, I64, I64, I64],
             Some(I64),
         ),
         RtFn::ChanRecv => (
             "yan_rt_chan_recv",
             chan::yan_rt_chan_recv as *const u8,
-            &[I64, I64, I64],
+            &[I64, I64, I64, I64, I64],
             Some(I64),
         ),
         RtFn::ChanTrySend => (
             "yan_rt_chan_try_send",
             chan::yan_rt_chan_try_send as *const u8,
-            &[I64, I64, I64],
+            &[I64, I64, I64, I64, I64],
             Some(I64),
         ),
         RtFn::ChanTryRecv => (
             "yan_rt_chan_try_recv",
             chan::yan_rt_chan_try_recv as *const u8,
-            &[I64, I64, I64],
+            &[I64, I64, I64, I64, I64],
             Some(I64),
         ),
         RtFn::FutexWait => (
@@ -2896,32 +3011,32 @@ fn rt_fn(
         RtFn::ChanDrain => (
             "yan_rt_chan_drain",
             chan::yan_rt_chan_drain as *const u8,
-            &[I64, I64],
+            &[I64, I64, I64, I64, I64],
             Some(I64),
         ),
         RtFn::ChanDrop => (
             "yan_rt_chan_drop",
             chan::yan_rt_chan_drop as *const u8,
-            &[I64],
+            &[I64, I64],
             None,
         ),
         RtFn::ChanDropSender => (
             "yan_rt_chan_drop_sender",
             chan::yan_rt_chan_drop_sender as *const u8,
-            &[I64],
+            &[I64, I64],
             None,
         ),
         RtFn::ChanCloneSender => (
             "yan_rt_chan_clone_sender",
             chan::yan_rt_chan_clone_sender as *const u8,
-            &[I64],
-            None,
+            &[I64, I64],
+            Some(I64),
         ),
         RtFn::ChanClone => (
             "yan_rt_chan_clone",
             chan::yan_rt_chan_clone as *const u8,
-            &[I64],
-            None,
+            &[I64, I64],
+            Some(I64),
         ),
         RtFn::ParBegin => (
             "yan_rt_par_begin",
@@ -2971,10 +3086,22 @@ fn rt_fn(
             &[I64, I64],
             Some(I64),
         ),
+        RtFn::HoldBegin => (
+            "yan_rt_hold_begin",
+            held::yan_rt_hold_begin as *const u8,
+            &[],
+            None,
+        ),
+        RtFn::HoldEnd => (
+            "yan_rt_hold_end",
+            held::yan_rt_hold_end as *const u8,
+            &[],
+            None,
+        ),
         RtFn::ActorSpawn => (
             "yan_rt_actor_spawn",
             actor::yan_rt_actor_spawn as *const u8,
-            &[I64, I64, I64, I64, I64, I64, I64, I64],
+            &[I64, I64, I64, I64, I64, I64, I64, I64, I64],
             Some(I64),
         ),
         RtFn::ActorTake => (
@@ -3142,13 +3269,13 @@ fn rt_fn(
         RtFn::ClusterMonitor => (
             "yan_rt_cluster_monitor",
             cluster::yan_rt_cluster_monitor as *const u8,
-            &[I64, I64],
+            &[I64, I64, I64],
             None,
         ),
         RtFn::ClusterGroup => (
             "yan_rt_cluster_group",
             cluster::yan_rt_cluster_group as *const u8,
-            &[I64],
+            &[I64, I64],
             Some(I64),
         ),
         RtFn::GroupJoin => (
@@ -3298,6 +3425,24 @@ fn rt_fn(
             &[I64, I64],
             None,
         ),
+        RtFn::PropChoice => (
+            "yan_rt_prop_choice",
+            abi::yan_rt_prop_choice as *const u8,
+            &[I64, I64],
+            Some(I64),
+        ),
+        RtFn::PropTarget => (
+            "yan_rt_prop_target",
+            abi::yan_rt_prop_target as *const u8,
+            &[F64],
+            None,
+        ),
+        RtFn::PropAssume => (
+            "yan_rt_prop_assume",
+            abi::yan_rt_prop_assume as *const u8,
+            &[I8],
+            None,
+        ),
     }
 }
 
@@ -3396,7 +3541,13 @@ impl Gen<'_, '_> {
         self.b.ins().trap(TrapCode::unwrap_user(1));
     }
 
-    fn call_panic_fields(&mut self, kind: &'static str, fields: &[(Operand, Operand)]) {
+    /// A panic of `kind` with `fields` (R796) and, when `msg` is given, that `Str` as its message.
+    fn call_panic_fields(
+        &mut self,
+        kind: &'static str,
+        fields: &[(Operand, Operand)],
+        msg: Option<&Operand>,
+    ) {
         let (ptr, len) = self.kind_str(kind);
         let n = self.b.ins().iconst(types::I64, fields.len() as i64);
         let slot = self.b.create_sized_stack_slot(StackSlotData::new(
@@ -3419,7 +3570,7 @@ impl Gen<'_, '_> {
             let name = self.val(name).expect("a name is a Str");
             let v = self.val(val).expect("a scalar field");
             let v = match self.b.func.dfg.value_type(v) {
-                types::F64 => self.b.ins().bitcast(types::I64, MemFlagsData::trusted(), v),
+                types::F64 => self.b.ins().bitcast(types::I64, MemFlagsData::new(), v),
                 types::I64 => v,
                 _ => self.b.ins().uextend(types::I64, v),
             };
@@ -3433,7 +3584,13 @@ impl Gen<'_, '_> {
             }
         }
         let rec = self.b.ins().stack_addr(self.rt.ptr, slot, 0);
-        self.b.ins().call(self.rt.panic[2], &[ptr, len, n, rec]);
+        let msg = match msg {
+            Some(m) => self.val(m).expect("a message is a Str"),
+            None => self.b.ins().iconst(self.rt.ptr, 0),
+        };
+        self.b
+            .ins()
+            .call(self.rt.panic[2], &[ptr, len, n, rec, msg]);
         self.b.ins().trap(TrapCode::unwrap_user(1));
     }
 
@@ -3519,7 +3676,7 @@ impl Gen<'_, '_> {
             },
             Operand::Func(f) => match &self.calls {
                 Calls::Direct(fs) => self.b.ins().func_addr(types::I64, fs[*f as usize]),
-                Calls::Table { table, .. } => self.slot(*table, *f),
+                Calls::Table { table, sigs } => self.slot(*table, sigs.len() as u32 + *f),
             },
             Operand::CFunc(f) => {
                 let entry = self.c_entries[*f as usize].expect("declared for each CFunc");
@@ -3802,7 +3959,9 @@ impl Gen<'_, '_> {
             Term::Par { .. } | Term::Suspend { .. } | Term::TaskEnd | Term::Unwind { .. } => {
                 unreachable!("removed by the task transform")
             }
-            Term::PanicFields { kind, fields } => self.call_panic_fields(kind, fields),
+            Term::PanicFields { kind, fields, msg } => {
+                self.call_panic_fields(kind, fields, msg.as_ref())
+            }
         }
     }
 

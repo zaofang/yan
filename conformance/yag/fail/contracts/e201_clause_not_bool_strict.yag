@@ -1,0 +1,10 @@
+# spec: 14.1, 14.4
+# rows: R1459
+# note: under --strict a `pre` or `post` must be a bool: an int clause is E201, not a test against zero (#3518)
+# flags: --strict
+# expect: E201 at 9:10
+
+def f(n: int) -> int:
+    pre n > 0
+    post out + 1
+    return n - 1

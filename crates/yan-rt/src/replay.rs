@@ -1,7 +1,7 @@
-//! Record and replay state of native code (7.6, R305). `record()` starts a recorder that
-//! logs every hooked capability operation; `replay(trace)` makes a table of entries that
-//! stands in for a handler, whose id is `REPLAY_BASE` plus the table index. Results are `Dyn`
-//! slots (`tracewire`), so a trace replays on either backend.
+//! Record and replay state of native code (7.6, R305). `record(caps)` starts a recorder that
+//! logs the hooked operations of the capabilities it names (RFC 0176 D3); `replay(trace)` makes
+//! a table of entries that stands in for a handler, whose id is `REPLAY_BASE` plus the table
+//! index. Results are `Dyn` slots (`tracewire`), so a trace replays on either backend.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -221,6 +221,12 @@ struct Entry {
 
 #[derive(Default)]
 struct Rec {
+    /// The capabilities whose operations it logs, as `record(caps)` names them; `None` for the
+    /// recorder of `yan run --record`, which logs every operation.
+    caps: Option<Vec<String>>,
+    /// The handlers `record(caps)` was given, by capability; it logs an operation run under one
+    /// of them or under a handler derived from one (RFC 0176 D3, #3678).
+    through: Vec<(String, i64)>,
     entries: Vec<Entry>,
     next: HashMap<String, i128>,
     /// The handlers the operations ran under and their seeds, as the header names them.
@@ -240,13 +246,13 @@ struct Divergence {
     got: String,
 }
 
-/// The recorders that are on. Nested recorders each log every operation from their start
-/// (#2497): the trace file of `yan run --record` stays complete, and the trace of an in-program
-/// `record()` holds what ran since it began.
+/// The recorders that are on. Nested recorders each log from their start (#2497): the trace
+/// file of `yan run --record` stays complete, and the trace of an in-program `record(caps)`
+/// holds the operations of its capabilities since it began.
 struct Recs {
     /// The recorder of `yan run --record`, which writes the trace file.
     run: Option<Rec>,
-    /// The recorders the program made with `record()`, by `Recorder.id`.
+    /// The recorders the program made with `record(caps)`, by `Recorder.id`.
     made: Vec<Rec>,
 }
 
@@ -363,6 +369,7 @@ pub fn end(h: i64, digest: Option<i128>, capability: &str, op: &str, binding: &s
     let op = Op {
         task: task_path(),
         capability,
+        lineage: lineage(capability, h),
         op,
         args,
         binding: format!("{capability}={binding}"),
@@ -376,6 +383,8 @@ pub fn end(h: i64, digest: Option<i128>, capability: &str, op: &str, binding: &s
 struct Op<'a> {
     task: String,
     capability: &'a str,
+    /// The handler it ran under and each handler that one derives from, nearest first.
+    lineage: Vec<i64>,
     op: &'a str,
     args: i128,
     /// `capability=handler`, as the header names it.
@@ -387,6 +396,14 @@ struct Op<'a> {
 impl Recs {
     fn log(&mut self, o: &Op) {
         for rec in self.all() {
+            if rec.caps.is_some()
+                && !rec
+                    .through
+                    .iter()
+                    .any(|(c, h)| c == o.capability && o.lineage.contains(h))
+            {
+                continue;
+            }
             rec.bound.note(&o.binding, o.seed);
             let index = rec.next.entry(o.task.clone()).or_default();
             let entry = Entry {
@@ -411,11 +428,66 @@ fn toolchain() -> String {
     )
 }
 
-/// `record()`: a fresh recorder, beside any that are on; its `Recorder.id`.
+/// The handler `h` of `capability` and each handler it derives from, nearest first: `fs.only`,
+/// `fs.sub`, `env.only`, `rand.split` and `log.span` derive one (RFC 0176 D3).
+fn lineage(capability: &str, h: i64) -> Vec<i64> {
+    let parent = |h: i64| -> Option<i64> {
+        let u = u64::try_from(h).ok()?;
+        let p = match capability {
+            "fs" => crate::fshandler::parent(u)?,
+            "env" => crate::envhandler::parent(u)?,
+            "log" => crate::loghandler::parent(u)?,
+            "rand" => return crate::rand::parent(h),
+            _ => return None,
+        };
+        i64::try_from(p).ok()
+    };
+    let mut out = vec![h];
+    while let Some(p) = parent(*out.last().expect("one")) {
+        out.push(p);
+    }
+    out
+}
+
+/// `record_through(r, capability, handle)`: recorder `id` also logs the operations run under
+/// handler `h` of `capability` and under the handlers derived from it (RFC 0176 D3).
+///
+/// # Safety
+/// `capability` is a live `Str` block.
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_rec_start() -> i64 {
+pub unsafe extern "C" fn yan_rt_rec_through(id: i64, capability: *const String, h: i64) {
+    // SAFETY: the caller's contract.
+    let capability = unsafe { &*capability }.clone();
+    let mut st = state();
+    let rec = usize::try_from(id)
+        .ok()
+        .and_then(|i| st.recs.made.get_mut(i))
+        .unwrap_or_else(|| unsupported("`record_through` of a value that is not a `Recorder`"));
+    rec.through.push((capability, h));
+}
+
+/// `record(caps)`: a fresh recorder of the capabilities `caps` names, beside any that are on;
+/// its `Recorder.id`.
+///
+/// # Safety
+/// `caps` is a `List` of `Str` blocks.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_rec_start(caps: *const List) -> i64 {
+    // SAFETY: the caller's contract.
+    let caps = unsafe { caps.as_ref() }
+        .map(|l| {
+            l.data
+                .iter()
+                // SAFETY: each word of `caps` is a live `Str` block.
+                .map(|w| unsafe { &*(*w as *const String) }.clone())
+                .collect()
+        })
+        .unwrap_or_else(|| unsupported("`record` of a value that is not a list of capabilities"));
     let made = &mut state().recs.made;
-    made.push(Rec::default());
+    made.push(Rec {
+        caps: Some(caps),
+        ..Rec::default()
+    });
     made.len() as i64 - 1
 }
 
@@ -834,7 +906,7 @@ pub extern "C" fn yan_rt_hook_end(
             let sc = crate::wireslots::schemas(name(b as *const String));
             // SAFETY: the lowering passes a block of exactly the root type's slots.
             let w =
-                unsafe { std::slice::from_raw_parts(a as *const u64, crate::dynslots::width(&sc)) };
+                unsafe { crate::abi::codec_input(a as *const u64, crate::dynslots::width(&sc)) };
             // SAFETY: the slots hold a live value of the root type.
             let v = unsafe { crate::dynslots::read(&sc, w) };
             finish(h, capability, op, Slot::Dyn(v));
@@ -1109,9 +1181,19 @@ pub unsafe extern "C" fn yan_rt_hook_permute(l: *mut List) {
 /// # Safety
 /// `into` has room for the root type's slots.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_hook_out_dyn(into: *mut u64, schema: *const String) {
+pub unsafe extern "C" fn yan_rt_hook_out_dyn(
+    into: *mut u64,
+    schema: *const String,
+    capacity: usize,
+) {
     let sc = crate::wireslots::schemas(name(schema));
+    if crate::dynslots::width(&sc) != capacity {
+        unsupported("a replay schema whose width differs from its destination");
+    }
     let slots = crate::dynslots::lay_out(&sc, out()).unwrap_or_else(bad);
+    if slots.len() != capacity {
+        unsupported("a replay result whose width differs from its destination");
+    }
     // SAFETY: the caller's contract.
     unsafe { crate::abi::store_slots(into, slots) };
 }
@@ -1162,6 +1244,7 @@ mod tests {
         Op {
             task: task.into(),
             capability: "rand",
+            lineage: vec![0],
             op: "below",
             args: 0,
             binding: "rand=Seeded".into(),
@@ -1171,7 +1254,7 @@ mod tests {
     }
 
     /// Nested recorders each log every operation from their start (#2497): the run's recorder
-    /// keeps what came before a program's `record()`, and each program recorder indexes from 0.
+    /// keeps what came before a program's `record(caps)`, and each program recorder indexes from 0.
     #[test]
     fn malformed_outcome_releases_state_before_recording_shutdown() {
         const CHILD: &str = "YAN_TEST_REPLAY_SHUTDOWN_PATH";
@@ -1255,6 +1338,42 @@ mod tests {
         assert_eq!(recs.made[1].bound.seeds(), [3]);
     }
 
+    /// A recorder logs only the operations run under the handlers `record(caps)` was given and
+    /// those derived from them, and its header names only their bindings; the run's recorder
+    /// still logs every one (RFC 0176 D3, #3678).
+    #[test]
+    fn a_recorder_logs_only_the_handlers_it_was_given() {
+        let mut recs = Recs {
+            run: Some(Rec::default()),
+            made: vec![Rec {
+                caps: Some(vec!["metrics".into()]),
+                through: vec![("metrics".into(), 4)],
+                ..Rec::default()
+            }],
+        };
+        let metrics = |lineage: Vec<i64>| Op {
+            capability: "metrics",
+            op: "counter",
+            lineage,
+            binding: "metrics=DiscardMetrics".into(),
+            seed: None,
+            ..draw("")
+        };
+        recs.log(&draw(""));
+        recs.log(&metrics(vec![4]));
+        recs.log(&metrics(vec![5]));
+        recs.log(&metrics(vec![6, 4]));
+        let run = recs.run.as_ref().expect("the run's recorder");
+        assert_eq!((run.entries.len(), recs.made[0].entries.len()), (4, 2));
+        let rec = &recs.made[0];
+        assert_eq!(
+            (rec.entries[0].capability.as_str(), rec.entries[0].index),
+            ("metrics", 0)
+        );
+        assert_eq!(rec.bound.bindings(), ["metrics=DiscardMetrics"]);
+        assert!(rec.bound.seeds().is_empty());
+    }
+
     #[test]
     fn a_replayed_dict_with_a_duplicate_key_is_a_replay_error() {
         const CHILD: &str = "YAN_TEST_REPLAY_DUPLICATE_DICT";
@@ -1292,14 +1411,12 @@ mod tests {
             });
             h
         };
-        assert_eq!(crate::rand::branch(h, 0, 1), Ok(Some(h)));
+        assert_eq!(crate::rand::branch(h, 0, 1), Ok(h));
         assert_eq!(binding(h, "rand"), "live");
         assert_eq!(binding(0, "rand"), "live");
         let s = crate::rand::seeded(u64::MAX, false);
         assert_eq!(binding(s, "rand"), "Seeded");
-        let b = crate::rand::branch(s, 0, 0)
-            .unwrap()
-            .expect("ChaCha8 splits");
+        let b = crate::rand::branch(s, 0, 0).unwrap();
         assert_ne!(b, s);
         assert_eq!(binding(b, "rand"), "Seeded");
     }

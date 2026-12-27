@@ -354,6 +354,8 @@ pub enum TypeKind {
     Union(Vec<Type>),
     Fn {
         par: bool,
+        /// `once (A) -> R`: a call consumes the value (R815).
+        once: bool,
         params: Vec<Type>,
         ret: Box<Type>,
         fail: Option<Box<Type>>,

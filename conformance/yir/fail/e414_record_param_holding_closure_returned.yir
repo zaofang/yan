@@ -1,0 +1,16 @@
+-- spec: 4.6
+-- rows: R1416
+-- note: a declared record hides its closure from R1435, so returning the parameter needs from (#3712)
+-- expect: E414 at 11:9
+
+module conf.e414_record_param_holding_closure_returned
+
+record Holder { value: Fn(let i64) -> i64 }
+
+fn keep_holder(let h: Holder) -> Holder {
+    ret h
+}
+
+fn main(cap io: Io) -> Unit {
+    ret ()
+}

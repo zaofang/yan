@@ -1,0 +1,85 @@
+-- spec: 3.5
+-- rows: R1557, R1558, R1559
+-- note: an `if` or `comptime if` on a `bool`, a `bool` literal or a refined `bool`; a `match` whose patterns are of its scrutinee's type (a sum's variants, bare or after its sum's name, `Option`, `Result`, a record, a tuple, a slice, literals and ranges of the scrutinee's type, alternatives, and parts of their fields' types); and an index into a `List`, `View`, `MutView`, `Deque` or `Array` by an `i64`, an integer literal or a refined `i64` (RFC 0230, #4416)
+
+module conf.condition_pattern_index_types
+
+record P { x: i64, y: Str }
+sum Shape { Circle { r: i64 }, Square { s: i64 }, Dot }
+
+fn conds(let b: bool, let c: {v: bool | eq_bool(let v, let true)}, comptime let k: bool) -> i64 {
+    jp done(let r: i64) {
+        ret r
+    }
+    if b { jump done(1) }
+    if c { jump done(2) }
+    if true { jump done(3) }
+    comptime if k { jump done(4) } else { jump done(5) }
+}
+
+fn shapes(let s: Shape) -> i64 {
+    match s {
+        Circle { r: 0 } => { ret 0 }
+        Circle { r: r } => { ret r }
+        Shape.Square { s: q } => { ret q }
+        Dot => { ret 0 }
+    }
+}
+
+fn options(let o: Option[i64], let e: Result[Str, i64]) -> i64 {
+    match o {
+        Some { value: 1 ..= 9 } => { ret 1 }
+        Some { value: v } => { ret v }
+        None => { ret 0 }
+    }
+}
+
+fn results(let e: Result[Str, i64]) -> i64 {
+    match e {
+        Ok { value: "a" } => { ret 1 }
+        Ok { value: _ } => { ret 2 }
+        Err { error: n } => { ret n }
+    }
+}
+
+fn records(let p: P, let t: Tuple(i64, char, bool)) -> i64 {
+    match p {
+        P { x: 0, y: "z" } => { ret 0 }
+        P { x: n, .. } => {
+            match t {
+                (1 | 2, 'a' ..= 'z', true) => { ret n }
+                (_, _, false) => { ret 0 }
+                _ => { ret 1 }
+            }
+        }
+    }
+}
+
+fn slices(let xs: List[i64], let n: i64, let s: Str) -> i64 {
+    match xs {
+        [] => { ret 0 }
+        [1, x, .. rest] => { ret x }
+        _ => {
+            match s {
+                "a" => { ret 1 }
+                _ => {
+                    match n {
+                        -1 => { ret 0 }
+                        0 ..= 9 => { ret 1 }
+                        _ => { ret 2 }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn indexes(let xs: List[i64], let v: View[i64], inout m: MutView[i64], let d: Deque[i64], let a: Array[3, i64], let i: i64, let j: {k: i64 | ge_i64(let k, let 0)}) -> i64 {
+    let x0: i64 = xs[i]
+    let x1: i64 = xs[0]
+    let x2: i64 = v[j]
+    let x3: i64 = d[i]
+    let x4: i64 = a[2]
+    m[i] = x0
+    ret x4
+}

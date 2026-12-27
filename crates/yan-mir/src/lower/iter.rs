@@ -371,6 +371,33 @@ impl<'a, 'm> Fn<'a, 'm> {
                     set(self, vec![total]);
                     return Ok(());
                 }
+                // A `bigint` sum is exact (#3566): each step adds into a new block and frees
+                // the old total and the cloned element.
+                if matches!(&e, Shape::BigInt) {
+                    let zero = self.rt(RtFn::BigFromInt, Ty::Ptr, vec![Operand::Int(0)]);
+                    let acc = self.local(Ty::Ptr);
+                    self.emit(Inst::Copy {
+                        dst: acc,
+                        src: zero,
+                    });
+                    self.each(rem, |me, i| {
+                        let x = item(me, i)?;
+                        let add = Operand::Int(super::bigint::rt::ADD.into());
+                        let total = Operand::Local(acc);
+                        let sum = me.rt(
+                            RtFn::BigBin,
+                            Ty::Ptr,
+                            vec![add, total.clone(), x[0].clone()],
+                        );
+                        me.free(RtFn::BytesFree, x[0].clone());
+                        me.free(RtFn::BytesFree, total);
+                        me.emit(Inst::Copy { dst: acc, src: sum });
+                        Ok(())
+                    })?;
+                    advance(self);
+                    set(self, vec![Operand::Local(acc)]);
+                    return Ok(());
+                }
                 let (zero, op, ty) = match &e {
                     Shape::Scalar(Ty::F64) => (Operand::F64(0.0), ScalarOp::Add, Ty::F64),
                     _ => return unsupported(format!("call of `{name}` on this type")),

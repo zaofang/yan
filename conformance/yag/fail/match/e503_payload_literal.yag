@@ -1,0 +1,16 @@
+# spec: 8.6
+# rows: R606
+# note: a payload pattern covers only the values it matches, so `A(x=1)` leaves `A` with any other `x` unmatched
+# expect: E503 at 9:5
+
+type S = A(x: int) | B()
+
+def f(s: S) -> int:
+    match s:
+        case A(x=1):
+            return 0
+        case B():
+            return 1
+
+def main() uses io:
+    print(f(A(x=2)))

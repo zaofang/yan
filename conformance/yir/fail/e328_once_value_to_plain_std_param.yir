@@ -1,0 +1,11 @@
+-- spec: 4.6
+-- rows: R815
+-- note: a std function parameter that may call its argument more than once is plain, so a once value passed to it is E328
+-- expect: E328 at 9:53
+
+module conf.e328_once_value_to_plain_std_param
+
+fn any(let it: Iter[i64], let p: once Fn(let i64) -> bool) -> bool {
+    let r: bool = std.iter.ops.any[i64](let it, let p)
+    ret r
+}

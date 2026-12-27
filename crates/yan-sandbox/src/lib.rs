@@ -1,8 +1,8 @@
 //! Child-process confinement from a capability ceiling (RFC 0065 D5, R998).
 //!
-//! The ceiling is data: the directories a child may read and write and whether it may use the
-//! network. `confine` turns it into a Landlock ruleset applied between fork and exec. Where the OS
-//! cannot enforce it, `confine` reports `Unavailable` and the caller decides (R998).
+//! The ceiling lists the paths a child may read and write and whether it may use the network.
+//! Read grants must cover the executable and any files it needs at startup. `confine` applies
+//! the ceiling between fork and exec, or reports `Unavailable` if the OS cannot enforce it (R998).
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -38,6 +38,7 @@ mod imp {
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
     use std::os::unix::ffi::OsStrExt;
     use std::os::unix::process::CommandExt;
+    use std::path::Path;
 
     const CREATE_RULESET: libc::c_long = 444;
     const ADD_RULE: libc::c_long = 445;
@@ -52,30 +53,9 @@ mod imp {
     const REFER: u64 = 1 << 13;
     const TRUNCATE: u64 = 1 << 14;
     const FILE_RIGHTS: u64 = EXECUTE | WRITE_FILE | READ_FILE | TRUNCATE;
-    const NET_BIND: u64 = 1 << 0;
-    const NET_CONNECT: u64 = 1 << 1;
-
-    /// Read-only locations every program needs to start: the loader, libraries and configuration.
-    const SYSTEM: &[&str] = &[
-        "/usr",
-        "/lib",
-        "/lib32",
-        "/lib64",
-        "/bin",
-        "/sbin",
-        "/etc",
-        "/proc",
-        "/dev/null",
-        "/dev/zero",
-        "/dev/urandom",
-        "/dev/random",
-    ];
-
-    #[repr(C)]
-    struct RulesetAttr {
-        fs: u64,
-        net: u64,
-    }
+    const HANDLED_FS: u64 = ((1u64 << 13) - 1) | REFER | TRUNCATE;
+    const READ_ACCESS: u64 = READ_FILE | READ_DIR | EXECUTE;
+    const WRITE_ACCESS: u64 = HANDLED_FS & !READ_ACCESS;
 
     #[repr(C, packed)]
     struct PathBeneath {
@@ -83,91 +63,105 @@ mod imp {
         parent: i32,
     }
 
-    fn abi() -> i64 {
+    fn abi() -> libc::c_long {
         // SAFETY: a version query takes no pointer.
         unsafe { libc::syscall(CREATE_RULESET, std::ptr::null::<u8>(), 0usize, VERSION_FLAG) }
     }
 
-    fn handled_fs(abi: i64) -> u64 {
-        let mut m = (1u64 << 13) - 1;
-        if abi >= 2 {
-            m |= REFER;
+    fn check_support(abi: libc::c_long, ceiling: &Ceiling) -> Result<(), Unavailable> {
+        if abi < 1 {
+            return Err(Unavailable("Landlock is unavailable"));
         }
-        if abi >= 3 {
-            m |= TRUNCATE;
+        if abi < 3 {
+            return Err(Unavailable(
+                "Landlock ABI 3 is required to restrict truncation",
+            ));
         }
-        m
+        if !ceiling.net {
+            return Err(Unavailable(
+                "Landlock cannot enforce network denial including UDP",
+            ));
+        }
+        // Landlock does not mediate metadata writes such as chmod. A root write grant
+        // has no excluded paths; a narrower write ceiling needs another OS control.
+        if !ceiling.write.iter().any(|path| path == Path::new("/")) {
+            return Err(Unavailable(
+                "Landlock cannot restrict file metadata writes outside write grants",
+            ));
+        }
+        Ok(())
     }
 
-    fn allow(ruleset: &OwnedFd, path: &std::path::Path, access: u64, handled: u64) {
-        let Ok(c) = CString::new(path.as_os_str().as_bytes()) else {
-            return;
-        };
+    fn path_grants(ceiling: &Ceiling) -> impl Iterator<Item = (&Path, u64)> {
+        ceiling
+            .read
+            .iter()
+            .map(|path| (path.as_path(), READ_ACCESS))
+            .chain(
+                ceiling
+                    .write
+                    .iter()
+                    .map(|path| (path.as_path(), WRITE_ACCESS)),
+            )
+    }
+
+    fn allow(ruleset: &OwnedFd, path: &Path, access: u64) -> Result<(), Unavailable> {
+        let c = CString::new(path.as_os_str().as_bytes())
+            .map_err(|_| Unavailable("Landlock grant path contains a NUL byte"))?;
         // SAFETY: `c` is a NUL-terminated path; the fd is closed below.
         let raw = unsafe { libc::open(c.as_ptr(), libc::O_PATH | libc::O_CLOEXEC) };
         if raw < 0 {
-            return;
+            return Err(Unavailable("Landlock could not open a grant path"));
         }
         // SAFETY: `raw` is a fresh descriptor owned here.
         let fd = unsafe { OwnedFd::from_raw_fd(raw) };
         let mut st = std::mem::MaybeUninit::<libc::stat>::uninit();
         // SAFETY: `st` is writable and `fd` is open.
-        let is_dir = unsafe { libc::fstat(fd.as_raw_fd(), st.as_mut_ptr()) } == 0
-            && unsafe { st.assume_init() }.st_mode & libc::S_IFMT == libc::S_IFDIR;
-        let mut access = access & handled;
-        if !is_dir {
-            access &= FILE_RIGHTS;
+        if unsafe { libc::fstat(fd.as_raw_fd(), st.as_mut_ptr()) } != 0 {
+            return Err(Unavailable("Landlock could not inspect a grant path"));
         }
+        // SAFETY: a successful fstat initialized `st`.
+        let is_dir = unsafe { st.assume_init() }.st_mode & libc::S_IFMT == libc::S_IFDIR;
         let rule = PathBeneath {
-            allowed: access,
+            allowed: if is_dir { access } else { access & FILE_RIGHTS },
             parent: fd.as_raw_fd(),
         };
         // SAFETY: `rule` matches the kernel's `landlock_path_beneath_attr`.
-        unsafe {
+        let result = unsafe {
             libc::syscall(
                 ADD_RULE,
                 ruleset.as_raw_fd(),
                 RULE_PATH_BENEATH,
                 &rule as *const PathBeneath,
                 0u32,
-            );
+            )
+        };
+        if result != 0 {
+            return Err(Unavailable("Landlock could not install a path grant"));
         }
+        Ok(())
     }
 
     pub fn confine(cmd: &mut Command, ceiling: &Ceiling) -> Result<(), Unavailable> {
-        let abi = abi();
-        if abi < 1 {
-            return Err(Unavailable("Landlock is not available (needs Linux 5.13)"));
-        }
-        let fs = handled_fs(abi);
-        let net = if abi >= 4 && !ceiling.net {
-            NET_BIND | NET_CONNECT
-        } else {
-            0
+        check_support(abi(), ceiling)?;
+        // SAFETY: the ABI 3 ruleset attribute contains one u64 filesystem mask.
+        let raw = unsafe {
+            libc::syscall(
+                CREATE_RULESET,
+                &HANDLED_FS as *const u64,
+                size_of::<u64>(),
+                0u32,
+            )
         };
-        // Kernels before ABI 4 cannot refuse the network; the ceiling then cannot be enforced.
-        if !ceiling.net && abi < 4 {
-            return Err(Unavailable("Landlock net rules need Linux 6.7"));
-        }
-        let attr = RulesetAttr { fs, net };
-        let size = if abi >= 4 { 16usize } else { 8 };
-        // SAFETY: `attr` matches the kernel's `landlock_ruleset_attr` of `size` bytes.
-        let raw = unsafe { libc::syscall(CREATE_RULESET, &attr as *const RulesetAttr, size, 0u32) };
         if raw < 0 {
-            return Err(Unavailable("Landlock is disabled"));
+            return Err(Unavailable(
+                "Landlock could not create a filesystem ruleset",
+            ));
         }
         // SAFETY: a fresh descriptor owned here.
         let ruleset = unsafe { OwnedFd::from_raw_fd(raw as i32) };
-        let all = fs;
-        let readable = READ_FILE | READ_DIR | EXECUTE;
-        for p in SYSTEM {
-            allow(&ruleset, std::path::Path::new(p), readable, fs);
-        }
-        for p in &ceiling.read {
-            allow(&ruleset, p, readable, fs);
-        }
-        for p in &ceiling.write {
-            allow(&ruleset, p, all, fs);
+        for (path, access) in path_grants(ceiling) {
+            allow(&ruleset, path, access)?;
         }
         // SAFETY: only async-signal-safe calls between fork and exec.
         unsafe {
@@ -182,42 +176,78 @@ mod imp {
         }
         Ok(())
     }
-}
 
-#[cfg(all(test, target_os = "linux"))]
-mod tests {
-    use super::*;
+    #[cfg(test)]
+    mod tests {
+        use super::*;
 
-    fn run(c: &Ceiling, script: &str) -> Option<bool> {
-        let mut cmd = Command::new("sh");
-        cmd.args(["-c", script]);
-        confine(&mut cmd, c).ok()?;
-        Some(cmd.status().ok()?.success())
-    }
+        fn root_write() -> Ceiling {
+            Ceiling {
+                read: Vec::new(),
+                write: vec![PathBuf::from("/")],
+                net: true,
+            }
+        }
 
-    #[test]
-    fn child_writes_only_inside_its_ceiling() {
-        let dir = std::env::temp_dir().join(format!("yan-sandbox-{}", std::process::id()));
-        let (ro, rw) = (dir.join("ro"), dir.join("rw"));
-        std::fs::create_dir_all(&ro).unwrap();
-        std::fs::create_dir_all(&rw).unwrap();
-        let c = Ceiling {
-            read: vec![ro.clone()],
-            write: vec![rw.clone()],
-            net: true,
-        };
-        let w = |d: &std::path::Path| format!("echo x > {}/f", d.display());
-        let (Some(a), Some(b), Some(r)) = (
-            run(&c, &w(&rw)),
-            run(&c, &w(&ro)),
-            run(&c, &format!("ls {}", ro.display())),
-        ) else {
-            eprintln!("Landlock unavailable; skipped");
-            return;
-        };
-        assert!(a, "write inside the write grant");
-        assert!(!b, "write inside a read-only grant");
-        assert!(r, "read inside the read grant");
-        let _ = std::fs::remove_dir_all(&dir);
+        #[test]
+        fn truncation_requires_abi_three() {
+            let ceiling = root_write();
+            for abi in [1, 2] {
+                assert!(
+                    check_support(abi, &ceiling)
+                        .unwrap_err()
+                        .0
+                        .contains("truncation")
+                );
+            }
+            assert_eq!(check_support(3, &ceiling), Ok(()));
+        }
+
+        #[test]
+        fn network_denial_requires_udp_enforcement() {
+            let ceiling = Ceiling {
+                net: false,
+                ..root_write()
+            };
+            assert!(check_support(4, &ceiling).unwrap_err().0.contains("UDP"));
+        }
+
+        #[test]
+        fn scoped_writes_require_metadata_enforcement() {
+            let ceiling = Ceiling {
+                write: vec![PathBuf::from("/tmp")],
+                ..root_write()
+            };
+            assert!(
+                check_support(3, &ceiling)
+                    .unwrap_err()
+                    .0
+                    .contains("metadata")
+            );
+        }
+
+        #[test]
+        fn startup_reads_are_granted_only_for_explicit_paths() {
+            let exe = PathBuf::from("/bin/example");
+            let ceiling = Ceiling {
+                read: vec![exe.clone()],
+                ..root_write()
+            };
+            let readable: Vec<_> = path_grants(&ceiling)
+                .filter(|&(_, access)| access & (READ_FILE | READ_DIR | EXECUTE) != 0)
+                .collect();
+            assert_eq!(readable, [(exe.as_path(), READ_FILE | READ_DIR | EXECUTE)]);
+        }
+
+        #[test]
+        fn write_grant_does_not_allow_file_or_directory_reads() {
+            let ceiling = root_write();
+            let [(path, access)] = path_grants(&ceiling).collect::<Vec<_>>()[..] else {
+                panic!("expected only the root write grant");
+            };
+            assert_eq!(path, Path::new("/"));
+            assert_eq!(access & (READ_FILE | READ_DIR | EXECUTE), 0);
+            assert_eq!(access & (WRITE_FILE | TRUNCATE), WRITE_FILE | TRUNCATE);
+        }
     }
 }

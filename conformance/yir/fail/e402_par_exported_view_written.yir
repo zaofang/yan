@@ -1,0 +1,24 @@
+-- spec: 4.5, 9.2
+-- rows: R1462
+-- note: a `par` whose branches jump nowhere outside exports their bindings, so `v` still views `t` when `t` is written (#3625 item 3)
+-- expect: E402 at 21:5
+
+module conf.e402_par_exported_view_written
+
+fn show(cap io: Io, let v: StrView) -> Unit {
+    let o: Str = std.text.of_view(let v)
+    std.io.print(cap io, let o)
+    ret ()
+}
+
+fn main(cap io: Io) -> Unit {
+    var t: Str = "a"
+    par {
+        {
+            let v: StrView = std.text.view(let t)
+        }
+    }
+    t = "b"
+    show(cap io, let v)
+    ret ()
+}

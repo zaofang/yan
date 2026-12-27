@@ -1,0 +1,13 @@
+-- spec: 6.3, 15
+-- rows: R1039
+-- note: get_mut passes as an inout argument
+-- stdout:
+-- 120
+
+grow(var n: int) =
+  n += 100
+
+main() uses io =
+  var m = Mutex[int](20)
+  grow(&m.get_mut)
+  io.print("\(m.into_inner())")

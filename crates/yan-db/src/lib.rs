@@ -15,7 +15,8 @@ use foreign::is_ffi_module;
 pub use foreign::{ForeignLib, ForeignSet, foreign_set, foreign_set_scoped};
 pub use graph::{
     GraphBuilder, Package, PackageGraph, Refused, Role, consented, dependency_roots,
-    graph_diagnostics, install_graph_builder, owner, refusal_diagnostics,
+    dependency_roots_in, graph_diagnostics, install_graph_builder, owner, refusal_diagnostics,
+    same_dir,
 };
 pub use layout::{
     Issue as LayoutIssue, Located, Module as PackageModule, Root, dependency_issues,
@@ -157,10 +158,15 @@ pub struct Database {
     files: HashMap<PathBuf, SourceFile>,
     /// Directories the graph builder has already been asked about.
     probed: HashSet<PathBuf>,
-    /// Each workspace's `package.yag` and `yan.lock` files as they stood
-    /// before its graph was last built, so a change to one builds the workspace again. A workspace
-    /// stays here when its packages leave the graph, so one whose manifest returns is found again.
-    built: HashMap<PathBuf, Vec<(PathBuf, Stamp)>>,
+    /// The paths the session was asked about and the `package.yag` of each package it found other
+    /// than as a lock's pin, in the order first met, from which a refresh builds the graph again as
+    /// a fresh session asked about the same would. A package whose workspace's manifest goes is so
+    /// found again from its own directory (#3433), and one only a lock pinned leaves with the pin.
+    entries: Vec<PathBuf>,
+    entered: HashSet<PathBuf>,
+    /// Each file the graph is built from as it stood before the build read it, so a change to one
+    /// builds the graph again. A file not stamped yet builds it again at the next check (#3433).
+    stamped: HashMap<PathBuf, Stamp>,
 }
 
 /// A package file as it stands, or `None` while it is absent; read without following a link, so a
@@ -247,6 +253,15 @@ impl Database {
         self
     }
 
+    /// The build mode its programs run in: `unchecked-proven` at `--level release` (8.5).
+    pub fn build_mode(&self) -> yan_core::build_mode::BuildMode {
+        if Settings::get(self).release(self) {
+            yan_core::build_mode::BuildMode::UncheckedProven
+        } else {
+            yan_core::build_mode::BuildMode::CheckedAll
+        }
+    }
+
     /// Elaborate public functions as tools (RFC 0062).
     pub fn tools(mut self) -> Self {
         use salsa::Setter;
@@ -265,6 +280,7 @@ impl Database {
     /// that no longer holds nor a package file read before an edit outlives its cause.
     pub fn file(&mut self, path: &Path, text: &str) -> SourceFile {
         self.rebuild_stale();
+        self.enter(path);
         let refused: Vec<PathBuf> = FileIndex::get(self)
             .read_errors(self)
             .keys()
@@ -303,251 +319,165 @@ impl Database {
         f
     }
 
-    /// Add the packages around `path` to the graph, once per directory.
+    /// Add the packages around `path` to the graph, once per directory. The files above `path` that
+    /// the build reads are stamped first, so an edit made while it reads them is seen; the package
+    /// files of what it adds are not, so the next check builds the graph again (#3433).
     fn cover(&mut self, path: &Path) {
         let dir = path.parent().unwrap_or(Path::new("")).to_owned();
-        if !self.probed.insert(dir) {
+        if !self.probed.insert(dir.clone()) {
             return;
         }
-        let found = graph::build(path, Settings::get(self).served_root(self).as_deref());
+        let served = Settings::get(self).served_root(self).clone();
+        for f in above(&dir, served.as_deref()) {
+            self.stamped.entry(f).or_insert_with_key(|f| file_stamp(f));
+        }
         let mut packages = PackageGraph::get(self).packages(self).clone();
+        if nothing_new(&dir, served.as_deref(), &packages) {
+            return;
+        }
         let before = packages.len();
-        for p in found {
+        for p in graph::build(path, served.as_deref()) {
             if !packages.iter().any(|q| q.root == p.root) {
                 packages.push(p);
             }
         }
         if packages.len() != before {
-            let added: Vec<PathBuf> = packages[before..]
-                .iter()
-                .map(|p| p.workspace.clone())
-                .collect();
             let fresh = package_modules(&packages[before..]);
             self.set_packages(packages, fresh);
-            // No stamp from before the build read the files: the next check builds the
-            // workspace again, so an edit made while this build read them is seen (#3433).
-            for w in added {
-                self.built.entry(w).or_default();
-            }
+            self.enter_found();
         }
     }
 
-    /// The stamps of the `package.yag` and `yan.lock` of each package of the workspace at `top`,
-    /// and of each file stamped there before, so a package that has left the graph is still watched.
-    fn stamps(&self, top: &Path) -> Vec<(PathBuf, Stamp)> {
-        let mut files: Vec<PathBuf> = PackageGraph::get(self)
-            .packages(self)
+    /// The files the graph is built from: the `package.yag` and `yan.toml` of each directory above
+    /// one the builder was asked about, the `package.yag` and `yan.lock` of each package, and the
+    /// `package.yag` of each member a workspace root lists and of each source root its lock pins,
+    /// found or not; beneath a served root, only those the confined reader may read.
+    fn sources(&self, served: Option<&Path>) -> Vec<PathBuf> {
+        let packages = PackageGraph::get(self).packages(self);
+        let mut files: Vec<PathBuf> = self
+            .probed
             .iter()
-            .filter(|p| p.workspace == top)
-            .flat_map(|p| [p.root.join("package.yag"), p.root.join("yan.lock")])
+            .flat_map(|d| above(d, served))
             .chain(
-                self.built
-                    .get(top)
-                    .into_iter()
-                    .flatten()
-                    .map(|(f, _)| f.clone()),
+                packages
+                    .iter()
+                    .flat_map(|p| [p.root.join("package.yag"), p.root.join("yan.lock")]),
+            )
+            .chain(
+                packages
+                    .iter()
+                    .filter(|p| p.role == Role::Root)
+                    .flat_map(|p| {
+                        let members = p.manifest.members.iter().map(|m| p.root.join(m));
+                        members.chain(p.pins.iter().cloned())
+                    })
+                    // Beneath a served root, the directory the builder reads, and none outside it.
+                    .filter_map(|d| match served {
+                        Some(root) => Some(lexical(&d)).filter(|d| d.starts_with(root)),
+                        None => Some(d),
+                    })
+                    .map(|d| d.join("package.yag")),
             )
             .collect();
         files.sort();
         files.dedup();
         files
+    }
+
+    /// Build the graph again when one of the files it is built from has changed since the build
+    /// read it, so an edit made during a session is seen (21.4), or when a package of it is
+    /// refused: beneath a served root a `package.yag` or `yan.lock` the confined reader refused
+    /// (RFC 0173 D1, R1414), so its E027 goes once the file is readable and a package the
+    /// refusal hid joins the graph, and in an editor session a lock entry whose stored archive
+    /// fails verification. The stamps are taken before the build reads the files, so an edit
+    /// made while it reads them builds the graph again at the next check.
+    fn rebuild_stale(&mut self) {
+        let served = Settings::get(self).served_root(self).clone();
+        let refused = PackageGraph::get(self)
+            .packages(self)
+            .iter()
+            .any(|p| !p.refused.is_empty());
+        let now: Vec<(PathBuf, Stamp)> = self
+            .sources(served.as_deref())
             .into_iter()
             .map(|f| {
                 let stamp = file_stamp(&f);
                 (f, stamp)
             })
-            .collect()
-    }
-
-    /// Build again each workspace with a package whose `package.yag` or `yan.lock` the confined
-    /// reader refused (RFC 0173 D1, R1414), so its E027 goes once the file is readable and a
-    /// package the refusal hid joins the graph, and each workspace one of whose package files has
-    /// changed since it was built, so an edit made during a session is seen, a refusal included
-    /// (21.4). The same holds without a served root, as in an editor session, where a refusal is a
-    /// lock entry whose stored archive fails verification. A workspace built the same as before is
-    /// left as it is.
-    fn rebuild_stale(&mut self) {
-        let served = Settings::get(self).served_root(self).clone();
-        let mut workspaces: Vec<(PathBuf, bool)> = Vec::new();
-        let known = PackageGraph::get(self)
-            .packages(self)
-            .iter()
-            .map(|p| (&p.workspace, !p.refused.is_empty()))
-            .chain(self.built.keys().map(|w| (w, false)));
-        for (w, refused) in known {
-            match workspaces.iter_mut().find(|(v, _)| v == w) {
-                Some((_, r)) => *r |= refused,
-                None => workspaces.push((w.clone(), refused)),
-            }
-        }
-        let mut taken: Vec<PathBuf> = Vec::new();
-        for (w, refused) in workspaces {
-            if taken.contains(&w) {
-                continue;
-            }
-            // Stamped before the build reads the files, so an edit made while it reads them
-            // differs from what is kept and builds the workspace again at the next check. A file
-            // the build finds for the first time has no such stamp, so it is not kept: the next
-            // check finds it and builds the workspace once more (#3433).
-            let before = self.stamps(&w);
-            let changed = self.built.get(&w).is_some_and(|was| *was != before);
-            if refused || changed {
-                let graph = PackageGraph::get(self).packages(self).clone();
-                let took = self.rebuild_workspace(&w, served.as_deref());
-                self.built.insert(w, before);
-                // A workspace taken in hands its watched files to the one that took it, so a
-                // manifest of it that is absent now is found again when it returns. Its package
-                // files not stamped yet go with no stamp, so the next check builds once more.
-                for (t, outer) in &took {
-                    let files: Vec<(PathBuf, Stamp)> = self
-                        .built
-                        .get(t)
-                        .cloned()
-                        .unwrap_or_default()
-                        .into_iter()
-                        .chain(
-                            graph
-                                .iter()
-                                .filter(|p| p.workspace == *t)
-                                .flat_map(|p| [p.root.join("package.yag"), p.root.join("yan.lock")])
-                                .map(|f| (f, None)),
-                        )
-                        .collect();
-                    let into = self.built.entry(outer.clone()).or_default();
-                    for (f, stamp) in files {
-                        if !into.iter().any(|(g, _)| *g == f) {
-                            into.push((f, stamp));
-                        }
-                    }
-                    into.sort_by(|a, b| a.0.cmp(&b.0));
-                }
-                taken.extend(took.into_iter().map(|(t, _)| t));
-            } else {
-                self.built.entry(w).or_insert(before);
-            }
-        }
-        for w in &taken {
-            self.built.remove(w);
-        }
-    }
-
-    /// Replace the packages of the workspace at `top` with what the graph builder finds there now:
-    /// from its root, which brings its members and what its lock pins, and then from each package
-    /// known there that the root did not bring, so one the root no longer lists is found again as
-    /// nested where its directory still holds a `package.yag`, and from each watched directory
-    /// whose `package.yag` is back. A build that could find nothing new is skipped. Beneath a
-    /// served root, a refused package the builder no longer finds is kept with those of its
-    /// refusals the confined reader still makes: only a read the reader accepts ends a refusal
-    /// (R1414). A workspace inside a root the build found,
-    /// whose manifest has come back, is no longer a workspace of its own (#3433): it is taken in,
-    /// its packages are found again the same way, from the outer root, and the workspaces taken in
-    /// are returned, each with the workspace that took it.
-    fn rebuild_workspace(&mut self, top: &Path, served: Option<&Path>) -> Vec<(PathBuf, PathBuf)> {
-        let old = PackageGraph::get(self).packages(self).clone();
-        let (was, mut packages): (Vec<Package>, Vec<Package>) =
-            old.into_iter().partition(|p| p.workspace == top);
-        let mut now: Vec<Package> = Vec::new();
-        // Found here, but already in the graph for another workspace: kept only if that one is
-        // taken in, a pin the outer lock shares with it included.
-        let mut held: Vec<Package> = Vec::new();
-        let mut taken: Vec<(PathBuf, PathBuf)> = Vec::new();
-        let mut queue: Vec<Package> = was.clone();
-        let mut next = 0;
-        // A package the workspace watches whose manifest has come back, such as one of a
-        // workspace taken in while the manifest was gone, is found again from its directory.
-        let watched: Vec<PathBuf> = self
-            .built
-            .get(top)
-            .into_iter()
-            .flatten()
-            .filter(|(f, _)| f.file_name().is_some_and(|n| n == "package.yag"))
-            .filter_map(|(f, _)| f.parent().map(Path::to_owned))
             .collect();
-        let mut next_watched = 0;
-        let mut found = graph::build(&top.join("package.yag"), served);
-        loop {
-            for p in found {
-                if now.iter().chain(&held).any(|q| q.root == p.root) {
-                    continue;
-                }
-                if packages.iter().any(|q| q.root == p.root) {
-                    held.push(p);
-                } else {
-                    now.push(p);
-                }
-            }
-            for outer in now.iter().filter(|p| p.role == Role::Root) {
-                for q in &packages {
-                    let w = &q.workspace;
-                    if w != &outer.workspace
-                        && w.starts_with(&outer.workspace)
-                        && !taken.iter().any(|(t, _)| t == w)
-                    {
-                        taken.push((w.clone(), outer.workspace.clone()));
-                        queue.extend(packages.iter().filter(|p| &p.workspace == w).cloned());
-                    }
-                }
-            }
-            let known = |d: &Path| now.iter().chain(&held).any(|p| p.root == d);
-            let from = match (next..queue.len()).find(|&i| {
-                queue[i].role != Role::Locked
-                    && !now.iter().any(|q| q.root == queue[i].root)
-                    && !found_already(top, &queue[i].root, known)
-            }) {
-                Some(i) => {
-                    next = i + 1;
-                    queue[i].root.clone()
-                }
-                None => {
-                    let Some(k) = (next_watched..watched.len())
-                        .find(|&k| !found_already(top, &watched[k], known))
-                    else {
-                        break;
-                    };
-                    next_watched = k + 1;
-                    watched[k].clone()
-                }
-            };
-            found = graph::build(&from.join("package.yag"), served);
+        if !refused && now.iter().all(|(f, s)| self.stamped.get(f) == Some(s)) {
+            return;
         }
-        let taken_in = |w: &Path| taken.iter().find(|(t, _)| t == w).map(|(_, o)| o.clone());
-        for p in held {
-            let joins = packages
-                .iter()
-                .any(|q| q.root == p.root && taken_in(&q.workspace).is_some());
-            if joins && !now.iter().any(|q| q.root == p.root) {
-                now.push(p);
-            }
+        self.rebuild(served.as_deref());
+        self.stamped = now.into_iter().collect();
+    }
+
+    /// Build the graph again from the paths the session was asked about, in the order first asked,
+    /// as a fresh session asked the same would build it: a workspace whose manifest is back takes
+    /// in the ones inside it, a member its root lists again joins it, and a package its lock no
+    /// longer pins leaves. A graph built the same as before is left as it is. Beneath a served
+    /// root, a refused package the build no longer finds is kept with those of its refusals the
+    /// confined reader still makes, as only a read the reader accepts ends a refusal (R1414); it
+    /// stays in its workspace, or goes to the one that has taken in that workspace's root.
+    fn rebuild(&mut self, served: Option<&Path>) {
+        let old = PackageGraph::get(self).packages(self).clone();
+        let mut packages: Vec<Package> = Vec::new();
+        let mut probed = HashSet::new();
+        for e in &self.entries {
+            replay(e, served, &mut packages, &mut probed);
         }
-        for p in &queue {
-            if p.refused.is_empty() || now.iter().any(|q| q.root == p.root) {
-                continue;
-            }
-            let still: Vec<_> = p
-                .refused
-                .iter()
-                .filter(|r| served.is_some_and(|s| still_refused(s, &r.file)))
-                .cloned()
-                .collect();
-            if !still.is_empty() {
-                now.push(Package {
+        let kept: Vec<Package> = old
+            .iter()
+            .filter(|p| !packages.iter().any(|q| q.root == p.root))
+            .filter_map(|p| {
+                let still: Vec<_> = p
+                    .refused
+                    .iter()
+                    .filter(|r| served.is_some_and(|s| still_refused(s, &r.file)))
+                    .cloned()
+                    .collect();
+                let workspace = packages
+                    .iter()
+                    .find(|q| q.root == p.workspace)
+                    .map_or_else(|| p.workspace.clone(), |q| q.workspace.clone());
+                (!still.is_empty()).then(|| Package {
                     refused: still,
-                    workspace: taken_in(&p.workspace).unwrap_or_else(|| p.workspace.clone()),
+                    workspace,
                     ..p.clone()
-                });
-            }
+                })
+            })
+            .collect();
+        packages.extend(kept);
+        self.probed = probed;
+        if packages == old {
+            return;
         }
-        if taken.is_empty() && now.len() == was.len() && now.iter().all(|p| was.contains(p)) {
-            return taken;
-        }
-        packages.retain(|q| !taken.iter().any(|(t, _)| *t == q.workspace));
-        let fresh = package_modules(&now)
+        let fresh = package_modules(&packages)
             .into_iter()
             .filter(|f| !self.files.contains_key(f))
             .collect();
-        packages.extend(now);
         self.set_packages(packages, fresh);
-        taken
+        self.enter_found();
+    }
+
+    /// Ask about `path` at each later refresh, after the paths asked about before it.
+    fn enter(&mut self, path: &Path) {
+        if self.entered.insert(path.to_owned()) {
+            self.entries.push(path.to_owned());
+        }
+    }
+
+    /// Ask about the `package.yag` of each package in the graph that no lock pins.
+    fn enter_found(&mut self) {
+        let found: Vec<PathBuf> = PackageGraph::get(self)
+            .packages(self)
+            .iter()
+            .filter(|p| p.role != Role::Locked)
+            .map(|p| p.root.join("package.yag"))
+            .collect();
+        for f in found {
+            self.enter(&f);
+        }
     }
 
     /// Set the graph to `packages` and read `fresh`, the modules it adds, so a sibling can be
@@ -589,19 +519,85 @@ impl Database {
     }
 }
 
-/// Whether a build from `root` would find no package that is not `known` already. Past what the
-/// build from `top` found, it adds only the packages of the directories from `root` up to `top`
-/// (the nested packages), so it is needed only while one of them that is not known may hold a
-/// `package.yag`. An entry there of any kind, a link or one that cannot be read included, counts
-/// as one, as the builder would find it. A root outside `top`, such as a member listed as
-/// `../dep`, is not below it, so a build from there is always needed.
-fn found_already(top: &Path, root: &Path, known: impl Fn(&Path) -> bool) -> bool {
-    root.starts_with(top)
-        && root.ancestors().take_while(|d| *d != top).all(|d| {
-            known(d)
-                || std::fs::symlink_metadata(d.join("package.yag"))
-                    .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
-        })
+/// Add to `packages` what a fresh session asked about `path` adds: the packages around it, then
+/// those around each module of the packages that adds, each directory once.
+fn replay(
+    path: &Path,
+    served: Option<&Path>,
+    packages: &mut Vec<Package>,
+    probed: &mut HashSet<PathBuf>,
+) {
+    let dir = path.parent().unwrap_or(Path::new(""));
+    if !probed.insert(dir.to_owned()) || nothing_new(dir, served, packages) {
+        return;
+    }
+    let before = packages.len();
+    for p in graph::build(path, served) {
+        if !packages.iter().any(|q| q.root == p.root) {
+            packages.push(p);
+        }
+    }
+    for m in package_modules(&packages[before..]) {
+        replay(&m, served, packages, probed);
+    }
+}
+
+/// The directories at and above `dir` that the graph builder looks in, as it looks for the
+/// outermost `package.yag`, not leaving the served root.
+fn ancestors<'a>(dir: &'a Path, served: Option<&'a Path>) -> impl Iterator<Item = &'a Path> {
+    dir.ancestors()
+        .take_while(move |d| served.is_none_or(|root| d.starts_with(root)))
+}
+
+/// `path` with `.` and `..` resolved without reading the filesystem. A path written from `.`
+/// keeps that start while it stays beneath it, so it still lies under a served root of `.`; one
+/// that climbs above it starts with `..` and is refused by the confined reads.
+pub fn lexical(path: &Path) -> PathBuf {
+    use std::path::Component;
+    let mut out = PathBuf::new();
+    let mut names = 0usize;
+    for c in path.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir if names > 0 => {
+                out.pop();
+                names -= 1;
+            }
+            Component::Normal(_) => {
+                out.push(c);
+                names += 1;
+            }
+            c => out.push(c),
+        }
+    }
+    let here = path.components().next() == Some(Component::CurDir);
+    if here && !out.starts_with("..") {
+        return Path::new(".").join(out.as_path()).components().collect();
+    }
+    out
+}
+
+/// The `package.yag` and `yan.toml` the graph builder reads at and above `dir`.
+fn above(dir: &Path, served: Option<&Path>) -> Vec<PathBuf> {
+    ancestors(dir, served)
+        .flat_map(|d| [d.join("package.yag"), d.join("yan.toml")])
+        .collect()
+}
+
+/// Whether a build from `dir` would add nothing to `packages`. It adds the workspace of the
+/// outermost directory above `dir` that holds a `package.yag`, with that root's members and pins,
+/// and the packages of the directories between, so it adds nothing when no directory there holds
+/// one, or when that outermost one is known as a workspace root and each between is known. An
+/// entry there of any kind, a link or one that cannot be read included, counts as one.
+fn nothing_new(dir: &Path, served: Option<&Path>, packages: &[Package]) -> bool {
+    let holding: Vec<&Path> = ancestors(dir, served)
+        .filter(|d| std::fs::symlink_metadata(d.join("package.yag")).is_ok())
+        .collect();
+    let known = |d: &Path| packages.iter().find(|p| p.root == d);
+    holding.last().is_none_or(|top| {
+        known(top).is_some_and(|p| p.role == Role::Root && p.workspace == *top)
+            && holding.iter().all(|d| known(d).is_some())
+    })
 }
 
 /// Whether the confined reader beneath `served` still refuses `file`: a file that is gone, or that
@@ -767,6 +763,9 @@ fn load_ordered(db: &dyn Db, file: SourceFile, reverse: bool) -> Result<Loaded, 
             // Hand-written Yan Core: a `@std` declaration is the std sources' (R1351).
             let name = file.path(db).display().to_string();
             let d = yan_elab::check_std_declarations(&name, &m);
+            // The std bodies its calls reach, as the elaborator links them for Yan Agent (#3968).
+            let linked = yan_elab::std_bodies(&m);
+            m.items.extend(linked);
             Loaded::Ready(m, TriviaTable::default(), d)
         }
         Front::Hir(mut h, diags) => {
@@ -805,91 +804,49 @@ fn elaborate(
 ) -> Result<Loaded, String> {
     let path = file.path(db);
     let settings = Settings::get(db);
-    let yn = surface(path) == Some(yan_names::Surface::Yn);
     let packages = PackageGraph::get(db).packages(db);
     let pkg = owner(packages, path);
+    let own = module_options(db, path);
     let opts = yan_elab::Options {
-        // Yan has no lenient reader (14.4).
-        strict: yn || settings.strict(db),
+        strict: own.strict,
         release: settings.release(db),
         prove: settings.prove(db),
-        yn,
-        ffi: pkg.map_or_else(
-            || foreign::lone_ffi(path),
-            |p| foreign::in_ffi_dir(&p.root, path),
-        ),
+        yn: own.yn,
+        ffi: own.ffi,
         untrusted: settings.untrusted(db),
         tools: settings.tools(db),
-        library: pkg.is_some_and(|p| is_library(p, path)),
+        library: own.library,
     };
     let name = path.display().to_string();
-    let modules = pkg
-        .map(|p| visible_modules(packages, p, path))
-        .unwrap_or_default();
-    let deps = pkg
-        .map(|p| dependency_scopes(packages, p, path))
-        .unwrap_or_default();
-    let index = FileIndex::get(db).by_path(db);
-    let sibling = |dotted: &str| {
-        let (_, f) = modules.iter().find(|(n, _)| n == dotted)?;
-        let sf = *index.get(f)?;
-        match front(db, sf) {
-            Ok(Front::Hir(h, _)) => Some(h.clone()),
-            _ => None,
-        }
-    };
-    let own = layout::locate(packages, path)
-        .filter(|l| l.root.is_package_code())
-        .map(|l| l.module.join("."));
-    let ffi: Vec<String> = pkg
-        .map(ffi_modules)
-        .unwrap_or_default()
-        .into_iter()
-        .map(|(n, _)| n)
-        .filter(|n| modules.iter().any(|(m, _)| m == n))
-        .collect();
-    let env = own.map(|this| yan_elab::PackageEnv {
-        this,
-        modules: modules.iter().map(|(n, _)| n.clone()).collect(),
-        ffi,
-        deps: deps
-            .iter()
-            .map(|(local, mods)| yan_elab::DepScope {
-                local: local.clone(),
-                modules: mods.iter().map(|(rel, _)| rel.clone()).collect(),
-            })
-            .collect(),
-        load: &sibling,
-    });
-    if let Some(env) = &env {
-        // A module that names one the front end stopped on stops with that module's errors.
-        for used in yan_elab::referenced(m, &env.modules) {
-            let Some((_, f)) = modules.iter().find(|(n, _)| *n == used) else {
-                continue;
-            };
-            if let Some(error) = FileIndex::get(db).read_errors(db).get(f) {
-                return Err(error.clone());
-            }
-            if let Some(sf) = index.get(f)
-                && let Ok(Front::Stopped(d)) = front(db, *sf)
-            {
-                return Ok(Loaded::Stopped(d.clone()));
-            }
-        }
-    }
-    Ok(
-        match yan_elab::with_served_root(settings.served_root(db).as_deref(), || {
-            yan_elab::with_analysis(settings.analysis(db), || {
-                yan_elab::elaborate_pkg(
-                    &name,
-                    file.text(db),
-                    m,
-                    opts,
-                    package_manifest(packages, path),
-                    env.as_ref(),
-                )
-            })
-        }) {
+    package_env(db, file, |env, modules| {
+        let elaborated: Result<Result<_, Vec<Diagnostic>>, String> =
+            yan_elab::with_served_root(settings.served_root(db).as_deref(), || {
+                yan_elab::with_analysis(settings.analysis(db), || {
+                    let linking = env.map(|env| yan_elab::link_pkg(m, env));
+                    // A module that needs an item, impl or alias of one the front end stopped on,
+                    // directly or through an item it copies, stops with that module's errors, not
+                    // with follow-on errors at its uses (#2785).
+                    if let Some(l) = &linking {
+                        let stopped = unread_errors(db, &l.unread, modules)?;
+                        if !stopped.is_empty() {
+                            return Ok(Err(stopped));
+                        }
+                    }
+                    Ok(Ok(yan_elab::elaborate_linking(
+                        &name,
+                        file.text(db),
+                        m,
+                        linking,
+                        opts,
+                        package_manifest(packages, path),
+                    )))
+                })
+            });
+        let elaborated = match elaborated? {
+            Ok(e) => e,
+            Err(stopped) => return Ok(Loaded::Stopped(stopped)),
+        };
+        Ok(match elaborated {
             Err(u) => Loaded::Stopped(unsupported(
                 &name,
                 file.text(db),
@@ -898,8 +855,26 @@ fn elaborate(
                 u.code,
                 diags,
             )),
-            Ok((y, table, mut errs)) => {
-                let stop = has_error(&errs);
+            Ok((y, table, errs)) => {
+                // An error in a copied item stops its own module, whose check reports it, not
+                // this one (RFC 0187 D2).
+                let stop = errs
+                    .iter()
+                    .any(|x| x.severity == Severity::Error && !x.span.is_pulled());
+                let files = module_files(db, file);
+                let index = FileIndex::get(db).by_path(db);
+                let reaches = |f: &Path| {
+                    index
+                        .get(f)
+                        .is_some_and(|&home| linked_modules(db, home).contains(&file))
+                };
+                // The build reports the unread module's errors, the cause (#3862).
+                let mut errs: Vec<_> = errs
+                    .into_iter()
+                    .filter(|x| !x.follow_on)
+                    .filter_map(|x| unlink_copied(db, x, &files, reaches))
+                    .collect();
+                errs.iter_mut().for_each(|x| place_labels(x, &files));
                 errs.extend(diags);
                 if let (Some(sf), Some(index)) = (surface(path), doc_index(db, file)) {
                     errs.extend(docs::lint(
@@ -919,23 +894,112 @@ fn elaborate(
                     Loaded::Ready(y, table, errs)
                 }
             }
-        },
-    )
+        })
+    })
 }
 
-/// The modules of other packages that `file` names, directly or through each other, so a build
-/// of `file` can report what those modules' own manifests and ceilings reject (RFC 0084 D12
-/// step 3).
-pub fn dependency_modules(db: &dyn Db, file: SourceFile) -> Vec<SourceFile> {
+/// The front-end errors of the modules in `unread`, by dotted path, in order; a module whose file
+/// could not be read is a tool failure.
+fn unread_errors(
+    db: &dyn Db,
+    unread: &[String],
+    modules: &[(String, PathBuf)],
+) -> Result<Vec<Diagnostic>, String> {
+    let mut errors = Vec::new();
+    for used in unread {
+        let Some((_, f)) = modules.iter().find(|(n, _)| n == used) else {
+            continue;
+        };
+        if let Some(error) = FileIndex::get(db).read_errors(db).get(f) {
+            return Err(error.clone());
+        }
+        if let Some(sf) = FileIndex::get(db).by_path(db).get(f)
+            && let Ok(Front::Stopped(d)) = front(db, *sf)
+        {
+            errors.extend(d.iter().cloned());
+        }
+    }
+    Ok(errors)
+}
+
+/// The package `file` is a module of, as the linker sees it: its sibling and dependency modules,
+/// each loaded through the front end, with the files they stand for; `None` outside a package.
+fn package_env<R>(
+    db: &dyn Db,
+    file: SourceFile,
+    f: impl FnOnce(Option<&yan_elab::PackageEnv>, &[(String, PathBuf)]) -> R,
+) -> R {
+    let path = file.path(db);
     let packages = PackageGraph::get(db).packages(db);
-    let Some(home) = owner(packages, file.path(db)) else {
-        return Vec::new();
+    let pkg = owner(packages, path);
+    let modules = pkg
+        .map(|p| visible_modules(packages, p, path))
+        .unwrap_or_default();
+    let deps = pkg
+        .map(|p| dependency_packages(packages, p, path))
+        .unwrap_or_default();
+    let sees = pkg
+        .map(|p| dependency_sees(packages, &p.workspace, &deps))
+        .unwrap_or_default();
+    let index = FileIndex::get(db).by_path(db);
+    let sibling = |dotted: &str| {
+        let (_, f) = modules.iter().find(|(n, _)| n == dotted)?;
+        let sf = *index.get(f)?;
+        match front(db, sf) {
+            Ok(Front::Hir(h, _)) => Some(h.clone()),
+            _ => None,
+        }
     };
-    linked_modules(db, file)
-        .into_iter()
-        .skip(1)
-        .filter(|sf| owner(packages, sf.path(db)).is_some_and(|o| o.root != home.root))
-        .collect()
+    let own = layout::locate(packages, path)
+        .filter(|l| l.root.is_package_code())
+        .map(|l| l.module.join("."));
+    let env = own.map(|this| yan_elab::PackageEnv {
+        this,
+        modules: modules.iter().map(|(n, _)| n.clone()).collect(),
+        options: modules
+            .iter()
+            .map(|(n, f)| (n.clone(), module_options(db, f)))
+            .collect(),
+        deps: deps
+            .iter()
+            .zip(sees)
+            .map(|((local, dep), sees)| yan_elab::DepScope {
+                local: local.clone(),
+                modules: source_modules(dep)
+                    .into_iter()
+                    .map(|(rel, _)| rel)
+                    .collect(),
+                sees,
+            })
+            .collect(),
+        load: &sibling,
+    });
+    f(env.as_ref(), &modules)
+}
+
+/// The options the module at `path` has as its own: its surface, its package's `ffi/` directory
+/// and kind, and `--strict` (RFC 0187 D2).
+fn module_options(db: &dyn Db, path: &Path) -> yan_elab::ModuleOptions {
+    let yn = surface(path) == Some(yan_names::Surface::Yn);
+    let pkg = owner(PackageGraph::get(db).packages(db), path);
+    yan_elab::ModuleOptions {
+        yn,
+        // Yan has no lenient reader (14.4).
+        strict: yn || Settings::get(db).strict(db),
+        ffi: pkg.map_or_else(
+            || foreign::lone_ffi(path),
+            |p| foreign::in_ffi_dir(&p.root, path),
+        ),
+        library: pkg.is_some_and(|p| is_library(p, path)),
+    }
+}
+
+/// The other modules `file` names, directly or through each other, in its own package or another,
+/// so a build of `file` reports their errors. Each is judged by its own check, under its own
+/// package's manifest and ceilings (RFC 0084 D12 step 3): a linked module with errors stops the
+/// build (#2785).
+pub fn named_modules(db: &dyn Db, file: SourceFile) -> Vec<SourceFile> {
+    linked_modules(db, file).iter().skip(1).copied().collect()
 }
 
 /// The modules `file` can name, by dotted path, with the file of each: the paths in a trace through
@@ -958,37 +1022,41 @@ pub fn file_of_item<'a>(files: &'a [(String, PathBuf)], item: &str) -> Option<&'
         .map(|(_, f)| f.as_path())
 }
 
-/// `file` and every module of any package it names, directly or through each other.
+/// `file` and every module of any package its link copies from or names, directly or through
+/// each other: a module holding an impl of a linked type counts though nothing names it.
+#[salsa::tracked(returns(ref))]
 pub(crate) fn linked_modules(db: &dyn Db, file: SourceFile) -> Vec<SourceFile> {
-    let packages = PackageGraph::get(db).packages(db);
-    let index = FileIndex::get(db).by_path(db);
     let mut seen: Vec<SourceFile> = vec![file];
     let mut work = vec![file];
     while let Some(f) = work.pop() {
-        let path = f.path(db);
-        let Some(pkg) = owner(packages, path) else {
-            continue;
-        };
-        let Ok(Front::Hir(h, _)) = front(db, f) else {
-            continue;
-        };
-        let modules = visible_modules(packages, pkg, path);
-        let names: Vec<String> = modules.iter().map(|(n, _)| n.clone()).collect();
-        for used in yan_elab::referenced(h, &names) {
-            let Some(sf) = modules
-                .iter()
-                .find(|(n, _)| *n == used)
-                .and_then(|(_, p)| index.get(p))
-            else {
-                continue;
-            };
-            if !seen.contains(sf) {
-                seen.push(*sf);
-                work.push(*sf);
+        for &sf in link_reads(db, f) {
+            if !seen.contains(&sf) {
+                seen.push(sf);
+                work.push(sf);
             }
         }
     }
     seen
+}
+
+/// The modules a link of `file` alone reads ([`yan_elab::linked`]), as files: one link per module
+/// however many closures reach it (#2422).
+#[salsa::tracked(returns(ref))]
+fn link_reads(db: &dyn Db, file: SourceFile) -> Vec<SourceFile> {
+    let Ok(Front::Hir(h, _)) = front(db, file) else {
+        return Vec::new();
+    };
+    let index = FileIndex::get(db).by_path(db);
+    package_env(db, file, |env, modules| {
+        let Some(env) = env else {
+            return Vec::new();
+        };
+        yan_elab::linked(h, env)
+            .iter()
+            .filter_map(|used| modules.iter().find(|(n, _)| n == used))
+            .filter_map(|(_, p)| index.get(p).copied())
+            .collect()
+    })
 }
 
 /// The modules of the package's `src/` root as (dotted path, file).
@@ -1017,14 +1085,26 @@ fn dependency_scopes(
     pkg: &Package,
     path: &Path,
 ) -> Vec<(String, Vec<(String, PathBuf)>)> {
+    dependency_packages(packages, pkg, path)
+        .into_iter()
+        .map(|(local, dep)| (local, source_modules(dep)))
+        .collect()
+}
+
+/// [`dependency_scopes`], with the package of each dependency.
+fn dependency_packages<'a>(
+    packages: &'a [Package],
+    pkg: &'a Package,
+    path: &Path,
+) -> Vec<(String, &'a Package)> {
     let root = layout::locate(packages, path).map(|l| l.root);
     let in_src = root.is_none_or(|r| r == Root::Src);
-    let mut out: Vec<(String, Vec<(String, PathBuf)>)> = Vec::new();
+    let mut out: Vec<(String, &Package)> = Vec::new();
     // A black-box file sees its own package exactly as a dependent does (D8).
     if root.is_some_and(Root::is_black_box)
         && let Some(local) = pkg.name.as_deref().and_then(|n| n.rsplit('/').next())
     {
-        out.push((local.to_owned(), source_modules(pkg)));
+        out.push((local.to_owned(), pkg));
     }
     for (d, found) in dependency_roots(packages, pkg) {
         let wanted = match d.kind {
@@ -1035,10 +1115,38 @@ fn dependency_scopes(
         if let Some(dep) = found.filter(|_| wanted)
             && !out.iter().any(|(l, _)| *l == d.local)
         {
-            out.push((d.local.clone(), source_modules(dep)));
+            out.push((d.local.clone(), dep));
         }
     }
     out
+}
+
+/// For each of `deps`, the local names of the others that its package depends on, directly or
+/// through other packages, by the pins of the workspace at `ws` that reached them.
+fn dependency_sees(
+    packages: &[Package],
+    ws: &Path,
+    deps: &[(String, &Package)],
+) -> Vec<Vec<String>> {
+    deps.iter()
+        .map(|(_, p)| {
+            let mut reached: HashSet<&Path> = HashSet::new();
+            let mut work = vec![*p];
+            while let Some(q) = work.pop() {
+                for (d, found) in dependency_roots_in(packages, ws, q) {
+                    if let Some(r) = found.filter(|_| d.kind == yan_elab::DepKind::Normal)
+                        && reached.insert(&r.root)
+                    {
+                        work.push(r);
+                    }
+                }
+            }
+            deps.iter()
+                .filter(|(_, o)| o.root != p.root && reached.contains(o.root.as_path()))
+                .map(|(l, _)| l.clone())
+                .collect()
+        })
+        .collect()
 }
 
 /// Every module the file at `path` can name: its package's own, and each dependency's under the
@@ -1131,6 +1239,44 @@ fn package_manifest(packages: &[Package], path: &Path) -> Option<yan_elab::Manif
     Some(manifest)
 }
 
+/// Whether the module that holds the copied item `x` is in, `x` put back on its file, stopped with
+/// an error in that item: its own report is then the one diagnostic of the cause, and the copy's
+/// is not reported again from the root (RFC 0187 D2, #3858).
+fn home_reports(db: &dyn Db, x: &Diagnostic, files: &[(String, PathBuf)]) -> bool {
+    let Some((module, f)) = files
+        .iter()
+        .filter(|(m, _)| {
+            x.item
+                .strip_prefix(m.as_str())
+                .is_some_and(|r| r.starts_with('.'))
+        })
+        .max_by_key(|(m, _)| m.len())
+    else {
+        return false;
+    };
+    stopped_in(db, f, &own_item(&x.item, module))
+}
+
+/// Whether the module whose file is `f` stopped with an error in its item `item`: its own report
+/// is then the one diagnostic of the cause, and a copy's are not reported from a root (#3858).
+fn stopped_in(db: &dyn Db, f: &Path, item: &str) -> bool {
+    let Some(&home) = FileIndex::get(db).by_path(db).get(f) else {
+        return false;
+    };
+    matches!(load(db, home), Ok(Loaded::Stopped(errs))
+        if errs.iter().any(|e| e.severity == Severity::Error && e.item == item))
+}
+
+/// The name `module` gives the copied item `item`: without the module, which names its own types
+/// unqualified, so a copied `From[Oops]` impl's function is `i64__from_conv.Oops` here and
+/// `i64__from_Oops` there (#3882).
+fn own_item(item: &str, module: &str) -> String {
+    item.strip_prefix(module)
+        .and_then(|r| r.strip_prefix('.'))
+        .unwrap_or(item)
+        .replace(&format!("{module}."), "")
+}
+
 /// A diagnostic of an item copied from a module this one names, put back on that module's file and
 /// lines. The item is named `<this module>.<module>.<item>`; a module that cannot be found keeps the
 /// diagnostic here, at line 1, saying so.
@@ -1165,6 +1311,98 @@ fn unlink_pulled(mut x: Diagnostic, module: &str, files: &[(String, PathBuf)]) -
     x
 }
 
+/// A diagnostic the elaborator found in an item copied from the module of this package that
+/// `x.module` names, put back on that module's file and lines and named as that module names its
+/// own items, unqualified, so it is the one its own module reports (RFC 0187 D2). Its fixes edit
+/// that file, whose own check offers them. `None` when that module's own check is the one report
+/// of the copy: it `reaches` this module, so it names this module's items qualified where the copy
+/// has them bare (#3459), or it stopped with an error in the item (#3858). Neither asks for this
+/// module's load. One the elaborator could not place stays here, at line 1, saying so.
+fn unlink_copied(
+    db: &dyn Db,
+    mut x: Diagnostic,
+    files: &[(String, PathBuf)],
+    reaches: impl Fn(&Path) -> bool,
+) -> Option<Diagnostic> {
+    if !x.span.is_pulled() {
+        return Some(x);
+    }
+    let module = std::mem::take(&mut x.module);
+    let Some((_, f)) = files.iter().find(|(m, _)| *m == module) else {
+        return Some(unlink_pulled(x, "", &[]));
+    };
+    let item = own_item(&x.item, &module);
+    if reaches(f) || stopped_in(db, f, &item) {
+        return None;
+    }
+    let here = std::mem::replace(&mut x.file, f.display().to_string());
+    // A label at an item of this module is in this module's file.
+    for l in x
+        .labels
+        .iter_mut()
+        .filter(|l| !l.span.is_pulled() && l.file.is_empty())
+    {
+        l.file = here.clone();
+    }
+    x.item = item;
+    x.message = unqualified(&x.message, &module);
+    x.notes = x.notes.iter().map(|n| unqualified(n, &module)).collect();
+    for c in &mut x.children {
+        c.text = unqualified(&c.text, &module);
+    }
+    for l in &mut x.labels {
+        l.text = unqualified(&l.text, &module);
+    }
+    x.span = x.span.unlinked();
+    x.quote.clear();
+    x.fixes.clear();
+    Some(x)
+}
+
+/// `text` with each `module.` that starts a name taken off, as `module` writes its own names.
+fn unqualified(text: &str, module: &str) -> String {
+    let prefix = format!("{module}.");
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(k) = rest.find(&prefix) {
+        let starts = rest[..k]
+            .chars()
+            .next_back()
+            .is_none_or(|c| !(c.is_alphanumeric() || c == '_' || c == '.'));
+        let named = rest[k + prefix.len()..]
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_alphabetic() || c == '_');
+        out.push_str(&rest[..k]);
+        if !(starts && named) {
+            out.push_str(&prefix);
+        }
+        rest = &rest[k + prefix.len()..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Each label of `x` at an item copied from another module, put on that module's file and lines;
+/// `file` is set when that is not `x`'s own file. A copied label whose module has no file here has
+/// no position to show and is dropped (R290).
+fn place_labels(x: &mut Diagnostic, files: &[(String, PathBuf)]) {
+    let own = x.file.clone();
+    x.labels.retain_mut(|l| {
+        if !l.span.is_pulled() {
+            return true;
+        }
+        let Some((_, f)) = files.iter().find(|(m, _)| *m == l.module) else {
+            return false;
+        };
+        let f = f.display().to_string();
+        l.span = l.span.unlinked();
+        l.file = if f == own { String::new() } else { f };
+        l.module.clear();
+        true
+    });
+}
+
 /// Every diagnostic of the module: the front end's, the elaborator's and the Yan Core checker's.
 #[salsa::tracked(returns(ref))]
 pub fn diagnostics(db: &dyn Db, file: SourceFile) -> Result<Vec<Diagnostic>, String> {
@@ -1173,11 +1411,17 @@ pub fn diagnostics(db: &dyn Db, file: SourceFile) -> Result<Vec<Diagnostic>, Str
             let path = file.path(db).display().to_string();
             let module = m.path.join(".");
             let files = module_files(db, file);
-            d.extend(
-                yan_check::check_in(&path, file.text(db), &m, Settings::get(db).release(db))
-                    .into_iter()
-                    .map(|x| unlink_pulled(x, &module, &files)),
-            );
+            let release = Settings::get(db).release(db);
+            let checked = yan_check::check_after(&path, file.text(db), &m, release, &d);
+            for x in checked {
+                let pulled = x.span.is_pulled();
+                let mut x = unlink_pulled(x, &module, &files);
+                if pulled && home_reports(db, &x, &files) {
+                    continue;
+                }
+                place_labels(&mut x, &files);
+                d.push(x);
+            }
             // One cause, one diagnostic: an unconsumed `@linear` binding is E412, not also W812.
             let unconsumed: Vec<_> = d
                 .iter()
@@ -1194,7 +1438,19 @@ pub fn diagnostics(db: &dyn Db, file: SourceFile) -> Result<Vec<Diagnostic>, Str
 /// E017 for a construct a later stage, such as native lowering, cannot handle yet: the record
 /// at `at` in `file`, whose text is `src`; at line 1 when no span is known (R649).
 pub fn unsupported_record(file: &str, src: &str, what: &str, at: Option<Span>) -> Diagnostic {
-    let mut d = unsupported(file, src, what, at, None, Vec::new());
+    refusal_record(file, src, what, at, None)
+}
+
+/// [`unsupported_record`] for a refusal with its own `code`, `what` its whole message, such as
+/// native lowering's E275 (R772); E017 when `code` is `None`.
+pub fn refusal_record(
+    file: &str,
+    src: &str,
+    what: &str,
+    at: Option<Span>,
+    code: Option<&'static str>,
+) -> Diagnostic {
+    let mut d = unsupported(file, src, what, at, code, Vec::new());
     d.pop().expect("one record")
 }
 
@@ -1289,28 +1545,49 @@ mod tests {
     const SRC: &str =
         "def f(x: int) -> int:\n    return x + 1\n\n\ndef g() -> int:\n    return f(1)\n";
 
-    /// A package whose directories up to the workspace are all known, or hold no `package.yag`,
-    /// is not built from again; one with an unknown manifest, or a link, in between is.
+    /// A build adds nothing where no directory above holds a `package.yag`, or where the outermost
+    /// is known as a workspace root and each one between is known; an unknown manifest, or a
+    /// link, in between, or an outermost known only as a member, needs the build.
     #[cfg(unix)]
     #[test]
-    fn a_member_is_built_from_only_while_a_manifest_above_it_is_unknown() {
+    fn a_directory_is_built_from_only_while_a_manifest_above_it_is_unknown() {
         let temp = tempfile::tempdir().unwrap();
         let top = temp.path().join("w");
-        let member = top.join("a/m1");
+        let member = top.join("a/src");
         std::fs::create_dir_all(&member).unwrap();
-        let known = [top.join("a"), member.clone()];
-        let is_known = |d: &Path| known.iter().any(|k| k == d);
-        assert!(found_already(&top, &member, is_known));
-        assert!(found_already(&top, &top, |_| false));
-        let deep = top.join("a/x/m2");
-        std::fs::create_dir_all(&deep).unwrap();
-        let with_deep = |d: &Path| d == deep || is_known(d);
-        assert!(found_already(&top, &deep, with_deep));
-        std::fs::write(top.join("a/x/package.yag"), "").unwrap();
-        assert!(!found_already(&top, &deep, with_deep));
-        std::fs::remove_file(top.join("a/x/package.yag")).unwrap();
+        assert!(nothing_new(&member, Some(&top), &[]));
+        std::fs::write(top.join("package.yag"), "").unwrap();
+        std::fs::write(top.join("a/package.yag"), "").unwrap();
+        let package = |root: &Path, role| Package {
+            name: None,
+            role,
+            root: root.to_owned(),
+            workspace: top.clone(),
+            manifest: Default::default(),
+            foreign: Default::default(),
+            layout: Vec::new(),
+            modules: Vec::new(),
+            deps: Default::default(),
+            dev_deps: Default::default(),
+            tools: Default::default(),
+            sub_item_lint: false,
+            refused: Vec::new(),
+            pins: Vec::new(),
+        };
+        let known = [
+            package(&top, Role::Root),
+            package(&top.join("a"), Role::Member),
+        ];
+        assert!(!nothing_new(&member, Some(&top), &known[..1]));
+        assert!(nothing_new(&member, Some(&top), &known));
+        let as_member = [
+            package(&top, Role::Member),
+            package(&top.join("a"), Role::Member),
+        ];
+        assert!(!nothing_new(&member, Some(&top), &as_member));
+        std::fs::create_dir_all(top.join("a/x/src")).unwrap();
         std::os::unix::fs::symlink(temp.path().join("gone"), top.join("a/x/package.yag")).unwrap();
-        assert!(!found_already(&top, &deep, with_deep));
+        assert!(!nothing_new(&top.join("a/x/src"), Some(&top), &known));
     }
 
     #[cfg(unix)]
@@ -1473,6 +1750,42 @@ mod selftest {
     }
 
     #[test]
+    fn a_label_at_a_copied_item_goes_to_its_modules_file() {
+        let files = vec![
+            ("main".to_owned(), PathBuf::from("src/main.yn")),
+            ("traits".to_owned(), PathBuf::from("src/traits.yn")),
+        ];
+        let at = |line| Span {
+            line,
+            col: 1,
+            end_line: line,
+            end_col: 2,
+        };
+        let mut d = Diagnostic::error("E220", "src/main.yn", at(4), "impl", "again")
+            .with_label(at(2), "own");
+        for module in ["traits", "main", "gone", ""] {
+            let mut l = yan_diag::Label::new(at(yan_diag::PULLED + 7), module);
+            l.module = module.to_owned();
+            d.labels.push(l);
+        }
+        place_labels(&mut d, &files);
+        let got: Vec<_> = d
+            .labels
+            .iter()
+            .map(|l| (l.text.as_str(), l.file.as_str(), l.span.line))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("own", "", 2),
+                ("traits", "src/traits.yn", 7),
+                ("main", "", 7)
+            ]
+        );
+        assert!(d.labels.iter().all(|l| l.module.is_empty()));
+    }
+
+    #[test]
     fn a_pulled_diagnostic_of_an_unknown_module_stays_at_line_1() {
         let d = unlink_pulled(pulled("main.gen.f"), "main", &[]);
         assert_eq!((d.file.as_str(), d.span.line), ("src/main.yag", 1));
@@ -1597,6 +1910,7 @@ mod refresh_tests {
                 dev_deps: Vec::new(),
                 tools: Vec::new(),
                 sub_item_lint: false,
+                pins: Vec::new(),
                 refused: Vec::new(),
             })
         };

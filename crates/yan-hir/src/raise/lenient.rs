@@ -7,13 +7,20 @@
 
 use super::*;
 
-/// The `re` functions N35 lifts to `regex.compile(p).find_all(s)`, and, without `find_all`, the
-/// `Regex` methods N34 reads as `find_all`. The printing without an `Alias` is the first.
-pub const FIND_ALL: [&str; 3] = ["findall", "finditer", "find_all"];
+/// The `re` functions N35 lifts to `regex.compile(p).find_all(s)`; the first is also the `Regex`
+/// method N34 reads as `find_all`, and the printing without an `Alias`.
+pub const FIND_ALL: [&str; 2] = ["finditer", "find_all"];
+
+/// The `re` function N35 lifts to `regex.compile(p).find_all_text(s)` and the `Regex` method N34
+/// reads as `find_all_text`: Python's `findall`, whose items are texts (RFC 0196 D1).
+pub const FIND_ALL_TEXT: &str = "findall";
 
 /// The `collections` names N54 reads as the prelude call; `std.f` is read the same way for every
 /// prelude name, these included.
 pub const COLLECTIONS: [&str; 4] = ["deque", "heap", "sorted_dict", "sorted_set"];
+
+/// The methods N53 reads as `str(x)` on a value that is not a `char` (`to_str`) or on any value.
+pub const STR_METHODS: [&str; 3] = ["to_str", "to_string", "__str__"];
 
 /// The codes this module undoes on a call, besides N56, which spans a fallback.
 const CALL_CODES: [&str; 7] = ["N12", "N34", "N50", "N51", "N53", "N54", "N57"];
@@ -105,9 +112,14 @@ impl Fold<'_> {
     }
 
     /// The `re` function an N35 call to `std.regex.f` prints as: the `Alias` when N35 reads it as
-    /// `f`, else the first of [`FIND_ALL`] for `find_all` and `f` itself otherwise.
+    /// `f`, else the first of [`FIND_ALL`] for `find_all`, [`FIND_ALL_TEXT`] for `find_all_text`
+    /// and `f` itself otherwise.
     pub(super) fn re_function(&self, c: &y::Call, f: &str) -> String {
-        let default = if f == "find_all" { FIND_ALL[0] } else { f };
+        let default = match f {
+            "find_all" => FIND_ALL[0],
+            "find_all_text" => FIND_ALL_TEXT,
+            f => f,
+        };
         match self.marks.alias(c) {
             Some((_, a)) if a == f || (f == "find_all" && FIND_ALL.contains(&a.as_str())) => a,
             Some((p, _)) => {
@@ -198,6 +210,19 @@ fn unlenient(code: &str, callee: &str, alias: Option<&str>, x: Expr) -> Result<E
             Some(s) => Ok(call(attr(s.clone(), "len"), Vec::new())),
             None => Err(x),
         },
+        // `x.to_str()`, `x.to_string()` and `x.__str__()` are `str(x)`, printed `f"{x}"`.
+        ("N53", "std.fmt.show")
+            if alias.is_some_and(|a| STR_METHODS.contains(&a))
+                && matches!(&x.kind, ExprKind::FStr { pieces, .. } if matches!(pieces.as_slice(), [FPiece::Expr(_, None)])) =>
+        {
+            let ExprKind::FStr { pieces, .. } = x.kind else {
+                unreachable!("checked")
+            };
+            let Some(FPiece::Expr(v, None)) = pieces.into_iter().next() else {
+                unreachable!("checked")
+            };
+            Ok(call(attr(v, alias.expect("checked")), Vec::new()))
+        }
         // `fs.read_text(p)` is `fs.read(p)`.
         ("N57", "std.fs.read") => match &x.kind {
             ExprKind::Call(f, _) if matches!(&f.kind, ExprKind::Attr(r, g, _) if g == "read" && is_name(r, "fs")) =>
@@ -207,16 +232,22 @@ fn unlenient(code: &str, callee: &str, alias: Option<&str>, x: Expr) -> Result<E
             }
             _ => Err(x),
         },
-        // `r.finditer(s)` and `r.findall(s)` on a `Regex` are `r.find_all(s)`.
-        ("N34", "std.regex.find_all")
-            if alias.is_some_and(|a| FIND_ALL[..2].contains(&a))
-                && matches!(&x.kind, ExprKind::Call(f, _) if matches!(&f.kind, ExprKind::Attr(_, g, _) if g == "find_all")) =>
-        {
+        // `r.finditer(s)` on a `Regex` is `r.find_all(s)`, and `r.findall(s)` is
+        // `r.find_all_text(s)`.
+        ("N34", "std.regex.find_all" | "std.regex.find_all_text") => {
+            let (canon, written) = match callee {
+                "std.regex.find_all" => ("find_all", FIND_ALL[0]),
+                _ => ("find_all_text", FIND_ALL_TEXT),
+            };
+            if !matches!(&x.kind, ExprKind::Call(f, _) if matches!(&f.kind, ExprKind::Attr(_, g, _) if g == canon))
+            {
+                return Err(x);
+            }
             let (f, args) = args_of(x);
             let ExprKind::Attr(r, _, _) = f.kind else {
                 unreachable!("checked")
             };
-            Ok(call(attr(*r, alias.expect("checked")), args))
+            Ok(call(attr(*r, written), args))
         }
         // `collections.f(..)` and `std.f(..)` are the prelude call `f(..)`.
         ("N54", _) if callee.starts_with("std.") => match (&x.kind, alias) {

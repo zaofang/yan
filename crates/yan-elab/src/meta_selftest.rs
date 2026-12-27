@@ -402,7 +402,7 @@ fn an_application_inside_a_larger_expression_is_hoisted() {
                \x20 io.print(\"\\(f(1 as same(i64)))\")\n";
     let (ast, _) = yan_yn::parse("t.yn", src);
     let (mut h, _) = yan_yn::lower("t.yn", src, &ast).expect("lowers");
-    crate::tyapp::hoist(&mut h);
+    crate::tyapp::hoist(&mut h, &mut Default::default());
     let aliases: Vec<_> = h
         .items
         .iter()

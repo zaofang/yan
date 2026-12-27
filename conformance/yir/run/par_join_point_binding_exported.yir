@@ -1,0 +1,23 @@
+-- spec: 9.2
+-- rows: R1517
+-- note: a branch that jumps to its join point on every path exports what the body binds, also over an outer binding of the name; native code reached `unreachable` (#3406)
+-- stdout:
+-- 5
+-- 6
+
+module par_join_point_binding_exported
+
+fn main(cap io: Io) -> Unit {
+    let q: i64 = 3
+    par {
+        { jp k() { let p: i64 = 5 }
+          jump k() }
+        { jp m() { let q: i64 = 6 }
+          jump m() }
+    }
+    let s: Str = std.fmt.show[i64](let p)
+    std.io.print(cap io, let s)
+    let t: Str = std.fmt.show[i64](let q)
+    std.io.print(cap io, let t)
+    ret ()
+}

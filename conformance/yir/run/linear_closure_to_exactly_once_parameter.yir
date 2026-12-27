@@ -1,0 +1,76 @@
+-- spec: 4.6
+-- rows: R1530, R816
+-- note: a closure that owns a `@linear` value may go to a parameter its callee calls exactly once on every path, passes on to one, reaches only through recursion that calls it at the end, or reads by `let` without copying (#4298)
+-- stdout:
+-- 3 4 1 6
+
+module conf.linear_closure_to_exactly_once_parameter
+
+@linear
+record Handle { fd: i64 }
+
+fn close(sink h: Handle) -> i64 {
+    ret 0
+}
+
+fn inner(sink f: once Fn() -> i64) -> i64 {
+    let a: i64 = f()
+    ret a
+}
+
+fn outer(sink f: once Fn() -> i64) -> i64 {
+    let a: i64 = inner(sink f)
+    ret a
+}
+
+fn after(sink f: once Fn() -> i64, let n: i64) -> i64 {
+    let z: bool = eq_i64(let n, let 0)
+    if z {
+        let a: i64 = f()
+        ret a
+    }
+    let m: i64 = sub_checked_i64(let n, let 1)
+    let b: i64 = after(sink f, let m)
+    ret b
+}
+
+fn look(let f: once Fn() -> i64) -> i64 {
+    ret 1
+}
+
+fn main(cap io: Io) -> Unit {
+    let h: Handle = Handle { fd: 3 }
+    let g: once Fn() -> i64 = once fn [sink h]() -> i64 {
+        let n: i64 = close(sink h)
+        let r: i64 = add_checked_i64(let n, let 3)
+        ret r
+    }
+    let a: i64 = outer(sink g)
+    let k: Handle = Handle { fd: 4 }
+    let j: once Fn() -> i64 = once fn [sink k]() -> i64 {
+        let n: i64 = close(sink k)
+        let r: i64 = add_checked_i64(let n, let 4)
+        ret r
+    }
+    let b: i64 = after(sink j, let 3)
+    let p: Handle = Handle { fd: 5 }
+    let m: once Fn() -> i64 = once fn [sink p]() -> i64 {
+        let n: i64 = close(sink p)
+        let r: i64 = add_checked_i64(let n, let 6)
+        ret r
+    }
+    let c: i64 = look(let m)
+    let d: i64 = m()
+    let s1: Str = std.fmt.show[i64](let a)
+    let s2: Str = std.fmt.show[i64](let b)
+    let s3: Str = std.fmt.show[i64](let c)
+    let s4: Str = std.fmt.show[i64](let d)
+    let t1: Str = std.text.concat(let s1, let " ")
+    let t2: Str = std.text.concat(let t1, let s2)
+    let t3: Str = std.text.concat(let t2, let " ")
+    let t4: Str = std.text.concat(let t3, let s3)
+    let t5: Str = std.text.concat(let t4, let " ")
+    let t6: Str = std.text.concat(let t5, let s4)
+    std.io.print(cap io, let t6)
+    ret ()
+}

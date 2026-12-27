@@ -115,8 +115,9 @@ fn cap_set(c: &CapSet) -> String {
 
 fn fn_type(f: &FnType) -> String {
     let mut s = format!(
-        "{}Fn({}) -> {}",
+        "{}{}Fn({}) -> {}",
         if f.par { "par " } else { "" },
+        if f.once { "once " } else { "" },
         comma(&f.params, |(c, t)| format!("{} {}", conv(*c), ty(t))),
         ty(&f.ret)
     );
@@ -144,6 +145,7 @@ pub fn ty(t: &Type) -> String {
 fn call(c: &Call) -> String {
     let args = comma(&c.args, |a| match a {
         Arg::Value(cv, a, _) => format!("{} {}", conv(*cv), atom(a)),
+        Arg::Place(p, _) => format!("inout {}", place(p)),
         Arg::Cap(n, _) => format!("cap {n}"),
     });
     format!("{}{}({args})", path(&c.path), targs(&c.targs))
@@ -277,7 +279,8 @@ pub fn const_val(c: &ConstVal) -> String {
     }
 }
 
-fn pat(p: &Pat) -> String {
+/// A pattern as Yan Core text.
+pub fn pat(p: &Pat) -> String {
     match p {
         Pat::Wild => "_".into(),
         Pat::Lit(l) => literal(l),
@@ -644,7 +647,8 @@ impl Printer {
                     .collect::<Vec<_>>()
                     .join(" ");
                 let mut s = format!(
-                    "{head}fn [{caps}]({}) -> {}",
+                    "{head}{}fn [{caps}]({}) -> {}",
+                    if c.once { "once " } else { "" },
                     comma(&c.params, param),
                     ty(&c.ret)
                 );

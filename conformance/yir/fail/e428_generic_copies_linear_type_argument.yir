@@ -1,0 +1,74 @@
+-- spec: 10.1, 4.2, 8.4
+-- rows: R1535, R1534, R1523
+-- note: a generic body is checked once with its type parameters holding nothing `@linear`; a call that gives one a type that holds a `@linear` value is E428 where the body copies a value of it, by `copy`, an `old_x` snapshot or a call of a generic that does, as std's `get` does by its signature; giving it a copy type, or a body that only moves the value, is accepted (RFC 0218 D3, #4299)
+-- expect: E428 at 55:21
+-- expect: E428 at 59:18
+-- expect: E428 at 61:21
+-- expect: E428 at 67:26
+-- expect: E428 at 70:29
+
+module conf.e428_generic_copies_linear_type_argument
+
+@linear
+record Handle { fd: i64 }
+
+record Box[T: Type] { v: T }
+
+fn close(sink h: Handle) -> i64 {
+    ret 0
+}
+
+fn dup[T: Type](let x: T) -> T {
+    let y: T = copy x
+    ret y
+}
+
+fn ok[T: Type](let x: T) -> bool {
+    ret true
+}
+
+fn check[T: Type](sink x: T) -> i64 ensures ok[T](let old_x) {
+    ret 0
+}
+
+fn again[U: Type](let x: U) -> U {
+    let y: U = dup[U](let x)
+    ret y
+}
+
+fn id[T: Type](sink x: T) -> T {
+    ret x
+}
+
+fn shut(sink o: Option[Handle]) -> i64 {
+    ret 0
+}
+
+fn consume(sink b: Box[Handle]) -> i64 {
+    let h: Handle = move b.v
+    let n: i64 = close(sink h)
+    ret n
+}
+
+fn main(let xs: List[Handle]) -> Unit {
+    let h: Handle = Handle { fd: 3 }
+    let k: Handle = dup[Handle](let h)
+    let a: i64 = close(sink h)
+    let b: i64 = close(sink k)
+    let p: Handle = Handle { fd: 4 }
+    let c: i64 = check[Handle](sink p)
+    let q: Handle = Handle { fd: 5 }
+    let r: Handle = again[Handle](let q)
+    let d: i64 = close(sink q)
+    let e: i64 = close(sink r)
+    let t: Handle = Handle { fd: 6 }
+    let u: Handle = id[Handle](sink t)
+    let v: Box[Handle] = Box[Handle] { v: u }
+    let w: Box[Handle] = dup[Box[Handle]](let v)
+    let f: i64 = consume(sink v)
+    let g: i64 = consume(sink w)
+    let o: Option[Handle] = std.list.get[Handle](let xs, let 0)
+    let m: i64 = shut(sink o)
+    let n: i64 = dup[i64](let 7)
+    ret ()
+}

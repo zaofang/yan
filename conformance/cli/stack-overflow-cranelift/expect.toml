@@ -1,0 +1,6 @@
+spec = "8.3"
+rows = ["R1512", "R1513"]
+note = "native code that recurses with no end faults in the guard region below its stack; the handler on the alternate signal stack prints the panic line and exits 101, where main died of SIGSEGV or the toolchain's own report (RFC 0210 D2, #2204); native frames are #2350"
+commands = [["run", "--backend", "cranelift", "m.yag"]]
+exit = 101
+milestone = "M1"

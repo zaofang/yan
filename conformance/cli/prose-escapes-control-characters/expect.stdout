@@ -1,0 +1,10 @@
+言 yan {version}
+
+✗ error[E200]: unresolved name, including std items newer than the package's `yan` version
+ --> m.yag:2:12
+  |
+2 |     return\ty
+  |             ^ cannot find `y`
+  = more: yan explain E200
+
+✗ 1 error in 1 file

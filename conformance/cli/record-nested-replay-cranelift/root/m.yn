@@ -1,6 +1,6 @@
 main() uses io, rand =
   with rand = seeded(3)
-    r = record()
+    r = record([rand])
     a = rand.next_u64()
     b = rand.below(10)
     var xs = [1, 2, 3, 4]

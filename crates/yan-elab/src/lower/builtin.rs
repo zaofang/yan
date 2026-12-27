@@ -39,6 +39,11 @@ impl Lower<'_, '_, '_> {
                     ("len", Ty::MutView(e)) => ("std.mut_slices.len", vec![e.targ()], Ty::Int),
                     ("len", Ty::Set(e)) => ("std.set.len", vec![e.targ()], Ty::Int),
                     ("len", Ty::Dict(k, v)) => ("std.dict.len", vec![k.targ(), v.targ()], Ty::Int),
+                    // As `it.len()`: an `iter` is single-pass (R510, #3644).
+                    ("len", Ty::Coll("iter", _)) => {
+                        self.err("E203", at, yan_diag::message("E203.iter_len_single", &[]));
+                        return Ok(err);
+                    }
                     ("len", Ty::Coll(..)) => {
                         let path = format!("std.{}.len", t.module().expect("a collection"));
                         let c = call(&path, coll_targs(&t), vec![let_arg(a)], at);
@@ -100,6 +105,8 @@ impl Lower<'_, '_, '_> {
                         ));
                     }
                     ("int", Ty::Float) => ("std.prelude.int", vec![], Ty::Int),
+                    // The value when it fits `int`, else a panic with kind `overflow` (R1445).
+                    ("int", Ty::BigInt) => ("to_i64_bigint", vec![], Ty::Int),
                     ("int", Ty::Str) if !self.cx.strict => {
                         self.lenient("N51", at, &yan_diag::message("N51", &[]));
                         self.mark_call(at, yan_surface::Mark::Lenient("N51".into()));
@@ -116,6 +123,8 @@ impl Lower<'_, '_, '_> {
                     }
                     ("round", Ty::Float) => ("std.prelude.round", vec![], Ty::Int),
                     ("abs", Ty::Int | Ty::Float) => ("std.prelude.abs", vec![t.targ()], t.clone()),
+                    // Exact, so it never panics (R1445).
+                    ("abs", Ty::BigInt) => ("std.prelude.bigint_abs", vec![], Ty::BigInt),
                     ("abs", Ty::Fixed(f)) if f.starts_with('i') => {
                         return self.abs_fixed(a, &t, at);
                     }
@@ -139,6 +148,9 @@ impl Lower<'_, '_, '_> {
                                 &[("n", n), ("t", &self.ty_text(&t).to_string())],
                             ),
                         );
+                        if matches!(n, "int" | "bigint" | "float" | "abs") {
+                            self.str_index_int_note(&t, &Ty::Int);
+                        }
                         return Ok(err);
                     }
                 };
@@ -372,10 +384,23 @@ impl Lower<'_, '_, '_> {
                 let Some(xs) = self.positional(args, n, "range", at)? else {
                     return Ok(err);
                 };
+                // `range(start, stop: int | None = None)`: a `stop` given is `Some` of it, as
+                // the declaration types it (#3966).
                 let mut out = Vec::new();
-                for x in xs {
+                for (i, x) in xs.into_iter().enumerate() {
                     let (a, t) = self.atom(x, Some(&Ty::Int))?;
                     self.expect(&t, &Ty::Int, x.span);
+                    let a = if i == 1 {
+                        self.atom_of(
+                            Rhs::Atom(a),
+                            t,
+                            Some(&Ty::Option(Box::new(Ty::Int))),
+                            x.span,
+                        )?
+                        .0
+                    } else {
+                        a
+                    };
                     out.push(let_arg(a));
                 }
                 let c = call("std.prelude.range", vec![], out, at);
@@ -432,11 +457,13 @@ impl Lower<'_, '_, '_> {
                         ..
                     },
                 ] = args
-                    && self.probe(e) == Some(Ty::Data("RandState".into())) =>
+                    && self
+                        .probe(e)
+                        .is_some_and(|t| self.g.is_std(&t, "RandState")) =>
             {
                 let path = "std.test.seeded_state";
                 let p = crate::stdlib::decl(path)
-                    .and_then(|d| d.plain())
+                    .and_then(|d| d.plain(&self.g.std_shadow))
                     .expect("std.test declares `seeded_state`");
                 let (r, t, _) = self.std_call(path, p, Vec::new(), args, n, at)?;
                 Ok((r, t))
@@ -454,7 +481,7 @@ impl Lower<'_, '_, '_> {
                 .iter()
                 .filter_map(|m| {
                     let path = format!("std.{m}.{n}");
-                    let p = crate::stdlib::decl(&path)?.plain()?;
+                    let p = crate::stdlib::decl(&path)?.plain(&self.g.std_shadow)?;
                     Some((path, p))
                 })
                 .filter(|(path, p)| {
@@ -477,22 +504,47 @@ impl Lower<'_, '_, '_> {
                 }
                 self.civil_literal(n, args, at);
                 let named;
-                let args = if path == "std.test.replay" {
-                    let texts;
-                    (named, texts) = super::replay::live_handles_as_names(args);
-                    for at in texts {
-                        self.err(
-                            "E201",
-                            at,
-                            yan_diag::message("E201.live_takes_capability", &[]),
-                        );
+                let mut handles = Vec::new();
+                let args = if let Some((which, key)) = match path.as_str() {
+                    "std.test.replay" => {
+                        Some((super::replay::Handles::Live, "E201.live_takes_capability"))
+                    }
+                    "std.test.record" => Some((
+                        super::replay::Handles::Record,
+                        "E201.record_takes_capability",
+                    )),
+                    _ => None,
+                } {
+                    let bad;
+                    (named, bad) = super::replay::handles_as_names(args, which, |n| {
+                        let c = self.capability_named(n, which);
+                        if let (Some(c), super::replay::Handles::Record) = (&c, which) {
+                            handles.push((n.to_owned(), c.clone()));
+                        }
+                        c
+                    });
+                    for at in bad {
+                        self.err("E201", at, yan_diag::message(key, &[]));
                     }
                     &named[..]
                 } else {
                     args
                 };
+                // A method of a std.test type written free, `trace(r)`, prints as written (R420).
+                if path.starts_with("std.test.")
+                    && crate::stdlib::decl(&path).is_some_and(|d| {
+                        matches!(d.def.params.first(), Some(j::Param::Value { name, .. }) if name == "self")
+                    })
+                {
+                    self.mark_call(at, yan_surface::Mark::Function);
+                }
                 let (r, t, _) = self.std_call(&path, p, Vec::new(), args, n, at)?;
-                Ok((r, t))
+                if handles.is_empty() {
+                    return Ok((r, t));
+                }
+                let rec = self.tmp(&t, r, at);
+                self.record_through(&rec, &handles, at)?;
+                Ok((Rhs::Atom(rec), t))
             }
             _ if let Some(r) = self.lenient_free(n, args, at, want)? => Ok(r),
             _ if let Some(r) = self.lenient_py(n, args, at, want)? => Ok(r),

@@ -1,0 +1,26 @@
+-- spec: 8.5
+-- rows: R1458
+-- note: a decreases over a bool does not decrease at the call, but a measure that is not an integer is not checked at run time, so nothing panics (RFC 0195 D3, #3519)
+-- stdout:
+-- 3
+
+module conf.fn_decreases_bool
+
+fn g(let n: i64, let k: bool) -> i64
+    decreases k
+{
+    let z: bool = ge_i64(let n, let 3)
+    if z {
+        ret n
+    }
+    let m: i64 = add_checked_i64(let n, let 1)
+    let r: i64 = g(let m, let k)
+    ret r
+}
+
+fn main(cap io: Io) -> Unit {
+    let n: i64 = g(let 0, let true)
+    let s: Str = std.fmt.show[i64](let n)
+    std.io.print(cap io, let s)
+    ret ()
+}

@@ -49,6 +49,13 @@ fn render(file: &Path) -> Result<String, ExitCode> {
     // `ex` lines become `ex_of_f_k` functions, which export as pytest tests.
     let (text, _) = crate::examples::augment(&file.display().to_string(), &src, false);
     let f = db.file(file, &text);
+    // The checker's refusals (E402, E406, E414 among them) stop export as elaboration's do.
+    if let Ok(d) = yan_db::diagnostics(&db, f)
+        && yan_db::has_error(d)
+    {
+        crate::print_diags(d);
+        return Err(ExitCode::FAILURE);
+    }
     let (m, trivia) = match yan_db::load(&db, f) {
         Ok(Loaded::Ready(m, t, _)) => (m, t),
         Ok(Loaded::Stopped(d)) => {
@@ -57,7 +64,7 @@ fn render(file: &Path) -> Result<String, ExitCode> {
         }
         Err(msg) => return Err(crate::tool_failure(msg)),
     };
-    let raised = raise::raise(m, trivia, &yan_elab::StdInfo)
+    let raised = yan_hir::in_module::raise(m, trivia, &yan_elab::StdInfo)
         .map_err(|e| crate::tool_failure(&format!("raising {e}")))?
         .module;
     module(&raised).map_err(|stop| match stop {
@@ -72,7 +79,14 @@ fn render(file: &Path) -> Result<String, ExitCode> {
     })
 }
 
+thread_local! {
+    /// The names the module being exported declares: a reference to one is the module's own,
+    /// not the std item of that name (#4026 item 2).
+    static OWN: std::cell::RefCell<HashSet<String>> = Default::default();
+}
+
 fn module(m: &Module) -> R<String> {
+    OWN.with(|o| *o.borrow_mut() = m.items.iter().map(|i| i.kind.name().to_owned()).collect());
     let mut e = Emitter {
         out: String::new(),
         depth: 0,
@@ -282,6 +296,7 @@ fn comp_clause(target: &[Name], iter: &Expr, cond: &Option<Box<Expr>>) -> R<Stri
 /// Rejects a reference to std that has no Python mapping.
 fn std_ref(base: &Expr, member: Option<&str>) -> R<()> {
     match &base.kind {
+        ExprKind::Name(n) if OWN.with(|o| o.borrow().contains(n)) => Ok(()),
         ExprKind::Name(n) => match std_map::reject_name(n, member) {
             Some(what) => no(&what),
             None => Ok(()),
@@ -1008,6 +1023,61 @@ mod tests {
         assert!(matches!(checked_path(&path), Err(Stop::Name(n)) if n == "not ok"));
     }
 
+    /// #3559: a module's own function named like a prelude helper exports as written, and `**`
+    /// beside it is still the operator.
+    #[test]
+    fn a_function_named_like_a_prelude_helper_exports_as_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("own_helper.yag");
+        let src = "# stdout:\n# 5 8\n# ab41*\n\ndef int_pow(a: int, b: int) -> int:\n    return a + b\n\n\
+                   def fmt_pad(s: str, width: int, align: int, fill: str) -> str:\n    return f\"{s}{width}{align}{fill}\"\n\n\
+                   pub def main() uses io:\n    io.print(f\"{int_pow(2, 3)} {2 ** 3}\")\n\
+                   \x20   io.print(fmt_pad(\"ab\", 4, 1, \"*\"))\n";
+        std::fs::write(&path, src).unwrap();
+        check_path("own_helper", &path, false);
+    }
+
+    /// #3559 review: a bare call of the prelude's `int_pow` still exports as `**`, and a format
+    /// spec beside a module function named like its helper stops export rather than call it.
+    #[test]
+    fn a_bare_prelude_helper_call_exports_as_the_operator() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bare_helper.yag");
+        let src = "# stdout:\n# 8\n\npub def main() uses io:\n    io.print(f\"{int_pow(2, 3)}\")\n";
+        std::fs::write(&path, src).unwrap();
+        check_path("bare_helper", &path, false);
+        let shadow = dir.path().join("shadow_helper.yag");
+        let src = "def fmt_pad(s: str, width: int, align: int, fill: str) -> str:\n\
+                   \x20   return f\"{s}{width}{align}{fill}\"\n\n\
+                   pub def main() uses io:\n    s = \"ab\"\n    io.print(f\"{s:>4}\")\n";
+        std::fs::write(&shadow, src).unwrap();
+        assert!(render(&shadow).is_err());
+    }
+
+    /// #2869: a module's own type named like a std type exports as written.
+    #[test]
+    fn a_type_named_like_a_std_type_exports_as_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("own_type.yag");
+        let src = "# stdout:\n# Low()\n\ntype Level = Low() | High()\n\n\
+                   pub def main() uses io:\n    io.print(f\"{Low()}\")\n";
+        std::fs::write(&path, src).unwrap();
+        check_path("own_type", &path, false);
+    }
+
+    /// #4026 item 2: a module class named like a std type that has no Python mapping
+    /// (`Duration`) is the module's own and exports; the std one is still refused.
+    #[test]
+    fn a_class_named_like_an_unmapped_std_type_exports() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("own_class.yag");
+        let src = "# stdout:\n# 2\n\nclass Duration:\n    n: int\n\n\
+                   pub def main() uses io:\n    d = Duration(n=2)\n    io.print(f\"{d.n}\")\n";
+        std::fs::write(&path, src).unwrap();
+        check_path("own_class", &path, false);
+        assert!(std_map::reject_name("Duration", None).is_some());
+    }
+
     #[test]
     fn g1_hello() {
         check("g1_hello");
@@ -1041,6 +1111,15 @@ mod tests {
         check_path("conversion_spelling", &path, false);
     }
 
+    /// `s[i]` and `s[i:j]` by `StrIndex` ends, through the exact `char_at_index` and
+    /// `slice_bytes` shims (#3168).
+    #[test]
+    fn str_index_shims() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/difftest/str_index_export.yag");
+        check_path("str_index_export", &path, false);
+    }
+
     /// Sampled `conformance/yag/run` cases covering the std mapping: text, list, math, iter.
     #[test]
     fn sampled_run_cases() {
@@ -1055,6 +1134,7 @@ mod tests {
             "std/bisect_key",
             "std/list_insert_clamp",
             "std/text_count_char_predicates",
+            "std/python_names_find_capitalize_bit_length",
             "std/text_and_list_additions",
             "std/math_constants",
             "std/math_domain",

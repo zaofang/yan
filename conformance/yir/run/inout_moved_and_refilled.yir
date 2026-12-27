@@ -1,0 +1,96 @@
+-- spec: 4.1, 5.3
+-- rows: R1527
+-- note: an `inout` parameter moved out and given a new value before each exit is whole again: the move took the old value, so nothing drops it twice, and a path that kept it drops it before the paths meet; cranelift exited 139 and `--ub` reported ub(8) (#4290)
+-- stdout:
+-- 1
+-- 0
+-- 3
+-- 0
+-- 3
+-- 1
+-- no
+-- 0
+
+module conf.inout_moved_and_refilled
+
+fn eat(sink xs: List[i64]) -> i64 {
+    let n: i64 = std.list.len[i64](let xs)
+    ret n
+}
+
+fn take(inout xs: List[i64]) -> i64 {
+    let n: i64 = eat(sink xs)
+    xs = std.list.new[i64]()
+    ret n
+}
+
+fn maybe(inout xs: List[i64], let b: bool) -> i64 {
+    var n: i64 = 0
+    if b {
+        n = eat(sink xs)
+    }
+    xs = std.list.new[i64]()
+    std.list.append[i64](inout xs, sink 5)
+    ret n
+}
+
+fn rounds(inout xs: List[i64]) -> i64 {
+    var i: i64 = 0
+    var s: i64 = 0
+    loop 'l {
+        let d: bool = ge_i64(let i, let 3)
+        if d { break 'l }
+        let n: i64 = eat(sink xs)
+        s = add_checked_i64(let s, let n)
+        xs = std.list.new[i64]()
+        std.list.append[i64](inout xs, sink i)
+        i = add_checked_i64(let i, let 1)
+    }
+    ret s
+}
+
+fn refuse(inout xs: List[i64]) -> i64 fail Str {
+    let n: i64 = eat(sink xs)
+    xs = std.list.new[i64]()
+    let e: Str = "no"
+    fail e
+}
+
+fn show(cap io: Io, let n: i64) -> Unit {
+    let t: Str = std.fmt.show[i64](let n)
+    std.io.print(cap io, let t)
+    ret ()
+}
+
+pub fn main(cap io: Io) -> Unit {
+    var xs: List[i64] = std.list.new[i64]()
+    std.list.append[i64](inout xs, sink 3)
+    let a: i64 = take(inout xs)
+    show(cap io, let a)
+    let k: i64 = std.list.len[i64](let xs)
+    show(cap io, let k)
+    std.list.append[i64](inout xs, sink 1)
+    std.list.append[i64](inout xs, sink 2)
+    std.list.append[i64](inout xs, sink 3)
+    let b: i64 = maybe(inout xs, let true)
+    show(cap io, let b)
+    let c: i64 = maybe(inout xs, let false)
+    show(cap io, let c)
+    let d: i64 = rounds(inout xs)
+    show(cap io, let d)
+    let j: i64 = std.list.len[i64](let xs)
+    show(cap io, let j)
+    let r: Result[i64, Str] = try refuse(inout xs)
+    jp done() {
+        let z: i64 = std.list.len[i64](let xs)
+        show(cap io, let z)
+        ret ()
+    }
+    match r {
+        Ok { value: v } => { jump done() }
+        Err { error: e } => {
+            std.io.print(cap io, let e)
+            jump done()
+        }
+    }
+}

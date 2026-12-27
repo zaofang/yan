@@ -10,8 +10,7 @@ use yan_rt::text;
 use yan_std::registry::id::*;
 
 use super::bind::{Bind, bad_args};
-use super::prelude::show;
-use super::{Key, R, Value, data, panic, panic_fields};
+use super::{Key, R, Value, data, panic};
 use Value::*;
 
 fn some(v: Value) -> Value {
@@ -27,6 +26,17 @@ fn none() -> Value {
 
 pub(super) fn opt(v: Option<Value>) -> Value {
     v.map_or_else(none, some)
+}
+
+/// The `int` an `int | None` holds, `None` for `None`.
+pub(super) fn opt_int(v: &Value) -> Option<i128> {
+    match v {
+        Value::Data { fields, .. } => match fields.first() {
+            Some((_, Value::Int(i))) => Some(*i),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 fn take(v: &mut Value) -> Value {
@@ -102,24 +112,24 @@ pub(super) static BINDS: &[(yan_std::registry::Id, Bind)] = &[
     (
         STD_FS_ONLY,
         Bind::Plain(|a| match a {
-            [h, read, write] => Ok(Data {
-                name: "OnlyFs".into(),
-                fields: vec![
+            [h, read, write] => Ok(crate::record::host(
+                "OnlyFs",
+                vec![
                     ("inner".into(), h.clone()),
                     ("read".into(), read.clone()),
                     ("write".into(), write.clone()),
                 ],
-            }),
+            )),
             _ => bad_args(STD_FS_ONLY),
         }),
     ),
     (
         STD_FS_SUB,
         Bind::Plain(|a| match a {
-            [h, dir] => Ok(Data {
-                name: "SubFs".into(),
-                fields: vec![("inner".into(), h.clone()), ("dir".into(), dir.clone())],
-            }),
+            [h, dir] => Ok(crate::record::host(
+                "SubFs",
+                vec![("inner".into(), h.clone()), ("dir".into(), dir.clone())],
+            )),
             _ => bad_args(STD_FS_SUB),
         }),
     ),
@@ -144,7 +154,7 @@ pub(super) static BINDS: &[(yan_std::registry::Id, Bind)] = &[
         [Str(t)] => match yan_std::locale::canonical(t) {
             Ok(c) => Ok(Str(c.into())),
             Err(reason) => Err(Data {
-                name: "LocaleError".into(),
+                name: crate::std_origin::name("i18n", "LocaleError"),
                 fields: vec![("tag".into(), Str(t.clone())), ("reason".into(), Str(reason.into()))],
             }),
         },
@@ -157,9 +167,9 @@ pub(super) static BINDS: &[(yan_std::registry::Id, Bind)] = &[
         }
     }),
     plain!(STD_DICT_INDEX, |a| {
-        [Dict(d), k] => match d.get(&Key(k.clone())) {
+        [Dict(d), k, Str(ty)] => match d.get(&Key(k.clone())) {
             Some(v) => v.clone(),
-            None => return panic_fields("bounds", format!("key {} is not in the dict", show(k, true)), crate::missing_key(k)),
+            None => return crate::missing_key_panic(k, ty, false),
         }
     }),
     plain!(STD_DICT_GET, |a| { [Dict(d), k] => opt(d.get(&Key(k.clone())).cloned()) }),
@@ -217,9 +227,13 @@ pub(super) static BINDS: &[(yan_std::registry::Id, Bind)] = &[
     }),
     plain!(STD_NUM_HEX, |a| { [Float(x)] => Str(yan_rt::fmt::float_hex(*x).into()) }),
     plain!(STD_PRELUDE_LIST, |a| { [List(xs)] => List(mem::take(xs)) }),
+    // `range(stop)` and `range(start, stop)`: with `stop` `None`, the one bound is the stop.
     plain!(STD_PRELUDE_RANGE, |a| {
         [Int(n)] => List((0..*n).map(Int).collect()),
-        [Int(x), Int(y)] => List((*x..*y).map(Int).collect()),
+        [Int(x), stop] => match opt_int(stop) {
+            Some(y) => List((*x..y).map(Int).collect()),
+            None => List((0..*x).map(Int).collect()),
+        },
     }),
     plain!(STD_PRELUDE_BIGINT, |a| { [Int(i)] => BigInt((*i).into()) }),
     plain!(STD_TEST_FAKE_FS, |a| {
@@ -230,9 +244,9 @@ pub(super) static BINDS: &[(yan_std::registry::Id, Bind)] = &[
 /// `e` as an `Error`: itself when it is one, else its shown text with no context.
 fn wrap(e: &Value) -> Value {
     match e {
-        Value::Data { name, .. } if name == "Error" => e.clone(),
+        Value::Data { name, .. } if crate::std_origin::is(name, "error", "Error") => e.clone(),
         _ => Value::Data {
-            name: "Error".into(),
+            name: crate::std_origin::name("error", "Error"),
             fields: vec![
                 (
                     "message".into(),
@@ -249,17 +263,23 @@ type Files = indexmap::IndexMap<Key, Value, std::hash::BuildHasherDefault<super:
 /// The `bytes` of an `OsStr` value.
 fn os_bytes(v: &Value) -> Option<Rc<[u8]>> {
     match v {
-        Data { name, fields } if name == "OsStr" => match &fields[..] {
-            [(_, Bytes(b))] => Some(b.clone()),
-            _ => None,
-        },
+        Data { name, fields } if crate::std_origin::is(name, "encoding", "OsStr") => {
+            match &fields[..] {
+                [(_, Bytes(b))] => Some(b.clone()),
+                _ => None,
+            }
+        }
         _ => None,
     }
 }
 
 /// An `OsStr` of `b`.
 fn os_str(b: Vec<u8>) -> Value {
-    data("OsStr", "bytes", Bytes(b.into()))
+    data(
+        &crate::std_origin::name("encoding", "OsStr"),
+        "bytes",
+        Bytes(b.into()),
+    )
 }
 
 /// The `fake_fs(files, os_files)` handler: its file map, keyed by each name's platform bytes. A
@@ -275,11 +295,19 @@ fn fake_fs(files: Files, os_files: Files) -> Value {
             map.insert(Key(Bytes(name)), v);
         }
     }
-    Dict(map)
+    crate::record::host(FAKE_FS, vec![("files".into(), Dict(map))])
 }
 
-/// `fs.only` and `fs.sub` resolve paths beneath their grants, never above them (R674). A
-/// `fake_fs` handler is its file map.
+/// The test handler set's file system (7.3): empty and in memory, `fake_fs({})`, so an operation
+/// on any path fails as on every empty `fake_fs` (R1144, R1145).
+pub(crate) fn test_default_fs() -> Value {
+    fake_fs(Files::default(), Files::default())
+}
+
+/// The `fake_fs` handler: its file map, keyed by each name's platform bytes, and its identity.
+pub(crate) const FAKE_FS: &str = "FakeFs";
+
+/// `fs.only` and `fs.sub` resolve paths beneath their grants, never above them (R674).
 ///
 /// `trusted` is how many leading components of `path` are the outermost grant root. A host read
 /// under a grant opens everything after it without following symlinks.
@@ -320,7 +348,7 @@ fn fs_read_dir(h: &Value, path: &str, test: bool) -> Result<Value, Value> {
         entries
             .into_iter()
             .map(|(n, p)| Data {
-                name: "DirEntry".into(),
+                name: crate::std_origin::name("fs", "DirEntry"),
                 fields: vec![("name_os".into(), os_str(n)), ("path_os".into(), os_str(p))],
             })
             .collect(),
@@ -367,6 +395,7 @@ fn fs_op(
             .collect()
     };
     match h {
+        Data { name, fields } if name == FAKE_FS => fs_op(&fields[0].1, path, test, trusted, op),
         Dict(files) => match op {
             FsOp::Read => files
                 .get(&Key(Bytes(path.into())))
@@ -396,7 +425,17 @@ fn fs_op(
             let lead: &[u8] = if dir.starts_with(b"/") { b"/" } else { b"" };
             let parts: Vec<&[u8]> = root.iter().map(Vec::as_slice).chain(rel).collect();
             let joined = [lead, &parts.join(&b'/')].concat();
-            fs_op(&fields[0].1, &joined, test, Some(root.len()), op)
+            fs_op(
+                &fields[0].1,
+                &joined,
+                test,
+                Some(yan_rt::beneath::grant_prefix(
+                    trusted,
+                    root.len(),
+                    root.len(),
+                )),
+                op,
+            )
         }
         Data { name, fields } if name == "OnlyFs" => {
             let List(grants) = &fields[1].1 else {
@@ -417,7 +456,13 @@ fn fs_op(
             };
             let lead: &[u8] = if abs { b"/" } else { b"" };
             let resolved = [lead, &p.join(&b'/')].concat();
-            fs_op(&fields[0].1, &resolved, test, Some(root.len()), op)
+            fs_op(
+                &fields[0].1,
+                &resolved,
+                test,
+                Some(yan_rt::beneath::grant_prefix(trusted, 0, root.len())),
+                op,
+            )
         }
         Cap(name) if name == "fs" && !test => match (op, trusted) {
             (FsOp::Read, Some(trusted)) => {
@@ -446,7 +491,7 @@ fn fs_op(
 /// bad sequence.
 fn fs_error(path: &[u8], reason: &str) -> Value {
     Value::Data {
-        name: "FsError".into(),
+        name: crate::std_origin::name("fs", "FsError"),
         fields: vec![
             (
                 "path".into(),
@@ -475,4 +520,37 @@ pub(super) fn bigint_op(op: &str, a: &BigInt, b: &BigInt) -> Option<R<Value>> {
         "ge" => Bool(a >= b),
         _ => return None,
     }))
+}
+
+#[cfg(all(test, unix))]
+mod nested_tests {
+    use super::*;
+
+    #[test]
+    fn nested_only_preserves_both_roots() {
+        let root = std::env::temp_dir().join(format!("yan-nested-fs-{}", std::process::id()));
+        std::fs::create_dir(&root).unwrap();
+        let link = root.join("link");
+        std::os::unix::fs::symlink(".", &link).unwrap();
+
+        let only = |inner, dir: &std::path::Path| Data {
+            name: "OnlyFs".into(),
+            fields: vec![
+                ("inner".into(), inner),
+                ("read".into(), List(vec![Str(dir.to_str().unwrap().into())])),
+            ],
+        };
+        let outer = only(only(Cap("fs".into()), &link), &root);
+        assert_eq!(
+            fs_op(
+                &outer,
+                link.as_os_str().as_encoded_bytes(),
+                false,
+                None,
+                FsOp::Names
+            ),
+            Err(fs_error(link.as_os_str().as_encoded_bytes(), "not granted"))
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }

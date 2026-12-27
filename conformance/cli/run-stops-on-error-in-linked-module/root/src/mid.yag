@@ -1,0 +1,3 @@
+pub def g() -> int:
+    """Calls f."""
+    return sib.f()

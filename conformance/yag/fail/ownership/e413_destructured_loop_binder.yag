@@ -1,0 +1,9 @@
+# spec: 4.2
+# rows: R1068
+# expect: E413 at 8:20
+
+def f(xs: list[tuple[str, int]]) -> list[str]:
+    out: list[str] = []
+    for w, n in xs:
+        out.append(w)
+    return out

@@ -1,34 +1,54 @@
 //! `metrics` handlers for native code. A handler is its sink: stderr 0 (the default), stdout 1,
-//! discard 2. Each record is one `metric=KIND name=NAME value=V` line.
+//! discard 2, with [`MADE`] set on one a program made rather than the ambient default. Each
+//! record is one `metric=KIND name=NAME value=V` line.
 
-use crate::abi::yan_rt_print;
+use crate::record_text::metric_line;
 use crate::replay::{Run, Slot, begin, end};
-use std::io::Write as _;
 
 const STDOUT: i64 = 1;
 const DISCARD: i64 = 2;
+/// Set on a handler made by `metrics_stdout()`, `metrics_stderr()` or `discard_metrics()`.
+pub const MADE: i64 = 4;
 
 pub const COUNTER: i64 = 0;
 pub const GAUGE: i64 = 1;
 pub const HISTOGRAM: i64 = 2;
 
-pub fn record(sink: i64, kind: i64, name: &str, value: &str) {
-    if sink == DISCARD {
-        return;
-    }
-    let kind = ["counter", "gauge", "histogram"][kind.clamp(0, 2) as usize];
-    let line = format!("metric={kind} name={name} value={value}");
-    if sink == STDOUT {
-        // SAFETY: a line of UTF-8.
-        unsafe { yan_rt_print(line.as_ptr(), line.len()) };
-    } else {
-        let _ = writeln!(std::io::stderr(), "{line}");
+pub fn record(h: i64, kind: i64, name: &str, value: &str) {
+    if let Some((to, line)) = record_out(h, kind, name, value) {
+        crate::held::write(to, format!("{line}\n").as_bytes());
     }
 }
 
-/// The sink's name as a trace binds it.
-fn sink(h: i64) -> &'static str {
-    ["stderr", "stdout", "discard"][h.clamp(0, 2) as usize]
+/// The stream a record through handler `h` writes to and its line, or `None` when `h`
+/// discards it: what every engine writes, or holds in a plain `par` (R1515).
+pub fn record_out(
+    h: i64,
+    kind: i64,
+    name: &str,
+    value: &str,
+) -> Option<(crate::held::Stream, String)> {
+    let sink = h & !MADE;
+    if sink == DISCARD {
+        return None;
+    }
+    let kind = ["counter", "gauge", "histogram"][kind.clamp(0, 2) as usize];
+    let to = if sink == STDOUT {
+        crate::held::Stream::Out
+    } else {
+        crate::held::Stream::Err
+    };
+    Some((to, metric_line(kind, name, value)))
+}
+
+/// The handler a trace header names, as the interpreter names it: `MetricsHandler` for a made
+/// handler, `live` for the ambient default (#3501).
+fn binding(h: i64) -> &'static str {
+    if h & MADE != 0 {
+        "MetricsHandler"
+    } else {
+        "live"
+    }
 }
 
 /// One hooked sample: the live record, or the recorded one under `replay`. 1 when the replay
@@ -37,7 +57,7 @@ fn op(h: i64, name: &str, op: &str, kind: i64, arg: Slot, value: &str) -> i64 {
     match begin(h, "metrics", op, &[Slot::Str(name), arg]) {
         Run::Live(digest) => {
             record(h, kind, name, value);
-            end(h, digest, "metrics", op, sink(h), Slot::Unit);
+            end(h, digest, "metrics", op, binding(h), Slot::Unit);
             0
         }
         Run::Replayed(..) => 0,

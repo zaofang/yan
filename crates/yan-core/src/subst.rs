@@ -135,6 +135,7 @@ pub fn matches(pat: &Type, t: &Type, ps: &[TParam], env: &mut Env) -> bool {
         }
         (Type::Fn(a), Type::Fn(b)) => {
             a.par == b.par
+                && a.once == b.once
                 && a.params.len() == b.params.len()
                 && a.uses == b.uses
                 && a.fail.is_some() == b.fail.is_some()

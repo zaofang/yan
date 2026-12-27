@@ -105,6 +105,11 @@ pub fn bits(width: i64, a: &[u8]) -> i64 {
     }
 }
 
+/// How the values `a` and `b` order, as `bigint`'s `Ord` does.
+pub fn order(a: &[u8], b: &[u8]) -> std::cmp::Ordering {
+    get(a).cmp(&get(b))
+}
+
 pub fn show(a: &[u8]) -> String {
     get(a).to_string()
 }
@@ -157,6 +162,12 @@ pub fn to_f64(a: &[u8]) -> f64 {
 }
 
 /// [`of_f64_trunc`] as a block; the panic site on NaN or an infinity.
+/// `int(x)` of a `bigint`: the value when it fits `int`, else the panic kind `overflow`, as
+/// `checked_as` has (R1445).
+pub fn to_i64(a: &[u8]) -> Result<i64, &'static str> {
+    get(a).to_i64().ok_or("overflow")
+}
+
 pub fn trunc_f64(f: f64) -> Result<Vec<u8>, &'static str> {
     of_f64_trunc(f)
         .map(|x| put(&x))
@@ -230,6 +241,14 @@ pub unsafe extern "C" fn yan_rt_big_bits(width: i64, a: *const Vec<u8>) -> i64 {
 pub unsafe extern "C" fn yan_rt_big_to_f64(a: *const Vec<u8>) -> f64 {
     // SAFETY: the caller's contract.
     to_f64(unsafe { &*a })
+}
+
+/// # Safety
+/// `a` is a `bigint` block.
+#[unsafe(no_mangle)]
+pub unsafe extern "C-unwind" fn yan_rt_big_to_i64(a: *const Vec<u8>) -> i64 {
+    // SAFETY: the caller's contract.
+    to_i64(unsafe { &*a }).unwrap_or_else(|kind| panic(kind))
 }
 
 #[unsafe(no_mangle)]

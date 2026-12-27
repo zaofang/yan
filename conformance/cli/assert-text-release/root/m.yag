@@ -1,0 +1,9 @@
+def check(got: str, want: str) -> int:
+    assert got == want
+    return len(got)
+
+pub def main() uses io:
+    io.print("start")
+    got = "a\tb\n\u{1b}[31m\u{202e}" + "x" * 70
+    n = check(got, "ab")
+    io.print(f"{n}")

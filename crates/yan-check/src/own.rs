@@ -56,6 +56,42 @@ fn rhs(r: &Rhs) -> Vec<&Name> {
     }
 }
 
+/// Whether a closure's environment holds a capture taken by `conv` as its own (R1419): the copy
+/// a `let` capture makes when the closure is made, or the value a `sink` capture moves in. Its
+/// drop thunk drops what it holds and its copy thunk copies it, until the call of a `once`
+/// literal takes it ([`entry_captures`]).
+pub fn env_owns(conv: Conv) -> bool {
+    matches!(conv, Conv::Let | Conv::Sink)
+}
+
+/// What the body of the closure literal `c` owns on entry besides its parameters, in capture
+/// order, with the types `tys` gives (`yan_core::bindings::capture_types`). A plain literal's body
+/// only reads its captures (E327, R816), so its environment keeps them and it owns none. The call
+/// of a `once` literal takes the environment by `sink` (4.6, R815): its body owns every capture
+/// the environment held ([`env_owns`]), consumes it or drops it (R770), and the native body
+/// takes it out of the environment on entry (`env_take`). `Err` names a capture of a `once`
+/// literal whose type is not known.
+pub fn entry_captures(
+    c: &Closure,
+    tys: &yan_core::bindings::CaptureTypes,
+) -> Result<Vec<(Name, Type)>, Name> {
+    if !c.once {
+        return Ok(Vec::new());
+    }
+    let known = tys.get(&std::ptr::from_ref(c));
+    let mut out = Vec::new();
+    for (k, (conv, n, _)) in c.captures.iter().enumerate() {
+        if !env_owns(*conv) {
+            continue;
+        }
+        match known.and_then(|ts| ts.get(k)).cloned().flatten() {
+            Some(t) => out.push((n.clone(), t)),
+            None => return Err(n.clone()),
+        }
+    }
+    Ok(out)
+}
+
 /// The names a statement consumes by itself, not counting its nested blocks. Whether a name is
 /// an owned local is the caller's question.
 pub fn consumed(k: &StmtKind) -> Vec<&Name> {
@@ -212,10 +248,9 @@ impl Ctors {
     pub fn is_copy(&self, t: &Type) -> bool {
         match t {
             _ if self.is_view(t) => true,
-            Type::Named(n) => n
-                .path
-                .last()
-                .is_some_and(|b| intrinsics::is_int(b) || COPY_SCALARS.contains(&b.as_str())),
+            // A record or sum the module declares by a scalar's name hides it (17.2, #3295).
+            Type::Named(n) => matches!(n.path.as_slice(), [b] if !self.declared.contains(b)
+                && (intrinsics::is_int(b) || COPY_SCALARS.contains(&b.as_str()))),
             Type::Tuple(ts) => ts.iter().all(|t| self.is_copy(t)),
             Type::Refined { ty, .. } => self.is_copy(ty),
             _ => false,
@@ -225,6 +260,16 @@ impl Ctors {
     /// A view or the built-in arena reference (4.5, 4.7).
     pub fn is_view(&self, t: &Type) -> bool {
         self.is_arena_ref(t) || self.builtin(t, &VIEWS).is_some()
+    }
+
+    /// The built-in `MutView[T]` (4.5).
+    pub fn is_mut_view(&self, t: &Type) -> bool {
+        self.builtin(t, &["MutView"]).is_some()
+    }
+
+    /// The built-in `MutexGuard[T]` (6.3).
+    pub fn is_guard(&self, t: &Type) -> bool {
+        self.builtin(t, &["MutexGuard"]).is_some()
     }
 
     /// The built-in arena reference `Ref[T]` (4.7), not a record or sum the module declares by
@@ -498,7 +543,7 @@ fn named_in(t: &Type, set: &HashSet<String>) -> bool {
     }
 }
 
-fn mentions(t: &Type, set: &HashSet<String>) -> bool {
+pub(crate) fn mentions(t: &Type, set: &HashSet<String>) -> bool {
     match t {
         Type::Named(n) => {
             n.path.last().is_some_and(|b| set.contains(b))
@@ -561,5 +606,17 @@ mod tests {
         let qualified = ctors(&m.expect("parses").items);
         assert!(qualified.is_arena_ref(&r) && qualified.is_copy(&r));
         assert!(qualified.is_view(&v) && qualified.is_copy(&v));
+    }
+
+    #[test]
+    fn a_declared_record_named_like_a_scalar_is_not_copy() {
+        let idx = named("StrIndex", vec![]);
+        assert!(ctors(&[]).is_copy(&idx));
+        let src = "module t\nrecord StrIndex { name: Str }\n";
+        let (m, d) = yan_core::parse("t.yir", src);
+        assert!(d.is_empty(), "{d:?}");
+        let declared = ctors(&m.expect("parses").items);
+        assert!(!declared.is_copy(&idx));
+        assert!(declared.is_copy(&named("i64", vec![])));
     }
 }

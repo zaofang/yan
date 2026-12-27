@@ -35,7 +35,7 @@ fn init_fn(e: &Shape) -> Shape {
 impl<'m> Fn<'_, 'm> {
     /// Whether the state word is `state`, read with acquire, so a reader that finds it set is
     /// ordered after the writes of the initializer that set it.
-    fn state_is(&mut self, p: &Operand, state: i128) -> Operand {
+    pub(super) fn state_is(&mut self, p: &Operand, state: i128) -> Operand {
         let st = self.local(I64);
         self.emit(Inst::Atomic {
             dst: Some(st),
@@ -55,7 +55,7 @@ impl<'m> Fn<'_, 'm> {
 
     /// Claims an empty or pending cell (state 0 to 1); the state found. A failed claim acquires,
     /// so a cell found set is read after the initializer that set it.
-    fn claim(&mut self, p: &Operand) -> Operand {
+    pub(super) fn claim(&mut self, p: &Operand) -> Operand {
         let old = self.local(I64);
         self.emit(Inst::Atomic {
             dst: Some(old),
@@ -70,7 +70,7 @@ impl<'m> Fn<'_, 'm> {
     }
 
     /// Sets the state with release, publishing the value written before it.
-    fn publish(&mut self, p: &Operand) {
+    pub(super) fn publish(&mut self, p: &Operand) {
         self.emit(Inst::Atomic {
             dst: None,
             op: AtomicOp::Store,

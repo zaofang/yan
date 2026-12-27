@@ -6,6 +6,14 @@
 //! out of a `@linear` record leaves a hole, and a record whose linear fields are all holes is
 //! consumed with them. A path that fails (`fail`, or the failing edge of `?`) is not an exit
 //! for E412: the handler's release intrinsic frees what it still owns (5.4, R443).
+//!
+//! An `inout` parameter is handed back to the caller at each exit of its body, so each exit reads
+//! it: a read the walk marks with [`Flow::hand_back`], reported as [`Finding::HandedBack`] when
+//! the parameter may have been moved there (RFC 0216 D2).
+//!
+//! The branches of a `par` are laid out in source order, which is right for what holds after
+//! the block, but a branch may run after a later sibling or at once with it (9.2): a move in one
+//! branch also reaches every read in its siblings, whatever their order (#4239).
 
 use std::collections::{HashMap, HashSet};
 
@@ -30,18 +38,24 @@ pub(crate) struct Body {
     cur: Node,
     exit: Node,
     loops: Vec<(Name, Node, Node)>,
+    par: Branches,
 }
 
 pub(crate) enum Finding {
+    /// `bound` is where the binding was made, for a name the source does not write (#4134).
     UseAfterMove {
         name: Name,
+        bound: Span,
         at: Span,
         moved: Span,
     },
-    /// A read of a value, or of a part of it, after a part it overlaps was moved out.
+    /// A read of a value, or of a part of it, after a part it overlaps was moved out; `part` is
+    /// how the source writes the part, when the move names it.
     UseAfterPartMove {
         name: Name,
+        bound: Span,
         path: Name,
+        part: Option<String>,
         at: Span,
         moved: Span,
     },
@@ -50,6 +64,8 @@ pub(crate) enum Finding {
         at: Span,
         missing: Vec<Name>,
     },
+    /// An `inout` parameter handed back at the exit `at` that it may have been moved out of.
+    HandedBack { name: Name, at: Span, moved: Span },
 }
 
 pub(crate) struct Flow {
@@ -61,13 +77,59 @@ pub(crate) struct Flow {
     failed: Node,
     /// Label, head and exit of each enclosing loop.
     loops: Vec<(Name, Node, Node)>,
+    /// The `par` branches the walk is in; a closure body starts with none.
+    pub(crate) par: Branches,
     jps: HashMap<Name, Node>,
     info: Vec<Info>,
-    reads: Vec<(Binding, Vec<Name>, Point, Span)>,
+    /// Each read's binding, field path, point and place, and the `par` branches it is in.
+    reads: Vec<(Binding, Vec<Name>, Point, Span, Branches)>,
     /// The field paths moved out or written, each with its `Field` (offset by `PATH_BASE`).
     paths: Vec<(Binding, Vec<Name>)>,
-    /// Each move's span; a move's site is its index.
-    moves: Vec<Span>,
+    /// Each move by its site: the binding, place and node, how the source writes the part a
+    /// field move takes, the path moved (empty for the whole value) and its `par` branches.
+    moves: Vec<Move>,
+    /// The reads in `reads` that hand an `inout` parameter back at an exit, by index.
+    handed: HashSet<usize>,
+}
+
+struct Move {
+    binding: Binding,
+    at: Span,
+    node: Node,
+    part: Option<String>,
+    path: Vec<Name>,
+    par: Branches,
+}
+
+/// Where the bodies of one block's join points go on when they fall through (R764): after the
+/// statement of the block that jumped to the join point, which a jump from another join point's
+/// body leaves as that join point's own.
+#[derive(Default)]
+pub(crate) struct Falls<'b> {
+    /// Each join point of the block and the node its body ends in.
+    ends: Vec<(&'b str, Node)>,
+    /// A statement of the block that jumps to the join point goes on at the node.
+    after: Vec<(&'b str, Node)>,
+    /// The body of the second join point jumps to the first.
+    chains: Vec<(&'b str, &'b str)>,
+}
+
+impl<'b> Falls<'b> {
+    /// The body of the join point `k`, which jumps to the block's join points `targets`, ends
+    /// at `end`.
+    pub(crate) fn body(&mut self, k: &'b str, end: Node, targets: &[&'b str]) {
+        self.ends.push((k, end));
+        self.chains.extend(targets.iter().map(|&t| (t, k)));
+    }
+}
+
+/// The `par` branches a point is in, outermost first: each block's id and the branch's index.
+pub(crate) type Branches = Vec<(usize, usize)>;
+
+/// Two `par` branch stacks name different branches of one block.
+fn siblings(a: &[(usize, usize)], b: &[(usize, usize)]) -> bool {
+    a.iter()
+        .any(|&(p, x)| b.iter().any(|&(q, y)| p == q && x != y))
 }
 
 impl Flow {
@@ -83,11 +145,13 @@ impl Flow {
             exits: vec![exit],
             failed,
             loops: Vec::new(),
+            par: Vec::new(),
             jps: HashMap::new(),
             info: Vec::new(),
             reads: Vec::new(),
             paths: Vec::new(),
             moves: Vec::new(),
+            handed: HashSet::new(),
         }
     }
 
@@ -105,6 +169,21 @@ impl Flow {
         b
     }
 
+    /// `b` now holds a closure value; `owned` when the closure took a `@linear` value by `sink`,
+    /// so it is `@linear` too and is consumed whole, by its one call or a move (R816). The
+    /// obligation is the value's: a later plain closure in the same `var` owns nothing.
+    pub(crate) fn define_closure(&mut self, b: Binding, owned: bool) {
+        if owned {
+            self.info[b.0 as usize].linear = Some(Vec::new());
+        }
+        self.cfg.push(self.cur, Event::Def { binding: b, owned });
+    }
+
+    /// Whether `b` has held a `@linear` value or a closure that owns one.
+    pub(crate) fn holds_linear(&self, b: Binding) -> bool {
+        self.info[b.0 as usize].linear.is_some()
+    }
+
     /// A whole-value assignment: the binding holds a fresh value.
     pub(crate) fn redefine(&mut self, b: Binding) {
         let owned = self.info[b.0 as usize].linear.is_some();
@@ -115,7 +194,15 @@ impl Flow {
     pub(crate) fn read(&mut self, b: Binding, path: &[Name], at: Span) {
         let site = Site(self.reads.len() as u32);
         let p = self.cfg.push(self.cur, Event::Use { binding: b, site });
-        self.reads.push((b, path.to_vec(), p, at));
+        self.reads.push((b, path.to_vec(), p, at, self.par.clone()));
+    }
+
+    /// The exit at `at` hands the `inout` parameters `bs` back whole: each is read there.
+    pub(crate) fn hand_back(&mut self, bs: &[Binding], at: Span) {
+        for &b in bs {
+            self.handed.insert(self.reads.len());
+            self.read(b, &[], at);
+        }
     }
 
     fn path_field(&mut self, b: Binding, path: &[Name]) -> Field {
@@ -130,11 +217,25 @@ impl Flow {
         Field(PATH_BASE + i as u32)
     }
 
-    /// The field at `path` leaves `b`; the rest of `b` stays with it.
-    pub(crate) fn move_path(&mut self, b: Binding, path: &[Name], at: Span) {
-        let field = self.path_field(b, path);
+    /// Records a move of `path` out of `b` (empty for the whole value) and returns its site.
+    fn record(&mut self, b: Binding, path: &[Name], at: Span, part: Option<String>) -> Site {
         let site = Site(self.moves.len() as u32);
-        self.moves.push(at);
+        self.moves.push(Move {
+            binding: b,
+            at,
+            node: self.cur,
+            part,
+            path: path.to_vec(),
+            par: self.par.clone(),
+        });
+        site
+    }
+
+    /// The field at `path` leaves `b`, written `part` in the source when the move names it; the
+    /// rest of `b` stays with it.
+    pub(crate) fn move_path(&mut self, b: Binding, path: &[Name], at: Span, part: Option<String>) {
+        let field = self.path_field(b, path);
+        let site = self.record(b, path, at, part);
         self.cfg.push(
             self.cur,
             Event::MoveField {
@@ -145,9 +246,21 @@ impl Flow {
         );
     }
 
+    /// How many moves the walk has made, a mark for [`Flow::moved_since`].
+    pub(crate) fn move_mark(&self) -> usize {
+        self.moves.len()
+    }
+
+    /// The bindings moved, wholly or in part, since `mark` at a node `from` reaches, with where.
+    pub(crate) fn moved_since(&self, mark: usize, from: Node) -> Vec<(Binding, Span)> {
+        (self.moves[mark..].iter())
+            .filter(|m| self.cfg.reaches(from, m.node))
+            .map(|m| (m.binding, m.at))
+            .collect()
+    }
+
     pub(crate) fn moved(&mut self, b: Binding, at: Span) {
-        let site = Site(self.moves.len() as u32);
-        self.moves.push(at);
+        let site = self.record(b, &[], at, None);
         self.cfg.push(self.cur, Event::Move { binding: b, site });
     }
 
@@ -166,8 +279,7 @@ impl Flow {
         else {
             return;
         };
-        let site = Site(self.moves.len() as u32);
-        self.moves.push(at);
+        let site = self.record(b, &[f.into()], at, None);
         let field = Field(i as u32);
         self.cfg.push(
             self.cur,
@@ -207,15 +319,66 @@ impl Flow {
         self.jump(Some(self.exit));
     }
 
+    /// The statement just walked jumps to the block's join points `targets`: what follows it
+    /// starts in a node of its own, where their bodies go on.
+    pub(crate) fn after_jumps<'b>(&mut self, falls: &mut Falls<'b>, targets: &[&'b str]) {
+        if targets.is_empty() {
+            return;
+        }
+        self.cur = self.branch(self.cur);
+        falls.after.extend(targets.iter().map(|&k| (k, self.cur)));
+    }
+
+    /// The block's statements are walked: each join point body that falls through goes on
+    /// after each statement that jumped to it, directly or through other join points.
+    pub(crate) fn link_falls(&mut self, falls: Falls<'_>) {
+        let mut conts = falls.after;
+        let mut grew = true;
+        while grew {
+            grew = false;
+            for &(k, from) in &falls.chains {
+                let more: Vec<Node> = (conts.iter())
+                    .filter(|(j, _)| *j == from)
+                    .map(|&(_, n)| n)
+                    .filter(|n| !conts.contains(&(k, *n)))
+                    .collect();
+                grew |= !more.is_empty();
+                conts.extend(more.into_iter().map(|n| (k, n)));
+            }
+        }
+        for (k, end) in falls.ends {
+            for &(_, n) in conts.iter().filter(|(j, _)| *j == k) {
+                self.cfg.edge(end, n);
+            }
+        }
+    }
+
+    /// Whether control reaches the walk's current point from `entry`: at the end of a body
+    /// walked from `entry`, whether the body can fall off its end.
+    pub(crate) fn reaches_cur(&self, entry: Node) -> bool {
+        self.cfg.reaches(entry, self.cur)
+    }
+
+    /// The walk is in the function's own body, not in a closure body inside it.
+    pub(crate) fn in_fn_body(&self) -> bool {
+        self.exits.first() == Some(&self.exit)
+    }
+
     pub(crate) fn fail(&mut self) {
         self.jump(Some(self.failed));
     }
 
-    /// The body may fail here and otherwise goes on (`?`).
-    pub(crate) fn may_fail(&mut self) {
+    /// The body may fail here and otherwise goes on (`?`). The failing edge hands the `inout`
+    /// parameters `bs` back at `at`, and only it does.
+    pub(crate) fn may_fail(&mut self, bs: &[Binding], at: Span) {
+        let from = self.cur;
+        if !bs.is_empty() {
+            self.cur = self.branch(from);
+            self.hand_back(bs, at);
+        }
         self.cfg.edge(self.cur, self.failed);
         // An edge leaves a node after all its events, so the body goes on in a new one.
-        self.cur = self.branch(self.cur);
+        self.cur = self.branch(from);
     }
 
     pub(crate) fn enter_loop(&mut self, label: &Name) -> Node {
@@ -269,6 +432,7 @@ impl Flow {
             cur: resume,
             exit: std::mem::replace(&mut self.exit, exit),
             loops: std::mem::take(&mut self.loops),
+            par: std::mem::take(&mut self.par),
         }
     }
 
@@ -277,6 +441,7 @@ impl Flow {
         self.cur = saved.cur;
         self.exit = saved.exit;
         self.loops = saved.loops;
+        self.par = saved.par;
     }
 
     /// Ends the function body and reports, in order, each first use after move and each
@@ -286,19 +451,26 @@ impl Flow {
         let sol = self.cfg.solve();
         let mut out = Vec::new();
         let mut reported = HashSet::new();
-        for (b, path, p, at) in &self.reads {
+        for (i, (b, path, p, at, par)) in self.reads.iter().enumerate() {
             let (b, p, at) = (*b, *p, *at);
             if reported.contains(&b) {
                 continue;
             }
-            let name = self.info[b.0 as usize].name.clone();
+            let info = &self.info[b.0 as usize];
+            let (name, bound) = (info.name.clone(), info.span);
             if sol.maybe_moved(b, None, p) {
                 reported.insert(b);
                 let Site(last) = *sol.moves(b, p).last().expect("maybe-moved has a move");
-                out.push(Finding::UseAfterMove {
-                    name,
-                    at,
-                    moved: self.moves[last as usize],
+                let moved = self.moves[last as usize].at;
+                out.push(if self.handed.contains(&i) {
+                    Finding::HandedBack { name, at, moved }
+                } else {
+                    Finding::UseAfterMove {
+                        name,
+                        bound,
+                        at,
+                        moved,
+                    }
                 });
                 continue;
             }
@@ -314,9 +486,38 @@ impl Flow {
                 reported.insert(b);
                 out.push(Finding::UseAfterPartMove {
                     name,
+                    bound,
                     path: q,
+                    part: self.moves[site as usize].part.clone(),
                     at,
-                    moved: self.moves[site as usize],
+                    moved: self.moves[site as usize].at,
+                });
+                continue;
+            }
+            // A move of the value, or of a part the read overlaps, in a sibling branch.
+            let sibling = self.moves.iter().find(|m| {
+                m.binding == b
+                    && siblings(par, &m.par)
+                    && (m.path.starts_with(path) || path.starts_with(&m.path))
+            });
+            if let Some(m) = sibling {
+                reported.insert(b);
+                out.push(if m.path.is_empty() {
+                    Finding::UseAfterMove {
+                        name,
+                        bound,
+                        at,
+                        moved: m.at,
+                    }
+                } else {
+                    Finding::UseAfterPartMove {
+                        name,
+                        bound,
+                        path: m.path.join("."),
+                        part: m.part.clone(),
+                        at,
+                        moved: m.at,
+                    }
                 });
             }
         }

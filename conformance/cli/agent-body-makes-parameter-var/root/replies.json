@@ -1,0 +1,4 @@
+[
+ "```yag\ndef bump_all(xs: list[int], by: int) -> None:\n    \"\"\"Add by to every element of xs, in place.\"\"\"\n    ...\n```",
+ "```yag\ndef bump_all(var xs: list[int], by: int) -> None:\n    \"\"\"Add by to every element of xs, in place.\"\"\"\n    for i in range(xs.len()):\n        xs[i] += by\n```"
+]

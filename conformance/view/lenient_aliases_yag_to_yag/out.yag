@@ -14,7 +14,7 @@ def main() uses fs, io:
     for m in r.finditer("a1b2"):
         io.print(m.text())
     for m in r.findall("c3"):
-        io.print(m.text())
+        io.print(m)
     for m in re.finditer(r"\d", "d4"):
         io.print(m.text())
     io.print(f"{n} {x} {c} {t} {u} {k} {w} {text} [{line}]")

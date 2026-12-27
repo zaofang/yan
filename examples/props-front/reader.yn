@@ -457,7 +457,7 @@ type Ty = TyNamed(n: Named) | TyTuple(v: List[int]) | TyDyn(n: Named) | TyFn(f: 
 
 type Atom = AtomName(name: str, span: Span) | AtomLit(lit: Lit, span: Span)
 
-type Arg = ArgVal(conv: str, atom: Atom, span: Span) | ArgCap(name: str, span: Span)
+type Arg = ArgVal(conv: str, atom: Atom, span: Span) | ArgPlace(pl: Place, span: Span) | ArgCap(name: str, span: Span)
 
 type Call = { path: List[str], span: Span, targs: List[TArg], args: List[Arg] }
 
@@ -1330,8 +1330,9 @@ stmt_kind(var p: P) -> StmtKind fail PErr =
     expect_punct(&p, ":")?
     let t = ty(&p)?
     expect_punct(&p, "=")?
-    let rhs_span = span_now(p)
-    return StmtLet(mutable: kw == "var", pat: pt, pat_span: pat_span, ty: t, rhs: rhs(&p)?, rhs_span: rhs_span)
+    let start = span_now(p)
+    let r = rhs(&p)?
+    return StmtLet(mutable: kw == "var", pat: pt, pat_span: pat_span, ty: t, rhs: r, rhs_span: join_end(start, prev_span(p)))
   if kw == "if"
     advance(&p)
     let cond = atom(&p)?
@@ -1464,8 +1465,9 @@ stmt_kind(var p: P) -> StmtKind fail PErr =
   let r = rhs_val(&p)?
   let target = assign_target(r)
   if len(target) > 0 and eat_punct(&p, "=")
-    let rhs_span = span_now(p)
-    return StmtAssign(place: target[0].copy(), rhs: rhs(&p)?, rhs_span: rhs_span)
+    let start = span_now(p)
+    let v = rhs(&p)?
+    return StmtAssign(place: target[0].copy(), rhs: v, rhs_span: join_end(start, prev_span(p)))
   p.pl.rhss.append(r)
   StmtRhs(rhs: len(p.pl.rhss) - 1)
 
@@ -1640,6 +1642,12 @@ arg(var p: P) -> Arg fail PErr =
   if eat_kw(&p, "cap")
     return ArgCap(name: name(&p)?, span: sp)
   let c = conv(&p)?
+  let t = text_at(p, 0)
+  if c == "inout" and kind_at(p, 0) == "name" and t != "true" and t != "false"
+    let pl = place(&p)?
+    if len(pl.projs) == 0
+      return ArgVal(conv: c, atom: AtomName(name: pl.root, span: pl.root_span), span: sp)
+    return ArgPlace(pl: pl, span: sp)
   ArgVal(conv: c, atom: atom(&p)?, span: sp)
 
 ctor(var p: P) -> Ctor fail PErr =
@@ -2029,6 +2037,7 @@ p_call(pl: Pools, c: Call) -> str uses none =
 p_arg(a: Arg) -> str uses none =
   match a
     ArgVal(cv, x, _) -> cv + " " + p_atom(x)
+    ArgPlace(pp, _) -> "inout " + p_place(pp)
     ArgCap(n, _) -> "cap " + n
 
 p_expr(pl: Pools, e: Expr) -> str uses none =

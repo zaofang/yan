@@ -1,0 +1,21 @@
+# spec: 6.9, 9.6.1
+# rows: R1098, R414
+# note: a sim cluster actor whose state is a record holding a list, joined to a group, is dropped when the cluster scope ends, so the machine reports no leak (#4219)
+# ub: none
+# warn: none
+# stdout:
+# 1
+
+class Cell[T]:
+    v: T
+
+@remote
+def make(start: int) -> Cell[list[int]]:
+    return Cell(v=[start, start, start])
+
+pub def main() -> None uses io, cluster:
+    with cluster = sim(2, 3):
+        a = cluster.spawn(ChildSpec(make, (1,), restart=temporary), placement=On(cluster.nodes()[1]))
+        g: Group[Remote[Actor[Cell[list[int]]]]] = cluster.group("w")
+        g.join(a)
+        io.print(f"{len(g.members())}")

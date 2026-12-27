@@ -1,0 +1,41 @@
+-- spec: 8.1, 10.2
+-- rows: R1548, R1216
+-- note: in an impl whose method's failure is written `Self.Err` under `type Err = Bad`, a `fail` of `Bad` and a `?` on a call failing `Bad` raise into `Bad` (#4342)
+
+module conf.fail_in_impl_reads_its_associated_failure
+
+record Bad { code: i64 }
+record W { n: i64 }
+
+fn exact(let v: i64) -> i64 fail Bad {
+    let neg: bool = lt_i64(let v, let 0)
+    if neg {
+        let b: Bad = Bad { code: v }
+        fail b
+    }
+    ret v
+}
+
+trait Parse {
+    type Err
+    fn parse(let self: Self, let v: i64) -> i64 fail Self.Err
+}
+
+impl Parse for W {
+    type Err = Bad
+    fn parse(let self: Self, let v: i64) -> i64 fail Self.Err {
+        let t: i64 = exact(let v)?
+        let neg: bool = lt_i64(let t, let 10)
+        if neg {
+            ret t
+        }
+        let b: Bad = Bad { code: t }
+        fail b
+    }
+}
+
+fn run(let v: i64) -> i64 fail Bad {
+    let w: W = W { n: 0 }
+    let r: i64 = W.parse(let w, let v)?
+    ret r
+}

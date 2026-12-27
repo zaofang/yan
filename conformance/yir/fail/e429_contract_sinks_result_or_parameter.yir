@@ -1,0 +1,49 @@
+-- spec: 8.4
+-- rows: R1518
+-- note: a clause that passes `out` or a parameter `sink` would consume the result the caller receives, or the parameter the body reads and drops; a copy type passes `sink` as any copy does (#4286)
+-- expect: E429 at 21:46
+-- expect: E429 at 27:60
+-- expect: E429 at 32:58
+
+module conf.e429_contract_sinks_result_or_parameter
+
+fn nonempty(sink xs: List[i64]) -> bool {
+    let n: i64 = std.list.len[i64](let xs)
+    let r: bool = gt_i64(let n, let 0)
+    ret r
+}
+
+fn small(sink n: i64) -> bool {
+    let r: bool = lt_i64(let n, let 10)
+    ret r
+}
+
+fn make() -> List[i64] ensures nonempty(sink out) {
+    var xs: List[i64] = std.list.new[i64]()
+    std.list.append[i64](inout xs, sink 1)
+    ret xs
+}
+
+fn first(sink xs: List[i64]) -> i64 requires nonempty(sink xs) {
+    let n: i64 = std.list.len[i64](let xs)
+    ret n
+}
+
+fn last(sink xs: List[i64]) -> i64 ensures nonempty(sink xs) {
+    let n: i64 = std.list.len[i64](let xs)
+    ret n
+}
+
+fn twice(let n: i64) -> i64 requires small(sink n) {
+    let r: i64 = add_checked_i64(let n, let n)
+    ret r
+}
+
+fn main() -> Unit {
+    let a: List[i64] = make()
+    let b: i64 = first(sink a)
+    let c: List[i64] = make()
+    let d: i64 = last(sink c)
+    let e: i64 = twice(let 2)
+    ret ()
+}

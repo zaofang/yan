@@ -1,0 +1,30 @@
+# spec: 14.4
+# rows: R1466
+# note: N37 reads names in lowering's scopes: a lambda parameter hides an outer unbounded name and a case binding holds for its own guard and body only
+# stdout:
+# 2 a 3
+
+def lambda_src() -> int:
+    src = iter.repeat(1)
+    xs = [1].iter().map(lambda src: src + 1)
+    return xs[0]
+
+def sibling_case(s: str, n: int) -> char:
+    cs = s.chars()
+    match n:
+        case 0:
+            return cs[0]
+        case cs:
+            return 'z'
+
+def guard_case(s: str, xs: list[int]) -> int:
+    cs = s.chars()
+    n = cs.count()
+    match xs:
+        case cs if len(cs) > 5:
+            return 1
+        case _:
+            return n
+
+pub def main() uses io:
+    io.print(f"{lambda_src()} {sibling_case('ab', 0)} {guard_case('abc', [0])}")

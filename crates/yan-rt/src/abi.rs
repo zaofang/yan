@@ -19,13 +19,7 @@ unsafe fn text<'a>(ptr: *const u8, len: usize) -> &'a str {
 pub unsafe extern "C" fn yan_rt_print(ptr: *const u8, len: usize) {
     // SAFETY: forwarded.
     let s = unsafe { text(ptr, len) };
-    if crate::pool::capture(crate::pool::Stream::Out, format!("{s}\n").as_bytes()) {
-        return;
-    }
-    let mut out = std::io::stdout().lock();
-    if writeln!(out, "{s}").and_then(|()| out.flush()).is_err() {
-        std::process::exit(1);
-    }
+    crate::held::write(crate::held::Stream::Out, format!("{s}\n").as_bytes());
 }
 
 /// `std.io.eprint`: the text and a newline on stderr.
@@ -36,10 +30,7 @@ pub unsafe extern "C" fn yan_rt_print(ptr: *const u8, len: usize) {
 pub unsafe extern "C" fn yan_rt_eprint_str(s: *const String) {
     // SAFETY: the caller's contract.
     let s = unsafe { &*s };
-    if crate::pool::capture(crate::pool::Stream::Err, format!("{s}\n").as_bytes()) {
-        return;
-    }
-    let _ = writeln!(std::io::stderr(), "{s}");
+    crate::held::write(crate::held::Stream::Err, format!("{s}\n").as_bytes());
 }
 
 /// The exit status of a panic of `kind`: 134 for the abort that ends a drain (9.4), else 101.
@@ -76,6 +67,7 @@ pub unsafe extern "C-unwind" fn yan_rt_panic(ptr: *const u8, len: usize) -> ! {
 pub(crate) fn panic_with(kind: &str, message: &str) -> ! {
     let code = panic_exit(kind);
     crate::pool::arm_failed(format!("panic({kind}): {message}"), code);
+    crate::held::release_all();
     let _ = std::io::stdout().flush();
     eprintln!("panic({kind}): {message}");
     std::process::exit(code)
@@ -181,34 +173,14 @@ pub unsafe extern "C-unwind" fn yan_rt_panic_ops(
     unsafe { yan_rt_panic(ptr, len) }
 }
 
-/// A `bounds` panic for a missing dict key: `key_hash` is the hash of the canonical encoding
-/// `enc[..enc_len]` built with [`crate::keyhash::Enc`], `key_type` the type name `ty[..ty_len]` (R884).
-///
-/// # Safety
-/// `ptr`, `ty` point to `len`, `ty_len` bytes of UTF-8; `enc` to `enc_len` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C-unwind" fn yan_rt_panic_key(
-    ptr: *const u8,
-    len: usize,
-    enc: *const u8,
-    enc_len: usize,
-    ty: *const u8,
-    ty_len: usize,
-) -> ! {
-    // SAFETY: the caller's contract.
-    let (encoded, ty) = unsafe { (std::slice::from_raw_parts(enc, enc_len), text(ty, ty_len)) };
-    let f = key_fields(encoded, ty);
-    set_panic_fields(f);
-    // SAFETY: forwarded.
-    unsafe { yan_rt_panic(ptr, len) }
-}
-
-fn key_fields(encoded: &[u8], ty: &str) -> Vec<(&'static str, PanicOperand)> {
+/// The payload of a `bounds` panic for a dict or sorted-dict key that is not held (R884), the
+/// one representation every backend builds: `key_hash`, the first 64 bits of BLAKE3 over the
+/// key's canonical encoding ([`crate::keyhash::hash`]) as an unsigned integer, then `key_type`,
+/// the key's static type as Yan Core prints it (`i64`, `Str`, `Tuple(i64, Str)`), as R1495 names
+/// a key it does not show by value.
+pub fn key_fields(hash: u64, ty: &str) -> Vec<(&'static str, PanicOperand)> {
     vec![
-        (
-            "key_hash",
-            PanicOperand::Int(i128::from(crate::keyhash::hash(encoded))),
-        ),
+        ("key_hash", PanicOperand::Int(i128::from(hash))),
         ("key_type", PanicOperand::Type(ty.to_owned())),
     ]
 }
@@ -250,22 +222,52 @@ fn unhex(s: &str) -> [u8; 32] {
 
 /// A panic of kind `ptr[..len]` with `n` named scalar operands: `rec` holds `n` triples of a
 /// `Str` block (the name), a tag (0 signed, 1 unsigned, 2 float bits, 3 bool, 4 hex hash `Str` block) and the value.
+/// `msg` is null, for the message the site and the fields give, or a `Str` block with the
+/// message itself (an `assert`'s line and sides, R885).
 ///
 /// # Safety
 /// `ptr` points to `len` bytes of UTF-8; `rec` to `3 * n` words whose first of each triple is a
-/// live `Str` block.
+/// live `Str` block; `msg` is null or a live `Str` block.
 #[unsafe(no_mangle)]
 pub unsafe extern "C-unwind" fn yan_rt_panic_fields(
     ptr: *const u8,
     len: usize,
     n: u64,
     rec: *const u64,
+    msg: *const String,
 ) -> ! {
     // SAFETY: the caller's contract.
     let f = unsafe { decode_fields(n, rec) };
     set_panic_fields(f);
-    // SAFETY: forwarded.
-    unsafe { yan_rt_panic(ptr, len) }
+    if msg.is_null() {
+        // SAFETY: forwarded.
+        unsafe { yan_rt_panic(ptr, len) }
+    }
+    // SAFETY: the caller's contract.
+    let (key, msg) = unsafe { (text(ptr, len), &*msg) };
+    panic_with(crate::panic_text::raised_kind(key), msg)
+}
+
+/// The message of an `assert` panic at `line` (R885): with the sides `left` and `right`, `Str`
+/// blocks of each side as `codes` names it (`yan_rt::panic_text::Side::code`, the left side's in
+/// the low byte and the right side's in the next), or with neither when both are null.
+///
+/// # Safety
+/// `left` and `right` are both null or both live `Str` blocks.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_assert_text(
+    line: i64,
+    left: *const String,
+    right: *const String,
+    codes: i64,
+) -> *mut String {
+    use crate::panic_text::Side;
+    let sides = (!left.is_null() && !right.is_null()).then(|| {
+        // SAFETY: the caller's contract.
+        let (l, r) = unsafe { ((*left).as_str(), (*right).as_str()) };
+        [Side::decode(codes & 0xff, l), Side::decode(codes >> 8, r)]
+    });
+    str_block(&crate::panic_text::assert(line, sides))
 }
 
 // `Str` and `List` values in native code are pointers to these blocks; `drop` (5.4) frees them.
@@ -618,6 +620,12 @@ pub extern "C" fn yan_rt_show_i64(x: i64) -> *mut String {
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_show_u64(x: u64) -> *mut String {
     leak(x.to_string())
+}
+
+/// `show` of a `Ptr` with address `addr`.
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_show_ptr(addr: u64) -> *mut String {
+    leak(crate::fmt::ptr_text(addr))
 }
 
 #[unsafe(no_mangle)]
@@ -1384,6 +1392,24 @@ pub unsafe extern "C" fn yan_rt_closure_copy(p: *const u64) -> *mut u64 {
     }
 }
 
+/// The body of a `once` closure takes its captures out of the environment `p` on entry (4.6):
+/// its drop and copy thunks are cleared, so freeing it afterwards frees only the block. Null is
+/// ignored.
+///
+/// # Safety
+/// `p` is null or a live block from [`yan_rt_closure_alloc`] or [`yan_rt_alloc`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_env_take(p: *mut u64) {
+    if p.is_null() {
+        return;
+    }
+    // SAFETY: both allocation entry points write the copy and drop thunks before `p`.
+    unsafe {
+        *p.sub(3) = 0;
+        *p.sub(2) = 0;
+    }
+}
+
 /// Free a block from [`yan_rt_alloc`]; null (a closure without captures) is ignored.
 ///
 /// # Safety
@@ -1446,6 +1472,9 @@ pub(crate) unsafe fn store_slots(out: *mut u64, slots: Vec<crate::jsonslots::Slo
                 } => {
                     let m = crate::map::Map::new(&schema, kw, vw);
                     for (k, v) in entries {
+                        if k.len() != kw || v.len() != vw {
+                            panic_with("value", "decoded map entry has incompatible slot widths");
+                        }
                         // SAFETY: `k` is `kw` slots of a key not yet in `m`, `v` `vw` slots.
                         unsafe {
                             let at = crate::map::yan_rt_map_push(m, flat(k).as_ptr());
@@ -1463,6 +1492,22 @@ pub(crate) unsafe fn store_slots(out: *mut u64, slots: Vec<crate::jsonslots::Slo
         // SAFETY: the caller's contract.
         unsafe { out.add(i).write(w) };
     }
+}
+
+/// Read a compiler-allocated codec buffer after checking its actual slot capacity.
+///
+/// # Safety
+/// `ptr` is a live block from [`yan_rt_alloc`] holding initialized words for the returned borrow.
+pub(crate) unsafe fn codec_input<'a>(ptr: *const u64, width: usize) -> &'a [u64] {
+    // SAFETY: the allocation carries its original capacity immediately before the block.
+    if unsafe { *ptr.sub(1) } != width as u64 {
+        panic_with(
+            "value",
+            "codec schema width differs from its input allocation",
+        );
+    }
+    // SAFETY: all width initialized words belong to the live block.
+    unsafe { std::slice::from_raw_parts(ptr, width) }
 }
 
 /// Store a codec result only if its layout agrees with the caller's allocation.
@@ -1503,7 +1548,7 @@ pub unsafe extern "C-unwind" fn yan_rt_json_dump(
 ) -> *mut String {
     // SAFETY: the caller's contract.
     let schema = unsafe { &*schema };
-    let w = unsafe { std::slice::from_raw_parts(v, crate::jsonslots::root_width(schema)) };
+    let w = unsafe { codec_input(v, crate::jsonslots::root_width(schema)) };
     // SAFETY: as above.
     match unsafe { crate::jsonslots::dump(w, schema) } {
         Some(s) => str_block(&s),
@@ -1579,13 +1624,21 @@ pub unsafe extern "C" fn yan_rt_wire_roundtrip(
     v: *const u64,
     schema: *const String,
     start: i64,
+    capacity: usize,
 ) -> i64 {
     // SAFETY: the caller's contract.
     let sc = crate::wireslots::schemas(unsafe { &*schema });
     // SAFETY: as above.
-    let w = unsafe { std::slice::from_raw_parts(v, crate::wireslots::root_width(&sc)) };
+    if crate::wireslots::root_width(&sc) != capacity {
+        panic_with("wire", "Wire schema does not match the value layout");
+    }
+    // SAFETY: the caller passes capacity initialized slots.
+    let w = unsafe { std::slice::from_raw_parts(v, capacity) };
     // SAFETY: as above.
     let (slots, why) = unsafe { crate::wireslots::roundtrip(&sc, w) };
+    if slots.len() != capacity {
+        panic_with("wire", "Wire result does not match the destination layout");
+    }
     match why {
         None => {
             // SAFETY: as above.
@@ -1630,6 +1683,10 @@ pub unsafe extern "C-unwind" fn yan_rt_csv_dump(
 ) -> *mut String {
     // SAFETY: the caller's contract.
     let rows = unsafe { &*rows };
+    // SAFETY: schema is the live Str passed by lowering.
+    if rows.words != crate::csvslots::row_width(unsafe { &*schema }) {
+        panic_with("value", "CSV schema width differs from the row allocation");
+    }
     // SAFETY: the rows' `Str` slots are live blocks.
     let text = |w: u64| unsafe { &*(w as *const String) }.clone();
     match crate::csvslots::dump(&rows.data, unsafe { &*delim }, unsafe { &*schema }, &text) {
@@ -1711,9 +1768,14 @@ mod panic_ops_tests {
     fn key_fields_carry_hash_and_type() {
         let mut e = crate::keyhash::Enc::new();
         e.int(7);
-        let f = key_fields(e.as_bytes(), "int");
+        let f = key_fields(e.hash(), "i64");
         assert_eq!(f[0], ("key_hash", PanicOperand::Int(i128::from(e.hash()))));
-        assert_eq!(f[1], ("key_type", PanicOperand::Type("int".into())));
+        assert_eq!(f[1], ("key_type", PanicOperand::Type("i64".into())));
+        // The hash is unsigned: its top bit set stays a positive integer.
+        assert_eq!(
+            key_fields(u64::MAX, "i64")[0].1,
+            PanicOperand::Int(u64::MAX.into())
+        );
     }
 }
 
@@ -1742,6 +1804,7 @@ fn cost_panic(resource: usize, bound: i64, clause: i64) -> ! {
         ("clause", PanicOperand::Int(clause.into())),
         (RESOURCES[resource], PanicOperand::Int(bound.into())),
     ];
+    crate::held::release_all();
     let _ = std::io::stdout().flush();
     eprintln!(
         "panic(contract): a function exceeded its `cost {} <= {bound}`",
@@ -1838,24 +1901,10 @@ fn rand_result<T>(r: Result<T, crate::rand::InvalidHandler>) -> T {
     r.unwrap_or_else(|e| panic_with("value", &e.to_string()))
 }
 
-/// A split handler, or the end of the program for a handler that cannot split (E402 at run time,
-/// as the interpreter does).
-fn split_or_exit(b: Result<Option<i64>, crate::rand::InvalidHandler>) -> i64 {
-    match rand_result(b) {
-        Some(b) => b,
-        None => {
-            let report = "yan: `seeded(seed, Pcg64Dxsm())` in a `par` cannot split (E402)";
-            crate::pool::arm_failed(report.to_owned(), 101);
-            eprintln!("{report}");
-            std::process::exit(101)
-        }
-    }
-}
-
 /// `rand.split(k)` under `h`: a split of its own, which takes the next split counter (R685).
 #[unsafe(no_mangle)]
 pub extern "C-unwind" fn yan_rt_rand_split(h: i64, k: i64) -> i64 {
-    split_or_exit(crate::rand::split_op(h, k as u64))
+    rand_result(crate::rand::split_op(h, k as u64))
 }
 
 /// The split counter a `par` under `h` takes before its branches start; it advances (R685).
@@ -1867,7 +1916,7 @@ pub extern "C-unwind" fn yan_rt_rand_take(h: i64) -> i64 {
 /// The handler for branch `k` of the `par` under `h` that took split counter `c` (R685).
 #[unsafe(no_mangle)]
 pub extern "C-unwind" fn yan_rt_rand_branch(h: i64, c: i64, k: i64) -> i64 {
-    split_or_exit(crate::rand::branch(h, c as u64, k as u64))
+    rand_result(crate::rand::branch(h, c as u64, k as u64))
 }
 
 #[unsafe(no_mangle)]
@@ -1931,4 +1980,25 @@ pub extern "C" fn yan_rt_ptr_exposed(addr: i64) -> i64 {
 #[unsafe(no_mangle)]
 pub extern "C-unwind" fn yan_rt_rand_below(h: i64, n: i64) -> i64 {
     rand_result(crate::rand::below_from(h, n as u64)) as i64
+}
+
+/// `prop_choice(kind, bound)`: the choice primitive of the derived property-test generators
+/// (#4092). Native code runs no property test case yet, so a call is refused (#4093).
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_prop_choice(_kind: u64, _bound: u64) -> u64 {
+    crate::actor::unsupported("`prop_choice` outside the checked machine")
+}
+
+/// `target(score)` of a property test case lowered for the checked machine (#4092); refused in
+/// native code, which runs no property test case yet (#4093).
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_prop_target(_score: f64) {
+    crate::actor::unsupported("a property test case's `target` outside the checked machine")
+}
+
+/// `assume(holds)` of a property test case lowered for the checked machine (#4092); refused in
+/// native code, which runs no property test case yet (#4093).
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_prop_assume(_holds: u8) {
+    crate::actor::unsupported("a property test case's `assume` outside the checked machine")
 }

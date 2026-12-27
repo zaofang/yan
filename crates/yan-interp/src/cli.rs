@@ -10,7 +10,7 @@ use super::{R, Value};
 
 fn error(e: CliErr) -> Value {
     Value::Data {
-        name: "CliError".into(),
+        name: crate::std_origin::name("cli", "CliError"),
         fields: vec![
             ("message".into(), Value::Str(e.message.into())),
             ("help".into(), Value::Bool(e.help)),

@@ -41,13 +41,79 @@ use yan_diag::{Diagnostic, Span};
 use super::{Globals, error, own};
 
 /// A view, or a type containing one, including fields of a declared record or sum.
-fn holds_view(g: &Globals<'_>, t: &Type) -> bool {
+pub(super) fn holds_view(g: &Globals<'_>, t: &Type) -> bool {
     holds_decl(g, t, |g, t| g.ctors.is_view(t))
 }
 
-/// A closure, or a type containing one, including fields of a declared record or sum.
-fn holds_fn(g: &Globals<'_>, t: &Type) -> bool {
-    holds_decl(g, t, |_, t| matches!(t, Type::Fn(_)))
+/// A `MutView`, or a type containing one, including fields of a declared record or sum.
+pub(super) fn holds_mut_view(g: &Globals<'_>, t: &Type) -> bool {
+    holds_decl(g, t, |g, t| g.ctors.is_mut_view(t))
+}
+
+/// An arena `Ref`, or a type containing one, including fields of a declared record or sum.
+pub(super) fn holds_arena_ref(g: &Globals<'_>, t: &Type) -> bool {
+    holds_decl(g, t, |g, t| g.ctors.is_arena_ref(t))
+}
+
+/// A `MutexGuard`, or a type containing one (`Option[MutexGuard[T]]` from `try_lock`), including
+/// fields of a declared record or sum.
+pub(super) fn holds_guard(g: &Globals<'_>, t: &Type) -> bool {
+    holds_decl(g, t, |g, t| g.ctors.is_guard(t))
+}
+
+/// A closure or a lazy iterator, or a type containing one, including fields of a declared
+/// record or sum. A lazy iterator holds the closures and views it was built from (4.5, R1335).
+pub(super) fn holds_fn(g: &Globals<'_>, t: &Type) -> bool {
+    holds_decl(g, t, |_, t| {
+        matches!(t, Type::Fn(_)) || yan_core::failing::is_iter(t)
+    })
+}
+
+/// Whether a value of type `t`, in a body with type parameters `tparams`, can hold a closure:
+/// its type holds one ([`holds_fn`]), or names a type parameter or `dyn` type, which may stand
+/// for one. A value whose type cannot holds no closure, so none of a closure's captures or its
+/// failure (R1536, R1550).
+pub(super) fn holds_closure(g: &Globals<'_>, t: &Type, tparams: &HashSet<String>) -> bool {
+    holds_fn(g, t) || own::mentions(t, tparams)
+}
+
+/// Whether `t` is, or holds inside a built-in container, tuple, union or refinement, a type
+/// `leaf` accepts. A declared record or sum hides what it holds.
+pub(super) fn shows(t: &Type, leaf: &dyn Fn(&Type) -> bool) -> bool {
+    leaf(t)
+        || match t {
+            Type::Named(n) if is_container(n) => {
+                (n.args.iter()).any(|a| matches!(a, TArg::Type(t) if shows(t, leaf)))
+            }
+            Type::Tuple(ts) | Type::Union(ts) => ts.iter().any(|t| shows(t, leaf)),
+            Type::Refined { ty, .. } => shows(ty, leaf),
+            _ => false,
+        }
+}
+
+/// A built-in container, whose type shows what it holds only through its arguments; a
+/// literal-sized `Array` is one, as its storage list is (RFC 0206 D2).
+pub(super) fn is_container(n: &Named) -> bool {
+    matches!(n.path.as_slice(), [b] if ["List", "Set", "Map", "Option", "Result"].contains(&b.as_str()))
+        || yan_core::array::literal(n).is_some()
+}
+
+/// Whether a parameter of type `ty`, in a function returning `ret`, is passed on as itself, with
+/// no loan of its own in the callee (#3299). One that holds closures or iterators its type shows
+/// passes its argument's sources to the caller's result (R1435); one that holds no view, where
+/// the result holds none, cannot be viewed into it. Closures held only through a declared record
+/// or sum reach the caller only through `from` (R1416, #3712).
+pub(super) fn passed_on(g: &Globals<'_>, ty: &Type, ret: &Type) -> bool {
+    !holds_view(g, ty)
+        && (shows_fn(ty) || !holds_view(g, ret) && !(holds_fn(g, ty) && holds_fn(g, ret)))
+}
+
+/// Whether `t` shows a closure or a lazy iterator (`shows`): one held other than through a
+/// declared record or sum, whose sources its type does not name.
+pub(super) fn shows_fn(t: &Type) -> bool {
+    shows(t, &|t| {
+        matches!(t, Type::Fn(_)) || yan_core::failing::is_iter(t)
+    })
 }
 
 /// The names of a tuple's fields, as a projection spells them, for the tuples a field trail
@@ -102,7 +168,7 @@ fn field_trail<'a>(g: &Globals<'_>, p: &'a Pat, n: &str) -> Option<Vec<&'a str>>
 /// closure, a value of a type that is neither a copy type nor declared here, such as a `List` or
 /// a `Str`. A view only points at what another value owns, and a closure's captures are out of
 /// reach of a view, so neither counts; a declared type owns what its fields own.
-fn owns_storage(g: &Globals<'_>, t: &Type) -> bool {
+pub(super) fn owns_storage(g: &Globals<'_>, t: &Type) -> bool {
     use yan_core::facts::Body;
     /// `seen` and `done` as in [`holds_decl`]: a declaration reached along several paths is
     /// followed once.
@@ -115,6 +181,9 @@ fn owns_storage(g: &Globals<'_>, t: &Type) -> bool {
         match t {
             _ if g.ctors.is_view(t) => false,
             Type::Fn(_) | Type::Dyn(_) => false,
+            // A lazy iterator holds what it is built from, as a closure does; no view of its
+            // own storage exists (R1335).
+            _ if yan_core::failing::is_iter(t) => false,
             Type::Tuple(ts) | Type::Union(ts) => ts.iter().any(|t| visit(g, t, seen, done)),
             Type::Refined { ty, .. } => visit(g, ty, seen, done),
             Type::Named(n) => {
@@ -223,8 +292,44 @@ fn holds_decl(g: &Globals<'_>, t: &Type, leaf: fn(&Globals<'_>, &Type) -> bool) 
 /// A type whose values can carry a view's sources: one that holds a view, or a closure, which
 /// holds the views it captures (4.6, R1416). A closure's type does not say what it captured, so
 /// its bindings decide what it borrows; this only says it can borrow.
-fn carries_view(g: &Globals<'_>, t: &Type) -> bool {
+pub(super) fn carries_view(g: &Globals<'_>, t: &Type) -> bool {
     holds_view(g, t) || holds_fn(g, t)
+}
+
+/// The arguments a call passes at the `from` positions of a callee that returns a view, as
+/// positions; `None` when the callee is not known to return one. `local` says whether a name is
+/// a local of the calling function, so a one-name path is a call through a closure it holds.
+pub(super) fn lent_positions(
+    g: &Globals<'_>,
+    c: &Call,
+    local: impl Fn(&str) -> bool,
+) -> Option<Vec<usize>> {
+    if c.path.len() == 1 && local(&c.path[0]) {
+        return None;
+    }
+    let path = c.path.join(".");
+    if let Some((_, f)) = g.function(&path) {
+        if !carries_view(g, &f.ret) {
+            return None;
+        }
+        let names = f.params.iter().map(|p| match p {
+            Param::Value { name, .. } | Param::Cap { name, .. } => name,
+        });
+        return Some(
+            names
+                .enumerate()
+                .filter(|(_, n)| f.from.contains(n))
+                .map(|(k, _)| k)
+                .collect(),
+        );
+    }
+    let id = yan_std::registry::id(&path)?;
+    if id == yan_std::registry::id::STD_ARENA_REF_GET
+        && matches!(c.targs.as_slice(), [TArg::Type(t)] if holds_ref(&g.ctors, t))
+    {
+        return Some(vec![0]);
+    }
+    yan_std::registry::view_from(yan_std::registry::entry(id))
 }
 
 /// The built-in arena reference, or a type whose arguments hold one.
@@ -372,6 +477,26 @@ struct Fx<'g, 'a> {
     errs406: RefCell<Vec<(Span, String)>>,
 }
 
+/// The `from` rules (E414) on the signature of `def`, as the item `item`: the part of
+/// [`check`] that is no loan analysis.
+pub(crate) fn signature(
+    g: &Globals<'_>,
+    file: &str,
+    src: &str,
+    item: &str,
+    def: &FnDef,
+    diags: &mut Vec<Diagnostic>,
+) {
+    let fx = Fx::new(g, def);
+    fx.clause_rules();
+    let mut seen = HashSet::new();
+    for (at, msg) in fx.errs414.take() {
+        if seen.insert((at.line, at.col, msg.clone())) {
+            diags.push(error(file, src, item, "E414", at, msg));
+        }
+    }
+}
+
 /// E402 and E414 for the body `def`, as the item `item`.
 pub(crate) fn check(
     g: &Globals<'_>,
@@ -381,27 +506,7 @@ pub(crate) fn check(
     def: &FnDef,
     diags: &mut Vec<Diagnostic>,
 ) {
-    let mut fx = Fx {
-        g,
-        def,
-        stmts: HashMap::new(),
-        blocks: HashMap::new(),
-        carried: RefCell::new(HashMap::new()),
-        in_loop: Cell::new(0),
-        ty: HashMap::new(),
-        jp_names: HashMap::new(),
-        jp_stack: Vec::new(),
-        jump_to: HashMap::new(),
-        jp_visiting: RefCell::new(Vec::new()),
-        broken: RefCell::new(Vec::new()),
-        errs414: RefCell::default(),
-        errs406: RefCell::default(),
-    };
-    for p in &def.params {
-        if let Param::Value { name, ty, .. } = p {
-            fx.ty.entry(name).or_insert(ty);
-        }
-    }
+    let mut fx = Fx::new(g, def);
     if let Some(b) = &def.body {
         fx.block_info(b);
     }
@@ -429,6 +534,33 @@ pub(crate) fn check(
             Some(u) => d.with_label(u, yan_diag::message("E402.label_view_used_here", &[])),
             None => d,
         });
+    }
+}
+
+impl<'g, 'a> Fx<'g, 'a> {
+    fn new(g: &'g Globals<'a>, def: &'a FnDef) -> Self {
+        let mut fx = Fx {
+            g,
+            def,
+            stmts: HashMap::new(),
+            blocks: HashMap::new(),
+            carried: RefCell::new(HashMap::new()),
+            in_loop: Cell::new(0),
+            ty: HashMap::new(),
+            jp_names: HashMap::new(),
+            jp_stack: Vec::new(),
+            jump_to: HashMap::new(),
+            jp_visiting: RefCell::new(Vec::new()),
+            broken: RefCell::new(Vec::new()),
+            errs414: RefCell::default(),
+            errs406: RefCell::default(),
+        };
+        for p in &def.params {
+            if let Param::Value { name, ty, .. } = p {
+                fx.ty.entry(name).or_insert(ty);
+            }
+        }
+        fx
     }
 }
 
@@ -465,45 +597,7 @@ fn param_name(p: &Param) -> &str {
     name
 }
 
-/// The join points a block jumps to that no block within it declares (`Block.jumpsOut`).
-fn jumps_out(b: &Block) -> Vec<&str> {
-    let mut out = Vec::new();
-    for s in &b.stmts {
-        let inner: Vec<&Block> = match &s.kind {
-            StmtKind::Jump { name, .. } => {
-                out.push(name.as_str());
-                continue;
-            }
-            StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
-                std::iter::once(then).chain(els).collect()
-            }
-            StmtKind::Match { arms, .. } => arms.iter().map(|(_, b)| b).collect(),
-            StmtKind::Loop { body, .. }
-            | StmtKind::ComptimeFor { body, .. }
-            | StmtKind::Jp { body, .. }
-            | StmtKind::With { body, .. }
-            | StmtKind::Deadline { body, .. }
-            | StmtKind::Unsafe(body) => vec![body],
-            StmtKind::Par { blocks, .. } => blocks.iter().collect(),
-            _ => Vec::new(),
-        };
-        out.extend(inner.into_iter().flat_map(jumps_out));
-    }
-    let declared: Vec<&str> = (jps(b).into_iter())
-        .filter_map(|s| match &s.kind {
-            StmtKind::Jp { name, .. } => Some(name.as_str()),
-            _ => None,
-        })
-        .collect();
-    out.retain(|k| !declared.contains(k));
-    out
-}
-
-/// A `par` whose branches jump to no join point outside them exports what its branches bind
-/// to the enclosing block (`parExports`), so their bindings are no boundary.
-pub fn par_exports(blocks: &[Block]) -> bool {
-    blocks.iter().all(|b| jumps_out(b).is_empty())
-}
+pub use yan_core::bindings::par_exports;
 
 /// A statement with blocks: one whose carries a loop's fixed point may ask for again.
 fn has_blocks(s: &Stmt) -> bool {
@@ -550,6 +644,13 @@ impl<'g, 'a> Fx<'g, 'a> {
         for a in &c.args {
             match a {
                 Arg::Value(_, a, _) => out.extend(atom_name(a)),
+                Arg::Place(p, _) => {
+                    out.insert(&p.root);
+                    out.extend(p.projs.iter().filter_map(|pr| match pr {
+                        Proj::Index(a) => atom_name(a),
+                        Proj::Field(..) => None,
+                    }));
+                }
                 Arg::Cap(n, _) => {
                     out.insert(n);
                 }
@@ -797,35 +898,8 @@ impl<'g, 'a> Fx<'g, 'a> {
         }
     }
 
-    /// The arguments a call passes at the `from` positions of a callee that returns a view,
-    /// as positions; `None` when the callee is not known to return one.
     fn lent_positions(&self, c: &Call) -> Option<Vec<usize>> {
-        if self.via_var(c) {
-            return None;
-        }
-        let path = c.path.join(".");
-        if let Some(f) = self.g.fns.get(&path) {
-            if !carries_view(self.g, &f.ret) {
-                return None;
-            }
-            let names = f.params.iter().map(|p| match p {
-                Param::Value { name, .. } | Param::Cap { name, .. } => name,
-            });
-            return Some(
-                names
-                    .enumerate()
-                    .filter(|(_, n)| f.from.contains(n))
-                    .map(|(k, _)| k)
-                    .collect(),
-            );
-        }
-        let id = yan_std::registry::id(&path)?;
-        if id == yan_std::registry::id::STD_ARENA_REF_GET
-            && matches!(c.targs.as_slice(), [TArg::Type(t)] if holds_ref(&self.g.ctors, t))
-        {
-            return Some(vec![0]);
-        }
-        yan_std::registry::view_from(yan_std::registry::entry(id))
+        lent_positions(self.g, c, |n| self.local(n))
     }
 
     fn call_srcs(&self, c: &'a Call) -> Vec<&'a str> {
@@ -835,6 +909,7 @@ impl<'g, 'a> Fx<'g, 'a> {
         at.iter()
             .filter_map(|&k| match c.args.get(k)? {
                 Arg::Value(_, a, _) => atom_name(a),
+                Arg::Place(p, _) => Some(p.root.as_str()),
                 Arg::Cap(..) => None,
             })
             .collect()
@@ -1237,11 +1312,12 @@ impl<'g, 'a> Fx<'g, 'a> {
     }
 
     /// Whether `y` is followed to its sources rather than borrowed as storage: a view or a value
-    /// that holds one, or a closure. A container of closures owns storage a view of it borrows.
+    /// that holds one, a closure, or a lazy iterator (R1335). A container of closures owns
+    /// storage a view of it borrows.
     fn is_view_var(&self, y: &str) -> bool {
-        self.ty
-            .get(y)
-            .is_some_and(|t| holds_view(self.g, t) || matches!(t, Type::Fn(_)))
+        self.ty.get(y).is_some_and(|t| {
+            holds_view(self.g, t) || matches!(t, Type::Fn(_)) || yan_core::failing::is_iter(t)
+        })
     }
 
     /// Whether `y` can carry a view's sources (see [`carries_view`]).
@@ -1657,6 +1733,11 @@ impl<'g, 'a> Fx<'g, 'a> {
         let def = self.def;
         let f = def.path.join(".");
         let at = def.name_span;
+        // A value of a copy type that is no view owns nothing a view could point into, and a
+        // `sink` parameter ends with the call. An `inout` one lends (lending iterators, 4.5).
+        let lends = |conv: Conv, ty: &Type| {
+            conv != Conv::Sink && (holds_view(self.g, ty) || !self.g.ctors.is_copy(ty))
+        };
         for n in &def.from {
             let p = def.params.iter().find_map(|p| match p {
                 Param::Value { conv, name, ty, .. } if name == n => Some((*conv, ty)),
@@ -1666,14 +1747,17 @@ impl<'g, 'a> Fx<'g, 'a> {
                 self.err414(at, "E414.from_not_parameter", &[("n", n), ("f", &f)]);
                 continue;
             };
-            // A value of a copy type that is no view owns nothing a view could point into, and a
-            // `sink` parameter ends with the call. An `inout` one lends (lending iterators, 4.5).
-            let data = holds_view(self.g, ty) || !self.g.ctors.is_copy(ty);
-            if conv == Conv::Sink || !data {
+            if !lends(conv, ty) {
                 self.err414(at, "E414.from_not_lent", &[("n", n)]);
             }
         }
-        if holds_view(self.g, &def.ret) && def.from.is_empty() {
+        // With no parameter that lends or holds a view, there is nothing to name: what the
+        // function returns is checked against its empty `from` at the return (R1462), the one
+        // finding. A view passed in is a source the body holds no loan on.
+        let lent = (def.params.iter()).any(|p| {
+            matches!(p, Param::Value { conv, ty, .. } if lends(*conv, ty) || holds_view(self.g, ty))
+        });
+        if holds_view(self.g, &def.ret) && def.from.is_empty() && lent {
             self.err414(at, "E414.view_without_from", &[("f", &f)]);
         }
         if def.fail.as_ref().is_some_and(|t| holds_view(self.g, t)) {
@@ -2046,7 +2130,8 @@ impl<'g, 'a> Fx<'g, 'a> {
         let hidden = &sight.hidden;
         // A call's result borrows its `from` arguments, which it takes by `let`: it holds the
         // views they hold or views of their storage, never their storage itself. So a parameter
-        // one of them holds is viewed, unless it is a closure, passed on as itself (#3299). For a
+        // one of them holds is viewed, unless it is a closure or a lazy iterator, passed on as itself
+        // (#3299, R1335). For a
         // parameter that holds a view the two are lent alike, so only owned storage tells them
         // apart: an argument that owns storage is borrowed as itself too, beside what it
         // carries, a parameter as viewed and a local, or a binder that hides a parameter of its
@@ -2210,18 +2295,13 @@ impl<'g, 'a> Fx<'g, 'a> {
     }
 
     /// Whether a returned value may borrow parameter `p`: its `from` clause names it, or it is
-    /// passed on as itself, never viewed. A parameter that holds closures and no view is, as
-    /// such, since a view of its storage is `Viewed`; so is any parameter that holds no view
-    /// when the return type holds none, since no view of its storage can be in the result. A
+    /// passed on as itself, never viewed (`passed_on`); a view of its storage is `Viewed`, so a
     /// view of a container of closures borrows it and needs `from`. What a closure parameter's
     /// argument carries is not followed through it (#3299).
     fn lends(&self, p: &str) -> bool {
-        let ret_views = holds_view(self.g, &self.def.ret);
         self.names_from(p)
             || self.def.params.iter().any(|q| match q {
-                Param::Value { name, ty, .. } if name == p => {
-                    !holds_view(self.g, ty) && (holds_fn(self.g, ty) || !ret_views)
-                }
+                Param::Value { name, ty, .. } if name == p => passed_on(self.g, ty, &self.def.ret),
                 _ => false,
             })
     }
@@ -2245,10 +2325,12 @@ impl<'g, 'a> Fx<'g, 'a> {
         self.def.params.iter().any(|q| param_name(q) == p)
     }
 
-    /// Whether `p` is a closure parameter.
+    /// Whether `p` is a closure or lazy iterator parameter, which is passed on as itself.
     fn is_fn_param(&self, p: &str) -> bool {
-        (self.def.params.iter())
-            .any(|q| matches!(q, Param::Value { name, ty: Type::Fn(_), .. } if name == p))
+        (self.def.params.iter()).any(|q| {
+            matches!(q, Param::Value { name, ty, .. } if name == p
+                && (matches!(ty, Type::Fn(_)) || yan_core::failing::is_iter(ty)))
+        })
     }
 
     /// What reading `x` at statement `at` borrows: what [`Fx::src_of`] says, and, for a
@@ -2532,7 +2614,8 @@ fn eat(sink t: Str) -> Unit {
         assert!(e402(&format!(
             "var t: Str = \"a\"\nlet v: StrView = std.text.view(let t)\nvar i: i64 = 0\nloop 'l {{\n    let c: bool = ge_i64(let i, let 2)\n    if c {{ break 'l }}\n    show(cap io, let v)\n    t = \"b\"\n{tail}"
         )));
-        assert!(e402(&format!(
+        // A `let` in the loop body ends with the iteration, so the next one reads the outer `v`.
+        assert!(!e402(&format!(
             "var t: Str = \"a\"\nlet s: Str = \"z\"\nlet v: StrView = std.text.view(let s)\nvar i: i64 = 0\nloop 'l {{\n    let c: bool = ge_i64(let i, let 2)\n    if c {{ break 'l }}\n    show(cap io, let v)\n    let v: StrView = std.text.view(let t)\n    t = \"b\"\n{tail}"
         )));
         assert!(e402(
@@ -2862,8 +2945,9 @@ fn eat(sink t: Str) -> Unit {
 
     #[test]
     fn a_closure_returned_from_a_view_borrows_and_needs_from() {
-        // #3253: a closure that captures a view parameter is returned only `from` it (E406
-        // otherwise), and the caller's `from` argument stays borrowed while it is live (E402).
+        // #3253: a closure that captures a view parameter is returned only `from` it, and the
+        // caller's `from` argument stays borrowed while it is live (E402). Named before it is
+        // returned, it is a returned value that holds the closure: E414 at the return (R1416).
         let adder = |from: &str| {
             format!(
                 "fn adder(let s: View[i64]) -> Fn(let i64) -> i64{from} {{
@@ -2896,7 +2980,7 @@ fn eat(sink t: Str) -> Unit {
     std.list.append[i64](inout xs, sink 3)
     ret r
 ";
-        assert_eq!(codes(&adder("")), [("E406".to_owned(), 4)]);
+        assert_eq!(codes(&adder("")), [("E414".to_owned(), 8)]);
         assert_eq!(
             codes(&format!("{}\n{}", adder(" from s"), main(late))),
             [("E402".to_owned(), 17)]
@@ -2947,7 +3031,8 @@ fn pick(let xs: List[Fn(let i64) -> i64], let ys: List[Fn(let i64) -> i64]) -> V
 ";
         assert!(codes(owned).is_empty(), "{:?}", codes(owned));
         // A view of a parameter that holds none still borrows it: a returned closure that
-        // captures that view, directly or through another closure, needs `from` (E406).
+        // captures that view, directly or through another closure, needs `from` (E414 at the
+        // return, R1416).
         let viewed = |from: &str| {
             format!(
                 "fn adder(let xs: List[i64]) -> Fn(let i64) -> i64{from} {{
@@ -2965,7 +3050,7 @@ fn pick(let xs: List[Fn(let i64) -> i64], let ys: List[Fn(let i64) -> i64]) -> V
 "
             )
         };
-        assert_eq!(codes(&viewed("")), [("E406".to_owned(), 9)]);
+        assert_eq!(codes(&viewed("")), [("E414".to_owned(), 13)]);
         let fine = viewed(" from xs");
         assert!(codes(&fine).is_empty(), "{:?}", codes(&fine));
         // An owned member of an aggregate that also holds a view is not a borrow of storage:
@@ -3001,7 +3086,7 @@ fn take(sink fs: List[Fn(let i64) -> i64], let s: StrView) -> List[Fn(let i64) -
         assert_eq!(codes(other), [("E414".to_owned(), 7)]);
         // A call's result views the owned storage its `from` arguments hold, however it is
         // bound and whatever views they hold beside it: a returned closure that captures it
-        // needs `from` naming that storage's parameter (E406).
+        // needs `from` naming that storage's parameter (E414 at the return).
         let destructured = "fn borrow(let xs: List[i64]) -> Tuple(View[i64], i64) from xs {
     let a: View[i64] = std.list.view[i64](let xs)
     let pair: Tuple(View[i64], i64) = (a, 0)
@@ -3018,7 +3103,7 @@ fn adder(let xs: List[i64]) -> Fn(let i64) -> i64 {
     ret f
 }
 ";
-        assert_eq!(codes(destructured), [("E406".to_owned(), 12)]);
+        assert_eq!(codes(destructured), [("E414".to_owned(), 16)]);
         let mixed = "fn first(let p: Tuple(List[Fn(let i64) -> i64], StrView)) -> View[Fn(let i64) -> i64] from p {
     let fs: List[Fn(let i64) -> i64] = p._0
     let v: View[Fn(let i64) -> i64] = std.list.view[Fn(let i64) -> i64](let fs)
@@ -3038,11 +3123,11 @@ fn escape(sink fs: List[Fn(let i64) -> i64], let s: StrView) -> Fn(let i64) -> i
         // `first` views its own copy of the field, a local (E414, as for a `List[i64]`).
         assert_eq!(
             codes(mixed),
-            [("E414".to_owned(), 6), ("E406".to_owned(), 12)]
+            [("E414".to_owned(), 6), ("E414".to_owned(), 16)]
         );
         // A local list of closures has storage of its own beside what its closures carry: a
         // view of it borrows that local (E414), and so does a returned closure that captures
-        // the view (E406).
+        // the view (E414 at the return).
         let local = "fn bad(let s: StrView) -> View[Fn(let i64) -> i64] from s {
     let fs: List[Fn(let i64) -> i64] = std.list.new[Fn(let i64) -> i64]()
     let v: View[Fn(let i64) -> i64] = std.list.view[Fn(let i64) -> i64](let fs)
@@ -3061,7 +3146,7 @@ fn worse(let s: StrView) -> Fn(let i64) -> i64 from s {
 ";
         assert_eq!(
             codes(local),
-            [("E414".to_owned(), 6), ("E406".to_owned(), 12)]
+            [("E414".to_owned(), 6), ("E414".to_owned(), 16)]
         );
         // A local that hides a parameter of its name owns its own storage (E414).
         let hides = "fn bad(let fs: List[Fn(let i64) -> i64], let s: StrView) -> View[Fn(let i64) -> i64] from s {
@@ -3221,7 +3306,8 @@ fn arm(let s: StrView) -> View[Fn(let i64) -> i64] from s {
         let arm = "fn g(let a: StrView, let b: StrView) -> StrView from b {\n    match b {\n        \
                    a => {\n            RET\n        }\n    }\n    ret a\n}\n";
         assert_eq!(e414(&arm.replace("RET", "let u: StrView = a")), 1);
-        assert_eq!(e414(&arm.replace("RET", "ret a")), 1);
+        // The arm binds anything, so the `ret a` after the match is never reached.
+        assert_eq!(e414(&arm.replace("RET", "ret a")), 0);
         assert_eq!(
             e414(
                 "fn g(let a: StrView, let b: StrView) -> StrView from b {\n    match b {\n        \
@@ -3264,7 +3350,7 @@ fn arm(let s: StrView) -> View[Fn(let i64) -> i64] from s {
 
     #[test]
     fn a_returned_closure_is_checked_where_it_captures() {
-        // `f` captures `s` while `s` still views what it was given, so the capture is E406 even
+        // `f` captures `s` while `s` still views what it was given, so returning it is E414 even
         // though `s` views `t` by the return; a closure made after `s = t` captures `t`.
         let src = "fn f(inout s: View[i64], let t: View[i64]) -> Fn(let i64) -> i64 from t {
     BODY
@@ -3281,7 +3367,7 @@ fn arm(let s: StrView) -> View[Fn(let i64) -> i64] from s {
                 .iter()
                 .map(|(c, _)| c.as_str())
                 .collect::<Vec<_>>(),
-            ["E406"]
+            ["E414"]
         );
         let after = src.replace("BODY", &format!("s = t\n    {made}"));
         assert!(codes(&after).is_empty(), "{:?}", codes(&after));
@@ -3361,8 +3447,8 @@ fn unit(let tag: Flag, let s: View[Fn(let i64) -> i64]) -> View[Fn(let i64) -> i
             .map(|d| d.message)
             .collect();
         assert_eq!(got.len(), 1, "{got:?}");
-        // The local `A` holds `fresh`, as it would under any other name.
-        assert!(got[0].contains("local `fresh`"), "{got:?}");
+        // `fresh` moved into the local `A`, which the view points into.
+        assert!(got[0].contains("local `A`"), "{got:?}");
     }
 
     #[test]
@@ -3415,6 +3501,25 @@ fn f(let A: Str) -> StrView from A {
             1
         );
         assert_eq!(e414(&ok.replace("let t: Str", "sink t: Str")), 1);
+        // With no parameter that lends there is nothing for `from` to name: the return is the
+        // one finding.
+        assert_eq!(
+            e414(
+                "fn leak() -> StrView {\n    let s: Str = \"x\"\n    let v: StrView = std.text.view(let s)\n    ret v\n}\n"
+            ),
+            1
+        );
+        assert_eq!(
+            e414(
+                "fn leak(let n: i64, sink t: Str) -> StrView {\n    let v: StrView = std.text.view(let t)\n    ret v\n}\n"
+            ),
+            1
+        );
+        // A view passed in is a source `from` cannot name, so its function needs a `from`.
+        assert_eq!(
+            e414("fn leak(sink v: StrView) -> StrView {\n    ret v\n}\n"),
+            1
+        );
         // A view of a local, and a view of a parameter `from` does not name.
         assert_eq!(
             e414(
@@ -3436,5 +3541,33 @@ fn f(let A: Str) -> StrView from A {
             0
         );
         assert_eq!(e414(&ok.replace("let t: Str", "inout t: Str")), 0);
+    }
+
+    #[test]
+    fn a_record_parameter_that_holds_a_closure_is_returned_only_from_it() {
+        // #3712: a declared record hides its closure from R1435, so returning the parameter
+        // needs `from`, as for a record that holds a view (R1415, R1416).
+        let holder = "record Holder { value: Fn(let i64) -> i64 }\n\n";
+        let keep = |from: &str| {
+            codes(&format!(
+                "{holder}fn keep(let h: Holder) -> Holder{from} {{\n    ret h\n}}\n"
+            ))
+        };
+        assert_eq!(keep(""), [("E414".to_string(), 6)]);
+        assert_eq!(keep(" from h"), []);
+        // The caller then keeps what the closure borrows: here a local, E414 at the return.
+        let leak = format!(
+            "{holder}fn keep(let h: Holder) -> Holder from h {{\n    ret h\n}}\n\n\
+             fn leak() -> Holder {{\n    let t: Str = \"hello\"\n    let s: StrView = std.text.view(let t)\n    \
+             let f: Fn(let i64) -> i64 = fn [let s](let i: i64) -> i64 {{\n        \
+             let n: i64 = std.str_slices.char_count(let s)\n        ret n\n    }}\n    \
+             let h: Holder = Holder {{ value: f }}\n    let k: Holder = keep(let h)\n    ret k\n}}\n"
+        );
+        assert_eq!(codes(&leak), [("E414".to_string(), 18)]);
+        // A bare closure parameter passes its argument's sources on to the caller (R1435).
+        assert_eq!(
+            codes("fn id(let g: Fn(let i64) -> i64) -> Fn(let i64) -> i64 {\n    ret g\n}\n"),
+            []
+        );
     }
 }

@@ -69,16 +69,34 @@ pub(super) fn rounded_op(id: Id) -> Option<(i128, usize)> {
     })
 }
 
+/// The variants of `math.Round` in declaration order, which is the order of their tags.
+const ROUND: [&str; 4] = ["NearestEven", "Up", "Down", "TowardZero"];
+
 /// The tag of a literal `math.Round` variant.
-pub(super) fn round_tag(a: &y::Atom) -> Option<Operand> {
+fn round_tag(a: &y::Atom) -> Option<Operand> {
     let y::Atom::Name(n, _) = a else { return None };
-    let tag = ["NearestEven", "Up", "Down", "TowardZero"]
-        .iter()
-        .position(|v| v == n)?;
+    let tag = ROUND.iter().position(|v| v == n)?;
     Some(Operand::Int(tag as i128))
 }
 
 impl super::Fn<'_, '_> {
+    /// The mode of rounding argument `a`: the tag of a literal `math.Round` variant, or the tag
+    /// slot of a local of std's `Round`. A std default beside a module's own `Round` that takes
+    /// a variant's name is a constructor of the copy `std.math.Round`, so a local (#4125).
+    pub(super) fn round_mode(&self, a: &y::Atom) -> Option<Operand> {
+        let y::Atom::Name(n, _) = a else { return None };
+        let Some(v) = self.names.get(n) else {
+            return round_tag(a);
+        };
+        let super::Shape::Sum(s, vs) = &v.shape else {
+            return None;
+        };
+        let round = *s == self.std_name("math", "Round")
+            && vs.len() == ROUND.len()
+            && (vs.iter().zip(ROUND)).all(|((v, fs), r)| v == r && fs.is_empty());
+        round.then(|| Self::ops(v).swap_remove(0))
+    }
+
     /// `math.floor_divmod` as the two `yan_rt::math::rounded` calls of `floor_div` and
     /// `floor_mod`, `math.remquo` as `remainder` and its quotient (RFC 0171), `math.roundeven`,
     /// `math.round` and `math.logb` (RFC 0172 D3, D4), `math.to_bits` and `math.from_bits` as
@@ -94,7 +112,7 @@ impl super::Fn<'_, '_> {
         let args = Self::value_args(c)?;
         let ops = match (id, args.as_slice()) {
             (STD_MATH_FLOOR_DIVMOD, [(_, x), (_, y), (_, round)]) => {
-                let Some(mode) = round_tag(round) else {
+                let Some(mode) = self.round_mode(round) else {
                     return super::unsupported(
                         "`math.floor_divmod` with a rounding that is not a literal",
                     );

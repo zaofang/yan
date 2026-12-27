@@ -1,0 +1,6 @@
+spec = "6.7, 8.3"
+rows = ["R1512", "R1514"]
+note = "the checked machine raises the `stack` panic at a call when its host stack is near its end, and reports no UB: an overflow is not in the closed list of 6.7 (RFC 0210 D1, D3, #2204); machine frames are #2350"
+commands = [["run", "--ub", "m.yag"]]
+exit = 101
+milestone = "M2a"

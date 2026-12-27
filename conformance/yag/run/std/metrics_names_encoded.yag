@@ -1,0 +1,17 @@
+# spec: 17.3
+# rows: R1443
+# note: a metric name is one token: ASCII letters, digits and `_.:-` stay, every other UTF-8 byte is %HH in upper-case hex, and the empty name is a lone %
+# stdout:
+# metric=counter name=jobs.done:ok-1 value=1
+# metric=counter name=two%20words value=2
+# metric=gauge name=a%3Db%0Ac value=1.5
+# metric=histogram name=caf%C3%A9%25 value=0.25
+# metric=counter name=% value=3
+
+pub def main() uses io:
+    with metrics = metrics_stdout():
+        metrics.counter("jobs.done:ok-1", 1)
+        metrics.counter("two words", 2)
+        metrics.gauge("a=b\nc", 1.5)
+        metrics.histogram("café%", 0.25)
+        metrics.counter("", 3)

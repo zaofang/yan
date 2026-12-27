@@ -1,0 +1,6 @@
+# spec: 17.3
+# rows: R1468
+# expect: E501 at 6:12
+
+def pairs(s: str) -> list[str]:
+    return regex.compile(r"(\d)(x)").find_all_text(s)

@@ -51,6 +51,26 @@ impl Marks<'_> {
         written.unwrap_or("")
     }
 
+    /// The prefix of the one-character string literal char literal `l` was written as (R802),
+    /// `""` for `"0"` or `"r"` for `r"0"`, consumed when the note matches `c`; `None` when it was
+    /// written as a char literal. A note that does not match is refused (R855).
+    pub(super) fn char_as_str(&self, l: &y::Literal, c: char) -> Option<&'static str> {
+        let p = self
+            .lits
+            .get(&(l as *const y::Literal))
+            .filter(|_| self.sourced)?;
+        let at = self.trivia.at(&self.key, p);
+        let written = [("", format!("\"{c}\"")), ("r", format!("r{c}"))]
+            .into_iter()
+            .find(|(_, s)| at.iter().any(|t| matches!(t, Trivia::Literal(x) if x == s)))
+            .map(|(pre, _)| pre);
+        match written {
+            Some(_) => self.seen.borrow_mut().insert(p.clone()),
+            None => self.rejected.borrow_mut().insert(p.clone()),
+        };
+        written
+    }
+
     /// The path of atom `a`, a call argument or constructor field, when it carries `want`.
     pub(super) fn atom_mark(&self, a: &y::Atom, want: &Mark) -> Option<Vec<u32>> {
         let p = self
@@ -66,13 +86,10 @@ impl Marks<'_> {
 }
 
 impl Fold<'_> {
-    /// Atom `a` as written: `out` in a `post`, and a `str` value written as the f-string
+    /// Atom `a` as written: a `str` value written as the f-string
     /// `f"{s}"`, which elaboration lowers to the value itself (`Interpolated`, R1356); the mark
     /// is refused on a value of another type.
     pub(super) fn atom(&mut self, a: &y::Atom) -> R<Expr> {
-        if self.marks.is_out(a) {
-            return Ok(name("out"));
-        }
         let interpolated = self.marks.atom_mark(a, &Mark::Interpolated);
         let x = self.atom_value(a)?;
         Ok(match interpolated {

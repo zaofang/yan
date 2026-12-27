@@ -33,6 +33,13 @@ pub fn float_repr(f: f64) -> String {
     repr_of(f)
 }
 
+/// The text of a `Ptr` (6.6): `Ptr(0x8)`, its address in lower-case hexadecimal. Provenance is not
+/// shown, so a pointer reads the same in and out of a container. One source for the interpreter's
+/// `show` and native code's `yan_rt_show_ptr`.
+pub fn ptr_text(addr: u64) -> String {
+    format!("Ptr({addr:#x})")
+}
+
 /// `x.hex()`, CPython's `float.hex` (RFC 0172 D10): `[-]0x1.` and 13 hex digits and `p±d` for a
 /// normal number, `[-]0x0.` 13 digits `p-1022` for a subnormal, `[-]0x0.0p+0` for a zero, `inf`,
 /// `-inf`, and `nan` for any NaN (R1297). Exact: the digits are the encoding's significand.
@@ -308,5 +315,13 @@ mod tests {
             assert_eq!(float32_repr(x).parse::<f32>(), Ok(x), "{bits:#x}");
             assert_eq!(float32_repr(-x).parse::<f32>(), Ok(-x), "-{bits:#x}");
         }
+    }
+
+    #[test]
+    fn ptr_text_is_the_address_in_lower_case_hex() {
+        assert_eq!(ptr_text(0), "Ptr(0x0)");
+        assert_eq!(ptr_text(8), "Ptr(0x8)");
+        assert_eq!(ptr_text(0xdead_beef), "Ptr(0xdeadbeef)");
+        assert_eq!(ptr_text(u64::MAX), "Ptr(0xffffffffffffffff)");
     }
 }

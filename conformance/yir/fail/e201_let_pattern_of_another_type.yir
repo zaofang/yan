@@ -1,0 +1,22 @@
+-- spec: 3.5
+-- rows: R1560
+-- note: a `let` or `var` pattern is of its declared type as a `match` pattern is of its scrutinee's: a tuple pattern with fewer or more parts than the tuple type, a record pattern of another type and a literal part of another type are E201 at the pattern, where the interpreter reached `unreachable` and native code refused the pattern (E017) (#4420)
+-- expect: E201 at 16:9
+-- expect: E201 at 17:9
+-- expect: E201 at 18:9
+-- expect: E201 at 19:9
+-- expect: E201 at 20:9
+
+module conf.e201_let_pattern_of_another_type
+
+record P { x: i64 }
+record Q { y: i64 }
+
+fn f(let t: Tuple(i64, i64, i64), let q: Q) -> i64 {
+    let (a, b): Tuple(i64, i64, i64) = t
+    let (c, d, e, g): Tuple(i64, i64, i64) = t
+    let P { x: n }: Q = q
+    let (h, "s", _): Tuple(i64, i64, i64) = t
+    var (k, (m, o), _): Tuple(i64, i64, i64) = t
+    ret 0
+}

@@ -1,0 +1,39 @@
+# spec: 4.1
+# rows: R1448
+# note: `&p` of a name narrowed from an optional lends the optional itself when the parameter takes it, so the callee's `None` reaches `p` and ends the narrowing; a parameter of the narrowed type still takes the narrowed value and stores it back (#3374, #3330, #3348)
+# stdout:
+# None
+# True
+# True
+# 4
+
+def clear(var q: int | None) -> int:
+    q = None
+    return q else 0
+
+def bump(var q: int) -> int:
+    q += 1
+    return 0
+
+def look(s: str) -> int | None:
+    if s == "":
+        return None
+    return 1
+
+def f(s: str) -> bool:
+    i = look(s)
+    if i is not None:
+        _ = clear(&i)
+    return i is None
+
+pub def main() uses io:
+    p: int | None = 3
+    if p is not None:
+        _ = clear(&p)
+        io.print(p)
+    io.print(p is None)
+    io.print(f("a:b"))
+    r: int | None = 3
+    if r is not None:
+        _ = bump(&r)
+    io.print(r else 0)

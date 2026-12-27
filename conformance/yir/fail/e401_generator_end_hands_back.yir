@@ -1,0 +1,19 @@
+-- spec: 4.1, 3.5
+-- rows: R1538, R1528
+-- note: the end of a generator's body is an exit, so it hands an `inout` parameter back, and one moved before it is E401 at the body's last statement (#4309)
+-- expect: E401 at 14:5
+module conf.e401_generator_end_hands_back
+
+fn eat(sink xs: List[i64]) -> i64 {
+    let n: i64 = std.list.len[i64](let xs)
+    ret n
+}
+
+gen drain(inout xs: List[i64]) -> i64 {
+    let n: i64 = eat(sink xs)
+    yield n
+}
+
+pub fn main(cap io: Io) -> Unit {
+    ret ()
+}

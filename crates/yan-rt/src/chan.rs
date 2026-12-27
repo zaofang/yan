@@ -5,46 +5,168 @@
 
 use crate::sched;
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::{LazyLock, Mutex};
 
-pub struct Chan {
+struct Chan {
     cap: usize,
-    words: usize,
-    /// Queued elements, `words` slots each (one for a zero-slot element), oldest first.
+    layout: Layout,
     q: VecDeque<u64>,
-    ends: u32,
-    /// Live `Sender`s; with none left and nothing queued a receive finds the channel closed.
-    senders: u32,
+    senders: u64,
+    receivers: u64,
 }
 
 impl Chan {
     fn stride(&self) -> usize {
-        self.words.max(1)
+        self.layout.words.max(1)
     }
 
     fn len(&self) -> usize {
         self.q.len() / self.stride()
     }
+
+    fn ends(&mut self, sender: bool) -> &mut u64 {
+        if sender {
+            &mut self.senders
+        } else {
+            &mut self.receivers
+        }
+    }
 }
 
-pub(crate) fn deadlock() -> ! {
-    let k = "deadlock";
-    // SAFETY: a static string.
-    unsafe { crate::abi::yan_rt_panic(k.as_ptr(), k.len()) }
+/// The compiler's element layout identity and the number of slots available in the buffer.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Layout {
+    pub id: u64,
+    pub words: usize,
 }
 
-/// `std.chan.Channel`: a channel of `words`-slot elements holding up to `cap` of them.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Error {
+    InvalidHandle,
+    WrongEnd,
+    WrongLayout,
+    InvalidBuffer,
+    InvalidSelect,
+    TooManyEnds,
+    IdsExhausted,
+}
+
+type Result<T> = std::result::Result<T, Error>;
+
+pub const SENDER: u64 = 4;
+
+/// Select uses bits 0 and 1. Bit 2 records the endpoint kind, and the higher bits are a
+/// generation that is never recycled, including when an endpoint is shared.
+static NEXT: AtomicU64 = AtomicU64::new(1 << 61);
+static CHANNELS: LazyLock<Mutex<Channels>> = LazyLock::new(|| Mutex::new(Channels::default()));
+
+#[derive(Default)]
+struct Channels {
+    channels: HashMap<u64, Chan>,
+    ends: HashMap<u64, u64>,
+}
+
+fn next_id() -> Result<u64> {
+    NEXT.fetch_update(Relaxed, Relaxed, |n| {
+        n.checked_add(8).filter(|&n| n <= i64::MAX as u64)
+    })
+    .map_err(|_| Error::IdsExhausted)
+}
+
+impl Channels {
+    fn lookup(
+        &mut self,
+        end: u64,
+        sender: Option<bool>,
+        layout: Option<Layout>,
+    ) -> Result<(u64, &mut Chan)> {
+        let id = *self.ends.get(&end).ok_or(Error::InvalidHandle)?;
+        let c = self.channels.get_mut(&id).expect("live endpoint's channel");
+        if sender.is_some_and(|s| s != (end & SENDER != 0)) {
+            return Err(Error::WrongEnd);
+        }
+        if layout.is_some_and(|l| l != c.layout) {
+            return Err(Error::WrongLayout);
+        }
+        Ok((id, c))
+    }
+}
+
+pub fn check(end: u64, sender: Option<bool>, layout: Option<Layout>) -> Result<()> {
+    CHANNELS
+        .lock()
+        .expect("channel table")
+        .lookup(end, sender, layout)
+        .map(|_| ())
+}
+
+/// The common scheduler key of a live endpoint, including its shared copies.
+pub fn channel_key(end: u64) -> Result<u64> {
+    CHANNELS
+        .lock()
+        .expect("channel table")
+        .lookup(end, None, None)
+        .map(|(id, _)| id)
+}
+
+pub(crate) fn checked<T>(result: Result<T>) -> T {
+    result.unwrap_or_else(|err| {
+        crate::abi::panic_with("contract", &format!("invalid channel operation: {err:?}"))
+    })
+}
+
+/// The pool releases blocks owned by discarded arms without running their drop glue.
+unsafe fn release(id: usize) {
+    let mut table = CHANNELS.lock().expect("channel table");
+    table.channels.remove(&(id as u64));
+    table.ends.retain(|_, channel| *channel != id as u64);
+}
+
+/// The panic site of a wait's `status` that ends the run: `deadlock` for [`DEADLOCK`],
+/// `shutdown` for [`SHUTDOWN`]; `None` for every status the wait's caller acts on. The Rust API
+/// returns these statuses and never raises them, so its caller, native code through [`raised`]
+/// or the checked interpreter, raises the panic (#4225, #4232).
+pub fn ending(status: u64) -> Option<&'static str> {
+    match status {
+        DEADLOCK => Some("deadlock"),
+        SHUTDOWN => Some("shutdown"),
+        _ => None,
+    }
+}
+
+/// `status` from a wait for native code: one that ends the run ([`ending`]) is raised as its
+/// panic at the runtime entry point, so that a caller of the Rust API, such as the checked
+/// interpreter, raises it as its own panic and the process goes on (#4225, #4232).
+pub(crate) fn raised(status: u64) -> u64 {
+    if let Some(k) = ending(status) {
+        // SAFETY: a static string.
+        unsafe { crate::abi::yan_rt_panic(k.as_ptr(), k.len()) }
+    }
+    status
+}
+
+/// Returns the receiver handle. The sender has the same ID with bit 2 set.
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_chan_new(cap: u64, words: u64) -> *mut Chan {
-    let ch = Box::into_raw(Box::new(Chan {
-        cap: cap as usize,
-        words: words as usize,
-        q: VecDeque::new(),
-        ends: 2,
-        senders: 1,
-    }));
-    crate::heap::block_taken(ch as usize, crate::heap::release_box::<Chan>);
-    ch
+pub extern "C" fn yan_rt_chan_new(cap: u64, words: usize, layout: u64) -> u64 {
+    let id = checked(next_id());
+    let mut table = CHANNELS.lock().expect("channel table");
+    table.channels.insert(
+        id,
+        Chan {
+            cap: cap as usize,
+            layout: Layout { id: layout, words },
+            q: VecDeque::new(),
+            senders: 1,
+            receivers: 1,
+        },
+    );
+    table.ends.insert(id, id);
+    table.ends.insert(id | SENDER, id);
+    drop(table);
+    crate::heap::block_taken(id as usize, release);
+    id
 }
 
 /// The status of an operation that parked its task: run it again when the task resumes.
@@ -64,12 +186,24 @@ pub const NOT_READY: u64 = 4;
 /// the deadline passes (9.4).
 pub const TIMEOUT: u64 = 5;
 
+/// The status of a wait that nothing can end: every task is blocked, outside every deadline
+/// scope (R396). The native entry points raise it as the `deadlock` panic ([`raised`]) and never
+/// return it; the Rust API returns it to its caller, which raises it as that panic.
+pub const DEADLOCK: u64 = 11;
+
+/// The status of a wait in a task still alive once the cancel grace after its drained scope's
+/// cancel has passed: the run aborts with the `shutdown` panic (9.4, R1128). Like [`DEADLOCK`],
+/// the native entry points raise it ([`raised`]) and the Rust API returns it (#4232).
+pub const SHUTDOWN: u64 = 12;
+
 /// A wait that cannot park leaves nothing else to run, so an idle actor runs a queued message
 /// first, as it would at `par concurrent` quiescence (RFC 0056 D4): [`crate::actor::WORK`].
+/// With no such message it waits out the enclosing deadline scope, and outside every scope it
+/// is [`DEADLOCK`].
 pub(crate) fn idle_or_deadlock() -> u64 {
     if crate::actor::yan_rt_actor_idle() == 0 {
         let Some(d) = crate::deadline::current() else {
-            deadlock();
+            return DEADLOCK;
         };
         crate::civil::wait_until(d);
         return crate::deadline::cut_status(TIMEOUT, CANCELLED);
@@ -77,139 +211,154 @@ pub(crate) fn idle_or_deadlock() -> u64 {
     crate::actor::WORK
 }
 
-/// `send`: the element's slots from `buf`; 0, or [`BLOCKED`] when `in_task` (nonzero) lets it
-/// park, or [`crate::actor::WORK`] when it cannot. A rendezvous channel (capacity 0) hands over only to a receiver already waiting.
-///
-/// # Safety
-/// `ch` is a live channel and `buf` holds its element's slots.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_chan_send(ch: *mut Chan, buf: *const u64, in_task: u64) -> u64 {
-    // SAFETY: the caller's contract.
-    let v = unsafe { std::slice::from_raw_parts(buf, (*ch).words) };
-    send(ch as usize, v, in_task != 0)
-}
-
-/// The slots of `ch`'s elements.
-pub fn words(ch: usize) -> usize {
-    // SAFETY: a live channel, the contract of every operation on it.
-    unsafe { (*(ch as *const Chan)).words }
-}
-
-/// `send` over the element's slots `v`.
-pub fn send(ch: usize, v: &[u64], in_task: bool) -> u64 {
-    if in_task && sched::cancelled() {
-        return CANCELLED;
+/// Sends an element, or returns a scheduler status when no room is available ([`DEADLOCK`]
+/// when nothing can make room, [`SHUTDOWN`] past a drain's cancel grace).
+pub fn send(ch: u64, v: &[u64], layout: Layout, in_task: bool, nonblocking: bool) -> Result<u64> {
+    let mut table = CHANNELS.lock().expect("channel table");
+    let (id, c) = table.lookup(ch, Some(true), Some(layout))?;
+    if v.len() != layout.words {
+        return Err(Error::InvalidBuffer);
     }
-    // SAFETY: a live channel, the contract of every operation on it.
-    let c = unsafe { &mut *(ch as *mut Chan) };
-    let ch = ch as *mut Chan;
+    if in_task && let Some(s) = sched::cancellation() {
+        return Ok(s);
+    }
+    let id = id as usize;
     let room = if c.cap == 0 {
-        sched::waiting(ch as usize)
+        sched::waiting(id)
     } else {
         c.cap
     };
     if c.len() >= room {
-        if sched::park((false, ch as usize), in_task) {
-            return BLOCKED;
-        }
-        return idle_or_deadlock();
+        drop(table);
+        return Ok(if nonblocking {
+            NOT_READY
+        } else if sched::park((false, id), in_task) {
+            BLOCKED
+        } else {
+            idle_or_deadlock()
+        });
     }
+    enqueue(c, v);
+    drop(table);
+    sched::progressed();
+    Ok(0)
+}
+
+fn enqueue(c: &mut Chan, v: &[u64]) {
     c.q.extend(v);
-    if c.words == 0 {
+    if v.is_empty() {
         c.q.push_back(0);
     }
-    sched::progressed();
-    0
 }
 
-/// `recv`: the oldest element's slots into `out`; 0, or [`BLOCKED`] as for `send`.
-///
-/// # Safety
-/// `ch` is a live channel and `out` has room for its element's slots.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_chan_recv(ch: *mut Chan, out: *mut u64, in_task: u64) -> u64 {
-    let (status, v) = recv(ch as usize, in_task != 0);
-    for (i, w) in v.into_iter().enumerate() {
-        // SAFETY: the caller's contract.
-        unsafe { *out.add(i) = w };
-    }
-    status
+fn dequeue(c: &mut Chan) -> Vec<u64> {
+    c.q.drain(..c.stride()).take(c.layout.words).collect()
 }
 
-/// `recv`: the status and, when 0, the oldest element's slots.
-pub fn recv(ch: usize, in_task: bool) -> (u64, Vec<u64>) {
-    if in_task && sched::cancelled() {
-        return (CANCELLED, Vec::new());
+/// Receives an element, or returns a scheduler status with an empty buffer ([`DEADLOCK`] when
+/// nothing can send, [`SHUTDOWN`] past a drain's cancel grace).
+pub fn recv(ch: u64, layout: Layout, in_task: bool, nonblocking: bool) -> Result<(u64, Vec<u64>)> {
+    let mut table = CHANNELS.lock().expect("channel table");
+    let (id, c) = table.lookup(ch, Some(false), Some(layout))?;
+    if in_task && let Some(s) = sched::cancellation() {
+        return Ok((s, Vec::new()));
     }
-    // SAFETY: a live channel, the contract of every operation on it.
-    let c = unsafe { &mut *(ch as *mut Chan) };
-    if c.len() == 0 {
-        if c.senders == 0 {
-            return (CLOSED, Vec::new());
-        }
-        if sched::park((true, ch), in_task) {
-            return (BLOCKED, Vec::new());
-        }
-        return (idle_or_deadlock(), Vec::new());
+    if c.len() != 0 {
+        let v = dequeue(c);
+        drop(table);
+        sched::progressed();
+        return Ok((0, v));
     }
-    let v = c.q.drain(..c.stride()).take(c.words).collect();
-    sched::progressed();
-    (0, v)
-}
-
-/// `try_send`: as `send`, but a channel with no room is [`NOT_READY`] instead of a wait.
-///
-/// # Safety
-/// `ch` is a live channel and `buf` holds its element's slots.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_chan_try_send(ch: *mut Chan, buf: *const u64, in_task: u64) -> u64 {
-    // SAFETY: the caller's contract.
-    let v = unsafe { std::slice::from_raw_parts(buf, (*ch).words) };
-    try_send(ch as usize, v, in_task != 0)
-}
-
-/// `try_send` over the element's slots `v`.
-pub fn try_send(ch: usize, v: &[u64], in_task: bool) -> u64 {
-    if in_task && sched::cancelled() {
-        return CANCELLED;
-    }
-    // SAFETY: a live channel, the contract of every operation on it.
-    let c = unsafe { &mut *(ch as *mut Chan) };
-    let room = if c.cap == 0 {
-        sched::waiting(ch)
+    let closed = c.senders == 0;
+    drop(table);
+    let status = if closed {
+        CLOSED
+    } else if nonblocking {
+        NOT_READY
+    } else if sched::park((true, id as usize), in_task) {
+        BLOCKED
     } else {
-        c.cap
+        idle_or_deadlock()
     };
-    if c.len() >= room {
-        return NOT_READY;
-    }
-    send(ch, v, false)
+    Ok((status, Vec::new()))
 }
 
-/// `try_recv`: as `recv`, but an open channel with nothing queued is [`NOT_READY`] instead of a
-/// wait; a closed one is [`CLOSED`].
-///
-/// # Safety
-/// `ch` is a live channel and `out` has room for its element's slots.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_chan_try_recv(ch: *mut Chan, out: *mut u64, in_task: u64) -> u64 {
-    let (status, v) = try_recv(ch as usize, in_task != 0);
-    for (i, w) in v.into_iter().enumerate() {
-        // SAFETY: the caller's contract.
-        unsafe { *out.add(i) = w };
+unsafe fn input<'a>(buf: *const u64, words: usize) -> Result<&'a [u64]> {
+    if words == 0 {
+        return Ok(&[]);
     }
-    status
+    if buf.is_null() || !buf.is_aligned() || words > isize::MAX as usize / 8 {
+        return Err(Error::InvalidBuffer);
+    }
+    // SAFETY: the caller provides a live, initialized buffer of the explicit capacity.
+    Ok(unsafe { std::slice::from_raw_parts(buf, words) })
 }
 
-/// `try_recv`: the status and, when 0, the oldest element's slots.
-pub fn try_recv(ch: usize, in_task: bool) -> (u64, Vec<u64>) {
-    // SAFETY: a live channel, the contract of every operation on it.
-    let c = unsafe { &*(ch as *const Chan) };
-    if c.len() == 0 && c.senders != 0 && !(in_task && sched::cancelled()) {
-        return (NOT_READY, Vec::new());
+unsafe fn output<'a>(buf: *mut u64, words: usize) -> Result<&'a mut [std::mem::MaybeUninit<u64>]> {
+    if words == 0 {
+        return Ok(&mut []);
     }
-    recv(ch, in_task)
+    if buf.is_null() || !buf.is_aligned() || words > isize::MAX as usize / 8 {
+        return Err(Error::InvalidBuffer);
+    }
+    // SAFETY: the caller provides a live, exclusively writable buffer of the explicit capacity.
+    Ok(unsafe { std::slice::from_raw_parts_mut(buf.cast(), words) })
 }
+
+fn copy_out(out: &mut [std::mem::MaybeUninit<u64>], v: Vec<u64>) {
+    for (slot, word) in out.iter_mut().zip(v) {
+        slot.write(word);
+    }
+}
+
+macro_rules! send_abi {
+    ($name:ident, $nonblocking:expr) => {
+        /// # Safety
+        /// `buf` holds `words` initialized slots when the channel and layout match.
+        #[unsafe(no_mangle)]
+        pub unsafe extern "C" fn $name(
+            ch: u64,
+            buf: *const u64,
+            words: usize,
+            id: u64,
+            in_task: u64,
+        ) -> u64 {
+            let layout = Layout { id, words };
+            checked(check(ch, Some(true), Some(layout)));
+            // SAFETY: validated against the channel's layout; the caller provides the storage.
+            let v = checked(unsafe { input(buf, words) });
+            raised(checked(send(ch, v, layout, in_task != 0, $nonblocking)))
+        }
+    };
+}
+
+macro_rules! recv_abi {
+    ($name:ident, $nonblocking:expr) => {
+        /// # Safety
+        /// `buf` holds `words` writable slots when the channel and layout match.
+        #[unsafe(no_mangle)]
+        pub unsafe extern "C" fn $name(
+            ch: u64,
+            buf: *mut u64,
+            words: usize,
+            id: u64,
+            in_task: u64,
+        ) -> u64 {
+            let layout = Layout { id, words };
+            checked(check(ch, Some(false), Some(layout)));
+            // SAFETY: validated against the channel's layout; the caller provides the storage.
+            let out = checked(unsafe { output(buf, words) });
+            let (status, v) = checked(recv(ch, layout, in_task != 0, $nonblocking));
+            copy_out(out, v);
+            raised(status)
+        }
+    };
+}
+
+send_abi!(yan_rt_chan_send, false);
+send_abi!(yan_rt_chan_try_send, true);
+recv_abi!(yan_rt_chan_recv, false);
+recv_abi!(yan_rt_chan_try_recv, true);
 
 /// The arm kinds in the low two bits of a `select_wait` key, the channel above: a receive that
 /// is ready on a message or on close, a send, a receive that wants a message (`is Some(..)`),
@@ -219,7 +368,8 @@ const SEL_SEND: i64 = 1;
 const SEL_VALUE: i64 = 2;
 
 /// `select_wait` (15.3): the index of the first ready arm in source order into `out`, as the
-/// interpreter's; 0, or [`BLOCKED`], [`CANCELLED`] or [`crate::actor::WORK`] as for `recv`.
+/// interpreter's; 0, or [`BLOCKED`], [`CANCELLED`] or [`crate::actor::WORK`] as for `recv`, with
+/// a [`DEADLOCK`] or [`SHUTDOWN`] raised as its panic ([`raised`]).
 /// A timer arm takes the next of `at`'s readings (two words each) and is ready once the clock
 /// reaches it; with nothing else able to end the wait the clock runs up to the earliest.
 ///
@@ -234,7 +384,8 @@ pub unsafe extern "C" fn yan_rt_select_wait(
 ) -> u64 {
     // SAFETY: the caller's contract.
     let (keys, at) = unsafe { (&(*keys).data, &(*at).data) };
-    let (status, arm) = select_wait(keys, at, in_task != 0);
+    let (status, arm) = checked(select_wait(keys, at, in_task != 0));
+    let status = raised(status);
     if status == 0 {
         // SAFETY: the caller's contract.
         unsafe { *out = arm };
@@ -243,14 +394,23 @@ pub unsafe extern "C" fn yan_rt_select_wait(
 }
 
 /// `select_wait` over the arm keys and timer readings: the status and, when 0, the ready arm.
-pub fn select_wait(keys: &[u64], at: &[u64], in_task: bool) -> (u64, u64) {
+pub fn select_wait(keys: &[u64], at: &[u64], in_task: bool) -> Result<(u64, u64)> {
+    if !at.len().is_multiple_of(2)
+        || keys.iter().filter(|&&k| k == u64::MAX).count() != at.len() / 2
+        || keys.iter().any(|&k| (k as i64) < -1)
+    {
+        return Err(Error::InvalidSelect);
+    }
+    for &k in keys.iter().filter(|&&k| k != u64::MAX) {
+        check(k & !3, Some(k & 3 == SEL_SEND as u64), None)?;
+    }
     let at: Vec<i128> = at
         .chunks(2)
         .map(|w| (i128::from(w[0] as i64) << 64) | i128::from(w[1]))
         .collect();
     loop {
-        if in_task && sched::cancelled() {
-            return (CANCELLED, 0);
+        if in_task && let Some(s) = sched::cancellation() {
+            return Ok((s, 0));
         }
         let now = crate::civil::mono_now();
         let mut timers = at.iter();
@@ -262,13 +422,14 @@ pub fn select_wait(keys: &[u64], at: &[u64], in_task: bool) -> (u64, u64) {
                 wake = Some(wake.map_or(t, |w| w.min(t)));
                 t <= now
             } else {
-                // SAFETY: a key is a live channel with its arm kind in the low bits.
-                let c = unsafe { &*((k & !3) as *const Chan) };
+                let end = (k & !3) as u64;
+                let mut table = CHANNELS.lock().expect("channel table");
+                let (id, c) = table.lookup(end, Some(k & 3 == SEL_SEND), None)?;
                 match k & 3 {
                     SEL_RECV => c.senders == 0 || c.len() > 0,
                     SEL_SEND => {
                         let room = if c.cap == 0 {
-                            sched::waiting((k & !3) as usize)
+                            sched::waiting(id as usize)
                         } else {
                             c.cap
                         };
@@ -279,153 +440,140 @@ pub fn select_wait(keys: &[u64], at: &[u64], in_task: bool) -> (u64, u64) {
                 }
             };
             if ready {
-                return (0, i as u64);
+                return Ok((0, i as u64));
             }
         }
         let first_recv = keys
             .iter()
             .map(|&k| k as i64)
             .find(|&k| k >= 0 && k & 3 != SEL_SEND);
-        let on = first_recv.map_or((false, usize::MAX), |k| (true, (k & !3) as usize));
+        let on = if let Some(k) = first_recv {
+            let mut table = CHANNELS.lock().expect("channel table");
+            let (id, _) = table.lookup((k & !3) as u64, Some(false), None)?;
+            (true, id as usize)
+        } else {
+            (false, usize::MAX)
+        };
         if sched::park_until(on, wake, in_task) {
-            return (BLOCKED, 0);
+            return Ok((BLOCKED, 0));
         }
         if crate::actor::yan_rt_actor_idle() != 0 {
-            return (crate::actor::WORK, 0);
+            return Ok((crate::actor::WORK, 0));
         }
         match (wake, crate::deadline::current()) {
             (Some(w), Some(d)) if d < w => {
                 crate::civil::wait_until(d);
-                return (crate::deadline::cut_status(TIMEOUT, CANCELLED), 0);
+                return Ok((crate::deadline::cut_status(TIMEOUT, CANCELLED), 0));
             }
             (Some(w), _) => crate::civil::wait_until(w),
-            (None, _) => return (idle_or_deadlock(), 0),
+            (None, _) => return Ok((idle_or_deadlock(), 0)),
         }
     }
 }
 
-/// Queues `v`, an element's slots, on channel `ch` as its sender would.
-///
-/// # Safety
-/// `ch` is a live channel of `v.len()` slots.
-pub(crate) unsafe fn push(ch: usize, v: &[u64]) {
-    // SAFETY: the caller's contract.
-    let c = unsafe { &mut *(ch as *mut Chan) };
-    c.q.extend(v);
+/// Deliver a monitor message using the sender retained by the actor runtime.
+pub(crate) fn push(ch: u64, v: &[u64]) -> Result<()> {
+    let mut table = CHANNELS.lock().expect("channel table");
+    let (_, c) = table.lookup(ch, Some(true), None)?;
+    if c.layout.words != v.len() {
+        return Err(Error::WrongLayout);
+    }
+    enqueue(c, v);
+    Ok(())
 }
 
-/// `(ch, out) -> i64`: with `ch` on its last end, move its oldest queued element into `out` and
-/// return 1; otherwise, or with nothing queued, 0. The end being dropped runs its drop glue
-/// (5.4) on each element before the channel is freed.
-///
 /// # Safety
-/// `ch` is a live channel or null (a `Sender` that `close` ended), `out` has room for its
-/// element's slots.
+/// For a live channel of the given layout, `out` has `words` writable slots.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_chan_drain(ch: *mut Chan, out: *mut u64) -> u64 {
-    let Some(v) = drain(ch as usize) else {
+pub unsafe extern "C" fn yan_rt_chan_drain(
+    ch: u64,
+    out: *mut u64,
+    words: usize,
+    id: u64,
+    sender: u64,
+) -> u64 {
+    let sender = sender != 0;
+    if ch == 0 && sender {
+        return 0;
+    }
+    let layout = Layout { id, words };
+    checked(check(ch, Some(sender), Some(layout)));
+    // SAFETY: the caller provides storage of the checked capacity.
+    let out = checked(unsafe { output(out, words) });
+    let Some(v) = checked(drain(ch, layout, sender)) else {
         return 0;
     };
-    for (i, w) in v.into_iter().enumerate() {
-        // SAFETY: the caller's contract.
-        unsafe { *out.add(i) = w };
-    }
+    copy_out(out, v);
     1
 }
 
-/// `drain`: the oldest element's slots when `ch` is on its last end.
-pub fn drain(ch: usize) -> Option<Vec<u64>> {
-    if ch == 0 {
-        return None;
+/// Move the next queued element when the dropping handle is the last end.
+pub fn drain(ch: u64, layout: Layout, sender: bool) -> Result<Option<Vec<u64>>> {
+    if ch == 0 && sender {
+        return Ok(None);
     }
-    // SAFETY: a live channel, the contract of every operation on it.
-    let c = unsafe { &mut *(ch as *mut Chan) };
-    if c.ends != 1 || c.len() == 0 {
-        return None;
-    }
-    Some(c.q.drain(..c.stride()).take(c.words).collect())
+    let mut table = CHANNELS.lock().expect("channel table");
+    let (_, c) = table.lookup(ch, Some(sender), Some(layout))?;
+    Ok((matches!((c.senders, c.receivers), (0, 1) | (1, 0)) && c.len() != 0).then(|| dequeue(c)))
 }
 
-/// Drop one end; the channel goes with its last. Elements still queued were drained by the
-/// caller's drop glue (`yan_rt_chan_drain`).
-///
-/// # Safety
-/// `ch` is a live channel and this end is not used afterwards.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_chan_drop(ch: *mut Chan) {
-    // SAFETY: the caller's contract.
-    let c = unsafe { &mut *ch };
-    c.ends -= 1;
-    if c.ends == 0 {
-        crate::heap::block_freed(ch as usize);
-        // SAFETY: from `yan_rt_chan_new`, and both ends are gone.
-        drop(unsafe { Box::from_raw(ch) });
-    }
+pub extern "C" fn yan_rt_chan_drop(ch: u64, id: u64) {
+    checked(drop_end(ch, false, Some(id)));
 }
 
-/// Drop a `Sender`: the receivers see the channel closed once its last is gone. `close` drops
-/// one early and leaves the null channel in its place, whose drop and share do nothing.
-///
-/// # Safety
-/// As [`yan_rt_chan_drop`].
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_chan_drop_sender(ch: *mut Chan) {
-    // A `Sender` that `close` ended.
-    if ch.is_null() {
-        return;
-    }
-    // SAFETY: the caller's contract.
-    unsafe { (*ch).senders -= 1 };
-    sched::progressed();
-    // SAFETY: as above.
-    unsafe { yan_rt_chan_drop(ch) };
+pub extern "C" fn yan_rt_chan_drop_sender(ch: u64, id: u64) {
+    checked(drop_end(ch, true, Some(id)));
 }
 
-/// A copy of a `Sender`.
-///
-/// # Safety
-/// `ch` is a live channel.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_chan_clone_sender(ch: *mut Chan) {
-    if ch.is_null() {
-        return;
-    }
-    // SAFETY: the caller's contract.
-    unsafe { (*ch).senders += 1 };
-    // SAFETY: as above.
-    unsafe { yan_rt_chan_clone(ch) };
+pub extern "C" fn yan_rt_chan_clone(ch: u64, id: u64) -> u64 {
+    checked(clone_end(ch, false, id))
 }
 
-/// A copy of an end: one more end of the same channel.
-///
-/// # Safety
-/// `ch` is a live channel.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_chan_clone(ch: *mut Chan) {
-    // SAFETY: the caller's contract.
-    unsafe { (*ch).ends += 1 };
+pub extern "C" fn yan_rt_chan_clone_sender(ch: u64, id: u64) -> u64 {
+    checked(clone_end(ch, true, id))
 }
 
-/// The end operations over a channel word, for callers that hold no raw pointers.
-pub fn end(ch: usize, op: End) {
-    let ch = ch as *mut Chan;
-    // SAFETY: a live channel with this end held, the contract of every operation on it.
-    unsafe {
-        match op {
-            End::Drop => yan_rt_chan_drop(ch),
-            End::DropSender => yan_rt_chan_drop_sender(ch),
-            End::Clone => yan_rt_chan_clone(ch),
-            End::CloneSender => yan_rt_chan_clone_sender(ch),
-        }
+pub fn clone_end(ch: u64, sender: bool, layout_id: u64) -> Result<u64> {
+    if ch == 0 && sender {
+        return Ok(0);
     }
+    let mut table = CHANNELS.lock().expect("channel table");
+    let (id, c) = table.lookup(ch, Some(sender), None)?;
+    if layout_id != c.layout.id {
+        return Err(Error::WrongLayout);
+    }
+    let copy = next_id()? | (ch & SENDER);
+    let count = c.ends(sender);
+    *count = count.checked_add(1).ok_or(Error::TooManyEnds)?;
+    table.ends.insert(copy, id);
+    Ok(copy)
 }
 
-#[derive(Clone, Copy)]
-pub enum End {
-    Drop,
-    DropSender,
-    Clone,
-    CloneSender,
+pub fn drop_end(ch: u64, sender: bool, layout_id: Option<u64>) -> Result<()> {
+    if ch == 0 && sender {
+        return Ok(());
+    }
+    let mut table = CHANNELS.lock().expect("channel table");
+    let (id, c) = table.lookup(ch, Some(sender), None)?;
+    if layout_id.is_some_and(|layout| layout != c.layout.id) {
+        return Err(Error::WrongLayout);
+    }
+    *c.ends(sender) -= 1;
+    let last = c.senders == 0 && c.receivers == 0;
+    table.ends.remove(&ch);
+    if last {
+        table.channels.remove(&id);
+        crate::heap::block_freed(id as usize);
+    }
+    drop(table);
+    if sender {
+        sched::progressed();
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -434,18 +582,57 @@ mod tests {
 
     #[test]
     fn elements_come_out_in_send_order_and_the_last_end_frees() {
-        let ch = yan_rt_chan_new(2, 2);
+        let rx = yan_rt_chan_new(2, 2, 10);
+        let tx = rx | SENDER;
         let mut out = [0u64; 2];
-        // SAFETY: a live channel and buffers of two words.
+        // SAFETY: live handles and buffers of two words.
         unsafe {
-            yan_rt_chan_send(ch, [1, 2].as_ptr(), 0);
-            yan_rt_chan_send(ch, [3, 4].as_ptr(), 0);
-            yan_rt_chan_recv(ch, out.as_mut_ptr(), 0);
+            yan_rt_chan_send(tx, [1, 2].as_ptr(), 2, 10, 0);
+            yan_rt_chan_send(tx, [3, 4].as_ptr(), 2, 10, 0);
+            yan_rt_chan_recv(rx, out.as_mut_ptr(), 2, 10, 0);
             assert_eq!(out, [1, 2]);
-            yan_rt_chan_recv(ch, out.as_mut_ptr(), 0);
+            yan_rt_chan_recv(rx, out.as_mut_ptr(), 2, 10, 0);
             assert_eq!(out, [3, 4]);
-            yan_rt_chan_drop(ch);
-            yan_rt_chan_drop(ch);
         }
+        yan_rt_chan_drop_sender(tx, 10);
+        yan_rt_chan_drop(rx, 10);
+    }
+
+    #[test]
+    fn layout_and_capacity_are_checked_before_dequeue() {
+        let rx = yan_rt_chan_new(1, 2, 10);
+        let layout = Layout { id: 10, words: 2 };
+        send(rx | SENDER, &[1, 2], layout, false, true).unwrap();
+        assert_eq!(
+            recv(rx, Layout { words: 1, ..layout }, false, true),
+            Err(Error::WrongLayout)
+        );
+        assert_eq!(
+            recv(rx, Layout { id: 11, ..layout }, false, true),
+            Err(Error::WrongLayout)
+        );
+        assert_eq!(recv(rx, layout, false, true), Ok((0, vec![1, 2])));
+        yan_rt_chan_drop_sender(rx | SENDER, 10);
+        yan_rt_chan_drop(rx, 10);
+    }
+
+    #[test]
+    fn a_wait_past_a_drains_cancel_grace_returns_shutdown_to_the_rust_api() {
+        let rx = yan_rt_chan_new(1, 1, 10);
+        let layout = Layout { id: 10, words: 1 };
+        // The root drained with a grace that ended past the cancel grace ago (9.4).
+        let grace = -(crate::scope::CANCEL_GRACE + 1_000_000_000);
+        crate::scope::yan_rt_scope_drain(crate::scope::ROOT, (grace >> 64) as i64, grace as i64);
+        // In a task, each wait is a cancellation point: the run's `shutdown`, returned (#4232).
+        assert_eq!(recv(rx, layout, true, false), Ok((SHUTDOWN, Vec::new())));
+        assert_eq!(send(rx | SENDER, &[1], layout, true, false), Ok(SHUTDOWN));
+        assert_eq!(select_wait(&[rx], &[], true), Ok((SHUTDOWN, 0)));
+        assert_eq!(crate::futex::wait(1, true, true), SHUTDOWN);
+        assert_eq!(ending(SHUTDOWN), Some("shutdown"));
+        assert_eq!(ending(DEADLOCK), Some("deadlock"));
+        assert_eq!(ending(CANCELLED), None);
+        crate::scope::reset();
+        yan_rt_chan_drop_sender(rx | SENDER, 10);
+        yan_rt_chan_drop(rx, 10);
     }
 }

@@ -10,38 +10,25 @@ use super::{Interp, R, Value, panic, unsupported};
 /// The index of `h`'s stream in the interpreter, when `h` is a `seeded` handler.
 fn stream(h: &Value) -> Option<usize> {
     match h {
-        Value::Data { name, fields } if name == "Seeded" => match fields[0].1 {
-            Value::Int(i) => Some(i as usize),
-            _ => None,
-        },
+        Value::Seeded { stream, .. } => Some(*stream),
         _ => None,
     }
 }
 
 /// A `seeded` handler for stream `s` (yan_rt's, shared with native code, R683, R823): the index
 /// of its stream in the interpreter, with its seed and algorithm, which a trace header reads.
-fn handler(it: &mut Interp, s: Stream) -> Value {
+fn handler(it: &mut Interp, s: Stream, parent: Option<usize>) -> Value {
     let seed = s.seed();
-    let algorithm = if s.state()[1] == 1 {
-        "Pcg64Dxsm"
-    } else {
-        "ChaCha8"
-    };
+    let stream = it.rngs.len();
     it.rngs.push(s);
-    Value::Data {
-        name: "Seeded".into(),
-        fields: vec![
-            ("rng".into(), Value::Int(it.rngs.len() as i128 - 1)),
-            ("seed".into(), Value::Int(seed.into())),
-            ("algorithm".into(), Value::Str(algorithm.into())),
-        ],
-    }
+    it.rng_parents.push(parent);
+    Value::Seeded { stream, seed }
 }
 
 /// A `seeded(seed, algorithm)` handler at the start of its stream.
 pub(crate) fn seeded(it: &mut Interp, seed: u64, algorithm: &str) -> Value {
     let s = Stream::new(seed, algorithm == "Pcg64Dxsm", 0).expect("0 is a position");
-    handler(it, s)
+    handler(it, s, None)
 }
 
 /// `rand.state()` under `h` (R823): `Some` of a `RandState` for a `seeded` handler, `None` for
@@ -49,25 +36,32 @@ pub(crate) fn seeded(it: &mut Interp, seed: u64, algorithm: &str) -> Value {
 fn state(it: &Interp, h: &Value) -> Value {
     super::native::opt(stream(h).map(|i| {
         let b = Value::Bytes(it.rngs[i].state().into());
-        super::data("RandState", "data", b)
+        super::data(&crate::std_origin::name("rand", "RandState"), "data", b)
     }))
 }
 
-/// The next word under handler `h`; any other handler value is the OS generator.
-fn next(it: &mut Interp, h: &Value) -> u64 {
-    if let Some(i) = stream(h) {
-        return it.rngs[i].next_u64();
-    }
-    let mut b = [0u8; 8];
-    getrandom::fill(&mut b).expect("the OS generator");
-    u64::from_le_bytes(b)
+/// Resolve authority before drawing a word. Only the platform's rand handle selects the OS.
+fn words<'a>(it: &'a mut Interp, h: &Value) -> R<impl FnMut() -> u64 + 'a> {
+    let mut stream = match h {
+        Value::Seeded { stream, .. } => Some(&mut it.rngs[*stream]),
+        Value::Cap(n) if n == "rand" => None,
+        _ => return unsupported("invalid `rand` handler"),
+    };
+    Ok(move || match &mut stream {
+        Some(s) => s.next_u64(),
+        None => {
+            let mut b = [0u8; 8];
+            getrandom::fill(&mut b).expect("the OS generator");
+            u64::from_le_bytes(b)
+        }
+    })
 }
 
 fn below_int(it: &mut Interp, h: &Value, n: i128) -> R<i128> {
     if n <= 0 {
         return panic("value");
     }
-    Ok(below(n as u64, || next(it, h)).into())
+    Ok(below(n as u64, words(it, h)?).into())
 }
 
 /// Takes the next split counter of handler `h` for a split (R685, R824): its current `c`, which
@@ -83,10 +77,8 @@ pub(crate) fn branch(it: &mut Interp, h: &Value, c: u64, k: i128) -> R<Value> {
     let Some(i) = stream(h) else {
         return Ok(h.clone());
     };
-    match it.rngs[i].branch(c, k as u64) {
-        Some(b) => Ok(handler(it, b)),
-        None => unsupported("`seeded(seed, Pcg64Dxsm())` in a `par`, which cannot split (E402)"),
-    }
+    let b = it.rngs[i].branch(c, k as u64);
+    Ok(handler(it, b, Some(i)))
 }
 
 /// Replay of `rand.shuffle`: the recorded permutation reorders the list (7.6, R305). The
@@ -141,7 +133,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
             [Value::Int(s), Value::Data { name, .. }, Value::Int(at)] => {
                 let at = i64::try_from(*at).unwrap_or(-1);
                 match Stream::new(*s as u64, &**name == "Pcg64Dxsm", at) {
-                    Some(st) => Ok(handler(it, st)),
+                    Some(st) => Ok(handler(it, st, None)),
                     None => panic("value"),
                 }
             }
@@ -151,28 +143,30 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_TEST_SEEDED_STATE,
         Bind::Cap(|it, a| match a {
-            [Value::Data { name, fields }] if name == "RandState" => match &fields[..] {
-                [(_, Value::Bytes(b))] => match Stream::restore(b) {
-                    Some(st) => Ok(handler(it, st)),
-                    None => panic("value"),
-                },
-                _ => bad_args(STD_TEST_SEEDED_STATE),
-            },
+            [Value::Data { name, fields }] if crate::std_origin::is(name, "rand", "RandState") => {
+                match &fields[..] {
+                    [(_, Value::Bytes(b))] => match Stream::restore(b) {
+                        Some(st) => Ok(handler(it, st, None)),
+                        None => panic("value"),
+                    },
+                    _ => bad_args(STD_TEST_SEEDED_STATE),
+                }
+            }
             _ => bad_args(STD_TEST_SEEDED_STATE),
         }),
     ),
     (STD_RAND_STATE, Bind::Cap(|it, a| Ok(state(it, &a[0])))),
     (
         STD_RAND_NEXT_U64,
-        Bind::Cap(|it, a| Ok(Value::Int(next(it, &a[0]).into()))),
+        Bind::Cap(|it, a| Ok(Value::Int(words(it, &a[0])?().into()))),
     ),
     (
         STD_RAND_NEXT_F64,
-        Bind::Cap(|it, a| Ok(Value::Float(f64_from(next(it, &a[0]))))),
+        Bind::Cap(|it, a| Ok(Value::Float(f64_from(words(it, &a[0])?())))),
     ),
     (
         STD_RAND_BOOL,
-        Bind::Cap(|it, a| Ok(Value::Bool(next(it, &a[0]) >> 63 == 1))),
+        Bind::Cap(|it, a| Ok(Value::Bool(words(it, &a[0])?() >> 63 == 1))),
     ),
     (
         STD_RAND_BELOW,
@@ -200,7 +194,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
             [_, Value::List(xs)] if xs.is_empty() => panic("bounds"),
             [h, Value::List(xs)] => {
                 let h = h.clone();
-                let i = below(xs.len() as u64, || next(it, &h)) as usize;
+                let i = below(xs.len() as u64, words(it, &h)?) as usize;
                 Ok(xs[i].clone())
             }
             _ => bad_args(STD_RAND_CHOICE),
@@ -214,7 +208,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
                 let h = h.clone();
                 let mut js = Vec::new();
                 for i in (1..xs.len()).rev() {
-                    let j = below(i as u64 + 1, || next(it, &h)) as usize;
+                    let j = below(i as u64 + 1, words(it, &h)?) as usize;
                     xs.swap(i, j);
                     js.push(j);
                 }
@@ -253,5 +247,14 @@ mod tests {
         assert!(matches!(r, Ok(Value::Unit)));
         let mut args = [Value::Unit, ints(&[10, 20])];
         assert!(restore(STD_RAND_SHUFFLE, &mut args, &Ok(ints(&[1, 2, 0]))).is_err());
+    }
+
+    #[test]
+    fn stream_identity_belongs_only_to_seeded_handlers() {
+        assert_eq!(
+            stream(&super::super::data("Seeded", "rng", Value::Int(0))),
+            None
+        );
+        assert_eq!(stream(&Value::Seeded { stream: 0, seed: 1 }), Some(0));
     }
 }

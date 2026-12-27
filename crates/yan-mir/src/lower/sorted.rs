@@ -58,7 +58,7 @@ pub(super) fn sorted_set(t: Shape) -> Shape {
 }
 
 /// The key shape and, for a dict, the value shape.
-fn kinds(s: &Shape) -> Option<(Shape, Option<Shape>)> {
+pub(super) fn kinds(s: &Shape) -> Option<(Shape, Option<Shape>)> {
     match s {
         Shape::Rec(n, fs) if n == "SortedMap" => match fs.as_slice() {
             [(_, Shape::List(k)), (_, Shape::List(v))] => {
@@ -310,8 +310,22 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let x = self.atom(rest[0], &k)?;
                 let (at, found) = self.locate(&name, &keys, &k, &x)?;
                 if tail == "index" {
+                    let ty = Self::key_type(c)?;
                     let (yes, no) = self.branch(found);
                     self.cur = no;
+                    // The runtime panics showing the key as its static type says, with the
+                    // key's hash over the slots a dict key's schema encodes (R884); the term is
+                    // not reached.
+                    let mut schema = String::new();
+                    self.key_schema(&k, &mut schema)?;
+                    let schema = self.lit(&schema);
+                    let buf = self.key_buf(x.clone());
+                    let [ty, shown, code] = self.missing_key_operands(&x, &k, &ty)?;
+                    self.emit(Inst::Rt {
+                        dst: None,
+                        f: RtFn::SortedMissing,
+                        args: vec![buf, schema, ty, shown, code],
+                    });
                     self.finish(Term::Panic("bounds"));
                     self.cur = yes;
                     let cur = self.element(&parts[1], at, &v)?;

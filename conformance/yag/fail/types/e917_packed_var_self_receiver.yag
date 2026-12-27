@@ -1,0 +1,22 @@
+# spec: 5.2
+# rows: R1508 R1236
+# note: the receiver of a `var self` method is an inout borrow written without `&`; Header sits at offset 1 of a packed(1) Wire
+# expect: E917 at 21:5
+
+@layout(ordered)
+class Header:
+    tag: uint8
+    len: uint32
+
+def grow(var self: Header) -> None:
+    self.len += 1
+
+@layout(ordered, packed(1))
+class Wire:
+    kind: uint8
+    h: Header
+
+pub def main() uses io:
+    w = Wire(kind=1, h=Header(tag=2, len=3))
+    w.h.grow()
+    io.print(str(w.h.len))

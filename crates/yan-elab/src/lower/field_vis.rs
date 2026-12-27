@@ -5,7 +5,7 @@ use yan_diag::Span;
 use yan_hir as j;
 
 use super::Lower;
-use crate::package::{declared, field_vis, visible, written_in};
+use crate::package::{declared, field_vis, visible};
 
 impl Lower<'_, '_, '_> {
     /// `x.(f)` as the place `x.name`, when `f` is bound to a field in this `#for` iteration. The
@@ -64,7 +64,7 @@ impl Lower<'_, '_, '_> {
         };
         let d = declared(&self.cx.links.homes, r, self.g.std_records.contains(r));
         let own = if d.newtype { j::Vis::Pub } else { fd.vis };
-        let from = written_in(&self.cx.links.homes, &self.item, self.cx.std);
+        let from = self.cx.links.body_home(&self.item, self.cx.std);
         if visible(field_vis(fd.vis, &d), &d.home, &from) {
             return;
         }

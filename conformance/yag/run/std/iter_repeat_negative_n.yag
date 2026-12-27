@@ -1,0 +1,14 @@
+# spec: 17.3
+# rows: R1465
+# note: iter.repeat with a negative n yields nothing, a literal or a present int | None alike, while None repeats forever
+# stdout:
+# 0 0 0 3
+# 4 2
+# 0
+
+pub def main() uses io:
+    io.print(f"{iter.repeat(7, -1).count()} {iter.repeat(7, n=-5).count()} {iter.repeat(7, 0).count()} {iter.repeat(7, 3).count()}")
+    k: int | None = None
+    io.print(f"{iter.repeat(2, k).take(4).count()} {iter.repeat(2).take(2).count()}")
+    m: int | None = -1
+    io.print(f"{iter.repeat(2, m).count()}")

@@ -1,7 +1,8 @@
 //! A guarded `match` back from its lowering (#2843). Yan Core's `match` has no guards, so
 //! elaboration (`guarded_match` in yan-elab) lowers a `match` with a guard to a labelled loop
 //! that tries each case in turn: one `match` per case on the same scrutinee, with the case's
-//! pattern and an empty wildcard arm after it, then a `break` out of the loop. The case's arm is
+//! pattern and an empty wildcard arm after it, then a `break` out of the loop, or `unreachable`
+//! where the match is exhaustive (RFC 0220 D3). The case's arm is
 //! its body followed by that `break` (left out when the body ends in `return`, `fail` or
 //! `become`), or, for a guarded case, the guard's temporaries and an `if` on the guard around
 //! that body. A case whose pattern moves out of the scrutinee matches a copy of it that
@@ -16,6 +17,9 @@ pub(super) struct Shape<'s> {
     label: &'s str,
     scrutinee: Scrutinee<'s>,
     cases: Vec<GuardedCase<'s>>,
+    /// The match of the unguarded cases' patterns after the cases, for Yan Core's coverage
+    /// check (#3947): it reads the scrutinee once more and prints as nothing.
+    covering: bool,
 }
 
 /// The scrutinee as a case matches it: the atom itself, or a copy of the named local inserted
@@ -93,8 +97,24 @@ pub(super) fn shape(s: &y::StmtKind) -> Option<Shape<'_>> {
     let body = body.stmts.as_slice();
     let leaves = |s: &y::Stmt| matches!(&s.kind, K::Break { label: l, value: None } if l == label);
     let (last, mut tries) = body.split_last()?;
-    if !leaves(last) || tries.is_empty() {
+    // An exhaustive match ends with `unreachable`, which no value reaches (RFC 0220 D3).
+    if !(leaves(last) || matches!(last.kind, K::Unreachable)) || tries.is_empty() {
         return None;
+    }
+    // The coverage match: every arm empty and none a wildcard, which a case's `match` has.
+    let mut covering = None;
+    if let [
+        rest @ ..,
+        y::Stmt {
+            kind: K::Match { scrutinee: a, arms },
+            ..
+        },
+    ] = tries
+        && (arms.iter()).all(|(p, b)| b.stmts.is_empty() && !matches!(p, y::Pat::Wild))
+        && !rest.is_empty()
+    {
+        covering = Some(Scrutinee::Atom(a));
+        tries = rest;
     }
     let mut scrutinee: Option<Scrutinee<'_>> = None;
     let mut cases = Vec::new();
@@ -200,10 +220,15 @@ pub(super) fn shape(s: &y::StmtKind) -> Option<Shape<'_>> {
         };
         cases.push(case);
     }
+    let scrutinee = scrutinee?;
+    if covering.is_some_and(|c| !scrutinee.same(c)) {
+        return None;
+    }
     Some(Shape {
         label,
-        scrutinee: scrutinee?,
+        scrutinee,
         cases,
+        covering: covering.is_some(),
     })
 }
 
@@ -220,7 +245,7 @@ pub(super) fn count_once(s: &y::StmtKind, uses: &mut HashMap<String, usize>) {
         Scrutinee::Atom(y::Atom::Lit(..)) => return,
     };
     if let Some(k) = uses.get_mut(n) {
-        *k = k.saturating_sub(s.cases.len() - 1);
+        *k = k.saturating_sub(s.cases.len() - 1 + usize::from(s.covering));
     }
 }
 

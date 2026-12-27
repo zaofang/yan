@@ -1,0 +1,59 @@
+-- spec: 3.5
+-- rows: R1539, R764
+-- note: no path reaches these bodies' ends: a join point body that falls through goes on to the `ret` after the jump, an `if true` never takes its `else` arm's `break`, a `loop` is left only by `ret`, and a `match` whose arms all return (#4309)
+-- stdout:
+-- body
+-- after
+-- 3
+-- 7
+module conf.body_end_not_reached
+
+sum S { A, B { x: i64 } }
+
+fn say(cap io: Io) -> Unit {
+    jp k() {
+        std.io.print(cap io, let "body")
+    }
+    let c: bool = lt_i64(let 1, let 2)
+    if c { jump k() } else { jump k() }
+    std.io.print(cap io, let "after")
+    ret ()
+}
+
+fn first(let n: i64) -> i64 {
+    var i: i64 = 0
+    loop 'l {
+        if true {
+        } else {
+            break 'l
+        }
+        let done: bool = ge_i64(let i, let n)
+        if done {
+            ret i
+        }
+        i = add_checked_i64(let i, let 1)
+    }
+}
+
+fn value(let s: S) -> i64 {
+    match s {
+        A => {
+            ret 0
+        }
+        B { x: x } => {
+            ret x
+        }
+    }
+}
+
+pub fn main(cap io: Io) -> Unit {
+    say(cap io)
+    let n: i64 = first(let 3)
+    let a: Str = std.fmt.show[i64](let n)
+    std.io.print(cap io, let a)
+    let s: S = B { x: 7 }
+    let v: i64 = value(let s)
+    let b: Str = std.fmt.show[i64](let v)
+    std.io.print(cap io, let b)
+    ret ()
+}

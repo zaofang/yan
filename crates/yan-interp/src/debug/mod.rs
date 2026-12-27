@@ -142,6 +142,12 @@ impl Db {
         self.steps.len()
     }
 
+    /// `file:line:col` of the last op the run took, where a run that stopped stopped.
+    pub fn last_at(&self) -> Option<String> {
+        let n = u32::try_from(self.steps.len()).ok()?.checked_sub(1)?;
+        Some(self.at(n))
+    }
+
     /// The trace file of the run, as `yan run --record` writes it.
     pub fn trace(&self) -> &[u8] {
         &self.trace
@@ -246,32 +252,37 @@ pub const MAX_OPS: usize = 1_000_000;
 
 /// Run `f` of `m` under the debug sink: `main` as `yan run` runs it (with `args`), a test
 /// function under the test handler set. With a trace, every capability `main` takes is fed from
-/// it, so the run binds no live capability.
+/// it, so the run binds no live capability. `written` is the checked module `m` was rewritten
+/// from, whose item hashes a failing check names (R796).
 pub fn record(
     m: &yan_core::ast::Module,
+    written: &yan_core::ast::Module,
     f: &str,
     test: bool,
     args: Vec<String>,
     run: Run,
 ) -> Result<Db, String> {
-    record_with_limits(m, f, test, args, run, None)
+    record_with_limits(m, written, f, test, args, run, None)
 }
 
 /// Record with the host's execution limits as well as the debugger's op limit.
 pub fn record_with_limits(
     m: &yan_core::ast::Module,
+    written: &yan_core::ast::Module,
     f: &str,
     test: bool,
     args: Vec<String>,
     run: Run,
     limits: Option<crate::Limits>,
 ) -> Result<Db, String> {
-    record_with_usage(m, f, test, args, run, limits, &mut 0)
+    record_with_usage(m, written, f, test, args, run, limits, &mut 0)
 }
 
 /// Like [`record_with_limits`], also reports VM steps on a failed recording.
+#[allow(clippy::too_many_arguments)]
 pub fn record_with_usage(
     m: &yan_core::ast::Module,
+    written: &yan_core::ast::Module,
     f: &str,
     test: bool,
     args: Vec<String>,
@@ -295,6 +306,7 @@ pub fn record_with_usage(
     let mut code = None;
     let r = crate::entry(
         m,
+        written,
         f,
         &mut out,
         limits,
@@ -320,4 +332,64 @@ pub fn record_with_usage(
         None => trace,
     };
     Ok(db)
+}
+
+#[cfg(test)]
+mod replay_authority_tests {
+    use super::*;
+
+    /// Replays `call` against a trace recorded from a program with no foreign call.
+    fn replay_end(decl: &str) -> End {
+        let src = "module t
+fn main() -> i64 {
+    ret 1
+}
+";
+        let parse = |s: &str| yan_core::parse("t.yir", s).0.unwrap();
+        let record_run = |m: &_, trace| {
+            record(
+                m,
+                m,
+                "main",
+                false,
+                vec![],
+                Run {
+                    trace,
+                    max_ops: MAX_OPS,
+                },
+            )
+            .unwrap()
+        };
+        let trace = record_run(&parse(src), None);
+        let src = format!(
+            "module t
+unsafe extern \"C\" lib sample {{
+    {decl}
+}}
+fn main() -> i64 {{
+    let x: i64 = ping()
+    ret x
+}}
+"
+        );
+        record_run(&parse(&src), Some(trace.trace())).end().clone()
+    }
+
+    #[test]
+    fn trace_file_replay_refuses_a_foreign_capability_call() {
+        let end = replay_end("safe fn ping() -> i64");
+        assert!(
+            matches!(&end, End::Unsupported(m) if m.contains("during trace-file replay")),
+            "{end:?}"
+        );
+    }
+
+    #[test]
+    fn trace_file_replay_runs_a_pure_foreign_call_live() {
+        let end = replay_end("safe fn ping() -> i64 uses none");
+        assert!(
+            !matches!(&end, End::Unsupported(m) if m.contains("during trace-file replay")),
+            "{end:?}"
+        );
+    }
 }

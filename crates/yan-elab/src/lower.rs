@@ -11,7 +11,7 @@ use std::mem;
 use std::rc::Rc;
 
 use yan_core::ast::{self as y, Arg, Atom, Conv, Literal, Place, Proj, Rhs, StmtKind};
-use yan_diag::{Applicability, Span};
+use yan_diag::{Applicability, Span, span_text};
 use yan_hir as j;
 
 use crate::bounds::{self, Site};
@@ -25,9 +25,9 @@ mod array;
 mod assign;
 pub(crate) mod bits;
 mod blocks;
+mod lazy_read;
 pub(crate) use blocks::{fallback_blocks, sub_blocks};
 use reach::{continues, reaches_end};
-mod borrows;
 mod builtin;
 mod call_expr;
 mod calls;
@@ -35,6 +35,7 @@ mod cluster;
 mod consume;
 mod conv;
 mod copyback;
+mod element_view;
 mod failing;
 mod fallback;
 mod field_vis;
@@ -52,7 +53,10 @@ mod layout_query;
 mod loops;
 mod matching;
 mod method;
+mod n37;
 mod narrow;
+mod pending;
+mod probe;
 mod propagate;
 mod ptr;
 mod pyfid;
@@ -63,13 +67,17 @@ mod rhs;
 mod scalar;
 mod sched;
 pub(crate) mod signature;
+mod source_form;
 mod std_calls;
 mod stmt_form;
 mod str_index;
+mod subexprs;
+pub(crate) use subexprs::walk;
 pub(crate) mod subscript;
 mod tuple_seq;
 mod view;
 mod widen;
+mod written;
 
 /// List and dict methods whose receiver is `var` (R421).
 const MUTATING: [&str; 11] = [
@@ -77,6 +85,7 @@ const MUTATING: [&str; 11] = [
     "update",
 ];
 
+#[derive(Clone)]
 struct Local {
     ty: Ty,
     /// The binding, among all the item makes: a narrowing holds for the binding it tested.
@@ -109,15 +118,14 @@ struct Lower<'a, 'c, 's> {
     /// Each block's bindings, with the binding each hid.
     scopes: Vec<Vec<(String, Option<Local>)>>,
     locals: HashMap<String, Local>,
-    /// Names bound to a non-copy element of a list or array: a view, not an owner (E413 on a sink).
-    /// Names bound to an element of a list, with where they were bound.
-    index_views: HashMap<String, Span>,
+    /// Bindings that view a non-copy element of a list or array, by `Local::id`, with where
+    /// each was bound: a view, not an owner (E413 on a sink, `element_view`).
+    index_views: HashMap<u32, Span>,
     /// Names whose block has ended; a later use needs function-level scope.
     gone: HashMap<String, Ty>,
     mutable: HashSet<String>,
-    /// Each enclosing loop's label, with the name the source gave it and the depth of `scopes`
-    /// it opened at.
-    loops: Vec<(String, Option<String>, usize)>,
+    /// Each enclosing loop's label, with the name the source gave it.
+    loops: Vec<(String, Option<String>)>,
     /// Each enclosing `#for` body, with the `loops` and `scopes` depth it opened at (RFC 0117 D4).
     stage_loops: Vec<(usize, usize)>,
     /// The `break` (true) or `continue` a `#for` body reached, until its unrolling takes it.
@@ -125,12 +133,13 @@ struct Lower<'a, 'c, 's> {
     n: usize,
     /// Lowering a `become` call, whose arguments are exempt from E210 (SPEC_QUESTIONS).
     in_become: bool,
+    /// The function has an `ensures`, so a `become` is E273 (R1461).
+    ensures: bool,
     /// Dict elements that `place` copied out; a mutating caller stores them back.
-    dict_places: Vec<DictPlace>,
+    dict_places: Vec<assign::DictPlace>,
     /// Last use of each local, for E413 and `move` versus `copy`.
     last_use: last_use::LastUse,
-    /// Names the body indexes or measures, which N37 collects when bound to an `iter`.
-    indexed: HashSet<String>,
+    n37: n37::N37,
     ghosts: HashSet<String>,
     /// The parameter N05 took as the measure.
     inferred: Option<String>,
@@ -153,7 +162,7 @@ struct Lower<'a, 'c, 's> {
     /// Each call of a non-`par` callable local, for E716.
     fn_calls: Vec<(String, Span)>,
     /// `k = lambda ...` with no expected type: the target and lambda, lowered at the first call.
-    pending: HashMap<String, (j::Expr, j::Expr)>,
+    pending: HashMap<String, pending::Pending>,
     /// The bodies of the lambdas whose views were checked with their parameters declared, by
     /// span: the check of the enclosing statement leaves them out (E402, #3170).
     typed_lambdas: HashSet<Span>,
@@ -172,6 +181,8 @@ struct Lower<'a, 'c, 's> {
     /// What the lambda being lowered raises, in a function without `fail`: the closure's own
     /// failure, which only a handler at the call it is passed to can take.
     raised: Option<Vec<(Ty, Span)>>,
+    /// The `fail` of the callable type the lambda being lowered is bound at (R1339).
+    lambda_fail: Option<Ty>,
     /// The failure and first raise of the lambda just lowered, for its binding.
     own_fail: Option<(Ty, (Ty, Span))>,
     /// Lowering `gpu.launch`, the one place a `TileOrigin` is built and a kernel called.
@@ -190,30 +201,8 @@ struct Lower<'a, 'c, 's> {
     narrow: Vec<(String, String, usize, Option<u32>)>,
     /// The bindings made so far, which number each `Local`.
     bindings: u32,
-    /// The `post` clauses, checked at each return (8.4).
-    posts: Vec<j::Expr>,
-    /// Each `var` parameter `old(p)` reads, with the local holding its entry value.
-    olds: Vec<(String, String)>,
-    /// The parameters written as `View[T]`, and whether the function returns a value that holds
-    /// a view (4.5).
-    views: Vec<String>,
-    returns_view: bool,
-    /// Each local bound from a view or `Ref` (`let v = r.get()`, `let r = arena.alloc(x)`), with
-    /// every local and parameter it borrows from, transitively (4.5, R1002).
-    borrows: HashMap<String, Vec<String>>,
-    /// What [`Self::borrows`] holds at each `break` or `continue` of the loop with that label,
-    /// joined: the loop's exit sees each (#3361).
-    jumped: HashMap<String, HashMap<String, Vec<String>>>,
-    /// What [`Self::borrows`] holds at each `continue` of the loop with that label, joined: the
-    /// top of the next iteration sees each (#3407).
-    continued: HashMap<String, HashMap<String, Vec<String>>>,
-    /// Whether the loop body just lowered reaches its end, set by the body's lowering (#3407).
-    body_ends: bool,
-    /// Loans carried around each loop's back edge, shared by every lowering of the function.
-    back_edges: BackEdges,
-    /// How many times this lowering has reached each loop, and the key of each open loop.
-    loops_seen: HashMap<Span, usize>,
-    loop_keys: Vec<(Span, usize)>,
+    /// `out` and each `old_p` while a `post` lowers to `ensures`, with their types.
+    clause_names: Vec<(String, Ty)>,
     /// Types learned for empty `[]` and `{}` bindings, by the span of the literal (R808).
     hints: Rc<RefCell<HashMap<Span, Ty>>>,
     /// Names read after the block that bound them, with their types: the next lowering
@@ -336,78 +325,6 @@ fn int_text(s: &str) -> R<String> {
     }
 }
 
-pub(crate) fn walk<'e>(e: &'e j::Expr, f: &mut impl FnMut(&'e j::Expr)) {
-    f(e);
-    use j::ExprKind as K;
-    match &e.kind {
-        K::Tuple(xs) | K::List(xs) | K::Set(xs) => xs.iter().for_each(|x| walk(x, f)),
-        K::Dict(kvs) => kvs.iter().for_each(|(k, v)| {
-            walk(k, f);
-            walk(v, f);
-        }),
-        K::Comp {
-            elem,
-            value,
-            iter,
-            cond,
-            ..
-        } => {
-            walk(elem, f);
-            value.iter().for_each(|v| walk(v, f));
-            walk(iter, f);
-            cond.iter().for_each(|c| walk(c, f));
-        }
-        K::Attr(b, ..)
-        | K::Reflect(b, _)
-        | K::Try(b)
-        | K::Unary(_, b)
-        | K::Not(b)
-        | K::Lambda(_, b)
-        | K::Reify(b)
-        | K::Stage(b)
-        | K::Cast(b, _) => walk(b, f),
-        K::Call(c, args) => {
-            walk(c, f);
-            for a in args {
-                match &a.kind {
-                    j::ArgKind::Expr(x) | j::ArgKind::Ref(x) | j::ArgKind::Become(x) => walk(x, f),
-                }
-            }
-        }
-        K::Index(a, b) | K::Binary(_, a, b) | K::Compare(_, a, b) => {
-            walk(a, f);
-            walk(b, f);
-        }
-        K::Slice(a, parts, _) => {
-            walk(a, f);
-            parts.iter().flatten().for_each(|p| walk(p, f));
-        }
-        K::Cond { then, cond, els } => {
-            walk(then, f);
-            walk(cond, f);
-            walk(els, f);
-        }
-        K::Fallback(a, fb) => {
-            walk(a, f);
-            match &**fb {
-                j::Fallback::Value(x) | j::Fallback::Bind(_, x) | j::Fallback::Fail(x) => {
-                    walk(x, f)
-                }
-                j::Fallback::Return(x) => x.iter().for_each(|x| walk(x, f)),
-                j::Fallback::Break | j::Fallback::Continue | j::Fallback::Block(..) => {}
-            }
-        }
-        K::FStr { pieces, .. } => {
-            for p in pieces {
-                if let j::FPiece::Expr(x, _) = p {
-                    walk(x, f);
-                }
-            }
-        }
-        K::Name(_) | K::Lit(_) | K::Hole | K::Wild => {}
-    }
-}
-
 fn temporary_receiver(what: &str) -> String {
     yan_diag::message("E403.temporary_receiver", &[("what", what)])
 }
@@ -456,35 +373,6 @@ pub(crate) fn stmt_exprs(s: &j::Stmt) -> Vec<&j::Expr> {
             })
             .collect(),
         _ => Vec::new(),
-    }
-}
-
-/// Names used as `n[i]`, `n[a:b]`, `len(n)` or `n.len()`.
-fn indexed_names(stmts: &[j::Stmt], out: &mut HashSet<String>) {
-    use j::ExprKind as K;
-    for s in stmts {
-        for e in stmt_exprs(s) {
-            walk(e, &mut |e| {
-                let b = match &e.kind {
-                    K::Index(b, _) | K::Slice(b, ..) => b,
-                    K::Call(f, args) => match (&f.kind, args.as_slice()) {
-                        (K::Name(n), [a]) if n == "len" => match &a.kind {
-                            j::ArgKind::Expr(x) => x,
-                            _ => return,
-                        },
-                        (K::Attr(b, m, _), []) if m == "len" => b,
-                        _ => return,
-                    },
-                    _ => return,
-                };
-                if let K::Name(n) = &b.kind {
-                    out.insert(n.clone());
-                }
-            });
-        }
-        for b in sub_blocks(s) {
-            indexed_names(b, out);
-        }
     }
 }
 
@@ -806,14 +694,9 @@ pub(crate) fn function(
 
 type Hints = Rc<RefCell<HashMap<Span, Ty>>>;
 type Hoists = Rc<RefCell<BTreeMap<String, Ty>>>;
-/// What each loop lends back to the top of its body, and how many times that grew. A loop is
-/// its span and how many times the lowering reached that span before it.
-type BackEdges = Rc<RefCell<(HashMap<(Span, usize), HashMap<String, Vec<String>>>, usize)>>;
 
 /// Lowers `f`; when it binds empty `[]` or `{}` and a later use types them, lowers again with
-/// those types, so `xs = []` then `xs.append(1)` needs no annotation. When the end of a loop body
-/// lends more than the loop's entry holds, lowers again with that loan at the top of the body,
-/// until no loop's loans grow (#3407).
+/// those types, so `xs = []` then `xs.append(1)` needs no annotation.
 fn function_body(
     g: &Globals,
     f: &j::FuncDef,
@@ -824,17 +707,16 @@ fn function_body(
 ) -> R<y::FnDef> {
     let hints = Rc::default();
     let hoists: Hoists = Rc::default();
-    let back: BackEdges = Rc::default();
-    let shared = (&hints, &hoists, &back);
+    let shared = (&hints, &hoists);
     // A retry replaces the pass before it, so it starts from the module state before that pass:
     // the same stage-0 allowance and expansion counters (#3450), and its own template instances
     // and their diagnostics.
     let before = crate::rollback::Pass::take(g, cx);
     let mut r = function_body_with(g, f, sig, is_pub, stage.clone(), cx, shared);
-    let mut seen = (0, 0, 0);
+    let mut seen = (0, 0);
     loop {
-        let now = (hints.borrow().len(), hoists.borrow().len(), back.borrow().1);
-        if now == seen || now == (0, 0, 0) {
+        let now = (hints.borrow().len(), hoists.borrow().len());
+        if now == seen || now == (0, 0) {
             return r;
         }
         seen = now;
@@ -850,7 +732,7 @@ fn function_body_with(
     is_pub: bool,
     stage: Vec<(String, Sv)>,
     cx: &mut Cx,
-    (hints, hoists, back): (&Hints, &Hoists, &BackEdges),
+    (hints, hoists): (&Hints, &Hoists),
 ) -> R<y::FnDef> {
     let Some(body) = &f.body else {
         return unsupported(yan_diag::message("E017.functions_without_bodies", &[]));
@@ -881,11 +763,12 @@ fn function_body_with(
         stage_jump: None,
         n: 0,
         in_become: false,
+        ensures: false,
         in_launch: false,
         sent_through: None,
         dict_places: Vec::new(),
-        last_use: last_use::LastUse::new(&body.stmts),
-        indexed: HashSet::new(),
+        last_use: last_use::LastUse::new(&body.stmts, &body.contracts, &sig.ghosts),
+        n37: n37::N37::default(),
         ghosts: sig.ghosts.iter().map(|(_, n)| n.clone()).collect(),
         inferred: None,
         bound: Vec::new(),
@@ -906,41 +789,22 @@ fn function_body_with(
         failing: HashMap::new(),
         passes_failing: None,
         raised: None,
+        lambda_fail: None,
         own_fail: None,
         stage,
         reflect: Vec::new(),
         rewritten: Default::default(),
         narrow: Vec::new(),
         bindings: 0,
-        posts: Vec::new(),
-        olds: Vec::new(),
-        views: f
-            .params
-            .iter()
-            .filter_map(|p| match p {
-                j::Param::Value { name, ty, .. } if is_view(ty) => Some(name.clone()),
-                _ => None,
-            })
-            .collect(),
-        returns_view: f
-            .ret
-            .as_ref()
-            .is_some_and(|r| !r.from.is_empty() || r.ty.as_ref().is_some_and(|t| g.views.holds(t))),
-        borrows: HashMap::new(),
-        jumped: HashMap::new(),
+        clause_names: Vec::new(),
         hints: Rc::clone(hints),
         hoists: Rc::clone(hoists),
-        back_edges: Rc::clone(back),
-        loops_seen: HashMap::new(),
-        loop_keys: Vec::new(),
-        continued: HashMap::new(),
-        body_ends: true,
         open: HashMap::new(),
     };
-    indexed_names(&body.stmts, &mut l.indexed);
+    l.n37 = n37::N37::new(&body.stmts, &|m| g.fns.contains_key(m));
     let inout = sig.params.iter().filter(|p| p.conv == Conv::Inout);
     let inout: HashSet<String> = inout.map(|p| p.name.clone()).collect();
-    borrows::inout_captures(&body.stmts, &inout, &mut l.inout_captured);
+    written::inout_captures(&body.stmts, &inout, &mut l.inout_captured);
     l.infer_decreases(f, &body.stmts);
     for p in &sig.params {
         if let Ty::Coll("Atomic", ts) = &p.ty
@@ -997,36 +861,24 @@ fn function_body_with(
         l.declare(&p.name, p.ty.clone());
     }
     let mut contracts = Vec::new();
-    let mut pre = Vec::new();
     let mut cost = None;
     for c in &body.contracts {
-        let ghostly = |e: &j::Expr| {
-            let mut hit = false;
-            walk(
-                e,
-                &mut |x| hit |= matches!(&x.kind, j::ExprKind::Name(n) if l.ghosts.contains(n)),
-            );
-            hit
-        };
         match c {
             // A contract on ghost values is a proof obligation only (8.7).
-            j::Contract::Pre(e) | j::Contract::Post(e) if ghostly(e) => {}
-            j::Contract::Pre(e) if f.unsafe_at.is_some() => {
-                let k = contracts
-                    .iter()
-                    .filter(|c| matches!(c, y::Contract::Requires(_)))
-                    .count();
-                contracts.push(y::Contract::Requires(l.unsafe_pre(f, k, e)?));
+            j::Contract::Pre(e) | j::Contract::Post(e) if l.ghostly(e) => {}
+            // Each `pre` and `post` is a clause, numbered in source order (R882).
+            j::Contract::Pre(e) => {
+                let k = clauses(&contracts);
+                contracts.push(y::Contract::Requires(l.clause(f, "pre", k, e)?));
             }
-            j::Contract::Pre(e) => match l.pure(e)? {
-                Some(x) => contracts.push(y::Contract::Requires(x)),
-                None => pre.push(e),
-            },
+            j::Contract::Post(e) => {
+                let k = clauses(&contracts);
+                contracts.push(y::Contract::Ensures(l.clause(f, "post", k, e)?));
+            }
             j::Contract::Decreases(e) => match l.pure(e)? {
                 Some(x) => contracts.push(y::Contract::Decreases(vec![x])),
                 None => return unsupported(yan_diag::message("E017.decreases_measure_one", &[])),
             },
-            j::Contract::Post(e) => l.posts.push(e.clone()),
             j::Contract::Ex { .. } => {}
             j::Contract::Cost { steps, alloc } => {
                 let steps = steps
@@ -1049,41 +901,8 @@ fn function_body_with(
             f.name_span,
         ))]));
     }
-    if !l.posts.is_empty()
-        && let Some(p) = sig.params.iter().find(|p| p.name == "out")
-    {
-        let item = l.item.clone();
-        l.cx.err("E230", p.span, &item, yan_diag::message("E230", &[]));
-    }
+    l.post_names(body, sig);
     let block = l.block_with(|l| {
-        for e in pre {
-            let a = l.cond(e)?;
-            l.cx.marks.push(crate::marks::Pending {
-                span: e.span,
-                kind: crate::marks::Kind::Assert,
-                call: None,
-                mark: yan_surface::Mark::FromPre,
-            });
-            l.emit(StmtKind::Assert(y::Expr::Atom(a)), e.span);
-        }
-        for p in olds(&l.posts) {
-            let Some(t) = sig
-                .params
-                .iter()
-                .find(|q| q.name == p)
-                .map(|q| q.ty.clone())
-            else {
-                continue;
-            };
-            let place = Place {
-                root: p.clone(),
-                root_span: f.name_span,
-                projs: Vec::new(),
-            };
-            let v = l.fresh("old");
-            l.bind(&v, false, &t, Rhs::Copy(place), f.name_span, f.name_span);
-            l.olds.push((p, v));
-        }
         let falls = !matches!(sig.ret, Ty::Unit | Ty::Err) && falls_through(&body.stmts);
         let reach_end = |l: &mut Lower, fix: &str| {
             let at = body.stmts.last().map_or(f.name_span, |s| s.span);
@@ -1109,9 +928,6 @@ fn function_body_with(
         // In Yan the usual cause is a discarded tail value, which E312 already names.
         if falls && l.cx.yn && !l.cx.diags[before..].iter().any(|d| d.code == "E312") {
             reach_end(l, &yan_diag::message("lower.end_value_return", &[]));
-        }
-        if matches!(body.stmts.as_slice(), [s] if is_hole(s)) && !matches!(sig.ret, Ty::Unit) {
-            l.check_posts_of_hole(f.name_span)?;
         }
         if !ends(&body.stmts) && matches!(sig.ret, Ty::Unit) {
             let at = body.stmts.last().map_or(f.name_span, |s| s.span);
@@ -1544,12 +1360,7 @@ impl Lower<'_, '_, '_> {
     }
 
     fn bind(&mut self, name: &str, mutable: bool, ty: &Ty, rhs: Rhs, span: Span, at: Span) {
-        if let Rhs::Proj(p) = &rhs
-            && !ty.is_copy()
-            && p.projs.iter().any(|x| matches!(x, Proj::Index(_)))
-        {
-            self.index_views.insert(name.to_owned(), span);
-        }
+        let view = Self::views_element(&rhs, ty);
         match self.failing_bound(&rhs, &ty.core()) {
             Some(f) => self.failing.insert(name.to_owned(), f),
             None => self.failing.remove(name),
@@ -1566,6 +1377,9 @@ impl Lower<'_, '_, '_> {
             span,
         );
         self.declare(name, ty.clone());
+        if view {
+            self.mark_element_view(name, span);
+        }
     }
 
     fn declare(&mut self, name: &str, ty: Ty) {
@@ -1574,9 +1388,6 @@ impl Lower<'_, '_, '_> {
         let prev = self.locals.insert(name.to_owned(), Local { ty, id });
         if self.scopes.is_empty() {
             return;
-        }
-        if prev.is_some() {
-            borrows::hide(&mut self.borrows, name);
         }
         if let Some(s) = self.scopes.last_mut() {
             s.push((name.to_owned(), prev));
@@ -1664,11 +1475,9 @@ impl Lower<'_, '_, '_> {
         for (name, prev) in scope.into_iter().rev() {
             match prev {
                 Some(p) => {
-                    borrows::unhide(&mut self.borrows, &name, true);
                     self.locals.insert(name, p);
                 }
                 None => {
-                    borrows::unhide(&mut self.borrows, &name, false);
                     if let Some(l) = self.locals.remove(&name) {
                         self.gone.insert(name, l.ty);
                     }
@@ -1717,22 +1526,6 @@ impl Lower<'_, '_, '_> {
         Ok((Atom::Name(v, at), ty))
     }
 
-    /// A branch block that computes `e` and jumps to `k` with it.
-    fn arm(&mut self, k: &str, e: &j::Expr, want: Option<&Ty>) -> R<(y::Block, Ty)> {
-        let mut ty = Ty::Err;
-        let b = self.block_with(|l| {
-            let (a, t) = l.atom(e, want)?;
-            if let Some(w) = want {
-                l.expect(&t, w, e.span);
-            }
-            l.moved_into(&a, &t, e.span);
-            ty = t;
-            l.jump(k, a, e.span);
-            Ok(())
-        })?;
-        Ok((b, ty))
-    }
-
     fn jump(&mut self, k: &str, a: Atom, at: Span) {
         self.emit(
             StmtKind::Jump {
@@ -1768,6 +1561,9 @@ impl Lower<'_, '_, '_> {
                     return;
                 };
                 let j::ArgKind::Expr(a) = &a.kind else { return };
+                if !matches!(m.as_str(), "append" | "extend") || !self.open.contains_key(&n) {
+                    return;
+                }
                 let Some(t) = self.probe(a) else { return };
                 match m.as_str() {
                     "append" => (n, Ty::List(Box::new(t))),
@@ -1785,6 +1581,9 @@ impl Lower<'_, '_, '_> {
                 value,
             } => {
                 let Some(n) = named(d) else { return };
+                if !self.open.contains_key(&n) {
+                    return;
+                }
                 let (Some(kt), Some(vt)) = (self.probe(k), self.probe(value)) else {
                     return;
                 };
@@ -1802,18 +1601,6 @@ impl Lower<'_, '_, '_> {
         if matches!(ty, Ty::List(_) | Ty::Dict(..)) {
             self.open.remove(&name);
             self.hints.borrow_mut().insert(lit, ty);
-        }
-    }
-
-    /// The type `e` lowers to; its code and any errors are discarded with the first pass.
-    fn probe(&mut self, e: &j::Expr) -> Option<Ty> {
-        let (start, diags) = (self.out.len(), self.cx.diags.len());
-        let r = self.atom(e, None);
-        self.out.truncate(start);
-        self.cx.diags.truncate(diags);
-        match r {
-            Ok((_, Ty::Err)) | Err(_) => None,
-            Ok((_, t)) => Some(t),
         }
     }
 }
@@ -1879,7 +1666,15 @@ fn field_params(fs: &[crate::Field], positional: usize, at: Span) -> Vec<crate::
 }
 
 /// The parameters that `old(p)` reads in `posts`.
-fn olds(posts: &[j::Expr]) -> Vec<String> {
+/// The `requires` and `ensures` clauses so far.
+fn clauses(contracts: &[y::Contract]) -> usize {
+    contracts
+        .iter()
+        .filter(|c| matches!(c, y::Contract::Requires(_) | y::Contract::Ensures(_)))
+        .count()
+}
+
+pub(super) fn olds(posts: &[j::Expr]) -> Vec<String> {
     let mut out = Vec::new();
     for e in posts {
         walk(e, &mut |e| {
@@ -2097,7 +1892,7 @@ fn has_param(t: &Ty) -> bool {
         Ty::List(t) | Ty::Set(t) | Ty::Option(t) => has_param(t),
         Ty::Dict(a, b) | Ty::Result(a, b) => has_param(a) || has_param(b),
         Ty::Tuple(ts) | Ty::Coll(_, ts) => ts.iter().any(has_param),
-        Ty::Fn(_, ps, r) => has_param(r) || ps.iter().any(has_param),
+        Ty::Fn(_, ps, r, e, _) => has_param(r) || ps.iter().chain(e.as_deref()).any(has_param),
         _ => false,
     }
 }
@@ -2110,14 +1905,6 @@ fn coll_targs(t: &Ty) -> Vec<y::TArg> {
 }
 
 /// The key and value types of a `dict` or `sorted_dict`.
-struct DictPlace {
-    map: Ty,
-    root: String,
-    root_span: Span,
-    key: Atom,
-    value: String,
-}
-
 fn map_kv(t: &Ty) -> Option<(Ty, Ty)> {
     match t {
         Ty::Dict(k, v) => Some(((**k).clone(), (**v).clone())),
@@ -2235,21 +2022,6 @@ fn literal_seconds(e: &j::Expr) -> Option<f64> {
 /// The default cancel grace in seconds (9.4).
 const DEFAULT_CANCEL_GRACE: f64 = 10.0;
 
-/// Operations whose result depends on other tasks, so they need `uses nondet` (6.5, E709).
-const NONDET_OPS: &[&str] = &[
-    "std.sync.arc.strong_count",
-    "std.sync.mutex.try_lock",
-    "std.chan.sender.share",
-    "std.chan.sender.try_send",
-    "std.chan.receiver.try_recv",
-    "std.chan.receiver.share",
-    "std.actor.share",
-    "std.sync.atomic.wait",
-    "std.sync.atomic.notify_one",
-    "std.sync.atomic.notify_all",
-    "std.scope.drain",
-];
-
 /// The size in bytes of a plain value of `t`, when it has a fixed one (5.1).
 fn byte_size(g: &Globals, t: &Ty) -> Option<usize> {
     Some(match t {
@@ -2319,15 +2091,6 @@ fn wire(t: &Ty) -> bool {
 
 pub(crate) fn is_view(t: &j::Type) -> bool {
     matches!(t, j::Type::Named { path, .. } if path.len() == 1 && path[0] == "View")
-}
-
-/// The source text a one-line span covers.
-fn span_text(src: &str, at: Span) -> Option<&str> {
-    if at.line != at.end_line {
-        return None;
-    }
-    let line = src.lines().nth(at.line as usize - 1)?;
-    line.get(at.col as usize - 1..at.end_col as usize - 1)
 }
 
 /// std.session (9.5, R634): each operation calls the function the protocol generated for the

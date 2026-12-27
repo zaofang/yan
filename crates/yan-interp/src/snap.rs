@@ -207,7 +207,7 @@ pub(crate) fn literal(v: &Value) -> Result<C, &'static str> {
         Value::Dyn(_, x) => literal(x)?,
         Value::Closure(_) => return Err("a function value"),
         Value::Iter(_) => return Err("an iterator"),
-        Value::Cap(_) => return Err("a capability"),
+        Value::Net(_, _) | Value::Seeded { .. } | Value::Cap(_) => return Err("a capability"),
         Value::Type(_) => return Err("a `Type`"),
         Value::Ptr(_) => return Err("a `Ptr`"),
         Value::Arena(_) => return Err("an `Arena`"),

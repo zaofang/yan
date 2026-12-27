@@ -1,1 +1,1 @@
-[{"approved":false,"cached":false,"counterexample":null,"hash":"blake3:83f68485ffe75ee49cfb5345fde68ff4caddb35e2653088b792ec8921cf2384a","id":"m.test_sum","instructions":5,"kind":"test","panic":null,"repro":"yan test --only m.test_sum","snapshots":[],"verdict":"pass"}]
+[{"approved":false,"cached":false,"counterexample":null,"hash":"blake3:be70c0df6ab9ef2a4bfb25dc3f9f1ec6688194b979a7329656ef7a2ec74e6f35","id":"m.test_sum","instructions":5,"kind":"test","panic":null,"repro":"yan test --only m.test_sum","snapshots":[],"verdict":"pass"}]

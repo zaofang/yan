@@ -7,7 +7,7 @@ impl Lower<'_, '_, '_> {
         {
             let t = self.g.handle(&jt, self.cx, e.span)?;
             // A function with a `Type` or `ModuleInfo` parameter runs only at stage 0 (10.4).
-            let reflection = Ty::Data("ModuleInfo".into());
+            let reflection = self.g.std_ty("ModuleInfo");
             if !self.item.starts_with("__stage0_")
                 && !self.g.stage0_fn(&self.item)
                 && !self
@@ -25,12 +25,17 @@ impl Lower<'_, '_, '_> {
             return Ok((self.tmp(&Ty::Type, r, e.span), Ty::Type));
         }
         let (r, t) = self.rhs(e, want)?;
-        let (r, t) = self.widen(r, t, want, e.span)?;
-        let (r, t) = self.inject(r, t, want, e.span);
-        if let Some(a) = self.typed_literal(&r, &t, e.span) {
+        self.atom_of(r, t, want, e.span)
+    }
+
+    /// The atom of `r`, of type `t`, widened and injected to `want`.
+    pub(super) fn atom_of(&mut self, r: Rhs, t: Ty, want: Option<&Ty>, at: Span) -> R<(Atom, Ty)> {
+        let (r, t) = self.widen(r, t, want, at)?;
+        let (r, t) = self.inject(r, t, want, at);
+        if let Some(a) = self.typed_literal(&r, &t, at) {
             return Ok((a, t));
         }
-        Ok((self.tmp(&t, r, e.span), t))
+        Ok((self.tmp(&t, r, at), t))
     }
 
     /// `e` read as a type in argument position (RFC 0051 D1), unless it names a value.
@@ -60,6 +65,7 @@ impl Lower<'_, '_, '_> {
                 };
                 j::Type::Callable {
                     par: false,
+                    once: false,
                     params: ps
                         .iter()
                         .map(|p| self.type_expr(p))
@@ -298,7 +304,7 @@ impl Lower<'_, '_, '_> {
                 self.lenient("N38", at, &yan_diag::message("N38", &[]));
                 self.int_float(r, at)
             }
-            (Ty::Str, Ty::Data(w)) if w == "Regex" => {
+            (Ty::Str, w) if self.g.is_std(w, "Regex") => {
                 let Rhs::Atom(Atom::Lit(Literal::Str(value), sp)) = r else {
                     return Ok((r, t));
                 };
@@ -485,9 +491,10 @@ impl Lower<'_, '_, '_> {
         }
     }
 
-    /// Whether std's `collect` is loaded, which it is when the module names an `iter` source.
+    /// Whether std's `collect` is loaded, which it is when the module names an `iter` source,
+    /// and the value at hand reaches no unbounded source (RFC 0189 D1).
     pub(super) fn can_collect(&self) -> bool {
-        self.g.fns.contains_key("std.iter.ops.collect")
+        !self.n37.off && self.g.fns.contains_key("std.iter.ops.collect")
     }
 
     pub(super) fn collect(&mut self, r: Rhs, t: &Ty, at: Span) -> R<(Rhs, Ty)> {

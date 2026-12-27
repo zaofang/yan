@@ -13,6 +13,7 @@ use yan_rt::panic_text::Arith;
 use indexmap::{IndexMap, IndexSet};
 use num_bigint::BigInt;
 use yan_core::ast::*;
+use yan_core::build_mode::BuildMode;
 use yan_diag::Span;
 
 /// The value of an outcome `R<Result<T, Value>>`, or return the failure `Err(e)` from the
@@ -47,7 +48,8 @@ mod fails;
 mod fault;
 mod ffi_views;
 mod fuzz;
-pub use fuzz::{Fuzz, fuzz_prop};
+pub use fuzz::{Fuzz, fuzz_on, fuzz_prop};
+mod hold;
 mod iter;
 mod json;
 mod jsonwire;
@@ -57,6 +59,7 @@ mod literal_at;
 mod log;
 mod math;
 mod meta;
+pub use compile::instance_key;
 pub use meta::{
     Access, FIELD_NAME as REIFY_FIELD_NAME, LAYOUT_DEFAULT, NO_FIELD, NO_LAYOUT,
     PARAMS as REIFY_PARAMS, TYPE_NAME as REIFY_TYPE_NAME,
@@ -78,6 +81,7 @@ mod rand;
 mod record;
 mod regex;
 mod replay;
+pub use replay::roots as trace_roots;
 mod scope;
 mod simcheck;
 mod simfault;
@@ -85,6 +89,7 @@ mod site;
 mod snap;
 mod uint128;
 pub use snap::Snap;
+mod std_origin;
 #[cfg(test)]
 mod std_parity;
 #[cfg(test)]
@@ -171,6 +176,11 @@ pub(crate) enum Value {
     Data {
         name: Sym,
         fields: Vec<(Sym, Value)>,
+    },
+    Net(net::HandleKind, usize),
+    Seeded {
+        stream: usize,
+        seed: u64,
     },
     Cap(Name),
     Bytes(Rc<[u8]>),
@@ -316,36 +326,17 @@ pub const STAGE0_EXTERN: &str = "stage0_extern";
 /// Allocator for hosts that run metered interpreter evaluations.
 pub use yan_rt::heap::Counting as MeteredAllocator;
 
-/// Budgets (10.4, R487, R676): call depth, steps counted as executed calls and loop
-/// iterations, bytes allocated above what the process held at the start (counted only under
-/// [`yan_rt::heap::Counting`]), and a wall-clock deadline.
-#[derive(Clone, Copy, Debug)]
-pub struct Limits {
-    pub depth: usize,
-    pub steps: u64,
-    pub heap: usize,
-    pub deadline: Option<std::time::Instant>,
+/// Budgets (10.4, R487, R676), shared with the checked machine.
+pub use yan_rt::limits::Limits;
+
+/// A run past its deadline stops with `Limit("time")`.
+pub(crate) trait CheckTime {
+    fn check_time(self) -> R<()>;
 }
 
-impl Limits {
-    /// The deterministic budgets for compile-time evaluation (10.4).
-    pub fn stage0() -> Self {
-        Self {
-            heap: 1 << 30,
-            ..Self::default()
-        }
-    }
-
-    fn remaining_heap(self, base: usize) -> usize {
-        self.heap
-            .saturating_sub(yan_rt::heap::live().saturating_sub(base))
-    }
-
+impl CheckTime for Limits {
     fn check_time(self) -> R<()> {
-        if self
-            .deadline
-            .is_some_and(|d| std::time::Instant::now() >= d)
-        {
+        if self.out_of_time() {
             return Err(Stop::Limit("time"));
         }
         Ok(())
@@ -354,32 +345,6 @@ impl Limits {
 
 fn allocation(count: usize, width: usize, remaining: usize) -> R<usize> {
     yan_rt::heap::checked_size(count, width, remaining).ok_or(Stop::Limit("heap"))
-}
-
-impl Default for Limits {
-    fn default() -> Self {
-        Limits {
-            depth: 1_000,
-            steps: 50_000_000,
-            heap: usize::MAX,
-            deadline: None,
-        }
-    }
-}
-
-impl Limits {
-    /// Each budget at the tighter of `self` and `host`; the earlier deadline.
-    pub fn capped_by(self, host: Self) -> Self {
-        Self {
-            depth: self.depth.min(host.depth),
-            steps: self.steps.min(host.steps),
-            heap: self.heap.min(host.heap),
-            deadline: match (self.deadline, host.deadline) {
-                (Some(a), Some(b)) => Some(a.min(b)),
-                (a, b) => a.or(b),
-            },
-        }
-    }
 }
 
 /// What a stage-0 evaluation gives: a value that can cross into run time, or the kind of
@@ -429,7 +394,13 @@ pub fn stage0(m: &Module, written: &Module, f: &str, limits: Limits, access: &Ac
     std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(1 << 30)
-            .spawn_scoped(s, || stage0_here(m, written, f, limits, access))
+            .spawn_scoped(s, || {
+                // Stage 0 runs at compile time: its panics are diagnostics, the same in every
+                // command, so they never show a text excerpt (8.3).
+                yan_rt::panic_text::outside_local_debug(|| {
+                    stage0_here(m, written, f, limits, access)
+                })
+            })
             .expect("spawn the stage-0 thread")
             .join()
             .unwrap_or_else(|_| unsupported("the stage-0 evaluator crashed"))
@@ -439,7 +410,7 @@ pub fn stage0(m: &Module, written: &Module, f: &str, limits: Limits, access: &Ac
 /// WebAssembly in the browser has no threads; the playground links a large stack instead.
 #[cfg(target_family = "wasm")]
 pub fn stage0(m: &Module, written: &Module, f: &str, limits: Limits, access: &Access) -> R<Stage0> {
-    stage0_here(m, written, f, limits, access)
+    yan_rt::panic_text::outside_local_debug(|| stage0_here(m, written, f, limits, access))
 }
 
 /// Runs `f` of `m`. Reflection reads `written`, the module before monomorphization: an impl
@@ -458,8 +429,13 @@ fn stage0_here(
     if limits.heap == usize::MAX {
         limits.heap = Limits::stage0().heap;
     }
-    let program =
-        compile::compile_for(m, written, Some(f)).map_err(|e| Stop::Unsupported(e.to_string()))?;
+    let program = compile::compile_for(
+        m,
+        written,
+        Some(f),
+        yan_core::build_mode::BuildMode::CheckedAll,
+    )
+    .map_err(|e| Stop::Unsupported(e.to_string()))?;
     let Some(code) = program.fns.get(f).copied() else {
         return unsupported(format!("no `fn {f}` to evaluate"));
     };
@@ -524,28 +500,40 @@ pub enum Operand {
     Bool(bool),
     /// Nanoseconds of a duration, instant or monotonic reading.
     Nanos(i128),
-    Type(&'static str),
+    Type(String),
     /// An item identity hash (R874).
     Hash([u8; 32]),
 }
 
-impl Operand {
-    pub(crate) fn of(v: &Value) -> Operand {
+impl From<yan_rt::abi::PanicOperand> for Operand {
+    /// A field native code and the checked machine build, as the interpreter carries it.
+    fn from(v: yan_rt::abi::PanicOperand) -> Operand {
+        use yan_rt::abi::PanicOperand as P;
         match v {
+            P::Int(n) => Operand::Int(n),
+            P::Uint(n) => Operand::Uint(n),
+            P::Float(x) => Operand::Float(x),
+            P::Bool(b) => Operand::Bool(b),
+            P::Hash(h) => Operand::Hash(h),
+            P::Type(t) => Operand::Type(t),
+        }
+    }
+}
+
+impl Operand {
+    /// The operand field of `v` (R796): a number, a bool or a unit-carrying value; any other
+    /// value (text, a collection, a record, `Secret`) is left out of the payload, as native code
+    /// leaves it out, and shown only in the message.
+    pub(crate) fn of(v: &Value) -> Option<Operand> {
+        Some(match v {
             Value::Int(n) => Operand::Int(*n),
             Value::U128(n) => Operand::Uint(*n),
             Value::Float(x) => Operand::Float(*x),
             Value::F32(x) => Operand::Float(f64::from(*x)),
             Value::Bool(b) => Operand::Bool(*b),
             Value::Duration(n) | Value::Instant(n) | Value::Mono(n) => Operand::Nanos(*n),
-            Value::Unit => Operand::Type("Unit"),
-            Value::Secret(_) => Operand::Type("Secret"),
-            Value::Str(_) | Value::Char(_) => Operand::Type("Text"),
-            Value::List(_) | Value::Tuple(_) | Value::Dict(_) | Value::Set(_) => {
-                Operand::Type("Collection")
-            }
-            _ => Operand::Type("Value"),
-        }
+            _ => return None,
+        })
     }
 }
 
@@ -556,7 +544,8 @@ pub struct Frame {
 }
 
 impl Panic {
-    /// `panic(kind): message` and one `  at item line:col` line per frame (8.3).
+    /// `panic(kind): message` and one `  at item line:col` line per frame (8.3); past 100
+    /// frames, the first 50 and the last 50 with `  ... N more frames` between them (R1312).
     pub fn render(&self, path: &str) -> String {
         self.render_in(path, &|_| None)
     }
@@ -565,12 +554,23 @@ impl Panic {
     /// `file_of(item)`, falling back to `path`.
     pub fn render_in(&self, path: &str, file_of: &dyn Fn(&str) -> Option<String>) -> String {
         let mut s = format!("panic({}): {}", self.kind, self.message);
-        for f in &self.trace {
+        let n = self.trace.len();
+        for (i, f) in self.trace.iter().enumerate() {
+            if n > ELIDE_PAST && (ELIDE_KEEP..n - ELIDE_KEEP).contains(&i) {
+                if i == ELIDE_KEEP {
+                    s += &format!("\n  ... {} more frames", n - 2 * ELIDE_KEEP);
+                }
+                continue;
+            }
             s += &format!("\n  at {} {}", f.item, site(f.at, &f.item, path, file_of));
         }
         s
     }
 }
+
+/// A trace longer than this prints its first and last [`ELIDE_KEEP`] frames only (R1312).
+const ELIDE_PAST: usize = 100;
+const ELIDE_KEEP: usize = 50;
 
 /// `file:line:col` of `at` in `item` of the program at `path`: a span pulled from another module
 /// names that module's file, as `file_of` gives it for the item (R1312).
@@ -591,6 +591,7 @@ impl<'o> Interp<'o> {
             out,
             clocks: Vec::new(),
             rngs: Vec::new(),
+            rng_parents: Vec::new(),
             args: Vec::new(),
             ceiling: Default::default(),
             deadline: None,
@@ -604,6 +605,7 @@ impl<'o> Interp<'o> {
             atom_tys: Vec::new(),
             mutexes: Vec::new(),
             onces: Vec::new(),
+            lazy_items: Vec::new(),
             actors: Vec::new(),
             sups: Default::default(),
             actor_waits: Vec::new(),
@@ -630,6 +632,7 @@ impl<'o> Interp<'o> {
             park_timer: None,
             force: false,
             in_par: 0,
+            holds: yan_rt::held::Chain::new(),
             cancel: Vec::new(),
             scopes: yan_rt::scope::Scopes::default(),
             scope: yan_rt::scope::ROOT,
@@ -692,10 +695,12 @@ pub(crate) struct Interp<'o> {
     clocks: Vec<i128>,
     /// The generator of each `seeded` handler, by handler.
     rngs: Vec<yan_rt::rand::Stream>,
+    /// The stream each `seeded` handler was split from, by handler (RFC 0176 D3, #3678).
+    rng_parents: Vec<Option<usize>>,
     /// The program's arguments under the host `env` handler.
     args: Vec<String>,
     /// What a child process may touch, computed once from the entry handlers (RFC 0065 D5).
-    ceiling: yan_sandbox::Ceiling,
+    ceiling: proc::Ceiling,
     /// The earliest enclosing `deadline` scope, as monotonic nanoseconds (9.4).
     deadline: Option<i128>,
     /// Whether `deadline` is the instant of a `shield`, whose expiry is `ShieldTimeout` (R812).
@@ -721,6 +726,8 @@ pub(crate) struct Interp<'o> {
     mutexes: Vec<(Value, bool)>,
     /// Each `Once` and `Lazy`, by cell: the value once set, and a `Lazy`'s pending initializer (6.3).
     onces: Vec<(Option<Value>, Option<Value>)>,
+    /// Each top-level `Lazy`, by the slot `compile` gives its item (RFC 0139 D2).
+    lazy_items: Vec<once::LazyItem>,
     /// Each actor, by actor (9.6).
     actors: Vec<sync::Actor>,
     /// Every supervisor and the open `with supervisor` scopes (9.6).
@@ -733,7 +740,7 @@ pub(crate) struct Interp<'o> {
     placed: Option<usize>,
     /// The last simulation schedule and its binding clock (RFC 0063 D3).
     sim: Option<Rc<simfault::Faults>>,
-    /// The recorders that are on: `yan run --record`'s and each `record()` (7.6, R305).
+    /// The recorders that are on: `yan run --record`'s and each `record(caps)` (7.6, R305).
     recs: record::Recs,
     /// Each `replay(trace)` handler, by handler (7.6, R305).
     replays: Vec<replay::Replay>,
@@ -742,7 +749,8 @@ pub(crate) struct Interp<'o> {
     /// Each monitored actor, the channel its `Down` goes to and the node of the watcher (RFC 0063 D7).
     monitors: Vec<(usize, usize, usize)>,
     /// The members of each named group, in join order (R414).
-    groups: Vec<(String, Vec<Value>)>,
+    /// Each group's name, element type identity (RFC 0176 D2) and members.
+    groups: Vec<(String, String, Vec<Value>)>,
     /// Messages sent so far over each ordered node pair, which index its fault stream.
     seq: std::collections::HashMap<(usize, usize), u64>,
     /// The calls through `Remote` awaiting their reply, innermost last, by task path.
@@ -773,6 +781,9 @@ pub(crate) struct Interp<'o> {
     force: bool,
     /// How many `par concurrent` blocks are running tasks.
     in_par: u32,
+    /// The output plain `par` blocks hold, one context per running task, innermost last
+    /// (R1088, R1515).
+    holds: yan_rt::held::Chain,
     /// Per running `par concurrent` block, innermost last: a task left it and cancelled the
     /// rest (9.4).
     cancel: Vec<bool>,
@@ -829,14 +840,31 @@ pub(crate) fn panic_fields<T>(
     })))
 }
 
-/// A missing key as panic operands: the first 64 bits of BLAKE3 over its canonical encoding and
-/// its type name (R876).
-pub(crate) fn missing_key(k: &Value) -> Vec<(&'static str, Operand)> {
+/// The `bounds` panic of indexing a dict, or a sorted dict when `sorted`, with key `k` of static
+/// type `ty` that it does not hold (R884): the message shows the key as an `assert` side of that
+/// type is shown (R1495), the fields are its hash and type.
+pub(crate) fn missing_key_panic<T>(k: &Value, ty: &str, sorted: bool) -> R<T> {
+    use yan_rt::panic_text::{Side, SideKind, side_kind};
+    let kind = side_kind(ty);
+    let shown = match kind {
+        SideKind::Type => String::new(),
+        SideKind::Value => prelude::show(k, true),
+        SideKind::Text(_) => prelude::show(k, false),
+    };
+    let msg = yan_rt::panic_text::missing_key(Side::new(kind, ty, &shown), sorted);
+    panic_fields("bounds", msg, missing_key(k, ty))
+}
+
+/// A missing key `k` of static type `ty` as panic operands, as every backend builds them
+/// (`yan_rt::abi::key_fields`): the first 64 bits of BLAKE3 over its canonical encoding and
+/// `ty` (R884).
+pub(crate) fn missing_key(k: &Value, ty: &str) -> Vec<(&'static str, Operand)> {
     fn enc(v: &Value, out: &mut yan_rt::keyhash::Enc) {
         match v {
             Value::Unit => out.unit(),
             Value::Bool(b) => out.bool(*b),
             Value::Int(n) => out.int(*n),
+            Value::U128(n) => out.uint(*n),
             Value::Float(x) => out.float(*x),
             Value::Char(c) => out.char(*c),
             Value::Str(s) | Value::Path(s) => out.text(s),
@@ -855,40 +883,16 @@ pub(crate) fn missing_key(k: &Value) -> Vec<(&'static str, Operand)> {
             Value::PlainDate(d) => out.civil(0, &d.to_string()),
             Value::PlainTime(t) => out.civil(1, &t.to_string()),
             Value::PlainDateTime(dt) => out.civil(2, &dt.to_string()),
-            Value::Period([y, m, w, d]) => out.period(&format!("{y}Y{m}M{w}W{d}D")),
+            Value::Period(p) => out.period(*p),
             Value::Zone(z) => out.zone(z.id()),
             _ => out.opaque(),
         }
     }
     let mut buf = yan_rt::keyhash::Enc::new();
     enc(k, &mut buf);
-    let head = buf.hash();
-    let ty = match k {
-        Value::Int(_) => "int",
-        Value::Float(_) => "float",
-        Value::Bool(_) => "bool",
-        Value::Char(_) => "char",
-        Value::Str(_) => "text",
-        Value::Bytes(_) => "bytes",
-        Value::Tuple(_) => "tuple",
-        Value::List(_) => "list",
-        Value::Data { .. } => "record",
-        Value::BigInt(_) => "bigint",
-        Value::Path(_) | Value::WindowsPath(_) => "path",
-        Value::PlainDate(_) => "date",
-        Value::PlainTime(_) => "time",
-        Value::PlainDateTime(_) => "datetime",
-        Value::Period(_) => "period",
-        Value::Zone(_) => "zone",
-        Value::Duration(_) => "duration",
-        Value::Instant(_) => "instant",
-        Value::Mono(_) => "mono",
-        _ => "value",
-    };
-    vec![
-        ("key_hash", Operand::Int(i128::from(head))),
-        ("key_type", Operand::Type(ty)),
-    ]
+    (yan_rt::abi::key_fields(buf.hash(), ty).into_iter())
+        .map(|(n, v)| (n, Operand::from(v)))
+        .collect()
 }
 
 pub(crate) fn out_of_range<T>(i: i128, len: usize) -> R<T> {
@@ -911,7 +915,7 @@ pub(crate) fn unsupported<T>(what: impl Into<String>) -> R<T> {
 }
 
 /// Run `fn main` of `m`, writing program output to `out`. Returns the exit status.
-pub use prop::{Prop, test_prop};
+pub use prop::{Drawing, End, Engine, Prop, Ran, run_prop, shown_args, target_score, test_prop};
 pub use toolchain::Host;
 
 pub fn run(m: &Module, out: &mut dyn Write) -> R<i32> {
@@ -931,28 +935,23 @@ pub fn run_with(m: &Module, out: &mut dyn Write, args: Vec<String>) -> R<i32> {
 }
 
 /// [`run_reporting`], also returning the trace file of the run (7.6, R305): the header and every
-/// capability operation with its result, as `Wire` bytes. Written even when `main` fails.
+/// capability operation with its result, as `Wire` bytes. Written even when `main` fails. Always
+/// `checked-all`, the mode `yan debug` replays in, since a trace names no build mode (#3615).
 pub fn run_recording(
     m: &Module,
+    written: &Module,
     out: &mut dyn Write,
     args: Vec<String>,
 ) -> (R<(i32, Option<String>)>, Vec<u8>) {
-    let mut code = None;
     let mut trace = Vec::new();
-    let r = entry(
+    let r = run_main(
         m,
-        "main",
+        written,
         out,
-        None,
         args,
-        &mut 0,
+        BuildMode::CheckedAll,
         Mode::Record(&mut trace),
-        &mut code,
-    )
-    .map(|r| match r {
-        Ok(_) => (0, None),
-        Err(v) => (code.unwrap_or(EXIT_FAILURE), Some(prelude::show(&v, false))),
-    });
+    );
     (r, trace)
 }
 
@@ -962,9 +961,34 @@ pub fn run_reporting(
     out: &mut dyn Write,
     args: Vec<String>,
 ) -> R<(i32, Option<String>)> {
+    run_in(m, m, out, args, BuildMode::CheckedAll)
+}
+
+/// [`run_reporting`] in build mode `build`, which decides which contracts run (8.5), of `m`
+/// rewritten from `written`, the checked module, whose item hashes a failing check names (R796).
+pub fn run_in(
+    m: &Module,
+    written: &Module,
+    out: &mut dyn Write,
+    args: Vec<String>,
+    build: BuildMode,
+) -> R<(i32, Option<String>)> {
+    run_main(m, written, out, args, build, Mode::Run)
+}
+
+fn run_main(
+    m: &Module,
+    written: &Module,
+    out: &mut dyn Write,
+    args: Vec<String>,
+    build: BuildMode,
+    mode: Mode,
+) -> R<(i32, Option<String>)> {
+    let program = compile::compile_for(m, written, None, build)
+        .map_err(|e| Stop::Unsupported(e.to_string()))?;
     let mut code = None;
     Ok(
-        match entry(m, "main", out, None, args, &mut 0, Mode::Run, &mut code)? {
+        match entry_in(m, program, "main", out, None, args, &mut 0, mode, &mut code)? {
             Ok(_) => (0, None),
             Err(v) => (code.unwrap_or(EXIT_FAILURE), Some(prelude::show(&v, false))),
         },
@@ -972,36 +996,48 @@ pub fn run_reporting(
 }
 
 /// Run the test `fn f` of `m` under `limits`, on a thread with room for deep recursion.
-/// `Ok(false)` means it returned a failure.
-pub fn test(m: &Module, f: &str, limits: Limits, out: &mut (dyn Write + Send)) -> R<bool> {
-    test_metered(m, f, limits, out, &mut 0)
+/// `Ok(false)` means it returned a failure. `written` is the checked module `m` was rewritten
+/// from, whose item hashes a failing check names (R796), as for [`run_in`].
+pub fn test(
+    m: &Module,
+    written: &Module,
+    f: &str,
+    limits: Limits,
+    out: &mut (dyn Write + Send),
+) -> R<bool> {
+    test_metered(m, written, f, limits, out, &mut 0)
 }
 
 /// [`test`], adding the steps it took to `spent`.
 pub fn test_metered(
     m: &Module,
+    written: &Module,
     f: &str,
     limits: Limits,
     out: &mut (dyn Write + Send),
     spent: &mut u64,
 ) -> R<bool> {
     let exact = cov::collecting();
+    let debug_mode = yan_rt::panic_text::Mode::here();
     let (r, c) = std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(1 << 30)
             .spawn_scoped(s, || {
-                cov::exact(exact, || {
-                    entry(
-                        m,
-                        f,
-                        out,
-                        Some(limits),
-                        Vec::new(),
-                        spent,
-                        Mode::Run,
-                        &mut None,
-                    )
-                    .map(|r| r.is_ok())
+                debug_mode.enter(|| {
+                    cov::exact(exact, || {
+                        entry(
+                            m,
+                            written,
+                            f,
+                            out,
+                            Some(limits),
+                            Vec::new(),
+                            spent,
+                            Mode::Run,
+                            &mut None,
+                        )
+                        .map(|r| r.is_ok())
+                    })
                 })
             })
             .expect("spawn the test thread")
@@ -1013,9 +1049,10 @@ pub fn test_metered(
 }
 
 /// [`test_metered`] under `yan test --sim` (RFC 0070): every `sim(seed)` uses `seed` when given,
-/// and the fault points that fired and the snapshots taken (R302) come back with the result.
+/// and the fault plan and the snapshots taken (R302) come back with the result.
 pub fn test_sim(
     m: &Module,
+    written: &Module,
     f: &str,
     limits: Limits,
     out: &mut (dyn Write + Send),
@@ -1023,25 +1060,29 @@ pub fn test_sim(
     seed: Option<i128>,
 ) -> Tested {
     let exact = cov::collecting();
+    let debug_mode = yan_rt::panic_text::Mode::here();
     let ((result, fired, snaps), c) = std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(1 << 30)
             .spawn_scoped(s, || {
-                cov::exact(exact, || {
-                    fault::begin(seed);
-                    snap::begin();
-                    let r = entry(
-                        m,
-                        f,
-                        out,
-                        Some(limits),
-                        Vec::new(),
-                        spent,
-                        Mode::Run,
-                        &mut None,
-                    )
-                    .map(|r| r.is_ok());
-                    (r, fault::take_fired(), snap::take())
+                debug_mode.enter(|| {
+                    cov::exact(exact, || {
+                        fault::begin(seed);
+                        snap::begin();
+                        let r = entry(
+                            m,
+                            written,
+                            f,
+                            out,
+                            Some(limits),
+                            Vec::new(),
+                            spent,
+                            Mode::Run,
+                            &mut None,
+                        )
+                        .map(|r| r.is_ok());
+                        (r, fault::take_fired(), snap::take())
+                    })
                 })
             })
             .expect("spawn the test thread")
@@ -1069,34 +1110,39 @@ pub fn test_sim(
 /// scheduling decision, and the choices it made come back with the result.
 pub fn test_explore(
     m: &Module,
+    written: &Module,
     f: &str,
     limits: Limits,
     out: &mut (dyn Write + Send),
     spent: &mut u64,
     policy: explore::Policy,
 ) -> (Tested, explore::Schedule) {
+    let debug_mode = yan_rt::panic_text::Mode::here();
     let ((result, snaps, schedule), c) = std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(1 << 30)
             .spawn_scoped(s, || {
-                cov::exact(false, || {
-                    fault::begin(None);
-                    snap::begin();
-                    explore::begin(Some(policy));
-                    let r = entry(
-                        m,
-                        f,
-                        out,
-                        Some(limits),
-                        Vec::new(),
-                        spent,
-                        Mode::Run,
-                        &mut None,
-                    )
-                    .map(|r| r.is_ok());
-                    let schedule = explore::take();
-                    fault::take_fired();
-                    (r, snap::take(), schedule)
+                debug_mode.enter(|| {
+                    cov::exact(false, || {
+                        fault::begin(None);
+                        snap::begin();
+                        explore::begin(Some(policy));
+                        let r = entry(
+                            m,
+                            written,
+                            f,
+                            out,
+                            Some(limits),
+                            Vec::new(),
+                            spent,
+                            Mode::Run,
+                            &mut None,
+                        )
+                        .map(|r| r.is_ok());
+                        let schedule = explore::take();
+                        fault::take_fired();
+                        (r, snap::take(), schedule)
+                    })
                 })
             })
             .expect("spawn the test thread")
@@ -1127,8 +1173,8 @@ pub fn test_explore(
 pub struct Tested {
     /// `Ok(false)` means the test returned a failure.
     pub result: R<bool>,
-    /// The fault points that fired, as (name, occurrence).
-    pub fired: Vec<(String, u64)>,
+    /// The fault plan: the faults that fired, in order (RFC 0070 D2).
+    pub fired: Vec<yan_rt::fault::Fired>,
     /// The snapshots the test took, in call order (R302).
     pub snaps: Vec<Snap>,
 }
@@ -1137,12 +1183,15 @@ pub struct Tested {
 /// (21.4). `Ok` is what it returned as JSON, `Err` its failure value as text.
 pub fn query(
     m: &Module,
+    written: &Module,
     f: &str,
     limits: Limits,
     out: &mut (dyn Write + Send),
     host: &(dyn Host + Sync),
     spent: &mut u64,
 ) -> R<Result<serde_json::Value, String>> {
+    // A query is no local debug run (8.3): its thread takes no `panic_text::Mode`, so a panic
+    // shows text sides by their type name whatever run the calling thread is in.
     std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(1 << 30)
@@ -1150,6 +1199,7 @@ pub fn query(
                 let base = yan_rt::heap::live();
                 let result = entry(
                     m,
+                    written,
                     f,
                     out,
                     Some(limits),
@@ -1174,8 +1224,10 @@ pub fn query(
 /// Call the served tool `fn f` of `m` (RFC 0062) with `args`, a json object, under `limits`; `fs`
 /// is confined beneath `root`. `Ok` is the result as json text; `Err` the failure value or the
 /// argument error as text.
+#[allow(clippy::too_many_arguments)]
 pub fn tool(
     m: &Module,
+    written: &Module,
     f: &str,
     args: &str,
     root: &str,
@@ -1186,6 +1238,7 @@ pub fn tool(
     let Some(sc) = tool_schema(m, f) else {
         return unsupported(format!("`{f}` is not a tool"));
     };
+    // A tool call is no local debug run (8.3): its thread takes no `panic_text::Mode`.
     std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(1 << 30)
@@ -1200,6 +1253,7 @@ pub fn tool(
                 };
                 let r = entry(
                     m,
+                    written,
                     f,
                     out,
                     Some(limits),
@@ -1310,6 +1364,7 @@ fn check_display(v: &Value, left: usize) -> R<()> {
 #[allow(clippy::too_many_arguments)]
 fn entry(
     m: &Module,
+    written: &Module,
     f: &str,
     out: &mut dyn Write,
     limits: Option<Limits>,
@@ -1318,7 +1373,8 @@ fn entry(
     mode: Mode,
     exit: &mut Option<i32>,
 ) -> R<Result<Value, Value>> {
-    let program = compile::compile(m).map_err(|e| Stop::Unsupported(e.to_string()))?;
+    let program = compile::compile_for(m, written, None, BuildMode::CheckedAll)
+        .map_err(|e| Stop::Unsupported(e.to_string()))?;
     entry_in(m, program, f, out, limits, argv, spent, mode, exit)
 }
 
@@ -1387,13 +1443,13 @@ fn entry_in(
                 if capability == "fs"
                     && let Some(root) = &root
                 {
-                    Ok(Value::Data {
-                        name: "SubFs".into(),
-                        fields: vec![
+                    Ok(record::host(
+                        "SubFs",
+                        vec![
                             ("inner".into(), Value::Cap(capability)),
                             ("dir".into(), Value::Str(root.clone().into())),
                         ],
-                    })
+                    ))
                 } else if capability == "env" {
                     Ok(Value::Cap(env::HOST.into()))
                 } else if capability == "proc" {
@@ -1420,15 +1476,30 @@ fn entry_in(
     if let Some(r) = replayed {
         it.replays.push(r);
     }
-    // The test handler set (7.3): `rand = seeded(0)`, `env = fake_env()`, `proc = fake_proc()`.
+    // The test handler set (7.3): `time = virtual(2000-01-01T00:00Z)`, `rand = seeded(0)`,
+    // `env = fake_env()`, `proc = fake_proc()` and the empty in-memory file system,
+    // `fs = fake_fs({})` (R1144, R1145). `log` writes into the test's output (`log.rs`).
+    // The test's clock is that `virtual` handler's whether or not the test names `time`: std's
+    // own timers read it, so a `sim` cluster's delays, partitions, heals and node-down sweeps,
+    // deadlines and supervisor windows advance it and never wait on the host (R960, R1082; #4194).
+    if it.test
+        && !replaying
+        && !args
+            .iter()
+            .any(|a| matches!(a, Value::Cap(n) if n == "time"))
+    {
+        time::test_default(&mut it);
+    }
     let args = args
         .into_iter()
         .map(|a| match a {
             Value::Cap(_) if replaying => replay::handler_value(0),
             a if root.is_some() => a,
+            Value::Cap(n) if limits.is_some() && n == "time" => time::test_default(&mut it),
             Value::Cap(n) if limits.is_some() && n == "rand" => rand::seeded(&mut it, 0, "ChaCha8"),
             Value::Cap(n) if limits.is_some() && n == env::HOST => env::test_default(),
             Value::Cap(n) if limits.is_some() && n == proc::HOST => proc::test_default(),
+            Value::Cap(n) if limits.is_some() && n == "fs" => native::test_default_fs(),
             a => a,
         })
         .collect();
@@ -1466,19 +1537,7 @@ fn entry_in(
 }
 
 pub(crate) fn int_range(ty: &str) -> Option<(i128, i128)> {
-    Some(match ty {
-        "i8" => (i8::MIN.into(), i8::MAX.into()),
-        "i16" => (i16::MIN.into(), i16::MAX.into()),
-        "i32" => (i32::MIN.into(), i32::MAX.into()),
-        "i64" => (i64::MIN.into(), i64::MAX.into()),
-        "i128" => (i128::MIN, i128::MAX),
-        "u8" => (0, u8::MAX.into()),
-        "u16" => (0, u16::MAX.into()),
-        "u32" => (0, u32::MAX.into()),
-        "u64" => (0, u64::MAX.into()),
-        "Addr" => (0, u64::MAX.into()),
-        _ => return yan_std::intrinsics::wide_range(ty),
-    })
+    yan_std::intrinsics::int_range(ty)
 }
 
 fn parse_int(s: &str) -> R<i128> {
@@ -1511,7 +1570,7 @@ fn checked(op: Arith, v: Option<i128>, ty: &str, a: i128, b: i128) -> R<Value> {
             "overflow",
             yan_rt::panic_text::overflow(op, a, b, ty_static(ty)),
             vec![
-                ("type", Operand::Type(ty_static(ty))),
+                ("type", Operand::Type(ty_static(ty).to_owned())),
                 ("left", Operand::Int(a)),
                 ("right", Operand::Int(b)),
             ],
@@ -1677,35 +1736,39 @@ static BUILTINS: &[(yan_std::registry::Id, bind::Bind)] = {
         (
             STD_IO_PRINT,
             Bind::Cap(|it, a| match a {
-                [Value::Cap(_), Value::Str(s)] => match writeln!(it.out, "{s}") {
-                    Ok(()) => Ok(Value::Unit),
-                    Err(e) => unsupported(format!("stdout: {e}")),
-                },
+                [Value::Cap(_), Value::Str(s)] => {
+                    hold::line(it, yan_rt::held::Stream::Out, s).map(|()| Value::Unit)
+                }
                 _ => bad_args(STD_IO_PRINT),
             }),
         ),
         (
             STD_IO_EPRINT,
-            Bind::Cap(|_, a| match a {
-                [Value::Cap(_), Value::Str(s)] => match writeln!(std::io::stderr(), "{s}") {
-                    Ok(()) => Ok(Value::Unit),
-                    Err(e) => unsupported(format!("stderr: {e}")),
-                },
+            Bind::Cap(|it, a| match a {
+                [Value::Cap(_), Value::Str(s)] => {
+                    hold::line(it, yan_rt::held::Stream::Err, s).map(|()| Value::Unit)
+                }
                 _ => bad_args(STD_IO_EPRINT),
             }),
         ),
         (
             STD_IO_READ_LINE,
-            Bind::Cap(|_, _| match stdin::read_line() {
-                Ok(l) => Ok(native::opt(l.map(|l| Value::Str(l.into())))),
-                Err(e) => unsupported(yan_rt::abi::stdin_reason(&e)),
+            Bind::Cap(|_, a| match a {
+                [Value::Cap(cap)] if cap == "io" => match stdin::read_line() {
+                    Ok(l) => Ok(native::opt(l.map(|l| Value::Str(l.into())))),
+                    Err(e) => unsupported(yan_rt::abi::stdin_reason(&e)),
+                },
+                _ => bad_args(STD_IO_READ_LINE),
             }),
         ),
         (
             STD_IO_READ_ALL,
-            Bind::Cap(|_, _| match stdin::read_all() {
-                Ok(s) => Ok(Value::Str(s.into())),
-                Err(e) => unsupported(yan_rt::abi::stdin_reason(&e)),
+            Bind::Cap(|_, a| match a {
+                [Value::Cap(cap)] if cap == "io" => match stdin::read_all() {
+                    Ok(s) => Ok(Value::Str(s.into())),
+                    Err(e) => unsupported(yan_rt::abi::stdin_reason(&e)),
+                },
+                _ => bad_args(STD_IO_READ_ALL),
             }),
         ),
         (STD_LIST_NEW, Bind::Plain(|_| Ok(Value::List(Vec::new())))),
@@ -1734,6 +1797,32 @@ mod selftest {
         let (m, d) = yan_core::parse("t.yir", &format!("module t\n{body}"));
         assert!(d.is_empty(), "{d:?}");
         m.unwrap()
+    }
+
+    /// A failed `requires` names the same item hash and clause position in every build mode,
+    /// and `unchecked-proven` skips the `ensures` that `checked-all` stops at (8.5, R882).
+    #[test]
+    fn a_build_mode_changes_which_clauses_run_and_not_how_they_are_named() {
+        let src = "fn f(let n: i64) -> i64\n requires ge_i64(let n, let 0)\n\
+             ensures gt_i64(let out, let 100)\n requires lt_i64(let n, let 5)\n{\n ret n\n}\n\
+             fn main() -> Unit {\n let a: i64 = f(let ARG)\n ret ()\n}\n";
+        let at = |arg: &str, build| {
+            let m = checked_module(&src.replace("ARG", arg));
+            match run_in(&m, &m, &mut Vec::new(), Vec::new(), build) {
+                Err(Stop::Panic(p)) => Some((p.message, p.fields)),
+                Ok(_) => None,
+                Err(e) => panic!("{e:?}"),
+            }
+        };
+        let checked = at("7", BuildMode::CheckedAll).expect("the second `requires` fails");
+        let release = at("7", BuildMode::UncheckedProven).expect("it fails in release too");
+        assert_eq!(checked, release);
+        assert_eq!(checked.0, "precondition failed");
+        assert!(checked.1.contains(&("clause".to_owned(), Operand::Int(2))));
+        let ensures = at("3", BuildMode::CheckedAll).expect("the `ensures` fails");
+        assert_eq!(ensures.0, "postcondition failed");
+        assert!(ensures.1.contains(&("clause".to_owned(), Operand::Int(1))));
+        assert_eq!(at("3", BuildMode::UncheckedProven), None);
     }
 
     #[test]
@@ -2000,6 +2089,55 @@ end
         assert_eq!(s, 0);
     }
 
+    /// A closure's `inout` capture of a `var` reaches the `var` itself: each call reads and
+    /// writes it, called where it is made or passed on, and two closures made one after the
+    /// other on one `var` each see the other's writes (RFC 0121 D1, D3; #4408).
+    #[test]
+    fn an_inout_capture_writes_the_var() {
+        let add = "fn [inout t](let x: i64) -> i64 {\n let w: i64 = add_checked_i64(let t, let x)\n t = copy w\n ret w\n }";
+        let src = format!(
+            "fn once1(let f: Fn(let i64) -> i64) -> i64 {{\n let r: i64 = f(let 5)\n ret r\n}}\n\
+             fn inner(let f: Fn(let i64) -> i64) -> i64 {{\n let r: i64 = f(let 4)\n ret r\n}}\n\
+             fn outer(let f: Fn(let i64) -> i64) -> i64 {{\n let a: i64 = f(let 1)\n let b: i64 = inner(let f)\n ret b\n}}\n\
+             fn main() -> Unit {{\n var t: i64 = 0\n\
+             let h: Fn(let i64) -> i64 = {add}\n\
+             let a: i64 = h(let 5)\n let b: i64 = once1(let h)\n let c: i64 = h(let 2)\n\
+             let d: i64 = outer(let h)\n assert eq_i64(let a, let 5)\n assert eq_i64(let b, let 10)\n\
+             assert eq_i64(let c, let 12)\n assert eq_i64(let d, let 17)\n assert eq_i64(let t, let 17)\n\
+             let g: Fn(let i64) -> i64 = fn [inout t](let x: i64) -> i64 {{\n let w: i64 = mul_checked_i64(let t, let x)\n t = copy w\n ret w\n }}\n\
+             let e: i64 = g(let 2)\n assert eq_i64(let e, let 34)\n assert eq_i64(let t, let 34)\n ret ()\n}}\n"
+        );
+        assert_eq!(run_src(&src), (0, String::new()));
+    }
+
+    /// A capture by reference of an `inout` parameter, of a list, through a nested closure,
+    /// a closure a lazy iterator holds and a `become` all write the place; a failing call
+    /// leaves it the value the body last gave it (RFC 0121 D3, R765; #4408).
+    #[test]
+    fn an_inout_capture_writes_back_on_every_exit() {
+        let src = "record Bad { code: i64 }\n\
+             fn bump(inout n: i64) -> Unit {\n let f: Fn(let i64) -> Unit = fn [inout n](let x: i64) -> Unit {\n let w: i64 = add_checked_i64(let n, let x)\n n = copy w\n ret ()\n }\n f(let 3)\n f(let 4)\n ret ()\n}\n\
+             fn twice(let f: Fn(let i64) -> i64, let x: i64) -> i64 {\n let a: i64 = f(let x)\n become f(let a)\n}\n\
+             fn main() -> Unit {\n var t: i64 = 1\n bump(inout t)\n assert eq_i64(let t, let 8)\n\
+             var xs: List[i64] = std.list.new[i64]()\n\
+             let g: Fn(let i64) -> Unit = fn [inout xs](let x: i64) -> Unit {\n std.list.append[i64](inout xs, sink x)\n ret ()\n }\n\
+             g(let 7)\n g(let 8)\n let n: i64 = std.list.len[i64](let xs)\n assert eq_i64(let n, let 2)\n\
+             let h: Fn(let i64) -> i64 = fn [inout t](let x: i64) -> i64 {\n\
+             let k: Fn(let i64) -> i64 = fn [inout t](let y: i64) -> i64 {\n let w: i64 = add_checked_i64(let t, let y)\n t = copy w\n ret w\n }\n\
+             let u: i64 = k(let x)\n let v: i64 = k(let x)\n ret v\n }\n\
+             let a: i64 = h(let 1)\n let b: i64 = twice(let h, let 1)\n assert eq_i64(let a, let 10)\n\
+             assert eq_i64(let b, let 36)\n assert eq_i64(let t, let 36)\n\
+             var acc: i64 = 0\n\
+             let m: Fn(let i64) -> i64 = fn [inout acc](let x: i64) -> i64 {\n let w: i64 = add_checked_i64(let acc, let x)\n acc = copy w\n ret w\n }\n\
+             let it: Iter[i64] = std.list.iter[i64](let xs)\n let mi: Iter[i64] = std.iter.ops.map[i64, i64](sink it, let m)\n\
+             let ys: List[i64] = std.iter.ops.collect[i64](let mi)\n assert eq_i64(let acc, let 15)\n\
+             let f: Fn(let i64) -> i64 fail Bad = fn [inout acc](let x: i64) -> i64 fail Bad {\n acc = copy x\n let e: Bad = Bad { code: x }\n fail e\n }\n\
+             let r: Result[i64, Bad] = try f(let 3)\n\
+             match r {\n Ok { value: v } => {\n unreachable\n }\n Err { error: e } => {\n }\n }\n\
+             assert eq_i64(let acc, let 3)\n ret ()\n}\n";
+        assert_eq!(run_src(src), (0, String::new()));
+    }
+
     #[test]
     fn panic_names_values_and_each_frame() {
         let src = "module t\nfn half(let n: i64, let d: i64) -> i64 {\n let h: i64 = floordiv_i64(let n, let d)\n ret h\n}\n\
@@ -2122,7 +2260,7 @@ end
         assert_eq!(
             panic_of(&ops("add_checked_i8")),
             own(vec![
-                ("type", Operand::Type("i8")),
+                ("type", Operand::Type("i8".into())),
                 ("left", Operand::Int(100)),
                 ("right", Operand::Int(100)),
             ])
@@ -2152,6 +2290,34 @@ end
         };
         assert_eq!(p.fields[0], ("clause".to_owned(), Operand::Int(0)));
         assert!(run_src("ensures ge_i64(let out, let 0)").is_ok());
+    }
+
+    /// Loop and measure clauses number after `requires` and `ensures` (RFC 0195 D2).
+    #[test]
+    fn loop_and_measure_clauses_number_after_requires_and_ensures() {
+        let clause = |ens: &str, dec: &str, lim: i64, top: i64| {
+            let src = format!(
+                "module t\nfn f(let n: i64) -> i64 requires ge_i64(let n, let 0) ensures {ens} decreases {dec} {{\n\
+                 var i: i64 = 0\n loop 'l invariant le_i64(let i, let {lim}) decreases sub_checked_i64(let {top}, let i) {{\n\
+                 let done: bool = ge_i64(let i, let 3)\n if done {{\n break 'l\n }}\n\
+                 i = add_checked_i64(let i, let 1)\n }}\n ret n\n}}\n\
+                 fn main() -> Unit {{\n let x: i64 = f(let 3)\n ret ()\n}}\n"
+            );
+            let (m, d) = yan_core::parse("t.yir", &src);
+            assert!(d.is_empty(), "{d:?}");
+            match run(&m.unwrap(), &mut Vec::new()) {
+                Ok(_) => None,
+                Err(Stop::Panic(p)) => Some(p.fields[0].1.clone()),
+                Err(e) => panic!("{e:?}"),
+            }
+        };
+        let ok = "ge_i64(let out, let 0)";
+        assert_eq!(clause(ok, "n", 3, 5), None);
+        let at = |c: i128| Some(Operand::Int(c));
+        assert_eq!(clause("lt_i64(let out, let 0)", "n", 3, 5), at(1));
+        assert_eq!(clause(ok, "sub_checked_i64(let n, let 9)", 3, 5), at(2));
+        assert_eq!(clause(ok, "n", 1, 5), at(3));
+        assert_eq!(clause(ok, "n", 3, 2), at(4));
     }
 
     /// The postcondition's `out` is not the parameter named `out`: the sender is still dropped
@@ -2186,6 +2352,20 @@ end
     }
 
     #[test]
+    fn an_assert_payload_leaves_out_a_side_that_is_no_number() {
+        // R796: native code leaves out a text side; the interpreter does too (#4085).
+        let src = "module t\nfn main() -> Unit {\n let s: Str = \"a\"\n let n: i64 = 2\n\
+                   let c: bool = std.cmp.eq[Str](let s, let \"b\")\n assert c\n ret ()\n}\n";
+        let (m, d) = yan_core::parse("t.yir", src);
+        assert!(d.is_empty(), "{d:?}");
+        let Err(Stop::Panic(p)) = run(&m.unwrap(), &mut Vec::new()) else {
+            panic!("expected a panic")
+        };
+        assert_eq!(p.kind, "assert");
+        assert!(p.fields.is_empty(), "{:?}", p.fields);
+    }
+
+    #[test]
     fn contract_and_dict_key_panics_carry_operands() {
         let fields = |body: &str| {
             let (m, d) = yan_core::parse("t.yir", &format!("module t\n{body}"));
@@ -2209,31 +2389,37 @@ end
         );
         let names: Vec<_> = a.iter().map(|(n, _)| n.as_str()).collect();
         assert_eq!(names, ["left", "right", "n", "m"]);
-        let k = missing_key(&Value::Int(7));
-        assert_eq!(k[1], ("key_type", Operand::Type("int")));
-        assert_eq!(k, missing_key(&Value::Int(7)));
-        assert_ne!(k[0].1, missing_key(&Value::Int(8))[0].1);
+        let k = missing_key(&Value::Int(7), "i64");
+        assert_eq!(k[1], ("key_type", Operand::Type("i64".into())));
+        assert_eq!(k, missing_key(&Value::Int(7), "i64"));
+        assert_ne!(k[0].1, missing_key(&Value::Int(8), "i64")[0].1);
         // Native code builds the same bytes with `yan_rt::keyhash::Enc`.
         let mut e = yan_rt::keyhash::Enc::new();
         e.seq(2);
         e.int(1);
         e.text("a");
-        let t = missing_key(&Value::Tuple(vec![Value::Int(1), Value::Str("a".into())]));
+        let t = missing_key(
+            &Value::Tuple(vec![Value::Int(1), Value::Str("a".into())]),
+            "Tuple(i64, Str)",
+        );
         assert_eq!(t[0].1, Operand::Int(i128::from(e.hash())));
-        let big = |n: &str| missing_key(&Value::BigInt(n.parse().unwrap()));
+        let big = |n: &str| missing_key(&Value::BigInt(n.parse().unwrap()), "BigInt");
         assert_ne!(big("1")[0].1, big("2")[0].1);
-        assert_eq!(big("1")[1].1, Operand::Type("bigint"));
-        let l = |n| missing_key(&Value::List(vec![Value::Int(n)]));
+        assert_eq!(big("1")[1].1, Operand::Type("BigInt".into()));
+        let l = |n| missing_key(&Value::List(vec![Value::Int(n)]), "List[i64]");
         assert_ne!(l(1)[0].1, l(2)[0].1);
-        assert_eq!(l(1)[1].1, Operand::Type("list"));
+        assert_eq!(l(1)[1].1, Operand::Type("List[i64]".into()));
         let sum = |v| {
-            missing_key(&Value::Data {
-                name: v,
-                fields: vec![],
-            })
+            missing_key(
+                &Value::Data {
+                    name: v,
+                    fields: vec![],
+                },
+                "S",
+            )
         };
         assert_ne!(sum("A".into())[0].1, sum("B".into())[0].1);
-        let p = |n| missing_key(&Value::Period([0, 0, 0, n]));
+        let p = |n| missing_key(&Value::Period([0, 0, 0, n]), "Period");
         assert_ne!(p(1)[0].1, p(2)[0].1);
     }
 

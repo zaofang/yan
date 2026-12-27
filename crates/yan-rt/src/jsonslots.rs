@@ -625,6 +625,9 @@ pub(crate) fn word(x: usize) -> Slot {
     Slot::Word(x as u64)
 }
 
+/// Number of Str payload slots of each error-reason variant, in ABI tag order.
+pub const REASON_STRINGS: &[usize] = &[1, 0, 1, 0, 3, 2, 2, 2];
+
 /// A `JsonError`: line, column, then the `JsonReason` as a tag and every variant's fields.
 fn error(src: &str, at: usize, reason: Reason) -> Vec<Slot> {
     let (line, col) = json::line_col(src, at);
@@ -653,7 +656,7 @@ fn error(src: &str, at: usize, reason: Reason) -> Vec<Slot> {
     r.push(word(line));
     r.push(word(col));
     r.push(word(tag));
-    for (i, n) in [1, 0, 1, 0, 3, 2, 2, 2].into_iter().enumerate() {
+    for (i, n) in REASON_STRINGS.iter().copied().enumerate() {
         for _ in 0..n {
             r.push(if i == tag {
                 pick.next().unwrap_or_else(null)

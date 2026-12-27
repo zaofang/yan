@@ -1,0 +1,15 @@
+# spec: 15.3, 8.6
+# rows: R1547
+# note: guards comparing `len` of the case's binder with a literal cover the lengths they allow, so `len(ys) == 0` and `len(ys) >= 1` cover every list (#4329)
+# stdout:
+# 0 9
+
+def first(xs: list[int]) -> int:
+    match xs:
+        case ys if len(ys) == 0:
+            return 0
+        case ys if len(ys) >= 1:
+            return ys[0]
+
+pub def main() uses io:
+    io.print(f"{first([])} {first([9, 1])}")

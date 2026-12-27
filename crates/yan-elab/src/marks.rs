@@ -20,8 +20,6 @@ pub enum Kind {
     /// An `assert` statement.
     Assert,
     Call,
-    /// A name atom that was `out`, joined by the span of the atom.
-    Out,
     Arg,
     /// Field `k` of a constructor, joined by the span of its atom.
     Field(usize),
@@ -115,12 +113,16 @@ impl<'a> Placer<'a> {
                         matched = Some((s.span, path.len()));
                     }
                     // A copy `copy_out` inserted joins the statement whose right side it is.
-                    if let yan_core::ast::StmtKind::Let { rhs, .. }
-                    | yan_core::ast::StmtKind::Assign { rhs, .. } = &s.kind
+                    // A copy elaboration inserted for a written name is recorded at the
+                    // statement or at its right side.
+                    if let yan_core::ast::StmtKind::Let { rhs, rhs_span, .. }
+                    | yan_core::ast::StmtKind::Assign { rhs, rhs_span, .. } = &s.kind
                         && matches!(rhs, yan_core::ast::Rhs::Copy(_))
                     {
-                        let own = origins_at(&s.span).iter().copied().find(|&i| {
-                            !origin_claimed.contains(&i) && origins[i].1 == Inserted::Copy
+                        let own = [s.span, *rhs_span].iter().find_map(|sp| {
+                            origins_at(sp).iter().copied().find(|&i| {
+                                !origin_claimed.contains(&i) && origins[i].1 == Inserted::Copy
+                            })
                         });
                         let found = match own {
                             Some(i) => origin_claimed.insert(i),
@@ -147,9 +149,6 @@ impl<'a> Placer<'a> {
                     let (Atom::Name(_, sp) | Atom::Lit(_, sp)) = &fields[k].1;
                     cands.push((Kind::Field(k), *sp));
                     cands.push((Kind::Value, *sp));
-                    if matches!(fields[k].1, Atom::Name(..)) {
-                        cands.push((Kind::Out, *sp));
-                    }
                 }
                 Node::Literal(_, span) => {
                     if let Some(&i) = lits_at(&span).iter().find(|i| !lit_claimed.contains(*i)) {
@@ -183,13 +182,10 @@ impl<'a> Placer<'a> {
                     cands.push((Kind::Call, c.span))
                 }
                 Node::Arg(a) => {
-                    let (Arg::Value(_, _, s) | Arg::Cap(_, s)) = a;
+                    let (Arg::Value(_, _, s) | Arg::Place(_, s) | Arg::Cap(_, s)) = a;
                     cands.push((Kind::Arg, *s));
                     if let Arg::Value(_, x, _) = a {
                         cands.push((Kind::Value, x.span()));
-                    }
-                    if let Arg::Value(_, Atom::Name(_, sp), _) = a {
-                        cands.push((Kind::Out, *sp));
                     }
                 }
                 _ => return,
@@ -263,7 +259,11 @@ fn is_conversion(path: &[String]) -> bool {
 fn is_pow(callee: &str) -> bool {
     matches!(
         callee,
-        "int_pow" | "bigint_pow" | "std.math.pow" | "std.math.pown" | "std.text.concat"
+        "std.prelude.int_pow"
+            | "std.prelude.bigint_pow"
+            | "std.math.pow"
+            | "std.math.pown"
+            | "std.text.concat"
     )
 }
 

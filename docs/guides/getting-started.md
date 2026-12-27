@@ -7,7 +7,7 @@ sections are cited by number; the spec in [`spec/`](../../spec/README.md) is the
 
 ## 1. Install and run
 
-Install with the script or Homebrew (see the [README](../../README.md#install)), or build from a checkout with
+Install with the script or Homebrew once there is a release (see [release install](../maintainers.md#install-from-a-release)), or build from a checkout with
 `cargo build -p yan-cli` and use `target/debug/yan`. Then:
 
 ```yag run

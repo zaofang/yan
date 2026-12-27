@@ -57,9 +57,28 @@ pub fn diagnostics(db: &dyn Db, file: SourceFile) -> Result<Vec<Diagnostic>, Str
     diagnostics_where(db, file, |_| true)
 }
 
+/// The error diagnostics of `file`; warnings go before any fix is verified, so a module's
+/// warnings never spend the verification budget of a build that only asks for its errors.
+pub fn errors(db: &dyn Db, file: SourceFile) -> Result<Vec<Diagnostic>, String> {
+    diagnostics_where(db, file, |d| d.severity == yan_diag::Severity::Error)
+}
+
 /// `diagnostics`, keeping only those `keep` holds before any fix is verified. A fix still counts
 /// every diagnostic of the file when it is re-checked.
 pub(crate) fn diagnostics_where(
+    db: &dyn Db,
+    file: SourceFile,
+    keep: impl Fn(&Diagnostic) -> bool,
+) -> Result<Vec<Diagnostic>, String> {
+    let mut diags = verified_where(db, file, keep)?;
+    yan_diag::habit::annotate(file.text(db), &mut diags);
+    unique_quotes(db, file, &mut diags);
+    Ok(diags)
+}
+
+/// The diagnostics of `file` that `keep` holds, each fix kept only once verified (R292), with
+/// their quotes as found. A fix still counts every diagnostic of the file when it is re-checked.
+pub(crate) fn verified_where(
     db: &dyn Db,
     file: SourceFile,
     keep: impl Fn(&Diagnostic) -> bool,
@@ -71,8 +90,6 @@ pub(crate) fn diagnostics_where(
     }
     let mut diags: Vec<Diagnostic> = all.into_iter().filter(|d| keep(d)).collect();
     verify_fixes(db, file, &mut diags, &allowed)?;
-    yan_diag::habit::annotate(file.text(db), &mut diags);
-    unique_quotes(db, file, &mut diags);
     Ok(diags)
 }
 
@@ -146,7 +163,13 @@ fn verify_fixes(
             };
             // The re-check reads only what the session may: beneath its served root.
             let scratch = scratch.get_or_insert_with(|| {
-                let fresh = Database::new(strict, release);
+                // The editor's stage-zero budget holds for the re-check too.
+                let fresh = Database::new(strict, release).with_analysis(settings.analysis(db));
+                let fresh = if settings.untrusted(db) {
+                    fresh.untrusted()
+                } else {
+                    fresh
+                };
                 match settings.served_root(db) {
                     Some(root) => fresh.confined(root),
                     None => fresh,
@@ -527,11 +550,11 @@ fn raised(db: &dyn Db, file: SourceFile, marks: Marks) -> Result<yan_hir::Module
     match yan_db::load(db, file).as_ref().map_err(|m| tool(m))? {
         Loaded::Ready(m, trivia, _) => {
             let trivia = &if marks.bare {
-                Default::default()
+                trivia.bare()
             } else {
                 trivia.clone()
             };
-            let raised = yan_hir::raise::raise(m, trivia, &yan_elab::StdInfo)
+            let raised = yan_hir::in_module::raise(m, trivia, &yan_elab::StdInfo)
                 .map_err(|e| unsupported(&format!("raising {e}")))?;
             if marks.strict {
                 let unused = yan_hir::raise::unconsumed(trivia, &raised);
@@ -597,6 +620,17 @@ pub fn canonical(path: &Path, src: &str) -> Result<String, ViewError> {
         _ => return Err(ViewError::Tool(format!("{name}: no printer for this file"))),
     };
     text.ok_or(ViewError::Diagnostics(diags))
+}
+
+/// `yan fmt` of one file (18.5): the formatted text, with an item that fails to read kept byte
+/// for byte, and the file's diagnostics.
+pub fn format(path: &Path, src: &str) -> Result<(Option<String>, Vec<Diagnostic>), ViewError> {
+    let name = path.display().to_string();
+    match yan_db::surface(path) {
+        Some(Surface::Yag) => Ok(yan_yag::format(&name, src)),
+        Some(Surface::Yn) => Ok(yan_yn::format(&name, src)),
+        _ => Err(ViewError::Tool(format!("{name}: no printer for this file"))),
+    }
 }
 
 pub fn surface_name(s: Surface) -> &'static str {
@@ -802,6 +836,20 @@ mod tests {
     }
 
     #[test]
+    fn a_copy_out_of_a_borrowed_parameter_prints_as_written() {
+        // #2861: the copy elaboration inserts for `c = s` carries its origin, so raise leaves it out.
+        let src = "type Shape = Circle(r: float) | Rect(w: float, h: float)\n\ndef flat(s: Shape) -> str:\n    c = s\n    return f\"{c}\"\n";
+        let mut db = Database::new(false, false);
+        let file = db.file(Path::new("m.yag"), src);
+        let strict = Marks {
+            strict: true,
+            bare: false,
+        };
+        let got = view(&db, file, Surface::Yag, strict).expect("raises");
+        assert_eq!(got, src);
+    }
+
+    #[test]
     fn a_yan_name_that_is_a_yan_agent_keyword_is_outside_the_subset() {
         // #2678: Yan Agent renames nothing (16.4) and cannot spell `pass`, so the item is reported.
         let src = "pass(x: int) -> int = x + 1\n\nf() -> int = pass(1)\n";
@@ -817,6 +865,19 @@ mod tests {
         let field = "type R = { lambda: int }\n";
         assert!(yag_view(field).is_err());
         assert!(yag_view("h(x: int) -> int = x + 1\n").is_ok());
+    }
+
+    #[test]
+    fn a_one_character_str_taken_as_char_prints_as_written() {
+        // #2858: `"0"` where a `char` is expected (R802) keeps its `str` spelling.
+        let src = "def is_digit(c: char) -> bool:\n    return c >= \"0\" and c <= \"9\"\n";
+        let mut db = Database::new(false, false);
+        let file = db.file(Path::new("m.yag"), src);
+        let strict = Marks {
+            strict: true,
+            bare: false,
+        };
+        assert_eq!(view(&db, file, Surface::Yag, strict).expect("raises"), src);
     }
 
     #[test]
@@ -861,6 +922,27 @@ mod tests {
             .map(|d| (d.code.as_str(), d.span.line, d.span.col))
             .collect();
         assert_eq!(at, [("E405", 2, 10)], "{d:?}");
+    }
+
+    #[test]
+    fn fix_verification_keeps_the_untrusted_policy() {
+        for trusted in [true, false] {
+            let mut db = Database::new(false, false);
+            if !trusted {
+                db = db.untrusted();
+            }
+            let file = db.file(Path::new("m.yn"), "let x: int = 1\n");
+            let mut d = Diagnostic::error("E200", "m.yn", Span::default(), "", "test");
+            d.fixes.push(serde_json::json!({
+                "applicability": "auto",
+                "edits": [{
+                    "span": {"line":1, "end_line":1, "col":14, "end_col":15},
+                    "search": "1", "text": "#(1 + 2)"
+                }]
+            }));
+            verify_fixes(&db, file, std::slice::from_mut(&mut d), &HashMap::new()).unwrap();
+            assert_eq!(!d.fixes.is_empty(), trusted, "{:?}", d.fixes);
+        }
     }
 
     #[test]
@@ -1171,5 +1253,19 @@ mod fix_budget_tests {
             verify_fixes(&db, file, &mut [diagnostic], &HashMap::new()).unwrap_err(),
             "automatic fix verification exceeded its work budget"
         );
+    }
+
+    #[test]
+    fn a_free_call_of_a_std_test_method_prints_free() {
+        // #2859: `trace(r)` keeps its `Function` mark and prints as written, not as `r.trace()`.
+        let src = "pub def main() uses io:\n    with rand = seeded(0):\n        r = record([rand])\n        a = rand.next_u64()\n        t = trace(r)\n        io.print(f\"{len(t.entries)} {a}\")\n";
+        let mut db = Database::new(false, false);
+        let file = db.file(Path::new("m.yag"), src);
+        let strict = Marks {
+            strict: true,
+            bare: false,
+        };
+        let got = view(&db, file, Surface::Yag, strict).expect("raises");
+        assert!(got.contains("        t = trace(r)\n"), "{got}");
     }
 }

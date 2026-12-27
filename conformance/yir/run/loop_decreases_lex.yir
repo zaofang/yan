@@ -1,0 +1,30 @@
+-- spec: 8.5
+-- rows: R1455
+-- note: a lexicographic decreases a, b falls at each edge back though b grows when a falls; the loop runs 8 times and nothing panics (RFC 0195 D1, #3519)
+-- stdout:
+-- 8
+
+module conf.loop_decreases_lex
+
+fn main(cap io: Io) -> Unit {
+    var a: u64 = 2
+    var b: u64 = 0
+    var n: i64 = 0
+    loop 'l decreases a, b {
+        let bz: bool = eq_u64(let b, let 0)
+        if bz {
+            let az: bool = eq_u64(let a, let 0)
+            if az {
+                break 'l
+            }
+            a = sub_checked_u64(let a, let 1)
+            b = 3
+        } else {
+            b = sub_checked_u64(let b, let 1)
+        }
+        n = add_checked_i64(let n, let 1)
+    }
+    let t: Str = std.fmt.show[i64](let n)
+    std.io.print(cap io, let t)
+    ret ()
+}

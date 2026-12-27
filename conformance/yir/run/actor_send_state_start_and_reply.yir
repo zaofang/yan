@@ -1,0 +1,122 @@
+-- spec: 6.4, 9.6
+-- rows: R1552, R1553
+-- note: a state of Send values, a state holding a closure that captures an int, a start closure of an int and a reply of ints are Send, so each crosses to and from the actor's task (#4373)
+-- stdout:
+-- 2
+-- 12
+-- 10
+
+module conf.actor_send_state
+
+record C { xs: List[i64] }
+
+record B { f: Fn() -> i64 }
+
+record K { n: i64 }
+
+fn size(inout self: C) -> i64 {
+    let xs: List[i64] = self.xs
+    let n: i64 = std.list.len[i64](let xs)
+    ret n
+}
+
+fn run_f(inout self: B) -> i64 {
+    let g: Fn() -> i64 = self.f
+    let n: i64 = g()
+    ret n
+}
+
+fn count(inout self: K) -> i64 {
+    let n: i64 = self.n
+    ret n
+}
+
+fn make(let n: i64) -> K {
+    let k: K = K { n: n }
+    ret k
+}
+
+fn ask_c(let c: Actor[C]) -> i64 {
+    let t: Result[C, Stopped | Timeout | Cancelled | Deadlock] = std.actor.take[C, Block, Stopped | Timeout | Cancelled | Deadlock](let c)
+    match t {
+        Ok { value: o } => {
+            var s: C = o
+            let v: i64 = size(inout s)
+            std.actor.put[C, Block](let c, sink s)
+            let r: Result[i64, Stopped | Timeout | Cancelled | Deadlock] = Ok { value: v }
+            let back: Result[i64, Stopped | Timeout | Cancelled | Deadlock] = try std.actor.reply[i64, Stopped | Timeout | Cancelled | Deadlock](sink r)
+            match back {
+                Ok { value: n } => {
+                    ret n
+                }
+                Err { error: _ } => {
+                    ret -1
+                }
+            }
+        }
+        Err { error: _ } => {
+            ret -1
+        }
+    }
+}
+
+fn ask_b(let b: Actor[B]) -> i64 {
+    let t: Result[B, Stopped | Timeout | Cancelled | Deadlock] = std.actor.take[B, Block, Stopped | Timeout | Cancelled | Deadlock](let b)
+    match t {
+        Ok { value: o } => {
+            var s: B = o
+            let v: i64 = run_f(inout s)
+            std.actor.put[B, Block](let b, sink s)
+            ret v
+        }
+        Err { error: _ } => {
+            ret -1
+        }
+    }
+}
+
+fn ask_k(let d: Actor[K]) -> i64 {
+    let t: Result[K, Stopped | Timeout | Cancelled | Deadlock] = std.actor.take[K, Block, Stopped | Timeout | Cancelled | Deadlock](let d)
+    match t {
+        Ok { value: o } => {
+            var s: K = o
+            let v: i64 = count(inout s)
+            std.actor.put[K, Block](let d, sink s)
+            ret v
+        }
+        Err { error: _ } => {
+            ret -1
+        }
+    }
+}
+
+pub fn main(cap io: Io) -> Unit {
+    var xs: List[i64] = std.list.new[i64]()
+    std.list.append[i64](inout xs, sink 1)
+    std.list.append[i64](inout xs, sink 2)
+    let st: C = C { xs: xs }
+    var c: Actor[C] = std.actor.spawn_as[C, Block](sink st, let 1024, let 0)
+    let n1: i64 = ask_c(let c)
+    let s1: Str = std.fmt.show[i64](let n1)
+    std.io.print(cap io, let s1)
+    let k: i64 = 2
+    let f: Fn() -> i64 = fn [let k]() -> i64 {
+        let r: i64 = add_checked_i64(let k, let 10)
+        ret r
+    }
+    let sb: B = B { f: f }
+    var b: Actor[B] = std.actor.spawn_as[B, Block](sink sb, let 1024, let 0)
+    let n2: i64 = ask_b(let b)
+    let s2: Str = std.fmt.show[i64](let n2)
+    std.io.print(cap io, let s2)
+    let a: i64 = 10
+    let start: Fn() -> K = fn [let a]() -> K {
+        let r: K = make(let a)
+        ret r
+    }
+    var d: Actor[K] = std.actor.start[K, Block](sink start, let 0, let 1024, let 0)
+    let n3: i64 = ask_k(let d)
+    let s3: Str = std.fmt.show[i64](let n3)
+    std.io.print(cap io, let s3)
+    ret ()
+}

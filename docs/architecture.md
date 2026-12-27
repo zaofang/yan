@@ -155,9 +155,33 @@ ask it for a module's front end, elaborated core, diagnostics and items, keyed b
   are named by their trace path. Capability operations are timed, wall and thread CPU, so the
   off-CPU time splits by operation and call site. `--diff REV` reruns the program at REV.
   Interpreter only: hardware counters are M2a and `--causal` M2b; both are refused.
+- **Property tests** (18.4, R301, R303; `yan-core/src/arbitrary.rs`, `yan-interp/src/prop.rs` and
+  `fuzz.rs`): the derived `Arbitrary` of each parameter type is Yan Core that reads its choices
+  through one intrinsic, `prop_choice(kind, bound)`; the host keeps the choice sequence (prefix,
+  seeded stream, draws and bounds) and the case, target, shrink and fuzz loops (#4092). The
+  generators are compiled apart from the test and run with no coverage sink, so the test's program,
+  coverage and compare log are as if the host drew the arguments. The loops run over an `Engine`:
+  the interpreter, or under `yan test --ub` the checked machine (`yan-cli/src/ubtest.rs`), where
+  the test's entry draws its arguments with the generators and is lowered once by
+  `yan_mir::lower_property_case`, so `prop_choice`, `target` and `assume` reach the case's host
+  (`yan_machine::Case`); each case is one machine run, and a UB fails its case keyed by its 6.7
+  item (R1496). The std types the generators name (`Arbitrary::std_types`: a character's draw
+  reads `chr`'s `EncodingError`) join the entry as the elaborator declares them
+  (`yan_elab::std_types`), so the machine has their layouts (#4098). Native code refuses the three runtime calls until it binds them (#4093).
+- **Fuzzing coverage** (18.4, R303; `yan-rt/src/cov.rs`, `yan-interp/src/fuzz.rs`,
+  `yan-machine/src/cov.rs`): one `yan_rt::cov::Trace` (a 64 KiB hashed map of hit counts and a
+  compare log) is what the fuzz loop reads, and `Engine::run` fills it for the test's own run. The
+  interpreter's VM records into it through the `Edges` sink of `cov.rs` and `opcov.rs`; the
+  checked machine records into it from the test function's entry to its return (the generators run
+  before it in the same program and are not covered): each `Branch` and `Switch` taken, integer
+  compare operands, and the value classes of integer ops and runtime calls (`yan_rt::cov::class`,
+  shared with `opcov`). So `yan test --fuzz NAME --ub` (`yan-cli/src/fuzz.rs`,
+  `ubtest::fuzz`) runs the same loop, seeds, saved inputs and corpus as the plain run, each case
+  one machine run of the test lowered once (#4093).
 - **Schedule exploration** (18.4, R304; `yan-interp/src/explore.rs`, `yan test --explore` in
   `yan-cli/src/explore.rs`): while a policy is bound, a `par concurrent` task yields before each
-  synchronizing operation (atomic, `Mutex`, channel, `select`), the CHESS scheduling points, and
+  synchronizing operation (atomic, `Mutex`, channel, `select`, an actor send, and a handler call's
+  or `@reentrant` retake of the actor state), the CHESS scheduling points, and
   `run_tasks` asks the policy which runnable task goes next and records the choice. The runner
   replays choice prefixes depth first (`explore`), samples them for Knuth's estimate, or runs
   `yan_rt::pct::Pct` (`pct`), then shrinks a failing schedule by preemption count and writes it to
@@ -170,6 +194,12 @@ ask it for a module's front end, elaborated core, diagnostics and items, keyed b
   non-recursive sums are split into scalar slots (a sum is a tag slot followed by every variant's
   slots). `match` lowers to Maranget decision trees (#114). `Str` and `List` are pointers to `yan-rt`
   blocks that are never freed yet.
+- **Certificate checker** (`yan-cert`, RFC 0203, R340): the trusted base of check removal. It makes
+  the verification conditions of backend MIR itself (D4), replays an untrusted certificate's
+  derivations (combine, round, split, close; exact `i128`, D3) without search, and returns a
+  `Discharged<'p>` token that only its `check` builds and that borrows the program (D6). It depends
+  on `yan-mir` and `yan-core` only. Parked: no build calls it until the prover pass (#4140) and the
+  backend that honours the token (#4142).
 - **Cranelift** (`yan-cg-cranelift`): JIT with lazy stubs (a function compiles on first call, #117).
   No AOT object output or linking yet.
 - **Leak counter**: `yan run --report-live` prints `live: N` to stderr at exit, N being the
@@ -192,7 +222,8 @@ ask it for a module's front end, elaborated core, diagnostics and items, keyed b
 - **Reference agent loop** (`yan agent`, RFC 0014): two phases. Spec phase: the model writes the
   signature, contracts and `ex` examples; the spec gate checks them (E619, `post` names, R767). Body
   phase: the model writes the body under a frozen spec; holes (`...`) elaborate and run as
-  `unreachable`. Models are reached through a `cmd:` adapter; the toolchain has no HTTPS.
+  `unreachable`. Models are reached through a `cmd:` adapter; the toolchain has no HTTPS. The
+  system prompt is `yan skill` unless `--primer` names another (#4151).
 - **`yan review`** (RFC 0023): a review report over item hashes between two revisions, with the test
   verdict cache.
 - **Diagnostics** (`yan-diag`, section 18, 25): one record, three renderings (line, prose, JSON),

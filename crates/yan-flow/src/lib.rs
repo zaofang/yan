@@ -105,6 +105,21 @@ impl Cfg {
         self.events.len()
     }
 
+    /// Whether `to` is reachable from `from` along the edges added so far.
+    pub fn reaches(&self, from: Node, to: Node) -> bool {
+        let mut seen = vec![false; self.succs.len()];
+        let mut stack = vec![from];
+        while let Some(n) = stack.pop() {
+            if n == to {
+                return true;
+            }
+            if !std::mem::replace(&mut seen[n.0], true) {
+                stack.extend(self.succs[n.0].iter().copied());
+            }
+        }
+        false
+    }
+
     pub fn is_empty(&self) -> bool {
         self.events.is_empty()
     }

@@ -1,0 +1,20 @@
+# spec: 14.1, 10.1
+# rows: R1459
+# note: a `pre` of more than one operation that reads a stage parameter holds the instance's value in its helper; `f[12]` fails it (#3518)
+# stdout:
+# 4
+# 4
+# exit: 101
+
+def f[n: Nat](x: int) -> int:
+    pre n > 0 and n < 10
+    return x + n
+
+def g[n: Nat](x: int) -> int:
+    pre n > 0
+    return x + n
+
+pub def main() uses io:
+    io.print(g[3](1))
+    io.print(f[3](1))
+    io.print(f[12](1))

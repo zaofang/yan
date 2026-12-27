@@ -1,0 +1,6 @@
+spec = "18.4"
+rows = ["R1496", "R1380"]
+note = "under `yan test --ub` a property case that reads outside its allocation fails as `ub(3)`; shrinking keeps the item, so the counterexample is the least index whose read is outside the allocation, and the property test whose reads stay inside passes"
+commands = [["test", "--ub"]]
+exit = 1
+milestone = "M2a"

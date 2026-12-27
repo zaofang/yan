@@ -30,6 +30,9 @@ pub(crate) struct Refs {
     pub floored: bool,
     /// A byte string literal, which is a `bytes` (R1275).
     pub bytes: bool,
+    /// The type paths of two segments, `encoding.EncodingError`, which reach a std type
+    /// through its module even where the module declares one of that name (R1274).
+    pub qualified: HashSet<(String, String)>,
 }
 
 /// The references of `m`.
@@ -205,22 +208,34 @@ fn func(f: &j::FuncDef, r: &mut Refs) {
         cs.iter().for_each(|c| r.path(&c.path));
     }
     if let Some(b) = &f.body {
-        for c in &b.contracts {
-            match c {
-                j::Contract::Pre(e) | j::Contract::Post(e) | j::Contract::Decreases(e) => {
-                    expr(e, r);
-                }
-                j::Contract::Cost { steps, alloc } => {
-                    steps.iter().chain(alloc).for_each(|e| expr(e, r));
-                }
-                // `with` binds names for the example; a panic kind and text name no item.
-                j::Contract::Ex { expr: e, with, .. } => {
-                    expr(e, r);
-                    with.iter().for_each(|(_, e)| expr(e, r));
-                }
+        contracts(&b.contracts, r);
+        stmts(&b.stmts, r);
+    }
+}
+
+/// Names mentioned by parsed function and loop clauses, excluding literals and binders.
+pub fn contract_references(clauses: &[j::Contract], loops: &[j::LoopContract]) -> HashSet<String> {
+    let mut r = Refs::default();
+    contracts(clauses, &mut r);
+    loop_contracts(loops, &mut r);
+    r.names
+}
+
+fn contracts(cs: &[j::Contract], r: &mut Refs) {
+    for c in cs {
+        match c {
+            j::Contract::Pre(e) | j::Contract::Post(e) | j::Contract::Decreases(e) => {
+                expr(e, r);
+            }
+            j::Contract::Cost { steps, alloc } => {
+                steps.iter().chain(alloc).for_each(|e| expr(e, r));
+            }
+            // `with` binds names for the example; a panic kind and text name no item.
+            j::Contract::Ex { expr: e, with, .. } => {
+                expr(e, r);
+                with.iter().for_each(|(_, e)| expr(e, r));
             }
         }
-        stmts(&b.stmts, r);
     }
 }
 
@@ -228,10 +243,14 @@ fn ty(t: &j::Type, r: &mut Refs) {
     match t {
         j::Type::Named { path, args } | j::Type::Dyn { path, args } => {
             r.path(path);
+            if let [m, n] = path.as_slice() {
+                r.qualified.insert((m.clone(), n.clone()));
+            }
             targs(args, r);
         }
         j::Type::Callable {
             par: _,
+            once: _,
             params,
             ret,
             fail,

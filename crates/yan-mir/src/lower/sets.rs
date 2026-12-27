@@ -27,7 +27,7 @@ impl<'m> Fn<'_, 'm> {
             };
             let k = self.shape(k)?;
             let mut schema = String::new();
-            Self::key_schema(&k, &mut schema)?;
+            self.key_schema(&k, &mut schema)?;
             let schema = self.lit(&schema);
             let r = self.rt(
                 RtFn::MapNew,
@@ -122,7 +122,7 @@ impl<'m> Fn<'_, 'm> {
             (copy.clone(), bm, copy)
         } else {
             let mut schema = String::new();
-            Self::key_schema(&k, &mut schema)?;
+            self.key_schema(&k, &mut schema)?;
             let schema = self.lit(&schema);
             let out = self.rt(
                 RtFn::MapNew,

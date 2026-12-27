@@ -273,6 +273,25 @@ impl<'a> Fold<'a> {
     }
 
     pub(super) fn call_marked(&mut self, c: &y::Call) -> R<Expr> {
+        // Elaboration passes a place only to a function, capability operation or trait method
+        // of the module; the std forms below read value arguments alone and would drop it
+        // (#3674 review).
+        if c.args.iter().any(|a| matches!(a, y::Arg::Place(..))) {
+            let p = c.path.join(".");
+            let fns = self.marks.fns;
+            // A `Method` mark prints the call on its receiver, which a local of the method's
+            // name does not shadow (#3676).
+            let module = fns.contains_key(&p)
+                || caps::operation(c, fns)
+                || trait_call::unqualified(c, fns, &self.types)
+                || self.marks.call_mark(c, &Mark::Method).is_some();
+            if p.starts_with("std.") || !module {
+                return no(format!(
+                    "a place argument to `{p}`, which is not a module function"
+                ));
+            }
+            return self.plain_call(c, &p);
+        }
         if let Some(x) = self.marked_bytes(c)? {
             return Ok(x);
         }
@@ -281,8 +300,10 @@ impl<'a> Fold<'a> {
         }
         if let Some(m) = self.marks.call_mark(c, &Mark::Prelude) {
             let vals = self.values(c);
-            if let ("int_pow" | "bigint_pow" | "std.math.pow" | "std.math.pown", [a, b, ..]) =
-                (c.path.join(".").as_str(), vals.as_slice())
+            if let (
+                "std.prelude.int_pow" | "std.prelude.bigint_pow" | "std.math.pow" | "std.math.pown",
+                [a, b, ..],
+            ) = (c.path.join(".").as_str(), vals.as_slice())
             {
                 self.marks.accept(m);
                 let args = vec![arg(self.atom(a)?), arg(self.atom(b)?)];
@@ -339,13 +360,17 @@ impl<'a> Fold<'a> {
         }
         let p = c.path.join(".");
         let vals = self.values(c);
-        // `int_pow` and `bigint_pow` have no call form in Yan Agent; `math.pow` does, so it needs
-        // the mark; without name-table facts, the module carrying `int_pow` is the sign of a `**`.
+        // The prelude's `int_pow` and `bigint_pow` have no call form in Yan Agent: elaboration
+        // names them by their full path, and a bare call is theirs unless the module has its own
+        // (#3559), which is a plain call. `math.pow` has one, so it needs the mark; without
+        // name-table facts, the module carrying the prelude `int_pow` is the sign of a `**`.
         let mark = self.marks.call_mark(c, &Mark::Operator);
         let pow = match (p.as_str(), vals.len()) {
-            ("int_pow" | "bigint_pow", 2) => true,
+            ("std.prelude.int_pow" | "std.prelude.bigint_pow", 2) => true,
+            ("int_pow" | "bigint_pow", 2) => !self.marks.own.contains(&p),
             ("std.math.pow" | "std.math.pown", 3) => {
-                mark.is_some() || (!self.marks.sourced && self.marks.fns.contains_key("int_pow"))
+                mark.is_some()
+                    || (!self.marks.sourced && self.marks.fns.contains_key("std.prelude.int_pow"))
             }
             _ => false,
         };
@@ -353,6 +378,14 @@ impl<'a> Fold<'a> {
             mark.into_iter().for_each(|m| self.marks.accept(m));
             let (a, b) = (self.atom(vals[0])?, self.atom(vals[1])?);
             return Ok(e(ExprKind::Binary("**", Box::new(a), Box::new(b))));
+        }
+        // `abs(x)` of a `bigint` lowers to the prelude's `bigint_abs`, which has no call form in
+        // Yan Agent either (R1445).
+        if let ("std.prelude.bigint_abs", [x]) | ("bigint_abs", [x]) = (p.as_str(), vals.as_slice())
+            && (p.starts_with("std.") || !self.marks.own.contains(&p))
+        {
+            let x = self.atom(x)?;
+            return Ok(call(name("abs"), vec![arg(x)]));
         }
         if p == "std.text.concat" {
             return self.concat(c);
@@ -435,9 +468,14 @@ impl<'a> Fold<'a> {
             }
             return self.std_call(c, m, f);
         }
+        self.plain_call(c, &p)
+    }
+
+    /// `c` as a call of a module function, or of a method on its receiver.
+    fn plain_call(&mut self, c: &y::Call, p: &str) -> R<Expr> {
         let mut args = self.args(&c.args)?;
         let marks = self.marks.args(c);
-        let names = self.marks.fns.get(&p);
+        let names = self.marks.fns.get(p);
         for (i, a) in args.iter_mut().enumerate() {
             match (marks.get(i), names.and_then(|n| n.get(i))) {
                 (Some(Some((Mark::Keyword, _))), Some(n)) => a.name = Some(n.clone()),

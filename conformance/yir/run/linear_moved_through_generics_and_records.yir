@@ -1,0 +1,59 @@
+-- spec: 5.4, 10.1
+-- rows: R1533, R1535
+-- note: a record that holds a `@linear` value is consumed by taking that value out, and a generic body that only moves a value of its type parameter, into a record, a list or its result, may be given a `@linear` type (RFC 0218 D1, D3, #4299)
+-- stdout:
+-- 3 4 5
+
+module conf.linear_moved_through_generics_and_records
+
+@linear
+record Handle { fd: i64 }
+
+record Pair { h: Handle, n: i64 }
+
+record Box[T: Type] { v: T }
+
+fn close(sink h: Handle) -> i64 {
+    let n: i64 = h.fd
+    ret n
+}
+
+fn id[T: Type](sink x: T) -> T {
+    ret x
+}
+
+fn wrap[T: Type](sink x: T) -> Box[T] {
+    let b: Box[T] = Box[T] { v: x }
+    ret b
+}
+
+fn through[T: Type](sink x: T) -> T {
+    var xs: List[T] = std.list.new[T]()
+    std.list.append[T](inout xs, sink x)
+    let y: T = std.list.pop[T](inout xs)
+    ret y
+}
+
+fn main(cap io: Io) -> Unit {
+    let h: Handle = Handle { fd: 3 }
+    let p: Pair = Pair { h: h, n: 1 }
+    let k: Handle = move p.h
+    let a: i64 = close(sink k)
+    let g: Handle = Handle { fd: 4 }
+    let j: Handle = id[Handle](sink g)
+    let b: Box[Handle] = wrap[Handle](sink j)
+    let m: Handle = move b.v
+    let c: i64 = close(sink m)
+    let q: Handle = Handle { fd: 5 }
+    let r: Handle = through[Handle](sink q)
+    let d: i64 = close(sink r)
+    let s1: Str = std.fmt.show[i64](let a)
+    let s2: Str = std.fmt.show[i64](let c)
+    let s3: Str = std.fmt.show[i64](let d)
+    let t1: Str = std.text.concat(let s1, let " ")
+    let t2: Str = std.text.concat(let t1, let s2)
+    let t3: Str = std.text.concat(let t2, let " ")
+    let t4: Str = std.text.concat(let t3, let s3)
+    std.io.print(cap io, let t4)
+    ret ()
+}

@@ -1,0 +1,11 @@
+# spec: 14.4
+# rows: R1463
+# note: N37 collects nothing for a name bound to an adapter over a name that reaches iter.repeat with no n, even when the list use sits in a nested block
+# expect: E203 at 10:12
+
+def via_adapter(flag: bool) -> int:
+    src = iter.repeat(1)
+    xs = [5].iter().chain(src)
+    if flag:
+        xs.sort()
+    return 0

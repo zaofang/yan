@@ -1,0 +1,38 @@
+-- spec: 4.5, 4.6, 6.4
+-- rows: R1292, R1551
+-- note: a std container holds the closures put into it, so a closure that is not Sync, read back by an index, a `for` loop, a dict index or `get`, is E417 at a `par` parameter (#4363)
+-- expect: E417 at 18:8
+-- expect: E417 at 25:18
+-- expect: E417 at 31:8
+-- expect: E417 at 37:21
+
+both(f: par (int) -> int) -> int =
+  par
+    let a = f(1)
+    let b = f(2)
+  a + b
+
+via_index(c: Cell[int]) -> int =
+  let h: par (int) -> int = x -> x + c.get()
+  let xs = [h]
+  both(xs[0])
+
+via_for(c: Cell[int]) -> int =
+  let h: par (int) -> int = x -> x + c.get()
+  let xs = [h]
+  var s = 0
+  for f in xs
+    s = s + both(f)
+  s
+
+via_dict(c: Cell[int]) -> int =
+  let h: par (int) -> int = x -> x + c.get()
+  let d = {"a": h}
+  both(d["a"])
+
+via_get(c: Cell[int]) -> int =
+  let h: par (int) -> int = x -> x + c.get()
+  let xs = [h]
+  match xs.get(0)
+    Some(f) -> both(f)
+    None -> 0

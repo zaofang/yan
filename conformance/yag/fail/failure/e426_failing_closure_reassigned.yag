@@ -1,0 +1,41 @@
+# spec: 4.6
+# rows: R1339
+# note: a var reassigned from a fail-transparent closure, by a copy or a closure literal, carries its failure, and a closure literal assigned into a record field is stored; the var called where it is made stays (#4305)
+# expect: E426 at 23:12
+# expect: E426 at 28:12
+# expect: E426 at 32:11
+
+class Bad:
+    code: int
+
+class Box:
+    f: Callable[[int], int]
+
+def check(v: int) -> int fail Bad:
+    if v < 0:
+        fail Bad(code=v)
+    return v
+
+def reassigned() -> Callable[[int], int] fail Bad:
+    g: Callable[[int], int] = lambda v: check(v)?
+    h: Callable[[int], int] = lambda v: v
+    h = g
+    return h
+
+def literal() -> Callable[[int], int] fail Bad:
+    h: Callable[[int], int] = lambda v: v
+    h = lambda v: check(v)?
+    return h
+
+def field() -> Box fail Bad:
+    b = Box(f=lambda v: v)
+    b.f = lambda v: check(v)?
+    return b
+
+def used_here(x: int) -> int fail Bad:
+    h: Callable[[int], int] = lambda v: v
+    h = lambda v: check(v)?
+    return h(x)?
+
+pub def main() uses io:
+    io.print(str(used_here(-3) else e -> e.code))

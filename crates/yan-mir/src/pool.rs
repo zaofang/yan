@@ -8,8 +8,13 @@
 //! the caller's code for the enclosing frame's drops: it stores the locals that code reads in
 //! exit words of its own and returns the code of the exit; `PoolRun` reports the lowest arm's
 //! code and the caller loads those words and jumps there.
+//!
+//! Every plain `par`, on the pool or not, holds what its arms write to its join (R1515,
+//! `yan_rt::held`): [`hold`] puts `HoldBegin` after each fork and `HoldEnd` after each join and
+//! each `Leave`, and the pool's exit edges end the hold as the `Leave` they stand for does. A
+//! `par` whose arms write nothing, by what they run or call, needs no hold ([`unheld`]).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::co::{live_sets, map_inst, map_term, new_block, new_local, term_uses, uses_defs};
 use crate::*;
@@ -31,17 +36,21 @@ pub struct Inline {
 pub fn run(p: &mut Program) -> Vec<Inline> {
     let n = p.funcs.len();
     let safe = safe_funcs(p);
+    let quiet = quiet_funcs(p, &safe);
     let mut outlined: Vec<Func> = Vec::new();
     let mut inline = Vec::new();
     for g in 0..n {
+        let unheld = unheld(&p.funcs[g], &quiet);
         if !p.funcs[g].pinned.is_empty() || p.funcs[g].name.ends_with("$co") {
+            hold(&mut p.funcs[g], &unheld);
             continue;
         }
         let mut tried: HashSet<BlockId> = HashSet::new();
         while let Some(site) = next_site(&p.funcs[g], &tried) {
             tried.insert(site);
+            let held = !unheld.contains(&(site, p.funcs[g].blocks[site as usize].insts.len() - 1));
             let kept = region(p, &p.funcs[g], site, &safe)
-                .and_then(|r| transform(&mut p.funcs[g], &r, n, &mut outlined));
+                .and_then(|r| transform(&mut p.funcs[g], &r, n, &mut outlined, held));
             if let Err(why) = kept {
                 let b = &p.funcs[g].blocks[site as usize];
                 inline.push(Inline {
@@ -51,9 +60,48 @@ pub fn run(p: &mut Program) -> Vec<Inline> {
                 });
             }
         }
+        hold(&mut p.funcs[g], &unheld);
     }
     p.funcs.extend(outlined);
     inline
+}
+
+/// A place in a function: a block and an instruction's index in it.
+type Place = (BlockId, usize);
+
+/// Hold what each plain `par` of `f` writes from its fork to its join or to an arm's `Leave`,
+/// whether its arms run inline or on the pool, but for the forks, joins and `Leave`s in
+/// `unheld`, of blocks that write nothing. An outlined arm holds nothing itself: the pool holds
+/// what it writes.
+fn hold(f: &mut Func, unheld: &HashSet<Place>) {
+    for (at, b) in f.blocks.iter_mut().enumerate() {
+        let at = at as BlockId;
+        let mut i = 0;
+        let mut was = 0;
+        while i < b.insts.len() {
+            let rt = match b.insts[i] {
+                _ if unheld.contains(&(at, was)) => None,
+                Inst::Arm(ArmEvent::Fork) => Some(RtFn::HoldBegin),
+                Inst::Arm(ArmEvent::Join | ArmEvent::Leave) => Some(RtFn::HoldEnd),
+                _ => None,
+            };
+            was += 1;
+            if let Some(rt) = rt {
+                let line = b.lines.get(i).copied().unwrap_or(0);
+                b.insts.insert(
+                    i + 1,
+                    Inst::Rt {
+                        dst: None,
+                        f: rt,
+                        args: Vec::new(),
+                    },
+                );
+                b.lines.insert(i + 1, line);
+                i += 1;
+            }
+            i += 1;
+        }
+    }
 }
 
 /// The functions whose every instruction may run on a worker, to a fixed point.
@@ -104,6 +152,107 @@ fn safe_funcs(p: &Program) -> Vec<bool> {
             return safe;
         }
     }
+}
+
+/// Whether `i` writes to stdout or stderr itself.
+fn writes(i: &Inst) -> bool {
+    matches!(
+        i,
+        Inst::Rt {
+            f: RtFn::Print | RtFn::Eprint,
+            ..
+        }
+    )
+}
+
+/// The functions that write nothing to stdout or stderr, themselves or by a call: pool-safe
+/// ones (`safe`, which run no task, indirect call or other runtime operation) with no `print`
+/// or `eprint` and calling only such functions, to a fixed point.
+fn quiet_funcs(p: &Program, safe: &[bool]) -> Vec<bool> {
+    let mut quiet: Vec<bool> = (p.funcs.iter().enumerate())
+        .map(|(g, f)| safe[g] && f.blocks.iter().all(|b| !b.insts.iter().any(writes)))
+        .collect();
+    loop {
+        let mut changed = false;
+        for g in 0..quiet.len() {
+            if quiet[g]
+                && p.funcs[g].blocks.iter().any(|b| {
+                    b.insts
+                        .iter()
+                        .any(|i| matches!(i, Inst::Call { func, .. } if !quiet[*func as usize]))
+                        || matches!(b.term, Term::TailCall { func, .. } if !quiet[func as usize])
+                })
+            {
+                quiet[g] = false;
+                changed = true;
+            }
+        }
+        if !changed {
+            return quiet;
+        }
+    }
+}
+
+/// The forks, joins and arm `Leave`s of the plain `par` blocks of `f` whose arms write nothing
+/// (R1515): no hold is needed for them, which keeps a `par` that only computes as cheap as
+/// before. A `par` whose arms' control flow is not the shape lowering makes is held.
+fn unheld(f: &Func, quiet: &[bool]) -> HashSet<Place> {
+    let ok = |i: &Inst| match i {
+        Inst::Rt { f, .. } => f.pool_safe() && !writes(i),
+        Inst::Call { func, .. } => quiet[*func as usize],
+        Inst::CallIndirect { .. } => false,
+        _ => true,
+    };
+    let mut out = HashSet::new();
+    for site in 0..f.blocks.len() as BlockId {
+        let blk = &f.blocks[site as usize];
+        if !matches!(blk.insts.last(), Some(Inst::Arm(ArmEvent::Fork))) {
+            continue;
+        }
+        let Term::Jump(entry) = blk.term else {
+            continue;
+        };
+        // Walk the arms at the nesting depth of `par` blocks inside them, to the join and the
+        // `Leave`s at depth 0.
+        let mut places = vec![(site, blk.insts.len() - 1)];
+        let mut depth: HashMap<BlockId, i64> = HashMap::new();
+        let mut work = vec![(entry, 0i64)];
+        let silent = 'walk: loop {
+            let Some((b, d0)) = work.pop() else {
+                break true;
+            };
+            match depth.insert(b, d0) {
+                Some(d) if d == d0 => continue,
+                Some(_) => break false,
+                None => {}
+            }
+            let blk = &f.blocks[b as usize];
+            let mut d = d0;
+            for (k, i) in blk.insts.iter().enumerate() {
+                match i {
+                    Inst::Arm(ArmEvent::Fork) => d += 1,
+                    Inst::Arm(ArmEvent::Join | ArmEvent::Leave) if d == 0 => {
+                        places.push((b, k));
+                        continue 'walk;
+                    }
+                    Inst::Arm(ArmEvent::Join | ArmEvent::Leave) => d -= 1,
+                    i if !ok(i) => break 'walk false,
+                    _ => {}
+                }
+            }
+            match &blk.term {
+                Term::Jump(_) | Term::Branch { .. } | Term::Switch { .. } => {
+                    work.extend(crate::co::succs(&blk.term).into_iter().map(|s| (s, d)));
+                }
+                Term::Panic(_) | Term::PanicFields { .. } => {}
+                _ => break false,
+            }
+        };
+        if silent {
+            out.extend(places);
+        }
+    }
+    out
 }
 
 fn first_arm(b: &Block) -> Option<ArmEvent> {
@@ -234,7 +383,13 @@ fn word(t: Ty) -> bool {
     }
 }
 
-fn transform(f: &mut Func, r: &Region, funcs: usize, out: &mut Vec<Func>) -> Result<(), String> {
+fn transform(
+    f: &mut Func,
+    r: &Region,
+    funcs: usize,
+    out: &mut Vec<Func>,
+    held: bool,
+) -> Result<(), String> {
     let n = r.arms.len();
     let live = live_sets(f);
     let defs: Vec<HashSet<Local>> = r
@@ -499,6 +654,10 @@ fn transform(f: &mut Func, r: &Region, funcs: usize, out: &mut Vec<Func>) -> Res
     for (j, x) in r.exits.iter().enumerate() {
         let mut ex = loads(xslots[j].clone());
         ex.push(rt(None, RtFn::EnvFree, vec![Operand::Local(fr)]));
+        // The arm's `Leave`, which ran on a worker, ends the block's hold.
+        if held {
+            ex.push(rt(None, RtFn::HoldEnd, Vec::new()));
+        }
         targets.push(new_block(f, ex, Term::Jump(x.target)));
     }
     let otherwise = new_block(f, Vec::new(), Term::Panic("unreachable"));

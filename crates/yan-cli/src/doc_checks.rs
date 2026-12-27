@@ -27,6 +27,24 @@ pub fn mark(
     Ok(())
 }
 
+/// The verdicts of the fences of guide page `key` (`docs/<stem>.md`), its text `page`, by test
+/// id (`docs/<stem>.md#fenceK`), numbered as `yan test` numbers them (R315, R316).
+pub fn guide(
+    key: &str,
+    page: &str,
+    verdicts: &BTreeMap<String, (Run, String)>,
+) -> BTreeMap<String, Check> {
+    let lines: Vec<&str> = page.lines().collect();
+    yan_ide::examples::fence_bodies(&lines)
+        .into_iter()
+        .map(|(k, _)| {
+            let id = format!("{key}#fence{k}");
+            let c = check(verdicts.get(&id).map(|(v, _)| v));
+            (id, c)
+        })
+        .collect()
+}
+
 /// The test ids `yan test` gives the `ex` lines and doc fences of module `module`, the text
 /// `src` of `file`: the same numbering, including fences it cannot run.
 fn ids(file: &str, src: &str, module: &str) -> Vec<String> {

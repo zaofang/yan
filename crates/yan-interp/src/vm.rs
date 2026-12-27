@@ -17,6 +17,10 @@ pub(crate) struct Clo {
     pub(crate) captured: Vec<Value>,
     /// How many of `captured` are values; the rest are capability handles.
     values: usize,
+    /// The stack slot of each place a capture by reference reaches, in `Code::by_ref` order
+    /// (RFC 0121 D3). The closure does not escape (E406), so the place outlives it, and the
+    /// place is not otherwise accessed while it lives (E402).
+    slots: Vec<usize>,
 }
 
 pub(crate) struct Vm<'o> {
@@ -99,6 +103,8 @@ struct Task {
     height: usize,
     /// The innermost cancel scope open in the task's own frame.
     scope: u64,
+    /// The output the task's plain `par` blocks hold (R1515).
+    hold: yan_rt::held::Hold,
 }
 
 /// A `par concurrent` block that yielded mid-run.
@@ -240,7 +246,7 @@ fn int_panic<T>(kind: &str, op: IntOp, ty: u8, a: i128, b: i128) -> R<T> {
             kind,
             text::overflow(op, a, b, ty),
             vec![
-                ("type", Operand::Type(ty)),
+                ("type", Operand::Type(ty.into())),
                 ("left", Operand::Int(a)),
                 ("right", Operand::Int(b)),
             ],
@@ -400,6 +406,11 @@ impl<'o> Vm<'o> {
         self.it.limits = Some((l, 0, 0, yan_rt::heap::live()));
     }
 
+    /// The live heap bytes when [`Vm::limit`] set the budget, after the VM itself was made.
+    pub(crate) fn heap_base(&self) -> Option<usize> {
+        self.it.limits.map(|(.., base)| base)
+    }
+
     pub(crate) fn host_deadline(&self) -> Option<std::time::Instant> {
         self.it.limits.and_then(|(l, _, _, _)| l.deadline)
     }
@@ -542,6 +553,24 @@ impl<'o> Vm<'o> {
     /// [`Vm::apply`] for a closure that outlives the call that took it (an actor message, a
     /// supervisor's start, a `Lazy` initializer): only a non-escaping closure may fail (4.6),
     /// so a failure here is refused by name.
+    /// Run function `f` on `args` to its end, as [`Vm::apply`] runs a closure; a failure is
+    /// refused by name, as [`Vm::apply_stored`] refuses one.
+    pub(crate) fn run_code(&mut self, f: usize, args: Vec<Value>, what: &str) -> R<Value> {
+        let base = self.stack.len();
+        let n = args.len();
+        self.stack.extend(args);
+        self.enter(f, None, base, n);
+        let chain = mem::replace(&mut self.chain, false);
+        let r = self.exec(f, base);
+        self.chain = chain;
+        let r = r?;
+        release(&mut self.stack, base);
+        match r {
+            Ok(v) => Ok(v),
+            Err(_) => unsupported(format!("a failure of {what}")),
+        }
+    }
+
     pub(crate) fn apply_stored(&mut self, c: &Rc<Clo>, args: Vec<Value>, what: &str) -> R<Value> {
         match self.apply(c, args)? {
             Ok(v) => Ok(v),
@@ -585,6 +614,31 @@ impl<'o> Vm<'o> {
                     self.stack[base + *r as usize] = v.clone();
                 }
             }
+            // A capture by reference moves the place's value in for the call; the frame's
+            // end hands it back (`hand_back`).
+            for (&(r, at_reg), &at) in code.by_ref.iter().zip(&c.slots) {
+                if (r as usize) >= nargs.min(np) {
+                    self.stack[base + r as usize] = mem::take(&mut self.stack[at]);
+                    self.stack[base + at_reg as usize] = Value::Int(at as i128);
+                }
+            }
+        }
+    }
+
+    /// Write each capture by reference of the frame at `base` back to its place, however the
+    /// frame ends: a call of the closure reads and writes the place itself, and a failing call
+    /// leaves it the value the body last gave it (RFC 0121 D3, R765).
+    #[inline(never)]
+    fn hand_back(&mut self, code: &Code, base: usize) {
+        for &(r, at_reg) in &code.by_ref {
+            let Some(slot) = self.stack.get_mut(base + at_reg as usize) else {
+                continue;
+            };
+            let Value::Int(at) = mem::take(slot) else {
+                continue;
+            };
+            let v = mem::take(&mut self.stack[base + r as usize]);
+            self.stack[at as usize] = v;
         }
     }
 
@@ -620,6 +674,7 @@ impl<'o> Vm<'o> {
                             seg: Vec::new(),
                             height: 0,
                             scope,
+                            hold: Default::default(),
                         })
                         .collect(),
                     None,
@@ -739,7 +794,9 @@ impl<'o> Vm<'o> {
             }
             let prev_chain = mem::replace(&mut self.chain, true);
             self.it.scope = tasks[i].scope;
+            crate::hold::enter_task(&mut self.it, mem::take(&mut tasks[i].hold));
             let r = self.resume_into(code, &mut pc, base, &chain);
+            tasks[i].hold = crate::hold::leave_task(&mut self.it);
             tasks[i].scope = mem::replace(&mut self.it.scope, outer_scope);
             self.chain = prev_chain;
             if self.cov == crate::cov::Mode::Profile {
@@ -790,6 +847,9 @@ impl<'o> Vm<'o> {
                 self.it.progress += 1;
             }
             t.done = true;
+            if let Err(e) = crate::hold::finish_task(&mut self.it, mem::take(&mut t.hold), false) {
+                break Err(e);
+            }
             if !self.it.task_done
                 && let Err(v) = &r
             {
@@ -833,6 +893,13 @@ impl<'o> Vm<'o> {
         if self.it.in_par == 0 {
             self.suspended.clear();
         }
+        // A run that stops writes what its tasks held, unless it overflowed (R1515).
+        if out.is_err() {
+            let overflowed = crate::hold::overflowed(&out);
+            for t in &mut tasks {
+                crate::hold::finish_task(&mut self.it, mem::take(&mut t.hold), overflowed)?;
+            }
+        }
         Ok(match out? {
             Some(r) => Flow::Exit(r),
             None => Flow::Done,
@@ -847,6 +914,11 @@ impl<'o> Vm<'o> {
     }
 
     fn exec(&mut self, f: usize, base: usize) -> R<Result<Value, Value>> {
+        // The call that would run past the host stack panics `stack` (RFC 0210 D3); the
+        // caller's frame names the call.
+        if yan_rt::stack_guard::near_end() {
+            return crate::panic(yan_rt::stack_guard::KIND);
+        }
         let mut code = self.codes[f].clone();
         let (deadline, shielded, floor) =
             (self.it.deadline, self.it.shielded, self.it.shield_floor);
@@ -870,7 +942,7 @@ impl<'o> Vm<'o> {
         let outer = mem::replace(&mut self.it.deadline, deadline);
         let outer_shielded = mem::replace(&mut self.it.shielded, shielded);
         let outer_floor = mem::replace(&mut self.it.shield_floor, floor);
-        let r = self.resume_into(code, &mut pc, base, callee);
+        let mut r = self.resume_into(code, &mut pc, base, callee);
         let inner_floor = mem::replace(&mut self.it.shield_floor, outer_floor);
         let inner = mem::replace(&mut self.it.deadline, outer);
         let inner_shielded = mem::replace(&mut self.it.shielded, outer_shielded);
@@ -881,6 +953,15 @@ impl<'o> Vm<'o> {
         // So do its `with supervisor` scopes, unless the frame parked to resume later.
         if self.it.park.is_none() {
             crate::supervise::end_frame(&mut self.it, base);
+            // And its plain `par` blocks: what they hold is written, unless it overflowed.
+            if let Err(e) = crate::hold::end_frame(&mut self.it, base, &r)
+                && r.is_ok()
+            {
+                r = Err(e);
+            }
+            if !code.by_ref.is_empty() {
+                self.hand_back(code, base);
+            }
         }
         // So does its `cost` counter.
         if self.costs.last().is_some_and(|c| c.base >= base) {
@@ -994,6 +1075,23 @@ impl<'o> Vm<'o> {
         } else {
             self.exec_ops::<true>(code, pc, base)
         }
+    }
+
+    /// A contract clause failed: panic kind `contract` naming it (R882) with the numeric
+    /// free variables it reads (R883), and a message that says which kind of clause it is.
+    #[cold]
+    fn contract_panic<T>(&self, c: &ContractC, base: usize) -> R<T> {
+        let mut fields = vec![("clause".to_owned(), Operand::Int(c.clause.into()))];
+        if let Some(h) = c.item {
+            fields.push(("item".to_owned(), Operand::Hash(h)));
+        }
+        for (n, r) in &c.vars {
+            if let Some(o) = Operand::of(&self.stack[base + *r as usize]) {
+                fields.push((n.clone(), o));
+            }
+        }
+        let (kind, text) = yan_rt::panic_text::describe(c.kind.site(), &[]);
+        panic_fields(kind, text, fields)
     }
 
     /// `exec_from` under the profile sink (R307): the frame is on the profile's stack while it
@@ -1154,6 +1252,8 @@ impl<'o> Vm<'o> {
                     crate::supervise::begin(&mut self.it, &spec, base)?;
                 }
                 Op::SupEnd => crate::supervise::end(&mut self.it),
+                Op::HoldBegin => crate::hold::begin(&mut self.it, base),
+                Op::HoldEnd => crate::hold::end(&mut self.it)?,
                 Op::DeadlineEnd { saved, floor } => {
                     if let Value::Int(f) = self.stack[base + floor as usize] {
                         self.it.shield_floor = (f as u64 >> 1) as usize;
@@ -1253,10 +1353,20 @@ impl<'o> Vm<'o> {
                     _ => unreachable!("join point continuation is set before the jump"),
                 },
                 Op::Ret(o) => return Ok(Ok(dup(self.val(code, base, o)))),
-                Op::Fail(o) => return Ok(Err(dup(self.val(code, base, o)))),
+                Op::Fail(o) => {
+                    let e = dup(self.val(code, base, o));
+                    if let Some(own) = &code.own {
+                        crate::fails::check(own, &self.stack[base..], &e)?;
+                    }
+                    return Ok(Err(e));
+                }
                 Op::FailShield(o) => {
                     let e = dup(self.val(code, base, o));
-                    return Ok(Err(self.leave_shield(e)));
+                    let e = self.leave_shield(e);
+                    if let Some(own) = &code.own {
+                        crate::fails::check(own, &self.stack[base..], &e)?;
+                    }
+                    return Ok(Err(e));
                 }
                 Op::Par(i) => {
                     let (entries, join) = code.pars[i as usize].clone();
@@ -1299,8 +1409,23 @@ impl<'o> Vm<'o> {
                 Op::Become { site } => {
                     let s = &code.sites[site as usize];
                     let new_base = self.stack.len();
-                    // The frame ends with the tail call, so nothing is lent back to it.
+                    // A capture by reference passed on `inout` would have no place to go back
+                    // to once the frame ends (RFC 0121 D3).
+                    if !code.by_ref.is_empty()
+                        && s.args.iter().any(|a| {
+                            matches!(a, ArgC::Inout(q) if code.by_ref.iter().any(|(r, _)| r == q))
+                        })
+                    {
+                        return unsupported(
+                            "`become` passing a closure's capture by reference `inout`",
+                        );
+                    }
+                    // The frame ends with the tail call, so nothing is lent back to it, and its
+                    // captures by reference go back to their places.
                     self.push_args(code, base, s, false);
+                    if !code.by_ref.is_empty() {
+                        self.hand_back(code, base);
+                    }
                     let target = match self.unbox(s, new_base) {
                         Some((f, _)) => Target::Code(f, None),
                         None => self.target_at(s, base, new_base),
@@ -1433,22 +1558,24 @@ impl<'o> Vm<'o> {
                         crate::cov::clause(code.id, *pc - 1, held);
                     }
                     if !held {
-                        let c = &code.contracts[info as usize];
-                        let mut fields = vec![("clause".to_owned(), Operand::Int(c.clause.into()))];
-                        if let Some(h) = c.item {
-                            fields.push(("item".to_owned(), Operand::Hash(h)));
-                        }
-                        for (n, r) in &c.vars {
-                            let o = Operand::of(&self.stack[base + *r as usize]);
-                            if !matches!(o, Operand::Type(_)) {
-                                fields.push((n.clone(), o));
-                            }
-                        }
-                        return panic_fields(
-                            "contract",
-                            yan_rt::panic_text::generic("contract"),
-                            fields,
-                        );
+                        return self.contract_panic(&code.contracts[info as usize], base);
+                    }
+                }
+                Op::Decreases { info, back } => {
+                    let c = &code.contracts[info as usize];
+                    let at = |r: &Reg| &self.stack[base + *r as usize];
+                    let held = if back {
+                        crate::order::measure_below(c.now.iter().map(at), c.prev.iter().map(at))?
+                    } else {
+                        crate::order::measure_nonneg(c.now.iter().map(at))?
+                    };
+                    // An unchecked measure records no clause event.
+                    let Some(held) = held else { continue };
+                    if COV {
+                        crate::cov::clause(code.id, *pc - 1, held);
+                    }
+                    if !held {
+                        return self.contract_panic(c, base);
                     }
                 }
                 Op::Assert { src, info } => {
@@ -1458,17 +1585,37 @@ impl<'o> Vm<'o> {
                     }
                     if !held {
                         let a = &code.asserts[info as usize];
-                        let mut msg = format!("line {}", a.line);
                         let mut fields = Vec::new();
-                        if let [l, r] = a.sides[..] {
-                            let show = |o| crate::prelude::show(self.val(code, base, o), true);
-                            msg += &format!(": left is {}, right is {}", show(l), show(r));
-                            fields.push(("left", Operand::of(self.val(code, base, l))));
-                            fields.push(("right", Operand::of(self.val(code, base, r))));
+                        // A number's `repr` inside a container, or text's content.
+                        let content = |o, kind| {
+                            use yan_rt::panic_text::SideKind;
+                            match (kind, self.val(code, base, o)) {
+                                (SideKind::Type, _) => String::new(),
+                                (SideKind::Value, v) => crate::prelude::show(v, true),
+                                (SideKind::Text(_), v) => crate::prelude::show(v, false),
+                            }
+                        };
+                        let shown: Vec<String> =
+                            a.sides.iter().map(|(o, k, _)| content(*o, *k)).collect();
+                        let sides = match (&a.sides[..], &shown[..]) {
+                            ([(_, lk, lt), (_, rk, rt)], [l, r]) => Some([
+                                yan_rt::panic_text::Side::new(*lk, lt, l),
+                                yan_rt::panic_text::Side::new(*rk, rt, r),
+                            ]),
+                            _ => None,
+                        };
+                        let msg = yan_rt::panic_text::assert(a.line, sides);
+                        // A side that is no number is left out, as native code leaves it out
+                        // (R796).
+                        if let [(l, ..), (r, ..)] = a.sides[..] {
+                            for (name, o) in [("left", l), ("right", r)] {
+                                if let Some(o) = Operand::of(self.val(code, base, o)) {
+                                    fields.push((name, o));
+                                }
+                            }
                         }
                         for (n, r) in &a.vars {
-                            let o = Operand::of(&self.stack[base + *r as usize]);
-                            if !matches!(o, Operand::Type(_)) {
+                            if let Some(o) = Operand::of(&self.stack[base + *r as usize]) {
                                 fields.push((n.as_str(), o));
                             }
                         }
@@ -1525,14 +1672,24 @@ impl<'o> Vm<'o> {
                         self.count(ALLOC, 1)?;
                     }
                     let c = &code.clos[clo as usize];
+                    // A capture by reference holds its place's slot, not a copy (RFC 0121 D3).
                     let v = Value::Closure(Rc::new(Clo {
                         code: c.code,
                         captured: c
                             .captures
                             .iter()
-                            .map(|o| self.val(code, base, *o).clone())
+                            .map(|o| {
+                                let by_ref = o.konst().is_none()
+                                    && c.by_ref.iter().any(|r| *r as usize == o.idx());
+                                if by_ref {
+                                    Value::Unit
+                                } else {
+                                    self.val(code, base, *o).clone()
+                                }
+                            })
                             .collect(),
                         values: c.values,
+                        slots: c.by_ref.iter().map(|r| base + *r as usize).collect(),
                     }));
                     self.stack[base + dst as usize] = v;
                 }
@@ -1568,10 +1725,10 @@ impl<'o> Vm<'o> {
     /// A `Timeout` that a shield's own expiry raised becomes `ShieldTimeout` as it leaves (R812).
     fn leave_shield(&mut self, mut e: Value) -> Value {
         if let Value::Data { name, .. } = &mut e
-            && name == "Timeout"
+            && crate::std_origin::is(name, "error", "Timeout")
             && self.it.shield_hit.take()
         {
-            *name = "ShieldTimeout".into();
+            *name = crate::std_origin::name("error", "ShieldTimeout");
         }
         e
     }
@@ -1679,7 +1836,8 @@ impl<'o> Vm<'o> {
     fn target_at(&self, s: &Site, base: usize, args: usize) -> Target {
         match &s.callee {
             Callee::Item(f) => Target::Code(*f, None),
-            Callee::Native => Target::Native,
+            // `call_site` reads a top-level `Lazy`; only a `become` of one gets here.
+            Callee::Native | Callee::Lazy { .. } => Target::Native,
             Callee::Extern(e) => Target::Extern(e.clone()),
             Callee::Dyn {
                 methods,
@@ -1769,6 +1927,9 @@ impl<'o> Vm<'o> {
 
     fn call_site(&mut self, code: &Code, base: usize, site: u32) -> R<Result<Value, Value>> {
         let s = &code.sites[site as usize];
+        if let Callee::Lazy { slot, init } = s.callee {
+            return self.lazy_item(slot, init).map(Ok);
+        }
         let new_base = self.stack.len();
         let mut lent = self.push_args(code, base, s, true);
         let nargs = s.args.len();
@@ -1875,15 +2036,20 @@ impl<'o> Vm<'o> {
                         crate::rand::restore(id, &mut self.stack[new_base..], &r)?;
                         r
                     }
+                    Bind::Process => {
+                        let grants = crate::proc::scoped_ceiling(
+                            &self.it.ceiling,
+                            s.fs_grants.iter().map(|r| &self.stack[base + *r as usize]),
+                        );
+                        crate::proc::run_scoped(&self.it, &self.stack[new_base..], &grants)?
+                    }
                     Bind::Plain(f) => Ok(f(&mut self.stack[new_base..])?),
                     Bind::Cap(f) => Ok(f(&mut self.it, &mut self.stack[new_base..])?),
                     Bind::CapFallible(f) => f(&mut self.it, &mut self.stack[new_base..])?,
                     Bind::Fallible(f) => f(&self.stack[new_base..])?,
                     Bind::Vm(f) => Ok(self.native_vm(new_base, |vm, a| f(vm, id, a))?),
                     Bind::Site(f) => {
-                        // A closure reflects with the access of the item it is written in.
-                        let item = code.name.rsplit("closure in ").next().unwrap_or_default();
-                        Ok(self.native_vm(new_base, |vm, a| f(vm, item, a))?)
+                        Ok(self.native_vm(new_base, |vm, a| f(vm, &code.declaring_item, a))?)
                     }
                     Bind::VmFallible(f) => self.native_vm(new_base, |vm, a| f(vm, id, a))?,
                 };
@@ -1901,9 +2067,11 @@ impl<'o> Vm<'o> {
                     };
                     let heap = self.it.remaining_heap();
                     let limit = self.it.heap_limit();
+                    let lineage = crate::record::lineage(&self.it, h);
                     self.it.recs.log(
                         id,
                         bound,
+                        &lineage,
                         &self.task_path,
                         args,
                         logged.as_ref().unwrap_or(&r),
@@ -1933,6 +2101,14 @@ impl<'o> Vm<'o> {
                         crate::STAGE0_EXTERN,
                         format!("call of `extern` function `{}`", s.name),
                     );
+                }
+                // A `uses none` function is pure (12.2), so it runs live; a capability's results
+                // are trace results (7.1), which are not recorded yet.
+                if e.capability.is_some() && self.it.replays.first().is_some_and(|r| !r.made) {
+                    return unsupported(format!(
+                        "foreign call of `{}` during trace-file replay",
+                        s.name
+                    ));
                 }
                 let r = foreign_call(&e, &s.name, &mut self.stack[new_base..]);
                 // A `MutView` argument comes back written (12.5).
@@ -2095,13 +2271,19 @@ impl<'o> Vm<'o> {
             };
             return self.write_through(code, base, (at, start, len), i, &p.projs[1..], v);
         }
-        // Through a guard the walk starts at the protected value, which moves out of its mutex.
-        let guard = match (p.projs.first(), &self.stack[base + p.root as usize]) {
-            (Some(Proj_::Field(f)), Value::Int(m)) if &**f == "value" => Some(*m as usize),
-            _ => None,
+        // Through a guard, or a mutex's `get_mut` anywhere on the path, the walk starts at the
+        // protected value, which moves out of its mutex.
+        let guard = if p
+            .projs
+            .iter()
+            .any(|pr| matches!(pr, Proj_::Field(f) if &**f == "value"))
+        {
+            self.mutex_on_path(code, base, p)
+        } else {
+            None
         };
         let (projs, mut root) = match guard {
-            Some(m) => (&p.projs[1..], mem::take(&mut self.it.mutexes[m].0)),
+            Some((m, k)) => (&p.projs[k + 1..], mem::take(&mut self.it.mutexes[m].0)),
             // The root moves out while the projections walk it, so index registers stay readable.
             None => (
                 &p.projs[..],
@@ -2136,10 +2318,42 @@ impl<'o> Vm<'o> {
             _ => walk_mut(&mut root, projs, at).map(|slot| *slot = v),
         };
         match guard {
-            Some(m) => self.it.mutexes[m].0 = root,
+            Some((m, _)) => self.it.mutexes[m].0 = root,
             None => self.stack[base + p.root as usize] = root,
         }
         r
+    }
+
+    /// The deepest mutex whose protected value the path of `p` enters: its index and the
+    /// position of that `value` projection. A guard and a mutex are both their mutex's index,
+    /// and `value` on either is the protected value (6.3, R1035, R1039), at the root or after
+    /// fields and elements (`b.m.get_mut`).
+    fn mutex_on_path(&self, code: &Code, base: usize, p: &PlaceC) -> Option<(usize, usize)> {
+        let mut v = &self.stack[base + p.root as usize];
+        let mut found = None;
+        for (k, proj) in p.projs.iter().enumerate() {
+            let next = match (proj, v) {
+                (Proj_::Field(f), Value::Int(m)) if &**f == "value" => {
+                    found = Some((*m as usize, k));
+                    Some(&self.it.mutexes[*m as usize].0)
+                }
+                (Proj_::Field(f), Value::Data { .. } | Value::Tuple(_)) => field(v, f),
+                (Proj_::Index(i), Value::List(xs)) => match self.val(code, base, *i) {
+                    Value::Int(i) => usize::try_from(*i).ok().and_then(|i| xs.get(i)),
+                    _ => None,
+                },
+                (Proj_::Index(i), Value::Deque(d, _)) => match self.val(code, base, *i) {
+                    Value::Int(i) => usize::try_from(*i).ok().and_then(|i| d.get(i)),
+                    _ => None,
+                },
+                _ => None,
+            };
+            match next {
+                Some(n) => v = n,
+                None => break,
+            }
+        }
+        found
     }
 }
 
@@ -2204,6 +2418,12 @@ fn walk_mut<'v, 's>(
                     None => return unsupported(format!("no field `{f}`")),
                 }
             }
+            (Proj_::Field(f), Value::Tuple(xs)) => {
+                match f.strip_prefix('_').and_then(|i| i.parse::<usize>().ok()) {
+                    Some(i) if i < xs.len() && **f == format!("_{i}") => &mut xs[i],
+                    _ => return unsupported(format!("tuple field `{f}`")),
+                }
+            }
             (Proj_::Index(i), xs @ (Value::List(_) | Value::Deque(..))) => {
                 let Value::Int(i) = index(i) else {
                     unreachable!("indices are checked first")
@@ -2231,7 +2451,9 @@ fn walk_mut<'v, 's>(
 }
 
 fn is_cancelled(v: &Value) -> bool {
-    matches!(v, Value::Data { name, .. } if matches!(&**name, "Cancelled" | "SessionClosed"))
+    matches!(v, Value::Data { name, .. }
+        if crate::std_origin::is(name, "error", "Cancelled")
+            || crate::std_origin::is(name, "session", "SessionClosed"))
 }
 
 /// A `cost steps` counter ran out: panic kind `contract` (R610, R211).
@@ -2464,7 +2686,7 @@ fn foreign_call(
     };
     Ok(if failed {
         Err(Value::Data {
-            name: "SysError".into(),
+            name: crate::std_origin::name("ffi", "SysError"),
             fields: vec![(
                 "code".into(),
                 Value::Int(i128::from(yan_rt::ffi::last_code())),
@@ -2495,7 +2717,7 @@ fn replay_panic_or(e: Value) -> R<Option<Result<Value, Value>>> {
     let Value::Data { name, fields } = &e else {
         return Ok(Some(Err(e)));
     };
-    if &**name != "ReplayDiverged" {
+    if !crate::std_origin::is(name, "test", "ReplayDiverged") {
         return Ok(Some(Err(e)));
     }
     let text = |f: &str| match fields.iter().find(|(n, _)| &**n == f) {

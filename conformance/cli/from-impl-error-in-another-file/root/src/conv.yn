@@ -1,0 +1,7 @@
+--- A failure, and its conversion to an int.
+pkg type Oops = { code: int }
+
+impl From[Oops] for int
+  convert(e: Oops) -> int = "no"
+
+pkg parse(n: int) -> int = n

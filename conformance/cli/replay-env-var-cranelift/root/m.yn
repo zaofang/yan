@@ -1,5 +1,5 @@
 main() uses io, env =
-  r = record()
+  r = record([env])
   v = env.var("YAN_REPLAY_UNSET_VAR")
   t = trace(r)
   with env = replay(t)

@@ -1,6 +1,6 @@
 -- spec: 7.6
 -- rows: R305
--- note: record() logs each capability operation of the run in order; trace() returns them as a Trace
+-- note: record([metrics]) logs each operation of the capabilities it is given, in order; trace() returns them as a Trace
 -- stdout:
 -- 2
 -- :0:metrics:counter
@@ -8,7 +8,7 @@
 
 main() uses io, metrics =
   with metrics = discard_metrics()
-    r = record()
+    r = record([metrics])
     metrics.counter("hits", 2)
     metrics.counter("hits", 3)
     t = trace(r)

@@ -1,0 +1,15 @@
+# spec: 21.1
+# rows: R1447
+# note: the examples of a module with errors cannot be rerun, so the special case in `double` is reported once the module compiles
+# expect: E203 at 15:14
+
+pub def double(x: int) -> int:
+    """Twice x."""
+    ex double(3) == 6
+    if x == 3:
+        return 6
+    return x
+
+pub def loud(s: str) -> str:
+    """S in capitals."""
+    return s.shout()

@@ -1,0 +1,10 @@
+# spec: 4.1, 8.4
+# note: `out` in a `post` is the result, which is not mutable: passing it `var` is E403 (#3843)
+# expect: E403 at 9:16
+
+def bump(var n: int) -> bool:
+    return n > 0
+
+def f(x: int) -> int:
+    post bump(&out)
+    return x

@@ -1,0 +1,17 @@
+[package]
+name = "yan-cert"
+description = "Proof-certificate checker for check removal (RFC 0203): verification conditions on backend MIR, derivation replay and the `Discharged` token"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# The trusted base of check removal. It reads MIR and the build mode and nothing else: no solver,
+# no search, no other analysis (RFC 0203 D2, D6).
+[dependencies]
+yan-core.workspace = true
+yan-mir.workspace = true
+
+[lints]
+workspace = true

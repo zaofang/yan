@@ -19,11 +19,33 @@ pub(super) const JSON_VALUE_IDS: &[registry::Id] = &[
 ];
 
 impl<'m> Fn<'_, 'm> {
-    fn std_named(&self, n: &str) -> R<Shape> {
+    /// The shape of std module `module`'s type `name`: of its copy under its full path where
+    /// the module declares a type of that name itself (`yan_core::std_copy`, #4110), else of
+    /// the bare name.
+    pub(super) fn std_named(&self, module: &str, name: &str) -> R<Shape> {
         self.shape(&y::Type::Named(y::Named {
-            path: vec![n.into()],
+            path: vec![self.std_name(module, name)],
             args: Vec::new(),
         }))
+    }
+
+    /// The name std module `module`'s type `name` has here: its copy's full path where the
+    /// module declares a type of that name itself (`yan_core::std_copy`, #4110), else `name`.
+    /// MIR names and recognizes a std type by it, never by the bare name alone (#4125).
+    pub(super) fn std_name(&self, module: &str, name: &str) -> String {
+        let copy = yan_core::std_copy::path(module, name);
+        if self.types.declares(&copy) {
+            copy
+        } else {
+            name.to_owned()
+        }
+    }
+
+    /// The union of the `std.error` failures `names` (`Cancelled | Timeout`), each by
+    /// [`Self::std_name`].
+    pub(super) fn error_union(&self, names: &[&str]) -> Shape {
+        let names: Vec<String> = names.iter().map(|n| self.std_name("error", n)).collect();
+        failure_union(&names.iter().map(String::as_str).collect::<Vec<_>>())
     }
 
     /// The `Result` that `parse_value` (or `parse_float`) makes, for `?` on it.
@@ -31,9 +53,9 @@ impl<'m> Fn<'_, 'm> {
         let ok = if float {
             Shape::Scalar(Ty::F64)
         } else {
-            self.std_named("Value")?
+            self.std_named("json", "Value")?
         };
-        Ok(result(ok, self.std_named("JsonError")?))
+        Ok(result(ok, self.std_named("json", "JsonError")?))
     }
 
     pub(super) fn json_value_call(
@@ -43,7 +65,7 @@ impl<'m> Fn<'_, 'm> {
         dst: Option<Var>,
     ) -> R<()> {
         let args = Self::value_args(c)?;
-        let value = self.std_named("Value")?;
+        let value = self.std_named("json", "Value")?;
         match (id, args.as_slice()) {
             (id::STD_JSON_PARSE_VALUE | id::STD_JSON_PARSE_FLOAT, [(_, s), (_, depth)]) => {
                 let float = id == id::STD_JSON_PARSE_FLOAT;

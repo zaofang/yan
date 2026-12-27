@@ -1,0 +1,5 @@
+"""Sums."""
+
+pub def add(a: int, b: int) -> int:
+    """Adds."""
+    return a + b

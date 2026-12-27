@@ -1,0 +1,1 @@
+package: Package = Package(name="@conf/e290_explicit_codec_private_field", version="1.0.0", yan="1.x", platform="cli", edition="next", capabilities=["io"])

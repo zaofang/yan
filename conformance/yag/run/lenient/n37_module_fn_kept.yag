@@ -1,0 +1,12 @@
+# spec: 14.4, 17.2
+# rows: R1028, R1463
+# note: N37 leaves a bound iter uncollected when a function of the module answers its list method, so the call keeps reaching that function
+# stdout:
+# 3
+
+def sort(xs: iter[char]) -> int:
+    return xs.count()
+
+pub def main() uses io:
+    cs = "cab".chars()
+    io.print(f"{cs.sort()}")

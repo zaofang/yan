@@ -25,8 +25,15 @@ pub(crate) struct GenImpl {
     pub at: Span,
 }
 
-/// The head of an impl as overlap sees it: trait, parameters, for-type and position.
-pub(crate) type Head = (String, Vec<String>, Ty, Span);
+/// The head of an impl as overlap sees it: trait, parameters, for-type and position, and the
+/// module of an impl copied from another one ("" for the module's own), where a label at it goes.
+pub(crate) struct Head {
+    pub tr: String,
+    pub params: Vec<String>,
+    pub for_ty: Ty,
+    pub at: Span,
+    pub module: String,
+}
 
 /// Records the generic impl `i`, giving its head for the overlap check; `None` once refused.
 pub(crate) fn collect(g: &mut Globals, i: &j::Impl, at: Span, cx: &mut Cx) -> R<Option<Head>> {
@@ -95,7 +102,13 @@ fn head(
         methods,
         at,
     });
-    Ok(Some((tr.to_owned(), names, for_ty, at)))
+    Ok(Some(Head {
+        tr: tr.to_owned(),
+        params: names,
+        for_ty,
+        at,
+        module: String::new(),
+    }))
 }
 
 /// Lowers the generic impl at `at`; `None` when `collect` refused it.
@@ -122,7 +135,9 @@ fn lower_body(g: &Globals, gi: &GenImpl, i: &j::Impl, at: Span, cx: &mut Cx) -> 
         crate::self_param::mark(f, s, cx);
         tybounds::signature(g, s, f, cx);
         // The impl's parameters belong to the impl; a method keeps its own.
-        let mut def = lower::function(g, f, s, false, cx)?;
+        let name = format!("{}.{}", yan_core::type_text(&gi.for_ty.core()), f.name);
+        let mut def =
+            crate::package::method_body(cx, i, f, name, |cx| lower::function(g, f, s, false, cx))?;
         cx.method_ranges.push(at..cx.diags.len());
         def.tparams.drain(..gi.tparams.len());
         fns.push(def);
@@ -156,7 +171,12 @@ fn lower_body(g: &Globals, gi: &GenImpl, i: &j::Impl, at: Span, cx: &mut Cx) -> 
 
 /// The earlier impl of `tr` whose for-type unifies with `for_ty` (RFC 0114 D3). Bounds do not
 /// make two impls disjoint.
-pub(crate) fn overlap(heads: &[Head], tr: &str, params: &[String], for_ty: &Ty) -> Option<Span> {
+pub(crate) fn overlap<'h>(
+    heads: &'h [Head],
+    tr: &str,
+    params: &[String],
+    for_ty: &Ty,
+) -> Option<&'h Head> {
     let apart = |ps: &[String], t: &Ty, side: &str| {
         let map: Vec<_> = ps
             .iter()
@@ -167,9 +187,8 @@ pub(crate) fn overlap(heads: &[Head], tr: &str, params: &[String], for_ty: &Ty) 
     let new = apart(params, for_ty, "new");
     heads
         .iter()
-        .filter(|(t, ..)| t == tr)
-        .find(|(_, ps, t, _)| unify(&apart(ps, t, "old"), &new, &mut Vec::new()))
-        .map(|h| h.3)
+        .filter(|h| h.tr == tr)
+        .find(|h| unify(&apart(&h.params, &h.for_ty, "old"), &new, &mut Vec::new()))
 }
 
 /// Two-sided unification; every `Ty::Param` is a variable.
@@ -215,7 +234,10 @@ fn parts(t: &Ty) -> Option<(String, Vec<&Ty>)> {
         Ty::Tuple(ts) => ("Tuple".into(), ts.iter().collect()),
         Ty::Coll(n, ts) => (format!("coll {n}"), ts.iter().collect()),
         Ty::Inst(n, ts) => (format!("inst {n}"), ts.iter().collect()),
-        Ty::Fn(par, ps, r) => (format!("fn {par}"), ps.iter().chain([&**r]).collect()),
+        Ty::Fn(k, ps, r, e, _) => (
+            format!("fn {} {} {}", k.par, k.once, e.is_some()),
+            ps.iter().chain([&**r]).chain(e.as_deref()).collect(),
+        ),
         _ => return None,
     })
 }
@@ -263,7 +285,14 @@ impl Globals {
         self.unmet_bounds(i, &map, scope)
     }
 
-    fn unmet_bounds(&self, i: &GenImpl, map: &[(String, Ty)], scope: &Scope) -> Vec<(Ty, Bound)> {
+    /// Each `(argument, bound)` of generic impl `i`, at the binding `map`, that `scope` does not
+    /// meet.
+    pub(crate) fn unmet_bounds(
+        &self,
+        i: &GenImpl,
+        map: &[(String, Ty)],
+        scope: &Scope,
+    ) -> Vec<(Ty, Bound)> {
         let mut out = Vec::new();
         for (n, bounds) in &i.tparams {
             let Some((_, a)) = map.iter().find(|(m, _)| m == n) else {

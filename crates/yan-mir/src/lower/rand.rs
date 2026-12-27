@@ -184,10 +184,17 @@ impl<'m> Fn<'_, 'm> {
 
     /// `with rand = handler: body`: `name` is the handler in `body`.
     pub(super) fn with_rand(&mut self, name: &str, handler: &y::Atom, body: &'m y::Block) -> R<()> {
+        if self.with_yan_handler(name, handler, body)? {
+            return Ok(());
+        }
         let h = self.scalar1(handler)?;
         // The `Proc` handler is the dict of fake outputs.
         let ty = if name == "proc" { Ty::Ptr } else { I64 };
-        let var = self.var(Shape::Scalar(ty));
+        let mut var = self.var(Shape::Scalar(ty));
+        var.handler = self.names.get(name).and_then(|v| v.handler).or_else(|| {
+            // Only these handler identities can reach this shared lowering.
+            (name == "fs").then_some("Fs")
+        });
         self.copy_to(&var.locals.clone(), vec![h]);
         let outer = self.names.insert(name.to_owned(), var);
         if name == "rand" && !self.rands.iter().any(|n| n == name) {

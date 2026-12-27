@@ -1,0 +1,46 @@
+-- spec: 8.5
+-- rows: R1454, R1455, R1456
+-- note: a loop's invariant holds at its head on entry and after the body and each continue, its decreases is non-negative there and smaller at each edge back, and a recursive function's decreases is non-negative on entry and smaller at each call by name; nothing panics (RFC 0195 D1, #3519)
+-- stdout:
+-- 30
+-- 15
+
+module conf.loop_contracts_hold
+
+fn sum_to(let n: i64) -> i64
+    requires ge_i64(let n, let 0)
+    decreases n
+{
+    let z: bool = eq_i64(let n, let 0)
+    if z {
+        ret 0
+    }
+    let m: i64 = sub_checked_i64(let n, let 1)
+    let r: i64 = sum_to(let m)
+    let s: i64 = add_checked_i64(let r, let n)
+    ret s
+}
+
+fn main(cap io: Io) -> Unit {
+    var i: i64 = 0
+    var acc: i64 = 0
+    loop 'l invariant le_i64(let i, let 10) decreases sub_checked_i64(let 10, let i) {
+        let done: bool = ge_i64(let i, let 10)
+        if done {
+            break 'l
+        }
+        i = add_checked_i64(let i, let 1)
+        let r2: i64 = mod_i64(let i, let 2)
+        let odd: bool = eq_i64(let r2, let 1)
+        if odd {
+            continue 'l
+        }
+        acc = add_checked_i64(let acc, let i)
+    }
+    let s: i64 = sum_to(let 5)
+    let t: Str = std.fmt.show[i64](let acc)
+    std.io.print(cap io, let t)
+    let u: Str = std.fmt.show[i64](let s)
+    std.io.print(cap io, let u)
+    ret ()
+}

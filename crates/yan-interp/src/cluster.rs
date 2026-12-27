@@ -41,7 +41,7 @@ fn node_id(seed: i128, i: i128) -> Value {
         .map(|b| format!("{b:02x}"))
         .collect();
     Value::Data {
-        name: "Node".into(),
+        name: crate::std_origin::name("cluster", "Node"),
         fields: vec![("id".into(), Value::Str(hex.into()))],
     }
 }
@@ -75,9 +75,9 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
                     return crate::panic_with("contract", message);
                 }
                 let seed = &super::fault::seed(*seed);
-                let sim = Value::Data {
-                    name: "Sim".into(),
-                    fields: vec![
+                let sim = crate::record::host(
+                    "Sim",
+                    vec![
                         (
                             "nodes".into(),
                             Value::List((0..*n).map(|i| node_id(*seed, i)).collect()),
@@ -86,7 +86,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
                         ("seed".into(), Value::Int(*seed)),
                         ("epoch".into(), Value::Int(crate::time::mono_now(it))),
                     ],
-                };
+                );
                 it.sim = Some(std::rc::Rc::new(crate::simfault::Faults::of(&sim, it)?));
                 it.seq.clear();
                 Ok(sim)
@@ -100,7 +100,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         Bind::Plain(|a| {
             let names = ["drop", "delay", "partition", "heal", "cuts"];
             Ok(Value::Data {
-                name: "FaultPlan".into(),
+                name: crate::std_origin::name("sim", "FaultPlan"),
                 fields: names
                     .iter()
                     .zip(a)
@@ -195,14 +195,18 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
             |vm: &mut Vm, _, a| match roundtrip(a, STD_CLUSTER_WIRE_SEND)? {
                 Ok(v) => Ok(v),
                 Err(_) => {
-                    vm.it.sending =
-                        Some((vm.task_path.clone(), crate::sync::failure("SchemaMismatch")));
+                    vm.it.sending = Some((
+                        vm.task_path.clone(),
+                        crate::sync::std_failure("cluster", "SchemaMismatch"),
+                    ));
                     Ok(std::mem::take(&mut a[0]))
                 }
             },
         ),
     ),
     (STD_CLUSTER_HANDLE, Bind::Plain(|a| Ok(a[0].clone()))),
+    // `cluster.spawn`'s handle as the `Remote` it returns (R989): the same value, as `share`.
+    (STD_CLUSTER_REMOTE, Bind::Plain(|a| Ok(a[0].clone()))),
     (
         STD_CLUSTER_FAULT_SEND,
         Bind::Vm(|vm: &mut Vm, _, a| {
@@ -252,11 +256,26 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     ),
     (
         STD_CLUSTER_GROUP,
-        Bind::Plain(|a| match &a[1] {
-            Value::Str(_) => Ok(Value::Data {
-                name: "Group".into(),
-                fields: vec![("name".into(), a[1].clone())],
-            }),
+        Bind::Vm(|vm: &mut Vm, _, a| match (&a[1], &a[2]) {
+            (Value::Str(name), Value::Str(ty)) => {
+                let fixed = match vm.it.groups.iter().find(|g| *g.0 == **name) {
+                    Some(g) => g.1.clone(),
+                    None => {
+                        vm.it
+                            .groups
+                            .push((name.to_string(), ty.to_string(), Vec::new()));
+                        ty.to_string()
+                    }
+                };
+                if fixed != **ty {
+                    let msg = yan_rt::cluster::group_type_mismatch(name, &fixed, ty);
+                    return crate::panic_with("contract", msg);
+                }
+                Ok(Value::Data {
+                    name: "Group".into(),
+                    fields: vec![("name".into(), a[1].clone())],
+                })
+            }
             _ => bad_args(STD_CLUSTER_GROUP),
         }),
     ),
@@ -292,7 +311,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     ),
 ];
 
-/// The members of the group `g` names, which the first use creates empty (R414).
+/// The members of the group `g` names, which `cluster.group` created (R414).
 fn group_members<'a>(it: &'a mut Interp, g: &Value) -> &'a mut Vec<Value> {
     let Value::Data { fields, .. } = g else {
         unreachable!("a `Group` is a record of its name")
@@ -300,16 +319,12 @@ fn group_members<'a>(it: &'a mut Interp, g: &Value) -> &'a mut Vec<Value> {
     let Value::Str(name) = &fields[0].1 else {
         unreachable!("a `Group` names itself with a string")
     };
-    let name = name.to_string();
     let k = it
         .groups
         .iter()
-        .position(|(n, _)| *n == name)
-        .unwrap_or_else(|| {
-            it.groups.push((name, Vec::new()));
-            it.groups.len() - 1
-        });
-    &mut it.groups[k].1
+        .position(|g| *g.0 == **name)
+        .expect("`cluster.group` made the group");
+    &mut it.groups[k].2
 }
 
 /// An interpreter value as the `Wire` codec's `Val` of schema `t` (R402).
@@ -446,7 +461,7 @@ pub(crate) fn deliver(it: &mut Interp, id: usize) {
     it.monitors = rest;
     for (_, c, _) in fired {
         let down = Value::Data {
-            name: "Stopped".into(),
+            name: crate::std_origin::name("error", "Stopped"),
             fields: vec![("reason".into(), reason.clone())],
         };
         it.chans[c].q.push_back(down);

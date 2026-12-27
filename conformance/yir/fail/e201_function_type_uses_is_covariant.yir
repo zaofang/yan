@@ -1,0 +1,45 @@
+-- spec: 7.2
+-- rows: R1025, R1555
+-- note: a function type's `uses` is covariant: a value whose type uses `io` passed, bound, returned or given to a std callee where a function type that does not name `io` is expected is E201, since a call through that type passes no `io`, and a function taking a pure one where one taking an `io` one is expected is E201 through its parameter (#4395)
+-- expect: E201 at 22:29
+-- expect: E201 at 27:44
+-- expect: E201 at 32:9
+-- expect: E201 at 38:57
+-- expect: E201 at 43:37
+
+module conf.e201_function_type_uses_covariant
+
+fn quiet(let f: Fn(let Str) -> Unit) -> Unit {
+    let n: Unit = f(let "x")
+    ret n
+}
+
+fn takes(cap io: Io, let g: Fn(let Fn(let Str) -> Unit uses io) -> Unit) -> Unit {
+    ret ()
+}
+
+fn passed(cap io: Io, let h: Fn(let Str) -> Unit uses io) -> Unit {
+    let n: Unit = quiet(let h)
+    ret n
+}
+
+fn bound(cap io: Io, let h: Fn(let Str) -> Unit uses io) -> Unit {
+    let g: Fn(let Str) -> Unit uses none = h
+    ret ()
+}
+
+fn returned(cap io: Io, let h: Fn(let Str) -> Unit uses io) -> Fn(let Str) -> Unit {
+    ret h
+}
+
+fn stored(cap io: Io, let h: Fn(let Str) -> Unit uses io) -> Unit {
+    var xs: List[Fn(let Str) -> Unit] = std.list.new[Fn(let Str) -> Unit]()
+    let c: Fn(let Str) -> Unit uses io = copy h
+    std.list.append[Fn(let Str) -> Unit](inout xs, sink c)
+    ret ()
+}
+
+fn nested(cap io: Io, let g: Fn(let Fn(let Str) -> Unit) -> Unit) -> Unit {
+    let n: Unit = takes(cap io, let g)
+    ret n
+}

@@ -1,0 +1,28 @@
+# spec: 17.2
+# rows: R1498, R801
+# note: a module's own `EncodingReason` does not change the std `EncodingError` that `chr` fails with: its `reason` stays the std `EncodingReason`, and the module's sum stays its own (#4110)
+# stdout:
+# A
+# ?
+# 0 66
+# custom
+
+type EncodingReason = Custom()
+
+def name(r: EncodingReason) -> str:
+    match r:
+        case Custom():
+            return "custom"
+
+def code(n: int) -> int fail EncodingError:
+    return ord(chr(n)?)
+
+def at(n: int) -> int:
+    return code(n) else e -> e.at
+
+pub def main() uses io:
+    c = chr(65) else e -> c'x'
+    io.print(f"{c}")
+    io.print(f"{chr(0x110000) else e -> c'?'}")
+    io.print(f"{at(-5)} {at(66)}")
+    io.print(name(Custom()))

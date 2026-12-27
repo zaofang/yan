@@ -191,7 +191,7 @@ impl Lower<'_, '_, '_> {
     fn floored_call(&mut self, f: &str, xs: Vec<Atom>, at: Span) -> R<(Rhs, Ty)> {
         let path = format!("std.math.{f}");
         let p = crate::stdlib::decl(&path)
-            .and_then(|d| d.plain())
+            .and_then(|d| d.plain(&self.g.std_shadow))
             .expect("std.math declares the floored functions");
         let (_, round) = p.names[2];
         let (r, _) = self.atom(round.expect("a default rounding"), Some(&p.params[2].1))?;

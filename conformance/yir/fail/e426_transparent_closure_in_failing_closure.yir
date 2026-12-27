@@ -1,0 +1,31 @@
+-- spec: 4.6
+-- rows: R1544, R1339
+-- note: a closure that writes no `fail`, made in a closure that fails with `Bad` in a function without `fail`, is fail-transparent in that closure and fails with `Bad`, so storing it in the value the closure returns is E426 (#4324)
+-- expect: E426 at 27:31
+
+module conf.e426_transparent_closure_in_failing_closure
+
+record Bad { code: i64 }
+
+record Box { f: Fn(let i64) -> i64 }
+
+fn check(let v: i64) -> i64 fail Bad {
+    let neg: bool = lt_i64(let v, let 0)
+    if neg {
+        let b: Bad = Bad { code: v }
+        fail b
+    }
+    ret v
+}
+
+fn later() -> Fn(let i64) -> Box fail Bad {
+    let o: Fn(let i64) -> Box fail Bad = fn [](let w: i64) -> Box fail Bad {
+        let g: Fn(let i64) -> i64 = fn [](let v: i64) -> i64 {
+            let t: i64 = check(let v)?
+            ret t
+        }
+        let b: Box = Box { f: g }
+        ret b
+    }
+    ret o
+}

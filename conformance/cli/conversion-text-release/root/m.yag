@@ -1,0 +1,6 @@
+pub def main() uses io:
+    io.print("start")
+    n = int(" 12 ")
+    io.print(f"{n}")
+    x = float("1e3\u{1b}[31m" + "9" * 70)
+    io.print(f"{x}")

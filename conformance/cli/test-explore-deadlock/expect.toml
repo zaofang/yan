@@ -3,5 +3,5 @@ rows = ["R304", "R300", "R396"]
 note = "two tasks lock two mutexes in opposite orders: the plain run passes; under `--explore` a `lock()` that finds the mutex held by another task waits, a probe of the estimate reaches the state where every task waits, which is a `deadlock` panic, and the report says no handler ran; the schedule is shrunk to one preemption and written to .yan/found/"
 commands = [["test", "--no-cache"], ["test", "--explore"]]
 exit = 1
-files = [".yan/found/38f1d20179b012a35313aec46f5200c19f7c9503a29b7dcc965ff81bfe0ba277-dc29475d83cd7df0.toml"]
+files = [".yan/found/365e8766e8e245a79d97183e23f223aa220ba3c6f48082f6e567d70330e67031-dc29475d83cd7df0.toml"]
 milestone = "M1"

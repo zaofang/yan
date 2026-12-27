@@ -54,6 +54,18 @@ fn index(v: Option<i64>) -> Value {
     crate::native::opt(v.map(|n| Value::Int(n.into())))
 }
 
+/// `find` (`rfind` when `last`) of the `str` or `StrView` `a[0]` and the `str` `a[1]`, counted
+/// from its first byte.
+fn find(a: &[Value], last: bool) -> crate::R<Value> {
+    let (v, p) = match a {
+        [Value::Str(s), Value::Str(p)] => (&**s, p),
+        [Value::StrView(t), Value::Str(p)] => (t.as_str(), p),
+        _ => return crate::unsupported(format!("`find` of {a:?}")),
+    };
+    let i = if last { v.rfind(&**p) } else { v.find(&**p) };
+    Ok(index(i.map(|i| i as i64)))
+}
+
 fn view(a: &Value) -> crate::R<&Text> {
     match a {
         Value::StrView(t) => Ok(t),
@@ -111,6 +123,10 @@ pub(crate) const BINDS: &[(Id, Bind)] = &[
             Ok(index(strindex::at_char(s, k)))
         }),
     ),
+    (STD_TEXT_FIND, Bind::Plain(|a| find(a, false))),
+    (STD_TEXT_RFIND, Bind::Plain(|a| find(a, true))),
+    (STD_STR_SLICES_FIND, Bind::Plain(|a| find(a, false))),
+    (STD_STR_SLICES_RFIND, Bind::Plain(|a| find(a, true))),
     (
         STD_TEXT_BYTE_OFFSET,
         Bind::Plain(|a| match &a[0] {
@@ -179,6 +195,25 @@ pub(crate) const BINDS: &[(Id, Bind)] = &[
     (
         STD_STR_SLICES_BYTE_LEN,
         Bind::Plain(|a| Ok(Value::Int(view(&a[0])?.len as i128))),
+    ),
+    (
+        STD_STR_SLICES_SLICE_BYTES,
+        Bind::Plain(|a| match a {
+            [v, Value::Int(i), Value::Int(j)] => {
+                let t = view(v)?;
+                let wide = |n: i128| i64::try_from(n).unwrap_or(i64::MIN);
+                let (i, j) = (wide(*i), wide(*j));
+                match strindex::bytes(t.as_str(), i, j) {
+                    Ok(len) => Ok(Value::StrView(Text {
+                        s: t.s.clone(),
+                        start: t.start + i as usize,
+                        len: len as usize,
+                    })),
+                    Err((e, op)) => refused(t.as_str(), e, op),
+                }
+            }
+            _ => crate::unsupported(format!("`slice_bytes` of {a:?}")),
+        }),
     ),
     // The bounds count chars and clamp as `s[a:b]`'s do (R286); the new view is the bytes of
     // the chars they pick.

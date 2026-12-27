@@ -1,0 +1,61 @@
+-- spec: 4.3
+-- rows: R1520, R1521
+-- note: one call may pass two disjoint fields of a local, a copy value twice, or one place `let` twice: only overlapping places a call moves conflict (#4285)
+
+module conf.one_call_disjoint_places
+
+record H { a: Str, b: Str, n: i64 }
+
+fn read_then_take(let a: Str, sink b: Str) -> i64 {
+    ret 0
+}
+
+fn take_then_read(sink a: Str, let b: Str) -> i64 {
+    ret 0
+}
+
+fn ints(sink a: i64, sink b: i64) -> i64 {
+    let c: i64 = add_checked_i64(let a, let b)
+    ret c
+}
+
+fn reads(let a: Str, let b: Str) -> i64 {
+    ret 0
+}
+
+fn make() -> Str {
+    let s: Str = std.text.concat(let "hel", let "lo-heap-string-long-enough")
+    ret s
+}
+
+fn fields() -> i64 {
+    let a: Str = make()
+    let b: Str = make()
+    let h: H = H { a: a, b: b, n: 1 }
+    let v: Str = h.b
+    let w: Str = h.a
+    let x: i64 = read_then_take(let v, sink w)
+    ret x
+}
+
+fn other_fields() -> i64 {
+    let a: Str = make()
+    let b: Str = make()
+    let h: H = H { a: a, b: b, n: 1 }
+    let v: Str = h.a
+    let w: Str = h.b
+    let x: i64 = take_then_read(sink v, let w)
+    ret x
+}
+
+fn copies() -> i64 {
+    let n: i64 = 2
+    let x: i64 = ints(sink n, sink n)
+    ret x
+}
+
+fn two_reads() -> i64 {
+    let s: Str = make()
+    let x: i64 = reads(let s, let s)
+    ret x
+}

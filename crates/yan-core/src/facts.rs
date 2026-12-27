@@ -8,7 +8,8 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::ast::{
-    Attr, AttrArg, ConstVal, Field, Item, ItemKind, Literal, Name, TArg, TParam, Type,
+    Arg, Attr, AttrArg, Block, ConstVal, Field, Item, ItemKind, Literal, Name, Named, TArg, TParam,
+    Test, Type,
 };
 use crate::subst;
 
@@ -225,6 +226,14 @@ pub fn capability_type(name: &str) -> String {
         .collect()
 }
 
+/// The authority an extern item requires (12.2); `uses none` is the explicit purity claim.
+pub fn foreign_capability(lib: &str, uses_none: bool) -> Option<Named> {
+    (!uses_none).then(|| Named {
+        path: vec![capability_type(lib)],
+        args: vec![],
+    })
+}
+
 /// The binding a capability trait gets by default: `UserStore` binds as `user_store`.
 pub fn capability_binding(t: &str) -> String {
     let mut out = String::new();
@@ -416,6 +425,21 @@ struct Open {
     seen: HashSet<*const Deps>,
 }
 
+/// The std handle types whose facts are fixed by name (6.4), unless a declaration shadows one.
+const BUILTIN_HANDLES: [&str; 11] = [
+    "Rc",
+    "Weak",
+    "MutexGuard",
+    "Actor",
+    "Cell",
+    "Mutex",
+    "Lazy",
+    "Once",
+    "Atomic",
+    "RwLock",
+    "Arc",
+];
+
 struct Walk<'a, 'b, 'c> {
     d: Decls<'a>,
     traversal: &'b mut Traversal<'c>,
@@ -509,7 +533,11 @@ impl Walk<'_, '_, '_> {
                     })
                     .collect();
                 let args = self.fold(targs.iter().copied(), depth + 1)?;
-                let last = n.path.last().map(String::as_str).unwrap_or_default();
+                let mut last = n.path.last().map(String::as_str).unwrap_or_default();
+                // a declared type is never a builtin of the same name
+                if BUILTIN_HANDLES.contains(&last) && (self.d)(&n.path.join(".")).is_some() {
+                    last = "";
+                }
                 let handle = args.class(Class::Default);
                 match last {
                     "Rc" | "Weak" | "MutexGuard" => {
@@ -527,9 +555,11 @@ impl Walk<'_, '_, '_> {
                             ..handle
                         });
                     }
+                    // Each of these holds a `RawCell`, so none is Freeze (6.4).
                     "Cell" => {
                         return Ok(Facts {
                             sync: false,
+                            freeze: false,
                             ..handle
                         });
                     }
@@ -540,9 +570,24 @@ impl Walk<'_, '_, '_> {
                             ..handle
                         });
                     }
-                    "Once" | "Lazy" => {
+                    // A `Lazy` runs its one initializer once and every reader waits for it, so its
+                    // cell is not observable state (R1323).
+                    "Lazy" => {
                         return Ok(Facts {
                             sync: args.send,
+                            ..handle
+                        });
+                    }
+                    "Once" => {
+                        return Ok(Facts {
+                            sync: args.send,
+                            freeze: false,
+                            ..handle
+                        });
+                    }
+                    "Atomic" | "RwLock" => {
+                        return Ok(Facts {
+                            freeze: false,
                             ..handle
                         });
                     }
@@ -649,6 +694,41 @@ impl Walk<'_, '_, '_> {
     }
 }
 
+/// The capability arguments the calls of `b` name, closures in it included.
+pub fn cap_args(b: &Block) -> Vec<Name> {
+    let mut out: Vec<Name> = Vec::new();
+    walk_body(b, &mut |_, n| {
+        if let crate::path::Node::Arg(Arg::Cap(name, _)) = n
+            && !out.contains(name)
+        {
+            out.push(name.clone());
+        }
+    });
+    out
+}
+/// Whether a call in the body (including its closures) names `path`.
+pub fn calls(b: &Block, path: &str) -> bool {
+    let mut found = false;
+    walk_body(b, &mut |_, n| {
+        if let crate::path::Node::Call(c) = n {
+            found |= c.path.iter().map(String::as_str).eq(path.split('.'));
+        }
+    });
+    found
+}
+
+fn walk_body(b: &Block, f: &mut impl FnMut(&[u32], crate::path::Node)) {
+    let item = Item {
+        attrs: Vec::new(),
+        kind: ItemKind::Test(Test {
+            path: Vec::new(),
+            body: b.clone(),
+        }),
+        span: Default::default(),
+    };
+    crate::path::walk(&item, f);
+}
+
 #[cfg(test)]
 mod selftest {
     use super::*;
@@ -720,6 +800,7 @@ mod selftest {
         };
         let arg = Type::Fn(FnType {
             par: false,
+            once: false,
             params: vec![(Conv::Let, named("u8", vec![])); 16],
             ret: Box::new(named("Unit", vec![])),
             uses: None,

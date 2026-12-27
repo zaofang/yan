@@ -30,6 +30,7 @@ fn builder(path: &Path, _: Option<&Path>) -> Vec<Package> {
         dev_deps: Vec::new(),
         tools: Vec::new(),
         sub_item_lint: false,
+        pins: Vec::new(),
         refused: Vec::new(),
         root,
     }]
@@ -91,6 +92,7 @@ fn differences(files: &[(&str, &str)]) -> Vec<String> {
     let mut texts: BTreeMap<(String, String), Vec<(String, String)>> = BTreeMap::new();
     let mut diags = BTreeMap::new();
     let mut out = Vec::new();
+    let mut stopped = Vec::new();
     for (rel, _) in files {
         let this = module(rel);
         let file = db.open(&root.join("src").join(rel)).unwrap();
@@ -110,10 +112,13 @@ fn differences(files: &[(&str, &str)]) -> Vec<String> {
                         .push((this.clone(), text));
                 }
             }
-            Loaded::Stopped(d) => out.push(format!(
-                "root {this} stops: {:?}",
-                d.iter().map(|d| &d.code).collect::<Vec<_>>()
-            )),
+            Loaded::Stopped(d) => {
+                stopped.push(this.clone());
+                out.push(format!(
+                    "root {this} stops: {:?}",
+                    d.iter().map(|d| &d.code).collect::<Vec<_>>()
+                ));
+            }
         }
         let file_name = root.join("src").join(rel).display().to_string();
         let d: Vec<(String, String, String, u32, u32, String)> = yan_db::diagnostics(&db, file)
@@ -145,6 +150,48 @@ fn differences(files: &[(&str, &str)]) -> Vec<String> {
             }
         }
     }
+    // The modules each root's link reads, directly or through each other.
+    let mut reach: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (rel, _) in files {
+        let file = db.open(&root.join("src").join(rel)).unwrap();
+        let named = yan_db::named_modules(&db, file)
+            .iter()
+            .map(|f| module(&f.path(&db).file_name().unwrap().to_string_lossy()))
+            .collect();
+        reach.insert(module(rel), named);
+    }
+    let reaches = |from: &str, to: &str| reach.get(from).is_some_and(|n| n.iter().any(|m| m == to));
+    // Nothing is lost: a root reports each diagnostic its own module reports on an item the root
+    // copies, so the unit, which copies every item, reports each once. A module that reaches the
+    // root names the root's items as the root does not, and is its copies' one report.
+    let of = |root: &str| {
+        diags
+            .iter()
+            .find(|(_, (r, _))| r == root)
+            .map(|(f, (_, d))| (f.as_str(), d.as_slice()))
+    };
+    for ((home, name), seen) in &texts {
+        let Some((file, own)) = of(home) else {
+            continue;
+        };
+        let qualified = format!("{home}.{name}");
+        let is_item = |x: &&(String, String, String, u32, u32, String)| {
+            x.0 == file && (&x.2 == name || x.2 == qualified)
+        };
+        // A module that stops with an error in the item is the one report of its copies (#3858).
+        if stopped.contains(home) && own.iter().filter(is_item).any(|x| x.1.starts_with('E')) {
+            continue;
+        }
+        for x in own.iter().filter(is_item) {
+            for (r, _) in seen.iter().filter(|(r, _)| r != home && !reaches(home, r)) {
+                if !of(r).is_some_and(|(_, d)| d.contains(x)) {
+                    out.push(format!(
+                        "root {r} copies {qualified} and does not report {x:?}"
+                    ));
+                }
+            }
+        }
+    }
     for (file, (r, d)) in &diags {
         for x in d.iter().filter(|x| &x.0 != file) {
             let home = diags
@@ -162,7 +209,19 @@ fn differences(files: &[(&str, &str)]) -> Vec<String> {
 }
 
 fn assert_independent(files: &[(&str, &str)]) {
-    let d = differences(files);
+    assert_independent_stopping(files, &[]);
+}
+
+/// [`assert_independent`] for a package whose modules `stops` stop with errors of their own.
+fn assert_independent_stopping(files: &[(&str, &str)], stops: &[&str]) {
+    let d: Vec<_> = differences(files)
+        .into_iter()
+        .filter(|d| {
+            !stops
+                .iter()
+                .any(|m| d.starts_with(&format!("root {m} stops: ")))
+        })
+        .collect();
     assert!(d.is_empty(), "{}", d.join("\n\n"));
 }
 
@@ -276,4 +335,76 @@ fn a_free_subscript_used_by_a_copied_item() {
             "\"\"\"C.\"\"\"\n\ndef lonely(n: int) -> int:\n    \"\"\"Lonely.\"\"\"\n    io.print(n)\n    return n\n",
         ),
     ]);
+}
+
+#[test]
+fn a_lenient_yag_item_copied_into_a_yn_root() {
+    assert_independent(&[
+        (
+            "main.yn",
+            "--- Entry.\nmain() uses io =\n  io.print(p.parse(\"123\"))\n",
+        ),
+        (
+            "p.yag",
+            "\"\"\"P.\"\"\"\n\npub def parse(s: str) -> int:\n    \"\"\"Parse.\"\"\"\n    return int(s)\n",
+        ),
+    ]);
+}
+
+#[test]
+fn an_elaboration_error_in_a_copied_item() {
+    assert_independent_stopping(
+        &[
+            (
+                "main.yag",
+                "\"\"\"Entry point.\"\"\"\n\npub def main() uses io:\n    io.print(m1.ok(2))\n",
+            ),
+            (
+                "m1.yag",
+                "\"\"\"M1.\"\"\"\n\npub def ok(n: int) -> int:\n    \"\"\"Ok.\"\"\"\n    return bad(n)\n\n\
+             def bad(n: int) -> int:\n    \"\"\"Bad.\"\"\"\n    return nothere(n)\n",
+            ),
+        ],
+        &["m1"],
+    );
+}
+
+#[test]
+fn a_warning_in_a_module_cycle() {
+    assert_independent(&[
+        (
+            "main.yag",
+            "\"\"\"Entry point.\"\"\"\n\npub def main() uses io:\n    io.print(a.even(4))\n",
+        ),
+        (
+            "a.yag",
+            "\"\"\"A.\"\"\"\n\npub def even(n: int) -> bool:\n    \"\"\"Even.\"\"\"\n    y = 1\n    if n == 0:\n        \
+             return True\n    return b.odd(n - 1)\n\npub def num(s: str) -> int:\n    \"\"\"Num.\"\"\"\n    \
+             return int(s)\n",
+        ),
+        (
+            "b.yag",
+            "\"\"\"B.\"\"\"\n\npub def odd(n: int) -> bool:\n    \"\"\"Odd.\"\"\"\n    if n == a.num(\"0\"):\n        \
+             return False\n    return a.even(n - 1)\n",
+        ),
+    ]);
+}
+
+#[test]
+fn an_attribute_function_of_a_yag_module_applied_in_a_yn_root() {
+    assert_independent_stopping(
+        &[
+            (
+                "main.yn",
+                "--- Entry.\n\n--- Tagged.\n@m1.tag\npub type Box = { v: int }\n\nmain() uses io =\n  \
+                 io.print(1)\n",
+            ),
+            (
+                "m1.yag",
+                "\"\"\"M1.\"\"\"\n\n@attribute\npub def tag(d: DeclInfo) -> list[Decl]:\n    \"\"\"Tag.\"\"\"\n    \
+                 return [meta.const_item(d.name + \"_n\", 1)]\n",
+            ),
+        ],
+        &["m1"],
+    );
 }

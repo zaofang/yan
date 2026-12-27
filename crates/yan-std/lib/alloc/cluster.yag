@@ -75,7 +75,7 @@ pub def wire[T](x: T, schema: str) -> T: ...
 
 @intrinsic
 @since("1.0")
-pub def commit[T](var dst: T, src: T) -> None: ...
+pub def commit[T](var dst: T, take src: T) -> None: ...
 
 @intrinsic
 @since("1.0")
@@ -88,6 +88,10 @@ pub def wire_send[T](x: T, schema: str) -> T: ...
 @intrinsic
 @since("1.0")
 pub def handle[S, P](self: Remote[Actor[S, P]]) -> Actor[S, P]: ...
+
+@intrinsic
+@since("1.0")
+pub def remote[S, P](h: Actor[S, P]) -> Remote[Actor[S, P]]: ...
 
 @intrinsic
 @since("1.0")

@@ -1,0 +1,15 @@
+# spec: 14.1, 14.4
+# rows: R1459
+# note: a `pre` or `post` is a condition: the lenient reader tests an int against zero (N15), so `f(1)` returns 0 and fails its `post` (#3518)
+# stdout:
+# 2
+# exit: 101
+
+def f(n: int) -> int:
+    pre n
+    post out
+    return n - 1
+
+pub def main() uses io:
+    io.print(f(3))
+    io.print(f(1))

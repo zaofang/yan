@@ -165,12 +165,14 @@ fn ty(t: &h::Type) -> R<Type> {
         },
         h::Type::Callable {
             par,
+            once,
             params,
             ret,
             fail,
             uses,
         } => TypeKind::Fn {
             par: *par,
+            once: *once,
             params: params.iter().map(ty).collect::<R<_>>()?,
             ret: Box::new(ty(ret)?),
             fail: union(fail)?.map(Box::new),

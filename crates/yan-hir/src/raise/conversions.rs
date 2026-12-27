@@ -3,7 +3,8 @@
 //! `checked_as_<f>_<t>(x)` as `wrap_as[T](x)`, `sat_as[T](x)` and `checked_as[T](x)` (R1112),
 //! `to_f64_<f>(x)` as `float(x)` (R1396) and `trunc_f64_<t>(x)` as `trunc_as[T](x)` (R1397).
 //! `int(x)` of a sized integer lowers to `checked_as_<f>_i64` and raises as `checked_as[int](x)`,
-//! the conversion it is, since nothing records which of the two was written.
+//! the conversion it is, since nothing records which of the two was written; `int(x)` of a
+//! `bigint` lowers to `to_i64_bigint` and raises as `int(x)` (R1445).
 
 use super::*;
 
@@ -31,6 +32,10 @@ fn source_form(p: &str, x: Expr) -> Option<Expr> {
     if let Some(from) = p.strip_prefix("to_f64_") {
         type_name(from)?;
         return Some(call(name("float"), vec![arg(x)]));
+    }
+    // Only `int(x)` of a `bigint` lowers to it (R1445).
+    if p == "to_i64_bigint" {
+        return Some(call(name("int"), vec![arg(x)]));
     }
     if let Some(to) = p.strip_prefix("trunc_f64_") {
         return Some(generic("trunc_as", &type_name(to)?));
@@ -78,6 +83,8 @@ mod tests {
         assert_eq!(type_name("i24").as_deref(), Some("int24"));
         assert_eq!(type_name("f64"), None);
         assert!(shown("to_f64_i128").is_some_and(|s| s.contains("\"float\"")));
+        assert!(shown("to_i64_bigint").is_some_and(|s| s.contains("\"int\"")));
+        assert_eq!(shown("to_i64_u8"), None);
         assert!(
             shown("trunc_f64_u8")
                 .is_some_and(|s| s.contains("\"trunc_as\"") && s.contains("\"uint8\""))

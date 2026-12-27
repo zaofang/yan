@@ -1,0 +1,4 @@
+spec = "16.5"
+rows = ["R1504"]
+as = "yag"
+note = "literal-sized arrays print back as written through Yan Core: their types, grid literals in a binding, a return, an argument, a field and a list of arrays, a reassignment, and tuple indices, where Yan Core holds one flat list indexed at its row-major offset (RFC 0206 D4, #3593)"

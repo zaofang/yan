@@ -257,6 +257,7 @@ pub extern "C" fn yan_rt_ffi_code() -> i64 {
 
 fn fatal(m: &str) -> ! {
     use std::io::Write;
+    crate::held::release_all();
     let _ = std::io::stdout().flush();
     eprintln!("yan: {m}");
     std::process::exit(1)

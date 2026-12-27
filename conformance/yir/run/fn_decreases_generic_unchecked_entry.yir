@@ -1,0 +1,22 @@
+-- spec: 8.5
+-- rows: R1458
+-- note: g[bool] is entered with true, an unchecked measure, and calls g[i64](1); the call is not checked against an entry measure that has a non-integer component, so the run ends normally on both backends (RFC 0195 D3, #3519)
+-- stdout:
+-- exit: 0
+
+module conf.fn_decreases_generic_unchecked_entry
+
+fn g[T: Type](let n: T, let stop: bool) -> Unit
+    decreases n
+{
+    if stop {
+        ret ()
+    }
+    g[i64](let 1, let true)
+    ret ()
+}
+
+fn main() -> Unit {
+    g[bool](let true, let false)
+    ret ()
+}

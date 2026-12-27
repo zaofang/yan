@@ -1,0 +1,69 @@
+# spec: 14.4, 17.2
+# rows: R831, R1463
+# note: N37 collects nothing in a statement that reaches iter.count, or iter.repeat whose n is not a non-negative integer literal, directly or through a name bound to one: not at a binding, a reassignment, a branch of a conditional, a tuple store, a name-to-name binding or an argument
+# expect: E203 at 20:8
+# expect: E201 at 25:12
+# expect: E203 at 29:8
+# expect: E203 at 36:12
+# expect: E203 at 41:8
+# expect: E203 at 48:12
+# expect: E203 at 55:12
+# expect: E201 at 59:17
+# expect: E203 at 63:8
+# expect: E203 at 68:8
+
+def size(xs: list[int]) -> int:
+    return len(xs)
+
+def sorted_head() -> int:
+    xs = [5, 6].iter().chain(iter.count(0))
+    xs.sort()
+    return 0
+
+def first() -> int:
+    xs = [5].iter().chain(iter.repeat(1))
+    return xs[0]
+
+def none_bound() -> int:
+    xs = [5].iter().chain(iter.repeat(1, n=None))
+    xs.sort()
+    return 0
+
+def reassigned(flag: bool) -> int:
+    xs = [1].iter()
+    xs = iter.repeat(1)
+    if flag:
+        xs.sort()
+    return 0
+
+def branch(flag: bool) -> int:
+    xs = iter.repeat(1) if flag else [1].iter()
+    xs.sort()
+    return 0
+
+def tuple_store(flag: bool) -> int:
+    xs = [1].iter()
+    xs, _ = iter.repeat(1), 0
+    if flag:
+        xs.sort()
+    return 0
+
+def through_name(flag: bool) -> int:
+    xs = iter.repeat(1)
+    ys = xs
+    if flag:
+        ys.sort()
+    return 0
+
+def argument() -> int:
+    return size(iter.count(0))
+
+def optional(n: int | None) -> int:
+    xs = [5].iter().chain(iter.repeat(1, n=n))
+    xs.sort()
+    return 0
+
+def negative() -> int:
+    xs = [5].iter().chain(iter.repeat(1, -1))
+    xs.sort()
+    return 0

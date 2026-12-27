@@ -1,0 +1,16 @@
+# `StrIndex` ends from `start` and `end` index and slice a `str` exactly: a char, a slice and
+# byte offsets past a two-byte char. The Python export runs it to the same output through its
+# `char_at_index`, `slice_bytes` and `of_view` shims (#3168).
+#
+# stdout:
+# é|éab|4|True|False
+# x|x|1|True|False
+
+def f(s: str) -> str:
+    a = s.start()
+    b = s.end()
+    return f"{s[a]}|{s[a:b]}|{b.byte_offset()}|{a < b}|{a == b}"
+
+pub def main() uses io:
+    print(f("éab"))
+    print(f("x"))

@@ -1,0 +1,18 @@
+-- spec: 9.2, 5.3
+-- rows: R1516, R1517
+-- note: a join point body the branch may skip is no part of the branch, so what it binds is dropped where the body ends; drop elaboration left it undropped on the path that ran it (#3406)
+-- stdout:
+-- hel
+
+module par_join_point_body_skipped
+
+fn main(cap io: Io) -> Unit {
+    let c: bool = lt_i64(let 1, let 2)
+    let h: Str = "hel"
+    par {
+        { jp k() { let s: Str = std.text.concat(let h, let "lo-heap-string-long-enough") }
+          if c { jump k() } else { } }
+    }
+    std.io.print(cap io, let h)
+    ret ()
+}

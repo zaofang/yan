@@ -42,7 +42,7 @@ def reason(e: JsonError) -> str:
             return "typed"
 
 def parse(s: str, d: int = 128) -> str fail JsonError:
-    json.parse_value(s, max_depth=d)?
+    _ = json.parse_value(s, max_depth=d)?
     return "ok"
 
 def k(s: str, d: int = 128) -> str:

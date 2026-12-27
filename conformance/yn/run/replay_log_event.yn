@@ -8,7 +8,7 @@
 
 main() uses io, log =
   with log = discard_log()
-    r = record()
+    r = record([log])
     log.event(InfoLevel(), "hello", [("n", "1")])
     t = trace(r)
     io.print("live")

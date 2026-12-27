@@ -126,15 +126,8 @@ pub(crate) fn on_worker() -> bool {
     arm().is_some()
 }
 
-/// The stream an arm wrote to.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Stream {
-    Out,
-    Err,
-}
-
-/// An arm's writes in order, consecutive writes to one stream merged.
-type Held = Vec<(Stream, Vec<u8>)>;
+/// The stream an arm wrote to, and its writes in order (`held`, R1515).
+pub(crate) use crate::held::{Held, Stream};
 
 /// Hold `bytes` for `to` until the join when this thread runs an arm; false when it should
 /// write them.
@@ -142,10 +135,7 @@ pub(crate) fn capture(to: Stream, bytes: &[u8]) -> bool {
     if arm().is_none() {
         return false;
     }
-    OUT.with_borrow_mut(|o| match o.last_mut() {
-        Some((s, b)) if *s == to => b.extend_from_slice(bytes),
-        _ => o.push((to, bytes.to_vec())),
-    });
+    OUT.with_borrow_mut(|o| crate::held::push(o, to, bytes));
     true
 }
 
@@ -323,12 +313,17 @@ fn run(frame: *mut u64, n: usize, width: usize) -> i64 {
         failed: Mutex::default(),
         out: Mutex::new(vec![Vec::new(); n]),
     };
+    // An arm runs in its program's local debug mode (8.3, R1492).
+    let debug_mode = crate::panic_text::Mode::here();
     let abandoned: Vec<_> = std::thread::scope(|scope| {
         let workers: Vec<_> = (0..width.min(n))
             .map(|_| {
                 std::thread::Builder::new()
                     .stack_size(STACK)
-                    .spawn_scoped(scope, || work(&r))
+                    .spawn_scoped(scope, || {
+                        let _guard = crate::stack_guard::enter_thread();
+                        debug_mode.enter(|| work(&r))
+                    })
                     .expect("a worker starts")
             })
             .collect();
@@ -346,27 +341,15 @@ fn run(frame: *mut u64, n: usize, width: usize) -> i64 {
     }
     let failed = r.failed.into_inner().expect("not poisoned");
     // Output as the arms would have written it in source order: all of it, or up to and
-    // including the lowest failing arm.
+    // including the lowest failing arm, held by the block around this one if it holds.
     let upto = failed.as_ref().map_or(n, |f| f.0 + 1);
-    {
-        use std::io::Write;
-        let out = r.out.into_inner().expect("not poisoned");
-        let (mut o, mut e) = (std::io::stdout().lock(), std::io::stderr().lock());
-        for (to, b) in out[..upto].iter().flatten() {
-            match to {
-                Stream::Out => {
-                    if o.write_all(b).and_then(|()| o.flush()).is_err() {
-                        std::process::exit(1);
-                    }
-                }
-                Stream::Err => {
-                    let _ = e.write_all(b);
-                }
-            }
-        }
+    let out = r.out.into_inner().expect("not poisoned");
+    for (to, b) in out[..upto].iter().flatten() {
+        crate::held::write(*to, b);
     }
     match failed {
         Some((_, Left::Panic(report, code))) => {
+            crate::held::release_all();
             eprintln!("{report}");
             std::process::exit(code);
         }
@@ -421,6 +404,29 @@ mod tests {
             yan_rt_list_free(outer);
         }
         assert!(kept.load(SeqCst));
+    }
+
+    #[test]
+    fn an_arm_runs_in_its_program_s_local_debug_mode() {
+        // A worker takes the mode of the thread that runs the region (8.3, R1492, #4091).
+        extern "C-unwind" fn first(frame: *mut u64) -> i64 {
+            // SAFETY: the test's frame holds a word for each arm after the two code addresses.
+            unsafe { *frame.add(2) = u64::from(crate::panic_text::local_debug()) };
+            0
+        }
+        extern "C-unwind" fn second(frame: *mut u64) -> i64 {
+            // SAFETY: as in first.
+            unsafe { *frame.add(3) = u64::from(crate::panic_text::local_debug()) };
+            0
+        }
+        let mut frame = [first as *const () as u64, second as *const () as u64, 9, 9];
+        {
+            let _run = crate::panic_text::LocalDebugRun::start();
+            assert_eq!(run(frame.as_mut_ptr(), 2, 2), 0);
+        }
+        assert_eq!(frame[2..], [1, 1], "arms of a local debug run");
+        assert_eq!(run(frame.as_mut_ptr(), 2, 2), 0);
+        assert_eq!(frame[2..], [0, 0], "arms of another run");
     }
 
     #[test]

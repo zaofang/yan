@@ -1,0 +1,37 @@
+-- spec: 7.2
+-- rows: R1025, R1555, R1556
+-- note: a closure that captures nothing runs at a function type with `uses none`, and a function value whose type uses `io` runs through a callee whose parameter names `io` (#4395)
+-- stdout:
+-- pure
+-- loud
+
+module conf.closure_at_uses_none_and_named_uses
+
+fn strict(let f: Fn(let Str) -> Str uses none) -> Str {
+    let r: Str = f(let "pure")
+    ret r
+}
+
+fn loud(cap io: Io, let f: Fn(let Str) -> Unit uses io) -> Unit {
+    let n: Unit = f(let "loud")
+    ret n
+}
+
+fn show(cap io: Io, let s: Str) -> Unit {
+    let u: Unit = std.io.print(cap io, let s)
+    ret u
+}
+
+pub fn main(cap io: Io) -> Unit {
+    let k: Fn(let Str) -> Str uses none = fn [](let s: Str) -> Str {
+        ret s
+    }
+    let r: Str = strict(let k)
+    std.io.print(cap io, let r)
+    let h: Fn(let Str) -> Unit uses io = fn [let io](let s: Str) -> Unit {
+        let u: Unit = std.io.print(cap io, let s)
+        ret u
+    }
+    let n: Unit = loud(cap io, let h)
+    ret n
+}

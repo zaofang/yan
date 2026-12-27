@@ -14,52 +14,73 @@ impl Lower<'_, '_, '_> {
             Some(Ty::Option(f)) => Some(&**f),
             w => w,
         };
-        let (par, ps, ret) = match want {
-            Some(Ty::Fn(par, ps, ret)) if ps.len() == names.len() && !ps.iter().any(has_param) => {
-                (*par, ps.clone(), (!has_param(ret)).then(|| (**ret).clone()))
+        let (par, ps, ret, typed) = match want {
+            Some(Ty::Fn(par, ps, ret, typed, _))
+                if ps.len() == names.len() && !ps.iter().any(has_param) =>
+            {
+                // A lambda is never `once` unless marked (R816): a plain one fits a `once` slot.
+                let par = crate::ty::FnKind {
+                    once: false,
+                    ..*par
+                };
+                let ret = (!has_param(ret)).then(|| (**ret).clone());
+                (par, ps.clone(), ret, typed.as_deref().cloned())
             }
             _ => return unsupported(yan_diag::message("E017.lambda_without_known", &[])),
         };
         let mut captures: Vec<(Conv, String, Span)> = Vec::new();
-        walk(body, &mut |e| {
-            let j::ExprKind::Name(n) = &e.kind else {
-                return;
-            };
-            if names.contains(n) || captures.iter().any(|(_, m, _)| m == n) {
-                return;
-            }
-            let inout = self
-                .sig
-                .params
-                .iter()
-                .any(|p| p.name == *n && p.conv == Conv::Inout);
-            if inout {
-                captures.push((Conv::Inout, n.clone(), e.span));
-            } else if self.locals.contains_key(n)
-                || self.sig.caps.contains(n)
-                || self.handlers.contains(n)
-            {
-                captures.push((Conv::Let, n.clone(), e.span));
-            }
-        });
+        // A pending lambda the body names is made inside this closure, so what it captures is
+        // captured here too (#3932).
+        let mut bodies: Vec<(&[String], &j::Expr)> = vec![(names, body)];
+        let mut made: Vec<&str> = Vec::new();
+        while let Some((bound, body)) = bodies.pop() {
+            super::subexprs::free_names(bound, body, &mut |n, e| {
+                if captures.iter().any(|(_, m, _)| m == n) {
+                    return;
+                }
+                if !self.value_bound(n)
+                    && let Some(super::pending::Pending { value: v, .. }) = self.pending.get(n)
+                    && let j::ExprKind::Lambda(ps, b) = &v.kind
+                {
+                    if !made.contains(&n) {
+                        made.push(n);
+                        bodies.push((ps, b));
+                    }
+                    return;
+                }
+                let inout = self
+                    .sig
+                    .params
+                    .iter()
+                    .any(|p| p.name == n && p.conv == Conv::Inout);
+                if inout {
+                    captures.push((Conv::Inout, n.to_owned(), e.span));
+                } else if self.locals.contains_key(n)
+                    || self.sig.caps.iter().any(|c| c == n)
+                    || self.handlers.iter().any(|h| h == n)
+                {
+                    captures.push((Conv::Let, n.to_owned(), e.span));
+                }
+            });
+        }
         let mut rt = Ty::Err;
-        let nondet_before = self.cx.nondet_ops;
-        let outer = self
-            .sig
-            .fail
-            .is_none()
+        // A lambda bound at a callable type with `fail` fails with that type's failure, so it is
+        // not fail-transparent: its `?` passes up into it (4.6, R1339).
+        let outer_typed = match &typed {
+            Some(t) => Some((self.lambda_fail.replace(t.clone()), self.raised.take())),
+            None => None,
+        };
+        let outer = (outer_typed.is_none() && self.fail_target().is_none())
             .then(|| self.raised.replace(Vec::new()));
         let block = self.block_with(|l| {
             for (n, t) in names.iter().zip(&ps) {
                 l.declare(n, t.clone());
             }
-            // Its views are checked here, where its parameters have their types; a parameter
-            // hides a captured `var` parameter of the same name, which a call may write.
+            // A parameter hides a captured `var` parameter of the same name, which a call may
+            // write.
             let captured = l.inout_captured.clone();
             l.inout_captured.retain(|n| !names.contains(n));
-            let units = l.lambda_loans(body);
             let lowered = l.atom(body, ret.as_ref());
-            l.report_loans(units);
             l.inout_captured = captured;
             let (a, t) = lowered?;
             l.typed_lambdas.insert(body.span);
@@ -92,6 +113,10 @@ impl Lower<'_, '_, '_> {
             Some(outer) => std::mem::replace(&mut self.raised, outer).unwrap_or_default(),
             None => Vec::new(),
         };
+        if let Some((lambda_fail, raised)) = outer_typed {
+            self.lambda_fail = lambda_fail;
+            self.raised = raised;
+        }
         let block = block?;
         let mut members: Vec<Ty> = Vec::new();
         for (e, _) in &raised {
@@ -111,6 +136,7 @@ impl Lower<'_, '_, '_> {
             _ => Some(Ty::Union(members)),
         };
         self.own_fail = fail.clone().zip(raised.into_iter().next());
+        let fail = typed.clone().or(fail);
         let params = names
             .iter()
             .zip(&ps)
@@ -122,17 +148,20 @@ impl Lower<'_, '_, '_> {
             })
             .collect();
         let clo = y::Closure {
+            once: false,
             captures,
             params,
             ret: rt.core(),
             // A closure that runs a task-dependent operation carries `nondet`, so the callee it is
             // given to must declare it (R1025).
-            uses: (self.cx.nondet_ops > nondet_before)
+            uses: yan_core::nondet::runs(&block, yan_core::nondet::Marker::Nondet)
                 .then(|| y::CapSet::Names(vec!["nondet".to_owned()])),
             fail: fail.as_ref().map(Ty::core),
             body: block,
         };
-        Ok((Rhs::Closure(Box::new(clo)), Ty::Fn(par, ps, Box::new(rt))))
+        // A closure literal's own `uses` is what it captures, checked where it goes (R1555).
+        let ty = Ty::Fn(par, ps, Box::new(rt), typed.map(Box::new), None);
+        Ok((Rhs::Closure(Box::new(clo)), ty))
     }
 
     pub(super) fn fstr(&mut self, pieces: &[j::FPiece], at: Span) -> R<(Rhs, Ty)> {
@@ -204,6 +233,18 @@ impl Lower<'_, '_, '_> {
         at: Span,
         want: Option<&Ty>,
     ) -> R<(Rhs, Ty)> {
+        self.fallback_by(x, fb, at, |_| want.cloned())
+    }
+
+    /// `fallback`, its type chosen by `want` from the subject's success type, so a caller that
+    /// types the fallback by its subject lowers the subject once.
+    pub(super) fn fallback_by(
+        &mut self,
+        x: &j::Expr,
+        fb: &j::Fallback,
+        at: Span,
+        want: impl FnOnce(&Ty) -> Option<Ty>,
+    ) -> R<(Rhs, Ty)> {
         // The scrutinee, the success type, and the failure type (`None` for an optional).
         let (s, ok_ty, err_ty) = match &x.kind {
             j::ExprKind::Call(f, args) => {
@@ -219,13 +260,13 @@ impl Lower<'_, '_, '_> {
                             *inner,
                             None,
                         ),
-                        Ty::Data(n) if n == "Regex" && !self.cx.strict => {
+                        t if self.g.is_std(&t, "Regex") && !self.cx.strict => {
                             self.lenient(
                                 "N40",
                                 at,
                                 &yan_diag::message("N40.else_regex_compile", &[]),
                             );
-                            return Ok((r, Ty::Data(n)));
+                            return Ok((r, t));
                         }
                         Ty::Err => return Ok((r, Ty::Err)),
                         t => {
@@ -261,11 +302,9 @@ impl Lower<'_, '_, '_> {
                 }
             }
         };
-        let cancels = |e: &Ty| match e {
-            Ty::Union(ms) => ms.contains(&Ty::Data("Cancelled".into())),
-            e => *e == Ty::Data("Cancelled".into()),
-        };
-        if err_ty.as_ref().is_some_and(cancels)
+        if err_ty
+            .as_ref()
+            .is_some_and(|e| self.g.fails_std(e, "Cancelled"))
             && !matches!(
                 fb,
                 j::Fallback::Fail(_) | j::Fallback::Bind(..) | j::Fallback::Block(Some(_), _)
@@ -273,7 +312,7 @@ impl Lower<'_, '_, '_> {
         {
             self.discards_cancelled(x.span);
         }
-        let want = want.cloned().unwrap_or_else(|| ok_ty.clone());
+        let want = want(&ok_ty).unwrap_or_else(|| ok_ty.clone());
         let fb = fb.clone();
         let (v, t) = self.join(at, |l, k| {
             let ok = l.fresh("o");

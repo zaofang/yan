@@ -1,0 +1,6 @@
+spec = "19.1"
+rows = ["R1477"]
+note = "`main` has an error of its own and links `sib`, which has another: `run` reports both, as `check src/main.yn` does (RFC 0199 D4, #2785 item 4)"
+commands = [["run", "src/main.yn"]]
+exit = 1
+milestone = "M1"

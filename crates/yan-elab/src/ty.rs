@@ -1,5 +1,7 @@
 //! Yan Agent types during elaboration and their Yan Core spelling.
 
+use std::fmt;
+
 use yan_core::ast::{self as y, Named, TArg};
 use yan_names::{Surface, type_name};
 
@@ -8,6 +10,41 @@ use yan_names::{Surface, type_name};
 pub enum Axis {
     Size(String),
     Label(Ty),
+}
+
+/// The kind of a function type: `par` may run in several tasks at once (R436), `once` is consumed
+/// by its call (R815). `par` is below plain below `once`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct FnKind {
+    pub par: bool,
+    pub once: bool,
+}
+
+impl FnKind {
+    pub const PAR: FnKind = FnKind {
+        par: true,
+        once: false,
+    };
+
+    /// Whether a value of kind `self` may stand where kind `want` is expected, as far as `par`
+    /// goes. A `once` value where a plain one is expected is E328, which the checker reports on
+    /// Yan Core for every surface, so it is not a type mismatch here.
+    pub fn fits(self, want: FnKind) -> bool {
+        self.par || !want.par
+    }
+}
+
+impl fmt::Display for FnKind {
+    /// The prefix as written, with its trailing space: `par `, `once `, `par once ` or nothing.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.par {
+            f.write_str("par ")?;
+        }
+        if self.once {
+            f.write_str("once ")?;
+        }
+        Ok(())
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -51,8 +88,17 @@ pub enum Ty {
     Param(String),
     /// A `Nat` argument of a generic record or sum (`Vec[3]`), as written.
     Nat(String),
-    /// `Callable[[params], ret]`; `par` when prefixed `par` (R436).
-    Fn(bool, Vec<Ty>, Box<Ty>),
+    /// `Callable[[params], ret]`, with its kind: `par` (R436) and `once` (R815) prefixes, and
+    /// the failure its type writes, `Callable[[params], ret, fail(E)]` (R373, R1339): each call
+    /// of such a value is a fallible call with that failure. Last, the `uses` it writes, which
+    /// Yan Core compares where a value meets the type (R1555, [`crate::fn_uses`]).
+    Fn(
+        FnKind,
+        Vec<Ty>,
+        Box<Ty>,
+        Option<Box<Ty>>,
+        crate::fn_uses::Uses,
+    ),
     /// A `core.ffi` type in an ffi module (12.3, 12.5): `Ptr[T]`, `CStr`, `View[T]` and so on.
     Foreign(&'static str, Vec<Ty>),
     /// `Array[a1, ..., an, T]` (11.2): each axis, a size or a label type.
@@ -214,9 +260,14 @@ impl Ty {
             Ty::Coll("Actor", ts) if ts[1] == Ty::Data("Block".into()) => {
                 named("Actor", vec![ts[0].core()])
             }
+            // A built-in beside a module's own type of its name is spelled by its full path
+            // (R1498, #4189).
             Ty::Coll(n, ts) => {
                 let y = type_name(n, Surface::Yag, Surface::Yir).expect("a collection");
-                named(y, ts.iter().map(Ty::core).collect())
+                named(
+                    &crate::stdlib::built_in::spelled(y),
+                    ts.iter().map(Ty::core).collect(),
+                )
             }
             Ty::Tuple(ts) => y::Type::Tuple(ts.iter().map(Ty::core).collect()),
             Ty::Option(t) => named("Option", vec![t.core()]),
@@ -228,8 +279,12 @@ impl Ty {
                 args: ts.iter().map(Ty::targ).collect(),
             }),
             Ty::Foreign(n, ts) => named(n, ts.iter().map(Ty::core).collect()),
-            // Literal positional axes are stored flat, row-major, as one list (11.2).
-            Ty::Array(_, t) if self.dims().is_some() => named("List", vec![t.core()]),
+            // Literal sizes stay in the type, in decimal; the storage is the row-major list,
+            // which `yan_core::array` decides for every pass (11.2, RFC 0206 D1).
+            Ty::Array(_, t) if let Some(dims) = self.dims() => yan_core::array::spell(
+                &dims.iter().map(|&d| d as u64).collect::<Vec<_>>(),
+                t.core(),
+            ),
             Ty::Array(axes, t) => y::Type::Named(Named {
                 path: vec!["Array".into()],
                 args: axes
@@ -245,12 +300,13 @@ impl Ty {
                 path: t.split('.').map(str::to_owned).collect(),
                 args: ts.iter().map(Ty::targ).collect(),
             }),
-            Ty::Fn(par, ps, r) => y::Type::Fn(y::FnType {
-                par: *par,
+            Ty::Fn(k, ps, r, e, u) => y::Type::Fn(y::FnType {
+                par: k.par,
+                once: k.once,
                 params: ps.iter().map(|t| (y::Conv::Let, t.core())).collect(),
                 ret: Box::new(r.core()),
-                uses: None,
-                fail: None,
+                uses: u.clone(),
+                fail: e.as_ref().map(|e| Box::new(e.core())),
             }),
         }
     }
@@ -332,11 +388,13 @@ impl Ty {
             (Ty::Inst(m, a), Ty::Inst(n, b)) => {
                 m == n && a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.fits(y))
             }
-            (Ty::Fn(p, a, r), Ty::Fn(q, b, s)) => {
-                (*p || !q)
+            // `uses` is compared in Yan Core, where a value meets a function type (R1555).
+            (Ty::Fn(p, a, r, e, _), Ty::Fn(q, b, s, f, _)) => {
+                p.fits(*q)
                     && a.len() == b.len()
                     && a.iter().zip(b).all(|(x, y)| x.fits(y))
                     && r.fits(s)
+                    && fail_fits(e.as_deref(), f.as_deref())
             }
             // A list passes as a view of its elements (12.5).
             (Ty::List(a), Ty::Foreign("View" | "MutView", b)) => b.len() == 1 && a.fits(&b[0]),
@@ -359,9 +417,12 @@ impl Ty {
         }
     }
 
-    /// A binary floating-point type: `float` or a sized one (`f16`, `bf16`, `f32`, `f64`).
+    /// A binary floating-point type: `float` or a sized one (`f16`, `bf16`, `f32`, `f64`, `f128`).
     pub fn is_float(&self) -> bool {
-        matches!(self, Ty::Float | Ty::Fixed("f16" | "bf16" | "f32" | "f64"))
+        matches!(
+            self,
+            Ty::Float | Ty::Fixed("f16" | "bf16" | "f32" | "f64" | "f128")
+        )
     }
 
     /// The suffix of the Y4 intrinsic for this scalar, if it has one.
@@ -458,9 +519,12 @@ impl Ty {
             (Ty::Coll(m, a), Ty::Coll(n, b)) if m == n => {
                 a.iter().zip(b).for_each(|(x, y)| x.unify(y, map))
             }
-            (Ty::Fn(_, a, r), Ty::Fn(_, b, s)) => {
+            (Ty::Fn(_, a, r, e, _), Ty::Fn(_, b, s, f, _)) => {
                 a.iter().zip(b).for_each(|(x, y)| x.unify(y, map));
                 r.unify(s, map);
+                if let (Some(e), Some(f)) = (e, f) {
+                    e.unify(f, map);
+                }
             }
             (Ty::Option(a), b) => a.unify(b, map),
             (Ty::Array(a, x), Ty::Array(b, y)) => {
@@ -479,6 +543,27 @@ impl Ty {
         }
     }
 
+    /// Whether `self` names a type parameter, which a call's arguments still bind.
+    pub fn open(&self) -> bool {
+        match self {
+            Ty::Param(_) => true,
+            Ty::List(t) | Ty::View(t) | Ty::MutView(t) | Ty::Set(t) | Ty::Option(t) => t.open(),
+            Ty::Dict(a, b) | Ty::Result(a, b) => a.open() || b.open(),
+            Ty::Tuple(ts) | Ty::Coll(_, ts) | Ty::Inst(_, ts) => ts.iter().any(Ty::open),
+            Ty::Fn(_, ps, r, e, _) => {
+                r.open() || ps.iter().any(Ty::open) || e.as_ref().is_some_and(|e| e.open())
+            }
+            Ty::Array(axes, t) => {
+                t.open()
+                    || axes.iter().any(|a| match a {
+                        Axis::Size(n) => !n.starts_with(|c: char| c.is_ascii_digit()),
+                        Axis::Label(l) => l.open(),
+                    })
+            }
+            _ => false,
+        }
+    }
+
     pub fn mentions(&self, p: &str) -> bool {
         match self {
             Ty::Param(n) => n == p,
@@ -487,7 +572,11 @@ impl Ty {
             }
             Ty::Dict(a, b) | Ty::Result(a, b) => a.mentions(p) || b.mentions(p),
             Ty::Tuple(ts) | Ty::Coll(_, ts) | Ty::Inst(_, ts) => ts.iter().any(|t| t.mentions(p)),
-            Ty::Fn(_, ps, r) => r.mentions(p) || ps.iter().any(|t| t.mentions(p)),
+            Ty::Fn(_, ps, r, e, _) => {
+                r.mentions(p)
+                    || ps.iter().any(|t| t.mentions(p))
+                    || e.as_ref().is_some_and(|e| e.mentions(p))
+            }
             _ => false,
         }
     }
@@ -509,7 +598,13 @@ impl Ty {
             Ty::Tuple(ts) => Ty::Tuple(ts.iter().map(|t| t.subst(map)).collect()),
             Ty::Coll(n, ts) => Ty::Coll(n, ts.iter().map(|t| t.subst(map)).collect()),
             Ty::Inst(n, ts) => Ty::Inst(n.clone(), ts.iter().map(|t| t.subst(map)).collect()),
-            Ty::Fn(p, ps, r) => Ty::Fn(*p, ps.iter().map(|t| t.subst(map)).collect(), s(r)),
+            Ty::Fn(p, ps, r, e, u) => Ty::Fn(
+                *p,
+                ps.iter().map(|t| t.subst(map)).collect(),
+                s(r),
+                e.as_deref().map(s),
+                u.clone(),
+            ),
             Ty::Array(axes, t) => {
                 let axes = axes
                     .iter()
@@ -561,13 +656,13 @@ impl Ty {
             Ty::Union(ts) => ts.iter().map(Ty::yn).collect::<Vec<_>>().join(" | "),
             Ty::Dyn(t, ts) if ts.is_empty() => format!("dyn {t}"),
             Ty::Dyn(t, ts) => format!("dyn {t}[{}]", all(ts)),
-            Ty::Fn(p, ps, r) => {
-                format!(
-                    "{}({}) -> {}",
-                    if *p { "par " } else { "" },
-                    all(ps),
-                    r.yn()
-                )
+            Ty::Fn(p, ps, r, None, u) => {
+                let u = crate::fn_uses::yn_suffix(u);
+                format!("{p}({}) -> {}{u}", all(ps), r.yn())
+            }
+            Ty::Fn(p, ps, r, Some(e), u) => {
+                let u = crate::fn_uses::yn_suffix(u);
+                format!("{p}({}) -> {} fail {}{u}", all(ps), r.yn(), e.yn())
             }
             t => named(&t.to_string()),
         }
@@ -638,16 +733,41 @@ impl std::fmt::Display for Ty {
                 let ts: Vec<String> = ts.iter().map(Ty::to_string).collect();
                 write!(f, "{}", ts.join(" | "))
             }
+            // The copy of a std type the module shadows, or a std type another holds the bare
+            // name of, reads as the module path that names it, `encoding.EncodingError` (R1274,
+            // #4110, #4145).
+            Ty::Data(n) if crate::stdlib::is_std_path(n) => write!(f, "{}", &n["std.".len()..]),
             Ty::Data(n) | Ty::Param(n) | Ty::Nat(n) => write!(f, "{n}"),
             Ty::Inst(n, ts) => {
                 let ts: Vec<String> = ts.iter().map(Ty::to_string).collect();
                 write!(f, "{n}[{}]", ts.join(", "))
             }
-            Ty::Fn(p, ps, r) => {
+            Ty::Fn(p, ps, r, e, u) => {
                 let ps: Vec<String> = ps.iter().map(Ty::to_string).collect();
-                let par = if *p { "par " } else { "" };
-                write!(f, "{par}Callable[[{}], {r}]", ps.join(", "))
+                write!(f, "{p}Callable[[{}], {r}", ps.join(", "))?;
+                if let Some(e) = e {
+                    write!(f, ", fail({e})")?;
+                }
+                write!(f, "{}]", crate::fn_uses::yag_suffix(u))
             }
+        }
+    }
+}
+
+/// Whether a function value failing with `have` may stand where one failing with `want` is
+/// expected: a failure type is a result, so covariant, and each member it raises must be one the
+/// expected type admits (4.6, R1339). A value that cannot fail fits any.
+fn fail_fits(have: Option<&Ty>, want: Option<&Ty>) -> bool {
+    let members = |t: &Ty| match t {
+        Ty::Union(ms) => ms.clone(),
+        t => vec![t.clone()],
+    };
+    match (have, want) {
+        (None, _) | (Some(Ty::Err), _) | (_, Some(Ty::Err)) => true,
+        (Some(_), None) => false,
+        (Some(h), Some(w)) => {
+            let w = members(w);
+            members(h).iter().all(|m| w.iter().any(|n| m.fits(n)))
         }
     }
 }

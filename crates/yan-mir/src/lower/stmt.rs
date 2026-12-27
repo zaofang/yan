@@ -25,10 +25,9 @@ impl<'a, 'm> Fn<'a, 'm> {
             });
         }
         let cont = self.local(I64);
-        let first = self.blocks.len();
         let mut jps = Vec::new();
         let mut jp_vars = Vec::new();
-        for (name, params, _) in &decls {
+        for (name, params, ..) in &decls {
             let mut ls = Vec::new();
             let mut shapes = Vec::new();
             let mut vs = Vec::new();
@@ -48,6 +47,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             jps: jps.clone(),
             cont,
             at: None,
+            used: Vec::new(),
         });
         let mut resume = Vec::new();
         // A join point's body sees the names declared before it, and its parameters.
@@ -67,23 +67,18 @@ impl<'a, 'm> Fn<'a, 'm> {
             resume.push(next);
         }
         let after = self.cur;
-        if let Some(Scope::Jps { at, .. }) = self.scopes.last_mut() {
-            *at = None;
-        }
+        let after_names = self.names.clone();
         // Only a statement that jumps resumes through the switch; the others' targets would let the
-        // validator see paths no jump takes.
+        // validator see paths no jump takes. A jump records its statement, wherever its block was
+        // made (a jump at the top of a `par` branch is in the branch's entry block, #3406).
+        let used = match self.scopes.last_mut() {
+            Some(Scope::Jps { at, used, .. }) => {
+                *at = None;
+                used.clone()
+            }
+            _ => Vec::new(),
+        };
         let dead = self.block_new();
-        let used: Vec<i128> = self.blocks[first..]
-            .iter()
-            .flat_map(|b| &b.insts)
-            .filter_map(|i| match i {
-                Inst::Copy {
-                    dst,
-                    src: Operand::Int(at),
-                } if *dst == cont => Some(*at),
-                _ => None,
-            })
-            .collect();
         let resume: Vec<BlockId> = resume
             .iter()
             .enumerate()
@@ -95,23 +90,32 @@ impl<'a, 'm> Fn<'a, 'm> {
                 }
             })
             .collect();
-        let single = decls.len() == 1;
+        // What a join point's body binds stays named after the block: a `par` branch's bodies
+        // (`bindings::branch_jps`) bind for the branch, so its results and the drops `yan-opt`
+        // puts after the `par` read them. Nothing reads another body's names there (`yan-check`
+        // scopes them to the body), and `unshadow` has made each name in scope distinct, so a
+        // name the block's statements bind wins (#3406).
+        let mut kept = Vec::new();
         let jps_in = decls.iter().zip(&jps).zip(jp_vars).zip(seen);
         for ((((_, _, body), (_, start, ..)), vs), names) in jps_in {
             self.cur = *start;
+            let before = names.clone();
             self.names = names;
             self.names.extend(vs);
-            if single {
-                // The one continuation is where the block's code resumes, so names its body binds
-                // stay visible to a `par` branch's results.
-                self.block_in(body)?;
-            } else {
-                self.block(body)?;
-            }
+            self.block_in(body)?;
+            kept.extend(
+                (self.names.iter())
+                    .filter(|(n, _)| !before.contains_key(*n))
+                    .map(|(n, v)| (n.clone(), v.clone())),
+            );
             self.switch(cont, resume.clone());
         }
         self.scopes.pop();
         self.cur = after;
+        self.names = after_names;
+        for (n, v) in kept {
+            self.names.entry(n).or_insert(v);
+        }
         Ok(())
     }
 
@@ -162,19 +166,19 @@ impl<'a, 'm> Fn<'a, 'm> {
     pub(super) fn jump(&mut self, name: &str, args: &[y::Atom]) -> R<()> {
         let mut open = 0;
         let mut found = None;
-        for s in self.scopes.iter().rev() {
+        for (k, s) in self.scopes.iter().enumerate().rev() {
             match s {
-                Scope::Jps { jps, cont, at } => {
+                Scope::Jps { jps, cont, at, .. } => {
                     if let Some((_, b, ps, ss)) = jps.iter().find(|(n, ..)| n == name) {
-                        found = Some((*b, ps.clone(), ss.clone(), *cont, *at));
+                        found = Some((k, *b, ps.clone(), ss.clone(), *cont, *at));
                         break;
                     }
                 }
                 Scope::Deadline => open += 1,
-                Scope::Loop { .. } => {}
+                Scope::Loop { .. } | Scope::Held(..) => {}
             }
         }
-        let Some((target, params, shapes, cont, at)) = found else {
+        let Some((k, target, params, shapes, cont, at)) = found else {
             return unsupported(format!("jump to `{name}`"));
         };
         let mut vals = Vec::new();
@@ -202,7 +206,11 @@ impl<'a, 'm> Fn<'a, 'm> {
                 dst: cont,
                 src: Operand::Int(at),
             });
+            if let Some(Scope::Jps { used, .. }) = self.scopes.get_mut(k) {
+                used.push(at);
+            }
         }
+        self.drop_held(k + 1);
         for _ in 0..open {
             self.end_deadline();
         }
@@ -218,16 +226,22 @@ impl<'a, 'm> Fn<'a, 'm> {
             .take_while(|s| !matches!(s, Scope::Loop { label: l, .. } if l == label))
             .filter(|s| matches!(s, Scope::Deadline))
             .count();
-        let to = self.scopes.iter().rev().find_map(|s| match s {
-            Scope::Loop {
-                label: l,
-                head,
-                exit,
-            } if l == label => Some(if brk { *exit } else { *head }),
-            _ => None,
-        });
+        let to = self
+            .scopes
+            .iter()
+            .enumerate()
+            .rev()
+            .find_map(|(k, s)| match s {
+                Scope::Loop {
+                    label: l,
+                    head,
+                    exit,
+                } if l == label => Some((k, if brk { *exit } else { *head })),
+                _ => None,
+            });
         match to {
-            Some(b) => {
+            Some((k, b)) => {
+                self.drop_held(k + 1);
                 for _ in 0..open {
                     self.end_deadline();
                 }
@@ -242,6 +256,25 @@ impl<'a, 'm> Fn<'a, 'm> {
     }
 
     pub(super) fn stmt(&mut self, s: &'m y::Stmt) -> R<()> {
+        if let y::StmtKind::With { name, .. } = &s.kind
+            && !self.caps.contains_key(name)
+        {
+            self.caps.insert(
+                name.clone(),
+                y::Named {
+                    path: vec![yan_core::facts::capability_type(name)],
+                    args: vec![],
+                },
+            );
+            let result = self.stmt_inner(s);
+            self.caps.remove(name);
+            result
+        } else {
+            self.stmt_inner(s)
+        }
+    }
+
+    fn stmt_inner(&mut self, s: &'m y::Stmt) -> R<()> {
         super::refusal::at(self.lower_stmt(s), super::refusal::stmt_span(s))?;
         // A terminator leaves the block; nothing after it reads what it moved. A drop marks
         // where its glue runs, which a branch may defer to the exit (`drop_owned`).
@@ -275,7 +308,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         match &s.kind {
             K::Let { pat, ty, rhs, .. } => {
                 if let y::Pat::Bind(n) = pat
-                    && self.pipe_let(n, ty, rhs)?
+                    && (self.pipe_let(n, ty, rhs)? || self.lazy_let(n, rhs)?)
                 {
                     return Ok(());
                 }
@@ -286,7 +319,9 @@ impl<'a, 'm> Fn<'a, 'm> {
                         self.bind_view(n, rhs, &shape);
                         self.tys.insert(n.clone(), ty);
                         match comparison(rhs) {
-                            Some(sides) => self.cmps.insert(n.clone(), sides),
+                            Some((sides, call)) => {
+                                self.cmps.insert(n.clone(), (sides, Self::cmp_type(call)))
+                            }
                             None => self.cmps.remove(n),
                         };
                         match rhs {
@@ -395,18 +430,34 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.cur = join;
                 Ok(())
             }
-            K::Loop { label, body, .. } => {
+            K::Loop {
+                label,
+                invariants,
+                decreases,
+                body,
+            } => {
                 let (head, exit) = (self.block_new(), self.block_new());
                 self.goto(head);
+                let measure = self.loop_head(s, invariants, decreases)?;
+                // With a `decreases`, `continue` and the end of the body reach the measure check
+                // before the edge back.
+                let latch = match measure {
+                    Some(_) => self.block_new(),
+                    None => head,
+                };
                 self.scopes.push(Scope::Loop {
                     label: label.clone(),
-                    head,
+                    head: latch,
                     exit,
                 });
                 self.block(body)?;
                 self.scopes.pop();
                 self.back_edge();
-                self.goto(head);
+                self.goto(latch);
+                if let Some(m) = measure {
+                    self.loop_latch(decreases, m)?;
+                    self.goto(head);
+                }
                 self.cur = exit;
                 Ok(())
             }
@@ -469,6 +520,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 if self.sig(func).ret != self.sig(self.me as FuncId).ret {
                     return unsupported("`become` across failure types");
                 }
+                self.call_measure(func, c)?;
                 let (args, _) = self.user_args(func, c)?;
                 if !self.cost_tokens.is_empty() {
                     // The callee's work counts against this frame's bounds, so the frame stays.
@@ -543,36 +595,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.emit(Inst::Arm(ArmEvent::Join));
                 Ok(())
             }
-            K::Assert(e) => {
-                let sides = match e {
-                    y::Expr::Atom(y::Atom::Name(n, _)) => self.cmps.get(n).cloned(),
-                    _ => None,
-                };
-                let t = self.expr(e)?;
-                let mut fields = Vec::new();
-                for (name, a) in [("left", 0), ("right", 1)]
-                    .into_iter()
-                    .filter_map(|(n, i)| sides.as_ref().map(|s| (n, s[i].clone())))
-                {
-                    if let Some(v) = self.scalar_field(&a) {
-                        fields.push((name.to_owned(), v));
-                    }
-                }
-                let mut seen = Vec::new();
-                for a in sides.iter().flatten() {
-                    if let y::Atom::Name(n, _) = a
-                        && !seen.contains(n)
-                    {
-                        seen.push(n.clone());
-                        if let Some(v) = self.scalar_field(a) {
-                            fields.push((n.clone(), v));
-                        }
-                    }
-                }
-                let fields = fields.into_iter().map(|(n, v)| (self.lit(&n), v)).collect();
-                self.check_fields(t, "assert", fields);
-                Ok(())
-            }
+            K::Assert(e) => self.assert_stmt(e, s.span.unlinked().line),
             K::Unreachable => {
                 self.end(Term::Panic("unreachable"));
                 Ok(())
@@ -619,7 +642,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.with_rand(name, handler, body)
             }
             // The handler is the `fake_proc` dict, which `with` consumes when the elaborator
-            // made it for this statement; one that returns from the body leaks it.
+            // made it for this statement; an exit through the body drops it too (`exits.rs`).
             K::With {
                 name,
                 handler,
@@ -627,15 +650,15 @@ impl<'a, 'm> Fn<'a, 'm> {
                 ..
             } if name == "proc" => {
                 let temp = matches!(handler, y::Atom::Name(n, _) if n.starts_with('_'));
-                let held = if temp {
-                    Some(self.atom_any(handler)?)
-                } else {
-                    None
-                };
-                self.with_rand(name, handler, body)?;
-                if let Some((v, s)) = held {
-                    self.glue(&s, &v);
+                if !temp {
+                    return self.with_rand(name, handler, body);
                 }
+                let (v, s) = self.atom_any(handler)?;
+                self.scopes.push(Scope::Held(v.clone(), s.clone()));
+                let r = self.with_rand(name, handler, body);
+                self.scopes.pop();
+                r?;
+                self.glue(&s, &v);
                 Ok(())
             }
             // The scheduler `pct` built is already installed.

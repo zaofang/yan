@@ -1,0 +1,84 @@
+-- spec: 8.1, 4.6
+-- rows: R1548, R1544
+-- note: a `fail` of the declared failure, of a member of a union failure, of a reified union whose members the failure holds in another order, and from a closure typed `fail Bad` are accepted and run (#4342)
+-- stdout:
+-- -2
+-- -5
+-- failed
+
+module conf.fail_raises_its_failure
+record Bad { code: i64 }
+record Other { code: i64 }
+
+fn exact(let v: i64) -> i64 fail Bad {
+    let neg: bool = lt_i64(let v, let 0)
+    if neg {
+        let b: Bad = Bad { code: v }
+        fail b
+    }
+    ret v
+}
+
+fn member(let v: i64) -> i64 fail Bad | Other {
+    let neg: bool = lt_i64(let v, let 0)
+    if neg {
+        let o: Other = Other { code: v }
+        fail o
+    }
+    ret v
+}
+
+fn sub(let v: i64) -> i64 fail Other | Bad {
+    let r: Result[i64, Bad | Other] = try member(let v)
+    jp k(let x: i64) { ret x }
+    match r {
+        Ok { value: x } => { jump k(x) }
+        Err { error: e } => { fail e }
+    }
+}
+
+fn closure(let w: i64) -> i64 {
+    let g: Fn(let i64) -> i64 fail Bad = fn [](let v: i64) -> i64 fail Bad {
+        let b: Bad = Bad { code: v }
+        fail b
+    }
+    let r: Result[i64, Bad] = try g(let w)
+    jp k(let y: i64) { ret y }
+    match r {
+        Ok { value: y } => { jump k(y) }
+        Err { error: e } => {
+            let c: i64 = e.code
+            jump k(c)
+        }
+    }
+}
+
+fn code(let r: Result[i64, Bad]) -> i64 {
+    jp k(let x: i64) { ret x }
+    match r {
+        Ok { value: x } => { jump k(x) }
+        Err { error: e } => {
+            let c: i64 = e.code
+            jump k(c)
+        }
+    }
+}
+
+fn main(cap io: Io) -> Unit {
+    let a: Result[i64, Bad] = try exact(let -2)
+    let x: i64 = code(let a)
+    let xs: Str = std.fmt.show[i64](let x)
+    std.io.print(cap io, let xs)
+    let z: i64 = closure(let -5)
+    let zs: Str = std.fmt.show[i64](let z)
+    std.io.print(cap io, let zs)
+    let b: Result[i64, Bad | Other] = try sub(let -3)
+    jp k() { ret () }
+    match b {
+        Ok { value: y } => { jump k() }
+        Err { error: e } => {
+            std.io.print(cap io, let "failed")
+            jump k()
+        }
+    }
+}

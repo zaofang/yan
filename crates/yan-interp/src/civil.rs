@@ -166,7 +166,7 @@ fn or_value<T>(v: Option<T>, f: fn(T) -> Value) -> R<Value> {
 
 fn record(ns: i128, plain: DateTime, zone: &Rc<Zone>) -> Value {
     Data {
-        name: "ZonedDateTime".into(),
+        name: crate::std_origin::name("time", "ZonedDateTime"),
         fields: vec![
             ("instant".into(), Instant(ns)),
             ("plain".into(), PlainDateTime(plain)),

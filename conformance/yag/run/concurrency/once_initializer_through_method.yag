@@ -30,7 +30,7 @@ impl Work for W:
     def put(self: Self, o: Once[int]) uses io:
         show(o)
 
-def main() uses io:
+def main() uses io, nondet:
     w = W(n=1)
     o = Once[int]()
     par:

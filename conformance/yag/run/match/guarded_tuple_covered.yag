@@ -1,0 +1,43 @@
+# spec: 14.1, 16.5
+# rows: R1546
+# note: a guarded match on a tuple whose unguarded cases cover the rest is checked by its covering match and ends with `unreachable`, so a function whose every case returns has no path to its end; a final catch-all and a mid-body match stay legal (#4329)
+# stdout:
+# 0 1 2 3
+# 1 2 3
+# 3 1 2
+
+def opt(a: int | None, b: bool) -> int:
+    match (a, b):
+        case (None, True):
+            return 0
+        case (None, False):
+            return 1
+        case (Some(v), _) if v > 10:
+            return 2
+        case (Some(v), _):
+            return v
+
+def flagged(a: bool, b: int) -> int:
+    r = 0
+    match (a, b):
+        case (True, y) if y > 0:
+            r = 1
+        case (True, y):
+            r = 2
+        case (False, _):
+            r = 3
+    return r
+
+def rest(a: int, b: int) -> int:
+    match (a, b):
+        case (0, y) if y > 0:
+            return 1
+        case (x, 0):
+            return 2
+        case _:
+            return 3
+
+pub def main() uses io:
+    io.print(f"{opt(None, True)} {opt(None, False)} {opt(42, True)} {opt(3, True)}")
+    io.print(f"{flagged(True, 5)} {flagged(True, 0)} {flagged(False, 5)}")
+    io.print(f"{rest(5, 5)} {rest(0, 1)} {rest(7, 0)}")

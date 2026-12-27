@@ -16,6 +16,7 @@ use yan_core::hash::Hashed;
 use yan_db::{Database, Loaded};
 use yan_diag::{DEFAULT_MAX_ERRORS, Diagnostic, Severity, Span, finish};
 use yan_interp::{Limits, Stop};
+use yan_rt::fault::{Fired, plan_hash};
 
 use crate::mcp::Budget;
 
@@ -54,9 +55,54 @@ pub struct Record {
     pub instructions: Option<u64>,
     /// The test's snapshot files against what it took (R302).
     pub snapshots: Vec<snapshot::Outcome>,
+    /// The stored trace a `@replay` test replays, under the package root (R1485).
+    pub trace: Option<String>,
     /// The command that repeats a failure, where `yan test --only <id>` does not: a schedule
     /// `yan test --explore` found (R304).
     pub repro: Option<String>,
+}
+
+impl Record {
+    /// A test that fails without running, for `why`.
+    fn failed(id: String, why: String) -> Self {
+        Record {
+            id,
+            hash: String::new(),
+            approved: false,
+            verdict: Verdict::Fail(why),
+            output: String::new(),
+            cached: false,
+            reach: Vec::new(),
+            sim: None,
+            counterexample: None,
+            instructions: None,
+            snapshots: Vec::new(),
+            trace: None,
+            repro: None,
+        }
+    }
+}
+
+/// The doc fences of module `module` that do not compile, by test id, each with its first
+/// error: such a fence fails (R315) rather than being left without a verdict (#2637 item 2).
+fn uncompiled_fences(
+    path: &str,
+    module: &str,
+    raw: &[Diagnostic],
+    exs: &[examples::Example],
+) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for d in raw.iter().filter(|d| d.severity == Severity::Error) {
+        if let Some(x) =
+            examples::owner(path, d, exs).filter(|x| matches!(x.kind, examples::Kind::Fence))
+        {
+            let id = x.id(module);
+            if !out.iter().any(|(i, _)| *i == id) {
+                out.push((id, format!("{} {}", d.code, d.message)));
+            }
+        }
+    }
+    out
 }
 
 /// `yan test --sim[=N]` (RFC 0070): `sweep` seeds per simulated test, or exactly `seed`.
@@ -162,7 +208,7 @@ impl Report {
     }
 
     pub fn lines(&self) -> Vec<String> {
-        let mut out: Vec<String> = self.diags.iter().map(|d| d.render_line(None)).collect();
+        let mut out = yan_diag::render_lines(&self.diags);
         for t in &self.tests {
             let status = if t.approved { "approved" } else { "proposed" };
             let why = match &t.verdict {
@@ -395,29 +441,86 @@ pub fn yan_text(m: &y::Module, it: &y::Item) -> String {
     })
 }
 
-/// The test hash (R300): the test function's canonical Yan Core text, hashed.
-fn test_hash(m: &y::Module, it: &y::Item) -> String {
-    let text = yan_text(m, it);
-    format!(
-        "blake3:{}",
-        blake3::hash(format!("yan test hash 1\0{text}").as_bytes()).to_hex()
-    )
+/// Strip bodies for the interface contribution to a test approval (R300).
+fn interface_text(m: &y::Module, it: &y::Item) -> String {
+    let mut it = it.clone();
+    let signature = |f: &mut y::FnDef| f.body = None;
+    match &mut it.kind {
+        ItemKind::Fn(f) | ItemKind::Gen(f) => signature(f),
+        ItemKind::Inst(i) => signature(&mut i.def),
+        ItemKind::Impl(i) => i.fns.iter_mut().for_each(signature),
+        ItemKind::Trait(t) => {
+            t.sigs.iter_mut().for_each(signature);
+            t.derived.iter_mut().flatten().for_each(signature);
+        }
+        ItemKind::Test(t) => t.body.stmts.clear(),
+        _ => {}
+    }
+    yan_text(m, &it)
 }
 
-/// The hash of an `ex` line's test: `test_hash`, with the panic it expects when it expects one,
-/// since the appended function does not spell the kind or the text (RFC 0128 D1).
-fn ex_test_hash(m: &y::Module, it: &y::Item, ex: Option<&examples::Example>) -> String {
-    let Some(want) = ex.and_then(|x| x.panics.as_ref()) else {
-        return test_hash(m, it);
-    };
+/// The item's canonical hash input, shared by test approvals and benchmark counters.
+fn test_key(m: &y::Module, it: &y::Item, ex: Option<&examples::Example>) -> String {
     let text = yan_text(m, it);
-    let message = want.message.as_deref().unwrap_or("");
-    let key = format!(
-        "yan test hash 1\0{text}\0panics\0{}\0{}\0{message}",
-        want.kind,
-        u8::from(want.message.is_some())
-    );
+    let mut key = format!("yan test hash 1\0{text}");
+    if let Some(want) = ex.and_then(|x| x.panics.as_ref()) {
+        let message = want.message.as_deref().unwrap_or("");
+        use std::fmt::Write;
+        write!(
+            key,
+            "\0panics\0{}\0{}\0{message}",
+            want.kind,
+            u8::from(want.message.is_some())
+        )
+        .expect("writing to String");
+    }
+    key
+}
+
+fn digest_test_key(key: &str) -> String {
     format!("blake3:{}", blake3::hash(key.as_bytes()).to_hex())
+}
+
+/// R300: walk the resolved Core references through test support only. A sorted set of
+/// contributions binds the whole helper closure, including cycles, without hashing
+/// implementation bodies behind an ordinary interface.
+fn test_hash(
+    m: &y::Module,
+    hashes: &[Hashed],
+    support: &[bool],
+    start: usize,
+    ex: Option<&examples::Example>,
+) -> String {
+    let mut key = test_key(m, &m.items[start], ex);
+    let mut seen = vec![false; hashes.len()];
+    seen[start] = true;
+    let mut todo = hashes[start].refs.clone();
+    let mut refs = Vec::new();
+    while let Some(i) = todo.pop() {
+        if std::mem::replace(&mut seen[i], true) {
+            continue;
+        }
+        let item = &m.items[i];
+        let text = if support[i] {
+            todo.extend(&hashes[i].refs);
+            yan_text(m, item)
+        } else {
+            interface_text(m, item)
+        };
+        refs.push((&hashes[i].key, support[i], blake3::hash(text.as_bytes())));
+    }
+    refs.sort_unstable_by(|a, b| (a.0, a.1, a.2.as_bytes()).cmp(&(b.0, b.1, b.2.as_bytes())));
+    for (path, helper, hash) in refs {
+        use std::fmt::Write;
+        write!(
+            key,
+            "\0ref\0{path}\0{}\0{}",
+            u8::from(helper),
+            hash.to_hex()
+        )
+        .expect("writing to String");
+    }
+    digest_test_key(&key)
 }
 
 /// `assert failed at f.yag:7: \`x == 1\`; left is 0, right is 1`, from the panic's
@@ -683,6 +786,99 @@ pub fn run(
     run_sim(root, filter, gate, cache_root, budget, None, None)
 }
 
+/// The stored trace a test's `@replay(path)` binds (7.6), relative to the package root.
+fn stored_trace(it: &y::Item) -> Option<&str> {
+    match it
+        .attrs
+        .iter()
+        .find(|a| a.name == "replay")?
+        .args
+        .as_deref()?
+    {
+        [
+            y::AttrArg {
+                value: y::ConstVal::Lit(y::Literal::Str(p)),
+                ..
+            },
+        ] => Some(p),
+        _ => None,
+    }
+}
+
+/// Where a replay test runs: the package root, whether reads stay beneath it (an MCP run), and
+/// the allowance an MCP run charges.
+struct Replaying<'a> {
+    root: &'a Path,
+    confined: bool,
+    budget: Option<&'a mut Budget>,
+}
+
+/// Run test `fname` of `file` on the interpreter under replay of the stored `trace` (7.6): it
+/// passes when the run ends without a panic, a divergence being the panic `diverged`. Its verdict
+/// depends on the trace file, so it is never cached. The trace is read beneath the package root
+/// without following a link, and an MCP run's allowance bounds the run and pays for it.
+fn replay_test(
+    at: Replaying,
+    file: &Path,
+    fname: &str,
+    trace: &str,
+    id: String,
+    hash: String,
+) -> Record {
+    let Replaying {
+        root,
+        confined,
+        budget,
+    } = at;
+    let (start, mut steps) = (Instant::now(), 0u64);
+    let verdict = match yan_rt::beneath::read_artifact(root, Path::new(trace)) {
+        Err(e) => Verdict::Fail(format!("{trace}: {e}")),
+        Ok(bytes) => {
+            let t = crate::debug::Target {
+                file,
+                trace: Some(bytes),
+                test: Some(fname.to_owned()),
+                args: Vec::new(),
+                max_ops: yan_interp::debug::MAX_OPS,
+            };
+            let limits = budget.as_ref().map(|b| b.limits(Limits::default()));
+            let recorded =
+                crate::debug::record_with(&t, confined.then_some(root), limits, &mut steps);
+            match recorded.map(|db| db.end().clone()) {
+                Err(e) => Verdict::Fail(e),
+                Ok(yan_interp::debug::End::Panicked(p) | yan_interp::debug::End::Failed(p)) => {
+                    Verdict::Fail(p)
+                }
+                Ok(yan_interp::debug::End::Stopped(n)) => Verdict::Fail(format!(
+                    "{trace} stopped after {n} ops before the run ended"
+                )),
+                Ok(yan_interp::debug::End::Unsupported(w)) => {
+                    Verdict::Fail(format!("not supported yet: {w}"))
+                }
+                Ok(_) => Verdict::Pass,
+            }
+        }
+    };
+    if let Some(b) = budget {
+        b.spend(steps, start.elapsed());
+    }
+    Record {
+        repro: Some(format!("yan test --only {id}")),
+        id,
+        hash,
+        approved: false,
+        verdict,
+        output: String::new(),
+        cached: false,
+        reach: Vec::new(),
+        sim: None,
+        counterexample: None,
+        instructions: Some(steps),
+        snapshots: Vec::new(),
+        trace: Some(trace.to_owned()),
+    }
+}
+
 /// The case budget of a property test (R301): its `@cases(n)`, else `--cases N`, else 100.
 fn case_budget(it: &y::Item, run: Option<u32>) -> u32 {
     let attr = it
@@ -770,27 +966,34 @@ pub(crate) fn write_examples(
 
 /// The sweep seeds of a test are a function of its hash and an index, the same on every
 /// machine (RFC 0070 D3).
-type PropertyResult = (Result<bool, Stop>, Vec<(String, u64)>, Option<String>);
+type PropertyResult = (Result<bool, Stop>, Vec<Fired>, Option<String>);
 
 fn finish_property(
     root: &Path,
     file: &Path,
     p: yan_interp::Prop,
 ) -> Result<PropertyResult, String> {
-    if matches!(p.result, Err(Stop::Limit(_))) {
-        return Ok((p.result, p.fired, None));
-    }
-    if !matches!(p.result, Err(Stop::Unsupported(_))) {
+    if !matches!(p.result, Err(Stop::Limit(_) | Stop::Unsupported(_))) {
         let failed = !p.choices.is_empty() || p.gave_up;
         let keep = if failed { &p.choices } else { &p.best };
         let keep = (failed || !keep.is_empty()).then_some(&keep[..]);
         write_examples(root, file, keep)?;
     }
+    Ok(property_result(p))
+}
+
+/// What a property test's outcome comes to (R301): its result, `Ok(false)` when it gave up on
+/// discards, the fault plan, and the counterexample, `name = value` for each
+/// argument of the failing case.
+pub(crate) fn property_result(p: yan_interp::Prop) -> PropertyResult {
+    if matches!(p.result, Err(Stop::Limit(_))) {
+        return (p.result, p.fired, None);
+    }
     if p.gave_up {
-        Ok((Ok(false), p.fired, None))
+        (Ok(false), p.fired, None)
     } else {
         let witness = (!p.args.is_empty()).then(|| p.args.join(", "));
-        Ok((p.result, p.fired, witness))
+        (p.result, p.fired, witness)
     }
 }
 
@@ -809,6 +1012,7 @@ fn property_limits_preserve_saved_examples_and_budget_verdict() {
             cases: 0,
             gave_up,
             best: vec![],
+            ub: None,
         };
         let (result, _, witness) = finish_property(temp.path(), &file, p).unwrap();
         assert!(matches!(result, Err(Stop::Limit("steps"))));
@@ -826,13 +1030,13 @@ fn derive_seed(test_hash: &str, index: u32) -> i128 {
     i128::from(u64::from_le_bytes(b.as_bytes()[..8].try_into().expect("8 bytes")) >> 1)
 }
 
-/// BLAKE3 prefix of a fault plan: the fired points, each as name and occurrence.
-fn plan_hash(fired: &[(String, u64)]) -> String {
+/// The checked interpreter's seed for a test under `yan test --ub` without `--seed`: a function
+/// of its hash, so each test reaches its own weak-memory outcomes and repeats them (R1104).
+fn ub_seed(test_hash: &str) -> u64 {
     let mut h = blake3::Hasher::new();
-    for (n, k) in fired {
-        h.update(format!("{n}#{k}\n").as_bytes());
-    }
-    h.finalize().to_hex()[..16].to_owned()
+    h.update(b"yan ub seed 1\0");
+    h.update(test_hash.as_bytes());
+    u64::from_le_bytes(h.finalize().as_bytes()[..8].try_into().expect("8 bytes"))
 }
 
 pub fn run_sim(
@@ -858,7 +1062,7 @@ pub fn run_sim(
         Snapshots::Propose,
         None,
         None,
-        false,
+        None,
     )
 }
 
@@ -885,7 +1089,7 @@ pub fn run_update(
         Snapshots::Update,
         None,
         None,
-        false,
+        None,
     )
 }
 
@@ -919,7 +1123,7 @@ pub fn run_bench(
         },
         Some(opts),
         None,
-        false,
+        None,
     )
 }
 
@@ -946,7 +1150,7 @@ pub fn run_coverage(
         Snapshots::Propose,
         None,
         None,
-        false,
+        None,
     )
 }
 
@@ -974,7 +1178,7 @@ pub fn run_explore(
         Snapshots::Propose,
         None,
         Some(opts),
-        false,
+        None,
     )
 }
 
@@ -994,13 +1198,44 @@ pub fn run_fuzz(root: &Path, opts: &crate::fuzz::Opts) -> Result<Report, String>
         Snapshots::Propose,
         None,
         None,
+        None,
+    )
+}
+
+/// `yan test --fuzz NAME --ub` (R303, #4093): fuzz the property tests `opts` selects on the
+/// checked interpreter, from the seeds, saved inputs and corpus of `run_fuzz`, each case under
+/// the test's machine seed or `seed`.
+pub fn run_fuzz_ub(
+    root: &Path,
+    opts: &crate::fuzz::Opts,
+    seed: Option<u64>,
+) -> Result<Report, String> {
+    run_all(
+        root,
+        opts.name.as_deref(),
         false,
+        None,
+        None,
+        None,
+        None,
+        false,
+        Some(opts),
+        false,
+        Snapshots::Propose,
+        None,
+        None,
+        Some(seed),
     )
 }
 
 /// `yan test --ub` (6.7): run every selected test in the checked interpreter, none from the
 /// cache, and report a UB as the test's failure.
-pub fn run_ub(root: &Path, filter: Option<&str>, gate: bool) -> Result<Report, String> {
+pub fn run_ub(
+    root: &Path,
+    filter: Option<&str>,
+    gate: bool,
+    seed: Option<u64>,
+) -> Result<Report, String> {
     run_all(
         root,
         filter,
@@ -1015,14 +1250,16 @@ pub fn run_ub(root: &Path, filter: Option<&str>, gate: bool) -> Result<Report, S
         Snapshots::Propose,
         None,
         None,
-        true,
+        Some(seed),
     )
 }
 
 /// One test `id` (function `fname` of `m`, written in `shown` as `text`, at `at`) under `--ub`:
 /// its record without its hash and reach, and a W862 leak report for each allocation still live
 /// when it returned (6.9, R1380). A test the checked interpreter cannot run has no record and an
-/// E017 record at the test instead (R1381); a machine fault is a tool failure.
+/// E017 record at the test instead (R1381); a machine fault is a tool failure. A property test
+/// runs the cases `cases` chooses, each on the machine.
+#[allow(clippy::too_many_arguments)]
 fn ub_record(
     m: &y::Module,
     (fname, id): (&str, &str),
@@ -1030,8 +1267,11 @@ fn ub_record(
     ex: Option<&examples::Example>,
     exs: &[examples::Example],
     at: Span,
+    (pinned, seed): (Option<u64>, u64),
+    cases: Option<crate::ubtest::Cases>,
 ) -> Result<(Option<Record>, Vec<Diagnostic>), String> {
-    let ran = match crate::ubtest::run(m, fname, shown, 0) {
+    // The budget of a test that is not an I/O test, which the interpreter gives it (R309).
+    let ran = match crate::ubtest::run(m, fname, shown, seed, cases, Limits::default()) {
         Ok(ran) => ran,
         Err(crate::ubtest::Refused::Unsupported(what)) => {
             let d = yan_db::unsupported_record(shown, text, &what, Some(at)).with_item(id);
@@ -1044,24 +1284,10 @@ fn ub_record(
     };
     let verdict = match ran.ub {
         Some((item, what)) => Verdict::Fail(format!("ub({item}): {what}")),
-        None => verdict_of(ran.result, None, ex, shown, text, id)?,
+        None => verdict_of(ran.result, ran.gave_up, ex, shown, text, id)?,
     };
-    let leaks = ran
-        .leaks
-        .iter()
-        .map(|(size, site)| {
-            let mut d = Diagnostic::error(
-                "W862",
-                shown,
-                at,
-                fname,
-                format!("leak: {size} bytes allocated in `{site}` live when the test returned"),
-            )
-            .with_item(id);
-            d.severity = Severity::Warning;
-            d
-        })
-        .collect();
+    let counterexample = ran.counterexample.filter(|_| verdict != Verdict::Pass);
+    let leaks = crate::ubtest::leak_warnings(&ran.leaks, (shown, at), (fname, id));
     let record = Record {
         id: id.to_owned(),
         hash: String::new(),
@@ -1071,10 +1297,14 @@ fn ub_record(
         cached: false,
         reach: Vec::new(),
         sim: None,
-        counterexample: None,
+        counterexample,
         instructions: None,
         snapshots: Vec::new(),
-        repro: Some(format!("yan test --ub --only {id}")),
+        trace: None,
+        repro: Some(match pinned {
+            Some(n) => format!("yan test --ub --only {id} --seed {n}"),
+            None => format!("yan test --ub --only {id}"),
+        }),
     };
     Ok((Some(record), examples::remap(shown, leaks, exs)))
 }
@@ -1100,7 +1330,7 @@ pub fn cached(root: &Path) -> Result<BTreeMap<String, (Verdict, String)>, String
         Snapshots::Compare,
         None,
         None,
-        false,
+        None,
     )?;
     Ok(r.tests
         .into_iter()
@@ -1129,8 +1359,14 @@ fn run_all(
     snapshots: Snapshots,
     bench: Option<crate::bench::Opts>,
     explore: Option<&crate::explore::Opts>,
-    ub: bool,
+    ub: Option<Option<u64>>,
 ) -> Result<Report, String> {
+    // Every test run is a local debug run (8.3): a failed `assert` shows an excerpt of a text
+    // side, so a verdict reads the same whichever command ran the tests. The mode is this
+    // thread's, and the threads the run starts take it (`panic_text::Mode`); it ends with the
+    // run, on every exit: the MCP server's `run_tests` runs here, and its next request (`query`)
+    // is no test run, nor is a run on another thread while this one goes on (#4091).
+    let _local_debug = yan_rt::panic_text::LocalDebugRun::start();
     let mut seed_bytes = SEED_BYTES;
     let mut targets = Vec::new();
     let mut explored = Vec::new();
@@ -1215,20 +1451,7 @@ fn run_all(
             .into_iter()
             .filter(|(id, _)| fuzz.is_none() && selected(id, filter))
         {
-            tests.push(Record {
-                id,
-                hash: String::new(),
-                approved: false,
-                verdict: Verdict::Fail(why),
-                output: String::new(),
-                cached: false,
-                reach: Vec::new(),
-                sim: None,
-                counterexample: None,
-                instructions: None,
-                snapshots: Vec::new(),
-                repro: None,
-            });
+            tests.push(Record::failed(id, why));
         }
         // A guide page's diagnostics name the page, not the module it was run as.
         let named = |mut d: Diagnostic| {
@@ -1246,9 +1469,15 @@ fn run_all(
         }
         // Items holding a typed hole (H701): a test that reaches one is incomplete (R309).
         let mut holes = Vec::new();
-        let m = match yan_db::load(&db, f) {
-            Ok(Loaded::Ready(m, _, _)) => {
-                let d = examples::remap(&path, yan_ide::diagnostics(&db, f)?, &exs);
+        let (m, trivia) = match yan_db::load(&db, f) {
+            Ok(Loaded::Ready(m, trivia, _)) => {
+                let raw = yan_ide::diagnostics(&db, f)?;
+                for (id, why) in uncompiled_fences(&path, &name, &raw, &exs) {
+                    if fuzz.is_none() && selected(&id, filter) {
+                        tests.push(Record::failed(id, why));
+                    }
+                }
+                let d = examples::remap(&path, raw, &exs);
                 for h in d.iter().filter(|d| d.code == "H701") {
                     let at = format!("{shown}:{}", h.span.line);
                     holes.push((h.item.clone(), h.span.line, at));
@@ -1263,9 +1492,14 @@ fn run_all(
                 if errors {
                     continue;
                 }
-                m.clone()
+                (m.clone(), trivia)
             }
             Ok(Loaded::Stopped(d)) => {
+                for (id, why) in uncompiled_fences(&path, &name, d, &exs) {
+                    if fuzz.is_none() && selected(&id, filter) {
+                        tests.push(Record::failed(id, why));
+                    }
+                }
                 for d in examples::remap(&path, d.clone(), &exs) {
                     let d = named(d);
                     if d.severity == Severity::Error && !diags.contains(&d) {
@@ -1277,6 +1511,18 @@ fn run_all(
             Err(msg) => return Err(msg.clone()),
         };
         let hashes = yan_core::hash::hash_module(&m).map_err(|e| e.to_string())?;
+        let module_files = yan_db::module_files(&db, f);
+        let tests_root = root.join("tests");
+        let support: Vec<bool> = hashes
+            .iter()
+            .map(|h| {
+                yan_db::file_of_item(&module_files, &h.key)
+                    .unwrap_or(&file)
+                    .starts_with(&tests_root)
+                    || yan_elab::test_support(trivia, h)
+            })
+            .collect();
+
         let edition = crate::tracebuild::edition_of(&db, f);
         let holes = hole_items(&m, &holes);
         // Tests run the module `yan run` and `yan debug` run: its instances made and its drops
@@ -1294,7 +1540,7 @@ fn run_all(
         }
         let (shared, source) = match fuzz {
             Some(_) => (
-                Some(std::rc::Rc::new(run_m.clone())),
+                Some((std::rc::Rc::new(run_m.clone()), std::rc::Rc::new(m.clone()))),
                 Some(std::rc::Rc::<str>::from(&*text)),
             ),
             None => (None, None),
@@ -1313,14 +1559,16 @@ fn run_all(
                 }
                 None => continue,
             };
-            found.insert(
-                id.clone(),
-                (ex_test_hash(&m, it, ex), shown.clone(), it.span),
-            );
+            let hash = if is_bench(&id) {
+                // R307 compares step counts for an unchanged benchmark item.
+                digest_test_key(&test_key(&m, it, ex))
+            } else {
+                test_hash(&m, &hashes, &support, i, ex)
+            };
+            found.insert(id.clone(), (hash.clone(), shown.clone(), it.span));
             if !selected(&id, filter) {
                 continue;
             }
-            let hash = found[&id].0.clone();
             // A trace the test records names its package's edition and the test as its root.
             let build = crate::tracebuild::build(edition.clone(), &hashes, &[&fname]);
             yan_rt::tracewire::set_build(build.clone());
@@ -1341,13 +1589,43 @@ fn run_all(
                     counterexample: None,
                     instructions: None,
                     snapshots: Vec::new(),
+                    trace: None,
                     repro: None,
                 });
                 continue;
             }
-            if ub {
-                let (record, ds) =
-                    ub_record(&m, (&fname, &id), (&shown, &text), ex, &exs, it.span)?;
+            // Under `--fuzz` a property test is fuzzed on the checked interpreter, below.
+            if let (Some(pinned), None) = (ub, fuzz) {
+                let seed = pinned.unwrap_or_else(|| ub_seed(&hash));
+                // A property test draws its cases as in a plain run, from the same seed and saved
+                // examples, which a `--ub` run reads and leaves as they are (R301).
+                let replay = match fd
+                    .params
+                    .iter()
+                    .any(|p| matches!(p, y::Param::Value { .. }))
+                {
+                    true => Some(read_examples(
+                        root,
+                        &examples_file(root, &hash),
+                        &mut seed_bytes,
+                    )?),
+                    false => None,
+                };
+                let cases = replay.as_deref().map(|replay| crate::ubtest::Cases {
+                    seed: prop_seed(&hash),
+                    budget: case_budget(it, None),
+                    replay,
+                });
+                let (record, ds) = ub_record(
+                    &m,
+                    (&fname, &id),
+                    (&shown, &text),
+                    ex,
+                    &exs,
+                    it.span,
+                    (pinned, seed),
+                    cases,
+                )?;
                 diags.extend(ds.into_iter().map(&named));
                 tests.extend(record.map(|r| Record {
                     reach: reached.iter().map(|&j| hashes[j].review_key()).collect(),
@@ -1359,6 +1637,7 @@ fn run_all(
             if let (Some(opts), true) = (bench, ex.is_none() && fname.starts_with("bench_")) {
                 let target = crate::bench::Target {
                     m: &run_m,
+                    written: &m,
                     fname: &fname,
                     id,
                     hash,
@@ -1375,6 +1654,27 @@ fn run_all(
                 benched.extend(b);
                 continue;
             }
+            // A replay test runs only in a plain run: it is never cached, and fuzzing reads
+            // property tests alone.
+            let plain = !replay && fuzz.is_none();
+            if let Some(trace) = (plain && ex.is_none()).then(|| stored_trace(it)).flatten() {
+                tests.push(Record {
+                    reach: reached.iter().map(|&j| hashes[j].review_key()).collect(),
+                    ..replay_test(
+                        Replaying {
+                            root,
+                            confined,
+                            budget: budget.as_deref_mut(),
+                        },
+                        &file,
+                        &fname,
+                        trace,
+                        id,
+                        hash,
+                    )
+                });
+                continue;
+            }
             let bound = binds(&m, &reached);
             let io = matches!(bound, Binds::Real);
             let simulated = matches!(bound, Binds::Sim(_));
@@ -1389,6 +1689,7 @@ fn run_all(
                 }
                 let t = crate::explore::Target {
                     m: &run_m,
+                    written: &m,
                     fname: &fname,
                     id: &id,
                     hash: &hash,
@@ -1409,24 +1710,54 @@ fn run_all(
                     counterexample: o.schedule,
                     instructions: Some(o.steps),
                     snapshots: Vec::new(),
+                    trace: None,
                     repro: o.repro,
                 });
                 continue;
             }
-            if let (Some(m), Some(text)) = (&shared, &source) {
-                match prop {
-                    Some(_) => targets.push(crate::fuzz::Target {
-                        id,
-                        hash,
-                        build,
-                        fname,
-                        m: m.clone(),
-                        shown: shown.clone(),
-                        text: text.clone(),
-                        reach: reached.iter().map(|&j| hashes[j].review_key()).collect(),
-                    }),
-                    None => not_prop.push(id),
+            if let (Some((m, written)), Some(text)) = (&shared, &source) {
+                if prop.is_none() {
+                    not_prop.push(id);
+                    continue;
                 }
+                // `--fuzz NAME --ub`: lowered once for the machine, which runs every case under
+                // the test's seed (R1486); a test it cannot run is an E017 (R1381).
+                let ub = match ub {
+                    None => None,
+                    Some(pinned) => match crate::ubtest::prepare(written, &fname, &shown, true) {
+                        Ok(prepared) => Some(crate::fuzz::Ub {
+                            prepared,
+                            seed: pinned.unwrap_or_else(|| ub_seed(&hash)),
+                            pinned,
+                            at: it.span,
+                        }),
+                        Err(crate::ubtest::Refused::Unsupported(what)) => {
+                            let d = yan_db::unsupported_record(&shown, text, &what, Some(it.span))
+                                .with_item(&id);
+                            diags.push(named(d));
+                            continue;
+                        }
+                        Err(crate::ubtest::Refused::Diag(d)) => {
+                            diags.push(named(*d));
+                            continue;
+                        }
+                        Err(crate::ubtest::Refused::Fault(why)) => {
+                            return Err(format!("{id}: {why}"));
+                        }
+                    },
+                };
+                targets.push(crate::fuzz::Target {
+                    id,
+                    hash,
+                    build,
+                    fname,
+                    m: m.clone(),
+                    written: written.clone(),
+                    shown: shown.clone(),
+                    text: text.clone(),
+                    reach: reached.iter().map(|&j| hashes[j].review_key()).collect(),
+                    ub,
+                });
                 continue;
             }
             let mut counterexample = None;
@@ -1482,6 +1813,7 @@ fn run_all(
                                 let file = examples_file(root, &hash);
                                 let p = yan_interp::test_prop(
                                     &run_m,
+                                    &m,
                                     &fname,
                                     limits,
                                     &mut out,
@@ -1497,7 +1829,7 @@ fn run_all(
                             }
                             None => {
                                 let t = yan_interp::test_sim(
-                                    &run_m, &fname, limits, &mut out, &mut steps, seed,
+                                    &run_m, &m, &fname, limits, &mut out, &mut steps, seed,
                                 );
                                 (t.result, t.fired, t.snaps)
                             }
@@ -1576,6 +1908,7 @@ fn run_all(
                 sim: sim_fail,
                 instructions,
                 snapshots: outcomes,
+                trace: None,
                 repro: None,
             });
         }
@@ -1609,19 +1942,28 @@ fn run_all(
             });
         }
         let limits = Limits::default();
-        let (records, stats) = crate::fuzz::run(root, targets, opts, limits, fuzz_seed)?;
+        let (records, stats, refused) = crate::fuzz::run(root, targets, opts, limits, fuzz_seed)?;
+        diags.extend(refused);
         tests.extend(records);
         fuzzed = stats;
     }
-    // Snapshot files are approved by their path and hash, as tests are (R300, R302).
-    for (path, hash) in snapshot::files(root)? {
-        let at = Span {
-            line: 1,
-            col: 1,
-            end_line: 1,
-            end_col: 1,
-        };
-        found.insert(path.clone(), (hash, path, at));
+    // Snapshot files and stored traces are approved by their path and hash, as tests are (R300,
+    // R302, R1485); the gate reads only the ones `tests.lock` lists.
+    if gate {
+        for l in &locked {
+            if found.contains_key(&l.path) {
+                continue;
+            }
+            if let Some(Some(hash)) = snapshot::artifact_hash(root, &l.path)? {
+                let at = Span {
+                    line: 1,
+                    col: 1,
+                    end_line: 1,
+                    end_col: 1,
+                };
+                found.insert(l.path.clone(), (hash, l.path.clone(), at));
+            }
+        }
     }
     for l in &locked {
         match found.get(&l.path) {
@@ -1661,6 +2003,38 @@ fn run_all(
             .find(|t| t.id == l.path && t.hash == l.hash)
         {
             t.approved = true;
+        }
+    }
+    // An approved test reads only approved artifacts: a snapshot file or stored trace that
+    // `tests.lock` does not list would change its verdict without breaking its approval (R300).
+    if gate {
+        for t in tests.iter().filter(|t| t.approved) {
+            let reads = t
+                .snapshots
+                .iter()
+                .filter(|o| matches!(o.state, snapshot::State::Same | snapshot::State::Changed(_)))
+                .map(|o| o.path.as_str())
+                .chain(t.trace.as_deref());
+            for path in reads.filter(|p| !locked.iter().any(|l| l.path == *p)) {
+                let Some((_, file, span)) = found.get(&t.id) else {
+                    continue;
+                };
+                diags.push(
+                    Diagnostic::error(
+                        "E028",
+                        file,
+                        Span {
+                            line: span.line,
+                            col: span.col,
+                            end_line: span.line,
+                            end_col: span.col,
+                        },
+                        &t.id,
+                        yan_diag::message("E028", &[("test", &t.id), ("path", path)]),
+                    )
+                    .with_item(&t.id),
+                );
+            }
         }
     }
     if let Some(c) = &cache {
@@ -2009,6 +2383,24 @@ mod tests {
     }
 
     #[test]
+    fn test_hash_binds_transitive_helpers_but_only_the_interface_of_normal_code() {
+        let source = "def ordinary() -> int:\n    return 1\n\n\
+                      @test_support\ndef leaf() -> int:\n    return ordinary() + 2\n\n\
+                      @test_support\ndef helper() -> int:\n    return leaf()\n\n\
+                      def test_a():\n    assert helper() > 0\n";
+        let dir = package("approval-helpers", source);
+        let hash = |src: &str| {
+            std::fs::write(dir.join("m.yag"), src).unwrap();
+            let report = super::run(&dir, None, false, None, None).unwrap();
+            assert!(report.diags.is_empty(), "{:?}", report.diags);
+            report.tests[0].hash.clone()
+        };
+        let original = hash(source);
+        assert_ne!(original, hash(&source.replace("+ 2", "+ 3")));
+        assert_eq!(original, hash(&source.replace("return 1", "return 2")));
+    }
+
+    #[test]
     fn the_cases_attribute_is_part_of_the_test_hash() {
         let it = |src: &str| {
             let dir = package("cases", src);
@@ -2136,6 +2528,61 @@ mod tests {
             r.diags.iter().map(|d| d.code.as_str()).collect::<Vec<_>>(),
             ["E015"]
         );
+    }
+
+    #[test]
+    fn a_locked_stored_trace_is_held_to_its_hash_under_the_gate() {
+        let dir = package("tracelock", "def test_a():\n    pass\n");
+        let file = "tests/traces/t.trace";
+        std::fs::create_dir_all(dir.join("tests/traces")).unwrap();
+        std::fs::write(dir.join(file), b"one").unwrap();
+        let hash = snapshot::trace_hash(b"one");
+        std::fs::write(
+            dir.join("tests.lock"),
+            format!("format = 1\n\n[[test]]\npath = \"{file}\"\nhash = \"{hash}\"\n"),
+        )
+        .unwrap();
+        let r = run_sim(&dir, None, true, None, None, None, None).unwrap();
+        assert!(r.diags.is_empty() && !r.failed(true), "{:?}", r.diags);
+        // Another recording at the same path is not the approved one (R300).
+        std::fs::write(dir.join(file), b"two").unwrap();
+        let r = run_sim(&dir, None, true, None, None, None, None).unwrap();
+        assert_eq!(
+            r.diags.iter().map(|d| d.code.as_str()).collect::<Vec<_>>(),
+            ["E014"]
+        );
+        std::fs::remove_file(dir.join(file)).unwrap();
+        let r = run_sim(&dir, None, true, None, None, None, None).unwrap();
+        assert_eq!(
+            r.diags.iter().map(|d| d.code.as_str()).collect::<Vec<_>>(),
+            ["E015"]
+        );
+    }
+
+    #[test]
+    fn an_approved_test_reading_an_unlisted_snapshot_fails_the_gate() {
+        let dir = package("snapunlisted", "def test_a():\n    snap_text(\"one\\n\")\n");
+        std::fs::create_dir_all(dir.join("snapshots/m")).unwrap();
+        std::fs::write(dir.join("snapshots/m/test_a.1.txt"), "one\n").unwrap();
+        let r = run_sim(&dir, None, false, None, None, None, None).unwrap();
+        let t = r.tests.iter().find(|t| t.id == "m.test_a").unwrap();
+        assert_eq!(t.verdict, Verdict::Pass);
+        let test = format!("[[test]]\npath = \"m.test_a\"\nhash = \"{}\"\n", t.hash);
+        std::fs::write(dir.join("tests.lock"), format!("format = 1\n\n{test}")).unwrap();
+        let codes = |r: &Report| r.diags.iter().map(|d| d.code.clone()).collect::<Vec<_>>();
+        let r = run_sim(&dir, None, true, None, None, None, None).unwrap();
+        assert_eq!(codes(&r), ["E028"], "{:?}", r.diags);
+        // A stray file nobody lists is never read.
+        std::fs::write(dir.join("snapshots/m/other.1.txt"), [0xff]).unwrap();
+        let snap = snapshot::hash(b"one\n");
+        std::fs::write(
+            dir.join("tests.lock"),
+            format!("format = 1\n\n{test}\n[[test]]\npath = \"snapshots/m/test_a.1.txt\"\nhash = \"{snap}\"\n"),
+        )
+        .unwrap();
+        let r = run_sim(&dir, None, true, None, None, None, None).unwrap();
+        assert!(r.diags.is_empty() && !r.failed(true), "{:?}", r.diags);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

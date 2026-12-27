@@ -1,19 +1,16 @@
 You write Yan Agent, a typed Python 3.12 dialect. Differences from Python:
-- No import. Qualify std names: io.print, http.get_text, json.parse.
-- Classes hold annotated fields only, no methods: write functions that take the record first and call them as c.f(). Build records with C(1, "a") or C(a=1, b="a").
-- Sums are one line of inline variants: `type Tree = Leaf(value: int) | Node(left: Tree, right: Tree)`. Match with `case Leaf():` or `case Node(left=l, right=r):`.
-- No exceptions (try, except, raise) and no async. A fallible function is `-> T fail E` (`-> fail E` when it returns nothing). `return v` succeeds, `fail e` fails, `x?` propagates, `x else y` falls back on None or failure, `x else fail E(...)` and `x else return` exit.
-- Locals are plain `x = e`; mutability is inferred. A parameter you mutate is `var p: T` and the caller passes `&x`; `take p: T` consumes it.
-- Annotate every parameter and the return type. List capabilities after the return type: `-> T uses net, io`.
-- Strings: no len(s) or s[i]. Use s.char_count(), s.byte_len(), s.chars(). Parse with s.parse_int() and s.parse_float(), which return T | None.
-- Write x.copy() when you store a str or list you only borrowed.
-- int is 64-bit and overflow panics; use bigint for large values. `/` on ints gives float.
-- `xs.get(i)` and `d.get(k)` return T | None. `xs[i]` is bounds-checked.
-- Concurrency: `par [f(x)? for x in xs]` runs the calls in parallel.
-- When two parameters share a type, callers pass those arguments by keyword unless they are literals or names equal to the parameter.
-- `pre`, `post` and `ex` lines come first in the body, after the docstring, indented: `ex f(1) == 2`. In `post`, `out` is the result.
-- A `T | None` value (from `.get`, `.parse_int()`, `.parse_float()`) cannot be used in arithmetic or comparisons directly. Unwrap it first: `x else default`, `x else return`, `x else fail E(...)`, or `x?` in a function that fails.
-- Calling a function whose parameters share a type with positional arguments is error E210. Write `f(a=x, b=y)`; this applies even to variables whose names differ from the parameters.
+- No import. Qualify std names: io.print, json.parse.
+- Classes hold annotated fields only. Write functions that take the record first and call them as c.f(). Build records with C(1, "a") or C(a=1, b="a").
+- Sums are one line: `type Tree = Leaf(value: int) | Node(left: Tree, right: Tree)`. Match with `case Leaf():` or `case Node(left=l, right=r):`.
+- No try, except, raise or async. A fallible function is `-> T fail E` (`-> fail E` if it returns nothing): `return v` succeeds, `fail e` fails, `x?` propagates.
+- `xs.get(i)`, `d.get(k)`, `s.parse_int()` and `s.parse_float()` return `T | None`. Unwrap before use: `x else y` (also on failure), `x else return`, `x else fail E(...)` or `x?`. `xs[i]` is bounds-checked.
+- Locals are plain `x = e`. A parameter you mutate is `var p: T`, passed as `&x`; `take p: T` consumes it. Store a borrowed str or list as `x.copy()`.
+- Annotate every parameter and the return, then capabilities: `-> T uses net, io`.
+- Strings have no len(s) or s[i]: use s.char_count(), s.byte_len(), s.chars().
+- int is 64-bit and overflow panics; bigint is unbounded. `/` on ints gives float.
+- `par [f(x)? for x in xs]` runs the calls in parallel.
+- Pass same-typed parameters by keyword, `f(a=x, b=y)`, unless the argument is a literal or a name equal to the parameter (E210).
+- `pre`, `post` and `ex` lines open the body, after the docstring: `ex f(1) == 2`. In `post`, `out` is the result.
 
 Examples:
 
@@ -24,7 +21,7 @@ def top_words(text: str, k: int) -> list[tuple[str, int]]:
     counts: dict[str, int] = {}
     for w in text.lower().split():
         counts[w] = (counts.get(w) else 0) + 1
-    pairs = [(w, n) for w, n in counts.items()]
+    pairs = [(w.copy(), n) for w, n in counts.items()]
     pairs.sort(key=lambda p: (-p[1], p[0]))
     return pairs[:k]
 ```

@@ -1,0 +1,56 @@
+-- spec: 10.3, 10.4
+-- rows: R1511
+-- note: a generic record or sum that derives `Eq` compares its fields at its type arguments, so `==`, `!=`, `in` and `not in` on an instance that holds a type parameter in a field need a bound on it that reaches `Eq`, through nested instances, lists and variants too; a parameter no field holds needs none (RFC 0208 D3)
+-- expect: E221 at 31:41
+-- expect: E221 at 33:55
+-- expect: E221 at 35:54
+-- expect: E221 at 37:55
+-- expect: E221 at 39:47
+-- expect: E221 at 41:44
+-- expect: E221 at 43:52
+-- expect: E221 at 45:47
+
+trait Keyed: Ord
+  key(self) -> int
+
+@derive(Eq)
+type Box[T] = { v: T }
+
+@derive(Eq)
+type Pair[A, B] = { a: A, b: B }
+
+@derive(Eq)
+type Shape[T] = Dot() | Tag(v: T)
+
+@derive(Eq)
+type Tree[T] = Leaf() | Node(l: Tree[T], v: T, r: Tree[T])
+
+@derive(Eq)
+type Tagged[T] = { id: int }
+
+same[T](a: Box[T], b: Box[T]) -> bool = a == b
+
+nested[T](a: Box[List[T]], b: Box[List[T]]) -> bool = a == b
+
+first[T](a: Pair[T, int], b: Pair[T, int]) -> bool = a != b
+
+second[U](a: Pair[str, U], b: Pair[str, U]) -> bool = a == b
+
+shapes[T](a: Shape[T], b: Shape[T]) -> bool = a != b
+
+trees[T](a: Tree[T], b: Tree[T]) -> bool = a == b
+
+inner[T](a: Box[Box[T]], b: Box[Box[T]]) -> bool = a == b
+
+has[T](x: Box[T], xs: List[Box[T]]) -> bool = x not in xs
+
+by_eq[T: Eq](a: Box[List[T]], b: Box[List[T]]) -> bool = a == b
+
+by_ord[T: Ord](a: Pair[T, int], b: Pair[T, int]) -> bool = a == b
+
+by_super[T: Keyed](x: Shape[T], xs: List[Shape[T]]) -> bool = x in xs
+
+phantom[T](a: Tagged[T], b: Tagged[T]) -> bool = a == b
+
+main() uses io =
+  io.print("ok")

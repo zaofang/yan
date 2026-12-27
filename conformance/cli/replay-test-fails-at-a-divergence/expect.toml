@@ -1,0 +1,6 @@
+spec = "7.6"
+rows = ["R1485", "R1202"]
+note = "a `@replay` test whose trace was recorded before the program changed what it prints fails with the panic `diverged`, naming the expected and actual operations"
+commands = [["test"]]
+exit = 1
+milestone = "M2a"

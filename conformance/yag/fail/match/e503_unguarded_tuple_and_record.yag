@@ -1,0 +1,23 @@
+# spec: 14.1, 8.6
+# rows: R1545
+# note: an unguarded match on a tuple or a record that leaves values unmatched is E503 at the `match`, naming one, where main ran it to `panic(unreachable)` (#4329)
+# expect: E503 at 12:5
+# expect: E503 at 19:5
+
+class Pt:
+    x: int
+    y: int
+
+def corner(a: int, b: int) -> int:
+    match (a, b):
+        case (0, y):
+            return y
+        case (x, 0):
+            return x
+
+def axis(p: Pt) -> int:
+    match p:
+        case Pt(x=0, y=y):
+            return y
+        case Pt(x=x, y=0):
+            return x

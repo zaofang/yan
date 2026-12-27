@@ -1,0 +1,10 @@
+-- spec: 12.1, 12.2
+-- note: an extern function named like a prelude function is the one called (#2361)
+-- stdout:
+-- 3
+
+unsafe extern "C" lib libc link "c"
+  safe abs(x: c_int) -> c_int
+
+main() uses io, libc =
+  io.print("\(abs(-3))")

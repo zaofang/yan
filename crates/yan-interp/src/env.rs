@@ -14,14 +14,14 @@ const ONLY: &str = "#OnlyEnv";
 
 /// The handler `fake_env(args, vars, zone)`; the default `env` handler under `yan test`.
 pub(crate) fn fake(args: Value, vars: Value, zone: Value) -> Value {
-    Value::Data {
-        name: FAKE.into(),
-        fields: vec![
+    crate::record::host(
+        FAKE,
+        vec![
             ("args".into(), args),
             ("vars".into(), vars),
             ("zone".into(), zone),
         ],
-    }
+    )
 }
 
 pub(crate) fn test_default() -> Value {
@@ -42,13 +42,13 @@ fn base(h: &Value) -> R<Base<'_>> {
     match h {
         Value::Cap(n) if n == HOST => Ok(Base::Host),
         Value::Data { name, fields } if name == ONLY => {
-            if let [(_, inner), (_, Value::List(_))] = &fields[..] {
+            if let [(_, inner), (_, Value::List(_)), ..] = &fields[..] {
                 return base(inner);
             }
             unsupported("invalid `env` handler")
         }
         Value::Data { name, fields } if name == FAKE => {
-            if let [(_, args), (_, vars), (_, zone)] = &fields[..] {
+            if let [(_, args), (_, vars), (_, zone), ..] = &fields[..] {
                 return Ok(Base::Fake(args, vars, zone));
             }
             unsupported("invalid `env` handler")
@@ -165,10 +165,10 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
     (
         STD_ENV_ONLY,
         Bind::Plain(|a| match a {
-            [h, vars] => Ok(Value::Data {
-                name: ONLY.into(),
-                fields: vec![("inner".into(), h.clone()), ("vars".into(), vars.clone())],
-            }),
+            [h, vars] => Ok(crate::record::host(
+                ONLY,
+                vec![("inner".into(), h.clone()), ("vars".into(), vars.clone())],
+            )),
             _ => bad_args(STD_ENV_ONLY),
         }),
     ),

@@ -21,6 +21,7 @@ pub const KINDS: &[&str] = &[
     "shutdown",
     "supervisor",
     "wire",
+    "stack",
 ];
 
 /// Whether `kind` is a panic kind of 8.3.

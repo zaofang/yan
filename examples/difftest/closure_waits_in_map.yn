@@ -1,0 +1,17 @@
+both(var s: Sender[int]) fail Cancelled | Timeout uses nondet =
+  s.send(5)?
+  s.send(6)?
+
+get(var a: Receiver[int]) -> int fail Cancelled | Timeout uses nondet =
+  a.recv()? else 0
+
+main() fail Cancelled | Timeout uses io, nondet =
+  let (t, r) = Channel[int](0)
+  var a = r
+  var s = t
+  var out: List[int] = []
+  with sched = sequential()
+    par concurrent
+      out = [1, 2].map(k -> k * (get(&a) else 0))
+      both(&s)?
+  io.print(str(out))

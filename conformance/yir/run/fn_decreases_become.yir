@@ -1,0 +1,23 @@
+-- spec: 8.5
+-- rows: R1456
+-- note: spin's become passes n + 1, which is not smaller than n on entry, so the check at the call panics with kind contract (RFC 0195 D1, #3519)
+-- stdout:
+-- exit: 101
+
+module conf.fn_decreases_become
+
+fn spin(let n: i64) -> i64
+    decreases n
+{
+    let z: bool = ge_i64(let n, let 4)
+    if z {
+        ret n
+    }
+    let m: i64 = add_checked_i64(let n, let 1)
+    become spin(let m)
+}
+
+fn main() -> Unit {
+    let x: i64 = spin(let 0)
+    ret ()
+}

@@ -22,6 +22,9 @@ Issues are the source of truth for every step and to-do (lead, 2026-11-06; entry
 5. Decisions: under standing acceptance (below) an agent decides, opens a `kind:decision` issue with the
    choice, its evidence and the date, and closes it. A reserved decision is `owner:antonio kind:decision`;
    record his answer and date in a comment, then close.
+6. Queue order: labels (`priority:P0`-`P3`, `status:in-progress`, `blocked:*`) set it and the `yan` project
+   board shows it. Milestone work first: take the Ready issue in the earliest open milestone; rules
+   in [docs/queue.md](docs/queue.md).
 
 ## Standing acceptance
 
@@ -59,13 +62,16 @@ Never hand-edit the block between the `rows:` markers in `spec/appendix-a.md`.
 
 ## Paths
 
-Agents never edit `tests/`. Agents edit `conformance/` only in a paired PR: one that adds spec rows
-and, in the same PR, the new cases that cite them (`# rows:` header or `expect.toml`), with
-`conformance/manifest.json` regenerated (`uv run python tools/conform.py --manifest
-conformance/manifest.json --report-only`) and, for new codes, additions to `conformance/catalogue.toml`.
-Editing or deleting an existing case, or adding one that cites no new row, goes in a separate PR the
-lead owns. CI's path guard (`tools/guard.py`) enforces this for every PR whose author is not the lead,
-whatever the branch name; CODEOWNERS still sends every `conformance/` change to the lead.
+The guard protects `conformance/` and the top-level `tests/` (which does not exist yet), nothing else.
+Crate tests (`crates/*/tests/`, inline `#[cfg(test)]` modules) are ordinary code: agents change them with
+the code they test, and the conformance cases stay the oracle (#3733). Agents edit `conformance/` only in
+a paired PR: one that adds spec rows and, in the same PR, the new cases that cite them (`# rows:` header
+or `expect.toml`), with `conformance/manifest.json` regenerated (`uv run python tools/conform.py
+--manifest conformance/manifest.json --report-only`) and, for new codes, additions to
+`conformance/catalogue.toml`. Editing or deleting an existing case, or adding one that cites no new row,
+goes in a separate PR the lead owns. CI's path guard (`tools/guard.py`) enforces this for every PR whose
+author is not the lead, whatever the branch name; CODEOWNERS still sends every `conformance/` change to
+the lead.
 
 Row collisions: run `uv run python tools/rows.py renumber --base origin/main` before merging main into
 the branch. It moves the branch's rows above main's top and rewrites spec, rows.toml and the branch's

@@ -1,0 +1,2 @@
+E201 src/main.yn:2:16 main: `mid.g() + "a"` `+` between `int` and `str`
+E201 src/sib.yn:2:18 f: `1 + "a"` `+` between `int` and `str`

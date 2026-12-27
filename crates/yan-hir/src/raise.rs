@@ -17,8 +17,10 @@ use yan_surface::{Attach, Inserted, Mark, Trivia, TriviaTable};
 use crate::*;
 use destructure::{destructured, read_whole, tuple_target};
 
+mod arrays;
 mod attrs;
 mod caps;
+mod clauses;
 mod closure_let;
 mod conversions;
 mod decorated;
@@ -32,6 +34,7 @@ mod lookahead;
 mod loops;
 mod marked;
 mod members;
+mod order;
 mod patterns;
 mod short_circuit;
 mod spelled;
@@ -121,16 +124,50 @@ pub fn raise(m: &y::Module, trivia: &TriviaTable, std: &dyn Std) -> R<Raised> {
         .chain(trait_call::signatures(m))
         .collect();
     let bodies = defaults::bodies(m);
+    // The module's own functions: those raise keeps, under a prelude name too (#3559).
+    let own: HashSet<String> = (m.items.iter().zip(&hashes))
+        .filter_map(|(it, h)| match &it.kind {
+            y::ItemKind::Fn(f)
+                if !std_copy(
+                    &f.path.join("."),
+                    std,
+                    trivia.has_names(&h.identity.to_string()),
+                ) =>
+            {
+                Some(f.path.join("."))
+            }
+            _ => None,
+        })
+        .collect();
     variants::declare(m);
+    arrays::declare(m);
     derives::declare(m, std);
     decorated::declare(m);
     let shapes = patterns::shapes(m);
+    clauses::declare(m, |it, f| {
+        let key = hashes
+            .iter()
+            .zip(&m.items)
+            .find(|(_, i)| std::ptr::eq(*i, it))
+            .map(|(h, _)| h.identity.to_string())
+            .unwrap_or_default();
+        let marks = Marks::new(trivia, key, it, &fns, &own, &bodies, &shapes);
+        func(f, std, &marks).map_err(|e| e.at(it.span))
+    })?;
     let mut items = Vec::new();
     let mut consumed = Vec::new();
     let mut attrs = Vec::new();
     let mut doc = None;
     for (it, h) in m.items.iter().zip(hashes) {
-        let marks = Marks::new(trivia, h.identity.to_string(), it, &fns, &bodies, &shapes);
+        let marks = Marks::new(
+            trivia,
+            h.identity.to_string(),
+            it,
+            &fns,
+            &own,
+            &bodies,
+            &shapes,
+        );
         let lemmas = marks.root(|m| match m {
             Mark::Lemma(t) => Some(t.clone()),
             _ => None,
@@ -196,12 +233,6 @@ fn signatures(m: &y::Module) -> HashMap<String, Vec<String>> {
         .collect()
 }
 
-thread_local! {
-    /// Atoms that were `out` in a `post`: they are not uses of the local they name, so
-    /// the use counts leave them out.
-    static OUT_ATOMS: RefCell<HashSet<*const y::Atom>> = RefCell::default();
-}
-
 /// An argument's `Keyword` or `Positional` mark and its path.
 type ArgMark = Option<(Mark, Vec<u32>)>;
 
@@ -211,6 +242,9 @@ struct Marks<'a> {
     key: String,
     /// Whether the item has a name-table entry, which makes its marks authoritative (D3).
     sourced: bool,
+    /// Whether the item has a name table: elaboration wrote it from source, so it is the
+    /// module's own and not a std copy, in the bare check too (#2869).
+    own_item: bool,
     paths: HashMap<*const y::Call, Vec<u32>>,
     fields: HashMap<(*const y::Ctor, usize), Vec<u32>>,
     stmts: HashMap<*const y::Stmt, Vec<u32>>,
@@ -227,6 +261,8 @@ struct Marks<'a> {
     /// The module's traits' default bodies, as `Trait.m` (#2808).
     defaults: &'a HashSet<String>,
     fns: &'a HashMap<String, Vec<String>>,
+    /// The module's own functions, which a bare call names over the prelude's (#3559).
+    own: &'a HashSet<String>,
     seen: RefCell<HashSet<Vec<u32>>>,
     rejected: RefCell<HashSet<Vec<u32>>>,
 }
@@ -237,6 +273,7 @@ impl<'a> Marks<'a> {
         key: String,
         it: &y::Item,
         fns: &'a HashMap<String, Vec<String>>,
+        own: &'a HashSet<String>,
         defaults: &'a HashSet<String>,
         shapes: &'a HashMap<String, Vec<String>>,
     ) -> Marks<'a> {
@@ -270,22 +307,9 @@ impl<'a> Marks<'a> {
             }
             _ => {}
         });
-        let sourced = trivia.has_names(&key);
-        OUT_ATOMS.with(|o| {
-            *o.borrow_mut() = atoms
-                .iter()
-                .filter(|(_, p)| {
-                    sourced
-                        && trivia
-                            .at(&key, p)
-                            .iter()
-                            .any(|t| matches!(t, Trivia::Mark(Mark::Out)))
-                })
-                .map(|(a, _)| *a)
-                .collect();
-        });
         Marks {
-            sourced: trivia.has_names(&key),
+            sourced: trivia.marks_authoritative(&key),
+            own_item: trivia.has_names(&key),
             copied: spelled::copied(trivia, &key, it),
             params: defaults::params(it),
             for_ty: defaults::for_ty(it),
@@ -300,6 +324,7 @@ impl<'a> Marks<'a> {
             pats,
             shapes,
             fns,
+            own,
             seen: RefCell::default(),
             rejected: RefCell::default(),
         }
@@ -341,12 +366,12 @@ impl<'a> Marks<'a> {
         (at(Attach::Leading), at(Attach::Dangling))
     }
 
-    /// The mark of each value argument of `c`, in order.
+    /// The mark of each value or place argument of `c`, in order.
     fn args(&self, c: &y::Call) -> Vec<ArgMark> {
         let at = self.paths.get(&(c as *const y::Call));
         let mut out = Vec::new();
         for (k, a) in c.args.iter().enumerate() {
-            if !matches!(a, y::Arg::Value(..)) {
+            if !matches!(a, y::Arg::Value(..) | y::Arg::Place(..)) {
                 continue;
             }
             out.push(at.filter(|_| self.sourced).and_then(|p| {
@@ -406,66 +431,6 @@ impl<'a> Marks<'a> {
             self.seen.borrow_mut().insert(p.clone());
         }
         Some(here)
-    }
-
-    /// Whether atom `a` was `out` in a `post`, consumed.
-    fn is_out(&self, a: &y::Atom) -> bool {
-        let Some(p) = self
-            .atoms
-            .get(&(a as *const y::Atom))
-            .filter(|_| self.sourced)
-        else {
-            return false;
-        };
-        let here = self
-            .trivia
-            .at(&self.key, p)
-            .iter()
-            .any(|t| matches!(t, Trivia::Mark(Mark::Out)));
-        if here {
-            self.seen.borrow_mut().insert(p.clone());
-        }
-        here
-    }
-
-    /// Whether `s` carries `FromPost`, consumed.
-    fn marked_post(&self, s: &y::Stmt) -> bool {
-        let Some(p) = self
-            .stmts
-            .get(&(s as *const y::Stmt))
-            .filter(|_| self.sourced)
-        else {
-            return false;
-        };
-        let here = self
-            .trivia
-            .at(&self.key, p)
-            .iter()
-            .any(|t| matches!(t, Trivia::Mark(Mark::FromPost)));
-        if here {
-            self.seen.borrow_mut().insert(p.clone());
-        }
-        here
-    }
-
-    /// Whether `s` carries `FromPre`, consumed. False when the item has no marks to go by (D3).
-    fn marked_pre(&self, s: &y::Stmt) -> bool {
-        let Some(p) = self
-            .stmts
-            .get(&(s as *const y::Stmt))
-            .filter(|_| self.sourced)
-        else {
-            return false;
-        };
-        let here = self
-            .trivia
-            .at(&self.key, p)
-            .iter()
-            .any(|t| matches!(t, Trivia::Mark(Mark::FromPre)));
-        if here {
-            self.seen.borrow_mut().insert(p.clone());
-        }
-        here
     }
 
     /// The spelling of integer literal `l` (canonical text `canon`) as the source wrote it,
@@ -684,12 +649,24 @@ fn set_doc(i: &mut Item, doc: Option<crate::doc::Doc>) {
     }
 }
 
+/// Whether an item of this path is one elaboration copied in from std. Elaboration writes no
+/// name table for a std copy, so an item with one is the module's own, under a std name too
+/// (#2869, #3559); an item without one, as in hand-written Yan Core, is judged by its name. A
+/// `std.` path and a cost helper are never the module's own.
+fn std_copy(path: &str, std: &dyn Std, named: bool) -> bool {
+    path.starts_with("std.") || path.starts_with("__cost_") || (!named && std.inserted(path))
+}
+
 fn item(it: &y::Item, std: &dyn Std, marks: &Marks) -> R<Option<Item>> {
     let (vis, kind) = match &it.kind {
-        y::ItemKind::Fn(f) if std.inserted(&f.path.join(".")) => return Ok(None),
+        y::ItemKind::Fn(f)
+            if std_copy(&f.path.join("."), std, marks.own_item) || clauses::is_helper(&f.path) =>
+        {
+            return Ok(None);
+        }
         y::ItemKind::Fn(f) => (f.vis, ItemKind::Func(func(f, std, marks)?)),
-        y::ItemKind::Record(r) if std.inserted(&last(&r.path)) => return Ok(None),
-        y::ItemKind::Sum(s) if std.inserted(&last(&s.path)) => return Ok(None),
+        y::ItemKind::Record(r) if std_copy(&last(&r.path), std, marks.own_item) => return Ok(None),
+        y::ItemKind::Sum(s) if std_copy(&last(&s.path), std, marks.own_item) => return Ok(None),
         y::ItemKind::Trait(_) if yan_core::trait_call::is_std_declaration(it) => return Ok(None),
         y::ItemKind::Record(r) => (
             r.vis,
@@ -893,7 +870,7 @@ fn ty(t: &y::Type) -> R<Type> {
         y::Type::Named(n) => match (n.path.as_slice(), n.args.as_slice()) {
             ([u], []) if u == "Unit" => Type::None,
             (path, args) => Type::Named {
-                path: path.to_vec(),
+                path: yan_core::std_copy::written(path),
                 args: args
                     .iter()
                     .map(|a| {
@@ -914,9 +891,10 @@ fn ty(t: &y::Type) -> R<Type> {
         },
         y::Type::Fn(f) => Type::Callable {
             par: f.par,
+            once: f.once,
             params: f.params.iter().map(|(_, t)| ty(t)).collect::<R<_>>()?,
             ret: Box::new(ty(&f.ret)?),
-            fail: Vec::new(),
+            fail: f.fail.as_deref().map_or(Ok(Vec::new()), fail_types)?,
             uses: match &f.uses {
                 Some(y::CapSet::Names(ns)) => ns.clone(),
                 _ => Vec::new(),
@@ -1023,11 +1001,22 @@ fn func(f: &y::FnDef, std: &dyn Std, marks: &Marks) -> R<FuncDef> {
             panics: None,
         });
     }
+    let names: Vec<String> = f
+        .params
+        .iter()
+        .filter_map(|p| match p {
+            y::Param::Value { name, .. } => Some(name.clone()),
+            y::Param::Cap { .. } => None,
+        })
+        .collect();
+    // A ghost clause's mark counts the `pre`, `post` and `decreases` lines before it, so it goes
+    // back among the Core clauses, which follow the `ex` lines.
+    let examples = contracts.len();
     for c in &f.contracts {
         let mut b = Fold::new(std, marks, locals.clone(), &[]);
         contracts.push(match c {
-            y::Contract::Requires(x) => Contract::Pre(b.pure(x)?),
-            y::Contract::Ensures(x) => Contract::Post(b.pure(x)?),
+            y::Contract::Requires(x) => Contract::Pre(clauses::clause(x, &mut b, &names)?),
+            y::Contract::Ensures(x) => Contract::Post(clauses::clause(x, &mut b, &names)?),
             y::Contract::Example(x, p) => Contract::Ex {
                 expr: b.pure(x)?,
                 with: Vec::new(),
@@ -1059,7 +1048,6 @@ fn func(f: &y::FnDef, std: &dyn Std, marks: &Marks) -> R<FuncDef> {
             },
         });
     }
-    let examples = contracts.len();
     for (k, text) in marks.root(|m| match m {
         Mark::GhostContract(k, t) => Some((*k, t.clone())),
         _ => None,
@@ -1076,8 +1064,6 @@ fn func(f: &y::FnDef, std: &dyn Std, marks: &Marks) -> R<FuncDef> {
         Some(blk) => {
             let mut b = Fold::new(std, marks, locals, &blk.stmts);
             let mut stmts = b.stmts(&blk.stmts)?;
-            contracts.extend(b.pre.drain(..).map(Contract::Pre));
-            contracts.extend(b.post.drain(..).map(Contract::Post));
             if let Some(t) = b.pending.keys().find(|t| !b.pure.contains(*t)) {
                 return no(format!("a temporary used out of order: `{t}`"));
             }
@@ -1085,6 +1071,7 @@ fn func(f: &y::FnDef, std: &dyn Std, marks: &Marks) -> R<FuncDef> {
             if !marks.sourced {
                 drop_inferred(&mut stmts, r.as_ref(), &b.types);
             }
+            arrays::body(&mut stmts, &f.params, &f.ret, &b.types, marks.sourced);
             if unit && matches!(stmts.last().map(|s| &s.kind), Some(StmtKind::Return(None))) {
                 stmts.pop();
             }
@@ -1180,10 +1167,6 @@ struct Fold<'a> {
     loops: Vec<String>,
     /// Labels of the enclosing guarded `match` loops, whose `break` ends a case (R1368, R1369).
     leaving: Vec<String>,
-    /// Leading `assert`s elaborated from `pre`, moved back to the contract list.
-    pre: Vec<Expr>,
-    /// The `post`s of the `assert`s elaborated from them, once each.
-    post: Vec<Expr>,
     /// The path of an `io.read_line()` marked N56, until its fallback is raised.
     input: Option<Vec<u32>>,
 }
@@ -1209,8 +1192,6 @@ impl<'a> Fold<'a> {
             pure: Default::default(),
             loops: Vec::new(),
             leaving: Vec::new(),
-            pre: Vec::new(),
-            post: Vec::new(),
             input: None,
         }
     }
@@ -1273,7 +1254,13 @@ impl<'a> Fold<'a> {
                     prefix: self.marks.str_prefix(l, s).into(),
                     value: s.clone(),
                 },
-                y::Literal::Char(c) => Lit::Char(*c),
+                y::Literal::Char(c) => match self.marks.char_as_str(l, *c) {
+                    Some(pre) => Lit::Str {
+                        prefix: pre.into(),
+                        value: c.to_string(),
+                    },
+                    None => Lit::Char(*c),
+                },
                 y::Literal::Bool(b) => Lit::Bool(*b),
                 y::Literal::Unit => Lit::None,
             })),
@@ -1366,7 +1353,7 @@ impl<'a> Fold<'a> {
                 }
                 ([n], []) if n == "None" => Ok(e(ExprKind::Lit(Lit::None))),
                 _ => {
-                    let f = path_expr(path);
+                    let f = path_expr(&yan_core::std_copy::variant_written(path));
                     let args = fields
                         .iter()
                         .enumerate()
@@ -1390,6 +1377,9 @@ impl<'a> Fold<'a> {
     }
 
     fn closure(&mut self, c: &y::Closure) -> R<Expr> {
+        if c.once {
+            return no("a `once` closure");
+        }
         let mut names = Vec::new();
         for p in &c.params {
             let y::Param::Value { name, ty: t, .. } = p else {
@@ -1415,18 +1405,17 @@ impl<'a> Fold<'a> {
     fn args(&mut self, args: &[y::Arg]) -> R<Vec<Arg>> {
         let mut out = Vec::new();
         for a in args {
-            if let y::Arg::Value(conv, a, _) = a {
-                let x = self.atom(a)?;
-                out.push(Arg {
-                    name: None,
-                    kind: if *conv == y::Conv::Inout {
-                        ArgKind::Ref(x)
-                    } else {
-                        ArgKind::Expr(x)
-                    },
-                    span: AT,
-                });
-            }
+            let kind = match a {
+                y::Arg::Value(y::Conv::Inout, a, _) => ArgKind::Ref(self.atom(a)?),
+                y::Arg::Value(_, a, _) => ArgKind::Expr(self.atom(a)?),
+                y::Arg::Place(p, _) => ArgKind::Ref(self.place(p)?),
+                y::Arg::Cap(..) => continue,
+            };
+            out.push(Arg {
+                name: None,
+                kind,
+                span: AT,
+            });
         }
         Ok(out)
     }
@@ -1436,7 +1425,8 @@ impl<'a> Fold<'a> {
             .iter()
             .filter_map(|a| match a {
                 y::Arg::Value(_, a, _) => Some(a),
-                y::Arg::Cap(..) => None,
+                // Elaboration passes places only to user functions; this reads std and builtin calls.
+                y::Arg::Place(..) | y::Arg::Cap(..) => None,
             })
             .collect()
     }
@@ -1897,9 +1887,7 @@ fn path_expr(p: &[y::Name]) -> Expr {
 }
 
 fn count_atom(a: &y::Atom, uses: &mut HashMap<String, usize>) {
-    if let y::Atom::Name(n, _) = a
-        && !OUT_ATOMS.with(|o| o.borrow().contains(&(a as *const y::Atom)))
-    {
+    if let y::Atom::Name(n, _) = a {
         *uses.entry(n.clone()).or_default() += 1;
     }
 }
@@ -1910,8 +1898,10 @@ fn count_name(n: &str, uses: &mut HashMap<String, usize>) {
 
 fn count_call(c: &y::Call, uses: &mut HashMap<String, usize>) {
     for a in &c.args {
-        if let y::Arg::Value(_, a, _) = a {
-            count_atom(a, uses);
+        match a {
+            y::Arg::Value(_, a, _) => count_atom(a, uses),
+            y::Arg::Place(p, _) => count_place(p, uses),
+            y::Arg::Cap(..) => {}
         }
     }
 }

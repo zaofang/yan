@@ -93,8 +93,8 @@ impl<'a, 'm> Fn<'a, 'm> {
                         continue;
                     }
                     // A sorted set is its one list of items.
-                    if let Shape::Rec(n, fs) = &shape
-                        && n == "SortedSet"
+                    if self.types.built_in(&shape) == Some("SortedSet")
+                        && let Shape::Rec(_, fs) = &shape
                         && let [(_, inner)] = fs.as_slice()
                     {
                         shape = inner.clone();
@@ -163,12 +163,91 @@ impl<'a, 'm> Fn<'a, 'm> {
         }
     }
 
+    /// Intern the canonical Core type without relying on a layout hash.
+    pub(super) fn chan_layout(&self, ty: &str) -> Operand {
+        let mut mono = self.mono.borrow_mut();
+        let next = mono.chan_layouts.len();
+        Operand::Int(*mono.chan_layouts.entry(ty.to_owned()).or_insert(next) as i128)
+    }
+
+    pub(super) fn chan_endpoint(&self, shape: &Shape, ty: &str, sender: bool) -> R<()> {
+        if matches!(shape, Shape::Chan(_, kind, elem) if *kind == sender && elem == ty) {
+            Ok(())
+        } else {
+            unsupported("a channel endpoint whose type does not match the operation")
+        }
+    }
+
+    /// A channel payload must have the expected representation before we allocate or copy it.
+    pub(super) fn chan_payload(&mut self, arg: &y::Atom, expected: &Shape) -> R<Vec<Operand>> {
+        let compatible = match arg {
+            y::Atom::Name(name, _) => self.names.get(name).map_or_else(
+                || expected.variant(name).is_some(),
+                |local| &local.shape == expected,
+            ),
+            y::Atom::Lit(literal, _) => {
+                if let Some(slots) = time::wide_lit(literal, expected)? {
+                    return Ok(slots);
+                }
+                match literal {
+                    y::Literal::Int(_) => matches!(expected, Shape::Scalar(Ty::Int(_) | Ty::F64)),
+                    y::Literal::Float(_) => *expected == Shape::Scalar(Ty::F64),
+                    y::Literal::Bool(_) => *expected == Shape::Scalar(Ty::Bool),
+                    y::Literal::Unit => *expected == Shape::Scalar(Ty::Unit),
+                    y::Literal::Str(_) => *expected == Shape::Str,
+                    y::Literal::Char(_) => *expected == Shape::Char,
+                }
+            }
+        };
+        if !compatible {
+            return unsupported("a channel payload whose type does not match the sender");
+        }
+        let slots = self.atom(arg, expected)?;
+        if slots.len() != expected.width() {
+            return unsupported("a channel payload whose width does not match the sender");
+        }
+        Ok(slots)
+    }
+
+    /// Check the received value's destination before reading any slots with its drop layout.
+    pub(super) fn chan_out(&self, dst: &Shape, variant: &str, expected: &Shape) -> R<()> {
+        let received = dst
+            .variant("Ok")
+            .and_then(|(_, _, fields)| fields.first())
+            .and_then(|(_, value)| value.variant(variant))
+            .and_then(|(_, _, fields)| fields.first());
+        if received.is_some_and(|(_, shape)| shape == expected) {
+            Ok(())
+        } else {
+            unsupported("a channel result whose payload type does not match the receiver")
+        }
+    }
+
+    /// Build the sender handle without disturbing the low select-arm bits.
+    pub(super) fn chan_sender(&mut self, receiver: Operand) -> Operand {
+        self.scalar_op(
+            ScalarOp::AddChecked,
+            I64,
+            vec![receiver, Operand::Int(i128::from(yan_rt::chan::SENDER))],
+        )
+    }
+
     /// Run drop glue on each element still queued on channel `ch` when this is its last end.
-    fn chan_drain(&mut self, ch: &Operand, e: &Shape) {
+    fn chan_drain(&mut self, ch: &Operand, e: &Shape, ty: &str, sender: bool) {
         let out = self.rt(RtFn::Alloc, Ty::Ptr, vec![Operand::Int(e.width() as i128)]);
         let head = self.block_new();
         self.goto(head);
-        let got = self.rt(RtFn::ChanDrain, I64, vec![ch.clone(), out.clone()]);
+        let got = self.rt(
+            RtFn::ChanDrain,
+            I64,
+            vec![
+                ch.clone(),
+                out.clone(),
+                Operand::Int(e.width() as i128),
+                self.chan_layout(ty),
+                Operand::Int(i128::from(sender)),
+            ],
+        );
         let (body, exit) = self.branch(got);
         self.cur = body;
         let ev = self.read(&At::Mem(out.clone(), 0), e);
@@ -223,16 +302,20 @@ impl<'a, 'm> Fn<'a, 'm> {
             Shape::Bytes | Shape::ByteArray | Shape::BigInt => {
                 self.free(RtFn::BytesFree, v[0].clone())
             }
-            Shape::Chan(e, sender) => {
+            Shape::Chan(e, sender, ty) => {
                 if Self::has_heap(e) {
-                    self.chan_drain(&v[0], e);
+                    self.chan_drain(&v[0], e, ty, *sender);
                 }
                 let f = if *sender {
                     RtFn::ChanDropSender
                 } else {
                     RtFn::ChanDrop
                 };
-                self.free(f, v[0].clone())
+                self.emit(Inst::Rt {
+                    dst: None,
+                    f,
+                    args: vec![v[0].clone(), self.chan_layout(ty)],
+                })
             }
             Shape::List(e) | Shape::Heap(e) | Shape::Deque(e) => {
                 if Self::has_heap(e) {
@@ -356,13 +439,14 @@ impl<'a, 'm> Fn<'a, 'm> {
         };
         let e = &efs[0].1;
         let join = self.block_new();
-        for (name, status) in [("Cancelled", 2), ("Timeout", 5)] {
+        for (bare, status) in [("Cancelled", 2), ("Timeout", 5)] {
+            let name = &*self.std_name("error", bare);
             let v = match e {
                 Shape::Rec(n, fs) if n == name && fs.is_empty() => Vec::new(),
                 Shape::Sum(_, _) if e.variant(name).is_some() => {
                     Self::variant_value(e, name, Vec::new())
                 }
-                _ if name == "Cancelled" => {
+                _ if bare == "Cancelled" => {
                     return unsupported("a channel failure without `Cancelled`");
                 }
                 _ => continue,
@@ -425,13 +509,15 @@ impl<'a, 'm> Fn<'a, 'm> {
         };
         let e = efs[0].1.clone();
         let join = self.block_new();
+        // std.chan's `Full[T]`, its copy's beside a module's own `Full` (#4145).
+        let full = format!("{}[", self.std_name("chan", "Full"));
         let full = match &e {
-            Shape::Sum(_, vs) => vs.iter().map(|(n, _)| n).find(|n| n.starts_with("Full[")),
+            Shape::Sum(_, vs) => vs.iter().map(|(n, _)| n).find(|n| n.starts_with(&full)),
             _ => None,
         }
         .cloned();
         for (k, name, payload) in [
-            (2, "Cancelled".to_owned(), Vec::new()),
+            (2, self.std_name("error", "Cancelled"), Vec::new()),
             (4, full.unwrap_or_default(), payload),
         ] {
             let Some(v) = Self::failure(&e, &name, payload) else {
@@ -473,7 +559,8 @@ impl<'a, 'm> Fn<'a, 'm> {
             return unsupported("`try_recv` without its result");
         };
         let (e, t) = (efs[0].1.clone(), ofs[0].1.clone());
-        let Some(cancelled) = Self::failure(&e, "Cancelled", Vec::new()) else {
+        let Some(cancelled) = Self::failure(&e, &self.std_name("error", "Cancelled"), Vec::new())
+        else {
             return unsupported("a channel failure without `Cancelled`");
         };
         let join = self.block_new();
@@ -688,7 +775,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         want: &Shape,
     ) -> R<Vec<Operand>> {
         let mine = self.sig(self.me as FuncId).ret.clone();
-        if self.callee(c)?.is_none() && Self::replay_failure(&mine) && Self::is_cap_op(c) {
+        if self.callee(c)?.is_none() && self.replay_failure(&mine) && Self::is_cap_op(c) {
             // The operation's own replay check fails `ReplayDiverged` with these drops.
             let v = self.var(want.clone());
             let ops = Self::ops(&v);
@@ -715,13 +802,12 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let Some((_, _, mine_e)) = mine.variant("Err") else {
                     return unsupported("`?` outside a failing function");
                 };
-                let os = Shape::Rec("OsStr".into(), vec![("bytes".into(), Shape::Bytes)]);
                 let ok = match registry::id(&c.path.join(".")) {
                     Some(id::STD_FS_LIST_DIR) => Shape::List(Box::new(Shape::Path)),
-                    Some(id::STD_FS_READ_DIR) => Shape::List(Box::new(Shape::Rec(
-                        "DirEntry".into(),
-                        vec![("name_os".into(), os.clone()), ("path_os".into(), os)],
-                    ))),
+                    // std's `DirEntry`, its copy beside a module's own (#4188).
+                    Some(id::STD_FS_READ_DIR) => {
+                        Shape::List(Box::new(self.std_named("fs", "DirEntry")?))
+                    }
                     _ => Shape::Str,
                 };
                 result(ok, mine_e[0].1.clone())
@@ -767,7 +853,8 @@ impl<'a, 'm> Fn<'a, 'm> {
 
     /// The `Result` a fallible std call `c` makes, for `?` on it.
     fn intrinsic_result(&mut self, c: &y::Call) -> R<Option<Shape>> {
-        let cancelled = || Shape::Rec("Cancelled".into(), Vec::new());
+        let cancelled = Shape::Rec(self.std_name("error", "Cancelled"), Vec::new());
+        let cancelled = || cancelled.clone();
         Ok(match registry::id(&c.path.join(".")) {
             Some(id::STD_ACTOR_REPLY) => match Self::value_args(c)?.as_slice() {
                 [(_, a)] => Some(self.atom_any(a)?.1),
@@ -775,34 +862,28 @@ impl<'a, 'm> Fn<'a, 'm> {
             },
             Some(id::STD_ENCODING_DECODE_UTF8) => Some(self.encoding_shape(Shape::Str)?),
             Some(id::STD_REGEX_COMPILE) => {
-                let named = |me: &mut Self, n: &str| {
-                    me.shape(&y::Type::Named(y::Named {
-                        path: vec![n.into()],
-                        args: Vec::new(),
-                    }))
-                };
-                let ok = named(self, "Regex")?;
-                let err = named(self, "RegexError")?;
+                let ok = self.std_named("regex", "Regex")?;
+                let err = self.std_named("regex", "RegexError")?;
                 Some(result(ok, err))
             }
             Some(id::STD_PROC_RUN) => {
-                let named = |me: &mut Self, n: &str| {
-                    me.shape(&y::Type::Named(y::Named {
-                        path: vec![n.into()],
-                        args: Vec::new(),
-                    }))
-                };
-                let (ok, err) = (named(self, "Output")?, named(self, "ProcError")?);
+                let ok = self.std_named("proc", "Output")?;
+                let err = self.std_named("proc", "ProcError")?;
                 Some(result(ok, err))
             }
+            // std's `CliError`, `TimeError` and `ZonedDateTime`, their copies beside a module's
+            // own types of their names (#4188).
             Some(id::STD_CLI_PARSE_ARGS) => match self.targ(c)? {
-                Some(ok) => super::civil::std_type("CliError").map(|e| result(ok, e)),
+                Some(ok) => Some(result(ok, self.std_named("cli", "CliError")?)),
                 None => None,
             },
             Some(i) if super::civil::fail_ok(i).is_some() => {
-                let ok = super::civil::std_type(super::civil::fail_ok(i).expect("checked"));
-                ok.zip(super::civil::std_type("TimeError"))
-                    .map(|(o, e)| result(o, e))
+                let ok = match super::civil::fail_ok(i).expect("checked") {
+                    "ZonedDateTime" => Some(self.std_named("time", "ZonedDateTime")?),
+                    n => super::civil::std_type(n),
+                };
+                let err = self.std_named("time", "TimeError")?;
+                ok.map(|o| result(o, err))
             }
             Some(id::STD_ERROR_CONTEXT) => self.context_shape(c)?,
             Some(i @ (id::STD_JSON_PARSE_VALUE | id::STD_JSON_PARSE_FLOAT)) => {
@@ -813,10 +894,10 @@ impl<'a, 'm> Fn<'a, 'm> {
             Some(id::STD_ENCODING_HEX_DECODE) => Some(self.encoding_shape(Shape::Bytes)?),
             Some(id::STD_CHAN_RECEIVER_RECV) => self
                 .targ(c)?
-                .map(|e| result(option(e), failure_union(&["Cancelled", "Timeout"]))),
+                .map(|e| result(option(e), self.error_union(&["Cancelled", "Timeout"]))),
             Some(id::STD_PRELUDE_SELECT_WAIT) => Some(result(
                 Shape::Scalar(I64),
-                failure_union(&["Cancelled", "Timeout"]),
+                self.error_union(&["Cancelled", "Timeout"]),
             )),
             Some(id::STD_CHAN_RECEIVER_TRY_RECV) => match c.targs.as_slice() {
                 [y::TArg::Type(t)] => Some(result(self.try_recv_shape(t)?, cancelled())),
@@ -831,8 +912,11 @@ impl<'a, 'm> Fn<'a, 'm> {
                         })
                     };
                     let fail = y::Type::Union(vec![
-                        named("Full", vec![y::TArg::Type(t.clone())]),
-                        named("Cancelled", Vec::new()),
+                        named(
+                            &self.std_name("chan", "Full"),
+                            vec![y::TArg::Type(t.clone())],
+                        ),
+                        named(&self.std_name("error", "Cancelled"), Vec::new()),
                     ]);
                     Some(result(Shape::Scalar(Ty::Unit), self.shape(&fail)?))
                 }
@@ -840,12 +924,12 @@ impl<'a, 'm> Fn<'a, 'm> {
             },
             Some(id::STD_CHAN_SENDER_SEND) => Some(result(
                 Shape::Scalar(Ty::Unit),
-                failure_union(&["Cancelled", "Timeout"]),
+                self.error_union(&["Cancelled", "Timeout"]),
             )),
             Some(id::STD_SYNC_ATOMIC_WAIT) => Some(result(Shape::Scalar(Ty::Unit), cancelled())),
             Some(id::STD_TIME_SLEEP | id::STD_TIME_SLEEP_UNTIL) => Some(result(
                 Shape::Scalar(Ty::Unit),
-                failure_union(&["Cancelled", "Timeout"]),
+                self.error_union(&["Cancelled", "Timeout"]),
             )),
             Some(id::STD_ACTOR_RETAKE) => match c.targs.get(2) {
                 Some(y::TArg::Type(f)) => Some(result(Shape::Scalar(Ty::Unit), self.shape(f)?)),
@@ -973,18 +1057,31 @@ impl<'a, 'm> Fn<'a, 'm> {
             }
             let v = self.name(n)?.clone();
             let slots = Self::ops(&v);
-            vals.extend(if *conv == y::Conv::Let {
+            if yan_check::own::env_owns(*conv) {
                 captured_owners.push(v.shape.clone());
+            } else {
+                // A word the environment does not own is a `Unit`, so offsets stay those of
+                // the captures.
+                captured_owners.extend(std::iter::repeat_n(Shape::Scalar(Ty::Unit), slots.len()));
+            }
+            vals.extend(if *conv == y::Conv::Let {
                 self.clone_value(slots, &v.shape)?
             } else {
-                // An explicit sink capture transfers its slots, as before. The drop and copy
-                // thunks own only the copies made here; preserve offsets past transferred slots.
-                captured_owners.extend(std::iter::repeat_n(Shape::Scalar(Ty::Unit), slots.len()));
+                // A `sink` capture moves the value in: its slots are the closure's now.
                 slots
             });
-            caps.push((n.clone(), v.shape));
+            caps.push((n.clone(), v.shape, v.handler));
             if let Some(t) = self.tys.get(n) {
                 tys.insert(n.clone(), *t);
+            }
+        }
+        for n in yan_core::facts::cap_args(&c.body) {
+            if !self.caps.contains_key(&n) || caps.iter().any(|(name, ..)| name == &n) {
+                continue;
+            }
+            if let Some(v) = self.names.get(&n) {
+                vals.extend(Self::ops(v));
+                caps.push((n, v.shape.clone(), v.handler));
             }
         }
         let Shape::Fn(ps, ret) = want else {
@@ -1008,7 +1105,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 ret: (**ret).clone(),
                 fails: c.fail.is_some(),
             });
-            m.todo.push(Todo::Closure(c, caps, tys));
+            m.todo.push(Todo::Closure(c, caps, tys, self.caps.clone()));
             id
         };
         if self.costing && !vals.is_empty() {

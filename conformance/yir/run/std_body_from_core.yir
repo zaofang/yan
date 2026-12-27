@@ -1,0 +1,25 @@
+-- spec: 16.5
+-- note: a Yan Core call of a std function that has a body runs on every backend: loading the module adds the std bodies its calls reach (#3968)
+-- stdout:
+-- 2
+-- yes
+
+module std_body_from_core
+
+fn main(cap io: Io) -> Unit {
+    var xs: List[i64] = std.list.new[i64]()
+    std.list.append[i64](inout xs, sink 3)
+    std.list.append[i64](inout xs, sink 1)
+    std.list.append[i64](inout xs, sink 3)
+    let v: View[i64] = std.list.view[i64](let xs)
+    let n: i64 = std.slices.count[i64](let v, let 3)
+    let b: bool = std.slices.contains[i64](let v, let 1)
+    let s: Str = std.fmt.show[i64](let n)
+    std.io.print(cap io, let s)
+    if b {
+        std.io.print(cap io, let "yes")
+    } else {
+        std.io.print(cap io, let "no")
+    }
+    ret ()
+}
