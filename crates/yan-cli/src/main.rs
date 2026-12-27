@@ -2273,6 +2273,8 @@ fn check(
         };
         &package[..]
     } else {
+        // Named files are checked with the closure they reach, not their whole package (D3).
+        db.check_named(files);
         files
     };
     let mut budget = mcp::PER_CALL;

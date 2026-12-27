@@ -138,6 +138,15 @@ pub struct Settings {
     pub served_root: Option<PathBuf>,
 }
 
+/// The files `yan check FILE...` names (RFC 0187 D3): a package's unit is then the closure of
+/// the named files among its modules. `None` for the whole package: `yan check` with no files,
+/// the IDE and the MCP diagnostics tool.
+#[salsa::input(singleton, debug)]
+pub struct Scope {
+    #[returns(ref)]
+    pub named: Option<Vec<PathBuf>>,
+}
+
 /// An item of a module, keyed by its file, its name and its salted hash (3.6): an edited item
 /// is a new key, an unchanged one keeps its cached results.
 #[salsa::interned(debug)]
@@ -222,7 +231,15 @@ impl Database {
         );
         PackageGraph::new(&db, Vec::new());
         FileIndex::new(&db, HashMap::new(), HashMap::new());
+        Scope::new(&db, None);
         db
+    }
+
+    /// Check only `files` and what they reach (RFC 0187 D3): each package's unit is the closure
+    /// of the named files among its `src/` modules.
+    pub fn check_named(&mut self, files: &[PathBuf]) {
+        use salsa::Setter;
+        Scope::get(self).set_named(self).to(Some(files.to_vec()));
     }
 
     /// Select the stage-zero budget enforced for interactive analysis.
@@ -1085,6 +1102,17 @@ fn link_reads(db: &dyn Db, file: SourceFile) -> Vec<SourceFile> {
             .filter_map(|used| modules.iter().find(|(n, _)| n == used))
             .filter_map(|(_, p)| index.get(p).copied())
             .collect()
+    })
+}
+
+/// The names of the items the link of `file`, as its own root, copies in ([`yan_elab::copied`]).
+#[salsa::tracked(returns(ref))]
+fn copied_items(db: &dyn Db, file: SourceFile) -> Vec<String> {
+    let Ok(Front::Hir(h, _)) = front(db, file) else {
+        return Vec::new();
+    };
+    package_env(db, file, |env, _| {
+        env.map_or_else(Vec::new, |env| yan_elab::copied(h, env))
     })
 }
 

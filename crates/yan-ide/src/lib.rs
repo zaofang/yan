@@ -118,8 +118,11 @@ fn verified(
     all: Vec<Diagnostic>,
     keep: impl Fn(&Diagnostic) -> bool,
 ) -> Result<Vec<Diagnostic>, String> {
+    // A fix is judged by what the file itself reports: a package's unit gives a file only the
+    // diagnostics on it, where its own closure also carries its copies' (RFC 0187 D3).
+    let path = file.path(db).display().to_string();
     let mut allowed = HashMap::new();
-    for d in &all {
+    for d in all.iter().filter(|d| d.file == path) {
         *allowed.entry(d.code.clone()).or_insert(0usize) += 1;
     }
     let mut diags: Vec<Diagnostic> = all.into_iter().filter(|d| keep(d)).collect();
@@ -216,7 +219,8 @@ fn verify_fixes(
                 continue;
             };
             let mut seen = HashMap::new();
-            let adds_none = after.iter().all(|a| {
+            let own = file.path(db).display().to_string();
+            let adds_none = after.iter().filter(|a| a.file == own).all(|a| {
                 let count = seen.entry(a.code.as_str()).or_insert(0);
                 *count += 1;
                 *count + usize::from(a.code == d.code) <= allowed.get(&a.code).copied().unwrap_or(0)

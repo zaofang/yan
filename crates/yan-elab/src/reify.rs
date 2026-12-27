@@ -440,9 +440,11 @@ pub(crate) fn eval(
     let within = |f: &mut dyn FnMut() -> R<(y::Module, Vec<yan_diag::Diagnostic>)>| {
         crate::s0impls::within(inside.clone(), || crate::derived::within(active.clone(), f))
     };
+    // In a unit the run's items are at the unit's lines, each in its own module (RFC 0187 D3).
     let mut links = crate::package::Linked {
         homes: cx.links.homes.clone(),
         options: cx.links.options.clone(),
+        unit: cx.links.unit.clone(),
         ..Default::default()
     };
     let owner = match &it.kind {

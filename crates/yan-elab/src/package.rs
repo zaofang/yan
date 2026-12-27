@@ -4,7 +4,8 @@
 //! under their qualified names (`fees.bps`), as std items are pulled into their callers, so check,
 //! MIR, the interpreter and native see one module. Variant names stay bare: they are wire tags.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 use yan_diag::Span;
@@ -205,7 +206,17 @@ pub(crate) struct Linked {
     /// The modules of a unit (RFC 0187 D3), each with the lines its items take in the unit's
     /// text; empty when one module is elaborated.
     pub unit: Vec<UnitLines>,
+    /// Of a unit, each bare name an item of a module writes that names no item of that module
+    /// and no local, by module.
+    pub bare: HashSet<(String, String)>,
+    /// Of those, the ones an attribute application of the module adds, found as the unit is
+    /// elaborated: its own root names them bare, so the unit is linked again with them as the
+    /// module's own ([`link_unit`]).
+    pub added: Rc<RefCell<UnitNames>>,
 }
+
+/// Names by module, of a unit's modules (RFC 0187 D3).
+pub type UnitNames = BTreeMap<String, BTreeSet<String>>;
 
 /// A module of a unit (RFC 0187 D3): its items are copied in at their own lines plus `offset`,
 /// in the unit's text, which holds the module's `lines` lines there.
@@ -496,6 +507,16 @@ pub struct Linking {
     pub(crate) linked: Result<(j::Module, Linked), LinkError>,
 }
 
+impl Linking {
+    /// The names an attribute application of a unit's module adds that its own items write bare,
+    /// filled in when the unit is elaborated ([`Linked::added`]).
+    pub fn added(&self) -> Rc<RefCell<UnitNames>> {
+        self.linked
+            .as_ref()
+            .map_or_else(|_| Rc::default(), |(_, l)| l.added.clone())
+    }
+}
+
 /// Link `m` with the modules it references, for [`crate::elaborate_linking`].
 pub fn link_pkg(m: &j::Module, env: &PackageEnv) -> Linking {
     let mut copy = m.clone();
@@ -504,6 +525,21 @@ pub fn link_pkg(m: &j::Module, env: &PackageEnv) -> Linking {
         unread: reads.unread,
         reads: reads.read,
         linked: linked.map(|l| (copy, l)),
+    }
+}
+
+/// The names of the items a link of `m` alone, as its own root, copies in from other modules;
+/// none when the link stops.
+pub fn copied(m: &j::Module, env: &PackageEnv) -> Vec<String> {
+    let mut copy = m.clone();
+    match link_from(&mut copy, env).0 {
+        Ok(_) => copy
+            .items
+            .iter()
+            .filter(|it| it.span.is_pulled())
+            .map(|it| it.kind.name().to_owned())
+            .collect(),
+        Err(_) => Vec::new(),
     }
 }
 
@@ -604,6 +640,8 @@ fn finish(
         options: env.options.iter().cloned().collect(),
         impls_unknown: !l.unscanned.is_empty(),
         unit,
+        bare: l.bare,
+        added: Rc::default(),
     };
     (Ok(linked), modules)
 }
@@ -624,10 +662,13 @@ pub fn own_link_stops(m: &j::Module, env: &PackageEnv) -> bool {
 
 /// Link the unit of the modules `starts` (RFC 0187 D3): each item of each module copied into one
 /// root, `env.this` being [`UNIT`], at its own lines plus its module's offset in the unit's text,
-/// in its module's order. `lines` is each module's line count.
-pub fn link_unit(env: &PackageEnv, starts: &[(String, u32, u32)]) -> Linking {
+/// in its module's order. `lines` is each module's line count. `added` names, by module, what
+/// its attribute applications add that its items name bare: names of the module, as they are
+/// where it is the root.
+pub fn link_unit(env: &PackageEnv, starts: &[(String, u32, u32)], added: &UnitNames) -> Linking {
     let mut l = Linker::new(env);
     l.unit = starts.iter().map(|(m, k, _)| (m.clone(), *k)).collect();
+    l.added = added.clone();
     // The queue is a stack: the last item pushed is copied first.
     for (module, _, _) in starts.iter().rev() {
         l.pulled_from.insert(module.clone());
@@ -767,6 +808,10 @@ struct Linker<'a> {
     /// The modules of a unit, by dotted path, to the offset of their lines (RFC 0187 D3): their
     /// items are its own, copied in at those lines and with their own visibility and examples.
     unit: HashMap<String, u32>,
+    /// Names a unit's module adds by an attribute application, its own as its written ones.
+    added: UnitNames,
+    /// [`Linked::bare`].
+    bare: HashSet<(String, String)>,
     error: Option<LinkError>,
     /// The statement or item being walked, where a type or pattern has no span of its own.
     site: Span,
@@ -820,6 +865,8 @@ impl<'a> Linker<'a> {
             shift: false,
             offset: PULLED,
             unit: HashMap::new(),
+            added: UnitNames::new(),
+            bare: HashSet::new(),
             error: None,
             site: Span::default(),
             unwritten: Vec::new(),
@@ -868,7 +915,7 @@ impl<'a> Linker<'a> {
         let m = self
             .module(module)
             .expect("a module an item is copied from is loaded");
-        let (own, own_types) = modinfo::own_names(&m.items);
+        let (mut own, mut own_types) = modinfo::own_names(&m.items);
         let subs = m
             .items
             .iter()
@@ -877,6 +924,10 @@ impl<'a> Linker<'a> {
                 _ => None,
             })
             .collect();
+        if let Some(added) = self.added.get(module) {
+            own.extend(added.iter().cloned());
+            own_types.extend(added.iter().cloned());
+        }
         let o = (Rc::new(own), Rc::new(own_types), Rc::new(subs));
         self.owns.insert(module.to_owned(), o.clone());
         o
@@ -2004,6 +2055,8 @@ impl<'a> Linker<'a> {
             let n = n.clone();
             self.need(&m, &n);
             *path = vec![format!("{m}.{n}")];
+        } else if self.unit.contains_key(&m) {
+            self.bare.insert((m, n.clone()));
         }
     }
 
