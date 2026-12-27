@@ -1,0 +1,4 @@
+spec = "16.5"
+rows = ["R1570"]
+as = "yag"
+note = "`@prove` on a function and the decorators written on a method of a trait or impl print back in their written order (#2808)"

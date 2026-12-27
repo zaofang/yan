@@ -246,3 +246,4 @@ conformance case in the same PR set.
 | [0232](0232-a-let-pattern-covers-its-type.md) | A `let` pattern covers its type | accepted | R1563 (D1) |
 | [0233](0233-every-match-is-checked-for-coverage.md) | Every `match` is checked for coverage | accepted | R1564 (D1) |
 | [0234](0234-a-built-in-type-word-beside-a-modules-own-type.md) | A built-in type word beside a module's own type of its name | accepted | R1565 (D1), R1566 (D2), R1567 (D3), R1568 (D4) |
+| [0235](0235-sum-qualified-variants-method-decorators-std-constructors.md) | Sum-qualified variants, method decorators and std constructors print back | accepted | R1569 (D1), R1570 (D2), R1571 (D3) |

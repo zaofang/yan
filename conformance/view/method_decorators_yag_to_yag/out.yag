@@ -1,0 +1,31 @@
+class Box:
+    n: int
+
+trait Bump:
+    @inline
+    def bump(self: Self, k: int) -> int: ...
+    def twice(self: Self, k: int) -> int: ...
+
+impl Bump for Box:
+    @prove
+    def bump(self: Self, k: int) -> int:
+        pre k >= 0
+        post out > k
+        return k + 1
+    @inline
+    @prove
+    def twice(self: Self, k: int) -> int:
+        pre k >= 0
+        post out >= k
+        return k + k
+
+@prove
+def half(n: int) -> int:
+    pre n >= 0
+    post out <= n
+    return n // 2
+
+pub def main() uses io:
+    io.print(Box(n=0).bump(4))
+    io.print(Box(n=0).twice(3))
+    io.print(half(8))

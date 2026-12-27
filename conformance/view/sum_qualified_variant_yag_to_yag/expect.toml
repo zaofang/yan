@@ -1,0 +1,4 @@
+spec = "16.5"
+rows = ["R1569"]
+as = "yag"
+note = "a variant of the module's own sum written qualified by the sum's name prints so, in a `let`, an argument, a constructor field and a pattern at any depth; one written bare prints bare (#2808)"

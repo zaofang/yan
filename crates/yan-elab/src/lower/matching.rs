@@ -137,6 +137,9 @@ impl Lower<'_, '_, '_> {
                 let (p, binds) = l.pat(inner, &t, at)?;
                 let n25 = l.n25(inner);
                 crate::pat_marks::arm(at, cases.len(), i, inner, &p, n25, &mut l.cx.marks);
+                let g = l.g;
+                let sum = |t: &str, v: &str| g.qualified_variant(t, v).is_some();
+                crate::sum_marks::arm(at, cases.len(), i, inner, &p, &sum, &mut l.cx.marks);
                 pat = p;
                 l.no_capability_names(binds.iter().map(|(n, _)| n.as_str()), c.span);
                 for (n, ty) in binds {
@@ -197,6 +200,9 @@ impl Lower<'_, '_, '_> {
                     // Each case is a match of its own, with the wildcard arm after it.
                     let n25 = l.n25(inner);
                     crate::pat_marks::arm(c.span, 2, 0, inner, &p, n25, &mut l.cx.marks);
+                    let g = l.g;
+                    let sum = |t: &str, v: &str| g.qualified_variant(t, v).is_some();
+                    crate::sum_marks::arm(c.span, 2, 0, inner, &p, &sum, &mut l.cx.marks);
                     if c.guard.is_none() {
                         let names: Vec<&str> = binds.iter().map(|(n, _)| n.as_str()).collect();
                         covering.push(unbound(&p, &names));

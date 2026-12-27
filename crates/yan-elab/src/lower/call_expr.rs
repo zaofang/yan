@@ -638,7 +638,9 @@ impl Lower<'_, '_, '_> {
                     && !self.value_bound(t)
                     && let Some(s) = self.g.qualified_variant(t, m).map(str::to_owned)
                 {
-                    return self.variant_call(m, &s, args, at, want);
+                    let r = self.variant_call(m, &s, args, at, want)?;
+                    crate::sum_marks::value(at, &r.0, &mut self.cx.marks);
+                    return Ok(r);
                 }
                 if let j::ExprKind::Name(module) = &b.kind
                     && let Some((r, t)) =

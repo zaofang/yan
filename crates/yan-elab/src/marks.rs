@@ -27,6 +27,8 @@ pub enum Kind {
     Lit,
     /// The value of a call argument or a constructor field, joined by the span of its atom.
     Value,
+    /// The right side of a `let` or an assignment, joined by the right side's span (#2808).
+    Rhs,
     /// A pattern of a `match`, joined by the span of the `match` statement. It holds the
     /// pattern's path below the statement, from [`yan_core::path::arm_pattern`] on (#2807).
     Pat(Vec<u32>),
@@ -134,6 +136,11 @@ impl<'a> Placer<'a> {
                         if found {
                             table.add(key, path.to_vec(), Trivia::Origin(Inserted::Copy));
                         }
+                    }
+                    if let yan_core::ast::StmtKind::Let { rhs_span, .. }
+                    | yan_core::ast::StmtKind::Assign { rhs_span, .. } = &s.kind
+                    {
+                        cands.push((Kind::Rhs, *rhs_span));
                     }
                     cands.push((Kind::Stmt, s.span))
                 }
