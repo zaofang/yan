@@ -188,8 +188,9 @@ pub(crate) fn reflects<'a>(
 pub(crate) struct Linked {
     /// The module being elaborated, when it is one of a package.
     pub this: Option<String>,
-    /// Qualified names the module wrote that no written item of their module has.
-    pub unwritten: Vec<(String, Span)>,
+    /// Qualified names the module wrote that no written item of their module has, with the
+    /// module that wrote each: the default for the module being elaborated.
+    pub unwritten: Vec<(String, Span, Home)>,
     /// Where each record and function of the linked module is declared.
     pub homes: Homes,
     /// A method body may share its short name with an unrelated module function.
@@ -201,6 +202,24 @@ pub(crate) struct Linked {
     /// The search for impls could not load a module, so a method found on no receiver may be
     /// one of its impls: the miss stops the module but is not reported (#3862).
     pub impls_unknown: bool,
+    /// The modules of a unit (RFC 0187 D3), each with the lines its items take in the unit's
+    /// text; empty when one module is elaborated.
+    pub unit: Vec<UnitLines>,
+}
+
+/// A module of a unit (RFC 0187 D3): its items are copied in at their own lines plus `offset`,
+/// in the unit's text, which holds the module's `lines` lines there.
+#[derive(Clone, Debug)]
+pub struct UnitLines {
+    pub offset: u32,
+    pub lines: u32,
+}
+
+impl UnitLines {
+    /// Whether the unit line `line` is in this module's text.
+    pub fn holds(&self, line: u32) -> bool {
+        line > self.offset && line <= self.offset + self.lines
+    }
 }
 
 /// The options a module has as its own, from its file and package: the rest of
@@ -279,6 +298,29 @@ impl Linked {
         }
     }
 
+    /// The module of a unit whose text holds the unit line `line` (RFC 0187 D3).
+    pub(crate) fn unit_module(&self, line: u32) -> Option<&UnitLines> {
+        self.unit.iter().find(|u| u.holds(line))
+    }
+
+    /// Whether `span` is in an item of another module than `at`, the place being lowered: a
+    /// copied item's, or in a unit another module's text (RFC 0187 D3).
+    pub(crate) fn elsewhere(&self, span: Span, at: Span) -> bool {
+        if span.is_pulled() || at.is_pulled() {
+            return span.is_pulled() && !at.is_pulled();
+        }
+        let module = |s: Span| self.unit_module(s.line).map(|u| u.offset);
+        module(span) != module(at)
+    }
+
+    /// The line of `span` in its own module's text.
+    pub(crate) fn own_line(&self, span: Span) -> u32 {
+        if span.is_pulled() {
+            return span.line - PULLED;
+        }
+        span.line - self.unit_module(span.line).map_or(0, |u| u.offset)
+    }
+
     /// Whether `item`, by its name in the linked module, is a std item copied in (`stdsrc`).
     pub(crate) fn is_std(&self, item: &str) -> bool {
         self.homes
@@ -298,6 +340,12 @@ impl Linked {
             _ => own,
         }
     }
+}
+
+/// The name a function has in its own module: `main` for the copy `app.main`, as a unit holds
+/// every item of its modules (RFC 0187 D3).
+pub(crate) fn own_name(name: &str) -> &str {
+    name.rsplit_once('.').map_or(name, |(_, n)| n)
 }
 
 /// The declaration key of an impl, invariant as its default methods are added.
@@ -334,7 +382,7 @@ pub(crate) fn method_body<T>(
         })?;
     // A body written in this module is its own: a copied impl for a type of this module and
     // one trait has the same key as its own impl, and whichever came last would name the home.
-    if !f.name_span.is_pulled() {
+    if !f.name_span.is_pulled() && cx.links.unit.is_empty() {
         home.home = Home::default();
     }
     cx.links.homes.insert(core_name, home.clone());
@@ -344,7 +392,7 @@ pub(crate) fn method_body<T>(
     result
 }
 
-fn xitem_name(xi: &j::XItem) -> &str {
+pub(crate) fn xitem_name(xi: &j::XItem) -> &str {
     match xi {
         j::XItem::Fn { name, .. } | j::XItem::Static { name, .. } | j::XItem::Type { name, .. } => {
             name
@@ -443,6 +491,8 @@ pub struct Linking {
     /// front end stopped: the linked module stops with their errors rather than with follow-on
     /// errors at its uses of them.
     pub unread: Vec<String>,
+    /// The modules the link read ([`linked`]).
+    pub reads: Vec<String>,
     pub(crate) linked: Result<(j::Module, Linked), LinkError>,
 }
 
@@ -452,6 +502,7 @@ pub fn link_pkg(m: &j::Module, env: &PackageEnv) -> Linking {
     let (linked, reads) = link_from(&mut copy, env);
     Linking {
         unread: reads.unread,
+        reads: reads.read,
         linked: linked.map(|l| (copy, l)),
     }
 }
@@ -465,6 +516,13 @@ struct Reads {
 /// [`link`], with the modules it read.
 fn link_from(m: &mut j::Module, env: &PackageEnv) -> (Result<Linked, LinkError>, Reads) {
     let mut l = Linker::new(env);
+    adopt(&mut l, m);
+    l.items(&mut m.items);
+    finish(l, m, env, Vec::new())
+}
+
+/// Take `m` as the module being elaborated: its variants, items and aliases are its own.
+fn adopt(l: &mut Linker, m: &j::Module) {
     let own: HashSet<&str> = m
         .items
         .iter()
@@ -484,7 +542,16 @@ fn link_from(m: &mut j::Module, env: &PackageEnv) -> (Result<Linked, LinkError>,
     l.own_items = m.items.clone();
     l.own_reexports = m.reexports.clone();
     declare_local(&mut l.homes, m);
-    l.items(&mut m.items);
+}
+
+/// Copy what the queue and the impls due name, put the copies before `m`'s own items, and say
+/// what the link read; `unit` is the unit's modules, when `m` is a unit's root.
+fn finish(
+    mut l: Linker,
+    m: &mut j::Module,
+    env: &PackageEnv,
+    unit: Vec<UnitLines>,
+) -> (Result<Linked, LinkError>, Reads) {
     let mut pulled = Vec::new();
     // An impl has no name to pull it by: it comes in with its type, or with its trait when its
     // type is not the package's (10.2, 17.2), and what it names may bring in more items and
@@ -536,8 +603,80 @@ fn link_from(m: &mut j::Module, env: &PackageEnv) -> (Result<Linked, LinkError>,
         reflected: l.reflected,
         options: env.options.iter().cloned().collect(),
         impls_unknown: !l.unscanned.is_empty(),
+        unit,
     };
     (Ok(linked), modules)
+}
+
+/// The name of a unit's root, which no module of a package has (RFC 0187 D3).
+pub const UNIT: &str = "\0unit";
+
+/// Whether a link of `m` alone, as its own root, stops with an error at a reference its own items
+/// write (E287, E336, E337, a module reflected wrongly): a unit that holds `m` stops then too,
+/// since its copies are linked from their own modules' names (RFC 0187 D4).
+pub fn own_link_stops(m: &j::Module, env: &PackageEnv) -> bool {
+    let mut l = Linker::new(env);
+    let mut copy = m.clone();
+    adopt(&mut l, &copy);
+    l.items(&mut copy.items);
+    l.error.is_some()
+}
+
+/// Link the unit of the modules `starts` (RFC 0187 D3): each item of each module copied into one
+/// root, `env.this` being [`UNIT`], at its own lines plus its module's offset in the unit's text,
+/// in its module's order. `lines` is each module's line count.
+pub fn link_unit(env: &PackageEnv, starts: &[(String, u32, u32)]) -> Linking {
+    let mut l = Linker::new(env);
+    l.unit = starts.iter().map(|(m, k, _)| (m.clone(), *k)).collect();
+    // The queue is a stack: the last item pushed is copied first.
+    for (module, _, _) in starts.iter().rev() {
+        l.pulled_from.insert(module.clone());
+        let names: Vec<String> = l
+            .module(module)
+            .map(|m| m.items.iter().flat_map(seeds).collect())
+            .unwrap_or_default();
+        for n in names.into_iter().rev() {
+            l.need(module, &n);
+        }
+    }
+    let mut root = j::Module {
+        header: Vec::new(),
+        attrs: Vec::new(),
+        doc: None,
+        items: Vec::new(),
+        reexports: Vec::new(),
+    };
+    let lines = starts
+        .iter()
+        .map(|(_, offset, lines)| UnitLines {
+            offset: *offset,
+            lines: *lines,
+        })
+        .collect();
+    let (linked, reads) = finish(l, &mut root, env, lines);
+    // A unit's items are in their modules' order and each module's own (RFC 0187 D3).
+    root.items.sort_by_key(|it| it.span.line);
+    Linking {
+        unread: reads.unread,
+        reads: reads.read,
+        linked: linked.map(|l| (root, l)),
+    }
+}
+
+/// The names an item of a module is copied by into a unit: none for an impl, which comes with its
+/// type or trait.
+fn seeds(it: &j::Item) -> Vec<String> {
+    match &it.kind {
+        j::ItemKind::Func(_)
+        | j::ItemKind::Lemma(_)
+        | j::ItemKind::Sub(_)
+        | j::ItemKind::Record(_)
+        | j::ItemKind::Type(_)
+        | j::ItemKind::Const { .. }
+        | j::ItemKind::Trait(_) => vec![it.kind.name().to_owned()],
+        j::ItemKind::Extern(x) => x.items.iter().map(|xi| xitem_name(xi).to_owned()).collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// The visibility of the type, record, function or constant `item` (or sum variant) of `items`.
@@ -623,10 +762,15 @@ struct Linker<'a> {
     /// Variant name to the module that declares it ("" for the module being elaborated).
     variants: BTreeMap<String, String>,
     shift: bool,
+    /// How far down a copied item's spans move: [`PULLED`], or a unit module's offset.
+    offset: u32,
+    /// The modules of a unit, by dotted path, to the offset of their lines (RFC 0187 D3): their
+    /// items are its own, copied in at those lines and with their own visibility and examples.
+    unit: HashMap<String, u32>,
     error: Option<LinkError>,
     /// The statement or item being walked, where a type or pattern has no span of its own.
     site: Span,
-    unwritten: Vec<(String, Span)>,
+    unwritten: Vec<(String, Span, Home)>,
     homes: Homes,
     /// The dependencies, by local name, that a linked type comes from: the only ones whose
     /// types another dependency's impl can be for (#3818).
@@ -674,6 +818,8 @@ impl<'a> Linker<'a> {
             tparams: HashSet::new(),
             variants: BTreeMap::new(),
             shift: false,
+            offset: PULLED,
+            unit: HashMap::new(),
             error: None,
             site: Span::default(),
             unwritten: Vec::new(),
@@ -926,12 +1072,17 @@ impl<'a> Linker<'a> {
             self.need(module, &sum);
             return item.to_owned();
         }
-        if self.at.is_none()
+        let from = match &self.at {
+            None => Some(Home::default()),
+            Some(m) if self.unit.contains_key(m) => Some(self.home(m)),
+            Some(_) => None,
+        };
+        if let Some(from) = from
             && self
                 .module(module)
                 .is_some_and(|m| item_vis(&m.items, item).is_none())
         {
-            self.unwritten.push((format!("{module}.{item}"), at));
+            self.unwritten.push((format!("{module}.{item}"), at, from));
         }
         self.need(module, item);
         format!("{module}.{item}")
@@ -992,6 +1143,8 @@ impl<'a> Linker<'a> {
 
     /// The copy of `item` of `module`, rewritten to qualified names.
     fn pull(&mut self, module: &str, item: &str) -> Result<Option<j::Item>, LinkError> {
+        // A unit holds its modules' lemmas too (RFC 0187 D3).
+        let lemmas = self.unit.contains_key(module);
         let Some(m) = self.module(module) else {
             return Ok(None);
         };
@@ -999,7 +1152,7 @@ impl<'a> Linker<'a> {
             .items
             .iter()
             .find(|it| {
-                matches!(
+                (matches!(
                     &it.kind,
                     j::ItemKind::Func(_)
                         | j::ItemKind::Sub(_)
@@ -1007,7 +1160,8 @@ impl<'a> Linker<'a> {
                         | j::ItemKind::Type(_)
                         | j::ItemKind::Const { .. }
                         | j::ItemKind::Trait(_)
-                ) && it.kind.name() == item
+                ) || lemmas && matches!(it.kind, j::ItemKind::Lemma(_)))
+                    && it.kind.name() == item
             })
             .cloned()
             .or_else(|| extern_item(&m.items, item))
@@ -1053,9 +1207,11 @@ impl<'a> Linker<'a> {
         self.rewrite_in(module, &mut it);
         let q = format!("{module}.{item}");
         match &mut it.kind {
-            j::ItemKind::Func(f) | j::ItemKind::Sub(f) => {
+            j::ItemKind::Func(f) | j::ItemKind::Sub(f) | j::ItemKind::Lemma(f) => {
                 f.name = q;
-                if let Some(b) = &mut f.body {
+                if let Some(b) = &mut f.body
+                    && !self.unit.contains_key(module)
+                {
                     b.contracts.retain(|c| !matches!(c, j::Contract::Ex { .. }));
                 }
             }
@@ -1080,7 +1236,9 @@ impl<'a> Linker<'a> {
             }
             _ => {}
         }
-        it.vis = j::Vis::Private;
+        if !self.unit.contains_key(module) {
+            it.vis = j::Vis::Private;
+        }
         Ok(Some(it))
     }
 
@@ -1093,6 +1251,7 @@ impl<'a> Linker<'a> {
         self.own_types = own_types;
         self.own_subs = own_subs;
         self.shift = true;
+        self.offset = self.unit.get(module).copied().unwrap_or(PULLED);
         let outer = self.enter(module);
         self.items(std::slice::from_mut(it));
         if let Some((names, heads)) = outer {
@@ -1254,7 +1413,9 @@ impl<'a> Linker<'a> {
                 },
             );
         }
-        it.vis = j::Vis::Private;
+        if !self.unit.contains_key(module) {
+            it.vis = j::Vis::Private;
+        }
         it
     }
 
@@ -1262,8 +1423,8 @@ impl<'a> Linker<'a> {
 
     fn sp(&self, s: &mut Span) {
         if self.shift {
-            s.line += PULLED;
-            s.end_line += PULLED;
+            s.line += self.offset;
+            s.end_line += self.offset;
         }
     }
 

@@ -222,8 +222,8 @@ impl Lower<'_, '_, '_> {
         for d in &mut self.cx.diags[start..] {
             if d.severity == yan_diag::Severity::Error {
                 invalid = true;
-                if d.span.is_pulled() && !at.is_pulled() {
-                    let original = d.span.line - crate::package::PULLED;
+                if self.cx.links.elsewhere(d.span, at) {
+                    let original = self.cx.links.own_line(d.span);
                     d.notes
                         .push(format!("{n}:{}:{}: {}", original, d.span.col, d.code));
                     d.span = at;

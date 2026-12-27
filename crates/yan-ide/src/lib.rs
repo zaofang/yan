@@ -70,7 +70,27 @@ pub(crate) fn diagnostics_where(
     file: SourceFile,
     keep: impl Fn(&Diagnostic) -> bool,
 ) -> Result<Vec<Diagnostic>, String> {
-    let mut diags = verified_where(db, file, keep)?;
+    let all = yan_db::diagnostics(db, file).clone()?;
+    annotated(db, file, verified(db, file, all, keep)?)
+}
+
+/// [`diagnostics_where`] of the module under its own closure ([`yan_db::module_diagnostics`]):
+/// a text the check edits, such as `ex` lines appended, is not its package's unit's.
+pub(crate) fn module_diagnostics_where(
+    db: &dyn Db,
+    file: SourceFile,
+    keep: impl Fn(&Diagnostic) -> bool,
+) -> Result<Vec<Diagnostic>, String> {
+    let all = yan_db::module_diagnostics(db, file).clone()?;
+    annotated(db, file, verified(db, file, all, keep)?)
+}
+
+/// `diags` of `file` with their habits and quotes grown (R293).
+fn annotated(
+    db: &dyn Db,
+    file: SourceFile,
+    mut diags: Vec<Diagnostic>,
+) -> Result<Vec<Diagnostic>, String> {
     yan_diag::habit::annotate(file.text(db), &mut diags);
     unique_quotes(db, file, &mut diags);
     Ok(diags)
@@ -83,7 +103,21 @@ pub(crate) fn verified_where(
     file: SourceFile,
     keep: impl Fn(&Diagnostic) -> bool,
 ) -> Result<Vec<Diagnostic>, String> {
-    let all = yan_db::diagnostics(db, file).clone()?;
+    verified(
+        db,
+        file,
+        yan_db::module_diagnostics(db, file).clone()?,
+        keep,
+    )
+}
+
+/// Those of `all`, the diagnostics of `file`, that `keep` holds, each fix kept only once verified.
+fn verified(
+    db: &dyn Db,
+    file: SourceFile,
+    all: Vec<Diagnostic>,
+    keep: impl Fn(&Diagnostic) -> bool,
+) -> Result<Vec<Diagnostic>, String> {
     let mut allowed = HashMap::new();
     for d in &all {
         *allowed.entry(d.code.clone()).or_insert(0usize) += 1;
@@ -176,7 +210,9 @@ fn verify_fixes(
                 }
             });
             let f = scratch.file(file.path(db), &text);
-            let Ok(after) = yan_db::diagnostics(scratch, f) else {
+            // The edited module alone, under its own closure: its items say the same in its
+            // package's unit (RFC 0187 D2).
+            let Ok(after) = yan_db::module_diagnostics(scratch, f) else {
                 continue;
             };
             let mut seen = HashMap::new();

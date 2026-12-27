@@ -10,6 +10,7 @@ mod graph;
 pub mod ice;
 mod layout;
 mod link;
+mod unit;
 #[cfg(test)]
 use foreign::is_ffi_module;
 pub use foreign::{ForeignLib, ForeignSet, foreign_set, foreign_set_scoped};
@@ -24,6 +25,7 @@ pub use layout::{
     scan_scoped as scan_layout_scoped,
 };
 pub use link::export_collisions;
+pub use unit::{Unit, file_diagnostics as unit_diagnostics, linked_of, unit_of};
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -805,7 +807,6 @@ fn elaborate(
     let path = file.path(db);
     let settings = Settings::get(db);
     let packages = PackageGraph::get(db).packages(db);
-    let pkg = owner(packages, path);
     let own = module_options(db, path);
     let opts = yan_elab::Options {
         strict: own.strict,
@@ -876,18 +877,7 @@ fn elaborate(
                     .collect();
                 errs.iter_mut().for_each(|x| place_labels(x, &files));
                 errs.extend(diags);
-                if let (Some(sf), Some(index)) = (surface(path), doc_index(db, file)) {
-                    errs.extend(docs::lint(
-                        &name,
-                        index,
-                        m,
-                        sf,
-                        match pkg {
-                            Some(p) => p.sub_item_lint,
-                            None => lone_sub_item_lint(path, settings.served_root(db).as_deref())?,
-                        },
-                    ));
-                }
+                errs.extend(doc_lints(db, file, m)?);
                 if stop {
                     Loaded::Stopped(errs)
                 } else {
@@ -896,6 +886,29 @@ fn elaborate(
             }
         })
     })
+}
+
+/// The doc lints of the module `m` of `file` (R1319, W861).
+fn doc_lints(
+    db: &dyn Db,
+    file: SourceFile,
+    m: &yan_hir::Module,
+) -> Result<Vec<Diagnostic>, String> {
+    let path = file.path(db);
+    let (Some(sf), Some(index)) = (surface(path), doc_index(db, file)) else {
+        return Ok(Vec::new());
+    };
+    let sub_item_lint = match owner(PackageGraph::get(db).packages(db), path) {
+        Some(p) => p.sub_item_lint,
+        None => lone_sub_item_lint(path, Settings::get(db).served_root(db).as_deref())?,
+    };
+    Ok(docs::lint(
+        &path.display().to_string(),
+        index,
+        m,
+        sf,
+        sub_item_lint,
+    ))
 }
 
 /// The front-end errors of the modules in `unread`, by dotted path, in order; a module whose file
@@ -929,6 +942,16 @@ fn package_env<R>(
     file: SourceFile,
     f: impl FnOnce(Option<&yan_elab::PackageEnv>, &[(String, PathBuf)]) -> R,
 ) -> R {
+    package_env_in(db, file, false, f)
+}
+
+/// [`package_env`], as the root of the unit of `file`'s package (RFC 0187 D3) when `unit`.
+fn package_env_in<R>(
+    db: &dyn Db,
+    file: SourceFile,
+    unit: bool,
+    f: impl FnOnce(Option<&yan_elab::PackageEnv>, &[(String, PathBuf)]) -> R,
+) -> R {
     let path = file.path(db);
     let packages = PackageGraph::get(db).packages(db);
     let pkg = owner(packages, path);
@@ -952,7 +975,13 @@ fn package_env<R>(
     };
     let own = layout::locate(packages, path)
         .filter(|l| l.root.is_package_code())
-        .map(|l| l.module.join("."));
+        .map(|l| {
+            if unit {
+                yan_elab::UNIT.to_owned()
+            } else {
+                l.module.join(".")
+            }
+        });
     let env = own.map(|this| yan_elab::PackageEnv {
         this,
         modules: modules.iter().map(|(n, _)| n.clone()).collect(),
@@ -1404,8 +1433,19 @@ fn place_labels(x: &mut Diagnostic, files: &[(String, PathBuf)]) {
 }
 
 /// Every diagnostic of the module: the front end's, the elaborator's and the Yan Core checker's.
+/// A module of a package's unit has those the unit finds on its own items (RFC 0187 D3), and
+/// otherwise, or when the unit stops (D4), its own closure's: the same either way (D2).
 #[salsa::tracked(returns(ref))]
 pub fn diagnostics(db: &dyn Db, file: SourceFile) -> Result<Vec<Diagnostic>, String> {
+    if let Some(d) = unit::file_diagnostics(db, file)? {
+        return Ok(d);
+    }
+    module_diagnostics(db, file).clone()
+}
+
+/// [`diagnostics`] of the module elaborated as the root of its own closure.
+#[salsa::tracked(returns(ref))]
+pub fn module_diagnostics(db: &dyn Db, file: SourceFile) -> Result<Vec<Diagnostic>, String> {
     Ok(match load(db, file).clone()? {
         Loaded::Ready(m, _, mut d) => {
             let path = file.path(db).display().to_string();
@@ -1422,17 +1462,21 @@ pub fn diagnostics(db: &dyn Db, file: SourceFile) -> Result<Vec<Diagnostic>, Str
                 place_labels(&mut x, &files);
                 d.push(x);
             }
-            // One cause, one diagnostic: an unconsumed `@linear` binding is E412, not also W812.
-            let unconsumed: Vec<_> = d
-                .iter()
-                .filter(|x| x.code == "E412")
-                .map(|x| (x.span.line, x.span.col))
-                .collect();
-            d.retain(|x| !(x.code == "W812" && unconsumed.contains(&(x.span.line, x.span.col))));
+            one_cause(&mut d);
             d
         }
         Loaded::Stopped(d) => d,
     })
+}
+
+/// One cause, one diagnostic: an unconsumed `@linear` binding is E412, not also W812.
+fn one_cause(d: &mut Vec<Diagnostic>) {
+    let unconsumed: Vec<_> = d
+        .iter()
+        .filter(|x| x.code == "E412")
+        .map(|x| (x.span.line, x.span.col))
+        .collect();
+    d.retain(|x| !(x.code == "W812" && unconsumed.contains(&(x.span.line, x.span.col))));
 }
 
 /// E017 for a construct a later stage, such as native lowering, cannot handle yet: the record

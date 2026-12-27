@@ -847,7 +847,7 @@ pub(crate) fn surface(m: &j::Module, cx: &mut Cx) {
         if let j::ItemKind::Func(f) = &it.kind
             && type_fn(m, std::slice::from_ref(&f.name)).is_some()
         {
-            let name = crate::attrfn::written(it).1;
+            let name = crate::attrfn::written(it, !cx.links.unit.is_empty()).1;
             cx.err(
                 "E283",
                 it.name_span,

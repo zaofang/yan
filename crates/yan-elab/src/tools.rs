@@ -13,7 +13,8 @@ pub(crate) fn attach(g: &Globals, m: &j::Module, items: &mut [y::Item], cx: &mut
             continue;
         };
         let name = f.name.as_str();
-        if !it.vis.is_pub() || name == "main" || name.starts_with("test_") {
+        let own = crate::package::own_name(name);
+        if !it.vis.is_pub() || own == "main" || own.starts_with("test_") {
             continue;
         }
         let Some(sig) = g.fns.get(name) else {

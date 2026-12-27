@@ -2297,16 +2297,12 @@ fn check(
     }
     // A module a checked file names, of its own package or another, is judged by its own check
     // under its own package's manifest and ceiling; only its errors are reported here (#2785).
+    // A package's unit read its modules' links once (RFC 0187 D3).
     let opened: Vec<_> = files.iter().filter_map(|f| db.open(f).ok()).collect();
-    for f in &opened {
-        for d in yan_db::export_collisions(&db, *f) {
-            push_new(&mut diags, d);
-        }
+    let (collisions, named) = yan_db::linked_of(&db, &opened);
+    for d in collisions {
+        push_new(&mut diags, d);
     }
-    let named: Vec<_> = opened
-        .iter()
-        .flat_map(|f| yan_db::named_modules(&db, *f))
-        .collect();
     let mut linked = Vec::new();
     for dep in named {
         let key = dep.path(&db).display().to_string();

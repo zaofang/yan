@@ -13,7 +13,7 @@ impl Ctx {
     /// The hosted default handler is `pool`, which is not `Concurrent`; only `main` has no caller to inherit from.
     pub fn of_fn(name: &str) -> Self {
         Ctx {
-            not_concurrent: name == "main",
+            not_concurrent: crate::package::own_name(name) == "main",
             pool: false,
         }
     }
