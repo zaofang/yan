@@ -1,0 +1,23 @@
+-- spec: 3.5, 17.3
+-- rows: D2
+-- note: an index into a `Bytes` or a `ByteArray` by an `i64` reads a `u8`, and one in an assignment's target writes it, on every backend (#4420)
+-- stdout:
+-- 98
+-- 7
+
+module conf.bytes_index_reads_a_u8
+
+fn main(cap io: Io) -> Unit {
+    var s: Str = "abc"
+    let b: Bytes = std.text.bytes(let s)
+    let i: i64 = 1
+    let x: u8 = b[i]
+    var ba: ByteArray = std.encoding.bytearray.from_bytes(let b)
+    ba[i] = 7
+    let y: u8 = ba[i]
+    let t0: Str = std.fmt.show[u8](let x)
+    std.io.print(cap io, let t0)
+    let t1: Str = std.fmt.show[u8](let y)
+    std.io.print(cap io, let t1)
+    ret ()
+}

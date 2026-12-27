@@ -1,0 +1,19 @@
+-- spec: 3.5, 17.3
+-- rows: D2
+-- note: a `Bytes` or `ByteArray` is indexed as a list of `u8`s: a `Str`, `i32` or `bool` index is E201 at the index, in a read and in an assignment's target, where native code read a string's address as the index and the interpreter refused it, and its element is a `u8`, so binding one as an `i64` is E201 (#4420)
+-- expect: E201 at 13:20
+-- expect: E201 at 14:21
+-- expect: E201 at 15:8
+-- expect: E201 at 16:19
+-- expect: E201 at 17:20
+
+module conf.e201_bytes_index_not_integer
+
+fn f(let b: Bytes, inout ba: ByteArray, let s: Str, let w: i32, let c: bool, let i: i64) -> i64 {
+    let r0: u8 = b[s]
+    let r1: u8 = ba[w]
+    ba[c] = r0
+    let r2: i64 = b[i]
+    let r3: u8 = b["k"]
+    ret r2
+}

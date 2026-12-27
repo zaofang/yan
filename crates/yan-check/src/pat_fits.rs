@@ -6,7 +6,8 @@
 //! of its field's, element's or alternative's type in turn. A union matches a pattern one of
 //! its members does. A type whose values the module cannot name, such as a type parameter or a
 //! std type it does not declare, matches any pattern, as it is not checked for coverage either
-//! (R1545). E201 at the `match` otherwise, naming the part that does not fit.
+//! (R1545). E201 at the `match` otherwise, naming the part that does not fit. A `let` or `var`
+//! pattern is of its declared type the same way, E201 at the pattern (RFC 0231 D1).
 
 use yan_core::ast::{Name, Named, Pat, Type};
 use yan_core::lent::elem_ty;
@@ -116,7 +117,7 @@ impl Cx<'_, '_> {
     /// Whether the module can name the values of `t`, so a pattern of another type is known
     /// not to match one: a record or sum it holds, `Option`, `Result`, a tuple, a scalar,
     /// `Str`, `BigInt` and the std containers.
-    fn named_values(&self, t: &Type) -> bool {
+    pub(crate) fn named_values(&self, t: &Type) -> bool {
         match t {
             Type::Refined { ty, .. } => self.named_values(ty),
             Type::Tuple(_) => true,

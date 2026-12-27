@@ -504,6 +504,7 @@
 "E201.monitor_watches_remote" = "`monitor` watches a `Remote` actor handle"
 "E201.negate" = "cannot negate a `{t}`"
 "E201.never_none" = "a `{t}` is never `None`"
+"E201.not_indexed" = "a `{t}` is not indexed; Yan Core indexes a `List`, `View`, `MutView`, `Deque`, `Array`, `Bytes` or `ByteArray`"
 "E201.overflow_policy_p" = "`{t}` is not an overflow policy; `P` in `Actor[S, P]` is `Block`, `DropOldest`, `DropNew` or `Reject` (R974)"
 "E201.pattern_match" = "pattern `{n}` cannot match a `{ty}`"
 "E201.ptr_takes_ptr" = "`ptr.{f}` takes a `Ptr[{want}]`"

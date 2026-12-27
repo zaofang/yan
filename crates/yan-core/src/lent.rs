@@ -155,13 +155,17 @@ pub fn place_ty(m: &Module, root: &Type, projs: &[Proj]) -> Option<Type> {
 }
 
 /// The type of an element of a value of type `n` read through an index, `xs[i]`; `None` where
-/// `n` is not a type Yan Core indexes.
+/// `n` is not a type Yan Core indexes. A `Bytes` or `ByteArray` holds `u8`s (R579, R585).
 pub fn elem_ty(n: &Named) -> Option<Type> {
     match (n.path.as_slice(), n.args.as_slice()) {
         ([c], [TArg::Type(e)]) if ["List", "View", "MutView", "Deque"].contains(&c.as_str()) => {
             Some(e.clone())
         }
         ([c], [.., TArg::Type(e)]) if c == "Array" => Some(e.clone()),
+        ([c], []) if c == "Bytes" || c == "ByteArray" => Some(Type::Named(Named {
+            path: vec!["u8".into()],
+            args: Vec::new(),
+        })),
         _ => None,
     }
 }

@@ -1,0 +1,30 @@
+-- spec: 3.3, 3.5
+-- rows: D3
+-- note: Yan Core indexes a `List`, `View`, `MutView`, `Deque`, `Array`, `Bytes` or `ByteArray` and nothing else: an index into a `Str`, an `i64`, a tuple, a record, a sum, an `Option`, a `Map` or a `Set` is E201 at the index, in a read and in an assignment's target, where the interpreter refused the projection and native code refused it as indexing a non-list (E017) (#4420)
+-- expect: E201 at 20:21
+-- expect: E201 at 21:21
+-- expect: E201 at 22:21
+-- expect: E201 at 23:21
+-- expect: E201 at 24:21
+-- expect: E201 at 25:21
+-- expect: E201 at 26:21
+-- expect: E201 at 27:21
+-- expect: E201 at 28:7
+
+module conf.e201_index_of_type_not_indexed
+
+record P { x: i64 }
+sum Shape { Circle { r: i64 }, Dot }
+
+fn f(let s: Str, inout n: i64, let t: Tuple(i64, i64), let p: P, let h: Shape, let o: Option[i64], let m: Map[i64, i64], let z: Set[i64], let i: i64) -> i64 {
+    let r0: i64 = s[i]
+    let r1: i64 = n[i]
+    let r2: i64 = t[0]
+    let r3: i64 = p[i]
+    let r4: i64 = h[i]
+    let r5: i64 = o[i]
+    let r6: i64 = m[i]
+    let r7: i64 = z[i]
+    n[i] = r0
+    ret r1
+}

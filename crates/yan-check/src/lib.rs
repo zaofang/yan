@@ -2141,6 +2141,9 @@ impl<'g, 'm> Cx<'g, 'm> {
                 let got = self.rhs(rhs, Some(ty), *rhs_span);
                 self.passing.clear();
                 self.rhs_compatible(rhs, ty, got, *rhs_span);
+                // A `let` or `var` pattern is of the declared type, as a `match` pattern is of
+                // its scrutinee's (RFC 0231 D1, R1558).
+                self.pats_fit(std::iter::once(pat), Some(ty), *pat_span);
                 if let Rhs::Dyn { place, .. } = rhs {
                     self.dyn_target(ty, *rhs_span);
                     if let (Type::Dyn(to), Some(from)) = (ty, self.place_ty(place)) {
