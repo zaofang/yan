@@ -37,7 +37,8 @@ use std::collections::HashMap;
 use super::passing::{self, Sig};
 use super::{Binding, Cx, Globals, Kind, inst, loans, markers, pat_names, views};
 use yan_core::ast::{
-    Arg, Atom, Call, CapSet, Closure, Conv, Ctor, FnDef, Name, Named, Param, Pat, Place, Rhs, Type,
+    Arg, Atom, Call, CapSet, Closure, Conv, Ctor, FnDef, FnType, Name, Named, Param, Pat, Place,
+    Rhs, Type,
 };
 use yan_diag::Span;
 
@@ -659,6 +660,44 @@ impl Cx<'_, '_> {
             })
             .collect();
         let aligned = c.args.len() == f.params.len();
+        let none = |k: usize| match f.params.get(k).filter(|_| aligned) {
+            Some(Param::Value { name, ty, .. }) if says_uses_none(ty) => {
+                Some(format!("parameter `{name}` of `{path}`"))
+            }
+            _ => None,
+        };
+        self.arg_caps(c, path, &declared, none);
+    }
+
+    /// E301 at a call of the function value `name` of type `ft`: a closure argument, or a value
+    /// that may hold one, captures a capability the type does not name in `uses`, as at a
+    /// declared callee (R1025, R1526), since a call of the value passes only those from the
+    /// caller's scope (R1555); one at a parameter of the type that says `uses none` may capture
+    /// none (RFC 0229 D2). The type of a capability the type names is that of the binding the
+    /// call passes, which the call checks is in scope (`Cx::cap_in_scope`).
+    pub(super) fn value_closure_caps(&mut self, c: &Call, name: &Name, ft: &FnType) {
+        let declared: Vec<Type> = (super::body_caps::called(ft).iter())
+            .filter_map(|n| self.env.get(n).filter(|b| b.kind == Kind::Cap))
+            .filter_map(|b| b.ty.clone())
+            .collect();
+        let aligned = c.args.len() == ft.params.len();
+        let none = |k: usize| match ft.params.get(k).filter(|_| aligned) {
+            Some((_, ty)) if says_uses_none(ty) => Some(format!("parameter {} of `{name}`", k + 1)),
+            _ => None,
+        };
+        self.arg_caps(c, name, &declared, none);
+    }
+
+    /// The call checks of `c`'s arguments that name a binding (`CapCheck`): against `declared`,
+    /// or against nothing where `none` names the argument's parameter as one of a function type
+    /// with `uses none`.
+    fn arg_caps(
+        &mut self,
+        c: &Call,
+        path: &str,
+        declared: &[Type],
+        none: impl Fn(usize) -> Option<String>,
+    ) {
         for (k, a) in c.args.iter().enumerate() {
             let Arg::Value(_, Atom::Name(n, sp), _) = a else {
                 continue;
@@ -667,23 +706,17 @@ impl Cx<'_, '_> {
                 continue;
             };
             let (arg, caps) = (b.id, b.cap_captures.clone());
-            let none = match f.params.get(k).filter(|_| aligned) {
-                Some(Param::Value { name, ty, .. }) if says_uses_none(ty) => Some(name),
-                _ => None,
-            };
+            let none = none(k);
             self.cap_checks.push(CapCheck {
                 arg,
                 declared: if none.is_some() {
                     Vec::new()
                 } else {
-                    declared.clone()
+                    declared.to_vec()
                 },
                 at: *sp,
-                path: match none {
-                    Some(p) => format!("parameter `{p}` of `{path}`"),
-                    None => path.to_owned(),
-                },
                 uses_none: none.is_some(),
+                path: none.unwrap_or_else(|| path.to_owned()),
             });
             self.undeclared_caps(self.cap_checks.len() - 1, &caps);
         }
