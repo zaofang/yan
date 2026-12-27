@@ -245,3 +245,4 @@ conformance case in the same PR set.
 | [0231](0231-a-let-pattern-and-every-index-have-their-types.md) | A `let` pattern and every index have their types | accepted | R1560 (D1), R1561 (D2), R1562 (D3) |
 | [0232](0232-a-let-pattern-covers-its-type.md) | A `let` pattern covers its type | accepted | R1563 (D1) |
 | [0233](0233-every-match-is-checked-for-coverage.md) | Every `match` is checked for coverage | accepted | R1564 (D1) |
+| [0234](0234-a-built-in-type-word-beside-a-modules-own-type.md) | A built-in type word beside a module's own type of its name | accepted | R1565 (D1), R1566 (D2), R1567 (D3), R1568 (D4) |

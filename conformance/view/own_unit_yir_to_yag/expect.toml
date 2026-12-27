@@ -1,0 +1,4 @@
+spec = "16.5"
+rows = ["R1567"]
+as = "yag"
+note = "Yan Core read from its text keeps a module's own `Unit` return type and writes the built-in `std.prelude.Unit` as `None`; the view gave `def f():` back, which then failed E201 and E203 (RFC 0234 D3, #4450)"

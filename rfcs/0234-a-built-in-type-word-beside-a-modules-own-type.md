@@ -1,11 +1,12 @@
 # 0234: A built-in type word beside a module's own type of its name
 
-- Status: draft
+- Status: accepted (2026-12-27, under standing acceptance #2437); issues #4447, #4450
 - Research: no study (no Claude Doc). The evidence is below: runs on the #4438 fix (15e7ecac,
   `yan check`, `yan run` on the interpreter and Cranelift, `yan view`), the spec rows on type
   names (R1274, R1417, R1498, R1500, decision #4440), the Yan Core grammar (3.5), and the std
   sources that document each built-in.
-- Rows: filled in when accepted.
+- Rows: R1565 (D1), R1566 (D2), R1567 (D3), R1568 (D4), with their conformance cases in the
+  same PR (case with row, #1025).
 
 ## Summary
 
@@ -119,8 +120,8 @@ The std module of `Unit`:
 - (e) A spelling of its own, such as `None` or `Tuple()`. `None` is `Option`'s variant in Yan
   Core text (R476), and `Tuple(..)` takes one type or more. Rejected.
 
-- Decision: (lead's answer, date)
-- Row: (R number once accepted)
+- Decision: accepted under standing acceptance (#2437), 2026-12-27
+- Row: R1565
 
 ### D2: elaboration and `yan view` spell the built-in by its full path
 
@@ -134,8 +135,8 @@ In a Yan Agent ffi module, a `class CStr` likewise hides the built-in `CStr`, wh
 names `ffi.CStr` there, as a module names `time.TimeZone` beside its own (R1274). Before, the
 ffi type took the bare name whatever the module declared.
 
-- Decision: (lead's answer, date)
-- Row: (R number once accepted)
+- Decision: accepted under standing acceptance (#2437), 2026-12-27
+- Row: R1566
 
 ### D3: the view back writes the surfaces' own spelling of the built-in
 
@@ -152,8 +153,8 @@ type of the name, and as the built-in elsewhere. It writes the built-in as the s
 So the view of the `class Unit` program writes `def f() -> Unit:` and runs, and `s = c"abc"`
 comes back with its prefix.
 
-- Decision: (lead's answer, date)
-- Row: (R number once accepted)
+- Decision: accepted under standing acceptance (#2437), 2026-12-27
+- Row: R1567
 
 ### D4: every engine lays the full path out as the built-in
 
@@ -162,8 +163,8 @@ The interpreter, Cranelift, the machine backend and `--ub` lay out `std.text.Str
 `CStr` or `Unit` as the record or sum it declares. A module's own `record Unit` was laid out as
 the unit by Cranelift, and is a record now.
 
-- Decision: (lead's answer, date)
-- Row: (R number once accepted)
+- Decision: accepted under standing acceptance (#2437), 2026-12-27
+- Row: R1568
 
 ## Out of scope
 
@@ -174,7 +175,7 @@ the unit by Cranelift, and is a record now.
 
 ## Spec changes
 
-- 17.2, after "Std signatures resolve in std (R1498)": D1 and D2 (amends R1498).
-- 3.5, the rules on the grammar: D1, the full paths of the type words.
-- 16.5, after "Arrays through Yan Core": D3.
-- 5.2 is unchanged. D4 is part of the 17.2 paragraph.
+- 17.2, after "Std signatures resolve in std (R1498)": D1, D2 and D4 (R1565, R1566, R1568;
+  R1565 amends R1498).
+- 3.5, the rules on the grammar: D1, the full paths of the type words (R1565).
+- 16.5, after "Arrays through Yan Core": D3 (R1567).

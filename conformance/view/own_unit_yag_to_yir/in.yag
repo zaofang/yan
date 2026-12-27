@@ -1,0 +1,8 @@
+class Unit:
+    n: int
+
+def f() -> Unit:
+    return Unit(n=1)
+
+def main() uses io:
+    io.print(f"{f().n}")

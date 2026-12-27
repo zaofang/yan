@@ -1,0 +1,16 @@
+module in
+
+record Unit { n: i64 }
+
+fn f() -> Unit {
+    let _t1: Unit = Unit { n: 1 }
+    ret _t1
+}
+
+fn main(cap io: Io) -> std.prelude.Unit {
+    let _t1: Unit = f()
+    let _t2: i64 = _t1.n
+    let _t3: Str = std.fmt.show[i64](let _t2)
+    std.io.print(cap io, let _t3)
+    ret ()
+}
