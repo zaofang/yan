@@ -1,6 +1,6 @@
 # 0229: A function type's `uses` is covariant
 
-- Status: accepted (2026-12-27, under standing acceptance #2437); issue #4395, decision #DECISION
+- Status: accepted (2026-12-27, under standing acceptance #2437); issue #4395, decision #4397
 - Research: no study (no Claude Doc). The evidence is the runs below, at the #4392 fix `9f11d57f`,
   the spec's own rules on function types (R815, R1025, R1042, R1291, R1506, R1526) and the three
   effect systems cited under D1.
@@ -81,7 +81,7 @@ Options weighed:
   Rejected.
 - (C) Leave `uses` uncompared. A callee runs a capability it never declared. Rejected.
 
-- Decision: accepted under standing acceptance (#2437), 2026-12-27, decision issue #DECISION
+- Decision: accepted under standing acceptance (#2437), 2026-12-27, decision issue #4397
 - Row: R1555
 
 ### D2: `uses none` at a function type forbids every capability a closure there captures
@@ -101,7 +101,7 @@ Options weighed:
   them, so a type mismatch would name something the type does not say. Rejected.
 - (C) Read `uses none` as no `uses`. It contradicts 7.2. Rejected.
 
-- Decision: accepted under standing acceptance (#2437), 2026-12-27, decision issue #DECISION
+- Decision: accepted under standing acceptance (#2437), 2026-12-27, decision issue #4397
 - Row: R1556
 
 ## Spec changes
