@@ -48,7 +48,7 @@ fn check_reports_the_errors_test_reports_in_ex_lines() {
     let found = heads(&check);
     assert_eq!(
         found,
-        ["E201 m.yn:3:6", "E201 m.yn:4:6", "E200 m.yn:5:6"],
+        ["E201 m.yn:3:25", "E201 m.yn:4:6", "E200 m.yn:5:6"],
         "{check}"
     );
     assert_eq!(found, heads(&test), "check:\n{check}\ntest:\n{test}");
@@ -60,7 +60,7 @@ fn check_types_yag_ex_lines() {
     let src = "def f(n: int) -> int:\n    ex f(1) == \"a\"\n    return n\n";
     let (ok, out) = run("yag", "m.yag", src, &["check", "--format", "line", "m.yag"]);
     assert!(!ok, "{out}");
-    assert_eq!(heads(&out), ["E201 m.yag:2:8"], "{out}");
+    assert_eq!(heads(&out), ["E201 m.yag:2:16"], "{out}");
 }
 
 #[test]
@@ -142,7 +142,7 @@ fn ex_errors_keep_their_fixes_when_written_as_printed() {
         assert_eq!(d.len(), 1, "{cmd}: {out}");
         assert_eq!(
             (&d[0]["span"]["line"], &d[0]["span"]["col"]),
-            (&2.into(), &8.into()),
+            (&2.into(), &12.into()),
             "{cmd}: {out}"
         );
         assert_eq!(spans(&d[0]), [(2, 12)], "{cmd}: {out}");
