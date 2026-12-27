@@ -1,6 +1,6 @@
 # spec: 13.2, 17.3
-# rows: R1569
-# note: the type `dict[str, int]`, written as in an annotation, is the type argument of a codec call: a comma list in a subscript is a tuple, and on a generic call target its type-argument list (RFC 0235 D1, #2830)
+# rows: R1572
+# note: the type `dict[str, int]`, written as in an annotation, is the type argument of a codec call: a comma list in a subscript is a tuple, and on a generic call target its type-argument list (RFC 0236 D1, #2830)
 # stdout:
 # 1
 # {"a":1,"b":2}

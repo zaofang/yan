@@ -4420,11 +4420,11 @@ topic = "every engine (the interpreter, Cranelift, the machine backend and `--ub
 sections = "17.2"
 
 [[entry]]
-rows = "R1569"
-topic = "a comma list in a subscript is a tuple written bare, as in Python's subscription: 13.2 `postfix` takes `\"[\" (expr {\",\" expr} | slice) \"]\"` and `place` `\"[\" expr {\",\" expr} \"]\"`, so `d[1, 2]` is `d[(1, 2)]`, and on a generic call target the tuple is the type-argument list, so `json.parse[dict[str, int]](s)` takes the type spelled as in an annotation; a trailing comma or a slice in the list is E100, and `xs[i](x)` stays an index then a call (RFC 0235 D1, #2830)"
+rows = "R1572"
+topic = "a comma list in a subscript is a tuple written bare, as in Python's subscription: 13.2 `postfix` takes `\"[\" (expr {\",\" expr} | slice) \"]\"` and `place` `\"[\" expr {\",\" expr} \"]\"`, so `d[1, 2]` is `d[(1, 2)]`, and on a generic call target the tuple is the type-argument list, so `json.parse[dict[str, int]](s)` takes the type spelled as in an annotation; a trailing comma or a slice in the list is E100, and `xs[i](x)` stays an index then a call (RFC 0236 D1, #2830)"
 sections = "13.2"
 
 [[entry]]
-rows = "R1570"
-topic = "`yan fmt` keeps a tuple in a subscript as written, bare or in parentheses; raise prints a tuple index bare, so a codec call's `Map` type argument prints as `dict[K, V]` and the `WireCall` mark is accepted, and keeps an array's axes in parentheses, `g[(i, j)]` (RFC 0235 D2, #2830)"
+rows = "R1573"
+topic = "`yan fmt` keeps a tuple in a subscript as written, bare or in parentheses; raise prints a tuple index bare, so a codec call's `Map` type argument prints as `dict[K, V]` and the `WireCall` mark is accepted, and keeps an array's axes in parentheses, `g[(i, j)]` (RFC 0236 D2, #2830)"
 sections = "13.2"

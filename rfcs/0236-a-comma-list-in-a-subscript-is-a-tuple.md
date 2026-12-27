@@ -1,11 +1,11 @@
-# 0235: A comma list in a subscript is a tuple
+# 0236: A comma list in a subscript is a tuple
 
 - Status: accepted (2026-12-27, under standing acceptance #2437); issue #2830
 - Research: no study (no Claude Doc). The evidence is below: runs on main a6f45d3e and on the
   fix (`yan run` on the interpreter and Cranelift, `yan view --as yag`, `yan fmt`), the 13.2
   grammar and the tools that read it, elaboration's readers of a type in an index, and Python's
   subscription grammar as CPython 3.13's `ast` module parses it.
-- Rows: R1569 (D1), R1570 (D2), with their conformance cases in the same PR (case with row,
+- Rows: R1572 (D1), R1573 (D2), with their conformance cases in the same PR (case with row,
   #1025).
 
 ## Summary
@@ -90,7 +90,7 @@ Python also allows a slice inside the list (`a[1:2, 3]`) and a trailing comma (`
 has a meaning in Yan Agent yet, so both stay refused and each spelling stays single.
 
 - Decision: accepted under standing acceptance (#2437), 2026-12-27
-- Row: R1569
+- Row: R1572
 
 ### D2: printing a tuple in a subscript
 
@@ -107,7 +107,7 @@ as `d[1, 2]`, the same tree; on main raise printed every tuple index in parenthe
 for a parenthesized index is a follow-up.
 
 - Decision: accepted under standing acceptance (#2437), 2026-12-27
-- Row: R1570
+- Row: R1573
 
 ## Out of scope
 
@@ -122,5 +122,5 @@ for a parenthesized index is a follow-up.
 
 ## Spec changes
 
-- 13.2, the grammar's `postfix` and `place` rules, and the factorings: D1 (R1569).
-- 13.2, after the factorings: D1 and D2, a paragraph on subscripts (R1569, R1570).
+- 13.2, the grammar's `postfix` and `place` rules, and the factorings: D1 (R1572).
+- 13.2, after the factorings: D1 and D2, a paragraph on subscripts (R1572, R1573).

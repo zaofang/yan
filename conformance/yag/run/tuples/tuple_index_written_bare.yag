@@ -1,6 +1,6 @@
 # spec: 13.2, 14.1
-# rows: R1569
-# note: a comma list in a subscript is a tuple written bare, so `d[1, 2]` reads and stores at the key `(1, 2)` (RFC 0235 D1, #2830)
+# rows: R1572
+# note: a comma list in a subscript is a tuple written bare, so `d[1, 2]` reads and stores at the key `(1, 2)` (RFC 0236 D1, #2830)
 # stdout:
 # 3 3
 # 7 7
