@@ -153,9 +153,18 @@ impl Cx<'_, '_> {
         (self.g).holds_linear_ty(t, Reach::Copy, self.assumed_t.as_deref())
     }
 
-    /// An explicit `copy` of a value of type `t` would copy a `@linear` value: a view's copy is
-    /// the owned value it shows (4.2), which holds its elements.
+    /// An explicit `copy` of a value of type `t` would copy a `@linear` value: the value it makes
+    /// holds one ([`crate::own::Ctors::copy_ty`]). A view's copy is the owned value it shows
+    /// (4.2), which holds its elements; an arena reference or a `MutView` copies as itself and
+    /// duplicates nothing (R1534, #4507).
     pub(crate) fn copy_op_holds_linear(&self, t: &Type) -> bool {
+        self.copy_holds_linear(&self.g.ctors.copy_ty(t))
+    }
+
+    /// A `let` parameter of type `t` lets the callee copy a `@linear` value: one a copy of the
+    /// value reaches, or one it shows through a view or an arena reference, which the callee can
+    /// read and copy (R1535).
+    pub(crate) fn lends_linear(&self, t: &Type) -> bool {
         match t {
             Type::Named(n) if self.g.ctors.is_view(t) => {
                 (n.args.iter()).any(|a| matches!(a, TArg::Type(t) if self.copy_holds_linear(t)))

@@ -202,6 +202,37 @@ fn a_view_is_copied_whole_only_by_a_copy() {
 }
 
 #[test]
+fn an_arena_reference_or_a_mut_view_copies_as_itself() {
+    let src = "record Holder { r: Ref[Handle], n: i64 }
+fn dup[T: Type](let x: T) -> T {
+    let y: T = copy x
+    ret y
+}
+fn f(let r: Ref[Handle], let p: Holder, let t: Tuple(Ref[Handle], i64)) -> i64 {
+    let a: Ref[Handle] = copy r
+    let b: Ref[Handle] = widen copy r
+    let c: Ref[Handle] = copy p.r
+    let d: Ref[Handle] = copy t._0
+    let q: Holder = copy p
+    let e: Ref[Handle] = dup[Ref[Handle]](let r)
+    let g: Fn() -> i64 = fn [let r]() -> i64 {
+        ret 0
+    }
+    ret 0
+}
+fn m(let v: MutView[Handle], let w: View[Handle], let xs: List[Handle]) -> i64 {
+    let n: MutView[Handle] = copy v
+    let o: List[Handle] = copy w
+    let ys: List[Handle] = copy xs
+    ret 0
+}
+";
+    // A `Ref` or a `MutView` points where the original does and duplicates nothing (R1534,
+    // R1542, #4507); a `View`'s copy is the owned list and a list's copy holds its elements.
+    assert_eq!(codes(src), [e("E428", 28), e("E428", 29)]);
+}
+
+#[test]
 fn a_match_that_binds_every_linear_part_consumes_the_value() {
     let src = "sum Held { One { h: Handle, n: i64 }, Zero }
 fn mk(sink h: Handle) -> Held {

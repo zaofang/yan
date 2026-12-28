@@ -69,7 +69,7 @@ impl<'g, 'm> Cx<'g, 'm> {
         for (t, (_, m)) in types.iter().zip(&modes) {
             match m {
                 // A function that reads through a view can copy what it shows.
-                Mode::Let => lent |= t.as_ref().is_some_and(|t| self.copy_op_holds_linear(t)),
+                Mode::Let => lent |= t.as_ref().is_some_and(|t| self.lends_linear(t)),
                 Mode::Var => kept |= holds(t),
                 Mode::Take => {
                     taken |= holds(t);
