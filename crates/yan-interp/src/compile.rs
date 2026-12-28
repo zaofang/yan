@@ -12,7 +12,7 @@ use yan_core::build_mode::BuildMode;
 use yan_diag::Span;
 use yan_std::registry::{self, Id};
 
-use crate::{Fnv, Map, Sym, Value, int_range, literal};
+use crate::{Map, Sym, Value, int_range, literal};
 
 mod measure;
 
@@ -538,7 +538,6 @@ struct Globals<'m> {
     fns: Map<Name, usize>,
     /// Method full names (`<type>.<name>`) to code index.
     methods: Map<Name, usize>,
-    nullary: HashSet<Name, std::hash::BuildHasherDefault<Fnv>>,
     /// Module constants with literal or materialized (stage-0) values.
     consts: Map<Name, Value>,
     /// The declared type of each module constant, as Yan Core prints it, for the message of an
@@ -563,7 +562,8 @@ struct Globals<'m> {
     /// Each top-level `Lazy`, by its full path and its path in the module: its slot and the
     /// path of its initializer (RFC 0139 D3).
     lazies: Map<Name, (usize, Name)>,
-    /// Which locals are copy, so carry no drop flag (`yan_check::drop_flags`).
+    /// Which locals are copy, so carry no drop flag (`yan_check::drop_flags`), and the variants
+    /// without fields, which a bare name in a pattern or a value names (R1558).
     ctors: yan_check::own::Ctors,
     /// Whether `ensures`, `invariant` and `decreases` run in this build mode (8.5).
     checks_ensures: bool,
@@ -624,7 +624,6 @@ pub(crate) fn compile_for(
     let mut g = Globals {
         fns: Map::default(),
         methods: Map::default(),
-        nullary: ["None".to_owned()].into_iter().collect(),
         consts: Map::default(),
         const_tys: Map::default(),
         codes: Vec::new(),
@@ -679,14 +678,6 @@ pub(crate) fn compile_for(
                     g.methods.insert(name.clone(), id);
                     g.pending.push((id, name.clone(), name, f, ih));
                 }
-            }
-            ItemKind::Sum(s) => {
-                g.nullary.extend(
-                    s.variants
-                        .iter()
-                        .filter(|v| v.fields.is_none())
-                        .map(|v| v.name.clone()),
-                );
             }
             ItemKind::Lazy(l) => crate::once::declare(&mut g.lazies, m, l),
             ItemKind::Const(c) => {
@@ -815,7 +806,7 @@ fn param_name(p: &Param) -> &Name {
 }
 
 /// The names pattern `p` binds; a unit variant's name is no binding.
-fn pat_binds(p: &Pat, n: &HashSet<Name, std::hash::BuildHasherDefault<Fnv>>, out: &mut Vec<Name>) {
+fn pat_binds(p: &Pat, n: &HashSet<Name>, out: &mut Vec<Name>) {
     match p {
         Pat::Bind(x) if !n.contains(x) => out.push(x.clone()),
         Pat::Ctor {
@@ -835,12 +826,7 @@ fn pat_binds(p: &Pat, n: &HashSet<Name, std::hash::BuildHasherDefault<Fnv>>, out
 
 /// The names a body binds, outside nested closures; with `writes`, also the names it assigns or
 /// passes `inout`.
-fn binds(
-    b: &Block,
-    nullary: &HashSet<Name, std::hash::BuildHasherDefault<Fnv>>,
-    writes: bool,
-    out: &mut Vec<Name>,
-) {
+fn binds(b: &Block, units: &HashSet<Name>, writes: bool, out: &mut Vec<Name>) {
     fn call(c: &Call, writes: bool, out: &mut Vec<Name>) {
         if !writes {
             return;
@@ -866,7 +852,7 @@ fn binds(
         match &s.kind {
             StmtKind::Let { pat: p, rhs: r, .. } => {
                 rhs(r, writes, out);
-                pat_binds(p, nullary, out);
+                pat_binds(p, units, out);
             }
             StmtKind::Assign { place, rhs: r, .. } => {
                 rhs(r, writes, out);
@@ -876,31 +862,29 @@ fn binds(
             }
             StmtKind::Rhs(r) => rhs(r, writes, out),
             StmtKind::If { then, els, .. } => {
-                binds(then, nullary, writes, out);
+                binds(then, units, writes, out);
                 if let Some(e) = els {
-                    binds(e, nullary, writes, out);
+                    binds(e, units, writes, out);
                 }
             }
             StmtKind::Match { arms, .. } => {
                 for (p, b) in arms {
-                    pat_binds(p, nullary, out);
-                    binds(b, nullary, writes, out);
+                    pat_binds(p, units, out);
+                    binds(b, units, writes, out);
                 }
             }
-            StmtKind::Loop { body, .. } | StmtKind::Unsafe(body) => {
-                binds(body, nullary, writes, out)
-            }
+            StmtKind::Loop { body, .. } | StmtKind::Unsafe(body) => binds(body, units, writes, out),
             StmtKind::Jp { params, body, .. } => {
                 out.extend(params.iter().map(param_name).cloned());
-                binds(body, nullary, writes, out);
+                binds(body, units, writes, out);
             }
             StmtKind::With { name, body, .. } => {
                 out.push(name.clone());
-                binds(body, nullary, writes, out);
+                binds(body, units, writes, out);
             }
-            StmtKind::Deadline { body, .. } => binds(body, nullary, writes, out),
+            StmtKind::Deadline { body, .. } => binds(body, units, writes, out),
             StmtKind::Par { blocks, .. } => {
-                blocks.iter().for_each(|b| binds(b, nullary, writes, out))
+                blocks.iter().for_each(|b| binds(b, units, writes, out))
             }
             StmtKind::Become(c) => call(c, writes, out),
             StmtKind::Assert(e) => expr(e, writes, out),
@@ -1092,7 +1076,7 @@ impl<'g, 'm> FnC<'g, 'm> {
         }
         let mut names = Vec::new();
         if let Some(b) = body {
-            binds(b, &c.g.nullary, true, &mut names);
+            binds(b, c.g.ctors.units(), true, &mut names);
         }
         // A name that is also a constant gets its register where it is bound, so a read
         // before then is the constant's.
@@ -1562,7 +1546,7 @@ impl<'g, 'm> FnC<'g, 'm> {
         if let Some(v) = self.g.consts.get(n) {
             return Ok(self.konst(v.clone()));
         }
-        if self.g.nullary.contains(n) {
+        if self.g.ctors.units().contains(n) {
             return Ok(self.konst(Value::Data {
                 name: n.into(),
                 fields: Vec::new(),
@@ -1771,7 +1755,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                     // shares it (`bindings::Site::Let`, R962); that one is read again after the
                     // block. The initializer still reads the binding it replaces, a constant's
                     // too.
-                    let fresh = (self.g.nullary.contains(n)
+                    let fresh = (self.g.ctors.units().contains(n)
                         || self.g.consts.contains_key(n)
                         || !self.bound.insert(n.clone()))
                     .then(|| self.temp());
@@ -1904,7 +1888,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                     // An arm's binders end with the arm (R1466): one that hides a local gets a
                     // register of its own, and the local is read again after the arm (#3657).
                     let mut names = Vec::new();
-                    pat_binds(p, &self.g.nullary, &mut names);
+                    pat_binds(p, self.g.ctors.units(), &mut names);
                     names.sort();
                     names.dedup();
                     names.retain(|n| self.regs.contains_key(n));
@@ -2240,7 +2224,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             .iter()
             .map(|b| {
                 let mut v = Vec::new();
-                binds(b, &self.g.nullary, true, &mut v);
+                binds(b, self.g.ctors.units(), true, &mut v);
                 v.sort();
                 v.dedup();
                 v
@@ -2284,7 +2268,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                 saved.push(("rand".into(), parent, None));
             }
             let mut own = Vec::new();
-            binds(b, &self.g.nullary, false, &mut own);
+            binds(b, self.g.ctors.units(), false, &mut own);
             self.task_binds.push(own);
             let mark = self.shadows.last().map_or(0, Vec::len);
             self.par_branch(b, export);
@@ -2648,7 +2632,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                 Literal::Int(s) => uint128_value(s).map(Value::U128),
                 _ => None,
             })),
-            Pat::Bind(n) if self.g.nullary.contains(n) => CPat::Nullary(n.clone()),
+            Pat::Bind(n) if self.g.ctors.units().contains(n) => CPat::Nullary(n.clone()),
             Pat::Bind(n) => CPat::Bind(self.reg_of(n)),
             Pat::Ctor { path, fields } => CPat::Ctor {
                 name: yan_core::std_origin::value_name(path),
