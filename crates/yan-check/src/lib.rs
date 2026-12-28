@@ -3155,7 +3155,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     );
                 }
                 // `copy v` of a view is the owned value it shows (4.2).
-                Some(type_text(&self.g.ctors.owned_copy(&t).unwrap_or(t)))
+                Some(type_text(&self.g.ctors.copy_ty(&t)))
             }
             Rhs::Rest { .. } => {
                 self.err(

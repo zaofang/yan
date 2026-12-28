@@ -282,6 +282,14 @@ impl Ctors {
         }))
     }
 
+    /// The type `copy p` of a place of type `t` makes (4.2): the owned type a read-only view
+    /// shows ([`Self::owned_copy`]), and `t` itself for any other type. A `MutView` or an arena
+    /// reference copies as itself, pointing where the original does, so it duplicates nothing
+    /// (R1534, R1542).
+    pub fn copy_ty(&self, t: &Type) -> Type {
+        self.owned_copy(t).unwrap_or_else(|| t.clone())
+    }
+
     /// The built-in `MutView[T]` (4.5).
     pub fn is_mut_view(&self, t: &Type) -> bool {
         self.builtin(t, &["MutView"]).is_some()
