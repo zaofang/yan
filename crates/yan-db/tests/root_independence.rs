@@ -25,7 +25,11 @@ fn builder(path: &Path, _: Option<&Path>) -> Vec<Package> {
         name: Some("p".into()),
         role: Role::Root,
         workspace: root.clone(),
-        manifest: Default::default(),
+        // The package consents to its own `ffi/` modules (12).
+        manifest: yan_elab::Manifest {
+            allow_ffi: vec!["p".into()],
+            ..Default::default()
+        },
         foreign: Default::default(),
         layout: Vec::new(),
         modules: yan_db::scan_layout(&root).0,
@@ -37,6 +41,23 @@ fn builder(path: &Path, _: Option<&Path>) -> Vec<Package> {
         refused: Vec::new(),
         root,
     }]
+}
+
+/// Where the fixture file `rel` goes: under the package's `ffi/` directory when it names it, else
+/// under `src/`.
+fn source(root: &Path, rel: &str) -> PathBuf {
+    if rel.starts_with("ffi/") {
+        root.join(rel)
+    } else {
+        root.join("src").join(rel)
+    }
+}
+
+/// The module the fixture file `rel` holds: `ffi.t` for `ffi/t.yn`.
+fn module_of(rel: &str) -> String {
+    rel.rsplit_once('.')
+        .map_or(rel, |(m, _)| m)
+        .replace('/', ".")
 }
 
 /// `text` with every `module.` qualifier that starts a name removed.
@@ -92,9 +113,11 @@ fn differences_lines(files: &[(&str, &str)], unmoved: bool) -> Vec<String> {
     std::fs::write(root.join("package.yag"), MANIFEST).unwrap();
     std::fs::create_dir(root.join("src")).unwrap();
     for (rel, text) in files {
-        std::fs::write(root.join("src").join(rel), text).unwrap();
+        let path = source(root, rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
     }
-    let module = |rel: &str| rel.rsplit_once('.').map_or(rel, |(m, _)| m).to_owned();
+    let module = module_of;
     let modules: Vec<String> = files.iter().map(|(rel, _)| module(rel)).collect();
     let mut db = Database::new(false, false);
     // (home module, item) to (root, text), and each root's diagnostics.
@@ -104,15 +127,23 @@ fn differences_lines(files: &[(&str, &str)], unmoved: bool) -> Vec<String> {
     let mut stopped = Vec::new();
     for (rel, _) in files {
         let this = module(rel);
-        let file = db.open(&root.join("src").join(rel)).unwrap();
+        let file = db.open(&source(root, rel)).unwrap();
         match yan_db::load(&db, file).as_ref().unwrap() {
             Loaded::Ready(m, _, _) => {
                 for (i, h) in yan_core::hash::hash_module(m).unwrap().iter().enumerate() {
-                    let (home, name) = match h.key.split_once('.') {
-                        Some((home, name)) if home != this && modules.iter().any(|m| m == home) => {
-                            (home.to_owned(), name.to_owned())
-                        }
-                        _ => (this.clone(), h.key.clone()),
+                    // A copy's key starts with its module's path, the longest that prefixes it.
+                    let copied = modules
+                        .iter()
+                        .filter(|m| {
+                            **m != this
+                                && h.key
+                                    .strip_prefix(m.as_str())
+                                    .is_some_and(|r| r.starts_with('.'))
+                        })
+                        .max_by_key(|m| m.len());
+                    let (home, name) = match copied {
+                        Some(home) => (home.clone(), h.key[home.len() + 1..].to_owned()),
+                        None => (this.clone(), h.key.clone()),
                     };
                     let text = item_text(m, i, &modules);
                     texts
@@ -129,7 +160,7 @@ fn differences_lines(files: &[(&str, &str)], unmoved: bool) -> Vec<String> {
                 ));
             }
         }
-        let file_name = root.join("src").join(rel).display().to_string();
+        let file_name = source(root, rel).display().to_string();
         let all = yan_db::module_diagnostics(&db, file).as_ref().unwrap();
         // The unit's report of the file is the file's own root's, on the file itself (D3).
         let own: Vec<_> = all
@@ -175,7 +206,7 @@ fn differences_lines(files: &[(&str, &str)], unmoved: bool) -> Vec<String> {
     // module of it, or its closure's (D3): item for item, line for line and trivia for trivia
     // what its own closure elaborates.
     for (rel, _) in files {
-        let path = root.join("src").join(rel);
+        let path = source(root, rel);
         let mut closure = Database::new(false, false);
         closure.check_named(std::slice::from_ref(&path));
         for (scope, db) in [("package", &mut db), ("closure", &mut closure)] {
@@ -191,10 +222,19 @@ fn differences_lines(files: &[(&str, &str)], unmoved: bool) -> Vec<String> {
     // The modules each root's link reads, directly or through each other.
     let mut reach: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (rel, _) in files {
-        let file = db.open(&root.join("src").join(rel)).unwrap();
+        let file = db.open(&source(root, rel)).unwrap();
         let named = yan_db::named_modules(&db, file)
             .iter()
-            .map(|f| module(&f.path(&db).file_name().unwrap().to_string_lossy()))
+            .map(|f| {
+                let path = f.path(&db);
+                files
+                    .iter()
+                    .find(|(r, _)| source(root, r) == *path)
+                    .map_or_else(
+                        || module(&path.file_name().unwrap().to_string_lossy()),
+                        |(r, _)| module(r),
+                    )
+            })
             .collect();
         reach.insert(module(rel), named);
     }
@@ -364,6 +404,16 @@ fn assert_independent_stopping(files: &[(&str, &str)], stops: &[&str]) {
                 // A module that stops stops its unit, and each module falls back to its own root.
                 && !(!stops.is_empty() && d.starts_with("the unit of "))
         })
+        .collect();
+    assert!(d.is_empty(), "{}", d.join("\n\n"));
+}
+
+/// [`assert_independent`] for a package with `ffi/` modules, which the unit does not take (its
+/// modules are the package's source modules), so its roots are compared with each other only.
+fn assert_independent_without_unit(files: &[(&str, &str)]) {
+    let d: Vec<_> = differences(files)
+        .into_iter()
+        .filter(|d| !d.starts_with("the unit of "))
         .collect();
     assert!(d.is_empty(), "{}", d.join("\n\n"));
 }
@@ -553,6 +603,62 @@ fn a_lenient_yag_item_copied_into_a_yn_root() {
         (
             "p.yag",
             "\"\"\"P.\"\"\"\n\npub def parse(s: str) -> int:\n    \"\"\"Parse.\"\"\"\n    return int(s)\n",
+        ),
+    ]);
+}
+
+/// A template is lowered per instance with its own module's options, whichever module
+/// instantiates it (#3505 item 1): its `unsafe` block is ffi code from a root outside `ffi/`. The
+/// root does not copy `two`, whose instance would otherwise be the one both lower.
+#[test]
+fn a_template_of_an_ffi_module_instantiated_from_another() {
+    assert_independent_without_unit(&[
+        (
+            "main.yn",
+            "--- Entry.\nmain() uses io =\n  io.print(ffi.t.k[2]())\n",
+        ),
+        (
+            "ffi/t.yn",
+            "--- T.\n\n--- K.\npub k[n: Nat]() -> int =\n  unsafe  -- safety: the block yields a \
+             constant and touches no memory (6.8: values valid for their type)\n    n + 1\n\n\
+             --- Two.\npub two() -> int =\n  ex two() == 3\n  k[2]()\n",
+        ),
+    ]);
+}
+
+/// A copied impl's methods are lowered with its own module's options (#3505 item 2): a `.yag`
+/// method's `int(s)` takes the lenient reading under a `.yn` root.
+#[test]
+fn a_lenient_yag_impl_copied_into_a_yn_root() {
+    assert_independent(&[
+        (
+            "main.yn",
+            "--- Entry.\nmain() uses io =\n  io.print(p.mk(1).parse(\"122\"))\n",
+        ),
+        (
+            "p.yag",
+            "\"\"\"P.\"\"\"\n\npub trait Parse:\n    \"\"\"Parse.\"\"\"\n    def parse(self: Self, s: str) \
+             -> int: ...\n\npub class Reader:\n    \"\"\"Reader.\"\"\"\n    base: int\n\npub def mk(b: int) \
+             -> Reader:\n    \"\"\"Make.\"\"\"\n    return Reader(base=b)\n\nimpl Parse for Reader:\n    \
+             def parse(self: Self, s: str) -> int:\n        return int(s) + self.base\n",
+        ),
+    ]);
+}
+
+/// A default body a `.yag` trait gives an impl of a `.yn` root is the trait's module's code, and
+/// takes its lenient `int(s)`.
+#[test]
+fn a_lenient_yag_default_body_inherited_by_a_yn_impl() {
+    assert_independent(&[
+        (
+            "main.yn",
+            "--- Entry.\n\n--- R.\npub type R = { b: int }\n\nimpl p.Parse for R\n  base(self) -> int = \
+             self.b\n\nmain() uses io =\n  io.print(R(b: 1).parse(\"122\"))\n",
+        ),
+        (
+            "p.yag",
+            "\"\"\"P.\"\"\"\n\npub trait Parse:\n    \"\"\"Parse.\"\"\"\n    def base(self: Self) -> int: \
+             ...\n    def parse(self: Self, s: str) -> int:\n        return int(s) + self.base()\n",
         ),
     ]);
 }

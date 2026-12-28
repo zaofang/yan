@@ -181,7 +181,7 @@ impl Lower<'_, '_, '_> {
         if let Some(s) = self.g.instances.borrow().get(&name) {
             return Ok(Some((name, s.clone())));
         }
-        let (def, param) = self.g.templates[n].clone();
+        let (def, param, home) = self.g.templates[n].clone();
         let mut f = def.clone();
         f.name = name.clone();
         f.tparams.retain(|t| !matches!(t, j::TParam::Value { .. }));
@@ -192,10 +192,15 @@ impl Lower<'_, '_, '_> {
         if let Some(owner) = self.cx.links.homes.get(n).cloned() {
             self.cx.links.homes.insert(name.clone(), owner);
         }
+        // The instance is the template's own code: it lowers with its declaring module's options,
+        // not the caller's (RFC 0187 D2).
+        let caller = self.cx.module_options();
+        self.cx.set_module_options(home);
         let sig = crate::sig(self.g, &f, self.cx);
         let sig = match sig {
             Ok(s) => s,
             Err(e) => {
+                self.cx.set_module_options(caller);
                 self.g.nat_binding.replace(prev);
                 return Err(e);
             }
@@ -207,6 +212,7 @@ impl Lower<'_, '_, '_> {
         self.g.instance_order.borrow_mut().push(name.clone());
         let start = self.cx.diags.len();
         let fd = function_body(self.g, &f, &sig, false, vec![(param, v)], self.cx);
+        self.cx.set_module_options(caller);
         self.g.nat_binding.replace(prev);
         let site = yan_diag::message(
             "calls.instantiated",
