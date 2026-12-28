@@ -391,7 +391,8 @@ pub(crate) enum CPat {
     Wild,
     Lit(Option<Value>),
     Bind(Reg),
-    Nullary(Name),
+    /// A variant's bare name: that variant, whatever its fields (R1558).
+    Variant(Name),
     Ctor {
         name: Name,
         fields: Option<Vec<(Name, CPat)>>,
@@ -805,7 +806,7 @@ fn param_name(p: &Param) -> &Name {
     name
 }
 
-/// The names pattern `p` binds; a unit variant's name is no binding.
+/// The names pattern `p` binds; a bare name among `n`, the module's variants, is no binding.
 fn pat_binds(p: &Pat, n: &HashSet<Name>, out: &mut Vec<Name>) {
     match p {
         Pat::Bind(x) if !n.contains(x) => out.push(x.clone()),
@@ -826,7 +827,7 @@ fn pat_binds(p: &Pat, n: &HashSet<Name>, out: &mut Vec<Name>) {
 
 /// The names a body binds, outside nested closures; with `writes`, also the names it assigns or
 /// passes `inout`.
-fn binds(b: &Block, units: &HashSet<Name>, writes: bool, out: &mut Vec<Name>) {
+fn binds(b: &Block, variants: &HashSet<Name>, writes: bool, out: &mut Vec<Name>) {
     fn call(c: &Call, writes: bool, out: &mut Vec<Name>) {
         if !writes {
             return;
@@ -852,7 +853,7 @@ fn binds(b: &Block, units: &HashSet<Name>, writes: bool, out: &mut Vec<Name>) {
         match &s.kind {
             StmtKind::Let { pat: p, rhs: r, .. } => {
                 rhs(r, writes, out);
-                pat_binds(p, units, out);
+                pat_binds(p, variants, out);
             }
             StmtKind::Assign { place, rhs: r, .. } => {
                 rhs(r, writes, out);
@@ -862,29 +863,31 @@ fn binds(b: &Block, units: &HashSet<Name>, writes: bool, out: &mut Vec<Name>) {
             }
             StmtKind::Rhs(r) => rhs(r, writes, out),
             StmtKind::If { then, els, .. } => {
-                binds(then, units, writes, out);
+                binds(then, variants, writes, out);
                 if let Some(e) = els {
-                    binds(e, units, writes, out);
+                    binds(e, variants, writes, out);
                 }
             }
             StmtKind::Match { arms, .. } => {
                 for (p, b) in arms {
-                    pat_binds(p, units, out);
-                    binds(b, units, writes, out);
+                    pat_binds(p, variants, out);
+                    binds(b, variants, writes, out);
                 }
             }
-            StmtKind::Loop { body, .. } | StmtKind::Unsafe(body) => binds(body, units, writes, out),
+            StmtKind::Loop { body, .. } | StmtKind::Unsafe(body) => {
+                binds(body, variants, writes, out)
+            }
             StmtKind::Jp { params, body, .. } => {
                 out.extend(params.iter().map(param_name).cloned());
-                binds(body, units, writes, out);
+                binds(body, variants, writes, out);
             }
             StmtKind::With { name, body, .. } => {
                 out.push(name.clone());
-                binds(body, units, writes, out);
+                binds(body, variants, writes, out);
             }
-            StmtKind::Deadline { body, .. } => binds(body, units, writes, out),
+            StmtKind::Deadline { body, .. } => binds(body, variants, writes, out),
             StmtKind::Par { blocks, .. } => {
-                blocks.iter().for_each(|b| binds(b, units, writes, out))
+                blocks.iter().for_each(|b| binds(b, variants, writes, out))
             }
             StmtKind::Become(c) => call(c, writes, out),
             StmtKind::Assert(e) => expr(e, writes, out),
@@ -1076,7 +1079,7 @@ impl<'g, 'm> FnC<'g, 'm> {
         }
         let mut names = Vec::new();
         if let Some(b) = body {
-            binds(b, c.g.ctors.units(), true, &mut names);
+            binds(b, c.g.ctors.variants(), true, &mut names);
         }
         // A name that is also a constant gets its register where it is bound, so a read
         // before then is the constant's.
@@ -1888,7 +1891,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                     // An arm's binders end with the arm (R1466): one that hides a local gets a
                     // register of its own, and the local is read again after the arm (#3657).
                     let mut names = Vec::new();
-                    pat_binds(p, self.g.ctors.units(), &mut names);
+                    pat_binds(p, self.g.ctors.variants(), &mut names);
                     names.sort();
                     names.dedup();
                     names.retain(|n| self.regs.contains_key(n));
@@ -2224,7 +2227,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             .iter()
             .map(|b| {
                 let mut v = Vec::new();
-                binds(b, self.g.ctors.units(), true, &mut v);
+                binds(b, self.g.ctors.variants(), true, &mut v);
                 v.sort();
                 v.dedup();
                 v
@@ -2268,7 +2271,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                 saved.push(("rand".into(), parent, None));
             }
             let mut own = Vec::new();
-            binds(b, self.g.ctors.units(), false, &mut own);
+            binds(b, self.g.ctors.variants(), false, &mut own);
             self.task_binds.push(own);
             let mark = self.shadows.last().map_or(0, Vec::len);
             self.par_branch(b, export);
@@ -2632,7 +2635,8 @@ impl<'g, 'm> FnC<'g, 'm> {
                 Literal::Int(s) => uint128_value(s).map(Value::U128),
                 _ => None,
             })),
-            Pat::Bind(n) if self.g.ctors.units().contains(n) => CPat::Nullary(n.clone()),
+            // A variant's bare name tests for it, with fields or without (R1558).
+            Pat::Bind(n) if self.g.ctors.variants().contains(n) => CPat::Variant(n.clone()),
             Pat::Bind(n) => CPat::Bind(self.reg_of(n)),
             Pat::Ctor { path, fields } => CPat::Ctor {
                 name: yan_core::std_origin::value_name(path),

@@ -93,7 +93,7 @@ impl Cx<'_, '_> {
 
     /// Whether `p` binds a name, rather than naming a variant, as `pat_names` reads it.
     fn binder(&self, p: &Pat) -> bool {
-        matches!(p, Pat::Bind(n) if !self.g.variant_of.contains_key(n) && n != "None")
+        matches!(p, Pat::Bind(n) if !self.g.ctors.variants().contains(n))
     }
 
     /// Whether `path` names a constructor of `t`: the record `t` itself, or a variant of the
