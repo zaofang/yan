@@ -412,8 +412,15 @@ fn closure_bind(spec: &Spec, span: Span) -> Stmt {
 }
 
 /// The closure's identity: the content hash of a function that only binds it over its captures,
-/// as a decimal so that it reads as an instance argument.
-fn spec_id(m: &Module, callee: &FnDef, spec: &Spec, span: Span) -> Result<String, Error> {
+/// as a decimal so that it reads as an instance argument. `units` is `m`'s variants without
+/// fields, which the closure's patterns name as `m` does (#4512).
+fn spec_id(
+    m: &Module,
+    units: &HashSet<Name>,
+    callee: &FnDef,
+    spec: &Spec,
+    span: Span,
+) -> Result<String, Error> {
     let mut def = FnDef {
         tparams: Vec::new(),
         params: spec
@@ -442,7 +449,8 @@ fn spec_id(m: &Module, callee: &FnDef, spec: &Spec, span: Span) -> Result<String
         path: m.path.clone(),
         items: vec![item],
     };
-    let hex = hash::hash_module(&probe).map_err(|e| Error::Unsupported(e.to_string()))?[0]
+    let hex = hash::hash_module_within(&probe, units)
+        .map_err(|e| Error::Unsupported(e.to_string()))?[0]
         .identity
         .group
         .to_hex();
@@ -735,7 +743,7 @@ impl<'a> Walk<'a> {
                         closure: closure.clone(),
                         caps: caps.clone(),
                     };
-                    match spec_id(self.m, callee, &spec, c.span) {
+                    match spec_id(self.m, self.ctors.units(), callee, &spec, c.span) {
                         Ok(id) => values.push(TArg::Nat(id)),
                         Err(e) => {
                             self.err.get_or_insert(e);

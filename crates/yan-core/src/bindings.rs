@@ -76,10 +76,28 @@ pub fn bind<'p>(
 /// Whether `name` is a variant without fields of the sum type `n`.
 fn is_unit(m: &Module, n: &Named, name: &str) -> bool {
     match item(m, n) {
-        Some(ItemKind::Sum(s)) => (s.variants.iter())
-            .any(|v| v.name == name && v.fields.as_deref().is_none_or(<[Field]>::is_empty)),
+        Some(ItemKind::Sum(s)) => (s.variants.iter()).any(|v| v.name == name && is_unit_variant(v)),
         _ => false,
     }
+}
+
+/// Whether `v` is a variant without fields, which a pattern names bare (R1558).
+pub fn is_unit_variant(v: &Variant) -> bool {
+    v.fields.as_deref().is_none_or(<[Field]>::is_empty)
+}
+
+/// The names of the variants without fields that the prelude and `items` declare, for a pass
+/// that reads a pattern without its type: at [`Site::Test`] a bare name among them tests for
+/// that variant and binds nothing (R1558).
+pub fn units(items: &[Item]) -> HashSet<Name> {
+    (crate::prelude::items().iter().chain(items))
+        .filter_map(|it| match &it.kind {
+            ItemKind::Sum(s) => Some(s.variants.iter().filter(|v| is_unit_variant(v))),
+            _ => None,
+        })
+        .flatten()
+        .map(|v| v.name.clone())
+        .collect()
 }
 
 /// The record or sum `n` names: the one declared at its whole path, else one whose last segment

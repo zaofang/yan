@@ -160,6 +160,17 @@ pub fn hash_module(m: &Module) -> Result<Vec<Hashed>, NestingLimit> {
 }
 
 pub fn hash_module_salted(m: &Module, salt: &str) -> Result<Vec<Hashed>, NestingLimit> {
+    hash_items(m, salt, &crate::bindings::units(&m.items))
+}
+
+/// [`hash_module`] of a module built from items taken out of another, such as a probe holding
+/// one function: `units` is the other module's variants without fields
+/// ([`crate::bindings::units`]), so a pattern naming one reads as it does there, as that variant.
+pub fn hash_module_within(m: &Module, units: &HashSet<Name>) -> Result<Vec<Hashed>, NestingLimit> {
+    hash_items(m, SALT, units)
+}
+
+fn hash_items(m: &Module, salt: &str, units: &HashSet<Name>) -> Result<Vec<Hashed>, NestingLimit> {
     if let Some(item) = m
         .items
         .iter()
@@ -178,7 +189,7 @@ pub fn hash_module_salted(m: &Module, salt: &str) -> Result<Vec<Hashed>, Nesting
     let canon: Vec<Canon> = m
         .items
         .iter()
-        .map(|it| canonical(it, &keys, &m.path))
+        .map(|it| canonical(it, &keys, &m.path, units))
         .collect();
     let mut salted: Vec<Option<ItemHash>> = vec![None; canon.len()];
     let mut identity: Vec<Option<ItemHash>> = vec![None; canon.len()];
@@ -443,7 +454,14 @@ struct Canon {
     names: Vec<Name>,
 }
 
-fn canonical(it: &Item, keys: &HashMap<String, Declarations>, module: &[Name]) -> Canon {
+/// `units` holds the variants without fields the module can name ([`crate::bindings::units`]): a
+/// pattern that names one tests for that variant, which keeps its name, and binds nothing.
+fn canonical(
+    it: &Item,
+    keys: &HashMap<String, Declarations>,
+    module: &[Name],
+    units: &HashSet<Name>,
+) -> Canon {
     let mut it = it.clone();
     // Docstrings are trivia (16.5).
     it.attrs.retain(|a| a.name != "doc");
@@ -455,7 +473,7 @@ fn canonical(it: &Item, keys: &HashMap<String, Declarations>, module: &[Name]) -
         names: Vec::new(),
         refs: Vec::new(),
         keep_locals: false,
-        units: &HashSet::new(),
+        units,
         renames: &HashMap::new(),
     };
     cx.item(&mut it);
@@ -480,8 +498,8 @@ fn canonical(it: &Item, keys: &HashMap<String, Declarations>, module: &[Name]) -
 }
 
 /// Rename the bindings a closure captures and their uses, respecting inner shadowing. `units`
-/// holds the module's variants without fields: a pattern that names one binds nothing, so it
-/// hides no capture.
+/// holds the module's variants without fields ([`crate::bindings::units`]): a pattern that names
+/// one binds nothing, so it hides no capture.
 pub fn rename_captures(c: &mut Closure, names: HashMap<Name, Name>, units: &HashSet<Name>) {
     let mut cx = Cx {
         keys: &HashMap::new(),
@@ -572,7 +590,7 @@ struct Cx<'a> {
     /// ([`rename_captures`]).
     keep_locals: bool,
     /// The variants without fields, which a pattern names without binding them
-    /// ([`rename_captures`]).
+    /// ([`crate::bindings::units`]).
     units: &'a HashSet<Name>,
     /// The binders to rename, by address, with their new names ([`rename_binders`]).
     renames: &'a HashMap<*const Name, Name>,
@@ -979,16 +997,13 @@ impl Cx<'_> {
         }
     }
 
-    /// Binds the names of pattern `p`, which stands at `site`. In [`rename_captures`] a name of a
-    /// variant without fields binds nothing where [`Site::binds`] says so.
+    /// Binds the names of pattern `p`, which stands at `site`. A name of a variant without fields
+    /// binds nothing where [`Site::binds`] says so: it names the variant and keeps its spelling.
     fn pat(&mut self, p: &mut Pat, site: Site) {
         let part = Site::Test;
         match p {
             Pat::Wild | Pat::Lit(_) | Pat::Range(..) => {}
-            Pat::Bind(n)
-                if self.keep_locals
-                    && !self.renamed(n)
-                    && !site.binds(|| self.units.contains(n)) => {}
+            Pat::Bind(n) if !self.renamed(n) && !site.binds(|| self.units.contains(n)) => {}
             Pat::Bind(n) => self.bind(n),
             Pat::Ctor { path, fields } => {
                 self.path(path, Namespace::Type);
@@ -1020,7 +1035,7 @@ impl Cx<'_> {
     fn rename_bound(&mut self, p: &mut Pat) {
         match p {
             Pat::Bind(n) if self.renamed(n) => self.bind(n),
-            Pat::Bind(n) if self.keep_locals && !Site::Test.binds(|| self.units.contains(n)) => {}
+            Pat::Bind(n) if !Site::Test.binds(|| self.units.contains(n)) => {}
             Pat::Bind(n) => self.name(n),
             Pat::Ctor { path, fields } => {
                 self.path(path, Namespace::Type);
@@ -1748,5 +1763,88 @@ mod depth_tests {
             assert_eq!(hash_module(&module), Err(NestingLimit(span)));
             assert_eq!(hash_module_salted(&module, "salt"), Err(NestingLimit(span)));
         }
+    }
+}
+
+/// Unit variants in patterns (#4512).
+#[cfg(test)]
+mod unit_variant_tests {
+    use super::*;
+
+    /// `f`'s identity hash in the module `src` declares, after `sum S { A, B, C }`.
+    fn identity_of_f(arms: &str) -> ItemHash {
+        let src = format!(
+            "module m\n\nsum S {{ A, B, C }}\n\nrecord W {{ s: S, n: i64 }}\n\n\
+             fn f(let s: S, let w: W, let o: Option[i64]) -> i64 {{\n{arms}}}\n"
+        );
+        let (m, d) = crate::parse("t.yir", &src);
+        assert!(d.is_empty(), "{d:?}");
+        let h = hash_module(&m.unwrap()).unwrap();
+        h.into_iter().find(|h| h.key == "f").expect("f").identity
+    }
+
+    /// A bare name of a variant without fields in a `match` pattern is that variant (R1558),
+    /// which keeps its name (R519), not a binder renamed by order: functions that differ only in
+    /// which arm returns what hashed alike (#4512).
+    #[test]
+    fn a_unit_variant_in_a_pattern_is_that_variant() {
+        let arms = |p: &str, q: &str, on: &str| {
+            format!(
+                "    match {on} {{\n        {p} => {{ ret 1 }}\n        {q} => {{ ret 2 }}\n        \
+                 _ => {{ ret 3 }}\n    }}\n"
+            )
+        };
+        let differ = |a: String, b: String| assert_ne!(identity_of_f(&a), identity_of_f(&b));
+        differ(arms("A", "B", "s"), arms("B", "A", "s"));
+        // A variant against a binder that matches anything.
+        differ(arms("A", "B", "s"), arms("x", "B", "s"));
+        // A std variant without fields.
+        differ(arms("None", "y", "o"), arms("z", "y", "o"));
+        // Nested in a field, and in an alternative.
+        let nested = |p: &str, q: &str| {
+            arms(
+                &format!("W {{ s: {p}, n: x }}"),
+                &format!("W {{ s: {q}, n: y }}"),
+                "w",
+            )
+        };
+        differ(nested("A", "B"), nested("B", "A"));
+        differ(arms("A | B", "C", "s"), arms("A | C", "B", "s"));
+        // A binder is still named by order, wherever it stands.
+        assert_eq!(
+            identity_of_f(&nested("A", "B")),
+            identity_of_f(&nested("A", "B").replace("x", "p").replace("y", "q")),
+        );
+        // A variant in a later alternative is not taken for a local of its name.
+        let outer = |n: &str| {
+            format!(
+                "    let {n}: i64 = 0\n    match s {{\n        A | B => {{ ret {n} }}\n        \
+                 _ => {{ ret 3 }}\n    }}\n"
+            )
+        };
+        assert_eq!(identity_of_f(&outer("B")), identity_of_f(&outer("k")));
+        // A `let` pattern binds its name (`Site::Let`).
+        let bound = |n: &str| {
+            format!("    let {n}: S = s\n    match {n} {{\n        _ => {{ ret 3 }}\n    }}\n")
+        };
+        assert_eq!(identity_of_f(&bound("A")), identity_of_f(&bound("k")));
+    }
+
+    /// A module built from one item of another reads its patterns with the other's variants.
+    #[test]
+    fn a_probe_reads_patterns_with_its_modules_variants() {
+        let probe = |p: &str, q: &str| {
+            let src = format!(
+                "module m\n\nfn f(let s: S) -> i64 {{\n    match s {{\n        {p} => {{ ret 1 }}\n        \
+                 {q} => {{ ret 2 }}\n    }}\n}}\n"
+            );
+            let (m, d) = crate::parse("t.yir", &src);
+            assert!(d.is_empty(), "{d:?}");
+            let (ctx, d) = crate::parse("c.yir", "module m\n\nsum S { A, B }\n");
+            assert!(d.is_empty(), "{d:?}");
+            let units = crate::bindings::units(&ctx.unwrap().items);
+            hash_module_within(&m.unwrap(), &units).unwrap()[0].identity
+        };
+        assert_ne!(probe("A", "B"), probe("B", "A"));
     }
 }
