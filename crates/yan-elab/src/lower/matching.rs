@@ -324,6 +324,23 @@ impl Lower<'_, '_, '_> {
                 if path.len() == 1 && self.g.variant_of.contains_key(&path[0]))
     }
 
+    /// The names case pattern `p` binds in its arm when it meets a value of type `ty`, as
+    /// `match_` lowers it with `pat`: a bare name binds unless it names a constructor of `ty`
+    /// with no fields (R347), and an `as` name binds. `None` when `p` cannot match `ty`. The
+    /// lowering is undone (#3491).
+    pub(super) fn case_binders(&mut self, p: &j::Pat, ty: &Ty, at: Span) -> Option<Vec<String>> {
+        let (inner, alias) = split_as(p);
+        let mut names = None;
+        let ok = self.passes(|l| {
+            let (_, binds) = l.pat(inner, ty, at)?;
+            let mut n: Vec<String> = binds.into_iter().map(|(n, _)| n).collect();
+            n.extend(alias.map(str::to_owned));
+            names = Some(n);
+            Ok(())
+        });
+        names.filter(|_| ok)
+    }
+
     pub(super) fn pat(&mut self, p: &j::Pat, ty: &Ty, at: Span) -> R<(y::Pat, Vec<(String, Ty)>)> {
         Ok(match p {
             j::Pat::Wild => (y::Pat::Wild, Vec::new()),
