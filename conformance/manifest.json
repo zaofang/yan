@@ -38132,6 +38132,41 @@
    "exit": 0
   },
   {
+   "path": "yir/run/type_parameter_bare_variant_tests.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "10.1"
+   ],
+   "rows": [
+    "R1558"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1\n2\n3\n3\n3\n3\n2\n1\n3\n3\n3\n100\n7\n2\n1\n1\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/type_parameter_variant_unmatched.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "8.3",
+    "10.1"
+   ],
+   "rows": [
+    "R1558",
+    "R1560",
+    "R1338"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "4\n1\n",
+   "exit": 101
+  },
+  {
    "path": "yir/run/union_type_argument.yir",
    "kind": "run",
    "milestone": "M0",

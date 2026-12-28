@@ -1,0 +1,43 @@
+-- spec: 3.5, 8.3, 10.1
+-- rows: R1558, R1560, R1338
+-- note: a bare variant name over a type parameter's scrutinee, in a `match` arm and in a `let` tuple part, tests for that variant (R1558, R1560): at an instance whose type has the variant it matches, and at `i64` it matches no value, so the `match` with no arm that fits is `unreachable` (R1338); native code bound the name and went on (#4520)
+-- stdout:
+-- 4
+-- 1
+-- exit: 101
+
+module conf.type_parameter_variant_unmatched
+
+sum One { A1 }
+
+sum S { A, B }
+
+fn part[T: Type](let p: Tuple(T, i64)) -> i64 {
+    let (A1, x): Tuple(T, i64) = p
+    ret x
+}
+
+fn arm[T: Type](let x: T) -> i64 {
+    match x {
+        A => { ret 1 }
+    }
+}
+
+fn show(cap io: Io, let x: i64) -> Unit {
+    let t: Str = std.fmt.show[i64](let x)
+    std.io.print(cap io, let t)
+    ret ()
+}
+
+fn main(cap io: Io) -> Unit {
+    let a: One = A1
+    let p: Tuple(One, i64) = (a, 4)
+    let r1: i64 = part[One](let p)
+    show(cap io, let r1)
+    let s: S = A
+    let r2: i64 = arm[S](let s)
+    show(cap io, let r2)
+    let r3: i64 = arm[i64](let 5)
+    show(cap io, let r3)
+    ret ()
+}

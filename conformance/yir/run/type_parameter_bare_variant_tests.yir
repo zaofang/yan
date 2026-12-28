@@ -1,0 +1,115 @@
+-- spec: 3.5, 10.1
+-- rows: R1558
+-- note: a bare variant name in a pattern over a type parameter's scrutinee tests for that variant at every instance, as `B { .. }` does: it matches the variant at an instance whose type has it and no value at one whose type does not, here `i64`, a record, `Str` and another sum, so the wildcard arm takes those; native code bound the name as a catch-all where the instance had no such variant (#4520)
+-- stdout:
+-- 1
+-- 2
+-- 3
+-- 3
+-- 3
+-- 3
+-- 2
+-- 1
+-- 3
+-- 3
+-- 3
+-- 100
+-- 7
+-- 2
+-- 1
+-- 1
+-- exit: 0
+
+module conf.type_parameter_bare_variant_tests
+
+sum S { A, B { x: i64 } }
+
+sum U { A2, C { y: i64 } }
+
+record R { v: i64 }
+
+fn bare[T: Type](let v: T) -> i64 {
+    match v {
+        A => { ret 1 }
+        B => { ret 2 }
+        _ => { ret 3 }
+    }
+}
+
+fn braced[T: Type](let v: T) -> i64 {
+    match v {
+        Some { value: _ } => { ret 1 }
+        None => { ret 2 }
+        _ => { ret 3 }
+    }
+}
+
+fn nested[T: Type](let p: Tuple(T, i64)) -> i64 {
+    match p {
+        (None, n) => { ret n }
+        (_, n) => { ret 100 }
+    }
+}
+
+fn either[T: Type](let v: T) -> i64 {
+    match v {
+        A | None => { ret 1 }
+        _ => { ret 2 }
+    }
+}
+
+fn show(cap io: Io, let x: i64) -> Unit {
+    let t: Str = std.fmt.show[i64](let x)
+    std.io.print(cap io, let t)
+    ret ()
+}
+
+fn main(cap io: Io) -> Unit {
+    let a: S = A
+    let r1: i64 = bare[S](let a)
+    show(cap io, let r1)
+    let b: S = B { x: 1 }
+    let r2: i64 = bare[S](let b)
+    show(cap io, let r2)
+    let ub: U = C { y: 1 }
+    let r3: i64 = bare[U](let ub)
+    show(cap io, let r3)
+    let ua: U = A2
+    let r4: i64 = bare[U](let ua)
+    show(cap io, let r4)
+    let r5: i64 = bare[i64](let 5)
+    show(cap io, let r5)
+    let rr: R = R { v: 1 }
+    let r6: i64 = bare[R](let rr)
+    show(cap io, let r6)
+    let o: Option[i64] = None
+    let r7: i64 = braced[Option[i64]](let o)
+    show(cap io, let r7)
+    let o2: Option[i64] = Some { value: 3 }
+    let r8: i64 = braced[Option[i64]](let o2)
+    show(cap io, let r8)
+    let r9: i64 = braced[i64](let 4)
+    show(cap io, let r9)
+    let rr2: R = R { v: 1 }
+    let r10: i64 = braced[R](let rr2)
+    show(cap io, let r10)
+    let s1: Str = "s"
+    let r11: i64 = braced[Str](let s1)
+    show(cap io, let r11)
+    let p1: Tuple(i64, i64) = (1, 7)
+    let r12: i64 = nested[i64](let p1)
+    show(cap io, let r12)
+    let o3: Option[i64] = None
+    let p2: Tuple(Option[i64], i64) = (o3, 7)
+    let r13: i64 = nested[Option[i64]](let p2)
+    show(cap io, let r13)
+    let r14: i64 = either[i64](let 1)
+    show(cap io, let r14)
+    let a5: S = A
+    let r15: i64 = either[S](let a5)
+    show(cap io, let r15)
+    let o4: Option[i64] = None
+    let r16: i64 = either[Option[i64]](let o4)
+    show(cap io, let r16)
+    ret ()
+}
