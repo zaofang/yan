@@ -81,6 +81,8 @@ mod top_level;
 #[cfg(test)]
 mod top_level_tests;
 #[cfg(test)]
+mod view_copy_tests;
+#[cfg(test)]
 mod view_lent_tests;
 #[cfg(test)]
 mod view_read_tests;
@@ -1529,13 +1531,18 @@ impl<'g, 'm> Cx<'g, 'm> {
         let whole = p.projs.is_empty() && self.copies_linear(&p.root);
         let ty = (self.env.get(&p.root).and_then(|b| b.ty.clone()))
             .and_then(|t| yan_core::lent::place_ty(self.g.ast, &t, &p.projs));
-        if whole || ty.is_some_and(|t| self.copy_op_holds_linear(&t)) {
+        if whole || ty.as_ref().is_some_and(|t| self.copy_op_holds_linear(t)) {
             let n = p.projs.iter().fold(p.root.to_string(), |n, pr| match pr {
                 Proj::Field(f, _) => format!("{n}.{f}"),
                 Proj::Index(Atom::Name(i, _)) => format!("{n}[{i}]"),
                 Proj::Index(Atom::Lit(..)) => format!("{n}[..]"),
             });
-            self.err("E428", at, yan_diag::message("E428.copy", &[("n", &n)]));
+            // A view's copy is a list of copies of what it shows (R1534).
+            let key = match ty.and_then(|t| self.g.ctors.owned_copy(&t)) {
+                Some(_) => "E428.copy_view",
+                None => "E428.copy",
+            };
+            self.err("E428", at, yan_diag::message(key, &[("n", &n)]));
         }
     }
 
@@ -3144,7 +3151,8 @@ impl<'g, 'm> Cx<'g, 'm> {
                         yan_diag::message("E416.copy_use_share", &[("b", b)]),
                     );
                 }
-                Some(type_text(&t))
+                // `copy v` of a view is the owned value it shows (4.2).
+                Some(type_text(&self.g.ctors.owned_copy(&t).unwrap_or(t)))
             }
             Rhs::Rest { .. } => {
                 self.err(

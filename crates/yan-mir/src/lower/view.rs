@@ -126,6 +126,23 @@ impl<'a, 'm> Fn<'a, 'm> {
         Operand::Local(l)
     }
 
+    /// A new list of copies of the elements of the view `v`, of element shape `e`: `copy v`
+    /// (4.2) and `std.list.of_view`.
+    pub(super) fn view_copy(&mut self, v: &[Operand], e: &Shape) -> R<Operand> {
+        let l = self.view_list(v);
+        if Self::has_heap(e) {
+            let n = self.rt(RtFn::ListLen, I64, vec![l.clone()]);
+            self.each(n, |me, i| {
+                let at = At::Mem(me.list_at(l.clone(), i, e), 0);
+                let ev = me.read(&at, e);
+                let c = me.clone_value(ev, e)?;
+                me.write(&at, c);
+                Ok(())
+            })?;
+        }
+        Ok(l)
+    }
+
     /// Lowers the std calls on views; false for any other call.
     pub(super) fn view_call(
         &mut self,
@@ -170,17 +187,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 vec![v[0].clone(), Operand::Int(0), n, Operand::Int(1)]
             }
             (id::STD_LIST_OF_VIEW | id::STD_SLICES_ITER, Shape::View(e)) => {
-                let l = self.view_list(&v);
-                if Self::has_heap(e) {
-                    let n = self.rt(RtFn::ListLen, I64, vec![l.clone()]);
-                    self.each(n, |me, i| {
-                        let at = At::Mem(me.list_at(l.clone(), i, e), 0);
-                        let ev = me.read(&at, e);
-                        let c = me.clone_value(ev, e)?;
-                        me.write(&at, c);
-                        Ok(())
-                    })?;
-                }
+                let l = self.view_copy(&v, e)?;
                 // An `iter` is an owned list, its cursor in the `limit` slot (`std.list.iter`).
                 if id == id::STD_SLICES_ITER {
                     self.emit(Inst::Rt {

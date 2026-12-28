@@ -663,8 +663,18 @@ impl<'a, 'm> Fn<'a, 'm> {
                 }
                 Ok(v.locals.iter().map(|l| Operand::Local(*l)).collect())
             }
-            y::Rhs::Copy(p)
-            | y::Rhs::Widen {
+            // `copy` of a `View` or `StrView` is the owned value it shows (4.2); `yan-opt` has made
+            // every copy that is itself a view, a `MutView`'s or a type parameter's, a read.
+            y::Rhs::Copy(p) => {
+                let (at, s) = self.place(p)?;
+                let v = self.read(&at, &s);
+                match &s {
+                    Shape::View(e) => Ok(vec![self.view_copy(&v, e)?]),
+                    Shape::StrView => Ok(vec![self.str_view_copy(&v)]),
+                    _ => self.clone_value(v, &s),
+                }
+            }
+            y::Rhs::Widen {
                 copy: true,
                 place: p,
             } => {

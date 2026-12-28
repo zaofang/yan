@@ -56,11 +56,14 @@ fn strip(module: &str, path: &[String]) -> String {
 }
 
 impl<'m> Fn<'_, 'm> {
-    /// `let n: View[T] = P()` of a `lazy` item `P`: binds `n` to the forced value's words.
-    /// `false` when `rhs` is not a call of one.
-    pub(super) fn lazy_let(&mut self, n: &str, rhs: &'m y::Rhs) -> R<bool> {
-        let y::Rhs::Call(c) = rhs else {
-            return Ok(false);
+    /// `let n: View[T] = P()` of a `lazy` item `P`: binds `n` to the forced value's words, and
+    /// `let n: View[T] = m` of a name `m` bound so to the same words, a `T` as `m` is, so its
+    /// `copy` is a `T` (`yan_check`'s `lazy_view_of`). `false` when `rhs` is neither.
+    pub(super) fn lazy_let(&mut self, n: &str, ty: &y::Type, rhs: &'m y::Rhs) -> R<bool> {
+        let c = match rhs {
+            y::Rhs::Call(c) => c,
+            y::Rhs::Atom(y::Atom::Name(m, _)) => return Ok(self.lazy_alias(n, ty, m)),
+            _ => return Ok(false),
         };
         if c.path.len() == 1 && self.names.contains_key(&c.path[0]) {
             return Ok(false);
@@ -128,5 +131,24 @@ impl<'m> Fn<'_, 'm> {
         self.tys.insert(n.to_owned(), &l.ty);
         self.names.insert(n.to_owned(), var);
         Ok(true)
+    }
+
+    /// `let n: View[T] = m` where `m` holds a `lazy` item's value of type `T`, its words read
+    /// whole: `n` holds them too, and owns nothing, as `m` does not.
+    fn lazy_alias(&mut self, n: &str, ty: &y::Type, m: &str) -> bool {
+        let (Some(t), y::Type::Named(v)) = (self.tys.get(m).copied(), ty) else {
+            return false;
+        };
+        if v.path != ["View"] || !matches!(v.args.as_slice(), [y::TArg::Type(e)] if e == t) {
+            return false;
+        }
+        let Some(held) = self.names.get(m).cloned() else {
+            return false;
+        };
+        let var = self.var(held.shape.clone());
+        self.copy_to(&var.locals.clone(), Self::ops(&held));
+        self.tys.insert(n.to_owned(), t);
+        self.names.insert(n.to_owned(), var);
+        true
     }
 }
