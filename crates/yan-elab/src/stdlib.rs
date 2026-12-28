@@ -551,6 +551,7 @@ impl Decl {
 fn words(m: &j::Module) -> HashSet<String> {
     let mut w = raw_words(m);
     TYPE_SEEDS.with(|s| w.extend(s.borrow().iter().cloned()));
+    w.extend(default_types(&w, &own_names(m)));
     // A built-in type names its declaring module (R475): `bytes` methods fail with
     // `std.encoding` types.
     if w.contains("bytes") || w.contains("bytearray") {
@@ -642,6 +643,33 @@ fn scope_expiries(stmts: &[j::Stmt], w: &mut HashSet<String>) {
             scope_expiries(b, w);
         }
     }
+}
+
+/// The types of the defaulted parameters of the std functions `w` names by a bare name (the
+/// modules a call reaches without an import, as `builtin` resolves them). A call that leaves such
+/// a parameter out elaborates its default at the call, so the module sees the default's type:
+/// `seeded(1)` passes `ChaCha8()`, an `Algorithm` of `core.rand`, whether or not the module also
+/// names `rand` (R377, #3417).
+fn default_types(w: &HashSet<String>, own: &HashSet<&str>) -> Vec<String> {
+    let mut out = Vec::new();
+    for word in w.iter().filter(|n| !own.contains(n.as_str())) {
+        for module in ["prelude", "test", "sim", "sched"] {
+            let Some(d) = decl(&format!("std.{module}.{word}")) else {
+                continue;
+            };
+            for p in &d.def.params {
+                if let j::Param::Value {
+                    ty: j::Type::Named { path, .. },
+                    default: Some(_),
+                    ..
+                } = p
+                {
+                    out.extend(path.last().cloned());
+                }
+            }
+        }
+    }
+    out
 }
 
 /// The quoted strings of Debug text. A literal's `\"` is escaped there and a `char` shows as
