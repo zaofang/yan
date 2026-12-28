@@ -1,0 +1,31 @@
+-- spec: 3.5, 10.1
+-- rows: R1558
+-- note: a `()` pattern over a type-parameter scrutinee tests for the unit value at each instance: at `T = i64` no value matches it and the wildcard arm runs, at `T = Unit` it matches; native lowering recursed until the compiler's stack overflowed on every engine (#4545)
+-- stdout:
+-- 2
+-- 1
+
+module conf.unit_pattern_over_type_parameter
+
+fn opt[T: Type](let v: T) -> i64 {
+    match v {
+        () => { ret 1 }
+        _ => { ret 2 }
+    }
+}
+
+fn show(cap io: Io, let x: i64) -> Unit {
+    let t: Str = std.fmt.show[i64](let x)
+    std.io.print(cap io, let t)
+    ret ()
+}
+
+fn main(cap io: Io) -> Unit {
+    let n: i64 = 5
+    let r1: i64 = opt[i64](let n)
+    show(cap io, let r1)
+    let u: Unit = ()
+    let r2: i64 = opt[Unit](let u)
+    show(cap io, let r2)
+    ret ()
+}

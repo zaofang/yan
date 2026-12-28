@@ -37703,6 +37703,22 @@
    "exit": 0
   },
   {
+   "path": "yir/run/literal_patterns_over_type_parameter.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "10.1"
+   ],
+   "rows": [
+    "R1558"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "5\n2\n1\n7\n2\n6\n1\n2\n1\n3\n1\n",
+   "exit": 0
+  },
+  {
    "path": "yir/run/loop_body_let_ends_with_iteration.yir",
    "kind": "run",
    "milestone": "M0",
@@ -38179,6 +38195,22 @@
    "flags": [],
    "expect": [],
    "stdout": "",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/unit_pattern_over_type_parameter.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "10.1"
+   ],
+   "rows": [
+    "R1558"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n1\n",
    "exit": 0
   },
   {
