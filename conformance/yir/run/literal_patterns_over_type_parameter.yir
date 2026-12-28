@@ -1,0 +1,89 @@
+-- spec: 3.5, 10.1
+-- rows: R1558
+-- note: a literal pattern over a type-parameter scrutinee matches only a value of its own type and value, at the top of an arm, repeated, in an or-pattern and in a tuple part; a literal of another type than the instance's matches nothing (#4545)
+-- stdout:
+-- 5
+-- 2
+-- 1
+-- 7
+-- 2
+-- 6
+-- 1
+-- 2
+-- 1
+-- 3
+-- 1
+
+module conf.literal_patterns_over_type_parameter
+
+fn mix[T: Type](let v: T) -> i64 {
+    match v {
+        5 => { ret 5 }
+        () => { ret 1 }
+        true => { ret 7 }
+        'c' => { ret 8 }
+        1.5 => { ret 9 }
+        "s" => { ret 6 }
+        () => { ret 3 }
+        _ => { ret 2 }
+    }
+}
+
+fn either[T: Type](let v: T) -> i64 {
+    match v {
+        () | 5 => { ret 1 }
+        _ => { ret 2 }
+    }
+}
+
+fn part[T: Type](let v: T) -> i64 {
+    let p: Tuple(T, i64) = (v, 1)
+    match p {
+        ((), 1) => { ret 1 }
+        (_, 1) => { ret 3 }
+        _ => { ret 2 }
+    }
+}
+
+fn show(cap io: Io, let x: i64) -> Unit {
+    let t: Str = std.fmt.show[i64](let x)
+    std.io.print(cap io, let t)
+    ret ()
+}
+
+fn main(cap io: Io) -> Unit {
+    let a: i64 = 5
+    let r1: i64 = mix[i64](let a)
+    show(cap io, let r1)
+    let b: i64 = 4
+    let r2: i64 = mix[i64](let b)
+    show(cap io, let r2)
+    let u: Unit = ()
+    let r3: i64 = mix[Unit](let u)
+    show(cap io, let r3)
+    let t: bool = true
+    let r4: i64 = mix[bool](let t)
+    show(cap io, let r4)
+    let f: bool = false
+    let r5: i64 = mix[bool](let f)
+    show(cap io, let r5)
+    let s: Str = "s"
+    let r6: i64 = mix[Str](let s)
+    show(cap io, let r6)
+    let c: i64 = 5
+    let r7: i64 = either[i64](let c)
+    show(cap io, let r7)
+    let d: i64 = 6
+    let r8: i64 = either[i64](let d)
+    show(cap io, let r8)
+    let u2: Unit = ()
+    let r9: i64 = either[Unit](let u2)
+    show(cap io, let r9)
+    let e: i64 = 5
+    let r10: i64 = part[i64](let e)
+    show(cap io, let r10)
+    let u3: Unit = ()
+    let r11: i64 = part[Unit](let u3)
+    show(cap io, let r11)
+    ret ()
+}
