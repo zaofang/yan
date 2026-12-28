@@ -26591,6 +26591,40 @@
    ]
   },
   {
+   "path": "yn/fail/ownership/e428_arena_get_of_linear.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "4.7",
+    "10.1",
+    "5.5"
+   ],
+   "rows": [
+    "R1535",
+    "R1002",
+    "R441",
+    "R443"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E412",
+     "line": 15,
+     "col": 11
+    },
+    {
+     "code": "E428",
+     "line": 16,
+     "col": 11
+    },
+    {
+     "code": "E428",
+     "line": 17,
+     "col": 11
+    }
+   ]
+  },
+  {
    "path": "yn/fail/proof/e604_ghost_read.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -34814,6 +34848,60 @@
    ]
   },
   {
+   "path": "yir/fail/e412_arena_alloc_linear.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.7",
+    "5.5",
+    "10.1",
+    "5.4"
+   ],
+   "rows": [
+    "R1535",
+    "R441",
+    "R443",
+    "R1533",
+    "R1534"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E412",
+     "line": 17,
+     "col": 26
+    },
+    {
+     "code": "E412",
+     "line": 20,
+     "col": 24
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e412_arena_set_drops_linear.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.7",
+    "10.1",
+    "5.4"
+   ],
+   "rows": [
+    "R1535",
+    "R1002",
+    "R443"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E412",
+     "line": 14,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e412_closure_body_leaves_linear_closure.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -35800,6 +35888,39 @@
      "code": "E427",
      "line": 23,
      "col": 36
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e428_arena_get_copies_linear.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.7",
+    "10.1",
+    "4.2"
+   ],
+   "rows": [
+    "R1535",
+    "R1002",
+    "R1534"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E428",
+     "line": 22,
+     "col": 21
+    },
+    {
+     "code": "E428",
+     "line": 23,
+     "col": 21
+    },
+    {
+     "code": "E428",
+     "line": 30,
+     "col": 28
     }
    ]
   },

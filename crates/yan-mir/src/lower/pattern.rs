@@ -1,20 +1,62 @@
 use super::*;
 
+use std::collections::HashSet;
 use yan_core::budget::Work;
+
+/// The variant a pattern names: a constructor pattern's, or a bare name among `variants`, the
+/// module's variants with fields or without (`yan_core::bindings::variants`). Such a bare name
+/// tests for that variant whatever the scrutinee's type, as every other pass reads it (R1558,
+/// `yan_core::bindings::names_variant`); any other bare name binds.
+fn ctor_name<'p>(p: &'p y::Pat, variants: &HashSet<y::Name>) -> Option<&'p str> {
+    match p {
+        y::Pat::Ctor { path, .. } => path.last().map(String::as_str),
+        y::Pat::Bind(n) if variants.contains(n) => Some(n),
+        _ => None,
+    }
+}
+
+/// Whether `p` matches no value of shape `s`: it names a variant `s` does not have. A pattern
+/// over a type parameter takes any pattern (R1558), so at an instance whose type has no such
+/// variant the test fails, as the interpreter's does, and its row takes no value (#4520).
+fn never(p: &y::Pat, s: &Shape, variants: &HashSet<y::Name>) -> bool {
+    let Some(name) = ctor_name(p, variants) else {
+        return false;
+    };
+    match s {
+        Shape::Boxed(k) => never(p, k.get(), variants),
+        Shape::Sum(..) => s.variant(name).is_none(),
+        // A record pattern names the record; a variant's name is no record's.
+        Shape::Rec(r, _) => variants.contains(name) && r.rsplit('.').next() != Some(name),
+        _ => variants.contains(name),
+    }
+}
 
 fn pattern_limit<T>() -> R<T> {
     unsupported("pattern decision exceeding its work budget")
 }
 
 /// Walk alternatives using one scratch row. Only completed rows are copied.
-fn normalize<'p>(rows: Vec<Row<'p>>, cols: &[Occ], work: &mut Work) -> R<Vec<Row<'p>>> {
+/// A bare name binds unless it names a variant, and a row with a part that can match no value of
+/// its column ([`never`]) is dropped.
+fn normalize<'p>(
+    rows: Vec<Row<'p>>,
+    cols: &[Occ],
+    variants: &HashSet<y::Name>,
+    work: &mut Work,
+) -> R<Vec<Row<'p>>> {
     fn count(p: &y::Pat) -> usize {
         match p {
             y::Pat::Or(ps) => ps.iter().map(count).fold(0, usize::saturating_add),
             _ => 1,
         }
     }
-    fn expand<'p>(row: &mut Row<'p>, cols: &[Occ], mut i: usize, out: &mut Vec<Row<'p>>) {
+    fn expand<'p>(
+        row: &mut Row<'p>,
+        cols: &[Occ],
+        variants: &HashSet<y::Name>,
+        mut i: usize,
+        out: &mut Vec<Row<'p>>,
+    ) {
         let old_binds = row.binds.len();
         while let Some(c) = cols.get(i) {
             match row.pats[i] {
@@ -22,28 +64,30 @@ fn normalize<'p>(rows: Vec<Row<'p>>, cols: &[Occ], work: &mut Work) -> R<Vec<Row
                     let original = row.pats[i];
                     for p in ps {
                         row.pats[i] = p;
-                        expand(row, cols, i, out);
+                        expand(row, cols, variants, i, out);
                     }
                     row.pats[i] = original;
                     row.binds.truncate(old_binds);
                     return;
                 }
-                y::Pat::Bind(n) if c.shape.variant(n).is_none() => {
+                y::Pat::Bind(n) if !variants.contains(n) => {
                     row.binds.push((n, c.clone()));
                 }
                 _ => {}
             }
             i += 1;
         }
-        let mut result = row.clone();
-        for (p, c) in result.pats.iter_mut().zip(cols) {
-            if let y::Pat::Bind(n) = p
-                && c.shape.variant(n).is_none()
-            {
-                *p = &WILD;
+        if !(row.pats.iter().zip(cols)).any(|(p, c)| never(p, &c.shape, variants)) {
+            let mut result = row.clone();
+            for p in &mut result.pats {
+                if let y::Pat::Bind(n) = p
+                    && !variants.contains(n)
+                {
+                    *p = &WILD;
+                }
             }
+            out.push(result);
         }
-        out.push(result);
         row.binds.truncate(old_binds);
     }
     let mut out = Vec::new();
@@ -59,7 +103,7 @@ fn normalize<'p>(rows: Vec<Row<'p>>, cols: &[Occ], work: &mut Work) -> R<Vec<Row
         ) {
             return pattern_limit();
         }
-        expand(&mut row, cols, 0, &mut out);
+        expand(&mut row, cols, variants, 0, &mut out);
     }
     Ok(out)
 }
@@ -83,9 +127,19 @@ impl<'a, 'm> Fn<'a, 'm> {
         };
         match (p, s) {
             (y::Pat::Wild, _) => {}
+            _ if never(p, s, self.types.ctors.variants()) => {
+                self.finish(Term::Jump(fail));
+                self.cur = self.block_new();
+            }
             (_, Shape::Boxed(k)) => {
                 let x = self.unbox(k, &v[0]);
                 self.pat(p, &x, k.get(), fail)?;
+            }
+            // A bare name of a variant `s` has tests for it, as `n { .. }` does (R1558).
+            (y::Pat::Bind(n), Shape::Sum(..)) if self.types.ctors.variants().contains(n) => {
+                let (tag, ..) = s.variant(n).expect("not `never`");
+                let ok = self.scalar_op(ScalarOp::Eq, I64, vec![v[0].clone(), Operand::Int(tag)]);
+                test(self, ok);
             }
             (y::Pat::Bind(n), _) => {
                 let var = self.var(s.clone());
@@ -222,7 +276,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         rows: Vec<Row<'m>>,
         decision: &mut Decision<'_>,
     ) -> R<()> {
-        let mut rows = normalize(rows, &cols, &mut decision.work)?;
+        let mut rows = normalize(rows, &cols, self.types.ctors.variants(), &mut decision.work)?;
         let Some(first) = rows.first() else {
             self.finish(Term::Panic("unreachable"));
             return Ok(());
@@ -269,7 +323,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let heads: Vec<&y::Pat> = rows.iter_mut().map(|r| r.pats.remove(col)).collect();
                 let mut named = Vec::new();
                 for h in &heads {
-                    match ctor_name(h, &occ.shape) {
+                    match ctor_name(h, self.types.ctors.variants()) {
                         Some(n) => named.push(n),
                         None if matches!(h, y::Pat::Wild) => {}
                         None => return unsupported("this pattern"),
@@ -323,7 +377,9 @@ impl<'a, 'm> Fn<'a, 'm> {
                     let names: Vec<&str> = fs.iter().map(|(n, _)| n.as_str()).collect();
                     let mut sub = Vec::new();
                     for (r, h) in rows.iter().zip(&heads) {
-                        if matches!(h, y::Pat::Wild) || ctor_name(h, &occ.shape) == Some(name) {
+                        if matches!(h, y::Pat::Wild)
+                            || ctor_name(h, self.types.ctors.variants()) == Some(name)
+                        {
                             let mut r = r.clone();
                             r.pats.extend(sub_pats(h, &names)?);
                             sub.push(r);
@@ -503,9 +559,10 @@ fn reserves_the_alternative_product_before_copying_rows() {
         };
         2
     ];
-    assert!(normalize(vec![row.clone()], &cols, &mut Work::new(7)).is_err());
+    let none = HashSet::new();
+    assert!(normalize(vec![row.clone()], &cols, &none, &mut Work::new(7)).is_err());
     assert_eq!(
-        normalize(vec![row], &cols, &mut Work::new(8))
+        normalize(vec![row], &cols, &none, &mut Work::new(8))
             .unwrap()
             .len(),
         4

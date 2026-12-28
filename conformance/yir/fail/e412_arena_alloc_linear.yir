@@ -1,0 +1,23 @@
+-- spec: 4.7, 5.5, 10.1, 5.4
+-- rows: R1535, R441, R443, R1533, R1534
+-- note: `std.arena.alloc` takes its value `sink` and gives back only a `Ref`, which copies as itself, and nothing takes a value back out of an arena (`get` copies, `set` drops), so dropping the arena would free a `@linear` value, or a record that holds one, unconsumed; a copy type is accepted (#4534)
+-- expect: E412 at 17:26
+-- expect: E412 at 20:24
+
+module conf.e412_arena_alloc_linear
+
+@linear
+record Handle { fd: i64 }
+
+record Pair { h: Handle, n: i64 }
+
+fn main() -> Unit {
+    let arena: Arena = std.arena.Arena()
+    let h: Handle = Handle { fd: 7 }
+    let r: Ref[Handle] = std.arena.alloc[Handle](let arena, sink h)
+    let k: Handle = Handle { fd: 8 }
+    let p: Pair = Pair { h: k, n: 1 }
+    let q: Ref[Pair] = std.arena.alloc[Pair](let arena, sink p)
+    let n: Ref[i64] = std.arena.alloc[i64](let arena, sink 1)
+    ret ()
+}
