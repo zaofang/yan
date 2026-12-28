@@ -1,0 +1,11 @@
+type S = A() | B(x: int)
+
+def f(s: S) -> int:
+    match s:
+        case B():
+            return 1
+        case A():
+            return 2
+
+def main() uses io:
+    io.print(f"{f(A())}")

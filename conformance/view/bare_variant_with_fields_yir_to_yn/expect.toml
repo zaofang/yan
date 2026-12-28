@@ -1,0 +1,4 @@
+spec = "16.5"
+rows = ["R1558", "R1366"]
+as = "yn"
+note = "Yan Core's bare name of a variant with fields in a `match` pattern tests for that variant (R1558), so it raises to the class pattern `B()`, which the surface reads as the same test; the view wrote it bare, which the surface read as a binder that caught every value (#4526)"

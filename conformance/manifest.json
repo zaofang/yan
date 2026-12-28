@@ -6394,6 +6394,27 @@
    ]
   },
   {
+   "path": "yag/fail/match/e503_bare_variant_with_fields_nested.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "3.5",
+    "14.1"
+   ],
+   "rows": [
+    "R1558",
+    "R1545"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E503",
+     "line": 11,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yag/fail/match/e503_generic_instance.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -16475,6 +16496,23 @@
    "flags": [],
    "expect": [],
    "stdout": "0 0 0 0\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/match/bare_variant_with_fields_nested_tests.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.5",
+    "14.1"
+   ],
+   "rows": [
+    "R1558",
+    "R347"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n1\n3\n",
    "exit": 0
   },
   {
@@ -30290,6 +30328,23 @@
    "exit": 0
   },
   {
+   "path": "yn/run/match/bare_variant_with_fields_tests.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "3.5",
+    "15.3"
+   ],
+   "rows": [
+    "R1558",
+    "R371"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n1\n2\n1\n3\n2\n1\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/match/slice_patterns_cover_lists.yn",
    "kind": "run",
    "milestone": "M3",
@@ -43351,6 +43406,52 @@
     ],
     "as": "yag",
     "note": "literal-sized arrays print back as written through Yan Core: their types, grid literals in a binding, a return, an argument, a field and a list of arrays, a reassignment, and tuple indices, where Yan Core holds one flat list indexed at its row-major offset (RFC 0206 D4, #3593)"
+   }
+  },
+  {
+   "path": "view/bare_variant_with_fields_yir_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1558",
+    "R1366"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1558",
+     "R1366"
+    ],
+    "as": "yag",
+    "note": "Yan Core's bare name of a variant with fields in a `match` pattern tests for that variant (R1558), so it raises to the class pattern `B()`, which the surface reads as the same test; the view wrote it bare, which the surface read as a binder that caught every value (#4526)"
+   }
+  },
+  {
+   "path": "view/bare_variant_with_fields_yir_to_yn",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1558",
+    "R1366"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1558",
+     "R1366"
+    ],
+    "as": "yn",
+    "note": "Yan Core's bare name of a variant with fields in a `match` pattern tests for that variant (R1558), so it raises to the class pattern `B()`, which the surface reads as the same test; the view wrote it bare, which the surface read as a binder that caught every value (#4526)"
    }
   },
   {

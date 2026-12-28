@@ -1,0 +1,25 @@
+# spec: 3.5, 14.1
+# rows: R1558, R347
+# note: a bare name of a variant with fields nested in a class pattern tests for that variant, as Yan Core reads it, so `case P(B):` takes `P(B(..))` and leaves `P(A())` to the next case; it was a binder that caught every `P` (#4526)
+# stdout:
+# 2
+# 1
+# 3
+
+type S = A() | B(x: int)
+
+type T = P(s: S) | Q()
+
+def nested(t: T) -> int:
+    match t:
+        case P(B):
+            return 1
+        case P(A()):
+            return 2
+        case Q():
+            return 3
+
+pub def main() uses io:
+    io.print(str(nested(P(A()))))
+    io.print(str(nested(P(B(1)))))
+    io.print(str(nested(Q())))
