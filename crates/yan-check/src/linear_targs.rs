@@ -5,7 +5,8 @@
 //! E428 where the body copies a value of it and E412 where it leaves one unconsumed (R1535).
 //! A std function with no body in the module is read from its signature instead: a result or
 //! `inout` parameter that holds the type argument's values, made from `let` parameters only,
-//! is a copy of them, and a `sink` parameter that nothing gives back is dropped.
+//! is a copy of them, and a `sink` parameter that nothing gives back is dropped. The arena
+//! intrinsics are read so too (#4534).
 
 use yan_core::ast::{Call, TArg, Type};
 use yan_core::type_text;
@@ -77,11 +78,20 @@ impl<'g, 'm> Cx<'g, 'm> {
                 }
             }
         }
-        let gives = holds(&yan_core::std_call::result_in(id, &c.targs, &own));
+        let ret = yan_core::std_call::result_in(id, &c.targs, &own);
+        let gives = holds(&ret);
         let (code, msg) = if gives && lent && !taken && !kept {
             ("E428", "E428.copies_std")
         } else if taken_linear && !gives && !kept {
-            ("E412", "E412.drops_std")
+            // A reference into where it went (`std.arena.alloc`) gives nothing back: it copies
+            // as itself (R1534), and nothing takes the value out through it (4.7, #4534).
+            let into = ret.as_ref().is_some_and(|t| self.g.ctors.is_view(t));
+            let key = if into {
+                "E412.drops_std_into"
+            } else {
+                "E412.drops_std"
+            };
+            ("E412", key)
         } else {
             return;
         };

@@ -810,6 +810,7 @@
 "E406" = "this closure escapes but captures the view, guard or `var` `{n}`"
 "E406.borrows" = "this closure escapes but borrows `{n}`"
 "E412.drops_std" = "a type argument of `{f}` holds a `@linear` value, and `{f}` takes one `sink` and gives none back, so it would be dropped unconsumed"
+"E412.drops_std_into" = "a type argument of `{f}` holds a `@linear` value, and `{f}` takes one `sink` and gives back only a reference to where it put it, through which nothing takes it out, so it would be dropped unconsumed"
 "E412.drops_tparam" = "`{t}` is `@linear`, and `{f}` may leave a value of its type parameter `{p}` unconsumed"
 "E412.hidden_arg" = "`{n}` owns a `@linear` value (R816), so it must be called exactly once, and `{f}` may leave its parameter `{p}` uncalled or hand it on where nothing keeps it to one call"
 "E412.hidden_arg_unseen" = "`{n}` owns a `@linear` value (R816), so it must be called exactly once, and nothing shows that `{f}` keeps it to one call: only a function of this module whose body does may take it, `let` or `sink`"

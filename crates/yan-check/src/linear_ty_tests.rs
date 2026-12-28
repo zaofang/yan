@@ -233,6 +233,40 @@ fn m(let v: MutView[Handle], let w: View[Handle], let xs: List[Handle]) -> i64 {
 }
 
 #[test]
+fn an_arena_intrinsic_is_read_from_its_signature() {
+    let src = "fn f(let a: Arena, sink h: Handle, sink g: Handle) -> i64 {
+    let r: Ref[Handle] = std.arena.alloc[Handle](let a, sink h)
+    let x: Handle = std.arena.ref.get[Handle](let r)
+    let n: i64 = close(sink x)
+    std.arena.ref.set[Handle](let r, sink g)
+    ret n
+}
+fn l(let r: Ref[List[Handle]], sink xs: List[Handle]) -> i64 {
+    let ys: List[Handle] = std.arena.ref.get[List[Handle]](let r)
+    std.arena.ref.set[List[Handle]](let r, sink xs)
+    ret 0
+}
+fn k(let a: Arena, sink s: Str) -> i64 {
+    let r: Ref[i64] = std.arena.alloc[i64](let a, sink 1)
+    let n: i64 = std.arena.ref.get[i64](let r)
+    std.arena.ref.set[i64](let r, sink n)
+    let t: Ref[Str] = std.arena.alloc[Str](let a, sink s)
+    let u: Str = std.arena.ref.get[Str](let t)
+    std.arena.ref.set[Str](let t, sink u)
+    ret n
+}
+";
+    // `alloc` and `set` take the handle `sink` and give none back, as nothing takes one out of
+    // an arena, so the arena would free it unclosed (E412); `get` makes one from a `let`
+    // reference, a copy (E428). A list is not `@linear`, so only its copy is caught (R1535,
+    // #4534); an arena of plain values is unchanged.
+    assert_eq!(
+        codes(src),
+        [e("E412", 10), e("E428", 11), e("E412", 13), e("E428", 17)]
+    );
+}
+
+#[test]
 fn a_match_that_binds_every_linear_part_consumes_the_value() {
     let src = "sum Held { One { h: Handle, n: i64 }, Zero }
 fn mk(sink h: Handle) -> Held {
