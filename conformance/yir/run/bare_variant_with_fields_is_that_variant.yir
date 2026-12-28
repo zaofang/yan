@@ -1,0 +1,106 @@
+-- spec: 3.5
+-- rows: R1558
+-- note: a bare name in a pattern that names a variant with fields tests for that variant, as one of a variant without fields does, at the top of an arm, in a field, in an alternative, in a tuple and for a std variant (`Some`); the interpreter and `--opt` read it as a binder that matches every value while the checker's coverage and native code read the variant (#4522)
+-- stdout:
+-- 2
+-- 1
+-- 2
+-- 1
+-- 3
+-- 2
+-- 1
+-- 10
+-- 5
+-- 2
+-- 1
+
+module conf.bare_variant_with_fields
+
+sum S { A, B { x: i64 } }
+
+sum T { P { s: S }, Q }
+
+fn top(let s: S) -> i64 {
+    match s {
+        B => { ret 1 }
+        A => { ret 2 }
+    }
+}
+
+fn nested(let t: T) -> i64 {
+    match t {
+        P { s: B } => { ret 1 }
+        P { s: A } => { ret 2 }
+        Q => { ret 3 }
+    }
+}
+
+fn either(let t: T) -> i64 {
+    match t {
+        Q | P { s: B } => { ret 1 }
+        P { s: A } => { ret 2 }
+    }
+}
+
+fn pair(let p: Tuple(S, i64)) -> i64 {
+    match p {
+        (B, n) => { ret n }
+        (A, n) => { ret 10 }
+    }
+}
+
+fn opt(let o: Option[i64]) -> i64 {
+    match o {
+        Some => { ret 1 }
+        None => { ret 2 }
+    }
+}
+
+fn show(cap io: Io, let x: i64) -> Unit {
+    let t: Str = std.fmt.show[i64](let x)
+    std.io.print(cap io, let t)
+    ret ()
+}
+
+fn main(cap io: Io) -> Unit {
+    let a: S = A
+    let r1: i64 = top(let a)
+    show(cap io, let r1)
+    let b: S = B { x: 7 }
+    let r2: i64 = top(let b)
+    show(cap io, let r2)
+    let a2: S = A
+    let pa: T = P { s: a2 }
+    let r3: i64 = nested(let pa)
+    show(cap io, let r3)
+    let b2: S = B { x: 1 }
+    let pb: T = P { s: b2 }
+    let r4: i64 = nested(let pb)
+    show(cap io, let r4)
+    let q: T = Q
+    let r5: i64 = nested(let q)
+    show(cap io, let r5)
+    let a3: S = A
+    let pa2: T = P { s: a3 }
+    let r6: i64 = either(let pa2)
+    show(cap io, let r6)
+    let b3: S = B { x: 2 }
+    let pb2: T = P { s: b3 }
+    let r7: i64 = either(let pb2)
+    show(cap io, let r7)
+    let a4: S = A
+    let p1: Tuple(S, i64) = (a4, 5)
+    let r8: i64 = pair(let p1)
+    show(cap io, let r8)
+    let b4: S = B { x: 3 }
+    let p2: Tuple(S, i64) = (b4, 5)
+    let r9: i64 = pair(let p2)
+    show(cap io, let r9)
+    let n: Option[i64] = None
+    let r10: i64 = opt(let n)
+    show(cap io, let r10)
+    let s1: Option[i64] = Some { value: 4 }
+    let r11: i64 = opt(let s1)
+    show(cap io, let r11)
+    ret ()
+}

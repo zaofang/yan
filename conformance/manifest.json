@@ -13369,6 +13369,38 @@
    "exit": 0
   },
   {
+   "path": "yag/run/bindings/binder_spelled_like_std_variant.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "3.5",
+    "14.1"
+   ],
+   "rows": [
+    "R1558"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "7\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/bindings/case_binder_assigned.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.1"
+   ],
+   "rows": [
+    "R214",
+    "R421"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "6 0 7\n6 11 0\n2 6 1\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/bindings/const_hides_std_module.yag",
    "kind": "run",
    "milestone": "M1",
@@ -13410,6 +13442,23 @@
    "flags": [],
    "expect": [],
    "stdout": "20 6 4\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/bindings/loop_target_assigned.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.2",
+    "14.1"
+   ],
+   "rows": [
+    "R214",
+    "R962"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "6 10 [1, 2]\n",
    "exit": 0
   },
   {
@@ -22112,6 +22161,23 @@
    "exit": 0
   },
   {
+   "path": "yag/run/types/narrowing_kept_past_variant_named_case_binder.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "14.1"
+   ],
+   "rows": [
+    "R285",
+    "R421",
+    "R962"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "5\n7\n0\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/types/nested_optional_get.yag",
    "kind": "run",
    "milestone": "M1",
@@ -26196,7 +26262,7 @@
     {
      "code": "E406",
      "line": 7,
-     "col": 12
+     "col": 13
     }
    ]
   },
@@ -31850,6 +31916,22 @@
    "exit": 0
   },
   {
+   "path": "yir/pass/arena_ref_and_mut_view_of_linear_copy_as_themselves.yir",
+   "kind": "pass",
+   "milestone": "M0",
+   "spec": [
+    "4.2",
+    "4.7"
+   ],
+   "rows": [
+    "R1534",
+    "R1542",
+    "R1535"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yir/pass/array_storage.yir",
    "kind": "pass",
    "milestone": "M0",
@@ -35783,6 +35865,36 @@
    ]
   },
   {
+   "path": "yir/fail/e428_copy_of_linear_payload_beside_arena_ref.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1534",
+    "R1483"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E428",
+     "line": 18,
+     "col": 21
+    },
+    {
+     "code": "E428",
+     "line": 25,
+     "col": 27
+    },
+    {
+     "code": "E428",
+     "line": 31,
+     "col": 28
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e428_copy_of_value_holding_linear.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -36421,6 +36533,21 @@
    "expect": [],
    "stdout": "",
    "exit": 101
+  },
+  {
+   "path": "yir/run/bare_variant_with_fields_is_that_variant.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1558"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n1\n2\n1\n3\n2\n1\n10\n5\n2\n1\n",
+   "exit": 0
   },
   {
    "path": "yir/run/become_constant_stack.yir",
@@ -37593,6 +37720,23 @@
    "expect": [],
    "stdout": null,
    "exit": 101
+  },
+  {
+   "path": "yir/run/mut_view_of_linear_copied_closes_once.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "4.2",
+    "4.5"
+   ],
+   "rows": [
+    "R1534",
+    "R1542"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "7\n1\n",
+   "exit": 0
   },
   {
    "path": "yir/run/once_parameter_copied_without_linear.yir",

@@ -1,0 +1,13 @@
+# spec: 3.5, 14.1
+# rows: R1558
+# note: a binder spelled like a std variant with fields, `Some` in a tuple pattern on ints, is that binder: elaboration names it otherwise in Yan Core, where a bare `Some` in a pattern is the variant, as it does a binder spelled like a variant the module declares (#4522)
+# stdout:
+# 7
+
+def g(p: tuple[int, int]) -> int:
+    match p:
+        case (Some, n):
+            return Some + n
+
+def main() -> None uses io:
+    print(str(g((3, 4))))
