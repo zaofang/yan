@@ -1,8 +1,9 @@
 //! Yan tokens and layout (spec 15.1).
 //!
-//! Pass one scans raw tokens and tracks brackets, which decides SIGN and SPLPAREN inside
-//! `[...]`. Pass two applies the layout rules: NEWLINE, INDENT and DEDENT, with continuation
-//! lines joined.
+//! Pass one scans raw tokens and tracks brackets, which decides SIGN and SPLPAREN inside a
+//! grid: a `[...]` not attached to the token before it, as an index, type-argument or
+//! type-parameter list is (15.1). Pass two applies the layout rules: NEWLINE, INDENT and
+//! DEDENT, with continuation lines joined.
 
 use std::collections::HashSet;
 
@@ -154,7 +155,8 @@ struct Lexer<'a> {
     end: usize,
     line: u32,
     col: u32,
-    brackets: Vec<(char, Span)>,
+    /// Open brackets: the opening character, its span, and whether a `[` opens a grid.
+    brackets: Vec<(char, Span, bool)>,
     raws: Vec<Raw>,
     comments: Vec<(usize, usize, bool)>,
     diags: Vec<Diagnostic>,
@@ -242,7 +244,7 @@ impl<'a> Lexer<'a> {
                 }
             }
         }
-        for (open, span) in std::mem::take(&mut self.brackets) {
+        for (open, span, _) in std::mem::take(&mut self.brackets) {
             if open != 'v' {
                 self.error(
                     "E102",
@@ -302,7 +304,25 @@ impl<'a> Lexer<'a> {
     }
 
     fn in_grid(&self) -> bool {
-        self.brackets.last().is_some_and(|(c, _)| *c == '[')
+        self.brackets
+            .last()
+            .is_some_and(|(c, _, grid)| *c == '[' && *grid)
+    }
+
+    /// Whether a `[` at `lo` is attached to an operand or type name before it, so it opens an
+    /// index, type-argument or type-parameter list (`xs[i]`, `List[(str) -> ()]`, `f[T]`,
+    /// `impl[T]`) and not a grid, whose `(` and sign are read by their spacing (15.1).
+    fn attached_bracket(&self, lo: usize) -> bool {
+        self.raws.last().is_some_and(|r| {
+            r.end == lo
+                && matches!(
+                    r.tok,
+                    Tok::Name(_)
+                        | Tok::TypeName(_)
+                        | Tok::Kw("self" | "impl")
+                        | Tok::Punct(")" | "]" | "}")
+                )
+        })
     }
 
     fn space_before(&self, lo: usize) -> bool {
@@ -375,6 +395,7 @@ impl<'a> Lexer<'a> {
         };
         let grid = self.in_grid();
         let spaced = self.space_before(lo);
+        let opens_grid = p == "[" && !self.attached_bracket(lo);
         for _ in 0..p.len() {
             self.bump();
         }
@@ -382,7 +403,8 @@ impl<'a> Lexer<'a> {
             "(" | "[" | "{" => {
                 let span = self.span_from(start);
                 let split = p == "(" && grid && spaced;
-                self.brackets.push((p.chars().next().unwrap(), span));
+                self.brackets
+                    .push((p.chars().next().unwrap(), span, opens_grid));
                 if split { Tok::SplParen } else { Tok::Punct(p) }
             }
             ")" | "]" | "}" => {
@@ -392,7 +414,7 @@ impl<'a> Lexer<'a> {
                     _ => '{',
                 };
                 match self.brackets.last() {
-                    Some((open, _)) if *open == want => {
+                    Some((open, _, _)) if *open == want => {
                         self.brackets.pop();
                     }
                     _ => {
@@ -900,7 +922,7 @@ impl<'a> Lexer<'a> {
             end: expr_end,
             line,
             col,
-            brackets: vec![('v', self.span_from(start))],
+            brackets: vec![('v', self.span_from(start), false)],
             raws: Vec::new(),
             comments: Vec::new(),
             diags: Vec::new(),
