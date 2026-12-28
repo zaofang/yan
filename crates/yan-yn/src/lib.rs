@@ -416,13 +416,13 @@ mod selftest {
         assert!(
             matches!(&f.body, Body::Clauses { arms, contracts } if arms.len() == 2 && contracts.len() == 1)
         );
-        // A lambda statement after the first line is not an arm; it prints parenthesized, since
-        // no statement has a top-level `->` (R464, #2685).
-        let src = "f() -> (int) -> int =\n  let t = 1\n  x -> x + t\n";
-        assert_eq!(
-            reprint(src),
-            "f() -> (int) -> int =\n  let t = 1\n  (x -> x + t)\n"
-        );
+        // A lambda statement after the first line is not an arm, and no statement has a
+        // top-level `->` (R464), so it is E100 with the parenthesized fix (#2709).
+        let (_, diags) = super::parse("t.yn", "f() -> (int) -> int =\n  let t = 1\n  x -> x + t\n");
+        assert_eq!(diags.len(), 1);
+        assert_eq!(diags[0].code, "E100");
+        let src = "f() -> (int) -> int =\n  let t = 1\n  (x -> x + t)\n";
+        assert_eq!(reprint(src), src);
         // A function with no parameters has no clause form: a first line with `->` is E100,
         // fixed by parenthesizing the lambda when the function returns a function (#3255).
         let (_, diags) = super::parse("t.yn", "f() -> ((int) -> int) =\n  (i) -> i + 1\n");
@@ -559,9 +559,15 @@ f(x: int) -> int =
         // #2685: no statement has a top-level `->` (R464), so a block's last lambda is wrapped.
         let src = "f(k: int) -> (int) -> int =\n  let j = k + 1\n  (v -> v + j)\n";
         assert_eq!(reprint(src), src);
-        // The parser still reads the bare form (#2709), and prints it parenthesized.
-        let bare = "f(k: int) -> (int) -> int =\n  let j = k + 1\n  v -> v + j\n";
-        assert_eq!(reprint(bare), src);
+        // The bare form is E100 (#2709), for a one-name and a parenthesized parameter list.
+        for bare in [
+            "f(k: int) -> (int) -> int =\n  let j = k + 1\n  v -> v + j\n",
+            "f(k: int) -> (int, int) -> int =\n  let j = k + 1\n  (v, w) -> v + w + j\n",
+        ] {
+            let (_, diags) = super::parse("t.yn", bare);
+            assert_eq!(diags.len(), 1, "{bare}");
+            assert_eq!(diags[0].code, "E100");
+        }
     }
 
     #[test]
