@@ -264,13 +264,16 @@ impl<'a> Placer<'a> {
                     }
                     cands.push((Kind::Call, c.span))
                 }
-                Node::Arg(a) => {
-                    let (Arg::Value(_, _, s) | Arg::Place(_, s) | Arg::Cap(_, s)) = a;
+                // An argument mark is for an argument the source wrote, a value or a place, the
+                // ones raise reads it on. A capability argument is inserted and takes its call's
+                // span, which a helper call around a written argument can share, as the
+                // `time.monotonic()` of `with timeout(60 * s)` does (#2860).
+                Node::Arg(Arg::Cap(..)) => return,
+                Node::Arg(Arg::Value(_, x, s)) => {
                     cands.push((Kind::Arg, *s));
-                    if let Arg::Value(_, x, _) = a {
-                        cands.push((Kind::Value, x.span()));
-                    }
+                    cands.push((Kind::Value, x.span()));
                 }
+                Node::Arg(Arg::Place(_, s)) => cands.push((Kind::Arg, *s)),
                 _ => return,
             };
             // A call lowered twice leaves two nodes with one span and the same marks: each node
