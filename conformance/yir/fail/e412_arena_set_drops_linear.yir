@@ -1,0 +1,18 @@
+-- spec: 4.7, 10.1, 5.4
+-- rows: R1535, R1002, R443
+-- note: `std.arena.ref.set` moves its value in and drops the old target, and gives none back, so at a `@linear` type the replaced value is dropped unconsumed; a container that holds one, and a copy type, are not `@linear` and are read as before (#4534)
+-- expect: E412 at 14:5
+
+module conf.e412_arena_set_drops_linear
+
+@linear
+record Handle { fd: i64 }
+
+record Pair { h: Handle, n: i64 }
+
+fn swap(let r: Ref[Handle], sink g: Handle, let s: Ref[List[Handle]], sink xs: List[Handle], let t: Ref[i64]) -> i64 {
+    std.arena.ref.set[Handle](let r, sink g)
+    std.arena.ref.set[List[Handle]](let s, sink xs)
+    std.arena.ref.set[i64](let t, sink 3)
+    ret 0
+}
