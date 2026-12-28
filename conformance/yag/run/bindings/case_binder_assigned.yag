@@ -1,0 +1,65 @@
+# spec: 14.1
+# rows: R214, R421
+# note: a case binder takes the inferred mutability of a local: its arm may assign it, add to it, call a `var` receiver method on it or lend it `&n` in its guard, and an `as` name likewise; the scrutinee keeps its value (#4514)
+# stdout:
+# 6 0 7
+# 6 11 0
+# 2 6 1
+
+def bump(var k: int) -> bool:
+    k += 1
+    return k > 5
+
+def set_six(o: int | None) -> int:
+    match o:
+        case Some(rd):
+            rd = 6
+            return rd
+        case None:
+            return 0
+
+def add_six(o: int | None) -> int:
+    match o:
+        case Some(rd):
+            rd += 6
+            return rd
+        case None:
+            return 0
+
+def guarded(o: int | None) -> int:
+    match o:
+        case Some(n) if bump(&n):
+            return n
+        case Some(n):
+            n += 10
+            return n
+        case None:
+            return 0
+
+def grow(o: list[int] | None) -> int:
+    match o:
+        case Some(xs):
+            xs.append(3)
+            return xs.len()
+        case None:
+            return 0
+
+def whole(o: tuple[int, int]) -> int:
+    match o:
+        case (x, y) as w:
+            x += y
+            w = (x, x)
+            return w[0] + w[1]
+
+def kept(xs: list[int] | None) -> int:
+    match xs:
+        case Some(ys):
+            ys.append(4)
+        case None:
+            pass
+    return (xs else []).len()
+
+pub def main() uses io:
+    io.print(f"{set_six(1)} {set_six(None)} {add_six(1)}")
+    io.print(f"{guarded(5)} {guarded(1)} {guarded(None)}")
+    io.print(f"{grow([1])} {whole((1, 2))} {kept([1])}")

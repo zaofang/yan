@@ -1,0 +1,26 @@
+# spec: 14.1
+# rows: R285, R421, R962
+# note: in a loop, a `case` binder spelled like a field-less variant of another type binds anew in its arm, so its write leaves the outer narrowing of that name in place (#3491)
+# stdout:
+# 5
+# 7
+# 0
+
+type State = Ready() | Idle()
+
+def f(o: int | None, q: int | None) -> int:
+    Ready = o
+    if Ready is not None:
+        for i in range(2):
+            match q:
+                case Some(Ready):
+                    Ready = 6
+                case None:
+                    pass
+        return Ready
+    return 0
+
+pub def main() uses io:
+    io.print(str(f(Some(5), Some(1))))
+    io.print(str(f(Some(7), None)))
+    io.print(str(f(None, Some(1))))

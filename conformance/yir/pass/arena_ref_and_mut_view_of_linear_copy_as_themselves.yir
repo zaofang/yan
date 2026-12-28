@@ -1,0 +1,48 @@
+-- spec: 4.2, 4.7
+-- rows: R1534, R1542, R1535
+-- note: an arena reference or a `MutView` duplicates nothing when it is copied, even where what it points at is `@linear`: `copy`, `widen copy`, a copy of a field or tuple part that is one, a copy of a record or tuple that holds one, a `let` capture, an `old_p` snapshot and a generic copy at `T := Ref[Handle]` are accepted, as the checker types the copy as the reference itself (#4507)
+
+module conf.arena_ref_and_mut_view_of_linear_copy_as_themselves
+
+@linear
+record Handle { fd: i64 }
+
+record Holder { r: Ref[Handle], n: i64 }
+
+fn dup[T: Type](let x: T) -> T {
+    let y: T = copy x
+    ret y
+}
+
+fn refs(let r: Ref[Handle]) -> i64 {
+    let a: Ref[Handle] = copy r
+    let b: Ref[Handle] = widen copy r
+    let c: Ref[Handle] = dup[Ref[Handle]](let r)
+    let g: Fn() -> i64 = fn [let r]() -> i64 {
+        ret 0
+    }
+    ret 0
+}
+
+fn parts(let p: Holder, let t: Tuple(Ref[Handle], i64)) -> i64 {
+    let q: Holder = copy p
+    let u: Tuple(Ref[Handle], i64) = copy t
+    let w: Ref[Handle] = copy p.r
+    let x: Ref[Handle] = copy t._0
+    ret 0
+}
+
+fn snapshot(let r: Ref[Handle]) -> i64
+    ensures same(let old_r)
+{
+    ret 0
+}
+
+fn same(let r: Ref[Handle]) -> bool {
+    ret true
+}
+
+fn views(let m: MutView[Handle]) -> i64 {
+    let n: MutView[Handle] = copy m
+    ret 0
+}
