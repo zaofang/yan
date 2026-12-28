@@ -923,7 +923,7 @@ impl Lower<'_, '_, '_> {
                 }
             }
             Ty::Str => {
-                let s = self.cx.text(e.span);
+                let s = self.cx.text(crate::accuracy::extent(e, self.cx));
                 self.err("E504", e.span, yan_diag::message("E504", &[("s", s)]));
                 Ok((p, Ty::Err))
             }
@@ -983,7 +983,7 @@ impl Lower<'_, '_, '_> {
     /// E201: a `Ref` is never dereferenced implicitly; `r.f` and `r[i]` read through `r.get()`
     /// (R1002).
     pub(super) fn ref_deref(&mut self, r: &j::Expr, at: Span) {
-        let r = self.cx.text(r.span);
+        let r = self.cx.text(crate::accuracy::extent(r, self.cx));
         self.err(
             "E201",
             at,

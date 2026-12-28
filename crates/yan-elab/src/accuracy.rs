@@ -171,6 +171,31 @@ fn lint(
     }
 }
 
+/// The span of the call whose callee is at `callee`, through its closing parenthesis, when its
+/// arguments open right after the callee on the callee's last line: a call's span is its
+/// callee's (#2775 item 3, #3414).
+pub(crate) fn whole_call(src: &str, callee: Span) -> Option<Span> {
+    let line = src.lines().nth(callee.end_line.checked_sub(1)? as usize)?;
+    let from = callee.end_col.saturating_sub(1) as usize;
+    let mut depth = 0u32;
+    for (i, c) in line.get(from..)?.char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' if depth == 1 => {
+                return Some(Span {
+                    end_line: callee.end_line,
+                    end_col: (from + i + 2) as u32,
+                    ..callee
+                });
+            }
+            ')' => depth = depth.checked_sub(1)?,
+            _ if depth == 0 => return None,
+            _ => {}
+        }
+    }
+    None
+}
+
 /// The span of the whole expression: HIR spans of operators and calls cover their first token.
 pub(crate) fn extent(e: &j::Expr, cx: &Cx) -> Span {
     fn last(e: &j::Expr) -> &j::Expr {
@@ -189,7 +214,13 @@ pub(crate) fn extent(e: &j::Expr, cx: &Cx) -> Span {
             _ => e,
         }
     }
-    let (start, end) = (first(e).span, last(e).span);
+    // A call that ends the expression with no argument to end at ends at its parenthesis.
+    let tail = last(e);
+    let end = match tail.kind {
+        j::ExprKind::Call(..) => whole_call(cx.src, tail.span).unwrap_or(tail.span),
+        _ => tail.span,
+    };
+    let start = first(e).span;
     let mut span = Span {
         line: start.line,
         col: start.col,

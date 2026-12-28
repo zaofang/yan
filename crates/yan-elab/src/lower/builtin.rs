@@ -50,7 +50,7 @@ impl Lower<'_, '_, '_> {
                         return Ok((Rhs::Call(c), Ty::Int));
                     }
                     ("len", Ty::Str | Ty::StrView) if self.cx.strict => {
-                        let s = self.cx.text(xs[0].span);
+                        let s = self.cx.text(crate::accuracy::extent(xs[0], self.cx));
                         self.err(
                             "E504",
                             at,

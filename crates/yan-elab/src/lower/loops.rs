@@ -232,7 +232,7 @@ impl Lower<'_, '_, '_> {
                     ts[0].clone()
                 }
                 Ty::Str if self.cx.strict => {
-                    let s = self.cx.text(iter.span);
+                    let s = self.cx.text(crate::accuracy::extent(iter, self.cx));
                     self.err(
                         "E504",
                         iter.span,
