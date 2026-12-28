@@ -546,7 +546,10 @@ impl Lower<'_, '_, '_> {
             lead.push(Arg::Value(Conv::Let, a, at));
         }
         let synth = vec![arg(msg), arg(ex(j::ExprKind::List(fields)))];
-        self.std_call(&path, p, lead, &synth, op, at)
+        let before = self.cx.marks.len();
+        let r = self.std_call(&path, p, lead, &synth, op, at);
+        crate::log_marks::unwritten(args, &mut self.cx.marks, before);
+        r
     }
 
     /// A log message is a `Template` (R452): an interpolating f-string is E233, and a t-string

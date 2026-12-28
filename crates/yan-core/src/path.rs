@@ -4,12 +4,13 @@
 //! Child indices: parameter k is `[0, k]`, contract k `[1, k]`, body statement s `[2, s]` and, for
 //! the b-th nested block of a statement, `[2, s, b, s']`. The call of a statement is its path plus
 //! `0`, argument k of a call is the call's path plus `k`. A literal atom is the path of its
-//! parent (an argument, or the statement for a right-hand side) plus `0`. For an `impl`, function
-//! f is walked under the prefix `[3, f]`. Field k of a named constructor is its statement's path
-//! plus `0, k`. A closure's statement s is its statement's path plus `0, s`. The pattern of arm i
-//! of a `match` with n arms is the statement's path plus `n + i` ([`arm_pattern`]), and child k of
-//! a pattern (field k of a constructor pattern, element k of a tuple, or-pattern or slice) is the
-//! pattern's path plus `k`.
+//! parent (an argument, a constructor's field or a tuple's element, or the statement for a
+//! right-hand side or for the value of a `ret`, `fail`, `yield` or `break`) plus `0`. For an
+//! `impl`, function f is walked under the prefix `[3, f]`. Field k of a named constructor, and
+//! element k of a tuple, is its statement's path plus `0, k`. A closure's statement s is its
+//! statement's path plus `0, s`. The pattern of arm i of a `match` with n arms is the statement's
+//! path plus `n + i` ([`arm_pattern`]), and child k of a pattern (field k of a constructor
+//! pattern, element k of a tuple, or-pattern or slice) is the pattern's path plus `k`.
 
 use crate::ast::*;
 use yan_diag::Span;
@@ -24,7 +25,7 @@ pub enum Node<'a> {
     Arg(&'a Arg),
     /// A literal atom, with the span of the atom.
     Literal(&'a Literal, Span),
-    /// Field `k` of a named constructor.
+    /// Field `k` of a named constructor, or element `k` of a tuple.
     Field(&'a Ctor, usize),
     /// A pattern of a `match` arm, or a pattern inside one.
     Pat(&'a Pat),
@@ -188,6 +189,10 @@ impl<'a, F: FnMut(&[u32], Node<'a>)> Walker<'_, F> {
                 }
             }
             StmtKind::Become(c) => self.call(c),
+            StmtKind::Ret(a)
+            | StmtKind::Fail(a)
+            | StmtKind::Yield(a)
+            | StmtKind::Break { value: Some(a), .. } => self.literal(a),
             _ => {}
         }
     }
@@ -212,13 +217,28 @@ impl<'a, F: FnMut(&[u32], Node<'a>)> Walker<'_, F> {
         match rhs {
             Rhs::Atom(Atom::Lit(l, sp)) => self.child(0, |w| w.visit(Node::Literal(l, *sp))),
             Rhs::Call(c) | Rhs::Propagate { call: c, .. } | Rhs::Try(c) => self.call(c),
-            Rhs::Ctor(c @ Ctor::Named { fields, .. }) => self.child(0, |w| {
-                for k in 0..fields.len() {
-                    w.child(k, |w| w.visit(Node::Field(c, k)));
+            // A tuple's elements are its fields, so the marks of an atom join them too (#2836).
+            Rhs::Ctor(c) => self.child(0, |w| {
+                let n = match c {
+                    Ctor::Named { fields, .. } => fields.len(),
+                    Ctor::Tuple(xs) => xs.len(),
+                };
+                for k in 0..n {
+                    w.child(k, |w| {
+                        w.visit(Node::Field(c, k));
+                        w.literal(c.atom(k));
+                    });
                 }
             }),
             Rhs::Closure(c) => self.child(0, |w| w.stmts(&c.body)),
             _ => {}
+        }
+    }
+
+    /// Atom `a`, when it is a literal, as child 0 of the current node.
+    fn literal(&mut self, a: &'a Atom) {
+        if let Atom::Lit(l, sp) = a {
+            self.child(0, |w| w.visit(Node::Literal(l, *sp)));
         }
     }
 
@@ -293,6 +313,33 @@ fn f(let a: i64, let b: i64) -> i64
         assert!(has(&[2, 2, 0, 0], "stmt"));
         assert!(has(&[2, 2, 0, 0, 0], "call"));
         assert!(has(&[2, 2, 1, 0], "stmt"));
+    }
+
+    const CTORS: &str = r#"module m
+
+fn f(let a: i64) -> i64 {
+    let p: P = P { x: 16, y: a }
+    let t: Tuple(i64, i64) = (a, 32)
+    ret 64
+}
+
+record P { x: i64, y: i64 }
+"#;
+
+    #[test]
+    fn a_literal_field_element_or_returned_value_is_a_literal_node() {
+        let got = paths(CTORS);
+        let lits: Vec<&[u32]> = got
+            .iter()
+            .filter(|(_, k)| *k == "lit")
+            .map(|(p, _)| p.as_slice())
+            .collect();
+        assert_eq!(
+            lits,
+            [&[2, 0, 0, 0, 0][..], &[2, 1, 0, 1, 0][..], &[2, 2, 0][..]]
+        );
+        assert!(got.iter().any(|(p, k)| p == &[2, 0, 0, 1] && *k == "field"));
+        assert!(got.iter().any(|(p, k)| p == &[2, 1, 0, 0] && *k == "field"));
     }
 
     const MATCH: &str = r#"module m

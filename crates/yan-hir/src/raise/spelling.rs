@@ -28,6 +28,17 @@ pub fn unconsumed(trivia: &TriviaTable, raised: &Raised) -> Vec<Unused> {
                 what,
             })
         })
+        .chain(trivia.unplaced().iter().map(|u| {
+            let what = match &u.trivia {
+                Trivia::Literal(s) => format!("literal spelling {s}"),
+                Trivia::Mark(mk) => format!("{mk:?}"),
+                t => format!("{t:?}"),
+            };
+            Unused {
+                item: u.item.clone(),
+                what: format!("{what} for a {} at {} placed on no node", u.kind, u.at),
+            }
+        }))
         .collect()
 }
 
@@ -61,5 +72,50 @@ mod tests {
             unused.iter().map(|u| u.what.as_str()).collect::<Vec<_>>(),
             ["Parallel at a [512]", "literal spelling at b [0]"]
         );
+    }
+
+    #[test]
+    fn a_spelling_no_node_claimed_is_unused() {
+        let mut trivia = TriviaTable::default();
+        trivia.add_unplaced(yan_surface::Unplaced {
+            item: "a".into(),
+            trivia: Trivia::Mark(Mark::Parenthesized),
+            kind: "Stmt".into(),
+            at: "3:9-3:15".into(),
+        });
+        trivia.add_unplaced(yan_surface::Unplaced {
+            item: "a".into(),
+            trivia: Trivia::Literal("0x10".into()),
+            kind: "Lit".into(),
+            at: "4:12-4:16".into(),
+        });
+        let raised = Raised {
+            module: Module {
+                header: vec![],
+                attrs: vec![],
+                doc: None,
+                items: vec![],
+                reexports: vec![],
+            },
+            consumed: Vec::new(),
+        };
+        let unused = unconsumed(&trivia, &raised);
+        assert_eq!(
+            unused
+                .iter()
+                .map(|u| (u.item.as_str(), u.what.as_str()))
+                .collect::<Vec<_>>(),
+            [
+                (
+                    "a",
+                    "Parenthesized for a Stmt at 3:9-3:15 placed on no node"
+                ),
+                (
+                    "a",
+                    "literal spelling 0x10 for a Lit at 4:12-4:16 placed on no node"
+                ),
+            ]
+        );
+        assert!(unconsumed(&trivia.bare(), &raised).is_empty());
     }
 }

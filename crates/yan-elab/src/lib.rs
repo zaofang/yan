@@ -42,6 +42,7 @@ mod impls;
 mod infer_fail;
 mod jsonwire;
 mod kernel;
+mod log_marks;
 mod lower;
 mod main_thread;
 pub mod marks;
@@ -1692,8 +1693,11 @@ fn elaborate_linked_in(
     accuracy::check(m, &hashes, &mut cx);
     let mut table = TriviaTable::default();
     let placer = marks::Placer::new(&cx.marks, &cx.lits, &cx.origins);
+    let mut placed = placer.placed();
+    let mut keys = Vec::with_capacity(module.items.len());
     for (n, (it, h)) in module.items.iter().zip(hashes).enumerate() {
         let key = h.identity.to_string();
+        keys.push((key.clone(), it.span));
         let copy = match &it.kind {
             y::ItemKind::Fn(f) => copied.contains(&(true, f.path.join("."))),
             y::ItemKind::Record(y::Record { path, .. }) | y::ItemKind::Sum(y::Sum { path, .. }) => {
@@ -1718,9 +1722,10 @@ fn elaborate_linked_in(
             || !cx.origins.is_empty()
             || !copied.is_empty()
         {
-            placer.place(&key, it, copied, &mut table);
+            placer.place(&key, it, copied, &mut table, &mut placed);
         }
     }
+    placer.unplaced(&placed, &keys, &mut table);
     // A diagnostic about an item copied from a module of this package is that item's own, as its
     // module reports it: `module` names the module, whose file the driver puts it on (RFC 0187
     // D2). One about a std item or a dependency's is its own package's. One whose item names no

@@ -190,7 +190,10 @@ impl<'a> Fold<'a> {
             out.extend(rest);
             return Ok(k + more);
         }
-        if let Some(m) = self.marks.stmt_mark(&ss[0], &Mark::Parenthesized) {
+        // The head of a tuple assignment's group leaves the mark to `parallel`.
+        if let Some(m) = self.marks.stmt_mark(&ss[0], &Mark::Parenthesized)
+            && self.marks.stmt_mark(&ss[0], &Mark::Parallel).is_none()
+        {
             // A tuple written in parentheses (R868): the next tuple raised keeps them, and the
             // mark fails if the statement does not bind one.
             if matches!(
@@ -422,8 +425,9 @@ impl<'a> Fold<'a> {
 
     /// A tuple assignment (R216): temporaries holding every right-hand value, then one store
     /// per target. The `Parallel` mark sits on its first statement and on its last store; with
-    /// it the group prints as one statement. Without it the snapshots stay, since inlining
-    /// them would make the stores sequential.
+    /// it the group prints as one statement, its values in parentheses when the first statement
+    /// also carries `Parenthesized` (R868). Without it the snapshots stay, since inlining them
+    /// would make the stores sequential.
     fn parallel(
         &mut self,
         ss: &[y::Stmt],
@@ -464,10 +468,11 @@ impl<'a> Fold<'a> {
             Some(h) => work.find(h + 1..ss.len(), |i| mark(i).is_some())?,
             None => None,
         };
+        let paren = head.and_then(|h| self.marks.stmt_mark(&ss[h], &Mark::Parenthesized));
         let mut stores = Vec::new();
         let (end, marks) = if let (Some(h), Some(l)) = (head, last) {
             work.collect_stores(&ss[p.min(l + 1)..l + 1], |s| store(s, true), &mut stores)?;
-            (l + 1, vec![mark(h), mark(l)])
+            (l + 1, vec![mark(h), mark(l), paren.clone()])
         } else {
             work.collect_stores(&ss[p..], |s| store(s, false), &mut stores)?;
             (p + stores.len(), Vec::new())
@@ -544,10 +549,12 @@ impl<'a> Fold<'a> {
                 .into_iter()
                 .flatten()
                 .for_each(|m| self.marks.accept(m));
+            let mut value = e(ExprKind::Tuple(values));
+            value.paren = paren.is_some();
             out.push(stmt(StmtKind::Assign {
                 target: e(ExprKind::Tuple(targets)),
                 ty: None,
-                value: e(ExprKind::Tuple(values)),
+                value,
             }));
             return Ok(Some(i));
         }
