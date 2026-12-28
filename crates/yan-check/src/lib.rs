@@ -3506,7 +3506,11 @@ impl<'g, 'm> Cx<'g, 'm> {
             return (None, None);
         }
         if let Some(id) = arena_id(c) {
-            return (self.arena_call(id, c), None);
+            // An arena intrinsic is a std function with no body too: its signature says what it
+            // does with a `@linear` type argument (R1535, #4534).
+            let ret = self.arena_call(id, c);
+            self.linear_std_targs(c, id);
+            return (ret, None);
         }
         if let Some(s) = intrinsics::lookup(&name) {
             self.arity(c, s.arity);
