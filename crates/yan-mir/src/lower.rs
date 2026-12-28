@@ -572,15 +572,6 @@ type Leaf = (BlockId, Vec<(String, Vec<Operand>, Shape)>);
 
 static WILD: y::Pat = y::Pat::Wild;
 
-/// The variant a pattern names; a bare name is a fieldless variant when the sum has one.
-fn ctor_name<'p>(p: &'p y::Pat, s: &Shape) -> Option<&'p str> {
-    match p {
-        y::Pat::Ctor { path, .. } => path.last().map(String::as_str),
-        y::Pat::Bind(n) if s.variant(n).is_some() => Some(n),
-        _ => None,
-    }
-}
-
 /// The patterns for the fields `names` of a record, tuple or variant pattern.
 fn sub_pats<'p>(p: &'p y::Pat, names: &[&str]) -> R<Vec<&'p y::Pat>> {
     match p {

@@ -50,15 +50,19 @@ impl Cx<'_, '_> {
     /// when every value matches or the module cannot name the type's values.
     fn uncovered(&self, ty: &Type, pats: &[&Pat]) -> Option<(String, String)> {
         let space = |t: &Type| self.space(t);
+        let v = cover::Values {
+            space: &space,
+            variants: self.g.ctors.variants(),
+        };
         if let Some(sum) = base(ty).filter(|s| self.g.sums.contains_key(*s)) {
             let ctors = self.ctor_space(ty)?;
-            let missing = cover::unmatched(&ctors, pats, &space);
+            let missing = cover::unmatched(&ctors, pats, &v);
             return (!missing.is_empty()).then(|| (sum.to_owned(), missing.join(", ")));
         }
-        if matches!(space(ty), Space::Unknown) {
+        if matches!(self.space(ty), Space::Unknown) {
             return None;
         }
-        let w = cover::witness(ty, pats, &space)?;
+        let w = cover::witness(ty, pats, &v)?;
         let t = yan_core::type_text(ty).to_string();
         Some((t, format!("`{}`", yan_core::pat_text(&w))))
     }
