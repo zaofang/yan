@@ -1,0 +1,10 @@
+@attribute
+listed(d: DeclInfo) -> List[Decl] =
+  match d.subject
+    Type(ty:) -> [meta.const_item("facts", "generated")]
+    _ -> []
+
+@listed
+pkg type Pair = { a: int }
+
+pkg get() -> str = facts

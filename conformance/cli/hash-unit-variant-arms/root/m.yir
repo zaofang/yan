@@ -1,0 +1,14 @@
+module h
+
+sum S { A, B }
+
+fn f(let s: S) -> i64 {
+    match s {
+        A => {
+            ret 1
+        }
+        B => {
+            ret 2
+        }
+    }
+}

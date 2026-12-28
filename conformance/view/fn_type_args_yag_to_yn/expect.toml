@@ -1,0 +1,4 @@
+spec = "15.2"
+rows = ["R374", "R464", "R564"]
+as = "yn"
+note = "a function type whose result is unit, or any function, tuple or unit type after the first type argument, prints as a type argument that Yan reads back: a lexer that took every `[...]` for a grid read the spaced `(` as SPLPAREN (15.1) and refused the view (E100, #4317)"

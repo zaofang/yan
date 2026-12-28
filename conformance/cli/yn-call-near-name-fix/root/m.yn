@@ -1,0 +1,3 @@
+double(n: int) -> int =
+  ex 1 + doubel(2) == 5
+  return doubel(n) + 1

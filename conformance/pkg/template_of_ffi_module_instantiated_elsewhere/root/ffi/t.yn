@@ -1,0 +1,6 @@
+--- T.
+
+--- K.
+pub k[n: Nat]() -> int =
+  unsafe  -- safety: the block yields a constant and touches no memory (6.8: values valid for their type)
+    n + 1

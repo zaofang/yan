@@ -194,6 +194,21 @@
    "expect": []
   },
   {
+   "path": "yag/pass/contracts/ex_handler_unused_capability.yag",
+   "kind": "pass",
+   "milestone": "M1",
+   "spec": [
+    "14.1",
+    "7.3"
+   ],
+   "rows": [
+    "R210",
+    "R377"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yag/pass/contracts/ex_panics_counts_for_e601.yag",
    "kind": "pass",
    "milestone": "M1",
@@ -11382,6 +11397,27 @@
    ]
   },
   {
+   "path": "yag/fail/types/e201_loop_write_past_variant_named_case_binder.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "14.1"
+   ],
+   "rows": [
+    "R285",
+    "R421",
+    "R962"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 18,
+     "col": 16
+    }
+   ]
+  },
+  {
    "path": "yag/fail/types/e201_newtype_list_is_invariant.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -16423,6 +16459,22 @@
    "flags": [],
    "expect": [],
    "stdout": "p at 1\n3\nbig circle\n-1 1\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/match/guarded_capture_leaves_the_scrutinee.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1370",
+    "R1368"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "long Word(s='w12')\nother Word(s='w1')\nother Many(xs=['a', 'b-3'])\nWord(s='w12')\nEmpty()\nMany(xs=['a', 'b-3'])\n[Word(s='w4')]\nlong Word(s='w12') | word Word(s='w12') | Word(s='w12')\nother Many(xs=['a', 'b-1']) | many | Many(xs=['a', 'b-1'])\n4\n",
    "exit": 0
   },
   {
@@ -22984,6 +23036,21 @@
    ],
    "rows": [
     "R1069"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
+   "path": "yn/pass/types/fn_and_unit_type_args.yn",
+   "kind": "pass",
+   "milestone": "M3",
+   "spec": [
+    "15.1",
+    "15.2"
+   ],
+   "rows": [
+    "R374",
+    "R464"
    ],
    "flags": [],
    "expect": []
@@ -32767,6 +32834,38 @@
    ]
   },
   {
+   "path": "yir/fail/e201_copy_of_view_is_not_a_view.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.2",
+    "4.5"
+   ],
+   "rows": [
+    "R1410",
+    "R1412",
+    "R1542"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 11,
+     "col": 24
+    },
+    {
+     "code": "E201",
+     "line": 12,
+     "col": 22
+    },
+    {
+     "code": "E201",
+     "line": 13,
+     "col": 24
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e201_dispatched_method_result.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -35719,6 +35818,30 @@
    ]
   },
   {
+   "path": "yir/fail/e428_copy_of_view_of_linear.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1534"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E428",
+     "line": 15,
+     "col": 28
+    },
+    {
+     "code": "E428",
+     "line": 20,
+     "col": 28
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e428_generic_copies_linear_type_argument.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -36331,6 +36454,38 @@
    "exit": 0
   },
   {
+   "path": "yir/run/braced_unit_variant_parts.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1558",
+    "R1560",
+    "R1563"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n1\n1\n2\n1\n3\n2\n1\n10\n5\n7\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/braced_unit_variant_pattern.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1558"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n",
+   "exit": 0
+  },
+  {
    "path": "yir/run/built_in_word_full_paths.yir",
    "kind": "run",
    "milestone": "M0",
@@ -36445,6 +36600,25 @@
    "exit": 0
   },
   {
+   "path": "yir/run/comptime_closure_unit_variant_arms.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.6"
+   ],
+   "rows": [
+    "R519",
+    "R772",
+    "R1558"
+   ],
+   "flags": [
+    "--opt"
+   ],
+   "expect": [],
+   "stdout": "1\n2\n",
+   "exit": 0
+  },
+  {
    "path": "yir/run/comptime_fn_specialization.yir",
    "kind": "run",
    "milestone": "M0",
@@ -36473,6 +36647,24 @@
    "flags": [],
    "expect": [],
    "stdout": "7\n1\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/copy_of_view_is_owned.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "4.2",
+    "4.5"
+   ],
+   "rows": [
+    "R1410",
+    "R1412",
+    "R1534"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "['alpha-heap-string-long-enough', 'beta-heap-string-long-enough', 'gamma']\n['alpha-heap-string-long-enough', 'beta-heap-string-long-enough']\n['alpha-heap-string-long-enough']\n['alpha-heap-string-long-enough', 'beta-heap-string-long-enough', 'delta-heap-string-long-enough']\n['alpha-heap-string-long-enough', 'beta-heap-string-long-enough']\na string viewed then copied, long enough for the heap!\na string viewed then copied, long enough for the heap\n",
    "exit": 0
   },
   {
@@ -41678,6 +41870,54 @@
    }
   },
   {
+   "path": "pkg/lenient_default_body_inherited_by_yn_impl",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "10.2",
+    "14.4",
+    "18.1"
+   ],
+   "rows": [
+    "R1358",
+    "R935"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.2, 14.4, 18.1",
+    "rows": "R1358, R935",
+    "note": "a default body a Yan Agent trait gives an impl in a Yan module is the trait's module's code: its `int(s)` takes the lenient reading (N51), not E201 (RFC 0187 D2)",
+    "command": [
+     "check"
+    ]
+   }
+  },
+  {
+   "path": "pkg/lenient_template_instantiated_from_yn",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "10.4",
+    "14.4",
+    "18.1"
+   ],
+   "rows": [
+    "R346",
+    "R935"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.4, 14.4, 18.1",
+    "rows": "R346, R935",
+    "note": "a Yan Agent template instantiated from a Yan module takes its own module's lenient reading of `int(s)` (N51), not the strict E201 of the module that instantiates it (RFC 0187 D2, #3505)",
+    "command": [
+     "check"
+    ]
+   }
+  },
+  {
    "path": "pkg/locked_ffi_set_matches_archive",
    "kind": "pkg",
    "milestone": "M1",
@@ -42151,6 +42391,30 @@
     "command": [
      "test",
      "--sim=8"
+    ]
+   }
+  },
+  {
+   "path": "pkg/template_of_ffi_module_instantiated_elsewhere",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "10.4",
+    "12",
+    "18.1"
+   ],
+   "rows": [
+    "R346",
+    "R1017"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.4, 12, 18.1",
+    "rows": "R346, R1017",
+    "note": "a template's instance is the template's own code: an ffi module's template with an `unsafe` block, instantiated from a module outside `ffi/`, lowers as ffi code and checks clean (RFC 0187 D2, #3505)",
+    "command": [
+     "check"
     ]
    }
   },
@@ -43122,6 +43386,31 @@
    }
   },
   {
+   "path": "view/fn_type_args_yag_to_yn",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "15.2"
+   ],
+   "rows": [
+    "R374",
+    "R464",
+    "R564"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "15.2",
+    "rows": [
+     "R374",
+     "R464",
+     "R564"
+    ],
+    "as": "yn",
+    "note": "a function type whose result is unit, or any function, tuple or unit type after the first type argument, prints as a type argument that Yan reads back: a lexer that took every `[...]` for a grid read the spaced `(` as SPLPAREN (15.1) and refused the view (E100, #4317)"
+   }
+  },
+  {
    "path": "view/guarded_match_yag_to_yag",
    "kind": "view",
    "milestone": "M1",
@@ -43955,6 +44244,30 @@
     ],
     "as": "yir",
     "note": "a trait's signature in Yan Core takes the cap parameters of its uses, as each impl's definition does, so a call through a bound has the trait signature's arity (#2759)"
+   }
+  },
+  {
+   "path": "view/variant_named_locals_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5",
+    "3.6"
+   ],
+   "rows": [
+    "R519",
+    "R559"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5, 3.6",
+    "rows": [
+     "R519",
+     "R559"
+    ],
+    "as": "yag",
+    "note": "a local or binder spelled like a variant, which Yan Core names otherwise, prints back with its written name from the name table: an assignment, a case binder, a loop target and a binder in a tuple beside a variant (#4492)"
    }
   },
   {
@@ -44826,6 +45139,41 @@
     ],
     "exit": 101,
     "milestone": "M2b"
+   }
+  },
+  {
+   "path": "cli/attribute-generated-name-bare-in-copy",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "10.4"
+   ],
+   "rows": [
+    "R1154"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "10.4",
+    "rows": [
+     "R1154"
+    ],
+    "note": "a module's own item names a constant its attribute application generates by its bare name, and another module reaches it through a call: in the package unit the copy finds the generated item as its module's own, so check is clean and both backends print it (RFC 0187 D2, #3504)",
+    "commands": [
+     [
+      "check"
+     ],
+     [
+      "run",
+      "src/main.yn"
+     ],
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "src/main.yn"
+     ]
+    ]
    }
   },
   {
@@ -46165,6 +46513,64 @@
       "hash",
       "m.yag"
      ]
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/hash-unit-variant-arms",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "3.6"
+   ],
+   "rows": [
+    "R519",
+    "R348",
+    "R1558"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.6",
+    "rows": [
+     "R519",
+     "R348",
+     "R1558"
+    ],
+    "note": "a bare variant name in a `match` pattern is that variant (R1558) and keeps its name in the hashed text, not a local named by binding order (R519): `f` here hashes apart from the same function with its arms swapped (cli/hash-unit-variant-arms-swapped), where the two once had one identity hash (#4512)",
+    "command": [
+     "hash",
+     "m.yir"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/hash-unit-variant-arms-swapped",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "3.6"
+   ],
+   "rows": [
+    "R519",
+    "R348",
+    "R1558"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.6",
+    "rows": [
+     "R519",
+     "R348",
+     "R1558"
+    ],
+    "note": "a bare variant name in a `match` pattern is that variant (R1558) and keeps its name in the hashed text, not a local named by binding order (R519): `f` here, with its arms swapped, hashes apart from cli/hash-unit-variant-arms, where the two once had one identity hash (#4512)",
+    "command": [
+     "hash",
+     "m.yir"
     ],
     "milestone": "M1"
    }
@@ -51402,6 +51808,34 @@
      "m.yag"
     ],
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/yn-call-near-name-fix",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "18.2",
+    "18.3"
+   ],
+   "rows": [
+    "R651",
+    "R292"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.2, 18.3",
+    "rows": [
+     "R651",
+     "R292"
+    ],
+    "note": "a .yn call's span is its callee, so the near-name fix replaces the name and keeps the arguments, as in .yag (#3414)",
+    "command": [
+     "check",
+     "m.yn"
+    ],
+    "exit": 1
    }
   }
  ]

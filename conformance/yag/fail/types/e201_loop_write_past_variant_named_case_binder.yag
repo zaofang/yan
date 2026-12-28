@@ -1,0 +1,19 @@
+# spec: 14.1
+# rows: R285, R421, R962
+# note: a `case` binder spelled like a variant binds anew in its arm, but a write to the outer name that reaches the next iteration still ends its narrowing (#3491)
+# expect: E201 at 18:16
+
+type State = Ready() | Idle()
+
+def f(o: int | None, q: int | None) -> int:
+    Ready = o
+    if Ready is not None:
+        for i in range(2):
+            match q:
+                case Some(Ready):
+                    Ready = 6
+                case None:
+                    pass
+            Ready = None
+        return Ready
+    return 0

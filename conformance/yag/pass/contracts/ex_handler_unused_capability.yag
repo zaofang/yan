@@ -1,0 +1,8 @@
+# spec: 14.1, 7.3
+# rows: R210, R377
+# note: an `ex` line may bind a handler for a capability its function does not use; the binding is accepted and does nothing, and a handler constructor's defaults (`seeded`'s `ChaCha8()`, `log_stderr`'s `InfoLevel()`) resolve whether or not the module names the capability elsewhere (#3417)
+
+def double(n: int) -> int:
+    ex 1 + double(2) == 5 with rand = seeded(1)
+    ex double(4) == 8 with log = log_stderr()
+    return n * 2

@@ -1,0 +1,5 @@
+spec = "3.6"
+rows = ["R519", "R348", "R1558"]
+note = "a bare variant name in a `match` pattern is that variant (R1558) and keeps its name in the hashed text, not a local named by binding order (R519): `f` here hashes apart from the same function with its arms swapped (cli/hash-unit-variant-arms-swapped), where the two once had one identity hash (#4512)"
+command = ["hash", "m.yir"]
+milestone = "M1"

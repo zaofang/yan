@@ -1,0 +1,106 @@
+-- spec: 3.5
+-- rows: R1558, R1560, R1563
+-- note: a variant declared `A {}` has no fields: built as `A {}` or a bare `A`, it is matched by a bare `A` at the top of an arm, in a field, in an or-pattern, in a tuple part and in a `let` tuple part (#4519)
+-- stdout:
+-- 2
+-- 1
+-- 1
+-- 2
+-- 1
+-- 3
+-- 2
+-- 1
+-- 10
+-- 5
+-- 7
+
+module conf.braced_unit_variant_parts
+
+sum S { A {}, B }
+
+sum T { P { s: S }, Q {} }
+
+sum U { Only {} }
+
+fn bare(let s: S) -> i64 {
+    match s {
+        A => { ret 1 }
+        B => { ret 2 }
+    }
+}
+
+fn nested(let t: T) -> i64 {
+    match t {
+        P { s: A } => { ret 1 }
+        P { s: B } => { ret 2 }
+        Q => { ret 3 }
+    }
+}
+
+fn either(let t: T) -> i64 {
+    match t {
+        Q | P { s: A } => { ret 1 }
+        P { s: B } => { ret 2 }
+    }
+}
+
+fn pair(let p: Tuple(S, i64)) -> i64 {
+    match p {
+        (A, n) => { ret n }
+        (B, n) => { ret 10 }
+    }
+}
+
+fn whole(let u: Tuple(i64, U)) -> i64 {
+    let (n, Only): Tuple(i64, U) = u
+    ret n
+}
+
+fn show(cap io: Io, let x: i64) -> Unit {
+    let t: Str = std.fmt.show[i64](let x)
+    std.io.print(cap io, let t)
+    ret ()
+}
+
+fn main(cap io: Io) -> Unit {
+    let b: S = B
+    let r1: i64 = bare(let b)
+    show(cap io, let r1)
+    let a: S = A {}
+    let r2: i64 = bare(let a)
+    show(cap io, let r2)
+    let a2: S = A
+    let r3: i64 = bare(let a2)
+    show(cap io, let r3)
+    let b2: S = B
+    let pb: T = P { s: b2 }
+    let r4: i64 = nested(let pb)
+    show(cap io, let r4)
+    let a3: S = A {}
+    let pa: T = P { s: a3 }
+    let r5: i64 = nested(let pa)
+    show(cap io, let r5)
+    let q: T = Q {}
+    let r6: i64 = nested(let q)
+    show(cap io, let r6)
+    let b3: S = B
+    let pb2: T = P { s: b3 }
+    let r7: i64 = either(let pb2)
+    show(cap io, let r7)
+    let q2: T = Q
+    let r8: i64 = either(let q2)
+    show(cap io, let r8)
+    let b4: S = B
+    let p: Tuple(S, i64) = (b4, 5)
+    let r9: i64 = pair(let p)
+    show(cap io, let r9)
+    let a4: S = A
+    let p2: Tuple(S, i64) = (a4, 5)
+    let r10: i64 = pair(let p2)
+    show(cap io, let r10)
+    let o: U = Only
+    let u: Tuple(i64, U) = (7, o)
+    let r11: i64 = whole(let u)
+    show(cap io, let r11)
+    ret ()
+}
