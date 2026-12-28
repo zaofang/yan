@@ -151,7 +151,8 @@ impl Lower<'_, '_, '_> {
                 }
                 if let Some(n) = alias {
                     l.no_capability_names([n], c.span);
-                    l.bind(n, false, &t, Rhs::Atom(a.clone()), c.span, at);
+                    let rhs = l.capture_rhs(&a, &t, false, c.span);
+                    l.bind(n, false, &t, rhs, c.span, at);
                     if view && !t.is_copy() {
                         l.mark_element_view(n, at);
                     }
@@ -218,7 +219,8 @@ impl Lower<'_, '_, '_> {
                     }
                     if let Some(n) = alias {
                         l.no_capability_names([n], c.span);
-                        l.bind(n, false, t, Rhs::Atom(a.clone()), c.span, at);
+                        let rhs = l.capture_rhs(&a, t, c.guard.is_some(), c.span);
+                        l.bind(n, false, t, rhs, c.span, at);
                         if view && !t.is_copy() {
                             l.mark_element_view(n, at);
                         }
@@ -290,6 +292,28 @@ impl Lower<'_, '_, '_> {
             at,
         );
         Ok(())
+    }
+
+    /// The right side of the binding that starts the arm of `case P as n` (R1370): the
+    /// scrutinee `a`, or `copy a` where `a` is not `Copy` and is read again after the binding
+    /// on some path, so the binding is not its last use (R769). A guarded case's binding never
+    /// is: when the guard fails, the next case, or the covering `match`, reads the scrutinee
+    /// again (R1368, #2862). Otherwise the last-use analysis decides, as for any binding of a
+    /// local; a temporary is read by its `match` alone. The copy is elaboration's, so raise
+    /// leaves it out (R565). A borrowed parameter left as `a` is copied by `copy_out` (R769).
+    fn capture_rhs(&mut self, a: &Atom, t: &Ty, guarded: bool, at: Span) -> Rhs {
+        let Atom::Name(n, sp) = a else {
+            return Rhs::Atom(a.clone());
+        };
+        if t.is_copy() || !(guarded || self.next_use(n, *sp).is_some()) {
+            return Rhs::Atom(a.clone());
+        }
+        self.cx.origins.push((at, yan_surface::Inserted::Copy));
+        Rhs::Copy(Place {
+            root: n.clone(),
+            root_span: *sp,
+            projs: Vec::new(),
+        })
     }
 
     /// Whether `p` is a payload-less variant written without parentheses, `case A:`, which
