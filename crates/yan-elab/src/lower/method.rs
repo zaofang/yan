@@ -706,6 +706,10 @@ impl Lower<'_, '_, '_> {
                 "std.dict.index"
                     | "std.collections.sorted_dict.index"
                     | "std.list.concat"
+                    // Its Core is a slice's, `xs[a:b:c]` or `v[a:b]` (#2835).
+                    | "std.list.slice_clamped"
+                    | "std.slices.slice_clamped"
+                    | "std.mut_slices.slice_clamped"
                     // Its Core is a store's, `m[k] = v` (RFC 0200 D2).
                     | "std.dict.insert"
                     | "std.collections.sorted_dict.insert"
