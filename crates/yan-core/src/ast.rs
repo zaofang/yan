@@ -585,6 +585,16 @@ pub enum Ctor {
     Tuple(Vec<Atom>),
 }
 
+impl Ctor {
+    /// The atom of field `k` of a named constructor, or of element `k` of a tuple.
+    pub fn atom(&self, k: usize) -> &Atom {
+        match self {
+            Ctor::Named { fields, .. } => &fields[k].1,
+            Ctor::Tuple(xs) => &xs[k],
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Place {
     pub root: Name,

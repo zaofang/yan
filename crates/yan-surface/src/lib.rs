@@ -173,11 +173,38 @@ pub enum Trivia {
 pub struct TriviaTable {
     nodes: BTreeMap<(String, NodePath), Vec<Trivia>>,
     names: HashMap<String, Vec<String>>,
+    /// The spellings elaboration recorded that no node claimed (#2836), so `raise` cannot use them.
+    unplaced: Vec<Unplaced>,
     /// Built by [`TriviaTable::bare`]: the name tables without the spelling marks.
     bare: bool,
 }
 
+/// A spelling mark or literal spelling elaboration recorded at a span and kind no node of the
+/// built module has (#2836). No node holds it, so `raise` prints the default spelling; `yan view
+/// --strict` reports it as a spelling raise did not use (E279) rather than dropping it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unplaced {
+    /// The key of the item it is put under, or empty when no item starts before it.
+    pub item: String,
+    /// The [`Trivia::Mark`] or [`Trivia::Literal`] that no node claimed.
+    pub trivia: Trivia,
+    /// What node it was recorded for, as elaboration names its join key.
+    pub kind: String,
+    /// Its span, as `line:col-line:col`.
+    pub at: String,
+}
+
 impl TriviaTable {
+    /// Record a spelling no node claimed.
+    pub fn add_unplaced(&mut self, u: Unplaced) {
+        self.unplaced.push(u);
+    }
+
+    /// The spellings no node claimed: marks, then literal spellings, each in recorded order.
+    pub fn unplaced(&self) -> &[Unplaced] {
+        &self.unplaced
+    }
+
     pub fn add(&mut self, item: &str, path: NodePath, t: Trivia) {
         self.nodes
             .entry((item.to_owned(), path))
@@ -229,6 +256,16 @@ impl TriviaTable {
                 .iter()
                 .filter_map(|(item, names)| Some((key(item)?, names.clone())))
                 .collect(),
+            unplaced: self
+                .unplaced
+                .iter()
+                .filter_map(|u| {
+                    Some(Unplaced {
+                        item: key(&u.item)?,
+                        ..u.clone()
+                    })
+                })
+                .collect(),
             bare: self.bare,
         }
     }
@@ -250,6 +287,7 @@ impl TriviaTable {
         TriviaTable {
             nodes: BTreeMap::new(),
             names: self.names.clone(),
+            unplaced: Vec::new(),
             bare: true,
         }
     }
@@ -282,6 +320,22 @@ mod selftest {
         t.retain(|_, _, x| !matches!(x, Trivia::Literal(_)));
         assert_eq!(t.at("h2", &[0, 2]), &[]);
         assert_eq!(t.at("h1", &[0, 2]).len(), 2);
+    }
+
+    #[test]
+    fn unplaced_spellings_follow_their_item() {
+        let mut t = TriviaTable::default();
+        let u = |item: &str| Unplaced {
+            item: item.into(),
+            trivia: Trivia::Mark(Mark::Keyword),
+            kind: "Arg".into(),
+            at: "1:1-1:2".into(),
+        };
+        t.add_unplaced(u("h1"));
+        t.add_unplaced(u("h2"));
+        let r = t.rekeyed(|k| (k == "h1").then(|| "g1".to_owned()));
+        assert_eq!(r.unplaced(), &[u("g1")]);
+        assert!(t.bare().unplaced().is_empty());
     }
 
     #[test]

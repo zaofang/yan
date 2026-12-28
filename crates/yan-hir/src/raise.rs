@@ -302,9 +302,7 @@ impl<'a> Marks<'a> {
             }
             yan_core::path::Node::Field(c, k) => {
                 fields.insert((c as *const y::Ctor, k), p.to_vec());
-                if let y::Ctor::Named { fields, .. } = c {
-                    atoms.insert(&fields[k].1 as *const y::Atom, p.to_vec());
-                }
+                atoms.insert(c.atom(k) as *const y::Atom, p.to_vec());
             }
             yan_core::path::Node::Arg(y::Arg::Value(_, a, _)) => {
                 atoms.insert(a as *const y::Atom, p.to_vec());

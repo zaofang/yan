@@ -14,19 +14,17 @@ use crate::marks::{Kind, Pending};
 /// `r`. A constructor is the right side of a `let`; a nullary variant's name is either that or
 /// an atom an argument or a field takes, and the mark joins whichever it became.
 pub(crate) fn value(at: Span, r: &y::Rhs, out: &mut Vec<Pending>) {
-    let kinds: &[Kind] = match r {
-        y::Rhs::Ctor(_) => &[Kind::Rhs],
-        y::Rhs::Atom(y::Atom::Name(..)) => &[Kind::Rhs, Kind::Value],
-        _ => &[],
+    let kind = match r {
+        y::Rhs::Ctor(_) => Kind::Rhs,
+        y::Rhs::Atom(y::Atom::Name(..)) => Kind::RhsOrValue,
+        _ => return,
     };
-    for kind in kinds {
-        out.push(Pending {
-            span: at,
-            kind: kind.clone(),
-            call: None,
-            mark: Mark::SumQualified,
-        });
-    }
+    out.push(Pending {
+        span: at,
+        kind,
+        call: None,
+        mark: Mark::SumQualified,
+    });
 }
 
 /// The marks of arm `arm` of a `match` of `arms` arms at span `at`, whose written pattern
