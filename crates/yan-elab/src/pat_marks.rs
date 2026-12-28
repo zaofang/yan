@@ -12,7 +12,9 @@ use crate::marks::{Kind, Pending};
 
 /// The marks of arm `arm` of a `match` of `arms` arms at span `at`, whose written pattern
 /// `written` lowered to `core`: `Keyword` on each field written `f=p`, at any depth, and
-/// `Lenient("N25")` on the arm's pattern when `n25` (a payload-less variant written `case A:`).
+/// `Lenient("N25")` on the arm's pattern when `n25` (a variant written `case A:`) and the
+/// variant is payload-less (R1366): a variant with fields written `case B:` lowers to the test
+/// `B { .. }`, which prints `case B():`.
 pub(crate) fn arm(
     at: Span,
     arms: usize,
@@ -23,7 +25,9 @@ pub(crate) fn arm(
     out: &mut Vec<Pending>,
 ) {
     let root = vec![yan_core::path::arm_pattern(arms, arm)];
-    if n25 {
+    let with_fields =
+        matches!(core, y::Pat::Ctor { fields: Some((fs, true)), .. } if fs.is_empty());
+    if n25 && !with_fields {
         out.push(Pending {
             span: at,
             kind: Kind::Pat(root.clone()),

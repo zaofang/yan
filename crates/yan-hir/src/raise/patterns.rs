@@ -37,6 +37,11 @@ pub(super) fn shapes(m: &y::Module) -> HashMap<String, Vec<String>> {
     out
 }
 
+/// Whether the bare name `n` in a pattern is a variant, printed as a class pattern.
+fn tests(n: &str) -> bool {
+    variant(n) || variants::with_fields(n)
+}
+
 impl Fold<'_> {
     /// Pattern `p` as written: the marks at its path, checked against the node (R840).
     pub(super) fn pat(&self, p: &y::Pat) -> R<Pat> {
@@ -52,14 +57,15 @@ impl Fold<'_> {
                 path: vec![n.clone()],
                 args: None,
             },
-            // A nullary variant is a class pattern, so it does not read as a capture.
+            // A variant is a class pattern, so it does not read as a capture: `A()`, and `B()`
+            // for a variant with fields, which tests for it as the bare name does (R1558).
             y::Pat::Bind(n) => Pat::Path {
                 path: vec![n.clone()],
-                args: variant(n).then(Vec::new),
+                args: tests(n).then(Vec::new),
             },
             y::Pat::Ctor { path, fields: None } => Pat::Path {
                 path: path.clone(),
-                args: path.last().is_some_and(|n| variant(n)).then(Vec::new),
+                args: path.last().is_some_and(|n| tests(n)).then(Vec::new),
             },
             y::Pat::Ctor {
                 path,
