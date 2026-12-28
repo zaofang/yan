@@ -255,11 +255,13 @@ impl Lower<'_, '_, '_> {
                     &[("t", &self.ty_text(&t).to_string()), ("wanted", &wanted)],
                 ),
             );
-            if let Some(text) = span_text(self.cx.src, at) {
+            // The fix wraps the whole value: a call's span is its callee's (#3414).
+            let whole = crate::accuracy::whole_call(self.cx.src, at).unwrap_or(at);
+            if let Some(text) = span_text(self.cx.src, whole) {
                 self.cx.fix(
                     Applicability::Auto,
                     &yan_diag::message("E201.fix_wrap", &[]),
-                    at,
+                    whole,
                     &format!("Some({text})"),
                 );
             }

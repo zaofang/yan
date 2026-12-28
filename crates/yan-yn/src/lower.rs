@@ -2159,7 +2159,13 @@ impl Lower<'_> {
                     _ => K::Attr(b(self.expr(x)?), n.clone(), at),
                 }
             }
-            ExprKind::Call(f, args) => K::Call(b(self.expr(f)?), self.args(args)?),
+            // A call's span is its callee's, as `.yag` gives it and HIR spans of calls are
+            // (#2775 item 3): a diagnostic and its fix on the call cover the name it calls
+            // (#3414).
+            ExprKind::Call(f, args) => {
+                let kind = K::Call(b(self.expr(f)?), self.args(args)?);
+                return Ok(mk(kind, f.span));
+            }
             ExprKind::Index(x, ix) => match ix.as_slice() {
                 [IxArg::Expr(i)] => K::Index(b(self.expr(x)?), b(self.expr(i)?)),
                 [

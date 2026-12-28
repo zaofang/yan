@@ -526,7 +526,7 @@ impl Lower<'_, '_, '_> {
         }
         let m = if t == Ty::Str && m == "len" {
             if self.cx.strict {
-                let s = self.cx.text(b.span);
+                let s = self.cx.text(crate::accuracy::extent(b, self.cx));
                 self.err(
                     "E504",
                     at,

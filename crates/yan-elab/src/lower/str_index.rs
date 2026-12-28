@@ -230,7 +230,7 @@ impl Lower<'_, '_, '_> {
             return self.exact_slice(s, false, ends, step, view, at);
         }
         if self.cx.strict {
-            let text = self.cx.text(b.span);
+            let text = self.cx.text(crate::accuracy::extent(b, self.cx));
             self.err(
                 "E504",
                 at,
@@ -303,7 +303,7 @@ impl Lower<'_, '_, '_> {
             return self.exact_slice(v, true, ends, None, view, at);
         }
         if self.cx.strict {
-            let s = self.cx.text(b.span);
+            let s = self.cx.text(crate::accuracy::extent(b, self.cx));
             self.err(
                 "E504",
                 at,
@@ -397,7 +397,7 @@ impl Lower<'_, '_, '_> {
             return Ok((Rhs::Call(c), Ty::Char));
         }
         if self.cx.strict {
-            let text = self.cx.text(b.span);
+            let text = self.cx.text(crate::accuracy::extent(b, self.cx));
             self.err("E504", at, yan_diag::message("E504", &[("s", text)]));
             return Ok((Rhs::Atom(s), Ty::Err));
         }
