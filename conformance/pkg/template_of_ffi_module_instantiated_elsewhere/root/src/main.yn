@@ -1,0 +1,3 @@
+--- Entry.
+main() uses io =
+  io.print(ffi.t.k[2]())

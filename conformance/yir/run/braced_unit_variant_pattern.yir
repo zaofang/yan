@@ -1,0 +1,24 @@
+-- spec: 3.5
+-- rows: R1558
+-- note: `A {}` declares a variant without fields, so a bare `A` in a `match` pattern tests for it and binds nothing, as a bare `B` does; the interpreter read it as a binder that matches every value (#4519)
+-- stdout:
+-- 2
+
+module conf.braced_unit_variant_pattern
+
+sum S { A {}, B }
+
+fn f(let s: S) -> i64 {
+    match s {
+        A => { ret 1 }
+        B => { ret 2 }
+    }
+}
+
+fn main(cap io: Io) -> Unit {
+    let b: S = B
+    let x: i64 = f(let b)
+    let t: Str = std.fmt.show[i64](let x)
+    std.io.print(cap io, let t)
+    ret ()
+}

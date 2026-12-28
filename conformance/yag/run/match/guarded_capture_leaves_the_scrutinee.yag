@@ -1,0 +1,108 @@
+# spec: 16.5
+# rows: R1370, R1368
+# note: case P as n binds n by copy where the binding is not the scrutinee's last use: a guarded case on a temporary leaves it to the next case when the guard fails, whether the guard reads the alias or the body consumes it, and a capture of a local read again later or around a loop copies it (#2862)
+# stdout:
+# long Word(s='w12')
+# other Word(s='w1')
+# other Many(xs=['a', 'b-3'])
+# Word(s='w12')
+# Empty()
+# Many(xs=['a', 'b-3'])
+# [Word(s='w4')]
+# long Word(s='w12') | word Word(s='w12') | Word(s='w12')
+# other Many(xs=['a', 'b-1']) | many | Many(xs=['a', 'b-1'])
+# 4
+
+type Tag = Word(s: str) | Many(xs: list[str]) | Empty()
+
+def word(n: int) -> Tag:
+    if n > 0:
+        return Word(f"w{n}")
+    if n < 0:
+        return Many(["a", f"b{n}"])
+    return Empty()
+
+def size(t: Tag) -> int:
+    match t:
+        case Word(s):
+            return s.char_count()
+        case Many(xs):
+            return len(xs)
+        case Empty():
+            return 0
+
+def guard_reads(n: int) -> str:
+    match word(n):
+        case Word(_) as w if size(w) > 2:
+            return f"long {w}"
+        case Many(_) as m if size(m) > 5:
+            return f"many {m}"
+        case _ as o:
+            return f"other {o}"
+
+def consumes(n: int) -> Tag:
+    match word(n):
+        case Word(s) as w if s.char_count() > 2:
+            return w
+        case Many(xs) as m if len(xs) > 1:
+            return m
+        case Word(_):
+            return Empty()
+        case Many(_):
+            return Empty()
+        case Empty():
+            return Empty()
+
+def stored(n: int) -> list[Tag]:
+    out: list[Tag] = []
+    match word(n):
+        case Word(s) as w if s.char_count() > 100:
+            out.append(w)
+        case Word(_) as w if size(w) > 100:
+            out.append(w)
+        case _ as z:
+            out.append(z)
+    return out
+
+def local(n: int) -> str:
+    x = word(n)
+    a = ""
+    match x:
+        case Word(_) as w if size(w) > 2:
+            a = f"long {w}"
+        case _ as o:
+            a = f"other {o}"
+    b = ""
+    match x:
+        case Word(_) as w:
+            b = f"word {w}"
+        case Many(_):
+            b = "many"
+        case Empty():
+            b = "empty"
+    return f"{a} | {b} | {x}"
+
+def looped() -> int:
+    x = word(3)
+    k = 0
+    for i in range(2):
+        match x:
+            case Word(_) as w:
+                k = k + size(w)
+            case Many(_):
+                k = k + 1
+            case Empty():
+                k = k + 1
+    return k
+
+pub def main() uses io:
+    io.print(guard_reads(12))
+    io.print(guard_reads(1))
+    io.print(guard_reads(-3))
+    io.print(consumes(12))
+    io.print(consumes(1))
+    io.print(consumes(-3))
+    io.print(stored(4))
+    io.print(local(12))
+    io.print(local(-1))
+    io.print(looped())

@@ -6,12 +6,6 @@
 # an entry without it fails the check, and one past its date is listed in the progress report.
 
 [[row]]
-rows = "R1017"
-issue = "#1527"
-expires = "2027-01-04"
-reason = "`allow_ffi` consent and the `yan audit` listing; no case yet."
-
-[[row]]
 rows = "R1020"
 issue = "#1427"
 expires = "2027-01-08"

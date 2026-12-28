@@ -1,0 +1,5 @@
+"""P."""
+
+pub def k[n: Nat](s: str) -> int:
+    """K."""
+    return int(s) + n

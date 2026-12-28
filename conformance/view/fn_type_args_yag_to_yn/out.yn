@@ -1,0 +1,24 @@
+type Registry = { handlers: Map[str, (str) -> ()], steps: List[(int) -> int] }
+
+run_all(xs: List[(str) -> ()], s: str) =
+  for f in xs
+    f(s)
+
+compose(fs: List[(int) -> int], x: int) -> int =
+  var acc = x
+  for f in fs
+    acc = f(acc)
+  acc
+
+table() -> Map[str, (int) -> int] =
+  var d: Map[str, (int) -> int] = {}
+  d["double"] = v -> v * 2
+  d
+
+pairs(xs: List[(int, int)], ys: Map[str, (int, int)]) -> int = len(xs) + len(ys)
+
+curried(fs: List[(int) -> (int) -> ()]) -> int = len(fs)
+
+effects(fs: List[(int) -> int fail str uses io]) -> int = len(fs)
+
+parallel(gs: List[par (int) -> int], h: ((int) -> int, (str) -> ())) -> int = len(gs) + h[0](1)

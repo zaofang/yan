@@ -1,0 +1,25 @@
+type State = Ready() | Idle()
+
+def g(q: int) -> int:
+    Ready = q
+    return Ready
+
+def h(o: int | None) -> int:
+    match o:
+        case Some(Ready):
+            return Ready
+        case None:
+            return 0
+
+def loop_bind(n: int) -> int:
+    total = 0
+    for Ready in range(n):
+        total += Ready
+    return total
+
+def tup(p: tuple[State, int]) -> int:
+    match p:
+        case (Ready(), Idle):
+            return Idle
+        case (Idle(), Ready):
+            return Ready + 100

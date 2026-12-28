@@ -1,0 +1,28 @@
+-- spec: 15.1, 15.2
+-- rows: R374, R464
+-- note: a function, tuple or unit type is a type argument anywhere in the list; only a grid reads a spaced `(` as a new element (#4317)
+
+type Registry = { handlers: Map[str, (str) -> ()], steps: List[(int) -> int] }
+
+run_all(xs: List[(str) -> ()], s: str) =
+  for f in xs
+    f(s)
+
+compose(fs: List[(int) -> int], x: int) -> int =
+  var acc = x
+  for f in fs
+    acc = f(acc)
+  acc
+
+table() -> Map[str, (int) -> int] =
+  var d: Map[str, (int) -> int] = {}
+  d["double"] = v -> v * 2
+  d
+
+pairs(xs: List[(int, int)], ys: Map[str, (int, int)]) -> int = len(xs) + len(ys)
+
+curried(fs: List[(int) -> (int) -> ()]) -> int = len(fs)
+
+effects(fs: List[(int) -> int fail str uses io], gs: List[par (int) -> int]) -> int = len(
+    fs,
+) + len(gs)

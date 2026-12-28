@@ -95,7 +95,7 @@ def test_case_with_row_flags_uncased_row_above_freeze_exit() -> None:
 
 def test_case_with_row_flags_stale_allowance() -> None:
     errors = case_with_row_errors({})
-    assert all("remove it" in e for e in errors) and len(errors) == 6
+    assert all("remove it" in e for e in errors) and len(errors) == 5
 
 
 def test_added_rows_are_head_rows_missing_from_base(monkeypatch) -> None:  # type: ignore[no-untyped-def]

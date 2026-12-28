@@ -1,0 +1,8 @@
+--- Entry.
+pub type R = { b: int }
+
+impl p.Parse for R
+  base(self) -> int = self.b
+
+main() uses io =
+  io.print(R(b: 1).parse("122"))

@@ -1,0 +1,4 @@
+spec = "10.4"
+rows = ["R1154"]
+note = "a module's own item names a constant its attribute application generates by its bare name, and another module reaches it through a call: in the package unit the copy finds the generated item as its module's own, so check is clean and both backends print it (RFC 0187 D2, #3504)"
+commands = [["check"], ["run", "src/main.yn"], ["run", "--backend", "cranelift", "src/main.yn"]]

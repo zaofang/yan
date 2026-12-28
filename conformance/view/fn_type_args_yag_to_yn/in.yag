@@ -1,0 +1,30 @@
+class Registry:
+    handlers: dict[str, Callable[[str], None]]
+    steps: list[Callable[[int], int]]
+
+def run_all(xs: list[Callable[[str], None]], s: str) -> None:
+    for f in xs:
+        f(s)
+
+def compose(fs: list[Callable[[int], int]], x: int) -> int:
+    acc = x
+    for f in fs:
+        acc = f(acc)
+    return acc
+
+def table() -> dict[str, Callable[[int], int]]:
+    d: dict[str, Callable[[int], int]] = {}
+    d["double"] = lambda v: v * 2
+    return d
+
+def pairs(xs: list[tuple[int, int]], ys: dict[str, tuple[int, int]]) -> int:
+    return len(xs) + len(ys)
+
+def curried(fs: list[Callable[[int], Callable[[int], None]]]) -> int:
+    return len(fs)
+
+def effects(fs: list[Callable[[int], int, fail(str), uses(io)]]) -> int:
+    return len(fs)
+
+def parallel(gs: list[par Callable[[int], int]], h: tuple[Callable[[int], int], Callable[[str], None]]) -> int:
+    return len(gs) + h[0](1)

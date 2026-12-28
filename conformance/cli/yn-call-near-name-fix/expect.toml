@@ -1,0 +1,5 @@
+spec = "18.2, 18.3"
+rows = ["R651", "R292"]
+note = "a .yn call's span is its callee, so the near-name fix replaces the name and keeps the arguments, as in .yag (#3414)"
+command = ["check", "m.yn"]
+exit = 1

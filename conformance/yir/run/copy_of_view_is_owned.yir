@@ -1,0 +1,58 @@
+-- spec: 4.2, 4.5
+-- rows: R1410, R1412, R1534
+-- note: `copy v` of a `View[T]` is an owned `List[T]` and of a `StrView` an owned `Str`, of a local or a field: changing the copy leaves the list, the list may change while the copy lives, and a view copied as a value of a type parameter is still the view (#4321)
+-- stdout:
+-- ['alpha-heap-string-long-enough', 'beta-heap-string-long-enough', 'gamma']
+-- ['alpha-heap-string-long-enough', 'beta-heap-string-long-enough']
+-- ['alpha-heap-string-long-enough']
+-- ['alpha-heap-string-long-enough', 'beta-heap-string-long-enough', 'delta-heap-string-long-enough']
+-- ['alpha-heap-string-long-enough', 'beta-heap-string-long-enough']
+-- a string viewed then copied, long enough for the heap!
+-- a string viewed then copied, long enough for the heap
+
+module copy_of_view_is_owned
+
+record Holder { v: View[Str], n: i64 }
+
+fn dup[T: Type](let x: T) -> T {
+    let y: T = copy x
+    ret y
+}
+
+fn owned(let xs: List[Str]) -> List[Str] {
+    let v: View[Str] = std.list.view[Str](let xs)
+    let ys: List[Str] = copy v
+    ret ys
+}
+
+pub fn main(cap io: Io) -> Unit {
+    var xs: List[Str] = std.list.new[Str]()
+    std.list.append[Str](inout xs, sink "alpha-heap-string-long-enough")
+    std.list.append[Str](inout xs, sink "beta-heap-string-long-enough")
+    let v: View[Str] = std.list.view[Str](let xs)
+    var ys: List[Str] = copy v
+    std.list.append[Str](inout ys, sink "gamma")
+    let a: Str = std.fmt.show[List[Str]](let ys)
+    std.io.print(cap io, let a)
+    let w: View[Str] = dup[View[Str]](let v)
+    let b: Str = std.fmt.show[View[Str]](let w)
+    std.io.print(cap io, let b)
+    let h: Holder = Holder { v: v, n: 1 }
+    var zs: List[Str] = copy h.v
+    let _u: Str = std.list.pop[Str](inout zs)
+    let c: Str = std.fmt.show[List[Str]](let zs)
+    std.io.print(cap io, let c)
+    var os: List[Str] = owned(let xs)
+    std.list.append[Str](inout xs, sink "delta-heap-string-long-enough")
+    let d: Str = std.fmt.show[List[Str]](let xs)
+    std.io.print(cap io, let d)
+    let e: Str = std.fmt.show[List[Str]](let os)
+    std.io.print(cap io, let e)
+    let s: Str = "a string viewed then copied, long enough for the heap"
+    let sv: StrView = std.text.view(let s)
+    let t: Str = copy sv
+    let f: Str = std.text.concat(let t, let "!")
+    std.io.print(cap io, let f)
+    std.io.print(cap io, let s)
+    ret ()
+}
