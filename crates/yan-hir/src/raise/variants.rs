@@ -18,7 +18,7 @@ pub(super) fn declare(m: &y::Module) {
             y::ItemKind::Sum(s) => Some(
                 s.variants
                     .iter()
-                    .filter(|v| v.fields.as_ref().is_none_or(Vec::is_empty))
+                    .filter(|v| yan_core::bindings::is_unit_variant(v))
                     .map(|v| v.name.clone()),
             ),
             _ => None,
