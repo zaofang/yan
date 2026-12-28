@@ -37,6 +37,7 @@ mod iter;
 mod jsonvalue;
 mod knot;
 mod lazy_item;
+mod lit_pat;
 mod log;
 mod math;
 mod measure;
@@ -587,23 +588,6 @@ fn sub_pats<'p>(p: &'p y::Pat, names: &[&str]) -> R<Vec<&'p y::Pat>> {
             .map(|n| fs.iter().find(|(f, _)| f == n).map_or(&WILD, |(_, p)| p))
             .collect()),
         _ => unsupported("this pattern"),
-    }
-}
-
-/// Whether `p` succeeds exactly when the test `h` does (`Some(true)`), never does
-/// (`Some(false)`), or neither is known (`None`, also for a wildcard).
-fn same_test(h: &y::Pat, p: &y::Pat) -> Option<bool> {
-    use y::Literal as L;
-    match (h, p) {
-        (y::Pat::Lit(a), y::Pat::Lit(b)) => match (a, b) {
-            // By value as sign and magnitude, so a `uint128` past `i128` compares too (#2937).
-            (L::Int(x), L::Int(y)) => Some(y::int_parts(x)? == y::int_parts(y)?),
-            (L::Str(x), L::Str(y)) => Some(x == y),
-            (L::Bool(x), L::Bool(y)) => Some(x == y),
-            _ => None,
-        },
-        (y::Pat::Range(..), y::Pat::Range(..)) if h == p => Some(true),
-        _ => None,
     }
 }
 

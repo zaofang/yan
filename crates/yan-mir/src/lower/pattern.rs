@@ -153,6 +153,13 @@ impl<'a, 'm> Fn<'a, 'm> {
                     test(self, ok);
                 }
             }
+            // A literal of another type than the column's fails, and `()` at `Unit` holds (#4545).
+            (y::Pat::Lit(l), _) if let Some(holds) = lit_pat::decided(l, s) => {
+                if !holds {
+                    self.finish(Term::Jump(fail));
+                    self.cur = self.block_new();
+                }
+            }
             (y::Pat::Lit(l), _) => {
                 let (o, _) = self.literal(l)?;
                 let ok = match s {
@@ -415,12 +422,24 @@ impl<'a, 'm> Fn<'a, 'm> {
         let s = &occ.shape;
         let h = rows[0].pats[col];
         let w = s.width();
-        let no = self.block_new();
-        self.pat(h, &v[occ.at..occ.at + w], s, no)?;
+        // A head whose outcome the column's shape decides (`lit_pat::decided`) tests nothing,
+        // and the branch it never takes is not built.
+        let decided = match h {
+            y::Pat::Lit(l) => lit_pat::decided(l, s),
+            _ => None,
+        };
+        let no = match decided {
+            Some(_) => self.cur,
+            None => {
+                let no = self.block_new();
+                self.pat(h, &v[occ.at..occ.at + w], s, no)?;
+                no
+            }
+        };
         let is_bool = matches!(s, Shape::Scalar(Ty::Bool));
         let (mut yes_rows, mut no_rows) = (Vec::new(), Vec::new());
         for r in &rows {
-            let same = same_test(h, r.pats[col]);
+            let same = lit_pat::same_test(h, r.pats[col]);
             if same != Some(false) {
                 let mut r = r.clone();
                 if same == Some(true) {
@@ -436,9 +455,15 @@ impl<'a, 'm> Fn<'a, 'm> {
                 no_rows.push(r);
             }
         }
-        self.decide(v, cols.clone(), yes_rows, decision)?;
-        self.cur = no;
-        self.decide(v, cols, no_rows, decision)
+        match decided {
+            Some(true) => self.decide(v, cols, yes_rows, decision),
+            Some(false) => self.decide(v, cols, no_rows, decision),
+            None => {
+                self.decide(v, cols.clone(), yes_rows, decision)?;
+                self.cur = no;
+                self.decide(v, cols, no_rows, decision)
+            }
+        }
     }
 
     /// `v` and `cols` with each boxed column's value loaded into new slots after `v`, in the
