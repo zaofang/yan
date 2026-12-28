@@ -41,6 +41,8 @@ impl Lower<'_, '_, '_> {
                     );
                     self.tmp(et, Rhs::Call(share), at)
                 }
+                // A view's `copy` is the owned value it shows (4.2); the element is the view.
+                Ty::View(_) | Ty::MutView(_) | Ty::StrView => self.tmp(et, Rhs::Proj(place), at),
                 _ => self.tmp(et, Rhs::Copy(place), at),
             };
             let push = call(

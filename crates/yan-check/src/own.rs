@@ -262,6 +262,24 @@ impl Ctors {
         self.is_arena_ref(t) || self.builtin(t, &VIEWS).is_some()
     }
 
+    /// The owned type `copy p` of a place of type `t` makes when `t` is a read-only view (4.2,
+    /// 4.5): a `View[T]` gives `List[T]`, a `StrView` gives `Str`. `None` for any other type,
+    /// whose copy has its own type: a copy of a `MutView` is a `MutView` that writes where the
+    /// original does (R1542), and a view copied as a value of a type parameter copies where it
+    /// points (R1534).
+    pub fn owned_copy(&self, t: &Type) -> Option<Type> {
+        let n = self.builtin(t, &VIEWS)?;
+        let path = match (n.path[0].as_str(), n.args.as_slice()) {
+            ("View", [TArg::Type(_)]) => "List",
+            ("StrView", []) => "Str",
+            _ => return None,
+        };
+        Some(Type::Named(Named {
+            path: vec![path.into()],
+            args: n.args.clone(),
+        }))
+    }
+
     /// The built-in `MutView[T]` (4.5).
     pub fn is_mut_view(&self, t: &Type) -> bool {
         self.builtin(t, &["MutView"]).is_some()

@@ -108,7 +108,7 @@ fn mono_with_budget(
         }
         let mut it = it.clone();
         without_generic_methods(&mut it.kind);
-        let mut w = Walk::new(file, m, &none, &generic, &comptime_at, &impls);
+        let mut w = Walk::new(file, m, &none, &generic, &comptime_at, &impls, &ctors);
         w.item(&mut it.kind);
         w.finish()?;
         mono.add(w.found, 1, &hashes)?;
@@ -180,7 +180,7 @@ fn mono_with_budget(
             }
             _ => unreachable!("only generic fns and impls are instantiated"),
         };
-        let mut w = Walk::new(file, m, &env, &generic, &comptime_at, &impls);
+        let mut w = Walk::new(file, m, &env, &generic, &comptime_at, &impls, &ctors);
         w.item(&mut kind);
         w.finish()?;
         mono.add(w.found, depth + 1, &hashes)?;
@@ -578,6 +578,7 @@ struct Walk<'a> {
     /// Let-bound closures in scope, with their declared type and capture types.
     closures: HashMap<Name, Bound>,
     impls: &'a impls::Table<'a>,
+    ctors: &'a yan_check::own::Ctors,
 }
 
 impl<'a> Walk<'a> {
@@ -588,9 +589,11 @@ impl<'a> Walk<'a> {
         generic: &'a HashMap<String, usize>,
         comptime_at: &'a HashMap<usize, Vec<usize>>,
         impls: &'a impls::Table<'a>,
+        ctors: &'a yan_check::own::Ctors,
     ) -> Self {
         Walk {
             impls,
+            ctors,
             file,
             m,
             env,
@@ -804,6 +807,7 @@ impl<'a> Walk<'a> {
             StmtKind::Let { pat, ty, rhs, .. } => {
                 self.ty(ty);
                 self.rhs(rhs);
+                self.view_copy(ty, rhs);
                 self.impls
                     .bind(pat, ty, bindings::Site::Let, &mut self.locals);
                 if let Pat::Bind(n) = pat {
@@ -813,7 +817,15 @@ impl<'a> Walk<'a> {
                     }
                 }
             }
-            StmtKind::Assign { rhs, .. } | StmtKind::Rhs(rhs) => self.rhs(rhs),
+            StmtKind::Assign { place, rhs, .. } => {
+                self.rhs(rhs);
+                let ty = (self.locals.get(&place.root))
+                    .and_then(|t| yan_core::lent::place_ty(self.m, t, &place.projs));
+                if let Some(t) = ty {
+                    self.view_copy(&t, rhs);
+                }
+            }
+            StmtKind::Rhs(rhs) => self.rhs(rhs),
             StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
                 self.block(then);
                 if let Some(b) = els {
@@ -892,6 +904,19 @@ impl<'a> Walk<'a> {
         }
     }
 
+    /// A `copy` whose value, of type `ty`, is a view copies where the view points: a copy of a
+    /// `MutView` (R1542), or of a type parameter this instance makes a view (R1534). It reads the
+    /// place, so every `copy` left of a place `yan-mir` lays out as a view is the owned value
+    /// a `View` or `StrView` shows (4.2).
+    fn view_copy(&self, ty: &Type, rhs: &mut Rhs) {
+        if let Rhs::Copy(p) = rhs
+            && self.ctors.is_view(ty)
+            && !self.ctors.is_arena_ref(ty)
+        {
+            *rhs = Rhs::Proj(p.clone());
+        }
+    }
+
     fn ctor(&mut self, c: &mut Ctor) {
         if let Ctor::Named { targs, .. } = c {
             self.targs(targs);
@@ -924,6 +949,35 @@ mod tests {
             panic!("expected an instance budget diagnostic");
         };
         assert!(d.message.contains("instance or node budget"));
+    }
+
+    #[test]
+    fn a_copy_that_is_a_view_reads_its_place() {
+        // `copy` of a view is the owned list it shows (4.2), but `copy x` of a `T` the instance
+        // makes `View[i64]` copies the view itself (R1534), and so does a copy of a `MutView`
+        // (R1542), so each reads its place; a `copy` of a `View` to a list, and of `T` at a
+        // list, stays.
+        let src = "module t\n\
+            fn dup[T: Type](let x: T) -> T {\n let y: T = copy x\n var z: T = copy x\n z = copy x\n ret y\n}\n\
+            fn own(let v: View[i64]) -> List[i64] {\n let l: List[i64] = copy v\n ret l\n}\n\
+            fn twin(let m: MutView[i64]) -> Unit {\n let w: MutView[i64] = copy m\n ret ()\n}\n\
+            fn main() -> Unit {\n let xs: List[i64] = std.list.new[i64]()\n\
+             let v: View[i64] = std.list.view[i64](let xs)\n let w: View[i64] = dup[View[i64]](let v)\n\
+             let l: List[i64] = dup[List[i64]](let xs)\n ret ()\n}\n";
+        let text = yan_core::print(&opt(src).expect("specializes"));
+        let inst = |head: &str| {
+            let at = text.find(head).unwrap_or_else(|| panic!("{head}: {text}"));
+            text[at..].split("\n}\n").next().unwrap().to_owned()
+        };
+        let view = inst("inst fn dup[View[i64]]");
+        assert!(view.contains("let y: View[i64] = x\n"), "{view}");
+        assert!(view.contains("var z: View[i64] = x\n"), "{view}");
+        assert!(view.contains("    z = x\n"), "{view}");
+        assert!(!view.contains("copy"), "{view}");
+        let list = inst("inst fn dup[List[i64]]");
+        assert!(list.contains("let y: List[i64] = copy x"), "{list}");
+        assert!(text.contains("let l: List[i64] = copy v"), "{text}");
+        assert!(text.contains("let w: MutView[i64] = m\n"), "{text}");
     }
 
     #[test]

@@ -1418,6 +1418,60 @@ impl<'g, 'm> FnC<'g, 'm> {
         }
     }
 
+    /// The type of the value a `let` at type `ty` binds whole when `rhs` is a `lazy` item's view
+    /// (RFC 0139 D4): a call of the item, or a name bound to one, whose `View[T]` is the item's
+    /// `T` itself, so its `copy` is a `T`, as `yan_check`'s `lazy_view_of` and native code's
+    /// `lazy_let` read it.
+    fn lazy_value(&self, rhs: &Rhs, ty: &Type) -> Option<Type> {
+        let Type::Named(v) = ty else { return None };
+        let ([view], [TArg::Type(t)]) = (v.path.as_slice(), v.args.as_slice()) else {
+            return None;
+        };
+        let lazy = match rhs {
+            Rhs::Call(c) => self.lazy_callee(c, &c.path.join(".")).is_some(),
+            Rhs::Atom(Atom::Name(a, _)) => self.tys.get(a) == Some(t),
+            _ => false,
+        };
+        (view == "View" && lazy).then(|| t.clone())
+    }
+
+    /// The type of the place `p` when it is a view, whose `copy` is the owned value it shows.
+    fn view_at(&self, p: &Place) -> Option<Type> {
+        let root = self.tys.get(&p.root)?;
+        let t = yan_core::lent::place_ty(self.g.module, root, &p.projs)?;
+        self.g.ctors.owned_copy(&t).map(|_| t)
+    }
+
+    /// `copy p` of a view (4.2): a new list of copies of its elements, or a new `str` of a
+    /// `StrView`'s chars, made by the std function elaboration calls for a surface `copy`
+    /// (`std.list.of_view`, `std.text.of_view`).
+    fn copy_view(&mut self, p: &Place, dst: Reg) {
+        let Some(Type::Named(t)) = self.view_at(p) else {
+            return self.unsupported("`copy` of a view of no known type");
+        };
+        let at = p.root_span;
+        let v = self.temp();
+        self.rhs(&Rhs::Proj(p.clone()), v);
+        // A name no Yan Core local can take holds the operand.
+        let held: Name = "%view".into();
+        let outer = self.regs.insert(held.clone(), v);
+        let (path, targs): (&[&str], _) = match t.path[0].as_str() {
+            "StrView" => (&["std", "text", "of_view"], Vec::new()),
+            _ => (&["std", "list", "of_view"], t.args.clone()),
+        };
+        let c = Call {
+            path: path.iter().map(|s| (*s).into()).collect(),
+            span: at,
+            targs,
+            args: vec![Arg::Value(Conv::Let, Atom::Name(held.clone(), at), at)],
+        };
+        self.call(&c, Mode::Plain, dst);
+        match outer {
+            Some(r) => self.regs.insert(held, r),
+            None => self.regs.remove(&held),
+        };
+    }
+
     fn temp(&mut self) -> Reg {
         let r = self.code.nregs;
         self.code.nregs += 1;
@@ -1743,7 +1797,8 @@ impl<'g, 'm> FnC<'g, 'm> {
                             scope.push((n.clone(), reg, ty));
                         }
                     }
-                    self.tys.insert(n.clone(), ty.clone());
+                    let held = self.lazy_value(rhs, ty).unwrap_or_else(|| ty.clone());
+                    self.tys.insert(n.clone(), held);
                     if is_sender(ty) {
                         self.senders.push(n.clone());
                     }
@@ -2438,6 +2493,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                     Err(m) => self.unsupported(m),
                 }
             }
+            Rhs::Copy(p) if self.view_at(p).is_some() => self.copy_view(p, dst),
             Rhs::Proj(p) | Rhs::Copy(p) | Rhs::Move(p) => {
                 if p.projs.is_empty() || !self.regs.contains_key(&p.root) {
                     match self.lookup(&p.root) {
