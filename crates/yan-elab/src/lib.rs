@@ -402,8 +402,10 @@ pub(crate) struct Globals {
     /// `From` conversions, derived (R432) or implemented: (from type, to type), each as
     /// [`Globals::from_key`] spells it, to the conversion function.
     pub froms: HashMap<(String, String), String>,
-    /// Functions with a stage-0 (`Nat`) parameter, and its name: lowered per instance (10.4).
-    pub templates: HashMap<String, (j::FuncDef, String)>,
+    /// Functions with a stage-0 (`Nat`) parameter, its name and the options of the module that
+    /// declares the function: lowered per instance (10.4) with those options, whichever item
+    /// instantiates it (RFC 0187 D2).
+    pub templates: HashMap<String, (j::FuncDef, String, ModuleOptions)>,
     pub instances: RefCell<HashMap<String, Sig>>,
     /// The names of `instances` in the order they were made, so that a discarded lowering can
     /// take back its own.
@@ -2056,8 +2058,11 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                 if names.len() != 1 || f.tparams.len() != 1 {
                     return unsupported(yan_diag::message("E017.more_than_one", &[]));
                 }
-                g.templates
-                    .insert(f.name.clone(), (f.clone(), names[0].clone()));
+                // `cx` holds the declaring module's options, set for this item above.
+                g.templates.insert(
+                    f.name.clone(),
+                    (f.clone(), names[0].clone(), cx.module_options()),
+                );
             }
             j::ItemKind::Func(f) => {
                 // The E901 below is the one diagnostic for a misplaced `unsafe fn`: the rest of
