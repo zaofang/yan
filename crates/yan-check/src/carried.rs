@@ -283,7 +283,7 @@ impl Cx<'_, '_> {
         let mut typed = HashMap::new();
         self.field_binders(p, ty, &mut typed);
         let mut names = Vec::new();
-        pat_names(p, &mut names, &self.g.variant_of);
+        pat_names(p, &mut names, self.g.ctors.variants());
         for n in names {
             if typed.get(&n).is_some_and(|t| !self.can_hold_closure(t)) {
                 continue;

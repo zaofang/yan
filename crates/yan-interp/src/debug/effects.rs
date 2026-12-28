@@ -200,7 +200,7 @@ fn binds(p: &CPat, writes: &mut Vec<Reg>) {
         }
         CPat::Wild
         | CPat::Lit(_)
-        | CPat::Nullary(_)
+        | CPat::Variant(_)
         | CPat::Ctor { fields: None, .. }
         | CPat::Range(_) => {}
     }

@@ -147,7 +147,8 @@ struct Prog<'a> {
     fns: HashMap<String, &'a y::FnDef>,
     methods: HashSet<String>,
     data: HashSet<String>,
-    /// The variant names, which a bare `match` pattern tests rather than binds.
+    /// The variant names, with fields or without, which a bare `match` pattern tests rather than
+    /// binds (`yan_core::bindings::variants`, R1558).
     variants: HashSet<String>,
 }
 
@@ -156,7 +157,6 @@ impl<'a> Prog<'a> {
         let mut fns = HashMap::new();
         let mut methods = HashSet::new();
         let mut data = HashSet::new();
-        let mut variants = HashSet::from(["None".to_owned()]);
         for it in items {
             match &it.kind {
                 y::ItemKind::Record(r) => {
@@ -164,7 +164,6 @@ impl<'a> Prog<'a> {
                 }
                 y::ItemKind::Sum(s) => {
                     data.insert(s.path.join("."));
-                    variants.extend(s.variants.iter().map(|v| v.name.clone()));
                 }
                 y::ItemKind::Fn(d) | y::ItemKind::Inst(y::Inst { def: d, .. }) => {
                     if d.body.is_some() {
@@ -181,7 +180,7 @@ impl<'a> Prog<'a> {
             fns,
             methods,
             data,
-            variants,
+            variants: yan_core::bindings::variants(items),
         }
     }
 }
@@ -844,7 +843,8 @@ fn arms(s: &y::Stmt, live: bool) -> Vec<(&y::Block, Option<&y::Pat>)> {
     }
 }
 
-/// The names the `match` pattern `p` binds: Core writes a nullary variant as a bare name too.
+/// The names the `match` pattern `p` binds: Core writes a variant as a bare name too, with fields
+/// or without (R1558).
 fn arm_binds(p: &y::Pat, variants: &HashSet<String>, out: &mut HashSet<String>) {
     let mut own = HashSet::new();
     pat_binds(p, &mut own);

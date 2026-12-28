@@ -15,11 +15,10 @@ use yan_core::hash;
 /// The written name of each local of each item of `m` that this renamed, by its new name, in
 /// item order. No two items share a new name.
 pub(crate) fn rename(m: &mut y::Module) -> Vec<HashMap<y::Name, y::Name>> {
-    let variants = variant_names(m);
+    let variants = bindings::variants(&m.items);
     let mut out = vec![HashMap::new(); m.items.len()];
     let mut taken = item_names(m);
     taken.extend(variants.iter().cloned());
-    let mut units = None;
     for (k, written) in out.iter_mut().enumerate() {
         let plans = plan(m, &m.items[k], &variants, &taken, written);
         if plans.is_empty() {
@@ -27,13 +26,11 @@ pub(crate) fn rename(m: &mut y::Module) -> Vec<HashMap<y::Name, y::Name>> {
         }
         // A new name is the module's only local of that name, so it reads back one way.
         taken.extend(written.keys().cloned());
-        let units: &HashSet<y::Name> =
-            units.get_or_insert_with(|| yan_check::own::ctors(&m.items).units().clone());
         for (f, renames) in bodies_mut(&mut m.items[k]).into_iter().zip(plans) {
             if let (params, Some(body)) = f
                 && !renames.is_empty()
             {
-                hash::rename_binders(params, body, &renames, units);
+                hash::rename_binders(params, body, &renames, &variants);
             }
         }
     }
@@ -97,20 +94,6 @@ fn fresh(n: &str, taken: &HashSet<y::Name>) -> y::Name {
         })
         .find(|c| !taken.contains(c))
         .expect("an unbounded range has a free name")
-}
-
-/// The names Yan Core reads as a variant in a pattern: each variant of a sum `m` declares,
-/// with or without fields, and the prelude's `None`.
-fn variant_names(m: &y::Module) -> HashSet<y::Name> {
-    let mut out: HashSet<y::Name> = (m.items.iter())
-        .filter_map(|it| match &it.kind {
-            y::ItemKind::Sum(s) => Some(s.variants.iter().map(|v| v.name.clone())),
-            _ => None,
-        })
-        .flatten()
-        .collect();
-    out.insert("None".into());
-    out
 }
 
 /// The last segment of the path of each item of `m`, which a body may name.

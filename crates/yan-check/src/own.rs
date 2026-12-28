@@ -231,9 +231,11 @@ pub fn pat_binders(p: &Pat, out: &mut Vec<Name>) {
 pub struct Ctors {
     /// Constructor and field name pairs whose type is copy in every declaration of that constructor.
     copy: HashSet<(Name, Name)>,
-    /// Variants without fields: a pattern `Leaf` is written as a name, but binds nothing.
+    /// Variants without fields: a name `Leaf` read as a value is that variant.
     units: HashSet<Name>,
-    /// Constructors of sums, `Ok`, `Err` and `Some` among them.
+    /// Constructors of sums, `Ok`, `Err` and `Some` among them: a bare name among them in a
+    /// pattern, with fields or without, tests for that variant and binds nothing
+    /// (`yan_core::bindings::variants`, R1558).
     variants: HashSet<Name>,
     /// The type parameters and fields of each variant of a generic sum, by sum and variant.
     generic: HashMap<(Name, Name), (Vec<TParam>, Vec<Field>)>,
@@ -310,9 +312,15 @@ impl Ctors {
         }
     }
 
-    /// The variants without fields: a pattern that names one binds nothing.
+    /// The variants without fields: a name read as a value that is one of them is that variant.
     pub fn units(&self) -> &HashSet<Name> {
         &self.units
+    }
+
+    /// The variants, with fields or without: a bare name in a pattern that is one of them tests
+    /// for it and binds nothing (`yan_core::bindings::variants`, R1558).
+    pub fn variants(&self) -> &HashSet<Name> {
+        &self.variants
     }
 
     pub fn is_copy_field(&self, ctor: &str, field: &str) -> bool {
@@ -350,6 +358,7 @@ pub fn ctors(items: &[Item]) -> Ctors {
     let mut c = Ctors {
         declared,
         units: yan_core::bindings::units(items),
+        variants: yan_core::bindings::variants(items),
         ..Ctors::default()
     };
     let mut other = HashSet::new();
@@ -373,7 +382,6 @@ pub fn ctors(items: &[Item]) -> Ctors {
                         c.generic
                             .insert((last(&s.path), v.name.clone()), (s.tparams.clone(), fs));
                     }
-                    c.variants.insert(v.name.clone());
                     add(&mut c, v.name.clone(), v.fields.as_deref().unwrap_or(&[]));
                 }
             }
@@ -396,7 +404,7 @@ pub fn view_paths(
     out: &mut Vec<(Name, Vec<Name>)>,
 ) {
     match p {
-        Pat::Bind(n) if ctors.units.contains(n) => {}
+        Pat::Bind(n) if ctors.variants.contains(n) => {}
         Pat::Bind(n) => out.push((n.clone(), at.clone())),
         Pat::Ctor {
             path,

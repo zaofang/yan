@@ -10,19 +10,32 @@ use std::collections::{HashMap, HashSet};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Site {
     /// The whole pattern of a `let`: a name there always binds, so `let A: S = s` declares a
-    /// local `A` even where a variant without fields is named `A`, as the checker binds it.
+    /// local `A` even where a variant is named `A`, as the checker binds it.
     Let,
-    /// A `match` arm's pattern, or a part of any pattern: a name of a variant without fields
-    /// there tests for that variant and binds nothing.
+    /// A `match` arm's pattern, or a part of any pattern: a name of a variant there, with fields
+    /// or without, tests for that variant and binds nothing (R1558, [`names_variant`]).
     Test,
 }
 
 impl Site {
-    /// Whether a bare name at this site binds, where `unit` says whether it names a variant
-    /// without fields. The one rule every pass that renames or types binders follows.
-    pub fn binds(self, unit: impl FnOnce() -> bool) -> bool {
-        self == Site::Let || !unit()
+    /// Whether a bare name at this site binds, where `variant` says whether it names a variant
+    /// ([`names_variant`]). The one rule every pass that renames or types binders follows.
+    pub fn binds(self, variant: impl FnOnce() -> bool) -> bool {
+        self == Site::Let || !variant()
     }
+}
+
+/// How a walk of patterns reads a bare name at [`Site::Test`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Reading {
+    /// Yan Core's (R1558): a name the prelude or the module declares a variant by, with fields
+    /// or without, names that variant ([`names_variant`]).
+    Core,
+    /// Elaboration's output before it renames each binder spelled like a variant ([`binders`]):
+    /// it writes a test for a variant with fields as `B { .. }`, and a bare name for a variant
+    /// only where that is a variant without fields of the type the name meets, so any other bare
+    /// name there is a binder the surface wrote (#4492).
+    Lowered,
 }
 
 /// Calls `out` with each name `p` binds and its type, when the matched value has type `t` and
@@ -34,22 +47,37 @@ pub fn bind<'p>(
     site: Site,
     out: &mut dyn FnMut(&'p Name, &Type),
 ) {
+    bind_as(m, p, t, site, Reading::Core, out)
+}
+
+fn bind_as<'p>(
+    m: &Module,
+    p: &'p Pat,
+    t: &Type,
+    site: Site,
+    read: Reading,
+    out: &mut dyn FnMut(&'p Name, &Type),
+) {
     let part = Site::Test;
     match (p, t) {
         (Pat::Bind(n), _) => {
-            if site.binds(|| matches!(t, Type::Named(sum) if is_unit(m, sum, n))) {
+            let variant = || match read {
+                Reading::Core => names_variant(m, n),
+                Reading::Lowered => matches!(t, Type::Named(sum) if is_unit(m, sum, n)),
+            };
+            if site.binds(variant) {
                 out(n, t)
             }
         }
-        (_, Type::Refined { ty, .. }) => bind(m, p, ty, site, out),
+        (_, Type::Refined { ty, .. }) => bind_as(m, p, ty, site, read, out),
         (Pat::Tuple(ps), Type::Tuple(ts)) => ps
             .iter()
             .zip(ts)
-            .for_each(|(p, t)| bind(m, p, t, part, out)),
-        (Pat::Or(ps), _) => ps.iter().for_each(|p| bind(m, p, t, part, out)),
+            .for_each(|(p, t)| bind_as(m, p, t, part, read, out)),
+        (Pat::Or(ps), _) => ps.iter().for_each(|p| bind_as(m, p, t, part, read, out)),
         (Pat::Slice { elems, rest }, Type::Named(n)) => {
             if let Some(TArg::Type(e)) = n.args.first() {
-                elems.iter().for_each(|p| bind(m, p, e, part, out));
+                elems.iter().for_each(|p| bind_as(m, p, e, part, read, out));
             }
             if let Some(Some(r)) = rest {
                 out(r, t);
@@ -65,7 +93,7 @@ pub fn bind<'p>(
             let ctor = path.last().expect("paths are non-empty");
             for (f, sub) in fs {
                 if let Some(ft) = field(m, n, ctor, f) {
-                    bind(m, sub, &ft, part, out);
+                    bind_as(m, sub, &ft, part, read, out);
                 }
             }
         }
@@ -81,14 +109,39 @@ fn is_unit(m: &Module, n: &Named, name: &str) -> bool {
     }
 }
 
-/// Whether `v` is a variant without fields, which a pattern names bare (R1558).
+/// Whether `v` is a variant without fields, which a bare name constructs as a value.
 pub fn is_unit_variant(v: &Variant) -> bool {
     v.fields.as_deref().is_none_or(<[Field]>::is_empty)
 }
 
-/// The names of the variants without fields that the prelude and `items` declare, for a pass
+/// The names of the variants the prelude and `items` declare, with fields or without.
+fn variant_names(items: &[Item]) -> impl Iterator<Item = &Name> {
+    (crate::prelude::items().iter().chain(items))
+        .filter_map(|it| match &it.kind {
+            ItemKind::Sum(s) => Some(&s.variants),
+            _ => None,
+        })
+        .flatten()
+        .map(|v| &v.name)
+}
+
+/// Whether the bare name `n` in a pattern of `m` names a variant: one the prelude or `m`
+/// declares by that name, with fields or without. At [`Site::Test`] such a name tests for that
+/// variant, whatever its fields, and binds nothing (R1558); `B { .. }` is the same test written
+/// with its fields. [`variants`] is the same fact as a set, for a pass that asks it often.
+pub fn names_variant(m: &Module, n: &str) -> bool {
+    variant_names(&m.items).any(|v| v == n)
+}
+
+/// The names of the variants the prelude and `items` declare, with fields or without, for a pass
 /// that reads a pattern without its type: at [`Site::Test`] a bare name among them tests for
-/// that variant and binds nothing (R1558).
+/// that variant and binds nothing ([`names_variant`], R1558).
+pub fn variants(items: &[Item]) -> HashSet<Name> {
+    variant_names(items).cloned().collect()
+}
+
+/// The names of the variants without fields that the prelude and `items` declare: a bare name
+/// among them, read as a value, is that variant.
 pub fn units(items: &[Item]) -> HashSet<Name> {
     (crate::prelude::items().iter().chain(items))
         .filter_map(|it| match &it.kind {
@@ -397,9 +450,11 @@ pub fn capture_types(m: &Module, params: &[Param], body: &Block) -> CaptureTypes
 }
 
 /// Each name a body with parameters `params` binds, by address and with its name, in walk order: a `let`'s and a
-/// `match` arm's pattern binders, read with the type of the value they meet as [`bind`] reads
-/// them, so a name there of a variant without fields of that type binds nothing ([`Site`]), and
-/// a join point's, `comptime for`'s and closure literal's parameters. The parameters `params`
+/// `match` arm's pattern binders, and a join point's, `comptime for`'s and closure literal's
+/// parameters. The body is elaboration's output before it renames each binder spelled like a
+/// variant (`yan_elab`'s `variant_locals`), so a pattern's bare name is read with the type of
+/// the value it meets ([`Reading::Lowered`]): one that names a variant without fields of that
+/// type binds nothing at [`Site::Test`], and any other binds, as the surface wrote it. The parameters `params`
 /// are not among them. An arm of a `match` whose scrutinee has no declared type, a literal or a
 /// name the body does not bind, binds nothing here.
 pub fn binders(m: &Module, params: &[Param], body: &Block) -> Vec<(*const Name, Name)> {
@@ -414,11 +469,16 @@ fn walk<'m>(
     body: &Block,
     binders: Option<Vec<(*const Name, Name)>>,
 ) -> Captures<'m> {
+    let read = match binders {
+        Some(_) => Reading::Lowered,
+        None => Reading::Core,
+    };
     let mut w = Captures {
         m,
         scopes: vec![param_types(params)],
         out: HashMap::new(),
         binders,
+        read,
     };
     w.block(body);
     w
@@ -472,6 +532,9 @@ struct Captures<'m> {
     out: CaptureTypes,
     /// The binders the walk has met, by address, when [`binders`] asks for them.
     binders: Option<Vec<(*const Name, Name)>>,
+    /// How a bare name in a pattern reads: as elaboration wrote it for [`binders`], else as
+    /// Yan Core reads it.
+    read: Reading,
 }
 
 impl Captures<'_> {
@@ -502,7 +565,7 @@ impl Captures<'_> {
             StmtKind::Let { pat, ty, .. } => {
                 let scope = self.scopes.last_mut().expect("in a scope");
                 let binders = &mut self.binders;
-                bind(m, pat, ty, Site::Let, &mut |n, t| {
+                bind_as(m, pat, ty, Site::Let, self.read, &mut |n, t| {
                     scope.insert(n.clone(), t.clone());
                     met(binders, n);
                 });
@@ -516,7 +579,7 @@ impl Captures<'_> {
                     let mut bound = HashMap::new();
                     if let Some(t) = &ty {
                         let binders = &mut self.binders;
-                        bind(m, p, t, Site::Test, &mut |n, t| {
+                        bind_as(m, p, t, Site::Test, self.read, &mut |n, t| {
                             bound.insert(n.clone(), t.clone());
                             met(binders, n);
                         });
@@ -590,8 +653,34 @@ mod tests {
         };
         assert!(names(&Pat::Bind("A".into())).is_empty());
         assert_eq!(names(&Pat::Bind("a".into())), ["a"]);
-        // `B` has a field, so a name `B` is a binder.
-        assert_eq!(names(&Pat::Bind("B".into())), ["B"]);
+        // `B` has a field, and a bare `B` still names it (R1558, #4522).
+        assert!(names(&Pat::Bind("B".into())).is_empty());
+        // So does a variant of the prelude, with fields or without.
+        assert!(names(&Pat::Bind("Some".into())).is_empty());
+        assert!(names(&Pat::Bind("None".into())).is_empty());
+        assert!(names_variant(&m, "B") && names_variant(&m, "Ok") && !names_variant(&m, "a"));
+        assert_eq!(variants(&m.items).contains("B"), names_variant(&m, "B"));
+    }
+
+    #[test]
+    fn elaboration_output_reads_a_bare_name_by_the_type_it_meets() {
+        // Before elaboration renames them, a surface binder spelled like a variant is a bare
+        // name: `B` here, which has fields, and `A` in a field of another type (#4492).
+        let (m, d) = crate::parse(
+            "t.yir",
+            "module t\nsum S { A, B { x: i64 } }\nsum T { P { s: i64 } }\n\
+             fn f(let s: S, let t: T) -> Unit {\n    match s {\n        B => {}\n        A => {}\n    }\n\
+             \x20   match t {\n        P { s: A } => {}\n    }\n    ret ()\n}\n",
+        );
+        assert!(d.is_empty(), "{d:?}");
+        let m = m.expect("parses");
+        let ItemKind::Fn(f) = &m.items[2].kind else {
+            unreachable!()
+        };
+        let found: Vec<Name> = (binders(&m, &f.params, f.body.as_ref().unwrap()).into_iter())
+            .map(|(_, n)| n)
+            .collect();
+        assert_eq!(found, ["B", "A"]);
     }
 
     #[test]

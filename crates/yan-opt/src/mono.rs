@@ -141,7 +141,7 @@ fn mono_with_budget(
                     specs,
                     it.span,
                     &mut names,
-                    ctors.units(),
+                    ctors.variants(),
                 )?;
                 let env = yan_core::subst::env(&f.tparams, &args);
                 (env, ItemKind::Inst(Inst { args, def }))
@@ -231,7 +231,7 @@ fn bind_comptime_values(
     specs: Vec<Spec>,
     span: Span,
     names: &mut Names,
-    units: &HashSet<Name>,
+    variants: &HashSet<Name>,
 ) -> Result<(), Error> {
     let mut binds = Vec::new();
     let mut lits = HashMap::new();
@@ -258,7 +258,7 @@ fn bind_comptime_values(
                     let fresh = names.fresh("_capture", cap_params.len() + renames.len());
                     renames.insert(std::mem::replace(n, fresh.clone()), fresh);
                 }
-                hash::rename_captures(&mut spec.closure, renames, units);
+                hash::rename_captures(&mut spec.closure, renames, variants);
                 cap_params.extend(spec.caps.iter().map(|(n, t)| Param::Value {
                     comptime: false,
                     conv: Conv::Let,
@@ -412,11 +412,11 @@ fn closure_bind(spec: &Spec, span: Span) -> Stmt {
 }
 
 /// The closure's identity: the content hash of a function that only binds it over its captures,
-/// as a decimal so that it reads as an instance argument. `units` is `m`'s variants without
-/// fields, which the closure's patterns name as `m` does (#4512).
+/// as a decimal so that it reads as an instance argument. `variants` is `m`'s variants, which
+/// the closure's patterns name as `m` does (#4512, #4522).
 fn spec_id(
     m: &Module,
-    units: &HashSet<Name>,
+    variants: &HashSet<Name>,
     callee: &FnDef,
     spec: &Spec,
     span: Span,
@@ -449,7 +449,7 @@ fn spec_id(
         path: m.path.clone(),
         items: vec![item],
     };
-    let hex = hash::hash_module_within(&probe, units)
+    let hex = hash::hash_module_within(&probe, variants)
         .map_err(|e| Error::Unsupported(e.to_string()))?[0]
         .identity
         .group
@@ -743,7 +743,7 @@ impl<'a> Walk<'a> {
                         closure: closure.clone(),
                         caps: caps.clone(),
                     };
-                    match spec_id(self.m, self.ctors.units(), callee, &spec, c.span) {
+                    match spec_id(self.m, self.ctors.variants(), callee, &spec, c.span) {
                         Ok(id) => values.push(TArg::Nat(id)),
                         Err(e) => {
                             self.err.get_or_insert(e);

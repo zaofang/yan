@@ -1109,9 +1109,12 @@ fn field_path(p: &Place) -> Vec<Name> {
         .collect()
 }
 
-fn pat_names(p: &Pat, out: &mut Vec<Name>, variants: &HashMap<String, String>) {
+/// The names `p` binds as a part of a pattern or a `match` arm's (`bindings::Site::Test`): a bare
+/// name among `variants` (`own::Ctors::variants`), with fields or without, tests for that variant
+/// and binds nothing (R1558).
+fn pat_names(p: &Pat, out: &mut Vec<Name>, variants: &HashSet<Name>) {
     match p {
-        Pat::Bind(n) if !variants.contains_key(n) && n != "None" => out.push(n.clone()),
+        Pat::Bind(n) if !variants.contains(n) => out.push(n.clone()),
         Pat::Ctor {
             fields: Some((fs, _)),
             ..
@@ -1917,7 +1920,7 @@ impl<'g, 'm> Cx<'g, 'm> {
         span: Span,
     ) -> ArmScope {
         let mut names = Vec::new();
-        pat_names(p, &mut names, &self.g.variant_of);
+        pat_names(p, &mut names, self.g.ctors.variants());
         let scope = ArmScope {
             order_len: self.order.len(),
             outer: names
@@ -2639,7 +2642,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             });
         }
         let mut names = Vec::new();
-        pat_names(p, &mut names, &self.g.variant_of);
+        pat_names(p, &mut names, self.g.ctors.variants());
         for n in names {
             let t = typed.remove(&n);
             self.bind(&n, t, Kind::Let, span, true);
@@ -2697,7 +2700,7 @@ impl<'g, 'm> Cx<'g, 'm> {
         {
             for (sub, t) in ps.iter().zip(ts) {
                 match sub {
-                    Pat::Bind(n) if !self.g.variant_of.contains_key(n) => {
+                    Pat::Bind(n) if !self.g.ctors.variants().contains(n) => {
                         out.insert(n.clone(), t.clone());
                     }
                     _ => self.field_binders(sub, Some(t), out),
@@ -2724,7 +2727,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 continue;
             };
             match sub {
-                Pat::Bind(n) if !self.g.variant_of.contains_key(n) => {
+                Pat::Bind(n) if !self.g.ctors.variants().contains(n) => {
                     out.insert(n.clone(), field.ty.clone());
                 }
                 _ => self.field_binders(sub, Some(&field.ty), out),

@@ -16,7 +16,7 @@ pub(crate) fn module(m: &Module) -> Module {
     let mut u = Unshadow {
         m,
         names: Names::new(m),
-        units: copy.units(),
+        variants: copy.variants(),
         branch_jps: HashSet::new(),
         hoisted: Vec::new(),
     };
@@ -37,7 +37,8 @@ pub(crate) fn module(m: &Module) -> Module {
 struct Unshadow<'a> {
     m: &'a Module,
     names: Names,
-    units: &'a HashSet<Name>,
+    /// The variants, which a bare name in a pattern tests for (`own::Ctors::variants`).
+    variants: &'a HashSet<Name>,
     /// The join points that are part of a `par` branch (`bindings::branch_jps`): what their
     /// bodies bind is owned to the end of the enclosing block, so a later binder of one of
     /// those names hides it, as drop elaboration keys by name.
@@ -68,7 +69,7 @@ impl Unshadow<'_> {
                 vis.extend(std::mem::take(&mut self.hoisted));
             }
             if let StmtKind::Let { pat, .. } = &b.stmts[i].kind {
-                binders(pat, true, self.units, &mut bound);
+                binders(pat, true, self.variants, &mut bound);
             }
             for x in bound {
                 if !vis.contains(&x) {
@@ -95,7 +96,7 @@ impl Unshadow<'_> {
     fn ren(&mut self, x: &Name) -> Ren {
         Ren {
             y: self.names.fresh(&format!("{x}_"), 1),
-            unit: self.units.contains(x),
+            variant: self.variants.contains(x),
             x: x.clone(),
         }
     }
@@ -156,7 +157,7 @@ impl Unshadow<'_> {
             StmtKind::Match { arms, .. } => {
                 for (p, b) in arms {
                     let mut names = Vec::new();
-                    binders(p, false, self.units, &mut names);
+                    binders(p, false, self.variants, &mut names);
                     self.scope(names, b, vis, &mut |r| r.pat(p, false));
                 }
             }
@@ -181,7 +182,7 @@ impl Unshadow<'_> {
                 let jp = yan_core::bindings::jp_exports(self.m, blocks);
                 let want: HashSet<*const Stmt> = jp.keys().copied().collect();
                 let mut before = HashMap::new();
-                let_binders(blocks, &want, self.units, &mut before);
+                let_binders(blocks, &want, self.variants, &mut before);
                 for b in blocks.iter() {
                     self.branch_jps.extend(yan_core::bindings::branch_jps(b));
                 }
@@ -201,7 +202,7 @@ impl Unshadow<'_> {
                 bound.extend(seen.into_iter().filter(|n| !vis.contains(n)));
                 // Each exported name is read after the `par` by the name its `let` has now.
                 let mut after = HashMap::new();
-                let_binders(blocks, &want, self.units, &mut after);
+                let_binders(blocks, &want, self.variants, &mut after);
                 for (s, names) in jp {
                     let (Some(before), Some(after)) = (before.get(&s), after.get(&s)) else {
                         continue;
@@ -217,7 +218,7 @@ impl Unshadow<'_> {
                             made.push(Ren {
                                 x: x.clone(),
                                 y: y.clone(),
-                                unit: self.units.contains(x),
+                                variant: self.variants.contains(x),
                             });
                         }
                     }
@@ -236,7 +237,7 @@ impl Unshadow<'_> {
 fn let_binders(
     blocks: &[Block],
     want: &HashSet<*const Stmt>,
-    units: &HashSet<Name>,
+    variants: &HashSet<Name>,
     out: &mut HashMap<*const Stmt, Vec<Name>>,
 ) {
     for b in blocks {
@@ -244,11 +245,11 @@ fn let_binders(
             match &s.kind {
                 StmtKind::Let { pat, .. } if want.contains(&std::ptr::from_ref(s)) => {
                     let mut names = Vec::new();
-                    binders(pat, true, units, &mut names);
+                    binders(pat, true, variants, &mut names);
                     out.insert(std::ptr::from_ref(s), names);
                 }
                 StmtKind::Jp { body, .. } => {
-                    let_binders(std::slice::from_ref(body), want, units, out)
+                    let_binders(std::slice::from_ref(body), want, variants, out)
                 }
                 _ => {}
             }
@@ -262,18 +263,20 @@ fn param_name(p: &Param) -> &Name {
     }
 }
 
-/// The names `p` binds; at a `match` arm (`whole` false) a bare name of a variant without fields
-/// tests for it instead (`bindings::Site`).
-fn binders(p: &Pat, whole: bool, units: &HashSet<Name>, out: &mut Vec<Name>) {
+/// The names `p` binds; at a `match` arm (`whole` false) a bare name of a variant, with fields or
+/// without, tests for it instead (`bindings::Site`).
+fn binders(p: &Pat, whole: bool, variants: &HashSet<Name>, out: &mut Vec<Name>) {
     match p {
-        Pat::Bind(x) if (whole || !units.contains(x)) && !out.contains(x) => out.push(x.clone()),
+        Pat::Bind(x) if (whole || !variants.contains(x)) && !out.contains(x) => out.push(x.clone()),
         Pat::Ctor {
             fields: Some((fs, _)),
             ..
-        } => fs.iter().for_each(|(_, p)| binders(p, false, units, out)),
-        Pat::Tuple(ps) | Pat::Or(ps) => ps.iter().for_each(|p| binders(p, false, units, out)),
+        } => fs
+            .iter()
+            .for_each(|(_, p)| binders(p, false, variants, out)),
+        Pat::Tuple(ps) | Pat::Or(ps) => ps.iter().for_each(|p| binders(p, false, variants, out)),
         Pat::Slice { elems, rest } => {
-            elems.iter().for_each(|p| binders(p, false, units, out));
+            elems.iter().for_each(|p| binders(p, false, variants, out));
             if let Some(Some(x)) = rest
                 && !out.contains(x)
             {
@@ -284,12 +287,12 @@ fn binders(p: &Pat, whole: bool, units: &HashSet<Name>, out: &mut Vec<Name>) {
     }
 }
 
-/// Renames local `x` to `y`. A bare name that is a variant without fields tests for it at a
-/// `match` arm or inside a pattern (`bindings::Site`), so there it is never the local.
+/// Renames local `x` to `y`. A bare name that is a variant, with fields or without, tests for it
+/// at a `match` arm or inside a pattern (`bindings::Site`), so there it is never the local.
 struct Ren {
     x: Name,
     y: Name,
-    unit: bool,
+    variant: bool,
 }
 
 impl Ren {
@@ -301,7 +304,7 @@ impl Ren {
 
     fn pat(&self, p: &mut Pat, whole: bool) {
         match p {
-            Pat::Bind(n) if whole || !self.unit => self.name(n),
+            Pat::Bind(n) if whole || !self.variant => self.name(n),
             Pat::Ctor {
                 fields: Some((fs, _)),
                 ..

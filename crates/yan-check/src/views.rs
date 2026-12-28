@@ -588,7 +588,7 @@ fn binders(g: &Globals<'_>, p: &Pat, site: Site) -> Vec<Name> {
         return vec![n.clone()];
     }
     let mut out = Vec::new();
-    super::pat_names(p, &mut out, &g.variant_of);
+    super::pat_names(p, &mut out, g.ctors.variants());
     out
 }
 
@@ -1819,7 +1819,7 @@ impl<'g, 'a> Fx<'g, 'a> {
                         // What the arm binds, as the checker scopes it: a variant's name tests
                         // for the variant and leaves an outer binding of it in sight.
                         let mut names = Vec::new();
-                        super::pat_names(p, &mut names, &self.g.variant_of);
+                        super::pat_names(p, &mut names, self.g.ctors.variants());
                         let names: Vec<&str> = names.iter().map(Name::as_str).collect();
                         scope = nested(scope, &names, typed, arm, true, out);
                     }

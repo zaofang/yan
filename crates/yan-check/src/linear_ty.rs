@@ -190,9 +190,10 @@ impl Cx<'_, '_> {
             return true;
         }
         match (p, t) {
-            (Pat::Bind(n), _) => match self.g.variant_of.get(n) {
-                Some(_) => self.ctor_fields(n, t).is_some_and(|fs| fs.is_empty()),
-                None => n != "None",
+            // A variant's bare name tests for it, whatever its fields, and binds none (R1558).
+            (Pat::Bind(n), _) => match self.g.ctors.variants().contains(n) {
+                true => self.ctor_fields(n, t).is_some_and(|fs| fs.is_empty()),
+                false => true,
             },
             (Pat::Ctor { path, fields }, _) => {
                 let Some(name) = path.last() else {
