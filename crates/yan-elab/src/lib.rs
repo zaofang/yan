@@ -75,6 +75,7 @@ mod tyapp;
 mod tybounds;
 mod typefn;
 mod unit;
+mod variant_locals;
 mod views;
 mod wire;
 mod wire_schema;
@@ -1682,11 +1683,12 @@ fn elaborate_linked_in(
         .and_then(|s| s.to_str())
         .unwrap_or("main")
         .to_owned();
-    let module = y::Module {
+    let mut module = y::Module {
         header: Vec::new(),
         path: vec![stem],
         items,
     };
+    let written = variant_locals::rename(&mut module);
     let hashes = yan_core::hash::hash_module(&module).map_err(|e| Unsupported {
         what: e.to_string(),
         at: Some(e.0),
@@ -1708,7 +1710,9 @@ fn elaborate_linked_in(
             _ => false,
         };
         if !copy {
-            table.set_names(&key, h.names);
+            let names = h.names.into_iter();
+            let names = names.map(|k| written[n].get(&k).cloned().unwrap_or(k));
+            table.set_names(&key, names.collect());
         }
         for (_, attach, text) in docs.iter().filter(|d| d.0 == n) {
             let t = Trivia::Comment {

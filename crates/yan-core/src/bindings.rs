@@ -393,13 +393,35 @@ pub type CaptureTypes = HashMap<*const Closure, Vec<Option<Type>>>;
 
 /// [`CaptureTypes`] of the closure literals in a body with parameters `params`, at any depth.
 pub fn capture_types(m: &Module, params: &[Param], body: &Block) -> CaptureTypes {
+    walk(m, params, body, None).out
+}
+
+/// Each name a body with parameters `params` binds, by address and with its name, in walk order: a `let`'s and a
+/// `match` arm's pattern binders, read with the type of the value they meet as [`bind`] reads
+/// them, so a name there of a variant without fields of that type binds nothing ([`Site`]), and
+/// a join point's, `comptime for`'s and closure literal's parameters. The parameters `params`
+/// are not among them. An arm of a `match` whose scrutinee has no declared type, a literal or a
+/// name the body does not bind, binds nothing here.
+pub fn binders(m: &Module, params: &[Param], body: &Block) -> Vec<(*const Name, Name)> {
+    walk(m, params, body, Some(Vec::new()))
+        .binders
+        .unwrap_or_default()
+}
+
+fn walk<'m>(
+    m: &'m Module,
+    params: &[Param],
+    body: &Block,
+    binders: Option<Vec<(*const Name, Name)>>,
+) -> Captures<'m> {
     let mut w = Captures {
         m,
         scopes: vec![param_types(params)],
         out: HashMap::new(),
+        binders,
     };
     w.block(body);
-    w.out
+    w
 }
 
 /// [`CaptureTypes`] of every closure literal in the bodies of `m`'s functions, instances,
@@ -437,10 +459,19 @@ fn param_types(params: &[Param]) -> HashMap<Name, Type> {
         .collect()
 }
 
+/// Records binder `n` where [`binders`] asks for them.
+fn met(binders: &mut Option<Vec<(*const Name, Name)>>, n: &Name) {
+    if let Some(b) = binders {
+        b.push((std::ptr::from_ref(n), n.clone()));
+    }
+}
+
 struct Captures<'m> {
     m: &'m Module,
     scopes: Vec<HashMap<Name, Type>>,
     out: CaptureTypes,
+    /// The binders the walk has met, by address, when [`binders`] asks for them.
+    binders: Option<Vec<(*const Name, Name)>>,
 }
 
 impl Captures<'_> {
@@ -470,8 +501,10 @@ impl Captures<'_> {
         match &s.kind {
             StmtKind::Let { pat, ty, .. } => {
                 let scope = self.scopes.last_mut().expect("in a scope");
+                let binders = &mut self.binders;
                 bind(m, pat, ty, Site::Let, &mut |n, t| {
                     scope.insert(n.clone(), t.clone());
+                    met(binders, n);
                 });
             }
             StmtKind::Match { scrutinee, arms } => {
@@ -482,15 +515,21 @@ impl Captures<'_> {
                 for (p, b) in arms {
                     let mut bound = HashMap::new();
                     if let Some(t) = &ty {
+                        let binders = &mut self.binders;
                         bind(m, p, t, Site::Test, &mut |n, t| {
                             bound.insert(n.clone(), t.clone());
+                            met(binders, n);
                         });
                     }
                     self.within(bound, b);
                 }
             }
-            StmtKind::Jp { params, body, .. } => self.within(param_types(params), body),
+            StmtKind::Jp { params, body, .. } => {
+                self.param_binders(params);
+                self.within(param_types(params), body)
+            }
             StmtKind::ComptimeFor { name, ty, body, .. } => {
+                met(&mut self.binders, name);
                 self.within(HashMap::from([(name.clone(), ty.clone())]), body)
             }
             StmtKind::Par { blocks, .. } => {
@@ -499,6 +538,15 @@ impl Captures<'_> {
                 (self.scopes.last_mut().expect("in a scope")).extend(exported);
             }
             _ => children(s).into_iter().for_each(|b| self.block(b)),
+        }
+    }
+
+    /// The value parameters `ps` of a join point or closure literal, as binders.
+    fn param_binders(&mut self, ps: &[Param]) {
+        for p in ps {
+            if let Param::Value { name, .. } = p {
+                met(&mut self.binders, name);
+            }
         }
     }
 
@@ -512,6 +560,7 @@ impl Captures<'_> {
             }
         }
         self.out.insert(std::ptr::from_ref(c), tys);
+        self.param_binders(&c.params);
         let outer = std::mem::replace(&mut self.scopes, vec![bound]);
         self.block(&c.body);
         self.scopes = outer;
