@@ -184,9 +184,11 @@ fn ex_errors_keep_their_fixes_when_written_as_printed() {
     );
     let d = json_diags(&out, "E200");
     assert_eq!(d.len(), 1, "{out}");
-    // A `.yn` call's near-name fix covers the whole call and would drop its argument, so
-    // verification drops it (#3414).
-    assert!(spans(&d[0]).is_empty(), "{out}");
+    // A `.yn` call's span is its callee's, so the near-name fix replaces the name alone and
+    // verifies (#3414).
+    assert_eq!(spans(&d[0]), [(2, 10)], "{out}");
+    assert_eq!(d[0]["fixes"][0]["verified"], true, "{out}");
+    assert_eq!(d[0]["fixes"][0]["edits"][0]["text"], "double", "{out}");
 }
 
 /// An `ex` error in a module that stops at elaboration keeps a fix only once it is verified

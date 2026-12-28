@@ -1,29 +1,6 @@
 use super::*;
 
 impl Lower<'_, '_, '_> {
-    /// `at` widened from the callee name to the closing parenthesis of its call, on one line.
-    fn call_span(&self, at: Span) -> Option<Span> {
-        let line = self.cx.src.lines().nth(at.line.checked_sub(1)? as usize)?;
-        let from = at.end_col.saturating_sub(1) as usize;
-        let mut depth = 0u32;
-        for (i, c) in line.get(from..)?.char_indices() {
-            match c {
-                '(' => depth += 1,
-                ')' if depth == 1 => {
-                    return Some(Span {
-                        end_line: at.line,
-                        end_col: (from + i + 2) as u32,
-                        ..at
-                    });
-                }
-                ')' => depth = depth.checked_sub(1)?,
-                _ if depth == 0 => return None,
-                _ => {}
-            }
-        }
-        None
-    }
-
     pub(super) fn rhs(&mut self, e: &j::Expr, want: Option<&Ty>) -> R<(Rhs, Ty)> {
         self.rhs_inner(e, want).map_err(|u| u.at(e.span))
     }
@@ -644,9 +621,8 @@ impl Lower<'_, '_, '_> {
                         }
                         _ => {
                             self.err("E315", at, yan_diag::message("E315", &[]));
-                            if let (Some(whole), true) =
-                                (self.call_span(at), self.fail_target().is_some())
-                            {
+                            let whole = crate::accuracy::whole_call(self.cx.src, at);
+                            if let (Some(whole), true) = (whole, self.fail_target().is_some()) {
                                 let fixed = format!("{}?", self.cx.text(whole));
                                 self.cx.fix(
                                     Applicability::Auto,
@@ -654,7 +630,7 @@ impl Lower<'_, '_, '_> {
                                     whole,
                                     &fixed,
                                 );
-                            } else if let Some(whole) = self.call_span(at) {
+                            } else if let Some(whole) = whole {
                                 let fixed = format!("{} else ...", self.cx.text(whole));
                                 self.cx.fix(
                                     Applicability::Template,

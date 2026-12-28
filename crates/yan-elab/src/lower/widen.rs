@@ -107,6 +107,8 @@ impl Lower<'_, '_, '_> {
         if self.widens(got, want).is_err() {
             return;
         }
+        // The fix wraps the whole value: a call's span is its callee's (#3414).
+        let at = crate::accuracy::whole_call(self.cx.src, at).unwrap_or(at);
         if let Some(text) = span_text(self.cx.src, at) {
             let title = yan_diag::message("E201.widen_fix", &[]);
             self.cx
