@@ -72,6 +72,9 @@ impl<'a> Fold<'a> {
         if let Some(x) = self.std_ctor(c, module, f)? {
             return Ok(x);
         }
+        if let Some(x) = self.clamped_slice(c, module, f)? {
+            return Ok(x);
+        }
         let vals = self.values(c);
         // Collection constructors and builtins (13.3).
         match (module, f, vals.len()) {

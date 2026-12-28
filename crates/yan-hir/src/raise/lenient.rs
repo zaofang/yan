@@ -193,6 +193,8 @@ fn unlenient(code: &str, callee: &str, alias: Option<&str>, x: Expr) -> Result<E
             let step = parts[2].is_some();
             Ok(e(ExprKind::Slice(s, parts, step)))
         }
+        // `v[a:b]` by `int` ends on a `StrView` is `str_slices.slice_clamped(v, a, b)` (#2835).
+        ("N50", "std.str_slices.slice_clamped") => str_view_slice(x),
         // `int(s)` and `float(s)` on a `str` are `s.int_of()` and `s.float_of()`.
         ("N51", "std.text.int_of" | "std.text.float_of") => {
             let f = if callee.ends_with("int_of") {
@@ -263,4 +265,27 @@ fn unlenient(code: &str, callee: &str, alias: Option<&str>, x: Expr) -> Result<E
         },
         _ => Err(x),
     }
+}
+
+/// `v[a:b]` from `x`, the default printing of N50's `std.str_slices.slice_clamped(v, a, b)`: the
+/// call through its module, or on `v`, with an absent end `None`. `Err(x)` for another shape.
+fn str_view_slice(x: Expr) -> Result<Expr, Expr> {
+    let through = matches!(&x.kind, ExprKind::Call(f, args)
+        if args.len() == 3 && args.iter().all(|a| a.name.is_none())
+            && matches!(&f.kind, ExprKind::Attr(m, g, _) if g == "slice_clamped" && is_name(m, "str_slices")));
+    if !through && is_method(&x, "slice_clamped", 2).is_none() {
+        return Err(x);
+    }
+    let (f, args) = args_of(x);
+    let mut args = args.into_iter().map(arg_expr);
+    let v = match f.kind {
+        ExprKind::Attr(v, _, _) if !through => *v,
+        _ => args.next().expect("three"),
+    };
+    let mut end = || {
+        let b = args.next().expect("two ends");
+        (!matches!(b.kind, ExprKind::Lit(Lit::None))).then(|| Box::new(b))
+    };
+    let (start, stop) = (end(), end());
+    Ok(e(ExprKind::Slice(Box::new(v), [start, stop, None], false)))
 }
