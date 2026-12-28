@@ -40,6 +40,15 @@ pub(crate) enum Space {
 
 static WILD: Pat = Pat::Wild;
 
+/// What coverage reads a pattern against: a type's values, and the module's variants, with
+/// fields or without (`yan_core::bindings::variants`). A bare name among them tests for that
+/// variant as `B { .. }` does and is no wildcard, whatever type it meets (R1558); any other bare
+/// name binds and covers every value.
+pub(crate) struct Values<'a> {
+    pub space: &'a dyn Fn(&Type) -> Space,
+    pub variants: &'a HashSet<Name>,
+}
+
 enum Head<'p> {
     Wild,
     Ctor(usize, Vec<&'p Pat>),
@@ -48,18 +57,14 @@ enum Head<'p> {
 }
 
 /// The variants in `ctors` of the scrutinee that some value reaches without matching any of
-/// `arms`. `space` gives a type's values.
-pub(crate) fn unmatched<'a>(
-    ctors: &'a [Ctor],
-    arms: &[&Pat],
-    space: &dyn Fn(&Type) -> Space,
-) -> Vec<&'a str> {
+/// `arms`. `v` gives a type's values.
+pub(crate) fn unmatched<'a>(ctors: &'a [Ctor], arms: &[&Pat], v: &Values) -> Vec<&'a str> {
     let rows: Vec<Vec<&Pat>> = arms.iter().map(|p| vec![*p]).collect();
     let rows = expand(rows);
     (ctors.iter().enumerate())
         .filter(|(i, c)| {
             let tys: Vec<Type> = c.fields.iter().map(|(_, t)| t.clone()).collect();
-            missing(&specialize(&rows, *i, ctors), &tys, space).is_some()
+            missing(&specialize(&rows, *i, ctors, v), &tys, v).is_some()
         })
         .map(|(_, c)| c.name.as_str())
         .collect()
@@ -67,23 +72,23 @@ pub(crate) fn unmatched<'a>(
 
 /// A value of type `ty` that no arm matches, written as a pattern; `None` when every value
 /// matches one.
-pub(crate) fn witness(ty: &Type, arms: &[&Pat], space: &dyn Fn(&Type) -> Space) -> Option<Pat> {
+pub(crate) fn witness(ty: &Type, arms: &[&Pat], v: &Values) -> Option<Pat> {
     let rows: Vec<Vec<&Pat>> = arms.iter().map(|p| vec![*p]).collect();
-    missing(&rows, std::slice::from_ref(ty), space).and_then(|mut w| w.pop())
+    missing(&rows, std::slice::from_ref(ty), v).and_then(|mut w| w.pop())
 }
 
 /// A row of patterns over `tys` that matches values no row of `rows` matches, or `None` when
 /// a row of wildcards is not useful against `rows`.
-fn missing(rows: &[Vec<&Pat>], tys: &[Type], space: &dyn Fn(&Type) -> Space) -> Option<Vec<Pat>> {
+fn missing(rows: &[Vec<&Pat>], tys: &[Type], v: &Values) -> Option<Vec<Pat>> {
     let Some((ty, rest)) = tys.split_first() else {
         return rows.is_empty().then(Vec::new);
     };
     let rows = expand(rows.to_vec());
-    let heads_wild = rows.iter().all(|r| wild(r[0], &[]));
-    let (head, tail) = match space(ty) {
+    let heads_wild = rows.iter().all(|r| wild(r[0], &[], v));
+    let (head, tail) = match (v.space)(ty) {
         Space::Ctors(ctors) => {
             let used: HashSet<usize> = (rows.iter())
-                .filter_map(|r| match head(r[0], &ctors) {
+                .filter_map(|r| match head(r[0], &ctors, v) {
                     Head::Ctor(i, _) => Some(i),
                     _ => None,
                 })
@@ -94,12 +99,12 @@ fn missing(rows: &[Vec<&Pat>], tys: &[Type], space: &dyn Fn(&Type) -> Space) -> 
                     let tys: Vec<Type> = (c.fields.iter().map(|(_, t)| t.clone()))
                         .chain(rest.iter().cloned())
                         .collect();
-                    let mut w = missing(&specialize(&rows, i, &ctors), &tys, space)?;
+                    let mut w = missing(&specialize(&rows, i, &ctors, v), &tys, v)?;
                     let tail = w.split_off(c.fields.len());
                     Some([vec![build(c, w)], tail].concat())
                 });
             }
-            let tail = missing(&default(&rows, Some(&ctors)), rest, space)?;
+            let tail = missing(&default(&rows, Some(&ctors), v), rest, v)?;
             // A constructor no row names, with wildcards for its fields.
             let head = match (0..ctors.len()).find(|i| !used.contains(i)) {
                 Some(i) if !used.is_empty() => {
@@ -110,15 +115,13 @@ fn missing(rows: &[Vec<&Pat>], tys: &[Type], space: &dyn Fn(&Type) -> Space) -> 
             };
             (head, tail)
         }
-        Space::List(elem) if !heads_wild => return list(&rows, &elem, rest, space),
+        Space::List(elem) if !heads_wild => return list(&rows, &elem, rest, v),
         Space::Unknown if !heads_wild => return None,
         Space::Open => {
-            let tail = missing(&default(&rows, None), rest, space)?;
+            let tail = missing(&default(&rows, None, v), rest, v)?;
             (fresh_int(&rows).unwrap_or(Pat::Wild), tail)
         }
-        Space::List(_) | Space::Unknown => {
-            (Pat::Wild, missing(&default(&rows, None), rest, space)?)
-        }
+        Space::List(_) | Space::Unknown => (Pat::Wild, missing(&default(&rows, None, v), rest, v)?),
     };
     Some([vec![head], tail].concat())
 }
@@ -126,12 +129,7 @@ fn missing(rows: &[Vec<&Pat>], tys: &[Type], space: &dyn Fn(&Type) -> Space) -> 
 /// [`missing`] for a list column whose rows hold slice patterns: each length up to `n` is a
 /// constructor with that many elements, and every length from `n` on is one with `n`, where `n`
 /// is one past the longest fixed pattern and at least the longest prefix.
-fn list(
-    rows: &[Vec<&Pat>],
-    elem: &Type,
-    rest: &[Type],
-    space: &dyn Fn(&Type) -> Space,
-) -> Option<Vec<Pat>> {
+fn list(rows: &[Vec<&Pat>], elem: &Type, rest: &[Type], v: &Values) -> Option<Vec<Pat>> {
     let shape = |p: &Pat| match p {
         Pat::Slice { elems, rest } => Some((elems.len(), rest.is_some())),
         _ => None,
@@ -145,7 +143,7 @@ fn list(
         let spec: Vec<Vec<&Pat>> = (rows.iter())
             .filter_map(|r| {
                 let mut out: Vec<&Pat> = match r[0] {
-                    p if wild(p, &[]) => vec![&WILD; len],
+                    p if wild(p, &[], v) => vec![&WILD; len],
                     Pat::Slice { elems, rest } => {
                         let fits = match rest {
                             Some(_) => elems.len() <= len,
@@ -167,7 +165,7 @@ fn list(
         let tys: Vec<Type> = std::iter::repeat_n(elem.clone(), len)
             .chain(rest.iter().cloned())
             .collect();
-        let mut w = missing(&spec, &tys, space)?;
+        let mut w = missing(&spec, &tys, v)?;
         let tail = w.split_off(len);
         let head = Pat::Slice {
             elems: w,
@@ -235,11 +233,16 @@ fn expand(rows: Vec<Vec<&Pat>>) -> Vec<Vec<&Pat>> {
 }
 
 /// The rows that match constructor `i`, with its fields in place of the first column.
-fn specialize<'p>(rows: &[Vec<&'p Pat>], i: usize, ctors: &[Ctor]) -> Vec<Vec<&'p Pat>> {
+fn specialize<'p>(
+    rows: &[Vec<&'p Pat>],
+    i: usize,
+    ctors: &[Ctor],
+    v: &Values,
+) -> Vec<Vec<&'p Pat>> {
     let arity = ctors[i].fields.len();
     (rows.iter())
         .filter_map(|r| {
-            let mut out: Vec<&Pat> = match head(r[0], ctors) {
+            let mut out: Vec<&Pat> = match head(r[0], ctors, v) {
                 Head::Wild => vec![&WILD; arity],
                 Head::Ctor(j, fs) if j == i => fs,
                 _ => return None,
@@ -251,33 +254,35 @@ fn specialize<'p>(rows: &[Vec<&'p Pat>], i: usize, ctors: &[Ctor]) -> Vec<Vec<&'
 }
 
 /// The rows whose first pattern matches every value, without that column.
-fn default<'p>(rows: &[Vec<&'p Pat>], ctors: Option<&[Ctor]>) -> Vec<Vec<&'p Pat>> {
+fn default<'p>(rows: &[Vec<&'p Pat>], ctors: Option<&[Ctor]>, v: &Values) -> Vec<Vec<&'p Pat>> {
     (rows.iter())
         .filter(|r| match ctors {
-            Some(c) => matches!(head(r[0], c), Head::Wild),
-            None => wild(r[0], &[]),
+            Some(c) => matches!(head(r[0], c, v), Head::Wild),
+            None => wild(r[0], &[], v),
         })
         .map(|r| r[1..].to_vec())
         .collect()
 }
 
-fn wild(p: &Pat, ctors: &[Ctor]) -> bool {
+/// Whether `p` matches every value: a wildcard, or a bare name that binds ([`Values`]).
+fn wild(p: &Pat, ctors: &[Ctor], v: &Values) -> bool {
     match p {
         Pat::Wild => true,
-        Pat::Bind(n) => !ctors.iter().any(|c| &c.name == n),
+        Pat::Bind(n) => !v.variants.contains(n) && !ctors.iter().any(|c| &c.name == n),
         _ => false,
     }
 }
 
-fn head<'p>(p: &'p Pat, ctors: &[Ctor]) -> Head<'p> {
-    if wild(p, ctors) {
+fn head<'p>(p: &'p Pat, ctors: &[Ctor], v: &Values) -> Head<'p> {
+    if wild(p, ctors, v) {
         return Head::Wild;
     }
     let index = |name: &str| ctors.iter().position(|c| c.name == name);
     match p {
+        // A variant of another type covers nothing here, as its `B { .. }` does.
         Pat::Bind(n) => match index(n) {
             Some(i) => Head::Ctor(i, vec![&WILD; ctors[i].fields.len()]),
-            None => Head::Wild,
+            None => Head::Opaque,
         },
         Pat::Ctor { path, fields } => {
             let found = index(&path.join(".")).or_else(|| path.last().and_then(|l| index(l)));
