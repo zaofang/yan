@@ -1,0 +1,21 @@
+module in
+
+sum S { A, B { x: i64 } }
+
+fn f(let s: S) -> i64 {
+    match s {
+        B => {
+            ret 1
+        }
+        A => {
+            ret 2
+        }
+    }
+}
+
+fn main(cap io: Io) -> Unit {
+    let _t1: i64 = f(let A)
+    let _t2: Str = std.fmt.show[i64](let _t1)
+    std.io.print(cap io, let _t2)
+    ret ()
+}

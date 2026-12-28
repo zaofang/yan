@@ -1,0 +1,41 @@
+-- spec: 3.5, 15.3
+-- rows: R1558, R371
+-- note: a bare name of a variant with fields in a pattern tests for that variant, at the top of an arm, nested and under a guard, as Yan Core reads it; it was a binder that caught every value (#4526)
+-- stdout:
+-- 2
+-- 1
+-- 2
+-- 1
+-- 3
+-- 2
+-- 1
+
+type S = A() | B(x: int)
+
+type T = P(s: S) | Q()
+
+top(s: S) -> int =
+  match s
+    B -> 1
+    A() -> 2
+
+nested(t: T) -> int =
+  match t
+    P(B) -> 1
+    P(A()) -> 2
+    Q() -> 3
+
+guarded(s: S, k: int) -> int =
+  match s
+    B if k > 0 -> 1
+    B() -> 3
+    A() -> 2
+
+main() uses io =
+  io.print("\(top(A()))")
+  io.print("\(top(B(7)))")
+  io.print("\(nested(P(A())))")
+  io.print("\(nested(P(B(1))))")
+  io.print("\(nested(Q()))")
+  io.print("\(guarded(A(), 1))")
+  io.print("\(guarded(B(1), 1))")

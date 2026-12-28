@@ -1,0 +1,15 @@
+# spec: 3.5, 14.1
+# rows: R1558, R1545
+# note: a bare name of a variant with fields nested in a class pattern covers only that variant, so `case P(B):` with `case Q():` leaves `P(A())` unmatched; it was a binder that covered every `P` (#4526)
+# expect: E503 at 11:5
+
+type S = A() | B(x: int)
+
+type T = P(s: S) | Q()
+
+def nested(t: T) -> int:
+    match t:
+        case P(B):
+            return 1
+        case Q():
+            return 3

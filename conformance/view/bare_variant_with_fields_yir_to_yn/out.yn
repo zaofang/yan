@@ -1,0 +1,8 @@
+type S = A() | B(x: int)
+
+f(s: S) -> int =
+  match s
+    B() -> 1
+    A() -> 2
+
+main() uses io = io.print("\(f(A()))")
