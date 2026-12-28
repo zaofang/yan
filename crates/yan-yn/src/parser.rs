@@ -1311,6 +1311,29 @@ impl<'a> Parser<'a> {
         self.diags.push(d);
     }
 
+    /// No statement has a top-level `->`, because a lambda is not a statement (15.2, R464): a
+    /// lambda statement is E100, and the fix parenthesizes a one-line one.
+    fn lambda_statement(&mut self, span: Span) {
+        let line = self.slice(span);
+        let mut d = Diagnostic::error(
+            "E100",
+            self.file,
+            span,
+            &line,
+            yan_diag::message("E100.lambda_statement", &[]),
+        );
+        if span.line == span.end_line {
+            d = d.with_fix(
+                yan_diag::Applicability::Auto,
+                yan_diag::message("E100.fix_parenthesize_lambda", &[]),
+                span,
+                &line,
+                &format!("({line})"),
+            );
+        }
+        self.diags.push(d);
+    }
+
     fn contracts(&mut self, words: &[&str]) -> P<Vec<Contract>> {
         let mut out = Vec::new();
         loop {
@@ -1681,7 +1704,15 @@ impl<'a> Parser<'a> {
                 })
             }
             _ => {
+                let lambda = match self.peek() {
+                    Tok::Name(_) => *self.peek_n(1) == Tok::Punct("->"),
+                    Tok::Punct("(") | Tok::SplParen => self.closes_with_arrow(0),
+                    _ => false,
+                };
                 let e = self.expr()?;
+                if lambda {
+                    self.lambda_statement(e.span);
+                }
                 if let Tok::Punct(op) = self.peek()
                     && ASSIGN_OPS.contains(op)
                 {
