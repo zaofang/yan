@@ -37604,6 +37604,25 @@
    "exit": 0
   },
   {
+   "path": "yir/run/int_literal_pattern_at_float.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.4",
+    "3.5",
+    "11.1"
+   ],
+   "rows": [
+    "R656",
+    "R1558",
+    "R1390"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1\n0\n0\n2\n3\n2\n2\n53\n127\n2\n1\n",
+   "exit": 0
+  },
+  {
    "path": "yir/run/join_point_body_rebinds_for_the_body.yir",
    "kind": "run",
    "milestone": "M0",

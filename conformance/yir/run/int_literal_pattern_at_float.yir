@@ -1,0 +1,76 @@
+-- spec: 3.4, 3.5, 11.1
+-- rows: R656, R1558, R1390
+-- note: an integer literal pattern at `f64` is the float of its value, as an integer literal bound at a float type is (R656, R1558), and tests IEEE 754 equality as a float literal pattern does (R1390): `1` matches `1.0`, `0` matches `0.0` and `-0.0`, nothing matches a NaN, an infinity or `1.5`, and a literal exact as a float such as 2^53 or 2^127 matches that float, also over a type parameter at `T = f64`; the interpreter compared the literal's integer with the float by variant and matched none of them (#4549)
+-- stdout:
+-- 1
+-- 0
+-- 0
+-- 2
+-- 3
+-- 2
+-- 2
+-- 53
+-- 127
+-- 2
+-- 1
+
+module conf.int_literal_pattern_at_float
+
+fn pick(let v: f64) -> i64 {
+    match v {
+        1 => { ret 1 }
+        0 => { ret 0 }
+        -3 => { ret 3 }
+        9007199254740992 => { ret 53 }
+        170141183460469231731687303715884105728 => { ret 127 }
+        _ => { ret 2 }
+    }
+}
+
+fn any[T: Type](let v: T) -> i64 {
+    match v {
+        1 => { ret 1 }
+        _ => { ret 2 }
+    }
+}
+
+fn show(cap io: Io, let x: i64) -> Unit {
+    let t: Str = std.fmt.show[i64](let x)
+    std.io.print(cap io, let t)
+    ret ()
+}
+
+fn main(cap io: Io) -> Unit {
+    let a: f64 = 1.0
+    let r1: i64 = pick(let a)
+    show(cap io, let r1)
+    let z: f64 = 0.0
+    let r2: i64 = pick(let z)
+    show(cap io, let r2)
+    let nz: f64 = neg_f64(let z)
+    let r3: i64 = pick(let nz)
+    show(cap io, let r3)
+    let nan: f64 = div_f64(let z, let z)
+    let r4: i64 = pick(let nan)
+    show(cap io, let r4)
+    let m: f64 = -3.0
+    let r5: i64 = pick(let m)
+    show(cap io, let r5)
+    let half: f64 = 1.5
+    let r6: i64 = pick(let half)
+    show(cap io, let r6)
+    let inf: f64 = div_f64(let a, let z)
+    let r7: i64 = pick(let inf)
+    show(cap io, let r7)
+    let p53: f64 = 9007199254740992.0
+    let r8: i64 = pick(let p53)
+    show(cap io, let r8)
+    let p127: f64 = 1.7014118346046923e38
+    let r9: i64 = pick(let p127)
+    show(cap io, let r9)
+    let r10: i64 = any[f64](let half)
+    show(cap io, let r10)
+    let r11: i64 = any[f64](let a)
+    show(cap io, let r11)
+    ret ()
+}
