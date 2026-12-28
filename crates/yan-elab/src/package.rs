@@ -343,13 +343,29 @@ impl Linked {
     /// own module's (RFC 0187 D2), and a std item written in Yan (`stdsrc`) is ffi code, which
     /// may hold `unsafe`, C types and extern declarations (E901, E902).
     pub(crate) fn item_options(&self, it: &j::Item, own: ModuleOptions) -> ModuleOptions {
-        match self.item_home(it) {
-            Some(d) if d.home.package == "std" => ModuleOptions { ffi: true, ..own },
-            Some(d) if !d.home.module.is_empty() => {
-                self.options.get(&d.home.module).copied().unwrap_or(own)
-            }
-            _ => own,
+        self.item_home(it)
+            .map_or(own, |d| self.home_options(&d.home, own))
+    }
+
+    /// The options of the code written in `home`, as [`Linked::item_options`] gives them.
+    fn home_options(&self, home: &Home, own: ModuleOptions) -> ModuleOptions {
+        if home.package == "std" {
+            ModuleOptions { ffi: true, ..own }
+        } else if home.module.is_empty() {
+            own
+        } else {
+            self.options.get(&home.module).copied().unwrap_or(own)
         }
+    }
+
+    /// The options the module being elaborated has as its own; `current` when no package gives
+    /// them (a lone file, or a unit, whose items are all copies).
+    fn own_options(&self, current: ModuleOptions) -> ModuleOptions {
+        self.this
+            .as_ref()
+            .and_then(|m| self.options.get(m))
+            .copied()
+            .unwrap_or(current)
     }
 }
 
@@ -397,9 +413,18 @@ pub(crate) fn method_body<T>(
         home.home = Home::default();
     }
     cx.links.homes.insert(core_name, home.clone());
+    // A default body a trait of another module gives the impl is that module's code, and lowers
+    // with its options (RFC 0187 D2); the impl's own bodies keep the impl's.
+    let current = cx.module_options();
+    let written = cx.links.homes.get(&key).map(|d| &d.home);
+    if written != Some(&home.home) {
+        let own = cx.links.own_options(current);
+        cx.set_module_options(cx.links.home_options(&home.home, own));
+    }
     let old = cx.links.body_home.replace((f.name.clone(), home.home));
     let result = lower(cx);
     cx.links.body_home = old;
+    cx.set_module_options(current);
     result
 }
 
