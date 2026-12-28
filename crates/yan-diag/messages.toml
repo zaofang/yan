@@ -871,6 +871,7 @@
 "E426.value_named" = "`{n}`, which carries a failing closure,"
 "E426.yielded" = "it is yielded"
 "E428.copy" = "`{n}` is a `@linear` value, or a value or closure that holds one, so a copy of it would be consumed twice; move it with `sink`"
+"E428.copy_view" = "`{n}` is a view of `@linear` values, and `copy` of a view makes an owned copy of each of them, so each would be consumed twice; read the elements through the view, or move them out of the list it views"
 "E428.copies_std" = "a type argument of `{f}` holds a `@linear` value, and `{f}` makes values of it from parameters it takes `let`, which copies them, so a copy would be consumed twice"
 "E428.copies_tparam" = "`{t}` holds a `@linear` value, and `{f}` copies a value of its type parameter `{p}`, so the copy would be consumed twice"
 "E428.hidden_arg" = "`{n}` owns a `@linear` value (R816), and `{f}` copies its parameter `{p}`, so the value would be consumed twice"

@@ -188,7 +188,7 @@ fn g(sink h: Handle) -> i64 {
 #[test]
 fn a_view_is_copied_whole_only_by_a_copy() {
     let src = "fn f(let v: View[Handle]) -> i64 {
-    let w: View[Handle] = copy v
+    let w: List[Handle] = copy v
     let g: Fn() -> i64 = fn [let v]() -> i64 {
         ret 0
     }
