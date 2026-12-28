@@ -456,6 +456,7 @@ fn canonical(it: &Item, keys: &HashMap<String, Declarations>, module: &[Name]) -
         refs: Vec::new(),
         keep_locals: false,
         units: &HashSet::new(),
+        renames: &HashMap::new(),
     };
     cx.item(&mut it);
     let mut refs = cx.refs;
@@ -496,8 +497,38 @@ pub fn rename_captures(c: &mut Closure, names: HashMap<Name, Name>, units: &Hash
         refs: Vec::new(),
         keep_locals: true,
         units,
+        renames: &HashMap::new(),
     };
     cx.closure(c);
+}
+
+/// Renames the binders of `body` at the addresses `renames` keys to the names it gives, with each
+/// use of one in its scope, respecting inner shadowing; every other name keeps its spelling.
+/// `params` are the parameters the body sees, which keep theirs. `units` holds the module's
+/// variants without fields: a `match` pattern that names one, where it is not a binder `renames`
+/// names, binds nothing and so hides nothing.
+pub fn rename_binders(
+    params: &[Param],
+    body: &mut Block,
+    renames: &HashMap<*const Name, Name>,
+    units: &HashSet<Name>,
+) {
+    let kept = params.iter().map(|p| {
+        let (Param::Value { name, .. } | Param::Cap { name, .. }) = p;
+        (name.clone(), Binding::Written)
+    });
+    let mut cx = Cx {
+        keys: &HashMap::new(),
+        module: &[],
+        scopes: vec![kept.collect()],
+        labels: vec![HashMap::new()],
+        names: Vec::new(),
+        refs: Vec::new(),
+        keep_locals: true,
+        units,
+        renames,
+    };
+    cx.block(body);
 }
 
 #[derive(Clone)]
@@ -543,6 +574,8 @@ struct Cx<'a> {
     /// The variants without fields, which a pattern names without binding them
     /// ([`rename_captures`]).
     units: &'a HashSet<Name>,
+    /// The binders to rename, by address, with their new names ([`rename_binders`]).
+    renames: &'a HashMap<*const Name, Name>,
 }
 
 impl Cx<'_> {
@@ -553,6 +586,12 @@ impl Cx<'_> {
     }
 
     fn bind(&mut self, n: &mut Name) {
+        if let Some(to) = self.renames.get(&std::ptr::from_ref(n)).cloned() {
+            let scope = self.scopes.last_mut().expect("a scope");
+            scope.insert(n.clone(), Binding::Renamed(to.clone()));
+            *n = to;
+            return;
+        }
         if self.keep_locals {
             return self.keep(n);
         }
@@ -562,6 +601,11 @@ impl Cx<'_> {
             .expect("a scope")
             .insert(n.clone(), new.clone());
         *n = new.spelling(n);
+    }
+
+    /// Whether `n`, a binder, is one [`rename_binders`] renames.
+    fn renamed(&self, n: &Name) -> bool {
+        self.renames.contains_key(&std::ptr::from_ref(n))
     }
 
     fn keep(&mut self, n: &Name) {
@@ -941,7 +985,10 @@ impl Cx<'_> {
         let part = Site::Test;
         match p {
             Pat::Wild | Pat::Lit(_) | Pat::Range(..) => {}
-            Pat::Bind(n) if self.keep_locals && !site.binds(|| self.units.contains(n)) => {}
+            Pat::Bind(n)
+                if self.keep_locals
+                    && !self.renamed(n)
+                    && !site.binds(|| self.units.contains(n)) => {}
             Pat::Bind(n) => self.bind(n),
             Pat::Ctor { path, fields } => {
                 self.path(path, Namespace::Type);
@@ -972,6 +1019,7 @@ impl Cx<'_> {
     /// Renames the bindings of a later or-pattern alternative to the numbers already given.
     fn rename_bound(&mut self, p: &mut Pat) {
         match p {
+            Pat::Bind(n) if self.renamed(n) => self.bind(n),
             Pat::Bind(n) if self.keep_locals && !Site::Test.binds(|| self.units.contains(n)) => {}
             Pat::Bind(n) => self.name(n),
             Pat::Ctor { path, fields } => {
@@ -1235,6 +1283,68 @@ fn main(cap io: Io) -> Unit {
             .replace("let y", "let total")
             .replace("ret y", "ret total");
         assert_eq!(hashes(BASE), hashes(&renamed));
+    }
+
+    #[test]
+    fn a_binder_renamed_with_its_uses_reads_one_way() {
+        let src = "module m
+
+sum S { A, B }
+
+fn f(let o: Option[i64], let s: S) -> i64 {
+    let A: i64 = 1
+    match s {
+        A => {
+            ret A
+        }
+        B => {}
+    }
+    match o {
+        Some { value: A } => {
+            ret A
+        }
+        None => {}
+    }
+    ret A
+}
+";
+        let mut m = crate::parse("t.yir", src).0.unwrap();
+        let ItemKind::Fn(f) = &m.items[1].kind else {
+            unreachable!()
+        };
+        let body = f.body.as_ref().unwrap();
+        // The `let` and the `Some` field bind `A`; the arm on `S` names the variant.
+        let found = crate::bindings::binders(&m, &f.params, body);
+        let renames: HashMap<*const Name, Name> = (found.into_iter())
+            .filter(|(_, n)| n == "A")
+            .map(|(at, _)| (at, "_A".to_owned()))
+            .collect();
+        assert_eq!(renames.len(), 2);
+        let units = HashSet::from(["A".to_owned(), "B".to_owned()]);
+        let ItemKind::Fn(f) = &mut m.items[1].kind else {
+            unreachable!()
+        };
+        let body = f.body.as_mut().unwrap();
+        rename_binders(&f.params, body, &renames, &units);
+        let text = printer::item(&m.items[1]);
+        for line in [
+            "let _A: i64 = 1",
+            "        A => {\n            ret _A",
+            "Some { value: _A } => {\n            ret _A",
+            "    ret _A\n}",
+        ] {
+            assert!(text.contains(line), "{line:?} in {text}");
+        }
+        // Locals are hashed by binding order, so the new name is no part of the hash: the same
+        // body written with `_A` from the start hashes the same.
+        let after = hash_module(&m).unwrap();
+        let written = src
+            .replace("let A:", "let _A:")
+            .replace("ret A", "ret _A")
+            .replace("value: A", "value: _A");
+        let written = hash_module(&crate::parse("t.yir", &written).0.unwrap()).unwrap();
+        assert_eq!(after[1].identity, written[1].identity);
+        assert_eq!(after[1].names[0], "_A");
     }
 
     #[test]

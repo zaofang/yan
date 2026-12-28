@@ -1526,12 +1526,13 @@ pub fn diagnostics(db: &dyn Db, file: SourceFile) -> Result<Vec<Diagnostic>, Str
 #[salsa::tracked(returns(ref))]
 pub fn module_diagnostics(db: &dyn Db, file: SourceFile) -> Result<Vec<Diagnostic>, String> {
     Ok(match load(db, file).clone()? {
-        Loaded::Ready(m, _, mut d) => {
+        Loaded::Ready(m, trivia, mut d) => {
             let path = file.path(db).display().to_string();
             let module = m.path.join(".");
             let files = module_files(db, file);
             let release = Settings::get(db).release(db);
-            let checked = yan_check::check_after(&path, file.text(db), &m, release, &d);
+            let mut checked = yan_check::check_after(&path, file.text(db), &m, release, &d);
+            written_names(&m, &trivia, &mut checked);
             for x in checked {
                 let pulled = x.span.is_pulled();
                 let mut x = unlink_pulled(x, &module, &files);
@@ -1546,6 +1547,60 @@ pub fn module_diagnostics(db: &dyn Db, file: SourceFile) -> Result<Vec<Diagnosti
         }
         Loaded::Stopped(d) => d,
     })
+}
+
+/// The Yan Core checker names a local by its Yan Core name. A local elaboration names otherwise
+/// than it was written, one spelled like a variant (#4492), takes its written name back from the
+/// name table (R519), where a diagnostic of `ds` names it as a whole word. Elaboration gives no
+/// two items of `m` one such name.
+pub(crate) fn written_names(m: &y::Module, table: &TriviaTable, ds: &mut [Diagnostic]) {
+    if ds.is_empty() {
+        return;
+    }
+    // Elaboration hashed this module to key its trivia, so hashing it again succeeds.
+    let Ok(hashes) = yan_core::hash::hash_module(m) else {
+        return;
+    };
+    let mut map: HashMap<String, String> = HashMap::new();
+    for h in &hashes {
+        let key = h.identity.to_string();
+        for (k, n) in h.names.iter().enumerate() {
+            if let Some(w) = table.name(&key, k).filter(|w| w != n) {
+                map.insert(n.clone(), w.to_owned());
+            }
+        }
+    }
+    if map.is_empty() {
+        return;
+    }
+    let fix = |t: &mut String| *t = written_words(t, &map);
+    for d in ds {
+        fix(&mut d.message);
+        d.notes.iter_mut().for_each(fix);
+        d.labels.iter_mut().for_each(|l| fix(&mut l.text));
+        d.children.iter_mut().for_each(|c| fix(&mut c.text));
+    }
+}
+
+/// `t` with each whole word that `map` keys replaced by its value; a word is a run of ASCII
+/// letters, digits and `_`.
+fn written_words(t: &str, map: &HashMap<String, String>) -> String {
+    let mut out = String::with_capacity(t.len());
+    let mut word = String::new();
+    let flush = |word: &mut String, out: &mut String| {
+        out.push_str(map.get(word.as_str()).map_or(word.as_str(), String::as_str));
+        word.clear();
+    };
+    for c in t.chars() {
+        if c.is_ascii_alphanumeric() || c == '_' {
+            word.push(c);
+        } else {
+            flush(&mut word, &mut out);
+            out.push(c);
+        }
+    }
+    flush(&mut word, &mut out);
+    out
 }
 
 /// One cause, one diagnostic: an unconsumed `@linear` binding is E412, not also W812.

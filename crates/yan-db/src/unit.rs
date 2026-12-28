@@ -310,8 +310,9 @@ pub(crate) fn unit_found<'db>(db: &'db dyn Db, unit: Unit<'db>) -> Result<Option
     if errs.iter().any(|x| x.severity == Severity::Error) {
         return Ok(None);
     }
-    let checked =
+    let mut checked =
         yan_check::check_after(yan_elab::UNIT, &text.text, &y, settings.release(db), &errs);
+    crate::written_names(&y, &table, &mut checked);
     let mut out: Vec<Vec<Diagnostic>> = vec![Vec::new(); modules.len()];
     let mut later: Vec<Vec<Diagnostic>> = vec![Vec::new(); modules.len()];
     let paths: Vec<String> = modules

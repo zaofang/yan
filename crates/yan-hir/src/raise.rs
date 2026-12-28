@@ -51,6 +51,7 @@ mod trait_call;
 mod variants;
 mod widen;
 mod wire;
+mod written;
 mod xparam;
 
 pub(crate) const AT: Span = Span {
@@ -179,6 +180,7 @@ fn raised(m: &y::Module, trivia: &TriviaTable, std: &dyn Std) -> R<Raised> {
             _ => None,
         });
         if let Some(mut i) = item(it, std, &marks).map_err(|e| e.at(it.span))? {
+            written::restore(&mut i, &h.names, trivia, &h.identity.to_string());
             for text in lemmas {
                 items.push(Item {
                     decorators: Vec::new(),
