@@ -349,6 +349,7 @@ pub fn ctors(items: &[Item]) -> Ctors {
         .collect();
     let mut c = Ctors {
         declared,
+        units: yan_core::bindings::units(items),
         ..Ctors::default()
     };
     let mut other = HashSet::new();
@@ -371,9 +372,6 @@ pub fn ctors(items: &[Item]) -> Ctors {
                         let fs = v.fields.clone().unwrap_or_default();
                         c.generic
                             .insert((last(&s.path), v.name.clone()), (s.tparams.clone(), fs));
-                    }
-                    if v.fields.as_deref().is_none_or(<[Field]>::is_empty) {
-                        c.units.insert(v.name.clone());
                     }
                     c.variants.insert(v.name.clone());
                     add(&mut c, v.name.clone(), v.fields.as_deref().unwrap_or(&[]));
