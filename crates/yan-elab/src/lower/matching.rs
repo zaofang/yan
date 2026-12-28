@@ -322,8 +322,13 @@ impl Lower<'_, '_, '_> {
         })
     }
 
-    /// Whether `p` is a payload-less variant written without parentheses, `case A:`, which
-    /// the lenient reader takes as `case A():` (N25).
+    /// Whether `n` is the name of the record `ty`, whose fields a pattern `n(...)` names.
+    fn record_named(&self, ty: &Ty, n: &str) -> bool {
+        matches!(ty, Ty::Data(r) | Ty::Inst(r, _) if r == n && self.g.records.contains_key(r))
+    }
+
+    /// Whether `p` is a variant written without parentheses, `case A:`, which the lenient
+    /// reader takes as `case A():` (N25).
     fn n25(&self, p: &j::Pat) -> bool {
         !self.cx.yn
             && matches!(p, j::Pat::Path { path, args: None }
@@ -484,6 +489,21 @@ impl Lower<'_, '_, '_> {
                         )
                     }
                     (None, Some(fs)) if fs.is_empty() => (y::Pat::Bind(n.clone()), Vec::new()),
+                    // A bare variant with fields of the type it meets tests for that variant and
+                    // binds nothing, as `case B():` does: the variants N25 reads so and coverage
+                    // and W853 take for a test (R1558, #4526). A record's name stays a binder.
+                    (None, Some(_))
+                        if self.g.variant_of.contains_key(n.as_str())
+                            && !self.record_named(ty, n) =>
+                    {
+                        (
+                            y::Pat::Ctor {
+                                path: sum_path,
+                                fields: Some((Vec::new(), true)),
+                            },
+                            Vec::new(),
+                        )
+                    }
                     (None, _) => (y::Pat::Bind(n.clone()), vec![(n.clone(), ty.clone())]),
                     (Some(_), None) if matches!(ty, Ty::Err) => (y::Pat::Wild, Vec::new()),
                     (Some(_), None) => {
