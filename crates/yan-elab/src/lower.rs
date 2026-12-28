@@ -53,6 +53,7 @@ mod layout_query;
 mod loops;
 mod matching;
 mod method;
+mod mutability;
 mod n37;
 mod narrow;
 mod pending;
@@ -511,80 +512,6 @@ fn special_cases(
     out
 }
 
-/// R421: a local is mutable when the function assigns it again, assigns through it, passes
-/// it as `&x`, or calls a method with a `var` receiver on it.
-fn mutables(
-    g: &Globals,
-    stmts: &[j::Stmt],
-    assigned: &mut HashMap<String, usize>,
-    out: &mut HashSet<String>,
-) {
-    for s in stmts {
-        match &s.kind {
-            j::StmtKind::Assign { target, .. } => {
-                let names: Vec<&j::Expr> = match &target.kind {
-                    j::ExprKind::Tuple(ts) => ts.iter().collect(),
-                    _ => vec![target],
-                };
-                for t in names {
-                    match &t.kind {
-                        j::ExprKind::Name(n) => *assigned.entry(n.clone()).or_default() += 1,
-                        _ => {
-                            if let Some(r) = root(t) {
-                                out.insert(r.to_owned());
-                            }
-                        }
-                    }
-                }
-            }
-            j::StmtKind::AugAssign { target, .. } => {
-                if let Some(r) = root(target) {
-                    out.insert(r.to_owned());
-                }
-            }
-            j::StmtKind::Bind {
-                mutable: true,
-                target,
-                ..
-            } => {
-                out.insert(target.clone());
-            }
-            _ => {}
-        }
-        for e in stmt_exprs(s) {
-            walk(e, &mut |e| {
-                if let j::ExprKind::Call(f, args) = &e.kind {
-                    for a in args {
-                        if let j::ArgKind::Ref(x) = &a.kind
-                            && let Some(r) = view::ref_root(x)
-                        {
-                            out.insert(r.to_owned());
-                        }
-                    }
-                    if let j::ExprKind::Attr(recv, m, _) = &f.kind
-                        && let Some(r) = root(recv)
-                    {
-                        let var_first = g
-                            .fns
-                            .get(m)
-                            .and_then(|s| s.params.first())
-                            .is_some_and(|p| p.conv == Conv::Inout);
-                        if var_first
-                            || MUTATING.contains(&m.as_str())
-                            || crate::stdlib::mutates_receiver(m)
-                        {
-                            out.insert(r.to_owned());
-                        }
-                    }
-                }
-            });
-        }
-        for b in sub_blocks(s) {
-            mutables(g, b, assigned, out);
-        }
-    }
-}
-
 fn declared_lets(stmts: &[j::Stmt], out: &mut HashSet<String>) {
     for s in stmts {
         if let j::StmtKind::Bind {
@@ -740,7 +667,7 @@ fn function_body_with(
     let mut assigned = HashMap::new();
     let mut mutable = HashSet::new();
     let first_diag = cx.diags.len();
-    mutables(g, &body.stmts, &mut assigned, &mut mutable);
+    mutability::mutables(g, &body.stmts, !cx.yn, &mut assigned, &mut mutable);
     mutable.extend(assigned.into_iter().filter(|(_, n)| *n > 1).map(|(k, _)| k));
     // Yan declares mutability (15.3): a `let` stays immutable, and assigning it is E403.
     let mut lets = HashSet::new();

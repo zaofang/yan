@@ -72,13 +72,17 @@ pub def main() uses io:
 
 const OUT: &str = "3 4 0 1 2\n6 6 2\n7 107 5 -1\n";
 
-/// A case binder assigned in its arm: E403, as for a binder of any name, naming it as written.
+/// A case binder lent twice to one call: E402, as for a binder of any name, naming it as
+/// written. (Assigning it in its arm makes it mutable, R214: #4514.)
 const ASSIGNED: &str = "type State = Ready() | Idle()
+
+def two(var a: int, var b: int) -> None:
+    a += b
 
 def f(q: int | None) -> int:
     match q:
         case Some(Ready):
-            Ready = 6
+            two(&Ready, &Ready)
             return Ready
         case None:
             return 0
@@ -142,7 +146,7 @@ fn a_diagnostic_names_the_local_as_written() {
     let out = yan(&["check"], &f);
     assert!(!out.status.success());
     let d = text(&out.stdout);
-    assert!(d.contains("E403"), "{d}");
-    assert!(d.contains("`Ready` is not mutable"), "{d}");
+    assert!(d.contains("E402"), "{d}");
+    assert!(d.contains("`Ready` is passed for mutation"), "{d}");
     assert!(!d.contains("_Ready"), "{d}");
 }

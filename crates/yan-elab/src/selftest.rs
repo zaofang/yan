@@ -4964,7 +4964,7 @@ pub def main() uses io:
         .filter(|d| d.code.starts_with('E'))
         .map(|d| (d.code.clone(), d.span.line))
         .collect();
-    // The checker reports the guard's `&n` (E403): a case's binding is not mutable.
+    // The guard's `&n` lends the case's own binder, which R214 makes mutable (#4514).
     assert!(e.is_empty(), "{e:?}");
 }
 

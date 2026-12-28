@@ -134,14 +134,15 @@ impl Lower<'_, '_, '_> {
             let mut pat = y::Pat::Wild;
             let b = self.block_with(|l| {
                 let (inner, alias) = split_as(&c.pat);
-                let (p, binds) = l.pat(inner, &t, at)?;
+                let (mut p, mut binds) = l.pat(inner, &t, at)?;
+                l.no_capability_names(binds.iter().map(|(n, _)| n.as_str()), c.span);
+                let renamed = l.mutable_binders(&mut p, &mut binds);
                 let n25 = l.n25(inner);
                 crate::pat_marks::arm(at, cases.len(), i, inner, &p, n25, &mut l.cx.marks);
                 let g = l.g;
                 let sum = |t: &str, v: &str| g.qualified_variant(t, v).is_some();
                 crate::sum_marks::arm(at, cases.len(), i, inner, &p, &sum, &mut l.cx.marks);
                 pat = p;
-                l.no_capability_names(binds.iter().map(|(n, _)| n.as_str()), c.span);
                 for (n, ty) in binds {
                     let copy = ty.is_copy();
                     l.declare(&n, ty);
@@ -152,12 +153,14 @@ impl Lower<'_, '_, '_> {
                 if let Some(n) = alias {
                     l.no_capability_names([n], c.span);
                     let rhs = l.capture_rhs(&a, &t, false, c.span);
-                    l.bind(n, false, &t, rhs, c.span, at);
+                    let m = l.mutable_alias(n);
+                    l.bind(n, m, &t, rhs, c.span, at);
                     if view && !t.is_copy() {
                         l.mark_element_view(n, at);
                     }
                     crate::pat_marks::captured(at, cases.len(), i, &mut l.cx.marks);
                 }
+                l.rebind_mutable(renamed, c.span);
                 l.stmts(&c.body.stmts)
             })?;
             arms.push((pat, b));
@@ -197,7 +200,9 @@ impl Lower<'_, '_, '_> {
                 let mut pat = y::Pat::Wild;
                 let arm = l.block_with(|l| {
                     let (inner, alias) = split_as(&c.pat);
-                    let (p, binds) = l.pat(inner, t, at)?;
+                    let (mut p, mut binds) = l.pat(inner, t, at)?;
+                    l.no_capability_names(binds.iter().map(|(n, _)| n.as_str()), c.span);
+                    let renamed = l.mutable_binders(&mut p, &mut binds);
                     // Each case is a match of its own, with the wildcard arm after it.
                     let n25 = l.n25(inner);
                     crate::pat_marks::arm(c.span, 2, 0, inner, &p, n25, &mut l.cx.marks);
@@ -209,7 +214,6 @@ impl Lower<'_, '_, '_> {
                         covering.push(unbound(&p, &names));
                     }
                     pat = p;
-                    l.no_capability_names(binds.iter().map(|(n, _)| n.as_str()), c.span);
                     for (n, ty) in binds {
                         let copy = ty.is_copy();
                         l.declare(&n, ty);
@@ -220,12 +224,14 @@ impl Lower<'_, '_, '_> {
                     if let Some(n) = alias {
                         l.no_capability_names([n], c.span);
                         let rhs = l.capture_rhs(&a, t, c.guard.is_some(), c.span);
-                        l.bind(n, false, t, rhs, c.span, at);
+                        let m = l.mutable_alias(n);
+                        l.bind(n, m, t, rhs, c.span, at);
                         if view && !t.is_copy() {
                             l.mark_element_view(n, at);
                         }
                         crate::pat_marks::captured(c.span, 2, 0, &mut l.cx.marks);
                     }
+                    l.rebind_mutable(renamed, c.span);
                     let cond = match &c.guard {
                         None => None,
                         Some(g) => {

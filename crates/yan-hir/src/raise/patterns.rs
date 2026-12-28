@@ -139,13 +139,52 @@ impl Fold<'_> {
             if let Some(at) = mark {
                 self.marks.refuse(at);
             }
-            return Ok((pat, body));
+            return Ok(self.rebound(p, pat, body));
         };
         if let Some(at) = mark {
             self.marks.accept(at);
         }
         self.types.insert(n.to_owned(), ty.clone());
-        Ok((Pat::As(Box::new(pat), n.to_owned()), rest))
+        Ok(self.rebound(p, Pat::As(Box::new(pat), n.to_owned()), rest))
+    }
+
+    /// Pattern `pat`, raised from `p`, and the statements of the arm `body` left to raise, once
+    /// the arm's head gives each mutable binder its name back: elaboration binds a binder R214
+    /// makes mutable under a generated name in `p`, and the arm starts with `var n = b` (or `var
+    /// n = copy b`) for it (#4514), which prints as the binder `n`.
+    fn rebound<'s>(
+        &mut self,
+        p: &y::Pat,
+        mut pat: Pat,
+        mut body: &'s [y::Stmt],
+    ) -> (Pat, &'s [y::Stmt]) {
+        while let Some((
+            y::Stmt {
+                kind:
+                    y::StmtKind::Let {
+                        mutable: true,
+                        pat: y::Pat::Bind(n),
+                        ty,
+                        rhs,
+                        ..
+                    },
+                ..
+            },
+            rest,
+        )) = body.split_first()
+        {
+            let b = match rhs {
+                y::Rhs::Atom(y::Atom::Name(b, _)) => b,
+                y::Rhs::Copy(from) if from.projs.is_empty() => &from.root,
+                _ => break,
+            };
+            if !generated(b) || !binds(p, b) || !rename(&mut pat, b, n) {
+                break;
+            }
+            self.types.insert(n.clone(), ty.clone());
+            body = rest;
+        }
+        (pat, body)
     }
 
     /// How many arms of `next`, when it is a `match` on temporary `n`, start with the binding
@@ -195,7 +234,6 @@ fn capture<'s>(a: &y::Atom, ss: &'s [y::Stmt]) -> Option<(&'s str, &'s y::Type, 
                         pat: y::Pat::Bind(n),
                         ty,
                         rhs,
-                        mutable: false,
                         ..
                     },
                 ..
@@ -214,5 +252,56 @@ fn reads_whole(rhs: &y::Rhs, a: &y::Atom) -> bool {
         (y::Rhs::Copy(from), y::Atom::Name(s, _)) => from.root == *s && from.projs.is_empty(),
         (y::Rhs::Proj(p), y::Atom::Name(s, _)) => p.root == *s && p.projs.is_empty(),
         _ => false,
+    }
+}
+
+/// Whether `p` binds `n`.
+fn binds(p: &y::Pat, n: &str) -> bool {
+    match p {
+        y::Pat::Bind(b) => b == n,
+        y::Pat::Ctor {
+            fields: Some((fs, _)),
+            ..
+        } => fs.iter().any(|(_, q)| binds(q, n)),
+        y::Pat::Tuple(ps) | y::Pat::Or(ps) => ps.iter().any(|q| binds(q, n)),
+        y::Pat::Slice { elems, rest } => {
+            elems.iter().any(|q| binds(q, n)) || matches!(rest, Some(Some(r)) if r == n)
+        }
+        y::Pat::Wild | y::Pat::Lit(_) | y::Pat::Range(..) | y::Pat::Ctor { fields: None, .. } => {
+            false
+        }
+    }
+}
+
+/// `p` with the binder `from` named `to`; whether it bound `from`.
+fn rename(p: &mut Pat, from: &str, to: &str) -> bool {
+    match p {
+        Pat::Path { path, args: None } if path.len() == 1 && path[0] == from => {
+            path[0] = to.to_owned();
+            true
+        }
+        Pat::Path { args: Some(xs), .. } => {
+            let mut hit = false;
+            for (_, q) in xs {
+                hit |= rename(q, from, to);
+            }
+            hit
+        }
+        Pat::Tuple(ps) => {
+            let mut hit = false;
+            for q in ps {
+                hit |= rename(q, from, to);
+            }
+            hit
+        }
+        Pat::As(q, n) => {
+            let hit = rename(q, from, to);
+            if n == from {
+                *n = to.to_owned();
+                return true;
+            }
+            hit
+        }
+        Pat::Path { .. } | Pat::Wild | Pat::Lit(_) => false,
     }
 }
