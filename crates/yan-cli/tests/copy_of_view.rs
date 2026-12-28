@@ -228,7 +228,7 @@ fn a_copy_of_a_view_is_an_owned_value_on_every_engine() {
 #[test]
 fn a_copy_of_a_lazy_items_view_is_its_value() {
     // The checked machine reports a use after a move of `v` once `w` is bound to it: the move
-    // marker reads `v` as the item's `T`, which is not copy (a gap of #4321).
+    // marker reads `v` as the item's `T`, which is not copy (#4509).
     let engines: Vec<&[&str]> = ENGINES
         .into_iter()
         .filter(|a| a[1] != "--ub=deny-leaks")
