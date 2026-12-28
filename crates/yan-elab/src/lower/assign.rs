@@ -56,7 +56,11 @@ impl Lower<'_, '_, '_> {
             }
             (_, a) => a,
         };
-        if value.paren && matches!(&value.kind, j::ExprKind::Tuple(vs) if vs.len() > 1) {
+        // A tuple target's group takes the mark at its head, beside `Parallel` (#2836).
+        if value.paren
+            && !matches!(target.kind, j::ExprKind::Tuple(_))
+            && matches!(&value.kind, j::ExprKind::Tuple(vs) if vs.len() > 1)
+        {
             // A tuple bound to a name or discarded is built by the statement itself; one stored
             // elsewhere (`d[k] = (a, b)`) by a statement with the tuple's span.
             let bound = matches!(&target.kind, j::ExprKind::Name(_) | j::ExprKind::Wild);
@@ -180,6 +184,14 @@ impl Lower<'_, '_, '_> {
                             kind: crate::marks::Kind::Stmt,
                             call: None,
                             mark: yan_surface::Mark::Parallel,
+                        });
+                    }
+                    if value.paren {
+                        self.cx.marks.push(crate::marks::Pending {
+                            span: head,
+                            kind: crate::marks::Kind::Stmt,
+                            call: None,
+                            mark: yan_surface::Mark::Parenthesized,
                         });
                     }
                 }

@@ -868,7 +868,11 @@ impl Lower<'_, '_, '_> {
             }
             K::Binary(op, a, b) => {
                 let r = self.arith(op, a, b, at, want)?;
-                if matches!(*op, "**" | "+") && matches!(r.0, Rhs::Call(_)) {
+                // Only a call `**` or a `str` `+` lowers to takes the mark; an `int` `+` is a
+                // checked add, which raises as `+` with no mark (#2836).
+                if matches!(*op, "**" | "+")
+                    && matches!(&r.0, Rhs::Call(c) if crate::marks::is_pow(&c.path.join(".")))
+                {
                     self.mark_call(at, yan_surface::Mark::Operator);
                 }
                 r

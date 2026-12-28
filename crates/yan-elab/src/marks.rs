@@ -8,9 +8,9 @@ use std::collections::{HashMap, HashSet};
 use yan_core::ast::{Arg, Atom, Ctor, Item, ItemKind};
 use yan_core::path::{Node, walk};
 use yan_diag::Span;
-use yan_surface::{Inserted, Mark, Trivia, TriviaTable};
+use yan_surface::{Inserted, Mark, Trivia, TriviaTable, Unplaced};
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
     /// The item itself, joined by its span.
     Item,
@@ -29,6 +29,10 @@ pub enum Kind {
     Value,
     /// The right side of a `let` or an assignment, joined by the right side's span (#2808).
     Rhs,
+    /// A nullary variant's name, which elaboration can make a `let`'s right side, an atom an
+    /// argument or a field takes, or both: the first node of each of [`Kind::Rhs`] and
+    /// [`Kind::Value`] takes the mark, and it is placed when either does (#2836).
+    RhsOrValue,
     /// A pattern of a `match`, joined by the span of the `match` statement. It holds the
     /// pattern's path below the statement, from [`yan_core::path::arm_pattern`] on (#2807).
     Pat(Vec<u32>),
@@ -56,6 +60,13 @@ pub struct Placer<'a> {
     origins_at: HashMap<Span, Vec<usize>>,
 }
 
+/// Which pending marks and literal spellings some item's node claimed, one flag each, in the
+/// order [`Placer`] holds them.
+pub struct Placed {
+    marks: Vec<bool>,
+    lits: Vec<bool>,
+}
+
 /// The indexes of `spans` by span, each list in index order.
 fn by_span(spans: impl Iterator<Item = Span>) -> HashMap<Span, Vec<usize>> {
     let mut at: HashMap<Span, Vec<usize>> = HashMap::new();
@@ -81,9 +92,59 @@ impl<'a> Placer<'a> {
         }
     }
 
+    /// Nothing placed yet.
+    pub fn placed(&self) -> Placed {
+        Placed {
+            marks: vec![false; self.pending.len()],
+            lits: vec![false; self.lits.len()],
+        }
+    }
+
+    /// Record in `table` each pending mark and literal spelling no item's node claimed (#2836,
+    /// law 13): `placed` is what [`Placer::place`] set over every item, and `items` holds each
+    /// item's key and span. An entry is put under the last item that starts at or before it, so
+    /// `yan view --strict` names both.
+    pub fn unplaced(&self, placed: &Placed, items: &[(String, Span)], table: &mut TriviaTable) {
+        let start = |s: Span| (s.line, s.col);
+        let item = |at: Span| {
+            items
+                .iter()
+                .filter(|(_, s)| start(*s) <= start(at))
+                .max_by_key(|(_, s)| start(*s))
+                .map_or_else(String::new, |(k, _)| k.clone())
+        };
+        let text = |s: Span| format!("{}:{}-{}:{}", s.line, s.col, s.end_line, s.end_col);
+        let marks = self.pending.iter().zip(&placed.marks).filter(|(_, p)| !**p);
+        for (p, _) in marks {
+            table.add_unplaced(Unplaced {
+                item: item(p.span),
+                trivia: Trivia::Mark(p.mark.clone()),
+                kind: format!("{:?}", p.kind),
+                at: text(p.span),
+            });
+        }
+        let lits = self.lits.iter().zip(&placed.lits).filter(|(_, p)| !**p);
+        for ((span, spelling), _) in lits {
+            table.add_unplaced(Unplaced {
+                item: item(*span),
+                trivia: Trivia::Literal(spelling.clone()),
+                kind: format!("{:?}", Kind::Lit),
+                at: text(*span),
+            });
+        }
+    }
+
     /// Write the pending marks of `item`'s elaboration into `table` under `key`. `copied` holds
     /// the spans of the copies `copy_out` inserted into `item`, origins after the module's own.
-    pub fn place(&self, key: &str, item: &Item, copied: &[Span], table: &mut TriviaTable) {
+    /// Each mark and literal spelling a node of `item` claims is set in `placed`.
+    pub fn place(
+        &self,
+        key: &str,
+        item: &Item,
+        copied: &[Span],
+        table: &mut TriviaTable,
+        placed: &mut Placed,
+    ) {
         let Placer {
             pending,
             lits,
@@ -94,7 +155,8 @@ impl<'a> Placer<'a> {
         let marks_at = |s: &Span| self.marks_at.get(s).unwrap_or(&none);
         let lits_at = |s: &Span| self.lits_at.get(s).unwrap_or(&none);
         let origins_at = |s: &Span| self.origins_at.get(s).unwrap_or(&none);
-        let mut claimed: HashSet<usize> = HashSet::new();
+        // A mark is claimed once for each kind of node it joins.
+        let mut claimed: HashSet<(usize, Kind)> = HashSet::new();
         let mut lit_claimed: HashSet<usize> = HashSet::new();
         let mut origin_claimed: HashSet<usize> = HashSet::new();
         let mut copy_claimed = vec![false; copied.len()];
@@ -158,13 +220,27 @@ impl<'a> Placer<'a> {
                     cands.push((Kind::Value, *sp));
                 }
                 Node::Literal(_, span) => {
-                    if let Some(&i) = lits_at(&span).iter().find(|i| !lit_claimed.contains(*i)) {
+                    let free = |i: &&usize| !lit_claimed.contains(*i);
+                    if let Some(&i) = lits_at(&span).iter().find(free) {
+                        // Of equal spellings, one no item took yet, as for marks below.
+                        let i = lits_at(&span)
+                            .iter()
+                            .copied()
+                            .find(|&j| {
+                                placed.lits[i] && !placed.lits[j] && lits[j] == lits[i] && free(&&j)
+                            })
+                            .unwrap_or(i);
                         lit_claimed.insert(i);
+                        placed.lits[i] = true;
                         table.add(key, path.to_vec(), Trivia::Literal(lits[i].1.clone()));
                     }
                     cands.push((Kind::Lit, span));
                 }
-                Node::Field(..) => return,
+                // A tuple's element takes the marks of the value it is.
+                Node::Field(c @ Ctor::Tuple(_), k) => {
+                    let (Atom::Name(_, sp) | Atom::Lit(_, sp)) = c.atom(k);
+                    cands.push((Kind::Value, *sp));
+                }
                 // A match's patterns are walked right after the statement, before its arms.
                 Node::Pat(_) => match matched {
                     Some((span, depth)) if path.len() > depth => {
@@ -204,10 +280,28 @@ impl<'a> Placer<'a> {
             // takes one copy of a mark, so the later copy reaches the later node.
             let mut here: Vec<&Mark> = Vec::new();
             for (kind, span) in cands {
-                for &i in marks_at(&span) {
+                let at = marks_at(&span);
+                for &i in at {
+                    // Items are placed one by one, and each may take a copy another item took:
+                    // a std constant's literal keeps its std span in every item that names it.
+                    // Of equal copies a node takes one no item took yet, so each copy some node
+                    // takes counts as placed (#2836); equal copies write the same mark.
+                    let i = if placed.marks[i] {
+                        at.iter()
+                            .copied()
+                            .find(|&j| {
+                                !placed.marks[j]
+                                    && pending[j] == pending[i]
+                                    && !claimed.contains(&(j, kind.clone()))
+                            })
+                            .unwrap_or(i)
+                    } else {
+                        i
+                    };
                     let p = &pending[i];
-                    if !claimed.contains(&i)
-                    && p.kind == kind
+                    if !claimed.contains(&(i, kind.clone()))
+                    && (p.kind == kind
+                        || (p.kind == Kind::RhsOrValue && matches!(kind, Kind::Rhs | Kind::Value)))
                     && (kind != Kind::Arg || p.call == call)
                     && !here.contains(&&p.mark)
                     && (!matches!(p.mark, Mark::Operator | Mark::Prelude)
@@ -246,7 +340,8 @@ impl<'a> Placer<'a> {
                         || kind != Kind::Call
                         || (callee.starts_with("std.regex.") && callee != "std.regex.compile"))
                     {
-                        claimed.insert(i);
+                        claimed.insert((i, kind.clone()));
+                        placed.marks[i] = true;
                         here.push(&p.mark);
                         table.add(key, path.to_vec(), Trivia::Mark(p.mark.clone()));
                     }
@@ -266,7 +361,7 @@ fn is_conversion(path: &[String]) -> bool {
 }
 
 /// A callee that `**` or a `str` `+` lowers to.
-fn is_pow(callee: &str) -> bool {
+pub(crate) fn is_pow(callee: &str) -> bool {
     matches!(
         callee,
         "std.prelude.int_pow"
@@ -316,23 +411,40 @@ mod selftest {
             },
         ];
         let mut t = TriviaTable::default();
-        Placer::new(&pending, &[], &[]).place("h", item, &[], &mut t);
+        let placer = Placer::new(&pending, &[], &[]);
+        placer.place("h", item, &[], &mut t, &mut placer.placed());
         let at = t.at("h", &[2, 0, 0]);
         // Both call marks share a span and kind, so both land on the first such node.
         assert_eq!(at.len(), 2);
     }
 
     #[test]
-    fn a_mark_no_node_claims_is_not_written() {
+    fn a_mark_no_node_claims_is_recorded_as_unplaced() {
         let m = yan_core::parse("m.yir", SRC).0.expect("parses");
+        let item = &m.items[0];
+        let at = Span {
+            line: item.span.line,
+            col: item.span.col + 1,
+            end_line: item.span.line,
+            end_col: item.span.col + 2,
+        };
         let pending = [Pending {
-            span: Span::default(),
+            span: at,
             kind: Kind::Arg,
             call: None,
             mark: Mark::Keyword,
         }];
         let mut t = TriviaTable::default();
-        Placer::new(&pending, &[], &[]).place("h", &m.items[0], &[], &mut t);
+        let placer = Placer::new(&pending, &[], &[]);
+        let mut placed = placer.placed();
+        placer.place("h", item, &[], &mut t, &mut placed);
         assert_eq!(t.entries().count(), 0);
+        placer.unplaced(&placed, &[("h".into(), item.span)], &mut t);
+        let u = &t.unplaced()[0];
+        let want = Trivia::Mark(Mark::Keyword);
+        assert_eq!(
+            (u.item.as_str(), &u.trivia, u.kind.as_str()),
+            ("h", &want, "Arg")
+        );
     }
 }
