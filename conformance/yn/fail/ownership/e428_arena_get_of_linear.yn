@@ -1,0 +1,20 @@
+-- spec: 4.7, 10.1, 5.5
+-- rows: R1535, R1002, R441, R443
+-- note: in Yan too an arena of a `@linear` type is caught: `alloc` would leave the handle for the arena to free unclosed (E412) and each `get` copies it out, so it would be closed twice (E428) (#4534)
+-- expect: E412 at 15:11
+-- expect: E428 at 16:11
+-- expect: E428 at 17:11
+
+@linear
+type Handle = { fd: int }
+
+close(take h: Handle) -> int = h.fd
+
+main() uses io =
+  let arena = Arena()
+  let r = arena.alloc(Handle(fd: 7))
+  let a = r.get()
+  let b = r.get()
+  let x = close(a)
+  let y = close(b)
+  io.print("\(x + y)")

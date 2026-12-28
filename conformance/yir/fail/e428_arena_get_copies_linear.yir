@@ -1,0 +1,34 @@
+-- spec: 4.7, 10.1, 4.2
+-- rows: R1535, R1002, R1534
+-- note: `std.arena.ref.get` makes a value of its type argument from a reference it takes `let`, so at a type that holds a `@linear` value it copies one, which would be consumed twice; a copy type is read as before (#4534)
+-- expect: E428 at 22:21
+-- expect: E428 at 23:21
+-- expect: E428 at 30:28
+
+module conf.e428_arena_get_copies_linear
+
+@linear
+record Handle { fd: i64 }
+
+fn close(sink h: Handle) -> i64 {
+    ret 0
+}
+
+fn shut(sink xs: List[Handle]) -> i64 {
+    ret 0
+}
+
+fn twice(let r: Ref[Handle]) -> i64 {
+    let a: Handle = std.arena.ref.get[Handle](let r)
+    let b: Handle = std.arena.ref.get[Handle](let r)
+    let x: i64 = close(sink a)
+    let y: i64 = close(sink b)
+    ret y
+}
+
+fn listed(let r: Ref[List[Handle]], let s: Ref[i64]) -> i64 {
+    let xs: List[Handle] = std.arena.ref.get[List[Handle]](let r)
+    let n: i64 = shut(sink xs)
+    let m: i64 = std.arena.ref.get[i64](let s)
+    ret m
+}
