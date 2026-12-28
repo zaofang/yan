@@ -1,0 +1,4 @@
+spec = "16.5, 3.6"
+rows = ["R519", "R559"]
+as = "yag"
+note = "a local or binder spelled like a variant, which Yan Core names otherwise, prints back with its written name from the name table: an assignment, a case binder, a loop target and a binder in a tuple beside a variant (#4492)"

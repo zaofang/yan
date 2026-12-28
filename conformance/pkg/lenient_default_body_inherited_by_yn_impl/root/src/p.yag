@@ -1,0 +1,7 @@
+"""P."""
+
+pub trait Parse:
+    """Parse."""
+    def base(self: Self) -> int: ...
+    def parse(self: Self, s: str) -> int:
+        return int(s) + self.base()

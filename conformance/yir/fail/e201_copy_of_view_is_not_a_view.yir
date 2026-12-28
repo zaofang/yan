@@ -1,0 +1,15 @@
+-- spec: 4.2, 4.5
+-- rows: R1410, R1412, R1542
+-- note: `copy v` of a `View[T]` is an owned `List[T]` and of a `StrView` an owned `Str`, so binding either at the view's type is E201; a copy of a `MutView` is a `MutView` that writes where the original does (R1542), so binding it at `List[T]` is E201 too (#4321)
+-- expect: E201 at 11:24
+-- expect: E201 at 12:22
+-- expect: E201 at 13:24
+
+module conf.copy_of_view_is_not_a_view
+
+fn f(let v: View[i64], let s: StrView, let m: MutView[i64]) -> i64 {
+    let a: View[i64] = copy v
+    let b: StrView = copy s
+    let c: List[i64] = copy m
+    ret 0
+}

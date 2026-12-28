@@ -1,0 +1,4 @@
+spec = "10.4, 12, 18.1"
+rows = "R346, R1017"
+note = "a template's instance is the template's own code: an ffi module's template with an `unsafe` block, instantiated from a module outside `ffi/`, lowers as ffi code and checks clean (RFC 0187 D2, #3505)"
+command = ["check"]

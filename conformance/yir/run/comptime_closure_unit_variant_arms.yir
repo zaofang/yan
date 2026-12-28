@@ -1,0 +1,39 @@
+-- spec: 3.6
+-- rows: R519, R772, R1558
+-- flags: --opt
+-- note: two `comptime` closure arguments that differ only in which arm of a `match` on a variant without fields returns what are two instances: monomorphization keys each by the identity hash of a function that binds it, which read the bare variant names as binders named by order, so both calls once ran the first closure and optimized and native code printed 1 twice (#4512)
+-- stdout:
+-- 1
+-- 2
+
+module conf.comptime_closure_unit_variant_arms
+
+sum S { A, B }
+
+fn ap(comptime let k: Fn(let S) -> i64, let s: S) -> i64 {
+    let r: i64 = k(let s)
+    ret r
+}
+
+fn main(cap io: Io) -> Unit {
+    let g: Fn(let S) -> i64 = fn [](let s: S) -> i64 {
+        match s {
+            A => { ret 1 }
+            B => { ret 2 }
+        }
+    }
+    let h: Fn(let S) -> i64 = fn [](let s: S) -> i64 {
+        match s {
+            B => { ret 1 }
+            A => { ret 2 }
+        }
+    }
+    let a: S = A
+    let x: i64 = ap(let g, let a)
+    let y: i64 = ap(let h, let a)
+    let sx: Str = std.fmt.show[i64](let x)
+    std.io.print(cap io, let sx)
+    let sy: Str = std.fmt.show[i64](let y)
+    std.io.print(cap io, let sy)
+    ret ()
+}
