@@ -1,0 +1,34 @@
+-- spec: 4.2
+-- rows: R1534, R1483
+-- note: what an arena reference's copy is spared stays E428 for a value that holds the `@linear` payload itself: `copy h` of a `Handle`, `copy v` of a `View[Handle]`, whose result is the owned list, and `copy xs` of a `List[Handle]`, beside an accepted `copy r` of a `Ref[Handle]` (#4507)
+-- expect: E428 at 18:21
+-- expect: E428 at 25:27
+-- expect: E428 at 31:28
+
+module conf.e428_copy_of_linear_payload_beside_arena_ref
+
+@linear
+record Handle { fd: i64 }
+
+fn close(sink h: Handle) -> i64 {
+    ret 0
+}
+
+fn one(sink h: Handle, let r: Ref[Handle]) -> Handle {
+    let g: Handle = copy h
+    let s: Ref[Handle] = copy r
+    let n: i64 = close(sink g)
+    ret h
+}
+
+fn view(let v: View[Handle], let r: Ref[Handle]) -> i64 {
+    let w: List[Handle] = copy v
+    let s: Ref[Handle] = copy r
+    ret 0
+}
+
+fn list(let xs: List[Handle], let r: Ref[Handle]) -> i64 {
+    let ys: List[Handle] = copy xs
+    let s: Ref[Handle] = copy r
+    ret 0
+}

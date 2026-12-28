@@ -1,0 +1,23 @@
+# spec: 4.2, 14.1
+# rows: R214, R962
+# note: a `for` target, one name or a tuple of names, takes the inferred mutability of a local: its body may assign it, and the list it iterates keeps its elements (#4514)
+# stdout:
+# 6 10 [1, 2]
+
+def doubled(xs: list[int]) -> int:
+    t = 0
+    for x in xs:
+        x = x * 2
+        t += x
+    return t
+
+def pairs(ps: list[tuple[int, int]]) -> int:
+    t = 0
+    for a, b in ps:
+        a = a + b
+        t += a
+    return t
+
+pub def main() uses io:
+    xs = [1, 2]
+    io.print(f"{doubled(xs)} {pairs([(1, 2), (3, 4)])} {xs}")
