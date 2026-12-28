@@ -203,7 +203,8 @@ impl Lower<'_, '_, '_> {
         let mut out = HashSet::new();
         let shadow = target.iter().cloned().collect();
         let scan = Scan {
-            variants: self.variant_names(),
+            tests: self.pattern_tests(),
+            binders: self.loop_case_binders(target, cond, body),
         };
         let none = HashSet::new();
         let mut frames = vec![Frame::new(label, &none)];
@@ -226,6 +227,71 @@ impl Lower<'_, '_, '_> {
         std::iter::once("None".to_owned())
             .chain(self.g.sums.values().flatten().map(|(v, _)| v.clone()))
             .collect()
+    }
+
+    /// The names a bare name in a `case` pattern may test for at some type rather than bind,
+    /// as `pat` reads it: `None`, a variant, or a record with no fields.
+    fn pattern_tests(&self) -> HashSet<String> {
+        let mut out = self.variant_names();
+        out.extend(
+            (self.g.records.iter())
+                .filter(|(_, fs)| fs.is_empty())
+                .map(|(r, _)| r.clone()),
+        );
+        out
+    }
+
+    /// The names each `case` of a `match` in a loop binds in its arm, by the pattern and the
+    /// type it meets, as `match_` lowers it (`case_binders`), for a `match` on a name the loop
+    /// does not bind anew: that name has the type of its binding here, or within the loop that
+    /// type narrowed, so a name is taken as bound only when the pattern binds it at each of these
+    /// types it can match. A case missing here is read by `Scan::tests` (#3491).
+    fn loop_case_binders(
+        &mut self,
+        target: &[String],
+        cond: Option<&j::Expr>,
+        body: &[j::Stmt],
+    ) -> HashMap<*const j::Case, Vec<String>> {
+        let mut fresh: HashSet<String> = target.iter().cloned().collect();
+        let mut found = Vec::new();
+        if let Some(c) = cond {
+            bound_in(c, &mut fresh);
+            for b in blocks::fallback_blocks(c) {
+                loop_matches(b, &mut fresh, &mut found);
+            }
+        }
+        loop_matches(body, &mut fresh, &mut found);
+        let mut out = HashMap::new();
+        for (x, cases) in found {
+            if fresh.contains(x) {
+                continue;
+            }
+            let Some(local) = self.locals.get(x) else {
+                continue;
+            };
+            let mut tys = vec![local.ty.clone()];
+            while let Some(Ty::Option(t)) = tys.last() {
+                tys.push((**t).clone());
+            }
+            if tys.contains(&Ty::Err) {
+                continue;
+            }
+            for c in cases {
+                let mut names: Option<Vec<String>> = None;
+                for t in &tys {
+                    if let Some(b) = self.case_binders(&c.pat, t, c.span) {
+                        names = Some(match names {
+                            None => b,
+                            Some(n) => n.into_iter().filter(|n| b.contains(n)).collect(),
+                        });
+                    }
+                }
+                if let Some(n) = names {
+                    out.insert(std::ptr::from_ref(c), n);
+                }
+            }
+        }
+        out
     }
 
     /// From here to the end of the block, `x` names its unwrapped value.
@@ -324,8 +390,11 @@ impl Lower<'_, '_, '_> {
 
 /// The scan of a loop for the names it may rebind before its next iteration.
 struct Scan {
-    /// The names a bare `case` name tests for rather than binds.
-    variants: HashSet<String>,
+    /// The names a bare pattern name may test for rather than bind, where its type is not
+    /// known.
+    tests: HashSet<String>,
+    /// The names a `case` binds, where the type its pattern meets is known.
+    binders: HashMap<*const j::Case, Vec<String>>,
 }
 
 /// A loop the scan is in: the scanned loop first, then each loop within it around the
@@ -434,11 +503,7 @@ impl Scan {
                 for c in cases {
                     if let Some(g) = &c.guard {
                         let mut sh = shadow.clone();
-                        sh.extend(
-                            pat_names(&c.pat)
-                                .into_iter()
-                                .filter(|n| !self.variants.contains(n)),
-                        );
+                        sh.extend(self.case_names(c));
                         rebound_in([g], &sh, &mut reach);
                     }
                 }
@@ -637,23 +702,40 @@ impl Scan {
     fn binds(&self, s: &j::Stmt, b: &[j::Stmt]) -> Vec<String> {
         use j::StmtKind as K;
         let at = |x: &[j::Stmt]| std::ptr::eq(x, b);
-        let pat = |p: &j::Pat| -> Vec<String> {
-            pat_names(p)
-                .into_iter()
-                .filter(|n| !self.variants.contains(n))
-                .collect()
-        };
         match &s.kind {
             K::Match { cases, .. } => {
                 let c = cases.iter().find(|c| at(&c.body.stmts));
-                c.map_or_else(Vec::new, |c| pat(&c.pat))
+                c.map_or_else(Vec::new, |c| self.case_names(c))
             }
             K::Select(arms) => {
                 let a = arms.iter().find(|a| at(&a.body.stmts));
-                a.and_then(|a| a.pat.as_ref()).map_or_else(Vec::new, pat)
+                a.and_then(|a| a.pat.as_ref())
+                    .map_or_else(Vec::new, |p| self.untyped_binders(p))
             }
             _ => Vec::new(),
         }
+    }
+
+    /// The names case `c` binds in its guard and arm: by its pattern's type where that is
+    /// known, else each name of its pattern that cannot be a test.
+    fn case_names(&self, c: &j::Case) -> Vec<String> {
+        match self.binders.get(&std::ptr::from_ref(c)) {
+            Some(n) => n.clone(),
+            None => self.untyped_binders(&c.pat),
+        }
+    }
+
+    /// The names of pattern `p` that bind at any type: an `as` name, or a bare name that
+    /// cannot be a test.
+    fn untyped_binders(&self, p: &j::Pat) -> Vec<String> {
+        let alias = match p {
+            j::Pat::As(_, n) => Some(n.as_str()),
+            _ => None,
+        };
+        pat_names(p)
+            .into_iter()
+            .filter(|n| Some(n.as_str()) == alias || !self.tests.contains(n))
+            .collect()
     }
 }
 
@@ -676,4 +758,66 @@ fn rebound_in<'e>(
             }
         });
     }
+}
+
+/// Collects the `match` statements in `stmts`, at any depth, whose scrutinee is a bare name,
+/// with that name, and into `fresh` every name a statement or expression there binds anew: a
+/// loop target, a pattern's name, a `let`, a ghost, a `with` name, a fallback's, a lambda's or a
+/// comprehension's.
+fn loop_matches<'s>(
+    stmts: &'s [j::Stmt],
+    fresh: &mut HashSet<String>,
+    out: &mut Vec<(&'s str, &'s [j::Case])>,
+) {
+    use j::StmtKind as K;
+    for s in stmts {
+        match &s.kind {
+            K::For { target, .. }
+            | K::Par {
+                body: j::ParBody::For { target, .. },
+                ..
+            } => fresh.extend(target.iter().cloned()),
+            K::StageFor { target, .. } | K::Bind { target, .. } | K::Ghost { name: target, .. } => {
+                fresh.insert(target.clone());
+            }
+            K::With {
+                kind: j::WithKind::Bind(n, _),
+                ..
+            } => {
+                fresh.insert(n.clone());
+            }
+            K::Match { scrutinee, cases } => {
+                fresh.extend(cases.iter().flat_map(|c| pat_names(&c.pat)));
+                if let j::ExprKind::Name(x) = &scrutinee.kind {
+                    out.push((x, cases));
+                }
+            }
+            K::Select(arms) => {
+                fresh.extend(
+                    arms.iter()
+                        .filter_map(|a| a.pat.as_ref())
+                        .flat_map(pat_names),
+                );
+            }
+            _ => {}
+        }
+        for e in stmt_exprs(s) {
+            bound_in(e, fresh);
+        }
+        for b in blocks::sub_blocks(s) {
+            loop_matches(b, fresh, out);
+        }
+    }
+}
+
+/// Adds to `fresh` the names `e` binds anew: a lambda's or comprehension's, and a fallback's.
+fn bound_in(e: &j::Expr, fresh: &mut HashSet<String>) {
+    walk_scoped(e, &mut Vec::new(), &mut |x, bound| {
+        fresh.extend(bound.iter().map(|n| (*n).to_owned()));
+        if let j::ExprKind::Fallback(_, fb) = &x.kind
+            && let j::Fallback::Bind(n, _) | j::Fallback::Block(Some(n), _) = &**fb
+        {
+            fresh.insert(n.clone());
+        }
+    });
 }

@@ -4052,6 +4052,110 @@ def f(o: int | None, q: int | None, c: bool) -> int:
 }
 
 #[test]
+fn a_loop_reads_a_case_name_spelled_like_a_variant_by_the_type_it_meets() {
+    // #3491: the loop scan reads a bare pattern name as `match` lowering does, by the type the
+    // pattern meets: at `int`, `Ready` binds anew in its arm (R1466), so its write leaves the
+    // outer `Ready` narrowed.
+    let errs = |src: &str| -> Vec<(String, u32)> {
+        lower(src)
+            .1
+            .iter()
+            .filter(|d| d.code.starts_with('E'))
+            .map(|d| (d.code.clone(), d.span.line))
+            .collect()
+    };
+    let src = "\
+type State = Ready() | Idle()
+
+def f(o: int | None, q: int | None) -> int:
+    Ready = o
+    if Ready is not None:
+        for i in range(2):
+            match q:
+                case Some(Ready):
+                    Ready = 6
+                case None:
+                    pass
+        return Ready
+    return 0
+";
+    assert_eq!(errs(src), [], "{:?}", lower(src).1);
+    // A write to the outer name that reaches the next iteration still ends the narrowing.
+    let src = "\
+type State = Ready() | Idle()
+
+def f(o: int | None, q: int | None) -> int:
+    Ready = o
+    if Ready is not None:
+        for i in range(2):
+            match q:
+                case Some(Ready):
+                    Ready = 6
+                case None:
+                    pass
+            Ready = None
+        return Ready
+    return 0
+";
+    assert_eq!(errs(src), [("E201".into(), 13)], "{:?}", lower(src).1);
+    // At `State` the name tests for the variant, so the arm writes the outer name.
+    let src = "\
+type State = Ready() | Idle()
+
+def f(o: int | None, s: State) -> int:
+    Ready = o
+    if Ready is not None:
+        for i in range(2):
+            match s:
+                case Ready:
+                    Ready = None
+                case Idle():
+                    pass
+        return Ready
+    return 0
+";
+    assert_eq!(errs(src), [("E201".into(), 12)], "{:?}", lower(src).1);
+    // Narrowed in the loop, the scrutinee meets `State`, where the name is a test, though at
+    // its declared `State | None` it would bind.
+    let src = "\
+type State = Ready() | Idle()
+
+def f(o: int | None, q: State | None) -> int:
+    Ready = o
+    if Ready is not None:
+        for i in range(2):
+            if q is not None:
+                match q:
+                    case Ready:
+                        Ready = None
+                    case Idle():
+                        pass
+        return Ready
+    return 0
+";
+    assert_eq!(errs(src), [("E201".into(), 13)], "{:?}", lower(src).1);
+    // A scrutinee the loop binds anew has no known type at the loop: a name that can be a
+    // test is read as one.
+    let src = "\
+type State = Ready() | Idle()
+
+def f(o: int | None, q: int | None, qs: list[State]) -> int:
+    Ready = o
+    if Ready is not None:
+        for i in range(2):
+            for q in qs:
+                match q:
+                    case Ready:
+                        Ready = None
+                    case Idle():
+                        pass
+        return Ready
+    return 0
+";
+    assert_eq!(errs(src), [("E201".into(), 13)], "{:?}", lower(src).1);
+}
+
+#[test]
 fn an_unread_lending_result_is_still_e311() {
     let src = "\
 def change(var n: int) -> int fail str:
