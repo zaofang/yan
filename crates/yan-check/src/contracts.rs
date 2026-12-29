@@ -66,9 +66,7 @@ impl Cx<'_, '_> {
                     match a {
                         Arg::Value(Conv::Inout, Atom::Name(n, sp), _) => {
                             let kind = self.env.get(n).map(|b| b.kind);
-                            if matches!(kind, Some(Kind::Let | Kind::Param(Conv::Let)))
-                                || (result && kind.is_none() && n == "out")
-                            {
+                            if self.lends_immutable(n) || (result && kind.is_none() && n == "out") {
                                 self.not_mutable(n, *sp);
                             }
                         }

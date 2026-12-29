@@ -170,8 +170,9 @@ pub fn elem_ty(n: &Named) -> Option<Type> {
     }
 }
 
-/// The type of the module constant `n`.
-fn const_ty(m: &Module, n: &str) -> Option<Type> {
+/// The type of the module constant `n` (10.4): the one lookup for a name no local binds that
+/// reads a constant, as an index here and as a place's root here and in `yan check`.
+pub fn const_ty(m: &Module, n: &str) -> Option<Type> {
     m.items.iter().find_map(|it| match &it.kind {
         ItemKind::Const(c) if c.path.join(".") == n => Some(c.ty.clone()),
         _ => None,
@@ -356,7 +357,9 @@ impl Walk<'_> {
         let mut tys = Vec::new();
         for a in &c.args {
             let Arg::Place(p, at) = a else { continue };
-            let ty = env.get(&p.root).and_then(|t| place_ty(self.m, t, &p.projs));
+            // A place rooted at a constant has its type too; `yan check` reports the store (E403).
+            let root = (env.get(&p.root).cloned()).or_else(|| const_ty(self.m, &p.root));
+            let ty = root.and_then(|t| place_ty(self.m, &t, &p.projs));
             let indexes = (p.projs.iter()).all(|pr| {
                 !matches!(pr, Proj::Index(Atom::Name(i, _))
                     if !env.contains_key(i) && const_ty(self.m, i).is_none())
@@ -549,6 +552,42 @@ fn f() -> Unit {
         assert!(text.contains("    xs[_lent1] = _lent2\n"), "{text}");
         let bad = src.replace("p._1)", "p._01)");
         let m = crate::parse("m.yir", &bad).0.expect("parses");
+        let (_, errs) = unlend(&m);
+        assert_eq!(errs.len(), 1, "{errs:?}");
+        assert_eq!(errs[0].what, "E017.place_argument_type");
+    }
+
+    /// A place rooted at a module constant has the constant's type, so the call is split and
+    /// `yan check` reports the store (E403, #4616); a local of the same name still wins.
+    #[test]
+    fn a_place_in_a_constant_is_typed() {
+        let src = "module m
+
+record P { a: i64 }
+
+const R: P = P { a: 1 }
+
+fn bump(inout x: i64) -> Unit {
+    ret ()
+}
+
+fn f() -> Unit {
+    bump(inout R.a)
+    var R: Str = \"r\"
+    ret ()
+}
+";
+        let m = crate::parse("m.yir", src).0.expect("parses");
+        let (out, errs) = unlend(&m);
+        assert!(errs.is_empty(), "{errs:?}");
+        let text = crate::print(&out);
+        assert!(text.contains("    var _lent0: i64 = R.a\n"), "{text}");
+        assert!(text.contains("    R.a = _lent0\n"), "{text}");
+        let shadowed = src.replace(
+            "    bump(inout R.a)\n    var R: Str = \"r\"\n",
+            "    var R: Str = \"r\"\n    bump(inout R.a)\n",
+        );
+        let m = crate::parse("m.yir", &shadowed).0.expect("parses");
         let (_, errs) = unlend(&m);
         assert_eq!(errs.len(), 1, "{errs:?}");
         assert_eq!(errs[0].what, "E017.place_argument_type");

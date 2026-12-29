@@ -26,6 +26,8 @@ mod closure_auto;
 #[cfg(test)]
 mod closure_auto_tests;
 mod const_lits;
+#[cfg(test)]
+mod const_places_tests;
 mod contracts;
 mod cover;
 mod ctor_fits;
@@ -1570,7 +1572,7 @@ impl<'g, 'm> Cx<'g, 'm> {
     /// one, would be consumed twice.
     fn linear_copy(&mut self, p: &Place, at: Span) {
         let whole = p.projs.is_empty() && self.copies_linear(&p.root);
-        let ty = (self.env.get(&p.root).and_then(|b| b.ty.clone()))
+        let ty = (self.root_ty(&p.root))
             .and_then(|t| yan_core::lent::place_ty(self.g.ast, &t, &p.projs));
         if whole || ty.as_ref().is_some_and(|t| self.copy_op_holds_linear(t)) {
             let n = p.projs.iter().fold(p.root.to_string(), |n, pr| match pr {
@@ -1684,7 +1686,7 @@ impl<'g, 'm> Cx<'g, 'm> {
     /// The known type of the value at `p`, through its field and index projections, without
     /// the E203 that [`Self::place_ty`] reports.
     fn value_ty(&self, p: &Place) -> Option<Type> {
-        let mut t = self.env.get(&p.root)?.ty.clone()?;
+        let mut t = self.root_ty(&p.root)?;
         let mut path = Vec::new();
         for proj in &p.projs {
             match proj {
@@ -1721,6 +1723,30 @@ impl<'g, 'm> Cx<'g, 'm> {
             Some(b) => self.hidden.contains(&b.id),
             None => self.out_of_scope.contains(n),
         }
+    }
+
+    /// The declared type of the module constant `n` names where no binding in scope shadows it
+    /// (10.4): a place root that is read-only data (R346), typed as a local of that type is.
+    pub(crate) fn constant(&self, n: &Name) -> Option<Type> {
+        if self.env.contains_key(n) {
+            return None;
+        }
+        yan_core::lent::const_ty(self.g.ast, n)
+    }
+
+    /// The type of the place root `n`: its binding's, or the module constant's it names.
+    pub(crate) fn root_ty(&self, n: &Name) -> Option<Type> {
+        match self.env.get(n) {
+            Some(b) => b.ty.clone(),
+            None => self.constant(n),
+        }
+    }
+
+    /// Whether an `inout` argument `n` lends a place that is not mutable (E403, 4.1): a `let`
+    /// binding or parameter, or a module constant.
+    pub(crate) fn lends_immutable(&self, n: &Name) -> bool {
+        let kind = self.env.get(n).map(|b| b.kind);
+        matches!(kind, Some(Kind::Let | Kind::Param(Conv::Let))) || self.constant(n).is_some()
     }
 
     fn use_name(&mut self, n: &Name, span: Span, how: How) {
@@ -1892,7 +1918,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     );
                 }
                 self.use_name(n, *sp, how);
-                self.env.get(n).and_then(|b| b.ty.as_ref()).map(value_text)
+                self.root_ty(n).as_ref().map(value_text)
             }
             Atom::Lit(l, _) => Some(self.lit_text(l).into()),
         }
@@ -2262,7 +2288,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     let m = yan_diag::message("E200.find_2", &[("n", &n)]);
                     self.err("E200", place.root_span, m);
                 }
-                let ty = (self.env.get(&place.root).and_then(|b| b.ty.clone()))
+                let ty = (self.root_ty(&place.root))
                     .and_then(|t| yan_core::lent::place_ty(self.g.ast, &t, &place.projs));
                 // A closure copied or written into another binding (an `if` or `match` result,
                 // a field or element) escapes through it, so what it captures travels with it.
@@ -2284,8 +2310,12 @@ impl<'g, 'm> Cx<'g, 'm> {
                     && self.env.get(&place.root).is_some_and(|b| {
                         matches!(&b.ty, Some(Type::Named(n)) if n.path.len() == 1 && n.path[0] == "MutView")
                     });
-                if let Some(Kind::Let | Kind::Cap | Kind::Param(Conv::Let | Conv::Sink)) =
-                    self.env.get(&place.root).map(|b| b.kind)
+                // A module constant is read-only data (10.4, R346), whole and in every part.
+                let kind = self.env.get(&place.root).map(|b| b.kind);
+                if (matches!(
+                    kind,
+                    Some(Kind::Let | Kind::Cap | Kind::Param(Conv::Let | Conv::Sink))
+                ) || self.constant(&place.root).is_some())
                     && !through_view
                 {
                     self.err(
@@ -3061,7 +3091,7 @@ impl<'g, 'm> Cx<'g, 'm> {
     }
 
     fn place_ty(&mut self, p: &Place) -> Option<Type> {
-        let mut t = self.env.get(&p.root)?.ty.clone()?;
+        let mut t = self.root_ty(&p.root)?;
         for proj in &p.projs {
             let (f, at) = match proj {
                 Proj::Field(f, at) => (f, at),
@@ -3384,9 +3414,7 @@ impl<'g, 'm> Cx<'g, 'm> {
     /// parameter is owned and may be changed in place. Names starting with `_` are elaborator
     /// temporaries, which the surface reports.
     fn inout_mutable(&mut self, n: &Name, sp: Span) {
-        if !n.starts_with('_')
-            && let Some(Kind::Let | Kind::Param(Conv::Let)) = self.env.get(n).map(|b| b.kind)
-        {
+        if !n.starts_with('_') && self.lends_immutable(n) {
             self.not_mutable(n, sp);
         }
     }
