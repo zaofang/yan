@@ -32,6 +32,7 @@ mod fault;
 mod fields;
 mod handler_id;
 mod hook;
+mod int_num;
 mod int_sum;
 mod iter;
 mod jsonvalue;

@@ -55,8 +55,8 @@ impl<'a, 'm> Fn<'a, 'm> {
     }
 
     pub(super) fn call(&mut self, c: &y::Call, dst: Option<Var>) -> R<()> {
-        if let Some(c) = self.literal_args(c)? {
-            return self.call(&c, dst);
+        if self.literal_call(c, &dst)? {
+            return Ok(());
         }
         if self.yan_handler_call(c, dst.clone())? {
             return Ok(());
@@ -225,6 +225,9 @@ impl<'a, 'm> Fn<'a, 'm> {
             return Ok(());
         }
         if self.floored_call(id, c, dst.clone())? {
+            return Ok(());
+        }
+        if self.int_num_call(id, c, dst.as_ref())? {
             return Ok(());
         }
         let set = |me: &mut Self, v: Operand| {
@@ -944,19 +947,13 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let r = self.rt(RtFn::RoundF64, I64, vec![x]);
                 set(self, r);
             }
-            (id::STD_PRELUDE_FLOAT, [(_, a)]) => {
-                let x = self.scalar1(a)?;
-                let r = self.rt(RtFn::IntToF64, Ty::F64, vec![x]);
-                set(self, r);
-            }
+            // An integer's `abs` and `float` are `int_num_call`'s.
             (id::STD_PRELUDE_ABS, [(_, a)]) => {
                 let (v, s) = self.atom_any(a)?;
-                let (f, ty) = match s {
-                    Shape::Scalar(Ty::F64) => (RtFn::AbsF64, Ty::F64),
-                    Shape::Scalar(t) if t == I64 => (RtFn::AbsI64, I64),
-                    _ => return unsupported("`abs` of this type"),
-                };
-                let r = self.rt(f, ty, v);
+                if s != Shape::Scalar(Ty::F64) {
+                    return unsupported("`abs` of this type");
+                }
+                let r = self.rt(RtFn::AbsF64, Ty::F64, v);
                 set(self, r);
             }
             (
