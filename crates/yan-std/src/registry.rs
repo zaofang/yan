@@ -60,6 +60,13 @@ pub fn entry(id: Id) -> &'static Entry {
     &ENTRIES[id.0 as usize]
 }
 
+/// Whether the std function at `path` dereferences its `Ptr` argument, an unsafe operation legal
+/// only inside `unsafe` (3, E903): `read`, `take` and `write` of `core.ptr`. Every surface asks
+/// here (practice 12).
+pub fn dereferences_ptr(path: &str) -> bool {
+    matches!(path, "std.ptr.read" | "std.ptr.take" | "std.ptr.write")
+}
+
 /// Whether `name` is a std capability trait (`Io`, `Fs`).
 pub fn is_capability(name: &str) -> bool {
     CAPABILITIES.binary_search(&name).is_ok()

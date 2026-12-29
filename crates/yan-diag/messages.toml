@@ -952,6 +952,7 @@
 "E901.unsafe_belongs_ffi" = "`unsafe` belongs in an ffi module, under the package's `ffi/` directory"
 "E902" = "extern blocks belong in an ffi module, under the package's `ffi/` directory"
 "E903" = "`{name}` is an unsafe extern function; call it inside `unsafe`"
+"E903.asm" = "`asm` is an unsafe operation; write it inside `unsafe`"
 "E903.dereferences_ptr_call" = "`{m}` dereferences a `Ptr`; call it inside `unsafe`"
 "E903.unsafe_fn_call" = "`{path}` is an `unsafe fn`; call it inside `unsafe`"
 "E903.unsafe_method_call" = "`{path}` is an unsafe method; call it inside `unsafe`"
