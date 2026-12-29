@@ -35,7 +35,7 @@ impl Cx<'_, '_> {
         let Some(Proj::Index(at)) = p.projs.get(k) else {
             return;
         };
-        let Some(root) = self.env.get(&p.root).and_then(|b| b.ty.clone()) else {
+        let Some(root) = self.root_ty(&p.root) else {
             return;
         };
         let Some(mut t) = place_ty(self.g.ast, &root, &p.projs[..k]) else {
