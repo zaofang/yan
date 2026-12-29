@@ -1,0 +1,4 @@
+spec = "16.4, 16.5"
+rows = ["R559", "R565"]
+as = "yag"
+note = "a call of a value that is not a name, an element, a tuple field, a lambda or a call's result, prints with its callee in place: elaboration binds the callee to a temporary that raise folds back like an argument's, keeping the source order of effects (#4461)"

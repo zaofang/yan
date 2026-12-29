@@ -29805,6 +29805,40 @@
    "exit": 0
   },
   {
+   "path": "yn/run/ffi/forged_cluster_capability.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "6.7",
+    "7.3"
+   ],
+   "rows": [
+    "R672"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 101,
+   "panic": "forged: a capability made from bytes"
+  },
+  {
+   "path": "yn/run/ffi/forged_sched_capability.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "6.7",
+    "7.3"
+   ],
+   "rows": [
+    "R672"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 101,
+   "panic": "forged: a capability made from bytes"
+  },
+  {
    "path": "yn/run/ffi/ptr_of_across_suspend.yn",
    "kind": "run",
    "milestone": "M3",
@@ -39520,6 +39554,19 @@
    "exit": 101
   },
   {
+   "path": "yir/run/own_type_named_like_a_capability.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "6.7"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "stdout": "7\n7\n",
+   "exit": 0
+  },
+  {
    "path": "yir/run/par_join.yir",
    "kind": "run",
    "milestone": "M0",
@@ -45092,6 +45139,30 @@
    }
   },
   {
+   "path": "view/call_of_value_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.4",
+    "16.5"
+   ],
+   "rows": [
+    "R559",
+    "R565"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.4, 16.5",
+    "rows": [
+     "R559",
+     "R565"
+    ],
+    "as": "yag",
+    "note": "a call of a value that is not a name, an element, a tuple field, a lambda or a call's result, prints with its callee in place: elaboration binds the callee to a temporary that raise folds back like an argument's, keeping the source order of effects (#4461)"
+   }
+  },
+  {
    "path": "view/caps_variant_yag_to_yag",
    "kind": "view",
    "milestone": "M1",
@@ -45413,6 +45484,54 @@
     ],
     "as": "yn",
     "note": "a function type whose result is unit, or any function, tuple or unit type after the first type argument, prints as a type argument that Yan reads back: a lexer that took every `[...]` for a grid read the spaced `(` as SPLPAREN (15.1) and refused the view (E100, #4317)"
+   }
+  },
+  {
+   "path": "view/function_value_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.4",
+    "16.5"
+   ],
+   "rows": [
+    "R559",
+    "R565"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.4, 16.5",
+    "rows": [
+     "R559",
+     "R565"
+    ],
+    "as": "yag",
+    "note": "a function used as a value prints by its name: elaboration makes it the lambda that calls it, with parameter names no surface can write (E110), and raise prints back the function, one parameter or two, failing or not, a module function or a builtin as `key=` (#4461)"
+   }
+  },
+  {
+   "path": "view/function_value_yir_to_yn",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.4",
+    "16.5"
+   ],
+   "rows": [
+    "R559",
+    "R565"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.4, 16.5",
+    "rows": [
+     "R559",
+     "R565"
+    ],
+    "as": "yn",
+    "note": "the lambda Yan Core holds for a function used as a value raises to the function's name, and a call of a temporary bound to an element raises with the element as its callee, so the Yan view checks and runs as the Core text does; it printed the lambda's parameter `_inc_0` and the call `_t4(5)` of a temporary bound to `_`, both rejected by E110 (#4461)"
    }
   },
   {

@@ -1,0 +1,13 @@
+-- spec: 6.7, 7.3
+-- rows: R672
+-- note: a `Sched` read from bytes is a forged capability (6.7 item 9), as every std capability is, so the read panics `forged` before the print; it ran on and printed `got` (#4437)
+-- panic: forged: a capability made from bytes
+-- stdout:
+-- exit: 101
+
+main() uses io =
+  var xs: List[u8] = [0, 0, 0, 0, 0, 0, 0, 0]
+  let p = xs.as_ptr()
+  unsafe  -- safety: none (6.8: targets live)
+    let f = p.cast[Sched]().read()
+    io.print("got")

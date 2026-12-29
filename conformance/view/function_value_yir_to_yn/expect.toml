@@ -1,0 +1,4 @@
+spec = "16.4, 16.5"
+rows = ["R559", "R565"]
+as = "yn"
+note = "the lambda Yan Core holds for a function used as a value raises to the function's name, and a call of a temporary bound to an element raises with the element as its callee, so the Yan view checks and runs as the Core text does; it printed the lambda's parameter `_inc_0` and the call `_t4(5)` of a temporary bound to `_`, both rejected by E110 (#4461)"
