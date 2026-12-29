@@ -1,10 +1,10 @@
 //! `abs(x)` and `float(x)` of a fixed-width integer, at the type the call names (#4567). Both
 //! arms read their operand as `int` before, so an `abs[i128]` wrote one word of a two-word result
 //! and `float[u64]` of 2^64 − 616 converted the signed `i64` −616. `float(x)` is IEEE 754
-//! convertFromInt of every integer type (R1396, R1408). `abs(x)` is the interpreter's: the value
-//! as an `int`, its magnitude, and the result at the operand's type, each step panicking with
-//! kind `overflow` when the value does not fit (`checked_as`, R1112); a `bigint` is `big_call`'s
-//! (R1445) and a float `call`'s sign-bit `abs` (R1386).
+//! convertFromInt of every integer type (R1396, R1408). `abs(x)` is the magnitude at the operand's
+//! type (#4571): an unsigned value is itself (#2946), and a signed one panics with kind `overflow`
+//! at the type's minimum, which has no absolute value in the type (3.4), as in the interpreter;
+//! a `bigint` is `big_call`'s (R1445) and a float `call`'s sign-bit `abs` (R1386).
 
 use super::*;
 
@@ -12,12 +12,6 @@ use super::*;
 const INT: IntTy = IntTy {
     bits: 64,
     signed: true,
-};
-
-/// The type of a 128-bit value's `lo` word.
-const LO: IntTy = IntTy {
-    bits: 64,
-    signed: false,
 };
 
 impl Fn<'_, '_> {
@@ -40,8 +34,10 @@ impl Fn<'_, '_> {
             (Shape::Scalar(Ty::Int(t)), false) => vec![self.int_to_f64(v[0].clone(), *t)],
             (Shape::Rec(n, _), abs) if matches!(n.as_str(), "i128" | "u128") => {
                 let unsigned = n == "u128";
-                if abs {
-                    self.abs_wide(v, unsigned)
+                if abs && unsigned {
+                    v
+                } else if abs {
+                    self.abs_wide(v)
                 } else {
                     let mut ops = vec![Operand::Int(i128::from(unsigned))];
                     ops.extend(v);
@@ -64,8 +60,13 @@ impl Fn<'_, '_> {
         self.convert(ScalarOp::ToF64, Ty::Int(t), Ty::F64, x)
     }
 
-    /// `abs` of `x`, an integer of type `t` of at most 64 bits.
+    /// `abs` of `x`, an integer of type `t` of at most 64 bits: `x` when `t` is unsigned, else
+    /// its magnitude through `int`, which holds every value of `t` and, below 64 bits, its
+    /// magnitude, so only the conversion back to `t` panics.
     fn abs_narrow(&mut self, x: Operand, t: IntTy) -> Operand {
+        if !t.signed {
+            return x;
+        }
         let x = if t == INT {
             x
         } else {
@@ -78,21 +79,15 @@ impl Fn<'_, '_> {
         self.convert(ScalarOp::CheckedAs(t), Ty::Int(INT), Ty::Int(t), m)
     }
 
-    /// `abs` of the 128-bit value with words `v` (`hi`, `lo`): its `checked_as[int]`, that
-    /// magnitude, and the magnitude's words, `hi` zero since it is not negative.
-    fn abs_wide(&mut self, v: Vec<Operand>, unsigned: bool) -> Vec<Operand> {
-        let from = if unsigned { "u128" } else { "i128" };
-        let code =
-            yan_rt::wide::conv_of(&format!("checked_as_{from}_i64")).expect("a 128-bit conversion");
-        let mut ops = vec![Operand::Int(code.into())];
+    /// `abs` of the `int128` with words `v` (`hi`, `lo`): its magnitude's words, from the
+    /// runtime's 128-bit `abs`, which panics `overflow` at the minimum.
+    fn abs_wide(&mut self, v: Vec<Operand>) -> Vec<Operand> {
+        let mut ops = vec![Operand::Int(yan_rt::wide::ABS_I128.into())];
         ops.extend(v);
-        let p = self.rt(RtFn::WideConv, Ty::Ptr, ops);
-        let x = self
-            .read(&At::Mem(p, 1), &Shape::Scalar(Ty::Int(INT)))
-            .remove(0);
-        let m = self.rt(RtFn::AbsI64, Ty::Int(INT), vec![x]);
-        let lo = self.convert(ScalarOp::WrapAs(LO), Ty::Int(INT), Ty::Int(LO), m);
-        vec![Operand::Int(0), lo]
+        // A unary operation pads its second operand.
+        ops.extend([Operand::Int(0), Operand::Int(0)]);
+        let p = self.rt(RtFn::WideOp, Ty::Ptr, ops);
+        self.read(&At::Mem(p, 0), &time::wide("i128"))
     }
 
     /// `op` of `x`, of type `from`, into a new local of type `to`.

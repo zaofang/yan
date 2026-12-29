@@ -2861,6 +2861,16 @@ impl<'g, 'm> FnC<'g, 'm> {
             let k = self.konst(Value::Str(t.as_str().into()));
             args.push(ArgC::Val(k));
         }
+        // `abs` of a fixed-width integer is its magnitude at the type the call names, checked
+        // against that type's range, which an `Int` or `U128` value does not carry (#4571). The
+        // name may be a type parameter, whose instance this one code does not know.
+        if name == "std.prelude.abs"
+            && let [TArg::Type(Type::Named(n))] = c.targs.as_slice()
+            && let [t] = n.path.as_slice()
+        {
+            let k = self.konst(Value::Str(t.as_str().into()));
+            args.push(ArgC::Val(k));
+        }
         // A trait method dispatches on the declared type of its receiver where that names an
         // impl: a value does not carry the arguments of `Pair[i64]`, nor the sum of a variant.
         // A call through a bound names the trait (`Same.same`) and dispatches on `same`.
@@ -3324,5 +3334,49 @@ mod tests {
         let (p, r) = run_t(&lend("0", "i"));
         assert_eq!(r.unwrap().trim(), "[[0, 6]]");
         assert_eq!(takes(&p), 1);
+    }
+
+    /// `abs[T]` is the magnitude at `T` (#4571): every signed width panics `overflow` at its
+    /// minimum, as native code does, and an unsigned value is itself, `u64` and `u128` included.
+    #[test]
+    fn abs_is_checked_at_the_type_the_call_names() {
+        let abs = |t: &str, v: &str| {
+            let body = format!(
+                "fn main(cap io: Io) -> Unit {{\n    let a: {t} = std.prelude.abs[{t}](let {v})\n    \
+                 let s: Str = std.fmt.show[{t}](let a)\n    std.io.print(cap io, let s)\n    ret ()\n}}\n"
+            );
+            run_t(&body).1.map(|o| o.trim().to_owned())
+        };
+        let over = Err("integer overflow".to_owned());
+        assert_eq!(abs("i8", "-128"), over);
+        assert_eq!(abs("i8", "-127").as_deref(), Ok("127"));
+        assert_eq!(abs("i16", "-32768"), over);
+        assert_eq!(abs("i32", "-2147483648"), over);
+        assert_eq!(abs("i64", "-9223372036854775808"), over);
+        assert_eq!(abs("i128", &i128::MIN.to_string()), over);
+        let big = (-(1i128 << 100)).to_string();
+        assert_eq!(abs("i128", &big), Ok((1i128 << 100).to_string()));
+        assert_eq!(abs("u64", &u64::MAX.to_string()), Ok(u64::MAX.to_string()));
+        assert_eq!(
+            abs("u128", &u128::MAX.to_string()),
+            Ok(u128::MAX.to_string())
+        );
+        assert_eq!(abs("i64", "-5").as_deref(), Ok("5"));
+    }
+
+    /// At a type parameter one code runs every instance, so an integer's width is unknown: the
+    /// call is refused rather than taken at `int` (practice 13, #4571).
+    #[test]
+    fn abs_at_a_type_parameter_refuses_an_integer() {
+        let src = "module t\nfn mag[T: Type](let x: T) -> T {\n    let m: T = std.prelude.abs[T](let x)\n    \
+                   ret m\n}\nfn main(cap io: Io) -> Unit {\n    let x: i8 = -128\n    \
+                   let a: i8 = mag[i8](let x)\n    ret ()\n}\n";
+        let (m, d) = yan_core::parse("t.yir", src);
+        assert!(d.is_empty(), "{d:?}");
+        let r = crate::run(&m.unwrap(), &mut Vec::new());
+        assert!(
+            matches!(&r, Err(crate::Stop::Unsupported(w)) if w.contains("abs[T]")),
+            "{r:?}"
+        );
     }
 }

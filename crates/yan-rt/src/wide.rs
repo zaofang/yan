@@ -47,7 +47,12 @@ const OPS: &[(&str, Out)] = &[
     ("le", Out::Bool),
     ("gt", Out::Bool),
     ("ge", Out::Bool),
+    // `std.prelude.abs[int128]` (#4571), which no intrinsic names: [`ABS_I128`], never `op_of`.
+    ("abs", Out::Wide),
 ];
+
+/// The code of `abs` on an `int128`: its magnitude, or `overflow` at the minimum (3.4).
+pub const ABS_I128: i64 = OPS.len() as i64 - 1;
 
 /// Set in an operation code when the operands are `uint128`.
 const UNSIGNED: i64 = 1 << 8;
@@ -61,7 +66,8 @@ pub fn op_of(name: &str) -> Option<(i64, Out)> {
         "u128" => UNSIGNED,
         _ => return None,
     };
-    let (code, (_, out)) = OPS.iter().enumerate().find(|(_, (n, _))| *n == op)?;
+    let (code, (_, out)) =
+        (OPS.iter().enumerate()).find(|(i, (n, _))| *n == op && *i as i64 != ABS_I128)?;
     Some((code as i64 | unsigned, *out))
 }
 
@@ -74,8 +80,9 @@ pub struct Fail {
 }
 
 impl Fail {
-    /// A shift amount outside `0..128`: kind `overflow` with no operands, as in the interpreter.
-    fn shift() -> Fail {
+    /// Kind `overflow` with no operands, as in the interpreter: a shift amount outside `0..128`,
+    /// or `abs` of the `int128` minimum.
+    fn bare() -> Fail {
         Fail {
             kind: "overflow",
             message: generic("overflow").to_owned(),
@@ -126,7 +133,7 @@ pub fn op(code: i64, a: u128, b: u128) -> Result<u128, Fail> {
         u32::try_from(b)
             .ok()
             .filter(|n| *n < 128)
-            .ok_or_else(Fail::shift)
+            .ok_or_else(Fail::bare)
     };
     let count = |n: u32| Ok(u128::from(n));
     let truth = |t: bool| Ok(u128::from(t));
@@ -160,7 +167,7 @@ pub fn op(code: i64, a: u128, b: u128) -> Result<u128, Fail> {
             } else {
                 ((r as i128) >> n) as u128
             };
-            if back == a { Ok(r) } else { Err(Fail::shift()) }
+            if back == a { Ok(r) } else { Err(Fail::bare()) }
         }
         "shr" if unsigned => Ok(a >> amount()?),
         "shr" => Ok((sa >> amount()?) as u128),
@@ -183,6 +190,7 @@ pub fn op(code: i64, a: u128, b: u128) -> Result<u128, Fail> {
         "le" => truth(less || a == b),
         "gt" => truth(!less && a != b),
         "ge" => truth(!less),
+        "abs" => (sa.checked_abs().map(|m| m as u128)).ok_or_else(Fail::bare),
         _ => unreachable!("128-bit operation {name}"),
     }
 }
@@ -400,6 +408,19 @@ mod tests {
             message(run("mod_i128", 7, 0)),
             "panic(div_zero): 7 modulo zero"
         );
+    }
+
+    /// `abs[int128]` takes the whole range and panics only at the minimum; no intrinsic names
+    /// it (#4571).
+    #[test]
+    fn abs_of_an_int128_is_its_magnitude() {
+        let abs = |n: i128| op(ABS_I128, i(n), 0);
+        assert_eq!(OPS[ABS_I128 as usize].0, "abs");
+        assert_eq!(op_of("abs_i128"), None);
+        assert_eq!(abs(-(1 << 100)).ok(), Some(1 << 100));
+        assert_eq!(abs(i128::MIN + 1).ok(), Some(i(i128::MAX)));
+        assert_eq!(abs(7).ok(), Some(7));
+        assert_eq!(message(abs(i128::MIN)), "panic(overflow): integer overflow");
     }
 
     #[test]
