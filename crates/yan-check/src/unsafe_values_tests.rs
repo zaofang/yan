@@ -2,8 +2,8 @@
 //! function, an impl method or a trait signature marked `unsafe`, named anywhere but the callee
 //! of a call, is E912 at the name, inside `unsafe` too. A call stays legal, and a binding that
 //! shadows the name is the binding's. An impl defines a trait's `unsafe` signature with an
-//! `unsafe` method and its safe one with a safe method, and a method beside the trait's is never
-//! `unsafe` (R1289): each mismatch is E298 at the method's name.
+//! `unsafe` method and its safe one with a safe method (R1289): each mismatch is E298 at the
+//! method's name, as is a method the trait does not declare, whatever its `unsafe` (R1216).
 
 use crate::check;
 
@@ -183,7 +183,7 @@ impl Seal for H {
 }
 
 #[test]
-fn a_matching_impl_is_clean_and_an_added_method_is_never_unsafe() {
+fn a_matching_impl_is_clean_and_an_added_method_is_e298_once() {
     assert_eq!(at("E298", ""), vec![]);
     let body = "trait Seal {
     fn size(let self: Self) -> i64
