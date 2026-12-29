@@ -1,0 +1,30 @@
+-- spec: 3, 3.5, 25
+-- rows: R901
+-- note: a call of a function of the module with another number of type arguments than it has type parameters is E202 at the call, as a std call's is: none, too few, too many, or some for a function that takes none (#4600, #4581); its arguments are then compared at no instance, and the call that lists them is unchanged
+-- expect: E202 at 23:18
+-- expect: E202 at 24:18
+-- expect: E202 at 25:18
+-- expect: E202 at 26:18
+
+module conf.e202_generic_call_type_argument_count
+
+fn pair[T: Type](let a: T, let b: T) -> T {
+    ret a
+}
+
+fn plain(let n: i64) -> i64 {
+    ret n
+}
+
+fn main(cap io: Io) -> Unit {
+    let s: Str = "abc"
+    let n: i64 = 4
+    let k: i64 = pair[i64](let n, let n)
+    let j: i64 = pair(let n, let s)
+    let i: i64 = pair[i64, Str](let n, let n)
+    let h: i64 = plain[i64](let n)
+    let g: Str = pair(let s, let s)
+    let t: Str = std.fmt.show[i64](let k)
+    std.io.print(cap io, let t)
+    ret ()
+}

@@ -194,7 +194,7 @@ pub fn arena_declaration(id: Id) -> ArenaDeclaration {
 /// `def get[T](self: list[T], i: int) -> T | None: ...`. `None` for a scalar op, whose `sig` is
 /// its arity.
 pub fn result(e: &Entry) -> Option<(Vec<&'static str>, &'static str)> {
-    let (tparams, _, after) = parts(e)?;
+    let (_, _, after) = parts(e)?;
     let ret = after.trim().strip_prefix("->")?.trim();
     let ret = ret.strip_suffix("...")?.trim_end();
     let ret = ret.strip_suffix(':')?;
@@ -202,21 +202,26 @@ pub fn result(e: &Entry) -> Option<(Vec<&'static str>, &'static str)> {
         .iter()
         .fold(ret, |r, k| r.split_once(k).map_or(r, |(t, _)| t))
         .trim();
-    let names = tparams
-        .iter()
-        .map(|t| t.split(':').next().unwrap_or("").trim())
-        .collect();
-    Some((names, ret))
+    Some((type_params(e)?, ret))
+}
+
+/// The names of the type parameters of `e`'s declaration, in order, without their bounds;
+/// `None` for a scalar op, whose `sig` is its arity.
+pub fn type_params(e: &Entry) -> Option<Vec<&'static str>> {
+    let (tparams, _, _) = parts(e)?;
+    Some(
+        tparams
+            .iter()
+            .map(|t| t.split(':').next().unwrap_or("").trim())
+            .collect(),
+    )
 }
 
 /// The names of the type parameters of `e`'s declaration and the written type of each of its
 /// parameters, in order (`x: T = d` gives `T`). `None` for a scalar op, whose `sig` is its arity.
 pub fn params(e: &Entry) -> Option<(Vec<&'static str>, Vec<&'static str>)> {
-    let (tparams, params, _) = parts(e)?;
-    let names = tparams
-        .iter()
-        .map(|t| t.split(':').next().unwrap_or("").trim())
-        .collect();
+    let (_, params, _) = parts(e)?;
+    let names = type_params(e)?;
     let types = split_top(params)
         .into_iter()
         .map(str::trim)

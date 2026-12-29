@@ -378,7 +378,12 @@ impl Lower<'_, '_, '_> {
     /// `float(x)` of an `int`.
     pub(super) fn int_float(&mut self, r: Rhs, at: Span) -> R<(Rhs, Ty)> {
         let a = self.tmp(&Ty::Int, r, at);
-        let c = call("std.prelude.float", vec![], vec![let_arg(a)], at);
+        let c = call(
+            "std.prelude.float",
+            vec![Ty::Int.targ()],
+            vec![let_arg(a)],
+            at,
+        );
         self.cx
             .origins
             .push((at, yan_surface::Inserted::Conversion));
