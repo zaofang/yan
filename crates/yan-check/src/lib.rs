@@ -32,6 +32,8 @@ mod ctor_fits;
 mod ctor_fits_tests;
 mod ex_panics;
 mod exhaustive;
+#[cfg(test)]
+mod extern_values_tests;
 mod failing_escape;
 mod flags;
 mod float_keys;

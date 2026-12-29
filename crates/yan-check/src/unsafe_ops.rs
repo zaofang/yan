@@ -12,7 +12,11 @@
 //! value (R1016): a module function, an impl method or a trait signature marked `unsafe`, named
 //! anywhere but the callee of a call, is E912 at the name, whatever position reads it (a binding,
 //! an argument, a field, a return, a jump, a closure's capture or body). An extern item is no
-//! `unsafe fn` (12.1), so R1016 leaves it out. An impl defines a trait's `unsafe` signature with an
+//! `unsafe fn` (12.1), so R1016 leaves it out: the surfaces name one as a value through the
+//! closure that calls it, whose call of an `unsafe` item is E903 at the name outside `unsafe`
+//! (#4590). Yan Core reports the same E903 at a bare name, in the same positions; an extern item
+//! named as a value where that call would be legal is E017, since no backend makes a function
+//! value of one yet: Yan Core writes the closure. An impl defines a trait's `unsafe` signature with an
 //! `unsafe` method and its safe one with a safe method (R1289): either mismatch is E298 at the
 //! method's name, with the surface's messages.
 
@@ -72,6 +76,51 @@ impl Cx<'_, '_> {
         if hit && !reported {
             self.err("E912", at, yan_diag::message("E912", &[("n", &name)]));
         }
+        if !hit {
+            self.extern_value(n, path, at);
+        }
+    }
+
+    /// E903 at `at` where the value read at `n`, through the fields `path`, names an extern item
+    /// marked `unsafe` outside every `unsafe` block, as the surfaces report the call of their
+    /// closure (12.1, #4590); E017 where it names an extern item whose call would be legal there.
+    /// A module function of the same name is the call's callee (`Cx::call`), so it is no extern
+    /// item here either.
+    fn extern_value(&mut self, n: &str, path: &[String], at: Span) {
+        let mut name = n.to_owned();
+        let mut item = self.extern_item(&name);
+        for f in path {
+            if item.is_some() {
+                break;
+            }
+            name = format!("{name}.{f}");
+            item = self.extern_item(&name);
+        }
+        let Some(safe) = item else {
+            return;
+        };
+        if (self.diags.iter()).any(|d| matches!(d.code.as_str(), "E903" | "E017") && d.span == at) {
+            return;
+        }
+        if !safe && self.unsafe_depth == 0 {
+            self.unsafe_op(at, Op::Extern(&name));
+            return;
+        }
+        let what = format!("the extern item `{name}` as a value (write the closure that calls it)");
+        self.err(
+            "E017",
+            at,
+            yan_diag::message("E017.unsupported", &[("what", &what)]),
+        );
+    }
+
+    /// Whether the extern function item `name` is `safe`, `None` when `name` names no extern
+    /// item a call would reach (`Cx::call` takes a module function first).
+    fn extern_item(&self, name: &str) -> Option<bool> {
+        if self.g.function(name).is_some() {
+            return None;
+        }
+        self.g.foreign.get(name).map(|x| x.safe)
     }
 
     /// Whether `name` names a function marked `unsafe`: a module function, an impl method or a
