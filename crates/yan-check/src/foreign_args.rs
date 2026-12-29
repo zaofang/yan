@@ -12,10 +12,12 @@ use yan_core::ast::{Arg, Atom, Call, Named, TArg, Type, XItem, XParam};
 use crate::{Cx, default_policy};
 
 /// An extern function item, as a call meets it: the capability of its library, `None` for an
-/// item marked `uses none` (12.2, R673), and its signature.
+/// item marked `uses none` (12.2, R673), whether it is `safe` (a call of one that is not is an
+/// unsafe operation, 12.1, `unsafe_ops`), and its signature.
 #[derive(Clone)]
 pub(crate) struct Foreign<'m> {
     pub(crate) cap: Option<Named>,
+    pub(crate) safe: bool,
     pub(crate) params: &'m [XParam],
     pub(crate) variadic: bool,
     pub(crate) ret: &'m Type,
@@ -26,12 +28,14 @@ impl<'m> Foreign<'m> {
     pub(crate) fn of(xi: &'m XItem, cap: Option<Named>) -> Option<Self> {
         match xi {
             XItem::Fn {
+                safe,
                 params,
                 variadic,
                 ret,
                 ..
             } => Some(Foreign {
                 cap,
+                safe: *safe,
                 params,
                 variadic: *variadic,
                 ret,

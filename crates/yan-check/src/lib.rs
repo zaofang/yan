@@ -91,6 +91,9 @@ mod std_passing_tests;
 mod top_level;
 #[cfg(test)]
 mod top_level_tests;
+mod unsafe_ops;
+#[cfg(test)]
+mod unsafe_ops_tests;
 #[cfg(test)]
 mod view_copy_tests;
 #[cfg(test)]
@@ -1052,6 +1055,9 @@ struct Cx<'g, 'm> {
     key: String,
     /// `par` branches the walk is in, closure bodies included: a call there runs in a task.
     task_depth: usize,
+    /// `unsafe` blocks the walk is in, a closure's body in the block it is written in; the body
+    /// of an `unsafe fn` is in none (`unsafe_ops`, R1013).
+    unsafe_depth: usize,
     /// Functions of the module called in a task: the call graph's task roots (R393).
     task_calls: HashSet<String>,
     /// E714 candidates outside every `par` branch, settled by the call graph.
@@ -1191,6 +1197,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             callees: HashSet::new(),
             key: def.path.join("."),
             task_depth: 0,
+            unsafe_depth: 0,
             task_calls: HashSet::new(),
             once_pending: Vec::new(),
             closure_once: Vec::new(),
@@ -2390,7 +2397,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.flow.jump(to);
             }
             StmtKind::Unreachable => self.flow.jump(None),
-            StmtKind::Asm { .. } => {}
+            StmtKind::Asm { .. } => self.unsafe_op(s.span, unsafe_ops::Op::Asm),
             // Walked by `block`, which knows where its body falls through to.
             StmtKind::Jp { .. } => {}
             StmtKind::Jump { name, args } => {
@@ -2596,7 +2603,11 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.flow.cur = self.flow.branch(head);
             }
             StmtKind::Assert(e) => self.expr(e),
-            StmtKind::Unsafe(b) => self.scoped_block(b),
+            StmtKind::Unsafe(b) => {
+                self.unsafe_depth += 1;
+                self.scoped_block(b);
+                self.unsafe_depth -= 1;
+            }
             StmtKind::Drop(n) => {
                 self.err(
                     "I001",
@@ -3412,6 +3423,9 @@ impl<'g, 'm> Cx<'g, 'm> {
         let local = c.path.len() == 1 && self.env.contains_key(&name);
         // A local or a module function of the same name is checked against its own signature.
         let own = local || self.g.function(&name).is_some();
+        if !own && yan_std::registry::dereferences_ptr(&name) {
+            self.unsafe_op(c.span, unsafe_ops::Op::Deref(&name));
+        }
         if let Some(id) = yan_std::registry::id(&name).filter(|_| !own) {
             let params = self.std_params(c, id);
             self.conventions(c, params);
@@ -3495,6 +3509,9 @@ impl<'g, 'm> Cx<'g, 'm> {
             };
         }
         if let Some((key, f)) = self.g.function(&name) {
+            if f.is_unsafe {
+                self.unsafe_op(c.span, unsafe_ops::Op::Fn(&name));
+            }
             self.callees.insert((key.to_owned(), self.edge));
             if self.task_depth > 0 {
                 self.task_calls.insert(key.to_owned());
@@ -3518,6 +3535,9 @@ impl<'g, 'm> Cx<'g, 'm> {
             return (ret, Some(Cow::Borrowed(f)));
         }
         if let Some(x) = self.g.foreign.get(&name).cloned() {
+            if !x.safe {
+                self.unsafe_op(c.span, unsafe_ops::Op::Extern(&name));
+            }
             if let Some(ty) = x.cap.as_ref() {
                 self.cap_arg(c.args.first(), ty, c.span);
             }
@@ -3577,6 +3597,9 @@ impl<'g, 'm> Cx<'g, 'm> {
         // one diagnostic (R291).
         let mut misplaced = false;
         let typed = sig.map(|m| {
+            if m.body.is_unsafe {
+                self.unsafe_op(c.span, unsafe_ops::Op::Method(&m.name));
+            }
             // Its signature is over the type parameters of its impl or trait and `Self` too,
             // which the call's type arguments do not give.
             let mut outer: Vec<Name> = (self.g.methods.outer(&m.name).iter())
