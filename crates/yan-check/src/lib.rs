@@ -91,6 +91,9 @@ mod std_hof_tests;
 mod std_passing_tests;
 #[cfg(test)]
 mod std_ptr_args_tests;
+mod targ_count;
+#[cfg(test)]
+mod targ_count_tests;
 mod top_level;
 #[cfg(test)]
 mod top_level_tests;
@@ -3526,14 +3529,19 @@ impl<'g, 'm> Cx<'g, 'm> {
             if self.task_depth > 0 {
                 self.task_calls.insert(key.to_owned());
             }
-            if !f.tparams.is_empty() && c.targs.len() == f.tparams.len() {
+            // A generic application lists its type arguments (3): E202 otherwise, and the
+            // arguments and result are not checked at an instance it does not name (#4600).
+            let counted = self.targ_count(c, f.tparams.len());
+            if !f.tparams.is_empty() && counted {
                 let targs: Vec<_> = c.targs.iter().cloned().map(Some).collect();
                 self.linear_targs(key, &targs, c.span);
                 self.generic_calls.push((key.to_owned(), targs, c.span));
             }
-            self.callee_args(c, &f.path.join("."), f, &[]);
-            self.value_args(c, f);
-            let ret = if self.g.gens.contains(key) {
+            self.callee_args(c, &f.path.join("."), f, (&[], counted));
+            if counted {
+                self.value_args(c, f);
+            }
+            let ret = if self.g.gens.contains(key) || !counted {
                 None
             } else if f.tparams.is_empty() {
                 Some(value_text(&f.ret))
@@ -3592,6 +3600,14 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.err("E200", c.span, msg);
                 return (None, None);
             };
+            // A generic application lists its type arguments (3): E202 otherwise, and the
+            // arguments and result are not checked at an instance it does not name (#4600).
+            let entry = yan_std::registry::entry(id);
+            if let Some(takes) = yan_std::registry::type_params(entry).map(|t| t.len())
+                && !self.targ_count(c, takes)
+            {
+                return (None, None);
+            }
             self.std_args(c, id);
             self.linear_std_targs(c, id);
             // The declaration is written in std: a built-in it names beside a module's own
@@ -3621,7 +3637,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             {
                 outer.extend(t.tparams.iter().map(|p| p.name.clone()));
             }
-            misplaced = self.callee_args(c, &m.name, m.body, &outer);
+            misplaced = self.callee_args(c, &m.name, m.body, (&outer, true));
             (m.ret, m.callee.map(Cow::Owned))
         });
         if let Some(fact) = self.std_bound_call(c) {
@@ -3757,8 +3773,16 @@ impl<'g, 'm> Cx<'g, 'm> {
     /// closure passed to a `par` parameter, E306 for a capability passed as a value, and arity.
     /// `outer` are the type parameters of a method's impl or trait, and `Self`, which a function
     /// value argument's type is compared with as with any type (`fn_value_args`). Whether an
-    /// argument's convention is not its parameter's (`conventions`).
-    fn callee_args(&mut self, c: &Call, path: &str, f: &FnDef, outer: &[Name]) -> bool {
+    /// argument's convention is not its parameter's (`conventions`). `counted` is false where the
+    /// call gives another number of type arguments than the callee takes (E202, `targ_count`),
+    /// and then no function value argument is compared with its parameter.
+    fn callee_args(
+        &mut self,
+        c: &Call,
+        path: &str,
+        f: &FnDef,
+        (outer, counted): (&[Name], bool),
+    ) -> bool {
         self.closure_caps(c, path, f);
         let mut misplaced = false;
         if c.args.len() == f.params.len() {
@@ -3795,7 +3819,9 @@ impl<'g, 'm> Cx<'g, 'm> {
             true => outer.to_vec(),
             false => own.chain(outer.iter().cloned()).collect(),
         };
-        self.fn_value_args(c, at_targs.iter(), &free);
+        if counted {
+            self.fn_value_args(c, at_targs.iter(), &free);
+        }
         self.par_args(c, value_tys());
         // 7.2: a capability reaches a callee only through `uses`; as an ordinary argument it
         // becomes data the callee can return, store or rebind.
@@ -5273,15 +5299,17 @@ fn main(cap io: Io) -> Unit {
 
     #[test]
     fn a_std_result_core_cannot_spell_is_not_compared() {
-        // `get` without its type argument names no type, so its result stays unknown, as
-        // before #3823.
+        // `get` at its type argument names `Option[i64]`, which is compared; without it the
+        // call is E202 (3, #4600) and names no type, so its result stays unknown, as before
+        // #3823, and its binding is not compared.
         let src = "fn main(cap io: Io) -> Unit {
     var xs: List[i64] = std.list.new[i64]()
     std.list.append[i64](inout xs, sink 1)
-    let u: Str = std.list.get(let xs, let 0)
+    let u: Option[i64] = std.list.get[i64](let xs, let 0)
+    let v: Str = std.list.get(let xs, let 0)
     ret ()
 }";
-        assert_eq!(codes(src), []);
+        assert_eq!(codes(src), [("E202".into(), 6, 18)]);
     }
 
     #[test]

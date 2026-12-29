@@ -38,10 +38,11 @@ impl Lower<'_, '_, '_> {
                 span: at,
                 paren: false,
             };
-            let (h, _) = self.atom(&e, None)?;
+            // A generic application lists its type arguments (3, #4600): `H` is the handle's.
+            let (h, t) = self.atom(&e, None)?;
             let c = super::call(
                 "std.test.record_through",
-                vec![],
+                vec![t.targ()],
                 vec![
                     super::let_arg(rec.clone()),
                     super::let_arg(y::Atom::Lit(y::Literal::Str(capability.clone()), at)),

@@ -117,7 +117,7 @@ impl Lower<'_, '_, '_> {
                         self.mark_call(at, yan_surface::Mark::Lenient("N51".into()));
                         ("std.text.float_of", vec![], Ty::Float)
                     }
-                    ("float", Ty::Int) => ("std.prelude.float", vec![], Ty::Float),
+                    ("float", Ty::Int) => ("std.prelude.float", vec![Ty::Int.targ()], Ty::Float),
                     ("float", Ty::Fixed(_) | Ty::BigInt) if is_integer(&t) => {
                         return self.float_of_int(a, &t, at);
                     }

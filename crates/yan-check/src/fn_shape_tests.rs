@@ -207,12 +207,15 @@ fn a_generic_callee_compares_at_its_type_arguments() {
 }
 fn run(let p: Fn(let i64) -> i64, let s: Fn(let Str) -> i64) -> i64 {
     let a: i64 = apply[i64](let p, let 1)
-    let b: i64 = apply(let p, let 1)
+    let b: i64 = apply[i64](let p, let 1)
     let c: i64 = apply[i64](let s, let 1)
     ret a
 }
 ";
     assert_eq!(codes(src), at("E201", &[9]));
+    // Without its type argument the call is E202, and `s` is compared at no instance (#4600).
+    let src = src.replace("apply[i64](let s", "apply(let s");
+    assert_eq!(codes(&src), at("E202", &[9]));
 }
 
 #[test]
