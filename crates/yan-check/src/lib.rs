@@ -95,6 +95,8 @@ mod unsafe_ops;
 #[cfg(test)]
 mod unsafe_ops_tests;
 #[cfg(test)]
+mod unsafe_values_tests;
+#[cfg(test)]
 mod view_copy_tests;
 #[cfg(test)]
 mod view_lent_tests;
@@ -250,6 +252,7 @@ fn run(
     let alone: std::cell::RefCell<Vec<Diagnostic>> = Default::default();
     let viewed: std::cell::RefCell<Vec<Diagnostic>> = Default::default();
     attrs::check(file, src, m, &mut diags);
+    unsafe_ops::impls(&g, file, src, m, &mut diags);
     float_keys::check(file, src, m, &mut diags);
     const_lits::check(file, src, m, &mut diags);
     let mut graph = Graph::default();
@@ -1724,8 +1727,9 @@ impl<'g, 'm> Cx<'g, 'm> {
             );
             return;
         }
-        if let Some(id) = self.env.get(n).map(|b| b.id) {
-            self.flow.read(id, path, span);
+        match self.env.get(n).map(|b| b.id) {
+            Some(id) => self.flow.read(id, path, span),
+            None => self.unsafe_value(n, path, span),
         }
         if let Some(b) = self.env.get(n)
             && let Some((pid, branch)) = b.tag
