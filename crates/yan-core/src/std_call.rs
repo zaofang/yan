@@ -249,8 +249,11 @@ fn callable<'a>(first: &str, s: &mut &'a str) -> Option<Written<'a>> {
 }
 
 /// Built-in names Yan Agent and Yan Core spell alike, with the number of type arguments each
-/// takes. The rest go through the projection table.
-const ALIKE: [(&str, usize); 8] = [
+/// takes. The rest go through the projection table. `Addr` and `Ptr` are `core.ptr`'s (3.2, 6.6,
+/// #4585).
+const ALIKE: [(&str, usize); 10] = [
+    ("Addr", 0),
+    ("Ptr", 1),
     ("bool", 0),
     ("char", 0),
     ("StrView", 0),

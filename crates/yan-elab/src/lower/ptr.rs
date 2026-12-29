@@ -1,7 +1,10 @@
 use super::*;
 
-/// The result type of a `core.ptr` function: a pointer to `T`, an address or a callback's.
-const ADDR: Ty = Ty::Fixed("u64");
+/// `Addr`, a `core.ptr` function's address and its callback's: the target's address-width
+/// integer (3.2), as the elaborator spells every `Addr` (`ty::builtin`).
+fn addr() -> Ty {
+    Ty::Fixed(yan_core::target::Target::host().addr_word())
+}
 
 /// The functions that expose provenance (6.6), legal only in ffi modules.
 pub(super) fn exposes(f: &str) -> bool {
@@ -87,8 +90,8 @@ impl Lower<'_, '_, '_> {
             } else if f == "map_addr" {
                 let want = Ty::Fn(
                     crate::ty::FnKind::default(),
-                    vec![ADDR],
-                    Box::new(ADDR),
+                    vec![addr()],
+                    Box::new(addr()),
                     None,
                     None,
                 );
@@ -96,8 +99,8 @@ impl Lower<'_, '_, '_> {
                 self.expect(&got, &want, x.span);
                 (a, got)
             } else {
-                let (a, got) = self.atom(x, Some(&ADDR))?;
-                self.expect(&got, &ADDR, x.span);
+                let (a, got) = self.atom(x, Some(&addr()))?;
+                self.expect(&got, &addr(), x.span);
                 (a, got)
             };
             let _ = at_;
@@ -108,7 +111,7 @@ impl Lower<'_, '_, '_> {
             return Ok(err);
         };
         let rt = match f {
-            "addr" | "expose_provenance" => ADDR,
+            "addr" | "expose_provenance" => addr(),
             _ => Ty::Foreign("Ptr", vec![t.clone()]),
         };
         let c = call(&format!("std.ptr.{f}"), vec![t.targ()], out, at);

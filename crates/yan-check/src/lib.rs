@@ -8,6 +8,7 @@ mod actor_msg;
 mod actor_msg_tests;
 #[cfg(test)]
 mod actor_state_tests;
+mod addr_word;
 #[cfg(test)]
 mod array_storage_tests;
 mod attrs;
@@ -88,6 +89,8 @@ mod send_ty_tests;
 mod std_hof_tests;
 #[cfg(test)]
 mod std_passing_tests;
+#[cfg(test)]
+mod std_ptr_args_tests;
 mod top_level;
 #[cfg(test)]
 mod top_level_tests;
@@ -3103,7 +3106,10 @@ impl<'g, 'm> Cx<'g, 'm> {
     fn rhs(&mut self, rhs: &Rhs, ty: Option<&Type>, at: Span) -> Option<String> {
         match rhs {
             Rhs::Atom(a) => self.atom(a, How::Read),
-            Rhs::Call(c) => self.call(c).0,
+            Rhs::Call(c) => {
+                let got = self.call(c).0;
+                self.std_result(c, got, ty)
+            }
             Rhs::Propagate { call, via, drops } => {
                 if !drops.is_empty() {
                     self.err("I001", at, yan_diag::message("I001.drop_list_appears", &[]));
@@ -3846,7 +3852,8 @@ impl<'g, 'm> Cx<'g, 'm> {
 
     /// E201 where a value argument's known type cannot be its std parameter's, as `value_args`
     /// checks a declared function's (#3963). A parameter whose type Core cannot spell from the
-    /// declaration, such as a capability's `Self`, is not checked. E328 where a `once` value
+    /// declaration, such as a capability's `Self`, is not checked; a `Ptr[T]` or `Addr` one is
+    /// (#4585), `Addr` met either way Core spells it (`addr_word`). E328 where a `once` value
     /// meets a plain function parameter (R815), E201 where a function value's `uses` names a
     /// capability its parameter's does not (RFC 0229 D1).
     fn std_args(&mut self, c: &Call, id: yan_std::registry::Id) {
@@ -3861,19 +3868,22 @@ impl<'g, 'm> Cx<'g, 'm> {
             // `send[Self](..)` in an impl: `Self` is the impl's type.
             subst::ty(&mut ty, &env, &mut |_| {});
             default_policy(&mut ty);
+            // `Addr` either way it is spelled (`addr_word`, #4585).
+            let word = self.addr_as_word(&ty);
             // A function value meets a function parameter as at a binding (`fn_fits`).
             if let (Type::Fn(_), Atom::Name(n, sp)) = (&ty, atom)
                 && let Some(got) = self.named_value_ty(n)
             {
                 let std = callable.get(k).copied().unwrap_or(true);
-                self.fn_value_fits(&ty, &got, n, *sp, (&[], std));
+                let got = self.addr_as_word(&got);
+                self.fn_value_fits(&word, &got, n, *sp, (&[], std));
             }
             let Some(got) = self.atom_text(atom) else {
                 continue;
             };
             // No value has type `Never`: a call at it is unreachable, as is the elaborator's
             // recovery from an error it reported, which spells the failed type `Never`.
-            if !self.fits(&ty, &got) && type_text(&ty) != "Never" {
+            if !self.fits(&word, &self.addr_text_as_word(&got)) && type_text(&ty) != "Never" {
                 self.incompatible(&ty, &got, atom.span());
             }
         }
