@@ -87,16 +87,39 @@ fn main(cap io: Io) -> Unit {
 }
 "#;
 
-const OVERFLOW: &str = r#"module h
+/// `abs` at a type wider than `int` or unsigned beyond it: the magnitude at that type (#4571).
+const ABS_WIDE: &str = r#"module h
 
 fn main(cap io: Io) -> Unit {
     let x: i128 = -100000000000000000000
     let a: i128 = std.prelude.abs[i128](let x)
-    let s: Str = std.fmt.show[i128](let a)
-    std.io.print(cap io, let s)
+    let at: Str = std.fmt.show[i128](let a)
+    std.io.print(cap io, let at)
+    let y: i128 = -170141183460469231731687303715884105727
+    let b: i128 = std.prelude.abs[i128](let y)
+    let bt: Str = std.fmt.show[i128](let b)
+    std.io.print(cap io, let bt)
+    let c: u64 = std.prelude.abs[u64](let 18446744073709551615)
+    let ct: Str = std.fmt.show[u64](let c)
+    std.io.print(cap io, let ct)
+    let d: u128 = std.prelude.abs[u128](let 340282366920938463463374607431768211455)
+    let dt: Str = std.fmt.show[u128](let d)
+    std.io.print(cap io, let dt)
+    let e: i8 = std.prelude.abs[i8](let -127)
+    let et: Str = std.fmt.show[i8](let e)
+    std.io.print(cap io, let et)
     ret ()
 }
 "#;
+
+/// `abs` of the minimum of signed type `t`, written `min`, which has no magnitude in `t`.
+fn abs_of_min(t: &str, min: &str) -> String {
+    format!(
+        "module h\n\nfn main(cap io: Io) -> Unit {{\n    let x: {t} = {min}\n    \
+         let a: {t} = std.prelude.abs[{t}](let x)\n    let s: Str = std.fmt.show[{t}](let a)\n    \
+         std.io.print(cap io, let s)\n    ret ()\n}}\n"
+    )
+}
 
 const ENGINES: [&[&str]; 5] = [
     &[],
@@ -157,6 +180,31 @@ fn abs_and_float_take_every_fixed_width_integer() {
 }
 
 #[test]
-fn abs_of_an_i128_outside_int_panics_overflow() {
-    on_engines("abs-overflow", OVERFLOW, "", 101);
+fn abs_is_the_magnitude_at_its_type() {
+    on_engines(
+        "abs-wide",
+        ABS_WIDE,
+        "100000000000000000000\n170141183460469231731687303715884105727\n18446744073709551615\n\
+         340282366920938463463374607431768211455\n127\n",
+        0,
+    );
+}
+
+#[test]
+fn abs_of_a_signed_minimum_panics_overflow() {
+    // #4571: the interpreter and `--opt` gave 128 for `abs[i8](-128)`.
+    for (t, min) in [
+        ("i8", i128::from(i8::MIN)),
+        ("i16", i16::MIN.into()),
+        ("i32", i32::MIN.into()),
+        ("i64", i64::MIN.into()),
+        ("i128", i128::MIN),
+    ] {
+        on_engines(
+            &format!("abs-min-{t}"),
+            &abs_of_min(t, &min.to_string()),
+            "",
+            101,
+        );
+    }
 }
