@@ -37634,6 +37634,22 @@
    "exit": 0
   },
   {
+   "path": "yir/run/int_literal_at_f64_type_parameter.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.4",
+    "11.1"
+   ],
+   "rows": [
+    "R656"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True\nFalse\n1\n3.0\n",
+   "exit": 0
+  },
+  {
    "path": "yir/run/int_literal_pattern_at_float.yir",
    "kind": "run",
    "milestone": "M0",

@@ -1,0 +1,37 @@
+-- spec: 3.4, 11.1
+-- rows: R656
+-- note: an integer literal at a std parameter over a type parameter the call gives `f64` (`std.cmp.eq[f64]`, `std.cmp.lt[f64]`, `total_cmp`, `abs`), as the first operand too, is that float (#4558)
+-- stdout:
+-- True
+-- False
+-- 1
+-- 3.0
+
+module conf.int_literal_at_f64_type_parameter
+
+fn yes(cap io: Io, let b: bool) -> Unit {
+    let s: Str = std.fmt.show[bool](let b)
+    std.io.print(cap io, let s)
+    ret ()
+}
+
+fn show(cap io: Io, let v: f64) -> Unit {
+    let s: Str = std.fmt.show[f64](let v)
+    std.io.print(cap io, let s)
+    ret ()
+}
+
+pub fn main(cap io: Io) -> Unit {
+    let a: f64 = 1.0
+    let e: bool = std.cmp.eq[f64](let 1, let a)
+    yes(cap io, let e)
+    let x: f64 = 0.5
+    let g: bool = std.cmp.lt[f64](let 1, let x)
+    yes(cap io, let g)
+    let o: i64 = std.prelude.total_cmp[f64](let 1, let x)
+    let os: Str = std.fmt.show[i64](let o)
+    std.io.print(cap io, let os)
+    let m: f64 = std.prelude.abs[f64](let -3)
+    show(cap io, let m)
+    ret ()
+}
