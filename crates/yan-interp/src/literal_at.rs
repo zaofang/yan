@@ -203,7 +203,8 @@ fn is_scalar(t: &str) -> bool {
     )
 }
 
-fn named(t: &str) -> Type {
+/// The type the one-segment name `t` names, such as `f32`.
+pub(crate) fn named(t: &str) -> Type {
     Type::Named(yan_core::ast::Named {
         path: vec![t.to_owned()],
         args: Vec::new(),
