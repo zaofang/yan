@@ -16,14 +16,12 @@
 //! closure that calls it, whose call of an `unsafe` item is E903 at the name outside `unsafe`
 //! (#4590). Yan Core reports the same E903 at a bare name, in the same positions; an extern item
 //! named as a value where that call would be legal is E017, since no backend makes a function
-//! value of one yet: Yan Core writes the closure. An impl defines a trait's `unsafe` signature with an
-//! `unsafe` method and its safe one with a safe method (R1289): either mismatch is E298 at the
-//! method's name, with the surface's messages.
+//! value of one yet: Yan Core writes the closure. Whether an impl method's `unsafe` is its trait
+//! signature's (R1289, E298) is part of the one comparison of an impl with its trait (`impls`).
 
-use yan_core::ast::{ItemKind, Module};
-use yan_diag::{Diagnostic, Span};
+use yan_diag::Span;
 
-use crate::{Cx, Globals, error};
+use crate::Cx;
 
 /// An unsafe operation, by what it names in its diagnostic.
 pub(crate) enum Op<'a> {
@@ -138,40 +136,5 @@ impl Cx<'_, '_> {
         (self.g.traits.get(tr)).is_some_and(|t| {
             (t.sigs.iter()).any(|s| s.is_unsafe && s.path.len() == 1 && s.path[0] == m)
         })
-    }
-}
-
-/// E298 at each method of an impl in `m` whose `unsafe` differs from its trait signature's
-/// (R1289): the trait's own, a sibling module's or a std trait's declaration the module carries
-/// (`Globals::traits`). A method the trait does not declare is never `unsafe`. The label marks
-/// the signature in a trait that is no std declaration, as the surface marks a local one.
-pub(crate) fn impls(g: &Globals, file: &str, src: &str, m: &Module, diags: &mut Vec<Diagnostic>) {
-    for it in &m.items {
-        let ItemKind::Impl(i) = &it.kind else {
-            continue;
-        };
-        let tr = i.trait_.path.join(".");
-        let Some(t) = g.traits.get(&tr) else {
-            continue;
-        };
-        for f in &i.fns {
-            let name = f.path.join(".");
-            let sig = (t.sigs.iter()).find(|s| s.path.join(".") == name);
-            let declared = sig.is_some_and(|s| s.is_unsafe);
-            if declared == f.is_unsafe {
-                continue;
-            }
-            let key = match declared {
-                true => "E298.unsafe_method",
-                false => "E298.safe_method",
-            };
-            let msg = yan_diag::message(key, &[("name", &name), ("tr", &tr)]);
-            let item = format!("{}.{tr}", g.module);
-            let mut d = error(file, src, &item, "E298", f.name_span, msg);
-            if let Some(s) = sig.filter(|_| !g.is_std_trait(&tr)) {
-                d = d.with_label(s.name_span, yan_diag::message("E298.label_declared", &[]));
-            }
-            diags.push(d);
-        }
     }
 }

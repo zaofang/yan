@@ -1,0 +1,21 @@
+-- spec: 3.5, 12.1
+-- rows: R1280
+-- note: an extern call passes one value for each parameter of its item, as a module function's call does, a bound count apart, which a call never writes (R1280): too few or too many arguments are E202; `yan check` took both (#4577)
+-- expect: E202 at 17:22
+-- expect: E202 at 18:22
+
+module conf.e202_extern_arity
+
+unsafe extern "C" lib c link "c" {
+    unsafe fn abs(x: i32) -> i32
+    unsafe fn strnlen(s: View[u8], n: u64 = len(s)) -> u64
+}
+
+fn f(cap lib: C) -> Unit {
+    let xs: List[u8] = std.list.new[u8]()
+    unsafe {
+        let a: i32 = abs(cap lib)
+        let n: u64 = strnlen(cap lib, let xs, let 3)
+    }
+    ret ()
+}

@@ -1,0 +1,16 @@
+-- spec: 3
+-- rows: R1013
+-- note: RFC 0076 D4; the body of an `unsafe fn` is not an `unsafe` block, so each `Ptr` dereference in it needs its own (#4584)
+-- expect: E903 at 13:18
+-- expect: E903 at 14:5
+
+module conf.unsafe_fn_body
+
+unsafe fn second(let p: Ptr[i64]) -> i64 {
+    unsafe {
+        std.ptr.write[i64](let p, let 1)
+    }
+    let r: i64 = std.ptr.read[i64](let p)
+    std.ptr.write[i64](let p, let 2)
+    ret r
+}

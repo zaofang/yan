@@ -1,0 +1,30 @@
+-- spec: 3, 10.2
+-- rows: R1289
+-- note: RFC 0150 D7; a call of an unsafe method outside an `unsafe` block; a safe method of the same trait needs none (#4584)
+-- expect: E903 at 28:18
+
+module conf.unsafe_method_call
+
+record P { x: i64 }
+
+trait Raw {
+    unsafe fn poke(let self: Self) -> i64
+    fn peek(let self: Self) -> i64
+}
+
+impl Raw for P {
+    unsafe fn poke(let self: P) -> i64 {
+        let v: i64 = self.x
+        ret v
+    }
+    fn peek(let self: P) -> i64 {
+        let v: i64 = self.x
+        ret v
+    }
+}
+
+fn f(let q: P) -> i64 {
+    let a: i64 = P.peek(let q)
+    let b: i64 = P.poke(let q)
+    ret b
+}

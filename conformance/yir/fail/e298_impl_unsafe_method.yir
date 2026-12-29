@@ -1,0 +1,40 @@
+-- spec: 3, 10.2
+-- rows: R1289
+-- note: an impl defines a trait's `unsafe` signature with an `unsafe` method and its safe one with a safe method, and a method beside the trait's is never `unsafe`: each mismatch is E298 at the method's name in Yan Core as in Yan (#4587); a matching impl is clean
+-- expect: E298 at 18:8
+-- expect: E298 at 22:15
+-- expect: E298 at 26:15
+
+module conf.e298_impl_unsafe_method
+
+record P { x: i64 }
+
+trait Raw {
+    unsafe fn poke(let self: Self) -> i64
+    fn peek(let self: Self) -> i64
+}
+
+impl Raw for P {
+    fn poke(let self: P) -> i64 {
+        let v: i64 = self.x
+        ret v
+    }
+    unsafe fn peek(let self: P) -> i64 {
+        let v: i64 = self.x
+        ret v
+    }
+    unsafe fn extra(let self: P) -> i64 {
+        ret 0
+    }
+}
+
+trait Sealed {
+    unsafe fn tag(let self: Self) -> i64
+}
+
+impl Sealed for P {
+    unsafe fn tag(let self: P) -> i64 {
+        let v: i64 = self.x
+        ret v
+    }
+}

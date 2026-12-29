@@ -1,0 +1,18 @@
+-- spec: 3.5, 4.1, 7.2
+-- rows: R1478
+-- note: a Core `cap` argument at an `inout` parameter is not `inout`, for a module function and for a std intrinsic (#4578)
+-- expect: E404 at 14:10
+-- expect: E404 at 16:25
+
+module conf.core_cap_to_inout
+
+fn bump(inout x: u8) -> Unit {
+    ret ()
+}
+
+fn main(cap io: Io) -> Unit {
+    bump(cap io)
+    var xs: List[u8] = std.list.new[u8]()
+    std.list.append[u8](cap io, sink 1)
+    ret ()
+}
