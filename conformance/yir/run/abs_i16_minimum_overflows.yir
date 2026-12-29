@@ -1,0 +1,16 @@
+-- spec: 3.4, 17.2
+-- rows: R6
+-- note: `abs[i16]` of `i16`'s minimum has no value in `i16`, so overflow is checked and it panics with kind `overflow` before printing; the interpreter and `--opt` gave 32768, outside `i16` (#4571)
+-- stdout:
+-- exit: 101
+-- panic: overflow
+
+module conf.abs_i16_minimum_overflows
+
+fn main(cap io: Io) -> Unit {
+    let x: i16 = -32768
+    let a: i16 = std.prelude.abs[i16](let x)
+    let s: Str = std.fmt.show[i16](let a)
+    std.io.print(cap io, let s)
+    ret ()
+}

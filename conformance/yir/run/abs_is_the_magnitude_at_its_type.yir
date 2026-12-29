@@ -1,0 +1,33 @@
+-- spec: 3.4, 17.2
+-- rows: R6
+-- note: `abs[T](x: T) -> T` panics only when the magnitude is outside `T`: an `i128` beyond `int` and the `i128` minimum plus one have their magnitudes, and an unsigned value is itself, `u64` and `u128` maxima included; the interpreter panicked `overflow` at each wide value and refused `u128` (#4571)
+-- stdout:
+-- 100000000000000000000
+-- 170141183460469231731687303715884105727
+-- 18446744073709551615
+-- 340282366920938463463374607431768211455
+-- 127
+-- exit: 0
+
+module conf.abs_is_the_magnitude_at_its_type
+
+fn main(cap io: Io) -> Unit {
+    let x: i128 = -100000000000000000000
+    let a: i128 = std.prelude.abs[i128](let x)
+    let at: Str = std.fmt.show[i128](let a)
+    std.io.print(cap io, let at)
+    let y: i128 = -170141183460469231731687303715884105727
+    let b: i128 = std.prelude.abs[i128](let y)
+    let bt: Str = std.fmt.show[i128](let b)
+    std.io.print(cap io, let bt)
+    let c: u64 = std.prelude.abs[u64](let 18446744073709551615)
+    let ct: Str = std.fmt.show[u64](let c)
+    std.io.print(cap io, let ct)
+    let d: u128 = std.prelude.abs[u128](let 340282366920938463463374607431768211455)
+    let dt: Str = std.fmt.show[u128](let d)
+    std.io.print(cap io, let dt)
+    let e: i8 = std.prelude.abs[i8](let -127)
+    let et: Str = std.fmt.show[i8](let e)
+    std.io.print(cap io, let et)
+    ret ()
+}

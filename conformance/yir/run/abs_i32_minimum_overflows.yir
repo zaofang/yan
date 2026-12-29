@@ -1,0 +1,16 @@
+-- spec: 3.4, 17.2
+-- rows: R6
+-- note: `abs[i32]` of `i32`'s minimum has no value in `i32`, so overflow is checked and it panics with kind `overflow` before printing; the interpreter and `--opt` gave 2147483648, outside `i32` (#4571)
+-- stdout:
+-- exit: 101
+-- panic: overflow
+
+module conf.abs_i32_minimum_overflows
+
+fn main(cap io: Io) -> Unit {
+    let x: i32 = -2147483648
+    let a: i32 = std.prelude.abs[i32](let x)
+    let s: Str = std.fmt.show[i32](let a)
+    std.io.print(cap io, let s)
+    ret ()
+}
