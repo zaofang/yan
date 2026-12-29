@@ -1,0 +1,14 @@
+-- spec: 6.6, 22.4
+-- rows: R561, R1015
+-- note: `std.ptr.with_addr[T]` returns `Ptr[T]` and `std.ptr.addr` an `Addr`; binding either at `Str` is refused at check (#4585)
+-- expect: E201 at 11:18
+-- expect: E201 at 12:18
+
+module conf.std_ptr_result
+
+fn main(cap io: Io) -> Unit {
+    let p: Ptr[i8] = std.ptr.without_provenance[i8](let 4096)
+    let q: Str = std.ptr.with_addr[i8](let p, let 4104)
+    let a: Str = std.ptr.addr[i8](let p)
+    ret ()
+}

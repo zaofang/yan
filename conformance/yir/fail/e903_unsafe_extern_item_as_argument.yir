@@ -1,0 +1,16 @@
+-- spec: 12.1
+-- note: an `unsafe` extern item passed as an argument outside `unsafe` is E903 at the name (#4590)
+-- expect: E903 at 14:14
+
+module conf.unsafe_extern_argument
+
+unsafe extern "C" lib c link "c" {
+    unsafe fn abs(x: i32) -> i32
+}
+fn take(let f: Fn(let i32) -> i32) -> Unit {
+    ret ()
+}
+fn main() -> Unit {
+    take(let abs)
+    ret ()
+}

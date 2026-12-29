@@ -33939,6 +33939,79 @@
    ]
   },
   {
+   "path": "yir/fail/e201_std_ptr_argument.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "6.6",
+    "22.4"
+   ],
+   "rows": [
+    "R561",
+    "R1015"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 11,
+     "col": 39
+    },
+    {
+     "code": "E201",
+     "line": 12,
+     "col": 57
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e201_std_ptr_callback.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "6.6",
+    "22.4"
+   ],
+   "rows": [
+    "R561",
+    "R815"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 13,
+     "col": 54
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e201_std_ptr_result.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "6.6",
+    "22.4"
+   ],
+   "rows": [
+    "R561",
+    "R1015"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 11,
+     "col": 18
+    },
+    {
+     "code": "E201",
+     "line": 12,
+     "col": 18
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e201_std_result_option.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -34101,6 +34174,31 @@
    ]
   },
   {
+   "path": "yir/fail/e220_overlapping_impls_in_core.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1229"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E220",
+     "line": 26,
+     "col": 1
+    },
+    {
+     "code": "E220",
+     "line": 44,
+     "col": 1
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e221_float_key_in_core.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -34214,6 +34312,174 @@
    ]
   },
   {
+   "path": "yir/fail/e298_bound_call_impl_result.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1216"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E298",
+     "line": 15,
+     "col": 8
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e298_impl_associated_types.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1216"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E298",
+     "line": 37,
+     "col": 8
+    },
+    {
+     "code": "E298",
+     "line": 45,
+     "col": 1
+    },
+    {
+     "code": "E298",
+     "line": 45,
+     "col": 1
+    },
+    {
+     "code": "E298",
+     "line": 45,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e298_impl_methods_missing_repeated_foreign.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1215",
+    "R1216"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E298",
+     "line": 23,
+     "col": 1
+    },
+    {
+     "code": "E298",
+     "line": 33,
+     "col": 8
+    },
+    {
+     "code": "E298",
+     "line": 42,
+     "col": 8
+    },
+    {
+     "code": "E298",
+     "line": 45,
+     "col": 15
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e298_impl_signature_differs.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1216"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E298",
+     "line": 29,
+     "col": 8
+    },
+    {
+     "code": "E298",
+     "line": 32,
+     "col": 8
+    },
+    {
+     "code": "E298",
+     "line": 35,
+     "col": 8
+    },
+    {
+     "code": "E298",
+     "line": 38,
+     "col": 8
+    },
+    {
+     "code": "E298",
+     "line": 41,
+     "col": 8
+    },
+    {
+     "code": "E298",
+     "line": 44,
+     "col": 8
+    },
+    {
+     "code": "E298",
+     "line": 47,
+     "col": 8
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e298_impl_trait_arguments_and_method_parameters.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "10.1",
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1216",
+    "R1245"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E298",
+     "line": 22,
+     "col": 8
+    },
+    {
+     "code": "E298",
+     "line": 41,
+     "col": 8
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e298_impl_unsafe_method.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -34240,6 +34506,61 @@
      "code": "E298",
      "line": 26,
      "col": 15
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e299_impl_for_bare_parameter.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1228"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E299",
+     "line": 15,
+     "col": 1
+    },
+    {
+     "code": "E299",
+     "line": 21,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e299_impl_parameter_not_in_for_type.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1228"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E299",
+     "line": 22,
+     "col": 1
+    },
+    {
+     "code": "E299",
+     "line": 28,
+     "col": 1
+    },
+    {
+     "code": "E299",
+     "line": 34,
+     "col": 1
     }
    ]
   },
@@ -37251,6 +37572,40 @@
    ]
   },
   {
+   "path": "yir/fail/e903_unsafe_extern_item_as_argument.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "12.1"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E903",
+     "line": 14,
+     "col": 14
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e903_unsafe_extern_item_as_value.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "12.1"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E903",
+     "line": 11,
+     "col": 33
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e903_unsafe_fn_body_not_unsafe.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -37356,6 +37711,31 @@
      "code": "E912",
      "line": 48,
      "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e920_impl_unsafe_mismatch_in_core.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "10.2",
+    "25"
+   ],
+   "rows": [
+    "R1288"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E920",
+     "line": 19,
+     "col": 1
+    },
+    {
+     "code": "E920",
+     "line": 25,
+     "col": 1
     }
    ]
   },

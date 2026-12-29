@@ -1,0 +1,44 @@
+-- spec: 10.1, 10.2, 25
+-- rows: R1216, R1245
+-- note: in Yan Core an impl's methods have the trait's signatures with the impl's trait arguments for the trait's parameters, and a method's own type parameters, compared by position, keep their kinds and bounds: a result that is not the argument and a bound left off are E298 at the method; a parameter renamed is clean, as is a generic impl at its parameter (#4589)
+-- expect: E298 at 22:8
+-- expect: E298 at 41:8
+
+module conf.e298_impl_trait_arguments_and_method_parameters
+
+record P { x: i64 }
+record Q { x: i64 }
+record Box[T: Type] { v: T }
+
+trait Conv[A: Type] {
+    fn conv(let self: Self) -> A
+}
+
+trait Pick {
+    fn pick[T: Type is Eq](let self: Self, let xs: List[T], let x: T) -> T
+}
+
+impl Conv[i64] for P {
+    fn conv(let self: P) -> Str {
+        ret "p"
+    }
+}
+
+impl[T: Type] Conv[T] for Box[T] {
+    fn conv(let self: Box[T]) -> T {
+        let v: T = copy self.v
+        ret v
+    }
+}
+
+impl Pick for P {
+    fn pick[U: Type is Eq](let self: P, let xs: List[U], let x: U) -> U {
+        ret x
+    }
+}
+
+impl Pick for Q {
+    fn pick[T: Type](let self: Q, let xs: List[T], let x: T) -> T {
+        ret x
+    }
+}

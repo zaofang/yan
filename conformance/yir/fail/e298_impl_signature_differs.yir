@@ -1,0 +1,53 @@
+-- spec: 10.2, 25
+-- rows: R1216
+-- note: in Yan Core each impl method has its trait's signature with the for-type for `Self`: another number of parameters, another convention, another parameter type or name, another result, another failure and a missing `cap` parameter of the `uses` clause are each E298 at the method's name, with the trait's signature as a label; a method with the signature, `Self` written or not, is clean (#4589)
+-- expect: E298 at 29:8
+-- expect: E298 at 32:8
+-- expect: E298 at 35:8
+-- expect: E298 at 38:8
+-- expect: E298 at 41:8
+-- expect: E298 at 44:8
+-- expect: E298 at 47:8
+
+module conf.e298_impl_signature_differs
+
+record P { x: i64 }
+record Bad { msg: Str }
+
+trait Tr {
+    fn a(let self: Self) -> i64
+    fn b(let self: Self, let n: i64) -> i64
+    fn c(let self: Self, let n: i64) -> i64
+    fn d(let self: Self, let n: i64) -> i64
+    fn e(let self: Self) -> i64
+    fn f(let self: Self) -> i64 fail Bad
+    fn g(cap io: Io, let self: Self) -> i64
+    fn h(let self: Self) -> i64
+}
+
+impl Tr for P {
+    fn a(let self: P, let extra: i64) -> i64 {
+        ret extra
+    }
+    fn b(let self: P, inout n: i64) -> i64 {
+        ret 0
+    }
+    fn c(let self: P, let n: bool) -> i64 {
+        ret 0
+    }
+    fn d(let self: P, let m: i64) -> i64 {
+        ret m
+    }
+    fn e(let self: P) -> bool {
+        ret true
+    }
+    fn f(let self: P) -> i64 {
+        ret 1
+    }
+    fn g(let self: P) -> i64 {
+        ret 2
+    }
+    fn h(let self: Self) -> i64 {
+        ret 3
+    }
+}
