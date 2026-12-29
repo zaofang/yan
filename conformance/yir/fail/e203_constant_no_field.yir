@@ -1,0 +1,15 @@
+-- spec: 3.5, 10.4
+-- rows: R905
+-- note: a field of a module constant is looked up in its declared record, as a local's is (#4616)
+-- expect: E203 at 13:20
+
+module conf.e203_constant
+
+record P { x: i64, y: i64 }
+
+const R: P = P { x: 4, y: 5 }
+
+fn f() -> i64 {
+    let z: i64 = R.z
+    ret z
+}

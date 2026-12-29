@@ -1,0 +1,18 @@
+-- spec: 3.5, 10.4
+-- rows: R905
+-- note: a field or element of a module constant has the type its declaration gives, as a local's part does (#4616)
+-- expect: E201 at 15:18
+-- expect: E201 at 16:18
+
+module conf.e201_constant_part
+
+record P { x: i64, y: i64 }
+
+const R: P = P { x: 4, y: 5 }
+const XS: List[i64] = [10, 20]
+
+fn f() -> Unit {
+    let a: Str = R.y
+    let b: Str = XS[1]
+    ret ()
+}

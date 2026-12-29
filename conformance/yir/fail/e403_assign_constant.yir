@@ -1,0 +1,21 @@
+-- spec: 4.1, 10.4
+-- rows: R346, R905
+-- note: a module constant is read-only data, so it and every part of it is no assignment target (#4616)
+-- expect: E403 at 17:5
+-- expect: E403 at 18:5
+-- expect: E403 at 19:5
+
+module conf.e403_constant
+
+record P { x: i64, y: i64 }
+
+const N: i64 = 4
+const R: P = P { x: 4, y: 5 }
+const XS: List[i64] = [10, 20]
+
+fn f() -> Unit {
+    N = 5
+    R.y = 7
+    XS[0] = 3
+    ret ()
+}
