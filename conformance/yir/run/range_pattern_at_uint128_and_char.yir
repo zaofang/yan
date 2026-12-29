@@ -1,0 +1,54 @@
+-- spec: 3.4, 3.5
+-- rows: R1558
+-- note: a range pattern compares at its scrutinee's type (R1558): an integer range at `uint128` holds the `uint128` values between its bounds, both included, a bound past `i128` too, and a `char` range the characters between its bounds; the interpreter read only `Int` scrutinees in a range, so neither matched (#4559)
+-- stdout:
+-- 1
+-- 1
+-- 2
+-- 1
+-- 1
+-- 2
+
+module conf.range_pattern_at_uint128_and_char
+
+fn wide(let v: u128) -> i64 {
+    match v {
+        0..=170141183460469231731687303715884105728 => { ret 1 }
+        _ => { ret 2 }
+    }
+}
+
+fn letter(let c: char) -> i64 {
+    match c {
+        'a'..='z' => { ret 1 }
+        _ => { ret 2 }
+    }
+}
+
+fn show(cap io: Io, let x: i64) -> Unit {
+    let t: Str = std.fmt.show[i64](let x)
+    std.io.print(cap io, let t)
+    ret ()
+}
+
+fn main(cap io: Io) -> Unit {
+    let w: u128 = 5
+    let r1: i64 = wide(let w)
+    show(cap io, let r1)
+    let top: u128 = 170141183460469231731687303715884105728
+    let r2: i64 = wide(let top)
+    show(cap io, let r2)
+    let past: u128 = 170141183460469231731687303715884105729
+    let r3: i64 = wide(let past)
+    show(cap io, let r3)
+    let a: char = 'a'
+    let r4: i64 = letter(let a)
+    show(cap io, let r4)
+    let z: char = 'z'
+    let r5: i64 = letter(let z)
+    show(cap io, let r5)
+    let up: char = 'Q'
+    let r6: i64 = letter(let up)
+    show(cap io, let r6)
+    ret ()
+}
