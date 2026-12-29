@@ -1,0 +1,80 @@
+-- spec: 3.4
+-- rows: R656
+-- note: an integer literal written where `f64` is declared is that float, exact where R656 types it: at a `let`, an assignment, an argument, a `ret`, a record field, a sum variant's field, a tuple part, a `std` parameter at `T = f64`, a generic instance's parameter, a constant, and negative and hex literals; the interpreter and `--opt` kept it an integer, so `show[f64]` printed `1` (#4557)
+-- stdout:
+-- 1.0
+-- 4.0
+-- 2.5
+-- 3.0
+-- 6.0
+-- (7.0, 7)
+-- [8.0]
+-- 9.0
+-- 2.0
+-- 16.0
+-- -10.0
+-- 11.0
+
+module conf.int_literal_at_f64
+
+record P { x: f64, n: i64 }
+
+sum S { A { v: f64 }, B }
+
+const K: f64 = 2
+
+const H: f64 = 0x10
+
+fn id[T: Type](let v: T) -> T {
+    ret v
+}
+
+fn half(let v: f64) -> f64 {
+    let two: f64 = 2.0
+    let h: f64 = div_f64(let v, let two)
+    ret h
+}
+
+fn three() -> f64 {
+    ret 3
+}
+
+fn show(cap io: Io, let v: f64) -> Unit {
+    let s: Str = std.fmt.show[f64](let v)
+    std.io.print(cap io, let s)
+    ret ()
+}
+
+fn main(cap io: Io) -> Unit {
+    let a: f64 = 1
+    show(cap io, let a)
+    var b: f64 = 0.5
+    b = 4
+    show(cap io, let b)
+    let c: f64 = half(let 5)
+    show(cap io, let c)
+    let d: f64 = three()
+    show(cap io, let d)
+    let p: P = P { x: 6, n: 6 }
+    let px: f64 = p.x
+    show(cap io, let px)
+    let t: Tuple(f64, i64) = (7, 7)
+    let ts: Str = std.fmt.show[Tuple(f64, i64)](let t)
+    std.io.print(cap io, let ts)
+    var xs: List[f64] = std.list.new[f64]()
+    std.list.append[f64](inout xs, sink 8)
+    let xss: Str = std.fmt.show[List[f64]](let xs)
+    std.io.print(cap io, let xss)
+    let g: f64 = id[f64](let 9)
+    show(cap io, let g)
+    show(cap io, let K)
+    show(cap io, let H)
+    let m: f64 = -10
+    show(cap io, let m)
+    let sv: S = A { v: 11 }
+    match sv {
+        A { v: w } => { show(cap io, let w) }
+        B => { ret () }
+    }
+    ret ()
+}
