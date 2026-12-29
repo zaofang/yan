@@ -73,7 +73,7 @@ impl Cx<'_, '_> {
             // A callback takes a function value as a function parameter does; a scoped one
             // accepts any closure, its captured capabilities included (12.5).
             if let (Type::Fn(w), Atom::Name(n, sp)) = (&mut want, atom)
-                && let Some(got) = self.named_value_ty(n)
+                && let Some(got) = self.root_ty(n)
             {
                 if let Type::Fn(g) = &got {
                     w.uses = g.uses.clone();

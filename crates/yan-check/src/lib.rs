@@ -74,6 +74,8 @@ mod linear_ty_tests;
 mod lit_fit_tests;
 mod loans;
 mod methods;
+#[cfg(test)]
+mod module_places_tests;
 mod nondet;
 #[cfg(test)]
 mod nondet_tests;
@@ -664,6 +666,33 @@ fn error(file: &str, src: &str, item: &str, code: &str, span: Span, message: Str
     Diagnostic::error(code, file, span, quote, message).with_item(item)
 }
 
+/// A module item a name stands for where no binding shadows it (`Cx::module_name`), with the
+/// type of its value where it has one.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum ModuleName {
+    /// A constant, of its declared type: read-only data (10.4, R346).
+    Const(Type),
+    /// A function, of its function type where it is not generic (7.2).
+    Fn(Option<Type>),
+    /// A sum's variant, of its sum where it has no fields and the sum no type parameters.
+    Ctor(Option<Type>),
+    /// A `lazy` item, read by calling it (R1325).
+    Lazy,
+    /// An extern static (12.1); typing its reads is #4604.
+    Static,
+}
+
+impl ModuleName {
+    /// The type of the item's value, where it has one.
+    fn ty(self) -> Option<Type> {
+        match self {
+            ModuleName::Const(t) => Some(t),
+            ModuleName::Fn(t) | ModuleName::Ctor(t) => t,
+            ModuleName::Lazy | ModuleName::Static => None,
+        }
+    }
+}
+
 /// `path` under `module`, unless the item already names its module.
 fn qualified(module: &str, path: &str) -> String {
     if path.starts_with(&format!("{module}.")) {
@@ -731,6 +760,8 @@ struct Globals<'m> {
     lazies: HashMap<String, &'m Lazy>,
     /// Extern function items, by bare name and by `lib.name` (12.1).
     foreign: HashMap<String, foreign_args::Foreign<'m>>,
+    /// Extern statics, by bare name (12.1): module names no binding is (`Cx::module_name`).
+    statics: HashSet<String>,
     /// The traits the module declares, by name: its own, a sibling module's it names (R1225),
     /// and a std trait's the elaborator wrote in, marked `@std` (#2770 item 4). The one lookup
     /// for a trait's signatures, whichever module declares it.
@@ -789,6 +820,7 @@ impl<'m> Globals<'m> {
             other_fns: HashSet::new(),
             lazies: HashMap::new(),
             foreign: HashMap::new(),
+            statics: HashSet::new(),
             traits: HashMap::new(),
             std_traits: HashSet::new(),
             decls: yan_core::facts::decls(&m.items),
@@ -853,6 +885,9 @@ impl<'m> Globals<'m> {
                 // item 3): one record of which methods the module has.
                 ItemKind::Extern(x) => {
                     for xi in &x.items {
+                        if let XItem::Static { name, .. } = xi {
+                            g.statics.insert(name.clone());
+                        }
                         if let XItem::Fn {
                             name, uses_none, ..
                         } = xi
@@ -1725,28 +1760,60 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
     }
 
-    /// The declared type of the module constant `n` names where no binding in scope shadows it
-    /// (10.4): a place root that is read-only data (R346), typed as a local of that type is.
-    pub(crate) fn constant(&self, n: &Name) -> Option<Type> {
+    /// The module item `n` names where no binding in scope shadows it (3.5): the one lookup for
+    /// a place root or a value that is no binding. None of them is a `var` binding or an `inout`
+    /// parameter, so none is assigned or lent `inout` (E403, 4.1).
+    pub(crate) fn module_name(&self, n: &Name) -> Option<ModuleName> {
         if self.env.contains_key(n) {
             return None;
         }
-        yan_core::lent::const_ty(self.g.ast, n)
+        if let Some(t) = yan_core::lent::const_ty(self.g.ast, n) {
+            return Some(ModuleName::Const(t));
+        }
+        if let Some((_, f)) = self.g.function(n) {
+            return Some(ModuleName::Fn(fn_fits::fn_value_ty(f)));
+        }
+        if let Some(sum) = self.g.variant_of.get(n.as_str()) {
+            let key = (sum.clone(), n.clone());
+            let unit = !self.g.variant_fields.contains_key(&key);
+            let plain = (self.g.sum_defs.get(sum)).is_some_and(|d| d.tparams.is_empty());
+            let ty = (unit && plain).then(|| {
+                let path = sum.split('.').map(Into::into).collect();
+                Type::Named(Named {
+                    path,
+                    args: Vec::new(),
+                })
+            });
+            return Some(ModuleName::Ctor(ty));
+        }
+        if self.g.lazy(n).is_some() {
+            return Some(ModuleName::Lazy);
+        }
+        (self.g.statics.contains(n.as_str())).then_some(ModuleName::Static)
     }
 
-    /// The type of the place root `n`: its binding's, or the module constant's it names.
+    /// The type of the value or place root `n`: its binding's, or the module item's it names.
     pub(crate) fn root_ty(&self, n: &Name) -> Option<Type> {
         match self.env.get(n) {
             Some(b) => b.ty.clone(),
-            None => self.constant(n),
+            None => self.module_name(n)?.ty(),
         }
     }
 
+    /// Whether `n` names nothing a place is rooted at: no binding, in scope or ended, and no
+    /// module item (E200). `_` is the place that discards what is assigned to it.
+    pub(crate) fn names_nothing(&self, n: &Name) -> bool {
+        n != "_"
+            && !self.env.contains_key(n)
+            && !self.out_of_scope.contains(n)
+            && self.module_name(n).is_none()
+    }
+
     /// Whether an `inout` argument `n` lends a place that is not mutable (E403, 4.1): a `let`
-    /// binding or parameter, or a module constant.
+    /// binding or parameter, or a module item.
     pub(crate) fn lends_immutable(&self, n: &Name) -> bool {
         let kind = self.env.get(n).map(|b| b.kind);
-        matches!(kind, Some(Kind::Let | Kind::Param(Conv::Let))) || self.constant(n).is_some()
+        matches!(kind, Some(Kind::Let | Kind::Param(Conv::Let))) || self.module_name(n).is_some()
     }
 
     fn use_name(&mut self, n: &Name, span: Span, how: How) {
@@ -1759,11 +1826,7 @@ impl<'g, 'm> Cx<'g, 'm> {
         // branch's join point body owns what it binds to the end of the enclosing block
         // (`bindings::branch_jps`), whatever `jp_exports` makes visible there.
         if how != How::Drop && self.unbound(n) {
-            self.err(
-                "E200",
-                span,
-                yan_diag::message("E200.find_2", &[("n", &n.to_string())]),
-            );
+            self.cannot_find(n, span);
             return;
         }
         match self.env.get(n).map(|b| b.id) {
@@ -2283,10 +2346,8 @@ impl<'g, 'm> Cx<'g, 'm> {
                 rhs,
                 rhs_span,
             } => {
-                if self.unbound(&place.root) {
-                    let n = place.root.to_string();
-                    let m = yan_diag::message("E200.find_2", &[("n", &n)]);
-                    self.err("E200", place.root_span, m);
+                if self.unbound(&place.root) || self.names_nothing(&place.root) {
+                    self.cannot_find(&place.root, place.root_span);
                 }
                 let ty = (self.root_ty(&place.root))
                     .and_then(|t| yan_core::lent::place_ty(self.g.ast, &t, &place.projs));
@@ -2310,12 +2371,13 @@ impl<'g, 'm> Cx<'g, 'm> {
                     && self.env.get(&place.root).is_some_and(|b| {
                         matches!(&b.ty, Some(Type::Named(n)) if n.path.len() == 1 && n.path[0] == "MutView")
                     });
-                // A module constant is read-only data (10.4, R346), whole and in every part.
+                // A module item is no binding (3.5), whole and in every part: a constant is
+                // read-only data (10.4, R346).
                 let kind = self.env.get(&place.root).map(|b| b.kind);
                 if (matches!(
                     kind,
                     Some(Kind::Let | Kind::Cap | Kind::Param(Conv::Let | Conv::Sink))
-                ) || self.constant(&place.root).is_some())
+                ) || self.module_name(&place.root).is_some())
                     && !through_view
                 {
                     self.err(
@@ -2455,7 +2517,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     let ty = self.env.get(p).and_then(|b| b.ty.clone());
                     // A function value passed to a join point's parameter, as at a binding.
                     if let (Some(want @ Type::Fn(_)), Atom::Name(n, sp)) = (&ty, a)
-                        && let Some(got) = self.named_value_ty(n)
+                        && let Some(got) = self.root_ty(n)
                     {
                         self.fn_value_fits(want, &got, n, *sp, (&[], false));
                     }
@@ -2481,7 +2543,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 // A function value returned at a function type it does not fit (R815, R1506,
                 // RFC 0229 D1).
                 if let (Type::Fn(_), Atom::Name(n, sp)) = (&ret, a)
-                    && let Some(t) = self.named_value_ty(n)
+                    && let Some(t) = self.root_ty(n)
                 {
                     self.fn_value_fits(&ret, &t, n, *sp, (&[], false));
                 }
@@ -2868,7 +2930,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 _ => None,
             }
             && let Some(got) = match p.projs.is_empty() {
-                true => self.named_value_ty(&p.root),
+                true => self.root_ty(&p.root),
                 false => self.value_ty(&p),
             }
         {
@@ -3412,11 +3474,25 @@ impl<'g, 'm> Cx<'g, 'm> {
 
     /// An inout argument is written back (4.1), so it must be a mutable place (E403); a `sink`
     /// parameter is owned and may be changed in place. Names starting with `_` are elaborator
-    /// temporaries, which the surface reports.
+    /// temporaries, which the surface reports. A name that names nothing is E200.
     fn inout_mutable(&mut self, n: &Name, sp: Span) {
-        if !n.starts_with('_') && self.lends_immutable(n) {
-            self.not_mutable(n, sp);
+        if n.starts_with('_') {
+            return;
         }
+        if self.lends_immutable(n) {
+            self.not_mutable(n, sp);
+        } else if self.names_nothing(n) {
+            self.cannot_find(n, sp);
+        }
+    }
+
+    /// E200 at `sp`: `n` names neither a binding in scope nor a module item.
+    pub(crate) fn cannot_find(&mut self, n: &Name, sp: Span) {
+        self.err(
+            "E200",
+            sp,
+            yan_diag::message("E200.find_2", &[("n", &n.to_string())]),
+        );
     }
 
     fn not_mutable(&mut self, n: &Name, sp: Span) {
@@ -3933,7 +4009,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             let word = self.addr_as_word(&ty);
             // A function value meets a function parameter as at a binding (`fn_fits`).
             if let (Type::Fn(_), Atom::Name(n, sp)) = (&ty, atom)
-                && let Some(got) = self.named_value_ty(n)
+                && let Some(got) = self.root_ty(n)
             {
                 let std = callable.get(k).copied().unwrap_or(true);
                 let got = self.addr_as_word(&got);
@@ -3955,7 +4031,7 @@ impl<'g, 'm> Cx<'g, 'm> {
         match atom {
             // A `lazy` item's view is read as its value (`top_level`).
             Atom::Name(n, _) if let Some(t) = self.lazy_view(n) => Some(value_text(t)),
-            Atom::Name(n, _) => self.env.get(n).and_then(|b| b.ty.clone()).map(|mut t| {
+            Atom::Name(n, _) => self.root_ty(n).map(|mut t| {
                 default_policy(&mut t);
                 value_text(&t)
             }),
@@ -4027,7 +4103,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             let (Some(Atom::Name(n, sp)), Type::Fn(_)) = (atom, ty) else {
                 continue;
             };
-            if let Some(got) = self.named_value_ty(n) {
+            if let Some(got) = self.root_ty(n) {
                 self.fn_value_fits(ty, &got, n, *sp, (free, false));
             }
         }
