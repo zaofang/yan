@@ -38253,6 +38253,26 @@
    "exit": 0
   },
   {
+   "path": "yir/run/float_patterns_at_their_type.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.4",
+    "3.5",
+    "11.1"
+   ],
+   "rows": [
+    "R656",
+    "R1383",
+    "R1558",
+    "R1390"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1\n2\n3\n9\n4\n9\n1\n1\n9\n2\n9\n9\n1\n2\n9\n1\n2\n1\n1\n9\n",
+   "exit": 0
+  },
+  {
    "path": "yir/run/floor_division.yir",
    "kind": "run",
    "milestone": "M0",
@@ -39122,6 +39142,39 @@
    "exit": 101
   },
   {
+   "path": "yir/run/module_constant_projection.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "10.4"
+   ],
+   "rows": [
+    "R905",
+    "R346"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "5\n20\n10\neight\n2\n5\nP(x=3, y=4)\n4\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/module_constant_projection_shadowed.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "10.4"
+   ],
+   "rows": [
+    "R905"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "5\n2\n",
+   "exit": 0
+  },
+  {
    "path": "yir/run/mut_view_of_linear_copied_closes_once.yir",
    "kind": "run",
    "milestone": "M0",
@@ -39276,6 +39329,22 @@
    "flags": [],
    "expect": [],
    "stdout": "10\n2\n[7, 21]\n5\n[0, 7]\n15\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/range_pattern_at_uint128_and_char.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.4",
+    "3.5"
+   ],
+   "rows": [
+    "R1558"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1\n1\n2\n1\n1\n2\n",
    "exit": 0
   },
   {

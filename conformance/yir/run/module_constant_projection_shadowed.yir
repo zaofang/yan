@@ -1,0 +1,23 @@
+-- spec: 3.5, 10.4
+-- rows: R905
+-- note: a projection of a name that is a module constant reads the constant until a local of that name is bound, and the local after; the interpreter and `--opt` read the whole constant before the local (#4565)
+-- stdout:
+-- 5
+-- 2
+
+module conf.module_constant_projection_shadowed
+
+record P { x: i64, y: i64 }
+
+const R: P = P { x: 4, y: 5 }
+
+fn main(cap io: Io) -> Unit {
+    let a: i64 = R.y
+    let a1: Str = std.fmt.show[i64](let a)
+    std.io.print(cap io, let a1)
+    let R: P = P { x: 1, y: 2 }
+    let b: i64 = R.y
+    let b1: Str = std.fmt.show[i64](let b)
+    std.io.print(cap io, let b1)
+    ret ()
+}
