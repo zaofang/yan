@@ -9,7 +9,7 @@ use yan_std::registry::{Id, id::*};
 use super::bind::{Bind, bad_args};
 use super::order::relate;
 use super::std_origin::is;
-use super::{R, Value, panic, panic_with, slice_out_of_range};
+use super::{R, Value, panic, panic_with, slice_out_of_range, unsupported};
 use Value::*;
 
 macro_rules! f {
@@ -25,6 +25,18 @@ macro_rules! f {
             }),
         )
     };
+}
+
+/// `abs[T](i)` for a fixed-width integer type `T` the interpreter holds as an `Int` (#4571):
+/// an unsigned value is its own magnitude (#2946); a signed one's magnitude, or `Err` when it is
+/// outside `T`, as at `T`'s minimum, which has no absolute value in `T` (3.4). `None` when `T`
+/// names no such type, as a type parameter does.
+fn abs_at(i: i128, t: &str) -> Option<Result<i128, ()>> {
+    let (lo, hi) = super::int_range(t)?;
+    if lo == 0 {
+        return Some(Ok(i));
+    }
+    Some(i.checked_abs().filter(|m| *m <= hi).ok_or(()))
 }
 
 /// A repetition count: 0 or less is 0; one too large to allocate panics with kind `alloc`.
@@ -285,6 +297,21 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         }
     }),
     f!(STD_PRELUDE_ABS, |a| {
+        // At the type the call names (#4571).
+        [Int(i), Str(t)] => match abs_at(*i, t) {
+            Some(Ok(v)) => Int(v),
+            Some(Err(())) => return panic("overflow"),
+            None => {
+                return unsupported(format!(
+                    "`std.prelude.abs[{t}]` of an integer: the interpreter runs one code for \
+                     every instance of a type parameter, so it does not know the width of `{t}` \
+                     (`--opt` runs each instance)"
+                ));
+            }
+        },
+        // Only `u128` holds a `U128`.
+        [U128(u), Str(_)] => U128(*u),
+        [Float(x), Str(_)] => Float(x.abs()),
         [Int(i)] => match i64::try_from(*i).ok().and_then(i64::checked_abs) {
             Some(v) => Int(v.into()),
             None => return panic("overflow"),
