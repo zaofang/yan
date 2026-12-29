@@ -215,9 +215,10 @@ impl Cx<'_, '_> {
         Some(self.std_params(c, id))
     }
 
-    /// A std intrinsic's parameter conventions, lined up with the call's arguments. The
-    /// registry includes the receiver of a capability method, which Core may leave out of the
-    /// call's arguments.
+    /// A std intrinsic's parameter conventions, lined up with the call's arguments; `None` is a
+    /// capability parameter, which Core passes `cap` (`registry::Mode::Cap`). The registry
+    /// includes the receiver of a capability method, which Core may leave out of the call's
+    /// arguments (E301, `cap_arg`).
     pub(crate) fn std_params(
         &self,
         c: &Call,
@@ -234,6 +235,7 @@ impl Cx<'_, '_> {
                         yan_std::registry::Mode::Let => Conv::Let,
                         yan_std::registry::Mode::Var => Conv::Inout,
                         yan_std::registry::Mode::Take => Conv::Sink,
+                        yan_std::registry::Mode::Cap => return None,
                     };
                     Some((format!("parameter `{n}`"), conv))
                 })

@@ -64,6 +64,8 @@ impl<'m> Sig<'m> {
                     Mode::Let => Conv::Let,
                     Mode::Var => Conv::Inout,
                     Mode::Take => Conv::Sink,
+                    // A capability passes no value (7.2), as a function's `cap` parameter.
+                    Mode::Cap => return None,
                 };
                 Some((conv, Cow::Owned(ty?)))
             })

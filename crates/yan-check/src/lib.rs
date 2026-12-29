@@ -16,6 +16,8 @@ mod body_end;
 mod bounds;
 #[cfg(test)]
 mod bounds_tests;
+#[cfg(test)]
+mod cap_arg_mode_tests;
 mod carried;
 #[cfg(test)]
 mod carried_tests;
@@ -3419,18 +3421,6 @@ impl<'g, 'm> Cx<'g, 'm> {
                 let expected = supplied.clamp(entry.min_args, entry.max_args);
                 self.arity_given(c, expected);
             }
-            for arg in c.args.iter().skip(1) {
-                if let Arg::Cap(_, at) = arg {
-                    self.err(
-                        "E201",
-                        *at,
-                        yan_diag::message(
-                            "E201.expected_found_2",
-                            &[("d", "value argument"), ("got", "capability argument")],
-                        ),
-                    );
-                }
-            }
             self.cap_arg(
                 c.args.first(),
                 &Named {
@@ -3574,6 +3564,10 @@ impl<'g, 'm> Cx<'g, 'm> {
         // A method's arguments are checked against its signature as a function's are (#2748),
         // and its result and failure are typed by it (#2757).
         let (targets, sig) = self.method_call(c);
+        // A call whose argument convention is reported against the signature names that
+        // function: a receiver passed `cap` resolves through no bound, and the mismatch is its
+        // one diagnostic (R291).
+        let mut misplaced = false;
         let typed = sig.map(|m| {
             // Its signature is over the type parameters of its impl or trait and `Self` too,
             // which the call's type arguments do not give.
@@ -3586,7 +3580,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             {
                 outer.extend(t.tparams.iter().map(|p| p.name.clone()));
             }
-            self.callee_args(c, &m.name, m.body, &outer);
+            misplaced = self.callee_args(c, &m.name, m.body, &outer);
             (m.ret, m.callee.map(Cow::Owned))
         });
         if let Some(fact) = self.std_bound_call(c) {
@@ -3603,7 +3597,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 &[("call", &name.to_string()), ("tr", &tr)],
             );
             self.err("E200", c.span, msg);
-        } else if targets.is_empty() && !self.g.other_fns.contains(&name) {
+        } else if targets.is_empty() && !self.g.other_fns.contains(&name) && !misplaced {
             self.err(
                 "E200",
                 c.span,
@@ -3721,9 +3715,11 @@ impl<'g, 'm> Cx<'g, 'm> {
     /// of the module or a method (#2748): E301 for a closure's captured capability, R436 for a
     /// closure passed to a `par` parameter, E306 for a capability passed as a value, and arity.
     /// `outer` are the type parameters of a method's impl or trait, and `Self`, which a function
-    /// value argument's type is compared with as with any type (`fn_value_args`).
-    fn callee_args(&mut self, c: &Call, path: &str, f: &FnDef, outer: &[Name]) {
+    /// value argument's type is compared with as with any type (`fn_value_args`). Whether an
+    /// argument's convention is not its parameter's (`conventions`).
+    fn callee_args(&mut self, c: &Call, path: &str, f: &FnDef, outer: &[Name]) -> bool {
         self.closure_caps(c, path, f);
+        let mut misplaced = false;
         if c.args.len() == f.params.len() {
             for (arg, param) in c.args.iter().zip(&f.params) {
                 if let Param::Cap { ty, .. } = param {
@@ -3736,7 +3732,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     Param::Cap { .. } => None,
                 })
                 .collect();
-            self.conventions(c, params);
+            misplaced = self.conventions(c, params);
         }
         let value_tys = || {
             f.params.iter().filter_map(|p| match p {
@@ -3774,6 +3770,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             }
         }
         self.arity(c, f.params.len());
+        misplaced
     }
 
     /// E201 where a value argument's known type cannot be its parameter's, as for a `let` of
@@ -3862,20 +3859,25 @@ impl<'g, 'm> Cx<'g, 'm> {
 
     /// E404, E405 (R1478) and E427 (R1479): a Core argument's convention is its
     /// parameter's (4.1): E404 and E405 when one of them is `inout`, E427 when one is `let` and
-    /// the other `sink`. `params` lines up with the call's arguments; `None` is a capability
-    /// parameter, and a parameter past the last argument is one the call leaves to its default.
-    fn conventions(&mut self, c: &Call, params: Vec<Option<(String, Conv)>>) {
+    /// the other `sink`. A `cap` argument is written at a capability parameter only (3.5, 7.2):
+    /// at an `inout` parameter it is not `inout` (E404), at a `let` or `sink` one it is neither
+    /// (E427), for every callee whose parameters line up (#4578). `params` lines up with the
+    /// call's arguments; `None` is a capability parameter, whose argument [`Self::cap_arg`]
+    /// checks, and a parameter past the last argument is one the call leaves to its default.
+    /// Whether it reported one.
+    fn conventions(&mut self, c: &Call, params: Vec<Option<(String, Conv)>>) -> bool {
+        let mut reported = false;
         for (arg, param) in c.args.iter().zip(params) {
             let Some((param, want)) = param else {
                 continue;
             };
             let inout = want == Conv::Inout;
             let (conv, at) = match arg {
-                Arg::Value(conv, _, at) => (*conv, *at),
-                Arg::Place(_, at) => (Conv::Inout, *at),
-                Arg::Cap(..) => continue,
+                Arg::Value(conv, _, at) => (Some(*conv), *at),
+                Arg::Place(_, at) => (Some(Conv::Inout), *at),
+                Arg::Cap(_, at) => (None, *at),
             };
-            let given = conv == Conv::Inout;
+            let given = conv == Some(Conv::Inout);
             if given != inout {
                 let (code, key) = if inout {
                     ("E404", "E404.core")
@@ -3885,14 +3887,17 @@ impl<'g, 'm> Cx<'g, 'm> {
                 let conv = conv_text(want);
                 let args = [("param", param.as_str()), ("conv", conv)];
                 self.err(code, at, yan_diag::message(key, &args));
-            } else if conv != want {
+                reported = true;
+            } else if conv != Some(want) {
                 let key = match want {
                     Conv::Sink => "E427.core_sink",
                     _ => "E427.core_let",
                 };
                 self.err("E427", at, yan_diag::message(key, &[("param", &param)]));
+                reported = true;
             }
         }
+        reported
     }
 
     /// A function value passed where a function type is expected, compared as at a binding
