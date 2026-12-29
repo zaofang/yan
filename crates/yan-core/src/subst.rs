@@ -153,6 +153,71 @@ pub fn matches(pat: &Type, t: &Type, ps: &[TParam], env: &mut Env) -> bool {
     }
 }
 
+/// Binds the parameters `ps` in `env` so that `a` and `b` become one type (10.2, R1229): how two
+/// impls of one trait overlap. A parameter may stand on either side, so the two must name their
+/// parameters apart. False when no binding does: a parameter is never bound to a type that
+/// names it.
+pub fn unify(a: &Type, b: &Type, ps: &[TParam], env: &mut Env) -> bool {
+    let param = |t: &Type| match t {
+        Type::Named(n) if n.args.is_empty() && n.path.len() == 1 => ps
+            .iter()
+            .find(|p| p.name == n.path[0])
+            .map(|p| p.name.clone()),
+        _ => None,
+    };
+    let bound = |t: &Type, env: &Env| match param(t).and_then(|p| env.get(&p)) {
+        Some(TArg::Type(t)) => Some(t.clone()),
+        _ => None,
+    };
+    if let Some(a) = bound(a, env) {
+        return unify(&a, b, ps, env);
+    }
+    if let Some(b) = bound(b, env) {
+        return unify(a, &b, ps, env);
+    }
+    let bind = |p: String, t: &Type, env: &mut Env| {
+        let mut t = t.clone();
+        ty(&mut t, env, &mut |_| {});
+        if param(&t).as_ref() == Some(&p) {
+            return true;
+        }
+        if names(&t, &p) {
+            return false;
+        }
+        env.insert(p, TArg::Type(t));
+        true
+    };
+    match (param(a), param(b)) {
+        (Some(p), _) => return bind(p, b, env),
+        (None, Some(p)) => return bind(p, a, env),
+        _ => {}
+    }
+    let args = |x: &[TArg], y: &[TArg], env: &mut Env| {
+        x.len() == y.len()
+            && x.iter().zip(y).all(|(x, y)| match (x, y) {
+                (TArg::Type(x), TArg::Type(y)) => unify(x, y, ps, env),
+                (x, y) => x == y,
+            })
+    };
+    match (a, b) {
+        (Type::Named(x), Type::Named(y)) | (Type::Dyn(x), Type::Dyn(y)) => {
+            x.path == y.path && args(&x.args, &y.args, env)
+        }
+        (Type::Tuple(x), Type::Tuple(y)) | (Type::Union(x), Type::Union(y)) => {
+            x.len() == y.len() && x.iter().zip(y).all(|(x, y)| unify(x, y, ps, env))
+        }
+        // Any other type is one type only as written, read at the bindings made so far.
+        _ => {
+            let read = |t: &Type| {
+                let mut t = t.clone();
+                ty(&mut t, env, &mut |_| {});
+                printer::ty(&t)
+            };
+            read(a) == read(b)
+        }
+    }
+}
+
 /// Whether `t` names `p`: a type parameter, `Self`, or the root of an associated type `p.A`.
 pub fn names(t: &Type, p: &str) -> bool {
     printer::ty(t)

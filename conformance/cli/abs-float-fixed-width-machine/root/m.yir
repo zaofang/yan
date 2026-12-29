@@ -1,0 +1,40 @@
+module h
+
+fn show(cap io: Io, let x: f64) -> Unit {
+    let s: Str = std.fmt.show[f64](let x)
+    std.io.print(cap io, let s)
+    ret ()
+}
+
+fn main(cap io: Io) -> Unit {
+    let a: i128 = std.prelude.abs[i128](let -3)
+    let at: Str = std.fmt.show[i128](let a)
+    std.io.print(cap io, let at)
+    let d: i128 = -12
+    let d2: i128 = std.prelude.abs[i128](let d)
+    let dt: Str = std.fmt.show[i128](let d2)
+    std.io.print(cap io, let dt)
+    let b: i32 = -40000
+    let b2: i32 = std.prelude.abs[i32](let b)
+    let bt: Str = std.fmt.show[i32](let b2)
+    std.io.print(cap io, let bt)
+    let c: u16 = std.prelude.abs[u16](let 65000)
+    let ct: Str = std.fmt.show[u16](let c)
+    std.io.print(cap io, let ct)
+    let g: i64 = std.prelude.abs[i64](let -9)
+    let gt: Str = std.fmt.show[i64](let g)
+    std.io.print(cap io, let gt)
+    let f1: f64 = std.prelude.float[u64](let 18446744073709551615)
+    show(cap io, let f1)
+    let big: u64 = 18446744073709551000
+    let f2: f64 = std.prelude.float[u64](let big)
+    show(cap io, let f2)
+    let f3: f64 = std.prelude.float[i128](let -5)
+    show(cap io, let f3)
+    let s: i8 = -3
+    let f4: f64 = std.prelude.float[i8](let s)
+    show(cap io, let f4)
+    let f5: f64 = std.prelude.float[i64](let 9007199254740993)
+    show(cap io, let f5)
+    ret ()
+}

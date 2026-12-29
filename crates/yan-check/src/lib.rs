@@ -33,6 +33,8 @@ mod ctor_fits;
 mod ctor_fits_tests;
 mod ex_panics;
 mod exhaustive;
+#[cfg(test)]
+mod extern_values_tests;
 mod failing_escape;
 mod flags;
 mod float_keys;
@@ -50,6 +52,11 @@ mod foreign_args;
 #[cfg(test)]
 mod foreign_args_tests;
 mod hand_back;
+#[cfg(test)]
+mod impl_head_tests;
+mod impls;
+#[cfg(test)]
+mod impls_tests;
 mod inst;
 mod intrinsic_args;
 #[cfg(test)]
@@ -258,7 +265,7 @@ fn run(
     let alone: std::cell::RefCell<Vec<Diagnostic>> = Default::default();
     let viewed: std::cell::RefCell<Vec<Diagnostic>> = Default::default();
     attrs::check(file, src, m, &mut diags);
-    unsafe_ops::impls(&g, file, src, m, &mut diags);
+    impls::check(&g, file, src, m, &mut diags);
     float_keys::check(file, src, m, &mut diags);
     const_lits::check(file, src, m, &mut diags);
     let mut graph = Graph::default();

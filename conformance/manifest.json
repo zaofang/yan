@@ -33068,6 +33068,70 @@
    ]
   },
   {
+   "path": "yir/fail/e201_extern_argument_type.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "12.1"
+   ],
+   "rows": [
+    "R673"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 17,
+     "col": 39
+    },
+    {
+     "code": "E201",
+     "line": 18,
+     "col": 31
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e201_extern_literal_fit.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "11.1",
+    "12.1"
+   ],
+   "rows": [
+    "R656"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 14,
+     "col": 39
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e201_extern_result_type.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "12.1"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 13,
+     "col": 22
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e201_fail_outside_its_failure.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -33276,6 +33340,329 @@
      "code": "E201",
      "line": 28,
      "col": 7
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e201_int_literal_argument_outside_its_type.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.4"
+   ],
+   "rows": [
+    "R656"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 29,
+     "col": 11
+    },
+    {
+     "code": "E201",
+     "line": 30,
+     "col": 15
+    },
+    {
+     "code": "E201",
+     "line": 32,
+     "col": 40
+    },
+    {
+     "code": "E201",
+     "line": 33,
+     "col": 23
+    },
+    {
+     "code": "E201",
+     "line": 34,
+     "col": 23
+    },
+    {
+     "code": "E201",
+     "line": 35,
+     "col": 31
+    },
+    {
+     "code": "E201",
+     "line": 36,
+     "col": 39
+    },
+    {
+     "code": "E201",
+     "line": 37,
+     "col": 34
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e201_int_literal_constant_outside_its_type.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.4",
+    "3.5"
+   ],
+   "rows": [
+    "R656"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 13,
+     "col": 1
+    },
+    {
+     "code": "E201",
+     "line": 14,
+     "col": 1
+    },
+    {
+     "code": "E201",
+     "line": 15,
+     "col": 1
+    },
+    {
+     "code": "E201",
+     "line": 16,
+     "col": 1
+    },
+    {
+     "code": "E201",
+     "line": 18,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e201_int_literal_inexact_at_binary_float.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.4"
+   ],
+   "rows": [
+    "R656"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 15,
+     "col": 18
+    },
+    {
+     "code": "E201",
+     "line": 16,
+     "col": 18
+    },
+    {
+     "code": "E201",
+     "line": 17,
+     "col": 18
+    },
+    {
+     "code": "E201",
+     "line": 18,
+     "col": 18
+    },
+    {
+     "code": "E201",
+     "line": 19,
+     "col": 19
+    },
+    {
+     "code": "E201",
+     "line": 21,
+     "col": 37
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e201_int_literal_outside_its_type.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.4"
+   ],
+   "rows": [
+    "R656"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 17,
+     "col": 9
+    },
+    {
+     "code": "E201",
+     "line": 22,
+     "col": 17
+    },
+    {
+     "code": "E201",
+     "line": 24,
+     "col": 17
+    },
+    {
+     "code": "E201",
+     "line": 25,
+     "col": 17
+    },
+    {
+     "code": "E201",
+     "line": 28,
+     "col": 17
+    },
+    {
+     "code": "E201",
+     "line": 29,
+     "col": 19
+    },
+    {
+     "code": "E201",
+     "line": 30,
+     "col": 19
+    },
+    {
+     "code": "E201",
+     "line": 31,
+     "col": 17
+    },
+    {
+     "code": "E201",
+     "line": 33,
+     "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e201_int_literal_pattern_outside_its_type.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.4",
+    "3.5"
+   ],
+   "rows": [
+    "R656",
+    "R1558",
+    "R1560"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 13,
+     "col": 5
+    },
+    {
+     "code": "E201",
+     "line": 20,
+     "col": 5
+    },
+    {
+     "code": "E201",
+     "line": 27,
+     "col": 5
+    },
+    {
+     "code": "E201",
+     "line": 34,
+     "col": 5
+    },
+    {
+     "code": "E201",
+     "line": 41,
+     "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e201_intrinsic_operand_literal.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.4",
+    "22.4"
+   ],
+   "rows": [
+    "R561",
+    "R656"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 11,
+     "col": 36
+    },
+    {
+     "code": "E201",
+     "line": 13,
+     "col": 36
+    },
+    {
+     "code": "E201",
+     "line": 15,
+     "col": 30
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e201_intrinsic_operand_type.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.4",
+    "17",
+    "22.4"
+   ],
+   "rows": [
+    "R474",
+    "R561",
+    "R656"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 21,
+     "col": 37
+    },
+    {
+     "code": "E201",
+     "line": 22,
+     "col": 39
+    },
+    {
+     "code": "E201",
+     "line": 23,
+     "col": 37
+    },
+    {
+     "code": "E201",
+     "line": 24,
+     "col": 39
+    },
+    {
+     "code": "E201",
+     "line": 25,
+     "col": 31
+    },
+    {
+     "code": "E201",
+     "line": 26,
+     "col": 37
+    },
+    {
+     "code": "E201",
+     "line": 27,
+     "col": 36
     }
    ]
   },
@@ -33650,6 +34037,31 @@
    ]
   },
   {
+   "path": "yir/fail/e202_extern_arity.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "12.1"
+   ],
+   "rows": [
+    "R1280"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E202",
+     "line": 17,
+     "col": 22
+    },
+    {
+     "code": "E202",
+     "line": 18,
+     "col": 22
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e202_std_trait_bound_arity.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -33798,6 +34210,36 @@
      "code": "E273",
      "line": 13,
      "col": 11
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e298_impl_unsafe_method.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3",
+    "10.2"
+   ],
+   "rows": [
+    "R1289"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E298",
+     "line": 18,
+     "col": 8
+    },
+    {
+     "code": "E298",
+     "line": 22,
+     "col": 15
+    },
+    {
+     "code": "E298",
+     "line": 26,
+     "col": 15
     }
    ]
   },
@@ -34834,6 +35276,32 @@
      "code": "E403",
      "line": 8,
      "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e404_core_cap_argument_to_inout.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "4.1",
+    "7.2"
+   ],
+   "rows": [
+    "R1478"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E404",
+     "line": 14,
+     "col": 10
+    },
+    {
+     "code": "E404",
+     "line": 16,
+     "col": 25
     }
    ]
   },
@@ -35918,6 +36386,90 @@
    ]
   },
   {
+   "path": "yir/fail/e427_core_cap_argument_through_bound_and_become.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "4.1",
+    "7.2",
+    "10.2"
+   ],
+   "rows": [
+    "R1479",
+    "R1216"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E427",
+     "line": 14,
+     "col": 34
+    },
+    {
+     "code": "E427",
+     "line": 19,
+     "col": 25
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e427_core_cap_argument_to_value_parameter.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "4.1",
+    "7.2"
+   ],
+   "rows": [
+    "R1479"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E427",
+     "line": 40,
+     "col": 19
+    },
+    {
+     "code": "E427",
+     "line": 41,
+     "col": 23
+    },
+    {
+     "code": "E427",
+     "line": 42,
+     "col": 21
+    },
+    {
+     "code": "E427",
+     "line": 44,
+     "col": 31
+    },
+    {
+     "code": "E427",
+     "line": 46,
+     "col": 19
+    },
+    {
+     "code": "E427",
+     "line": 47,
+     "col": 32
+    },
+    {
+     "code": "E427",
+     "line": 48,
+     "col": 35
+    },
+    {
+     "code": "E427",
+     "line": 49,
+     "col": 26
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e427_core_let_sink_mismatch.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -36660,6 +37212,150 @@
      "code": "E709",
      "line": 19,
      "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e903_asm_outside_block.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3",
+    "12.9"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E903",
+     "line": 9,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e903_unsafe_extern_call_outside_block.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "12.1"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E903",
+     "line": 12,
+     "col": 18
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e903_unsafe_fn_body_not_unsafe.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3"
+   ],
+   "rows": [
+    "R1013"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E903",
+     "line": 13,
+     "col": 18
+    },
+    {
+     "code": "E903",
+     "line": 14,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e903_unsafe_fn_call_outside_block.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3",
+    "12.1"
+   ],
+   "rows": [
+    "R1012"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E903",
+     "line": 17,
+     "col": 18
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e903_unsafe_method_call_outside_block.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3",
+    "10.2"
+   ],
+   "rows": [
+    "R1289"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E903",
+     "line": 28,
+     "col": 18
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e912_unsafe_fn_as_value.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3"
+   ],
+   "rows": [
+    "R1016",
+    "R1289"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E912",
+     "line": 41,
+     "col": 38
+    },
+    {
+     "code": "E912",
+     "line": 42,
+     "col": 14
+    },
+    {
+     "code": "E912",
+     "line": 43,
+     "col": 23
+    },
+    {
+     "code": "E912",
+     "line": 44,
+     "col": 31
+    },
+    {
+     "code": "E912",
+     "line": 47,
+     "col": 31
+    },
+    {
+     "code": "E912",
+     "line": 48,
+     "col": 9
     }
    ]
   },
@@ -45495,6 +46191,100 @@
    }
   },
   {
+   "path": "cli/abs-float-fixed-width-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "3.4",
+    "11.1"
+   ],
+   "rows": [
+    "R656",
+    "R1396",
+    "R1408"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.4, 11.1",
+    "rows": [
+     "R656",
+     "R1396",
+     "R1408"
+    ],
+    "note": "`abs` and `float` take every fixed-width integer type, the operand a literal (R656) or a binding, on the Cranelift backend: `abs[i128]`, `abs[i32]`, `abs[u16]`, `float[u64]` of 2^64 - 1 and 2^64 - 616 (R1396), `float[i128]` (R1408) and `float[i8]`; native code wrote `abs[i128](-3)` into the high word, refused `abs` of a bound `i32` or `i128` and converted a `u64` signed (#4567)",
+    "command": [
+     "run",
+     "--backend",
+     "cranelift",
+     "m.yir"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/abs-float-fixed-width-interp",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "3.4",
+    "11.1"
+   ],
+   "rows": [
+    "R656",
+    "R1396",
+    "R1408"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.4, 11.1",
+    "rows": [
+     "R656",
+     "R1396",
+     "R1408"
+    ],
+    "note": "`abs` and `float` take every fixed-width integer type, the operand a literal (R656) or a binding, on the interpreter: `abs[i128]`, `abs[i32]`, `abs[u16]`, `float[u64]` of 2^64 - 1 and 2^64 - 616 (R1396), `float[i128]` (R1408) and `float[i8]`; native code wrote `abs[i128](-3)` into the high word, refused `abs` of a bound `i32` or `i128` and converted a `u64` signed (#4567)",
+    "command": [
+     "run",
+     "m.yir"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/abs-float-fixed-width-machine",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "3.4",
+    "11.1"
+   ],
+   "rows": [
+    "R656",
+    "R1396",
+    "R1408"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.4, 11.1",
+    "rows": [
+     "R656",
+     "R1396",
+     "R1408"
+    ],
+    "note": "`abs` and `float` take every fixed-width integer type, the operand a literal (R656) or a binding, on the machine backend: `abs[i128]`, `abs[i32]`, `abs[u16]`, `float[u64]` of 2^64 - 1 and 2^64 - 616 (R1396), `float[i128]` (R1408) and `float[i8]`; native code wrote `abs[i128](-3)` into the high word, refused `abs` of a bound `i32` or `i128` and converted a `u64` signed (#4567)",
+    "command": [
+     "run",
+     "--backend",
+     "machine",
+     "m.yir"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
    "path": "cli/add-falls-back-above-root-toolchain",
    "kind": "cli",
    "milestone": "M2b",
@@ -47556,6 +48346,88 @@
      ]
     ],
     "exit": 1,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/int-literal-at-type-parameter-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "3.4",
+    "7.7"
+   ],
+   "rows": [
+    "R656"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.4, 7.7",
+    "rows": [
+     "R656"
+    ],
+    "note": "an integer literal at a std parameter over a type parameter takes the type the call names (R656) on the Cranelift backend: `std.cmp.eq[i128](let 12, let a)` with the literal first, `ne` and `lt` at `u128` and `i128`, `lt[u64]` of two literals compared unsigned, `eq[u8]` and `total_cmp` at `i128` and `u64`; native code typed the literal `int` and compared one word of the other side, or compared signed (#4567)",
+    "command": [
+     "run",
+     "--backend",
+     "cranelift",
+     "m.yir"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/int-literal-at-type-parameter-interp",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "3.4",
+    "7.7"
+   ],
+   "rows": [
+    "R656"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.4, 7.7",
+    "rows": [
+     "R656"
+    ],
+    "note": "an integer literal at a std parameter over a type parameter takes the type the call names (R656) on the interpreter: `std.cmp.eq[i128](let 12, let a)` with the literal first, `ne` and `lt` at `u128` and `i128`, `lt[u64]` of two literals compared unsigned, `eq[u8]` and `total_cmp` at `i128` and `u64`; native code typed the literal `int` and compared one word of the other side, or compared signed (#4567)",
+    "command": [
+     "run",
+     "m.yir"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/int-literal-at-type-parameter-machine",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "3.4",
+    "7.7"
+   ],
+   "rows": [
+    "R656"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.4, 7.7",
+    "rows": [
+     "R656"
+    ],
+    "note": "an integer literal at a std parameter over a type parameter takes the type the call names (R656) on the machine backend: `std.cmp.eq[i128](let 12, let a)` with the literal first, `ne` and `lt` at `u128` and `i128`, `lt[u64]` of two literals compared unsigned, `eq[u8]` and `total_cmp` at `i128` and `u64`; native code typed the literal `int` and compared one word of the other side, or compared signed (#4567)",
+    "command": [
+     "run",
+     "--backend",
+     "machine",
+     "m.yir"
+    ],
     "milestone": "M1"
    }
   },

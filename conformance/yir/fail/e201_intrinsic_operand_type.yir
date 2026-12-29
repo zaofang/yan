@@ -1,0 +1,29 @@
+-- spec: 3.4, 17, 22.4
+-- rows: R474, R561, R656
+-- note: an intrinsic's arguments have the operand types of its one registry entry: a `Str`, a `bool`, an integer of another width, an `f64` at an integer op, an integer at an `f64` op and a `Str` shift amount are E201, as at a function's parameter; a variable never converts (#4574)
+-- expect: E201 at 21:37
+-- expect: E201 at 22:39
+-- expect: E201 at 23:37
+-- expect: E201 at 24:39
+-- expect: E201 at 25:31
+-- expect: E201 at 26:37
+-- expect: E201 at 27:36
+
+module conf.intrinsic_operand_type
+
+fn f() -> Unit {
+    let s: Str = "abc"
+    let b: bool = true
+    let w: u16 = 7
+    let x: f64 = 1.5
+    let i: i32 = 2
+    let n: u8 = 1
+    let a1: u8 = add_checked_u8(let s, let 1)
+    let a2: i64 = add_checked_i64(let b, let 1)
+    let a3: u8 = add_checked_u8(let w, let 1)
+    let a4: i64 = mul_checked_i64(let x, let 2)
+    let a5: f64 = add_f64(let i, let x)
+    let a6: i32 = trunc_f64_i32(let i)
+    let a7: u8 = shl_u8(let n, let s)
+    ret ()
+}
