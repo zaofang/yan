@@ -1,0 +1,33 @@
+-- spec: 10.2, 25
+-- rows: R1228
+-- note: the for-type of an impl with parameters is a record, sum or newtype of the module in Yan Core as in the surfaces (#4593): a bare parameter, a blanket impl, and a built-in type such as `List[T]` are each E299 at the impl
+-- expect: E299 at 15:1
+-- expect: E299 at 21:1
+
+module conf.e299_impl_for_bare_parameter
+
+record P { x: i64 }
+
+trait Tr {
+    fn a(let self: Self) -> i64
+}
+
+impl[T: Type] Tr for T {
+    fn a(let self: T) -> i64 {
+        ret 1
+    }
+}
+
+impl[T: Type] Tr for List[T] {
+    fn a(let self: List[T]) -> i64 {
+        ret 2
+    }
+}
+
+fn main(cap io: Io) -> Unit {
+    let p: P = P { x: 1 }
+    let n: i64 = Tr.a(let p)
+    let s: Str = std.fmt.show[i64](let n)
+    std.io.print(cap io, let s)
+    ret ()
+}

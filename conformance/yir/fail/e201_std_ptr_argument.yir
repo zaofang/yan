@@ -1,0 +1,14 @@
+-- spec: 6.6, 22.4
+-- rows: R561, R1015
+-- note: `std.ptr.addr` takes a `Ptr[T]` and `std.ptr.without_provenance` an `Addr`; a `Str` at either is refused at check, not left to `yan run` (#4585)
+-- expect: E201 at 11:39
+-- expect: E201 at 12:57
+
+module conf.std_ptr_argument
+
+fn main(cap io: Io) -> Unit {
+    let s: Str = "abc"
+    let a: u64 = std.ptr.addr[i8](let s)
+    let p: Ptr[i8] = std.ptr.without_provenance[i8](let s)
+    ret ()
+}

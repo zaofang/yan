@@ -1,0 +1,13 @@
+-- spec: 12.1
+-- note: an `unsafe` extern item named as a value is the closure that calls it, so outside `unsafe` it is E903 at the name, as the surfaces report it (#4590)
+-- expect: E903 at 11:33
+
+module conf.unsafe_extern_value
+
+unsafe extern "C" lib c link "c" {
+    unsafe fn abs(x: i32) -> i32
+}
+fn main() -> Unit {
+    let f: Fn(let i32) -> i32 = abs
+    ret ()
+}
