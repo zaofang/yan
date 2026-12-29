@@ -33005,6 +33005,31 @@
    ]
   },
   {
+   "path": "yir/fail/e201_constant_part_type.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "10.4"
+   ],
+   "rows": [
+    "R905"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 15,
+     "col": 18
+    },
+    {
+     "code": "E201",
+     "line": 16,
+     "col": 18
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e201_copy_of_view_is_not_a_view.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -34220,6 +34245,26 @@
      "code": "E202",
      "line": 14,
      "col": 18
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e203_constant_no_field.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "10.4"
+   ],
+   "rows": [
+    "R905"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E203",
+     "line": 13,
+     "col": 20
     }
    ]
   },
@@ -35651,6 +35696,37 @@
    ]
   },
   {
+   "path": "yir/fail/e403_assign_constant.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.1",
+    "10.4"
+   ],
+   "rows": [
+    "R346",
+    "R905"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E403",
+     "line": 17,
+     "col": 5
+    },
+    {
+     "code": "E403",
+     "line": 18,
+     "col": 5
+    },
+    {
+     "code": "E403",
+     "line": 19,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e403_assign_let.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -35663,6 +35739,32 @@
     {
      "code": "E403",
      "line": 8,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e403_inout_constant.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.1",
+    "10.4"
+   ],
+   "rows": [
+    "R346",
+    "R1467"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E403",
+     "line": 20,
+     "col": 16
+    },
+    {
+     "code": "E403",
+     "line": 21,
      "col": 5
     }
    ]

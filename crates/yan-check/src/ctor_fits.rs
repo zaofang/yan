@@ -121,7 +121,7 @@ impl Cx<'_, '_> {
         for (mut want, a) in parts {
             default_policy(&mut want);
             if let (Type::Fn(_), Atom::Name(n, sp)) = (&want, a)
-                && let Some(got) = self.named_value_ty(n)
+                && let Some(got) = self.root_ty(n)
             {
                 self.fn_value_fits(&want, &got, n, *sp, (&[], false));
                 continue;

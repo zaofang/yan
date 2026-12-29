@@ -49,7 +49,7 @@ impl Cx<'_, '_> {
     /// The calls of a function's contracts, checked before its body. They pass only mutable
     /// places inout (E403, #3812); they name only the parameters, so a name starting with `_`
     /// is one, not a temporary, and `out`, the result in `ensures` and no binding, is not
-    /// mutable either (#3843). They pass no value of a type that is not copy `sink` (E429), and
+    /// mutable either (#3843). A name that names nothing is E200 (#4619). They pass no value of a type that is not copy `sink` (E429), and
     /// each argument's convention is its parameter's (R1479). An example calls the function
     /// on values of its own, so only the E403 rule reads it.
     pub(crate) fn contracts(&mut self, contracts: &[Contract]) {
@@ -66,8 +66,11 @@ impl Cx<'_, '_> {
                     match a {
                         Arg::Value(Conv::Inout, Atom::Name(n, sp), _) => {
                             let kind = self.env.get(n).map(|b| b.kind);
-                            if self.lends_immutable(n) || (result && kind.is_none() && n == "out") {
+                            let out = result && kind.is_none() && n == "out";
+                            if self.lends_immutable(n) || out {
                                 self.not_mutable(n, *sp);
+                            } else if self.names_nothing(n) {
+                                self.cannot_find(n, *sp);
                             }
                         }
                         Arg::Value(Conv::Sink, Atom::Name(n, sp), _)
