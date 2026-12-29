@@ -1,0 +1,29 @@
+-- spec: 10.2, 25
+-- rows: R1288
+-- note: in Yan Core an impl of an `unsafe trait` is written `unsafe impl` and an impl of any other trait is not: each mismatch is E920 at the impl (#4589)
+-- expect: E920 at 19:1
+-- expect: E920 at 25:1
+
+module conf.e920_impl_unsafe_mismatch_in_core
+
+record P { x: i64 }
+
+unsafe trait Sealed {
+    fn tag(let self: Self) -> i64
+}
+
+trait Plain {
+    fn tag(let self: Self) -> i64
+}
+
+impl Sealed for P {
+    fn tag(let self: P) -> i64 {
+        ret 1
+    }
+}
+
+unsafe impl Plain for P {
+    fn tag(let self: P) -> i64 {
+        ret 2
+    }
+}

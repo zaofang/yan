@@ -1,0 +1,31 @@
+-- spec: 10.2, 25
+-- rows: R1216
+-- note: a call through a bound is typed by the trait's signature, so an impl method whose result is not the trait's would hand a `Str` where an `i64` is read: E298 at the method, before any run (#4589)
+-- expect: E298 at 15:8
+
+module conf.e298_bound_call_impl_result
+
+record P { x: i64 }
+
+trait Tr {
+    fn a(let self: Self) -> i64
+}
+
+impl Tr for P {
+    fn a(let self: P) -> Str {
+        ret "abc"
+    }
+}
+
+fn via[T: Type is Tr](let t: T) -> i64 {
+    let r: i64 = Tr.a(let t)
+    ret r
+}
+
+fn main(cap io: Io) -> Unit {
+    let p: P = P { x: 1 }
+    let n: i64 = via[P](let p)
+    let s: Str = std.fmt.show[i64](let n)
+    std.io.print(cap io, let s)
+    ret ()
+}

@@ -1,0 +1,55 @@
+-- spec: 10.2, 25
+-- rows: R1216
+-- note: in Yan Core an impl fixes each associated type of its trait once and no other, and its methods have the trait's signatures with its associated types for `Self.A`: a type left out, one fixed twice, one the trait does not declare, each E298 at the impl, and a method whose type is not the trait's at the impl's associated type, E298 at the method (#4589)
+-- expect: E298 at 37:8
+-- expect: E298 at 45:1
+-- expect: E298 at 45:1
+-- expect: E298 at 45:1
+
+module conf.e298_impl_associated_types
+
+record P { x: i64 }
+record Q { x: i64 }
+record R { x: i64 }
+record Bad { msg: Str }
+
+trait Area {
+    type Out
+    type Err
+    fn area(let self: Self) -> Self.Out
+    fn check(let self: Self, let n: i64) -> i64 fail Self.Err
+}
+
+impl Area for P {
+    type Out = f64
+    type Err = Bad
+    fn area(let self: P) -> f64 {
+        ret 1.0
+    }
+    fn check(let self: Self, let n: i64) -> i64 fail Self.Err {
+        ret n
+    }
+}
+
+impl Area for Q {
+    type Out = i64
+    type Err = Bad
+    fn area(let self: Q) -> f64 {
+        ret 1.0
+    }
+    fn check(let self: Q, let n: i64) -> i64 fail Bad {
+        ret n
+    }
+}
+
+impl Area for R {
+    type Out = f64
+    type Out = f64
+    type More = i64
+    fn area(let self: R) -> f64 {
+        ret 1.0
+    }
+    fn check(let self: R, let n: i64) -> i64 fail Self.Err {
+        ret n
+    }
+}

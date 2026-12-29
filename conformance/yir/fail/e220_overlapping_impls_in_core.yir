@@ -1,0 +1,60 @@
+-- spec: 10.2, 25
+-- rows: R1229
+-- note: in Yan Core two impls of one trait overlap when their for-types and trait arguments unify, whatever their bounds: E220 at the second, labelled at the first, for a second impl for one type and for a generic impl with an instance in common; heads that do not unify and other trait arguments are clean (#4589)
+-- expect: E220 at 26:1
+-- expect: E220 at 44:1
+
+module conf.e220_overlapping_impls_in_core
+
+record P { x: i64 }
+record K[A: Type, V: Type] { a: A, v: V }
+
+trait Tr {
+    fn a(let self: Self) -> i64
+}
+
+trait Conv[A: Type] {
+    fn conv(let self: Self) -> A
+}
+
+impl Tr for P {
+    fn a(let self: P) -> i64 {
+        ret 1
+    }
+}
+
+impl Tr for P {
+    fn a(let self: P) -> i64 {
+        ret 2
+    }
+}
+
+impl[V: Type] Tr for K[i64, V] {
+    fn a(let self: K[i64, V]) -> i64 {
+        ret 3
+    }
+}
+
+impl[U: Type] Tr for K[Str, U] {
+    fn a(let self: K[Str, U]) -> i64 {
+        ret 4
+    }
+}
+
+impl[A: Type] Tr for K[A, bool] {
+    fn a(let self: K[A, bool]) -> i64 {
+        ret 5
+    }
+}
+
+impl Conv[i64] for P {
+    fn conv(let self: P) -> i64 {
+        ret 1
+    }
+}
+
+impl Conv[Str] for P {
+    fn conv(let self: P) -> Str {
+        ret "p"
+    }
+}

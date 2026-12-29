@@ -1,0 +1,46 @@
+-- spec: 10.2, 25
+-- rows: R1228
+-- note: every type parameter of an impl appears in its for-type in Yan Core as in the surfaces (#4593): one that the for-type does not name, though it stands in the trait arguments or a bound of another parameter, is E299 at the impl, and no call reaches an impl the for-type cannot instantiate
+-- expect: E299 at 22:1
+-- expect: E299 at 28:1
+-- expect: E299 at 34:1
+
+module conf.e299_impl_parameter_not_in_for_type
+
+record P { x: i64 }
+
+record Box[T: Type] { item: T }
+
+trait Tr {
+    fn a(let self: Self) -> i64
+}
+
+trait Conv[A: Type] {
+    fn conv(let self: Self) -> i64
+}
+
+impl[T: Type] Tr for P {
+    fn a(let self: P) -> i64 {
+        ret 1
+    }
+}
+
+impl[T: Type] Conv[T] for P {
+    fn conv(let self: P) -> i64 {
+        ret 2
+    }
+}
+
+impl[T: Type, U: Type is Conv[T]] Tr for Box[U] {
+    fn a(let self: Box[U]) -> i64 {
+        ret 3
+    }
+}
+
+fn main(cap io: Io) -> Unit {
+    let p: P = P { x: 1 }
+    let n: i64 = Tr.a(let p)
+    let s: Str = std.fmt.show[i64](let n)
+    std.io.print(cap io, let s)
+    ret ()
+}

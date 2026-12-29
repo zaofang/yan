@@ -1,0 +1,15 @@
+-- spec: 6.6, 22.4
+-- rows: R561, R815
+-- note: `std.ptr.map_addr` takes `Callable[[Addr], Addr]`; a function value over `Str` is refused at check (#4585)
+-- expect: E201 at 13:54
+
+module conf.std_ptr_callback
+
+fn main(cap io: Io) -> Unit {
+    let p: Ptr[i8] = std.ptr.without_provenance[i8](let 4096)
+    let f: Fn(let Str) -> Str = fn [](let x: Str) -> Str {
+        ret x
+    }
+    let q: Ptr[i8] = std.ptr.map_addr[i8](let p, let f)
+    ret ()
+}
