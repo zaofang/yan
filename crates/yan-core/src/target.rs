@@ -5,6 +5,8 @@ use std::sync::OnceLock;
 
 use serde::Deserialize;
 
+use crate::ast::{Named, TArg, Type};
+
 const HOST: &str = include_str!("../target/host.toml");
 
 #[derive(Debug, Deserialize)]
@@ -43,6 +45,27 @@ impl Target {
     /// The Yan scalar a C type of `core.ffi` stands for.
     pub fn c_scalar(&self, name: &str) -> Option<&str> {
         self.c.get(name).map(String::as_str)
+    }
+
+    /// The fixed-width unsigned integer `Addr` is here, the target's address width (3.2): `u64`
+    /// on the 64-bit targets. The elaborator spells `Addr` so in Yan Core (#4585).
+    pub fn addr_word(&self) -> &'static str {
+        match self.addr_bits {
+            16 => "u16",
+            32 => "u32",
+            64 => "u64",
+            b => panic!("target `{}`: no fixed-width integer is {b} bits", self.name),
+        }
+    }
+
+    /// `t` with every `Addr` in it read as [`Self::addr_word`], as the elaborator spells it.
+    pub fn addr_as_word(&self, t: &mut Type) {
+        let word = Type::Named(Named {
+            path: vec![self.addr_word().to_owned()],
+            args: Vec::new(),
+        });
+        let env = crate::subst::Env::from([("Addr".to_owned(), TArg::Type(word))]);
+        crate::subst::ty(t, &env, &mut |_| {});
     }
 }
 
