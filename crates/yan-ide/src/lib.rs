@@ -1163,6 +1163,66 @@ mod tests {
             "```yn\ninc(x: int) -> int =\n```\n\nAdds one.\n\n```yn\npre x > 0\n```"
         );
     }
+
+    #[test]
+    fn function_values_and_their_calls_print_as_written() {
+        // #4461: a function used as a value prints by its name, not as the lambda elaboration
+        // makes of it, whose parameter names no surface can write (E110); and a call of a value
+        // that is not a name, as `fs[i](5)`, keeps its callee instead of dropping it to `_ = fs[i]`.
+        let src = concat!(
+            "class Bad:\n",
+            "    code: int\n",
+            "\n",
+            "def inc(x: int) -> int:\n",
+            "    return x + 1\n",
+            "\n",
+            "def add(a: int, b: int) -> int:\n",
+            "    return a + b\n",
+            "\n",
+            "def boom(x: int) -> int fail Bad:\n",
+            "    if x < 0:\n",
+            "        fail Bad(code=x)\n",
+            "    return x\n",
+            "\n",
+            "def make() -> Callable[[int], int]:\n",
+            "    return inc\n",
+            "\n",
+            "def fold(f: Callable[[int, int], int], xs: list[int]) -> int:\n",
+            "    acc = 0\n",
+            "    for x in xs:\n",
+            "        acc = f(acc, x)\n",
+            "    return acc\n",
+            "\n",
+            "def run(f: Callable[[int], int, fail(Bad)], v: int) -> int fail Bad:\n",
+            "    return f(v)?\n",
+            "\n",
+            "pub def main() uses io:\n",
+            "    fs: list[Callable[[int], int]] = [inc]\n",
+            "    i = 0\n",
+            "    io.print(f\"{fs[i](5)}\")\n",
+            "    t = (inc, 2)\n",
+            "    io.print(f\"{t[0](3)} {make()(4)} {fold(add, [1, 2])}\")\n",
+            "    r = run(boom, 7) else e -> e.code\n",
+            "    io.print(f\"{r} {sorted(['bb', 'a'], key=len)}\")\n",
+        );
+        let mut db = Database::new(false, false);
+        let file = db.file(Path::new("m.yag"), src);
+        let strict = Marks {
+            strict: true,
+            bare: false,
+        };
+        assert_eq!(view(&db, file, Surface::Yag, strict).expect("raises"), src);
+        // A call of a written local is no use of it as a value: without marks, the closure it
+        // binds keeps its untyped binding (RFC 0109).
+        let called =
+            "pub def main() uses io:\n    f = lambda x: x + 1\n    io.print(f\"{f(1)}\")\n";
+        let file = db.file(Path::new("c.yag"), called);
+        let bare = Marks {
+            strict: false,
+            bare: true,
+        };
+        assert_eq!(view(&db, file, Surface::Yag, bare).expect("raises"), called);
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

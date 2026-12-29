@@ -51,7 +51,8 @@ pub(super) fn read_late(rhs: &y::Rhs, n: &str, rest: &[y::Stmt]) -> bool {
     false
 }
 
-/// The names statement `s` reads directly, in argument order; empty for a compound statement.
+/// The names statement `s` reads directly, its callee first (#4461) and then in argument order;
+/// empty for a compound statement.
 fn reads(s: &y::Stmt) -> Vec<String> {
     use y::StmtKind as K;
     let mut out = Vec::new();
@@ -69,6 +70,7 @@ fn reads(s: &y::Stmt) -> Vec<String> {
         }
     };
     let call = |c: &y::Call, out: &mut Vec<String>| {
+        out.extend(callee::temporary(c).map(str::to_owned));
         for a in &c.args {
             match a {
                 y::Arg::Value(_, a, _) => atom(a, out),
