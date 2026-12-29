@@ -1890,6 +1890,15 @@ impl<'g, 'm> FnC<'g, 'm> {
                             t
                         }
                     };
+                    // A constant is never written (4.1): its temporary would take the store.
+                    if !self.regs.contains_key(&place.root)
+                        && self.g.consts.contains_key(&place.root)
+                    {
+                        return self.unsupported(format!(
+                            "assignment to a field or element of module constant `{}`",
+                            place.root
+                        ));
+                    }
                     match self.place(place) {
                         Ok(p) => {
                             self.emit(Op::Write { place: p, src: t });
@@ -2577,7 +2586,11 @@ impl<'g, 'm> FnC<'g, 'm> {
             }
             Rhs::Copy(p) if self.view_at(p).is_some() => self.copy_view(p, dst),
             Rhs::Proj(p) | Rhs::Copy(p) | Rhs::Move(p) => {
-                if p.projs.is_empty() || !self.regs.contains_key(&p.root) {
+                // A projection of a module constant reads through the place code a local's does
+                // (`Self::place`); a whole name, or a root that is neither, is its operand.
+                if p.projs.is_empty()
+                    || !(self.regs.contains_key(&p.root) || self.g.consts.contains_key(&p.root))
+                {
                     match self.lookup(&p.root) {
                         Ok(src) => {
                             self.emit(Op::Move { dst, src });
@@ -2674,7 +2687,18 @@ impl<'g, 'm> FnC<'g, 'm> {
     }
 
     fn place(&mut self, p: &Place) -> Result<u32, String> {
-        let root = self.reg_of(&p.root);
+        // A module constant no local shadows is read from a temporary that holds its value, so
+        // its fields and elements are projected as a local's are (#4565).
+        let root = match self.regs.get(&p.root) {
+            Some(r) => *r,
+            None if self.g.consts.contains_key(&p.root) => {
+                let src = self.lookup(&p.root)?;
+                let t = self.temp();
+                self.emit(Op::Move { dst: t, src });
+                t
+            }
+            None => self.reg_of(&p.root),
+        };
         let projs = p
             .projs
             .iter()
