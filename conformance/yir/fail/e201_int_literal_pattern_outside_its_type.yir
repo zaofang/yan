@@ -1,0 +1,43 @@
+-- spec: 3.4, 3.5
+-- rows: R656, R1558, R1560
+-- note: a literal or range pattern's literals fit its type as a bound literal does (R1558, R656), and a `let` pattern's literal part too (R1560): `300` and a range bound `256` at `u8`, `-129` in an `Option[i8]` and 2^53 + 1 at `f64` are E201 at the `match`, and `300` in a `let` pattern at `u8` at the pattern; Yan Core accepted the `match` patterns, which matched nothing or wrapped, and reported the `let` pattern only as refutable (E503) (#4560)
+-- expect: E201 at 13:5
+-- expect: E201 at 20:5
+-- expect: E201 at 27:5
+-- expect: E201 at 34:5
+-- expect: E201 at 41:9
+
+module conf.e201_int_literal_pattern_outside_its_type
+
+fn a(let v: u8) -> i64 {
+    match v {
+        300 => { ret 1 }
+        _ => { ret 2 }
+    }
+}
+
+fn b(let v: u8) -> i64 {
+    match v {
+        0 ..= 256 => { ret 1 }
+        _ => { ret 2 }
+    }
+}
+
+fn c(let v: Option[i8]) -> i64 {
+    match v {
+        Some { value: -129 } => { ret 1 }
+        _ => { ret 2 }
+    }
+}
+
+fn d(let v: f64) -> i64 {
+    match v {
+        9007199254740993 => { ret 1 }
+        _ => { ret 2 }
+    }
+}
+
+fn main() -> Unit {
+    let (x, 300): Tuple(i64, u8) = (1, 2)
+    ret ()
+}

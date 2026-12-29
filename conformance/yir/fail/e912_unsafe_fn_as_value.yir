@@ -1,0 +1,59 @@
+-- spec: 3
+-- rows: R1016, R1289
+-- note: an `unsafe fn` (a module function or an unsafe method) named anywhere but the callee of a call is E912 in Yan Core as in Yan (#4587); a call inside `unsafe` stays legal
+-- expect: E912 at 41:38
+-- expect: E912 at 42:14
+-- expect: E912 at 43:23
+-- expect: E912 at 44:31
+-- expect: E912 at 47:31
+-- expect: E912 at 48:9
+
+module conf.e912_unsafe_fn_as_value
+
+record P { x: i64 }
+
+record H { f: Fn(let Ptr[i64]) -> i64 }
+
+trait Raw {
+    unsafe fn poke(let self: Self) -> i64
+}
+
+impl Raw for P {
+    unsafe fn poke(let self: P) -> i64 {
+        let v: i64 = self.x
+        ret v
+    }
+}
+
+unsafe fn first(let p: Ptr[i64]) -> i64 {
+    var r: i64 = 0
+    unsafe {
+        r = std.ptr.read[i64](let p)
+    }
+    ret r
+}
+
+fn take(let f: Fn(let Ptr[i64]) -> i64) -> Unit {
+    ret ()
+}
+
+fn values(let p: Ptr[i64]) -> Fn(let Ptr[i64]) -> i64 {
+    let a: Fn(let Ptr[i64]) -> i64 = first
+    take(let first)
+    let h: H = H { f: first }
+    let c: Fn() -> Unit = fn [let first] () -> Unit {
+        ret ()
+    }
+    let m: Fn(let P) -> i64 = P.poke
+    ret first
+}
+
+fn calls(let p: Ptr[i64]) -> i64 {
+    var r: i64 = 0
+    let q: P = P { x: 1 }
+    unsafe {
+        r = first(let p)
+        let s: i64 = P.poke(let q)
+    }
+    ret r
+}

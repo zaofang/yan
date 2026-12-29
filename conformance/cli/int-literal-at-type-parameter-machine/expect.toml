@@ -1,0 +1,5 @@
+spec = "3.4, 7.7"
+rows = ["R656"]
+note = "an integer literal at a std parameter over a type parameter takes the type the call names (R656) on the machine backend: `std.cmp.eq[i128](let 12, let a)` with the literal first, `ne` and `lt` at `u128` and `i128`, `lt[u64]` of two literals compared unsigned, `eq[u8]` and `total_cmp` at `i128` and `u64`; native code typed the literal `int` and compared one word of the other side, or compared signed (#4567)"
+command = ["run", "--backend", "machine", "m.yir"]
+milestone = "M1"

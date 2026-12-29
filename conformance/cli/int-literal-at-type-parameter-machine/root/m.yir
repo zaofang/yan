@@ -1,0 +1,33 @@
+module h
+
+fn yes(cap io: Io, let b: bool) -> Unit {
+    let s: Str = std.fmt.show[bool](let b)
+    std.io.print(cap io, let s)
+    ret ()
+}
+
+fn main(cap io: Io) -> Unit {
+    let a: i128 = 12
+    let e: bool = std.cmp.eq[i128](let 12, let a)
+    yes(cap io, let e)
+    let w: u128 = 300000000000000000000000000000000000000
+    let n: bool = std.cmp.ne[u128](let 12, let w)
+    yes(cap io, let n)
+    let l: bool = std.cmp.lt[i128](let 1, let a)
+    yes(cap io, let l)
+    let g: bool = std.cmp.lt[u128](let 1, let w)
+    yes(cap io, let g)
+    let u: bool = std.cmp.lt[u64](let 1, let 18446744073709551000)
+    yes(cap io, let u)
+    let b: u8 = 200
+    let q: bool = std.cmp.eq[u8](let 200, let b)
+    yes(cap io, let q)
+    let five: i128 = 5
+    let o: i64 = std.prelude.total_cmp[i128](let 1, let five)
+    let os: Str = std.fmt.show[i64](let o)
+    std.io.print(cap io, let os)
+    let p: i64 = std.prelude.total_cmp[u64](let 1, let 18446744073709551000)
+    let ps: Str = std.fmt.show[i64](let p)
+    std.io.print(cap io, let ps)
+    ret ()
+}

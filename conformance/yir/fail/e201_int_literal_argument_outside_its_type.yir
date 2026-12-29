@@ -1,0 +1,39 @@
+-- spec: 3.4
+-- rows: R656
+-- note: an integer literal outside its type's range (R656) is E201 as an argument of a module function, of a generic one at `u8`, of a std function at `T = u8`, as a record, variant and generic record field, as an `Option`'s value and as a tuple's part; Yan Core accepted each (#4560)
+-- expect: E201 at 29:11
+-- expect: E201 at 30:15
+-- expect: E201 at 32:40
+-- expect: E201 at 33:23
+-- expect: E201 at 34:23
+-- expect: E201 at 35:31
+-- expect: E201 at 36:39
+-- expect: E201 at 37:34
+
+module conf.e201_int_literal_argument_outside_its_type
+
+record R { b: u8 }
+sum S { A { n: i8 }, B }
+record P[T: Type] { a: T }
+
+fn f(let x: u8) -> Unit {
+    ret ()
+}
+
+fn g[T: Type](let x: T) -> Unit {
+    ret ()
+}
+
+fn main() -> Unit {
+    f(let 255)
+    f(let 256)
+    g[u8](let 256)
+    var xs: List[u8] = std.list.new[u8]()
+    std.list.append[u8](inout xs, sink 256)
+    let r: R = R { b: 257 }
+    let s: S = A { n: 128 }
+    let p: P[u8] = P[u8] { a: 256 }
+    let o: Option[u8] = Some { value: 256 }
+    let t: Tuple(u8, i8) = (255, -129)
+    ret ()
+}

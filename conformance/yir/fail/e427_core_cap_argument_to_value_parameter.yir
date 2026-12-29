@@ -1,0 +1,51 @@
+-- spec: 3.5, 4.1, 7.2
+-- rows: R1479
+-- note: a Core `cap` argument is written at a capability parameter only: at a `let` or `sink` parameter it is not that parameter's convention, for a module function, a generic one, a method, a function value, a scalar op, a std function and a capability operation past its receiver (#4578)
+-- expect: E427 at 40:19
+-- expect: E427 at 41:23
+-- expect: E427 at 42:21
+-- expect: E427 at 44:31
+-- expect: E427 at 46:19
+-- expect: E427 at 47:32
+-- expect: E427 at 48:35
+-- expect: E427 at 49:26
+
+module conf.core_cap_to_value
+
+record W { n: u8 }
+
+trait Name {
+    fn name(let self: Self, let k: u8) -> u8
+}
+
+impl Name for W {
+    fn name(let self: Self, let k: u8) -> u8 {
+        ret k
+    }
+}
+
+fn f(let x: u8, let y: u8) -> u8 {
+    ret x
+}
+
+fn g[T: Type](let x: T, let y: u8) -> u8 {
+    ret y
+}
+
+fn eat(sink x: u8) -> u8 {
+    ret x
+}
+
+fn main(cap io: Io) -> Unit {
+    let a: u8 = f(cap io, let 1)
+    let b: u8 = g[u8](cap io, let 1)
+    let c: u8 = eat(cap io)
+    let w: W = W { n: 1 }
+    let e: u8 = W.name(let w, cap io)
+    let h: Fn(let u8, let u8) -> u8 = f
+    let i: u8 = h(cap io, let 1)
+    let j: u8 = add_checked_u8(cap io, let 1)
+    let t: Str = std.fmt.show[u8](cap io)
+    std.io.print(cap io, cap io)
+    ret ()
+}

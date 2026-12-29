@@ -127,8 +127,12 @@ fn core_std_results_agree_with_the_elaborator() {
         let d = stdlib::decl(e.path).unwrap_or_else(|| panic!("{} is declared", e.path));
         let Some(ours) = d.result() else { continue };
         checked += 1;
+        // The elaborator spells `Addr` as the target's address-width integer, which the
+        // checker reads it as at a std call (#4585).
+        let mut core = core.clone();
+        yan_core::target::Target::host().addr_as_word(&mut core);
         assert_eq!(
-            yan_core::type_text(core).to_string(),
+            yan_core::type_text(&core).to_string(),
             yan_core::type_text(&ours.core()).to_string(),
             "{}",
             e.path

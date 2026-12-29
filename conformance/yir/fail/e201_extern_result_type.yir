@@ -1,0 +1,17 @@
+-- spec: 3.5, 12.1
+-- note: an extern call has its item's declared result type, so a binding of another type is E201; `yan check` took `let a: Str` of an `i32` result and Cranelift crashed printing it (#4577)
+-- expect: E201 at 13:22
+
+module conf.e201_extern_result_type
+
+unsafe extern "C" lib c link "c" {
+    unsafe fn abs(x: i32) -> i32
+}
+
+fn main(cap lib: C, cap io: Io) -> Unit {
+    unsafe {
+        let a: Str = abs(cap lib, let -3)
+        std.io.print(cap io, let a)
+    }
+    ret ()
+}
