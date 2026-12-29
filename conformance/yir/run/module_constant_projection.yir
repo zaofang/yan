@@ -1,0 +1,59 @@
+-- spec: 3.5, 10.4
+-- rows: R905, R346
+-- note: a field, an element by a literal and by a local, a tuple's part, projections through a record and a list, and a closure body's read, each of a module constant, read that part of its value; the interpreter and `--opt` read the whole constant for any projection rooted at one (#4565)
+-- stdout:
+-- 5
+-- 20
+-- 10
+-- eight
+-- 2
+-- 5
+-- P(x=3, y=4)
+-- 4
+
+module conf.module_constant_projection
+
+record P { x: i64, y: i64 }
+
+record Q { p: P, ps: List[P] }
+
+const R: P = P { x: 4, y: 5 }
+
+const XS: List[i64] = [10, 20]
+
+const T: Tuple(i64, Str) = (7, "eight")
+
+const S: Q = Q { p: P { x: 1, y: 2 }, ps: [P { x: 3, y: 4 }, P { x: 5, y: 6 }] }
+
+fn main(cap io: Io) -> Unit {
+    let a: i64 = R.y
+    let a1: Str = std.fmt.show[i64](let a)
+    std.io.print(cap io, let a1)
+    let b: i64 = XS[1]
+    let b1: Str = std.fmt.show[i64](let b)
+    std.io.print(cap io, let b1)
+    let i: i64 = 0
+    let c: i64 = XS[i]
+    let c1: Str = std.fmt.show[i64](let c)
+    std.io.print(cap io, let c1)
+    let d: Str = copy T._1
+    std.io.print(cap io, let d)
+    let e: i64 = S.p.y
+    let e1: Str = std.fmt.show[i64](let e)
+    std.io.print(cap io, let e1)
+    let j: i64 = 1
+    let f: i64 = S.ps[j].x
+    let f1: Str = std.fmt.show[i64](let f)
+    std.io.print(cap io, let f1)
+    let g: P = S.ps[0]
+    let g1: Str = std.fmt.show[P](let g)
+    std.io.print(cap io, let g1)
+    let h: Fn() -> i64 = fn []() -> i64 {
+        let v: i64 = R.x
+        ret v
+    }
+    let k: i64 = h()
+    let k1: Str = std.fmt.show[i64](let k)
+    std.io.print(cap io, let k1)
+    ret ()
+}

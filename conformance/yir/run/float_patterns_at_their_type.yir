@@ -1,0 +1,147 @@
+-- spec: 3.4, 3.5, 11.1
+-- rows: R656, R1383, R1558, R1390
+-- note: a literal or range pattern's literals are of the scrutinee's type (R1558): a float literal at `f32` is its decimal value rounded once to binary32 (R1383), so `1.5` and `0.1` match those `f32` values and `1.0000000596046448`, which through binary64 rounds twice to `1.0`, matches the `f32` after `1.0` and not `1.0`; an integer range at `f64` or `f32` holds the floats between its exact bounds (R656), both included and `-0.0` with them, and no NaN or infinity (R1390); a float range at `f64`, the patterns inside a tuple and a record field, and a type parameter at `T = f32` and `T = f64` compare the same way; the interpreter compared a binary64 literal with an `f32` and read only integer scrutinees in a range, so none of these matched (#4559)
+-- stdout:
+-- 1
+-- 2
+-- 3
+-- 9
+-- 4
+-- 9
+-- 1
+-- 1
+-- 9
+-- 2
+-- 9
+-- 9
+-- 1
+-- 2
+-- 9
+-- 1
+-- 2
+-- 1
+-- 1
+-- 9
+
+module conf.float_patterns_at_their_type
+
+record P { x: f64, n: i64 }
+
+fn lit32(let v: f32) -> i64 {
+    match v {
+        1.5 => { ret 1 }
+        0.1 => { ret 2 }
+        1.0000000596046448 => { ret 3 }
+        0 => { ret 4 }
+        _ => { ret 9 }
+    }
+}
+
+fn rng64(let v: f64) -> i64 {
+    match v {
+        0..=3 => { ret 1 }
+        4.5..=5.5 => { ret 2 }
+        _ => { ret 9 }
+    }
+}
+
+fn rng32(let v: f32) -> i64 {
+    match v {
+        0..=3 => { ret 1 }
+        -2.5..=-0.5 => { ret 2 }
+        _ => { ret 9 }
+    }
+}
+
+fn nested(let t: Tuple(f32, P)) -> i64 {
+    match t {
+        (1.5, P { x: 0..=1, n: 0 }) => { ret 1 }
+        (0.1, P { x: 0.5..=2.5, .. }) => { ret 2 }
+        _ => { ret 9 }
+    }
+}
+
+fn any_lit[T: Type](let v: T) -> i64 {
+    match v {
+        0.1 => { ret 1 }
+        _ => { ret 9 }
+    }
+}
+
+fn any_rng[T: Type](let v: T) -> i64 {
+    match v {
+        0..=3 => { ret 1 }
+        _ => { ret 9 }
+    }
+}
+
+fn show(cap io: Io, let x: i64) -> Unit {
+    let t: Str = std.fmt.show[i64](let x)
+    std.io.print(cap io, let t)
+    ret ()
+}
+
+fn main(cap io: Io) -> Unit {
+    let a: f32 = 1.5
+    let r1: i64 = lit32(let a)
+    show(cap io, let r1)
+    let b: f32 = 0.1
+    let r2: i64 = lit32(let b)
+    show(cap io, let r2)
+    let up: f32 = 1.0000001
+    let r3: i64 = lit32(let up)
+    show(cap io, let r3)
+    let one: f32 = 1.0
+    let r4: i64 = lit32(let one)
+    show(cap io, let r4)
+    let z: f32 = 0.0
+    let nz: f32 = neg_f32(let z)
+    let r5: i64 = lit32(let nz)
+    show(cap io, let r5)
+    let nan: f32 = div_f32(let z, let z)
+    let r6: i64 = lit32(let nan)
+    show(cap io, let r6)
+    let d0: f64 = 0.0
+    let dn: f64 = neg_f64(let d0)
+    let r7: i64 = rng64(let dn)
+    show(cap io, let r7)
+    let d3: f64 = 3.0
+    let r8: i64 = rng64(let d3)
+    show(cap io, let r8)
+    let d3up: f64 = 3.0000000000000004
+    let r9: i64 = rng64(let d3up)
+    show(cap io, let r9)
+    let d55: f64 = 5.5
+    let r10: i64 = rng64(let d55)
+    show(cap io, let r10)
+    let dnan: f64 = div_f64(let d0, let d0)
+    let r11: i64 = rng64(let dnan)
+    show(cap io, let r11)
+    let d1: f64 = 1.0
+    let dinf: f64 = div_f64(let d1, let d0)
+    let r12: i64 = rng64(let dinf)
+    show(cap io, let r12)
+    let f25: f32 = 2.5
+    let r13: i64 = rng32(let f25)
+    show(cap io, let r13)
+    let fm1: f32 = -1.0
+    let r14: i64 = rng32(let fm1)
+    show(cap io, let r14)
+    let r15: i64 = rng32(let nan)
+    show(cap io, let r15)
+    let p: P = P { x: 1.0, n: 0 }
+    let t1: Tuple(f32, P) = (a, p)
+    let r16: i64 = nested(let t1)
+    show(cap io, let r16)
+    let q: P = P { x: 2.5, n: 7 }
+    let t2: Tuple(f32, P) = (b, q)
+    let r17: i64 = nested(let t2)
+    show(cap io, let r17)
+    let r18: i64 = any_lit[f32](let b)
+    show(cap io, let r18)
+    let r19: i64 = any_rng[f64](let d3)
+    show(cap io, let r19)
+    let r20: i64 = any_rng[f32](let fm1)
+    show(cap io, let r20)
+    ret ()
+}
