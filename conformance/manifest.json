@@ -37604,6 +37604,52 @@
    "exit": 0
   },
   {
+   "path": "yir/run/int_literal_at_f64.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.4"
+   ],
+   "rows": [
+    "R656"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1.0\n4.0\n2.5\n3.0\n6.0\n(7.0, 7)\n[8.0]\n9.0\n2.0\n16.0\n-10.0\n11.0\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/int_literal_at_f64_through_calls.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.4"
+   ],
+   "rows": [
+    "R656"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1.0\n2.0\n3.0\n4.0\n5.0\n6.0\n7.0\n8.0\n9.0\n3.0\n6.0\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/int_literal_at_f64_type_parameter.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.4",
+    "11.1"
+   ],
+   "rows": [
+    "R656"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True\nFalse\n1\n3.0\n",
+   "exit": 0
+  },
+  {
    "path": "yir/run/int_literal_pattern_at_float.yir",
    "kind": "run",
    "milestone": "M0",
