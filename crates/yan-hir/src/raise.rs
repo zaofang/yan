@@ -21,6 +21,7 @@ mod arrays;
 mod attrs;
 mod built_in;
 pub use built_in::raise;
+mod callee;
 mod caps;
 mod clamped_slice;
 mod clauses;
@@ -30,6 +31,7 @@ mod decorated;
 mod defaults;
 mod derives;
 mod destructure;
+mod eta;
 mod guarded;
 mod inner;
 pub mod lenient;
@@ -1399,7 +1401,7 @@ impl<'a> Fold<'a> {
                     ..
                 }),
                 true,
-            ) => Ok(e(ExprKind::Lambda(names, Box::new(x)))),
+            ) => Ok(eta::value(names, x)),
             _ => no("a closure whose body is not one expression"),
         }
     }
@@ -1899,6 +1901,7 @@ fn count_name(n: &str, uses: &mut HashMap<String, usize>) {
 }
 
 fn count_call(c: &y::Call, uses: &mut HashMap<String, usize>) {
+    callee::count(c, uses);
     for a in &c.args {
         match a {
             y::Arg::Value(_, a, _) => count_atom(a, uses),

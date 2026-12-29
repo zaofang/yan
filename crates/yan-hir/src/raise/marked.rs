@@ -502,6 +502,6 @@ impl<'a> Fold<'a> {
         if through || caps::operation(c, self.marks.fns) {
             return Ok(trait_call::method_form(c, args));
         }
-        Ok(call(path_expr(&c.path), args))
+        Ok(call(self.callee(c), args))
     }
 }

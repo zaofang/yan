@@ -397,7 +397,7 @@ impl Types<'_> {
     /// A built-in capability handler, which a program cannot make from bytes (6.7 item 9).
     pub(super) fn is_capability(&self, t: &y::Type) -> bool {
         matches!(t, y::Type::Named(n) if n.args.is_empty()
-            && matches!(n.path.as_slice(), [p] if matches!(p.as_str(), "Rand" | "Fs" | "Log" | "Metrics" | "Env" | "Time" | "Proc" | "Io" | "CryptoRand" | "Fault") && !self.declares(p)))
+            && matches!(n.path.as_slice(), [p] if yan_std::registry::is_capability(p) && !self.declares(p)))
     }
 
     pub(super) fn shape(&self, t: &y::Type) -> R<Shape> {
