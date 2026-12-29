@@ -8,7 +8,7 @@
 
 use super::body_caps::called;
 use super::{Cx, default_policy};
-use yan_core::ast::{Closure, FnType, Name, Named, Param, TArg, Type};
+use yan_core::ast::{Closure, FnDef, FnType, Name, Named, Param, TArg, Type};
 use yan_core::failing::injects;
 use yan_core::{subst, type_text};
 use yan_diag::Span;
@@ -146,39 +146,34 @@ fn unrefined(t: &Type) -> &Type {
     }
 }
 
-impl Cx<'_, '_> {
-    /// The type of the value `n` names: its binding's, else, for a module function that is not
-    /// generic, the function type of its signature, its `cap` parameters named in `uses` as a
-    /// call of it passes them (7.2).
-    pub(super) fn named_value_ty(&self, n: &Name) -> Option<Type> {
-        if let Some(b) = self.env.get(n) {
-            return b.ty.clone();
-        }
-        let (_, f) = self.g.function(n)?;
-        if !f.tparams.is_empty() {
-            return None;
-        }
-        let caps: Vec<Name> = (f.params.iter())
-            .filter_map(|p| match p {
-                Param::Cap { name, .. } => Some(name.clone()),
-                Param::Value { .. } => None,
-            })
-            .collect();
-        Some(Type::Fn(FnType {
-            par: false,
-            once: false,
-            params: (f.params.iter())
-                .filter_map(|p| match p {
-                    Param::Value { conv, ty, .. } => Some((*conv, ty.clone())),
-                    Param::Cap { .. } => None,
-                })
-                .collect(),
-            ret: Box::new(f.ret.clone()),
-            uses: (!caps.is_empty()).then_some(yan_core::ast::CapSet::Names(caps)),
-            fail: f.fail.clone().map(Box::new),
-        }))
+/// The type of the module function `f` as a value, where it is not generic: the function type
+/// of its signature, its `cap` parameters named in `uses` as a call of it passes them (7.2).
+pub(super) fn fn_value_ty(f: &FnDef) -> Option<Type> {
+    if !f.tparams.is_empty() {
+        return None;
     }
+    let caps: Vec<Name> = (f.params.iter())
+        .filter_map(|p| match p {
+            Param::Cap { name, .. } => Some(name.clone()),
+            Param::Value { .. } => None,
+        })
+        .collect();
+    Some(Type::Fn(FnType {
+        par: false,
+        once: false,
+        params: (f.params.iter())
+            .filter_map(|p| match p {
+                Param::Value { conv, ty, .. } => Some((*conv, ty.clone())),
+                Param::Cap { .. } => None,
+            })
+            .collect(),
+        ret: Box::new(f.ret.clone()),
+        uses: (!caps.is_empty()).then_some(yan_core::ast::CapSet::Names(caps)),
+        fail: f.fail.clone().map(Box::new),
+    }))
+}
 
+impl Cx<'_, '_> {
     /// Whether a value of type `got` has the type `want` where neither is compared by
     /// subtyping: below a function type, a parameter's or a result's type that is not itself a
     /// function type. Refinements are not compared, and `Never` fits either way, as at a
