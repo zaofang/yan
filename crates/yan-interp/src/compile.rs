@@ -12,6 +12,7 @@ use yan_core::build_mode::BuildMode;
 use yan_diag::Span;
 use yan_std::registry::{self, Id};
 
+use crate::pat_lit::PatLit;
 use crate::{Map, Sym, Value, int_range, literal};
 
 mod measure;
@@ -389,7 +390,8 @@ impl Site {
 #[derive(Debug)]
 pub(crate) enum CPat {
     Wild,
-    Lit(Option<Value>),
+    /// A literal, which a value meets at its own type (R1558, [`PatLit`]).
+    Lit(PatLit),
     Bind(Reg),
     /// A variant's bare name: that variant, whatever its fields (R1558).
     Variant(Name),
@@ -399,7 +401,8 @@ pub(crate) enum CPat {
     },
     Tuple(Vec<CPat>),
     Or(Vec<CPat>),
-    Range(Option<(i128, i128)>),
+    /// `lo..=hi`, both bounds included, compared at the value's type ([`PatLit::in_range`]).
+    Range(Box<(PatLit, PatLit)>),
     Slice {
         elems: Vec<CPat>,
         rest: Option<Option<Reg>>,
@@ -1890,6 +1893,15 @@ impl<'g, 'm> FnC<'g, 'm> {
                             t
                         }
                     };
+                    // A constant is never written (4.1): its temporary would take the store.
+                    if !self.regs.contains_key(&place.root)
+                        && self.g.consts.contains_key(&place.root)
+                    {
+                        return self.unsupported(format!(
+                            "assignment to a field or element of module constant `{}`",
+                            place.root
+                        ));
+                    }
                     match self.place(place) {
                         Ok(p) => {
                             self.emit(Op::Write { place: p, src: t });
@@ -2577,7 +2589,11 @@ impl<'g, 'm> FnC<'g, 'm> {
             }
             Rhs::Copy(p) if self.view_at(p).is_some() => self.copy_view(p, dst),
             Rhs::Proj(p) | Rhs::Copy(p) | Rhs::Move(p) => {
-                if p.projs.is_empty() || !self.regs.contains_key(&p.root) {
+                // A projection of a module constant reads through the place code a local's does
+                // (`Self::place`); a whole name, or a root that is neither, is its operand.
+                if p.projs.is_empty()
+                    || !(self.regs.contains_key(&p.root) || self.g.consts.contains_key(&p.root))
+                {
                     match self.lookup(&p.root) {
                         Ok(src) => {
                             self.emit(Op::Move { dst, src });
@@ -2674,7 +2690,18 @@ impl<'g, 'm> FnC<'g, 'm> {
     }
 
     fn place(&mut self, p: &Place) -> Result<u32, String> {
-        let root = self.reg_of(&p.root);
+        // A module constant no local shadows is read from a temporary that holds its value, so
+        // its fields and elements are projected as a local's are (#4565).
+        let root = match self.regs.get(&p.root) {
+            Some(r) => *r,
+            None if self.g.consts.contains_key(&p.root) => {
+                let src = self.lookup(&p.root)?;
+                let t = self.temp();
+                self.emit(Op::Move { dst: t, src });
+                t
+            }
+            None => self.reg_of(&p.root),
+        };
         let projs = p
             .projs
             .iter()
@@ -2702,11 +2729,7 @@ impl<'g, 'm> FnC<'g, 'm> {
     fn cpat(&mut self, p: &Pat) -> CPat {
         match p {
             Pat::Wild => CPat::Wild,
-            // A literal pattern carries no type: past `i128` it can only be a `uint128` (#2937).
-            Pat::Lit(l) => CPat::Lit(literal(l).ok().or_else(|| match l {
-                Literal::Int(s) => uint128_value(s).map(Value::U128),
-                _ => None,
-            })),
+            Pat::Lit(l) => CPat::Lit(PatLit::new(l)),
             // A variant's bare name tests for it, with fields or without (R1558).
             Pat::Bind(n) if self.g.ctors.variants().contains(n) => CPat::Variant(n.clone()),
             Pat::Bind(n) => CPat::Bind(self.reg_of(n)),
@@ -2718,10 +2741,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             },
             Pat::Tuple(ps) => CPat::Tuple(ps.iter().map(|p| self.cpat(p)).collect()),
             Pat::Or(ps) => CPat::Or(ps.iter().map(|p| self.cpat(p)).collect()),
-            Pat::Range(lo, hi) => CPat::Range(match (literal(lo), literal(hi)) {
-                (Ok(Value::Int(lo)), Ok(Value::Int(hi))) => Some((lo, hi)),
-                _ => None,
-            }),
+            Pat::Range(lo, hi) => CPat::Range(Box::new((PatLit::new(lo), PatLit::new(hi)))),
             Pat::Slice { elems, rest } => CPat::Slice {
                 elems: elems.iter().map(|p| self.cpat(p)).collect(),
                 rest: rest.as_ref().map(|r| r.as_ref().map(|n| self.reg_of(n))),

@@ -34135,6 +34135,73 @@
    ]
   },
   {
+   "path": "yir/fail/e202_generic_call_type_argument_count.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3",
+    "3.5",
+    "25"
+   ],
+   "rows": [
+    "R901"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E202",
+     "line": 23,
+     "col": 18
+    },
+    {
+     "code": "E202",
+     "line": 24,
+     "col": 18
+    },
+    {
+     "code": "E202",
+     "line": 25,
+     "col": 18
+    },
+    {
+     "code": "E202",
+     "line": 26,
+     "col": 18
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e202_std_call_type_argument_count.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3",
+    "3.5",
+    "25"
+   ],
+   "rows": [
+    "R561"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E202",
+     "line": 14,
+     "col": 18
+    },
+    {
+     "code": "E202",
+     "line": 15,
+     "col": 18
+    },
+    {
+     "code": "E202",
+     "line": 17,
+     "col": 26
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e202_std_trait_bound_arity.yir",
    "kind": "fail",
    "milestone": "M0",

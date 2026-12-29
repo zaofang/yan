@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use crate::bind::{self, Bind};
 use crate::compile::*;
+use crate::pat_lit::PatLit;
 use crate::{
     Frame, Interp, Operand, R, Stop, Value, data, out_of_range, panic, panic_fields, panic_with,
     unsupported,
@@ -296,19 +297,12 @@ fn matches(p: &CPat, v: &Value) -> bool {
     match (p, v) {
         (CPat::Wild | CPat::Bind(_), _) => true,
         (CPat::Variant(n), Value::Data { name, .. }) => name == n,
-        // An integer literal against a `uint128` compares as that type (#2937).
-        (CPat::Lit(Some(Value::Int(n))), Value::U128(u)) => u128::try_from(*n) == Ok(*u),
-        // An integer literal at a binary float type is the float of its value (R656, R1558)
-        // and tests IEEE 754 equality as a float literal does: `0` matches `-0.0` and nothing
-        // matches a NaN (#4549).
-        (CPat::Lit(Some(l @ (Value::Int(_) | Value::U128(_)))), Value::Float(x)) => {
-            float_is_int(*x, l)
-        }
-        (CPat::Lit(Some(l @ (Value::Int(_) | Value::U128(_)))), Value::F32(x)) => {
-            float_is_int(f64::from(*x), l)
-        }
-        (CPat::Lit(l), v) => l.as_ref() == Some(v),
-        (CPat::Range(Some((lo, hi))), Value::Int(x)) => (lo..=hi).contains(&x),
+        // A literal and a range's bounds meet a value at its type (R1558): an integer literal at
+        // a float type is that float where exact (R656), and tests IEEE 754 equality as a float
+        // literal does, so `0` matches `-0.0` and nothing matches a NaN (#4549); a float
+        // literal at `f32` is its decimal value rounded once to binary32 (#4559).
+        (CPat::Lit(l), v) => l.is(v),
+        (CPat::Range(r), v) => PatLit::in_range(&r.0, &r.1, v),
         (CPat::Or(ps), v) => ps.iter().any(|p| matches(p, v)),
         (CPat::Tuple(ps), Value::Tuple(xs)) => {
             ps.len() == xs.len() && ps.iter().zip(xs).all(|(p, x)| matches(p, x))
@@ -334,22 +328,6 @@ fn matches(p: &CPat, v: &Value) -> bool {
             };
             fits && elems.iter().zip(xs).all(|(p, x)| matches(p, x))
         }
-        _ => false,
-    }
-}
-
-/// Whether the float `x` equals the integer `n` (an `Int` or a `U128`) exactly: as IEEE 754
-/// `compareQuietEqual` of `x` and `n` where `n` is exact as a float, which an integer literal
-/// at a float type is (R656), and never where `n` is not, rather than `n` rounded first.
-fn float_is_int(x: f64, n: &Value) -> bool {
-    // 2^127, exact as an `f64`: every integral `x` below it in magnitude is exact as an `i128`.
-    let wide = -(i128::MIN as f64);
-    if !x.is_finite() || x.trunc() != x {
-        return false;
-    }
-    match n {
-        Value::Int(n) => (-wide..wide).contains(&x) && x as i128 == *n,
-        Value::U128(n) => (0.0..2.0 * wide).contains(&x) && x as u128 == *n,
         _ => false,
     }
 }
@@ -2587,8 +2565,9 @@ mod tests {
     #[test]
     fn an_integer_literal_meets_a_float_by_exact_value() {
         let two127 = -(i128::MIN as f64);
-        let int = |n| CPat::Lit(Some(Value::Int(n)));
-        let wide = |n| CPat::Lit(Some(Value::U128(n)));
+        let lit = |n: String| CPat::Lit(PatLit::new(&yan_core::ast::Literal::Int(n)));
+        let int = |n: i128| lit(n.to_string());
+        let wide = |n: u128| lit(n.to_string());
         let yes = [
             (int(1), Value::Float(1.0)),
             (int(0), Value::Float(-0.0)),

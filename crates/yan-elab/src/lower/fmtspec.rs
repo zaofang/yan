@@ -161,7 +161,12 @@ impl Lower<'_, '_, '_> {
         let shown = match spec.kind {
             Kind::Float(c) => {
                 let x = if *t == Ty::Int {
-                    let c = call("std.prelude.float", vec![], vec![let_arg(a)], at);
+                    let c = call(
+                        "std.prelude.float",
+                        vec![Ty::Int.targ()],
+                        vec![let_arg(a)],
+                        at,
+                    );
                     self.tmp(&Ty::Float, Rhs::Call(c), at)
                 } else {
                     a
