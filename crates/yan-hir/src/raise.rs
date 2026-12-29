@@ -931,6 +931,7 @@ fn fail_types(t: &y::Type) -> R<Vec<Type>> {
 
 fn func(f: &y::FnDef, std: &dyn Std, marks: &Marks) -> R<FuncDef> {
     caps::enter(f);
+    variants::enter(f)?;
     let mut params = Vec::new();
     let mut caps = Vec::new();
     let mut locals = HashMap::new();
@@ -1113,7 +1114,6 @@ fn func(f: &y::FnDef, std: &dyn Std, marks: &Marks) -> R<FuncDef> {
     })
 }
 
-/// A nullary variant's name, which Yan Core spells without parentheses: `CamelCase`, not `None`.
 /// The `math` constant whose value `text` is.
 fn std_const(text: &str) -> Option<&'static str> {
     match text.replace('_', "").parse::<f64>().ok()? {
@@ -1134,13 +1134,6 @@ fn std_sum_variant(module: &str, v: &str) -> bool {
             l.starts_with("pub type ")
                 && (l.contains(&format!("= {v}(")) || l.contains(&format!("| {v}(")))
         })
-}
-
-fn variant(n: &str) -> bool {
-    variants::declared(n)
-        || (n != "None"
-            && n.starts_with(|c: char| c.is_ascii_uppercase())
-            && n.contains(|c: char| c.is_ascii_lowercase()))
 }
 
 /// A name elaboration generates: `_`, a letter or two, digits.
@@ -1219,7 +1212,7 @@ impl<'a> Fold<'a> {
                 Some(Pending::Set(xs)) => e(ExprKind::Set(xs)),
                 Some(Pending::Dict(kvs)) => e(ExprKind::Dict(kvs)),
                 None if n == "None" => e(ExprKind::Lit(Lit::None)),
-                None if variant(n) => call(name(n), Vec::new()),
+                None if variants::unit(n) => call(name(n), Vec::new()),
                 None => name(n),
             },
             y::Atom::Lit(l @ y::Literal::Float(s), _)

@@ -37,9 +37,10 @@ pub(super) fn shapes(m: &y::Module) -> HashMap<String, Vec<String>> {
     out
 }
 
-/// Whether the bare name `n` in a pattern is a variant, printed as a class pattern.
+/// Whether the bare name `n` in a pattern is a variant, printed as a class pattern: one the
+/// prelude or the module declares, with fields or without (R1558); any other name binds.
 fn tests(n: &str) -> bool {
-    variant(n) || variants::with_fields(n)
+    variants::declared(n) || variants::with_fields(n)
 }
 
 impl Fold<'_> {
@@ -111,7 +112,7 @@ impl Fold<'_> {
             return false;
         };
         let nullary = self.marks.shapes.get(n).map(Vec::is_empty);
-        if nullary.unwrap_or_else(|| n.starts_with(|c: char| c.is_ascii_uppercase())) {
+        if nullary.unwrap_or_else(|| variants::declared(n)) {
             self.marks.accept(at);
             true
         } else {
