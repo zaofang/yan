@@ -1,0 +1,36 @@
+-- spec: 3.5, 4.1
+-- rows: R1325
+-- note: a sum's variant, a module function, a `lazy` item and an extern static are no binding, so none of them, whole or in part, is an assignment target (#4619)
+-- expect: E403 at 30:5
+-- expect: E403 at 31:5
+-- expect: E403 at 32:5
+-- expect: E403 at 33:5
+-- expect: E403 at 34:5
+
+module conf.e403_module_item
+
+sum Color { Red, Blue }
+
+unsafe extern "C" lib c link "c" {
+    safe static counter: i64
+}
+
+fn one() -> i64 {
+    ret 1
+}
+
+fn table() -> List[i64] {
+    let xs: List[i64] = std.list.new[i64]()
+    ret xs
+}
+
+lazy T: List[i64] = conf.e403_module_item.table
+
+fn f() -> Unit {
+    Red = Blue
+    counter = 5
+    one = one
+    T = std.list.new[i64]()
+    T[0] = 3
+    ret ()
+}

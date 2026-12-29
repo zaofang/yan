@@ -1,0 +1,41 @@
+-- spec: 3.5, 4.1
+-- rows: R1325, R1478
+-- note: an `inout` argument is written back, so a sum's variant, an extern static or a `lazy` item passed `inout` is E403, as a module constant is (#4619)
+-- expect: E403 at 37:17
+-- expect: E403 at 38:16
+-- expect: E403 at 39:16
+
+module conf.e403_inout_module_item
+
+sum Color { Red, Blue }
+
+unsafe extern "C" lib c link "c" {
+    safe static counter: i64
+}
+
+fn table() -> List[i64] {
+    let xs: List[i64] = std.list.new[i64]()
+    ret xs
+}
+
+lazy T: List[i64] = conf.e403_inout_module_item.table
+
+fn paint(inout c: Color) -> Unit {
+    c = Blue
+    ret ()
+}
+
+fn bump(inout n: i64) -> Unit {
+    ret ()
+}
+
+fn grow(inout xs: List[i64]) -> Unit {
+    ret ()
+}
+
+fn f() -> Unit {
+    paint(inout Red)
+    bump(inout counter)
+    grow(inout T)
+    ret ()
+}

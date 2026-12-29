@@ -32657,6 +32657,34 @@
    ]
   },
   {
+   "path": "yir/fail/e200_assign_unbound_name.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "4.1"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E200",
+     "line": 15,
+     "col": 5
+    },
+    {
+     "code": "E200",
+     "line": 16,
+     "col": 5
+    },
+    {
+     "code": "E200",
+     "line": 17,
+     "col": 16
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e200_join_point_binding_after_jump.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -33893,6 +33921,33 @@
      "code": "E201",
      "line": 37,
      "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e201_read_variant_or_function.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 22,
+     "col": 18
+    },
+    {
+     "code": "E201",
+     "line": 23,
+     "col": 18
+    },
+    {
+     "code": "E201",
+     "line": 24,
+     "col": 14
     }
    ]
   },
@@ -35744,6 +35799,46 @@
    ]
   },
   {
+   "path": "yir/fail/e403_assign_module_item.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "4.1"
+   ],
+   "rows": [
+    "R1325"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E403",
+     "line": 30,
+     "col": 5
+    },
+    {
+     "code": "E403",
+     "line": 31,
+     "col": 5
+    },
+    {
+     "code": "E403",
+     "line": 32,
+     "col": 5
+    },
+    {
+     "code": "E403",
+     "line": 33,
+     "col": 5
+    },
+    {
+     "code": "E403",
+     "line": 34,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e403_inout_constant.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -35766,6 +35861,37 @@
      "code": "E403",
      "line": 21,
      "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e403_inout_module_item.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "4.1"
+   ],
+   "rows": [
+    "R1325",
+    "R1478"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E403",
+     "line": 37,
+     "col": 17
+    },
+    {
+     "code": "E403",
+     "line": 38,
+     "col": 16
+    },
+    {
+     "code": "E403",
+     "line": 39,
+     "col": 16
     }
    ]
   },

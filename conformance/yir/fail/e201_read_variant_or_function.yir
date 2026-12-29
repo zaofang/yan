@@ -1,0 +1,26 @@
+-- spec: 3.5
+-- note: a variant without fields of a sum without type parameters reads as a value of its sum, and a module function that is not generic as its function type, in a binding and as an argument (#4619)
+-- expect: E201 at 22:18
+-- expect: E201 at 23:18
+-- expect: E201 at 24:14
+
+module conf.e201_read_variant_or_function
+
+sum Color { Red, Blue }
+
+fn one() -> i64 {
+    ret 1
+}
+
+fn tell(let s: Str) -> Unit {
+    ret ()
+}
+
+fn f() -> Unit {
+    let c: Color = Red
+    let g: Fn() -> i64 = one
+    let a: Str = Red
+    let b: Str = one
+    tell(let Red)
+    ret ()
+}

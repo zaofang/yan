@@ -1,0 +1,19 @@
+-- spec: 3.5, 4.1
+-- note: an assignment rooted at a name that is neither a binding nor a module item, whole or through a field, and such a name passed `inout`, are E200; `_` discards (#4619)
+-- expect: E200 at 15:5
+-- expect: E200 at 16:5
+-- expect: E200 at 17:16
+
+module conf.e200_assign_unbound
+
+fn bump(inout n: i64) -> Unit {
+    ret ()
+}
+
+fn f() -> Unit {
+    _ = 1
+    missing = 5
+    missing.f = 3
+    bump(inout missing)
+    ret ()
+}
