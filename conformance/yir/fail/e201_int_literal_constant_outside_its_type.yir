@@ -1,0 +1,22 @@
+-- spec: 3.4, 3.5
+-- rows: R656
+-- note: an integer literal in a constant, in a tuple or list constant and in a field default fits the type it is written at (R656): `300` at `u8`, `-129` at `i8`, `256` in a `List[u8]`, 2^53 + 1 at `f64` and a `u8` field default of `256` are E201 at the item, which is where a constant is reported; Yan Core did not check a constant's literal (#4560)
+-- expect: E201 at 13:1
+-- expect: E201 at 14:1
+-- expect: E201 at 15:1
+-- expect: E201 at 16:1
+-- expect: E201 at 18:1
+
+module conf.e201_int_literal_constant_outside_its_type
+
+const a: u8 = 255
+const b: u8 = 300
+const c: Tuple(u8, i8) = (1, -129)
+const d: List[u8] = [1, 256]
+const e: f64 = 9007199254740993
+
+record R { n: u8 = 256 }
+
+fn main() -> Unit {
+    ret ()
+}

@@ -1,0 +1,18 @@
+-- spec: 3.4, 22.4
+-- rows: R561, R656
+-- note: an integer literal passed to an intrinsic fits its operand type as at a `let`: `300` at a `u8` operand, `-129` at an `i8` one and `2**53 + 1`, not exact at `f64`, are E201; the boundary values are clean (#4574)
+-- expect: E201 at 11:36
+-- expect: E201 at 13:36
+-- expect: E201 at 15:30
+
+module conf.intrinsic_operand_literal
+
+fn f() -> Unit {
+    let a: u8 = add_checked_u8(let 300, let 1)
+    let b: u8 = add_checked_u8(let 255, let 0)
+    let c: i8 = sub_checked_i8(let -129, let 0)
+    let d: i8 = sub_checked_i8(let -128, let 0)
+    let e: f64 = add_f64(let 9007199254740993, let 0)
+    let g: f64 = add_f64(let 9007199254740992, let 0)
+    ret ()
+}

@@ -1,0 +1,20 @@
+-- spec: 3.5, 4.1, 7.2, 10.2
+-- rows: R1479, R1216
+-- note: a Core `cap` argument at a `let` parameter is E427 in a call through a bound, checked against the trait's signature, and in a `become` (#4578)
+-- expect: E427 at 14:34
+-- expect: E427 at 19:25
+
+module conf.core_cap_at_bound_and_become
+
+trait Name {
+    fn name(let self: Self, let k: u8) -> u8
+}
+
+fn through[T: Type is Name](cap io: Io, let t: T) -> u8 {
+    let r: u8 = Name.name(let t, cap io)
+    ret r
+}
+
+fn tail(cap io: Io, let a: u8, let b: u8) -> u8 {
+    become tail(cap io, cap io, let b)
+}

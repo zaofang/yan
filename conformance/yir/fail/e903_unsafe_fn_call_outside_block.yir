@@ -1,0 +1,19 @@
+-- spec: 3, 12.1
+-- rows: R1012
+-- note: RFC 0076 D3; a call of an `unsafe fn` outside an `unsafe` block (#4584)
+-- expect: E903 at 17:18
+
+module conf.unsafe_fn_call
+
+unsafe fn first(let p: Ptr[i64]) -> i64 {
+    var r: i64 = 0
+    unsafe {
+        r = std.ptr.read[i64](let p)
+    }
+    ret r
+}
+
+fn f(let p: Ptr[i64]) -> i64 {
+    let r: i64 = first(let p)
+    ret r
+}
