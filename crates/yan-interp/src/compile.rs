@@ -570,24 +570,68 @@ struct Globals<'m> {
     checks_ensures: bool,
 }
 
+/// A join point of a block: its name, first op, parameter registers and parameter types
+/// (which a literal argument of a `jump` takes).
+type JoinPoint = (Name, u32, Vec<Reg>, Vec<Option<Type>>);
+
 type PendingCode<'m> = (usize, Name, Name, &'m FnDef, Option<[u8; 32]>);
 
-fn const_value(c: &ConstVal) -> Option<Value> {
+/// Constant `c`'s value, each literal in it at its type in `ty` where that is known
+/// ([`crate::literal_at::value`]): an element at a `List` or `Array`'s element type, a tuple part at its
+/// part's, a constructor field at its field's in `decls`.
+fn const_value(c: &ConstVal, ty: Option<&Type>, decls: &DeclMap) -> Option<Value> {
     Some(match c {
-        ConstVal::Lit(l) => literal(l).ok()?,
-        ConstVal::Call(..) => return None,
-        ConstVal::List(xs) => Value::List(xs.iter().map(const_value).collect::<Option<_>>()?),
-        ConstVal::Tuple(xs) => Value::Tuple(xs.iter().map(const_value).collect::<Option<_>>()?),
-        ConstVal::Path { path, fields } => Value::Data {
-            name: path.join(".").into(),
-            fields: fields
-                .iter()
-                .flatten()
-                .map(|(n, v)| Some((n.into(), const_value(v)?)))
-                .collect::<Option<_>>()?,
+        ConstVal::Lit(l) => match ty.and_then(|t| crate::literal_at::value(l, t)) {
+            Some(v) => v,
+            None => literal(l).ok()?,
         },
+        ConstVal::Call(..) => return None,
+        ConstVal::List(xs) => {
+            let elem = match ty {
+                Some(Type::Named(n)) if matches!(n.path.as_slice(), [k] if k == "List" || k == "Array") => {
+                    n.args.iter().rev().find_map(|a| match a {
+                        TArg::Type(t) => Some(t),
+                        TArg::Nat(_) => None,
+                    })
+                }
+                _ => None,
+            };
+            Value::List((xs.iter().map(|x| const_value(x, elem, decls))).collect::<Option<_>>()?)
+        }
+        ConstVal::Tuple(xs) => {
+            let parts = match ty {
+                Some(Type::Tuple(ts)) => ts.as_slice(),
+                _ => &[],
+            };
+            Value::Tuple(
+                (xs.iter().enumerate())
+                    .map(|(i, x)| const_value(x, parts.get(i), decls))
+                    .collect::<Option<_>>()?,
+            )
+        }
+        ConstVal::Path { path, fields } => {
+            let targs = match ty {
+                Some(Type::Named(n)) => n.args.as_slice(),
+                _ => &[],
+            };
+            let tys = match fields {
+                Some(_) => crate::literal_at::fields(decls, path, targs),
+                None => Vec::new(),
+            };
+            let ty_of = |n: &Name| tys.iter().find(|(k, _)| k == n).map(|(_, t)| t);
+            Value::Data {
+                name: path.join(".").into(),
+                fields: fields
+                    .iter()
+                    .flatten()
+                    .map(|(n, v)| Some((n.into(), const_value(v, ty_of(n), decls)?)))
+                    .collect::<Option<_>>()?,
+            }
+        }
     })
 }
+
+type DeclMap = std::collections::HashMap<String, yan_core::facts::Decl>;
 
 /// `scale[3]`: an instance differs from its siblings by value arguments the erased types hide.
 pub fn instance_key(path: &[String], args: &[TArg]) -> String {
@@ -684,18 +728,13 @@ pub(crate) fn compile_for(
             ItemKind::Const(c) => {
                 g.const_tys
                     .insert(c.path.join("."), yan_core::type_text(&c.ty));
-                if let ConstVal::Lit(l) = &c.value
-                    && let Some(v) = typed_of(l, &c.ty)
-                {
-                    g.consts.insert(c.path.join("."), v);
-                } else if let Some(mut v) = const_value(&c.value) {
-                    // 3.4: an int literal initialising a `float` constant is a float.
-                    if let (Value::Int(i), Type::Named(n)) = (&v, &c.ty)
-                        && n.path.len() == 1
-                        && matches!(n.path[0].as_str(), "f64" | "float")
-                    {
-                        v = Value::Float(*i as f64);
-                    }
+                // Only a constructor's fields need the declarations (built once, on demand).
+                let none = DeclMap::new();
+                let decls = match &c.value {
+                    ConstVal::Lit(_) => &none,
+                    _ => &*g.decls.get_or_insert_with(|| crate::fails::decls(&m.items)),
+                };
+                if let Some(v) = const_value(&c.value, Some(&c.ty), decls) {
                     g.consts.insert(c.path.join("."), v);
                 }
             }
@@ -921,7 +960,7 @@ enum Scope {
     /// A plain `par` holding its arms' output.
     Hold,
     Block {
-        jps: Vec<(Name, u32, Vec<Reg>)>,
+        jps: Vec<JoinPoint>,
         cont: Option<Reg>,
         /// `SetCont` ops to point past the current statement; `None` inside a join point body,
         /// which returns where the jump into it would have.
@@ -1593,15 +1632,11 @@ impl<'g, 'm> FnC<'g, 'm> {
         }
     }
 
-    fn atoms(&mut self, xs: &[Atom]) -> Result<Vec<Opnd>, String> {
-        xs.iter().map(|a| self.atom(a)).collect()
-    }
-
     /// [`Self::atom`], a literal written where type `ty` is declared taking that type
-    /// ([`typed_of`], #2894 item 8).
+    /// ([`crate::literal_at::value`], #2894 item 8).
     fn typed_atom(&mut self, a: &Atom, ty: Option<&Type>) -> Result<Opnd, String> {
         if let (Atom::Lit(l, _), Some(t)) = (a, ty)
-            && let Some(v) = typed_of(l, t)
+            && let Some(v) = crate::literal_at::value(l, t)
         {
             return Ok(self.konst(v));
         }
@@ -1672,6 +1707,13 @@ impl<'g, 'm> FnC<'g, 'm> {
                 let over = self.emit(Op::Jmp(0));
                 let start = self.pc();
                 let ps = params.iter().map(|p| self.reg_of(param_name(p))).collect();
+                // Each parameter's type, which a literal argument of a `jump` takes.
+                let ts = (params.iter())
+                    .map(|p| match p {
+                        Param::Value { ty, .. } => Some(ty.clone()),
+                        _ => None,
+                    })
+                    .collect();
                 for p in params {
                     if let Param::Value { name, ty, .. } = p {
                         self.tys.insert(name.clone(), ty.clone());
@@ -1680,7 +1722,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                 let Scope::Block { jps, sets, .. } = &mut self.scopes[top] else {
                     unreachable!()
                 };
-                jps.push((name.clone(), start, ps));
+                jps.push((name.clone(), start, ps, ts));
                 *sets = None;
                 self.block(body);
                 self.emit(Op::JmpCont(cont.expect("block has a join point")));
@@ -1775,6 +1817,11 @@ impl<'g, 'm> FnC<'g, 'm> {
                         Rhs::Ctor(Ctor::Tuple(xs)) if let Type::Tuple(ts) = ty => {
                             self.tuple(xs, ts, dst)
                         }
+                        Rhs::Ctor(Ctor::Named {
+                            path,
+                            fields,
+                            targs,
+                        }) => self.named_ctor(path, fields, targs, Some(ty), dst),
                         _ => self.rhs(rhs, dst),
                     }
                     if let Some(r) = fresh {
@@ -1818,16 +1865,21 @@ impl<'g, 'm> FnC<'g, 'm> {
             StmtKind::Assign { place, rhs, .. } => {
                 if place.projs.is_empty() {
                     let dst = self.reg_of(&place.root);
-                    let lit = self
-                        .tys
-                        .get(&place.root)
-                        .and_then(|t| typed_literal(rhs, t));
-                    match lit {
-                        Some(v) => {
+                    let ty = self.tys.get(&place.root).cloned();
+                    match (rhs, ty.as_ref().and_then(|t| typed_literal(rhs, t))) {
+                        (_, Some(v)) => {
                             let src = self.konst(v);
                             self.emit(Op::Move { dst, src });
                         }
-                        None => self.rhs(rhs, dst),
+                        (
+                            Rhs::Ctor(Ctor::Named {
+                                path,
+                                fields,
+                                targs,
+                            }),
+                            None,
+                        ) => self.named_ctor(path, fields, targs, ty.as_ref(), dst),
+                        (_, None) => self.rhs(rhs, dst),
                     }
                 } else {
                     let t = match stored(rhs) {
@@ -2401,16 +2453,22 @@ impl<'g, 'm> FnC<'g, 'm> {
             .rev()
             .find_map(|(i, s)| match s {
                 Scope::Block { jps, cont, .. } => {
-                    jps.iter().find(|(n, ..)| n == name).map(|(_, start, ps)| {
-                        (i, *start, ps.clone(), cont.expect("block has a join point"))
-                    })
+                    jps.iter()
+                        .find(|(n, ..)| n == name)
+                        .map(|(_, start, ps, ts)| {
+                            let cont = cont.expect("block has a join point");
+                            (i, *start, ps.clone(), ts.clone(), cont)
+                        })
                 }
                 _ => None,
             });
-        let Some((i, start, params, cont)) = found else {
+        let Some((i, start, params, tys, cont)) = found else {
             return self.unsupported(format!("jump to undeclared join point `{name}`"));
         };
-        let vals = match self.atoms(args) {
+        let vals: Result<Vec<_>, String> = (args.iter().enumerate())
+            .map(|(k, a)| self.typed_atom(a, tys.get(k).and_then(Option::as_ref)))
+            .collect();
+        let vals = match vals {
             Ok(v) => v,
             Err(m) => return self.unsupported(m),
         };
@@ -2461,6 +2519,43 @@ impl<'g, 'm> FnC<'g, 'm> {
                 self.emit(Op::Widen { dst, src, plan });
             }
             (Err(m), _) | (_, Err(m)) => self.unsupported(m),
+        }
+    }
+
+    /// A record or variant value, a literal field taking its field's type: at the constructor's
+    /// type arguments, or where it writes none, those of `want`, the type declared for the value
+    /// ([`crate::literal_at::ctor_targs`]).
+    fn named_ctor(
+        &mut self,
+        path: &Path,
+        fields: &[(Name, Atom)],
+        targs: &[TArg],
+        want: Option<&Type>,
+        dst: Reg,
+    ) {
+        let tys = if fields.iter().any(|(_, a)| matches!(a, Atom::Lit(..))) {
+            let decls = self.decls();
+            let targs = crate::literal_at::ctor_targs(decls, path, targs, want).to_vec();
+            crate::literal_at::fields(self.decls(), path, &targs)
+        } else {
+            Vec::new()
+        };
+        let ty = |n: &Name| tys.iter().find(|(f, _)| f == n).map(|(_, t)| t.clone());
+        let fs: Result<Vec<_>, String> = fields
+            .iter()
+            .map(|(n, a)| Ok((Sym::from(n), self.typed_atom(a, ty(n).as_ref())?)))
+            .collect();
+        match fs {
+            Ok(fields) => {
+                self.code.ctors.push(CtorC {
+                    // A std copy's value carries its full path (#4188).
+                    name: yan_core::std_origin::value_name(path).into(),
+                    fields,
+                });
+                let ctor = self.code.ctors.len() as u32 - 1;
+                self.emit(Op::Data { dst, ctor });
+            }
+            Err(m) => self.unsupported(m),
         }
     }
 
@@ -2527,30 +2622,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                 path,
                 fields,
                 targs,
-            }) => {
-                let tys = if fields.iter().any(|(_, a)| matches!(a, Atom::Lit(..))) {
-                    crate::literal_at::fields(self.decls(), path, targs)
-                } else {
-                    Vec::new()
-                };
-                let ty = |n: &Name| tys.iter().find(|(f, _)| f == n).map(|(_, t)| t.clone());
-                let fs: Result<Vec<_>, String> = fields
-                    .iter()
-                    .map(|(n, a)| Ok((Sym::from(n), self.typed_atom(a, ty(n).as_ref())?)))
-                    .collect();
-                match fs {
-                    Ok(fields) => {
-                        self.code.ctors.push(CtorC {
-                            // A std copy's value carries its full path (#4188).
-                            name: yan_core::std_origin::value_name(path).into(),
-                            fields,
-                        });
-                        let ctor = self.code.ctors.len() as u32 - 1;
-                        self.emit(Op::Data { dst, ctor });
-                    }
-                    Err(m) => self.unsupported(m),
-                }
-            }
+            }) => self.named_ctor(path, fields, targs, None, dst),
             Rhs::Closure(k) => {
                 // A closure's body uses the enclosing function's capabilities without listing
                 // them as captures (7.2), so it carries the handles it names.
@@ -2670,7 +2742,19 @@ impl<'g, 'm> FnC<'g, 'm> {
             .iter()
             .any(|a| matches!(a, Arg::Value(_, Atom::Lit(..), _)))
         {
-            crate::literal_at::args(self.g.module, c, declared)
+            match (c.path.as_slice(), declared) {
+                // A call of a local closure: its `Fn` type's parameters, value arguments in order.
+                ([n], false) if let Some(Type::Fn(f)) = self.tys.get(n) => {
+                    let mut ps = f.params.iter().map(|(_, t)| t);
+                    (c.args.iter())
+                        .map(|a| match a {
+                            Arg::Value(..) => ps.next().cloned(),
+                            _ => None,
+                        })
+                        .collect()
+                }
+                _ => crate::literal_at::args(self.g.module, c, declared),
+            }
         } else {
             Vec::new()
         };
@@ -3127,26 +3211,12 @@ fn stored(rhs: &Rhs) -> Option<&Name> {
     }
 }
 
-/// A literal bound or assigned at a type whose values the literal's text alone does not give.
-/// At `f32`, its decimal value rounded once to binary32 (IEEE 754 clause 5.12.2), never through
-/// binary64, which could round twice (#2892 item 2). At `u128`, a [`Value::U128`], `2**127` and
-/// above included (#2923). Elaboration binds every such literal so, a temporary where it is an
-/// argument.
+/// A literal bound or assigned at a type whose values the literal's text alone does not give:
+/// its value at that type, [`crate::literal_at::value`]. Elaboration binds every such literal
+/// so, a temporary where it is an argument.
 fn typed_literal(rhs: &Rhs, ty: &Type) -> Option<Value> {
     match rhs {
-        Rhs::Atom(Atom::Lit(l, _)) => typed_of(l, ty),
-        _ => None,
-    }
-}
-
-/// Literal `l` at type `ty`: see [`typed_literal`].
-fn typed_of(l: &Literal, ty: &Type) -> Option<Value> {
-    let Type::Named(n) = ty else { return None };
-    match l {
-        Literal::Float(s) | Literal::Int(s) if n.path == ["f32"] => {
-            s.replace('_', "").parse::<f32>().ok().map(Value::F32)
-        }
-        Literal::Int(s) if n.path == ["u128"] => uint128_value(s).map(Value::U128),
+        Rhs::Atom(Atom::Lit(l, _)) => crate::literal_at::value(l, ty),
         _ => None,
     }
 }
