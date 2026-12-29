@@ -1,0 +1,16 @@
+-- spec: 3.4, 17.2
+-- rows: R6
+-- note: `abs[i8]` of `i8`'s minimum has no value in `i8`, so overflow is checked and it panics with kind `overflow` before printing; the interpreter and `--opt` gave 128, outside `i8` (#4571)
+-- stdout:
+-- exit: 101
+-- panic: overflow
+
+module conf.abs_i8_minimum_overflows
+
+fn main(cap io: Io) -> Unit {
+    let x: i8 = -128
+    let a: i8 = std.prelude.abs[i8](let x)
+    let s: Str = std.fmt.show[i8](let a)
+    std.io.print(cap io, let s)
+    ret ()
+}

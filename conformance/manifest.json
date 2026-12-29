@@ -38052,6 +38052,73 @@
    ]
   },
   {
+   "path": "yir/run/abs_i16_minimum_overflows.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.4",
+    "17.2"
+   ],
+   "rows": [
+    "R6"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 101,
+   "panic": "overflow"
+  },
+  {
+   "path": "yir/run/abs_i32_minimum_overflows.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.4",
+    "17.2"
+   ],
+   "rows": [
+    "R6"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 101,
+   "panic": "overflow"
+  },
+  {
+   "path": "yir/run/abs_i8_minimum_overflows.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.4",
+    "17.2"
+   ],
+   "rows": [
+    "R6"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "",
+   "exit": 101,
+   "panic": "overflow"
+  },
+  {
+   "path": "yir/run/abs_is_the_magnitude_at_its_type.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.4",
+    "17.2"
+   ],
+   "rows": [
+    "R6"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "100000000000000000000\n170141183460469231731687303715884105727\n18446744073709551615\n340282366920938463463374607431768211455\n127\n",
+   "exit": 0
+  },
+  {
    "path": "yir/run/actor_send_state_start_and_reply.yir",
    "kind": "run",
    "milestone": "M0",
