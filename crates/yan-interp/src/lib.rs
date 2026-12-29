@@ -71,6 +71,7 @@ mod net;
 mod once;
 mod opcov;
 mod order;
+mod pat_lit;
 mod path;
 mod prelude;
 mod proc;
