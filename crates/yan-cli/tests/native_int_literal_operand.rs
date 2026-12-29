@@ -3,7 +3,7 @@
 //! and machine code read its integer bits as the float (`eq_f64(1.0, 1)` was `False`) and
 //! Cranelift's verifier refused the call (#4558). Each site: an `<op>_f64` operand, in either
 //! place, `neg_f64`, `trunc_f64_<int>` at 64 and 128 bits, `std.cmp` at `T = f64` with the literal
-//! first and with two literals (which R656 does not admit: each rounds once, ties to even),
+//! first and with two literals (each exact: one that is not is E201 at check, #4560),
 //! `total_cmp` and `abs` at `f64`, and a `std.math` and `std.prelude` parameter written `float`.
 //! The interpreter refuses these calls on main, so the native engines only.
 
@@ -72,7 +72,7 @@ fn main(cap io: Io) -> Unit {
     yes(cap io, let f)
     let g: bool = std.cmp.lt[f64](let 1, let x)
     yes(cap io, let g)
-    let r: bool = std.cmp.eq[f64](let 9007199254740992, let 9007199254740993)
+    let r: bool = std.cmp.eq[f64](let 9007199254740992, let 9007199254740992)
     yes(cap io, let r)
     let o: i64 = std.prelude.total_cmp[f64](let 1, let x)
     let os: Str = std.fmt.show[i64](let o)

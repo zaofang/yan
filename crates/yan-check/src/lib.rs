@@ -22,6 +22,7 @@ mod carried_tests;
 mod closure_auto;
 #[cfg(test)]
 mod closure_auto_tests;
+mod const_lits;
 mod contracts;
 mod cover;
 mod ctor_fits;
@@ -51,6 +52,8 @@ mod linear_targs;
 mod linear_ty;
 #[cfg(test)]
 mod linear_ty_tests;
+#[cfg(test)]
+mod lit_fit_tests;
 mod loans;
 mod methods;
 mod nondet;
@@ -237,6 +240,7 @@ fn run(
     let viewed: std::cell::RefCell<Vec<Diagnostic>> = Default::default();
     attrs::check(file, src, m, &mut diags);
     float_keys::check(file, src, m, &mut diags);
+    const_lits::check(file, src, m, &mut diags);
     let mut graph = Graph::default();
     let has_invariant = std::cell::Cell::new(false);
     let sent: std::cell::RefCell<Facts<()>> = Default::default();
@@ -2482,13 +2486,15 @@ impl<'g, 'm> Cx<'g, 'm> {
                     if !matches!(got.as_deref(), Some(g) if g == want || g == "Never")
                         || self.g.decls.contains_key(want)
                     {
-                        let got = got.as_deref().unwrap_or("an untyped value");
+                        let got = got
+                            .as_deref()
+                            .map_or("an untyped value".into(), own_name::int_lits_spelled);
                         self.err(
                             "E201",
                             handler.span(),
                             yan_diag::message(
                                 "E201.expected_found_2",
-                                &[("d", want), ("got", got)],
+                                &[("d", want), ("got", &got)],
                             ),
                         );
                     }
@@ -2831,10 +2837,11 @@ impl<'g, 'm> Cx<'g, 'm> {
     fn expect_type(&mut self, decl: &Type, got: &str, at: Span) {
         let d = value_text(decl);
         if d != got {
+            let got = own_name::int_lits_spelled(got);
             self.err(
                 "E201",
                 at,
-                yan_diag::message("E201.expected_found_2", &[("d", &d), ("got", got)]),
+                yan_diag::message("E201.expected_found_2", &[("d", &d), ("got", &got)]),
             );
         }
     }
@@ -2872,9 +2879,11 @@ impl<'g, 'm> Cx<'g, 'm> {
                 Atom::Lit(l, _) => {
                     let d = value_text(&ty);
                     let valid = match l {
-                        Literal::Int(..) => {
-                            intrinsics::is_int(&d)
-                                || matches!(d.as_str(), "bigint" | "f64" | "f32" | "dec128")
+                        // Of a value its type holds (R656).
+                        Literal::Int(s) => {
+                            (intrinsics::is_int(&d)
+                                || matches!(d.as_str(), "bigint" | "f64" | "f32" | "dec128"))
+                                && yan_core::lit_fit::int_lit_fits(s, &d) != Some(false)
                         }
                         Literal::Float(..) => matches!(d.as_str(), "f64" | "f32" | "dec128"),
                         Literal::Bool(..) => d == "bool",
@@ -2902,31 +2911,22 @@ impl<'g, 'm> Cx<'g, 'm> {
     /// Whether a value whose type `compatible` reads as `got` can have the declared type.
     fn fits(&self, decl: &Type, got: &str) -> bool {
         let d = type_text(decl);
-        let (int, float) = if matches!(got, "{int}" | "{float}") {
-            let mut scalar = decl.clone();
-            subst::ty(
-                &mut scalar,
-                &self.g.methods.self_env(&self.key),
-                &mut |_| {},
-            );
-            while let Type::Refined { ty, .. } = scalar {
-                scalar = *ty;
-            }
-            let name = match &scalar {
-                Type::Named(n) if n.args.is_empty() && n.path.len() == 1 => &*n.path[0],
-                _ => "",
-            };
-            (
-                intrinsics::is_int(name),
-                intrinsics::FLOATS.contains(&name)
-                    || matches!(name, "f16" | "bf16" | "f128" | "dec128"),
-            )
-        } else {
-            (false, false)
+        let lit = own_name::int_lit(got);
+        let scalar = match lit.is_some() || got == "{float}" {
+            true => self.scalar_name(decl),
+            false => None,
         };
+        let name = scalar.as_deref().unwrap_or("");
         match (got, decl) {
-            ("{int}", _) => float || int,
-            ("{float}", _) => float,
+            // An integer literal's value is in its integer type's range, or exact at its binary
+            // float type (R656). R656 does not cover `dec128` (11.7), which takes any as before.
+            _ if let Some(text) = lit => {
+                yan_core::lit_fit::int_lit_fits(text, name).unwrap_or(name == "dec128")
+            }
+            ("{float}", _) => {
+                intrinsics::FLOATS.contains(&name)
+                    || matches!(name, "f16" | "bf16" | "f128" | "dec128")
+            }
             ("Never", _) => true,
             // A refinement erases at the top (R1264): a value enters it at its base, and its
             // predicate is checked by R340.
@@ -2940,6 +2940,24 @@ impl<'g, 'm> Cx<'g, 'm> {
             // `dyn copy` or `dyn move` (R1004), so only a `dyn` value of the trait fits.
             (g, Type::Dyn(_)) => g == d,
             _ => true,
+        }
+    }
+
+    /// The scalar type `decl` names, as a literal meets it: `Self` taken from the impl and each
+    /// refinement erased (R1264); `None` for a type that is not one bare name.
+    fn scalar_name(&self, decl: &Type) -> Option<String> {
+        let mut scalar = decl.clone();
+        subst::ty(
+            &mut scalar,
+            &self.g.methods.self_env(&self.key),
+            &mut |_| {},
+        );
+        while let Type::Refined { ty, .. } = scalar {
+            scalar = *ty;
+        }
+        match scalar {
+            Type::Named(n) if n.args.is_empty() && n.path.len() == 1 => Some(n.path[0].to_string()),
+            _ => None,
         }
     }
 
@@ -2977,9 +2995,22 @@ impl<'g, 'm> Cx<'g, 'm> {
                 return;
             }
         }
-        let got = (got.replace("{str}", "Str"))
-            .replace("{int}", "int")
-            .replace("{float}", "float");
+        // An integer literal at an integer or binary float type it does not fit (R656), with
+        // the surfaces' message (`yan-elab`'s `int_lit_ty`).
+        if let Some(text) = own_name::int_lit(got)
+            && let Some(t) = self.scalar_name(decl)
+            && yan_core::lit_fit::int_lit_fits(text, &t).is_some()
+        {
+            let hint = if t == "i64" { "; use `bigint`" } else { "" };
+            let msg = yan_diag::message(
+                "E201.does_fit",
+                &[("text", text), ("t", &t), ("hint", hint)],
+            );
+            self.err("E201", at, msg);
+            return;
+        }
+        let got =
+            own_name::int_lits_spelled(&got.replace("{str}", "Str")).replace("{float}", "float");
         self.err(
             "E201",
             at,

@@ -18,6 +18,27 @@ use yan_core::ast::{Literal, Type};
 
 use crate::Cx;
 
+/// The text of the integer literal whose type text (`Cx::lit_text`) is `got`, `300` in
+/// `{int:300}`; `None` for any other type text.
+pub(crate) fn int_lit(got: &str) -> Option<&str> {
+    got.strip_prefix("{int:")?.strip_suffix('}')
+}
+
+/// `got` with each integer literal's type text (`Cx::lit_text`) spelled `int`, as a message
+/// names it: `Tuple({int:1}, Str)` is `Tuple(int, Str)`.
+pub(crate) fn int_lits_spelled(got: &str) -> String {
+    let mut out = String::with_capacity(got.len());
+    let mut rest = got;
+    while let Some(at) = rest.find("{int:") {
+        out.push_str(&rest[..at]);
+        out.push_str("int");
+        rest = &rest[at..];
+        rest = rest.find('}').map_or("", |end| &rest[end + 1..]);
+    }
+    out.push_str(rest);
+    out
+}
+
 impl Cx<'_, '_> {
     /// The Yan Core spelling of built-in std type `name` in this module: its full path where the
     /// module declares a type of its name (`yan_core::std_copy::spelled`).
@@ -25,12 +46,13 @@ impl Cx<'_, '_> {
         yan_core::std_copy::spelled(name, &|n| self.g.declares_type(n))
     }
 
-    /// The type text of a literal: `{int}`, `{float}` and `{str}` take their type from where
-    /// they go (`Cx::compatible`), and the unit literal has the built-in `Unit`, spelled as this
-    /// module spells it ([`Self::built_in`]).
+    /// The type text of a literal: `{int:300}` (an integer literal with its text), `{float}`
+    /// and `{str}` take their type from where they go (`Cx::compatible`), which the integer's
+    /// value must fit (R656, [`int_lit`]), and the unit literal has the built-in `Unit`, spelled
+    /// as this module spells it ([`Self::built_in`]).
     pub(crate) fn lit_text(&self, l: &Literal) -> Cow<'static, str> {
         match l {
-            Literal::Int(_) => "{int}".into(),
+            Literal::Int(s) => format!("{{int:{s}}}").into(),
             Literal::Float(_) => "{float}".into(),
             Literal::Str(_) => "{str}".into(),
             Literal::Char(_) => "char".into(),

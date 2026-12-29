@@ -148,7 +148,10 @@ impl Lower<'_, '_, '_> {
             _ => Ty::Int,
         };
         let scalar = t.scalar().expect("an integer type");
-        let fits = in_range(text, int_range(scalar));
+        // The Core checker's decision (`yan_core::lit_fit`, #4560); a type it does not take,
+        // such as `dec128`, at `int`'s range.
+        let fits = yan_core::lit_fit::int_lit_fits(text, scalar)
+            .unwrap_or_else(|| in_range(text, int_range(scalar)));
         if !fits {
             let hint = if t == Ty::Int { "; use `bigint`" } else { "" };
             self.err(
