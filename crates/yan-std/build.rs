@@ -166,13 +166,11 @@ fn scalars(out_dir: &Path, rows: &mut Vec<Row>) {
             .map(|s| s.as_str().expect("a string").to_owned())
             .collect()
     };
-    let op_sig = |name: &str, v: &toml::Value| -> (usize, String) {
+    // `[operands, result]`: one type per operand, so the arity is their count (#4574).
+    let op_sig = |name: &str, v: &toml::Value| -> (Vec<String>, String) {
         match v.as_array().map(Vec::as_slice) {
-            Some([a, r]) => (
-                a.as_integer().expect("arity is an integer") as usize,
-                r.as_str().expect("result is a string").to_owned(),
-            ),
-            _ => panic!("{name}: expected [arity, result]"),
+            Some([a, r]) => (strs(a), r.as_str().expect("result is a string").to_owned()),
+            _ => panic!("{name}: expected [operands, result]"),
         }
     };
     let mut push = |path: String, (arity, ret): (usize, &str)| {
@@ -189,12 +187,16 @@ fn scalars(out_dir: &Path, rows: &mut Vec<Row>) {
     };
     let mut out = String::new();
     let mut special = String::from(
-        "fn special(name: &str) -> Option<(usize, &'static str)> {\n    match name {\n",
+        "fn special(name: &str) -> Option<(&'static [&'static str], &'static str)> {\n    match name {\n",
     );
     for (name, v) in t["special"].as_table().expect("special is a table") {
         let (a, r) = op_sig(name, v);
-        writeln!(special, "        {name:?} => Some(({a}, {r:?})),").unwrap();
-        push(name.clone(), (a, &r));
+        writeln!(
+            special,
+            "        {name:?} => Some((&{a:?} as &[&str], {r:?})),"
+        )
+        .unwrap();
+        push(name.clone(), (a.len(), &r));
     }
     special.push_str("        _ => None,\n    }\n}\n");
     let conv = strs(&t["conversions"]["kinds"]);
@@ -209,7 +211,7 @@ fn scalars(out_dir: &Path, rows: &mut Vec<Row>) {
     let (mut family, mut ops) = (
         String::from("fn family(ty: &str) -> Option<&'static str> {\n    match ty {\n"),
         String::from(
-            "fn family_op(family: &str, op: &str) -> Option<(usize, &'static str)> {\n    match (family, op) {\n",
+            "fn family_op(family: &str, op: &str) -> Option<(&'static [&'static str], &'static str)> {\n    match (family, op) {\n",
         ),
     );
     for (fam, v) in &t {
@@ -227,9 +229,16 @@ fn scalars(out_dir: &Path, rows: &mut Vec<Row>) {
         }
         for (op, s) in v["ops"].as_table().expect("ops is a table") {
             let (a, r) = op_sig(op, s);
-            writeln!(ops, "        ({fam:?}, {op:?}) => Some(({a}, {r:?})),").unwrap();
+            writeln!(
+                ops,
+                "        ({fam:?}, {op:?}) => Some((&{a:?} as &[&str], {r:?})),"
+            )
+            .unwrap();
             for ty in &tys {
-                push(format!("{op}_{ty}"), (a, if r == "self" { ty } else { &r }));
+                push(
+                    format!("{op}_{ty}"),
+                    (a.len(), if r == "self" { ty } else { &r }),
+                );
             }
         }
     }

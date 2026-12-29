@@ -6,11 +6,12 @@
 //! read its integer bits (#4558) and `std.cmp.eq[i128](let 12, let a)` compared one word of `a`
 //! with an `i64` (#4567). [`Fn::literal_call`] lowers each such literal at its parameter's shape
 //! once, before any arm reads the call, and passes it as a binding of that shape, as a typed
-//! `let` would: every operand of `<op>_f64` and `trunc_f64_<int>`, and every std parameter whose
-//! declared type at the call's type arguments (`yan_core::std_call::params`) is `f64` or a
-//! fixed-width integer type other than `int`, written so or over a type parameter the call
-//! gives one (`std.cmp.eq[f64]`, `std.cmp.lt[u64]`, `std.prelude.abs[i128]`). [`int_at_f64`] is
-//! the one conversion to `f64`; `Fn::atom` makes each value.
+//! `let` would: every operand `intrinsics.toml` types `f64` (`<op>_f64`, `trunc_f64_<int>`), and
+//! every std parameter whose declared type at the call's type arguments
+//! (`yan_core::std_call::params`) is `f64` or a fixed-width integer type other than `int`,
+//! written so or over a type parameter the call gives one (`std.cmp.eq[f64]`,
+//! `std.cmp.lt[u64]`, `std.prelude.abs[i128]`). [`int_at_f64`] is the one conversion to `f64`;
+//! `Fn::atom` makes each value.
 
 use super::*;
 
@@ -95,18 +96,13 @@ impl Fn<'_, '_> {
     }
 }
 
-/// A scalar op whose operands are all `f64`: `<op>_f64` and `trunc_f64_<int>` (RFC 0172 D1).
-/// `to_f64_<int>` takes its integer type, and `f32` has no native code (E017).
+/// A scalar op whose operands are all `f64`, as `intrinsics.toml` types them (#4574): `<op>_f64`
+/// and `trunc_f64_<int>`, `trunc_f64_bigint` among them (RFC 0172 D1). `to_f64_<int>` takes its
+/// integer type, and `f32` has no native code (E017).
 fn scalar_operand_f64(name: &str) -> bool {
-    if name.contains('.') {
-        return false;
-    }
-    if let Some(to) = name.strip_prefix("trunc_f64_") {
-        return yan_std::intrinsics::is_int(to);
-    }
-    name.strip_suffix("_f64")
-        .is_some_and(|op| !op.contains('_'))
-        && yan_std::intrinsics::lookup(name).is_some()
+    yan_std::intrinsics::lookup(name).is_some_and(|s| {
+        (s.params.iter()).all(|p| *p == yan_std::intrinsics::Operand::Ty("f64".into()))
+    })
 }
 
 #[cfg(test)]

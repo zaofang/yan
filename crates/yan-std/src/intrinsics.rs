@@ -55,15 +55,39 @@ pub fn is_int(ty: &str) -> bool {
     INTS.contains(&ty) || wide(ty).is_some()
 }
 
+/// An operand's type in an intrinsic's signature, as `intrinsics.toml` writes it (#4574).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Operand {
+    /// That type.
+    Ty(String),
+    /// Any fixed-width integer type ([`is_int`]): a shift or rotate amount, or an index.
+    AnyInt,
+}
+
+/// An intrinsic's operand types, one per argument, and its result type.
 pub struct Sig {
-    pub arity: usize,
+    pub params: Vec<Operand>,
     pub ret: String,
 }
 
-fn sig(arity: usize, ret: &str) -> Option<Sig> {
+impl Sig {
+    pub fn arity(&self) -> usize {
+        self.params.len()
+    }
+}
+
+/// The signature `intrinsics.toml` writes: `self` is `ty`, the type the name ends in.
+fn sig(params: &[&str], ret: &str, ty: &str) -> Option<Sig> {
+    let at = |t: &str| if t == "self" { ty } else { t }.to_owned();
+    let params = (params.iter())
+        .map(|p| match *p {
+            "any_int" => Operand::AnyInt,
+            p => Operand::Ty(at(p)),
+        })
+        .collect();
     Some(Sig {
-        arity,
-        ret: ret.to_owned(),
+        params,
+        ret: at(ret),
     })
 }
 
@@ -78,14 +102,14 @@ pub fn conversion(name: &str) -> Option<(&str, &str, &str)> {
 }
 
 pub fn lookup(name: &str) -> Option<Sig> {
-    if let Some((arity, ret)) = special(name) {
-        return sig(arity, ret);
+    if let Some((params, ret)) = special(name) {
+        return sig(params, ret, "");
     }
-    if let Some((_, _, to)) = conversion(name) {
-        return sig(1, to);
+    if let Some((_, from, to)) = conversion(name) {
+        return sig(&[from], to, "");
     }
     let (op, ty) = name.rsplit_once('_')?;
     let family = if is_int(ty) { "int" } else { family(ty)? };
-    let (arity, ret) = family_op(family, op)?;
-    sig(arity, if ret == "self" { ty } else { ret })
+    let (params, ret) = family_op(family, op)?;
+    sig(params, ret, ty)
 }

@@ -2,9 +2,10 @@
 //! `f64`, is that float in native code (3.4, R656): MIR lowered it as an `i64` constant, so `--ub`
 //! and machine code read its integer bits as the float (`eq_f64(1.0, 1)` was `False`) and
 //! Cranelift's verifier refused the call (#4558). Each site: an `<op>_f64` operand, in either
-//! place, `neg_f64`, `trunc_f64_<int>` at 64 and 128 bits, `std.cmp` at `T = f64` with the literal
-//! first and with two literals (each exact: one that is not is E201 at check, #4560),
-//! `total_cmp` and `abs` at `f64`, and a `std.math` and `std.prelude` parameter written `float`.
+//! place, `neg_f64`, `trunc_f64_<int>` at 64 and 128 bits and at `bigint` (#4574), `std.cmp` at
+//! `T = f64` with the literal first and with two literals (each exact: one that is not is E201
+//! at check, #4560), `total_cmp` and `abs` at `f64`, and a `std.math` and `std.prelude`
+//! parameter written `float`.
 //! The interpreter refuses these calls on main, so the native engines only.
 
 mod common;
@@ -94,6 +95,22 @@ fn main(cap io: Io) -> Unit {
 }
 "#;
 
+/// `trunc_f64_bigint`'s operand is an `f64` too, as `intrinsics.toml` types it and the lowering
+/// reads it (#4574): before, `--ub` and machine code read the literal's integer bits as the float
+/// and printed `0`, and Cranelift's verifier refused the call.
+const BIGINT: &str = r#"module h
+
+fn main(cap io: Io) -> Unit {
+    let n: bigint = trunc_f64_bigint(let 3)
+    let t: Str = std.fmt.show[bigint](let n)
+    std.io.print(cap io, let t)
+    let m: bigint = trunc_f64_bigint(let -4)
+    let u: Str = std.fmt.show[bigint](let m)
+    std.io.print(cap io, let u)
+    ret ()
+}
+"#;
+
 const ENGINES: [&[&str]; 3] = [
     &["--ub"],
     &["--backend", "machine"],
@@ -142,4 +159,9 @@ fn every_f64_operand_site_takes_an_int_literal_as_its_float() {
         SITES,
         "-3.0\n5.0\nTrue\nFalse\n3\n-4\nFalse\nFalse\nTrue\n1\n3.0\n3.0\n1.5\n6\n2\n",
     );
+}
+
+#[test]
+fn trunc_f64_bigint_takes_an_int_literal_as_its_float() {
+    on_engines("bigint", BIGINT, "3\n-4\n");
 }
