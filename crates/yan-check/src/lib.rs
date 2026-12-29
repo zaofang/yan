@@ -45,6 +45,9 @@ mod fn_type_uses_tests;
 mod fn_value_callee_tests;
 #[cfg(test)]
 mod fn_value_caps_tests;
+mod foreign_args;
+#[cfg(test)]
+mod foreign_args_tests;
 mod hand_back;
 mod inst;
 mod intrinsic_args;
@@ -705,7 +708,8 @@ struct Globals<'m> {
     other_fns: HashSet<String>,
     /// The `lazy` items, by their path in the module (RFC 0139 D3).
     lazies: HashMap<String, &'m Lazy>,
-    foreign: HashMap<String, Option<Named>>,
+    /// Extern function items, by bare name and by `lib.name` (12.1).
+    foreign: HashMap<String, foreign_args::Foreign<'m>>,
     /// The traits the module declares, by name: its own, a sibling module's it names (R1225),
     /// and a std trait's the elaborator wrote in, marked `@std` (#2770 item 4). The one lookup
     /// for a trait's signatures, whichever module declares it.
@@ -833,8 +837,10 @@ impl<'m> Globals<'m> {
                         } = xi
                         {
                             let cap = yan_core::facts::foreign_capability(&x.lib, *uses_none);
-                            g.foreign.insert(name.clone(), cap.clone());
-                            g.foreign.insert(format!("{}.{name}", x.lib), cap);
+                            if let Some(f) = foreign_args::Foreign::of(xi, cap) {
+                                g.foreign.insert(name.clone(), f.clone());
+                                g.foreign.insert(format!("{}.{name}", x.lib), f);
+                            }
                         }
                     }
                 }
@@ -3511,14 +3517,14 @@ impl<'g, 'm> Cx<'g, 'm> {
             };
             return (ret, Some(Cow::Borrowed(f)));
         }
-        if let Some(cap) = self.g.foreign.get(&name).cloned() {
-            if let Some(ty) = cap.as_ref() {
+        if let Some(x) = self.g.foreign.get(&name).cloned() {
+            if let Some(ty) = x.cap.as_ref() {
                 self.cap_arg(c.args.first(), ty, c.span);
             }
             if let Some(Arg::Cap(n, at)) = c
                 .args
                 .iter()
-                .skip(usize::from(cap.is_some()))
+                .skip(usize::from(x.cap.is_some()))
                 .find(|a| matches!(a, Arg::Cap(..)))
             {
                 self.err(
@@ -3527,7 +3533,9 @@ impl<'g, 'm> Cx<'g, 'm> {
                     yan_diag::message("E301.capability_scope", &[("n", n)]),
                 );
             }
-            return (None, None);
+            // Its arguments and result are its item's (12.1, #4577).
+            self.foreign_args(c, &x);
+            return (Some(value_text(x.ret)), None);
         }
         if let Some(id) = arena_id(c) {
             // An arena intrinsic is a std function with no body too: its signature says what it
