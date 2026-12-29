@@ -1,0 +1,11 @@
+-- spec: 3, 12.9
+-- note: `asm` is legal only inside `unsafe` (#4584)
+-- expect: E903 at 9:5
+
+module conf.asm_outside
+
+fn f() -> u64 {
+    var x: u64 = 1
+    asm("mov {0}, {0}", inout(reg) x)
+    ret x
+}

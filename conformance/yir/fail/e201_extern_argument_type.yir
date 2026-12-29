@@ -1,0 +1,21 @@
+-- spec: 3.5, 12.1
+-- rows: R673
+-- note: an extern call's argument has its parameter's type, as a module function's does: a `Str` at an `i32` parameter, with or without the library's capability (`uses none`), is E201 at the argument; `yan check` took it and Cranelift crashed on the call (#4577)
+-- expect: E201 at 17:39
+-- expect: E201 at 18:31
+
+module conf.e201_extern_argument_type
+
+unsafe extern "C" lib c link "c" {
+    unsafe fn abs(x: i32) -> i32
+    safe fn labs(x: i64) -> i64 uses none
+}
+
+fn f(cap lib: C) -> Unit {
+    let s: Str = "abc"
+    unsafe {
+        let a: i32 = abs(cap lib, let s)
+        let b: i64 = labs(let s)
+    }
+    ret ()
+}

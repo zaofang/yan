@@ -1,0 +1,35 @@
+-- spec: 3.4
+-- rows: R656
+-- note: an integer literal takes an integer type only where the type's range holds its value (R656): `256` at `u8`, `-129` at `i8`, a negative literal at an unsigned type, `0x1_00`, one past `i128` and `u128`, and `8` at `u3` are E201 at the literal, at a `let`, an assignment and a `ret`, while `255`, `-128`, `-0` and `0xff` fit; Yan Core accepted every one and each engine wrapped or printed the out-of-range value (#4560)
+-- expect: E201 at 17:9
+-- expect: E201 at 22:17
+-- expect: E201 at 24:17
+-- expect: E201 at 25:17
+-- expect: E201 at 28:17
+-- expect: E201 at 29:19
+-- expect: E201 at 30:19
+-- expect: E201 at 31:17
+-- expect: E201 at 33:9
+
+module conf.e201_int_literal_outside_its_type
+
+fn h() -> u8 {
+    ret 256
+}
+
+fn main() -> Unit {
+    let a: u8 = 255
+    let b: u8 = 256
+    let c: i8 = -128
+    let d: i8 = -129
+    let e: u8 = -1
+    let z: u8 = -0
+    let x: u8 = 0xff
+    let y: u8 = 0x1_00
+    let i: i128 = -170141183460469231731687303715884105729
+    let u: u128 = 340282366920938463463374607431768211456
+    let w: u3 = 8
+    var n: u8 = 1
+    n = 300
+    ret ()
+}

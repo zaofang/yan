@@ -1,0 +1,23 @@
+-- spec: 3.4
+-- rows: R656
+-- note: an integer literal takes a binary float type only where its value is exact there (R656): 2^53 + 1 at `f64`, 2^24 + 1 at `f32`, 65536 at `f16`, 257 at `bf16` and 2^53 + 1 at a std parameter of type `f64` are E201 at the literal, while 2^53 and 2^127 at `f64` are exact; Yan Core accepted each and the engines rounded it (#4560)
+-- expect: E201 at 15:18
+-- expect: E201 at 16:18
+-- expect: E201 at 17:18
+-- expect: E201 at 18:18
+-- expect: E201 at 19:19
+-- expect: E201 at 21:37
+
+module conf.e201_int_literal_inexact_at_binary_float
+
+fn main() -> Unit {
+    let a: f64 = 9007199254740992
+    let b: f64 = 9007199254740993
+    let c: f64 = -9007199254740993
+    let d: f32 = 16777217
+    let e: f16 = 65536
+    let k: bf16 = 257
+    let p: f64 = 170141183460469231731687303715884105728
+    let m: f64 = std.math.floor(let 9007199254740993)
+    ret ()
+}
