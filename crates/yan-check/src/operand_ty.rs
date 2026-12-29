@@ -14,7 +14,7 @@ use yan_core::type_text;
 use crate::Cx;
 
 /// The named type `name` with no arguments.
-fn scalar(name: &str) -> Type {
+pub(crate) fn scalar(name: &str) -> Type {
     Type::Named(Named {
         path: vec![name.into()],
         args: Vec::new(),

@@ -45,6 +45,9 @@ mod fn_value_callee_tests;
 mod fn_value_caps_tests;
 mod hand_back;
 mod inst;
+mod intrinsic_args;
+#[cfg(test)]
+mod intrinsic_args_tests;
 mod keeps;
 #[cfg(test)]
 mod keeps_tests;
@@ -3544,7 +3547,8 @@ impl<'g, 'm> Cx<'g, 'm> {
             return (ret, None);
         }
         if let Some(s) = intrinsics::lookup(&name) {
-            self.arity(c, s.arity);
+            self.arity(c, s.arity());
+            self.intrinsic_args(c, &s.params);
             return (Some(s.ret), None);
         }
         if name.starts_with("std.") {
