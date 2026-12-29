@@ -1,0 +1,95 @@
+-- spec: 3.4
+-- rows: R656
+-- note: an integer literal at `f64` is that float where a generic constructor writes no type arguments (`Some { value: 1 }` at a declared `Option[f64]`, on a `let` and an assignment), in a `jump` and a `become` argument, a closure's argument, parameter and `ret`, and a method's argument called through its trait and through its type (#4557)
+-- stdout:
+-- 1.0
+-- 2.0
+-- 3.0
+-- 4.0
+-- 5.0
+-- 6.0
+-- 7.0
+-- 8.0
+-- 9.0
+-- 3.0
+-- 6.0
+
+module conf.int_literal_at_f64_through_calls
+
+record Bx[T: Type] { v: T }
+
+record P { v: f64 }
+
+trait Scale {
+    fn scale(let self: Self, let k: f64) -> f64
+}
+
+impl Scale for P {
+    fn scale(let self: P, let k: f64) -> f64 {
+        let a: f64 = self.v
+        let r: f64 = mul_f64(let a, let k)
+        ret r
+    }
+}
+
+fn g(let a: f64) -> f64 {
+    ret a
+}
+
+fn tail(let a: f64) -> f64 {
+    become g(let 5)
+}
+
+fn joined(let b: bool) -> f64 {
+    jp k(let a: f64) { ret a }
+    if b { jump k(6) } else { jump k(0.5) }
+}
+
+fn apply(let f: Fn(let f64) -> f64) -> f64 {
+    let y: f64 = f(let 9)
+    ret y
+}
+
+fn show(cap io: Io, let v: f64) -> Unit {
+    let s: Str = std.fmt.show[f64](let v)
+    std.io.print(cap io, let s)
+    ret ()
+}
+
+fn main(cap io: Io) -> Unit {
+    let o: Option[f64] = Some { value: 1 }
+    let os: Str = std.fmt.show[Option[f64]](let o)
+    std.io.print(cap io, let os)
+    var q: Option[f64] = None
+    q = Some { value: 2 }
+    let qs: Str = std.fmt.show[Option[f64]](let q)
+    std.io.print(cap io, let qs)
+    let b: Bx[f64] = Bx[f64] { v: 3 }
+    let bv: f64 = b.v
+    show(cap io, let bv)
+    let c: Bx[f64] = Bx { v: 4 }
+    let cv: f64 = c.v
+    show(cap io, let cv)
+    let z: f64 = 0.0
+    let t: f64 = tail(let z)
+    show(cap io, let t)
+    let yes: bool = true
+    let j: f64 = joined(let yes)
+    show(cap io, let j)
+    let f: Fn(let f64) -> f64 = fn [](let x: f64) -> f64 { ret x }
+    let l: f64 = f(let 7)
+    show(cap io, let l)
+    let h: Fn() -> f64 = fn []() -> f64 { ret 8 }
+    let hv: f64 = h()
+    show(cap io, let hv)
+    let id: Fn(let f64) -> f64 = fn [](let x: f64) -> f64 { ret x }
+    let a: f64 = apply(let id)
+    show(cap io, let a)
+    let d: P = P { v: 1.5 }
+    let m: f64 = Scale.scale(let d, let 2)
+    show(cap io, let m)
+    let e: P = P { v: 1.5 }
+    let n: f64 = P.scale(let e, let 4)
+    show(cap io, let n)
+    ret ()
+}
