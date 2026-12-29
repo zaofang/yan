@@ -16,6 +16,7 @@ pub mod facts;
 pub mod failing;
 pub mod hash;
 pub mod lent;
+pub mod lit_fit;
 pub mod mangle;
 pub mod nondet;
 pub mod object_safety;

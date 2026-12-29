@@ -294,21 +294,10 @@ pub(crate) fn literal(l: &j::Lit) -> R<Literal> {
 
 /// An integer literal typed as the binary float type `want` when its value is exact there (R656).
 fn float_lit(text: &str, want: &Ty, at: Span) -> Option<Rhs> {
-    let (precision, max) = match want {
-        Ty::Float => (53, None),
-        Ty::Fixed(n) => match *n {
-            "f16" => (11, Some(65504)),
-            "bf16" => (8, None),
-            "f32" => (24, None),
-            "f64" => (53, None),
-            "f128" => (113, None),
-            _ => return None,
-        },
-        _ => return None,
-    };
-    let v = text.parse::<i128>().ok()?.unsigned_abs();
-    let odd = v.checked_shr(v.trailing_zeros()).unwrap_or(0);
-    let exact = u128::BITS - odd.leading_zeros() <= precision && max.is_none_or(|m| v <= m);
+    let name = want
+        .scalar()
+        .filter(|n| yan_core::lit_fit::is_binary_float(n))?;
+    let exact = yan_core::lit_fit::int_lit_fits(text, name)?;
     exact.then(|| Rhs::Atom(Atom::Lit(Literal::Float(format!("{text}.0")), at)))
 }
 
