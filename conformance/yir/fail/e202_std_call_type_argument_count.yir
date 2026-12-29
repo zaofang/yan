@@ -1,0 +1,21 @@
+-- spec: 3, 3.5, 25
+-- rows: R561
+-- note: a generic application lists its type arguments (3): a std call with another number of them than its declaration has type parameters is E202 at the call, whether none, too few or too many, and its arguments and result are compared at no instance, so `std.list.len(let s)` is refused at check, not computed on in native code or refused in `yan run` (#4600); the call that lists `[i64]` is unchanged
+-- expect: E202 at 14:18
+-- expect: E202 at 15:18
+-- expect: E202 at 17:26
+
+module conf.e202_std_call_type_argument_count
+
+fn main(cap io: Io) -> Unit {
+    let s: Str = "abc"
+    var xs: List[i64] = std.list.new[i64]()
+    let n: i64 = std.list.len[i64](let xs)
+    let m: i64 = std.list.len(let s)
+    let k: i64 = std.list.len[i64, Str](let xs)
+    let d: Map[Str, i64] = std.dict.new[Str, i64]()
+    let o: Option[i64] = std.dict.get[Str](let d, let s)
+    let t: Str = std.fmt.show[i64](let n)
+    std.io.print(cap io, let t)
+    ret ()
+}
