@@ -45495,6 +45495,100 @@
    }
   },
   {
+   "path": "cli/abs-float-fixed-width-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "3.4",
+    "11.1"
+   ],
+   "rows": [
+    "R656",
+    "R1396",
+    "R1408"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.4, 11.1",
+    "rows": [
+     "R656",
+     "R1396",
+     "R1408"
+    ],
+    "note": "`abs` and `float` take every fixed-width integer type, the operand a literal (R656) or a binding, on the Cranelift backend: `abs[i128]`, `abs[i32]`, `abs[u16]`, `float[u64]` of 2^64 - 1 and 2^64 - 616 (R1396), `float[i128]` (R1408) and `float[i8]`; native code wrote `abs[i128](-3)` into the high word, refused `abs` of a bound `i32` or `i128` and converted a `u64` signed (#4567)",
+    "command": [
+     "run",
+     "--backend",
+     "cranelift",
+     "m.yir"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/abs-float-fixed-width-interp",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "3.4",
+    "11.1"
+   ],
+   "rows": [
+    "R656",
+    "R1396",
+    "R1408"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.4, 11.1",
+    "rows": [
+     "R656",
+     "R1396",
+     "R1408"
+    ],
+    "note": "`abs` and `float` take every fixed-width integer type, the operand a literal (R656) or a binding, on the interpreter: `abs[i128]`, `abs[i32]`, `abs[u16]`, `float[u64]` of 2^64 - 1 and 2^64 - 616 (R1396), `float[i128]` (R1408) and `float[i8]`; native code wrote `abs[i128](-3)` into the high word, refused `abs` of a bound `i32` or `i128` and converted a `u64` signed (#4567)",
+    "command": [
+     "run",
+     "m.yir"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/abs-float-fixed-width-machine",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "3.4",
+    "11.1"
+   ],
+   "rows": [
+    "R656",
+    "R1396",
+    "R1408"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.4, 11.1",
+    "rows": [
+     "R656",
+     "R1396",
+     "R1408"
+    ],
+    "note": "`abs` and `float` take every fixed-width integer type, the operand a literal (R656) or a binding, on the machine backend: `abs[i128]`, `abs[i32]`, `abs[u16]`, `float[u64]` of 2^64 - 1 and 2^64 - 616 (R1396), `float[i128]` (R1408) and `float[i8]`; native code wrote `abs[i128](-3)` into the high word, refused `abs` of a bound `i32` or `i128` and converted a `u64` signed (#4567)",
+    "command": [
+     "run",
+     "--backend",
+     "machine",
+     "m.yir"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
    "path": "cli/add-falls-back-above-root-toolchain",
    "kind": "cli",
    "milestone": "M2b",
@@ -47556,6 +47650,88 @@
      ]
     ],
     "exit": 1,
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/int-literal-at-type-parameter-cranelift",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "3.4",
+    "7.7"
+   ],
+   "rows": [
+    "R656"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.4, 7.7",
+    "rows": [
+     "R656"
+    ],
+    "note": "an integer literal at a std parameter over a type parameter takes the type the call names (R656) on the Cranelift backend: `std.cmp.eq[i128](let 12, let a)` with the literal first, `ne` and `lt` at `u128` and `i128`, `lt[u64]` of two literals compared unsigned, `eq[u8]` and `total_cmp` at `i128` and `u64`; native code typed the literal `int` and compared one word of the other side, or compared signed (#4567)",
+    "command": [
+     "run",
+     "--backend",
+     "cranelift",
+     "m.yir"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/int-literal-at-type-parameter-interp",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "3.4",
+    "7.7"
+   ],
+   "rows": [
+    "R656"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.4, 7.7",
+    "rows": [
+     "R656"
+    ],
+    "note": "an integer literal at a std parameter over a type parameter takes the type the call names (R656) on the interpreter: `std.cmp.eq[i128](let 12, let a)` with the literal first, `ne` and `lt` at `u128` and `i128`, `lt[u64]` of two literals compared unsigned, `eq[u8]` and `total_cmp` at `i128` and `u64`; native code typed the literal `int` and compared one word of the other side, or compared signed (#4567)",
+    "command": [
+     "run",
+     "m.yir"
+    ],
+    "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/int-literal-at-type-parameter-machine",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "3.4",
+    "7.7"
+   ],
+   "rows": [
+    "R656"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.4, 7.7",
+    "rows": [
+     "R656"
+    ],
+    "note": "an integer literal at a std parameter over a type parameter takes the type the call names (R656) on the machine backend: `std.cmp.eq[i128](let 12, let a)` with the literal first, `ne` and `lt` at `u128` and `i128`, `lt[u64]` of two literals compared unsigned, `eq[u8]` and `total_cmp` at `i128` and `u64`; native code typed the literal `int` and compared one word of the other side, or compared signed (#4567)",
+    "command": [
+     "run",
+     "--backend",
+     "machine",
+     "m.yir"
+    ],
     "milestone": "M1"
    }
   },

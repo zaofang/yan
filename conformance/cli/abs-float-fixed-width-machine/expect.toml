@@ -1,0 +1,5 @@
+spec = "3.4, 11.1"
+rows = ["R656", "R1396", "R1408"]
+note = "`abs` and `float` take every fixed-width integer type, the operand a literal (R656) or a binding, on the machine backend: `abs[i128]`, `abs[i32]`, `abs[u16]`, `float[u64]` of 2^64 - 1 and 2^64 - 616 (R1396), `float[i128]` (R1408) and `float[i8]`; native code wrote `abs[i128](-3)` into the high word, refused `abs` of a bound `i32` or `i128` and converted a `u64` signed (#4567)"
+command = ["run", "--backend", "machine", "m.yir"]
+milestone = "M1"
