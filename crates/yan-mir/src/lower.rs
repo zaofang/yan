@@ -38,6 +38,7 @@ mod jsonvalue;
 mod knot;
 mod lazy_item;
 mod lit_pat;
+mod literal_at;
 mod log;
 mod math;
 mod measure;
@@ -1084,7 +1085,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             return Ok(v);
         }
         if let (y::Atom::Lit(y::Literal::Int(s), _), Shape::Scalar(Ty::F64)) = (a, want) {
-            return Ok(vec![Operand::F64(parse_int(s)? as f64)]);
+            return Ok(vec![Operand::F64(literal_at::int_at_f64(s)?)]);
         }
         if let Some(v) = time::wide_literal(a, want)? {
             return Ok(v);

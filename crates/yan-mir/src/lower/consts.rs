@@ -15,7 +15,7 @@ impl<'m> Fn<'_, 'm> {
             let shape = self.shape(&c.ty)?;
             let value = match (&c.value, &shape) {
                 (y::ConstVal::Lit(y::Literal::Int(s)), Shape::Scalar(Ty::F64)) => {
-                    vec![Operand::F64(parse_int(s)? as f64)]
+                    vec![Operand::F64(literal_at::int_at_f64(s)?)]
                 }
                 (y::ConstVal::Lit(l), _) => vec![self.literal(l)?.0],
                 _ => {

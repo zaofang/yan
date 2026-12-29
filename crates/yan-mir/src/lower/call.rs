@@ -55,6 +55,9 @@ impl<'a, 'm> Fn<'a, 'm> {
     }
 
     pub(super) fn call(&mut self, c: &y::Call, dst: Option<Var>) -> R<()> {
+        if let Some(c) = self.literal_args(c)? {
+            return self.call(&c, dst);
+        }
         if self.yan_handler_call(c, dst.clone())? {
             return Ok(());
         }
