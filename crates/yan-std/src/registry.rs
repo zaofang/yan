@@ -91,26 +91,34 @@ pub fn type_param_args(e: &Entry) -> Vec<Option<usize>> {
         .collect()
 }
 
-/// How a std parameter is declared: plain, `var` (Yan Core passes it `inout`) or `take`
-/// (Yan Core passes it `sink`), 4.1.
+/// How a std parameter is declared: plain, `var` (Yan Core passes it `inout`), `take`
+/// (Yan Core passes it `sink`), 4.1, or a capability, which Yan Core passes `cap` (3.5, 7.2):
+/// a capability operation's receiver, or a parameter whose type is a capability trait
+/// (`cluster: Cluster`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
     Let,
     Var,
     Take,
+    Cap,
 }
 
-/// Each parameter of `id`'s declaration, in order, with its name and [`Mode`] (4.1, R1478).
-/// `None` for a scalar op, whose `sig` is its arity and all of whose operands are plain.
+/// Each parameter of `id`'s declaration, in order, with its name and [`Mode`] (4.1, R1478,
+/// R1479). `None` for a scalar op, whose `sig` is its arity and all of whose operands are plain.
 pub fn param_modes(id: Id) -> Option<Vec<(&'static str, Mode)>> {
-    let (_, params, _) = parts(entry(id))?;
+    let e = entry(id);
+    let (_, params, _) = parts(e)?;
     Some(
         split_top(params)
             .into_iter()
             .map(str::trim)
             .filter(|p| *p != "/" && *p != "*")
-            .map(|p| {
-                let mode = if p.starts_with("var ") {
+            .enumerate()
+            .map(|(k, p)| {
+                let receiver = k == 0 && e.capability.is_some();
+                let mode = if receiver || param_type(p).is_some_and(is_capability) {
+                    Mode::Cap
+                } else if p.starts_with("var ") {
                     Mode::Var
                 } else if p.starts_with("take ") {
                     Mode::Take
@@ -297,6 +305,16 @@ mod selftest {
             [("self", Mode::Let), ("i", Mode::Let)]
         );
         assert!(at("add_checked_i64").is_none());
+        // A capability operation's receiver and a parameter of a capability type are passed
+        // `cap` (#4578).
+        assert_eq!(
+            at("std.io.print").unwrap(),
+            [("self", Mode::Cap), ("s", Mode::Let)]
+        );
+        assert_eq!(
+            at("std.cluster.group").unwrap(),
+            [("cluster", Mode::Cap), ("name", Mode::Let)]
+        );
     }
 
     #[test]

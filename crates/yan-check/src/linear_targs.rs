@@ -76,6 +76,8 @@ impl<'g, 'm> Cx<'g, 'm> {
                     taken |= holds(t);
                     taken_linear |= t.as_ref().is_some_and(|t| self.is_linear(t));
                 }
+                // A capability holds no value of a type argument.
+                Mode::Cap => {}
             }
         }
         let ret = yan_core::std_call::result_in(id, &c.targs, &own);
