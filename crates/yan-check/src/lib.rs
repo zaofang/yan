@@ -49,6 +49,8 @@ mod foreign_args;
 #[cfg(test)]
 mod foreign_args_tests;
 mod hand_back;
+#[cfg(test)]
+mod impl_head_tests;
 mod impls;
 #[cfg(test)]
 mod impls_tests;

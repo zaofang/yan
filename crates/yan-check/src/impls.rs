@@ -3,7 +3,10 @@
 //!
 //! An impl's `unsafe` matches its trait's (R1288, E920 at the impl): the trait's own `unsafe`
 //! where the module declares it (`Globals::traits`), else whether it is one of std's unsafe
-//! traits (`yan_core::derive::STD_UNSAFE`). An impl of a trait the module declares has exactly
+//! traits (`yan_core::derive::STD_UNSAFE`). The for-type of an impl with type parameters is a
+//! record, sum or newtype of the module in which every parameter appears (R1228, #4593); any
+//! other, a bare parameter among them, is E299 at the impl, which is then compared with nothing
+//! more, as the elaborator refuses it. An impl of a trait the module declares has exactly
 //! the trait's methods (R1215, R1216, E298): each method it defines is one the trait declares,
 //! defined once, with the trait's signature after substituting the for-type for `Self`, the
 //! impl's associated types for `Self.A` and the impl's trait arguments for the trait's parameters
@@ -33,19 +36,23 @@ pub(crate) fn check(g: &Globals, file: &str, src: &str, m: &Module, diags: &mut 
     let cx = Cx { g, file, src };
     // An impl the package linker copied from another module is reported by its own module, and
     // so is an overlap with one: the trait's module reports it once (R1474).
-    let impls: Vec<(&Item, &Impl)> = (m.items.iter())
-        .filter_map(|it| match &it.kind {
-            ItemKind::Impl(i) if !it.span.is_pulled() => Some((it, i)),
-            _ => None,
-        })
-        .collect();
-    for (k, &(it, i)) in impls.iter().enumerate() {
+    let impls = (m.items.iter()).filter_map(|it| match &it.kind {
+        ItemKind::Impl(i) if !it.span.is_pulled() => Some((it, i)),
+        _ => None,
+    });
+    // The impls whose head stands (R1228): one refused is compared with nothing else.
+    let mut heads: Vec<(&Item, &Impl)> = Vec::new();
+    for (it, i) in impls {
         let tr = i.trait_.path.join(".");
         cx.unsafe_marker(it, i, &tr, diags);
+        if !cx.head(it, i, &tr, diags) {
+            continue;
+        }
         if let Some(t) = g.traits.get(&tr) {
             cx.conform(it, i, t, &tr, diags);
         }
-        cx.overlap(&impls[..k], it, i, &tr, diags);
+        cx.overlap(&heads, it, i, &tr, diags);
+        heads.push((it, i));
     }
 }
 
@@ -84,10 +91,47 @@ impl Cx<'_, '_> {
             None => return,
         };
         if i.is_unsafe != unsafe_trait {
-            let key = if unsafe_trait { "E920" } else { "E920.safe" };
-            let msg = yan_diag::message(key, &[("tr", tr)]);
+            let msg = match unsafe_trait {
+                true => yan_diag::message("E920", &[("tr", tr)]),
+                false => yan_diag::message("E920.safe", &[("tr", tr)]),
+            };
             diags.push(self.err(tr, "E920", it.span, msg));
         }
+    }
+
+    /// E299 at impl `i` with type parameters whose for-type is not a record, sum or newtype of
+    /// the module in which every parameter appears (R1228), a bare parameter among them, with
+    /// the elaborator's messages (`yan-elab` `genimpl`). A parameter that appears only in the
+    /// trait arguments, a bound or an associated type does not appear in the for-type. False
+    /// once reported.
+    fn head(&self, it: &Item, i: &Impl, tr: &str, diags: &mut Vec<Diagnostic>) -> bool {
+        if i.tparams.is_empty() {
+            return true;
+        }
+        let msg = match &i.for_ty {
+            Type::Named(n) if n.args.is_empty() && is_param(i, &n.path) => {
+                yan_diag::message("genimpl.impl_bare_parameter", &[("p", &n.path.join("."))])
+            }
+            Type::Named(n) if self.nominal(&n.path) => {
+                let Some(p) = (i.tparams.iter()).find(|p| !mentions(&i.for_ty, &p.name)) else {
+                    return true;
+                };
+                yan_diag::message(
+                    "genimpl.parameter_does_appear",
+                    &[("n", &p.name), ("for_ty", &type_text(&i.for_ty))],
+                )
+            }
+            t => yan_diag::message("genimpl.record_sum_newtype", &[("t", &type_text(t))]),
+        };
+        diags.push(self.err(tr, "E299", it.span, msg));
+        false
+    }
+
+    /// Whether `path` names a record, sum or newtype the module declares (6.4).
+    fn nominal(&self, path: &[Name]) -> bool {
+        use yan_core::facts::Body;
+        (self.g.decl(&path.join(".")))
+            .is_some_and(|d| matches!(d.body, Body::Record(_) | Body::Sum(_) | Body::Newtype(_)))
     }
 
     /// E298 for each way impl `i` does not have exactly the methods and associated types of `t`
@@ -118,11 +162,10 @@ impl Cx<'_, '_> {
                 );
                 diags.push(self.declared(tr, sig, self.err(tr, "E298", f.name_span, msg)));
             } else if sig.is_unsafe != f.is_unsafe {
-                let key = match sig.is_unsafe {
-                    true => "E298.unsafe_method",
-                    false => "E298.safe_method",
+                let msg = match sig.is_unsafe {
+                    true => yan_diag::message("E298.unsafe_method", &[("name", &name), ("tr", tr)]),
+                    false => yan_diag::message("E298.safe_method", &[("name", &name), ("tr", tr)]),
                 };
-                let msg = yan_diag::message(key, &[("name", &name), ("tr", tr)]);
                 diags.push(self.declared(tr, sig, self.err(tr, "E298", f.name_span, msg)));
             }
         }
@@ -178,6 +221,32 @@ impl Cx<'_, '_> {
             self.err(tr, "E220", it.span, msg)
                 .with_label(first.span, label),
         );
+    }
+}
+
+/// Whether `path` is one of impl `i`'s type parameters.
+fn is_param(i: &Impl, path: &[Name]) -> bool {
+    matches!(path, [p] if i.tparams.iter().any(|q| q.name == *p))
+}
+
+/// Whether type parameter `p` appears in `t`: as a bare name, a type's or trait's argument, a
+/// `Nat` argument's term, or a part of a tuple, function or union type.
+fn mentions(t: &Type, p: &str) -> bool {
+    let arg = |a: &TArg| match a {
+        TArg::Type(t) => mentions(t, p),
+        TArg::Nat(e) => (e.split(|c: char| !(c.is_alphanumeric() || c == '_'))).any(|w| w == p),
+    };
+    match t {
+        Type::Named(n) | Type::Dyn(n) => {
+            matches!(n.path.as_slice(), [q] if q == p) || n.args.iter().any(arg)
+        }
+        Type::Tuple(ts) | Type::Union(ts) => ts.iter().any(|t| mentions(t, p)),
+        Type::Fn(f) => {
+            (f.params.iter()).any(|(_, t)| mentions(t, p))
+                || mentions(&f.ret, p)
+                || f.fail.as_deref().is_some_and(|t| mentions(t, p))
+        }
+        Type::Refined { ty, .. } => mentions(ty, p),
     }
 }
 
