@@ -500,7 +500,7 @@ fn inst(c: &mut Cur) -> Res<Inst> {
             c.ws();
             Inst::Retag {
                 ptr,
-                bytes: c.num()?,
+                bytes: if c.eat("list") { None } else { Some(c.num()?) },
                 kind,
                 protected,
             }

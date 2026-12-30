@@ -253,16 +253,19 @@ impl Display for Inst {
                 bytes,
                 kind,
                 protected,
-            } => write!(
-                f,
-                "retag.{}{} %{ptr}, {bytes}",
-                match kind {
+            } => {
+                let kind = match kind {
                     RetagKind::Unique => "unique",
                     RetagKind::Frozen => "frozen",
                     RetagKind::Cell => "cell",
-                },
-                if *protected { ".protected" } else { "" }
-            ),
+                };
+                let protected = if *protected { ".protected" } else { "" };
+                write!(f, "retag.{kind}{protected} %{ptr}, ")?;
+                match bytes {
+                    Some(n) => write!(f, "{n}"),
+                    None => f.write_str("list"),
+                }
+            }
             Inst::Ptr { dst, op, ptr, from } => {
                 write!(f, "%{dst} = ptr.{op} {ptr}")?;
                 match from {

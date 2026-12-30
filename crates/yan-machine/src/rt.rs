@@ -38,6 +38,11 @@ impl List {
         self.data
     }
 
+    /// How many bytes its elements take.
+    pub(crate) fn bytes(&self) -> usize {
+        self.of.size() * self.len
+    }
+
     /// Its elements, which its class for fuzzing coverage buckets (`crate::cov`).
     pub(crate) fn len(&self) -> usize {
         self.len
@@ -520,7 +525,7 @@ impl Machine<'_> {
         Ok(at.map(|b| b as i64))
     }
 
-    fn list(&mut self, v: Val) -> Result<&mut List, Stop> {
+    pub(crate) fn list(&mut self, v: Val) -> Result<&mut List, Stop> {
         let addr = v.addr();
         if !self.lists.contains_key(&addr) {
             return Err(self.no_block("List", addr));
@@ -564,7 +569,11 @@ impl Machine<'_> {
             let n = list.len as i128;
             return Err(Stop::panic_with("bounds", yan_rt::panic_text::index(i, n)));
         }
-        Ok(Val::I(i128::from(list.data) + i * size))
+        let at = i128::from(list.data) + i * size;
+        Ok(match l {
+            Val::P(_, prov) => Val::P(at as u64, prov),
+            _ => Val::I(at),
+        })
     }
 
     fn cli_parse(&mut self, args: Val, schema: Val, desc: Val) -> Result<Val, Stop> {

@@ -1,0 +1,22 @@
+-- spec: 6.6, 6.7, 6.9
+-- rows: R1580
+-- note: a MutView that has written holds its elements uniquely; a read through another pointer
+-- note: freezes them, so the view's next write is item 5
+-- ub: 5
+module mut_view_write_after_pointer_read
+
+fn main() -> Unit {
+    var xs: List[i64] = std.list.new[i64]()
+    std.list.append[i64](inout xs, sink 1)
+    std.list.append[i64](inout xs, sink 2)
+    let p: Ptr[i64] = std.ptr.as_ptr[i64](let xs)
+    let m: MutView[i64] = std.list.mut_view[i64](inout xs)
+    m[0] = 5
+    unsafe {
+        let x: i64 = std.ptr.read[i64](let p)
+        let x_ok: bool = eq_i64(let x, let 5)
+        assert x_ok
+    }
+    m[0] = 6
+    ret ()
+}

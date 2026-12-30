@@ -254,11 +254,12 @@ pub enum Inst {
         ptr: Operand,
         from: Option<Operand>,
     },
-    /// Gives the pointer in local `ptr` a new Tree Borrows tag over `bytes` bytes (6.6, RFC 0088).
-    /// No code.
+    /// Gives the pointer in local `ptr` a new Tree Borrows tag over `bytes` bytes, or, when
+    /// `None`, the list block in it one over its elements, through which the pointers `ListAt`
+    /// gives access them (6.6, RFC 0088). No code.
     Retag {
         ptr: Local,
-        bytes: u32,
+        bytes: Option<u32>,
         kind: RetagKind,
         protected: bool,
     },
