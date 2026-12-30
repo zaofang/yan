@@ -152,6 +152,6 @@ def test_a_mapped_list_takes_its_entries_from_the_table_values(tmp_path: Path) -
     assert [(o.entry, o.issue) for o in late] == [("E2", "#5")]
 
 
-def test_the_code_map_and_the_drt_list_are_registered() -> None:
+def test_the_code_map_and_the_drt_lists_are_registered() -> None:
     paths = {lst.path for lst in expiry.LISTS}
-    assert {"spec/code-map.toml", "formal/drt_allow.toml"} <= paths
+    assert {"spec/code-map.toml", "formal/drt_allow.toml", "formal/premise_allow.toml"} <= paths

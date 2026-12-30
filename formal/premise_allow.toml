@@ -1,0 +1,11 @@
+# Conformance `pass` and `run` programs that `yan check` accepts, whose Yan Core form the Lean
+# model reads, and that miss T2's premise (`yancore clean` exits 1), so T2 does not reach them
+# (#4336, #3725). `drt.py cases` sorts every such program; each entry needs an issue and
+# `expires` (the due date of its issue's milestone, tools/expiry.py). A program that misses the
+# premise and is not listed fails the run as NEW, and an entry that no longer misses it, or names
+# no accepted case, fails it as STALE.
+#
+# [[allow]]
+# program = "conformance/yag/run/dir/name.yag"
+# issue = "#N"
+# expires = "YYYY-MM-DD"
