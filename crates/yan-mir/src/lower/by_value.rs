@@ -18,23 +18,10 @@ pub(super) enum Raw {
 impl Fn<'_, '_> {
     /// Zeroed words in memory, `f64`s where `float` says, and their address.
     fn words(&mut self, n: usize, float: impl std::ops::Fn(usize) -> bool) -> Operand {
-        let word = |i| {
-            let (ty, zero) = match float(i) {
-                true => (Ty::F64, Operand::F64(0.0)),
-                false => (I64, Operand::Int(0)),
-            };
-            let dst = self.local(ty);
-            self.emit(Inst::Copy { dst, src: zero });
-            (dst, Cell::word(i as u32))
-        };
-        let slots: Vec<_> = (0..n).map(word).collect();
-        let (dst, local) = (self.local(I64), slots[0].0);
-        self.pinned.push(Pin {
-            size: 8 * n as u32,
-            slots,
-        });
-        self.emit(Inst::AddrOf { dst, local });
-        Operand::Local(dst)
+        let first = self.pin_words(n, |i| if float(i) { Ty::F64 } else { I64 });
+        let words: Vec<_> = (first..first + n as Local).collect();
+        self.zero_locals(&words);
+        self.addr_of(first)
     }
 
     /// Makes the call of `ext`, whose scalars lie in `scalars` as in the block and whose records

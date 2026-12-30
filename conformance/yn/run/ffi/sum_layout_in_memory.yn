@@ -1,0 +1,68 @@
+-- spec: 5.1, 12.4
+-- rows: R1593
+-- note: the variants of an `ordered` sum share the bytes after its tag in a list, the `Option` of a pointer is the pointer there, null for `None`, and a pointer to a local of a sum type reads and writes the local whatever variant it holds
+-- stdout:
+-- 8 0 7 1
+--  4 3 2 1
+-- B 16909060
+-- A 9
+--  0 0 0 0 0 0 0 0
+-- 5
+-- none
+-- Real 0.5 False
+-- Off
+-- Real 0.5 True
+
+@layout(ordered)
+type Sm = A(x: u8) | B(y: u32)
+
+type Mix = Num(n: int) | Real(x: float, on: bool) | Off()
+
+show_sm(s: Sm) -> str =
+  match s
+    A(x) -> "A \(x)"
+    B(y) -> "B \(y)"
+
+show_mix(m: Mix) -> str =
+  match m
+    Num(n) -> "Num \(n)"
+    Real(x, on) -> "Real \(x) \(on)"
+    Off() -> "Off"
+
+dump(p: Ptr[u8], n: int) -> str =
+  var out = ""
+  for i in range(0, n)
+    unsafe  -- safety: the caller gives n bytes (6.8: targets live)
+      out = out + " \(p.offset(i).read())"
+  out
+
+main() uses io =
+  var xs: List[Sm] = [A(x: 7), B(y: 0x01020304)]
+  let b = xs.as_ptr().cast[u8]()
+  io.print("\(mem.size_of(Sm))" + dump(b, 1) + dump(b.offset(4), 1) + dump(b.offset(8), 1))
+  io.print(dump(b.offset(12), 4))
+  unsafe  -- safety: two elements (6.8: targets live)
+    let q = xs.as_ptr().offset(1)
+    io.print(show_sm(q.read()))
+    q.write(A(x: 9))
+  io.print(show_sm(xs[1]))
+  var n: u8 = 5
+  let p = Ptr.of(&n)
+  var ps: List[Ptr[u8]?] = [None, Some(p.copy())]
+  io.print(dump(ps.as_ptr().cast[u8](), 8))
+  unsafe  -- safety: as above; `n` lives
+    let q = ps.as_ptr()
+    q.write(Some(p))
+    q.offset(1).write(None)
+    match ps[0]
+      Some(r) -> io.print("\(r.read())")
+      None -> io.print("none")
+  match ps[1]
+    Some(_) -> io.print("some")
+    None -> io.print("none")
+  var m = Num(n: 1)
+  let at = Ptr.of(&m)
+  for i in range(3)
+    unsafe  -- safety: `m` lives
+      at.write(if i == 1 then Off() else Real(x: 0.5, on: i > 1))
+    io.print(show_mix(m))

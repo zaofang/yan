@@ -16,12 +16,12 @@ use crate::printer;
 
 /// The version of the default layouts (RFC 0083 D2), raised when `yan-mir`'s `layout` module
 /// changes its algorithm. [`SALT`] names every version but the first.
-pub const LAYOUT_VERSION: u32 = 1;
+pub const LAYOUT_VERSION: u32 = 2;
 
 /// The toolchain salt of the salted hash.
-pub const SALT: &str = concat!("yan ", env!("CARGO_PKG_VERSION"));
+pub const SALT: &str = concat!("yan ", env!("CARGO_PKG_VERSION"), " layout 2");
 
-const _: () = assert!(LAYOUT_VERSION == 1, "add the layout version to SALT");
+const _: () = assert!(LAYOUT_VERSION == 2, "change the layout version in SALT");
 
 /// `H(group)` for an item alone; `H(group).index` for a member of a recursive group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

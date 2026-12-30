@@ -94,7 +94,12 @@ impl<'m> Fn<'_, 'm> {
                     return Ok(());
                 }
                 let m = mem(self, &shape)?;
-                let cells = locals.into_iter().zip(m.cells);
+                if !m.cells.iter().all(crate::layout::Spot::is_plain) {
+                    let a = self.address_shared(&locals, m);
+                    set(self, vec![a]);
+                    return Ok(());
+                }
+                let cells = locals.into_iter().zip(m.cells.iter().map(|s| s.cell));
                 let slots: Vec<_> = cells.filter(|(_, at)| at.size > 0).collect();
                 let Some((first, _)) = slots.first().copied() else {
                     return unsupported("`Ptr.of` of a value of no bytes");

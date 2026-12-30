@@ -635,7 +635,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         match at {
             At::Reg(ls) => ls.iter().map(|l| Operand::Local(*l)).collect(),
             At::Words(p, word) => self.load(p, (*word..).map(Cell::word), s),
-            At::Mem(p, cells) => self.load(p, cells.iter().copied(), s),
+            At::Mem(p, spots) => self.load_spots(p, spots, s),
         }
     }
 
@@ -643,7 +643,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         match at {
             At::Reg(ls) => self.copy_to(&ls.clone(), v),
             At::Words(p, word) => self.store(p, (*word..).map(Cell::word), v),
-            At::Mem(p, cells) => self.store(p, cells.iter().copied(), v),
+            At::Mem(p, spots) => self.store_spots(p, spots, v),
         }
     }
 

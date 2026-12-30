@@ -1,0 +1,28 @@
+-- A C list: a node holds an optional pointer to the next, null for `None`.
+@layout(c)
+type Node = { tag: u8, next: Ptr[Node]?, at: Ptr[int] }
+
+unsafe walk(p: Ptr[Node]) -> int =
+  unsafe  -- safety: the caller gives a live node, and each holds live pointers
+    let n = p.read()
+    let own = n.at.read() * int(n.tag)
+    match n.next
+      Some(q) -> own + walk(q)
+      None -> own
+
+unsafe next_word(p: Ptr[Node]) -> u32 =
+  unsafe  -- safety: the caller gives a live node
+    p.cast[u8]().offset(mem.offset_of(Node, "next")).cast[u32]().read()
+
+main() uses io =
+  let xs = [40, 1]
+  var ns: List[Node] = [
+      Node(tag: 1, next: None, at: xs.as_ptr()),
+      Node(tag: 2, next: None, at: xs.as_ptr().offset(1)),
+  ]
+  let p = ns.as_ptr()
+  unsafe  -- safety: two nodes, live to the end of `main`
+    io.print("\(walk(p)) \(next_word(p))")
+    let first = p.read()
+    p.write(Node(tag: first.tag, next: Some(p.offset(1)), at: first.at))
+    io.print("\(walk(p)) \(next_word(p.offset(1))) \(mem.size_of(Node))")
