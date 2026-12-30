@@ -38824,6 +38824,23 @@
    "exit": 0
   },
   {
+   "path": "yir/run/direct_part_moves.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "4.2",
+    "5.3"
+   ],
+   "rows": [
+    "R1086",
+    "SQ13"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1 2\n4 4\n6 3\n3\n",
+   "exit": 0
+  },
+  {
    "path": "yir/run/div_zero.yir",
    "kind": "run",
    "milestone": "M0",
