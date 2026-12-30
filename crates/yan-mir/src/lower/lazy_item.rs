@@ -121,11 +121,11 @@ impl<'m> Fn<'_, 'm> {
             args: vec![Operand::Int(0)],
         });
         let r: Vec<Operand> = r.locals.iter().map(|l| Operand::Local(*l)).collect();
-        self.write(&At::Mem(p.clone(), VALUE), r);
+        self.write(&At::Words(p.clone(), VALUE), r);
         self.publish(&p);
         self.goto(join);
         self.cur = join;
-        let v = self.read(&At::Mem(p, VALUE), &e);
+        let v = self.read(&At::Words(p, VALUE), &e);
         let var = self.var(e);
         self.copy_to(&var.locals.clone(), v);
         self.tys.insert(n.to_owned(), &l.ty);

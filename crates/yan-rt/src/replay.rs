@@ -536,7 +536,7 @@ pub fn record_file() -> Vec<u8> {
 }
 
 fn strs(xs: &[String]) -> i64 {
-    let l = leak_list(List::of(
+    let l = leak_list(List::images(
         1,
         xs.iter().map(|x| str_block(x) as u64).collect(),
     ));
@@ -557,7 +557,7 @@ pub extern "C" fn yan_rt_rec_part(id: i64, part: i64) -> i64 {
         1 => strs(&crate::tracewire::build().roots),
         2 => str_block(&crate::tracewire::build().edition) as i64,
         3 => strs(rec.bound.bindings()),
-        4 => leak_list(List::of(1, rec.bound.seeds())) as i64,
+        4 => leak_list(List::images(1, rec.bound.seeds())) as i64,
         _ => {
             let mut data = Vec::new();
             for e in &rec.entries {
@@ -570,7 +570,7 @@ pub extern "C" fn yan_rt_rec_part(id: i64, part: i64) -> i64 {
                     leak(e.result.clone()) as u64,
                 ]);
             }
-            leak_list(List::of(ENTRY_WORDS, data)) as i64
+            leak_list(List::images(ENTRY_WORDS, data)) as i64
         }
     }
 }
@@ -1164,9 +1164,8 @@ pub unsafe extern "C" fn yan_rt_hook_permute(l: *mut List) {
     let n = unsafe { crate::abi::yan_rt_list_len(l) } as usize;
     // SAFETY: as above.
     let l = unsafe { &mut *l };
-    let w = l.stride();
     match crate::rand::recorded_permutation(&xs, n) {
-        Ok(p) => crate::rand::permute(&mut l.edit(), w, &p),
+        Ok(p) => l.permute(&p),
         Err(why) => unsupported(&why),
     }
 }
@@ -1450,7 +1449,7 @@ mod tests {
     fn a_replayed_shuffle_moves_whole_elements_in_the_recorded_order() {
         let p = Val::List([1, 2, 0].map(|i| Slot::Int(i).to_dyn()).to_vec());
         HOOK.with(|k| k.borrow_mut().out = Some(Val::Variant(LIST, vec![p])));
-        let mut l = List::of(2, vec![10, 11, 20, 21, 30, 31]);
+        let mut l = List::images(2, vec![10, 11, 20, 21, 30, 31]);
         // SAFETY: `l` is a `List`.
         unsafe { yan_rt_hook_permute(&mut l) };
         assert_eq!(l.slots()[..], [20, 21, 30, 31, 10, 11]);

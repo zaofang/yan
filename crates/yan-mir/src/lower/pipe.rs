@@ -659,16 +659,11 @@ impl<'a, 'm> Fn<'a, 'm> {
         let exhausted = self.block_new();
         match id {
             id::STD_ITER_OPS_COLLECT => {
-                let out = self.rt(
-                    RtFn::ListNew,
-                    Ty::Ptr,
-                    vec![Operand::Int(e.width() as i128)],
-                );
+                let out = self.list_new(&e);
                 self.goto(head);
                 self.cur = head;
                 let x = self.pull(&lazy.pipe, &e, exhausted)?;
-                let slot = self.rt(RtFn::ListPush, Ty::Ptr, vec![out.clone()]);
-                self.write(&At::Mem(slot, 0), x);
+                self.append(&out, &e, x);
                 self.goto(head);
                 self.cur = exhausted;
                 Ok(Some(vec![out]))

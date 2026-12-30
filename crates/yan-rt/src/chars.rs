@@ -1,6 +1,6 @@
 //! `char` support for native code: a `char` is its code point in one word (R475).
 
-use crate::abi::{List, str_block, yan_rt_list_new, yan_rt_list_push};
+use crate::abi::{List, leak_list, str_block};
 
 fn char_of(c: i64) -> char {
     u32::try_from(c)
@@ -20,19 +20,15 @@ pub fn code_points(s: &str) -> impl Iterator<Item = u64> + '_ {
     s.chars().map(|c| u64::from(u32::from(c)))
 }
 
-/// The code points of `s`, one word each.
+/// The code points of `s`.
 ///
 /// # Safety
 /// `s` is a `Str` block.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_str_chars(s: *const String) -> *mut List {
-    let l = yan_rt_list_new(1);
     // SAFETY: the caller's contract.
-    for c in code_points(unsafe { &*s }) {
-        // SAFETY: `l` is a fresh list of one-word elements that nothing else borrows.
-        unsafe { *yan_rt_list_push(l) = c };
-    }
-    l
+    let points = code_points(unsafe { &*s }).collect();
+    leak_list(List::of(crate::elem::CHAR, points))
 }
 
 /// The code point at char index `i` of `s`; panics `bounds` past the end.

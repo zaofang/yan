@@ -653,9 +653,9 @@ impl<'a, 'm> Fn<'a, 'm> {
                     return unsupported("`json.dump` without its type");
                 };
                 let v = self.atom(a, &shape)?;
-                let schema = self.scalar1(schema)?;
+                let schema = self.codec_schema(c, schema, false)?;
                 let buf = self.rt(RtFn::Alloc, Ty::Ptr, vec![Operand::Int(v.len() as i128)]);
-                self.write(&At::Mem(buf.clone(), 0), v);
+                self.write(&At::Words(buf.clone(), 0), v);
                 let r = self.rt(RtFn::JsonDump, Ty::Ptr, vec![buf.clone(), schema]);
                 self.free(RtFn::EnvFree, buf);
                 set(self, r);
@@ -693,7 +693,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let tx = self.open_sender(tx)?;
                 let v = self.chan_payload(a, &e)?;
                 let buf = self.rt(RtFn::Alloc, Ty::Ptr, vec![Operand::Int(v.len() as i128)]);
-                self.write(&At::Mem(buf.clone(), 0), v);
+                self.write(&At::Words(buf.clone(), 0), v);
                 let st = self.blocking(
                     RtFn::ChanSend,
                     vec![
@@ -728,7 +728,9 @@ impl<'a, 'm> Fn<'a, 'm> {
                         self.chan_layout(&ty),
                     ],
                 );
-                self.chan_result_with(&dst, st, true, |me| me.read(&At::Mem(out.clone(), 0), &e))?;
+                self.chan_result_with(&dst, st, true, |me| {
+                    me.read(&At::Words(out.clone(), 0), &e)
+                })?;
                 self.free(RtFn::EnvFree, out);
             }
             (id::STD_CHAN_RECEIVER_SELECT_KEY | id::STD_CHAN_SENDER_SELECT_KEY, [(_, ch)]) => {
@@ -749,7 +751,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let out = self.rt(RtFn::Alloc, Ty::Ptr, vec![Operand::Int(1)]);
                 let st = self.blocking(RtFn::SelectWait, vec![keys, at, out.clone()]);
                 self.chan_result(&dst, st, |me| {
-                    me.read(&At::Mem(out.clone(), 0), &Shape::Scalar(I64))
+                    me.read(&At::Words(out.clone(), 0), &Shape::Scalar(I64))
                 })?;
                 self.free(RtFn::EnvFree, out);
             }
@@ -783,7 +785,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     Ty::Ptr,
                     vec![Operand::Int(v_ops.len() as i128)],
                 );
-                self.write(&At::Mem(buf.clone(), 0), v_ops.clone());
+                self.write(&At::Words(buf.clone(), 0), v_ops.clone());
                 let in_task = Operand::Int(i128::from(self.in_task()));
                 let st = self.rt(
                     RtFn::ChanTrySend,
@@ -824,14 +826,15 @@ impl<'a, 'm> Fn<'a, 'm> {
                         in_task,
                     ],
                 );
-                self.try_recv_result(&dst, st, |me| me.read(&At::Mem(out.clone(), 0), &e))?;
+                self.try_recv_result(&dst, st, |me| me.read(&At::Words(out.clone(), 0), &e))?;
                 self.free(RtFn::EnvFree, out);
             }
             (id::STD_JSON_PARSE, [(_, a), (_, schema)]) => {
                 let Some(dst) = dst else {
                     return unsupported("`json.parse` without a result");
                 };
-                let (src, schema) = (self.scalar1(a)?, self.scalar1(schema)?);
+                let src = self.scalar1(a)?;
+                let schema = self.codec_schema(c, schema, false)?;
                 let buf = self.rt(
                     RtFn::Alloc,
                     Ty::Ptr,
@@ -842,7 +845,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     f: RtFn::JsonParse,
                     args: vec![buf.clone(), src, schema],
                 });
-                let v = self.read(&At::Mem(buf.clone(), 0), &dst.shape);
+                let v = self.read(&At::Words(buf.clone(), 0), &dst.shape);
                 self.copy_to(&dst.locals, v);
                 self.free(RtFn::EnvFree, buf);
             }
@@ -850,7 +853,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let (rows, delim, schema) = (
                     self.scalar1(rows)?,
                     self.scalar1(delim)?,
-                    self.scalar1(schema)?,
+                    self.codec_schema(c, schema, true)?,
                 );
                 let r = self.rt(RtFn::CsvDump, Ty::Ptr, vec![rows, delim, schema]);
                 set(self, r);
@@ -862,7 +865,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let (src, delim, schema) = (
                     self.scalar1(a)?,
                     self.scalar1(delim)?,
-                    self.scalar1(schema)?,
+                    self.codec_schema(c, schema, true)?,
                 );
                 let buf = self.rt(
                     RtFn::Alloc,
@@ -874,7 +877,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     f: RtFn::CsvParse,
                     args: vec![buf.clone(), src, delim, schema],
                 });
-                let v = self.read(&At::Mem(buf.clone(), 0), &dst.shape);
+                let v = self.read(&At::Words(buf.clone(), 0), &dst.shape);
                 self.copy_to(&dst.locals, v);
                 self.free(RtFn::EnvFree, buf);
             }
@@ -924,7 +927,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                         if Self::has_heap(e) {
                             let n = self.rt(RtFn::ListLen, I64, vec![l.clone()]);
                             self.each(n, |me, i| {
-                                let at = At::Mem(me.list_at(l.clone(), i, e), 0);
+                                let at = me.elem_at(l.clone(), i, e);
                                 let ev = me.read(&at, e);
                                 let c = me.clone_value(ev, e)?;
                                 me.write(&at, c);
@@ -1097,7 +1100,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let (some, none) = self.branch(ok);
                 let join = self.block_new();
                 self.cur = some;
-                let v = self.read(&At::Mem(buf.clone(), 0), &Shape::Scalar(ty));
+                let v = self.read(&At::Words(buf.clone(), 0), &Shape::Scalar(ty));
                 self.copy_to(&locals, Self::variant_value(&ds, "Some", v));
                 self.goto(join);
                 self.cur = none;
@@ -1268,11 +1271,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let Some(e) = self.targ(c)? else {
                     return unsupported("`std.list.new` without its element type");
                 };
-                let r = self.rt(
-                    RtFn::ListNew,
-                    Ty::Ptr,
-                    vec![Operand::Int(e.width() as i128)],
-                );
+                let r = self.list_new(&e);
                 set(self, r);
             }
             (id::STD_LIST_APPEND, [(_, y::Atom::Name(l, _)), (_, x)]) => {
@@ -1281,8 +1280,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     return unsupported(format!("call of `{name}`"));
                 };
                 let v = self.atom(x, e)?;
-                let at = self.rt(RtFn::ListPush, Ty::Ptr, Self::ops(&list));
-                self.write(&At::Mem(at, 0), v);
+                self.append(&Self::ops(&list)[0], e, v);
             }
             (id::STD_LIST_POP, [(_, y::Atom::Name(l, _))]) => {
                 let list = self.name(l)?.clone();
@@ -1338,10 +1336,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 };
                 let i = self.scalar1(i)?;
                 let v = self.atom(x, e)?;
-                let mut args = Self::ops(&list);
-                args.push(i);
-                let at = self.rt(RtFn::ListInsert, Ty::Ptr, args);
-                self.write(&At::Mem(at, 0), v);
+                self.insert_at(&Self::ops(&list)[0], &i, e, v);
             }
             (id::STD_LIST_SLICE_EXACT, [(_, a), (_, i), (_, j)]) => {
                 let (v, s) = self.atom_any(a)?;
@@ -1353,7 +1348,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 if Self::has_heap(e) {
                     let n = self.rt(RtFn::ListLen, I64, vec![l.clone()]);
                     self.each(n, |me, i| {
-                        let at = At::Mem(me.list_at(l.clone(), i, e), 0);
+                        let at = me.elem_at(l.clone(), i, e);
                         let ev = me.read(&at, e);
                         let c = me.clone_value(ev, e)?;
                         me.write(&at, c);
@@ -1368,17 +1363,12 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let Shape::List(e) = &s else {
                     return unsupported(format!("call of `{name}`"));
                 };
-                let out = self.rt(
-                    RtFn::ListNew,
-                    Ty::Ptr,
-                    vec![Operand::Int(e.width() as i128)],
-                );
+                let out = self.list_new(e);
                 for src in [av[0].clone(), bv[0].clone()] {
                     let n = self.rt(RtFn::ListLen, I64, vec![src.clone()]);
                     self.each(n, |me, i| {
                         let x = me.element(&src, i, e)?;
-                        let slot = me.rt(RtFn::ListPush, Ty::Ptr, vec![out.clone()]);
-                        me.write(&At::Mem(slot, 0), x);
+                        me.append(&out, e, x);
                         Ok(())
                     })?;
                 }

@@ -1151,6 +1151,7 @@ const RT: &[RtFn] = &[
     RtFn::FloatHex,
     RtFn::ParseHexFloat,
     RtFn::ListNew,
+    RtFn::ListStoreAs,
     RtFn::ListPush,
     RtFn::ListLen,
     RtFn::ListData,
@@ -2550,8 +2551,14 @@ fn rt_fn(
         RtFn::ListNew => (
             "yan_rt_list_new",
             abi::yan_rt_list_new as *const u8,
-            &[I64],
+            &[I64, I64],
             Some(I64),
+        ),
+        RtFn::ListStoreAs => (
+            "yan_rt_list_store_as",
+            abi::yan_rt_list_store_as as *const u8,
+            &[I64, I64, I64],
+            None,
         ),
         RtFn::ListPush => (
             "yan_rt_list_push",
@@ -3463,8 +3470,8 @@ struct Gen<'a, 'b> {
     /// The return area pointer, when this function's results do not fit in registers.
     ret_area: Option<Value>,
     vars: Vec<Option<Variable>>,
-    /// The stack slot and byte offset of each local in a [`Func::pinned`] group.
-    pins: Vec<Option<(StackSlot, i32)>>,
+    /// The stack slot and cell of each local in a [`Func::pinned`] value.
+    pins: Vec<Option<(StackSlot, yan_mir::Cell)>>,
     /// Locals whose NaN canonicalization waits for a read that sees the bits ([`nan::deferred`]).
     deferred: Vec<bool>,
     blocks: Vec<CBlock>,
@@ -3498,11 +3505,11 @@ impl Gen<'_, '_> {
         for group in &self.f.pinned {
             let slot = self.b.create_sized_stack_slot(StackSlotData::new(
                 StackSlotKind::ExplicitSlot,
-                (group.len() * 8) as u32,
+                group.size,
                 3,
             ));
-            for (i, l) in group.iter().enumerate() {
-                self.pins[*l as usize] = Some((slot, i as i32 * 8));
+            for (l, at) in &group.slots {
+                self.pins[*l as usize] = Some((slot, *at));
             }
         }
         self.b.switch_to_block(entry);
@@ -3652,8 +3659,9 @@ impl Gen<'_, '_> {
             Operand::Local(l) => {
                 let v = self.vars[*l as usize]?;
                 if let Some((slot, at)) = self.pins[*l as usize] {
-                    let t = clif(self.f.locals[*l as usize]).expect("a variable has a type");
-                    self.b.ins().stack_load(types::I64, t, slot, at)
+                    let t = self.f.locals[*l as usize];
+                    let p = self.b.ins().stack_addr(types::I64, slot, 0);
+                    self.load_cell(t, clif(t).expect("a variable has a type"), p, at)
                 } else {
                     self.b.use_var(v)
                 }
@@ -3703,7 +3711,8 @@ impl Gen<'_, '_> {
             && let Some(var) = self.vars[d as usize]
         {
             if let Some((slot, at)) = self.pins[d as usize] {
-                self.b.ins().stack_store(types::I64, v, slot, at);
+                let p = self.b.ins().stack_addr(types::I64, slot, 0);
+                self.store_cell(v, p, at);
             } else {
                 self.b.def_var(var, v);
             }
@@ -3782,11 +3791,11 @@ impl Gen<'_, '_> {
                 args,
             } => {
                 let a = self.vals(&args[..2]);
-                let Operand::Int(words) = args[2] else {
-                    panic!("rt.list_at's element width is a constant")
+                let Operand::Int(size) = args[2] else {
+                    panic!("rt.list_at's element size is a constant")
                 };
-                let words = i64::try_from(words).expect("an element width is small");
-                let r = self.list_at(a[0], a[1], words);
+                let size = i64::try_from(size).expect("an element is small");
+                let r = self.list_at(a[0], a[1], size);
                 self.set(*dst, Some(r));
             }
             Inst::Rt { dst, f, args } => {
@@ -3824,8 +3833,8 @@ impl Gen<'_, '_> {
                 self.set(*dst, r);
             }
             Inst::AddrOf { dst, local } => {
-                let (slot, at) = self.pins[*local as usize].expect("an address-taken local");
-                let a = self.b.ins().stack_addr(types::I64, slot, at);
+                let (slot, _) = self.pins[*local as usize].expect("an address-taken local");
+                let a = self.b.ins().stack_addr(types::I64, slot, 0);
                 self.set(Some(*dst), Some(a));
             }
             Inst::Fence { .. } => {
@@ -4922,7 +4931,7 @@ bb2:
 }
 
 /// The operands of a call of `f` that native code reads while compiling instead of passing to
-/// yan-rt: the constant element width of `rt.list_at`, which it inlines (#3345).
+/// yan-rt: the constant element size of `rt.list_at`, which it inlines (#3345).
 #[cfg(test)]
 fn compile_time_operands(f: RtFn) -> usize {
     match f {

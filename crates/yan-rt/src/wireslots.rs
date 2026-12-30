@@ -4,6 +4,7 @@
 //! layout is `yan-mir`'s, as in [`crate::jsonslots`]. The trace codec ([`crate::dynslots`])
 //! reads and lays out a recorded value through the same walk.
 
+use crate::elem::Stored;
 use crate::jsonslots::Slot;
 use crate::wire::{Def, Limits, Schema, Schemas, Val, WireError, decode, encode};
 
@@ -191,7 +192,9 @@ pub(crate) fn write(sc: &Schemas, t: &Schema, v: Val, out: &mut Vec<Slot>) {
         (Schema::List(e), Val::List(xs)) => {
             let (n, mut slots) = (xs.len(), Vec::new());
             xs.into_iter().for_each(|x| write(sc, e, x, &mut slots));
-            out.push(Slot::list(width(sc, e), n, slots));
+            let at = sc.elems.iter().find(|(t, _)| *t == **e);
+            let of = Stored::new(width(sc, e), at.map_or("", |(_, at)| at));
+            out.push(Slot::list(of, n, slots));
         }
         (Schema::Dict(k, e), Val::Dict(xs)) => {
             let mut schema = String::new();
@@ -367,7 +370,7 @@ mod tests {
             r#"{"root":"$","defs":{"$":{"Record":[["d",{"Dict":["Str",{"List":"Int"}]}]]}}}"#;
         let sc = schemas(json);
         let m = crate::map::Map::new("s", 1, 1);
-        let xs = leak(List::of(1, vec![1, (-2i64) as u64]));
+        let xs = leak(List::images(1, vec![1, (-2i64) as u64]));
         // SAFETY: the key is one live `Str` slot; the value slot is written at once.
         unsafe {
             let k = [str_block("a") as u64];

@@ -1,6 +1,7 @@
 //! Check the native layout of a typed JSON or CSV call before its schema can direct a slot
 //! read or write (17.4). Wire metadata such as field names on the wire has no native slots.
 use super::*;
+use std::collections::BTreeMap;
 use yan_rt::json::Json;
 
 fn member<'a>(obj: &'a Json, key: &str) -> Option<&'a Json> {
@@ -79,6 +80,112 @@ impl Layout<'_> {
     }
 }
 
+/// Adds to each list of a schema that [`Layout::matches`] its shape how it holds its elements.
+struct Places<'a> {
+    defs: Option<&'a Json>,
+    placed: BTreeMap<String, Json>,
+}
+
+fn part<'a>(obj: &'a mut Json, key: &str) -> Option<&'a mut Json> {
+    let Json::Object(xs) = obj else { return None };
+    xs.iter_mut().find(|(k, _)| k == key).map(|(_, v)| v)
+}
+
+fn parts<'a>(obj: &'a mut Json, key: &str) -> impl Iterator<Item = &'a mut Json> {
+    match part(obj, key) {
+        Some(Json::Array(xs)) => xs.iter_mut(),
+        _ => [].iter_mut(),
+    }
+}
+
+/// Says in `obj` how a list holds an `e`, unless as an image.
+fn place(obj: &mut Json, e: &Shape) {
+    let at = crate::layout::elem(e);
+    let Json::Object(o) = obj else { return };
+    o.retain(|(k, _)| k != "at");
+    if !at.is_image() {
+        o.push(("at".into(), Json::Str(at.to_string())));
+    }
+}
+
+impl Places<'_> {
+    fn fields(&mut self, obj: &mut Json, key: &str, fs: &[(String, Shape)]) {
+        for (f, (_, s)) in parts(obj, key).zip(fs) {
+            if let Some(t) = part(f, "t") {
+                self.ty(t, s);
+            }
+        }
+    }
+
+    fn def(&mut self, d: &mut Json, s: &Shape) {
+        match s {
+            Shape::Rec(_, fs) => self.fields(d, "rec", fs),
+            Shape::Sum(_, vs) => {
+                for (v, (_, fs)) in parts(d, "sum").zip(vs) {
+                    self.fields(v, "fs", fs);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn ty(&mut self, t: &mut Json, s: &Shape) {
+        match s {
+            Shape::List(e) | Shape::Set(e) => {
+                for key in ["list", "set"] {
+                    if let Some(t) = part(t, key) {
+                        self.ty(t, e);
+                    }
+                }
+                if matches!(s, Shape::List(_)) {
+                    place(t, e);
+                }
+            }
+            Shape::Tuple(ts) => (parts(t, "tuple").zip(ts)).for_each(|(t, s)| self.ty(t, s)),
+            Shape::Map(k, v) => {
+                (parts(t, "dict").zip([k, v])).for_each(|(t, s)| self.ty(t, s));
+            }
+            Shape::Rec(n, _) | Shape::Sum(n, _) => {
+                if let (Some(t), Shape::Sum(_, vs)) = (part(t, "opt"), s) {
+                    self.ty(t, &vs[0].1[0].1);
+                } else if let Some(d) = self.defs.and_then(|ds| member(ds, n))
+                    && !self.placed.contains_key(n)
+                {
+                    let mut d = d.clone();
+                    self.placed.insert(n.clone(), Json::Null);
+                    self.def(&mut d, s);
+                    self.placed.insert(n.clone(), d);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// `schema` with the layouts of its lists.
+fn placed(mut schema: Json, s: &Shape, csv: bool) -> Json {
+    let whole = schema.clone();
+    let mut p = Places {
+        defs: member(&whole, "defs"),
+        placed: BTreeMap::new(),
+    };
+    if csv {
+        if let Some(d) = part(&mut schema, "def") {
+            place(d, s);
+        }
+        return schema;
+    }
+    if let Some(t) = part(&mut schema, "root") {
+        p.ty(t, s);
+    }
+    if let Some(defs) = part(&mut schema, "defs") {
+        for (n, d) in p.placed {
+            *part(defs, &n).expect("a definition that was read") = d;
+        }
+    }
+    schema
+}
+
 // Handwritten Core also supplies the error declaration. Its scalar header and every
 // active reason payload must agree with the runtime, including for equal-width records.
 fn error_layout(error: &Shape, csv: bool) -> bool {
@@ -104,6 +211,16 @@ fn error_layout(error: &Shape, csv: bool) -> bool {
 }
 
 impl Fn<'_, '_> {
+    /// The schema of a call that [`Self::checked_codec`] accepts, as the runtime reads it.
+    pub(super) fn codec_schema(&mut self, c: &y::Call, schema: &y::Atom, csv: bool) -> R<Operand> {
+        let (Some(shape), y::Atom::Lit(y::Literal::Str(text), _)) = (self.targ(c)?, schema) else {
+            return unsupported("a codec without its type or a literal schema");
+        };
+        let schema = yan_rt::json::parse(text, 128).map_err(|_| "a schema that is not JSON")?;
+        let schema = yan_rt::json::dump(&placed(schema, &shape, csv), None);
+        Ok(self.lit(&schema.map_err(|_| "a schema that does not print")?))
+    }
+
     pub(super) fn checked_codec(
         &mut self,
         c: &y::Call,
@@ -184,5 +301,25 @@ mod tests {
         };
         assert!(layout.matches(&Shape::List(Box::new(Shape::Str))));
         assert!(!layout.matches(&Shape::List(Box::new(Shape::Scalar(I64)))));
+    }
+
+    #[test]
+    fn a_schema_says_how_its_lists_hold_elements_that_are_not_images() {
+        let boolean = Shape::Scalar(Ty::Bool);
+        let list = |s: &Shape| Shape::List(Box::new(s.clone()));
+        let row = Shape::Rec(
+            "R".into(),
+            vec![
+                ("a".into(), list(&boolean)),
+                ("b".into(), list(&Shape::Str)),
+            ],
+        );
+        let text = r#"{"root":{"list":{"named":"R"}},"defs":{"R":{"rec":[{"n":"a","t":{"list":"bool"}},{"n":"b","t":{"list":"str"}}]}}}"#;
+        let schema = yan_rt::json::parse(text, 128).unwrap();
+        let out = yan_rt::json::dump(&placed(schema, &list(&row), false), None).unwrap();
+        assert_eq!(
+            out,
+            text.replace(r#""list":"bool""#, r#""list":"bool","at":"1 0u1""#)
+        );
     }
 }

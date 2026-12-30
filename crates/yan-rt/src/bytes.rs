@@ -1,6 +1,6 @@
 //! `bytes` blocks: a leaked `Vec<u8>`, as `Str` is a leaked `String` (R579 to R585).
 
-use crate::abi::{List, leak, str_block, yan_rt_list_new, yan_rt_list_push};
+use crate::abi::{List, leak, leak_list, str_block};
 
 /// CPython's repr of a byte string, always single-quoted (R584).
 pub fn repr(b: &[u8]) -> String {
@@ -224,12 +224,9 @@ pub unsafe extern "C" fn yan_rt_bytes_concat(a: *const Vec<u8>, b: *const Vec<u8
 /// `b` is a `bytes` block.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_bytes_to_list(b: *const Vec<u8>) -> *mut List {
-    let l = yan_rt_list_new(1);
-    // SAFETY: the caller's contract; `l` is a fresh list nothing else borrows.
-    for &c in unsafe { &*b } {
-        unsafe { *yan_rt_list_push(l) = c.into() };
-    }
-    l
+    // SAFETY: the caller's contract.
+    let bytes = unsafe { &*b }.iter().map(|&c| c.into()).collect();
+    leak_list(List::of(crate::elem::U8, bytes))
 }
 
 /// # Safety

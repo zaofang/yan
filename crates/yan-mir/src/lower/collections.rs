@@ -1,12 +1,81 @@
 use super::*;
 
 impl<'a, 'm> Fn<'a, 'm> {
-    /// The address of element `i` of the list or deque block `l`, whose elements are `e`:
-    /// `rt.list_at` with `e`'s slot count, which native code indexes by without reading the
-    /// block's header (#3345).
-    pub(super) fn list_at(&mut self, l: Operand, i: Operand, e: &Shape) -> Operand {
-        let words = Operand::Int(e.width() as i128);
-        self.rt(RtFn::ListAt, Ty::Ptr, vec![l, i, words])
+    /// Element `i` of the list block `l`, whose elements are `e`: `rt.list_at` with `e`'s size,
+    /// which native code indexes by without reading the block's header (#3345).
+    pub(super) fn elem_at(&mut self, l: Operand, i: Operand, e: &Shape) -> At {
+        let e = crate::layout::elem(e);
+        let size = Operand::Int(e.size.into());
+        let p = self.rt(RtFn::ListAt, Ty::Ptr, vec![l, i, size]);
+        At::Mem(p, crate::layout::cells(&e).collect())
+    }
+
+    /// Element `i` of the `deque` or `heap` block `l`, which holds images.
+    pub(super) fn image_at(&mut self, l: Operand, i: Operand, e: &Shape) -> At {
+        let size = Operand::Int(8 * e.width() as i128);
+        At::Words(self.rt(RtFn::ListAt, Ty::Ptr, vec![l, i, size]), 0)
+    }
+
+    /// Element `i` of the list, `deque` or `heap` block `l` of shape `s`.
+    pub(super) fn item_at(&mut self, l: Operand, i: Operand, s: &Shape) -> At {
+        match s {
+            Shape::List(e) => self.elem_at(l, i, e),
+            Shape::Heap(e) | Shape::Deque(e) => self.image_at(l, i, e),
+            _ => unreachable!("a block of elements"),
+        }
+    }
+
+    /// The operands that say how a list holds elements `e`: their size and their layout's text, 0
+    /// when it holds images (`yan_rt::elem`).
+    fn stored(&mut self, e: &Shape) -> [Operand; 2] {
+        let e = crate::layout::elem(e);
+        let text = if e.is_image() {
+            Operand::Int(0)
+        } else {
+            self.lit(&e.to_string())
+        };
+        [Operand::Int(e.size.into()), text]
+    }
+
+    pub(super) fn list_new(&mut self, e: &Shape) -> Operand {
+        let how = self.stored(e);
+        self.rt(RtFn::ListNew, Ty::Ptr, how.into())
+    }
+
+    /// An empty `deque` or `heap` block, which holds images: `yan-rt` orders and moves them.
+    fn images_new(&mut self, e: &Shape) -> Operand {
+        let size = Operand::Int(8 * e.width() as i128);
+        self.rt(RtFn::ListNew, Ty::Ptr, vec![size, Operand::Int(0)])
+    }
+
+    /// The owned list block `l` of elements `e`, made to hold images (`to_images`) or back.
+    pub(super) fn restore(&mut self, l: &Operand, e: &Shape, to_images: bool) {
+        let how = self.stored(e);
+        if how[1] == Operand::Int(0) {
+            return;
+        }
+        let [size, text] = if to_images {
+            [Operand::Int(8 * e.width() as i128), Operand::Int(0)]
+        } else {
+            how
+        };
+        self.emit(Inst::Rt {
+            dst: None,
+            f: RtFn::ListStoreAs,
+            args: vec![l.clone(), size, text],
+        });
+    }
+
+    /// Appends `v`, an `e`, to the list block `l`.
+    pub(super) fn append(&mut self, l: &Operand, e: &Shape, v: Vec<Operand>) {
+        let p = self.rt(RtFn::ListPush, Ty::Ptr, vec![l.clone()]);
+        self.write(&At::elem(p, e), v);
+    }
+
+    /// Inserts `v`, an `e`, at index `i` of the list block `l`, as `list.insert` clamps it.
+    pub(super) fn insert_at(&mut self, l: &Operand, i: &Operand, e: &Shape, v: Vec<Operand>) {
+        let p = self.rt(RtFn::ListInsert, Ty::Ptr, vec![l.clone(), i.clone()]);
+        self.write(&At::elem(p, e), v);
     }
 
     pub(super) fn deque_call(&mut self, id: registry::Id, c: &y::Call, dst: Option<Var>) -> R<()> {
@@ -33,13 +102,11 @@ impl<'a, 'm> Fn<'a, 'm> {
                     if !matches!(s, Shape::List(_)) {
                         return unsupported("`deque` of a non-list");
                     }
-                    self.owned(&conv, a, &s)?.remove(0)
+                    let l = self.owned(&conv, a, &s)?.remove(0);
+                    self.restore(&l, &e, true);
+                    l
                 }
-                None => self.rt(
-                    RtFn::ListNew,
-                    Ty::Ptr,
-                    vec![Operand::Int(e.width() as i128)],
-                ),
+                None => self.images_new(&e),
             };
             // `maxlen` is an `int | None`: `None` leaves the deque unbounded.
             let l = match limit {
@@ -49,18 +116,14 @@ impl<'a, 'm> Fn<'a, 'm> {
                     let (bounded, open) = self.branch(some);
                     let join = self.block_new();
                     self.cur = bounded;
-                    let d = self.rt(
-                        RtFn::ListNew,
-                        Ty::Ptr,
-                        vec![Operand::Int(e.width() as i128)],
-                    );
+                    let d = self.images_new(&e);
                     self.emit(Inst::Rt {
                         dst: None,
                         f: RtFn::DqLimit,
                         args: vec![d.clone(), m],
                     });
                     let out = self.rt(RtFn::DqExtend, Ty::Ptr, vec![d.clone(), l.clone()]);
-                    self.glue(&Shape::List(Box::new(e)), &[out]);
+                    self.glue(&Shape::Deque(Box::new(e)), &[out]);
                     self.emit(Inst::Copy { dst: r, src: d });
                     self.goto(join);
                     self.cur = open;
@@ -109,7 +172,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     self.cur = evict;
                     self.goto(drop_it);
                     self.cur = drop_it;
-                    let old = self.read(&At::Mem(out.clone(), 0), &e);
+                    let old = self.read(&At::Words(out.clone(), 0), &e);
                     self.glue(&e, &old);
                     self.goto(join);
                 }
@@ -129,7 +192,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     "bounds.pop_deque"
                 }));
                 self.cur = good;
-                let v = self.read(&At::Mem(out.clone(), 0), &e);
+                let v = self.read(&At::Words(out.clone(), 0), &e);
                 self.free(RtFn::EnvFree, out);
                 set(self, v);
             }
@@ -151,8 +214,8 @@ impl<'a, 'm> Fn<'a, 'm> {
                 } else {
                     self.scalar_op(ScalarOp::AddChecked, I64, vec![n, Operand::Int(-1)])
                 };
-                let p = self.list_at(l, i, &e);
-                let top = self.read(&At::Mem(p, 0), &e);
+                let at = self.image_at(l, i, &e);
+                let top = self.read(&at, &e);
                 let top = self.clone_value(top, &e)?;
                 set(self, Self::variant_value(&ds, "Some", top));
                 self.goto(join);
@@ -164,7 +227,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 }
                 let src = self.owned(xc, x, &xs)?.remove(0);
                 let out = self.rt(RtFn::DqExtend, Ty::Ptr, vec![l, src]);
-                self.glue(&Shape::List(e), &[out]);
+                self.glue(&Shape::Deque(e), &[out]);
             }
             (id::STD_COLLECTIONS_DEQUE_ROTATE, [(_, n)]) => {
                 let n = self.scalar1(n)?;
@@ -176,7 +239,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             }
             (id::STD_COLLECTIONS_DEQUE_CLEAR, []) => {
                 let out = self.rt(RtFn::DqTake, Ty::Ptr, vec![l]);
-                self.glue(&Shape::List(e), &[out]);
+                self.glue(&Shape::Deque(e), &[out]);
             }
             (id::STD_COLLECTIONS_DEQUE_MAXLEN, []) => {
                 let Some(d) = &dst else {
@@ -256,35 +319,27 @@ impl<'a, 'm> Fn<'a, 'm> {
                 };
                 let bl = bv[0].clone();
                 let m = self.rt(RtFn::ListLen, I64, vec![bl.clone()]);
-                let out = self.rt(
-                    RtFn::ListNew,
-                    Ty::Ptr,
-                    vec![Operand::Int((e.width() + f.width()) as i128)],
-                );
+                let both = Shape::Tuple(vec![(*e).clone(), (*f).clone()]);
+                let out = self.list_new(&both);
                 self.each(n, |me, i| {
                     me.each(m.clone(), |me, j| {
                         let mut pair = me.element(&xs, i.clone(), &e)?;
                         pair.extend(me.element(&bl, j, &f)?);
-                        let slot = me.rt(RtFn::ListPush, Ty::Ptr, vec![out.clone()]);
-                        me.write(&At::Mem(slot, 0), pair);
+                        me.append(&out, &both, pair);
                         Ok(())
                     })
                 })?;
                 out
             }
             id::STD_ITERTOOLS_PAIRWISE => {
-                let out = self.rt(
-                    RtFn::ListNew,
-                    Ty::Ptr,
-                    vec![Operand::Int((2 * e.width()) as i128)],
-                );
+                let both = Shape::Tuple(vec![(*e).clone(), (*e).clone()]);
+                let out = self.list_new(&both);
                 let pairs = self.scalar_op(ScalarOp::SubChecked, I64, vec![n, Operand::Int(1)]);
                 self.each(pairs, |me, i| {
                     let mut pair = me.element(&xs, i.clone(), &e)?;
                     let next = me.scalar_op(ScalarOp::AddChecked, I64, vec![i, Operand::Int(1)]);
                     pair.extend(me.element(&xs, next, &e)?);
-                    let slot = me.rt(RtFn::ListPush, Ty::Ptr, vec![out.clone()]);
-                    me.write(&At::Mem(slot, 0), pair);
+                    me.append(&out, &both, pair);
                     Ok(())
                 })?;
                 out
@@ -331,15 +386,10 @@ impl<'a, 'm> Fn<'a, 'm> {
         let acc = self.var(e.clone());
         self.zero_locals(&acc.locals);
         let started = self.local(I64);
-        let out = self.rt(
-            RtFn::ListNew,
-            Ty::Ptr,
-            vec![Operand::Int(e.width() as i128)],
-        );
+        let out = self.list_new(e);
         let push = |me: &mut Self, v: Vec<Operand>| -> R<()> {
             let v = me.clone_value(v, e)?;
-            let slot = me.rt(RtFn::ListPush, Ty::Ptr, vec![out.clone()]);
-            me.write(&At::Mem(slot, 0), v);
+            me.append(&out, e, v);
             Ok(())
         };
         let has_init = self.scalar_op(ScalarOp::Eq, I64, vec![init[0].clone(), Operand::Int(0)]);
@@ -435,7 +485,7 @@ impl<'a, 'm> Fn<'a, 'm> {
 
     /// Element `i` of the list block `l`, cloned.
     pub(super) fn element(&mut self, l: &Operand, i: Operand, e: &Shape) -> R<Vec<Operand>> {
-        let at = At::Mem(self.list_at(l.clone(), i, e), 0);
+        let at = self.elem_at(l.clone(), i, e);
         let v = self.read(&at, e);
         self.clone_value(v, e)
     }
@@ -484,32 +534,24 @@ impl<'a, 'm> Fn<'a, 'm> {
             vec![Operand::Int(kind as i128), n, r.clone()],
         );
         let count = {
-            let at = At::Mem(
-                self.list_at(sel.clone(), Operand::Int(0), &Shape::Scalar(I64)),
-                0,
-            );
+            let at = self.elem_at(sel.clone(), Operand::Int(0), &Shape::Scalar(I64));
             self.read(&at, &Shape::Scalar(I64)).remove(0)
         };
-        let out = self.rt(RtFn::ListNew, Ty::Ptr, vec![Operand::Int(1)]);
+        let row_shape = Shape::List(Box::new(e.clone()));
+        let out = self.list_new(&row_shape);
         self.each(count, |me, k| {
             let row = me.scalar_op(ScalarOp::MulChecked, I64, vec![k, r.clone()]);
             let row = me.scalar_op(ScalarOp::AddChecked, I64, vec![row, Operand::Int(1)]);
-            let inner = me.rt(
-                RtFn::ListNew,
-                Ty::Ptr,
-                vec![Operand::Int(e.width() as i128)],
-            );
+            let inner = me.list_new(e);
             me.each(r.clone(), |me, j| {
                 let at = me.scalar_op(ScalarOp::AddChecked, I64, vec![row.clone(), j]);
-                let p = me.list_at(sel.clone(), at, &Shape::Scalar(I64));
-                let idx = me.read(&At::Mem(p, 0), &Shape::Scalar(I64)).remove(0);
+                let at = me.elem_at(sel.clone(), at, &Shape::Scalar(I64));
+                let idx = me.read(&at, &Shape::Scalar(I64)).remove(0);
                 let x = me.element(xs, idx, e)?;
-                let slot = me.rt(RtFn::ListPush, Ty::Ptr, vec![inner.clone()]);
-                me.write(&At::Mem(slot, 0), x);
+                me.append(&inner, e, x);
                 Ok(())
             })?;
-            let slot = me.rt(RtFn::ListPush, Ty::Ptr, vec![out.clone()]);
-            me.write(&At::Mem(slot, 0), vec![inner]);
+            me.append(&out, &row_shape, vec![inner]);
             Ok(())
         })?;
         self.free(RtFn::ListFree, sel);
@@ -534,17 +576,14 @@ impl<'a, 'm> Fn<'a, 'm> {
             let mut schema = String::new();
             self.key_schema(&e, &mut schema)?;
             let l = match args.as_slice() {
-                [] => self.rt(
-                    RtFn::ListNew,
-                    Ty::Ptr,
-                    vec![Operand::Int(e.width() as i128)],
-                ),
+                [] => self.images_new(&e),
                 [(conv, a)] => {
                     let (_, s) = self.atom_any(a)?;
                     if !matches!(s, Shape::List(_)) {
                         return unsupported("`heap` of a non-list");
                     }
                     let l = self.owned(conv, a, &s)?.remove(0);
+                    self.restore(&l, &e, true);
                     let schema = self.lit(&schema);
                     hrt(self, RtFn::HeapFix, vec![l.clone(), schema]);
                     l
@@ -572,8 +611,8 @@ impl<'a, 'm> Fn<'a, 'm> {
             }
             (id::STD_COLLECTIONS_HEAP_PUSH, [(xc, x)]) => {
                 let x = self.owned(xc, x, &e)?;
-                let at = self.rt(RtFn::ListPush, Ty::Ptr, vec![l.clone()]);
-                self.write(&At::Mem(at, 0), x);
+                let p = self.rt(RtFn::ListPush, Ty::Ptr, vec![l.clone()]);
+                self.write(&At::Words(p, 0), x);
                 let schema = self.lit(&schema);
                 hrt(self, RtFn::HeapUp, vec![l, schema]);
             }
@@ -586,7 +625,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.cur = bad;
                 self.finish(Term::Panic("bounds.pop_heap"));
                 self.cur = good;
-                let v = self.read(&At::Mem(out.clone(), 0), &e);
+                let v = self.read(&At::Words(out.clone(), 0), &e);
                 self.free(RtFn::EnvFree, out);
                 set(self, v);
             }
@@ -603,8 +642,8 @@ impl<'a, 'm> Fn<'a, 'm> {
                 set(self, Self::variant_value(&ds, "None", vec![]));
                 self.goto(join);
                 self.cur = some;
-                let p = self.list_at(l, Operand::Int(0), &e);
-                let top = self.read(&At::Mem(p, 0), &e);
+                let at = self.image_at(l, Operand::Int(0), &e);
+                let top = self.read(&at, &e);
                 let top = self.clone_value(top, &e)?;
                 set(self, Self::variant_value(&ds, "Some", top));
                 self.goto(join);
@@ -619,7 +658,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     RtFn::HeapPushPop,
                     vec![l, schema, xb.clone(), out.clone()],
                 );
-                let v = self.read(&At::Mem(out.clone(), 0), &e);
+                let v = self.read(&At::Words(out.clone(), 0), &e);
                 self.free(RtFn::EnvFree, xb);
                 self.free(RtFn::EnvFree, out);
                 set(self, v);
@@ -629,6 +668,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let l = self.owned(&conv, h, &Shape::Heap(e.clone()))?.remove(0);
                 let schema = self.lit(&schema);
                 hrt(self, RtFn::HeapSort, vec![l.clone(), schema]);
+                self.restore(&l, &e, false);
                 set(self, vec![l]);
             }
             _ => return unsupported(format!("call of `{}`", c.path.join("."))),
@@ -699,11 +739,10 @@ impl<'a, 'm> Fn<'a, 'm> {
             _ => return unsupported("`range` arity"),
         };
         let n = self.scalar_op(ScalarOp::SubChecked, I64, vec![hi, lo.clone()]);
-        let out = self.rt(RtFn::ListNew, Ty::Ptr, vec![Operand::Int(1)]);
+        let out = self.list_new(&Shape::Scalar(I64));
         self.each(n, |me, i| {
             let x = me.scalar_op(ScalarOp::AddChecked, I64, vec![lo.clone(), i]);
-            let slot = me.rt(RtFn::ListPush, Ty::Ptr, vec![out.clone()]);
-            me.write(&At::Mem(slot, 0), vec![x]);
+            me.append(&out, &Shape::Scalar(I64), vec![x]);
             Ok(())
         })?;
         Ok(out)
@@ -746,13 +785,13 @@ impl<'a, 'm> Fn<'a, 'm> {
             let join = me.block_new();
             me.cur = new;
             let q = me.rt(RtFn::MapPush, Ty::Ptr, vec![m.clone(), buf.clone()]);
-            me.write(&At::Mem(q, 0), val.clone());
+            me.write(&At::Words(q, 0), val.clone());
             me.goto(join);
             me.cur = old;
             me.glue(k, &key);
-            let prev = me.read(&At::Mem(p.clone(), 0), e);
+            let prev = me.read(&At::Words(p.clone(), 0), e);
             me.glue(e, &prev);
-            me.write(&At::Mem(p, 0), val);
+            me.write(&At::Words(p, 0), val);
             me.goto(join);
             me.free(RtFn::EnvFree, buf);
             Ok(())
@@ -827,7 +866,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.finish(Term::Panic("bounds"));
                 self.cur = present;
                 self.free(RtFn::EnvFree, buf);
-                let v = self.read(&At::Mem(p, 0), &e);
+                let v = self.read(&At::Words(p, 0), &e);
                 let v = self.clone_value(v, &e)?;
                 set(self, v);
             }
@@ -847,7 +886,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 set(self, Self::variant_value(&ds, "None", vec![]));
                 self.goto(join);
                 self.cur = some;
-                let v = self.read(&At::Mem(p, 0), &e);
+                let v = self.read(&At::Words(p, 0), &e);
                 let v = self.clone_value(v, &e)?;
                 set(self, Self::variant_value(&ds, "Some", v));
                 self.goto(join);
@@ -862,9 +901,9 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let join = self.block_new();
                 self.cur = new;
                 let q = self.rt(RtFn::MapPush, Ty::Ptr, vec![m, buf.clone()]);
-                self.write(&At::Mem(q.clone(), 0), val.clone());
+                self.write(&At::Words(q.clone(), 0), val.clone());
                 if id == id::STD_DICT_SETDEFAULT {
-                    let v = self.read(&At::Mem(q, 0), &e);
+                    let v = self.read(&At::Words(q, 0), &e);
                     let v = self.clone_value(v, &e)?;
                     set(self, v);
                 }
@@ -873,13 +912,13 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.glue(&k, &key);
                 if id == id::STD_DICT_SETDEFAULT {
                     self.glue(&e, &val);
-                    let v = self.read(&At::Mem(p, 0), &e);
+                    let v = self.read(&At::Words(p, 0), &e);
                     let v = self.clone_value(v, &e)?;
                     set(self, v);
                 } else {
-                    let prev = self.read(&At::Mem(p.clone(), 0), &e);
+                    let prev = self.read(&At::Words(p.clone(), 0), &e);
                     self.glue(&e, &prev);
-                    self.write(&At::Mem(p, 0), val);
+                    self.write(&At::Words(p, 0), val);
                 }
                 self.goto(join);
                 self.free(RtFn::EnvFree, buf);
@@ -904,9 +943,9 @@ impl<'a, 'm> Fn<'a, 'm> {
                 }
                 self.goto(join);
                 self.cur = some;
-                let kv = self.read(&At::Mem(out.clone(), 0), &k);
+                let kv = self.read(&At::Words(out.clone(), 0), &k);
                 self.glue(&k, &kv);
-                let v = self.read(&At::Mem(out.clone(), kw), &e);
+                let v = self.read(&At::Words(out.clone(), kw), &e);
                 match &ds {
                     Some(ds) => set(self, Self::variant_value(ds, "Some", v)),
                     None => self.glue(&e, &v),
@@ -924,22 +963,25 @@ impl<'a, 'm> Fn<'a, 'm> {
                     id::STD_DICT_KEYS | id::STD_DICT_ITER => (true, false),
                     _ => (false, true),
                 };
-                let words = if take_k { k.width() } else { 0 } + if take_v { e.width() } else { 0 };
-                let l = self.rt(RtFn::ListNew, Ty::Ptr, vec![Operand::Int(words as i128)]);
+                let item = match (take_k, take_v) {
+                    (true, true) => Shape::Tuple(vec![k.clone(), e.clone()]),
+                    (true, false) => k.clone(),
+                    _ => e.clone(),
+                };
+                let l = self.list_new(&item);
                 let n = self.rt(RtFn::MapLen, I64, vec![m.clone()]);
                 self.each(n, |me, i| {
                     let at = me.rt(RtFn::MapAt, Ty::Ptr, vec![m.clone(), i]);
                     let mut x = Vec::new();
                     if take_k {
-                        let kv = me.read(&At::Mem(at.clone(), 0), &k);
+                        let kv = me.read(&At::Words(at.clone(), 0), &k);
                         x.extend(me.clone_value(kv, &k)?);
                     }
                     if take_v {
-                        let ev = me.read(&At::Mem(at, kw), &e);
+                        let ev = me.read(&At::Words(at, kw), &e);
                         x.extend(me.clone_value(ev, &e)?);
                     }
-                    let slot = me.rt(RtFn::ListPush, Ty::Ptr, vec![l.clone()]);
-                    me.write(&At::Mem(slot, 0), x);
+                    me.append(&l, &item, x);
                     Ok(())
                 })?;
                 set(self, vec![l]);
@@ -952,8 +994,8 @@ impl<'a, 'm> Fn<'a, 'm> {
 
 #[cfg(test)]
 mod tests {
-    /// `rt.list_at` carries the element's slot count, the operand native code indexes by
-    /// (#3345): 2 for a record of two words, 1 for the list of their indices.
+    /// `rt.list_at` carries the element's size, the operand native code indexes by (#3345): 16
+    /// for a record of two `i64`, 8 for an `i64`.
     #[test]
     fn list_access_names_the_element_width() {
         let src = "module t\nrecord P { pub a: i64, pub b: i64 }\npub fn main(cap io: Io) -> Unit {\n    var xs: List[P] = std.list.new[P]()\n    let p: P = P { a: 1, b: 2 }\n    std.list.append[P](inout xs, sink p)\n    let q: P = xs[0]\n    var ns: List[i64] = std.list.new[i64]()\n    std.list.append[i64](inout ns, sink 3)\n    let n: i64 = ns[0]\n    let a: i64 = q.b\n    let s: Str = std.fmt.show[i64](let a)\n    let t: Str = std.fmt.show[i64](let n)\n    std.io.print(cap io, let s)\n    std.io.print(cap io, let t)\n    ret ()\n}\n";
@@ -965,6 +1007,6 @@ mod tests {
             .filter_map(|l| l.split_once("rt.list_at(")?.1.split_once(')'))
             .filter_map(|(args, _)| args.rsplit(", ").next())
             .collect();
-        assert_eq!(widths, ["2", "1"], "{text}");
+        assert_eq!(widths, ["16", "8"], "{text}");
     }
 }

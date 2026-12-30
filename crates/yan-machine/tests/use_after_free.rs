@@ -84,6 +84,14 @@ fn main_of(insts: Vec<Inst>, locals: usize) -> Program {
     }
 }
 
+fn list_new() -> Inst {
+    Inst::Rt {
+        dst: Some(0),
+        f: RtFn::ListNew,
+        args: vec![Operand::Int(8), Operand::Int(0)],
+    }
+}
+
 /// A one-element list whose element block is freed, then sliced `lo..hi` (`free_first`), or
 /// sliced before the free.
 fn slice_of_freed_list(free_first: bool, lo: i128, hi: i128) -> Program {
@@ -94,7 +102,7 @@ fn slice_of_freed_list(free_first: bool, lo: i128, hi: i128) -> Program {
         args: vec![Operand::Local(0), Operand::Int(lo), Operand::Int(hi)],
     };
     let mut insts = vec![
-        rt(Some(0), RtFn::ListNew, Operand::Int(1)),
+        list_new(),
         rt(Some(1), RtFn::ListPush, Operand::Local(0)),
         rt(Some(2), RtFn::ListData, Operand::Local(0)),
     ];
@@ -143,12 +151,7 @@ fn handle_kinds() -> [(&'static str, Inst, RtFn, RtFn); 3] {
         args: vec![Operand::Int(1), Operand::Int(1), Operand::Str(0)],
     };
     [
-        (
-            "List",
-            rt(Some(0), RtFn::ListNew, Operand::Int(1)),
-            RtFn::ListFree,
-            RtFn::ListLen,
-        ),
+        ("List", list_new(), RtFn::ListFree, RtFn::ListLen),
         ("Map", map_new, RtFn::MapFree, RtFn::MapLen),
         (
             "bytes",

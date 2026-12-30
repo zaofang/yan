@@ -1,7 +1,7 @@
 //! C-ABI entry points of `std.path` for native code. A `Path` block is a `Str` block holding the
 //! normalized text, so both share allocation and release (R587 to R591).
 
-use crate::abi::{List, panic, str_block, yan_rt_list_new, yan_rt_list_push};
+use crate::abi::{List, panic, str_block};
 use crate::path;
 
 fn text<'a>(s: *const String) -> &'a str {
@@ -107,12 +107,8 @@ pub unsafe extern "C" fn yan_rt_path_relative_to(
 /// `p` is a `Path` block.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_path_parts(win: i64, p: *const String) -> *mut List {
-    let l = yan_rt_list_new(1);
-    for part in path::parts(w(win), text(p)) {
-        // SAFETY: `l` is a fresh list of one-word elements that nothing else borrows.
-        unsafe { *yan_rt_list_push(l) = str_block(&part) as u64 };
-    }
-    l
+    let parts = path::parts(w(win), text(p));
+    crate::abi::str_list(parts.iter().map(|p| &**p))
 }
 
 /// `drive` (0), `root` (1) or `anchor` (2) of a `WindowsPath`.

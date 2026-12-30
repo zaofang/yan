@@ -53,7 +53,7 @@ impl Fn<'_, '_> {
             if !Self::has_heap(&s) {
                 continue;
             }
-            let at = At::Mem(block.clone(), at as u32);
+            let at = At::Words(block.clone(), at as u32);
             let v = self.read(&at, &s);
             let Ok(c) = self.clone_value(v, &s) else {
                 self.finish(Term::Panic("value.closure_copy"));

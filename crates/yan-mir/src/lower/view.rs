@@ -25,7 +25,7 @@ impl<'a, 'm> Fn<'a, 'm> {
     /// list whatever a fourth slot says.
     pub(super) fn view_slot(&mut self, v: &[Operand], i: Operand, e: &Shape) -> At {
         let k = self.view_index(v, i);
-        At::Mem(self.list_at(v[0].clone(), k, e), 0)
+        self.elem_at(v[0].clone(), k, e)
     }
 
     /// Element `i` of the view `v` counted from its block's start, after checking `i` against
@@ -53,7 +53,7 @@ impl<'a, 'm> Fn<'a, 'm> {
     /// `View[u8]`'s element is the byte's value, the others are read in place.
     pub(super) fn run_at(&mut self, src: &[Operand], k: Operand, e: &Shape) -> At {
         let Some(kind) = src.get(1) else {
-            return At::Mem(self.list_at(src[0].clone(), k, e), 0);
+            return self.elem_at(src[0].clone(), k, e);
         };
         let c = self.local(U8);
         let bytes = self.scalar_op(ScalarOp::Eq, I64, vec![kind.clone(), Operand::Int(1)]);
@@ -69,11 +69,13 @@ impl<'a, 'm> Fn<'a, 'm> {
         });
         self.goto(join);
         self.cur = no;
-        let p = self.list_at(src[0].clone(), k, e);
+        let At::Mem(p, _) = self.elem_at(src[0].clone(), k, e) else {
+            unreachable!("a list element")
+        };
         self.emit(Inst::Load {
             dst: c,
             ptr: p,
-            at: Cell::word(0),
+            at: Cell { offset: 0, size: 1 },
         });
         self.goto(join);
         self.cur = join;
@@ -133,7 +135,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         if Self::has_heap(e) {
             let n = self.rt(RtFn::ListLen, I64, vec![l.clone()]);
             self.each(n, |me, i| {
-                let at = At::Mem(me.list_at(l.clone(), i, e), 0);
+                let at = me.elem_at(l.clone(), i, e);
                 let ev = me.read(&at, e);
                 let c = me.clone_value(ev, e)?;
                 me.write(&at, c);
@@ -337,7 +339,7 @@ mod tests {
             .find(|l| l.contains("rt.list_at("))
             .and_then(|l| l.split_whitespace().next())
             .expect("the element is a list slot");
-        assert!(fill.contains(&format!("store {slot}[0], ")), "{fill}");
+        assert!(fill.contains(&format!("store {slot}[+0:1], ")), "{fill}");
     }
 
     /// A view slice clamps its bounds with no overflow check: every sum it forms is in range

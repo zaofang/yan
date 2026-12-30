@@ -1,24 +1,27 @@
-//! A list block: its elements' slots and their count. Native code reads the pointer and the count
-//! in place (decision #3178 item 2). An element of no slots takes no space, so the count is kept
-//! rather than derived from the slots (#1522).
+//! A list block: its elements, laid out as [`Stored`] says, and their count. Native code reads the
+//! pointer and the count in place (decision #3178 item 2). An element can take no space, so the
+//! count is kept rather than derived from the bytes (#4661).
 
 use std::borrow::Cow;
-use std::mem::ManuallyDrop;
+use std::mem::{ManuallyDrop, MaybeUninit};
 use std::ops::{Deref, DerefMut};
+
+use crate::elem::{Elem, Stored};
 
 #[repr(C)]
 pub struct List {
-    ptr: *mut u64,
+    ptr: *mut u8,
     len: usize,
-    /// Of the buffer, in slots.
+    /// Of the buffer, in words.
     cap: usize,
-    /// Slots per element.
-    words: usize,
+    /// Bytes per element.
+    size: usize,
+    elem: Option<&'static Elem>,
     /// A `deque`'s `maxlen`, or -1 (`yan_rt::dq`).
     pub(crate) limit: i64,
 }
 
-// SAFETY: `List` owns its buffer as a `Vec<u64>` does.
+// SAFETY: `List` owns its buffer as a `Vec` does.
 unsafe impl Send for List {}
 // SAFETY: as above; shared access only reads.
 unsafe impl Sync for List {}
@@ -27,22 +30,32 @@ unsafe impl Sync for List {}
 pub const LIST_PTR: usize = std::mem::offset_of!(List, ptr);
 pub const LIST_LEN: usize = std::mem::offset_of!(List, len);
 
+/// The buffer: words, so that every element is aligned, of which the elements' bytes are
+/// initialized.
+type Buf = Vec<MaybeUninit<u64>>;
+
 impl List {
-    pub fn new(words: usize) -> Self {
-        Self::of(words, Vec::new())
+    pub fn new(of: Stored) -> Self {
+        List {
+            ptr: std::ptr::dangling_mut::<u64>().cast(),
+            len: 0,
+            cap: 0,
+            size: of.size(),
+            elem: of.elem,
+            limit: -1,
+        }
     }
 
     /// A list of the elements whose images are `slots`, [`List::stride`] apart.
-    pub fn of(words: usize, slots: Vec<u64>) -> Self {
-        let mut l = List {
-            ptr: std::ptr::dangling_mut(),
-            len: 0,
-            cap: 0,
-            words,
-            limit: -1,
-        };
+    pub fn of(of: Stored, slots: Vec<u64>) -> Self {
+        let mut l = List::new(of);
         l.put(slots);
         l
+    }
+
+    /// A list of images of `words` slots each.
+    pub fn images(words: usize, slots: Vec<u64>) -> Self {
+        Self::of(Stored::images(words), slots)
     }
 
     pub fn len(&self) -> usize {
@@ -53,28 +66,56 @@ impl List {
         self.len == 0
     }
 
+    pub fn stored(&self) -> Stored {
+        Stored {
+            slots: self.words(),
+            elem: self.elem,
+        }
+    }
+
+    /// Slots per element.
     pub fn words(&self) -> usize {
-        self.words
+        self.elem.map_or(self.size / 8, |e| e.slots.len())
     }
 
     /// Slots between the images of two elements in [`List::slots`] and [`List::edit`]: an element
     /// of no slots has an image of one, so that images count elements.
     pub fn stride(&self) -> usize {
-        self.words.max(1)
+        self.words().max(1)
+    }
+
+    fn bytes(&self) -> &[u8] {
+        // SAFETY: `ptr` holds `len` initialized elements (dangling when empty).
+        unsafe { std::slice::from_raw_parts(self.ptr, self.len * self.size) }
+    }
+
+    fn bytes_mut(&mut self) -> &mut [u8] {
+        // SAFETY: as in `bytes`, and `self` is borrowed mutably.
+        unsafe { std::slice::from_raw_parts_mut(self.ptr, self.len * self.size) }
     }
 
     /// The elements' images.
     pub fn slots(&self) -> Cow<'_, [u64]> {
-        if self.words == 0 {
-            return vec![0; self.len].into();
+        match self.elem {
+            _ if self.size == 0 => vec![0; self.len * self.stride()].into(),
+            None => {
+                // SAFETY: the elements are initialized words.
+                unsafe { std::slice::from_raw_parts(self.ptr.cast(), self.len * self.size / 8) }
+                    .into()
+            }
+            Some(e) => {
+                let mut out = Vec::with_capacity(self.len * self.stride());
+                for b in self.bytes().chunks_exact(self.size) {
+                    e.unpack(b, &mut out);
+                }
+                out.into()
+            }
         }
-        // SAFETY: `ptr` holds `len` elements of `words` initialized slots (dangling when empty).
-        unsafe { std::slice::from_raw_parts(self.ptr, self.len * self.words) }.into()
     }
 
     /// The images as a `Vec`, to change them; stored back when the guard drops, unwinding
     /// included. The list is empty meanwhile, so a guard that is never dropped leaks the slots and
-    /// frees nothing twice.
+    /// frees nothing twice. It costs the length of a list that does not hold images.
     pub fn edit(&mut self) -> Edit<'_> {
         let v = self.take();
         Edit {
@@ -88,39 +129,39 @@ impl List {
     /// # Safety
     /// `x` holds the slots of an element.
     pub(crate) unsafe fn image<'a>(&self, x: *const u64) -> &'a [u64] {
-        if self.words == 0 {
+        if self.words() == 0 {
             return &[0];
         }
         // SAFETY: the caller's contract.
-        unsafe { std::slice::from_raw_parts(x, self.words) }
+        unsafe { std::slice::from_raw_parts(x, self.words()) }
     }
 
     /// The slots of the element with image `e` into `out`.
     ///
     /// # Safety
-    /// `out` has room for an element.
+    /// `out` has room for an element's slots.
     pub(crate) unsafe fn give(&self, e: &[u64], out: *mut u64) {
         // SAFETY: the caller's contract; an image has at least `words` slots.
-        unsafe { std::ptr::copy_nonoverlapping(e.as_ptr(), out, self.words) };
+        unsafe { std::ptr::copy_nonoverlapping(e.as_ptr(), out, self.words()) };
     }
 
-    /// The slots of a new last element, zero, valid until the list next grows.
+    /// A new last element, zero, valid until the list next grows.
     #[inline]
-    pub(crate) fn push(&mut self) -> *mut u64 {
-        let (at, w) = (self.len * self.words, self.words);
-        if self.cap - at < w {
+    pub(crate) fn push(&mut self) -> *mut u8 {
+        let (at, n) = (self.len * self.size, self.size);
+        if 8 * self.cap - at < n {
             self.grow();
         }
         self.len += 1;
-        // SAFETY: the buffer has room for `w` more slots past `at`. Past one slot, all but the
-        // last are cleared at once and the last is stored apart, as `Vec::resize` does.
+        // SAFETY: the buffer has room for `n` more bytes past `at`, a multiple of `n`. One scalar,
+        // the common case, is a single store.
         unsafe {
             let p = self.ptr.add(at);
-            if w > 1 {
-                std::ptr::write_bytes(p, 0, w - 1);
-            }
-            if w > 0 {
-                p.add(w - 1).write(0);
+            match n {
+                8 => p.cast::<u64>().write(0),
+                4 => p.cast::<u32>().write(0),
+                1 => p.write(0),
+                _ => std::ptr::write_bytes(p, 0, n),
             }
             p
         }
@@ -130,57 +171,145 @@ impl List {
     #[cold]
     #[inline(never)]
     fn grow(&mut self) {
-        let n = self.len * self.words;
-        // SAFETY: the parts came from a `Vec<u64>`. `reserve` frees nothing when it fails, so
-        // the parts stay valid until they are replaced.
-        let mut v = ManuallyDrop::new(unsafe { Vec::from_raw_parts(self.ptr, n, self.cap) });
-        v.reserve(self.words);
-        (self.ptr, self.cap) = (v.as_mut_ptr(), v.capacity());
+        let used = (self.len * self.size).div_ceil(8);
+        // SAFETY: the parts came from a `Buf`. `reserve` frees nothing when it fails, so the parts
+        // stay valid until they are replaced.
+        let mut v =
+            ManuallyDrop::new(unsafe { Buf::from_raw_parts(self.ptr.cast(), used, self.cap) });
+        v.reserve(self.size.div_ceil(8));
+        (self.ptr, self.cap) = (v.as_mut_ptr().cast(), v.capacity());
     }
 
-    /// The slots of element `i`, which is in range.
-    pub(crate) fn at(&mut self, i: usize) -> *mut u64 {
+    /// Element `i`, which is in range.
+    pub(crate) fn at(&mut self, i: usize) -> *mut u8 {
         debug_assert!(i < self.len);
         // SAFETY: within the buffer.
-        unsafe { self.ptr.add(i * self.words) }
+        unsafe { self.ptr.add(i * self.size) }
     }
 
-    pub(crate) fn data(&mut self) -> *mut u64 {
+    pub(crate) fn data(&mut self) -> *mut u8 {
         self.ptr
+    }
+
+    /// A new element `i`, zero; later ones shift up.
+    pub(crate) fn insert(&mut self, i: usize) -> *mut u8 {
+        self.push();
+        let (n, i) = (self.size, i * self.size);
+        self.bytes_mut()[i..].rotate_right(n);
+        self.at(i.checked_div(n).unwrap_or(0))
+    }
+
+    pub(crate) fn remove(&mut self, i: usize) {
+        let (n, i) = (self.size, i * self.size);
+        self.bytes_mut()[i..].rotate_left(n);
+        self.len -= 1;
+    }
+
+    pub(crate) fn reverse(&mut self) {
+        let (n, len) = (self.size, self.len);
+        let bytes = self.bytes_mut();
+        for i in 0..len / 2 {
+            let (a, b) = bytes.split_at_mut((len - 1 - i) * n);
+            a[i * n..(i + 1) * n].swap_with_slice(&mut b[..n]);
+        }
+    }
+
+    /// A list of the elements `from..to`, which are in range.
+    pub(crate) fn range(&self, from: usize, to: usize) -> List {
+        let (mut l, bytes) = (List::new(self.stored()), &self.bytes()[from * self.size..]);
+        let n = (to - from) * self.size;
+        let mut v = ManuallyDrop::new(Buf::with_capacity(n.div_ceil(8)));
+        // SAFETY: `n` bytes of the elements, into a buffer with room for them.
+        unsafe { std::ptr::copy_nonoverlapping(bytes[..n].as_ptr(), v.as_mut_ptr().cast(), n) };
+        (l.ptr, l.cap, l.len) = (v.as_mut_ptr().cast(), v.capacity(), to - from);
+        l
+    }
+
+    /// A list of the elements at `indices`, which are in range.
+    pub(crate) fn pick(&self, indices: impl IntoIterator<Item = usize>) -> List {
+        let (mut l, n) = (List::new(self.stored()), self.size);
+        for i in indices {
+            let at = l.push();
+            let e = &self.bytes()[i * n..(i + 1) * n];
+            // SAFETY: a new element, in another list's buffer.
+            unsafe { std::ptr::copy_nonoverlapping(e.as_ptr(), at, n) };
+        }
+        l
+    }
+
+    /// The elements in the order of permutation `p`.
+    pub(crate) fn permute(&mut self, p: &[usize]) {
+        let limit = self.limit;
+        *self = self.pick(p.iter().copied());
+        self.limit = limit;
+    }
+
+    /// Holds the elements as `of` says from now on.
+    pub(crate) fn store_as(&mut self, of: Stored) {
+        debug_assert_eq!(self.words(), of.slots);
+        let v = self.take();
+        (self.size, self.elem) = (of.size(), of.elem);
+        self.put(v);
     }
 
     /// The images, leaving the list empty.
     fn take(&mut self) -> Vec<u64> {
-        let n = std::mem::take(&mut self.len);
-        let cap = std::mem::take(&mut self.cap);
-        let p = std::mem::replace(&mut self.ptr, std::ptr::dangling_mut());
-        if self.words == 0 {
-            return vec![0; n];
+        if self.elem.is_some() || self.size == 0 {
+            let v = self.slots().into_owned();
+            self.free();
+            return v;
         }
-        // SAFETY: the parts came from a `Vec<u64>`, and `self` no longer holds them.
-        unsafe { Vec::from_raw_parts(p, n * self.words, cap) }
+        let n = std::mem::take(&mut self.len) * self.size / 8;
+        let cap = std::mem::take(&mut self.cap);
+        let p = std::mem::replace(&mut self.ptr, std::ptr::dangling_mut::<u64>().cast());
+        // SAFETY: the parts came from a `Vec` of words, all initialized, and `self` no longer
+        // holds them.
+        unsafe { Vec::from_raw_parts(p.cast(), n, cap) }
     }
 
     /// Stores images in an empty list.
     fn put(&mut self, v: Vec<u64>) {
-        debug_assert_eq!((self.cap, v.len() % self.stride()), (0, 0));
-        self.len = v.len() / self.stride();
-        if self.words > 0 {
-            let mut v = ManuallyDrop::new(v);
-            (self.ptr, self.cap) = (v.as_mut_ptr(), v.capacity());
+        let stride = self.stride();
+        debug_assert_eq!((self.len, v.len() % stride), (0, 0));
+        let n = v.len() / stride;
+        match self.elem {
+            _ if self.size == 0 => self.len = n,
+            None => {
+                self.free();
+                let mut v = ManuallyDrop::new(v);
+                (self.ptr, self.cap, self.len) = (v.as_mut_ptr().cast(), v.capacity(), n);
+            }
+            Some(e) => {
+                for image in v.chunks_exact(stride) {
+                    let at = self.push();
+                    // SAFETY: a new element of `size` bytes, which nothing else borrows.
+                    e.pack(image, unsafe {
+                        std::slice::from_raw_parts_mut(at, self.size)
+                    });
+                }
+            }
         }
+    }
+
+    /// Frees the buffer, leaving the list empty.
+    fn free(&mut self) {
+        self.len = 0;
+        let cap = std::mem::take(&mut self.cap);
+        let p = std::mem::replace(&mut self.ptr, std::ptr::dangling_mut::<u64>().cast());
+        // SAFETY: the parts came from a `Buf`, and `self` no longer holds them.
+        drop(unsafe { Buf::from_raw_parts(p.cast(), 0, cap) });
     }
 }
 
 impl Drop for List {
     fn drop(&mut self) {
-        drop(self.take());
+        self.free();
     }
 }
 
 impl Clone for List {
     fn clone(&self) -> Self {
-        let mut l = Self::of(self.words, self.slots().into_owned());
+        let mut l = self.range(0, self.len);
         l.limit = self.limit;
         l
     }
@@ -218,13 +347,13 @@ mod tests {
 
     #[test]
     fn changes_through_the_guard_are_kept() {
-        let mut l = List::new(1);
+        let mut l = List::new(Stored::images(1));
         for i in 0..100 {
             l.edit().push(i);
         }
         assert_eq!((l.len(), l.slots()[99]), (100, 99));
         // SAFETY: a new element of one slot.
-        unsafe { l.push().write(7) };
+        unsafe { l.push().cast::<u64>().write(7) };
         assert_eq!((l.len(), l.slots()[100]), (101, 7));
         l.edit().truncate(3);
         assert_eq!(l.clone().slots()[..], [0, 1, 2]);
@@ -232,7 +361,7 @@ mod tests {
 
     #[test]
     fn a_wide_element_is_zeroed_when_pushed() {
-        let mut l = List::of(3, vec![1; 9]);
+        let mut l = List::images(3, vec![1; 9]);
         l.edit().truncate(3);
         l.push();
         assert_eq!((l.len(), &*l.slots()), (2, &[1, 1, 1, 0, 0, 0][..]));
@@ -240,7 +369,7 @@ mod tests {
 
     #[test]
     fn elements_of_no_slots_are_counted() {
-        let mut l = List::new(0);
+        let mut l = List::new(Stored::images(0));
         for _ in 0..3 {
             l.push();
         }
@@ -252,7 +381,7 @@ mod tests {
 
     #[test]
     fn a_panic_under_the_guard_keeps_the_parts() {
-        let mut l = List::of(1, vec![1, 2]);
+        let mut l = List::images(1, vec![1, 2]);
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let mut v = l.edit();
             v.extend(0..1000);
@@ -264,12 +393,49 @@ mod tests {
 
     #[test]
     fn a_forgotten_guard_leaves_an_empty_list() {
-        let mut l = List::of(1, vec![1, 2]);
+        let mut l = List::images(1, vec![1, 2]);
         let mut v = l.edit();
         v.extend(0..1000);
         std::mem::forget(v);
         assert!(l.is_empty());
         l.edit().push(7);
         assert_eq!(l.slots()[..], [7]);
+    }
+
+    /// `(bool, i32)`, the `i32` first.
+    fn packed() -> Stored {
+        Stored::new(2, "8 4u1 0i4")
+    }
+
+    #[test]
+    fn a_packed_list_gives_images_and_takes_them_back() {
+        let images = |n: i64| (0..n).flat_map(|i| [i as u64 & 1, -i as u64]).collect();
+        let mut l = List::of(packed(), images(5));
+        assert_eq!((l.len(), l.words(), l.data() as usize % 8), (5, 2, 0));
+        assert_eq!(l.bytes()[8..13], [0xff, 0xff, 0xff, 0xff, 1]);
+        assert_eq!(*l.slots(), images(5));
+        l.edit().truncate(6);
+        assert_eq!((l.len(), l.clone().slots()), (3, images(3).into()));
+        l.store_as(Stored::images(2));
+        assert_eq!((l.bytes().len(), &*l.slots()), (48, &*images(3)));
+    }
+
+    #[test]
+    fn elements_move_whole() {
+        for of in [packed(), Stored::images(2)] {
+            let mut l = List::of(of, vec![0, 1, 0, 2, 0, 3]);
+            let second = |l: &List| l.slots().chunks(2).map(|e| e[1]).collect::<Vec<_>>();
+            l.insert(1);
+            assert_eq!(second(&l), [1, 0, 2, 3]);
+            l.insert(4);
+            assert_eq!(second(&l), [1, 0, 2, 3, 0]);
+            l.remove(1);
+            l.remove(3);
+            l.reverse();
+            assert_eq!(second(&l), [3, 2, 1]);
+            l.permute(&[2, 0, 1]);
+            assert_eq!(second(&l), [1, 3, 2]);
+            assert_eq!(second(&l.pick([1, 1])), [3, 3]);
+        }
     }
 }

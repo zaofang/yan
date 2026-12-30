@@ -1,0 +1,39 @@
+type M = { a: bool, b: int, c: u16, d: i8 }
+
+wait_then(var rx: Receiver[int]) -> int fail Cancelled uses nondet =
+  var m = M(a: True, b: 10, c: 65535, d: -3)
+  let p = Ptr.of(&m)
+  let got = rx.recv()? else 0
+  unsafe  -- safety: p points at m (6.8: borrowed places do not move)
+    let o = p.read()
+    p.write(M(a: not o.a, b: o.b + got, c: 7, d: o.d - 1))
+  m.b + int(m.c) + int(m.d) + (if m.a then 1000 else 0)
+
+main() fail Cancelled uses io, nondet =
+  var xs: List[i32] = [-1, 258, 3]
+  let q = xs.as_ptr().cast[u8]()
+  unsafe  -- safety: 12 bytes (6.8: targets live)
+    io.print("\(q.read()) \(q.offset(4).read()) \(q.offset(5).read()) \(q.offset(8).read())")
+    q.offset(5).write(0)
+    xs.as_ptr().offset(2).write(-9)
+  io.print("\(xs)")
+  var ms: List[M] = [M(a: True, b: 1, c: 2, d: 3), M(a: False, b: -4, c: 5, d: -6)]
+  let r = ms.as_ptr()
+  unsafe  -- safety: 2 elements (6.8: targets live)
+    r.write(r.offset(1).read())
+    r.offset(1).write(M(a: True, b: 9, c: 9, d: 9))
+  io.print("\(ms[0].a) \(ms[0].b) \(ms[0].c) \(ms[0].d) \(ms[1].b) \(ms[1].d)")
+  var f = True
+  let pf = Ptr.of(&f)
+  unsafe  -- safety: f lives (6.8: targets live)
+    pf.write(False)
+    io.print("\(pf.cast[u8]().read()) \(f)")
+  let (tx, rx) = Channel[int](0)
+  var rr = rx
+  var t = tx
+  var out = 0
+  with sched = sequential()
+    par concurrent
+      out = wait_then(&rr)?
+      t.send(5)?
+  io.print("\(out)")

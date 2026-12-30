@@ -4,6 +4,7 @@
 //! words (`hi`, `lo`), a `TimeZone` its interned ID and a `ZonedDateTime` the instant, the
 //! wall-clock reading and the zone. One entry point runs an operation by name.
 
+use crate::elem::Stored;
 use crate::envhandler::{intern, zone_id};
 use crate::time::{
     DAY, NS, civil_from_days, days_from_civil, days_in_month, frac, in_instant, show_instant, year,
@@ -516,6 +517,7 @@ fn width(d: &[u8], pos: &mut usize) -> usize {
     *pos += 1;
     match c {
         b'L' => {
+            layout(d, pos);
             width(d, pos);
             1
         }
@@ -546,12 +548,28 @@ fn width(d: &[u8], pos: &mut usize) -> usize {
     }
 }
 
+/// The `[<layout>]` of a list's elements at `pos`, or no text.
+fn layout<'d>(d: &'d [u8], pos: &mut usize) -> &'d str {
+    if d[*pos] != b'[' {
+        return "";
+    }
+    let start = *pos + 1;
+    *pos = start
+        + d[start..]
+            .iter()
+            .position(|b| *b == b']')
+            .expect("a layout");
+    let text = std::str::from_utf8(&d[start..*pos]).expect("ascii");
+    *pos += 1;
+    text
+}
+
 /// Where `cli.parse` builds its result blocks: the native heap or the machine's.
 pub trait Blocks {
     fn str(&mut self, s: &str) -> i64;
     fn path(&mut self, s: &str) -> i64;
-    /// A list of `words`-word elements.
-    fn list(&mut self, words: usize, elems: &[Vec<i64>]) -> i64;
+    /// A list of elements stored so, from their images.
+    fn list(&mut self, of: Stored, elems: &[Vec<i64>]) -> i64;
 }
 
 struct Native;
@@ -568,17 +586,9 @@ impl Blocks for Native {
         unsafe { crate::abi::yan_rt_str_free(tmp) };
         p as i64
     }
-    fn list(&mut self, words: usize, elems: &[Vec<i64>]) -> i64 {
-        let l = crate::abi::yan_rt_list_new(words as u64);
-        for slots in elems {
-            // SAFETY: `l` is a fresh list of `words`-word elements that nothing else borrows.
-            let e = unsafe { crate::abi::yan_rt_list_push(l) };
-            for (i, s) in slots.iter().enumerate() {
-                // SAFETY: the element has `words` slots.
-                unsafe { *e.add(i) = *s as u64 };
-            }
-        }
-        l as i64
+    fn list(&mut self, of: Stored, elems: &[Vec<i64>]) -> i64 {
+        let slots = elems.iter().flatten().map(|w| *w as u64).collect();
+        crate::abi::leak_list(crate::abi::List::of(of, slots)) as i64
     }
 }
 
@@ -608,8 +618,9 @@ fn encode(v: &crate::cli::V, d: &str, pos: &mut usize, out: &mut Vec<i64>, heap:
         (b'b', V::Bool(b)) => out.push(i64::from(*b)),
         (b'n', _) => out.push(0),
         (b'L', V::List(xs)) => {
+            let at = layout(d, pos);
             let start = *pos;
-            let w = width(d, &mut { start });
+            let of = Stored::new(width(d, &mut { start }), at);
             let mut elems = Vec::new();
             for x in xs {
                 let mut slots = Vec::new();
@@ -625,7 +636,7 @@ fn encode(v: &crate::cli::V, d: &str, pos: &mut usize, out: &mut Vec<i64>, heap:
             }
             *pos = start;
             width(d, pos);
-            out.push(heap.list(w, &elems));
+            out.push(heap.list(of, &elems));
         }
         (b'{', V::Rec(_, fields)) => {
             for (_, f) in fields {

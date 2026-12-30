@@ -57,7 +57,7 @@ impl<'m> Fn<'_, 'm> {
     pub(super) fn bind_captures(&mut self, block: Operand, env: Env) {
         let mut word = 0;
         for (n, shape, handler) in env.caps {
-            let v = self.read(&At::Mem(block.clone(), word), &shape);
+            let v = self.read(&At::Words(block.clone(), word), &shape);
             word += v.len() as u32;
             let mut var = self.var(shape);
             var.handler = handler;

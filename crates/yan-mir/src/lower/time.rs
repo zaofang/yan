@@ -161,8 +161,8 @@ impl<'a, 'm> Fn<'a, 'm> {
             return Ok(true);
         }
         let p = self.rt(RtFn::TimeOp, Ty::Ptr, ops);
-        let words = self.read(&At::Mem(p.clone(), 0), &shape(false));
-        let ok = self.read(&At::Mem(p, 2), &Shape::Scalar(I64)).remove(0);
+        let words = self.read(&At::Words(p.clone(), 0), &shape(false));
+        let ok = self.read(&At::Words(p, 2), &Shape::Scalar(I64)).remove(0);
         let Some(d) = dst else {
             return Ok(true);
         };

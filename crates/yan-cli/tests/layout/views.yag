@@ -1,0 +1,44 @@
+
+@derive(Wire, Show, Eq)
+class R:
+    ok: bool
+    c: char
+    n: int
+    tags: list[bool]
+
+def total(v: View[int32]) -> int:
+    t = 0
+    for x in v:
+        t += int(x)
+    return t
+
+def flip(v: MutView[bool]) -> None:
+    for i in range(len(v)):
+        v[i] = not v[i]
+
+def main() uses io:
+    bs: list[bool] = [True, False]
+    bs.extend([True, True])
+    bs.insert(1, False)
+    bs.insert(0, False)
+    print(f"{bs} {bs.remove_at(0)} {bs}")
+    flip(&bs)
+    print(f"{bs} {bs.count(True)} {bs.index(True)}")
+    ns: list[int32] = [3, -1, 2]
+    print(f"{total(ns)} {sorted(ns, reverse=True)} {[n for n in ns if n > 0]}")
+    d = deque([b for b in bs])
+    d.append(False)
+    d.appendleft(True)
+    print(f"{d} {d.popleft()} {len(d)}")
+    for b in d:
+        print(f"{b}")
+    r = [R(True, "x".chars().collect()[0], 5, [True, False]), R(False, "y".chars().collect()[0], 6, [])]
+    s = json.dump(r)
+    print(s)
+    v = json.parse[list[R]](s) else []
+    print(f"{len(v)} {v[0].tags} {v[0].c} {v[1].n} {v[0].ok}")
+    z = list(zip([b for b in bs], ns))
+    print(f"{z}")
+    z.sort(key=lambda p: p[1])
+    print(f"{z} {list(enumerate(bs))}")
+    print(f"{ {(True, 1), (False, 2)} }")

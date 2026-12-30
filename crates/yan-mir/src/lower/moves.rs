@@ -48,17 +48,13 @@ impl<'a, 'm> Fn<'a, 'm> {
         }
     }
 
-    /// Marks `width` words at `ptr` moved: `Ptr.take` leaves its pointee moved-from.
+    /// Marks the `shape` at `ptr` moved: `Ptr.take` leaves its pointee moved-from.
     pub(super) fn mark_moved_at(&mut self, ptr: &Operand, shape: &Shape) {
         if is_copy(&self.types.ctors, shape) {
             return;
         }
-        let places = (0..shape.width() as u32)
-            .map(|word| Loc::Mem {
-                ptr: ptr.clone(),
-                at: Cell::word(word),
-            })
-            .collect();
+        let mut places = Vec::new();
+        self.shape_locs(At::elem(ptr.clone(), shape), shape, &mut places);
         self.emit(Inst::Move { places });
     }
 
@@ -117,10 +113,17 @@ impl<'a, 'm> Fn<'a, 'm> {
         }
         match at {
             At::Reg(ls) => out.extend(ls.into_iter().map(Loc::Local)),
-            At::Mem(ptr, word) => out.extend((0..shape.width() as u32).map(|i| Loc::Mem {
+            At::Words(ptr, word) => out.extend((0..shape.width() as u32).map(|i| Loc::Mem {
                 ptr: ptr.clone(),
                 at: Cell::word(word + i),
             })),
+            At::Mem(ptr, cells) => {
+                let cells = cells.into_iter().filter(|at| at.size > 0);
+                out.extend(cells.map(|at| Loc::Mem {
+                    ptr: ptr.clone(),
+                    at,
+                }));
+            }
         }
     }
 

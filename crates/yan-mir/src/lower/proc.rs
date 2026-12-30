@@ -23,8 +23,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         let list = Shape::List(Box::new(Shape::Str));
         let l = self.clone_value(vec![v[1].clone()], &list)?.remove(0);
         let program = self.clone_value(vec![v[0].clone()], &Shape::Str)?;
-        let at = self.rt(RtFn::ListInsert, Ty::Ptr, vec![l.clone(), Operand::Int(0)]);
-        self.write(&At::Mem(at, 0), program);
+        self.insert_at(&l, &Operand::Int(0), &Shape::Str, program);
         Ok(l)
     }
 
@@ -58,8 +57,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let program = self.clone_value(vec![v[0].clone()], &Shape::Str)?;
                 let l = self.clone_value(vec![v[1].clone()], &str_list)?.remove(0);
                 let x = self.owned(conv, s, &Shape::Str)?;
-                let at = self.rt(RtFn::ListPush, Ty::Ptr, vec![l.clone()]);
-                self.write(&At::Mem(at, 0), x);
+                self.append(&l, &Shape::Str, x);
                 set(self, vec![program[0].clone(), l]);
             }
             (id::STD_PROC_SUCCESS, [(_, out)]) => {
@@ -147,7 +145,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         let missing = self.scalar_op(ScalarOp::Eq, I64, vec![p.clone(), Operand::Int(0)]);
         let (none, some) = self.branch(missing);
         self.cur = some;
-        let v = self.read(&At::Mem(p, 0), &out);
+        let v = self.read(&At::Words(p, 0), &out);
         let v = self.clone_value(v, &out)?;
         self.copy_to(&d.locals, Self::variant_value(&shape, "Ok", v));
         self.goto(join);

@@ -36,6 +36,7 @@ pub mod deadline;
 pub mod dq;
 #[allow(unsafe_code)]
 pub mod dynslots;
+pub mod elem;
 #[allow(unsafe_code)]
 pub mod envhandler;
 #[allow(unsafe_code)]

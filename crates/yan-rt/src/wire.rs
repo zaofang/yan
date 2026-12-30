@@ -36,6 +36,9 @@ pub enum Def {
 pub struct Schemas {
     pub root: String,
     pub defs: BTreeMap<String, Def>,
+    /// How a native list holds each element type that is not its image (`crate::elem`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub elems: Vec<(Schema, String)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -360,6 +363,7 @@ mod tests {
         Schemas {
             root: "Shape".into(),
             defs: BTreeMap::from([("Point".into(), point), ("Shape".into(), shape)]),
+            elems: vec![],
         }
     }
 
@@ -406,6 +410,7 @@ mod tests {
         let s = Schemas {
             root: "R".into(),
             defs: BTreeMap::from([("R".into(), Def::Record(vec![("t".into(), t)]))]),
+            elems: vec![],
         };
         let v = Val::Record(vec![Val::Tuple(vec![
             Val::Option(Some(Box::new(Val::Str("héllo".into())))),
@@ -423,6 +428,7 @@ mod tests {
         let s = Schemas {
             root: "P".into(),
             defs: BTreeMap::from([("P".into(), Def::Record(vec![("f".into(), Schema::Float)]))]),
+            elems: vec![],
         };
         let bits = |b: u64| Val::Record(vec![Val::Float(f64::from_bits(b))]);
         let enc = |b: u64| encode(&s, &bits(b)).unwrap();
@@ -486,6 +492,7 @@ mod tests {
         let s = Schemas {
             root: "P".into(),
             defs: BTreeMap::from([("P".into(), Def::Record(vec![("n".into(), Schema::Int)]))]),
+            elems: vec![],
         };
         let eleven = [0x80u8; 10].iter().chain(&[1]).copied().collect::<Vec<_>>();
         assert_eq!(decode(&s, &eleven, Limits::default()), Err(WireError::Size));

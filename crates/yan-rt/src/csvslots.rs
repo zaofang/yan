@@ -4,6 +4,7 @@
 //! the payload, and a fieldless sum one tag.
 
 use crate::csv::{self, Cell, Reason as Kernel};
+use crate::elem::Stored;
 use crate::json::{self, Json};
 use crate::jsonslots::{Slot, get, items, wire, word};
 use crate::wire::Limits;
@@ -128,6 +129,15 @@ impl Cx<'_> {
             }
             None => fields_width(self.rec()),
         }
+    }
+
+    /// How the list holds a row.
+    fn stored(&self) -> Stored {
+        let at = match get(self.def, "at") {
+            Some(Json::Str(at)) => at,
+            _ => "",
+        };
+        Stored::new(self.width(), at)
     }
 
     /// The column names of the row type, in output order: the tag first for a sum, then each
@@ -526,7 +536,7 @@ pub fn parse(src: &str, delim: &str, sc: &str) -> Vec<Slot> {
     match cx.decode(&rows) {
         Ok(elems) => {
             // Ok is tag 0; the Err slots stay zero.
-            let mut out = vec![word(0), Slot::list(cx.width(), rows.len() - 1, elems)];
+            let mut out = vec![word(0), Slot::list(cx.stored(), rows.len() - 1, elems)];
             out.extend(zeros(ERROR_WIDTH));
             out
         }
@@ -593,12 +603,15 @@ pub unsafe fn show_error(w: &[u64]) -> String {
 mod tests {
     use super::*;
 
+    const ONE: Stored = Stored::images(1);
+    const THREE: Stored = Stored::images(3);
+
     #[test]
     fn wire_csv_bytes_limit_does_not_count_decoded_metadata() {
         let schema = r#"{"root":"P","def":{"rec":[{"n":"a","t":"str"}]}}"#;
         let input = "a\n".to_owned() + &"x\n".repeat(300_000);
         assert!(
-            matches!(&parse(&input, ",", schema)[1], Slot::List(1, cells) if cells.len() == 300_000)
+            matches!(&parse(&input, ",", schema)[1], Slot::List(ONE, cells) if cells.len() == 300_000)
         );
     }
 
@@ -611,7 +624,7 @@ mod tests {
         // Ok tag, the list, then the Err slots
         assert_eq!(r.len(), 2 + ERROR_WIDTH);
         assert!(matches!(r[0], Slot::Word(0)));
-        let Slot::List(3, elems) = &r[1] else {
+        let Slot::List(THREE, elems) = &r[1] else {
             panic!("a list of 3-slot rows");
         };
         assert_eq!(elems.len(), 6);
@@ -647,7 +660,7 @@ mod tests {
         let schema = r#"{"root":"P","def":{"rec":[{"n":"c","t":{"enum":[{"n":"Red","w":"r"},{"n":"Green"}]}}],"unk":true}}"#;
         let r = parse("c,z\nr,1\nGreen,2\n", ",", schema);
         assert!(matches!(r[0], Slot::Word(0)));
-        let Slot::List(1, elems) = &r[1] else {
+        let Slot::List(ONE, elems) = &r[1] else {
             panic!("a list of 1-slot rows");
         };
         assert!(matches!(elems[..], [Slot::Word(0), Slot::Word(1)]));

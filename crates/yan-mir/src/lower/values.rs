@@ -48,11 +48,12 @@ impl<'a, 'm> Fn<'a, 'm> {
         let w = s.width();
         let at = match at {
             At::Reg(ls) => At::Reg(ls[start..start + w].to_vec()),
-            At::Mem(p, word) => At::Mem(p, word + start as u32),
+            At::Words(p, word) => At::Words(p, word + start as u32),
+            At::Mem(p, cells) => At::Mem(p, cells[start..start + w].to_vec()),
         };
         if let Shape::Boxed(k) = &s {
             let p = self.read(&at, &s).remove(0);
-            return (At::Mem(p, 0), k.get().clone());
+            return (At::Words(p, 0), k.get().clone());
         }
         (at, s)
     }
@@ -80,7 +81,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                         unreachable!("matched")
                     };
                     let p = self.read(&at, &shape).remove(0);
-                    at = At::Mem(p, super::mutex::VALUE);
+                    at = At::Words(p, super::mutex::VALUE);
                     shape = *inner;
                 }
                 y::Proj::Field(f, _) => (at, shape) = self.field_at(at, &shape, f)?,
@@ -116,7 +117,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     };
                     let list = self.read(&at, &shape).remove(0);
                     let i = self.scalar1(i)?;
-                    at = At::Mem(self.list_at(list, i, &e), 0);
+                    at = self.item_at(list, i, &shape);
                     shape = *e;
                 }
             }
@@ -250,7 +251,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         );
         let (body, exit) = self.branch(got);
         self.cur = body;
-        let ev = self.read(&At::Mem(out.clone(), 0), e);
+        let ev = self.read(&At::Words(out.clone(), 0), e);
         self.glue(e, &ev);
         self.finish(Term::Jump(head));
         self.cur = exit;
@@ -331,8 +332,8 @@ impl<'a, 'm> Fn<'a, 'm> {
                     let done = self.scalar_op(ScalarOp::Ge, I64, vec![Operand::Local(i), n]);
                     let (exit, body) = self.branch(done);
                     self.cur = body;
-                    let at = self.list_at(list, Operand::Local(i), e);
-                    let ev = self.read(&At::Mem(at, 0), e);
+                    let at = self.item_at(list, Operand::Local(i), s);
+                    let ev = self.read(&at, e);
                     self.glue(e, &ev);
                     let next = self.scalar_op(
                         ScalarOp::AddChecked,
@@ -351,9 +352,9 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let n = self.rt(RtFn::MapLen, I64, vec![m.clone()]);
                 self.each(n, |me, i| {
                     let at = me.rt(RtFn::MapAt, Ty::Ptr, vec![m.clone(), i]);
-                    let kv = me.read(&At::Mem(at.clone(), 0), k);
+                    let kv = me.read(&At::Words(at.clone(), 0), k);
                     me.glue(k, &kv);
-                    let ev = me.read(&At::Mem(at, k.width() as u32), e);
+                    let ev = me.read(&At::Words(at, k.width() as u32), e);
                     me.glue(e, &ev);
                     Ok(())
                 })
@@ -599,35 +600,39 @@ impl<'a, 'm> Fn<'a, 'm> {
     pub(super) fn read(&mut self, at: &At, s: &Shape) -> Vec<Operand> {
         match at {
             At::Reg(ls) => ls.iter().map(|l| Operand::Local(*l)).collect(),
-            At::Mem(p, word) => s
-                .tys()
-                .into_iter()
-                .enumerate()
-                .map(|(i, t)| {
-                    let d = self.local(t);
-                    self.emit(Inst::Load {
-                        dst: d,
-                        ptr: p.clone(),
-                        at: Cell::word(word + i as u32),
-                    });
-                    Operand::Local(d)
-                })
-                .collect(),
+            At::Words(p, word) => self.load(p, (*word..).map(Cell::word), s),
+            At::Mem(p, cells) => self.load(p, cells.iter().copied(), s),
         }
     }
 
     pub(super) fn write(&mut self, at: &At, v: Vec<Operand>) {
         match at {
             At::Reg(ls) => self.copy_to(&ls.clone(), v),
-            At::Mem(p, word) => {
-                for (i, src) in v.into_iter().enumerate() {
-                    self.emit(Inst::Store {
-                        ptr: p.clone(),
-                        at: Cell::word(word + i as u32),
-                        src,
-                    });
+            At::Words(p, word) => self.store(p, (*word..).map(Cell::word), v),
+            At::Mem(p, cells) => self.store(p, cells.iter().copied(), v),
+        }
+    }
+
+    /// The slots of an `s` in the block at `p`, one a cell; a slot of no bytes is `()`.
+    fn load(&mut self, p: &Operand, cells: impl Iterator<Item = Cell>, s: &Shape) -> Vec<Operand> {
+        let slots = s.tys().into_iter().zip(cells);
+        slots
+            .map(|(t, at)| {
+                if at.size == 0 {
+                    return Operand::Unit;
                 }
-            }
+                let dst = self.local(t);
+                let ptr = p.clone();
+                self.emit(Inst::Load { dst, ptr, at });
+                Operand::Local(dst)
+            })
+            .collect()
+    }
+
+    fn store(&mut self, p: &Operand, cells: impl Iterator<Item = Cell>, v: Vec<Operand>) {
+        for (src, at) in v.into_iter().zip(cells).filter(|(_, at)| at.size > 0) {
+            let ptr = p.clone();
+            self.emit(Inst::Store { ptr, at, src });
         }
     }
 
@@ -1122,7 +1127,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             self.count(1);
         }
         let block = self.closure_env(vals.len(), Shape::Tuple(captured_owners));
-        self.write(&At::Mem(block.clone(), 0), vals);
+        self.write(&At::Words(block.clone(), 0), vals);
         Ok(vec![Operand::Func(id), block])
     }
 

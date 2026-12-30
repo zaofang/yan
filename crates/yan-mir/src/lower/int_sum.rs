@@ -51,7 +51,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             x,
         ];
         let p = self.rt(RtFn::WideOp, Ty::Ptr, ops);
-        let words = self.read(&At::Mem(p, 0), &time::wide("i128"));
+        let words = self.read(&At::Words(p, 0), &time::wide("i128"));
         self.copy_to(&acc, words);
     }
 
@@ -66,7 +66,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             Operand::Local(acc[1]),
         ];
         let p = self.rt(RtFn::WideConv, Ty::Ptr, ops);
-        self.read(&At::Mem(p, 1), &Shape::Scalar(Ty::Int(t)))
+        self.read(&At::Words(p, 1), &Shape::Scalar(Ty::Int(t)))
             .remove(0)
     }
 }

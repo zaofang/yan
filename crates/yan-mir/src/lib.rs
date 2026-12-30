@@ -208,7 +208,7 @@ pub enum Inst {
         at: Cell,
         src: Operand,
     },
-    /// `dst` = the address of `local`, which is in a [`Func::pinned`] group.
+    /// `dst` = the address of the [`Func::pinned`] value that `local` is a slot of.
     AddrOf {
         dst: Local,
         local: Local,
@@ -747,16 +747,19 @@ pub enum RtFn {
     ParseHexFloat,
     /// `(u64) -> f64`, the float with that encoding (`math.from_bits`, RFC 0172 D9).
     F64FromBits,
-    /// `(words) -> List` with elements of `words` slots.
+    /// `(size, Str layout) -> List` with elements of `size` bytes, laid out as `layout` says
+    /// (`yan_rt::elem`), or as images, one word a slot, when it is null.
     ListNew,
-    /// `(List) -> Ptr` to a new last element's slots.
+    /// `(List, size, Str layout)`: the list holds its elements so from now on, as for `ListNew`.
+    ListStoreAs,
+    /// `(List) -> Ptr` to a new last element.
     ListPush,
     /// `(List) -> i64`
     ListLen,
     /// `(List) -> ptr`: the first element slot.
     ListData,
-    /// `(List, i64, words) -> Ptr` to an element's slots; panics `bounds`. `words` is the
-    /// element's slot count, the constant the list was made with (#3345).
+    /// `(List, i64, size) -> Ptr` to an element; panics `bounds`. `size` is the element's, the
+    /// constant the list was made with (#3345).
     ListAt,
     /// `(List) -> List`, a copy of the slots.
     ListCopy,
@@ -1266,6 +1269,7 @@ impl RtFn {
                 | ParseHexFloat
                 | F64FromBits
                 | ListNew
+                | ListStoreAs
                 | ListPush
                 | ListLen
                 | ListData
@@ -1485,11 +1489,32 @@ pub struct Func {
     /// the caller passes.
     pub ret: Vec<Ty>,
     pub locals: Vec<Ty>,
-    /// Groups of locals that live in memory, one word each in order, because their address is
-    /// taken (`Inst::AddrOf`).
-    pub pinned: Vec<Vec<Local>>,
+    /// Values that live in memory, because their address is taken (`Inst::AddrOf`).
+    pub pinned: Vec<Pin>,
     /// Block 0 is the entry.
     pub blocks: Vec<Block>,
+}
+
+/// A value in memory: its size, and each of its locals' cells. A `unit` local has none.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pin {
+    pub size: u32,
+    pub slots: Vec<(Local, Cell)>,
+}
+
+impl Pin {
+    /// Whether it is one word a local, in order.
+    pub fn is_words(&self) -> bool {
+        self.size as usize == 8 * self.slots.len()
+            && (self.slots.iter().zip(0..)).all(|((_, at), i)| *at == Cell::word(i))
+    }
+}
+
+impl Func {
+    /// The locals in memory.
+    pub fn pinned_locals(&self) -> impl Iterator<Item = Local> {
+        self.pinned.iter().flat_map(|p| &p.slots).map(|(l, _)| *l)
+    }
 }
 
 /// Results that are not `unit` beyond this many come back through a caller-provided return area:

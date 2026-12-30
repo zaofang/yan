@@ -1,6 +1,6 @@
 //! `rt.list_at` inline (decision #3178 item 2): the element's address from the list block's
 //! declared header ([`yan_rt::abi::LIST_PTR`], [`yan_rt::abi::LIST_LEN`]) and the element's
-//! slot count, which MIR passes as a constant (#3345). `yan_rt_list_at` is still called for an
+//! size, which MIR passes as a constant (#3345). `yan_rt_list_at` is still called for an
 //! index out of range, where it panics, and when an arm may be running, where it tracks the list.
 
 use cranelift_codegen::ir::condcodes::IntCC;
@@ -11,9 +11,9 @@ use yan_rt::abi::{LIST_LEN, LIST_PTR};
 use crate::{Gen, RT};
 
 impl Gen<'_, '_> {
-    /// The address of element `i` of the list block `l`, whose elements are `words` slots:
+    /// The address of element `i` of the list block `l`, whose elements are `size` bytes:
     /// `yan_rt_list_at(l, i)`.
-    pub(crate) fn list_at(&mut self, l: Value, i: Value, words: i64) -> Value {
+    pub(crate) fn list_at(&mut self, l: Value, i: Value, size: i64) -> Value {
         let flags = MemFlagsData::trusted();
         let (check, fast, slow) = (
             self.b.create_block(),
@@ -43,7 +43,7 @@ impl Gen<'_, '_> {
 
         self.b.switch_to_block(fast);
         let data = self.b.ins().load(types::I64, flags, l, LIST_PTR as i32);
-        let off = self.b.ins().imul_imm_u(i, words * 8);
+        let off = self.b.ins().imul_imm_u(i, size);
         let p = self.b.ins().iadd(data, off);
         self.b.ins().jump(done, &[p.into()]);
 

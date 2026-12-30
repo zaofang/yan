@@ -9,8 +9,8 @@ use std::sync::{Mutex, OnceLock};
 use yan_core::escape::{Escaped, Surface, escape};
 
 use crate::{
-    ArmEvent, AtomicOp, Block, Cell, Func, Inst, IntTy, Loc, MemOrder, Operand, Program, RetagKind,
-    RtFn, ScalarOp, Term, Ty, text::VERSION,
+    ArmEvent, AtomicOp, Block, Cell, Func, Inst, IntTy, Loc, MemOrder, Operand, Pin, Program,
+    RetagKind, RtFn, ScalarOp, Term, Ty, text::VERSION,
 };
 
 /// A panic kind or site key as `&'static str`, which is what `Term::Panic` holds; each distinct
@@ -246,6 +246,26 @@ impl<'a> Cur<'a> {
         let ptr = self.operand()?;
         self.expect("[")?;
         Ok((ptr, self.cell()?))
+    }
+
+    /// A pinned value: its locals, one word each, or its size and its locals' cells.
+    fn pin(&mut self) -> Res<Pin> {
+        self.ws();
+        if self.s.starts_with('%') {
+            let slots = self.seq('\0', |c| c.local())?;
+            return Ok(Pin {
+                size: 8 * slots.len() as u32,
+                slots: slots.into_iter().zip((0..).map(Cell::word)).collect(),
+            });
+        }
+        let size = self.num()?;
+        self.expect(":")?;
+        let slots = self.seq('\0', |c| {
+            let l = c.local()?;
+            c.expect("[")?;
+            Ok((l, c.cell()?))
+        })?;
+        Ok(Pin { size, slots })
     }
 
     /// The rest of a cell after its `[`.
@@ -833,7 +853,7 @@ impl<'a> Reader<'a> {
             } else if l.starts_with("  pin ") {
                 pinned.push(self.on_line(|c| {
                     c.expect("  pin ")?;
-                    c.seq('\0', |c| c.local())
+                    c.pin()
                 })?);
             } else {
                 break;

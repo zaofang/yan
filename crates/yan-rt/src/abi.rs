@@ -1,8 +1,11 @@
 //! The C-ABI entry points native code calls (R561).
 
-use std::collections::HashSet;
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::sync::{Mutex, OnceLock};
+
+use crate::elem::Stored;
 
 /// # Safety
 /// `ptr` points to `len` bytes of UTF-8.
@@ -549,16 +552,9 @@ pub fn dir_entries(dir: &[u8], mut names: Vec<Vec<u8>>) -> Vec<(Vec<u8>, Vec<u8>
 pub fn dir_entry_list(dir: &[u8], names: Result<Vec<Vec<u8>>, String>) -> *mut List {
     match names {
         Ok(names) => {
-            let l = yan_rt_list_new(2);
-            for (n, p) in dir_entries(dir, names) {
-                // SAFETY: `l` is a fresh list of two-word elements that nothing else borrows.
-                unsafe {
-                    let at = yan_rt_list_push(l);
-                    *at = leak(n) as u64;
-                    *at.add(1) = leak(p) as u64;
-                }
-            }
-            l
+            let entries = dir_entries(dir, names).into_iter();
+            let slots = entries.flat_map(|(n, p)| [leak(n) as u64, leak(p) as u64]);
+            leak_list(List::images(2, slots.collect()))
         }
         Err(reason) => {
             set_fs_reason(reason);
@@ -855,12 +851,8 @@ pub extern "C" fn yan_rt_pow(x: f64, y: f64) -> f64 {
 }
 
 pub(crate) fn str_list<'a>(parts: impl Iterator<Item = &'a str>) -> *mut List {
-    let l = yan_rt_list_new(1);
-    for p in parts {
-        // SAFETY: `l` is a fresh list of one-word elements that nothing else borrows.
-        unsafe { *yan_rt_list_push(l) = str_block(p) as u64 };
-    }
-    l
+    let blocks = parts.map(|p| str_block(p) as u64).collect();
+    leak_list(List::images(1, blocks))
 }
 
 /// # Safety
@@ -900,11 +892,7 @@ pub unsafe extern "C" fn yan_rt_list_insert(l: *mut List, i: i64) -> *mut u64 {
     unsafe { crate::pool::track_container(l as usize, crate::pool::Container::List) };
     // SAFETY: the caller's contract.
     let l = unsafe { &mut *l };
-    let (w, i) = (l.stride(), crate::list::insert_at(i.into(), l.len()));
-    l.edit()
-        .splice(i * w..i * w, std::iter::repeat_n(0, w))
-        .for_each(drop);
-    l.at(i)
+    l.insert(crate::list::insert_at(i.into(), l.len())).cast()
 }
 
 /// Removes element `i` of `l`; the caller has taken its value.
@@ -915,8 +903,7 @@ pub unsafe extern "C" fn yan_rt_list_insert(l: *mut List, i: i64) -> *mut u64 {
 pub unsafe extern "C" fn yan_rt_list_remove(l: *mut List, i: i64) {
     // SAFETY: the caller's contract.
     let l = unsafe { &mut *l };
-    let (w, at) = (l.stride(), i as usize * l.stride());
-    l.edit().drain(at..at + w);
+    l.remove(i as usize);
 }
 
 /// A new list of elements `i..j`, shallow-copied; panics when out of range.
@@ -931,7 +918,7 @@ pub unsafe extern "C-unwind" fn yan_rt_list_slice_exact(
 ) -> *mut List {
     // SAFETY: the caller's contract.
     let l = unsafe { &*l };
-    let (w, n) = (l.stride(), l.len());
+    let n = l.len();
     let (Ok(x), Ok(y)) = (usize::try_from(i), usize::try_from(j)) else {
         panic_with(
             "bounds",
@@ -944,7 +931,7 @@ pub unsafe extern "C-unwind" fn yan_rt_list_slice_exact(
             &crate::panic_text::slice(i.into(), j.into(), n as i128),
         );
     }
-    leak_list(List::of(l.words(), l.slots()[x * w..y * w].to_vec()))
+    leak_list(l.range(x, y))
 }
 
 /// Parse `s` as an int into `out[0]`; 1 when it parsed.
@@ -1172,9 +1159,45 @@ pub unsafe extern "C" fn yan_rt_str_eq(a: *const String, b: *const String) -> u8
     u8::from(unsafe { *a == *b })
 }
 
+/// An empty list of elements of `size` bytes, laid out as the literal `layout` says
+/// ([`crate::elem`]), or as images when it is null.
+///
+/// # Safety
+/// `layout` is null or a literal's `Str` block.
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_list_new(words: u64) -> *mut List {
-    leak_list(List::new(words as usize))
+pub unsafe extern "C" fn yan_rt_list_new(size: u64, layout: *const String) -> *mut List {
+    // SAFETY: the caller's contract.
+    leak_list(List::new(unsafe { stored(size, layout) }))
+}
+
+/// # Safety
+/// `layout` is null or a literal's `Str` block.
+unsafe fn stored(size: u64, layout: *const String) -> Stored {
+    thread_local! {
+        /// By address: a literal's block lives for the whole run.
+        static BY_LITERAL: RefCell<HashMap<usize, Stored>> = RefCell::default();
+    }
+    if layout.is_null() {
+        return Stored::images(size as usize / 8);
+    }
+    BY_LITERAL.with_borrow_mut(|known| {
+        *known
+            .entry(layout as usize)
+            // SAFETY: the caller's contract.
+            .or_insert_with(|| Stored::new(0, unsafe { &*layout }))
+    })
+}
+
+/// Lays the elements of `l` out as `size` and `layout` say, in place: an owned list that becomes a
+/// `deque` or a `heap`, which hold images, or a `heap` that becomes a list.
+///
+/// # Safety
+/// `l` is a `List` block that nothing else borrows; `layout` as for [`yan_rt_list_new`], of an
+/// element with the same slots.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_list_store_as(l: *mut List, size: u64, layout: *const String) {
+    // SAFETY: the caller's contract.
+    unsafe { (*l).store_as(stored(size, layout)) };
 }
 
 /// The slots of a new last element, valid until the list next grows.
@@ -1186,7 +1209,7 @@ pub unsafe extern "C" fn yan_rt_list_push(l: *mut List) -> *mut u64 {
     // SAFETY: the caller supplies a live list; its slots may retain new blocks.
     unsafe { crate::pool::track_container(l as usize, crate::pool::Container::List) };
     // SAFETY: the caller's contract.
-    unsafe { &mut *l }.push()
+    unsafe { &mut *l }.push().cast()
 }
 
 /// # Safety
@@ -1204,7 +1227,7 @@ pub unsafe extern "C" fn yan_rt_list_data(l: *mut List) -> *mut u64 {
     // SAFETY: the caller supplies a live list; its slots may retain new blocks.
     unsafe { crate::pool::track_container(l as usize, crate::pool::Container::List) };
     // SAFETY: the caller's contract.
-    unsafe { &mut *l }.data()
+    unsafe { &mut *l }.data().cast()
 }
 
 /// The slots of element `i`; a `bounds` panic when there is none. Every list and view index in
@@ -1249,7 +1272,7 @@ unsafe fn list_at(l: *mut List, i: i64) -> *mut u64 {
         // SAFETY: a str is valid UTF-8.
         unsafe { yan_rt_panic_ops(kind.as_ptr(), kind.len(), 64, 1, i, n) }
     }
-    l.at(i as usize)
+    l.at(i as usize).cast()
 }
 
 /// # Safety
@@ -1268,13 +1291,7 @@ pub unsafe extern "C" fn yan_rt_list_copy(l: *const List) -> *mut List {
 pub unsafe extern "C" fn yan_rt_list_reverse(l: *mut List) {
     // SAFETY: the caller's contract.
     let l = unsafe { &mut *l };
-    let (w, n) = (l.stride(), l.len());
-    let mut data = l.edit();
-    for i in 0..n / 2 {
-        for k in 0..w {
-            data.swap(i * w + k, (n - 1 - i) * w + k);
-        }
-    }
+    l.reverse();
 }
 
 /// End the program with `code` once stdout is flushed: `main` returned or failed (8.1). With
@@ -1404,7 +1421,7 @@ pub(crate) unsafe fn store_slots(out: *mut u64, slots: Vec<crate::jsonslots::Slo
             .map(|s| match s {
                 Slot::Word(w) => w,
                 Slot::Str(s) => str_block(&s) as u64,
-                Slot::List(words, xs) => leak_list(List::of(words, flat(xs))) as u64,
+                Slot::List(of, xs) => leak_list(List::of(of, flat(xs))) as u64,
                 Slot::Map {
                     schema,
                     kw,

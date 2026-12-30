@@ -324,7 +324,8 @@ rt_fns! {
     FloatHex = "float_hex" / 1 -> 1,
     ParseHexFloat = "parse_hex_float" / 2 -> 1,
     F64FromBits = "f64_from_bits" / 1 -> 1,
-    ListNew = "list_new" / 1 -> 1,
+    ListNew = "list_new" / 2 -> 1,
+    ListStoreAs = "list_store_as" / 3 -> 0,
     ListPush = "list_push" / 1 -> 1,
     ListLen = "list_len" / 1 -> 1,
     ListData = "list_data" / 1 -> 1,
@@ -562,7 +563,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 354, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 355, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]
