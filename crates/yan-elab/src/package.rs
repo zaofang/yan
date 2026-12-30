@@ -15,6 +15,7 @@ use yan_hir as j;
 /// from the module's own by its span being `PULLED` lines down, and dropped.
 pub use yan_diag::PULLED;
 
+mod cap_traits;
 mod modinfo;
 
 /// The package as one module sees it: its sibling modules by dotted path, and their HIR on demand.
@@ -627,11 +628,15 @@ fn finish(
     let mut pulled = Vec::new();
     // An impl has no name to pull it by: it comes in with its type, or with its trait when its
     // type is not the package's (10.2, 17.2), and what it names may bring in more items and
-    // impls, so the two alternate until neither adds one.
+    // impls, so the two alternate until neither adds one. The trait of a user capability the
+    // module uses and does not declare comes in with the items that use it (`cap_traits`).
     'link: loop {
         while let Some((module, name)) = l.queue.pop() {
             match l.pull(&module, &name) {
-                Ok(Some(it)) => pulled.push(it),
+                Ok(Some(it)) => {
+                    l.copied_from.push(module);
+                    pulled.push(it);
+                }
                 Ok(None) => {}
                 Err(e) => {
                     l.error = Some(e);
@@ -639,12 +644,16 @@ fn finish(
                 }
             }
         }
+        if l.need_cap_traits(&m.items, &pulled) {
+            continue;
+        }
         let due = l.impls_due();
         if due.is_empty() {
             break;
         }
         for (module, it) in due {
             pulled.push(l.pull_impl(&module, it));
+            l.copied_from.push(module);
         }
     }
     let modules = Reads {
@@ -858,6 +867,8 @@ struct Linker<'a> {
     /// The dependencies, by local name, that a linked type comes from: the only ones whose
     /// types another dependency's impl can be for (#3818).
     typed_deps: HashSet<String>,
+    /// The module each copy so far comes from, in the order of the copies.
+    copied_from: Vec<String>,
 }
 
 impl<'a> Linker<'a> {
@@ -911,6 +922,7 @@ impl<'a> Linker<'a> {
             unwritten: Vec::new(),
             homes: Homes::new(),
             typed_deps: HashSet::new(),
+            copied_from: Vec::new(),
         }
     }
 

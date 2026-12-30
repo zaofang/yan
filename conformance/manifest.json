@@ -30189,6 +30189,24 @@
    "exit": 0
   },
   {
+   "path": "yn/run/ffi/fixed_layout_in_memory.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "5.2",
+    "6.7"
+   ],
+   "rows": [
+    "R1232",
+    "R1234",
+    "R1236"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "9 1 20 18 8\n 1 4 3 2 1 97 0 0 0 9 7 0 0 0 98 0 0 0\n8 8 b\n 5 6 0 0 0 1 4 3 2 1 97 0 0 0\n300 16909060 5\n 4\nTrue 16909060 300 4\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/ffi/ptr_of_across_suspend.yn",
    "kind": "run",
    "milestone": "M3",
@@ -41286,6 +41304,19 @@
    "flags": [],
    "expect": [],
    "ub": "none"
+  },
+  {
+   "path": "ub/padding_byte_read_as_u8.yn",
+   "kind": "ub",
+   "milestone": "M3",
+   "spec": [
+    "6.7",
+    "6.9"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "ub": "6"
   },
   {
    "path": "ub/seeds_run_every_seed.yn",

@@ -104,7 +104,8 @@ fn lacks(facts: &[(Auto, Name)], a: Auto) -> Option<Name> {
 
 impl Cx<'_, '_> {
     /// The auto traits the capture `n` keeps a closure from by its own type (6.4): Send and Sync
-    /// as its type has them, and Freeze when its type holds shared mutable state (R1041).
+    /// as its type has them, and Freeze when its type holds shared mutable state (R1041). An
+    /// exclusive capability is not Sync (R342).
     pub(super) fn own_auto(&self, n: &Name) -> Vec<(Auto, Name)> {
         let Some(t) = self.env.get(n).and_then(|b| b.ty.as_ref()) else {
             return Vec::new();
@@ -114,7 +115,7 @@ impl Cx<'_, '_> {
         let traits = auto_traits(&d, t);
         let lacking = [
             (Auto::Send, !traits.send),
-            (Auto::Sync, !traits.sync),
+            (Auto::Sync, !traits.sync || self.exclusive_cap(n)),
             (Auto::Freeze, holds_mutex(&d, t)),
         ];
         (lacking.into_iter())
@@ -264,6 +265,15 @@ impl Cx<'_, '_> {
             .map(|(_, n)| n.clone())
             .collect();
         self.par_shares(&frozen, pid, branch);
+    }
+
+    /// Whether `n` is a capability of the exclusive class (7.1, R342): its uses are `inout`
+    /// accesses of it, and a closure that captures it is not Sync (6.4).
+    pub(super) fn exclusive_cap(&self, n: &Name) -> bool {
+        let Some(b) = self.env.get(n).filter(|b| b.kind == Kind::Cap) else {
+            return false;
+        };
+        b.ty.as_ref().is_some_and(|t| self.g.sharing.exclusive(t))
     }
 
     /// Whether the caller declares `uses nondet` (6.5).

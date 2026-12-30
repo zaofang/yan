@@ -19,6 +19,8 @@ mod bounds;
 mod bounds_tests;
 #[cfg(test)]
 mod cap_arg_mode_tests;
+#[cfg(test)]
+mod cap_sharing_tests;
 mod carried;
 #[cfg(test)]
 mod carried_tests;
@@ -770,6 +772,8 @@ struct Globals<'m> {
     /// Which of `traits` declare std traits (`yan_core::trait_call::is_std_declaration`).
     std_traits: HashSet<String>,
     decls: HashMap<String, yan_core::facts::Decl>,
+    /// The sharing class of the capabilities the module's `cap` types name (7.1, R342).
+    sharing: yan_core::sharing::Sharing,
     /// Records marked `@newtype`: one `value` field over the base type.
     newtypes: HashSet<String>,
     /// Impl methods and trait default bodies, by call-graph key (#2739).
@@ -825,6 +829,7 @@ impl<'m> Globals<'m> {
             traits: HashMap::new(),
             std_traits: HashSet::new(),
             decls: yan_core::facts::decls(&m.items),
+            sharing: yan_core::sharing::Sharing::of(&m.items),
             newtypes: HashSet::new(),
             methods: methods::Methods::new(&m.items),
             keeps: keeps::Keeps::default(),
@@ -1850,14 +1855,18 @@ impl<'g, 'm> Cx<'g, 'm> {
         self.uses.entry(n.clone()).or_default().push(how);
     }
 
-    /// E705: one `par` branch writes a place that another branch reads or writes.
+    /// E705: one `par` branch writes a place that another branch reads or writes. An operation of
+    /// an exclusive capability, or a call that passes it, is an `inout` access of it, so another
+    /// branch's use is E402 (4.3, R342).
     fn par_conflict(&mut self, n: &Name, span: Span, how: How) {
         let Some(b) = self.env.get(n) else {
             return;
         };
         let inner = b.tag;
-        let write = how == How::Inout;
         let g = self.g;
+        let exclusive = self.exclusive_cap(n);
+        let how = if exclusive { How::Inout } else { how };
+        let write = how == How::Inout;
         let traits = |relax: bool| {
             // Under `main_thread` a thread-affine capability is Send and Sync (RFC 0135 D5).
             let d = |n: &str| {
@@ -1920,11 +1929,12 @@ impl<'g, 'm> Cx<'g, 'm> {
                 );
             }
             if clash && self.reported.insert(format!("par:{n}")) {
-                self.err(
-                    "E705",
-                    span,
-                    yan_diag::message("E705.written_one_branch", &[("n", &n.to_string())]),
-                );
+                let (code, key) = if exclusive {
+                    ("E402", "E402.exclusive_capability")
+                } else {
+                    ("E705", "E705.written_one_branch")
+                };
+                self.err(code, span, yan_diag::message(key, &[("n", &n.to_string())]));
             }
             self.par_uses.push((n.clone(), pid, branch, write));
             self.par_shares(&frozen, pid, branch);
