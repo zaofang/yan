@@ -1,0 +1,3 @@
+pub def f() -> int uses nosuch:
+    """Uses a capability declared nowhere."""
+    return 1

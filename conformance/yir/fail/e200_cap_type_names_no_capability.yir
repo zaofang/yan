@@ -1,0 +1,33 @@
+-- spec: 7.1, 25
+-- rows: R1582
+-- note: a `cap` parameter whose type is no built-in capability's interface, no trait of the module and no library of one of its extern blocks names no capability, E200 at its function, so two `par` branches never share it; a trait of the module names one (#4678)
+-- expect: E200 at 13:4
+-- expect: E200 at 17:4
+
+module conf.e200_cap_type_names_no_capability
+
+trait Counter {
+    fn bump(let self: Self) -> i64
+}
+
+fn one(cap nosuch: Nosuch) -> i64 {
+    ret 1
+}
+
+fn both(cap nosuch: Nosuch, cap io: Io) -> i64 {
+    par {
+        {
+            let a: i64 = one(cap nosuch)
+        }
+        {
+            let b: i64 = one(cap nosuch)
+        }
+    }
+    let t: i64 = add_checked_i64(let a, let b)
+    ret t
+}
+
+fn counted(cap counter: Counter) -> i64 {
+    let r: i64 = bump(let counter)
+    ret r
+}

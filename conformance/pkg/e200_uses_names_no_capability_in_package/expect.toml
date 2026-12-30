@@ -1,0 +1,6 @@
+spec = "7.1, 25"
+rows = "R1582"
+note = "`uses nosuch` names no capability that main, its sibling or the package declares, though the ceiling lists it, so it is E200 at the entry, and the two `par` branches that call the sibling's function never share it (#4678)"
+command = ["check"]
+code = "E200"
+at = "src/main.yag:1:28"

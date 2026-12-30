@@ -1,0 +1,15 @@
+-- spec: 7.1, 25
+-- rows: R1581
+-- note: a trait of the module, not `@std`, named like a built-in capability's interface and taken by a `cap` parameter is E346 at the trait: Yan Core reads `Io` by its name, so it could not tell the module's capability from std's split `io` (#4663)
+-- expect: E346 at 8:1
+
+module conf.e346_trait_named_like_built_in
+
+trait Io {
+    fn poke(let self: Self) -> i64
+}
+
+fn one(cap io: Io) -> i64 {
+    let r: i64 = poke(let io)
+    ret r
+}

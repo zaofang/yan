@@ -1,0 +1,14 @@
+# spec: 14.4, 16.1
+# rows: R1583
+# note: N07 renames `HTTPError` to `HttpError` throughout the module, in interpolations too, before anything reads the name, so the shown value has the renamed name (#4678)
+# stdout:
+# 3 4
+# HttpError(status=3)
+
+class HTTPError:
+    status: int
+
+def main() uses io:
+    e = HTTPError(status=3)
+    io.print(f"{e.status} {HTTPError(status=4).status}")
+    io.print(str(e))

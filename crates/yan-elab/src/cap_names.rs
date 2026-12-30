@@ -16,9 +16,9 @@
 //!
 //! Yan Core tells capabilities apart by their trait's name alone, so a capability named like a
 //! built-in would be std's in every module but its own (#4663): a `@capability` trait whose name
-//! is a built-in's interface or binds a built-in's name is E3XX at the trait, as a library named
+//! is a built-in's interface or binds a built-in's name is E346 at the trait, as a library named
 //! like one is E913 (R1059), and an entry that names a built-in in a module whose own trait has
-//! its interface's name is E3XX at the entry. Hand-written Yan Core has no `@capability` mark, so
+//! its interface's name is E346 at the entry. Hand-written Yan Core has no `@capability` mark, so
 //! there a trait of the module that a `cap` names is the capability ([`check_yir`]).
 
 use std::collections::{HashMap, HashSet};
@@ -32,7 +32,7 @@ use yan_hir as j;
 use crate::Cx;
 
 /// The code of a declaration that takes a built-in capability's name.
-pub(crate) const HIDES: &str = "E3XX";
+pub(crate) const HIDES: &str = "E346";
 
 /// What a capability name means in a module.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -164,7 +164,7 @@ impl Scope {
         let msg = match self.means(n, here) {
             Means::BuiltIn | Means::User | Means::Library => return,
             Means::Hidden(t) => {
-                let msg = yan_diag::message("E3XX.hidden", &[("n", n), ("t", &t)]);
+                let msg = yan_diag::message("E346.hidden", &[("n", n), ("t", &t)]);
                 return cx.err(HIDES, at, item, msg);
             }
             Means::PlainTrait(t) => {
@@ -239,7 +239,7 @@ fn functions(it: &j::Item) -> Vec<&j::FuncDef> {
 
 /// The capability names of `m`, a linked module before its capability sets expand, that its own
 /// items write (copies are checked in their own modules): each `uses` entry, each member of a
-/// capability set at the set, and each `@capability` trait's own name (E3XX).
+/// capability set at the set, and each `@capability` trait's own name (E346).
 pub(crate) fn check(m: &j::Module, cx: &mut Cx) {
     let scope = Scope::of(m, &cx.links);
     let sets: HashSet<&str> = (m.items.iter())
@@ -252,7 +252,7 @@ pub(crate) fn check(m: &j::Module, cx: &mut Cx) {
         match &it.kind {
             j::ItemKind::Trait(t) if is_capability(it) && !cx.links.is_std(&t.name) => {
                 if let Some(b) = built_in_name(crate::package::own_name(&t.name)) {
-                    let msg = yan_diag::message("E3XX.trait", &[("t", &t.name), ("b", b)]);
+                    let msg = yan_diag::message("E346.trait", &[("t", &t.name), ("b", b)]);
                     cx.err(HIDES, it.name_span, &t.name, msg);
                 }
             }
@@ -314,7 +314,7 @@ pub(crate) fn callable(scope: &Scope, names: &[String], at: Span, cx: &mut Cx) {
 /// The capability names of `m`, a module of hand-written Yan Core: a `cap` parameter's type is
 /// E200 at its function when it is no built-in capability's interface, no trait of the module and
 /// no library of one of its extern blocks; a trait of the module, not `@std`, that a `cap` names
-/// is E3XX at the trait when it is named like a built-in (7.1, #4663, #4678).
+/// is E346 at the trait when it is named like a built-in (7.1, #4663, #4678).
 pub fn check_yir(file: &str, m: &y::Module) -> Vec<Diagnostic> {
     let own = |p: &[String]| p.last().cloned().unwrap_or_default();
     let traits: HashMap<String, &y::Item> = (m.items.iter())
@@ -373,7 +373,7 @@ pub fn check_yir(file: &str, m: &y::Module) -> Vec<Diagnostic> {
     for t in hidden {
         let it = traits[&t];
         let b = built_in_name(&t).unwrap_or("");
-        let msg = yan_diag::message("E3XX.core_trait", &[("t", &t), ("b", b)]);
+        let msg = yan_diag::message("E346.core_trait", &[("t", &t), ("b", b)]);
         let item = format!("{module}.{t}");
         out.push(Diagnostic::error(HIDES, file, it.span, "", msg).with_item(&item));
     }

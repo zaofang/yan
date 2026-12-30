@@ -1,0 +1,6 @@
+spec = "7.1, 25"
+rows = "R1581"
+note = "counting's `@capability trait Io` is named like the built-in `io`, so it is E346 at the trait: lib's `uses io` names std's `io`, and its two `par` branches would pass std's split handle where counting's exclusive capability is needed (#4663)"
+command = ["check"]
+code = "E346"
+at = "src/counting.yag:2:11"

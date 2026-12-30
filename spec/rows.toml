@@ -4478,3 +4478,18 @@ sections = "16.5"
 rows = "R1580"
 topic = "`--ub` reports 6.7 item 5 on the elements of a list: making a `View` of it retags them Frozen and making a `MutView` retags them Unique (6.6), a slice of a view keeps its tag, and an access through a view or a `Ptr` is judged by its own tag; so a write through a pointer that does not derive from a live view, then a read through the view, is item 5; the retags of function entry are not made yet (RFC 0088 D3, #1661)"
 sections = "6.6, 6.7, 6.9"
+
+[[entry]]
+rows = "R1581"
+topic = "a capability is told apart by its name alone, so a `@capability` trait whose name is a built-in capability's interface (`Io`, `Allocator`) or binds a built-in's name (`Alloc`) is E346 at the trait, as a library named like one is E913 (R1059), and `uses io` names std's `io` in every module; a `uses` entry that names a built-in in a module whose own trait has its interface's name is E346 at the entry; in Yan Core a trait of the module, not `@std`, named like a built-in and taken by a `cap` parameter is E346 at the trait (#4663)"
+sections = "7.1, 25"
+
+[[entry]]
+rows = "R1582"
+topic = "a name in `uses`, a capability set or a function type's `uses` means a built-in capability, then a `@capability` trait the module declares or reaches, then a foreign library of an extern block of the module, of the packages its uses come from or of a dependency's normal-dependency closure (R1031, R1064); one that means none, a trait not marked `@capability` among them, is E200 at the entry, or at the set for a set's member; in Yan Core a `cap` type that is no built-in's interface, no trait of the module and no library of its extern blocks is E200 at its function (#4678)"
+sections = "7.1"
+
+[[entry]]
+rows = "R1583"
+topic = "N07 renames a mixed-case type name with consecutive capitals throughout the module, interpolations included and before anything reads it, to one word list: each run of capitals is one word with the rest lowered, and a run of three or more before a lowercase letter gives its last capital to the next word (`HTTPError` is `HttpError`, `GetHTTP` is `GetHttp`, `XAxis` is `Xaxis`), so `@capability trait HTTPClient` binds `uses http_client`; a name of capitals alone and std's `CStr` and `CString` keep their spelling; E112 where the module also writes the renamed spelling (#4678)"
+sections = "14.4, 16.1"

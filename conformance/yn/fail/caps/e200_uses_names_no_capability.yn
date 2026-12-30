@@ -1,0 +1,13 @@
+-- spec: 7.1, 25
+-- rows: R1582
+-- note: a `uses` name that names no built-in, no `@capability` trait and no library is E200 at the entry, so two `par` branches never share a capability nothing declares (#4678)
+-- expect: E200 at 7:19
+-- expect: E200 at 9:20
+
+one() -> int uses nosuch = 1
+
+both() -> int uses nosuch =
+  par
+    let a = one()
+    let b = one()
+  a + b

@@ -1,0 +1,12 @@
+# spec: 7.1, 25
+# rows: R1581
+# note: a plain trait named like a built-in capability's interface is no capability, but `uses io` in its module would be read as that trait, so the entry is E346: its two `par` branches would otherwise take std's split `io` as an exclusive capability (#4663)
+# expect: E346 at 9:17
+
+trait Io:
+    def print(self: Self, s: str) -> None: ...
+
+def main() uses io:
+    par:
+        io.print("a")
+        io.print("b")

@@ -48,7 +48,7 @@ pub fn built_in_type(t: &str) -> bool {
 /// The capability a trait of a module's Yan Core makes exclusive, by its own name: the trait's
 /// name for one the module declares, and the last segment of a copy's (`counting.Counter` is
 /// `Counter`), which never takes a built-in's name, since `uses io` names std's `io` in every
-/// module (7.1). A capability named like a built-in is E3XX where it is declared or taken
+/// module (7.1). A capability named like a built-in is E346 where it is declared or taken
 /// (`yan_elab::cap_names`, #4663), so a module trait of a built-in's name is never a capability of
 /// a program that checks. Elaboration names a copy by one dotted segment and the Yan Core reader
 /// by several, so both are read.
