@@ -4,7 +4,8 @@
 
 pub mod shape;
 pub use shape::{
-    STD_SPELLED, has_consecutive_capitals, is_type_name, is_value_name, normalized_type_name,
+    STD_SPELLED, has_consecutive_capitals, is_type_name, is_value_name, n07_renames,
+    normalized_type_name,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

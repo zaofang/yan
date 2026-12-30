@@ -23,6 +23,15 @@ pub fn has_consecutive_capitals(s: &str) -> bool {
 /// (12.1) is a built-in type word, so a module that writes it means std's.
 pub const STD_SPELLED: [&str; 2] = ["CStr", "CString"];
 
+/// Whether N07 renames `n`, a name with consecutive capitals (14.4, 16.1): a type-shaped name,
+/// letters and digits only, with a lowercase letter (`HTTPError`). A name of capitals alone, such
+/// as a constant `LIMIT` or `MAX_SIZE`, is left as written.
+pub fn n07_renames(n: &str) -> bool {
+    n.bytes().all(|c| c.is_ascii_alphanumeric())
+        && n.bytes().any(|c| c.is_ascii_lowercase())
+        && !STD_SPELLED.contains(&n)
+}
+
 /// `n`, a type name with consecutive capitals, as N07 normalizes it (14.4): a run of capitals is
 /// one word, its first letter kept and the rest lowered (`GetHTTP` is `GetHttp`, `HTTP2Client`
 /// is `Http2Client`, `CStr` is `Cstr`), except that a run of three or more followed by a
@@ -94,7 +103,6 @@ mod tests {
             ("HTTP2Client", "Http2Client"),
             ("CStr", "Cstr"),
             ("XAxis", "Xaxis"),
-            ("ABC", "Abc"),
             ("JSONValue", "JsonValue"),
             ("HttpError", "HttpError"),
         ] {
@@ -102,6 +110,19 @@ mod tests {
             assert_eq!(got, to, "{from}");
             assert!(is_type_name(&got), "{got}");
             assert_eq!(got.len(), from.len());
+        }
+    }
+
+    #[test]
+    fn n07_renames_mixed_case_type_names_only() {
+        for (n, renames) in [
+            ("HTTPError", true),
+            ("XAxis", true),
+            ("LIMIT", false),
+            ("MAX_SIZE", false),
+            ("CStr", false),
+        ] {
+            assert_eq!(n07_renames(n), renames, "{n}");
         }
     }
 

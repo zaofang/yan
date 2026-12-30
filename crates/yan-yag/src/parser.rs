@@ -558,7 +558,8 @@ impl Parser {
                 if yan_names::has_consecutive_capitals(n)
                     && !yan_names::STD_SPELLED.contains(&n.as_str())
                 {
-                    let taken = at.contains_key(yan_names::normalized_type_name(n).as_str());
+                    let taken = yan_names::n07_renames(n)
+                        && at.contains_key(yan_names::normalized_type_name(n).as_str());
                     let code = match (self.strict, taken) {
                         (true, _) => "E112",
                         (false, true) => "E112.taken",
@@ -621,7 +622,7 @@ impl Parser {
                 message: msg,
                 fix,
             });
-            if code == "N07" {
+            if code == "N07" && yan_names::n07_renames(&n) {
                 renamed.push(n);
             }
         }
