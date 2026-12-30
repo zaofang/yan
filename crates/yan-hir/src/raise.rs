@@ -1170,6 +1170,8 @@ struct Fold<'a> {
     uses: HashMap<String, usize>,
     /// The next tuple raised was written in parentheses (R868).
     paren_tuple: bool,
+    /// Raising the group of a marked tuple assignment (R216), whose stores print as one.
+    group: bool,
     /// Temporaries not yet placed, by name; in name order, so a failure names the same one on
     /// every run.
     pending: BTreeMap<String, Pending>,
@@ -1202,6 +1204,7 @@ impl<'a> Fold<'a> {
             types,
             uses,
             paren_tuple: false,
+            group: false,
             pending: BTreeMap::new(),
             pure: Default::default(),
             bound: order::bound(stmts),

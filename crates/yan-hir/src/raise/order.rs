@@ -97,6 +97,7 @@ fn reads(s: &y::Stmt) -> Vec<String> {
 }
 
 /// The bindings a statement reads and the ones it writes, at any depth.
+#[derive(Clone)]
 pub(super) struct Footprint {
     reads: HashSet<String>,
     /// Assigned places, `inout` arguments, moves and drops. A `sink` argument is not a write: a
@@ -285,56 +286,143 @@ impl Fold<'_> {
 
     /// Whether folding the temporary `n` bound to `rhs` into its one read in `rest` would trade
     /// the places of a read and a write of one binding (#4646): the fold moves `rhs` past every
-    /// statement between them that is printed in place, past the whole of the statement that
-    /// reads `n` when that statement nests the read in a block (a loop that steps a counter),
-    /// and past what that statement reads before `n`, temporaries folded there included.
+    /// statement between them that is printed in place, past the whole of a loop that holds the
+    /// read (a loop that steps a counter), and past what the statement that reads `n` reads
+    /// before it, temporaries folded there included.
     pub(super) fn reordered(&self, rhs: &y::Rhs, n: &str, rest: &[y::Stmt]) -> bool {
+        // A marked tuple assignment's stores print as one statement after all its values.
+        if self.group {
+            return false;
+        }
         let moved = self.footprint_through(rhs);
-        let mut carrying: HashMap<&str, Footprint> = HashMap::new();
+        self.reordered_in(&moved, n, rest, Order::default())
+    }
+
+    fn reordered_in(&self, moved: &Footprint, n: &str, rest: &[y::Stmt], mut seen: Order) -> bool {
+        use y::StmtKind as K;
         // A name read before `n` in the statement that reads `n`: a temporary bound since `n`,
         // or a binding. A temporary pending from before `n` is left alone: it was evaluated
         // before `n` and prints before it, and keeping `n` bound would print `n` first.
-        let carried = |carrying: &HashMap<&str, Footprint>, m: &str| match carrying.get(m) {
+        let carried = |seen: &Order, m: &str| match seen.carrying.get(m) {
             Some(f) => moved.conflicts(f),
             None => moved.writes.contains(m),
         };
-        for s in rest {
+        for (k, s) in rest.iter().enumerate() {
             let mut here = Footprint::of(std::slice::from_ref(s));
             let names: Vec<String> = here.reads.iter().cloned().collect();
             let consumer = here.reads.contains(n);
-            for m in &names {
-                if let Some(f) = carrying.get(m.as_str()) {
-                    here.add(f);
-                }
-            }
-            if consumer {
-                if !blocks(&s.kind).is_empty() {
-                    return moved.conflicts(&here);
-                }
-                // A statement without a nested block reads its operands, in order, before it
-                // writes.
-                let order = reads(s);
-                return if order.iter().any(|m| m == n) {
-                    order
-                        .iter()
-                        .take_while(|m| *m != n)
-                        .any(|m| carried(&carrying, m))
-                } else {
-                    names.iter().any(|m| m != n && carried(&carrying, m))
-                };
-            }
             match &s.kind {
-                y::StmtKind::Let {
-                    mutable: false,
-                    pat: y::Pat::Bind(m),
-                    ..
-                } if generated(m) && self.uses(m) == 1 => {
-                    carrying.insert(m, here);
+                // A join point's body runs where a statement jumps to it, after the statements
+                // that follow it, which raise prints where the body reads its parameter (an `and`,
+                // an `or` or a fallback).
+                K::Jp { params, body, .. } if consumer => {
+                    let after = seen.expand(Footprint::of(&rest[k + 1..]), &rest[k + 1..]);
+                    let mut inner = seen;
+                    let mut bound = false;
+                    for p in params {
+                        if let y::Param::Value { name, .. } = p {
+                            inner.carrying.insert(name.clone(), after.clone());
+                            bound = true;
+                        }
+                    }
+                    return (!bound && moved.conflicts(&after))
+                        || self.reordered_in(moved, n, &body.stmts, inner);
                 }
-                _ if moved.conflicts(&here) => return true,
+                K::Jp { name, body, .. } => {
+                    seen.joins.insert(name.clone(), Footprint::of(&body.stmts));
+                    continue;
+                }
                 _ => {}
             }
+            here = seen.expand(here, std::slice::from_ref(s));
+            if !consumer {
+                match &s.kind {
+                    K::Let {
+                        mutable: false,
+                        pat: y::Pat::Bind(m),
+                        ..
+                    } if generated(m) && self.uses(m) == 1 => {
+                        seen.carrying.insert(m.clone(), here);
+                    }
+                    _ if moved.conflicts(&here) => return true,
+                    _ => {}
+                }
+                continue;
+            }
+            // The atom a branching statement reads before any of its blocks runs.
+            let first = match &s.kind {
+                K::If { cond: a, .. } | K::ComptimeIf { cond: a, .. } => Some(a),
+                K::Match { scrutinee: a, .. } => Some(a),
+                K::With { handler: a, .. } | K::Deadline { at: a, .. } => Some(a),
+                K::Unsafe(_) => None,
+                _ if blocks(&s.kind).is_empty() => {
+                    // A statement without a nested block reads its operands, in order, before
+                    // it writes.
+                    let order = reads(s);
+                    return if order.iter().any(|m| m == n) {
+                        order
+                            .iter()
+                            .take_while(|m| *m != n)
+                            .any(|m| carried(&seen, m))
+                    } else {
+                        names.iter().any(|m| m != n && carried(&seen, m))
+                    };
+                }
+                // A loop or a `par` block runs its body again or alongside: all of it counts.
+                _ => return moved.conflicts(&here),
+            };
+            return match first {
+                Some(y::Atom::Name(c, _)) if c == n => false,
+                Some(y::Atom::Name(c, _)) if carried(&seen, c) => true,
+                _ => blocks(&s.kind)
+                    .into_iter()
+                    .find(|b| {
+                        let mut uses = HashMap::new();
+                        count_stmts(&b.stmts, &mut uses);
+                        uses.contains_key(n)
+                    })
+                    .is_some_and(|b| self.reordered_in(moved, n, &b.stmts, seen.clone())),
+            };
         }
         false
+    }
+}
+
+/// What [`Fold::reordered`] has passed: the temporaries bound since the fold's temporary, which
+/// fold too, and the join points bound, by name.
+#[derive(Clone, Default)]
+struct Order {
+    carrying: HashMap<String, Footprint>,
+    joins: HashMap<String, Footprint>,
+}
+
+impl Order {
+    /// `f`, the footprint of `ss`, with what the join points they jump to and the temporaries
+    /// they read carry.
+    fn expand(&self, mut f: Footprint, ss: &[y::Stmt]) -> Footprint {
+        let mut jumped = Vec::new();
+        jumps(ss, &mut jumped);
+        for j in jumped {
+            if let Some(g) = self.joins.get(j) {
+                f.add(g);
+            }
+        }
+        let names: Vec<String> = f.reads.iter().cloned().collect();
+        for m in names {
+            if let Some(g) = self.carrying.get(&m) {
+                f.add(g);
+            }
+        }
+        f
+    }
+}
+
+/// The join points the statements jump to, at any depth.
+fn jumps<'s>(ss: &'s [y::Stmt], out: &mut Vec<&'s str>) {
+    for s in ss {
+        match &s.kind {
+            y::StmtKind::Jump { name, .. } => out.push(name),
+            k => blocks(k).into_iter().for_each(|b| jumps(&b.stmts, out)),
+        }
     }
 }

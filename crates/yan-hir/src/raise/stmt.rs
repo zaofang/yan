@@ -528,9 +528,17 @@ impl<'a> Fold<'a> {
         }
         let mut raised = Vec::new();
         let mut i = 0;
+        self.group = true;
         while i < end {
-            i += self.stmt_inner(&ss[i..], &mut raised, work)?;
+            match self.stmt_inner(&ss[i..], &mut raised, work) {
+                Ok(k) => i += k,
+                Err(e) => {
+                    self.group = false;
+                    return Err(e);
+                }
+            }
         }
+        self.group = false;
         let mut targets = Vec::new();
         let mut values = Vec::new();
         for r in &raised {
