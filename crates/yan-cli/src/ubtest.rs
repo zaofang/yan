@@ -1146,9 +1146,10 @@ mod tests {
 
     #[test]
     fn a_ub_in_a_case_with_a_str_argument_shrinks_it() {
-        // The read passes the list's end once `s` has more than three bytes.
+        // The read passes the end of the list's block, which its elements fill, once `s` has as
+        // many bytes as it has elements.
         let src = "-- safety: none; the read is outside the list once `s` is longer than it\n\
-                   test_read(s: str, c: char) =\n  let xs = [1, 2, 3]\n  var k = s.byte_len()\n  \
+                   test_read(s: str, c: char) =\n  let xs = [1, 2, 3, 4]\n  var k = s.byte_len()\n  \
                    if k > 7\n    k = 7\n  unsafe\n    \
                    assert xs.as_ptr().offset(k).read() >= 0\n";
         let dir = package("prop-ub-str", &[("ub/m.yn", src)]);
