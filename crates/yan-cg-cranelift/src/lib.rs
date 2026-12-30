@@ -1295,6 +1295,7 @@ const RT: &[RtFn] = &[
     RtFn::ScopeDraining,
     RtFn::FfiCall,
     RtFn::FfiCallF64,
+    RtFn::FfiCallRecord,
     RtFn::FfiCode,
 ];
 
@@ -3330,6 +3331,12 @@ fn rt_fn(
                 F64, F64, F64,
             ],
             Some(F64),
+        ),
+        RtFn::FfiCallRecord => (
+            "yan_rt_ffi_call_record",
+            ffi::record::yan_rt_ffi_call_record as *const u8,
+            &[I64, I64, I64, I64, I64, I64],
+            Some(I64),
         ),
         RtFn::FfiCode => (
             "yan_rt_ffi_code",

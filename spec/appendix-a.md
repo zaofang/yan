@@ -913,6 +913,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1589 | a `@layout(bits(uN))` record is built, read, written and shown by its fields, and the `uN` they are packed in is not observable; its Yan Core attribute keeps the fields, lowest first, `@layout(bits(u16, on = u1, len = u15))` (#1189) | 5.2 |
 | R1590 | a local whose fields partly moved out owns the others and drops them where it would have dropped whole, in field order, on every path; a part that moved on some paths only has a drop flag of its own, so a field moves in a branch and another after it; optimized Yan Core writes `drop x except (a.b, c if _q0)`, in the `?` drop list too, and has no `rest` (#1628) | 3.5, 4.2, 5.3, 5.4 |
 | R1591 | a write to a field that moved out drops nothing and makes the field whole, and a local whose moved-out fields are all written back is whole again, in a loop too; after a move on some paths only the write drops the old value where it is still there; a write above a moved-out field drops what is left there; a write into a moved-out field is E401; optimized Yan Core names the parts a written field lacks, `x.a except (a.b if _q0) = v` (RFC 0119, #1628) | 3.5, 4.2 |
+| R1592 | a `@layout(c)` record parameter or result of an extern item crosses by value, as the target's C compiler passes the struct: System V x86-64 and AAPCS64 (RFC 0083 D8, #1524 item 6) | 12.3 |
+| R1595 | an argument of a C variadic past its declared parameters is a C scalar, a `Ptr[T]`, an `Option[Ptr[T]]` or a `CStr` (E904 otherwise, a record by value too) and crosses as the target's C compiler passes it; more arguments than registers go on the stack, C strings among them (#1215 items 5 and 7) | 12.3 |
 
 <!-- /rows -->
 

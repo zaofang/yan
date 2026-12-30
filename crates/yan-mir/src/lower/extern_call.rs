@@ -2,9 +2,11 @@
 //! symbol of the block's library, shared with the interpreter. A view crosses as the address of
 //! its list's elements (12.5), which lie in memory as C lays them out.
 
+use super::by_value::Raw;
 use super::*;
 use crate::ffi::{Fails, Scalar};
-use yan_rt::ffi::views::{CScalar, Elem, Slot};
+use yan_rt::ffi::record::{FLOATS_AT, RESULT_AT, STACK_AT};
+use yan_rt::ffi::views::{Elem, Slot};
 
 impl Fn<'_, '_> {
     /// Lowers `c` when it names an extern function; false when it does not.
@@ -16,27 +18,35 @@ impl Fn<'_, '_> {
         let ext = ext.clone().map_err(|m| format!("{m} in native code"))?;
         self.require_caps(c, ext.capability.clone())?;
         let args = Self::value_args(c)?;
+        let further = args.get(ext.args()..).unwrap_or_default();
+        let ext = ext.further(&self.further(further, &name)?)?;
         if args.len() != ext.args() {
             return unsupported(format!("call of `{name}` with these arguments"));
         }
         let mut args = args.into_iter().map(|(_, a)| a);
-        let mut ints = vec![Operand::Int(0); yan_rt::ffi::INTS];
-        let mut floats = vec![Operand::F64(0.0); yan_rt::ffi::FLOATS];
-        let (mut i, mut f) = (0, 0);
+        // The integer registers, the floating ones, and past `STACK_AT` the stack.
+        let by_value = ext.by_value.as_ref();
+        let mut words = vec![Operand::Int(0); STACK_AT + by_value.map_or(0, |b| b.places.stack)];
+        let mut layouts = by_value.iter().flat_map(|b| &b.params);
+        let mut records = Vec::new();
         let mut callbacks = ext.callbacks.iter();
         let mut lent = Vec::new();
-        for p in &ext.params {
-            let v = match p {
+        for (p, at) in ext.params.iter().zip(ext.words()) {
+            words[at] = match p {
                 Scalar::Callback { escaping } => {
                     let sig = callbacks.next().expect("one for each callback");
                     let v = self.callback_arg(next_arg(&mut args)?, sig, *escaping)?;
                     if !escaping {
                         lent.push(v[1].clone());
                     }
-                    for (d, v) in ints[i..].iter_mut().zip(v) {
+                    for (d, v) in words[at..].iter_mut().zip(v) {
                         *d = v;
                     }
-                    i += p.int_slots();
+                    continue;
+                }
+                Scalar::Record => {
+                    let e = layouts.next().expect("one for each record");
+                    records.push(self.record_arg(next_arg(&mut args)?, e, &name)?);
                     continue;
                 }
                 // Filled below, from its views' lengths (12.5).
@@ -48,31 +58,33 @@ impl Fn<'_, '_> {
                     self.pick(b, Operand::Int(1), Operand::Int(0))
                 }
                 // Its list, whose elements' address replaces it below.
-                Scalar::View(_) => self.view_arg(next_arg(&mut args)?, &ext, i, &name)?,
+                Scalar::View(_) => self.view_arg(next_arg(&mut args)?, &ext, at, &name)?,
                 _ => self.scalar1(next_arg(&mut args)?)?,
             };
-            if p.is_int_class() {
-                ints[i] = v;
-                i += 1;
-            } else {
-                floats[f] = v;
-                f += 1;
-            }
         }
-        self.cross_views(&ext, &mut ints);
+        self.cross_views(&ext, &mut words);
         self.freeable(&ext)?;
-        let ops = self.crossing(&ext, ints, floats);
-        let (rt, ty) = match ext.ret {
-            Some(Scalar::F64) => (RtFn::FfiCallF64, Ty::F64),
-            Some(Scalar::Int(t)) => (RtFn::FfiCall, Ty::Int(t)),
-            _ => (RtFn::FfiCall, I64),
+        let (r, raw) = match by_value {
+            Some(by) => {
+                let head = self.target(&ext);
+                self.call_by_value(&ext, by, head, words, records)
+            }
+            None => {
+                let (rt, ty) = match ext.ret {
+                    Some(Scalar::F64) => (RtFn::FfiCallF64, Ty::F64),
+                    Some(Scalar::Int(t)) => (RtFn::FfiCall, Ty::Int(t)),
+                    _ => (RtFn::FfiCall, I64),
+                };
+                let args = self.crossing(&ext, words);
+                let r = self.local(ty);
+                self.emit(Inst::Rt {
+                    dst: Some(r),
+                    f: rt,
+                    args,
+                });
+                (r, Raw::Reg(Operand::Local(r)))
+            }
         };
-        let r = self.local(ty);
-        self.emit(Inst::Rt {
-            dst: Some(r),
-            f: rt,
-            args: ops,
-        });
         for context in lent {
             self.free(RtFn::EnvFree, context);
         }
@@ -80,31 +92,39 @@ impl Fn<'_, '_> {
             let Some(dst) = dst else {
                 return unsupported(format!("a call of `{name}` whose failure is dropped"));
             };
-            self.checked_result(&dst, &ext, check.fails, r, ty)?;
+            self.checked_result(&dst, &ext, check.fails, r, raw)?;
             return Ok(true);
         }
         let Some(Var { locals, shape, .. }) = dst else {
             return Ok(true);
         };
-        let value = self.c_value(ext.ret, Operand::Local(r), &shape);
+        let value = self.c_result(ext.ret, raw, &shape);
         for (d, v) in locals.iter().zip(value) {
             self.emit(Inst::Copy { dst: *d, src: v });
         }
         Ok(true)
     }
 
-    /// The arguments of the yan-rt call that calls `ext` with `ints` and `floats`.
-    fn crossing(
-        &mut self,
-        ext: &crate::ffi::ExternFn,
-        ints: Vec<Operand>,
-        floats: Vec<Operand>,
-    ) -> Vec<Operand> {
+    /// The arguments of the yan-rt call that calls `ext` with the registers in `words`.
+    fn crossing(&mut self, ext: &crate::ffi::ExternFn, mut words: Vec<Operand>) -> Vec<Operand> {
+        words.truncate(RESULT_AT);
+        for f in &mut words[FLOATS_AT..] {
+            if *f == Operand::Int(0) {
+                *f = Operand::F64(0.0);
+            }
+        }
+        let mut args = self.target(ext);
+        args.append(&mut words);
+        args
+    }
+
+    /// The library, the symbol and the kind word of a call of `ext`.
+    fn target(&mut self, ext: &crate::ffi::ExternFn) -> Vec<Operand> {
         let link = self.lit(&ext.link);
         let sym = self.lit(&ext.symbol);
         let kind = yan_rt::ffi::kind_word(ext.kind(), ext.cstr_mask(), ext.check_bits())
             | yan_rt::ffi::code_bits(ext.code_mask());
-        [vec![link, sym, Operand::Int(kind.into())], ints, floats].concat()
+        vec![link, sym, Operand::Int(kind.into())]
     }
 
     /// The function that frees the `Owned` result of `ext`, if it has one, can be called.
@@ -122,9 +142,9 @@ impl Fn<'_, '_> {
     pub(super) fn free_owned(&mut self, free: &str, p: Operand) {
         let ext = self.types.externs[free].clone();
         let ext = ext.expect("checked where the `Owned` was made");
-        let mut ints = vec![Operand::Int(0); yan_rt::ffi::INTS];
-        ints[0] = p;
-        let args = self.crossing(&ext, ints, vec![Operand::F64(0.0); yan_rt::ffi::FLOATS]);
+        let mut words = vec![Operand::Int(0); RESULT_AT];
+        words[0] = p;
+        let args = self.crossing(&ext, words);
         self.rt(RtFn::FfiCall, I64, args);
     }
 
@@ -170,16 +190,17 @@ impl Fn<'_, '_> {
         Ok(self.pick(some, v[at].clone(), Operand::Int(0)))
     }
 
-    /// Writes `Ok` of the result `r` (of type `ty`) to `dst`, or `Err(SysError { code })` when the
-    /// call failed by `fails` (RFC 0135 D1). The code was saved right after the call.
+    /// Writes `Ok` of the result `raw` to `dst`, or `Err(SysError { code })` when the
+    /// call, whose first result register is `r`, failed by `fails` (RFC 0135 D1). The code was saved right after the call.
     fn checked_result(
         &mut self,
         dst: &Var,
         ext: &crate::ffi::ExternFn,
         fails: Fails,
         r: Local,
-        ty: Ty,
+        raw: Raw,
     ) -> R<()> {
+        let ty = self.locals[r as usize];
         let ds = dst.shape.clone();
         let code_ty = match ds.variant("Err").and_then(|(_, _, fs)| fs.first()) {
             Some((_, Shape::Rec(_, fields))) => match fields.as_slice() {
@@ -209,13 +230,13 @@ impl Fn<'_, '_> {
         let join = self.block_new();
         let locals = dst.locals.clone();
         self.cur = err;
-        let raw = self.rt(RtFn::FfiCode, I64, Vec::new());
+        let code = self.rt(RtFn::FfiCode, I64, Vec::new());
         let c = self.local(code_ty);
         self.emit(Inst::Scalar {
             dst: Some(c),
             op: ScalarOp::WrapAs(code_int),
             ty: I64,
-            args: vec![raw],
+            args: vec![code],
         });
         self.copy_to(
             &locals,
@@ -225,7 +246,7 @@ impl Fn<'_, '_> {
         self.cur = good;
         let ok = ds.variant("Ok").and_then(|(_, _, fs)| fs.first());
         let ok = ok.map_or(Shape::Scalar(Ty::Unit), |(_, s)| s.clone());
-        let v = self.c_value(ext.ret, Operand::Local(r), &ok);
+        let v = self.c_result(ext.ret, raw, &ok);
         self.copy_to(&locals, Self::variant_value(&ds, "Ok", v));
         self.goto(join);
         Ok(())
@@ -275,7 +296,7 @@ impl Fn<'_, '_> {
             }
             ints[*i] = first;
         }
-        for (i, p) in crate::ffi::int_slots(&ext.params) {
+        for (i, p) in ext.int_slots() {
             if let Scalar::Count(t) = p
                 && t.bits < 64
             {
@@ -294,16 +315,12 @@ impl Fn<'_, '_> {
 }
 
 /// Whether a value that lies in memory as `m` is the C element `c`.
-fn lies_as_c(m: &crate::layout::Mem, c: &Elem) -> bool {
-    let size = |s: CScalar| match s {
-        CScalar::Int { bytes, .. } => usize::from(bytes),
-        CScalar::F64 | CScalar::Ptr => 8,
-    };
+pub(super) fn lies_as_c(m: &crate::layout::Mem, c: &Elem) -> bool {
     m.exact
         && m.elem.size as usize == c.size
         && c.fields.iter().all(|f| {
             (m.cells.get(f.word)).is_some_and(|at| {
-                (at.offset as usize, usize::from(at.size)) == (f.offset, size(f.c))
+                (at.offset as usize, usize::from(at.size)) == (f.offset, f.c.size())
             })
         })
 }

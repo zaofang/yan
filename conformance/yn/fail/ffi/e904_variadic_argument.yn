@@ -1,0 +1,20 @@
+-- spec: 12.3
+-- rows: R1595
+-- note: a further argument of a C variadic is a C scalar, a pointer or a C string; a `str` is no C string, a list has no C length there, and a record goes by its address
+-- expect: E904 at 17:27
+-- expect: E904 at 18:27
+-- expect: E904 at 19:27
+-- expect: E904 at 20:27
+
+unsafe extern "C" lib c link "c"
+  unsafe printf(format: CStr, ...) -> c_int
+
+@layout(c)
+type P = { x: i32 }
+
+show(name: str, xs: List[int], n: int?, r: P) uses c =
+  unsafe  -- safety: none, each call is refused
+    let _ = printf(c"%s", name)
+    let _ = printf(c"%p", xs)
+    let _ = printf(c"%d", n)
+    let _ = printf(c"%d", r)

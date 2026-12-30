@@ -1051,6 +1051,9 @@ pub enum RtFn {
     FfiCall,
     /// As `FfiCall`, `-> f64`.
     FfiCallF64,
+    /// `(Str link, Str symbol, kind, Ptr block, words, returns) -> i64`: a call that passes or
+    /// returns a record by value, with its registers in `block` (`yan_rt::ffi::record`).
+    FfiCallRecord,
     /// `() -> i64`: the error slot the last `FfiCall` with the `SAVE` bit left (RFC 0135 D1).
     FfiCode,
     /// `(nodes, seed, Ptr plan) -> sim`: a `sim` cluster (RFC 0063 D3).
@@ -1512,6 +1515,13 @@ pub struct Func {
     pub blocks: Vec<Block>,
 }
 
+impl RtFn {
+    /// Whether it calls a C function of the program's choice.
+    pub fn calls_c(self) -> bool {
+        matches!(self, RtFn::FfiCall | RtFn::FfiCallF64 | RtFn::FfiCallRecord)
+    }
+}
+
 /// A value in memory: its size, and each of its locals' cells. A `unit` local has none.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pin {
@@ -1548,8 +1558,8 @@ impl Program {
     pub fn calls_back(&self) -> bool {
         let insts = self.funcs.iter().flat_map(|f| &f.blocks);
         insts.flat_map(|b| &b.insts).any(|i| {
-            matches!(i, Inst::Rt { f: RtFn::FfiCall | RtFn::FfiCallF64, args, .. }
-                if matches!(args[2], Operand::Int(k) if yan_rt::ffi::code_mask(k as i64) != 0))
+            matches!(i, Inst::Rt { f, args, .. }
+                if f.calls_c() && matches!(args[2], Operand::Int(k) if yan_rt::ffi::code_mask(k as i64) != 0))
         })
     }
 

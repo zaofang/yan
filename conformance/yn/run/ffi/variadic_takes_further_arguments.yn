@@ -1,0 +1,64 @@
+-- spec: 12.3
+-- rows: R1595
+-- note: `snprintf` finds each further argument where C passes it, in the integer registers, the floating ones and on the stack, C strings on the stack too
+-- stdout:
+-- 26 -7 1234567890123 2.50 abc|
+-- 5 plain
+-- 39 a b c d e 18446744073709551615 -7 -7 -7
+-- 25 1 2 3 4 5 6 7 8 9 10.5 -7
+
+unsafe extern "C" lib c link "c"
+  unsafe snprintf(buf: Ptr[u8], n: c_size, format: CStr, ...) -> c_int
+
+text(buf: List[u8]) -> str =
+  var out = ""
+  for b in buf
+    if b == 0
+      break
+    out = out + "\(chr(int(b)) else c'?')"
+  out
+
+main() uses io, c =
+  var buf: List[u8] = []
+  for _ in range(99)
+    buf.append(0)
+  let p = buf.as_ptr()
+  let x: i32 = -7
+  let big: u64 = 18446744073709551615
+  unsafe  -- safety: `buf` holds 99 bytes, and each argument is what its format says (6.8: values valid for their type)
+    let a = snprintf(p, 99, c"%d %ld %.2f %s|", x, 1234567890123, 2.5, c"abc")
+    io.print("\(a) \(text(buf))")
+    let b = snprintf(p, 99, c"plain")
+    io.print("\(b) \(text(buf))")
+    let d = snprintf(
+        p,
+        99,
+        c"%s %s %s %s %s %lu %d %d %d",
+        c"a",
+        c"b",
+        c"c",
+        c"d",
+        c"e",
+        big,
+        x,
+        x,
+        x,
+    )
+    io.print("\(d) \(text(buf))")
+    let e = snprintf(
+        p,
+        99,
+        c"%.0f %.0f %.0f %.0f %.0f %.0f %.0f %.0f %.0f %.1f %d",
+        1.0,
+        2.0,
+        3.0,
+        4.0,
+        5.0,
+        6.0,
+        7.0,
+        8.0,
+        9.0,
+        10.5,
+        x,
+    )
+    io.print("\(e) \(text(buf))")

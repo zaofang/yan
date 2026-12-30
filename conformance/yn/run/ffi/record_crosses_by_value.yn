@@ -1,0 +1,41 @@
+-- spec: 12.3
+-- rows: R1592
+-- note: libc's `div` returns two `int`s in one register, `ldiv` two in two, and a C `double complex` is passed and returned as a record of two `double`s
+-- stdout:
+-- -3 -1
+-- -922337203685477580 7
+-- 1.0 2.0
+-- 5.0
+-- 14 2
+-- 14 3
+-- 14 4
+
+@layout(c)
+type Div = { quot: c_int, rem: c_int }
+
+@layout(c)
+type LDiv = { quot: i64, rem: i64 }
+
+@layout(c)
+type Complex = { re: float, im: float }
+
+unsafe extern "C" lib c link "c"
+  safe div(a: c_int, b: c_int) -> Div uses none
+  safe ldiv(a: i64, b: i64) -> LDiv uses none
+
+unsafe extern "C" lib m link "m"
+  safe csqrt(z: Complex) -> Complex uses none
+  safe cabs(z: Complex) -> float uses none
+
+main() uses io =
+  let d = div(-7, 2)
+  io.print("\(d.quot) \(d.rem)")
+  let l = ldiv(9223372036854775807, -10)
+  io.print("\(l.quot) \(l.rem)")
+  let r = csqrt(Complex(re: -3.0, im: 4.0))
+  io.print("\(r.re) \(r.im)")
+  io.print("\(cabs(Complex(re: -3.0, im: 4.0)))")
+  let xs: List[c_int] = [100, 101, 102]
+  for a in xs
+    let e = div(a, 7)
+    io.print("\(e.quot) \(e.rem)")

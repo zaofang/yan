@@ -2646,6 +2646,13 @@ impl Machine<'_> {
                 }
             }
             RtFn::FfiCall | RtFn::FfiCallF64 if self.host.is_some() => self.host_call(f, a)?,
+            RtFn::FfiCallRecord if self.host.is_some() => self.host_call_record(a)?,
+            RtFn::FfiCallRecord => {
+                return unsupported(
+                    "an extern call with a record by value, variable arguments or arguments on the stack in \
+                     the machine",
+                );
+            }
             RtFn::FfiCode if self.host.is_some() => Val::I(yan_rt::ffi::last_code().into()),
             RtFn::FfiCall | RtFn::FfiCallF64 => {
                 use yan_rt::ffi::{CLEAR, LAST_ERROR, SAVE};

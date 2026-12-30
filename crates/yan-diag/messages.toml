@@ -971,6 +971,7 @@
 "E904" = "`{t}` is not a C type; use `@layout(c)` or a `core.ffi` type"
 "E904.capability" = "`{t}` names a capability, which no foreign function may hold or reach; the item's own library capability is what a call passes"
 "E904.c_type" = "`{t}` is not a C type"
+"E904.further" = "a C variadic reads `{t}` as no C value; pass a C scalar, a `Ptr`, an optional `Ptr` or a `CStr`, such as `c\"...\"`"
 "E904.view" = "a `{v}` crosses as a C array of its elements, so its element must be a C value: a C scalar, a `Ptr[T]` or a `@layout(c)` record, not `c_void`, a callback or a view"
 "E905" = "a `{vt}` passed to a C variadic is promoted; convert it to `{to}`"
 "E906" = "`{name}` returns twice and cannot be declared"

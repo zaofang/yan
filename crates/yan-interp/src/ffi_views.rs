@@ -1,59 +1,46 @@
 //! `View` and `MutView` arguments of extern calls (12.5): the values of each list become scalar
 //! words, which `yan_rt::ffi::views::call` lays out as a C array for the call.
 
-use yan_rt::ffi::views::{CScalar, Elem, Plan};
-use yan_rt::ffi::{FLOATS, INTS};
+use yan_rt::ffi::INTS;
+use yan_rt::ffi::views::{CScalar, Elem, Plan, Refused};
 
 use crate::ptr::PtrVal;
-use crate::{R, Value, panic, unsupported};
+use crate::{R, Value, unsupported};
 
-/// Calls `e` with `views`, each an integer slot and the index of its `List` in `args`; a
-/// `MutView`'s list in `args` is rewritten from the elements C left.
-pub(crate) fn call(
-    e: &yan_mir::ffi::ExternFn,
+/// Makes the call `run` of `symbol`, which takes the integer registers, with `views`, each an
+/// integer slot and the index of its `List` in `args`; a `MutView`'s list in `args` is rewritten
+/// from the elements C left.
+pub(crate) fn call<T>(
+    symbol: &str,
     plan: &Plan,
-    check: i64,
     ints: [i64; INTS],
-    floats: [f64; FLOATS],
     views: &[(usize, usize)],
     args: &mut [Value],
-) -> R<i64> {
+    run: impl FnOnce([i64; INTS]) -> Result<T, String>,
+) -> R<Result<T, Refused>> {
     let mut owned: Vec<Vec<u64>> = Vec::new();
     let mut order = Vec::new();
     for (slot, elem, mutable) in plan.views() {
         let Some(&(_, at)) = views.iter().find(|(s, _)| *s == slot) else {
-            return unsupported(format!("a view argument of `{}`", e.symbol));
+            return unsupported(format!("a view argument of `{}`", symbol));
         };
         let Value::List(xs) = &args[at] else {
-            return unsupported(format!("a view argument of `{}`", e.symbol));
+            return unsupported(format!("a view argument of `{}`", symbol));
         };
         let mut words = Vec::with_capacity(xs.len() * elem.words);
         for x in xs {
             words.extend(to_words(elem, x).ok_or_else(|| {
-                crate::Stop::Unsupported(format!("a view element of `{}`", e.symbol))
+                crate::Stop::Unsupported(format!("a view element of `{}`", symbol))
             })?);
         }
         owned.push(words);
         order.push((at, elem, mutable));
     }
     let mut data: Vec<&mut [u64]> = owned.iter_mut().map(|w| &mut w[..]).collect();
-    let r = yan_rt::ffi::views::call(
-        &e.link,
-        &e.symbol,
-        match e.ret {
-            Some(yan_mir::ffi::Scalar::F64) => yan_rt::ffi::F64_KIND,
-            _ => e.kind(),
-        },
-        check,
-        plan,
-        ints,
-        floats,
-        &mut data,
-    )
-    .map_err(crate::Stop::Unsupported)?;
-    let r = match r {
+    let r = yan_rt::ffi::views::call(symbol, plan, ints, &mut data, run);
+    let r = match r.map_err(crate::Stop::Unsupported)? {
         Ok(r) => r,
-        Err(refused) => return panic(refused.kind()),
+        Err(refused) => return Ok(Err(refused)),
     };
     for ((at, elem, mutable), words) in order.into_iter().zip(owned) {
         if !mutable {
@@ -66,7 +53,7 @@ pub(crate) fn call(
             from_words(elem, x, w);
         }
     }
-    Ok(r)
+    Ok(Ok(r))
 }
 
 /// The leaf of `v` that `path` names through record fields.
@@ -86,11 +73,12 @@ fn leaf_mut<'v>(v: &'v mut Value, path: &[String]) -> Option<&'v mut Value> {
 
 /// The scalar words of one element: an integer sign- or
 /// zero-extended, an `f64` by its bits, a pointer as its address.
-fn to_words(elem: &Elem, x: &Value) -> Option<Vec<u64>> {
+pub(crate) fn to_words(elem: &Elem, x: &Value) -> Option<Vec<u64>> {
     let mut w = vec![0u64; elem.words];
     for f in &elem.fields {
         match (f.c, leaf(x, &f.path)?) {
             (CScalar::Int { .. }, Value::Int(n)) => w[f.word] = *n as u64,
+            (CScalar::Bool, Value::Bool(b)) => w[f.word] = u64::from(*b),
             (CScalar::F64, Value::Float(x)) => w[f.word] = x.to_bits(),
             (CScalar::Ptr, Value::Ptr(p)) => w[f.word] = p.addr,
             _ => return None,
@@ -106,18 +94,26 @@ fn from_words(elem: &Elem, x: &mut Value, w: &[u64]) {
         let Some(v) = leaf_mut(x, &f.path) else {
             continue;
         };
-        *v = match f.c {
-            CScalar::Int {
-                bytes: 8,
-                signed: false,
-            } => Value::Int(i128::from(w[f.word])),
-            CScalar::Int { .. } => Value::Int(i128::from(w[f.word] as i64)),
-            CScalar::F64 => Value::Float(f64::from_bits(w[f.word])),
-            CScalar::Ptr if matches!(v, Value::Ptr(p) if p.addr == w[f.word]) => continue,
-            CScalar::Ptr => Value::Ptr(PtrVal {
-                addr: w[f.word],
-                prov: None,
-            }),
-        };
+        match f.c {
+            CScalar::Ptr if matches!(v, Value::Ptr(p) if p.addr == w[f.word]) => {}
+            c => *v = word_value(c, w[f.word]),
+        }
+    }
+}
+
+/// The value of the scalar `c` in the word `w`. A pointer from C has no provenance.
+pub(crate) fn word_value(c: CScalar, w: u64) -> Value {
+    match c {
+        CScalar::Int {
+            bytes: 8,
+            signed: false,
+        } => Value::Int(i128::from(w)),
+        CScalar::Int { .. } => Value::Int(i128::from(w as i64)),
+        CScalar::Bool => Value::Bool(w != 0),
+        CScalar::F64 => Value::Float(f64::from_bits(w)),
+        CScalar::Ptr => Value::Ptr(PtrVal {
+            addr: w,
+            prov: None,
+        }),
     }
 }

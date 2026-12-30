@@ -648,7 +648,12 @@ impl<'a, 'm> Fn<'a, 'm> {
     }
 
     /// The slots of an `s` in the block at `p`, one a cell; a slot of no bytes is `()`.
-    fn load(&mut self, p: &Operand, cells: impl Iterator<Item = Cell>, s: &Shape) -> Vec<Operand> {
+    pub(super) fn load(
+        &mut self,
+        p: &Operand,
+        cells: impl Iterator<Item = Cell>,
+        s: &Shape,
+    ) -> Vec<Operand> {
         let slots = s.tys().into_iter().zip(cells);
         slots
             .map(|(t, at)| {
@@ -663,7 +668,12 @@ impl<'a, 'm> Fn<'a, 'm> {
             .collect()
     }
 
-    fn store(&mut self, p: &Operand, cells: impl Iterator<Item = Cell>, v: Vec<Operand>) {
+    pub(super) fn store(
+        &mut self,
+        p: &Operand,
+        cells: impl Iterator<Item = Cell>,
+        v: Vec<Operand>,
+    ) {
         for (src, at) in v.into_iter().zip(cells).filter(|(_, at)| at.size > 0) {
             let ptr = p.clone();
             self.emit(Inst::Store { ptr, at, src });

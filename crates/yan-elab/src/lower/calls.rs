@@ -293,7 +293,11 @@ impl Lower<'_, '_, '_> {
                 return unsupported(yan_diag::message("E017.arguments_c_variadic", &[]));
             };
             let (v, vt) = self.atom(e, None)?;
-            self.variadic_promotion(&vt, e.span);
+            if !self.variadic_promotion(&vt, e.span)
+                && let Some(why) = ffi::not_further(self.g, &vt)
+            {
+                self.err("E904", e.span, why);
+            }
             c.args.push(let_arg(v));
         }
         Ok((Rhs::Call(c), t, fail))
