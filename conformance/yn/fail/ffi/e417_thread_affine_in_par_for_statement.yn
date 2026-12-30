@@ -1,0 +1,16 @@
+-- spec: 12.1, 6.4, 9.3
+-- rows: R1267, RD4
+-- note: the capability of a `@thread_affine` library is not Sync, so a streaming `par for` body that uses it through a call is E417, as a `par` branch is (#2740)
+-- expect: E417 at 15:3
+
+@thread_affine
+unsafe extern "C" lib pthread link "c"
+  safe pthread_self() -> c_ulong
+
+me() -> c_ulong uses pthread =
+  pthread_self()
+
+each(xs: List[int]) uses io, pthread =
+  let t = me()
+  par for x in xs
+    io.print("\(me() == t)")

@@ -4128,7 +4128,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             // The closure may run in several tasks at once (R436).
             self.closure_in_task(n);
             let nondet = self.has_nondet();
-            let body = yan_core::std_call::PAR_FOR.contains(&c.path.join(".").as_str());
+            let body = yan_core::std_call::par_for_body(&c.path.join("."));
             let main_thread = body && self.main_thread_depth > 0;
             let need = closure_auto::Need::par(nondet, body, main_thread);
             self.auto_check(n, *sp, need);

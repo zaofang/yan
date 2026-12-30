@@ -1,0 +1,10 @@
+# spec: 9.3
+# rows: RD4
+# note: a name a streaming `par for` body binds is its item's own, since items may run at once, so reading it after the loop is E200 (#2740)
+# expect: E200 at 10:17
+
+def f(xs: list[int]) uses io:
+    par for x in xs:
+        y = x * 2
+        io.print(f"{y}")
+    io.print(f"{y}")

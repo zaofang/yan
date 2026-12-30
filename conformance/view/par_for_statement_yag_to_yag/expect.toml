@@ -1,0 +1,4 @@
+spec = "9.3"
+rows = ["RD4"]
+as = "yag"
+note = "a streaming `par for`, which Yan Core holds as a `std.sched.par_each` call whose closure is the body, prints back as the `par for` it was written as: its `limit`, a `continue` that ends an item, a range, a tuple target and an iterator (#2740)"

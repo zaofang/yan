@@ -1,0 +1,37 @@
+# spec: 9.3, 7.7
+# rows: RD4, R427
+# note: a streaming `par for` is a `std.sched.par_each` call whose closure is the body; it pulls an iterator as it is, takes `limit`, ends an item at `continue`, and reads a range, a tuple target, a set and `par concurrent` (#2740)
+# stdout:
+# 10
+# 30
+# 40
+# r 0
+# r 1
+# r 2
+# d 10
+# d 7
+# d 4
+# d 1
+# 1a
+# 2b
+# s 5
+# c 1
+# c 2
+
+pub def main() uses io:
+    xs = [1, 2, 3, 4]
+    par for x in xs.iter().map(lambda v: v * 10):
+        if x == 20:
+            continue
+        io.print(f"{x}")
+    par(limit=2) for i in range(3):
+        io.print(f"r {i}")
+    par for i in range(10, 0, -3):
+        io.print(f"d {i}")
+    par for k, v in [(1, "a"), (2, "b")]:
+        io.print(f"{k}{v}")
+    par for s in {5}:
+        io.print(f"s {s}")
+    with sched = sequential():
+        par concurrent for x in [1, 2]:
+            io.print(f"c {x}")

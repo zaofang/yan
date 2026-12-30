@@ -42,6 +42,18 @@ pub def par_map_concurrent[T, U](xs: list[T], f: par Callable[[T], U]) -> list[U
     return out
 
 @since("1.0")
+pub def par_each[T](it: iter[T], limit: int, f: par Callable[[T], None]) -> None:
+    """A streaming `par for` (9.3, RFC 0145 D4): `f` once per value `it` gives, pulled as the items run, so a stream still streams; at most `limit` items run at once, and a `limit` of 0 or below is the handler's width. Output is emitted at once and tagged (R398); `f` cannot fail (E712). Running the items in order is a valid schedule."""
+    for x in it:
+        f(x)
+
+@since("1.0")
+pub def par_each_concurrent[T](it: iter[T], limit: int, f: par Callable[[T], None]) -> None:
+    """A streaming `par concurrent for` (RFC 0145 D4): as `par_each`, with concurrent progress for its items; the bound handler is `Concurrent` (E708)."""
+    for x in it:
+        f(x)
+
+@since("1.0")
 pub def drop_none[T](take xs: list[T | None]) -> list[T]:
     """The values of `xs` in order, without the `None`s: a `par for` with a condition (RFC 0145 D3)."""
     xs.reverse()

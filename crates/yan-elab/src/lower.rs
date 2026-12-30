@@ -56,6 +56,7 @@ mod method;
 mod mutability;
 mod n37;
 mod narrow;
+mod par_each;
 mod par_map;
 mod pending;
 mod probe;
@@ -163,6 +164,7 @@ struct Lower<'a, 'c, 's> {
     sched: sched::Ctx,
     /// Each call of a non-`par` callable local, for E716.
     fn_calls: Vec<(String, Span)>,
+    par_each: par_each::State,
     /// `k = lambda ...` with no expected type: the target and lambda, lowered at the first call.
     pending: HashMap<String, pending::Pending>,
     /// The bodies of the lambdas whose views were checked with their parameters declared, by
@@ -353,8 +355,9 @@ pub(crate) fn stmt_exprs(s: &j::Stmt) -> Vec<&j::Expr> {
         },
         K::Par {
             body: j::ParBody::For { iter, .. },
+            limit,
             ..
-        } => vec![iter],
+        } => limit.iter().chain([iter]).collect(),
         K::Select(arms) => arms.iter().map(|a| &a.op).collect(),
         K::Asm { args, .. } => args
             .iter()
@@ -697,6 +700,7 @@ fn function_body_with(
         // The hosted default handler is `pool`, which is not `Concurrent` (R1003).
         sched: sched::Ctx::of_fn(&f.name),
         fn_calls: Vec::new(),
+        par_each: Default::default(),
         pending: HashMap::new(),
         typed_lambdas: HashSet::new(),
         inout_captured: HashSet::new(),
