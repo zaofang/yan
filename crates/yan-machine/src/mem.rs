@@ -1,4 +1,5 @@
-//! 6.1 memory: allocations of bytes that are `Uninit` or `Init`, at distinct addresses.
+//! 6.1 memory: allocations of bytes that are `Uninit`, `Init` or part of a pointer, at distinct
+//! addresses.
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Byte {
@@ -6,7 +7,24 @@ pub enum Byte {
     Init(u8),
     /// The value moved out (RFC 0087); a store makes the byte `Init` again.
     Moved,
+    /// A byte of a stored `Ptr`, with the pointer's provenance (6.6): its index in
+    /// [`Memory::provs`], in 3 bytes. A byte copy keeps it.
+    Ptr(u8, [u8; 3]),
 }
+
+impl Byte {
+    /// The byte's value; `None` where no value was written, or it moved out.
+    pub fn value(self) -> Option<u8> {
+        match self {
+            Byte::Init(x) | Byte::Ptr(x, _) => Some(x),
+            Byte::Uninit | Byte::Moved => None,
+        }
+    }
+}
+
+/// What a pointer may access: an allocation, and its tag in the allocation's borrow tree
+/// (`tb::pack`); 0 is no provenance.
+pub type Prov = u64;
 
 pub struct Alloc {
     pub base: u64,
@@ -28,6 +46,9 @@ pub type AllocId = usize;
 #[derive(Default)]
 pub struct Memory {
     allocs: Vec<Alloc>,
+    /// The provenances of pointers in memory, each once.
+    provs: Vec<Prov>,
+    prov_ids: std::collections::HashMap<Prov, u32>,
     next: u64,
     /// Set by the machine before each instruction; recorded by `alloc`.
     pub site: u32,
@@ -39,6 +60,8 @@ impl Memory {
     pub fn new() -> Memory {
         Memory {
             allocs: Vec::new(),
+            provs: Vec::new(),
+            prov_ids: Default::default(),
             next: 0x1_0000,
             site: 0,
         }
@@ -129,20 +152,36 @@ impl Memory {
         self.allocs[id].size
     }
 
-    /// Every initialised aligned word of every live allocation.
-    pub fn words(&self) -> impl Iterator<Item = u64> + '_ {
-        self.allocs.iter().flat_map(|a| {
-            a.bytes.chunks_exact(8).filter_map(|c| {
-                let mut w = [0u8; 8];
-                for (d, b) in w.iter_mut().zip(c) {
-                    match b {
-                        Byte::Init(x) => *d = *x,
-                        _ => return None,
-                    }
-                }
-                Some(u64::from_le_bytes(w))
+    /// The provenance of every pointer that a live allocation holds a byte of.
+    pub fn held(&self) -> std::collections::HashSet<Prov> {
+        let bytes = self.allocs.iter().flat_map(|a| &a.bytes);
+        bytes
+            .filter_map(|b| match b {
+                Byte::Ptr(_, id) => Some(self.provs[index(*id)]),
+                _ => None,
             })
-        })
+            .collect()
+    }
+
+    /// The bytes of the pointer `addr` with provenance `prov`.
+    pub fn pointer(&mut self, addr: u64, prov: Prov) -> [Byte; 8] {
+        let next = self.provs.len() as u32;
+        let id = *self.prov_ids.entry(prov).or_insert(next);
+        if id == next {
+            assert!(next < 1 << 24, "too many distinct pointers in memory");
+            self.provs.push(prov);
+        }
+        let [a, b, c, _] = id.to_le_bytes();
+        addr.to_le_bytes().map(|x| Byte::Ptr(x, [a, b, c]))
+    }
+
+    /// The provenance of the pointer that `bytes` are, when each is a byte of one.
+    pub fn prov_of(&self, bytes: &[Byte]) -> Option<Prov> {
+        let Byte::Ptr(_, id) = *bytes.first()? else {
+            return None;
+        };
+        let of = |b: &Byte| matches!(b, Byte::Ptr(_, i) if *i == id);
+        (bytes.len() == 8 && bytes.iter().all(of)).then(|| self.provs[index(id)])
     }
 
     pub fn is_live(&self, id: AllocId) -> bool {
@@ -193,6 +232,10 @@ impl Memory {
             .copy_from_slice(bytes);
         Some(())
     }
+}
+
+fn index([a, b, c]: [u8; 3]) -> usize {
+    u32::from_le_bytes([a, b, c, 0]) as usize
 }
 
 #[cfg(test)]

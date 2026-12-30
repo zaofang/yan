@@ -20,13 +20,13 @@ mod race;
 mod rt;
 mod tb;
 
-use mem::{Byte, Memory};
+use mem::{Byte, Memory, Prov};
 use race::{Kind, Race};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use yan_mir::{
     ArmEvent, AtomicOp, BlockId, Cell, Func, FuncId, Inst, Loc, Local, MemOrder, Operand, Program,
-    Term, Ty,
+    PtrOp, Term, Ty,
 };
 
 /// Why a run stopped before `main` returned.
@@ -91,6 +91,9 @@ pub fn unsupported<T>(what: impl Into<String>) -> Result<T, Stop> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Val {
     I(i128),
+    /// A `Ptr`: its address and its provenance (6.6). An address with no provenance known to the
+    /// machine, such as a runtime handle or a pointer from C, is an `I`.
+    P(u64, Prov),
     F(f64),
     B(bool),
     U,
@@ -100,6 +103,7 @@ impl Val {
     pub fn int(self) -> i128 {
         match self {
             Val::I(i) => i,
+            Val::P(a, _) => a.into(),
             Val::B(b) => i128::from(b),
             Val::F(_) | Val::U => 0,
         }
@@ -147,7 +151,8 @@ pub struct Machine<'p> {
     pub(crate) maps: HashMap<u64, rt::Map>,
     /// `bytes` and `bytearray` contents by handle block; handles stay valid as they grow.
     bytes: HashMap<u64, Vec<u8>>,
-    exposed: HashMap<u64, i128>,
+    /// The allocations whose provenance the program exposed (6.6, PNVI-ae-udi).
+    exposed: std::collections::HashSet<usize>,
     /// `arena` handle blocks to the slot blocks they own, each with its drop thunk or 0.
     arenas: HashMap<u64, Vec<(u64, i128)>>,
     /// Closure environment blocks to their drop and copy thunks (`closure_alloc`), each or 0.
@@ -163,8 +168,6 @@ pub struct Machine<'p> {
     move_sites: HashMap<u64, String>,
     /// Tree Borrows trees by allocation, made at the first retag or tagged access (item 5).
     trees: RefCell<HashMap<usize, tb::Tree>>,
-    /// Bytes the next loads or stores perform through an `Inst::Access` tag, not the root.
-    via: std::cell::Cell<u32>,
     /// Per calling frame, the tags in its locals and arguments; roots of the tag GC.
     held: Vec<Vec<u64>>,
     gc_at: usize,
@@ -290,7 +293,7 @@ impl<'p> Machine<'p> {
             lists: HashMap::new(),
             maps: HashMap::new(),
             bytes: HashMap::new(),
-            exposed: HashMap::new(),
+            exposed: Default::default(),
             arenas: HashMap::new(),
             closure_thunks: HashMap::new(),
             scratch: None,
@@ -300,7 +303,6 @@ impl<'p> Machine<'p> {
             race: RefCell::new(Race::seeded(seed)),
             move_sites: HashMap::new(),
             trees: RefCell::new(HashMap::new()),
-            via: std::cell::Cell::new(0),
             held: Vec::new(),
             gc_at: 256,
             frozen: HashMap::new(),
@@ -347,6 +349,7 @@ impl<'p> Machine<'p> {
 fn encode(v: Val) -> u64 {
     match v {
         Val::I(i) => i as u64,
+        Val::P(a, _) => a,
         Val::F(f) => f.to_bits(),
         Val::B(b) => u64::from(b),
         Val::U => 0,
@@ -386,7 +389,7 @@ impl Machine<'_> {
         for (k, v) in fields {
             let Operand::Str(k) = k else { continue };
             let v = match self.eval(fr, v, f)? {
-                Val::I(i) => yan_rt::abi::PanicOperand::Int(i),
+                v @ (Val::I(_) | Val::P(..)) => yan_rt::abi::PanicOperand::Int(v.int()),
                 Val::B(b) => yan_rt::abi::PanicOperand::Bool(b),
                 Val::F(x) => yan_rt::abi::PanicOperand::Float(x),
                 Val::U => continue,
@@ -470,7 +473,7 @@ impl Machine<'_> {
 
     fn wait_word(&self, addr: u64, expected: u64) -> Result<bool, Stop> {
         self.check_futex_word(addr, "wait")?;
-        let w = self.read_with(addr, 4, false)?;
+        let w = encode(self.read_with(Val::I(addr.into()), 0, 4, false)?);
         Ok(w as u32 == expected as u32)
     }
 
@@ -482,21 +485,20 @@ impl Machine<'_> {
     }
 
     /// The `t` in cell `at` of the block at `p`.
-    fn load_cell(&self, t: Ty, p: u64, at: Cell) -> Result<Val, Stop> {
-        let p = p + u64::from(at.offset);
-        self.aligned("read", p, at)?;
-        let w = self.read_with(p, at.size, true)?;
-        match at.sign_extends(t) {
-            true => Ok(decode(t, w)),
-            false => self.typed(t, w),
+    fn load_cell(&self, t: Ty, p: Val, at: Cell) -> Result<Val, Stop> {
+        self.aligned("read", p.addr() + u64::from(at.offset), at)?;
+        let v = self.read_with(p, at.offset, at.size, true)?;
+        match v {
+            Val::P(..) => Ok(v),
+            _ if at.sign_extends(t) => Ok(decode(t, encode(v))),
+            _ => self.typed(t, encode(v)),
         }
     }
 
     /// `v` into cell `at` of the block at `p`.
-    fn store_cell(&mut self, p: u64, at: Cell, v: Val) -> Result<(), Stop> {
-        let p = p + u64::from(at.offset);
-        self.aligned("write", p, at)?;
-        self.write_with(p, at.size, encode(v), true)
+    fn store_cell(&mut self, p: Val, at: Cell, v: Val) -> Result<(), Stop> {
+        self.aligned("write", p.addr() + u64::from(at.offset), at)?;
+        self.write_with(p, at.offset, at.size, v, true)
     }
 
     fn raced(&self, addr: u64, n: u8, write: bool) -> Result<(), Stop> {
@@ -526,15 +528,16 @@ impl Machine<'_> {
             .map_err(|msg| Stop::Ub(1, msg))
     }
 
-    /// The `n` bytes at `addr`, zero-extended.
-    fn read_with(&self, addr: u64, n: u8, race: bool) -> Result<u64, Stop> {
+    /// The `n` bytes `offset` after `p`, zero-extended, or the pointer they are.
+    fn read_with(&self, p: Val, offset: u32, n: u8, race: bool) -> Result<Val, Stop> {
+        let addr = p.addr() + u64::from(offset);
         let Some(bytes) = self.mem.read(addr, n.into()) else {
             return Err(self.bad_access("read", addr, n));
         };
         if race {
             self.raced(addr, n, false)?;
         }
-        self.tb_root(addr, n, false)?;
+        self.through(p, addr, n, false)?;
         if self.ub && bytes.contains(&Byte::Moved) {
             let site = self.move_sites.get(&addr).map_or("", String::as_str);
             return Err(Stop::Ub(
@@ -549,17 +552,19 @@ impl Machine<'_> {
             ));
         }
         let mut w = [0u8; 8];
-        for (d, b) in w.iter_mut().zip(bytes) {
-            *d = match b {
-                Byte::Init(x) => x,
-                Byte::Uninit | Byte::Moved => 0,
-            };
+        for (d, b) in w.iter_mut().zip(&bytes) {
+            *d = b.value().unwrap_or(0);
         }
-        Ok(u64::from_le_bytes(w))
+        let w = u64::from_le_bytes(w);
+        Ok(match self.mem.prov_of(&bytes) {
+            Some(prov) => Val::P(w, prov),
+            None => Val::I(w.into()),
+        })
     }
 
-    /// Writes the low `n` bytes of `w` at `addr`.
-    fn write_with(&mut self, addr: u64, n: u8, w: u64, race: bool) -> Result<(), Stop> {
+    /// Writes the low `n` bytes of `v` `offset` after `p`.
+    fn write_with(&mut self, p: Val, offset: u32, n: u8, v: Val, race: bool) -> Result<(), Stop> {
+        let addr = p.addr() + u64::from(offset);
         if self.ub && self.mem.is_immutable(addr) {
             return Err(Stop::Ub(
                 7,
@@ -569,8 +574,11 @@ impl Machine<'_> {
         if race && self.mem.find(addr).is_some() {
             self.raced(addr, n, true)?;
         }
-        self.tb_root(addr, n, true)?;
-        let bytes = w.to_le_bytes().map(Byte::Init);
+        self.through(p, addr, n, true)?;
+        let bytes = match v {
+            Val::P(a, prov) => self.mem.pointer(a, prov),
+            v => encode(v).to_le_bytes().map(Byte::Init),
+        };
         self.mem
             .write(addr, &bytes[..n.into()])
             .ok_or_else(|| self.bad_access("write", addr, n))
@@ -614,7 +622,7 @@ impl Machine<'_> {
             ));
         }
         match fr.pinned.get(&l) {
-            Some((base, at)) => self.load_cell(f.locals[l as usize], *base, *at),
+            Some((base, at)) => self.load_cell(f.locals[l as usize], Val::I((*base).into()), *at),
             None => Ok(fr.locals[l as usize]),
         }
     }
@@ -627,7 +635,7 @@ impl Machine<'_> {
         };
         fr.moved.remove(&l);
         match fr.pinned.get(&l) {
-            Some((base, at)) => self.store_cell(*base, *at, v),
+            Some((base, at)) => self.store_cell(Val::I((*base).into()), *at, v),
             None => {
                 fr.locals[l as usize] = v;
                 Ok(())
@@ -656,39 +664,79 @@ impl Machine<'_> {
         Ok(fr)
     }
 
-    /// An access of `n` bytes through no tag is an access through the allocation's root: foreign to every
-    /// retagged tag. The accesses of an `Inst::Access` were judged through its tag instead.
-    fn tb_root(&self, addr: u64, n: u8, write: bool) -> Result<(), Stop> {
+    /// Judges an access of `n` bytes at `addr` through `p` (6.6). A `Ptr` accesses its own
+    /// allocation, through its tag; any other value, which is one of the machine's own handles or
+    /// a pointer it knows no provenance of, accesses whatever lies there through its root.
+    fn through(&self, p: Val, addr: u64, n: u8, write: bool) -> Result<(), Stop> {
         if !self.ub {
             return Ok(());
         }
-        let left = self.via.get();
-        if left > 0 {
-            self.via.set(left.saturating_sub(n.into()));
-            return Ok(());
-        }
-        let mut trees = self.trees.borrow_mut();
         let Some(id) = self.mem.find(addr) else {
             return Ok(());
         };
-        match trees.get_mut(&id) {
+        let mut tag = tb::ROOT;
+        if let Val::P(_, prov) = p {
+            let what = if write { "write" } else { "read" };
+            let outside = |why| {
+                let msg = format!("{what} of {n} bytes at {addr:#x} through a pointer {why}");
+                Err(Stop::Ub(2, msg))
+            };
+            match tb::unpack(prov) {
+                None => return outside("with no provenance"),
+                Some((of, _)) if of != id => return outside("into another allocation"),
+                Some((_, t)) => tag = t,
+            }
+            // The binding owns no value in a moved-from place, so a write there starts one.
+            let owned = |b: &Byte| *b != Byte::Moved;
+            if write
+                && self.frozen.contains_key(&self.mem.base(id))
+                && (self.mem.read(addr, n.into())).is_some_and(|b| b.iter().any(owned))
+            {
+                let msg = format!("write at {addr:#x} to a list that a `let` binding owns");
+                return Err(Stop::Ub(7, msg));
+            }
+        }
+        match self.trees.borrow_mut().get_mut(&id) {
             Some(t) => {
                 let at = (addr - self.mem.base(id)) as usize;
-                t.access(tb::ROOT, at, at + usize::from(n), write)
+                t.access(tag, at, at + usize::from(n), write)
                     .map_err(|m| Stop::Ub(5, format!("{m}, at {addr:#x}")))
             }
             None => Ok(()),
         }
     }
 
-    /// The allocation and tag a pointer at `addr` with provenance word `prov` derives from.
-    fn tb_of(&self, addr: u64, prov: u64) -> Result<(usize, tb::Tag), Stop> {
-        if let Some(t) = tb::unpack(prov) {
-            return Ok(t);
-        }
-        match self.mem.find(addr) {
-            Some(id) => Ok((id, tb::ROOT)),
-            None => Err(self.bad_access("retag", addr, 8)),
+    /// The pointer to `addr` that may access the allocation there, or none.
+    fn rooted(&self, addr: u64) -> Val {
+        Val::P(
+            addr,
+            self.mem.find(addr).map_or(0, |id| tb::pack(id, tb::ROOT)),
+        )
+    }
+
+    /// `op` on the pointer or address `p`.
+    fn ptr_op(&mut self, op: PtrOp, p: Val, from: Option<Val>) -> Val {
+        let addr = p.addr();
+        match op {
+            PtrOp::Addr => Val::I(addr.into()),
+            PtrOp::Bare => Val::P(addr, 0),
+            PtrOp::Root => self.rooted(addr),
+            PtrOp::With => match from {
+                Some(Val::P(_, prov)) => Val::P(addr, prov),
+                _ => Val::I(addr.into()),
+            },
+            PtrOp::Expose => {
+                if let Val::P(_, prov) = p
+                    && let Some((id, _)) = tb::unpack(prov)
+                {
+                    self.exposed.insert(id);
+                }
+                Val::I(addr.into())
+            }
+            PtrOp::Exposed => match self.mem.find(addr) {
+                Some(id) if self.exposed.contains(&id) => self.rooted(addr),
+                _ => Val::P(addr, 0),
+            },
         }
     }
 
@@ -705,15 +753,13 @@ impl Machine<'_> {
         (lo, lo + bytes as usize)
     }
 
-    /// Words of `vals` that name a live tag.
-    fn tags_in(&self, vals: &[Val]) -> Vec<u64> {
-        let trees = self.trees.borrow();
-        vals.iter()
-            .map(|v| v.int() as u64)
-            .filter(|w| {
-                tb::unpack(*w).is_some_and(|(a, t)| trees.get(&a).is_some_and(|tr| tr.has(t)))
-            })
-            .collect()
+    /// The provenances of the pointers in `vals`.
+    fn tags_in(&self, vals: &[Val]) -> Vec<Prov> {
+        let prov = |v: &Val| match v {
+            Val::P(_, prov) => Some(*prov),
+            _ => None,
+        };
+        vals.iter().filter_map(prov).collect()
     }
 
     fn tb_collect(&mut self, out: &[u64]) {
@@ -721,10 +767,9 @@ impl Machine<'_> {
         if size < self.gc_at {
             return;
         }
-        let mut live: std::collections::HashSet<u64> =
-            self.held.iter().flatten().copied().collect();
+        let mut live = self.mem.held();
+        live.extend(self.held.iter().flatten().copied());
         live.extend(out);
-        live.extend(self.mem.words());
         for (id, t) in self.trees.borrow_mut().iter_mut() {
             t.collect(|tag| live.contains(&tb::pack(*id, tag)));
         }
@@ -940,12 +985,12 @@ impl Machine<'_> {
                 }
             }
             Inst::Load { dst, ptr, at } => {
-                let p = self.eval(fr, ptr, f)?.addr();
+                let p = self.eval(fr, ptr, f)?;
                 let v = self.load_cell(f.locals[*dst as usize], p, *at)?;
                 self.set(fr, f, *dst, v)
             }
             Inst::Store { ptr, at, src } => {
-                let p = self.eval(fr, ptr, f)?.addr();
+                let p = self.eval(fr, ptr, f)?;
                 let v = self.eval(fr, src, f)?;
                 self.store_cell(p, *at, v)
             }
@@ -959,7 +1004,8 @@ impl Machine<'_> {
                 failure,
             } => {
                 // One step, so no task interleaves. The word is shadowed as one atomic access.
-                let p = self.eval(fr, ptr, f)?.addr();
+                let at_ptr = self.eval(fr, ptr, f)?;
+                let p = at_ptr.addr();
                 let a = args
                     .iter()
                     .map(|o| self.eval(fr, o, f).map(encode))
@@ -971,13 +1017,14 @@ impl Machine<'_> {
                     "write"
                 };
                 self.aligned(what, p, at)?;
-                let old = encode(decode(*ty, self.read_with(p, at.size, false)?));
+                let old = encode(self.read_with(at_ptr, 0, at.size, false)?);
+                let old = encode(decode(*ty, old));
                 if self.ub && at.size == 4 {
                     self.atomic_words.insert(p);
                 }
                 let new = ops::atomic_new(*op, *ty, old, &a);
                 if let Some(w) = new {
-                    self.write_with(p, at.size, w, false)?;
+                    self.write_with(at_ptr, 0, at.size, Val::I(w.into()), false)?;
                 }
                 let (kind, order) = match (op, new) {
                     (AtomicOp::Load, _) => (Kind::Read, order),
@@ -1031,16 +1078,21 @@ impl Machine<'_> {
             Inst::Move { .. } => Ok(()),
             Inst::Retag {
                 ptr,
-                prov,
                 bytes,
                 kind,
                 protected,
             } if self.ub => {
-                let addr = self.eval(fr, ptr, f)?.addr();
-                let word = fr.locals[*prov as usize].int() as u64;
+                let p = self.get(fr, f, *ptr)?;
+                let addr = p.addr();
                 let here = self.tags_in(&fr.locals);
                 self.tb_collect(&here);
-                let (id, parent) = self.tb_of(addr, word)?;
+                let of = match p {
+                    Val::P(_, prov) => tb::unpack(prov),
+                    _ => self.mem.find(addr).map(|id| (id, tb::ROOT)),
+                };
+                let Some((id, parent)) = of else {
+                    return Err(self.bad_access("retag", addr, 8));
+                };
                 let (lo, hi) = self.tb_range(id, addr, *bytes);
                 let (b, i) = fr.at;
                 let site = format!("`{}` block {b}, instruction {i}", f.name);
@@ -1051,47 +1103,13 @@ impl Machine<'_> {
                 if *protected {
                     fr.protected.push((id, tag));
                 }
-                let w = tb::pack(id, tag);
-                fr.locals[*prov as usize] = Val::I(i128::from(w));
-                Ok(())
+                self.set(fr, f, *ptr, Val::P(addr, tb::pack(id, tag)))
             }
-            Inst::Access {
-                ptr,
-                prov,
-                bytes,
-                write,
-            } if self.ub => {
-                let addr = self.eval(fr, ptr, f)?.addr();
-                let word = self.eval(fr, prov, f)?.int() as u64;
-                // The load or store that follows reports an address outside every allocation.
-                let Some(at) = self.mem.find(addr) else {
-                    return Ok(());
-                };
-                // The binding owns no value in a moved-from place, so a write there starts one.
-                let owned = |b: &Byte| *b != Byte::Moved;
-                if *write
-                    && self.frozen.contains_key(&self.mem.base(at))
-                    && self
-                        .mem
-                        .read(addr, *bytes as usize)
-                        .is_some_and(|b| b.iter().any(owned))
-                {
-                    return Err(Stop::Ub(
-                        7,
-                        format!("write at {addr:#x} to a list that a `let` binding owns"),
-                    ));
-                }
-                // Through no tag, into an allocation nothing retagged, there is nothing to judge.
-                if tb::unpack(word).is_none() && !self.trees.borrow().contains_key(&at) {
-                    return Ok(());
-                }
-                let (id, tag) = self.tb_of(addr, word)?;
-                let (lo, hi) = self.tb_range(id, addr, *bytes);
-                self.tb_tree(id)
-                    .access(tag, lo, hi, *write)
-                    .map_err(|m| Stop::Ub(5, format!("{m}, at {addr:#x}")))?;
-                self.via.set((hi - lo) as u32);
-                Ok(())
+            Inst::Ptr { dst, op, ptr, from } => {
+                let p = self.eval(fr, ptr, f)?;
+                let from = from.as_ref().map(|o| self.eval(fr, o, f)).transpose()?;
+                let v = self.ptr_op(*op, p, from);
+                self.set(fr, f, *dst, v)
             }
             Inst::Freeze { ptr, owner } if self.ub => {
                 let list = self.eval(fr, ptr, f)?.addr();
@@ -1105,9 +1123,7 @@ impl Machine<'_> {
                 self.frozen.retain(|_, by| *by != (fr.id, *owner));
                 Ok(())
             }
-            Inst::Retag { .. } | Inst::Access { .. } | Inst::Freeze { .. } | Inst::Thaw { .. } => {
-                Ok(())
-            }
+            Inst::Retag { .. } | Inst::Freeze { .. } | Inst::Thaw { .. } => Ok(()),
             Inst::Arm(e) => {
                 let mut r = self.race.borrow_mut();
                 match e {
@@ -1123,7 +1139,8 @@ impl Machine<'_> {
                 let Some((base, _)) = fr.pinned.get(local) else {
                     return Err(Stop::Fault("address of a local that is not pinned".into()));
                 };
-                self.set(fr, f, *dst, Val::I(i128::from(*base)))
+                let p = self.rooted(*base);
+                self.set(fr, f, *dst, p)
             }
         }
     }

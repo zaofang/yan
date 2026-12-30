@@ -748,26 +748,31 @@ pub(crate) fn operands(i: &Inst) -> Vec<&Operand> {
                 Loc::Local(_) => None,
             })
             .collect(),
-        Inst::Retag { ptr, .. } => vec![ptr],
-        Inst::Access { ptr, prov, .. } => vec![ptr, prov],
+        Inst::Ptr { ptr, from, .. } => std::iter::once(ptr).chain(from).collect(),
         Inst::Freeze { ptr, .. } => vec![ptr],
-        Inst::AddrOf { .. } | Inst::Fence { .. } | Inst::Arm(_) | Inst::Thaw { .. } => vec![],
+        Inst::AddrOf { .. }
+        | Inst::Fence { .. }
+        | Inst::Arm(_)
+        | Inst::Thaw { .. }
+        | Inst::Retag { .. } => vec![],
     }
 }
 
 fn dsts(i: &Inst) -> Vec<Local> {
     match i {
-        Inst::Copy { dst, .. } | Inst::Load { dst, .. } | Inst::AddrOf { dst, .. } => vec![*dst],
+        Inst::Copy { dst, .. }
+        | Inst::Load { dst, .. }
+        | Inst::AddrOf { dst, .. }
+        | Inst::Ptr { dst, .. }
+        | Inst::Retag { ptr: dst, .. } => vec![*dst],
         Inst::Scalar { dst, .. } | Inst::Rt { dst, .. } | Inst::Atomic { dst, .. } => {
             dst.iter().copied().collect()
         }
         Inst::Call { dst, .. } | Inst::CallIndirect { dst, .. } => dst.clone(),
-        Inst::Retag { prov, .. } => vec![*prov],
         Inst::Store { .. }
         | Inst::Fence { .. }
         | Inst::Arm(_)
         | Inst::Move { .. }
-        | Inst::Access { .. }
         | Inst::Freeze { .. }
         | Inst::Thaw { .. } => vec![],
     }
@@ -776,6 +781,9 @@ fn dsts(i: &Inst) -> Vec<Local> {
 /// The locals an instruction reads: its local operands, and a moved local.
 fn uses(i: &Inst) -> Vec<Local> {
     let mut v: Vec<Local> = operands(i).into_iter().filter_map(local_of).collect();
+    if let Inst::Retag { ptr, .. } = i {
+        v.push(*ptr);
+    }
     if let Inst::Move { places } = i {
         v.extend(places.iter().filter_map(|p| match p {
             Loc::Local(l) => Some(*l),

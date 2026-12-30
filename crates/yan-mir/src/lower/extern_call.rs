@@ -79,11 +79,10 @@ impl Fn<'_, '_> {
         Ok(true)
     }
 
-    /// The slots of the call's result `r`: a pointer from foreign code has no provenance (6.6).
+    /// The slots of the call's result `r`.
     fn extern_value(ext: &crate::ffi::ExternFn, r: Local) -> Vec<Operand> {
         match ext.ret {
             None => Vec::new(),
-            Some(Scalar::Ptr) => vec![Operand::Local(r), Operand::Int(0)],
             Some(_) => vec![Operand::Local(r)],
         }
     }

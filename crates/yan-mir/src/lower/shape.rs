@@ -146,7 +146,7 @@ impl Shape {
                 }
             }
             Shape::StrView => out.extend([Ty::Ptr, I64, I64]),
-            Shape::Ptr => out.extend([I64, I64]),
+            Shape::Ptr => out.push(I64),
             Shape::Rec(_, fs) => fs.iter().for_each(|(_, s)| s.slots(out)),
             Shape::Tuple(ss) => ss.iter().for_each(|s| s.slots(out)),
             Shape::Sum(_, vs) => {
@@ -282,7 +282,7 @@ pub fn default_layout(d: Decls, ty: &y::Type) -> R<Layout> {
     match layout::layout_checked(&shape, &types.layouts, &mut stack.work) {
         Ok((l, true)) => Ok(l),
         Ok(_) => unsupported(
-            "the layout of a type that holds a `Ptr`, an `Atomic` or an `@layout` not laid out yet",
+            "the layout of a type that holds an `Atomic` or an `@layout` not laid out yet",
         ),
         Err(_) => unsupported("native layout query exceeding its analysis budget or size"),
     }

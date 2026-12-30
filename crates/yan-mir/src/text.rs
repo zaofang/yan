@@ -17,7 +17,8 @@
 use std::fmt::{self, Display, Formatter, Write};
 
 use crate::{
-    ArmEvent, Block, Cell, Func, Inst, IntTy, Loc, Operand, Program, RetagKind, ScalarOp, Term, Ty,
+    ArmEvent, Block, Cell, Func, Inst, IntTy, Loc, Operand, Program, PtrOp, RetagKind, ScalarOp,
+    Term, Ty,
 };
 
 /// The version in the `mir <version>` header; a reader of another version must refuse the text.
@@ -26,6 +27,24 @@ pub const VERSION: u32 = 1;
 impl Display for IntTy {
     fn fmt(&self, f: &mut Formatter) -> fmt::Result {
         write!(f, "{}{}", if self.signed { 'i' } else { 'u' }, self.bits)
+    }
+}
+
+impl PtrOp {
+    pub(crate) const ALL: [(PtrOp, &'static str); 6] = [
+        (PtrOp::Addr, "addr"),
+        (PtrOp::Bare, "bare"),
+        (PtrOp::Root, "root"),
+        (PtrOp::With, "with"),
+        (PtrOp::Expose, "expose"),
+        (PtrOp::Exposed, "exposed"),
+    ];
+}
+
+impl Display for PtrOp {
+    fn fmt(&self, f: &mut Formatter) -> fmt::Result {
+        let name = PtrOp::ALL.iter().find(|(op, _)| op == self);
+        f.write_str(name.expect("every operation is listed").1)
     }
 }
 
@@ -231,13 +250,12 @@ impl Display for Inst {
             Inst::Arm(e) => e.fmt(f),
             Inst::Retag {
                 ptr,
-                prov,
                 bytes,
                 kind,
                 protected,
             } => write!(
                 f,
-                "retag.{}{} {ptr}, %{prov}, {bytes}",
+                "retag.{}{} %{ptr}, {bytes}",
                 match kind {
                     RetagKind::Unique => "unique",
                     RetagKind::Frozen => "frozen",
@@ -245,16 +263,13 @@ impl Display for Inst {
                 },
                 if *protected { ".protected" } else { "" }
             ),
-            Inst::Access {
-                ptr,
-                prov,
-                bytes,
-                write,
-            } => write!(
-                f,
-                "access.{} {ptr}, {prov}, {bytes}",
-                if *write { "w" } else { "r" }
-            ),
+            Inst::Ptr { dst, op, ptr, from } => {
+                write!(f, "%{dst} = ptr.{op} {ptr}")?;
+                match from {
+                    Some(o) => write!(f, ", {o}"),
+                    None => Ok(()),
+                }
+            }
             Inst::Freeze { ptr, owner } => write!(f, "freeze {ptr}, %{owner}"),
             Inst::Thaw { owner } => write!(f, "thaw %{owner}"),
             Inst::Move { places } => {

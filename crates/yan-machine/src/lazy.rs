@@ -4,7 +4,6 @@
 
 use std::collections::HashSet;
 
-use crate::mem::Byte;
 use crate::{Machine, Stop, Val};
 
 impl Machine<'_> {
@@ -39,12 +38,9 @@ impl Machine<'_> {
             };
             for c in bytes.chunks_exact(8) {
                 let mut w = [0u8; 8];
-                let init = w.iter_mut().zip(c).all(|(d, b)| match b {
-                    Byte::Init(x) => {
-                        *d = *x;
-                        true
-                    }
-                    _ => false,
+                let init = w.iter_mut().zip(c).all(|(d, b)| {
+                    *d = b.value().unwrap_or(0);
+                    b.value().is_some()
                 });
                 let w = u64::from_le_bytes(w);
                 if init

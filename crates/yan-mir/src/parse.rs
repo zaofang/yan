@@ -10,7 +10,7 @@ use yan_core::escape::{Escaped, Surface, escape};
 
 use crate::{
     ArmEvent, AtomicOp, Block, Cell, Func, Inst, IntTy, Loc, MemOrder, Operand, Pin, Program,
-    RetagKind, RtFn, ScalarOp, Term, Ty, text::VERSION,
+    PtrOp, RetagKind, RtFn, ScalarOp, Term, Ty, text::VERSION,
 };
 
 /// A panic kind or site key as `&'static str`, which is what `Term::Panic` holds; each distinct
@@ -494,43 +494,37 @@ fn inst(c: &mut Cur) -> Res<Inst> {
                 Some(m) => return Err(format!("unknown retag modifier `{m}`")),
             };
             c.ws();
-            let ptr = c.operand()?;
-            c.ws();
-            c.expect(",")?;
-            c.ws();
-            let prov = c.local()?;
+            let ptr = c.local()?;
             c.ws();
             c.expect(",")?;
             c.ws();
             Inst::Retag {
                 ptr,
-                prov,
                 bytes: c.num()?,
                 kind,
                 protected,
             }
         }
-        w if w.starts_with("access.") => {
-            none(&dsts)?;
-            let write = match &w["access.".len()..] {
-                "r" => false,
-                "w" => true,
-                m => return Err(format!("unknown access mode `{m}`")),
+        w if w.starts_with("ptr.") => {
+            let name = &w["ptr.".len()..];
+            let Some((op, _)) = PtrOp::ALL.iter().find(|(_, n)| *n == name) else {
+                return Err(format!("unknown pointer operation `{name}`"));
             };
             c.ws();
             let ptr = c.operand()?;
-            c.ws();
-            c.expect(",")?;
-            c.ws();
-            let prov = c.operand()?;
-            c.ws();
-            c.expect(",")?;
-            c.ws();
-            Inst::Access {
+            let from = if *op == PtrOp::With {
+                c.ws();
+                c.expect(",")?;
+                c.ws();
+                Some(c.operand()?)
+            } else {
+                None
+            };
+            Inst::Ptr {
+                dst: exactly_one(&dsts)?,
+                op: *op,
                 ptr,
-                prov,
-                bytes: c.num()?,
-                write,
+                from,
             }
         }
         "freeze" => {

@@ -1,7 +1,6 @@
 //! 6.7 item 5: Tree Borrows (6.6, RFC 0088). Each allocation that has been retagged keeps a tree of
 //! tags with a permission per byte. A tag's parent is the tag it was retagged from; tag 1
-//! is the allocation's root, and a pointer with no tag (provenance word 0) is the root. A pointer
-//! value carries `(allocation + 1) << 32 | tag` in its provenance word.
+//! is the allocation's root. A pointer's provenance is its allocation and tag, packed; 0 is none.
 //!
 //! Simplification: a protected `Reserved` word does not track the "conflicted" bit, so a few
 //! protected-write sequences that real Tree Borrows flags go unreported. It never reports a
@@ -39,7 +38,7 @@ pub fn pack(alloc: usize, tag: Tag) -> u64 {
     ((alloc as u64 + 1) << 32) | u64::from(tag)
 }
 
-/// `(allocation, tag)` of a provenance word; `None` for word 0.
+/// The `(allocation, tag)` of a provenance; `None` for none.
 pub fn unpack(prov: u64) -> Option<(usize, Tag)> {
     (prov >> 32 != 0).then(|| ((prov >> 32) as usize - 1, prov as u32))
 }
@@ -56,10 +55,6 @@ impl Tree {
             }],
             next: ROOT + 1,
         }
-    }
-
-    pub fn has(&self, tag: Tag) -> bool {
-        self.index(tag).is_some()
     }
 
     pub fn len(&self) -> usize {
