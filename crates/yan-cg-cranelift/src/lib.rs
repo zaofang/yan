@@ -24,6 +24,7 @@ use cranelift_object::{ObjectBuilder, ObjectModule};
 
 #[cfg(test)]
 mod c_entry_tests;
+mod cell;
 mod debug;
 mod jit_unwind;
 mod listat;
@@ -3795,22 +3796,18 @@ impl Gen<'_, '_> {
                 let r = self.b.inst_results(c).first().copied();
                 self.set(*dst, r);
             }
-            Inst::Load { dst, ptr, word } => {
-                if let Some(t) = clif(self.f.locals[*dst as usize]) {
+            Inst::Load { dst, ptr, at } => {
+                let t = self.f.locals[*dst as usize];
+                if let Some(c) = clif(t) {
                     let p = self.val(ptr).expect("a pointer");
-                    let v = self
-                        .b
-                        .ins()
-                        .load(t, MemFlagsData::trusted(), p, *word as i32 * 8);
+                    let v = self.load_cell(t, c, p, *at);
                     self.set(Some(*dst), Some(v));
                 }
             }
-            Inst::Store { ptr, word, src } => {
+            Inst::Store { ptr, at, src } => {
                 if let Some(v) = self.val(src) {
                     let p = self.val(ptr).expect("a pointer");
-                    self.b
-                        .ins()
-                        .store(MemFlagsData::trusted(), v, p, *word as i32 * 8);
+                    self.store_cell(v, p, *at);
                 }
             }
             Inst::Atomic {

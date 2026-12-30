@@ -152,7 +152,7 @@ mod tests {
                         Inst::Load {
                             dst: 5,
                             ptr: Operand::Int(0),
-                            word: 0,
+                            at: yan_mir::Cell::word(0),
                         },
                         copy(3, 5),
                         add(6, 1),

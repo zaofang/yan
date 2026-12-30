@@ -64,6 +64,30 @@ pub enum Ty {
     Ptr,
 }
 
+/// Where one scalar lies in memory: `size` bytes (1, 2, 4 or 8), little endian, at byte `offset`
+/// of a block.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Cell {
+    pub offset: u32,
+    pub size: u8,
+}
+
+impl Cell {
+    /// The `i`-th 8-byte word of a block of words.
+    pub const fn word(i: u32) -> Cell {
+        Cell {
+            offset: 8 * i,
+            size: 8,
+        }
+    }
+
+    /// Whether a load of this cell into a local of type `t` extends the sign: a signed integer in
+    /// a cell of its own size. A smaller cell holds a value with no sign, such as a sum's tag.
+    pub fn sign_extends(self, t: Ty) -> bool {
+        matches!(t, Ty::Int(it) if it.signed && it.storage_bytes() == u64::from(self.size))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Operand {
     Local(Local),
@@ -171,15 +195,17 @@ pub enum Inst {
         f: RtFn,
         args: Vec<Operand>,
     },
-    /// `dst = ptr[word]`, one 8-byte word per slot.
+    /// `dst` = the scalar in cell `at` of the block at `ptr`, extended to the local's type as
+    /// [`Cell::sign_extends`] says.
     Load {
         dst: Local,
         ptr: Operand,
-        word: u32,
+        at: Cell,
     },
+    /// The low bytes of `src` into cell `at` of the block at `ptr`.
     Store {
         ptr: Operand,
-        word: u32,
+        at: Cell,
         src: Operand,
     },
     /// `dst` = the address of `local`, which is in a [`Func::pinned`] group.
@@ -255,10 +281,10 @@ pub enum RetagKind {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Loc {
     Local(Local),
-    /// Word `word` of the block at `ptr`.
-    Word {
+    /// Cell `at` of the block at `ptr`.
+    Mem {
         ptr: Operand,
-        word: u32,
+        at: Cell,
     },
 }
 

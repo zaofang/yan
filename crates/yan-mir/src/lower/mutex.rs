@@ -37,7 +37,7 @@ impl<'m> Fn<'_, 'm> {
                 let p = self.rt(RtFn::Alloc, Ty::Ptr, vec![Operand::Int(words)]);
                 self.emit(Inst::Store {
                     ptr: p.clone(),
-                    word: 0,
+                    at: Cell::word(0),
                     src: Operand::Int(0),
                 });
                 self.write(&At::Mem(p.clone(), VALUE), v);

@@ -445,17 +445,17 @@ impl Race {
     }
 
     /// Records an 8-byte access at `addr`; the message of the race it makes, if any.
-    pub fn access(&mut self, addr: u64, write: bool) -> Option<String> {
+    pub fn access(&mut self, addr: u64, n: u8, write: bool) -> Option<String> {
         if self.idle() {
             return None;
         }
         let me = &self.clocks[self.cur];
         let now = (self.cur, me[self.cur]);
-        for a in addr..addr + 8 {
+        for a in addr..addr + u64::from(n) {
             let cell = self.shadow.entry(a).or_default();
             if let Some((kind, t)) = conflict(cell, me, write, false) {
                 return Some(format!(
-                    "{} of 8 bytes at {addr:#x} by {} races with an earlier {kind} by {}",
+                    "{} of {n} bytes at {addr:#x} by {} races with an earlier {kind} by {}",
                     if write { "write" } else { "read" },
                     self.who(self.cur),
                     self.who(t),
@@ -678,35 +678,35 @@ mod tests {
     fn siblings_race_on_writes_and_read_write() {
         let mut r = Race::new();
         r.fork();
-        assert!(arm(&mut r, 0, |r| r.access(0x10, true)).is_none());
-        assert!(arm(&mut r, 1, |r| r.access(0x14, true)).is_some());
+        assert!(arm(&mut r, 0, |r| r.access(0x10, 8, true)).is_none());
+        assert!(arm(&mut r, 1, |r| r.access(0x14, 8, true)).is_some());
         let mut r = Race::new();
         r.fork();
-        assert!(arm(&mut r, 0, |r| r.access(0x10, false)).is_none());
-        assert!(arm(&mut r, 1, |r| r.access(0x10, true)).is_some());
+        assert!(arm(&mut r, 0, |r| r.access(0x10, 8, false)).is_none());
+        assert!(arm(&mut r, 1, |r| r.access(0x10, 8, true)).is_some());
     }
 
     #[test]
     fn reads_and_disjoint_bytes_do_not_race() {
         let mut r = Race::new();
         r.fork();
-        assert!(arm(&mut r, 0, |r| r.access(0x10, false)).is_none());
-        assert!(arm(&mut r, 1, |r| r.access(0x10, false)).is_none());
+        assert!(arm(&mut r, 0, |r| r.access(0x10, 8, false)).is_none());
+        assert!(arm(&mut r, 1, |r| r.access(0x10, 8, false)).is_none());
         let mut r = Race::new();
         r.fork();
-        assert!(arm(&mut r, 0, |r| r.access(0x10, true)).is_none());
-        assert!(arm(&mut r, 1, |r| r.access(0x18, true)).is_none());
+        assert!(arm(&mut r, 0, |r| r.access(0x10, 8, true)).is_none());
+        assert!(arm(&mut r, 1, |r| r.access(0x18, 8, true)).is_none());
     }
 
     #[test]
     fn fork_and_join_order_accesses() {
         let mut r = Race::new();
         r.fork();
-        arm(&mut r, 0, |r| r.access(0x10, true));
+        arm(&mut r, 0, |r| r.access(0x10, 8, true));
         r.join();
         r.fork();
-        assert!(arm(&mut r, 0, |r| r.access(0x10, true)).is_none());
-        assert!(arm(&mut r, 1, |r| r.access(0x10, true)).is_some());
+        assert!(arm(&mut r, 0, |r| r.access(0x10, 8, true)).is_none());
+        assert!(arm(&mut r, 1, |r| r.access(0x10, 8, true)).is_some());
     }
 
     #[test]
@@ -714,18 +714,18 @@ mod tests {
         let mut r = Race::new();
         r.block_begin(0, 2);
         r.block_switch(0, 0);
-        assert!(r.access(0x10, true).is_none());
+        assert!(r.access(0x10, 8, true).is_none());
         r.block_switch(0, 1);
-        assert!(r.access(0x10, true).is_some());
+        assert!(r.access(0x10, 8, true).is_some());
         r.block_switch(0, 2);
         r.block_end(0);
         r.block_begin(0, 2);
         r.block_switch(0, 1);
-        assert!(r.access(0x10, true).is_none());
+        assert!(r.access(0x10, 8, true).is_none());
         r.block_switch(0, 0);
-        assert!(r.access(0x20, true).is_none());
+        assert!(r.access(0x20, 8, true).is_none());
         r.block_switch(0, 1);
-        assert!(r.access(0x10, false).is_none());
+        assert!(r.access(0x10, 8, false).is_none());
     }
 
     #[test]
@@ -734,21 +734,21 @@ mod tests {
         r.chan_new(1, 1);
         r.block_begin(0, 2);
         r.block_switch(0, 0);
-        assert!(r.access(0x10, true).is_none());
+        assert!(r.access(0x10, 8, true).is_none());
         r.chan_send(1);
         r.chan_sender_dropped(1);
         r.block_switch(0, 1);
         r.chan_recv(1, false);
-        assert!(r.access(0x10, false).is_none());
+        assert!(r.access(0x10, 8, false).is_none());
         r.chan_recv(1, true);
-        assert!(r.access(0x10, true).is_none());
+        assert!(r.access(0x10, 8, true).is_none());
         let mut r = Race::new();
         r.chan_new(1, 1);
         r.block_begin(0, 2);
         r.block_switch(0, 0);
-        assert!(r.access(0x10, true).is_none());
+        assert!(r.access(0x10, 8, true).is_none());
         r.block_switch(0, 1);
-        assert!(r.access(0x10, false).is_some());
+        assert!(r.access(0x10, 8, false).is_some());
     }
 
     #[test]
@@ -757,18 +757,18 @@ mod tests {
         r.actor_spawn(7);
         r.block_begin(0, 2);
         r.block_switch(0, 0);
-        assert!(r.access(0x10, true).is_none());
+        assert!(r.access(0x10, 8, true).is_none());
         r.actor_send(7, 100);
         r.block_switch(0, 1);
         r.actor_begin(7, Some(100));
-        assert!(r.access(0x10, true).is_none());
+        assert!(r.access(0x10, 8, true).is_none());
         r.actor_end();
         r.actor_send(7, 0);
         r.actor_begin(7, Some(0));
-        assert!(r.access(0x10, false).is_none());
+        assert!(r.access(0x10, 8, false).is_none());
         r.actor_end();
         // An access by another task that never received from the actor races with it.
-        assert!(r.access(0x10, true).is_some());
+        assert!(r.access(0x10, 8, true).is_some());
     }
 
     #[test]
@@ -777,20 +777,20 @@ mod tests {
         r.chan_new(1, 0);
         r.block_begin(0, 2);
         r.block_switch(0, 0);
-        assert!(r.access(0x10, true).is_none());
+        assert!(r.access(0x10, 8, true).is_none());
         r.chan_recv_park(1);
         r.block_switch(0, 1);
         r.chan_send(1);
-        assert!(r.access(0x10, true).is_none());
+        assert!(r.access(0x10, 8, true).is_none());
         // Without the wait the sender is unordered with the receiver's earlier write.
         let mut r = Race::new();
         r.chan_new(1, 0);
         r.block_begin(0, 2);
         r.block_switch(0, 0);
-        assert!(r.access(0x10, true).is_none());
+        assert!(r.access(0x10, 8, true).is_none());
         r.block_switch(0, 1);
         r.chan_send(1);
-        assert!(r.access(0x10, true).is_some());
+        assert!(r.access(0x10, 8, true).is_some());
     }
 
     #[test]
@@ -801,11 +801,11 @@ mod tests {
         r.block_switch(0, 0);
         r.chan_send(1);
         r.block_switch(0, 1);
-        assert!(r.access(0x10, true).is_none());
+        assert!(r.access(0x10, 8, true).is_none());
         r.chan_recv(1, false);
         r.block_switch(0, 0);
         r.chan_send(1);
-        assert!(r.access(0x10, true).is_none());
+        assert!(r.access(0x10, 8, true).is_none());
     }
 
     #[test]
@@ -813,12 +813,12 @@ mod tests {
         let mut r = Race::new();
         r.fork();
         r.enter(0);
-        assert!(r.access(0x10, true).is_none());
+        assert!(r.access(0x10, 8, true).is_none());
         r.fork();
-        assert!(arm(&mut r, 0, |r| r.access(0x10, true)).is_none());
+        assert!(arm(&mut r, 0, |r| r.access(0x10, 8, true)).is_none());
         r.join();
         r.exit();
-        assert!(arm(&mut r, 1, |r| r.access(0x10, true)).is_some());
+        assert!(arm(&mut r, 1, |r| r.access(0x10, 8, true)).is_some());
     }
 
     use MemOrder::*;
@@ -830,7 +830,7 @@ mod tests {
         r.fork();
         assert!(
             arm(&mut r, 0, |r| {
-                assert!(r.access(0x10, true).is_none());
+                assert!(r.access(0x10, 8, true).is_none());
                 publish(r);
                 None
             })
@@ -838,7 +838,7 @@ mod tests {
         );
         arm(&mut r, 1, |r| {
             observe(r);
-            r.access(0x10, false)
+            r.access(0x10, 8, false)
         })
     }
 
@@ -875,14 +875,14 @@ mod tests {
             let mut r = Race::new();
             r.fork();
             arm(&mut r, 0, |r| {
-                r.access(0x10, true);
+                r.access(0x10, 8, true);
                 r.atomic(0x20, Kind::Write, Release);
                 None
             });
             arm(&mut r, 1, |r| r.atomic(0x20, kind, Relaxed));
             arm(&mut r, 2, |r| {
                 assert!(r.atomic(0x20, Kind::Read, Acquire).is_none());
-                r.access(0x10, false)
+                r.access(0x10, 8, false)
             })
         };
         assert!(rmw_between(Kind::Rmw).is_none());
@@ -928,13 +928,13 @@ mod tests {
         assert!(arm(&mut r, 0, |r| r.atomic(0x20, Kind::Write, Relaxed)).is_none());
         assert!(arm(&mut r, 1, |r| r.atomic(0x20, Kind::Rmw, Relaxed)).is_none());
         assert!(arm(&mut r, 2, |r| r.atomic(0x20, Kind::Read, Relaxed)).is_none());
-        let plain_read = arm(&mut r, 3, |r| r.access(0x20, false)).expect("a race");
+        let plain_read = arm(&mut r, 3, |r| r.access(0x20, 8, false)).expect("a race");
         assert!(plain_read.contains("atomic write"), "{plain_read}");
-        let plain_write = arm(&mut r, 4, |r| r.access(0x20, true));
+        let plain_write = arm(&mut r, 4, |r| r.access(0x20, 8, true));
         assert!(plain_write.is_some());
         let mut r = Race::new();
         r.fork();
-        assert!(arm(&mut r, 0, |r| r.access(0x20, true)).is_none());
+        assert!(arm(&mut r, 0, |r| r.access(0x20, 8, true)).is_none());
         let out = arm(&mut r, 1, |r| r.atomic(0x20, Kind::Read, Relaxed)).expect("a race");
         assert!(out.contains("plain write"), "{out}");
     }

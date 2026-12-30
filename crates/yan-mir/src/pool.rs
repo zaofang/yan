@@ -516,7 +516,7 @@ fn transform(
                 .map(|l| Inst::Load {
                     dst: l + 1,
                     ptr: Operand::Local(0),
-                    word: slot(*l),
+                    at: Cell::word(slot(*l)),
                 })
                 .collect(),
             lines: Vec::new(),
@@ -559,7 +559,7 @@ fn transform(
             .iter()
             .map(|l| Inst::Store {
                 ptr: Operand::Local(0),
-                word: slot(*l),
+                at: Cell::word(slot(*l)),
                 src: Operand::Local(l + 1),
             })
             .collect();
@@ -574,7 +574,7 @@ fn transform(
                 .iter()
                 .map(|(l, w)| Inst::Store {
                     ptr: Operand::Local(0),
-                    word: *w,
+                    at: Cell::word(*w),
                     src: Operand::Local(l + 1),
                 })
                 .collect();
@@ -616,7 +616,7 @@ fn transform(
         });
         run_insts.push(Inst::Store {
             ptr: Operand::Local(fr),
-            word: k as u32,
+            at: Cell::word(k as u32),
             src: Operand::Local(c),
         });
     }
@@ -626,7 +626,7 @@ fn transform(
     for l in stored {
         run_insts.push(Inst::Store {
             ptr: Operand::Local(fr),
-            word: slot(l),
+            at: Cell::word(slot(l)),
             src: Operand::Local(l),
         });
     }
@@ -643,7 +643,7 @@ fn transform(
             .map(|(l, w)| Inst::Load {
                 dst: l,
                 ptr: Operand::Local(fr),
-                word: w,
+                at: Cell::word(w),
             })
             .collect()
     };

@@ -608,7 +608,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     self.emit(Inst::Load {
                         dst: d,
                         ptr: p.clone(),
-                        word: word + i as u32,
+                        at: Cell::word(word + i as u32),
                     });
                     Operand::Local(d)
                 })
@@ -623,7 +623,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 for (i, src) in v.into_iter().enumerate() {
                     self.emit(Inst::Store {
                         ptr: p.clone(),
-                        word: word + i as u32,
+                        at: Cell::word(word + i as u32),
                         src,
                     });
                 }

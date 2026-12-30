@@ -17,7 +17,7 @@
 use std::fmt::{self, Display, Formatter, Write};
 
 use crate::{
-    ArmEvent, Block, Func, Inst, IntTy, Loc, Operand, Program, RetagKind, ScalarOp, Term, Ty,
+    ArmEvent, Block, Cell, Func, Inst, IntTy, Loc, Operand, Program, RetagKind, ScalarOp, Term, Ty,
 };
 
 /// The version in the `mir <version>` header; a reader of another version must refuse the text.
@@ -106,11 +106,21 @@ impl Display for Operand {
     }
 }
 
+/// `[w]` for the 8-byte word `w`, `[+offset:size]` for any other cell.
+impl Display for Cell {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match *self {
+            Cell { offset, size: 8 } if offset % 8 == 0 => write!(f, "[{}]", offset / 8),
+            Cell { offset, size } => write!(f, "[+{offset}:{size}]"),
+        }
+    }
+}
+
 impl Display for Loc {
     fn fmt(&self, f: &mut Formatter) -> fmt::Result {
         match self {
             Loc::Local(l) => write!(f, "%{l}"),
-            Loc::Word { ptr, word } => write!(f, "{ptr}[{word}]"),
+            Loc::Mem { ptr, at } => write!(f, "{ptr}{at}"),
         }
     }
 }
@@ -184,8 +194,8 @@ impl Display for Inst {
                 operands(f, args)?;
                 f.write_char(')')
             }
-            Inst::Load { dst, ptr, word } => write!(f, "%{dst} = load {ptr}[{word}]"),
-            Inst::Store { ptr, word, src } => write!(f, "store {ptr}[{word}], {src}"),
+            Inst::Load { dst, ptr, at } => write!(f, "%{dst} = load {ptr}{at}"),
+            Inst::Store { ptr, at, src } => write!(f, "store {ptr}{at}, {src}"),
             Inst::AddrOf { dst, local } => write!(f, "%{dst} = addr %{local}"),
             Inst::Atomic {
                 dst: d,
@@ -464,11 +474,11 @@ pub(crate) mod tests {
                         Inst::Load {
                             dst: 0,
                             ptr: Operand::Local(3),
-                            word: 2,
+                            at: Cell::word(2),
                         },
                         Inst::Store {
                             ptr: Operand::Local(3),
-                            word: 2,
+                            at: Cell::word(2),
                             src: Operand::Int(9),
                         },
                         Inst::Atomic {
@@ -487,9 +497,9 @@ pub(crate) mod tests {
                         Inst::Move {
                             places: vec![
                                 Loc::Local(0),
-                                Loc::Word {
+                                Loc::Mem {
                                     ptr: Operand::Local(3),
-                                    word: 1,
+                                    at: Cell::word(1),
                                 },
                             ],
                         },
@@ -498,6 +508,11 @@ pub(crate) mod tests {
                             owner: 0,
                         },
                         Inst::Thaw { owner: 0 },
+                        Inst::Load {
+                            dst: 0,
+                            ptr: Operand::Local(3),
+                            at: Cell { offset: 3, size: 1 },
+                        },
                     ],
                     Term::Branch {
                         cond: Operand::Bool(true),
@@ -564,6 +579,7 @@ bb0:
   move %0, %3[1]
   freeze %3, %0
   thaw %0
+  %0 = load %3[+3:1]
   br true, bb1, bb2
 bb1:
   ret ()

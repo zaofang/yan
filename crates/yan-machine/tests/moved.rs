@@ -1,7 +1,7 @@
 //! `--ub` item 8 on hand-built MIR: a use of a moved-from local or word (RFC 0087 D1).
 
 use yan_machine::{Stop, run};
-use yan_mir::{Block, Func, Inst, IntTy, Loc, Operand, Program, RtFn, Term, Ty};
+use yan_mir::{Block, Cell, Func, Inst, IntTy, Loc, Operand, Program, RtFn, Term, Ty};
 
 const INT: Ty = Ty::Int(IntTy {
     bits: 64,
@@ -86,18 +86,18 @@ fn block_program(after: Vec<Inst>) -> Program {
         },
         Inst::Store {
             ptr: Operand::Local(2),
-            word: 0,
+            at: Cell::word(0),
             src: Operand::Int(7),
         },
         Inst::Store {
             ptr: Operand::Local(2),
-            word: 1,
+            at: Cell::word(1),
             src: Operand::Int(8),
         },
         Inst::Move {
-            places: vec![Loc::Word {
+            places: vec![Loc::Mem {
                 ptr: Operand::Local(2),
-                word: 0,
+                at: Cell::word(0),
             }],
         },
     ];
@@ -109,7 +109,7 @@ fn load(word: u32) -> Inst {
     Inst::Load {
         dst: 0,
         ptr: Operand::Local(2),
-        word,
+        at: Cell::word(word),
     }
 }
 
@@ -123,7 +123,7 @@ fn a_sibling_word_and_a_restored_word_are_defined() {
     assert_eq!(item(&block_program(vec![load(1)]), true), None);
     let store = Inst::Store {
         ptr: Operand::Local(2),
-        word: 0,
+        at: Cell::word(0),
         src: Operand::Int(9),
     };
     assert_eq!(item(&block_program(vec![store, load(0)]), true), None);

@@ -735,7 +735,7 @@ pub(crate) fn operands(i: &Inst) -> Vec<&Operand> {
         Inst::Move { places } => places
             .iter()
             .filter_map(|p| match p {
-                Loc::Word { ptr, .. } => Some(ptr),
+                Loc::Mem { ptr, .. } => Some(ptr),
                 Loc::Local(_) => None,
             })
             .collect(),
@@ -770,7 +770,7 @@ fn uses(i: &Inst) -> Vec<Local> {
     if let Inst::Move { places } = i {
         v.extend(places.iter().filter_map(|p| match p {
             Loc::Local(l) => Some(*l),
-            Loc::Word { .. } => None,
+            Loc::Mem { .. } => None,
         }));
     }
     v

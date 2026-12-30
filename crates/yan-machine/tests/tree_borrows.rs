@@ -1,7 +1,7 @@
 //! `--ub` item 5 on hand-built MIR: Tree Borrows retags and accesses (RFC 0088 D1, D2).
 
 use yan_machine::{Stop, run};
-use yan_mir::{Block, Func, Inst, IntTy, Operand, Program, RetagKind, RtFn, Term, Ty};
+use yan_mir::{Block, Cell, Func, Inst, IntTy, Operand, Program, RetagKind, RtFn, Term, Ty};
 
 const INT: Ty = Ty::Int(IntTy {
     bits: 64,
@@ -22,7 +22,7 @@ fn program(after: Vec<Inst>) -> Program {
         },
         Inst::Store {
             ptr: Operand::Local(BASE),
-            word: 0,
+            at: Cell::word(0),
             src: Operand::Int(7),
         },
     ];
@@ -69,14 +69,14 @@ fn access(prov: u32, write: bool) -> Vec<Inst> {
         if write {
             Inst::Store {
                 ptr: Operand::Local(BASE),
-                word: 0,
+                at: Cell::word(0),
                 src: Operand::Int(1),
             }
         } else {
             Inst::Load {
                 dst: SCRATCH,
                 ptr: Operand::Local(BASE),
-                word: 0,
+                at: Cell::word(0),
             }
         },
     ]

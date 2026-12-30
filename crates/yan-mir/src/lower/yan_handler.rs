@@ -141,7 +141,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         self.emit(Inst::Load {
             dst: index,
             ptr: Operand::Local(addr),
-            word: 0,
+            at: Cell::word(0),
         });
         // A type without this operation cannot be bound to the capability: a panic block.
         let otherwise = self.block_new();
