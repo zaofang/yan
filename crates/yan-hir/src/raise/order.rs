@@ -268,11 +268,7 @@ fn bound_into(ss: &[y::Stmt], out: &mut HashMap<String, Footprint>) {
 impl Fold<'_> {
     /// The footprint of `rhs` once the temporaries folded into it are printed in place.
     fn footprint_through(&self, rhs: &y::Rhs) -> Footprint {
-        self.through(Footprint::of_rhs(rhs))
-    }
-
-    /// `f` with the footprints of the temporaries it reads, and of theirs, added.
-    fn through(&self, mut f: Footprint) -> Footprint {
+        let mut f = Footprint::of_rhs(rhs);
         let mut todo: Vec<String> = f.reads.iter().cloned().collect();
         let mut seen = HashSet::new();
         while let Some(n) = todo.pop() {
@@ -295,21 +291,12 @@ impl Fold<'_> {
     pub(super) fn reordered(&self, rhs: &y::Rhs, n: &str, rest: &[y::Stmt]) -> bool {
         let moved = self.footprint_through(rhs);
         let mut carrying: HashMap<&str, Footprint> = HashMap::new();
-        // What a name read before `n` in the statement that reads `n` stands for there: a
-        // temporary bound since `n`, one still pending from before it, or the binding itself.
+        // A name read before `n` in the statement that reads `n`: a temporary bound since `n`,
+        // or a binding. A temporary pending from before `n` is left alone: it was evaluated
+        // before `n` and prints before it, and keeping `n` bound would print `n` first.
         let carried = |carrying: &HashMap<&str, Footprint>, m: &str| match carrying.get(m) {
             Some(f) => moved.conflicts(f),
-            None => {
-                let f = Footprint {
-                    reads: HashSet::from([m.to_owned()]),
-                    writes: HashSet::new(),
-                };
-                moved.conflicts(&if self.pending.contains_key(m) {
-                    self.through(f)
-                } else {
-                    f
-                })
-            }
+            None => moved.writes.contains(m),
         };
         for s in rest {
             let mut here = Footprint::of(std::slice::from_ref(s));

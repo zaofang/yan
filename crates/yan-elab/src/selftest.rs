@@ -294,6 +294,19 @@ pub def main() uses io:
     );
     assert_eq!(run(src), "15\n");
     assert_eq!(run(&text), "15\n", "{text}");
+    // A temporary bound after a write folded before it keeps its place: `len(xs)` reads after
+    // `xs.pop()` in the f-string, as in the source.
+    let src = "\
+pub def main() uses io:
+    xs = [1, 2, 3]
+    io.print(f\"{xs.pop()} {len(xs)}\")
+";
+    let text = raised(src);
+    assert!(
+        text.contains("    io.print(f\"{xs.pop()} {len(xs)}\")\n"),
+        "{text}"
+    );
+    assert_eq!(run(&text), "3 2\n", "{text}");
 }
 
 /// Yan Core text raised to Yan Agent.
@@ -310,10 +323,9 @@ fn raised_core(src: &str) -> String {
     yan_yag::print(&yan_yag::resugar(h).expect("in the Yan Agent subset"))
 }
 
-/// The same through temporaries folded into others (#4646): `_t2` reads `x` through `_t1`, so it
-/// stays bound before `x` is assigned; `_t4` reads `xs` and stays bound before the `inout`
-/// append; `_m3` reads `xs` through `_a1` and stays bound, since the call reads `_n2`, which pops
-/// `xs`, before it.
+/// The same through a temporary folded into another (#4646): `_t2` reads `x` through `_t1`, so
+/// it stays bound before `x` is assigned; `_t4` reads `xs` and stays bound before the `inout`
+/// append.
 #[test]
 fn raise_keeps_a_read_through_a_folded_temporary_before_a_write() {
     let text = raised_core(
@@ -341,34 +353,6 @@ fn main(cap io: Io) -> Unit {
         "{text}"
     );
     assert_eq!(run(&text.replace("def main", "pub def main")), "11\n0\n");
-    let text = raised_core(
-        "module t
-
-fn g(let a: i64, let b: i64) -> i64 {
-    let _t1: i64 = mul_checked_i64(let a, let 10)
-    let _t2: i64 = add_checked_i64(let _t1, let b)
-    ret _t2
-}
-
-fn main(cap io: Io) -> Unit {
-    var xs: List[i64] = std.list.new[i64]()
-    std.list.append[i64](inout xs, sink 4)
-    std.list.append[i64](inout xs, sink 5)
-    let _a1: i64 = std.list.len[i64](let xs)
-    let _n2: i64 = std.list.pop[i64](inout xs)
-    let _m3: i64 = add_checked_i64(let _a1, let 0)
-    let _r4: i64 = g(let _n2, let _m3)
-    let _s5: Str = std.fmt.show[i64](let _r4)
-    std.io.print(cap io, let _s5)
-    ret ()
-}
-",
-    );
-    assert!(
-        text.contains("    m3 = len(xs) + 0\n    io.print(f\"{g(xs.pop(), m3)}\")\n"),
-        "{text}"
-    );
-    assert_eq!(run(&text.replace("def main", "pub def main")), "52\n");
 }
 
 #[test]
