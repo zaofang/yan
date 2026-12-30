@@ -112,24 +112,7 @@ impl<'a> Fold<'a> {
         work: &mut Lookahead,
     ) -> R<Option<usize>> {
         use y::StmtKind as K;
-        let mut stores = 0;
-        let mut end = 0;
-        for (k, s) in rest.iter().enumerate() {
-            match &s.kind {
-                K::Let {
-                    pat: y::Pat::Bind(x),
-                    ..
-                } if generated(x) => {}
-                K::Assign { place, .. }
-                    if place.root == t
-                        && matches!(place.projs.as_slice(), [y::Proj::Field(..)]) =>
-                {
-                    stores += 1;
-                    end = k + 1;
-                }
-                _ => break,
-            }
-        }
+        let (stores, end) = order::stores(t, rest);
         if stores == 0 || self.uses(t) != stores + 1 {
             return Ok(None);
         }
@@ -153,12 +136,17 @@ impl<'a> Fold<'a> {
         }
         let mut all = vec![arg(self.place(from)?)];
         all.extend(args);
-        self.bind_pending(t, Pending::Expr(call(name("evolve"), all)));
+        self.place_built(t, call(name("evolve"), all), rest, out)?;
         Ok(Some(end))
     }
 
     /// Raises the statement at the head of `ss` into `out`; returns how many it consumed.
-    fn stmt(&mut self, ss: &[y::Stmt], out: &mut Vec<Stmt>, work: &mut Lookahead) -> R<usize> {
+    pub(super) fn stmt(
+        &mut self,
+        ss: &[y::Stmt],
+        out: &mut Vec<Stmt>,
+        work: &mut Lookahead,
+    ) -> R<usize> {
         if let Some(k) = self.par_each(ss, out)? {
             return Ok(k);
         }
@@ -246,7 +234,7 @@ impl<'a> Fold<'a> {
             match comprehension(n, &raised) {
                 Some(x) if self.uses(n) == 2 => {
                     mark.into_iter().for_each(|p| self.marks.accept(p));
-                    self.bind_pending(n, Pending::Expr(x));
+                    self.place_built(n, x, &ss[1..], out)?;
                 }
                 _ => {
                     mark.into_iter().for_each(|p| self.marks.refuse(p));
@@ -315,7 +303,7 @@ impl<'a> Fold<'a> {
                 }
             {
                 self.marks.accept(p);
-                self.bind_pending(n, Pending::Expr(iter.clone()));
+                self.place_built(n, iter.clone(), &ss[1..], out)?;
                 return Ok(k);
             }
             self.marks.refuse(p);

@@ -75,41 +75,6 @@ impl Lookahead {
         }
         Ok(())
     }
-
-    /// Reads of a builder: its final value, its build calls, and the extra read by a lowered for.
-    pub(in crate::raise) fn builder_uses(&mut self, n: &str, ss: &[y::Stmt]) -> R<usize> {
-        let mut uses = 1;
-        let mut for_over = false;
-        for (i, s) in ss.iter().enumerate() {
-            self.visit()?;
-            if !for_over {
-                for_over = matches!(
-                    ss[i..].get(..3).map(|w| (&w[0].kind, &w[1].kind, &w[2].kind)),
-                    Some((
-                        K::Let { pat: y::Pat::Bind(index), rhs: y::Rhs::Atom(y::Atom::Lit(y::Literal::Int(z), _)), .. },
-                        K::Let { rhs: y::Rhs::Call(c), .. },
-                        K::Loop { .. },
-                    )) if generated(index) && z == "0"
-                        && c.path.join(".") == "std.list.len"
-                        && matches!(c.args.as_slice(), [y::Arg::Value(_, y::Atom::Name(x, _), _)] if x == n)
-                );
-            }
-            match &s.kind {
-                K::Let {
-                    pat: y::Pat::Bind(t),
-                    ..
-                } if generated(t) => {}
-                K::Rhs(y::Rhs::Call(c)) if BUILDERS.contains(&c.path.join(".").as_str()) => {
-                    if matches!(c.args.first(), Some(y::Arg::Value(y::Conv::Inout, y::Atom::Name(t, _), _)) if t == n)
-                    {
-                        uses += 1;
-                    }
-                }
-                _ => break,
-            }
-        }
-        Ok(uses + usize::from(for_over))
-    }
 }
 
 pub(in crate::raise) fn latest_reads(ss: &[y::Stmt]) -> HashMap<String, usize> {
