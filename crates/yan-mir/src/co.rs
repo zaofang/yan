@@ -235,14 +235,14 @@ impl Cx {
                 },
                 Inst::Store {
                     ptr: Operand::Local(fr),
-                    word: 0,
+                    at: Cell::word(0),
                     src: Operand::Int(0),
                 },
             ];
             for (k, a) in args.into_iter().enumerate() {
                 pre.push(Inst::Store {
                     ptr: Operand::Local(fr),
-                    word: (nret + k + 1) as u32,
+                    at: Cell::word((nret + k + 1) as u32),
                     src: a,
                 });
             }
@@ -257,7 +257,7 @@ impl Cx {
                 .map(|(j, d)| Inst::Load {
                     dst: *d,
                     ptr: Operand::Local(fr),
-                    word: (j + 1) as u32,
+                    at: Cell::word((j + 1) as u32),
                 })
                 .collect();
             post.push(Inst::Rt {
@@ -327,9 +327,9 @@ impl Cx {
                         if let Loc::Local(l) = *p
                             && pinned.contains(&l)
                         {
-                            *p = Loc::Word {
+                            *p = Loc::Mem {
                                 ptr: Operand::Local(0),
-                                word: slot(l),
+                                at: Cell::word(slot(l)),
                             };
                         }
                     }
@@ -346,7 +346,7 @@ impl Cx {
                     insts.push(Inst::Load {
                         dst: *t,
                         ptr: Operand::Local(0),
-                        word: slot(*p),
+                        at: Cell::word(slot(*p)),
                     });
                     lines.push(line);
                 }
@@ -356,7 +356,7 @@ impl Cx {
                 for (p, t) in tmps.iter().filter(|(p, _)| defs.contains(p)) {
                     insts.push(Inst::Store {
                         ptr: Operand::Local(0),
-                        word: slot(*p),
+                        at: Cell::word(slot(*p)),
                         src: Operand::Local(*t),
                     });
                     lines.push(line);
@@ -376,7 +376,7 @@ impl Cx {
                 insts.push(Inst::Load {
                     dst: *t,
                     ptr: Operand::Local(0),
-                    word: slot(*p),
+                    at: Cell::word(slot(*p)),
                 });
                 lines.push(0);
             }
@@ -457,7 +457,7 @@ impl Cx {
                 for (j, o) in os.into_iter().enumerate() {
                     blk.insts.push(Inst::Store {
                         ptr: Operand::Local(0),
-                        word: (j + 1) as u32,
+                        at: Cell::word((j + 1) as u32),
                         src: o,
                     });
                     blk.lines.push(0);
@@ -485,14 +485,14 @@ impl Cx {
             for l in &live[resume as usize] {
                 blk.insts.push(Inst::Store {
                     ptr: Operand::Local(0),
-                    word: slot(*l),
+                    at: Cell::word(slot(*l)),
                     src: Operand::Local(*l),
                 });
                 blk.lines.push(0);
             }
             blk.insts.push(Inst::Store {
                 ptr: Operand::Local(0),
-                word: 0,
+                at: Cell::word(0),
                 src: Operand::Int(idx as i128),
             });
             blk.lines.push(0);
@@ -506,7 +506,7 @@ impl Cx {
                 .map(|l| Inst::Load {
                     dst: *l,
                     ptr: Operand::Local(0),
-                    word: slot(*l),
+                    at: Cell::word(slot(*l)),
                 })
                 .collect();
             let blk = &mut f.blocks[*r as usize];
@@ -520,7 +520,7 @@ impl Cx {
             insts: vec![Inst::Load {
                 dst: state,
                 ptr: Operand::Local(0),
-                word: 0,
+                at: Cell::word(0),
             }],
             lines: vec![0],
             term: Term::Switch {
@@ -655,7 +655,7 @@ pub(crate) fn map_inst(i: &mut Inst, m: &mut impl FnMut(Local) -> Local) {
                     *l = m(*l);
                     None
                 }
-                Loc::Word { ptr, .. } => Some(ptr),
+                Loc::Mem { ptr, .. } => Some(ptr),
             })
             .collect(),
     };
@@ -741,7 +741,7 @@ pub(crate) fn uses_defs(i: &Inst) -> (Vec<Local>, Vec<Local>) {
             places
                 .iter()
                 .filter_map(|p| match p {
-                    Loc::Word { ptr, .. } => l(ptr),
+                    Loc::Mem { ptr, .. } => l(ptr),
                     Loc::Local(x) => Some(*x),
                 })
                 .collect(),
@@ -899,13 +899,13 @@ mod tests {
         let i = Inst::Move {
             places: vec![
                 Loc::Local(3),
-                Loc::Word {
+                Loc::Mem {
                     ptr: Operand::Local(5),
-                    word: 1,
+                    at: Cell::word(1),
                 },
-                Loc::Word {
+                Loc::Mem {
                     ptr: Operand::Int(0),
-                    word: 0,
+                    at: Cell::word(0),
                 },
             ],
         };

@@ -54,9 +54,9 @@ impl<'a, 'm> Fn<'a, 'm> {
             return;
         }
         let places = (0..shape.width() as u32)
-            .map(|word| Loc::Word {
+            .map(|word| Loc::Mem {
                 ptr: ptr.clone(),
-                word,
+                at: Cell::word(word),
             })
             .collect();
         self.emit(Inst::Move { places });
@@ -117,9 +117,9 @@ impl<'a, 'm> Fn<'a, 'm> {
         }
         match at {
             At::Reg(ls) => out.extend(ls.into_iter().map(Loc::Local)),
-            At::Mem(ptr, word) => out.extend((0..shape.width() as u32).map(|i| Loc::Word {
+            At::Mem(ptr, word) => out.extend((0..shape.width() as u32).map(|i| Loc::Mem {
                 ptr: ptr.clone(),
-                word: word + i,
+                at: Cell::word(word + i),
             })),
         }
     }

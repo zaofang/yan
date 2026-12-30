@@ -86,7 +86,7 @@ impl<'m> Fn<'_, 'm> {
     fn set_state(&mut self, p: &Operand, state: i128) {
         self.emit(Inst::Store {
             ptr: p.clone(),
-            word: 0,
+            at: Cell::word(0),
             src: Operand::Int(state),
         });
     }

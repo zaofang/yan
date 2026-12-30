@@ -9,8 +9,8 @@ use std::sync::{Mutex, OnceLock};
 use yan_core::escape::{Escaped, Surface, escape};
 
 use crate::{
-    ArmEvent, AtomicOp, Block, Func, Inst, IntTy, Loc, MemOrder, Operand, Program, RetagKind, RtFn,
-    ScalarOp, Term, Ty, text::VERSION,
+    ArmEvent, AtomicOp, Block, Cell, Func, Inst, IntTy, Loc, MemOrder, Operand, Program, RetagKind,
+    RtFn, ScalarOp, Term, Ty, text::VERSION,
 };
 
 /// A panic kind or site key as `&'static str`, which is what `Term::Panic` holds; each distinct
@@ -232,9 +232,8 @@ impl<'a> Cur<'a> {
     fn loc(&mut self) -> Res<Loc> {
         let o = self.operand()?;
         if self.eat("[") {
-            let word = self.num()?;
-            self.expect("]")?;
-            return Ok(Loc::Word { ptr: o, word });
+            let at = self.cell()?;
+            return Ok(Loc::Mem { ptr: o, at });
         }
         match o {
             Operand::Local(l) => Ok(Loc::Local(l)),
@@ -242,13 +241,35 @@ impl<'a> Cur<'a> {
         }
     }
 
-    /// `operand[word]`
-    fn word_ref(&mut self) -> Res<(Operand, u32)> {
+    /// `operand[word]` or `operand[+offset:size]`.
+    fn cell_ref(&mut self) -> Res<(Operand, Cell)> {
         let ptr = self.operand()?;
         self.expect("[")?;
-        let word = self.num()?;
+        Ok((ptr, self.cell()?))
+    }
+
+    /// The rest of a cell after its `[`.
+    fn cell(&mut self) -> Res<Cell> {
+        let at = if self.eat("+") {
+            let offset = self.num()?;
+            self.expect(":")?;
+            let size = self.num()?;
+            if !matches!(size, 1 | 2 | 4 | 8) {
+                return Err(format!("a cell has 1, 2, 4 or 8 bytes, not {size}"));
+            }
+            Cell {
+                offset,
+                size: size as u8,
+            }
+        } else {
+            let word: u32 = self.num()?;
+            if word > u32::MAX / 8 {
+                return Err(format!("word {word} is past the largest block"));
+            }
+            Cell::word(word)
+        };
         self.expect("]")?;
-        Ok((ptr, word))
+        Ok(at)
     }
 
     fn blocks(&mut self) -> Res<Vec<u32>> {
@@ -389,23 +410,23 @@ fn inst(c: &mut Cur) -> Res<Inst> {
         }
         "load" => {
             c.ws();
-            let (ptr, word) = c.word_ref()?;
+            let (ptr, at) = c.cell_ref()?;
             Inst::Load {
                 dst: exactly_one(&dsts)?,
                 ptr,
-                word,
+                at,
             }
         }
         "store" => {
             none(&dsts)?;
             c.ws();
-            let (ptr, word) = c.word_ref()?;
+            let (ptr, at) = c.cell_ref()?;
             c.ws();
             c.expect(",")?;
             c.ws();
             Inst::Store {
                 ptr,
-                word,
+                at,
                 src: c.operand()?,
             }
         }

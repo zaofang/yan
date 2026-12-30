@@ -4,7 +4,7 @@
 
 use yan_machine::{Stop, run};
 use yan_mir::{
-    ArmEvent, AtomicOp, Block, Func, Inst, IntTy, MemOrder, Operand, Program, RtFn, Term, Ty,
+    ArmEvent, AtomicOp, Block, Cell, Func, Inst, IntTy, MemOrder, Operand, Program, RtFn, Term, Ty,
 };
 
 const INT: Ty = Ty::Int(IntTy {
@@ -34,7 +34,7 @@ fn program(publish: MemOrder, observe: MemOrder, fences: Option<(MemOrder, MemOr
         alloc(flag),
         Inst::Store {
             ptr: local(data),
-            word: 0,
+            at: Cell::word(0),
             src: Operand::Int(0),
         },
         atomic(
@@ -47,7 +47,7 @@ fn program(publish: MemOrder, observe: MemOrder, fences: Option<(MemOrder, MemOr
         Inst::Arm(ArmEvent::Enter(0)),
         Inst::Store {
             ptr: local(data),
-            word: 0,
+            at: Cell::word(0),
             src: Operand::Int(7),
         },
     ];
@@ -72,7 +72,7 @@ fn program(publish: MemOrder, observe: MemOrder, fences: Option<(MemOrder, MemOr
         Inst::Load {
             dst: got,
             ptr: local(data),
-            word: 0,
+            at: Cell::word(0),
         },
         Inst::Arm(ArmEvent::Exit),
         Inst::Arm(ArmEvent::Join),
@@ -140,7 +140,7 @@ fn a_plain_access_races_an_atomic_one() {
     p.funcs[0].blocks[0].insts[at] = Inst::Load {
         dst: 3,
         ptr: Operand::Local(1),
-        word: 0,
+        at: Cell::word(0),
     };
     p.funcs[0].blocks[0].insts.remove(at - 1);
     p.funcs[0].blocks[0].lines.pop();

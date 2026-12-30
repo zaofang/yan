@@ -1,5 +1,5 @@
 //! 6.7 item 5: Tree Borrows (6.6, RFC 0088). Each allocation that has been retagged keeps a tree of
-//! tags with a permission per 8-byte word. A tag's parent is the tag it was retagged from; tag 1
+//! tags with a permission per byte. A tag's parent is the tag it was retagged from; tag 1
 //! is the allocation's root, and a pointer with no tag (provenance word 0) is the root. A pointer
 //! value carries `(allocation + 1) << 32 | tag` in its provenance word.
 //!
@@ -45,12 +45,12 @@ pub fn unpack(prov: u64) -> Option<(usize, Tag)> {
 }
 
 impl Tree {
-    pub fn new(words: usize) -> Tree {
+    pub fn new(bytes: usize) -> Tree {
         Tree {
             nodes: vec![Node {
                 tag: ROOT,
                 parent: None,
-                perms: vec![Perm::Active; words],
+                perms: vec![Perm::Active; bytes],
                 protectors: 0,
                 site: "the allocation".into(),
             }],
@@ -82,7 +82,7 @@ impl Tree {
         false
     }
 
-    /// A read or write of words `lo..hi` through `tag`, in every node's view.
+    /// A read or write of bytes `lo..hi` through `tag`, in every node's view.
     pub fn access(&mut self, tag: Tag, lo: usize, hi: usize, write: bool) -> Result<(), String> {
         if self.index(tag).is_none() {
             return Err(format!("access through tag {tag}, which is not live"));
@@ -132,7 +132,7 @@ impl Tree {
         Ok(())
     }
 
-    /// A new tag under `parent` over words `lo..hi`; its other words are unusable through it.
+    /// A new tag under `parent` over bytes `lo..hi`; its other bytes are unusable through it.
     pub fn retag(
         &mut self,
         parent: Tag,
@@ -145,14 +145,14 @@ impl Tree {
         if kind != RetagKind::Cell {
             self.access(parent, lo, hi, false)?;
         }
-        let words = self.nodes[0].perms.len();
+        let bytes = self.nodes[0].perms.len();
         let init = match kind {
             RetagKind::Unique => Perm::Reserved,
             RetagKind::Frozen => Perm::Frozen,
             RetagKind::Cell => Perm::Cell,
         };
-        let mut perms = vec![Perm::Disabled; words];
-        perms[lo..hi.min(words)].fill(init);
+        let mut perms = vec![Perm::Disabled; bytes];
+        perms[lo..hi.min(bytes)].fill(init);
         let tag = self.next;
         self.next += 1;
         self.nodes.push(Node {

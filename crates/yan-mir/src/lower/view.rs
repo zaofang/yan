@@ -73,7 +73,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         self.emit(Inst::Load {
             dst: c,
             ptr: p,
-            word: 0,
+            at: Cell::word(0),
         });
         self.goto(join);
         self.cur = join;

@@ -238,7 +238,7 @@ impl Machine<'_> {
         }
         self.mem
             .write(addr, &word_bytes(words))
-            .ok_or_else(|| self.bad_access("write", addr))
+            .ok_or_else(|| self.bad_access("write", addr, 8))
     }
 
     /// The blocks of `slots`, a decoded value that owns none yet, and the words that hold them.
@@ -681,14 +681,14 @@ impl Machine<'_> {
         if words == 0 {
             return Ok(());
         }
-        self.aligned("channel buffer access", addr)?;
+        self.aligned("channel buffer access", addr, 8)?;
         if words
             .checked_mul(8)
             .is_some_and(|n| self.mem.contains(addr, n))
         {
             Ok(())
         } else {
-            Err(self.bad_access("channel buffer access", addr))
+            Err(self.bad_access("channel buffer access", addr, 8))
         }
     }
 
