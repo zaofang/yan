@@ -1,0 +1,11 @@
+def g(a: int, b: int) -> int:
+    return a * 10 + b
+
+def main() uses io:
+    xs = []
+    xs.append(4)
+    xs.append(5)
+    a1 = len(xs)
+    n2 = xs.pop()
+    m3 = a1 + 0
+    io.print(f"{g(n2, m3)}")

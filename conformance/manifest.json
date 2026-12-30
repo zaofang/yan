@@ -45959,6 +45959,69 @@
    }
   },
   {
+   "path": "view/fold_before_argument_bound_in_place_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1472"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1472"
+    ],
+    "as": "yag",
+    "note": "an argument that writes a binding (`xs.pop()`) stays bound when a later argument that reads it (`len(xs)`) is bound in place, its own fold refused by a named argument out of parameter order; folding the first would put it after the second (#4651)"
+   }
+  },
+  {
+   "path": "view/fold_carried_effect_past_effect_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1472"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1472"
+    ],
+    "as": "yag",
+    "note": "a temporary whose own call has no effect but takes in one that has (`str(p(1))`) stays bound where folding it into the call would put it after a named argument with an effect read before it (`p(2)`) (#4651)"
+   }
+  },
+  {
+   "path": "view/fold_effect_before_argument_bound_in_place_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1472"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1472"
+    ],
+    "as": "yag",
+    "note": "an argument with an effect (`p(1)`) stays bound when a later argument with an effect (`p(2)`) is bound in place, its own fold refused by a named argument out of parameter order; folding the first would run it after the second (#4651)"
+   }
+  },
+  {
    "path": "view/fold_past_write_yir_to_yag",
    "kind": "view",
    "milestone": "M1",
@@ -45977,6 +46040,27 @@
     ],
     "as": "yag",
     "note": "a temporary whose value reads a binding stays bound where folding it into its one read would move that read past an assignment or an `inout` call that writes the binding, also through a temporary folded into it (#4646)"
+   }
+  },
+  {
+   "path": "view/fold_write_past_pending_read_yir_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1472"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1472"
+    ],
+    "as": "yag",
+    "note": "a temporary whose value reads a binding (`len(xs)`, through `_a1`) stays bound where folding it into the call would put it after a temporary bound before it that writes the binding (`xs.pop()`) and is read before it; the write then stays bound too, since the add that reads `_a1` is bound in place after it and both have effects (#4651)"
    }
   },
   {

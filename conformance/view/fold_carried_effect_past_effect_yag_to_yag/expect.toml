@@ -1,0 +1,4 @@
+spec = "16.5"
+rows = ["R1472"]
+as = "yag"
+note = "a temporary whose own call has no effect but takes in one that has (`str(p(1))`) stays bound where folding it into the call would put it after a named argument with an effect read before it (`p(2)`) (#4651)"

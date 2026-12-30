@@ -1,0 +1,11 @@
+def g(a: int, b: int) -> int:
+    return a * 10 + b
+
+def k(a: int, b: int) -> int:
+    return a * 100 + b
+
+pub def main() uses io:
+    xs = [3, 4, 5]
+    t2 = xs.pop()
+    t3 = len(xs)
+    io.print(f"{g(t2, k(a=xs.pop(), b=t3))}")

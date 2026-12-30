@@ -1,0 +1,12 @@
+def g(a: int, b: int) -> int:
+    return a * 10 + b
+
+def k(a: int, b: int) -> int:
+    return a * 100 + b
+
+def p(v: int) -> int uses io:
+    io.print(f"p{v}")
+    return v
+
+pub def main() uses io:
+    io.print(f"{g(p(1), k(b=p(2), a=p(3)))}")
