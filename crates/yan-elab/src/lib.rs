@@ -254,6 +254,17 @@ impl Globals {
         }
     }
 
+    /// The `@layout` that Yan Core has for `name`, a `bits` record's with its fields.
+    fn layout_attr(&self, name: &str) -> Option<y::Attr> {
+        let mut a = self.layouts.get(name)?.attr();
+        if self.bits(name).is_some() {
+            let fields = self.records.get(name)?.iter();
+            let ints = fields.filter_map(|f| Some((f.name.as_str(), f.ty.scalar()?)));
+            yan_core::facts::BitField::write(&mut a, ints);
+        }
+        Some(a)
+    }
+
     /// The key of the `From` conversion from `from` to `to` in [`Self::froms`]: both types as
     /// they display, so a std copy is keyed by its module path (`encoding.EncodingError`,
     /// #4125) wherever the conversion is declared or looked up.
@@ -1631,9 +1642,8 @@ fn elaborate_linked_in(
                     }))
                     .chain(
                         matches!(it.kind, j::ItemKind::Record(_) | j::ItemKind::Type(_))
-                            .then(|| g.layouts.get(it.kind.name()))
-                            .flatten()
-                            .map(yan_core::facts::Repr::attr),
+                            .then(|| g.layout_attr(it.kind.name()))
+                            .flatten(),
                     )
                     .collect(),
                 kind: k,

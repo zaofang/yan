@@ -227,6 +227,14 @@ pub(crate) fn check(
                         }
                         continue;
                     } else if DERIVABLE.contains(&t.as_str()) {
+                        // Its value is one integer whose last field is the most significant, so
+                        // the integer's order is not the fields' order (10.4).
+                        if matches!(t.as_str(), "Ord" | "TotalOrd") && g.bits(&item).is_some() {
+                            return unsupported(yan_diag::message(
+                                "E017.layout_bits_ord",
+                                &[("t", t)],
+                            ));
+                        }
                         if FIELD_TRAITS.contains(&t.as_str()) {
                             fields(g, it, &item, t, cx);
                         }

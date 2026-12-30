@@ -281,7 +281,20 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.free(RtFn::EnvFree, buf);
                 r
             }
-            Shape::Rec(name, fs) => self.show_fields(name, v, fs)?,
+            Shape::Rec(name, fs) => match self.types.layouts.bits.get(name) {
+                Some(bits) => {
+                    let bits = bits.clone();
+                    let word = fs[0].1.tys()[0];
+                    let (mut vs, mut ints) = (Vec::new(), Vec::new());
+                    for b in bits {
+                        let (v, t) = self.bit_field(&v[0], word, &b);
+                        vs.push(v);
+                        ints.push((b.name, Shape::Scalar(t)));
+                    }
+                    self.show_fields(name, &vs, &ints)?
+                }
+                None => self.show_fields(name, v, fs)?,
+            },
             Shape::Tuple(ss) => {
                 let mut parts = vec![self.lit("(")];
                 let mut at = 0;
@@ -729,6 +742,42 @@ impl<'a, 'm> Fn<'a, 'm> {
             _ => super::civil::std_type(name)?,
         };
         matches!(&std, Shape::Rec(_, sf) if sf == fs).then_some(letter)
+    }
+
+    /// The field `b` of a packed `word` of type `from`, and its type.
+    fn bit_field(
+        &mut self,
+        word: &Operand,
+        from: Ty,
+        b: &yan_core::facts::BitField,
+    ) -> (Operand, Ty) {
+        let wrap = |bits, signed| ScalarOp::WrapAs(IntTy { bits, signed });
+        let word_ty = Ty::Int(IntTy {
+            bits: 64,
+            signed: false,
+        });
+        let word = self.wrapped(wrap(64, false), from, word.clone(), word_ty);
+        let at = Operand::Int(b.offset.into());
+        let low = self.scalar_op(ScalarOp::Shr, word_ty, vec![word, at]);
+        let to = Ty::Int(IntTy {
+            bits: b.width as u8,
+            signed: b.signed,
+        });
+        (
+            self.wrapped(wrap(b.width as u8, b.signed), word_ty, low, to),
+            to,
+        )
+    }
+
+    fn wrapped(&mut self, op: ScalarOp, from: Ty, x: Operand, to: Ty) -> Operand {
+        let dst = self.local(to);
+        self.emit(Inst::Scalar {
+            dst: Some(dst),
+            op,
+            ty: from,
+            args: vec![x],
+        });
+        Operand::Local(dst)
     }
 
     /// `key`'s slots in a fresh block, freed with `EnvFree`.

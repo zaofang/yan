@@ -1,0 +1,29 @@
+-- spec: 5.2
+-- rows: R1589
+-- note: a `@layout(bits(uN))` record shows the fields it declares, signed ones with their sign, alone or inside another value; the integer they are packed in is not observable
+-- stdout:
+-- Flags(on=1, kind=-3, len=4095)
+-- [Flags(on=1, kind=3, len=0)] Flags(on=1, kind=3, len=0) (Flags(on=1, kind=3, len=0), 1)
+-- Holder(flags=Flags(on=1, kind=3, len=0), name='a')
+-- {Flags(on=1, kind=3, len=0): 1}
+-- Whole(all=18446744073709551615)
+
+@layout(bits(u16))
+@derive(Eq, Hash)
+type Flags = { on: u1, kind: i3, len: u12 }
+
+@layout(bits(u64))
+type Whole = { all: u64 }
+
+type Holder = { flags: Flags, name: str }
+
+main() uses io =
+  var f = Flags(on: 1, kind: -3, len: 4095)
+  io.print("\(f)")
+  f.kind = 3
+  f.len = 0
+  io.print("\([f.copy()]) \(Some(f.copy())) \((f.copy(), 1))")
+  io.print("\(Holder(f.copy(), "a"))")
+  let d = {f.copy(): 1}
+  io.print("\(d)")
+  io.print("\(Whole(all: 18446744073709551615))")

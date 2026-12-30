@@ -129,6 +129,78 @@ impl Repr {
     }
 }
 
+/// A field of a `@layout(bits(uN))` record, whose value is one `uN` in Yan Core. The attribute
+/// keeps the fields, `@layout(bits(u16, on: u1, len: i15))`, so the record can still be shown.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BitField {
+    pub name: Name,
+    /// The lowest bit of the field in the `uN`.
+    pub offset: u32,
+    pub width: u32,
+    pub signed: bool,
+}
+
+impl BitField {
+    /// The field of the packed `word`.
+    pub fn of(&self, word: u64) -> i128 {
+        let up = 64 - self.width;
+        let top = word << (up - self.offset);
+        if self.signed {
+            ((top as i64) >> up).into()
+        } else {
+            (top >> up).into()
+        }
+    }
+
+    /// Adds fields of these names and integer types, lowest first, to the `bits` in `a`.
+    pub fn write<'a>(a: &mut Attr, fields: impl Iterator<Item = (&'a str, &'a str)>) {
+        if let Some([bits, ..]) = a.args.as_deref_mut()
+            && let ConstVal::Call(_, args) = &mut bits.value
+        {
+            args.extend(fields.map(|(n, t)| AttrArg {
+                name: Some(n.into()),
+                value: path(t),
+            }));
+        }
+    }
+
+    /// The fields that the `@layout(bits(..))` among `attrs` keeps.
+    pub fn read(attrs: &[Attr]) -> Option<Vec<BitField>> {
+        let a = attrs.iter().find(|a| a.name == "layout")?;
+        let [bits, ..] = a.args.as_deref()? else {
+            return None;
+        };
+        let ConstVal::Call(f, args) = &bits.value else {
+            return None;
+        };
+        if f.last()? != "bits" {
+            return None;
+        }
+        let mut offset = 0;
+        let fields = args[1..].iter().map(|x| {
+            let ConstVal::Path { path, .. } = &x.value else {
+                return None;
+            };
+            let (sign, width) = path.last()?.split_at_checked(1)?;
+            let width = width
+                .parse()
+                .ok()
+                .filter(|w| (1..=64 - offset).contains(w))?;
+            let field = BitField {
+                name: x.name.clone()?,
+                offset,
+                width,
+                signed: sign == "i",
+            };
+            offset += width;
+            Some(field)
+        });
+        fields
+            .collect::<Option<Vec<_>>>()
+            .filter(|fs| !fs.is_empty())
+    }
+}
+
 /// What a record, sum or newtype declares, as the facts read it.
 #[derive(Clone, Debug)]
 pub enum Body {
