@@ -75,6 +75,8 @@ pub struct ExternFn {
     pub check: Option<Check>,
     /// The views and counts by integer slot, when a view crosses (12.5).
     pub plan: Option<views::Plan>,
+    /// The extern function that frees an `Owned` result (12.5).
+    pub free: Option<String>,
 }
 
 impl ExternFn {
@@ -176,7 +178,9 @@ pub fn collect(m: &y::Module) -> HashMap<String, Result<ExternFn, String>> {
                 continue;
             };
             let symbol = name.rsplit('.').next().unwrap_or(name);
+            let free = facts::owned_type(ret).map(|(_, free)| free);
             let f = signature(&decls, x, symbol, params, *variadic, ret).and_then(|mut f| {
+                f.free = free;
                 f.capability = facts::foreign_capability(&x.lib, *uses_none);
                 f.check = check(attrs)?;
                 Ok(f)
@@ -258,6 +262,11 @@ fn signature(
     }
     let ret = match ret {
         y::Type::Named(n) if n.path == ["Unit"] => None,
+        // An `Owned` is a result only: C makes one, and gets it back as the `Ptr` of `into_raw`.
+        t if let Some((owned, _)) = facts::owned_type(t) => Some(match owned == t {
+            true => Scalar::Ptr,
+            false => Scalar::NullablePtr,
+        }),
         t => match crossing(decls, t)? {
             Scalar::CStr => return Err("a `CStr` result".into()),
             Scalar::View(_) => return Err("a view result".into()),
@@ -276,6 +285,7 @@ fn signature(
         ret,
         check: None,
         plan,
+        free: None,
     })
 }
 

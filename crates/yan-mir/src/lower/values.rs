@@ -276,10 +276,10 @@ impl<'a, 'm> Fn<'a, 'm> {
         self.glue_body(s, v);
     }
 
-    /// The definition of the `drop` that the type of shape `s` itself has (5.4).
-    pub(super) fn custom_drop(&self, s: &Shape) -> Option<usize> {
+    /// What the type of shape `s` itself runs when it drops (5.4).
+    pub(super) fn custom_drop(&self, s: &Shape) -> Option<DropBody> {
         match s {
-            Shape::Rec(ty, _) | Shape::Sum(ty, _) => self.mono.borrow().drops.get(ty).copied(),
+            Shape::Rec(ty, _) | Shape::Sum(ty, _) => self.mono.borrow().drops.get(ty).cloned(),
             _ => None,
         }
     }
@@ -292,7 +292,10 @@ impl<'a, 'm> Fn<'a, 'm> {
         }
         let left;
         let mut v = v;
-        if let Some(def) = self.custom_drop(s) {
+        if let Some(DropBody::Extern(free)) = self.custom_drop(s) {
+            return self.free_owned(&free, v[0].clone());
+        }
+        if let Some(DropBody::Def(def)) = self.custom_drop(s) {
             let func = (self.mono.borrow_mut()).instance(self.types, def);
             let func = func.expect("a `drop` takes the value it belongs to");
             let sig = self.sig(func);

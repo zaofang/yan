@@ -1025,7 +1025,7 @@ fn shape(t: &Ty) -> Option<(&'static str, Vec<&Ty>)> {
             ts.iter().collect(),
         ),
         Ty::Fixed(n) => (n, vec![]),
-        Ty::Foreign("Ptr", ts) => ("Ptr", ts.iter().collect()),
+        Ty::Foreign(n @ ("Ptr" | "Owned"), ts) => (n, ts.iter().collect()),
         _ => return None,
     })
 }
@@ -1070,6 +1070,7 @@ fn subst(pat: &j::Type, b: &HashMap<String, Ty>, shadow: &Shadow) -> Option<Ty> 
                 }
                 ("Type", []) => Ty::Type,
                 ("Ptr", [t]) => Ty::Foreign("Ptr", vec![t.clone()]),
+                ("Owned", [t, f]) => Ty::Foreign("Owned", vec![t.clone(), f.clone()]),
                 (n, a) => crate::ty::builtin(n, a)?,
             }
         }

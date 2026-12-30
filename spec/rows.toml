@@ -4493,3 +4493,8 @@ sections = "6.1"
 rows = "R1583"
 topic = "a type's own `drop` runs first, on the whole value, then the fields it leaves drop in declaration order; a copy of a value whose type has its own `Drop`, or that holds one, is E428 wherever a copy of a `@linear` value is (RFC 0238, #4681)"
 sections = "4.2, 5.4, 25"
+
+[[entry]]
+rows = "R1584"
+topic = "dropping an `Owned[T, f]`, the result of an extern item or the payload of an `Option` one, calls the extern function `f` once with its pointer and needs no capability; `f` takes one `Ptr[T]` (E200, E201 otherwise); `p.raw()` is the pointer and `p.into_raw()` takes `p` and leaves freeing it to the caller (RFC 0239, #1524 item 2)"
+sections = "12.5"

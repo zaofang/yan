@@ -22,6 +22,8 @@ pub(super) const PTR_IDS: &[registry::Id] = &[
     id::STD_PTR_READ,
     id::STD_PTR_TAKE,
     id::STD_PTR_WRITE,
+    id::STD_PTR_RAW,
+    id::STD_PTR_INTO_RAW,
 ];
 
 impl<'m> Fn<'_, 'm> {
@@ -131,7 +133,8 @@ impl<'m> Fn<'_, 'm> {
                 let a = self.ptr_op(PtrOp::With, a, Some(p));
                 set(self, vec![a]);
             }
-            (id::STD_PTR_CAST, [(_, p)]) => {
+            // An `Owned` is its pointer; its drop is what `into_raw`'s caller gives up.
+            (id::STD_PTR_CAST | id::STD_PTR_RAW | id::STD_PTR_INTO_RAW, [(_, p)]) => {
                 let p = self.pointer(p)?;
                 set(self, vec![p]);
             }

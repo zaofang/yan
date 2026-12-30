@@ -8,8 +8,8 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::ast::{
-    Arg, Attr, AttrArg, Block, ConstVal, Field, Item, ItemKind, Literal, Name, Named, TArg, TParam,
-    Type,
+    Arg, Attr, AttrArg, Block, ConstVal, Extern, Field, Item, ItemKind, Literal, Name, Named, TArg,
+    TParam, Type, XItem,
 };
 use crate::subst;
 
@@ -716,6 +716,25 @@ pub fn cap_args(b: &Block) -> Vec<Name> {
     });
     out
 }
+/// The `Owned[T, free]` types of the results of `x`'s functions, each with the path of `free`
+/// (12.5): itself or under an `Option`.
+pub fn owned(x: &Extern) -> impl Iterator<Item = (&Type, String)> {
+    x.items.iter().filter_map(|i| match i {
+        XItem::Fn { ret, .. } => owned_type(ret),
+        _ => None,
+    })
+}
+
+/// `t` when it is an `Owned[T, free]`, or what it is an `Option` of, and the path of `free`.
+pub fn owned_type(t: &Type) -> Option<(&Type, String)> {
+    let Type::Named(n) = t else { return None };
+    match (n.path.last()?.as_str(), n.args.as_slice()) {
+        ("Owned", [_, TArg::Type(Type::Named(f))]) => Some((t, f.path.join("."))),
+        ("Option", [TArg::Type(t)]) => owned_type(t),
+        _ => None,
+    }
+}
+
 /// Whether a call in the body (including its closures) names `path`.
 pub fn calls(b: &Block, path: &str) -> bool {
     let mut found = false;

@@ -142,6 +142,15 @@ pub(crate) fn zero(t: Ty) -> Operand {
     }
 }
 
+/// What the drop of a type runs before it drops the type's fields.
+#[derive(Clone)]
+enum DropBody {
+    /// The `drop` of its impl, by definition.
+    Def(usize),
+    /// The extern function that frees an `Owned` (12.5).
+    Extern(String),
+}
+
 #[derive(Clone)]
 struct Sig {
     params: Vec<(y::Conv, Shape)>,
@@ -211,11 +220,17 @@ pub fn lower_in(
                 consts.push(c);
                 continue;
             }
-            y::ItemKind::Trait(_) | y::ItemKind::Extern(_) | y::ItemKind::Lazy(_) => continue,
+            y::ItemKind::Extern(x) => {
+                for (t, free) in yan_core::facts::owned(x) {
+                    drops.insert(yan_core::type_text(t), DropBody::Extern(free));
+                }
+                continue;
+            }
+            y::ItemKind::Trait(_) | y::ItemKind::Lazy(_) => continue,
             y::ItemKind::Impl(im) => {
                 let ty = yan_core::type_text(&im.for_ty);
                 if im.trait_.path.last().is_some_and(|t| t == "Drop") {
-                    drops.insert(ty.clone(), defs.len());
+                    drops.insert(ty.clone(), DropBody::Def(defs.len()));
                 }
                 for f in &im.fns {
                     authority::register_method(&mut by_name, &ty, im, f, defs.len());
@@ -330,8 +345,8 @@ struct Mono<'m> {
     /// `None` for a method.
     sources: Vec<Option<String>>,
     by_name: HashMap<String, usize>,
-    /// The `drop` of each type that has its own, by the type's text.
-    drops: HashMap<String, usize>,
+    /// What the drop of each type that has its own runs, by the type's text.
+    drops: HashMap<String, DropBody>,
     insts: HashMap<usize, FuncId>,
     sigs: Vec<Sig>,
     /// What each instance lowers, in id order.

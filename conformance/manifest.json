@@ -30437,6 +30437,22 @@
    "exit": 0
   },
   {
+   "path": "yn/run/ffi/owned_pointer_is_freed_once.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "12.5",
+    "5.4"
+   ],
+   "rows": [
+    "R1584"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "open True\nclosed True\nin a record True\nclosed True\ngiven up True\nfclose 0\nclosed True\nno stream\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/ffi/pointer_from_c_into_a_view.yn",
    "kind": "run",
    "milestone": "M3",

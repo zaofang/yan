@@ -564,6 +564,11 @@ impl Observable {
                             set.insert(name.clone());
                         }
                     }
+                    // `Owned[T, free]` drops by calling `free` (12.5), and only C makes one.
+                    if yan_core::facts::owned(x).next().is_some() {
+                        set.insert("Owned".into());
+                        custom.insert("Owned".into());
+                    }
                 }
                 _ => {}
             }
