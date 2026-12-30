@@ -6,11 +6,20 @@ use yan_mir::{Cell, Ty};
 
 use crate::Gen;
 
+/// An access that never traps, aligned unless a packed record holds the cell.
+fn flags(at: Cell) -> MemFlagsData {
+    let mut f = MemFlagsData::trusted();
+    if at.align < at.size {
+        f = MemFlagsData::new().with_notrap();
+    }
+    f
+}
+
 impl Gen<'_, '_> {
     /// The value of type `t`, kept in a register of type `c`, in cell `at` of the block at `p`.
     /// A `bool` is the cell's first byte.
     pub(crate) fn load_cell(&mut self, t: Ty, c: types::Type, p: Value, at: Cell) -> Value {
-        let (flags, off) = (MemFlagsData::trusted(), at.offset as i32);
+        let (flags, off) = (flags(at), at.offset as i32);
         let ins = self.b.ins();
         match (at.size, at.sign_extends(t)) {
             _ if c != types::I64 => ins.load(c, flags, p, off),
@@ -25,7 +34,7 @@ impl Gen<'_, '_> {
     }
 
     pub(crate) fn store_cell(&mut self, v: Value, p: Value, at: Cell) {
-        let (flags, off) = (MemFlagsData::trusted(), at.offset as i32);
+        let (flags, off) = (flags(at), at.offset as i32);
         let wide = self.b.func.dfg.value_type(v) == types::I64;
         let ins = self.b.ins();
         match at.size {

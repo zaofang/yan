@@ -1,14 +1,15 @@
 //! Layouts (spec 5.2): size, alignment and field offsets per type. [`fixed`] gives the layout a
-//! portable or target type fixes (RFC 0083 D3, D5), which `core.mem` reports. [`layout`] gives
-//! the default layout, which reorders fields by descending alignment to minimize padding. [`elem`]
-//! gives a value's slots their places in it, which lowering and, through its text, `yan-rt` use.
+//! portable or target type fixes (RFC 0083 D3, D5), which `core.mem` reports. The default
+//! layout reorders fields by descending alignment to minimize padding. [`Declared::mem`] gives a
+//! value's slots their places in memory, which lowering and, through its text, `yan-rt` use.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use yan_core::ast::Type;
+use yan_core::ast::{Item, Named, Type};
 use yan_core::budget::Work;
-use yan_core::facts::{self, Base, Body, Class, Decls, Repr, Traversal};
+use yan_core::facts::{self, Base, Body, Class, Decl, Decls, Repr, Traversal};
 use yan_core::target::Target;
 
 use yan_rt::elem::{Elem, SlotAt};
@@ -321,50 +322,128 @@ fn in_order(
     Ok((offsets, at, align))
 }
 
-pub fn layout(s: &Shape) -> Layout {
-    let mut work = Work::new(usize::MAX);
-    layout_checked(s, &mut work).expect("a representable native layout")
+pub(crate) fn layout_checked(
+    s: &Shape,
+    declared: &Declared,
+    work: &mut Work,
+) -> Result<Layout, NoLayout> {
+    let mut l = DefaultLayout::new(work, declared);
+    l.ty(s).map(Rc::unwrap_or_clone)
 }
 
-pub(crate) fn layout_checked(s: &Shape, work: &mut Work) -> Result<Layout, NoLayout> {
-    DefaultLayout {
-        work,
-        memo: HashMap::new(),
-    }
-    .ty(s)
-    .map(|l| (*l).clone())
+/// The layouts that a module's `@layout` records fix, by instance: one whose fields all lie at
+/// their own size takes its slots' places from it. Any other `@layout` type is noted as such and
+/// lies in memory as if it had none, so no pointer reaches it: a sum's variants overlay (#1523),
+/// `bits` packs its fields into one integer, and a `Ptr` is wider in memory than C's (#1524).
+#[derive(Default)]
+pub(crate) struct Declared {
+    decls: HashMap<String, Decl>,
+    laid: RefCell<HashMap<String, Option<Rc<Layout>>>>,
 }
 
-/// The slots of an `s` in memory: its size, and where each lies, in the order of `Shape::slots`.
-pub(crate) fn elem(s: &Shape) -> Elem {
-    let mut work = Work::new(usize::MAX);
-    let mut l = DefaultLayout {
-        work: &mut work,
-        memo: HashMap::new(),
-    };
-    let whole = l.ty(s).expect("a representable native layout");
-    let mut slots = Vec::new();
-    l.slots(s, 0, &mut slots);
-    Elem {
-        size: u32::try_from(whole.size).expect("a value of slots is small"),
-        slots: slots.into(),
+impl Declared {
+    pub(crate) fn of(items: &[Item]) -> Self {
+        Declared {
+            decls: facts::decls(items),
+            laid: RefCell::default(),
+        }
     }
+
+    /// Notes the layout of `t`, whose shape is named `instance`.
+    pub(crate) fn note(&self, instance: &str, t: &Named) {
+        let Some(d) = self.decls.get(&t.path.join(".")) else {
+            return;
+        };
+        let Some(r) = &d.repr else { return };
+        if self.laid.borrow().contains_key(instance) {
+            return;
+        }
+        let laid = match (&d.body, r.base) {
+            (_, Base::Bits(_)) => None,
+            (Body::Record(_), _) => {
+                let t = Type::Named(t.clone());
+                fixed(&|n| self.decls.get(n).cloned(), Target::host(), &t).ok()
+            }
+            _ => None,
+        };
+        (self.laid.borrow_mut()).insert(instance.to_owned(), laid.map(Rc::new));
+    }
+
+    /// How an `s` lies in memory.
+    pub(crate) fn mem(&self, s: &Shape) -> Mem {
+        let mut work = Work::new(usize::MAX);
+        let mut l = DefaultLayout::new(&mut work, self);
+        let whole = l.ty(s).expect("a representable native layout");
+        let mut slots = Vec::new();
+        l.slots(s, 0, &mut slots);
+        let cells = slots.iter().map(|s| Cell {
+            offset: s.offset,
+            size: s.size,
+            align: (whole.align.min(1 << s.offset.trailing_zeros().min(3)))
+                .min(s.size.max(1).into()) as u8,
+        });
+        Mem {
+            cells: cells.collect(),
+            align: whole.align,
+            exact: l.exact,
+            elem: Elem {
+                size: u32::try_from(whole.size).expect("a value of slots is small"),
+                slots: slots.into(),
+            },
+        }
+    }
+}
+
+/// How a value lies in memory.
+pub(crate) struct Mem {
+    /// Its size and its slots' places, as `yan-rt` reads them.
+    pub(crate) elem: Elem,
+    /// Its slots' places, in the order of `Shape::slots`.
+    pub(crate) cells: Vec<Cell>,
+    pub(crate) align: u64,
+    /// Whether every part of it lies as `core.mem` says.
+    pub(crate) exact: bool,
 }
 
 struct DefaultLayout<'a> {
     work: &'a mut Work,
     memo: HashMap<String, Rc<Layout>>,
+    declared: &'a Declared,
+    exact: bool,
 }
 
-/// The memory cells of an element's slots.
-pub(crate) fn cells(e: &Elem) -> impl Iterator<Item = Cell> {
-    e.slots.iter().map(|s| Cell {
-        offset: s.offset,
-        size: s.size,
-    })
-}
+impl<'a> DefaultLayout<'a> {
+    fn new(work: &'a mut Work, declared: &'a Declared) -> Self {
+        DefaultLayout {
+            work,
+            memo: HashMap::new(),
+            declared,
+            exact: true,
+        }
+    }
 
-impl DefaultLayout<'_> {
+    /// The layout `@layout` fixes for the record or sum `name` with fields `fs`, noting a type
+    /// that does not lie in memory as its `@layout` says.
+    fn fixed(&mut self, name: &str, fs: Option<&[(String, Shape)]>) -> Option<Rc<Layout>> {
+        let laid = self.declared.laid.borrow().get(name).cloned()?;
+        let laid = laid.filter(|_| fs.is_some_and(|fs| fs.iter().all(|(_, s)| self.keeps(s))));
+        self.exact &= laid.is_some();
+        laid
+    }
+
+    /// Whether a field `s` takes in memory the bytes its fixed layout gives it.
+    fn keeps(&self, s: &Shape) -> bool {
+        match s {
+            Shape::Scalar(_) | Shape::Char => true,
+            Shape::Named(k) => self.keeps(k.get()),
+            Shape::Rec(n, fs) => {
+                matches!(self.declared.laid.borrow().get(n), Some(Some(_)))
+                    && fs.iter().all(|(_, s)| self.keeps(s))
+            }
+            _ => false,
+        }
+    }
+
     /// Appends the places of the slots of an `s` at byte `at`.
     fn slots(&mut self, s: &Shape, at: u64, out: &mut Vec<SlotAt>) {
         let slot = |at: u64, size: u64, signed| SlotAt {
@@ -440,7 +519,12 @@ impl DefaultLayout<'_> {
             | Shape::Guard(_)
             | Shape::Set(_)
             | Shape::Boxed(_) => plain(8, 8),
-            Shape::Fn(..) | Shape::Ptr => plain(16, 8),
+            // Wider than `core.mem` says: its provenance lies beside it (#1524).
+            Shape::Ptr => {
+                self.exact = false;
+                plain(16, 8)
+            }
+            Shape::Fn(..) => plain(16, 8),
             Shape::View(e) if e.byte_elems() => plain(32, 8),
             Shape::View(_) | Shape::StrView => plain(24, 8),
             Shape::Named(k) => {
@@ -456,6 +540,7 @@ impl DefaultLayout<'_> {
                     .map(|s| self.ty(s))
                     .collect::<Result<Vec<_>, _>>()?,
             )?,
+            Shape::Rec(n, fs) if let Some(l) = self.fixed(n, Some(fs)) => return Ok(l),
             Shape::Rec(_, fs) => aggregate(
                 &fs.iter()
                     .map(|(_, s)| self.ty(s))
@@ -463,7 +548,8 @@ impl DefaultLayout<'_> {
             )?,
             // A tag as wide as the fields' alignment, at most 8 bytes, so that a sum of 8-byte
             // fields is its image and the runtime need not unpack it.
-            Shape::Sum(_, vs) => {
+            Shape::Sum(n, vs) => {
+                self.fixed(n, None);
                 let tag_size = match vs.len() {
                     0..=256 => 1,
                     257..=65536 => 2,
@@ -526,6 +612,14 @@ mod tests {
                 })
                 .collect(),
         )
+    }
+
+    fn layout(s: &Shape) -> Layout {
+        layout_checked(s, &Declared::default(), &mut Work::new(usize::MAX)).unwrap()
+    }
+
+    fn elem(s: &Shape) -> Elem {
+        Declared::default().mem(s).elem
     }
 
     fn sa(s: &Shape) -> (u64, u64) {
@@ -622,6 +716,34 @@ mod tests {
             elem(&s).to_string(),
             "40 32u1 33u0 24u4 30u1 28i2 0u8 8u8 16i8"
         );
+    }
+
+    #[test]
+    fn a_fixed_record_lies_as_it_says_inside_a_default_one() {
+        let src = "module t\n@layout(packed(2))\nrecord P { a: u8, b: u32, c: u64 }\n@layout(ordered)\nsum S { V { x: u8 }, W { y: u32 } }\n";
+        let (m, d) = yan_core::parse("t.yir", src);
+        assert!(d.is_empty(), "{d:?}");
+        let laid = Declared::of(&m.expect("parses").items);
+        let named = |n: &str| Named {
+            path: vec![n.into()],
+            args: Vec::new(),
+        };
+        laid.note("P", &named("P"));
+        laid.note("S", &named("S"));
+        let fields = |ts: &[u8]| ts.iter().map(|b| ("f".to_owned(), int(*b))).collect();
+        let p = Shape::Rec("P".into(), fields(&[8, 32, 64]));
+        let m = laid.mem(&rec(vec![BOOL, p, int(64)]));
+        assert!(m.exact);
+        let cells: Vec<_> = m.cells.iter().map(Cell::to_string).collect();
+        assert_eq!(
+            (m.elem.size, cells.join(" ")),
+            (24, "[+22:1] [+8:1] [+10:4/2] [+14:8/2] [0]".into())
+        );
+        let s = Shape::Sum(
+            "S".into(),
+            vec![("V".into(), fields(&[8])), ("W".into(), fields(&[32]))],
+        );
+        assert!(!laid.mem(&s).exact);
     }
 
     #[test]

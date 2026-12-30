@@ -4,10 +4,15 @@ impl<'a, 'm> Fn<'a, 'm> {
     /// Element `i` of the list block `l`, whose elements are `e`: `rt.list_at` with `e`'s size,
     /// which native code indexes by without reading the block's header (#3345).
     pub(super) fn elem_at(&mut self, l: Operand, i: Operand, e: &Shape) -> At {
-        let e = crate::layout::elem(e);
-        let size = Operand::Int(e.size.into());
+        let e = self.types.layouts.mem(e);
+        let size = Operand::Int(e.elem.size.into());
         let p = self.rt(RtFn::ListAt, Ty::Ptr, vec![l, i, size]);
-        At::Mem(p, crate::layout::cells(&e).collect())
+        At::Mem(p, e.cells)
+    }
+
+    /// The `e` at the address `p`.
+    pub(super) fn pointee(&self, p: Operand, e: &Shape) -> At {
+        At::Mem(p, self.types.layouts.mem(e).cells)
     }
 
     /// Element `i` of the `deque` or `heap` block `l`, which holds images.
@@ -28,7 +33,7 @@ impl<'a, 'm> Fn<'a, 'm> {
     /// The operands that say how a list holds elements `e`: their size and their layout's text, 0
     /// when it holds images (`yan_rt::elem`).
     fn stored(&mut self, e: &Shape) -> [Operand; 2] {
-        let e = crate::layout::elem(e);
+        let e = self.types.layouts.mem(e).elem;
         let text = if e.is_image() {
             Operand::Int(0)
         } else {
@@ -69,13 +74,13 @@ impl<'a, 'm> Fn<'a, 'm> {
     /// Appends `v`, an `e`, to the list block `l`.
     pub(super) fn append(&mut self, l: &Operand, e: &Shape, v: Vec<Operand>) {
         let p = self.rt(RtFn::ListPush, Ty::Ptr, vec![l.clone()]);
-        self.write(&At::elem(p, e), v);
+        self.write(&self.pointee(p, e), v);
     }
 
     /// Inserts `v`, an `e`, at index `i` of the list block `l`, as `list.insert` clamps it.
     pub(super) fn insert_at(&mut self, l: &Operand, i: &Operand, e: &Shape, v: Vec<Operand>) {
         let p = self.rt(RtFn::ListInsert, Ty::Ptr, vec![l.clone(), i.clone()]);
-        self.write(&At::elem(p, e), v);
+        self.write(&self.pointee(p, e), v);
     }
 
     pub(super) fn deque_call(&mut self, id: registry::Id, c: &y::Call, dst: Option<Var>) -> R<()> {
