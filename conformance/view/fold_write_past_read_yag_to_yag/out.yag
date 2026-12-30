@@ -1,0 +1,7 @@
+def f(a: int, b: int) -> int:
+    return a * 10 + b
+
+pub def main() uses io:
+    zs = [4, 5]
+    t2 = zs.pop()
+    io.print(f"{f(a=len(zs), b=t2)}")

@@ -1,0 +1,4 @@
+spec = "16.5"
+rows = ["R1574", "R1472"]
+as = "yag"
+note = "a `par` comprehension over a descending `range` collects the range into a list first; raise keeps the binding of each element before the counter steps, since folding it into the append would read the stepped counter and print a program that collects `[7, 4, 1, -2]` (#4646)"
