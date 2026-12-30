@@ -41482,6 +41482,22 @@
    "ub": "4"
   },
   {
+   "path": "ub/mut_view_write_after_pointer_read.yir",
+   "kind": "ub",
+   "milestone": "M0",
+   "spec": [
+    "6.6",
+    "6.7",
+    "6.9"
+   ],
+   "rows": [
+    "R1580"
+   ],
+   "flags": [],
+   "expect": [],
+   "ub": "5"
+  },
+  {
    "path": "ub/mutex_try_lock_no_race.yn",
    "kind": "ub",
    "milestone": "M3",
@@ -41566,6 +41582,22 @@
    "flags": [],
    "expect": [],
    "ub": "6"
+  },
+  {
+   "path": "ub/pointer_beside_views_is_defined.yir",
+   "kind": "ub",
+   "milestone": "M0",
+   "spec": [
+    "6.6",
+    "6.7",
+    "6.9"
+   ],
+   "rows": [
+    "R1580"
+   ],
+   "flags": [],
+   "expect": [],
+   "ub": "none"
   },
   {
    "path": "ub/pointer_in_memory_keeps_provenance.yn",
@@ -41746,6 +41778,22 @@
    "flags": [],
    "expect": [],
    "ub": "8"
+  },
+  {
+   "path": "ub/view_read_after_pointer_write.yir",
+   "kind": "ub",
+   "milestone": "M0",
+   "spec": [
+    "6.6",
+    "6.7",
+    "6.9"
+   ],
+   "rows": [
+    "R1580"
+   ],
+   "flags": [],
+   "expect": [],
+   "ub": "5"
   },
   {
    "path": "ub/wide_int_copy_is_not_a_move.yag",

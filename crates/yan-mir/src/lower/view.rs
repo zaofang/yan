@@ -40,6 +40,26 @@ impl<'a, 'm> Fn<'a, 'm> {
         self.scalar_op(ScalarOp::AddChecked, I64, vec![start, i])
     }
 
+    /// The list block `l` as a view of it holds it: retagged (6.6), where the program has a `Ptr`
+    /// that could write past the borrow.
+    fn borrowed(&mut self, l: &Operand, kind: RetagKind) -> Operand {
+        if !self.mono.borrow().raw_ptrs {
+            return l.clone();
+        }
+        let b = self.local(Ty::Ptr);
+        self.emit(Inst::Copy {
+            dst: b,
+            src: l.clone(),
+        });
+        self.emit(Inst::Retag {
+            ptr: b,
+            bytes: None,
+            kind,
+            protected: false,
+        });
+        Operand::Local(b)
+    }
+
     /// The block a view `v` borrows, then the fourth slot of a `View[u8]` when it has one: the
     /// `src` of [`Self::run_at`].
     pub(super) fn view_src(v: &[Operand]) -> Vec<Operand> {
@@ -177,7 +197,11 @@ impl<'a, 'm> Fn<'a, 'm> {
             // A `MutView` of a list writes its elements where they are: the same three slots.
             (id::STD_LIST_VIEW | id::STD_LIST_MUT_VIEW, Shape::List(e)) => {
                 let n = self.rt(RtFn::ListLen, I64, vec![v[0].clone()]);
-                let mut out = vec![v[0].clone(), Operand::Int(0), n];
+                let kind = match id {
+                    id::STD_LIST_VIEW => RetagKind::Frozen,
+                    _ => RetagKind::Unique,
+                };
+                let mut out = vec![self.borrowed(&v[0], kind), Operand::Int(0), n];
                 if e.byte_elems() {
                     out.push(Operand::Int(0));
                 }

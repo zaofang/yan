@@ -57,7 +57,13 @@ impl Tree {
         }
     }
 
-    pub fn len(&self) -> usize {
+    /// About how many bytes the tree takes: each tag keeps a permission for every byte.
+    pub fn weight(&self) -> usize {
+        self.nodes.len() * (size_of::<Node>() + self.nodes[0].perms.len())
+    }
+
+    #[cfg(test)]
+    fn len(&self) -> usize {
         self.nodes.len()
     }
 
