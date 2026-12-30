@@ -1,0 +1,83 @@
+-- spec: 4.2, 5.3
+-- rows: R1086, SQ13
+-- note: `move p.f` takes one field out of an owned record and leaves the others to the record's owner: a sibling is still read, a second field moves out too, a field of a field moves out, and each value is freed once (#1715)
+-- stdout:
+-- 1 2
+-- 4 4
+-- 6 3
+-- 3
+
+module conf.direct_part_moves
+
+record P { a: Str, b: Str }
+
+record Q { p: P, c: Str }
+
+fn mk(let s: Str, let t: Str) -> P {
+    let a: Str = std.text.upper(let s)
+    let b: Str = std.text.upper(let t)
+    let p: P = P { a: a, b: b }
+    ret p
+}
+
+fn eat(sink s: Str) -> i64 {
+    let n: i64 = std.text.char_count(let s)
+    ret n
+}
+
+fn show2(let n: i64, let m: i64) -> Str {
+    let a: Str = std.fmt.show[i64](let n)
+    let b: Str = std.fmt.show[i64](let m)
+    let sp: Str = " "
+    let c: Str = std.text.concat(let a, let sp)
+    let r: Str = std.text.concat(let c, let b)
+    ret r
+}
+
+fn main(cap io: Io) -> Unit {
+    let k1: Str = "a"
+    let k2: Str = "bb"
+    let k4: Str = "dddd"
+    let k6: Str = "ffffff"
+    let p: P = mk(let k1, let k2)
+    let x: Str = move p.a
+    let pb: Str = p.b
+    let n: i64 = eat(sink x)
+    let m: i64 = std.text.char_count(let pb)
+    let l1: Str = show2(let n, let m)
+    std.io.print(cap io, let l1)
+    let r: P = mk(let k4, let k4)
+    let y: Str = move r.a
+    let z: Str = move r.b
+    let n2: i64 = eat(sink y)
+    let m2: i64 = eat(sink z)
+    let l2: Str = show2(let n2, let m2)
+    std.io.print(cap io, let l2)
+    let k3: Str = "ccc"
+    let c: Str = std.text.upper(let k3)
+    let q0: P = mk(let k6, let k1)
+    let q: Q = Q { p: q0, c: c }
+    let w: Str = move q.p.a
+    let qc: Str = q.c
+    let n3: i64 = eat(sink w)
+    let m3: i64 = std.text.char_count(let qc)
+    let l3: Str = show2(let n3, let m3)
+    std.io.print(cap io, let l3)
+    var v: Str = std.text.upper(let k1)
+    var i: i64 = 0
+    var total: i64 = 0
+    loop 'l {
+        let u: P = mk(let k1, let k2)
+        v = move u.a
+        let e: i64 = std.text.char_count(let v)
+        total = add_checked_i64(let total, let e)
+        i = add_checked_i64(let i, let 1)
+        let d: bool = eq_i64(let i, let 3)
+        if d {
+            break 'l
+        }
+    }
+    let l4: Str = std.fmt.show[i64](let total)
+    std.io.print(cap io, let l4)
+    ret ()
+}
