@@ -409,6 +409,7 @@ impl Cx {
             blocks: g.blocks.clone(),
         };
         for b in &mut f.blocks {
+            drop_frozen(b);
             b.insts.iter_mut().for_each(|i| map_inst(i, &mut |l| l + 1));
             map_term(&mut b.term, &mut |l| l + 1);
         }
@@ -639,6 +640,14 @@ pub(crate) fn map_inst(i: &mut Inst, m: &mut impl FnMut(Local) -> Local) {
             vec![ptr]
         }
         Inst::Access { ptr, prov, .. } => vec![ptr, prov],
+        Inst::Freeze { ptr, owner } => {
+            *owner = m(*owner);
+            vec![ptr]
+        }
+        Inst::Thaw { owner } => {
+            *owner = m(*owner);
+            Vec::new()
+        }
         Inst::Move { places } => places
             .iter_mut()
             .filter_map(|p| match p {
@@ -679,6 +688,20 @@ pub(crate) fn map_term(t: &mut Term, m: &mut impl FnMut(Local) -> Local) {
     }
 }
 
+/// Takes the `Freeze` and `Thaw` markers out of a block of a coroutine: a resume is a new frame,
+/// where the binding a marker names has no identity, so the checker under-reports there.
+fn drop_frozen(b: &mut Block) {
+    let keep: Vec<bool> = b
+        .insts
+        .iter()
+        .map(|i| !matches!(i, Inst::Freeze { .. } | Inst::Thaw { .. }))
+        .collect();
+    let mut it = keep.iter();
+    b.insts.retain(|_| *it.next().expect("one each"));
+    let mut it = keep.iter();
+    b.lines.retain(|_| *it.next().expect("one each"));
+}
+
 pub(crate) fn uses_defs(i: &Inst) -> (Vec<Local>, Vec<Local>) {
     let l = |o: &Operand| match o {
         Operand::Local(l) => Some(*l),
@@ -710,6 +733,8 @@ pub(crate) fn uses_defs(i: &Inst) -> (Vec<Local>, Vec<Local>) {
         Inst::Access { ptr, prov, .. } => {
             ([ptr, prov].into_iter().filter_map(l).collect(), Vec::new())
         }
+        Inst::Freeze { ptr, .. } => (l(ptr).into_iter().collect(), Vec::new()),
+        Inst::Thaw { .. } => (Vec::new(), Vec::new()),
         // A marker reads its pointers and names its locals where it stands, as the validator
         // (I103) counts a moved local as read, so a resume restores it.
         Inst::Move { places } => (

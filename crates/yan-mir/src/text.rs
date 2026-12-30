@@ -237,6 +237,8 @@ impl Display for Inst {
                 "access.{} {ptr}, {prov}, {bytes}",
                 if *write { "w" } else { "r" }
             ),
+            Inst::Freeze { ptr, owner } => write!(f, "freeze {ptr}, %{owner}"),
+            Inst::Thaw { owner } => write!(f, "thaw %{owner}"),
             Inst::Move { places } => {
                 f.write_str("move")?;
                 for (i, p) in places.iter().enumerate() {
@@ -491,6 +493,11 @@ pub(crate) mod tests {
                                 },
                             ],
                         },
+                        Inst::Freeze {
+                            ptr: Operand::Local(3),
+                            owner: 0,
+                        },
+                        Inst::Thaw { owner: 0 },
                     ],
                     Term::Branch {
                         cond: Operand::Bool(true),
@@ -555,6 +562,8 @@ bb0:
   fence seq_cst
   arm.enter 2
   move %0, %3[1]
+  freeze %3, %0
+  thaw %0
   br true, bb1, bb2
 bb1:
   ret ()

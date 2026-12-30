@@ -1,0 +1,13 @@
+-- spec: 6.7, 6.9
+-- rows: R1576
+-- note: a list becomes immutable when a `let` takes it from a `var`, also for a pointer taken before
+-- ub: 7
+
+main() =
+  var xs = [1, 2, 3]
+  xs[1] = 5
+  let p = xs.as_ptr()
+  let ys = xs
+  unsafe
+    p.write(9)
+  assert ys[1] == 5

@@ -61,8 +61,11 @@ impl<'m> Fn<'_, 'm> {
                 set(self, vec![Operand::Local(a), Operand::Int(0)]);
             }
             (id::STD_PTR_AS_PTR, [(_, l)]) => {
-                let l = self.scalar1(l)?;
-                let a = self.rt(RtFn::ListData, I64, vec![l]);
+                let list = self.scalar1(l)?;
+                if let y::Atom::Name(n, _) = l {
+                    self.freeze_list(n, list.clone());
+                }
+                let a = self.rt(RtFn::ListData, I64, vec![list]);
                 set(self, vec![a, Operand::Int(0)]);
             }
             (id::STD_PTR_OFFSET, [(_, p), (_, n)]) => {
@@ -93,6 +96,12 @@ impl<'m> Fn<'_, 'm> {
                 let e = heap_free(self)?;
                 let p = self.atom_any(p)?.0;
                 let v = self.atom(v, &e)?;
+                self.emit(Inst::Access {
+                    ptr: p[0].clone(),
+                    prov: p[1].clone(),
+                    bytes: 8 * e.width() as u32,
+                    write: true,
+                });
                 self.write(&At::Mem(p[0].clone(), 0), v);
             }
             (id::STD_PTR_ADDR, [(_, p)]) => {
@@ -145,4 +154,11 @@ impl<'m> Fn<'_, 'm> {
         }
         Ok(())
     }
+}
+
+/// Whether some function of `defs` takes a `Ptr` to a list's elements (`as_ptr`).
+pub(super) fn takes_list_ptr(defs: &[&y::FnDef]) -> bool {
+    defs.iter()
+        .filter_map(|f| f.body.as_ref())
+        .any(|b| yan_core::facts::calls(b, "std.ptr.as_ptr"))
 }

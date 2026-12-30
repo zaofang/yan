@@ -487,6 +487,23 @@ fn inst(c: &mut Cur) -> Res<Inst> {
                 write,
             }
         }
+        "freeze" => {
+            none(&dsts)?;
+            c.ws();
+            let ptr = c.operand()?;
+            c.ws();
+            c.expect(",")?;
+            c.ws();
+            Inst::Freeze {
+                ptr,
+                owner: c.local()?,
+            }
+        }
+        "thaw" => {
+            none(&dsts)?;
+            c.ws();
+            Inst::Thaw { owner: c.local()? }
+        }
         "move" => {
             none(&dsts)?;
             c.ws();

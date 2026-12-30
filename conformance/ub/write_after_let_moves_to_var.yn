@@ -1,0 +1,25 @@
+-- spec: 6.7, 6.9
+-- rows: R1576
+-- note: a list a `var` takes from a `let` is mutable again, in the same function and in one it is passed to
+-- ub: none
+
+poke(take xs: List[int]) -> int =
+  var ys = xs
+  let p = ys.as_ptr()
+  unsafe
+    p.write(9)
+  ys[1] = 4
+  ys[0] + ys[1]
+
+main() =
+  let xs = [1, 2, 3]
+  let p = xs.as_ptr()
+  var ys = xs
+  unsafe
+    p.write(9)
+  ys[1] = 4
+  assert ys[0] + ys[1] == 13
+  let zs = [1, 2, 3]
+  let n = zs.len()
+  assert poke(zs) == 13
+  assert n == 3

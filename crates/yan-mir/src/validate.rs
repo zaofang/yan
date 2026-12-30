@@ -338,6 +338,11 @@ impl Checker<'_> {
                     );
                 }
             }
+            Inst::Freeze { owner, .. } | Inst::Thaw { owner } => {
+                if self.local_ty(*owner).is_none() {
+                    self.report(Rule::Id, Some(b), at, format!("%{owner} is not a local"));
+                }
+            }
             Inst::AddrOf { local, .. } => {
                 if self.local_ty(*local).is_none() {
                     self.report(Rule::Id, Some(b), at, format!("%{local} is not a local"));
@@ -736,7 +741,8 @@ pub(crate) fn operands(i: &Inst) -> Vec<&Operand> {
             .collect(),
         Inst::Retag { ptr, .. } => vec![ptr],
         Inst::Access { ptr, prov, .. } => vec![ptr, prov],
-        Inst::AddrOf { .. } | Inst::Fence { .. } | Inst::Arm(_) => vec![],
+        Inst::Freeze { ptr, .. } => vec![ptr],
+        Inst::AddrOf { .. } | Inst::Fence { .. } | Inst::Arm(_) | Inst::Thaw { .. } => vec![],
     }
 }
 
@@ -752,7 +758,9 @@ fn dsts(i: &Inst) -> Vec<Local> {
         | Inst::Fence { .. }
         | Inst::Arm(_)
         | Inst::Move { .. }
-        | Inst::Access { .. } => vec![],
+        | Inst::Access { .. }
+        | Inst::Freeze { .. }
+        | Inst::Thaw { .. } => vec![],
     }
 }
 

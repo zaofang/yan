@@ -529,7 +529,12 @@ impl<'f> Walk<'f> {
                 }
             }
             Inst::Retag { prov, .. } => self.unknown(*prov),
-            Inst::Fence { .. } | Inst::Arm(_) | Inst::Move { .. } | Inst::Access { .. } => {}
+            Inst::Fence { .. }
+            | Inst::Arm(_)
+            | Inst::Move { .. }
+            | Inst::Access { .. }
+            | Inst::Freeze { .. }
+            | Inst::Thaw { .. } => {}
         }
         Ok(())
     }
