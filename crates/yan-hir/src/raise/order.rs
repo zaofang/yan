@@ -100,61 +100,88 @@ pub(super) fn stores(t: &str, ss: &[y::Stmt]) -> (usize, usize) {
 /// A temporary whose value the statements after it build and the single-use fold prints as one
 /// expression at its one read: a list, set or dict literal (`var _t = std.list.new()` and its
 /// build calls, `literal`), a comprehension (`var _c = std.list.new()` and the loop that builds
-/// it) or an `evolve` (`var _t = copy p` and the stores to its fields). `end` counts the
-/// statements after it that build it.
-#[derive(Clone, Copy)]
+/// it) or an `evolve` (`var _t = copy p` and the stores to its fields), when it is read `reads`
+/// times. `end` counts the statements after it that build it, and `parts` is a [`Temp`] of all
+/// of them. A comprehension whose loop raise cannot print as one prints in place, so the checks
+/// count it there too (`printed`).
 pub(super) struct Built {
     end: usize,
+    reads: usize,
     literal: bool,
+    printed: bool,
+    parts: Temp,
 }
 
-/// The temporary `s` binds when it is one the statements `rest` after it build ([`Built`]).
-fn built<'s>(
-    s: &'s y::Stmt,
-    rest: &[y::Stmt],
-    uses: &HashMap<String, usize>,
-) -> Option<(&'s str, Built)> {
-    let y::StmtKind::Let {
+/// The values `s` may start, from the statements `rest` after it ([`Built`]), each with the
+/// place, `at`, of its temporary: the one [`Fold::built`] takes is the first read as often as
+/// it says.
+fn built(s: &y::Stmt, rest: &[y::Stmt], at: usize) -> Vec<Built> {
+    use y::StmtKind as K;
+    let K::Let {
         pat: y::Pat::Bind(n),
         rhs,
         mutable,
         ..
     } = &s.kind
     else {
-        return None;
+        return Vec::new();
     };
-    let uses = uses.get(n).copied().unwrap_or(0);
     if !generated(n) {
-        return None;
+        return Vec::new();
     }
+    let parts = |end: usize| {
+        // What starts it and what builds it, without itself.
+        let mut f = Footprint::of(std::slice::from_ref(s));
+        f.add(&Footprint::of(&rest[..end]));
+        f.reads.remove(n);
+        f.writes.remove(n);
+        Temp {
+            at,
+            f,
+            effect: false,
+        }
+    };
+    let mut out = Vec::new();
     if builder(rhs).is_some() {
         let (reads, end) = run(n, rest);
-        if uses == reads {
-            return Some((n, Built { end, literal: true }));
-        }
-        // The counter and the bound of the lowered `for`, then its loop (R866).
-        let lp = rest
-            .iter()
-            .position(|s| !matches!(s.kind, y::StmtKind::Let { .. }))?;
-        return (n.starts_with("_c")
-            && uses == 2
-            && matches!(rest[lp].kind, y::StmtKind::Loop { .. }))
-        .then_some((
-            n.as_str(),
-            Built {
+        out.push(Built {
+            end,
+            reads,
+            literal: true,
+            printed: false,
+            parts: parts(end),
+        });
+        // The iterable's literal, the counter and the bound of the lowered `for`, then its loop
+        // (R866).
+        let lp = rest.iter().position(|s| match &s.kind {
+            K::Let { .. } => false,
+            K::Rhs(y::Rhs::Call(c)) => !BUILDERS.contains(&c.path.join(".").as_str()),
+            _ => true,
+        });
+        if let Some(lp) = lp
+            && n.starts_with("_c")
+            && matches!(rest[lp].kind, K::Loop { .. })
+        {
+            out.push(Built {
                 end: lp + 1,
+                reads: 2,
                 literal: false,
-            },
-        ));
+                printed: true,
+                parts: parts(lp + 1),
+            });
+        }
     }
     let (count, end) = stores(n, rest);
-    (*mutable && matches!(rhs, y::Rhs::Copy(_)) && count > 0 && uses == count + 1).then_some((
-        n.as_str(),
-        Built {
+    if *mutable && matches!(rhs, y::Rhs::Copy(_)) && count > 0 {
+        out.push(Built {
             end,
+            reads: count + 1,
             literal: false,
-        },
-    ))
+            printed: false,
+            parts: parts(end),
+        });
+    }
+    out
 }
 
 impl Fold<'_> {
@@ -163,7 +190,8 @@ impl Fold<'_> {
     /// after an effect bound later: a temporary bound between them that has an effect, or carries
     /// one folded in, and is read before `n` in the same statement, or is bound in place because
     /// its own fold is refused (#4651); a value built between them ([`Built`]) that carries an
-    /// effect bound after `n` counts as such a temporary (#4666).
+    /// effect bound after `n` counts as such a temporary, a comprehension as one bound in place,
+    /// since raise may print its loop there (#4666).
     fn read_late(&self, own: &Footprint, effects: bool, n: &str, rest: &[y::Stmt]) -> bool {
         if !effects
             && !self
@@ -173,7 +201,7 @@ impl Fold<'_> {
         {
             return false;
         }
-        let at = self.bound.temps.get(n).map_or(0, |t| t.at);
+        let at = self.at(n);
         let mut carrying = std::collections::HashSet::new();
         for (k, s) in rest.iter().enumerate() {
             let mut uses = HashMap::new();
@@ -184,7 +212,8 @@ impl Fold<'_> {
                     .take_while(|m| m.as_str() != n)
                     .any(|m| carrying.contains(m));
             }
-            if let Some((b, end)) = self.built_at(s, &rest[k + 1..]) {
+            if let Some((b, built)) = self.built_at(s) {
+                let end = built.end.min(rest.len() - k - 1);
                 let mut inside = HashMap::new();
                 count_stmts(&rest[k + 1..k + 1 + end], &mut inside);
                 if !inside.contains_key(n)
@@ -193,7 +222,7 @@ impl Fold<'_> {
                         .iter()
                         .any(|t| t.effect && t.at > at)
                 {
-                    if !self.built_placed(b, &rest[k + 1 + end..]) {
+                    if built.printed || !self.built_placed(b, &rest[k + 1 + end..]) {
                         return true;
                     }
                     carrying.insert(b.to_owned());
@@ -431,25 +460,23 @@ impl Temp {
 /// temporary once, so folding one carries its footprint to wherever it is placed.
 pub(super) struct Bound {
     temps: HashMap<String, Temp>,
-    built: HashMap<String, Built>,
+    built: HashMap<String, Vec<Built>>,
     placed: RefCell<HashMap<(String, usize), bool>>,
 }
 
 pub(super) fn bound(ss: &[y::Stmt]) -> Bound {
-    let mut uses = HashMap::new();
-    count_stmts(ss, &mut uses);
     let mut b = Bound {
         temps: HashMap::new(),
         built: HashMap::new(),
         placed: RefCell::default(),
     };
-    bound_into(ss, &uses, &mut b);
+    bound_into(ss, &mut b);
     b
 }
 
-fn bound_into(ss: &[y::Stmt], uses: &HashMap<String, usize>, out: &mut Bound) {
+fn bound_into(ss: &[y::Stmt], out: &mut Bound) {
     for (i, s) in ss.iter().enumerate() {
-        let at = out.temps.len();
+        let at = out.temps.len() + out.built.len();
         if let y::StmtKind::Let {
             mutable: false,
             pat: y::Pat::Bind(n),
@@ -466,20 +493,17 @@ fn bound_into(ss: &[y::Stmt], uses: &HashMap<String, usize>, out: &mut Bound) {
                     effect: effect(rhs),
                 },
             );
-        } else if let Some((n, b)) = built(s, &ss[i + 1..], uses) {
-            // Its parts: what starts it and what builds it, without itself.
-            let mut f = Footprint::of(&ss[i..i + 1 + b.end]);
-            f.reads.remove(n);
-            f.writes.remove(n);
-            out.temps.insert(
-                n.to_owned(),
-                Temp {
-                    at,
-                    f,
-                    effect: false,
-                },
-            );
-            out.built.insert(n.to_owned(), b);
+        }
+        let b = built(s, &ss[i + 1..], at);
+        if let (
+            false,
+            y::StmtKind::Let {
+                pat: y::Pat::Bind(n),
+                ..
+            },
+        ) = (b.is_empty(), &s.kind)
+        {
+            out.built.insert(n.clone(), b);
         }
         if let y::StmtKind::Let {
             rhs: y::Rhs::Closure(c),
@@ -487,11 +511,11 @@ fn bound_into(ss: &[y::Stmt], uses: &HashMap<String, usize>, out: &mut Bound) {
         }
         | y::StmtKind::Rhs(y::Rhs::Closure(c)) = &s.kind
         {
-            bound_into(&c.body.stmts, uses, out);
+            bound_into(&c.body.stmts, out);
         }
         blocks(&s.kind)
             .into_iter()
-            .for_each(|b| bound_into(&b.stmts, uses, out));
+            .for_each(|b| bound_into(&b.stmts, out));
     }
 }
 
@@ -535,7 +559,7 @@ impl Fold<'_> {
     /// it is built: the check of [`Fold::placed`], on all of its parts (#4666).
     fn built_placed(&self, b: &str, rest: &[y::Stmt]) -> bool {
         self.decided(b, rest, || {
-            let own = self.bound.temps[b].f.clone();
+            let own = self.built(b).map(|x| x.parts.f.clone()).unwrap_or_default();
             !self.read_late(&own, false, b, rest) && !self.reordered(own, b, rest)
         })
     }
@@ -550,9 +574,15 @@ impl Fold<'_> {
         p
     }
 
-    /// The value `s` starts that the statements after it build ([`Built`]), and how many of
-    /// `rest` build it.
-    fn built_at<'s>(&self, s: &'s y::Stmt, rest: &[y::Stmt]) -> Option<(&'s str, usize)> {
+    /// The value built for `n` ([`Built`]): the one of the values its temporary may start that
+    /// is read as often as `n` is.
+    fn built(&self, n: &str) -> Option<&Built> {
+        let uses = self.uses(n);
+        self.bound.built.get(n)?.iter().find(|b| b.reads == uses)
+    }
+
+    /// The value `s` starts that the statements after it build ([`Built`]).
+    fn built_at<'s>(&self, s: &'s y::Stmt) -> Option<(&'s str, &Built)> {
         let y::StmtKind::Let {
             pat: y::Pat::Bind(n),
             ..
@@ -560,14 +590,13 @@ impl Fold<'_> {
         else {
             return None;
         };
-        let b = self.bound.built.get(n)?;
-        Some((n, b.end.min(rest.len())))
+        Some((n, self.built(n)?))
     }
 
     /// Whether `n` starts a list, set or dict literal that the single-use fold prints at its one
     /// read ([`Built`]).
     pub(super) fn builds(&self, n: &str) -> bool {
-        self.bound.built.get(n).is_some_and(|b| b.literal)
+        self.built(n).is_some_and(|b| b.literal)
     }
 
     /// The literal `n` starts ([`Fold::builds`]), pending, read from the statements `rest` after
@@ -581,7 +610,7 @@ impl Fold<'_> {
         out: &mut Vec<Stmt>,
         work: &mut lookahead::Lookahead,
     ) -> R<usize> {
-        let end = self.bound.built[n].end.min(rest.len());
+        let end = self.built(n).map_or(0, |b| b.end.min(rest.len()));
         if self.built_placed(n, &rest[end..]) {
             return Ok(1);
         }
@@ -603,10 +632,8 @@ impl Fold<'_> {
         rest: &[y::Stmt],
         out: &mut Vec<Stmt>,
     ) -> R<()> {
-        match self.bound.built.get(n) {
-            Some(b) if !self.built_placed(n, &rest[b.end.min(rest.len())..]) => {
-                self.bind_built(n, x, out)
-            }
+        match self.built(n).map(|b| b.end.min(rest.len())) {
+            Some(end) if !self.built_placed(n, &rest[end..]) => self.bind_built(n, x, out),
             _ => {
                 self.bind_pending(n, Pending::Expr(x));
                 Ok(())
@@ -641,7 +668,16 @@ impl Fold<'_> {
         }
     }
 
-    /// The temporaries read by `names`, and those folded into them, transitively.
+    /// The place of the temporary `n` among those of the body, in source order (0 for one
+    /// without a [`Temp`]).
+    fn at(&self, n: &str) -> usize {
+        (self.bound.temps.get(n))
+            .or_else(|| Some(&self.built(n)?.parts))
+            .map_or(0, |t| t.at)
+    }
+
+    /// The temporaries read by `names`, and those folded into them, transitively; a value built
+    /// for a temporary ([`Built`]) counts as one, of all its parts.
     fn tree(&self, names: impl IntoIterator<Item = String>) -> Vec<&Temp> {
         let mut todo: Vec<String> = names.into_iter().collect();
         let mut seen = HashSet::new();
@@ -650,7 +686,7 @@ impl Fold<'_> {
             if !seen.insert(n.clone()) {
                 continue;
             }
-            if let Some(t) = self.bound.temps.get(&n) {
+            if let Some(t) = (self.bound.temps.get(&n)).or_else(|| Some(&self.built(&n)?.parts)) {
                 todo.extend(t.f.reads.iter().cloned());
                 out.push(t);
             }
@@ -663,13 +699,16 @@ impl Fold<'_> {
     /// reads a temporary other than `n` whose value has a part bound before `n` but after a part
     /// of `moved` that must stay before it ([`Temp::ordered`]). The second catches a temporary
     /// whose value elaboration interleaved with the temporaries folded into `n`'s, which only
-    /// Yan Core can hold (#4651); a part bound after `n` is in `f` as a whole.
+    /// Yan Core can hold (#4651); a part bound after `n` is in `f` as a whole. A part of `moved`
+    /// is not such a part: a literal that `n` is an element of holds it too (#4666).
     fn passes(&self, moved: &Moved, n: &str, f: &Footprint) -> bool {
         moved.f.conflicts(f)
             || f.reads.iter().any(|r| {
                 r != n
                     && self.tree([r.clone()]).iter().any(|x| {
-                        x.at < moved.at && moved.tree.iter().any(|y| y.at < x.at && y.ordered(x))
+                        x.at < moved.at
+                            && !moved.tree.iter().any(|m| std::ptr::eq(*m, *x))
+                            && moved.tree.iter().any(|y| y.at < x.at && y.ordered(x))
                     })
             })
     }
@@ -685,7 +724,7 @@ impl Fold<'_> {
         let tree = self.tree(own.reads.iter().cloned());
         let mut f = own;
         tree.iter().for_each(|t| f.add(&t.f));
-        let at = self.bound.temps.get(n).map_or(0, |t| t.at);
+        let at = self.at(n);
         self.reordered_in(&Moved { f, tree, at }, n, rest, Order::default())
     }
 
