@@ -20,35 +20,47 @@ fn effect(rhs: &y::Rhs) -> bool {
     ) && !pure(rhs)
 }
 
-/// Whether folding the temporary `n` bound to the effectful `rhs` into its one read in `rest`
-/// would move it after an effect bound later: a temporary bound between them that has an effect,
-/// or carries one folded in, is read before `n` in the same statement.
-pub(super) fn read_late(rhs: &y::Rhs, n: &str, rest: &[y::Stmt]) -> bool {
-    if !effect(rhs) {
-        return false;
-    }
-    let mut carrying = std::collections::HashSet::new();
-    for s in rest {
-        let mut uses = HashMap::new();
-        count_stmts(std::slice::from_ref(s), &mut uses);
-        if uses.contains_key(n) {
-            return reads(s)
+impl Fold<'_> {
+    /// Whether folding the temporary `n` bound to `rhs`, which has an effect or carries one
+    /// folded in, into its one read in `rest` would move it after an effect bound later: a
+    /// temporary bound between them that has an effect, or carries one folded in, and is read
+    /// before `n` in the same statement, or is bound in place because its own fold is refused
+    /// (#4651).
+    pub(super) fn read_late(&self, rhs: &y::Rhs, n: &str, rest: &[y::Stmt]) -> bool {
+        if !effect(rhs)
+            && !self
+                .tree(Footprint::of_rhs(rhs).reads)
                 .iter()
-                .take_while(|m| m.as_str() != n)
-                .any(|m| carrying.contains(m));
-        }
-        if let y::StmtKind::Let {
-            pat: y::Pat::Bind(m),
-            rhs,
-            ..
-        } = &s.kind
-            && generated(m)
-            && (effect(rhs) || uses.keys().any(|u| carrying.contains(u)))
+                .any(|t| t.effect)
         {
-            carrying.insert(m.clone());
+            return false;
         }
+        let mut carrying = std::collections::HashSet::new();
+        for (k, s) in rest.iter().enumerate() {
+            let mut uses = HashMap::new();
+            count_stmts(std::slice::from_ref(s), &mut uses);
+            if uses.contains_key(n) {
+                return reads(s)
+                    .iter()
+                    .take_while(|m| m.as_str() != n)
+                    .any(|m| carrying.contains(m));
+            }
+            if let y::StmtKind::Let {
+                pat: y::Pat::Bind(m),
+                rhs,
+                ..
+            } = &s.kind
+                && generated(m)
+                && (effect(rhs) || uses.keys().any(|u| carrying.contains(u)))
+            {
+                if self.single_use(s).is_some() && !self.placed(rhs, m, &rest[k + 1..]) {
+                    return true;
+                }
+                carrying.insert(m.clone());
+            }
+        }
+        false
     }
-    false
 }
 
 /// The names statement `s` reads directly, its callee first (#4461) and then in argument order;
@@ -126,6 +138,14 @@ impl Footprint {
         };
         rhs_writes(r, &mut f.writes);
         f
+    }
+
+    /// A read of the one name `n`.
+    fn read(n: &str) -> Self {
+        Footprint {
+            reads: HashSet::from([n.to_owned()]),
+            writes: HashSet::new(),
+        }
     }
 
     fn add(&mut self, other: &Footprint) {
@@ -231,16 +251,41 @@ fn blocks(k: &y::StmtKind) -> Vec<&y::Block> {
     }
 }
 
-/// The footprint of each temporary's right-hand side, by name, at any depth of `ss` and of the
-/// closures in it. Elaboration binds each temporary once, so folding one carries its footprint
-/// to wherever it is placed.
-pub(super) fn bound(ss: &[y::Stmt]) -> HashMap<String, Footprint> {
-    let mut out = HashMap::new();
-    bound_into(ss, &mut out);
-    out
+/// A temporary's right-hand side: what it reads and writes, whether it has an effect of its
+/// own, and its place among the temporaries of the body, in source order.
+pub(super) struct Temp {
+    at: usize,
+    f: Footprint,
+    effect: bool,
 }
 
-fn bound_into(ss: &[y::Stmt], out: &mut HashMap<String, Footprint>) {
+impl Temp {
+    /// Whether the two must keep their source order: one writes what the other reads or writes,
+    /// or both have an effect.
+    fn ordered(&self, other: &Temp) -> bool {
+        self.f.conflicts(&other.f) || (self.effect && other.effect)
+    }
+}
+
+/// What the order checks know of a body's temporaries: each one's [`Temp`], by name, at any
+/// depth of the body and of the closures in it, and whether the single-use fold places it at its
+/// read ([`Fold::placed`]). Elaboration binds each temporary once, so folding one carries its
+/// footprint to wherever it is placed.
+pub(super) struct Bound {
+    temps: HashMap<String, Temp>,
+    placed: RefCell<HashMap<(String, usize), bool>>,
+}
+
+pub(super) fn bound(ss: &[y::Stmt]) -> Bound {
+    let mut temps = HashMap::new();
+    bound_into(ss, &mut temps);
+    Bound {
+        temps,
+        placed: RefCell::default(),
+    }
+}
+
+fn bound_into(ss: &[y::Stmt], out: &mut HashMap<String, Temp>) {
     for s in ss {
         if let y::StmtKind::Let {
             mutable: false,
@@ -250,7 +295,15 @@ fn bound_into(ss: &[y::Stmt], out: &mut HashMap<String, Footprint>) {
         } = &s.kind
             && generated(n)
         {
-            out.insert(n.clone(), Footprint::of_rhs(rhs));
+            let at = out.len();
+            out.insert(
+                n.clone(),
+                Temp {
+                    at,
+                    f: Footprint::of_rhs(rhs),
+                    effect: effect(rhs),
+                },
+            );
         }
         if let y::StmtKind::Let {
             rhs: y::Rhs::Closure(c),
@@ -266,46 +319,115 @@ fn bound_into(ss: &[y::Stmt], out: &mut HashMap<String, Footprint>) {
     }
 }
 
+/// A fold's value as the check compares it: the footprint of all of it, the temporaries folded
+/// into it, each at its own place, and the place of the temporary folded (0 for one without a
+/// [`Temp`], a `var`).
+struct Moved<'s> {
+    f: Footprint,
+    tree: Vec<&'s Temp>,
+    at: usize,
+}
+
 impl Fold<'_> {
-    /// The footprint of `rhs` once the temporaries folded into it are printed in place.
-    fn footprint_through(&self, rhs: &y::Rhs) -> Footprint {
-        let mut f = Footprint::of_rhs(rhs);
-        let mut todo: Vec<String> = f.reads.iter().cloned().collect();
+    /// Whether the single-use fold folds the temporary `n` bound to `rhs` into its one read in
+    /// `rest`. Inside the group of a marked tuple assignment (R216), whose stores print as one
+    /// statement after all its values, only effects keep their order.
+    pub(super) fn folds(&self, rhs: &y::Rhs, n: &str, rest: &[y::Stmt]) -> bool {
+        if self.group {
+            return !super::stmt::crosses_handler(rhs, n, rest) && !self.read_late(rhs, n, rest);
+        }
+        self.placed(rhs, n, rest)
+    }
+
+    /// Whether the single-use fold places the temporary `n` bound to `rhs` at its one read in
+    /// `rest` rather than binding it in place. Decided once for each temporary and `rest`, so a
+    /// check of a temporary bound earlier, which asks this of the temporaries bound between it
+    /// and its read, sees each where it is printed (#4651). Each decision asks only of
+    /// temporaries bound after it, so the decisions are well founded.
+    fn placed(&self, rhs: &y::Rhs, n: &str, rest: &[y::Stmt]) -> bool {
+        let key = (n.to_owned(), rest.len());
+        if let Some(&p) = self.bound.placed.borrow().get(&key) {
+            return p;
+        }
+        let p = !super::stmt::crosses_handler(rhs, n, rest)
+            && !self.read_late(rhs, n, rest)
+            && !self.reordered(rhs, n, rest);
+        self.bound.placed.borrow_mut().insert(key, p);
+        p
+    }
+
+    /// The temporary `s` binds when it is one the single-use fold may place later: an immutable
+    /// generated temporary read once.
+    fn single_use<'s>(&self, s: &'s y::Stmt) -> Option<(&'s str, &'s y::Rhs)> {
+        match &s.kind {
+            y::StmtKind::Let {
+                mutable: false,
+                pat: y::Pat::Bind(m),
+                rhs,
+                ..
+            } if generated(m) && self.uses(m) == 1 => Some((m, rhs)),
+            _ => None,
+        }
+    }
+
+    /// The temporaries read by `names`, and those folded into them, transitively.
+    fn tree(&self, names: impl IntoIterator<Item = String>) -> Vec<&Temp> {
+        let mut todo: Vec<String> = names.into_iter().collect();
         let mut seen = HashSet::new();
+        let mut out = Vec::new();
         while let Some(n) = todo.pop() {
             if !seen.insert(n.clone()) {
                 continue;
             }
-            if let Some(b) = self.bound.get(&n) {
-                todo.extend(b.reads.iter().cloned());
-                f.add(b);
+            if let Some(t) = self.bound.temps.get(&n) {
+                todo.extend(t.f.reads.iter().cloned());
+                out.push(t);
             }
         }
-        f
+        out
+    }
+
+    /// Whether printing code with footprint `f` before `moved`, the value of the temporary `n`,
+    /// puts two of their parts out of source order: `f` conflicts with all of `moved`, or `f`
+    /// reads a temporary other than `n` whose value has a part bound before `n` but after a part
+    /// of `moved` that must stay before it ([`Temp::ordered`]). The second catches a temporary
+    /// whose value elaboration interleaved with the temporaries folded into `n`'s, which only
+    /// Yan Core can hold (#4651); a part bound after `n` is in `f` as a whole.
+    fn passes(&self, moved: &Moved, n: &str, f: &Footprint) -> bool {
+        moved.f.conflicts(f)
+            || f.reads.iter().any(|r| {
+                r != n
+                    && self.tree([r.clone()]).iter().any(|x| {
+                        x.at < moved.at && moved.tree.iter().any(|y| y.at < x.at && y.ordered(x))
+                    })
+            })
     }
 
     /// Whether folding the temporary `n` bound to `rhs` into its one read in `rest` would trade
-    /// the places of a read and a write of one binding (#4646): the fold moves `rhs` past every
-    /// statement between them that is printed in place, past the whole of a loop that holds the
-    /// read (a loop that steps a counter), and past what the statement that reads `n` reads
-    /// before it, temporaries folded there included.
-    pub(super) fn reordered(&self, rhs: &y::Rhs, n: &str, rest: &[y::Stmt]) -> bool {
-        // A marked tuple assignment's stores print as one statement after all its values.
-        if self.group {
-            return false;
-        }
-        let moved = self.footprint_through(rhs);
-        self.reordered_in(&moved, n, rest, Order::default())
+    /// the places of a read and a write of one binding (#4646), or of two effects interleaved
+    /// with its value ([`Fold::passes`]): the fold moves `rhs` past every
+    /// statement between them that is printed in place, a temporary whose own fold is refused
+    /// included, past the whole of a loop that holds the read (a loop that steps a counter), and
+    /// past what the statement that reads `n` reads before it, temporaries folded there
+    /// included.
+    fn reordered(&self, rhs: &y::Rhs, n: &str, rest: &[y::Stmt]) -> bool {
+        let own = Footprint::of_rhs(rhs);
+        let tree = self.tree(own.reads.iter().cloned());
+        let mut f = own;
+        tree.iter().for_each(|t| f.add(&t.f));
+        let at = self.bound.temps.get(n).map_or(0, |t| t.at);
+        self.reordered_in(&Moved { f, tree, at }, n, rest, Order::default())
     }
 
-    fn reordered_in(&self, moved: &Footprint, n: &str, rest: &[y::Stmt], mut seen: Order) -> bool {
+    fn reordered_in(&self, moved: &Moved, n: &str, rest: &[y::Stmt], mut seen: Order) -> bool {
         use y::StmtKind as K;
         // A name read before `n` in the statement that reads `n`: a temporary bound since `n`,
-        // or a binding. A temporary pending from before `n` is left alone: it was evaluated
-        // before `n` and prints before it, and keeping `n` bound would print `n` first.
+        // or a binding. A temporary pending from before `n` was evaluated before `n` and prints
+        // before it, and keeping `n` bound would print `n` first; it counts only for the parts
+        // of `n` bound before it.
         let carried = |seen: &Order, m: &str| match seen.carrying.get(m) {
-            Some(f) => moved.conflicts(f),
-            None => moved.writes.contains(m),
+            Some(f) => self.passes(moved, n, f),
+            None => self.passes(moved, n, &Footprint::read(m)),
         };
         for (k, s) in rest.iter().enumerate() {
             let mut here = Footprint::of(std::slice::from_ref(s));
@@ -325,7 +447,7 @@ impl Fold<'_> {
                             bound = true;
                         }
                     }
-                    return (!bound && moved.conflicts(&after))
+                    return (!bound && self.passes(moved, n, &after))
                         || self.reordered_in(moved, n, &body.stmts, inner);
                 }
                 K::Jp { name, body, .. } => {
@@ -336,15 +458,11 @@ impl Fold<'_> {
             }
             here = seen.expand(here, std::slice::from_ref(s));
             if !consumer {
-                match &s.kind {
-                    K::Let {
-                        mutable: false,
-                        pat: y::Pat::Bind(m),
-                        ..
-                    } if generated(m) && self.uses(m) == 1 => {
-                        seen.carrying.insert(m.clone(), here);
+                match self.single_use(s) {
+                    Some((m, r)) if self.placed(r, m, &rest[k + 1..]) => {
+                        seen.carrying.insert(m.to_owned(), here);
                     }
-                    _ if moved.conflicts(&here) => return true,
+                    _ if self.passes(moved, n, &here) => return true,
                     _ => {}
                 }
                 continue;
@@ -369,7 +487,7 @@ impl Fold<'_> {
                     };
                 }
                 // A loop or a `par` block runs its body again or alongside: all of it counts.
-                _ => return moved.conflicts(&here),
+                _ => return self.passes(moved, n, &here),
             };
             return match first {
                 Some(y::Atom::Name(c, _)) if c == n => false,

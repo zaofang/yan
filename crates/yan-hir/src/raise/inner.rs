@@ -94,11 +94,7 @@ impl<'a> Fold<'a> {
                         self.bind_pending(n, Pending::Expr(x));
                         return Ok(1);
                     }
-                    if self.uses(n) <= 1
-                        && !super::stmt::crosses_handler(rhs, n, &ss[1..])
-                        && !order::read_late(rhs, n, &ss[1..])
-                        && !self.reordered(rhs, n, &ss[1..])
-                    {
+                    if self.uses(n) <= 1 && self.folds(rhs, n, &ss[1..]) {
                         let x = self.rhs(rhs)?;
                         let Err(x) = self.fold_single_use(n, x) else {
                             return Ok(1);
