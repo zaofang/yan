@@ -1,6 +1,5 @@
-//! `View` and `MutView` arguments of extern calls (12.5): each list crosses in the Yan slot words
-//! native code keeps it in, through the one `yan_rt::ffi::views::call` both backends use.
-//! Interim, #1524 item 2: deleted at L4 with `yan_rt::ffi::views`.
+//! `View` and `MutView` arguments of extern calls (12.5): the values of each list become scalar
+//! words, which `yan_rt::ffi::views::call` lays out as a C array for the call.
 
 use yan_rt::ffi::views::{CScalar, Elem, Plan};
 use yan_rt::ffi::{FLOATS, INTS};
@@ -82,7 +81,7 @@ fn leaf_mut<'v>(v: &'v mut Value, path: &[String]) -> Option<&'v mut Value> {
     })
 }
 
-/// The Yan slot words of one element, as native code keeps it: an integer sign- or
+/// The scalar words of one element: an integer sign- or
 /// zero-extended, an `f64` by its bits, a pointer as its address.
 fn to_words(elem: &Elem, x: &Value) -> Option<Vec<u64>> {
     let mut w = vec![0u64; elem.words];

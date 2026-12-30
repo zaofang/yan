@@ -51,6 +51,21 @@ main() uses io, c =
 
 const MAIN_OUT: &str = "True\n[7, 8, 9]\n2\n42\n2\n0\nTrue\n0\nTrue\n0\n";
 
+const KEPT: &str = "unsafe extern \"C\" lib c link \"c\"
+  unsafe memcpy(dst: MutView[u8], src: View[u8], n: c_size = len(dst, src)) -> Ptr[u8]
+  unsafe memchr(s: View[u8], c: c_int, n: c_size = len(s)) -> Ptr[u8]
+
+main() uses io, c =
+  unsafe
+    var dst: List[u8] = [0, 0, 0]
+    let src: List[u8] = [7, 8, 9]
+    let p = memcpy(&dst, src)
+    let q = memchr(dst, 8)
+    io.print(\"\\(ptr.addr(p) == ptr.addr(dst.as_ptr()))\")
+    io.print(\"\\(ptr.addr(q) - ptr.addr(p))\")
+    io.print(\"\\(q.read())\")
+";
+
 const UNEQUAL: &str = "unsafe extern \"C\" lib c link \"c\"
   unsafe memcpy(dst: MutView[u8], src: View[u8], n: c_size = len(dst, src)) -> Ptr[c_void]
 
@@ -134,6 +149,16 @@ fn views_and_out_parameters_cross_alike_on_both_backends() {
     assert_eq!(interp, (Some(0), MAIN_OUT.to_owned(), String::new()));
     assert_eq!((native.0, native.1.as_str()), (Some(0), MAIN_OUT));
     assert!(native.2.contains("live: 0"), "{native:?}");
+}
+
+/// C gets the elements themselves, so a pointer it returns into a view stays valid after the call.
+/// The interpreter has no elements in memory to point to.
+#[test]
+fn a_pointer_c_returns_into_a_view_reads_its_element() {
+    let p = Pkg::new(KEPT);
+    let o = p.yan(&["run", "--backend", "cranelift"]);
+    let out = (o.status.code(), text(&o.stdout), text(&o.stderr));
+    assert_eq!(out, (Some(0), "True\n1\n8\n".to_owned(), String::new()));
 }
 
 #[test]

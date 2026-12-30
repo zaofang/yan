@@ -45,6 +45,8 @@ Options:
 
 RFC 0083 D10 and #1524 item 2 put views crossing at L4, after L2 byte layout; today a native `View[Ptr[T]]` element is two words. Until L4 the runtime copies the elements into a C array before the call and, for a `MutView`, back after it, in one function shared by native code and the interpreter. The copy is not observable and is deleted at L4.
 
+Amendment (2026-12-30, #1524): native code passes the address of the list's own elements, which lie in memory as C lays them out (#1522), and the copy is gone there. It was observable after all: a pointer C returned into a view, such as the result of `memchr`, pointed into the freed copy. The interpreter keeps values and still copies; reading such a pointer there is refused, as every read of raw memory is outside the machine (#3755).
+
 - Decision: accepted as recommended (Antonio, standing acceptance of recommended options, 2026-11-30; recorded in #2191)
 - Row: R1280 (the copy is not observable, so it has no row of its own; #1524 item 2 removes it)
 
