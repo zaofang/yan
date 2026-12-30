@@ -1,0 +1,11 @@
+def f(a: int, b: list[int]) -> int:
+    return a * 10 + b[0]
+
+def bump(var n: int) -> int:
+    n += 1
+    return n
+
+pub def main() uses io:
+    k = 1
+    t1 = [k]
+    io.print(f"{f(a=bump(&k), b=t1)}")

@@ -46416,6 +46416,71 @@
    }
   },
   {
+   "path": "view/fold_carried_list_literal_effect_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1472",
+    "R1579"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1472",
+     "R1579"
+    ],
+    "as": "yag",
+    "note": "a temporary that takes in a list literal whose element has an effect (`str([p(1)])`) stays bound where folding it would put it after a named argument with an effect read before it (`p(2)`) (#4666)"
+   }
+  },
+  {
+   "path": "view/fold_comprehension_past_write_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1579"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1579"
+    ],
+    "as": "yag",
+    "note": "a comprehension that reads a binding (`{x for x in xs}`) stays bound where folding it would put it after a named argument that writes that binding (`xs.pop()`) (#4666)"
+   }
+  },
+  {
+   "path": "view/fold_dict_literal_past_read_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1579"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1579"
+    ],
+    "as": "yag",
+    "note": "a dict literal folds as one temporary of its keys and values: one whose value writes a binding (`{1: xs.pop()}`) stays bound where folding it would put it after a named argument that reads that binding (#4666)"
+   }
+  },
+  {
    "path": "view/fold_effect_before_argument_bound_in_place_yag_to_yag",
    "kind": "view",
    "milestone": "M1",
@@ -46437,6 +46502,115 @@
    }
   },
   {
+   "path": "view/fold_effect_past_list_literal_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1472",
+    "R1579"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1472",
+     "R1579"
+    ],
+    "as": "yag",
+    "note": "an argument with an effect (`p(1)`) stays bound where folding it would put it after a list literal read before it whose element has an effect (`[p(2)]`) (#4666)"
+   }
+  },
+  {
+   "path": "view/fold_evolve_past_read_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1579"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1579"
+    ],
+    "as": "yag",
+    "note": "an `evolve` whose field value writes a binding (`x=xs.pop()`) stays bound where folding it would put it after a named argument that reads that binding (`len(xs)`) (#4666)"
+   }
+  },
+  {
+   "path": "view/fold_list_literal_effect_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1472",
+    "R1579"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1472",
+     "R1579"
+    ],
+    "as": "yag",
+    "note": "a list literal whose element has an effect (`[p(1)]`) stays bound where folding it would put it after a named argument with an effect read before it (`p(2)`) (#4666)"
+   }
+  },
+  {
+   "path": "view/fold_list_literal_element_name_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1579"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1579"
+    ],
+    "as": "yag",
+    "note": "a list literal whose element is a binding read directly (`[k]`) stays bound where folding it would put it after a named argument that writes that binding (`bump(&k)`) (#4666)"
+   }
+  },
+  {
+   "path": "view/fold_list_literal_past_read_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1579"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1579"
+    ],
+    "as": "yag",
+    "note": "a list literal whose element writes a binding (`[xs.pop()]`) stays bound, as `t = [...]`, where folding it into the call would put it after a named argument that reads that binding (`len(xs)`) (#4666)"
+   }
+  },
+  {
    "path": "view/fold_past_write_yir_to_yag",
    "kind": "view",
    "milestone": "M1",
@@ -46455,6 +46629,27 @@
     ],
     "as": "yag",
     "note": "a temporary whose value reads a binding stays bound where folding it into its one read would move that read past an assignment or an `inout` call that writes the binding, also through a temporary folded into it (#4646)"
+   }
+  },
+  {
+   "path": "view/fold_set_literal_past_read_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1579"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1579"
+    ],
+    "as": "yag",
+    "note": "a set literal folds as one temporary of all its elements: one that writes a binding (`{xs.pop(), 7}`) stays bound where folding it would put it after a named argument that reads that binding (#4666)"
    }
   },
   {
