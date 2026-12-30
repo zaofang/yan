@@ -1848,6 +1848,27 @@
    ]
   },
   {
+   "path": "yag/fail/caps/e714_once_initializer_in_par_for_statement.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "6.3",
+    "9.3"
+   ],
+   "rows": [
+    "R393",
+    "R1575"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E714",
+     "line": 11,
+     "col": 26
+    }
+   ]
+  },
+  {
    "path": "yag/fail/caps/e714_once_initializer_through_bound_method.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -1963,6 +1984,25 @@
      "code": "E200",
      "line": 6,
      "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/concurrency/e200_par_for_statement_binding_after.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "9.3"
+   ],
+   "rows": [
+    "R1575"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E200",
+     "line": 10,
+     "col": 17
     }
    ]
   },
@@ -2173,6 +2213,48 @@
      "code": "E417",
      "line": 8,
      "col": 9
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/concurrency/e417_par_for_statement_reads_cell.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "6.4",
+    "9.3"
+   ],
+   "rows": [
+    "R1040",
+    "R1575"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E417",
+     "line": 7,
+     "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/concurrency/e417_par_for_statement_writes_outer.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "9.3",
+    "6.4"
+   ],
+   "rows": [
+    "R1040",
+    "R1575"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E417",
+     "line": 8,
+     "col": 5
     }
    ]
   },
@@ -2688,6 +2770,27 @@
      "code": "E716",
      "line": 7,
      "col": 17
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/concurrency/e716_par_for_statement_calls_fn_param.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.6",
+    "9.3"
+   ],
+   "rows": [
+    "R436",
+    "R1575"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E716",
+     "line": 8,
+     "col": 9
     }
    ]
   },
@@ -14401,6 +14504,23 @@
    "exit": 0
   },
   {
+   "path": "yag/run/concurrency/par_for_statement_forms.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "9.3",
+    "7.7"
+   ],
+   "rows": [
+    "R1575",
+    "R427"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "10\n30\n40\nr 0\nr 1\nr 2\nd 10\nd 7\nd 4\nd 1\n1a\n2b\ns 5\nc 1\nc 2\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/concurrency/par_pool_discard_leak.yag",
    "kind": "run",
    "milestone": "M1",
@@ -23940,6 +24060,40 @@
    ]
   },
   {
+   "path": "yn/fail/concurrency/e730_par_for_statement_leaves_item.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "9.3"
+   ],
+   "rows": [
+    "R1575"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E730",
+     "line": 12,
+     "col": 7
+    },
+    {
+     "code": "E730",
+     "line": 18,
+     "col": 7
+    },
+    {
+     "code": "E730",
+     "line": 26,
+     "col": 9
+    },
+    {
+     "code": "E730",
+     "line": 43,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yn/fail/contracts/e201_ex_literal_does_not_fit.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -24838,6 +24992,28 @@
      "code": "E417",
      "line": 15,
      "col": 12
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ffi/e417_thread_affine_in_par_for_statement.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "12.1",
+    "6.4",
+    "9.3"
+   ],
+   "rows": [
+    "R1267",
+    "R1575"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E417",
+     "line": 15,
+     "col": 3
     }
    ]
   },
@@ -31922,6 +32098,24 @@
    "flags": [],
    "expect": [],
    "stdout": "main_thread [True, True, True]\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/stage0/ffi/main_thread_par_for_statement.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "9.1",
+    "6.4",
+    "12.1"
+   ],
+   "rows": [
+    "R1575",
+    "R1309"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1 True\n2 True\n3 True\n",
    "exit": 0
   },
   {
@@ -46072,6 +46266,27 @@
     ],
     "as": "yag",
     "note": "Yan Core read from its text keeps a module's own `Unit` return type and writes the built-in `std.prelude.Unit` as `None`; the view gave `def f():` back, which then failed E201 and E203 (RFC 0234 D3, #4450)"
+   }
+  },
+  {
+   "path": "view/par_for_statement_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "9.3"
+   ],
+   "rows": [
+    "R1575"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "9.3",
+    "rows": [
+     "R1575"
+    ],
+    "as": "yag",
+    "note": "a streaming `par for`, which Yan Core holds as a `std.sched.par_each` call whose closure is the body, prints back as the `par for` it was written as: its `limit`, a `continue` that ends an item, a range, a tuple target and an iterator (#2740)"
    }
   },
   {

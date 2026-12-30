@@ -503,6 +503,7 @@ impl Conv {
             .flat_map(contract)
             .collect::<R<Vec<_>>>()?;
         let (out, _) = self.block(&stmts)?;
+        // A `par for` statement is no value, so it stays a block (13, 15.1).
         if contracts.is_empty()
             && let [
                 Stmt {
@@ -510,6 +511,7 @@ impl Conv {
                     ..
                 },
             ] = out.as_slice()
+            && !matches!(e.kind, ExprKind::ParFor { .. })
         {
             return Ok(Body::Expr(e.clone()));
         }
@@ -747,7 +749,35 @@ impl Conv {
                 concurrent: *concurrent,
                 body: self.block(body)?.0,
             },
-            K::Par { .. } => return outside("`par for` and `par(limit)`"),
+            // A streaming `par for` (9.3, RFC 0145 D4).
+            K::Par {
+                concurrent,
+                limit,
+                body:
+                    h::ParBody::For {
+                        target,
+                        iter,
+                        body,
+                        contracts,
+                    },
+            } if contracts.is_empty() => {
+                let pattern = targets(target);
+                self.scopes.push(HashSet::new());
+                self.pattern_binds(&pattern);
+                let body = self.block(body);
+                self.scopes.pop();
+                StmtKind::Expr(Expr {
+                    kind: ExprKind::ParFor {
+                        concurrent: *concurrent,
+                        limit: limit.as_ref().map(|l| expr(l).map(Box::new)).transpose()?,
+                        pattern,
+                        iter: Box::new(expr(iter)?),
+                        body: body?.0,
+                    },
+                    span: NO,
+                })
+            }
+            K::Par { .. } => return outside("`par(limit)` blocks"),
             K::StageIf { cond, then, els } => StmtKind::StageIf {
                 cond: expr(cond)?,
                 then: self.block(then)?.0,
@@ -861,7 +891,7 @@ impl Conv {
                             kind: StmtKind::Expr(e),
                             ..
                         },
-                    ] => ArmBody::Expr(e.clone()),
+                    ] if !matches!(e.kind, ExprKind::ParFor { .. }) => ArmBody::Expr(e.clone()),
                     _ => ArmBody::Block(stmts),
                 }),
         };

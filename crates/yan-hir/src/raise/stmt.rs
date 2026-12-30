@@ -159,6 +159,9 @@ impl<'a> Fold<'a> {
 
     /// Raises the statement at the head of `ss` into `out`; returns how many it consumed.
     fn stmt(&mut self, ss: &[y::Stmt], out: &mut Vec<Stmt>, work: &mut Lookahead) -> R<usize> {
+        if let Some(k) = self.par_each(ss, out)? {
+            return Ok(k);
+        }
         if let Some(m) = self.marks.stmt_mark(&ss[0], &Mark::Hoisted)
             && matches!(
                 ss[0].kind,

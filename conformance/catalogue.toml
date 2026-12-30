@@ -264,6 +264,7 @@ W850 = { section = "9.6.1 (R416 )", status = "active", meaning = "durable operat
 E727 = { section = "9.5", status = "active", meaning = "session operation the endpoint's current state does not allow: a send of another label, a recv or a close (R634, R926)" }
 E728 = { section = "9.5", status = "active", meaning = "session protocol cannot be projected onto a role (R633)" }
 E729 = { section = "9.6", status = "active", meaning = "actor.send(h).f(args) names a handler with a non-unit result or a fail type (R813)" }
+E730 = { section = "9.3", status = "active", meaning = "break, return, become or a jump to a loop outside the body, in the body of a streaming par for (R1575)" }
 E900 = { section = "5.7", status = "active", meaning = "proof attribute (@forbid(...), R447) violated, per line" }
 E901 = { section = "12", status = "active", meaning = "unsafe outside std or an ffi module" }
 E902 = { section = "12", status = "active", meaning = "extern block outside an ffi module" }

@@ -92,6 +92,8 @@ impl Lower<'_, '_, '_> {
             return Ok(());
         }
         match &s.kind {
+            // A jump out of a streaming `par for` body (RFC 0145 D4, `par_each.rs`).
+            _ if self.par_item_exit(s) => {}
             K::Pass | K::Reveal(_) | K::Yield(_) => {}
             K::Expr(e) | K::Return(Some(e)) if matches!(e.kind, j::ExprKind::Hole) => {
                 self.hole(e.span);
@@ -433,9 +435,10 @@ impl Lower<'_, '_, '_> {
                     at,
                 );
             }
-            // A streaming `par for` (unit body) runs its items in order: the body may not fail
-            // (E712) nor take `inout` access outside its iteration, so no result depends on order.
+            // A streaming `par for` (unit body) is a call of `std.sched.par_each` whose closure
+            // is the body (RFC 0145 D4, `par_each.rs`). Its body may not fail (E712).
             K::Par {
+                concurrent,
                 limit,
                 body:
                     j::ParBody::For {
@@ -444,27 +447,19 @@ impl Lower<'_, '_, '_> {
                         contracts,
                         body,
                     },
-                ..
             } => {
-                // The limit only bounds concurrency; the in-order run already respects it.
-                if let Some(l) = limit {
-                    let (_, lt) = self.atom(l, Some(&Ty::Int))?;
-                    self.expect(&lt, &Ty::Int, l.span);
-                }
                 if let Some(sp) = first_failure(body) {
                     self.err("E712", sp, yan_diag::message("E712", &[]));
                 }
-                let s = j::Stmt {
-                    kind: K::For {
-                        label: None,
-                        target: target.clone(),
-                        iter: iter.clone(),
-                        contracts: contracts.clone(),
-                        body: body.clone(),
-                    },
-                    span: at,
-                };
-                self.stmt(&s)?;
+                self.par_each(
+                    *concurrent,
+                    limit.as_ref(),
+                    target,
+                    iter,
+                    contracts,
+                    body,
+                    at,
+                )?;
             }
             K::Par { .. } => return unsupported(yan_diag::message("E017.par_limit_par", &[])),
             K::Select(arms) => {

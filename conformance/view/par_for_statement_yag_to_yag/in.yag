@@ -1,0 +1,17 @@
+def show(xs: list[int]) uses io:
+    par for x in xs:
+        if x == 0:
+            continue
+        io.print(f"{x}")
+
+def rows(xs: list[int], n: int) uses io:
+    par(limit=n) for i in range(len(xs)):
+        io.print(f"{i} {xs[i]}")
+
+def pairs(ps: list[tuple[int, str]]) uses io:
+    par for k, v in ps:
+        io.print(f"{k}{v}")
+
+def pulled(xs: list[int]) uses io:
+    par for x in xs.iter().map(lambda v: v + 1):
+        io.print(f"{x}")

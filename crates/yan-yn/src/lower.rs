@@ -1516,9 +1516,23 @@ impl Lower<'_> {
         use h::StmtKind as K;
         let kind = match &s.kind {
             StmtKind::Expr(e) => match &e.kind {
-                ExprKind::ParFor { .. } => {
-                    return unsupported(yan_diag::message("E017.par_statements", &[]));
-                }
+                // A `par for` statement streams: its body runs for effects (9.3, RFC 0145 D4).
+                ExprKind::ParFor {
+                    concurrent,
+                    limit,
+                    pattern,
+                    iter,
+                    body,
+                } => K::Par {
+                    concurrent: *concurrent,
+                    limit: limit.as_deref().map(|l| self.expr(l)).transpose()?,
+                    body: h::ParBody::For {
+                        target: self.targets(pattern)?,
+                        iter: self.expr(iter)?,
+                        contracts: Vec::new(),
+                        body: self.stmts(body)?,
+                    },
+                },
                 ExprKind::Asm { template, args } => K::Asm {
                     template: template.clone(),
                     args: args

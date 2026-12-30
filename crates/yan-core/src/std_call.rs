@@ -21,6 +21,16 @@ pub const PAR_FOR: [&str; 2] = ["std.sched.par_map", "std.sched.par_map_concurre
 /// The std call that keeps the values of a `par for` with a condition, in order (RFC 0145 D3).
 pub const PAR_FOR_KEEP: &str = "std.sched.drop_none";
 
+/// The std calls a streaming (unit-bodied) `par for` lowers to, plain and `concurrent`, whose
+/// closure argument is the body (RFC 0145 D4).
+pub const PAR_EACH: [&str; 2] = ["std.sched.par_each", "std.sched.par_each_concurrent"];
+
+/// Whether `path` is a `par for` entry point, collecting or streaming, whose closure argument
+/// is the body (RFC 0145 D3, D4).
+pub fn par_for_body(path: &str) -> bool {
+    PAR_FOR.contains(&path) || PAR_EACH.contains(&path)
+}
+
 /// A declaration's type parameters and its result, in Core.
 struct Declared {
     tparams: Vec<TParam>,

@@ -119,3 +119,80 @@ pub(crate) fn walk_scoped<'e>(
         K::Name(_) | K::Lit(_) | K::Hole | K::Wild => {}
     }
 }
+
+/// Each expression of the statements `stmts`, the blocks nested in them included, with the
+/// names bound where it is read: `params`, and what an earlier statement of an enclosing block
+/// binds by `let`, a loop target, a case or `select` pattern, a `with` binding or a fallback's
+/// binder. What [`free_names`] reads for a closure whose body is statements, a streaming `par
+/// for` body (RFC 0145 D4), so it stays the one scan of a closure's captures (#3482).
+pub(crate) fn scoped_exprs<'e>(
+    params: &[String],
+    stmts: &'e [j::Stmt],
+) -> Vec<(Vec<String>, &'e j::Expr)> {
+    let mut out = Vec::new();
+    scoped_stmts(&mut params.to_vec(), stmts, &mut out);
+    out
+}
+
+fn scoped_stmts<'e>(
+    bound: &mut Vec<String>,
+    stmts: &'e [j::Stmt],
+    out: &mut Vec<(Vec<String>, &'e j::Expr)>,
+) {
+    use j::StmtKind as K;
+    let n = bound.len();
+    for s in stmts {
+        let exprs = super::stmt_exprs(s);
+        for e in &exprs {
+            out.push((bound.clone(), e));
+            walk(e, &mut |x| {
+                if let j::ExprKind::Fallback(_, fb) = &x.kind
+                    && let j::Fallback::Block(binder, b) = &**fb
+                {
+                    let m = bound.len();
+                    bound.extend(binder.iter().cloned());
+                    scoped_stmts(bound, b, out);
+                    bound.truncate(m);
+                }
+            });
+        }
+        let mut nested = |names: Vec<String>, b: &'e [j::Stmt], bound: &mut Vec<String>| {
+            let m = bound.len();
+            bound.extend(names);
+            scoped_stmts(bound, b, out);
+            bound.truncate(m);
+        };
+        match &s.kind {
+            K::For { target, body, .. }
+            | K::Par {
+                body: j::ParBody::For { target, body, .. },
+                ..
+            } => nested(target.clone(), body, bound),
+            K::StageFor { target, body, .. } => nested(vec![target.clone()], body, bound),
+            K::With {
+                kind: j::WithKind::Bind(name, _),
+                body,
+            } => nested(vec![name.clone()], &body.stmts, bound),
+            K::Match { cases, .. } => {
+                for c in cases {
+                    nested(crate::bounds::pat_names(&c.pat), &c.body.stmts, bound);
+                }
+            }
+            K::Select(arms) => {
+                for a in arms {
+                    let names = a.pat.as_ref().map(crate::bounds::pat_names);
+                    nested(names.unwrap_or_default(), &a.body.stmts, bound);
+                }
+            }
+            _ => {
+                for b in super::blocks::own_blocks(s) {
+                    nested(Vec::new(), b, bound);
+                }
+            }
+        }
+        if let K::Bind { target, .. } | K::Ghost { name: target, .. } = &s.kind {
+            bound.push(target.clone());
+        }
+    }
+    bound.truncate(n);
+}

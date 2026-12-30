@@ -8,6 +8,15 @@ use crate::lower::{lenient_py::is_formatted_template, stmt_exprs, sub_blocks, wa
 
 pub(crate) fn callees(stmts: &[j::Stmt], out: &mut HashSet<String>) {
     for s in stmts {
+        // A streaming `par for` is a call on the `sched` handler (RFC 0145 D4, `par_each.rs`).
+        if let j::StmtKind::Par {
+            concurrent: c,
+            body: j::ParBody::For { .. },
+            ..
+        } = &s.kind
+        {
+            out.insert(yan_core::std_call::PAR_EACH[usize::from(*c)].into());
+        }
         for e in stmt_exprs(s) {
             expr_callees(e, out);
         }
