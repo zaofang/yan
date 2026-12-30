@@ -569,6 +569,8 @@ struct Globals<'m> {
     /// Which locals are copy, so carry no drop flag (`yan_check::drop_flags`), and the variants
     /// without fields, which a bare name in a pattern or a value names (R1558).
     ctors: yan_check::own::Ctors,
+    /// The types whose drop runs a `drop` body, which only the machine and native code do (#4681).
+    runs_drop: yan_check::own::RunsDrop,
     /// Whether `ensures`, `invariant` and `decreases` run in this build mode (8.5).
     checks_ensures: bool,
 }
@@ -689,6 +691,7 @@ pub(crate) fn compile_for(
         generics: Map::default(),
         lazies: Map::default(),
         ctors: yan_check::own::ctors(&m.items),
+        runs_drop: yan_check::own::RunsDrop::new(m),
         checks_ensures: build.checks_ensures(),
     };
     for item in &m.items {
@@ -2094,6 +2097,9 @@ impl<'g, 'm> FnC<'g, 'm> {
             // A task's drop of a name of the enclosing frame waits for the frame, which then
             // drops it once, as the native `Unwind` does (R394).
             StmtKind::Drop(n) if self.task_binds.last().is_some_and(|b| !b.contains(n)) => {}
+            StmtKind::Drop(n) if self.tys.get(n).is_some_and(|t| self.g.runs_drop.of(t)) => {
+                self.unsupported("a `drop` body outside `yan run`");
+            }
             StmtKind::Drop(n) => {
                 self.cmps.retain(|_, (sides, _)| {
                     !sides

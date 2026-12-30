@@ -1,0 +1,26 @@
+-- spec: 4.2, 5.4
+-- rows: R1583
+-- note: each copy would close the same descriptor: a copy of the value, of a record that holds one, of a list of them, and one a generic body makes
+-- expect: E428 at 20:11
+-- expect: E428 at 22:11
+-- expect: E428 at 24:11
+-- expect: E428 at 25:11
+
+type Fd = { n: int }
+
+impl Drop for Fd
+  drop(var self) = ()
+
+type File = { fd: Fd, name: str }
+
+twice[T](x: T) -> List[T] = [x.copy(), x.copy()]
+
+main() uses io =
+  let fd = Fd(3)
+  let a = fd.copy()
+  let file = File(Fd(4), "log")
+  let b = file.copy()
+  let fds = [Fd(5)]
+  let c = fds.copy()
+  let d = twice(fd)
+  io.print("\(a.n) \(b.name) \(len(c)) \(len(d)) \(file.name.copy())")

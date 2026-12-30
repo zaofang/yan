@@ -485,6 +485,56 @@ pub fn scrutinee_view(views: &Views, x: &Name) -> View {
     })
 }
 
+/// The types of `m` whose drop runs a `drop` body: those with a custom `Drop` and any that holds one.
+pub struct RunsDrop(HashSet<String>);
+
+impl RunsDrop {
+    pub fn new(m: &Module) -> Self {
+        let custom = Observable::new(m).2;
+        RunsDrop(match custom.is_empty() {
+            true => custom,
+            false => holders(m, custom),
+        })
+    }
+
+    pub fn of(&self, t: &Type) -> bool {
+        !self.0.is_empty() && mentions(t, &self.0)
+    }
+
+    /// The module has no such type.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+/// `set` and every type of `m` that holds one of its types, in a field, a payload or a type argument.
+fn holders(m: &Module, mut set: HashSet<String>) -> HashSet<String> {
+    let last = |p: &Path| p.last().cloned().unwrap_or_default();
+    loop {
+        let before = set.len();
+        for it in &m.items {
+            let (name, tys): (String, Vec<&Type>) = match &it.kind {
+                ItemKind::Record(r) => (last(&r.path), r.fields.iter().map(|f| &f.ty).collect()),
+                ItemKind::Sum(s) => (
+                    last(&s.path),
+                    s.variants
+                        .iter()
+                        .flat_map(|v| v.fields.iter().flatten().map(|f| &f.ty))
+                        .collect(),
+                ),
+                ItemKind::Newtype(n) => (last(&n.path), vec![&n.ty]),
+                _ => continue,
+            };
+            if tys.iter().any(|t| mentions(t, &set)) {
+                set.insert(name);
+            }
+        }
+        if set.len() == before {
+            return set;
+        }
+    }
+}
+
 /// Types whose drop can be seen: custom `Drop`, `@linear`, extern handles, and anything holding one.
 pub struct Observable(HashSet<String>, HashSet<String>, HashSet<String>);
 
@@ -520,31 +570,7 @@ impl Observable {
         }
         // Fields may not be moved out of these themselves (4.2), though they may out of a holder.
         let own_drop = set.clone();
-        loop {
-            let before = set.len();
-            for it in &m.items {
-                let (name, tys): (String, Vec<&Type>) = match &it.kind {
-                    ItemKind::Record(r) => {
-                        (last(&r.path), r.fields.iter().map(|f| &f.ty).collect())
-                    }
-                    ItemKind::Sum(s) => (
-                        last(&s.path),
-                        s.variants
-                            .iter()
-                            .flat_map(|v| v.fields.iter().flatten().map(|f| &f.ty))
-                            .collect(),
-                    ),
-                    ItemKind::Newtype(n) => (last(&n.path), vec![&n.ty]),
-                    _ => continue,
-                };
-                if tys.iter().any(|t| mentions(t, &set)) {
-                    set.insert(name);
-                }
-            }
-            if set.len() == before {
-                return Observable(set, own_drop, custom);
-            }
-        }
+        Observable(holders(m, set), own_drop, custom)
     }
 
     pub fn of(&self, t: &Type) -> bool {
@@ -559,11 +585,6 @@ impl Observable {
     /// `t` itself has a custom `Drop`.
     pub fn is_custom_drop(&self, t: &Type) -> bool {
         named_in(t, &self.2)
-    }
-
-    /// A type with a custom `Drop`: dropping part of it would run the `Drop` on a partial value.
-    pub fn has_custom_drop(&self, t: &Type) -> bool {
-        mentions(t, &self.2)
     }
 
     /// A type with a custom `Drop` or `@linear`, or an extern handle.

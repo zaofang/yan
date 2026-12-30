@@ -17,7 +17,7 @@ impl Fn<'_, '_> {
     /// they are and nothing is dropped.
     pub(super) fn closure_env(&mut self, words: usize, owned: Shape) -> Operand {
         let size = Operand::Int(words as i128);
-        if !Self::has_heap(&owned) {
+        if !self.has_heap(&owned) {
             return self.rt(RtFn::Alloc, Ty::Ptr, vec![size]);
         }
         let drop = self.thunk_id(Thunk::Drop, &owned);
@@ -50,7 +50,7 @@ impl Fn<'_, '_> {
             .map(|(_, at, s)| (at, s.clone()))
             .collect::<Vec<_>>();
         for (at, s) in fields {
-            if !Self::has_heap(&s) {
+            if !self.has_heap(&s) {
                 continue;
             }
             let at = At::Words(block.clone(), at as u32);

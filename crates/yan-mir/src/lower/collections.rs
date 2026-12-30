@@ -168,7 +168,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     I64,
                     vec![l, Operand::Int(front), xb.clone(), out.clone()],
                 );
-                if Self::has_heap(&e) {
+                if self.has_heap(&e) {
                     let (drop_it, join) = (self.block_new(), self.block_new());
                     let none = self.scalar_op(ScalarOp::Eq, I64, vec![evicted, Operand::Int(0)]);
                     let (skip, evict) = self.branch(none);
@@ -471,7 +471,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             me.goto(next);
             push(me, Self::ops(&acc))
         })?;
-        if Self::has_heap(e) {
+        if self.has_heap(e) {
             let any = self.scalar_op(
                 ScalarOp::Eq,
                 I64,

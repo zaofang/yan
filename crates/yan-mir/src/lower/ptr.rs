@@ -78,7 +78,7 @@ impl<'m> Fn<'_, 'm> {
         // `write` of a heap value would leak the slot's old blocks, which `Ptr` cannot know.
         let heap_free = |me: &Self| -> R<Shape> {
             match whole(me)? {
-                e if !Self::has_heap(&e) => Ok(e),
+                e if !self.has_heap(&e) => Ok(e),
                 e => unsupported(format!("a `Ptr` write of a value with heap blocks ({e:?})")),
             }
         };

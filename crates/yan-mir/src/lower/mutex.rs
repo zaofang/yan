@@ -103,7 +103,7 @@ impl<'m> Fn<'_, 'm> {
                 self.cur = join;
             }
             (id::STD_SYNC_MUTEX_GUARD_GET, [(_, g)]) => {
-                if Self::has_heap(&e) {
+                if self.has_heap(&e) {
                     return unsupported(format!(
                         "`MutexGuard.get` of a value with heap blocks ({e:?})"
                     ));
@@ -151,7 +151,7 @@ impl<'m> Fn<'_, 'm> {
 
     /// Drop glue of a mutex: the value's blocks, then the mutex's own.
     pub(super) fn mutex_glue(&mut self, inner: &Shape, block: Operand) {
-        if Self::has_heap(inner) {
+        if self.has_heap(inner) {
             let v = self.read(&At::Words(block.clone(), VALUE), inner);
             self.glue(inner, &v);
         }

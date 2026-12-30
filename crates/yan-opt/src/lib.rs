@@ -49,6 +49,11 @@ pub fn has_instance_impls(m: &Module) -> bool {
     })
 }
 
+/// Whether a type of `m` has its own `Drop`, whose body its drops run (5.4).
+pub fn has_drop_bodies(m: &Module) -> bool {
+    !yan_check::own::RunsDrop::new(m).is_empty()
+}
+
 /// The passes native builds always run (R773): monomorphization, the instances of functions
 /// called with fail-transparent closures (4.6), then drop elaboration.
 pub fn optimize(file: &str, m: &Module) -> Result<Module, Error> {

@@ -4488,3 +4488,8 @@ sections = "12.4"
 rows = "R1582"
 topic = "a program that uses pointers and calls C gives the same result on the interpreter as in native code: C sees each allocation it can reach at one address, and a pointer it returns, stores or keeps into one stays valid; `--ub` and `--backend machine` call only a closed table of `libm` functions (RFC 0237, #4682)"
 sections = "6.1"
+
+[[entry]]
+rows = "R1583"
+topic = "a type's own `drop` runs first, on the whole value, then the fields it leaves drop in declaration order; a copy of a value whose type has its own `Drop`, or that holds one, is E428 wherever a copy of a `@linear` value is (RFC 0238, #4681)"
+sections = "4.2, 5.4, 25"

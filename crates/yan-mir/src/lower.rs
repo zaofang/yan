@@ -193,6 +193,7 @@ pub fn lower_in(
     let mut item_hashes = Vec::new();
     let mut sources = Vec::new();
     let mut consts = Vec::new();
+    let mut drops = HashMap::new();
     for i in &m.items {
         let ih = ids.get(i).map(|h| h.group.to_hex().to_string());
         let (f, args) = match &i.kind {
@@ -213,6 +214,9 @@ pub fn lower_in(
             y::ItemKind::Trait(_) | y::ItemKind::Extern(_) | y::ItemKind::Lazy(_) => continue,
             y::ItemKind::Impl(im) => {
                 let ty = yan_core::type_text(&im.for_ty);
+                if im.trait_.path.last().is_some_and(|t| t == "Drop") {
+                    drops.insert(ty.clone(), defs.len());
+                }
                 for f in &im.fns {
                     authority::register_method(&mut by_name, &ty, im, f, defs.len());
                     // A method's checks name its impl, as on the interpreter.
@@ -251,6 +255,7 @@ pub fn lower_in(
         item_hashes,
         sources,
         by_name,
+        drops,
         insts: HashMap::new(),
         sigs: Vec::new(),
         todo: Vec::new(),
@@ -325,6 +330,8 @@ struct Mono<'m> {
     /// `None` for a method.
     sources: Vec<Option<String>>,
     by_name: HashMap<String, usize>,
+    /// The `drop` of each type that has its own, by the type's text.
+    drops: HashMap<String, usize>,
     insts: HashMap<usize, FuncId>,
     sigs: Vec<Sig>,
     /// What each instance lowers, in id order.

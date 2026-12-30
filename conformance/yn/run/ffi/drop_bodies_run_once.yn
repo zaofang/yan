@@ -1,0 +1,70 @@
+-- spec: 5.4
+-- rows: R343, R1583
+-- note: a `drop` body runs when the owner drops the value: at the end of its scope in reverse declaration order, at an assignment over it, in the callee that takes it, on the failing path of a function, and for each value a record, list or option holds; a type's own body runs before its fields drop
+-- stdout:
+-- close 1
+-- failed -1
+-- close 3
+-- taken 0
+-- close 4
+-- assigned
+-- popped 8
+-- end
+-- close 11
+-- slot
+-- close 10
+-- outer
+-- close 9
+-- close 8
+-- close 6
+-- close 7
+-- close 5
+-- close 2
+
+unsafe extern "C" lib c link "c"
+  unsafe write(fd: c_int, s: View[u8], n: c_size = len(s)) -> c_ssize uses none
+
+say(text: str) -> () =
+  var bytes: List[u8] = []
+  for b in "\(text)\n".bytes()
+    bytes.append(b)
+  unsafe  -- safety: `write` reads the bytes of the view, which lives through the call (6.8: view targets live)
+    let _ = write(1, bytes)
+
+type Fd = { n: int }
+
+impl Drop for Fd
+  drop(var self) = say("close \(self.n)")
+
+type Outer = { inner: Fd }
+
+impl Drop for Outer
+  drop(var self) = say("outer")
+
+type Slot[T] = { value: T }
+
+impl[T] Drop for Slot[T]
+  drop(var self) = say("slot")
+
+opened(n: int) -> int fail str =
+  let fd = Fd(n)
+  if fd.n == 1
+    fail "early"
+  fd.n
+
+taken(take fd: Fd) -> int = 0 * fd.n
+
+main() uses io, c =
+  io.print("failed \(opened(1) else e -> -1)")
+  let first = Fd(2)
+  io.print("taken \(taken(Fd(3)))")
+  var fd = Fd(4)
+  fd = Fd(5)
+  io.print("assigned")
+  var fds = [Fd(6), Fd(7), Fd(8)]
+  let last = fds.pop()
+  io.print("popped \(last.n)")
+  let outer = Outer(Fd(9))
+  let slot = Slot(Fd(10))
+  let some = Some(Fd(11))
+  io.print("end")

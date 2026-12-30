@@ -17,7 +17,7 @@ impl<'a, 'm> Fn<'a, 'm> {
 
     /// CPython's `str` of a value, or its `repr` inside a container (SQ20).
     pub(super) fn show(&mut self, v: &[Operand], s: &Shape, nested: bool) -> R<Operand> {
-        if Self::outlined(s) {
+        if self.outlined(s) {
             return Ok(self.walk_shape(knot::Walk::Show(nested), s, v)[0].clone());
         }
         self.show_body(v, s, nested)
@@ -513,10 +513,10 @@ impl<'a, 'm> Fn<'a, 'm> {
 
     /// A copy of `v` that owns its own blocks.
     pub(super) fn clone_value(&mut self, v: Vec<Operand>, s: &Shape) -> R<Vec<Operand>> {
-        if !Self::has_heap(s) {
+        if !self.has_heap(s) {
             return Ok(v);
         }
-        if Self::outlined(s) {
+        if self.outlined(s) {
             return Ok(self.walk_shape(knot::Walk::Copy, s, &v));
         }
         self.clone_body(v, s)
@@ -524,8 +524,12 @@ impl<'a, 'm> Fn<'a, 'm> {
 
     /// `clone_value` of `s` with its own type expanded and the types it holds called.
     pub(super) fn clone_body(&mut self, v: Vec<Operand>, s: &Shape) -> R<Vec<Operand>> {
-        if !Self::has_heap(s) {
+        if !self.has_heap(s) {
             return Ok(v);
+        }
+        // The program cannot copy one (E428); an operation that copies its items would.
+        if self.custom_drop(s).is_some() {
+            return unsupported("this operation on values whose type has its own `Drop`");
         }
         Ok(match s {
             Shape::Scalar(_)
@@ -543,7 +547,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             }
             Shape::List(e) | Shape::Heap(e) | Shape::Deque(e) => {
                 let l = self.rt(RtFn::ListCopy, Ty::Ptr, v);
-                if Self::has_heap(e) {
+                if self.has_heap(e) {
                     let n = self.rt(RtFn::ListLen, I64, vec![l.clone()]);
                     self.each(n, |me, i| {
                         let at = me.item_at(l.clone(), i, s);
@@ -562,7 +566,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.each(n, |me, i| {
                     let p = me.rt(RtFn::MapAt, Ty::Ptr, vec![m.clone(), i]);
                     for (at, s) in [(0, k), (k.width() as u32, e)] {
-                        if Self::has_heap(s) {
+                        if me.has_heap(s) {
                             let at = At::Words(p.clone(), at);
                             let x = me.read(&at, s);
                             let c = me.clone_value(x, s)?;

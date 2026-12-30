@@ -193,7 +193,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 Ok(self.lazy(Pipe::Count { cur, step }, e.clone()))
             }
             id::STD_ITER_REPEAT => {
-                if Self::has_heap(e) {
+                if self.has_heap(e) {
                     return unsupported("`iter.repeat` of a value with a heap block");
                 }
                 let x = self.atom(atom_at(0)?, e)?;
@@ -230,7 +230,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 ))
             }
             id::STD_ITER_ONCE => {
-                if Self::has_heap(e) {
+                if self.has_heap(e) {
                     return unsupported("`iter.once` of a value with a heap block");
                 }
                 let x = self.atom(atom_at(0)?, e)?;
@@ -709,7 +709,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     return Ok(None);
                 };
                 let a = d.shape.clone();
-                if Self::has_heap(&a) {
+                if self.has_heap(&a) {
                     return unsupported("`fold` of a pipeline into a heap value");
                 }
                 let init = self.atom(args[1].1, &a)?;

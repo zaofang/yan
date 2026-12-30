@@ -50,7 +50,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let v = self.atom(xs, &s)?;
                 let copy = self.rt(RtFn::ListCopy, Ty::Ptr, v);
                 if let Shape::List(e) = &s
-                    && Self::has_heap(e)
+                    && self.has_heap(e)
                 {
                     let n = self.rt(RtFn::ListLen, I64, vec![copy.clone()]);
                     self.each(n, |me, i| {
@@ -239,7 +239,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let kf = self.key_fn(key)?;
                 let v = self.atom(xs, &s)?;
                 let copy = self.rt(RtFn::ListCopy, Ty::Ptr, v);
-                if Self::has_heap(e) {
+                if self.has_heap(e) {
                     let n = self.rt(RtFn::ListLen, I64, vec![copy.clone()]);
                     self.each(n, |me, i| {
                         let at = me.elem_at(copy.clone(), i, e);

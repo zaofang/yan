@@ -924,7 +924,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     }
                     Shape::List(e) if id == id::STD_LIST_SLICE_CLAMPED => {
                         let l = self.rt(RtFn::ListSlice, Ty::Ptr, args);
-                        if Self::has_heap(e) {
+                        if self.has_heap(e) {
                             let n = self.rt(RtFn::ListLen, I64, vec![l.clone()]);
                             self.each(n, |me, i| {
                                 let at = me.elem_at(l.clone(), i, e);
@@ -1345,7 +1345,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 };
                 let (i, j) = (self.scalar1(i)?, self.scalar1(j)?);
                 let l = self.rt(RtFn::ListSliceExact, Ty::Ptr, vec![v[0].clone(), i, j]);
-                if Self::has_heap(e) {
+                if self.has_heap(e) {
                     let n = self.rt(RtFn::ListLen, I64, vec![l.clone()]);
                     self.each(n, |me, i| {
                         let at = me.elem_at(l.clone(), i, e);

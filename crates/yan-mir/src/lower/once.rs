@@ -221,7 +221,7 @@ impl<'m> Fn<'_, 'm> {
             self.goto(join);
             self.cur = join;
         }
-        if Self::has_heap(inner) {
+        if self.has_heap(inner) {
             let at = if lazy { LAZY_VALUE } else { ONCE_VALUE };
             let done = self.state_is(&block, SET);
             let (yes, no) = self.branch(done);
