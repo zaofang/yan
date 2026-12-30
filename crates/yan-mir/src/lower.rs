@@ -609,8 +609,17 @@ struct Var {
 /// Where a place's slots are.
 enum At {
     Reg(Vec<Local>),
-    /// Slots from `word` on in the block at `ptr`.
-    Mem(Operand, u32),
+    /// Images: slots from a word on in the block at `ptr`.
+    Words(Operand, u32),
+    /// An element of a list, or a `Ptr`'s pointee, at `ptr`, laid out in bytes (`crate::layout`):
+    /// one cell a slot.
+    Mem(Operand, Vec<Cell>),
+}
+
+impl At {
+    fn elem(ptr: Operand, s: &Shape) -> At {
+        At::Mem(ptr, crate::layout::cells(&crate::layout::elem(s)).collect())
+    }
 }
 
 type Tys<'m> = HashMap<String, &'m y::Type>;
@@ -672,7 +681,7 @@ struct Fn<'a, 'm> {
     checks_ensures: bool,
     /// The tokens of this function's `cost` counters, ended on every exit.
     cost_tokens: Vec<Operand>,
-    pinned: Vec<Vec<Local>>,
+    pinned: Vec<Pin>,
     /// The supervisor scope depth this function's `with supervisor` scopes end at (`actor.rs`).
     sup_depth: Option<Local>,
     /// As `sup_depth`, for `with deadline` scopes (`deadline.rs`).

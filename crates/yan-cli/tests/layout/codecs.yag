@@ -1,0 +1,29 @@
+@derive(Wire, Show, Eq)
+class Row:
+    ok: bool
+    n: int
+    w: bool | None
+
+@derive(Wire, Show, Eq)
+@wire(tag="kind")
+type Shape = Circle(r: float, on: bool) | Dot(c: char, l: list[bool])
+
+@derive(Wire, Show, Eq)
+class Kv:
+    k: bool
+    v: char
+
+def main() uses io:
+    c = "é".chars().collect()[0]
+    rs = [Row(True, 1, None), Row(False, -2, True)]
+    s = csv.dump(rs)
+    print(s)
+    back = csv.parse[Row](s) else e -> []
+    print(f"{back} {back == rs}")
+    sh = [Circle(1.5, True), Dot(c, [True, False])]
+    t = json.dump(sh)
+    print(t)
+    b2 = json.parse[list[Shape]](t) else e -> []
+    print(f"{b2} {b2 == sh}")
+    dd = json.parse[dict[str, list[Kv]]]("{\"k\":[{\"k\":true,\"v\":\"x\"},{\"k\":false,\"v\":\"y\"}]}") else e -> {}
+    print(f"{dd}")

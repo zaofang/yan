@@ -87,7 +87,7 @@ impl Fn<'_, '_> {
         // A unary operation pads its second operand.
         ops.extend([Operand::Int(0), Operand::Int(0)]);
         let p = self.rt(RtFn::WideOp, Ty::Ptr, ops);
-        self.read(&At::Mem(p, 0), &time::wide("i128"))
+        self.read(&At::Words(p, 0), &time::wide("i128"))
     }
 
     /// `op` of `x`, of type `from`, into a new local of type `to`.

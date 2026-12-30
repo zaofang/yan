@@ -123,8 +123,8 @@ pub(crate) const FUNC_TAG: i128 = 1 << 62;
 
 struct Frame {
     locals: Vec<Val>,
-    /// Address-taken locals live in memory: their allocation base and word.
-    pinned: HashMap<Local, (u64, u64)>,
+    /// Address-taken locals live in memory: their allocation base and cell.
+    pinned: HashMap<Local, (u64, yan_mir::Cell)>,
     /// `par` regions open when the frame began; any still open when it leaves are joined.
     regions: usize,
     /// Locals whose value moved out, with the move's block and instruction (under `--ub`).
@@ -480,6 +480,15 @@ impl Machine<'_> {
         Ok(decode(t, w))
     }
 
+    /// The `t` in cell `at` of the block at `p`.
+    fn load_cell(&self, t: Ty, p: u64, at: yan_mir::Cell) -> Result<Val, Stop> {
+        let w = self.read_with(p + u64::from(at.offset), at.size, true)?;
+        match at.sign_extends(t) {
+            true => Ok(decode(t, w)),
+            false => self.typed(t, w),
+        }
+    }
+
     fn raced(&self, addr: u64, n: u8, write: bool) -> Result<(), Stop> {
         if !self.ub {
             return Ok(());
@@ -507,10 +516,6 @@ impl Machine<'_> {
             .map_err(|msg| Stop::Ub(1, msg))
     }
 
-    pub(crate) fn read_word(&self, addr: u64) -> Result<u64, Stop> {
-        self.read_with(addr, 8, true)
-    }
-
     /// The `n` bytes at `addr`, zero-extended.
     fn read_with(&self, addr: u64, n: u8, race: bool) -> Result<u64, Stop> {
         self.aligned("read", addr, n)?;
@@ -536,10 +541,6 @@ impl Machine<'_> {
             };
         }
         Ok(u64::from_le_bytes(w))
-    }
-
-    pub(crate) fn write_word(&mut self, addr: u64, w: u64) -> Result<(), Stop> {
-        self.write_with(addr, 8, w, true)
     }
 
     /// Writes the low `n` bytes of `w` at `addr`.
@@ -599,9 +600,7 @@ impl Machine<'_> {
             ));
         }
         match fr.pinned.get(&l) {
-            Some((base, word)) => {
-                self.typed(f.locals[l as usize], self.read_word(base + 8 * word)?)
-            }
+            Some((base, at)) => self.load_cell(f.locals[l as usize], *base, *at),
             None => Ok(fr.locals[l as usize]),
         }
     }
@@ -614,7 +613,9 @@ impl Machine<'_> {
         };
         fr.moved.remove(&l);
         match fr.pinned.get(&l) {
-            Some((base, word)) => self.write_word(base + 8 * word, encode(v)),
+            Some((base, at)) => {
+                self.write_with(base + u64::from(at.offset), at.size, encode(v), true)
+            }
             None => {
                 fr.locals[l as usize] = v;
                 Ok(())
@@ -634,10 +635,8 @@ impl Machine<'_> {
         };
         self.frames += 1;
         for group in &f.pinned {
-            let base = self.mem.alloc(8 * group.len());
-            for (w, l) in group.iter().enumerate() {
-                fr.pinned.insert(*l, (base, w as u64));
-            }
+            let base = self.mem.alloc(group.size as usize);
+            (fr.pinned).extend(group.slots.iter().map(|(l, at)| (*l, (base, *at))));
         }
         for (i, a) in args.iter().enumerate().take(f.params as usize) {
             self.set(&mut fr, f, i as Local, *a)?;
@@ -929,13 +928,8 @@ impl Machine<'_> {
                 }
             }
             Inst::Load { dst, ptr, at } => {
-                let p = self.eval(fr, ptr, f)?.addr() + u64::from(at.offset);
-                let w = self.read_with(p, at.size, true)?;
-                let t = f.locals[*dst as usize];
-                let v = match at.sign_extends(t) {
-                    true => decode(t, w),
-                    false => self.typed(t, w)?,
-                };
+                let p = self.eval(fr, ptr, f)?.addr();
+                let v = self.load_cell(f.locals[*dst as usize], p, *at)?;
                 self.set(fr, f, *dst, v)
             }
             Inst::Store { ptr, at, src } => {
@@ -1102,11 +1096,10 @@ impl Machine<'_> {
                 Ok(())
             }
             Inst::AddrOf { dst, local } => {
-                let Some((base, word)) = fr.pinned.get(local) else {
+                let Some((base, _)) = fr.pinned.get(local) else {
                     return Err(Stop::Fault("address of a local that is not pinned".into()));
                 };
-                let a = base + 8 * word;
-                self.set(fr, f, *dst, Val::I(i128::from(a)))
+                self.set(fr, f, *dst, Val::I(i128::from(*base)))
             }
         }
     }

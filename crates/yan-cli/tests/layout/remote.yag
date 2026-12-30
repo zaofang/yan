@@ -1,0 +1,22 @@
+@derive(Wire, Show, Eq)
+class Box:
+    n: int
+    on: list[bool]
+    cs: list[char]
+
+    def get(self) -> list[bool]:
+        return self.on.copy()
+
+    def both(self, more: list[bool]) -> list[bool]:
+        return self.on + more
+
+@remote
+def make(on: list[bool], cs: list[char]) -> Box:
+    return Box(n=len(on), on=on, cs=cs)
+
+pub def main() -> None uses io, cluster:
+    with cluster = sim(2, 3):
+        a = cluster.spawn(ChildSpec(make, ([True, False], "aé".chars().collect())), placement=On(cluster.nodes()[1]))
+        r = a.get() else e -> []
+        q = a.both([True, True]) else e -> []
+        io.print(f"{r} {q}")

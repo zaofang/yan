@@ -53,33 +53,24 @@ impl<'a, 'm> Fn<'a, 'm> {
         let mut other = None;
         let out = match id {
             id::STD_ITER_OPS_ENUMERATE => {
-                let out = self.rt(
-                    RtFn::ListNew,
-                    Ty::Ptr,
-                    vec![Operand::Int(1 + e.width() as i128)],
-                );
+                let item = Shape::Tuple(vec![Shape::Scalar(I64), (*e).clone()]);
+                let out = self.list_new(&item);
                 self.each(rem, |me, i| {
                     let j = at(me, &pos, i.clone());
                     let mut t = vec![i];
                     t.extend(me.element(&l, j, &e)?);
-                    let slot = me.rt(RtFn::ListPush, Ty::Ptr, vec![out.clone()]);
-                    me.write(&At::Mem(slot, 0), t);
+                    me.append(&out, &item, t);
                     Ok(())
                 })?;
                 advance(self, len);
                 out
             }
             id::STD_ITER_OPS_COLLECT => {
-                let out = self.rt(
-                    RtFn::ListNew,
-                    Ty::Ptr,
-                    vec![Operand::Int(e.width() as i128)],
-                );
+                let out = self.list_new(&e);
                 self.each(rem, |me, i| {
                     let j = at(me, &pos, i);
                     let x = me.element(&l, j, &e)?;
-                    let slot = me.rt(RtFn::ListPush, Ty::Ptr, vec![out.clone()]);
-                    me.write(&At::Mem(slot, 0), x);
+                    me.append(&out, &e, x);
                     Ok(())
                 })?;
                 advance(self, len);
@@ -99,16 +90,11 @@ impl<'a, 'm> Fn<'a, 'm> {
                     let count = self.scalar_op(ScalarOp::SubChecked, I64, vec![rem, k.clone()]);
                     (from, count)
                 };
-                let out = self.rt(
-                    RtFn::ListNew,
-                    Ty::Ptr,
-                    vec![Operand::Int(e.width() as i128)],
-                );
+                let out = self.list_new(&e);
                 self.each(count, |me, i| {
                     let j = at(me, &from, i);
                     let x = me.element(&l, j, &e)?;
-                    let slot = me.rt(RtFn::ListPush, Ty::Ptr, vec![out.clone()]);
-                    me.write(&At::Mem(slot, 0), x);
+                    me.append(&out, &e, x);
                     Ok(())
                 })?;
                 let to = if id == id::STD_ITER_OPS_TAKE {
@@ -135,15 +121,14 @@ impl<'a, 'm> Fn<'a, 'm> {
                 if !zip && *f != *e {
                     return unsupported(format!("call of `{name}` on this type"));
                 }
-                let width = if zip {
-                    e.width() + f.width()
+                let item = if zip {
+                    Shape::Tuple(vec![(*e).clone(), (*f).clone()])
                 } else {
-                    e.width()
+                    (*e).clone()
                 };
-                let out = self.rt(RtFn::ListNew, Ty::Ptr, vec![Operand::Int(width as i128)]);
+                let out = self.list_new(&item);
                 let push = |me: &mut Self, v: Vec<Operand>| {
-                    let slot = me.rt(RtFn::ListPush, Ty::Ptr, vec![out.clone()]);
-                    me.write(&At::Mem(slot, 0), v);
+                    me.append(&out, &item, v);
                 };
                 if zip {
                     let n = self.min_i64(rem, brem);
@@ -194,17 +179,12 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let c = self.scalar_op(ScalarOp::AddChecked, I64, vec![rem, n.clone()]);
                 let c = self.scalar_op(ScalarOp::SubChecked, I64, vec![c, Operand::Int(1)]);
                 let count = self.scalar_op(ScalarOp::FloorDiv, I64, vec![c, n.clone()]);
-                let out = self.rt(
-                    RtFn::ListNew,
-                    Ty::Ptr,
-                    vec![Operand::Int(e.width() as i128)],
-                );
+                let out = self.list_new(&e);
                 self.each(count, |me, i| {
                     let k = me.scalar_op(ScalarOp::MulChecked, I64, vec![i, n.clone()]);
                     let j = at(me, &pos, k);
                     let x = me.element(&l, j, &e)?;
-                    let slot = me.rt(RtFn::ListPush, Ty::Ptr, vec![out.clone()]);
-                    me.write(&At::Mem(slot, 0), x);
+                    me.append(&out, &e, x);
                     Ok(())
                 })?;
                 advance(self, len);
@@ -227,7 +207,8 @@ impl<'a, 'm> Fn<'a, 'm> {
                     let c = self.scalar_op(ScalarOp::SubChecked, I64, vec![c, Operand::Int(1)]);
                     self.scalar_op(ScalarOp::FloorDiv, I64, vec![c, n.clone()])
                 };
-                let out = self.rt(RtFn::ListNew, Ty::Ptr, vec![Operand::Int(1)]);
+                let row = Shape::List(e.clone());
+                let out = self.list_new(&row);
                 self.each(count, |me, i| {
                     let (start, take) = if windows {
                         (i, n.clone())
@@ -241,20 +222,14 @@ impl<'a, 'm> Fn<'a, 'm> {
                         (start, me.min_i64(left, n.clone()))
                     };
                     let from = at(me, &pos, start);
-                    let inner = me.rt(
-                        RtFn::ListNew,
-                        Ty::Ptr,
-                        vec![Operand::Int(e.width() as i128)],
-                    );
+                    let inner = me.list_new(&e);
                     me.each(take, |me, j| {
                         let k = at(me, &from, j);
                         let x = me.element(&l, k, &e)?;
-                        let slot = me.rt(RtFn::ListPush, Ty::Ptr, vec![inner.clone()]);
-                        me.write(&At::Mem(slot, 0), x);
+                        me.append(&inner, &e, x);
                         Ok(())
                     })?;
-                    let slot = me.rt(RtFn::ListPush, Ty::Ptr, vec![out.clone()]);
-                    me.write(&At::Mem(slot, 0), vec![inner]);
+                    me.append(&out, &row, vec![inner]);
                     Ok(())
                 })?;
                 advance(self, len);
@@ -538,17 +513,12 @@ impl<'a, 'm> Fn<'a, 'm> {
                     return unsupported(format!("call of `{name}`"));
                 };
                 let f = self.atom(args[1].1, &Shape::Fn(vec![e.clone()], u.clone()))?;
-                let out = self.rt(
-                    RtFn::ListNew,
-                    Ty::Ptr,
-                    vec![Operand::Int(u.width() as i128)],
-                );
+                let out = self.list_new(&u);
                 self.each(rem, |me, i| {
                     let x = item(me, i)?;
                     let r = me.call_closure(&f, &[(&e, &x)], &u);
                     me.glue(&e, &x);
-                    let slot = me.rt(RtFn::ListPush, Ty::Ptr, vec![out.clone()]);
-                    me.write(&At::Mem(slot, 0), r);
+                    me.append(&out, &u, r);
                     Ok(())
                 })?;
                 advance(self);
@@ -564,11 +534,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     args[1].1,
                     &Shape::Fn(vec![e.clone()], Box::new(boolean.clone())),
                 )?;
-                let out = self.rt(
-                    RtFn::ListNew,
-                    Ty::Ptr,
-                    vec![Operand::Int(e.width() as i128)],
-                );
+                let out = self.list_new(&e);
                 // `on`: the predicate still runs (`take_while` until it fails, `drop_while`
                 // while it holds); `filter` always runs it.
                 let on = self.local(I64);
@@ -585,8 +551,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     me.cur = idle;
                     // The predicate is off: `take_while` is done, `drop_while` keeps everything.
                     if id == id::STD_ITER_OPS_DROP_WHILE {
-                        let slot = me.rt(RtFn::ListPush, Ty::Ptr, vec![out.clone()]);
-                        me.write(&At::Mem(slot, 0), x.clone());
+                        me.append(&out, &e, x.clone());
                     } else {
                         me.glue(&e, &x);
                     }
@@ -598,8 +563,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     if id == id::STD_ITER_OPS_DROP_WHILE {
                         me.glue(&e, &x);
                     } else {
-                        let slot = me.rt(RtFn::ListPush, Ty::Ptr, vec![out.clone()]);
-                        me.write(&At::Mem(slot, 0), x.clone());
+                        me.append(&out, &e, x.clone());
                     }
                     me.goto(join);
                     me.cur = fail;
@@ -617,8 +581,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                                 dst: on,
                                 src: Operand::Int(0),
                             });
-                            let slot = me.rt(RtFn::ListPush, Ty::Ptr, vec![out.clone()]);
-                            me.write(&At::Mem(slot, 0), x.clone());
+                            me.append(&out, &e, x.clone());
                         }
                     }
                     me.goto(join);

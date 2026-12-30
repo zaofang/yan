@@ -1,7 +1,7 @@
 //! `core.ptr` (6.6) in native code: a `Ptr` is two words, its address and the allocation it
 //! derives from (0 for none). Exposed provenance is kept in `yan_rt::ptr`, as the interpreter does.
-//! Native code does not check provenance; `read`, `write` and `offset` act on the slot layout
-//! (one 8-byte word per slot, as `Arena` does). A local whose place `Ptr.of` takes lives in a
+//! Native code does not check provenance; `read`, `write` and `offset` act on the byte layout of
+//! the pointee (`crate::layout`), as a list's elements do. A local whose place `Ptr.of` takes lives in a
 //! stack slot for the whole function (`Func::pinned`).
 
 use super::*;
@@ -46,12 +46,17 @@ impl<'m> Fn<'_, 'm> {
         };
         match (id, args.as_slice()) {
             (id::STD_PTR_OF, [(_, y::Atom::Name(n, _))]) => {
-                let locals = self.name(n)?.locals.clone();
-                let Some(first) = locals.first().copied() else {
-                    return unsupported("`Ptr.of` of a value with no slots");
+                let v = self.name(n)?;
+                let (locals, shape) = (v.locals.clone(), v.shape.clone());
+                let e = crate::layout::elem(&shape);
+                let cells = locals.into_iter().zip(crate::layout::cells(&e));
+                let slots: Vec<_> = cells.filter(|(_, at)| at.size > 0).collect();
+                let Some((first, _)) = slots.first().copied() else {
+                    return unsupported("`Ptr.of` of a value of no bytes");
                 };
-                if !self.pinned.iter().flatten().any(|l| *l == first) {
-                    self.pinned.push(locals);
+                if !(self.pinned.iter()).any(|p| p.slots.iter().any(|(l, _)| *l == first)) {
+                    let size = e.size;
+                    self.pinned.push(Pin { size, slots });
                 }
                 let a = self.local(I64);
                 self.emit(Inst::AddrOf {
@@ -69,7 +74,7 @@ impl<'m> Fn<'_, 'm> {
                 set(self, vec![a, Operand::Int(0)]);
             }
             (id::STD_PTR_OFFSET, [(_, p), (_, n)]) => {
-                let stride = elem(self)?.tys().len() as i128 * 8;
+                let stride = crate::layout::elem(&elem(self)?).size.into();
                 let p = self.atom_any(p)?.0;
                 let n = self.scalar1(n)?;
                 let by = self.scalar_op(ScalarOp::MulChecked, I64, vec![n, Operand::Int(stride)]);
@@ -86,7 +91,7 @@ impl<'m> Fn<'_, 'm> {
                 }
                 let e = elem(self)?;
                 let p = self.atom_any(p)?.0;
-                let v = self.read(&At::Mem(p[0].clone(), 0), &e);
+                let v = self.read(&At::elem(p[0].clone(), &e), &e);
                 if id == id::STD_PTR_TAKE {
                     self.mark_moved_at(&p[0], &e);
                 }
@@ -99,10 +104,10 @@ impl<'m> Fn<'_, 'm> {
                 self.emit(Inst::Access {
                     ptr: p[0].clone(),
                     prov: p[1].clone(),
-                    bytes: 8 * e.width() as u32,
+                    bytes: crate::layout::elem(&e).size,
                     write: true,
                 });
-                self.write(&At::Mem(p[0].clone(), 0), v);
+                self.write(&At::elem(p[0].clone(), &e), v);
             }
             (id::STD_PTR_ADDR, [(_, p)]) => {
                 let p = self.atom_any(p)?.0;

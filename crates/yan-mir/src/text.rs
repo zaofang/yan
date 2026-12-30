@@ -373,7 +373,12 @@ impl Func {
         }
         for group in &self.pinned {
             f.write_str("  pin ")?;
-            list(f, group, |f, l| write!(f, "%{l}"))?;
+            if group.is_words() {
+                list(f, &group.slots, |f, (l, _)| write!(f, "%{l}"))?;
+            } else {
+                write!(f, "{}: ", group.size)?;
+                list(f, &group.slots, |f, (l, at)| write!(f, "%{l}{at}"))?;
+            }
             f.write_char('\n')?;
         }
         for (i, b) in self.blocks.iter().enumerate() {
@@ -436,7 +441,16 @@ pub(crate) mod tests {
             inout: Vec::new(),
             ret: vec![Ty::Unit],
             locals: vec![I64, I64, Ty::Bool, Ty::Ptr, Ty::F64],
-            pinned: vec![vec![1]],
+            pinned: vec![
+                crate::Pin {
+                    size: 8,
+                    slots: vec![(1, Cell::word(0))],
+                },
+                crate::Pin {
+                    size: 16,
+                    slots: vec![(2, Cell { offset: 8, size: 1 }), (4, Cell::word(0))],
+                },
+            ],
             blocks: vec![
                 blk(
                     vec![
@@ -563,6 +577,7 @@ fn 0 "main"() -> (unit) {
   local %3: ptr
   local %4: f64
   pin %1
+  pin 16: %2[+8:1], %4[0]
 bb0:
   %0 = copy -7 @3
   %1 = i64.add_checked %0, 1

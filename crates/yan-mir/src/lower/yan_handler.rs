@@ -69,7 +69,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             None => self.names.remove(name),
         };
         // A body that returns early leaks the block, as `with proc` leaks its dict.
-        let slots = self.read(&At::Mem(block.clone(), 1), &s);
+        let slots = self.read(&At::Words(block.clone(), 1), &s);
         self.glue(&s, &slots);
         self.free(RtFn::EnvFree, block);
         Ok(true)
@@ -185,7 +185,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 c.path.join(".")
             ));
         }
-        let mut ops = self.read(&At::Mem(addr, 1), me);
+        let mut ops = self.read(&At::Words(addr, 1), me);
         for ((_, a), (_, shape)) in args.into_iter().zip(rest) {
             ops.extend(self.atom(a, shape)?);
         }

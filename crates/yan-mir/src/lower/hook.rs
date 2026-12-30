@@ -354,7 +354,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     f: RtFn::HookOutDyn,
                     args: vec![buf.clone(), s.item.clone(), n],
                 });
-                let v = self.read(&At::Mem(buf.clone(), 0), &d.shape);
+                let v = self.read(&At::Words(buf.clone(), 0), &d.shape);
                 self.free(RtFn::EnvFree, buf);
                 self.copy_to(&d.locals.clone(), v);
                 return Ok(());
@@ -557,7 +557,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let v = Self::ops(d);
                 let buf = self.rt(RtFn::Alloc, Ty::Ptr, vec![Operand::Int(v.len() as i128)]);
                 // The element stays the program's: only the block is freed.
-                self.write(&At::Mem(buf.clone(), 0), v);
+                self.write(&At::Words(buf.clone(), 0), v);
                 self.emit(Inst::Rt {
                     dst: None,
                     f: RtFn::HookEnd,

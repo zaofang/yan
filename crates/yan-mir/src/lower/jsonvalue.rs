@@ -82,7 +82,7 @@ impl<'m> Fn<'_, 'm> {
                     f: RtFn::JsonParseValue,
                     args: vec![buf.clone(), s, depth, Operand::Int(i128::from(float))],
                 });
-                let v = self.read(&At::Mem(buf.clone(), 0), &d.shape);
+                let v = self.read(&At::Words(buf.clone(), 0), &d.shape);
                 self.copy_to(&d.locals, v);
                 self.free(RtFn::EnvFree, buf);
                 if unused {
@@ -191,8 +191,8 @@ impl<'m> Fn<'_, 'm> {
                 let last = self.scalar_op(ScalarOp::SubChecked, I64, vec![n, Operand::Int(1)]);
                 self.within(ok, i.clone(), Operand::Int(0), last, join);
                 self.some_if(Operand::Local(ok), &dst, &d.shape, |me| {
-                    let p = me.list_at(list.clone(), i.clone(), &e);
-                    let x = me.read(&At::Mem(p, 0), &e);
+                    let at = me.elem_at(list.clone(), i.clone(), &e);
+                    let x = me.read(&at, &e);
                     me.clone_value(x, &e)
                 })
             }
@@ -217,7 +217,7 @@ impl<'m> Fn<'_, 'm> {
                 let some =
                     self.scalar_op(ScalarOp::Ne, I64, vec![Operand::Local(p), Operand::Int(0)]);
                 self.some_if(some, &dst, &d.shape, |me| {
-                    let x = me.read(&At::Mem(Operand::Local(p), 0), &e);
+                    let x = me.read(&At::Words(Operand::Local(p), 0), &e);
                     me.clone_value(x, &e)
                 })
             }

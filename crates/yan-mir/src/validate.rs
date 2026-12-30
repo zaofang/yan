@@ -37,7 +37,8 @@ pub enum Rule {
     Type,
     /// `Par`, `Suspend`, `TaskEnd` or `Unwind` in the backend form.
     PreTransform,
-    /// `AddrOf` of a local that no pinned group holds, or a local in two groups.
+    /// `AddrOf` of a local that no pinned value holds, a local in two of them, or a cell outside
+    /// its value.
     Pinned,
     /// The definedness check would keep more than [`DEFS_BUDGET`] entry-set bits.
     DefsBudget,
@@ -230,8 +231,8 @@ impl Checker<'_> {
 
     fn pinned(&mut self) {
         let mut seen = vec![false; self.f.locals.len()];
-        for l in self.f.pinned.iter().flatten() {
-            match seen.get_mut(*l as usize) {
+        for l in self.f.pinned_locals() {
+            match seen.get_mut(l as usize) {
                 None => self.report(Rule::Id, None, None, format!("pinned %{l} is not a local")),
                 Some(s) if *s => self.report(
                     Rule::Pinned,
@@ -242,10 +243,18 @@ impl Checker<'_> {
                 Some(s) => *s = true,
             }
         }
+        for p in &self.f.pinned {
+            for (l, at) in &p.slots {
+                if at.offset.saturating_add(at.size.into()) > p.size {
+                    let msg = format!("%{l}{at} is outside a value of {} bytes", p.size);
+                    self.report(Rule::Pinned, None, None, msg);
+                }
+            }
+        }
     }
 
     fn is_pinned(&self, l: Local) -> bool {
-        self.f.pinned.iter().flatten().any(|p| *p == l)
+        self.f.pinned_locals().any(|p| p == l)
     }
 
     fn local_ty(&self, l: Local) -> Option<Ty> {
@@ -627,8 +636,8 @@ fn tracked(f: &Func, reach: &[bool]) -> (Vec<Option<usize>>, usize) {
     for (l, w) in written.iter_mut().enumerate() {
         *w = l < f.params as usize || f.locals[l] == Ty::Unit;
     }
-    for l in f.pinned.iter().flatten() {
-        if let Some(w) = written.get_mut(*l as usize) {
+    for l in f.pinned_locals() {
+        if let Some(w) = written.get_mut(l as usize) {
             *w = true;
         }
     }
@@ -915,7 +924,7 @@ mod tests {
     fn reference_defs(f: &Func) -> Vec<(usize, Option<usize>, Local)> {
         let n = f.locals.len();
         let nb = f.blocks.len();
-        let pinned = |l: usize| f.pinned.iter().flatten().any(|p| *p as usize == l);
+        let pinned = |l: usize| f.pinned_locals().any(|p| p as usize == l);
         let mut entry: Vec<Option<Vec<bool>>> = vec![None; nb];
         entry[0] = Some(
             (0..n)
@@ -989,7 +998,10 @@ mod tests {
                 .map(|_| if next(6) == 0 { Ty::Unit } else { Ty::Bool })
                 .collect();
             let pinned = if next(3) == 0 {
-                vec![vec![next(n + 2) as Local]]
+                vec![crate::Pin {
+                    size: 8,
+                    slots: vec![(next(n + 2) as Local, crate::Cell::word(0))],
+                }]
             } else {
                 vec![]
             };
@@ -1083,7 +1095,7 @@ mod tests {
             rules(&call("rt.env_free(%0, %0)"), Form::Backend),
             [Rule::Arity]
         );
-        assert!(rules(&call("%0 = rt.list_at(%0, 0, 1)"), Form::Backend).is_empty());
+        assert!(rules(&call("%0 = rt.list_at(%0, 0, 8)"), Form::Backend).is_empty());
         assert_eq!(
             rules(&call("%0 = rt.list_at(%0, 0)"), Form::Backend),
             [Rule::Arity]
@@ -1104,7 +1116,7 @@ mod tests {
             [Rule::Arity]
         );
         assert_eq!(
-            rules(&call("rt.list_at(%0, 0, 1)"), Form::Backend),
+            rules(&call("rt.list_at(%0, 0, 8)"), Form::Backend),
             [Rule::Arity]
         );
     }
@@ -1142,6 +1154,12 @@ mod tests {
             "fn 0 \"main\"() -> (unit) {\n  local %0: i64\n  pin %0\n  pin %0\nbb0:\n  ret ()\n}\n",
         );
         assert_eq!(rules(&t, Form::Backend), [Rule::Pinned]);
+        for (size, want) in [(3, vec![Rule::Pinned]), (4, vec![])] {
+            let t = body(&format!(
+                "fn 0 \"main\"() -> (unit) {{\n  local %0: bool\n  pin {size}: %0[+3:1]\nbb0:\n  ret ()\n}}\n"
+            ));
+            assert_eq!(rules(&t, Form::Backend), want);
+        }
     }
 
     #[test]

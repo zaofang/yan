@@ -137,7 +137,7 @@ impl<'m> Fn<'_, 'm> {
                     f: RtFn::SimCheck,
                     args: vec![out.clone(), trace, machines],
                 });
-                let v = self.read(&At::Mem(out.clone(), 0), &d.shape);
+                let v = self.read(&At::Words(out.clone(), 0), &d.shape);
                 self.free(RtFn::EnvFree, out);
                 self.copy_to(&d.locals, v);
             }
@@ -166,7 +166,7 @@ impl<'m> Fn<'_, 'm> {
                 let s = std_type("FaultPlan").expect("a std type");
                 let v = self.atom(plan, &s)?;
                 let buf = self.rt(RtFn::Alloc, Ty::Ptr, vec![Operand::Int(v.len() as i128)]);
-                self.write(&At::Mem(buf.clone(), 0), v);
+                self.write(&At::Words(buf.clone(), 0), v);
                 let sim = self.rt(RtFn::SimNew, I64, vec![n, seed, buf.clone()]);
                 // The plan is borrowed: free the block, not the value.
                 self.free(RtFn::EnvFree, buf);
@@ -411,7 +411,7 @@ impl<'m> Fn<'_, 'm> {
         }
         let n = Operand::Int(v.len() as i128);
         let buf = self.rt(RtFn::Alloc, Ty::Ptr, vec![n.clone()]);
-        self.write(&At::Mem(buf.clone(), 0), v);
+        self.write(&At::Words(buf.clone(), 0), v);
         let out = self.rt(RtFn::Alloc, Ty::Ptr, vec![n.clone()]);
         let start = Operand::Int(i128::from(id == id::STD_CLUSTER_WIRE_START));
         let st = self.rt(
@@ -421,7 +421,7 @@ impl<'m> Fn<'_, 'm> {
         );
         // The argument is borrowed: free the block, not the value.
         self.free(RtFn::EnvFree, buf);
-        let back = self.read(&At::Mem(out.clone(), 0), &shape);
+        let back = self.read(&At::Words(out.clone(), 0), &shape);
         self.free(RtFn::EnvFree, out);
         if id == id::STD_CLUSTER_WIRE_SEND {
             self.emit(Inst::Rt {

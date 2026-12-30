@@ -248,8 +248,8 @@ impl<'f> Walk<'f> {
 
     fn havoc_pinned(&mut self) {
         let f = self.f;
-        for l in f.pinned.iter().flatten() {
-            self.unknown(*l);
+        for l in f.pinned_locals() {
+            self.unknown(l);
         }
     }
 
@@ -434,14 +434,14 @@ impl<'f> Walk<'f> {
             Inst::Rt { dst, f, args } => {
                 let mut result = None;
                 match (f, args.as_slice()) {
-                    (RtFn::ListAt, [l, idx, words]) => {
+                    (RtFn::ListAt, [l, idx, size]) => {
                         let s = self.ptr(l);
                         let i = self.int(idx, I64);
                         let len = self.len(s);
                         let upper = ov(len.sub(&i).and_then(|x| x.plus(-1)))?;
-                        // `words` is the slot count the list was made with (#3345). Elements of
-                        // no slots always take the runtime call, which no certificate removes.
-                        if matches!(words, Operand::Int(w) if *w >= 1) {
+                        // `size` is what the list was made with (#3345). Elements of no bytes
+                        // always take the runtime call, which no certificate removes.
+                        if matches!(size, Operand::Int(n) if *n >= 1) {
                             self.wide.insert(s);
                             site(
                                 SiteKind::Bounds,
@@ -465,10 +465,10 @@ impl<'f> Walk<'f> {
                             result = Some(Val::Int(v));
                         }
                     }
-                    (RtFn::ListNew, [words]) => {
+                    (RtFn::ListNew, [size, _]) => {
                         let s = self.fresh_ptr();
                         self.lens.insert(s, LinExpr::constant(0));
-                        if matches!(words, Operand::Int(w) if *w >= 1) {
+                        if matches!(size, Operand::Int(n) if *n >= 1) {
                             self.wide.insert(s);
                         }
                         result = Some(Val::Ptr(s));
@@ -648,8 +648,8 @@ fn elem_locals(f: &Func) -> Vec<bool> {
     for l in 0..f.params.min(f.locals.len() as u32) {
         bad[l as usize] = true;
     }
-    for l in f.pinned.iter().flatten() {
-        if let Some(b) = bad.get_mut(*l as usize) {
+    for l in f.pinned_locals() {
+        if let Some(b) = bad.get_mut(l as usize) {
             *b = true;
         }
     }

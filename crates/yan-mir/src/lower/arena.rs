@@ -88,13 +88,13 @@ impl<'m> Fn<'_, 'm> {
                     Operand::Int(0)
                 };
                 let slot = self.rt(RtFn::ArenaAlloc, Ty::Ptr, vec![a, words, drop]);
-                self.write(&At::Mem(slot.clone(), 0), v);
+                self.write(&At::Words(slot.clone(), 0), v);
                 set(self, vec![slot]);
             }
             (id::STD_ARENA_REF_GET, [(_, r)]) => {
                 let e = elem(self)?;
                 let r = self.scalar1(r)?;
-                let v = self.read(&At::Mem(r, 0), &e);
+                let v = self.read(&At::Words(r, 0), &e);
                 // Yan Core binds the view as an owned value and drops it, so it gets a copy (#2308).
                 let v = self.clone_value(v, &e)?;
                 if dst.is_some() {
@@ -107,9 +107,9 @@ impl<'m> Fn<'_, 'm> {
                 let e = elem(self)?;
                 let r = self.scalar1(r)?;
                 let v = self.atom(v, &e)?;
-                let old = self.read(&At::Mem(r.clone(), 0), &e);
+                let old = self.read(&At::Words(r.clone(), 0), &e);
                 self.glue(&e, &old);
-                self.write(&At::Mem(r, 0), v);
+                self.write(&At::Words(r, 0), v);
             }
             _ => {
                 return unsupported(format!(

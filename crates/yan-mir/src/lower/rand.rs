@@ -169,7 +169,7 @@ impl<'m> Fn<'_, 'm> {
                     if me.hooking {
                         me.hook_stage(30, j.clone());
                     }
-                    let at = |me: &mut Self, k: Operand| At::Mem(me.list_at(list.clone(), k, e), 0);
+                    let at = |me: &mut Self, k: Operand| me.elem_at(list.clone(), k, e);
                     let (ai, aj) = (at(me, i), at(me, j));
                     let (vi, vj) = (me.read(&ai, e), me.read(&aj, e));
                     me.write(&ai, vj);

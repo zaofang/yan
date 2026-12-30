@@ -234,7 +234,7 @@ impl<'a, 'm> Fn<'a, 'm> {
     fn spawn(&mut self, s: &Shape, v: Vec<Operand>, cap: Operand, how: Vec<Operand>) -> Operand {
         let w = v.len();
         let buf = self.rt(RtFn::Alloc, Ty::Ptr, vec![Operand::Int(w.max(1) as i128)]);
-        self.write(&At::Mem(buf.clone(), 0), v);
+        self.write(&At::Words(buf.clone(), 0), v);
         let mut args = vec![buf.clone(), Operand::Int(s.width() as i128), cap];
         args.extend(how);
         args.push(if Self::has_heap(s) {
@@ -266,7 +266,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             Ty::Ptr,
             vec![Operand::Int(v.len().max(1) as i128)],
         );
-        self.write(&At::Mem(buf.clone(), 0), v);
+        self.write(&At::Words(buf.clone(), 0), v);
         Ok(buf)
     }
 
@@ -290,7 +290,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         let join = self.block_new();
         let (taken, failed) = self.branch_eq(st.clone(), 0);
         self.cur = taken;
-        let v = self.read(&At::Mem(out.clone(), 0), &sv.shape);
+        let v = self.read(&At::Words(out.clone(), 0), &sv.shape);
         self.copy_to(&sv.locals, v);
         let ok = Self::variant_value(&d.shape, "Ok", Vec::new());
         self.copy_to(&d.locals, ok);
@@ -363,7 +363,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             Ty::Ptr,
             vec![Operand::Int(a.width().max(1) as i128)],
         );
-        self.write(&At::Mem(buf.clone(), 0), v);
+        self.write(&At::Words(buf.clone(), 0), v);
         let msg = Shape::Fn(vec![a.clone()], Box::new(Shape::Scalar(Ty::Unit)));
         let m = self.atom(m, &msg)?;
         let thunk = Operand::Func(self.thunk_id(Thunk::Message, &a));
@@ -392,7 +392,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         self.goto(join);
         self.cur = failed;
         self.free(RtFn::EnvFree, m[1].clone());
-        let back = self.read(&At::Mem(buf.clone(), 0), &a);
+        let back = self.read(&At::Words(buf.clone(), 0), &a);
         self.free(RtFn::EnvFree, buf);
         let mut uv = Vec::new();
         for (f, _, s) in ufs {
@@ -481,7 +481,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         let join = self.block_new();
         let (taken, failed) = self.branch_eq(st.clone(), 0);
         self.cur = taken;
-        let v = self.read(&At::Mem(out.clone(), 0), &s);
+        let v = self.read(&At::Words(out.clone(), 0), &s);
         let v = Self::variant_value(&d.shape, "Ok", v);
         self.copy_to(&d.locals, v);
         self.goto(join);
@@ -574,7 +574,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     Ty::Ptr,
                     vec![Operand::Int(s.width().max(1) as i128)],
                 );
-                self.write(&At::Mem(buf.clone(), 0), Self::ops(&v));
+                self.write(&At::Words(buf.clone(), 0), Self::ops(&v));
                 self.emit(Inst::Rt {
                     dst: None,
                     f: RtFn::ActorRestarted,
@@ -585,7 +585,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             // Call the message closure with the arguments `s` it owns.
             Thunk::Message => {
                 let mut args = vec![p[1].clone()];
-                let owned = self.read(&At::Mem(p[2].clone(), 0), s);
+                let owned = self.read(&At::Words(p[2].clone(), 0), s);
                 args.extend(owned.clone());
                 self.free(RtFn::EnvFree, p[2].clone());
                 let mut params = vec![Ty::Ptr];
@@ -604,7 +604,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.free(RtFn::EnvFree, p[1].clone());
             }
             Thunk::Drop => {
-                let owned = self.read(&At::Mem(p[2].clone(), 0), s);
+                let owned = self.read(&At::Words(p[2].clone(), 0), s);
                 self.glue(s, &owned);
             }
             Thunk::Copy => self.copy_owned_captures(s, &p[2]),

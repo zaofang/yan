@@ -2,7 +2,7 @@
 //! `env.only` register entries and return their index (RFC 0019 D6). A `TimeZone` is its interned
 //! ID, so equal zones are equal words (R600).
 
-use crate::abi::{List, str_block, yan_rt_list_new, yan_rt_list_push};
+use crate::abi::{List, str_block};
 use crate::map::{Map, yan_rt_map_push};
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -194,12 +194,8 @@ fn base(e: &[Env], h: u64) -> &Env {
 }
 
 fn str_list(xs: impl Iterator<Item = String>) -> *mut List {
-    let l = yan_rt_list_new(1);
-    for s in xs {
-        // SAFETY: `l` is a fresh list of one-word elements that nothing else borrows.
-        unsafe { *yan_rt_list_push(l) = str_block(&s) as u64 };
-    }
-    l
+    let blocks = xs.map(|s| str_block(&s) as u64).collect();
+    crate::abi::leak_list(List::images(1, blocks))
 }
 
 /// The arguments of handler `h`.

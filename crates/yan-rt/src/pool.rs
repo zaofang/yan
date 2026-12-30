@@ -361,7 +361,7 @@ fn run(frame: *mut u64, n: usize, width: usize) -> i64 {
 #[cfg(all(test, panic = "unwind"))]
 mod tests {
     use super::*;
-    use crate::abi::{leak, yan_rt_list_free, yan_rt_list_new, yan_rt_list_push};
+    use crate::abi::{leak, leak_list, yan_rt_list_free, yan_rt_list_push};
     use std::sync::Barrier;
     use std::sync::atomic::AtomicBool;
     use std::sync::mpsc::{Sender, channel};
@@ -378,9 +378,9 @@ mod tests {
 
         let kept = AtomicBool::new(false);
         let abandoned = AtomicBool::new(false);
-        let outer = yan_rt_list_new(1);
+        let outer = leak_list(List::images(1, vec![]));
         set_arm(Some(0));
-        let inner = yan_rt_list_new(1);
+        let inner = leak_list(List::images(1, vec![]));
         let element = leak(Block(&kept));
         let _unused = leak(Block(&abandoned));
         // SAFETY: each list is live and exclusively owned, and each slot has one word.

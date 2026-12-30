@@ -294,17 +294,24 @@ impl Cx {
         }
     }
 
-    /// Keeps the pinned locals in their frame words, which outlive a suspension, instead of
-    /// in a stack slot that does not: `AddrOf` becomes the word's address and every other
-    /// access goes through memory.
+    /// Keeps the pinned values in the frame words of their locals, which outlive a suspension,
+    /// instead of in a stack slot that does not: `AddrOf` becomes an address in the frame and
+    /// every other access goes through memory. A value takes at most a word a slot.
     fn frame_pins(&self, f: &mut Func, pinned: &HashSet<Local>, nret: u32) {
-        for g in &f.pinned {
+        let mut at = HashMap::new();
+        for p in &f.pinned {
+            let (first, last) = (p.slots[0].0, p.slots[p.slots.len() - 1].0);
             assert!(
-                g.windows(2).all(|w| w[1] == w[0] + 1),
-                "a pinned group is contiguous"
+                p.slots.is_sorted_by_key(|(l, _)| *l) && p.size <= 8 * (last - first + 1),
+                "a pinned value fits the words of its locals"
             );
+            let base = 8 * (nret + first);
+            at.extend(p.slots.iter().map(|(l, c)| {
+                let offset = base + c.offset;
+                (*l, (base, Cell { offset, ..*c }))
+            }));
         }
-        let slot = |l: Local| nret + l;
+        let cell = |l: Local| at[&l].1;
         let mut blocks = std::mem::take(&mut f.blocks);
         for b in &mut blocks {
             let old = std::mem::take(&mut b.insts);
@@ -316,7 +323,7 @@ impl Cx {
                         dst: Some(dst),
                         op: ScalarOp::AddChecked,
                         ty: I64,
-                        args: vec![Operand::Local(0), Operand::Int(8 * slot(local) as i128)],
+                        args: vec![Operand::Local(0), Operand::Int(at[&local].0.into())],
                     });
                     lines.push(line);
                     continue;
@@ -329,7 +336,7 @@ impl Cx {
                         {
                             *p = Loc::Mem {
                                 ptr: Operand::Local(0),
-                                at: Cell::word(slot(l)),
+                                at: cell(l),
                             };
                         }
                     }
@@ -346,7 +353,7 @@ impl Cx {
                     insts.push(Inst::Load {
                         dst: *t,
                         ptr: Operand::Local(0),
-                        at: Cell::word(slot(*p)),
+                        at: cell(*p),
                     });
                     lines.push(line);
                 }
@@ -356,7 +363,7 @@ impl Cx {
                 for (p, t) in tmps.iter().filter(|(p, _)| defs.contains(p)) {
                     insts.push(Inst::Store {
                         ptr: Operand::Local(0),
-                        at: Cell::word(slot(*p)),
+                        at: cell(*p),
                         src: Operand::Local(*t),
                     });
                     lines.push(line);
@@ -376,7 +383,7 @@ impl Cx {
                 insts.push(Inst::Load {
                     dst: *t,
                     ptr: Operand::Local(0),
-                    at: Cell::word(slot(*p)),
+                    at: cell(*p),
                 });
                 lines.push(0);
             }
@@ -404,7 +411,10 @@ impl Cx {
             pinned: g
                 .pinned
                 .iter()
-                .map(|p| p.iter().map(|l| l + 1).collect())
+                .map(|p| Pin {
+                    size: p.size,
+                    slots: p.slots.iter().map(|(l, at)| (l + 1, *at)).collect(),
+                })
                 .collect(),
             blocks: g.blocks.clone(),
         };
@@ -466,7 +476,7 @@ impl Cx {
             }
         }
 
-        let pinned: HashSet<Local> = f.pinned.iter().flatten().copied().collect();
+        let pinned: HashSet<Local> = f.pinned_locals().collect();
         if !pinned.is_empty() {
             self.frame_pins(&mut f, &pinned, nret as u32);
         }
@@ -845,7 +855,10 @@ mod tests {
             blocks: vec![],
         };
         let mut outer = base("outer", vec![I64]);
-        outer.pinned = vec![vec![0]];
+        outer.pinned = vec![Pin {
+            size: 8,
+            slots: vec![(0, Cell::word(0))],
+        }];
         new_block(
             &mut outer,
             vec![

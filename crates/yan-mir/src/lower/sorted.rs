@@ -74,6 +74,14 @@ pub(super) fn kinds(s: &Shape) -> Option<(Shape, Option<Shape>)> {
     }
 }
 
+/// What iterating gives: a `(K, V)` pair of a dict, a `T` of a set.
+fn item_shape(k: &Shape, v: &Option<Shape>) -> Shape {
+    match v {
+        Some(v) => Shape::Tuple(vec![k.clone(), v.clone()]),
+        None => k.clone(),
+    }
+}
+
 impl<'a, 'm> Fn<'a, 'm> {
     /// Where `x` is in the sorted list `l`: `(at, found)`; `at` is where it would go if absent.
     fn locate(
@@ -89,14 +97,9 @@ impl<'a, 'm> Fn<'a, 'm> {
         Ok((at, found))
     }
 
-    fn insert_at(&mut self, l: &Operand, i: &Operand, v: Vec<Operand>) {
-        let slot = self.rt(RtFn::ListInsert, Ty::Ptr, vec![l.clone(), i.clone()]);
-        self.write(&At::Mem(slot, 0), v);
-    }
-
     /// Entry `i` of `l`, removed; the value is the caller's to drop.
     pub(super) fn take_at(&mut self, l: &Operand, i: &Operand, e: &Shape) -> Vec<Operand> {
-        let at = At::Mem(self.list_at(l.clone(), i.clone(), e), 0);
+        let at = self.elem_at(l.clone(), i.clone(), e);
         let v = self.read(&at, e);
         self.emit(Inst::Rt {
             dst: None,
@@ -175,13 +178,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             };
             let lists: Vec<Operand> = std::iter::once(&k)
                 .chain(v.as_ref())
-                .map(|s| {
-                    self.rt(
-                        RtFn::ListNew,
-                        Ty::Ptr,
-                        vec![Operand::Int(s.width() as i128)],
-                    )
-                })
+                .map(|s| self.list_new(s))
                 .collect();
             if let [(conv, a)] = args.as_slice() {
                 if is_set {
@@ -196,7 +193,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                         me.glue(&k, &x);
                         me.goto(join);
                         me.cur = no;
-                        me.insert_at(&lists[0], &at, x);
+                        me.insert_at(&lists[0], &at, &k, x);
                         me.goto(join);
                         me.cur = join;
                         Ok(())
@@ -212,13 +209,13 @@ impl<'a, 'm> Fn<'a, 'm> {
                     let n = self.rt(RtFn::MapLen, I64, vec![m[0].clone()]);
                     self.each(n, |me, i| {
                         let at = me.rt(RtFn::MapAt, Ty::Ptr, vec![m[0].clone(), i]);
-                        let kv = me.read(&At::Mem(at.clone(), 0), &k);
+                        let kv = me.read(&At::Words(at.clone(), 0), &k);
                         let kv = me.clone_value(kv, &k)?;
-                        let vv = me.read(&At::Mem(at, kw), me_);
+                        let vv = me.read(&At::Words(at, kw), me_);
                         let vv = me.clone_value(vv, &v)?;
                         let (pos, _) = me.locate(&name, &lists[0], &k, &kv)?;
-                        me.insert_at(&lists[0], &pos, kv);
-                        me.insert_at(&lists[1], &pos, vv);
+                        me.insert_at(&lists[0], &pos, &k, kv);
+                        me.insert_at(&lists[1], &pos, me_, vv);
                         Ok(())
                     })?;
                     if matches!(conv, y::Conv::Sink) {
@@ -278,22 +275,22 @@ impl<'a, 'm> Fn<'a, 'm> {
                         self.copy_to(&out.as_ref().expect("out").locals.clone(), cur);
                         self.glue(v, vx);
                     } else {
-                        let slot = self.list_at(parts[1].clone(), at.clone(), v);
-                        let old = self.read(&At::Mem(slot.clone(), 0), v);
+                        let slot = self.elem_at(parts[1].clone(), at.clone(), v);
+                        let old = self.read(&slot, v);
                         self.glue(v, &old);
-                        self.write(&At::Mem(slot, 0), vx.clone());
+                        self.write(&slot, vx.clone());
                     }
                 }
                 self.glue(&k, &kx);
                 self.goto(join);
                 self.cur = no;
-                self.insert_at(&keys, &at, kx);
+                self.insert_at(&keys, &at, &k, kx);
                 if let (Some(v), Some(vx)) = (&v, vx) {
                     if set_default {
                         let copy = self.clone_value(vx.clone(), v)?;
                         self.copy_to(&out.as_ref().expect("out").locals.clone(), copy);
                     }
-                    self.insert_at(&parts[1], &at, vx);
+                    self.insert_at(&parts[1], &at, v, vx);
                 }
                 self.goto(join);
                 self.cur = join;
@@ -445,13 +442,12 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.cur = keep;
                 self.goto(join);
                 self.cur = join;
-                let words = k.width() + v.as_ref().map_or(0, Shape::width);
-                let out = self.rt(RtFn::ListNew, Ty::Ptr, vec![Operand::Int(words as i128)]);
+                let item = item_shape(&k, &v);
+                let out = self.list_new(&item);
                 self.each(Operand::Local(count), |me, t| {
                     let at = me.scalar_op(ScalarOp::AddChecked, I64, vec![i.clone(), t]);
                     let x = me.pair_at(&parts, &at, &k, &v)?;
-                    let slot = me.rt(RtFn::ListPush, Ty::Ptr, vec![out.clone()]);
-                    me.write(&At::Mem(slot, 0), x);
+                    me.append(&out, &item, x);
                     Ok(())
                 })?;
                 set(self, vec![out]);
@@ -466,11 +462,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     self.clone_value(vec![keys.clone()], &list_of(&k))?
                         .remove(0)
                 } else {
-                    self.rt(
-                        RtFn::ListNew,
-                        Ty::Ptr,
-                        vec![Operand::Int(k.width() as i128)],
-                    )
+                    self.list_new(&k)
                 };
                 let (src, probe) = if union {
                     (other[0].clone(), out.clone())
@@ -487,13 +479,12 @@ impl<'a, 'm> Fn<'a, 'm> {
                     if union {
                         me.glue(&k, &x);
                     } else {
-                        let slot = me.rt(RtFn::ListPush, Ty::Ptr, vec![out.clone()]);
-                        me.write(&At::Mem(slot, 0), x.clone());
+                        me.append(&out, &k, x.clone());
                     }
                     me.goto(join);
                     me.cur = no;
                     if union {
-                        me.insert_at(&out, &at, x);
+                        me.insert_at(&out, &at, &k, x);
                     } else {
                         me.glue(&k, &x);
                     }
@@ -510,13 +501,12 @@ impl<'a, 'm> Fn<'a, 'm> {
 
     /// A list of `(K, V)` pairs of a dict's entries, or `T`s of a set's, as copies.
     fn items(&mut self, parts: &[Operand], k: &Shape, v: &Option<Shape>) -> R<Operand> {
-        let words = k.width() + v.as_ref().map_or(0, Shape::width);
-        let out = self.rt(RtFn::ListNew, Ty::Ptr, vec![Operand::Int(words as i128)]);
+        let item = item_shape(k, v);
+        let out = self.list_new(&item);
         let n = self.len_of(&parts[0]);
         self.each(n, |me, i| {
             let x = me.pair_at(parts, &i, k, v)?;
-            let slot = me.rt(RtFn::ListPush, Ty::Ptr, vec![out.clone()]);
-            me.write(&At::Mem(slot, 0), x);
+            me.append(&out, &item, x);
             Ok(())
         })?;
         Ok(out)
@@ -558,14 +548,14 @@ impl<'a, 'm> Fn<'a, 'm> {
             let r = me.concat2(Operand::Local(out), comma);
             me.emit(Inst::Copy { dst: out, src: r });
             me.goto(skip);
-            let at = At::Mem(me.list_at(keys.clone(), i.clone(), &k), 0);
+            let at = me.elem_at(keys.clone(), i.clone(), &k);
             let kv = me.read(&at, &k);
             let ks = me.show(&kv, &k, true)?;
             let r = me.concat2(Operand::Local(out), ks);
             me.emit(Inst::Copy { dst: out, src: r });
             if let (Some(vals), Some(e)) = (&vals, &e) {
                 let colon = me.lit(": ");
-                let at = At::Mem(me.list_at(vals.clone(), i, e), 0);
+                let at = me.elem_at(vals.clone(), i, e);
                 let ev = me.read(&at, e);
                 let es = me.show(&ev, e, true)?;
                 let r = me.concat(vec![Operand::Local(out), colon, es]);

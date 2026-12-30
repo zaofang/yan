@@ -128,6 +128,7 @@ pub fn schemas(root: &str) -> Schemas {
             ("File".to_owned(), file),
         ]
         .into(),
+        elems: Vec::new(),
     }
 }
 

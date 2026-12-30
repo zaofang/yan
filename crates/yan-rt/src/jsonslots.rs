@@ -3,6 +3,7 @@
 //! is its slots in order; a record is its fields, a sum is a tag then every variant's fields,
 //! `Option` is a sum of `Some` (tag 0) and `None`, a tuple is its parts.
 
+use crate::elem::Stored;
 use crate::json::{self, Json, Pos, Reason};
 use crate::wireslots::{Heap, Raw};
 
@@ -24,8 +25,8 @@ fn ignores(def: &Json) -> bool {
 pub enum Slot {
     Word(u64),
     Str(String),
-    /// A list whose elements take `words` slots each.
-    List(usize, Vec<Slot>),
+    /// A list of elements stored so, as their images.
+    List(Stored, Vec<Slot>),
     /// A dict with keys encoded by `schema` (`crate::map`), as key and value slots in order.
     Map {
         schema: String,
@@ -38,11 +39,11 @@ pub enum Slot {
 impl Slot {
     /// A list of `n` elements whose slots are `elems`. One of no slots has an image of one word
     /// (`List::stride`), so that the images count the elements.
-    pub(crate) fn list(words: usize, n: usize, mut elems: Vec<Slot>) -> Slot {
-        if words == 0 {
+    pub(crate) fn list(of: Stored, n: usize, mut elems: Vec<Slot>) -> Slot {
+        if of.slots == 0 {
             elems.extend((0..n).map(|_| Slot::Word(0)));
         }
-        Slot::List(words, elems)
+        Slot::List(of, elems)
     }
 }
 
@@ -51,9 +52,13 @@ type D = Result<(), Fail>;
 
 pub(crate) fn get<'a>(o: &'a Json, k: &str) -> Option<&'a Json> {
     match o {
-        Json::Object(fs) => fs.iter().find(|(n, _)| n == k).map(|(_, v)| v),
+        Json::Object(fs) => get_in(fs, k),
         _ => None,
     }
+}
+
+fn get_in<'a>(fs: &'a [(String, Json)], k: &str) -> Option<&'a Json> {
+    fs.iter().find(|(n, _)| n == k).map(|(_, v)| v)
 }
 
 pub(crate) fn items(j: &Json) -> &[Json] {
@@ -315,7 +320,9 @@ impl Cx<'_> {
                         for (i, x) in xs.iter().enumerate() {
                             self.decode(t, x, kid(p, i), &format!("{path}[{i}]"), &mut elems)?;
                         }
-                        out.push(Slot::list(self.width(t), xs.len(), elems));
+                        let at = text(get_in(o, "at"));
+                        let of = Stored::new(self.width(t), at);
+                        out.push(Slot::list(of, xs.len(), elems));
                     }
                     ("dict", kv, _) => {
                         let [kt, vt] = items(kv) else {
@@ -706,6 +713,8 @@ pub fn parse(src: &str, schema: &str) -> Vec<Slot> {
 /// The slots of a `std.json.Value` (R569): its tag, then the fields of `Bool`, `Int`, `Float`,
 /// `Str`, `Array` and `Object` in order.
 pub const VALUE_WIDTH: usize = 7;
+/// How a `list[Value]` holds one, as `yan-mir`'s layout query gives it.
+pub const VALUE_ELEM: &str = "56 0u8 48u1 8i8 16u8 24u8 32u8 40u8";
 
 fn value_slots(j: Json) -> Vec<Slot> {
     let (tag, field) = match j {
@@ -717,7 +726,7 @@ fn value_slots(j: Json) -> Vec<Slot> {
         Json::Array(xs) => (
             5,
             Some(Slot::List(
-                VALUE_WIDTH,
+                Stored::new(VALUE_WIDTH, VALUE_ELEM),
                 xs.into_iter().flat_map(value_slots).collect(),
             )),
         ),

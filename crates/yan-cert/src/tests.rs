@@ -233,7 +233,7 @@ const LOOP: &str = "fn 0 \"main\"() -> (unit) {
   local %5: i64
   local %6: bool
 bb0:
-  %0 = rt.list_new(1)
+  %0 = rt.list_new(8, 0)
   %4 = rt.list_push(%0)
   %4 = rt.list_push(%0)
   %2 = rt.list_len(%0)
@@ -244,7 +244,7 @@ bb1:
   %6 = copy %3
   br %6, bb2, bb3
 bb2:
-  %4 = rt.list_at(%0, %1, 1)
+  %4 = rt.list_at(%0, %1, 8)
   %5 = load %4[0]
   %1 = i64.add_checked %1, 1
   jump bb1
@@ -806,12 +806,12 @@ fn mul_checked_is_exact_by_a_constant_only() {
 
 /// `xs` of length 8 indexed by `x mod 8`, and `x floor_div 8`.
 fn div_body(n: usize, divisor: &str) -> String {
-    let mut b = String::from("  %3 = rt.alloc(1)\n  %0 = load %3[0]\n  %4 = rt.list_new(1)\n");
+    let mut b = String::from("  %3 = rt.alloc(1)\n  %0 = load %3[0]\n  %4 = rt.list_new(8, 0)\n");
     for _ in 0..n {
         b.push_str("  %5 = rt.list_push(%4)\n");
     }
     b.push_str(&format!(
-        "  %1 = i64.mod %0, {divisor}\n  %2 = i64.floor_div %0, {divisor}\n  %5 = rt.list_at(%4, %1, 1)\n"
+        "  %1 = i64.mod %0, {divisor}\n  %2 = i64.floor_div %0, {divisor}\n  %5 = rt.list_at(%4, %1, 8)\n"
     ));
     b
 }
@@ -955,11 +955,11 @@ bb3:
 
 #[test]
 fn list_new_len_and_push_are_exact() {
-    let body = "  %3 = rt.list_new(1)\n  %5 = rt.list_push(%3)\n  %0 = rt.list_len(%3)\n  %4 = copy %3\n  %5 = rt.list_push(%4)\n";
+    let body = "  %3 = rt.list_new(8, 0)\n  %5 = rt.list_push(%3)\n  %0 = rt.list_len(%3)\n  %4 = copy %3\n  %5 = rt.list_push(%4)\n";
     holds_at_exit(INTS, body, &["%0 - 1 = 0", "len(%3) - 2 = 0"]).accepted();
     not_closed(fails_at_exit(INTS, body, &["len(%3) - 1 = 0"]));
     // A push makes every other list's length unknown: `%4` may be the same list as `%3`.
-    let body = "  %3 = rt.list_new(1)\n  %4 = rt.list_new(1)\n  %5 = rt.list_push(%4)\n";
+    let body = "  %3 = rt.list_new(8, 0)\n  %4 = rt.list_new(8, 0)\n  %5 = rt.list_push(%4)\n";
     holds_at_exit(INTS, body, &["len(%4) - 1 = 0"]).accepted();
     not_closed(fails_at_exit(INTS, body, &["len(%3) = 0"]));
 }
@@ -967,11 +967,11 @@ fn list_new_len_and_push_are_exact() {
 #[test]
 fn a_push_lengthens_only_a_list_known_to_have_slots() {
     // A list of elements of no slots keeps no words: its length stays 0 after a push.
-    let body = "  %3 = rt.list_new(0)\n  %5 = rt.list_push(%3)\n  %0 = rt.list_len(%3)\n";
+    let body = "  %3 = rt.list_new(0, 0)\n  %5 = rt.list_push(%3)\n  %0 = rt.list_len(%3)\n";
     not_closed(fails_at_exit(INTS, body, &["%0 - 1 = 0"]));
     holds_at_exit(INTS, body, &["%0 >= 0"]).accepted();
     // Nor is its `list_at` a site: it is always the runtime call.
-    let body = "  %3 = rt.list_new(0)\n  %5 = rt.list_at(%3, 0, 0)\n";
+    let body = "  %3 = rt.list_new(0, 0)\n  %5 = rt.list_at(%3, 0, 0)\n";
     let key = SiteKey {
         block: 0,
         inst: 1,
@@ -985,7 +985,7 @@ fn a_push_lengthens_only_a_list_known_to_have_slots() {
             "fn 0 \"main\"() -> (unit) {{\nbb0:\n  ret ()\n}}\n\nfn 1 \"f\"(ptr) -> () {{\n  local %1: i64\n  local %2: i64\n  local %3: ptr\nbb0:\n  %1 = rt.list_len(%0)\n{between}  %3 = rt.list_push(%0)\n  %2 = rt.list_len(%0)\n  jump bb1\nbb1:\n  ret\n}}\n"
         )
     };
-    let mut c = case(&f("  %3 = rt.list_at(%0, 0, 1)\n")).inv(1, &["%2 - %1 - 1 = 0"]);
+    let mut c = case(&f("  %3 = rt.list_at(%0, 0, 8)\n")).inv(1, &["%2 - %1 - 1 = 0"]);
     c.func = 1;
     c.proved().accepted();
     let mut c = case(&f("")).inv(1, &["%2 - %1 - 1 = 0"]);
@@ -997,7 +997,7 @@ fn a_push_lengthens_only_a_list_known_to_have_slots() {
 #[test]
 fn list_at_gives_its_index_range_after_the_site() {
     // `%0` unknown, `%1 = len`: after the access `0 <= x < len <= max`, so `x + 1` cannot overflow.
-    let body = "  %4 = rt.list_new(1)\n  %3 = rt.alloc(1)\n  %0 = load %3[0]\n  %1 = rt.list_len(%4)\n  %5 = rt.list_at(%4, %0, 1)\n  %2 = i64.add_checked %0, 1\n";
+    let body = "  %4 = rt.list_new(8, 0)\n  %3 = rt.alloc(1)\n  %0 = load %3[0]\n  %1 = rt.list_len(%4)\n  %5 = rt.list_at(%4, %0, 8)\n  %2 = i64.add_checked %0, 1\n";
     let c = case(&main_fn(INTS, body))
         .claim(0, 5, SiteKind::Overflow)
         .proved_with(&|o| {
@@ -1016,8 +1016,8 @@ fn list_at_gives_its_index_range_after_the_site() {
     assert_eq!(c.accepted(), [(0, 5, SiteKind::Overflow)]);
     // Before the access the range is not known.
     let before = body.replace(
-        "  %5 = rt.list_at(%4, %0, 1)\n  %2 = i64.add_checked %0, 1\n",
-        "  %2 = i64.add_checked %0, 1\n  %5 = rt.list_at(%4, %0, 1)\n",
+        "  %5 = rt.list_at(%4, %0, 8)\n  %2 = i64.add_checked %0, 1\n",
+        "  %2 = i64.add_checked %0, 1\n  %5 = rt.list_at(%4, %0, 8)\n",
     );
     let c = case(&main_fn(INTS, &before))
         .claim(0, 4, SiteKind::Overflow)
@@ -1053,7 +1053,7 @@ fn a_call_or_an_unmodelled_runtime_call_makes_lengths_unknown() {
                 "  local %3: ptr"
             },
         );
-        let body = format!("  %4 = rt.list_new(1)\n{between}");
+        let body = format!("  %4 = rt.list_new(8, 0)\n{between}");
         let text = format!("{}{callee}", main_fn(&locals, &body));
         if survives {
             case(&text).inv(1, &["len(%4) = 0"]).proved().accepted();
@@ -1069,13 +1069,13 @@ fn a_call_or_an_unmodelled_runtime_call_makes_lengths_unknown() {
 #[test]
 fn a_store_keeps_lengths_only_through_an_element_slot() {
     // `%5` is defined only by `list_at`: its slots hold no length.
-    let elem = "  %4 = rt.list_new(1)\n  %5 = rt.list_push(%4)\n  %3 = rt.list_at(%4, 0, 1)\n  store %3[0], 1\n";
+    let elem = "  %4 = rt.list_new(8, 0)\n  %5 = rt.list_push(%4)\n  %3 = rt.list_at(%4, 0, 8)\n  store %3[0], 1\n";
     let c = case(&main_fn(INTS, elem))
         .inv(1, &["len(%4) - 1 = 0"])
         .proved();
     c.accepted();
     // Through the pointer `list_push` returned, which D4 does not count as an element slot.
-    let block = "  %4 = rt.list_new(1)\n  %5 = rt.list_push(%4)\n  store %5[0], 1\n";
+    let block = "  %4 = rt.list_new(8, 0)\n  %5 = rt.list_push(%4)\n  store %5[0], 1\n";
     not_closed(fails_at_exit(INTS, block, &["len(%4) - 1 = 0"]));
 }
 
@@ -1089,7 +1089,7 @@ fn a_raw_store_leaves_the_function_without_a_certificate() {
             2,
         ),
         (
-            "  %4 = rt.list_new(1)\n  %8 = rt.list_data(%4)\n  %8 = i64.add_checked %8, 8\n  store %8[0], 2\n",
+            "  %4 = rt.list_new(8, 0)\n  %8 = rt.list_data(%4)\n  %8 = i64.add_checked %8, 8\n  store %8[0], 2\n",
             3,
         ),
     ] {
@@ -1101,7 +1101,7 @@ fn a_raw_store_leaves_the_function_without_a_certificate() {
         );
     }
     // A store to the slot `list_data` gives, unchanged, is an element store.
-    let body = "  %4 = rt.list_new(1)\n  %5 = rt.list_push(%4)\n  %8 = rt.list_data(%4)\n  store %8[0], 2\n";
+    let body = "  %4 = rt.list_new(8, 0)\n  %5 = rt.list_push(%4)\n  %8 = rt.list_data(%4)\n  store %8[0], 2\n";
     case(&main_fn(&locals, body))
         .inv(1, &["len(%4) - 1 = 0"])
         .proved()
@@ -1119,9 +1119,9 @@ fn pinned_locals_become_unknown_at_every_call_and_store() {
     let call = "\nfn 1 \"f\"() -> () {\nbb0:\n  ret\n}\n";
     for (before, after) in [
         ("", "  call fn1()\n"),
-        ("", "  %3 = rt.list_new(1)\n"),
+        ("", "  %3 = rt.list_new(8, 0)\n"),
         (
-            "  %3 = rt.list_new(1)\n  %5 = rt.list_push(%3)\n",
+            "  %3 = rt.list_new(8, 0)\n  %5 = rt.list_push(%3)\n",
             "  store %5[0], 1\n",
         ),
     ] {

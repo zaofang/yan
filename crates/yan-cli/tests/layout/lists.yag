@@ -1,0 +1,50 @@
+class Mixed:
+    a: bool
+    b: int
+    c: char
+    d: uint16
+    e: str
+    f: int8
+
+type Tok = Num(v: int32) | Flag(b: bool) | Word(s: str) | End()
+
+def main() uses io:
+    bs: list[bool] = [True, False, True]
+    bs.append(False)
+    bs[1] = True
+    print(f"{bs} {len(bs)} {bs[1:3]} {bs[::-1]}")
+    cs = "aé😀".chars().collect()
+    cs.append("z".chars().collect()[0])
+    cs.reverse()
+    print(f"{cs}")
+    ns: list[int32] = [-5, 7]
+    ns.append(-2147483648)
+    ns.sort()
+    print(f"{ns} {ns[0]}")
+    ms = [Mixed(True, 1, cs[0], 65535, "hi", -3), Mixed(False, -9, cs[1], 2, "yo", 127)]
+    ms[0].b = 44
+    ms[1].f = -128
+    for m in ms:
+        print(f"{m.a} {m.b} {m.c} {m.d} {m.e} {m.f}")
+    ts = [Num(-4), Flag(True), Word("w"), End()]
+    for t in ts:
+        match t:
+            case Num(v):
+                print(f"n {v}")
+            case Flag(b):
+                print(f"f {b}")
+            case Word(s):
+                print(f"w {s}")
+            case End():
+                print("end")
+    os: list[bool | None] = [True, None, False]
+    print(f"{os}")
+    nest: list[list[uint8]] = [[1, 255], []]
+    nest[1].append(9)
+    print(f"{nest}")
+    ds = {"a": [True, False]}
+    ds["b"] = [False]
+    print(f"{ds}")
+    print(f"{sorted(bs)} {bs == [True, True, True, False]}")
+    x = ms.pop()
+    print(f"{x.e} {len(ms)}")

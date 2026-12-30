@@ -87,7 +87,7 @@ impl<'m> Fn<'_, 'm> {
                 self.cur = none;
                 self.goto(join);
                 self.cur = some;
-                let kv = self.read(&At::Mem(out.clone(), 0), &k);
+                let kv = self.read(&At::Words(out.clone(), 0), &k);
                 self.glue(&k, &kv);
                 self.goto(join);
                 self.free(RtFn::EnvFree, out);
@@ -134,7 +134,7 @@ impl<'m> Fn<'_, 'm> {
         let n = self.rt(RtFn::MapLen, I64, vec![src.clone()]);
         self.each(n, |me, i| {
             let at = me.rt(RtFn::MapAt, Ty::Ptr, vec![src.clone(), i]);
-            let kv = me.read(&At::Mem(at, 0), &k);
+            let kv = me.read(&At::Words(at, 0), &k);
             let probe_buf = me.key_buf(kv.clone());
             let p = me.rt(
                 RtFn::MapFind,
@@ -172,18 +172,13 @@ impl<'m> Fn<'_, 'm> {
             return unsupported("a `std.set` call on a non-set");
         };
         let m = m.remove(0);
-        let l = self.rt(
-            RtFn::ListNew,
-            Ty::Ptr,
-            vec![Operand::Int(k.width() as i128)],
-        );
+        let l = self.list_new(&k);
         let n = self.rt(RtFn::MapLen, I64, vec![m.clone()]);
         self.each(n, |me, i| {
             let at = me.rt(RtFn::MapAt, Ty::Ptr, vec![m.clone(), i]);
-            let kv = me.read(&At::Mem(at, 0), &k);
+            let kv = me.read(&At::Words(at, 0), &k);
             let x = me.clone_value(kv, &k)?;
-            let slot = me.rt(RtFn::ListPush, Ty::Ptr, vec![l.clone()]);
-            me.write(&At::Mem(slot, 0), x);
+            me.append(&l, &k, x);
             Ok(())
         })?;
         self.emit(Inst::Rt {

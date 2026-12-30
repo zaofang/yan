@@ -1,19 +1,20 @@
 //! The yan-rt entry points the machine models, over abstract memory. A `Str` block is one
-//! allocation of its UTF-8 bytes. A `List` block is a handle allocation; its elements are
-//! `words` 8-byte slots each in a data allocation that is replaced when the list grows.
+//! allocation of its UTF-8 bytes. A `List` block is a handle allocation; its elements lie as its
+//! `Stored` says in a data allocation that is replaced when the list grows.
 
 use crate::mem::Byte;
 use crate::{Kind, Machine, Stop, Val, unsupported};
 use std::io::Write;
 use yan_mir::{MemOrder, RtFn};
 use yan_rt::abi::PanicOperand;
+use yan_rt::elem::{self, Stored};
 use yan_rt::held::{Held, Stream};
 use yan_rt::jsonslots::Slot;
 use yan_rt::sched;
 
 #[derive(Clone, Copy)]
 pub struct List {
-    words: usize,
+    of: Stored,
     len: usize,
     cap: usize,
     data: u64,
@@ -65,6 +66,21 @@ fn word_bytes(words: &[u64]) -> Vec<Byte> {
         .collect()
 }
 
+/// The bytes of the elements with these images, laid out as `of` says.
+fn packed(of: Stored, images: &[u64]) -> Vec<Byte> {
+    let Some(e) = of.elem else {
+        return word_bytes(if of.slots == 0 { &[] } else { images });
+    };
+    images
+        .chunks(of.stride())
+        .flat_map(|image| {
+            let mut b = vec![0; of.size()];
+            e.pack(image, &mut b);
+            b.into_iter().map(Byte::Init)
+        })
+        .collect()
+}
+
 fn words_of(bytes: &[Byte]) -> Vec<u64> {
     bytes
         .chunks(8)
@@ -85,49 +101,39 @@ fn time(hi: Val, lo: Val) -> i128 {
 }
 
 impl Machine<'_> {
-    /// A list's slot width and its elements' bytes.
-    fn slots(&mut self, l: Val) -> Result<(usize, Vec<Byte>), Stop> {
-        let List {
-            words, len, data, ..
-        } = *self.list(l)?;
-        let bytes = self
-            .mem
-            .read(data, 8 * words * len)
-            .ok_or_else(|| self.freed_block("list read", data))?;
-        Ok((words, bytes))
-    }
-
-    /// A list's slot width in words, its length, and the slots of elements `lo..hi` only, so a
-    /// slice costs its own length rather than the whole list's (#2448).
-    fn slot_range(&mut self, l: Val, lo: usize, hi: usize) -> Result<(usize, Vec<Byte>), Stop> {
-        let List {
-            words, len, data, ..
-        } = *self.list(l)?;
+    /// The bytes of elements `lo..hi` of a list only, so a slice costs its own length rather than
+    /// the whole list's (#2448).
+    fn elem_range(&mut self, l: Val, lo: usize, hi: usize) -> Result<(Stored, Vec<Byte>), Stop> {
+        let List { of, len, data, .. } = *self.list(l)?;
         debug_assert!(lo <= hi && hi <= len);
+        let n = of.size();
         // An empty range still reads through the element block, so a freed list is reported (#2530).
         let bytes = self
             .mem
-            .read(data + (8 * words * lo) as u64, 8 * words * (hi - lo))
+            .read(data + (n * lo) as u64, n * (hi - lo))
             .ok_or_else(|| self.freed_block("list read", data))?;
-        Ok((words, bytes))
+        Ok((of, bytes))
     }
 
-    /// Replaces a list's elements with `slots`, in a fresh data block.
-    fn set_slots(&mut self, l: Val, slots: Vec<Byte>) -> Result<(), Stop> {
-        let words = self.list(l)?.words;
-        let (old, limit) = (self.list(l)?.data, self.list(l)?.limit);
-        let len = slots.len().checked_div(8 * words).unwrap_or(0);
-        let data = self.mem.alloc(slots.len());
-        self.mem.write(data, &slots);
-        self.mem.free(old);
+    /// Replaces a list's elements with the `len` in `bytes`, in a fresh data block.
+    fn set_elems(&mut self, l: Val, len: usize, bytes: &[Byte]) -> Result<(), Stop> {
+        let list = *self.list(l)?;
+        let data = self.mem.alloc(bytes.len());
+        self.mem.write(data, bytes);
+        self.mem.free(list.data);
         *self.list(l)? = List {
-            words,
             len,
             cap: len,
             data,
-            limit,
+            ..list
         };
         Ok(())
+    }
+
+    /// Replaces a list's elements with those of `images`.
+    fn set_images(&mut self, l: Val, images: &[u64]) -> Result<(), Stop> {
+        let of = self.list(l)?.of;
+        self.set_elems(l, images.len() / of.stride(), &packed(of, images))
     }
 
     fn map(&mut self, v: Val) -> Result<&mut Map, Stop> {
@@ -190,15 +196,15 @@ impl Machine<'_> {
         Ok(self.mem.read(data, n).unwrap_or_default())
     }
 
-    fn new_list(&mut self, words: usize, slots: Vec<Byte>) -> Val {
+    /// A new list of the `len` elements in `bytes`.
+    fn list_of(&mut self, of: Stored, len: usize, bytes: &[Byte]) -> Val {
         let h = self.mem.alloc(8);
-        let data = self.mem.alloc(slots.len());
-        self.mem.write(data, &slots);
-        let len = slots.len().checked_div(8 * words).unwrap_or(0);
+        let data = self.mem.alloc(bytes.len());
+        self.mem.write(data, bytes);
         self.lists.insert(
             h,
             List {
-                words,
+                of,
                 len,
                 cap: len,
                 data,
@@ -206,6 +212,11 @@ impl Machine<'_> {
             },
         );
         Val::I(i128::from(h))
+    }
+
+    /// A new list of the elements with these images.
+    fn new_list(&mut self, of: Stored, images: &[u64]) -> Val {
+        self.list_of(of, images.len() / of.stride(), &packed(of, images))
     }
 
     /// Words handed back by pointer, as native does with a thread-local. The block is reused and
@@ -219,12 +230,34 @@ impl Machine<'_> {
         Val::I(i128::from(at))
     }
 
-    /// A list's slots, flattened.
+    /// The images of a list's elements, flattened.
     fn list_words(&mut self, l: Val) -> Result<Vec<u64>, Stop> {
-        let List {
-            words, len, data, ..
-        } = *self.list(l)?;
-        self.words(data, words * len)
+        let list = *self.list(l)?;
+        self.images(&list)
+    }
+
+    fn images(&self, l: &List) -> Result<Vec<u64>, Stop> {
+        let bytes = self
+            .mem
+            .read(l.data, l.of.size() * l.len)
+            .ok_or_else(|| self.freed_block("slot read", l.data))?;
+        Ok(match l.of.elem {
+            _ if l.of.size() == 0 => vec![0; l.of.stride() * l.len],
+            None => words_of(&bytes),
+            Some(e) => {
+                let bytes: Vec<u8> = (bytes.iter())
+                    .map(|b| match b {
+                        Byte::Init(x) => *x,
+                        _ => 0,
+                    })
+                    .collect();
+                let mut out = Vec::new();
+                bytes
+                    .chunks(l.of.size())
+                    .for_each(|b| e.unpack(b, &mut out));
+                out
+            }
+        })
     }
 
     /// An actor's state slots at `state`.
@@ -248,9 +281,9 @@ impl Machine<'_> {
             .map(|s| match s {
                 Slot::Word(w) => Ok(w),
                 Slot::Str(s) => Ok(self.new_str(&s)),
-                Slot::List(words, xs) => {
+                Slot::List(of, xs) => {
                     let data = self.materialize(xs)?;
-                    Ok(self.new_list(words.max(1), word_bytes(&data)).addr())
+                    Ok(self.new_list(of, &data).addr())
                 }
                 Slot::Map {
                     schema,
@@ -526,51 +559,40 @@ impl Machine<'_> {
         Ok(self.bytes.get_mut(&addr).expect("checked above"))
     }
 
-    /// `rt.list_at`: element `i` of the list `l`, whose elements MIR says are `words` slots
-    /// wide. Native code indexes by that operand alone (#3345), so a width that is not the
-    /// list's is a lowering fault here.
-    fn element(&mut self, l: Val, i: i128, words: i128) -> Result<Val, Stop> {
-        let words = words.max(1);
-        let list = self.list(l)?;
-        if words != list.words as i128 {
-            let have = list.words;
+    /// `rt.list_at`: element `i` of the list `l`, whose elements MIR says are `size` bytes. Native
+    /// code indexes by that operand alone (#3345), so a size that is not the list's is a lowering
+    /// fault here.
+    fn element(&mut self, l: Val, i: i128, size: i128) -> Result<Val, Stop> {
+        let list = *self.list(l)?;
+        let have = list.of.size() as i128;
+        if size != have {
             return Err(Stop::Fault(format!(
-                "list_at of {words} words on a list of {have}"
+                "list_at of {size} bytes on a list of {have}"
             )));
         }
         if !(0..list.len as i128).contains(&i) {
             let n = list.len as i128;
             return Err(Stop::panic_with("bounds", yan_rt::panic_text::index(i, n)));
         }
-        Ok(Val::I(i128::from(list.data) + i * 8 * list.words as i128))
+        Ok(Val::I(i128::from(list.data) + i * size))
     }
 
     fn cli_parse(&mut self, args: Val, schema: Val, desc: Val) -> Result<Val, Stop> {
-        let (words, len, data) = {
-            let l = self.list(args)?;
-            (l.words, l.len, l.data)
-        };
         let args = self
-            .words(data, words * len)?
+            .list_words(args)?
             .into_iter()
             .map(|w| self.str_of(w))
             .collect::<Result<Vec<_>, _>>()?;
         let (schema, desc) = (self.str_of(schema.addr())?, self.str_of(desc.addr())?);
-        let mut heap = MachineBlocks {
-            m: self,
-            fault: None,
-        };
+        let mut heap = MachineBlocks { m: self };
         let done = yan_rt::civil::cli_parse(&args, &schema, &desc, &mut heap);
-        if let Some(e) = heap.fault {
-            return Err(e);
-        }
         let (status, out) = yan_rt::civil::outcome(done, |_| unreachable!("cli.parse has no Text"));
         self.civil_out = out;
         Ok(Val::I(i128::from(status)))
     }
 
     fn str_list<'a>(&mut self, parts: impl Iterator<Item = &'a str>) -> Result<Val, Stop> {
-        let l = self.list_new(1);
+        let l = self.list_new(Stored::images(1));
         for p in parts {
             let at = self.list_push(Val::I(i128::from(l)))?;
             let h = self.new_str(p);
@@ -587,7 +609,7 @@ impl Machine<'_> {
         f: impl FnOnce(&mut yan_rt::pq::Heap<'_, &dyn Fn(&[u64], &[u64]) -> std::cmp::Ordering>) -> R,
     ) -> Result<R, Stop> {
         let layout = yan_rt::map::Layout::parse(&self.str_of(schema.addr())?);
-        let words = self.list(l)?.words;
+        let of = self.list(l)?.of;
         let mut data = self.list_words(l)?;
         let err = std::cell::Cell::new(None);
         let r = {
@@ -600,7 +622,7 @@ impl Machine<'_> {
             };
             f(&mut yan_rt::pq::Heap {
                 data: &mut data,
-                words,
+                words: of.stride(),
                 cmp: &cmp,
             })
         };
@@ -608,9 +630,12 @@ impl Machine<'_> {
             return Err(e);
         }
         let list = self.list(l)?;
-        list.len = data.len().checked_div(words).unwrap_or(0);
+        list.len = data.len() / of.stride();
         let at = list.data;
-        self.write_words(at, &data)?;
+        let bytes = packed(of, &data);
+        self.mem
+            .write(at, &bytes)
+            .ok_or_else(|| self.freed_block("list write", at))?;
         Ok(r)
     }
 
@@ -622,13 +647,21 @@ impl Machine<'_> {
             .collect()
     }
 
-    fn list_new(&mut self, words: usize) -> u64 {
+    /// How a list holds elements of `size` bytes with the layout text `layout`, null for images.
+    fn stored(&self, size: Val, layout: Val) -> Result<Stored, Stop> {
+        if layout.addr() == 0 {
+            return Ok(Stored::images(size.int() as usize / 8));
+        }
+        Ok(Stored::new(0, &self.str_of(layout.addr())?))
+    }
+
+    fn list_new(&mut self, of: Stored) -> u64 {
         let h = self.mem.alloc(8);
         let data = self.mem.alloc(0);
         self.lists.insert(
             h,
             List {
-                words,
+                of,
                 len: 0,
                 cap: 0,
                 data,
@@ -641,31 +674,31 @@ impl Machine<'_> {
     /// Appends a zeroed element to the list `l` and returns its address.
     fn list_push(&mut self, l: Val) -> Result<u64, Stop> {
         let h = l.addr();
+        let list = *self.list(l)?;
         let List {
-            words,
+            of,
             len,
-            cap,
-            data,
-            limit,
-        } = *self.list(l)?;
-        let (mut data, mut cap) = (data, cap);
+            mut cap,
+            mut data,
+            ..
+        } = list;
+        let n = of.size();
         if len == cap {
             cap = (cap * 2).max(4);
-            let grown = self.mem.alloc(8 * words * cap);
-            if let Some(bytes) = self.mem.read(data, 8 * words * len) {
+            let grown = self.mem.alloc(n * cap);
+            if let Some(bytes) = self.mem.read(data, n * len) {
                 self.mem.write(grown, &bytes);
             }
             self.mem.free(data);
             data = grown;
         }
-        let at = data + (8 * words * len) as u64;
-        self.mem.write(at, &vec![Byte::Init(0); 8 * words]);
+        let at = data + (n * len) as u64;
+        self.mem.write(at, &vec![Byte::Init(0); n]);
         *self.lists.get_mut(&h).expect("looked up above") = List {
-            words,
             len: len + 1,
             cap,
             data,
-            limit,
+            ..list
         };
         Ok(at)
     }
@@ -831,7 +864,7 @@ impl Machine<'_> {
             }
             RtFn::BytesToList => {
                 let ws: Vec<u64> = self.bytes_ref(a[0])?.iter().map(|&c| c.into()).collect();
-                self.new_list(1, word_bytes(&ws))
+                self.new_list(elem::U8, &ws)
             }
             RtFn::BytesStarts => Val::B(self.bytes_ref(a[0])?.starts_with(self.bytes_ref(a[1])?)),
             RtFn::BytesEnds => Val::B(self.bytes_ref(a[0])?.ends_with(self.bytes_ref(a[1])?)),
@@ -909,7 +942,7 @@ impl Machine<'_> {
             }
             RtFn::StrChars => {
                 let cs: Vec<u64> = yan_rt::chars::code_points(&self.str_of(a[0].addr())?).collect();
-                self.new_list(1, word_bytes(&cs))
+                self.new_list(elem::CHAR, &cs)
             }
             RtFn::KeyCmp => {
                 let layout = yan_rt::map::Layout::parse(&self.str_of(a[0].addr())?);
@@ -969,7 +1002,7 @@ impl Machine<'_> {
             RtFn::PathParts => {
                 let parts = yan_rt::path::parts(a[0].int() != 0, &self.str_of(a[1].addr())?);
                 let ws: Vec<u64> = parts.iter().map(|p| self.new_str(p)).collect();
-                self.new_list(1, word_bytes(&ws))
+                self.new_list(Stored::images(1), &ws)
             }
             RtFn::PathWinPart => {
                 let s = yan_rt::path::win_part(a[0].int() as i64, &self.str_of(a[1].addr())?);
@@ -1182,12 +1215,8 @@ impl Machine<'_> {
             }
             RtFn::Pow => Val::F(yan_rt::math::pow(a[0].float(), a[1].float())),
             RtFn::SumF64 => {
-                let (words, len, data) = {
-                    let l = self.list(a[0])?;
-                    (l.words, l.len, l.data)
-                };
                 let xs: Vec<f64> = self
-                    .words(data, words * len)?
+                    .list_words(a[0])?
                     .into_iter()
                     .skip(a[1].int() as usize)
                     .map(f64::from_bits)
@@ -1196,14 +1225,7 @@ impl Machine<'_> {
             }
             RtFn::DotExact => {
                 let floats = |m: &mut Self, l: Val| -> Result<Vec<f64>, Stop> {
-                    let (words, len, data) = {
-                        let l = m.list(l)?;
-                        (l.words, l.len, l.data)
-                    };
-                    Ok(m.words(data, words * len)?
-                        .into_iter()
-                        .map(f64::from_bits)
-                        .collect())
+                    Ok(m.list_words(l)?.into_iter().map(f64::from_bits).collect())
                 };
                 let xs = floats(self, a[0])?;
                 let ys = if a[1].addr() == 0 {
@@ -1353,7 +1375,7 @@ impl Machine<'_> {
                             .iter()
                             .map(|s| self.new_str(s))
                             .collect();
-                        self.new_list(1, word_bytes(&ws))
+                        self.new_list(Stored::images(1), &ws)
                     }
                     Err(reason) => {
                         self.fs_reason = reason;
@@ -1381,7 +1403,7 @@ impl Machine<'_> {
                                 ws.push(self.new_bytes(b).addr());
                             }
                         }
-                        self.new_list(2, word_bytes(&ws))
+                        self.new_list(Stored::images(2), &ws)
                     }
                     Err(reason) => {
                         self.fs_reason = reason;
@@ -1404,13 +1426,13 @@ impl Machine<'_> {
                     yan_rt::slice::slice_picks(n, b(1), b(3), b(5)).ok_or(Stop::panic("value"))?;
                 let lo = picks.iter().copied().min().unwrap_or(0);
                 let hi = picks.iter().copied().max().map_or(0, |k| k + 1);
-                let (words, slots) = self.slot_range(a[0], lo, hi)?;
-                let w = 8 * words;
-                let out = picks
+                let (of, bytes) = self.elem_range(a[0], lo, hi)?;
+                let (w, len) = (of.size(), picks.len());
+                let out: Vec<Byte> = picks
                     .into_iter()
-                    .flat_map(|k| slots[(k - lo) * w..(k - lo + 1) * w].iter().copied())
+                    .flat_map(|k| bytes[(k - lo) * w..(k - lo + 1) * w].iter().copied())
                     .collect();
-                self.new_list(words, out)
+                self.list_of(of, len, &out)
             }
             RtFn::HexCheck => Val::I(
                 yan_rt::bytes::hex_decode(&self.str_of(a[0].addr())?)
@@ -1426,11 +1448,7 @@ impl Machine<'_> {
                     .ok_or(Stop::panic("overflow"))?,
             )),
             RtFn::CsvDump => {
-                let (words, len, data) = {
-                    let l = self.list(a[0])?;
-                    (l.words, l.len, l.data)
-                };
-                let rows = self.words(data, words * len)?;
+                let rows = self.list_words(a[0])?;
                 let (delim, schema) = (self.str_of(a[1].addr())?, self.str_of(a[2].addr())?);
                 let fault = std::cell::RefCell::new(None);
                 let text = |w: u64| {
@@ -1516,7 +1534,7 @@ impl Machine<'_> {
                     a[1].int() as i64,
                     a[2].int() as i64,
                 );
-                let l = self.list_new(1);
+                let l = self.list_new(Stored::images(1));
                 for w in &slots {
                     let at = self.list_push(Val::I(i128::from(l)))?;
                     self.write_words(at, &[*w])?;
@@ -1543,7 +1561,7 @@ impl Machine<'_> {
                 None => Val::I(0),
             },
             RtFn::HeapPushPop => {
-                let w = self.list(a[0])?.words;
+                let w = self.list(a[0])?.of.stride();
                 let x = self.words(a[2].addr(), w)?;
                 let out = self.heap(a[0], a[1], |h| h.pushpop(&x))?;
                 self.write_words(a[3].addr(), &out)?;
@@ -1666,9 +1684,16 @@ impl Machine<'_> {
                 self.closure_thunks.remove(&a[0].addr());
                 Val::U
             }
-            // An element of no slots takes a word here, so that images count elements; native keeps
-            // the count apart, and no program reads an element it has no slot of.
-            RtFn::ListNew => Val::I(i128::from(self.list_new((a[0].int() as usize).max(1)))),
+            RtFn::ListNew => {
+                let of = self.stored(a[0], a[1])?;
+                Val::I(i128::from(self.list_new(of)))
+            }
+            RtFn::ListStoreAs => {
+                let images = self.list_words(a[0])?;
+                self.list(a[0])?.of = self.stored(a[1], a[2])?;
+                self.set_images(a[0], &images)?;
+                Val::U
+            }
             RtFn::ListPush => Val::I(i128::from(self.list_push(a[0])?)),
             RtFn::ListLen => Val::I(self.list(a[0])?.len as i128),
             RtFn::ListData => Val::I(i128::from(self.list(a[0])?.data)),
@@ -1687,30 +1712,32 @@ impl Machine<'_> {
             }
             RtFn::PtrExposed => Val::I(self.exposed.get(&a[0].addr()).copied().unwrap_or(0)),
             RtFn::ListCopy => {
-                let (words, slots) = self.slots(a[0])?;
-                self.new_list(words, slots)
+                let len = self.list(a[0])?.len;
+                let (of, bytes) = self.elem_range(a[0], 0, len)?;
+                self.list_of(of, len, &bytes)
             }
             RtFn::ListReverse => {
-                let (words, mut slots) = self.slots(a[0])?;
-                let mut elems: Vec<&[Byte]> = slots.chunks(8 * words.max(1)).collect();
+                let len = self.list(a[0])?.len;
+                let (of, bytes) = self.elem_range(a[0], 0, len)?;
+                let mut elems: Vec<&[Byte]> = bytes.chunks(of.size().max(1)).collect();
                 elems.reverse();
-                slots = elems.concat();
-                self.set_slots(a[0], slots)?;
+                self.set_elems(a[0], len, &elems.concat())?;
                 Val::U
             }
             RtFn::ListInsert => {
-                let (words, mut slots) = self.slots(a[0])?;
-                let n = slots.len().checked_div(8 * words).unwrap_or(0);
-                let at = yan_rt::list::insert_at(a[1].int(), n) * 8 * words;
-                slots.splice(at..at, vec![Byte::Init(0); 8 * words]);
-                self.set_slots(a[0], slots)?;
+                let len = self.list(a[0])?.len;
+                let (of, mut bytes) = self.elem_range(a[0], 0, len)?;
+                let at = yan_rt::list::insert_at(a[1].int(), len) * of.size();
+                bytes.splice(at..at, vec![Byte::Init(0); of.size()]);
+                self.set_elems(a[0], len + 1, &bytes)?;
                 Val::I(i128::from(self.list(a[0])?.data) + at as i128)
             }
             RtFn::ListRemove => {
-                let (words, mut slots) = self.slots(a[0])?;
-                let at = a[1].int() as usize * 8 * words;
-                slots.drain(at..at + 8 * words);
-                self.set_slots(a[0], slots)?;
+                let len = self.list(a[0])?.len;
+                let (of, mut bytes) = self.elem_range(a[0], 0, len)?;
+                let at = a[1].int() as usize * of.size();
+                bytes.drain(at..at + of.size());
+                self.set_elems(a[0], len - 1, &bytes)?;
                 Val::U
             }
             RtFn::ListSliceExact => {
@@ -1720,8 +1747,8 @@ impl Machine<'_> {
                     let m = yan_rt::panic_text::slice(i, j, n);
                     return Err(Stop::panic_with("bounds", m));
                 }
-                let (words, slots) = self.slot_range(a[0], i as usize, j as usize)?;
-                self.new_list(words, slots)
+                let (of, bytes) = self.elem_range(a[0], i as usize, j as usize)?;
+                self.list_of(of, (j - i) as usize, &bytes)
             }
             RtFn::DqLimit => {
                 self.list(a[0])?.limit = a[1].int() as i64;
@@ -1729,11 +1756,11 @@ impl Machine<'_> {
             }
             RtFn::DqMaxlen => Val::I(i128::from(self.list(a[0])?.limit)),
             RtFn::DqPush => {
-                let (w, limit) = (self.list(a[0])?.words, self.list(a[0])?.limit);
+                let (w, limit) = (self.list(a[0])?.of.stride(), self.list(a[0])?.limit);
                 let mut data = self.list_words(a[0])?;
                 let x = self.words(a[2].addr(), w)?;
                 let evicted = yan_rt::dq::push(&mut data, w, limit, a[1].int() != 0, &x);
-                self.set_slots(a[0], word_bytes(&data))?;
+                self.set_images(a[0], &data)?;
                 match evicted {
                     Some(e) => {
                         self.write_words(a[3].addr(), &e)?;
@@ -1743,11 +1770,11 @@ impl Machine<'_> {
                 }
             }
             RtFn::DqPop => {
-                let w = self.list(a[0])?.words;
+                let w = self.list(a[0])?.of.stride();
                 let mut data = self.list_words(a[0])?;
                 match yan_rt::dq::pop(&mut data, w, a[1].int() != 0) {
                     Some(e) => {
-                        self.set_slots(a[0], word_bytes(&data))?;
+                        self.set_images(a[0], &data)?;
                         self.write_words(a[2].addr(), &e)?;
                         Val::I(1)
                     }
@@ -1755,42 +1782,41 @@ impl Machine<'_> {
                 }
             }
             RtFn::DqExtend => {
-                let (w, limit) = (self.list(a[0])?.words, self.list(a[0])?.limit);
+                let (w, limit) = (self.list(a[0])?.of.stride(), self.list(a[0])?.limit);
                 let mut data = self.list_words(a[0])?;
                 let src = self.list_words(a[1])?;
                 let out = yan_rt::dq::extend(&mut data, w, limit, &src);
-                self.set_slots(a[0], word_bytes(&data))?;
+                self.set_images(a[0], &data)?;
                 let h = a[1].addr();
                 if let Some(l) = self.lists.remove(&h) {
                     self.mem.free(l.data);
                 }
                 self.free_block(h)?;
-                self.new_list(w, word_bytes(&out))
+                let of = self.list(a[0])?.of;
+                self.new_list(of, &out)
             }
             RtFn::DqRotate => {
-                let w = self.list(a[0])?.words;
+                let w = self.list(a[0])?.of.stride();
                 let mut data = self.list_words(a[0])?;
                 yan_rt::dq::rotate(&mut data, w, a[1].int() as i64);
-                self.set_slots(a[0], word_bytes(&data))?;
+                self.set_images(a[0], &data)?;
                 Val::U
             }
             RtFn::DqTake => {
-                let (w, data) = (self.list(a[0])?.words, self.list_words(a[0])?);
-                self.set_slots(a[0], Vec::new())?;
-                self.new_list(w, word_bytes(&data))
+                let (of, data) = (self.list(a[0])?.of, self.list_words(a[0])?);
+                self.set_images(a[0], &[])?;
+                self.new_list(of, &data)
             }
             RtFn::DqContains => {
-                let w = self.list(a[0])?.words;
+                let w = self.list(a[0])?.of.stride();
                 let data = self.list_words(a[0])?;
                 let x = self.words(a[2].addr(), w)?;
                 let schema = self.str_of(a[1].addr())?;
                 let layout = yan_rt::map::Layout::parse(&schema);
                 let want = layout.encode(&x, &MemBlocks(self))?;
                 let mut found = false;
-                if w > 0 {
-                    for e in data.chunks(w) {
-                        found |= layout.encode(e, &MemBlocks(self))? == want;
-                    }
+                for e in data.chunks(w) {
+                    found |= layout.encode(e, &MemBlocks(self))? == want;
                 }
                 Val::I(i128::from(found))
             }
@@ -1988,11 +2014,7 @@ impl Machine<'_> {
             RtFn::CivilOutF => Val::F(f64::from_bits(self.civil_out[a[0].int() as usize] as u64)),
             RtFn::SimNew => {
                 let plan = self.words(a[2].addr(), 8)?;
-                let (data, len) = {
-                    let cuts = self.list(Val::I(i128::from(plan[7])))?;
-                    (cuts.data, cuts.len)
-                };
-                let cuts = self.words(data, 5 * len)?;
+                let cuts = self.list_words(Val::I(i128::from(plan[7])))?;
                 let cuts = cuts
                     .chunks(5)
                     .map(|c| {
@@ -2021,7 +2043,7 @@ impl Machine<'_> {
                     .iter()
                     .map(|n| self.new_str(n))
                     .collect();
-                self.new_list(1, word_bytes(&ids))
+                self.new_list(Stored::images(1), &ids)
             }
             RtFn::ClusterSelfNode => {
                 let n = yan_rt::cluster::self_node_name().ok_or_else(|| {
@@ -2087,7 +2109,7 @@ impl Machine<'_> {
             }
             RtFn::GroupMembers => {
                 let ms = yan_rt::cluster::group_members(a[0].addr());
-                self.new_list(1, word_bytes(&ms))
+                self.new_list(Stored::images(1), &ms)
             }
             RtFn::SimCheck => {
                 let (trace, machines) = (self.list_words(a[1])?, self.list_words(a[2])?);
@@ -2280,7 +2302,7 @@ impl Machine<'_> {
                     .iter()
                     .map(|s| self.new_str(s))
                     .collect();
-                self.new_list(1, word_bytes(&ws))
+                self.new_list(Stored::images(1), &ws)
             }
             RtFn::EnvVar => {
                 let name = self.str_of(a[1].addr())?;
@@ -2694,7 +2716,7 @@ impl yan_rt::wireslots::Heap for MemBlocks<'_, '_> {
             .lists
             .get(&block)
             .ok_or_else(|| self.0.no_block("List", block))?;
-        self.0.words(l.data, l.words * l.len)
+        self.0.images(l)
     }
 
     fn map(&self, block: u64) -> Result<Vec<u64>, Stop> {
@@ -2724,7 +2746,6 @@ impl yan_rt::map::Blocks for MemBlocks<'_, '_> {
 /// `cli.parse`'s result blocks on the machine heap.
 struct MachineBlocks<'a, 'b> {
     m: &'a mut Machine<'b>,
-    fault: Option<Stop>,
 }
 
 impl yan_rt::civil::Blocks for MachineBlocks<'_, '_> {
@@ -2734,16 +2755,9 @@ impl yan_rt::civil::Blocks for MachineBlocks<'_, '_> {
     fn path(&mut self, s: &str) -> i64 {
         self.m.new_str(&yan_rt::path::Parsed::new(false, s).text()) as i64
     }
-    fn list(&mut self, words: usize, elems: &[Vec<i64>]) -> i64 {
-        let h = self.m.list_new(words);
-        for slots in elems {
-            let at = self.m.list_push(Val::I(i128::from(h))).expect("fresh list");
-            let w: Vec<u64> = slots.iter().map(|&x| x as u64).collect();
-            if let Err(e) = self.m.write_words(at, &w) {
-                self.fault.get_or_insert(e);
-            }
-        }
-        h as i64
+    fn list(&mut self, of: Stored, elems: &[Vec<i64>]) -> i64 {
+        let images: Vec<u64> = elems.iter().flatten().map(|&x| x as u64).collect();
+        self.m.new_list(of, &images).addr() as i64
     }
 }
 

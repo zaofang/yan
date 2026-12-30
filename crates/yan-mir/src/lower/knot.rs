@@ -108,13 +108,13 @@ impl<'m> Fn<'_, 'm> {
 
     /// The slots of the value of the type `k` names in the box at `p`, which keeps them.
     pub(super) fn unbox(&mut self, k: &Knot, p: &Operand) -> Vec<Operand> {
-        self.read(&At::Mem(p.clone(), 0), k.get())
+        self.read(&At::Words(p.clone(), 0), k.get())
     }
 
     /// A box holding the value `v`, which it takes.
     pub(super) fn boxed(&mut self, v: Vec<Operand>) -> Operand {
         let p = self.rt(RtFn::Alloc, Ty::Ptr, vec![Operand::Int(v.len() as i128)]);
-        self.write(&At::Mem(p.clone(), 0), v);
+        self.write(&At::Words(p.clone(), 0), v);
         p
     }
 

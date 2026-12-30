@@ -65,7 +65,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         } else {
             let f = self.scalar1(a)?;
             let p = self.rt(RtFn::WideTruncF64, Ty::Ptr, vec![unsigned, f]);
-            self.read(&At::Mem(p, 0), &shape)
+            self.read(&At::Words(p, 0), &shape)
         };
         if let Some(d) = dst {
             self.copy_to(&d.locals, value);
@@ -92,10 +92,10 @@ impl<'a, 'm> Fn<'a, 'm> {
             return Ok(true);
         };
         let value = if matches!(to, "i128" | "u128") {
-            self.read(&At::Mem(p, 0), &time::wide(to))
+            self.read(&At::Words(p, 0), &time::wide(to))
         } else {
             // The low word holds the result, which fits the target: narrowing it is exact.
-            let lo = self.read(&At::Mem(p, 1), &Shape::Scalar(I64)).remove(0);
+            let lo = self.read(&At::Words(p, 1), &Shape::Scalar(I64)).remove(0);
             match d.shape {
                 Shape::Scalar(Ty::Int(t)) if t != I64_TY => {
                     let n = self.local(Ty::Int(t));
@@ -136,10 +136,10 @@ impl<'a, 'm> Fn<'a, 'm> {
             return Ok(true);
         };
         let value = match out {
-            Out::Wide => self.read(&At::Mem(p, 0), &shape),
-            Out::Count => self.read(&At::Mem(p, 1), &Shape::Scalar(I64)),
+            Out::Wide => self.read(&At::Words(p, 0), &shape),
+            Out::Count => self.read(&At::Words(p, 1), &Shape::Scalar(I64)),
             Out::Bool => {
-                let lo = self.read(&At::Mem(p, 1), &Shape::Scalar(I64)).remove(0);
+                let lo = self.read(&At::Words(p, 1), &Shape::Scalar(I64)).remove(0);
                 vec![self.scalar_op(ScalarOp::Ne, I64, vec![lo, Operand::Int(0)])]
             }
         };

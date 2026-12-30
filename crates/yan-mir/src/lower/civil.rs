@@ -68,7 +68,7 @@ fn describe(s: &Shape, out: &mut String) -> R<()> {
         Shape::Scalar(Ty::Bool) => out.push('b'),
         Shape::Scalar(Ty::Unit) => out.push('n'),
         Shape::List(e) => {
-            out.push('L');
+            out.push_str(&format!("L[{}]", crate::layout::elem(e)));
             describe(e, out)?;
         }
         Shape::Rec(_, fields) => {

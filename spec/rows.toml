@@ -2278,7 +2278,7 @@ sections = "22.4, 25.12"
 
 [[entry]]
 rows = "R1121"
-topic = "I107: `AddrOf` names a local that a pinned group holds, and no local is in two pinned groups"
+topic = "I107: `AddrOf` names a local that a pinned group holds, no local is in two pinned groups, and each local's bytes lie inside its group's"
 sections = "22.4, 25.12"
 
 [[entry]]

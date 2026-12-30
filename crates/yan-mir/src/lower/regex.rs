@@ -116,7 +116,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let (yes, no) = self.branch(found);
                 let join = self.block_new();
                 self.cur = yes;
-                let m = self.read(&At::Mem(buf.clone(), 0), shape);
+                let m = self.read(&At::Words(buf.clone(), 0), shape);
                 self.copy_to(&d.locals.clone(), Self::variant_value(&ds, &some, m));
                 self.goto(join);
                 self.cur = no;
@@ -151,15 +151,15 @@ impl<'a, 'm> Fn<'a, 'm> {
                     });
                     self.finish(Term::Panic("bounds"));
                     self.cur = present;
-                    self.read(&At::Mem(p, 0), &Shape::Scalar(I64)).remove(0)
+                    self.read(&At::Words(p, 0), &Shape::Scalar(I64)).remove(0)
                 };
                 let neg = self.scalar_op(ScalarOp::Le, I64, vec![i.clone(), op(-1)]);
                 let (bad, ok) = self.branch(neg);
                 self.cur = bad;
                 self.finish(Term::Panic("bounds"));
                 self.cur = ok;
-                let at = self.list_at(m[3].clone(), i, &ds);
-                let g = self.read(&At::Mem(at, 0), &ds);
+                let at = self.elem_at(m[3].clone(), i, &ds);
+                let g = self.read(&at, &ds);
                 let g = self.clone_value(g, &ds)?;
                 set(self, g);
             }

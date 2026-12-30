@@ -53,7 +53,7 @@ pub(crate) fn blind(op: ScalarOp, ty: Ty) -> bool {
 /// any load could read its bits, so it is never deferred either.
 pub(crate) fn deferred(f: &Func) -> Vec<bool> {
     let mut d: Vec<bool> = f.locals.iter().map(|t| *t == Ty::F64).collect();
-    for l in f.pinned.iter().flatten().copied().chain(0..f.params) {
+    for l in f.pinned_locals().chain(0..f.params) {
         d[l as usize] = false;
     }
     loop {
@@ -143,7 +143,10 @@ mod tests {
             inout: Vec::new(),
             ret: vec![Ty::F64],
             locals: vec![Ty::F64; 8],
-            pinned: vec![vec![4]],
+            pinned: vec![yan_mir::Pin {
+                size: 8,
+                slots: vec![(4, yan_mir::Cell::word(0))],
+            }],
             blocks: vec![
                 block(vec![copy(2, 1), add(4, 0)], Term::Jump(1)),
                 block(

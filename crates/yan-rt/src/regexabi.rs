@@ -3,6 +3,7 @@
 //! text, or tag 1) and `names` (a dict of group name to index).
 
 use crate::abi::{List, store_slots, str_block};
+use crate::elem::Stored;
 use crate::jsonslots::Slot;
 use crate::regex::{self as rx, Anchor, Captures, Regex};
 
@@ -100,7 +101,7 @@ fn match_slots(re: &Regex, offsets: &mut rx::CharOffsets<'_>, c: &Captures) -> V
         Slot::Str(whole.as_str().to_owned()),
         Slot::Word(offsets.at(whole.start()) as u64),
         Slot::Word(offsets.at(whole.end()) as u64),
-        Slot::List(2, groups),
+        Slot::List(Stored::images(2), groups),
         Slot::Map {
             schema: "s".into(),
             kw: 1,
@@ -123,7 +124,7 @@ pub fn find_all_slots(pattern: &str, s: &str) -> Slot {
     let re = anchored_text(pattern, 0);
     let mut offsets = rx::CharOffsets::new(s);
     Slot::List(
-        5,
+        Stored::images(5),
         rx::matches(&re, s)
             .iter()
             .flat_map(|c| match_slots(&re, &mut offsets, c))
@@ -135,7 +136,7 @@ pub fn find_all_slots(pattern: &str, s: &str) -> Slot {
 pub fn split_slots(pattern: &str, s: &str) -> Slot {
     let parts = rx::split(&anchored_text(pattern, 0), s);
     Slot::List(
-        1,
+        Stored::images(1),
         parts.into_iter().map(|p| Slot::Str(p.to_owned())).collect(),
     )
 }

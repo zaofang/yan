@@ -19,6 +19,8 @@ struct Builder<'t, 'm> {
     defs: BTreeMap<String, Def>,
     /// Canonical keys for the compiled shapes, independent of user-chosen names.
     named: Vec<(Shape, String)>,
+    /// How lists hold the elements that are not their images.
+    elems: Vec<(Schema, String)>,
 }
 
 /// The schemas, as the JSON `yan_rt::wireslots::schemas` reads, of a value of shape `s`; or a
@@ -38,6 +40,7 @@ fn build(types: &Types, s: &Shape, remote: bool) -> Result<String, String> {
         types,
         defs: BTreeMap::new(),
         named: Vec::new(),
+        elems: Vec::new(),
     };
     let value = b.schema(s)?;
     let root = yan_rt::dynslots::ROOT.to_owned();
@@ -46,6 +49,7 @@ fn build(types: &Types, s: &Shape, remote: bool) -> Result<String, String> {
     Ok(yan_rt::wireslots::schemas_json(&Schemas {
         root,
         defs: b.defs,
+        elems: b.elems,
     }))
 }
 
@@ -79,7 +83,13 @@ impl Builder<'_, '_> {
             Shape::Scalar(Ty::F64) => Schema::Float,
             Shape::Char => Schema::Char,
             Shape::Str => Schema::Str,
-            Shape::List(e) => Schema::List(boxed(self, e)?),
+            Shape::List(e) => {
+                let (t, at) = (boxed(self, e)?, crate::layout::elem(e));
+                if !at.is_image() && !self.elems.iter().any(|(u, _)| *u == *t) {
+                    self.elems.push(((*t).clone(), at.to_string()));
+                }
+                Schema::List(t)
+            }
             Shape::Set(k) => Schema::Set(boxed(self, k)?),
             Shape::Map(k, v) => Schema::Dict(boxed(self, k)?, boxed(self, v)?),
             Shape::Tuple(ts) if !ts.is_empty() => Schema::Tuple(
@@ -202,6 +212,15 @@ mod tests {
     }
 
     #[test]
+    fn the_layouts_of_list_elements_that_are_not_images_are_listed_once() {
+        let list = |s: Shape| Shape::List(Box::new(s));
+        let b = Shape::Scalar(Ty::Bool);
+        let s = Shape::Tuple(vec![list(b.clone()), list(list(b)), list(Shape::Str)]);
+        let sc = yan_rt::wireslots::schemas(&schemas(&types(), &s).unwrap());
+        assert_eq!(sc.elems, [(Schema::Bool, "1 0u1".into())]);
+    }
+
+    #[test]
     fn different_layouts_with_one_record_name_have_distinct_keys() {
         let types = types();
         let mut builder = Builder {
@@ -209,6 +228,7 @@ mod tests {
             remote: false,
             defs: BTreeMap::new(),
             named: Vec::new(),
+            elems: Vec::new(),
         };
         let k = |b: &mut Builder, fields| b.key(&Shape::Rec("R".into(), fields), "R").0;
         assert_ne!(

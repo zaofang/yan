@@ -40,7 +40,7 @@ impl<'m> Fn<'_, 'm> {
                     at: Cell::word(0),
                     src: Operand::Int(0),
                 });
-                self.write(&At::Mem(p.clone(), VALUE), v);
+                self.write(&At::Words(p.clone(), VALUE), v);
                 set(self, vec![p]);
             }
             (id::STD_SYNC_MUTEX_LOCK, [(_, m)]) => {
@@ -68,7 +68,7 @@ impl<'m> Fn<'_, 'm> {
             }
             (id::STD_SYNC_MUTEX_INTO_INNER, [(_, m)]) => {
                 let p = self.scalar1(m)?;
-                let v = self.read(&At::Mem(p.clone(), VALUE), &e);
+                let v = self.read(&At::Words(p.clone(), VALUE), &e);
                 self.free(RtFn::EnvFree, p);
                 set(self, v);
             }
@@ -109,21 +109,21 @@ impl<'m> Fn<'_, 'm> {
                     ));
                 }
                 let p = self.scalar1(g)?;
-                let v = self.read(&At::Mem(p, VALUE), &e);
+                let v = self.read(&At::Words(p, VALUE), &e);
                 set(self, v);
             }
             (id::STD_SYNC_MUTEX_GUARD_SET, [(_, g), (_, v)]) => {
                 let p = self.scalar1(g)?;
                 let v = self.atom(v, &e)?;
-                let old = self.read(&At::Mem(p.clone(), VALUE), &e);
+                let old = self.read(&At::Words(p.clone(), VALUE), &e);
                 self.glue(&e, &old);
-                self.write(&At::Mem(p, VALUE), v);
+                self.write(&At::Words(p, VALUE), v);
             }
             (id::STD_SYNC_MUTEX_GUARD_REPLACE, [(_, g), (_, v)]) => {
                 let p = self.scalar1(g)?;
                 let v = self.atom(v, &e)?;
-                let old = self.read(&At::Mem(p.clone(), VALUE), &e);
-                self.write(&At::Mem(p, VALUE), v);
+                let old = self.read(&At::Words(p.clone(), VALUE), &e);
+                self.write(&At::Words(p, VALUE), v);
                 set(self, old);
             }
             _ => {
@@ -152,7 +152,7 @@ impl<'m> Fn<'_, 'm> {
     /// Drop glue of a mutex: the value's blocks, then the mutex's own.
     pub(super) fn mutex_glue(&mut self, inner: &Shape, block: Operand) {
         if Self::has_heap(inner) {
-            let v = self.read(&At::Mem(block.clone(), VALUE), inner);
+            let v = self.read(&At::Words(block.clone(), VALUE), inner);
             self.glue(inner, &v);
         }
         self.free(RtFn::EnvFree, block);

@@ -1,0 +1,44 @@
+@derive(Ord, Eq, Show)
+class P:
+    k: int8
+    b: bool
+
+def main() uses io:
+    h = heap([P(3, True), P(-1, False), P(2, True)])
+    print(f"{h}")
+    h.push(P(-4, True))
+    print(f"{h.pop()} {len(h)}")
+    print(f"{h}")
+    g: heap[bool] = heap([True, False, True])
+    print(f"{g} {g.pop()}")
+    d: deque[char] = deque("aé😀".chars().collect())
+    d.appendleft(d[2])
+    e = deque(["q".chars().collect()[0]])
+    d.append(e.popleft())
+    print(f"{d} {len(d)}")
+    xs = [c for c in d]
+    print(f"{xs}")
+    print(f"{h.into_sorted()}")
+    m: dict[str, deque[bool]] = {}
+    m["x"] = deque([False, True])
+    print(f"{m}")
+    ys = [True, False, True, True]
+
+    print(f"{ys} {ys[-1]} {ys + [False]} {all(ys)} {any(ys)}")
+    _ = ys.pop(0)
+    ys.remove(True)
+    print(f"{ys} {True in ys}")
+    q: list[tuple[int8, str, bool]] = [(1, "b", True), (-1, "a", False)]
+    q.sort()
+    print(f"{q} {max(q)} {dict([(a, c) for a, b, c in q])}")
+    st = {x for x in ys}
+    print(f"{st} {sorted(st)}")
+    lim = deque([True, False, True], maxlen=3)
+    lim.extend([False, False])
+    lim.rotate(1)
+    print(f"{lim} {lim.maxlen()} {lim.first()}")
+    wide: deque[tuple[bool, str]] = deque([(True, "x")])
+    wide.extend([(False, "y"), (True, "z")])
+    print(f"{wide}")
+    wide.clear()
+    print(f"{len(wide)} {list(range(3))}")

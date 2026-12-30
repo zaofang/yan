@@ -145,6 +145,7 @@ pub(crate) fn schemas(g: &Globals, root: &Ty) -> Result<Schemas, String> {
     Ok(Schemas {
         root: "$".into(),
         defs,
+        elems: Vec::new(),
     })
 }
 

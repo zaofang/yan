@@ -47,5 +47,5 @@ pub fn selections(kind: i64, n: i64, r: i64) -> Vec<u64> {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_select(kind: i64, n: i64, r: i64) -> *mut List {
-    leak_list(List::of(1, selections(kind, n, r)))
+    leak_list(List::images(1, selections(kind, n, r)))
 }

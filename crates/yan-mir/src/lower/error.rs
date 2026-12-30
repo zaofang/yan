@@ -46,9 +46,8 @@ impl<'a, 'm> Fn<'a, 'm> {
         self.glue(&e, &ev);
         let empty = self.lit("");
         let note = self.rt(RtFn::Concat, Ty::Ptr, vec![note, empty]);
-        let notes = self.rt(RtFn::ListNew, Ty::Ptr, vec![Operand::Int(1)]);
-        let slot = self.rt(RtFn::ListPush, Ty::Ptr, vec![notes.clone()]);
-        self.write(&At::Mem(slot, 0), vec![note]);
+        let notes = self.list_new(&Shape::Str);
+        self.append(&notes, &Shape::Str, vec![note]);
         self.copy_to(
             &d.locals.clone(),
             Self::variant_value(&ds, "Err", vec![message, notes]),

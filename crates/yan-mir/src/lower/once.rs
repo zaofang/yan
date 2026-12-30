@@ -113,7 +113,7 @@ impl<'m> Fn<'_, 'm> {
                 let words = LAZY_VALUE as i128 + e.width() as i128;
                 let p = self.rt(RtFn::Alloc, Ty::Ptr, vec![Operand::Int(words)]);
                 self.set_state(&p, 0);
-                self.write(&At::Mem(p.clone(), LAZY_INIT), f);
+                self.write(&At::Words(p.clone(), LAZY_INIT), f);
                 set(self, vec![p]);
             }
             (id::STD_SYNC_ONCE_GET, [(_, o)]) => {
@@ -124,7 +124,7 @@ impl<'m> Fn<'_, 'm> {
                 };
                 let ds = d.shape.clone();
                 self.some_if(ok, &dst, &ds, |me| {
-                    let v = me.read(&At::Mem(p.clone(), ONCE_VALUE), &e);
+                    let v = me.read(&At::Words(p.clone(), ONCE_VALUE), &e);
                     me.clone_value(v, &e)
                 })?;
             }
@@ -135,7 +135,7 @@ impl<'m> Fn<'_, 'm> {
                 let (set_b, empty) = self.branch(done);
                 let join = self.block_new();
                 self.cur = set_b;
-                let v = self.read(&At::Mem(p.clone(), ONCE_VALUE), &e);
+                let v = self.read(&At::Words(p.clone(), ONCE_VALUE), &e);
                 let v = self.clone_value(v, &e)?;
                 set(self, v);
                 self.goto(join);
@@ -148,12 +148,12 @@ impl<'m> Fn<'_, 'm> {
                 let (first, lost) = self.branch(won);
                 self.cur = lost;
                 self.glue(&e, &r);
-                let v = self.read(&At::Mem(p.clone(), ONCE_VALUE), &e);
+                let v = self.read(&At::Words(p.clone(), ONCE_VALUE), &e);
                 let v = self.clone_value(v, &e)?;
                 set(self, v);
                 self.goto(join);
                 self.cur = first;
-                self.write(&At::Mem(p.clone(), ONCE_VALUE), r.clone());
+                self.write(&At::Words(p.clone(), ONCE_VALUE), r.clone());
                 self.publish(&p);
                 let r = self.clone_value(r, &e)?;
                 set(self, r);
@@ -166,7 +166,7 @@ impl<'m> Fn<'_, 'm> {
                 let (set_b, rest) = self.branch(done);
                 let join = self.block_new();
                 self.cur = set_b;
-                let v = self.read(&At::Mem(p.clone(), LAZY_VALUE), &e);
+                let v = self.read(&At::Words(p.clone(), LAZY_VALUE), &e);
                 let v = self.clone_value(v, &e)?;
                 set(self, v);
                 self.goto(join);
@@ -179,17 +179,17 @@ impl<'m> Fn<'_, 'm> {
                 let now_set = self.scalar_op(ScalarOp::Eq, I64, vec![old, Operand::Int(SET)]);
                 let (late, running) = self.branch(now_set);
                 self.cur = late;
-                let v = self.read(&At::Mem(p.clone(), LAZY_VALUE), &e);
+                let v = self.read(&At::Words(p.clone(), LAZY_VALUE), &e);
                 let v = self.clone_value(v, &e)?;
                 set(self, v);
                 self.goto(join);
                 self.cur = running;
                 self.finish(Term::Panic("deadlock.lazy_reentry"));
                 self.cur = go;
-                let f = self.read(&At::Mem(p.clone(), LAZY_INIT), &init_fn(&e));
+                let f = self.read(&At::Words(p.clone(), LAZY_INIT), &init_fn(&e));
                 let r = self.call_closure(&f, &[], &e);
                 self.glue(&init_fn(&e), &f);
-                self.write(&At::Mem(p.clone(), LAZY_VALUE), r.clone());
+                self.write(&At::Words(p.clone(), LAZY_VALUE), r.clone());
                 self.publish(&p);
                 let r = self.clone_value(r, &e)?;
                 set(self, r);
@@ -214,7 +214,7 @@ impl<'m> Fn<'_, 'm> {
             let (yes, no) = self.branch(pending);
             let join = self.block_new();
             self.cur = yes;
-            let f = self.read(&At::Mem(block.clone(), LAZY_INIT), &init_fn(inner));
+            let f = self.read(&At::Words(block.clone(), LAZY_INIT), &init_fn(inner));
             self.glue(&init_fn(inner), &f);
             self.goto(join);
             self.cur = no;
@@ -227,7 +227,7 @@ impl<'m> Fn<'_, 'm> {
             let (yes, no) = self.branch(done);
             let join = self.block_new();
             self.cur = yes;
-            let v = self.read(&At::Mem(block.clone(), at), inner);
+            let v = self.read(&At::Words(block.clone(), at), inner);
             self.glue(inner, &v);
             self.goto(join);
             self.cur = no;

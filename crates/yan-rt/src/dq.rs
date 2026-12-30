@@ -146,7 +146,7 @@ pub unsafe extern "C" fn yan_rt_dq_extend(l: *mut List, src: *mut List) -> *mut 
     let (l, src) = unsafe { (&mut *l, *Box::from_raw(src)) };
     let (w, limit) = (l.stride(), l.limit);
     let evicted = extend(&mut l.edit(), w, limit, &src.slots());
-    leak_list(List::of(l.words(), evicted))
+    leak_list(List::images(l.words(), evicted))
 }
 
 /// Rotate right by `n` (left when negative).
@@ -170,7 +170,7 @@ pub unsafe extern "C" fn yan_rt_dq_take(l: *mut List) -> *mut List {
     // SAFETY: the caller's contract.
     let l = unsafe { &mut *l };
     let all = std::mem::take(&mut *l.edit());
-    leak_list(List::of(l.words(), all))
+    leak_list(List::images(l.words(), all))
 }
 
 /// 1 when some element equals `x`, by the schema text `yan_rt::map` parses.
@@ -211,7 +211,7 @@ mod tests {
     use super::*;
 
     fn deque(limit: i64, xs: &[u64]) -> List {
-        let mut l = List::of(1, xs.to_vec());
+        let mut l = List::images(1, xs.to_vec());
         l.limit = limit;
         l
     }

@@ -269,14 +269,14 @@ impl<'a, 'm> Fn<'a, 'm> {
             ),
             Shape::Rec(..) if std == Some("JsonError") => {
                 let buf = self.rt(RtFn::Alloc, Ty::Ptr, vec![Operand::Int(v.len() as i128)]);
-                self.write(&At::Mem(buf.clone(), 0), v.to_vec());
+                self.write(&At::Words(buf.clone(), 0), v.to_vec());
                 let r = self.rt(RtFn::JsonErrorShow, Ty::Ptr, vec![buf.clone()]);
                 self.free(RtFn::EnvFree, buf);
                 r
             }
             Shape::Rec(..) if std == Some("CsvError") => {
                 let buf = self.rt(RtFn::Alloc, Ty::Ptr, vec![Operand::Int(v.len() as i128)]);
-                self.write(&At::Mem(buf.clone(), 0), v.to_vec());
+                self.write(&At::Words(buf.clone(), 0), v.to_vec());
                 let r = self.rt(RtFn::CsvErrorShow, Ty::Ptr, vec![buf.clone()]);
                 self.free(RtFn::EnvFree, buf);
                 r
@@ -332,6 +332,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     f: RtFn::HeapSort,
                     args: vec![l.clone(), schema],
                 });
+                self.restore(&l, e, false);
                 let inner = self.show(std::slice::from_ref(&l), &Shape::List(e.clone()), nested)?;
                 self.free(RtFn::ListFree, l);
                 let open = self.lit("heap(");
@@ -355,6 +356,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             }
             Shape::Deque(e) => {
                 let l = self.rt(RtFn::ListCopy, Ty::Ptr, v.to_vec());
+                self.restore(&l, e, false);
                 let inner = self.show(std::slice::from_ref(&l), &Shape::List(e.clone()), nested)?;
                 self.free(RtFn::ListFree, l);
                 let open = self.lit("deque(");
@@ -391,8 +393,8 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let r = self.concat2(Operand::Local(out), comma);
                 self.emit(Inst::Copy { dst: out, src: r });
                 self.goto(skip);
-                let at = self.list_at(list, Operand::Local(i), e);
-                let ev = self.read(&At::Mem(at, 0), e);
+                let at = self.item_at(list, Operand::Local(i), s);
+                let ev = self.read(&at, e);
                 let es = self.show(&ev, e, true)?;
                 let r = self.concat2(Operand::Local(out), es);
                 self.emit(Inst::Copy { dst: out, src: r });
@@ -429,10 +431,10 @@ impl<'a, 'm> Fn<'a, 'm> {
             me.emit(Inst::Copy { dst: out, src: r });
             me.goto(skip);
             let at = me.rt(RtFn::MapAt, Ty::Ptr, vec![m.clone(), i]);
-            let kv = me.read(&At::Mem(at.clone(), 0), k);
+            let kv = me.read(&At::Words(at.clone(), 0), k);
             let ks = me.show(&kv, k, true)?;
             let colon = me.lit(": ");
-            let ev = me.read(&At::Mem(at, k.width() as u32), e);
+            let ev = me.read(&At::Words(at, k.width() as u32), e);
             let es = me.show(&ev, e, true)?;
             let r = me.concat(vec![Operand::Local(out), ks, colon, es]);
             me.emit(Inst::Copy { dst: out, src: r });
@@ -468,7 +470,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             me.emit(Inst::Copy { dst: out, src: r });
             me.goto(skip);
             let at = me.rt(RtFn::MapAt, Ty::Ptr, vec![m.clone(), i]);
-            let kv = me.read(&At::Mem(at, 0), k);
+            let kv = me.read(&At::Words(at, 0), k);
             let ks = me.show(&kv, k, true)?;
             let r = me.concat2(Operand::Local(out), ks);
             me.emit(Inst::Copy { dst: out, src: r });
@@ -544,7 +546,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 if Self::has_heap(e) {
                     let n = self.rt(RtFn::ListLen, I64, vec![l.clone()]);
                     self.each(n, |me, i| {
-                        let at = At::Mem(me.list_at(l.clone(), i, e), 0);
+                        let at = me.item_at(l.clone(), i, s);
                         let ev = me.read(&at, e);
                         let c = me.clone_value(ev, e)?;
                         me.write(&at, c);
@@ -561,7 +563,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     let p = me.rt(RtFn::MapAt, Ty::Ptr, vec![m.clone(), i]);
                     for (at, s) in [(0, k), (k.width() as u32, e)] {
                         if Self::has_heap(s) {
-                            let at = At::Mem(p.clone(), at);
+                            let at = At::Words(p.clone(), at);
                             let x = me.read(&at, s);
                             let c = me.clone_value(x, s)?;
                             me.write(&at, c);
@@ -728,7 +730,7 @@ impl<'a, 'm> Fn<'a, 'm> {
     /// `key`'s slots in a fresh block, freed with `EnvFree`.
     pub(super) fn key_buf(&mut self, key: Vec<Operand>) -> Operand {
         let buf = self.rt(RtFn::Alloc, Ty::Ptr, vec![Operand::Int(key.len() as i128)]);
-        self.write(&At::Mem(buf.clone(), 0), key);
+        self.write(&At::Words(buf.clone(), 0), key);
         buf
     }
 
