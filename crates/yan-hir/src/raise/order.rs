@@ -113,8 +113,8 @@ pub(super) struct Built {
 }
 
 /// The values `s` may start, from the statements `rest` after it ([`Built`]), each with the
-/// place, `at`, of its temporary: the one [`Fold::built`] takes is the first read as often as
-/// it says.
+/// place, `at`, of its temporary. [`Fold::built`] takes the first whose `reads` is how often
+/// the temporary is read, which raise counts for a closure's body only when it reaches it.
 fn built(s: &y::Stmt, rest: &[y::Stmt], at: usize) -> Vec<Built> {
     use y::StmtKind as K;
     let K::Let {
@@ -191,7 +191,9 @@ impl Fold<'_> {
     /// one folded in, and is read before `n` in the same statement, or is bound in place because
     /// its own fold is refused (#4651); a value built between them ([`Built`]) that carries an
     /// effect bound after `n` counts as such a temporary, a comprehension as one bound in place,
-    /// since raise may print its loop there (#4666).
+    /// since raise may print its loop there, and so does any other statement printed in place
+    /// that has or carries an effect, as the stores of an `evolve` raise prints in place, where
+    /// `n` is read at all (#4666).
     fn read_late(&self, own: &Footprint, effects: bool, n: &str, rest: &[y::Stmt]) -> bool {
         if !effects
             && !self
@@ -203,14 +205,20 @@ impl Fold<'_> {
         }
         let at = self.at(n);
         let mut carrying = std::collections::HashSet::new();
+        // The last statement that builds a value built for a temporary.
+        let mut building = None;
+        // A value built, or a statement, printed in place between `n` and its read that has an
+        // effect or carries one folded in; it counts only where `n` is read.
+        let mut in_place = false;
         for (k, s) in rest.iter().enumerate() {
             let mut uses = HashMap::new();
             count_stmts(std::slice::from_ref(s), &mut uses);
             if uses.contains_key(n) {
-                return reads(s)
-                    .iter()
-                    .take_while(|m| m.as_str() != n)
-                    .any(|m| carrying.contains(m));
+                return in_place
+                    || reads(s)
+                        .iter()
+                        .take_while(|m| m.as_str() != n)
+                        .any(|m| carrying.contains(m));
             }
             if let Some((b, built)) = self.built_at(s) {
                 let end = built.end.min(rest.len() - k - 1);
@@ -222,21 +230,27 @@ impl Fold<'_> {
                         .iter()
                         .any(|t| t.effect && t.at > at)
                 {
-                    if built.printed || !self.built_placed(b, &rest[k + 1 + end..]) {
-                        return true;
-                    }
+                    in_place |= built.printed || !self.built_placed(b, &rest[k + 1 + end..]);
                     carrying.insert(b.to_owned());
                 }
+                building = Some(k + end);
                 continue;
             }
-            if let y::StmtKind::Let {
+            let y::StmtKind::Let {
                 pat: y::Pat::Bind(m),
                 rhs,
                 ..
             } = &s.kind
-                && generated(m)
-                && (effect(rhs) || uses.keys().any(|u| carrying.contains(u)))
-            {
+            else {
+                // Any other statement is printed in place, except one that builds a value and a
+                // join point, whose body runs where a jump reaches it.
+                in_place |= building.is_none_or(|e| k > e)
+                    && !matches!(s.kind, y::StmtKind::Jp { .. })
+                    && (effects_in(std::slice::from_ref(s))
+                        || uses.keys().any(|u| carrying.contains(u)));
+                continue;
+            };
+            if generated(m) && (effect(rhs) || uses.keys().any(|u| carrying.contains(u))) {
                 if let Some((m, r)) = self.single_use(s)
                     && !self.placed(r, m, &rest[k + 1..])
                 {
@@ -247,6 +261,17 @@ impl Fold<'_> {
         }
         false
     }
+}
+
+/// Whether a statement of `ss` has an effect of its own ([`effect`]), at any depth. A closure's
+/// body is not run where the closure is built.
+fn effects_in(ss: &[y::Stmt]) -> bool {
+    use y::StmtKind as K;
+    ss.iter().any(|s| match &s.kind {
+        K::Let { rhs, .. } | K::Rhs(rhs) | K::Assign { rhs, .. } => effect(rhs),
+        K::Become(_) | K::Asm { .. } => true,
+        k => blocks(k).into_iter().any(|b| effects_in(&b.stmts)),
+    })
 }
 
 /// The names statement `s` reads directly, its callee first (#4461) and then in argument order;
