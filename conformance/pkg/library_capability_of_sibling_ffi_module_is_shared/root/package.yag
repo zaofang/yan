@@ -1,0 +1,1 @@
+package: Package = Package(name="@conf/library_capability_of_sibling_ffi_module_is_shared", version="1.0.0", yan="1.x", platform="cli", edition="next", capabilities=["io", "c"], allow_ffi=["@conf/library_capability_of_sibling_ffi_module_is_shared"])

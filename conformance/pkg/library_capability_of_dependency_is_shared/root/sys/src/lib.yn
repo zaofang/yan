@@ -1,0 +1,7 @@
+pub ready() -> bool uses c = True
+
+pub twice(f: par (int) -> bool) -> bool uses c =
+  par
+    let a = f(1)
+    let b = f(2)
+  a and b

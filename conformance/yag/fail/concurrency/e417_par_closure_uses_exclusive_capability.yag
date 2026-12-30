@@ -1,0 +1,29 @@
+# spec: 4.6, 6.4, 7.1, 9.3
+# rows: R342, R436, R1292, R1574, R1575
+# note: a closure that uses an exclusive capability is not Sync, so passing it to a `par` parameter, and a `par for` body that uses one, collecting or streaming, directly or through a call, is E417 (#2371)
+# expect: E417 at 22:18
+# expect: E417 at 25:12
+# expect: E417 at 28:5
+
+@capability
+trait Counter:
+    def bump(self: Self) -> int: ...
+
+def one() -> int uses counter:
+    return counter.bump()
+
+def twice(f: par Callable[[int], int]) -> int uses counter:
+    par:
+        a = f(1)
+        b = f(2)
+    return a + b
+
+def argument() -> int uses counter:
+    return twice(lambda x: counter.bump() + x)
+
+def collecting(xs: list[int]) -> list[int] uses counter:
+    return par [one() + x for x in xs]
+
+def streaming(xs: list[int]) -> None uses counter:
+    par for x in xs:
+        _ = counter.bump()

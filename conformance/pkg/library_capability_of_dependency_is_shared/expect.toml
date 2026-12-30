@@ -1,0 +1,4 @@
+spec = "7.1, 12.2"
+rows = "R342"
+note = "a dependency's function that declares its library's capability passes a shared capability, so two `par` branches, a closure passed to a `par` parameter and a `par for` body that use it check clean (#2371)"
+command = ["check"]
