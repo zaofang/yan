@@ -171,10 +171,13 @@ fn a_closure_with_an_exclusive_capability_borrowed_by_two_branches_is_e417() {
 }
 
 #[test]
-fn a_capability_whose_trait_the_module_does_not_declare_is_exclusive() {
-    // A sibling module's or a dependency's capability: the linker copies the functions that
-    // use it, never its trait, so only the `cap` type names it.
-    let src = "fn other(cap meter: Meter) -> i64 {
+fn a_copied_capability_trait_is_exclusive_and_no_trait_is_not() {
+    // A sibling module's or a dependency's capability: the linker copies its trait in under its
+    // qualified name, beside the functions that use it, and the `cap` type names it bare.
+    let src = "trait counting.Meter {
+    fn read(let self: Self) -> i64
+}
+fn other(cap meter: Meter) -> i64 {
     ret 1
 }
 fn f(cap meter: Meter) -> i64 {
@@ -196,8 +199,11 @@ fn both_meter(cap meter: Meter, let f: par Fn(let i64) -> i64) -> i64 {
 ";
     assert_eq!(
         codes(src),
-        [("E402".to_owned(), 7), ("E417".to_owned(), 13)]
+        [("E402".to_owned(), 10), ("E417".to_owned(), 16)]
     );
+    // With no trait the module holds, the capability is a library's or a built-in's: shared.
+    let traitless = &src[src.find("fn other").unwrap()..];
+    assert_eq!(codes(traitless), []);
 }
 
 #[test]
@@ -218,6 +224,9 @@ fn f(cap io: Io) -> Unit {
     // A record named like a capability another module declares leaves that capability exclusive
     // and std's `io` and `time` shared.
     let record = "record Meter { n: i64 }
+trait counting.Meter {
+    fn read(let self: Self) -> i64
+}
 fn other(cap meter: Meter) -> i64 {
     ret 1
 }

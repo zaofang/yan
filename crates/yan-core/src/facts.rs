@@ -226,6 +226,16 @@ pub fn capability_type(name: &str) -> String {
         .collect()
 }
 
+/// The capability trait a `uses` name stands for: a written trait (`uses Kv as cache`) is
+/// itself, a binding name is its [`capability_type`] (7.1).
+pub fn uses_trait(name: &str) -> String {
+    if name.chars().next().is_some_and(char::is_uppercase) {
+        name.to_owned()
+    } else {
+        capability_type(name)
+    }
+}
+
 /// The authority an extern item requires (12.2); `uses none` is the explicit purity claim.
 pub fn foreign_capability(lib: &str, uses_none: bool) -> Option<Named> {
     (!uses_none).then(|| Named {
