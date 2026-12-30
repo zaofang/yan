@@ -1,0 +1,22 @@
+module m
+
+fn zero(cap io: Io, let f: f64) -> Unit {
+    let z: bool = eq_f64(let f, let 0.0)
+    if z { std.io.print(cap io, let "zero") }
+    ret ()
+}
+
+fn main(cap io: Io) -> Unit {
+    let n: i64 = 0
+    let a: f64 = div_i64(let n, let 9007199254740993)
+    zero(cap io, let a)
+    let b: f64 = div_i64(let n, let 9223372036854775807)
+    zero(cap io, let b)
+    let c: f64 = div_i64(let n, let -9223372036854775808)
+    zero(cap io, let c)
+    let m: u64 = 0
+    let d: f64 = div_u64(let m, let 18446744073709551615)
+    zero(cap io, let d)
+    std.io.print(cap io, let "done")
+    ret ()
+}
