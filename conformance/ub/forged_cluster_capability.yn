@@ -1,0 +1,10 @@
+-- spec: 6.7, 6.9
+-- rows: R672
+-- note: a `Cluster` read from bytes is a forged capability (6.7 item 9), as every std capability is; the check missed it and the program ran on (#4437)
+-- ub: 9
+
+main() =
+  var b: u8 = 1
+  let p = Ptr.of(&b).cast[Cluster]()
+  unsafe
+    let s = p.read()
