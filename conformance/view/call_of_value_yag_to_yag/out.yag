@@ -1,0 +1,19 @@
+def inc(x: int) -> int:
+    return x + 1
+
+def pick(n: int) -> Callable[[int], int] uses io:
+    io.print(f"pick {n}")
+    return inc
+
+def eff(n: int) -> int uses io:
+    io.print(f"eff {n}")
+    return n
+
+pub def main() uses io:
+    fs: list[Callable[[int], int]] = [inc, inc]
+    i = 1
+    io.print(f"{fs[i](5)}")
+    t = (inc, 2)
+    io.print(f"{t[0](3)} {(lambda y: y * 2)(6)}")
+    v = pick(1)(eff(2))
+    io.print(f"{v}")

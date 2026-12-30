@@ -1,0 +1,6 @@
+inc(x: int) -> int = x + 1
+
+pub main() uses io =
+  let fs = [inc]
+  let i = 0
+  io.print("\(fs[i](5))")

@@ -1,0 +1,4 @@
+spec = "16.4, 16.5"
+rows = ["R559", "R565"]
+as = "yag"
+note = "a function used as a value prints by its name: elaboration makes it the lambda that calls it, with parameter names no surface can write (E110), and raise prints back the function, one parameter or two, failing or not, a module function or a builtin as `key=` (#4461)"

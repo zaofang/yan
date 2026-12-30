@@ -1,0 +1,22 @@
+module in
+
+fn inc(let x: i64) -> i64 {
+    let _t1: i64 = add_checked_i64(let x, let 1)
+    ret _t1
+}
+
+pub fn main(cap io: Io) -> Unit {
+    let _t2: Fn(let i64) -> i64 = fn [](let _inc_0: i64) -> i64 {
+        let _t1: i64 = inc(let _inc_0)
+        ret _t1
+    }
+    var _t3: List[Fn(let i64) -> i64] = std.list.new[Fn(let i64) -> i64]()
+    std.list.append[Fn(let i64) -> i64](inout _t3, sink _t2)
+    let fs: List[Fn(let i64) -> i64] = move _t3
+    let i: i64 = 0
+    let _t4: Fn(let i64) -> i64 = fs[i]
+    let _t5: i64 = _t4(let 5)
+    let _t6: Str = std.fmt.show[i64](let _t5)
+    std.io.print(cap io, let _t6)
+    ret ()
+}

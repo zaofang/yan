@@ -1,0 +1,31 @@
+class Bad:
+    code: int
+
+def inc(x: int) -> int:
+    return x + 1
+
+def add(a: int, b: int) -> int:
+    return a + b
+
+def check(x: int) -> int fail Bad:
+    if x < 0:
+        fail Bad(code=x)
+    return x
+
+def make() -> Callable[[int], int]:
+    return inc
+
+def fold(f: Callable[[int, int], int], xs: list[int]) -> int:
+    acc = 0
+    for x in xs:
+        acc = f(acc, x)
+    return acc
+
+def run(f: Callable[[int], int, fail(Bad)], v: int) -> int fail Bad:
+    return f(v)?
+
+pub def main() uses io:
+    fs: list[Callable[[int], int]] = [inc]
+    g: Callable[[int], int] = make()
+    r = run(check, -7) else e -> e.code
+    io.print(f"{len(fs)} {g(1)} {fold(add, [1, 2])} {r} {sorted(['bb', 'a'], key=len)}")
