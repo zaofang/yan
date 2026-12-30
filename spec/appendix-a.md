@@ -906,6 +906,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1582 | a program that uses pointers and calls C gives the same result on the interpreter as in native code: C sees each allocation it can reach at one address, and a pointer it returns, stores or keeps into one stays valid; `--ub` and `--backend machine` call only a closed table of `libm` functions (RFC 0237, #4682) | 6.1 |
 | R1583 | a type's own `drop` runs first, on the whole value, then the fields it leaves drop in declaration order; a copy of a value whose type has its own `Drop`, or that holds one, is E428 wherever a copy of a `@linear` value is (RFC 0238, #4681) | 4.2, 5.4, 25 |
 | R1584 | dropping an `Owned[T, f]`, the result of an extern item or the payload of an `Option` one, calls the extern function `f` once with its pointer and needs no capability; `f` takes one `Ptr[T]` (E200, E201 otherwise); `p.raw()` is the pointer and `p.into_raw()` takes `p` and leaves freeing it to the caller (RFC 0239, #1524 item 2) | 12.5 |
+| R1585 | a `scoped fn` parameter of an extern item is two C parameters, a function and its context, and an `escaping fn` one is three, with the function that drops the context; the function takes the declared parameters, then the context; the call lends a `scoped` closure and takes an `escaping` one; a panic in a callback ends the process and unwinds no C frame (RFC 0240, #1524 item 3) | 12.5, 12.7 |
 
 <!-- /rows -->
 

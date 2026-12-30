@@ -59,7 +59,7 @@ impldef   = ["unsafe"] "impl" [tparams] tpath ["[" type {"," type} "]"] "for" ty
 constdef  = "let" NAME ":" type "=" expr NEWLINE                  -- top level, stage 0 (R444), or a `Lazy` (R1324)
 externdef = "unsafe" "extern" STRING "lib" NAME ["link" STRING] NEWLINE INDENT
             {xitem} DEDENT                                             -- ffi modules only
-xitem     = {attr} ("safe" | "unsafe") (NAME "(" [xparam {"," xparam}] ")" ["->" vtype ["from" NAME {"," NAME}]]
+xitem     = {attr} ("safe" | "unsafe") (NAME "(" [xparam {"," xparam} [","]] ")" ["->" vtype ["from" NAME {"," NAME}]]
             ["uses" "none"] ["nonblocking"] | "static" NAME ":" type) NEWLINE
           | "type" TYPENAME "drop" NAME NEWLINE
 xparam    = NAME ":" (type ["=" "len" "(" NAME {"," NAME} ")"] | ("scoped" | "escaping") fntype) | "..."   -- bound count (R1280)

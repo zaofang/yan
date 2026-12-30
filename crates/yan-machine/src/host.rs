@@ -6,12 +6,15 @@
 //! come back. A mirror lives as long as the run and keeps its address, since C may hold a pointer
 //! between calls. Memory that C allocated has no mirror: the machine reads and writes it in place.
 //!
+//! C calls a function of the program through one of a few fixed entries (`yan_rt::ffi::host`),
+//! which find the function by the context it was passed with (RFC 0240).
+//!
 //! `--ub` and `--backend machine` have no host: their C calls reach only the closed table (`ffi`).
 
 use std::collections::{BTreeMap, HashMap};
 
 use yan_mir::RtFn;
-use yan_rt::ffi::host::Block;
+use yan_rt::ffi::host::{self as rt, Block, Entered};
 use yan_rt::ffi::{FLOATS, INTS};
 
 use super::*;
@@ -19,8 +22,11 @@ use super::*;
 /// Addresses below this are the machine's own or no address at all; a process maps nothing there.
 const LOWEST: u64 = 1 << 32;
 
-#[derive(Default)]
 pub(crate) struct Host {
+    /// Reports a stop inside a callback and exits: a C frame is not unwound (12.5).
+    leave: fn(Stop) -> !,
+    /// The function C was passed with each context, and the one that drops it.
+    code: HashMap<(i64, bool), FuncId>,
     /// By allocation.
     mirrors: HashMap<usize, Mirror>,
     /// The allocation mirrored at each host address.
@@ -34,6 +40,15 @@ struct Mirror {
 }
 
 impl Host {
+    pub(crate) fn new(leave: fn(Stop) -> !) -> Host {
+        Host {
+            leave,
+            code: HashMap::new(),
+            mirrors: HashMap::new(),
+            at: BTreeMap::new(),
+        }
+    }
+
     /// The host address of the mirror of allocation `id`, made at its first use.
     fn mirror(&mut self, id: usize, size: usize) -> u64 {
         let m = self.mirrors.entry(id).or_insert_with(|| Mirror {
@@ -167,10 +182,16 @@ impl Machine<'_> {
     pub(super) fn host_call(&mut self, f: RtFn, a: &[Val]) -> Result<Val, Stop> {
         let (link, sym) = (self.str_of(a[0].addr())?, self.str_of(a[1].addr())?);
         let kind = a[2].int() as i64;
+        let code = yan_rt::ffi::code_mask(kind);
         let mut keep = Vec::new();
         let mut ints = [0i64; INTS];
         for (i, v) in a[3..3 + INTS].iter().enumerate() {
-            ints[i] = if kind >> 8 >> i & 1 == 1 {
+            ints[i] = if code >> i & 1 == 1 {
+                // `fn, ctx` or `fn, ctx, drop` (12.7).
+                let release = i >= 2 && code >> (i - 2) & 1 == 1;
+                let context = a[3 + if release { i - 1 } else { i + 1 }];
+                self.entry(*v, context, release)?
+            } else if kind >> 8 >> i & 1 == 1 {
                 let c =
                     yan_rt::ffi::c_string(&self.str_of(v.addr())?).map_err(Stop::Unsupported)?;
                 keep.push(c);
@@ -186,17 +207,72 @@ impl Machine<'_> {
         self.send_mirrors();
         self.called_c = true;
         let checks = kind & yan_rt::ffi::CHECKS;
+        let mut called = |e: Entered| self.called(e);
         let r = if f == RtFn::FfiCallF64 {
-            yan_rt::ffi::call_f64(&link, &sym, checks, ints, floats).map(Val::F)
+            rt::with_handler(&mut called, || {
+                yan_rt::ffi::call_f64(&link, &sym, checks, ints, floats)
+            })
+            .map(Val::F)
         } else {
-            yan_rt::ffi::call(&link, &sym, kind as u8, checks, ints, floats).map(|r| {
-                match kind as u8 {
-                    0 => self.value_from_c(r as u64),
-                    _ => Val::I(r.into()),
-                }
+            rt::with_handler(&mut called, || {
+                yan_rt::ffi::call(&link, &sym, kind as u8, checks, ints, floats)
+            })
+            .map(|r| match kind as u8 {
+                0 => self.value_from_c(r as u64),
+                _ => Val::I(r.into()),
             })
         };
         self.receive_mirrors();
         r.map_err(Stop::Unsupported)
+    }
+
+    /// The address C gets for the function `f`, passed with `context`.
+    fn entry(&mut self, f: Val, context: Val, release: bool) -> Result<i64, Stop> {
+        let id = FuncId::try_from(f.int() - FUNC_TAG)
+            .map_err(|_| Stop::Fault("a callback that is not a function".into()))?;
+        let ctx = self.host_word(context) as i64;
+        let host = self.host.as_mut().expect("a host run");
+        host.code.insert((ctx, release), id);
+        if release {
+            return Ok(rt::release_entry() as i64);
+        }
+        let func = &self.prog.funcs[id as usize];
+        let ints = func.locals[..func.params as usize - 1].iter();
+        let ints = ints.filter(|t| **t != Ty::F64).count();
+        Ok(rt::entry(ints, func.ret == [Ty::F64]) as i64)
+    }
+
+    /// Runs the function that C called, in the middle of `host_call`.
+    fn called(&mut self, e: Entered) -> u64 {
+        self.receive_mirrors();
+        let host = self.host.as_ref().expect("a host run");
+        let (leave, id) = (host.leave, host.code.get(&(e.ctx, e.release)).copied());
+        let r = match id {
+            Some(id) => self.call_from_c(id, &e),
+            None => Err(Stop::Fault(
+                "C called back with a context it was not given".into(),
+            )),
+        };
+        let r = r.unwrap_or_else(|stop| leave(stop));
+        self.send_mirrors();
+        r
+    }
+
+    fn call_from_c(&mut self, id: FuncId, e: &Entered) -> Result<u64, Stop> {
+        let func = &self.prog.funcs[id as usize];
+        let (mut ints, mut floats) = (e.ints.iter(), e.floats.iter());
+        let mut args = Vec::new();
+        for t in &func.locals[..func.params as usize - 1] {
+            args.push(match t {
+                Ty::F64 => Val::F(*floats.next().expect("counted")),
+                t => match (t, self.value_from_c(*ints.next().expect("counted") as u64)) {
+                    (Ty::Int(t), Val::I(v)) => Val::I(ops::wrap(*t, v)),
+                    (_, v) => v,
+                },
+            });
+        }
+        args.push(self.value_from_c(e.ctx as u64));
+        let r = self.call(id, args)?;
+        Ok(r.first().map_or(0, |v| self.host_word(*v)))
     }
 }

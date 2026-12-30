@@ -161,7 +161,8 @@ fn bytes_mut(buf: &mut [u64]) -> &mut [u8] {
 /// Calls `sym` of `link` with the views of `plan`: `data` holds each view's element words, in
 /// the order of [`Plan::views`]. Counts are filled and checked, each view is packed into a C
 /// array whose address takes its slot, and a `MutView` is written back after the call. The
-/// result is narrowed to `kind` as [`super::call`] does, and `check` holds its error-slot bits.
+/// result is narrowed to `kind` as [`super::call`] does, or is the bits of an `f64` for
+/// [`super::F64_KIND`], and `check` holds its error-slot bits.
 #[allow(clippy::too_many_arguments)]
 pub fn call(
     link: &str,
@@ -211,7 +212,10 @@ pub fn call(
         ints[*i] = buf.as_ptr() as i64;
         bufs.push(buf);
     }
-    let r = super::call(link, sym, kind, check, ints, floats)?;
+    let r = match kind {
+        super::F64_KIND => super::call_f64(link, sym, check, ints, floats)?.to_bits() as i64,
+        _ => super::call(link, sym, kind, check, ints, floats)?,
+    };
     for (((_, elem, mutable), d), buf) in views.iter().zip(data.iter_mut()).zip(&mut bufs) {
         if *mutable {
             unpack(elem, buf, d);

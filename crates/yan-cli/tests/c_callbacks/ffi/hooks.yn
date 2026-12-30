@@ -1,0 +1,58 @@
+-- Each shape of callback, called at once, after the call that passed it, and inside another.
+-- stdout:
+-- fold 21.5
+-- best 30
+-- none
+-- all True False
+-- nested True
+-- fired 23
+-- fired 45
+-- dropped 2
+-- end
+
+unsafe extern "C" lib hooks link "yanhooks"
+  unsafe hook(f: escaping (i8, i64) -> i32)
+  unsafe fire(x: i64) -> i64
+  unsafe unhook() -> i32
+  unsafe fold(xs: View[f64], len: u64 = len(xs), f: scoped (f64, i64, f64) -> f64) -> f64
+  unsafe best(
+      xs: View[i32],
+      len: u64 = len(xs),
+      pick: scoped (Ptr[i32]?, Ptr[i32], bool) -> Ptr[i32]?,
+  ) -> Ptr[i32]?
+  unsafe all(len: u64, f: scoped (u64) -> bool) -> bool
+
+larger(a: Ptr[i32]?, b: Ptr[i32], last: bool) -> Ptr[i32]? =
+  match a
+    None -> Some(b)
+    Some(p) ->
+      unsafe  -- safety: `best` passes elements of the live view
+        if p.read() > b.read() and not last then Some(p) else Some(b)
+
+listen(take name: str, weight: i64) uses hooks =
+  unsafe  -- safety: `hook` keeps the function and its context until `unhook`
+    hook((sign, x) -> if sign < 0 and name.byte_len() == 3 then wrap_as[i32](weight - x) else 0)
+
+main() uses io, hooks =
+  let scale = [1.0, 2.0, 3.0]
+  let xs: List[i32] = [10, 40, 20, 30]
+  let empty: List[i32] = []
+  unsafe  -- safety: `hooks` calls each function with what its declaration says
+    io.print("fold \(fold(scale, (acc, i, x) -> acc + x * scale[i] * 1.5))")
+    match best(xs, larger)
+      Some(p) -> io.print("best \(p.read())")
+      None -> io.print("no best")
+    match best(empty, larger)
+      Some(p) -> io.print("some \(p.read())")
+      None -> io.print("none")
+    let every = all(3, i -> i < 3)
+    let few = all(3, i -> i < 1)
+    io.print("all \(every) \(few)")
+    let nested = all(3, i -> all(i, j -> j < 2 and fold([1.0], (a, i, b) -> a + b) == 1.5))
+    io.print("nested \(nested)")
+    listen("one", 11)
+    listen("two", 30)
+    io.print("fired \(fire(9))")
+    io.print("fired \(fire(-2))")
+    io.print("dropped \(unhook())")
+  io.print("end")

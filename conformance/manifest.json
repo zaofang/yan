@@ -30388,6 +30388,22 @@
    "exit": 0
   },
   {
+   "path": "yn/run/ffi/callback_captures_its_context.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "12.5",
+    "12.7"
+   ],
+   "rows": [
+    "R1585"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "[9, 7, 4, 2]\n[2, 4, 7, 9]\n[7, 2, 9, 4]\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/ffi/drop_bodies_run_once.yn",
    "kind": "run",
    "milestone": "M3",

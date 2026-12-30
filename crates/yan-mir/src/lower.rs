@@ -10,6 +10,7 @@ mod assert;
 mod authority;
 mod bigint;
 mod call;
+mod callback;
 mod chars;
 mod civil;
 mod closure_copy;
@@ -275,6 +276,7 @@ pub fn lower_in(
         sigs: Vec::new(),
         todo: Vec::new(),
         thunks: HashMap::new(),
+        callbacks: HashMap::new(),
         walks: HashMap::new(),
         chan_layouts: HashMap::new(),
         costing,
@@ -309,6 +311,7 @@ pub fn lower_in(
                 Fn::new(&mono, &types, &mut prog.strings, me).closure(c, caps, tys, grants)?
             }
             Todo::Thunk(k, s) => Fn::new(&mono, &types, &mut prog.strings, me).thunk(k, &s),
+            Todo::Callback(c) => Fn::new(&mono, &types, &mut prog.strings, me).callback(&c)?,
             Todo::Walk(w, s) => Fn::new(&mono, &types, &mut prog.strings, me).walk(w, &s)?,
             Todo::Entry(main) => Fn::new(&mono, &types, &mut prog.strings, me).entry(main)?,
         };
@@ -353,6 +356,7 @@ struct Mono<'m> {
     todo: Vec<Todo<'m>>,
     /// The actor thunks made, by kind and shape (`actor.rs`).
     thunks: HashMap<(actor::Thunk, Shape), FuncId>,
+    callbacks: HashMap<callback::Entry, FuncId>,
     /// The walks made, by walk and type (`knot.rs`).
     walks: HashMap<(knot::Walk, Shape), FuncId>,
     chan_layouts: HashMap<String, usize>,
@@ -379,6 +383,8 @@ enum Todo<'m> {
     Closure(&'m y::Closure, Vec<Capture>, Tys<'m>, authority::Bindings),
     /// An actor thunk (`actor.rs`).
     Thunk(actor::Thunk, Shape),
+    /// What C calls for a closure it was passed (`callback.rs`).
+    Callback(callback::Entry),
     /// A walk over a recursive type (`knot.rs`).
     Walk(knot::Walk, Shape),
     /// The entry that reports a failing `main`.

@@ -4059,7 +4059,7 @@ impl<'g, 'm> Cx<'g, 'm> {
     /// call's arguments; `None` is a capability parameter, whose argument [`Self::cap_arg`]
     /// checks, and a parameter past the last argument is one the call leaves to its default.
     /// Whether it reported one.
-    fn conventions(&mut self, c: &Call, params: Vec<Option<(String, Conv)>>) -> bool {
+    pub(crate) fn conventions(&mut self, c: &Call, params: Vec<Option<(String, Conv)>>) -> bool {
         let mut reported = false;
         for (arg, param) in c.args.iter().zip(params) {
             let Some((param, want)) = param else {

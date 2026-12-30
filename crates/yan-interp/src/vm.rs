@@ -2743,7 +2743,7 @@ fn foreign_call(
     })
 }
 
-/// The value of the raw result `r` of a call of `e` that returns no `f64`.
+/// The value of the raw result `r` of a call of `e`; an `f64`'s bits.
 fn foreign_value(e: &yan_mir::ffi::ExternFn, r: i64) -> Value {
     use yan_mir::ffi::Scalar;
     let pointer = |r: i64| {
@@ -2756,6 +2756,7 @@ fn foreign_value(e: &yan_mir::ffi::ExternFn, r: i64) -> Value {
         Some(Scalar::Int(t)) if !t.signed && t.bits == 64 => Value::Int(i128::from(r as u64)),
         Some(Scalar::Int(_)) => Value::Int(i128::from(r)),
         Some(Scalar::Bool) => Value::Bool(r != 0),
+        Some(Scalar::F64) => Value::Float(f64::from_bits(r as u64)),
         Some(Scalar::Ptr) => pointer(r),
         Some(Scalar::NullablePtr) if r == 0 => crate::native::none(),
         Some(Scalar::NullablePtr) => crate::native::some(pointer(r)),

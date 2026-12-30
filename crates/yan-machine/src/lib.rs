@@ -238,10 +238,11 @@ pub fn run_seeded(prog: &Program, ub: bool, seed: u64) -> Result<Vec<Leak>, Stop
 }
 
 /// [`run`] for `yan run` of a program that needs the machine's memory: its C calls are made for
-/// real, as the interpreter makes them (RFC 0237).
-pub fn run_hosted(prog: &Program) -> Result<Vec<Leak>, Stop> {
+/// real, as the interpreter makes them (RFC 0237). `leave` ends the process when the run stops in
+/// a function that C called.
+pub fn run_hosted(prog: &Program, leave: fn(Stop) -> !) -> Result<Vec<Leak>, Stop> {
     let mut m = Machine::new(prog, false, 0, None);
-    m.host = Some(Default::default());
+    m.host = Some(host::Host::new(leave));
     m.run_main()
 }
 

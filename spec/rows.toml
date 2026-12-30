@@ -4498,3 +4498,8 @@ sections = "4.2, 5.4, 25"
 rows = "R1584"
 topic = "dropping an `Owned[T, f]`, the result of an extern item or the payload of an `Option` one, calls the extern function `f` once with its pointer and needs no capability; `f` takes one `Ptr[T]` (E200, E201 otherwise); `p.raw()` is the pointer and `p.into_raw()` takes `p` and leaves freeing it to the caller (RFC 0239, #1524 item 2)"
 sections = "12.5"
+
+[[entry]]
+rows = "R1585"
+topic = "a `scoped fn` parameter of an extern item is two C parameters, a function and its context, and an `escaping fn` one is three, with the function that drops the context; the function takes the declared parameters, then the context; the call lends a `scoped` closure and takes an `escaping` one; a panic in a callback ends the process and unwinds no C frame (RFC 0240, #1524 item 3)"
+sections = "12.5, 12.7"

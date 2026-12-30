@@ -1,0 +1,159 @@
+//! Closures passed to C (12.5, 12.7, RFC 0240). A callback crosses as `{fn, ctx}`, and an
+//! `escaping` one as `{fn, ctx, drop}`. The context is a block that holds the closure's code and
+//! environment. `fn` is an entry with the C signature the extern item declares and the context
+//! last; it calls the closure. `drop` takes the context and drops the closure with it. C calls
+//! both through their C-ABI entry ([`Operand::CFunc`]).
+
+use super::*;
+use crate::ffi::{Callback, Scalar};
+
+/// A function made for C to call, by the closure's shape.
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub(super) enum Entry {
+    Call(Callback, Shape),
+    Drop(Shape),
+}
+
+impl Fn<'_, '_> {
+    /// The C arguments for the closure `a`, passed as a callback of signature `sig`. A scoped
+    /// one is lent, and the caller frees its context after the call; C owns an escaping one.
+    pub(super) fn callback_arg(
+        &mut self,
+        a: &y::Atom,
+        sig: &Callback,
+        escaping: bool,
+    ) -> R<Vec<Operand>> {
+        let (v, s) = self.atom_any(a)?;
+        if !matches!(&s, Shape::Fn(ps, _) if ps.len() == sig.params.len()) {
+            return unsupported("a callback argument that is not a function of its parameters");
+        }
+        let context = self.rt(RtFn::Alloc, Ty::Ptr, vec![Operand::Int(2)]);
+        self.write(&At::Words(context.clone(), 0), v);
+        let call = self.entry_id(Entry::Call(sig.clone(), s.clone()));
+        let mut out = vec![Operand::CFunc(call), context];
+        if escaping {
+            out.push(Operand::CFunc(self.entry_id(Entry::Drop(s))));
+        }
+        Ok(out)
+    }
+
+    fn entry_id(&mut self, e: Entry) -> FuncId {
+        let mut m = self.mono.borrow_mut();
+        if let Some(id) = m.callbacks.get(&e) {
+            return *id;
+        }
+        let id = m.sigs.len() as FuncId;
+        // Only C calls it, so no Yan call reads its signature.
+        m.sigs.push(Sig {
+            params: Vec::new(),
+            ok: Shape::Scalar(Ty::Unit),
+            ret: Shape::Scalar(Ty::Unit),
+            fails: false,
+        });
+        m.todo.push(Todo::Callback(e.clone()));
+        m.callbacks.insert(e, id);
+        id
+    }
+
+    pub(super) fn callback(mut self, e: &Entry) -> R<Func> {
+        let sig = match e {
+            Entry::Call(sig, _) => sig.params.clone(),
+            Entry::Drop(_) => Vec::new(),
+        };
+        let params: Vec<Local> = sig.iter().map(|c| self.local(c_type(*c))).collect();
+        let context = Operand::Local(self.local(Ty::Ptr));
+        self.cur = self.block_new();
+        let (name, ret) = match e {
+            Entry::Call(sig, s) => ("callback", self.callback_call(sig, s, &params, &context)?),
+            Entry::Drop(s) => {
+                let closure = self.read(&At::Words(context.clone(), 0), s);
+                self.glue(s, &closure);
+                self.free(RtFn::EnvFree, context);
+                self.finish(Term::Return(vec![Operand::Unit]));
+                ("callback.drop", Ty::Unit)
+            }
+        };
+        Ok(Func {
+            unsafe_fn: false,
+            name: name.into(),
+            params: params.len() as u32 + 1,
+            inout: Vec::new(),
+            ret: vec![ret],
+            locals: self.locals,
+            pinned: self.pinned,
+            blocks: self.blocks,
+        })
+    }
+
+    /// `p`, a register that C passed as `c`: the bits above the value's own are unspecified.
+    fn narrowed(&mut self, c: Scalar, p: Operand) -> Operand {
+        let t = match c {
+            Scalar::Int(t) if t.bits < 64 => t,
+            Scalar::Bool => IntTy {
+                bits: 8,
+                signed: false,
+            },
+            _ => return p,
+        };
+        let r = self.local(Ty::Int(t));
+        self.emit(Inst::Scalar {
+            dst: Some(r),
+            op: ScalarOp::WrapAs(t),
+            ty: I64,
+            args: vec![p],
+        });
+        Operand::Local(r)
+    }
+
+    /// Calls the closure of shape `s` in `context` with what C passed in `params`, and returns
+    /// its result to C; the result's type.
+    fn callback_call(
+        &mut self,
+        sig: &Callback,
+        s: &Shape,
+        params: &[Local],
+        context: &Operand,
+    ) -> R<Ty> {
+        let Shape::Fn(shapes, ret) = s else {
+            unreachable!("checked where the callback was passed")
+        };
+        let closure = self.read(&At::Words(context.clone(), 0), s);
+        let mut args = vec![closure[1].clone()];
+        let mut tys = vec![Ty::Ptr];
+        for ((c, p), s) in sig.params.iter().zip(params).zip(shapes) {
+            let p = self.narrowed(*c, Operand::Local(*p));
+            args.extend(self.c_value(Some(*c), p, s));
+            tys.extend(s.tys());
+        }
+        let r = self.var((**ret).clone());
+        self.emit(Inst::CallIndirect {
+            dst: r.locals.clone(),
+            code: closure[0].clone(),
+            args,
+            params: tys,
+            ret: ret.tys(),
+        });
+        let r = Self::ops(&r);
+        let r = match sig.ret {
+            None => Operand::Unit,
+            Some(Scalar::NullablePtr) => self.nullable(r, ret)?,
+            Some(Scalar::Bool) => self.pick(r[0].clone(), Operand::Int(1), Operand::Int(0)),
+            Some(_) => r[0].clone(),
+        };
+        self.finish(Term::Return(vec![r]));
+        Ok(match sig.ret {
+            None => Ty::Unit,
+            Some(Scalar::Int(t)) => Ty::Int(t),
+            Some(c) => c_type(c),
+        })
+    }
+}
+
+/// The type of the register that a C value `c` comes in.
+fn c_type(c: Scalar) -> Ty {
+    match c {
+        Scalar::Int(t) if t.bits == 64 => Ty::Int(t),
+        Scalar::F64 => Ty::F64,
+        _ => I64,
+    }
+}

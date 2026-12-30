@@ -21,16 +21,33 @@ pub mod views;
 
 pub const INTS: usize = 8;
 pub const FLOATS: usize = 8;
+/// The integer parameters of a callback, before its context: with that, the six registers that
+/// both conventions have.
+pub const CALLBACK_INTS: usize = 5;
 
 /// The result type code: low 7 bits the width, bit 7 set for signed; 0 for no result.
 pub fn int_kind(bits: u8, signed: bool) -> u8 {
     bits | (u8::from(signed) << 7)
 }
 
+/// The result type code of an `f64`, which is no integer's (`views::call`).
+pub const F64_KIND: u8 = 0xff;
+
 /// The `kind` word native code passes: the result type code in the low byte, then one bit per
 /// integer slot that holds a `*const String` to pass as a C string, then the `check` bits.
 pub fn kind_word(kind: u8, cstr_mask: u32, check: i64) -> i64 {
     i64::from(kind) | i64::from(cstr_mask) << 8 | check
+}
+
+/// The bits of a kind word that mark the integer slots in `mask` as code of the program that C is
+/// to call back.
+pub fn code_bits(mask: u32) -> i64 {
+    i64::from(mask) << 32
+}
+
+/// The integer slots a kind word marks as code.
+pub fn code_mask(kind: i64) -> u32 {
+    (kind >> 32) as u32
 }
 
 /// `check` bit: save the thread's error slot right after the call, for `last_code` (RFC 0135 D1).
