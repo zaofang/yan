@@ -16355,22 +16355,6 @@
    "exit": 0
   },
   {
-   "path": "yag/run/lenient/n07_renamed_type_shows_renamed.yag",
-   "kind": "run",
-   "milestone": "M1",
-   "spec": [
-    "14.4",
-    "16.1"
-   ],
-   "rows": [
-    "R1583"
-   ],
-   "flags": [],
-   "expect": [],
-   "stdout": "3 4\nHttpError(status=3)\n",
-   "exit": 0
-  },
-  {
    "path": "yag/run/lenient/n08_dataclass.yag",
    "kind": "run",
    "milestone": "M1",
@@ -51267,6 +51251,31 @@
     ],
     "exit": 101,
     "milestone": "M2b"
+   }
+  },
+  {
+   "path": "cli/n07-renamed-type-shows-renamed",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "14.4",
+    "16.1"
+   ],
+   "rows": [
+    "R1583"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "14.4, 16.1",
+    "rows": [
+     "R1583"
+    ],
+    "note": "N07 renames `HTTPError` to `HttpError` throughout the module, in interpolations too, before anything reads the name, so the shown value has the renamed name (#4678)",
+    "command": [
+     "run",
+     "m.yag"
+    ]
    }
   },
   {

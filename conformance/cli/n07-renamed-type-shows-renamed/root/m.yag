@@ -1,0 +1,7 @@
+class HTTPError:
+    status: int
+
+def main() uses io:
+    e = HTTPError(status=3)
+    io.print(f"{e.status} {HTTPError(status=4).status}")
+    io.print(str(e))

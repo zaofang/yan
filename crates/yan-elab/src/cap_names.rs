@@ -253,7 +253,10 @@ pub(crate) fn check(m: &j::Module, cx: &mut Cx) {
             j::ItemKind::Trait(t) if is_capability(it) && !cx.links.is_std(&t.name) => {
                 if let Some(b) = built_in_name(crate::package::own_name(&t.name)) {
                     let msg = yan_diag::message("E346.trait", &[("t", &t.name), ("b", b)]);
-                    cx.err(HIDES, it.name_span, &t.name, msg);
+                    // At the trait's name, which Yan's item span starts before (`trait Io`).
+                    let own = crate::package::own_name(&t.name);
+                    let at = word_span(cx, it.name_span, own, "trait ");
+                    cx.err(HIDES, at, &t.name, msg);
                 }
             }
             j::ItemKind::Type(t) => {
