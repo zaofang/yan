@@ -64,6 +64,10 @@ const EXACT: u128 = 1 << 53;
 
 /// `n / d` rounded once to the nearest `f64`, ties to even, for `d > 0`.
 fn quotient(n: u128, d: u128) -> f64 {
+    if n == 0 {
+        // No significant bit to normalize: the loop below would shift zero forever (#4640).
+        return 0.0;
+    }
     // 66 significant bits of n / d, the last one sticky, so the conversion below rounds once.
     let (mut m, mut r) = (n / d, n % d);
     let mut e = 0i32;
@@ -310,6 +314,28 @@ mod tests {
         );
         assert_eq!(div_i128(7, 2), 3.5);
         assert_eq!(div_i128(1, 0), f64::INFINITY);
+    }
+
+    /// A zero numerator over a divisor past 2^53 is a zero with the IEEE quotient's sign, as
+    /// over a small divisor, and returns (#4640).
+    #[test]
+    fn zero_over_a_wide_divisor_is_a_signed_zero() {
+        let big = [
+            (1i128 << 53) + 1,
+            i64::MAX.into(),
+            i64::MIN.into(),
+            i128::MAX,
+            i128::MIN,
+        ];
+        for b in big {
+            let q = div_i128(0, b);
+            assert_eq!(q, 0.0, "0 / {b}");
+            assert_eq!(q.is_sign_negative(), b < 0, "sign of 0 / {b}");
+            assert_eq!(q.to_bits(), (0.0 / b as f64).to_bits(), "0 / {b} as IEEE");
+        }
+        for b in [(1u128 << 53) + 1, u64::MAX.into(), u128::MAX] {
+            assert_eq!(super::div_u128(0, b).to_bits(), 0.0f64.to_bits(), "0 / {b}");
+        }
     }
 
     /// `uint128` division rounds once over the whole range; the remainder never doubles past
