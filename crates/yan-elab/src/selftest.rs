@@ -264,6 +264,113 @@ pub def main() uses io:
     );
 }
 
+/// A fold never trades the places of a read and a write of one binding (#4646): the element of
+/// a `par` comprehension over a descending `range` stays bound before the counter steps, and a
+/// named argument that writes a list stays bound before an argument that reads it.
+#[test]
+fn raise_keeps_reads_and_writes_of_a_binding_in_order() {
+    let src = "\
+pub def main() uses io:
+    ys = par [i for i in range(10, 0, -3)]
+    io.print(f\"{ys}\")
+";
+    let text = raised(src);
+    assert!(
+        text.contains("        x1 = i4\n        i4 += -3\n        c2.append(x1)\n"),
+        "{text}"
+    );
+    let src = "\
+def f(a: int, b: int) -> int:
+    return a * 10 + b
+
+pub def main() uses io:
+    zs = [4, 5]
+    io.print(f\"{f(b=zs.pop(), a=len(zs))}\")
+";
+    let text = raised(src);
+    assert!(
+        text.contains("    t2 = zs.pop()\n    io.print(f\"{f(len(zs), t2)}\")\n"),
+        "{text}"
+    );
+    assert_eq!(run(src), "15\n");
+    assert_eq!(run(&text), "15\n", "{text}");
+}
+
+/// Yan Core text raised to Yan Agent.
+fn raised_core(src: &str) -> String {
+    let (m, d) = yan_core::parse("t.yir", src);
+    assert!(d.is_empty(), "{d:?}");
+    let h = yan_hir::raise::raise(
+        &m.expect("parses"),
+        &yan_surface::TriviaTable::default(),
+        &StdInfo,
+    )
+    .expect("raises")
+    .module;
+    yan_yag::print(&yan_yag::resugar(h).expect("in the Yan Agent subset"))
+}
+
+/// The same through temporaries folded into others (#4646): `_t2` reads `x` through `_t1`, so it
+/// stays bound before `x` is assigned; `_t4` reads `xs` and stays bound before the `inout`
+/// append; `_m3` reads `xs` through `_a1` and stays bound, since the call reads `_n2`, which pops
+/// `xs`, before it.
+#[test]
+fn raise_keeps_a_read_through_a_folded_temporary_before_a_write() {
+    let text = raised_core(
+        "module t
+
+fn main(cap io: Io) -> Unit {
+    var x: i64 = 1
+    let _t1: i64 = x
+    let _t2: i64 = add_checked_i64(let _t1, let 10)
+    x = 5
+    let _t3: Str = std.fmt.show[i64](let _t2)
+    std.io.print(cap io, let _t3)
+    var xs: List[i64] = std.list.new[i64]()
+    let _t4: i64 = std.list.len[i64](let xs)
+    std.list.append[i64](inout xs, sink x)
+    let _t5: Str = std.fmt.show[i64](let _t4)
+    std.io.print(cap io, let _t5)
+    ret ()
+}
+",
+    );
+    assert!(text.contains("    t2 = x + 10\n    x = 5\n"), "{text}");
+    assert!(
+        text.contains("    t4 = len(xs)\n    xs.append(x)\n"),
+        "{text}"
+    );
+    assert_eq!(run(&text.replace("def main", "pub def main")), "11\n0\n");
+    let text = raised_core(
+        "module t
+
+fn g(let a: i64, let b: i64) -> i64 {
+    let _t1: i64 = mul_checked_i64(let a, let 10)
+    let _t2: i64 = add_checked_i64(let _t1, let b)
+    ret _t2
+}
+
+fn main(cap io: Io) -> Unit {
+    var xs: List[i64] = std.list.new[i64]()
+    std.list.append[i64](inout xs, sink 4)
+    std.list.append[i64](inout xs, sink 5)
+    let _a1: i64 = std.list.len[i64](let xs)
+    let _n2: i64 = std.list.pop[i64](inout xs)
+    let _m3: i64 = add_checked_i64(let _a1, let 0)
+    let _r4: i64 = g(let _n2, let _m3)
+    let _s5: Str = std.fmt.show[i64](let _r4)
+    std.io.print(cap io, let _s5)
+    ret ()
+}
+",
+    );
+    assert!(
+        text.contains("    m3 = len(xs) + 0\n    io.print(f\"{g(xs.pop(), m3)}\")\n"),
+        "{text}"
+    );
+    assert_eq!(run(&text.replace("def main", "pub def main")), "52\n");
+}
+
 #[test]
 fn question_mark_needs_a_function_that_can_fail() {
     let g = "def g() -> int fail str:\n    fail \"x\"\n\n";
