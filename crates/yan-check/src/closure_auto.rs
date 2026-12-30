@@ -28,10 +28,11 @@ pub(super) enum Need {
     /// declare `uses nondet` (E709), each reported once (R1292).
     Par {
         nondet: bool,
-        /// The closure is a `par for` body (RFC 0145 D3), which the messages name.
+        /// The closure is a `par for` body (RFC 0145 D3, D4), which the messages name.
         body: bool,
-        /// A `par for` written in the scope of `with sched = main_thread()`, whose items run on
-        /// the first thread: a `@thread_affine` capability is Send and Sync there (RFC 0145 D2).
+        /// A `par for`, collecting or streaming, written in the scope of `with sched =
+        /// main_thread()`, whose items run on the first thread: a `@thread_affine` capability
+        /// is Send and Sync there (RFC 0145 D2).
         main_thread: bool,
         sync_told: bool,
         freeze_told: bool,

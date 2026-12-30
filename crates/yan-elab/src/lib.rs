@@ -3049,6 +3049,8 @@ mod package_selftest;
 #[cfg(test)]
 mod packed_place_selftest;
 #[cfg(test)]
+mod par_each_selftest;
+#[cfg(test)]
 mod par_map_selftest;
 #[cfg(test)]
 mod stdlib_selftest;

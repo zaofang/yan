@@ -1,0 +1,44 @@
+-- spec: 9.3
+-- rows: R1575
+-- note: a `break`, a `return`, a jump to an outer loop or a `become` in a streaming `par for` body would leave it from one item while others run, so each is E730; a `continue` ends the item and is accepted (#2740)
+-- expect: E730 at 12:7
+-- expect: E730 at 18:7
+-- expect: E730 at 26:9
+-- expect: E730 at 43:5
+
+first(xs: List[int]) uses io =
+  par for x in xs
+    if x > 1
+      break
+    io.print("\(x)")
+
+find(xs: List[int]) -> int uses io =
+  par for x in xs
+    if x > 1
+      return x
+    io.print("\(x)")
+  0
+
+rows(xss: List[List[int]]) uses io =
+  outer: for xs in xss
+    par for x in xs
+      if x == 0
+        continue outer
+      io.print("\(x)")
+
+skip(xs: List[int]) uses io =
+  par for x in xs
+    if x == 0
+      continue
+    io.print("\(x)")
+
+count(n: int) -> int =
+  if n == 0
+    return 0
+  become count(n - 1)
+
+counted(xs: List[int]) -> int uses io =
+  par for x in xs
+    io.print("\(x)")
+    become count(x)
+  0

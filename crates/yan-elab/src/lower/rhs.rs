@@ -174,6 +174,8 @@ impl Lower<'_, '_, '_> {
                         Rhs::Atom(Atom::Name(n.clone(), at)),
                         Ty::Data(self.sig.cap_trait(n)),
                     )
+                } else if let Some(r) = self.par_item_name(n, at) {
+                    r
                 } else if let Some(t) = self.gone.get(n) {
                     if zero(t).is_some() {
                         self.hoists

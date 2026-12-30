@@ -104,29 +104,43 @@ impl Lower<'_, '_, '_> {
     /// The items of a `par` comprehension as a `List` and their type: the iterable itself when
     /// it is one, else collected into one in iteration order (RFC 0145 D3). `None` after an
     /// error was reported.
-    fn par_items(&mut self, iter: &j::Expr, at: Span) -> R<Option<(Atom, Ty)>> {
+    pub(super) fn par_items(&mut self, iter: &j::Expr, at: Span) -> R<Option<(Atom, Ty)>> {
+        if self.is_range(iter) {
+            return self.collected(iter.clone(), at);
+        }
+        let (xs, t) = self.atom(iter, None)?;
+        self.items_of(xs, t, at)
+    }
+
+    /// The value `xs` of type `t` as a `List` and its element type: itself when it is one, else
+    /// collected into one in iteration order, as a `for` iterates it. `None` after an error was
+    /// reported.
+    pub(super) fn items_of(&mut self, xs: Atom, t: Ty, at: Span) -> R<Option<(Atom, Ty)>> {
         let ex = |kind| j::Expr {
             kind,
             span: at,
             paren: false,
         };
-        let range = matches!(&iter.kind, j::ExprKind::Call(f, _)
-            if matches!(&f.kind, j::ExprKind::Name(n) if n == "range" && !self.locals.contains_key(n)));
-        let src = if range {
-            iter.clone()
-        } else {
-            let (xs, t) = self.atom(iter, None)?;
-            match (t, xs) {
-                (Ty::List(e), xs) => return Ok(Some((xs, *e))),
-                (Ty::Err, _) => return Ok(None),
-                // A name is iterated in place, as a `for` iterates it.
-                (_, Atom::Name(n, _)) => ex(j::ExprKind::Name(n)),
-                (t, xs) => {
-                    let n = self.fresh("xs");
-                    self.bind(&n, false, &t, Rhs::Atom(xs), at, at);
-                    ex(j::ExprKind::Name(n))
-                }
+        let src = match (t, xs) {
+            (Ty::List(e), xs) => return Ok(Some((xs, *e))),
+            (Ty::Err, _) => return Ok(None),
+            // A name is iterated in place, as a `for` iterates it.
+            (_, Atom::Name(n, _)) => ex(j::ExprKind::Name(n)),
+            (t, xs) => {
+                let n = self.fresh("xs");
+                self.bind(&n, false, &t, Rhs::Atom(xs), at, at);
+                ex(j::ExprKind::Name(n))
             }
+        };
+        self.collected(src, at)
+    }
+
+    /// The list of what `src` iterates, in iteration order.
+    fn collected(&mut self, src: j::Expr, at: Span) -> R<Option<(Atom, Ty)>> {
+        let ex = |kind| j::Expr {
+            kind,
+            span: at,
+            paren: false,
         };
         let x = self.fresh("x");
         let collect = ex(j::ExprKind::Comp {
@@ -185,7 +199,7 @@ impl Lower<'_, '_, '_> {
             .flatten()
             .map(|e| (bound.as_slice(), e))
             .collect();
-        let mut captures = self.captures_of(bodies);
+        let captures = self.captures_of(bodies);
         let calls = self.fn_calls.len();
         let mut rt = Ty::Err;
         let (block, fail) = self.closure_block(None, |l| {
@@ -243,6 +257,33 @@ impl Lower<'_, '_, '_> {
             l.unhandled();
             Ok(())
         })?;
+        let f = self.par_closure(
+            param,
+            item,
+            (block, rt.clone(), fail),
+            captures,
+            calls,
+            elem.span,
+            at,
+        );
+        Ok((f, rt))
+    }
+
+    /// The `par` closure of one item `param` of type `item` whose lowered body, result and
+    /// failure are `body`, bound to a fresh local, which it returns: the end of both `par for`
+    /// bodies, collecting and streaming (RFC 0145 D3, D4). Each call of a non-`par` callable the
+    /// body made since `calls` is E716, and a capture the body writes is taken by reference.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn par_closure(
+        &mut self,
+        param: String,
+        item: &Ty,
+        (block, rt, fail): (y::Block, Ty, Option<Ty>),
+        mut captures: Vec<(Conv, String, Span)>,
+        calls: usize,
+        span: Span,
+        at: Span,
+    ) -> String {
         // Items may run at once, so the body may call only `par` callables (R436).
         let made: Vec<(String, Span)> = self.fn_calls[calls..].to_vec();
         for (n, sp) in made {
@@ -279,13 +320,13 @@ impl Lower<'_, '_, '_> {
         let ft = Ty::Fn(
             crate::ty::FnKind::PAR,
             vec![item.clone()],
-            Box::new(rt.clone()),
+            Box::new(rt),
             None,
             None,
         );
         let f = self.fresh("f");
-        self.bind(&f, false, &ft, Rhs::Closure(Box::new(clo)), elem.span, at);
-        Ok((f, rt))
+        self.bind(&f, false, &ft, Rhs::Closure(Box::new(clo)), span, at);
+        f
     }
 }
 

@@ -1,0 +1,16 @@
+# spec: 6.3, 9.3
+# rows: R393, R1575
+# note: the items of a streaming `par for` are tasks, so a `Once` initializer reached from its body that prints is E714, as from a `par` branch or comprehension (#2740)
+# expect: E714 at 11:26
+
+def init() -> int uses io:
+    print("init")
+    return 1
+
+def worker(o: Once[int]) -> int uses io:
+    return o.get_or_init(lambda: init())
+
+def main() uses io, nondet:
+    o = Once[int]()
+    par for _ in range(2):
+        print(f"{worker(o)}")

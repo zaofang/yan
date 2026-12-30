@@ -441,7 +441,7 @@ impl<'a> Build<'a> {
                 self.expr(iter);
                 self.looped(None, std::slice::from_ref(target), body);
             }
-            K::Par { body, .. } => match body {
+            K::Par { body, limit, .. } => match body {
                 j::ParBody::Block(b) => {
                     let id = self.pars;
                     self.pars += 1;
@@ -454,6 +454,10 @@ impl<'a> Build<'a> {
                 j::ParBody::For {
                     target, iter, body, ..
                 } => {
+                    // A streaming `par for`'s `limit:` is read before its iterable (RFC 0145 D4).
+                    if let Some(l) = limit {
+                        self.expr(l);
+                    }
                     self.expr(iter);
                     self.looped(None, target, body);
                 }
