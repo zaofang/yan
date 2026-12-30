@@ -190,7 +190,7 @@
 "E017.placement" = "this `On` placement"
 "E017.placement_release_use" = "placement `{n}` in this release; use `Local()` or `On(node)` (#929)"
 "E017.ptr_field_element" = "`Ptr.of` of a field or element"
-"E017.ptr_type_argument" = "a `ptr` type argument that is not a name"
+"E017.ptr_type_argument" = "a `ptr` type argument that is not a type"
 "E017.pub_use_outside" = "`pub use` outside a package"
 "E017.qualified_capabilities" = "qualified capabilities"
 "E017.qualified_error_type" = "a qualified error type"

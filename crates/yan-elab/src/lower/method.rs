@@ -624,7 +624,22 @@ impl Lower<'_, '_, '_> {
             _ => None,
         };
         let list_ptr = matches!((&t, m), (Ty::List(_), "as_ptr"));
-        let Some(module) = list_ptr.then_some("ptr").or(t.module()).or(std_class) else {
+        // An operation on the atomic word a `Ptr[Atomic[T]]` names.
+        let word = match &t {
+            Ty::Foreign("Ptr", ts)
+                if matches!(ts[0], Ty::Coll("Atomic", _))
+                    && yan_std::registry::takes_atomic_word(&format!("std.sync.atomic.{m}")) =>
+            {
+                Some(ts[0].clone())
+            }
+            _ => None,
+        };
+        let special = match (list_ptr, &word) {
+            (true, _) => Some("ptr"),
+            (_, Some(_)) => Some("sync.atomic"),
+            _ => None,
+        };
+        let Some(module) = special.or(t.module()).or(std_class) else {
             let ty = self.ty_text(&t).to_string();
             if let Some(tr) = self.g.std_bound(&t, m, &self.sig.tparams) {
                 let msg = yan_diag::message(
@@ -645,7 +660,7 @@ impl Lower<'_, '_, '_> {
             self.pattern_check(n, args.first());
         }
         let path = format!("std.{module}.{m}");
-        if yan_std::registry::dereferences_ptr(&path) && !self.in_unsafe {
+        if (word.is_some() || yan_std::registry::dereferences_ptr(&path)) && !self.in_unsafe {
             self.err(
                 "E903",
                 at,
@@ -800,7 +815,7 @@ impl Lower<'_, '_, '_> {
             ret,
             targs,
             fail,
-        }) = d.method(&t, &self.g.std_shadow)
+        }) = d.method(word.as_ref().unwrap_or(&t), &self.g.std_shadow)
         else {
             return unsupported(yan_diag::message(
                 "E017.message_7",

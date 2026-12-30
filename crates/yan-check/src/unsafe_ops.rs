@@ -1,6 +1,7 @@
 //! An unsafe operation is legal only inside an `unsafe` block (E903, 3, 12.1, #4584): a call of
 //! an extern item marked `unsafe` (12.1), of an `unsafe fn` (R1012) or of an unsafe method
-//! (R1289), a dereference of a `Ptr` (`std.ptr.read`, `take` and `write`, 3) and `asm` (12.9).
+//! (R1289), a dereference of a `Ptr` (`std.ptr.read`, `take` and `write`, and an
+//! atomic operation on a `Ptr[Atomic[T]]`, 3) and `asm` (12.9).
 //! The body of an `unsafe fn` is not an `unsafe` block (R1013), so each unsafe operation in it
 //! needs its own; a closure's body is in the block it is written in, as the surfaces lower it.
 //! Whether an operation is unsafe is read where it is recorded once: the item's or the
@@ -19,6 +20,7 @@
 //! value of one yet: Yan Core writes the closure. Whether an impl method's `unsafe` is its trait
 //! signature's (R1289, E298) is part of the one comparison of an impl with its trait (`impls`).
 
+use yan_core::ast::*;
 use yan_diag::Span;
 
 use crate::Cx;
@@ -37,6 +39,15 @@ pub(crate) enum Op<'a> {
 }
 
 impl Cx<'_, '_> {
+    /// Whether `c` is an atomic operation on the word a `Ptr[Atomic[T]]` names (6.2).
+    pub(crate) fn on_atomic_ptr(&self, c: &Call) -> bool {
+        let Some(Arg::Value(_, Atom::Name(n, _), _)) = c.args.first() else {
+            return false;
+        };
+        yan_std::registry::takes_atomic_word(&c.path.join("."))
+            && matches!(self.root_ty(n), Some(Type::Named(t)) if t.path == ["Ptr"])
+    }
+
     /// E903 at `at` where the operation `op` is outside every `unsafe` block.
     pub(crate) fn unsafe_op(&mut self, at: Span, op: Op<'_>) {
         if self.unsafe_depth > 0 {

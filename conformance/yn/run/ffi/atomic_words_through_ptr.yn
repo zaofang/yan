@@ -1,0 +1,47 @@
+-- spec: 6.2, 6.6
+-- rows: R1577
+-- note: an atomic operation on a `Ptr[Atomic[T]]` reads and writes the `size_of[T]` bytes the
+-- note: pointer names and no other: the elements beside each word keep their values
+-- stdout:
+-- 250 4 4
+-- -5 -4 -9 -32768
+-- 4294967295 0 12 4
+-- was 5
+-- is 4000000000
+-- False True
+-- [250, 255, 250] [-5, 32767, -5] [7, 4000000000, 9] [False, True, False]
+
+main() uses io =
+  var bytes: List[u8] = [250, 250, 250]
+  var shorts: List[i16] = [-5, -5, -5]
+  var words: List[u32] = [7, 4294967295, 9]
+  var flags: List[bool] = [False, True, False]
+  unsafe  -- safety: each pointer is to a live element of its list (6.8: targets live)
+    let b = bytes.as_ptr().offset(1).cast[Atomic[u8]]()
+    let b0 = b.fetch_add(10, Ordering.Relaxed())
+    let b1 = b.load(LoadOrdering.Acquire())
+    let b2 = b.fetch_sub(5, Ordering.AcqRel())
+    io.print("\(b0) \(b1) \(b2)")
+    let s = shorts.as_ptr().offset(1).cast[Atomic[i16]]()
+    let s0 = s.fetch_max(-4, Ordering.SeqCst())
+    let s1 = s.fetch_min(-9, Ordering.SeqCst())
+    let s2 = s.swap(-32768, Ordering.SeqCst())
+    let s3 = s.fetch_sub(1, Ordering.SeqCst())
+    io.print("\(s0) \(s1) \(s2) \(s3)")
+    let w = words.as_ptr().offset(1).cast[Atomic[u32]]()
+    let w0 = w.fetch_add(1, Ordering.SeqCst())
+    let w1 = w.fetch_or(12, Ordering.SeqCst())
+    let w2 = w.fetch_and(6, Ordering.SeqCst())
+    let w3 = w.fetch_xor(1, Ordering.SeqCst())
+    io.print("\(w0) \(w1) \(w2) \(w3)")
+    match w.compare_exchange(5, 4000000000, Ordering.SeqCst(), LoadOrdering.Relaxed())
+      Ok(v) -> io.print("was \(v)")
+      Err(v) -> io.print("is \(v)")
+    match w.compare_exchange(5, 1, Ordering.SeqCst(), LoadOrdering.Relaxed())
+      Ok(v) -> io.print("was \(v)")
+      Err(v) -> io.print("is \(v)")
+    let f = flags.as_ptr().offset(1).cast[Atomic[bool]]()
+    let f0 = f.load(LoadOrdering.SeqCst()) == False
+    f.store(f0 == False, StoreOrdering.SeqCst())
+    io.print("\(f0) \(f.swap(True, Ordering.SeqCst()))")
+  io.print("\(bytes) \(shorts) \(words) \(flags)")

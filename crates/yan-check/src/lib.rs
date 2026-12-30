@@ -3553,7 +3553,7 @@ impl<'g, 'm> Cx<'g, 'm> {
         let local = c.path.len() == 1 && self.env.contains_key(&name);
         // A local or a module function of the same name is checked against its own signature.
         let own = local || self.g.function(&name).is_some();
-        if !own && yan_std::registry::dereferences_ptr(&name) {
+        if !own && (yan_std::registry::dereferences_ptr(&name) || self.on_atomic_ptr(c)) {
             self.unsafe_op(c.span, unsafe_ops::Op::Deref(&name));
         }
         if let Some(id) = yan_std::registry::id(&name).filter(|_| !own) {
@@ -4011,6 +4011,12 @@ impl<'g, 'm> Cx<'g, 'm> {
             // `send[Self](..)` in an impl: `Self` is the impl's type.
             subst::ty(&mut ty, &env, &mut |_| {});
             default_policy(&mut ty);
+            if k == 0 && self.on_atomic_ptr(c) {
+                ty = Type::Named(Named {
+                    path: vec!["Ptr".to_owned()],
+                    args: vec![TArg::Type(ty)],
+                });
+            }
             // `Addr` either way it is spelled (`addr_word`, #4585).
             let word = self.addr_as_word(&ty);
             // A function value meets a function parameter as at a binding (`fn_fits`).
