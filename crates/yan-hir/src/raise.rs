@@ -1177,8 +1177,8 @@ struct Fold<'a> {
     pending: BTreeMap<String, Pending>,
     /// Pending temporaries bound by a std call without effects, which may go unused.
     pure: std::collections::HashSet<String>,
-    /// What each temporary reads and writes (`order::bound`).
-    bound: HashMap<String, order::Footprint>,
+    /// What each temporary reads and writes, and where it is placed (`order::bound`).
+    bound: order::Bound,
     /// Labels of the enclosing loops, innermost last.
     loops: Vec<String>,
     /// Labels of the enclosing guarded `match` loops, whose `break` ends a case (R1368, R1369).

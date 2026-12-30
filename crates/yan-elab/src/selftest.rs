@@ -309,6 +309,61 @@ pub def main() uses io:
     assert_eq!(run(&text), "3 2\n", "{text}");
 }
 
+/// A fold sees where the temporaries bound after it are printed (#4651): when the fold of a
+/// later argument is refused, that argument is bound in place, so an earlier argument that it
+/// reads against stays bound before it too.
+#[test]
+fn raise_keeps_an_argument_before_a_later_one_bound_in_place() {
+    let src = "\
+def g(a: int, b: int) -> int:
+    return a * 10 + b
+
+def k(a: int, b: int) -> int:
+    return a * 100 + b
+
+pub def main() uses io:
+    xs = [3, 4, 5]
+    io.print(f\"{g(xs.pop(), k(b=len(xs), a=xs.pop()))}\")
+";
+    let text = raised(src);
+    assert!(
+        text.contains(
+            "    t2 = xs.pop()\n    t3 = len(xs)\n    io.print(f\"{g(t2, k(xs.pop(), t3))}\")\n"
+        ),
+        "{text}"
+    );
+    assert_eq!(run(src), "452\n");
+    assert_eq!(run(&text), "452\n", "{text}");
+    // The same for an argument bound in place to keep the order of effects (#3675).
+    let src = "\
+def g(a: int, b: int) -> int:
+    return a * 10 + b
+
+def k(a: int, b: int) -> int:
+    return a * 100 + b
+
+def h(xs: list[int]) -> int:
+    return len(xs)
+
+def w() -> int uses io:
+    io.print(\"w\")
+    return 7
+
+pub def main() uses io:
+    xs = [3, 4, 5]
+    io.print(f\"{g(xs.pop(), k(b=h(xs), a=w()))}\")
+";
+    let text = raised(src);
+    assert!(
+        text.contains(
+            "    t2 = xs.pop()\n    t3 = h(xs)\n    io.print(f\"{g(t2, k(w(), t3))}\")\n"
+        ),
+        "{text}"
+    );
+    assert_eq!(run(src), "w\n752\n");
+    assert_eq!(run(&text), "w\n752\n", "{text}");
+}
+
 /// Yan Core text raised to Yan Agent.
 fn raised_core(src: &str) -> String {
     let (m, d) = yan_core::parse("t.yir", src);
