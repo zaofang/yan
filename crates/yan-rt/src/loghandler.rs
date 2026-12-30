@@ -37,7 +37,7 @@ thread_local! {
 pub(crate) unsafe fn pairs(l: *const List) -> Vec<(String, String)> {
     // SAFETY: the caller's contract; each element is two `Str` blocks.
     unsafe { &*l }
-        .data
+        .slots()
         .chunks(2)
         .map(|e| unsafe {
             (

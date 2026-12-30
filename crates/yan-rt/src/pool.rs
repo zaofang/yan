@@ -261,11 +261,11 @@ impl Blocks {
             // SAFETY: only registered, live containers are read, after workers have joined.
             let words = unsafe {
                 match containers[&p] {
-                    Container::List => &(*(p as *const List)).data,
-                    Container::Map => (*(p as *const Map)).slots(),
+                    Container::List => (*(p as *const List)).slots(),
+                    Container::Map => (*(p as *const Map)).slots().into(),
                 }
             };
-            for &word in words {
+            for &word in words.iter() {
                 let child = word as usize;
                 if owned.contains_key(&child) {
                     let count = retains.entry(child).or_default();
@@ -396,8 +396,8 @@ mod tests {
         assert!(!kept.load(SeqCst));
         // SAFETY: the inner list and element survived the reclamation; we own all three blocks.
         unsafe {
-            assert_eq!((&(*outer).data)[..], [inner as u64]);
-            assert_eq!((&(*inner).data)[..], [element as u64]);
+            assert_eq!((*outer).slots()[..], [inner as u64]);
+            assert_eq!((*inner).slots()[..], [element as u64]);
             crate::heap::block_freed(element as usize);
             drop(Box::from_raw(element));
             yan_rt_list_free(inner);

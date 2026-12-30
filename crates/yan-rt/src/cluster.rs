@@ -317,7 +317,7 @@ pub unsafe extern "C" fn yan_rt_sim_new(nodes: i64, seed: i64, plan: *const u64)
     // SAFETY: as above.
     let cuts = unsafe { &*(p[7] as *const List) };
     let cuts: Vec<_> = cuts
-        .data
+        .slots()
         .chunks(5)
         .map(|c| {
             // SAFETY: a `Cut`'s `side` is a `set[int]` block.
@@ -400,11 +400,7 @@ pub fn self_node_name() -> Option<String> {
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_cluster_nodes() -> *mut List {
     let ids: Vec<u64> = node_names().iter().map(|n| str_block(n) as u64).collect();
-    crate::abi::leak(List {
-        words: 1,
-        data: ids.into(),
-        limit: -1,
-    })
+    crate::abi::leak(List::of(1, ids))
 }
 
 /// `cluster.self_node()`: the node the calling task runs on (D1).
@@ -536,11 +532,7 @@ pub fn group_members(g: u64) -> Vec<u64> {
 /// `group.members()`: a `list` of the members in join order.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_group_members(g: u64) -> *mut List {
-    crate::abi::leak(List {
-        words: 1,
-        data: group_members(g).into(),
-        limit: -1,
-    })
+    crate::abi::leak(List::of(1, group_members(g)))
 }
 
 /// Delivers the `NodeDown` of each monitor a partition now cuts: it runs wherever a handler
@@ -602,18 +594,18 @@ pub unsafe extern "C" fn yan_rt_sim_check(
     // SAFETY: the caller's contract.
     let (trace, machines) = unsafe { (&*trace, &*machines) };
     let trace: Vec<[&str; 2]> = trace
-        .data
+        .slots()
         .chunks(2)
         .map(|s| [text(s[0]), text(s[1])])
         .collect();
     let machines: Vec<TraceMachine> = machines
-        .data
+        .slots()
         .chunks(3)
         .map(|m| {
             // SAFETY: a `Machine`'s `edges` is a `list[Edge]` block.
             let es = unsafe { &*(m[2] as *const List) };
             let es = es
-                .data
+                .slots()
                 .chunks(3)
                 .map(|e| [text(e[0]), text(e[1]), text(e[2])])
                 .collect();

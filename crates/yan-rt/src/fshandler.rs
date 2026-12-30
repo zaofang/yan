@@ -115,7 +115,7 @@ pub unsafe extern "C" fn yan_rt_fs_sub(h: u64, dir: *const String) -> u64 {
 fn strs(l: *const List) -> Vec<String> {
     // SAFETY: the callers pass a `list[str]` block.
     unsafe { &*l }
-        .data
+        .slots()
         .iter()
         // SAFETY: elements are `Str` blocks.
         .map(|&w| unsafe { &*(w as *const String) }.clone())

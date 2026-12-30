@@ -125,8 +125,8 @@ unsafe fn with<R>(
     // SAFETY: the lowering passes a list of live elements of the schema's shape.
     let cmp = |a: &[u64], b: &[u64]| unsafe { key.cmp(a, b, &mut 0) };
     f(&mut Heap {
-        words: l.words,
-        data: &mut l.data.vec(),
+        words: l.stride(),
+        data: &mut l.edit(),
         cmp: &cmp,
     })
 }
@@ -162,15 +162,11 @@ pub unsafe extern "C" fn yan_rt_heap_pop(
     out: *mut u64,
 ) -> i64 {
     // SAFETY: forwarded.
-    unsafe {
-        with(l, schema, |h| match h.pop() {
-            Some(x) => {
-                std::ptr::copy_nonoverlapping(x.as_ptr(), out, x.len());
-                1
-            }
-            None => 0,
-        })
-    }
+    let popped = unsafe { with(l, schema, |h| h.pop()) };
+    let Some(x) = popped else { return 0 };
+    // SAFETY: the caller's contract.
+    unsafe { (*l).give(&x, out) };
+    1
 }
 
 /// `x` pushed then the least popped into `out`, without growing the heap.
@@ -188,10 +184,9 @@ pub unsafe extern "C" fn yan_rt_heap_pushpop(
     unsafe { crate::pool::track_container(l as usize, crate::pool::Container::List) };
     // SAFETY: forwarded.
     unsafe {
-        with(l, schema, |h| {
-            let r = h.pushpop(std::slice::from_raw_parts(x, h.words));
-            std::ptr::copy_nonoverlapping(r.as_ptr(), out, r.len());
-        })
+        let x = (*l).image(x);
+        let r = with(l, schema, |h| h.pushpop(x));
+        (*l).give(&r, out);
     }
 }
 
