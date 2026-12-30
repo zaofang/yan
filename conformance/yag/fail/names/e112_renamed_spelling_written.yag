@@ -1,5 +1,5 @@
 # spec: 13.1, 14.4, 16.1
-# rows: R1583
+# rows: R1584
 # note: N07 would rename `HTTPError` to `HttpError`, which the module also writes, so the two names would become one: E112 at the name, and nothing is renamed (#4678)
 # expect: E112 at 9:7
 

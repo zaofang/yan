@@ -1,5 +1,5 @@
 # spec: 7.1, 25
-# rows: R1582
+# rows: R1583
 # note: a `uses` name must name a capability: one that names no built-in, no `@capability` trait and no library, or a trait not marked `@capability`, is E200 at the entry, as is a set's member at the set, so two `par` branches never share a capability nothing declares (#4678)
 # expect: E200 at 12:23
 # expect: E200 at 15:24

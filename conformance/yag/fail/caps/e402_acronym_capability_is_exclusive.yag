@@ -1,5 +1,5 @@
 # spec: 4.3, 7.1, 14.4, 16.1
-# rows: R1583
+# rows: R1584
 # note: N07 renames `HTTPClient` to `HttpClient` throughout the module, so the trait binds as `uses http_client`, the word list of the renamed spelling, and is the module's exclusive capability: a second `par` branch that uses it is E402 (#4678)
 # expect: N07 at 8:7
 # expect: E402 at 17:13

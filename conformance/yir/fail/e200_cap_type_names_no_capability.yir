@@ -1,5 +1,5 @@
 -- spec: 7.1, 25
--- rows: R1582
+-- rows: R1583
 -- note: a `cap` parameter whose type is no built-in capability's interface, no trait of the module and no library of one of its extern blocks names no capability, E200 at its function, so two `par` branches never share it; a trait of the module names one (#4678)
 -- expect: E200 at 13:4
 -- expect: E200 at 17:4

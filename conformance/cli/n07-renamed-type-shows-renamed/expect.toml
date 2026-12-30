@@ -1,4 +1,4 @@
 spec = "14.4, 16.1"
-rows = ["R1583"]
+rows = ["R1584"]
 note = "N07 renames `HTTPError` to `HttpError` throughout the module, in interpolations too, before anything reads the name, so the shown value has the renamed name (#4678)"
 command = ["run", "m.yag"]

@@ -1,5 +1,5 @@
 -- spec: 7.1, 25
--- rows: R1582
+-- rows: R1583
 -- note: a `uses` name that names no built-in, no `@capability` trait and no library is E200 at the entry, so two `par` branches never share a capability nothing declares (#4678)
 -- expect: E200 at 7:19
 -- expect: E200 at 9:20

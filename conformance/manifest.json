@@ -1049,8 +1049,8 @@
     "16.1"
    ],
    "rows": [
-    "R1582",
-    "R1583"
+    "R1583",
+    "R1584"
    ],
    "flags": [],
    "expect": [
@@ -1080,7 +1080,7 @@
     "25"
    ],
    "rows": [
-    "R1582"
+    "R1583"
    ],
    "flags": [],
    "expect": [
@@ -1832,7 +1832,7 @@
     "25"
    ],
    "rows": [
-    "R1581"
+    "R1582"
    ],
    "flags": [],
    "expect": [
@@ -1857,7 +1857,7 @@
     "25"
    ],
    "rows": [
-    "R1581"
+    "R1582"
    ],
    "flags": [],
    "expect": [
@@ -1879,7 +1879,7 @@
     "16.1"
    ],
    "rows": [
-    "R1583"
+    "R1584"
    ],
    "flags": [],
    "expect": [
@@ -7020,7 +7020,7 @@
     "16.1"
    ],
    "rows": [
-    "R1583"
+    "R1584"
    ],
    "flags": [],
    "expect": [
@@ -23732,7 +23732,7 @@
     "25"
    ],
    "rows": [
-    "R1582"
+    "R1583"
    ],
    "flags": [],
    "expect": [
@@ -24148,7 +24148,7 @@
     "25"
    ],
    "rows": [
-    "R1581"
+    "R1582"
    ],
    "flags": [],
    "expect": [
@@ -33532,7 +33532,7 @@
     "25"
    ],
    "rows": [
-    "R1582"
+    "R1583"
    ],
    "flags": [],
    "expect": [
@@ -36079,7 +36079,7 @@
     "25"
    ],
    "rows": [
-    "R1581"
+    "R1582"
    ],
    "flags": [],
    "expect": [
@@ -43844,13 +43844,13 @@
     "25"
    ],
    "rows": [
-    "R1582"
+    "R1583"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "7.1, 25",
-    "rows": "R1582",
+    "rows": "R1583",
     "note": "`uses nosuch` names no capability that main, its sibling or the package declares, though the ceiling lists it, so it is E200 at the entry, and the two `par` branches that call the sibling's function never share it (#4678)",
     "command": [
      "check"
@@ -44865,13 +44865,13 @@
     "25"
    ],
    "rows": [
-    "R1581"
+    "R1582"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "7.1, 25",
-    "rows": "R1581",
+    "rows": "R1582",
     "note": "counting's `@capability trait Io` is named like the built-in `io`, so it is E346 at the trait: lib's `uses io` names std's `io`, and its two `par` branches would pass std's split handle where counting's exclusive capability is needed (#4663)",
     "command": [
      "check"
@@ -51262,14 +51262,14 @@
     "16.1"
    ],
    "rows": [
-    "R1583"
+    "R1584"
    ],
    "flags": [],
    "expect": [],
    "expect_toml": {
     "spec": "14.4, 16.1",
     "rows": [
-     "R1583"
+     "R1584"
     ],
     "note": "N07 renames `HTTPError` to `HttpError` throughout the module, in interpolations too, before anything reads the name, so the shown value has the renamed name (#4678)",
     "command": [

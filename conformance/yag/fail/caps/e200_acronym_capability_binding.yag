@@ -1,5 +1,5 @@
 # spec: 7.1, 14.4, 16.1
-# rows: R1582, R1583
+# rows: R1583, R1584
 # note: N07 renames `HTTPClient` to `HttpClient` throughout the module, so `uses h_t_t_p_client`, the word list of the unrenamed spelling, names no capability: E200 at each entry, and two `par` branches never share it (#4678)
 # expect: N07 at 9:7
 # expect: E200 at 12:23
