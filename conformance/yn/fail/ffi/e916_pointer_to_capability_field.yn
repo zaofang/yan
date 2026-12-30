@@ -1,0 +1,7 @@
+-- spec: 5.2, 12.3
+-- rows: R1586
+-- note: C reads every field of a `@layout(c)` record, so an address of a capability in one reaches C as an argument does
+-- expect: E916 at 7:18
+
+@layout(c)
+type Job = { fs: Ptr[Fs], size: c_int }

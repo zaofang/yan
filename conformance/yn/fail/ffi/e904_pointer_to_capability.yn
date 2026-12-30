@@ -1,0 +1,8 @@
+-- spec: 12.3, 7.2
+-- rows: R1586
+-- note: C would hold the address of a capability that no `uses` names; an address of data is still a C type
+-- expect: E904 at 8:18
+
+unsafe extern "C" lib keep link "keep"
+  safe data(p: Ptr[u8]) -> c_int
+  safe borrow(p: Ptr[Io]?) -> c_int

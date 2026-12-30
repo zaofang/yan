@@ -55,6 +55,7 @@ pub(crate) fn c_scalar(name: &str) -> Option<Ty> {
 /// A type that may cross an extern signature (12.3, E904).
 fn is_c(g: &Globals, t: &Ty) -> bool {
     match t {
+        t if capability(g, t) => false,
         Ty::Int | Ty::Float | Ty::Fixed(_) | Ty::Bool | Ty::Unit | Ty::Err => true,
         Ty::Foreign("View" | "MutView", ts) => ts.iter().all(|t| is_c_elem(g, t)),
         Ty::Foreign(..) => true,
@@ -64,6 +65,12 @@ fn is_c(g: &Globals, t: &Ty) -> bool {
         Ty::Data(n) => g.is_layout_c(n),
         _ => false,
     }
+}
+
+/// Whether C would reach a capability through `t` (12.3).
+fn capability(g: &Globals, t: &Ty) -> bool {
+    matches!(t, Ty::Foreign(..) | Ty::Option(_) | Ty::Data(_))
+        && yan_core::facts::facts(&|n| g.decl(n), &t.core()).capability
 }
 
 /// The element of a `View` or `MutView` that crosses (12.5): it lies in a C array, so it is a C
@@ -76,8 +83,9 @@ fn is_c_elem(g: &Globals, t: &Ty) -> bool {
 }
 
 /// Why the parameter type `t` cannot cross an extern signature (E904).
-fn not_c(t: &Ty) -> String {
+fn not_c(g: &Globals, t: &Ty) -> String {
     match t {
+        t if capability(g, t) => yan_diag::message("E904.capability", &[("t", &t.to_string())]),
         Ty::Foreign(v @ ("View" | "MutView"), _) => yan_diag::message("E904.view", &[("v", v)]),
         _ => yan_diag::message("E904", &[("t", &t.to_string())]),
     }
@@ -151,7 +159,7 @@ pub(crate) fn collect(g: &mut Globals, x: &j::Extern, at: Span, cx: &mut Cx) -> 
         for p in params {
             let t = g.ty(&p.ty, cx, p.ty_span)?;
             if !is_c(g, &t) {
-                cx.err("E904", p.ty_span, name, not_c(&t));
+                cx.err("E904", p.ty_span, name, not_c(g, &t));
             }
             tys.push(t);
         }
@@ -182,7 +190,10 @@ pub(crate) fn collect(g: &mut Globals, x: &j::Extern, at: Span, cx: &mut Cx) -> 
                         "E904",
                         *sp,
                         name,
-                        yan_diag::message("E904.c_type", &[("t", &t.to_string())]),
+                        match capability(g, &t) {
+                            true => not_c(g, &t),
+                            false => yan_diag::message("E904.c_type", &[("t", &t.to_string())]),
+                        },
                     );
                 }
                 t
@@ -692,6 +703,6 @@ mod tests {
             assert!(!is_c(&g, &view("View", bad.clone())), "{bad}");
             assert!(!is_c(&g, &view("MutView", bad.clone())), "{bad}");
         }
-        assert!(not_c(&view("MutView", Ty::Str)).starts_with("a `MutView` crosses"));
+        assert!(not_c(&g, &view("MutView", Ty::Str)).starts_with("a `MutView` crosses"));
     }
 }

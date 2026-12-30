@@ -281,6 +281,8 @@ pub struct Facts {
     /// No `Mutex` reachable without going through another handle (R1041).
     pub freeze: bool,
     pub class: Class,
+    /// It is, holds or addresses a capability, which nothing outside the program may see (D8).
+    pub capability: bool,
 }
 
 const UNIT: Facts = Facts {
@@ -288,6 +290,7 @@ const UNIT: Facts = Facts {
     sync: true,
     freeze: true,
     class: Class::Portable,
+    capability: false,
 };
 
 impl Facts {
@@ -297,7 +300,24 @@ impl Facts {
             sync: self.sync && o.sync,
             freeze: self.freeze && o.freeze,
             class: self.class.max(o.class),
+            capability: self.capability || o.capability,
         }
+    }
+
+    fn of_capability(self) -> Self {
+        Facts {
+            capability: true,
+            ..self.class(Class::None)
+        }
+    }
+
+    /// The facts of an address of what `self` describes: C's pointer layout, unless it would let
+    /// C reach a capability.
+    fn address(self) -> Self {
+        self.class(match self.capability {
+            true => Class::None,
+            false => Class::Target,
+        })
     }
 
     fn class(self, class: Class) -> Self {
@@ -624,7 +644,7 @@ impl Walk<'_, '_, '_> {
                         return Ok(Facts {
                             send: args.send && !thread_affine,
                             sync: args.sync && !thread_affine,
-                            ..args.class(Class::None)
+                            ..args.of_capability()
                         });
                     }
                     return Ok(args);
@@ -641,7 +661,7 @@ impl Walk<'_, '_, '_> {
                         return Ok(Facts {
                             send: args.send && !thread_affine,
                             sync: args.sync && !thread_affine,
-                            ..args.class(Class::None)
+                            ..args.of_capability()
                         });
                     }
                     let before = self.cycles;
@@ -681,15 +701,15 @@ impl Walk<'_, '_, '_> {
                     return Ok(UNIT);
                 }
                 match last {
-                    "Addr" | "Ptr" | "Owned" => args.class(Class::Target),
+                    "Addr" | "Ptr" | "Owned" => args.address(),
                     // The `Option` forms of 12.4 have C pointer layout.
                     "Option"
                         if matches!(targs.as_slice(), [Type::Named(x)]
                         if matches!(x.path.last().map(String::as_str), Some("Ptr" | "Owned"))) =>
                     {
-                        args.class(Class::Target)
+                        args.address()
                     }
-                    _ if yan_std::registry::is_capability(last) => args.class(Class::None),
+                    _ if yan_std::registry::is_capability(last) => args.of_capability(),
                     _ => handle,
                 }
             }
@@ -961,6 +981,13 @@ mod selftest {
         assert_eq!(class(named("Bad", vec![])), Class::Default);
         assert_eq!(class(named("Cap", vec![])), Class::None);
         assert_eq!(class(named("Io", vec![])), Class::None);
+        for cap in ["Cap", "Io"] {
+            let ptr = named("Ptr", vec![named(cap, vec![])]);
+            assert_eq!(class(ptr.clone()), Class::None);
+            assert_eq!(class(named("Option", vec![ptr])), Class::None);
+        }
+        let bad = named("Ptr", vec![named("Bad", vec![])]);
+        assert_eq!(class(bad), Class::Target);
         assert_eq!(
             class(Type::Tuple(vec![named("u8", vec![])])),
             Class::Default
