@@ -1,7 +1,7 @@
 //! Optimized Yan Core (`yan-opt`'s output, R771) to MIR.
 
 use std::cell::{OnceCell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 mod actor;
@@ -39,6 +39,7 @@ mod iter;
 mod jsonvalue;
 mod knot;
 mod lazy_item;
+mod lets;
 mod lit_pat;
 mod literal_at;
 mod log;
@@ -243,6 +244,7 @@ pub fn lower_in(
             .iter()
             .any(|k| matches!(k, y::Contract::Cost { .. }))
     });
+    let raw_ptrs = ptr::takes_list_ptr(&defs);
     let mono = RefCell::new(Mono {
         defs,
         item_hashes,
@@ -255,6 +257,7 @@ pub fn lower_in(
         walks: HashMap::new(),
         chan_layouts: HashMap::new(),
         costing,
+        raw_ptrs,
         checks_ensures: mode.checks_ensures(),
         consts,
         lazies: lazy_item::Items::of(m),
@@ -332,6 +335,8 @@ struct Mono<'m> {
     chan_layouts: HashMap<String, usize>,
     /// Some function has a `cost` bound, so every function counts steps and allocations.
     costing: bool,
+    /// Some function takes a `Ptr` into a list, so `let` bindings mark the lists they own (`lets`).
+    raw_ptrs: bool,
     /// Whether `ensures`, `invariant` and `decreases` run in this build mode (8.5).
     checks_ensures: bool,
     consts: Vec<&'m y::Const>,
@@ -625,6 +630,8 @@ struct Fn<'a, 'm> {
     projected: HashMap<String, y::Place>,
     /// What names bound by a projection stand for (`yan_check::own`), for `Inst::Move`.
     views: yan_check::own::Views,
+    /// The `let` bindings in scope that own their value (`lets`).
+    lets: HashSet<String>,
     /// Declared types of parameters, captures and `let` names, to resolve a generic payload's
     /// copy-ness in a pattern (`own::pat_views`).
     tys: Tys<'m>,
@@ -702,6 +709,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             cmps: HashMap::new(),
             projected: HashMap::new(),
             views: HashMap::new(),
+            lets: HashSet::new(),
             tys: HashMap::new(),
             caps: Default::default(),
             item: None,
@@ -1285,6 +1293,42 @@ mod selftest {
         let m = moves(src);
         assert_eq!(m.len(), 1);
         assert!(m[0].iter().all(|l| matches!(l, Loc::Local(_))));
+    }
+
+    /// A list a `let` owns is frozen at its binding and at each `as_ptr`, and thawed before the
+    /// statement that takes it; a program without `as_ptr` has no marker (R1576).
+    #[test]
+    fn a_let_list_is_frozen_until_it_moves() {
+        let marks = |body: &str| -> Vec<&'static str> {
+            let src = format!("module t\nfn main() -> Unit {{\n{body} ret ()\n}}\n");
+            let (m, d) = yan_core::parse("t.yir", &src);
+            assert!(d.is_empty(), "{d:?}");
+            let p = lower(&m.unwrap()).expect("lowers");
+            p.funcs[p.main as usize]
+                .blocks
+                .iter()
+                .flat_map(|b| &b.insts)
+                .filter_map(|i| match i {
+                    Inst::Freeze { .. } => Some("freeze"),
+                    Inst::Thaw { .. } => Some("thaw"),
+                    Inst::Rt {
+                        f: RtFn::ListData, ..
+                    } => Some("as_ptr"),
+                    _ => None,
+                })
+                .collect()
+        };
+        let list = " let xs: List[i64] = std.list.new[i64]()\n";
+        let ptr = " let p: Ptr[i64] = std.ptr.as_ptr[i64](let xs)\n";
+        assert_eq!(
+            marks(&format!("{list}{ptr} var ys: List[i64] = move xs\n")),
+            ["freeze", "freeze", "as_ptr", "thaw"]
+        );
+        assert_eq!(
+            marks(&format!("{}{ptr}", list.replace("let", "var"))),
+            ["as_ptr"]
+        );
+        assert_eq!(marks(list), [""; 0]);
     }
 
     #[test]

@@ -96,6 +96,15 @@ pub fn walk<'a>(item: &'a Item, f: &mut impl FnMut(&[u32], Node<'a>)) {
     }
 }
 
+/// [`walk`] over the nodes of the body `b`, with the paths they have in a function.
+pub fn walk_body<'a>(b: &'a Block, f: &mut impl FnMut(&[u32], Node<'a>)) {
+    let mut w = Walker {
+        path: Vec::new(),
+        f,
+    };
+    w.block(2, b);
+}
+
 struct Walker<'f, F> {
     path: Vec<u32>,
     f: &'f mut F,

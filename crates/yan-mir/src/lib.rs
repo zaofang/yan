@@ -230,6 +230,17 @@ pub enum Inst {
         bytes: u32,
         write: bool,
     },
+    /// The list block `ptr` is part of the value of the `let` binding whose first local is `owner`,
+    /// so its elements are immutable until the binding gives its value up (R1576); no code.
+    Freeze {
+        ptr: Operand,
+        owner: Local,
+    },
+    /// The `let` binding whose first local is `owner` gives its value, or a part of it, to another
+    /// owner; no code.
+    Thaw {
+        owner: Local,
+    },
 }
 
 /// The initial permission of a retag (6.6).

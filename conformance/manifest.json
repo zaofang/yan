@@ -41310,6 +41310,66 @@
    "ub": "none"
   },
   {
+   "path": "ub/write_after_let_moves_to_var.yn",
+   "kind": "ub",
+   "milestone": "M3",
+   "spec": [
+    "6.7",
+    "6.9"
+   ],
+   "rows": [
+    "R1576"
+   ],
+   "flags": [],
+   "expect": [],
+   "ub": "none"
+  },
+  {
+   "path": "ub/write_after_var_moves_to_let.yn",
+   "kind": "ub",
+   "milestone": "M3",
+   "spec": [
+    "6.7",
+    "6.9"
+   ],
+   "rows": [
+    "R1576"
+   ],
+   "flags": [],
+   "expect": [],
+   "ub": "7"
+  },
+  {
+   "path": "ub/write_to_let_list.yn",
+   "kind": "ub",
+   "milestone": "M3",
+   "spec": [
+    "6.7",
+    "6.9"
+   ],
+   "rows": [
+    "R1576"
+   ],
+   "flags": [],
+   "expect": [],
+   "ub": "7"
+  },
+  {
+   "path": "ub/write_to_nested_let_list.yn",
+   "kind": "ub",
+   "milestone": "M3",
+   "spec": [
+    "6.7",
+    "6.9"
+   ],
+   "rows": [
+    "R1576"
+   ],
+   "flags": [],
+   "expect": [],
+   "ub": "7"
+  },
+  {
    "path": "semver/add_capability",
    "kind": "semver",
    "milestone": "M2a",

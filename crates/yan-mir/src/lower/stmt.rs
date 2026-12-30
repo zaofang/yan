@@ -276,6 +276,7 @@ impl<'a, 'm> Fn<'a, 'm> {
     }
 
     fn stmt_inner(&mut self, s: &'m y::Stmt) -> R<()> {
+        self.thaw(&s.kind);
         super::refusal::at(self.lower_stmt(s), super::refusal::stmt_span(s))?;
         // A terminator leaves the block; nothing after it reads what it moved. A drop marks
         // where its glue runs, which a branch may defer to the exit (`drop_owned`).
@@ -351,6 +352,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                             }
                             _ => drop(self.rests.remove(n)),
                         }
+                        self.bind_let(n, *mutable, rhs);
                     }
                     y::Pat::Wild => {}
                     p => {

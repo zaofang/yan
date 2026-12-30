@@ -1,0 +1,10 @@
+-- spec: 6.7, 6.9
+-- rows: R1576
+-- note: the elements of a list a `let` binding owns are immutable memory
+-- ub: 7
+
+main() =
+  let xs = [1, 2, 3]
+  let p = xs.as_ptr()
+  unsafe
+    p.write(9)

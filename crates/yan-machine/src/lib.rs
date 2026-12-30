@@ -133,6 +133,8 @@ struct Frame {
     at: (BlockId, usize),
     /// Protected tags this frame retagged, released when it leaves (6.6).
     protected: Vec<(usize, tb::Tag)>,
+    /// Tells this frame's bindings from those of every other frame (`frozen`).
+    id: u64,
 }
 
 pub struct Machine<'p> {
@@ -166,6 +168,11 @@ pub struct Machine<'p> {
     /// Per calling frame, the tags in its locals and arguments; roots of the tag GC.
     held: Vec<Vec<u64>>,
     gc_at: usize,
+    /// The element blocks of the lists `let` bindings own, by address, each with its binding: the
+    /// frame and the binding's first local (under `--ub`). A write to one is `ub(7)`.
+    frozen: HashMap<u64, (u64, Local)>,
+    /// Frames entered so far.
+    frames: u64,
     /// The words an atomic instruction accessed (under `--ub`), for `ub(15)`.
     atomic_words: std::collections::HashSet<u64>,
     /// What `print` wrote, when the run's standard output is captured (a test under
@@ -296,6 +303,8 @@ impl<'p> Machine<'p> {
             via: Cell::new(0),
             held: Vec::new(),
             gc_at: 256,
+            frozen: HashMap::new(),
+            frames: 0,
             atomic_words: std::collections::HashSet::new(),
             out,
             case: None,
@@ -619,7 +628,9 @@ impl Machine<'_> {
             moved: HashMap::new(),
             at: (0, 0),
             protected: Vec::new(),
+            id: self.frames,
         };
+        self.frames += 1;
         for group in &f.pinned {
             let base = self.mem.alloc(8 * group.len());
             for (w, l) in group.iter().enumerate() {
@@ -1027,6 +1038,28 @@ impl Machine<'_> {
             } if self.ub => {
                 let addr = self.eval(fr, ptr, f)?.addr();
                 let word = self.eval(fr, prov, f)?.int() as u64;
+                // The load or store that follows reports an address outside every allocation.
+                let Some(at) = self.mem.find(addr) else {
+                    return Ok(());
+                };
+                // The binding owns no value in a moved-from place, so a write there starts one.
+                let owned = |b: &Byte| *b != Byte::Moved;
+                if *write
+                    && self.frozen.contains_key(&self.mem.base(at))
+                    && self
+                        .mem
+                        .read(addr, *bytes as usize)
+                        .is_some_and(|b| b.iter().any(owned))
+                {
+                    return Err(Stop::Ub(
+                        7,
+                        format!("write at {addr:#x} to a list that a `let` binding owns"),
+                    ));
+                }
+                // Through no tag, into an allocation nothing retagged, there is nothing to judge.
+                if tb::unpack(word).is_none() && !self.trees.borrow().contains_key(&at) {
+                    return Ok(());
+                }
                 let (id, tag) = self.tb_of(addr, word)?;
                 let (lo, hi) = self.tb_words(id, addr, *bytes);
                 self.tb_tree(id)
@@ -1035,7 +1068,21 @@ impl Machine<'_> {
                 self.via.set((hi - lo) as u32);
                 Ok(())
             }
-            Inst::Retag { .. } | Inst::Access { .. } => Ok(()),
+            Inst::Freeze { ptr, owner } if self.ub => {
+                let list = self.eval(fr, ptr, f)?.addr();
+                // A variant that is not the value's own leaves its slots zero.
+                if let Some(l) = self.lists.get(&list) {
+                    self.frozen.insert(l.data(), (fr.id, *owner));
+                }
+                Ok(())
+            }
+            Inst::Thaw { owner } if self.ub => {
+                self.frozen.retain(|_, by| *by != (fr.id, *owner));
+                Ok(())
+            }
+            Inst::Retag { .. } | Inst::Access { .. } | Inst::Freeze { .. } | Inst::Thaw { .. } => {
+                Ok(())
+            }
             Inst::Arm(e) => {
                 let mut r = self.race.borrow_mut();
                 match e {

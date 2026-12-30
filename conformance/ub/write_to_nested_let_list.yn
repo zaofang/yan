@@ -1,0 +1,12 @@
+-- spec: 6.7, 6.9
+-- rows: R1576
+-- note: a `let` binding owns the blocks its value reaches, so a list in a record in its list is immutable too
+-- ub: 7
+
+type Row = { cells: List[int], id: int }
+
+main() =
+  let rows = [Row(cells: [7], id: 1)]
+  let p = rows[0].cells.as_ptr()
+  unsafe
+    p.write(8)

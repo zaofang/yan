@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use crate::ast::{
     Arg, Attr, AttrArg, Block, ConstVal, Field, Item, ItemKind, Literal, Name, Named, TArg, TParam,
-    Test, Type,
+    Type,
 };
 use crate::subst;
 
@@ -697,7 +697,7 @@ impl Walk<'_, '_, '_> {
 /// The capability arguments the calls of `b` name, closures in it included.
 pub fn cap_args(b: &Block) -> Vec<Name> {
     let mut out: Vec<Name> = Vec::new();
-    walk_body(b, &mut |_, n| {
+    crate::path::walk_body(b, &mut |_, n| {
         if let crate::path::Node::Arg(Arg::Cap(name, _)) = n
             && !out.contains(name)
         {
@@ -709,24 +709,12 @@ pub fn cap_args(b: &Block) -> Vec<Name> {
 /// Whether a call in the body (including its closures) names `path`.
 pub fn calls(b: &Block, path: &str) -> bool {
     let mut found = false;
-    walk_body(b, &mut |_, n| {
+    crate::path::walk_body(b, &mut |_, n| {
         if let crate::path::Node::Call(c) = n {
             found |= c.path.iter().map(String::as_str).eq(path.split('.'));
         }
     });
     found
-}
-
-fn walk_body(b: &Block, f: &mut impl FnMut(&[u32], crate::path::Node)) {
-    let item = Item {
-        attrs: Vec::new(),
-        kind: ItemKind::Test(Test {
-            path: Vec::new(),
-            body: b.clone(),
-        }),
-        span: Default::default(),
-    };
-    crate::path::walk(&item, f);
 }
 
 #[cfg(test)]

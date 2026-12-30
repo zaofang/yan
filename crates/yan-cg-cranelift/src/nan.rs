@@ -88,7 +88,9 @@ pub(crate) fn deferred(f: &Func) -> Vec<bool> {
                 | Inst::Fence { .. }
                 | Inst::Arm(_)
                 | Inst::Move { .. }
-                | Inst::Access { .. } => (&[], true),
+                | Inst::Access { .. }
+                | Inst::Freeze { .. }
+                | Inst::Thaw { .. } => (&[], true),
             };
             for l in dsts {
                 if !ok && d[*l as usize] {
