@@ -1,0 +1,21 @@
+-- spec: 6.6, 6.7, 6.9
+-- rows: R1580
+-- note: making the view retags the elements Frozen; a write through a pointer that does not
+-- note: derive from the view ends the view's tag, so its next read is item 5
+-- ub: 5
+module view_read_after_pointer_write
+
+fn main() -> Unit {
+    var xs: List[i64] = std.list.new[i64]()
+    std.list.append[i64](inout xs, sink 1)
+    std.list.append[i64](inout xs, sink 2)
+    let p: Ptr[i64] = std.ptr.as_ptr[i64](let xs)
+    let v: View[i64] = std.list.view[i64](let xs)
+    unsafe {
+        std.ptr.write[i64](let p, let 9)
+    }
+    let x: i64 = v[0]
+    let x_ok: bool = eq_i64(let x, let 9)
+    assert x_ok
+    ret ()
+}

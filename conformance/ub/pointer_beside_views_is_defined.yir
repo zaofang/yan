@@ -1,0 +1,35 @@
+-- spec: 6.6, 6.7, 6.9
+-- rows: R1580
+-- note: a read beside a live view, a write to an element the view does not read again and a
+-- note: write after the view's last use are defined
+-- ub: none
+module pointer_beside_views_is_defined
+
+fn main() -> Unit {
+    var xs: List[i64] = std.list.new[i64]()
+    std.list.append[i64](inout xs, sink 1)
+    std.list.append[i64](inout xs, sink 2)
+    let p: Ptr[i64] = std.ptr.as_ptr[i64](let xs)
+    let q: Ptr[i64] = std.ptr.offset[i64](let p, let 1)
+    let v: View[i64] = std.list.view[i64](let xs)
+    unsafe {
+        let x: i64 = std.ptr.read[i64](let q)
+        let x_ok: bool = eq_i64(let x, let 2)
+        assert x_ok
+        std.ptr.write[i64](let q, let 7)
+    }
+    let y: i64 = v[0]
+    let y_ok: bool = eq_i64(let y, let 1)
+    assert y_ok
+    unsafe {
+        std.ptr.write[i64](let p, let 9)
+    }
+    let w: View[i64] = std.list.view[i64](let xs)
+    let a: i64 = w[0]
+    let b: i64 = w[1]
+    let a_ok: bool = eq_i64(let a, let 9)
+    assert a_ok
+    let b_ok: bool = eq_i64(let b, let 7)
+    assert b_ok
+    ret ()
+}

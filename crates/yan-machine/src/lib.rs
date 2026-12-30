@@ -170,6 +170,7 @@ pub struct Machine<'p> {
     trees: RefCell<HashMap<usize, tb::Tree>>,
     /// Per calling frame, the tags in its locals and arguments; roots of the tag GC.
     held: Vec<Vec<u64>>,
+    /// How many bytes the trees may take before the next collection.
     gc_at: usize,
     /// The element blocks of the lists `let` bindings own, by address, each with its binding: the
     /// frame and the binding's first local (under `--ub`). A write to one is `ub(7)`.
@@ -304,7 +305,7 @@ impl<'p> Machine<'p> {
             move_sites: HashMap::new(),
             trees: RefCell::new(HashMap::new()),
             held: Vec::new(),
-            gc_at: 256,
+            gc_at: 1 << 16,
             frozen: HashMap::new(),
             frames: 0,
             atomic_words: std::collections::HashSet::new(),
@@ -750,12 +751,6 @@ impl Machine<'_> {
         })
     }
 
-    /// The `bytes` bytes at `addr` as a range of its allocation `id`.
-    fn tb_range(&self, id: usize, addr: u64, bytes: u32) -> (usize, usize) {
-        let lo = (addr - self.mem.base(id)) as usize;
-        (lo, lo + bytes as usize)
-    }
-
     /// The provenances of the pointers in `vals`.
     fn tags_in(&self, vals: &[Val]) -> Vec<Prov> {
         let prov = |v: &Val| match v {
@@ -766,7 +761,7 @@ impl Machine<'_> {
     }
 
     fn tb_collect(&mut self, out: &[u64]) {
-        let size: usize = self.trees.borrow().values().map(tb::Tree::len).sum();
+        let size: usize = self.trees.borrow().values().map(tb::Tree::weight).sum();
         if size < self.gc_at {
             return;
         }
@@ -776,7 +771,7 @@ impl Machine<'_> {
         for (id, t) in self.trees.borrow_mut().iter_mut() {
             t.collect(|tag| live.contains(&tb::pack(*id, tag)));
         }
-        let left: usize = self.trees.borrow().values().map(tb::Tree::len).sum();
+        let left: usize = self.trees.borrow().values().map(tb::Tree::weight).sum();
         self.gc_at = self.gc_at.max(2 * left);
     }
 
@@ -792,17 +787,20 @@ impl Machine<'_> {
         }
     }
 
-    /// A call from `fr`, whose tags stay live for the tag GC while the callee runs.
-    fn call_holding(&mut self, fr: &Frame, func: FuncId, args: Vec<Val>) -> Result<Vec<Val>, Stop> {
-        if !self.ub || self.trees.borrow().is_empty() {
-            return self.call(func, args);
+    /// Keeps the tags of `fr` and of `args` live for the tag GC while a call from it runs, until
+    /// [`Self::let_go`].
+    fn hold(&mut self, fr: &Frame, args: &[Val]) {
+        if self.ub {
+            let mut h = self.tags_in(&fr.locals);
+            h.extend(self.tags_in(args));
+            self.held.push(h);
         }
-        let mut h = self.tags_in(&fr.locals);
-        h.extend(self.tags_in(&args));
-        self.held.push(h);
-        let out = self.call(func, args);
-        self.held.pop();
-        out
+    }
+
+    fn let_go(&mut self) {
+        if self.ub {
+            self.held.pop();
+        }
     }
 
     pub fn call(&mut self, func: FuncId, args: Vec<Val>) -> Result<Vec<Val>, Stop> {
@@ -955,7 +953,10 @@ impl Machine<'_> {
             }
             Inst::Call { dst, func, args } => {
                 let a = self.evals(fr, args, f)?;
-                let out = self.call_holding(fr, *func, a)?;
+                self.hold(fr, &a);
+                let out = self.call(*func, a);
+                self.let_go();
+                let out = out?;
                 self.bind(fr, f, dst, out)
             }
             Inst::CallIndirect {
@@ -968,14 +969,19 @@ impl Machine<'_> {
                         "call of {c:#x}, which is not a function"
                     )));
                 };
-                let out = self.call_holding(fr, id, a)?;
+                self.hold(fr, &a);
+                let out = self.call(id, a);
+                self.let_go();
+                let out = out?;
                 self.bind(fr, f, dst, out)
             }
             Inst::Rt { dst, f: rt, args } => {
                 let a = self.evals(fr, args, f)?;
                 // The call may run thunks, which move `mem.site` on.
                 let (site, classes) = (self.mem.site, self.classes(&a));
+                self.hold(fr, &a);
                 let v = self.rt(*rt, &a);
+                self.let_go();
                 if let Some(c) = classes {
                     self.cover_call(site, fr.at, &c, v.as_ref());
                 }
@@ -1086,7 +1092,17 @@ impl Machine<'_> {
                 protected,
             } if self.ub => {
                 let p = self.get(fr, f, *ptr)?;
-                let addr = p.addr();
+                // A list block's tag is one on its elements' allocation; the block's own address
+                // stays, and every use of it but `ListAt` ignores the tag.
+                let list = match bytes {
+                    None => Some(*self.list(p)?),
+                    Some(_) => None,
+                };
+                let addr = list.map_or(p.addr(), |l| l.data());
+                let n = match (bytes, list) {
+                    (Some(n), _) => *n as usize,
+                    (None, l) => l.map_or(0, |l| l.bytes()),
+                };
                 let here = self.tags_in(&fr.locals);
                 self.tb_collect(&here);
                 let of = match p {
@@ -1096,17 +1112,17 @@ impl Machine<'_> {
                 let Some((id, parent)) = of else {
                     return Err(self.bad_access("retag", addr, 8));
                 };
-                let (lo, hi) = self.tb_range(id, addr, *bytes);
+                let lo = (addr - self.mem.base(id)) as usize;
                 let (b, i) = fr.at;
                 let site = format!("`{}` block {b}, instruction {i}", f.name);
                 let tag = self
                     .tb_tree(id)
-                    .retag(parent, lo, hi, *kind, *protected, site)
+                    .retag(parent, lo, lo + n, *kind, *protected, site)
                     .map_err(|m| Stop::Ub(5, format!("{m}, at {addr:#x}")))?;
                 if *protected {
                     fr.protected.push((id, tag));
                 }
-                self.set(fr, f, *ptr, Val::P(addr, tb::pack(id, tag)))
+                self.set(fr, f, *ptr, Val::P(p.addr(), tb::pack(id, tag)))
             }
             Inst::Ptr { dst, op, ptr, from } => {
                 let p = self.eval(fr, ptr, f)?;

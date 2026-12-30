@@ -59,7 +59,7 @@ fn retag(p: u32, kind: RetagKind) -> Vec<Inst> {
         },
         Inst::Retag {
             ptr: p,
-            bytes: 8,
+            bytes: Some(8),
             kind,
             protected: false,
         },
