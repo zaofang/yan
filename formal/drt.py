@@ -22,6 +22,12 @@ and E414 (outlive probes) where a list holding a view of a local is returned or 
 a `sink` view or a closure's `let` view stored in an `inout` list (#3833).
 A case listed in `formal/drt_allow.toml` with its issue may differ; one that no longer differs
 fails the run as stale.
+`cases` then sorts every conformance `pass` and `run` program `yan check` accepts by T2's
+premise (#4336): `yancore clean` on its Yan Core form (the file itself, or `yan view --as yir` of a
+surface program) exits 0 (it meets the premise), 2 (outside the model) or 1 (it breaks it). It
+prints the counts and the programs that break it; each must be listed in
+`formal/premise_allow.toml` with its issue, and a new one or a stale entry fails the run, as does
+any other exit status of `yan` or `yancore`.
 `gen` writes N random Yan-K programs and runs each on both. A run is compared on stdout, exit
 status and panic kind. Exit status 2 from either side means "not supported yet" and skips the
 program. Any other difference is a bug in one implementation or a gap in the spec; the program is
@@ -32,6 +38,7 @@ caller's borrow) and counts the programs it accepts.
 """
 
 import argparse
+import os
 import random
 import re
 import shlex
@@ -39,16 +46,18 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))  # run as a script, where `tools` is not importable
-from tools import expiry  # noqa: E402
+from tools import conform, expiry  # noqa: E402
 
 YAN = str(ROOT / "target/release/yan")
 YANCORE = str(ROOT / "formal/.lake/build/bin/yancore")
 ALLOW = ROOT / "formal/drt_allow.toml"
+PREMISE_ALLOW = ROOT / "formal/premise_allow.toml"
 
 
 @dataclass(frozen=True)
@@ -4893,6 +4902,107 @@ def clean_check(d: Path, yancore: str) -> int:
     return 1 if wrong else 0
 
 
+@dataclass(frozen=True)
+class Premise:
+    """Where one accepted conformance program stands against T2 (#4336): `group` 1 meets its
+    premise (`yancore clean` exits 0), 2 is outside the model (exit 2, or no Yan Core view), 3
+    breaks it (exit 1); `typed` says `yancore check` accepts it too, so `t2_typed` applies."""
+
+    group: int
+    reason: str = ""
+    typed: bool = False
+
+
+def premise_allowed() -> dict[str, str]:
+    """Accepted programs known to break T2's premise, each with its issue."""
+    with PREMISE_ALLOW.open("rb") as fh:
+        entries = tomllib.load(fh).get("allow", [])
+    for e in entries:
+        if not re.fullmatch(r"#\d+", e.get("issue", "")):
+            sys.exit(f'{PREMISE_ALLOW.name}: entry {e.get("program")} needs issue = "#N"')
+    bad = expiry.errors(entries, PREMISE_ALLOW.name, "program")
+    if bad:
+        sys.exit("\n".join(bad))
+    return {e["program"]: e["issue"] for e in entries}
+
+
+def tool(cmd: str, args: list[str], ok: tuple[int, ...]) -> subprocess.CompletedProcess[str]:
+    """Run `cmd args`; any exit status outside `ok`, a crash or a timeout raises (practice 13)."""
+    p = subprocess.run(
+        [*shlex.split(cmd), *args],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        stdin=subprocess.DEVNULL,
+    )
+    if p.returncode not in ok:
+        raise RuntimeError(
+            f"`{cmd} {' '.join(args)}` exited {p.returncode}: {p.stderr.strip()[:300]}"
+        )
+    return p
+
+
+def premise_of(f: Path, d: Path, yan: str, yancore: str) -> Premise | None:
+    """The group of `f`, or None when `yan check` rejects it. The model reads a `.yir` program
+    as it stands and a surface one as its Yan Core view (`yan view --as yir`)."""
+    if tool(yan, ["check", str(f)], (0, 1)).returncode == 1:
+        return None
+    core = f
+    if f.suffix != ".yir":
+        v = tool(yan, ["view", "--as", "yir", str(f)], (0, 1))
+        if v.returncode == 1:
+            return Premise(2, "no Yan Core view: " + v.stderr.strip()[:200])
+        core = d / (f.relative_to(ROOT).as_posix().replace("/", "__") + ".yir")
+        core.write_text(v.stdout)
+    p = tool(yancore, ["clean", str(core)], (0, 1, 2))
+    reason = p.stderr.strip()[:200]
+    if p.returncode == 0:
+        return Premise(1, typed=tool(yancore, ["check", str(core)], (0, 1)).returncode == 0)
+    return Premise(3 if p.returncode == 1 else 2, reason)
+
+
+def premise_check(d: Path, yan: str, yancore: str) -> int:
+    """Sort every conformance `pass` and `run` program `yan check` accepts by T2's premise (#4336):
+    it meets it, it is outside the model, or it breaks it. A program that breaks it must be listed
+    in `formal/premise_allow.toml` with its issue; one that is not, or an entry that no longer
+    breaks it, fails the run."""
+    files = [c.path for c in conform.discover(ROOT / "conformance") if c.kind in ("pass", "run")]
+    allow = premise_allowed()
+
+    def one(f: Path) -> Premise | None | str:
+        try:
+            return premise_of(f, d, yan, yancore)
+        except (RuntimeError, subprocess.TimeoutExpired) as e:
+            return str(e)
+
+    with ThreadPoolExecutor(os.cpu_count()) as pool:
+        got = dict(zip(files, pool.map(one, files), strict=True))
+    errors = {f: r for f, r in got.items() if isinstance(r, str)}
+    done = {f.relative_to(ROOT).as_posix(): r for f, r in got.items() if isinstance(r, Premise)}
+    groups = {g: [p for p, r in done.items() if r.group == g] for g in (1, 2, 3)}
+    new = [p for p in groups[3] if p not in allow]
+    stale = sorted(p for p in allow if p not in groups[3])
+    for f, e in errors.items():
+        print(f"PREMISE ERROR {f.relative_to(ROOT)}: {e}")
+    for p in groups[3]:
+        tag = f"KNOWN ({allow[p]})" if p in allow else f"NEW, not in {PREMISE_ALLOW.name}"
+        print(f"PREMISE BROKEN {p}: {tag}: {done[p].reason}")
+    for p in stale:
+        print(
+            f"PREMISE STALE {p}: listed in {PREMISE_ALLOW.name} ({allow[p]}) but no longer"
+            " breaks T2's premise or is no longer an accepted case"
+        )
+    typed = sum(done[p].typed for p in groups[1])
+    rejected = sum(r is None for r in got.values())
+    print(
+        f"{len(done)} accepted conformance programs: {len(groups[1])} meet T2's premise"
+        f" ({typed} of them pass `yancore check` too), {len(groups[2])} outside the model,"
+        f" {len(groups[3])} break it ({len(new)} new); {rejected} rejected by `yan check`,"
+        f" {len(errors)} errors"
+    )
+    return 1 if errors or new or stale else 0
+
+
 SMALL = [0, 1, 2, 3, -1, -2, 5, 7, 10, -7, 100]
 LARGE = [2**31, 2**62, -(2**62), 2**63 - 1, -(2**63), 3037000500]
 OPS = ["add_checked_i64", "sub_checked_i64", "mul_checked_i64", "floordiv_i64", "mod_i64"]
@@ -5251,11 +5361,11 @@ class Gen:
     def holder(
         self, ind: str, ints: list[str], vs: list[str], depth: int, can_fail: bool
     ) -> list[str]:
-        """A view of a `Str` put in a tuple, an `Option` or a record, or assigned to a field of a
-        record, and read back out by a pattern, a `match` or a field (RFC 0191 D4, RFC 0174 D6):
-        the holder carries the view's loan, so
-        writing the source while the holder is still to be read is E402 on both sides, and
-        writing it after the last read is allowed (#3562)."""
+        """A view of a `Str` put in a tuple, an `Option` or a record, assigned to a field of a
+        record, or appended to a `List[StrView]` or, in a record, to a `List[Held]`, and read back
+        out by a pattern, a `match`, a field or an item read (RFC 0191 D4, RFC 0174 D6): the holder
+        carries the view's loan, so writing the source while the holder is still to be read is
+        E402 on both sides, and writing it after the last read is allowed (#3562)."""
         r = self.rng
         t, v, h, u, o = (self.fresh(p) for p in "tvhuo")
         word = r.choice(WORDS)
@@ -5264,8 +5374,22 @@ class Gen:
         early = rewrite and r.random() < 0.1
         kw = "var" if rewrite else "let"
         lines = [f'{ind}{kw} {t}: Str = "{word}"', f"{ind}let {v}: StrView = {make}"]
-        kind = r.choice(["tuple", "option", "record", "field", "part"])
-        if kind == "tuple":
+        kind = r.choice(["tuple", "option", "record", "field", "part", "list", "heldlist"])
+        if kind == "list":
+            # a list carries what is appended to it, and an item read from it the list's (#3162)
+            lines += [
+                f"{ind}var {h}: List[StrView] = std.list.new[StrView]()",
+                f"{ind}std.list.append[StrView](inout {h}, sink {v})",
+            ]
+        elif kind == "heldlist":
+            # a list of records holding views carries them, though its type names no view
+            g = self.fresh("g")
+            lines += [
+                f"{ind}let {g}: Held = Held {{ value: {v} }}",
+                f"{ind}var {h}: List[Held] = std.list.new[Held]()",
+                f"{ind}std.list.append[Held](inout {h}, sink {g})",
+            ]
+        elif kind == "tuple":
             lines.append(f"{ind}let {h}: Tuple(StrView, i64) = ({v}, {self.atom(ints)})")
         elif kind == "option":
             lines.append(f"{ind}let {h}: Option[StrView] = Some {{ value: {v} }}")
@@ -5298,7 +5422,21 @@ class Gen:
                 f"{ind}}}",
             ]
         else:
-            if kind == "tuple":
+            if kind == "list":
+                k = self.fresh("k")
+                lines += [
+                    f"{ind}let {k}: i64 = std.list.len[StrView](let {h})",
+                    f"{ind}emit(cap io, let {k})",
+                    f"{ind}let {u}: StrView = {h}[0]",
+                ]
+            elif kind == "heldlist":
+                g = self.fresh("g")
+                lines.append(f"{ind}let {g}: Held = {h}[0]")
+                if r.random() < 0.5:
+                    lines.append(f"{ind}let Held {{ value: {u} }}: Held = {g}")
+                else:
+                    lines.append(f"{ind}let {u}: StrView = {g}.value")
+            elif kind == "tuple":
                 k = self.fresh("k")
                 lines.append(f"{ind}let ({u}, {k}): Tuple(StrView, i64) = {h}")
             elif kind == "record" or kind == "part" and r.random() < 0.5:
@@ -5472,6 +5610,7 @@ def main() -> int:
             rc |= yan_only_check(Path(d), a.yan, a.yancore)
             rc |= model_strict_check(Path(d), a.yan, a.yancore)
             rc |= clean_check(Path(d), a.yancore)
+            rc |= premise_check(Path(d), a.yan, a.yancore)
         return rc
     with tempfile.TemporaryDirectory() as d:
         files = []

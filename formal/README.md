@@ -31,10 +31,18 @@ the formal core study. It never ships and nothing in the Cargo workspace depends
 ```
 cd formal && lake build                       # needs elan; lean-toolchain pins the version
 cargo build --release -p yan-cli
-uv run python formal/drt.py cases             # conformance/yir/run on both, then the borrow probes
+uv run python formal/drt.py cases             # conformance/yir/run on both, the borrow probes, T2's reach
 uv run python formal/drt.py gen --count 1000 --seed 1 --keep /tmp/drt
 uv run python formal/drt.py gen --count 300 --seed 1 --typecheck   # programs the T1 checker accepts
 ```
+
+`cases` ends by sorting every conformance `pass` and `run` program `yan check` accepts by T2's
+premise (#4336): `yancore clean` on its Yan Core form (a `.yir` file as it stands, a surface program
+as `yan view --as yir` prints it) meets it (exit 0), is outside the model (exit 2) or breaks it
+(exit 1). It prints the counts, how many of the first group `yancore check` also accepts (so
+`t2_typed` applies), and the programs that break the premise. Each of those is listed in
+`premise_allow.toml` with its issue and `expires`; a new one, an entry that no longer breaks it and
+any other exit status fail the run.
 
 `gen` writes random Yan-K programs over `i64`, a sum, a failure record, `inout`, `try` and `?`,
 join points, loops, `par`, asserts, `requires` (a failed one is a `contract` panic), and recursive
@@ -44,12 +52,13 @@ contract-free modules recurse without it). The model checks E602 before it runs,
 string views: a `Str`, views of it, slices of them with `std.str_slices.slice_clamped`, a choice
 between two views returned `from` both, and the chosen view's chars and their count; half the
 time the `Str` is a `var` written after the views' last use, as the caller's borrow allows. Some
-put the view in a tuple, an `Option` or a record, or assign it to a field of a record, and read
-it back by a pattern, a `match` or a field, so the holder carries the view's loan (RFC 0191 D4,
-RFC 0174 D6); a few write the `Str` while the holder is still to be read, which both sides reject
-(E402). Each prints branch markers and residues of its values, so
-two runs agree only if they took the same path and computed the same numbers. A program either side
-reports as unsupported (exit 2) is skipped. Any difference is a bug in one implementation or a gap
+put the view in a tuple, an `Option` or a record, assign it to a field of a record, or append it
+to a `List[StrView]` or, in a record, to a `List[Held]`, and read it back by a pattern, a `match`,
+a field or an item read, so the holder carries the view's loan (RFC 0191 D4, RFC 0174 D6, #3162);
+a few write the `Str` while the holder is still to be read, which both sides reject (E402). Each
+prints branch markers and residues of its values, so two runs agree only if they took the same
+path and computed the same numbers. A program either side reports as unsupported (exit 2) is
+skipped. Any difference is a bug in one implementation or a gap
 in the spec, and `--keep` saves the program.
 
 ## Phases
