@@ -64,6 +64,11 @@ fn expr_callees(e: &j::Expr, out: &mut HashSet<String>) {
             out.insert("std.prelude.fmt_radix".into());
             out.insert("std.prelude.fmt_cut".into());
         }
+        // A `par` comprehension is a call on the `sched` handler (RFC 0145 D3, `par_map.rs`).
+        if let j::ExprKind::Comp { par: Some(c), .. } = &e.kind {
+            out.insert(yan_core::std_call::PAR_FOR[usize::from(*c)].into());
+            out.insert(yan_core::std_call::PAR_FOR_KEEP.into());
+        }
         // `x in v` of a view is the view's `contains` (R494).
         if matches!(e.kind, j::ExprKind::Compare("in" | "not in", ..)) {
             out.insert("contains".into());

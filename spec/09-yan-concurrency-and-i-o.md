@@ -4,12 +4,12 @@ All concurrency is structured: every task has a parent scope that outlives it. R
 
 ### 9.1 Execution model
 
-There is no language runtime. `par`, `par for` and `par concurrent` lower to calls on the bound `sched` handler. std provides:
+There is no language runtime. `par`, `par for` and `par concurrent` lower to calls on the bound `sched` handler; the collecting `par for` is `std.sched.par_map`, and `std.sched.par_map_concurrent` under `concurrent` (9.3, R1574). std provides:
 
 | Handler | Behavior |
 | --- | --- |
 | `sequential` | runs plain par branches to completion in source order on the current thread; runs par concurrent branches and actors cooperatively, switching at blocking operations to the lowest-index runnable task, so it gives concurrent progress deterministically (R390). Tasks are ordered by task path (R398): a par concurrent branch is its parent's path plus its branch index, an actor is its supervisor scope's path plus its spawn index, and a handler runs as its actor's task; the runnable task with the lexicographically lowest path runs next, and under `seeded(seed)` the seeded generator chooses among the runnable tasks (R959) |
-| `main_thread` | as `sequential`, on the process's first thread; bound only as `with sched = main_thread()` in the body of `main`, outside any `par` block, `par for` body or closure, and any other call is E921 (R1309). In a `par` block written in its scope, the capability of a `@thread_affine` library (12.1) is Send and Sync |
+| `main_thread` | as `sequential`, on the process's first thread; bound only as `with sched = main_thread()` in the body of `main`, outside any `par` block, `par for` body or closure, and any other call is E921 (R1309). In a `par` block or collecting `par for` written in its scope, the capability of a `@thread_affine` library (12.1) is Send and Sync (R1574) |
 | `seeded(seed)` | deterministic interleavings for tests, uniform or PCT, over baton-passing OS threads |
 | `pool` | fork-join over OS threads, one per core (the hosted default) |
 | `explore(bound)` | exhaustive model checking in the reference interpreter (6.9) |
@@ -34,6 +34,8 @@ Plain `par` may run its branches in any order or in sequence. Branches that must
 ### 9.3 `par for` and `par_fold`
 
 `par for x in xs { body }` evaluates the body for each element, possibly concurrently, and returns a `List` in input order. The body may read the enclosing scope but MUST NOT take `inout` access to anything outside its own iteration.
+
+**Collecting entry points (R1574).** A collecting `par for` is the call `std.sched.par_map[T, U](let xs: List[T], let f: par Fn(let T) -> U) -> List[U]` on the bound `sched` handler, and `par concurrent for` is the same call to `std.sched.par_map_concurrent`, which follows the `par concurrent` failure rule (R394) and needs a `Concurrent` handler (E708). `f` is the body as a `par` closure whose parameter is the loop target, destructured in the body for a tuple target; an iterable that is not a `List` is collected into one in iteration order first. `par_map` runs `f` once per element, possibly concurrently, and returns the results in input order; running them in order is a valid schedule. The body's failure is the call's, as a fail-transparent closure's is (4.6, R1173): a typed failure of item k cancels later items and the lowest failing index wins (9.2). Because the body is a `par` closure, R1292 checks it: a capture that is not Sync is E417, a capture the body writes is taken by reference, so the closure is neither Send nor Sync and the write outside its own iteration is E417, a `@thread_affine` capability its calls use is E417 (R1267) except where 9.1 says, a non-`par` callable it calls is E716 (R436), and its items are tasks for E714 (R393). With a condition, `f` returns `Option[U]`, and `std.sched.drop_none` keeps the values of the results, in order; a set or dict comprehension is built from the list in order.
 
 A `par for` whose body has type unit returns unit, streams over its iterator and takes `limit: n` (default: the sched handler's width). Its body MUST NOT fail (E712): each item handles its own failures, so one failing item cannot cancel the stream (R349). With `concurrent` it serves unbounded streams such as accept loops; `listener.incoming(net)` under `par for` with `limit: n` stops accepting at n open connections.
 

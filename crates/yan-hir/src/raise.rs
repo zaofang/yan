@@ -40,6 +40,7 @@ mod loops;
 mod marked;
 mod members;
 mod order;
+mod par_for;
 mod patterns;
 mod short_circuit;
 mod spelled;
@@ -1409,7 +1410,7 @@ impl<'a> Fold<'a> {
                 }),
                 true,
             ) => Ok(eta::value(names, x)),
-            _ => no("a closure whose body is not one expression"),
+            (last, _) => par_for::other_closure(names, ss, last),
         }
     }
 

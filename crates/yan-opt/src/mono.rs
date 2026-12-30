@@ -23,8 +23,9 @@ pub const DEPTH: usize = yan_core::budget::INSTANCE_DEPTH;
 /// The generic item's identity hash and its arguments' canonical text.
 type Key = (ItemHash, Vec<String>);
 
-/// A let-bound closure's declared type, body and captured locals.
-type Bound = (Type, Closure, Vec<(Name, Type)>);
+/// A let-bound closure's declared type, body and captured locals; `None` when a capture is not a
+/// local of known type (a capability), which only a `comptime` argument needs.
+type Bound = (Type, Closure, Option<Vec<(Name, Type)>>);
 
 /// A let-bound closure passed as a `comptime` argument. Its captured locals become extra value
 /// parameters of the instance and the closure is re-bound inside it, so the instance is keyed by
@@ -728,6 +729,12 @@ impl<'a> Walk<'a> {
                         self.err.get_or_insert(Error::Diag(Box::new(d)));
                         return;
                     };
+                    let Some(caps) = caps else {
+                        self.err.get_or_insert(Error::Unsupported(
+                            "a closure capturing a local of unknown type".into(),
+                        ));
+                        return;
+                    };
                     if let Some((conv, cap, _)) =
                         closure.captures.iter().find(|(v, ..)| *v != Conv::Let)
                     {
@@ -787,17 +794,10 @@ impl<'a> Walk<'a> {
             .iter()
             .map(|(_, n, _)| self.locals.get(n).map(|t| (n.clone(), t.clone())))
             .collect();
-        match caps {
-            Some(caps) => {
-                self.closures
-                    .insert(name.clone(), (ty.clone(), c.clone(), caps));
-            }
-            None => {
-                self.err.get_or_insert(Error::Unsupported(
-                    "a closure capturing a local of unknown type".into(),
-                ));
-            }
-        }
+        // A closure that captures a capability is unsupported only where it is a `comptime`
+        // argument, which is reported there.
+        self.closures
+            .insert(name.clone(), (ty.clone(), c.clone(), caps));
     }
 
     fn expr(&mut self, e: &mut Expr) {

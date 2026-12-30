@@ -28,6 +28,11 @@ pub(super) enum Need {
     /// declare `uses nondet` (E709), each reported once (R1292).
     Par {
         nondet: bool,
+        /// The closure is a `par for` body (RFC 0145 D3), which the messages name.
+        body: bool,
+        /// A `par for` written in the scope of `with sched = main_thread()`, whose items run on
+        /// the first thread: a `@thread_affine` capability is Send and Sync there (RFC 0145 D2).
+        main_thread: bool,
         sync_told: bool,
         freeze_told: bool,
     },
@@ -47,9 +52,11 @@ pub(super) enum Need {
 }
 
 impl Need {
-    pub(super) fn par(nondet: bool) -> Need {
+    pub(super) fn par(nondet: bool, body: bool, main_thread: bool) -> Need {
         Need::Par {
             nondet,
+            body,
+            main_thread,
             sync_told: false,
             freeze_told: false,
         }
@@ -58,6 +65,35 @@ impl Need {
     pub(super) fn sent() -> Need {
         Need::Sent { told: false }
     }
+}
+
+/// Whether `n` is a capability whose type is Send and Sync only because a `@thread_affine`
+/// library's capability is, under `main_thread` (RFC 0135 D5).
+fn thread_affine_cap(
+    g: &super::Globals,
+    env: &std::collections::HashMap<Name, super::Binding>,
+    n: &Name,
+) -> bool {
+    let Some(t) = env
+        .get(n)
+        .filter(|b| b.kind == Kind::Cap)
+        .and_then(|b| b.ty.as_ref())
+    else {
+        return false;
+    };
+    let relaxed = |x: &str| {
+        g.decl(x).map(|mut d| {
+            if let yan_core::facts::Body::Capability { thread_affine } = &mut d.body {
+                *thread_affine = false;
+            }
+            d
+        })
+    };
+    let (strict, loose) = (
+        auto_traits(&|x: &str| g.decl(x), t),
+        auto_traits(&relaxed, t),
+    );
+    (!strict.sync || !strict.send) && loose.sync && loose.send
 }
 
 /// The first capture in `facts` that keeps a closure from `a`.
@@ -131,22 +167,38 @@ impl Cx<'_, '_> {
         match &mut self.auto_checks[k].need {
             Need::Par {
                 nondet,
+                body,
+                main_thread,
                 sync_told,
                 freeze_told,
             } => {
                 if *sync_told {
                     return;
                 }
+                let relaxed: Vec<(Auto, Name)>;
+                let facts = if *main_thread {
+                    let g = self.g;
+                    let env = &self.env;
+                    relaxed = (facts.iter())
+                        .filter(|(_, n)| !thread_affine_cap(g, env, n))
+                        .cloned()
+                        .collect();
+                    &relaxed[..]
+                } else {
+                    facts
+                };
                 if let Some(cap) = lacks(facts, Auto::Sync) {
                     *sync_told = true;
-                    let msg = yan_diag::message("E417.par_argument", &[("n", &cap)]);
+                    let key = ["E417.par_argument", "E417.par_for_body"][usize::from(*body)];
+                    let msg = yan_diag::message(key, &[("n", &cap)]);
                     self.err("E417", at, msg);
                 } else if let Some(cap) = lacks(facts, Auto::Freeze)
                     && !*nondet
                     && !*freeze_told
                 {
                     *freeze_told = true;
-                    let msg = yan_diag::message("E709.par_argument", &[("n", &cap)]);
+                    let key = ["E709.par_argument", "E709.par_for_body"][usize::from(*body)];
+                    let msg = yan_diag::message(key, &[("n", &cap)]);
                     self.err("E709", at, msg);
                 }
             }

@@ -1,0 +1,19 @@
+-- spec: 9.1, 6.4, 12.1
+-- rows: R1574, R1309
+-- note: a collecting `par for` written in the scope of `with sched = main_thread()` runs its items on the first thread, so its body may use a `@thread_affine` library through a call, as a `par` block there may (RFC 0145 D2)
+-- stdout:
+-- main_thread [True, True, True]
+
+@thread_affine
+unsafe extern "C" lib pthread link "c"
+  safe pthread_self() -> c_ulong
+
+me() -> c_ulong uses pthread =
+  pthread_self()
+
+main() uses io, pthread =
+  let t = me()
+  with sched = main_thread()
+    let ys = par for x in [1, 2, 3]
+      me() == t
+    io.print("main_thread \(ys)")

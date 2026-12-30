@@ -1,0 +1,10 @@
+# spec: 4.6
+# rows: R436, R1574
+# note: calling a non-`par` function parameter from a `par for` body is E716; a `par` one may be called (#2344 item 1)
+# expect: E716 at 7:17
+
+def f(xs: list[int], g: Callable[[int], int]) -> list[int]:
+    return par [g(x) for x in xs]
+
+def h(xs: list[int], g: par Callable[[int], int]) -> list[int]:
+    return par [g(x) for x in xs]

@@ -155,7 +155,7 @@ conformance case in the same PR set.
 | [0152](0152-colour-and-glyph-fallback.md) | `--color`, `FORCE_COLOR` and the ASCII fallback | accepted | R1296 |
 | [0141](0141-nat-parameter-of-a-function-in-types.md) | A function's `Nat` parameter in its types | accepted | R1270 |
 | [0142](0142-info-of-a-std-trait.md) | `info` of a std trait handle | accepted | R1271 |
-| [0145](0145-par-callables-and-par-for-in-yan-core.md) | `par` callables and `par for` in Yan Core | accepted | R1291, R1292 (D3, D4 pending) |
+| [0145](0145-par-callables-and-par-for-in-yan-core.md) | `par` callables and `par for` in Yan Core | accepted | R1291, R1292, R1574 (D4 pending) |
 | [0134](0134-variance-of-refinements-and-generics.md) | Variance of refinements and generics: erasure, invariance, `widen()` | accepted | R1264 to R1266 |
 | [0135](0135-errno-and-thread-affine-libraries.md) | `@errno`, `@last_error` and thread-affine libraries | accepted | pending |
 | [0139](0139-global-state.md) | Global state: no mutable globals, a top-level `Lazy` | accepted | R1323 to R1325 |

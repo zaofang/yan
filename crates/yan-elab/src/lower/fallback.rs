@@ -28,51 +28,9 @@ impl Lower<'_, '_, '_> {
             }
             _ => return unsupported(yan_diag::message("E017.lambda_without_known", &[])),
         };
-        let mut captures: Vec<(Conv, String, Span)> = Vec::new();
-        // A pending lambda the body names is made inside this closure, so what it captures is
-        // captured here too (#3932).
-        let mut bodies: Vec<(&[String], &j::Expr)> = vec![(names, body)];
-        let mut made: Vec<&str> = Vec::new();
-        while let Some((bound, body)) = bodies.pop() {
-            super::subexprs::free_names(bound, body, &mut |n, e| {
-                if captures.iter().any(|(_, m, _)| m == n) {
-                    return;
-                }
-                if !self.value_bound(n)
-                    && let Some(super::pending::Pending { value: v, .. }) = self.pending.get(n)
-                    && let j::ExprKind::Lambda(ps, b) = &v.kind
-                {
-                    if !made.contains(&n) {
-                        made.push(n);
-                        bodies.push((ps, b));
-                    }
-                    return;
-                }
-                let inout = self
-                    .sig
-                    .params
-                    .iter()
-                    .any(|p| p.name == n && p.conv == Conv::Inout);
-                if inout {
-                    captures.push((Conv::Inout, n.to_owned(), e.span));
-                } else if self.locals.contains_key(n)
-                    || self.sig.caps.iter().any(|c| c == n)
-                    || self.handlers.iter().any(|h| h == n)
-                {
-                    captures.push((Conv::Let, n.to_owned(), e.span));
-                }
-            });
-        }
+        let captures = self.captures_of(vec![(names, body)]);
         let mut rt = Ty::Err;
-        // A lambda bound at a callable type with `fail` fails with that type's failure, so it is
-        // not fail-transparent: its `?` passes up into it (4.6, R1339).
-        let outer_typed = match &typed {
-            Some(t) => Some((self.lambda_fail.replace(t.clone()), self.raised.take())),
-            None => None,
-        };
-        let outer = (outer_typed.is_none() && self.fail_target().is_none())
-            .then(|| self.raised.replace(Vec::new()));
-        let block = self.block_with(|l| {
+        let (block, fail) = self.closure_block(typed.as_ref(), |l| {
             for (n, t) in names.iter().zip(&ps) {
                 l.declare(n, t.clone());
             }
@@ -108,7 +66,96 @@ impl Lower<'_, '_, '_> {
             l.emit(StmtKind::Ret(a), body.span);
             l.unhandled();
             Ok(())
-        });
+        })?;
+        let params = names
+            .iter()
+            .zip(&ps)
+            .map(|(n, t)| y::Param::Value {
+                comptime: false,
+                conv: Conv::Let,
+                name: n.clone(),
+                ty: t.core(),
+            })
+            .collect();
+        let clo = y::Closure {
+            once: false,
+            captures,
+            params,
+            ret: rt.core(),
+            // A closure that runs a task-dependent operation carries `nondet`, so the callee it is
+            // given to must declare it (R1025).
+            uses: yan_core::nondet::runs(&block, yan_core::nondet::Marker::Nondet)
+                .then(|| y::CapSet::Names(vec!["nondet".to_owned()])),
+            fail: fail.as_ref().map(Ty::core),
+            body: block,
+        };
+        // A closure literal's own `uses` is what it captures, checked where it goes (R1555).
+        let ty = Ty::Fn(par, ps, Box::new(rt), typed.map(Box::new), None);
+        Ok((Rhs::Closure(Box::new(clo)), ty))
+    }
+
+    /// What a closure whose body is `bodies` captures, each body with the names it binds: locals
+    /// by copy, `var` parameters by reference and capabilities by name (4.6). The one scan of a
+    /// closure's captures (#3482).
+    pub(super) fn captures_of(
+        &self,
+        bodies: Vec<(&[String], &j::Expr)>,
+    ) -> Vec<(Conv, String, Span)> {
+        let mut captures: Vec<(Conv, String, Span)> = Vec::new();
+        // A pending lambda the body names is made inside this closure, so what it captures is
+        // captured here too (#3932).
+        let mut bodies = bodies;
+        let mut made: Vec<&str> = Vec::new();
+        while let Some((bound, body)) = bodies.pop() {
+            super::subexprs::free_names(bound, body, &mut |n, e| {
+                if captures.iter().any(|(_, m, _)| m == n) {
+                    return;
+                }
+                if !self.value_bound(n)
+                    && let Some(super::pending::Pending { value: v, .. }) = self.pending.get(n)
+                    && let j::ExprKind::Lambda(ps, b) = &v.kind
+                {
+                    if !made.contains(&n) {
+                        made.push(n);
+                        bodies.push((ps, b));
+                    }
+                    return;
+                }
+                let inout = self
+                    .sig
+                    .params
+                    .iter()
+                    .any(|p| p.name == n && p.conv == Conv::Inout);
+                if inout {
+                    captures.push((Conv::Inout, n.to_owned(), e.span));
+                } else if self.locals.contains_key(n)
+                    || self.sig.caps.iter().any(|c| c == n)
+                    || self.handlers.iter().any(|h| h == n)
+                {
+                    captures.push((Conv::Let, n.to_owned(), e.span));
+                }
+            });
+        }
+        captures
+    }
+
+    /// The body of a closure, lowered by `body`, and the failure it raises (4.6): bound at a
+    /// callable type with `fail` (`typed`), that type's (R1339); else, in a body that cannot
+    /// fail, the members its `?` and `fail` raise; else none, as it is fail-transparent.
+    pub(super) fn closure_block(
+        &mut self,
+        typed: Option<&Ty>,
+        body: impl FnOnce(&mut Self) -> R<()>,
+    ) -> R<(y::Block, Option<Ty>)> {
+        // A lambda bound at a callable type with `fail` fails with that type's failure, so it is
+        // not fail-transparent: its `?` passes up into it (4.6, R1339).
+        let outer_typed = match typed {
+            Some(t) => Some((self.lambda_fail.replace(t.clone()), self.raised.take())),
+            None => None,
+        };
+        let outer = (outer_typed.is_none() && self.fail_target().is_none())
+            .then(|| self.raised.replace(Vec::new()));
+        let block = self.block_with(body);
         let raised = match outer {
             Some(outer) => std::mem::replace(&mut self.raised, outer).unwrap_or_default(),
             None => Vec::new(),
@@ -136,32 +183,7 @@ impl Lower<'_, '_, '_> {
             _ => Some(Ty::Union(members)),
         };
         self.own_fail = fail.clone().zip(raised.into_iter().next());
-        let fail = typed.clone().or(fail);
-        let params = names
-            .iter()
-            .zip(&ps)
-            .map(|(n, t)| y::Param::Value {
-                comptime: false,
-                conv: Conv::Let,
-                name: n.clone(),
-                ty: t.core(),
-            })
-            .collect();
-        let clo = y::Closure {
-            once: false,
-            captures,
-            params,
-            ret: rt.core(),
-            // A closure that runs a task-dependent operation carries `nondet`, so the callee it is
-            // given to must declare it (R1025).
-            uses: yan_core::nondet::runs(&block, yan_core::nondet::Marker::Nondet)
-                .then(|| y::CapSet::Names(vec!["nondet".to_owned()])),
-            fail: fail.as_ref().map(Ty::core),
-            body: block,
-        };
-        // A closure literal's own `uses` is what it captures, checked where it goes (R1555).
-        let ty = Ty::Fn(par, ps, Box::new(rt), typed.map(Box::new), None);
-        Ok((Rhs::Closure(Box::new(clo)), ty))
+        Ok((block, typed.cloned().or(fail)))
     }
 
     pub(super) fn fstr(&mut self, pieces: &[j::FPiece], at: Span) -> R<(Rhs, Ty)> {

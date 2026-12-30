@@ -383,8 +383,11 @@ impl Lower<'_, '_, '_> {
 
     /// A loop that fills a fresh collection. Its element type is known only once the element
     /// is lowered inside the loop, so the collection's `let` is patched afterwards.
-    /// `par` comprehensions run in source order, which is what their results observe (12.2).
+    /// A `par` comprehension is a call on the `sched` handler instead (`par_map.rs`).
     pub(super) fn comprehension(&mut self, e: &j::Expr, want: Option<&Ty>) -> R<(Rhs, Ty)> {
+        if let j::ExprKind::Comp { par: Some(_), .. } = &e.kind {
+            return self.par_comprehension(e, want);
+        }
         let j::ExprKind::Comp {
             kind,
             elem,
