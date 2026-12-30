@@ -1,0 +1,4 @@
+spec = "16.5"
+rows = ["R1472"]
+as = "yag"
+note = "an argument with an effect (`p(1)`) stays bound when a later argument with an effect (`p(2)`) is bound in place, its own fold refused by a named argument out of parameter order; folding the first would run it after the second (#4651)"

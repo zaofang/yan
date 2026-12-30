@@ -1,0 +1,4 @@
+spec = "16.5"
+rows = ["R1472"]
+as = "yag"
+note = "an argument that writes a binding (`xs.pop()`) stays bound when a later argument that reads it (`len(xs)`) is bound in place, its own fold refused by a named argument out of parameter order; folding the first would put it after the second (#4651)"

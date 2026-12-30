@@ -1,0 +1,4 @@
+spec = "16.5"
+rows = ["R1472"]
+as = "yag"
+note = "a temporary whose value reads a binding (`len(xs)`, through `_a1`) stays bound where folding it into the call would put it after a temporary bound before it that writes the binding (`xs.pop()`) and is read before it; the write then stays bound too, since the add that reads `_a1` is bound in place after it and both have effects (#4651)"

@@ -1,0 +1,9 @@
+def f(a: int, b: str) -> str:
+    return f"{a}{b}"
+
+def p(v: int) -> int uses io:
+    io.print(f"p{v}")
+    return v
+
+pub def main() uses io:
+    io.print(f(b=str(p(1)), a=p(2)))
