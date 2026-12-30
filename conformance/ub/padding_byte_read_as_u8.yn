@@ -1,0 +1,13 @@
+-- spec: 6.7, 6.9
+-- note: byte 1 of `H` is padding, so no store wrote it; a `u8` read of it is an `Uninit` value outside `Uninit[T]` (#1522)
+-- ub: 6
+
+@layout(ordered)
+type H = { a: u8, b: u32 }
+
+main() =
+  var h = H(a: 1, b: 2)
+  let p = Ptr.of(&h).cast[u8]()
+  unsafe
+    assert p.read() == 1
+    assert p.offset(1).read() == 0
