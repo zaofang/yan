@@ -45830,6 +45830,48 @@
    }
   },
   {
+   "path": "view/fold_past_write_yir_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1472"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1472"
+    ],
+    "as": "yag",
+    "note": "a temporary whose value reads a binding stays bound where folding it into its one read would move that read past an assignment or an `inout` call that writes the binding, also through a temporary folded into it (#4646)"
+   }
+  },
+  {
+   "path": "view/fold_write_past_read_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1472"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1472"
+    ],
+    "as": "yag",
+    "note": "named arguments out of parameter order: a temporary whose value writes a binding (`zs.pop()`) stays bound where folding it into the call would put it after an argument that reads that binding (`len(zs)`) (#4646)"
+   }
+  },
+  {
    "path": "view/function_value_yag_to_yag",
    "kind": "view",
    "milestone": "M1",
@@ -46287,6 +46329,29 @@
     ],
     "as": "yag",
     "note": "a streaming `par for`, which Yan Core holds as a `std.sched.par_each` call whose closure is the body, prints back as the `par for` it was written as: its `limit`, a `continue` that ends an item, a range, a tuple target and an iterator (#2740)"
+   }
+  },
+  {
+   "path": "view/par_range_descending_yag_to_yag",
+   "kind": "view",
+   "milestone": "M1",
+   "spec": [
+    "16.5"
+   ],
+   "rows": [
+    "R1574",
+    "R1472"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "16.5",
+    "rows": [
+     "R1574",
+     "R1472"
+    ],
+    "as": "yag",
+    "note": "a `par` comprehension over a descending `range` collects the range into a list first; raise keeps the binding of each element before the counter steps, since folding it into the append would read the stepped counter and print a program that collects `[7, 4, 1, -2]` (#4646)"
    }
   },
   {
