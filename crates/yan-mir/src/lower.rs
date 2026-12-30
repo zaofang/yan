@@ -22,6 +22,7 @@ mod consts;
 mod contracts;
 mod crypto_rand;
 mod deadline;
+mod eager_order;
 mod encoding;
 mod entry;
 mod env;
@@ -648,6 +649,8 @@ struct Fn<'a, 'm> {
     frame_plain: Vec<bool>,
     /// Lazy `iter` pipelines by the name they are bound to (`pipe.rs`).
     pipes: HashMap<String, pipe::Lazy>,
+    /// Closure literals by the name they are bound to, for the eager `iter` adapters.
+    closures: eager_order::Literals<'m>,
     /// A remainder made by `rest`, to every path of its type that was moved out of it.
     rests: HashMap<String, Vec<Vec<String>>>,
     /// Names of an enclosing frame whose `drop` in a branch waits for the exit that follows.
@@ -712,6 +715,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             task_starts: Vec::new(),
             frame_plain: Vec::new(),
             pipes: HashMap::new(),
+            closures: Default::default(),
             rests: HashMap::new(),
             deferred: Vec::new(),
             replay_drops: Vec::new(),

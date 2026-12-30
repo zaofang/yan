@@ -316,6 +316,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         f: &y::Atom,
         init: &y::Atom,
     ) -> R<Operand> {
+        self.eager_accumulate(f, e)?;
         let fn_shape = Shape::Fn(vec![e.clone(), e.clone()], Box::new(e.clone()));
         let f = self.atom(f, &option(fn_shape))?;
         let init = self.atom(init, &option(e.clone()))?;

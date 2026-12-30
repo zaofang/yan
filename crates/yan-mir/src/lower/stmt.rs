@@ -306,7 +306,16 @@ impl<'a, 'm> Fn<'a, 'm> {
             self.flush_deferred();
         }
         match &s.kind {
-            K::Let { pat, ty, rhs, .. } => {
+            K::Let {
+                mutable,
+                pat,
+                ty,
+                rhs,
+                ..
+            } => {
+                if let y::Pat::Bind(n) = pat {
+                    self.closures.note(n, *mutable, rhs);
+                }
                 if let y::Pat::Bind(n) = pat
                     && (self.pipe_let(n, ty, rhs)? || self.lazy_let(n, ty, rhs)?)
                 {
