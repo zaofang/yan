@@ -1,0 +1,9 @@
+-- spec: 6.4, 9.3
+-- rows: R1040, R1574
+-- note: a `par for` body may run in several tasks at once, so reading a `Cell` of the enclosing scope from it is E417, as from a `par` branch (#2344 item 1)
+-- expect: E417 at 7:12
+
+f(c: Cell[int]) -> List[int] =
+  let ys = par for x in [1, 2]
+    c.get() + x
+  ys

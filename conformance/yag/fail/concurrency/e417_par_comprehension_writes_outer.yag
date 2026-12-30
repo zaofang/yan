@@ -1,0 +1,9 @@
+# spec: 9.3, 6.4
+# rows: R1040, R1574
+# note: a `par` comprehension body MUST NOT take `inout` access outside its own iteration, so appending to an outer list from it is E417 (#2344 item 1)
+# expect: E417 at 8:9
+
+def f(xs: list[int]) -> list[int]:
+    ys: list[int] = []
+    _ = par [ys.append(x) for x in xs]
+    return ys

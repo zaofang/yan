@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: #2344 (gaps found while implementing RFC 0135 D4); prior art below
-- Rows: R1291 (D1), R1292 (D2); D3 and D4 pending
+- Rows: R1291 (D1), R1292 (D2), R1574 (D3); D4 pending
 
 ## Summary
 
@@ -102,7 +102,7 @@ start there; MIR may inline `f` when it is a closure literal, which keeps today'
 sequential handler.
 
 - Decision: accepted as recommended, 2026-11-30 (Antonio's standing decision rule, cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v)
-- Row: pending
+- Row: R1574
 
 ### D4: streaming `par for` lowers to `std.sched.par_each`
 

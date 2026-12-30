@@ -1,0 +1,41 @@
+# spec: 9.3, 7.7
+# rows: R1574, R427
+# note: a `par` comprehension is a `std.sched.par_map` call whose closure is the body, and every form returns its results in input order: a condition, a tuple target, a range, a string's chars, a set, a dict, a nested one and one whose body prints (#2344 item 1)
+# stdout:
+# [4, 16]
+# ['n3', 'n4', 'n5']
+# ['1a', '2bb']
+# [3, 4, 5]
+# ['x', 'y', 'z']
+# 3 4 16
+# [[0, 0, 0], [0, 1, 2], [0, 2, 4]]
+# item 7
+# item 8
+# 2
+
+def sq(x: int) -> int:
+    return x * x
+
+def name(x: int) -> str:
+    return f"n{x}"
+
+pub def main() uses io:
+    xs = [1, 2, 3, 4, 5]
+    evens = par [sq(x) for x in xs if x % 2 == 0]
+    io.print(f"{evens}")
+    big = par [name(x) for x in xs if x > 2]
+    io.print(f"{big}")
+    pairs = [(1, "a"), (2, "bb")]
+    joined = par [f"{k}{v}" for k, v in pairs]
+    io.print(f"{joined}")
+    r = par [i + 1 for i in range(2, 5)]
+    io.print(f"{r}")
+    cs = par [c for c in "xyz".chars()]
+    io.print(f"{cs}")
+    s = par {x % 3 for x in xs}
+    d = par {name(x): sq(x) for x in xs if x != 3}
+    io.print(f"{len(s)} {len(d)} {d.get('n4') else 0}")
+    nested = par [par [i * j for j in range(3)] for i in range(3)]
+    io.print(f"{nested}")
+    printed = par [io.print(f"item {x}") for x in [7, 8]]
+    io.print(f"{len(printed)}")

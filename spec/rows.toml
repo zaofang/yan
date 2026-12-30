@@ -4443,3 +4443,8 @@ sections = "13.2"
 rows = "R1573"
 topic = "`yan fmt` keeps a tuple in a subscript as written, bare or in parentheses; raise prints a tuple index bare, so a codec call's `Map` type argument prints as `dict[K, V]` and the `WireCall` mark is accepted, and keeps an array's axes in parentheses, `g[(i, j)]` (RFC 0236 D2, #2830)"
 sections = "13.2"
+
+[[entry]]
+rows = "R1574"
+topic = "a collecting `par for` is the call `std.sched.par_map(xs, f)` on the bound `sched` handler, `std.sched.par_map_concurrent` under `concurrent` (R394, E708), with `f` the body as a `par` closure of the loop target and a non-`List` iterable collected in order first, so R1292 checks the body: a capture that is not Sync or that the body writes is E417, a non-`par` callable it calls E716, its items are tasks for E714; results in input order, lowest failing index wins; with a condition `f` returns `Option[U]` and `std.sched.drop_none` keeps the values in order, and a set or dict is built from the list in order; under `main_thread` a `@thread_affine` capability is Send and Sync in it as in a `par` block (RFC 0145 D3 and D2, #2344)"
+sections = "3, 6.4, 9.1, 9.3, 17"
