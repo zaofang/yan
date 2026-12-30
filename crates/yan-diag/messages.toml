@@ -822,6 +822,8 @@
 "E412.hidden_escape" = "`{n}` owns a `@linear` value (R816) that its type does not show, so it stays in this function: call it, or pass it `sink` to a parameter its callee calls exactly once"
 "E412.linear_value_never" = "`@linear` value `{name}` is never consumed"
 "E412.linear_value_never_2" = "`@linear` value `{name}` is never consumed: {fs} not taken out of it"
+"E412.overwritten" = "this write drops the `@linear` value that `{place}` may still hold; consume it first"
+"E412.overwritten_parts" = "this write drops the `@linear` value that `{place}` may still hold; take {fs} out of it first"
 "E413" = "`{n}` is used again later; use `{n}.copy()`"
 "E413.element_list_moved" = "an element of a list cannot be moved out; use `.copy()`, or take it out with `pop`"
 "E413.fix_copy" = "copy"

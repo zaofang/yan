@@ -5,7 +5,9 @@
 //! maybe-moved; E412 is a `@linear` local still maybe-owned where its body exits. A field taken
 //! out of a `@linear` record leaves a hole, and a record whose linear fields are all holes is
 //! consumed with them. A path that fails (`fail`, or the failing edge of `?`) is not an exit
-//! for E412: the handler's release intrinsic frees what it still owns (5.4, R443).
+//! for E412: the handler's release intrinsic frees what it still owns (5.4, R443). A write over
+//! a `@linear` value that is still there drops it, and is E412 too, for an `inout` parameter as
+//! for a local.
 //!
 //! An `inout` parameter is handed back to the caller at each exit of its body, so each exit reads
 //! it: a read the walk marks with [`Flow::hand_back`], reported as [`Finding::HandedBack`] when
@@ -29,8 +31,9 @@ struct Info {
     span: Span,
     /// For an owned `@linear` local: its linear fields, empty when it is not a record.
     linear: Option<Vec<Name>>,
-    /// The exit node of the body that made it.
-    exit: Node,
+    /// The exit node of the body that must have consumed it by then; none for an `inout`
+    /// parameter, whose value is the caller's.
+    exit: Option<Node>,
 }
 
 /// What a body saves of the enclosing one.
@@ -64,6 +67,13 @@ pub(crate) enum Finding {
         at: Span,
         missing: Vec<Name>,
     },
+    /// A write at `at` to `place` that may drop the `@linear` value there; `parts` are the
+    /// fields still in it, when it is a record.
+    Overwritten {
+        place: String,
+        at: Span,
+        parts: Vec<Name>,
+    },
     /// An `inout` parameter handed back at the exit `at` that it may have been moved out of.
     HandedBack { name: Name, at: Span, moved: Span },
 }
@@ -94,6 +104,17 @@ pub(crate) struct Flow {
     writes: HashSet<usize>,
     /// Each field written whole, with its path.
     fills: Vec<(Binding, Field, Vec<Name>)>,
+    overwrites: Vec<Overwrite>,
+}
+
+/// A write of the place `path` of `binding`, whose type is `@linear` with the linear fields
+/// `parts`; `at` is just before it.
+struct Overwrite {
+    binding: Binding,
+    path: Vec<Name>,
+    parts: Vec<Name>,
+    before: Point,
+    at: Span,
 }
 
 struct Move {
@@ -158,18 +179,26 @@ impl Flow {
             handed: HashSet::new(),
             writes: HashSet::new(),
             fills: Vec::new(),
+            overwrites: Vec::new(),
         }
     }
 
-    /// A new binding, owned when `linear` is given.
-    pub(crate) fn bind(&mut self, name: &Name, span: Span, linear: Option<Vec<Name>>) -> Binding {
+    /// A new binding, owned when `linear` is given. What it owns is consumed before the body exits
+    /// when `owed`.
+    pub(crate) fn bind(
+        &mut self,
+        name: &Name,
+        span: Span,
+        linear: Option<Vec<Name>>,
+        owed: bool,
+    ) -> Binding {
         let b = Binding(self.info.len() as u32);
         let owned = linear.is_some();
         self.info.push(Info {
             name: name.clone(),
             span,
             linear,
-            exit: self.exit,
+            exit: owed.then_some(self.exit),
         });
         self.cfg.push(self.cur, Event::Def { binding: b, owned });
         b
@@ -207,6 +236,18 @@ impl Flow {
     pub(crate) fn write(&mut self, b: Binding, path: &[Name], at: Span) {
         self.writes.insert(self.reads.len());
         self.read(b, path, at);
+    }
+
+    /// The walk is about to write the place `path` of `b`, which is of a `@linear` type with the
+    /// linear fields `parts`: the write drops what is still there.
+    pub(crate) fn overwrite(&mut self, b: Binding, path: &[Name], parts: Vec<Name>, at: Span) {
+        self.overwrites.push(Overwrite {
+            binding: b,
+            path: path.to_vec(),
+            parts,
+            before: self.cfg.end(self.cur),
+            at,
+        });
     }
 
     /// The field `path` of `b` has been written: it and every part below it are there again.
@@ -571,7 +612,7 @@ impl Flow {
             };
             for &b in &owned.may {
                 let info = &self.info[b.0 as usize];
-                let Some(fields) = info.linear.as_ref().filter(|_| info.exit == exit) else {
+                let Some(fields) = info.linear.as_ref().filter(|_| info.exit == Some(exit)) else {
                     continue;
                 };
                 let missing: Vec<Name> = fields
@@ -587,6 +628,32 @@ impl Flow {
                         missing,
                     });
                 }
+            }
+        }
+        for w in &self.overwrites {
+            let Some(owned) = sol.owned_at(w.before) else {
+                continue;
+            };
+            if !owned.may.contains(&w.binding) {
+                continue;
+            }
+            // A field taken out leaves nothing there to drop, whichever of its parts were.
+            let taken = |part: Option<&Name>| {
+                let at: Vec<&Name> = w.path.iter().chain(part).collect();
+                owned.holes.iter().any(|&(b, Field(f))| {
+                    let q = f.checked_sub(PATH_BASE).map(|i| &self.paths[i as usize].1);
+                    b == w.binding && q.is_some_and(|q| at.iter().zip(q).all(|(x, y)| *x == y))
+                })
+            };
+            let parts: Vec<Name> = (w.parts.iter().filter(|p| !taken(Some(p))).cloned()).collect();
+            if !parts.is_empty() || (w.parts.is_empty() && !taken(None)) {
+                let root = std::iter::once(&self.info[w.binding.0 as usize].name);
+                let place = root.chain(&w.path).map(|n| n.as_str());
+                out.push(Finding::Overwritten {
+                    place: place.collect::<Vec<_>>().join("."),
+                    at: w.at,
+                    parts,
+                });
             }
         }
         out

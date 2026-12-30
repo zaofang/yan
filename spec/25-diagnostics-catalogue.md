@@ -201,7 +201,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E406 | escaping closure captures an inout parameter, `var` or view; a captured capability is E306, not E406 (R467) | 4.6 |
 | E407 | `retired by R441; an arena Ref that escapes is E414` | 4.7 |
 | E408 | retired by R441; arena data that escapes is E414 | 5.5 |
-| E412 | `@linear` value not consumed, a record, sum or tuple that holds one among them (R1533), or a closure that owns one given to a parameter its callee may not call exactly once, let out of its function, or left uncalled by a closure body that took it (R1530, R1531, R1532); a `@linear` type given to a generic body that may leave a value of it unconsumed (R1535) | 10.6 |
+| E412 | `@linear` value not consumed, a record, sum or tuple that holds one among them (R1533), or a closure that owns one given to a parameter its callee may not call exactly once, let out of its function, or left uncalled by a closure body that took it (R1530, R1531, R1532); a `@linear` type given to a generic body that may leave a value of it unconsumed (R1535); a write over one that may still be there (R1594) | 10.6 |
 | E413 | implicit copy of a heap-backed value (fix inserts `copy` or `share`) | 4.2 |
 | E414 | view or second-class value escapes or outlives its source | 4.5 |
 | E415 | non-Send value crosses a task boundary | 6.4 |

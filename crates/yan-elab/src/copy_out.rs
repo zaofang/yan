@@ -5,7 +5,8 @@
 //!
 //! What consumes is `yan_check::own::consumed`, the one definition drop elaboration also uses.
 //! The copy goes at the view's own definition (`let x: T = copy p.f`, or a copied scrutinee), or,
-//! for the parameter itself, in a fresh local just before the consuming statement.
+//! for the parameter itself, in a fresh local just before the consuming statement. `p = f(p)`
+//! needs none for an `inout` parameter `p`: it moves, and is whole again at once (RFC 0216 D1).
 //!
 //! Each copy is elaboration's, not the author's: [`items`] returns the span of every statement
 //! it made a copy, so the copy carries an origin mark and raise removes it (R565).
@@ -58,6 +59,8 @@ struct Scan<'a> {
     /// Function that returns a view (4.5): its `ret` hands out the parameter's storage.
     returns_view: bool,
     params: &'a HashMap<Name, Type>,
+    /// The `inout` parameters of the function, which may move when the statement refills them.
+    refills: HashSet<Name>,
     borrowed: HashMap<Name, Def>,
     types: HashMap<Name, Type>,
     plan: Plan,
@@ -68,7 +71,12 @@ fn body(f: &mut FnDef, ctors: &own::Ctors, copies: &mut Vec<Span>) {
     let returns_view = !f.from.is_empty();
     let params = f.params.clone();
     if let Some(b) = &mut f.body {
-        owned_exits(&params, returns_view, 0, b, ctors, copies);
+        let inout = |p: &Param| match p {
+            Param::Value { conv, name, .. } => (*conv == Conv::Inout).then(|| name.clone()),
+            Param::Cap { .. } => None,
+        };
+        let refills = params.iter().filter_map(inout).collect();
+        owned_exits(&params, refills, returns_view, 0, b, ctors, copies);
         let mut types = param_types(&params);
         closures(b, 0, ctors, &mut types, copies);
     }
@@ -118,7 +126,16 @@ fn closures(
                 })
             }));
             // Fresh names start apart from the enclosing body's, whose copies a closure may capture.
-            owned_exits(&ps, false, 1000 * (depth + 1), &mut c.body, ctors, copies);
+            let fresh = 1000 * (depth + 1);
+            owned_exits(
+                &ps,
+                HashSet::new(),
+                false,
+                fresh,
+                &mut c.body,
+                ctors,
+                copies,
+            );
             let mut inner = types.clone();
             inner.extend(param_types(&c.params));
             closures(&mut c.body, depth + 1, ctors, &mut inner, copies);
@@ -131,6 +148,7 @@ fn closures(
 
 fn owned_exits(
     ps: &[Param],
+    refills: HashSet<Name>,
     returns_view: bool,
     fresh: usize,
     b: &mut Block,
@@ -153,6 +171,7 @@ fn owned_exits(
         ctors,
         returns_view,
         params: &params,
+        refills,
         borrowed: params.keys().map(|n| (n.clone(), Def::Param)).collect(),
         types: params.clone(),
         plan: Plan::default(),
@@ -226,7 +245,9 @@ impl Scan<'_> {
             k => own::consumed(k).into_iter().cloned().collect(),
         };
         for x in consumed {
-            self.cut(at, &x);
+            if !self.refilled(k, &x) {
+                self.cut(at, &x);
+            }
         }
         match k {
             StmtKind::Let { pat, ty, rhs, .. } => {
@@ -258,6 +279,23 @@ impl Scan<'_> {
             }
             _ => {}
         }
+    }
+
+    /// `k` is `x = f(.., x, ..)` of an `inout` parameter that the call takes and names once.
+    fn refilled(&self, k: &StmtKind, x: &Name) -> bool {
+        let StmtKind::Assign { place, rhs, .. } = k else {
+            return false;
+        };
+        let Rhs::Call(c) = rhs else { return false };
+        let named = |a: &&Arg| match a {
+            Arg::Value(_, Atom::Name(n, _), _) => n == x,
+            Arg::Place(p, _) => p.root == *x,
+            _ => false,
+        };
+        self.refills.contains(x)
+            && place.root == *x
+            && place.projs.is_empty()
+            && c.args.iter().filter(named).count() == 1
     }
 
     /// Make `x`, consumed at statement `at`, own what it leaves with.
@@ -484,6 +522,23 @@ mod tests {
              return (s, 1)\n    return (s, 2)\n",
         );
         assert_eq!(text.matches("= copy s").count(), 2, "{text}");
+    }
+
+    #[test]
+    fn a_var_parameter_moves_into_the_call_that_refills_it() {
+        let text = yir(
+            "def grow(take xs: list[int]) -> list[int]:\n    return xs\n\n\
+             def f(var xs: list[int]) -> None:\n    xs = grow(xs)\n\n\
+             def g(var xs: list[int]) -> list[int]:\n    return grow(xs)\n",
+        );
+        has(
+            &text,
+            &[
+                "xs = grow(sink xs)",
+                "let _cp1: List[i64] = copy xs",
+                "grow(sink _cp1)",
+            ],
+        );
     }
 
     #[test]

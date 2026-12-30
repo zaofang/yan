@@ -1,0 +1,47 @@
+-- spec: 5.4, 10.6
+-- rows: R1594
+-- note: a write drops the value its place holds, so where a `@linear` one may still be there it is E412 (#4695)
+-- expect: E412 at 20:3
+-- expect: E412 at 26:3
+-- expect: E412 at 33:3
+-- expect: E412 at 42:3
+-- expect: E412 at 47:3
+
+@linear
+type Conn = { n: int }
+
+type Two = { a: Conn, b: Conn }
+
+close(take c: Conn) -> int = c.n
+
+-- The first `Conn` is lost.
+whole() -> int =
+  var c = Conn(n: 1)
+  c = Conn(n: 2)
+  close(c)
+
+-- So is a field's; the other field is closed later.
+field() -> int =
+  var t = Two(a: Conn(n: 1), b: Conn(n: 2))
+  t.a = Conn(n: 3)
+  close(t.a) + close(t.b)
+
+-- `t.b` is still in `t`.
+rest() -> int =
+  var t = Two(a: Conn(n: 1), b: Conn(n: 2))
+  let k = close(t.a)
+  t = Two(a: Conn(n: 3), b: Conn(n: 4))
+  k + close(t.a) + close(t.b)
+
+-- Closed on one path only.
+some_path(b: bool) -> int =
+  var c = Conn(n: 1)
+  var k = 0
+  if b
+    k = close(c)
+  c = Conn(n: 2)
+  k + close(c)
+
+-- The caller's value.
+lent(var t: Two) =
+  t.a = Conn(n: 5)

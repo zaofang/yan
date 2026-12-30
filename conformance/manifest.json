@@ -27057,6 +27057,46 @@
    ]
   },
   {
+   "path": "yn/fail/ownership/e412_write_over_linear_value.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "5.4",
+    "10.6"
+   ],
+   "rows": [
+    "R1594"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E412",
+     "line": 20,
+     "col": 3
+    },
+    {
+     "code": "E412",
+     "line": 26,
+     "col": 3
+    },
+    {
+     "code": "E412",
+     "line": 33,
+     "col": 3
+    },
+    {
+     "code": "E412",
+     "line": 42,
+     "col": 3
+    },
+    {
+     "code": "E412",
+     "line": 47,
+     "col": 3
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ownership/e413_declared_ref_moves.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -32064,6 +32104,23 @@
    "flags": [],
    "expect": [],
    "stdout": "200 0 0\n1 200\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/ownership/a_call_takes_what_it_refills.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "4.1",
+    "4.2",
+    "5.4"
+   ],
+   "rows": [
+    "R1594"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "[0, 0]\n[0, 0, 0, 0, 0]\n4\n10\n8\n",
    "exit": 0
   },
   {

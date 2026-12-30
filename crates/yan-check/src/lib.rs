@@ -1331,9 +1331,10 @@ impl<'g, 'm> Cx<'g, 'm> {
     ) -> &mut Binding {
         self.order.push(name.clone());
         self.out_of_scope.remove(name);
-        let linear = if owns { self.linear(ty.as_ref()) } else { None };
+        let lent = matches!(kind, Kind::Param(Conv::Inout));
+        let linear = (owns || lent).then(|| self.linear(ty.as_ref())).flatten();
         let b = Binding {
-            id: self.flow.bind(name, span, linear),
+            id: self.flow.bind(name, span, linear, !lent),
             ty,
             kind,
             span,
@@ -1553,7 +1554,32 @@ impl<'g, 'm> Cx<'g, 'm> {
                     };
                     self.err("E412", at, message);
                 }
+                flow::Finding::Overwritten { place, at, parts } => {
+                    let message = if parts.is_empty() {
+                        yan_diag::message("E412.overwritten", &[("place", &place)])
+                    } else {
+                        let fs: Vec<String> = parts.iter().map(|f| format!("`{f}`")).collect();
+                        let fs = fs.join(", ");
+                        yan_diag::message(
+                            "E412.overwritten_parts",
+                            &[("place", &place), ("fs", &fs)],
+                        )
+                    };
+                    self.err("E412", at, message);
+                }
             }
+        }
+    }
+
+    /// The write at `at` of the place `p`, a binding or a field of one, drops what it holds.
+    fn overwrites_linear(&mut self, p: &Place, fields: bool, at: Span) {
+        let Some(id) = self.env.get(&p.root).map(|b| b.id).filter(|_| fields) else {
+            return;
+        };
+        let t = self.place_ty(p);
+        let closure = p.projs.is_empty() && self.flow.holds_linear(id);
+        if let Some(parts) = self.linear(t.as_ref()).or(closure.then(Vec::new)) {
+            self.flow.overwrite(id, &field_path(p), parts, at);
         }
     }
 
@@ -2431,6 +2457,9 @@ impl<'g, 'm> Cx<'g, 'm> {
                         b.try_uses = entry.map_or(now, |e| e.max(b.uses_from));
                     }
                 }
+                // What the right side consumes leaves before the write: `x = f(x)` fills `x` again.
+                self.consume(&s.kind, s.span);
+                self.overwrites_linear(place, whole, s.span);
                 if place.projs.is_empty()
                     && let Some(b) = self.env.get(&place.root)
                 {
@@ -2441,7 +2470,6 @@ impl<'g, 'm> Cx<'g, 'm> {
                         self.flow.redefine(id);
                     }
                 }
-                self.consume(&s.kind, s.span);
                 if let Some(id) = id.filter(|_| whole) {
                     self.flow.fill(id, &field_path(place));
                 }

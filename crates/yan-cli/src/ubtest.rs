@@ -964,9 +964,9 @@ mod tests {
     #[test]
     fn a_ub_in_a_property_case_fails_with_its_item_and_the_shrunk_input() {
         // The index is clamped so a failing case is near certain and shrinks to the least index
-        // past the list's end whatever the seed.
+        // past the list's end whatever the seed. Its block holds four elements and no more.
         let src = "-- safety: none; the read is outside the list once `i` passes its end\n\
-                   test_read(i: int) =\n  let xs = [1, 2, 3]\n  var k = i\n  if k > 7\n    \
+                   test_read(i: int) =\n  let xs = [1, 2, 3, 4]\n  var k = i\n  if k > 7\n    \
                    k = 7\n  if k < 0\n    k = 0\n  unsafe\n    \
                    assert xs.as_ptr().offset(k).read() >= 0\n";
         let dir = package("prop-ub", &[("ub/m.yn", src)]);
