@@ -54,7 +54,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             return;
         }
         let mut places = Vec::new();
-        self.shape_locs(At::elem(ptr.clone(), shape), shape, &mut places);
+        self.shape_locs(self.pointee(ptr.clone(), shape), shape, &mut places);
         self.emit(Inst::Move { places });
     }
 

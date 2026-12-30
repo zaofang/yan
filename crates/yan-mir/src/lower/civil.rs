@@ -2,6 +2,7 @@
 //! `yan_rt::civil` by name over the operands' words.
 
 use super::*;
+use crate::layout::Declared;
 
 fn rec(name: &str, fields: &[(&str, Shape)]) -> Shape {
     Shape::Rec(
@@ -59,7 +60,7 @@ pub(super) fn std_type(name: &str) -> Option<Shape> {
 }
 
 /// The description of `s` for `yan_rt::civil`'s `cli.parse`: its words' meaning.
-fn describe(s: &Shape, out: &mut String) -> R<()> {
+fn describe(layouts: &Declared, s: &Shape, out: &mut String) -> R<()> {
     match s {
         Shape::Str => out.push('s'),
         Shape::Path => out.push('p'),
@@ -68,13 +69,13 @@ fn describe(s: &Shape, out: &mut String) -> R<()> {
         Shape::Scalar(Ty::Bool) => out.push('b'),
         Shape::Scalar(Ty::Unit) => out.push('n'),
         Shape::List(e) => {
-            out.push_str(&format!("L[{}]", crate::layout::elem(e)));
-            describe(e, out)?;
+            out.push_str(&format!("L[{}]", layouts.mem(e).elem));
+            describe(layouts, e, out)?;
         }
         Shape::Rec(_, fields) => {
             out.push('{');
             for (_, f) in fields {
-                describe(f, out)?;
+                describe(layouts, f, out)?;
             }
             out.push('}');
         }
@@ -84,7 +85,7 @@ fn describe(s: &Shape, out: &mut String) -> R<()> {
                 out.push_str(name);
                 out.push('|');
                 for (_, f) in fields {
-                    describe(f, out)?;
+                    describe(layouts, f, out)?;
                 }
                 out.push(';');
             }
@@ -368,7 +369,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 return unsupported("`std.cli.parse_args` without its result");
             };
             let mut d = String::new();
-            describe(&ok[0].1, &mut d)?;
+            describe(&self.types.layouts, &ok[0].1, &mut d)?;
             words.push(self.lit(&d));
         }
         let status = self.civil_raw(op, words)?;

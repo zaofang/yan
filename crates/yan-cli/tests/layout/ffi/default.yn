@@ -1,0 +1,21 @@
+type Meters = newtype[float]
+type D = { a: bool, b: int, s: str, m: Meters, k: u16 }
+type G[T] = { v: T, w: T, n: i16 }
+type S = One(x: u8) | Two(y: i32, z: bool) | Nil()
+
+main() uses io =
+  var ds: List[D] = [D(a: True, b: 5, s: "x", m: Meters(1.5), k: 7), D(a: False, b: 6, s: "y", m: Meters(2.5), k: 8)]
+  let p = ds.as_ptr()
+  assert p.offset(1).addr() - p.addr() == (mem.size_of(D)) as u64
+  unsafe  -- safety: the offsets are of fields of element 1 (6.8: targets live)
+    let q = p.offset(1).cast[u8]()
+    q.offset(mem.offset_of(D, "b")).cast[i64]().write(-1)
+    q.offset(mem.offset_of(D, "k")).cast[u16]().write(300)
+    q.offset(mem.offset_of(D, "a")).cast[bool]().write(True)
+    io.print("\(q.offset(mem.offset_of(D, "m")).cast[f64]().read())")
+  io.print("\(ds[1].a) \(ds[1].b) \(ds[1].s) \(ds[1].k) \(ds[0].b)")
+  let gs: List[G[char]] = []
+  assert gs.as_ptr().offset(3).addr() - gs.as_ptr().addr() == (3 * mem.size_of(G[char])) as u64
+  let ss: List[S] = [One(x: 1)]
+  assert ss.as_ptr().offset(1).addr() - ss.as_ptr().addr() == (mem.size_of(S)) as u64
+  io.print("\(mem.align_of(D)) \(mem.size_of(D) < 40)")

@@ -1,6 +1,7 @@
 //! Check the native layout of a typed JSON or CSV call before its schema can direct a slot
 //! read or write (17.4). Wire metadata such as field names on the wire has no native slots.
 use super::*;
+use crate::layout::Declared;
 use std::collections::BTreeMap;
 use yan_rt::json::Json;
 
@@ -82,6 +83,7 @@ impl Layout<'_> {
 
 /// Adds to each list of a schema that [`Layout::matches`] its shape how it holds its elements.
 struct Places<'a> {
+    layouts: &'a Declared,
     defs: Option<&'a Json>,
     placed: BTreeMap<String, Json>,
 }
@@ -99,8 +101,8 @@ fn parts<'a>(obj: &'a mut Json, key: &str) -> impl Iterator<Item = &'a mut Json>
 }
 
 /// Says in `obj` how a list holds an `e`, unless as an image.
-fn place(obj: &mut Json, e: &Shape) {
-    let at = crate::layout::elem(e);
+fn place(layouts: &Declared, obj: &mut Json, e: &Shape) {
+    let at = layouts.mem(e).elem;
     let Json::Object(o) = obj else { return };
     o.retain(|(k, _)| k != "at");
     if !at.is_image() {
@@ -138,7 +140,7 @@ impl Places<'_> {
                     }
                 }
                 if matches!(s, Shape::List(_)) {
-                    place(t, e);
+                    place(self.layouts, t, e);
                 }
             }
             Shape::Tuple(ts) => (parts(t, "tuple").zip(ts)).for_each(|(t, s)| self.ty(t, s)),
@@ -163,15 +165,16 @@ impl Places<'_> {
 }
 
 /// `schema` with the layouts of its lists.
-fn placed(mut schema: Json, s: &Shape, csv: bool) -> Json {
+fn placed(layouts: &Declared, mut schema: Json, s: &Shape, csv: bool) -> Json {
     let whole = schema.clone();
     let mut p = Places {
+        layouts,
         defs: member(&whole, "defs"),
         placed: BTreeMap::new(),
     };
     if csv {
         if let Some(d) = part(&mut schema, "def") {
-            place(d, s);
+            place(layouts, d, s);
         }
         return schema;
     }
@@ -217,7 +220,7 @@ impl Fn<'_, '_> {
             return unsupported("a codec without its type or a literal schema");
         };
         let schema = yan_rt::json::parse(text, 128).map_err(|_| "a schema that is not JSON")?;
-        let schema = yan_rt::json::dump(&placed(schema, &shape, csv), None);
+        let schema = yan_rt::json::dump(&placed(&self.types.layouts, schema, &shape, csv), None);
         Ok(self.lit(&schema.map_err(|_| "a schema that does not print")?))
     }
 
@@ -316,7 +319,11 @@ mod tests {
         );
         let text = r#"{"root":{"list":{"named":"R"}},"defs":{"R":{"rec":[{"n":"a","t":{"list":"bool"}},{"n":"b","t":{"list":"str"}}]}}}"#;
         let schema = yan_rt::json::parse(text, 128).unwrap();
-        let out = yan_rt::json::dump(&placed(schema, &list(&row), false), None).unwrap();
+        let out = yan_rt::json::dump(
+            &placed(&Declared::default(), schema, &list(&row), false),
+            None,
+        )
+        .unwrap();
         assert_eq!(
             out,
             text.replace(r#""list":"bool""#, r#""list":"bool","at":"1 0u1""#)

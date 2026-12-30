@@ -1,8 +1,8 @@
 //! `core.ptr` (6.6) in native code: a `Ptr` is two words, its address and the allocation it
 //! derives from (0 for none). Exposed provenance is kept in `yan_rt::ptr`, as the interpreter does.
 //! Native code does not check provenance; `read`, `write` and `offset` act on the byte layout of
-//! the pointee (`crate::layout`), as a list's elements do. A local whose place `Ptr.of` takes lives in a
-//! stack slot for the whole function (`Func::pinned`).
+//! the pointee (`crate::layout`), as a list's elements do. A local whose place `Ptr.of` takes lives
+//! in a stack slot for the whole function (`Func::pinned`).
 
 use super::*;
 
@@ -37,6 +37,19 @@ impl<'m> Fn<'_, 'm> {
                 None => unsupported("a `Ptr` without its type"),
             }
         };
+        // A pointer's target lies in memory as its type's `@layout` says, or no pointer reaches it.
+        let mem = |me: &Self, e: &Shape| -> R<crate::layout::Mem> {
+            let m = me.types.layouts.mem(e);
+            if !m.exact {
+                return unsupported(
+                    "a pointer to a type that holds a `Ptr` or an `@layout` not laid out yet",
+                );
+            }
+            if m.align > 8 {
+                return unsupported("a pointer to a type aligned to more than 8 bytes");
+            }
+            Ok(m)
+        };
         // `write` of a heap value would leak the slot's old blocks, which `Ptr` cannot know.
         let heap_free = |me: &Self| -> R<Shape> {
             match elem(me)? {
@@ -48,14 +61,14 @@ impl<'m> Fn<'_, 'm> {
             (id::STD_PTR_OF, [(_, y::Atom::Name(n, _))]) => {
                 let v = self.name(n)?;
                 let (locals, shape) = (v.locals.clone(), v.shape.clone());
-                let e = crate::layout::elem(&shape);
-                let cells = locals.into_iter().zip(crate::layout::cells(&e));
+                let m = mem(self, &shape)?;
+                let cells = locals.into_iter().zip(m.cells);
                 let slots: Vec<_> = cells.filter(|(_, at)| at.size > 0).collect();
                 let Some((first, _)) = slots.first().copied() else {
                     return unsupported("`Ptr.of` of a value of no bytes");
                 };
                 if !(self.pinned.iter()).any(|p| p.slots.iter().any(|(l, _)| *l == first)) {
-                    let size = e.size;
+                    let size = m.elem.size;
                     self.pinned.push(Pin { size, slots });
                 }
                 let a = self.local(I64);
@@ -67,6 +80,7 @@ impl<'m> Fn<'_, 'm> {
             }
             (id::STD_PTR_AS_PTR, [(_, l)]) => {
                 let list = self.scalar1(l)?;
+                mem(self, &elem(self)?)?;
                 if let y::Atom::Name(n, _) = l {
                     self.freeze_list(n, list.clone());
                 }
@@ -74,7 +88,7 @@ impl<'m> Fn<'_, 'm> {
                 set(self, vec![a, Operand::Int(0)]);
             }
             (id::STD_PTR_OFFSET, [(_, p), (_, n)]) => {
-                let stride = crate::layout::elem(&elem(self)?).size.into();
+                let stride = mem(self, &elem(self)?)?.elem.size.into();
                 let p = self.atom_any(p)?.0;
                 let n = self.scalar1(n)?;
                 let by = self.scalar_op(ScalarOp::MulChecked, I64, vec![n, Operand::Int(stride)]);
@@ -91,7 +105,7 @@ impl<'m> Fn<'_, 'm> {
                 }
                 let e = elem(self)?;
                 let p = self.atom_any(p)?.0;
-                let v = self.read(&At::elem(p[0].clone(), &e), &e);
+                let v = self.read(&At::Mem(p[0].clone(), mem(self, &e)?.cells), &e);
                 if id == id::STD_PTR_TAKE {
                     self.mark_moved_at(&p[0], &e);
                 }
@@ -99,15 +113,16 @@ impl<'m> Fn<'_, 'm> {
             }
             (id::STD_PTR_WRITE, [(_, p), (_, v)]) => {
                 let e = heap_free(self)?;
+                let m = mem(self, &e)?;
                 let p = self.atom_any(p)?.0;
                 let v = self.atom(v, &e)?;
                 self.emit(Inst::Access {
                     ptr: p[0].clone(),
                     prov: p[1].clone(),
-                    bytes: crate::layout::elem(&e).size,
+                    bytes: m.elem.size,
                     write: true,
                 });
-                self.write(&At::elem(p[0].clone(), &e), v);
+                self.write(&At::Mem(p[0].clone(), m.cells), v);
             }
             (id::STD_PTR_ADDR, [(_, p)]) => {
                 let p = self.atom_any(p)?.0;

@@ -75,7 +75,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         self.emit(Inst::Load {
             dst: c,
             ptr: p,
-            at: Cell { offset: 0, size: 1 },
+            at: Cell::new(0, 1),
         });
         self.goto(join);
         self.cur = join;

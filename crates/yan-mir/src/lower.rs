@@ -185,6 +185,7 @@ pub fn lower_in(
         externs: crate::ffi::collect(m),
         ctors: yan_check::own::ctors(&m.items),
         captures: yan_core::bindings::module_capture_types(m),
+        layouts: crate::layout::Declared::of(&m.items),
     };
     let mut defs = Vec::new();
     let mut by_name = HashMap::new();
@@ -614,12 +615,6 @@ enum At {
     /// An element of a list, or a `Ptr`'s pointee, at `ptr`, laid out in bytes (`crate::layout`):
     /// one cell a slot.
     Mem(Operand, Vec<Cell>),
-}
-
-impl At {
-    fn elem(ptr: Operand, s: &Shape) -> At {
-        At::Mem(ptr, crate::layout::cells(&crate::layout::elem(s)).collect())
-    }
 }
 
 type Tys<'m> = HashMap<String, &'m y::Type>;

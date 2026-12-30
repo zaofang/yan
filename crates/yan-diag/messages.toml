@@ -133,7 +133,7 @@
 "E017.lambda_capture_rebound" = "lambda `{f}` is first called where `{n}` names another binding than at its definition; give `{f}` a type to create it where it is defined"
 "E017.lambda_without_known" = "a lambda without a known callable type"
 "E017.layout_bits_u" = "`@layout(bits(u{n}))`"
-"E017.layout_type_default" = "the layout of `{text}`, a type of default layout (byte layout L2)"
+"E017.layout_type_default" = "the layout of `{text}`: {why}"
 "E017.let_else" = "this let-else"
 "E017.let_else_pattern" = "let-else with a pattern other than `Some(x)` or `Ok(x)`"
 "E017.limit" = "this `@limit`"

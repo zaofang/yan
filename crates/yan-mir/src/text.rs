@@ -106,12 +106,20 @@ impl Display for Operand {
     }
 }
 
-/// `[w]` for the 8-byte word `w`, `[+offset:size]` for any other cell.
+/// `[w]` for the 8-byte word `w`, `[+offset:size]` for any other cell, and `[+offset:size/align]`
+/// for one that may lie at a smaller multiple than its size.
 impl Display for Cell {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match *self {
-            Cell { offset, size: 8 } if offset % 8 == 0 => write!(f, "[{}]", offset / 8),
-            Cell { offset, size } => write!(f, "[+{offset}:{size}]"),
+            Cell {
+                offset,
+                size,
+                align,
+            } if align < size => write!(f, "[+{offset}:{size}/{align}]"),
+            Cell {
+                offset, size: 8, ..
+            } if offset % 8 == 0 => write!(f, "[{}]", offset / 8),
+            Cell { offset, size, .. } => write!(f, "[+{offset}:{size}]"),
         }
     }
 }
@@ -448,7 +456,16 @@ pub(crate) mod tests {
                 },
                 crate::Pin {
                     size: 16,
-                    slots: vec![(2, Cell { offset: 8, size: 1 }), (4, Cell::word(0))],
+                    slots: vec![
+                        (2, Cell::new(8, 1)),
+                        (
+                            4,
+                            Cell {
+                                align: 2,
+                                ..Cell::word(0)
+                            },
+                        ),
+                    ],
                 },
             ],
             blocks: vec![
@@ -525,7 +542,7 @@ pub(crate) mod tests {
                         Inst::Load {
                             dst: 0,
                             ptr: Operand::Local(3),
-                            at: Cell { offset: 3, size: 1 },
+                            at: Cell::new(3, 1),
                         },
                     ],
                     Term::Branch {
@@ -577,7 +594,7 @@ fn 0 "main"() -> (unit) {
   local %3: ptr
   local %4: f64
   pin %1
-  pin 16: %2[+8:1], %4[0]
+  pin 16: %2[+8:1], %4[+0:8/2]
 bb0:
   %0 = copy -7 @3
   %1 = i64.add_checked %0, 1

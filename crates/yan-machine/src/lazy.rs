@@ -14,10 +14,7 @@ impl Machine<'_> {
             return Ok(Val::I(i128::from(*p)));
         }
         let n = 8 * usize::try_from(words).unwrap_or(0);
-        let p = self.mem.alloc(n);
-        self.mem
-            .write(p, &vec![Byte::Init(0); n])
-            .ok_or_else(|| Stop::Fault(format!("the block of lazy item {index}")))?;
+        let p = self.mem.alloc_zeroed(n);
         self.lazy_slots.insert(index, p);
         Ok(Val::I(i128::from(p)))
     }

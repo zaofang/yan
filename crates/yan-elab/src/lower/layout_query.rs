@@ -41,10 +41,15 @@ impl Lower<'_, '_, '_> {
         let l = match fixed(&|n| self.g.decl(n), Target::host(), &t) {
             Ok(l) => l,
             Err(NoLayout::Default) if self.cx.ffi || self.cx.std => {
-                return unsupported(yan_diag::message(
-                    "E017.layout_type_default",
-                    &[("text", &text.to_string())],
-                ));
+                match yan_mir::default_layout(&|n| self.g.decl(n), &t) {
+                    Ok(l) => l,
+                    Err(why) => {
+                        return unsupported(yan_diag::message(
+                            "E017.layout_type_default",
+                            &[("text", &text.to_string()), ("why", &why)],
+                        ));
+                    }
+                }
             }
             Err(NoLayout::Default) => {
                 let msg = yan_diag::message("E914", &[("text", &text.to_string())]);
