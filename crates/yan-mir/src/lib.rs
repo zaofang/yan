@@ -21,7 +21,7 @@ mod validate;
 
 pub use layout::{Layout, SumLayout};
 pub use lower::refusal::{Refusal, lower_located, lower_property_case, lower_test};
-pub use lower::shape::layout_of;
+pub use lower::shape::default_layout;
 pub use lower::{Shape, lower, lower_in, lower_reporting};
 pub use parse::ParseError;
 pub use pool::Inline;

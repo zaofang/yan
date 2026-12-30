@@ -1327,7 +1327,7 @@ sections = "22.1, 22.6"
 
 [[entry]]
 rows = "R922"
-topic = "interim native layout and no drops until drop elaboration (RFC 0047)"
+topic = "the interim native layout of 8-byte slots, without drops until drop elaboration, is retired: a list element, the target of a `Ptr` and an address-taken local have the layout of 5.1 and 5.2 (RFC 0047, replaced by RFC 0083 D2)"
 sections = "5.2, 5.3, 22.2"
 
 [[entry]]

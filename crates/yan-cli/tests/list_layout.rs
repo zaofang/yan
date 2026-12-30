@@ -105,3 +105,10 @@ fn a_read_of_padding_is_item_6() {
         "{err}"
     );
 }
+
+/// In an `ffi` module `core.mem` also answers for a type of default layout (5.2, D3), with the
+/// layout compiled code uses.
+#[test]
+fn core_mem_tells_the_default_layout_in_an_ffi_module() {
+    agree("ffi/default.yn");
+}

@@ -322,13 +322,15 @@ fn in_order(
     Ok((offsets, at, align))
 }
 
+/// The layout of an `s`, and whether every part of it lies as `core.mem` says.
 pub(crate) fn layout_checked(
     s: &Shape,
     declared: &Declared,
     work: &mut Work,
-) -> Result<Layout, NoLayout> {
+) -> Result<(Layout, bool), NoLayout> {
     let mut l = DefaultLayout::new(work, declared);
-    l.ty(s).map(Rc::unwrap_or_clone)
+    let whole = Rc::unwrap_or_clone(l.ty(s)?);
+    Ok((whole, l.exact))
 }
 
 /// The layouts that a module's `@layout` records fix, by instance: one whose fields all lie at
@@ -342,6 +344,15 @@ pub(crate) struct Declared {
 }
 
 impl Declared {
+    /// Those of the declarations `d` gives for `names`.
+    pub(crate) fn new<'a>(d: Decls, names: impl Iterator<Item = &'a str>) -> Self {
+        let decls = names.filter_map(|n| Some((n.to_owned(), d(n)?)));
+        Declared {
+            decls: decls.collect(),
+            laid: RefCell::default(),
+        }
+    }
+
     pub(crate) fn of(items: &[Item]) -> Self {
         Declared {
             decls: facts::decls(items),
@@ -615,7 +626,9 @@ mod tests {
     }
 
     fn layout(s: &Shape) -> Layout {
-        layout_checked(s, &Declared::default(), &mut Work::new(usize::MAX)).unwrap()
+        layout_checked(s, &Declared::default(), &mut Work::new(usize::MAX))
+            .unwrap()
+            .0
     }
 
     fn elem(s: &Shape) -> Elem {
@@ -716,6 +729,23 @@ mod tests {
             elem(&s).to_string(),
             "40 32u1 33u0 24u4 30u1 28i2 0u8 8u8 16i8"
         );
+    }
+
+    /// Default layouts are part of what a salted item hash stands for (RFC 0083 D2). When this text
+    /// changes, raise the version.
+    #[test]
+    fn default_layouts_are_those_of_version_1() {
+        let s = sum("S", vec![vec![int(16), BOOL], vec![Shape::Char], vec![]]);
+        let r = rec(vec![BOOL, int(16), s.clone(), Shape::Str, Shape::Char, F64]);
+        let texts = [&s, &r].map(|s| elem(s).to_string());
+        assert_eq!(
+            texts,
+            [
+                "12 0u4 8i2 10u1 4u4",
+                "40 34u1 32i2 16u4 24i2 26u1 20u4 0u8 28u4 8u8"
+            ]
+        );
+        assert_eq!(yan_core::hash::LAYOUT_VERSION, 1);
     }
 
     #[test]
