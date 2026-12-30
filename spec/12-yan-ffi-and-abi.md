@@ -24,7 +24,7 @@ Types that cross MUST be `@layout(c)` or C-profile types (E904); layout attribut
 
 ### 12.4 Niches
 
-`Option[T]` for a non-null raw pointer, a C function pointer, `Owned` has C pointer layout and ABI, with None = NULL. No other `Option` layout is guaranteed.
+`Option[T]` for a non-null raw pointer, a C function pointer, `Owned` has C pointer layout and ABI, with None = NULL. No other `Option` layout is guaranteed. An `Option[Ptr[T]]` parameter of an extern item passes NULL for `None`, and such a result is `None` when C returns NULL (R1581).
 
 ### 12.5 Ownership across the boundary
 

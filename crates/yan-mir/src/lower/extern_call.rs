@@ -28,6 +28,11 @@ impl Fn<'_, '_> {
                 // Filled below, from its views' lengths (12.5).
                 Scalar::Count(_) => Operand::Int(0),
                 Scalar::Ptr => self.atom_any(next_arg(&mut args)?)?.0.swap_remove(0),
+                Scalar::NullablePtr => self.nullable_arg(next_arg(&mut args)?)?,
+                Scalar::Bool => {
+                    let b = self.scalar1(next_arg(&mut args)?)?;
+                    self.pick(b, Operand::Int(1), Operand::Int(0))
+                }
                 // Its list, whose elements' address replaces it below.
                 Scalar::View(_) => self.view_arg(next_arg(&mut args)?, &ext, i, &name)?,
                 _ => self.scalar1(next_arg(&mut args)?)?,
@@ -65,20 +70,46 @@ impl Fn<'_, '_> {
             self.checked_result(&dst, &ext, check.fails, r, ty)?;
             return Ok(true);
         }
-        let locals = dst.map(|v| v.locals).unwrap_or_default();
-        let value = Self::extern_value(&ext, r);
+        let Some(Var { locals, shape, .. }) = dst else {
+            return Ok(true);
+        };
+        let value = self.extern_value(&ext, r, &shape);
         for (d, v) in locals.iter().zip(value) {
             self.emit(Inst::Copy { dst: *d, src: v });
         }
         Ok(true)
     }
 
-    /// The slots of the call's result `r`.
-    fn extern_value(ext: &crate::ffi::ExternFn, r: Local) -> Vec<Operand> {
+    /// The slots of the call's result `r` as a value of shape `s`.
+    fn extern_value(&mut self, ext: &crate::ffi::ExternFn, r: Local, s: &Shape) -> Vec<Operand> {
+        let r = Operand::Local(r);
         match ext.ret {
             None => Vec::new(),
-            Some(_) => vec![Operand::Local(r)],
+            Some(Scalar::Bool) => vec![self.scalar_op(ScalarOp::Ne, I64, vec![r, Operand::Int(0)])],
+            Some(Scalar::NullablePtr) => {
+                let tag = |n| Operand::Int(s.variant(n).expect("an `Option`").0);
+                let null = self.scalar_op(ScalarOp::Eq, I64, vec![r.clone(), Operand::Int(0)]);
+                let tag = self.pick(null, tag("None"), tag("Some"));
+                let mut v = Self::variant_value(s, "Some", vec![r]);
+                v[0] = tag;
+                v
+            }
+            Some(_) => vec![r],
         }
+    }
+
+    /// The address that an `Option[Ptr[T]]` crosses as: NULL for `None` (12.4).
+    fn nullable_arg(&mut self, a: &y::Atom) -> R<Operand> {
+        if matches!(a, y::Atom::Name(n, _) if !self.names.contains_key(n)) {
+            return Ok(Operand::Int(0));
+        }
+        let (v, s) = self.atom_any(a)?;
+        let Some((some, at, _)) = s.variant("Some") else {
+            return unsupported("a nullable pointer argument of this shape");
+        };
+        let some = vec![v[0].clone(), Operand::Int(some)];
+        let some = self.scalar_op(ScalarOp::Eq, I64, some);
+        Ok(self.pick(some, v[at].clone(), Operand::Int(0)))
     }
 
     /// Writes `Ok` of the result `r` (of type `ty`) to `dst`, or `Err(SysError { code })` when the
@@ -134,7 +165,9 @@ impl Fn<'_, '_> {
         );
         self.goto(join);
         self.cur = good;
-        let v = Self::extern_value(ext, r);
+        let ok = ds.variant("Ok").and_then(|(_, _, fs)| fs.first());
+        let ok = ok.map_or(Shape::Scalar(Ty::Unit), |(_, s)| s.clone());
+        let v = self.extern_value(ext, r, &ok);
         self.copy_to(&locals, Self::variant_value(&ds, "Ok", v));
         self.goto(join);
         Ok(())

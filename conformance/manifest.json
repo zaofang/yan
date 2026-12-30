@@ -30371,6 +30371,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/ffi/optional_pointer_crosses_as_null.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "12.4"
+   ],
+   "rows": [
+    "R1581"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "token at 0\ntoken at 2\nno token\nno token\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/ffi/pointer_layout.yn",
    "kind": "run",
    "milestone": "M3",
