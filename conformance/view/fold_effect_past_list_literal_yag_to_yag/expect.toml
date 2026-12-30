@@ -1,0 +1,4 @@
+spec = "16.5"
+rows = ["R1472", "R1579"]
+as = "yag"
+note = "an argument with an effect (`p(1)`) stays bound where folding it would put it after a list literal read before it whose element has an effect (`[p(2)]`) (#4666)"

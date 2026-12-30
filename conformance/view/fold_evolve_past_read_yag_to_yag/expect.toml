@@ -1,0 +1,4 @@
+spec = "16.5"
+rows = ["R1579"]
+as = "yag"
+note = "an `evolve` whose field value writes a binding (`x=xs.pop()`) stays bound where folding it would put it after a named argument that reads that binding (`len(xs)`) (#4666)"

@@ -1,0 +1,9 @@
+def f(a: int, b: list[int]) -> int:
+    return a * 10 + b[0]
+
+def p(v: int) -> int uses io:
+    io.print(f"p{v}")
+    return v
+
+pub def main() uses io:
+    io.print(f"{f(b=[p(1)], a=p(2))}")

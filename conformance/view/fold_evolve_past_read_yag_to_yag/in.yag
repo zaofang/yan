@@ -1,0 +1,12 @@
+@dataclass
+class R:
+    x: int
+    y: int
+
+def f(a: int, b: R) -> int:
+    return a * 10 + b.x
+
+pub def main() uses io:
+    xs = [3, 4, 5]
+    r = R(x=1, y=2)
+    io.print(f"{f(b=evolve(r, x=xs.pop()), a=len(xs))}")

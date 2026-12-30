@@ -1,0 +1,12 @@
+class R:
+    x: int
+    y: int
+
+def f(a: int, b: R) -> int:
+    return a * 10 + b.x
+
+pub def main() uses io:
+    xs = [3, 4, 5]
+    r = R(x=1, y=2)
+    t2 = evolve(r, x=xs.pop())
+    io.print(f"{f(a=len(xs), b=t2)}")
