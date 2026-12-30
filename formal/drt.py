@@ -5251,11 +5251,11 @@ class Gen:
     def holder(
         self, ind: str, ints: list[str], vs: list[str], depth: int, can_fail: bool
     ) -> list[str]:
-        """A view of a `Str` put in a tuple, an `Option` or a record, or assigned to a field of a
-        record, and read back out by a pattern, a `match` or a field (RFC 0191 D4, RFC 0174 D6):
-        the holder carries the view's loan, so
-        writing the source while the holder is still to be read is E402 on both sides, and
-        writing it after the last read is allowed (#3562)."""
+        """A view of a `Str` put in a tuple, an `Option` or a record, assigned to a field of a
+        record, or appended to a `List[StrView]` or, in a record, to a `List[Held]`, and read back
+        out by a pattern, a `match`, a field or an item read (RFC 0191 D4, RFC 0174 D6): the holder
+        carries the view's loan, so writing the source while the holder is still to be read is
+        E402 on both sides, and writing it after the last read is allowed (#3562)."""
         r = self.rng
         t, v, h, u, o = (self.fresh(p) for p in "tvhuo")
         word = r.choice(WORDS)
@@ -5264,8 +5264,22 @@ class Gen:
         early = rewrite and r.random() < 0.1
         kw = "var" if rewrite else "let"
         lines = [f'{ind}{kw} {t}: Str = "{word}"', f"{ind}let {v}: StrView = {make}"]
-        kind = r.choice(["tuple", "option", "record", "field", "part"])
-        if kind == "tuple":
+        kind = r.choice(["tuple", "option", "record", "field", "part", "list", "heldlist"])
+        if kind == "list":
+            # a list carries what is appended to it, and an item read from it the list's (#3162)
+            lines += [
+                f"{ind}var {h}: List[StrView] = std.list.new[StrView]()",
+                f"{ind}std.list.append[StrView](inout {h}, sink {v})",
+            ]
+        elif kind == "heldlist":
+            # a list of records holding views carries them, though its type names no view
+            g = self.fresh("g")
+            lines += [
+                f"{ind}let {g}: Held = Held {{ value: {v} }}",
+                f"{ind}var {h}: List[Held] = std.list.new[Held]()",
+                f"{ind}std.list.append[Held](inout {h}, sink {g})",
+            ]
+        elif kind == "tuple":
             lines.append(f"{ind}let {h}: Tuple(StrView, i64) = ({v}, {self.atom(ints)})")
         elif kind == "option":
             lines.append(f"{ind}let {h}: Option[StrView] = Some {{ value: {v} }}")
@@ -5298,7 +5312,21 @@ class Gen:
                 f"{ind}}}",
             ]
         else:
-            if kind == "tuple":
+            if kind == "list":
+                k = self.fresh("k")
+                lines += [
+                    f"{ind}let {k}: i64 = std.list.len[StrView](let {h})",
+                    f"{ind}emit(cap io, let {k})",
+                    f"{ind}let {u}: StrView = {h}[0]",
+                ]
+            elif kind == "heldlist":
+                g = self.fresh("g")
+                lines.append(f"{ind}let {g}: Held = {h}[0]")
+                if r.random() < 0.5:
+                    lines.append(f"{ind}let Held {{ value: {u} }}: Held = {g}")
+                else:
+                    lines.append(f"{ind}let {u}: StrView = {g}.value")
+            elif kind == "tuple":
                 k = self.fresh("k")
                 lines.append(f"{ind}let ({u}, {k}): Tuple(StrView, i64) = {h}")
             elif kind == "record" or kind == "part" and r.random() < 0.5:
