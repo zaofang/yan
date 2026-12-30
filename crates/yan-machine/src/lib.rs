@@ -444,13 +444,15 @@ impl Machine<'_> {
         Ok(())
     }
 
-    /// `Atomic.wait` on `addr` is `ub(15)` unless it is 4-aligned, inside a live allocation and a
-    /// word an atomic instruction accessed. Returns whether the word equals `expected`.
-    /// UB item 15 on the address of `wait` or `notify` (`what`), when checking.
+    /// UB item 15 on the address of `wait` or `notify` (`what`), when checking: either must be
+    /// 4-aligned, and the word that `wait` reads live and one an atomic instruction accessed
+    /// (R1578).
     fn check_futex_word(&self, addr: u64, what: &str) -> Result<(), Stop> {
         if self.ub {
             let why = if !addr.is_multiple_of(4) {
                 Some("is not 4-aligned")
+            } else if what == "notify" {
+                None
             } else if self.mem.read(addr, 4).is_none() {
                 Some("is not inside a live allocation")
             } else if !self.atomic_words.contains(&addr) {
@@ -468,6 +470,7 @@ impl Machine<'_> {
         Ok(())
     }
 
+    /// Whether the word at `addr`, which `wait` checks, equals `expected`.
     fn wait_word(&self, addr: u64, expected: u64) -> Result<bool, Stop> {
         self.check_futex_word(addr, "wait")?;
         let w = self.read_with(addr, 4, false)?;

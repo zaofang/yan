@@ -41099,7 +41099,7 @@
    ],
    "flags": [],
    "expect": [],
-   "ub": "15"
+   "ub": "none"
   },
   {
    "path": "ub/atomic_release_acquire_forbids_stale.yag",
