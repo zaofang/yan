@@ -1,0 +1,20 @@
+pub def main() uses io:
+    c2 = []
+    i4 = 10
+    while True:
+        if i4 <= 0:
+            break
+        x1 = i4
+        i4 += -3
+        c2.append(x1)
+    ys = par [i for i in c2]
+    c9 = []
+    i11 = 10
+    while True:
+        if i11 <= 0:
+            break
+        x8 = i11
+        i11 += -3
+        c9.append(x8)
+    zs = par [i * i for i in c9 if i > 2]
+    io.print(f"{ys} {zs}")

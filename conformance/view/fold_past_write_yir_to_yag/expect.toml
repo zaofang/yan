@@ -1,0 +1,4 @@
+spec = "16.5"
+rows = ["R1472"]
+as = "yag"
+note = "a temporary whose value reads a binding stays bound where folding it into its one read would move that read past an assignment or an `inout` call that writes the binding, also through a temporary folded into it (#4646)"

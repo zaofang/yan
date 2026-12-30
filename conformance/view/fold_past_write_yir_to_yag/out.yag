@@ -1,0 +1,9 @@
+def main() uses io:
+    x = 1
+    t2 = x + 10
+    x = 5
+    io.print(f"{t2}")
+    xs = []
+    t4 = len(xs)
+    xs.append(x)
+    io.print(f"{t4}")

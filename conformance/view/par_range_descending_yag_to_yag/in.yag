@@ -1,0 +1,4 @@
+pub def main() uses io:
+    ys = par [i for i in range(10, 0, -3)]
+    zs = par [i * i for i in range(10, 0, -3) if i > 2]
+    io.print(f"{ys} {zs}")
