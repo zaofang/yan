@@ -1,0 +1,27 @@
+-- spec: 4.6, 6.4, 12.1
+-- rows: R1267, R1292, R1309
+-- note: a closure passed to a user `par` parameter counts the capabilities of the calls in its body, so one that calls a function using a `@thread_affine` library is E417, also in the scope of `with sched = main_thread()`, which relaxes only a `par` or `par for` written there (#2373)
+-- expect: E417 at 22:8
+-- expect: E417 at 27:22
+
+@thread_affine
+unsafe extern "C" lib pthread link "c"
+  safe pthread_self() -> c_ulong
+
+me() -> c_ulong uses pthread =
+  pthread_self()
+
+both(f: par (int) -> bool) -> bool uses pthread =
+  par
+    let a = f(1)
+    let b = f(2)
+  a and b
+
+same() -> bool uses pthread =
+  let t = me()
+  both(x -> me() == t)
+
+main() uses io, pthread =
+  let t = me()
+  with sched = main_thread()
+    io.print("\(both(x -> me() == t))")

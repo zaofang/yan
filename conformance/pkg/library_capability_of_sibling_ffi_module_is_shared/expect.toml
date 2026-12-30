@@ -1,0 +1,4 @@
+spec = "7.1, 12.2"
+rows = "R342"
+note = "a foreign library's capability is shared, so two `par` branches, a closure passed to a `par` parameter and a `par for` body that use another module's function that declares it check clean, also where the function calls nothing of the library (#2371)"
+command = ["check"]

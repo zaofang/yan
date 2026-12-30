@@ -1,0 +1,2 @@
+unsafe extern "C" lib c link "c"
+  safe getpid() -> c_int

@@ -1,0 +1,36 @@
+# spec: 4.3, 7.1, 9.2
+# rows: R342
+# note: an exclusive capability may be used by one branch of a `par`, two exclusive capabilities by one branch each, and split and shared std capabilities by every branch and by a `par` closure at once (#2371)
+
+@capability
+trait Counter:
+    def bump(self: Self) -> int: ...
+
+@capability
+trait Gauge:
+    def read(self: Self) -> int: ...
+
+def one_branch() -> int uses counter, gauge, io:
+    par:
+        a = counter.bump()
+        b = gauge.read()
+        io.print("c")
+    return a + b
+
+def twice(f: par Callable[[int], int]) -> int uses rand, env:
+    par:
+        a = f(1)
+        b = f(2)
+    return a + b
+
+def std_caps() -> int uses io, time, env, rand:
+    par:
+        io.print("a")
+        io.print("b")
+    par:
+        _ = time.now()
+        _ = time.now()
+    par:
+        _ = env.args()
+        _ = env.args()
+    return twice(lambda x: rand.below(9) + len(env.args()) + x)
