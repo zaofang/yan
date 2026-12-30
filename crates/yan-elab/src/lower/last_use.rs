@@ -311,6 +311,27 @@ impl<'a> Build<'a> {
         );
     }
 
+    /// The names pattern `p` binds: a read after them is of the new binding. A name that turns out
+    /// to be a variant or a constant is not a local, so its entry is never asked for.
+    fn binders(&mut self, p: &j::Pat) {
+        match p {
+            j::Pat::Wild | j::Pat::Lit(_) => {}
+            j::Pat::Path { path, args: None } => {
+                if let [n] = path.as_slice() {
+                    self.def(n);
+                }
+            }
+            j::Pat::Path {
+                args: Some(args), ..
+            } => args.iter().for_each(|(_, p)| self.binders(p)),
+            j::Pat::Tuple(ps) => ps.iter().for_each(|p| self.binders(p)),
+            j::Pat::As(p, n) => {
+                self.binders(p);
+                self.def(n);
+            }
+        }
+    }
+
     /// A node entered from the current one.
     fn branch(&mut self, from: Node) -> Node {
         let n = self.cfg.node();
@@ -392,6 +413,8 @@ impl<'a> Build<'a> {
                 self.expr(scrutinee);
                 let join = self.cfg.node();
                 for c in cases {
+                    self.cur = self.branch(self.cur);
+                    self.binders(&c.pat);
                     if let Some(g) = &c.guard {
                         self.expr(g);
                     }
@@ -405,8 +428,12 @@ impl<'a> Build<'a> {
             K::Match { scrutinee, cases } => {
                 self.expr(scrutinee);
                 let (from, join) = (self.cur, self.cfg.node());
-                let bodies: Vec<&[j::Stmt]> = cases.iter().map(|c| &c.body.stmts[..]).collect();
-                self.arms(from, &bodies, join);
+                for c in cases {
+                    self.cur = self.branch(from);
+                    self.binders(&c.pat);
+                    self.stmts(&c.body.stmts);
+                    self.cfg.edge(self.cur, join);
+                }
                 self.cur = join;
             }
             K::While {
@@ -553,6 +580,21 @@ mod tests {
     fn a_read_in_a_match_guard_counts() {
         let src = "type Light = Red() | Amber()\n\ndef wait(l: Light, slow: bool, unused: int) -> int:\n    match l:\n        case Red() if slow:\n            return 60\n        case Red():\n            return 30\n        case Amber():\n            return 5\n";
         assert_eq!(diags(src), [("W812".to_owned(), 3)]);
+    }
+
+    /// A pattern binds its names anew, so a read in a later `match` is not of the earlier binding.
+    #[test]
+    fn a_case_binds_its_names_anew() {
+        for guard in ["", " if len(f) > 0"] {
+            let src = format!(
+                "eat(take f: List[int]) -> int = len(f)\n\nmain() uses io =\n  match Some([1])\n    None -> io.print(\"none\")\n    Some(f){guard} -> io.print(\"\\(eat(f))\")\n    Some(_) -> io.print(\"empty\")\n  match Some([2])\n    None -> io.print(\"none\")\n    Some(f) -> io.print(\"\\(f)\")\n"
+            );
+            let src = match guard {
+                "" => src.replace("    Some(_) -> io.print(\"empty\")\n", ""),
+                _ => src,
+            };
+            assert_eq!(yn_diags(&src), [], "{src}");
+        }
     }
 
     /// A `post` reads its names at each return (R1461): moving one before is E413, moving
