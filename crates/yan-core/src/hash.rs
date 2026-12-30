@@ -14,8 +14,14 @@ use crate::ast::*;
 use crate::bindings::Site;
 use crate::printer;
 
+/// The version of the default layouts (RFC 0083 D2), raised when `yan-mir`'s `layout` module
+/// changes its algorithm. [`SALT`] names every version but the first.
+pub const LAYOUT_VERSION: u32 = 1;
+
 /// The toolchain salt of the salted hash.
 pub const SALT: &str = concat!("yan ", env!("CARGO_PKG_VERSION"));
+
+const _: () = assert!(LAYOUT_VERSION == 1, "add the layout version to SALT");
 
 /// `H(group)` for an item alone; `H(group).index` for a member of a recursive group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

@@ -84,7 +84,7 @@ impl Builder<'_, '_> {
             Shape::Char => Schema::Char,
             Shape::Str => Schema::Str,
             Shape::List(e) => {
-                let (t, at) = (boxed(self, e)?, crate::layout::elem(e));
+                let (t, at) = (boxed(self, e)?, self.types.layouts.mem(e).elem);
                 if !at.is_image() && !self.elems.iter().any(|(u, _)| *u == *t) {
                     self.elems.push(((*t).clone(), at.to_string()));
                 }
@@ -168,6 +168,7 @@ mod tests {
             externs: HashMap::new(),
             ctors: Default::default(),
             captures: HashMap::new(),
+            layouts: Default::default(),
         }
     }
 

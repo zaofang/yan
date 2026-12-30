@@ -22,6 +22,7 @@ pub mod nondet;
 pub mod object_safety;
 pub mod path;
 pub mod prelude;
+pub mod sharing;
 pub mod std_call;
 pub mod std_copy;
 pub mod std_origin;

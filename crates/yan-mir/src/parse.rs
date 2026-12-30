@@ -273,13 +273,18 @@ impl<'a> Cur<'a> {
         let at = if self.eat("+") {
             let offset = self.num()?;
             self.expect(":")?;
-            let size = self.num()?;
+            let size: u32 = self.num()?;
             if !matches!(size, 1 | 2 | 4 | 8) {
                 return Err(format!("a cell has 1, 2, 4 or 8 bytes, not {size}"));
+            }
+            let align = if self.eat("/") { self.num()? } else { size };
+            if !align.is_power_of_two() || align > size {
+                return Err(format!("a cell of {size} bytes at a multiple of {align}"));
             }
             Cell {
                 offset,
                 size: size as u8,
+                align: align as u8,
             }
         } else {
             let word: u32 = self.num()?;

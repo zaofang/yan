@@ -1,0 +1,44 @@
+-- spec: 4.3, 7.1
+-- rows: R342
+-- note: a trait of the module that a `cap` parameter names is an exclusive capability, so an operation of it, or a call that passes it, in a second `par` branch is E402; `io`, a split capability, is used by both branches at once (#2371)
+-- expect: E402 at 25:35
+-- expect: E402 at 39:30
+
+module conf.e402_exclusive_capability_two_branches
+
+trait Counter {
+    fn bump(let self: Self) -> i64
+}
+
+fn one(cap counter: Counter) -> i64 {
+    let r: i64 = bump(let counter)
+    ret r
+}
+
+fn by_operation(cap counter: Counter, cap io: Io) -> i64 {
+    par {
+        {
+            let a: i64 = bump(let counter)
+            std.io.print(cap io, let "a")
+        }
+        {
+            let b: i64 = bump(let counter)
+            std.io.print(cap io, let "b")
+        }
+    }
+    let t: i64 = add_checked_i64(let a, let b)
+    ret t
+}
+
+fn by_call(cap counter: Counter) -> i64 {
+    par {
+        {
+            let a: i64 = one(cap counter)
+        }
+        {
+            let b: i64 = one(cap counter)
+        }
+    }
+    let t: i64 = add_checked_i64(let a, let b)
+    ret t
+}

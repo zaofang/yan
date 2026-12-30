@@ -59,6 +59,14 @@ impl Memory {
         base
     }
 
+    /// A block of `size` bytes that are 0.
+    pub fn alloc_zeroed(&mut self, size: usize) -> u64 {
+        let base = self.alloc(size);
+        let block = self.allocs.last_mut().expect("just made");
+        block.bytes.fill(Byte::Init(0));
+        base
+    }
+
     pub fn find(&self, addr: u64) -> Option<AllocId> {
         let i = self
             .allocs

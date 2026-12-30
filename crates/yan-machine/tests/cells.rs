@@ -57,7 +57,7 @@ fn program(words: i128, tys: &[Ty], insts: Vec<Inst>) -> Program {
 fn store(offset: u32, size: u8, v: i128) -> Inst {
     Inst::Store {
         ptr: BLOCK,
-        at: Cell { offset, size },
+        at: Cell::new(offset, size),
         src: Operand::Int(v),
     }
 }
@@ -66,7 +66,7 @@ fn load(dst: u32, offset: u32, size: u8) -> Inst {
     Inst::Load {
         dst,
         ptr: BLOCK,
-        at: Cell { offset, size },
+        at: Cell::new(offset, size),
     }
 }
 
@@ -120,6 +120,11 @@ fn alignment_and_bounds_are_those_of_the_access() {
     assert_eq!(item(vec![store(3, 1, 0)]), None);
     assert_eq!(item(vec![store(2, 2, 0)]), None);
     assert_eq!(item(vec![store(3, 2, 0)]), Some(4));
+    let Inst::Store { ptr, at, src } = store(3, 2, 0) else {
+        unreachable!()
+    };
+    let at = Cell { align: 1, ..at };
+    assert_eq!(item(vec![Inst::Store { ptr, at, src }]), None, "packed");
     assert_eq!(item(vec![load(1, 6, 4)]), Some(4));
     assert_eq!(item(vec![load(1, 15, 1)]), None);
     // A block is one header word longer than asked for.

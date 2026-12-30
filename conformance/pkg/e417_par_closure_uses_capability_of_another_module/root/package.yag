@@ -1,0 +1,1 @@
+package: Package = Package(name="@conf/e417_par_closure_uses_capability_of_another_module", version="1.0.0", yan="1.x", platform="cli", edition="next", capabilities=["counter"])

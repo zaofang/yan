@@ -714,7 +714,7 @@ impl Machine<'_> {
         if words == 0 {
             return Ok(());
         }
-        self.aligned("channel buffer access", addr, 8)?;
+        self.aligned("channel buffer access", addr, yan_mir::Cell::word(0))?;
         if words
             .checked_mul(8)
             .is_some_and(|n| self.mem.contains(addr, n))
@@ -1665,12 +1665,15 @@ impl Machine<'_> {
                 }
                 Val::U
             }
-            RtFn::Alloc => Val::I(i128::from(self.mem.alloc(8 * (a[0].int() as usize + 1)))),
+            RtFn::Alloc => {
+                let words = a[0].int() as usize + 1;
+                Val::I(i128::from(self.mem.alloc_zeroed(8 * words)))
+            }
             RtFn::LazySlot => self.lazy_slot(a[0].int(), a[1].int())?,
             // The machine finds what an item holds by reachability (`crate::lazy`).
             RtFn::LazyInit => Val::U,
             RtFn::ClosureAlloc => {
-                let env = self.mem.alloc(8 * (a[0].int() as usize + 1));
+                let env = self.mem.alloc_zeroed(8 * (a[0].int() as usize + 1));
                 self.closure_thunks.insert(env, (a[1].int(), a[2].int()));
                 Val::I(i128::from(env))
             }

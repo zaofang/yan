@@ -1,0 +1,31 @@
+# spec: 4.3, 7.1, 9.2
+# rows: R342
+# note: a user capability is exclusive, so its operations are `inout` accesses of it, and a second `par` branch that uses it, by an operation or by calling a function that declares it, is E402 (#2371)
+# expect: E402 at 18:13
+# expect: E402 at 24:13
+# expect: E402 at 31:17
+
+@capability
+trait Counter:
+    def bump(self: Self) -> int: ...
+
+def one() -> int uses counter:
+    return counter.bump()
+
+def by_operation() -> int uses counter:
+    par:
+        a = counter.bump()
+        b = counter.bump()
+    return a + b
+
+def by_call() -> int uses counter:
+    par:
+        a = one()
+        b = one()
+    return a + b
+
+def main() uses counter, io:
+    with sched = main_thread():
+        par:
+            _ = counter.bump()
+            _ = counter.bump()

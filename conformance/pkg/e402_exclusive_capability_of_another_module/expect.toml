@@ -1,0 +1,6 @@
+spec = "4.3, 7.1"
+rows = "R342"
+note = "a user capability is exclusive wherever its trait is declared: main names counting's Counter only by type, and a second branch that calls a function that declares it is E402 (#2371)"
+command = ["check"]
+code = "E402"
+at = "src/main.yag:5:13"

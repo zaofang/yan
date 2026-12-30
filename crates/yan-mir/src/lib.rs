@@ -19,9 +19,9 @@ mod tasks;
 mod text;
 mod validate;
 
-pub use layout::{Layout, SumLayout, layout};
+pub use layout::{Layout, SumLayout};
 pub use lower::refusal::{Refusal, lower_located, lower_property_case, lower_test};
-pub use lower::shape::layout_of;
+pub use lower::shape::default_layout;
 pub use lower::{Shape, lower, lower_in, lower_reporting};
 pub use parse::ParseError;
 pub use pool::Inline;
@@ -65,20 +65,27 @@ pub enum Ty {
 }
 
 /// Where one scalar lies in memory: `size` bytes (1, 2, 4 or 8), little endian, at byte `offset`
-/// of a block.
+/// of a block. Its address is a multiple of `align`, which is less than `size` in a packed record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Cell {
     pub offset: u32,
     pub size: u8,
+    pub align: u8,
 }
 
 impl Cell {
+    /// The `size` bytes at `offset`, at a multiple of `size`.
+    pub const fn new(offset: u32, size: u8) -> Cell {
+        Cell {
+            offset,
+            size,
+            align: size,
+        }
+    }
+
     /// The `i`-th 8-byte word of a block of words.
     pub const fn word(i: u32) -> Cell {
-        Cell {
-            offset: 8 * i,
-            size: 8,
-        }
+        Cell::new(8 * i, 8)
     }
 
     /// Whether a load of this cell into a local of type `t` extends the sign: a signed integer in

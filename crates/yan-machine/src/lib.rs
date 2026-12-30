@@ -22,11 +22,11 @@ mod tb;
 
 use mem::{Byte, Memory};
 use race::{Kind, Race};
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::HashMap;
 use yan_mir::{
-    ArmEvent, AtomicOp, BlockId, Func, FuncId, Inst, Loc, Local, MemOrder, Operand, Program, Term,
-    Ty,
+    ArmEvent, AtomicOp, BlockId, Cell, Func, FuncId, Inst, Loc, Local, MemOrder, Operand, Program,
+    Term, Ty,
 };
 
 /// Why a run stopped before `main` returned.
@@ -124,7 +124,7 @@ pub(crate) const FUNC_TAG: i128 = 1 << 62;
 struct Frame {
     locals: Vec<Val>,
     /// Address-taken locals live in memory: their allocation base and cell.
-    pinned: HashMap<Local, (u64, yan_mir::Cell)>,
+    pinned: HashMap<Local, (u64, Cell)>,
     /// `par` regions open when the frame began; any still open when it leaves are joined.
     regions: usize,
     /// Locals whose value moved out, with the move's block and instruction (under `--ub`).
@@ -164,7 +164,7 @@ pub struct Machine<'p> {
     /// Tree Borrows trees by allocation, made at the first retag or tagged access (item 5).
     trees: RefCell<HashMap<usize, tb::Tree>>,
     /// Bytes the next loads or stores perform through an `Inst::Access` tag, not the root.
-    via: Cell<u32>,
+    via: std::cell::Cell<u32>,
     /// Per calling frame, the tags in its locals and arguments; roots of the tag GC.
     held: Vec<Vec<u64>>,
     gc_at: usize,
@@ -300,7 +300,7 @@ impl<'p> Machine<'p> {
             race: RefCell::new(Race::seeded(seed)),
             move_sites: HashMap::new(),
             trees: RefCell::new(HashMap::new()),
-            via: Cell::new(0),
+            via: std::cell::Cell::new(0),
             held: Vec::new(),
             gc_at: 256,
             frozen: HashMap::new(),
@@ -432,9 +432,10 @@ impl Machine<'_> {
         }
     }
 
-    /// An access of `n` bytes at an address that is not a multiple of `n` is `ub(4)`.
-    fn aligned(&self, what: &str, addr: u64, n: u8) -> Result<(), Stop> {
-        if self.ub && !addr.is_multiple_of(n.into()) {
+    /// An access of cell `at` at an address that is not a multiple of the cell's is `ub(4)`.
+    fn aligned(&self, what: &str, addr: u64, at: Cell) -> Result<(), Stop> {
+        if self.ub && !addr.is_multiple_of(at.align.into()) {
+            let n = at.size;
             return Err(Stop::Ub(
                 4,
                 format!("{what} of {n} bytes at misaligned address {addr:#x}"),
@@ -469,6 +470,7 @@ impl Machine<'_> {
 
     fn wait_word(&self, addr: u64, expected: u64) -> Result<bool, Stop> {
         self.check_futex_word(addr, "wait")?;
+        self.aligned("read", addr, Cell::word(0))?;
         let w = self.read_with(addr, 8, false)?;
         Ok(w as u32 == expected as u32)
     }
@@ -481,12 +483,21 @@ impl Machine<'_> {
     }
 
     /// The `t` in cell `at` of the block at `p`.
-    fn load_cell(&self, t: Ty, p: u64, at: yan_mir::Cell) -> Result<Val, Stop> {
-        let w = self.read_with(p + u64::from(at.offset), at.size, true)?;
+    fn load_cell(&self, t: Ty, p: u64, at: Cell) -> Result<Val, Stop> {
+        let p = p + u64::from(at.offset);
+        self.aligned("read", p, at)?;
+        let w = self.read_with(p, at.size, true)?;
         match at.sign_extends(t) {
             true => Ok(decode(t, w)),
             false => self.typed(t, w),
         }
+    }
+
+    /// `v` into cell `at` of the block at `p`.
+    fn store_cell(&mut self, p: u64, at: Cell, v: Val) -> Result<(), Stop> {
+        let p = p + u64::from(at.offset);
+        self.aligned("write", p, at)?;
+        self.write_with(p, at.size, encode(v), true)
     }
 
     fn raced(&self, addr: u64, n: u8, write: bool) -> Result<(), Stop> {
@@ -518,7 +529,6 @@ impl Machine<'_> {
 
     /// The `n` bytes at `addr`, zero-extended.
     fn read_with(&self, addr: u64, n: u8, race: bool) -> Result<u64, Stop> {
-        self.aligned("read", addr, n)?;
         let Some(bytes) = self.mem.read(addr, n.into()) else {
             return Err(self.bad_access("read", addr, n));
         };
@@ -533,6 +543,12 @@ impl Machine<'_> {
                 format!("read of the moved-from word at {addr:#x}{site}"),
             ));
         }
+        if self.ub && bytes.contains(&Byte::Uninit) {
+            return Err(Stop::Ub(
+                6,
+                format!("read of {n} bytes at {addr:#x}, some of them never written"),
+            ));
+        }
         let mut w = [0u8; 8];
         for (d, b) in w.iter_mut().zip(bytes) {
             *d = match b {
@@ -545,7 +561,6 @@ impl Machine<'_> {
 
     /// Writes the low `n` bytes of `w` at `addr`.
     fn write_with(&mut self, addr: u64, n: u8, w: u64, race: bool) -> Result<(), Stop> {
-        self.aligned("write", addr, n)?;
         if self.ub && self.mem.is_immutable(addr) {
             return Err(Stop::Ub(
                 7,
@@ -613,9 +628,7 @@ impl Machine<'_> {
         };
         fr.moved.remove(&l);
         match fr.pinned.get(&l) {
-            Some((base, at)) => {
-                self.write_with(base + u64::from(at.offset), at.size, encode(v), true)
-            }
+            Some((base, at)) => self.store_cell(*base, *at, v),
             None => {
                 fr.locals[l as usize] = v;
                 Ok(())
@@ -933,9 +946,9 @@ impl Machine<'_> {
                 self.set(fr, f, *dst, v)
             }
             Inst::Store { ptr, at, src } => {
-                let p = self.eval(fr, ptr, f)?.addr() + u64::from(at.offset);
+                let p = self.eval(fr, ptr, f)?.addr();
                 let v = self.eval(fr, src, f)?;
-                self.write_with(p, at.size, encode(v), true)
+                self.store_cell(p, *at, v)
             }
             Inst::Atomic {
                 dst,
@@ -952,6 +965,7 @@ impl Machine<'_> {
                     .iter()
                     .map(|o| self.eval(fr, o, f).map(encode))
                     .collect::<Result<Vec<u64>, Stop>>()?;
+                self.aligned("read", p, Cell::word(0))?;
                 let old = self.read_with(p, 8, false)?;
                 if self.ub {
                     self.atomic_words.insert(p);

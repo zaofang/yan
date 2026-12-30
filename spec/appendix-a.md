@@ -272,7 +272,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R919 | ffi module by directory, `core.ffi` names with LP64 sizes, `MutView` and `View` argument forms (RFC 0047) | 12 |
 | R920 | FFI diagnostics E905, E906, E907, E911, `@forbid(alloc)`; interior NUL and `@forbid(rc, copy, panic)` owed (RFC 0047) | 12, 25.2 |
 | R921 | native code starts in M1b before the M1 gate, interpreter stays the oracle, Cranelift in-process first (RFC 0047) | 22.1, 22.6 |
-| R922 | interim native layout and no drops until drop elaboration (RFC 0047) | 5.2, 5.3, 22.2 |
+| R922 | the interim native layout of 8-byte slots, without drops until drop elaboration, is retired: a list element, the target of a `Ptr` and an address-taken local have the layout of 5.1 and 5.2 (RFC 0047, replaced by RFC 0083 D2) | 5.2, 5.3, 22.2 |
 | R923 | unsafe confined to `yan-rt` and `yan-cg-cranelift` entry points, lazy JIT, primitive integer sorts (RFC 0047) | 22.3, 22.4 |
 | R924 | `yan test` package, ids, budgets, test hash, `--gate` and output formats (RFC 0047) | 18.4 |
 | R925 | `cost` bounds cover the body, the call charged to the caller; one `alloc` is a fresh heap value, an `inout` growth or a capturing closure | 8.4 |

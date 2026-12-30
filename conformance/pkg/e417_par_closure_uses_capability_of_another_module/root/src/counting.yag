@@ -1,0 +1,15 @@
+@capability
+pub trait Counter:
+    """A counter another module's functions use."""
+    def bump(self: Self) -> int: ...
+
+pub def one() -> int uses counter:
+    """Takes the counter, as a function that bumps it would."""
+    return 1
+
+pub def twice(f: par Callable[[int], int]) -> int uses counter:
+    """Runs `f` from two branches."""
+    par:
+        a = f(1)
+        b = f(2)
+    return a + b

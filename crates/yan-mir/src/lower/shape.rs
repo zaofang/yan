@@ -1,6 +1,7 @@
 //! Yan Core types as native slot shapes.
 
 use super::*;
+use yan_core::facts::{Body, Decls};
 
 /// A Yan Core type as scalar slots.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -250,26 +251,26 @@ pub(super) struct Types<'m> {
     pub(super) ctors: yan_check::own::Ctors,
     /// The types of the module's closure captures, for what a `once` body owns on entry.
     pub(super) captures: yan_core::bindings::CaptureTypes,
+    /// The layouts of the module's `@layout` types.
+    pub(super) layouts: layout::Declared,
 }
 
-/// The default-target layout of `ty` against the records and sums in `items`, or what it uses that
-/// native code cannot lay out yet.
-pub fn layout_of<'a>(items: impl IntoIterator<Item = &'a y::ItemKind>, ty: &y::Type) -> R<Layout> {
+/// The layout that `ty` has in native memory, its type of default layout declared by `d`, or what it
+/// uses that native code does not lay out.
+pub fn default_layout(d: Decls, ty: &y::Type) -> R<Layout> {
+    let items = declarations(d, ty);
     let mut types = Types {
         recs: HashMap::new(),
         sums: HashMap::new(),
         externs: HashMap::new(),
         ctors: Default::default(),
         captures: HashMap::new(),
+        layouts: layout::Declared::new(d, items.iter().map(|(n, _)| n.as_str())),
     };
-    for it in items {
+    for (n, it) in &items {
         match it {
-            y::ItemKind::Record(r) => {
-                types.recs.insert(r.path.last().expect("named"), r);
-            }
-            y::ItemKind::Sum(s) => {
-                types.sums.insert(s.path.last().expect("named"), s);
-            }
+            y::ItemKind::Record(r) => drop(types.recs.insert(n, r)),
+            y::ItemKind::Sum(s) => drop(types.sums.insert(n, s)),
             _ => {}
         }
     }
@@ -278,8 +279,85 @@ pub fn layout_of<'a>(items: impl IntoIterator<Item = &'a y::ItemKind>, ty: &y::T
         ..Stack::new()
     };
     let shape = types.shape_in(ty, &mut stack)?;
-    layout::layout_checked(&shape, &mut stack.work)
-        .map_err(|_| "native layout query exceeding its analysis budget or size".into())
+    match layout::layout_checked(&shape, &types.layouts, &mut stack.work) {
+        Ok((l, true)) => Ok(l),
+        Ok(_) => {
+            unsupported("the layout of a type that holds a `Ptr` or an `@layout` not laid out yet")
+        }
+        Err(_) => unsupported("native layout query exceeding its analysis budget or size"),
+    }
+}
+
+/// The records, sums and newtypes that `ty` reaches, by name; a newtype is a record of one field.
+fn declarations(d: Decls, ty: &y::Type) -> Vec<(String, y::ItemKind)> {
+    let (mut out, mut todo) = (Vec::new(), vec![ty.clone()]);
+    let mut seen = std::collections::HashSet::new();
+    while let Some(t) = todo.pop() {
+        let n = match t {
+            y::Type::Named(n) | y::Type::Dyn(n) => n,
+            y::Type::Tuple(ts) | y::Type::Union(ts) => {
+                todo.extend(ts);
+                continue;
+            }
+            y::Type::Refined { ty, .. } => {
+                todo.push(*ty);
+                continue;
+            }
+            y::Type::Fn(f) => {
+                todo.extend(f.params.into_iter().map(|(_, t)| t));
+                todo.push(*f.ret);
+                todo.extend(f.fail.map(|t| *t));
+                continue;
+            }
+        };
+        todo.extend(n.args.iter().filter_map(|a| match a {
+            y::TArg::Type(t) => Some(t.clone()),
+            _ => None,
+        }));
+        let name = n.path.join(".");
+        if !seen.insert(name.clone()) {
+            continue;
+        }
+        let Some(decl) = d(&name) else { continue };
+        let mut fields = |fs: Vec<(String, y::Type)>| -> Vec<y::Field> {
+            todo.extend(fs.iter().map(|(_, t)| t.clone()));
+            let field = |(name, ty)| y::Field {
+                attrs: Vec::new(),
+                vis: y::Vis::Private,
+                name,
+                ty,
+                default: None,
+            };
+            fs.into_iter().map(field).collect()
+        };
+        let record = |tparams, fields| {
+            y::ItemKind::Record(y::Record {
+                vis: y::Vis::Private,
+                path: vec![name.clone()],
+                tparams,
+                fields,
+            })
+        };
+        let item = match decl.body {
+            Body::Record(fs) => record(decl.params, fields(fs)),
+            Body::Newtype(t) => record(decl.params, fields(vec![("value".into(), t)])),
+            Body::Sum(vs) => y::ItemKind::Sum(y::Sum {
+                vis: y::Vis::Private,
+                path: vec![name.clone()],
+                tparams: decl.params,
+                variants: vs
+                    .into_iter()
+                    .map(|(name, fs)| y::Variant {
+                        name,
+                        fields: Some(fields(fs)),
+                    })
+                    .collect(),
+            }),
+            Body::Capability { .. } => continue,
+        };
+        out.push((name, item));
+    }
+    out
 }
 
 /// The records and sums being built, outermost first, each with the knot its recurrences share.
@@ -491,6 +569,7 @@ impl Types<'_> {
                     .collect::<R<Vec<_>>>()?;
                 out.push(((*vname).to_owned(), fs));
             }
+            self.layouts.note(&inst, n);
             Ok(if is_sum {
                 Shape::Sum(inst, out)
             } else {
@@ -720,6 +799,7 @@ impl Types<'_> {
                 if let Some(k) = knot(stack, name) {
                     return Ok(k);
                 }
+                self.layouts.note(name, n);
                 stack.active.push((name.to_owned(), Rc::default()));
                 let fields = |fs: &[y::Field], stack: &mut Stack| {
                     fs.iter()
@@ -956,6 +1036,12 @@ fn prelude_sum(name: &str, args: &[Shape]) -> Shape {
 }
 
 #[cfg(test)]
+fn laid_out(m: &y::Module, ty: &y::Type) -> R<Layout> {
+    let decls = yan_core::facts::decls(&m.items);
+    default_layout(&|n| decls.get(n).cloned(), ty)
+}
+
+#[cfg(test)]
 #[test]
 fn default_layout_query_shares_completed_nominal_shapes() {
     let src = "module t\nrecord Part { f: u8 }\nrecord Pair { a: Part, b: Part }\n";
@@ -968,6 +1054,7 @@ fn default_layout_query_shares_completed_nominal_shapes() {
         externs: HashMap::new(),
         ctors: Default::default(),
         captures: HashMap::new(),
+        layouts: Default::default(),
     };
     for i in &m.items {
         if let y::ItemKind::Record(r) = &i.kind {
@@ -992,7 +1079,7 @@ fn default_layout_query_shares_completed_nominal_shapes() {
         panic!("expected shared fields");
     };
     assert!(std::ptr::eq(a.get(), b.get()));
-    let l = layout_of(m.items.iter().map(|i| &i.kind), &ty).expect("layout");
+    let l = laid_out(&m, &ty).expect("layout");
     assert_eq!(l.offsets, [0, 1]);
 }
 
@@ -1014,7 +1101,7 @@ fn a_declared_recursive_ref_sum_boxes_its_recurrence() {
         m.expect("parses")
     };
     let m = parse("module t\nsum Ref[T: Type] { End, Next { value: T, tail: Ref[T] } }\n");
-    layout_of(m.items.iter().map(|i| &i.kind), &ref_i64).expect("a boxed recurrence");
+    laid_out(&m, &ref_i64).expect("a boxed recurrence");
     let q = parse("module t\nrecord other.Ref[T: Type] { value: T, tail: other.Ref[T] }\n");
     let types = Types {
         recs: q
@@ -1029,6 +1116,7 @@ fn a_declared_recursive_ref_sum_boxes_its_recurrence() {
         externs: HashMap::new(),
         ctors: Default::default(),
         captures: HashMap::new(),
+        layouts: Default::default(),
     };
     assert!(matches!(types.shape(&ref_i64), Ok(Shape::Ref(_))));
 }
@@ -1058,6 +1146,7 @@ mod declared_builtin_names {
             externs: HashMap::new(),
             ctors: Default::default(),
             captures: HashMap::new(),
+            layouts: Default::default(),
         };
         for i in &m.items {
             match &i.kind {
@@ -1163,7 +1252,7 @@ mod declared_builtin_names {
     fn a_declared_recursive_list_boxes_its_recurrence() {
         let m = module("module t\nsum List[T: Type] { Nil, Cons { head: T, tail: List[T] } }\n");
         let list = use_of("List", 1);
-        layout_of(m.items.iter().map(|i| &i.kind), &list).expect("a boxed recurrence");
+        laid_out(&m, &list).expect("a boxed recurrence");
         assert!(matches!(types(&m).shape(&list), Ok(Shape::Sum(..))));
     }
 }

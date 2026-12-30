@@ -1,0 +1,159 @@
+//! The sharing class of a capability (7.1, R342), as Yan Core shows it: a capability is the
+//! trait type of a `cap` parameter or `with` binding, and it is exclusive exactly when the module
+//! holds the declaration only a user capability has, its trait. A user capability is exclusive,
+//! since `@splittable` and `@shared` are not supported yet (E017). A built-in capability (7.1) is
+//! split, shared or ambient, and a foreign library's (12.2) is shared: neither has a trait in the
+//! module. The trait of a user capability that another module or package declares is copied in
+//! by the package linker, under its qualified name (`counting.Counter`), wherever a function that
+//! uses it is (#2371); a library's capability has no trait to copy, so it is shared wherever its
+//! extern block is, also in a dependency whose ffi modules a dependent never sees (R1064).
+
+use std::collections::HashSet;
+
+use crate::ast::{Item, ItemKind, Type};
+use crate::facts::capability_type;
+use crate::trait_call::STD_MARK;
+
+/// The built-in capabilities by their `uses` names (7.1).
+pub const BUILT_IN: [&str; 22] = [
+    "alloc",
+    "sched",
+    "rand",
+    "fault",
+    "io",
+    "log",
+    "metrics",
+    "net",
+    "fs",
+    "tmp",
+    "time",
+    "env",
+    "proc",
+    "signals",
+    "crypto_rand",
+    "py",
+    "toolchain",
+    "nondet",
+    "shield",
+    "gpu",
+    "critical_section",
+    "cluster",
+];
+
+/// Whether `t`, a trait name, is the type of a built-in capability (7.1).
+pub fn built_in_type(t: &str) -> bool {
+    t == "Allocator" || BUILT_IN.iter().any(|b| capability_type(b) == t)
+}
+
+/// The capability a trait of a module's Yan Core makes exclusive, by its own name: the trait's
+/// name for one the module declares, which may be a built-in's (a user `trait Io`), and the last
+/// segment of a copy's (`counting.Counter` is `Counter`), which never takes a built-in's name,
+/// since `uses io` in a module that does not declare `Io` is std's (7.1, #4663). Elaboration
+/// names a copy by one dotted segment and the Yan Core reader by several, so both are read.
+pub fn exclusive_name(path: &[String]) -> Option<String> {
+    let path = path.join(".");
+    match path.rsplit_once('.') {
+        None => Some(path),
+        Some((_, name)) if !built_in_type(name) => Some(name.to_owned()),
+        Some(_) => None,
+    }
+}
+
+/// The exclusive capabilities of a module, by the traits it holds.
+pub struct Sharing {
+    /// The names of the capability types the module's traits make exclusive ([`exclusive_name`]);
+    /// std's traits, marked `@std`, make none.
+    exclusive: HashSet<String>,
+}
+
+impl Sharing {
+    pub fn of(items: &[Item]) -> Sharing {
+        let exclusive = (items.iter())
+            .filter_map(|it| match &it.kind {
+                ItemKind::Trait(t) if !it.attrs.iter().any(|a| a.name == STD_MARK) => {
+                    exclusive_name(&t.path)
+                }
+                _ => None,
+            })
+            .collect();
+        Sharing { exclusive }
+    }
+
+    /// Whether the capability of type `t` is exclusive (7.1, R342): its operations, and a call
+    /// that passes it, are `inout` accesses of it (4.3), and it is not Sync (6.4).
+    pub fn exclusive(&self, t: &Type) -> bool {
+        let Type::Named(n) = t else {
+            return false;
+        };
+        let name = n.path.join(".");
+        let own = name.rsplit_once('.').map_or(name.as_str(), |(_, own)| own);
+        self.exclusive.contains(own)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn named(s: &str) -> Type {
+        Type::Named(crate::ast::Named {
+            path: s.split('.').map(Into::into).collect(),
+            args: Vec::new(),
+        })
+    }
+
+    fn sharing(src: &str) -> Sharing {
+        let (m, d) = crate::parse("t.yir", src);
+        assert!(d.is_empty(), "{d:?}");
+        Sharing::of(&m.expect("parses").items)
+    }
+
+    #[test]
+    fn built_in_library_and_traitless_capabilities_are_not_exclusive() {
+        let s = sharing("module t\nunsafe extern \"C\" lib zlib link \"z\" {\n}\n");
+        for t in [
+            "Io",
+            "Fs",
+            "Time",
+            "Nondet",
+            "Shield",
+            "CriticalSection",
+            "Sched",
+            "Allocator",
+            // A library's capability, and one whose trait the module does not hold.
+            "Zlib",
+            "Counter",
+        ] {
+            assert!(!s.exclusive(&named(t)), "{t}");
+        }
+    }
+
+    #[test]
+    fn a_held_trait_makes_its_capability_exclusive_and_a_copy_never_shadows_a_built_in() {
+        let s = sharing(
+            "module t
+trait Io {
+    fn poke(let self: Self) -> i64
+}
+trait counting.Counter {
+    fn bump(let self: Self) -> i64
+}
+trait other.Time {
+    fn tick(let self: Self) -> i64
+}
+",
+        );
+        // The module's own `Io` is the user's, not std's.
+        assert!(s.exclusive(&named("Io")));
+        // A copy of another module's or package's trait, by its own name.
+        assert!(s.exclusive(&named("Counter")));
+        // A copy named like a built-in leaves the built-in std's.
+        assert!(!s.exclusive(&named("Time")));
+        // Elaboration names a copy by one dotted segment.
+        let one = |p: &str| exclusive_name(&[p.to_owned()]);
+        assert_eq!(one("counting.Counter").as_deref(), Some("Counter"));
+        assert_eq!(one("other.Io"), None);
+        assert_eq!(one("Io").as_deref(), Some("Io"));
+        assert!(!sharing("module t\n").exclusive(&named("Io")));
+    }
+}

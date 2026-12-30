@@ -1,0 +1,1 @@
+pub noop() -> bool uses c = True

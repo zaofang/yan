@@ -1,0 +1,11 @@
+unsafe extern "C" lib c link "c"
+  safe getpid() -> c_int
+
+pub pid() -> bool uses c =
+  getpid() > 0
+
+pub twice(f: par (int) -> bool) -> bool uses c =
+  par
+    let a = f(1)
+    let b = f(2)
+  a and b
