@@ -1,0 +1,11 @@
+-- spec: 6.2, 6.7, 6.9
+-- rows: R1578
+-- note: `wait` on an address that is no multiple of 4 is item 15, before any read of the word
+-- ub: 15
+
+main() fail Cancelled | Timeout uses nondet =
+  var bytes: List[u8] = [0, 0, 0, 0, 0, 0, 0, 0]
+  let p = bytes.as_ptr()
+  let q = p.offset(if p.addr() % 4 == 1 then 2 else 1)
+  unsafe  -- safety: the pointer is what the case tests (6.8: targets live)
+    q.cast[Atomic[u32]]().wait(1, LoadOrdering.SeqCst())?

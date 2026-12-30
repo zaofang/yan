@@ -119,14 +119,10 @@ impl Lower<'_, '_, '_> {
     }
 
     pub(super) fn ptr_pointee(&mut self, e: &j::Expr) -> R<Ty> {
-        let j::ExprKind::Name(tn) = &e.kind else {
-            return unsupported(yan_diag::message("E017.ptr_type_argument", &[]));
-        };
-        let named = j::Type::Named {
-            path: vec![tn.clone()],
-            args: Vec::new(),
-        };
-        self.g.ty(&named, self.cx, e.span)
+        match self.type_expr(e) {
+            Some(t) => self.g.ty(&t, self.cx, e.span),
+            None => unsupported(yan_diag::message("E017.ptr_type_argument", &[])),
+        }
     }
 
     /// `Ptr.of(&place)`: the address of a local, with its provenance (6.6).

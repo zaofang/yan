@@ -281,9 +281,9 @@ pub fn default_layout(d: Decls, ty: &y::Type) -> R<Layout> {
     let shape = types.shape_in(ty, &mut stack)?;
     match layout::layout_checked(&shape, &types.layouts, &mut stack.work) {
         Ok((l, true)) => Ok(l),
-        Ok(_) => {
-            unsupported("the layout of a type that holds a `Ptr` or an `@layout` not laid out yet")
-        }
+        Ok(_) => unsupported(
+            "the layout of a type that holds a `Ptr`, an `Atomic` or an `@layout` not laid out yet",
+        ),
         Err(_) => unsupported("native layout query exceeding its analysis budget or size"),
     }
 }

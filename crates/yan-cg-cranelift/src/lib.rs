@@ -4198,19 +4198,27 @@ impl Gen<'_, '_> {
     }
 
     /// A value held as its sign- or zero-extended 64-bit form: wrap `v` to `t`.
-    /// An atomic access of the word at `p`. Every ordering runs sequentially consistent, which
-    /// is stronger than each of them. A `bool` is the word's first byte; an integer is the whole
-    /// word, kept in its canonical 64-bit form, so only a narrow `Add` or `Sub` can leave it
-    /// and goes through a compare-exchange loop that wraps first.
+    /// An atomic access of the word at `p`, as wide as `ty`. Every ordering runs sequentially
+    /// consistent, which is stronger than each of them. Only an `Add` or `Sub` of an integer
+    /// narrower than its word can leave the type's range, and goes through a compare-exchange
+    /// loop that wraps first.
     fn atomic(&mut self, op: AtomicOp, ty: Ty, p: Value, a: &[Value]) -> Option<Value> {
         let flags = MemFlagsData::trusted();
-        let (t, signed) = match ty {
-            Ty::Bool => (types::I8, false),
-            Ty::Int(i) => (types::I64, i.signed),
+        let int = match ty {
+            Ty::Bool => None,
+            Ty::Int(i) => Some(i),
             _ => unreachable!("an atomic is an integer or a bool"),
         };
+        let t = types::Type::int_with_byte_size(yan_mir::atomic_cell(ty).size.into())
+            .expect("an atomic word is 1, 2, 4 or 8 bytes");
+        let signed = int.is_some_and(|i| i.signed);
+        let narrow = |me: &mut Self, v: Value| match me.b.func.dfg.value_type(v) == t {
+            true => v,
+            false => me.b.ins().ireduce(t, v),
+        };
+        let a: Vec<Value> = a.iter().map(|v| narrow(self, *v)).collect();
         let rmw = |me: &mut Self, o: AtomicRmwOp| me.b.ins().atomic_rmw(t, flags, o, p, a[0]);
-        Some(match op {
+        let old = match op {
             AtomicOp::Load => self.b.ins().atomic_load(t, flags, p),
             AtomicOp::Store => {
                 self.b.ins().atomic_store(flags, a[0], p);
@@ -4225,14 +4233,14 @@ impl Gen<'_, '_> {
             AtomicOp::Max => rmw(self, AtomicRmwOp::Umax),
             AtomicOp::Min if signed => rmw(self, AtomicRmwOp::Smin),
             AtomicOp::Min => rmw(self, AtomicRmwOp::Umin),
-            AtomicOp::Add | AtomicOp::Sub => match ty {
-                Ty::Int(i) if i.bits < 64 => {
+            AtomicOp::Add | AtomicOp::Sub => match int {
+                Some(i) if u32::from(i.bits) < t.bits() => {
                     let (head, done) = (self.b.create_block(), self.b.create_block());
                     let (want, prev) = (
-                        self.b.append_block_param(head, types::I64),
-                        self.b.append_block_param(done, types::I64),
+                        self.b.append_block_param(head, t),
+                        self.b.append_block_param(done, t),
                     );
-                    let first = self.b.ins().atomic_load(types::I64, flags, p);
+                    let first = self.b.ins().atomic_load(t, flags, p);
                     self.b.ins().jump(head, &[first.into()]);
                     self.b.switch_to_block(head);
                     let sum = if op == AtomicOp::Add {
@@ -4240,7 +4248,9 @@ impl Gen<'_, '_> {
                     } else {
                         self.b.ins().isub(want, a[0])
                     };
+                    let sum = self.widen(sum, signed);
                     let new = self.wrap(i, sum);
+                    let new = narrow(self, new);
                     let old = self.b.ins().atomic_cas(flags, p, want, new);
                     let hit = self.b.ins().icmp(IntCC::Equal, old, want);
                     self.b
@@ -4254,7 +4264,20 @@ impl Gen<'_, '_> {
                 _ if op == AtomicOp::Add => rmw(self, AtomicRmwOp::Add),
                 _ => rmw(self, AtomicRmwOp::Sub),
             },
+        };
+        Some(match int {
+            Some(_) => self.widen(old, signed),
+            None => old,
         })
+    }
+
+    /// `v` in the 64-bit form that locals hold.
+    fn widen(&mut self, v: Value, signed: bool) -> Value {
+        match (self.b.func.dfg.value_type(v), signed) {
+            (types::I64, _) => v,
+            (_, true) => self.b.ins().sextend(types::I64, v),
+            (_, false) => self.b.ins().uextend(types::I64, v),
+        }
     }
 
     /// `c - v`.

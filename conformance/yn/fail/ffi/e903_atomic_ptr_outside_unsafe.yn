@@ -1,0 +1,13 @@
+-- spec: 3, 6.2
+-- rows: R1577
+-- note: an atomic operation on a `Ptr[Atomic[T]]` dereferences the pointer; on an `Atomic[T]` it
+-- note: is an ordinary call
+-- expect: E903 at 12:11
+
+main() uses io =
+  var words: List[u32] = [1, 2]
+  let own: Atomic[u32] = Atomic[u32](1)
+  let p = words.as_ptr().cast[Atomic[u32]]()
+  io.print("\(own.load(LoadOrdering.SeqCst()))")
+  let v = p.load(LoadOrdering.SeqCst())
+  io.print("\(v)")

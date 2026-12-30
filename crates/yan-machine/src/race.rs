@@ -114,6 +114,8 @@ struct Store {
 
 #[derive(Default)]
 struct History {
+    /// The word's size in bytes.
+    size: u8,
     /// Modification-order position of `stores[0]`.
     base: u64,
     stores: Vec<Store>,
@@ -444,8 +446,11 @@ impl Race {
         }
     }
 
-    /// Records an 8-byte access at `addr`; the message of the race it makes, if any.
+    /// Records an access of the `n` bytes at `addr`; the message of the race it makes, if any.
     pub fn access(&mut self, addr: u64, n: u8, write: bool) -> Option<String> {
+        if write {
+            self.forget(addr, n, None);
+        }
         if self.idle() {
             return None;
         }
@@ -480,20 +485,36 @@ impl Race {
         &mut self.clocks[t]
     }
 
+    /// Drops the stores kept for each atomic word that a write of `n` bytes at `addr` overlaps,
+    /// but for the word `keep`: the write replaced them, so no load may read one.
+    fn forget(&mut self, addr: u64, n: u8, keep: Option<(u64, u8)>) {
+        if !self.hist.is_empty() {
+            let end = addr + u64::from(n);
+            for a in addr.saturating_sub(7)..end {
+                let over = |h: &History| a + u64::from(h.size) > addr && Some((a, h.size)) != keep;
+                if self.hist.get(&a).is_some_and(over) {
+                    self.hist.remove(&a);
+                    self.floor.retain(|(_, at), _| *at != a);
+                }
+            }
+        }
+    }
+
     /// An atomic access of the 8-byte word at `addr` (D5): the message of the race it makes
     /// with an unordered plain access, if any, and otherwise its release/acquire edges. A
     /// failed compare-exchange is a `Read` under its failure ordering.
     #[cfg(test)]
     pub fn atomic(&mut self, addr: u64, kind: Kind, order: MemOrder) -> Option<String> {
-        self.atomic_value(addr, kind, order, false, 0, None).err()
+        self.atomic_value((addr, 8), kind, order, false, 0, None)
+            .err()
     }
 
-    /// [`Race::atomic`] on a word holding `old` that the access leaves as `new`, if it writes
+    /// An atomic access of the `n`-byte word at `addr` holding `old` that the access leaves as `new`, if it writes
     /// one. It returns the word the access reads: for a plain `load` (`stale_ok`) any store
     /// coherence and happens-before allow, drawn by seed, otherwise `old` (RFC 0090 D3).
     pub fn atomic_value(
         &mut self,
-        addr: u64,
+        (addr, n): (u64, u8),
         kind: Kind,
         order: MemOrder,
         stale_ok: bool,
@@ -502,19 +523,19 @@ impl Race {
     ) -> Result<u64, String> {
         if self.idle() {
             if new.is_some() {
-                self.hist.remove(&addr);
+                self.forget(addr, n, None);
             }
             return Ok(old);
         }
         let cur = self.cur;
         let write = kind != Kind::Read;
         let me = &self.clocks[cur];
-        for a in addr..addr + 8 {
+        for a in addr..addr + u64::from(n) {
             if let Some(cell) = self.shadow.get(&a)
                 && let Some((prior, t)) = conflict(cell, me, write, true)
             {
                 return Err(format!(
-                    "atomic {} of 8 bytes at {addr:#x} by {} races with an earlier plain {prior} by {}",
+                    "atomic {} of {n} bytes at {addr:#x} by {} races with an earlier plain {prior} by {}",
                     if write { "write" } else { "read" },
                     self.who(cur),
                     self.who(t),
@@ -528,6 +549,9 @@ impl Race {
             let sc = self.sc.clone();
             join(self.clock_of(cur), &sc);
         }
+        if new.is_some() {
+            self.forget(addr, n, Some((addr, n)));
+        }
         if new.is_some() && !self.hist.contains_key(&addr) {
             let sync = self.sync.get(&addr).cloned().unwrap_or_default();
             let initial = Store {
@@ -538,6 +562,7 @@ impl Race {
             self.hist.insert(
                 addr,
                 History {
+                    size: n,
                     base: 0,
                     stores: vec![initial],
                 },
@@ -562,7 +587,7 @@ impl Race {
             }
         }
         let now = (cur, self.clocks[cur][cur]);
-        for a in addr..addr + 8 {
+        for a in addr..addr + u64::from(n) {
             let cell = self.shadow.entry(a).or_default();
             if write {
                 cell.awrite = Some(now);
@@ -944,12 +969,12 @@ mod tests {
         let mut r = Race::seeded(seed);
         r.fork();
         r.enter(0);
-        r.atomic_value(0x20, Kind::Write, store, false, 0, Some(1))
+        r.atomic_value((0x20, 8), Kind::Write, store, false, 0, Some(1))
             .unwrap();
         r.exit();
         r.enter(1);
         let v = r
-            .atomic_value(0x20, Kind::Read, load, true, 1, None)
+            .atomic_value((0x20, 8), Kind::Read, load, true, 1, None)
             .unwrap();
         r.exit();
         v
@@ -986,20 +1011,55 @@ mod tests {
             let mut r = Race::seeded(seed);
             r.fork();
             r.enter(0);
-            r.atomic_value(0x20, Kind::Write, Relaxed, false, 0, Some(1))
+            r.atomic_value((0x20, 8), Kind::Write, Relaxed, false, 0, Some(1))
                 .unwrap();
-            r.atomic_value(0x20, Kind::Write, Relaxed, false, 1, Some(2))
+            r.atomic_value((0x20, 8), Kind::Write, Relaxed, false, 1, Some(2))
                 .unwrap();
             r.exit();
             r.enter(1);
             let mut last = 0;
             for _ in 0..8 {
                 let v = r
-                    .atomic_value(0x20, Kind::Read, Relaxed, true, 2, None)
+                    .atomic_value((0x20, 8), Kind::Read, Relaxed, true, 2, None)
                     .unwrap();
                 assert!(v >= last, "seed {seed}: {v} after {last}");
                 last = v;
             }
+            r.exit();
+        }
+    }
+
+    /// A write through another access replaces the stores kept for each word it overlaps, so a
+    /// load after it, by a thread that saw it, reads what it left.
+    #[test]
+    fn a_write_of_another_size_or_kind_drops_the_stores_it_replaces() {
+        use MemOrder::*;
+        type Write = fn(&mut Race);
+        let writes: [Write; 2] = [
+            |r| assert!(r.access(0x21, 1, true).is_none()),
+            |r| {
+                r.atomic_value((0x22, 2), Kind::Write, Relaxed, false, 0, Some(9))
+                    .unwrap();
+            },
+        ];
+        for (seed, write) in (1..=16).flat_map(|s| writes.map(|w| (s, w))) {
+            let mut r = Race::seeded(seed);
+            r.fork();
+            r.enter(0);
+            for (old, new) in [(0, 1), (1, 2), (2, 3)] {
+                r.atomic_value((0x20, 4), Kind::Write, Relaxed, false, old, Some(new))
+                    .unwrap();
+            }
+            write(&mut r);
+            for old in [7, 7] {
+                let v = r.atomic_value((0x20, 4), Kind::Read, Relaxed, true, old, None);
+                assert_eq!(v, Ok(old));
+            }
+            // The word's order starts again at the store after.
+            r.atomic_value((0x20, 4), Kind::Write, Relaxed, false, 7, Some(8))
+                .unwrap();
+            let v = r.atomic_value((0x20, 4), Kind::Read, Relaxed, true, 8, None);
+            assert_eq!(v, Ok(8));
             r.exit();
         }
     }

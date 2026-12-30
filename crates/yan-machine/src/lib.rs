@@ -173,7 +173,7 @@ pub struct Machine<'p> {
     frozen: HashMap<u64, (u64, Local)>,
     /// Frames entered so far.
     frames: u64,
-    /// The words an atomic instruction accessed (under `--ub`), for `ub(15)`.
+    /// The 4-byte words an atomic instruction accessed (under `--ub`), for `ub(15)`.
     atomic_words: std::collections::HashSet<u64>,
     /// What `print` wrote, when the run's standard output is captured (a test under
     /// `yan test --ub`); otherwise `print` writes to the process's standard output.
@@ -470,8 +470,7 @@ impl Machine<'_> {
 
     fn wait_word(&self, addr: u64, expected: u64) -> Result<bool, Stop> {
         self.check_futex_word(addr, "wait")?;
-        self.aligned("read", addr, Cell::word(0))?;
-        let w = self.read_with(addr, 8, false)?;
+        let w = self.read_with(addr, 4, false)?;
         Ok(w as u32 == expected as u32)
     }
 
@@ -513,7 +512,7 @@ impl Machine<'_> {
     /// The word an atomic access reads, as the checked machine's weak memory lets it (R1101).
     fn atomic_raced(
         &self,
-        addr: u64,
+        word: (u64, u8),
         (kind, order, stale_ok): (Kind, MemOrder, bool),
         old: u64,
         new: Option<u64>,
@@ -523,7 +522,7 @@ impl Machine<'_> {
         }
         self.race
             .borrow_mut()
-            .atomic_value(addr, kind, order, stale_ok, old, new)
+            .atomic_value(word, kind, order, stale_ok, old, new)
             .map_err(|msg| Stop::Ub(1, msg))
     }
 
@@ -965,14 +964,20 @@ impl Machine<'_> {
                     .iter()
                     .map(|o| self.eval(fr, o, f).map(encode))
                     .collect::<Result<Vec<u64>, Stop>>()?;
-                self.aligned("read", p, Cell::word(0))?;
-                let old = self.read_with(p, 8, false)?;
-                if self.ub {
+                let at = yan_mir::atomic_cell(*ty);
+                let what = if *op == AtomicOp::Load {
+                    "read"
+                } else {
+                    "write"
+                };
+                self.aligned(what, p, at)?;
+                let old = encode(decode(*ty, self.read_with(p, at.size, false)?));
+                if self.ub && at.size == 4 {
                     self.atomic_words.insert(p);
                 }
                 let new = ops::atomic_new(*op, *ty, old, &a);
                 if let Some(w) = new {
-                    self.write_with(p, 8, w, false)?;
+                    self.write_with(p, at.size, w, false)?;
                 }
                 let (kind, order) = match (op, new) {
                     (AtomicOp::Load, _) => (Kind::Read, order),
@@ -980,7 +985,12 @@ impl Machine<'_> {
                     (AtomicOp::Cas, None) => (Kind::Read, failure),
                     _ => (Kind::Rmw, order),
                 };
-                let read = self.atomic_raced(p, (kind, *order, *op == AtomicOp::Load), old, new)?;
+                let read = self.atomic_raced(
+                    (p, at.size),
+                    (kind, *order, *op == AtomicOp::Load),
+                    old,
+                    new,
+                )?;
                 match dst {
                     Some(d) => {
                         let v = self.typed(f.locals[*d as usize], read)?;

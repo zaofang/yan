@@ -47,6 +47,11 @@ fn scalar(t: Ty) -> (u64, u64) {
     }
 }
 
+/// The cell of an atomic word of type `t` (6.2): the bytes of a `t`, aligned to its size.
+pub fn atomic_cell(t: Ty) -> Cell {
+    Cell::new(0, scalar(t).0 as u8)
+}
+
 /// Places `fields` after `start` bytes, largest alignment first; returns offsets in declaration
 /// order and the end of the last field.
 fn place(start: u64, fields: &[Rc<Layout>]) -> Result<(Vec<u64>, u64), NoLayout> {
@@ -329,7 +334,7 @@ pub(crate) fn layout_checked(
     work: &mut Work,
 ) -> Result<(Layout, bool), NoLayout> {
     let mut l = DefaultLayout::new(work, declared);
-    let whole = Rc::unwrap_or_clone(l.ty(s)?);
+    let whole = Rc::unwrap_or_clone(l.ty(pointee(s).as_ref().unwrap_or(s))?);
     Ok((whole, l.exact))
 }
 
@@ -380,6 +385,12 @@ impl Declared {
         (self.laid.borrow_mut()).insert(instance.to_owned(), laid.map(Rc::new));
     }
 
+    /// How the target of a pointer to an `s` lies in memory: an atomic is its word, which a value
+    /// of its type names by address.
+    pub(crate) fn target(&self, s: &Shape) -> Mem {
+        self.mem(pointee(s).as_ref().unwrap_or(s))
+    }
+
     /// How an `s` lies in memory.
     pub(crate) fn mem(&self, s: &Shape) -> Mem {
         let mut work = Work::new(usize::MAX);
@@ -402,6 +413,14 @@ impl Declared {
                 slots: slots.into(),
             },
         }
+    }
+}
+
+/// The type of the word that an atomic of shape `s` is.
+fn pointee(s: &Shape) -> Option<Shape> {
+    match s {
+        Shape::Atomic(t) => Some(Shape::Scalar(*t)),
+        _ => None,
     }
 }
 
@@ -523,7 +542,6 @@ impl<'a> DefaultLayout<'a> {
             | Shape::Actor(_)
             | Shape::Arena
             | Shape::Ref(_)
-            | Shape::Atomic(_)
             | Shape::Mutex(_)
             | Shape::Once(_)
             | Shape::Lazy(_)
@@ -534,6 +552,11 @@ impl<'a> DefaultLayout<'a> {
             Shape::Ptr => {
                 self.exact = false;
                 plain(16, 8)
+            }
+            // A handle, where `core.mem` says the word is inline.
+            Shape::Atomic(_) => {
+                self.exact = false;
+                plain(8, 8)
             }
             Shape::Fn(..) => plain(16, 8),
             Shape::View(e) if e.byte_elems() => plain(32, 8),

@@ -1,0 +1,14 @@
+-- spec: 6.2, 6.7, 6.9
+-- rows: R1577, R1578
+-- note: a word of a list that an atomic store wrote is atomic storage: `wait` finds another value
+-- note: and returns, and `notify` releases nobody
+-- ub: none
+
+main() fail Cancelled | Timeout uses nondet =
+  var words: List[u32] = [1, 2]
+  let p = words.as_ptr().offset(1).cast[Atomic[u32]]()
+  unsafe  -- safety: the pointer is what the case tests (6.8: targets live)
+    p.store(3, StoreOrdering.SeqCst())
+    p.wait(7, LoadOrdering.Acquire())?
+    p.notify_all()
+  assert words[0] == 1 and words[1] == 3

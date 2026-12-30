@@ -65,14 +65,11 @@ fn records_with_a_fixed_layout_lie_as_core_mem_says() {
     agree("ffi/fixed.yn");
 }
 
-/// A sum's fixed layout overlays its variants, which compiled code does not do yet (#1523), so no
-/// pointer reaches one.
-#[test]
-fn a_pointer_to_a_sum_with_a_fixed_layout_is_refused() {
-    let dir = common::TempDir::new("fixed-sum");
-    let file = dir.join("ffi/sum.yn");
+/// Whether both compiled backends refuse the `ffi` module `src` as E017 naming `what`.
+fn refused(name: &str, src: &str, what: &str) {
+    let dir = common::TempDir::new(name);
+    let file = dir.join("ffi/m.yn");
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    let src = "@layout(ordered)\ntype S = A(x: u8) | B(y: u32)\n\nmain() uses io =\n  var xs: List[S] = [A(x: 1)]\n  io.print(\"\\(xs.as_ptr() == xs.as_ptr())\")\n";
     std::fs::write(&file, src).unwrap();
     for backend in ["machine", "cranelift"] {
         let out = Command::new(common::yan())
@@ -82,8 +79,35 @@ fn a_pointer_to_a_sum_with_a_fixed_layout_is_refused() {
             .unwrap();
         let err = String::from_utf8_lossy(&out.stderr);
         assert!(!out.status.success(), "{backend}");
-        assert!(err.contains("E017") && err.contains("`@layout`"), "{err}");
+        assert!(err.contains("E017") && err.contains(what), "{err}");
     }
+}
+
+/// A sum's fixed layout overlays its variants, which compiled code does not do yet (#1523), so no
+/// pointer reaches one.
+#[test]
+fn a_pointer_to_a_sum_with_a_fixed_layout_is_refused() {
+    let src = "@layout(ordered)\ntype S = A(x: u8) | B(y: u32)\n\nmain() uses io =\n  var xs: List[S] = [A(x: 1)]\n  io.print(\"\\(xs.as_ptr() == xs.as_ptr())\")\n";
+    refused("fixed-sum", src, "`@layout`");
+}
+
+/// An atomic operation on a `Ptr[Atomic[T]]` accesses the `T` there (6.2), and `core.mem` gives
+/// the word's size.
+#[test]
+fn atomics_through_a_pointer_are_as_wide_as_their_type() {
+    agree("ffi/atomic_words.yn");
+}
+
+/// A whole `Atomic` is no value of its word's bytes, and a list or record holds a handle to one.
+#[test]
+fn a_pointer_does_not_read_or_reach_a_whole_atomic() {
+    let read = "main() uses io =\n  var xs: List[u32] = [1]\n  let p = xs.as_ptr().cast[Atomic[u32]]()\n  unsafe  -- safety: element 0\n    let a = p.read()\n    io.print(\"\\(a.load(LoadOrdering.SeqCst()))\")\n";
+    refused("atomic-read", read, "a whole `Atomic`");
+    let list = "main() uses io =\n  var xs: List[Atomic[u32]] = [Atomic[u32](1)]\n  io.print(\"\\(xs.as_ptr() == xs.as_ptr())\")\n";
+    refused("atomic-list", list, "`Atomic`s");
+    let rec =
+        "type R = { a: Atomic[u32] }\n\nmain() uses io =\n  io.print(\"\\(mem.size_of(R))\")\n";
+    refused("atomic-rec", rec, "`Atomic`");
 }
 
 /// Padding is never written, so `--ub` stops a typed read of it (6.9 item 6).

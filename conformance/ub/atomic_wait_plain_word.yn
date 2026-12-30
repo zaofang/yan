@@ -1,0 +1,11 @@
+-- spec: 6.2, 6.7, 6.9
+-- rows: R1578
+-- note: a word that only plain stores wrote is non-atomic storage, whatever type the pointer has
+-- ub: 15
+
+main() fail Cancelled | Timeout uses nondet =
+  var words: List[u32] = [1, 2]
+  let p = words.as_ptr()
+  unsafe  -- safety: the pointer is what the case tests (6.8: targets live)
+    p.write(3)
+    p.cast[Atomic[u32]]().wait(7, LoadOrdering.SeqCst())?
