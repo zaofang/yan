@@ -25090,6 +25090,26 @@
    ]
   },
   {
+   "path": "yn/fail/ffi/e903_atomic_ptr_outside_unsafe.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "3",
+    "6.2"
+   ],
+   "rows": [
+    "R1577"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E903",
+     "line": 12,
+     "col": 11
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ffi/e903_unsafe_call_outside_block.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -30150,6 +30170,22 @@
    "flags": [],
    "expect": [],
    "stdout": "7\nzero\nfull\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/ffi/atomic_words_through_ptr.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "6.2",
+    "6.6"
+   ],
+   "rows": [
+    "R1577"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "250 4 4\n-5 -4 -9 -32768\n4294967295 0 12 4\nwas 5\nis 4000000000\nFalse True\n[250, 255, 250] [-5, 32767, -5] [7, 4000000000, 9] [False, True, False]\n",
    "exit": 0
   },
   {
@@ -40843,6 +40879,22 @@
    "ub": "17"
   },
   {
+   "path": "ub/atomic_notify_freed_word.yn",
+   "kind": "ub",
+   "milestone": "M3",
+   "spec": [
+    "6.2",
+    "6.7",
+    "6.9"
+   ],
+   "rows": [
+    "R1578"
+   ],
+   "flags": [],
+   "expect": [],
+   "ub": "15"
+  },
+  {
    "path": "ub/atomic_release_acquire_forbids_stale.yag",
    "kind": "ub",
    "milestone": "M1",
@@ -40899,6 +40951,55 @@
     "any",
     16
    ]
+  },
+  {
+   "path": "ub/atomic_wait_misaligned.yn",
+   "kind": "ub",
+   "milestone": "M3",
+   "spec": [
+    "6.2",
+    "6.7",
+    "6.9"
+   ],
+   "rows": [
+    "R1578"
+   ],
+   "flags": [],
+   "expect": [],
+   "ub": "15"
+  },
+  {
+   "path": "ub/atomic_wait_plain_word.yn",
+   "kind": "ub",
+   "milestone": "M3",
+   "spec": [
+    "6.2",
+    "6.7",
+    "6.9"
+   ],
+   "rows": [
+    "R1578"
+   ],
+   "flags": [],
+   "expect": [],
+   "ub": "15"
+  },
+  {
+   "path": "ub/atomic_wait_through_ptr_is_defined.yn",
+   "kind": "ub",
+   "milestone": "M3",
+   "spec": [
+    "6.2",
+    "6.7",
+    "6.9"
+   ],
+   "rows": [
+    "R1577",
+    "R1578"
+   ],
+   "flags": [],
+   "expect": [],
+   "ub": "none"
   },
   {
    "path": "ub/callable_param_fail.yag",

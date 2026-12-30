@@ -1,0 +1,10 @@
+main() uses io =
+  var longs: List[i64] = [1, 2]
+  var own: Atomic[i8] = Atomic[i8](127)
+  let p = Ptr.of(&own)
+  unsafe  -- safety: `longs` and `own` are live (6.8)
+    longs.as_ptr().cast[Atomic[i64]]().store(-1, StoreOrdering.Release())
+    let _ = p.fetch_add(1, Ordering.SeqCst())
+  io.print("\(longs) \(own.load(LoadOrdering.SeqCst()))")
+  io.print("\(mem.size_of(Atomic[u32])) \(mem.align_of(Atomic[u16])) \(mem.size_of(Atomic[bool]))")
+  assert p.offset(3).addr() - p.addr() == 3

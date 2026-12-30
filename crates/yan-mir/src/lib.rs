@@ -19,7 +19,7 @@ mod tasks;
 mod text;
 mod validate;
 
-pub use layout::{Layout, SumLayout};
+pub use layout::{Layout, SumLayout, atomic_cell};
 pub use lower::refusal::{Refusal, lower_located, lower_property_case, lower_test};
 pub use lower::shape::default_layout;
 pub use lower::{Shape, lower, lower_in, lower_reporting};

@@ -2559,7 +2559,7 @@ impl Machine<'_> {
                 let (p, in_task) = (a[0].addr(), a[3].int() != 0);
                 let equal = self.wait_word(p, a[1].int() as u64)?;
                 self.atomic_raced(
-                    p,
+                    (p, 4),
                     (Kind::Read, MemOrder::from_code(a[2].int()), false),
                     0,
                     None,

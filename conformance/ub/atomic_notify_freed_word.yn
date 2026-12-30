@@ -1,0 +1,13 @@
+-- spec: 6.2, 6.7, 6.9
+-- rows: R1578
+-- note: `notify` names its word as `wait` does, and the block of the first list is gone
+-- ub: 15
+
+main() uses nondet =
+  var words: List[u32] = [1, 2]
+  let p = words.as_ptr().cast[Atomic[u32]]()
+  unsafe  -- safety: the pointer is what the case tests (6.8: targets live)
+    p.store(3, StoreOrdering.SeqCst())
+  words = [4]
+  unsafe  -- safety: the pointer is what the case tests (6.8: targets live)
+    p.notify_one()

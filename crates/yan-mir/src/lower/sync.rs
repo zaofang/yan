@@ -1,5 +1,6 @@
-//! `std.sync.atomic` (6.2) in native code: an `Atomic[T]` of an integer or `bool` is a block of
-//! one word holding `T` at its start, and every operation is an `Inst::Atomic` on that block.
+//! `std.sync.atomic` (6.2) in native code: an `Atomic[T]` of an integer or `bool` is a block
+//! holding a `T` at its start, and every operation is an `Inst::Atomic` of `T`'s size there. An
+//! operation called on a `Ptr[Atomic[T]]` acts on the word the pointer names.
 
 use super::*;
 
@@ -62,6 +63,14 @@ impl<'m> Fn<'_, 'm> {
             "Release" => MemOrder::Release,
             "AcqRel" => MemOrder::AcqRel,
             _ => MemOrder::SeqCst,
+        }
+    }
+
+    /// The address of the word that `a`, an atomic or a pointer to one, names.
+    fn atomic_word(&mut self, a: &y::Atom) -> R<Operand> {
+        match self.atom_any(a)? {
+            (v, Shape::Atomic(_) | Shape::Ptr) => Ok(v[0].clone()),
+            _ => unsupported("an atomic operation on a value that is not an `Atomic`"),
         }
     }
 
@@ -133,13 +142,13 @@ impl<'m> Fn<'_, 'm> {
                 set(self, vec![p]);
             }
             (id::STD_SYNC_ATOMIC_LOAD, [(_, a), (_, o)]) => {
-                let (p, order) = (self.scalar1(a)?, self.mem_order(o)?);
+                let (p, order) = (self.atomic_word(a)?, self.mem_order(o)?);
                 let d = self.local(ty);
                 self.atomic(Some(d), AtomicOp::Load, ty, order, p, vec![]);
                 set(self, vec![Operand::Local(d)]);
             }
             (id::STD_SYNC_ATOMIC_INTO_INNER, [(_, a)]) => {
-                let p = self.scalar1(a)?;
+                let p = self.atomic_word(a)?;
                 let d = self.local(ty);
                 self.atomic(
                     Some(d),
@@ -153,12 +162,12 @@ impl<'m> Fn<'_, 'm> {
                 set(self, vec![Operand::Local(d)]);
             }
             (id::STD_SYNC_ATOMIC_STORE, [(_, a), (_, v), (_, o)]) => {
-                let (p, order) = (self.scalar1(a)?, self.mem_order(o)?);
+                let (p, order) = (self.atomic_word(a)?, self.mem_order(o)?);
                 let v = self.atom(v, &val)?;
                 self.atomic(None, AtomicOp::Store, ty, order, p, v);
             }
             (id::STD_SYNC_ATOMIC_SWAP, [(_, a), (_, v), (_, o)]) => {
-                let (p, order) = (self.scalar1(a)?, self.mem_order(o)?);
+                let (p, order) = (self.atomic_word(a)?, self.mem_order(o)?);
                 let v = self.atom(v, &val)?;
                 let d = self.local(ty);
                 self.atomic(Some(d), AtomicOp::Swap, ty, order, p, v);
@@ -168,7 +177,7 @@ impl<'m> Fn<'_, 'm> {
                 id::STD_SYNC_ATOMIC_COMPARE_EXCHANGE | id::STD_SYNC_ATOMIC_COMPARE_EXCHANGE_WEAK,
                 [(_, a), (_, cur), (_, new), (_, so), (_, fo)],
             ) => {
-                let p = self.scalar1(a)?;
+                let p = self.atomic_word(a)?;
                 let (order, failure) = (self.mem_order(so)?, self.mem_order(fo)?);
                 let cur = self.atom(cur, &val)?;
                 let new = self.atom(new, &val)?;
@@ -215,7 +224,7 @@ impl<'m> Fn<'_, 'm> {
                 let Some(dst) = dst else {
                     return unsupported("`wait` without its result");
                 };
-                let (p, order) = (self.scalar1(a)?, self.mem_order(o)?);
+                let (p, order) = (self.atomic_word(a)?, self.mem_order(o)?);
                 let e = self.atom(e, &val)?;
                 let st = self.blocking(
                     RtFn::FutexWait,
@@ -224,7 +233,7 @@ impl<'m> Fn<'_, 'm> {
                 self.chan_result(&dst, st, |_| Vec::new())?;
             }
             (id::STD_SYNC_ATOMIC_NOTIFY_ONE | id::STD_SYNC_ATOMIC_NOTIFY_ALL, [(_, a)]) => {
-                let p = self.scalar1(a)?;
+                let p = self.atomic_word(a)?;
                 let count = if id == id::STD_SYNC_ATOMIC_NOTIFY_ONE {
                     1
                 } else {
@@ -237,7 +246,7 @@ impl<'m> Fn<'_, 'm> {
                 });
             }
             (id, [(_, a), (_, v), (_, o)]) if rmw(id).is_some() => {
-                let (p, order) = (self.scalar1(a)?, self.mem_order(o)?);
+                let (p, order) = (self.atomic_word(a)?, self.mem_order(o)?);
                 let v = self.atom(v, &val)?;
                 let d = self.local(ty);
                 self.atomic(Some(d), rmw(id).expect("checked"), ty, order, p, v);

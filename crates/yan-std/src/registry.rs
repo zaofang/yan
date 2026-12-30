@@ -67,6 +67,20 @@ pub fn dereferences_ptr(path: &str) -> bool {
     matches!(path, "std.ptr.read" | "std.ptr.take" | "std.ptr.write")
 }
 
+/// Whether the std function at `path` is an operation that takes its `Atomic[T]` by `let`, so by
+/// address (6.2). It is called on a `Ptr[Atomic[T]]` too, which it then dereferences (E903).
+pub fn takes_atomic_word(path: &str) -> bool {
+    let Some(f) = path.strip_prefix("std.sync.atomic.") else {
+        return false;
+    };
+    f.starts_with("fetch_") && f != "fetch_update"
+        || f.starts_with("compare_exchange")
+        || matches!(
+            f,
+            "load" | "store" | "swap" | "wait" | "notify_one" | "notify_all"
+        )
+}
+
 /// Whether `name` is a std capability trait (`Io`, `Fs`).
 pub fn is_capability(name: &str) -> bool {
     CAPABILITIES.binary_search(&name).is_ok()

@@ -39,10 +39,10 @@ impl<'m> Fn<'_, 'm> {
         };
         // A pointer's target lies in memory as its type's `@layout` says, or no pointer reaches it.
         let mem = |me: &Self, e: &Shape| -> R<crate::layout::Mem> {
-            let m = me.types.layouts.mem(e);
+            let m = me.types.layouts.target(e);
             if !m.exact {
                 return unsupported(
-                    "a pointer to a type that holds a `Ptr` or an `@layout` not laid out yet",
+                    "a pointer to a type that holds a `Ptr`, an `Atomic` or an `@layout` not laid out yet",
                 );
             }
             if m.align > 8 {
@@ -50,9 +50,16 @@ impl<'m> Fn<'_, 'm> {
             }
             Ok(m)
         };
+        // An atomic's value is no value of its bytes: a program loads and stores it.
+        let whole = |me: &Self| -> R<Shape> {
+            match elem(me)? {
+                Shape::Atomic(_) => unsupported("a `Ptr` read or write of a whole `Atomic`"),
+                e => Ok(e),
+            }
+        };
         // `write` of a heap value would leak the slot's old blocks, which `Ptr` cannot know.
         let heap_free = |me: &Self| -> R<Shape> {
-            match elem(me)? {
+            match whole(me)? {
                 e if !Self::has_heap(&e) => Ok(e),
                 e => unsupported(format!("a `Ptr` write of a value with heap blocks ({e:?})")),
             }
@@ -61,6 +68,10 @@ impl<'m> Fn<'_, 'm> {
             (id::STD_PTR_OF, [(_, y::Atom::Name(n, _))]) => {
                 let v = self.name(n)?;
                 let (locals, shape) = (v.locals.clone(), v.shape.clone());
+                if let Shape::Atomic(_) = shape {
+                    set(self, vec![Operand::Local(locals[0]), Operand::Int(0)]);
+                    return Ok(());
+                }
                 let m = mem(self, &shape)?;
                 let cells = locals.into_iter().zip(m.cells);
                 let slots: Vec<_> = cells.filter(|(_, at)| at.size > 0).collect();
@@ -80,7 +91,11 @@ impl<'m> Fn<'_, 'm> {
             }
             (id::STD_PTR_AS_PTR, [(_, l)]) => {
                 let list = self.scalar1(l)?;
-                mem(self, &elem(self)?)?;
+                let e = elem(self)?;
+                if let Shape::Atomic(_) = e {
+                    return unsupported("a pointer to the elements of a list of `Atomic`s");
+                }
+                mem(self, &e)?;
                 if let y::Atom::Name(n, _) = l {
                     self.freeze_list(n, list.clone());
                 }
@@ -103,7 +118,7 @@ impl<'m> Fn<'_, 'm> {
                 if matches!(c.targs.as_slice(), [y::TArg::Type(t)] if self.types.is_capability(t)) {
                     self.end(Term::Panic("forged"));
                 }
-                let e = elem(self)?;
+                let e = whole(self)?;
                 let p = self.atom_any(p)?.0;
                 let v = self.read(&At::Mem(p[0].clone(), mem(self, &e)?.cells), &e);
                 if id == id::STD_PTR_TAKE {
