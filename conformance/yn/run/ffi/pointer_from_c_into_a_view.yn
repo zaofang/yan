@@ -1,0 +1,24 @@
+-- spec: 6.1, 12.5
+-- rows: R1582
+-- note: `memchr` returns the address of an element of the list, and `strtol` stores one through its out-parameter; both read the list afterwards, and a write through either is a write to the list
+-- stdout:
+-- 2 98
+-- 42 2 98
+-- [52, 50, 90, 0]
+
+unsafe extern "C" lib c link "c"
+  unsafe memchr(s: Ptr[u8], c: c_int, n: c_size) -> Option[Ptr[u8]]
+  unsafe strtol(s: Ptr[u8], end: MutView[Ptr[u8]], base: c_int) -> c_long
+
+main() uses io, c =
+  var text: List[u8] = [52, 50, 98, 0]
+  unsafe  -- safety: every pointer names an element of `text`, which lives to the end (6.8: targets live)
+    let start = text.as_ptr()
+    match memchr(start, 98, 4)
+      None -> io.print("not found")
+      Some(p) -> io.print("\(ptr.addr(p) - ptr.addr(start)) \(p.read())")
+    var end = [start.copy()]
+    let n = strtol(start, &end, 10)
+    io.print("\(n) \(ptr.addr(end[0]) - ptr.addr(start)) \(end[0].read())")
+    end[0].write(90)
+  io.print("\(text)")

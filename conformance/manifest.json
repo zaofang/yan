@@ -30386,6 +30386,22 @@
    "exit": 0
   },
   {
+   "path": "yn/run/ffi/pointer_from_c_into_a_view.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "6.1",
+    "12.5"
+   ],
+   "rows": [
+    "R1582"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2 98\n42 2 98\n[52, 50, 90, 0]\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/ffi/pointer_layout.yn",
    "kind": "run",
    "milestone": "M3",

@@ -152,13 +152,11 @@ fn views_and_out_parameters_cross_alike_on_both_backends() {
 }
 
 /// C gets the elements themselves, so a pointer it returns into a view stays valid after the call.
-/// The interpreter has no elements in memory to point to.
 #[test]
 fn a_pointer_c_returns_into_a_view_reads_its_element() {
-    let p = Pkg::new(KEPT);
-    let o = p.yan(&["run", "--backend", "cranelift"]);
-    let out = (o.status.code(), text(&o.stdout), text(&o.stderr));
-    assert_eq!(out, (Some(0), "True\n1\n8\n".to_owned(), String::new()));
+    for (code, out, err) in run_both(KEPT) {
+        assert_eq!((code, out.as_str()), (Some(0), "True\n1\n8\n"), "{err}");
+    }
 }
 
 /// A `bool` is C's `_Bool`: a result is its low byte, and a NULL `Option[Ptr]` is `None`.

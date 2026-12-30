@@ -1,6 +1,7 @@
 //! The host-call table: foreign functions the machine may call. A call reaches a symbol only
 //! through this table, never through `dlopen`/`dlsym`, so a machine run holds exactly the
-//! capabilities listed here.
+//! capabilities listed here. Only a run that `yan run` makes in the interpreter's place reaches C
+//! itself (`host`).
 
 use yan_rt::ffi::{FLOATS, INTS, narrow};
 

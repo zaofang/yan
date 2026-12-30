@@ -13,6 +13,7 @@
 mod budget;
 mod cov;
 mod ffi;
+mod host;
 mod lazy;
 mod mem;
 mod ops;
@@ -200,6 +201,10 @@ pub struct Machine<'p> {
     calls: usize,
     /// The open `par concurrent` blocks, innermost last, with the call depth that began each.
     blocks: Vec<(u64, usize)>,
+    /// What C calls reach, when they are made for real (`host`).
+    host: Option<host::Host>,
+    /// Whether a C call has run, so an address outside the machine's memory may be C's.
+    called_c: bool,
 }
 
 /// The host of one property test case on the machine (#4092): what the derived generators'
@@ -230,6 +235,14 @@ pub fn run(prog: &Program, ub: bool) -> Result<Vec<Leak>, Stop> {
 /// [`run`] with the seed of the run's nondeterministic choices (R1104).
 pub fn run_seeded(prog: &Program, ub: bool, seed: u64) -> Result<Vec<Leak>, Stop> {
     run_with(prog, ub, seed, None).0
+}
+
+/// [`run`] for `yan run` of a program that needs the machine's memory: its C calls are made for
+/// real, as the interpreter makes them (RFC 0237).
+pub fn run_hosted(prog: &Program) -> Result<Vec<Leak>, Stop> {
+    let mut m = Machine::new(prog, false, 0, None);
+    m.host = Some(Default::default());
+    m.run_main()
 }
 
 /// [`run_seeded`] with `print` writing to a buffer instead of standard output, which comes back
@@ -318,6 +331,8 @@ impl<'p> Machine<'p> {
             holds: Default::default(),
             calls: 0,
             blocks: Vec::new(),
+            host: None,
+            called_c: false,
         }
     }
 
@@ -536,6 +551,11 @@ impl Machine<'_> {
     fn read_with(&self, p: Val, offset: u32, n: u8, race: bool) -> Result<Val, Stop> {
         let addr = p.addr() + u64::from(offset);
         let Some(bytes) = self.mem.read(addr, n.into()) else {
+            if self.mem.find(addr).is_none()
+                && let Some(v) = self.foreign_read(addr, n)
+            {
+                return Ok(v);
+            }
             return Err(self.bad_access("read", addr, n));
         };
         if race {
@@ -579,6 +599,9 @@ impl Machine<'_> {
             self.raced(addr, n, true)?;
         }
         self.through(p, addr, n, true)?;
+        if self.mem.find(addr).is_none() && self.foreign_write(addr, n, v) {
+            return Ok(());
+        }
         let bytes = match v {
             Val::P(a, prov) => self.mem.pointer(a, prov),
             v => encode(v).to_le_bytes().map(Byte::Init),

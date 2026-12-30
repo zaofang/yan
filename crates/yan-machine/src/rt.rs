@@ -1698,7 +1698,10 @@ impl Machine<'_> {
             }
             RtFn::ListPush => Val::I(i128::from(self.list_push(a[0])?)),
             RtFn::ListLen => Val::I(self.list(a[0])?.len as i128),
-            RtFn::ListData => Val::I(i128::from(self.list(a[0])?.data)),
+            RtFn::ListData => {
+                let data = self.list(a[0])?.data;
+                self.rooted(data)
+            }
             RtFn::ListAt => self.element(a[0], a[1].int(), a[2].int())?,
             RtFn::ListFree => {
                 let h = a[0].addr();
@@ -2642,6 +2645,8 @@ impl Machine<'_> {
                     Val::U
                 }
             }
+            RtFn::FfiCall | RtFn::FfiCallF64 if self.host.is_some() => self.host_call(f, a)?,
+            RtFn::FfiCode if self.host.is_some() => Val::I(yan_rt::ffi::last_code().into()),
             RtFn::FfiCall | RtFn::FfiCallF64 => {
                 use yan_rt::ffi::{CLEAR, LAST_ERROR, SAVE};
                 if a[2].int() as i64 & (SAVE | CLEAR | LAST_ERROR) != 0 {

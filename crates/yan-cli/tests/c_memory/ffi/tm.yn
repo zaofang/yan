@@ -1,0 +1,26 @@
+-- C fills a record behind a pointer, and points into its own memory
+-- stdout:
+-- 71 16 True
+-- 71
+-- 1 21
+-- 9
+
+@layout(c)
+type Tm = { sec: c_int, min: c_int, hour: c_int, mday: c_int, mon: c_int, year: c_int, wday: c_int, yday: c_int, isdst: c_int, off: c_long, zone: Ptr[c_char] }
+
+unsafe extern "C" lib c link "c"
+  unsafe gmtime_r(t: Ptr[i64], out: Ptr[Tm]) -> Ptr[Tm]
+  safe open(path: CStr, flags: c_int) -> c_int
+  @errno(-1)
+  safe close(fd: c_int) -> c_int
+
+main() uses io, c =
+  var t: List[i64] = [36000000]
+  var tm = Tm(sec: -1, min: -1, hour: -1, mday: -1, mon: -1, year: -1, wday: -1, yday: -1, isdst: -1, off: -1, zone: ptr.without_provenance[c_char](0))
+  unsafe  -- safety: both pointers name live locals (6.8: targets live)
+    let r = gmtime_r(t.as_ptr(), Ptr.of(&tm))
+    let back = r.read()
+    io.print("\(back.year) \(back.hour) \(ptr.addr(r) == ptr.addr(Ptr.of(&tm)))")
+    io.print("\(back.zone.read())")
+  io.print("\(tm.mon) \(tm.mday)")
+  io.print("\(close(-1) else e -> e.code)")
