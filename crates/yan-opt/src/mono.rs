@@ -587,6 +587,8 @@ struct Walk<'a> {
     /// Let-bound closures in scope, with their declared type and capture types.
     closures: HashMap<Name, Bound>,
     impls: &'a impls::Table<'a>,
+    /// The types whose generic `drop`s are in `found`.
+    dropped: HashSet<String>,
     ctors: &'a yan_check::own::Ctors,
 }
 
@@ -612,6 +614,7 @@ impl<'a> Walk<'a> {
             err: None,
             locals: HashMap::new(),
             closures: HashMap::new(),
+            dropped: HashSet::new(),
         }
     }
 
@@ -669,6 +672,7 @@ impl<'a> Walk<'a> {
     fn ty(&mut self, t: &mut Type) {
         let env = self.env;
         yan_core::subst::ty(t, env, &mut |e| self.expr(e));
+        self.impls.drops(t, &mut self.dropped, &mut self.found);
     }
 
     fn targs(&mut self, args: &mut [TArg]) {

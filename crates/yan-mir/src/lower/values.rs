@@ -125,7 +125,12 @@ impl<'a, 'm> Fn<'a, 'm> {
         Ok((at, shape))
     }
 
-    pub(super) fn has_heap(s: &Shape) -> bool {
+    /// Whether dropping a value of shape `s` does anything: it owns blocks, or a value whose type
+    /// has its own `Drop`.
+    pub(super) fn has_heap(&self, s: &Shape) -> bool {
+        if self.custom_drop(s).is_some() {
+            return true;
+        }
         match s {
             Shape::Scalar(_)
             | Shape::Char
@@ -155,12 +160,12 @@ impl<'a, 'm> Fn<'a, 'm> {
             | Shape::Set(_) => true,
             // A type recurs only behind a block.
             Shape::Named(_) | Shape::Boxed(_) => true,
-            Shape::Rec(_, fs) => fs.iter().any(|(_, s)| Self::has_heap(s)),
-            Shape::Tuple(ss) => ss.iter().any(Self::has_heap),
+            Shape::Rec(_, fs) => fs.iter().any(|(_, s)| self.has_heap(s)),
+            Shape::Tuple(ss) => ss.iter().any(|s| self.has_heap(s)),
             Shape::Sum(_, vs) => vs
                 .iter()
                 .flat_map(|(_, fs)| fs)
-                .any(|(_, s)| Self::has_heap(s)),
+                .any(|(_, s)| self.has_heap(s)),
         }
     }
 
@@ -261,20 +266,46 @@ impl<'a, 'm> Fn<'a, 'm> {
     /// Drop glue (5.4): free the blocks of the value `v` of shape `s`, fields in declaration
     /// order. A closure's captures block is freed, not the values it captured.
     pub(super) fn glue(&mut self, s: &Shape, v: &[Operand]) {
-        if !Self::has_heap(s) {
+        if !self.has_heap(s) {
             return;
         }
-        if Self::outlined(s) {
+        if self.outlined(s) {
             self.walk_shape(knot::Walk::Drop, s, v);
             return;
         }
         self.glue_body(s, v);
     }
 
-    /// `glue` of `s` with its own type expanded and the types it holds called.
+    /// The definition of the `drop` that the type of shape `s` itself has (5.4).
+    pub(super) fn custom_drop(&self, s: &Shape) -> Option<usize> {
+        match s {
+            Shape::Rec(ty, _) | Shape::Sum(ty, _) => self.mono.borrow().drops.get(ty).copied(),
+            _ => None,
+        }
+    }
+
+    /// `glue` of `s` with its own type expanded and the types it holds called. A type's own `drop`
+    /// runs first, on the whole value; the fields it leaves are dropped after it.
     pub(super) fn glue_body(&mut self, s: &Shape, v: &[Operand]) {
-        if !Self::has_heap(s) {
+        if !self.has_heap(s) {
             return;
+        }
+        let left;
+        let mut v = v;
+        if let Some(def) = self.custom_drop(s) {
+            let func = (self.mono.borrow_mut()).instance(self.types, def);
+            let func = func.expect("a `drop` takes the value it belongs to");
+            let sig = self.sig(func);
+            let mut dst = self.var(sig.ret.clone()).locals;
+            let args = v.to_vec();
+            // A `drop(let self)` leaves the value as it was.
+            if !sig.inout().is_empty() {
+                let after = self.var(s.clone());
+                dst.extend(&after.locals);
+                left = Self::ops(&after);
+                v = &left;
+            }
+            self.emit(Inst::Call { dst, func, args });
         }
         match s {
             Shape::Scalar(_)
@@ -304,7 +335,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.free(RtFn::BytesFree, v[0].clone())
             }
             Shape::Chan(e, sender, ty) => {
-                if Self::has_heap(e) {
+                if self.has_heap(e) {
                     self.chan_drain(&v[0], e, ty, *sender);
                 }
                 let f = if *sender {
@@ -319,7 +350,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 })
             }
             Shape::List(e) | Shape::Heap(e) | Shape::Deque(e) => {
-                if Self::has_heap(e) {
+                if self.has_heap(e) {
                     let list = v[0].clone();
                     let n = self.rt(RtFn::ListLen, I64, vec![list.clone()]);
                     let i = self.local(I64);
@@ -722,7 +753,7 @@ impl<'a, 'm> Fn<'a, 'm> {
     /// `glue` of what is left of `s` once the fields at the paths `moved` were moved out: every
     /// other field is dropped, and the block of a boxed value is freed.
     pub(super) fn glue_except(&mut self, s: &Shape, v: &[Operand], moved: &[Vec<String>]) {
-        if moved.is_empty() || !Self::has_heap(s) {
+        if moved.is_empty() || !self.has_heap(s) {
             return self.glue(s, v);
         }
         match s {

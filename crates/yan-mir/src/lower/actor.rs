@@ -237,7 +237,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         self.write(&At::Words(buf.clone(), 0), v);
         let mut args = vec![buf.clone(), Operand::Int(s.width() as i128), cap];
         args.extend(how);
-        args.push(if Self::has_heap(s) {
+        args.push(if self.has_heap(s) {
             Operand::CFunc(self.thunk_id(Thunk::Drop, s))
         } else {
             Operand::Int(0)
@@ -368,7 +368,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         let m = self.atom(m, &msg)?;
         let thunk = Operand::Func(self.thunk_id(Thunk::Message, &a));
         // yan-rt drops the arguments of a message it disposes of through this thunk (#3298).
-        let drop = if Self::has_heap(&a) {
+        let drop = if self.has_heap(&a) {
             Operand::CFunc(self.thunk_id(Thunk::Drop, &a))
         } else {
             Operand::Int(0)

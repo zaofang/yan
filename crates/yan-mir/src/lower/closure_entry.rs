@@ -47,7 +47,7 @@ impl<'m> Fn<'_, 'm> {
         let held: Vec<Shape> = (caps.iter().take(c.captures.len()))
             .map(|(_, s, _)| s.clone())
             .collect();
-        let takes = c.once && Self::has_heap(&Shape::Tuple(held));
+        let takes = c.once && self.has_heap(&Shape::Tuple(held));
         let env = Env { caps, takes };
         self.body("closure", &names, &c.params, &[], &c.body, env)
     }

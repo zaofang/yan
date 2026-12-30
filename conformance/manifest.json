@@ -27195,6 +27195,41 @@
    ]
   },
   {
+   "path": "yn/fail/ownership/e428_copy_of_type_with_drop.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "4.2",
+    "5.4"
+   ],
+   "rows": [
+    "R1583"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E428",
+     "line": 20,
+     "col": 11
+    },
+    {
+     "code": "E428",
+     "line": 22,
+     "col": 11
+    },
+    {
+     "code": "E428",
+     "line": 24,
+     "col": 11
+    },
+    {
+     "code": "E428",
+     "line": 25,
+     "col": 11
+    }
+   ]
+  },
+  {
    "path": "yn/fail/proof/e604_ghost_read.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -30350,6 +30385,22 @@
    "flags": [],
    "expect": [],
    "stdout": "250 4 4\n-5 -4 -9 -32768\n4294967295 0 12 4\nwas 5\nis 4000000000\nFalse True\n[250, 255, 250] [-5, 32767, -5] [7, 4000000000, 9] [False, True, False]\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/ffi/drop_bodies_run_once.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "5.4"
+   ],
+   "rows": [
+    "R343",
+    "R1583"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "close 1\nfailed -1\nclose 3\ntaken 0\nclose 4\nassigned\npopped 8\nend\nclose 11\nslot\nclose 10\nouter\nclose 9\nclose 8\nclose 6\nclose 7\nclose 5\nclose 2\n",
    "exit": 0
   },
   {

@@ -904,6 +904,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1580 | `--ub` reports 6.7 item 5 on the elements of a list: making a `View` of it retags them Frozen and making a `MutView` retags them Unique (6.6), a slice of a view keeps its tag, and an access through a view or a `Ptr` is judged by its own tag; so a write through a pointer that does not derive from a live view, then a read through the view, is item 5; the retags of function entry are not made yet (RFC 0088 D3, #1661) | 6.6, 6.7, 6.9 |
 | R1581 | an `Option[Ptr[T]]` argument of an extern call crosses as the pointer, NULL for `None`, and such a result is `None` for NULL (#1524 item 2) | 12.4 |
 | R1582 | a program that uses pointers and calls C gives the same result on the interpreter as in native code: C sees each allocation it can reach at one address, and a pointer it returns, stores or keeps into one stays valid; `--ub` and `--backend machine` call only a closed table of `libm` functions (RFC 0237, #4682) | 6.1 |
+| R1583 | a type's own `drop` runs first, on the whole value, then the fields it leaves drop in declaration order; a copy of a value whose type has its own `Drop`, or that holds one, is E428 wherever a copy of a `@linear` value is (RFC 0238, #4681) | 4.2, 5.4, 25 |
 
 <!-- /rows -->
 

@@ -20,7 +20,8 @@ pub(crate) enum Reach {
     /// a value of a built-in container is not looked into, as how many elements it holds is a
     /// run-time fact.
     Parts,
-    /// Everything a copy duplicates (R1534): also the elements of a built-in or std container.
+    /// Everything a copy duplicates (R1534): also the elements of a built-in or std container, and
+    /// a value of a type with a custom `Drop`, which has one owner as a `@linear` one has (R1583).
     /// A view or an arena reference duplicates nothing when it is itself copied.
     Copy,
 }
@@ -72,6 +73,10 @@ impl Globals<'_> {
             return false;
         };
         if self.linear.contains(last.as_str()) {
+            return true;
+        }
+        // A copy would run the destructor once more, on the same resource.
+        if reach == Reach::Copy && self.obs.is_custom_drop(&Type::Named(n.clone())) {
             return true;
         }
         let bits: String = (n.args.iter())

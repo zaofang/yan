@@ -152,7 +152,7 @@ impl<'a, 'm> Fn<'a, 'm> {
     /// (4.2) and `std.list.of_view`.
     pub(super) fn view_copy(&mut self, v: &[Operand], e: &Shape) -> R<Operand> {
         let l = self.view_list(v);
-        if Self::has_heap(e) {
+        if self.has_heap(e) {
             let n = self.rt(RtFn::ListLen, I64, vec![l.clone()]);
             self.each(n, |me, i| {
                 let at = me.elem_at(l.clone(), i, e);

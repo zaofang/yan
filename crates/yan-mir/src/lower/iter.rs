@@ -597,7 +597,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             }
             id::STD_ITER_OPS_FOLD => {
                 let (init, acc_shape) = self.atom_any(args[1].1)?;
-                if Self::has_heap(&acc_shape) || Self::has_heap(&e) {
+                if self.has_heap(&acc_shape) || self.has_heap(&e) {
                     return unsupported(format!("call of `{name}` on this type"));
                 }
                 let f = self.atom(

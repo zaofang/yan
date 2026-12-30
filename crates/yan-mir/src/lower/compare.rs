@@ -279,7 +279,7 @@ impl Fn<'_, '_> {
         a: &[Operand],
         b: &[Operand],
     ) -> Option<Operand> {
-        if Self::outlined(s) {
+        if self.outlined(s) {
             return Some(self.walk_shape(w, s, &[a, b].concat())[0].clone());
         }
         let (k, mut v) = match s {

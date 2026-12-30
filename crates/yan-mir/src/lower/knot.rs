@@ -62,22 +62,22 @@ impl<'m> Fn<'_, 'm> {
 
     /// Whether a walk over `s` is a call: it is a named record or sum that holds another one with
     /// heap fields, so inlining it at every use would multiply the nesting.
-    pub(super) fn outlined(s: &Shape) -> bool {
+    pub(super) fn outlined(&self, s: &Shape) -> bool {
         match s {
-            Shape::Rec(_, fs) => fs.iter().any(|(_, s)| Self::held(s)),
-            Shape::Sum(_, vs) => vs.iter().flat_map(|(_, fs)| fs).any(|(_, s)| Self::held(s)),
+            Shape::Rec(_, fs) => fs.iter().any(|(_, s)| self.held(s)),
+            Shape::Sum(_, vs) => vs.iter().flat_map(|(_, fs)| fs).any(|(_, s)| self.held(s)),
             _ => false,
         }
     }
 
     /// Whether a value of shape `s` holds a named record or sum with heap fields, inline or as an
     /// element.
-    fn held(s: &Shape) -> bool {
+    fn held(&self, s: &Shape) -> bool {
         match s {
-            Shape::Rec(..) | Shape::Sum(..) => Self::has_heap(s),
-            Shape::Tuple(ss) => ss.iter().any(Self::held),
-            Shape::List(e) | Shape::Heap(e) | Shape::Deque(e) | Shape::Set(e) => Self::held(e),
-            Shape::Map(k, e) => Self::held(k) || Self::held(e),
+            Shape::Rec(..) | Shape::Sum(..) => self.has_heap(s),
+            Shape::Tuple(ss) => ss.iter().any(|s| self.held(s)),
+            Shape::List(e) | Shape::Heap(e) | Shape::Deque(e) | Shape::Set(e) => self.held(e),
+            Shape::Map(k, e) => self.held(k) || self.held(e),
             _ => false,
         }
     }

@@ -10,7 +10,7 @@ impl Drop for H:
     def drop(self: Self):
         pass
 
-def dropping[T: Drop](x: T) -> T:
+def dropping[T: Drop](take x: T) -> T:
     return x
 
 def sending[T: Send + Sync](x: T) -> T:

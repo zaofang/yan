@@ -2127,7 +2127,7 @@ fn run_program(
     // The choice is made from the MIR, not from names (6.1).
     if let Ok(m) = yan_opt::optimize(&name, module)
         && let Ok((p, _)) = yan_mir::lower_in(&m, module, build)
-        && (touches_raw_memory(&p) || reads_pointers(&m))
+        && (touches_raw_memory(&p) || reads_pointers(&m) || yan_opt::has_drop_bodies(&m))
         && record.is_none()
     {
         return machine(&p, None, true);
