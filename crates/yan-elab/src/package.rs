@@ -42,6 +42,10 @@ pub struct DepScope {
     /// The local names of the package's other dependencies that this one depends on, directly or
     /// through others: the only packages besides its own whose types its modules can name.
     pub sees: Vec<String>,
+    /// The `lib` names of the dependency's extern blocks and of those of the packages in its
+    /// normal-dependency closure (R1031): its ffi modules are never visible (R1064), so the
+    /// linker reads its libraries from here (`cap_traits`).
+    pub libraries: Vec<String>,
 }
 
 impl DepScope {
@@ -214,6 +218,11 @@ pub(crate) struct Linked {
     /// elaborated: its own root names them bare, so the link is made again with them as the
     /// module's own ([`link_unit`], [`link_pkg_with`]).
     pub added: Rc<RefCell<UnitNames>>,
+    /// The capability traits that `uses` names of the linked items mean a foreign library's
+    /// capability, as the linker resolved them in the packages of the items' homes: a
+    /// dependency's ffi modules never reach a dependent (R1064), so no extern block in the
+    /// module says so (`cap_traits`, `cap_names`).
+    pub cap_libraries: BTreeSet<String>,
 }
 
 /// Names by module, of the modules a link copies from (RFC 0187 D2, D3).
@@ -687,6 +696,7 @@ fn finish(
         unit,
         bare: l.bare,
         added: Rc::default(),
+        cap_libraries: l.cap_libraries,
     };
     (Ok(linked), modules)
 }
@@ -869,6 +879,8 @@ struct Linker<'a> {
     typed_deps: HashSet<String>,
     /// The module each copy so far comes from, in the order of the copies.
     copied_from: Vec<String>,
+    /// [`Linked::cap_libraries`].
+    cap_libraries: BTreeSet<String>,
 }
 
 impl<'a> Linker<'a> {
@@ -923,6 +935,7 @@ impl<'a> Linker<'a> {
             homes: Homes::new(),
             typed_deps: HashSet::new(),
             copied_from: Vec::new(),
+            cap_libraries: BTreeSet::new(),
         }
     }
 

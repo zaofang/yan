@@ -265,6 +265,30 @@ fn snake_case(n: &str) -> Option<String> {
     (ok && out != n).then_some(out)
 }
 
+/// `src` with each whole-word `from` replaced by `to`.
+fn rename_word(src: &str, from: &str, to: &str) -> String {
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut out = String::with_capacity(src.len());
+    let mut rest = src;
+    while let Some(k) = rest.find(from) {
+        let before = if k > 0 {
+            rest[..k].chars().next_back()
+        } else {
+            out.chars().next_back()
+        };
+        let after = rest[k + from.len()..].chars().next();
+        out.push_str(&rest[..k]);
+        if before.is_some_and(word) || after.is_some_and(word) {
+            out.push_str(from);
+        } else {
+            out.push_str(to);
+        }
+        rest = &rest[k + from.len()..];
+    }
+    out.push_str(rest);
+    out
+}
+
 fn is_type_name(n: &str) -> bool {
     n.starts_with(|c: char| c.is_ascii_uppercase())
 }
@@ -531,8 +555,16 @@ impl Parser {
                 continue;
             }
             if is_type_name(n) {
-                if yan_names::has_consecutive_capitals(n) {
-                    found.push((if self.strict { "E112" } else { "N07" }, t.span, n.clone()));
+                if yan_names::has_consecutive_capitals(n)
+                    && !yan_names::STD_SPELLED.contains(&n.as_str())
+                {
+                    let taken = at.contains_key(yan_names::normalized_type_name(n).as_str());
+                    let code = match (self.strict, taken) {
+                        (true, _) => "E112",
+                        (false, true) => "E112.taken",
+                        (false, false) => "N07",
+                    };
+                    found.push((code, t.span, n.clone()));
                 }
                 continue;
             }
@@ -542,6 +574,7 @@ impl Parser {
                 found.push(("W111", t.span, n.clone()));
             }
         }
+        let mut renamed = Vec::new();
         for (code, span, n) in found {
             let (sev, msg) = match code {
                 "E110" => (
@@ -553,8 +586,16 @@ impl Parser {
                     Severity::Error,
                     yan_diag::message("E112.name", &[("n", &n)]),
                 ),
+                "E112.taken" => (
+                    Severity::Error,
+                    yan_diag::message(
+                        "E112.normalized_taken",
+                        &[("n", &n), ("to", &yan_names::normalized_type_name(&n))],
+                    ),
+                ),
                 _ => (Severity::Note, yan_diag::message("N07", &[("n", &n)])),
             };
+            let code = if code == "E112.taken" { "E112" } else { code };
             // A rename is offered when the snake_case spelling is free; it is automatic unless
             // the name is also written as an attribute, which may belong to another module.
             let fix = (code == "E110")
@@ -580,6 +621,33 @@ impl Parser {
                 message: msg,
                 fix,
             });
+            if code == "N07" {
+                renamed.push(n);
+            }
+        }
+        for n in renamed {
+            self.rename_type(&n);
+        }
+    }
+
+    /// N07: the type name `n` renamed throughout the module to its normalized spelling (14.4),
+    /// in every token and every interpolation, so the module declares and names only the word
+    /// list of the normalized name: `@capability trait HTTPClient` binds `uses http_client`
+    /// (16.1). The spelling keeps its length, so every span stays.
+    fn rename_type(&mut self, n: &str) {
+        let to = yan_names::normalized_type_name(n);
+        for t in &mut self.toks {
+            match &mut t.tok {
+                Tok::Name(name) if name == n => name.clone_from(&to),
+                Tok::FStr { parts, .. } => {
+                    for part in parts {
+                        if let FPart::Expr { src, .. } = part {
+                            *src = rename_word(src, n, &to);
+                        }
+                    }
+                }
+                _ => {}
+            }
         }
     }
 

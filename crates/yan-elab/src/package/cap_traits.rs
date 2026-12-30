@@ -12,6 +12,8 @@
 //! otherwise the declarations of the packages of the copies' homes do, or of the module's own
 //! package when only its own items use it. A use that both could mean is taken as the user
 //! capability, the exclusive class, so a program is never accepted on a sharing it may not have.
+//! A use that only a library can mean is recorded ([`super::Linked::cap_libraries`]), and a use
+//! that neither can mean names no capability, which elaboration reports (E200, `cap_names`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -91,21 +93,23 @@ impl Linker<'_> {
             {
                 continue;
             }
-            if let Some(module) = self.user_capability(own, &t, &homes) {
-                self.need(&module, &t);
+            let found = self.user_capability(own, &t, &homes);
+            match found.user {
+                Some(module) => self.need(&module, &t),
+                // What a home or package declares is the library's capability: elaboration
+                // finds no extern block of it where R1064 hides the block (`cap_names`).
+                None if found.library => {
+                    self.cap_libraries.insert(t);
+                }
+                None => {}
             }
         }
         self.queue.len() > before
     }
 
-    /// The module whose `@capability` trait `t` is the capability that items of `homes` use,
-    /// when it is a user capability.
-    fn user_capability(
-        &mut self,
-        own: &[j::Item],
-        t: &str,
-        homes: &BTreeSet<String>,
-    ) -> Option<String> {
+    /// What the capability trait `t` that items of `homes` use is: the module whose
+    /// `@capability` trait it is, when it is a user capability, or a foreign library's.
+    fn user_capability(&mut self, own: &[j::Item], t: &str, homes: &BTreeSet<String>) -> Found {
         let mut found = self.declared_in(own, t, homes.iter().cloned().collect());
         if found.user.is_none() && !found.library {
             // No home declares either: the packages of the homes may. The copies' homes say
@@ -126,8 +130,27 @@ impl Linker<'_> {
                 }
             }
             found = self.declared_in(own, t, scope);
+            // A dependency's ffi modules are never visible (R1064): its libraries, and those of
+            // its own dependencies (R1031), are known by name.
+            if found.user.is_none() && !found.library {
+                found.library = asked.iter().any(|h| self.reaches_library(h, t));
+            }
         }
-        found.user
+        found
+    }
+
+    /// Whether a library whose capability trait is `t` is one of the dependencies' that the
+    /// package of `module` reaches: its own dependency's when `module` is one, and every
+    /// dependency's for the package's own modules.
+    fn reaches_library(&self, module: &str, t: &str) -> bool {
+        let names = |d: &super::DepScope| d.libraries.iter().any(|l| uses_trait(l) == t);
+        match (module != self.env.this)
+            .then(|| self.dep_of(module))
+            .flatten()
+        {
+            Some(d) => names(d),
+            None => self.env.deps.iter().any(names),
+        }
     }
 
     /// What `modules` declare under the capability trait `t`, in their order.

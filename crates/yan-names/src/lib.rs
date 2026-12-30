@@ -3,7 +3,9 @@
 //! keeping tables of their own.
 
 pub mod shape;
-pub use shape::{has_consecutive_capitals, is_type_name, is_value_name};
+pub use shape::{
+    STD_SPELLED, has_consecutive_capitals, is_type_name, is_value_name, normalized_type_name,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Surface {

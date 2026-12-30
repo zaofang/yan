@@ -12,6 +12,7 @@ mod blocks;
 mod bound_names;
 mod bounds;
 mod calls;
+mod cap_names;
 mod chan_names;
 mod cli;
 mod coherence;
@@ -88,6 +89,7 @@ use yan_diag::{Applicability, Diagnostic, Span};
 use yan_hir as j;
 use yan_surface::{Attach, Mark, Trivia, TriviaTable};
 
+pub use cap_names::check_yir as check_yir_capabilities;
 pub use config::{Config, config};
 pub use decor_marks::test_support;
 pub use desugar::{DepKind, DepName, Manifest, manifest, package_args, package_call};
@@ -485,6 +487,8 @@ pub(crate) struct Globals {
     pub endpoints: HashMap<String, session::Endpoint>,
     /// Protocols reported as malformed: the types they would generate resolve to `Ty::Err`.
     pub broken: Vec<String>,
+    /// The capability declarations the module can name (7.1, `cap_names`).
+    pub(crate) caps: cap_names::Scope,
 }
 
 /// Runs `lower` with the `prove` level on when `decs` has `@prove` (8.5): an unproven goal in
@@ -786,6 +790,7 @@ impl Globals {
                     let msg = yan_diag::message("E017.callable_uses_set", &[("n", n)]);
                     return unsupported(msg);
                 }
+                cap_names::callable(&self.caps, uses, span, cx);
                 let mut ps = Vec::new();
                 for p in params {
                     ps.push(self.ty(p, cx, span)?);
@@ -1314,6 +1319,7 @@ fn elaborate_linked_in(
     desugar::edition(m, &mut cx);
     desugar::fields(m, &mut cx);
     desugar::profile(m, &mut cx);
+    cap_names::check(m, &mut cx);
     let mut m = desugar::module(m, &mut cx);
     desugar::without_manifest(&mut m);
     reify::surface(&m, &mut cx);
@@ -1358,6 +1364,7 @@ fn elaborate_linked_in(
         protocols: expanded.protocols,
         endpoints: expanded.endpoints,
         broken: expanded.broken,
+        caps: cap_names::Scope::of(m, &cx.links),
         ..Globals::default()
     };
     let std_sums = stdlib::sums(&mut g, m)?;

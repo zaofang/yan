@@ -88,7 +88,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 
 | Code | Meaning | Section |
 | --- | --- | --- |
-| E200 | unresolved name, including std items newer than the package's `yan` version *new* | 20.3 |
+| E200 | unresolved name, including std items newer than the package's `yan` version, and a `uses` name that names no capability (RXB) *new* | 20.3, 7.1 |
 | E201 | type mismatch, with the differing parts of the two types marked; arithmetic on an `int`, `float` or `str` optional adds the `choice` fix `(x else 0)`, `(x else 0.0)` or `(x else "")` (R929); a Yan Core body that can reach its end (R1538); a `fail` operand outside the failure its body raises into (R1548)* new* | 10.1, 14.1, 3.5, 8.1 |
 | E202 | wrong number of arguments, or unknown keyword or label argument* new* | 14.1, 15.3 |
 | E203 | no such field or method; nearest names suggested* new* | 10.2, 17.2 |
@@ -185,6 +185,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E343 | a trait is named, in an impl or in a bound, with a number of type arguments other than the number of its parameters (RFC 0126 D1, R1245) *new* | 10.2 |
 | E344 | a top-level `let` holds a value with interior mutability, or a top-level `Lazy` of a type that is not `Sync` (RFC 0139 D1, D2, R1323, R1324) *new* | 6.3 |
 | E345 | two packages of one workspace share a name and compatibility major, such as two members, or a member and a package `yan.lock` pins (RFC 0176 D1, R1452) *new* | 19.1 |
+| E3XX | a `@capability` trait named like a built-in capability, or a `uses` entry that names a built-in capability in a module whose own trait has its interface's name (RXA) *new* | 7.1 |
 | E339 | a stage-0 run inside the expansion of a derive calls a method of that derive's own impl, directly or through another derive's expansion (RFC 0110 D2, R1198) *new* | 10.4 |
 | E340 | the sequence of a `#for` that does not reflect on its target reads a run-time value or has no `IntoIter` (RFC 0117 D3, R1208) *new* | 10.4 |
 | E341 | `break` or `continue` in a `#for` body that is not reached under `#if` alone (RFC 0117 D4, R1209) *new* | 10.4 |

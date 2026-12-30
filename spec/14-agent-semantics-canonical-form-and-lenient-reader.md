@@ -84,7 +84,7 @@ The lenient reader accepts these deviations and normalizes them, reporting a not
 | N04 | `Optional[T]`, `List[T]`, `Dict[K, V]`, `Set[T]`, `Tuple[...]`, `Union[A, B]` (error position) | `T \| None`, `list`, `dict`, `set`, `tuple`, `A \| B` |
 | N05 | missing `decreases` on structural recursion over a sum or list | inferred measure |
 | N06 | `a + b * c`, `a and b or c` and other mixes covered by E101 | parentheses inserted by standard Python precedence |
-| N07 | `HTTPError`-style names | `HttpError`, renamed throughout the module |
+| N07 | `HTTPError`-style names | `HttpError`, renamed throughout the module by the word rule of 16.1 (RXC); E112 where the module also writes the renamed spelling |
 | N08 | `@dataclass` on a class | removed |
 | N09 | methods with `self` inside a class body | lifted to top-level functions with first parameter `self: C` |
 | N10 | `x == None`, `x != None` | `x is None`, `x is not None` |

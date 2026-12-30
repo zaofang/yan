@@ -543,19 +543,7 @@ pub(crate) fn ceiling(m: &j::Module, caps: &[String], cx: &mut Cx) {
                 if caps.contains(&cap) {
                     continue;
                 }
-                let line = cx
-                    .src
-                    .lines()
-                    .nth(f.name_span.line as usize - 1)
-                    .unwrap_or("");
-                let after = line.find(" uses ").map_or(0, |k| k + 6);
-                let col = word_at(line, after, &n).map_or(f.name_span.col, |k| k as u32 + 1);
-                let at = Span {
-                    line: f.name_span.line,
-                    col,
-                    end_line: f.name_span.line,
-                    end_col: col + n.len() as u32,
-                };
+                let at = crate::cap_names::entry_span(cx, f.name_span, &n);
                 cx.err(
                     "E314",
                     at,
@@ -565,18 +553,6 @@ pub(crate) fn ceiling(m: &j::Module, caps: &[String], cx: &mut Cx) {
             }
         }
     }
-}
-
-/// The byte offset of `w` as a whole word in `line`, at or after `from`.
-fn word_at(line: &str, from: usize, w: &str) -> Option<usize> {
-    let ident = |c: char| c.is_alphanumeric() || c == '_';
-    line[from.min(line.len())..]
-        .match_indices(w)
-        .map(|(k, _)| k + from)
-        .find(|&k| {
-            !line[..k].chars().next_back().is_some_and(ident)
-                && !line[k + w.len()..].chars().next().is_some_and(ident)
-        })
 }
 
 #[cfg(test)]

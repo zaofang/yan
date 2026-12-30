@@ -445,6 +445,7 @@ pub(crate) fn eval(
         homes: cx.links.homes.clone(),
         options: cx.links.options.clone(),
         unit: cx.links.unit.clone(),
+        cap_libraries: cx.links.cap_libraries.clone(),
         ..Default::default()
     };
     let owner = match &it.kind {
