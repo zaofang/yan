@@ -1,0 +1,16 @@
+-- spec: 4.2
+-- rows: R963
+-- note: each `case` binds its own `f`, so moving the first one is its last use although a later `match` binds the same name (#4683)
+-- stdout:
+-- 1
+-- [2]
+
+eat(take f: List[int]) -> int = len(f)
+
+main() uses io =
+  match Some([1])
+    None -> io.print("none")
+    Some(f) -> io.print("\(eat(f))")
+  match Some([2])
+    None -> io.print("none")
+    Some(f) -> io.print("\(f)")
