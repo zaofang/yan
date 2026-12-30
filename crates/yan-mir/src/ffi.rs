@@ -385,7 +385,7 @@ fn flat(
             (c, 1, usize::from(bytes))
         }
         Scalar::F64 => (views::CScalar::F64, 1, 8),
-        Scalar::Ptr => (views::CScalar::Ptr, 2, 8),
+        Scalar::Ptr => (views::CScalar::Ptr, 1, 8),
         _ => return Err(no()),
     };
     out.push(views::Field {
@@ -493,8 +493,7 @@ mod tests {
         assert_eq!(views::Plan::decode(&plan.encode()), Ok(plan));
     }
 
-    /// A `@layout(c)` record element is flattened at its C offsets; a pointer field takes two Yan
-    /// words, its address and its provenance.
+    /// A `@layout(c)` record element is flattened at its C offsets, a word for each field.
     #[test]
     fn a_record_element_is_laid_out_as_c_lays_it_out() {
         let f = one("unsafe fn f(p: MutView[Pair]) -> i32").expect("callable");
@@ -511,7 +510,7 @@ mod tests {
         else {
             panic!("{plan:?}");
         };
-        assert_eq!((elem.words, elem.size), (4, 24));
+        assert_eq!((elem.words, elem.size), (3, 24));
         let at: Vec<_> = elem
             .fields
             .iter()
@@ -531,7 +530,7 @@ mod tests {
                 ),
                 (1, 8, views::CScalar::Ptr, "b".to_owned()),
                 (
-                    3,
+                    2,
                     16,
                     views::CScalar::Int {
                         bytes: 4,

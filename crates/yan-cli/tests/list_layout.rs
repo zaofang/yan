@@ -91,6 +91,12 @@ fn a_pointer_to_a_sum_with_a_fixed_layout_is_refused() {
     refused("fixed-sum", src, "`@layout`");
 }
 
+/// A `Ptr` takes 8 bytes in memory, as in C (12.4).
+#[test]
+fn pointers_in_memory_are_as_wide_as_in_c() {
+    agree("ffi/pointers_in_memory.yn");
+}
+
 /// An atomic operation on a `Ptr[Atomic[T]]` accesses the `T` there (6.2), and `core.mem` gives
 /// the word's size.
 #[test]

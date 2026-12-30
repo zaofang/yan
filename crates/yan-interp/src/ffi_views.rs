@@ -83,24 +83,22 @@ fn leaf_mut<'v>(v: &'v mut Value, path: &[String]) -> Option<&'v mut Value> {
 }
 
 /// The Yan slot words of one element, as native code keeps it: an integer sign- or
-/// zero-extended, an `f64` by its bits, a pointer as its address and then its provenance.
+/// zero-extended, an `f64` by its bits, a pointer as its address.
 fn to_words(elem: &Elem, x: &Value) -> Option<Vec<u64>> {
     let mut w = vec![0u64; elem.words];
     for f in &elem.fields {
         match (f.c, leaf(x, &f.path)?) {
             (CScalar::Int { .. }, Value::Int(n)) => w[f.word] = *n as u64,
             (CScalar::F64, Value::Float(x)) => w[f.word] = x.to_bits(),
-            (CScalar::Ptr, Value::Ptr(p)) => {
-                w[f.word] = p.addr;
-                w[f.word + 1] = p.prov.map_or(0, |p| u64::from(p) + 1);
-            }
+            (CScalar::Ptr, Value::Ptr(p)) => w[f.word] = p.addr,
             _ => return None,
         }
     }
     Some(w)
 }
 
-/// Writes the words of one element C may have changed back into `x`.
+/// Writes the words of one element C may have changed back into `x`. A pointer that C changed
+/// loses its provenance (6.6).
 fn from_words(elem: &Elem, x: &mut Value, w: &[u64]) {
     for f in &elem.fields {
         let Some(v) = leaf_mut(x, &f.path) else {
@@ -113,9 +111,10 @@ fn from_words(elem: &Elem, x: &mut Value, w: &[u64]) {
             } => Value::Int(i128::from(w[f.word])),
             CScalar::Int { .. } => Value::Int(i128::from(w[f.word] as i64)),
             CScalar::F64 => Value::Float(f64::from_bits(w[f.word])),
+            CScalar::Ptr if matches!(v, Value::Ptr(p) if p.addr == w[f.word]) => continue,
             CScalar::Ptr => Value::Ptr(PtrVal {
                 addr: w[f.word],
-                prov: w[f.word + 1].checked_sub(1).map(|p| p as u32),
+                prov: None,
             }),
         };
     }

@@ -508,7 +508,10 @@ impl<'f> Walk<'f> {
                     self.unknown(*d);
                 }
             }
-            Inst::Load { dst, .. } | Inst::AddrOf { dst, .. } => self.unknown(*dst),
+            Inst::Load { dst, .. }
+            | Inst::AddrOf { dst, .. }
+            | Inst::Ptr { dst, .. }
+            | Inst::Retag { ptr: dst, .. } => self.unknown(*dst),
             Inst::Store { ptr, .. } => {
                 if self.raw(ptr) {
                     return Err(VcError::RawStore { block, inst: i });
@@ -528,11 +531,9 @@ impl<'f> Walk<'f> {
                     self.unknown(*d);
                 }
             }
-            Inst::Retag { prov, .. } => self.unknown(*prov),
             Inst::Fence { .. }
             | Inst::Arm(_)
             | Inst::Move { .. }
-            | Inst::Access { .. }
             | Inst::Freeze { .. }
             | Inst::Thaw { .. } => {}
         }
@@ -662,7 +663,8 @@ fn elem_locals(f: &Func) -> Vec<bool> {
             Inst::Copy { dst, .. }
             | Inst::Load { dst, .. }
             | Inst::AddrOf { dst, .. }
-            | Inst::Retag { prov: dst, .. } => (vec![*dst], false),
+            | Inst::Ptr { dst, .. }
+            | Inst::Retag { ptr: dst, .. } => (vec![*dst], false),
             Inst::Scalar { dst, .. } | Inst::Atomic { dst, .. } => {
                 (dst.iter().copied().collect(), false)
             }

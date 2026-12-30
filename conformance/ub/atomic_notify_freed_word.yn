@@ -1,13 +1,16 @@
 -- spec: 6.2, 6.7, 6.9
 -- rows: R1578
--- note: `notify` names its word as `wait` does, and the block of the first list is gone
--- ub: 15
+-- note: `notify` uses the address alone, so it is defined once the word's block is gone, as when
+-- note: another task frees a lock between the unlocking store and the `notify`; it wakes nobody
+-- ub: none
 
 main() uses nondet =
   var words: List[u32] = [1, 2]
   let p = words.as_ptr().cast[Atomic[u32]]()
-  unsafe  -- safety: the pointer is what the case tests (6.8: targets live)
+  unsafe  -- safety: the store is to a live word of `words` (6.8: targets live)
     p.store(3, StoreOrdering.SeqCst())
   words = [4]
-  unsafe  -- safety: the pointer is what the case tests (6.8: targets live)
+  unsafe  -- safety: `notify` reads no memory (6.2)
     p.notify_one()
+    p.notify_all()
+  assert words[0] == 4

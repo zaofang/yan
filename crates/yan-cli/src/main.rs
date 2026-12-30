@@ -2523,22 +2523,22 @@ fn native_refusal(file: &str, files: &[(String, PathBuf)], r: &yan_mir::Refusal)
     }
 }
 
+/// Whether `p` makes a pointer to its own memory. One from C is the interpreter's: the machine
+/// does not have C's memory.
 fn touches_raw_memory(p: &yan_mir::Program) -> bool {
-    use yan_mir::{Inst, RtFn};
-    p.funcs
-        .iter()
-        .flat_map(|f| &f.blocks)
-        .flat_map(|b| &b.insts)
-        .any(|i| {
-            matches!(
-                i,
-                Inst::AddrOf { .. }
-                    | Inst::Rt {
-                        f: RtFn::ListData | RtFn::PtrExpose | RtFn::PtrExposed,
-                        ..
-                    }
-            )
-        })
+    use yan_mir::{Inst, PtrOp};
+    let own = |i: &Inst| {
+        matches!(
+            i,
+            Inst::AddrOf { .. }
+                | Inst::Ptr {
+                    op: PtrOp::Root | PtrOp::Expose | PtrOp::Exposed,
+                    ..
+                }
+        )
+    };
+    let mut blocks = p.funcs.iter().flat_map(|f| &f.blocks);
+    blocks.any(|b| b.insts.iter().any(own))
 }
 
 /// The leak report of 6.9 (R1098).

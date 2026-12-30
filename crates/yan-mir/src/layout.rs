@@ -341,7 +341,7 @@ pub(crate) fn layout_checked(
 /// The layouts that a module's `@layout` records fix, by instance: one whose fields all lie at
 /// their own size takes its slots' places from it. Any other `@layout` type is noted as such and
 /// lies in memory as if it had none, so no pointer reaches it: a sum's variants overlay (#1523),
-/// `bits` packs its fields into one integer, and a `Ptr` is wider in memory than C's (#1524).
+/// `bits` packs its fields into one integer, and an `Atomic` is a handle in memory.
 #[derive(Default)]
 pub(crate) struct Declared {
     decls: HashMap<String, Decl>,
@@ -464,7 +464,7 @@ impl<'a> DefaultLayout<'a> {
     /// Whether a field `s` takes in memory the bytes its fixed layout gives it.
     fn keeps(&self, s: &Shape) -> bool {
         match s {
-            Shape::Scalar(_) | Shape::Char => true,
+            Shape::Scalar(_) | Shape::Char | Shape::Ptr => true,
             Shape::Named(k) => self.keeps(k.get()),
             Shape::Rec(n, fs) => {
                 matches!(self.declared.laid.borrow().get(n), Some(Some(_)))
@@ -548,11 +548,7 @@ impl<'a> DefaultLayout<'a> {
             | Shape::Guard(_)
             | Shape::Set(_)
             | Shape::Boxed(_) => plain(8, 8),
-            // Wider than `core.mem` says: its provenance lies beside it (#1524).
-            Shape::Ptr => {
-                self.exact = false;
-                plain(16, 8)
-            }
+            Shape::Ptr => plain(8, 8),
             // A handle, where `core.mem` says the word is inline.
             Shape::Atomic(_) => {
                 self.exact = false;
@@ -748,10 +744,7 @@ mod tests {
             Shape::Ptr,
             int(64),
         ]);
-        assert_eq!(
-            elem(&s).to_string(),
-            "40 32u1 33u0 24u4 30u1 28i2 0u8 8u8 16i8"
-        );
+        assert_eq!(elem(&s).to_string(), "32 24u1 25u0 16u4 22u1 20i2 0u8 8i8");
     }
 
     /// Default layouts are part of what a salted item hash stands for (RFC 0083 D2). When this text

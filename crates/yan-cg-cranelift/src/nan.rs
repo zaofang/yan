@@ -79,8 +79,9 @@ pub(crate) fn deferred(f: &Func) -> Vec<bool> {
                 Inst::Rt { dst: Some(l), .. }
                 | Inst::Atomic { dst: Some(l), .. }
                 | Inst::Load { dst: l, .. }
-                | Inst::AddrOf { dst: l, .. } => (std::slice::from_ref(l), false),
-                Inst::Retag { prov, .. } => (std::slice::from_ref(prov), false),
+                | Inst::AddrOf { dst: l, .. }
+                | Inst::Ptr { dst: l, .. }
+                | Inst::Retag { ptr: l, .. } => (std::slice::from_ref(l), false),
                 Inst::Scalar { dst: None, .. }
                 | Inst::Rt { dst: None, .. }
                 | Inst::Atomic { dst: None, .. }
@@ -88,7 +89,6 @@ pub(crate) fn deferred(f: &Func) -> Vec<bool> {
                 | Inst::Fence { .. }
                 | Inst::Arm(_)
                 | Inst::Move { .. }
-                | Inst::Access { .. }
                 | Inst::Freeze { .. }
                 | Inst::Thaw { .. } => (&[], true),
             };

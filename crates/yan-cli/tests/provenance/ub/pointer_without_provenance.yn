@@ -1,0 +1,10 @@
+-- spec: 6.6, 6.7
+-- note: an address alone gives no access: the pointer made from it never dereferences
+-- ub: 2
+
+main() =
+  var xs = [1, 2]
+  let p = ptr.without_provenance[int](xs.as_ptr().addr())
+  unsafe  -- safety: none; `p` has no provenance
+    p.write(5)
+  assert xs[0] == 5

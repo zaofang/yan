@@ -1,8 +1,9 @@
-//! `core.ptr` (6.6) in native code: a `Ptr` is two words, its address and the allocation it
-//! derives from (0 for none). Exposed provenance is kept in `yan_rt::ptr`, as the interpreter does.
-//! Native code does not check provenance; `read`, `write` and `offset` act on the byte layout of
-//! the pointee (`crate::layout`), as a list's elements do. A local whose place `Ptr.of` takes lives
-//! in a stack slot for the whole function (`Func::pinned`).
+//! `core.ptr` (6.6): a `Ptr` is one word, its address. Its provenance is the checked machine's
+//! alone: `Inst::Ptr` says how each pointer derives from another, and the machine keeps the
+//! allocation and the borrow tag beside the address, in memory too. Native code copies addresses.
+//! `read`, `write` and `offset` act on the byte layout of the pointee (`crate::layout`), as a
+//! list's elements do. A local whose place `Ptr.of` takes lives in a stack slot for the whole
+//! function (`Func::pinned`).
 
 use super::*;
 
@@ -24,6 +25,23 @@ pub(super) const PTR_IDS: &[registry::Id] = &[
 ];
 
 impl<'m> Fn<'_, 'm> {
+    /// The word of the `Ptr` `a`.
+    fn pointer(&mut self, a: &y::Atom) -> R<Operand> {
+        Ok(self.atom_any(a)?.0.swap_remove(0))
+    }
+
+    /// The word that `op` makes of the pointer or address `p`.
+    fn ptr_op(&mut self, op: PtrOp, p: Operand, from: Option<Operand>) -> Operand {
+        let dst = self.local(I64);
+        self.emit(Inst::Ptr {
+            dst,
+            op,
+            ptr: p,
+            from,
+        });
+        Operand::Local(dst)
+    }
+
     pub(super) fn ptr_call(&mut self, id: registry::Id, c: &y::Call, dst: Option<Var>) -> R<()> {
         let args = Self::value_args(c)?;
         let set = |me: &mut Self, v: Vec<Operand>| {
@@ -42,7 +60,7 @@ impl<'m> Fn<'_, 'm> {
             let m = me.types.layouts.target(e);
             if !m.exact {
                 return unsupported(
-                    "a pointer to a type that holds a `Ptr`, an `Atomic` or an `@layout` not laid out yet",
+                    "a pointer to a type that holds an `Atomic` or an `@layout` not laid out yet",
                 );
             }
             if m.align > 8 {
@@ -69,7 +87,8 @@ impl<'m> Fn<'_, 'm> {
                 let v = self.name(n)?;
                 let (locals, shape) = (v.locals.clone(), v.shape.clone());
                 if let Shape::Atomic(_) = shape {
-                    set(self, vec![Operand::Local(locals[0]), Operand::Int(0)]);
+                    let a = self.ptr_op(PtrOp::Root, Operand::Local(locals[0]), None);
+                    set(self, vec![a]);
                     return Ok(());
                 }
                 let m = mem(self, &shape)?;
@@ -87,7 +106,7 @@ impl<'m> Fn<'_, 'm> {
                     dst: a,
                     local: first,
                 });
-                set(self, vec![Operand::Local(a), Operand::Int(0)]);
+                set(self, vec![Operand::Local(a)]);
             }
             (id::STD_PTR_AS_PTR, [(_, l)]) => {
                 let list = self.scalar1(l)?;
@@ -100,85 +119,82 @@ impl<'m> Fn<'_, 'm> {
                     self.freeze_list(n, list.clone());
                 }
                 let a = self.rt(RtFn::ListData, I64, vec![list]);
-                set(self, vec![a, Operand::Int(0)]);
+                let a = self.ptr_op(PtrOp::Root, a, None);
+                set(self, vec![a]);
             }
             (id::STD_PTR_OFFSET, [(_, p), (_, n)]) => {
                 let stride = mem(self, &elem(self)?)?.elem.size.into();
-                let p = self.atom_any(p)?.0;
+                let p = self.pointer(p)?;
                 let n = self.scalar1(n)?;
                 let by = self.scalar_op(ScalarOp::MulChecked, I64, vec![n, Operand::Int(stride)]);
-                let a = self.scalar_op(ScalarOp::AddChecked, I64, vec![p[0].clone(), by]);
-                set(self, vec![a, p[1].clone()]);
+                let a = self.scalar_op(ScalarOp::AddChecked, I64, vec![p.clone(), by]);
+                let a = self.ptr_op(PtrOp::With, a, Some(p));
+                set(self, vec![a]);
             }
             (id::STD_PTR_CAST, [(_, p)]) => {
-                let p = self.atom_any(p)?.0;
-                set(self, p);
+                let p = self.pointer(p)?;
+                set(self, vec![p]);
             }
             (id::STD_PTR_READ | id::STD_PTR_TAKE, [(_, p)]) => {
                 if matches!(c.targs.as_slice(), [y::TArg::Type(t)] if self.types.is_capability(t)) {
                     self.end(Term::Panic("forged"));
                 }
                 let e = whole(self)?;
-                let p = self.atom_any(p)?.0;
-                let v = self.read(&At::Mem(p[0].clone(), mem(self, &e)?.cells), &e);
+                let p = self.pointer(p)?;
+                let v = self.read(&At::Mem(p.clone(), mem(self, &e)?.cells), &e);
                 if id == id::STD_PTR_TAKE {
-                    self.mark_moved_at(&p[0], &e);
+                    self.mark_moved_at(&p, &e);
                 }
                 set(self, v);
             }
             (id::STD_PTR_WRITE, [(_, p), (_, v)]) => {
                 let e = heap_free(self)?;
                 let m = mem(self, &e)?;
-                let p = self.atom_any(p)?.0;
+                let p = self.pointer(p)?;
                 let v = self.atom(v, &e)?;
-                self.emit(Inst::Access {
-                    ptr: p[0].clone(),
-                    prov: p[1].clone(),
-                    bytes: m.elem.size,
-                    write: true,
-                });
-                self.write(&At::Mem(p[0].clone(), m.cells), v);
+                self.write(&At::Mem(p, m.cells), v);
             }
-            (id::STD_PTR_ADDR, [(_, p)]) => {
-                let p = self.atom_any(p)?.0;
-                set(self, vec![p[0].clone()]);
+            (id::STD_PTR_ADDR | id::STD_PTR_EXPOSE_PROVENANCE, [(_, p)]) => {
+                let op = match id {
+                    id::STD_PTR_ADDR => PtrOp::Addr,
+                    _ => PtrOp::Expose,
+                };
+                let p = self.pointer(p)?;
+                let a = self.ptr_op(op, p, None);
+                set(self, vec![a]);
             }
             (id::STD_PTR_WITH_ADDR, [(_, p), (_, a)]) => {
-                let p = self.atom_any(p)?.0;
-                let a = self.scalar1(a)?;
-                set(self, vec![a, p[1].clone()]);
+                let (p, a) = (self.pointer(p)?, self.scalar1(a)?);
+                let a = self.ptr_op(PtrOp::With, a, Some(p));
+                set(self, vec![a]);
             }
             (id::STD_PTR_MAP_ADDR, [(_, p), (_, f)]) => {
-                let p = self.atom_any(p)?.0;
+                let p = self.pointer(p)?;
                 let (f, _) = self.atom_any(f)?;
+                let a = self.ptr_op(PtrOp::Addr, p.clone(), None);
                 let r = self.var(Shape::Scalar(I64));
                 self.emit(Inst::CallIndirect {
                     dst: r.locals.clone(),
                     code: f[0].clone(),
-                    args: vec![f[1].clone(), p[0].clone()],
+                    args: vec![f[1].clone(), a],
                     params: vec![Ty::Ptr, I64],
                     ret: vec![I64],
                 });
-                set(self, vec![Operand::Local(r.locals[0]), p[1].clone()]);
+                let a = self.ptr_op(PtrOp::With, Operand::Local(r.locals[0]), Some(p));
+                set(self, vec![a]);
             }
-            (id::STD_PTR_WITHOUT_PROVENANCE, [(_, a)]) => {
+            (id::STD_PTR_WITHOUT_PROVENANCE | id::STD_PTR_WITH_EXPOSED_PROVENANCE, [(_, a)]) => {
+                let op = match id {
+                    id::STD_PTR_WITHOUT_PROVENANCE => PtrOp::Bare,
+                    _ => PtrOp::Exposed,
+                };
                 let a = self.scalar1(a)?;
-                set(self, vec![a, Operand::Int(0)]);
+                let a = self.ptr_op(op, a, None);
+                set(self, vec![a]);
             }
-            (id::STD_PTR_DANGLING, []) => set(self, vec![Operand::Int(1), Operand::Int(0)]),
-            (id::STD_PTR_EXPOSE_PROVENANCE, [(_, p)]) => {
-                let p = self.atom_any(p)?.0;
-                self.emit(Inst::Rt {
-                    dst: None,
-                    f: RtFn::PtrExpose,
-                    args: p.clone(),
-                });
-                set(self, vec![p[0].clone()]);
-            }
-            (id::STD_PTR_WITH_EXPOSED_PROVENANCE, [(_, a)]) => {
-                let a = self.scalar1(a)?;
-                let prov = self.rt(RtFn::PtrExposed, I64, vec![a.clone()]);
-                set(self, vec![a, prov]);
+            (id::STD_PTR_DANGLING, []) => {
+                let a = self.ptr_op(PtrOp::Bare, Operand::Int(1), None);
+                set(self, vec![a]);
             }
             _ => {
                 return unsupported(format!(

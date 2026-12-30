@@ -4466,7 +4466,7 @@ sections = "6.2, 6.6"
 
 [[entry]]
 rows = "R1578"
-topic = "`wait`, `notify_one` or `notify_all` on a word that is not 4-aligned, not inside a live allocation or never accessed by an atomic instruction is 6.7 item 15, which `--ub` reports at the call (RFC 0089 D1, #1705)"
+topic = "`wait` on a word that is not 4-aligned, not inside a live allocation or never accessed by an atomic instruction, and `notify_one` or `notify_all` on an address that is not 4-aligned, is 6.7 item 15, which `--ub` reports at the call; `notify` uses the address alone, so a word freed or never accessed atomically is defined there: it wakes the waiters at the address, if any (RFC 0089 D1, #1705, #4677)"
 sections = "6.2, 6.7, 6.9"
 
 [[entry]]
