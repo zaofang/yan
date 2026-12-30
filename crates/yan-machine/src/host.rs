@@ -1,0 +1,202 @@
+//! C calls of a program that `yan run` sends to the machine (RFC 0237, #4682).
+//!
+//! C takes real addresses, and the machine's memory is abstract. So each allocation a call can
+//! reach has a mirror, a host block of its size: before the call the machine's bytes go into it,
+//! with each pointer to the start of the mirror it names, and after the call the bytes C changed
+//! come back. A mirror lives as long as the run and keeps its address, since C may hold a pointer
+//! between calls. Memory that C allocated has no mirror: the machine reads and writes it in place.
+//!
+//! `--ub` and `--backend machine` have no host: their C calls reach only the closed table (`ffi`).
+
+use std::collections::{BTreeMap, HashMap};
+
+use yan_mir::RtFn;
+use yan_rt::ffi::host::Block;
+use yan_rt::ffi::{FLOATS, INTS};
+
+use super::*;
+
+/// Addresses below this are the machine's own or no address at all; a process maps nothing there.
+const LOWEST: u64 = 1 << 32;
+
+#[derive(Default)]
+pub(crate) struct Host {
+    /// By allocation.
+    mirrors: HashMap<usize, Mirror>,
+    /// The allocation mirrored at each host address.
+    at: BTreeMap<u64, usize>,
+}
+
+struct Mirror {
+    block: Block,
+    /// The bytes the machine last wrote to the block.
+    sent: Vec<u8>,
+}
+
+impl Host {
+    /// The host address of the mirror of allocation `id`, made at its first use.
+    fn mirror(&mut self, id: usize, size: usize) -> u64 {
+        let m = self.mirrors.entry(id).or_insert_with(|| Mirror {
+            block: Block::new(size),
+            sent: vec![0; size],
+        });
+        let base = m.block.base();
+        self.at.insert(base, id);
+        base
+    }
+
+    /// The allocation whose mirror holds the host address `addr` or ends there, and the offset.
+    fn find(&self, addr: u64) -> Option<(usize, u64)> {
+        let (base, id) = self.at.range(..=addr).next_back()?;
+        let at = addr - base;
+        (at <= self.mirrors[id].block.len() as u64).then_some((*id, at))
+    }
+}
+
+impl Machine<'_> {
+    /// `n` bytes of C's own memory at `addr`; `None` when no C call can have made it.
+    pub(super) fn foreign_read(&self, addr: u64, n: u8) -> Option<Val> {
+        if addr < LOWEST || !self.called_c {
+            return None;
+        }
+        let w = yan_rt::ffi::host::read(addr, n.into());
+        Some(match n {
+            8 => self.value_from_c(w),
+            _ => Val::I(w.into()),
+        })
+    }
+
+    /// Writes the low `n` bytes of `v` to C's own memory at `addr`; false when it is not that.
+    pub(super) fn foreign_write(&mut self, addr: u64, n: u8, v: Val) -> bool {
+        if addr < LOWEST || !self.called_c {
+            return false;
+        }
+        let w = self.host_word(v);
+        yan_rt::ffi::host::write(addr, n.into(), w);
+        true
+    }
+
+    /// The word that C gets for `v`: a pointer into a live allocation is one into its mirror.
+    fn host_word(&mut self, v: Val) -> u64 {
+        let Val::P(addr, prov) = v else {
+            return encode(v);
+        };
+        match tb::unpack(prov) {
+            Some((id, _)) if self.mem.is_live(id) => {
+                let base = self.mem.base(id);
+                let mirror = (self.host.as_mut())
+                    .expect("a host run")
+                    .mirror(id, self.mem.size(id));
+                mirror.wrapping_add(addr.wrapping_sub(base))
+            }
+            _ => addr,
+        }
+    }
+
+    /// The value of the word `w` that C made: an address in a mirror points into its allocation.
+    fn value_from_c(&self, w: u64) -> Val {
+        match self.host.as_ref().and_then(|h| h.find(w)) {
+            Some((id, at)) => Val::P(self.mem.base(id) + at, tb::pack(id, tb::ROOT)),
+            None => Val::I(w.into()),
+        }
+    }
+
+    /// Writes every mirrored allocation to its mirror, and mirrors each one it points to.
+    fn send_mirrors(&mut self) {
+        let mut todo: Vec<usize> = self.live_mirrors();
+        let mut seen: std::collections::HashSet<usize> = todo.iter().copied().collect();
+        while let Some(id) = todo.pop() {
+            let bytes = (self.mem.read(self.mem.base(id), self.mem.size(id))).expect("live");
+            let mut out: Vec<u8> = bytes.iter().map(|b| b.value().unwrap_or(0)).collect();
+            for at in (0..bytes.len().saturating_sub(7)).step_by(8) {
+                let Some(prov) = self.mem.prov_of(&bytes[at..at + 8]) else {
+                    continue;
+                };
+                let addr = u64::from_le_bytes(out[at..at + 8].try_into().expect("8 bytes"));
+                let w = self.host_word(Val::P(addr, prov));
+                out[at..at + 8].copy_from_slice(&w.to_le_bytes());
+                if let Some((to, _)) = tb::unpack(prov)
+                    && self.mem.is_live(to)
+                    && seen.insert(to)
+                {
+                    todo.push(to);
+                }
+            }
+            let host = self.host.as_mut().expect("a host run");
+            let m = host.mirrors.get_mut(&id).expect("a mirror");
+            m.block.fill(&out);
+            m.sent = out;
+        }
+    }
+
+    /// Brings back the bytes C changed. A byte that was never written is what C left there.
+    fn receive_mirrors(&mut self) {
+        for id in self.live_mirrors() {
+            let m = &self.host.as_ref().expect("a host run").mirrors[&id];
+            let (now, sent) = (m.block.bytes(), &m.sent);
+            let base = self.mem.base(id);
+            let old = self.mem.read(base, now.len()).expect("live");
+            let mut new: Vec<Byte> = (old.iter().zip(now.iter().zip(sent)))
+                .map(|(b, (x, s))| {
+                    if x == s && *b != Byte::Uninit {
+                        *b
+                    } else {
+                        Byte::Init(*x)
+                    }
+                })
+                .collect();
+            for at in (0..now.len().saturating_sub(7)).step_by(8) {
+                let word = &now[at..at + 8];
+                if word != &sent[at..at + 8]
+                    && let Val::P(a, p) =
+                        self.value_from_c(u64::from_le_bytes(word.try_into().expect("8 bytes")))
+                {
+                    new[at..at + 8].copy_from_slice(&self.mem.pointer(a, p));
+                }
+            }
+            self.mem.write(base, &new).expect("live");
+        }
+    }
+
+    fn live_mirrors(&self) -> Vec<usize> {
+        let ids = self.host.iter().flat_map(|h| h.mirrors.keys().copied());
+        ids.filter(|id| self.mem.is_live(*id)).collect()
+    }
+
+    /// The extern call `f` (`RtFn::FfiCall` or `FfiCallF64`) with arguments `a`, made for real.
+    pub(super) fn host_call(&mut self, f: RtFn, a: &[Val]) -> Result<Val, Stop> {
+        let (link, sym) = (self.str_of(a[0].addr())?, self.str_of(a[1].addr())?);
+        let kind = a[2].int() as i64;
+        let mut keep = Vec::new();
+        let mut ints = [0i64; INTS];
+        for (i, v) in a[3..3 + INTS].iter().enumerate() {
+            ints[i] = if kind >> 8 >> i & 1 == 1 {
+                let c =
+                    yan_rt::ffi::c_string(&self.str_of(v.addr())?).map_err(Stop::Unsupported)?;
+                keep.push(c);
+                keep.last().expect("just pushed").as_ptr() as i64
+            } else {
+                self.host_word(*v) as i64
+            };
+        }
+        let mut floats = [0f64; FLOATS];
+        for (d, v) in floats.iter_mut().zip(&a[3 + INTS..]) {
+            *d = v.float();
+        }
+        self.send_mirrors();
+        self.called_c = true;
+        let checks = kind & yan_rt::ffi::CHECKS;
+        let r = if f == RtFn::FfiCallF64 {
+            yan_rt::ffi::call_f64(&link, &sym, checks, ints, floats).map(Val::F)
+        } else {
+            yan_rt::ffi::call(&link, &sym, kind as u8, checks, ints, floats).map(|r| {
+                match kind as u8 {
+                    0 => self.value_from_c(r as u64),
+                    _ => Val::I(r.into()),
+                }
+            })
+        };
+        self.receive_mirrors();
+        r.map_err(Stop::Unsupported)
+    }
+}

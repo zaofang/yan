@@ -1,0 +1,16 @@
+-- C keeps a pointer between calls and sees a write made since
+-- stdout:
+-- 98 3
+
+unsafe extern "C" lib c link "c"
+  unsafe putenv(entry: Ptr[u8]) -> c_int
+  unsafe getenv(name: CStr) -> Option[Ptr[u8]]
+
+main() uses io, c =
+  var entry: List[u8] = [89, 78, 61, 97, 0]
+  unsafe  -- safety: `entry` lives as long as `putenv` keeps its address (6.8: targets live)
+    let _ = putenv(entry.as_ptr())
+    entry[3] = 98
+    match getenv(c"YN")
+      None -> io.print("unset")
+      Some(v) -> io.print("\(v.read()) \(ptr.addr(v) - ptr.addr(entry.as_ptr()))")

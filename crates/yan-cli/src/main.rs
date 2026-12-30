@@ -2120,17 +2120,17 @@ fn run_program(
     let name = file.display().to_string();
     if backend == Backend::Machine || ub.is_some() {
         return match lower_native(&name, &files, module, build) {
-            Ok(p) => machine(&p, ub),
+            Ok(p) => machine(&p, ub, false),
             Err(code) => code,
         };
     }
     // The choice is made from the MIR, not from names (6.1).
     if let Ok(m) = yan_opt::optimize(&name, module)
         && let Ok((p, _)) = yan_mir::lower_in(&m, module, build)
-        && touches_raw_memory(&p)
+        && (touches_raw_memory(&p) || reads_pointers(&m))
         && record.is_none()
     {
-        return machine(&p, None);
+        return machine(&p, None, true);
     }
     let (optimized, written);
     written = module;
@@ -2541,11 +2541,29 @@ fn touches_raw_memory(p: &yan_mir::Program) -> bool {
     blocks.any(|b| b.insts.iter().any(own))
 }
 
+/// Whether `m` looks through a pointer or at its address. The pointer may be C's, and the
+/// interpreter has no memory that it could name: a view it passes to C is a copy.
+fn reads_pointers(m: &yan_core::ast::Module) -> bool {
+    use yan_core::ast::ItemKind as K;
+    let ops = ["read", "take", "write", "offset", "addr"].map(|f| format!("std.ptr.{f}"));
+    let body = |f: &yan_core::ast::FnDef| {
+        let calls = |b| ops.iter().any(|p| yan_core::facts::calls(b, p));
+        f.body.as_ref().is_some_and(calls)
+    };
+    m.items.iter().any(|i| match &i.kind {
+        K::Fn(f) => body(f),
+        K::Inst(i) => body(&i.def),
+        K::Impl(i) => i.fns.iter().any(body),
+        _ => false,
+    })
+}
+
 /// The leak report of 6.9 (R1098).
 const LEAK_CODE: &str = "W862";
 
-/// Run `p` on the abstract-byte machine, on a thread with room for deep recursion.
-fn machine(p: &yan_mir::Program, ub: Option<UbRun>) -> ExitCode {
+/// Run `p` on the abstract-byte machine, on a thread with room for deep recursion. A `hosted` run
+/// makes C calls for real, in place of the interpreter (RFC 0237).
+fn machine(p: &yan_mir::Program, ub: Option<UbRun>, hosted: bool) -> ExitCode {
     // The thread runs in the command's local debug mode (8.3, R1492).
     let debug_mode = yan_rt::panic_text::Mode::here();
     let result = std::thread::scope(|s| {
@@ -2553,8 +2571,10 @@ fn machine(p: &yan_mir::Program, ub: Option<UbRun>) -> ExitCode {
             .stack_size(256 << 20)
             .spawn_scoped(s, || {
                 let _guard = yan_rt::stack_guard::enter_thread();
-                debug_mode
-                    .enter(|| yan_machine::run_seeded(p, ub.is_some(), ub.map_or(0, |u| u.seed)))
+                debug_mode.enter(|| match ub {
+                    None if hosted => yan_machine::run_hosted(p),
+                    _ => yan_machine::run_seeded(p, ub.is_some(), ub.map_or(0, |u| u.seed)),
+                })
             })
             .expect("a thread starts")
             .join()

@@ -3009,7 +3009,7 @@ sections = "12.1"
 
 [[entry]]
 rows = "R1282"
-topic = "an out-parameter of an extern item is a `MutView[T]` with no bound count passed as `&a` of a one-element array; C's writes are in `a` after the call on every backend, and yan-machine's host table stays closed (RFC 0151 D2)"
+topic = "an out-parameter of an extern item is a `MutView[T]` with no bound count passed as `&a` of a one-element array; C's writes are in `a` after the call on every backend, and yan-machine's host table stays closed outside `yan run` (RFC 0151 D2, RFC 0237)"
 sections = "12.5"
 
 [[entry]]
@@ -4483,3 +4483,8 @@ sections = "6.6, 6.7, 6.9"
 rows = "R1581"
 topic = "an `Option[Ptr[T]]` argument of an extern call crosses as the pointer, NULL for `None`, and such a result is `None` for NULL (#1524 item 2)"
 sections = "12.4"
+
+[[entry]]
+rows = "R1582"
+topic = "a program that uses pointers and calls C gives the same result on the interpreter as in native code: C sees each allocation it can reach at one address, and a pointer it returns, stores or keeps into one stays valid; `--ub` and `--backend machine` call only a closed table of `libm` functions (RFC 0237, #4682)"
+sections = "6.1"

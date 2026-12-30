@@ -1,0 +1,33 @@
+-- C follows pointers stored in a record, and stores and returns pointers
+-- stdout:
+-- hi you
+-- 7
+-- 42 97
+-- 43 2
+-- [120, 121, 0] 121
+
+@layout(c)
+type Iovec = { base: Ptr[u8], len: c_size }
+
+unsafe extern "C" lib c link "c"
+  unsafe writev(fd: c_int, iov: View[Iovec], n: c_int = len(iov)) -> c_ssize
+  unsafe strdup(s: CStr) -> Ptr[c_char]
+  unsafe free(p: Ptr[c_char])
+  unsafe strtol(s: Ptr[c_char], end: MutView[Ptr[c_char]], base: c_int) -> c_long
+  unsafe strcpy(to: Ptr[c_char], src: CStr) -> Ptr[c_char]
+
+main() uses io, c =
+  unsafe  -- safety: every pointer below names a live block of the length given beside it (6.8: targets live)
+    var hi: List[u8] = [104, 105, 32]
+    let you: List[u8] = [121, 111, 117, 10]
+    let iov = [Iovec(base: hi.as_ptr(), len: 3), Iovec(base: you.as_ptr(), len: 4)]
+    let n = writev(1, iov)
+    io.print("\(n)")
+    let p = strdup(c"42abc")
+    var end = [ptr.without_provenance[c_char](0)]
+    io.print("\(strtol(p, &end, 10)) \(end[0].read())")
+    p.offset(1).write(51)
+    io.print("\(strtol(p, &end, 10)) \(ptr.addr(end[0]) - ptr.addr(p))")
+    let q = strcpy(hi.as_ptr().cast[c_char](), c"xy")
+    io.print("\(hi) \(q.offset(1).read())")
+    free(p)

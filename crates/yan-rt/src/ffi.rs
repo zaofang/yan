@@ -16,6 +16,7 @@ use std::ffi::c_void;
 #[cfg(unix)]
 use std::sync::Mutex;
 
+pub mod host;
 pub mod views;
 
 pub const INTS: usize = 8;
@@ -39,7 +40,8 @@ pub const CLEAR: i64 = 1 << 17;
 /// `check` bit: the slot is `GetLastError`, not `errno` (D2). Checks reject it off Windows, where
 /// no foreign library loads anyway.
 pub const LAST_ERROR: i64 = 1 << 18;
-const CHECKS: i64 = SAVE | CLEAR | LAST_ERROR;
+/// The `check` bits of a kind word.
+pub const CHECKS: i64 = SAVE | CLEAR | LAST_ERROR;
 
 thread_local! {
     static CODE: std::cell::Cell<i32> = const { std::cell::Cell::new(0) };

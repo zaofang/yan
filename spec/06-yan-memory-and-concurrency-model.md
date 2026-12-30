@@ -7,7 +7,7 @@ This section defines the abstract machine for every layer, including raw pointer
 - Memory is a set of allocations, each with a base, size, alignment and liveness.
 - A byte is `Uninit` or `Init(u8, provenance fragment)`.
 - A pointer is (address, provenance), where provenance is (allocation id, Tree Borrows tag) or none.
-- One machine covers all layers. The reference interpreter's checked mode is its executable definition; prose and interpreter disagreeing is a spec bug. Stage 0 runs on it (section 10.4).
+- One machine covers all layers. The reference interpreter's checked mode is its executable definition; prose and interpreter disagreeing is a spec bug. Stage 0 runs on it (section 10.4). C code runs on the host: in a `yan run`, a C call sees every allocation it can reach, at one address for the whole run, and its writes and the pointers it returns or stores into them are the program's (R1582). A checked run (`--ub`) calls only a closed table of `libm` functions.
 - `conformance/ub/` holds programs that MUST be flagged with a named UB item (6.7) and programs that MUST run clean.
 
 ### 6.2 Atomics
