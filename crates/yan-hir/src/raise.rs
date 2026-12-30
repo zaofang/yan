@@ -1170,11 +1170,15 @@ struct Fold<'a> {
     uses: HashMap<String, usize>,
     /// The next tuple raised was written in parentheses (R868).
     paren_tuple: bool,
+    /// Raising the group of a marked tuple assignment (R216), whose stores print as one.
+    group: bool,
     /// Temporaries not yet placed, by name; in name order, so a failure names the same one on
     /// every run.
     pending: BTreeMap<String, Pending>,
     /// Pending temporaries bound by a std call without effects, which may go unused.
     pure: std::collections::HashSet<String>,
+    /// What each temporary reads and writes (`order::bound`).
+    bound: HashMap<String, order::Footprint>,
     /// Labels of the enclosing loops, innermost last.
     loops: Vec<String>,
     /// Labels of the enclosing guarded `match` loops, whose `break` ends a case (R1368, R1369).
@@ -1200,8 +1204,10 @@ impl<'a> Fold<'a> {
             types,
             uses,
             paren_tuple: false,
+            group: false,
             pending: BTreeMap::new(),
             pure: Default::default(),
+            bound: order::bound(stmts),
             loops: Vec::new(),
             leaving: Vec::new(),
             input: None,

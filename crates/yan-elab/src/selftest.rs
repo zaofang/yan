@@ -264,6 +264,97 @@ pub def main() uses io:
     );
 }
 
+/// A fold never trades the places of a read and a write of one binding (#4646): the element of
+/// a `par` comprehension over a descending `range` stays bound before the counter steps, and a
+/// named argument that writes a list stays bound before an argument that reads it.
+#[test]
+fn raise_keeps_reads_and_writes_of_a_binding_in_order() {
+    let src = "\
+pub def main() uses io:
+    ys = par [i for i in range(10, 0, -3)]
+    io.print(f\"{ys}\")
+";
+    let text = raised(src);
+    assert!(
+        text.contains("        x1 = i4\n        i4 += -3\n        c2.append(x1)\n"),
+        "{text}"
+    );
+    let src = "\
+def f(a: int, b: int) -> int:
+    return a * 10 + b
+
+pub def main() uses io:
+    zs = [4, 5]
+    io.print(f\"{f(b=zs.pop(), a=len(zs))}\")
+";
+    let text = raised(src);
+    assert!(
+        text.contains("    t2 = zs.pop()\n    io.print(f\"{f(len(zs), t2)}\")\n"),
+        "{text}"
+    );
+    assert_eq!(run(src), "15\n");
+    assert_eq!(run(&text), "15\n", "{text}");
+    // A temporary bound after a write folded before it keeps its place: `len(xs)` reads after
+    // `xs.pop()` in the f-string, as in the source.
+    let src = "\
+pub def main() uses io:
+    xs = [1, 2, 3]
+    io.print(f\"{xs.pop()} {len(xs)}\")
+";
+    let text = raised(src);
+    assert!(
+        text.contains("    io.print(f\"{xs.pop()} {len(xs)}\")\n"),
+        "{text}"
+    );
+    assert_eq!(run(&text), "3 2\n", "{text}");
+}
+
+/// Yan Core text raised to Yan Agent.
+fn raised_core(src: &str) -> String {
+    let (m, d) = yan_core::parse("t.yir", src);
+    assert!(d.is_empty(), "{d:?}");
+    let h = yan_hir::raise::raise(
+        &m.expect("parses"),
+        &yan_surface::TriviaTable::default(),
+        &StdInfo,
+    )
+    .expect("raises")
+    .module;
+    yan_yag::print(&yan_yag::resugar(h).expect("in the Yan Agent subset"))
+}
+
+/// The same through a temporary folded into another (#4646): `_t2` reads `x` through `_t1`, so
+/// it stays bound before `x` is assigned; `_t4` reads `xs` and stays bound before the `inout`
+/// append.
+#[test]
+fn raise_keeps_a_read_through_a_folded_temporary_before_a_write() {
+    let text = raised_core(
+        "module t
+
+fn main(cap io: Io) -> Unit {
+    var x: i64 = 1
+    let _t1: i64 = x
+    let _t2: i64 = add_checked_i64(let _t1, let 10)
+    x = 5
+    let _t3: Str = std.fmt.show[i64](let _t2)
+    std.io.print(cap io, let _t3)
+    var xs: List[i64] = std.list.new[i64]()
+    let _t4: i64 = std.list.len[i64](let xs)
+    std.list.append[i64](inout xs, sink x)
+    let _t5: Str = std.fmt.show[i64](let _t4)
+    std.io.print(cap io, let _t5)
+    ret ()
+}
+",
+    );
+    assert!(text.contains("    t2 = x + 10\n    x = 5\n"), "{text}");
+    assert!(
+        text.contains("    t4 = len(xs)\n    xs.append(x)\n"),
+        "{text}"
+    );
+    assert_eq!(run(&text.replace("def main", "pub def main")), "11\n0\n");
+}
+
 #[test]
 fn question_mark_needs_a_function_that_can_fail() {
     let g = "def g() -> int fail str:\n    fail \"x\"\n\n";

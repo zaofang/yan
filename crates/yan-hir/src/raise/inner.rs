@@ -97,6 +97,7 @@ impl<'a> Fold<'a> {
                     if self.uses(n) <= 1
                         && !super::stmt::crosses_handler(rhs, n, &ss[1..])
                         && !order::read_late(rhs, n, &ss[1..])
+                        && !self.reordered(rhs, n, &ss[1..])
                     {
                         let x = self.rhs(rhs)?;
                         let Err(x) = self.fold_single_use(n, x) else {
