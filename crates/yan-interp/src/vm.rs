@@ -2684,6 +2684,16 @@ fn foreign_call(
                 ints[i] = q.addr as i64;
                 i += 1;
             }
+            (Value::Data { fields, .. }, Scalar::NullablePtr) => {
+                if let Some((_, Value::Ptr(q))) = fields.first() {
+                    ints[i] = q.addr as i64;
+                }
+                i += 1;
+            }
+            (Value::Bool(b), Scalar::Bool) => {
+                ints[i] = i64::from(*b);
+                i += 1;
+            }
             (Value::Str(s), Scalar::CStr) => {
                 let c = yan_rt::ffi::c_string(s).map_err(host)?;
                 ints[i] = c.as_ptr() as i64;
@@ -2736,13 +2746,19 @@ fn foreign_call(
 /// The value of the raw result `r` of a call of `e` that returns no `f64`.
 fn foreign_value(e: &yan_mir::ffi::ExternFn, r: i64) -> Value {
     use yan_mir::ffi::Scalar;
+    let pointer = |r: i64| {
+        Value::Ptr(crate::ptr::PtrVal {
+            addr: r as u64,
+            prov: None,
+        })
+    };
     match e.ret {
         Some(Scalar::Int(t)) if !t.signed && t.bits == 64 => Value::Int(i128::from(r as u64)),
         Some(Scalar::Int(_)) => Value::Int(i128::from(r)),
-        Some(Scalar::Ptr) => Value::Ptr(crate::ptr::PtrVal {
-            addr: r as u64,
-            prov: None,
-        }),
+        Some(Scalar::Bool) => Value::Bool(r != 0),
+        Some(Scalar::Ptr) => pointer(r),
+        Some(Scalar::NullablePtr) if r == 0 => crate::native::none(),
+        Some(Scalar::NullablePtr) => crate::native::some(pointer(r)),
         _ => Value::Unit,
     }
 }

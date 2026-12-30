@@ -13,11 +13,11 @@ use super::bind::{Bind, bad_args};
 use super::{Key, R, Value, data, panic};
 use Value::*;
 
-fn some(v: Value) -> Value {
+pub(crate) fn some(v: Value) -> Value {
     data("Some", "value", v)
 }
 
-fn none() -> Value {
+pub(crate) fn none() -> Value {
     Value::Data {
         name: "None".into(),
         fields: Vec::new(),

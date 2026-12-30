@@ -161,6 +161,26 @@ fn a_pointer_c_returns_into_a_view_reads_its_element() {
     assert_eq!(out, (Some(0), "True\n1\n8\n".to_owned(), String::new()));
 }
 
+/// A `bool` is C's `_Bool`: a result is its low byte, and a NULL `Option[Ptr]` is `None`.
+#[test]
+fn a_bool_and_an_optional_pointer_cross_alike_on_both_backends() {
+    let src = "unsafe extern \"C\" lib c link \"c\"
+  safe abs(n: c_int) -> bool
+  safe toupper(n: bool) -> c_int
+  safe getenv(name: CStr) -> Option[Ptr[c_char]]
+
+main() uses io, c =
+  io.print(\"\\(abs(-1)) \\(abs(256)) \\(toupper(True)) \\(toupper(False))\")
+  match getenv(c\"YAN_NO_SUCH_VARIABLE\")
+    Some(_) -> io.print(\"set\")
+    None -> io.print(\"unset\")
+";
+    for (code, out, err) in run_both(src) {
+        let want = "True False 1 0\nunset\n";
+        assert_eq!((code, out.as_str()), (Some(0), want), "{err}");
+    }
+}
+
 #[test]
 fn unequal_bound_views_panic_before_the_call() {
     for (code, out, err) in run_both(UNEQUAL) {

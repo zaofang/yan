@@ -4480,6 +4480,11 @@ topic = "`--ub` reports 6.7 item 5 on the elements of a list: making a `View` of
 sections = "6.6, 6.7, 6.9"
 
 [[entry]]
+rows = "R1581"
+topic = "an `Option[Ptr[T]]` argument of an extern call crosses as the pointer, NULL for `None`, and such a result is `None` for NULL (#1524 item 2)"
+sections = "12.4"
+
+[[entry]]
 rows = "R1582"
 topic = "a capability is told apart by its name alone, so a `@capability` trait whose name is a built-in capability's interface (`Io`, `Allocator`) or binds a built-in's name (`Alloc`) is E346 at the trait, as a library named like one is E913 (R1059), and `uses io` names std's `io` in every module; a `uses` entry that names a built-in in a module whose own trait has its interface's name is E346 at the entry; in Yan Core a trait of the module, not `@std`, named like a built-in and taken by a `cap` parameter is E346 at the trait (#4663)"
 sections = "7.1, 25"
