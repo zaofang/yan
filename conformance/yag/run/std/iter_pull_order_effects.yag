@@ -1,0 +1,54 @@
+# spec: 17.3
+# rows: R508, R510, R515
+# note: a pipeline over a list's `iter()` pulls one item at a time, so the effects of the closures of `map`, `filter`, `take_while` and `drop_while` interleave with the loop body, and a closure runs only for the items its consumer pulls: none for an iterator never pulled, one for `next`, up to the first hit for `any` (#4647)
+# stdout:
+# pull 1
+# item 1
+# pull 2
+# item 2
+# test 3
+# keep 3
+# test 1
+# test 2
+# keep 2
+# while 3
+# take 3
+# while 1
+# drop 3
+# drop 1
+# rest 1
+# rest 2
+# end
+# pull 5
+# next 5
+# pull 1
+# pull 2
+# any True
+
+def show(x: int) -> int uses io:
+    io.print(f"pull {x}")
+    return x
+
+def test(x: int, tag: str) -> bool uses io:
+    io.print(f"{tag} {x}")
+    return x > 1
+
+pub def main() uses io:
+    for x in [1, 2].iter().map(lambda v: show(v)):
+        io.print(f"item {x}")
+    for x in [3, 1, 2].iter().filter(lambda v: test(v, "test")):
+        io.print(f"keep {x}")
+    for x in [3, 1, 2].iter().take_while(lambda v: test(v, "while")):
+        io.print(f"take {x}")
+    for x in [3, 1, 2].iter().drop_while(lambda v: test(v, "drop")):
+        io.print(f"rest {x}")
+    _ = [1, 2].iter().filter(lambda v: test(v, "never"))
+    io.print("end")
+    it = [5, 6, 7].iter().map(lambda v: show(v))
+    match it.next():
+        case Some(value=v):
+            io.print(f"next {v}")
+        case None:
+            io.print("none")
+    b = [1, 2, 3].iter().map(lambda v: show(v)).any(lambda v: v >= 2)
+    io.print(f"any {b}")
