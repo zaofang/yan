@@ -300,9 +300,8 @@ impl<'a, 'm> Fn<'a, 'm> {
     fn lower_stmt(&mut self, s: &'m y::Stmt) -> R<()> {
         use y::StmtKind as K;
         self.line = s.span.line;
-        if let Some(n) = yan_check::flagged_drop(&s.kind, &self.flags) {
-            self.drop_stmt(n);
-            return Ok(());
+        if let Some(d) = yan_check::flagged_drop(&s.kind, &self.flags) {
+            return self.drop_stmt(d);
         }
         if !matches!(s.kind, K::Drop(_) | K::Ret(_) | K::Fail(_)) {
             self.flush_deferred();
@@ -345,15 +344,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                         self.copy_to(&var.locals.clone(), v);
                         self.share(n, &var);
                         self.names.insert(n.clone(), var);
-                        match rhs {
-                            y::Rhs::Rest { root, moved } => {
-                                let mut all = self.rests.get(root).cloned().unwrap_or_default();
-                                all.extend(moved.iter().cloned());
-                                self.rests.insert(n.clone(), all);
-                            }
-                            _ => drop(self.rests.remove(n)),
-                        }
-                        self.bind_let(n, *mutable, rhs);
+                        self.bind_let(n, *mutable);
                     }
                     y::Pat::Wild => {}
                     p => {
@@ -367,7 +358,9 @@ impl<'a, 'm> Fn<'a, 'm> {
                 }
                 Ok(())
             }
-            K::Assign { place, rhs, .. } => {
+            K::Assign {
+                place, moved, rhs, ..
+            } => {
                 if let Some((y::Proj::Index(i), init)) = place.projs.split_last() {
                     let outer = y::Place {
                         projs: init.to_vec(),
@@ -394,13 +387,17 @@ impl<'a, 'm> Fn<'a, 'm> {
                 }
                 let (at, shape) = self.place_to_write(place)?;
                 let v = self.value(rhs, &shape)?;
-                // A field or element holds a value until it is overwritten (a move out of one
-                // consumes its root), so the old value is dropped after the new one is built.
+                // A field or element holds a value until it is overwritten, but for the parts
+                // `moved` names, so the old value is dropped after the new one is built.
                 let writes_back = matches!(rhs, y::Rhs::Proj(p)
                     if p.projs.is_empty() && self.projected.get(&p.root) == Some(place));
                 if !place.projs.is_empty() && !writes_back {
-                    let old = self.read(&at, &shape);
-                    self.glue(&shape, &old);
+                    let path = place.projs.iter().filter_map(|p| match p {
+                        y::Proj::Field(f, _) => Some(f),
+                        y::Proj::Index(_) => None,
+                    });
+                    let moved = path.fold(moved.clone(), |ps, f| values::under(&ps, f));
+                    self.drop_at(&at, &shape, moved);
                 }
                 self.write(&at, v);
                 Ok(())
@@ -616,10 +613,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 Ok(())
             }
             K::Unsafe(b) => self.block(b),
-            K::Drop(n) => {
-                self.drop_stmt(n);
-                Ok(())
-            }
+            K::Drop(d) => self.drop_stmt(d),
             K::Rhs(y::Rhs::Call(c)) => self.call(c, None),
             K::Rhs(r @ y::Rhs::Propagate { .. }) => {
                 self.value(r, &Shape::Scalar(Ty::Unit))?;

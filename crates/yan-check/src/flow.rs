@@ -90,6 +90,10 @@ pub(crate) struct Flow {
     moves: Vec<Move>,
     /// The reads in `reads` that hand an `inout` parameter back at an exit, by index.
     handed: HashSet<usize>,
+    /// The entries of `reads` that write the field at their path, by index.
+    writes: HashSet<usize>,
+    /// Each field written whole, with its path.
+    fills: Vec<(Binding, Field, Vec<Name>)>,
 }
 
 struct Move {
@@ -152,6 +156,8 @@ impl Flow {
             paths: Vec::new(),
             moves: Vec::new(),
             handed: HashSet::new(),
+            writes: HashSet::new(),
+            fills: Vec::new(),
         }
     }
 
@@ -195,6 +201,34 @@ impl Flow {
         let site = Site(self.reads.len() as u32);
         let p = self.cfg.push(self.cur, Event::Use { binding: b, site });
         self.reads.push((b, path.to_vec(), p, at, self.par.clone()));
+    }
+
+    /// A write to the field `path` of `b`: what it is a part of must still be there, it need not.
+    pub(crate) fn write(&mut self, b: Binding, path: &[Name], at: Span) {
+        self.writes.insert(self.reads.len());
+        self.read(b, path, at);
+    }
+
+    /// The field `path` of `b` has been written: it and every part below it are there again.
+    pub(crate) fn fill(&mut self, b: Binding, path: &[Name]) {
+        let field = self.path_field(b, path);
+        self.fills.push((b, field, path.to_vec()));
+        self.cfg.push(self.cur, Event::Fill { binding: b, field });
+    }
+
+    /// What each written field covers: the moved paths below it, and the linear field it is.
+    fn cover(&mut self) {
+        for (b, field, path) in std::mem::take(&mut self.fills) {
+            let below = |(i, (x, q)): (usize, &(Binding, Vec<Name>))| {
+                (*x == b && q.starts_with(&path)).then(|| Field(PATH_BASE + i as u32))
+            };
+            let linear = self.info[b.0 as usize].linear.iter().flatten();
+            let linear = linear.enumerate().filter(|(_, f)| path == [f.as_str()]);
+            let fields = self.paths.iter().enumerate().filter_map(below);
+            let fields = fields.chain(linear.map(|(i, _)| Field(i as u32)));
+            let fields = fields.collect();
+            self.cfg.cover(b, field, fields);
+        }
     }
 
     /// The exit at `at` hands the `inout` parameters `bs` back whole: each is read there.
@@ -448,6 +482,7 @@ impl Flow {
     /// `@linear` local that some path leaves unconsumed.
     pub(crate) fn finish(mut self) -> Vec<Finding> {
         self.cfg.edge(self.cur, self.exit);
+        self.cover();
         let sol = self.cfg.solve();
         let mut out = Vec::new();
         let mut reported = HashSet::new();
@@ -474,13 +509,19 @@ impl Flow {
                 });
                 continue;
             }
-            // A part overlaps the read when one path is a prefix of the other.
+            // A part overlaps the read when one path is a prefix of the other. A write needs only
+            // what its field is a part of (RFC 0119).
+            let write = self.writes.contains(&i);
             let overlap = sol
                 .field_moves(b, p)
                 .into_iter()
                 .find_map(|(f, Site(site))| {
                     let q = &self.paths.get(f.0.checked_sub(PATH_BASE)? as usize)?.1;
-                    (q.starts_with(path) || path.starts_with(q)).then(|| (q.join("."), site))
+                    let overlap = match write {
+                        true => path.len() > q.len() && path.starts_with(q),
+                        false => q.starts_with(path) || path.starts_with(q),
+                    };
+                    overlap.then(|| (q.join("."), site))
                 });
             if let Some((q, site)) = overlap {
                 reported.insert(b);

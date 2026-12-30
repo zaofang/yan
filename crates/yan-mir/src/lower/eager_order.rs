@@ -318,7 +318,7 @@ fn stmt(k: &y::StmtKind, jps: &mut Vec<String>) -> bool {
 
 fn value(r: &y::Rhs) -> bool {
     match r {
-        y::Rhs::Atom(_) | y::Rhs::Rest { .. } | y::Rhs::Closure(_) => true,
+        y::Rhs::Atom(_) | y::Rhs::Closure(_) => true,
         y::Rhs::Widen { place, .. }
         | y::Rhs::Proj(place)
         | y::Rhs::Copy(place)

@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: #1628 item 2, #1573 item 8
-- Rows: filled in when accepted
+- Rows: R1591
 
 ## Summary
 
@@ -21,7 +21,7 @@ Options:
 3. Accept the write but keep the local partial until it is rebuilt. Removes the double drop but leaves a local that has every field and still cannot be read whole, which no reader would expect.
 
 - Decision: accepted as recommended (Antonio, blanket acceptance, message cmsg_01SJnkFw57Nxa3jfs4D1y1QnE6i3xEV1qHNXp9rzcuJfgE, 2026-11-30)
-- Row: (R number once accepted)
+- Row: R1591
 
 ### D2: a field moved out on some paths only
 
@@ -33,7 +33,7 @@ Options:
 2. Make the maybe-moved write E401 permanently. Simpler, but a write after `if c: eat(h.s)` stays unwritable without an `else` branch that moves the field too.
 
 - Decision: accepted as recommended (Antonio, blanket acceptance, message cmsg_01SJnkFw57Nxa3jfs4D1y1QnE6i3xEV1qHNXp9rzcuJfgE, 2026-11-30)
-- Row: (R number once accepted)
+- Row: R1591
 
 ### D3: writes above or below a moved-out path
 
@@ -42,22 +42,22 @@ Options:
 - A write to a field of a local moved out whole stays E401, as today; the local is re-initialized only by assigning it whole.
 
 - Decision: accepted as recommended (Antonio, blanket acceptance, message cmsg_01SJnkFw57Nxa3jfs4D1y1QnE6i3xEV1qHNXp9rzcuJfgE, 2026-11-30)
-- Row: (R number once accepted)
+- Row: R1591
 
 ### D4: what does not change
 
 Fields still cannot be moved out of a local whose type has a custom drop, is an extern handle, or is reached through a view, `Rc` or `Arc` (SQ13, E413), so none of these can be written back either. A `@linear` record (5.4) whose field was moved out is consumed; writing the field back makes it whole and owed again. Reading a field that is still moved out, or reading the local whole before every moved path is written back, stays E401.
 
 - Decision: accepted as recommended (Antonio, blanket acceptance, message cmsg_01SJnkFw57Nxa3jfs4D1y1QnE6i3xEV1qHNXp9rzcuJfgE, 2026-11-30)
-- Row: (R number once accepted)
+- Row: R1591
 
 ## Spec changes
 
-4.2, Partial moves: the last sentence becomes "After a field is moved out, reading the local whole, or reading that field or a path through it, is E401 until the field is written back; a disjoint field stays readable. Writing a moved-out field re-initializes it without a drop, and a local whose moved-out fields are all written back is whole again (D1, D3, D4). A write to a field moved out on some paths only is E401 until per-field drop flags exist (D2)." R1086 is narrowed to reads and to the writes D2 and D3 keep as E401.
+4.2, Partial moves: the last sentence becomes "After a field is moved out, reading the local whole, or reading that field or a path through it, is E401 until the field is written back; a disjoint field stays readable. Writing a moved-out field re-initializes it without a drop, and a local whose moved-out fields are all written back is whole again (D1, D3, D4). A write to a field moved out on some paths only drops the old value where it is still there (D2)." R1086 is narrowed to reads and to the writes D2 and D3 keep as E401.
 
 ## Implementation notes
 
 - `yan-check` already computes definitely and maybe moved per field; D1 turns a definite-moved write into a re-initialization of that path in the same analysis, and the whole-read check asks whether any path is still moved.
-- Drop elaboration (`yan-opt/drops.rs`, "not covered yet: overwriting a field"): a write to a definitely moved path emits no drop. When the local becomes whole again, the remainder of the earlier `rest r except p` and the written fields rebuild the local (`r = R(p = new, other = _pN.other)`), so later drops and moves see one whole value and no second representation of the field state is kept (practice 12).
+- Drop elaboration (`yan-opt/drops.rs`, "not covered yet: overwriting a field"): a write to a definitely moved path emits no drop. As built (2026-12-30): each part that moves out is owned by itself (R1590), so the write defines that part again and names it, `r.p except (p) = v`, and nothing is rebuilt. The per-part drop flags of R1590 landed first, so D2's write is accepted at once.
 - D3's write above a moved path drops the remainder of the overwritten field, as a scope-end drop of that remainder would.
-- Cases: a write-back then whole read on interpreter and native with `live: 0`; a move and write-back in a loop; a write above a moved path; E401 for a write below a moved path and for a maybe-moved write (until D2's flag).
+- Cases: a write-back then whole read on interpreter and native with `live: 0`; a move and write-back in a loop; a write above a moved path; a maybe-moved write; E401 for a write below a moved path.

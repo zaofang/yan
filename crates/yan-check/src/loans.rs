@@ -922,7 +922,7 @@ impl<'g, 'm> Graph<'g, 'm> {
             Rhs::Call(c) | Rhs::Try(c) => self.call(n, c, types),
             Rhs::Propagate { call, drops, .. } => {
                 for d in drops {
-                    if let Some(b) = self.lookup(d) {
+                    if let Some(b) = self.lookup(&d.name) {
                         self.nodes[n].uses.push(b);
                     }
                 }
@@ -940,13 +940,6 @@ impl<'g, 'm> Graph<'g, 'm> {
                 self.nodes[f].exit = true;
                 v
             }
-            Rhs::Rest { root, .. } => match self.lookup(root) {
-                Some(b) => {
-                    self.access(n, b, Vec::new(), Kind::Move, self.nodes[n].span);
-                    Ve::Var(b, vec![None])
-                }
-                None => none(),
-            },
             Rhs::Ctor(Ctor::Named { fields, .. }) => Ve::Parts(
                 (fields.iter())
                     .filter_map(|(f, a)| Some((f.clone(), self.copy_atom(n, a)?)))
@@ -1920,9 +1913,9 @@ impl<'g, 'm> Graph<'g, 'm> {
                 }
                 Some(n)
             }
-            StmtKind::Drop(x) => {
+            StmtKind::Drop(d) => {
                 let n = self.node(sp, cur);
-                if let Some(b) = self.lookup(x) {
+                if let Some(b) = self.lookup(&d.name) {
                     self.access(n, b, Vec::new(), Kind::Move, sp);
                 }
                 Some(n)

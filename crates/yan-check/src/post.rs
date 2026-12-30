@@ -5,6 +5,9 @@
 //! flagged local (a `var _dN: bool = true` right after its declaration) stays `Live` when moved,
 //! provided `_dN = false` follows; only `if _dN { drop x }`, or an exit that moves it, makes it
 //! `Gone`. A run of flags after locals declared together guards their last names (`drop_flags`).
+//!
+//! A part moved out of a local is `Gone` in the same way, under the local's name and the part's
+//! path. A drop lists the parts that are gone, a part that is gone on some paths with its flag.
 
 use std::collections::{HashMap, HashSet};
 use std::mem;
@@ -13,8 +16,10 @@ use std::rc::Rc;
 use yan_core::ast::*;
 use yan_diag::{Diagnostic, Span};
 
-use crate::flags::{closure_drop_flags, drop_flags, is_flag_init, owned_binders, owned_params};
-use crate::own;
+use crate::flags::{
+    closure_drop_flags, drop_flags, flag_set, is_flag_init, owned_binders, owned_params,
+};
+use crate::own::{self, field_path};
 
 const CODE: &str = "I001";
 
@@ -23,18 +28,35 @@ enum S {
     Live,
     Gone,
     Both,
+    /// A part of a value that is gone, or of a variant the value is not: it meets any state as
+    /// that state.
+    Void,
 }
 
 type St = HashMap<Name, S>;
 type Pos = (usize, usize);
 
-/// The state key that says `root` has a remainder, so fields may be moved out of it.
-fn rest_key(root: &str) -> Name {
-    format!("{root}.#rest")
+/// The state key of the part of `root` at `path`.
+fn part_key(root: &str, path: &[Name]) -> Name {
+    format!("{root}.{}", path.join("."))
+}
+
+/// The state of the part `k` in `st`: that of a part nothing moved, when it has none of its own.
+fn part(st: &St, k: &str) -> S {
+    let root = k.split_once('.').map_or(k, |(r, _)| r);
+    let whole = || match st.get(root) {
+        Some(S::Gone) => S::Void,
+        _ => S::Live,
+    };
+    st.get(k).copied().unwrap_or_else(whole)
 }
 
 fn join(a: S, b: S) -> S {
-    if a == b { a } else { S::Both }
+    match (a, b) {
+        (S::Void, x) | (x, S::Void) => x,
+        _ if a == b => a,
+        _ => S::Both,
+    }
 }
 
 struct Local {
@@ -69,8 +91,10 @@ struct V {
     guards: HashMap<Name, Name>,
     /// Names bound by projections and `match` patterns, to what they view.
     views: own::Views,
-    /// The remainders `rest` made, to the local whose fields they own what is left of.
-    origin: HashMap<Name, Name>,
+    /// The parts that the drops of the body list, each with its flag if one has it.
+    parts: HashMap<Name, Option<Name>>,
+    /// Parts a drop listed as moved ahead of the exit that moves them.
+    leaving: Vec<Name>,
     copy: own::Ctors,
     /// Declared types of the locals and parameters, to resolve generic payloads in patterns.
     tys: HashMap<Name, Type>,
@@ -116,12 +140,9 @@ fn param_tys(ps: &[Param]) -> HashMap<Name, Type> {
         .collect()
 }
 
-fn sets_flag(s: Option<&Stmt>, f: &str, v: bool) -> bool {
-    matches!(s.map(|s| &s.kind), Some(StmtKind::Assign {
-        place: Place { root, projs, .. },
-        rhs: Rhs::Atom(Atom::Lit(Literal::Bool(b), _)),
-        ..
-    }) if root == f && projs.is_empty() && *b == v)
+/// Whether the run of flag assignments that starts `next` sets `f` to `v`.
+fn sets_flag(next: &[Stmt], f: &str, v: bool) -> bool {
+    (next.iter().map_while(flag_set)).any(|(g, b)| g == f && b == v)
 }
 
 fn jp_name(s: &Stmt) -> Option<&Name> {
@@ -159,6 +180,7 @@ impl V {
         self.copy = saved.copy.clone();
         self.captures = Rc::clone(&saved.captures);
         self.guards = flags.into_iter().map(|(x, f)| (f, x)).collect();
+        listed(b, &mut self.parts);
         let mut owned: Vec<Name> = owned_params(&self.copy, params)
             .into_iter()
             .cloned()
@@ -178,25 +200,169 @@ impl V {
         *self = V { diags, ..saved };
     }
 
-    /// What `k` consumes. A field moved out of a local consumes nothing: the local's remainder,
-    /// made by `rest` before the move, owns the other fields.
     fn consumed(&self, k: &StmtKind) -> Vec<Name> {
-        own::consumption(k, &self.views).owners().cloned().collect()
+        own::consumption(k, &self.views).whole
     }
 
-    /// A field moved out of a local needs the `rest` that took over the local's other fields.
-    fn check_partial(&mut self, k: &StmtKind, at: Span) {
+    /// The parts `k` moves out of a local, which keeps the rest. A flagged part stays `Live`: its
+    /// flag, cleared right after, says that it moved, unless `k` leaves with it (`exits`).
+    fn move_parts(&mut self, k: &StmtKind, next: &[Stmt], at: Span, exits: bool) {
         for (root, path) in own::consumption(k, &self.views).partial {
-            let Some(st) = self.st.as_ref().filter(|st| st.contains_key(&root)) else {
+            let key = part_key(&root, &path);
+            let Some(whole) = self.st.as_ref().and_then(|st| st.get(&root)).copied() else {
                 continue;
             };
-            if st.get(&rest_key(&root)) != Some(&S::Live) {
-                let path = path.join(".");
-                self.err(
-                    at,
-                    yan_diag::message("I001.rest", &[("root", &root), ("path", &path)]),
-                );
+            let left = self.leaving.iter().position(|l| *l == key);
+            if let Some(i) = left {
+                self.leaving.swap_remove(i);
             }
+            let st = self.st.as_mut().expect("reachable");
+            let bad = match (whole, part(st, &key)) {
+                _ if left.is_some() => None,
+                (S::Gone, _) | (_, S::Gone) => Some("I001.twice"),
+                (_, S::Both) => Some("I001.maybe"),
+                _ => None,
+            };
+            let flag = self.parts.get(&key).cloned().flatten();
+            if flag.is_none() {
+                st.insert(key.clone(), S::Gone);
+            }
+            // It took what was below it along.
+            let below = format!("{key}.");
+            for k in self.parts_of(&root) {
+                if k.starts_with(&below) {
+                    self.st.as_mut().expect("reachable").insert(k, S::Void);
+                }
+            }
+            if let Some(bad) = bad {
+                self.err(at, yan_diag::message(bad, &[("name", &key)]));
+            }
+            // A write that puts a value back at once leaves the flag set.
+            let filled = matches!(k, StmtKind::Assign { place, .. } if place.root == root
+                && field_path(place).is_some_and(|p| path.starts_with(&p)));
+            let kept = exits || filled;
+            if let Some(f) = flag.filter(|f| !kept && !sets_flag(next, f, false)) {
+                let msg = yan_diag::message("I001.flag_clear", &[("flag", &f), ("name", &key)]);
+                self.err(at, msg);
+            }
+        }
+    }
+
+    /// The parts of `root` that some drop lists or that were moved.
+    fn parts_of(&self, root: &str) -> Vec<Name> {
+        let own = |k: &&Name| k.split_once('.').is_some_and(|(r, _)| r == root);
+        let known = self.st.iter().flat_map(HashMap::keys);
+        let mut out: Vec<Name> = known
+            .chain(self.parts.keys())
+            .filter(own)
+            .cloned()
+            .collect();
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    /// `d`, dropped in the state `st`, lists each part that is gone and each flagged one under its
+    /// flag, and no other. A part that is there may leave with the exit that follows the drop.
+    fn check_parts(&mut self, d: &Dropped, st: &St, at: Span) {
+        let ks = self.parts_of(&d.name);
+        self.check_listed(&d.name, &d.except, ks, st, at);
+    }
+
+    /// [`Self::check_parts`] of the parts `ks` of `root`, where `parts` are listed.
+    fn check_listed(&mut self, root: &str, parts: &[Part], ks: Vec<Name>, st: &St, at: Span) {
+        let listed: HashMap<Name, &Option<Name>> = (parts.iter())
+            .map(|p| (part_key(root, &p.path), &p.flag))
+            .collect();
+        for k in ks {
+            let flag = self.parts.get(&k).cloned().flatten();
+            let listed = listed.get(&k);
+            match (part(st, &k), listed) {
+                (S::Gone, Some(None)) | (S::Void, _) => continue,
+                (S::Live, None) if flag.is_none() => continue,
+                (S::Live, Some(f)) if f.is_some() && **f == flag => continue,
+                (S::Live, Some(None)) => {
+                    self.leaving.push(k);
+                    continue;
+                }
+                _ => {}
+            }
+            let how = match listed {
+                None => "still there",
+                Some(None) => "moved",
+                Some(Some(_)) => "moved where its flag is clear",
+            };
+            let msg =
+                yan_diag::message("I001.part", &[("name", root), ("part", &*k), ("how", how)]);
+            self.err(at, msg);
+        }
+    }
+
+    /// No exit moved what the drops before it said it would.
+    fn check_leaving(&mut self, at: Span) {
+        for k in mem::take(&mut self.leaving) {
+            let root = k.split_once('.').map_or(&*k, |(r, _)| r);
+            let msg = yan_diag::message(
+                "I001.part",
+                &[("name", root), ("part", &*k), ("how", "moved")],
+            );
+            self.err(at, msg);
+        }
+    }
+
+    /// The write to the field `path` of `root` lists the parts there that have moved, and makes
+    /// them whole. `gone` are the parts the write itself moves.
+    fn fill(
+        &mut self,
+        root: &str,
+        path: &[Name],
+        moved: &[Part],
+        gone: &[(Name, Vec<Name>)],
+        next: &[Stmt],
+        at: Span,
+    ) {
+        let Some(mut st) = self.st.clone().filter(|st| st.contains_key(root)) else {
+            return;
+        };
+        st.extend(gone.iter().map(|(r, p)| (part_key(r, p), S::Gone)));
+        let at_or_below = |k: &Name| {
+            let below = k.strip_prefix(&part_key(root, path));
+            below.is_some_and(|k| k.is_empty() || k.starts_with('.'))
+        };
+        let (below, others): (Vec<Name>, Vec<Name>) =
+            (self.parts_of(root).into_iter()).partition(at_or_below);
+        self.check_listed(root, moved, below.clone(), &st, at);
+        for k in below {
+            self.filled(k, next, at);
+        }
+        // What the field is a part of must be there.
+        let gone = |k: &&Name| {
+            part_key(root, path).starts_with(&format!("{k}."))
+                && matches!(part(&st, k), S::Gone | S::Both)
+        };
+        if let Some(k) = others.iter().find(gone) {
+            self.err(at, yan_diag::message("I001.twice", &[("name", k)]));
+        }
+    }
+
+    /// The part `k` holds a new value, and its flag says so.
+    fn filled(&mut self, k: Name, next: &[Stmt], at: Span) {
+        if let Some(Some(f)) = self.parts.get(&k).cloned()
+            && !sets_flag(next, &f, true)
+        {
+            self.err(
+                at,
+                yan_diag::message("I001.flag_set", &[("flag", &*f), ("name", &*k)]),
+            );
+        }
+        self.st.as_mut().expect("reachable").insert(k, S::Live);
+    }
+
+    /// `root` holds nothing, so none of its parts is there.
+    fn void_parts(&mut self, root: &str) {
+        let ks = self.parts_of(root);
+        if let Some(st) = &mut self.st {
+            st.extend(ks.into_iter().map(|k| (k, S::Void)));
         }
     }
 
@@ -268,7 +434,7 @@ impl V {
                     .filter(|n| self.jps[*n].entry.is_some())
                     .cloned()
                     .collect();
-                self.stmt(s, stmts.get(i + 1));
+                self.stmt(s, &stmts[i + 1..]);
                 if resume && self.st.is_none() {
                     self.resume(&mut pending, &reached);
                 }
@@ -404,7 +570,12 @@ impl V {
                 *s = S::Gone;
             }
         }
-        for n in drops {
+        for (root, path) in own::consumption(k, &self.views).partial {
+            st.insert(part_key(&root, &path), S::Gone);
+        }
+        for d in drops {
+            self.check_parts(d, &st, at);
+            let n = &d.name;
             match st.get(n).copied() {
                 None => self.err(at, yan_diag::message("I001.drop_list", &[("name", n)])),
                 Some(S::Live) => {
@@ -419,12 +590,23 @@ impl V {
         self.st = saved;
     }
 
-    fn consume(&mut self, k: &StmtKind, next: Option<&Stmt>, at: Span, exits: bool) {
-        self.check_partial(k, at);
+    fn consume(&mut self, k: &StmtKind, next: &[Stmt], at: Span, exits: bool) {
+        self.move_parts(k, next, at, exits);
+        if let (StmtKind::Drop(d), Some(st)) = (k, self.st.clone()) {
+            self.check_parts(d, &st, at);
+        }
         for n in &self.consumed(k) {
             let Some(s) = self.st.as_ref().and_then(|st| st.get(n)).copied() else {
                 continue;
             };
+            if !matches!(k, StmtKind::Drop(_)) {
+                let st = self.st.clone().expect("reachable");
+                let gone = |k: &Name| matches!(part(&st, k), S::Gone | S::Both);
+                if let Some(k) = self.parts_of(n).into_iter().find(gone) {
+                    self.err(at, yan_diag::message("I001.twice", &[("name", &k)]));
+                }
+            }
+            self.void_parts(n);
             if let Some(f) = self.flag_of(n) {
                 if matches!(k, StmtKind::Drop(_)) {
                     self.err(
@@ -498,10 +680,19 @@ impl V {
 
     fn same(&mut self, want: &St, at: Span, what: &str) {
         let Some(st) = self.st.clone() else { return };
-        let mut names: Vec<&Name> = want.keys().collect();
+        let mut names: Vec<&Name> = want.keys().chain(st.keys()).collect();
         names.sort();
+        names.dedup();
         for n in names {
-            if st.get(n) != Some(&want[n]) {
+            let fits = match n.split_once('.') {
+                Some((r, _)) if want.contains_key(r) => {
+                    let w = part(want, n);
+                    join(part(&st, n), w) == w
+                }
+                Some(_) => true,
+                None => want.get(n).is_none_or(|w| st.get(n) == Some(w)),
+            };
+            if !fits {
                 self.err(
                     at,
                     yan_diag::message("I001.state", &[("name", n), ("what", what)]),
@@ -510,15 +701,36 @@ impl V {
         }
     }
 
+    /// `want` with the state here of each part it says is no part of its value.
+    fn met(&self, mut want: St) -> St {
+        for (k, s) in self.st.iter().flatten().filter(|(k, _)| k.contains('.')) {
+            if part(&want, k) == S::Void {
+                want.insert(k.clone(), *s);
+            }
+        }
+        want
+    }
+
     fn restrict(&self, within: &St) -> St {
-        let st = self.st.as_ref();
-        within
-            .keys()
-            .filter_map(|k| Some((k.clone(), *st?.get(k)?)))
+        let st = self.st.iter().flatten();
+        st.filter(|(k, _)| within.contains_key(k.split_once('.').map_or(k.as_str(), |(r, _)| r)))
+            .map(|(k, s)| (k.clone(), *s))
             .collect()
     }
 
-    fn stmt(&mut self, s: &Stmt, next: Option<&Stmt>) {
+    fn stmt(&mut self, s: &Stmt, next: &[Stmt]) {
+        self.stmt_inner(s, next);
+        let cleanup = match &s.kind {
+            StmtKind::Drop(_) => true,
+            StmtKind::If { cond, then, .. } => self.guarded(cond, then).is_some(),
+            _ => flag_set(s).is_some(),
+        };
+        if !cleanup {
+            self.check_leaving(s.span);
+        }
+    }
+
+    fn stmt_inner(&mut self, s: &Stmt, next: &[Stmt]) {
         let at = s.span;
         if let StmtKind::Let { rhs, .. } | StmtKind::Assign { rhs, .. } | StmtKind::Rhs(rhs) =
             &s.kind
@@ -557,23 +769,26 @@ impl V {
                         self.declare(n);
                     }
                 }
-                if let (Rhs::Rest { root, .. }, Pat::Bind(x)) = (rhs, pat) {
-                    let origin = self.origin.get(root).unwrap_or(root).clone();
-                    if let Some(st) = &mut self.st {
-                        st.insert(rest_key(&origin), S::Live);
-                    }
-                    self.origin.insert(x.clone(), origin);
-                }
             }
-            StmtKind::Assign { place, rhs, .. } => {
+            StmtKind::Assign {
+                place, moved, rhs, ..
+            } => {
                 self.closure(rhs, at);
                 self.consume(&s.kind, next, at, false);
                 let x = &place.root;
+                if let Some(path) = field_path(place).filter(|p| !p.is_empty()) {
+                    let gone = own::consumption(&s.kind, &self.views).partial;
+                    self.fill(x, &path, moved, &gone, next, at);
+                }
                 if place.projs.is_empty()
                     && let Some(old) = self.st.as_ref().and_then(|st| st.get(x)).copied()
                 {
                     if old != S::Gone {
                         self.err(at, yan_diag::message("I001.overwrite", &[("name", x)]));
+                    }
+                    // The new value is whole.
+                    for k in self.parts_of(x) {
+                        self.filled(k, next, at);
                     }
                     if let Some(f) = self.flag_of(x) {
                         if !sets_flag(next, &f, true) {
@@ -606,9 +821,12 @@ impl V {
                 then,
                 els: None,
             } if self.guarded(cond, then).is_some() => {
-                let x = self.guarded(cond, then).expect("checked");
+                let d = self.guarded(cond, then).expect("checked");
+                let st = self.st.clone().expect("reachable");
+                self.check_parts(&d, &st, at);
+                self.void_parts(&d.name);
                 if let Some(st) = &mut self.st {
-                    st.insert(x, S::Gone);
+                    st.insert(d.name, S::Gone);
                 }
             }
             StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
@@ -626,6 +844,9 @@ impl V {
                 let mut ends = Vec::new();
                 for (p, b) in arms {
                     self.st = Some(pre.clone());
+                    if let Some(v) = &base {
+                        self.rule_out(p, v);
+                    }
                     let ty = match scrutinee {
                         Atom::Name(x, _) => self.tys.get(x),
                         Atom::Lit(..) => None,
@@ -694,7 +915,11 @@ impl V {
                 if matches!(s.kind, StmtKind::Break { .. }) {
                     match self.loops[i].brk.clone() {
                         None => self.loops[i].brk = self.st.clone(),
-                        Some(t) => self.same(&t, at, &yan_diag::message("post.other_breaks", &[])),
+                        Some(t) => {
+                            let t = self.met(t);
+                            self.same(&t, at, &yan_diag::message("post.other_breaks", &[]));
+                            self.loops[i].brk = Some(t);
+                        }
                     }
                 } else {
                     self.same(
@@ -713,7 +938,9 @@ impl V {
                     match jp.entry {
                         Some(want) => {
                             self.st = Some(self.restrict(&want));
+                            let want = self.met(want);
                             self.same(&want, at, &yan_diag::message("post.join_point", &[]));
+                            self.jps.get_mut(name).expect("found").entry = Some(want);
                         }
                         None => {
                             let entry = self.restrict(&jp.decl);
@@ -753,8 +980,25 @@ impl V {
         }
     }
 
+    /// The parts of what `v` views that a value matching `p` does not have.
+    fn rule_out(&mut self, p: &Pat, v: &own::View) {
+        let base = part_key(&v.root, &v.path);
+        let base = base.trim_end_matches('.');
+        for k in self.parts_of(&v.root) {
+            let Some(path) = k.strip_prefix(base).and_then(|k| k.strip_prefix('.')) else {
+                continue;
+            };
+            let path: Vec<Name> = path.split('.').map(Into::into).collect();
+            if own::rules_out(p, &self.copy, &path)
+                && let Some(st) = &mut self.st
+            {
+                st.insert(k, S::Void);
+            }
+        }
+    }
+
     /// `if _dN { drop x }` for the flag of `x`.
-    fn guarded(&self, cond: &Atom, then: &Block) -> Option<Name> {
+    fn guarded(&self, cond: &Atom, then: &Block) -> Option<Dropped> {
         let (
             Atom::Name(f, _),
             [
@@ -767,19 +1011,54 @@ impl V {
         else {
             return None;
         };
-        (self.flag_of(x).as_deref() == Some(f)).then(|| x.clone())
+        (self.flag_of(&x.name).as_deref() == Some(f)).then(|| x.clone())
     }
 }
 
+/// The parts that the drops in `b` list. A closure's body has its own.
+fn listed(b: &Block, out: &mut HashMap<Name, Option<Name>>) {
+    let mut note = |d: &Dropped| {
+        for p in &d.except {
+            let flag = out.entry(part_key(&d.name, &p.path)).or_default();
+            *flag = flag.take().or_else(|| p.flag.clone());
+        }
+    };
+    for s in &b.stmts {
+        match &s.kind {
+            StmtKind::Drop(d) => note(d),
+            StmtKind::Assign { place, moved, .. } if !moved.is_empty() => note(&Dropped {
+                name: place.root.clone(),
+                except: moved.clone(),
+            }),
+            _ => {}
+        }
+        match &s.kind {
+            StmtKind::Let { rhs, .. } | StmtKind::Assign { rhs, .. } | StmtKind::Rhs(rhs) => {
+                if let Rhs::Propagate { drops, .. } = rhs {
+                    drops.iter().for_each(&mut note);
+                }
+            }
+            _ => {}
+        }
+    }
+    let inner = b.stmts.iter().flat_map(yan_core::bindings::children);
+    inner.for_each(|b| listed(b, out));
+}
+
 fn merge(pre: &St, ends: Vec<St>) -> Option<St> {
-    let mut it = ends.into_iter();
+    let mut it = ends.iter();
     let first = it.next()?;
-    Some(
-        pre.keys()
-            .filter_map(|k| {
-                let v = it.clone().fold(*first.get(k)?, |a, e| join(a, e[k]));
-                Some((k.clone(), v))
-            })
-            .collect(),
-    )
+    let part_of_pre = |k: &&Name| k.split_once('.').is_some_and(|(r, _)| pre.contains_key(r));
+    let parts: HashSet<&Name> = (ends.iter().flat_map(HashMap::keys))
+        .filter(part_of_pre)
+        .collect();
+    let whole = pre.keys().filter(|k| !k.contains('.')).filter_map(|k| {
+        let v = it.clone().fold(*first.get(k)?, |a, e| join(a, e[k]));
+        Some((k.clone(), v))
+    });
+    let parts = parts.into_iter().map(|k| {
+        let states = ends.iter().map(|e| part(e, k));
+        (k.clone(), states.reduce(join).expect("an end"))
+    });
+    Some(whole.chain(parts).collect())
 }

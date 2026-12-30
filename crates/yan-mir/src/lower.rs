@@ -704,12 +704,10 @@ struct Fn<'a, 'm> {
     pipes: HashMap<String, pipe::Lazy>,
     /// Closure literals by the name they are bound to, for the eager `iter` adapters.
     closures: eager_order::Literals<'m>,
-    /// A remainder made by `rest`, to every path of its type that was moved out of it.
-    rests: HashMap<String, Vec<Vec<String>>>,
     /// Names of an enclosing frame whose `drop` in a branch waits for the exit that follows.
-    deferred: Vec<String>,
+    deferred: Vec<y::Dropped>,
     /// The drop list of the `?` being lowered, for a capability operation whose replay can diverge.
-    replay_drops: Vec<String>,
+    replay_drops: Vec<y::Dropped>,
     /// Each flagged local to its drop flag (5.3).
     flags: HashMap<String, String>,
     /// Whether the program counts steps and allocations for `cost` bounds (R610).
@@ -773,7 +771,6 @@ impl<'a, 'm> Fn<'a, 'm> {
             frame_plain: Vec::new(),
             pipes: HashMap::new(),
             closures: Default::default(),
-            rests: HashMap::new(),
             deferred: Vec::new(),
             replay_drops: Vec::new(),
             flags: HashMap::new(),
@@ -1416,11 +1413,11 @@ mod selftest {
     }
 
     #[test]
-    fn a_rest_moves_nothing() {
-        let src = "module t\nrecord P { pub a: Str, pub b: Str }\nfn main() -> Unit {\n let p: P = P { a: \"x\", b: \"y\" }\n let r: P = rest p except a\n let a: Str = p.a\n let t: Str = move a\n ret ()\n}\n";
+    fn a_drop_in_place_marks_the_parts_it_drops() {
+        let src = "module t\nrecord P { pub a: Str, pub b: Str }\nfn main() -> Unit {\n let p: P = P { a: \"x\", b: \"y\" }\n let a: Str = move p.a\n drop p except (a)\n let t: Str = move a\n ret ()\n}\n";
+        // `p.a`, then `p.b`, then `a`.
         let m = moves(src);
-        assert_eq!(m.len(), 1, "{m:?}");
-        assert_eq!(m[0].len(), 1, "{m:?}");
+        assert_eq!(m, [[Loc::Local(0)], [Loc::Local(1)], [Loc::Local(2)]]);
     }
 
     #[test]

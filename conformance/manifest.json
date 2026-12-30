@@ -7335,13 +7335,14 @@
     "4.2"
    ],
    "rows": [
-    "R1086"
+    "R1086",
+    "R1591"
    ],
    "flags": [],
    "expect": [
     {
      "code": "E401",
-     "line": 16,
+     "line": 19,
      "col": 5
     }
    ]
@@ -30518,6 +30519,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/ffi/moved_field_is_written_back.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1591"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "drop 10\nwhole\ndrop 15\ndrop 11\n36\ndrop 20\nwhole\ndrop 25\ndrop 21\ndrop 20\nwhole\ndrop 25\ndrop 21\n45 25\ndrop 30\ndrop 31\ndrop 32\ndrop 31\n61\ndrop 40\ndrop 41\nwhole\ndrop 45\ndrop 46\ndrop 42\ndrop 40\ndrop 41\nwhole\ndrop 45\ndrop 46\ndrop 42\n131 91\ndrop 50\nmid\ndrop 55\ndrop 51\ndrop 50\nmid\ndrop 51\n50 50\ndrop 60\ndrop 65\ndrop 61\n126\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/ffi/optional_pointer_crosses_as_null.yn",
    "kind": "run",
    "milestone": "M3",
@@ -30546,6 +30562,21 @@
    "flags": [],
    "expect": [],
    "stdout": "open True\nclosed True\nin a record True\nclosed True\ngiven up True\nfclose 0\nclosed True\nno stream\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/ffi/partly_moved_value_drops_in_place.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "5.4"
+   ],
+   "rows": [
+    "R1590"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "drop 10\nmid\ndrop 99\ndrop 11\ndrop 12\n109\nmid\ndrop 99\ndrop 10\ndrop 11\ndrop 12\n99\ndrop 20\nmid\ndrop 21\ndrop 22\ndrop 29\n20\ndrop 29\nmid\ndrop 20\ndrop 21\ndrop 22\n29\nmid\ndrop 20\ndrop 21\ndrop 22\ndrop 29\n5\ndrop 1\nmid\ndrop 2\ndrop 3\n3\nmid\ndrop 1\ndrop 2\ndrop 3\n2\ndrop 1\nmid\ndrop 3\n1\ndrop 41\ndrop 40\ndrop 42\nmid\ndrop 42\ndrop 40\ndrop 41\n41 42\ndrop 50\ndrop 51\ndrop 52\ndrop 62\ndrop 60\ndrop 61\ndrop 50\ndrop 51\ndrop 52\ndrop 62\ndrop 60\ndrop 61\n112 62\ndrop 70\nmid\ndrop 71\ndrop 72\nmid\ndrop 70\ndrop 71\ndrop 72\n70 0\ndrop 1\nmid\ndrop 2\n1\ndrop 4\nmid\ndrop 3\n4\n",
    "exit": 0
   },
   {
@@ -30593,6 +30624,21 @@
    "flags": [],
    "expect": [],
    "stdout": "65\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/ffi/temporary_drops_with_its_statement.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "5.4"
+   ],
+   "rows": [
+    "R1588"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "close 2\nclose 1\nbound 3\nclose 3\ndiscarded\nsum 14\nclose 4\nin 5\nclose 5\nclose 6\nthen\nclose 7\nturn 1\nclose 7\nturn 2\nclose 7\neach 8\nclose 8\nclose 9\nclose 10\nboth\nend\n",
    "exit": 0
   },
   {

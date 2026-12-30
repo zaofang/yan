@@ -442,6 +442,19 @@ fn ctor(c: &Ctor) -> String {
     }
 }
 
+/// `what`, but for the parts `ps` of it that have moved.
+fn except(what: String, ps: &[Part]) -> String {
+    let part = |p: &Part| node("part", &[names(&p.path), opt(&p.flag, Clone::clone)]);
+    match ps {
+        [] => what,
+        ps => node("except", &[what, list(ps, part)]),
+    }
+}
+
+fn dropped(d: &Dropped) -> String {
+    except(d.name.clone(), &d.except)
+}
+
 fn rhs(r: &Rhs) -> String {
     match r {
         Rhs::Atom(a) => atom(a),
@@ -450,9 +463,11 @@ fn rhs(r: &Rhs) -> String {
             call: c,
             via,
             drops,
-        } => node("propagate", &[call(c), opt(via, path), names(drops)]),
+        } => node(
+            "propagate",
+            &[call(c), opt(via, path), list(drops, dropped)],
+        ),
         Rhs::Try(c) => node("try", &[call(c)]),
-        Rhs::Rest { root, moved } => node("rest", &[root.clone(), list(moved, |m| names(m))]),
         Rhs::Ctor(c) => ctor(c),
         Rhs::Proj(p) => node("proj", &[place(p)]),
         Rhs::Copy(p) => node("copy", &[place(p)]),
@@ -547,9 +562,10 @@ fn stmt(s: &Stmt) -> String {
         ),
         StmtKind::Assign {
             place: p,
+            moved,
             rhs: r,
             rhs_span,
-        } => node("assign", &[place(p), rhs(r), sp(rhs_span)]),
+        } => node("assign", &[except(place(p), moved), rhs(r), sp(rhs_span)]),
         StmtKind::If { cond, then, els } => node("if", &[atom(cond), block(then), opt(els, block)]),
         StmtKind::Match { scrutinee, arms } => node(
             "match",
@@ -616,7 +632,7 @@ fn stmt(s: &Stmt) -> String {
         StmtKind::Asm { template, operands } => {
             node("asm", &[q(template), list(operands, asm_operand)])
         }
-        StmtKind::Drop(n) => node("drop", std::slice::from_ref(n)),
+        StmtKind::Drop(d) => node("drop", &[dropped(d)]),
         StmtKind::Reuse { name, ctor: c } => node("reuse", &[name.clone(), ctor(c)]),
         StmtKind::Rhs(r) => node("rhs", &[rhs(r)]),
     };

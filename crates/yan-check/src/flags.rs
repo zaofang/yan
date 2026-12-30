@@ -18,6 +18,18 @@ pub(crate) fn is_flag_init(s: &Stmt) -> Option<&Name> {
     }
 }
 
+/// The flag a statement sets and to what, if it is `f = true` or `f = false`.
+pub(crate) fn flag_set(s: &Stmt) -> Option<(&Name, bool)> {
+    match &s.kind {
+        StmtKind::Assign {
+            place: Place { root, projs, .. },
+            rhs: Rhs::Atom(Atom::Lit(Literal::Bool(b), _)),
+            ..
+        } if projs.is_empty() => Some((root, *b)),
+        _ => None,
+    }
+}
+
 /// Each flagged local of a body to its flag. Closure bodies are left to their own call.
 /// `c` is the module's [`own::ctors`], which says which locals are copy and so carry no flag.
 ///
@@ -70,6 +82,10 @@ fn walk<'a>(c: &own::Ctors, mut group: Vec<&'a Name>, b: &'a Block, out: &mut Ha
         }
         let s = &b.stmts[i];
         i += 1;
+        // The flags of what the group's statement moved are cleared before its own begin.
+        if flag_set(s).is_some() {
+            continue;
+        }
         group.clear();
         match &s.kind {
             StmtKind::Let { pat, ty, rhs, .. } if !matches!(rhs, Rhs::Proj(_)) => {
@@ -132,7 +148,7 @@ pub(crate) fn owned_params<'a>(c: &own::Ctors, params: &'a [Param]) -> Vec<&'a N
 }
 
 /// The flag-guarded cleanup emitted by drop elaboration.
-pub fn flagged_drop<'a>(k: &'a StmtKind, flags: &HashMap<Name, Name>) -> Option<&'a Name> {
+pub fn flagged_drop<'a>(k: &'a StmtKind, flags: &HashMap<Name, Name>) -> Option<&'a Dropped> {
     let StmtKind::If {
         cond: Atom::Name(f, _),
         then,
@@ -144,10 +160,10 @@ pub fn flagged_drop<'a>(k: &'a StmtKind, flags: &HashMap<Name, Name>) -> Option<
     match then.stmts.as_slice() {
         [
             Stmt {
-                kind: StmtKind::Drop(n),
+                kind: StmtKind::Drop(d),
                 ..
             },
-        ] if flags.get(n) == Some(f) => Some(n),
+        ] if flags.get(&d.name) == Some(f) => Some(d),
         _ => None,
     }
 }

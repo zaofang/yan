@@ -1,0 +1,131 @@
+-- spec: 4.2
+-- rows: R1591
+-- note: a write to a field that moved out drops nothing and makes the value whole again, in a loop too; where the field moved on some paths only, the write drops the old value where it is still there; a write above a moved field drops what was left beside it
+-- stdout:
+-- drop 10
+-- whole
+-- drop 15
+-- drop 11
+-- 36
+-- drop 20
+-- whole
+-- drop 25
+-- drop 21
+-- drop 20
+-- whole
+-- drop 25
+-- drop 21
+-- 45 25
+-- drop 30
+-- drop 31
+-- drop 32
+-- drop 31
+-- 61
+-- drop 40
+-- drop 41
+-- whole
+-- drop 45
+-- drop 46
+-- drop 42
+-- drop 40
+-- drop 41
+-- whole
+-- drop 45
+-- drop 46
+-- drop 42
+-- 131 91
+-- drop 50
+-- mid
+-- drop 55
+-- drop 51
+-- drop 50
+-- mid
+-- drop 51
+-- 50 50
+-- drop 60
+-- drop 65
+-- drop 61
+-- 126
+
+unsafe extern "C" lib c link "c"
+  unsafe write(fd: c_int, s: View[u8], n: c_size = len(s)) -> c_ssize uses none
+
+say(text: str) -> () =
+  var bytes: List[u8] = []
+  for b in "\(text)\n".bytes()
+    bytes.append(b)
+  unsafe  -- safety: `write` reads the bytes of the view, which lives through the call (6.8: view targets live)
+    let _ = write(1, bytes)
+
+type Loud = { n: int }
+
+impl Drop for Loud
+  drop(var self) = say("drop \(self.n)")
+
+type P = { a: Loud, b: Loud }
+
+type Q = { p: P, c: Loud }
+
+mk(n: int) -> P = P(a: Loud(n: n), b: Loud(n: n + 1))
+
+eat(take l: Loud) -> int = l.n
+
+show(p: P) -> int = p.a.n + p.b.n
+
+give(take p: P) -> int = p.a.n
+
+plain() -> int =
+  var p = mk(10)
+  let k = eat(p.a)
+  p.a = Loud(n: 15)
+  say("whole")
+  k + show(p)
+
+swap(c: bool) -> int =
+  var p = mk(20)
+  var k = 0
+  if c
+    k = eat(p.a)
+  p.a = Loud(n: 25)
+  say("whole")
+  k + give(p)
+
+turns(n: int) -> int =
+  var p = mk(30)
+  var k = 0
+  for i in range(n)
+    k += eat(p.a)
+    p.a = Loud(n: 31 + i)
+  k
+
+above(c: bool) -> int =
+  var q = Q(p: mk(40), c: Loud(n: 42))
+  var k = 0
+  if c
+    k = eat(q.p.a)
+  q.p = mk(45)
+  say("whole")
+  k + show(q.p)
+
+some(c: bool) -> int =
+  var p = mk(50)
+  let k = eat(p.a)
+  if c
+    p.a = Loud(n: 55)
+  say("mid")
+  k
+
+through() -> int =
+  var p = mk(60)
+  p.a = next(p.a)
+  show(p)
+
+next(take l: Loud) -> Loud = Loud(n: l.n + 5)
+
+main() uses io =
+  io.print("\(plain())")
+  io.print("\(swap(1 > 0)) \(swap(1 > 2))")
+  io.print("\(turns(2))")
+  io.print("\(above(1 > 0)) \(above(1 > 2))")
+  io.print("\(some(1 > 0)) \(some(1 > 2))")
+  io.print("\(through())")
