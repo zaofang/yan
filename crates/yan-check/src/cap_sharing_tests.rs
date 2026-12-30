@@ -51,6 +51,17 @@ fn codes(src: &str) -> Vec<(String, u32)> {
         .collect()
 }
 
+/// The error codes of the module `module t` followed by `src`, without `PRELUDE`.
+fn alone(src: &str) -> Vec<String> {
+    let src = format!("module t\n{src}");
+    let (m, d) = yan_core::parse("t.yir", &src);
+    assert!(d.is_empty(), "{d:?}");
+    (check("t.yir", &src, &m.unwrap()).into_iter())
+        .filter(|d| d.code.starts_with('E'))
+        .map(|d| d.code)
+        .collect()
+}
+
 fn at(code: &str, line: u32) -> Vec<(String, u32)> {
     vec![(code.to_owned(), line)]
 }
@@ -157,4 +168,121 @@ fn a_closure_with_an_exclusive_capability_borrowed_by_two_branches_is_e417() {
 }
 ";
     assert_eq!(codes(src), at("E417", 8));
+}
+
+#[test]
+fn a_capability_whose_trait_the_module_does_not_declare_is_exclusive() {
+    // A sibling module's or a dependency's capability: the linker copies the functions that
+    // use it, never its trait, so only the `cap` type names it.
+    let src = "fn other(cap meter: Meter) -> i64 {
+    ret 1
+}
+fn f(cap meter: Meter) -> i64 {
+    par {
+        { let a: i64 = other(cap meter) }
+        { let b: i64 = other(cap meter) }
+    }
+    let h: par Fn(let i64) -> i64 = fn [let meter](let x: i64) -> i64 {
+        let y: i64 = other(cap meter)
+        ret y
+    }
+    let r: i64 = both_meter(cap meter, let h)
+    ret r
+}
+fn both_meter(cap meter: Meter, let f: par Fn(let i64) -> i64) -> i64 {
+    let r: i64 = f(let 1)
+    ret r
+}
+";
+    assert_eq!(
+        codes(src),
+        [("E402".to_owned(), 7), ("E417".to_owned(), 13)]
+    );
+}
+
+#[test]
+fn the_class_follows_the_module_s_own_trait_over_a_built_in_name() {
+    // The module's own `Io` is a user capability; a record named like one changes nothing.
+    let own = "trait Io {
+    fn poke(let self: Self) -> i64
+}
+fn f(cap io: Io) -> Unit {
+    par {
+        { let a: i64 = poke(let io) }
+        { let b: i64 = poke(let io) }
+    }
+    ret ()
+}
+";
+    assert_eq!(alone(own), ["E402"]);
+    // A record named like a capability another module declares leaves that capability exclusive
+    // and std's `io` and `time` shared.
+    let record = "record Meter { n: i64 }
+fn other(cap meter: Meter) -> i64 {
+    ret 1
+}
+fn g(cap meter: Meter) -> Unit {
+    par {
+        { let a: i64 = other(cap meter) }
+        { let b: i64 = other(cap meter) }
+    }
+    ret ()
+}
+fn f(cap io: Io, cap time: Time) -> Unit {
+    let m: Meter = Meter { n: 1 }
+    par {
+        { std.io.print(cap io, let \"a\") }
+        { let a: Instant = std.time.now(cap time) }
+        { let b: Instant = std.time.now(cap time) }
+    }
+    ret ()
+}
+";
+    assert_eq!(alone(record), ["E402"]);
+}
+
+#[test]
+fn a_foreign_library_capability_is_shared() {
+    let src = "unsafe extern \"C\" lib c link \"c\" {
+    unsafe fn abs(x: i32) -> i32
+}
+fn g(cap c: C) -> i64 {
+    ret 1
+}
+fn f(cap c: C) -> Unit {
+    par {
+        { let a: i64 = g(cap c) }
+        { let b: i64 = g(cap c) }
+    }
+    ret ()
+}
+";
+    assert_eq!(codes(src), []);
+}
+
+#[test]
+fn a_plain_trait_is_no_capability() {
+    // Only a `cap` position makes a trait a capability: the structural facts do not declare a
+    // trait, so `dyn` of one keeps its auto traits and its layout facts.
+    let src = "module t
+trait Show {
+    fn show(let self: Self) -> i64
+}
+record P { n: i64 }
+";
+    let (m, _) = yan_core::parse("t.yir", src);
+    let decls = yan_core::facts::decls(&m.unwrap().items);
+    assert!(decls.contains_key("P") && !decls.contains_key("Show"));
+    let dyn_in_branches = "trait Show {
+    fn show(let self: Self) -> i64
+}
+fn f(let x: dyn Show) -> Unit {
+    par {
+        { let a: i64 = Show.show(let x) }
+        { let b: i64 = Show.show(let x) }
+    }
+    ret ()
+}
+";
+    assert_eq!(alone(dyn_in_branches), Vec::<String>::new());
 }

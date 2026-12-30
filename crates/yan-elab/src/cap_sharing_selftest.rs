@@ -90,3 +90,78 @@ def both() -> int uses io, time, env, rand:
 ";
     assert_eq!(codes(src), Vec::<String>::new());
 }
+
+/// The error codes of elaborating and checking `main` as module `main` of a package whose
+/// `counting` module is `counting` (RFC 0084).
+fn pkg_codes(main: &str, counting: &str) -> Vec<String> {
+    let parse = |s: &str| {
+        let (m, d) = yan_yag::parse("t.yag", s, false);
+        assert!(d.is_empty(), "{d:?}");
+        m.expect("parses")
+    };
+    let load = |n: &str| (n == "counting").then(|| parse(counting));
+    let env = PackageEnv {
+        this: "main".into(),
+        modules: ["main", "counting"].map(String::from).to_vec(),
+        options: Vec::new(),
+        deps: Vec::new(),
+        load: &load,
+    };
+    let Ok((y, _, d)) = elaborate_pkg(
+        "main.yag",
+        main,
+        &parse(main),
+        Options::default(),
+        None,
+        Some(&env),
+    ) else {
+        panic!("elaborates");
+    };
+    let checked = yan_check::check("main.yag", main, &y);
+    d.iter()
+        .chain(&checked)
+        .filter(|d| d.severity == yan_diag::Severity::Error)
+        .map(|d| d.code.clone())
+        .collect()
+}
+
+#[test]
+fn a_capability_of_another_module_is_exclusive_too() {
+    // The copies of `counting.one` and `counting.twice` name `Counter` by type only.
+    let counting = "@capability
+pub trait Counter:
+    def bump(self: Self) -> int: ...
+
+pub def one() -> int uses counter:
+    return 1
+
+pub def twice(f: par Callable[[int], int]) -> int uses counter:
+    par:
+        a = f(1)
+        b = f(2)
+    return a + b
+";
+    let branches = "pub def both() -> int uses counter:
+    par:
+        a = counting.one()
+        b = counting.one()
+    return a + b
+";
+    assert_eq!(pkg_codes(branches, counting), ["E402"]);
+    let argument = "pub def run() -> int uses counter:
+    return counting.twice(lambda x: counting.one() + x)
+";
+    assert_eq!(pkg_codes(argument, counting), ["E417"]);
+    let body = "pub def all(xs: list[int]) -> list[int] uses counter:
+    return par [counting.one() + x for x in xs]
+";
+    assert_eq!(pkg_codes(body, counting), ["E417"]);
+    // `io` stays std's beside the other module's capability.
+    let std_io = "pub def both() -> int uses io, counter:
+    par:
+        io.print(\"a\")
+        io.print(\"b\")
+    return counting.one()
+";
+    assert!(pkg_codes(std_io, counting).is_empty());
+}

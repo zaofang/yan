@@ -217,7 +217,6 @@ impl Globals {
             (_, Some(vs)) => Body::Sum(vs.iter().map(|(v, fs)| (v.clone(), fields(fs))).collect()),
             _ if self.thread_affine.contains(name) => Body::Capability {
                 thread_affine: true,
-                exclusive: false,
             },
             _ => return None,
         };

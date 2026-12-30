@@ -138,7 +138,6 @@ use yan_callgraph::{Cap, Edge, Graph};
 use yan_core::ast::*;
 use yan_core::auto_traits::{auto_traits, holds_mutex};
 use yan_core::bindings::Site;
-use yan_core::facts::exclusive_capability;
 use yan_core::failing::call_fail_type;
 use yan_core::{intrinsics, subst, type_text};
 use yan_diag::{Applicability, Diagnostic, Span};
@@ -772,6 +771,8 @@ struct Globals<'m> {
     /// Which of `traits` declare std traits (`yan_core::trait_call::is_std_declaration`).
     std_traits: HashSet<String>,
     decls: HashMap<String, yan_core::facts::Decl>,
+    /// The sharing class of the capabilities the module's `cap` types name (7.1, R342).
+    sharing: yan_core::sharing::Sharing,
     /// Records marked `@newtype`: one `value` field over the base type.
     newtypes: HashSet<String>,
     /// Impl methods and trait default bodies, by call-graph key (#2739).
@@ -789,8 +790,7 @@ impl<'m> Globals<'m> {
     /// Whether the module declares a record, sum or newtype by the bare name `name`, which
     /// hides a built-in std type of that name from the module's own type names (17.2).
     fn declares_type(&self, name: &str) -> bool {
-        (self.decls.get(name))
-            .is_some_and(|d| !matches!(d.body, yan_core::facts::Body::Capability { .. }))
+        self.decls.contains_key(name)
     }
 
     /// The base type of newtype `n` at its arguments.
@@ -828,6 +828,7 @@ impl<'m> Globals<'m> {
             traits: HashMap::new(),
             std_traits: HashSet::new(),
             decls: yan_core::facts::decls(&m.items),
+            sharing: yan_core::sharing::Sharing::of(&m.items),
             newtypes: HashSet::new(),
             methods: methods::Methods::new(&m.items),
             keeps: keeps::Keeps::default(),
@@ -1867,8 +1868,7 @@ impl<'g, 'm> Cx<'g, 'm> {
         };
         let inner = b.tag;
         let g = self.g;
-        let exclusive = b.kind == Kind::Cap
-            && (b.ty.as_ref()).is_some_and(|t| exclusive_capability(&|n| g.decl(n), t));
+        let exclusive = self.exclusive_cap(n);
         let how = if exclusive { How::Inout } else { how };
         let write = how == How::Inout;
         let traits = |relax: bool| {
@@ -1876,7 +1876,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             let d = |n: &str| {
                 g.decl(n).map(|mut d| {
                     if relax
-                        && let yan_core::facts::Body::Capability { thread_affine, .. } = &mut d.body
+                        && let yan_core::facts::Body::Capability { thread_affine } = &mut d.body
                     {
                         *thread_affine = false;
                     }
