@@ -29,16 +29,14 @@ fn an_iterator_keeps_the_views_it_was_built_from() {
         "ys.iter().filter(lambda i: v[0] < i)",
         // The iterator runs over the view.
         "v.iter().map(lambda i: i + 1)",
+        // The closure reaches `xs`, which `clear` makes a `var`, by reference (R1587).
+        "ys.iter().filter(lambda i: xs[0] < i)",
     ] {
         assert_eq!(codes(&MAIN.replace("ITER", it)), ["E402"], "{it}");
     }
-    for it in [
-        // The closure captures the list itself, and `list.iter` copies its list.
-        "ys.iter().filter(lambda i: xs[0] < i)",
-        "xs.iter().map(lambda i: i + 1)",
-    ] {
-        assert!(codes(&MAIN.replace("ITER", it)).is_empty(), "{it}");
-    }
+    // `list.iter` copies its list.
+    let it = "xs.iter().map(lambda i: i + 1)";
+    assert!(codes(&MAIN.replace("ITER", it)).is_empty());
 }
 
 #[test]

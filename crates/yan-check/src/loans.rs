@@ -304,6 +304,7 @@ struct Access {
 #[derive(Default)]
 struct Node {
     span: Span,
+    call: bool,
     succ: Vec<usize>,
     uses: Vec<Bid>,
     acc: Vec<Access>,
@@ -432,6 +433,8 @@ struct Graph<'g, 'm> {
     writes: Vec<(Bid, Vec<usize>)>,
     reads: Vec<(Bid, u32, Vec<usize>)>,
     inout_caps: HashSet<Bid>,
+    /// The loans those captures make: the closure may write the place in any call it reaches.
+    capture_loans: HashSet<Lid>,
     /// Guard captures that closure literals' bodies let escape.
     inner: Vec<Esc>,
     /// In a closure literal's body: the node of the enclosing body that makes it, and each
@@ -486,6 +489,7 @@ impl<'g, 'm> Graph<'g, 'm> {
             writes: Vec::new(),
             reads: Vec::new(),
             inout_caps: HashSet::new(),
+            capture_loans: HashSet::new(),
             sunk: Vec::new(),
             escaping: Vec::new(),
             inner: Vec::new(),
@@ -977,6 +981,7 @@ impl<'g, 'm> Graph<'g, 'm> {
                             self.access(n, b, Vec::new(), Kind::Lend(Mode::Unique), *at);
                             let place = self.pl(b, Vec::new());
                             let l = self.loan(n, place.clone(), Mode::Unique, *at);
+                            self.capture_loans.insert(l);
                             if self.binds[b].carries {
                                 self.by_ref.insert(l, place);
                             }
@@ -1051,6 +1056,7 @@ impl<'g, 'm> Graph<'g, 'm> {
 
     fn call(&mut self, n: usize, c: &Call, types: &HashMap<Bid, Type>) -> Ve {
         use yan_std::registry::id as std_id;
+        self.nodes[n].call = true;
         let callee = std_id(&c.path.join("."));
         // A guard is a view of the mutex it locked (R1037).
         let lent = if callee.is_some_and(|i| {
@@ -2295,6 +2301,28 @@ pub(crate) fn check(
                 .then_some(acc[j])
         });
         if let Some(a) = clash {
+            let msg = yan_diag::message(
+                "E402.passed_mutation_accessed",
+                &[("nj", name(a.place.root))],
+            );
+            found.push(("E402", a.at, msg, None));
+        }
+    }
+    // A call lent a place, and a closure that captures it by reference, could write it while
+    // it reads it (4.6). A copy passes its value.
+    for (n, st) in gr.nodes.iter().zip(&ins) {
+        let holds = |a: &Access| {
+            n.uses.iter().filter_map(|h| st.get(h)).any(|v| {
+                (v.flat().iter()).any(|l| {
+                    gr.capture_loans.contains(l)
+                        && made_on(*l).is_some_and(|(p, ..)| p.overlaps(&a.place))
+                })
+            })
+        };
+        let lent = |a: &&Access| a.kind == Kind::Read && !gr.binds[a.place.root].copy && !a.after;
+        if n.call
+            && let Some(a) = n.acc.iter().filter(lent).find(|a| holds(a))
+        {
             let msg = yan_diag::message(
                 "E402.passed_mutation_accessed",
                 &[("nj", name(a.place.root))],
@@ -4558,6 +4586,34 @@ c = Slot { value: z3 }",
             )
             .replace("LATE", "");
         assert!(found(STOW, &other).is_empty());
+    }
+
+    #[test]
+    fn a_call_takes_no_place_that_its_closure_captured_by_reference() {
+        let items = "fn each(let xs: List[i64], let f: Fn(let i64) -> i64) -> i64 {
+    let n: i64 = std.list.len[i64](let xs)
+    let r: i64 = f(let n)
+    ret r
+}
+";
+        let body = "var xs: List[i64] = std.list.new[i64]()
+var ys: List[i64] = std.list.new[i64]()
+let f: Fn(let i64) -> i64 = fn [inout xs](let x: i64) -> i64 {
+    std.list.append[i64](inout xs, sink x)
+    ret x
+}
+let n: i64 = std.list.len[i64](let xs)
+let r: i64 = each(let ARG, let f)";
+        assert_eq!(codes(items, &body.replace("ARG", "xs")), ["E402"]);
+        assert!(codes(items, &body.replace("ARG", "ys")).is_empty());
+        let copied = body
+            .replace("[inout xs]", "[let xs]")
+            .replace("inout xs, sink x", "inout ys2, sink x");
+        let copied = copied.replace(
+            "    std.list",
+            "    var ys2: List[i64] = std.list.new[i64]()\n    std.list",
+        );
+        assert!(codes(items, &copied.replace("ARG", "xs")).is_empty());
     }
 
     #[test]

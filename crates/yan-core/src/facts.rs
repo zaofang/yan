@@ -8,8 +8,8 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::ast::{
-    Arg, Attr, AttrArg, Block, ConstVal, Extern, Field, Item, ItemKind, Literal, Name, Named, TArg,
-    TParam, Type, XItem,
+    Arg, Attr, AttrArg, Block, ConstVal, Conv, Extern, Field, Item, ItemKind, Literal, Name, Named,
+    Rhs, StmtKind, TArg, TParam, Type, XItem,
 };
 use crate::subst;
 
@@ -736,6 +736,23 @@ pub fn cap_args(b: &Block) -> Vec<Name> {
     });
     out
 }
+
+/// The names that closures of `b`, at any depth, capture by reference (4.6).
+pub fn by_ref_captures(b: &Block) -> HashSet<Name> {
+    let mut out = HashSet::new();
+    crate::path::walk_body(b, &mut |_, n| {
+        if let crate::path::Node::Stmt(s) = n
+            && let StmtKind::Let { rhs, .. } | StmtKind::Assign { rhs, .. } | StmtKind::Rhs(rhs) =
+                &s.kind
+            && let Rhs::Closure(c) = rhs
+        {
+            let by_ref = c.captures.iter().filter(|(conv, ..)| *conv == Conv::Inout);
+            out.extend(by_ref.map(|(_, n, _)| n.clone()));
+        }
+    });
+    out
+}
+
 /// The `Owned[T, free]` types of the results of `x`'s functions, each with the path of `free`
 /// (12.5): itself or under an `Option`.
 pub fn owned(x: &Extern) -> impl Iterator<Item = (&Type, String)> {

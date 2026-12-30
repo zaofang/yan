@@ -343,6 +343,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                         };
                         let var = self.var(shape);
                         self.copy_to(&var.locals.clone(), v);
+                        self.share(n, &var);
                         self.names.insert(n.clone(), var);
                         match rhs {
                             y::Rhs::Rest { root, moved } => {
@@ -574,13 +575,14 @@ impl<'a, 'm> Fn<'a, 'm> {
                     self.cur = t;
                     self.enter_frame(false);
                     let saved = self.split_rands(&taken, k);
-                    self.block_in(b)?;
+                    self.par_arm(b)?;
                     self.restore_rands(saved);
                     self.flush_deferred();
                     self.leave_frame();
                     self.finish(Term::TaskEnd);
                 }
                 self.cur = join;
+                self.joined();
                 Ok(())
             }
             // Each arm and the join start a block of their own, so `pool` finds the arms
@@ -596,7 +598,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     self.emit(Inst::Arm(ArmEvent::Enter(k as u32)));
                     self.enter_frame(true);
                     let saved = self.split_rands(&taken, k);
-                    self.block_in(b)?;
+                    self.par_arm(b)?;
                     self.restore_rands(saved);
                     self.flush_deferred();
                     self.leave_frame();
@@ -605,6 +607,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 }
                 self.cur = join;
                 self.emit(Inst::Arm(ArmEvent::Join));
+                self.joined();
                 Ok(())
             }
             K::Assert(e) => self.assert_stmt(e, s.span.unlinked().line),

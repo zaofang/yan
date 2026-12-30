@@ -45,7 +45,7 @@ impl<'m> Fn<'_, 'm> {
         // The environment owns every value capture, so it has drop and copy thunks exactly when
         // one of them is on the heap (`make_closure`); only then is there anything to take.
         let held: Vec<Shape> = (caps.iter().take(c.captures.len()))
-            .map(|(_, s, _)| s.clone())
+            .map(|c| c.shape.clone())
             .collect();
         let takes = c.once && self.has_heap(&Shape::Tuple(held));
         let env = Env { caps, takes };
@@ -56,13 +56,21 @@ impl<'m> Fn<'_, 'm> {
     /// for a `once` body.
     pub(super) fn bind_captures(&mut self, block: Operand, env: Env) {
         let mut word = 0;
-        for (n, shape, handler) in env.caps {
-            let v = self.read(&At::Words(block.clone(), word), &shape);
-            word += v.len() as u32;
-            let mut var = self.var(shape);
-            var.handler = handler;
+        for c in env.caps {
+            let mut var = self.var(c.shape.clone());
+            var.handler = c.handler;
+            let mut at = At::Words(block.clone(), word);
+            word += if c.by_ref { 1 } else { var.locals.len() as u32 };
+            let cell = c.by_ref.then(|| self.read(&at, &Shape::Scalar(Ty::Ptr)));
+            if let Some(cell) = &cell {
+                at = At::Words(cell[0].clone(), 0);
+            }
+            let v = self.read(&at, &c.shape);
             self.copy_to(&var.locals.clone(), v);
-            self.names.insert(n, var);
+            if let Some([cell]) = cell.as_deref() {
+                self.attach(&c.name, &var, cell.clone());
+            }
+            self.names.insert(c.name, var);
         }
         if env.takes {
             self.emit(Inst::Rt {

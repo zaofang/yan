@@ -26790,6 +26790,26 @@
    ]
   },
   {
+   "path": "yn/fail/ownership/e402_list_passed_beside_a_closure_that_holds_it.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "4.6",
+    "4.3"
+   ],
+   "rows": [
+    "R1587"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 18,
+     "col": 16
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ownership/e402_same_place_twice.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -26803,6 +26823,26 @@
      "code": "E402",
      "line": 11,
      "col": 18
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ownership/e402_var_assigned_while_a_closure_holds_it.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "4.6",
+    "4.3"
+   ],
+   "rows": [
+    "R1587"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 9,
+     "col": 3
     }
    ]
   },
@@ -31825,6 +31865,22 @@
    "flags": [],
    "expect": [],
    "stdout": "3\n4\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/ownership/closure_writes_the_var_it_captures.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "4.6",
+    "4.3"
+   ],
+   "rows": [
+    "R1587"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "6 3\n5 ['a', '<1>', '<2>']\n4 ['a', '<1>', '<2>', '<7>', 'end']\n-1 6\n13 ['<5>', '<5>', '<6>', '<6>']\n[1, 2, 3]\n[1, 3, 9] 6\n",
    "exit": 0
   },
   {
