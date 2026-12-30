@@ -31,10 +31,18 @@ the formal core study. It never ships and nothing in the Cargo workspace depends
 ```
 cd formal && lake build                       # needs elan; lean-toolchain pins the version
 cargo build --release -p yan-cli
-uv run python formal/drt.py cases             # conformance/yir/run on both, then the borrow probes
+uv run python formal/drt.py cases             # conformance/yir/run on both, the borrow probes, T2's reach
 uv run python formal/drt.py gen --count 1000 --seed 1 --keep /tmp/drt
 uv run python formal/drt.py gen --count 300 --seed 1 --typecheck   # programs the T1 checker accepts
 ```
+
+`cases` ends by sorting every conformance `pass` and `run` program `yan check` accepts by T2's
+premise (#4336): `yancore clean` on its Yan Core form (a `.yir` file as it stands, a surface program
+as `yan view --as yir` prints it) meets it (exit 0), is outside the model (exit 2) or breaks it
+(exit 1). It prints the counts, how many of the first group `yancore check` also accepts (so
+`t2_typed` applies), and the programs that break the premise. Each of those is listed in
+`premise_allow.toml` with its issue and `expires`; a new one, an entry that no longer breaks it and
+any other exit status fail the run.
 
 `gen` writes random Yan-K programs over `i64`, a sum, a failure record, `inout`, `try` and `?`,
 join points, loops, `par`, asserts, `requires` (a failed one is a `contract` panic), and recursive

@@ -50,6 +50,7 @@ LISTS = (
         "tools/loans_diff_allow.toml", "case", "program", "crates/yan-elab/tests/loans_diff.rs"
     ),
     ExceptionList("formal/drt_allow.toml", "allow", "case", "formal/drt.py"),
+    ExceptionList("formal/premise_allow.toml", "allow", "program", "formal/drt.py"),
     ExceptionList(
         "spec/code-map.toml", "codes", "code", "tools/rows.py", "unimplemented", mapped=True
     ),
