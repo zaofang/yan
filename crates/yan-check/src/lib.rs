@@ -19,6 +19,8 @@ mod bounds;
 mod bounds_tests;
 #[cfg(test)]
 mod cap_arg_mode_tests;
+#[cfg(test)]
+mod cap_sharing_tests;
 mod carried;
 #[cfg(test)]
 mod carried_tests;
@@ -136,6 +138,7 @@ use yan_callgraph::{Cap, Edge, Graph};
 use yan_core::ast::*;
 use yan_core::auto_traits::{auto_traits, holds_mutex};
 use yan_core::bindings::Site;
+use yan_core::facts::exclusive_capability;
 use yan_core::failing::call_fail_type;
 use yan_core::{intrinsics, subst, type_text};
 use yan_diag::{Applicability, Diagnostic, Span};
@@ -786,7 +789,8 @@ impl<'m> Globals<'m> {
     /// Whether the module declares a record, sum or newtype by the bare name `name`, which
     /// hides a built-in std type of that name from the module's own type names (17.2).
     fn declares_type(&self, name: &str) -> bool {
-        self.decls.contains_key(name)
+        (self.decls.get(name))
+            .is_some_and(|d| !matches!(d.body, yan_core::facts::Body::Capability { .. }))
     }
 
     /// The base type of newtype `n` at its arguments.
@@ -1854,20 +1858,25 @@ impl<'g, 'm> Cx<'g, 'm> {
         self.uses.entry(n.clone()).or_default().push(how);
     }
 
-    /// E705: one `par` branch writes a place that another branch reads or writes.
+    /// E705: one `par` branch writes a place that another branch reads or writes. An operation of
+    /// an exclusive capability, or a call that passes it, is an `inout` access of it, so another
+    /// branch's use is E402 (4.3, R342).
     fn par_conflict(&mut self, n: &Name, span: Span, how: How) {
         let Some(b) = self.env.get(n) else {
             return;
         };
         let inner = b.tag;
-        let write = how == How::Inout;
         let g = self.g;
+        let exclusive = b.kind == Kind::Cap
+            && (b.ty.as_ref()).is_some_and(|t| exclusive_capability(&|n| g.decl(n), t));
+        let how = if exclusive { How::Inout } else { how };
+        let write = how == How::Inout;
         let traits = |relax: bool| {
             // Under `main_thread` a thread-affine capability is Send and Sync (RFC 0135 D5).
             let d = |n: &str| {
                 g.decl(n).map(|mut d| {
                     if relax
-                        && let yan_core::facts::Body::Capability { thread_affine } = &mut d.body
+                        && let yan_core::facts::Body::Capability { thread_affine, .. } = &mut d.body
                     {
                         *thread_affine = false;
                     }
@@ -1924,11 +1933,12 @@ impl<'g, 'm> Cx<'g, 'm> {
                 );
             }
             if clash && self.reported.insert(format!("par:{n}")) {
-                self.err(
-                    "E705",
-                    span,
-                    yan_diag::message("E705.written_one_branch", &[("n", &n.to_string())]),
-                );
+                let (code, key) = if exclusive {
+                    ("E402", "E402.exclusive_capability")
+                } else {
+                    ("E705", "E705.written_one_branch")
+                };
+                self.err(code, span, yan_diag::message(key, &[("n", &n.to_string())]));
             }
             self.par_uses.push((n.clone(), pid, branch, write));
             self.par_shares(&frozen, pid, branch);

@@ -12,6 +12,7 @@ use crate::ast::{
     Test, Type,
 };
 use crate::subst;
+use crate::trait_call::STD_MARK;
 
 /// The layout a `@layout` attribute fixes (5.2, RFC 0083 D5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -136,9 +137,12 @@ pub enum Body {
     Sum(Vec<(Name, Vec<(Name, Type)>)>),
     Newtype(Type),
     /// A capability trait used as a type (7.1): it has no layout (RFC 0083 D8). The capability of
-    /// a `@thread_affine` library is neither Send nor Sync (RFC 0135 D4).
+    /// a `@thread_affine` library is neither Send nor Sync (RFC 0135 D4). An `exclusive` one is
+    /// Send and not Sync: its operations are `inout` accesses, so two tasks never use it at once
+    /// (4.3, 6.4, R342).
     Capability {
         thread_affine: bool,
+        exclusive: bool,
     },
 }
 
@@ -161,8 +165,12 @@ impl Decl {
             Body::Record(fs) => Body::Record(fields(fs)),
             Body::Sum(vs) => Body::Sum(vs.iter().map(|(n, fs)| (n.clone(), fields(fs))).collect()),
             Body::Newtype(t) => Body::Newtype(s(t)),
-            Body::Capability { thread_affine } => Body::Capability {
+            Body::Capability {
+                thread_affine,
+                exclusive,
+            } => Body::Capability {
                 thread_affine: *thread_affine,
+                exclusive: *exclusive,
             },
         }
     }
@@ -172,7 +180,7 @@ impl Decl {
 /// parameter, a std type).
 pub type Decls<'a> = &'a dyn Fn(&str) -> Option<Decl>;
 
-/// The records, sums and newtypes among `items`, by path.
+/// The records, sums, newtypes and capability traits among `items`, by path.
 pub fn decls(items: &[Item]) -> HashMap<String, Decl> {
     items
         .iter()
@@ -180,7 +188,8 @@ pub fn decls(items: &[Item]) -> HashMap<String, Decl> {
         .collect()
 }
 
-/// The declaration an item makes, with its path, when it is a record, sum or newtype.
+/// The declaration an item makes, with its path, when it is a record, sum, newtype or capability
+/// trait.
 pub fn decl(attrs: &[Attr], kind: &ItemKind) -> Option<(String, Decl)> {
     let fields = |fs: &[Field]| fs.iter().map(|f| (f.name.clone(), f.ty.clone())).collect();
     let (path, params, body) = match kind {
@@ -194,14 +203,15 @@ pub fn decl(attrs: &[Attr], kind: &ItemKind) -> Option<(String, Decl)> {
         }
         ItemKind::Newtype(n) => (&n.path, &n.tparams, Body::Newtype(n.ty.clone())),
         ItemKind::Extern(x) if attrs.iter().any(|a| a.name == "thread_affine") => {
-            let d = Decl {
-                params: Vec::new(),
-                body: Body::Capability {
-                    thread_affine: true,
-                },
-                repr: None,
-            };
+            let d = capability(true, false);
             return Some((capability_type(&x.lib), d));
+        }
+        // A trait of the module, where a `cap` parameter names it, is a user capability. It is
+        // exclusive (7.1, R342): `@splittable` and `@shared`, which would make it split or
+        // shared, are not supported yet (E017), and every std capability, which a `@std` mark
+        // declares, is split, shared or ambient.
+        ItemKind::Trait(t) if !attrs.iter().any(|a| a.name == STD_MARK) => {
+            return Some((t.path.join("."), capability(false, true)));
         }
         _ => return None,
     };
@@ -211,6 +221,36 @@ pub fn decl(attrs: &[Attr], kind: &ItemKind) -> Option<(String, Decl)> {
         repr: Repr::of(attrs),
     };
     Some((path.join("."), d))
+}
+
+/// The declaration of a capability trait (7.1).
+fn capability(thread_affine: bool, exclusive: bool) -> Decl {
+    Decl {
+        params: Vec::new(),
+        body: Body::Capability {
+            thread_affine,
+            exclusive,
+        },
+        repr: None,
+    }
+}
+
+/// Whether `t` is an exclusive capability (7.1, R342): its operations are `inout` accesses of
+/// it, so two `par` branches that use it conflict (4.3, E402).
+pub fn exclusive_capability(d: Decls, t: &Type) -> bool {
+    let Type::Named(n) = t else {
+        return false;
+    };
+    let exclusive = |d: Decl| {
+        matches!(
+            d.body,
+            Body::Capability {
+                exclusive: true,
+                ..
+            }
+        )
+    };
+    n.args.is_empty() && d(&n.path.join(".")).is_some_and(exclusive)
 }
 
 /// The capability trait a `uses` name or library stands for: `io` is `Io`, `user_store` is
@@ -607,15 +647,15 @@ impl Walk<'_, '_, '_> {
                     self.cycles += 1;
                     // Thread affinity is observed before cutting a declaration cycle.
                     if let Some(Decl {
-                        body: Body::Capability { thread_affine },
+                        body:
+                            Body::Capability {
+                                thread_affine,
+                                exclusive,
+                            },
                         ..
                     }) = (self.d)(&name)
                     {
-                        return Ok(Facts {
-                            send: args.send && !thread_affine,
-                            sync: args.sync && !thread_affine,
-                            ..args.class(Class::None)
-                        });
+                        return Ok(capability_facts(args, thread_affine, exclusive));
                     }
                     return Ok(args);
                 }
@@ -627,12 +667,12 @@ impl Walk<'_, '_, '_> {
                     return Ok(args.and(parts).class(parts.class));
                 }
                 if let Some(decl) = (self.d)(&name) {
-                    if let Body::Capability { thread_affine } = decl.body {
-                        return Ok(Facts {
-                            send: args.send && !thread_affine,
-                            sync: args.sync && !thread_affine,
-                            ..args.class(Class::None)
-                        });
+                    if let Body::Capability {
+                        thread_affine,
+                        exclusive,
+                    } = decl.body
+                    {
+                        return Ok(capability_facts(args, thread_affine, exclusive));
                     }
                     let before = self.cycles;
                     self.pushes += 1;
@@ -691,6 +731,16 @@ impl Walk<'_, '_, '_> {
             Type::Fn(_) => UNIT.class(Class::Default),
             Type::Dyn(_) => UNIT.class(Class::None),
         })
+    }
+}
+
+/// The facts of a capability type: a `@thread_affine` library's is neither Send nor Sync (RFC
+/// 0135 D4), an exclusive one is not Sync (6.4, R342), and none has a layout (RFC 0083 D8).
+fn capability_facts(args: Facts, thread_affine: bool, exclusive: bool) -> Facts {
+    Facts {
+        send: args.send && !thread_affine,
+        sync: args.sync && !thread_affine && !exclusive,
+        ..args.class(Class::None)
     }
 }
 

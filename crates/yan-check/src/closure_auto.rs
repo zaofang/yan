@@ -84,7 +84,7 @@ fn thread_affine_cap(
     };
     let relaxed = |x: &str| {
         g.decl(x).map(|mut d| {
-            if let yan_core::facts::Body::Capability { thread_affine } = &mut d.body {
+            if let yan_core::facts::Body::Capability { thread_affine, .. } = &mut d.body {
                 *thread_affine = false;
             }
             d

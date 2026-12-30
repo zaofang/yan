@@ -217,6 +217,7 @@ impl Globals {
             (_, Some(vs)) => Body::Sum(vs.iter().map(|(v, fs)| (v.clone(), fields(fs))).collect()),
             _ if self.thread_affine.contains(name) => Body::Capability {
                 thread_affine: true,
+                exclusive: false,
             },
             _ => return None,
         };
@@ -3044,6 +3045,8 @@ mod selftest;
 #[cfg(test)]
 mod session_selftest;
 
+#[cfg(test)]
+mod cap_sharing_selftest;
 #[cfg(test)]
 mod package_selftest;
 #[cfg(test)]
