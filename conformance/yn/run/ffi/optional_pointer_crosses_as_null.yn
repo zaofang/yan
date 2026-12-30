@@ -1,0 +1,31 @@
+-- spec: 12.4
+-- rows: R1581
+-- note: `strtok` starts at the pointer in `Some`, goes on from its last token for NULL, which `None` is, and returns NULL when no token is left
+-- stdout:
+-- token at 0
+-- token at 2
+-- no token
+-- no token
+
+unsafe extern "C" lib c link "c"
+  unsafe strdup(s: CStr) -> Option[Ptr[c_char]]
+  unsafe strtok(s: Option[Ptr[c_char]], delims: CStr) -> Option[Ptr[c_char]]
+  unsafe free(p: Option[Ptr[c_char]])
+
+shown(token: Option[Ptr[c_char]], start: Ptr[c_char]) -> str =
+  match token
+    Some(t) -> "token at \(ptr.addr(t) - ptr.addr(start))"
+    None -> "no token"
+
+main() uses io, c =
+  unsafe  -- safety: `s` is a live NUL-terminated copy until the `free`, and `strtok` writes only in it (6.8: targets live and exclusive)
+    match strdup(c"a,b")
+      None -> io.print("no memory")
+      Some(s) ->
+        io.print(shown(strtok(Some(s.copy()), c","), s))
+        io.print(shown(strtok(None, c","), s))
+        io.print(shown(strtok(None, c","), s))
+        free(Some(s.copy()))
+        free(None)
+        let none: Option[Ptr[c_char]] = None
+        io.print(shown(none, s))

@@ -22,6 +22,10 @@ pub enum Scalar {
     F64,
     /// `Ptr[T]` (12.3): the address crosses; a returned pointer has no provenance (6.6).
     Ptr,
+    /// `Option[Ptr[T]]` (12.4): as `Ptr`, with `None` as NULL.
+    NullablePtr,
+    /// C's `_Bool`.
+    Bool,
     /// `CStr` (12.3), a parameter only: a NUL-terminated copy of the text lives for the call.
     CStr,
     /// `View[T]` (false) or `MutView[T]` (true), a parameter only: the address of a C array of
@@ -78,6 +82,7 @@ impl ExternFn {
     pub fn kind(&self) -> u8 {
         match self.ret {
             Some(Scalar::Int(t)) => yan_rt::ffi::int_kind(t.bits, t.signed),
+            Some(Scalar::Bool) => yan_rt::ffi::int_kind(8, false),
             _ => 0,
         }
     }
@@ -130,6 +135,10 @@ fn scalar(t: &y::Type) -> Result<Scalar, String> {
             ("CStr", []) => return Ok(Scalar::CStr),
             ("View", [_]) => return Ok(Scalar::View(false)),
             ("MutView", [_]) => return Ok(Scalar::View(true)),
+            ("Option", [y::TArg::Type(p)]) if scalar(p) == Ok(Scalar::Ptr) => {
+                return Ok(Scalar::NullablePtr);
+            }
+            ("bool", []) => return Ok(Scalar::Bool),
             _ if !n.args.is_empty() => {
                 return Err(format!("extern type `{}`", yan_core::type_text(t)));
             }
@@ -205,6 +214,21 @@ fn check(attrs: &[y::Attr]) -> Result<Option<Check>, String> {
     }))
 }
 
+/// The C scalar that a parameter or result of type `t` crosses as. A record or enum by value is
+/// refused with the way around it: which registers it takes depends on the target's C ABI, which
+/// nothing computes yet (#1524 item 6).
+fn crossing(decls: &HashMap<String, Decl>, t: &y::Type) -> Result<Scalar, String> {
+    if let y::Type::Named(n) = t
+        && decls.contains_key(&n.path.join("."))
+    {
+        let t = yan_core::type_text(t);
+        return Err(format!(
+            "an extern call with `{t}` by value (give a C shim a `Ptr[{t}]` instead)"
+        ));
+    }
+    scalar(t)
+}
+
 fn signature(
     decls: &HashMap<String, Decl>,
     x: &y::Extern,
@@ -219,7 +243,7 @@ fn signature(
     let ps = params
         .iter()
         .map(|p| match p {
-            y::XParam::Value { ty, .. } => scalar(ty),
+            y::XParam::Value { ty, .. } => crossing(decls, ty),
             y::XParam::Count { ty, .. } => match scalar(ty)? {
                 Scalar::Int(t) => Ok(Scalar::Count(t)),
                 _ => Err(format!("a count of type `{}`", yan_core::type_text(ty))),
@@ -234,7 +258,7 @@ fn signature(
     }
     let ret = match ret {
         y::Type::Named(n) if n.path == ["Unit"] => None,
-        t => match scalar(t)? {
+        t => match crossing(decls, t)? {
             Scalar::CStr => return Err("a `CStr` result".into()),
             Scalar::View(_) => return Err("a view result".into()),
             s => Some(s),
