@@ -23,8 +23,22 @@ impl Fn<'_, '_> {
         let mut ints = vec![Operand::Int(0); yan_rt::ffi::INTS];
         let mut floats = vec![Operand::F64(0.0); yan_rt::ffi::FLOATS];
         let (mut i, mut f) = (0, 0);
+        let mut callbacks = ext.callbacks.iter();
+        let mut lent = Vec::new();
         for p in &ext.params {
             let v = match p {
+                Scalar::Callback { escaping } => {
+                    let sig = callbacks.next().expect("one for each callback");
+                    let v = self.callback_arg(next_arg(&mut args)?, sig, *escaping)?;
+                    if !escaping {
+                        lent.push(v[1].clone());
+                    }
+                    for (d, v) in ints[i..].iter_mut().zip(v) {
+                        *d = v;
+                    }
+                    i += p.int_slots();
+                    continue;
+                }
                 // Filled below, from its views' lengths (12.5).
                 Scalar::Count(_) => Operand::Int(0),
                 Scalar::Ptr => self.atom_any(next_arg(&mut args)?)?.0.swap_remove(0),
@@ -59,6 +73,9 @@ impl Fn<'_, '_> {
             f: rt,
             args: ops,
         });
+        for context in lent {
+            self.free(RtFn::EnvFree, context);
+        }
         if let Some(check) = ext.check {
             let Some(dst) = dst else {
                 return unsupported(format!("a call of `{name}` whose failure is dropped"));
@@ -69,7 +86,7 @@ impl Fn<'_, '_> {
         let Some(Var { locals, shape, .. }) = dst else {
             return Ok(true);
         };
-        let value = self.extern_value(&ext, r, &shape);
+        let value = self.c_value(ext.ret, Operand::Local(r), &shape);
         for (d, v) in locals.iter().zip(value) {
             self.emit(Inst::Copy { dst: *d, src: v });
         }
@@ -85,7 +102,8 @@ impl Fn<'_, '_> {
     ) -> Vec<Operand> {
         let link = self.lit(&ext.link);
         let sym = self.lit(&ext.symbol);
-        let kind = yan_rt::ffi::kind_word(ext.kind(), ext.cstr_mask(), ext.check_bits());
+        let kind = yan_rt::ffi::kind_word(ext.kind(), ext.cstr_mask(), ext.check_bits())
+            | yan_rt::ffi::code_bits(ext.code_mask());
         [vec![link, sym, Operand::Int(kind.into())], ints, floats].concat()
     }
 
@@ -110,12 +128,17 @@ impl Fn<'_, '_> {
         self.rt(RtFn::FfiCall, I64, args);
     }
 
-    /// The slots of the call's result `r` as a value of shape `s`.
-    fn extern_value(&mut self, ext: &crate::ffi::ExternFn, r: Local, s: &Shape) -> Vec<Operand> {
-        let r = Operand::Local(r);
-        match ext.ret {
+    /// The slots of `r`, which C passed or returned as `c`, as a value of shape `s`.
+    pub(super) fn c_value(&mut self, c: Option<Scalar>, r: Operand, s: &Shape) -> Vec<Operand> {
+        match c {
             None => Vec::new(),
-            Some(Scalar::Bool) => vec![self.scalar_op(ScalarOp::Ne, I64, vec![r, Operand::Int(0)])],
+            Some(Scalar::Bool) => {
+                let ty = match r {
+                    Operand::Local(l) => self.locals[l as usize],
+                    _ => I64,
+                };
+                vec![self.scalar_op(ScalarOp::Ne, ty, vec![r, Operand::Int(0)])]
+            }
             Some(Scalar::NullablePtr) => {
                 let tag = |n| Operand::Int(s.variant(n).expect("an `Option`").0);
                 let null = self.scalar_op(ScalarOp::Eq, I64, vec![r.clone(), Operand::Int(0)]);
@@ -134,8 +157,13 @@ impl Fn<'_, '_> {
             return Ok(Operand::Int(0));
         }
         let (v, s) = self.atom_any(a)?;
+        self.nullable(v, &s)
+    }
+
+    /// The address that the `Option[Ptr[T]]` in slots `v` crosses as.
+    pub(super) fn nullable(&mut self, v: Vec<Operand>, s: &Shape) -> R<Operand> {
         let Some((some, at, _)) = s.variant("Some") else {
-            return unsupported("a nullable pointer argument of this shape");
+            return unsupported("a nullable pointer of this shape");
         };
         let some = vec![v[0].clone(), Operand::Int(some)];
         let some = self.scalar_op(ScalarOp::Eq, I64, some);
@@ -197,7 +225,7 @@ impl Fn<'_, '_> {
         self.cur = good;
         let ok = ds.variant("Ok").and_then(|(_, _, fs)| fs.first());
         let ok = ok.map_or(Shape::Scalar(Ty::Unit), |(_, s)| s.clone());
-        let v = self.extern_value(ext, r, &ok);
+        let v = self.c_value(ext.ret, Operand::Local(r), &ok);
         self.copy_to(&locals, Self::variant_value(&ds, "Ok", v));
         self.goto(join);
         Ok(())
@@ -247,8 +275,7 @@ impl Fn<'_, '_> {
             }
             ints[*i] = first;
         }
-        let kinds = ext.params.iter().filter(|p| p.is_int_class());
-        for (i, p) in kinds.enumerate() {
+        for (i, p) in crate::ffi::int_slots(&ext.params) {
             if let Scalar::Count(t) = p
                 && t.bits < 64
             {

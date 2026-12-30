@@ -2157,18 +2157,14 @@ end
     /// An extern call neither backend can make yet says why (practice 13), not "call of `x`".
     #[test]
     fn an_extern_call_that_cannot_cross_names_its_reason() {
-        // A view crosses since #2191; a view with an `f64` result still cannot.
-        let src = "module t\nunsafe extern \"C\" lib c link \"c\" {\n    unsafe fn fill(xs: MutView[Ptr[Unit]]) -> f64\n}\n\
-                   fn main(cap c: C) -> Unit {\n unsafe {\n var ps: List[Ptr[Unit]] = std.list.new[Ptr[Unit]]()\n let r: f64 = fill(cap c, inout ps)\n }\n ret ()\n}\n";
+        let src = "module t\nunsafe extern \"C\" lib c link \"c\" {\n    unsafe fn fill(xs: MutView[Ptr[Unit]]) -> CStr\n}\n\
+                   fn main(cap c: C) -> Unit {\n unsafe {\n var ps: List[Ptr[Unit]] = std.list.new[Ptr[Unit]]()\n let r: CStr = fill(cap c, inout ps)\n }\n ret ()\n}\n";
         let (m, d) = yan_core::parse("t.yir", src);
         assert!(d.is_empty(), "{d:?}");
         let Err(Stop::Unsupported(w)) = run(&m.unwrap(), &mut Vec::new()) else {
             panic!("expected a refusal")
         };
-        assert_eq!(
-            w,
-            "an extern with view parameters and an `f64` result, in the call of `fill`"
-        );
+        assert_eq!(w, "a `CStr` result, in the call of `fill`");
     }
 
     /// The views of an extern call cross as C arrays and its bound count as their common length;

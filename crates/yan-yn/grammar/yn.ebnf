@@ -44,7 +44,7 @@ impldef   = ["unsafe"] "impl" [tparams] tpath ["[" type {"," type} "]"] "for" ty
 constdef  = "let" NAME ":" type "=" expr NEWLINE ;
 externdef = "unsafe" "extern" STRING "lib" NAME ["link" STRING] NEWLINE INDENT
             {xitem} DEDENT ;
-xitem     = {attr} BOL ("safe" | "unsafe") (NAME "(" [xparam {"," xparam}] ")" ["->" vtype ["from" NAME {"," NAME}]]
+xitem     = {attr} BOL ("safe" | "unsafe") (NAME "(" [xparam {"," xparam} [","]] ")" ["->" vtype ["from" NAME {"," NAME}]]
             ["uses" "none"] ["nonblocking"] | "static" NAME ":" type) NEWLINE
           | BOL "type" TYPENAME "drop" NAME NEWLINE ;
 xparam    = NAME ":" (type ["=" "len" "(" NAME {"," NAME} ")"] | ("scoped" | "escaping") fntype) | "..." ;

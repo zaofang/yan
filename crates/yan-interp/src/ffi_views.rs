@@ -40,7 +40,10 @@ pub(crate) fn call(
     let r = yan_rt::ffi::views::call(
         &e.link,
         &e.symbol,
-        e.kind(),
+        match e.ret {
+            Some(yan_mir::ffi::Scalar::F64) => yan_rt::ffi::F64_KIND,
+            _ => e.kind(),
+        },
         check,
         plan,
         ints,

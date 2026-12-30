@@ -1,0 +1,8 @@
+-- A panic inside a callback ends the program: no C frame is unwound.
+unsafe extern "C" lib hooks link "yanhooks"
+  unsafe all(len: u64, f: scoped (u64) -> bool) -> bool
+
+main() uses io, hooks =
+  io.print("before")
+  unsafe  -- safety: `all` calls the function with an index
+    io.print("\(all(3, i -> 6 // (2 - i) > 1))")

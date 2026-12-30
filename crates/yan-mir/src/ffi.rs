@@ -12,11 +12,11 @@ use yan_core::ast as y;
 use yan_core::facts::{self, Base, Body, Decl};
 use yan_core::target::Target;
 use yan_rt::ffi::views;
-use yan_rt::ffi::{FLOATS, INTS};
+use yan_rt::ffi::{CALLBACK_INTS, FLOATS, INTS};
 
 use crate::IntTy;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Scalar {
     Int(IntTy),
     F64,
@@ -33,12 +33,34 @@ pub enum Scalar {
     View(bool),
     /// A C integer bound to views' common length (`= len(v, ...)`): filled, never passed.
     Count(IntTy),
+    /// `scoped fn` or `escaping fn`, a parameter only (12.5, 12.7): a C function and its context,
+    /// then for `escaping` the function that drops the context. Its signature is in
+    /// [`ExternFn::callbacks`].
+    Callback {
+        escaping: bool,
+    },
+}
+
+/// What a C function that calls back into Yan passes and gets. The context comes last.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Callback {
+    pub params: Vec<Scalar>,
+    pub ret: Option<Scalar>,
 }
 
 impl Scalar {
     /// Passed in an integer register.
     pub fn is_int_class(self) -> bool {
-        !matches!(self, Scalar::F64)
+        self.int_slots() > 0
+    }
+
+    /// The integer registers it takes.
+    pub fn int_slots(self) -> usize {
+        match self {
+            Scalar::F64 => 0,
+            Scalar::Callback { escaping } => 2 + usize::from(escaping),
+            _ => 1,
+        }
     }
 }
 
@@ -69,6 +91,8 @@ pub struct ExternFn {
     pub symbol: String,
     /// The C parameters in order; a call passes an argument for each but a [`Scalar::Count`].
     pub params: Vec<Scalar>,
+    /// The signatures of the callbacks among `params`, in order.
+    pub callbacks: Vec<Callback>,
     /// `None` for a function with no result.
     pub ret: Option<Scalar>,
     /// The error slot the call reads; such a call fails with `SysError`.
@@ -100,10 +124,18 @@ impl ExternFn {
 
     /// The integer-register slots that hold a `CStr` argument.
     pub fn cstr_mask(&self) -> u32 {
-        let ints = self.params.iter().filter(|p| p.is_int_class());
-        ints.enumerate()
-            .filter(|(_, p)| **p == Scalar::CStr)
-            .fold(0, |m, (i, _)| m | 1 << i)
+        let cstrs = int_slots(&self.params).filter(|(_, p)| **p == Scalar::CStr);
+        cstrs.fold(0, |m, (i, _)| m | 1 << i)
+    }
+
+    /// The integer-register slots that hold a callback's code: its function and, when it
+    /// escapes, the function that drops its context.
+    pub fn code_mask(&self) -> u32 {
+        int_slots(&self.params).fold(0, |m, (i, p)| match p {
+            Scalar::Callback { escaping: false } => m | 1 << i,
+            Scalar::Callback { escaping: true } => m | 0b101 << i,
+            _ => m,
+        })
     }
 
     /// The arguments a call passes: every parameter but a bound count.
@@ -111,6 +143,16 @@ impl ExternFn {
         let counts = self.params.iter().filter(|p| matches!(p, Scalar::Count(_)));
         self.params.len() - counts.count()
     }
+}
+
+/// The parameters passed in integer registers, each with its first one.
+pub fn int_slots(params: &[Scalar]) -> impl Iterator<Item = (usize, &Scalar)> {
+    let mut next = 0;
+    params.iter().filter_map(move |p| {
+        let at = next;
+        next += p.int_slots();
+        p.is_int_class().then_some((at, p))
+    })
 }
 
 fn int(name: &str) -> Option<IntTy> {
@@ -233,6 +275,28 @@ fn crossing(decls: &HashMap<String, Decl>, t: &y::Type) -> Result<Scalar, String
     scalar(t)
 }
 
+/// The C signature of a callback of type `f`. C passes and gets what fits a register.
+fn callback(decls: &HashMap<String, Decl>, f: &y::FnType) -> Result<Callback, String> {
+    let one = |t: &y::Type| match crossing(decls, t)? {
+        Scalar::CStr | Scalar::View(_) => Err(format!(
+            "an extern callback with a `{}` (take a `Ptr` instead)",
+            yan_core::type_text(t)
+        )),
+        s => Ok(s),
+    };
+    let params = f.params.iter().map(|(_, t)| one(t));
+    let params = params.collect::<Result<Vec<_>, _>>()?;
+    let ints = params.iter().filter(|p| p.is_int_class()).count();
+    if ints > CALLBACK_INTS || params.len() - ints > FLOATS {
+        return Err("an extern callback with this many parameters".into());
+    }
+    let ret = match &*f.ret {
+        y::Type::Named(n) if n.path == ["Unit"] => None,
+        t => Some(one(t)?),
+    };
+    Ok(Callback { params, ret })
+}
+
 fn signature(
     decls: &HashMap<String, Decl>,
     x: &y::Extern,
@@ -252,10 +316,17 @@ fn signature(
                 Scalar::Int(t) => Ok(Scalar::Count(t)),
                 _ => Err(format!("a count of type `{}`", yan_core::type_text(ty))),
             },
-            y::XParam::Callback { .. } => Err("an extern callback".into()),
+            y::XParam::Callback { escaping, .. } => Ok(Scalar::Callback {
+                escaping: *escaping,
+            }),
         })
         .collect::<Result<Vec<_>, _>>()?;
-    if ps.iter().filter(|p| p.is_int_class()).count() > INTS
+    let callbacks = params.iter().filter_map(|p| match p {
+        y::XParam::Callback { ty, .. } => Some(callback(decls, ty)),
+        _ => None,
+    });
+    let callbacks = callbacks.collect::<Result<Vec<_>, _>>()?;
+    if ps.iter().map(|p| p.int_slots()).sum::<usize>() > INTS
         || ps.iter().filter(|p| matches!(p, Scalar::F64)).count() > FLOATS
     {
         return Err("an extern call with this many arguments".into());
@@ -274,14 +345,12 @@ fn signature(
         },
     };
     let plan = plan(decls, params, &ps)?;
-    if plan.is_some() && ret == Some(Scalar::F64) {
-        return Err("an extern with view parameters and an `f64` result".into());
-    }
     Ok(ExternFn {
         capability: None,
         link: x.link.clone().unwrap_or_else(|| x.lib.clone()),
         symbol: symbol.to_owned(),
         params: ps,
+        callbacks,
         ret,
         check: None,
         plan,
@@ -305,8 +374,8 @@ fn plan(
                 | y::XParam::Callback { name, .. } => name,
             };
             slot.insert(name.as_str(), next);
-            next += 1;
         }
+        next += s.int_slots();
     }
     let mut out = views::Plan::default();
     for (p, s) in params.iter().zip(ps) {
@@ -586,10 +655,7 @@ mod tests {
     #[test]
     fn an_uncrossable_view_signature_names_its_reason() {
         let why = |decl: &str| one(decl).expect_err("refused");
-        assert_eq!(
-            why("unsafe fn f(s: View[u8]) -> f64"),
-            "an extern with view parameters and an `f64` result"
-        );
+        assert_eq!(why("unsafe fn f(s: View[u8]) -> CStr"), "a `CStr` result");
         assert_eq!(
             why("unsafe fn f(s: Ptr[u8], n: u64 = len(s)) -> i32"),
             "`n` bound to `s`, which is not a view"

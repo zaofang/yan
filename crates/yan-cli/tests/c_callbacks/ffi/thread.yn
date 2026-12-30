@@ -1,0 +1,9 @@
+-- A callback on a thread that C started. Only native code runs it.
+unsafe extern "C" lib hooks link "yanhooks"
+  unsafe on_a_thread(x: i64, f: scoped (i64) -> i64) -> i64
+
+main() uses io, hooks =
+  let words = ["one", "two", "three"]
+  unsafe  -- safety: C joins the thread before it returns
+    let n = on_a_thread(2, i -> "\(words[i]) \(i)".byte_len())
+    io.print("\(n) \(words)")

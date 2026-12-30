@@ -2127,7 +2127,10 @@ fn run_program(
     // The choice is made from the MIR, not from names (6.1).
     if let Ok(m) = yan_opt::optimize(&name, module)
         && let Ok((p, _)) = yan_mir::lower_in(&m, module, build)
-        && (touches_raw_memory(&p) || reads_pointers(&m) || yan_opt::has_drop_bodies(&m))
+        && (touches_raw_memory(&p)
+            || p.calls_back()
+            || reads_pointers(&m)
+            || yan_opt::has_drop_bodies(&m))
         && record.is_none()
     {
         return machine(&p, None, true);
@@ -2572,7 +2575,7 @@ fn machine(p: &yan_mir::Program, ub: Option<UbRun>, hosted: bool) -> ExitCode {
             .spawn_scoped(s, || {
                 let _guard = yan_rt::stack_guard::enter_thread();
                 debug_mode.enter(|| match ub {
-                    None if hosted => yan_machine::run_hosted(p),
+                    None if hosted => yan_machine::run_hosted(p, leave),
                     _ => yan_machine::run_seeded(p, ub.is_some(), ub.map_or(0, |u| u.seed)),
                 })
             })
@@ -2598,31 +2601,47 @@ fn machine(p: &yan_mir::Program, ub: Option<UbRun>, hosted: bool) -> ExitCode {
                 ExitCode::SUCCESS
             }
         }
-        Err(yan_machine::Stop::Panic { kind, message, .. }) => {
+        Err(stop) => ExitCode::from(stopped(stop)),
+    }
+}
+
+/// Reports why a machine run stopped; the exit code.
+fn stopped(stop: yan_machine::Stop) -> u8 {
+    use yan_machine::Stop;
+    let tool_failure = |m: &str| {
+        eprintln!("yan: {m}");
+        TOOL_FAILURE
+    };
+    match stop {
+        Stop::Panic { kind, message, .. } => {
             eprintln!("panic({kind}): {message}");
-            ExitCode::from(yan_rt::abi::panic_exit(kind) as u8)
+            yan_rt::abi::panic_exit(kind) as u8
         }
-        Err(yan_machine::Stop::Fail(msg, code)) => {
+        Stop::Fail(msg, code) => {
             eprintln!("{msg}");
-            ExitCode::from(code as u8)
+            code as u8
         }
-        Err(yan_machine::Stop::Unsupported(what)) => {
-            tool_failure(&format!("not supported yet: {what}"))
-        }
-        Err(yan_machine::Stop::Ub(item, what)) => {
+        Stop::Unsupported(what) => tool_failure(&format!("not supported yet: {what}")),
+        Stop::Ub(item, what) => {
             eprintln!("ub({item}): {what}");
-            ExitCode::from(EXIT_PANIC as u8)
+            EXIT_PANIC as u8
         }
-        Err(yan_machine::Stop::Fault(what)) => tool_failure(&format!("machine fault: {what}")),
+        Stop::Fault(what) => tool_failure(&format!("machine fault: {what}")),
         // Only a property test case is discarded, and `yan run` runs none.
-        Err(yan_machine::Stop::Discarded) => {
+        Stop::Discarded => {
             tool_failure("machine fault: a discarded property test case outside `yan test`")
         }
         // `yan run --ub` runs under no budget.
-        Err(yan_machine::Stop::Limit(l)) => tool_failure(&format!(
+        Stop::Limit(l) => tool_failure(&format!(
             "machine fault: a `{l}` limit on a run with no budget"
         )),
     }
+}
+
+/// Ends a hosted run that stopped inside a callback: no one can unwind the C frames above it.
+fn leave(stop: yan_machine::Stop) -> ! {
+    let _ = std::io::Write::flush(&mut std::io::stdout());
+    std::process::exit(stopped(stop).into())
 }
 
 fn native(

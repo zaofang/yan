@@ -1544,6 +1544,15 @@ pub fn returns_by_area(ret: &[Ty]) -> bool {
 }
 
 impl Program {
+    /// Whether C gets a function of the program to call (12.5).
+    pub fn calls_back(&self) -> bool {
+        let insts = self.funcs.iter().flat_map(|f| &f.blocks);
+        insts.flat_map(|b| &b.insts).any(|i| {
+            matches!(i, Inst::Rt { f: RtFn::FfiCall | RtFn::FfiCallF64, args, .. }
+                if matches!(args[2], Operand::Int(k) if yan_rt::ffi::code_mask(k as i64) != 0))
+        })
+    }
+
     /// Which functions yan-rt calls through a C-ABI entry: those some [`Operand::CFunc`] names.
     pub fn c_entries(&self) -> Vec<bool> {
         let mut out = vec![false; self.funcs.len()];

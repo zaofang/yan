@@ -162,10 +162,11 @@ pub(crate) fn collect(g: &mut Globals, x: &j::Extern, at: Span, cx: &mut Cx) -> 
             }
             ps.push(P {
                 name: p.name.clone(),
-                conv: if matches!(t, Ty::Foreign("MutView", _)) {
-                    y::Conv::Inout
-                } else {
-                    y::Conv::Let
+                conv: match (&t, p.callback) {
+                    (Ty::Foreign("MutView", _), _) => y::Conv::Inout,
+                    // C keeps it, and drops it with the function it gets for that (12.5).
+                    (_, Some(j::Callback::Escaping)) => y::Conv::Sink,
+                    _ => y::Conv::Let,
                 },
                 ty: t,
                 default: None,

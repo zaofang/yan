@@ -7,7 +7,7 @@
 //! as the surfaces report them. A bound count is never written at a call (12.1, R1280), and a C
 //! variadic takes further arguments, whose promotions the surfaces check (12.3, E905).
 
-use yan_core::ast::{Arg, Atom, Call, Named, TArg, Type, XItem, XParam};
+use yan_core::ast::{Arg, Atom, Call, Conv, Named, TArg, Type, XItem, XParam};
 
 use crate::{Cx, default_policy};
 
@@ -59,6 +59,16 @@ impl Cx<'_, '_> {
             self.arity_given(c, skip + params.len());
             return;
         }
+        // C keeps an escaping callback, so the call takes it (12.5).
+        let mut convs: Vec<_> = c.args[..skip].iter().map(|_| None).collect();
+        convs.extend(params.iter().map(|p| match p {
+            XParam::Callback { name, escaping, .. } => {
+                let conv = if *escaping { Conv::Sink } else { Conv::Let };
+                Some((format!("parameter `{name}`"), conv))
+            }
+            _ => None,
+        }));
+        self.conventions(c, convs);
         for (arg, param) in args.iter().zip(params) {
             let Arg::Value(_, atom, _) = arg else {
                 continue;
