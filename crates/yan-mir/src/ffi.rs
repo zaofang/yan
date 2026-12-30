@@ -4,7 +4,7 @@
 //!
 //! A view crosses as one C argument, its data pointer; its length crosses only through a count
 //! parameter bound to it with `= len(v, ...)`, which the call never passes (12.5, #2191 D1). The
-//! binding is read here once, into the [`views::Plan`] both backends hand to `yan_rt::ffi`.
+//! binding is read here once, into the [`views::Plan`] both backends follow.
 
 use std::collections::HashMap;
 
@@ -490,7 +490,6 @@ mod tests {
                 ),
             ]
         );
-        assert_eq!(views::Plan::decode(&plan.encode()), Ok(plan));
     }
 
     /// A `@layout(c)` record element is flattened at its C offsets, a word for each field.

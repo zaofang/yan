@@ -1,0 +1,4 @@
+spec = "16.5"
+rows = ["R1472", "R1579"]
+as = "yag"
+note = "a temporary that takes in a list literal whose element has an effect (`str([p(1)])`) stays bound where folding it would put it after a named argument with an effect read before it (`p(2)`) (#4666)"

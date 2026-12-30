@@ -1,0 +1,11 @@
+-- spec: 6.6, 6.7
+-- note: with_addr keeps the provenance of its pointer, so the address of the other list's element
+-- note: is outside it though the element is live
+-- ub: 2
+
+main() =
+  var xs = [1, 2]
+  var ys = [3, 4]
+  let q = xs.as_ptr().with_addr(ys.as_ptr().addr())
+  unsafe  -- safety: none; `q` may access `xs` alone
+    assert q.read() == 3

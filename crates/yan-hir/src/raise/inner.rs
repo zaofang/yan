@@ -65,20 +65,11 @@ impl<'a> Fold<'a> {
                         }));
                         return Ok(1 + k);
                     }
-                    let builder = match rhs {
-                        y::Rhs::Call(c) if c.args.is_empty() => match c.path.join(".").as_str() {
-                            "std.list.new" => Some(Pending::List(Vec::new())),
-                            "std.set.new" => Some(Pending::Set(Vec::new())),
-                            "std.dict.new" => Some(Pending::Dict(Vec::new())),
-                            _ => None,
-                        },
-                        _ => None,
-                    };
-                    if let Some(b) = builder
-                        && self.uses(n) == work.builder_uses(n, &ss[1..])?
+                    if let Some(b) = order::builder(rhs)
+                        && self.builds(n)
                     {
                         self.bind_pending(n, b);
-                        return Ok(1);
+                        return self.build(n, &ss[1..], out, work);
                     }
                     // yan-elab leaves unused temporaries where it lowers an expression twice.
                     let pure = order::pure(rhs);

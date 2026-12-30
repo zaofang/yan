@@ -1,0 +1,28 @@
+-- spec: 5.2, 6.6, 12.4
+-- rows: R922
+-- note: a pointer is 8 bytes in memory, as in C, in a list, behind a pointer and in a record
+-- note: of C layout, and reads back as the same pointer
+-- stdout:
+-- 8 8 24 16
+-- 7 8
+-- 21 8 True
+
+@layout(c)
+type Node = { tag: u8, next: Ptr[i64], len: u16 }
+
+main() uses io =
+  var xs = [7, 8]
+  var ps = [xs.as_ptr(), xs.as_ptr().offset(1)]
+  io.print(
+      "\(mem.size_of(Ptr[u8])) \(mem.align_of(Ptr[u8])) \(mem.size_of(Node)) \(mem.offset_of(Node, "len"))",
+  )
+  let pp = ps.as_ptr()
+  assert pp.offset(1).addr() - pp.addr() == 8
+  unsafe  -- safety: `xs` and `ps` are live (6.8: targets live)
+    io.print("\(ps[0].read()) \(pp.offset(1).read().read())")
+  var n = Node(tag: 1, next: xs.as_ptr(), len: 2)
+  unsafe  -- safety: `n` and `xs` are live (6.8: targets live)
+    let next = Ptr.of(&n).cast[u8]().offset(8).cast[Ptr[i64]]()
+    next.read().write(21)
+    next.write(ps[1])
+    io.print("\(xs[0]) \(n.next.read()) \(n.next == ps[1])")

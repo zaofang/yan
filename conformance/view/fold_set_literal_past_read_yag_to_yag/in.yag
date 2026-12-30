@@ -1,0 +1,6 @@
+def f(a: int, b: set[int]) -> int:
+    return a * 10 + len(b)
+
+pub def main() uses io:
+    xs = [3, 4, 5]
+    io.print(f"{f(b={xs.pop(), 7}, a=len(xs))}")

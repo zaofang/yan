@@ -1,14 +1,11 @@
 //! `View[T]` and `MutView[T]` arguments of extern calls (12.5, #2191 D1 to D3).
 //!
-//! Interim copy, #1524 item 2: deleted at L4 once views have a byte layout and cross as their own
-//! data pointer. Until then a view's elements live in Yan slots (one `u64` word per slot),
-//! so each call packs them into a contiguous C array, passes its address, and for a `MutView`
-//! writes the elements back after the call. A parameter bound with `= len(v, ...)` receives the
-//! views' common length.
-//!
-//! The plan of one extern is built once from its declaration (`yan_mir::ffi`) and shared: the
-//! interpreter passes it as a [`Plan`], native code as its [`Plan::encode`] text. Both reach
-//! [`call`], so a view crosses the same way on both backends.
+//! A view crosses as the address of its elements. In native code they lie in memory as C lays them
+//! out, so the address is the list's own (`yan-mir` `lower/extern_call.rs`) and only the plan's
+//! types are shared. The interpreter keeps values, so [`call`] packs each view's elements, one
+//! `u64` word per scalar, into a C array, passes its address, and for a `MutView` writes the
+//! elements back after the call. A parameter bound with `= len(v, ...)` receives the views'
+//! common length.
 
 use super::{FLOATS, INTS};
 
@@ -46,7 +43,7 @@ pub struct Elem {
 /// What an integer argument slot of the C call holds, besides a plain value.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Slot {
-    /// A view: the caller's element words go in, the address of the packed C array goes to C.
+    /// A view: the address of its elements goes to C.
     View { elem: Elem, mutable: bool },
     /// The common length of the views in these integer slots, of the C integer type `kind`
     /// (`super::int_kind`).
@@ -85,110 +82,6 @@ impl Plan {
             Slot::View { elem, mutable } => Some((*i, elem, *mutable)),
             Slot::Count { .. } => None,
         })
-    }
-
-    /// The text native code passes: `slot:v|m:words:size:fields` or `slot:c:kind:views`, joined
-    /// by `;`; a field is `word@offset#scalar` with `/path` when it is a record's.
-    pub fn encode(&self) -> String {
-        let slots: Vec<String> = self
-            .slots
-            .iter()
-            .map(|(i, s)| match s {
-                Slot::View { elem, mutable } => {
-                    let fields: Vec<String> = elem
-                        .fields
-                        .iter()
-                        .map(|f| {
-                            let c = match f.c {
-                                CScalar::Int { bytes, signed } => {
-                                    format!("{}{bytes}", if signed { 'i' } else { 'u' })
-                                }
-                                CScalar::F64 => "f".into(),
-                                CScalar::Ptr => "p".into(),
-                            };
-                            let path = if f.path.is_empty() {
-                                String::new()
-                            } else {
-                                format!("/{}", f.path.join("."))
-                            };
-                            format!("{}@{}#{c}{path}", f.word, f.offset)
-                        })
-                        .collect();
-                    let m = if *mutable { 'm' } else { 'v' };
-                    format!("{i}:{m}:{}:{}:{}", elem.words, elem.size, fields.join(","))
-                }
-                Slot::Count { kind, views } => {
-                    let vs: Vec<String> = views.iter().map(usize::to_string).collect();
-                    format!("{i}:c:{kind}:{}", vs.join(","))
-                }
-            })
-            .collect();
-        slots.join(";")
-    }
-
-    /// The plan [`Plan::encode`] wrote.
-    pub fn decode(text: &str) -> Result<Plan, String> {
-        let bad = || format!("malformed view plan `{text}`");
-        let num = |s: &str| s.parse::<usize>().map_err(|_| bad());
-        let mut slots = Vec::new();
-        for part in text.split(';').filter(|p| !p.is_empty()) {
-            let mut it = part.splitn(5, ':');
-            let mut next = || it.next().ok_or_else(bad);
-            let i = num(next()?)?;
-            let slot = match next()? {
-                m @ ("v" | "m") => {
-                    let words = num(next()?)?;
-                    let size = num(next()?)?;
-                    let mut fields = Vec::new();
-                    for f in next()?.split(',').filter(|f| !f.is_empty()) {
-                        let (word, rest) = f.split_once('@').ok_or_else(bad)?;
-                        let (offset, rest) = rest.split_once('#').ok_or_else(bad)?;
-                        let (c, path) = rest.split_once('/').unwrap_or((rest, ""));
-                        let c = match c.split_at_checked(1).ok_or_else(bad)? {
-                            ("f", "") => CScalar::F64,
-                            ("p", "") => CScalar::Ptr,
-                            (s @ ("i" | "u"), n) => CScalar::Int {
-                                bytes: n.parse().map_err(|_| bad())?,
-                                signed: s == "i",
-                            },
-                            _ => return Err(bad()),
-                        };
-                        fields.push(Field {
-                            word: num(word)?,
-                            offset: num(offset)?,
-                            c,
-                            path: path
-                                .split('.')
-                                .filter(|p| !p.is_empty())
-                                .map(str::to_owned)
-                                .collect(),
-                        });
-                    }
-                    Slot::View {
-                        elem: Elem {
-                            words,
-                            size,
-                            fields,
-                        },
-                        mutable: m == "m",
-                    }
-                }
-                "c" => Slot::Count {
-                    kind: next()?.parse().map_err(|_| bad())?,
-                    views: next()?
-                        .split(',')
-                        .filter(|v| !v.is_empty())
-                        .map(num)
-                        .collect::<Result<_, _>>()?,
-                },
-                _ => return Err(bad()),
-            };
-            if i >= INTS {
-                return Err(bad());
-            }
-            slots.push((i, slot));
-        }
-        Ok(Plan { slots })
     }
 }
 
@@ -371,38 +264,6 @@ mod tests {
                 f(2, 16, CScalar::F64, "x"),
             ],
         }
-    }
-
-    #[test]
-    fn a_plan_round_trips_through_its_text() {
-        let plan = Plan {
-            slots: vec![
-                (
-                    1,
-                    Slot::View {
-                        elem: record_elem(),
-                        mutable: true,
-                    },
-                ),
-                (
-                    2,
-                    Slot::View {
-                        elem: i32_elem(),
-                        mutable: false,
-                    },
-                ),
-                (
-                    3,
-                    Slot::Count {
-                        kind: super::super::int_kind(32, false),
-                        views: vec![1, 2],
-                    },
-                ),
-            ],
-        };
-        assert_eq!(Plan::decode(&plan.encode()), Ok(plan));
-        assert!(Plan::decode("9:c:32:1").is_err());
-        assert!(Plan::decode("1:x:1").is_err());
     }
 
     /// Elements are packed at their C offsets and written back sign-extended.
