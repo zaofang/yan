@@ -1,0 +1,25 @@
+# spec: 17.3
+# rows: R510, R515, R936
+# note: a closure of a lazy adapter, and `accumulate`'s `+`, run only for the items the consumer pulls, so one that would panic at a later item never runs there: `10 // 0` and an overflowing `+` are not reached once `next`, `any` or a `break` is done (#4647)
+# stdout:
+# next 2
+# any True
+# first 10
+# acc 1
+
+pub def main() uses io:
+    big = 9223372036854775807
+    it = [1, big].iter().map(lambda v: v + 1)
+    match it.next():
+        case Some(value=v):
+            io.print(f"next {v}")
+        case None:
+            io.print("none")
+    b = [1, 0].iter().map(lambda v: 10 // v).any(lambda v: v > 5)
+    io.print(f"any {b}")
+    for x in [1, 0].iter().map(lambda v: 10 // v):
+        io.print(f"first {x}")
+        break
+    for y in itertools.accumulate([1, big]):
+        io.print(f"acc {y}")
+        break

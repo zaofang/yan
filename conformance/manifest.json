@@ -19880,6 +19880,40 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/iter_pull_order_effects.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R508",
+    "R510",
+    "R515"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "pull 1\nitem 1\npull 2\nitem 2\ntest 3\nkeep 3\ntest 1\ntest 2\nkeep 2\nwhile 3\ntake 3\nwhile 1\ndrop 3\ndrop 1\nrest 1\nrest 2\nend\npull 5\nnext 5\npull 1\npull 2\nany True\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/std/iter_pull_order_panics.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R510",
+    "R515",
+    "R936"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "next 2\nany True\nfirst 10\nacc 1\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/iter_repeat_negative_n.yag",
    "kind": "run",
    "milestone": "M1",
