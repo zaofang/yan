@@ -98,13 +98,14 @@ pub unsafe extern "C" fn yan_rt_dq_push(
     unsafe { crate::pool::track_container(l as usize, crate::pool::Container::List) };
     // SAFETY: the caller's contract.
     let l = unsafe { &mut *l };
-    let w = l.words;
+    let (w, limit) = (l.stride(), l.limit);
     // SAFETY: as above.
-    let x = unsafe { std::slice::from_raw_parts(x, w) };
-    match push(&mut l.data.vec(), w, l.limit, front != 0, x) {
+    let x = unsafe { l.image(x) };
+    let evicted = push(&mut l.edit(), w, limit, front != 0, x);
+    match evicted {
         Some(e) => {
             // SAFETY: `out` has room for an element.
-            unsafe { std::ptr::copy_nonoverlapping(e.as_ptr(), out, w) };
+            unsafe { l.give(&e, out) };
             1
         }
         None => 0,
@@ -119,10 +120,12 @@ pub unsafe extern "C" fn yan_rt_dq_push(
 pub unsafe extern "C" fn yan_rt_dq_pop(l: *mut List, front: i64, out: *mut u64) -> i64 {
     // SAFETY: the caller's contract.
     let l = unsafe { &mut *l };
-    match pop(&mut l.data.vec(), l.words, front != 0) {
+    let w = l.stride();
+    let popped = pop(&mut l.edit(), w, front != 0);
+    match popped {
         Some(e) => {
             // SAFETY: `out` has room for an element.
-            unsafe { std::ptr::copy_nonoverlapping(e.as_ptr(), out, l.words) };
+            unsafe { l.give(&e, out) };
             1
         }
         None => 0,
@@ -141,12 +144,9 @@ pub unsafe extern "C" fn yan_rt_dq_extend(l: *mut List, src: *mut List) -> *mut 
     crate::heap::block_freed(src as usize);
     // SAFETY: the caller's contract; `src` came from `leak`.
     let (l, src) = unsafe { (&mut *l, *Box::from_raw(src)) };
-    let w = l.words;
-    leak_list(List {
-        words: w,
-        data: extend(&mut l.data.vec(), w, l.limit, &src.data).into(),
-        limit: -1,
-    })
+    let (w, limit) = (l.stride(), l.limit);
+    let evicted = extend(&mut l.edit(), w, limit, &src.slots());
+    leak_list(List::of(l.words(), evicted))
 }
 
 /// Rotate right by `n` (left when negative).
@@ -157,7 +157,8 @@ pub unsafe extern "C" fn yan_rt_dq_extend(l: *mut List, src: *mut List) -> *mut 
 pub unsafe extern "C" fn yan_rt_dq_rotate(l: *mut List, n: i64) {
     // SAFETY: the caller's contract.
     let l = unsafe { &mut *l };
-    rotate(&mut l.data, l.words, n);
+    let w = l.stride();
+    rotate(&mut l.edit(), w, n);
 }
 
 /// All elements moved to a new `List` block, leaving the deque empty.
@@ -168,11 +169,8 @@ pub unsafe extern "C" fn yan_rt_dq_rotate(l: *mut List, n: i64) {
 pub unsafe extern "C" fn yan_rt_dq_take(l: *mut List) -> *mut List {
     // SAFETY: the caller's contract.
     let l = unsafe { &mut *l };
-    leak_list(List {
-        words: l.words,
-        data: std::mem::take(&mut l.data),
-        limit: -1,
-    })
+    let all = std::mem::take(&mut *l.edit());
+    leak_list(List::of(l.words(), all))
 }
 
 /// 1 when some element equals `x`, by the schema text `yan_rt::map` parses.
@@ -188,15 +186,13 @@ pub unsafe extern "C" fn yan_rt_dq_contains(
     // SAFETY: the caller's contract.
     let (l, schema) = unsafe { (&*l, &*schema) };
     let key: Key = parse(&mut schema.as_str());
-    let w = l.words;
     // SAFETY: as above.
-    let x = unsafe { std::slice::from_raw_parts(x, w) };
+    let x = unsafe { l.image(x) };
     i64::from(
-        w > 0
-            && l.data
-                .chunks(w)
-                // SAFETY: the elements are live and of the schema's shape.
-                .any(|e| unsafe { key.cmp(e, x, &mut 0) } == Ordering::Equal),
+        l.slots()
+            .chunks(l.stride())
+            // SAFETY: the elements are live and of the schema's shape.
+            .any(|e| unsafe { key.cmp(e, x, &mut 0) } == Ordering::Equal),
     )
 }
 
@@ -215,11 +211,9 @@ mod tests {
     use super::*;
 
     fn deque(limit: i64, xs: &[u64]) -> List {
-        List {
-            words: 1,
-            data: xs.to_vec().into(),
-            limit,
-        }
+        let mut l = List::of(1, xs.to_vec());
+        l.limit = limit;
+        l
     }
 
     #[test]
@@ -228,10 +222,10 @@ mod tests {
         let mut out = 0u64;
         // SAFETY: `d` is a live list of one-word elements and `out` has room for one.
         let (a, b) = unsafe { (yan_rt_dq_push(&mut d, 0, [3u64].as_ptr(), &mut out), out) };
-        assert_eq!((a, b, d.data.to_vec()), (1, 1, vec![2, 3]));
+        assert_eq!((a, b, d.slots().to_vec()), (1, 1, vec![2, 3]));
         // SAFETY: as above.
         let a = unsafe { yan_rt_dq_push(&mut d, 1, [0u64].as_ptr(), &mut out) };
-        assert_eq!((a, out, d.data.to_vec()), (1, 3, vec![0, 2]));
+        assert_eq!((a, out, d.slots().to_vec()), (1, 3, vec![0, 2]));
     }
 
     #[test]
@@ -251,9 +245,9 @@ mod tests {
         let mut d = deque(-1, &[1, 2, 3, 4, 5]);
         // SAFETY: `d` is a live list.
         unsafe { yan_rt_dq_rotate(&mut d, 2) };
-        assert_eq!(*d.data, vec![4, 5, 1, 2, 3]);
+        assert_eq!(d.slots()[..], vec![4, 5, 1, 2, 3]);
         // SAFETY: as above.
         unsafe { yan_rt_dq_rotate(&mut d, -3) };
-        assert_eq!(*d.data, vec![2, 3, 4, 5, 1]);
+        assert_eq!(d.slots()[..], vec![2, 3, 4, 5, 1]);
     }
 }

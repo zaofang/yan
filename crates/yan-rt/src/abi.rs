@@ -272,19 +272,7 @@ pub unsafe extern "C" fn yan_rt_assert_text(
 
 // `Str` and `List` values in native code are pointers to these blocks; `drop` (5.4) frees them.
 
-/// A list of `words`-slot elements. Native code reads `data`'s pointer and length in place at
-/// [`LIST_PTR`] and [`LIST_LEN`] (decision #3178 item 2); it knows `words` from the element type
-/// (#3345).
-#[repr(C)]
-pub struct List {
-    pub(crate) data: crate::words::Words,
-    pub(crate) words: usize,
-    /// A `deque`'s `maxlen`, or -1 (`yan_rt::dq`).
-    pub(crate) limit: i64,
-}
-
-pub const LIST_PTR: usize = std::mem::offset_of!(List, data) + crate::words::PTR;
-pub const LIST_LEN: usize = std::mem::offset_of!(List, data) + crate::words::LEN;
+pub use crate::listblock::{LIST_LEN, LIST_PTR, List};
 
 pub(crate) fn leak<T>(x: T) -> *mut T {
     let p = Box::into_raw(Box::new(x));
@@ -912,10 +900,11 @@ pub unsafe extern "C" fn yan_rt_list_insert(l: *mut List, i: i64) -> *mut u64 {
     unsafe { crate::pool::track_container(l as usize, crate::pool::Container::List) };
     // SAFETY: the caller's contract.
     let l = unsafe { &mut *l };
-    let n = l.data.len().checked_div(l.words).unwrap_or(0);
-    let at = crate::list::insert_at(i.into(), n) * l.words;
-    l.data.vec().splice(at..at, std::iter::repeat_n(0, l.words));
-    l.data[at..].as_mut_ptr()
+    let (w, i) = (l.stride(), crate::list::insert_at(i.into(), l.len()));
+    l.edit()
+        .splice(i * w..i * w, std::iter::repeat_n(0, w))
+        .for_each(drop);
+    l.at(i)
 }
 
 /// Removes element `i` of `l`; the caller has taken its value.
@@ -926,8 +915,8 @@ pub unsafe extern "C" fn yan_rt_list_insert(l: *mut List, i: i64) -> *mut u64 {
 pub unsafe extern "C" fn yan_rt_list_remove(l: *mut List, i: i64) {
     // SAFETY: the caller's contract.
     let l = unsafe { &mut *l };
-    let at = i as usize * l.words;
-    l.data.vec().drain(at..at + l.words);
+    let (w, at) = (l.stride(), i as usize * l.stride());
+    l.edit().drain(at..at + w);
 }
 
 /// A new list of elements `i..j`, shallow-copied; panics when out of range.
@@ -942,8 +931,7 @@ pub unsafe extern "C-unwind" fn yan_rt_list_slice_exact(
 ) -> *mut List {
     // SAFETY: the caller's contract.
     let l = unsafe { &*l };
-    let w = l.words;
-    let n = l.data.len().checked_div(w).unwrap_or(0);
+    let (w, n) = (l.stride(), l.len());
     let (Ok(x), Ok(y)) = (usize::try_from(i), usize::try_from(j)) else {
         panic_with(
             "bounds",
@@ -956,11 +944,7 @@ pub unsafe extern "C-unwind" fn yan_rt_list_slice_exact(
             &crate::panic_text::slice(i.into(), j.into(), n as i128),
         );
     }
-    leak_list(List {
-        words: w,
-        data: l.data[x * w..y * w].to_vec().into(),
-        limit: -1,
-    })
+    leak_list(List::of(l.words(), l.slots()[x * w..y * w].to_vec()))
 }
 
 /// Parse `s` as an int into `out[0]`; 1 when it parsed.
@@ -1037,7 +1021,7 @@ pub unsafe extern "C-unwind" fn yan_rt_dot_exact(
     let floats = |l: *const List| -> Vec<f64> {
         // SAFETY: the caller's contract.
         unsafe { &*l }
-            .data
+            .slots()
             .iter()
             .map(|w| f64::from_bits(*w))
             .collect()
@@ -1055,7 +1039,7 @@ pub unsafe extern "C-unwind" fn yan_rt_dot_exact(
 pub unsafe extern "C" fn yan_rt_sum_f64(xs: *const List, from: i64) -> f64 {
     // SAFETY: the caller's contract.
     let fs: Vec<f64> = unsafe { &*xs }
-        .data
+        .slots()
         .iter()
         .skip(from as usize)
         .map(|w| f64::from_bits(*w))
@@ -1173,7 +1157,7 @@ pub unsafe extern "C" fn yan_rt_str_join(sep: *const String, l: *const List) -> 
     let (sep, l) = unsafe { (&*sep, &*l) };
     // SAFETY: each one-word element of a `list[str]` is a `Str` block.
     let parts: Vec<&str> = l
-        .data
+        .slots()
         .iter()
         .map(|&w| unsafe { &*(w as *const String) }.as_str())
         .collect();
@@ -1190,11 +1174,7 @@ pub unsafe extern "C" fn yan_rt_str_eq(a: *const String, b: *const String) -> u8
 
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_list_new(words: u64) -> *mut List {
-    leak_list(List {
-        words: words as usize,
-        data: Vec::new().into(),
-        limit: -1,
-    })
+    leak_list(List::new(words as usize))
 }
 
 /// The slots of a new last element, valid until the list next grows.
@@ -1206,11 +1186,7 @@ pub unsafe extern "C" fn yan_rt_list_push(l: *mut List) -> *mut u64 {
     // SAFETY: the caller supplies a live list; its slots may retain new blocks.
     unsafe { crate::pool::track_container(l as usize, crate::pool::Container::List) };
     // SAFETY: the caller's contract.
-    let l = unsafe { &mut *l };
-    let at = l.data.len();
-    l.data.extend_zeroed(l.words);
-    // SAFETY: `extend_zeroed` made `words` slots from `at`.
-    unsafe { l.data.as_mut_ptr().add(at) }
+    unsafe { &mut *l }.push()
 }
 
 /// # Safety
@@ -1218,12 +1194,7 @@ pub unsafe extern "C" fn yan_rt_list_push(l: *mut List) -> *mut u64 {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_list_len(l: *const List) -> i64 {
     // SAFETY: the caller's contract.
-    let l = unsafe { &*l };
-    // One-word elements, the common case, need no division.
-    if l.words == 1 {
-        return l.data.len() as i64;
-    }
-    l.data.len().checked_div(l.words).unwrap_or(0) as i64
+    unsafe { &*l }.len() as i64
 }
 
 /// # Safety
@@ -1233,23 +1204,7 @@ pub unsafe extern "C" fn yan_rt_list_data(l: *mut List) -> *mut u64 {
     // SAFETY: the caller supplies a live list; its slots may retain new blocks.
     unsafe { crate::pool::track_container(l as usize, crate::pool::Container::List) };
     // SAFETY: the caller's contract.
-    unsafe { &mut *l }.data.as_mut_ptr()
-}
-
-/// The first word of element `i` in a list's data of `len` words, `words` per element: `i *
-/// words` when `0 <= i < len / words` (none when `words` is 0), tested without the division.
-/// Element `i` is the words `i * words .. (i + 1) * words`, and it exists when they lie within
-/// the data. A negative `i` is a huge `usize`, so it passes the end or its product overflows.
-/// One-word elements, the common case, take one comparison.
-#[inline(always)]
-fn element_word(words: usize, len: usize, i: i64) -> Option<usize> {
-    let i = i as usize;
-    if words == 1 {
-        return (i < len).then_some(i);
-    }
-    let k = i.checked_mul(words)?;
-    // `words <= len - k` with `words > 0` gives `k < len`.
-    (words != 0 && k < len && words <= len - k).then_some(k)
+    unsafe { &mut *l }.data()
 }
 
 /// The slots of element `i`; a `bounds` panic when there is none. Every list and view index in
@@ -1288,15 +1243,13 @@ unsafe fn list_at_tracked(l: *mut List, i: i64) -> *mut u64 {
 unsafe fn list_at(l: *mut List, i: i64) -> *mut u64 {
     // SAFETY: the caller's contract.
     let l = unsafe { &mut *l };
-    let (w, len) = (l.words, l.data.len());
-    let Some(k) = element_word(w, len, i) else {
-        let n = len.checked_div(w).unwrap_or(0) as i64;
-        let kind = "bounds";
+    // A negative `i` is a huge `usize`.
+    if i as usize >= l.len() {
+        let (n, kind) = (l.len() as i64, "bounds");
         // SAFETY: a str is valid UTF-8.
         unsafe { yan_rt_panic_ops(kind.as_ptr(), kind.len(), 64, 1, i, n) }
-    };
-    // SAFETY: `k < len` words into the data.
-    unsafe { l.data.as_mut_ptr().add(k) }
+    }
+    l.at(i as usize)
 }
 
 /// # Safety
@@ -1304,12 +1257,7 @@ unsafe fn list_at(l: *mut List, i: i64) -> *mut u64 {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_list_copy(l: *const List) -> *mut List {
     // SAFETY: the caller's contract.
-    let l = unsafe { &*l };
-    leak_list(List {
-        words: l.words,
-        data: l.data.clone(),
-        limit: l.limit,
-    })
+    leak_list(unsafe { &*l }.clone())
 }
 
 /// Reverse the elements of a list in place.
@@ -1320,14 +1268,11 @@ pub unsafe extern "C" fn yan_rt_list_copy(l: *const List) -> *mut List {
 pub unsafe extern "C" fn yan_rt_list_reverse(l: *mut List) {
     // SAFETY: the caller's contract.
     let l = unsafe { &mut *l };
-    let w = l.words;
-    if w == 0 {
-        return;
-    }
-    let n = l.data.len() / w;
+    let (w, n) = (l.stride(), l.len());
+    let mut data = l.edit();
     for i in 0..n / 2 {
         for k in 0..w {
-            l.data.swap(i * w + k, (n - 1 - i) * w + k);
+            data.swap(i * w + k, (n - 1 - i) * w + k);
         }
     }
 }
@@ -1459,11 +1404,7 @@ pub(crate) unsafe fn store_slots(out: *mut u64, slots: Vec<crate::jsonslots::Slo
             .map(|s| match s {
                 Slot::Word(w) => w,
                 Slot::Str(s) => str_block(&s) as u64,
-                Slot::List(words, xs) => leak_list(List {
-                    words,
-                    data: flat(xs).into(),
-                    limit: -1,
-                }) as u64,
+                Slot::List(words, xs) => leak_list(List::of(words, flat(xs))) as u64,
                 Slot::Map {
                     schema,
                     kw,
@@ -1684,12 +1625,17 @@ pub unsafe extern "C-unwind" fn yan_rt_csv_dump(
     // SAFETY: the caller's contract.
     let rows = unsafe { &*rows };
     // SAFETY: schema is the live Str passed by lowering.
-    if rows.words != crate::csvslots::row_width(unsafe { &*schema }) {
+    if rows.words() != crate::csvslots::row_width(unsafe { &*schema }) {
         panic_with("value", "CSV schema width differs from the row allocation");
     }
     // SAFETY: the rows' `Str` slots are live blocks.
     let text = |w: u64| unsafe { &*(w as *const String) }.clone();
-    match crate::csvslots::dump(&rows.data, unsafe { &*delim }, unsafe { &*schema }, &text) {
+    match crate::csvslots::dump(
+        &rows.slots(),
+        unsafe { &*delim },
+        unsafe { &*schema },
+        &text,
+    ) {
         Some(s) => str_block(&s),
         None => panic("value"),
     }
@@ -1733,35 +1679,6 @@ mod panic_ops_tests {
         let f = ops_fields("div_zero", 64, 0, -1, 0);
         assert_eq!(f[0], ("dividend", PanicOperand::Int(u64::MAX.into())));
         assert_eq!(f[1], ("divisor", PanicOperand::Int(0)));
-    }
-
-    #[test]
-    fn element_word_is_the_divided_bounds_check() {
-        // The definition it replaces: `0 <= i < len / words`, at word `i * words`.
-        let slow = |w: usize, len: usize, i: i64| {
-            let n = len.checked_div(w).unwrap_or(0) as i64;
-            (0..n).contains(&i).then(|| i as usize * w)
-        };
-        for w in 0..=5 {
-            for len in 0..=24 {
-                for i in -4..=26 {
-                    assert_eq!(element_word(w, len, i), slow(w, len, i), "{w} {len} {i}");
-                }
-            }
-        }
-        let big = usize::MAX >> 3;
-        for (w, len, i) in [
-            (1, big, i64::MAX),
-            (1, big, i64::MIN),
-            (2, big, i64::MAX),
-            (3, big, -1),
-            (usize::MAX, big, 1),
-            (usize::MAX, usize::MAX, 0),
-            (1 << 40, 1 << 41, 1),
-            (1 << 40, 1 << 41, 2),
-        ] {
-            assert_eq!(element_word(w, len, i), slow(w, len, i), "{w} {len} {i}");
-        }
     }
 
     #[test]

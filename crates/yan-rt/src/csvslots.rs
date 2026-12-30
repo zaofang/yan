@@ -526,7 +526,7 @@ pub fn parse(src: &str, delim: &str, sc: &str) -> Vec<Slot> {
     match cx.decode(&rows) {
         Ok(elems) => {
             // Ok is tag 0; the Err slots stay zero.
-            let mut out = vec![word(0), Slot::List(cx.width(), elems)];
+            let mut out = vec![word(0), Slot::list(cx.width(), rows.len() - 1, elems)];
             out.extend(zeros(ERROR_WIDTH));
             out
         }
@@ -556,7 +556,7 @@ pub fn dump(rows: &[u64], delim: &str, sc: &str, text: Text) -> Option<String> {
     };
     let header: Vec<_> = columns.iter().map(|n| (n.clone(), n.is_empty())).collect();
     line(&header, &mut out);
-    for r in rows.chunks(cx.width()) {
+    for r in rows.chunks(cx.width().max(1)) {
         line(&cx.encode_row(r, &columns, text).ok()?, &mut out);
     }
     Some(out)

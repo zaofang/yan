@@ -119,7 +119,7 @@ pub extern "C" fn yan_rt_zone_id(z: i64) -> *mut String {
 fn strings(l: *const List) -> Vec<String> {
     // SAFETY: the caller's contract; each element is a `Str` block.
     unsafe { &*l }
-        .data
+        .slots()
         .iter()
         .map(|&w| unsafe { (*(w as *const String)).clone() })
         .collect()

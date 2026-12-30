@@ -250,7 +250,7 @@ impl Machine<'_> {
                 Slot::Str(s) => Ok(self.new_str(&s)),
                 Slot::List(words, xs) => {
                     let data = self.materialize(xs)?;
-                    Ok(self.new_list(words, word_bytes(&data)).addr())
+                    Ok(self.new_list(words.max(1), word_bytes(&data)).addr())
                 }
                 Slot::Map {
                     schema,
@@ -530,6 +530,7 @@ impl Machine<'_> {
     /// wide. Native code indexes by that operand alone (#3345), so a width that is not the
     /// list's is a lowering fault here.
     fn element(&mut self, l: Val, i: i128, words: i128) -> Result<Val, Stop> {
+        let words = words.max(1);
         let list = self.list(l)?;
         if words != list.words as i128 {
             let have = list.words;
@@ -1665,7 +1666,9 @@ impl Machine<'_> {
                 self.closure_thunks.remove(&a[0].addr());
                 Val::U
             }
-            RtFn::ListNew => Val::I(i128::from(self.list_new(a[0].int() as usize))),
+            // An element of no slots takes a word here, so that images count elements; native keeps
+            // the count apart, and no program reads an element it has no slot of.
+            RtFn::ListNew => Val::I(i128::from(self.list_new((a[0].int() as usize).max(1)))),
             RtFn::ListPush => Val::I(i128::from(self.list_push(a[0])?)),
             RtFn::ListLen => Val::I(self.list(a[0])?.len as i128),
             RtFn::ListData => Val::I(i128::from(self.list(a[0])?.data)),

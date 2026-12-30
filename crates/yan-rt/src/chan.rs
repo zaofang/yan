@@ -383,8 +383,8 @@ pub unsafe extern "C" fn yan_rt_select_wait(
     in_task: u64,
 ) -> u64 {
     // SAFETY: the caller's contract.
-    let (keys, at) = unsafe { (&(*keys).data, &(*at).data) };
-    let (status, arm) = checked(select_wait(keys, at, in_task != 0));
+    let (keys, at) = unsafe { ((*keys).slots(), (*at).slots()) };
+    let (status, arm) = checked(select_wait(&keys, &at, in_task != 0));
     let status = raised(status);
     if status == 0 {
         // SAFETY: the caller's contract.

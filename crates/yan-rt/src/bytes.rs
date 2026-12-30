@@ -135,7 +135,7 @@ pub unsafe extern "C" fn yan_rt_bytes_of_str(s: *const String) -> *mut Vec<u8> {
 pub unsafe extern "C" fn yan_rt_bytes_from_list(l: *const List) -> *mut Vec<u8> {
     // SAFETY: the caller's contract.
     let l = unsafe { &*l };
-    leak(l.data.iter().map(|&w| w as u8).collect())
+    leak(l.slots().iter().map(|&w| w as u8).collect())
 }
 
 /// # Safety

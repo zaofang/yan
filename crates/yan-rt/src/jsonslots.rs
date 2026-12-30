@@ -35,6 +35,17 @@ pub enum Slot {
     },
 }
 
+impl Slot {
+    /// A list of `n` elements whose slots are `elems`. One of no slots has an image of one word
+    /// (`List::stride`), so that the images count the elements.
+    pub(crate) fn list(words: usize, n: usize, mut elems: Vec<Slot>) -> Slot {
+        if words == 0 {
+            elems.extend((0..n).map(|_| Slot::Word(0)));
+        }
+        Slot::List(words, elems)
+    }
+}
+
 type Fail = (usize, Reason);
 type D = Result<(), Fail>;
 
@@ -304,7 +315,7 @@ impl Cx<'_> {
                         for (i, x) in xs.iter().enumerate() {
                             self.decode(t, x, kid(p, i), &format!("{path}[{i}]"), &mut elems)?;
                         }
-                        out.push(Slot::List(self.width(t), elems));
+                        out.push(Slot::list(self.width(t), xs.len(), elems));
                     }
                     ("dict", kv, _) => {
                         let [kt, vt] = items(kv) else {
@@ -533,14 +544,9 @@ impl Cx<'_> {
                     "list" => {
                         let data = h.list(w[0]).map_err(Enc::Heap)?;
                         let n = self.width(t);
-                        let xs = if n == 0 {
-                            vec![]
-                        } else {
-                            data.chunks(n).collect()
-                        };
                         Json::Array(
-                            xs.into_iter()
-                                .map(|x| self.encode(h, t, x))
+                            data.chunks(n.max(1))
+                                .map(|x| self.encode(h, t, &x[..n]))
                                 .collect::<Result<_, _>>()?,
                         )
                     }

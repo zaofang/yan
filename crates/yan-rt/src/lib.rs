@@ -60,6 +60,8 @@ pub mod lazy;
 pub mod limits;
 pub mod list;
 #[allow(unsafe_code)]
+pub mod listblock;
+#[allow(unsafe_code)]
 pub mod loghandler;
 #[allow(unsafe_code)]
 pub mod map;
@@ -114,5 +116,3 @@ pub mod wide;
 pub mod wire;
 #[allow(unsafe_code)]
 pub mod wireslots;
-#[allow(unsafe_code)]
-pub mod words;

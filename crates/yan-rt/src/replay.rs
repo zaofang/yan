@@ -476,7 +476,7 @@ pub unsafe extern "C" fn yan_rt_rec_start(caps: *const List) -> i64 {
     // SAFETY: the caller's contract.
     let caps = unsafe { caps.as_ref() }
         .map(|l| {
-            l.data
+            l.slots()
                 .iter()
                 // SAFETY: each word of `caps` is a live `Str` block.
                 .map(|w| unsafe { &*(*w as *const String) }.clone())
@@ -536,11 +536,10 @@ pub fn record_file() -> Vec<u8> {
 }
 
 fn strs(xs: &[String]) -> i64 {
-    let l = leak_list(List {
-        words: 1,
-        data: xs.iter().map(|x| str_block(x) as u64).collect(),
-        limit: -1,
-    });
+    let l = leak_list(List::of(
+        1,
+        xs.iter().map(|x| str_block(x) as u64).collect(),
+    ));
     l as i64
 }
 
@@ -558,11 +557,7 @@ pub extern "C" fn yan_rt_rec_part(id: i64, part: i64) -> i64 {
         1 => strs(&crate::tracewire::build().roots),
         2 => str_block(&crate::tracewire::build().edition) as i64,
         3 => strs(rec.bound.bindings()),
-        4 => leak_list(List {
-            words: 1,
-            data: rec.bound.seeds().into(),
-            limit: -1,
-        }) as i64,
+        4 => leak_list(List::of(1, rec.bound.seeds())) as i64,
         _ => {
             let mut data = Vec::new();
             for e in &rec.entries {
@@ -575,11 +570,7 @@ pub extern "C" fn yan_rt_rec_part(id: i64, part: i64) -> i64 {
                     leak(e.result.clone()) as u64,
                 ]);
             }
-            leak_list(List {
-                words: ENTRY_WORDS,
-                data: data.into(),
-                limit: -1,
-            }) as i64
+            leak_list(List::of(ENTRY_WORDS, data)) as i64
         }
     }
 }
@@ -596,13 +587,13 @@ pub unsafe extern "C" fn yan_rt_replay_new(entries: *const List, live: *const Li
     let l = unsafe { &*entries };
     // SAFETY: a non-null `live` is a `List` of `Str` blocks.
     let live: Vec<&String> = unsafe { live.as_ref() }.map_or_else(Vec::new, |l| {
-        l.data
+        l.slots()
             .iter()
             .map(|w| unsafe { &*(*w as *const String) })
             .collect()
     });
     let mut streams: HashMap<String, Vec<Entry>> = HashMap::new();
-    for e in l.data.chunks(ENTRY_WORDS) {
+    for e in l.slots().chunks(ENTRY_WORDS) {
         // SAFETY: each pointer word of an entry is a live `Str` or `Bytes` block.
         let (task, capability, op, result) = unsafe {
             (
@@ -745,7 +736,7 @@ pub extern "C" fn yan_rt_hook_begin(h: i64, capability: *const String, op: *cons
                 name(w as *const String),
                 // SAFETY: the lowering passes the `list[str]` block of the command as kind 11.
                 unsafe { &*(args[i + 1].1 as *const List) }
-                    .data
+                    .slots()
                     .iter()
                     .map(|&p| name(p as *const String))
                     .collect(),
@@ -761,7 +752,7 @@ pub extern "C" fn yan_rt_hook_begin(h: i64, capability: *const String, op: *cons
             // SAFETY: the lowering passes a `list[str]` block for kind 9.
             9 => Slot::StrList(
                 unsafe { &*(w as *const List) }
-                    .data
+                    .slots()
                     .iter()
                     .map(|&p| name(p as *const String))
                     .collect(),
@@ -871,7 +862,11 @@ pub extern "C" fn yan_rt_hook_end(
         7 | 16 => {
             // SAFETY: the lowering passes a `list[str]` or `list[Node]` block.
             let l = unsafe { &*(a as *const List) };
-            let xs: Vec<&str> = l.data.iter().map(|&p| name(p as *const String)).collect();
+            let xs: Vec<&str> = l
+                .slots()
+                .iter()
+                .map(|&p| name(p as *const String))
+                .collect();
             let r = if kind == 7 {
                 Slot::StrList(xs)
             } else {
@@ -1169,8 +1164,9 @@ pub unsafe extern "C" fn yan_rt_hook_permute(l: *mut List) {
     let n = unsafe { crate::abi::yan_rt_list_len(l) } as usize;
     // SAFETY: as above.
     let l = unsafe { &mut *l };
+    let w = l.stride();
     match crate::rand::recorded_permutation(&xs, n) {
-        Ok(p) => crate::rand::permute(&mut l.data, l.words, &p),
+        Ok(p) => crate::rand::permute(&mut l.edit(), w, &p),
         Err(why) => unsupported(&why),
     }
 }
@@ -1454,14 +1450,10 @@ mod tests {
     fn a_replayed_shuffle_moves_whole_elements_in_the_recorded_order() {
         let p = Val::List([1, 2, 0].map(|i| Slot::Int(i).to_dyn()).to_vec());
         HOOK.with(|k| k.borrow_mut().out = Some(Val::Variant(LIST, vec![p])));
-        let mut l = List {
-            words: 2,
-            data: vec![10, 11, 20, 21, 30, 31].into(),
-            limit: -1,
-        };
+        let mut l = List::of(2, vec![10, 11, 20, 21, 30, 31]);
         // SAFETY: `l` is a `List`.
         unsafe { yan_rt_hook_permute(&mut l) };
-        assert_eq!(*l.data, [20, 21, 30, 31, 10, 11]);
+        assert_eq!(l.slots()[..], [20, 21, 30, 31, 10, 11]);
     }
 
     #[test]

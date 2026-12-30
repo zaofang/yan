@@ -96,8 +96,8 @@ impl Heap for Raw {
     fn list(&self, block: u64) -> Result<Vec<u64>, Self::Err> {
         // SAFETY: as above, for `List` blocks.
         Ok(unsafe { &*(block as *const crate::abi::List) }
-            .data
-            .to_vec())
+            .slots()
+            .into_owned())
     }
 
     fn map(&self, block: u64) -> Result<Vec<u64>, Self::Err> {
@@ -132,12 +132,9 @@ pub(crate) fn read<H: Heap>(h: &H, sc: &Schemas, t: &Schema, w: &[u64]) -> Resul
         Schema::List(e) => {
             let data = h.list(w[0])?;
             let n = width(sc, e);
-            if n == 0 {
-                return Ok(Val::List(Vec::new()));
-            }
             Val::List(
-                data.chunks(n)
-                    .map(|x| read(h, sc, e, x))
+                data.chunks(n.max(1))
+                    .map(|x| read(h, sc, e, &x[..n]))
                     .collect::<Result<_, _>>()?,
             )
         }
@@ -192,9 +189,9 @@ pub(crate) fn write(sc: &Schemas, t: &Schema, v: Val, out: &mut Vec<Slot>) {
         (_, Val::Char(c)) => out.push(Slot::Word(u64::from(c))),
         (_, Val::Str(s)) => out.push(Slot::Str(s)),
         (Schema::List(e), Val::List(xs)) => {
-            let mut slots = Vec::new();
+            let (n, mut slots) = (xs.len(), Vec::new());
             xs.into_iter().for_each(|x| write(sc, e, x, &mut slots));
-            out.push(Slot::List(width(sc, e), slots));
+            out.push(Slot::list(width(sc, e), n, slots));
         }
         (Schema::Dict(k, e), Val::Dict(xs)) => {
             let mut schema = String::new();
@@ -370,11 +367,7 @@ mod tests {
             r#"{"root":"$","defs":{"$":{"Record":[["d",{"Dict":["Str",{"List":"Int"}]}]]}}}"#;
         let sc = schemas(json);
         let m = crate::map::Map::new("s", 1, 1);
-        let xs = leak(List {
-            words: 1,
-            data: vec![1, (-2i64) as u64].into(),
-            limit: -1,
-        });
+        let xs = leak(List::of(1, vec![1, (-2i64) as u64]));
         // SAFETY: the key is one live `Str` slot; the value slot is written at once.
         unsafe {
             let k = [str_block("a") as u64];

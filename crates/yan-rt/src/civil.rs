@@ -850,7 +850,7 @@ fn run_more(op: &str, a: &[i64], text: &dyn Fn(i64) -> String) -> Done {
         "cli.parse" => {
             // SAFETY: `a` holds a `list[str]` block, a `Str` schema and a `Str` descriptor.
             let args: Vec<String> = unsafe { &*(a[0] as *const crate::abi::List) }
-                .data
+                .slots()
                 .iter()
                 .map(|&w| text(w as i64).to_owned())
                 .collect();

@@ -75,15 +75,10 @@ pub unsafe extern "C-unwind" fn yan_rt_list_slice(
 ) -> *mut List {
     // SAFETY: the caller's contract.
     let l = unsafe { &*l };
-    let w = l.words;
-    let n = l.data.len().checked_div(w).unwrap_or(0);
-    let data = indices(n, (at, av), (bt, bv), (ct, cv))
+    let (w, all) = (l.stride(), l.slots());
+    let data = indices(l.len(), (at, av), (bt, bv), (ct, cv))
         .into_iter()
-        .flat_map(|k| l.data[k * w..(k + 1) * w].iter().copied())
+        .flat_map(|k| all[k * w..(k + 1) * w].iter().copied())
         .collect();
-    leak_list(List {
-        words: w,
-        data,
-        limit: -1,
-    })
+    leak_list(List::of(l.words(), data))
 }

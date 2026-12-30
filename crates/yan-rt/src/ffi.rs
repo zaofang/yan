@@ -386,13 +386,14 @@ pub unsafe extern "C" fn yan_rt_ffi_call_views(
     for ((l, _), (_, elem, _)) in lists.iter().zip(plan.views()) {
         // SAFETY: the caller's contract: a view slot holds a live `List` block.
         let l = unsafe { &**l };
-        if l.words != elem.words {
+        if l.words() != elem.words {
             fatal(&format!(
                 "a view of `{sym}` has {}-slot elements, not {}",
-                l.words, elem.words
+                l.words(),
+                elem.words
             ));
         }
-        owned.push(l.data.to_vec());
+        owned.push(l.slots().into_owned());
     }
     let mut data: Vec<&mut [u64]> = owned.iter_mut().map(|d| &mut d[..]).collect();
     let r = match views::call(
@@ -412,7 +413,7 @@ pub unsafe extern "C" fn yan_rt_ffi_call_views(
     for ((l, mutable), d) in lists.into_iter().zip(owned) {
         if mutable {
             // SAFETY: the caller's contract: nothing else borrows the block during the call.
-            unsafe { &mut *l }.data = d.into();
+            *unsafe { &mut *l }.edit() = d;
         }
     }
     r
