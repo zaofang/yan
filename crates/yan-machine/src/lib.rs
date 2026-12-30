@@ -583,6 +583,7 @@ impl Machine<'_> {
         let w = u64::from_le_bytes(w);
         Ok(match self.mem.prov_of(&bytes) {
             Some(prov) => Val::P(w, prov),
+            None if n == 8 => self.value_from_c(w),
             None => Val::I(w.into()),
         })
     }
