@@ -10,6 +10,7 @@ impl<'a, 'm> Fn<'a, 'm> {
     }
 
     pub(super) fn block_in(&mut self, b: &'m y::Block) -> R<()> {
+        self.closures.scan(b);
         let decls: Vec<_> = b
             .stmts
             .iter()

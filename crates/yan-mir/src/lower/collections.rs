@@ -293,7 +293,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let (Some((_, f)), Some((_, init))) = (args.get(1), args.get(2)) else {
                     return unsupported("`accumulate` without its defaults");
                 };
-                self.accumulate(&xs, n, &e, f, init)?
+                self.accumulate(c, &xs, n, &e, f, init)?
             }
         };
         self.emit(Inst::Rt {
@@ -310,6 +310,7 @@ impl<'a, 'm> Fn<'a, 'm> {
     /// `accumulate(xs, f, initial)`: the running values, `f` or `+` combining them.
     pub(super) fn accumulate(
         &mut self,
+        c: &y::Call,
         xs: &Operand,
         n: Operand,
         e: &Shape,
@@ -326,7 +327,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             Shape::Scalar(Ty::Int(_)) => return unsupported("`accumulate` of this integer type"),
             _ => None,
         };
-        self.eager_accumulate(step, e)?;
+        self.eager_accumulate(c, step, e)?;
         let acc = self.var(e.clone());
         self.zero_locals(&acc.locals);
         let started = self.local(I64);

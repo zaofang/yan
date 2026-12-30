@@ -1,7 +1,12 @@
 # Lazy adapters over a list's `iter()` whose closures can have no effect and cannot panic
 # (comparisons, `and`, bit operations, tuples, field reads, float arithmetic): native code builds
 # them at the call, which no program can tell from pulling them one item at a time (#4647). The
-# float default `+` of `accumulate` is total too.
+# float default `+` of `accumulate` is total too. A chain drained by the statement that makes
+# it, with one stage that may have an effect or panic, runs the same calls in the same order.
+
+def show(x: int) -> int uses io:
+    io.print(f"pull {x}")
+    return x
 
 pub def main() uses io:
     xs = [3, 1, 4, 1, 5]
@@ -18,3 +23,9 @@ pub def main() uses io:
         io.print(f"xor {y}")
     for f in itertools.accumulate([0.5, 0.25]):
         io.print(f"sum {f}")
+    ys = xs.iter().map(lambda v: show(v)).collect()
+    io.print(f"{xs.iter().map(lambda v: 10 // v).filter(lambda v: v > 1).collect()}")
+    io.print(f"{ys} {xs.iter().map(lambda v: v * 3).count()}")
+    ds = "42x".chars().map(lambda c: str(c).parse_int() else -1).collect()
+    io.print(f"{ds} {sorted(xs.iter().map(lambda v: 10 // v))}")
+    io.print(f"{itertools.accumulate(xs).collect()}")

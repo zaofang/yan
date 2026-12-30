@@ -324,7 +324,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         };
         let e = *e;
         if let (true, Some((_, f))) = (eager_order::EAGER.contains(&id), args.get(1)) {
-            self.eager_closure(&name, f)?;
+            self.eager_closure(&name, c, f)?;
         }
         let l = v[0].clone();
         let pos = self.rt(RtFn::DqMaxlen, I64, vec![l.clone()]);
