@@ -84,3 +84,8 @@ sequences real Tree Borrows flags go unreported; nothing it accepts is reported.
 6.6: the tag representation is not spec; 6.9 lists item 5 as checked once the first view site
 lands, and says which sites are covered, so the report does not claim more than the machine
 checks. No change to 6.7.
+
+## Amendments
+
+- 2026-12-30, D1's provenance word (#1524), decided under the lead's standing acceptance (#2437). The machine keeps a pointer's provenance itself: beside the address in a value, and with each of the pointer's 8 bytes in memory. `Ptr` is one word in MIR, `Inst::Ptr` says how each pointer derives from another, `Inst::Retag` retags the pointer in a local, and a load or store through a pointer is judged by its tag, so `Inst::Access` is gone. D1's word cost 8 bytes in memory that C does not have, so a list of pointers, a `@layout` record holding one and `size_of[Ptr[T]]` disagreed with 5.2 and 12.4 and were refused. D1 rejected a shadow table by address, because two pointers to one address have different tags; this is no such table, since the provenance goes with the pointer's own bytes, as Miri keeps it. Alternatives: (a) keep the word and refuse those programs; (b) keep the word in locals and drop it in memory, which loses the provenance that 6.6 says a byte copy preserves. The word was always 0 in lowered programs, so `--ub` could not judge item 2 for a pointer into another live allocation or with no provenance; it does now.
+- Known limits of the same date: an integer's bytes read as a `Ptr` are a pointer of unknown provenance, which the machine does not judge, where 6.6 says it has none; so is a pointer that the runtime copied as a word, such as a map's value.

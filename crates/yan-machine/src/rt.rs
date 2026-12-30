@@ -87,9 +87,7 @@ fn words_of(bytes: &[Byte]) -> Vec<u64> {
         .map(|c| {
             let mut w = [0u8; 8];
             for (d, b) in w.iter_mut().zip(c) {
-                if let Byte::Init(x) = b {
-                    *d = *x;
-                }
+                *d = b.value().unwrap_or(0);
             }
             u64::from_le_bytes(w)
         })
@@ -245,12 +243,7 @@ impl Machine<'_> {
             _ if l.of.size() == 0 => vec![0; l.of.stride() * l.len],
             None => words_of(&bytes),
             Some(e) => {
-                let bytes: Vec<u8> = (bytes.iter())
-                    .map(|b| match b {
-                        Byte::Init(x) => *x,
-                        _ => 0,
-                    })
-                    .collect();
+                let bytes: Vec<u8> = (bytes.iter()).map(|b| b.value().unwrap_or(0)).collect();
                 let mut out = Vec::new();
                 bytes
                     .chunks(l.of.size())
@@ -469,10 +462,7 @@ impl Machine<'_> {
             .mem
             .read(addr + at as u64, n)
             .ok_or_else(|| self.freed_block("Str read", addr))?;
-        Ok(bytes
-            .into_iter()
-            .map(|b| if let Byte::Init(x) = b { x } else { 0 })
-            .collect())
+        Ok(bytes.into_iter().map(|b| b.value().unwrap_or(0)).collect())
     }
 
     /// `index_at_byte(n)`: `n` when it is a char boundary of the Str at `addr`, else `None`. It
@@ -1709,11 +1699,6 @@ impl Machine<'_> {
                 self.free_block(h)?;
                 Val::U
             }
-            RtFn::PtrExpose => {
-                self.exposed.insert(a[0].addr(), a[1].int());
-                Val::U
-            }
-            RtFn::PtrExposed => Val::I(self.exposed.get(&a[0].addr()).copied().unwrap_or(0)),
             RtFn::ListCopy => {
                 let len = self.list(a[0])?.len;
                 let (of, bytes) = self.elem_range(a[0], 0, len)?;

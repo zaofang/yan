@@ -194,8 +194,6 @@ rt_fns! {
     RandNext = "rand_next" / 1 -> 1,
     RandF64 = "rand_f64" / 1 -> 1,
     RandBelow = "rand_below" / 2 -> 1,
-    PtrExpose = "ptr_expose" / 2 -> 0,
-    PtrExposed = "ptr_exposed" / 1 -> 1,
     StrPartition = "str_partition" / 3 -> 1,
     CharCount = "char_count" / 1 -> 1,
     ByteLen = "byte_len" / 1 -> 1,
@@ -563,7 +561,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 355, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 353, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

@@ -325,7 +325,13 @@ impl Cx {
                         ty: I64,
                         args: vec![Operand::Local(0), Operand::Int(at[&local].0.into())],
                     });
-                    lines.push(line);
+                    insts.push(Inst::Ptr {
+                        dst,
+                        op: PtrOp::Root,
+                        ptr: Operand::Local(dst),
+                        from: None,
+                    });
+                    lines.extend([line, line]);
                     continue;
                 }
                 // A pinned local lives in its frame word now, so its marker names that word.
@@ -645,11 +651,14 @@ pub(crate) fn map_inst(i: &mut Inst, m: &mut impl FnMut(Local) -> Local) {
             Vec::new()
         }
         Inst::Arm(_) | Inst::Fence { .. } => Vec::new(),
-        Inst::Retag { ptr, prov, .. } => {
-            *prov = m(*prov);
-            vec![ptr]
+        Inst::Retag { ptr, .. } => {
+            *ptr = m(*ptr);
+            Vec::new()
         }
-        Inst::Access { ptr, prov, .. } => vec![ptr, prov],
+        Inst::Ptr { dst, ptr, from, .. } => {
+            *dst = m(*dst);
+            std::iter::once(ptr).chain(from).collect()
+        }
         Inst::Freeze { ptr, owner } => {
             *owner = m(*owner);
             vec![ptr]
@@ -739,9 +748,10 @@ pub(crate) fn uses_defs(i: &Inst) -> (Vec<Local>, Vec<Local>) {
             dst.iter().copied().collect(),
         ),
         Inst::AddrOf { dst, local } => (vec![*local], vec![*dst]),
-        Inst::Retag { ptr, prov, .. } => (l(ptr).into_iter().chain([*prov]).collect(), vec![*prov]),
-        Inst::Access { ptr, prov, .. } => {
-            ([ptr, prov].into_iter().filter_map(l).collect(), Vec::new())
+        Inst::Retag { ptr, .. } => (vec![*ptr], vec![*ptr]),
+        Inst::Ptr { dst, ptr, from, .. } => {
+            let reads = std::iter::once(ptr).chain(from).filter_map(l);
+            (reads.collect(), vec![*dst])
         }
         Inst::Freeze { ptr, .. } => (l(ptr).into_iter().collect(), Vec::new()),
         Inst::Thaw { .. } => (Vec::new(), Vec::new()),

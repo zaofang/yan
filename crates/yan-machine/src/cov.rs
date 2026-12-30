@@ -145,7 +145,7 @@ impl Machine<'_> {
 /// The class of a scalar word.
 fn scalar(v: Val) -> u32 {
     match v {
-        Val::I(x) => tagged(class::INT, class::int(x)),
+        v @ (Val::I(_) | Val::P(..)) => tagged(class::INT, class::int(v.int())),
         Val::F(x) => tagged(class::FLOAT, class::float(x)),
         Val::B(b) => tagged(class::BOOL, u32::from(b)),
         Val::U => tagged(class::UNIT, 0),

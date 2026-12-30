@@ -1,0 +1,12 @@
+-- spec: 6.6
+-- note: exposing one pointer exposes its allocation: an address of another element of it gives a
+-- note: pointer that may access it
+-- ub: none
+
+main() =
+  var xs = [1, 2]
+  let a = xs.as_ptr().expose_provenance()
+  let q = ptr.with_exposed_provenance[int](a + 8)
+  unsafe  -- safety: element 1 of `xs` is live and its allocation exposed
+    q.write(9)
+  assert xs[1] == 9

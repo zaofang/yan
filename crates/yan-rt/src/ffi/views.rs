@@ -1,10 +1,10 @@
 //! `View[T]` and `MutView[T]` arguments of extern calls (12.5, #2191 D1 to D3).
 //!
 //! Interim copy, #1524 item 2: deleted at L4 once views have a byte layout and cross as their own
-//! data pointer. Until then a view's elements live in Yan slots (one `u64` word per slot, a
-//! `Ptr[T]` its address and then its provenance), so each call packs them into a contiguous C
-//! array, passes its address, and for a `MutView` writes the elements back after the call. A
-//! parameter bound with `= len(v, ...)` receives the views' common length.
+//! data pointer. Until then a view's elements live in Yan slots (one `u64` word per slot),
+//! so each call packs them into a contiguous C array, passes its address, and for a `MutView`
+//! writes the elements back after the call. A parameter bound with `= len(v, ...)` receives the
+//! views' common length.
 //!
 //! The plan of one extern is built once from its declaration (`yan_mir::ffi`) and shared: the
 //! interpreter passes it as a [`Plan`], native code as its [`Plan::encode`] text. Both reach
@@ -21,7 +21,7 @@ pub enum CScalar {
         signed: bool,
     },
     F64,
-    /// A machine pointer: the Yan word is its address and the next word its provenance.
+    /// A machine pointer: the Yan word is its address.
     Ptr,
 }
 
@@ -225,7 +225,7 @@ fn pack(elem: &Elem, words: &[u64]) -> Vec<u64> {
     buf
 }
 
-/// Writes the C array `buf` back into `words`. A pointer that C changed loses its provenance (6.6).
+/// Writes the C array `buf` back into `words`.
 fn unpack(elem: &Elem, buf: &mut [u64], words: &mut [u64]) {
     let bytes = bytes_mut(buf);
     for (k, w) in words.chunks_exact_mut(elem.words.max(1)).enumerate() {
@@ -253,11 +253,7 @@ fn unpack(elem: &Elem, buf: &mut [u64], words: &mut [u64]) {
                 }
                 CScalar::Ptr => {
                     get(&mut v, 8);
-                    let addr = u64::from_le_bytes(v);
-                    if addr != w[f.word] {
-                        w[f.word] = addr;
-                        w[f.word + 1] = 0;
-                    }
+                    w[f.word] = u64::from_le_bytes(v);
                 }
             }
         }
@@ -359,7 +355,7 @@ mod tests {
             path: vec![name.to_owned()],
         };
         Elem {
-            words: 4,
+            words: 3,
             size: 24,
             fields: vec![
                 f(
@@ -372,7 +368,7 @@ mod tests {
                     "tag",
                 ),
                 f(1, 8, CScalar::Ptr, "p"),
-                f(3, 16, CScalar::F64, "x"),
+                f(2, 16, CScalar::F64, "x"),
             ],
         }
     }
@@ -409,12 +405,11 @@ mod tests {
         assert!(Plan::decode("1:x:1").is_err());
     }
 
-    /// Elements are packed at their C offsets and written back sign-extended; a pointer C did
-    /// not change keeps its provenance word, one it changed loses it.
+    /// Elements are packed at their C offsets and written back sign-extended.
     #[test]
     fn elements_pack_at_c_offsets_and_unpack_back() {
         let e = record_elem();
-        let mut words = vec![0x1ff, 0x1000, 7, 2.5f64.to_bits(), 3, 0x2000, 9, 0];
+        let mut words = vec![0x1ff, 0x1000, 2.5f64.to_bits(), 3, 0x2000, 0];
         let mut buf = pack(&e, &words);
         let bytes = bytes_mut(&mut buf);
         assert_eq!(bytes[0], 0xff);
@@ -424,10 +419,7 @@ mod tests {
         bytes[24] = 0x80;
         bytes[32..40].copy_from_slice(&0x3000u64.to_le_bytes());
         unpack(&e, &mut buf, &mut words);
-        assert_eq!(
-            words,
-            vec![0xff, 0x1000, 7, 2.5f64.to_bits(), 0x80, 0x3000, 0, 0]
-        );
+        assert_eq!(words, vec![0xff, 0x1000, 2.5f64.to_bits(), 0x80, 0x3000, 0]);
         let i = i32_elem();
         let mut words = vec![(-2i64) as u64, 5];
         let mut buf = pack(&i, &words);

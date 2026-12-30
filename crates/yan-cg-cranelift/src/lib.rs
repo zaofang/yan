@@ -1020,8 +1020,6 @@ const RT: &[RtFn] = &[
     RtFn::RandNext,
     RtFn::RandF64,
     RtFn::RandBelow,
-    RtFn::PtrExpose,
-    RtFn::PtrExposed,
     RtFn::StrPartition,
     RtFn::CharCount,
     RtFn::ByteLen,
@@ -1755,18 +1753,6 @@ fn rt_fn(
             abi::yan_rt_rand_f64 as *const u8,
             &[I64],
             Some(F64),
-        ),
-        RtFn::PtrExpose => (
-            "yan_rt_ptr_expose",
-            abi::yan_rt_ptr_expose as *const u8,
-            &[I64, I64],
-            None,
-        ),
-        RtFn::PtrExposed => (
-            "yan_rt_ptr_exposed",
-            abi::yan_rt_ptr_exposed as *const u8,
-            &[I64],
-            Some(I64),
         ),
         RtFn::RandBelow => (
             "yan_rt_rand_below",
@@ -3837,13 +3823,16 @@ impl Gen<'_, '_> {
                 let a = self.b.ins().stack_addr(types::I64, slot, 0);
                 self.set(Some(*dst), Some(a));
             }
+            Inst::Ptr { dst, ptr, .. } => {
+                let p = self.val(ptr);
+                self.set(Some(*dst), p);
+            }
             Inst::Fence { .. } => {
                 self.b.ins().fence();
             }
             Inst::Arm(_)
             | Inst::Move { .. }
             | Inst::Retag { .. }
-            | Inst::Access { .. }
             | Inst::Freeze { .. }
             | Inst::Thaw { .. } => {}
             Inst::Scalar {

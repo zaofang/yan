@@ -246,22 +246,21 @@ pub enum Inst {
     Move {
         places: Vec<Loc>,
     },
-    /// Retags the pointer at `ptr` whose provenance word is local `prov`: a new Tree Borrows tag
-    /// over `bytes` bytes, stored back into `prov` (6.6, RFC 0088). No code; native code keeps `prov`.
-    Retag {
+    /// The pointer or address that `op` gives of `ptr`; `from` is [`PtrOp::With`]'s pointer. Only
+    /// the machine knows provenance (6.6): native code copies the address.
+    Ptr {
+        dst: Local,
+        op: PtrOp,
         ptr: Operand,
-        prov: Local,
+        from: Option<Operand>,
+    },
+    /// Gives the pointer in local `ptr` a new Tree Borrows tag over `bytes` bytes (6.6, RFC 0088).
+    /// No code.
+    Retag {
+        ptr: Local,
         bytes: u32,
         kind: RetagKind,
         protected: bool,
-    },
-    /// An access of `bytes` bytes at `ptr` through the tag in `prov`, which the loads or stores that
-    /// follow perform (RFC 0088); no code.
-    Access {
-        ptr: Operand,
-        prov: Operand,
-        bytes: u32,
-        write: bool,
     },
     /// The list block `ptr` is part of the value of the `let` binding whose first local is `owner`,
     /// so its elements are immutable until the binding gives its value up (R1576); no code.
@@ -274,6 +273,23 @@ pub enum Inst {
     Thaw {
         owner: Local,
     },
+}
+
+/// How [`Inst::Ptr`] makes a pointer, or an address of one (6.6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PtrOp {
+    /// `addr`: the address, without provenance.
+    Addr,
+    /// `without_provenance` and `dangling`: a pointer with none.
+    Bare,
+    /// The pointer to an address of the program's own data, which may access its allocation.
+    Root,
+    /// `with_addr`, `map_addr` and `offset`: the address `ptr` with the provenance of `from`.
+    With,
+    /// `expose_provenance`: the address, whose allocation is exposed from here on.
+    Expose,
+    /// `with_exposed_provenance`: the pointer to the exposed allocation there, or one with none.
+    Exposed,
 }
 
 /// The initial permission of a retag (6.6).
@@ -514,10 +530,6 @@ pub enum RtFn {
     RandF64,
     /// `(handler, n) -> int` below `n > 0`.
     RandBelow,
-    /// `(addr, prov)`: records the provenance exposed at `addr` (6.6).
-    PtrExpose,
-    /// `(addr) -> prov`: the provenance last exposed at `addr`, 0 for none.
-    PtrExposed,
     /// `(str, sep, i) -> str`: part `i` (0 before, 1 separator, 2 after) of `std.text.partition`.
     StrPartition,
     /// `(Str) -> i64`
