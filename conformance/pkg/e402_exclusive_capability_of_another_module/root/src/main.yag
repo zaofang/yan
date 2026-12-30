@@ -1,0 +1,6 @@
+pub def both() -> int uses counter:
+    """Uses the counter from two branches."""
+    par:
+        a = counting.one()
+        b = counting.one()
+    return a + b

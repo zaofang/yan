@@ -1,0 +1,1 @@
+package: Package = Package(name="@conf/library_capability_of_dependency_is_shared", version="1.0.0", yan="1.x", platform="cli", edition="next", capabilities=["io", "c", "@t/sys:c"], allow_ffi=["@t/sys"], members=["sys"], dependencies={"sys": "@t/sys 1.0"})

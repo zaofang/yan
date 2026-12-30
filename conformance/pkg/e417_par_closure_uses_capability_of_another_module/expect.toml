@@ -1,0 +1,6 @@
+spec = "4.6, 6.4, 7.1"
+rows = "R342, R1292"
+note = "a closure that uses another module's user capability, through a call in its body, is not Sync, so passing it to a `par` parameter is E417 (#2371)"
+command = ["check"]
+code = "E417"
+at = "src/main.yag:3:27"

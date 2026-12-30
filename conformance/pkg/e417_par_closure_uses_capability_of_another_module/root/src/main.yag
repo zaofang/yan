@@ -1,0 +1,3 @@
+pub def run() -> int uses counter:
+    """Passes a closure that uses the counter to a `par` parameter."""
+    return counting.twice(lambda x: counting.one() + x)

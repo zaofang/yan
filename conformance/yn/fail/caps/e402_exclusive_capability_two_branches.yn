@@ -1,0 +1,23 @@
+-- spec: 4.3, 7.1, 9.2
+-- rows: R342
+-- note: a user capability is exclusive, so a second `par` branch that uses it, by an operation or by calling a function that declares it, is E402 (#2371)
+-- expect: E402 at 16:13
+-- expect: E402 at 22:13
+
+@capability
+trait Counter
+  bump(self) -> int
+
+one() -> int uses counter = counter.bump()
+
+by_operation() -> int uses counter =
+  par
+    let a = counter.bump()
+    let b = counter.bump()
+  a + b
+
+by_call() -> int uses counter =
+  par
+    let a = one()
+    let b = one()
+  a + b

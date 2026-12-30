@@ -1,0 +1,27 @@
+def branches() -> bool uses c:
+    par:
+        a = ffi.ext.pid()
+        b = ffi.ext.pid()
+    return a and b
+
+def declared_only() -> bool uses c:
+    par:
+        a = wrap.noop()
+        b = wrap.noop()
+    return a and b
+
+def argument() -> bool uses c:
+    return ffi.ext.twice(lambda x: ffi.ext.pid())
+
+def collecting(xs: list[int]) -> list[bool] uses c:
+    return par [ffi.ext.pid() for x in xs]
+
+def streaming(xs: list[int]) -> None uses c:
+    par for x in xs:
+        _ = ffi.ext.pid()
+
+pub def main() uses io, c:
+    """Runs each form once."""
+    io.print(str(branches() and declared_only() and argument()))
+    io.print(str(collecting([1, 2])))
+    streaming([1, 2])

@@ -1,0 +1,21 @@
+def branches() -> bool uses c:
+    par:
+        a = sys.ready()
+        b = sys.ready()
+    return a and b
+
+def argument() -> bool uses c:
+    return sys.twice(lambda x: sys.ready())
+
+def collecting(xs: list[int]) -> list[bool] uses c:
+    return par [sys.ready() for x in xs]
+
+def streaming(xs: list[int]) -> None uses c:
+    par for x in xs:
+        _ = sys.ready()
+
+pub def main() uses io, c:
+    """Runs each form once."""
+    io.print(str(branches() and argument()))
+    io.print(str(collecting([1, 2])))
+    streaming([1, 2])

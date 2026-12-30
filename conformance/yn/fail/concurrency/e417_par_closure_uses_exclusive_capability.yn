@@ -1,0 +1,24 @@
+-- spec: 4.6, 6.4, 7.1
+-- rows: R342, R436, R1292
+-- note: a closure that uses an exclusive capability is not Sync, so passing it to a `par` parameter, or borrowing a binding of it from two `par` branches, is E417 (#2371)
+-- expect: E417 at 17:40
+-- expect: E417 at 23:13
+
+@capability
+trait Counter
+  bump(self) -> int
+
+twice(f: par (int) -> int) -> int uses counter =
+  par
+    let a = f(1)
+    let b = f(2)
+  a + b
+
+argument() -> int uses counter = twice(x -> counter.bump() + x)
+
+branches() -> int uses counter =
+  let h: par (int) -> int = x -> counter.bump() + x
+  par
+    let a = h(1)
+    let b = h(2)
+  a + b
