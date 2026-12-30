@@ -444,7 +444,6 @@ rt_fns! {
     FfiCall = "ffi_call" / 19 -> 1,
     FfiCallF64 = "ffi_call_f64" / 19 -> 1,
     FfiCode = "ffi_code" / 0 -> 1,
-    FfiCallViews = "ffi_call_views" / 20 -> 1,
     SimNew = "sim_new" / 3 -> 1,
     SimBegin = "sim_begin" / 2 -> 1,
     ClusterNodes = "cluster_nodes" / 0 -> 1,
@@ -561,7 +560,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 353, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 352, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

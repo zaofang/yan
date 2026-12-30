@@ -1,8 +1,10 @@
 //! Calls of extern functions (12.1, 12.2) in native code: one yan-rt call that resolves the
-//! symbol of the block's library, shared with the interpreter.
+//! symbol of the block's library, shared with the interpreter. A view crosses as the address of
+//! its list's elements (12.5), which lie in memory as C lays them out.
 
 use super::*;
 use crate::ffi::{Fails, Scalar};
+use yan_rt::ffi::views::{CScalar, Elem, Slot};
 
 impl Fn<'_, '_> {
     /// Lowers `c` when it names an extern function; false when it does not.
@@ -23,11 +25,10 @@ impl Fn<'_, '_> {
         let (mut i, mut f) = (0, 0);
         for p in &ext.params {
             let v = match p {
-                // A bound count is filled by yan-rt from its views' lengths (12.5).
+                // Filled below, from its views' lengths (12.5).
                 Scalar::Count(_) => Operand::Int(0),
-                // A pointer is its address and its provenance; the address crosses.
                 Scalar::Ptr => self.atom_any(next_arg(&mut args)?)?.0.swap_remove(0),
-                // A view is a `List` block, which yan-rt packs as a C array.
+                // Its list, whose elements' address replaces it below.
                 Scalar::View(_) => self.view_arg(next_arg(&mut args)?, &ext, i, &name)?,
                 _ => self.scalar1(next_arg(&mut args)?)?,
             };
@@ -39,24 +40,17 @@ impl Fn<'_, '_> {
                 f += 1;
             }
         }
+        self.cross_views(&ext, &mut ints);
         let link = self.lit(&ext.link);
         let sym = self.lit(&ext.symbol);
         let kind = yan_rt::ffi::kind_word(ext.kind(), ext.cstr_mask(), ext.check_bits());
         let mut ops = vec![link, sym, Operand::Int(kind.into())];
-        if let Some(plan) = &ext.plan {
-            ops.push(self.lit(&plan.encode()));
-        }
         ops.extend(ints);
         ops.extend(floats);
-        let (rt, ty) = match (ext.ret, ext.plan.is_some()) {
-            (Some(Scalar::F64), false) => (RtFn::FfiCallF64, Ty::F64),
-            (Some(Scalar::F64), true) => {
-                unreachable!("yan_mir::ffi refuses views with an `f64` result")
-            }
-            (Some(Scalar::Int(t)), false) => (RtFn::FfiCall, Ty::Int(t)),
-            (Some(Scalar::Int(t)), true) => (RtFn::FfiCallViews, Ty::Int(t)),
-            (_, false) => (RtFn::FfiCall, I64),
-            (_, true) => (RtFn::FfiCallViews, I64),
+        let (rt, ty) = match ext.ret {
+            Some(Scalar::F64) => (RtFn::FfiCallF64, Ty::F64),
+            Some(Scalar::Int(t)) => (RtFn::FfiCall, Ty::Int(t)),
+            _ => (RtFn::FfiCall, I64),
         };
         let r = self.local(ty);
         self.emit(Inst::Rt {
@@ -146,8 +140,8 @@ impl Fn<'_, '_> {
         Ok(())
     }
 
-    /// The `List` block of a view argument in integer slot `slot`, whose element slots must be
-    /// those the plan packs.
+    /// The list block of the view argument in integer slot `slot`, whose elements must lie as the
+    /// extern's plan lays them out in C.
     fn view_arg(
         &mut self,
         a: &y::Atom,
@@ -156,18 +150,72 @@ impl Fn<'_, '_> {
         name: &str,
     ) -> R<Operand> {
         let (mut ops, shape) = self.atom_any(a)?;
-        let words = ext.plan.as_ref().and_then(|p| {
-            p.views()
-                .find(|(i, ..)| *i == slot)
-                .map(|(_, e, _)| e.words)
-        });
-        match shape {
-            Shape::List(e) if Some(e.width()) == words => Ok(ops.swap_remove(0)),
+        let mut views = ext.plan.iter().flat_map(|p| p.views());
+        let elem = views.find(|(i, ..)| *i == slot).map(|(_, e, _)| e);
+        match (shape, elem) {
+            (Shape::List(e), Some(c)) if lies_as_c(&self.types.layouts.mem(&e), c) => {
+                Ok(ops.swap_remove(0))
+            }
             _ => unsupported(format!(
                 "a view argument of `{name}` that is not a list of its elements"
             )),
         }
     }
+
+    /// Replaces each list in the view slots of `ints` by its elements' address, and fills each
+    /// count with the common length of its views: a `contract` panic when they differ, and a
+    /// `conversion` one for a length its C type cannot hold (R1281).
+    fn cross_views(&mut self, ext: &crate::ffi::ExternFn, ints: &mut [Operand]) {
+        let Some(plan) = &ext.plan else { return };
+        let mut lens = HashMap::new();
+        for (i, ..) in plan.views() {
+            let n = self.rt(RtFn::ListLen, I64, vec![ints[i].clone()]);
+            lens.insert(i, n);
+        }
+        for (i, s) in &plan.slots {
+            let Slot::Count { views, .. } = s else {
+                continue;
+            };
+            let first = lens[&views[0]].clone();
+            for v in &views[1..] {
+                let same = vec![first.clone(), lens[v].clone()];
+                let same = self.scalar_op(ScalarOp::Eq, I64, same);
+                self.check_fields(same, "contract", Vec::new());
+            }
+            ints[*i] = first;
+        }
+        let kinds = ext.params.iter().filter(|p| p.is_int_class());
+        for (i, p) in kinds.enumerate() {
+            if let Scalar::Count(t) = p
+                && t.bits < 64
+            {
+                let max = Operand::Int(t.range().1);
+                let fits = self.scalar_op(ScalarOp::Le, I64, vec![ints[i].clone(), max]);
+                self.check_fields(fits, "conversion", Vec::new());
+            }
+        }
+        for (i, ..) in plan.views() {
+            let at = self.rt(RtFn::ListData, I64, vec![ints[i].clone()]);
+            // An empty list may have no block, and C takes no null pointer for an array.
+            let none = self.scalar_op(ScalarOp::Eq, I64, vec![at.clone(), Operand::Int(0)]);
+            ints[i] = self.pick(none, Operand::Int(8), at);
+        }
+    }
+}
+
+/// Whether a value that lies in memory as `m` is the C element `c`.
+fn lies_as_c(m: &crate::layout::Mem, c: &Elem) -> bool {
+    let size = |s: CScalar| match s {
+        CScalar::Int { bytes, .. } => usize::from(bytes),
+        CScalar::F64 | CScalar::Ptr => 8,
+    };
+    m.exact
+        && m.elem.size as usize == c.size
+        && c.fields.iter().all(|f| {
+            (m.cells.get(f.word)).is_some_and(|at| {
+                (at.offset as usize, usize::from(at.size)) == (f.offset, size(f.c))
+            })
+        })
 }
 
 /// The next argument a call passes; the caller checked their number.
