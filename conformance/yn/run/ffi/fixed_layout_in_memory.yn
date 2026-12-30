@@ -1,0 +1,51 @@
+-- spec: 5.2, 6.7
+-- rows: R1232, R1234, R1236
+-- note: a record with a fixed layout lies in memory at the offsets and size `core.mem` gives, in a list with no gap between elements, in an address-taken local and inside another record; a field a packing under-aligns is read and written there (#1522)
+-- stdout:
+-- 9 1 20 18 8
+--  1 4 3 2 1 97 0 0 0 9 7 0 0 0 98 0 0 0
+-- 8 8 b
+--  5 6 0 0 0 1 4 3 2 1 97 0 0 0
+-- 300 16909060 5
+--  4
+-- True 16909060 300 4
+
+@layout(packed(1))
+type Pk = { kind: u8, len: u32, c: char }
+
+@layout(ordered)
+type Hd = { tag: u8, len: u32, p: Pk, w: i16 }
+
+@layout(align(8))
+type Al = { a: u8 }
+
+type Mix = { on: bool, h: Hd, n: int }
+
+@layout(ordered)
+type Sm = A(x: u8) | B(y: u32)
+
+dump(p: Ptr[u8], n: int) -> str =
+  var out = ""
+  for i in range(0, n)
+    unsafe  -- safety: the caller gives n bytes (6.8: targets live)
+      out = out + " \(p.offset(i).read())"
+  out
+
+main() uses io =
+  var ps: List[Pk] = [Pk(kind: 1, len: 0x01020304, c: "a".chars().collect()[0]), Pk(kind: 9, len: 7, c: "b".chars().collect()[0])]
+  io.print("\(mem.size_of(Pk)) \(mem.offset_of(Pk, "len")) \(mem.size_of(Hd)) \(mem.offset_of(Hd, "w")) \(mem.size_of(Al))")
+  io.print(dump(ps.as_ptr().cast[u8](), 2 * mem.size_of(Pk)))
+  unsafe  -- safety: two elements (6.8: targets live)
+    let q = ps.as_ptr().offset(1)
+    let o = q.read()
+    q.write(Pk(kind: 8, len: o.len + 1, c: o.c))
+  io.print("\(ps[1].kind) \(ps[1].len) \(ps[1].c)")
+  var h = Hd(tag: 5, len: 6, p: ps[0].copy(), w: -2)
+  io.print(dump(Ptr.of(&h).cast[u8](), 1) + dump(Ptr.of(&h).cast[u8]().offset(4), 13))
+  unsafe  -- safety: the offset is of an i16 in h (6.8: targets live)
+    Ptr.of(&h).cast[u8]().offset(mem.offset_of(Hd, "w")).cast[i16]().write(300)
+  io.print("\(h.w) \(h.p.len) \(h.tag)")
+  var als: List[Al] = [Al(a: 3), Al(a: 4)]
+  io.print(dump(als.as_ptr().cast[u8]().offset(8), 1))
+  let ms = [Mix(on: True, h: h, n: 4)]
+  io.print("\(ms[0].on) \(ms[0].h.p.len) \(ms[0].h.w) \(ms[0].n)")
