@@ -1,5 +1,5 @@
 # spec: 9.3, 6.4
-# rows: R1040, RD4
+# rows: R1040, R1575
 # note: a streaming `par for` body MUST NOT take `inout` access outside its own iteration, so adding to an outer `var` from it is E417: the closure takes the `var` by reference (#2740)
 # expect: E417 at 8:5
 

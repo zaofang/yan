@@ -185,17 +185,17 @@ impl Lower<'_, '_, '_> {
             _ => false,
         };
         let key = match &s.kind {
-            K::Return(_) => "EPAR.return",
-            K::Become(_) => "EPAR.become",
-            K::Break if self.loops.len() == base => "EPAR.break",
+            K::Return(_) => "E730.return",
+            K::Become(_) => "E730.become",
+            K::Break if self.loops.len() == base => "E730.break",
             K::Continue if self.loops.len() == base => {
                 self.emit(StmtKind::Ret(Atom::Lit(Literal::Unit, s.span)), s.span);
                 return true;
             }
-            K::BreakTo(_) | K::ContinueTo(_) if out => "EPAR.label",
+            K::BreakTo(_) | K::ContinueTo(_) if out => "E730.label",
             _ => return false,
         };
-        self.err("EPAR", s.span, yan_diag::message(key, &[]));
+        self.err("E730", s.span, yan_diag::message(key, &[]));
         true
     }
 

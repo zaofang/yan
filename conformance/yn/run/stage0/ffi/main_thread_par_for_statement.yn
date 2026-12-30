@@ -1,5 +1,5 @@
 -- spec: 9.1, 6.4, 12.1
--- rows: RD4, R1309
+-- rows: R1575, R1309
 -- note: a streaming `par for` written in the scope of `with sched = main_thread()` runs its items on the first thread, so its body may use a `@thread_affine` library through a call, as a `par` block there may (RFC 0145 D2, #2740)
 -- stdout:
 -- 1 True

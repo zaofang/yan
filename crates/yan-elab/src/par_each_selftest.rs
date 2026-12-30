@@ -94,7 +94,7 @@ fn continue_ends_the_item_and_other_jumps_out_are_refused() {
     assert!(checked(inner).0.is_empty());
     for jump in ["break", "return"] {
         let src = src.replace("continue", jump);
-        assert_eq!(checked(&src).0, ["EPAR"], "{jump}");
+        assert_eq!(checked(&src).0, ["E730"], "{jump}");
     }
 }
 

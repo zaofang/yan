@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: #2344 (gaps found while implementing RFC 0135 D4); prior art below
-- Rows: R1291 (D1), R1292 (D2), R1574 (D3), RD4 (D4)
+- Rows: R1291 (D1), R1292 (D2), R1574 (D3), R1575 (D4)
 
 ## Summary
 
@@ -119,7 +119,7 @@ iterator ends the stream normally; any other iterator failure stops intake, wait
 items and propagates (R399).
 
 - Decision: accepted as recommended, 2026-11-30 (Antonio's standing decision rule, cmsg_01SJnkFw57Nxa3jfs4D1y1QnQ8UbWjZVBib4v4rBUaYf4v)
-- Row: RD4
+- Row: R1575
 
 ## Spec changes
 

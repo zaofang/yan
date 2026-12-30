@@ -1,5 +1,5 @@
 # spec: 4.6, 9.3
-# rows: R436, RD4
+# rows: R436, R1575
 # note: calling a non-`par` function parameter from a streaming `par for` body is E716; a `par` one may be called (#2740)
 # expect: E716 at 8:9
 

@@ -1,5 +1,5 @@
 # spec: 9.3, 7.7
-# rows: RD4, R427
+# rows: R1575, R427
 # note: a streaming `par for` is a `std.sched.par_each` call whose closure is the body; it pulls an iterator as it is, takes `limit`, ends an item at `continue`, and reads a range, a tuple target, a set and `par concurrent` (#2740)
 # stdout:
 # 10

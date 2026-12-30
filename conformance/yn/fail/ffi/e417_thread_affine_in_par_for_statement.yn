@@ -1,5 +1,5 @@
 -- spec: 12.1, 6.4, 9.3
--- rows: R1267, RD4
+-- rows: R1267, R1575
 -- note: the capability of a `@thread_affine` library is not Sync, so a streaming `par for` body that uses it through a call is E417, as a `par` branch is (#2740)
 -- expect: E417 at 15:3
 

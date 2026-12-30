@@ -1,10 +1,10 @@
 -- spec: 9.3
--- rows: RD4
--- note: a `break`, a `return`, a jump to an outer loop or a `become` in a streaming `par for` body would leave it from one item while others run, so each is EPAR; a `continue` ends the item and is accepted (#2740)
--- expect: EPAR at 12:7
--- expect: EPAR at 18:7
--- expect: EPAR at 26:9
--- expect: EPAR at 43:5
+-- rows: R1575
+-- note: a `break`, a `return`, a jump to an outer loop or a `become` in a streaming `par for` body would leave it from one item while others run, so each is E730; a `continue` ends the item and is accepted (#2740)
+-- expect: E730 at 12:7
+-- expect: E730 at 18:7
+-- expect: E730 at 26:9
+-- expect: E730 at 43:5
 
 first(xs: List[int]) uses io =
   par for x in xs
