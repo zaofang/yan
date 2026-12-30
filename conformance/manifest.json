@@ -20036,6 +20036,24 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/list_of_empty_records.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3"
+   ],
+   "rows": [
+    "R494",
+    "R497",
+    "R498",
+    "R1026"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\ntick\ntick\ntick\n2\n4\n3 1\n0\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/list_pop_contains_join.yag",
    "kind": "run",
    "milestone": "M1",
