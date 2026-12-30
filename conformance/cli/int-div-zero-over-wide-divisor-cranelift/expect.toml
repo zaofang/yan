@@ -1,0 +1,5 @@
+spec = "3.4"
+rows = ["SQ21"]
+note = "`int / int` is a correctly rounded float (SQ21) on the cranelift backend: a zero dividend over a divisor past 2^53, `i64` and `u64`, is a zero and the program goes on; `yan_rt_div_i64` and `yan_rt_div_u64` spun forever in the rounding loop of `yan_rt::num::quotient` (#4640)"
+command = ["run", "--backend", "cranelift", "m.yir"]
+milestone = "M2a"

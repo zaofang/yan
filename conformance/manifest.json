@@ -39062,6 +39062,21 @@
    "exit": 0
   },
   {
+   "path": "yir/run/int_div_zero_over_wide_divisor.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.4"
+   ],
+   "rows": [
+    "SQ21"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "zero\nzero\nzero\nzero\ndone\n",
+   "exit": 0
+  },
+  {
    "path": "yir/run/int_literal_at_f64.yir",
    "kind": "run",
    "milestone": "M0",
@@ -49273,6 +49288,60 @@
     ],
     "exit": 1,
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/int-div-zero-over-wide-divisor-cranelift",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "3.4"
+   ],
+   "rows": [
+    "SQ21"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.4",
+    "rows": [
+     "SQ21"
+    ],
+    "note": "`int / int` is a correctly rounded float (SQ21) on the cranelift backend: a zero dividend over a divisor past 2^53, `i64` and `u64`, is a zero and the program goes on; `yan_rt_div_i64` and `yan_rt_div_u64` spun forever in the rounding loop of `yan_rt::num::quotient` (#4640)",
+    "command": [
+     "run",
+     "--backend",
+     "cranelift",
+     "m.yir"
+    ],
+    "milestone": "M2a"
+   }
+  },
+  {
+   "path": "cli/int-div-zero-over-wide-divisor-machine",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "3.4"
+   ],
+   "rows": [
+    "SQ21"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "3.4",
+    "rows": [
+     "SQ21"
+    ],
+    "note": "`int / int` is a correctly rounded float (SQ21) on the machine backend: a zero dividend over a divisor past 2^53, `i64` and `u64`, is a zero and the program goes on; `yan_rt_div_i64` and `yan_rt_div_u64` spun forever in the rounding loop of `yan_rt::num::quotient` (#4640)",
+    "command": [
+     "run",
+     "--backend",
+     "machine",
+     "m.yir"
+    ],
+    "milestone": "M2a"
    }
   },
   {
