@@ -58,6 +58,14 @@ pub(crate) const BINDS: &[(yan_std::registry::Id, Bind)] = &[
         Bind::Plain(|_| crate::unsupported("`cast` outside the raw-memory machine")),
     ),
     (
+        STD_PTR_RAW,
+        Bind::Plain(|_| crate::unsupported("`raw` outside the raw-memory machine")),
+    ),
+    (
+        STD_PTR_INTO_RAW,
+        Bind::Plain(|_| crate::unsupported("`into_raw` outside the raw-memory machine")),
+    ),
+    (
         STD_PTR_READ,
         Bind::Plain(|_| crate::unsupported("`read` outside the raw-memory machine")),
     ),

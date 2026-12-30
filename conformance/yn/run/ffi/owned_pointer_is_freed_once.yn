@@ -1,0 +1,63 @@
+-- spec: 12.5, 5.4
+-- rows: R1584
+-- note: dropping the stream closes its descriptor, so the descriptor is open while the `Owned` lives and closed once it drops, by the end of its function or in a record; the stream that `into_raw` gave up stays open until the program closes it
+-- stdout:
+-- open True
+-- closed True
+-- in a record True
+-- closed True
+-- given up True
+-- fclose 0
+-- closed True
+-- no stream
+
+unsafe extern "C" lib c link "c"
+  safe fopen(path: CStr, mode: CStr) -> Option[Owned[c_void, fclose]]
+  unsafe fclose(f: Ptr[c_void]) -> c_int
+  unsafe fileno(f: Ptr[c_void]) -> c_int
+  safe lseek(fd: c_int, offset: c_long, whence: c_int) -> c_long
+
+type Log = { stream: Owned[c_void, fclose], name: str }
+
+live(fd: c_int) -> bool uses c = lseek(fd, 0, 1) != -1
+
+fd_of(f: Ptr[c_void]) -> c_int uses c =
+  unsafe  -- safety: every caller owns the stream (6.8: targets live)
+    fileno(f)
+
+scoped() -> c_int uses io, c =
+  match fopen(c"/dev/null", c"r")
+    None -> -1
+    Some(f) ->
+      let fd = fd_of(f.raw())
+      io.print("open \(live(fd))")
+      fd
+
+in_record() -> c_int uses io, c =
+  match fopen(c"/dev/null", c"r")
+    None -> -1
+    Some(f) ->
+      let log = Log(f, "null")
+      let fd = fd_of(log.stream.raw())
+      io.print("in a \(if log.name == "null" then "record" else "?") \(live(fd))")
+      fd
+
+given_up() -> Option[Ptr[c_void]] uses c =
+  match fopen(c"/dev/null", c"r")
+    None -> None
+    Some(f) -> Some(f.into_raw())
+
+main() uses io, c =
+  io.print("closed \(not live(scoped()))")
+  io.print("closed \(not live(in_record()))")
+  match given_up()
+    None -> io.print("no stream")
+    Some(f) ->
+      let fd = fd_of(f)
+      io.print("given up \(live(fd))")
+      unsafe  -- safety: `into_raw` left closing it to this call
+        io.print("fclose \(fclose(f))")
+      io.print("closed \(not live(fd))")
+  match fopen(c"/no/such/file", c"r")
+    None -> io.print("no stream")
+    Some(_) -> io.print("a stream")

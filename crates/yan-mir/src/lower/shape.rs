@@ -692,6 +692,11 @@ impl Types<'_> {
                     // The scheduler `pct` builds is `yan_rt::sched`'s, not a value.
                     ("Sched", []) => return Ok(Shape::Scalar(I64)),
                     ("Ptr", [y::TArg::Type(_)]) => return Ok(Shape::Ptr),
+                    // The pointer; its drop calls the free function its type names.
+                    ("Owned", [_, _]) => {
+                        let ptr = ("ptr".into(), Shape::Ptr);
+                        return Ok(Shape::Rec(yan_core::type_text(t), vec![ptr]));
+                    }
                     ("Arena", []) => return Ok(Shape::Arena),
                     ("Ref", [y::TArg::Type(e)]) => {
                         return Ok(Shape::Ref(Box::new(self.shape_in(e, stack)?)));

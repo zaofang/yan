@@ -216,7 +216,53 @@ pub(crate) fn collect(g: &mut Globals, x: &j::Extern, at: Span, cx: &mut Cx) -> 
             },
         );
     }
+    for xi in &x.items {
+        if let j::XItem::Fn {
+            name,
+            ret: Some((_, at)),
+            ..
+        } = xi
+        {
+            check_free(g, name, *at, cx);
+        }
+    }
     Ok(())
+}
+
+/// The free function of an `Owned[T, f]` result of the extern item `name` is an extern item that
+/// takes a `Ptr[T]`, or a `Ptr[c_char]` for a `CStr` (12.5).
+fn check_free(g: &Globals, name: &str, at: Span, cx: &mut Cx) {
+    let ret = &g.fns[name].ret;
+    let owned = match ret {
+        Ty::Option(t) => t,
+        t => t,
+    };
+    let Ty::Foreign("Owned", ts) = owned else {
+        return;
+    };
+    let [t, Ty::Data(f)] = ts.as_slice() else {
+        return cx.err("E201", at, name, yan_diag::message("E201.owned", &[]));
+    };
+    let Some(free) = g.fns.get(f).filter(|_| g.externs.contains_key(f)) else {
+        let msg = yan_diag::message("E200.find_function_2", &[("n", f)]);
+        return cx.err("E200", at, name, msg);
+    };
+    let c_char = c_scalar("c_char").expect("a C scalar");
+    let pointee = if *t == Ty::Foreign("CStr", Vec::new()) {
+        &c_char
+    } else {
+        t
+    };
+    let takes =
+        matches!(free.params.as_slice(), [p] if p.ty == Ty::Foreign("Ptr", vec![pointee.clone()]));
+    if !takes {
+        cx.err(
+            "E201",
+            at,
+            name,
+            yan_diag::message("E201.free_fn", &[("f", f), ("t", &pointee.to_string())]),
+        );
+    }
 }
 
 /// The error-slot markers (RFC 0135 D1, D2).

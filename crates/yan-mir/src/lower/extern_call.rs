@@ -46,12 +46,8 @@ impl Fn<'_, '_> {
             }
         }
         self.cross_views(&ext, &mut ints);
-        let link = self.lit(&ext.link);
-        let sym = self.lit(&ext.symbol);
-        let kind = yan_rt::ffi::kind_word(ext.kind(), ext.cstr_mask(), ext.check_bits());
-        let mut ops = vec![link, sym, Operand::Int(kind.into())];
-        ops.extend(ints);
-        ops.extend(floats);
+        self.freeable(&ext)?;
+        let ops = self.crossing(&ext, ints, floats);
         let (rt, ty) = match ext.ret {
             Some(Scalar::F64) => (RtFn::FfiCallF64, Ty::F64),
             Some(Scalar::Int(t)) => (RtFn::FfiCall, Ty::Int(t)),
@@ -78,6 +74,40 @@ impl Fn<'_, '_> {
             self.emit(Inst::Copy { dst: *d, src: v });
         }
         Ok(true)
+    }
+
+    /// The arguments of the yan-rt call that calls `ext` with `ints` and `floats`.
+    fn crossing(
+        &mut self,
+        ext: &crate::ffi::ExternFn,
+        ints: Vec<Operand>,
+        floats: Vec<Operand>,
+    ) -> Vec<Operand> {
+        let link = self.lit(&ext.link);
+        let sym = self.lit(&ext.symbol);
+        let kind = yan_rt::ffi::kind_word(ext.kind(), ext.cstr_mask(), ext.check_bits());
+        [vec![link, sym, Operand::Int(kind.into())], ints, floats].concat()
+    }
+
+    /// The function that frees the `Owned` result of `ext`, if it has one, can be called.
+    fn freeable(&self, ext: &crate::ffi::ExternFn) -> R<()> {
+        let Some(free) = &ext.free else { return Ok(()) };
+        match self.types.externs.get(free) {
+            Some(Ok(f)) if f.params == [Scalar::Ptr] => Ok(()),
+            Some(Err(m)) => Err(format!("{m} in native code")),
+            _ => unsupported(format!("`{free}` as the free function of an `Owned`")),
+        }
+    }
+
+    /// The drop of the `Owned` pointer `p`: one call of `free`, which its type names. C made the
+    /// pointer, so the call needs no capability (5.4).
+    pub(super) fn free_owned(&mut self, free: &str, p: Operand) {
+        let ext = self.types.externs[free].clone();
+        let ext = ext.expect("checked where the `Owned` was made");
+        let mut ints = vec![Operand::Int(0); yan_rt::ffi::INTS];
+        ints[0] = p;
+        let args = self.crossing(&ext, ints, vec![Operand::F64(0.0); yan_rt::ffi::FLOATS]);
+        self.rt(RtFn::FfiCall, I64, args);
     }
 
     /// The slots of the call's result `r` as a value of shape `s`.

@@ -41,6 +41,8 @@ Types say who owns what:
 
 A view's elements are C values (E904). A `MutView` holds what C wrote to it after the call, on every backend. An out-parameter is a `MutView[T]` with no bound count, passed as `&a` of a one-element array (R919); `yan ffi import` wrappers turn out-parameters into return values (R1282).
 
+**Owned pointers (R1584).** An `Owned[T, f]` is the result of an extern item, itself or in an `Option` (12.4). Its drop calls `f` once with the pointer and needs no capability (5.4), so a copy of it is E428 (R1583). `f` is an extern function of the module that takes one `Ptr[T]`, `Ptr[c_char]` for a `CStr`; another name is E200 and another parameter E201. `p.raw()` is the pointer, which `p` still owns; `p.into_raw()` takes `p` and gives the pointer to the caller, who frees it or passes it to a C function that takes it over.
+
 **Callbacks.** `scoped fn(...)` (or C `__noescape`) accepts any closure, including captured views and capabilities, valid only during the call, with no allocation. `escaping fn(...)` accepts closures with owned captures only (no capabilities or views, E406), passed with a drop thunk; registration returns an `Owned` token whose drop unregisters. A callback on a thread Yan did not start runs with only `alloc` and the `sequential` scheduler.
 
 **Unwinding.** Every extern call is nounwind. A foreign unwind reaching a Yan frame aborts through a table-only abort pad at the call site. There is no "C-unwind". Items with returns-twice semantics (`setjmp`, `vfork`) cannot be declared (E906); `longjmp` over Yan frames is UB (6.7).
