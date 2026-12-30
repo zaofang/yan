@@ -358,6 +358,9 @@ impl<'a> Fold<'a> {
         if let Some(x) = self.marked_wire(c)? {
             return Ok(x);
         }
+        if let Some(x) = self.par_for(c)? {
+            return Ok(x);
+        }
         let p = c.path.join(".");
         let vals = self.values(c);
         // The prelude's `int_pow` and `bigint_pow` have no call form in Yan Agent: elaboration

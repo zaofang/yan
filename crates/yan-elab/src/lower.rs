@@ -56,6 +56,7 @@ mod method;
 mod mutability;
 mod n37;
 mod narrow;
+mod par_map;
 mod pending;
 mod probe;
 mod propagate;

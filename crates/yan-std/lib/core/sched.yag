@@ -24,3 +24,30 @@ pub def sequential() -> Sched:
 pub def main_thread() -> Sched:
     """Cooperative on the process's first thread, as `sequential` runs on the current one (9.1); bound only as `with sched = main_thread()` in the body of `main` (E921). Under it a `@thread_affine` library's capability is Send and Sync (6.4)."""
     ...
+
+@since("1.0")
+pub def par_map[T, U](xs: list[T], f: par Callable[[T], U]) -> list[U]:
+    """A collecting `par for` (9.3, RFC 0145 D3): `f` once per element, possibly concurrently, with the results in input order. A typed failure of item k cancels later items and the lowest failing index wins (9.2). Running the items in order is a valid schedule."""
+    out: list[U] = []
+    for x in xs:
+        out.append(f(x))
+    return out
+
+@since("1.0")
+pub def par_map_concurrent[T, U](xs: list[T], f: par Callable[[T], U]) -> list[U]:
+    """A collecting `par concurrent for` (RFC 0145 D3): as `par_map`, under the `par concurrent` failure rule (R394); the bound handler is `Concurrent` (E708)."""
+    out: list[U] = []
+    for x in xs:
+        out.append(f(x))
+    return out
+
+@since("1.0")
+pub def drop_none[T](take xs: list[T | None]) -> list[T]:
+    """The values of `xs` in order, without the `None`s: a `par for` with a condition (RFC 0145 D3)."""
+    xs.reverse()
+    out: list[T] = []
+    while len(xs) > 0:
+        x = xs.pop()
+        if x is not None:
+            out.append(x)
+    return out

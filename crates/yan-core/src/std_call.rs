@@ -14,6 +14,13 @@ use crate::ast::*;
 /// themselves: a type's reified handle and a stage-0 error (sorted).
 pub const BUILTIN: [&str; 2] = ["std.meta.compile_error", "std.meta.type_of"];
 
+/// The std calls a collecting `par for` lowers to, plain and `concurrent`, whose closure argument
+/// is the body (RFC 0145 D3): Yan Core's one spelling of a `par for` (3, 9.1).
+pub const PAR_FOR: [&str; 2] = ["std.sched.par_map", "std.sched.par_map_concurrent"];
+
+/// The std call that keeps the values of a `par for` with a condition, in order (RFC 0145 D3).
+pub const PAR_FOR_KEEP: &str = "std.sched.drop_none";
+
 /// A declaration's type parameters and its result, in Core.
 struct Declared {
     tparams: Vec<TParam>,
