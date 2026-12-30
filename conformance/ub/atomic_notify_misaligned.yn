@@ -1,0 +1,11 @@
+-- spec: 6.2, 6.7, 6.9
+-- rows: R1578
+-- note: `notify` reads no memory, but its address must still be a multiple of 4: that is item 15
+-- ub: 15
+
+main() uses nondet =
+  var bytes: List[u8] = [0, 0, 0, 0, 0, 0, 0, 0]
+  let p = bytes.as_ptr()
+  let q = p.offset(if p.addr() % 2 == 0 then 1 else 2)
+  unsafe  -- safety: the pointer is what the case tests (6.8: targets live)
+    q.cast[Atomic[u32]]().notify_one()

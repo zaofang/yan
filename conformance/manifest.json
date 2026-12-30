@@ -30371,6 +30371,23 @@
    "exit": 0
   },
   {
+   "path": "yn/run/ffi/pointer_layout.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "5.2",
+    "6.6",
+    "12.4"
+   ],
+   "rows": [
+    "R922"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "8 8 24 16\n7 8\n21 8 True\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/ffi/ptr_of_across_suspend.yn",
    "kind": "run",
    "milestone": "M3",
@@ -30908,6 +30925,21 @@
    "flags": [],
    "expect": [],
    "stdout": "2\n1\n2\n1\n3\n2\n1\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/match/case_binds_its_name_anew.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R963"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1\n[2]\n",
    "exit": 0
   },
   {
@@ -41102,6 +41134,22 @@
    "ub": "none"
   },
   {
+   "path": "ub/atomic_notify_misaligned.yn",
+   "kind": "ub",
+   "milestone": "M3",
+   "spec": [
+    "6.2",
+    "6.7",
+    "6.9"
+   ],
+   "rows": [
+    "R1578"
+   ],
+   "flags": [],
+   "expect": [],
+   "ub": "15"
+  },
+  {
    "path": "ub/atomic_release_acquire_forbids_stale.yag",
    "kind": "ub",
    "milestone": "M1",
@@ -41294,6 +41342,18 @@
    "flags": [],
    "expect": [],
    "ub": "8"
+  },
+  {
+   "path": "ub/exposed_provenance_is_defined.yn",
+   "kind": "ub",
+   "milestone": "M3",
+   "spec": [
+    "6.6"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "ub": "none"
   },
   {
    "path": "ub/forged_capability.yn",
@@ -41506,6 +41566,46 @@
    "flags": [],
    "expect": [],
    "ub": "6"
+  },
+  {
+   "path": "ub/pointer_in_memory_keeps_provenance.yn",
+   "kind": "ub",
+   "milestone": "M3",
+   "spec": [
+    "5.2",
+    "6.6",
+    "6.7"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "ub": "2"
+  },
+  {
+   "path": "ub/pointer_into_another_allocation.yn",
+   "kind": "ub",
+   "milestone": "M3",
+   "spec": [
+    "6.6",
+    "6.7"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "ub": "2"
+  },
+  {
+   "path": "ub/pointer_without_provenance.yn",
+   "kind": "ub",
+   "milestone": "M3",
+   "spec": [
+    "6.6",
+    "6.7"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "ub": "2"
   },
   {
    "path": "ub/seeds_run_every_seed.yn",

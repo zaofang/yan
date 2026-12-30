@@ -1,0 +1,14 @@
+-- spec: 5.2, 6.6, 6.7
+-- note: a pointer read back from a list accesses what it did before, and its derived pointers
+-- note: still stop at its own allocation
+-- ub: 2
+
+main() =
+  var xs = [1, 2]
+  var ys = [3, 4]
+  let ps = [xs.as_ptr(), ys.as_ptr()]
+  unsafe  -- safety: element 1 of `xs` is live
+    assert ps[0].offset(1).read() == 2
+  let q = ps[0].with_addr(ps[1].addr())
+  unsafe  -- safety: none; `q` may access `xs` alone
+    assert q.read() == 3
