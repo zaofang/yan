@@ -1481,6 +1481,28 @@ mod tests {
         has(&t, &["drop x", "drop k", "drop _p1"]);
     }
 
+    /// `move p.f` leaves the other fields to a remainder, as a move through a view does (#1715).
+    #[test]
+    fn a_direct_part_move_drops_the_other_fields() {
+        let t = elab(
+            "module t\nfn f(sink p: Tuple(Str, Str)) -> Unit {\n var x: Str = move p._0\n ret ()\n}\n",
+        );
+        has(
+            &t,
+            &[
+                "let _p1: Tuple(Str, Str) = rest p except _0",
+                "drop x",
+                "drop _p1",
+            ],
+        );
+        let t = elab(
+            "module t\nfn f(sink p: Tuple(Str, Str)) -> Unit {\n var x: Str = move p._0\n\
+             var y: Str = move p._1\n ret ()\n}\n",
+        );
+        has(&t, &["drop y", "drop x"]);
+        assert!(!t.contains("drop p"), "{t}");
+    }
+
     #[test]
     fn scope_exit_in_reverse_order_and_before_ret() {
         let t = elab(

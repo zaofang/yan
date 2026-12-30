@@ -1638,16 +1638,11 @@ impl<'g, 'm> Cx<'g, 'm> {
         })
     }
 
-    /// What a statement consumes, as `own::consumed` has it: an owned local is moved (a later
+    /// What a statement consumes, as `own::consumption` has it: an owned local is moved (a later
     /// read is E401), anything else is released. A field moved out of a local is the place's
     /// own business (`Cx::place`).
     fn consume(&mut self, k: &StmtKind, at: Span) {
-        let mut consumption = own::consumption(k, &self.views);
-        let part_move = own::part_move(k);
-        if let Some(p) = part_move {
-            let v = own::proj_view(&self.views, p);
-            consumption.partial.push((v.root, v.path));
-        }
+        let consumption = own::consumption(k, &self.views);
         for (root, path) in &consumption.partial {
             if self.inout_part(root, path, at) {
                 continue;
@@ -1661,7 +1656,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.flow.move_path(id, path, at, part);
             }
         }
-        if part_move.is_some() {
+        if own::part_move(k).is_some() {
             return;
         }
         for root in &consumption.whole {

@@ -73,9 +73,7 @@ impl<'m> Fn<'_, 'm> {
             return;
         }
         let c = own::consumption(k, &self.views);
-        let part = own::part_move(k).map(|p| own::proj_view(&self.views, p).root);
         let mut roots: Vec<&String> = (c.owners().chain(c.partial.iter().map(|(r, _)| r)))
-            .chain(&part)
             .filter(|r| self.lets.contains(*r))
             .collect();
         roots.sort();

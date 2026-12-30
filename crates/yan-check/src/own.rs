@@ -184,6 +184,11 @@ pub fn part_move(k: &StmtKind) -> Option<&Place> {
 
 pub fn consumption(k: &StmtKind, views: &Views) -> Consumption {
     let mut c = Consumption::default();
+    if let Some(p) = part_move(k) {
+        let v = proj_view(views, p);
+        c.partial.push((v.root, v.path));
+        return c;
+    }
     let remainder = match k {
         StmtKind::Let {
             rhs: Rhs::Rest { root, .. },
