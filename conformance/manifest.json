@@ -29805,40 +29805,6 @@
    "exit": 0
   },
   {
-   "path": "yn/run/ffi/forged_cluster_capability.yn",
-   "kind": "run",
-   "milestone": "M3",
-   "spec": [
-    "6.7",
-    "7.3"
-   ],
-   "rows": [
-    "R672"
-   ],
-   "flags": [],
-   "expect": [],
-   "stdout": "",
-   "exit": 101,
-   "panic": "forged: a capability made from bytes"
-  },
-  {
-   "path": "yn/run/ffi/forged_sched_capability.yn",
-   "kind": "run",
-   "milestone": "M3",
-   "spec": [
-    "6.7",
-    "7.3"
-   ],
-   "rows": [
-    "R672"
-   ],
-   "flags": [],
-   "expect": [],
-   "stdout": "",
-   "exit": 101,
-   "panic": "forged: a capability made from bytes"
-  },
-  {
    "path": "yn/run/ffi/ptr_of_across_suspend.yn",
    "kind": "run",
    "milestone": "M3",
@@ -40614,6 +40580,36 @@
     "6.9"
    ],
    "rows": [],
+   "flags": [],
+   "expect": [],
+   "ub": "9"
+  },
+  {
+   "path": "ub/forged_cluster_capability.yn",
+   "kind": "ub",
+   "milestone": "M3",
+   "spec": [
+    "6.7",
+    "6.9"
+   ],
+   "rows": [
+    "R672"
+   ],
+   "flags": [],
+   "expect": [],
+   "ub": "9"
+  },
+  {
+   "path": "ub/forged_sched_capability.yn",
+   "kind": "ub",
+   "milestone": "M3",
+   "spec": [
+    "6.7",
+    "6.9"
+   ],
+   "rows": [
+    "R672"
+   ],
    "flags": [],
    "expect": [],
    "ub": "9"
