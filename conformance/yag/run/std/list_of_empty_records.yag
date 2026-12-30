@@ -1,0 +1,31 @@
+# spec: 17.3
+# rows: R494, R497, R498, R1026
+# note: a list counts its elements when an element holds no data: a record with no fields is a value like any other, so the list literal, a loop, a slice, insert, reverse, remove_at and clear see each one (#4661)
+# stdout:
+# 3
+# tick
+# tick
+# tick
+# 2
+# 4
+# 3 1
+# 0
+
+class Tick:
+    pass
+
+def main() uses io:
+    xs = [Tick(), Tick(), Tick()]
+    print(f"{len(xs)}")
+    for _ in xs:
+        print("tick")
+    ys = xs[1:]
+    print(f"{len(ys)}")
+    xs.insert(1, Tick())
+    xs.reverse()
+    print(f"{len(xs)}")
+    _ = xs.remove_at(0)
+    _ = ys.remove_at(1)
+    print(f"{len(xs)} {len(ys)}")
+    xs.clear()
+    print(f"{len(xs)}")
