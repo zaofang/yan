@@ -2547,7 +2547,7 @@ fn sig_body(
                     None if upper => cap_binding(n),
                     None => n.clone(),
                 };
-                let t = if upper { n.clone() } else { cap_type(n) };
+                let t = yan_core::facts::uses_trait(n);
                 if t != cap_type(&binding) {
                     cap_tys.push((binding.clone(), t));
                 }
@@ -3044,6 +3044,8 @@ mod selftest;
 #[cfg(test)]
 mod session_selftest;
 
+#[cfg(test)]
+mod cap_sharing_selftest;
 #[cfg(test)]
 mod package_selftest;
 #[cfg(test)]
