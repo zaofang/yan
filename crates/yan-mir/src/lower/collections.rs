@@ -316,7 +316,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         f: &y::Atom,
         init: &y::Atom,
     ) -> R<Operand> {
-        self.eager_accumulate(f, e)?;
+        let step = f;
         let fn_shape = Shape::Fn(vec![e.clone(), e.clone()], Box::new(e.clone()));
         let f = self.atom(f, &option(fn_shape))?;
         let init = self.atom(init, &option(e.clone()))?;
@@ -326,6 +326,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             Shape::Scalar(Ty::Int(_)) => return unsupported("`accumulate` of this integer type"),
             _ => None,
         };
+        self.eager_accumulate(step, e)?;
         let acc = self.var(e.clone());
         self.zero_locals(&acc.locals);
         let started = self.local(I64);

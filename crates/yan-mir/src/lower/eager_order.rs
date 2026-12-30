@@ -74,7 +74,8 @@ impl<'m> Fn<'_, 'm> {
     }
 
     /// `accumulate(xs, f)` combines the running value eagerly too: `f` is checked as an
-    /// adapter's closure, and its default `+` is total only on floats (integer `+` overflows).
+    /// adapter's closure, and its default `+` is total only on floats; an integer `+` overflows,
+    /// and on any other type it panics with `value` (R936).
     pub(super) fn eager_accumulate(&self, f: &y::Atom, e: &Shape) -> R<()> {
         const NAME: &str = "std.itertools.accumulate";
         match f {
@@ -82,9 +83,7 @@ impl<'m> Fn<'_, 'm> {
                 if *e == Shape::Scalar(Ty::F64) {
                     return Ok(());
                 }
-                unsupported(format!(
-                    "an integer `+` that may overflow in the lazy `{NAME}`"
-                ))
+                unsupported(format!("a default `+` that may panic in the lazy `{NAME}`"))
             }
             _ => self.eager_closure(NAME, f),
         }
@@ -229,17 +228,34 @@ mod tests {
         assert_eq!(lowered(&mapped(body)), Err(REFUSED.into()));
     }
 
-    /// Checked arithmetic can panic at an element the interpreter has not pulled yet, and a call
-    /// of a function may panic or not return.
+    /// Checked arithmetic, division and `mod` can panic at an element the interpreter has not
+    /// pulled yet.
     #[test]
     fn a_closure_that_may_panic_is_refused() {
         for body in [
             "        let r: i64 = add_checked_i64(let v, let 1)\n        ret r",
             "        let r: i64 = floordiv_i64(let 10, let v)\n        ret r",
-            "        let r: i64 = show(cap io, let v)\n        let s: i64 = r\n        ret s",
+            "        let r: i64 = mod_i64(let v, let 2)\n        ret r",
         ] {
             assert_eq!(lowered(&mapped(body)), Err(REFUSED.into()), "{body}");
         }
+    }
+
+    /// A closure is known only through a `let` that binds it once: a `var` may be assigned
+    /// another, and a name bound twice may hold either.
+    #[test]
+    fn a_closure_bound_by_var_or_twice_is_not_known() {
+        let total = "        let b: bool = gt_i64(let v, let 2)\n        ret v";
+        let src = mapped(total);
+        let var = src.replace("let f: Fn", "var f: Fn");
+        assert_eq!(lowered(&var), Err(REFUSED.into()));
+        let line = "    let m: Iter[i64]";
+        let twice = src.replace(
+            line,
+            &format!("    let f: Fn(let i64) -> i64 = fn [](let v: i64) -> i64 {{\n{total}\n    }}\n{line}"),
+        );
+        assert_eq!(lowered(&twice), Err(REFUSED.into()));
+        assert_eq!(lowered(&src), Ok(()));
     }
 
     /// `accumulate`'s default integer `+` can overflow at an element not pulled yet; on floats
@@ -257,7 +273,7 @@ mod tests {
         assert_eq!(
             lowered(&src("i64", "1")),
             Err(
-                "an integer `+` that may overflow in the lazy `std.itertools.accumulate` in \
+                "a default `+` that may panic in the lazy `std.itertools.accumulate` in \
                  native code"
                     .into()
             )

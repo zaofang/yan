@@ -82,7 +82,7 @@ fn a_lazy_adapter_closure_with_an_effect_or_panic_is_refused_natively() {
             ACCUMULATE,
             "item 1\n",
             "2:14 main: `itertools.accumulate`",
-            "an integer `+` that may overflow in the lazy `std.itertools.accumulate`",
+            "a default `+` that may panic in the lazy `std.itertools.accumulate`",
         ),
     ];
     for (name, src, interp, at, what) in cases {
