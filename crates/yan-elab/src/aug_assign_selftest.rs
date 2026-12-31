@@ -69,12 +69,20 @@ fn an_array_tuple_index_keeps_its_parts() {
 }
 
 #[test]
-fn a_default_insert_into_a_projected_dict_is_unsupported() {
-    let call = "def f(var ds: list[dict[str, int]], var log: list[str]):\n    \
-                ds[0][key(&log)] += 1\n";
-    let lit = "def f(var ds: list[dict[str, int]]):\n    ds[0][\"a\"] += 1\n";
-    assert_eq!(errors(call), ["E017"]);
-    assert_eq!(errors(lit), ["E017"]);
+fn a_missing_key_starts_at_the_default_wherever_the_map_is() {
+    // A map in a list, a sorted dict and a sorted dict in a record (R438, R911, #4829).
+    let src = "class R:\n    s: sorted_dict[int, list[int]]\n\n\
+               pub def main() uses io:\n    log: list[str] = []\n    \
+               ds: list[dict[str, int]] = [{}]\n    ds[0][key(&log)] += 1\n    \
+               ds[0][\"b\"] -= 1\n    io.print(f\"{ds} {log}\")\n    \
+               s: sorted_dict[str, bigint] = sorted_dict({\"b\": 2})\n    \
+               s[\"a\"] += 1\n    s[\"b\"] += 1\n    io.print(f\"{s}\")\n    \
+               r = R(s=sorted_dict({}))\n    r.s[3] += [4]\n    r.s[3] += [5]\n    \
+               io.print(f\"{r.s}\")\n";
+    assert_eq!(
+        run(src),
+        "[{'a': 1, 'b': -1}] ['key']\nsorted_dict({'a': 1, 'b': 3})\nsorted_dict({3: [4, 5]})\n"
+    );
 }
 
 #[test]
