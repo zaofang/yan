@@ -159,3 +159,54 @@ fn send_types_stay_accepted() {
     );
     assert_eq!(e415(&src), [0_u32; 0]);
 }
+
+/// What a generic body shares between tasks is decided at the calls that give the type (R1607,
+/// #4801): a parameter that two branches borrow, a method's `self` whose type names its impl's
+/// parameter, through a bound too, and a capture of a closure sent or passed to a `par` parameter.
+#[test]
+fn a_shared_type_parameter_is_decided_at_the_call() {
+    let src = "module t
+record H[T: Type] { v: T }
+trait Two {
+    fn two(let self: Self) -> i64
+}
+impl[T: Type] Two for H[T] {
+    fn two(let self: H[T]) -> i64 {
+        let n: i64 = both[H[T]](let self)
+        ret n
+    }
+}
+fn look[T: Type](let c: T) -> i64 {
+    ret 1
+}
+fn both[T: Type](let c: T) -> i64 {
+    par {
+        {
+            let a: i64 = look[T](let c)
+        }
+        {
+            let b: i64 = look[T](let c)
+        }
+    }
+    ret a
+}
+fn via[B: Type is Two](let b: B) -> i64 {
+    let n: i64 = Two.two(let b)
+    ret n
+}
+fn rc(let c: Rc[i64], let h: H[Rc[i64]], let i: H[i64]) -> i64 {
+    let a: i64 = both[Rc[i64]](let c)
+    let b: i64 = Two.two(let h)
+    let d: i64 = via[H[Rc[i64]]](let h)
+    let e: i64 = via[H[i64]](let i)
+    ret a
+}
+";
+    let (m, d) = yan_core::parse("t.yir", src);
+    assert!(d.is_empty(), "{d:?}");
+    let got: Vec<_> = (check("t.yir", src, &m.unwrap()).into_iter())
+        .map(|d| (d.code, d.span.line))
+        .collect();
+    let want = [31, 32, 33].map(|l| ("E417".to_owned(), l));
+    assert_eq!(got, want);
+}

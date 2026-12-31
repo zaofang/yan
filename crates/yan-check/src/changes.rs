@@ -477,7 +477,7 @@ impl Cx<'_, '_> {
     pub(super) fn boxed(&self, place: &Place, to: Option<&Type>) -> Vec<(Auto, Name)> {
         let held = self.env.get(&place.root).map(|b| b.auto_captures.clone());
         let mut out: Vec<(Auto, Name)> = (held.into_iter().flatten())
-            .filter(|(a, _)| !matches!(a, Auto::Send | Auto::Sync | Auto::Freeze))
+            .filter(|(a, _)| !matches!(a, Auto::Send | Auto::Sync | Auto::Freeze | Auto::Open))
             .collect();
         out.push(match (to, self.value_ty(place)) {
             (Some(Type::Dyn(tr)), Some(ty)) => {

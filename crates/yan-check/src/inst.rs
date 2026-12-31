@@ -16,7 +16,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use yan_core::ast::{Arg, Atom, Call, FnDef, Name, Named, TArg, TParam, Type};
-use yan_core::auto_traits::auto_traits;
+use yan_core::auto_traits::{auto_traits, holds_mutex};
 use yan_core::budget::Work;
 use yan_core::{subst, type_text};
 use yan_diag::{Diagnostic, Span};
@@ -461,46 +461,68 @@ pub(crate) fn undecided(
     }
 }
 
-/// E415 at each call of a generic body that sends a value of a type built from its type
-/// parameters to another task, where the type at the call's type arguments is not Send (6.4):
-/// R1040's one computation decides it, the caller's own parameters counting as Send until its
-/// own callers instantiate them.
-pub(crate) fn generic_sends(
+/// An auto trait that a body asks of a type built from its type parameters (6.4): Send of a value
+/// it sends to another task, Sync of one it shares between tasks, and Freeze of one it shares
+/// without `uses nondet` (R1041).
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Trait {
+    Send,
+    Sync,
+    Freeze,
+}
+
+/// E415, E417 or E709 at each call of a generic body that asks an auto trait of a type built from
+/// its type parameters, where the type at the call's type arguments lacks it (6.4): R1040's one
+/// computation decides it, the caller's own parameters having each until its own callers
+/// instantiate them.
+pub(crate) fn generic_asks(
     g: &Globals,
     file: &str,
     src: &str,
-    sent: &Facts<()>,
+    asked: &Facts<Trait>,
     calls: &[GenericCall],
     diags: &mut Vec<Diagnostic>,
     analysis: &mut Analysis,
 ) {
     for c in calls {
-        if !analysis.charge(c, 1 + sent.get(&c.callee).map_or(0, BTreeMap::len)) {
+        if !analysis.charge(c, 1 + asked.get(&c.callee).map_or(0, BTreeMap::len)) {
             return;
         }
-        // One E415 per call, whichever of the callee's sent types is not Send there.
-        for t in (sent.get(&c.callee).into_iter().flatten()).map(|(_, t)| t) {
-            if let Some(At::Type(t)) = at(g, c, t)
-                && not_send(g, &t)
-            {
-                diags.push(error(
-                    file,
-                    src,
-                    &c.item,
-                    "E415",
-                    c.span,
-                    yan_diag::message("E415.sends_value_type", &[("callee", &c.callee)]),
-                ));
-                break;
-            }
-        }
+        // One error per call, the first trait that one of the callee's types lacks there.
+        let lacked = (asked.get(&c.callee).into_iter().flatten())
+            .filter_map(|((_, a), t)| match at(g, c, t)? {
+                At::Type(t) if lacks(g, *a, &t) => Some(*a),
+                _ => None,
+            })
+            .min();
+        let (code, msg) = match lacked {
+            None => continue,
+            Some(Trait::Send) => (
+                "E415",
+                yan_diag::message("E415.sends_value_type", &[("callee", &c.callee)]),
+            ),
+            Some(Trait::Sync) => (
+                "E417",
+                yan_diag::message("E417.shares_value_type", &[("callee", &c.callee)]),
+            ),
+            Some(Trait::Freeze) => (
+                "E709",
+                yan_diag::message("E709.shares_value_type", &[("callee", &c.callee)]),
+            ),
+        };
+        diags.push(error(file, src, &c.item, code, c.span, msg));
     }
 }
 
-/// Whether `t`, a fact's type at a call, is a send that is not Send there: reported at that
-/// call, not carried on (`forwarded`).
-pub(crate) fn not_send(g: &Globals, t: &Type) -> bool {
-    !auto_traits(&|n| g.decl(n), t).send
+/// Whether `t`, a fact's type at a call, lacks the trait asked of it there: reported at that call,
+/// not carried on (`forwarded`).
+pub(crate) fn lacks(g: &Globals, asked: Trait, t: &Type) -> bool {
+    let d = |n: &str| g.decl(n);
+    match asked {
+        Trait::Send => !auto_traits(&d, t).send,
+        Trait::Sync => !auto_traits(&d, t).sync,
+        Trait::Freeze => holds_mutex(&d, t),
+    }
 }
 
 impl Dispatch {
@@ -603,12 +625,47 @@ impl Cx<'_, '_> {
     pub(crate) fn sends(&mut self, t: &Type, at: Span) {
         let mut t = t.clone();
         subst::ty(&mut t, &self.g.methods.self_env(&self.key), &mut |_| {});
-        if not_send(self.g, &t) {
+        if lacks(self.g, Trait::Send, &t) {
             if self.reported.insert(format!("send:{at:?}")) {
                 self.err("E415", at, yan_diag::message("E415.not_send", &[]));
             }
-        } else if names_any(&t, tparams(self.def, self.outer)) {
-            self.sent.push(t);
+        } else {
+            self.asks(Trait::Send, &t);
+        }
+    }
+
+    /// `t` with the types of its impl put in, where it names a type parameter of this body.
+    pub(crate) fn open(&self, t: &Type) -> Option<Type> {
+        let mut t = t.clone();
+        subst::ty(&mut t, &self.g.methods.self_env(&self.key), &mut |_| {});
+        names_any(&t, tparams(self.def, self.outer)).then_some(t)
+    }
+
+    /// Records that this body asks `a` of a value of type `t`, where the calls that instantiate it
+    /// decide that (#4801).
+    pub(crate) fn asks(&mut self, a: Trait, t: &Type) {
+        if let Some(t) = self.open(t)
+            && !self.asked.contains(&(a, t.clone()))
+        {
+            self.asked.push((a, t));
+        }
+    }
+
+    /// The elements of a `par for` over values of type `t`, each lent to a task of its own while
+    /// the collection is lent to all (R1574, R1575): Sync, or E417 at `at`, and Freeze without
+    /// `uses nondet` (R1041), or E709.
+    pub(crate) fn shares_items(&mut self, t: &Type, at: Span) {
+        let nondet = self.has_nondet();
+        let mut own = t.clone();
+        subst::ty(&mut own, &self.g.methods.self_env(&self.key), &mut |_| {});
+        if lacks(self.g, Trait::Sync, &own) {
+            self.err("E417", at, yan_diag::message("E417.par_for_items", &[]));
+        } else if !nondet && lacks(self.g, Trait::Freeze, &own) {
+            self.err("E709", at, yan_diag::message("E709.par_for_items", &[]));
+        }
+        self.asks(Trait::Sync, t);
+        if !nondet {
+            self.asks(Trait::Freeze, t);
         }
     }
 }

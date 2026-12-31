@@ -1,0 +1,25 @@
+-- spec: 6.4, 6.5
+-- rows: R1607
+-- note: a generic function that shares a `T` between branches without `uses nondet` is E709 at the call that makes it a `Mutex`, since the order of the two locks shows; one that declares `uses nondet` is not (#4801)
+-- expect: W812 at 7:9
+-- expect: E709 at 21:27
+
+look[T](c: T) -> int = 1
+
+both[T](c: T) -> int =
+  par
+    let a = look(c)
+    let b = look(c)
+  a + b
+
+either[T](c: T) -> int uses nondet =
+  par
+    let a = look(c)
+    let b = look(c)
+  a + b
+
+f(m: Mutex[int]) -> int = both(m)
+
+g(m: Mutex[int]) -> int uses nondet = either(m)
+
+main() = ()

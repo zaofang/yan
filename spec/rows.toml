@@ -4608,3 +4608,13 @@ sections = "6.4"
 rows = "R1606"
 topic = "`unsafe impl Send` or `unsafe impl Sync` claims its one trait of the instances that its for-type matches and whose arguments meet its bounds, wherever the type is used; any other instance is computed from its parts (R1040); a bound other than `Send`, `Sync` and what the type's declaration asks of that parameter is E924 at the impl (RFC 0246 D2 and D3, #4792)"
 sections = "6.4, 10.2"
+
+[[entry]]
+rows = "R1607"
+topic = "what a generic function asks of a type that names its type parameters is decided at each call that gives the type: Send of a value it sends or a `par` branch takes (E415), Sync of one it shares between tasks (E417), Freeze of one it shares without `uses nondet` (E709), closures' captures included; a caller that gives its own parameter asks the same of its callers (RFC 0247 D1, #4801)"
+sections = "6.4"
+
+[[entry]]
+rows = "R1608"
+topic = "the element type of a `par for` is Sync (E417), and Freeze unless the function declares `uses nondet` (E709), at the `par for` (RFC 0247 D2, #4801)"
+sections = "9.1"

@@ -928,6 +928,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1604 | a contract clause may call a trait's function on a type parameter, an operator's and those of a std function's bounds included: a call that gives a type whose impl may change something shared is E621 at the call, and the clause never is (RFC 0245 D3, #4790) | 8.4 |
 | R1605 | an `Owned[T, f]` and a `Ref[T]` are neither Send nor Sync, as a `Ptr` is: two `par` branches that use one are E417, and sending one is E415 (RFC 0246 D1, #4792) | 6.4 |
 | R1606 | `unsafe impl Send` or `unsafe impl Sync` claims its one trait of the instances that its for-type matches and whose arguments meet its bounds, wherever the type is used; any other instance is computed from its parts (R1040); a bound other than `Send`, `Sync` and what the type's declaration asks of that parameter is E924 at the impl (RFC 0246 D2 and D3, #4792) | 6.4, 10.2 |
+| R1607 | what a generic function asks of a type that names its type parameters is decided at each call that gives the type: Send of a value it sends or a `par` branch takes (E415), Sync of one it shares between tasks (E417), Freeze of one it shares without `uses nondet` (E709), closures' captures included; a caller that gives its own parameter asks the same of its callers (RFC 0247 D1, #4801) | 6.4 |
+| R1608 | the element type of a `par for` is Sync (E417), and Freeze unless the function declares `uses nondet` (E709), at the `par for` (RFC 0247 D2, #4801) | 9.1 |
 
 <!-- /rows -->
 
