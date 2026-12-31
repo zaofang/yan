@@ -39,6 +39,12 @@ pub extern "C" fn yan_rt_pool_begin(_n: u64) -> u64 {
     0
 }
 
+/// Never called, since [`yan_rt_pool_begin`] says no.
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_pool_wait(_n: u64) -> u64 {
+    unreachable!("a pool without threads")
+}
+
 /// # Safety
 /// Never called, since [`yan_rt_pool_begin`] says no.
 #[unsafe(no_mangle)]

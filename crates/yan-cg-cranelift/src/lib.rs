@@ -1252,6 +1252,7 @@ const RT: &[RtFn] = &[
     RtFn::ParEnd,
     RtFn::PoolBegin,
     RtFn::PoolRun,
+    RtFn::PoolWait,
     RtFn::HoldBegin,
     RtFn::HoldEnd,
     RtFn::CostBegin,
@@ -3151,6 +3152,12 @@ fn rt_fn(
             "yan_rt_pool_run",
             pool::yan_rt_pool_run as *const u8,
             &[I64, I64],
+            Some(I64),
+        ),
+        RtFn::PoolWait => (
+            "yan_rt_pool_wait",
+            pool::yan_rt_pool_wait as *const u8,
+            &[I64],
             Some(I64),
         ),
         RtFn::HoldBegin => (

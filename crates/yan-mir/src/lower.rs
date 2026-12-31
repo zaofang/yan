@@ -7,6 +7,7 @@ use std::rc::Rc;
 mod abort;
 mod actor;
 mod arena;
+mod arms;
 mod assert;
 mod authority;
 mod bigint;

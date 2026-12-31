@@ -14,7 +14,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed, Ordering::SeqCst};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Condvar, Mutex, OnceLock};
 
 use crate::{abi::List, map::Map};
 
@@ -26,6 +26,8 @@ thread_local! {
     static BLOCKS: RefCell<Blocks> = RefCell::new(Blocks::default());
     /// The arm this thread is running, when it is a pool worker.
     static ARM: Cell<Option<usize>> = const { Cell::new(None) };
+    /// The block that this worker runs arms of.
+    static REGION: Cell<*const Region> = const { Cell::new(std::ptr::null()) };
     /// What the running arm wrote, held back so the join can emit it in arm order.
     static OUT: RefCell<Held> = const { RefCell::new(Vec::new()) };
 }
@@ -159,6 +161,9 @@ struct Region {
     next: AtomicUsize,
     /// The lowest arm that left.
     failed: Mutex<Option<(usize, Left)>>,
+    /// Per arm, whether it has ended or left, with a signal at each one ([`yan_rt_pool_wait`]).
+    settled: Mutex<Vec<bool>>,
+    settle: Condvar,
     /// Per arm, what it wrote.
     out: Mutex<Vec<Held>>,
     /// The handler of `alloc` bound around the block, which its arms inherit (RFC 0249 D4).
@@ -199,16 +204,59 @@ pub extern "C" fn yan_rt_pool_begin(n: u64) -> u64 {
     )
 }
 
+impl Region {
+    /// The `n` arms in `frame`, none of which has started.
+    fn new(frame: *mut u64, n: usize) -> Self {
+        Self {
+            n,
+            frame: frame as usize,
+            next: AtomicUsize::new(0),
+            failed: Mutex::default(),
+            settled: Mutex::new(vec![false; n]),
+            settle: Condvar::new(),
+            out: Mutex::new(vec![Vec::new(); n]),
+            heap: crate::bound::inherited(),
+        }
+    }
+
+    /// An arm before arm `k` left.
+    fn left_before(&self, k: usize) -> bool {
+        (self.failed.lock().expect("not poisoned").as_ref()).is_some_and(|f| f.0 < k)
+    }
+
+    fn settle(&self, k: usize) {
+        self.settled.lock().expect("not poisoned")[k] = true;
+        self.settle.notify_all();
+    }
+}
+
+/// The running arm changes what names outside its block own, so it waits for the first `n` arms,
+/// among them each one before it that can leave. 1 when one before it left: in source order it
+/// does not run then, and it ends at once (RFC 0086 D8, #5074).
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_pool_wait(n: u64) -> u64 {
+    let k = worker_arm().expect("an arm on a worker");
+    // SAFETY: `work` set the region of this worker, which outlives its arms.
+    let r = unsafe { &*REGION.get() };
+    // Arms are claimed in order, so another worker has each of the first `n`, and it waits for
+    // none but arms before its own. One that was skipped comes after an arm that left.
+    let mut settled = r.settled.lock().expect("not poisoned");
+    loop {
+        if r.left_before(k) {
+            return 1;
+        }
+        if settled[..n as usize].iter().all(|s| *s) {
+            return 0;
+        }
+        settled = r.settle.wait(settled).expect("not poisoned");
+    }
+}
+
 fn work(r: &Region) -> Option<Blocks> {
+    REGION.set(r);
     loop {
         let k = r.next.fetch_add(1, SeqCst);
-        if k >= r.n
-            || r.failed
-                .lock()
-                .expect("not poisoned")
-                .as_ref()
-                .is_some_and(|f| f.0 < k)
-        {
+        if k >= r.n || r.left_before(k) {
             return None;
         }
         set_arm(Some(k));
@@ -243,9 +291,12 @@ fn work(r: &Region) -> Option<Blocks> {
             if first.as_ref().is_none_or(|(i, _)| k < *i) {
                 *first = Some((k, failed));
             }
+            drop(first);
+            r.settle(k);
             // Every unclaimed arm is above k. Other workers finish any lower arms already running.
             return abandoned;
         }
+        r.settle(k);
     }
 }
 
@@ -316,14 +367,7 @@ pub unsafe extern "C" fn yan_rt_pool_run(frame: *mut u64, n: u64) -> i64 {
 }
 
 fn run(frame: *mut u64, n: usize, width: usize) -> i64 {
-    let r = Region {
-        n,
-        frame: frame as usize,
-        next: AtomicUsize::new(0),
-        failed: Mutex::default(),
-        out: Mutex::new(vec![Vec::new(); n]),
-        heap: crate::bound::inherited(),
-    };
+    let r = Region::new(frame, n);
     // An arm runs in its program's local debug mode (8.3, R1492).
     let debug_mode = crate::panic_text::Mode::here();
     let in_lazy = crate::lazy::running();
@@ -472,14 +516,7 @@ mod tests {
             [state, take, next, next_op, f64, below];
         for arm in arms {
             let mut frame = [arm as *const () as u64];
-            let r = Region {
-                n: 1,
-                heap: crate::bound::Bound::default(),
-                frame: frame.as_mut_ptr() as usize,
-                next: AtomicUsize::new(0),
-                failed: Mutex::default(),
-                out: Mutex::new(vec![Vec::new()]),
-            };
+            let r = Region::new(frame.as_mut_ptr(), 1);
             if let Some(blocks) = work(&r) {
                 blocks.reclaim();
             }
@@ -488,6 +525,35 @@ mod tests {
                 matches!(&failed, Some((0, Left::Panic(p)))
                     if p.kind == "value" && p.message == "invalid random handler -5"),
                 "the arm's panic reaches its worker"
+            );
+        }
+    }
+
+    #[test]
+    fn an_arm_that_waits_runs_after_an_earlier_one_and_only_if_it_does_not_leave() {
+        extern "C-unwind" fn earlier(frame: *mut u64) -> i64 {
+            std::thread::sleep(Duration::from_millis(20));
+            // SAFETY: the test's frame has a word for each arm after the two addresses, and the
+            // exit code of this arm after them.
+            unsafe {
+                *frame.add(2) = 1;
+                *frame.add(4) as i64
+            }
+        }
+        extern "C-unwind" fn later(frame: *mut u64) -> i64 {
+            if yan_rt_pool_wait(1) == 0 {
+                // SAFETY: as in `earlier`, which has ended.
+                unsafe { *frame.add(3) = *frame.add(2) + 1 };
+            }
+            0
+        }
+        for (leaves, ran) in [(0, 2), (5, 0)] {
+            let arms = [earlier as *const () as u64, later as *const () as u64];
+            let mut frame = [arms[0], arms[1], 0, 0, leaves];
+            assert_eq!(run(frame.as_mut_ptr(), 2, 2), leaves as i64);
+            assert_eq!(
+                frame[3], ran,
+                "the later arm, when the earlier gives {leaves}"
             );
         }
     }

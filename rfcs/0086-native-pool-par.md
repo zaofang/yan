@@ -120,6 +120,10 @@ how the pool realizes them so that stdout, stderr and exit status do not depend 
    they would not run. Started arms run to completion and their output, results and exits are
    discarded; v1 has no polling point inside an arm, so an arm that does not end keeps the join
    waiting. Polling at loop back-edges is part of the fast stage.
+   Addendum of 2026-12-31 (#5074): an arm that moves, drops or changes a value that a name outside
+   the block owns waits, before it starts, for each arm before it that can leave, so the caller finds
+   those values as the source order leaves them. What the arms before the winner assigned is loaded on
+   its exit edge.
 5. Output. The hold of S1b applies: the output of arms up to and including the winner is written in
    arm order, later output is dropped.
 6. Eligibility. D5 changes from "an exit other than reaching its end or a panic stays inline" to

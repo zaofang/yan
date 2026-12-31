@@ -1,0 +1,78 @@
+# spec: 6.7, 9.1
+# rows: R1620, R1072
+# note: when an arm of a plain `par` leaves, no arm after it has moved, dropped or changed a value that a name outside the block owns, at every thread count; when none leaves, each has (#5074)
+# stdout:
+# -7 [1]
+# 0 [1, 7]
+# -7 1 P(x=1, y=1) [1, 2] {}
+# 0 467877 P(x=9, y=1) [9, 2] {'k': 9}
+# -7
+# 3
+# -7 ['a', 'b']
+# 0 ['c']
+
+class P:
+    x: int
+    y: int
+
+def work(n: int) -> int:
+    x = 1
+    for i in range(n):
+        x = (x * 31 + i) % 1_000_003
+    return x
+
+def slow(n: int) -> int fail str:
+    if work(50_000) >= 0 and n > 0:
+        fail "no"
+    return n
+
+def grown(var xs: list[int], n: int) -> int fail str:
+    par:
+        a = slow(n)?
+        xs.append(7)
+    return a
+
+def written(var y: int, var p: P, var xs: list[int], var d: dict[str, int], n: int) -> int fail str:
+    par:
+        a = slow(n)?
+        y = work(10)
+        p.x = 9
+        if len(xs) > 0:
+            xs[0] = 9
+        d["k"] = 9
+    return a
+
+def eat(take xs: list[int]) -> int:
+    return len(xs)
+
+def moved(n: int) -> int fail str:
+    xs = [n, 2, 3]
+    par:
+        a = slow(n)?
+        b = eat(xs)
+    return a + b
+
+def replaced(var xs: list[str], n: int) -> int fail str:
+    par:
+        a = slow(n)?
+        xs = ["c"]
+    return a
+
+def main() uses io:
+    xs = [1]
+    for n in [1, 0]:
+        r = grown(&xs, n) else e -> -7
+        io.print(f"{r} {xs}")
+    y = 1
+    p = P(1, 1)
+    ys = [1, 2]
+    d: dict[str, int] = {}
+    for n in [1, 0]:
+        r = written(&y, &p, &ys, &d, n) else e -> -7
+        io.print(f"{r} {y} {p} {ys} {d}")
+    for n in [1, 0]:
+        io.print(f"{moved(n) else e -> -7}")
+    names = ["a", "b"]
+    for n in [1, 0]:
+        r = replaced(&names, n) else e -> -7
+        io.print(f"{r} {names}")

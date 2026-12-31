@@ -1,0 +1,77 @@
+# spec: 6.7, 9.1
+# rows: R1620, R1072
+# note: when an arm of a plain `par` leaves, the names bound outside the block hold what the arms before it wrote, once each, at every thread count (#5074)
+# stdout:
+# no 6 [1, 2]
+# stop 1
+# 0 name 2
+# -1 name 3 ['name 1 b name 2']
+# ['name 5', 'name 6']
+
+def work(n: int) -> int:
+    x = 1
+    for i in range(n):
+        x = (x * 31 + i) % 1_000_003
+    return x
+
+def fails(n: int) -> int fail str:
+    if n > 0:
+        fail "no"
+    return n
+
+def slow(n: int) -> int fail str:
+    if work(50_000) >= 0 and n > 0:
+        fail f"stop {n}"
+    return n
+
+def build(n: int) -> list[int]:
+    return [n, n + 1]
+
+def name(n: int) -> str:
+    return f"name {n}"
+
+def put(var y: int, var zs: list[int], n: int) -> int fail str:
+    par:
+        y = 5 + n
+        zs = build(n)
+        b = fails(n)?
+    return b
+
+def three(var log: list[str], n: int, m: int) -> str fail str:
+    a = "a"
+    b = "b"
+    c = "c"
+    par:
+        a = name(n)
+        x = slow(m)?
+        c = name(n + 1)
+    log.append(f"{a} {b} {c}")
+    return f"{x} {c}"
+
+def nested(var kept: str, n: int) -> int fail str:
+    par:
+        kept = name(n)
+        r = slow(n)?
+        s = slow(0)?
+    return r + s
+
+def early(n: int) -> list[str]:
+    xs = ["x"]
+    par:
+        xs = [name(n), name(n + 1)]
+        y = work(10)
+        if work(50_000) >= 0:
+            return xs
+    return [f"{y}"]
+
+def main() uses io:
+    y = 1
+    zs = [9]
+    _ = put(&y, &zs, 1) else e -> 0
+    io.print(f"no {y} {zs}")
+    log: list[str] = []
+    io.print(three(&log, 1, 1) else e -> e)
+    io.print(three(&log, 1, 0) else f -> f)
+    kept = "old"
+    io.print(f"{nested(&kept, 3) else e -> -1} {kept} {log}")
+    io.print(f"{early(5)}")

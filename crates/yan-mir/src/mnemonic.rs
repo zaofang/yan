@@ -423,6 +423,7 @@ rt_fns! {
     ParEnd = "par_end" / 1 -> 0,
     PoolBegin = "pool_begin" / 1 -> 1,
     PoolRun = "pool_run" / 2 -> 1,
+    PoolWait = "pool_wait" / 1 -> 1,
     HoldBegin = "hold_begin" / 0 -> 0,
     HoldEnd = "hold_end" / 0 -> 0,
     ActorSpawn = "actor_spawn" / 9 -> 1,
@@ -491,6 +492,7 @@ impl ArmEvent {
             ArmEvent::Exit => "exit",
             ArmEvent::Join => "join",
             ArmEvent::Leave => "leave",
+            ArmEvent::Alters => "alters",
         }
     }
 }
@@ -571,7 +573,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 363, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 364, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]
@@ -582,9 +584,10 @@ mod tests {
             ArmEvent::Exit,
             ArmEvent::Join,
             ArmEvent::Leave,
+            ArmEvent::Alters,
         ]
         .map(ArmEvent::mnemonic)
         .into();
-        assert_eq!(names.len(), 5);
+        assert_eq!(names.len(), 6);
     }
 }

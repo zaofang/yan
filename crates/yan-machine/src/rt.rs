@@ -2615,7 +2615,7 @@ impl Machine<'_> {
                 self.write_held(held)?;
                 Val::U
             }
-            RtFn::PoolRun => unreachable!("`PoolBegin` is 0 in the machine"),
+            RtFn::PoolRun | RtFn::PoolWait => unreachable!("`PoolBegin` is 0 in the machine"),
             RtFn::SimPct => {
                 sched::sim_pct(a[0].int() as i64, a[1].int() as i64, a[2].int() as i64)
                     .map_err(|message| Stop::panic_with("contract", message))?;

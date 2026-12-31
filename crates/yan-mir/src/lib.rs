@@ -364,6 +364,9 @@ pub enum ArmEvent {
     /// An arm leaves its block (by `?`, `fail` or `return`); a `Jump` to the code that drops the
     /// names of the enclosing frame follows, the edge `pool` turns into an exit code.
     Leave,
+    /// After `Enter`: the arm changes what names outside the block own, so it runs only once no arm
+    /// before it leaves (#5074). `pool` reads it and takes it out.
+    Alters,
 }
 
 /// The yan-rt entry points native code calls.
@@ -1008,6 +1011,9 @@ pub enum RtFn {
     /// out of its end, else the code of the exit it left by. Returns the code of the lowest arm
     /// that left, 0 when none did.
     PoolRun,
+    /// `(n) -> i64`: at the start of an arm that changes what names outside its block own, after
+    /// the first `n` arms have ended or left; 1 when an arm before it left, so it must not run.
+    PoolWait,
     /// `()`: a plain `par` begins; what its arms write is held to its join (`yan_rt::held`,
     /// R1515). The pool pass puts it after each fork.
     HoldBegin,
