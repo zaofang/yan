@@ -67,6 +67,49 @@ pub(crate) unsafe fn release_box<T>(p: usize) {
     drop(unsafe { Box::from_raw(p as *mut T) });
 }
 
+/// The layout of a block of `size` bytes that `core.mem.Global` holds or asks for, `None` when no
+/// block can be that large.
+fn layout(size: u64, align: u64) -> Option<Layout> {
+    Layout::from_size_align(size.try_into().ok()?, align.try_into().ok()?).ok()
+}
+
+/// A block of the process's heap for `core.mem.Global` (R1286), or null when it has none left.
+/// `size` is not 0 and `align` is a power of two (R1284).
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_heap_alloc(size: u64, align: u64) -> *mut u8 {
+    // SAFETY: the caller asks for at least one byte.
+    let p = layout(size, align).map_or(std::ptr::null_mut(), |l| unsafe { std::alloc::alloc(l) });
+    if !p.is_null() {
+        BLOCKS.fetch_add(1, Relaxed);
+    }
+    p
+}
+
+/// The block `p` with `new` bytes, moved if it must be; null when the heap has none left, and then
+/// `p` stays as it is.
+/// # Safety
+/// `p` is a live block of [`yan_rt_heap_alloc`] of `size` bytes and `align`; `new` is not 0.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_heap_remap(p: *mut u8, size: u64, align: u64, new: u64) -> *mut u8 {
+    match (layout(size, align), layout(new, align)) {
+        // SAFETY: the caller's contract, and a layout of `new` bytes exists.
+        (Some(l), Some(n)) => unsafe { std::alloc::realloc(p, l, n.size()) },
+        _ => std::ptr::null_mut(),
+    }
+}
+
+/// Give a block back to the heap.
+/// # Safety
+/// `p` is a live block of [`yan_rt_heap_alloc`] of `size` bytes and `align`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_heap_free(p: *mut u8, size: u64, align: u64) {
+    if let Some(l) = layout(size, align) {
+        // SAFETY: the caller's contract.
+        unsafe { std::alloc::dealloc(p, l) };
+        BLOCKS.fetch_sub(1, Relaxed);
+    }
+}
+
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, l: Layout) -> *mut u8 {
         let p = unsafe { System.alloc(l) };

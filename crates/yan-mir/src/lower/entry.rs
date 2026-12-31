@@ -48,6 +48,7 @@ impl Fn<'_, '_> {
         self.finish(Term::Panic("unreachable"));
         Ok(Func {
             unsafe_fn: false,
+            allocator: None,
             name: "yan.main".to_owned(),
             params: 0,
             inout: Vec::new(),

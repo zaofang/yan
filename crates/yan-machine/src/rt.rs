@@ -1703,6 +1703,26 @@ impl Machine<'_> {
                 let words = a[0].int() as usize + 1;
                 Val::I(i128::from(self.mem.alloc_zeroed(8 * words)))
             }
+            RtFn::HeapAlloc => {
+                let p = self.mem.alloc_at(a[0].int() as u64, a[1].int() as u64);
+                Val::I(p.unwrap_or(0).into())
+            }
+            RtFn::HeapRemap => {
+                let (old, size) = (a[0].addr(), a[1].int() as usize);
+                let Some(p) = self.mem.alloc_at(a[3].int() as u64, a[2].int() as u64) else {
+                    return Ok(Val::I(0));
+                };
+                let kept = size.min(a[3].int() as usize);
+                let bytes = self.mem.read(old, kept);
+                let bytes = bytes.ok_or_else(|| self.freed_block("a `remap`", old))?;
+                self.mem.write(p, &bytes).expect("a block of that size");
+                self.free_block(old)?;
+                Val::I(p.into())
+            }
+            RtFn::HeapFree => {
+                self.free_block(a[0].addr())?;
+                Val::U
+            }
             RtFn::LazySlot => self.lazy_slot(a[0].int(), a[1].int())?,
             // The machine finds what an item holds by reachability (`crate::lazy`).
             RtFn::LazyInit => Val::U,

@@ -810,7 +810,7 @@ impl<'a> Reader<'a> {
     }
 
     fn func(&mut self, id: usize) -> Result<Func, ParseError> {
-        let (unsafe_fn, name, param_tys, inout, ret) = self.on_line(|c| {
+        let (unsafe_fn, name, allocator, param_tys, inout, ret) = self.on_line(|c| {
             let unsafe_fn = c.eat("unsafe ");
             c.expect("fn ")?;
             if c.num::<usize>()? != id {
@@ -818,6 +818,7 @@ impl<'a> Reader<'a> {
             }
             c.expect(" ")?;
             let name = c.quoted()?;
+            let allocator = c.eat(" allocator ").then(|| c.quoted()).transpose()?;
             c.expect("(")?;
             let mut n = 0;
             let mut inout = Vec::new();
@@ -832,7 +833,7 @@ impl<'a> Reader<'a> {
             c.expect(" -> ")?;
             let ret = c.tys()?;
             c.expect(" {")?;
-            Ok((unsafe_fn, name, params, inout, ret))
+            Ok((unsafe_fn, name, allocator, params, inout, ret))
         })?;
         let params = param_tys.len() as u32;
         let mut locals = param_tys;
@@ -866,6 +867,7 @@ impl<'a> Reader<'a> {
         Ok(Func {
             name,
             unsafe_fn,
+            allocator,
             params,
             inout,
             ret,

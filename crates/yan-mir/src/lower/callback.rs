@@ -75,6 +75,7 @@ impl Fn<'_, '_> {
         };
         Ok(Func {
             unsafe_fn: false,
+            allocator: None,
             name: name.into(),
             params: params.len() as u32 + 1,
             inout: Vec::new(),

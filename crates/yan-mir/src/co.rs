@@ -407,6 +407,7 @@ impl Cx {
     fn make_co(&mut self, g: &Func, w: &Walk, at: usize) -> Func {
         let mut f = Func {
             unsafe_fn: g.unsafe_fn,
+            allocator: None,
             name: format!("{}$co", g.name),
             params: 1,
             inout: Vec::new(),
@@ -857,6 +858,7 @@ mod tests {
         let base = |name: &str, locals: Vec<Ty>| Func {
             name: name.into(),
             unsafe_fn: false,
+            allocator: None,
             params: 0,
             inout: vec![],
             ret: vec![],

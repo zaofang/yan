@@ -36,6 +36,7 @@ fn program(words: i128, tys: &[Ty], insts: Vec<Inst>) -> Program {
                 .collect(),
             pinned: Vec::new(),
             unsafe_fn: false,
+            allocator: None,
             blocks: vec![
                 block(
                     all,

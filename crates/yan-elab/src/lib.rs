@@ -2160,6 +2160,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
         if !g.impl_names_trait(i) {
             continue;
         }
+        cx.set_module_options(cx.links.item_options(it, own));
         // The module of a copied impl, where a label at it goes.
         let module = if it.span.is_pulled() {
             cx.module_of(&package::impl_key(i))
@@ -2291,6 +2292,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
             module,
         });
     }
+    cx.set_module_options(own);
     std_traits::collect(g, m);
     bound_names::check(g, m, cx);
     supers::check(g, m, cx)

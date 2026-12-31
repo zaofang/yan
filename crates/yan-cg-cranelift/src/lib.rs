@@ -1210,6 +1210,9 @@ const RT: &[RtFn] = &[
     RtFn::CsvErrorShow,
     RtFn::WireRoundtrip,
     RtFn::Alloc,
+    RtFn::HeapAlloc,
+    RtFn::HeapRemap,
+    RtFn::HeapFree,
     RtFn::LazySlot,
     RtFn::LazyInit,
     RtFn::ClosureAlloc,
@@ -2884,6 +2887,24 @@ fn rt_fn(
             abi::yan_rt_alloc as *const u8,
             &[I64],
             Some(I64),
+        ),
+        RtFn::HeapAlloc => (
+            "yan_rt_heap_alloc",
+            yan_rt::heap::yan_rt_heap_alloc as *const u8,
+            &[I64, I64],
+            Some(I64),
+        ),
+        RtFn::HeapRemap => (
+            "yan_rt_heap_remap",
+            yan_rt::heap::yan_rt_heap_remap as *const u8,
+            &[I64, I64, I64, I64],
+            Some(I64),
+        ),
+        RtFn::HeapFree => (
+            "yan_rt_heap_free",
+            yan_rt::heap::yan_rt_heap_free as *const u8,
+            &[I64, I64, I64],
+            None,
         ),
         RtFn::LazySlot => (
             "yan_rt_lazy_slot",
@@ -4832,6 +4853,7 @@ fn main() -> Unit {
                 locals: vec![int],
                 pinned: Vec::new(),
                 unsafe_fn: false,
+                allocator: None,
                 blocks,
             };
             for (i, want) in [
@@ -4849,6 +4871,7 @@ fn main() -> Unit {
                     locals: vec![int, Ty::Bool],
                     pinned: Vec::new(),
                     unsafe_fn: false,
+                    allocator: None,
                     blocks: vec![
                         block(
                             vec![

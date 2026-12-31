@@ -139,6 +139,7 @@ mod tests {
         let f = Func {
             name: "f".into(),
             unsafe_fn: false,
+            allocator: None,
             params: 1,
             inout: Vec::new(),
             ret: vec![Ty::F64],

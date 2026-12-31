@@ -30,6 +30,7 @@ fn program(i: i128) -> Program {
             })],
             pinned: Vec::new(),
             unsafe_fn: false,
+            allocator: None,
             blocks: vec![
                 Block {
                     insts: vec![set],

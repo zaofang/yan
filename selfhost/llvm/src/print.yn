@@ -15,7 +15,10 @@ function(m: mir.Program, id: int, var out: List[str]) uses none =
     let mark = if has(m, f.shared, i) then "inout " else ""
     params.append(mark + ty(m.tys[f.locals.at + i]))
   let mark = if f.is_unsafe then "unsafe " else ""
-  out.append("\n\(mark)fn \(id) \(quoted(f.name))(\(", ".join(params))) -> \(tys(m, f.results)) {\n")
+  var of = ""
+  if f.allocator is Some(name)
+    of = " allocator \(quoted(name))"
+  out.append("\n\(mark)fn \(id) \(quoted(f.name))\(of)(\(", ".join(params))) -> \(tys(m, f.results)) {\n")
   for i in range(f.params, f.locals.len)
     out.append("  local %\(i): \(ty(m.tys[f.locals.at + i]))\n")
   for i in range(f.pins.len)

@@ -65,3 +65,17 @@ pub def raw[T, F](self: Owned[T, F], /) -> Ptr[T]: ...
 @intrinsic
 @since("1.0")
 pub def into_raw[T, F](take self: Owned[T, F], /) -> Ptr[T]: ...
+
+# The process's heap, which `core.mem.Global` alone reaches (5.5). `None` is exhaustion.
+
+@intrinsic
+@since("1.0")
+pub def heap_alloc(size: int, align: int, /) -> Ptr[uint8] | None: ...
+
+@intrinsic
+@since("1.0")
+pub def heap_remap(p: Ptr[uint8], size: int, align: int, new_size: int, /) -> Ptr[uint8] | None: ...
+
+@intrinsic
+@since("1.0")
+pub def heap_free(p: Ptr[uint8], size: int, align: int, /) -> None: ...

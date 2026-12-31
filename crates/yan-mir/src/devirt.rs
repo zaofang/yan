@@ -246,6 +246,7 @@ mod tests {
         Func {
             name: name.into(),
             unsafe_fn: false,
+            allocator: None,
             params,
             inout: vec![],
             ret,
