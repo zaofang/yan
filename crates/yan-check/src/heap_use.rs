@@ -354,7 +354,8 @@ impl Cx<'_, '_> {
     }
 
     /// Notes a use of the binding `n`: one from outside a block that may hold a function can take
-    /// one out of it, unless it is a function that the block only reads.
+    /// one out of it. A function that the block only reads can if a parameter may hold one, since
+    /// it may store what it is given.
     pub(crate) fn outer_used(&mut self, n: &Name, written: bool) {
         let (Some(bare), Some(b)) = (&self.g.bare, self.env.get(n)) else {
             return;
@@ -362,7 +363,9 @@ impl Cx<'_, '_> {
         let takes = match (&b.ty, b.kind == Kind::Cap) {
             (Some(Type::Named(t)), true) => !built_in_type(&t.path.join(".")),
             (_, true) => true,
-            (Some(Type::Fn(_)), _) => written,
+            (Some(Type::Fn(f)), _) => {
+                written || f.params.iter().any(|(_, t)| bare.holds_fn(t, &[]))
+            }
             (Some(t), _) => bare.holds_fn(t, &[]),
             (None, _) => true,
         };
