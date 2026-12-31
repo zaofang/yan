@@ -1,0 +1,15 @@
+# spec: 4.3, 4.5
+# rows: R1411, R1462
+# note: a MutView of a list and the list itself are arguments of one call: a write through the view would free what the call still reads (#4750)
+# expect: E402 at 15:24
+
+def swap_in(m: MutView[list[int]], xs: list[list[int]]) -> int:
+    if len(m) == 0 or len(xs) == 0:
+        return 0
+    first: View[int] = xs[0]
+    m[0] = [7, 8, 9]
+    return sum(first)
+
+pub def main() uses io:
+    xs = [[1, 2, 3], [4]]
+    print(swap_in(&xs, xs))
