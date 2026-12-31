@@ -70,7 +70,7 @@ impl<'m> Fn<'_, 'm> {
         let wrote = crate::validate::dsts(i);
         let ran = match i {
             Inst::Call { .. } | Inst::CallIndirect { .. } => true,
-            Inst::Rt { f, .. } => matches!(f, RtFn::FfiCall | RtFn::FfiCallF64),
+            Inst::Rt { f, .. } => f.calls_c(),
             _ => false,
         };
         let mut out = Vec::new();

@@ -16,6 +16,8 @@ use yan_rt::ffi::{CALLBACK_INTS, FLOATS, INTS};
 
 use crate::IntTy;
 
+pub mod abi;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Scalar {
     Int(IntTy),
@@ -39,6 +41,9 @@ pub enum Scalar {
     Callback {
         escaping: bool,
     },
+    /// A `@layout(c)` record by value (12.5): [`ExternFn::by_value`] has its C layout and says
+    /// where it goes.
+    Record,
 }
 
 /// What a C function that calls back into Yan passes and gets. The context comes last.
@@ -57,7 +62,7 @@ impl Scalar {
     /// The integer registers it takes.
     pub fn int_slots(self) -> usize {
         match self {
-            Scalar::F64 => 0,
+            Scalar::F64 | Scalar::Record => 0,
             Scalar::Callback { escaping } => 2 + usize::from(escaping),
             _ => 1,
         }
@@ -82,6 +87,38 @@ pub struct Check {
     pub last_error: bool,
 }
 
+/// How a call crosses that passes or returns a record by value, or C's variable arguments, or more
+/// arguments than there are registers.
+#[derive(Clone, Debug)]
+pub struct ByValue {
+    pub places: abi::Places,
+    /// The C layouts of the [`Scalar::Record`] parameters, in order, and of such a result.
+    pub params: Vec<views::Elem>,
+    pub ret: Option<(views::Elem, Nest)>,
+}
+
+/// The names of a record and of its fields, with those of each field that is a record itself.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Nest {
+    pub name: String,
+    pub fields: Vec<(String, Option<Nest>)>,
+}
+
+impl Nest {
+    fn of(decls: &HashMap<String, Decl>, t: &y::Type) -> Option<Nest> {
+        let y::Type::Named(n) = t else { return None };
+        let name = n.path.join(".");
+        let Body::Record(fields) = decls.get(&name)?.at(&n.args) else {
+            return None;
+        };
+        let fields = fields.iter().map(|(f, t)| (f.clone(), Nest::of(decls, t)));
+        Some(Nest {
+            name,
+            fields: fields.collect(),
+        })
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct ExternFn {
     pub capability: Option<y::Named>,
@@ -99,6 +136,10 @@ pub struct ExternFn {
     pub check: Option<Check>,
     /// The views and counts by integer slot, when a view crosses (12.5).
     pub plan: Option<views::Plan>,
+    /// Set where `yan_rt::ffi::call` has no form for the call.
+    pub by_value: Option<ByValue>,
+    /// C takes further arguments after `params` (12.3): [`ExternFn::further`].
+    pub variadic: bool,
     /// The extern function that frees an `Owned` result (12.5).
     pub free: Option<String>,
 }
@@ -124,18 +165,39 @@ impl ExternFn {
 
     /// The integer-register slots that hold a `CStr` argument.
     pub fn cstr_mask(&self) -> u32 {
-        let cstrs = int_slots(&self.params).filter(|(_, p)| **p == Scalar::CStr);
+        let slots = self.int_slots().into_iter();
+        let cstrs = slots.filter(|(_, p)| *p == Scalar::CStr);
         cstrs.fold(0, |m, (i, _)| m | 1 << i)
     }
 
     /// The integer-register slots that hold a callback's code: its function and, when it
     /// escapes, the function that drops its context.
     pub fn code_mask(&self) -> u32 {
-        int_slots(&self.params).fold(0, |m, (i, p)| match p {
+        self.int_slots().into_iter().fold(0, |m, (i, p)| match p {
             Scalar::Callback { escaping: false } => m | 1 << i,
             Scalar::Callback { escaping: true } => m | 0b101 << i,
             _ => m,
         })
+    }
+
+    /// The stack words that hold a `CStr` argument.
+    pub fn stack_cstrs(&self) -> u32 {
+        let args = self.by_value.iter().flat_map(|b| &b.places.args);
+        args.zip(&self.params).fold(0, |m, (a, p)| match (a, p) {
+            (abi::Arg::At(abi::Loc::Stack(i)), Scalar::CStr) => m | 1 << i,
+            _ => m,
+        })
+    }
+
+    /// This function as one call of it passes `args` after its parameters.
+    pub fn further(&self, args: &[Scalar]) -> Result<ExternFn, String> {
+        let mut f = self.clone();
+        if let Some(by) = f.by_value.as_mut().filter(|_| self.variadic) {
+            f.params.extend(args);
+            let back = by.ret.as_ref().map(|(e, _)| e);
+            by.places = places(&f.params, self.params.len(), &by.params, back, f.ret)?;
+        }
+        Ok(f)
     }
 
     /// The arguments a call passes: every parameter but a bound count.
@@ -143,16 +205,44 @@ impl ExternFn {
         let counts = self.params.iter().filter(|p| matches!(p, Scalar::Count(_)));
         self.params.len() - counts.count()
     }
+
+    /// The word of the block of `yan_rt::ffi::record` that each parameter starts at: an integer
+    /// register, a floating one, or the stack. A [`Scalar::Record`] has none.
+    pub fn words(&self) -> Vec<usize> {
+        let floats = std::cell::Cell::new(0);
+        let ints = int_slots(&self.params, None);
+        let word = |(k, int): (usize, Option<usize>)| match self.by_value.as_ref() {
+            Some(b) => match &b.places.args[k] {
+                abi::Arg::At(l) => l.word(),
+                _ => 0,
+            },
+            None => int.unwrap_or_else(|| abi::Loc::Float(floats.replace(floats.get() + 1)).word()),
+        };
+        ints.into_iter().enumerate().map(word).collect()
+    }
+
+    /// The parameters passed in integer registers, each with its first one.
+    pub fn int_slots(&self) -> Vec<(usize, Scalar)> {
+        let slots = int_slots(&self.params, self.by_value.as_ref().map(|b| &b.places));
+        let slots = slots.into_iter().zip(&self.params);
+        slots.filter_map(|(at, p)| Some((at?, *p))).collect()
+    }
 }
 
-/// The parameters passed in integer registers, each with its first one.
-pub fn int_slots(params: &[Scalar]) -> impl Iterator<Item = (usize, &Scalar)> {
+/// The first integer register of each parameter that has one.
+fn int_slots(params: &[Scalar], places: Option<&abi::Places>) -> Vec<Option<usize>> {
     let mut next = 0;
-    params.iter().filter_map(move |p| {
+    let slot = |(k, p): (usize, &Scalar)| {
         let at = next;
         next += p.int_slots();
-        p.is_int_class().then_some((at, p))
-    })
+        match places.map(|p| &p.args[k]) {
+            _ if !p.is_int_class() => None,
+            None => Some(at),
+            Some(abi::Arg::At(abi::Loc::Int(at))) => Some(*at),
+            Some(_) => None,
+        }
+    };
+    params.iter().enumerate().map(slot).collect()
 }
 
 fn int(name: &str) -> Option<IntTy> {
@@ -260,9 +350,25 @@ fn check(attrs: &[y::Attr]) -> Result<Option<Check>, String> {
     }))
 }
 
-/// The C scalar that a parameter or result of type `t` crosses as. A record or enum by value is
-/// refused with the way around it: which registers it takes depends on the target's C ABI, which
-/// nothing computes yet (#1524 item 6).
+/// The C scalar that a parameter or result of type `t` crosses as, or its layout when it is a
+/// record that crosses by value.
+fn by_value(
+    decls: &HashMap<String, Decl>,
+    t: &y::Type,
+    records: &mut Vec<views::Elem>,
+) -> Result<Scalar, String> {
+    if let y::Type::Named(n) = t
+        && decls.contains_key(&n.path.join("."))
+        && let Ok(e) = elem(decls, t)
+        && !e.fields.is_empty()
+    {
+        records.push(e);
+        return Ok(Scalar::Record);
+    }
+    crossing(decls, t)
+}
+
+/// The C scalar that `t` crosses as. A record or enum is refused with the way around it.
 fn crossing(decls: &HashMap<String, Decl>, t: &y::Type) -> Result<Scalar, String> {
     if let y::Type::Named(n) = t
         && decls.contains_key(&n.path.join("."))
@@ -305,13 +411,11 @@ fn signature(
     variadic: bool,
     ret: &y::Type,
 ) -> Result<ExternFn, String> {
-    if variadic {
-        return Err("a variadic extern call".into());
-    }
+    let mut records = Vec::new();
     let ps = params
         .iter()
         .map(|p| match p {
-            y::XParam::Value { ty, .. } => crossing(decls, ty),
+            y::XParam::Value { ty, .. } => by_value(decls, ty, &mut records),
             y::XParam::Count { ty, .. } => match scalar(ty)? {
                 Scalar::Int(t) => Ok(Scalar::Count(t)),
                 _ => Err(format!("a count of type `{}`", yan_core::type_text(ty))),
@@ -326,11 +430,8 @@ fn signature(
         _ => None,
     });
     let callbacks = callbacks.collect::<Result<Vec<_>, _>>()?;
-    if ps.iter().map(|p| p.int_slots()).sum::<usize>() > INTS
-        || ps.iter().filter(|p| matches!(p, Scalar::F64)).count() > FLOATS
-    {
-        return Err("an extern call with this many arguments".into());
-    }
+    let mut back = Vec::new();
+    let ret_type = ret;
     let ret = match ret {
         y::Type::Named(n) if n.path == ["Unit"] => None,
         // An `Owned` is a result only: C makes one, and gets it back as the `Ptr` of `into_raw`.
@@ -338,13 +439,25 @@ fn signature(
             true => Scalar::Ptr,
             false => Scalar::NullablePtr,
         }),
-        t => match crossing(decls, t)? {
+        t => match by_value(decls, t, &mut back)? {
             Scalar::CStr => return Err("a `CStr` result".into()),
             Scalar::View(_) => return Err("a view result".into()),
             s => Some(s),
         },
     };
-    let plan = plan(decls, params, &ps)?;
+    let back = back.pop();
+    let many = ps.iter().map(|p| p.int_slots()).sum::<usize>() > INTS
+        || ps.iter().filter(|p| matches!(p, Scalar::F64)).count() > FLOATS;
+    let by_value = match variadic || many || !records.is_empty() || back.is_some() {
+        false => None,
+        true => Some(ByValue {
+            places: places(&ps, ps.len(), &records, back.as_ref(), ret)?,
+            params: records,
+            ret: back.zip(Nest::of(decls, ret_type)),
+        }),
+    };
+    let slots = int_slots(&ps, by_value.as_ref().map(|b| &b.places));
+    let plan = plan(decls, params, &ps, &slots)?;
     Ok(ExternFn {
         capability: None,
         link: x.link.clone().unwrap_or_else(|| x.lib.clone()),
@@ -354,28 +467,61 @@ fn signature(
         ret,
         check: None,
         plan,
+        by_value,
+        variadic,
         free: None,
     })
 }
 
+/// Where the arguments `ps` of a call go, the first `declared` of which are C's parameters, with
+/// `records` among them, and its result.
+fn places(
+    ps: &[Scalar],
+    declared: usize,
+    records: &[views::Elem],
+    back: Option<&views::Elem>,
+    ret: Option<Scalar>,
+) -> Result<abi::Places, String> {
+    let host = abi::Abi::host().ok_or("this extern call on this target")?;
+    let mut records = records.iter();
+    let one = |p: &Scalar| match p {
+        Scalar::Record => abi::Param::Record(records.next().expect("one for each")),
+        Scalar::F64 => abi::Param::Float,
+        p => abi::Param::Int(p.int_slots()),
+    };
+    let params: Vec<_> = ps.iter().map(one).collect();
+    let places = abi::places(host, &params, declared, back, ret == Some(Scalar::F64))?;
+    // yan-rt or the plan of the views finds these by their register.
+    for (p, a) in ps.iter().zip(&places.args) {
+        if matches!(
+            p,
+            Scalar::View(_) | Scalar::Count(_) | Scalar::Callback { .. }
+        ) && !matches!(a, abi::Arg::At(abi::Loc::Int(i)) if i + p.int_slots() <= host.int_regs())
+        {
+            return Err("an extern call with this many arguments".into());
+        }
+    }
+    Ok(places)
+}
+
 /// The views and bound counts of an extern, by integer slot; `None` when nothing is a view.
+/// `slots` holds that of each parameter, if it has one.
 fn plan(
     decls: &HashMap<String, Decl>,
     params: &[y::XParam],
     ps: &[Scalar],
+    slots: &[Option<usize>],
 ) -> Result<Option<views::Plan>, String> {
     let mut slot = HashMap::new();
-    let mut next = 0;
-    for (p, s) in params.iter().zip(ps) {
-        if s.is_int_class() {
+    for (p, at) in params.iter().zip(slots) {
+        if let Some(at) = at {
             let name = match p {
                 y::XParam::Value { name, .. }
                 | y::XParam::Count { name, .. }
                 | y::XParam::Callback { name, .. } => name,
             };
-            slot.insert(name.as_str(), next);
+            slot.insert(name.as_str(), *at);
         }
-        next += s.int_slots();
     }
     let mut out = views::Plan::default();
     for (p, s) in params.iter().zip(ps) {
@@ -489,6 +635,7 @@ fn flat(
         }
         Scalar::F64 => (views::CScalar::F64, 1, 8),
         Scalar::Ptr => (views::CScalar::Ptr, 1, 8),
+        Scalar::Bool => (views::CScalar::Bool, 1, 1),
         _ => return Err(no()),
     };
     out.push(views::Field {

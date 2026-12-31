@@ -184,24 +184,8 @@ impl Machine<'_> {
     pub(super) fn host_call(&mut self, f: RtFn, a: &[Val]) -> Result<Val, Stop> {
         let (link, sym) = (self.str_of(a[0].addr())?, self.str_of(a[1].addr())?);
         let kind = a[2].int() as i64;
-        let code = yan_rt::ffi::code_mask(kind);
         let mut keep = Vec::new();
-        let mut ints = [0i64; INTS];
-        for (i, v) in a[3..3 + INTS].iter().enumerate() {
-            ints[i] = if code >> i & 1 == 1 {
-                // `fn, ctx` or `fn, ctx, drop` (12.7).
-                let release = i >= 2 && code >> (i - 2) & 1 == 1;
-                let context = a[3 + if release { i - 1 } else { i + 1 }];
-                self.entry(*v, context, release)?
-            } else if kind >> 8 >> i & 1 == 1 {
-                let c =
-                    yan_rt::ffi::c_string(&self.str_of(v.addr())?).map_err(Stop::Unsupported)?;
-                keep.push(c);
-                keep.last().expect("just pushed").as_ptr() as i64
-            } else {
-                self.host_word(*v) as i64
-            };
-        }
+        let ints = self.host_ints(&a[3..3 + INTS], kind, &mut keep)?;
         let mut floats = [0f64; FLOATS];
         for (d, v) in floats.iter_mut().zip(&a[3 + INTS..]) {
             *d = v.float();
@@ -226,6 +210,87 @@ impl Machine<'_> {
         };
         self.receive_mirrors();
         r.map_err(Stop::Unsupported)
+    }
+
+    /// What C gets in the integer registers for `a`, of which `kind` marks the strings and the
+    /// code. `keep` holds the strings.
+    fn host_ints(
+        &mut self,
+        a: &[Val],
+        kind: i64,
+        keep: &mut Vec<std::ffi::CString>,
+    ) -> Result<[i64; INTS], Stop> {
+        let code = yan_rt::ffi::code_mask(kind);
+        let mut ints = [0i64; INTS];
+        for (i, v) in a.iter().enumerate() {
+            ints[i] = if code >> i & 1 == 1 {
+                // `fn, ctx` or `fn, ctx, drop` (12.7).
+                let release = i >= 2 && code >> (i - 2) & 1 == 1;
+                let context = a[if release { i - 1 } else { i + 1 }];
+                self.entry(*v, context, release)?
+            } else if kind >> 8 >> i & 1 == 1 {
+                let c =
+                    yan_rt::ffi::c_string(&self.str_of(v.addr())?).map_err(Stop::Unsupported)?;
+                keep.push(c);
+                keep.last().expect("just pushed").as_ptr() as i64
+            } else {
+                self.host_word(*v) as i64
+            };
+        }
+        Ok(ints)
+    }
+
+    /// `RtFn::FfiCallRecord`: the call whose registers and stack lie in a block of the machine's
+    /// memory, which gets the result registers back.
+    pub(super) fn host_call_record(&mut self, a: &[Val]) -> Result<Val, Stop> {
+        let (link, sym) = (self.str_of(a[0].addr())?, self.str_of(a[1].addr())?);
+        let (kind, at) = (a[2].int() as i64, a[3].addr());
+        let bytes = self.mem.read(at, 8 * a[4].int() as usize);
+        let bytes = bytes.expect("a live block").to_vec();
+        // Padding was never written.
+        let word = |b: &[Byte]| {
+            let v = std::array::from_fn(|i| b[i].value().unwrap_or(0));
+            let v = u64::from_le_bytes(v);
+            match self.mem.prov_of(b) {
+                Some(p) => Val::P(v, p),
+                None => Val::I(v.into()),
+            }
+        };
+        let vals: Vec<Val> = bytes.chunks_exact(8).map(word).collect();
+        let mut keep = Vec::new();
+        let ints = self.host_ints(&vals[..INTS], kind, &mut keep)?;
+        let rest = vals[INTS..].iter().map(|v| self.host_word(*v));
+        let rest: Vec<u64> = rest.collect();
+        let mut block: Vec<u64> = ints.iter().map(|i| *i as u64).chain(rest).collect();
+        let code = a[5].int() as i64;
+        for at in yan_rt::ffi::record::stack_strings(code) {
+            let s = self.str_of(vals[at].addr())?;
+            let c = yan_rt::ffi::c_string(&s).map_err(Stop::Unsupported)?;
+            block[at] = c.as_ptr() as u64;
+            keep.push(c);
+        }
+        self.send_mirrors();
+        self.called_c = true;
+        let checks = kind & yan_rt::ffi::CHECKS;
+        let returns = yan_rt::ffi::record::of_code(code);
+        let mut called = |e: Entered| self.called(e);
+        let r = rt::with_handler(&mut called, || {
+            yan_rt::ffi::record::call(&link, &sym, kind as u8, checks, &mut block, returns)
+        });
+        self.receive_mirrors();
+        let r = r.map_err(Stop::Unsupported)?;
+        for (i, w) in block
+            .iter()
+            .enumerate()
+            .take(yan_rt::ffi::record::RESULT_AT)
+        {
+            let bytes = w.to_le_bytes().map(Byte::Init);
+            self.mem.write(at + 8 * i as u64, &bytes).expect("live");
+        }
+        Ok(match kind as u8 {
+            0 => self.value_from_c(r as u64),
+            _ => Val::I(r.into()),
+        })
     }
 
     /// The address C gets for the function `f`, passed with `context`.

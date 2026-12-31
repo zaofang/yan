@@ -47,6 +47,7 @@ pub mod explore;
 mod fails;
 mod fault;
 mod ffi_views;
+mod foreign;
 mod fuzz;
 pub use fuzz::{Fuzz, fuzz_on, fuzz_prop};
 mod hold;

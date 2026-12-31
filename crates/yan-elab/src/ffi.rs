@@ -67,6 +67,18 @@ fn is_c(g: &Globals, t: &Ty) -> bool {
     }
 }
 
+/// Why `t` cannot be an argument of a C variadic past its parameters (12.3, E904): C reads a scalar
+/// there, not an array or a record, and the call keeps what it passes.
+pub(crate) fn not_further(g: &Globals, t: &Ty) -> Option<String> {
+    let callback = |t: &Ty| matches!(t, Ty::Fn(..));
+    let refused = match t {
+        Ty::Foreign("View" | "MutView" | "Owned", _) | Ty::Unit | Ty::Data(_) => true,
+        Ty::Option(o) => callback(o) || matches!(**o, Ty::Foreign("Owned", _)),
+        t => callback(t),
+    };
+    (refused || !is_c(g, t)).then(|| yan_diag::message("E904.further", &[("t", &t.to_string())]))
+}
+
 /// Whether C would reach a capability through `t` (12.3).
 fn capability(g: &Globals, t: &Ty) -> bool {
     matches!(t, Ty::Foreign(..) | Ty::Option(_) | Ty::Data(_))

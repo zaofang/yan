@@ -7,7 +7,7 @@
 //! elements back after the call. A parameter bound with `= len(v, ...)` receives the views'
 //! common length.
 
-use super::{FLOATS, INTS};
+use super::INTS;
 
 /// A C scalar of an element, at a byte offset of the C element.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,9 +17,22 @@ pub enum CScalar {
         bytes: u8,
         signed: bool,
     },
+    /// `_Bool`: the Yan word is 0 or 1.
+    Bool,
     F64,
     /// A machine pointer: the Yan word is its address.
     Ptr,
+}
+
+impl CScalar {
+    /// Its bytes in C.
+    pub fn size(self) -> usize {
+        match self {
+            CScalar::Int { bytes, .. } => bytes.into(),
+            CScalar::Bool => 1,
+            CScalar::F64 | CScalar::Ptr => 8,
+        }
+    }
 }
 
 /// One C scalar of an element: the Yan word it comes from, its C byte offset, and the record
@@ -100,7 +113,7 @@ fn fits(n: usize, kind: u8) -> bool {
 
 /// The elements of `words`, each `elem.words` long, as a C array of `elem.size`-byte elements.
 /// The array is 8-byte aligned and never empty, so its address is valid even for no elements.
-fn pack(elem: &Elem, words: &[u64]) -> Vec<u64> {
+pub fn pack(elem: &Elem, words: &[u64]) -> Vec<u64> {
     let n = words.len().checked_div(elem.words).unwrap_or(0);
     let mut buf = vec![0u64; (n * elem.size).div_ceil(8).max(1)];
     let bytes = bytes_mut(&mut buf);
@@ -108,10 +121,7 @@ fn pack(elem: &Elem, words: &[u64]) -> Vec<u64> {
         let at = k * elem.size;
         for f in &elem.fields {
             let v = w[f.word].to_le_bytes();
-            let len = match f.c {
-                CScalar::Int { bytes, .. } => usize::from(bytes),
-                CScalar::F64 | CScalar::Ptr => 8,
-            };
+            let len = f.c.size();
             bytes[at + f.offset..at + f.offset + len].copy_from_slice(&v[..len]);
         }
     }
@@ -119,7 +129,7 @@ fn pack(elem: &Elem, words: &[u64]) -> Vec<u64> {
 }
 
 /// Writes the C array `buf` back into `words`.
-fn unpack(elem: &Elem, buf: &mut [u64], words: &mut [u64]) {
+pub fn unpack(elem: &Elem, buf: &mut [u64], words: &mut [u64]) {
     let bytes = bytes_mut(buf);
     for (k, w) in words.chunks_exact_mut(elem.words.max(1)).enumerate() {
         let at = k * elem.size;
@@ -140,11 +150,11 @@ fn unpack(elem: &Elem, buf: &mut [u64], words: &mut [u64]) {
                         raw >> shift
                     };
                 }
-                CScalar::F64 => {
-                    get(&mut v, 8);
-                    w[f.word] = u64::from_le_bytes(v);
+                CScalar::Bool => {
+                    get(&mut v, 1);
+                    w[f.word] = u64::from(v[0] != 0);
                 }
-                CScalar::Ptr => {
+                CScalar::F64 | CScalar::Ptr => {
                     get(&mut v, 8);
                     w[f.word] = u64::from_le_bytes(v);
                 }
@@ -158,22 +168,17 @@ fn bytes_mut(buf: &mut [u64]) -> &mut [u8] {
     unsafe { std::slice::from_raw_parts_mut(buf.as_mut_ptr().cast::<u8>(), buf.len() * 8) }
 }
 
-/// Calls `sym` of `link` with the views of `plan`: `data` holds each view's element words, in
-/// the order of [`Plan::views`]. Counts are filled and checked, each view is packed into a C
-/// array whose address takes its slot, and a `MutView` is written back after the call. The
-/// result is narrowed to `kind` as [`super::call`] does, or is the bits of an `f64` for
-/// [`super::F64_KIND`], and `check` holds its error-slot bits.
-#[allow(clippy::too_many_arguments)]
-pub fn call(
-    link: &str,
+/// Makes the call `run` of `sym`, which takes the integer arguments, with the views of `plan`:
+/// `data` holds each view's element words, in the order of [`Plan::views`]. Counts are filled and
+/// checked, each view is packed into a C array whose address takes its slot, and a `MutView` is
+/// written back after the call.
+pub fn call<R>(
     sym: &str,
-    kind: u8,
-    check: i64,
     plan: &Plan,
     mut ints: [i64; INTS],
-    floats: [f64; FLOATS],
     data: &mut [&mut [u64]],
-) -> Result<Result<i64, Refused>, String> {
+    run: impl FnOnce([i64; INTS]) -> Result<R, String>,
+) -> Result<Result<R, Refused>, String> {
     let views: Vec<(usize, &Elem, bool)> = plan.views().collect();
     if views.len() != data.len() {
         return Err(format!("`{sym}` takes {} views", views.len()));
@@ -212,10 +217,7 @@ pub fn call(
         ints[*i] = buf.as_ptr() as i64;
         bufs.push(buf);
     }
-    let r = match kind {
-        super::F64_KIND => super::call_f64(link, sym, check, ints, floats)?.to_bits() as i64,
-        _ => super::call(link, sym, kind, check, ints, floats)?,
-    };
+    let r = run(ints)?;
     for (((_, elem, mutable), d), buf) in views.iter().zip(data.iter_mut()).zip(&mut bufs) {
         if *mutable {
             unpack(elem, buf, d);
@@ -226,6 +228,7 @@ pub fn call(
 
 #[cfg(test)]
 mod tests {
+    use super::super::FLOATS;
     use super::*;
 
     fn i32_elem() -> Elem {
@@ -341,27 +344,21 @@ mod tests {
         };
         let (mut dst, mut src) = (vec![0u64; 3], vec![7u64, 8, 0x1ff]);
         let r = call(
-            "c",
             "memcpy",
-            0,
-            0,
             &copy,
             [0; INTS],
-            [0.0; FLOATS],
             &mut [&mut dst, &mut src],
+            |ints| super::super::call("c", "memcpy", 0, 0, ints, [0.0; FLOATS]),
         );
         assert!(matches!(r, Ok(Ok(_))), "{r:?}");
         assert_eq!(dst, vec![7, 8, 0xff]);
         let mut short = vec![1u64];
         let r = call(
-            "c",
             "memcpy",
-            0,
-            0,
             &copy,
             [0; INTS],
-            [0.0; FLOATS],
             &mut [&mut dst, &mut short],
+            |ints| super::super::call("c", "memcpy", 0, 0, ints, [0.0; FLOATS]),
         );
         assert_eq!(r, Ok(Err(Refused::Unequal)));
         let len = Plan {
@@ -383,16 +380,9 @@ mod tests {
             ],
         };
         let mut s: Vec<u64> = b"ab\0c".iter().map(|&b| u64::from(b)).collect();
-        let r = call(
-            "c",
-            "strnlen",
-            kind,
-            0,
-            &len,
-            [0; INTS],
-            [0.0; FLOATS],
-            &mut [&mut s],
-        );
+        let r = call("strnlen", &len, [0; INTS], &mut [&mut s], |ints| {
+            super::super::call("c", "strnlen", kind, 0, ints, [0.0; FLOATS])
+        });
         assert_eq!(r, Ok(Ok(2)));
         let tiny = Plan {
             slots: vec![
@@ -407,16 +397,9 @@ mod tests {
             ],
         };
         let mut long = vec![1u64; 256];
-        let r = call(
-            "c",
-            "strnlen",
-            kind,
-            0,
-            &tiny,
-            [0; INTS],
-            [0.0; FLOATS],
-            &mut [&mut long],
-        );
+        let r = call("strnlen", &tiny, [0; INTS], &mut [&mut long], |ints| {
+            super::super::call("c", "strnlen", kind, 0, ints, [0.0; FLOATS])
+        });
         assert_eq!(r, Ok(Err(Refused::Range)));
     }
 

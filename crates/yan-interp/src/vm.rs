@@ -2113,7 +2113,7 @@ impl<'o> Vm<'o> {
                         s.name
                     ));
                 }
-                let r = foreign_call(&e, &s.name, &mut self.stack[new_base..]);
+                let r = crate::foreign::call(&e, &s.name, &mut self.stack[new_base..]);
                 // A `MutView` argument comes back written (12.5).
                 for (i, a) in s.args.iter().enumerate() {
                     if let ArgC::Inout(r) = a {
@@ -2641,126 +2641,6 @@ mod cancel_like_tests {
             };
             assert!(is_cancelled(&v), "{n}");
         }
-    }
-}
-
-/// Calls the foreign function `name` of `e`, its C symbol, with `args`, as native code does through
-/// `yan_rt::ffi`; a call that reads the error slot fails with `SysError` (RFC 0135 D1).
-/// A `MutView` argument is written back into its `List` in `args` (12.5).
-fn foreign_call(
-    e: &yan_mir::ffi::ExternFn,
-    name: &str,
-    args: &mut [Value],
-) -> R<Result<Value, Value>> {
-    use yan_mir::ffi::{Fails, Scalar};
-    let mut ints = [0i64; yan_rt::ffi::INTS];
-    let mut floats = [0f64; yan_rt::ffi::FLOATS];
-    let mut keep = Vec::new();
-    let (mut i, mut f) = (0, 0);
-    let host = |m: String| Stop::Unsupported(m);
-    if args.len() != e.args() {
-        return unsupported(format!("call of `{name}` with these arguments"));
-    }
-    // The argument of each view, by integer slot.
-    let mut views: Vec<(usize, usize)> = Vec::new();
-    let mut at = 0;
-    for p in &e.params {
-        if let Scalar::Count(_) = p {
-            i += 1;
-            continue;
-        }
-        let a = &args[at];
-        at += 1;
-        match (a, p) {
-            (Value::List(_), Scalar::View(_)) => {
-                views.push((i, at - 1));
-                i += 1;
-            }
-            (Value::Int(n), Scalar::Int(_)) => {
-                ints[i] = *n as i64;
-                i += 1;
-            }
-            (Value::Ptr(q), Scalar::Ptr) => {
-                ints[i] = q.addr as i64;
-                i += 1;
-            }
-            (Value::Data { fields, .. }, Scalar::NullablePtr) => {
-                if let Some((_, Value::Ptr(q))) = fields.first() {
-                    ints[i] = q.addr as i64;
-                }
-                i += 1;
-            }
-            (Value::Bool(b), Scalar::Bool) => {
-                ints[i] = i64::from(*b);
-                i += 1;
-            }
-            (Value::Str(s), Scalar::CStr) => {
-                let c = yan_rt::ffi::c_string(s).map_err(host)?;
-                ints[i] = c.as_ptr() as i64;
-                keep.push(c);
-                i += 1;
-            }
-            (Value::Float(x), Scalar::F64) => {
-                floats[f] = *x;
-                f += 1;
-            }
-            _ => return unsupported(format!("argument of `{name}`")),
-        }
-    }
-    let check = e.check_bits();
-    let (r, value) = match e.ret {
-        _ if let Some(plan) = &e.plan => {
-            let r = crate::ffi_views::call(e, plan, check, ints, floats, &views, args)?;
-            (r, foreign_value(e, r))
-        }
-        Some(Scalar::F64) => {
-            let x = yan_rt::ffi::call_f64(&e.link, &e.symbol, check, ints, floats).map_err(host)?;
-            (0, Value::Float(x))
-        }
-        _ => {
-            let r = yan_rt::ffi::call(&e.link, &e.symbol, e.kind(), check, ints, floats)
-                .map_err(host)?;
-            (r, foreign_value(e, r))
-        }
-    };
-    drop(keep);
-    let failed = match e.check.map(|c| c.fails) {
-        None => false,
-        Some(Fails::When(v)) => r == v,
-        Some(Fails::Null) => r == 0,
-        Some(Fails::Set) => yan_rt::ffi::last_code() != 0,
-    };
-    Ok(if failed {
-        Err(Value::Data {
-            name: crate::std_origin::name("ffi", "SysError"),
-            fields: vec![(
-                "code".into(),
-                Value::Int(i128::from(yan_rt::ffi::last_code())),
-            )],
-        })
-    } else {
-        Ok(value)
-    })
-}
-
-/// The value of the raw result `r` of a call of `e`; an `f64`'s bits.
-fn foreign_value(e: &yan_mir::ffi::ExternFn, r: i64) -> Value {
-    use yan_mir::ffi::Scalar;
-    let pointer = |r: i64| {
-        Value::Ptr(crate::ptr::PtrVal {
-            addr: r as u64,
-            prov: None,
-        })
-    };
-    match e.ret {
-        Some(Scalar::Int(t)) if !t.signed && t.bits == 64 => Value::Int(i128::from(r as u64)),
-        Some(Scalar::Int(_)) => Value::Int(i128::from(r)),
-        Some(Scalar::Bool) => Value::Bool(r != 0),
-        Some(Scalar::F64) => Value::Float(f64::from_bits(r as u64)),
-        Some(Scalar::Ptr) => pointer(r),
-        Some(Scalar::NullablePtr) if r == 0 => crate::native::none(),
-        Some(Scalar::NullablePtr) => crate::native::some(pointer(r)),
-        _ => Value::Unit,
     }
 }
 

@@ -17,7 +17,10 @@ use std::ffi::c_void;
 use std::sync::Mutex;
 
 pub mod host;
+pub mod record;
 pub mod views;
+
+pub use record::Returns;
 
 pub const INTS: usize = 8;
 pub const FLOATS: usize = 8;
@@ -29,9 +32,6 @@ pub const CALLBACK_INTS: usize = 5;
 pub fn int_kind(bits: u8, signed: bool) -> u8 {
     bits | (u8::from(signed) << 7)
 }
-
-/// The result type code of an `f64`, which is no integer's (`views::call`).
-pub const F64_KIND: u8 = 0xff;
 
 /// The `kind` word native code passes: the result type code in the low byte, then one bit per
 /// integer slot that holds a `*const String` to pass as a C string, then the `check` bits.

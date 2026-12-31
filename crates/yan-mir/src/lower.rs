@@ -10,6 +10,7 @@ mod assert;
 mod authority;
 mod bigint;
 mod by_ref;
+mod by_value;
 mod call;
 mod callback;
 mod chars;

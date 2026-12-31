@@ -25370,6 +25370,40 @@
    ]
   },
   {
+   "path": "yn/fail/ffi/e904_variadic_argument.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "12.3"
+   ],
+   "rows": [
+    "R1595"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E904",
+     "line": 17,
+     "col": 27
+    },
+    {
+     "code": "E904",
+     "line": 18,
+     "col": 27
+    },
+    {
+     "code": "E904",
+     "line": 19,
+     "col": 27
+    },
+    {
+     "code": "E904",
+     "line": 20,
+     "col": 27
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ffi/e905_variadic_promotion.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -30627,6 +30661,36 @@
    "exit": 0
   },
   {
+   "path": "yn/run/ffi/record_crosses_beside_a_pointer.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "12.3"
+   ],
+   "rows": [
+    "R1592"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "49 57 50 46 48 46 50 46 49\n3 -1\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/ffi/record_crosses_by_value.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "12.3"
+   ],
+   "rows": [
+    "R1592"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "-3 -1\n-922337203685477580 7\n1.0 2.0\n5.0\n14 2\n14 3\n14 4\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/ffi/temporary_drops_with_its_statement.yn",
    "kind": "run",
    "milestone": "M3",
@@ -30639,6 +30703,21 @@
    "flags": [],
    "expect": [],
    "stdout": "close 2\nclose 1\nbound 3\nclose 3\ndiscarded\nsum 14\nclose 4\nin 5\nclose 5\nclose 6\nthen\nclose 7\nturn 1\nclose 7\nturn 2\nclose 7\neach 8\nclose 8\nclose 9\nclose 10\nboth\nend\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/ffi/variadic_takes_further_arguments.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "12.3"
+   ],
+   "rows": [
+    "R1595"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "26 -7 1234567890123 2.50 abc|\n5 plain\n39 a b c d e 18446744073709551615 -7 -7 -7\n25 1 2 3 4 5 6 7 8 9 10.5 -7\n",
    "exit": 0
   },
   {

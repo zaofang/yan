@@ -1176,9 +1176,7 @@ impl<'a> Parser<'a> {
         self.expect_p("(")?;
         let mut params = Vec::new();
         while !self.is_p(")") {
-            if self.is_p("..") && *self.peek_n(1) == Tok::Punct(".") {
-                self.bump();
-                self.bump();
+            if self.eat_p("...") {
                 params.push(XParam::Variadic);
             } else {
                 let (pname, _) = self.name()?;

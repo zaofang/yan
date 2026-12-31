@@ -443,6 +443,7 @@ rt_fns! {
     ScopeDraining = "scope_draining" / 1 -> 1,
     FfiCall = "ffi_call" / 19 -> 1,
     FfiCallF64 = "ffi_call_f64" / 19 -> 1,
+    FfiCallRecord = "ffi_call_record" / 6 -> 1,
     FfiCode = "ffi_code" / 0 -> 1,
     SimNew = "sim_new" / 3 -> 1,
     SimBegin = "sim_begin" / 2 -> 1,
@@ -560,7 +561,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 352, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 353, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     /// The MIR reader written in Yan holds this table as data (RFC 0242). `cargo run -p yan-mir
@@ -572,7 +573,8 @@ mod tests {
             .iter()
             .map(|(name, f)| format!("{name}/{}/{}", f.arity(), f.results()))
             .collect();
-        assert!(text.contains(&format!("\"{}\"", rows.join(" "))));
+        let table = format!("\"{}\"", rows.join(" "));
+        assert!(text.contains(&table), "the table is now {table}");
     }
 
     #[test]

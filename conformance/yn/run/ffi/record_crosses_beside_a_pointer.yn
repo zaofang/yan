@@ -1,0 +1,27 @@
+-- spec: 12.3
+-- rows: R1592
+-- note: `inet_ntoa` takes a `struct in_addr` by value and returns a pointer into C's memory, and `ldiv` gives a record while the program uses pointers
+-- stdout:
+-- 49 57 50 46 48 46 50 46 49
+-- 3 -1
+
+@layout(c)
+type InAddr = { s_addr: u32 }
+
+@layout(c)
+type LDiv = { quot: i64, rem: i64 }
+
+unsafe extern "C" lib c link "c"
+  unsafe inet_ntoa(at: InAddr) -> Ptr[u8]
+  safe ldiv(a: i64, b: i64) -> LDiv
+
+main() uses io, c =
+  -- The bytes 192, 0, 2, 1 in memory order.
+  var out: List[str] = []
+  unsafe  -- safety: the text is 9 bytes, and no other call replaces it
+    let text = inet_ntoa(InAddr(s_addr: 0x010200C0))
+    for i in range(9)
+      out.append("\(text.offset(i).read())")
+  io.print(" ".join(out))
+  let d = ldiv(-13, -4)
+  io.print("\(d.quot) \(d.rem)")
