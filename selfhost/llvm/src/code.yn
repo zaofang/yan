@@ -9,9 +9,9 @@
 pkg type G = { pkg m: ffi.llvm.Module, pkg p: mir.Program, pkg fns: List[ffi.llvm.Func], pkg entries: List[ffi.llvm.Func?], pkg strs: List[ffi.llvm.Value], pkg kinds: Map[str, ffi.llvm.Value], pkg panic: ffi.llvm.Func, pkg panic_ops: ffi.llvm.Func, pkg panic_fields: ffi.llvm.Func, pkg outside: Map[str, ffi.llvm.Func] }
 
 --- The function being made, in the MIR and in LLVM: its first block, which stays open for stack slots until the end; the block of each
---- block of the MIR and the slot of each local, which for a part of a value in memory is where that value starts; where its results go when registers cannot hold them; a block that panics for each
---- kind that needs no operands; and the block that the next instruction goes into.
-pkg type Body = { pkg f: mir.Func, pkg func: ffi.llvm.Func, pkg first: ffi.llvm.Block, pkg blocks: List[ffi.llvm.Block], pkg slots: List[ffi.llvm.Value?], pkg parts: List[mir.Part?], pkg area: ffi.llvm.Value?, pkg bad: Map[str, ffi.llvm.Block], pkg here: ffi.llvm.Block }
+--- block of the MIR and the slot of each local, which for a part of a value in memory is where that value starts; where its results go when registers cannot hold them; which locals hold a NaN
+--- that is still open (`nan.yn`); a block that panics for each kind that needs no operands; and the block that the next instruction goes into.
+pkg type Body = { pkg f: mir.Func, pkg func: ffi.llvm.Func, pkg first: ffi.llvm.Block, pkg blocks: List[ffi.llvm.Block], pkg slots: List[ffi.llvm.Value?], pkg parts: List[mir.Part?], pkg area: ffi.llvm.Value?, pkg open: List[bool], pkg bad: Map[str, ffi.llvm.Block], pkg here: ffi.llvm.Block }
 
 --- The types of `r` that a value stands for: all but `unit`.
 pkg held(p: mir.Program, r: mir.Run) -> List[mir.Ty] uses none =
@@ -109,6 +109,21 @@ pkg operand_ty(g: G, b: Body, o: mir.Operand) -> mir.Ty uses none =
 
 --- The value of `o`, which is not `unit`.
 pkg value(var g: G, b: Body, o: mir.Operand) -> ffi.llvm.Value uses llvm =
+  let v = raw(&g, b, o)
+  if o is mir.Local(id)
+    if b.open[id]
+      return one_nan(&g, v)
+  v
+
+--- A NaN result is always the same NaN (11.1, RFC 0170 D1). LLVM leaves the NaN of an operation open, so it may not
+--- take the choice away.
+pkg one_nan(var g: G, v: ffi.llvm.Value) -> ffi.llvm.Value uses llvm =
+  let is_nan = ffi.llvm.float_test(&g.m, ffi.llvm.Uno(), a: v, b: v)
+  let nan = ffi.llvm.double_const(&g.m, 9221120237041090560)
+  ffi.llvm.select(&g.m, cond: is_nan, yes: nan, no: v)
+
+--- The value of `o`, whose NaN may still be open.
+pkg raw(var g: G, b: Body, o: mir.Operand) -> ffi.llvm.Value uses llvm =
   match o
     mir.Local(id) ->
       let t = g.p.tys[b.f.locals.at + id].copy()

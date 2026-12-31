@@ -1,0 +1,70 @@
+--- Which floats may hold another NaN than the one of 11.1, as `crates/yan-cg-cranelift/src/nan.rs` finds them. A NaN
+--- operand of `+`, `-`, `*` or `/` gives a NaN, and a comparison reads only whether an operand is one, so the bits of a
+--- local that nothing else reads need no choice. Every other read of it settles them first.
+
+--- What an operation on floats does with a NaN operand: gives a NaN, reads only that it is one, or reads its bits.
+@derive(Eq)
+type Reading = Passes() | Asks() | Sees()
+
+reading(op: mir.ScalarOp) -> Reading uses none =
+  match op
+    mir.Add() | mir.Sub() | mir.Mul() | mir.Div() -> Passes()
+    mir.Eq() | mir.Ne() | mir.Lt() | mir.Le() | mir.Gt() | mir.Ge() -> Asks()
+    mir.AddChecked() | mir.SubChecked() | mir.MulChecked() | mir.FloorDiv() | mir.Mod() | mir.And() | mir.Or() | mir.Xor() | mir.Not() | mir.Neg() | mir.Exclusive() | mir.CtSelect() | mir.CtEq() | mir.CtLt() | mir.Shl() | mir.Shr() | mir.WrappingShl() | mir.RotateLeft() | mir.RotateRight() | mir.CountOnes() | mir.CountZeros() | mir.LeadingZeros() | mir.TrailingZeros() | mir.BitWidth() | mir.SwapBytes() | mir.ReverseBits() | mir.IsPowerOfTwo() | mir.ToF64() | mir.WrapAs(_) | mir.SatAs(_) | mir.CheckedAs(_) | mir.TruncF64(_) ->
+      Sees()
+
+--- Whether `op` leaves the NaN it gives open.
+pkg passes(op: mir.ScalarOp, t: mir.Ty) -> bool uses none = t == mir.F64() and reading(op) == Passes()
+
+--- Whether `op` reads its operands only through whether they are NaNs.
+pkg blind(op: mir.ScalarOp, t: mir.Ty) -> bool uses none = t == mir.F64() and reading(op) != Sees()
+
+--- For each local of `f`, whether its NaN is still open: a float that every write makes by one of the four operations,
+--- by a copy of another such local or by a constant that is no NaN. A parameter, a result or a load may hold a NaN whose
+--- bits are meant, and any load could read those of a local in memory.
+pkg open(p: mir.Program, f: mir.Func) -> List[bool] uses none =
+  var out: List[bool] = []
+  for i in range(f.locals.len)
+    out.append(i >= f.params and p.tys[f.locals.at + i] == mir.F64())
+  for i in range(f.pins.at, f.pins.at + f.pins.len)
+    let slots = p.pins[i].slots.copy()
+    for k in range(slots.at, slots.at + slots.len)
+      out[p.slots[k].id] = False
+  if not any(out)
+    return out
+  var again = True
+  while again
+    again = False
+    for k in range(f.blocks.at, f.blocks.at + f.blocks.len)
+      let insts = p.blocks[k].insts.copy()
+      for i in range(insts.at, insts.at + insts.len)
+        for id in settled(p, p.insts[i], out)
+          if out[id]
+            out[id] = False
+            again = True
+  out
+
+--- The locals that `i` writes a NaN into whose bits are settled or meant.
+settled(p: mir.Program, i: mir.Inst, known: List[bool]) -> List[int] uses none =
+  match i
+    mir.Compute(dst, op, t, _) -> if passes(op, t) then [] else written(dst)
+    mir.Copy(dst, src) ->
+      match src
+        mir.Local(id) -> if known[id] then [] else [dst]
+        mir.FloatLit(bits) -> if is_nan(bits) then [dst] else []
+        mir.IntLit(_) | mir.BoolLit(_) | mir.UnitLit() | mir.StrRef(_) | mir.FnRef(_) | mir.CFnRef(_) -> [dst]
+    mir.Call(dsts, _, _) | mir.CallIndirect(dsts, _, _, _, _) ->
+      var out: List[int] = []
+      for k in range(dsts.at, dsts.at + dsts.len)
+        out.append(p.ids[k])
+      out
+    mir.CallRt(dst, _, _) | mir.Atomic(dst, _, _, _, _, _, _) -> written(dst)
+    mir.Load(dst, _, _) | mir.AddrOf(dst, _) | mir.PtrTo(dst, _, _, _) | mir.Retag(dst, _, _, _) -> [dst]
+    mir.Store(_, _, _) | mir.Fence(_) | mir.Arm(_) | mir.Move(_) | mir.Freeze(_, _) | mir.Thaw(_) -> []
+
+written(dst: int?) -> List[int] uses none =
+  match dst
+    Some(id) -> [id]
+    None -> []
+
+is_nan(bits: u64) -> bool uses none = (bits & 9223372036854775807) > 9218868437227405312
