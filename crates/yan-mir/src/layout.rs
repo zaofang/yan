@@ -12,7 +12,7 @@ use yan_core::budget::Work;
 use yan_core::facts::{self, Base, BitField, Body, Class, Decl, Decls, Repr, Traversal};
 use yan_core::target::Target;
 
-use yan_rt::elem::{Elem, SlotAt};
+use yan_rt::elem::{Elem, Niche, SlotAt, When};
 
 use crate::lower::Shape;
 use crate::{Cell, Ty};
@@ -28,14 +28,29 @@ pub struct Layout {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SumLayout {
-    /// A tag of `tag_size` bytes at offset 0, then each variant's fields at these offsets: overlaid
-    /// in a fixed layout, side by side in the default one until #1523.
+    /// A tag of `tag_size` bytes at offset 0, then the variants overlaid, each with its fields at
+    /// these offsets.
     Tagged {
         tag_size: u64,
         variants: Vec<Vec<u64>>,
     },
-    /// The `Option` of a pointer in a fixed layout: `None` is null (12.4).
-    Niche,
+    /// The variant `niche.full` alone has fields, at these offsets, and the tag is in `size` of its
+    /// bytes at `at`: `None` of the `Option` of a pointer is null (12.4).
+    Niche {
+        at: u64,
+        size: u64,
+        niche: Niche,
+        offsets: Vec<u64>,
+    },
+}
+
+/// Bytes of a value and `count` patterns from `start` on that they never have.
+#[derive(Clone, Copy)]
+struct Spare {
+    at: u64,
+    size: u64,
+    start: u64,
+    count: u64,
 }
 
 fn scalar(t: Ty) -> (u64, u64) {
@@ -52,11 +67,15 @@ pub fn atomic_cell(t: Ty) -> Cell {
     Cell::new(0, scalar(t).0 as u8)
 }
 
-/// Places `fields` after `start` bytes, largest alignment first; returns offsets in declaration
-/// order and the end of the last field.
+/// Places `fields` after `start` bytes: the largest alignment first, or last when a tag comes
+/// before them, whose padding the small ones fill. Returns offsets in declaration order and the end
+/// of the last field.
 fn place(start: u64, fields: &[Rc<Layout>]) -> Result<(Vec<u64>, u64), NoLayout> {
     let mut order: Vec<usize> = (0..fields.len()).collect();
-    order.sort_by_key(|&i| std::cmp::Reverse(fields[i].align));
+    match start {
+        0 => order.sort_by_key(|&i| std::cmp::Reverse(fields[i].align)),
+        _ => order.sort_by_key(|&i| fields[i].align),
+    }
     let mut offsets = vec![0; fields.len()];
     let mut at = start;
     for i in order {
@@ -185,7 +204,16 @@ impl Fixed<'_, '_, '_> {
         );
         Ok(match last {
             "Option" => Layout {
-                sum: Some(SumLayout::Niche),
+                sum: Some(SumLayout::Niche {
+                    at: 0,
+                    size: p.size,
+                    niche: Niche {
+                        start: 0,
+                        count: 1,
+                        full: 1,
+                    },
+                    offsets: vec![0],
+                }),
                 ..p
             },
             _ => p,
@@ -338,10 +366,10 @@ pub(crate) fn layout_checked(
     Ok((whole, l.exact))
 }
 
-/// The layouts that a module's `@layout` records fix, by instance: one whose fields all lie at
+/// The layouts that a module's `@layout` types fix, by instance: one whose fields all lie at
 /// their own size takes its slots' places from it. Any other `@layout` type is noted as such and
-/// lies in memory as if it had none, so no pointer reaches it: a sum's variants overlay (#1523),
-/// `bits` packs its fields into one integer, and an `Atomic` is a handle in memory.
+/// lies in memory as if it had none, so no pointer reaches it: `bits` packs its fields into one
+/// integer, and an `Atomic` is a handle in memory.
 #[derive(Default)]
 pub(crate) struct Declared {
     decls: HashMap<String, Decl>,
@@ -383,7 +411,7 @@ impl Declared {
         }
         let laid = match (&d.body, r.base) {
             (_, Base::Bits(_)) => None,
-            (Body::Record(_), _) => {
+            (Body::Record(_) | Body::Sum(_), _) => {
                 let t = Type::Named(t.clone());
                 fixed(&|n| self.decls.get(n).cloned(), Target::host(), &t).ok()
             }
@@ -405,11 +433,15 @@ impl Declared {
         let whole = l.ty(s).expect("a representable native layout");
         let mut slots = Vec::new();
         l.slots(s, 0, &mut slots);
-        let cells = slots.iter().map(|s| Cell {
-            offset: s.offset,
-            size: s.size,
-            align: (whole.align.min(1 << s.offset.trailing_zeros().min(3)))
-                .min(s.size.max(1).into()) as u8,
+        let cells = slots.iter().map(|s| Spot {
+            cell: Cell {
+                offset: s.offset,
+                size: s.size,
+                align: (whole.align.min(1 << s.offset.trailing_zeros().min(3)))
+                    .min(s.size.max(1).into()) as u8,
+            },
+            when: s.when,
+            niche: s.niche,
         });
         Mem {
             cells: cells.collect(),
@@ -431,12 +463,33 @@ fn pointee(s: &Shape) -> Option<Shape> {
     }
 }
 
+/// Whether `vs` are the variants of a `Ptr[T]?`.
+fn nullable_ptr(vs: &[(String, Vec<(String, Shape)>)]) -> bool {
+    let fields: Vec<_> = vs.iter().flat_map(|(_, fs)| fs).collect();
+    vs.len() == 2 && matches!(fields[..], [(_, Shape::Ptr)])
+}
+
+/// Where a slot of a value lies in memory, and for which variant it is there.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Spot {
+    pub(crate) cell: Cell,
+    pub(crate) when: Option<When>,
+    pub(crate) niche: Option<Niche>,
+}
+
+impl Spot {
+    /// Whether it has bytes of its own in every value.
+    pub(crate) fn is_plain(&self) -> bool {
+        self.when.is_none() && self.niche.is_none()
+    }
+}
+
 /// How a value lies in memory.
 pub(crate) struct Mem {
     /// Its size and its slots' places, as `yan-rt` reads them.
     pub(crate) elem: Elem,
     /// Its slots' places, in the order of `Shape::slots`.
-    pub(crate) cells: Vec<Cell>,
+    pub(crate) cells: Vec<Spot>,
     pub(crate) align: u64,
     /// Whether every part of it lies as `core.mem` says.
     pub(crate) exact: bool,
@@ -461,9 +514,13 @@ impl<'a> DefaultLayout<'a> {
 
     /// The layout `@layout` fixes for the record or sum `name` with fields `fs`, noting a type
     /// that does not lie in memory as its `@layout` says.
-    fn fixed(&mut self, name: &str, fs: Option<&[(String, Shape)]>) -> Option<Rc<Layout>> {
+    fn fixed<'s>(
+        &mut self,
+        name: &str,
+        mut fields: impl Iterator<Item = &'s (String, Shape)>,
+    ) -> Option<Rc<Layout>> {
         let laid = self.declared.laid.borrow().get(name).cloned()?;
-        let laid = laid.filter(|_| fs.is_some_and(|fs| fs.iter().all(|(_, s)| self.keeps(s))));
+        let laid = laid.filter(|_| fields.all(|(_, s)| self.keeps(s)));
         self.exact &= laid.is_some();
         laid
     }
@@ -473,12 +530,19 @@ impl<'a> DefaultLayout<'a> {
         match s {
             Shape::Scalar(_) | Shape::Char | Shape::Ptr => true,
             Shape::Named(k) => self.keeps(k.get()),
-            Shape::Rec(n, fs) => {
-                matches!(self.declared.laid.borrow().get(n), Some(Some(_)))
-                    && fs.iter().all(|(_, s)| self.keeps(s))
+            Shape::Rec(n, fs) => self.is_laid(n) && fs.iter().all(|(_, s)| self.keeps(s)),
+            Shape::Sum(n, vs) => {
+                let mut fields = vs.iter().flat_map(|(_, fs)| fs);
+                // `Ptr[T]?` takes a pointer's bytes in every layout, with null for `None`
+                // (RFC 0083 D4). No other sum without a `@layout` is in a type that has a fixed one.
+                (self.is_laid(n) || nullable_ptr(vs)) && fields.all(|(_, s)| self.keeps(s))
             }
             _ => false,
         }
+    }
+
+    fn is_laid(&self, name: &str) -> bool {
+        matches!(self.declared.laid.borrow().get(name), Some(Some(_)))
     }
 
     /// Appends the places of the slots of an `s` at byte `at`.
@@ -487,6 +551,8 @@ impl<'a> DefaultLayout<'a> {
             offset: at as u32,
             size: size as u8,
             signed,
+            when: None,
+            niche: None,
         };
         let l = self
             .ty(s)
@@ -509,20 +575,167 @@ impl<'a> DefaultLayout<'a> {
                 }
             }
             Shape::Sum(_, vs) => {
-                let Some(SumLayout::Tagged { tag_size, variants }) = &l.sum else {
-                    unreachable!("a sum has a tag")
-                };
-                out.push(slot(at, *tag_size, false));
-                for ((_, s), o) in vs
-                    .iter()
-                    .flat_map(|(_, fs)| fs)
-                    .zip(variants.iter().flatten())
+                let none = Vec::new();
+                let (tag, offsets): (_, Vec<_>) = match l.sum.as_ref().expect("the layout of a sum")
                 {
-                    self.slots(s, at + o, out);
+                    SumLayout::Tagged { tag_size, variants } => {
+                        (slot(at, *tag_size, false), variants.iter().collect())
+                    }
+                    SumLayout::Niche {
+                        at: host,
+                        size,
+                        niche,
+                        offsets,
+                    } => {
+                        let tag = SlotAt {
+                            niche: Some(*niche),
+                            ..slot(at + host, *size, false)
+                        };
+                        let of = |v| match v == niche.full as usize {
+                            true => offsets,
+                            false => &none,
+                        };
+                        (tag, (0..vs.len()).map(of).collect())
+                    }
+                };
+                let takes_space = |me: &mut Self, fs: &[(String, Shape)]| {
+                    fs.iter().any(|(_, s)| me.ty(s).is_ok_and(|l| l.size > 0))
+                };
+                let shared = tag.niche.is_some()
+                    || vs.iter().filter(|(_, fs)| takes_space(self, fs)).count() > 1;
+                let tag_slot = out.len();
+                out.push(tag);
+                for (tag, ((_, fs), offsets)) in vs.iter().zip(offsets).enumerate() {
+                    let first = out.len();
+                    // A field with no offset takes no bytes.
+                    for (i, (_, s)) in fs.iter().enumerate() {
+                        self.slots(s, at + offsets.get(i).copied().unwrap_or(0), out);
+                    }
+                    if shared {
+                        for (i, s) in out.iter_mut().enumerate().skip(first) {
+                            s.when.get_or_insert(When {
+                                back: (i - tag_slot) as u32,
+                                tag: tag as u32,
+                            });
+                        }
+                    }
                 }
             }
             _ => out.extend((0..l.size / 8).map(|i| slot(at + 8 * i, 8, false))),
         }
+    }
+
+    /// The layout of the sum of `vs` with its tag in the bytes of the one variant that takes any,
+    /// when that is smaller than a tag beside them.
+    fn niche_sum(
+        &mut self,
+        vs: &[(String, Vec<(String, Shape)>)],
+    ) -> Result<Option<Layout>, NoLayout> {
+        let mut full = None;
+        for (i, (_, fs)) in vs.iter().enumerate() {
+            let fields = fs.iter().map(|(_, s)| self.ty(s));
+            let fields = fields.collect::<Result<Vec<_>, _>>()?;
+            if fields.iter().any(|f| f.size > 0) && full.replace((i, fs, fields)).is_some() {
+                return Ok(None);
+            }
+        }
+        let Some((full, fs, fields)) = full else {
+            return Ok(None);
+        };
+        let l = aggregate(&fields)?;
+        // Nothing is saved where the tag fits in the padding.
+        if l.size > fields.iter().map(|f| f.size).sum() {
+            return Ok(None);
+        }
+        let spare = self.widest(fs.iter().map(|(_, s)| s), &l.offsets, 0)?;
+        let count = vs.len() as u64 - 1;
+        let Some(s) = spare.filter(|s| s.count >= count) else {
+            return Ok(None);
+        };
+        Ok(Some(Layout {
+            sum: Some(SumLayout::Niche {
+                at: s.at,
+                size: s.size,
+                niche: Niche {
+                    start: s.start,
+                    count: count as u32,
+                    full: full as u32,
+                },
+                offsets: l.offsets,
+            }),
+            offsets: Vec::new(),
+            ..l
+        }))
+    }
+
+    /// The [`Self::spare`] bytes with the most patterns among those of `fields` at `offsets` from `at`.
+    fn widest<'s>(
+        &mut self,
+        fields: impl Iterator<Item = &'s Shape>,
+        offsets: &[u64],
+        at: u64,
+    ) -> Result<Option<Spare>, NoLayout> {
+        let mut best: Option<Spare> = None;
+        for (s, o) in fields.zip(offsets) {
+            let new = self.spare(s, at + o)?;
+            if new.map(|s| s.count) > best.map(|s| s.count) {
+                best = new;
+            }
+        }
+        Ok(best)
+    }
+
+    /// The bytes of an `s` at `at` with the most patterns it never has: the one table of valid
+    /// values (RFC 0083 D4, D6).
+    fn spare(&mut self, s: &Shape, at: u64) -> Result<Option<Spare>, NoLayout> {
+        let l = self.ty(s)?;
+        let of = |size: u64, start: u64, count: u64| {
+            Some(Spare {
+                at,
+                size,
+                start,
+                count,
+            })
+        };
+        Ok(match s {
+            Shape::Scalar(Ty::Bool) => of(1, 2, 254),
+            Shape::Char => of(4, 0x11_0000, 0xffef_0000),
+            Shape::Ptr => of(8, 0, 1),
+            // Blocks, at multiples of 8; null is not used, since an empty value may have no block.
+            Shape::Str
+            | Shape::Bytes
+            | Shape::ByteArray
+            | Shape::BigInt
+            | Shape::Path
+            | Shape::WinPath
+            | Shape::List(_)
+            | Shape::Map(..)
+            | Shape::Heap(_)
+            | Shape::Deque(_)
+            | Shape::Set(_)
+            | Shape::Boxed(_) => of(8, 1, 7),
+            Shape::Named(k) => self.spare(k.get(), at)?,
+            Shape::Tuple(ss) => self.widest(ss.iter(), &l.offsets, at)?,
+            Shape::Rec(_, fs) => self.widest(fs.iter().map(|(_, s)| s), &l.offsets, at)?,
+            Shape::Sum(_, vs) => match &l.sum {
+                Some(SumLayout::Tagged { tag_size, .. }) => {
+                    let all = 1u64.checked_shl(8 * *tag_size as u32).unwrap_or(u64::MAX);
+                    of(*tag_size, vs.len() as u64, all - vs.len() as u64)
+                }
+                // The same bytes as its tag's, for the patterns the tag leaves.
+                Some(SumLayout::Niche { niche, offsets, .. }) => {
+                    let fields = vs[niche.full as usize].1.iter().map(|(_, s)| s);
+                    let used = u64::from(niche.count);
+                    self.widest(fields, offsets, at)?.map(|s| Spare {
+                        start: s.start + used,
+                        count: s.count - used,
+                        ..s
+                    })
+                }
+                None => None,
+            },
+            _ => None,
+        })
     }
 
     fn ty(&mut self, s: &Shape) -> Result<Rc<Layout>, NoLayout> {
@@ -577,16 +790,18 @@ impl<'a> DefaultLayout<'a> {
                     .map(|s| self.ty(s))
                     .collect::<Result<Vec<_>, _>>()?,
             )?,
-            Shape::Rec(n, fs) if let Some(l) = self.fixed(n, Some(fs)) => return Ok(l),
+            Shape::Rec(n, fs) if let Some(l) = self.fixed(n, fs.iter()) => return Ok(l),
             Shape::Rec(_, fs) => aggregate(
                 &fs.iter()
                     .map(|(_, s)| self.ty(s))
                     .collect::<Result<Vec<_>, _>>()?,
             )?,
-            // A tag as wide as the fields' alignment, at most 8 bytes, so that a sum of 8-byte
-            // fields is its image and the runtime need not unpack it.
-            Shape::Sum(n, vs) => {
-                self.fixed(n, None);
+            Shape::Sum(n, vs) if let Some(l) = self.fixed(n, vs.iter().flat_map(|(_, fs)| fs)) => {
+                return Ok(l);
+            }
+            // The tag takes the bytes before the first field, at most 8, so that an `Option` of an
+            // 8-byte value is its image and the runtime need not unpack it.
+            Shape::Sum(_, vs) => {
                 let tag_size = match vs.len() {
                     0..=256 => 1,
                     257..=65536 => 2,
@@ -595,17 +810,21 @@ impl<'a> DefaultLayout<'a> {
                 if !self.work.charge(vs.len()) {
                     return Err(NoLayout::Resource);
                 }
-                let fields = (vs.iter().flat_map(|(_, fs)| fs))
-                    .map(|(_, s)| self.ty(s))
-                    .collect::<Result<Vec<_>, _>>()?;
-                let align = fields.iter().map(|f| f.align).fold(tag_size, u64::max);
-                let tag_size = align.min(8);
-                let (offsets, end) = place(tag_size, &fields)?;
-                let mut offsets = offsets.into_iter();
-                let variants = vs
-                    .iter()
-                    .map(|(_, fs)| offsets.by_ref().take(fs.len()).collect())
-                    .collect();
+                if let Some(l) = self.niche_sum(vs)? {
+                    return Ok(Rc::new(l));
+                }
+                let (mut variants, mut end, mut align, mut first) = (vec![], tag_size, tag_size, 8);
+                for (_, fs) in vs {
+                    let fields = fs.iter().map(|(_, s)| self.ty(s));
+                    let fields = fields.collect::<Result<Vec<_>, _>>()?;
+                    let (offsets, e) = place(tag_size, &fields)?;
+                    for (f, o) in fields.iter().zip(&offsets).filter(|(f, _)| f.size > 0) {
+                        (align, first) = (align.max(f.align), first.min(*o));
+                    }
+                    end = end.max(e);
+                    variants.push(offsets);
+                }
+                let tag_size = (1 << first.ilog2()).min(align);
                 Layout {
                     size: checked_round_up(end, align)?,
                     align,
@@ -717,27 +936,56 @@ mod tests {
     }
 
     #[test]
-    fn a_sum_is_a_tag_then_every_field_side_by_side() {
+    fn a_sum_is_a_tag_then_its_variants_overlaid() {
         let s = sum("S", vec![vec![int(64)], vec![BOOL, BOOL], vec![]]);
         let l = layout(&s);
-        assert_eq!((l.size, l.align), (24, 8));
+        assert_eq!((l.size, l.align), (16, 8));
         assert_eq!(
             l.sum,
             Some(SumLayout::Tagged {
-                tag_size: 8,
-                variants: vec![vec![8], vec![16, 17], vec![]]
+                tag_size: 1,
+                variants: vec![vec![8], vec![1, 2], vec![]]
             })
         );
     }
 
     #[test]
-    fn a_tag_is_as_wide_as_the_payload_is_aligned() {
+    fn a_tag_takes_the_bytes_before_the_first_field() {
         assert_eq!(sa(&sum("S", vec![vec![int(16)], vec![]])), (4, 2));
-        assert_eq!(sa(&sum("S", vec![vec![BOOL], vec![]])), (2, 1));
         assert_eq!(sa(&sum("S", vec![vec![int(32)], vec![]])), (8, 4));
-        let o = sum("Option", vec![vec![Shape::Str], vec![]]);
+        let o = sum("Option", vec![vec![int(64)], vec![]]);
         assert_eq!(sa(&o), (16, 8));
         assert!(elem(&o).is_image());
+        // A small field goes in the tag's padding.
+        let s = sum("S", vec![vec![int(64), BOOL], vec![]]);
+        assert_eq!(elem(&s).to_string(), "16 0u1 8i8 1u1");
+        // One variant with bytes of its own shares them with none.
+        let r = sum("Result", vec![vec![Shape::Scalar(Ty::Unit)], vec![int(64)]]);
+        assert_eq!(elem(&r).to_string(), "16 0u8 1u0 8i8");
+    }
+
+    #[test]
+    fn a_tag_takes_the_patterns_its_payload_never_has() {
+        let option = |s: &Shape| sum("Option", vec![vec![], vec![s.clone()]]);
+        let text = |s: &Shape| elem(s).to_string();
+        let flag = option(&BOOL);
+        assert_eq!(text(&flag), "1 0u1!2+1:1 0u1?1=1");
+        assert_eq!(text(&option(&flag)), "1 0u1!3+1:1 0u1!2+1:1?1=1 0u1?1=1");
+        assert_eq!(text(&option(&Shape::Char)), "4 0u4!1114112+1:1 0u4?1=1");
+        assert_eq!(text(&option(&Shape::Str)), "8 0u8!1+1:1 0u8?1=1");
+        assert_eq!(text(&option(&Shape::Ptr)), "8 0u8!0+1:1 0u8?1=1");
+        // A null pointer leaves no second pattern.
+        assert_eq!(sa(&option(&option(&Shape::Ptr))), (16, 8));
+        // Any variant without fields, and any place in the payload.
+        let s = sum("S", vec![vec![], vec![int(64), Shape::Str], vec![], vec![]]);
+        assert_eq!(text(&s), "16 8u8!1+3:1 0i8?1=1 8u8?2=1");
+        // The tag of a sum has patterns to spare.
+        let e = sum("E", vec![vec![], vec![], vec![]]);
+        assert_eq!(text(&option(&e)), "1 0u1!3+1:1 0u1?1=1");
+        let r = rec(vec![int(64), BOOL]);
+        assert_eq!(text(&option(&r)), "16 8u1!2+1:1 0i8?1=1 8u1?2=1");
+        // A number has none.
+        assert_eq!(sa(&option(&F64)), (16, 8));
     }
 
     #[test]
@@ -757,18 +1005,18 @@ mod tests {
     /// Default layouts are part of what a salted item hash stands for (RFC 0083 D2). When this text
     /// changes, raise the version.
     #[test]
-    fn default_layouts_are_those_of_version_1() {
+    fn default_layouts_are_those_of_version_2() {
         let s = sum("S", vec![vec![int(16), BOOL], vec![Shape::Char], vec![]]);
         let r = rec(vec![BOOL, int(16), s.clone(), Shape::Str, Shape::Char, F64]);
         let texts = [&s, &r].map(|s| elem(s).to_string());
         assert_eq!(
             texts,
             [
-                "12 0u4 8i2 10u1 4u4",
-                "40 34u1 32i2 16u4 24i2 26u1 20u4 0u8 28u4 8u8"
+                "8 0u1 2i2?1=0 1u1?2=0 4u4?3=1",
+                "32 30u1 28i2 16u1 18i2?1=0 17u1?2=0 20u4?3=1 0u8 24u4 8u8"
             ]
         );
-        assert_eq!(yan_core::hash::LAYOUT_VERSION, 1);
+        assert_eq!(yan_core::hash::LAYOUT_VERSION, 2);
     }
 
     #[test]
@@ -787,7 +1035,7 @@ mod tests {
         let p = Shape::Rec("P".into(), fields(&[8, 32, 64]));
         let m = laid.mem(&rec(vec![BOOL, p, int(64)]));
         assert!(m.exact);
-        let cells: Vec<_> = m.cells.iter().map(Cell::to_string).collect();
+        let cells: Vec<_> = m.cells.iter().map(|s| s.cell.to_string()).collect();
         assert_eq!(
             (m.elem.size, cells.join(" ")),
             (24, "[+22:1] [+8:1] [+10:4/2] [+14:8/2] [0]".into())
@@ -796,7 +1044,9 @@ mod tests {
             "S".into(),
             vec![("V".into(), fields(&[8])), ("W".into(), fields(&[32]))],
         );
-        assert!(!laid.mem(&s).exact);
+        let m = laid.mem(&s);
+        assert!(m.exact);
+        assert_eq!(m.elem.to_string(), "8 0u1 4i1?1=0 4i4?2=1");
     }
 
     #[test]
@@ -816,6 +1066,12 @@ mod tests {
             ],
         );
         assert_eq!(elem(&value).to_string(), yan_rt::jsonslots::VALUE_ELEM);
+    }
+
+    #[test]
+    fn the_runtime_builds_regex_groups_with_the_layout_of_their_type() {
+        let group = sum("Option", vec![vec![Shape::Str], vec![]]);
+        assert_eq!(elem(&group).to_string(), yan_rt::regexabi::GROUP_ELEM);
     }
 }
 

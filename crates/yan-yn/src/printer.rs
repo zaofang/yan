@@ -858,7 +858,9 @@ pub fn type_(t: &Type) -> String {
         TypeKind::Record(fs) if fs.is_empty() => "{}".to_owned(),
         TypeKind::Record(fs) => format!("{{ {} }}", comma(fs, field)),
         TypeKind::Option(t) => match t.kind {
-            TypeKind::Union(_) | TypeKind::Fn { .. } => format!("({})?", type_(t)),
+            TypeKind::Option(_) | TypeKind::Union(_) | TypeKind::Fn { .. } => {
+                format!("({})?", type_(t))
+            }
             _ => format!("{}?", type_(t)),
         },
         TypeKind::Union(ts) => ts.iter().map(type_).collect::<Vec<_>>().join(" | "),
@@ -1376,6 +1378,13 @@ mod tests {
         assert_eq!(diags.len(), 1);
         assert_eq!(diags[0].code, "W854");
         assert_eq!(diags[0].fixes[0]["applicability"], "choice");
+    }
+
+    /// The grammar takes one `?` after a type.
+    #[test]
+    fn an_optional_of_an_optional_keeps_its_parentheses() {
+        let src = "f(x: (bool?)?) -> int = 1\n";
+        assert_eq!(crate::format("t.yn", src).0.as_deref(), Some(src));
     }
 
     #[test]

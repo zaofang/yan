@@ -30750,6 +30750,22 @@
    "exit": 0
   },
   {
+   "path": "yn/run/ffi/sum_layout_in_memory.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "5.1",
+    "12.4"
+   ],
+   "rows": [
+    "R1593"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "8 0 7 1\n 4 3 2 1\nB 16909060\nA 9\n 0 0 0 0 0 0 0 0\n5\nnone\nReal 0.5 False\nOff\nReal 0.5 True\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/ffi/temporary_drops_with_its_statement.yn",
    "kind": "run",
    "milestone": "M3",

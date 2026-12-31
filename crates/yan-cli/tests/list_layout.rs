@@ -55,6 +55,12 @@ fn pointers_to_elements_and_locals() {
     agree("ffi/pointers.yn");
 }
 
+/// A C list: a record of C layout with a `Ptr[Self]?`, whose `None` is a null word.
+#[test]
+fn a_c_record_holds_an_optional_pointer() {
+    agree("ffi/c_nodes.yn");
+}
+
 #[test]
 fn values_sent_to_another_node() {
     agree("remote.yag");
@@ -83,12 +89,13 @@ fn refused(name: &str, src: &str, what: &str) {
     }
 }
 
-/// A sum's fixed layout overlays its variants, which compiled code does not do yet (#1523), so no
-/// pointer reaches one.
+/// The variants of a sum share their bytes, a tag lies in a niche, and a fixed layout lies as
+/// `core.mem` says it does.
 #[test]
-fn a_pointer_to_a_sum_with_a_fixed_layout_is_refused() {
-    let src = "@layout(ordered)\ntype S = A(x: u8) | B(y: u32)\n\nmain() uses io =\n  var xs: List[S] = [A(x: 1)]\n  io.print(\"\\(xs.as_ptr() == xs.as_ptr())\")\n";
-    refused("fixed-sum", src, "`@layout`");
+fn sums_in_memory_lie_as_their_layout_says() {
+    for program in ["sums.yn", "sums_in_sums.yn", "ffi/fixed_sums.yn"] {
+        agree(program);
+    }
 }
 
 /// A `Ptr` takes 8 bytes in memory, as in C (12.4).

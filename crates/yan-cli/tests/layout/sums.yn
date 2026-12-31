@@ -1,0 +1,44 @@
+type Shape = Circle(r: float) | Rect(w: int, h: int) | Tag(name: str, on: bool) | Empty()
+
+area(s: Shape) -> str =
+  match s
+    Circle(r) -> "c \(r)"
+    Rect(w, h) -> "r \(w * h)"
+    Tag(name, on) -> "t \(name) \(on)"
+    Empty() -> "e"
+
+type Inner = A(x: i32) | B(s: str)
+
+type Outer = P(i: Inner, k: u8) | Q(xs: List[int]) | R(i: Inner?)
+
+main() uses io =
+  var xs: List[Shape] = []
+  for i in range(8)
+    xs.append(
+        if i % 4 == 0 then Circle(r: 1.5) else if i % 4 == 1 then Rect(
+            w: i,
+            h: 2,
+        ) else if i % 4 == 2 then Tag(name: "n\(i)", on: i > 3) else Empty(),
+    )
+  for s in xs
+    io.print(area(s))
+  xs[0] = Tag(name: "zero", on: True)
+  xs[1] = Empty()
+  xs[2] = Circle(r: -2.0)
+  let ys = xs.copy()
+  xs.reverse()
+  for s in xs
+    io.print(area(s))
+  io.print("\(ys == xs) \(ys[0] == xs[7])")
+  var os: List[Outer] = [
+      P(i: A(x: -7), k: 200),
+      P(i: B(s: "b"), k: 1),
+      Q(xs: [1, 2]),
+      R(i: None),
+      R(i: Some(B(s: "in"))),
+  ]
+  os.append(os[1].copy())
+  for o in os
+    io.print("\(o)")
+  let rs: List[Result[int, str]] = [Ok(3), Err("bad"), Ok(-1)]
+  io.print("\(rs)")

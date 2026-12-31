@@ -320,7 +320,7 @@ pub(super) fn lies_as_c(m: &crate::layout::Mem, c: &Elem) -> bool {
         && m.elem.size as usize == c.size
         && c.fields.iter().all(|f| {
             (m.cells.get(f.word)).is_some_and(|at| {
-                (at.offset as usize, usize::from(at.size)) == (f.offset, f.c.size())
+                (at.cell.offset as usize, usize::from(at.cell.size)) == (f.offset, f.c.size())
             })
         })
 }

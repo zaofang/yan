@@ -714,7 +714,7 @@ pub fn parse(src: &str, schema: &str) -> Vec<Slot> {
 /// `Str`, `Array` and `Object` in order.
 pub const VALUE_WIDTH: usize = 7;
 /// How a `list[Value]` holds one, as `yan-mir`'s layout query gives it.
-pub const VALUE_ELEM: &str = "56 0u8 48u1 8i8 16u8 24u8 32u8 40u8";
+pub const VALUE_ELEM: &str = "16 0u1 1u1?1=1 8i8?2=2 8u8?3=3 8u8?4=4 8u8?5=5 8u8?6=6";
 
 fn value_slots(j: Json) -> Vec<Slot> {
     let (tag, field) = match j {

@@ -53,6 +53,7 @@ mod moves;
 mod mutex;
 mod once;
 mod ordering;
+mod overlay;
 mod path;
 mod pattern;
 mod pipe;
@@ -89,6 +90,7 @@ use yan_core::ast as y;
 use yan_core::build_mode::BuildMode;
 use yan_std::registry::{self, id};
 
+use crate::layout::Spot;
 use crate::*;
 
 type R<T> = Result<T, String>;
@@ -650,8 +652,8 @@ enum At {
     /// Images: slots from a word on in the block at `ptr`.
     Words(Operand, u32),
     /// An element of a list, or a `Ptr`'s pointee, at `ptr`, laid out in bytes (`crate::layout`):
-    /// one cell a slot.
-    Mem(Operand, Vec<Cell>),
+    /// one place a slot.
+    Mem(Operand, Vec<Spot>),
 }
 
 type Tys<'m> = HashMap<String, &'m y::Type>;
@@ -718,6 +720,8 @@ struct Fn<'a, 'm> {
     /// The tokens of this function's `cost` counters, ended on every exit.
     cost_tokens: Vec<Operand>,
     pinned: Vec<Pin>,
+    /// The values in memory whose slots share it, so that no pin can name them.
+    shared: Vec<overlay::Shared>,
     /// The supervisor scope depth this function's `with supervisor` scopes end at (`actor.rs`).
     sup_depth: Option<Local>,
     /// As `sup_depth`, for `with deadline` scopes (`deadline.rs`).
@@ -779,6 +783,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             checks_ensures: mono.borrow().checks_ensures,
             cost_tokens: Vec::new(),
             pinned: Vec::new(),
+            shared: Vec::new(),
             sup_depth: None,
             deadline_depth: None,
             shields: 0,
@@ -929,6 +934,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         self.block(body)?;
         self.finish(Term::Panic("unreachable"));
         self.free_cells();
+        self.keep_shared(n_params);
         Ok(Func {
             unsafe_fn: false,
             name: name.to_owned(),
@@ -1093,7 +1099,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 _,
             ) => Ty::Bool,
             (ScalarOp::AddChecked | ScalarOp::SubChecked | ScalarOp::MulChecked, _) => I64,
-            (ScalarOp::Add | ScalarOp::Sub, t) => t,
+            (ScalarOp::Add | ScalarOp::Sub | ScalarOp::And, t) => t,
             (ScalarOp::FloorDiv | ScalarOp::Shr | ScalarOp::CtSelect, _) => I64,
             _ => unreachable!("only used for these"),
         };

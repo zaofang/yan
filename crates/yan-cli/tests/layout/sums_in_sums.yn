@@ -1,0 +1,20 @@
+type T = Zero() | One(s: str) | Two() | Three()
+type W = P(t: T, n: i32) | Q(b: bool?, c: char?) | R(x: float)
+
+main() uses io =
+  var ts: List[T] = [Zero(), One(s: "a"), Two(), Three()]
+  io.print("\(ts)")
+  for i in range(4)
+    let t = ts[3 - i].copy()
+    ts[i] = t
+  io.print("\(ts)")
+  var os: List[T?] = [None, Some(Zero()), Some(Two()), Some(One(s: "z")), Some(Three())]
+  io.print("\(os)")
+  var ws: List[W] = [P(t: Two(), n: -3), P(t: One(s: "w"), n: 4), Q(b: None, c: Some(c'x')), Q(b: Some(False), c: None), R(x: -0.5)]
+  io.print("\(ws)")
+  ws[0] = R(x: 2.0)
+  ws[4] = P(t: Three(), n: 9)
+  ws[2] = P(t: One(s: "q"), n: 1)
+  io.print("\(ws)")
+  let bs: List[(bool?)?] = [None, Some(None), Some(Some(True)), Some(Some(False))]
+  io.print("\(bs)")

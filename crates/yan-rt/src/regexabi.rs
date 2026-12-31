@@ -82,6 +82,9 @@ pub unsafe extern "C" fn yan_rt_regex_sub(
     str_block(&rx::sub(&anchored(p, 0), text(repl), text(s)))
 }
 
+/// How a `list[str | None]` holds a group, as `yan-mir`'s layout query gives it.
+pub const GROUP_ELEM: &str = "8 0u8!1+1:0 0u8?1=0";
+
 /// The five slots of `Match` for `c`.
 fn match_slots(re: &Regex, offsets: &mut rx::CharOffsets<'_>, c: &Captures) -> Vec<Slot> {
     let whole = c.get(0).expect("group 0");
@@ -101,7 +104,7 @@ fn match_slots(re: &Regex, offsets: &mut rx::CharOffsets<'_>, c: &Captures) -> V
         Slot::Str(whole.as_str().to_owned()),
         Slot::Word(offsets.at(whole.start()) as u64),
         Slot::Word(offsets.at(whole.end()) as u64),
-        Slot::List(Stored::images(2), groups),
+        Slot::List(Stored::new(2, GROUP_ELEM), groups),
         Slot::Map {
             schema: "s".into(),
             kw: 1,

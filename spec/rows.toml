@@ -4540,6 +4540,11 @@ topic = "a `@layout(c)` record parameter or result of an extern item crosses by 
 sections = "12.3"
 
 [[entry]]
+rows = "R1593"
+topic = "in memory the variants of a sum share their bytes, and the tag of a sum with one variant that has fields is in bit patterns those fields never have: the `Option` of a pointer in a list or behind a pointer is the pointer, null for `None`, and a `@layout(ordered)` or `c` sum lies there as its layout says (RFC 0083 D5, D6, #1523)"
+sections = "5.1, 12.4"
+
+[[entry]]
 rows = "R1595"
 topic = "an argument of a C variadic past its declared parameters is a C scalar, a `Ptr[T]`, an `Option[Ptr[T]]` or a `CStr` (E904 otherwise, a record by value too) and crosses as the target's C compiler passes it; more arguments than registers go on the stack, C strings among them (#1215 items 5 and 7)"
 sections = "12.3"

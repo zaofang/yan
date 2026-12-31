@@ -165,7 +165,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 at: Cell::word(word + i),
             })),
             At::Mem(ptr, cells) => {
-                let cells = cells.into_iter().filter(|at| at.size > 0);
+                let cells = cells.into_iter().map(|s| s.cell).filter(|at| at.size > 0);
                 out.extend(cells.map(|at| Loc::Mem {
                     ptr: ptr.clone(),
                     at,
