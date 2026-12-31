@@ -1,0 +1,13 @@
+-- spec: 6.7, 6.9
+-- note: byte 1 of the element is padding, so no store wrote it; a `u8` read of it is an `Uninit` value outside `Uninit[T]`, as for a local (#4757)
+-- ub: 6
+
+@layout(ordered)
+type R = { a: u8, b: u32 }
+
+main() =
+  var xs: List[R] = [R(a: 7, b: 1)]
+  let p = xs.as_ptr().cast[u8]()
+  unsafe  -- safety: none; byte 1 is padding
+    assert p.read() == 7
+    assert p.offset(1).read() == 0
