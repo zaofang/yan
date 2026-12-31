@@ -70,7 +70,10 @@ pub unsafe fn danger(cap io: Io, comptime let n: i64, sink v: List[i64]) -> Unit
     let tr: Result[i64, Bad] = try f(let x)
     let cp: i64 = copy xs[0].f
     let mv: i64 = move xs
-    let rs: Rest = rest r except a.b, c
+    let r3: i64 = f(let x)? drop a except (b.c, d if _q1), e
+    xs.f except (g) = 1
+    drop r except (a.b, c if _q1, e)
+    drop r except ()
     let pr: i64 = xs.f
     let ix: i64 = xs[i]
     if x { let a: i64 = 1 } else { let b: i64 = 2 }

@@ -197,9 +197,8 @@ d_rhs_val(pl: Pools, r: Rhs) -> str uses none =
   match r
     RhsAtom(a) -> d_atom(a)
     RhsCall(c) -> d_call(pl, c)
-    RhsProp(c, via, drops) -> node("propagate", [d_call(pl, c), dopt(via, (v) -> d_path(v)), d_names(drops)])
+    RhsProp(c, via, drops) -> node("propagate", [d_call(pl, c), dopt(via, (v) -> d_path(v)), dl(drops, (d) -> d_dropped(d))])
     RhsTry(c) -> node("try", [d_call(pl, c)])
-    RhsRest(root, moved) -> node("rest", [root, dl(moved, (m) -> d_names(m))])
     RhsCtor(c) -> d_ctor(pl, c)
     RhsProj(pl) -> node("proj", [d_place(pl)])
     RhsCopy(pl) -> node("copy", [d_place(pl)])
@@ -207,6 +206,14 @@ d_rhs_val(pl: Pools, r: Rhs) -> str uses none =
     RhsDyn(copies, pl) -> node(if copies then "dyn_copy" else "dyn_move", [d_place(pl)])
     RhsWiden(copies, pl) -> node(if copies then "widen_copy" else "widen_move", [d_place(pl)])
     RhsClosure(c) -> node("closure", [d_bool(c.once), dl(c.captures, (x) -> "(" + x.conv + " " + x.name + " " + d_span(x.span) + ")"), dl(c.params, (p) -> d_param(pl, p)), d_ty(pl, c.ret), dopt(c.caps, (x) -> d_capset(x)), dopt(c.failty, (t) -> d_ty(pl, t)), d_block(pl, c.body)])
+
+d_dropped(d: Dropped) -> str uses none = d_except(d.name, d.moved)
+
+--- `what`, but for the parts of it that have moved.
+d_except(what: str, moved: List[Part]) -> str uses none =
+  if len(moved) == 0
+    return what
+  node("except", [what, dl(moved, (p) -> node("part", [d_names(p.path), dopt(p.flag, (f) -> f)]))])
 
 d_pat(p: Pat) -> str uses none =
   match p
@@ -243,7 +250,7 @@ d_stmt(pl: Pools, s: Stmt) -> str uses none =
 d_stmt_kind(pl: Pools, k: StmtKind) -> str uses none =
   match k
     StmtLet(mutable, pt, pat_span, t, rhs, rhs_span) -> node("let", [d_bool(mutable), d_pat(pt), d_span(pat_span), d_ty(pl, t), d_rhs(pl, rhs), d_span(rhs_span)])
-    StmtAssign(place, rhs, rhs_span) -> node("assign", [d_place(place), d_rhs(pl, rhs), d_span(rhs_span)])
+    StmtAssign(place, moved, rhs, rhs_span) -> node("assign", [d_except(d_place(place), moved), d_rhs(pl, rhs), d_span(rhs_span)])
     StmtIf(cond, yes, no) -> node("if", [d_atom(cond), d_block(pl, yes), dopt(no, (b) -> d_block(pl, b))])
     StmtMatch(scrutinee, arms) -> node("match", [d_atom(scrutinee), dl(arms, (a) -> "(" + d_pat(a.pat) + " " + d_block(pl, a.body) + ")")])
     StmtLoop(lb, invariants, decs, body) -> node("loop", [lb, dl(invariants, (e) -> d_expr(pl, e)), dl(decs, (e) -> d_expr(pl, e)), d_block(pl, body)])
@@ -264,6 +271,6 @@ d_stmt_kind(pl: Pools, k: StmtKind) -> str uses none =
     StmtUnreachable() -> "unreachable"
     StmtUnsafe(body) -> node("unsafe", [d_block(pl, body)])
     StmtAsm(template, operands) -> node("asm", [q(template), dl(operands, (o) -> d_asm(o))])
-    StmtDrop(n) -> node("drop", [n])
+    StmtDrop(d) -> node("drop", [d_dropped(d)])
     StmtReuse(n, c) -> node("reuse", [n, d_ctor(pl, c)])
     StmtRhs(r) -> node("rhs", [d_rhs(pl, r)])
