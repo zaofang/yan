@@ -15,7 +15,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed, Ordering::SeqCst};
 use std::sync::{Condvar, Mutex, OnceLock};
 
 use crate::{abi::List, map::Map};
@@ -163,9 +163,11 @@ struct Region {
     next: AtomicUsize,
     /// The lowest arm that left.
     failed: Mutex<Option<(usize, Left)>>,
-    /// Per arm, whether it has ended or left, with a signal at each one ([`yan_rt_pool_wait`]).
-    settled: Mutex<Vec<bool>>,
-    settle: Condvar,
+    /// What has ended, with a signal at each end.
+    ended: Mutex<Ended>,
+    end: Condvar,
+    /// Per arm, 1 once an arm before it has left, so that it stops ([`yan_rt_pool_flag`]).
+    stop: Vec<AtomicU64>,
     /// Per arm, what it wrote.
     out: Mutex<Vec<Held>>,
     /// Per arm, the blocks it ended with: the caller's, or nobody's when an arm before it left.
@@ -173,6 +175,16 @@ struct Region {
     /// The handler of `alloc` bound around the block, which its arms inherit (RFC 0249 D4).
     heap: crate::bound::Bound,
 }
+
+struct Ended {
+    /// Per arm, whether it has ended, left or stopped.
+    arms: Vec<bool>,
+    /// The workers that still run arms.
+    workers: usize,
+}
+
+/// What an arm that an earlier one's leaving stopped unwinds with.
+struct Stopped;
 
 /// How an arm left its block, other than by falling out of its end.
 enum Left {
@@ -216,8 +228,12 @@ impl Region {
             frame: frame as usize,
             next: AtomicUsize::new(0),
             failed: Mutex::default(),
-            settled: Mutex::new(vec![false; n]),
-            settle: Condvar::new(),
+            ended: Mutex::new(Ended {
+                arms: vec![false; n],
+                workers: 0,
+            }),
+            end: Condvar::new(),
+            stop: (0..n).map(|_| AtomicU64::new(0)).collect(),
             out: Mutex::new(vec![Vec::new(); n]),
             blocks: Mutex::new((0..n).map(|_| Blocks::default()).collect()),
             heap: crate::bound::inherited(),
@@ -230,8 +246,38 @@ impl Region {
     }
 
     fn settle(&self, k: usize) {
-        self.settled.lock().expect("not poisoned")[k] = true;
-        self.settle.notify_all();
+        self.ended.lock().expect("not poisoned").arms[k] = true;
+        self.end.notify_all();
+    }
+
+    /// Waits until no worker runs an arm, or until the block ends in a panic that no arm still
+    /// running can change: the program ends then, however long those would go on.
+    fn wait(&self) -> Option<(usize, ArmPanic)> {
+        let mut ended = self.ended.lock().expect("not poisoned");
+        loop {
+            if ended.workers == 0 {
+                return None;
+            }
+            let mut failed = self.failed.lock().expect("not poisoned");
+            if let Some((k, Left::Panic(_))) = &*failed
+                && ended.arms[..*k].iter().all(|e| *e)
+                && let Some((k, Left::Panic(p))) = failed.take()
+            {
+                return Some((k, p));
+            }
+            drop(failed);
+            ended = self.end.wait(ended).expect("not poisoned");
+        }
+    }
+
+    /// Writes what the arms before `upto` wrote, in source order.
+    fn write(&self, upto: usize) {
+        for (to, b) in self.out.lock().expect("not poisoned")[..upto]
+            .iter()
+            .flatten()
+        {
+            crate::held::write(*to, b);
+        }
     }
 }
 
@@ -240,21 +286,41 @@ impl Region {
 /// does not run then, and it ends at once (RFC 0086 D8, #5074).
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_pool_wait(n: u64) -> u64 {
-    let k = worker_arm().expect("an arm on a worker");
-    // SAFETY: `work` set the region of this worker, which outlives its arms.
-    let r = unsafe { &*REGION.get() };
+    let (r, k) = running();
     // Arms are claimed in order, so another worker has each of the first `n`, and it waits for
     // none but arms before its own. One that was skipped comes after an arm that left.
-    let mut settled = r.settled.lock().expect("not poisoned");
+    let mut ended = r.ended.lock().expect("not poisoned");
     loop {
         if r.left_before(k) {
             return 1;
         }
-        if settled[..n as usize].iter().all(|s| *s) {
+        if ended.arms[..n as usize].iter().all(|e| *e) {
             return 0;
         }
-        settled = r.settle.wait(settled).expect("not poisoned");
+        ended = r.end.wait(ended).expect("not poisoned");
     }
+}
+
+/// The running arm's block, and its number there.
+fn running() -> (&'static Region, usize) {
+    let k = worker_arm().expect("an arm on a worker");
+    // SAFETY: `work` set the region of this worker, which outlives its arms, and no caller keeps
+    // it past the arm.
+    (unsafe { &*REGION.get() }, k)
+}
+
+/// The word that is 1 once an arm before the running one has left.
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_pool_flag() -> *const u64 {
+    let (r, k) = running();
+    r.stop[k].as_ptr()
+}
+
+/// Ends the running arm where it is: an arm before it left, so in source order it does not run
+/// (RFC 0086 D8, #4828). The join frees what it took.
+#[unsafe(no_mangle)]
+pub extern "C-unwind" fn yan_rt_pool_stop() {
+    resume_unwind(Box::new(Stopped));
 }
 
 fn work(r: &Region) {
@@ -275,6 +341,7 @@ fn work(r: &Region) {
         }));
         let failed = match result {
             Ok(exit) => (exit != 0).then_some(Left::Exit(exit)),
+            Err(payload) if payload.is::<Stopped>() => None,
             Err(payload) => match payload.downcast::<ArmPanic>() {
                 Ok(panic) => Some(Left::Panic(*panic)),
                 Err(payload) => resume_unwind(payload),
@@ -289,6 +356,7 @@ fn work(r: &Region) {
                 *first = Some((k, failed));
             }
             drop(first);
+            r.stop[k + 1..].iter().for_each(|s| s.store(1, Relaxed));
             r.settle(k);
             // Every unclaimed arm is above k. Other workers finish any lower arms already running.
             return;
@@ -369,8 +437,10 @@ fn run(frame: *mut u64, n: usize, width: usize) -> i64 {
     let debug_mode = crate::panic_text::Mode::here();
     let in_lazy = crate::lazy::running();
     let handling = crate::abort::handling();
+    let width = width.min(n);
+    r.ended.lock().expect("not poisoned").workers = width;
     std::thread::scope(|scope| {
-        let workers: Vec<_> = (0..width.min(n))
+        let workers: Vec<_> = (0..width)
             .map(|_| {
                 std::thread::Builder::new()
                     .stack_size(STACK)
@@ -382,32 +452,39 @@ fn run(frame: *mut u64, n: usize, width: usize) -> i64 {
                         if in_lazy {
                             crate::lazy::yan_rt_lazy_init(1);
                         }
-                        debug_mode.enter(|| work(&r))
+                        let result = catch_unwind(AssertUnwindSafe(|| {
+                            debug_mode.enter(|| work(&r));
+                        }));
+                        r.ended.lock().expect("not poisoned").workers -= 1;
+                        r.end.notify_all();
+                        if let Err(payload) = result {
+                            resume_unwind(payload);
+                        }
                     })
                     .expect("a worker starts")
             })
             .collect();
+        if let Some((k, p)) = r.wait() {
+            r.write(k + 1);
+            crate::abort::end(&p.kind, &p.message, p.code);
+        }
         for worker in workers {
             worker
                 .join()
                 .unwrap_or_else(|payload| resume_unwind(payload));
         }
     });
-    let failed = r.failed.into_inner().expect("not poisoned");
+    let failed = r.failed.lock().expect("not poisoned").take();
     // In source order no arm after the one that left runs, so what those took is nobody's; so is
     // what a panicking arm took.
     if let Some((k, left)) = &failed {
         let kept = k + usize::from(matches!(left, Left::Exit(_)));
-        let blocks = r.blocks.into_inner().expect("not poisoned");
+        let blocks = std::mem::take(&mut *r.blocks.lock().expect("not poisoned"));
         blocks.into_iter().skip(kept).for_each(Blocks::reclaim);
     }
     // Output as the arms would have written it in source order: all of it, or up to and
     // including the lowest failing arm, held by the block around this one if it holds.
-    let upto = failed.as_ref().map_or(n, |f| f.0 + 1);
-    let out = r.out.into_inner().expect("not poisoned");
-    for (to, b) in out[..upto].iter().flatten() {
-        crate::held::write(*to, b);
-    }
+    r.write(failed.as_ref().map_or(n, |f| f.0 + 1));
     match failed {
         Some((_, Left::Panic(p))) => crate::abort::end(&p.kind, &p.message, p.code),
         Some((_, Left::Exit(code))) => code,
@@ -588,6 +665,33 @@ mod tests {
         assert_eq!(run(frame.as_mut_ptr(), 3, 3), 3);
         assert_eq!(FREED.load(SeqCst), 2);
         crate::heap::block_freed(0x5078_0010);
+    }
+
+    #[test]
+    fn an_arm_after_the_one_that_left_stops_where_it_asks() {
+        static RUNS: AtomicBool = AtomicBool::new(false);
+        static FREED: AtomicUsize = AtomicUsize::new(0);
+        extern "C-unwind" fn leaves(_: *mut u64) -> i64 {
+            while !RUNS.load(SeqCst) {
+                std::thread::yield_now();
+            }
+            3
+        }
+        extern "C-unwind" fn never_ends(_: *mut u64) -> i64 {
+            // SAFETY: the word is the region's, which outlives this arm.
+            let stop = unsafe { AtomicU64::from_ptr(yan_rt_pool_flag().cast_mut()) };
+            assert_eq!(stop.load(Relaxed), 0, "no arm has left yet");
+            crate::heap::block_taken(0x4828_0010, |_| _ = FREED.fetch_add(1, SeqCst));
+            RUNS.store(true, SeqCst);
+            while stop.load(Relaxed) == 0 {
+                std::thread::yield_now();
+            }
+            yan_rt_pool_stop();
+            unreachable!("the arm unwound")
+        }
+        let mut frame = [leaves as *const () as u64, never_ends as *const () as u64];
+        assert_eq!(run(frame.as_mut_ptr(), 2, 2), 3);
+        assert_eq!(FREED.load(SeqCst), 1, "what it took");
     }
 
     #[test]

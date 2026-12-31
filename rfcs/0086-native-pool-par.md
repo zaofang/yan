@@ -124,6 +124,19 @@ how the pool realizes them so that stdout, stderr and exit status do not depend 
    the block owns waits, before it starts, for each arm before it that can leave, so the caller finds
    those values as the source order leaves them. What the arms before the winner assigned is loaded on
    its exit edge.
+   Addendum of 2026-12-31 (#4828): a started arm stops too. An arm after one that can leave reads a
+   word of the region on each edge back to the head of a loop and at the entry of a function that can
+   call itself; the runtime sets the word when an arm before it leaves, and the arm then unwinds to
+   its worker as a panic does. The functions such an arm reaches are copied for it with the word's
+   address as a parameter, so no other call pays. Weighed: a check of thread-local state in every
+   loop (each program pays), a signal that unwinds the worker wherever it is (the runtime may hold a
+   lock there), and no check (an arm that never ends hangs the program, against 9.1). An arm that
+   stops holds nothing outside the block: it is pool-safe, and by #5074 it changes what the caller
+   keeps only once no arm before it can leave. A panic needs no check: the program ends from the
+   joining thread once every arm before the panicking one has settled.
+   Cost, by callgrind on 2026-12-31 at 2 workers: 36.0 instructions an iteration against 33.0 in a
+   loop of one checked multiply, add and remainder, in an arm after one that can leave; none
+   elsewhere.
 5. Output. The hold of S1b applies: the output of arms up to and including the winner is written in
    arm order, later output is dropped.
 6. Eligibility. D5 changes from "an exit other than reaching its end or a panic stays inline" to

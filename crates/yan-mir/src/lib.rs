@@ -14,6 +14,7 @@ pub mod layout;
 mod lower;
 mod mnemonic;
 mod parse;
+mod poll;
 mod pool;
 mod tasks;
 mod text;
@@ -1016,6 +1017,11 @@ pub enum RtFn {
     /// `(n) -> i64`: at the start of an arm that changes what names outside its block own, after
     /// the first `n` arms have ended or left; 1 when an arm before it left, so it must not run.
     PoolWait,
+    /// `() -> Ptr`: the address of the word that is not 0 once an arm before the running one has
+    /// left, which the running one reads atomically where it can go on for long (`poll`).
+    PoolFlag,
+    /// `()`: the running arm stops, since one before it left. It unwinds to its worker.
+    PoolStop,
     /// `()`: a plain `par` begins; what its arms write is held to its join (`yan_rt::held`,
     /// R1515). The pool pass puts it after each fork.
     HoldBegin,
