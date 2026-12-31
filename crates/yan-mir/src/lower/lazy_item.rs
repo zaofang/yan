@@ -42,6 +42,11 @@ impl<'m> Items<'m> {
         Items { module, by_path }
     }
 
+    /// How many items there are: the index of a block that none of them has.
+    pub(super) fn len(&self) -> usize {
+        self.by_path.len()
+    }
+
     fn get(&self, path: &[String]) -> Option<(usize, &'m y::Lazy, Vec<String>)> {
         self.by_path.get(&strip(&self.module, path)).cloned()
     }

@@ -31,12 +31,25 @@ const DEPTH: usize = 16;
 /// The bounds of each type parameter in scope, by its name.
 type Scope = Vec<(String, Vec<Named>)>;
 
-/// E200, E343, E297, E296 and E221 for `m`'s bounds; `calls` are the module's generic calls.
+/// A value bound as the handler of a capability by `with` (7.3).
+pub(crate) struct Handler {
+    /// The binding body's key in the call graph.
+    pub caller: String,
+    pub item: String,
+    /// The capability's trait.
+    pub cap: Named,
+    pub ty: Type,
+    pub span: Span,
+}
+
+/// E200, E343, E297, E296 and E221 for `m`'s bounds; `calls` are the module's generic calls and
+/// `handlers` the values it binds as handlers.
 pub(crate) fn check(
     g: &Globals,
     file: &str,
     src: &str,
     calls: &[GenericCall],
+    handlers: &[Handler],
     diags: &mut Vec<Diagnostic>,
 ) {
     let cx = Cx { g, file, src };
@@ -51,6 +64,9 @@ pub(crate) fn check(
     }
     for c in calls {
         cx.call(c, diags);
+    }
+    for h in handlers {
+        cx.handler(h, diags);
     }
 }
 
@@ -360,6 +376,14 @@ impl Cx<'_, '_> {
                     diags.push(error(self.file, self.src, &c.item, "E221", c.span, msg));
                 }
             }
+        }
+    }
+
+    /// E221 where the handler `h` does not implement its capability's trait (7.3).
+    fn handler(&self, h: &Handler, diags: &mut Vec<Diagnostic>) {
+        if let Some((t, b)) = self.unmet(&h.ty, &h.cap, &self.body_scope(&h.caller), 0) {
+            let msg = yan_diag::message("E221", &[("t", &type_text(&t)), ("b", &text(&b))]);
+            diags.push(error(self.file, self.src, &h.item, "E221", h.span, msg));
         }
     }
 

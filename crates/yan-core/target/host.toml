@@ -4,6 +4,8 @@ endian = "little"
 pointer_size = 8
 pointer_align = 8
 addr_bits = 64
+atomic_access = 16
+atomic_update = 16
 
 # C types of `core.ffi` (12.3), as the Yan scalar each stands for.
 [c]

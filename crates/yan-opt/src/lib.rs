@@ -6,6 +6,7 @@ mod drops;
 mod erased;
 mod failinst;
 mod generated;
+mod handlers;
 mod impls;
 mod joins;
 mod mono;

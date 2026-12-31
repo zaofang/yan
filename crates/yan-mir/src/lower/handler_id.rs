@@ -5,10 +5,14 @@
 use super::*;
 
 /// The capability trait of the handler parameter `name` among `params`, if it is one.
-pub(super) fn param_handler(params: &[y::Param], name: &str) -> Option<&'static str> {
+pub(super) fn param_handler(
+    types: &Types,
+    params: &[y::Param],
+    name: &str,
+) -> Option<&'static str> {
     params
         .iter()
-        .filter_map(handler_cap)
+        .filter_map(|p| handler_cap(types, p))
         .find_map(|(n, kind)| (n == name).then_some(kind))
 }
 

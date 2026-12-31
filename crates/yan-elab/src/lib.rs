@@ -1604,16 +1604,18 @@ fn elaborate_linked_in(
                 docs.push((items.len(), Attach::Leading, d));
             }
             // 5.4: a `@linear` class must be consumed, which the Yan Core checker enforces (E412);
-            // a `@thread_affine` library's capability is neither Send nor Sync (RFC 0135 D4).
+            // a `@thread_affine` library's capability is neither Send nor Sync (RFC 0135 D4), and
+            // tasks that may run at once share a `@shared` one (R342).
             let carried = |name: &str| {
                 let on = match name {
                     "thread_affine" => matches!(it.kind, j::ItemKind::Extern(_)),
+                    "shared" => matches!(it.kind, j::ItemKind::Trait(_)),
                     _ => matches!(it.kind, j::ItemKind::Record(_)),
                 };
                 on && it.decorators.iter().any(|d| d.path == [name])
             };
             items.push(y::Item {
-                attrs: ["linear", "newtype", "thread_affine"]
+                attrs: ["linear", "newtype", "thread_affine", "shared"]
                     .into_iter()
                     .filter(|n| carried(n))
                     .map(|n| y::Attr {

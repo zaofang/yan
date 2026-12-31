@@ -732,9 +732,10 @@ fn function_body_with(
     written::inout_captures(&body.stmts, &inout, &mut l.inout_captured);
     l.infer_decreases(f, &body.stmts);
     for p in &sig.params {
+        let widest = yan_core::target::Target::current().atomic_access;
         if let Ty::Coll("Atomic", ts) = &p.ty
             && !matches!(ts[0], Ty::Param(_))
-            && byte_size(g, &ts[0]).is_none_or(|n| n > 16)
+            && byte_size(g, &ts[0]).is_none_or(|n| n > widest as usize)
         {
             let line =
                 l.cx.src
@@ -755,7 +756,13 @@ fn function_body_with(
                 "E418",
                 at,
                 &item,
-                yan_diag::message("E418", &[("ty_text", &l.ty_text(&ts[0]).to_string())]),
+                yan_diag::message(
+                    "E418",
+                    &[
+                        ("ty_text", &l.ty_text(&ts[0]).to_string()),
+                        ("bytes", &widest.to_string()),
+                    ],
+                ),
             );
         }
         if let Ty::Coll("Entity", ts) = &p.ty

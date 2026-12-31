@@ -203,6 +203,13 @@ pub fn lower_in(
         ctors: yan_check::own::ctors(&m.items),
         captures: yan_core::bindings::module_capture_types(m),
         layouts: crate::layout::Declared::of(&m.items),
+        traits: (m.items.iter())
+            .filter(|it| !yan_core::trait_call::is_std_declaration(it))
+            .filter_map(|it| match &it.kind {
+                y::ItemKind::Trait(t) => Some(t.path.join(".")),
+                _ => None,
+            })
+            .collect(),
     };
     let mut defs = Vec::new();
     let mut by_name = HashMap::new();
@@ -423,7 +430,7 @@ impl Mono<'_> {
         let f = self.defs[def];
         let ok = types.shape(&f.ret)?;
         let sig = Sig {
-            params: params(f)?
+            params: params(types, f)?
                 .into_iter()
                 .map(|(_, c, t)| Ok((c, types.shape(&t)?)))
                 .collect::<R<_>>()?,
@@ -444,9 +451,12 @@ impl Mono<'_> {
 
 /// A `Rand` or `Fs` capability parameter is a real parameter in native code: the handler's index
 /// in `yan_rt::rand` or `yan_rt::fshandler`. `main`'s is the OS one (0), bound in its body.
-/// Other capabilities are ambient.
-fn handler_cap(p: &y::Param) -> Option<(&str, &'static str)> {
+/// So is one of a trait that the module declares ([`USER`]). Other capabilities are ambient.
+fn handler_cap<'p>(types: &Types, p: &'p y::Param) -> Option<(&'p str, &'static str)> {
     match p {
+        y::Param::Cap { name, ty } if types.traits.contains(&ty.path.join(".")) => {
+            Some((name, USER))
+        }
         y::Param::Cap { name, ty } if ty.path == ["Rand"] => Some((name, "Rand")),
         y::Param::Cap { name, ty } if ty.path == ["Fs"] => Some((name, "Fs")),
         y::Param::Cap { name, ty } if ty.path == ["Log"] => Some((name, "Log")),
@@ -461,8 +471,13 @@ fn handler_cap(p: &y::Param) -> Option<(&str, &'static str)> {
     }
 }
 
-fn rand_cap(p: &y::Param) -> Option<&str> {
-    handler_cap(p).filter(|(_, k)| *k == "Rand").map(|(n, _)| n)
+/// The kind of the handler of a user capability, one word like the others (`yan_handler`).
+const USER: &str = "i64";
+
+fn rand_cap<'p>(types: &Types, p: &'p y::Param) -> Option<&'p str> {
+    handler_cap(types, p)
+        .filter(|(_, k)| *k == "Rand")
+        .map(|(n, _)| n)
 }
 
 fn handler_type(kind: &str) -> y::Type {
@@ -481,11 +496,11 @@ fn value_tys(ps: &[y::Param]) -> Tys<'_> {
         .collect()
 }
 
-fn params(f: &y::FnDef) -> R<Vec<(&str, y::Conv, y::Type)>> {
+fn params<'f>(types: &Types, f: &'f y::FnDef) -> R<Vec<(&'f str, y::Conv, y::Type)>> {
     let caps = f
         .params
         .iter()
-        .filter_map(handler_cap)
+        .filter_map(|p| handler_cap(types, p))
         .filter(|_| f.path != ["main"])
         .map(|(n, k)| Some(Ok((n, y::Conv::Let, handler_type(k)))));
     let values = f.params.iter().filter_map(|p| match p {
@@ -839,21 +854,24 @@ impl<'a, 'm> Fn<'a, 'm> {
     fn func(mut self, f: &'m y::FnDef, item: Option<String>) -> R<Func> {
         self.line = f.name_span.line;
         self.item = item;
-        let names: Vec<&str> = params(f)?.into_iter().map(|(n, ..)| n).collect();
+        let names: Vec<&str> = params(self.types, f)?
+            .into_iter()
+            .map(|(n, ..)| n)
+            .collect();
         let body = f.body.as_ref().expect("filtered on body");
         self.tys = value_tys(&f.params);
         self.caps = authority::bindings(&f.params);
         self.rands = f
             .params
             .iter()
-            .filter_map(rand_cap)
+            .filter_map(|p| rand_cap(self.types, p))
             .map(str::to_owned)
             .collect();
         if f.path == ["main"] {
             self.host_handlers = f
                 .params
                 .iter()
-                .filter_map(handler_cap)
+                .filter_map(|p| handler_cap(self.types, p))
                 .map(|(n, kind)| (n.to_owned(), kind))
                 .collect();
         }
@@ -884,7 +902,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         let mut env = None;
         for (name, (conv, shape)) in param_names.iter().zip(&sig.params) {
             let mut v = self.var(shape.clone());
-            v.handler = handler_id::param_handler(params, name);
+            v.handler = handler_id::param_handler(self.types, params, name);
             if *conv == y::Conv::Inout {
                 self.inout.extend(&v.locals);
             }

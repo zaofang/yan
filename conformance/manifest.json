@@ -22088,6 +22088,22 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/user_capability_handler.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "7.1",
+    "7.3"
+   ],
+   "rows": [
+    "R1626"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n7 3\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/zoned_beside_own_time_zone.yag",
    "kind": "run",
    "milestone": "M1",
@@ -23981,6 +23997,26 @@
    ]
   },
   {
+   "path": "yn/fail/caps/e221_handler_without_the_trait.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "7.3",
+    "10.2"
+   ],
+   "rows": [
+    "R1626"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E221",
+     "line": 18,
+     "col": 18
+    }
+   ]
+  },
+  {
    "path": "yn/fail/caps/e290_recorder_opaque.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -24002,6 +24038,25 @@
      "code": "E290",
      "line": 10,
      "col": 12
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/caps/e301_main_without_a_handler.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "7.3"
+   ],
+   "rows": [
+    "R1626"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E301",
+     "line": 10,
+     "col": 1
     }
    ]
   },
@@ -24523,6 +24578,26 @@
      "code": "E417",
      "line": 36,
      "col": 37
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/concurrency/e417_shared_capability_handler_not_sync.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "6.4",
+    "7.1"
+   ],
+   "rows": [
+    "R1624"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E417",
+     "line": 17,
+     "col": 16
     }
    ]
   },
@@ -28041,6 +28116,30 @@
    ]
   },
   {
+   "path": "yn/fail/ownership/e418_atomic_of_text.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "6.2"
+   ],
+   "rows": [
+    "R1623"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E418",
+     "line": 8,
+     "col": 11
+    },
+    {
+     "code": "E418",
+     "line": 9,
+     "col": 12
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ownership/e421_linear_with_drop.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -30854,6 +30953,22 @@
    "exit": 0
   },
   {
+   "path": "yn/run/caps/user_capability_handlers.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.1",
+    "7.3"
+   ],
+   "rows": [
+    "R1626"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "fixed 4 19\ntally 212\n111\nfixed 4 19\nzero 0\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/clause_form.yn",
    "kind": "run",
    "milestone": "M3",
@@ -30964,6 +31079,22 @@
    "flags": [],
    "expect": [],
    "stdout": "[5, 12]\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/concurrency/cs_atomic_counts.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.1",
+    "17.1"
+   ],
+   "rows": [
+    "R1625"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2000\nFalse True True False True\n250 4 100 255\n7\nOk(value=7) Err(error=9) 9\n9 10\n",
    "exit": 0
   },
   {
@@ -31142,6 +31273,21 @@
    "flags": [],
    "expect": [],
    "stdout": "2\n12\n10\n3\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/concurrency/shared_capability_in_two_branches.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.1"
+   ],
+   "rows": [
+    "R1624"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "30 70\n",
    "exit": 0
   },
   {
@@ -31549,6 +31695,22 @@
    "exit": 0
   },
   {
+   "path": "yn/run/ffi/critical_section_own_handler.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.1",
+    "17.1"
+   ],
+   "rows": [
+    "R1625"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "9 2\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/ffi/drop_bodies_run_once.yn",
    "kind": "run",
    "milestone": "M3",
@@ -31780,6 +31942,23 @@
    "flags": [],
    "expect": [],
    "stdout": "26 -7 1234567890123 2.50 abc|\n5 plain\n39 a b c d e 18446744073709551615 -7 -7 -7\n25 1 2 3 4 5 6 7 8 9 10.5 -7\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/ffi/with_body_drops_its_handler.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "7.3",
+    "5.4"
+   ],
+   "rows": [
+    "R1626",
+    "R343"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "close inner 11\nclose with 11\nclose outer 1\nways 17\nclose inner 21\nclose with 21\nclose inner 22\nclose with 22\nclose outer 2\nways 34\nclose inner 31\nclose with 31\nclose outer 3\nways 17\nclose inner 41\nclose with 41\nclose outer 4\nstopped 4\nclose inner 51\nclose with 51\nclose outer 5\nstopped 5\nclose inner 61\nclose with 61\nclose inner 62\nclose with 62\nclose outer 6\nways 46\nclose named\nclose late\nnamed 5\nnot moved\nclose late\nclose named\nnamed 0\nclose second\nclose first\nnested 6\npipe: one\nclose pipe\npipe: one\npipe: two\nclose pipe\n",
    "exit": 0
   },
   {
@@ -47075,6 +47254,34 @@
     ],
     "code": "E417",
     "at": "src/main.yag:3:27"
+   }
+  },
+  {
+   "path": "pkg/e418_target_without_compare_and_swap",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "6.2",
+    "17.1"
+   ],
+   "rows": [
+    "R1623"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "6.2, 17.1",
+    "rows": [
+     "R1623"
+    ],
+    "note": "the CPU of thumbv6m loads and stores four bytes whole and has no compare-and-swap, so `fetch_add` is E418 there and `CsAtomic` counts instead",
+    "command": [
+     "check",
+     "--target",
+     "thumbv6m"
+    ],
+    "code": "E418",
+    "at": "src/main.yn:1:44"
    }
   },
   {

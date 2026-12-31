@@ -648,9 +648,11 @@ impl<'a> Lower<'a> {
             StmtKind::Ret(_) | StmtKind::Become(_) => self.jump(Some(self.exit)),
             StmtKind::Fail(_) => self.jump(Some(self.failed)),
             StmtKind::Unreachable => self.jump(None),
-            StmtKind::With { body, .. }
-            | StmtKind::Deadline { body, .. }
-            | StmtKind::Unsafe(body) => self.block(body, &[]),
+            StmtKind::With { handler, body, .. } => {
+                let held = self.copy.with_local(handler, |n| self.tys.get(n));
+                self.block(body, &held);
+            }
+            StmtKind::Deadline { body, .. } | StmtKind::Unsafe(body) => self.block(body, &[]),
             StmtKind::Par { blocks, .. } => {
                 for b in blocks {
                     self.branch_jps.extend(yan_core::bindings::branch_jps(b));

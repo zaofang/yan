@@ -21,7 +21,7 @@ use yan_core::budget::Work;
 use yan_core::{subst, type_text};
 use yan_diag::{Diagnostic, Span};
 
-use super::{BoundCall, Cx, Globals, error};
+use super::{BoundCall, Cx, Globals, Kind, error};
 
 /// A call of a generic body of the module, a function or a method resolved to one body (#2758),
 /// or a call through a bound that the instantiation of a caller resolves (#2775 item 1).
@@ -649,6 +649,37 @@ impl Cx<'_, '_> {
         {
             self.asked.push((a, t));
         }
+    }
+
+    /// `handler` is bound for the capability `cap`: its type implements the capability's trait
+    /// ([`super::bounds`] decides it), and where tasks that run at once may share the capability
+    /// (R342), it is Sync (E417).
+    pub(crate) fn handles(&mut self, cap: &Type, handler: &Atom) {
+        let Atom::Name(n, at) = handler else {
+            return;
+        };
+        let held = self.env.get(n);
+        if held.is_some_and(|b| b.kind == Kind::Cap) {
+            return;
+        }
+        let t = match held {
+            Some(b) => b.ty.clone(),
+            None => self.module_name(n).and_then(super::ModuleName::ty),
+        };
+        let Some(t) = t else {
+            return;
+        };
+        if let Type::Named(cap) = cap {
+            self.handlers.push((cap.clone(), t.clone(), *at));
+        }
+        if !self.g.sharing.shared(cap) {
+            return;
+        }
+        if lacks(self.g, Trait::Sync, &t) {
+            let msg = yan_diag::message("E417.shared_handler", &[("cap", &type_text(cap))]);
+            self.err("E417", *at, msg);
+        }
+        self.asks(Trait::Sync, &t);
     }
 
     /// The elements of a `par for` over values of type `t`, each lent to a task of its own while

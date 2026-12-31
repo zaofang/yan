@@ -89,3 +89,9 @@ pub def heap_room[T](var xs: list[T], n: int, /) -> bool: ...
 @intrinsic
 @since("1.0")
 pub def heap_free(p: Ptr[uint8], size: int, align: int, /) -> None: ...
+
+# The word of memory, zero at first, that every section of the process claims (17.1, RFC 0252);
+# `std.embedded.ProcessSection`'s.
+@intrinsic
+@since("1.0")
+pub def section_word() -> Ptr[uint32]: ...

@@ -1,0 +1,25 @@
+# spec: 7.1, 7.3
+# rows: R1626
+# stdout:
+# 3
+# 7 3
+
+@capability
+trait Counter:
+    def bump(self: Self) -> int: ...
+
+class Fixed:
+    n: int
+
+impl Counter for Fixed:
+    def bump(self: Fixed) -> int:
+        return self.n
+
+def one() -> int uses counter:
+    return counter.bump()
+
+def main() uses io:
+    with counter = Fixed(n=3):
+        io.print(str(one()))
+        with counter = Fixed(n=7):
+            io.print(f"{one()} {Fixed(n=3).bump()}")

@@ -4700,6 +4700,26 @@ topic = "an element of a list stays the list's wherever its value leaves: a comp
 sections = "4.2"
 
 [[entry]]
+rows = "R1623"
+topic = "a target description gives the widest value its CPU loads and stores whole and the widest it changes in one step (none without compare-and-swap, as on `thumbv6m`); an operation on an `Atomic[T]` is E418 at the call where `T` is wider, or is no `bool`, integer, `Ptr` or record of those (RFC 0252 D1, #4745)"
+sections = "6.2, 5.2"
+
+[[entry]]
+rows = "R1624"
+topic = "`@shared` on a `@capability` trait makes the capability shared (R342): branches that may run at once use one handler, Yan Core keeps the mark on the trait (amends R1354), and a handler that is not Sync is E417 where it is bound (RFC 0252 D2, #4657)"
+sections = "7.1, 3.5"
+
+[[entry]]
+rows = "R1625"
+topic = "`std.embedded` has the unsafe trait `CriticalSection` of the capability `critical_section`, the handler `ProcessSection()` for a program that no interrupt enters, and `CsAtomic[T]` with the operations of `Atomic[T]` as critical sections, without orderings (RFC 0252 D3, D4, #4745)"
+sections = "17.1"
+
+[[entry]]
+rows = "R1626"
+topic = "an operation of a user capability runs the method of its innermost handler; a handler that does not implement the capability's trait is E221, and one that `main` uses is E301 at `main`, since no platform binds it; a handler written in Yan is a local of the body of its `with`, dropped where the body ends and on every way out (RFC 0252 D6, #4658)"
+sections = "7.3"
+
+[[entry]]
 rows = "R1627"
 topic = "a `where` clause on an alias, a record or a sum is E147, since a refinement predicate is checked only where a newtype is built (#4821)"
 sections = "14.1, 15.2"

@@ -1,0 +1,19 @@
+-- spec: 7.3, 10.2
+-- rows: R1626
+-- note: a handler implements the trait of its capability
+-- expect: E221 at 18:18
+
+@capability
+trait Counter
+  bump(self) -> int
+
+type Plain = { n: int }
+
+type Fixed = { n: int }
+
+impl Counter for Fixed
+  bump(self) -> int = self.n
+
+main() uses io =
+  with counter = Plain(n: 4)
+    io.print("\(counter.bump())")

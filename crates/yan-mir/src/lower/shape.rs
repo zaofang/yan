@@ -253,6 +253,8 @@ pub(super) struct Types<'m> {
     pub(super) captures: yan_core::bindings::CaptureTypes,
     /// The layouts of the module's `@layout` types.
     pub(super) layouts: layout::Declared,
+    /// The traits the module declares, whose capabilities have only handlers written in Yan (7.1).
+    pub(super) traits: HashSet<String>,
 }
 
 /// The layout that `ty` has in native memory, its type of default layout declared by `d`, or what it
@@ -266,6 +268,7 @@ pub fn default_layout(d: Decls, ty: &y::Type) -> R<Layout> {
         ctors: Default::default(),
         captures: HashMap::new(),
         layouts: layout::Declared::new(d, items.iter().map(|(n, _)| n.as_str())),
+        traits: HashSet::new(),
     };
     for (n, it) in &items {
         match it {
@@ -1060,6 +1063,7 @@ fn default_layout_query_shares_completed_nominal_shapes() {
         ctors: Default::default(),
         captures: HashMap::new(),
         layouts: Default::default(),
+        traits: HashSet::new(),
     };
     for i in &m.items {
         if let y::ItemKind::Record(r) = &i.kind {
@@ -1122,6 +1126,7 @@ fn a_declared_recursive_ref_sum_boxes_its_recurrence() {
         ctors: Default::default(),
         captures: HashMap::new(),
         layouts: Default::default(),
+        traits: HashSet::new(),
     };
     assert!(matches!(types.shape(&ref_i64), Ok(Shape::Ref(_))));
 }
@@ -1152,6 +1157,7 @@ mod declared_builtin_names {
             ctors: Default::default(),
             captures: HashMap::new(),
             layouts: Default::default(),
+            traits: HashSet::new(),
         };
         for i in &m.items {
             match &i.kind {

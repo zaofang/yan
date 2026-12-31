@@ -30,6 +30,36 @@ static SRC: LazyLock<Vec<StdSrc>> = LazyLock::new(|| {
         .expect("yan_elab::install_std_src runs before elaboration")()
 });
 
+/// The type that `f` takes a value of first, if it has a name.
+fn receiver(f: &j::FuncDef) -> Option<&str> {
+    match f.params.first()? {
+        j::Param::Value {
+            ty: j::Type::Named { path, .. },
+            ..
+        } => path.last().map(String::as_str),
+        _ => None,
+    }
+}
+
+/// The module of the std source written in Yan that declares the type `name`.
+fn module_of(name: &str) -> Option<&'static str> {
+    (SRC.iter())
+        .find(|(_, m)| {
+            m.items
+                .iter()
+                .any(|it| it.kind.name() == name && !matches!(it.kind, j::ItemKind::Func(_)))
+        })
+        .map(|(module, _)| *module)
+}
+
+/// The copy of the function `f` that the module declaring the std type `name` has, where `homes`
+/// says that `name` is a copy (17.2, R1028).
+pub(crate) fn method(homes: &Homes, name: &str, f: &str) -> Option<String> {
+    let module = module_of(name)?;
+    let copy = format!("{module}.{f}");
+    (homes.get(name)?.home.package == "std" && homes.contains_key(&copy)).then_some(copy)
+}
+
 /// Copy into `m` the std items it names, and the items those name; their homes go in `homes`.
 pub(crate) fn include(m: &mut j::Module, homes: &mut Homes) {
     let own: HashSet<String> = m.items.iter().map(|it| it.kind.name().to_owned()).collect();
@@ -39,6 +69,12 @@ pub(crate) fn include(m: &mut j::Module, homes: &mut Homes) {
         .any(|w| words.contains(*w))
     {
         words.insert("mem".into());
+    }
+    // `uses critical_section` names the capability by its word (7.1).
+    for cap in yan_core::sharing::BUILT_IN {
+        if words.contains(cap) {
+            words.insert(yan_core::facts::capability_type(cap));
+        }
     }
     let mut done: HashSet<String> = HashSet::new();
     let mut copies = Vec::new();
@@ -53,10 +89,24 @@ pub(crate) fn include(m: &mut j::Module, homes: &mut Homes) {
                     _ => name.to_owned(),
                 };
                 let named = match &it.kind {
-                    j::ItemKind::Func(_) => words.contains(*module) && words.contains(name),
-                    // An impl comes with the type it is for.
-                    j::ItemKind::Impl(i) => matches!(&i.for_ty, j::Type::Named { path, .. }
-                        if done.contains(&path.join("."))),
+                    // A function that takes a value of a copied type first is a method of it.
+                    j::ItemKind::Func(f) => {
+                        words.contains(name)
+                            && (words.contains(*module)
+                                || receiver(f).is_some_and(|t| done.contains(t)))
+                    }
+                    // An impl comes with the type it is for, one of a built-in type with its trait.
+                    j::ItemKind::Impl(i) => {
+                        let of = match &i.for_ty {
+                            j::Type::Named { path, .. } => path.join("."),
+                            _ => String::new(),
+                        };
+                        let of = match sm.items.iter().any(|it| it.kind.name() == of) {
+                            true => of,
+                            false => i.trait_.join("."),
+                        };
+                        done.contains(&of)
+                    }
                     _ => words.contains(name),
                 };
                 if named && !own.contains(&copy) && done.insert(copy.clone()) {
@@ -118,9 +168,31 @@ mod tests {
     }
 
     /// A use of each item of a std source, so every body is lowered.
-    const USES: &[(&str, &str)] = &[(
-        "mem",
-        "
+    const USES: &[(&str, &str)] = &[
+        (
+            "embedded",
+            "
+bits(n: CsAtomic[bool]) uses critical_section =
+  let _ = n.fetch_and(False)
+  let _ = n.fetch_or(True)
+  let _ = n.fetch_xor(True)
+  n.store(n.load())
+
+main() =
+  with critical_section = ProcessSection()
+    bits(embedded.cs_atomic(True))
+    let n = embedded.cs_atomic(1 as u8)
+    let _ = n.fetch_add(1)
+    let _ = n.fetch_sub(1)
+    let _ = n.fetch_max(1)
+    let _ = n.fetch_min(1)
+    let _ = n.fetch_update(x -> x)
+    let _ = n.compare_exchange(1, 2)
+",
+        ),
+        (
+            "mem",
+            "
 type Fixed = { base: Ptr[u8], cap: int }
 
 -- safety: `alloc` returns the start of `buf` only for a request that fits in it, `free` keeps nothing, and `buf` outlives every use (6.8: targets live)
@@ -151,7 +223,8 @@ main() =
     xs.try_append(1) else return
     xs.try_insert(0, 2) else return
 ",
-    )];
+        ),
+    ];
 
     /// The std sources elaborate without an error, with a use of each item, since a copy's
     /// diagnostics are dropped wherever it is copied.

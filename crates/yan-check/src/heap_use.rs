@@ -72,7 +72,7 @@ pub(crate) struct Bare {
     boxes: HashSet<String>,
     /// Whether a function can be kept in a `lazy` item, which outlives every block.
     lazy_fn: bool,
-    /// Whether the target has memory for `Global` that no handler gives (R1621).
+    /// Whether the target has memory for `Global` that no handler gives (R1622).
     global: bool,
 }
 

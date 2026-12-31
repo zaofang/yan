@@ -7,6 +7,7 @@
 
 use crate::ast::{Attr, AttrArg, ConstVal, Item, ItemKind, Literal};
 use crate::facts::Repr;
+use crate::sharing::SHARED;
 use crate::trait_call::{STD_MARK, std_trait};
 
 /// The code of an item attribute Yan Core does not define where it is written (3.5).
@@ -77,7 +78,7 @@ fn layout(args: Option<&[AttrArg]>) -> bool {
 
 /// Each item attribute of Yan Core: its name, the items it applies to and the arguments it
 /// takes.
-const ATTRS: [(&str, &[On], Takes); 11] = [
+const ATTRS: [(&str, &[On], Takes); 12] = [
     // 5.4: values of the type are consumed exactly once (E412).
     ("linear", &[On::Record, On::Sum], none),
     // A record that stands for a newtype of the surfaces: one `value` field.
@@ -86,6 +87,8 @@ const ATTRS: [(&str, &[On], Takes); 11] = [
     ("layout", &[On::Record, On::Sum, On::Newtype], layout),
     // 12.1, R1267: the library's capability is neither Send nor Sync.
     ("thread_affine", &[On::Extern], none),
+    // R342: tasks that may run at once share the capability the trait declares.
+    (SHARED, &[On::Trait], none),
     // R301: a property test's case budget.
     ("cases", &[On::Fn, On::Test], count),
     // R304: the handler `yan test --explore` runs the test under.

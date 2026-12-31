@@ -1,0 +1,48 @@
+-- spec: 7.1, 7.3
+-- rows: R1626
+-- note: each operation runs the method of the innermost handler, which a function that declares the capability gets from its caller
+-- stdout:
+-- fixed 4 19
+-- tally 212
+-- 111
+-- fixed 4 19
+-- zero 0
+
+@capability
+trait Counter
+  bump(self, by: int) -> int
+  label(self) -> str
+
+type Fixed = { n: int }
+
+impl Counter for Fixed
+  bump(self, by: int) -> int = self.n + by
+  label(self) -> str = "fixed \(self.n)"
+
+type Tally = { seen: Atomic[int] }
+
+impl Counter for Tally
+  bump(self, by: int) -> int = self.seen.fetch_add(by, Ordering.Relaxed()) + by
+  label(self) -> str = "tally"
+
+type Zero = Zero()
+
+impl Counter for Zero
+  bump(self, by: int) -> int = by * 0
+  label(self) -> str = "zero"
+
+twice() -> int uses counter = counter.bump(1) + counter.bump(10)
+
+shown() -> str uses counter =
+  let sum = twice()
+  "\(counter.label()) \(sum)"
+
+main() uses io, nondet =
+  with counter = Fixed(n: 4)
+    io.print(shown())
+    with counter = Tally(seen: Atomic[int](100))
+      io.print(shown())
+      io.print("\(counter.bump(0))")
+    io.print(shown())
+  with counter = Zero()
+    io.print(shown())

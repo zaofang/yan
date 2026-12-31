@@ -449,6 +449,12 @@ pub fn capture_types(m: &Module, params: &[Param], body: &Block) -> CaptureTypes
     walk(m, params, body, None).out
 }
 
+/// The type of the name that each `with` in a body with parameters `params` binds as its handler,
+/// by the statement's address.
+pub fn handler_types(m: &Module, params: &[Param], body: &Block) -> HashMap<*const Stmt, Type> {
+    walk(m, params, body, None).handlers
+}
+
 /// Each name a body with parameters `params` binds, by address and with its name, in walk order: a `let`'s and a
 /// `match` arm's pattern binders, and a join point's, `comptime for`'s and closure literal's
 /// parameters. The body is elaboration's output before it renames each binder spelled like a
@@ -477,6 +483,7 @@ fn walk<'m>(
         m,
         scopes: vec![param_types(params)],
         out: HashMap::new(),
+        handlers: HashMap::new(),
         binders,
         read,
     };
@@ -530,6 +537,7 @@ struct Captures<'m> {
     m: &'m Module,
     scopes: Vec<HashMap<Name, Type>>,
     out: CaptureTypes,
+    handlers: HashMap<*const Stmt, Type>,
     /// The binders the walk has met, by address, when [`binders`] asks for them.
     binders: Option<Vec<(*const Name, Name)>>,
     /// How a bare name in a pattern reads: as elaboration wrote it for [`binders`], else as
@@ -599,6 +607,14 @@ impl Captures<'_> {
                 blocks.iter().for_each(|b| self.block(b));
                 let exported = jp_export_types(m, blocks);
                 (self.scopes.last_mut().expect("in a scope")).extend(exported);
+            }
+            StmtKind::With { handler, body, .. } => {
+                if let Atom::Name(n, _) = handler
+                    && let Some(t) = self.ty(n)
+                {
+                    self.handlers.insert(std::ptr::from_ref(s), t);
+                }
+                self.block(body);
             }
             _ => children(s).into_iter().for_each(|b| self.block(b)),
         }

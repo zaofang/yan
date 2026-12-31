@@ -1,0 +1,133 @@
+-- spec: 7.3, 5.4
+-- rows: R1626, R343
+-- note: a handler written in Yan is a local of the body of its `with`: it is dropped once where the body ends, and once on each way out of it, by `return`, `continue`, `break`, `?` and `fail`, after what the body still owns and before what its function does; for a capability of the program and for a built-in one
+-- stdout:
+-- close inner 11
+-- close with 11
+-- close outer 1
+-- ways 17
+-- close inner 21
+-- close with 21
+-- close inner 22
+-- close with 22
+-- close outer 2
+-- ways 34
+-- close inner 31
+-- close with 31
+-- close outer 3
+-- ways 17
+-- close inner 41
+-- close with 41
+-- close outer 4
+-- stopped 4
+-- close inner 51
+-- close with 51
+-- close outer 5
+-- stopped 5
+-- close inner 61
+-- close with 61
+-- close inner 62
+-- close with 62
+-- close outer 6
+-- ways 46
+-- close named
+-- close late
+-- named 5
+-- not moved
+-- close late
+-- close named
+-- named 0
+-- close second
+-- close first
+-- nested 6
+-- pipe: one
+-- close pipe
+-- pipe: one
+-- pipe: two
+-- close pipe
+
+unsafe extern "C" lib c link "c"
+  unsafe write(fd: c_int, s: View[u8], n: c_size = len(s)) -> c_ssize uses none
+
+say(text: str) -> () =
+  var bytes: List[u8] = []
+  for b in "\(text)\n".bytes()
+    bytes.append(b)
+  unsafe  -- safety: `write` reads the bytes of the view, which lives through the call (6.8: view targets live)
+    let _ = write(1, bytes)
+
+type Stop = { code: int }
+
+type Named = { name: str }
+
+impl Drop for Named
+  drop(var self) = say("close \(self.name)")
+
+@capability
+trait Counter
+  bump(self) -> int
+
+impl Counter for Named
+  bump(self) -> int = self.name.byte_len()
+
+impl Io for Named
+  print(self, s: str) = say("\(self.name): \(s)")
+  eprint(self, s: str) = say("\(self.name)! \(s)")
+  read_line(self) -> str? = None
+  read_all(self) -> str = ""
+
+step(n: int) -> int fail Stop =
+  if n == 4
+    fail Stop(n)
+  n
+
+ways(n: int) -> int fail Stop =
+  let outer = Named("outer \(n)")
+  var total = 0
+  for i in [1, 2]
+    with counter = Named("with \(n)\(i)")
+      let inner = Named("inner \(n)\(i)")
+      total += counter.bump() + inner.name.byte_len() + outer.name.byte_len() - 5
+      if n == 1
+        return total
+      if n == 2
+        continue
+      if n == 3
+        break
+      total += step(n)?
+      if n == 5
+        fail Stop(5)
+  total
+
+named(c: bool) -> int =
+  let h = Named("named")
+  let late = Named("late")
+  if c
+    with counter = h
+      if late.name.byte_len() > 3
+        return counter.bump()
+  say("not moved")
+  0
+
+nested() -> int =
+  with counter = Named("first")
+    with counter = Named("second")
+      return counter.bump()
+
+built_in(n: int) =
+  with io = Named("pipe")
+    io.print("one")
+    if n == 1
+      return
+    io.print("two")
+
+main() =
+  for n in [1, 2, 3, 4, 5, 6]
+    match try ways(n)
+      Ok(v) -> say("ways \(v)")
+      Err(e) -> say("stopped \(e.code)")
+  say("named \(named(True))")
+  say("named \(named(False))")
+  say("nested \(nested())")
+  built_in(1)
+  built_in(2)

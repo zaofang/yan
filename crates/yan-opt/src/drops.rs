@@ -91,7 +91,9 @@ fn settle(
 ) -> Result<Block, Error> {
     let (obs, copy) = (module.obs, module.copy);
     let mut reserved = module.names.clone();
-    let body = &crate::joins::split(copy, body, &mut reserved, joins, module.file)?;
+    let mut body = crate::joins::split(copy, body, &mut reserved, joins, module.file)?;
+    crate::handlers::name(module.m, copy, params, &mut body, &mut reserved);
+    let body = &body;
     let captures = yan_core::bindings::capture_types(module.m, params, body);
     let facts = Facts::new(params, body, copy, obs, &captures);
     let mut flags: HashMap<Name, Name> = HashMap::new();
@@ -464,7 +466,9 @@ impl Elab<'_> {
     fn end_temps(&self, k: Key, at: Span, out: &mut Vec<Stmt>) {
         let facts = self.facts;
         for t in facts.temps.get(&k).into_iter().flatten() {
-            self.drop_stmt(t, at, k, out);
+            if let Some(l) = self.local(t) {
+                self.drop_stmt(l, at, k, out);
+            }
             if let Some(f) = self.flags.get(t) {
                 set_flag(f, false, at, out);
             }
@@ -563,11 +567,11 @@ impl Elab<'_> {
         }
     }
 
-    /// `drop x`, or `if _dN { drop x }` for a flagged local; nothing when `x` is not owned at `k`.
-    fn drop_stmt(&self, x: &Name, at: Span, k: Key, out: &mut Vec<Stmt>) {
-        let Some(l) = self.local(x) else { return };
-        let drop = stmt(StmtKind::Drop(self.dropped(x, l.id, k)), at);
-        match self.flags.get(x) {
+    /// `drop x` of the local `l`, or `if _dN { drop x }` where it is flagged; nothing when it is
+    /// not owned at `k`.
+    fn drop_stmt(&self, l: &Local, at: Span, k: Key, out: &mut Vec<Stmt>) {
+        let drop = stmt(StmtKind::Drop(self.dropped(&l.name, l.id, k)), at);
+        match self.flags.get(&l.name) {
             Some(f) => out.push(stmt(
                 StmtKind::If {
                     cond: Atom::Name(f.clone(), at),
@@ -576,7 +580,7 @@ impl Elab<'_> {
                 },
                 at,
             )),
-            None if self.owned(k, x) => out.push(drop),
+            None if self.facts.must(k, l.id) => out.push(drop),
             None => {}
         }
     }
@@ -603,7 +607,11 @@ impl Elab<'_> {
                 out.push(stmt(StmtKind::Drop(self.dropped(x, id, k)), at));
             }
             Some(_) => {}
-            None => self.drop_stmt(x, at, k, out),
+            None => {
+                if let Some(l) = self.local(x) {
+                    self.drop_stmt(l, at, k, out);
+                }
+            }
         }
     }
 
@@ -616,7 +624,7 @@ impl Elab<'_> {
             let from = if si == pos.0 { pos.1 } else { 0 };
             for l in scope[from..].iter().rev() {
                 if !skip.contains(&l.name) {
-                    self.drop_stmt(&l.name, at, k, out);
+                    self.drop_stmt(l, at, k, out);
                 }
             }
         }
@@ -1134,7 +1142,9 @@ impl Elab<'_> {
                 body,
             } => {
                 let flagged = self.consume(&s.kind);
-                let nb = self.block(body, Vec::new());
+                let ty = |n: &str| self.local(n).map(|l| &l.ty);
+                let held = self.copy.with_local(handler, ty);
+                let nb = self.block(body, held);
                 let flow = self.flow_of(&nb);
                 out.push(stmt(
                     StmtKind::With {
@@ -1748,6 +1758,29 @@ mod tests {
                 "ret ()",
             ],
         );
+    }
+
+    #[test]
+    fn the_body_of_a_with_drops_its_handler_on_every_way_out() {
+        let t = elab(
+            "module t\n@capability\ntrait Counter {\n fn bump(let self: Self) -> i64\n}\n\
+             record Named { name: Str }\nimpl Counter for Named {\n\
+             fn bump(let self: Named) -> i64 {\n  ret 1\n }\n}\n\
+             fn g(let n: i64) -> i64 fail Str {\n ret n\n}\n\
+             fn f(sink h: Named, let c: bool) -> i64 fail Str {\n let late: Str = \"a\"\n\
+             with counter = h {\n  let s: Str = \"b\"\n  if c {\n   ret 1\n  }\n\
+             let n: i64 = g(let 2)?\n }\n ret 0\n}\n",
+        );
+        // The handler goes after the locals of the body and before those the function declared
+        // earlier, however early its own name was declared.
+        has(&t, &["let _w0: Named = h", "with counter = _w0 {"]);
+        has(
+            &t,
+            &["if c {", "drop s", "drop _w0", "drop late", "ret 1", "}"],
+        );
+        has(&t, &["let n: i64 = g(let 2)? drop s, _w0, late"]);
+        has(&t, &["drop s", "drop _w0", "}", "drop late", "ret 0"]);
+        assert!(!t.contains("drop h"), "{t}");
     }
 
     #[test]

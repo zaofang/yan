@@ -169,6 +169,7 @@ mod tests {
             ctors: Default::default(),
             captures: HashMap::new(),
             layouts: Default::default(),
+            traits: Default::default(),
         }
     }
 

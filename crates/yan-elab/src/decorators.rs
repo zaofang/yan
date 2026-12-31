@@ -314,6 +314,8 @@ pub(crate) fn check(
                 return unsupported(yan_diag::message("decorators.replay_other_than", &[]));
             }
             "capability" if matches!(it.kind, j::ItemKind::Trait(_)) => {}
+            // Carried to Core, where the checker reads the sharing class (R342).
+            "shared" if it.decorators.iter().any(|d| d.path == ["capability"]) => {}
             // Carried to Core, where the auto-trait facts read it (RFC 0135 D4).
             "thread_affine" if matches!(it.kind, j::ItemKind::Extern(_)) => {}
             "thread_affine" => cx.err(

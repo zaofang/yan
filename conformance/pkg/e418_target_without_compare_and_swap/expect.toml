@@ -1,0 +1,6 @@
+spec = "6.2, 17.1"
+rows = ["R1623"]
+note = "the CPU of thumbv6m loads and stores four bytes whole and has no compare-and-swap, so `fetch_add` is E418 there and `CsAtomic` counts instead"
+command = ["check", "--target", "thumbv6m"]
+code = "E418"
+at = "src/main.yn:1:44"

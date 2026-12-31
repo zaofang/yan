@@ -61,7 +61,7 @@ fn block(
     Ok(())
 }
 
-fn kids_mut(k: &mut StmtKind) -> Vec<(&mut Block, bool)> {
+pub(crate) fn kids_mut(k: &mut StmtKind) -> Vec<(&mut Block, bool)> {
     match k {
         StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
             let mut v = vec![(then, false)];

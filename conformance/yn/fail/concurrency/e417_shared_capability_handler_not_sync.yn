@@ -1,0 +1,18 @@
+-- spec: 6.4, 7.1
+-- rows: R1624
+-- note: tasks that run at once may share the handler of a `@shared` capability, so one that holds a `Cell` is E417 where it is bound
+-- expect: E417 at 17:16
+
+@capability
+@shared
+trait Meter
+  add(self, x: int)
+
+type Local = { seen: Cell[int] }
+
+impl Meter for Local
+  add(self, x: int) = self.seen.set(self.seen.get() + x)
+
+measured(h: Local) =
+  with meter = h
+    meter.add(2)
