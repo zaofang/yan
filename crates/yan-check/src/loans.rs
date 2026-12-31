@@ -2301,14 +2301,16 @@ pub(crate) fn check(
             found.push(("E402", a.at, msg, None));
         }
     }
-    // A call lent a place, and a closure that captures it by reference, could write it while
-    // it reads it (4.6). A copy passes its value.
+    // A call lent a place, and a closure that captures it by reference (4.6) or a `MutView` of it
+    // (4.3), could write it while it reads it. A copy passes its value.
     for (n, st) in gr.nodes.iter().zip(&ins) {
         let holds = |a: &Access| {
             n.uses.iter().filter_map(|h| st.get(h)).any(|v| {
                 (v.flat().iter()).any(|l| {
-                    gr.capture_loans.contains(l)
-                        && made_on(*l).is_some_and(|(p, ..)| p.overlaps(&a.place))
+                    made_on(*l).is_some_and(|(p, mode, _)| {
+                        (mode == Mode::Unique || gr.capture_loans.contains(l))
+                            && p.overlaps(&a.place)
+                    })
                 })
             })
         };
@@ -3226,6 +3228,39 @@ fn f(let m: MutView[i64]) -> i64 {
     ret n
 }";
         assert_eq!(codes(items, "let z: i64 = 0"), ["E402"]);
+    }
+
+    #[test]
+    fn a_unique_view_and_its_place_are_not_passed_together() {
+        // The callee could free through the view what it reads by the place (#4750).
+        let items = "fn both(let v: MutView[i64], let xs: List[i64]) -> i64 {
+    ret 1
+}
+fn f() -> i64 {
+    var a: List[i64] = std.list.new[i64]()
+    let v: MutView[i64] = std.list.mut_view[i64](inout a)
+    let n: i64 = both(let v, let a)
+    ret n
+}
+fn other() -> i64 {
+    var a: List[i64] = std.list.new[i64]()
+    let b: List[i64] = std.list.new[i64]()
+    let v: MutView[i64] = std.list.mut_view[i64](inout a)
+    let n: i64 = both(let v, let b)
+    ret n
+}
+fn copied() -> i64 {
+    var a: List[i64] = std.list.new[i64]()
+    let b: List[i64] = a
+    let v: MutView[i64] = std.list.mut_view[i64](inout a)
+    let n: i64 = both(let v, let b)
+    ret n
+}
+";
+        let got = found(items, "");
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert_eq!(got[0].0, "E402", "{got:?}");
+        assert!(got[0].2.contains("`a`"), "{got:?}");
     }
 
     #[test]
