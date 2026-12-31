@@ -9,7 +9,7 @@ capabilities other than those of the driver. `unsafe`, `Ptr` and extern blocks s
 
 import re
 import sys
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -19,6 +19,8 @@ BANNED = re.compile(
     r"\b(Rc|Arc|Weak|Mutex|RwLock|Cell|RefCell|RawCell|Once|Atomic\w*|[Cc]hannel|[Aa]ctor|nondet)\b"
 )
 FFI_ONLY = re.compile(r"\b(unsafe|Ptr|extern)\b")
+TYPE = re.compile(r"^(?:pub |pkg )?type (\w+)[^=\n]*=(.*)", re.M)
+VARIANT = re.compile(r"(?:^|\|)\s*([A-Z]\w*)\(")
 USES = re.compile(r"\buses\s+([\w.]+(?:\s*,\s*[\w.]+)*)")
 CAPABILITIES = {"none", "alloc", "io", "fs", "env", "proc", "llvm"}
 
@@ -59,13 +61,19 @@ def code(source: str) -> str:
     return "".join(out)
 
 
-def scan(rel: str, source: str) -> Iterator[str]:
+def declared(sources: list[str]) -> set[str]:
+    """The types and variants that `sources` declare: a package may call its own type `Atomic`."""
+    types = [t for s in sources for t in TYPE.findall(code(s))]
+    return {name for name, body in types for name in (name, *VARIANT.findall(body))}
+
+
+def scan(rel: str, source: str, own: Collection[str] = ()) -> Iterator[str]:
     ffi = "ffi" in Path(rel).parts
     for n, line in enumerate(code(source).splitlines(), 1):
         words = BANNED.findall(line) + ([] if ffi else FFI_ONLY.findall(line))
         for caps in USES.findall(line):
             words += [c for c in re.split(r"\s*,\s*", caps) if c not in CAPABILITIES]
-        for w in words:
+        for w in (w for w in words if w not in own):
             yield f"{rel}:{n}: `{w}` is not in selfhost/SUBSET.md"
 
 
@@ -83,8 +91,11 @@ def rows(table: str) -> Iterator[str]:
 
 def main() -> int:
     errors = list(rows(TABLE.read_text(encoding="utf-8")))
-    for f in sorted((ROOT / "selfhost").rglob("*.yn")):
-        errors += scan(str(f.relative_to(ROOT)), f.read_text(encoding="utf-8"))
+    files = sorted((ROOT / "selfhost").rglob("*.yn"))
+    texts = {f: f.read_text(encoding="utf-8") for f in files}
+    for f in files:
+        own = declared([texts[g] for g in files if g.parent == f.parent])
+        errors += scan(str(f.relative_to(ROOT)), texts[f], own)
     print("\n".join(errors) or "selfhost: every source is in the subset")
     return bool(errors)
 

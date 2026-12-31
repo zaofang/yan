@@ -1,0 +1,885 @@
+--- Reads the canonical MIR text (RFC 0097), as `crates/yan-mir/src/parse.rs` does: one line at a time, by bytes.
+--- What it takes and refuses is what that reader takes and refuses, at the same line; the messages are its own.
+
+--- Why a text is no MIR, and at which line.
+pkg type Refused = { pkg line: int, pkg message: str }
+
+type Names = { scalar: Map[str, mir.ScalarOp], atomic: Map[str, mir.AtomicOp], orders: Map[str, mir.MemOrder], ptr: Map[str, mir.PtrOp], calls: Map[str, int], kinds: Map[str, int] }
+
+--- The line being read is `at` to `end`; `next` starts the one after it.
+type P = { t: str, b: Bytes, at: int, end: int, next: int, line: int, names: Names, m: mir.Program }
+
+pkg read(text: str) -> mir.Program fail Refused uses none =
+  var p = P(t: text.copy(), b: text.bytes(), at: 0, end: 0, next: 0, line: 0, names: names(rt.fns()), m: mir.empty())
+  let main = program(&p) else e ->
+    fail Refused(line: p.line, message: e)
+  p.m.main = main
+  p.m
+
+names(fns: List[rt.RtFn]) -> Names uses none =
+  var n = Names(scalar: {}, atomic: {}, orders: {}, ptr: {}, calls: {}, kinds: {})
+  for op in mir.scalar_ops()
+    n.scalar[mir.scalar_name(op)] = op.copy()
+  for op in mir.atomic_ops()
+    n.atomic[mir.atomic_name(op)] = op.copy()
+  for o in mir.orders()
+    n.orders[mir.order_name(o)] = o.copy()
+  for op in mir.ptr_ops()
+    n.ptr[mir.ptr_name(op)] = op.copy()
+  for i in range(len(fns))
+    n.calls[fns[i].name.copy()] = i
+  n
+
+--- Lines.
+
+--- Opens the next line.
+step(var p: P) fail str uses none =
+  p.line += 1
+  if p.next >= len(p.b)
+    fail "the text ends here"
+  p.at = p.next
+  var i = p.next
+  while i < len(p.b) and p.b[i] != 10
+    i += 1
+  p.next = i + 1
+  p.end = if i > p.at and i < len(p.b) and p.b[i - 1] == 13 then i - 1 else i
+
+--- Whether the next line starts with `s`.
+next_is(p: P, s: str) -> bool uses none = p.next < len(p.b) and holds(p, at: p.next, end: len(p.b), s: s)
+
+--- Whether bytes `at` to `end` start with `s`. Two texts are compared by a copy of each, so this goes by bytes.
+holds(p: P, at: int, end: int, s: str) -> bool uses none =
+  let want = s.bytes()
+  if at + len(want) > end
+    return False
+  for i in range(len(want))
+    if p.b[at + i] != want[i]
+      return False
+  True
+
+--- Within a line.
+
+rest(p: P) -> str uses none = str(p.t.slice_bytes(p.at, p.end))
+
+blank(p: P, at: int) -> bool uses none = at < p.end and (p.b[at] == 32 or p.b[at] == 9)
+
+ws(var p: P) uses none =
+  while blank(p, p.at)
+    p.at += 1
+
+on(p: P, c: int) -> bool uses none = p.at < p.end and int(p.b[p.at]) == c
+
+eat(var p: P, c: int) -> bool uses none =
+  let hit = on(p, c)
+  if hit
+    p.at += 1
+  hit
+
+eat_text(var p: P, s: str) -> bool uses none =
+  let hit = holds(p, at: p.at, end: p.end, s: s)
+  if hit
+    p.at += s.byte_len()
+  hit
+
+expect(var p: P, s: str) fail str uses none =
+  if not eat_text(&p, s)
+    fail "expected `\(s)`, found `\(rest(p))`"
+
+--- A comma between two operands, with any space around it.
+comma(var p: P) fail str uses none =
+  ws(&p)
+  expect(&p, ",")?
+  ws(&p)
+
+ends(var p: P) fail str uses none =
+  ws(&p)
+  if p.at < p.end
+    fail "unexpected `\(rest(p))`"
+
+--- Whether a list has a first item: `close` ends it, or the `@` of a source line.
+opens(var p: P, close: int) -> bool uses none =
+  ws(&p)
+  p.at < p.end and not on(p, close) and not on(p, 64)
+
+--- Whether a list goes on: passes the comma.
+goes_on(var p: P) -> bool uses none =
+  ws(&p)
+  if not eat(&p, 44)
+    return False
+  ws(&p)
+  True
+
+is_digit(c: int) -> bool uses none = c >= 48 and c <= 57
+
+--- Letters, digits, `_` and `.`.
+word(var p: P) -> str uses none =
+  let from = p.at
+  while p.at < p.end
+    let c = int(p.b[p.at])
+    if not ((c >= 97 and c <= 122) or is_digit(c) or c == 95 or c == 46 or (c >= 65 and c <= 90))
+      break
+    p.at += 1
+  str(p.t.slice_bytes(from, p.at))
+
+--- The number that `b[from:to]` spells in digits alone, unless it is over 32 bits.
+number(b: Bytes, from: int, to: int) -> int? uses none =
+  var v = 0
+  for i in range(from, to)
+    let c = int(b[i])
+    if not is_digit(c) or v > 4294967295
+      return None
+    v = v * 10 + c - 48
+  if from == to or v > 4294967295
+    return None
+  Some(v)
+
+num(var p: P) -> int fail str uses none =
+  var i = p.at
+  while i < p.end and is_digit(int(p.b[i]))
+    i += 1
+  let v = number(p.b, from: p.at, to: i)
+  match v
+    Some(n) ->
+      p.at = i
+      n
+    None ->
+      fail "expected a number, found `\(rest(p))`"
+
+local(var p: P) -> int fail str uses none =
+  if not eat(&p, 37)
+    fail "expected a local, found `\(rest(p))`"
+  num(&p)?
+
+block_id(var p: P) -> int fail str uses none =
+  expect(&p, "bb")?
+  num(&p)?
+
+fn_id(var p: P) -> int fail str uses none =
+  expect(&p, "fn")?
+  num(&p)?
+
+--- A quoted string, its escapes those of Yan (15.1, RFC 0162).
+quoted(var p: P) -> str fail str uses none =
+  expect(&p, "\"")?
+  var out: List[str] = []
+  var from = p.at
+  while p.at < p.end
+    let c = int(p.b[p.at])
+    if c == 34
+      let last = str(p.t.slice_bytes(from, p.at))
+      p.at += 1
+      if len(out) == 0
+        return last
+      out.append(last)
+      return "".join(out)
+    if c == 92
+      out.append(str(p.t.slice_bytes(from, p.at)))
+      p.at += 1
+      out.append(escape(&p)?.to_str())
+      from = p.at
+    else
+      p.at += 1
+  fail "a string does not end"
+
+escape(var p: P) -> char fail str uses none =
+  if p.at >= p.end
+    fail "a string does not end"
+  let c = int(p.b[p.at])
+  p.at += 1
+  if c == 110
+    return "\n"
+  if c == 114
+    return "\r"
+  if c == 116
+    return "\t"
+  if c == 92
+    return "\\"
+  if c == 34
+    return "\""
+  if c == 39
+    return "'"
+  if c == 48 and not (p.at < p.end and is_digit(int(p.b[p.at])))
+    return "\0"
+  let braced = c == 117 and eat(&p, 123)
+  if c != 120 and not braced
+    fail "not an escape of a string"
+  let from = p.at
+  var v = 0
+  while p.at < p.end and p.at - from < (if braced then 6 else 2) and hex(int(p.b[p.at])) >= 0
+    v = v * 16 + hex(int(p.b[p.at]))
+    p.at += 1
+  if p.at == from or (braced and not eat(&p, 125)) or (not braced and p.at - from < 2)
+    fail "an escape has the wrong number of digits"
+  chr(v) else fail "an escape names no character"
+
+--- The value of a hex digit, or -1.
+hex(c: int) -> int uses none =
+  if is_digit(c)
+    return c - 48
+  if c >= 97 and c <= 102
+    return c - 87
+  if c >= 65 and c <= 70
+    return c - 55
+  return -1
+
+--- Types.
+
+int_ty(w: str) -> mir.IntTy fail str uses none =
+  let b = w.bytes()
+  if len(b) > 1 and (b[0] == 105 or b[0] == 117)
+    match number(b, from: 1, to: len(b))
+      Some(n) ->
+        if n >= 1 and n <= 64
+          return mir.IntTy(bits: n, signed: b[0] == 105)
+      None -> ()
+  fail "expected a type, found `\(w)`"
+
+ty_of(w: str) -> mir.Ty fail str uses none =
+  if w == "ptr"
+    return mir.Ptr()
+  if w == "bool"
+    return mir.Bool()
+  if w == "unit"
+    return mir.Unit()
+  if w == "f64"
+    return mir.F64()
+  mir.Int(t: int_ty(w)?)
+
+ty(var p: P) -> mir.Ty fail str uses none = ty_of(word(&p))?
+
+--- `(ty, ty, ...)`
+tys(var p: P) -> mir.Run fail str uses none =
+  expect(&p, "(")?
+  let from = len(p.m.tys)
+  if opens(&p, 41)
+    loop
+      let t = ty(&p)?
+      p.m.tys.append(t)
+      if not goes_on(&p)
+        break
+  expect(&p, ")")?
+  mir.Run(at: from, len: len(p.m.tys) - from)
+
+--- Operands.
+
+--- Where the operand at `p.at` ends.
+token_end(p: P) -> int uses none =
+  let nan = holds(p, at: p.at, end: p.end, s: "nan")
+  var i = p.at
+  while i < p.end
+    let c = int(p.b[i])
+    if c == 44 or c == 41 or c == 93 or c == 40 or c == 91 or c == 32 or c == 9 or (c == 58 and not nan)
+      break
+    i += 1
+  i
+
+operand(var p: P) -> mir.Operand fail str uses none =
+  if holds(p, at: p.at, end: p.end, s: "()")
+    p.at += 2
+    return mir.UnitLit()
+  let end = token_end(p)
+  let o = operand_at(p, from: p.at, end: end)
+  match o
+    Some(v) ->
+      p.at = end
+      v
+    None ->
+      fail "expected an operand, found `\(rest(p))`"
+
+--- The operand that bytes `from` to `end` spell.
+operand_at(p: P, from: int, end: int) -> mir.Operand? uses none =
+  if from == end
+    return None
+  let c = int(p.b[from])
+  if c == 37
+    return id_at(p, from: from + 1, end: end, make: (n) -> mir.Local(n))
+  if is_digit(c) or c == 45
+    return number_at(p, from: from, end: end)
+  if c == 115
+    return id_at(p, from: from + 1, end: end, make: (n) -> mir.StrRef(n))
+  if c == 102 and holds(p, at: from, end: end, s: "fn")
+    return id_at(p, from: from + 2, end: end, make: (n) -> mir.FnRef(n))
+  if c == 99 and holds(p, at: from, end: end, s: "cfn")
+    return id_at(p, from: from + 3, end: end, make: (n) -> mir.CFnRef(n))
+  let w = str(p.t.slice_bytes(from, end))
+  if w == "true"
+    return Some(mir.BoolLit(True))
+  if w == "false"
+    return Some(mir.BoolLit(False))
+  if w == "inf"
+    return Some(mir.FloatLit(bits: 0x7ff0000000000000))
+  if w.startswith("nan:0x")
+    return nan_at(p, from: from + 6, end: end)
+  None
+
+id_at(p: P, from: int, end: int, make: (int) -> mir.Operand) -> mir.Operand? uses none =
+  match number(p.b, from: from, to: end)
+    Some(n) -> Some(make(n))
+    None -> None
+
+nan_at(p: P, from: int, end: int) -> mir.Operand? uses none =
+  if from == end or end - from > 16
+    return None
+  var bits: u64 = 0
+  for i in range(from, end)
+    let d = hex(int(p.b[i]))
+    if d < 0
+      return None
+    bits = bits * 16 + wrap_as[u64](d)
+  if (bits & 0x7fffffffffffffff) > 0x7ff0000000000000
+    return Some(mir.FloatLit(bits: bits))
+  None
+
+--- An integer, or a float, which has a `.` or an exponent.
+number_at(p: P, from: int, end: int) -> mir.Operand? uses none =
+  let negative = p.b[from] == 45
+  let first = if negative then from + 1 else from
+  var i = first
+  while i < end and is_digit(int(p.b[i]))
+    i += 1
+  if i == end and i > first
+    return integer_at(p.b, from: first, end: end, negative: negative)
+  let w = str(p.t.slice_bytes(from, end))
+  if w == "-inf"
+    return Some(mir.FloatLit(bits: math.to_bits(-math.inf)))
+  if i == first or not is_float(p.b, at: i, end: end)
+    return None
+  let x = w.parse_float() else return None
+  Some(mir.FloatLit(bits: math.to_bits(x)))
+
+--- Whether `[. digits] [e [+-] digits]`, one of them there, is all that lies between `at` and `end`.
+is_float(b: Bytes, at: int, end: int) -> bool uses none =
+  var i = at
+  var marks = 0
+  if i < end and b[i] == 46
+    marks += 1
+    i += 1
+    while i < end and is_digit(int(b[i]))
+      i += 1
+  if i < end and (b[i] == 101 or (b[i] == 69 and marks == 1))
+    marks += 1
+    i += 1
+    if i < end and (b[i] == 43 or b[i] == 45)
+      i += 1
+    let digits = i
+    while i < end and is_digit(int(b[i]))
+      i += 1
+    if i == digits
+      return False
+  marks > 0 and i == end
+
+integer_at(b: Bytes, from: int, end: int, negative: bool) -> mir.Operand? uses none =
+  -- Summed below zero, where one more number lies than above it.
+  let least: i128 = -170141183460469231731687303715884105728
+  var v: i128 = 0
+  for i in range(from, end)
+    let d = wrap_as[i128](int(b[i]) - 48)
+    if v < (least + d + 9) // 10
+      return None
+    v = v * 10 - d
+  if negative
+    return Some(mir.IntLit(v))
+  if v == least
+    return None
+  Some(mir.IntLit(-v))
+
+--- `(operand, ...)`
+args(var p: P) -> mir.Run fail str uses none =
+  expect(&p, "(")?
+  let r = operands(&p, 41)?
+  expect(&p, ")")?
+  r
+
+--- Operands up to `close`, or to the end of the line where that is -1.
+operands(var p: P, close: int) -> mir.Run fail str uses none =
+  let from = len(p.m.operands)
+  if opens(&p, close)
+    loop
+      let o = operand(&p)?
+      p.m.operands.append(o)
+      if not goes_on(&p)
+        break
+  mir.Run(at: from, len: len(p.m.operands) - from)
+
+--- Blocks, `[bb1, bb2]`.
+block_ids(var p: P) -> mir.Run fail str uses none =
+  expect(&p, "[")?
+  let from = len(p.m.ids)
+  if opens(&p, 93)
+    loop
+      let b = block_id(&p)?
+      p.m.ids.append(b)
+      if not goes_on(&p)
+        break
+  expect(&p, "]")?
+  mir.Run(at: from, len: len(p.m.ids) - from)
+
+--- The rest of a part after its `[`: `word]`, `+offset:size]` or `+offset:size/align]`.
+part(var p: P) -> mir.Part fail str uses none =
+  var out = mir.Part(offset: 0, size: 8, align: 8)
+  if eat(&p, 43)
+    out.offset = num(&p)?
+    expect(&p, ":")?
+    out.size = num(&p)?
+    if out.size != 1 and out.size != 2 and out.size != 4 and out.size != 8
+      fail "a cell has 1, 2, 4 or 8 bytes, not \(out.size)"
+    out.align = out.size
+    if eat(&p, 47)
+      out.align = num(&p)?
+    if out.align > out.size or (out.align != 1 and out.align != 2 and out.align != 4 and out.align != 8)
+      fail "a cell of \(out.size) bytes at a multiple of \(out.align)"
+  else
+    let w = num(&p)?
+    if w > 536870911
+      fail "word \(w) is past the largest block"
+    out.offset = 8 * w
+  expect(&p, "]")?
+  out
+
+--- A place, as `move` names it.
+place(var p: P) -> mir.Loc fail str uses none =
+  let o = operand(&p)?
+  if eat(&p, 91)
+    return mir.InBlock(base: o, part: part(&p)?)
+  match o
+    mir.Local(id) -> mir.InLocal(id)
+    mir.IntLit(_) | mir.FloatLit(_) | mir.BoolLit(_) | mir.UnitLit() | mir.StrRef(_) | mir.FnRef(_) | mir.CFnRef(_) ->
+      fail "expected a place"
+
+--- Instructions.
+
+--- The instruction on the line, up to its `@line`.
+inst(var p: P) -> mir.Inst fail str uses none =
+  let from = len(p.m.ids)
+  if on(p, 37)
+    loop
+      let id = local(&p)?
+      p.m.ids.append(id)
+      if not goes_on(&p)
+        break
+    expect(&p, "=")?
+    ws(&p)
+  let dsts = mir.Run(at: from, len: len(p.m.ids) - from)
+  let w = word(&p)
+  if w == "copy"
+    ws(&p)
+    let src = operand(&p)?
+    return mir.Copy(dst: one(p, dsts)?, src: src)
+  if w == "call"
+    ws(&p)
+    let callee = fn_id(&p)?
+    return mir.Call(dsts: dsts, callee: callee, args: args(&p)?)
+  if w.startswith("rt.")
+    let f = p.names.calls.get(tail(w, 3)) else fail "unknown runtime function `\(w)`"
+    let xs = args(&p)?
+    return mir.CallRt(dst: at_most_one(p, dsts)?, f: f, args: xs)
+  if w == "move"
+    none(dsts)?
+    ws(&p)
+    return mir.Move(places: places(&p)?)
+  if w == "load"
+    ws(&p)
+    let base = operand(&p)?
+    expect(&p, "[")?
+    let c = part(&p)?
+    return mir.Load(dst: one(p, dsts)?, base: base, part: c)
+  if w == "store"
+    none(dsts)?
+    ws(&p)
+    let base = operand(&p)?
+    expect(&p, "[")?
+    let c = part(&p)?
+    comma(&p)?
+    return mir.Store(base: base, part: c, src: operand(&p)?)
+  if w == "call_indirect"
+    ws(&p)
+    let code = operand(&p)?
+    let xs = args(&p)?
+    let params = after_colon(&p)?
+    return mir.CallIndirect(dsts: dsts, code: code, args: xs, params: params, results: after_arrow(&p)?)
+  if w == "addr"
+    ws(&p)
+    let id = local(&p)?
+    return mir.AddrOf(dst: one(p, dsts)?, id: id)
+  if w == "freeze"
+    none(dsts)?
+    ws(&p)
+    let base = operand(&p)?
+    comma(&p)?
+    return mir.Freeze(base: base, owner: local(&p)?)
+  if w == "thaw"
+    none(dsts)?
+    ws(&p)
+    return mir.Thaw(owner: local(&p)?)
+  if w == "fence"
+    none(dsts)?
+    return mir.Fence(order: order(&p)?)
+  if w.startswith("ptr.")
+    return ptr_to(&p, dsts, tail(w, 4))?
+  if w.startswith("retag.")
+    none(dsts)?
+    return retag(&p, tail(w, 6))?
+  if w.startswith("atomic.")
+    return atomic(&p, dsts, tail(w, 7))?
+  if w.startswith("arm.")
+    none(dsts)?
+    return arm(&p, tail(w, 4))?
+  let (t, op) = scalar(p, w)?
+  let xs = operands(&p, -1)?
+  mir.Compute(dst: at_most_one(p, dsts)?, op: op, ty: t, args: xs)
+
+tail(w: str, n: int) -> str uses none = str(w.slice_bytes(n, w.byte_len()))
+
+none(dsts: mir.Run) fail str uses none =
+  if dsts.len > 0
+    fail "this instruction has no result"
+
+one(p: P, dsts: mir.Run) -> int fail str uses none =
+  if dsts.len != 1
+    fail "this instruction has one result"
+  p.m.ids[dsts.at]
+
+at_most_one(p: P, dsts: mir.Run) -> int? fail str uses none =
+  if dsts.len == 0
+    return None
+  Some(one(p, dsts)?)
+
+--- `: (ty, ...)`
+after_colon(var p: P) -> mir.Run fail str uses none =
+  ws(&p)
+  expect(&p, ":")?
+  ws(&p)
+  tys(&p)?
+
+--- `-> (ty, ...)`
+after_arrow(var p: P) -> mir.Run fail str uses none =
+  ws(&p)
+  expect(&p, "->")?
+  ws(&p)
+  tys(&p)?
+
+places(var p: P) -> mir.Run fail str uses none =
+  let from = len(p.m.places)
+  if opens(&p, -1)
+    loop
+      let l = place(&p)?
+      p.m.places.append(l)
+      if not goes_on(&p)
+        break
+  mir.Run(at: from, len: len(p.m.places) - from)
+
+order(var p: P) -> mir.MemOrder fail str uses none =
+  ws(&p)
+  let w = word(&p)
+  p.names.orders.get(w) else fail "unknown memory order `\(w)`"
+
+ptr_to(var p: P, dsts: mir.Run, name: str) -> mir.Inst fail str uses none =
+  let op = p.names.ptr.get(name) else fail "unknown pointer operation `\(name)`"
+  ws(&p)
+  let base = operand(&p)?
+  var whose: mir.Operand? = None
+  if name == "with"
+    comma(&p)?
+    whose = Some(operand(&p)?)
+  mir.PtrTo(dst: one(p, dsts)?, op: op, base: base, whose: whose)
+
+retag(var p: P, name: str) -> mir.Inst fail str uses none =
+  let protected = name.endswith(".protected")
+  let word = if protected then str(name.slice_bytes(0, name.byte_len() - 10)) else name
+  var kind = mir.Unique()
+  if word == "frozen"
+    kind = mir.Frozen()
+  else if word == "cell"
+    kind = mir.InCell()
+  else if word != "unique"
+    fail "unknown retag `\(name)`"
+  ws(&p)
+  let id = local(&p)?
+  comma(&p)?
+  var size: int? = None
+  if not eat_text(&p, "list")
+    size = Some(num(&p)?)
+  mir.Retag(id: id, size: size, kind: kind, protected: protected)
+
+atomic(var p: P, dsts: mir.Run, name: str) -> mir.Inst fail str uses none =
+  let (first, _, last) = name.partition(".")
+  let op = p.names.atomic.get(first) else fail "unknown atomic operation `\(first)`"
+  let t = ty_of(last)?
+  let o = order(&p)?
+  let failure = order(&p)?
+  ws(&p)
+  let base = operand(&p)?
+  let from = len(p.m.operands)
+  while goes_on(&p)
+    let x = operand(&p)?
+    p.m.operands.append(x)
+  mir.Atomic(dst: at_most_one(p, dsts)?, op: op, ty: t, order: o, failure: failure, base: base, args: mir.Run(at: from, len: len(p.m.operands) - from))
+
+arm(var p: P, name: str) -> mir.Inst fail str uses none =
+  if name == "enter"
+    ws(&p)
+    return mir.Arm(mir.ArmEnter(num(&p)?))
+  if name == "fork"
+    return mir.Arm(mir.ArmFork())
+  if name == "exit"
+    return mir.Arm(mir.ArmExit())
+  if name == "join"
+    return mir.Arm(mir.ArmJoin())
+  if name == "leave"
+    return mir.Arm(mir.ArmLeave())
+  fail "unknown instruction `arm.\(name)`"
+
+--- `ty.op` or `ty.op.ty`.
+scalar(p: P, w: str) -> (mir.Ty, mir.ScalarOp) fail str uses none =
+  let (first, dot, op) = w.partition(".")
+  if dot == ""
+    fail "unknown instruction `\(w)`"
+  let t = ty_of(first)?
+  let (name, second, to) = op.partition(".")
+  if second == ""
+    let known = p.names.scalar.get(name) else fail "unknown operation `\(name)`"
+    return (t, known)
+  if name == "wrap_as"
+    return (t, mir.WrapAs(int_ty(to)?))
+  if name == "sat_as"
+    return (t, mir.SatAs(int_ty(to)?))
+  if name == "checked_as"
+    return (t, mir.CheckedAs(int_ty(to)?))
+  if name == "trunc_f64"
+    return (t, mir.TruncF64(int_ty(to)?))
+  fail "unknown instruction `\(w)`"
+
+--- Terminators.
+
+is_term(w: str) -> bool uses none =
+  w == "jump" or w == "br" or w == "ret" or w == "switch" or w == "panic" or w == "tailcall" or w == "tailcall_indirect" or w == "par" or w == "suspend" or w == "task_end" or w == "unwind"
+
+term(var p: P) -> mir.Term fail str uses none =
+  let w = word(&p)
+  ws(&p)
+  if w == "jump"
+    return mir.Jump(to: block_id(&p)?)
+  if w == "br"
+    let cond = operand(&p)?
+    comma(&p)?
+    let yes = block_id(&p)?
+    comma(&p)?
+    return mir.Branch(cond: cond, yes: yes, no: block_id(&p)?)
+  if w == "ret"
+    return mir.Return(vals: operands(&p, -1)?)
+  if w == "switch"
+    let on_local = local(&p)?
+    ws(&p)
+    let targets = block_ids(&p)?
+    ws(&p)
+    expect(&p, "else")?
+    ws(&p)
+    return mir.Switch(on: on_local, targets: targets, otherwise: block_id(&p)?)
+  if w == "tailcall"
+    let callee = fn_id(&p)?
+    return mir.TailCall(callee: callee, args: args(&p)?)
+  if w == "tailcall_indirect"
+    let code = operand(&p)?
+    let xs = args(&p)?
+    let params = after_colon(&p)?
+    return mir.TailCallIndirect(code: code, args: xs, params: params, results: after_arrow(&p)?)
+  if w == "panic"
+    return panics(&p)?
+  if w == "par"
+    let tasks = block_ids(&p)?
+    ws(&p)
+    expect(&p, "join")?
+    ws(&p)
+    return mir.Par(tasks: tasks, join: block_id(&p)?)
+  if w == "suspend"
+    return mir.Suspend(resume: block_id(&p)?)
+  if w == "task_end"
+    return mir.TaskEnd()
+  if w == "unwind"
+    return mir.Unwind(drops: block_id(&p)?)
+  fail "unknown terminator `\(w)`"
+
+--- `"kind"`, or `"kind" (name: value, ...) msg operand`.
+panics(var p: P) -> mir.Term fail str uses none =
+  let kind = kind_id(&p, quoted(&p)?)
+  ws(&p)
+  if not eat(&p, 40)
+    return mir.Panic(kind: kind)
+  let from = len(p.m.operands)
+  if opens(&p, 41)
+    loop
+      let name = operand(&p)?
+      p.m.operands.append(name)
+      expect(&p, ":")?
+      ws(&p)
+      let v = operand(&p)?
+      p.m.operands.append(v)
+      if not goes_on(&p)
+        break
+  expect(&p, ")")?
+  ws(&p)
+  var msg: mir.Operand? = None
+  if eat_text(&p, "msg")
+    ws(&p)
+    msg = Some(operand(&p)?)
+  mir.PanicFields(kind: kind, fields: mir.Run(at: from, len: len(p.m.operands) - from), msg: msg)
+
+kind_id(var p: P, kind: str) -> int uses none =
+  let known = p.names.kinds.get(kind)
+  if known is not None
+    return known
+  let id = len(p.m.kinds)
+  p.names.kinds[kind.copy()] = id
+  p.m.kinds.append(kind)
+  id
+
+--- The program, whose `main` it returns.
+
+program(var p: P) -> int fail str uses none =
+  step(&p)?
+  expect(&p, "mir ")?
+  let version = num(&p)?
+  ends(&p)?
+  if version != 1
+    fail "unsupported mir version \(version), this reader reads 1"
+  step(&p)?
+  expect(&p, "main ")?
+  let main = fn_id(&p)?
+  ends(&p)?
+  while next_is(p, "str ")
+    step(&p)?
+    expect(&p, "str ")?
+    dense(&p, len(p.m.strings))?
+    expect(&p, " ")?
+    let s = quoted(&p)?
+    p.m.strings.append(s)
+    ends(&p)?
+  loop
+    while p.next < len(p.b) and next_is_blank(p)
+      step(&p)?
+    if p.next >= len(p.b)
+      break
+    function(&p)?
+  main
+
+next_is_blank(p: P) -> bool uses none =
+  var i = p.next
+  while i < len(p.b) and (p.b[i] == 32 or (p.b[i] >= 9 and p.b[i] <= 13 and p.b[i] != 10))
+    i += 1
+  i >= len(p.b) or p.b[i] == 10
+
+--- Ids are in order from 0.
+dense(var p: P, want: int) fail str uses none =
+  let n = num(&p)?
+  if n != want
+    fail "ids are in order: expected \(want), found \(n)"
+
+function(var p: P) fail str uses none =
+  step(&p)?
+  let is_unsafe = eat_text(&p, "unsafe ")
+  expect(&p, "fn ")?
+  dense(&p, len(p.m.funcs))?
+  expect(&p, " ")?
+  let name = quoted(&p)?
+  expect(&p, "(")?
+  let locals = len(p.m.tys)
+  let shared = len(p.m.ids)
+  if opens(&p, 41)
+    loop
+      if eat_text(&p, "inout ")
+        p.m.ids.append(len(p.m.tys) - locals)
+      let t = ty(&p)?
+      p.m.tys.append(t)
+      if not goes_on(&p)
+        break
+  let params = len(p.m.tys) - locals
+  let inouts = mir.Run(at: shared, len: len(p.m.ids) - shared)
+  expect(&p, ")")?
+  expect(&p, " -> ")?
+  -- The locals go on after the parameters, so the results stand in front of them.
+  let results = tys(&p)?
+  expect(&p, " {")?
+  ends(&p)?
+  let from = len(p.m.tys)
+  for i in range(params)
+    p.m.tys.append(p.m.tys[locals + i].copy())
+  let pins = len(p.m.pins)
+  loop
+    if next_is(p, "  local ")
+      step(&p)?
+      expect(&p, "  local %")?
+      dense(&p, len(p.m.tys) - from)?
+      expect(&p, ": ")?
+      let t = ty(&p)?
+      p.m.tys.append(t)
+    else if next_is(p, "  pin ")
+      step(&p)?
+      expect(&p, "  pin ")?
+      pin(&p)?
+    else
+      break
+    ends(&p)?
+  let count = len(p.m.tys) - from
+  let blocks = len(p.m.blocks)
+  while next_is(p, "bb")
+    block(&p, len(p.m.blocks) - blocks)?
+  step(&p)?
+  expect(&p, "}")?
+  ends(&p)?
+  p.m.funcs.append(mir.Func(name: name, is_unsafe: is_unsafe, params: params, shared: inouts, results: results, locals: mir.Run(at: from, len: count), pins: mir.Run(at: pins, len: len(p.m.pins) - pins), blocks: mir.Run(at: blocks, len: len(p.m.blocks) - blocks)))
+
+--- A pinned value: its locals, a word each, or its size and the part each local is.
+pin(var p: P) fail str uses none =
+  ws(&p)
+  let words = on(p, 37)
+  var size = 0
+  if not words
+    size = num(&p)?
+    expect(&p, ":")?
+  let from = len(p.m.slots)
+  if opens(&p, -1)
+    loop
+      let id = local(&p)?
+      var at = mir.Part(offset: size, size: 8, align: 8)
+      if words
+        size += 8
+      else
+        expect(&p, "[")?
+        at = part(&p)?
+      p.m.slots.append(mir.Slot(id: id, part: at))
+      if not goes_on(&p)
+        break
+  p.m.pins.append(mir.Pin(size: size, slots: mir.Run(at: from, len: len(p.m.slots) - from)))
+
+block(var p: P, id: int) fail str uses none =
+  step(&p)?
+  expect(&p, "bb")?
+  dense(&p, id)?
+  expect(&p, ":")?
+  ends(&p)?
+  let from = len(p.m.insts)
+  loop
+    step(&p)?
+    if not holds(p, at: p.at, end: p.end, s: "  ")
+      fail "bb\(id) has no terminator"
+    ws(&p)
+    if p.at >= p.end
+      fail "bb\(id) has no terminator"
+    if not on(p, 37) and is_term(head(p))
+      let t = term(&p)?
+      ends(&p)?
+      p.m.blocks.append(mir.Block(insts: mir.Run(at: from, len: len(p.m.insts) - from), term: t))
+      return
+    let i = inst(&p)?
+    ws(&p)
+    let line = if eat(&p, 64) then num(&p)? else 0
+    ends(&p)?
+    p.m.insts.append(i)
+    p.m.lines.append(line)
+
+--- The line up to a space or a `(`.
+head(p: P) -> str uses none =
+  var i = p.at
+  while i < p.end and p.b[i] != 32 and p.b[i] != 40
+    i += 1
+  str(p.t.slice_bytes(p.at, i))

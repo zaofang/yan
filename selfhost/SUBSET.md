@@ -19,9 +19,10 @@ A feature enters with one pull request: the case, the row here, and the word it 
 | Views | `conformance/yn/run/ownership/closure_returned_from_view.yn` |
 | `or` patterns, list patterns | `conformance/yn/run/ownership/or_pattern_binders_owned_fields.yn`, `conformance/yn/run/match/slice_patterns_cover_lists.yn` |
 | Integers of a width, checked and explicit conversions | `conformance/yn/run/numbers/checked_cast.yn`, `conformance/yn/run/numbers/explicit_conversions.yn` |
+| `i128`, the bits of a float, text to a float | `conformance/yn/run/selfhost/wide_numbers_and_float_bits.yn` |
 | `env` arguments | `conformance/yn/run/replay_env_ops.yn` |
 | Under `ffi/` only: `unsafe`, `Ptr`, extern blocks | `conformance/yn/run/stage0/ffi/extern_scalar_calls.yn`, `conformance/yn/run/stage0/ffi/c_string_locals.yn` |
 
 Not in it, and refused by the check: `Rc`, `Arc`, `Weak`, `Mutex`, `RwLock`, `Cell`, `RefCell`,
-atomics, actors, channels, `nondet`, the wall clock and random numbers. Floats are left to the
-programs that the compiler compiles.
+atomics, actors, channels, `nondet`, the wall clock and random numbers. Floats are only read, kept as
+their bits and printed; the compiler computes with none.

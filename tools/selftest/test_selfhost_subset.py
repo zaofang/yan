@@ -12,6 +12,14 @@ def test_words_outside_the_subset() -> None:
     assert found("f(p: Ptr[int]) = ()\n", "selfhost/llvm/ffi/a.yn") == []
 
 
+def test_names_a_package_declares_are_its_own() -> None:
+    source = "pkg type Ty = Int(n: int) | Ptr()\n\nf(t: Ty, a: Atomic) -> Ty = Ptr()\n"
+    own = selfhost_subset.declared([source])
+    assert own == {"Ty", "Int", "Ptr"}
+    found = list(selfhost_subset.scan("selfhost/mir/src/a.yn", source, own))
+    assert [e.split("`")[1] for e in found] == ["Atomic"]
+
+
 def test_comments_and_text_are_no_code() -> None:
     assert found('-- an Rc\nf() -> str = "extern \\"Arc\\" Ptr"\n') == []
     assert found('f() -> str = "Rc \\(g(Mutex(1), "Arc")) Weak"\n') == ["Mutex"]
