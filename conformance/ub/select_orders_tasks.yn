@@ -2,27 +2,31 @@
 -- note: a receive through a select orders the sender before the receiving task under `par concurrent` (#1319)
 -- ub: none
 
+type Shared = { p: Ptr[int] }
+
+unsafe impl Sync for Shared  -- safety: the channel orders the two writes (6.8: no races)
+
 pick(var a: Receiver[int], var b: Receiver[int]) -> int fail Cancelled | Timeout uses nondet, time =
   select
     a.recv() is Some(v) -> v
     b.recv() is None -> 0 - 1
 
-writer(p: Ptr[int], var s: Sender[int]) fail Cancelled uses nondet =
+writer(at: Shared, var s: Sender[int]) fail Cancelled uses nondet =
   unsafe
-    p.write(1)
+    at.p.write(1)
   s.send(5)?
 
-reader(p: Ptr[int], var a: Receiver[int], var b: Receiver[int]) -> int fail Cancelled | Timeout uses nondet, time =
+reader(at: Shared, var a: Receiver[int], var b: Receiver[int]) -> int fail Cancelled | Timeout uses nondet, time =
   let got = pick(&a, &b)?
   unsafe
-    p.write(2)
+    at.p.write(2)
   got
 
 main() fail Cancelled | Timeout uses nondet, time =
   let (ta, ra) = Channel[int](1)
   let (tb, rb) = Channel[int](1)
   var x = 0
-  let p = Ptr.of(&x)
+  let at = Shared(p: Ptr.of(&x))
   var a = ra
   var b = rb
   var sa = ta
@@ -30,6 +34,6 @@ main() fail Cancelled | Timeout uses nondet, time =
   var out = 0
   with sched = sequential()
     par concurrent
-      writer(p, &sa)?
-      out = reader(p, &a, &b)?
+      writer(at, &sa)?
+      out = reader(at, &a, &b)?
   assert out == 5

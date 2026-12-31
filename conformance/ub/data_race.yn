@@ -2,11 +2,15 @@
 -- note: two unsynchronized writes through a raw pointer (assumption A11)
 -- ub: 1
 
+type Shared = { p: Ptr[int] }
+
+unsafe impl Sync for Shared  -- safety: none, the two writes race (6.8: no races)
+
 main() =
   var x = 0
-  let p = Ptr.of(&x)
+  let s = Shared(p: Ptr.of(&x))
   par
     unsafe
-      p.write(1)
+      s.p.write(1)
     unsafe
-      p.write(2)
+      s.p.write(2)
