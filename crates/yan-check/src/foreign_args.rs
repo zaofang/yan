@@ -11,7 +11,8 @@ use yan_core::ast::{Arg, Atom, Call, Conv, Named, Type, XItem, XParam};
 
 use crate::{Cx, default_policy};
 
-/// An extern function item, as a call meets it: the capability of its library, `None` for an
+/// An extern function item, or a static one, which a call without arguments reads (12.1), as a call
+/// meets it: the capability of its library, `None` for an
 /// item marked `uses none` (12.2, R673), whether it is `safe` (a call of one that is not is an
 /// unsafe operation, 12.1, `unsafe_ops`), and its signature.
 #[derive(Clone)]
@@ -24,7 +25,7 @@ pub(crate) struct Foreign<'m> {
 }
 
 impl<'m> Foreign<'m> {
-    /// The item `xi` declares, a function's, with its library's capability `cap`.
+    /// The item `xi` declares, a function's or a static's, with its library's capability `cap`.
     pub(crate) fn of(xi: &'m XItem, cap: Option<Named>) -> Option<Self> {
         match xi {
             XItem::Fn {
@@ -40,7 +41,14 @@ impl<'m> Foreign<'m> {
                 variadic: *variadic,
                 ret,
             }),
-            _ => None,
+            XItem::Static { safe, ty, .. } => Some(Foreign {
+                cap,
+                safe: *safe,
+                params: &[],
+                variadic: false,
+                ret: ty,
+            }),
+            XItem::Type { .. } => None,
         }
     }
 }

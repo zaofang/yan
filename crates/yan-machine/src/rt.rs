@@ -2690,6 +2690,9 @@ impl Machine<'_> {
                         "an extern call that reads the error slot (RFC 0135) in the machine",
                     );
                 }
+                if a[2].int() as i64 & yan_rt::ffi::READ != 0 {
+                    return unsupported("a read of an extern static in the machine");
+                }
                 let link = self.str_of(a[0].addr())?;
                 let sym = self.str_of(a[1].addr())?;
                 let mut ints = [0i64; yan_rt::ffi::INTS];

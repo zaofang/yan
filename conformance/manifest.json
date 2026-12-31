@@ -25334,6 +25334,36 @@
    ]
   },
   {
+   "path": "yn/fail/ffi/e903_extern_static_read.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "12.1",
+    "12.2"
+   ],
+   "rows": [
+    "R1597"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E301",
+     "line": 14,
+     "col": 27
+    },
+    {
+     "code": "E903",
+     "line": 17,
+     "col": 15
+    },
+    {
+     "code": "E201",
+     "line": 18,
+     "col": 15
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ffi/e903_unsafe_call_outside_block.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -25388,6 +25418,31 @@
      "code": "E903",
      "line": 12,
      "col": 27
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ffi/e904_extern_static_type.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "12.1",
+    "12.3"
+   ],
+   "rows": [
+    "R1597"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E904",
+     "line": 9,
+     "col": 22
+    },
+    {
+     "code": "E904",
+     "line": 10,
+     "col": 22
     }
    ]
   },
@@ -30631,6 +30686,22 @@
    "flags": [],
    "expect": [],
    "stdout": "close 1\nfailed -1\nclose 3\ntaken 0\nclose 4\nassigned\npopped 8\nend\nclose 11\nslot\nclose 10\nouter\nclose 9\nclose 8\nclose 6\nclose 7\nclose 5\nclose 2\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/ffi/extern_static_is_read.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "12.1",
+    "12.2"
+   ],
+   "rows": [
+    "R1597"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1 2\n1\nTrue\n",
    "exit": 0
   },
   {

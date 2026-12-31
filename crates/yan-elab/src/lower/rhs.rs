@@ -63,6 +63,10 @@ impl Lower<'_, '_, '_> {
                 } else if let Some(t) = self.g.consts.get(n) {
                     self.lazy_as_value(n)?;
                     (Rhs::Atom(Atom::Name(n.clone(), at)), t.clone())
+                } else if self.g.extern_statics.contains(n) {
+                    // Reading an extern static is a call without arguments (12.1).
+                    let (r, t, _) = self.user_call(n, None, &[], at)?;
+                    (r, t)
                 } else if self.g.fns.get(n).is_some_and(|s| s.is_unsafe) {
                     self.err("E912", at, yan_diag::message("E912", &[("n", n)]));
                     (Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err)

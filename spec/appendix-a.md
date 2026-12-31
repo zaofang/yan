@@ -918,6 +918,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1594 | a write of a binding (a local or an `inout` parameter) or of a field that may still hold a `@linear` value drops it, so it is E412 at the write; what the right side consumes leaves first, so `x = f(x)` fills `x` again, and an `inout` parameter that such a call takes moves instead of being copied (#4695) | 5.4, 10.6 |
 | R1595 | an argument of a C variadic past its declared parameters is a C scalar, a `Ptr[T]`, an `Option[Ptr[T]]` or a `CStr` (E904 otherwise, a record by value too) and crosses as the target's C compiler passes it; more arguments than registers go on the stack, C strings among them (#1215 items 5 and 7) | 12.3 |
 | R1596 | a Yan Core capture list is complete: a closure's body names its parameters, its captures, its own bindings, module items and capabilities, and any other local of the enclosing function is E430 at its first use, with a fix that adds the capture; a `let` capture is the closure's own copy, which the body reads and never writes (E403) (RFC 0121 D3 and D4, #2193) | 4.6 |
+| R1597 | the name of an extern static reads it, one plain load each time; in Yan Core the read is a call without value arguments, so it needs the library's capability and, for an `unsafe` static, an `unsafe` block (E903); its type is a C scalar, a `Ptr`, an `Option[Ptr[T]]` or a `@layout(c)` record (E904 otherwise) (RFC 0243, #4604) | 12.1 |
 
 <!-- /rows -->
 

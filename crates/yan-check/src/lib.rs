@@ -682,7 +682,7 @@ pub(crate) enum ModuleName {
     Ctor(Option<Type>),
     /// A `lazy` item, read by calling it (R1325).
     Lazy,
-    /// An extern static (12.1); typing its reads is #4604.
+    /// An extern static, read by calling it (12.1).
     Static,
 }
 
@@ -895,11 +895,15 @@ impl<'m> Globals<'m> {
                         if let XItem::Static { name, .. } = xi {
                             g.statics.insert(name.clone());
                         }
-                        if let XItem::Fn {
-                            name, uses_none, ..
-                        } = xi
-                        {
-                            let cap = yan_core::facts::foreign_capability(&x.lib, *uses_none);
+                        let item = match xi {
+                            XItem::Fn {
+                                name, uses_none, ..
+                            } => Some((name, *uses_none)),
+                            XItem::Static { name, .. } => Some((name, false)),
+                            XItem::Type { .. } => None,
+                        };
+                        if let Some((name, uses_none)) = item {
+                            let cap = yan_core::facts::foreign_capability(&x.lib, uses_none);
                             if let Some(f) = foreign_args::Foreign::of(xi, cap) {
                                 g.foreign.insert(name.clone(), f.clone());
                                 g.foreign.insert(format!("{}.{name}", x.lib), f);
