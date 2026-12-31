@@ -1,0 +1,40 @@
+-- spec: 8.4
+-- rows: R1609
+-- note: a clause's names and call are checked as a body's are: it reads the parameters, and an `ensures` alone reads `out` and the `old_p` of a parameter `p` (#4300)
+-- expect: E200 at 14:47
+-- expect: E200 at 18:63
+-- expect: E200 at 22:64
+-- expect: E200 at 26:59
+-- expect: E200 at 30:65
+-- expect: E202 at 34:40
+-- expect: E201 at 38:64
+
+module conf.contract_clause_names
+
+fn unknown_callee(let n: i64) -> i64 requires nope(let n) {
+    ret n
+}
+
+fn unknown_name(let n: i64) -> i64 requires eq_i64(let n, let zz) {
+    ret n
+}
+
+fn entry_value_on_entry(let n: i64) -> i64 requires eq_i64(let old_n, let n) {
+    ret n
+}
+
+fn result_on_entry(let n: i64) -> i64 requires eq_i64(let out, let n) {
+    ret n
+}
+
+fn entry_value_of_nothing(let n: i64) -> i64 ensures eq_i64(let old_q, let n) {
+    ret n
+}
+
+fn too_few(let n: i64) -> i64 requires lt_i64(let n) {
+    ret n
+}
+
+fn argument_type(let n: i64) -> i64 requires eq_i64(let n, let "x") {
+    ret n
+}

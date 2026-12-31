@@ -1280,6 +1280,8 @@ impl<'a, 'm> Fn<'a, 'm> {
 }
 
 /// The names a contract predicate reads, in first-use order.
+/// The names a clause reads, its callee first when that is a single name: a local closure, `out` or
+/// a snapshot.
 fn free_names(e: &y::Expr) -> Vec<String> {
     let atoms: Vec<&y::Atom> = match e {
         y::Expr::Atom(a) => vec![a],
@@ -1293,7 +1295,10 @@ fn free_names(e: &y::Expr) -> Vec<String> {
             })
             .collect(),
     };
-    let mut out: Vec<String> = Vec::new();
+    let mut out: Vec<String> = match e {
+        y::Expr::Call(c) if c.path.len() == 1 => vec![c.path[0].clone()],
+        _ => Vec::new(),
+    };
     for a in atoms {
         if let y::Atom::Name(n, _) = a
             && !out.contains(n)

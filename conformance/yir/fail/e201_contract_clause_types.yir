@@ -1,0 +1,58 @@
+-- spec: 8.4
+-- rows: R1609
+-- note: a `requires`, an `ensures`, an `example` without `panics`, a loop `invariant` and an `assert` are a `bool`, a `cost` bound is an integer, and none of them hands a failure on (#4300)
+-- expect: E201 at 26:45
+-- expect: E201 at 30:45
+-- expect: E201 at 34:46
+-- expect: E201 at 38:47
+-- expect: E201 at 42:47
+-- expect: E315 at 46:41
+-- expect: E201 at 51:12
+-- expect: E315 at 52:12
+-- expect: E201 at 54:23
+
+module conf.contract_clause_types
+
+pub record Bad {}
+
+fn may(let a: i64) -> bool fail Bad {
+    ret true
+}
+
+fn yes() -> bool {
+    ret true
+}
+
+fn integer_call(let n: i64) -> i64 requires add_checked_i64(let n, let 1) {
+    ret n
+}
+
+fn integer_name(let n: i64) -> i64 requires n {
+    ret n
+}
+
+fn integer_result(let n: i64) -> i64 ensures out {
+    ret n
+}
+
+fn integer_example(let n: i64) -> i64 example integer_example(let 1) {
+    ret n
+}
+
+fn bool_cost(let n: i64) -> i64 cost steps <= yes() {
+    ret n
+}
+
+fn can_fail(let n: i64) -> i64 requires may(let n) {
+    ret n
+}
+
+fn in_a_body(let n: i64) -> i64 {
+    assert n
+    assert may(let n)
+    var k: i64 = 0
+    loop 'l invariant k {
+        break 'l
+    }
+    ret n
+}

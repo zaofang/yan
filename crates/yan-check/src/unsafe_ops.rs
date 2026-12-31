@@ -93,6 +93,28 @@ impl Cx<'_, '_> {
         }
     }
 
+    /// E200 at `at` where the value read at `n`, through the fields `path`, names nothing (3.5,
+    /// #4622). A name that begins an item's path, as a type's does in `P.peek`, names an item no
+    /// backend has as a value yet (#4591), and so does one of `std`.
+    pub(crate) fn unnamed_value(&mut self, n: &str, path: &[String], at: Span) {
+        let begins = |q: &[String]| q.len() > 1 && q[0] == n;
+        let item = |k: &ItemKind| match k {
+            ItemKind::Fn(f) | ItemKind::Gen(f) => begins(&f.path),
+            ItemKind::Const(c) => begins(&c.path),
+            ItemKind::Lazy(l) => begins(&l.path),
+            ItemKind::Extern(_) => true,
+            _ => false,
+        };
+        let begun = n == "std" || self.g.declares_type(n) || self.g.traits.contains_key(n);
+        if self.names_nothing(&n.to_owned())
+            && self.extern_item(n).is_none()
+            && (path.is_empty() || !begun && !self.g.ast.items.iter().any(|it| item(&it.kind)))
+            && !(self.diags.iter()).any(|d| d.span == at)
+        {
+            self.cannot_find(&n.to_owned(), at);
+        }
+    }
+
     /// E903 at `at` where the value read at `n`, through the fields `path`, names an extern item
     /// marked `unsafe` outside every `unsafe` block, as the surfaces report the call of their
     /// closure (12.1, #4590); E017 where it names an extern item whose call would be legal there.

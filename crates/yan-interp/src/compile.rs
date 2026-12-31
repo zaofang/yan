@@ -811,6 +811,8 @@ pub(crate) fn compile_for(
 }
 
 /// The names a predicate reads, in first-use order.
+/// The names a clause reads, its callee first when that is a single name: a local closure, `out` or
+/// a snapshot.
 fn free_vars(e: &Expr) -> Vec<Name> {
     let atoms: Vec<&Atom> = match e {
         Expr::Atom(a) => vec![a],
@@ -824,7 +826,10 @@ fn free_vars(e: &Expr) -> Vec<Name> {
             })
             .collect(),
     };
-    let mut out: Vec<Name> = Vec::new();
+    let mut out: Vec<Name> = match e {
+        Expr::Call(c) if c.path.len() == 1 => vec![c.path[0].clone()],
+        _ => Vec::new(),
+    };
     for a in atoms {
         if let Atom::Name(n, _) = a
             && !out.contains(n)
