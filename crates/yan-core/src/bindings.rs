@@ -446,7 +446,7 @@ pub type CaptureTypes = HashMap<*const Closure, Vec<Option<Type>>>;
 
 /// [`CaptureTypes`] of the closure literals in a body with parameters `params`, at any depth.
 pub fn capture_types(m: &Module, params: &[Param], body: &Block) -> CaptureTypes {
-    walk(m, params, body, None).out
+    walk(m, params, body, None, Reading::Core).out
 }
 
 /// Each name a body with parameters `params` binds, by address and with its name, in walk order: a `let`'s and a
@@ -458,9 +458,21 @@ pub fn capture_types(m: &Module, params: &[Param], body: &Block) -> CaptureTypes
 /// are not among them. An arm of a `match` whose scrutinee has no declared type, a literal or a
 /// name the body does not bind, binds nothing here.
 pub fn binders(m: &Module, params: &[Param], body: &Block) -> Vec<(*const Name, Name)> {
-    walk(m, params, body, Some(Vec::new()))
+    walk(m, params, body, Some(Vec::new()), Reading::Lowered)
         .binders
         .unwrap_or_default()
+}
+
+/// Each name a body with parameters `params` binds, in walk order, as Yan Core reads it
+/// ([`Reading::Core`]): the binders [`binders`] lists, where a bare name in a part of a pattern or
+/// a `match` arm's pattern that names a variant binds nothing (R1558). The parameters `params`
+/// are not among them. A bare name used as a value names the binding of that name in scope
+/// before a module item (3.5), as the checker's lookup reads it; raise asks this to tell a
+/// local from a variant without fields by what the name resolves to, not by its spelling
+/// (`yan_hir`'s `variants`, #4513).
+pub fn core_binders(m: &Module, params: &[Param], body: &Block) -> Vec<Name> {
+    let found = walk(m, params, body, Some(Vec::new()), Reading::Core).binders;
+    found.into_iter().flatten().map(|(_, n)| n).collect()
 }
 
 fn walk<'m>(
@@ -468,11 +480,8 @@ fn walk<'m>(
     params: &[Param],
     body: &Block,
     binders: Option<Vec<(*const Name, Name)>>,
+    read: Reading,
 ) -> Captures<'m> {
-    let read = match binders {
-        Some(_) => Reading::Lowered,
-        None => Reading::Core,
-    };
     let mut w = Captures {
         m,
         scopes: vec![param_types(params)],
@@ -533,7 +542,7 @@ struct Captures<'m> {
     /// The binders the walk has met, by address, when [`binders`] asks for them.
     binders: Option<Vec<(*const Name, Name)>>,
     /// How a bare name in a pattern reads: as elaboration wrote it for [`binders`], else as
-    /// Yan Core reads it.
+    /// Yan Core reads it ([`capture_types`], [`core_binders`]).
     read: Reading,
 }
 

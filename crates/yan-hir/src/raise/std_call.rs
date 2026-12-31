@@ -208,7 +208,7 @@ impl<'a> Fold<'a> {
                 && let ExprKind::Call(f, xs) = &x.kind
                 && xs.is_empty()
                 && let ExprKind::Name(v) = &f.kind
-                && variant(v)
+                && variants::declared(v)
                 && std_sum_variant(module, v)
             {
                 *x = call(attr(name(module), v), Vec::new());
