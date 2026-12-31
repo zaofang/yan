@@ -1,0 +1,45 @@
+--- The calling convention of each function (RFC 0242 D4). Only `tailcc` promises that a tail call takes no stack, and
+--- its callee moves the stack pointer on every return, so it is for the functions of a tail call alone.
+
+--- The convention of each function of `p`, and of those called by their address, which all have the same.
+pkg type Conventions = { pkg fns: List[ffi.llvm.Convention], pkg by_address: ffi.llvm.Convention }
+
+pkg of(p: mir.Program) -> Conventions uses none =
+  var tail: List[bool] = []
+  for _ in range(len(p.funcs))
+    tail.append(False)
+  var given = tail.copy()
+  var indirect = False
+  for (i, f) in enumerate(p.funcs)
+    for k in range(f.blocks.at, f.blocks.at + f.blocks.len)
+      let block = p.blocks[k].copy()
+      for j in range(block.insts.at, block.insts.at + block.insts.len)
+        addressed(check.operands_of(p, p.insts[j]), &given)
+      addressed(check.term_operands(p, block.term), &given)
+      match block.term
+        mir.TailCall(callee, _) ->
+          tail[i] = True
+          tail[callee] = True
+        mir.TailCallIndirect(_, _, _, _) ->
+          tail[i] = True
+          indirect = True
+        mir.Jump(_) | mir.Branch(_, _, _) | mir.Switch(_, _, _) | mir.Return(_) | mir.Panic(_) | mir.PanicFields(_, _, _) | mir.Par(_, _) | mir.Suspend(_) | mir.TaskEnd() | mir.Unwind(_) -> ()
+  for i in range(len(tail))
+    indirect = indirect or (given[i] and tail[i])
+  if indirect
+    for i in range(len(tail))
+      tail[i] = given[i] or tail[i]
+  var fns: List[ffi.llvm.Convention] = []
+  for t in tail
+    fns.append(one(t))
+  Conventions(fns: fns, by_address: one(indirect))
+
+one(tail: bool) -> ffi.llvm.Convention uses none = if tail then ffi.llvm.Tailcc() else ffi.llvm.FastCall()
+
+--- Marks the functions whose address `xs` takes.
+addressed(xs: List[mir.Operand], var given: List[bool]) uses none =
+  for o in xs
+    match o
+      mir.FnRef(i) ->
+        given[i] = True
+      mir.Local(_) | mir.IntLit(_) | mir.FloatLit(_) | mir.BoolLit(_) | mir.UnitLit() | mir.StrRef(_) | mir.CFnRef(_) -> ()

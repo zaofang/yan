@@ -579,14 +579,20 @@ impl Machine<'_> {
     /// `rt.list_at`: element `i` of the list `l`, whose elements MIR says are `size` bytes. Native
     /// code indexes by that operand alone (#3345), so a size that is not the list's is a lowering
     /// fault here.
-    fn element(&mut self, l: Val, i: i128, size: i128) -> Result<Val, Stop> {
+    /// The list block `l`, whose elements the program takes to have `size` bytes.
+    fn sized(&mut self, l: Val, size: i128, what: &str) -> Result<List, Stop> {
         let list = *self.list(l)?;
         let have = list.of.size() as i128;
-        if size != have {
-            return Err(Stop::Fault(format!(
-                "list_at of {size} bytes on a list of {have}"
-            )));
+        if size == have {
+            return Ok(list);
         }
+        Err(Stop::Fault(format!(
+            "{what} of {size} bytes on a list of {have}"
+        )))
+    }
+
+    fn element(&mut self, l: Val, i: i128, size: i128) -> Result<Val, Stop> {
+        let list = self.sized(l, size, "list_at")?;
         if !(0..list.len as i128).contains(&i) {
             let n = list.len as i128;
             return Err(Stop::panic_with("bounds", yan_rt::panic_text::index(i, n)));
@@ -615,7 +621,7 @@ impl Machine<'_> {
     fn str_list<'a>(&mut self, parts: impl Iterator<Item = &'a str>) -> Result<Val, Stop> {
         let l = self.list_new(Stored::images(1));
         for p in parts {
-            let at = self.list_push(Val::I(i128::from(l)))?;
+            let at = self.list_push(Val::I(i128::from(l)), 8)?;
             let h = self.new_str(p);
             self.write_words(at, &[h])?;
         }
@@ -693,9 +699,9 @@ impl Machine<'_> {
     }
 
     /// Appends a zeroed element to the list `l` and returns its address.
-    fn list_push(&mut self, l: Val) -> Result<u64, Stop> {
+    fn list_push(&mut self, l: Val, size: i128) -> Result<u64, Stop> {
         let h = l.addr();
-        let list = *self.list(l)?;
+        let list = self.sized(l, size, "list_push")?;
         let List {
             of,
             len,
@@ -1564,7 +1570,7 @@ impl Machine<'_> {
                 );
                 let l = self.list_new(Stored::images(1));
                 for w in &slots {
-                    let at = self.list_push(Val::I(i128::from(l)))?;
+                    let at = self.list_push(Val::I(i128::from(l)), 8)?;
                     self.write_words(at, &[*w])?;
                 }
                 Val::I(i128::from(l))
@@ -1725,7 +1731,7 @@ impl Machine<'_> {
                 self.set_images(a[0], &images)?;
                 Val::U
             }
-            RtFn::ListPush => Val::I(i128::from(self.list_push(a[0])?)),
+            RtFn::ListPush => Val::I(i128::from(self.list_push(a[0], a[1].int())?)),
             RtFn::ListLen => Val::I(self.list(a[0])?.len as i128),
             RtFn::ListData => {
                 let data = self.list(a[0])?.data;

@@ -71,9 +71,11 @@ impl<'a, 'm> Fn<'a, 'm> {
         });
     }
 
-    /// Appends `v`, an `e`, to the list block `l`.
+    /// Appends `v`, an `e`, to the list block `l`. `rt.list_push` has `e`'s size, as `rt.list_at`
+    /// does ([`Fn::elem_at`]).
     pub(super) fn append(&mut self, l: &Operand, e: &Shape, v: Vec<Operand>) {
-        let p = self.rt(RtFn::ListPush, Ty::Ptr, vec![l.clone()]);
+        let size = Operand::Int(self.types.layouts.mem(e).elem.size.into());
+        let p = self.rt(RtFn::ListPush, Ty::Ptr, vec![l.clone(), size]);
         self.write(&self.pointee(p, e), v);
     }
 
@@ -616,7 +618,11 @@ impl<'a, 'm> Fn<'a, 'm> {
             }
             (id::STD_COLLECTIONS_HEAP_PUSH, [(xc, x)]) => {
                 let x = self.owned(xc, x, &e)?;
-                let p = self.rt(RtFn::ListPush, Ty::Ptr, vec![l.clone()]);
+                let p = self.rt(
+                    RtFn::ListPush,
+                    Ty::Ptr,
+                    vec![l.clone(), Operand::Int(8 * w)],
+                );
                 self.write(&At::Words(p, 0), x);
                 let schema = self.lit(&schema);
                 hrt(self, RtFn::HeapUp, vec![l, schema]);

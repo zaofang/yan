@@ -99,6 +99,14 @@ unsafe extern "C" lib llvm link "LLVM"
   unsafe `LLVMValueAsMetadata`(v: Ptr[c_void]) -> Ptr[c_void]
   unsafe `LLVMAddModuleFlag`(m: Ptr[c_void], behavior: i32, key: View[u8], key_size: c_size = len(key), v: Ptr[c_void])
 
+  unsafe `LLVMGetMDKindIDInContext`(c: Ptr[c_void], name: View[u8], size: u32 = len(name)) -> u32
+  unsafe `LLVMMDStringInContext2`(c: Ptr[c_void], text: View[u8], size: c_size = len(text)) -> Ptr[c_void]
+  unsafe `LLVMMDNodeInContext2`(c: Ptr[c_void], parts: View[Ptr[c_void]], count: c_size = len(parts)) -> Ptr[c_void]
+  unsafe `LLVMMetadataAsValue`(c: Ptr[c_void], node: Ptr[c_void]) -> Ptr[c_void]
+  unsafe `LLVMSetMetadata`(v: Ptr[c_void], kind: u32, node: Ptr[c_void])
+  unsafe `LLVMGetInsertBlock`(b: Ptr[c_void]) -> Ptr[c_void]
+  unsafe `LLVMGetLastInstruction`(block: Ptr[c_void]) -> Ptr[c_void]
+
   safe `LLVMInitializeX86TargetInfo`()
   safe `LLVMInitializeX86Target`()
   safe `LLVMInitializeX86TargetMC`()
@@ -592,6 +600,13 @@ pkg variable(var m: Module, name: str, t: Ty, align: int) -> Value uses llvm =
     `LLVMSetAlignment`(g, wrap_as[u32](align))
     value_added(&m, g, p_ty, True)
 
+--- The address of a `t` that another module defines.
+pkg outside_variable(var m: Module, name: str, t: Ty) -> Value uses llvm =
+  let p_ty = ptr_ty(&m)
+  unsafe  -- safety: a type of this module (6.8: targets live)
+    let g = `LLVMAddGlobal`(m.m.raw(), m.tys[t.value].copy(), zero_ended(name))
+    value_added(&m, g, p_ty, True)
+
 --- A function of this module, or of another when no block is added to it.
 pkg function(var m: Module, name: str, t: Ty, convention: Convention, linkage: Linkage) -> Func uses llvm =
   assert is_fn(m, t)
@@ -805,6 +820,28 @@ pkg store(var m: Module, v: Value, to: Value, align: int, order: Order?) uses ll
     match order
       Some(o) -> `LLVMSetOrdering`(p, order_number(o))
       None -> ()
+
+--- Memory that `within` says an access keeps to and `without` says it leaves alone, by a name of its own.
+pkg region(var m: Module, name: str) -> Place uses llvm =
+  unsafe  -- safety: strings and nodes of this module's context (6.8: targets live)
+    let c = m.c.raw()
+    let domain = `LLVMMDNodeInContext2`(c, [`LLVMMDStringInContext2`(c, "yan".bytes().to_list())])
+    let scope = `LLVMMDNodeInContext2`(c, [`LLVMMDStringInContext2`(c, name.bytes().to_list()), domain])
+    let list = `LLVMMDNodeInContext2`(c, [scope])
+    place_added(&m, list)
+
+--- The load or store made last reaches only `r`.
+pkg within(var m: Module, r: Place) uses llvm = noted(&m, "alias.scope", r)
+
+--- The load or store made last does not reach `r`.
+pkg without(var m: Module, r: Place) uses llvm = noted(&m, "noalias", r)
+
+noted(var m: Module, kind: str, node: Place) uses llvm =
+  unsafe  -- safety: the builder's block ends with the instruction just made (6.8: targets live)
+    let c = m.c.raw()
+    let number = `LLVMGetMDKindIDInContext`(c, kind.bytes().to_list())
+    let last = `LLVMGetLastInstruction`(`LLVMGetInsertBlock`(open_at(m)))
+    `LLVMSetMetadata`(last, number, `LLVMMetadataAsValue`(c, m.places[node.value].copy()))
 
 --- The address `by` bytes after `base`, which may lie outside the block `base` points into.
 pkg moved(var m: Module, base: Value, by: Value) -> Value uses llvm =

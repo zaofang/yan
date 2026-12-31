@@ -325,7 +325,7 @@ rt_fns! {
     F64FromBits = "f64_from_bits" / 1 -> 1,
     ListNew = "list_new" / 2 -> 1,
     ListStoreAs = "list_store_as" / 3 -> 0,
-    ListPush = "list_push" / 1 -> 1,
+    ListPush = "list_push" / 2 -> 1,
     ListLen = "list_len" / 1 -> 1,
     ListData = "list_data" / 1 -> 1,
     ListAt = "list_at" / 3 -> 1,

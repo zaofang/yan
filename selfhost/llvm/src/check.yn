@@ -158,7 +158,7 @@ results(m: mir.Program, var c: C, callee: str, dsts: mir.Run, want: mir.Run) use
 --- What an instruction reads and writes.
 
 --- The operands of `i`, in order.
-operands_of(m: mir.Program, i: mir.Inst) -> List[mir.Operand] uses none =
+pkg operands_of(m: mir.Program, i: mir.Inst) -> List[mir.Operand] uses none =
   match i
     mir.Copy(_, src) -> [src.copy()]
     mir.Compute(_, _, _, xs) | mir.Call(_, _, xs) | mir.CallRt(_, _, xs) -> listed(m, [], xs)
@@ -189,7 +189,7 @@ listed(m: mir.Program, first: List[mir.Operand], r: mir.Run) -> List[mir.Operand
     out.append(m.operands[i].copy())
   out
 
-term_operands(m: mir.Program, t: mir.Term) -> List[mir.Operand] uses none =
+pkg term_operands(m: mir.Program, t: mir.Term) -> List[mir.Operand] uses none =
   match t
     mir.Branch(cond, _, _) -> [cond.copy()]
     mir.Return(xs) | mir.TailCall(_, xs) -> listed(m, [], xs)

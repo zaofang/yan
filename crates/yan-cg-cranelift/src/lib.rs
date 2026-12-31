@@ -3791,7 +3791,7 @@ impl Gen<'_, '_> {
                 self.set(*dst, Some(r));
             }
             Inst::Rt { dst, f, args } => {
-                let args = self.vals(args);
+                let args = self.vals(&args[..args.len() - compile_time_operands(*f)]);
                 let at = RT.iter().position(|x| x == f).expect("every RtFn is in RT");
                 let c = self.b.ins().call(self.rt.fns[at], &args);
                 let r = self.b.inst_results(c).first().copied();
@@ -4955,11 +4955,11 @@ bb2:
 }
 
 /// The operands of a call of `f` that native code reads while compiling instead of passing to
-/// yan-rt: the constant element size of `rt.list_at`, which it inlines (#3345).
-#[cfg(test)]
+/// yan-rt: the constant element size of `rt.list_at`, which it inlines (#3345), and of
+/// `rt.list_push`, which LLVM's code opens (#4719).
 fn compile_time_operands(f: RtFn) -> usize {
     match f {
-        RtFn::ListAt => 1,
+        RtFn::ListAt | RtFn::ListPush => 1,
         _ => 0,
     }
 }

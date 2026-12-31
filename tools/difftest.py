@@ -144,11 +144,11 @@ def run_one(yan: Path, backend: str, program: str, flags: list[str]) -> Outcome:
     return Outcome(out.stdout, out.returncode, diagnostics(out.stderr))
 
 
-def run_llvm(yan: Path, program: str, at: Path) -> tuple[Outcome, list[str]]:
+def run_llvm(yan: Path, program: str, at: Path, facts: str = "") -> tuple[Outcome, list[str]]:
     """What `program` does as LLVM's code, or why `yan build --release` does not make it, and what
-    the generator and the program say of the blocks they leave."""
+    the generator and the program say of the blocks they leave. `facts` is `YAN_LLVM_FACTS`."""
     exe = at / program.replace("/", "__")
-    env = {**os.environ, "YAN_REPORT_LIVE": "1"}
+    env = {**os.environ, "YAN_REPORT_LIVE": "1", "YAN_LLVM_FACTS": facts}
     argv = [str(yan), "build", "--release", str(ROOT / program), "-o", str(exe)]
     built = subprocess.run(argv, capture_output=True, text=True, cwd=ROOT, env=env)
     if built.returncode != 0:
@@ -194,6 +194,10 @@ def third_leg(
             if not refused(run_one(yan, "cranelift", program, release)):
                 found[0].field = "refused by LLVM alone"
             return found
+        if found:
+            plain, _ = run_llvm(yan, program, Path(tmp), "none")
+            if not compare(program, LLVM, oracle, plain):
+                found[0].field += " (agrees with YAN_LLVM_FACTS=none)"
         left = [s for s in said if s != "live: 0\n"]
         return found + [Mismatch(program, LLVM, "blocks", "live: 0\n", s) for s in left]
 

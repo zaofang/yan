@@ -73,6 +73,8 @@ Results go through an area that the caller passes when there are more than four 
 R383 lists what the generator must tell LLVM: `noalias`, `nonnull`, ranges, `memory(...)` and the rest. A wrong one is a miscompile that no type check finds.
 
 1. Every program agrees with the interpreter without them first. Then each fact is added on its own, read from the MIR text and never inferred, with a switch that leaves the facts out (recommended). A program that differs with the switch and agrees without it names the fault.
+   - As built (#4719): `YAN_LLVM_FACTS=none` leaves the facts out. `tools.difftest --llvm-only` runs a program that differs once more without them and says whether it then agrees.
+   - The first facts are about list blocks. Only the runtime writes the address and the count that a block starts with, so no store of the program does (`alias.scope`, `noalias`). `rt.list_push` names the size of an element, as `rt.list_at` does since #3345. The runtime call for an index out of range does not return in a program that runs no arms.
 2. All facts from the first version on. A difference then has two possible causes.
 
 - Decision: option 1, as recommended (2026-12-31, under standing acceptance, #2437)
