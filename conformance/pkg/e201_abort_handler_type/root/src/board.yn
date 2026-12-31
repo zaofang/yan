@@ -1,0 +1,3 @@
+--- Takes the kind and no message.
+pkg stop(kind: str) =
+  assert kind != ""

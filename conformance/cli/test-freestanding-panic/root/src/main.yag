@@ -1,0 +1,15 @@
+"""A program for platform freestanding, and two tests that call its `main`."""
+
+def two() -> int:
+    return 2
+
+def main() -> None:
+    assert two() == 2
+
+def test_main() -> None:
+    main()
+    assert two() == 2
+
+def test_main_then_panic() -> None:
+    main()
+    assert two() == 3

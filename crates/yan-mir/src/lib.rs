@@ -924,6 +924,9 @@ pub enum RtFn {
     /// `(on)`: what the runtime allocates is the process's (1), or the bound handler's again (0),
     /// around a call that is no operation on a value (`crate::heap`).
     HeapHost,
+    /// `(call, context)`: the closure in `context`, which the C entry `call` runs, is the program's
+    /// `abort` handler (17.1, RFC 0251).
+    AbortBind,
     /// `(index, words) -> Ptr`: the block of the module's top-level `Lazy` `index`, `words`
     /// zeroed words the first time, kept until the process exits (RFC 0139 D2).
     LazySlot,

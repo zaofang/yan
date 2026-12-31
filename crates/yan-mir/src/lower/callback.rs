@@ -122,9 +122,14 @@ impl Fn<'_, '_> {
         let mut args = vec![closure[1].clone()];
         let mut tys = vec![Ty::Ptr];
         for ((c, p), s) in sig.params.iter().zip(params).zip(shapes) {
+            tys.extend(s.tys());
+            // Only the runtime passes a `str`, as its block (`abort.rs`).
+            if matches!(s, Shape::Str) {
+                args.push(Operand::Local(*p));
+                continue;
+            }
             let p = self.narrowed(*c, Operand::Local(*p));
             args.extend(self.c_value(Some(*c), p, s));
-            tys.extend(s.tys());
         }
         let r = self.var((**ret).clone());
         self.emit(Inst::CallIndirect {

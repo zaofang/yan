@@ -190,7 +190,7 @@ fn out_of_memory() {
     if !ENDING.replace(true) {
         host(|| {
             let (kind, text) = crate::panic_text::describe("alloc.exhausted", &[]);
-            crate::abi::end(kind, &text)
+            crate::abort::end(kind, &text, 101)
         });
     }
 }

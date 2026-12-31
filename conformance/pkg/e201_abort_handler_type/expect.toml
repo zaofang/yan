@@ -1,0 +1,6 @@
+spec = "17.1"
+rows = "R1617"
+note = "the function that `abort` names takes the kind and the message; this one takes the kind only"
+command = ["check"]
+code = "E201"
+at = "src/main.yn:1:1"

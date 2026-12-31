@@ -34561,6 +34561,35 @@
    ]
   },
   {
+   "path": "yir/fail/e200_abort_handler_call.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "17.1"
+   ],
+   "rows": [
+    "R1617"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E200",
+     "line": 17,
+     "col": 5
+    },
+    {
+     "code": "E200",
+     "line": 27,
+     "col": 5
+    },
+    {
+     "code": "E200",
+     "line": 32,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e200_assign_unbound_name.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -44599,6 +44628,29 @@
    }
   },
   {
+   "path": "pkg/e018_abort_not_a_path",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "19.1"
+   ],
+   "rows": [
+    "R1617"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "19.1",
+    "rows": "R1617",
+    "note": "`abort` is the dotted path of a function of the package, as a string; the span is the argument",
+    "command": [
+     "check"
+    ],
+    "code": "E018",
+    "at": "package.yag:6:5"
+   }
+  },
+  {
    "path": "pkg/e018_unknown_field",
    "kind": "pkg",
    "milestone": "M1",
@@ -45265,6 +45317,29 @@
    }
   },
   {
+   "path": "pkg/e201_abort_handler_type",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "17.1"
+   ],
+   "rows": [
+    "R1617"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "17.1",
+    "rows": "R1617",
+    "note": "the function that `abort` names takes the kind and the message; this one takes the kind only",
+    "command": [
+     "check"
+    ],
+    "code": "E201",
+    "at": "src/main.yn:1:1"
+   }
+  },
+  {
    "path": "pkg/e260_library_refuses_hidden_fields",
    "kind": "pkg",
    "milestone": "M1",
@@ -45793,6 +45868,52 @@
     ],
     "code": "E301",
     "at": "src/main.yn:1:1"
+   }
+  },
+  {
+   "path": "pkg/e301_freestanding_closure_leaves_its_heap",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "7.3"
+   ],
+   "rows": [
+    "R1616"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.3",
+    "rows": "R1616",
+    "note": "a closure made in the block of `with alloc` and called after it asks for memory where no handler is bound, so the list it makes is E301; the one that is called in the block is no error",
+    "command": [
+     "check"
+    ],
+    "code": "E301",
+    "at": "ffi/heap.yn:32:12"
+   }
+  },
+  {
+   "path": "pkg/e301_freestanding_no_heap",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "7.3"
+   ],
+   "rows": [
+    "R1616"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.3",
+    "rows": "R1616",
+    "note": "platform freestanding has no heap, so the list that main makes with no handler of alloc bound is E301; a number and literal text need no memory, and a function that is not called is not reported",
+    "command": [
+     "check"
+    ],
+    "code": "E301",
+    "at": "src/main.yn:19:14"
    }
   },
   {
@@ -51663,6 +51784,105 @@
    }
   },
   {
+   "path": "cli/freestanding-abort-handler",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "17.1"
+   ],
+   "rows": [
+    "R1617",
+    "R1618",
+    "R1619"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "17.1",
+    "rows": [
+     "R1617",
+     "R1618",
+     "R1619"
+    ],
+    "note": "a panic of a freestanding program calls the function that `abort` names with its kind and its message and prints no report: 101 is the panic's own status, where a handler given anything else would panic itself and end with 134",
+    "command": [
+     "run",
+     "--backend",
+     "interp",
+     "src/main.yn"
+    ],
+    "exit": 101
+   }
+  },
+  {
+   "path": "cli/freestanding-abort-handler-panics",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "17.1"
+   ],
+   "rows": [
+    "R1619"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "17.1",
+    "rows": "R1619",
+    "note": "a panic in the function that `abort` names ends the program with 134 and does not call the function again",
+    "command": [
+     "run",
+     "--backend",
+     "interp",
+     "src/main.yn"
+    ],
+    "exit": 134
+   }
+  },
+  {
+   "path": "cli/freestanding-binds-its-own-heap",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.3",
+    "5.5"
+   ],
+   "rows": [
+    "R1616",
+    "R1613"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.3, 5.5",
+    "rows": [
+     "R1616",
+     "R1613"
+    ],
+    "note": "a program for platform freestanding binds its own allocator over memory of a function that main calls, and its own Io: the list and the text that report makes come from that memory on every backend, that function itself needs none, and the last run prints nothing",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "interp",
+      "src/main.yn"
+     ],
+     [
+      "run",
+      "--backend",
+      "machine",
+      "src/main.yn"
+     ],
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "src/main.yn"
+     ]
+    ]
+   }
+  },
+  {
    "path": "cli/freestanding-binds-its-own-io",
    "kind": "cli",
    "milestone": "M1",
@@ -55621,6 +55841,29 @@
      ".yan/found/c886bb05e1d89eaa803619d10c0a7b6d8e53d8e4750ffd6d692d3c8f451e512f-4d8a3eb1849b9fef.toml"
     ],
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/test-freestanding-panic",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "17.1"
+   ],
+   "rows": [
+    "R1619"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "17.1",
+    "rows": "R1619",
+    "note": "`main` names the program's `abort` handler, and a test has none: one that calls `main` and then panics has failed, and one that calls it alone passes",
+    "command": [
+     "test",
+     "--no-cache"
+    ],
+    "exit": 1
    }
   },
   {

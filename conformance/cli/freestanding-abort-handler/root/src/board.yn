@@ -1,0 +1,4 @@
+--- Ends in a panic of its own unless it is given `overflow` and the text of `2 ** 62 * 4`.
+pkg stop(kind: str, message: str) =
+  assert kind == "overflow"
+  assert message == "4611686018427387904 * 4 overflows i64"

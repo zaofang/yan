@@ -90,7 +90,7 @@ use yan_surface::{Attach, Mark, Trivia, TriviaTable};
 
 pub use config::{Config, config};
 pub use decor_marks::test_support;
-pub use desugar::{DepKind, DepName, Manifest, manifest, package_args, package_call};
+pub use desugar::{DepKind, DepName, Manifest, bind_abort, manifest, package_args, package_call};
 pub use exports::export_symbols;
 pub use package::{
     DepScope, Linking, ModuleOptions, PULLED, PackageEnv, UNIT, UnitNames, copied, link_pkg,

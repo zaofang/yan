@@ -5,6 +5,8 @@
 #[allow(unsafe_code)]
 pub mod abi;
 #[allow(unsafe_code)]
+pub mod abort;
+#[allow(unsafe_code)]
 pub mod actor;
 #[allow(unsafe_code)]
 pub mod arena;

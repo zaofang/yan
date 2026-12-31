@@ -1,0 +1,3 @@
+--- Panics itself: the panic it is given is an overflow.
+pkg stop(kind: str, message: str) =
+  assert kind == message

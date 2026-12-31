@@ -245,6 +245,10 @@ mod imp {
         {
             let (lo, hi) = GUARD.with(Cell::get);
             if fault_addr(info).is_some_and(|addr| lo <= addr && addr < hi) {
+                if crate::abort::bound() {
+                    // SAFETY: as below.
+                    unsafe { libc::_exit(EXIT) }
+                }
                 let text = crate::panic_text::generic(KIND);
                 // The line of 8.3, `panic(stack): message`.
                 write_err(&[

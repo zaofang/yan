@@ -4,19 +4,20 @@
 use std::collections::HashSet;
 
 use yan_callgraph::Graph;
-use yan_core::ast::{Call, FnDef, Param};
-use yan_core::path::{Node, walk_body};
+use yan_core::ast::{Arg, Atom, Call, Conv, FnDef, Param, Pat, Rhs, Stmt, StmtKind};
+use yan_core::path::walk_body;
+use yan_core::path::{Node, walk};
 use yan_core::sharing::built_in_type;
 use yan_diag::{Diagnostic, message};
 use yan_std::Tier;
 
-use super::{Globals, error};
+use super::{Globals, error, heap_use};
 
 /// Capabilities no handler serves: markers without operations (7.1).
 const MARKERS: [&str; 2] = ["nondet", "shield"];
 
 /// The `std` module below `std.` that `path` names an item of, and its tier.
-fn std_module(path: &[String]) -> Option<(&'static str, Tier)> {
+pub(crate) fn std_module(path: &[String]) -> Option<(&'static str, Tier)> {
     let (first, rest) = path.split_first()?;
     let rest = rest.join(".");
     (yan_std::SOURCES.iter().zip(yan_std::TIERS))
@@ -40,12 +41,14 @@ fn hosted_call(f: &FnDef) -> Option<(&Call, &'static str)> {
     first
 }
 
-/// E301 for each capability of `main` that the platform would have to bind, and E320 at the first
+/// E301 for each capability of `main` that the platform would have to bind and for the first
+/// expression of a function that needs memory before `alloc` is bound, and E320 at the first
 /// call of each `std`-tier module in a function `main` reaches.
 pub(super) fn check(
     g: &Globals,
     (file, src): (&str, &str),
     graph: &Graph,
+    unserved: &heap_use::Bodies,
     module: &str,
 ) -> Vec<Diagnostic> {
     let Some((_, main, _)) = g.body("main") else {
@@ -68,6 +71,16 @@ pub(super) fn check(
             ));
         }
     }
+    for (at, item) in unserved.reached() {
+        out.push(error(
+            file,
+            src,
+            item,
+            "E301",
+            *at,
+            message("E301.freestanding_needs_heap", &[]),
+        ));
+    }
     let mut reached: Vec<&FnDef> = (graph.reachable(["main"]).into_iter())
         .filter_map(|k| g.body(k).map(|(_, f, _)| f))
         .collect();
@@ -88,4 +101,62 @@ pub(super) fn check(
         }
     }
     out
+}
+
+/// The call that gives the runtime the program's `abort` handler (17.1, RFC 0251).
+const ABORT: &str = "std.panic.handled_by";
+
+/// E200 for each call of [`ABORT`] but the one that elaboration writes from the manifest: the first
+/// thing `main` does on platform `freestanding`, with a function of the module or a closure that
+/// captures nothing. The runtime keeps the handler for the whole run, so one that captures would
+/// outlive what it holds.
+pub(super) fn abort_calls(
+    g: &Globals,
+    (file, src): (&str, &str),
+    freestanding: bool,
+    module: &str,
+) -> Vec<Diagnostic> {
+    let main = g.body("main").and_then(|(_, f, _)| f.body.as_ref());
+    let written = (main.filter(|_| freestanding)).and_then(|b| from_manifest(g, &b.stmts));
+    let mut out = Vec::new();
+    for it in &g.ast.items {
+        walk(it, &mut |_, n| {
+            if let Node::Call(c) = n
+                && c.path.join(".") == ABORT
+                && !written.is_some_and(|w| std::ptr::eq(w, c))
+            {
+                let msg = message("E200.abort_handler", &[]);
+                out.push(error(file, src, module, "E200", c.span, msg));
+            }
+        });
+    }
+    out
+}
+
+/// The call of [`ABORT`] that `stmts`, the body of `main`, starts with, as elaboration writes it.
+fn from_manifest<'m>(g: &Globals, stmts: &'m [Stmt]) -> Option<&'m Call> {
+    let (handler, rest) = match stmts {
+        [
+            Stmt {
+                kind:
+                    StmtKind::Let {
+                        mutable: false,
+                        pat: Pat::Bind(n),
+                        rhs: Rhs::Closure(c),
+                        ..
+                    },
+                ..
+            },
+            rest @ ..,
+        ] if c.captures.is_empty() => (Some(n), rest),
+        _ => (None, stmts),
+    };
+    let StmtKind::Rhs(Rhs::Call(c)) = &rest.first()?.kind else {
+        return None;
+    };
+    let [Arg::Value(Conv::Let, Atom::Name(n, _), _)] = c.args.as_slice() else {
+        return None;
+    };
+    let item = handler.is_none() && g.function(n).is_some();
+    (c.path.join(".") == ABORT && (handler == Some(n) || item)).then_some(c)
 }

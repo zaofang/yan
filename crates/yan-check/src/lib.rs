@@ -64,7 +64,12 @@ mod foreign_args;
 #[cfg(test)]
 mod foreign_args_tests;
 mod freestanding;
+#[cfg(test)]
+mod freestanding_tests;
 mod hand_back;
+mod heap_use;
+#[cfg(test)]
+mod heap_use_tests;
 #[cfg(test)]
 mod impl_head_tests;
 mod impls;
@@ -291,7 +296,9 @@ fn run(
     let (lent, unlent) = yan_core::lent::unlend(m);
     let original = m;
     let m: &Module = &lent;
-    let g = Globals::new(m);
+    let mut g = Globals::new(m);
+    g.bare = build.freestanding.then(|| heap_use::Bare::new(m));
+    let g = g;
     let mut diags = Vec::new();
     let module = m.path.join(".");
     for u in unlent {
@@ -321,6 +328,7 @@ fn run(
     let task_roots: std::cell::RefCell<HashSet<String>> = Default::default();
     let once_pending: std::cell::RefCell<Vec<once_tasks::Pending>> = Default::default();
     let changes: std::cell::RefCell<changes::Changes> = Default::default();
+    let unserved: std::cell::RefCell<heap_use::Bodies> = Default::default();
     // `outer` holds the type parameters of the impl a method belongs to (RFC 0114).
     // `key` is the body's call-graph key: its path, or `Type.m` for a method (#2739).
     let body = |key: String,
@@ -393,6 +401,10 @@ fn run(
                 span,
             });
         }
+        if build.freestanding {
+            (unserved.borrow_mut()).add(&key, &cx.item, &cx.unserved, &cx.callees);
+        }
+        cx.callees.extend(mem::take(&mut cx.unserved.served));
         let own = mem::take(&mut cx.changes);
         changes.borrow_mut().add(&key, &cx.item, own, &cx.callees);
         cx.callees
@@ -559,8 +571,20 @@ fn run(
     } else {
         generic_bound_calls(&g, file, src, &through, &generic_calls, &mut diags);
     }
+    diags.extend(freestanding::abort_calls(
+        &g,
+        (file, src),
+        build.freestanding,
+        &module,
+    ));
     if build.freestanding {
-        diags.extend(freestanding::check(&g, (file, src), &graph, &module));
+        diags.extend(freestanding::check(
+            &g,
+            (file, src),
+            &graph,
+            &unserved.into_inner(),
+            &module,
+        ));
     }
     if build.release {
         // The platform binds a default handler for each capability `main` reaches (7.3).
@@ -804,6 +828,8 @@ struct Globals<'m> {
     /// Types whose drop is observable, and what the module's constructors say about patterns.
     obs: own::Observable,
     ctors: own::Ctors,
+    /// On platform `freestanding`, which types hold no memory (`heap_use`).
+    bare: Option<heap_use::Bare>,
     /// Trait functions, extern functions and lazy statics: callable, but not bodies of the
     /// module. An impl's methods are not here: `methods` holds them (#2770 item 3).
     other_fns: HashSet<String>,
@@ -870,6 +896,7 @@ impl<'m> Globals<'m> {
             linear: HashSet::new(),
             obs: own::Observable::new(m),
             ctors: own::ctors(&m.items),
+            bare: None,
             other_fns: HashSet::new(),
             lazies: HashMap::new(),
             foreign: HashMap::new(),
@@ -1178,6 +1205,8 @@ struct Cx<'g, 'm> {
     /// (`actor_msg`, 6.4).
     actor_taken: HashSet<Name>,
     callees: HashSet<(String, Edge)>,
+    /// What it does outside every `with alloc = ...` block (`heap_use`).
+    unserved: heap_use::Unserved,
     /// This body's key in the call graph.
     key: String,
     /// `par` branches the walk is in, closure bodies included: a call there runs in a task.
@@ -1329,6 +1358,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             main_thread_pars: HashSet::new(),
             actor_taken: HashSet::new(),
             callees: HashSet::new(),
+            unserved: Default::default(),
             key: def.path.join("."),
             task_depth: 0,
             unsafe_depth: 0,
@@ -1939,8 +1969,14 @@ impl<'g, 'm> Cx<'g, 'm> {
             return;
         }
         match self.env.get(n).map(|b| b.id) {
-            Some(id) => self.flow.read(id, path, span),
+            Some(id) => {
+                self.flow.read(id, path, span);
+                self.outer_used(n, how == How::Inout);
+            }
             None => {
+                if let Some((_, f)) = self.g.function(n) {
+                    self.made_of(&f.path.join("."));
+                }
                 self.unsafe_value(n, path, span);
                 if !matches!(how, How::Drop | How::Inout) {
                     self.unnamed_value(n, path, span);
@@ -2477,6 +2513,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     self.cannot_find(&place.root, place.root_span);
                 }
                 self.left_out(&place.root, place.root_span);
+                self.outer_used(&place.root, true);
                 let ty = (self.root_ty(&place.root))
                     .and_then(|t| yan_core::lent::place_ty(self.g.ast, &t, &place.projs));
                 // A closure copied or written into another binding (an `if` or `match` result,
@@ -2640,6 +2677,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                         self.linear_escape(n, *sp);
                     }
                     self.atom(v, How::Read);
+                    self.atom_taken_out(v, None);
                 }
                 self.consume(&s.kind, s.span);
                 let to = self.flow.loop_target(label, false);
@@ -2678,6 +2716,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 }
                 for a in args {
                     self.atom(a, How::Read);
+                    self.atom_taken_out(a, Some(name));
                 }
                 self.consume(&s.kind, s.span);
                 let to = self.flow.jp(name);
@@ -2687,6 +2726,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.post_reads_at_return();
                 let got = self.atom(a, How::Ret);
                 let ret = self.ret.clone();
+                self.taken_out(Some(&ret), None);
                 // A function value returned at a function type it does not fit (R815, R1506,
                 // RFC 0229 D1).
                 if let (Type::Fn(_), Atom::Name(n, sp)) = (&ret, a)
@@ -2720,10 +2760,12 @@ impl<'g, 'm> Cx<'g, 'm> {
                     self.failing_escape(n, *sp, None);
                 }
                 self.atom(a, How::Read);
+                self.atom_taken_out(a, None);
                 self.consume(&s.kind, s.span);
             }
             StmtKind::Become(c) => {
                 self.become_(c, s.span);
+                self.taken_out(Some(&self.ret.clone()), None);
                 self.consume(&s.kind, s.span);
                 self.hand_back(s.span);
                 self.flow.exit();
@@ -2792,7 +2834,11 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.main_thread_depth += usize::from(main_thread);
                 let covered = usize::from(std::mem::take(&mut self.binds_alone));
                 self.unsafe_depth -= covered;
-                self.scoped_block(body);
+                if name == "alloc" {
+                    self.served(|cx| cx.scoped_block(body));
+                } else {
+                    self.scoped_block(body);
+                }
                 self.unsafe_depth += covered;
                 self.main_thread_depth -= usize::from(main_thread);
                 self.with_depth -= 1;
@@ -3361,6 +3407,7 @@ impl<'g, 'm> Cx<'g, 'm> {
 
     /// The type text of `rhs`, bound at `ty` when known, when it is known.
     fn rhs(&mut self, rhs: &Rhs, ty: Option<&Type>, at: Span) -> Option<String> {
+        self.box_unserved(rhs, at);
         match rhs {
             Rhs::Atom(a) => self.atom(a, How::Read),
             Rhs::Call(c) => {
@@ -3475,7 +3522,9 @@ impl<'g, 'm> Cx<'g, 'm> {
                     );
                 }
                 // `copy v` of a view is the owned value it shows (4.2).
-                Some(type_text(&self.g.ctors.copy_ty(&t)))
+                let owned = self.g.ctors.copy_ty(&t);
+                self.copy_unserved(&owned, at);
+                Some(type_text(&owned))
             }
             Rhs::Move(p) => {
                 let t = self.place(p, How::Move);
@@ -3494,7 +3543,10 @@ impl<'g, 'm> Cx<'g, 'm> {
                 if *copy {
                     self.linear_copy(place, at);
                 }
-                self.place(place, if *copy { How::Read } else { How::Move });
+                let t = self.place(place, if *copy { How::Read } else { How::Move });
+                if let Some(t) = t.filter(|_| *copy) {
+                    self.copy_unserved(&t, at);
+                }
                 None
             }
             Rhs::Closure(c) => {
@@ -3548,7 +3600,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 let handed = mem::replace(&mut self.handed, handed);
                 self.is_gen = false;
                 let held = self.once_pending.len();
-                self.block(&c.body);
+                self.makes(|cx| cx.block(&c.body));
                 self.body_end(entry, &c.body, at, false);
                 self.closure_once = self.once_pending[held..].iter().map(|p| p.span).collect();
                 self.failing_leave_body(failing);
@@ -3783,6 +3835,10 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.unsafe_op(c.span, unsafe_ops::Op::Fn(&name));
             }
             self.callees.insert((key.to_owned(), self.edge));
+            if self.g.gens.contains(key) {
+                self.made_of(key);
+            }
+            self.handler_unserved(c, key);
             if self.task_depth > 0 {
                 self.task_calls.insert(key.to_owned());
             }
@@ -3836,6 +3892,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             // An arena intrinsic is a std function with no body too: its signature says what it
             // does with a `@linear` type argument (R1535, #4534).
             let ret = self.arena_call(id, c);
+            self.std_call_unserved(c, &name, None);
             self.linear_std_targs(c, id);
             return (ret, None);
         }
@@ -3870,6 +3927,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             // The declaration is written in std: a built-in it names beside a module's own
             // type of that name is spelled by its full path (R1498, #4189).
             let ret = yan_core::std_call::result_in(id, &c.targs, &|n| self.g.declares_type(n));
+            self.std_call_unserved(c, &name, ret.as_ref());
             return (ret.as_ref().map(value_text), None);
         }
         // A method's arguments are checked against its signature as a function's are (#2748),

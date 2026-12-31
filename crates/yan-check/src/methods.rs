@@ -684,6 +684,9 @@ impl<'m> Cx<'_, 'm> {
                 *edge
             };
             self.callees.insert((key.clone(), edge));
+            if self.g.gens.contains(key) {
+                self.made_of(key);
+            }
         }
         // A call resolved to one body instantiates its type parameters, as a call of a function
         // does (#2758); a dispatched call does not say which body runs until the type of its

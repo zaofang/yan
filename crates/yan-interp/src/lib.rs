@@ -27,6 +27,7 @@ macro_rules! passed {
     };
 }
 
+mod abort;
 mod bench;
 pub use bench::{Bench, bench};
 mod bind;
@@ -593,6 +594,7 @@ impl<'o> Interp<'o> {
             args: Vec::new(),
             ceiling: Default::default(),
             deadline: None,
+            abort: None,
             chans: Vec::new(),
             arenas: Vec::new(),
             reclaim_arenas: Default::default(),
@@ -705,6 +707,8 @@ pub(crate) struct Interp<'o> {
     shielded: bool,
     /// Whether the last `Timeout` raised was a shield's own expiry.
     shield_hit: std::cell::Cell<bool>,
+    /// The `abort` handler of a program for platform `freestanding` (17.1).
+    abort: Option<Value>,
     /// Each channel, by channel.
     chans: Vec<sync::Chan>,
     /// The slots of each arena, by arena; a `Ref` is (arena, slot).
@@ -987,7 +991,7 @@ fn run_main(
     let mut code = None;
     Ok(
         match entry_in(m, program, "main", out, None, args, &mut 0, mode, &mut code)? {
-            Ok(_) => (0, None),
+            Ok(_) => (code.unwrap_or(0), None),
             Err(v) => (code.unwrap_or(EXIT_FAILURE), Some(prelude::show(&v, false))),
         },
     )
@@ -1511,6 +1515,17 @@ fn entry_in(
         debug::sink::check()?;
         Ok(r)
     });
+    let r = match r {
+        // A test that called `main` has no handler: its panic fails it.
+        Err(Stop::Panic(p)) if f == "main" => match abort::handled(&mut vm, &p) {
+            Some(status) => {
+                *exit = Some(status);
+                Ok((Ok(Value::Unit), Vec::new()))
+            }
+            None => Err(Stop::Panic(p)),
+        },
+        r => r,
+    };
     *spent += vm.steps();
     // A resource refusal must not publish or serialize a partial trace.
     if let Some(buf) = record

@@ -1,0 +1,6 @@
+"""The `abort` handler of a program for platform `freestanding` (17.1, RFC 0251). The compiler writes
+the call at the start of `main` from the manifest; it is not for direct use."""
+
+@intrinsic
+@since("1.0")
+pub def handled_by(handler: Callable[[str, str], None], /) -> None: ...

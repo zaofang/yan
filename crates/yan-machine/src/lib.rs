@@ -10,6 +10,7 @@
 //! Tasks, supervisors and clusters are yan-rt's own thread-local state, so the machine makes the
 //! scheduling decisions native code makes; a run owns its thread.
 
+mod abort;
 mod allocator;
 mod budget;
 mod cov;
@@ -45,6 +46,8 @@ pub enum Stop {
     },
     /// `main` failed: the message for stderr and the exit status.
     Fail(String, i64),
+    /// The program's `abort` handler ended (17.1): the exit status.
+    Halted(i32),
     Unsupported(String),
     Fault(String),
     /// A 6.7 item violated under `--ub`.
@@ -153,6 +156,8 @@ pub struct Machine<'p> {
     allocators: allocator::Allocators,
     /// The handlers of `alloc` that the program bound (RFC 0249).
     heap: heap::Handlers,
+    /// The `abort` handler of the program: its C entry and its closure.
+    abort: Option<(FuncId, Val)>,
     channels: std::collections::HashSet<u64>,
     pub(crate) lists: HashMap<u64, rt::List>,
     pub(crate) maps: HashMap<u64, rt::Map>,
@@ -314,6 +319,7 @@ impl<'p> Machine<'p> {
             strs: vec![None; prog.strings.len()],
             allocators: Default::default(),
             heap: Default::default(),
+            abort: None,
             channels: Default::default(),
             lists: HashMap::new(),
             maps: HashMap::new(),
@@ -355,6 +361,7 @@ impl<'p> Machine<'p> {
         // (`yan_rt_exit`), so a later run on this thread starts with no actor or group (R1450).
         // The stop wins over a failure while disposing.
         let r = self.call(self.prog.main, vec![]);
+        let r = self.aborted(r);
         yan_rt::actor::end_root();
         self.deliver_stopped();
         let d = self.dispose();
@@ -362,9 +369,12 @@ impl<'p> Machine<'p> {
         d?;
         // A top-level `Lazy`'s value lives until `main` returns (R1100).
         let lazy = self.lazy_reached();
+        // The runtime keeps the `abort` handler for the whole run.
+        let abort = self.abort.as_ref().map(|(_, context)| encode(*context));
+        let kept = [self.scratch, abort];
         Ok(self
             .mem
-            .live(|a| self.strs.contains(&Some(a)) || self.scratch == Some(a) || lazy.contains(&a))
+            .live(|a| self.strs.contains(&Some(a)) || kept.contains(&Some(a)) || lazy.contains(&a))
             .into_iter()
             .map(|(size, site)| Leak {
                 size,

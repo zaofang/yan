@@ -1,0 +1,20 @@
+type Out = { n: int }
+
+impl Io for Out
+  print(self, s: str) =
+    assert s == "ok"
+  eprint(self, s: str) =
+    assert s == "none"
+  read_line(self) -> str? = None
+  read_all(self) -> str = ""
+
+unused(n: int) -> List[int] = [n]
+
+middle(n: int) -> int = (n + 4) // 2
+
+main() =
+  assert middle(4) == 4
+  with io = Out(n: 1)
+    io.print("ok")
+    let xs = [1, 2]
+    assert xs.len() == 2

@@ -15,6 +15,7 @@
 
 use std::rc::Rc;
 
+use crate::own_main;
 use yan_core::ast::{self as y, ItemKind};
 use yan_interp::Stop;
 
@@ -192,7 +193,10 @@ pub(crate) fn run(
             message,
             fields,
         }) => (Err(panic(kind, message, fields)), None, Vec::new()),
-        Err(yan_machine::Stop::Fail(..)) => (Ok(false), None, Vec::new()),
+        // A test has no `abort` handler, so none halts.
+        Err(yan_machine::Stop::Fail(..) | yan_machine::Stop::Halted(_)) => {
+            (Ok(false), None, Vec::new())
+        }
         Err(yan_machine::Stop::Ub(item, what)) => (Ok(true), Some((item, what)), Vec::new()),
         Err(yan_machine::Stop::Unsupported(what)) => {
             return Err(Refused::Unsupported(format!("{what} under `--ub`")));
@@ -275,12 +279,14 @@ pub(crate) fn prepare(
             Some(code) => {
                 let at = r.at.unwrap_or_default();
                 // The test takes `main`'s place in the copy it runs in.
-                let item = r.item.filter(|i| i != "main");
+                let item = r.item.filter(|i| i != "main").map(own_main::name);
                 let d = yan_diag::Diagnostic::error(code, file, at, "", r.what);
                 Refused::Diag(Box::new(d.with_item(item.as_deref().unwrap_or(fname))))
             }
             None => Refused::Unsupported(match r.item {
-                Some(item) if item != "main" => format!("{} in `{item}` under `--ub`", r.what),
+                Some(item) if item != "main" => {
+                    format!("{} in `{}` under `--ub`", r.what, own_main::name(item))
+                }
                 _ => format!("{} under `--ub`", r.what),
             }),
         })?;
@@ -403,7 +409,7 @@ fn leaks(fname: &str, leaks: Vec<yan_machine::Leak>) -> Vec<(usize, String)> {
         .into_iter()
         .map(|l| match l.site == "main" {
             true => (l.size, fname.to_owned()),
-            false => (l.size, l.site),
+            false => (l.size, own_main::name(l.site)),
         })
         .collect()
 }
@@ -578,7 +584,9 @@ impl yan_interp::Engine for Engine<'_> {
                 message,
                 fields,
             }) => End::Returned(Err(panic(kind, message, fields))),
-            Err(yan_machine::Stop::Fail(..)) => End::Returned(Ok(false)),
+            Err(yan_machine::Stop::Fail(..) | yan_machine::Stop::Halted(_)) => {
+                End::Returned(Ok(false))
+            }
             Err(yan_machine::Stop::Ub(item, what)) => End::Ub(item, what),
             Err(yan_machine::Stop::Discarded) => End::Discarded,
             // The runner stops at a spent budget and saves no counterexample (R309).
@@ -636,8 +644,9 @@ fn entry_module(
     arb: Option<&yan_core::arbitrary::Arbitrary>,
 ) -> Result<y::Module, Refused> {
     let mut m = m.clone();
-    m.items
-        .retain(|it| !matches!(&it.kind, ItemKind::Fn(d) if d.path == ["main"] && fname != "main"));
+    if fname != "main" {
+        own_main::set_aside(&mut m);
+    }
     let def = m
         .items
         .iter_mut()

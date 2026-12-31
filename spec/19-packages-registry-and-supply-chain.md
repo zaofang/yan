@@ -19,6 +19,7 @@ The design behind this section is the Yan supply-chain security design.
 | `python` | `Python(requires=..., dependencies=[...])`, the Python packages `py` calls (R638) |
 | `exclude` | versions version selection must skip |
 | `capabilities` | the capability ceiling, with `net.only` patterns and foreign-library capabilities, another package's library as `"@org/name:lib"` (7.4, R1032) |
+| `abort` | on platform `freestanding`, the dotted path of the function that a panic calls, `"board.stop"` (17.1, R1617) |
 | `platform` | a capability bundle with default handlers (`cli`, `service`, `job`, `wasm`, `freestanding`); sets the ceiling, never replaces `uses` |
 | `allow_ffi` | the packages, by name and including the root, that may contain `ffi` modules or extern blocks (12, R1018); read in the root only |
 | `native` | static or dynamic linking per target; C sources (12.8) |
