@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: #1933 (decision issue); part of #413 (D3 of the checker design)
-- Rows: pending
+- Rows: R1148, R1149
 
 ## Summary
 

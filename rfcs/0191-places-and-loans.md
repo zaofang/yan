@@ -3,9 +3,7 @@
 - Status: accepted
 - Research: [study: places and loans](https://claude.ai/artifact/CdGmtnH4yf7SWU4jvo58Vx), 2026-12-11
   (main 3441bcb); probes below on main 56851d28, 2026-12-11; decision #3560
-- Rows: none in this RFC. Each decision's rows land with the PR that implements it and its cases
-  (CASE WITH ROW): D1 and D2 with #3360, D3 with #3374, D4 and D5 with #3561, the Lean side with
-  #3562; cases are listed in #3563.
+- Rows: R1449 (D1, D2), R1448 (D3), R1462 (D4), R1467 (place arguments); each landed with the PR that implements it
 
 ## Summary
 

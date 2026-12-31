@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: #1985 (item 3, native record/replay slice B gaps); builds on RFC 0101
-- Rows: pending
+- Rows: R1150
 
 ## Summary
 

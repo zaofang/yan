@@ -25,7 +25,7 @@ deterministic code on every later 1.b, given the same edition, `yan` API version
 ## Package requirements
 
 `package.yag` requires `yan = "0.1.x"`. The build uses the maximum over the package and its dependencies
-and fetches it with `yan toolchain` if the installed one is older. std items newer than the package's
+and reports an older installed one (E025); it does not fetch one yet (#1913). std items newer than the package's
 version are invisible to it (20.3).
 
 ## Previews

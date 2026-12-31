@@ -1,6 +1,6 @@
 # Runbook: move to the zaofang org, rename the user, go public
 
-Status: draft, nothing executed. Tracking: #982 (under #449). Stage claimed: working (docs and scripts only).
+Status: executed, kept as a record; the repository is public at `zaofang/yan`. Tracking: #982 (closed), leftovers in #999. Stage claimed: working (docs and scripts only).
 Written 2026-11-11 against main. Org name `zaofang` and new login `amteb` are Antonio's picks; every script takes them as flags.
 
 Target state: repo `zaofang/yan-lang`, public; Antonio's login `amteb`; CI on GitHub-hosted runners; no self-hosted runner reachable from fork PRs.

@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: code reading for #1703 (no study; the facts are cited below)
-- Rows: R1110 (D3); D1 and D2 rows land with their slices
+- Rows: R1110, R1111
 
 ## Summary
 

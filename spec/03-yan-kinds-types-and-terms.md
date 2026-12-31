@@ -1,6 +1,6 @@
 ## 3. Yan: kinds, types and terms
 
-Yan is a typed intermediate language in administrative normal form. Every intermediate value is named, every parameter and argument states its convention, every capability is an explicit parameter, and every operator is a named function. Yan has a text format (`.yir`) used for golden tests and debugging; the grammar in 3.5 is that format, and it MUST round-trip through the Yan parser and printer. Yan performs no inference: every `let` carries its type and every generic application lists its arguments.
+Yan Core is a typed intermediate language in administrative normal form. Every intermediate value is named, every parameter and argument states its convention, every capability is an explicit parameter, and every operator is a named function. Yan Core has a text format (`.yir`) used for golden tests and debugging; the grammar in 3.5 is that format, and it MUST round-trip through the Yan Core parser and printer. Yan Core performs no inference: every `let` carries its type and every generic application lists its arguments.
 
 ### 3.1 Kinds
 

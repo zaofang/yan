@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: #2207, from the completeness gap audit (`docs/research/2026-11-30-completeness-gap-audit.md`)
-- Rows: pending
+- Rows: R1267, R1306 to R1309
 
 ## Summary
 

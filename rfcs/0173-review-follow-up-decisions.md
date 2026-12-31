@@ -3,7 +3,7 @@
 - Status: accepted (decided by the lead, 2026-12-10: "Go with the recommendations")
 - Research: CodeRabbit's architecture review of the merged hardening PRs #3185, #3191, #3195 and #3211, and the recommendation posted to the lead on 2026-12-10 (this file)
 - Decision issue: #3242; implementation: #3243 (D1), #3236 (D2), #3244 (D3), #3245 (D4), #3246 (D5), #3247 (D6), #3248 (D7)
-- Rows: land with the implementing PRs
+- Rows: R1414 (D1), R1417 (D3), R1419 (D4), R1418 (D5), R1420 (D6); D2 and D7 not yet
 
 ## Summary
 

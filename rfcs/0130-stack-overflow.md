@@ -1,8 +1,8 @@
 # 0130: Stack overflow is a panic of kind `stack`
 
-- Status: accepted
+- Status: accepted, replaced by RFC 0210
 - Research: #2204, from the completeness gap audit (`docs/research/2026-11-30-completeness-gap-audit.md`)
-- Rows: pending
+- Rows: none; RFC 0210 decides the same points and lands them (R1512 to R1515); the static bound is deferred (#4261)
 
 ## Summary
 

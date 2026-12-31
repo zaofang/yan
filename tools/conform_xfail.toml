@@ -7,9 +7,9 @@
 [[fail]]
 case = "conformance/golden/g3_portfolio.yag"
 executor = "interp"
-issue = "#1527"
-expires = "2027-01-04"
-reason = "M2b std (`http`, `json.parse_float`, `sim_net`) is not implemented; fails loud (E017)."
+issue = "#4899"
+expires = "2027-03-12"
+reason = "M2b std (`http`, `sim_net`) is not implemented; fails loud (E017)."
 
 [[fail]]
 case = "conformance/yn/fail/ffi/e415_allocator_not_send.yn"

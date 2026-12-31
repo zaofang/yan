@@ -3,8 +3,9 @@
 Labels on issues hold the order of work. The `yan` project board in the zaofang org (the
 repository's Projects tab) shows them; `tools/board_sync.py`, run by `.github/workflows/board.yml`
 on every issue and PR event and nightly, keeps it in step. Edit labels, never the board: the next
-sync overwrites board edits. Until that workflow and its token are installed from the Mac
-(#3511), the board changes only when someone runs the sync by hand; the labels stay current.
+sync overwrites board edits. The workflow
+skips when the repository has no `BOARD_TOKEN`; then the board changes only when someone runs the sync by
+hand. The labels stay current.
 
 ## Labels
 

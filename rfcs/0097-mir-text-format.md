@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: #1513 (S3a), RFC 0082 D7 (R1048), `docs/research/2026-11-19-self-hosting-sizing.md`
-- Rows: pending (numbered with S1)
+- Rows: R1113 to R1121, R1326 to R1328
 
 ## Summary
 

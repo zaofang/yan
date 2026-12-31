@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: [module, file and package structure, 2026-11-17](../docs/research/2026-11-17-module-package-structure.md)
-- Rows: pending (numbered with the spec PR and its conformance cases)
+- Rows: R1064, R1065, R1067, R1069, R1071, R1074 to R1081, R1133 to R1139
 
 ## Summary
 

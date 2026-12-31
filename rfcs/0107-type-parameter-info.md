@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: #2090 (decision issue), found under #2023 items 14 to 16
-- Rows: D1 R1178, D3 R1179, D4 R1180 (code E292); D2 R1191, R1192; D5 pending
+- Rows: D1 R1178, D3 R1179, D4 R1180 (code E292); D2 R1191, R1192; D5 R1190
 
 ## Summary
 

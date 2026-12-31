@@ -1,6 +1,6 @@
 # Known gaps
 
-What Yan Agent cannot do yet, as of main `6ed0e44`, 2026-11-16. The issues are the source of truth: this page lists
+What Yan Agent cannot do yet, as of main `7a63835`, 2026-12-31. The issues are the source of truth: this page lists
 what a newcomer meets first and links the rest. Each repro below is a file in
 [`examples/real/gaps/`](../../examples/real/gaps/); `docs/guides/check.py` fails when one starts to pass, which is
 the signal to delete its entry here. A fixed gap closes its issue; look there before trusting this page past
@@ -19,12 +19,9 @@ Fixed since the sweep: #1398 (I001 on a constructor call in a match branch), #13
 | Issue | Gap |
 |---|---|
 | [#758](https://github.com/zaofang/yan/issues/758) | features that run only on the interpreter; backends refuse with an E-code (`tools.difftest --strict-refusals` lists them) |
-| [#1242](https://github.com/zaofang/yan/issues/1242) | the rest of the 6.9 UB checker (`yan run --ub`) |
-| [#1319](https://github.com/zaofang/yan/issues/1319) | `--ub` races: sync edges through channels, mutexes and atomics once the machine runs tasks |
 | [#1215](https://github.com/zaofang/yan/issues/1215) | `extern` calls beyond integer and `f64` signatures |
 | [#1218](https://github.com/zaofang/yan/issues/1218) | comptime closure specialization: inline body, `inout`/`sink` captures, E263 |
 | [#1299](https://github.com/zaofang/yan/issues/1299) | `try_send` `Full[T]`: union failure members, duplicate std `Full` |
-| [#1382](https://github.com/zaofang/yan/issues/1382) | `@wire` variant names collide across sums sharing a variant name |
 
 ## Python fidelity, packages and tooling
 
@@ -36,6 +33,14 @@ Fixed since the sweep: #1398 (I001 on a constructor call in a match branch), #13
 | [#899](https://github.com/zaofang/yan/issues/899) | `yan new` leftovers and proposed goldens |
 | [#877](https://github.com/zaofang/yan/issues/877) | release pipeline holes |
 | [#992](https://github.com/zaofang/yan/issues/992) | `std.sim`: PCT and `check_trace` |
+
+## Standard library
+
+| Issue | Gap |
+|---|---|
+| [#4847](https://github.com/zaofang/yan/issues/4847) | `fs.write`, `append`, `read_bytes`, `read_all`, `exists` and `remove`: no program can write a file yet |
+| [#4846](https://github.com/zaofang/yan/issues/4846) | `net` on the host: only `mem_net` works, in the interpreter |
+| [#377](https://github.com/zaofang/yan/issues/377) | the modules of section 17 that do not exist yet, among them `http`, `tls`, `table`, `array` and `decimal` |
 
 ## Spec debt and research
 

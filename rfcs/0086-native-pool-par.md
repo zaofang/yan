@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: assessment 2026-11-17 (`reports/2026-11-17-yan-core-innovation-assessment.md`), issue #1584
-- Rows: filled in when accepted
+- Rows: R1072, R1073, R1088 to R1090, R1304, R1305
 
 ## Summary
 

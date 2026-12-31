@@ -4,7 +4,7 @@
 - Research: the security review of December 2026 and its fix PRs (#3185 to #3211), and the measurements and
   sources cited below (this file)
 - Decision issue: #3279; implementation: #3280 (D1), #3281 (D2), #3282 (D3), #3283 (D4), #3284 (D5)
-- Rows: land with the implementing PRs
+- Rows: R1434, R1439 to R1441, R1450, R1452, R1470
 
 ## Summary
 

@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: #2102 item 6
-- Rows: filled in when accepted
+- Rows: R1207 to R1209
 
 ## Summary
 

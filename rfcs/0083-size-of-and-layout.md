@@ -4,7 +4,7 @@
 - Research: this document (design and code survey, read against main `7c57127`, 2026-11-17); audits
   #1500 (native ownership) and #1502 (capability soundness); RFC 0082 (draft, self-hosted compiler).
   Tracker #449.
-- Rows: filled in when accepted
+- Rows: R1091, R1232 to R1238, R1586, R1592, R1593
 
 ## Summary
 

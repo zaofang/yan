@@ -3,7 +3,7 @@
 - Status: accepted (decided by an agent under the lead's standing acceptance of 2026-11-30, #2437)
 - Research: decision record on #3080 (2026-12-09, main 1fc3d492), which weighs char positions, checked byte offsets and an opaque index against Rust, Swift, Go, Zig, C++, Python and Unicode C10
 - Decision issue: #3080; implementation: #3168
-- Rows: land with the implementing PRs
+- Rows: R1421 to R1423, R1425 to R1430
 
 ## Summary
 

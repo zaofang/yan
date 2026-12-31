@@ -137,7 +137,7 @@ Accepted for research on 2026-11-01, not normative for 0.1.0. Each row names the
 | R535 | `eval` behind an `Eval` capability: parse, check and run on the reference interpreter with only the capabilities passed in. | 11.9 |
 | R554 | Dry-run handler class: handlers that perform no effect and return `Deferred[T]` placeholders; a later real run re-reads state and fails with `Drift` on a changed read (RFC 0003). | 7.3 |
 | R555 | Streams over `Remote`: a call returning a typed receiver with credit-based backpressure on the R404 transport (RFC 0003). | 9.6.1 |
-| R556 | Ceiling-level `fs.only(read=..., write=...)`, so package ceilings can name paths (RFC 0003). | 17.6, 19.2 |
+| R556 | Ceiling-level `fs.only(read=..., write=...)`, so package ceilings can name paths (RFC 0003). Adopted as R674 (RFC 0026 D3). | 17.6, 19.2 |
 | R557 | Semantic diff: `yan diff --semantic` decides equivalence of two item versions in the decidable fragment and gives a distinguishing input otherwise (RFC 0003). | none |
 | R780 | Rank polymorphism: a shape-row kind, `Array[...B, n, T]` with `...B` an axis-list variable, and a lifting rule for functions over cells (Remora, Dex) (RFC 0029). | 3, 11.2 |
 | R781 | Size arithmetic: linear (Presburger) constraints over `Nat` size variables, so `concat` gives `n + m`; undecided goals follow 8.6 (RFC 0029). | 11.2 |

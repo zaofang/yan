@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: R567 hard rerun, #1727 item 2 (`bench/r567/results/hard-2026-11-18b/`, `hard-sonnet-s3/hard_channel_capacity.*`)
-- Rows: pending
+- Rows: R1108
 
 ## Summary
 

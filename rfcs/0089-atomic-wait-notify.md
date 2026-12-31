@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: code reading for #1664 (no study; the facts are cited below)
-- Rows: numbered with the cases of the first slice (CASE WITH ROW), as the final commit after merging main
+- Rows: R1101 to R1103, R1577, R1578
 
 ## Summary
 

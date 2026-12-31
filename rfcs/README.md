@@ -87,57 +87,58 @@ conformance case in the same PR set.
 | [0067](0067-no-op-review.md) | Semantic no-op certification in `yan review` | draft | none yet |
 | [0068](0068-behavioral-semver.md) | Behavioral semver: differential check of changed `pub` items on generated inputs | draft | none yet |
 | [0069](0069-upgrade-dossier.md) | Upgrade dossier: `yan update --dossier` reports reached changes, authority gained, divergences and affected tests | draft | none yet |
-| [0070](0070-simulation-first-io-tests.md) | Simulation-first I/O tests: `yan test --sim` caches, sweeps and shrinks tests that run under `std.sim` | draft | none yet |
+| [0070](0070-simulation-first-io-tests.md) | Simulation-first I/O tests: `yan test --sim` caches, sweeps and shrinks tests that run under `std.sim` | accepted | R1082, R1083 (D1, D3); the other decisions are open (#1620) |
 | [0071](0071-trace-shrink-and-bug-bundles.md) | Trace shrinking and repro bundles: `yan replay --shrink` and `yan bug` minimize and pack a failing recorded run | draft | none yet |
 | [0072](0072-proof-carrying-patches.md) | Proof-carrying patches: signed test evidence that `yan review` and `yan test` accept by recomputed verdict key | draft | none yet |
-| [0073](0073-agent-session-journal.md) | Agent session journal: `--journal` on `yan mcp` and `yan agent`, a recorded session as an R305 trace | draft | |
-| [0074](0074-growth-contracts.md) | Growth contracts: check a cost class by fitting deterministic step counts | draft | |
-| [0075](0075-ecosystem-impact-testing.md) | Ecosystem impact testing: rerun only the dependents' tests a release changes | draft | |
+| [0073](0073-agent-session-journal.md) | Agent session journal: `--journal` on `yan mcp` and `yan agent`, a recorded session as an R305 trace | draft | none yet |
+| [0074](0074-growth-contracts.md) | Growth contracts: check a cost class by fitting deterministic step counts | draft | none yet |
+| [0075](0075-ecosystem-impact-testing.md) | Ecosystem impact testing: rerun only the dependents' tests a release changes | draft | none yet |
 | [0076](0076-unsafe-fn.md) | `unsafe fn` in Yan: grammar, calls, `pre` across build modes and `--ub`, not a value | accepted | R1010 to R1017 |
 | [0077](0077-ffi-consent.md) | FFI consent enforced at the root: `allow_ffi`, ceiling, resolution | accepted | R1018 to R1020 |
 | [0078](0078-closure-capabilities.md) | A closure argument's capabilities must be covered by the callee's `uses` | accepted | R1025 |
 | [0079](0079-transitive-ffi-ceiling.md) | Foreign libraries in dependency ceilings by closure, one recomputed foreign set, a package graph for the compiler | accepted | R1031 to R1034 |
-| [0080](0080-mutex-guard-access-and-scope.md) | Mutex guard access, early unlock and escapes | draft | |
+| [0080](0080-mutex-guard-access-and-scope.md) | Mutex guard access, early unlock and escapes | accepted | R1035 (D1), R1036 (D2), R1037 (D3) |
 | [0081](0081-mutex-try-lock-ownership-and-auto-traits.md) | Mutex try_lock, owned access, auto traits and the wait check | accepted | R1038-R1042 |
-| [0083](0083-size-of-and-layout.md) | `size_of`, `align_of`, layout classes, niches and the C boundary | accepted | pending (#1519) |
-| [0084](0084-module-and-package-structure.md) | Files, modules, directories and packages | accepted | pending |
+| [0082](0082-self-hosted-compiler-design.md) | Self-hosted compiler design: subset, boundaries, trust and gates | accepted | R1043 to R1054 |
+| [0083](0083-size-of-and-layout.md) | `size_of`, `align_of`, layout classes, niches and the C boundary | accepted | R1091, R1232 to R1238, R1586, R1592, R1593 |
+| [0084](0084-module-and-package-structure.md) | Files, modules, directories and packages | accepted | R1064, R1065, R1067, R1069, R1071, R1074 to R1081, R1133 to R1139 |
 | [0085](0085-first-milestone-is-0-1-0.md) | The first milestone is 0.1.0 | accepted | none |
-| [0086](0086-native-pool-par.md) | Native pool for plain `par` | accepted | none |
-| [0087](0087-moved-from-place-detection.md) | Detecting a use of a moved-from place under `--ub` | accepted | |
-| [0088](0088-tree-borrows-check.md) | Tree Borrows check under `--ub` (item 5) | accepted | |
-| [0089](0089-atomic-wait-notify.md) | `Atomic.wait` and `notify`, and the check for UB item 15 | accepted | pending |
-| [0090](0090-ub-leak-report-and-store-buffers.md) | Leak report and store-buffer weak memory under `--ub` | draft | |
-| [0091](0091-w806-validity-guards.md) | W806 flags a validity guard only when removing it changes the `ex` result | accepted | pending |
-| [0092](0092-try-on-reified-result.md) | `?` on a reified `Result` value | draft | |
-| [0093](0093-wait-on-workers-deadlines-and-variant-paths.md) | `Atomic.wait` on pool workers, native deadline scopes and `Type.Variant()` paths | accepted | |
-| [0094](0094-chan-constructor-spelling.md) | Channel constructor spelling and the near-miss diagnostic | accepted | pending |
+| [0086](0086-native-pool-par.md) | Native pool for plain `par` | accepted | R1072, R1073, R1088 to R1090, R1304, R1305 |
+| [0087](0087-moved-from-place-detection.md) | Detecting a use of a moved-from place under `--ub` | accepted | R1092 to R1094 |
+| [0088](0088-tree-borrows-check.md) | Tree Borrows check under `--ub` (item 5) | accepted | R1580 |
+| [0089](0089-atomic-wait-notify.md) | `Atomic.wait` and `notify`, and the check for UB item 15 | accepted | R1101 to R1103, R1577, R1578 |
+| [0090](0090-ub-leak-report-and-store-buffers.md) | Leak report and store-buffer weak memory under `--ub` | accepted | R1098 to R1100, R1104, R1105 |
+| [0091](0091-w806-validity-guards.md) | W806 flags a validity guard only when removing it changes the `ex` result | accepted | R1096 |
+| [0092](0092-try-on-reified-result.md) | `?` on a reified `Result` value | accepted | R1106, R1107 |
+| [0093](0093-wait-on-workers-deadlines-and-variant-paths.md) | `Atomic.wait` on pool workers, native deadline scopes and `Type.Variant()` paths | accepted | R1110, R1111 |
+| [0094](0094-chan-constructor-spelling.md) | Channel constructor spelling and the near-miss diagnostic | accepted | R1108 |
 | [0095](0095-handler-bound-examples-and-par-for-statements.md) | Handler-bound `ex` lines and `par for` statements | accepted | pending |
-| [0096](0096-checked-as-conversion.md) | `checked_as`, the checked integer conversion function | accepted | pending |
-| [0097](0097-mir-text-format.md) | Canonical MIR text: printer, parser, validator | accepted | pending |
-| [0098](0098-failable-integer-conversion-and-trunc-as.md) | The failable integer conversion and the meaning of `trunc_as` | accepted | pending |
-| [0099](0099-with-tail-value.md) | The tail value of `with` and `unsafe` blocks, and diverging branches of a conditional | accepted | R1131, D2 pending |
+| [0096](0096-checked-as-conversion.md) | `checked_as`, the checked integer conversion function | accepted | R1112 |
+| [0097](0097-mir-text-format.md) | Canonical MIR text: printer, parser, validator | accepted | R1113 to R1121, R1326 to R1328 |
+| [0098](0098-failable-integer-conversion-and-trunc-as.md) | The failable integer conversion and the meaning of `trunc_as` | accepted | R1122, R1123 |
+| [0099](0099-with-tail-value.md) | The tail value of `with` and `unsafe` blocks, and diverging branches of a conditional | accepted | R1131 (D1), R1132 (D2) |
 | [0100](0100-yan-x-and-toolchain.md) | `yan x` tool entry points and `yan toolchain` at M1 | accepted | R1140, R1141 |
-| [0101](0101-output-only-capability-marker.md) | The `@output_only` capability marker | accepted | pending |
-| [0102](0102-replay-live-capability-handles.md) | `replay(..., live:)` names capability handles | accepted | pending |
-| [0103](0103-field-visibility-and-reflected-access.md) | Field visibility and reflected field access | accepted | pending |
-| [0104](0104-attribute-functions-and-declinfo.md) | Attribute functions, `DeclInfo` and `Decl` | accepted | pending |
+| [0101](0101-output-only-capability-marker.md) | The `@output_only` capability marker | accepted | R1148, R1149 |
+| [0102](0102-replay-live-capability-handles.md) | `replay(..., live:)` names capability handles | accepted | R1150 |
+| [0103](0103-field-visibility-and-reflected-access.md) | Field visibility and reflected field access | accepted | R1151, R1152, R1159 to R1165, R1168 to R1172 |
+| [0104](0104-attribute-functions-and-declinfo.md) | Attribute functions, `DeclInfo` and `Decl` | accepted | R1153 to R1158, R1166, R1167, R1174 |
 | [0105](0105-module-reflection.md) | Module reflection: `info(module)`, `Module` and `ModuleInfo` | accepted | R1175 to R1177, R1187 |
-| [0106](0106-derived-bodies.md) | The `derived` body of a trait | accepted | pending |
-| [0107](0107-type-parameter-info.md) | `info` of a type parameter | accepted | pending |
-| [0108](0108-union-error-in-result-annotation.md) | A union error type in a `Result` annotation | accepted | pending |
-| [0109](0109-direct-call-of-fail-closure.md) | A direct call of a failing closure | accepted | pending |
-| [0110](0110-stage0-calls-of-derived-methods.md) | Stage-0 calls of methods from a `derived` block | accepted | pending |
-| [0111](0111-attributes-on-methods.md) | Attributes on a method | accepted | pending |
+| [0106](0106-derived-bodies.md) | The `derived` body of a trait | accepted | D1 R1181, D2 R1182, D3 R1183, D4 R1184, D5 R1185, D6 R1186 |
+| [0107](0107-type-parameter-info.md) | `info` of a type parameter | accepted | D1 R1178, D3 R1179, D4 R1180 (code E292); D2 R1191, R1192; D5 R1190 |
+| [0108](0108-union-error-in-result-annotation.md) | A union error type in a `Result` annotation | accepted | R1193 to R1195 |
+| [0109](0109-direct-call-of-fail-closure.md) | A direct call of a failing closure | accepted | R1199, R1200 |
+| [0110](0110-stage0-calls-of-derived-methods.md) | Stage-0 calls of methods from a `derived` block | accepted | R1197, R1198 |
+| [0111](0111-attributes-on-methods.md) | Attributes on a method | accepted | R1239, R1240; E295 |
 | [0112](0112-supertraits.md) | Supertraits | accepted | R1210 to R1214 |
-| [0113](0113-replay-divergence-outside-a-declaring-function.md) | Replay divergence in a function that does not declare it | accepted | pending |
-| [0114](0114-impls-of-generic-types.md) | Impls of a generic type | accepted | R1227 to R1231 (D5 pending) |
-| [0115](0115-written-impl-conformance.md) | A written impl against its trait: defaults and conformance | accepted | pending |
-| [0116](0116-self-as-a-type-expression.md) | `Self` as a type expression | accepted | pending |
-| [0117](0117-stage-for-over-stage0-sequences.md) | `#for` over a stage-0 sequence | accepted | pending |
-| [0118](0118-nat-parameters-in-reflection.md) | `Nat` parameters in reflection and kind mismatches | accepted | pending |
-| [0119](0119-writing-a-moved-out-field.md) | Writing a field back after it was moved out | accepted | pending |
-| [0120](0120-documentation-first.md) | Documentation first: every declaration documentable, one doc index, docs on hover | accepted | pending |
-| [0121](0121-closure-capture-modes.md) | How a closure captures a `var` | accepted | pending |
+| [0113](0113-replay-divergence-outside-a-declaring-function.md) | Replay divergence in a function that does not declare it | accepted | R1201, R1202, R1332 |
+| [0114](0114-impls-of-generic-types.md) | Impls of a generic type | accepted | R1227 to R1231, E299 (D1 to D4); D5 is R1183, its per-instance check is not built (#5035) |
+| [0115](0115-written-impl-conformance.md) | A written impl against its trait: defaults and conformance | accepted | R1215, R1216, R1225, R1226, R1358 |
+| [0116](0116-self-as-a-type-expression.md) | `Self` as a type expression | accepted | R1203 (D1), R1204 (D3); D2 has no row |
+| [0117](0117-stage-for-over-stage0-sequences.md) | `#for` over a stage-0 sequence | accepted | R1207 to R1209 |
+| [0118](0118-nat-parameters-in-reflection.md) | `Nat` parameters in reflection and kind mismatches | accepted | R1218, R1219, R1220 |
+| [0119](0119-writing-a-moved-out-field.md) | Writing a field back after it was moved out | accepted | R1591 |
+| [0120](0120-documentation-first.md) | Documentation first: every declaration documentable, one doc index, docs on hover | accepted | R1313 to R1322 (D6, D7, D13 and D14 land with their cases); codes E026, E145, W866; lenient notes N58 to N60 |
+| [0121](0121-closure-capture-modes.md) | How a closure captures a `var` | accepted | R1587 (D1 to D3), R1596 (D4) |
 | [0122](0122-locked-system-libraries.md) | Locked system libraries: discovery at lock time, soname in the lock, file on the host | accepted | pending |
 | [0123](0123-supertraits-and-bounds-of-other-modules.md) | Supertraits and bounds that name a trait of another module; supertraits with type arguments | accepted | R1241, R1242 (D1); R1262, R1263 (D2) |
 | [0124](0124-attributes-on-a-method-in-yan-agent.md) | Attributes on a method in Yan Agent | accepted | R1243 |
@@ -146,7 +147,7 @@ conformance case in the same PR set.
 | [0127](0127-dyn-trait-values.md) | `dyn Trait` values: explicit `as dyn` coercion, built-in impl, `take self`, `@no_dyn`, bindings, upcasts | accepted | pending |
 | [0128](0128-expected-panic-tests.md) | Expected-panic tests: `ex E panics kind`, `test.expect_panic`, one closed list of panic kinds | accepted | R1337, R1338 |
 | [0129](0129-byte-streams.md) | Byte streams: `Reader` and `Writer` with the buffer in the interface, handles, linear writers, text on top | accepted | pending |
-| [0130](0130-stack-overflow.md) | Stack overflow is a panic of kind `stack`: guard pages and a handler, interpreter check, `@stack_bound` | accepted | pending |
+| [0130](0130-stack-overflow.md) | Stack overflow is a panic of kind `stack`: guard pages and a handler, interpreter check, `@stack_bound` | accepted | none; see 0210 |
 | [0131](0131-property-test-generators.md) | Property test generators and the std.test property API | draft | pending |
 | [0132](0132-platform-tiers-and-target-introspection.md) | Platform tiers and target introspection: the host tier table, `std.meta.target()`, `yan check --all-targets` | draft | pending |
 | [0133](0133-unused-and-unreachable-lints.md) | Lints for unused imports, items and dependencies, and unreachable code | draft | pending |
@@ -157,13 +158,14 @@ conformance case in the same PR set.
 | [0142](0142-info-of-a-std-trait.md) | `info` of a std trait handle | accepted | R1271 |
 | [0145](0145-par-callables-and-par-for-in-yan-core.md) | `par` callables and `par for` in Yan Core | accepted | R1291, R1292, R1574, R1575 |
 | [0134](0134-variance-of-refinements-and-generics.md) | Variance of refinements and generics: erasure, invariance, `widen()` | accepted | R1264 to R1266 |
-| [0135](0135-errno-and-thread-affine-libraries.md) | `@errno`, `@last_error` and thread-affine libraries | accepted | pending |
+| [0135](0135-errno-and-thread-affine-libraries.md) | `@errno`, `@last_error` and thread-affine libraries | accepted | R1267, R1306 to R1309 |
 | [0139](0139-global-state.md) | Global state: no mutable globals, a top-level `Lazy` | accepted | R1323 to R1325 |
 | [0140](0140-unsafe-justification.md) | Every `unsafe` block says why it is sound | accepted | R1268 |
 | [0143](0143-symbols-demangling-and-backtraces.md) | Symbol names, `yan demangle` and the backtrace format | accepted | R1292 to R1294 |
 | [0147](0147-prove-level-goals.md) | The goals of the `prove` level | accepted | R1277 |
-| [0148](0148-extern-views-across-the-c-boundary.md) | Extern views across the C boundary | accepted | pending |
+| [0148](0148-extern-views-across-the-c-boundary.md) | Extern views across the C boundary | accepted | R1280, R1281, R1282; E922 |
 | [0144](0144-stage-0-sees-written-impls.md) | Stage 0 sees written impls | accepted | R1272, R1273 |
+| [0146](0146-module-type-hides-std-type.md) | a type the module declares hides a std type of the same name | accepted | R1274 |
 | [0149](0149-format-types.md) | The rest of the format mini-language: float and radix types, `#`, `z`, `_`, zero fill with groups | accepted | R1297 to R1299 |
 | [0153](0153-run-with-type-errors.md) | Run with type errors in development builds | accepted | pending (#2405) |
 | [0154](0154-dbg-in-pure-code.md) | `dbg` in any function, including pure ones | accepted | pending (#2405) |
@@ -177,6 +179,7 @@ conformance case in the same PR set.
 | [0160](0160-toolchain-aware-resolution.md) | Toolchain-aware `yan add` and `yan update` | accepted | R1295 |
 | [0161](0161-trust-root-rotation.md) | Trust root rotation and revocation | draft | none yet |
 | [0162](0162-string-escapes.md) | String literal escapes | accepted | R1329 to R1331 |
+| [0163](0163-example-verdicts-in-doc-index.md) | Example verdicts in the doc index and the agent view | accepted | R1333, R1334 |
 | [0164](0164-lazy-adapters-and-failing-closures.md) | Lazy adapters and failing closures | accepted | R1335 |
 | [0165](0165-yan-agent-supertraits.md) | Supertraits in Yan Agent | accepted | R1336 |
 | [0166](0166-failing-closures-do-not-escape.md) | A failure outside the type does not escape | accepted | R1339, R1340 |
@@ -186,10 +189,10 @@ conformance case in the same PR set.
 | [0170](0170-ieee-sign-bit-and-canonical-nan.md) | IEEE 754 sign-bit operations, canonical NaN results and the conformance statement | accepted | R1386 to R1390 |
 | [0171](0171-float-remainder-and-floor-division.md) | Float remainder and floor division, and integer division by zero | accepted | R1391 to R1395 |
 | [0172](0172-ieee-remaining-operations.md) | The remaining IEEE 754 operations: integer conversions, classification, total order, minimum and maximum, bits, hexadecimal conversions, and the empty sum | accepted | rows land with the implementing PRs |
-| [0173](0173-review-follow-up-decisions.md) | Follow-ups from the review of the hardening fixes | accepted | rows land with the implementing PRs |
+| [0173](0173-review-follow-up-decisions.md) | Follow-ups from the review of the hardening fixes | accepted | R1414 (D1), R1417 (D3), R1419 (D4), R1418 (D5), R1420 (D6); D2 and D7 not yet |
 | [0174](0174-records-sums-and-closures-that-hold-views.md) | Records, sums and closures that hold views | accepted | R1415, R1416 |
-| [0175](0175-str-index.md) | `StrIndex` and exact string slicing by byte offset | accepted | rows land with the implementing PRs |
-| [0176](0176-security-review-design-decisions.md) | Design follow-ups from the security review | accepted | rows land with the implementing PRs |
+| [0175](0175-str-index.md) | `StrIndex` and exact string slicing by byte offset | accepted | R1421 to R1423, R1425 to R1430 |
+| [0176](0176-security-review-design-decisions.md) | Design follow-ups from the security review | accepted | R1434, R1439 to R1441, R1450, R1452, R1470 |
 | [0177](0177-clause-form-needs-a-parameter.md) | Clause form needs a parameter | accepted | R1424 |
 | [0178](0178-w806-on-guards-against-failing-checks.md) | W806 on guards against failing checks | accepted | R1431, R1432 |
 | [0179](0179-views-stored-through-a-parameter.md) | Views stored through a parameter | accepted | R1433 |
@@ -202,12 +205,12 @@ conformance case in the same PR set.
 | [0187](0187-one-elaboration-per-package.md) | One elaboration per package | accepted | none |
 | [0189](0189-iter-bound-and-used-as-a-list.md) | An iter bound to a name and used as a list is collected | accepted | R1463 |
 | [0190](0190-int-where-a-bigint-is-expected.md) | An int where a bigint is expected reads as bigint(x) in Yan Agent | draft | none |
-| [0191](0191-places-and-loans.md) | Places and loans | accepted | none (rows land with #3360, #3374, #3561, #3562) |
+| [0191](0191-places-and-loans.md) | Places and loans | accepted | R1449 (D1, D2), R1448 (D3), R1462 (D4), R1467 (place arguments); each landed with the PR that implements it |
 | [0192](0192-pre-and-post-as-core-contracts.md) | pre and post as Core contracts | accepted | R1459 to R1461 (#3518) |
 | [0193](0193-pcg64dxsm-splits-by-task-path.md) | Pcg64Dxsm splits by task path | accepted | R1451 |
 | [0194](0194-str-of-any-value-by-method.md) | `x.to_str()`, `x.to_string()` and `x.__str__()` read as `str(x)` in Yan Agent | accepted | R1453 |
 | [0195](0195-invariant-and-decreases-at-run-time.md) | Invariant and decreases at run time | accepted | R1454 to R1458 |
-| [0196](0196-python-names-first-drafts-reach-for.md) | Python names first drafts reach for | accepted | R1464 (D2); D1 pending |
+| [0196](0196-python-names-first-drafts-reach-for.md) | Python names first drafts reach for | accepted | R1464 (D2), R1468 and R1469 (D1) |
 | [0197](0197-iter-repeat-with-a-negative-n.md) | `iter.repeat` with a negative `n` | accepted | R1465 |
 | [0198](0198-where-an-impl-may-be-written.md) | Where an impl may be written, and labels in another file | accepted | R1474, R1475 |
 | [0199](0199-what-a-link-reads.md) | What a link reads, and the errors a build of a file reports | accepted | R1476, R1477 |
@@ -252,6 +255,7 @@ conformance case in the same PR set.
 | [0238](0238-a-value-with-its-own-drop-is-not-copied.md) | A value with its own `Drop` is not copied | accepted | R1583 |
 | [0239](0239-owned-c-pointers.md) | `Owned` C pointers | accepted | R1584 |
 | [0240](0240-callbacks-from-c.md) | Closures passed to C | accepted | R1585 |
+| [0241](0241-where-a-temporary-drops.md) | Where a temporary drops | accepted | R1588 |
 | [0242](0242-llvm-release-backend.md) | The LLVM release backend, what RFC 0082 leaves open | accepted | pending |
 | [0243](0243-reading-an-extern-static.md) | Reading an extern static | accepted | R1597 |
 | [0244](0244-a-contract-has-no-effect.md) | A contract has no effect | accepted | R1600, R1601 |

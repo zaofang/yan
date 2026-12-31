@@ -17,7 +17,7 @@ Stage 0 (22.1) MUST be written in Rust (stable toolchain) as one Cargo workspace
 | `yan-db` | query database, item hashing, file inputs, stage-0 query cache | `salsa`, `blake3` |
 | `yan-syntax` | shared lexer infrastructure, lossless syntax trees, trivia | `rowan` |
 | `yan-yag` | Yan Agent lexer (INDENT/DEDENT), parser, lenient normalizer, canonical printer, exported grammars |  |
-| `yan-yn` | Yan lexer, parser and printer (M3) |  |
+| `yan-yn` | Yan lexer, parser, printer and lowering to HIR (M2a, R969) |  |
 | `yan-names` | word-list and foreign names, the projection table (16.1 to 16.3) (R560) |  |
 | `yan-surface` | the `Surface` trait (parse, abstract, lower, subset, resugar, print, optional lenient reader, grammar export, message rendering), the trivia side table, the round-trip law harness (R560) |  |
 | `yan-ymt` | Yan Meta lexer, parser, printer and spelling notes; print-only view in M3, reader in M4 (R560, R563) |  |
@@ -72,7 +72,7 @@ Other dependencies: `opentelemetry` (spans), `gimli` (DWARF), LibAFL (fuzzing).
 ### 22.6 Working rules for the implementing agent
 
 1. Follow the milestones in order. Do not start a milestone until the previous one's acceptance criteria pass.
-2. Propose each feature's conformance tests (section 24) for the spec owner's approval before implementing it. Approved tests, conformance files and the spec are read-only to agents: CI rejects any agent patch that touches `tests/`, `conformance/` or `spec/` (CODEOWNERS plus a path guard). Agents keep their own non-gating tests in `src/**/selftest/` (SQ28).
+2. Propose each feature's conformance tests (section 24) for the spec owner's approval before implementing it. Approved tests, conformance files and the spec are read-only to agents: CI rejects any agent patch that touches `tests/` or an existing conformance case (CODEOWNERS plus a path guard); new cases come in the PR that adds the rows they cite, and `spec/` changes only for accepted rows. Agents keep their own non-gating tests in `src/**/selftest/` (SQ28).
 3. Keep `SPEC_QUESTIONS.md` current; never resolve an ambiguity silently.
 4. Keep the compiler's own diagnostics in the 18.2 format from the first commit, because the agent loop depends on them.
 
