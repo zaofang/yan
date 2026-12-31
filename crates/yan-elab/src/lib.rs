@@ -773,7 +773,7 @@ impl Globals {
             j::Type::Dyn { path, args } => {
                 let name = path.join(".");
                 // A trait of the module or one the std sources declare (`dyn Sched`, #2691).
-                if !self.traits.contains_key(&name) && stdlib::std_trait(&name).is_none() {
+                if !self.trait_params.contains_key(&name) && stdlib::std_trait(&name).is_none() {
                     bound_names::unresolved(cx, span, &name, &name);
                     return Ok(Ty::Err);
                 }
