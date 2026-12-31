@@ -4370,7 +4370,13 @@ impl Gen<'_, '_> {
                 .b
                 .ins()
                 .icmp_imm_s(IntCC::SignedLessThanOrEqual, r, hi as i64);
-            let ok = self.b.ins().band(ge, le);
+            let mut ok = self.b.ins().band(ge, le);
+            // The shifted value can lose bits past 64 and come back into range.
+            if t.bits > 32 {
+                let back = self.b.ins().sshr(r, n);
+                let same = self.b.ins().icmp(IntCC::Equal, back, x);
+                ok = self.b.ins().band(ok, same);
+            }
             self.guard(ok, "overflow");
         }
         r

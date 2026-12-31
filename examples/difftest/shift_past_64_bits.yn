@@ -1,0 +1,9 @@
+--- `<<` at widths of 33 to 63 bits (#4763): in range, then a shift whose bits all leave the 64-bit register, which is an
+--- overflow like any other.
+i48_up(x: i48, n: int) -> i48 = x << n
+
+u40_up(x: u40, n: int) -> u40 = x << n
+
+main() uses io =
+  io.print("\(i48_up(-1, 47)) \(i48_up(3, 45)) \(u40_up(255, 32))")
+  io.print("\(i48_up(16777216, 40))")
