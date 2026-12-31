@@ -1,0 +1,28 @@
+# spec: 4.3, 4.5
+# rows: R1411, R1449
+# note: beside a MutView of a list, a call may take another list, a copy of the list, and values read from the list before the call (#4750)
+# stdout:
+# 109 [9, 2, 3]
+# 209 [9, 2, 3]
+# 6 [3, 2, 3]
+# 5 [2, 2, 3]
+
+def write(m: MutView[int], other: list[int]) -> int:
+    m[0] = 9
+    return other[0] * 100 + m[0]
+
+def put(m: MutView[int], n: int) -> int:
+    m[0] = n
+    return m[0] + m[2]
+
+pub def main() uses io:
+    xs = [2, 2, 3]
+    n = write(&xs, [1])
+    print(f"{n} {xs}")
+    xs[0] = 2
+    n = write(&xs, xs.copy())
+    print(f"{n} {xs}")
+    n = put(&xs, len(xs))
+    print(f"{n} {xs}")
+    n = put(&xs, xs[1])
+    print(f"{n} {xs}")

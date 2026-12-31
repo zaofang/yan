@@ -7510,6 +7510,48 @@
    ]
   },
   {
+   "path": "yag/fail/ownership/e402_mut_view_and_an_element.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.3",
+    "4.5"
+   ],
+   "rows": [
+    "R1411",
+    "R1462"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 13,
+     "col": 16
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/e402_mut_view_and_its_list.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.3",
+    "4.5"
+   ],
+   "rows": [
+    "R1411",
+    "R1462"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E402",
+     "line": 15,
+     "col": 24
+    }
+   ]
+  },
+  {
    "path": "yag/fail/ownership/e402_mut_views_overlap.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -18416,6 +18458,23 @@
    "flags": [],
    "expect": [],
    "stdout": "X\nb\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/mut_view_beside_other_places.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.3",
+    "4.5"
+   ],
+   "rows": [
+    "R1411",
+    "R1449"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "109 [9, 2, 3]\n209 [9, 2, 3]\n6 [3, 2, 3]\n5 [2, 2, 3]\n",
    "exit": 0
   },
   {

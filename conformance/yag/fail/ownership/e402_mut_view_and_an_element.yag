@@ -1,0 +1,13 @@
+# spec: 4.3, 4.5
+# rows: R1411, R1462
+# note: one of a list's elements, lent and not copied, and a MutView of the list are arguments of one call (#4750)
+# expect: E402 at 13:16
+
+def join(s: str, m: MutView[str]) -> str:
+    if len(m) > 0:
+        m[0] = "gone"
+    return s + "!"
+
+pub def main() uses io:
+    names = ["ada", "bob"]
+    print(join(names[0], &names))
