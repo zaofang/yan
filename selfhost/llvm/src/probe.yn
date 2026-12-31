@@ -1,0 +1,222 @@
+--- `probe OBJECT`: a module that uses each builder of `ffi/llvm.yn` once, printed as text after LLVM's version and written as an object.
+--- `probe.c` calls its functions and prints what they return (`tools/llvm_probe.py`).
+
+
+pub main() uses io, env, llvm =
+  let v = ffi.llvm.version()
+  io.print("; LLVM \(v[0]).\(v[1]).\(v[2])")
+  let text = made(env.args()[0].copy()) else e -> "failed: \(e)"
+  io.print(text)
+
+made(path: str) -> str fail str uses llvm =
+  let target = ffi.llvm.machine(triple: "x86_64-unknown-linux-gnu", cpu: "x86-64", features: "", level: 2)?
+  var m = ffi.llvm.module("probe", target)
+  ints(&m)
+  int_tests(&m)
+  floats(&m)
+  casts(&m)
+  memory(&m)
+  tail_calls(&m)
+  control(&m)
+  let text = ffi.llvm.text(m)
+  ffi.llvm.verify(m)?
+  ffi.llvm.optimize(&m, target, "default<O2>")?
+  ffi.llvm.emit(m, target, path)?
+  text
+
+--- A function `name` of `params` whose first block is entered.
+start(var m: ffi.llvm.Module, name: str, result: ffi.llvm.Ty, params: List[ffi.llvm.Ty]) -> ffi.llvm.Func uses llvm =
+  let t = ffi.llvm.fn_ty(&m, result, params)
+  let f = ffi.llvm.function(&m, name, t, ffi.llvm.CCall(), ffi.llvm.External())
+  let b = ffi.llvm.block(&m, f)
+  ffi.llvm.enter(&m, b)
+  f
+
+--- `NAME(a, b) -> i64` for each integer operation.
+ints(var m: ffi.llvm.Module) uses llvm =
+  let word = ffi.llvm.int_ty(&m, 64)
+  let ops = [("add", ffi.llvm.IAdd()), ("sub", ffi.llvm.ISub()), ("mul", ffi.llvm.IMul()), ("udiv", ffi.llvm.UDiv()), ("sdiv", ffi.llvm.SDiv()), ("urem", ffi.llvm.URem()), ("srem", ffi.llvm.SRem()), ("shl", ffi.llvm.IShl()), ("lshr", ffi.llvm.LShr()), ("ashr", ffi.llvm.AShr()), ("and", ffi.llvm.IAnd()), ("or", ffi.llvm.IOr()), ("xor", ffi.llvm.IXor())]
+  for (name, op) in ops
+    let f = start(&m, "i_\(name)", word, [word.copy(), word.copy()])
+    let x = ffi.llvm.param(&m, f, 0)
+    let y = ffi.llvm.param(&m, f, 1)
+    let r = ffi.llvm.int_op(&m, op, a: x, b: y)
+    ffi.llvm.ret(&m, Some(r))
+
+--- `tests(a, b)`: one bit for each comparison that holds, `eq` lowest.
+int_tests(var m: ffi.llvm.Module) uses llvm =
+  let word = ffi.llvm.int_ty(&m, 64)
+  let f = start(&m, "tests", word, [word.copy(), word.copy()])
+  let x = ffi.llvm.param(&m, f, 0)
+  let y = ffi.llvm.param(&m, f, 1)
+  var bits = ffi.llvm.int_const(&m, word, 0)
+  for (i, op) in enumerate([ffi.llvm.IEq(), ffi.llvm.INe(), ffi.llvm.UGt(), ffi.llvm.UGe(), ffi.llvm.ULt(), ffi.llvm.ULe(), ffi.llvm.SGt(), ffi.llvm.SGe(), ffi.llvm.SLt(), ffi.llvm.SLe()])
+    let holds = ffi.llvm.int_test(&m, op, a: x, b: y)
+    bits = with_bit(&m, bits: bits, holds: holds, i: i)
+  ffi.llvm.ret(&m, Some(bits))
+
+with_bit(var m: ffi.llvm.Module, bits: ffi.llvm.Value, holds: ffi.llvm.Value, i: int) -> ffi.llvm.Value uses llvm =
+  let word = ffi.llvm.int_ty(&m, 64)
+  let one = ffi.llvm.int_const(&m, word, wrap_as[i128](1 << i))
+  let set = ffi.llvm.int_op(&m, ffi.llvm.IOr(), a: bits, b: one)
+  ffi.llvm.select(&m, cond: holds, yes: set, no: bits)
+
+--- `NAME(a, b) -> double` for each float operation, and `ftests`.
+floats(var m: ffi.llvm.Module) uses llvm =
+  let double = ffi.llvm.double_ty(&m)
+  let word = ffi.llvm.int_ty(&m, 64)
+  for (name, op) in [("add", ffi.llvm.FAdd()), ("sub", ffi.llvm.FSub()), ("mul", ffi.llvm.FMul()), ("div", ffi.llvm.FDiv()), ("rem", ffi.llvm.FRem())]
+    let f = start(&m, "f_\(name)", double, [double.copy(), double.copy()])
+    let x = ffi.llvm.param(&m, f, 0)
+    let y = ffi.llvm.param(&m, f, 1)
+    let r = ffi.llvm.float_op(&m, op, a: x, b: y)
+    ffi.llvm.ret(&m, Some(r))
+  let f = start(&m, "ftests", word, [double.copy(), double.copy()])
+  let x = ffi.llvm.param(&m, f, 0)
+  let y = ffi.llvm.param(&m, f, 1)
+  var bits = ffi.llvm.int_const(&m, word, 0)
+  for (i, op) in enumerate([ffi.llvm.OEq(), ffi.llvm.OGt(), ffi.llvm.OGe(), ffi.llvm.OLt(), ffi.llvm.OLe(), ffi.llvm.ONe(), ffi.llvm.Ord(), ffi.llvm.Uno(), ffi.llvm.UEq(), ffi.llvm.UNe()])
+    let holds = ffi.llvm.float_test(&m, op, a: x, b: y)
+    bits = with_bit(&m, bits: bits, holds: holds, i: i)
+  ffi.llvm.ret(&m, Some(bits))
+  let g = start(&m, "nan_or_neg", double, [double.copy()])
+  let z = ffi.llvm.param(&m, g, 0)
+  let nan = ffi.llvm.double_const(&m, 9221120237041090562)
+  let neg = ffi.llvm.fneg(&m, z)
+  let is_nan = ffi.llvm.float_test(&m, ffi.llvm.Uno(), a: z, b: z)
+  let r = ffi.llvm.select(&m, cond: is_nan, yes: nan, no: neg)
+  ffi.llvm.ret(&m, Some(r))
+
+--- `casts(x: double)`: to an integer and back at the widths 8, 32 and 128, then through its bits and an address.
+casts(var m: ffi.llvm.Module) uses llvm =
+  let double = ffi.llvm.double_ty(&m)
+  let word = ffi.llvm.int_ty(&m, 64)
+  let wide = ffi.llvm.int_ty(&m, 128)
+  let small = ffi.llvm.int_ty(&m, 8)
+  let address = ffi.llvm.ptr_ty(&m)
+  let f = start(&m, "casts", double, [double.copy()])
+  let x = ffi.llvm.param(&m, f, 0)
+  let i = ffi.llvm.cast(&m, ffi.llvm.FpToSi(), x, word)
+  let low = ffi.llvm.cast(&m, ffi.llvm.Trunc(), i, small)
+  let signed = ffi.llvm.cast(&m, ffi.llvm.SExt(), low, wide)
+  let unsigned = ffi.llvm.cast(&m, ffi.llvm.ZExt(), low, wide)
+  let sum = ffi.llvm.int_op(&m, ffi.llvm.IAdd(), a: signed, b: unsigned)
+  let a = ffi.llvm.cast(&m, ffi.llvm.SiToFp(), sum, double)
+  let u = ffi.llvm.cast(&m, ffi.llvm.FpToUi(), x, word)
+  let b = ffi.llvm.cast(&m, ffi.llvm.UiToFp(), u, double)
+  let bits = ffi.llvm.cast(&m, ffi.llvm.BitCast(), b, word)
+  let p = ffi.llvm.cast(&m, ffi.llvm.IntToPtr(), bits, address)
+  let back = ffi.llvm.cast(&m, ffi.llvm.PtrToInt(), p, word)
+  let c = ffi.llvm.cast(&m, ffi.llvm.BitCast(), back, double)
+  let r = ffi.llvm.float_op(&m, ffi.llvm.FAdd(), a: a, b: c)
+  ffi.llvm.ret(&m, Some(r))
+
+--- `memory(i)`: byte `i` of constant data plus what goes through a stack slot, a struct and each atomic operation.
+memory(var m: ffi.llvm.Module) uses llvm =
+  let word = ffi.llvm.int_ty(&m, 64)
+  let byte = ffi.llvm.int_ty(&m, 8)
+  let f = start(&m, "memory", word, [word.copy()])
+  let i = ffi.llvm.param(&m, f, 0)
+  let bytes = ffi.llvm.bytes_const(&m, "yan".bytes())
+  let seven = ffi.llvm.int_const(&m, word, 7)
+  let whole = ffi.llvm.struct_const(&m, [bytes, seven.copy()])
+  let text = ffi.llvm.data(&m, "text", whole, 8)
+  let there = ffi.llvm.moved(&m, base: text, by: i)
+  let c = ffi.llvm.load(&m, byte, there, 1, None)
+  let c64 = ffi.llvm.cast(&m, ffi.llvm.ZExt(), c, word)
+  let eight = ffi.llvm.int_const(&m, word, 8)
+  let next = ffi.llvm.moved(&m, base: text, by: eight)
+  let seven_again = ffi.llvm.load(&m, word, next, 8, None)
+  let cell = ffi.llvm.slot(&m, word, 8)
+  ffi.llvm.store(&m, v: c64, to: cell, align: 8, order: Some(ffi.llvm.Releases()))
+  ffi.llvm.fence(&m, ffi.llvm.SeqConsistent())
+  let old = ffi.llvm.rmw(&m, ffi.llvm.RmwAdd(), to: cell, v: seven_again, order: ffi.llvm.AcquiresReleases())
+  let sum = ffi.llvm.int_op(&m, ffi.llvm.IAdd(), a: old, b: seven)
+  let swapped = ffi.llvm.compare_exchange(&m, to: cell, old: sum, new: i, order: ffi.llvm.SeqConsistent(), failure: ffi.llvm.Monotonic())
+  let seen = ffi.llvm.part(&m, swapped, 0)
+  let now = ffi.llvm.load(&m, word, cell, 8, Some(ffi.llvm.Acquires()))
+  let swaps = ffi.llvm.part(&m, swapped, 1)
+  let both = ffi.llvm.int_op(&m, ffi.llvm.IAdd(), a: seen, b: now)
+  let zero = ffi.llvm.zero_const(&m, word)
+  let r = ffi.llvm.select(&m, cond: swaps, yes: both, no: zero)
+  ffi.llvm.ret(&m, Some(r))
+
+--- `count(n)`: whether n steps down to 0 is even, by two functions that tail-call each other in constant stack.
+tail_calls(var m: ffi.llvm.Module) uses llvm =
+  let word = ffi.llvm.int_ty(&m, 64)
+  let t = ffi.llvm.fn_ty(&m, word, [word.copy()])
+  let even = ffi.llvm.function(&m, "even", t, ffi.llvm.FastCall(), ffi.llvm.Internal())
+  let odd = ffi.llvm.function(&m, "odd", t, ffi.llvm.FastCall(), ffi.llvm.Internal())
+  let kept = ffi.llvm.attribute(&m, "noinline", 0)
+  ffi.llvm.on_function(m, even, kept)
+  ffi.llvm.on_function(m, odd, kept)
+  step(&m, f: even, other: odd, at_zero: 1)
+  step(&m, f: odd, other: even, at_zero: 0)
+  let f = start(&m, "count", word, [word.copy()])
+  let n = ffi.llvm.param(&m, f, 0)
+  let r = ffi.llvm.call(&m, even, [n], ffi.llvm.MayTail())
+  ffi.llvm.ret(&m, Some(r))
+
+--- `f(n)`: `at_zero` for 0, else `other(n - 1)`.
+step(var m: ffi.llvm.Module, f: ffi.llvm.Func, other: ffi.llvm.Func, at_zero: i128) uses llvm =
+  let word = ffi.llvm.int_ty(&m, 64)
+  let entry = ffi.llvm.block(&m, f)
+  let done = ffi.llvm.block(&m, f)
+  let more = ffi.llvm.block(&m, f)
+  ffi.llvm.enter(&m, entry)
+  let n = ffi.llvm.param(&m, f, 0)
+  let zero = ffi.llvm.int_const(&m, word, 0)
+  let is_zero = ffi.llvm.int_test(&m, ffi.llvm.IEq(), a: n, b: zero)
+  ffi.llvm.branch(&m, is_zero, yes: done, no: more)
+  ffi.llvm.enter(&m, done)
+  let last = ffi.llvm.int_const(&m, word, at_zero)
+  ffi.llvm.ret(&m, Some(last))
+  ffi.llvm.enter(&m, more)
+  let one = ffi.llvm.int_const(&m, word, 1)
+  let less = ffi.llvm.int_op(&m, ffi.llvm.ISub(), a: n, b: one)
+  let r = ffi.llvm.call(&m, other, [less], ffi.llvm.MustTail())
+  ffi.llvm.ret(&m, Some(r))
+
+--- `pick(op, a, b)`: `a + b` for 0, saturated by the overflow flag; `apply(b)` through an address for 1; else -1.
+control(var m: ffi.llvm.Module) uses llvm =
+  let word = ffi.llvm.int_ty(&m, 64)
+  let bit = ffi.llvm.int_ty(&m, 1)
+  let pair = ffi.llvm.struct_ty(&m, [word.copy(), bit])
+  let two = ffi.llvm.fn_ty(&m, pair, [word.copy(), word.copy()])
+  let sadd = ffi.llvm.intrinsic(&m, "llvm.sadd.with.overflow", [word.copy()], two)
+  let twice = start(&m, "twice", word, [word.copy()])
+  let x = ffi.llvm.param(&m, twice, 0)
+  let doubled = ffi.llvm.int_op(&m, ffi.llvm.IAdd(), a: x, b: x)
+  ffi.llvm.ret(&m, Some(doubled))
+  let f = start(&m, "pick", word, [word.copy(), word.copy(), word.copy()])
+  let op = ffi.llvm.param(&m, f, 0)
+  let a = ffi.llvm.param(&m, f, 1)
+  let b = ffi.llvm.param(&m, f, 2)
+  let adds = ffi.llvm.block(&m, f)
+  let applies = ffi.llvm.block(&m, f)
+  let other = ffi.llvm.block(&m, f)
+  let never = ffi.llvm.block(&m, f)
+  let zero = ffi.llvm.int_const(&m, word, 0)
+  let one = ffi.llvm.int_const(&m, word, 1)
+  ffi.llvm.switch(&m, op, [ffi.llvm.Case(zero, adds.copy()), ffi.llvm.Case(one, applies.copy())], other)
+  ffi.llvm.enter(&m, adds)
+  let both = ffi.llvm.call(&m, sadd, [a, b.copy()], ffi.llvm.NoTail())
+  let sum = ffi.llvm.part(&m, both, 0)
+  let over = ffi.llvm.part(&m, both, 1)
+  let most = ffi.llvm.int_const(&m, word, 9223372036854775807)
+  let r = ffi.llvm.select(&m, cond: over, yes: most, no: sum)
+  ffi.llvm.ret(&m, Some(r))
+  ffi.llvm.enter(&m, applies)
+  let p = ffi.llvm.address_of(&m, twice)
+  let one_word = ffi.llvm.fn_ty(&m, word, [word.copy()])
+  let s = ffi.llvm.call_address(&m, one_word, p, [b], ffi.llvm.CCall(), ffi.llvm.MayTail())
+  ffi.llvm.ret(&m, Some(s))
+  ffi.llvm.enter(&m, other)
+  let less = ffi.llvm.int_const(&m, word, -1)
+  let poison = ffi.llvm.poison(&m, pair)
+  let filled = ffi.llvm.with_part(&m, v: poison, i: 0, x: less)
+  let first = ffi.llvm.part(&m, filled, 0)
+  let frozen = ffi.llvm.freeze(&m, first)
+  ffi.llvm.ret(&m, Some(frozen))
+  ffi.llvm.enter(&m, never)
+  ffi.llvm.dead_end(&m)

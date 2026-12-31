@@ -1,7 +1,7 @@
 # 0242: The LLVM release backend, what RFC 0082 leaves open
 
 - Status: accepted
-- Research: RFC 0057 D3, RFC 0082 D7 and D8 (lead, 2026-11-17), RFC 0097, `selfhost/s0/llvm/README.md` (the binding spike, #1508), `docs/research/2026-11-19-self-hosting-sizing.md`
+- Research: RFC 0057 D3, RFC 0082 D7 and D8 (lead, 2026-11-17), RFC 0097, the binding spike (#1508, `selfhost/s0/llvm` until #4713), `docs/research/2026-11-19-self-hosting-sizing.md`
 - Rows: pending; each lands with the pull request that implements it
 
 ## Summary
@@ -25,12 +25,25 @@ Nothing measured since then speaks for the second: the spike was a go, the C cal
 ### D2: the LLVM version is rustc's
 
 1. The version `rustc -vV` names, now 22.1.6, changed only together with the Rust toolchain (recommended). LLVM must read the bitcode of `yan-rt` for D3, and Rust's documentation asks for a linker at least as new as every compiler involved, best the same version.
-2. 18.1.3, which the spike pins because Ubuntu 24.04 ships it. It cannot read the bitcode of a rustc built on LLVM 22, so release code would call the runtime for every list and string operation.
-
-LLVM comes from its own release archive, pinned by hash in `selfhost/llvm.toml`, which CI checks when it installs it. A move to another version is a pull request of its own, with the full differential run.
+2. 18.1.3, which the spike pinned because Ubuntu 24.04 ships it. It cannot read the bitcode of a rustc built on LLVM 22, so release code would call the runtime for every list and string operation.
 
 - Decision: option 1, as recommended (2026-12-31, under standing acceptance, #2437)
 - Row:
+
+Where that library comes from was first decided as LLVM's own release archive, pinned by hash, everywhere. #4713 found that the Rust toolchain already holds the library on Linux, so the decision is now in two parts:
+
+- **Development and CI on Linux** use the toolchain's shared library. rustup installs it and checks its hash, so nothing else is downloaded.
+- **Releases, and development on other hosts,** use LLVM's own 22.1.6, pinned by hash in `selfhost/llvm/llvm.toml`, as decided first. Pull request 19 adds the hash.
+
+What was run or read on 2026-12-31, for Rust 1.97.1:
+
+- **Hosts.** The packages of 1.97.1 were downloaded, checked against the hashes of the release channel and read. On `x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu`, `libLLVM.so.22.1-rust-1.97.1-stable` exports the same 1,298 functions of the C API and needs no glibc after 2.17, below the 2.28 of RFC 0132. On `aarch64-apple-darwin` and `x86_64-pc-windows-msvc` LLVM is linked into `rustc_driver`, which exports none of the C API. So the toolchain cannot serve a release, whose table has Apple silicon in tier 1.
+- **Releases.** A user of yan has no Rust toolchain. A release ships the library beside `yan`, built from LLVM's pinned source for the targets yan has (x86-64, AArch64, WebAssembly), and the generator loads that file and no other. Rust's build, which has 19 targets, is 199 MB, 44 MB compressed with xz; the three-target build is measured when it is made. LLVM's licence is Apache 2.0 with the LLVM exceptions: its `LICENSE.TXT` goes into the release's notices, and the exceptions free the programs yan compiles from any notice. Pull request 19 below (#4741) makes that library.
+- **Upgrades.** Rust promises neither the version nor the symbols. When the toolchain moves, `tools.llvm_probe` stops if `rustc -vV` differs from `llvm.toml`, if the library is missing, if it lacks any function that `ffi/llvm.yn` declares, or if the library itself reports another version. The generator asks the library too, and refuses to make a module with any LLVM but 22.1. All four were seen to fail, the last two with Ubuntu's LLVM 18.1.3 and 20.1.2.
+- **Patches.** Rust's fork takes only changes already in LLVM's own repository and fixes for its build, with one older exception for SGX (rustc development guide, "Updating LLVM"). Its patches were not read one by one. Yan relies on none: before a release, the third leg of D9 runs over every program with the library that ships.
+- **The way back.** `tools/llvm_probe.py` takes any library that `YAN_LLVM` names, and nothing but `ffi/llvm.yn` calls LLVM. With only the version number changed in that file and in `llvm.toml`, the whole probe passes on Ubuntu's LLVM 20.1.2.
+
+The package calls the C API alone, so it needs neither LLVM's headers nor a C compiler: the initializers that are inline in the headers stand for functions it calls by name. Its declarations were compared with those of the `llvm-sys` crate for LLVM 22.1.
 
 ### D3: the runtime takes part in link-time optimization
 
@@ -93,7 +106,7 @@ Decided on #3085: one module of the `core` and `alloc` tiers that imports nothin
 1. `tools.difftest` runs LLVM code beside the interpreter, the checked machine and Cranelift. It reports from the first generator on, and blocks once no program differs or is refused that Cranelift accepts (recommended).
 2. It blocks from the first generator on. Then nothing lands until the whole generator is written.
 
-CI then needs the pinned LLVM, which is a workflow change in a pull request of its own.
+CI's Rust toolchain has the LLVM (D2). The step that runs the leg is a workflow change in a pull request of its own.
 
 - Decision: option 1, as recommended (2026-12-31, under standing acceptance, #2437)
 - Row:
@@ -105,7 +118,7 @@ CI then needs the pinned LLVM, which is a workflow change in a pull request of i
 | 1 | S0 closes (#852): the subset file and its lint (#1507), a build of a 10,000-line program (#1739), the callgrind figure | |
 | 2 | Layouts and niches in the MIR text (#2270) | #1523 |
 | 3 | The MIR reader in Yan: what it reads, printed again, is the same text over the corpus | 1 |
-| 4 | The LLVM package: about 150 C functions, the shim, version 22 | 1 |
+| 4 | The LLVM package: the C functions the generator needs, version 22 | 1 |
 | 5 | Generator: functions, numbers, branches, checks, panics; `yan build --release` runs it; the third leg reports | 3, 4 |
 | 6 | Generator: memory, atomics, fences | 2, 5 |
 | 7 | Generator: runtime calls, closures, `become`, calls to and from C | 5 |
@@ -120,6 +133,7 @@ CI then needs the pinned LLVM, which is a workflow change in a pull request of i
 | 16 | The `core` and `alloc` tiers apart from `std` (#3083) | |
 | 17 | The runtime of those tiers without `std` | 16 |
 | 18 | The `wasm32-freestanding` target and its test | 9, 15, 17 |
+| 19 | The LLVM library that a release ships, per host (D2) | 9 |
 
 The longest chain is 1, 3, 5, 6, 9, 11, 12: seven. Beside it, 2, 4, 7, 8, 13, 15 and 16 can run at the same time as something else, so three sessions can work at once and a fourth would mostly wait. Speed against Rust (R389) can be measured from 11 on.
 

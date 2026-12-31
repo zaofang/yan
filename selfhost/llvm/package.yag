@@ -4,5 +4,6 @@ package: Package = Package(
     edition="next",
     yan="1.x",
     platform="cli",
-    capabilities=["io", "fs", "env"],
+    capabilities=["io", "fs", "env", "llvm"],
+    allow_ffi=["@yan/llvm"],
 )
