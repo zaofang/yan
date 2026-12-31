@@ -436,10 +436,16 @@ pub(super) fn show(v: &Value, nested: bool) -> String {
         Data { name, fields } if name == super::proc::COMMAND => super::proc::show_command(fields),
         Data { name, .. } if is(name, "time", "ZonedDateTime") => super::civil::show_zoned(v),
         Data { name, fields } => {
-            let fs: Vec<String> = fields
-                .iter()
-                .map(|(n, x)| format!("{n}={}", show(x, true)))
-                .collect();
+            let packed = match &fields[..] {
+                [(_, word)] => super::order::bit_fields(name, word),
+                _ => None,
+            };
+            let fs: Vec<String> = match packed {
+                Some(bits) => bits.iter().map(|(n, x)| format!("{n}={x}")).collect(),
+                None => (fields.iter())
+                    .map(|(n, x)| format!("{n}={}", show(x, true)))
+                    .collect(),
+            };
             // A std copy shows by its std type's bare name.
             format!("{}({})", super::std_origin::shown(name), fs.join(", "))
         }

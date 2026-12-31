@@ -7,9 +7,9 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use yan_core::ast::{Item, Named, Type};
+use yan_core::ast::{Item, ItemKind, Named, Type};
 use yan_core::budget::Work;
-use yan_core::facts::{self, Base, Body, Class, Decl, Decls, Repr, Traversal};
+use yan_core::facts::{self, Base, BitField, Body, Class, Decl, Decls, Repr, Traversal};
 use yan_core::target::Target;
 
 use yan_rt::elem::{Elem, SlotAt};
@@ -346,6 +346,8 @@ pub(crate) fn layout_checked(
 pub(crate) struct Declared {
     decls: HashMap<String, Decl>,
     laid: RefCell<HashMap<String, Option<Rc<Layout>>>>,
+    /// The fields of each `bits` record.
+    pub(crate) bits: HashMap<String, Vec<BitField>>,
 }
 
 impl Declared {
@@ -354,14 +356,19 @@ impl Declared {
         let decls = names.filter_map(|n| Some((n.to_owned(), d(n)?)));
         Declared {
             decls: decls.collect(),
-            laid: RefCell::default(),
+            ..Declared::default()
         }
     }
 
     pub(crate) fn of(items: &[Item]) -> Self {
+        let bits = items.iter().filter_map(|i| match &i.kind {
+            ItemKind::Record(r) => Some((r.path.last()?.clone(), BitField::read(&i.attrs)?)),
+            _ => None,
+        });
         Declared {
             decls: facts::decls(items),
-            laid: RefCell::default(),
+            bits: bits.collect(),
+            ..Declared::default()
         }
     }
 

@@ -13,6 +13,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use yan_core::ast::{ItemKind, Module};
+use yan_core::facts::BitField;
 
 use super::{R, Value, unsupported};
 
@@ -21,6 +22,8 @@ use super::{R, Value, unsupported};
 #[derive(Debug, Default)]
 pub(crate) struct Ranks {
     by_variant: HashMap<String, Vec<(usize, usize)>>,
+    /// The fields of each `@layout(bits(uN))` record, whose value is one `uN`.
+    bits: HashMap<String, Vec<BitField>>,
 }
 
 impl Ranks {
@@ -37,7 +40,14 @@ impl Ranks {
                 by_variant.entry(v.name.clone()).or_default().push((k, ix));
             }
         }
-        Ranks { by_variant }
+        let bits = m.items.iter().filter_map(|i| match &i.kind {
+            ItemKind::Record(r) => Some((r.path.last()?.clone(), BitField::read(&i.attrs)?)),
+            _ => None,
+        });
+        Ranks {
+            by_variant,
+            bits: bits.collect(),
+        }
     }
 
     /// The order of two variants of one sum, by declaration; an error when no sum declares
@@ -82,6 +92,16 @@ impl Drop for Installed {
     fn drop(&mut self) {
         RANKS.set(self.0.clone());
     }
+}
+
+/// The fields of a value of `@layout(bits(uN))` record `name`, packed into `word`; `None` for any
+/// other record.
+pub(crate) fn bit_fields(name: &str, word: &Value) -> Option<Vec<(String, i128)>> {
+    let Value::Int(w) = word else { return None };
+    RANKS.with_borrow(|r| {
+        let fs = r.bits.get(name)?.iter();
+        Some(fs.map(|f| (f.name.clone(), f.of(*w as u64))).collect())
+    })
 }
 
 /// The order of `a` and `b`, two values of one type: the total order of `TotalOrd`, which is the

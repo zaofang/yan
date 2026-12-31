@@ -20,10 +20,11 @@ pub(crate) fn core_field(n: u32) -> y::Field {
     }
 }
 
+/// The width of a field of type `t`; 0 for one that is no fixed-width integer, which is E908.
 fn width(t: &Ty) -> u32 {
     match t {
-        Ty::Fixed(n) => n[1..].parse().expect("an integer width"),
-        t => unreachable!("E908 left a field of type {t}"),
+        Ty::Fixed(n) => n[1..].parse().unwrap_or(0),
+        _ => 0,
     }
 }
 
@@ -50,7 +51,9 @@ impl Lower<'_, '_, '_> {
             if fd.name == f {
                 let ft = fd.ty.clone();
                 self.name_field(r, f, at);
-                return Ok((c, off, ft));
+                // A field that is no fixed-width integer is E908 at the declaration.
+                let known = matches!(ft, Ty::Fixed(_));
+                return Ok((c, off, if known { ft } else { Ty::Err }));
             }
             off += width(&fd.ty);
         }
@@ -144,6 +147,9 @@ impl Lower<'_, '_, '_> {
         let mut acc = Self::bits_lit(0, at);
         let mut off = 0;
         for (v, ft) in vals.into_iter().zip(tys) {
+            if !matches!(ft, Ty::Fixed(_)) {
+                continue;
+            }
             let w = width(&ft);
             let shifted = self.bits_place_field(v, &ft, &c, off, at);
             acc = self.bits_op("or", &c, acc, shifted, at);

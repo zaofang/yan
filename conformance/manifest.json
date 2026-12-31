@@ -30672,6 +30672,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/items/bits_record_shows_its_fields.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "5.2"
+   ],
+   "rows": [
+    "R1589"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "Flags(on=1, kind=-3, len=4095)\n[Flags(on=1, kind=3, len=0)] Flags(on=1, kind=3, len=0) (Flags(on=1, kind=3, len=0), 1)\nHolder(flags=Flags(on=1, kind=3, len=0), name='a')\n{Flags(on=1, kind=3, len=0): 1}\nWhole(all=18446744073709551615)\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/items/bound_method_before_module_function.yn",
    "kind": "run",
    "milestone": "M3",

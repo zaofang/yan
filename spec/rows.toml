@@ -4520,6 +4520,11 @@ topic = "a value no name holds drops when its statement ends, last made first, a
 sections = "5.3, 5.4"
 
 [[entry]]
+rows = "R1589"
+topic = "a `@layout(bits(uN))` record is built, read, written and shown by its fields, and the `uN` they are packed in is not observable; its Yan Core attribute keeps the fields, lowest first, `@layout(bits(u16, on = u1, len = u15))` (#1189)"
+sections = "5.2"
+
+[[entry]]
 rows = "R1590"
 topic = "a local whose fields partly moved out owns the others and drops them where it would have dropped whole, in field order, on every path; a part that moved on some paths only has a drop flag of its own, so a field moves in a branch and another after it; optimized Yan Core writes `drop x except (a.b, c if _q0)`, in the `?` drop list too, and has no `rest` (#1628)"
 sections = "3.5, 4.2, 5.3, 5.4"
