@@ -2,13 +2,13 @@
 
 uv run python -m tools.llvm_lto [--yan target/release/yan]
 
-Builds a program that reads a list in a loop. The read must be inline, without a call of the
-runtime, and a build that may use one processor must give the bytes of one that may use them all.
-So must a build that takes the runtime's code from the cache of an earlier one, and one that has no
-directory to keep a cache in. A runtime of other sources than `yan`'s must be an error. An object
-for macOS must not ask for the atomics that `libgcc` has on Linux (`+outline-atomics`). `std.ct`
-must still select without a branch in the linked program (R611), which is checked on x86-64.
-Needs the parts that `tools.llvm_gen` puts beside `yan`, and Linux.
+Builds a program that reads a list in a loop. The loop must call nothing to read it, and a build
+that may use one processor must give the bytes of one that may use them all. So must a build that
+takes the runtime's code from the cache of an earlier one, and one that has no directory to keep a
+cache in. A runtime of other sources than `yan`'s must be an error. An object for macOS must not ask
+for the atomics that `libgcc` has on Linux (`+outline-atomics`). `std.ct` must still select without
+a branch in the linked program (R611), which is checked on x86-64. Needs the parts that
+`tools.llvm_gen` puts beside `yan`, and Linux.
 """
 
 import argparse
@@ -60,6 +60,18 @@ def main_of(code: str) -> str:
     if found is None:
         sys.exit("llvm_lto: the program has no `main`")
     return found[1]
+
+
+def looped(code: str, called: str) -> list[str]:
+    """The calls of `called` in `code` that a loop makes: one between a jump and the place before it
+    that it goes to. A call for an index out of range is after the loop and does not come back."""
+    lines = [(int(a, 16), i) for a, i in re.findall(r"^\s*([0-9a-f]+):\s+(.*)$", code, re.M)]
+    jumps = [
+        (at, re.match(r"(?:j|b|cbn?z|tbn?z)\S*\s+(?:.*,\s*)?([0-9a-f]+) <", i)) for at, i in lines
+    ]
+    loops = [(int(m[1], 16), at) for at, m in jumps if m and int(m[1], 16) <= at]
+    calls = [(at, i) for at, i in lines if re.match(rf"(?:call|bl)\S*\s.*(?:{called})", i)]
+    return [i for at, i in calls if any(start <= at <= end for start, end in loops)]
 
 
 def branches(code: str) -> list[str]:
@@ -149,7 +161,7 @@ def main() -> int:
         bad.append(f"one processor builds other bytes than {len(every)}")
     if not kept or not all_ == first == again == bare:
         bad.append(f"the cache has {len(kept)} modules, or a build with it or without differs")
-    if calls := re.findall(r"call\s.*(?:yan_rt_list_at|\*%).*", reads):
+    if calls := looped(reads, r"yan_rt_list_at|\*%"):
         bad.append(f"reading a list calls: {calls}")
     print(
         "\n".join(bad)
