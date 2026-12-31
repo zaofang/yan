@@ -32092,6 +32092,36 @@
    "exit": 0
   },
   {
+   "path": "yn/run/numbers/shl_past_64_bits_signed.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "3.4"
+   ],
+   "rows": [
+    "R682"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2147483648 -4294967296\n274877906944 -549755813888\n2305843009213693952 -4611686018427387904\n",
+   "exit": 101
+  },
+  {
+   "path": "yn/run/numbers/shl_past_64_bits_unsigned.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "3.4"
+   ],
+   "rows": [
+    "R682"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "4294967296 8589934590\n549755813888 1099511627774\n4611686018427387904 9223372036854775806\n",
+   "exit": 101
+  },
+  {
    "path": "yn/run/numbers/try_as_option.yn",
    "kind": "run",
    "milestone": "M3",
