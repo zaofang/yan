@@ -2111,6 +2111,26 @@ mod tests {
         assert_eq!(flagged("", " if q").len(), 1);
     }
 
+    /// Two locals of one name, each with a flag for the same part.
+    #[test]
+    fn the_check_tells_locals_of_one_name_apart() {
+        let two = |second: &str| {
+            let one = |flag: &str, listed: &str| {
+                format!(
+                    " if c {{\n  let p: Tuple(Str, Str) = mk()\n  let a: Str = p._0\n  var {flag}: bool = true\n  if d {{\n   var x: Str = move a\n   {flag} = false\n   drop x\n  }}\n  drop p except (_0 if {listed})\n }}\n"
+                )
+            };
+            check(&format!(
+                "module t\nfn mk() -> Tuple(Str, Str) {{\n let t: Tuple(Str, Str) = (\"a\", \"b\")\n ret t\n}}\nfn f(let c: bool, let d: bool) -> Unit {{\n{}{} ret ()\n}}\n",
+                one("q", "q"),
+                one("r", second)
+            ))
+        };
+        let good = two("r");
+        assert!(good.is_empty(), "{good:?}");
+        assert!(!two("q").is_empty());
+    }
+
     #[test]
     fn the_check_takes_each_field_a_record_pattern_binds() {
         let bad = |body: &str| {

@@ -1,0 +1,28 @@
+--- Locals of one name in one function, each an optional that is narrowed and then moved on some path (#4767): each has a
+--- drop flag of its own.
+name(i: int) -> str? uses none = if i > 1 then Some("n\(i)") else None
+
+take_it(take s: str) -> int uses none = s.byte_len()
+
+all(xs: List[int]) -> int uses none =
+  var n = 0
+  for x in xs
+    let what = name(x)
+    if what is not None
+      if x == 3
+        n += take_it(what)
+  for x in xs
+    let what = name(x)
+    if what is not None
+      n += what.byte_len()
+  for x in xs
+    let what = name(x)
+    if what is not None
+      if x == 2
+        n += take_it(what)
+      else
+        n += 1
+  n
+
+main() uses io =
+  io.print("\(all([1, 2, 3, 2]))")

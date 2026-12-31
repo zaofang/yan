@@ -91,8 +91,11 @@ struct V {
     guards: HashMap<Name, Name>,
     /// Names bound by projections and `match` patterns, to what they view.
     views: own::Views,
-    /// The parts that the drops of the body list, each with its flag if one has it.
-    parts: HashMap<Name, Option<Name>>,
+    /// The parts that the drops of the body list, each with the flags that guard it: one at most
+    /// for each local of that name.
+    parts: HashMap<Name, Vec<Name>>,
+    /// The locals that start out true and whose scope is open: the drop flags are among them.
+    flags: Vec<Name>,
     /// Parts a drop listed as moved ahead of the exit that moves them.
     leaving: Vec<Name>,
     copy: own::Ctors,
@@ -216,6 +219,7 @@ impl V {
             if let Some(i) = left {
                 self.leaving.swap_remove(i);
             }
+            let flag = self.part_flag(&key);
             let st = self.st.as_mut().expect("reachable");
             let bad = match (whole, part(st, &key)) {
                 _ if left.is_some() => None,
@@ -223,7 +227,6 @@ impl V {
                 (_, S::Both) => Some("I001.maybe"),
                 _ => None,
             };
-            let flag = self.parts.get(&key).cloned().flatten();
             if flag.is_none() {
                 st.insert(key.clone(), S::Gone);
             }
@@ -275,7 +278,7 @@ impl V {
             .map(|p| (part_key(root, &p.path), &p.flag))
             .collect();
         for k in ks {
-            let flag = self.parts.get(&k).cloned().flatten();
+            let flag = self.part_flag(&k);
             let listed = listed.get(&k);
             match (part(st, &k), listed) {
                 (S::Gone, Some(None)) | (S::Void, _) => continue,
@@ -347,7 +350,7 @@ impl V {
 
     /// The part `k` holds a new value, and its flag says so.
     fn filled(&mut self, k: Name, next: &[Stmt], at: Span) {
-        if let Some(Some(f)) = self.parts.get(&k).cloned()
+        if let Some(f) = self.part_flag(&k)
             && !sets_flag(next, &f, true)
         {
             self.err(
@@ -364,6 +367,12 @@ impl V {
         if let Some(st) = &mut self.st {
             st.extend(ks.into_iter().map(|k| (k, S::Void)));
         }
+    }
+
+    /// The flag of the part `k` of the local that has its name here.
+    fn part_flag(&self, k: &str) -> Option<Name> {
+        let own = self.parts.get(k)?;
+        (self.flags.iter().rev()).find(|f| own.contains(f)).cloned()
     }
 
     fn flag_of(&self, x: &str) -> Option<Name> {
@@ -386,6 +395,7 @@ impl V {
 
     fn block(&mut self, b: &Block, owned: &[Name]) {
         self.scopes.push(Vec::new());
+        let flags = self.flags.len();
         owned.iter().for_each(|n| self.declare(n));
         let (pending, prev) = self.seq(&b.stmts, true);
         self.jp_bodies(pending);
@@ -395,6 +405,7 @@ impl V {
             let top = self.scopes.len() - 1;
             self.require_gone((top, 0), end, &yan_diag::message("post.end_scope", &[]));
         }
+        self.flags.truncate(flags);
         for l in self.scopes.pop().unwrap_or_default() {
             if let Some(st) = &mut self.st {
                 st.remove(&l.name);
@@ -741,6 +752,9 @@ impl V {
             StmtKind::Let { pat, ty, rhs, .. } => {
                 if let Pat::Bind(x) = pat {
                     self.tys.insert(x.clone(), ty.clone());
+                    if matches!(rhs, Rhs::Atom(Atom::Lit(Literal::Bool(true), _))) {
+                        self.flags.push(x.clone());
+                    }
                 }
                 if let Some(f) = is_flag_init(s)
                     && let Some(x) = self.guards.get(f).cloned()
@@ -1016,11 +1030,13 @@ impl V {
 }
 
 /// The parts that the drops in `b` list. A closure's body has its own.
-fn listed(b: &Block, out: &mut HashMap<Name, Option<Name>>) {
+fn listed(b: &Block, out: &mut HashMap<Name, Vec<Name>>) {
     let mut note = |d: &Dropped| {
         for p in &d.except {
-            let flag = out.entry(part_key(&d.name, &p.path)).or_default();
-            *flag = flag.take().or_else(|| p.flag.clone());
+            let flags = out.entry(part_key(&d.name, &p.path)).or_default();
+            if let Some(f) = p.flag.as_ref().filter(|f| !flags.contains(f)) {
+                flags.push(f.clone());
+            }
         }
     };
     for s in &b.stmts {
