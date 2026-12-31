@@ -127,6 +127,19 @@ fn a_closure_leaves_in_what_can_hold_one() {
 }
 
 #[test]
+fn a_function_from_outside_may_store_a_closure_it_is_given() {
+    let items = "fn put(inout slot: Fn() -> i64, let g: Fn() -> i64) -> Unit {\n    slot = g\n    ret ()\n}\n";
+    let before = format!(
+        "{NONE}\n    let keep: Fn(let Fn() -> i64) -> Unit = fn [inout f](let g: Fn() -> i64) -> Unit {{\n        put(inout f, let g)\n        ret ()\n    }}\n    let add: Fn(let i64) -> i64 = fn [](let n: i64) -> i64 {{\n        ret n\n    }}"
+    );
+    let given = format!("{MAKES}\n    keep(let g)");
+    assert_eq!(bound(items, &before, &given, ""), [15]);
+    // One that is given no function stores none.
+    let number = format!("{MAKES}\n    let n: i64 = g()\n    let m: i64 = add(let n)");
+    assert_eq!(bound(items, &before, &number, ""), [0u32; 0]);
+}
+
+#[test]
 fn a_function_named_as_a_value_is_one_made() {
     let text = format!("fn t() -> i64 {{\n{TEXT}\n    ret 0\n}}\n");
     assert_eq!(bound(&text, NONE, "    f = t", "").len(), 1);
