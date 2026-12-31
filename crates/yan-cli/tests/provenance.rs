@@ -1,5 +1,5 @@
-//! `--ub` judges an access by its pointer's provenance (6.6, 6.7 item 2): each program of
-//! `provenance/ub/` ends as its `-- ub:` line says.
+//! `--ub` judges an access by its pointer's provenance (6.6, 6.7 item 2) and a value by the bytes
+//! it is read from (item 6): each program of `provenance/ub/` ends as its `-- ub:` line says.
 
 mod common;
 
@@ -7,7 +7,7 @@ use std::path::Path;
 use std::process::Command;
 
 #[test]
-fn an_access_stays_inside_its_pointers_provenance() {
+fn an_access_ends_as_its_program_says() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/provenance/ub");
     let mut ran = 0;
     for file in std::fs::read_dir(&dir).unwrap() {
@@ -30,5 +30,5 @@ fn an_access_stays_inside_its_pointers_provenance() {
         }
         ran += 1;
     }
-    assert_eq!(ran, 4);
+    assert_eq!(ran, 7);
 }
