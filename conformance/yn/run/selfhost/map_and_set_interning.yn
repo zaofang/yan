@@ -1,0 +1,36 @@
+-- spec: 22.7
+-- rows: R1044
+-- note: S0 item 3: `Map` and `Set` with `str` and newtype keys, which intern names and count them in the order they first came
+-- stdout:
+-- b=3
+-- a=2
+-- c=1
+-- 3 3
+-- 3 True False
+
+@derive(Eq, Hash)
+type Sym = newtype[int]
+
+type Interner = { ids: Map[str, Sym], names: List[str] }
+
+intern(var t: Interner, s: str) -> Sym uses none =
+  let found = t.ids.get(s)
+  if found is not None
+    return found.copy()
+  let id = Sym(len(t.names))
+  t.ids[s.copy()] = id.copy()
+  t.names.append(s.copy())
+  id
+
+main() uses io =
+  var t = Interner(ids: {}, names: [])
+  var count: Map[Sym, int] = {}
+  var seen: Set[Sym] = set()
+  for w in ["b", "a", "b", "c", "a", "b"]
+    let s = intern(&t, w.copy())
+    count[s.copy()] += 1
+    seen.add(s)
+  for (k, v) in count.items()
+    io.print("\(t.names[k.value])=\(v)")
+  io.print("\(len(count)) \(len(t.names))")
+  io.print("\(len(seen)) \(Sym(2) in seen) \(Sym(3) in seen)")
