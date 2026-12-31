@@ -20,6 +20,32 @@ fn is_copy(ctors: &own::Ctors, s: &Shape) -> bool {
     }
 }
 
+/// The slots of a value of shape `s` that hold its part at `path`; `None` for one in a block of
+/// its own or below it.
+fn slots(s: &Shape, path: &[String]) -> Option<std::ops::Range<usize>> {
+    let Some((f, rest)) = path.split_first() else {
+        return (!matches!(s, Shape::Boxed(_))).then(|| 0..s.width());
+    };
+    let (at, part, rest) = match s {
+        Shape::Rec(..) | Shape::Tuple(_) => {
+            let mut fields = s.fields()?.into_iter();
+            let (_, at, part) = fields.find(|(n, ..)| n == f)?;
+            (at, part.clone(), rest)
+        }
+        Shape::Sum(..) => {
+            let (_, mut at, fields) = s.variant(f)?;
+            let (f, rest) = rest.split_first()?;
+            let i = fields.iter().position(|(n, _)| n == f)?;
+            at += fields[..i].iter().map(|(_, s)| s.width()).sum::<usize>();
+            (at, fields[i].1.clone(), rest)
+        }
+        Shape::Named(k) => return slots(k.get(), path),
+        _ => return None,
+    };
+    let inner = slots(&part, rest)?;
+    Some(at + inner.start..at + inner.end)
+}
+
 fn place(root: &str) -> y::Place {
     y::Place {
         root: root.to_owned(),
@@ -58,10 +84,31 @@ impl<'a, 'm> Fn<'a, 'm> {
         self.emit(Inst::Move { places });
     }
 
-    /// Marks the whole local `n` moved, after its drop glue ran.
-    pub(super) fn mark_name(&mut self, n: &str) {
+    /// Marks what `d` dropped moved, after its glue ran: the local without the parts that had left
+    /// it before. A marker reads its locals, so one that names those would keep them past their
+    /// move.
+    pub(super) fn mark_dropped(&mut self, d: &y::Dropped) {
         let mut places = Vec::new();
-        self.locs(&place(n), &mut places);
+        self.locs(&place(&d.name), &mut places);
+        if let Some(v) = self.names.get(&d.name) {
+            let gone = d.except.iter().filter_map(|p| slots(&v.shape, &p.path));
+            let gone = gone.flat_map(|at| v.locals[at].iter());
+            let gone: Vec<Loc> = gone.map(|l| Loc::Local(*l)).collect();
+            places.retain(|p| !gone.contains(p));
+        }
+        if !places.is_empty() {
+            self.emit(Inst::Move { places });
+        }
+    }
+
+    /// Marks the value of shape `s` in the slots `v` moved, after its glue ran.
+    pub(super) fn mark_slots(&mut self, v: &[Operand], s: &Shape) {
+        let locals = v.iter().filter_map(|o| match o {
+            Operand::Local(l) => Some(*l),
+            _ => None,
+        });
+        let mut places = Vec::new();
+        self.shape_locs(At::Reg(locals.collect()), s, &mut places);
         if !places.is_empty() {
             self.emit(Inst::Move { places });
         }

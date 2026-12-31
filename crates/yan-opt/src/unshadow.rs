@@ -370,15 +370,24 @@ impl Ren {
         }
     }
 
+    fn dropped(&self, d: &mut Dropped) {
+        self.name(&mut d.name);
+        self.parts(&mut d.except);
+    }
+
+    fn parts(&self, ps: &mut [Part]) {
+        let flags = ps.iter_mut().filter_map(|p| p.flag.as_mut());
+        flags.for_each(|f| self.name(f));
+    }
+
     fn rhs(&self, r: &mut Rhs) {
         match r {
             Rhs::Atom(a) => self.atom(a),
             Rhs::Call(c) | Rhs::Try(c) => self.call(c),
             Rhs::Propagate { call: c, drops, .. } => {
                 self.call(c);
-                drops.iter_mut().for_each(|n| self.name(n));
+                drops.iter_mut().for_each(|d| self.dropped(d));
             }
-            Rhs::Rest { root, .. } => self.name(root),
             Rhs::Ctor(c) => self.ctor(c),
             Rhs::Proj(p)
             | Rhs::Copy(p)
@@ -410,9 +419,13 @@ impl Ren {
                 self.rhs(r);
             }
             StmtKind::Assign {
-                place: p, rhs: r, ..
+                place: p,
+                moved,
+                rhs: r,
+                ..
             } => {
                 self.place(p);
+                self.parts(moved);
                 self.rhs(r);
             }
             StmtKind::Rhs(r) => self.rhs(r),
@@ -486,7 +499,7 @@ impl Ren {
                     }
                 }
             }
-            StmtKind::Drop(n) => self.name(n),
+            StmtKind::Drop(d) => self.dropped(d),
             StmtKind::Reuse { name: n, ctor: c } => {
                 self.name(n);
                 self.ctor(c);

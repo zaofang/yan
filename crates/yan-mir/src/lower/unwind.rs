@@ -34,44 +34,47 @@ impl Fn<'_, '_> {
 
     /// `drop n` in a branch: a name of an enclosing frame waits for the `return` or `fail` that
     /// follows, so that it is dropped once.
-    pub(super) fn drop_stmt(&mut self, n: &y::Name) {
-        if self.depth(n) < self.task_starts.len() {
-            self.deferred.push(n.clone());
+    pub(super) fn drop_stmt(&mut self, d: &y::Dropped) -> R<()> {
+        self.check_parts(d)?;
+        if self.depth(&d.name) < self.task_starts.len() {
+            self.deferred.push(d.clone());
         } else {
-            self.forget_sides(n);
-            self.drop_owned(n);
+            self.forget_sides(&d.name);
+            self.drop_owned(d);
         }
+        Ok(())
     }
 
     /// Drop `n`, under its flag if it has one: a drop list or a deferred drop names a flagged
     /// local that may have been moved (R871).
-    fn drop_owned(&mut self, n: &str) {
+    fn drop_owned(&mut self, d: &y::Dropped) {
+        let n = &d.name;
         let Some(flag) = self.flags.get(n).and_then(|f| self.names.get(f)) else {
-            self.drop_name(n);
-            return self.mark_name(n);
+            self.drop_name(d);
+            return self.mark_dropped(d);
         };
         let (set, unset) = self.branch(Operand::Local(flag.locals[0]));
         self.cur = set;
-        self.drop_name(n);
-        self.mark_name(n);
+        self.drop_name(d);
+        self.mark_dropped(d);
         self.goto(unset);
     }
 
     /// Drops deferred by [`Self::drop_stmt`] that no exit followed.
     pub(super) fn flush_deferred(&mut self) {
-        for n in std::mem::take(&mut self.deferred) {
-            self.drop_owned(&n);
+        for d in std::mem::take(&mut self.deferred) {
+            self.drop_owned(&d);
         }
     }
 
     /// Drop `drops` and the deferred drops, reporting the failure `ev` of shape `e`, if any,
     /// to each enclosing `par concurrent`. The caller then returns.
-    pub(super) fn unwind(&mut self, drops: &[y::Name], failure: Option<(&Shape, &[Operand])>) {
+    pub(super) fn unwind(&mut self, drops: &[y::Dropped], failure: Option<(&Shape, &[Operand])>) {
         let mut drops = drops.to_vec();
         drops.append(&mut self.deferred);
         for d in (0..=self.task_starts.len()).rev() {
             for n in &drops {
-                if self.depth(n) == d {
+                if self.depth(&n.name) == d {
                     self.drop_owned(n);
                 }
             }

@@ -1368,7 +1368,7 @@ impl Parser<'_> {
             }
             "drop" if matches!(next, Tok::Name(_)) => {
                 self.bump();
-                StmtKind::Drop(self.name()?)
+                StmtKind::Drop(self.dropped()?)
             }
             "reuse" if matches!(next, Tok::Name(_)) => {
                 self.bump();
@@ -1390,12 +1390,17 @@ impl Parser<'_> {
                     }),
                     _ => None,
                 };
+                let moved = match &place {
+                    Some(_) if self.eat_kw("except") => self.parts()?,
+                    _ => Vec::new(),
+                };
                 match place {
                     Some(place) if self.eat_punct("=") => {
                         let start = self.span();
                         let rhs = self.rhs()?;
                         StmtKind::Assign {
                             place,
+                            moved,
                             rhs,
                             rhs_span: join_end(start, self.prev_span()),
                         }
@@ -1474,16 +1479,6 @@ impl Parser<'_> {
                 place: self.place()?,
             });
         }
-        if self.is_kw("rest") && matches!(self.peek_at(2), Tok::Name(n) if n == "except") {
-            self.bump();
-            let root = self.name()?;
-            self.expect_kw("except")?;
-            let mut moved = vec![self.moved_path()?];
-            while self.eat_punct(",") {
-                moved.push(self.moved_path()?);
-            }
-            return Ok(Rhs::Rest { root, moved });
-        }
         if self.is_kw("fn") && matches!(self.peek_at(1), Tok::Punct("[")) {
             self.bump();
             return Ok(Rhs::Closure(Box::new(self.closure_rest(false)?)));
@@ -1531,9 +1526,9 @@ impl Parser<'_> {
                 };
                 let mut drops = Vec::new();
                 if self.eat_kw("drop") {
-                    drops.push(self.name()?);
+                    drops.push(self.dropped()?);
                     while self.eat_punct(",") {
-                        drops.push(self.name()?);
+                        drops.push(self.dropped()?);
                     }
                 }
                 return Ok(Rhs::Propagate { call, via, drops });
@@ -1669,14 +1664,24 @@ impl Parser<'_> {
         }
     }
 
-    /// A field path of `rest .. except`: names joined by `.`.
-    fn moved_path(&mut self) -> PResult<Vec<Name>> {
-        let mut path = vec![self.name()?];
-        while self.is_punct(".") && matches!(self.peek_at(1), Tok::Name(_)) {
-            self.bump();
-            path.push(self.name()?);
-        }
-        Ok(path)
+    /// `r`, or `r except (a.b, c if _q1)`.
+    fn dropped(&mut self) -> PResult<Dropped> {
+        let name = self.name()?;
+        let except = self.eat_kw("except").then(|| self.parts()).transpose()?;
+        let except = except.unwrap_or_default();
+        Ok(Dropped { name, except })
+    }
+
+    /// `(a.b, c if _q1)`.
+    fn parts(&mut self) -> PResult<Vec<Part>> {
+        self.list("(", ")", |p| {
+            let mut path = vec![p.name()?];
+            while p.eat_punct(".") {
+                path.push(p.name()?);
+            }
+            let flag = p.eat_kw("if").then(|| p.name()).transpose()?;
+            Ok(Part { path, flag })
+        })
     }
 
     /// After `fn`, or `once fn`.

@@ -42,7 +42,6 @@ fn rhs(r: &Rhs) -> Vec<&Name> {
             copy: false,
             place: p,
         } => vec![&p.root],
-        Rhs::Rest { root, .. } => vec![root],
         Rhs::Closure(c) => c
             .captures
             .iter()
@@ -110,7 +109,7 @@ pub fn consumed(k: &StmtKind) -> Vec<&Name> {
         StmtKind::Jump { args, .. } => args.iter().filter_map(name).collect(),
         StmtKind::Become(c) => call_sinks(c).collect(),
         StmtKind::With { handler, .. } => name(handler).into_iter().collect(),
-        StmtKind::Drop(n) => vec![n],
+        StmtKind::Drop(d) => vec![&d.name],
         StmtKind::Reuse { name, .. } => vec![name],
         _ => Vec::new(),
     }
@@ -145,23 +144,21 @@ pub fn proj_view(views: &Views, p: &Place) -> View {
     v
 }
 
-/// The names `k` consumes, split by what they stand for: owned locals consumed whole, fields
-/// moved out of owned locals, which leave the rest of their root to its owner, and the roots of
-/// a `rest`.
+/// The names `k` consumes, split by what they stand for: owned locals consumed whole, and parts
+/// moved out of owned locals, which own the rest.
 #[derive(Default)]
 pub struct Consumption {
     pub whole: Vec<Name>,
     pub partial: Vec<(Name, Vec<Name>)>,
-    /// A `rest` hands its root's ownership to the remainder, which aliases the root's words:
-    /// they stay readable, so nothing in them is moved.
-    pub rest: Vec<Name>,
 }
 
-impl Consumption {
-    /// The roots whose ownership `k` ends: consumed whole, or handed to a remainder.
-    pub fn owners(&self) -> impl Iterator<Item = &Name> {
-        self.whole.iter().chain(&self.rest)
-    }
+/// The fields `p` goes through, where it goes through nothing else.
+pub fn field_path(p: &Place) -> Option<Vec<Name>> {
+    let field = |q: &Proj| match q {
+        Proj::Field(f, _) => Some(f.clone()),
+        Proj::Index(_) => None,
+    };
+    p.projs.iter().map(field).collect()
 }
 
 /// `move p.f`: a part moved out of the local `p`, which leaves the rest of `p` to its owner.
@@ -189,21 +186,8 @@ pub fn consumption(k: &StmtKind, views: &Views) -> Consumption {
         c.partial.push((v.root, v.path));
         return c;
     }
-    let remainder = match k {
-        StmtKind::Let {
-            rhs: Rhs::Rest { root, .. },
-            ..
-        }
-        | StmtKind::Assign {
-            rhs: Rhs::Rest { root, .. },
-            ..
-        }
-        | StmtKind::Rhs(Rhs::Rest { root, .. }) => Some(root),
-        _ => None,
-    };
     for n in consumed(k) {
         match views.get(n) {
-            _ if Some(n) == remainder => c.rest.push(views.get(n).map_or(n, |v| &v.root).clone()),
             Some(v) if !v.path.is_empty() => {
                 c.partial.push((v.root.clone(), v.path.clone()));
             }
@@ -475,6 +459,39 @@ pub fn pat_views(p: &Pat, ctors: &Ctors, ty: Option<&Type>, base: &View) -> Vec<
             (n, v)
         })
         .collect()
+}
+
+/// Whether a value that matched `p` has no part at `path`, because the path goes through another
+/// variant than the one `p` tests for.
+pub fn rules_out(p: &Pat, ctors: &Ctors, path: &[Name]) -> bool {
+    let Some((first, rest)) = path.split_first() else {
+        return false;
+    };
+    let under = |fields: &Option<(Vec<(Name, Pat)>, bool)>, path: &[Name]| {
+        path.split_first().is_some_and(|(f, rest)| {
+            let mut fields = fields.iter().flat_map(|(fs, _)| fs);
+            fields.any(|(n, p)| n == f && rules_out(p, ctors, rest))
+        })
+    };
+    match p {
+        Pat::Or(ps) => ps.iter().all(|p| rules_out(p, ctors, path)),
+        Pat::Bind(n) => ctors.variants.contains(n) && n != first,
+        Pat::Ctor { path: c, fields } => {
+            let c = c.last().expect("named");
+            match ctors.variants.contains(c) {
+                true => c != first || under(fields, rest),
+                false => under(fields, path),
+            }
+        }
+        Pat::Tuple(ps) => {
+            let at = first
+                .strip_prefix('_')
+                .and_then(|i| i.parse::<usize>().ok());
+            at.and_then(|i| ps.get(i))
+                .is_some_and(|p| rules_out(p, ctors, rest))
+        }
+        _ => false,
+    }
 }
 
 /// What the scrutinee `x` of a `match` stands for.

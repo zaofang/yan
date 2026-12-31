@@ -31,13 +31,9 @@ fn list_slots(s: &Shape, at: usize, out: &mut Vec<usize>) {
 impl<'m> Fn<'_, 'm> {
     /// `let n = rhs` (`var` when `mutable`) bound `n`: a named owner that is not `var` freezes the
     /// lists it holds.
-    pub(super) fn bind_let(&mut self, n: &str, mutable: bool, rhs: &y::Rhs) {
+    pub(super) fn bind_let(&mut self, n: &str, mutable: bool) {
         self.lets.remove(n);
-        if !self.mono.borrow().raw_ptrs
-            || mutable
-            || is_temporary(n)
-            || self.views.contains_key(n)
-            || matches!(rhs, y::Rhs::Rest { .. })
+        if !self.mono.borrow().raw_ptrs || mutable || is_temporary(n) || self.views.contains_key(n)
         {
             return;
         }
@@ -73,7 +69,7 @@ impl<'m> Fn<'_, 'm> {
             return;
         }
         let c = own::consumption(k, &self.views);
-        let mut roots: Vec<&String> = (c.owners().chain(c.partial.iter().map(|(r, _)| r)))
+        let mut roots: Vec<&String> = (c.whole.iter().chain(c.partial.iter().map(|(r, _)| r)))
             .filter(|r| self.lets.contains(*r))
             .collect();
         roots.sort();

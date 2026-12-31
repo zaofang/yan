@@ -355,6 +355,7 @@ impl Lower<'_, '_, '_> {
             );
             l.emit(
                 StmtKind::Assign {
+                    moved: Vec::new(),
                     place: Place {
                         root: i.clone(),
                         root_span: at,

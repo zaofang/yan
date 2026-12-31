@@ -1,0 +1,67 @@
+-- spec: 5.4
+-- rows: R1588
+-- note: a value no name holds drops when its statement ends, last made first; `let _ = e` drops it at once, a condition's drop before the branch or the body runs, and the subject of a `match` or a `for` after it
+-- stdout:
+-- close 2
+-- close 1
+-- bound 3
+-- close 3
+-- discarded
+-- sum 14
+-- close 4
+-- in 5
+-- close 5
+-- close 6
+-- then
+-- close 7
+-- turn 1
+-- close 7
+-- turn 2
+-- close 7
+-- each 8
+-- close 8
+-- close 9
+-- close 10
+-- both
+-- end
+
+unsafe extern "C" lib c link "c"
+  unsafe write(fd: c_int, s: View[u8], n: c_size = len(s)) -> c_ssize uses none
+
+say(text: str) -> () =
+  var bytes: List[u8] = []
+  for b in "\(text)\n".bytes()
+    bytes.append(b)
+  unsafe  -- safety: `write` reads the bytes of the view, which lives through the call (6.8: view targets live)
+    let _ = write(1, bytes)
+
+type Fd = { n: int }
+
+impl Drop for Fd
+  drop(var self) = say("close \(self.n)")
+
+opened(n: int) -> Fd = Fd(n)
+
+number(fd: Fd) -> int = fd.n
+
+plus(fd: Fd, n: int) -> int = fd.n + n
+
+main() uses io, c =
+  let k = number(opened(1)) + number(opened(2))
+  io.print("bound \(k)")
+  let _ = opened(3)
+  io.print("discarded")
+  io.print("sum \(plus(opened(4), if k > 2 then 10 else 20))")
+  match opened(5)
+    Fd(n) -> io.print("in \(n)")
+  if number(opened(6)) == 6
+    io.print("then")
+  var turns = 0
+  while number(opened(7)) + turns < 9
+    turns += 1
+    io.print("turn \(turns)")
+  for x in [number(opened(8))]
+    io.print("each \(x)")
+  if number(opened(9)) == 9 and number(opened(10)) == 10
+    io.print("both")
+  io.print("end")

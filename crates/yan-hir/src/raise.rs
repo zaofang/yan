@@ -1340,7 +1340,6 @@ impl<'a> Fold<'a> {
                 no("`?` with a conversion").map_err(|e| e.at(call.span))
             }
             y::Rhs::Proj(p) | y::Rhs::Move(p) => self.place(p),
-            y::Rhs::Rest { .. } => no("`rest` (optimized Yan Core)"),
             y::Rhs::Dyn { .. } => no("`dyn` values on the native backends (#1244)"),
             y::Rhs::Widen { copy, place } => Ok(widen::widen(*copy, self.place(place)?)),
             // A copy elaboration inserted is removed (R565); the author's own prints.
@@ -1947,7 +1946,6 @@ fn count_rhs(r: &y::Rhs, uses: &mut HashMap<String, usize>) {
         | y::Rhs::Move(p)
         | y::Rhs::Dyn { place: p, .. }
         | y::Rhs::Widen { place: p, .. } => count_place(p, uses),
-        y::Rhs::Rest { root, .. } => count_name(root, uses),
         // A closure's body is counted when it is raised.
         y::Rhs::Closure(c) => c.captures.iter().for_each(|(_, n, _)| count_name(n, uses)),
     }
@@ -2013,7 +2011,7 @@ fn count_stmts(ss: &[y::Stmt], uses: &mut HashMap<String, usize>) {
             }
             K::Assert(x) => count_expr(x, uses),
             K::Unsafe(b) => count_stmts(&b.stmts, uses),
-            K::Drop(n) => count_name(n, uses),
+            K::Drop(d) => count_name(&d.name, uses),
             K::Reuse { name, .. } => count_name(name, uses),
             K::Break { value: None, .. } | K::Continue { .. } | K::Unreachable | K::Asm { .. } => {}
         }

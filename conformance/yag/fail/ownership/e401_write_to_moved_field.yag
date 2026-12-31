@@ -1,16 +1,19 @@
 # spec: 4.2
-# rows: R1086
-# expect: E401 at 16:5
-# note: a field that was moved out is not written again; the whole value is rebuilt instead (#1625)
+# rows: R1086, R1591
+# expect: E401 at 19:5
+# note: a field that was moved out holds nothing to write into; writing the field itself puts a value back (#1625, #1628)
+
+class Part:
+    s: str
 
 class H:
-    s: str
+    part: Part
     xs: list[int]
 
-def eat(take s: str) -> str:
-    return s
+def eat(take p: Part) -> str:
+    return p.s.copy()
 
 def main() -> None uses io:
-    h = H(s="x".upper(), xs=[1])
-    io.print(eat(h.s))
-    h.s = "z".upper()
+    h = H(part=Part(s="x".upper()), xs=[1])
+    io.print(eat(h.part))
+    h.part.s = "z".upper()

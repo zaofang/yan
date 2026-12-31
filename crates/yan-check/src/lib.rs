@@ -2349,9 +2349,14 @@ impl<'g, 'm> Cx<'g, 'm> {
             }
             StmtKind::Assign {
                 place,
+                moved,
                 rhs,
                 rhs_span,
             } => {
+                if !moved.is_empty() {
+                    let msg = yan_diag::message("I001.except_appears_optimized", &[]);
+                    self.err("I001", s.span, msg);
+                }
                 if self.unbound(&place.root) || self.names_nothing(&place.root) {
                     self.cannot_find(&place.root, place.root_span);
                 }
@@ -2392,11 +2397,16 @@ impl<'g, 'm> Cx<'g, 'm> {
                         yan_diag::message("E403.mutable", &[("root", &place.root.to_string())]),
                     );
                 }
-                // Writing a field that was moved out would drop the moved value again.
-                if !place.projs.is_empty()
-                    && let Some(id) = self.env.get(&place.root).map(|b| b.id)
-                {
-                    self.flow.read(id, &field_path(place), place.root_span);
+                // A field written whole need not hold a value (RFC 0119); one written into must.
+                let id = self.env.get(&place.root).map(|b| b.id);
+                let id = id.filter(|_| !place.projs.is_empty());
+                let whole = place.projs.iter().all(|p| matches!(p, Proj::Field(..)));
+                match id {
+                    Some(id) if whole => {
+                        self.flow.write(id, &field_path(place), place.root_span);
+                    }
+                    Some(id) => self.flow.read(id, &field_path(place), place.root_span),
+                    None => {}
                 }
                 for (k, p) in place.projs.iter().enumerate() {
                     if let Proj::Index(a) = p {
@@ -2432,6 +2442,9 @@ impl<'g, 'm> Cx<'g, 'm> {
                     }
                 }
                 self.consume(&s.kind, s.span);
+                if let Some(id) = id.filter(|_| whole) {
+                    self.flow.fill(id, &field_path(place));
+                }
             }
             StmtKind::If { cond, then, els } | StmtKind::ComptimeIf { cond, then, els } => {
                 let got = self.atom(cond, How::Read);
@@ -2723,13 +2736,13 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.scoped_block(b);
                 self.unsafe_depth -= 1;
             }
-            StmtKind::Drop(n) => {
+            StmtKind::Drop(d) => {
                 self.err(
                     "I001",
                     s.span,
                     yan_diag::message("I001.drop_appears_optimized", &[]),
                 );
-                self.use_name(n, s.span, How::Drop);
+                self.use_name(&d.name, s.span, How::Drop);
             }
             StmtKind::Reuse { name, ctor } => {
                 self.err(
@@ -3327,14 +3340,6 @@ impl<'g, 'm> Cx<'g, 'm> {
                 }
                 // `copy v` of a view is the owned value it shows (4.2).
                 Some(type_text(&self.g.ctors.copy_ty(&t)))
-            }
-            Rhs::Rest { .. } => {
-                self.err(
-                    "I001",
-                    at,
-                    yan_diag::message("I001.rest_appears_optimized", &[]),
-                );
-                None
             }
             Rhs::Move(p) => {
                 let t = self.place(p, How::Move);

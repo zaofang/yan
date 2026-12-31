@@ -621,6 +621,7 @@ impl Map<'_> {
                 place,
                 rhs,
                 rhs_span,
+                ..
             } => {
                 self.place(place);
                 self.rhs(rhs);
@@ -701,7 +702,6 @@ impl Map<'_> {
                     self.path(p);
                 }
             }
-            y::Rhs::Rest { .. } => {}
             y::Rhs::Ctor(c) => self.ctor(c),
             y::Rhs::Proj(p)
             | y::Rhs::Copy(p)

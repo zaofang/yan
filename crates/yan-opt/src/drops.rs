@@ -12,19 +12,16 @@
 //! than 5.4 allows, so the pass writes a drop flag `var _dN: bool` instead (D2.3).
 //!
 //! A name bound by a `match` pattern or a non-copy projection views a field of its source. Moving
-//! the view moves that field only: the statement that moves it is preceded by
-//! `let _pN = rest r except path`, which makes `_pN` the owner of what is left of `r`. `_pN` is
-//! an ordinary owned local, so scope exits, drop lists, joins and flags
-//! treat it like any other; native lowering drops every field of it but the moved ones and frees
-//! the block of a boxed value. A second move out of `r` makes a remainder of the remainder.
-//! The remainder drops where the whole value would have (Antonio, 2026-11-18, #1628): when `r` is
-//! declared in the block holding the move, `_pN` takes `r`'s place in that block's drop order
-//! (`Local::rank`). A move under a branch or loop still drops the remainder at the end of that
-//! branch or loop body.
+//! the view moves that field only. The source keeps the rest and drops it where it would have
+//! dropped whole (4.2, #1628): `drop r except (a.b)` skips the parts that have moved. A part that
+//! moved on some paths only gets a flag `var _qN: bool` of its own, and the drop skips it where the
+//! flag is clear: `except (a.b if _qN)`. A write to a field that may have moved lists such parts in
+//! the same way, `r.a except (a.b) = v`, and makes them whole again (RFC 0119).
 //!
-//! Not covered yet: overwriting a field, and a field moved out of a name bound under an `or`
-//! pattern or a slice (it still moves the whole source).
+//! Not covered yet: a field moved out of a name bound under an `or` pattern or a slice (it still
+//! moves the whole source).
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::mem;
 
@@ -32,7 +29,7 @@ use yan_check::own;
 use yan_core::ast::*;
 use yan_diag::Span;
 
-use crate::owned::{Facts, Key, addr, owned_params};
+use crate::owned::{Facts, Key, Part as At, addr, owned_params};
 use crate::{Error, generated::Names};
 use yan_flow::Binding;
 /// A point in the scope stack: locals of scope `.0` from index `.1` on, and every deeper scope.
@@ -96,8 +93,9 @@ fn settle(
     let mut reserved = module.names.clone();
     let body = &crate::joins::split(copy, body, &mut reserved, joins, module.file)?;
     let captures = yan_core::bindings::capture_types(module.m, params, body);
-    let facts = Facts::new(params, body, copy, &captures);
+    let facts = Facts::new(params, body, copy, obs, &captures);
     let mut flags: HashMap<Name, Name> = HashMap::new();
+    let mut part_flags: HashMap<Binding, Name> = HashMap::new();
     for _ in 0..8 {
         let mut e = Elab {
             obs,
@@ -107,6 +105,9 @@ fn settle(
             flags: flags.clone(),
             inouts: inout_params(copy, &facts, params, body),
             need: Vec::new(),
+            part_flags: part_flags.clone(),
+            need_parts: RefCell::default(),
+            moving: Vec::new(),
             tmp: 0,
             names: reserved.clone(),
             resumed: HashMap::new(),
@@ -118,8 +119,15 @@ fn settle(
         if let Some(what) = e.unsupported {
             return Err(Error::Unsupported(what.into()));
         }
-        if e.need.is_empty() {
+        let need_parts = e.need_parts.into_inner();
+        if e.need.is_empty() && need_parts.is_empty() {
             return Ok(b);
+        }
+        for p in need_parts {
+            let k = part_flags.len();
+            part_flags
+                .entry(p)
+                .or_insert_with(|| reserved.fresh("_q", k));
         }
         for n in e.need {
             let k = flags.len();
@@ -157,20 +165,6 @@ struct Local {
     name: Name,
     ty: Type,
     id: Binding,
-    /// For the remainder `rest` made of a local: that local, whose fields moved out of it.
-    of: Option<Name>,
-    /// Where it drops among the locals of its scope: its declaration order, except that the
-    /// remainder of a local declared in the same block takes that local's place, so the rest of a
-    /// partly moved value drops where the whole value would have (4.2, #1628).
-    rank: usize,
-}
-
-/// A scope's locals in the order they drop: latest rank first, later declaration first among
-/// equals.
-fn drop_order(scope: &[Local]) -> Vec<&Local> {
-    let mut ls: Vec<(usize, &Local)> = scope.iter().enumerate().collect();
-    ls.sort_by_key(|&(i, l)| std::cmp::Reverse((l.rank, i)));
-    ls.into_iter().map(|(_, l)| l).collect()
 }
 
 struct Loop {
@@ -241,6 +235,13 @@ struct Elab<'a> {
     inouts: HashMap<Name, (Type, Binding)>,
     /// Locals found to need a flag this run.
     need: Vec<Name>,
+    /// The flag of a part that moves out of its local on some paths only.
+    part_flags: HashMap<Binding, Name>,
+    /// Parts found to need a flag this run.
+    need_parts: RefCell<Vec<Binding>>,
+    /// The parts the statement being walked moves: its own exits drop what it leaves before their
+    /// flags are cleared.
+    moving: Vec<Binding>,
     tmp: usize,
     names: Names,
     /// Blocks whose end is reached.
@@ -269,6 +270,32 @@ fn place(root: &str, span: Span) -> Place {
     }
 }
 
+fn set_flag(f: &str, v: bool, at: Span, out: &mut Vec<Stmt>) {
+    let kind = StmtKind::Assign {
+        moved: Vec::new(),
+        place: place(f, at),
+        rhs: bool_lit(v, at),
+        rhs_span: at,
+    };
+    out.push(stmt(kind, at));
+}
+
+/// `var f: bool = true`.
+fn declare_flag(f: &Name, at: Span, out: &mut Vec<Stmt>) {
+    let kind = StmtKind::Let {
+        mutable: true,
+        pat: Pat::Bind(f.clone()),
+        pat_span: at,
+        ty: Type::Named(Named {
+            path: vec!["bool".into()],
+            args: Vec::new(),
+        }),
+        rhs: bool_lit(true, at),
+        rhs_span: at,
+    };
+    out.push(stmt(kind, at));
+}
+
 fn rhs_mut(k: &mut StmtKind) -> Option<&mut Rhs> {
     match k {
         StmtKind::Let { rhs, .. } | StmtKind::Assign { rhs, .. } | StmtKind::Rhs(rhs) => Some(rhs),
@@ -292,18 +319,6 @@ impl Elab<'_> {
             .find(|l| l.name == x)
     }
 
-    /// The local that owns what is left of `root`: the remainder of its partial moves, else it.
-    fn owner(&self, root: &str) -> Option<Name> {
-        self.cx
-            .scopes
-            .iter()
-            .rev()
-            .flat_map(|s| s.iter().rev())
-            .find(|l| l.of.as_deref() == Some(root))
-            .map(|l| l.name.clone())
-            .or_else(|| self.local(root).map(|l| l.name.clone()))
-    }
-
     fn owned(&self, k: Key, x: &str) -> bool {
         self.local(x).is_some_and(|l| self.facts.must(k, l.id))
     }
@@ -319,6 +334,7 @@ impl Elab<'_> {
         let mut out = Vec::new();
         let group: Vec<(&Name, &Type)> = owned.iter().map(|(n, t)| (n, t)).collect();
         self.declare_group(&group, addr(b), at, &mut out);
+        self.end_temps(Key::Enter(addr(b)), at, &mut out);
         let mut flow = Flow::Normal;
         let top = self.cx.scopes.len() - 1;
         self.cx.tops.truncate(top);
@@ -336,11 +352,15 @@ impl Elab<'_> {
                 is_jp: matches!(s.kind, StmtKind::Jp { .. }),
                 last: i + 1 == b.stmts.len(),
             };
+            self.end_temps(Key::Before(addr(s)), s.span, &mut out);
             flow = self.stmt(s, &mut out);
             if let Some(jps) = self.resumed.remove(&addr(s)) {
                 // R764: what follows `s` runs after the bodies of the join points it jumped to.
                 flow = Flow::Normal;
                 self.resume(&jps, s, &mut out);
+            }
+            if flow == Flow::Normal {
+                self.end_temps(Key::Ended(addr(s)), s.span, &mut out);
             }
         }
         let end = b.stmts.last().map(|s| s.span).unwrap_or_default();
@@ -413,6 +433,7 @@ impl Elab<'_> {
                     let owned = owned_params(params);
                     let group: Vec<(&Name, &Type)> = owned.iter().map(|(n, t)| (n, t)).collect();
                     self.declare_group(&group, addr(body), s.span, &mut nb);
+                    self.end_temps(Key::Enter(addr(body)), s.span, &mut nb);
                     self.branch_seq(&body.stmts, &mut nb);
                     // What the body binds is not yet bound where the branch jumps to it, so
                     // those jumps drop only what the branch bound after the join point.
@@ -430,8 +451,22 @@ impl Elab<'_> {
                     ));
                 }
                 _ => {
-                    self.stmt(s, out);
+                    self.end_temps(Key::Before(addr(s)), s.span, out);
+                    if self.stmt(s, out) == Flow::Normal {
+                        self.end_temps(Key::Ended(addr(s)), s.span, out);
+                    }
                 }
+            }
+        }
+    }
+
+    /// The drops of the temporaries whose statement ends at `k` (5.3).
+    fn end_temps(&self, k: Key, at: Span, out: &mut Vec<Stmt>) {
+        let facts = self.facts;
+        for t in facts.temps.get(&k).into_iter().flatten() {
+            self.drop_stmt(t, at, k, out);
+            if let Some(f) = self.flags.get(t) {
+                set_flag(f, false, at, out);
             }
         }
     }
@@ -478,62 +513,60 @@ impl Elab<'_> {
         for (n, t) in group {
             self.declare(n, t, site, at, out);
         }
+        for n in owned {
+            for f in self.part_flags(self.facts.binding(site, n)) {
+                declare_flag(f, at, out);
+            }
+        }
+    }
+
+    /// The flags of the parts of the local `id`.
+    fn part_flags(&self, id: Binding) -> impl Iterator<Item = &Name> {
+        let parts = self.facts.parts(id).iter();
+        parts.filter_map(|(_, b)| self.part_flags.get(b))
     }
 
     fn declare(&mut self, n: &Name, ty: &Type, site: usize, at: Span, out: &mut Vec<Stmt>) {
         if self.copy.is_copy(ty) {
             return;
         }
-        self.declare_as(n, ty, self.facts.binding(site, n), None, at, out);
-    }
-
-    fn declare_as(
-        &mut self,
-        n: &Name,
-        ty: &Type,
-        id: Binding,
-        of: Option<Name>,
-        at: Span,
-        out: &mut Vec<Stmt>,
-    ) {
         let scope = self.cx.scopes.last_mut().expect("in a scope");
-        let rank = of
-            .as_ref()
-            .and_then(|r| {
-                scope
-                    .iter()
-                    .rev()
-                    .find(|l| &l.name == r || l.of.as_ref() == Some(r))
-            })
-            .map_or(scope.len(), |l| l.rank);
         scope.push(Local {
             name: n.clone(),
             ty: ty.clone(),
-            id,
-            of,
-            rank,
+            id: self.facts.binding(site, n),
         });
         if let Some(f) = self.flags.get(n) {
-            out.push(stmt(
-                StmtKind::Let {
-                    mutable: true,
-                    pat: Pat::Bind(f.clone()),
-                    pat_span: at,
-                    ty: Type::Named(Named {
-                        path: vec!["bool".into()],
-                        args: Vec::new(),
-                    }),
-                    rhs: bool_lit(true, at),
-                    rhs_span: at,
-                },
-                at,
-            ));
+            declare_flag(f, at, out);
+        }
+    }
+
+    /// `x`, whose binding is `id`, as a drop at `k` names it: without the parts that have moved.
+    fn dropped(&self, x: &Name, id: Binding, k: Key) -> Dropped {
+        let mut except = Vec::new();
+        for (path, b) in self.facts.parts(id) {
+            let flag = self.part_flags.get(b).filter(|_| !self.moving.contains(b));
+            match self.facts.part(k, *b) {
+                At::Absent => continue,
+                At::Kept if flag.is_none() => continue,
+                At::Maybe if flag.is_none() => self.need_parts.borrow_mut().push(*b),
+                _ => {}
+            }
+            except.push(Part {
+                path: path.clone(),
+                flag: flag.cloned(),
+            });
+        }
+        Dropped {
+            name: x.clone(),
+            except,
         }
     }
 
     /// `drop x`, or `if _dN { drop x }` for a flagged local; nothing when `x` is not owned at `k`.
     fn drop_stmt(&self, x: &Name, at: Span, k: Key, out: &mut Vec<Stmt>) {
-        let drop = stmt(StmtKind::Drop(x.clone()), at);
+        let Some(l) = self.local(x) else { return };
+        let drop = stmt(StmtKind::Drop(self.dropped(x, l.id, k)), at);
         match self.flags.get(x) {
             Some(f) => out.push(stmt(
                 StmtKind::If {
@@ -548,12 +581,26 @@ impl Elab<'_> {
         }
     }
 
+    /// The write `s` to the field `path` of the local `x` names the parts there that have moved, so
+    /// that it drops only what is left (RFC 0119). Returns the flags of the parts it fills.
+    fn fill(&self, x: &Name, path: Option<Vec<Name>>, s: &mut StmtKind, k: Key) -> Vec<Name> {
+        let (StmtKind::Assign { moved, .. }, Some(path), Some(l)) = (s, path, self.local(x)) else {
+            return Vec::new();
+        };
+        *moved = self.dropped(x, l.id, k).except;
+        moved.retain(|p| p.path.starts_with(&path));
+        let parts = self.facts.parts(l.id).iter();
+        let filled = parts.filter(|(p, _)| p.starts_with(&path));
+        let flags = filled.filter_map(|(_, b)| self.part_flags.get(b));
+        flags.cloned().collect()
+    }
+
     /// The old value of `x` before it is overwritten. An `inout` parameter owns one unless it was
     /// moved; where it was moved on some paths only, the edges into the meet dropped it.
     fn drop_old(&self, x: &Name, at: Span, k: Key, out: &mut Vec<Stmt>) {
         match self.inouts.get(x).filter(|_| self.local(x).is_none()) {
             Some(&(_, id)) if self.facts.must(k, id) => {
-                out.push(stmt(StmtKind::Drop(x.clone()), at));
+                out.push(stmt(StmtKind::Drop(self.dropped(x, id, k)), at));
             }
             Some(_) => {}
             None => self.drop_stmt(x, at, k, out),
@@ -567,7 +614,7 @@ impl Elab<'_> {
                 break;
             }
             let from = if si == pos.0 { pos.1 } else { 0 };
-            for l in drop_order(&scope[from..]) {
+            for l in scope[from..].iter().rev() {
                 if !skip.contains(&l.name) {
                     self.drop_stmt(&l.name, at, k, out);
                 }
@@ -577,13 +624,13 @@ impl Elab<'_> {
 
     /// What a function exit drops, in order: the `?` drop list. A flagged local is listed too and
     /// is dropped under its flag.
-    fn exit_names(&self, skip: &[Name], k: Key) -> Vec<Name> {
+    fn exit_names(&self, skip: &[Name], k: Key) -> Vec<Dropped> {
         let mut out = Vec::new();
         for scope in self.cx.scopes.iter().rev() {
-            for l in drop_order(scope) {
+            for l in scope.iter().rev() {
                 let owned = self.flags.contains_key(&l.name) || self.facts.must(k, l.id);
                 if owned && !skip.contains(&l.name) {
-                    out.push(l.name.clone());
+                    out.push(self.dropped(&l.name, l.id, k));
                 }
             }
         }
@@ -601,7 +648,7 @@ impl Elab<'_> {
                 continue;
             }
             let upto = if si == pos.0 { pos.1 } else { scope.len() };
-            for l in drop_order(&scope[..upto.min(scope.len())]) {
+            for l in scope[..upto.min(scope.len())].iter().rev() {
                 if seen.insert(l.name.clone()) {
                     visible.push((l.name.clone(), l.id, self.obs.of(&l.ty)));
                 }
@@ -619,7 +666,7 @@ impl Elab<'_> {
                 if obs {
                     self.flag_on(&x);
                 } else {
-                    out.push(stmt(StmtKind::Drop(x), at));
+                    out.push(stmt(StmtKind::Drop(self.dropped(&x, id, from)), at));
                 }
             } else if obs && self.facts.may(to, id) {
                 self.flag_on(&x);
@@ -644,85 +691,45 @@ impl Elab<'_> {
                     "an `inout` parameter moved on some paths only, whose old value has an observable drop",
                 );
             } else if here {
-                drops.push(stmt(StmtKind::Drop(x.clone()), at));
+                drops.push(stmt(StmtKind::Drop(self.dropped(x, id, from)), at));
             }
         }
         out.extend(drops);
     }
 
-    /// What `s` consumes, with a name bound by a `match` pattern standing for the scrutinee it
-    /// views: moving the payload out moves the scrutinee.
+    /// The locals `s` consumes, with a name bound by a `match` pattern standing for the scrutinee
+    /// it views where it views all of it.
     fn consumed(&self, s: &StmtKind) -> Vec<Name> {
-        let c = own::consumption(s, &self.cx.views);
-        c.owners()
-            .map(|r| self.owner(r).unwrap_or_else(|| r.clone()))
-            .collect()
+        own::consumption(s, &self.cx.views).whole
     }
 
-    /// Fields `s` moves out of an owned local: its other fields stay owned by a remainder,
-    /// made here before the move, which dropping the remainder skips the moved fields of.
-    fn rests(&mut self, s: &StmtKind, key: usize, at: Span, out: &mut Vec<Stmt>) {
-        let c = own::consumption(s, &self.cx.views);
-        let mut done: Vec<&Name> = Vec::new();
-        for (root, _) in &c.partial {
-            if done.contains(&root) {
-                continue;
-            }
-            done.push(root);
-            let Some(owner) = self.owner(root) else {
-                continue;
-            };
-            let ty = self.local(&owner).expect("an owner is a local").ty.clone();
-            if self.obs.is_custom_drop(&ty) {
+    /// The parts `s` moves out of locals.
+    fn moved_parts(&mut self, s: &StmtKind) -> Vec<Binding> {
+        let mut out = Vec::new();
+        for (root, path) in own::consumption(s, &self.cx.views).partial {
+            let Some(l) = self.local(&root) else { continue };
+            let id = l.id;
+            if self.obs.is_custom_drop(&l.ty) {
                 self.unsupported = Some("a field moved out of a type with a custom `Drop`");
             }
-            let moved = c
-                .partial
-                .iter()
-                .filter(|(r, _)| r == root)
-                .map(|(_, p)| p.clone())
-                .collect();
-            self.tmp += 1;
-            let n = self.names.fresh("_p", self.tmp);
-            let kind = StmtKind::Let {
-                mutable: false,
-                pat: Pat::Bind(n.clone()),
-                pat_span: at,
-                ty: ty.clone(),
-                rhs: Rhs::Rest { root: owner, moved },
-                rhs_span: at,
-            };
-            let flagged = self.consume(&kind);
-            out.push(stmt(kind, at));
-            self.clear_flags(flagged, at, out);
-            let id = self.facts.rest(key, root);
-            self.declare_as(&n, &ty, id, Some(root.clone()), at, out);
+            let part = self.facts.parts(id).iter().find(|(p, _)| *p == path);
+            out.extend(part.map(|&(_, b)| b));
         }
+        out
     }
 
-    /// The flagged locals `s` consumes.
+    /// The flags of what `s` consumes.
     fn consume(&self, s: &StmtKind) -> Vec<Name> {
-        self.consumed(s)
-            .into_iter()
-            .filter(|n| self.flags.contains_key(n) && self.local(n).is_some())
-            .collect()
+        let whole = self.consumed(s);
+        let whole = whole.iter().filter(|n| self.local(n).is_some());
+        let parts = self.moving.iter().filter_map(|b| self.part_flags.get(b));
+        let flags = whole.filter_map(|n| self.flags.get(n)).chain(parts);
+        flags.cloned().collect()
     }
 
-    fn set_flag(&self, x: &Name, v: bool, at: Span, out: &mut Vec<Stmt>) {
-        let f = &self.flags[x];
-        out.push(stmt(
-            StmtKind::Assign {
-                place: place(f, at),
-                rhs: bool_lit(v, at),
-                rhs_span: at,
-            },
-            at,
-        ));
-    }
-
-    fn clear_flags(&self, flagged: Vec<Name>, at: Span, out: &mut Vec<Stmt>) {
-        for x in flagged {
-            self.set_flag(&x, false, at, out);
+    fn clear_flags(&self, flags: Vec<Name>, at: Span, out: &mut Vec<Stmt>) {
+        for f in flags {
+            set_flag(&f, false, at, out);
         }
     }
 
@@ -741,11 +748,13 @@ impl Elab<'_> {
                 }
             }
             let saved = mem::take(&mut self.cx);
+            let moving = mem::take(&mut self.moving);
             let inouts = inout_params(self.copy, self.facts, &o.params, &o.body);
             let outer = mem::replace(&mut self.inouts, inouts);
             c.body = self.block(&o.body, owned);
             self.inouts = outer;
             self.cx = saved;
+            self.moving = moving;
         }
     }
 
@@ -796,11 +805,17 @@ impl Elab<'_> {
     }
 
     fn stmt(&mut self, s: &Stmt, out: &mut Vec<Stmt>) -> Flow {
+        self.moving = self.moved_parts(&s.kind);
+        let flow = self.stmt_inner(s, out);
+        self.moving.clear();
+        flow
+    }
+
+    fn stmt_inner(&mut self, s: &Stmt, out: &mut Vec<Stmt>) -> Flow {
         let at = s.span;
         let key = addr(s);
         let mid = Key::Mid(key);
         let mut new = s.clone();
-        self.rests(&s.kind, key, at, out);
         let skip = self.consumed(&s.kind);
         if let (Some(rhs), Some(orig)) = (rhs_mut(&mut new.kind), crate::owned::rhs_of(&s.kind)) {
             self.closure(rhs, orig);
@@ -833,7 +848,7 @@ impl Elab<'_> {
                 Flow::Normal
             }
             StmtKind::Assign { place: p, rhs, .. } => {
-                let flagged = self.consume(&s.kind);
+                let mut flagged = self.consume(&s.kind);
                 let x = &p.root;
                 let inout = self.local(x).is_none() && p.projs.is_empty();
                 match self.local(x).map(|l| l.ty.clone()).or_else(|| {
@@ -842,12 +857,6 @@ impl Elab<'_> {
                         .flatten()
                 }) {
                     Some(ty) if p.projs.is_empty() => {
-                        // What is left of the old value stays with its remainder.
-                        for l in self.cx.scopes.iter_mut().flatten() {
-                            if l.of.as_deref() == Some(x.as_str()) {
-                                l.of = None;
-                            }
-                        }
                         // The old value goes after the right-hand side is evaluated.
                         if matches!(rhs, Rhs::Atom(Atom::Lit(..))) {
                             self.drop_old(x, at, mid, out);
@@ -872,9 +881,11 @@ impl Elab<'_> {
                                 },
                                 at,
                             ));
+                            self.clear_flags(mem::take(&mut flagged), at, out);
                             self.drop_old(x, at, mid, out);
                             out.push(stmt(
                                 StmtKind::Assign {
+                                    moved: Vec::new(),
                                     place: p.clone(),
                                     rhs: Rhs::Move(place(&t, at)),
                                     rhs_span,
@@ -882,11 +893,21 @@ impl Elab<'_> {
                                 at,
                             ));
                         }
-                        if self.flags.contains_key(x) {
-                            self.set_flag(x, true, at, out);
+                        let parts = self.local(x).map(|l| l.id).into_iter();
+                        let parts = parts.flat_map(|id| self.part_flags(id));
+                        for f in self.flags.get(x).into_iter().chain(parts) {
+                            set_flag(f, true, at, out);
                         }
                     }
-                    _ => out.push(new),
+                    ty => {
+                        let written = ty.and(own::field_path(p));
+                        let filled = self.fill(x, written, &mut new.kind, mid);
+                        out.push(new);
+                        flagged.retain(|f| !filled.contains(f));
+                        for f in &filled {
+                            set_flag(f, true, at, out);
+                        }
+                    }
                 }
                 self.clear_flags(flagged, at, out);
                 Flow::Normal
@@ -920,7 +941,7 @@ impl Elab<'_> {
                 let mut bound: Vec<Vec<(Name, own::View)>> = vec![Vec::new(); arms.len()];
                 if let Atom::Name(x, _) = scrutinee {
                     let base = own::scrutinee_view(&self.cx.views, x);
-                    if self.owner(&base.root).is_some() {
+                    if self.local(&base.root).is_some() {
                         for ((p, _), b) in arms.iter().zip(&mut bound) {
                             *b = own::pat_views(p, self.copy, self.local(x).map(|l| &l.ty), &base);
                         }
@@ -1361,6 +1382,107 @@ mod tests {
         has(&body("h").join("\n"), &["drop xs", "xs = move _o1"]);
     }
 
+    const LOUD: &str = "module t
+            record Loud { n: i64 }
+            impl Drop for Loud { fn drop(inout self: Loud) -> Unit { ret () } }
+            fn make(let n: i64) -> Loud {
+                let l: Loud = Loud { n: n }
+                ret l
+            }
+            fn size(let l: Loud) -> i64 { ret 1 }
+            fn add(let l: Loud, let n: i64) -> i64 { ret n }
+            fn show(let n: i64) -> Unit { ret () }
+            fn eat(sink l: Loud) -> i64 { ret 1 }";
+
+    /// 5.3 (#1628): a temporary drops where its statement ends, last made first, and a discarded
+    /// value at once.
+    #[test]
+    fn a_temporary_drops_at_the_end_of_its_statement() {
+        let t = elab(&format!(
+            "{LOUD}
+            fn f() -> Unit {{
+                let _t1: Loud = make(let 1)
+                let _t2: i64 = size(let _t1)
+                let _t3: Loud = make(let 2)
+                let _t4: i64 = add(let _t3, let _t2)
+                show(let _t4)
+                let _w5: Loud = make(let 3)
+                show(let 0)
+                ret ()
+            }}"
+        ));
+        has(
+            &t,
+            &[
+                "show(let _t4)",
+                "drop _t3",
+                "drop _t1",
+                "let _w5: Loud = make(let 3)",
+                "drop _w5",
+                "show(let 0)",
+            ],
+        );
+        assert_eq!(t.matches("drop _t1").count(), 1, "{t}");
+    }
+
+    /// A statement whose value a join point receives ends in the join point's body, where the
+    /// rest of the function is; a condition's temporaries drop before its branches run.
+    #[test]
+    fn a_temporary_follows_its_statement_through_a_join_point() {
+        let t = elab(&format!(
+            "{LOUD}
+            fn f(let c: bool) -> Unit {{
+                let _t1: Loud = make(let 1)
+                jp _k2(sink _v3: i64) {{
+                    let _t4: i64 = add(let _t1, let _v3)
+                    show(let _t4)
+                    show(let 0)
+                    let _t5: Loud = make(let 2)
+                    let _t6: i64 = size(let _t5)
+                    let _t7: bool = gt_i64(let _t6, let 0)
+                    if _t7 {{
+                        show(let 1)
+                    }}
+                    ret ()
+                }}
+                if c {{ jump _k2(3) }} else {{ jump _k2(4) }}
+            }}"
+        ));
+        has(
+            &t,
+            &[
+                "show(let _t4)",
+                "drop _t1",
+                "show(let 0)",
+                "let _t7: bool = gt_i64(let _t6, let 0)",
+                "drop _t5",
+                "if _t7 {",
+            ],
+        );
+        assert_eq!(t.matches("drop _t").count(), 2, "{t}");
+    }
+
+    /// A temporary moved on some paths only drops under its flag at the end of the statement, and
+    /// the scope's end drops nothing twice.
+    #[test]
+    fn a_temporary_moved_on_one_path_drops_under_its_flag() {
+        let t = elab(&format!(
+            "{LOUD}
+            fn f(let c: bool) -> Unit {{
+                let _t1: Loud = make(let 1)
+                if c {{
+                    let n: i64 = eat(sink _t1)
+                }}
+                show(let 0)
+                ret ()
+            }}"
+        ));
+        has(
+            &t,
+            &["if _d0 {", "drop _t1", "}", "_d0 = false", "show(let 0)"],
+        );
+    }
+
     #[test]
     fn a_binder_that_hides_a_local_is_its_own_local() {
         // #3653: an inner `let`, a second `let` in one block and a `match` arm binder of a name
@@ -1478,29 +1600,59 @@ mod tests {
             "module t\nfn f(sink p: Tuple(Str, Str)) -> Unit {\n let a: Str = p._0\n let k: Str = \"k\"\n\
              var x: Str = move a\n ret ()\n}\n",
         );
-        has(&t, &["drop x", "drop k", "drop _p1"]);
+        has(&t, &["drop x", "drop k", "drop p except (_0)"]);
     }
 
-    /// `move p.f` leaves the other fields to a remainder, as a move through a view does (#1715).
+    /// #1628: a field that moves in one branch, and another after it. The local stays whole but for
+    /// them, and its one drop skips the first where its flag says that it moved.
+    #[test]
+    fn a_part_moved_on_some_paths_has_a_flag() {
+        let t = elab(
+            "module t\nfn eat(sink s: Str) -> i64 { ret 1 }\n\
+             fn f(sink p: Tuple(Str, Str, Str), let c: bool) -> Unit {\n\
+             if c {\n let a: Str = p._0\n let n: i64 = eat(sink a)\n }\n\
+             let b: Str = p._1\n let m: i64 = eat(sink b)\n ret ()\n}\n",
+        );
+        has(
+            &t,
+            &[
+                "var _q0: bool = true",
+                "if c {",
+                "let n: i64 = eat(sink a)",
+                "_q0 = false",
+                "let m: i64 = eat(sink b)",
+                "drop p except (_0 if _q0, _1)",
+            ],
+        );
+        assert_eq!(t.matches("drop p").count(), 1, "{t}");
+    }
+
+    /// A pattern that rules a part out says nothing of it, so the arms that meet agree and the
+    /// part needs no flag.
+    #[test]
+    fn a_part_of_another_variant_needs_no_flag() {
+        let t = elab(
+            "module t\nfn eat(sink s: Str) -> i64 { ret 1 }\n\
+             fn f(sink o: Tuple(Option[Str], Str)) -> Unit {\n let v: Option[Str] = o._0\n\
+             match v {\n Some { value: x } => {\n  let n: i64 = eat(sink x)\n }\n\
+             None => {\n }\n }\n ret ()\n}\n",
+        );
+        assert!(!t.contains("_q0"), "{t}");
+        has(&t, &["drop o except (_0.Some.value)", "ret ()"]);
+    }
+
+    /// `move p.f` leaves the other fields, as a move through a view does (#1715).
     #[test]
     fn a_direct_part_move_drops_the_other_fields() {
         let t = elab(
             "module t\nfn f(sink p: Tuple(Str, Str)) -> Unit {\n var x: Str = move p._0\n ret ()\n}\n",
         );
-        has(
-            &t,
-            &[
-                "let _p1: Tuple(Str, Str) = rest p except _0",
-                "drop x",
-                "drop _p1",
-            ],
-        );
+        has(&t, &["drop x", "drop p except (_0)"]);
         let t = elab(
             "module t\nfn f(sink p: Tuple(Str, Str)) -> Unit {\n var x: Str = move p._0\n\
              var y: Str = move p._1\n ret ()\n}\n",
         );
-        has(&t, &["drop y", "drop x"]);
-        assert!(!t.contains("drop p"), "{t}");
+        has(&t, &["drop y", "drop x", "drop p except (_0, _1)"]);
     }
 
     #[test]
@@ -1626,19 +1778,20 @@ mod tests {
                 "ret z",
             ],
         );
-        assert_eq!(t.matches("drop r").count(), 1, "{t}");
+        assert_eq!(t.matches("drop r except (Ok.value)").count(), 1, "{t}");
     }
 
     #[test]
-    fn a_jump_that_owns_a_plain_value_drops_it_on_the_edge() {
+    fn a_value_whose_payload_a_jump_moves_drops_after_the_meet() {
         let t = elab(
             "module t\nrecord Bad { pub code: i64 }\nfn mk(let x: i64) -> Str fail Bad {\n let s: Str = \"a\"\n ret s\n}\n\
              fn f() -> Unit {\n let r: Result[Str, Bad] = try mk(let 1)\n\
              jp k(let v: Str) {\n  let a: Str = move v\n  ret ()\n }\n\
              match r {\n Ok { value: o } => {\n  jump k(o)\n }\n Err { error: e } => {\n  let z: Str = \"e\"\n  jump k(z)\n }\n }\n}\n",
         );
-        assert!(!t.contains("_d0"), "{t}");
-        has(&t, &["Err { error: e } => {", "drop r", "jump k(z)"]);
+        assert!(!t.contains("_d0") && !t.contains("_q0"), "{t}");
+        has(&t, &["drop a", "drop r except (Ok.value)", "ret ()"]);
+        assert_eq!(t.matches("drop r").count(), 1, "{t}");
     }
 
     #[test]
@@ -1918,45 +2071,71 @@ mod tests {
     }
 
     #[test]
-    fn the_check_needs_a_remainder_before_a_field_moves_out() {
+    fn the_check_needs_each_part_that_moved_in_the_drop() {
         let bad = |body: &str| {
             check(&format!(
-                "module t\nfn f(sink p: Tuple(Str, Str)) -> Unit {{\n let a: Str = p._0\n let b: Str = p._1\n{body} ret ()\n}}\n"
+                "module t\nfn f(sink p: Tuple(Str, Str), let c: bool) -> Unit {{\n let a: Str = p._0\n let b: Str = p._1\n{body} ret ()\n}}\n"
             ))
         };
-        let both = " let _p: Tuple(Str, Str) = rest p except _0, _1\n var x: Str = move a\n var y: Str = move b\n drop y\n drop x\n drop _p\n";
+        let both = " var x: Str = move a\n var y: Str = move b\n drop y\n drop x\n drop p except (_0, _1)\n";
         assert!(bad(both).is_empty());
-        let chained = " let _p: Tuple(Str, Str) = rest p except _0\n var x: Str = move a\n let _q: Tuple(Str, Str) = rest _p except _1\n var y: Str = move b\n drop y\n drop x\n drop _q\n";
-        assert!(bad(chained).is_empty());
-        let none = bad(" var x: Str = move a\n drop x\n drop p\n");
-        assert_eq!(none.len(), 1, "{none:?}");
-        let whole = bad(
-            " let _p: Tuple(Str, Str) = rest p except _0\n var x: Str = move a\n drop p\n drop x\n drop _p\n",
-        );
-        assert_eq!(whole.len(), 1, "{whole:?}");
-        let leak =
-            bad(" let _p: Tuple(Str, Str) = rest p except _0\n var x: Str = move a\n drop x\n");
-        assert_eq!(leak.len(), 1, "{leak:?}");
+        for (what, body) in [
+            ("missing", " var x: Str = move a\n drop x\n drop p\n"),
+            (
+                "never moved",
+                " var x: Str = move a\n drop x\n drop p except (_0, _1)\n",
+            ),
+            (
+                "moved twice",
+                " var x: Str = move a\n var y: Str = move a\n drop y\n drop x\n drop p except (_0)\n",
+            ),
+            (
+                "moved after the drop",
+                " drop p\n var x: Str = move a\n drop x\n",
+            ),
+            ("leak", " var x: Str = move a\n drop x\n"),
+            (
+                "moved on one path",
+                " if c {\n  var x: Str = move a\n  drop x\n }\n drop p except (_0)\n",
+            ),
+        ] {
+            let got = bad(body);
+            assert_eq!(got.len(), 1, "{what}: {got:?}");
+        }
+        let flagged = |set: &str, flag: &str| {
+            bad(&format!(
+                " var q: bool = true\n if c {{\n  var x: Str = move a\n{set}  drop x\n }}\n drop p except (_0{flag})\n"
+            ))
+        };
+        assert!(flagged("  q = false\n", " if q").is_empty());
+        assert_eq!(flagged("", " if q").len(), 1);
     }
 
     #[test]
-    fn the_check_takes_each_field_a_record_pattern_binds_after_a_remainder() {
+    fn the_check_takes_each_field_a_record_pattern_binds() {
         let bad = |body: &str| {
             check(&format!(
                 "module t\nrecord P {{ pub a: Str, pub b: Str }}\nfn f(sink p: P) -> Unit {{\n match p {{\n  P {{ a: x, b: y }} => {{\n{body}  }}\n }}\n ret ()\n}}\n"
             ))
         };
         assert!(
-            bad("   let _q: P = rest p except a, b\n   var u: Str = move x\n   var v: Str = move y\n   drop v\n   drop u\n   drop _q\n")
+            bad("   var u: Str = move x\n   var v: Str = move y\n   drop v\n   drop u\n   drop p except (a, b)\n")
                 .is_empty()
         );
         assert!(!bad("   var u: Str = move x\n   drop u\n   drop p\n").is_empty());
     }
 
+    /// A drop ahead of the `ret` that moves a part lists it, and only then.
     #[test]
-    fn the_check_takes_a_field_of_each_arm_after_a_remainder() {
-        let src = "module t\nsum S { A { a: Str, n: Str }, B { b: Str } }\nfn f(sink p: S) -> Str {\n match p {\n  A { a: x, n: y } => {\n   let _q: S = rest p except A.a\n   var u: Str = move x\n   drop _q\n   ret u\n  }\n  B { b: z } => {\n   let _r: S = rest p except B.b\n   drop _r\n   ret z\n  }\n }\n}\n";
-        let diags = check(src);
-        assert!(diags.is_empty(), "{diags:?}");
+    fn the_check_takes_a_part_that_leaves_with_the_exit() {
+        let of = |b: &str| {
+            check(&format!(
+                "module t\nsum S {{ A {{ a: Str, n: Str }}, B {{ b: Str }} }}\nfn f(sink p: S) -> Str {{\n match p {{\n  A {{ a: x, n: y }} => {{\n   var u: Str = move x\n   drop p except (A.a)\n   ret u\n  }}\n  B {{ b: z }} => {{\n   {b}\n  }}\n }}\n}}\n"
+            ))
+        };
+        let good = of("drop p except (B.b)\n   ret z");
+        assert!(good.is_empty(), "{good:?}");
+        let kept = of("let w: Str = \"w\"\n   drop p except (B.b)\n   ret w");
+        assert_eq!(kept.len(), 1, "{kept:?}");
     }
 }

@@ -168,6 +168,7 @@ impl Lower<'_, '_, '_> {
             }
             self.emit(
                 StmtKind::Assign {
+                    moved: Vec::new(),
                     place,
                     rhs,
                     rhs_span: at,

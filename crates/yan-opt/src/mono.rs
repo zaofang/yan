@@ -911,8 +911,7 @@ impl<'a> Walk<'a> {
             | Rhs::Copy(_)
             | Rhs::Move(_)
             | Rhs::Dyn { .. }
-            | Rhs::Widen { .. }
-            | Rhs::Rest { .. } => {}
+            | Rhs::Widen { .. } => {}
         }
     }
 

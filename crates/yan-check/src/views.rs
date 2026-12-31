@@ -664,10 +664,7 @@ impl<'g, 'a> Fx<'g, 'a> {
             Rhs::Call(c) | Rhs::Try(c) => self.call_names(c, out),
             Rhs::Propagate { call, drops, .. } => {
                 self.call_names(call, out);
-                out.extend(drops.iter().map(String::as_str));
-            }
-            Rhs::Rest { root, .. } => {
-                out.insert(root);
+                out.extend(drops.iter().map(|d| d.name.as_str()));
             }
             Rhs::Ctor(Ctor::Named { fields, .. }) => {
                 out.extend(fields.iter().filter_map(|(_, a)| atom_name(a)))
@@ -841,8 +838,8 @@ impl<'g, 'a> Fx<'g, 'a> {
                     }
                 }
             }
-            StmtKind::Drop(n) => {
-                i.names.insert(n);
+            StmtKind::Drop(d) => {
+                i.names.insert(&d.name);
             }
             StmtKind::Reuse { name, ctor } => {
                 i.names.insert(name);

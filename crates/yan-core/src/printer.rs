@@ -82,6 +82,23 @@ fn literal(l: &Literal) -> String {
     }
 }
 
+fn dropped(d: &Dropped) -> String {
+    format!("{}{}", d.name, except(&d.except))
+}
+
+/// ` except (a.b, c if _q1)`, or nothing for no parts.
+fn except(parts: &[Part]) -> String {
+    if parts.is_empty() {
+        return String::new();
+    }
+    let part = |p: &Part| match &p.flag {
+        Some(f) => format!("{} if {f}", p.path.join(".")),
+        None => p.path.join("."),
+    };
+    let parts: Vec<String> = parts.iter().map(part).collect();
+    format!(" except ({})", parts.join(", "))
+}
+
 fn atom(a: &Atom) -> String {
     match a {
         Atom::Name(n, _) => n.clone(),
@@ -612,6 +629,7 @@ impl Printer {
                     s += &format!(" via {}", path(v));
                 }
                 if !drops.is_empty() {
+                    let drops: Vec<String> = drops.iter().map(dropped).collect();
                     s += &format!(" drop {}", drops.join(", "));
                 }
                 s
@@ -626,10 +644,6 @@ impl Printer {
             }
             Rhs::Widen { copy, place: p } => {
                 format!("widen {} {}", if *copy { "copy" } else { "move" }, place(p))
-            }
-            Rhs::Rest { root, moved } => {
-                let paths: Vec<String> = moved.iter().map(|p| p.join(".")).collect();
-                format!("rest {root} except {}", paths.join(", "))
             }
             Rhs::Closure(_) => return None,
         })
@@ -731,9 +745,12 @@ impl Printer {
                 ),
                 rhs,
             ),
-            StmtKind::Assign { place: p, rhs, .. } => {
-                self.rhs_line(&format!("{} = ", place(p)), rhs)
-            }
+            StmtKind::Assign {
+                place: p,
+                moved,
+                rhs,
+                ..
+            } => self.rhs_line(&format!("{}{} = ", place(p), except(moved)), rhs),
             StmtKind::If { cond, then, els } => {
                 self.if_else(&format!("if {} ", atom(cond)), then, els)
             }
@@ -842,7 +859,7 @@ impl Printer {
                 }
                 self.line(&format!("asm({})", parts.join(", ")))
             }
-            StmtKind::Drop(n) => self.line(&format!("drop {n}")),
+            StmtKind::Drop(d) => self.line(&format!("drop {}", dropped(d))),
             StmtKind::Reuse { name, ctor: c } => self.line(&format!("reuse {name} as {}", ctor(c))),
             StmtKind::Rhs(r) => self.rhs_line("", r),
         }

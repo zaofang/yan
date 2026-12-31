@@ -2096,11 +2096,15 @@ impl<'g, 'm> FnC<'g, 'm> {
             StmtKind::Unsafe(b) => self.block(b),
             // A task's drop of a name of the enclosing frame waits for the frame, which then
             // drops it once, as the native `Unwind` does (R394).
-            StmtKind::Drop(n) if self.task_binds.last().is_some_and(|b| !b.contains(n)) => {}
-            StmtKind::Drop(n) if self.tys.get(n).is_some_and(|t| self.g.runs_drop.of(t)) => {
+            StmtKind::Drop(d) if (self.task_binds.last()).is_some_and(|b| !b.contains(&d.name)) => {
+            }
+            StmtKind::Drop(d)
+                if (self.tys.get(&d.name)).is_some_and(|t| self.g.runs_drop.of(t)) =>
+            {
                 self.unsupported("a `drop` body outside `yan run`");
             }
-            StmtKind::Drop(n) => {
+            // Values are shared, so the parts that moved out stay with their owners.
+            StmtKind::Drop(Dropped { name: n, .. }) => {
                 self.cmps.retain(|_, (sides, _)| {
                     !sides
                         .iter()
@@ -2615,14 +2619,6 @@ impl<'g, 'm> FnC<'g, 'm> {
                     Err(m) => self.unsupported(m),
                 }
             }
-            // Values are shared, so the remainder is the root; the fields moved out are not dropped
-            // separately here, as `drop` of a root does not drop them either.
-            Rhs::Rest { root, .. } => match self.lookup(root) {
-                Ok(src) => {
-                    self.emit(Op::Move { dst, src });
-                }
-                Err(m) => self.unsupported(m),
-            },
             Rhs::Call(c) => self.call(c, Mode::Plain, dst),
             Rhs::Try(c) => self.call(c, Mode::Try, dst),
             Rhs::Propagate { call, via, .. } => {
