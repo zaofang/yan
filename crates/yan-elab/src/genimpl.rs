@@ -294,8 +294,8 @@ impl Globals {
         })
     }
 
-    /// The signature of method `m` that a generic impl gives `t`.
-    pub(crate) fn generic_method(&self, t: &Ty, m: &str) -> Option<Sig> {
+    /// The trait of the generic impl that gives `t` its method `m`, and the signature there.
+    pub(crate) fn generic_method(&self, t: &Ty, m: &str) -> Option<(String, Sig)> {
         let (i, map) = self.generic_impl(t, |i| i.methods.contains_key(m))?;
         let mut s = i.methods[m].clone();
         s.tparams.drain(..i.tparams.len());
@@ -308,7 +308,7 @@ impl Globals {
         }
         s.ret = s.ret.subst(&map);
         s.fail = s.fail.map(|f| f.subst(&map));
-        Some(s)
+        Some((i.tr.clone(), s))
     }
 
     /// Each `(argument, bound)` the impl that gives `t` its method `m` asks and `t` does not meet.

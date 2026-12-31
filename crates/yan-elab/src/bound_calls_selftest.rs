@@ -85,3 +85,42 @@ main() uses io =
 ";
     assert_eq!(run(src), (Vec::new(), "b\n".to_owned()));
 }
+
+#[test]
+fn a_method_of_a_type_with_no_path_names_its_trait_in_yan_core() {
+    // A generic record, a scalar and a list, as a place and as a literal (#4803).
+    let src = "trait Doer
+  both(self) -> int
+
+type Box2[T] = { v: T }
+
+impl[T] Doer for Box2[T]
+  both(self) -> int = 1
+
+impl Doer for int
+  both(self) -> int = 2
+
+impl Doer for List[int]
+  both(self) -> int = 3
+
+both[T](x: Box2[T]) -> int = 0
+
+all(b: Box2[int], n: int, l: List[int]) -> int =
+  b.both() + n.both() + l.both() + [n].both() + (n + 1).both() + both(b)
+";
+    let (m, d) = yn(src);
+    let m = m.unwrap_or_else(|| panic!("{:#?}", errors(&d)));
+    let text = yan_core::print(&m);
+    assert_eq!(text.matches("= Doer.both(let ").count(), 5, "{text}");
+    assert_eq!(text.matches("= both[i64](let b)").count(), 1, "{text}");
+}
+
+#[test]
+fn a_function_still_takes_a_literal_as_written() {
+    // No impl gives `List[int]` a `mean2`, so the literal is a `List[float]` as the function asks.
+    let src = "mean2(xs: List[float]) -> float = xs[0] / 2.0
+
+main() uses io = io.print(\"\\([1, 2].mean2())\")
+";
+    assert_eq!(run(src), (Vec::new(), "0.5\n".to_owned()));
+}

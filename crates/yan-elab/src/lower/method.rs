@@ -391,21 +391,28 @@ impl Lower<'_, '_, '_> {
         } else {
             b
         };
-        let recv_decl = self
-            .ty_of_local(b)
-            .as_ref()
-            .and_then(Ty::module)
+        // Any other receiver with no type of its own yet (a literal, a conditional, a field of a
+        // call) is typed by a lowering that is undone, since a function of this module takes it as
+        // written: `[1].mean()` may be a `List[float]` there.
+        let recv_ty = self.ty_of_local(b);
+        let recv_ty = match self.g.fns.contains_key(m) {
+            true => recv_ty.or_else(|| self.probe(b)),
+            false => recv_ty,
+        };
+        let recv_decl = (recv_ty.as_ref().and_then(Ty::module))
             .filter(|module| crate::stdlib::decl(&format!("std.{module}.{m}")).is_some());
         // A method of the receiver's type, from an impl or from a bound of a type parameter, is
         // found at the type's step, before a function of this module or the prelude (17.2,
         // R1028, #2679); one a std bound cannot type is E017 below, not this module's function.
-        let own_method = self.has_trait_method(b, m) || self.std_bound_method(b, m);
+        let own_method = recv_ty.as_ref().is_some_and(|t| {
+            self.method_of(t, m).is_some() || self.g.std_bound(t, m, &self.sig.tparams).is_some()
+        });
         // The module that declares the receiver's type is searched before this module (17.2, R1028).
         if self.g.fns.contains_key(m) && recv_decl.is_none() && !own_method {
             return self.user_call(m, Some(b), args, at);
         }
         if own_method && self.g.fns.contains_key(m) && !self.g.std_fns.contains(m) {
-            let t = self.ty_of_local(b).map(|t| self.ty_text(&t).to_string());
+            let t = recv_ty.map(|t| self.ty_text(&t).to_string());
             let msg = yan_diag::message("W819.method", &[("m", m), ("t", &t.unwrap_or_default())]);
             self.cx.warn("W819", at, &self.item.clone(), msg);
         }
@@ -423,7 +430,7 @@ impl Lower<'_, '_, '_> {
         self.dict_places.clear();
         let (p, t) = self.place(b)?;
         let mut stores = mem::take(&mut self.dict_places);
-        if let Some(sig) = self.trait_method(&t, m) {
+        if let Some((tr, sig)) = self.method_of(&t, m) {
             if let Some(name) = self.g.deprecated_method(&t, m) {
                 let item = self.item.clone();
                 let msg = yan_diag::message("W815", &[("name", &name)]);
@@ -440,16 +447,13 @@ impl Lower<'_, '_, '_> {
                 self.err("E221", at, msg);
             }
             // Qualified by the receiver's type, which a sum value does not carry at run time
-            // and a std function of the same name would otherwise hide downstream; through a
-            // bound or a `dyn`, by the trait that declares it, which a function of this module
-            // of the same name would otherwise hide (#2679).
+            // and a std function of the same name would otherwise hide downstream; where Yan Core
+            // has no path for the type (a bound, a `dyn`, a generic instance, a built-in type), by
+            // the trait that gives the method, which a function of this module of the same name
+            // would otherwise hide (R1343, #2679).
             let path = match &t {
                 Ty::Data(r) => format!("{r}.{m}"),
-                Ty::Param(_) | Ty::Dyn(..) => match self.bound_method(&t, m) {
-                    Some((tr, _)) => format!("{tr}.{m}"),
-                    None => m.to_owned(),
-                },
-                _ => m.to_owned(),
+                _ => format!("{tr}.{m}"),
             };
             // `place` already lowered a non-place receiver into a temporary; pass that, not `b`.
             let bound;

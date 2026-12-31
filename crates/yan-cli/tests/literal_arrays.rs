@@ -187,7 +187,7 @@ fn impls_for_arrays_of_other_sizes_and_for_the_list_dispatch_apart() {
         IMPLS,
         0,
         "three four list\nthree four list\n",
-        "call of `name` in native code",
+        "call of `Named.name` in native code",
     );
 }
 

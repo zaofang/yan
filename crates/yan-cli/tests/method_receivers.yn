@@ -1,0 +1,53 @@
+trait Doer
+  size(self) -> int
+
+type Pair[T] = { v: T }
+
+impl Doer for List[int]
+  size(self) -> int = 1
+
+impl Doer for Map[str, int]
+  size(self) -> int = 2
+
+impl Doer for Set[int]
+  size(self) -> int = 3
+
+impl Doer for (int, int)
+  size(self) -> int = 4
+
+impl Doer for str
+  size(self) -> int = 5
+
+impl Doer for int
+  size(self) -> int = 6
+
+impl Doer for float
+  size(self) -> int = 7
+
+impl Doer for bool
+  size(self) -> int = 8
+
+impl[T] Doer for Pair[T]
+  size(self) -> int = 9
+
+type Rec = { xs: List[int], p: Pair[int], t: (int, int) }
+
+size[T](x: T) -> int = 0
+
+rec() -> Rec = Rec(xs: [1], p: Pair(v: 1), t: (1, 2))
+
+xs() -> List[int] = [1, 2]
+
+main() uses io =
+  let l = [1]
+  let c = True
+  let r = rec()
+  let ls = [[1], [2]]
+  let m = {"a": 1}
+  let mm = {"a": [1]}
+  io.print("literals \([1].size()) \({"a": 1}.size()) \({1, 2}.size()) \((1, 2).size()) \("s".size()) \((3).size()) \((1.5).size()) \((True).size())")
+  io.print("built \((if c then [1] else [2]).size()) \((if c then 1 else 2).size())")
+  io.print("operators \((1 + 2).size()) \((1 < 2).size()) \((not c).size()) \((-3).size()) \((1.0 * 2.0).size()) \("a\(c)".size()) \(([1] + [2]).size())")
+  io.print("calls \(xs().size()) \(Pair(v: 1).size()) \(Pair(v: [1]).v.size()) \(rec().xs.size()) \(rec().p.size()) \(rec().t.size())")
+  io.print("places \(r.xs.size()) \(r.p.size()) \(r.p.v.size()) \(r.t.size()) \(ls[0].size()) \(ls[0][0].size()) \(m["a"].size()) \(mm["a"].size())")
+  io.print("function \(size(l)) \(size("s"))")

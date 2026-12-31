@@ -613,11 +613,16 @@ impl Lower<'_, '_, '_> {
 
     /// The signature of method `m` on `t` from an `impl`, or from a bound of a type parameter.
     pub(super) fn trait_method(&self, t: &Ty, m: &str) -> Option<Sig> {
+        self.method_of(t, m).map(|(_, s)| s)
+    }
+
+    /// The trait that gives `t` its method `m`, and the method's signature at `t`.
+    pub(super) fn method_of(&self, t: &Ty, m: &str) -> Option<(String, Sig)> {
         if let Some(s) = self.g.methods.get(&(t.to_string(), m.to_owned())) {
             return Some(s.clone());
         }
         match t {
-            Ty::Param(_) | Ty::Dyn(..) => self.bound_method(t, m).map(|(_, s)| s),
+            Ty::Param(_) | Ty::Dyn(..) => self.bound_method(t, m),
             _ => self.g.generic_method(t, m),
         }
     }
