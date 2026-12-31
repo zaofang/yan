@@ -1,0 +1,5 @@
+# The LLVM that `ffi/llvm.yn` declares and generates code with (RFC 0242 D2). It is the version of the Rust toolchain in
+# rust-toolchain.toml, whose bitcode release builds read. tools/llvm_probe.py compares this version with `rustc -vV` and
+# with what the library itself says.
+[llvm]
+version = "22.1.6"

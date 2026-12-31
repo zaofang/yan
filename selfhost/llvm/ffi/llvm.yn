@@ -1,0 +1,842 @@
+--- One LLVM module, built through LLVM's C API: the only compiler module that calls foreign code (RFC 0082 D7,
+--- RFC 0242 D2). Types, values and blocks are indices into the module that made them, so no caller holds an address, and
+--- each builder checks what LLVM's own release build does not: the types it is given and that a block ends once. A wrong
+--- use panics here, at the generator's mistake, instead of inside LLVM.
+
+unsafe extern "C" lib llvm link "LLVM"
+  unsafe `LLVMGetVersion`(major: MutView[u32], minor: MutView[u32], patch: MutView[u32])
+  safe `LLVMContextCreate`() -> Owned[c_void, `LLVMContextDispose`]
+  unsafe `LLVMContextDispose`(c: Ptr[c_void])
+  unsafe `LLVMModuleCreateWithNameInContext`(name: View[u8], c: Ptr[c_void]) -> Owned[c_void, `LLVMDisposeModule`]
+  unsafe `LLVMDisposeModule`(m: Ptr[c_void])
+  unsafe `LLVMSetTarget`(m: Ptr[c_void], triple: View[u8])
+  unsafe `LLVMSetModuleDataLayout`(m: Ptr[c_void], layout: Ptr[c_void])
+  unsafe `LLVMPrintModuleToString`(m: Ptr[c_void]) -> Owned[c_char, `LLVMDisposeMessage`]
+  unsafe `LLVMDisposeMessage`(text: Ptr[c_char])
+  unsafe `LLVMVerifyModule`(m: Ptr[c_void], action: i32, message: MutView[Ptr[c_char]]) -> i32
+
+  unsafe `LLVMIntTypeInContext`(c: Ptr[c_void], bits: u32) -> Ptr[c_void]
+  unsafe `LLVMDoubleTypeInContext`(c: Ptr[c_void]) -> Ptr[c_void]
+  unsafe `LLVMVoidTypeInContext`(c: Ptr[c_void]) -> Ptr[c_void]
+  unsafe `LLVMPointerTypeInContext`(c: Ptr[c_void], space: u32) -> Ptr[c_void]
+  unsafe `LLVMArrayType2`(of: Ptr[c_void], count: u64) -> Ptr[c_void]
+  unsafe `LLVMStructTypeInContext`(c: Ptr[c_void], parts: View[Ptr[c_void]], count: u32 = len(parts), packed: i32) -> Ptr[c_void]
+  unsafe `LLVMFunctionType`(result: Ptr[c_void], params: View[Ptr[c_void]], count: u32 = len(params), vararg: i32) -> Ptr[c_void]
+
+  unsafe `LLVMConstIntOfArbitraryPrecision`(ty: Ptr[c_void], count: u32 = len(words), words: View[u64]) -> Ptr[c_void]
+  unsafe `LLVMConstBitCast`(v: Ptr[c_void], to: Ptr[c_void]) -> Ptr[c_void]
+  unsafe `LLVMConstNull`(ty: Ptr[c_void]) -> Ptr[c_void]
+  unsafe `LLVMGetPoison`(ty: Ptr[c_void]) -> Ptr[c_void]
+  unsafe `LLVMConstStringInContext2`(c: Ptr[c_void], text: View[u8], size: c_size = len(text), no_nul: i32) -> Ptr[c_void]
+  unsafe `LLVMConstStructInContext`(c: Ptr[c_void], parts: View[Ptr[c_void]], count: u32 = len(parts), packed: i32) -> Ptr[c_void]
+
+  unsafe `LLVMAddGlobal`(m: Ptr[c_void], ty: Ptr[c_void], name: View[u8]) -> Ptr[c_void]
+  unsafe `LLVMSetInitializer`(global: Ptr[c_void], v: Ptr[c_void])
+  unsafe `LLVMSetGlobalConstant`(global: Ptr[c_void], yes: i32)
+  unsafe `LLVMSetUnnamedAddress`(global: Ptr[c_void], kind: i32)
+  unsafe `LLVMGlobalGetValueType`(global: Ptr[c_void]) -> Ptr[c_void]
+  unsafe `LLVMSetAlignment`(v: Ptr[c_void], bytes: u32)
+  unsafe `LLVMSetLinkage`(global: Ptr[c_void], linkage: i32)
+
+  unsafe `LLVMAddFunction`(m: Ptr[c_void], name: View[u8], ty: Ptr[c_void]) -> Ptr[c_void]
+  unsafe `LLVMSetFunctionCallConv`(f: Ptr[c_void], convention: u32)
+  unsafe `LLVMGetParam`(f: Ptr[c_void], i: u32) -> Ptr[c_void]
+  unsafe `LLVMGetEnumAttributeKindForName`(name: View[u8], size: c_size = len(name)) -> u32
+  unsafe `LLVMCreateEnumAttribute`(c: Ptr[c_void], kind: u32, value: u64) -> Ptr[c_void]
+  unsafe `LLVMAddAttributeAtIndex`(f: Ptr[c_void], at: u32, attribute: Ptr[c_void])
+
+  unsafe `LLVMAppendBasicBlockInContext`(c: Ptr[c_void], f: Ptr[c_void], name: CStr) -> Ptr[c_void]
+  unsafe `LLVMCreateBuilderInContext`(c: Ptr[c_void]) -> Owned[c_void, `LLVMDisposeBuilder`]
+  unsafe `LLVMDisposeBuilder`(b: Ptr[c_void])
+  unsafe `LLVMPositionBuilderAtEnd`(b: Ptr[c_void], block: Ptr[c_void])
+
+  unsafe `LLVMBuildBinOp`(b: Ptr[c_void], op: i32, l: Ptr[c_void], r: Ptr[c_void], name: CStr) -> Ptr[c_void]
+  unsafe `LLVMBuildFNeg`(b: Ptr[c_void], v: Ptr[c_void], name: CStr) -> Ptr[c_void]
+  unsafe `LLVMBuildICmp`(b: Ptr[c_void], op: i32, l: Ptr[c_void], r: Ptr[c_void], name: CStr) -> Ptr[c_void]
+  unsafe `LLVMBuildFCmp`(b: Ptr[c_void], op: i32, l: Ptr[c_void], r: Ptr[c_void], name: CStr) -> Ptr[c_void]
+  unsafe `LLVMBuildCast`(b: Ptr[c_void], op: i32, v: Ptr[c_void], to: Ptr[c_void], name: CStr) -> Ptr[c_void]
+  unsafe `LLVMBuildSelect`(b: Ptr[c_void], cond: Ptr[c_void], yes: Ptr[c_void], no: Ptr[c_void], name: CStr) -> Ptr[c_void]
+  unsafe `LLVMBuildFreeze`(b: Ptr[c_void], v: Ptr[c_void], name: CStr) -> Ptr[c_void]
+  unsafe `LLVMBuildExtractValue`(b: Ptr[c_void], v: Ptr[c_void], i: u32, name: CStr) -> Ptr[c_void]
+  unsafe `LLVMBuildInsertValue`(b: Ptr[c_void], whole: Ptr[c_void], part: Ptr[c_void], i: u32, name: CStr) -> Ptr[c_void]
+
+  unsafe `LLVMBuildAlloca`(b: Ptr[c_void], ty: Ptr[c_void], name: CStr) -> Ptr[c_void]
+  unsafe `LLVMBuildLoad2`(b: Ptr[c_void], ty: Ptr[c_void], at: Ptr[c_void], name: CStr) -> Ptr[c_void]
+  unsafe `LLVMBuildStore`(b: Ptr[c_void], v: Ptr[c_void], at: Ptr[c_void]) -> Ptr[c_void]
+  unsafe `LLVMBuildGEP2`(b: Ptr[c_void], ty: Ptr[c_void], base: Ptr[c_void], indices: View[Ptr[c_void]], count: u32 = len(indices), name: CStr) -> Ptr[c_void]
+  unsafe `LLVMSetOrdering`(access: Ptr[c_void], order: i32)
+  unsafe `LLVMBuildAtomicRMW`(b: Ptr[c_void], op: i32, at: Ptr[c_void], v: Ptr[c_void], order: i32, one_thread: i32) -> Ptr[c_void]
+  unsafe `LLVMBuildAtomicCmpXchg`(b: Ptr[c_void], at: Ptr[c_void], old: Ptr[c_void], new: Ptr[c_void], order: i32, failure: i32, one_thread: i32) -> Ptr[c_void]
+  unsafe `LLVMBuildFence`(b: Ptr[c_void], order: i32, one_thread: i32, name: CStr) -> Ptr[c_void]
+
+  unsafe `LLVMBuildCall2`(b: Ptr[c_void], ty: Ptr[c_void], f: Ptr[c_void], args: View[Ptr[c_void]], count: u32 = len(args), name: CStr) -> Ptr[c_void]
+  unsafe `LLVMSetInstructionCallConv`(call: Ptr[c_void], convention: u32)
+  unsafe `LLVMSetTailCallKind`(call: Ptr[c_void], kind: i32)
+  unsafe `LLVMLookupIntrinsicID`(name: View[u8], size: c_size = len(name)) -> u32
+  unsafe `LLVMGetIntrinsicDeclaration`(m: Ptr[c_void], id: u32, over: View[Ptr[c_void]], count: c_size = len(over)) -> Ptr[c_void]
+
+  unsafe `LLVMBuildRetVoid`(b: Ptr[c_void]) -> Ptr[c_void]
+  unsafe `LLVMBuildRet`(b: Ptr[c_void], v: Ptr[c_void]) -> Ptr[c_void]
+  unsafe `LLVMBuildBr`(b: Ptr[c_void], to: Ptr[c_void]) -> Ptr[c_void]
+  unsafe `LLVMBuildCondBr`(b: Ptr[c_void], cond: Ptr[c_void], yes: Ptr[c_void], no: Ptr[c_void]) -> Ptr[c_void]
+  unsafe `LLVMBuildSwitch`(b: Ptr[c_void], v: Ptr[c_void], otherwise: Ptr[c_void], cases: u32) -> Ptr[c_void]
+  unsafe `LLVMAddCase`(switch: Ptr[c_void], v: Ptr[c_void], to: Ptr[c_void])
+  unsafe `LLVMBuildUnreachable`(b: Ptr[c_void]) -> Ptr[c_void]
+
+  safe `LLVMInitializeX86TargetInfo`()
+  safe `LLVMInitializeX86Target`()
+  safe `LLVMInitializeX86TargetMC`()
+  safe `LLVMInitializeX86AsmPrinter`()
+  safe `LLVMInitializeAArch64TargetInfo`()
+  safe `LLVMInitializeAArch64Target`()
+  safe `LLVMInitializeAArch64TargetMC`()
+  safe `LLVMInitializeAArch64AsmPrinter`()
+  safe `LLVMInitializeWebAssemblyTargetInfo`()
+  safe `LLVMInitializeWebAssemblyTarget`()
+  safe `LLVMInitializeWebAssemblyTargetMC`()
+  safe `LLVMInitializeWebAssemblyAsmPrinter`()
+  unsafe `LLVMGetTargetFromTriple`(triple: View[u8], target: MutView[Ptr[c_void]], message: MutView[Ptr[c_char]]) -> i32
+  unsafe `LLVMCreateTargetMachine`(target: Ptr[c_void], triple: View[u8], cpu: View[u8], features: View[u8], level: i32, reloc: i32, model: i32) -> Owned[c_void, `LLVMDisposeTargetMachine`]
+  unsafe `LLVMDisposeTargetMachine`(machine: Ptr[c_void])
+  unsafe `LLVMCreateTargetDataLayout`(machine: Ptr[c_void]) -> Owned[c_void, `LLVMDisposeTargetData`]
+  unsafe `LLVMDisposeTargetData`(layout: Ptr[c_void])
+  unsafe `LLVMTargetMachineEmitToFile`(machine: Ptr[c_void], m: Ptr[c_void], path: View[u8], kind: i32, message: MutView[Ptr[c_char]]) -> i32
+  unsafe `LLVMWriteBitcodeToFile`(m: Ptr[c_void], path: View[u8]) -> i32
+
+  safe `LLVMCreatePassBuilderOptions`() -> Owned[c_void, `LLVMDisposePassBuilderOptions`]
+  unsafe `LLVMDisposePassBuilderOptions`(options: Ptr[c_void])
+  unsafe `LLVMRunPasses`(m: Ptr[c_void], passes: View[u8], machine: Ptr[c_void], options: Ptr[c_void]) -> Option[Ptr[c_void]]
+  unsafe `LLVMGetErrorMessage`(error: Ptr[c_void]) -> Owned[c_char, `LLVMDisposeErrorMessage`]
+  unsafe `LLVMDisposeErrorMessage`(text: Ptr[c_char])
+
+pkg type Ty = newtype[int]
+pkg type Value = newtype[int]
+pkg type Block = newtype[int]
+pkg type Func = newtype[int]
+pkg type Attribute = newtype[int]
+
+--- What a type is, as far as the checks here need it. Equal shapes are one type.
+@derive(Eq)
+type Shape = IntOf(bits: int) | DoubleOf() | PtrOf() | VoidOf() | ArrayOf(part: int, count: int) | StructOf(parts: List[int]) | FnOf(result: int, params: List[int])
+
+--- A value and its type; `is_const` when no instruction makes it.
+type Made = { p: Ptr[c_void], ty: int, is_const: bool }
+
+type Function = { p: Ptr[c_void], ty: int, convention: u32 }
+
+--- `at` is the block the next instruction goes into, and `ended` says which blocks have their last one. The parts drop in
+--- this order, so the context outlives what it owns.
+pkg type Module = { b: Owned[c_void, `LLVMDisposeBuilder`], m: Owned[c_void, `LLVMDisposeModule`], c: Owned[c_void, `LLVMContextDispose`], shapes: List[Shape], ids: Map[str, int], tys: List[Ptr[c_void]], values: List[Made], functions: List[Function], blocks: List[Ptr[c_void]], attributes: List[Ptr[c_void]], ended: List[bool], at: int }
+
+--- The code that LLVM writes for one target, and how it lays data out there.
+pkg type Machine = { machine: Owned[c_void, `LLVMDisposeTargetMachine`], layout: Owned[c_void, `LLVMDisposeTargetData`], triple: str }
+
+--- LLVM's own numbers for each choice (`llvm-c/Core.h`), which its C API keeps stable.
+pkg type IntOp = IAdd() | ISub() | IMul() | UDiv() | SDiv() | URem() | SRem() | IShl() | LShr() | AShr() | IAnd() | IOr() | IXor()
+
+int_op_number(x: IntOp) -> i32 uses none =
+  match x
+    IAdd() -> 8
+    ISub() -> 10
+    IMul() -> 12
+    UDiv() -> 14
+    SDiv() -> 15
+    URem() -> 17
+    SRem() -> 18
+    IShl() -> 20
+    LShr() -> 21
+    AShr() -> 22
+    IAnd() -> 23
+    IOr() -> 24
+    IXor() -> 25
+
+pkg type FloatOp = FAdd() | FSub() | FMul() | FDiv() | FRem()
+
+float_op_number(x: FloatOp) -> i32 uses none =
+  match x
+    FAdd() -> 9
+    FSub() -> 11
+    FMul() -> 13
+    FDiv() -> 16
+    FRem() -> 19
+
+pkg type IntTest = IEq() | INe() | UGt() | UGe() | ULt() | ULe() | SGt() | SGe() | SLt() | SLe()
+
+int_test_number(x: IntTest) -> i32 uses none =
+  match x
+    IEq() -> 32
+    INe() -> 33
+    UGt() -> 34
+    UGe() -> 35
+    ULt() -> 36
+    ULe() -> 37
+    SGt() -> 38
+    SGe() -> 39
+    SLt() -> 40
+    SLe() -> 41
+
+pkg type FloatTest = OEq() | OGt() | OGe() | OLt() | OLe() | ONe() | Ord() | Uno() | UEq() | UNe()
+
+float_test_number(x: FloatTest) -> i32 uses none =
+  match x
+    OEq() -> 1
+    OGt() -> 2
+    OGe() -> 3
+    OLt() -> 4
+    OLe() -> 5
+    ONe() -> 6
+    Ord() -> 7
+    Uno() -> 8
+    UEq() -> 9
+    UNe() -> 14
+
+pkg type Cast = Trunc() | ZExt() | SExt() | FpToUi() | FpToSi() | UiToFp() | SiToFp() | PtrToInt() | IntToPtr() | BitCast()
+
+cast_number(x: Cast) -> i32 uses none =
+  match x
+    Trunc() -> 30
+    ZExt() -> 31
+    SExt() -> 32
+    FpToUi() -> 33
+    FpToSi() -> 34
+    UiToFp() -> 35
+    SiToFp() -> 36
+    PtrToInt() -> 39
+    IntToPtr() -> 40
+    BitCast() -> 41
+
+pkg type Order = Monotonic() | Acquires() | Releases() | AcquiresReleases() | SeqConsistent()
+
+order_number(x: Order) -> i32 uses none =
+  match x
+    Monotonic() -> 2
+    Acquires() -> 4
+    Releases() -> 5
+    AcquiresReleases() -> 6
+    SeqConsistent() -> 7
+
+pkg type Rmw = RmwSwap() | RmwAdd() | RmwSub() | RmwAnd() | RmwOr() | RmwXor() | RmwMax() | RmwMin() | RmwMaxU() | RmwMinU()
+
+rmw_number(x: Rmw) -> i32 uses none =
+  match x
+    RmwSwap() -> 0
+    RmwAdd() -> 1
+    RmwSub() -> 2
+    RmwAnd() -> 3
+    RmwOr() -> 5
+    RmwXor() -> 6
+    RmwMax() -> 7
+    RmwMin() -> 8
+    RmwMaxU() -> 9
+    RmwMinU() -> 10
+
+pkg type Linkage = External() | Internal() | Private()
+
+linkage_number(x: Linkage) -> i32 uses none =
+  match x
+    External() -> 0
+    Internal() -> 8
+    Private() -> 9
+
+pkg type Convention = CCall() | FastCall() | ColdCall()
+
+convention_number(x: Convention) -> u32 uses none =
+  match x
+    CCall() -> 0
+    FastCall() -> 8
+    ColdCall() -> 9
+
+pkg type TailKind = MayTail() | MustTail() | NoTail()
+
+tail_kind_number(x: TailKind) -> i32 uses none =
+  match x
+    MayTail() -> 0
+    MustTail() -> 2
+    NoTail() -> 3
+
+--- `text` with the zero byte that ends it in C.
+zero_ended(text: str) -> List[u8] uses none =
+  var out = text.bytes().to_list()
+  for b in out
+    assert b != 0
+  out.append(0)
+  out
+
+--- The text at `p`, up to its zero byte.
+unsafe text_at(p: Ptr[c_char]) -> str =
+  var out: List[u8] = []
+  var i = 0
+  unsafe  -- safety: the caller passes a text that a zero byte ends (6.8: targets live)
+    while p.offset(i).read() != 0
+      out.append(wrap_as[u8](p.offset(i).read()))
+      i += 1
+  bytes.from_list(out).decode_utf8_lossy()
+
+--- The text of a message that LLVM wrote through `p`, which is freed.
+unsafe taken(p: Ptr[c_char]) -> str uses llvm =
+  unsafe  -- safety: the caller passes a message that LLVM gave it and has not freed (6.8: targets live)
+    let out = text_at(p.copy())
+    `LLVMDisposeMessage`(p)
+    out
+
+--- The code generators this LLVM has and yan builds for.
+init_targets() uses llvm =
+  `LLVMInitializeX86TargetInfo`()
+  `LLVMInitializeX86Target`()
+  `LLVMInitializeX86TargetMC`()
+  `LLVMInitializeX86AsmPrinter`()
+  `LLVMInitializeAArch64TargetInfo`()
+  `LLVMInitializeAArch64Target`()
+  `LLVMInitializeAArch64TargetMC`()
+  `LLVMInitializeAArch64AsmPrinter`()
+  `LLVMInitializeWebAssemblyTargetInfo`()
+  `LLVMInitializeWebAssemblyTarget`()
+  `LLVMInitializeWebAssemblyTargetMC`()
+  `LLVMInitializeWebAssemblyAsmPrinter`()
+
+--- The version of the library this process loaded, as `[22, 1, 6]`.
+pkg version() -> List[int] uses llvm =
+  unsafe  -- safety: LLVM writes one number through each address (6.8: view targets live and exclusive)
+    var major: List[u32] = [0]
+    var minor: List[u32] = [0]
+    var patch: List[u32] = [0]
+    `LLVMGetVersion`(&major, &minor, &patch)
+    [int(major[0]), int(minor[0]), int(patch[0])]
+
+--- Position-independent code of optimization level `level`, 0 to 3, for the processors of `cpu` with `features`.
+--- Fails for an LLVM the declarations above are not for, and for a target that LLVM does not have.
+pkg machine(triple: str, cpu: str, features: str, level: int) -> Machine fail str uses llvm =
+  assert 0 <= level and level <= 3
+  let found = version()
+  if found[0] != 22 or found[1] != 1
+    fail "this needs LLVM 22.1, and the library is \(found[0]).\(found[1])"
+  init_targets()
+  let name = zero_ended(triple)
+  let pic: i32 = 2
+  let default_model: i32 = 0
+  unsafe  -- safety: each text ends in a zero byte, and LLVM writes a target or a message (6.8: targets live)
+    var target = [ptr.without_provenance[c_void](0)]
+    var message = [ptr.without_provenance[c_char](0)]
+    if `LLVMGetTargetFromTriple`(name, &target, &message) != 0
+      fail taken(message[0].copy())
+    let made = `LLVMCreateTargetMachine`(target[0].copy(), name, zero_ended(cpu), zero_ended(features), wrap_as[i32](level), pic, default_model)
+    let layout = `LLVMCreateTargetDataLayout`(made.raw())
+    Machine(machine: made, layout: layout, triple: triple.copy())
+
+--- An empty module for `target`.
+pkg module(name: str, target: Machine) -> Module uses llvm =
+  let c = `LLVMContextCreate`()
+  unsafe  -- safety: the context outlives the module and the builder, which drop first; the texts end in a zero byte
+    let b = `LLVMCreateBuilderInContext`(c.raw())
+    let m = `LLVMModuleCreateWithNameInContext`(zero_ended(name), c.raw())
+    `LLVMSetTarget`(m.raw(), zero_ended(target.triple))
+    `LLVMSetModuleDataLayout`(m.raw(), target.layout.raw())
+    Module(b: b, m: m, c: c, shapes: [], ids: {}, tys: [], values: [], functions: [], blocks: [], attributes: [], ended: [], at: -1)
+
+--- The module as LLVM's assembly text, for people and tests.
+pkg text(m: Module) -> str uses llvm =
+  unsafe  -- safety: the text lives until `out` drops (6.8: targets live)
+    let out = `LLVMPrintModuleToString`(m.m.raw())
+    text_at(out.raw())
+
+--- Fails with what is wrong in the module.
+pkg verify(m: Module) -> () fail str uses llvm =
+  let return_status: i32 = 2
+  unsafe  -- safety: LLVM always writes a message, empty when it finds nothing (6.8: targets live)
+    var message = [ptr.without_provenance[c_char](0)]
+    let bad = `LLVMVerifyModule`(m.m.raw(), return_status, &message) != 0
+    let what = taken(message[0].copy())
+    if bad
+      fail what
+
+--- Runs `passes`, written as LLVM's `opt -passes` takes them, such as `default<O2>`.
+pkg optimize(var m: Module, target: Machine, passes: str) -> () fail str uses llvm =
+  let options = `LLVMCreatePassBuilderOptions`()
+  unsafe  -- safety: the module was made for this machine's layout, and an error is read once (6.8: targets live)
+    match `LLVMRunPasses`(m.m.raw(), zero_ended(passes), target.machine.raw(), options.raw())
+      None -> ()
+      Some(error) ->
+        let message = `LLVMGetErrorMessage`(error)
+        fail text_at(message.raw())
+
+--- Writes the module as an object file, or as assembly when `path` ends in `.s`.
+pkg emit(m: Module, target: Machine, path: str) -> () fail str uses llvm =
+  let kind: i32 = if path.endswith(".s") then 0 else 1
+  unsafe  -- safety: LLVM writes a message when it fails (6.8: targets live)
+    var message = [ptr.without_provenance[c_char](0)]
+    if `LLVMTargetMachineEmitToFile`(target.machine.raw(), m.m.raw(), zero_ended(path), kind, &message) != 0
+      fail taken(message[0].copy())
+
+pkg write_bitcode(m: Module, path: str) -> () fail str uses llvm =
+  unsafe  -- safety: the path ends in a zero byte
+    if `LLVMWriteBitcodeToFile`(m.m.raw(), zero_ended(path)) != 0
+      fail "cannot write \(path)"
+
+--- The type of `shape`, made the first time it is asked for.
+ty(var m: Module, take shape: Shape) -> Ty uses llvm =
+  let key = name_of(shape)
+  match m.ids.get(key)
+    Some(id) ->
+      return Ty(id)
+    None -> ()
+  let p = made_ty(m, shape)
+  let id = len(m.tys)
+  m.tys.append(p)
+  m.ids[key] = id
+  m.shapes.append(shape)
+  Ty(id)
+
+name_of(s: Shape) -> str uses none =
+  match s
+    IntOf(bits) -> "i\(bits)"
+    DoubleOf() -> "double"
+    PtrOf() -> "ptr"
+    VoidOf() -> "void"
+    ArrayOf(part, count) -> "\(count) x \(part)"
+    StructOf(parts) -> "\(parts)"
+    FnOf(result, params) -> "\(result)\(params)"
+
+made_ty(m: Module, shape: Shape) -> Ptr[c_void] uses llvm =
+  let c = m.c.raw()
+  unsafe  -- safety: the context lives as long as `m`, and every part is a type of it (6.8: targets live)
+    match shape
+      IntOf(bits) -> `LLVMIntTypeInContext`(c, wrap_as[u32](bits))
+      DoubleOf() -> `LLVMDoubleTypeInContext`(c)
+      PtrOf() -> `LLVMPointerTypeInContext`(c, 0)
+      VoidOf() -> `LLVMVoidTypeInContext`(c)
+      ArrayOf(part, count) -> `LLVMArrayType2`(m.tys[part].copy(), wrap_as[u64](count))
+      StructOf(parts) -> `LLVMStructTypeInContext`(c, picked(m.tys, parts), 0)
+      FnOf(result, params) -> `LLVMFunctionType`(m.tys[result].copy(), picked(m.tys, params), 0)
+
+picked(from: List[Ptr[c_void]], ids: List[int]) -> List[Ptr[c_void]] uses none =
+  var out: List[Ptr[c_void]] = []
+  for i in ids
+    out.append(from[i].copy())
+  out
+
+pkg int_ty(var m: Module, bits: int) -> Ty uses llvm =
+  assert 1 <= bits and bits <= 128
+  ty(&m, IntOf(bits))
+
+pkg double_ty(var m: Module) -> Ty uses llvm = ty(&m, DoubleOf())
+
+pkg ptr_ty(var m: Module) -> Ty uses llvm = ty(&m, PtrOf())
+
+pkg void_ty(var m: Module) -> Ty uses llvm = ty(&m, VoidOf())
+
+pkg array_ty(var m: Module, part: Ty, count: int) -> Ty uses llvm =
+  assert count >= 0 and is_sized(m, part)
+  ty(&m, ArrayOf(part: part.value, count: count))
+
+--- The parts one after another, each at its own alignment.
+pkg struct_ty(var m: Module, parts: List[Ty]) -> Ty uses llvm =
+  for p in parts
+    assert is_sized(m, p)
+  ty(&m, StructOf(parts.map(ty_id)))
+
+pkg fn_ty(var m: Module, result: Ty, params: List[Ty]) -> Ty uses llvm =
+  for p in params
+    assert is_sized(m, p)
+  ty(&m, FnOf(result: result.value, params: params.map(ty_id)))
+
+ty_id(t: Ty) -> int uses none = t.value
+
+is_sized(m: Module, t: Ty) -> bool uses none =
+  match m.shapes[t.value]
+    VoidOf() | FnOf(_, _) -> False
+    IntOf(_) | DoubleOf() | PtrOf() | ArrayOf(_, _) | StructOf(_) -> True
+
+pkg type_of(m: Module, v: Value) -> Ty uses none = Ty(m.values[v.value].ty)
+
+value_added(var m: Module, p: Ptr[c_void], t: Ty, is_const: bool) -> Value uses none =
+  m.values.append(Made(p, t.value, is_const))
+  Value(len(m.values) - 1)
+
+at(m: Module, v: Value) -> Ptr[c_void] uses none = m.values[v.value].p.copy()
+
+all_at(m: Module, vs: List[Value]) -> List[Ptr[c_void]] uses none =
+  var out: List[Ptr[c_void]] = []
+  for v in vs
+    out.append(at(m, v))
+  out
+
+is_int(m: Module, v: Value) -> bool uses none =
+  match m.shapes[m.values[v.value].ty]
+    IntOf(_) -> True
+    DoubleOf() | PtrOf() | VoidOf() | ArrayOf(_, _) | StructOf(_) | FnOf(_, _) -> False
+
+is_double(m: Module, v: Value) -> bool uses none = m.shapes[m.values[v.value].ty] == DoubleOf()
+
+is_ptr(m: Module, v: Value) -> bool uses none = m.shapes[m.values[v.value].ty] == PtrOf()
+
+--- Whether `v` is a truth value, one bit wide.
+is_bit(m: Module, v: Value) -> bool uses none = m.shapes[m.values[v.value].ty] == IntOf(1)
+
+alike(m: Module, a: Value, b: Value) -> bool uses none = m.values[a.value].ty == m.values[b.value].ty
+
+width(m: Module, t: Ty) -> int uses none =
+  match m.shapes[t.value]
+    IntOf(bits) -> bits
+    DoubleOf() | PtrOf() | VoidOf() | ArrayOf(_, _) | StructOf(_) | FnOf(_, _) ->
+      unreachable
+
+--- The integer `v` in the two's complement of `t`, its bits above that width dropped.
+pkg int_const(var m: Module, t: Ty, v: i128) -> Value uses llvm =
+  var words = [wrap_as[u64](v)]
+  if width(m, t) > 64
+    words.append(wrap_as[u64](v // 18446744073709551616))
+  unsafe  -- safety: `t` is an integer type of this module, and `words` holds its width (6.8: targets live)
+    let p = `LLVMConstIntOfArbitraryPrecision`(m.tys[t.value].copy(), words)
+    value_added(&m, p, t, True)
+
+--- The float whose bits are `bits`, a NaN's payload kept.
+pkg double_const(var m: Module, bits: u64) -> Value uses llvm =
+  let word = int_ty(&m, 64)
+  let t = double_ty(&m)
+  unsafe  -- safety: both types are 64 bits wide (6.8: targets live)
+    let p = `LLVMConstBitCast`(`LLVMConstIntOfArbitraryPrecision`(m.tys[word.value].copy(), [bits]), m.tys[t.value].copy())
+    value_added(&m, p, t, True)
+
+--- The value of `t` whose bytes are zero.
+pkg zero_const(var m: Module, t: Ty) -> Value uses llvm =
+  assert is_sized(m, t)
+  unsafe  -- safety: `t` is a type of this module (6.8: targets live)
+    let p = `LLVMConstNull`(m.tys[t.value].copy())
+    value_added(&m, p, t, True)
+
+pkg poison(var m: Module, t: Ty) -> Value uses llvm =
+  assert is_sized(m, t)
+  unsafe  -- safety: `t` is a type of this module (6.8: targets live)
+    let p = `LLVMGetPoison`(m.tys[t.value].copy())
+    value_added(&m, p, t, True)
+
+pkg bytes_const(var m: Module, data: Bytes) -> Value uses llvm =
+  let byte = int_ty(&m, 8)
+  let t = array_ty(&m, byte, data.len())
+  unsafe  -- safety: the count is that of the view (6.8: targets live)
+    let p = `LLVMConstStringInContext2`(m.c.raw(), data.to_list(), 1)
+    value_added(&m, p, t, True)
+
+pkg struct_const(var m: Module, parts: List[Value]) -> Value uses llvm =
+  for p in parts
+    assert m.values[p.value].is_const
+  var tys: List[Ty] = []
+  for p in parts
+    tys.append(type_of(m, p))
+  let t = struct_ty(&m, tys)
+  unsafe  -- safety: every part is a constant of this module (6.8: targets live)
+    let p = `LLVMConstStructInContext`(m.c.raw(), all_at(m, parts), 0)
+    value_added(&m, p, t, True)
+
+--- The address of data that never changes, which the linker may merge with equal data.
+pkg data(var m: Module, name: str, v: Value, align: int) -> Value uses llvm =
+  assert m.values[v.value].is_const
+  let t = type_of(m, v)
+  let p_ty = ptr_ty(&m)
+  unsafe  -- safety: the initializer is a constant of the global's type (6.8: targets live)
+    let g = `LLVMAddGlobal`(m.m.raw(), m.tys[t.value].copy(), zero_ended(name))
+    `LLVMSetInitializer`(g, at(m, v))
+    `LLVMSetGlobalConstant`(g, 1)
+    `LLVMSetUnnamedAddress`(g, 2)
+    `LLVMSetLinkage`(g, linkage_number(Private()))
+    `LLVMSetAlignment`(g, wrap_as[u32](align))
+    value_added(&m, g, p_ty, True)
+
+--- A function of this module, or of another when no block is added to it.
+pkg function(var m: Module, name: str, t: Ty, convention: Convention, linkage: Linkage) -> Func uses llvm =
+  assert is_fn(m, t)
+  let cc = convention_number(convention)
+  unsafe  -- safety: `t` is a function type of this module (6.8: targets live)
+    let f = `LLVMAddFunction`(m.m.raw(), zero_ended(name), m.tys[t.value].copy())
+    `LLVMSetFunctionCallConv`(f, cc)
+    `LLVMSetLinkage`(f, linkage_number(linkage))
+    m.functions.append(Function(f, t.value, cc))
+  Func(len(m.functions) - 1)
+
+is_fn(m: Module, t: Ty) -> bool uses none =
+  match m.shapes[t.value]
+    FnOf(_, _) -> True
+    IntOf(_) | DoubleOf() | PtrOf() | VoidOf() | ArrayOf(_, _) | StructOf(_) -> False
+
+--- One of LLVM's own functions, `llvm.sadd.with.overflow` say, for the types it is overloaded on.
+pkg intrinsic(var m: Module, name: str, over: List[Ty], t: Ty) -> Func uses llvm =
+  unsafe  -- safety: the declared type is compared with the one the caller builds calls by (6.8: targets live)
+    let id = `LLVMLookupIntrinsicID`(name.bytes().to_list())
+    assert id != 0
+    let tys = picked(m.tys, over.map(ty_id))
+    let f = `LLVMGetIntrinsicDeclaration`(m.m.raw(), id, tys)
+    assert ptr.addr(`LLVMGlobalGetValueType`(f)) == ptr.addr(m.tys[t.value])
+    m.functions.append(Function(f, t.value, 0))
+  Func(len(m.functions) - 1)
+
+pkg address_of(var m: Module, f: Func) -> Value uses llvm =
+  let t = ptr_ty(&m)
+  value_added(&m, m.functions[f.value].p.copy(), t, True)
+
+signature(m: Module, t: int) -> (int, List[int]) uses none =
+  match m.shapes[t]
+    FnOf(result, params) -> (result, params.copy())
+    IntOf(_) | DoubleOf() | PtrOf() | VoidOf() | ArrayOf(_, _) | StructOf(_) ->
+      unreachable
+
+pkg param(var m: Module, f: Func, i: int) -> Value uses llvm =
+  let (_, params) = signature(m, m.functions[f.value].ty)
+  let t = Ty(params[i])
+  unsafe  -- safety: the function has a parameter `i`
+    let p = `LLVMGetParam`(m.functions[f.value].p.copy(), wrap_as[u32](i))
+    value_added(&m, p, t, False)
+
+--- The attribute LLVM's text calls `name`; `value` is 0 for one that takes none.
+pkg attribute(var m: Module, name: str, value: u64) -> Attribute uses llvm =
+  unsafe  -- safety: the count is that of the view (6.8: targets live)
+    let kind = `LLVMGetEnumAttributeKindForName`(name.bytes().to_list())
+    assert kind != 0
+    m.attributes.append(`LLVMCreateEnumAttribute`(m.c.raw(), kind, value))
+  Attribute(len(m.attributes) - 1)
+
+pkg on_function(m: Module, f: Func, a: Attribute) uses llvm = attribute_at(m, f, a, 4294967295)
+
+pkg on_result(m: Module, f: Func, a: Attribute) uses llvm = attribute_at(m, f, a, 0)
+
+pkg on_param(m: Module, f: Func, i: int, a: Attribute) uses llvm =
+  let (_, params) = signature(m, m.functions[f.value].ty)
+  assert 0 <= i and i < len(params)
+  attribute_at(m, f, a, wrap_as[u32](i + 1))
+
+attribute_at(m: Module, f: Func, a: Attribute, i: u32) uses llvm =
+  unsafe  -- safety: the function and the attribute are of this module (6.8: targets live)
+    `LLVMAddAttributeAtIndex`(m.functions[f.value].p.copy(), i, m.attributes[a.value].copy())
+
+--- A block at the end of `f`; the first is where the function starts.
+pkg block(var m: Module, f: Func) -> Block uses llvm =
+  unsafe  -- safety: the function is of this module (6.8: targets live)
+    m.blocks.append(`LLVMAppendBasicBlockInContext`(m.c.raw(), m.functions[f.value].p.copy(), c""))
+  m.ended.append(False)
+  Block(len(m.blocks) - 1)
+
+--- What follows goes to the end of `b`, which no instruction has ended yet.
+pkg enter(var m: Module, b: Block) uses llvm =
+  assert not m.ended[b.value]
+  unsafe  -- safety: the block is of this module (6.8: targets live)
+    `LLVMPositionBuilderAtEnd`(m.b.raw(), m.blocks[b.value].copy())
+  m.at = b.value
+
+--- The builder, standing in a block that is still open.
+open_at(m: Module) -> Ptr[c_void] uses none =
+  assert m.at >= 0 and not m.ended[m.at]
+  m.b.raw()
+
+ends(var m: Module) uses none =
+  m.ended[m.at] = True
+
+pkg int_op(var m: Module, op: IntOp, a: Value, b: Value) -> Value uses llvm =
+  assert is_int(m, a) and alike(m, a, b)
+  let t = type_of(m, a)
+  unsafe  -- safety: two integers of one type (6.8: targets live)
+    let p = `LLVMBuildBinOp`(open_at(m), int_op_number(op), at(m, a), at(m, b), c"")
+    value_added(&m, p, t, False)
+
+pkg float_op(var m: Module, op: FloatOp, a: Value, b: Value) -> Value uses llvm =
+  assert is_double(m, a) and is_double(m, b)
+  let t = type_of(m, a)
+  unsafe  -- safety: two floats (6.8: targets live)
+    let p = `LLVMBuildBinOp`(open_at(m), float_op_number(op), at(m, a), at(m, b), c"")
+    value_added(&m, p, t, False)
+
+pkg fneg(var m: Module, a: Value) -> Value uses llvm =
+  assert is_double(m, a)
+  let t = type_of(m, a)
+  unsafe  -- safety: a float (6.8: targets live)
+    let p = `LLVMBuildFNeg`(open_at(m), at(m, a), c"")
+    value_added(&m, p, t, False)
+
+pkg int_test(var m: Module, op: IntTest, a: Value, b: Value) -> Value uses llvm =
+  assert (is_int(m, a) or is_ptr(m, a)) and alike(m, a, b)
+  let t = int_ty(&m, 1)
+  unsafe  -- safety: two integers or addresses of one type (6.8: targets live)
+    let p = `LLVMBuildICmp`(open_at(m), int_test_number(op), at(m, a), at(m, b), c"")
+    value_added(&m, p, t, False)
+
+pkg float_test(var m: Module, op: FloatTest, a: Value, b: Value) -> Value uses llvm =
+  assert is_double(m, a) and is_double(m, b)
+  let t = int_ty(&m, 1)
+  unsafe  -- safety: two floats (6.8: targets live)
+    let p = `LLVMBuildFCmp`(open_at(m), float_test_number(op), at(m, a), at(m, b), c"")
+    value_added(&m, p, t, False)
+
+pkg cast(var m: Module, op: Cast, a: Value, to: Ty) -> Value uses llvm =
+  assert casts(from: m.shapes[m.values[a.value].ty], op: op, to: m.shapes[to.value])
+  unsafe  -- safety: LLVM has this cast between the two types (6.8: targets live)
+    let p = `LLVMBuildCast`(open_at(m), cast_number(op), at(m, a), m.tys[to.value].copy(), c"")
+    value_added(&m, p, to, False)
+
+casts(from: Shape, op: Cast, to: Shape) -> bool uses none =
+  match (op, from, to)
+    (Trunc(), IntOf(a), IntOf(b)) -> a > b
+    (ZExt(), IntOf(a), IntOf(b)) -> a < b
+    (SExt(), IntOf(a), IntOf(b)) -> a < b
+    (FpToUi(), DoubleOf(), IntOf(_)) -> True
+    (FpToSi(), DoubleOf(), IntOf(_)) -> True
+    (UiToFp(), IntOf(_), DoubleOf()) -> True
+    (SiToFp(), IntOf(_), DoubleOf()) -> True
+    (PtrToInt(), PtrOf(), IntOf(_)) -> True
+    (IntToPtr(), IntOf(_), PtrOf()) -> True
+    (BitCast(), IntOf(64), DoubleOf()) -> True
+    (BitCast(), DoubleOf(), IntOf(64)) -> True
+    _ -> False
+
+pkg select(var m: Module, cond: Value, yes: Value, no: Value) -> Value uses llvm =
+  assert is_bit(m, cond) and alike(m, a: yes, b: no)
+  let t = type_of(m, yes)
+  unsafe  -- safety: a truth value and two values of one type (6.8: targets live)
+    let p = `LLVMBuildSelect`(open_at(m), at(m, cond), at(m, yes), at(m, no), c"")
+    value_added(&m, p, t, False)
+
+pkg freeze(var m: Module, a: Value) -> Value uses llvm =
+  let t = type_of(m, a)
+  unsafe  -- safety: a value of this module (6.8: targets live)
+    let p = `LLVMBuildFreeze`(open_at(m), at(m, a), c"")
+    value_added(&m, p, t, False)
+
+parts_of(m: Module, v: Value) -> List[int] uses none =
+  match m.shapes[m.values[v.value].ty]
+    StructOf(parts) -> parts.copy()
+    IntOf(_) | DoubleOf() | PtrOf() | VoidOf() | ArrayOf(_, _) | FnOf(_, _) ->
+      unreachable
+
+--- Part `i` of the struct `v`.
+pkg part(var m: Module, v: Value, i: int) -> Value uses llvm =
+  let t = Ty(parts_of(m, v)[i])
+  unsafe  -- safety: the struct has a part `i` (6.8: targets live)
+    let p = `LLVMBuildExtractValue`(open_at(m), at(m, v), wrap_as[u32](i), c"")
+    value_added(&m, p, t, False)
+
+--- The struct `v` with `x` as its part `i`.
+pkg with_part(var m: Module, v: Value, i: int, x: Value) -> Value uses llvm =
+  assert parts_of(m, v)[i] == m.values[x.value].ty
+  let t = type_of(m, v)
+  unsafe  -- safety: the struct has a part `i` of the type of `x` (6.8: targets live)
+    let p = `LLVMBuildInsertValue`(open_at(m), at(m, v), at(m, x), wrap_as[u32](i), c"")
+    value_added(&m, p, t, False)
+
+is_alignment(n: int) -> bool uses none = n > 0 and (n & (n - 1)) == 0
+
+--- The address of a new stack slot. Only the first block of a function makes one, or the stack grows in a loop.
+pkg slot(var m: Module, t: Ty, align: int) -> Value uses llvm =
+  assert is_sized(m, t) and is_alignment(align)
+  let p_ty = ptr_ty(&m)
+  unsafe  -- safety: a type of this module (6.8: targets live)
+    let p = `LLVMBuildAlloca`(open_at(m), m.tys[t.value].copy(), c"")
+    `LLVMSetAlignment`(p, wrap_as[u32](align))
+    value_added(&m, p, p_ty, False)
+
+--- `order` is for an access that other threads may race with.
+pkg load(var m: Module, t: Ty, from: Value, align: int, order: Order?) -> Value uses llvm =
+  assert is_sized(m, t) and is_ptr(m, from) and is_alignment(align)
+  unsafe  -- safety: an address and a type of this module (6.8: targets live)
+    let p = `LLVMBuildLoad2`(open_at(m), m.tys[t.value].copy(), at(m, from), c"")
+    `LLVMSetAlignment`(p, wrap_as[u32](align))
+    match order
+      Some(o) -> `LLVMSetOrdering`(p, order_number(o))
+      None -> ()
+    value_added(&m, p, t, False)
+
+pkg store(var m: Module, v: Value, to: Value, align: int, order: Order?) uses llvm =
+  assert is_ptr(m, to) and is_alignment(align)
+  unsafe  -- safety: an address and a value of this module (6.8: targets live)
+    let p = `LLVMBuildStore`(open_at(m), at(m, v), at(m, to))
+    `LLVMSetAlignment`(p, wrap_as[u32](align))
+    match order
+      Some(o) -> `LLVMSetOrdering`(p, order_number(o))
+      None -> ()
+
+--- The address `by` bytes after `base`, which may lie outside the block `base` points into.
+pkg moved(var m: Module, base: Value, by: Value) -> Value uses llvm =
+  assert is_ptr(m, base) and is_int(m, by)
+  let byte = int_ty(&m, 8)
+  let t = ptr_ty(&m)
+  unsafe  -- safety: an address and an integer (6.8: targets live)
+    let p = `LLVMBuildGEP2`(open_at(m), m.tys[byte.value].copy(), at(m, base), [at(m, by)], c"")
+    value_added(&m, p, t, False)
+
+--- The value at `to` before `v` was worked into it.
+pkg rmw(var m: Module, op: Rmw, to: Value, v: Value, order: Order) -> Value uses llvm =
+  assert is_ptr(m, to) and is_int(m, v)
+  let t = type_of(m, v)
+  unsafe  -- safety: an address and an integer (6.8: targets live)
+    let p = `LLVMBuildAtomicRMW`(open_at(m), rmw_number(op), at(m, to), at(m, v), order_number(order), 0)
+    value_added(&m, p, t, False)
+
+--- The value at `to`, and whether it was `old` and is now `new`.
+pkg compare_exchange(var m: Module, to: Value, old: Value, new: Value, order: Order, failure: Order) -> Value uses llvm =
+  assert is_ptr(m, to) and is_int(m, old) and alike(m, a: old, b: new)
+  let bit = int_ty(&m, 1)
+  let word = type_of(m, old)
+  let t = struct_ty(&m, [word, bit])
+  unsafe  -- safety: an address and two integers of one type (6.8: targets live)
+    let p = `LLVMBuildAtomicCmpXchg`(open_at(m), at(m, to), at(m, old), at(m, new), order_number(order), order_number(failure), 0)
+    value_added(&m, p, t, False)
+
+pkg fence(var m: Module, order: Order) uses llvm =
+  unsafe  -- safety: the builder stands in an open block
+    let _ = `LLVMBuildFence`(open_at(m), order_number(order), 0, c"")
+
+--- What the call returns, which nothing reads when that is void.
+pkg call(var m: Module, f: Func, args: List[Value], tail: TailKind) -> Value uses llvm =
+  let callee = m.functions[f.value].p.copy()
+  let cc = m.functions[f.value].convention
+  called(&m, Ty(m.functions[f.value].ty), callee, args, cc, tail)
+
+pkg call_address(var m: Module, t: Ty, f: Value, args: List[Value], convention: Convention, tail: TailKind) -> Value uses llvm =
+  assert is_ptr(m, f)
+  let callee = at(m, f)
+  called(&m, t, callee, args, convention_number(convention), tail)
+
+called(var m: Module, t: Ty, callee: Ptr[c_void], args: List[Value], cc: u32, tail: TailKind) -> Value uses llvm =
+  let (result, params) = signature(m, t.value)
+  assert len(args) == len(params)
+  for (a, p) in zip(args, params)
+    assert m.values[a.value].ty == p
+  unsafe  -- safety: the arguments have the types of the signature (6.8: targets live)
+    let p = `LLVMBuildCall2`(open_at(m), m.tys[t.value].copy(), callee, all_at(m, args), c"")
+    `LLVMSetInstructionCallConv`(p, cc)
+    `LLVMSetTailCallKind`(p, tail_kind_number(tail))
+    value_added(&m, p, Ty(result), False)
+
+pkg ret(var m: Module, v: Value?) uses llvm =
+  unsafe  -- safety: the verifier compares the value with the function's result (6.8: targets live)
+    match v
+      Some(x) ->
+        let _ = `LLVMBuildRet`(open_at(m), at(m, x))
+      None ->
+        let _ = `LLVMBuildRetVoid`(open_at(m))
+  ends(&m)
+
+pkg jump(var m: Module, to: Block) uses llvm =
+  unsafe  -- safety: a block of this module (6.8: targets live)
+    let _ = `LLVMBuildBr`(open_at(m), m.blocks[to.value].copy())
+  ends(&m)
+
+pkg branch(var m: Module, cond: Value, yes: Block, no: Block) uses llvm =
+  assert is_bit(m, cond)
+  unsafe  -- safety: a truth value and two blocks of this module (6.8: targets live)
+    let _ = `LLVMBuildCondBr`(open_at(m), at(m, cond), m.blocks[yes.value].copy(), m.blocks[no.value].copy())
+  ends(&m)
+
+pkg type Case = { pkg v: Value, pkg to: Block }
+
+pkg switch(var m: Module, on: Value, cases: List[Case], otherwise: Block) uses llvm =
+  assert is_int(m, on)
+  for c in cases
+    assert m.values[c.v.value].is_const and alike(m, a: on, b: c.v)
+  unsafe  -- safety: integer constants of the type of `on` (6.8: targets live)
+    let s = `LLVMBuildSwitch`(open_at(m), at(m, on), m.blocks[otherwise.value].copy(), wrap_as[u32](len(cases)))
+    for c in cases
+      `LLVMAddCase`(s, at(m, c.v), m.blocks[c.to.value].copy())
+  ends(&m)
+
+--- No path gets here.
+pkg dead_end(var m: Module) uses llvm =
+  unsafe  -- safety: the builder stands in an open block
+    let _ = `LLVMBuildUnreachable`(open_at(m))
+  ends(&m)
