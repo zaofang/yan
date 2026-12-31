@@ -17,14 +17,20 @@ unsafe fn text<'a>(ptr: *const u8, len: usize) -> &'a str {
     unsafe { core::str::from_utf8_unchecked(core::slice::from_raw_parts(ptr, len)) }
 }
 
+/// `n`, a count that the program gives, as a size: 0 for a negative one, and the largest size for one
+/// that the target's addresses do not reach.
+pub(crate) fn size(n: i64) -> usize {
+    usize::try_from(n.max(0)).unwrap_or(usize::MAX)
+}
+
 /// `std.io.print`: the text and a newline on stdout.
 ///
 /// # Safety
 /// `ptr` points to `len` bytes of UTF-8.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_print(ptr: *const u8, len: usize) {
+pub unsafe extern "C" fn yan_rt_print(ptr: *const u8, len: u64) {
     // SAFETY: forwarded.
-    let s = unsafe { text(ptr, len) };
+    let s = unsafe { text(ptr, len as usize) };
     crate::held::write(crate::held::Stream::Out, format!("{s}\n").as_bytes());
 }
 
@@ -55,9 +61,9 @@ pub fn panic_exit(kind: &str) -> i32 {
 /// # Safety
 /// `ptr` points to `len` bytes of UTF-8.
 #[unsafe(no_mangle)]
-pub unsafe extern "C-unwind" fn yan_rt_panic(ptr: *const u8, len: usize) -> ! {
+pub unsafe extern "C-unwind" fn yan_rt_panic(ptr: *const u8, len: u64) -> ! {
     // SAFETY: forwarded.
-    let key = unsafe { text(ptr, len) };
+    let key = unsafe { text(ptr, len as usize) };
     if key == "diverged"
         && let Some((index, message)) = crate::replay::divergence_text()
     {
@@ -161,14 +167,14 @@ fn ops_fields(
 #[unsafe(no_mangle)]
 pub unsafe extern "C-unwind" fn yan_rt_panic_ops(
     ptr: *const u8,
-    len: usize,
+    len: u64,
     bits: u64,
     signed: u64,
     a: i64,
     b: i64,
 ) -> ! {
     // SAFETY: forwarded.
-    let key = unsafe { text(ptr, len) };
+    let key = unsafe { text(ptr, len as usize) };
     let kind = crate::panic_text::kind_of(key).unwrap_or(key);
     let f = ops_fields(kind, bits, signed, a, b);
     set_panic_fields(f);
@@ -234,7 +240,7 @@ fn unhex(s: &str) -> [u8; 32] {
 #[unsafe(no_mangle)]
 pub unsafe extern "C-unwind" fn yan_rt_panic_fields(
     ptr: *const u8,
-    len: usize,
+    len: u64,
     n: u64,
     rec: *const u64,
     msg: *const String,
@@ -247,7 +253,7 @@ pub unsafe extern "C-unwind" fn yan_rt_panic_fields(
         unsafe { yan_rt_panic(ptr, len) }
     }
     // SAFETY: the caller's contract.
-    let (key, msg) = unsafe { (text(ptr, len), &*msg) };
+    let (key, msg) = unsafe { (text(ptr, len as usize), &*msg) };
     panic_with(crate::panic_text::raised_kind(key), msg)
 }
 
@@ -292,7 +298,7 @@ pub(crate) fn leak_list(list: List) -> *mut List {
 
 pub(crate) fn panic(kind: &str) -> ! {
     // SAFETY: a str is valid UTF-8.
-    unsafe { yan_rt_panic(kind.as_ptr(), kind.len()) }
+    unsafe { yan_rt_panic(kind.as_ptr(), kind.len() as u64) }
 }
 
 /// A `Str` block for `s`, owned by the program from now on.
@@ -319,9 +325,9 @@ pub fn static_str_block(s: &str) -> *mut String {
 /// # Safety
 /// `ptr` points to `len` bytes of UTF-8.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_static_str(ptr: *const u8, len: usize) -> *mut String {
+pub unsafe extern "C" fn yan_rt_static_str(ptr: *const u8, len: u64) -> *mut String {
     // SAFETY: forwarded.
-    static_str_block(unsafe { text(ptr, len) })
+    static_str_block(unsafe { text(ptr, len as usize) })
 }
 
 /// Free a `Str` block, unless it is a literal's.
@@ -360,7 +366,7 @@ pub unsafe extern "C" fn yan_rt_print_str(s: *const String) {
     // SAFETY: the caller's contract.
     let s = unsafe { &*s };
     // SAFETY: a String is UTF-8.
-    unsafe { yan_rt_print(s.as_ptr(), s.len()) }
+    unsafe { yan_rt_print(s.as_ptr(), s.len() as u64) }
 }
 
 /// `main` failed: its error, shown, on stderr, then exit status 1.
@@ -479,7 +485,7 @@ pub extern "C" fn yan_rt_show_f64(x: f64) -> *mut String {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_show_fixed(x: f64, prec: i64) -> *mut String {
-    leak(crate::fmt::float_fixed(x, prec.max(0) as usize))
+    leak(crate::fmt::float_fixed(x, size(prec)))
 }
 
 #[unsafe(no_mangle)]
@@ -888,7 +894,7 @@ pub unsafe extern "C" fn yan_rt_sum_f64(xs: *const List, from: i64) -> f64 {
     let fs: Vec<f64> = unsafe { &*xs }
         .slots()
         .iter()
-        .skip(from as usize)
+        .skip(size(from))
         .map(|w| f64::from_bits(*w))
         .collect();
     crate::num::sum_f64(&fs)
@@ -1067,7 +1073,7 @@ pub unsafe extern "C" fn yan_rt_list_store_as(l: *mut List, size: u64, layout: *
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_list_reserve(l: *mut List, n: i64) -> bool {
     // SAFETY: the caller's contract.
-    unsafe { &mut *l }.try_reserve(n.max(0) as usize)
+    unsafe { &mut *l }.try_reserve(size(n))
 }
 
 /// The slots of a new last element, valid until the list next grows.
@@ -1136,11 +1142,11 @@ unsafe fn list_at_tracked(l: *mut List, i: i64) -> *mut u64 {
 unsafe fn list_at(l: *mut List, i: i64) -> *mut u64 {
     // SAFETY: the caller's contract.
     let l = unsafe { &mut *l };
-    // A negative `i` is a huge `usize`.
-    if i as usize >= l.len() {
+    // A negative `i` is a huge `u64`.
+    if i as u64 >= l.len() as u64 {
         let (n, kind) = (l.len() as i64, "bounds");
         // SAFETY: a str is valid UTF-8.
-        unsafe { yan_rt_panic_ops(kind.as_ptr(), kind.len(), 64, 1, i, n) }
+        unsafe { yan_rt_panic_ops(kind.as_ptr(), kind.len() as u64, 64, 1, i, n) }
     }
     l.at(i as usize).cast()
 }
@@ -1395,7 +1401,7 @@ pub unsafe extern "C" fn yan_rt_json_parse_value(
     max_depth: i64,
     float: i64,
 ) {
-    let depth = usize::try_from(max_depth).unwrap_or(0);
+    let depth = size(max_depth);
     // SAFETY: the caller's contract.
     let src = unsafe { &*src };
     let slots = if float == 0 {
@@ -1417,7 +1423,7 @@ pub unsafe extern "C-unwind" fn yan_rt_json_dump_value(
     has_indent: i64,
     indent: i64,
 ) -> *mut String {
-    let indent = (has_indent == 0).then(|| usize::try_from(indent).unwrap_or(0));
+    let indent = (has_indent == 0).then(|| size(indent));
     // SAFETY: the caller's contract.
     let w = unsafe { core::slice::from_raw_parts(v, crate::jsonslots::VALUE_WIDTH) };
     // SAFETY: as above.
@@ -1452,8 +1458,9 @@ pub unsafe extern "C" fn yan_rt_wire_roundtrip(
     v: *const u64,
     schema: *const String,
     start: i64,
-    capacity: usize,
+    capacity: u64,
 ) -> i64 {
+    let capacity = capacity as usize;
     // SAFETY: the caller's contract.
     let sc = crate::wireslots::schemas(unsafe { &*schema });
     // SAFETY: as above.

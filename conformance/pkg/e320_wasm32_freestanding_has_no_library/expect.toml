@@ -1,0 +1,6 @@
+spec = "17.1, 12.1"
+rows = ["R1621"]
+note = "a module for wasm32-freestanding imports nothing, so a call of a function of the C library is refused where it is made"
+command = ["check", "--target", "wasm32-freestanding"]
+code = "E320"
+at = "ffi/number.yn:4:31"

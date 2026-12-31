@@ -2,7 +2,7 @@
 # then a sum's variants in declaration order and their fields, through `<`, `<=`, `>`, `>=`, a
 # bound `T: Ord`, tuples, lists, `sorted` and the sorted containers (#2868).
 
-@derive(Eq, Ord, Show)
+@derive(Eq, Hash, Ord, Show)
 class P:
     b: int
     a: int

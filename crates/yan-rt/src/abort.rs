@@ -13,10 +13,9 @@ pub const IN_HANDLER: i32 = 134;
 /// The kind of a panic that leaves no stack to call a handler on.
 pub const NO_STACK: &str = "stack";
 
-/// The compiled entry of a handler: the kind and the message, each a `Str` block, and the
-/// handler's closure.
-pub type Handler =
-    unsafe extern "C" fn(kind: *const String, message: *const String, context: *mut u64);
+/// The compiled entry of a handler: the addresses of the kind and of the message, each a `Str`
+/// block, and of the handler's closure, as compiled code takes them.
+pub type Handler = unsafe extern "C" fn(kind: u64, message: u64, context: u64);
 
 static HANDLER: OnceLock<(Handler, usize)> = OnceLock::new();
 
@@ -25,7 +24,10 @@ static HANDLER: OnceLock<(Handler, usize)> = OnceLock::new();
 /// # Safety
 /// `call` is the compiled entry of the closure in `context`, which is never freed.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_abort_bind(call: Handler, context: *mut u64) {
+pub unsafe extern "C" fn yan_rt_abort_bind(call: u64, context: *mut u64) {
+    let call = core::ptr::with_exposed_provenance::<()>(call as usize);
+    // SAFETY: the caller's contract.
+    let call = unsafe { core::mem::transmute::<*const (), Handler>(call) };
     let _ = HANDLER.set((call, context.expose_provenance()));
 }
 
@@ -68,9 +70,8 @@ pub(crate) fn end(kind: &str, message: &str, code: i32) -> ! {
     handle();
     if kind != NO_STACK {
         // The handler may keep the text for as long as the program runs.
-        let text = |s: &str| -> &'static String { Box::leak(Box::new(s.to_owned())) };
-        let (kind, message) = (text(kind), text(message));
-        let context = core::ptr::with_exposed_provenance_mut(*context);
+        let text = |s: &str| Box::into_raw(Box::new(s.to_owned())).expose_provenance() as u64;
+        let (kind, message, context) = (text(kind), text(message), *context as u64);
         crate::abi::end_costs();
         crate::bound::host(|| {
             // SAFETY: `yan_rt_abort_bind`'s caller gave the entry and its closure, and neither
@@ -103,12 +104,12 @@ mod tests {
 
     fn bind(call: Handler) {
         // SAFETY: neither handler reads its closure.
-        unsafe { yan_rt_abort_bind(call, std::ptr::null_mut()) };
+        unsafe { yan_rt_abort_bind(call as usize as u64, std::ptr::null_mut()) };
     }
 
     #[test]
     fn a_second_task_that_panics_waits_for_the_handler_of_the_first() {
-        unsafe extern "C" fn slow(_: *const String, _: *const String, _: *mut u64) {
+        unsafe extern "C" fn slow(_: u64, _: u64, _: u64) {
             let (tell, told) = channel();
             std::thread::spawn(move || {
                 tell.send(()).unwrap();
@@ -129,7 +130,7 @@ mod tests {
 
     #[test]
     fn a_panic_of_the_handler_ends_the_program_at_once() {
-        unsafe extern "C" fn panics(_: *const String, _: *const String, _: *mut u64) {
+        unsafe extern "C" fn panics(_: u64, _: u64, _: u64) {
             end("value", "in the handler", 101)
         }
         let code = status(

@@ -1,0 +1,7 @@
+doubled(n: int) -> int =
+  with alloc = Global()
+    [n, n].sum()
+
+main() =
+  assert ffi.block.kept(7) == 7
+  assert doubled(4) == 8

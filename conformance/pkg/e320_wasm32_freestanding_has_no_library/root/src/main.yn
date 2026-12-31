@@ -1,0 +1,2 @@
+main() =
+  assert ffi.number.size(-3) == 3

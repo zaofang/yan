@@ -8,6 +8,7 @@ use std::mem;
 use yan_callgraph::{Edge, Graph};
 use yan_core::ast::*;
 use yan_core::sharing::built_in_type;
+use yan_core::target::Target;
 use yan_diag::Span;
 use yan_std::{Tier, intrinsics, registry};
 
@@ -71,6 +72,8 @@ pub(crate) struct Bare {
     boxes: HashSet<String>,
     /// Whether a function can be kept in a `lazy` item, which outlives every block.
     lazy_fn: bool,
+    /// Whether the target has memory for `Global` that no handler gives (R1621).
+    global: bool,
 }
 
 impl Bare {
@@ -97,6 +100,7 @@ impl Bare {
             fns: ctors.iter().map(|(t, ..)| (t.clone(), false)).collect(),
             boxes: HashSet::new(),
             lazy_fn: false,
+            global: (Target::current().freestanding.as_ref()).is_some_and(|b| b.memory_grows),
         };
         let params: HashMap<String, &[TParam]> = (m.items.iter())
             .filter_map(|it| match &it.kind {
@@ -478,7 +482,7 @@ impl Cx<'_, '_> {
                         _ => false,
                     })
             }
-            _ => HEAP.contains(&name),
+            _ => HEAP.contains(&name) && !bare.global,
         };
         if needs {
             self.needs_heap(c.span);

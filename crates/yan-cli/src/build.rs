@@ -7,6 +7,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
+use yan_core::target::Target;
 use yan_db::Database;
 use yan_diag::{Diagnostic, Span};
 use yan_rt::stamp::STAMP;
@@ -44,16 +45,24 @@ pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Databas
             Err(e) => tool_failure(&format!("{}: {e}", output.display())),
         };
     }
-    let Some(rt) = runtime_library() else {
-        return tool_failure("libyan_rt.a not found beside the yan executable");
+    let target = Target::current();
+    let Some(rt) = runtime_library(target) else {
+        return tool_failure(&format!(
+            "{} not found beside the yan executable",
+            runtime_name(target)
+        ));
     };
     let Some(name) = output.file_name() else {
         return tool_failure("expected an executable output filename");
     };
     let release = build == yan_core::build_mode::BuildMode::UncheckedProven;
     let generator = release.then(llvm::generator).flatten();
+    if generator.is_none() && !target.is_host() {
+        return tool_failure("yan-cg-llvm not found beside the yan executable");
+    }
     let lto = match generator
         .as_deref()
+        .filter(|_| target.is_host())
         .map(|g| llvm::lto(g, verify))
         .transpose()
     {
@@ -86,7 +95,10 @@ pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Databas
         let bin = root.join("bin");
         std::fs::create_dir(&bin).map_err(|e| format!("{}: {e}", bin.display()))?;
         let exe = bin.join(name);
-        link(&object, &rt, lto.as_ref(), root, &exe)?;
+        match &generator {
+            Some(g) if !target.is_host() => link_module(g, &object, &rt, root, &exe)?,
+            _ => link(&object, &rt, lto.as_ref(), root, &exe)?,
+        }
         std::fs::read(&exe).map_err(|e| format!("{}: {e}", exe.display()))
     };
     let built: Result<Vec<Vec<u8>>, String> = (0..if verify { 2 } else { 1 })
@@ -149,11 +161,20 @@ fn write_executable(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     Ok(())
 }
 
+/// The runtime archive of `target`.
+fn runtime_name(target: &Target) -> &'static str {
+    if target.is_host() {
+        "libyan_rt.a"
+    } else {
+        "libyan_rt_wasm32.a"
+    }
+}
+
 /// The runtime archive sits beside the resolved `yan` executable (`target/<profile>`, or the
 /// release archive's directory behind a Homebrew symlink).
-fn runtime_library() -> Option<PathBuf> {
+fn runtime_library(target: &Target) -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?.canonicalize().ok()?;
-    let lib = exe.parent()?.join("libyan_rt.a");
+    let lib = exe.parent()?.join(runtime_name(target));
     lib.is_file().then_some(lib)
 }
 
@@ -217,6 +238,35 @@ fn link(
         ));
     }
     Ok(())
+}
+
+/// Links a WebAssembly module inside `root` (RFC 0242 D8), with the lld beside `generator`. It
+/// exports its memory and `_start`, which runs `main`, and imports nothing. The stack lies below
+/// the module's data, so that one that overflows leaves the memory and the engine stops the program.
+fn link_module(
+    generator: &Path,
+    object: &[u8],
+    rt: &Path,
+    root: &Path,
+    exe: &Path,
+) -> Result<(), String> {
+    let o = root.join("program.o");
+    std::fs::write(&o, object).map_err(|e| format!("{}: {e}", o.display()))?;
+    let lld = generator.with_file_name("ld.lld");
+    let linked = Command::new(&lld)
+        .current_dir(root)
+        .args(["-flavor", "wasm", "--no-entry", "--export=_start"])
+        .args(["--stack-first", "-z", "stack-size=1048576", "--gc-sections"])
+        .args(["--fatal-warnings", "program.o"])
+        .arg(rt)
+        .arg("-o")
+        .arg(exe)
+        .output()
+        .map_err(|e| format!("{}: {e}", lld.display()))?;
+    if linked.status.success() {
+        return Ok(());
+    }
+    Err(String::from_utf8_lossy(&linked.stderr).into_owned())
 }
 
 #[cfg(test)]

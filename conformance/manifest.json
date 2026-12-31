@@ -45963,6 +45963,34 @@
    }
   },
   {
+   "path": "pkg/e301_wasm32_freestanding_binds_nothing",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "17.1",
+    "7.3"
+   ],
+   "rows": [
+    "R1621"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "17.1, 7.3",
+    "rows": [
+     "R1621"
+    ],
+    "note": "a program is for platform freestanding at the target wasm32-freestanding, whatever its manifest says, so nothing serves the io of its main",
+    "command": [
+     "check",
+     "--target",
+     "wasm32-freestanding"
+    ],
+    "code": "E301",
+    "at": "src/main.yn:1:1"
+   }
+  },
+  {
    "path": "pkg/e314_dep_lib_missing_from_intermediate_ceiling",
    "kind": "pkg",
    "milestone": "M1",
@@ -46104,6 +46132,34 @@
     ],
     "code": "E320",
     "at": "src/main.yag:5:16"
+   }
+  },
+  {
+   "path": "pkg/e320_wasm32_freestanding_has_no_library",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "17.1",
+    "12.1"
+   ],
+   "rows": [
+    "R1621"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "17.1, 12.1",
+    "rows": [
+     "R1621"
+    ],
+    "note": "a module for wasm32-freestanding imports nothing, so a call of a function of the C library is refused where it is made",
+    "command": [
+     "check",
+     "--target",
+     "wasm32-freestanding"
+    ],
+    "code": "E320",
+    "at": "ffi/number.yn:4:31"
    }
   },
   {
@@ -57620,6 +57676,43 @@
      "m.yag"
     ],
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/wasm32-freestanding-has-memory",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "17.1",
+    "5.5"
+   ],
+   "rows": [
+    "R1622"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "17.1, 5.5",
+    "rows": [
+     "R1622"
+    ],
+    "note": "Global gives blocks at the target wasm32-freestanding with no handler bound, and the handler of alloc that a program binds may be Global",
+    "commands": [
+     [
+      "run",
+      "--target",
+      "wasm32-freestanding",
+      "src/main.yn"
+     ],
+     [
+      "run",
+      "--target",
+      "wasm32-freestanding",
+      "--backend",
+      "machine",
+      "src/main.yn"
+     ]
+    ]
    }
   },
   {

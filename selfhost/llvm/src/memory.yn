@@ -14,6 +14,10 @@ pkg load(var g: code.G, base: ffi.llvm.Value, part: mir.Part, t: mir.Ty) -> ffi.
       let cell = ffi.llvm.int_ty(&g.m, 8 * part.size)
       let v = ffi.llvm.load(&g.m, cell, from, part.align, None)
       widened(&g, v, 8 * part.size, i.signed and bytes_of(i) == part.size)
+    mir.Ptr() if 8 * part.size != g.m.address ->
+      let cell = ffi.llvm.int_ty(&g.m, 8 * part.size)
+      let v = ffi.llvm.load(&g.m, cell, from, part.align, None)
+      ffi.llvm.cast(&g.m, ffi.llvm.IntToPtr(), v, held_as)
     mir.F64() | mir.Ptr() | mir.Unit() -> ffi.llvm.load(&g.m, held_as, from, part.align, None)
 
 --- Puts `v`, a value of type `t`, there; an integer loses what the part has no bytes for.
@@ -51,6 +55,7 @@ narrowed(var g: code.G, v: ffi.llvm.Value, t: mir.Ty, size: int) -> ffi.llvm.Val
       let byte = ffi.llvm.int_ty(&g.m, 8)
       ffi.llvm.cast(&g.m, ffi.llvm.ZExt(), v, byte)
     mir.Int(_) -> if size == 8 then v.copy() else ffi.llvm.cast(&g.m, ffi.llvm.Trunc(), v, cell)
+    mir.Ptr() if 8 * size != g.m.address -> ffi.llvm.cast(&g.m, ffi.llvm.PtrToInt(), v, cell)
     mir.F64() | mir.Ptr() | mir.Unit() -> v.copy()
 
 --- Pointers.

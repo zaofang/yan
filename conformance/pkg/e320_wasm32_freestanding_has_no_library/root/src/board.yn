@@ -1,0 +1,2 @@
+--- Never called: no part of the program panics.
+pkg stop(kind: str, message: str) = ()

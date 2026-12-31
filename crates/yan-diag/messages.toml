@@ -741,6 +741,7 @@
 "E317" = "a release build binds `fault` only to `never`"
 "E318.release_build_never" = "a release build never binds `toolchain`, which `main` reaches here"
 "E320.freestanding_reaches_std" = "`std.{module}` is of the `std` tier, which needs a hosted platform; platform `freestanding` has the `core` and `alloc` tiers"
+"E320.no_foreign_library" = "`{name}` is of a foreign library, and a module for `{target}` has none to call"
 "E323" = "a `MutexGuard` is held across an operation that can wait on another task"
 "E326" = "`{held}.{op}` attenuates `{held}`; `with {name} = ...` takes an attenuation of `{name}` or a handler written in Yan"
 "E327.consumes_capture" = "this closure consumes its capture `{n}`, so it can run at most once; mark it `once fn`"

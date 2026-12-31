@@ -1182,11 +1182,8 @@ pub unsafe extern "C" fn yan_rt_hook_permute(l: *mut List) {
 /// # Safety
 /// `into` has room for the root type's slots.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_hook_out_dyn(
-    into: *mut u64,
-    schema: *const String,
-    capacity: usize,
-) {
+pub unsafe extern "C" fn yan_rt_hook_out_dyn(into: *mut u64, schema: *const String, capacity: u64) {
+    let capacity = capacity as usize;
     let sc = crate::wireslots::schemas(name(schema));
     if crate::dynslots::width(&sc) != capacity {
         unsupported("a replay schema whose width differs from its destination");

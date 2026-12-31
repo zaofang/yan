@@ -6,8 +6,8 @@
 
 --- The module of `p`, a program after the task transform. `files` has the source and then the file of each function
 --- that was copied from another module, as `llc.yn` reads them. `facts` tells the optimizer
---- what the text shows and LLVM cannot see (RFC 0242 D5).
-pkg module(take p: mir.Program, target: ffi.llvm.Machine, files: List[str], facts: bool) -> ffi.llvm.Module uses llvm =
+--- what the text shows and LLVM cannot see (RFC 0242 D5). A program that is not `hosted` has no operating system.
+pkg module(take p: mir.Program, target: ffi.llvm.Machine, files: List[str], facts: bool, hosted: bool) -> ffi.llvm.Module uses llvm =
   var g = shared(p, target, facts)
   let source = ffi.llvm.source_file(&g.m, files[0])
   ffi.llvm.debug_info(&g.m, source)
@@ -25,7 +25,7 @@ pkg module(take p: mir.Program, target: ffi.llvm.Machine, files: List[str], fact
     let from_c = g.entries[i].copy()
     if from_c is not None
       c_entry(&g, i, from_c)
-  start(&g)
+  start(&g, hosted)
   g.m
 
 shared(take p: mir.Program, target: ffi.llvm.Machine, facts: bool) -> code.G uses llvm =
@@ -46,7 +46,7 @@ shared(take p: mir.Program, target: ffi.llvm.Machine, facts: bool) -> code.G use
   let cpu = ffi.llvm.text_attribute(&m, "target-cpu", value: target.cpu)
   let features = ffi.llvm.text_attribute(&m, "target-features", value: target.features)
   let frames = ffi.llvm.text_attribute(&m, "frame-pointer", value: "all")
-  let conventions = convention.of(p)
+  let conventions = convention.of(p, m.address)
   var fns: List[ffi.llvm.Func] = []
   var entries: List[ffi.llvm.Func?] = []
   for i in range(len(p.funcs))
@@ -113,16 +113,14 @@ never_returns(var m: ffi.llvm.Module, f: ffi.llvm.Func) uses llvm =
     let a = ffi.llvm.attribute(&m, name, 0)
     ffi.llvm.on_function(m, f, a)
 
---- C's `main`: makes the block of each text, runs the program's `main` and leaves through the runtime.
-start(var g: code.G) uses llvm =
+--- C's `main`: makes the block of each text, runs the program's `main` and leaves through the runtime. With no
+--- operating system it is `_start`, which returns when `main` does.
+start(var g: code.G, hosted: bool) uses llvm =
   let word = ffi.llvm.int_ty(&g.m, 64)
   let ptr = ffi.llvm.ptr_ty(&g.m)
   let int32 = ffi.llvm.int_ty(&g.m, 32)
   let static_str = code.outside(&g, "yan_rt_static_str", Some(ptr.copy()), [ptr.copy(), word.copy()])
-  let signals = code.outside(&g, "yan_rt_signals", None, [])
-  let exit = code.outside(&g, "yan_rt_exit", None, [word.copy()])
-  never_returns(&g.m, exit)
-  let main = code.runtime(&g.m, "main", Some(int32), [])
+  let main = if hosted then code.runtime(&g.m, "main", Some(int32), []) else code.runtime(&g.m, "_start", None, [])
   let b = ffi.llvm.block(&g.m, main)
   ffi.llvm.enter(&g.m, b)
   for i in range(len(g.p.strings))
@@ -133,8 +131,15 @@ start(var g: code.G) uses llvm =
     let made = ffi.llvm.call(&g.m, static_str, [there, size], ffi.llvm.NoTail())
     let slot = g.strs[i].copy()
     ffi.llvm.store(&g.m, v: made, to: slot, align: 8, order: None)
-  let _ = ffi.llvm.call(&g.m, signals, [], ffi.llvm.NoTail())
   let run = g.fns[g.p.main].copy()
+  if not hosted
+    let _ = ffi.llvm.call(&g.m, run, [], ffi.llvm.NoTail())
+    ffi.llvm.ret(&g.m, None)
+    return
+  let signals = code.outside(&g, "yan_rt_signals", None, [])
+  let exit = code.outside(&g, "yan_rt_exit", None, [word])
+  never_returns(&g.m, exit)
+  let _ = ffi.llvm.call(&g.m, signals, [], ffi.llvm.NoTail())
   let _ = ffi.llvm.call(&g.m, run, [], ffi.llvm.NoTail())
   let zero = code.number(&g, 0)
   let _ = ffi.llvm.call(&g.m, exit, [zero], ffi.llvm.NoTail())
@@ -183,7 +188,9 @@ function(var g: code.G, id: int, origin: Origin) uses llvm =
   var b = code.Body(f: f.copy(), func: func.copy(), first: first.copy(), blocks: blocks, slots: slots, parts: parts, area: where, open: nan.open(g.p, f), bad: {}, here: first)
   for i in range(b.f.params)
     if b.slots[i] is not None
-      let v = ffi.llvm.param(&g.m, func, next)
+      let given = ffi.llvm.param(&g.m, func, next)
+      let t = g.p.tys[f.locals.at + i].copy()
+      let v = code.of_word(&g, given, t)
       code.set(&g, b, i, v)
       next += 1
   for k in range(b.f.blocks.len)
@@ -342,13 +349,15 @@ term(var g: code.G, var b: code.Body, t: mir.Term) uses llvm =
       let f = g.p.funcs[callee].copy()
       let given = code.values_as(&g, b, xs: args, types: mir.Run(at: f.locals.at, len: f.params))
       let to = g.fns[callee].copy()
-      let r = ffi.llvm.call(&g.m, to, call.before(b.area, given), ffi.llvm.MustTail())
+      let mark = convention.mark(g.m.address)
+      let r = ffi.llvm.call(&g.m, to, call.before(b.area, given), mark)
       ffi.llvm.ret(&g.m, passed_on(g, b, r))
     mir.TailCallIndirect(code_at, args, params, results) ->
       let (sig, _) = code.signature(&g.m, g.p, params, results)
       let to = code.value_as(&g, b, code_at, mir.Ptr())
       let given = code.values_as(&g, b, xs: args, types: params)
-      let r = ffi.llvm.call_address(&g.m, sig, to, call.before(b.area, given), g.by_address, ffi.llvm.MustTail())
+      let mark = convention.mark(g.m.address)
+      let r = ffi.llvm.call_address(&g.m, sig, to, call.before(b.area, given), g.by_address, mark)
       ffi.llvm.ret(&g.m, passed_on(g, b, r))
     mir.Panic(kind) -> code.panics(&g, g.p.kinds[kind].copy())
     mir.PanicFields(kind, fields, msg) -> code.panics_with(&g, b, g.p.kinds[kind].copy(), fields, msg)

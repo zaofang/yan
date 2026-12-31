@@ -213,6 +213,17 @@ fn what_wasm32_does_not_have_is_refused_by_name() {
         "{}",
         text(&o.stderr)
     );
+    // Only a release build makes a module (17.1, R1621).
+    let mut build = Command::new(common::yan());
+    build.args(["build", "--target", "wasm32-freestanding", "-o"]);
+    let o = build.arg(src.with_extension("wasm")).arg(&src).output();
+    let o = o.unwrap();
+    assert_eq!(o.status.code(), Some(2), "{}", text(&o.stderr));
+    assert!(
+        text(&o.stderr).contains("not supported yet: `--target wasm32-freestanding`"),
+        "{}",
+        text(&o.stderr)
+    );
     let o = yan(&["--target", "pdp11"], &src);
     assert!(
         text(&o.stderr).contains("there are host, wasm32"),

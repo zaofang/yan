@@ -2623,7 +2623,11 @@ impl Machine<'_> {
             }
             RtFn::ChanNew => {
                 let layout = channel_layout(a[1], a[2])?;
-                let ch = yan_rt::chan::yan_rt_chan_new(a[0].int() as u64, layout.words, layout.id);
+                let ch = yan_rt::chan::yan_rt_chan_new(
+                    a[0].int() as u64,
+                    layout.words as u64,
+                    layout.id,
+                );
                 self.channels.insert(ch);
                 self.channels.insert(ch | yan_rt::chan::SENDER);
                 self.race.borrow_mut().chan_new(ch, a[0].int() as u64);

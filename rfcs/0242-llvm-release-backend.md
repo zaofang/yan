@@ -107,7 +107,7 @@ Every `run` case is built on Linux and run under Wine. That shows the code and t
 Decided on #3085: one module of the `core` and `alloc` tiers that imports nothing, judged by the test in spec 23. The part of `yan-rt` those tiers use is built without `std`. `musttail` needs the tail-call feature of WebAssembly, which this target turns on.
 
 - Decision: yes (lead, 2026-12-31, #3085)
-- Row:
+- Row: R1621, R1622
 
 ### D9: the third leg of the differential law
 

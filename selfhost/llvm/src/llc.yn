@@ -13,7 +13,7 @@ pub main() fail str uses io, fs, env, llvm, c =
   let target = ffi.llvm.machine(triple: args[2].copy(), cpu: cpu, features: features, level: 2)?
   let files = fs.read(args[3].copy()) else e ->
     fail "\(args[3]): \(e)"
-  var m = gen.module(p, target, files.split("\0"), facts: env.var("YAN_LLVM_FACTS") != Some("none"))
+  var m = gen.module(p, target, files.split("\0"), facts: env.var("YAN_LLVM_FACTS") != Some("none"), hosted: not args[2].startswith("wasm32"))
   ffi.llvm.verify(m)?
   if args[1].endswith(".bc")
     ffi.llvm.thin_bitcode(&m, target, "O2", path: args[1].copy())?
@@ -31,4 +31,6 @@ runtime_target(triple: str) -> (str, str) fail str uses none =
     return ("penryn", "")
   if triple == "aarch64-apple-darwin"
     return ("apple-m1", "")
+  if triple == "wasm32-unknown-unknown"
+    return ("generic", "+tail-call")
   fail "no release code for \(triple) yet"

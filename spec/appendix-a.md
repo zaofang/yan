@@ -941,6 +941,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1617 | `abort` in `package.yag` names the function that a panic calls on platform `freestanding`, by its dotted path; it takes `(kind: str, message: str)` and returns nothing (E201), another field value or a platform with a host is E018, and a call in Yan Core that names a handler anywhere else is E200 (RFC 0251 D1, D2) | 17.1, 19.1 |
 | R1618 | a panic of a program for `freestanding` calls the `abort` handler of its manifest in place of the report of 8.3, with no capability bound, on every backend (RFC 0251 D2, D4) | 17.1 |
 | R1619 | a program halts when its `abort` handler returns or panics, and at a stack overflow without calling it; a run on a host ends the process with the exit status of the panic, or 134 for a panic in the handler, and prints nothing of its own; a test has no such handler, so a panic fails it (RFC 0251 D3) | 17.1 |
+| R1621 | the target `wasm32-freestanding` is `wasm32` with no operating system, and every program is for platform `freestanding` there; `yan build --release` makes one module for it that imports nothing and exports `memory` and `_start`, which runs `main` once and returns, or traps when the program halts; a call of a foreign library's function is E320 there, at the first such call of each function that `main` reaches (RFC 0242 D8, #4725) | 17.1 |
+| R1622 | on platform `freestanding`, `Global` serves blocks where the target's memory grows, as that of `wasm32-freestanding` does, with no handler bound; on any other target a request to it outside a handler is E301 (R1616, #4725) | 17.1 |
 
 <!-- /rows -->
 

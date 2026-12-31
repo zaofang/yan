@@ -382,8 +382,9 @@ mod tests {
         let mut out = [0u64];
         let schema = str_block(json);
         // SAFETY: `w` is a live dict of the root type; `out` has its one slot.
-        let st =
-            unsafe { yan_rt_wire_roundtrip(out.as_mut_ptr(), w.as_ptr(), schema, 0, out.len()) };
+        let st = unsafe {
+            yan_rt_wire_roundtrip(out.as_mut_ptr(), w.as_ptr(), schema, 0, out.len() as u64)
+        };
         assert_eq!(st, 0);
         assert_ne!(out[0], w[0]);
         let root = Schema::Named(sc.root.clone());

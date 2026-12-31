@@ -17,16 +17,17 @@ use core::cell::Cell;
 use core::sync::atomic::{AtomicUsize, Ordering};
 
 /// What a handler is asked: the operation, the block, its size, its alignment, the new size and the
-/// handler's context. The answer is a block, or null.
+/// handler's context. The answer is a block, or null. Compiled code takes and gives an address as
+/// a word on every target.
 type Ask = unsafe extern "C" fn(
     op: i64,
-    block: *mut u8,
+    block: u64,
     size: i64,
     align: i64,
     new_size: i64,
-    context: *mut u64,
-) -> *mut u8;
-type Release = unsafe extern "C" fn(context: *mut u64);
+    context: u64,
+) -> u64;
+type Release = unsafe extern "C" fn(context: u64);
 const ALLOC: i64 = 0;
 const REMAP: i64 = 1;
 const FREE: i64 = 2;
@@ -117,7 +118,9 @@ impl Drop for Bound {
             }
             core::sync::atomic::fence(Ordering::Acquire);
             let h = Box::from_raw(self.0.cast_mut());
-            under(&h.outer, || (h.release)(h.context));
+            under(&h.outer, || {
+                (h.release)(h.context.expose_provenance() as u64)
+            });
         }
     }
 }
@@ -170,7 +173,10 @@ unsafe fn ask(h: &Handler, op: i64, p: *mut u8, l: Layout, new: usize) -> *mut u
     let (size, align) = (l.size() as i64, l.align() as i64);
     // SAFETY: the context lives as long as `h`.
     under(&h.outer, || unsafe {
-        (h.ask.expect("a routed handler"))(op, p, size, align, new as i64, h.context)
+        let ask = h.ask.expect("a routed handler");
+        let (p, context) = (p.expose_provenance(), h.context.expose_provenance());
+        let q = ask(op, p as u64, size, align, new as i64, context as u64);
+        core::ptr::with_exposed_provenance_mut(q as usize)
     })
 }
 
@@ -282,8 +288,16 @@ pub(crate) fn replace(b: Bound) -> Bound {
 /// # Safety
 /// `ask` and `release` are the compiled entries of a closure in `context` that is Send and Sync.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_heap_bind(ask: Ask, context: *mut u64, release: Release) {
+pub unsafe extern "C" fn yan_rt_heap_bind(ask: u64, context: *mut u64, release: u64) {
     crate::heap::routed();
+    // SAFETY: the caller's contract.
+    let (ask, release) = unsafe {
+        let of = |f: u64| core::ptr::with_exposed_provenance::<()>(f as usize);
+        (
+            core::mem::transmute::<*const (), Ask>(of(ask)),
+            core::mem::transmute::<*const (), Release>(of(release)),
+        )
+    };
     bind(Some(ask), context, release);
 }
 
@@ -313,8 +327,8 @@ crate::os::per_thread! {
 impl Machine {
     /// Binds the machine's handler `index`.
     pub fn bind(index: usize) {
-        unsafe extern "C" fn released(index: *mut u64) {
-            RELEASED.with_borrow_mut(|r| r.push(index.addr()));
+        unsafe extern "C" fn released(index: u64) {
+            RELEASED.with_borrow_mut(|r| r.push(index as usize));
         }
         bind(None, core::ptr::without_provenance_mut(index), released);
     }
@@ -391,22 +405,23 @@ mod tests {
 
     unsafe extern "C" fn ask_log(
         op: i64,
-        p: *mut u8,
+        p: u64,
         size: i64,
         align: i64,
         new: i64,
-        context: *mut u64,
-    ) -> *mut u8 {
+        context: u64,
+    ) -> u64 {
+        let p = core::ptr::with_exposed_provenance_mut(p as usize);
         // SAFETY: `with` passes a `Log` that outlives the handler.
-        unsafe {
-            let log = &*context.cast::<Log>();
+        let q = unsafe {
+            let log = &*core::ptr::with_exposed_provenance::<Log>(context as usize);
             if !CURRENT.get().is_null() || MAY_FAIL.get() {
                 log.nested.fetch_add(1, SeqCst);
             }
             let l = Layout::from_size_align_unchecked(size as usize, align as usize);
             let spent = |n: usize| n.checked_sub(1);
             if op != FREE && log.left.fetch_update(SeqCst, SeqCst, spent).is_err() {
-                return core::ptr::null_mut();
+                return 0;
             }
             match op {
                 ALLOC => {
@@ -423,20 +438,25 @@ mod tests {
                     core::ptr::null_mut()
                 }
             }
-        }
+        };
+        q.expose_provenance() as u64
     }
 
-    unsafe extern "C" fn drop_log(context: *mut u64) {
+    unsafe extern "C" fn drop_log(context: u64) {
+        let log = core::ptr::with_exposed_provenance::<Log>(context as usize);
         // SAFETY: as in `ask_log`.
-        unsafe { (*context.cast::<Log>()).dropped.fetch_add(1, SeqCst) };
+        unsafe { (*log).dropped.fetch_add(1, SeqCst) };
     }
 
     /// `f` with a handler that writes `log` bound, which answers `left` requests.
     fn with<T>(log: &Log, left: usize, f: impl FnOnce() -> T) -> T {
         log.left.store(left, SeqCst);
-        let context = (&raw const *log).cast_mut().cast();
+        let context = (&raw const *log).cast_mut();
+        context.expose_provenance();
+        let ask = (ask_log as *const ()).expose_provenance() as u64;
+        let release = (drop_log as *const ()).expose_provenance() as u64;
         // SAFETY: the log outlives every block of its handler in these tests.
-        unsafe { yan_rt_heap_bind(ask_log, context, drop_log) };
+        unsafe { yan_rt_heap_bind(ask, context.cast(), release) };
         let out = f();
         yan_rt_heap_unbind();
         out

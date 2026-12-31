@@ -1567,8 +1567,7 @@ pub fn module_diagnostics(db: &dyn Db, file: SourceFile) -> Result<Vec<Diagnosti
             let packages = PackageGraph::get(db).packages(db);
             let build = yan_check::Build {
                 release,
-                freestanding: owner(packages, file.path(db))
-                    .is_some_and(|p| p.manifest.freestanding()),
+                freestanding: graph::freestanding(packages, file.path(db)),
             };
             let mut checked = yan_check::check_build(&path, file.text(db), &m, build, &d);
             written_names(&m, &trivia, &mut checked);

@@ -1,0 +1,4 @@
+unsafe extern "C" lib c link "c"
+  safe abs(x: c_int) -> c_int uses none
+
+pkg size(x: c_int) -> c_int = abs(x)

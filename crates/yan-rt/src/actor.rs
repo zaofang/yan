@@ -506,7 +506,7 @@ pub fn spawn(
         st.actors.push(Actor {
             words: words as usize,
             state: Some(v),
-            capacity: cap as usize,
+            capacity: crate::abi::size(cap),
             policy: match policy {
                 1 => Policy::DropOldest,
                 2 => Policy::DropNew,
@@ -1088,7 +1088,7 @@ pub extern "C" fn yan_rt_sup_begin(low: u64, strategy: u64, intensity: i64, peri
                 2 => Strategy::RestForOne,
                 _ => Strategy::OneForOne,
             },
-            intensity: intensity.max(0) as usize,
+            intensity: crate::abi::size(intensity),
             period: i128::from(period),
             children: Vec::new(),
             restarts: VecDeque::new(),

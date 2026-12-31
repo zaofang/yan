@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+use yan_core::target::Target;
 use yan_diag::{Diagnostic, Span};
 
 use crate::Db;
@@ -110,6 +111,13 @@ pub fn owner<'a>(packages: &'a [Package], path: &Path) -> Option<&'a Package> {
         .iter()
         .filter(|p| path.starts_with(&p.root))
         .max_by_key(|p| p.root.components().count())
+}
+
+/// Whether the program at `path` is for platform `freestanding` (17.1): its package says so, or
+/// what this process compiles for has no operating system.
+pub fn freestanding(packages: &[Package], path: &Path) -> bool {
+    Target::current().freestanding.is_some()
+        || owner(packages, path).is_some_and(|p| p.manifest.freestanding())
 }
 
 /// R1018: a package is consented to when the root of its workspace names it in `allow_ffi`. A

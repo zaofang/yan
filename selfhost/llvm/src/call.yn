@@ -20,11 +20,12 @@ pkg give_back(var g: code.G, b: code.Body, dsts: mir.Run, results: mir.Run, area
       var v = r.copy()
       if area is not None
         let from = code.word_at(&g, area, k)
-        let held_as = code.ty(&g.m, t)
+        let held_as = code.word_ty(&g.m, t)
         v = ffi.llvm.load(&g.m, held_as, from, 8, None)
       else if len(back) > 1
         v = ffi.llvm.part(&g.m, r, k)
-      code.set(&g, b, g.p.ids[dsts.at + i], v)
+      let held = code.of_word(&g, v, t)
+      code.set(&g, b, g.p.ids[dsts.at + i], held)
       k += 1
 
 --- A call of function `f` of the runtime.
