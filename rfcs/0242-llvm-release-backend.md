@@ -83,9 +83,9 @@ Every `run` case is built on Linux and run under Wine. That shows the code and t
 
 ### D8: WebAssembly is `wasm32-freestanding`
 
-Proposed on #3085: one module of the `core` and `alloc` tiers that imports nothing, judged by the test that #4710 adds to spec 23. The part of `yan-rt` those tiers use is built without `std`. `musttail` needs the tail-call feature of WebAssembly, which this target turns on.
+Decided on #3085: one module of the `core` and `alloc` tiers that imports nothing, judged by the test in spec 23. The part of `yan-rt` those tiers use is built without `std`. `musttail` needs the tail-call feature of WebAssembly, which this target turns on.
 
-- Decision: with #4710, which waits for the lead's own word because it changes the text of an M2a criterion. Pull requests 17 and 18 wait for it.
+- Decision: yes (lead, 2026-12-31, #3085)
 - Row:
 
 ### D9: the third leg of the differential law
@@ -118,7 +118,7 @@ CI then needs the pinned LLVM, which is a workflow change in a pull request of i
 | 14 | The Windows target, under Wine | 9, 13 |
 | 15 | The `wasm32` layout entry and `--target` (#4697) | |
 | 16 | The `core` and `alloc` tiers apart from `std` (#3083) | |
-| 17 | The runtime of those tiers without `std` | 16, #4710 |
+| 17 | The runtime of those tiers without `std` | 16 |
 | 18 | The `wasm32-freestanding` target and its test | 9, 15, 17 |
 
 The longest chain is 1, 3, 5, 6, 9, 11, 12: seven. Beside it, 2, 4, 7, 8, 13, 15 and 16 can run at the same time as something else, so three sessions can work at once and a fourth would mostly wait. Speed against Rust (R389) can be measured from 11 on.
