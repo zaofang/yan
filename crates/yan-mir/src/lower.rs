@@ -9,6 +9,7 @@ mod arena;
 mod assert;
 mod authority;
 mod bigint;
+mod by_ref;
 mod call;
 mod callback;
 mod chars;
@@ -373,7 +374,14 @@ struct Mono<'m> {
 }
 
 /// A closure capture carries the identity of any handler in its slots.
-type Capture = (String, Shape, Option<&'static str>);
+#[derive(Clone)]
+struct Capture {
+    name: String,
+    shape: Shape,
+    handler: Option<&'static str>,
+    /// The environment holds the address of its cell (`by_ref.rs`), not its words.
+    by_ref: bool,
+}
 
 #[derive(Clone)]
 enum Todo<'m> {
@@ -674,6 +682,12 @@ struct Fn<'a, 'm> {
     ensures: contracts::Ensures,
     /// The `inout` parameters' slots, returned with every result.
     inout: Vec<Local>,
+    /// The names that a closure of the body captures by reference, and where they live
+    /// (`by_ref.rs`).
+    by_ref: HashSet<String>,
+    cells: Vec<by_ref::Cell>,
+    /// The names the `par` arm being lowered reads.
+    arm_reads: Option<HashSet<String>>,
     blocks: Vec<Block>,
     done: Vec<bool>,
     cur: BlockId,
@@ -747,6 +761,9 @@ impl<'a, 'm> Fn<'a, 'm> {
             item: None,
             ensures: contracts::Ensures::default(),
             inout: Vec::new(),
+            by_ref: HashSet::new(),
+            cells: Vec::new(),
+            arm_reads: None,
             blocks: Vec::new(),
             done: Vec::new(),
             cur: 0,
@@ -859,6 +876,12 @@ impl<'a, 'm> Fn<'a, 'm> {
         let mut ret = sig.ret.tys();
         ret.extend(sig.inout());
         self.cur = self.block_new();
+        self.by_ref = yan_core::facts::by_ref_captures(body);
+        for name in param_names {
+            if let Some(v) = self.names.get(*name).cloned() {
+                self.share(name, &v);
+            }
+        }
         self.bind_consts()?;
         for (n, kind) in std::mem::take(&mut self.host_handlers) {
             let mut var = self.var(Shape::Scalar(I64));
@@ -907,6 +930,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         self.bind_olds()?;
         self.block(body)?;
         self.finish(Term::Panic("unreachable"));
+        self.free_cells();
         Ok(Func {
             unsafe_fn: false,
             name: name.to_owned(),
@@ -957,6 +981,14 @@ impl<'a, 'm> Fn<'a, 'm> {
     }
 
     fn push(&mut self, i: Inst) {
+        let sync = self.synced(&i);
+        self.push_one(i);
+        for i in sync {
+            self.push_one(i);
+        }
+    }
+
+    fn push_one(&mut self, i: Inst) {
         let b = &mut self.blocks[self.cur as usize];
         b.insts.push(i);
         b.lines.push(self.line);

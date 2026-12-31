@@ -1,0 +1,67 @@
+-- spec: 4.6, 4.3
+-- rows: R1587
+-- note: a closure reaches the `var` it captures: a counter, a list it grows, an `inout` parameter, a place written by a call that fails, a name captured through a closure inside a closure, and a fresh `var` in each turn of a loop
+-- stdout:
+-- 6 3
+-- 5 ['a', '<1>', '<2>']
+-- 4 ['a', '<1>', '<2>', '<7>', 'end']
+-- -1 6
+-- 13 ['<5>', '<5>', '<6>', '<6>']
+-- [1, 2, 3]
+-- [1, 3, 9] 6
+
+each(xs: List[int], f: (int) -> int) -> int =
+  var total = 0
+  for x in xs
+    total += f(x)
+  total
+
+push(var out: List[str], x: int) -> int =
+  out.append("<\(x)>")
+  len(out)
+
+add(var n: int, x: int) -> int fail str =
+  n += x
+  if n > 3
+    fail "over"
+  n
+
+counted(var n: int, x: int) -> int =
+  n += 1
+  x
+
+logged(var log: List[str]) -> int =
+  let last = each([7], x -> push(&log, x))
+  log.append("end")
+  last
+
+summed(xs: List[int], var n: int) -> int fail str =
+  var last = 0
+  for x in xs
+    last = add(&n, x)?
+  last
+
+main() uses io =
+  var n = 0
+  let sum = each([1, 2, 3], x -> counted(&n, x))
+  io.print("\(sum) \(n)")
+  var log = ["a"]
+  let sizes = each([1, 2], x -> push(&log, x))
+  io.print("\(sizes) \(log)")
+  io.print("\(logged(&log)) \(log)")
+  var kept = 0
+  let failed = each([1], x -> summed([x, 2, 3], &kept) else -1)
+  io.print("\(failed) \(kept)")
+  var inner: List[str] = []
+  let twice: (int) -> int = x -> each([x, x], y -> push(&inner, y))
+  let grown = twice(5) + twice(6) + 3
+  io.print("\(grown) \(inner)")
+  var seen: List[int] = []
+  for i in range(3)
+    var k = i
+    let _ = each([1], x -> counted(&k, x))
+    seen.append(k)
+  io.print("\(seen)")
+  var hits = 0
+  let ys = [1, 2, 3].iter().map(x -> add(&hits, x) else 9).collect()
+  io.print("\(ys) \(hits)")

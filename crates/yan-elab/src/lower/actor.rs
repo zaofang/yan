@@ -491,7 +491,14 @@ impl Lower<'_, '_, '_> {
             paren: false,
         };
         // The message borrows the handle, which does not own the actor (9.6), so the sender
-        // keeps it.
+        // keeps it. The message outlives the call, so it takes the handle a `var` holds now, not
+        // the `var` (R1587).
+        let ha = match ha {
+            Atom::Name(n, sp) if self.by_reference(&n) => {
+                self.copied_key(Atom::Name(n, sp), &ht, at)
+            }
+            a => a,
+        };
         let hn = match ha {
             Atom::Name(n, _) => n,
             a => {

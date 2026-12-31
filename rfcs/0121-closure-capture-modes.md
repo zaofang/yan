@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: #425 phase 2 (formal core); findings in Summary, main d4538a7, 2026-11-30
-- Rows: pending
+- Rows: R1587 (D1 to D3)
 
 ## Summary
 
@@ -35,7 +35,7 @@ Options:
 4. A shared heap box for an escaping `var` capture (Swift). Two names then share mutable state, against the opening of section 4.
 
 - Decision: accepted as recommended (Antonio, "any decision you need made, I accept. I accept all recommended, the most correct long-term options", message cmsg_01SJnkFw57Nxa3jfs4D1y1QnE6i3xEV1qHNXp9rzcuJfgE, 2026-11-30)
-- Row: pending
+- Row: R1587
 
 ### D2: a by-reference capture is an `inout` borrow for the closure's live range
 
@@ -52,14 +52,14 @@ Options:
 3. A shared (`let`) borrow when the body only reads. Accepts more programs, and needs a fourth Core convention. Deferred: it only relaxes D2, so it can be added later without breaking a program accepted now.
 
 - Decision: accepted as recommended (Antonio, message cmsg_01SJnkFw57Nxa3jfs4D1y1QnE6i3xEV1qHNXp9rzcuJfgE, 2026-11-30)
-- Row: pending
+- Row: R1587
 
 ### D3: what a call does
 
 A call of the closure reads and writes the captured places themselves; inside the body a by-reference capture is a place like an `inout` parameter. Because D2 excludes every other access while the closure is live, this is equal to copying each place in at the start of the call and writing it back at the end, and a backend may do either. When the call fails, the place keeps the value the closure body last gave it, as an `inout` argument does (R765). A copy capture is read-only in the body, so every call sees the value captured at creation.
 
 - Decision: accepted as recommended (Antonio, message cmsg_01SJnkFw57Nxa3jfs4D1y1QnE6i3xEV1qHNXp9rzcuJfgE, 2026-11-30)
-- Row: pending
+- Row: R1587
 
 ### D4: a Yan Core capture list is complete
 

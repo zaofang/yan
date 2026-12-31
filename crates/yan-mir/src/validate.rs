@@ -758,7 +758,7 @@ pub(crate) fn operands(i: &Inst) -> Vec<&Operand> {
     }
 }
 
-fn dsts(i: &Inst) -> Vec<Local> {
+pub(crate) fn dsts(i: &Inst) -> Vec<Local> {
     match i {
         Inst::Copy { dst, .. }
         | Inst::Load { dst, .. }

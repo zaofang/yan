@@ -1002,7 +1002,7 @@ impl Lower<'_, '_, '_> {
     }
 
     /// Elaboration's copy of a local key `k`, which raise removes (R565).
-    fn copied_key(&mut self, k: Atom, t: &Ty, at: Span) -> Atom {
+    pub(super) fn copied_key(&mut self, k: Atom, t: &Ty, at: Span) -> Atom {
         match k {
             Atom::Name(n, sp) => {
                 let place = Place {

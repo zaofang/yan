@@ -351,7 +351,7 @@ pub fn jump_targets(s: &Stmt) -> Vec<&str> {
 }
 
 /// The blocks nested directly in `s`.
-fn children(s: &Stmt) -> Vec<&Block> {
+pub fn children(s: &Stmt) -> Vec<&Block> {
     match &s.kind {
         StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
             std::iter::once(then).chain(els).collect()

@@ -94,9 +94,15 @@ impl Lower<'_, '_, '_> {
         Ok((Rhs::Closure(Box::new(clo)), ty))
     }
 
-    /// What a closure whose body is `bodies` captures, each body with the names it binds: locals
-    /// by copy, `var` parameters by reference and capabilities by name (4.6). The one scan of a
-    /// closure's captures (#3482).
+    /// Whether a closure captures `n` by reference: a `var` or an `inout` parameter (R1587).
+    pub(super) fn by_reference(&self, n: &str) -> bool {
+        let param = |p: &crate::P| p.name == n && p.conv == Conv::Inout;
+        self.sig.params.iter().any(param) || self.mutable.contains(n) && self.locals.contains_key(n)
+    }
+
+    /// What a closure whose body is `bodies` captures, each body with the names it binds: a
+    /// name by reference or by copy, and capabilities by name (4.6). The one scan of a closure's
+    /// captures (#3482).
     pub(super) fn captures_of(
         &self,
         bodies: Vec<(&[String], &j::Expr)>,
@@ -121,12 +127,7 @@ impl Lower<'_, '_, '_> {
                     }
                     return;
                 }
-                let inout = self
-                    .sig
-                    .params
-                    .iter()
-                    .any(|p| p.name == n && p.conv == Conv::Inout);
-                if inout {
+                if self.by_reference(n) {
                     captures.push((Conv::Inout, n.to_owned(), e.span));
                 } else if self.locals.contains_key(n)
                     || self.sig.caps.iter().any(|c| c == n)

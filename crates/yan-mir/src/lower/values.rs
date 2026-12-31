@@ -1101,10 +1101,21 @@ impl<'a, 'm> Fn<'a, 'm> {
         let mut vals = Vec::new();
         let mut captured_owners = Vec::new();
         for (conv, n, _) in &c.captures {
-            if *conv == y::Conv::Inout {
-                return unsupported("an `inout` capture");
-            }
             let v = self.name(n)?.clone();
+            if *conv == y::Conv::Inout {
+                captured_owners.push(Shape::Scalar(Ty::Unit));
+                vals.push(self.cell_of(n, &v)?);
+                caps.push(Capture {
+                    name: n.clone(),
+                    shape: v.shape,
+                    handler: v.handler,
+                    by_ref: true,
+                });
+                if let Some(t) = self.tys.get(n) {
+                    tys.insert(n.clone(), *t);
+                }
+                continue;
+            }
             let slots = Self::ops(&v);
             if yan_check::own::env_owns(*conv) {
                 captured_owners.push(v.shape.clone());
@@ -1119,18 +1130,28 @@ impl<'a, 'm> Fn<'a, 'm> {
                 // A `sink` capture moves the value in: its slots are the closure's now.
                 slots
             });
-            caps.push((n.clone(), v.shape, v.handler));
+            caps.push(Capture {
+                name: n.clone(),
+                shape: v.shape,
+                handler: v.handler,
+                by_ref: false,
+            });
             if let Some(t) = self.tys.get(n) {
                 tys.insert(n.clone(), *t);
             }
         }
         for n in yan_core::facts::cap_args(&c.body) {
-            if !self.caps.contains_key(&n) || caps.iter().any(|(name, ..)| name == &n) {
+            if !self.caps.contains_key(&n) || caps.iter().any(|c| c.name == n) {
                 continue;
             }
             if let Some(v) = self.names.get(&n) {
                 vals.extend(Self::ops(v));
-                caps.push((n, v.shape.clone(), v.handler));
+                caps.push(Capture {
+                    name: n,
+                    shape: v.shape.clone(),
+                    handler: v.handler,
+                    by_ref: false,
+                });
             }
         }
         let Shape::Fn(ps, ret) = want else {

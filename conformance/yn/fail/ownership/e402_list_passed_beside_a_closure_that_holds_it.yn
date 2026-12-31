@@ -1,0 +1,19 @@
+-- spec: 4.6, 4.3
+-- rows: R1587
+-- note: `each` walks the list while the closure grows it; the closure captures the `var` itself, so the call takes the list twice
+-- expect: E402 at 18:16
+
+each(xs: List[int], f: (int) -> int) -> int =
+  var total = 0
+  for x in xs
+    total += f(x)
+  total
+
+grow(var xs: List[int], x: int) -> int =
+  xs.append(x)
+  len(xs)
+
+main() uses io =
+  var xs = [1, 2, 3]
+  let n = each(xs, x -> grow(&xs, x))
+  io.print("\(n) \(xs)")

@@ -1,0 +1,12 @@
+-- spec: 4.6, 4.3
+-- rows: R1587
+-- note: `next` reads `n` itself, not a copy, so `n` may not change before the last call of `next`; a `let` copy would be the value of the moment
+-- expect: E402 at 9:3
+
+main() uses io =
+  var n = 1
+  let next: () -> int = () -> n + 1
+  n = 7
+  io.print("\(next())")
+  n = 8
+  io.print("\(n)")
