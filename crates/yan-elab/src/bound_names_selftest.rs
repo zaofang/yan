@@ -371,6 +371,18 @@ fn a_type_parameter_named_like_a_module_type_is_e230() {
     assert_eq!(e230(&yn(yn_src)).len(), 1, "{:?}", errors(&yn(yn_src)));
 }
 
+/// A type parameter of a std item is that parameter beside a type of its name (R1498, #4816).
+#[test]
+fn a_type_parameter_of_a_std_item_is_its_own_beside_a_module_type() {
+    for name in ["T", "A", "K", "S"] {
+        let src = format!(
+            "type {name} = {{ n: int }}\n\nmain() uses io =\n  let ys = [3, 1]\n  let x = {name}(n: 4)\n  \
+             with alloc = Global()\n    io.print(\"\\(sorted(ys)) \\(x.n)\")\n"
+        );
+        assert_eq!(errors(&yn(&src)), Vec::<String>::new(), "{src}");
+    }
+}
+
 /// A field's type may be `dyn` of a trait of the module, declared before or after it (R1004, #4794).
 #[test]
 fn a_field_may_be_dyn_of_a_module_trait() {

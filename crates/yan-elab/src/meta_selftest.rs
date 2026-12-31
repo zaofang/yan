@@ -656,3 +656,26 @@ main() uses io =
         .collect();
     assert_eq!(at, ["E221 7:11", "E200 8:11"], "{d:?}");
 }
+
+/// The words of a string literal name no item: the module name in a `DeclInfo` is `main` here, and a
+/// run that reached `main` would be refused for its `io` (E268, #4817).
+#[test]
+fn a_word_in_a_literal_reaches_no_item() {
+    let src = "@attribute\n\
+        describe(d: DeclInfo, key: str) -> List[Decl] = [meta.const_item(key, shape(d))]\n\n\
+        shape(d: DeclInfo) -> str = \"\\(d.name) of the main module\"\n\n\
+        @describe(key: \"five_decl\")\n\
+        five() -> int = 5\n\n\
+        main() uses io = io.print(five_decl)\n";
+    let (ast, _) = yan_yn::parse("main.yn", src);
+    let (h, _) = yan_yn::lower("main.yn", src, &ast).expect("lowers");
+    let opts = Options {
+        yn: true,
+        ..Options::default()
+    };
+    let (m, d) = elaborate("main.yn", src, &h, opts).expect("supported");
+    assert!(d.iter().all(|d| !d.code.starts_with('E')), "{d:?}");
+    let mut out = Vec::new();
+    yan_interp::run(&m, &mut out).expect("runs");
+    assert_eq!(out, b"five of the main module\n");
+}

@@ -4,7 +4,8 @@ const SHAPES: &str = "pub class Rect:\n    pub w: int\n    pub h: int\n\n\
 pub type Shape = Square(side: int) | Wide(rect: Rect)\n\n\
 pub limit: int = 100\n\n\
 pub def area(s: Shape) -> int:\n    match s:\n        case Square(side=n):\n            return n * n\n        case Wide(rect=r):\n            return r.w * r.h\n\n\
-pub def clamp(n: int) -> int:\n    if n > limit:\n        return limit\n    return n\n";
+pub def clamp(n: int) -> int:\n    if n > limit:\n        return limit\n    return n\n\n\
+pub def only[T](take t: T) -> list[T]:\n    return [t]\n";
 
 const REPORT: &str = "pub def twice(r: shapes.Rect) -> int:\n    return shapes.clamp(shapes.area(shapes.Wide(rect=r))) * 2\n";
 
@@ -54,6 +55,13 @@ fn a_qualified_name_pulls_the_item_and_what_it_names() {
 fn a_variant_and_a_pattern_may_be_qualified() {
     let main = "pub def main() uses io:\n    match shapes.Square(side=3):\n        case shapes.Square(side=n):\n            io.print(str(n))\n        case shapes.Wide(rect=r):\n            io.print(\"wide\")\n";
     assert_eq!(run(main).as_deref(), Ok("3\n"));
+}
+
+/// A type parameter of a function copied from another module does not see the module's types (#4816).
+#[test]
+fn a_type_may_share_a_name_with_a_type_parameter_of_another_module() {
+    let main = "class T:\n    n: int\n\npub def main() uses io:\n    io.print(str(shapes.only(T(n=4).n)))\n";
+    assert_eq!(run(main).as_deref(), Ok("[4]\n"));
 }
 
 #[test]

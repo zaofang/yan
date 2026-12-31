@@ -937,6 +937,12 @@ impl Globals {
                     }
                 }
                 let mut name = path.join(".");
+                // A type parameter of a std item or of one copied from another module is that
+                // parameter also where the module has a type of its name (#4816); in the module's
+                // own items the two are E230.
+                if a.is_empty() && self.scope.borrow().contains(&name) {
+                    return Ok(Ty::Param(name));
+                }
                 // A std type named through its module, as `i18n.Locale`.
                 if let [_, last] = path.as_slice()
                     && ty::collection(last).is_some()
