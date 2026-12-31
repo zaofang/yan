@@ -16,7 +16,10 @@ fn a_wrapped_line_keeps_the_text_in_its_interpolations() {
     let long = "a".repeat(80);
     let src = format!("f(xs: List[str]) -> str = g(\"{long}\", \"\\(\", \".join(xs)) b\")\n");
     let text = formatted(&src);
-    assert!(text.contains("\n    \"\\(\", \".join(xs)) b\",\n"), "{text}");
+    assert!(
+        text.contains("\n    \"\\(\", \".join(xs)) b\",\n"),
+        "{text}"
+    );
 }
 
 #[test]
