@@ -1,0 +1,4 @@
+# The longest test starts first, so that the others overlap it.
+[[profile.default.overrides]]
+filter = 'test(=built_programs_match_the_interpreter)'
+priority = 100
