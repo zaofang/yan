@@ -79,9 +79,16 @@ fn packed(of: Stored, images: &[u64]) -> Vec<Byte> {
     images
         .chunks(of.stride())
         .flat_map(|image| {
-            let mut b = vec![0; of.size()];
-            e.pack(image, &mut b);
-            b.into_iter().map(Byte::Init)
+            let [low, high] = [0, 0xff].map(|fill| {
+                let mut b = vec![fill; of.size()];
+                e.pack(image, &mut b);
+                b
+            });
+            // `pack` leaves the padding, which differs.
+            low.into_iter().zip(high).map(|(a, b)| match a == b {
+                true => Byte::Init(a),
+                false => Byte::Uninit,
+            })
         })
         .collect()
 }
@@ -692,7 +699,7 @@ impl Machine<'_> {
             data = grown;
         }
         let at = data + (n * len) as u64;
-        self.mem.write(at, &vec![Byte::Init(0); n]);
+        self.mem.write(at, &vec![Byte::Uninit; n]);
         *self.lists.get_mut(&h).expect("looked up above") = List {
             len: len + 1,
             cap,
@@ -1728,7 +1735,7 @@ impl Machine<'_> {
                 let len = self.list(a[0])?.len;
                 let (of, mut bytes) = self.elem_range(a[0], 0, len)?;
                 let at = yan_rt::list::insert_at(a[1].int(), len) * of.size();
-                bytes.splice(at..at, vec![Byte::Init(0); of.size()]);
+                bytes.splice(at..at, vec![Byte::Uninit; of.size()]);
                 self.set_elems(a[0], len + 1, &bytes)?;
                 Val::I(i128::from(self.list(a[0])?.data) + at as i128)
             }
