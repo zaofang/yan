@@ -4,8 +4,9 @@ uv run python -m tools.llvm_debug [--yan target/release/yan]
 
 Builds a program of two modules through LLVM and through Cranelift. In both, the code of each
 function must name the lines of its own file and set up a frame, and `gdb`, where there is one,
-must stop on a line of the second module and name every caller with its line. The generator is
-built beside a copy of `yan`, so the given one stays as it is.
+must stop on a line of the second module and name every caller with its line. The same package in
+another directory must give the same bytes (19.5, #4783). The generator is built beside a copy of
+`yan`, so the given one stays as it is.
 """
 
 import argparse
@@ -90,10 +91,12 @@ def main() -> int:
     bad = []
     with tempfile.TemporaryDirectory() as t:
         tmp = Path(t).resolve()
-        (tmp / "src").mkdir()
         files = {"package.yag": MANIFEST, "src/main.yn": MAIN, "src/deep.yn": DEEP}
-        for name, text in files.items():
-            (tmp / name).write_text(text, encoding="utf-8")
+        places = [tmp / "here", tmp / "over/there"]
+        for place in places:
+            (place / "src").mkdir(parents=True)
+            for name, text in files.items():
+                (place / name).write_text(text, encoding="utf-8")
         for backend in ("cranelift", "llvm"):
             at = tmp / backend
             at.mkdir()
@@ -102,8 +105,12 @@ def main() -> int:
             os.symlink(given.parent / "libyan_rt.a", at / "libyan_rt.a")
             if backend == "llvm":
                 llvm_gen.put_beside(yan)
-            run(yan, "build", "--release", "src/main.yn", "-o", at / "main", cwd=tmp)
-            problems = wrong(at / "main") + (stops(at / "main") if debugger else [])
+            for place in places:
+                run(yan, "build", "--release", "src/main.yn", "-o", place / "main", cwd=place)
+            exes = [place / "main" for place in places]
+            problems = wrong(exes[0]) + (stops(exes[0]) if debugger else [])
+            if exes[0].read_bytes() != exes[1].read_bytes():
+                problems.append("the build depends on the directory of its sources")
             bad += [f"{backend}: {p}" for p in problems]
     print("\n".join(bad) or f"llvm_debug: agree{'' if debugger else ', with no gdb to stop them'}")
     return 1 if bad else 0

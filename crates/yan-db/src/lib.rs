@@ -1119,6 +1119,25 @@ pub fn file_of_item<'a>(files: &'a [(String, PathBuf)], item: &str) -> Option<&'
         .map(|(_, f)| f.as_path())
 }
 
+/// The path under which a release build of `source` records `file` (19.5): relative to the package
+/// of `source`, after the package's name in another package, and the bare file name outside any. It
+/// does not depend on where the sources lie.
+pub fn recorded_path(db: &dyn Db, source: &Path, file: &Path) -> PathBuf {
+    let packages = PackageGraph::get(db).packages(db);
+    let bare = || PathBuf::from(file.file_name().unwrap_or(file.as_os_str()));
+    let Some(p) = owner(packages, file) else {
+        return bare();
+    };
+    let within = file
+        .strip_prefix(&p.root)
+        .map_or_else(|_| bare(), Into::into);
+    match (&p.name, owner(packages, source)) {
+        (_, Some(of)) if of.root == p.root => within,
+        (Some(name), _) => Path::new(name).join(within),
+        (None, _) => within,
+    }
+}
+
 /// `file` and every module of any package its link copies from or names, directly or through
 /// each other: a module holding an impl of a linked type counts though nothing names it.
 #[salsa::tracked(returns(ref))]

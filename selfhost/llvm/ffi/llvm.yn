@@ -894,9 +894,13 @@ place_added(var m: Module, p: Ptr[c_void]) -> Place uses none =
   m.places.append(p)
   Place(len(m.places) - 1)
 
+--- The file at `path`. A relative path is one from the package root (19.5), where a debugger is then started.
 pkg source_file(var m: Module, path: str) -> Place uses llvm =
   var dir = path.split("/")
-  let name = dir.pop()
+  var name = dir.pop()
+  if not path.startswith("/")
+    dir = ["."]
+    name = path
   unsafe  -- safety: the counts are those of the views (6.8: targets live)
     let p = `LLVMDIBuilderCreateFile`(m.d.raw(), name.bytes().to_list(), "/".join(dir).bytes().to_list())
     place_added(&m, p)
