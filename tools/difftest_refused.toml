@@ -87,5 +87,6 @@ issue = "#1244"
 what = "`dyn` values"
 programs = [
     "conformance/yn/run/items/dyn_capability_method.yn",
+    "conformance/yn/run/items/dyn_field.yn",
     "conformance/yn/run/items/dyn_std_trait.yn",
 ]

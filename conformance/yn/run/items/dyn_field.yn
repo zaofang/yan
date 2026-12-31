@@ -1,0 +1,38 @@
+-- spec: 10.2, 7.2
+-- rows: R1004
+-- note: `dyn Trait` is a type, so a record's field and a variant's field have it, also when the trait is declared after them; a call on the field runs the method of the boxed value's own type
+-- stdout:
+-- 3
+-- 40
+-- 40
+-- none
+
+type Slot = { name: str, gauge: dyn Gauge }
+
+type Reading = Taken(gauge: dyn Gauge) | Missed()
+
+type Plain = { n: int }
+
+type Tens = { n: int }
+
+trait Gauge
+  level(self) -> int
+
+impl Gauge for Plain
+  level(self) -> int = self.n
+
+impl Gauge for Tens
+  level(self) -> int = self.n * 10
+
+show(r: Reading) -> str =
+  match r
+    Taken(gauge) -> "\(gauge.level())"
+    Missed() -> "none"
+
+main() uses io =
+  let a = Slot(name: "a", gauge: Plain(n: 3) as dyn Gauge)
+  let b = Slot(name: "b", gauge: Tens(n: 4) as dyn Gauge)
+  io.print("\(a.gauge.level())")
+  io.print("\(b.gauge.level())")
+  io.print(show(Taken(Tens(n: 4) as dyn Gauge)))
+  io.print(show(Missed()))
