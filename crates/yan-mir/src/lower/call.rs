@@ -153,6 +153,13 @@ impl<'a, 'm> Fn<'a, 'm> {
         if self.hooked_call(id, c, dst.clone())? {
             return Ok(());
         }
+        if matches!(
+            id,
+            id::STD_LIST_MUT_VIEW | id::STD_ENCODING_BYTEARRAY_MUT_VIEW
+        ) && let [y::Arg::Place(p, _)] = c.args.as_slice()
+        {
+            return self.mut_view_of(p, dst.as_ref());
+        }
         let args = Self::value_args(c)?;
         if [
             id::STD_ITER_OPS_DONE,
@@ -398,6 +405,9 @@ impl<'a, 'm> Fn<'a, 'm> {
             id::STD_LIST_INSORT,
             id::STD_LIST_INDEX,
             id::STD_LIST_CONTAINS,
+            id::STD_MUT_SLICES_REVERSE,
+            id::STD_MUT_SLICES_SORT,
+            id::STD_MUT_SLICES_SORT_UNSTABLE,
         ]
         .contains(&id)
         {

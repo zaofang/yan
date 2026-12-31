@@ -153,14 +153,10 @@ pub(crate) enum Value {
     List(Vec<Value>),
     /// A `View[T]` (4.5): the run of elements it borrows.
     View(Run),
-    /// A `MutView[T]` (4.5): `len` elements from `start` of the list in stack slot `at`, the
-    /// place it borrows. That place outlives the view and keeps its list in that slot while the
-    /// view lives (4.3, E402), so the view reads and writes the elements there, copying none.
-    MutView {
-        at: usize,
-        start: usize,
-        len: usize,
-    },
+    /// A `MutView[T]` (4.5): the place it borrows, which outlives the view and keeps its list
+    /// where it is while the view lives (4.3, E402), so the view reads and writes the elements
+    /// there, copying none.
+    MutView(Rc<mutview::Lent>),
     /// A `StrView` (4.5): the bytes of a `str` it borrows.
     StrView(strview::Text),
     /// Insertion-ordered; removal keeps the order of the rest (std.dict).

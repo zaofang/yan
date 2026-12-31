@@ -384,9 +384,8 @@ pub(super) fn show(v: &Value, nested: bool) -> String {
         View(run) => format!("[{}]", join(run.elems())),
         // A `StrView` shows as the `str` of its chars.
         StrView(t) => show(&Str(t.as_str().into()), nested),
-        // A `MutView` reaches `show` as its `View` (`std.mut_slices.view`), which reads the
-        // borrowed list; one inside another value has nothing here to read (#2446 gap).
-        MutView { len, .. } => format!("MutView(len={len})"),
+        // A `MutView` is shown as the `View` of its run (`Site::views`).
+        MutView(m) => format!("MutView(len={})", m.len),
         Dict(d) => {
             let kvs: Vec<String> = d
                 .iter()

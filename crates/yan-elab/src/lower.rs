@@ -153,6 +153,9 @@ struct Lower<'a, 'c, 's> {
     /// `&` of a field or element passes a temporary, stored back after the call's statement
     /// (`copyback`).
     writeback: Vec<(String, Place, Span)>,
+    /// Each `MutView` made of a lent temporary, with the temporary: a call that takes the view
+    /// writes the temporary.
+    viewed: Vec<(String, String)>,
     /// The parameter type, argument type and span of each argument `args` lowered.
     arg_tys: Vec<(Ty, Ty, Span)>,
     /// The type the enclosing context expects of the call being lowered; infers a type
@@ -694,6 +697,7 @@ fn function_body_with(
         bound: Vec::new(),
         sites: HashMap::new(),
         writeback: Vec::new(),
+        viewed: Vec::new(),
         arg_tys: Vec::new(),
         want_ret: None,
         handlers: Vec::new(),

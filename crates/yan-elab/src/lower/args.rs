@@ -155,7 +155,7 @@ impl Lower<'_, '_, '_> {
         }));
         written.extend(super::written::args_written(args));
         written.extend(recv.and_then(super::written::root_name).map(|(n, _)| n));
-        let mut lent: Vec<(String, Atom)> = Vec::new();
+        let mut lent: Vec<(Place, Atom)> = Vec::new();
         let mut deferred: Vec<(usize, Place, Ty, Span)> = Vec::new();
         // The places the `let` arguments so far borrow for the call (RFC 0213 D3).
         let mut lent_args = Vec::new();
@@ -264,7 +264,7 @@ impl Lower<'_, '_, '_> {
                 (_, true) if matches!(p.ty, Ty::MutView(_)) => {
                     let mark = self.out.len();
                     let shared = lent.len();
-                    let (a, t, _) = self.mut_view_arg(e, &p.ty, &mut lent, sp)?;
+                    let (a, t) = self.mut_view_arg(e, &p.ty, &mut lent, &written, sp)?;
                     // A whole list's view is made once every argument has run (RFC 0191 D2), as
                     // an `&` place is read; a slice's bounds run here, in source order. A later
                     // slice cannot take a view not made yet, so it makes its own.
@@ -312,6 +312,16 @@ impl Lower<'_, '_, '_> {
                     let w = (!matches!(w, Ty::Coll("iter", _))
                         && (lambda || !self.unbound_param(&w)))
                     .then_some(w);
+                    // `None` alone says nothing of `T` in `T | None`.
+                    if w.is_none()
+                        && matches!(e.kind, j::ExprKind::Lit(j::Lit::None))
+                        && matches!(p.ty, Ty::Option(_))
+                    {
+                        let t = self.ty_text(&p.ty);
+                        let msg = yan_diag::message("E241.annotate_type_none", &[("t", &t)]);
+                        self.err("E241", sp, msg);
+                        continue;
+                    }
                     let (a, t) = self.atom(e, w.as_ref())?;
                     // A list where a `MutView` is expected is lent with `&` (4.5).
                     if let (Ty::MutView(_), Ty::List(_)) = (&p.ty, &t) {
@@ -339,6 +349,8 @@ impl Lower<'_, '_, '_> {
                         (a, t)
                     };
                     let (r, t) = self.widen(Rhs::Atom(a), t, Some(&p.ty), sp)?;
+                    // An argument typed without the parameter still open takes its `Some` here.
+                    let (r, t) = self.inject(r, t, Some(&p.ty), sp);
                     let a = self.tmp(&t, r, sp);
                     // A copied name that this call's arguments or the call itself may change is
                     // read where it stands (RFC 0191 D2): `h(x, bump(&x))`, `g(&x, x)`.
@@ -476,7 +488,12 @@ impl Lower<'_, '_, '_> {
 
     /// `pl` with each copied index name that the call may change read now: `&xs[i]` names the
     /// element `i` held when the argument ran, though its read waits for the call.
-    fn pin_indexes(&mut self, mut pl: Place, written: &HashSet<String>, at: Span) -> Place {
+    pub(super) fn pin_indexes(
+        &mut self,
+        mut pl: Place,
+        written: &HashSet<String>,
+        at: Span,
+    ) -> Place {
         for p in &mut pl.projs {
             if let Proj::Index(Atom::Name(n, _)) = p
                 && self.may_change(written, n)

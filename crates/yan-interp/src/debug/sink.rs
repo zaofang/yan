@@ -325,6 +325,7 @@ impl Builder {
                             let o = match a {
                                 ArgC::Val(o) => *o,
                                 ArgC::Inout(r) | ArgC::Let(r) => Opnd::reg(*r),
+                                ArgC::Place(p) => Opnd::reg(caller.places[*p as usize].root),
                             };
                             self.dep(&l.cur, caller, o).into_iter().collect()
                         })

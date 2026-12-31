@@ -360,6 +360,8 @@ pub(crate) enum ArgC {
     /// callee that only reads it, copied otherwise (4.3, `crate::lend`).
     Let(Reg),
     Val(Opnd),
+    /// The place in `Code::places` that a `MutView` borrows (4.5).
+    Place(u32),
 }
 
 #[derive(Debug)]
@@ -372,6 +374,9 @@ pub(crate) struct Site {
     pub id: Option<Id>,
     pub mode: Mode,
     pub fs_grants: Vec<Reg>,
+    /// Whether an argument of this native call may hold a `MutView` it reads the elements of, as
+    /// `std.fmt.show` of a tuple of views does.
+    pub views: bool,
     /// Whether a `shield` is open around the call, in its frame (R812).
     pub shield: bool,
 }
@@ -2780,6 +2785,9 @@ impl<'g, 'm> FnC<'g, 'm> {
         } else {
             Vec::new()
         };
+        let views = matches!(&c.path[..], [s, m, _] if s == "std" && (m == "fmt" || m == "cmp"))
+            && (c.targs.iter())
+                .any(|t| matches!(t, TArg::Type(t) if yan_core::type_text(t).contains("MutView[")));
         for (i, a) in c.args.iter().enumerate() {
             // A library capability only gates the call (12.2); the foreign function never sees it.
             if foreign && matches!(a, Arg::Cap(..)) {
@@ -2788,7 +2796,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             let r = match a {
                 Arg::Value(Conv::Inout, Atom::Name(n, _), _) => Ok(ArgC::Inout(self.reg_of(n))),
                 Arg::Value(Conv::Let, a @ Atom::Name(..), _) => self.atom(a).map(|o| {
-                    if o.konst().is_none() {
+                    if o.konst().is_none() && !views {
                         ArgC::Let(o.idx() as Reg)
                     } else {
                         ArgC::Val(o)
@@ -2797,6 +2805,9 @@ impl<'g, 'm> FnC<'g, 'm> {
                 Arg::Value(_, a, _) => {
                     let ty = want.get(i).and_then(Option::as_ref);
                     self.typed_atom(a, ty).map(ArgC::Val)
+                }
+                Arg::Place(p, _) if yan_core::lent::makes_mut_view(&c.path) => {
+                    self.place(p).map(ArgC::Place)
                 }
                 // A call `yan_core::lent::unlend` leaves keeps its place (E017).
                 Arg::Place(..) => Err(yan_diag::message(
@@ -2981,6 +2992,7 @@ impl<'g, 'm> FnC<'g, 'm> {
                 .filter(|a| match a {
                     ArgC::Inout(q) | ArgC::Let(q) => *q == r,
                     ArgC::Val(o) => o.konst().is_none() && o.idx() == r as usize,
+                    ArgC::Place(p) => self.code.places[*p as usize].root == r,
                 })
                 .count()
         };
@@ -3011,6 +3023,7 @@ impl<'g, 'm> FnC<'g, 'm> {
             id: registry::id(&name),
             name: name.into(),
             mode,
+            views,
             shield: self.in_shield(),
         });
         Some(self.code.sites.len() as u32 - 1)
@@ -3081,7 +3094,7 @@ fn intrinsic_op(name: &str, args: &[ArgC], dst: Reg, site: u32) -> Option<Op> {
         .map(|a| match a {
             ArgC::Val(o) => Some(*o),
             ArgC::Let(r) => Some(Opnd::reg(*r)),
-            ArgC::Inout(_) => None,
+            ArgC::Inout(_) | ArgC::Place(_) => None,
         })
         .collect::<Option<_>>()?;
     let cmp = |op: &str| {

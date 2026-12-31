@@ -9,6 +9,9 @@
 //! the store, and a `let` that binds a place's root, or an assignment into one, would run
 //! between the call and the store; Yan Core has none of these (E017), as elaboration catches
 //! such a call with `try` or into a temporary first (R765).
+//!
+//! A call that makes a `MutView` keeps its place: the view borrows the list or `bytearray` where it lies, and is read and
+//! written after that call has returned (4.5).
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -25,6 +28,12 @@ pub struct Unlent {
     /// The function or test, by its path in the module.
     pub item: String,
     pub at: Span,
+}
+
+/// Whether a call of `path` makes a `MutView` of the list or `bytearray` at its argument.
+pub fn makes_mut_view(path: &[String]) -> bool {
+    matches!(path, [s, l, f] if s == "std" && l == "list" && f == "mut_view")
+        || matches!(path, [s, e, b, f] if s == "std" && e == "encoding" && b == "bytearray" && f == "mut_view")
 }
 
 /// Whether any call in `m` takes a place argument.
@@ -352,6 +361,9 @@ impl Walk<'_> {
             }
             _ => return None,
         };
+        if makes_mut_view(&c.path) {
+            return None;
+        }
         // Every place is typed before any is replaced, so a call either keeps all its places
         // or takes all of them through variables.
         let mut tys = Vec::new();

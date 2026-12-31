@@ -6,10 +6,11 @@ use std::rc::Rc;
 
 use crate::bind::{self, Bind};
 use crate::compile::*;
+use crate::mutview::{Elems, Lent, Lists, Root, Step};
 use crate::pat_lit::PatLit;
 use crate::{
-    Frame, Interp, Operand, R, Stop, Value, data, out_of_range, panic, panic_fields, panic_with,
-    unsupported,
+    Frame, Interp, Operand, R, Run, Stop, Value, data, out_of_range, panic, panic_fields,
+    panic_with, unsupported,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -282,13 +283,23 @@ fn float_op(op: FloatOp, a: f64, b: f64) -> Scalar {
     }
 }
 
-fn field<'v>(v: &'v Value, f: &str) -> Option<&'v Value> {
+pub(crate) fn field<'v>(v: &'v Value, f: &str) -> Option<&'v Value> {
     match v {
         Value::Data { fields, .. } => fields.iter().find(|(n, _)| n == f).map(|(_, v)| v),
         Value::Tuple(xs) => f
             .strip_prefix('_')
             .and_then(|i| i.parse::<usize>().ok())
             .and_then(|i| xs.get(i)),
+        _ => None,
+    }
+}
+
+pub(crate) fn field_mut<'v>(v: &'v mut Value, f: &str) -> Option<&'v mut Value> {
+    match v {
+        Value::Data { fields, .. } => fields.iter_mut().find(|(n, _)| **n == *f).map(|(_, v)| v),
+        Value::Tuple(xs) => (f.strip_prefix('_'))
+            .and_then(|i| i.parse::<usize>().ok())
+            .and_then(|i| xs.get_mut(i)),
         _ => None,
     }
 }
@@ -1748,6 +1759,8 @@ impl<'o> Vm<'o> {
             let v = match a {
                 ArgC::Inout(r) => mem::take(&mut self.stack[base + *r as usize]),
                 ArgC::Val(o) => dup(self.val(code, base, *o)),
+                // `call_site` reads it where it is.
+                ArgC::Place(_) => Value::Unit,
                 ArgC::Let(r) => {
                     let at = base + *r as usize;
                     match &self.stack[at] {
@@ -1997,22 +2010,37 @@ impl<'o> Vm<'o> {
                 return Ok(self.finish_code_call(base, s, new_base, r, rebox));
             }
             // `&xs` where a `MutView[T]` is expected (4.5): the view names the slot `xs` goes
-            // back to when the call returns, and the list stays there while the view lives.
-            Target::Native if s.id == Some(yan_std::registry::id::STD_LIST_MUT_VIEW) => {
-                let Some(ArgC::Inout(r)) = s.args.first() else {
-                    return unsupported("`std.list.mut_view` of a value that is no place");
+            // back to when the call returns, or the place of a list in a field or an element, and
+            // the list stays there while the view lives.
+            Target::Native
+                if matches!(
+                    s.id,
+                    Some(
+                        yan_std::registry::id::STD_LIST_MUT_VIEW
+                            | yan_std::registry::id::STD_ENCODING_BYTEARRAY_MUT_VIEW
+                    )
+                ) =>
+            {
+                let m = match s.args.first() {
+                    Some(ArgC::Inout(r)) => {
+                        let at = base + *r as usize;
+                        self.stack[at] = mem::take(&mut self.stack[new_base]);
+                        self.lend(Root::Slot(at), Vec::new())
+                    }
+                    Some(ArgC::Place(p)) => self.lend_place(code, base, &code.places[*p as usize]),
+                    _ => unsupported("a `MutView` of a value that is no place"),
                 };
-                let at = base + *r as usize;
-                let len = match &self.stack[new_base] {
-                    Value::List(xs) => xs.len(),
-                    v => return unsupported(format!("a `MutView` of {v:?}")),
-                };
-                self.stack[at] = mem::take(&mut self.stack[new_base]);
-                Ok(Value::MutView { at, start: 0, len })
+                Ok(m?)
             }
             Target::Native
                 if let Some((id, b)) = s.id.and_then(|id| Some((id, bind::get(id)?))) =>
             {
+                if s.views {
+                    for i in new_base..new_base + nargs {
+                        let v = mem::take(&mut self.stack[i]);
+                        self.stack[i] = self.settled(v)?;
+                    }
+                }
                 let before = self
                     .counting_allocs()
                     .then(|| self.inout_sizes(s, new_base));
@@ -2114,7 +2142,11 @@ impl<'o> Vm<'o> {
                     ));
                 }
                 let (stack, args) = self.stack.split_at_mut(new_base);
-                crate::foreign::call(&e, &s.name, stack, args)?
+                let mut lists = Lists {
+                    stack,
+                    mutexes: &mut self.it.mutexes,
+                };
+                crate::foreign::call(&e, &s.name, &mut lists, args)?
             }
             Target::Native => {
                 let before = self
@@ -2188,14 +2220,17 @@ impl<'o> Vm<'o> {
                         None => return out_of_range(*i, len),
                     }
                 }
-                (Proj_::Index(i), Value::MutView { at, start, len }) => {
+                (Proj_::Index(i), Value::MutView(m)) => {
                     let Value::Int(i) = self.val(code, base, *i) else {
                         return unsupported("non-integer index");
                     };
-                    let run = self.mut_view_run(*at, *start, *len)?;
-                    match usize::try_from(*i).ok().and_then(|k| run.get(k)) {
-                        Some(v) => v,
-                        None => return out_of_range(*i, *len),
+                    let Some(k) = usize::try_from(*i).ok().filter(|k| *k < m.len) else {
+                        return out_of_range(*i, m.len);
+                    };
+                    match m.list(&self.stack, &self.it.mutexes) {
+                        Some(Value::List(xs)) => &xs[m.start + k],
+                        Some(Value::ByteArray(b)) => return Ok(Value::Int(b[m.start + k].into())),
+                        v => return unsupported(format!("a `MutView` whose list is gone: {v:?}")),
                     }
                 }
                 (Proj_::Index(i), Value::View(run)) => {
@@ -2258,14 +2293,14 @@ impl<'o> Vm<'o> {
                 return unsupported("non-integer index");
             }
         }
-        if let (Some(Proj_::Index(i)), Value::MutView { at, start, len }) =
+        if let (Some(Proj_::Index(i)), Value::MutView(m)) =
             (p.projs.first(), &self.stack[base + p.root as usize])
         {
-            let (at, start, len) = (*at, *start, *len);
+            let m = Rc::clone(m);
             let Value::Int(i) = *self.val(code, base, *i) else {
                 unreachable!("checked")
             };
-            return self.write_through(code, base, (at, start, len), i, &p.projs[1..], v);
+            return self.write_through(code, base, &m, i, &p.projs[1..], v);
         }
         // Through a guard, or a mutex's `get_mut` anywhere on the path, the walk starts at the
         // protected value, which moves out of its mutex.
@@ -2354,39 +2389,125 @@ impl<'o> Vm<'o> {
 }
 
 impl Vm<'_> {
-    /// The elements a `MutView` borrows: `len` from `start` of the list in slot `at`.
-    pub(crate) fn mut_view_run(&self, at: usize, start: usize, len: usize) -> R<&[Value]> {
-        match self.stack.get(at) {
-            Some(Value::List(xs)) if start + len <= xs.len() => Ok(&xs[start..start + len]),
-            v => unsupported(format!("a `MutView` whose list is gone: {v:?}")),
-        }
+    /// The `MutView` of the whole list `path` leads to from `root`.
+    fn lend(&self, root: Root, path: Vec<Step>) -> R<Value> {
+        let mut m = Lent {
+            root,
+            path,
+            start: 0,
+            len: 0,
+        };
+        m.len = match m.list(&self.stack, &self.it.mutexes) {
+            Some(Value::List(xs)) => xs.len(),
+            Some(Value::ByteArray(b)) => b.len(),
+            v => return unsupported(format!("a `MutView` of {v:?}")),
+        };
+        Ok(Value::MutView(Rc::new(m)))
     }
 
-    /// Store `v` at element `i` of the `MutView` over `(at, start, len)`, then down `rest`.
+    /// The `MutView` of the list at the place `p`: in a field or an element, or under a guard or
+    /// another `MutView`.
+    fn lend_place(&self, code: &Code, base: usize, p: &PlaceC) -> R<Value> {
+        let slot = base + p.root as usize;
+        let (mut root, mut path, mut rest) = (Root::Slot(slot), Vec::new(), &p.projs[..]);
+        if let Some((m, k)) = self.mutex_on_path(code, base, p) {
+            (root, rest) = (Root::Mutex(m), &rest[k + 1..]);
+        }
+        let index = |i: &Opnd| match self.val(code, base, *i) {
+            Value::Int(i) => Ok(*i),
+            _ => unsupported("non-integer index"),
+        };
+        if let (Value::MutView(m), [Proj_::Index(i), deeper @ ..]) = (&self.stack[slot], rest) {
+            let i = index(i)?;
+            let Some(k) = usize::try_from(i).ok().filter(|k| *k < m.len) else {
+                return out_of_range(i, m.len);
+            };
+            (root, path, rest) = (m.root, m.path.clone(), deeper);
+            path.push(Step::Index(m.start + k));
+        }
+        for proj in rest {
+            let step = match proj {
+                Proj_::Field(f) => Step::Field(Rc::clone(f)),
+                Proj_::Index(i) => {
+                    let i = index(i)?;
+                    let at = Lent {
+                        root,
+                        path: path.clone(),
+                        start: 0,
+                        len: 0,
+                    };
+                    let len = match at.list(&self.stack, &self.it.mutexes) {
+                        Some(Value::List(xs)) => xs.len(),
+                        Some(Value::Deque(xs, _)) => xs.len(),
+                        v => return unsupported(format!("an element of {v:?}")),
+                    };
+                    match usize::try_from(i).ok().filter(|k| *k < len) {
+                        Some(k) => Step::Index(k),
+                        None => return out_of_range(i, len),
+                    }
+                }
+            };
+            path.push(step);
+        }
+        self.lend(root, path)
+    }
+
+    /// The elements that `m` borrows, where they are.
+    pub(crate) fn borrowed(&mut self, m: &Lent) -> R<Elems<'_>> {
+        m.run_mut(Lists {
+            stack: &mut self.stack,
+            mutexes: &mut self.it.mutexes,
+        })
+    }
+
+    /// The `View` of the elements that `m` borrows, a copy of them.
+    pub(crate) fn view_of(&self, m: &Lent) -> R<Run> {
+        let items = m.run(&self.stack, &self.it.mutexes)?.into_owned();
+        Ok(Run {
+            len: items.len(),
+            items: Rc::new(items),
+            start: 0,
+        })
+    }
+
+    /// `v` with the `View` of its run for each `MutView` in it.
+    fn settled(&self, v: Value) -> R<Value> {
+        let all = |vs: Vec<Value>| vs.into_iter().map(|v| self.settled(v)).collect::<R<_>>();
+        Ok(match v {
+            Value::MutView(m) => Value::View(self.view_of(&m)?),
+            Value::Tuple(vs) => Value::Tuple(all(vs)?),
+            Value::List(vs) => Value::List(all(vs)?),
+            Value::Data { name, fields } => Value::Data {
+                name,
+                fields: (fields.into_iter())
+                    .map(|(n, v)| Ok((n, self.settled(v)?)))
+                    .collect::<R<_>>()?,
+            },
+            v => v,
+        })
+    }
+
+    /// Store `v` at element `i` of the `MutView` `m`, then down `rest`.
     fn write_through(
         &mut self,
         code: &Code,
         base: usize,
-        (at, start, len): (usize, usize, usize),
+        m: &Lent,
         i: i128,
         rest: &[Proj_],
         v: Value,
     ) -> R<()> {
-        let Some(k) = usize::try_from(i).ok().filter(|k| *k < len) else {
-            return out_of_range(i, len);
+        let Some(k) = usize::try_from(i).ok().filter(|k| *k < m.len) else {
+            return out_of_range(i, m.len);
         };
-        let mut list = mem::take(&mut self.stack[at]);
-        let r = match &mut list {
-            Value::List(xs) if start + len <= xs.len() => {
-                let index = |o: &Opnd| match o.konst() {
-                    Some(c) => &code.consts[c],
-                    None => &self.stack[base + o.idx()],
-                };
-                walk_mut(&mut xs[start + k], rest, index).map(|slot| *slot = v)
-            }
-            l => unsupported(format!("a `MutView` whose list is gone: {l:?}")),
+        // The element moves out while the projections walk it, so index registers stay readable.
+        let mut elem = self.borrowed(m)?.take(k);
+        let index = |o: &Opnd| match o.konst() {
+            Some(c) => &code.consts[c],
+            None => &self.stack[base + o.idx()],
         };
-        self.stack[at] = list;
+        let r = walk_mut(&mut elem, rest, index).map(|slot| *slot = v);
+        self.borrowed(m)?.set(k, elem);
         r
     }
 }

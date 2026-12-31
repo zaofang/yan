@@ -25,7 +25,39 @@ impl<'a, 'm> Fn<'a, 'm> {
     /// list whatever a fourth slot says.
     pub(super) fn view_slot(&mut self, v: &[Operand], i: Operand, e: &Shape) -> At {
         let k = self.view_index(v, i);
-        self.elem_at(v[0].clone(), k, e)
+        match v.get(3) {
+            Some(kind) => At::Byte {
+                block: v[0].clone(),
+                kind: kind.clone(),
+                k,
+            },
+            None => self.elem_at(v[0].clone(), k, e),
+        }
+    }
+
+    /// Writes the byte `v` at `k` of a `bytes` block (`kind` 1) or a list block (0).
+    pub(super) fn write_byte(
+        &mut self,
+        block: &Operand,
+        kind: &Operand,
+        k: &Operand,
+        v: Vec<Operand>,
+    ) {
+        let bytes = self.scalar_op(ScalarOp::Eq, I64, vec![kind.clone(), Operand::Int(1)]);
+        let (yes, no) = self.branch(bytes);
+        let join = self.block_new();
+        self.cur = yes;
+        self.emit(Inst::Rt {
+            dst: None,
+            f: RtFn::BytesSet,
+            args: vec![block.clone(), k.clone(), v[0].clone()],
+        });
+        self.goto(join);
+        self.cur = no;
+        let at = self.elem_at(block.clone(), k.clone(), &Shape::Scalar(U8));
+        self.write(&at, v);
+        self.goto(join);
+        self.cur = join;
     }
 
     /// Element `i` of the view `v` counted from its block's start, after checking `i` against
@@ -165,6 +197,38 @@ impl<'a, 'm> Fn<'a, 'm> {
         Ok(l)
     }
 
+    /// The view of every element of the list block `l`.
+    fn whole_list(&mut self, l: &Operand, e: &Shape, kind: RetagKind) -> Vec<Operand> {
+        let n = self.rt(RtFn::ListLen, I64, vec![l.clone()]);
+        let mut view = vec![self.borrowed(l, kind), Operand::Int(0), n];
+        if e.byte_elems() {
+            view.push(Operand::Int(0));
+        }
+        view
+    }
+
+    /// The view of every byte of the `bytes` block `b`.
+    fn whole_bytes(&mut self, b: &Operand) -> Vec<Operand> {
+        let n = self.rt(RtFn::BytesLen, I64, vec![b.clone()]);
+        vec![b.clone(), Operand::Int(0), n, Operand::Int(1)]
+    }
+
+    /// The `MutView` of the list or `bytearray` at a field or an element: it is viewed where it
+    /// lies.
+    pub(super) fn mut_view_of(&mut self, p: &y::Place, dst: Option<&Var>) -> R<()> {
+        let (at, s) = self.place(p)?;
+        let block = self.read(&at, &s).remove(0);
+        let view = match &s {
+            Shape::List(e) => self.whole_list(&block, e, RetagKind::Unique),
+            Shape::ByteArray => self.whole_bytes(&block),
+            _ => return unsupported("a `MutView` of what is no list"),
+        };
+        if let Some(d) = dst {
+            self.copy_to(&d.locals.clone(), view);
+        }
+        Ok(())
+    }
+
     /// Lowers the std calls on views; false for any other call.
     pub(super) fn view_call(
         &mut self,
@@ -175,6 +239,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         if ![
             id::STD_LIST_VIEW,
             id::STD_LIST_MUT_VIEW,
+            id::STD_ENCODING_BYTEARRAY_MUT_VIEW,
             id::STD_LIST_OF_VIEW,
             id::STD_ENCODING_VIEW,
             id::STD_MUT_SLICES_LEN,
@@ -195,23 +260,11 @@ impl<'a, 'm> Fn<'a, 'm> {
         let (v, s) = self.atom_any(args[0].1)?;
         let out = match (id, &s) {
             // A `MutView` of a list writes its elements where they are: the same three slots.
-            (id::STD_LIST_VIEW | id::STD_LIST_MUT_VIEW, Shape::List(e)) => {
-                let n = self.rt(RtFn::ListLen, I64, vec![v[0].clone()]);
-                let kind = match id {
-                    id::STD_LIST_VIEW => RetagKind::Frozen,
-                    _ => RetagKind::Unique,
-                };
-                let mut out = vec![self.borrowed(&v[0], kind), Operand::Int(0), n];
-                if e.byte_elems() {
-                    out.push(Operand::Int(0));
-                }
-                out
-            }
+            (id::STD_LIST_VIEW, Shape::List(e)) => self.whole_list(&v[0], e, RetagKind::Frozen),
+            (id::STD_LIST_MUT_VIEW, Shape::List(e)) => self.whole_list(&v[0], e, RetagKind::Unique),
             // A `bytes` where a `View[u8]` is expected: the block's bytes, in place.
-            (id::STD_ENCODING_VIEW, Shape::Bytes) => {
-                let n = self.rt(RtFn::BytesLen, I64, vec![v[0].clone()]);
-                vec![v[0].clone(), Operand::Int(0), n, Operand::Int(1)]
-            }
+            (id::STD_ENCODING_VIEW, Shape::Bytes)
+            | (id::STD_ENCODING_BYTEARRAY_MUT_VIEW, Shape::ByteArray) => self.whole_bytes(&v[0]),
             (id::STD_LIST_OF_VIEW | id::STD_SLICES_ITER, Shape::View(e)) => {
                 let l = self.view_copy(&v, e)?;
                 // An `iter` is an owned list, its cursor in the `limit` slot (`std.list.iter`).

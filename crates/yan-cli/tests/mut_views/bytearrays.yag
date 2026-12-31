@@ -1,0 +1,67 @@
+# A `bytearray` is lent as a `MutView[uint8]` of its bytes (R585).
+# stdout:
+# 4
+# bytearray(b'ecdb')
+# [98, 99, 100, 101]
+# [101, 100, 99, 98]
+# ([101, 99, 100, 98], 1)
+# bytearray(b'jcdb')
+# 2
+# bytearray(b'jdeb')
+# 405
+# 2
+# 2
+# bytearray(b'b{')
+# bytearray(b'yz')
+# [1, 2, 3]
+# [3, 2, 1]
+# ([3, 1, 2], 1)
+# [8, 1, 2]
+# 0
+
+def bump(m: MutView[uint8]) -> int:
+    for i in range(len(m)):
+        m[i] = m[i] + 1
+    return len(m)
+
+def order(m: MutView[uint8]) -> None uses io:
+    m.sort()
+    print(m)
+    m.reverse()
+    print(m)
+    m[1:3].sort()
+    print((m, 1))
+    m[0] += 5
+
+def total(v: View[uint8]) -> int:
+    n = 0
+    for b in v:
+        n += int(b)
+    return n
+
+def both(m: MutView[uint8]) -> int:
+    return total(m)
+
+class Buf:
+    data: bytearray
+    rows: list[bytearray]
+
+def main() -> None uses io:
+    b = bytearray.from_bytes(b"dbca")
+    print(bump(&b))
+    print(b)
+    order(&b)
+    print(b)
+    print(bump(&b[1:3]))
+    print(b)
+    print(both(&b))
+    r = Buf(data=bytearray.from_bytes(b"az"), rows=[bytearray.from_bytes(b"xy")])
+    print(bump(&r.data))
+    print(bump(&r.rows[0]))
+    print(r.data)
+    print(r.rows[0])
+    xs: list[uint8] = [3, 1, 2]
+    order(&xs)
+    print(xs)
+    e = bytearray()
+    print(bump(&e))

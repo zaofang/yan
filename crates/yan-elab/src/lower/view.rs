@@ -209,56 +209,64 @@ impl Lower<'_, '_, '_> {
 
     /// `&e` where the parameter type `want` is a `MutView[T]` (4.5): the list `xs` becomes
     /// `std.list.mut_view(inout xs)`, a view of every element that writes them in place, and
-    /// `&xs[a:b]` that view's slice; a `MutView` passes as itself. Also the source the view
-    /// borrows, for E402. A list's field or element as the source is E017 (#2446 gap). A list
-    /// already in `lent` is not lent again: each slice of one call's list takes the one view, so
-    /// Yan Core sees one loan of the list, as for slices of a `MutView` parameter.
+    /// `&xs[a:b]` that view's slice; a `bytearray` is viewed as its bytes (R585), and a `MutView`
+    /// passes as itself. A list in a field or an element
+    /// is viewed where it lies, its indexes read before the call can change them (`written`). A
+    /// list already in `lent` is not lent again: each slice of one call's list takes the one view,
+    /// so Yan Core sees one loan of the list, as for slices of a `MutView` parameter.
     pub(super) fn mut_view_arg(
         &mut self,
         e: &j::Expr,
         want: &Ty,
-        lent: &mut Vec<(String, Atom)>,
+        lent: &mut Vec<(Place, Atom)>,
+        written: &HashSet<String>,
         sp: Span,
-    ) -> R<(Atom, Ty, Option<String>)> {
+    ) -> R<(Atom, Ty)> {
         let (base, bounds) = match &e.kind {
             j::ExprKind::Slice(b, bounds, _) => (&**b, Some(bounds)),
             _ => (e, None),
         };
         let (pl, t) = self.place(base)?;
-        let src = Some(pl.root.clone());
+        let (make, el) = match &t {
+            Ty::List(el) => ("std.list.mut_view", (**el).clone()),
+            _ => ("std.encoding.bytearray.mut_view", Ty::Fixed("u8")),
+        };
         let (a, t) = match &t {
             Ty::MutView(_) => (self.tmp(&t, Rhs::Proj(pl), sp), t),
-            Ty::List(el) => {
-                if !pl.projs.is_empty() {
-                    return unsupported(yan_diag::message("E017.mut_view_of_place", &[]));
-                }
-                let mt = Ty::MutView(el.clone());
-                if let Some((_, a)) = lent.iter().find(|(r, _)| *r == pl.root) {
+            Ty::List(_) | Ty::Coll("bytearray", _) => {
+                let mt = Ty::MutView(Box::new(el.clone()));
+                if let Some((_, a)) = lent.iter().find(|(p, _)| same_place(p, &pl)) {
                     (a.clone(), mt)
                 } else {
-                    let xs = Atom::Name(pl.root.clone(), pl.root_span);
-                    let c = call(
-                        "std.list.mut_view",
-                        vec![el.targ()],
-                        vec![Arg::Value(Conv::Inout, xs, sp)],
-                        sp,
-                    );
+                    let targs = match &t {
+                        Ty::List(_) => vec![el.targ()],
+                        _ => Vec::new(),
+                    };
+                    let pl = self.pin_indexes(pl, written, sp);
+                    let xs = match pl.projs.is_empty() {
+                        true => {
+                            let xs = Atom::Name(pl.root.clone(), pl.root_span);
+                            Arg::Value(Conv::Inout, xs, sp)
+                        }
+                        false => Arg::Place(pl.clone(), sp),
+                    };
+                    let c = call(make, targs, vec![xs], sp);
                     let a = self.tmp(&mt, Rhs::Call(c), sp);
-                    lent.push((pl.root, a.clone()));
+                    lent.push((pl, a.clone()));
                     (a, mt)
                 }
             }
             _ => {
                 self.expect(&t, want, sp);
-                return Ok((Atom::Lit(Literal::Unit, sp), Ty::Err, None));
+                return Ok((Atom::Lit(Literal::Unit, sp), Ty::Err));
             }
         };
         let Some(bounds) = bounds else {
-            return Ok((a, t, src));
+            return Ok((a, t));
         };
         let el = t.elem().cloned().expect("a view has elements");
         let (r, t) = self.view_slice(a, &el, true, bounds, sp)?;
-        Ok((self.tmp(&t, r, sp), t, src))
+        Ok((self.tmp(&t, r, sp), t))
     }
 
     /// `x in v` of the view `v` (R494): the view's `contains`, a std body called as a method.
@@ -319,4 +327,16 @@ pub(super) fn ref_root(x: &j::Expr) -> Option<&str> {
         j::ExprKind::Slice(b, ..) => root(b),
         _ => root(x),
     }
+}
+
+/// Whether `a` and `b` are written alike, their spans aside.
+fn same_place(a: &Place, b: &Place) -> bool {
+    a.root == b.root
+        && a.projs.len() == b.projs.len()
+        && a.projs.iter().zip(&b.projs).all(|p| match p {
+            (Proj::Field(a, _), Proj::Field(b, _)) => a == b,
+            (Proj::Index(Atom::Name(a, _)), Proj::Index(Atom::Name(b, _))) => a == b,
+            (Proj::Index(Atom::Lit(a, _)), Proj::Index(Atom::Lit(b, _))) => a == b,
+            _ => false,
+        })
 }
