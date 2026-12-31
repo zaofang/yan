@@ -20,6 +20,9 @@ With `yan-cg-llvm` beside `yan` (`tools.llvm_gen`) LLVM's code is the third leg 
 program built by `yan build --release` is compared with the interpreter at `--level release`. It
 must agree, and neither it nor the generator may leave a block allocated. A program that Cranelift
 refuses too is counted. There is no allowlist: any other refusal, difference or leak fails the run.
+
+With `libyan_rt_wasm32.a` there too, the surface programs that `core` and `alloc` can run are built
+once more as WebAssembly modules (`tools.wasm_leg`), and Node must see what the interpreter prints.
 """
 
 import argparse
@@ -30,12 +33,12 @@ import subprocess
 import sys
 import tempfile
 import tomllib
-from collections import defaultdict
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from tools import conform, expiry, llvm_gen
+from tools import conform, expiry, llvm_gen, wasm_leg
 
 ROOT = Path(__file__).resolve().parent.parent
 ORACLE = "interp"
@@ -44,6 +47,7 @@ ALLOWLIST = ROOT / "tools" / "difftest_allow.toml"
 TIMEOUT = 120
 TOOL_FAILURE = 2
 LLVM = "llvm"
+WASM = "wasm"
 # The suite has at least this many programs, so losing some is not silent. Raise it as it grows.
 FLOOR = 1000
 # The programs that the LLVM leg does not run, each with the reason.
@@ -58,6 +62,7 @@ LEFT_OUT = {
 LIVE = re.compile(r"^live: \d+\n", re.M)
 # A construct a backend does not lower yet is E017 at the construct, exit 1 (R649, #2587).
 REFUSAL = re.compile(r"^E017 \S+ .*: not supported by this toolchain yet$")
+ERROR = re.compile(r"^E\d{3} \S+:\d+:\d+ ", re.M)
 EXAMPLES = ("examples/tally/g5_tally.yag", "examples/tally/g5_tally.yn")
 DIFFERENTIAL = ROOT / "examples" / "difftest"
 # The levels of 8.5 that fix a build mode: `check` is `checked-all`, `release` is
@@ -225,6 +230,52 @@ def third_leg(
     return fails, lacks
 
 
+def wasm(yan: Path, progs: list[tuple[str, list[str]]], jobs: int) -> list[Mismatch]:
+    """The programs of the two surfaces that `wasm32-freestanding` has room for, against the
+    interpreter: what fails."""
+    known = known_refusals() | LEFT_OUT.keys() | wasm_leg.LEFT_OUT.keys()
+    chosen = [
+        p
+        for p, flags in progs
+        if flags in ([], ["--level", "release"])
+        and p not in known
+        and Path(p).suffix in wasm_leg.MAIN
+    ]
+
+    def work(program: str) -> tuple[str, list[Mismatch]]:
+        want = run_one(yan, ORACLE, program, ["--level", "release"])
+        if rejected(want):
+            return "beyond", []
+        with tempfile.TemporaryDirectory() as tmp:
+            got = wasm_leg.result(yan, ROOT / program, Path(tmp))
+        if got is None:
+            return "beyond", []
+        if isinstance(got, str):
+            return "fail", [Mismatch(program, WASM, "refused", "", got)]
+        panic = next((ln for ln in want.stderr.splitlines() if ln.startswith("panic(")), "")
+        status = got.exit
+        if status is None and want.exit not in (0, 101):
+            status = want.exit
+        pairs = [("stdout", want.stdout, got.stdout), ("exit", str(want.exit), str(status))]
+        # An engine that runs out of stack says so in its own words.
+        if not panic.startswith("panic(stack)"):
+            pairs.append(("panic", panic, got.panic))
+        bad = [Mismatch(program, WASM, f, a, b) for f, a, b in pairs if a != b]
+        return "fail" if bad else "agree", bad
+
+    with ThreadPoolExecutor(jobs) as pool:
+        ran = list(pool.map(work, chosen))
+    fails = [m for _, ms in ran for m in ms]
+    for m in fails:
+        print(f"WASM {m.program} {m.field}: oracle={m.oracle[:200]!r} got={m.got[:300]!r}")
+    counts = Counter(verdict for verdict, _ in ran)
+    print(
+        f"wasm: {counts['agree']} agree, {counts['fail']} fail, "
+        f"{counts['beyond']} are refused by the interpreter or need more than core and alloc"
+    )
+    return fails
+
+
 def known_refusals() -> set[str]:
     groups = tomllib.loads(REFUSED.read_text(encoding="utf-8"))["refused"]
     return {p for g in groups for p in g["programs"]}
@@ -258,6 +309,11 @@ def refused(o: Outcome) -> bool:
     if o.exit == 1 and REFUSAL.match(o.stderr.strip()):
         return True
     return o.exit == TOOL_FAILURE and o.stderr.startswith("yan: not supported yet")
+
+
+def rejected(o: Outcome) -> bool:
+    """Whether the program did not run, for any error of its own or of a backend."""
+    return refused(o) or (o.exit == 1 and ERROR.search(o.stderr) is not None)
 
 
 def compare(program: str, backend: str, oracle: Outcome, got: Outcome) -> list[Mismatch]:
@@ -296,6 +352,7 @@ def main(argv: list[str] | None = None) -> int:
         help="count `not supported yet` as a mismatch (#758)",
     )
     ap.add_argument("--llvm-only", action="store_true", help="run the LLVM leg alone")
+    ap.add_argument("--wasm-only", action="store_true", help="run the WebAssembly leg alone")
     ap.add_argument("--report-only", action="store_true", help="always exit 0")
     ap.add_argument(
         "--level",
@@ -329,7 +386,11 @@ def main(argv: list[str] | None = None) -> int:
         if not generator.is_file():
             sys.exit(f"difftest: no {generator}; `tools.llvm_gen` builds it")
         bad, _ = third_leg(args.yan, progs, args.jobs)
+        bad += wasm(args.yan, progs, args.jobs)
         return 1 if bad and not args.report_only else 0
+
+    if args.wasm_only:
+        return 1 if wasm(args.yan, progs, args.jobs) and not args.report_only else 0
 
     timed_out: list[str] = []
 
@@ -339,6 +400,11 @@ def main(argv: list[str] | None = None) -> int:
         if timed_out_run(oracle):
             timed_out.append(program)
         found: list[Mismatch] = []
+        # `tools.conform` says so of a case; nothing else runs an example.
+        if program.startswith("examples/") and rejected(oracle):
+            found.append(
+                Mismatch(program, ORACLE, "refused by the oracle", oracle.stderr.strip(), "")
+            )
         for b in names[1:]:
             found += compare(program, b, oracle, run_one(args.yan, b, program, flags))
         return found
@@ -385,6 +451,7 @@ def main(argv: list[str] | None = None) -> int:
     lacks: list[Mismatch] = []
     if args.level is None and generator.is_file():
         fails, lacks = third_leg(args.yan, progs, args.jobs)
+        fails += wasm(args.yan, progs, args.jobs)
 
     if args.json:
         args.json.write_text(

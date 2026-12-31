@@ -11,7 +11,6 @@ pkg arms(var m: ffi.llvm.Module) -> ffi.llvm.Value uses llvm =
 --- Puts the address of element `i` of `list` into local `dst`, and leaves open the block where the runtime is to do so
 --- instead. Gives the block that both go on to.
 pkg at(var g: code.G, var b: code.Body, dst: int, list: ffi.llvm.Value, i: ffi.llvm.Value, size: i128) -> ffi.llvm.Block uses llvm =
-  let word = ffi.llvm.int_ty(&g.m, 64)
   let ptr = ffi.llvm.ptr_ty(&g.m)
   let slow = ffi.llvm.block(&g.m, b.func)
   if g.arms is Some(flag)
@@ -24,9 +23,7 @@ pkg at(var g: code.G, var b: code.Body, dst: int, list: ffi.llvm.Value, i: ffi.l
     code.enter(&g, &b, check)
   let fast = ffi.llvm.block(&g.m, b.func)
   let done = ffi.llvm.block(&g.m, b.func)
-  let count_at = code.word_at(&g, list, 1)
-  let count = ffi.llvm.load(&g.m, word, count_at, 8, None)
-  keeps(&g)
+  let count = field(&g, list, 1)
   -- Unsigned, so a negative index fails as a huge one.
   let inside = ffi.llvm.int_test(&g.m, ffi.llvm.ULt(), a: i, b: count)
   ffi.llvm.branch(&g.m, inside, yes: fast, no: slow)
@@ -41,6 +38,19 @@ pkg at(var g: code.G, var b: code.Body, dst: int, list: ffi.llvm.Value, i: ffi.l
   code.enter(&g, &b, slow)
   done
 
+--- Number `i` of the start of `list`, which has the width of an address.
+field(var g: code.G, list: ffi.llvm.Value, i: int) -> ffi.llvm.Value uses llvm =
+  let size = g.m.address // 8
+  let by = code.number(&g, wrap_as[i128](size * i))
+  let from = ffi.llvm.moved(&g.m, base: list, by: by)
+  let held_as = ffi.llvm.int_ty(&g.m, g.m.address)
+  let v = ffi.llvm.load(&g.m, held_as, from, size, None)
+  keeps(&g)
+  if size == 8
+    return v
+  let word = ffi.llvm.int_ty(&g.m, 64)
+  ffi.llvm.cast(&g.m, ffi.llvm.ZExt(), v, word)
+
 --- The load made last reads the start of a list block, which only the runtime writes (`memory.store`).
 keeps(var g: code.G) uses llvm =
   if g.headers is Some(r)
@@ -48,11 +58,8 @@ keeps(var g: code.G) uses llvm =
 
 --- Says that an element of `list` has `size` bytes, so that the code of the runtime for any size becomes code for one.
 pkg has_size(var g: code.G, list: ffi.llvm.Value, size: i128) uses llvm =
-  let word = ffi.llvm.int_ty(&g.m, 64)
   let bit = ffi.llvm.int_ty(&g.m, 1)
-  let from = code.word_at(&g, list, 3)
-  let v = ffi.llvm.load(&g.m, word, from, 8, None)
-  keeps(&g)
+  let v = field(&g, list, 3)
   let known = code.number(&g, size)
   let same = ffi.llvm.int_test(&g.m, ffi.llvm.IEq(), a: v, b: known)
   let nothing = ffi.llvm.void_ty(&g.m)

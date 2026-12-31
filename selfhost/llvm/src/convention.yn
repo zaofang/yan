@@ -1,10 +1,13 @@
 --- The calling convention of each function (RFC 0242 D4). Only `tailcc` promises that a tail call takes no stack, and
---- its callee moves the stack pointer on every return, so it is for the functions of a tail call alone.
+--- its callee moves the stack pointer on every return, so it is for the functions of a tail call alone. LLVM has no
+--- `tailcc` for WebAssembly. There a call marked `tail` is a `return_call` in every convention, which takes no stack and
+--- lets the two functions have different types.
 
---- The convention of each function of `p`, and of those called by their address, which all have the same.
+--- The convention of each function of a program, and of those called by their address, which all have the same.
 pkg type Conventions = { pkg fns: List[ffi.llvm.Convention], pkg by_address: ffi.llvm.Convention }
 
-pkg of(p: mir.Program) -> Conventions uses none =
+--- The conventions for the program `p` where an address has `address` bits.
+pkg of(p: mir.Program, address: int) -> Conventions uses none =
   var tail: List[bool] = []
   for _ in range(len(p.funcs))
     tail.append(False)
@@ -31,10 +34,13 @@ pkg of(p: mir.Program) -> Conventions uses none =
       tail[i] = given[i] or tail[i]
   var fns: List[ffi.llvm.Convention] = []
   for t in tail
-    fns.append(one(t))
-  Conventions(fns: fns, by_address: one(indirect))
+    fns.append(one(t and address == 64))
+  Conventions(fns: fns, by_address: one(indirect and address == 64))
 
 one(tail: bool) -> ffi.llvm.Convention uses none = if tail then ffi.llvm.Tailcc() else ffi.llvm.FastCall()
+
+--- How a tail call is marked.
+pkg mark(address: int) -> ffi.llvm.TailKind uses none = if address == 64 then ffi.llvm.MustTail() else ffi.llvm.Tail()
 
 --- Marks the functions whose address `xs` takes.
 addressed(xs: List[mir.Operand], var given: List[bool]) uses none =

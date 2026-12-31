@@ -48,7 +48,7 @@ unsafe copy_block(source: Ptr[u8], target: Ptr[u8], n: int) =
 --- reaches the allocator.
 allocate[A: Allocator](a: A, size: int, align: int) -> Ptr[u8] fail OutOfMemory =
   if size == 0
-    return ptr.without_provenance[u8](align as u64)
+    return ptr.without_provenance[u8](align as Addr)
   a.alloc(size: size, align: align)?
 
 --- `block` resized to `new_size` bytes; a zero size on either side allocates or frees.
@@ -59,7 +59,7 @@ unsafe reallocate[A: Allocator](a: A, block: Ptr[u8], size: int, align: int, new
     -- safety: the caller passes a live block of `size` bytes from `a` with `align` (6.8: targets live)
     unsafe
       a.free(block, size: size, align: align)
-    return ptr.without_provenance[u8](align as u64)
+    return ptr.without_provenance[u8](align as Addr)
   -- safety: the caller passes a live block of `size` bytes from `a` with `align` (6.8: targets live)
   unsafe
     a.remap(block, size: size, align: align, new_size: new_size)?

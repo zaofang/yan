@@ -10,20 +10,46 @@ use crate::ast::{Named, TArg, Type};
 const HOST: &str = include_str!("../target/host.toml");
 const WASM32: &str = include_str!("../target/wasm32.toml");
 
-/// The descriptions, the host's first.
-static TARGETS: LazyLock<[Target; 2]> =
-    LazyLock::new(|| [HOST, WASM32].map(|t| Target::parse(t).expect("a target description")));
+/// The descriptions, the host's first. One that names a machine without an operating system is
+/// there a second time for it, as `<name>-freestanding`.
+static TARGETS: LazyLock<Vec<Target>> = LazyLock::new(|| {
+    let mut out = Vec::new();
+    for src in [HOST, WASM32] {
+        let mut t = Target::parse(src).expect("a target description");
+        let bare = t.freestanding.take().map(|bare| Target {
+            name: format!("{}-freestanding", t.name),
+            freestanding: Some(bare),
+            ..t.clone()
+        });
+        out.push(t);
+        out.extend(bare);
+    }
+    out
+});
 
 /// What [`Target::select`] chose.
 static SELECTED: OnceLock<&'static Target> = OnceLock::new();
 
-#[derive(Debug, Deserialize)]
+/// A machine without an operating system.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Bare {
+    /// LLVM's name for it.
+    pub llvm: String,
+    /// Whether a program can ask it for more memory, which `Global` then gives (5.5).
+    pub memory_grows: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
 pub struct Target {
     pub name: String,
     pub endian: String,
     pub pointer_size: u32,
     pub pointer_align: u32,
     pub addr_bits: u32,
+    /// For a machine without an operating system, what programs for platform `freestanding` (17.1)
+    /// find there.
+    #[serde(default)]
+    pub freestanding: Option<Bare>,
     /// C type name to the Yan scalar it stands for.
     pub c: BTreeMap<String, String>,
 }
@@ -123,6 +149,15 @@ mod tests {
         assert_eq!(t.c_scalar("c_long"), Some("i32"));
         assert!(t.c.keys().eq(Target::host().c.keys()));
         assert!(!t.is_host() && Target::current().is_host());
+        assert!(t.freestanding.is_none());
+    }
+
+    #[test]
+    fn wasm32_freestanding_lies_as_wasm32() {
+        let t = Target::named("wasm32-freestanding").unwrap();
+        assert_eq!((t.pointer_size, t.addr_bits), (4, 32));
+        assert!(t.freestanding.as_ref().is_some_and(|b| b.memory_grows));
+        assert!(Target::named("host-freestanding").is_none());
     }
 
     #[test]

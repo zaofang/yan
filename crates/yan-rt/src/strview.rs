@@ -18,7 +18,7 @@ pub fn count(v: &str) -> i64 {
 
 /// The byte offset in `v` of its char `k`, or `v.len()` when `k` is not below its char count.
 pub fn byte_of(v: &str, k: i64) -> i64 {
-    let k = usize::try_from(k).unwrap_or(0);
+    let k = crate::abi::size(k);
     v.char_indices().nth(k).map_or(v.len(), |(b, _)| b) as i64
 }
 

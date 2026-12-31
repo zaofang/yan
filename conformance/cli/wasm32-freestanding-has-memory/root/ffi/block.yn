@@ -1,0 +1,10 @@
+--- The value `n`, by way of a block from `Global` with no handler bound.
+pkg kept(n: int) -> int =
+  unsafe  -- safety: the block has room for one `int`, is written before it is read and is freed once (6.8: targets live)
+    let block = Global().alloc(size: 8, align: 8) else
+      unreachable
+    let at = block.cast[int]()
+    at.write(n)
+    let read = at.read()
+    Global().free(block, size: 8, align: 8)
+    read

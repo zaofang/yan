@@ -282,7 +282,7 @@ pub unsafe extern "C" fn yan_rt_bytes_repr(b: *const Vec<u8>) -> *mut String {
 fn out_of_range(i: i64, n: usize) -> ! {
     let kind = "bounds";
     // SAFETY: a str is valid UTF-8.
-    unsafe { crate::abi::yan_rt_panic_ops(kind.as_ptr(), kind.len(), 64, 1, i, n as i64) }
+    unsafe { crate::abi::yan_rt_panic_ops(kind.as_ptr(), kind.len() as u64, 64, 1, i, n as i64) }
 }
 
 /// `b[i]`, counting from the end when `i` is negative; out of range panics with `bounds`.

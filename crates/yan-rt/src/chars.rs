@@ -47,7 +47,7 @@ pub unsafe extern "C-unwind" fn yan_rt_char_at(s: *const String, i: i64) -> i64 
             let kind = "bounds";
             let n = s.chars().count() as i64;
             // SAFETY: a str is valid UTF-8.
-            unsafe { crate::abi::yan_rt_panic_ops(kind.as_ptr(), kind.len(), 64, 1, i, n) }
+            unsafe { crate::abi::yan_rt_panic_ops(kind.as_ptr(), kind.len() as u64, 64, 1, i, n) }
         }
     }
 }

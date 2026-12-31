@@ -215,7 +215,7 @@ pub(crate) fn unit_found<'db>(db: &'db dyn Db, unit: Unit<'db>) -> Result<Option
     let Some(pkg) = owner(packages, files[0].path(db)) else {
         return Ok(None);
     };
-    if Settings::get(db).release(db) || pkg.manifest.freestanding() {
+    if Settings::get(db).release(db) || crate::graph::freestanding(packages, files[0].path(db)) {
         return Ok(None);
     }
     if !crate::graph::stopping_refusals(packages, pkg).is_empty() {

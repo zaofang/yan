@@ -171,7 +171,7 @@ pub unsafe extern "C" fn yan_rt_futex_wait(
 /// `notify_one` (`count` 1) and `notify_all` (`count` `u64::MAX`) on the word at `p`.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_futex_notify(p: *const u32, count: u64) {
-    notify(p as usize, count as usize);
+    notify(p as usize, usize::try_from(count).unwrap_or(usize::MAX));
 }
 
 #[cfg(feature = "hosted")]

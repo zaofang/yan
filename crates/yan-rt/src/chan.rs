@@ -145,20 +145,21 @@ pub fn ending(status: u64) -> Option<&'static str> {
 pub(crate) fn raised(status: u64) -> u64 {
     if let Some(k) = ending(status) {
         // SAFETY: a static string.
-        unsafe { crate::abi::yan_rt_panic(k.as_ptr(), k.len()) }
+        unsafe { crate::abi::yan_rt_panic(k.as_ptr(), k.len() as u64) }
     }
     status
 }
 
 /// Returns the receiver handle. The sender has the same ID with bit 2 set.
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_chan_new(cap: u64, words: usize, layout: u64) -> u64 {
+pub extern "C" fn yan_rt_chan_new(cap: u64, words: u64, layout: u64) -> u64 {
+    let words = words as usize;
     let id = checked(next_id());
     let mut table = CHANNELS.lock().expect("channel table");
     table.channels.insert(
         id,
         Chan {
-            cap: cap as usize,
+            cap: usize::try_from(cap).unwrap_or(usize::MAX),
             layout: Layout { id: layout, words },
             q: VecDeque::new(),
             senders: 1,
@@ -322,10 +323,11 @@ macro_rules! send_abi {
         pub unsafe extern "C" fn $name(
             ch: u64,
             buf: *const u64,
-            words: usize,
+            words: u64,
             id: u64,
             in_task: u64,
         ) -> u64 {
+            let words = words as usize;
             let layout = Layout { id, words };
             checked(check(ch, Some(true), Some(layout)));
             // SAFETY: validated against the channel's layout; the caller provides the storage.
@@ -343,10 +345,11 @@ macro_rules! recv_abi {
         pub unsafe extern "C" fn $name(
             ch: u64,
             buf: *mut u64,
-            words: usize,
+            words: u64,
             id: u64,
             in_task: u64,
         ) -> u64 {
+            let words = words as usize;
             let layout = Layout { id, words };
             checked(check(ch, Some(false), Some(layout)));
             // SAFETY: validated against the channel's layout; the caller provides the storage.
@@ -491,10 +494,11 @@ pub(crate) fn push(ch: u64, v: &[u64]) -> Result<()> {
 pub unsafe extern "C" fn yan_rt_chan_drain(
     ch: u64,
     out: *mut u64,
-    words: usize,
+    words: u64,
     id: u64,
     sender: u64,
 ) -> u64 {
+    let words = words as usize;
     let sender = sender != 0;
     if ch == 0 && sender {
         return 0;

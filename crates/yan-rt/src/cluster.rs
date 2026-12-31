@@ -100,7 +100,7 @@ impl Faults {
                     .collect();
                 // Both sides are non-empty.
                 if side.iter().all(|s| *s) || side.iter().all(|s| !*s) {
-                    side[(k as usize) % self.nodes] ^= true;
+                    side[(k % self.nodes as u64) as usize] ^= true;
                 }
                 return side[a] != side[b];
             }

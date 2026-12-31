@@ -5,6 +5,8 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use yan_core::target::Target;
+
 /// The generator beside the resolved `yan` executable. A `yan` without one has no LLVM.
 pub fn generator() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?.canonicalize().ok()?;
@@ -72,8 +74,11 @@ fn takes_files(dir: &Path) -> bool {
     std::fs::create_dir_all(dir).is_ok() && tempfile::tempfile_in(dir).is_ok()
 }
 
-/// The name LLVM has for the machine `yan` runs on.
-fn host() -> String {
+/// The name LLVM has for what this process compiles for.
+fn target() -> String {
+    if let Some(bare) = &Target::current().freestanding {
+        return bare.llvm.clone();
+    }
     let system = if cfg!(target_os = "macos") {
         "apple-darwin"
     } else {
@@ -117,7 +122,7 @@ pub fn object(
     let run = Command::new(generator)
         .current_dir(root)
         .env(search, paths)
-        .args(["program.mir", name, &host(), "program.files"])
+        .args(["program.mir", name, &target(), "program.files"])
         .output()
         .map_err(|e| of(e, generator))?;
     if !run.status.success() {

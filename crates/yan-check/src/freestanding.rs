@@ -8,6 +8,7 @@ use yan_core::ast::{Arg, Atom, Call, Conv, FnDef, Param, Pat, Rhs, Stmt, StmtKin
 use yan_core::path::walk_body;
 use yan_core::path::{Node, walk};
 use yan_core::sharing::built_in_type;
+use yan_core::target::Target;
 use yan_diag::{Diagnostic, message};
 use yan_std::Tier;
 
@@ -28,22 +29,30 @@ pub(crate) fn std_module(path: &[String]) -> Option<(&'static str, Tier)> {
         .max_by_key(|(m, _)| m.len())
 }
 
-fn hosted_call(f: &FnDef) -> Option<(&Call, &'static str)> {
-    let mut first: Option<(&Call, &'static str)> = None;
+/// The first call in `f` that `of` gives something for, with what it gives.
+fn first_call<T>(f: &FnDef, of: impl Fn(&Call) -> Option<T>) -> Option<(&Call, T)> {
+    let mut first: Option<(&Call, T)> = None;
     walk_body(f.body.as_ref()?, &mut |_, n| {
         if let Node::Call(c) = n
-            && let Some((module, Tier::Std)) = std_module(&c.path)
-            && first.is_none_or(|(a, _)| (c.span.line, c.span.col) < (a.span.line, a.span.col))
+            && (first.as_ref())
+                .is_none_or(|(a, _)| (c.span.line, c.span.col) < (a.span.line, a.span.col))
+            && let Some(t) = of(c)
         {
-            first = Some((c, module));
+            first = Some((c, t));
         }
     });
     first
 }
 
+fn hosted(c: &Call) -> Option<&'static str> {
+    let (module, tier) = std_module(&c.path)?;
+    (tier == Tier::Std).then_some(module)
+}
+
 /// E301 for each capability of `main` that the platform would have to bind and for the first
 /// expression of a function that needs memory before `alloc` is bound, and E320 at the first
-/// call of each `std`-tier module in a function `main` reaches.
+/// call of each `std`-tier module in a function `main` reaches. A target without an operating system
+/// has no library to load, so a call of a foreign function is E320 there too, one per function.
 pub(super) fn check(
     g: &Globals,
     (file, src): (&str, &str),
@@ -87,7 +96,7 @@ pub(super) fn check(
     reached.sort_by_key(|f| (f.name_span.line, f.name_span.col));
     let mut named = HashSet::new();
     for f in reached {
-        if let Some((c, m)) = hosted_call(f)
+        if let Some((c, m)) = first_call(f, hosted)
             && named.insert(m)
         {
             out.push(error(
@@ -97,6 +106,25 @@ pub(super) fn check(
                 "E320",
                 c.span,
                 message("E320.freestanding_reaches_std", &[("module", m)]),
+            ));
+        }
+        let foreign = |c: &Call| {
+            let name = c.path.join(".");
+            g.foreign.contains_key(&name).then_some(name)
+        };
+        if Target::current().freestanding.is_some()
+            && let Some((c, name)) = first_call(f, foreign)
+        {
+            out.push(error(
+                file,
+                src,
+                &item(f),
+                "E320",
+                c.span,
+                message(
+                    "E320.no_foreign_library",
+                    &[("name", &name), ("target", &Target::current().name)],
+                ),
             ));
         }
     }

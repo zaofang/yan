@@ -1,0 +1,4 @@
+spec = "17.1, 5.5"
+rows = ["R1622"]
+note = "Global gives blocks at the target wasm32-freestanding with no handler bound, and the handler of alloc that a program binds may be Global"
+commands = [["run", "--target", "wasm32-freestanding", "src/main.yn"], ["run", "--target", "wasm32-freestanding", "--backend", "machine", "src/main.yn"]]

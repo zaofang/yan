@@ -77,8 +77,9 @@ struct Cli {
     /// Colour in prose output: `auto` follows `NO_COLOR`, `FORCE_COLOR` and the terminal.
     #[arg(long, global = true, value_enum, default_value_t = term::ColorChoice::Auto)]
     color: term::ColorChoice,
-    /// What `check`, `view` and `run` compile for: `host`, or `wasm32`, whose sizes and layouts
-    /// are those of WebAssembly with 32-bit memory. Native code is for the host only.
+    /// What to compile for: `host`, or for `check`, `view` and `run`, `wasm32`, whose sizes and
+    /// layouts are those of WebAssembly with 32-bit memory. `wasm32-freestanding` has no operating
+    /// system besides, and `build --release` makes a module for it that imports nothing.
     #[arg(long, global = true, value_name = "TARGET", value_parser = target)]
     target: Option<&'static Target>,
     #[command(subcommand)]
@@ -777,10 +778,12 @@ fn main() -> ExitCode {
         match cli.command {
             Command::Check { .. } | Command::View { .. } => t.select(),
             Command::Run { .. } if !native => t.select(),
+            Command::Build { release: true, .. } if t.freestanding.is_some() => t.select(),
             _ => {
                 return tool_failure(&format!(
                     "not supported yet: `--target {}` with anything but `check`, `view` and `run` \
-                     on the interpreter or the machine",
+                     on the interpreter or the machine, and `build --release` for \
+                     `wasm32-freestanding`",
                     t.name
                 ));
             }

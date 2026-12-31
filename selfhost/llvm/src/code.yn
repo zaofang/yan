@@ -55,6 +55,25 @@ pkg ty(var m: ffi.llvm.Module, t: mir.Ty) -> ffi.llvm.Ty uses llvm =
     mir.Unit() ->
       unreachable
 
+--- The type in which a function takes and gives a `t`. An address takes a word on every target: `yan-rt` calls the
+--- program's functions with words, and a WebAssembly engine compares the type of a call with that of the function.
+pkg word_ty(var m: ffi.llvm.Module, t: mir.Ty) -> ffi.llvm.Ty uses llvm =
+  if t == mir.Ptr() and m.address < 64 then ffi.llvm.int_ty(&m, 64) else ty(&m, t)
+
+--- `v`, a value of type `t`, as a function takes and gives it.
+pkg to_word(var g: G, v: ffi.llvm.Value, t: mir.Ty) -> ffi.llvm.Value uses llvm =
+  if t == mir.Ptr() and g.m.address < 64
+    let word = ffi.llvm.int_ty(&g.m, 64)
+    return ffi.llvm.cast(&g.m, ffi.llvm.PtrToInt(), v, word)
+  v.copy()
+
+--- The opposite of `to_word`.
+pkg of_word(var g: G, v: ffi.llvm.Value, t: mir.Ty) -> ffi.llvm.Value uses llvm =
+  if t == mir.Ptr() and g.m.address < 64
+    let ptr = ffi.llvm.ptr_ty(&g.m)
+    return ffi.llvm.cast(&g.m, ffi.llvm.IntToPtr(), v, ptr)
+  v.copy()
+
 --- The type of a function of these parameters and results, and whether it takes the area for its results first.
 pkg signature(var m: ffi.llvm.Module, p: mir.Program, params: mir.Run, results: mir.Run) -> (ffi.llvm.Ty, bool) uses llvm =
   let back = held(p, results)
@@ -63,14 +82,14 @@ pkg signature(var m: ffi.llvm.Module, p: mir.Program, params: mir.Run, results: 
   if area
     takes.append(ffi.llvm.ptr_ty(&m))
   for t in held(p, params)
-    takes.append(ty(&m, t))
-  let result = if area or len(back) == 0 then ffi.llvm.void_ty(&m) else if len(back) == 1 then ty(&m, back[0]) else together(&m, back)
+    takes.append(word_ty(&m, t))
+  let result = if area or len(back) == 0 then ffi.llvm.void_ty(&m) else if len(back) == 1 then word_ty(&m, back[0]) else together(&m, back)
   (ffi.llvm.fn_ty(&m, result, takes), area)
 
 pkg together(var m: ffi.llvm.Module, ts: List[mir.Ty]) -> ffi.llvm.Ty uses llvm =
   var parts: List[ffi.llvm.Ty] = []
   for t in ts
-    parts.append(ty(&m, t))
+    parts.append(word_ty(&m, t))
   ffi.llvm.struct_ty(&m, parts)
 
 pkg align(t: mir.Ty) -> int uses none = if t == mir.Bool() then 1 else 8
@@ -187,14 +206,15 @@ pkg condition(var g: G, b: Body, o: mir.Operand) -> ffi.llvm.Value uses llvm =
       ffi.llvm.int_test(&g.m, ffi.llvm.INe(), a: v, b: zero)
     mir.F64() | mir.Bool() | mir.Ptr() | mir.Unit() -> v
 
---- The operands of `xs` as values of these types, without those that are `unit`.
+--- The operands of `xs` as a function takes or gives values of these types, without those that are `unit`.
 pkg values_as(var g: G, b: Body, xs: mir.Run, types: mir.Run) -> List[ffi.llvm.Value] uses llvm =
   var out: List[ffi.llvm.Value] = []
   for i in range(xs.len)
     let t = g.p.tys[types.at + i].copy()
     if t != mir.Unit()
       let o = g.p.operands[xs.at + i].copy()
-      out.append(value_as(&g, b, o, t))
+      let v = value_as(&g, b, o, t)
+      out.append(to_word(&g, v, t))
   out
 
 pkg set(var g: G, b: Body, id: int, v: ffi.llvm.Value) uses llvm =

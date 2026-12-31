@@ -1,0 +1,6 @@
+spec = "17.1, 7.3"
+rows = ["R1621"]
+note = "a program is for platform freestanding at the target wasm32-freestanding, whatever its manifest says, so nothing serves the io of its main"
+command = ["check", "--target", "wasm32-freestanding"]
+code = "E301"
+at = "src/main.yn:1:1"
