@@ -124,5 +124,7 @@ pub fn object(
         let said = String::from_utf8_lossy(&run.stderr);
         return Err(format!("{} in release code", said.trim_end()));
     }
+    // What a generator that worked has to say, such as its `YAN_REPORT_LIVE` line.
+    eprint!("{}", String::from_utf8_lossy(&run.stderr));
     std::fs::read(&made).map_err(|e| of(e, &made))
 }

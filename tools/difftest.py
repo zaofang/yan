@@ -17,12 +17,14 @@ left out of that run and counted as pinned; the run without `--level` covers it 
 Without `--level` no level flag is added, as before.
 
 With `yan-cg-llvm` beside `yan` (`tools.llvm_gen`) LLVM's code is the third leg (RFC 0242 D9): each
-program built by `yan build --release` is compared with the interpreter at `--level release`. It is
-reported and fails nothing until no program differs and none is refused that Cranelift accepts.
+program built by `yan build --release` is compared with the interpreter at `--level release`. It
+must agree, and neither it nor the generator may leave a block allocated. A program that Cranelift
+refuses too is counted. There is no allowlist: any other refusal, difference or leak fails the run.
 """
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -37,10 +39,23 @@ from tools import conform, expiry, llvm_gen
 
 ROOT = Path(__file__).resolve().parent.parent
 ORACLE = "interp"
+REFUSED = ROOT / "tools" / "difftest_refused.toml"
 ALLOWLIST = ROOT / "tools" / "difftest_allow.toml"
 TIMEOUT = 120
 TOOL_FAILURE = 2
 LLVM = "llvm"
+# The suite has at least this many programs, so losing some is not silent. Raise it as it grows.
+FLOOR = 1000
+# The programs that the LLVM leg does not run, each with the reason.
+LEFT_OUT = {
+    "conformance/yir/run/comptime_closure_unit_variant_arms.yir": (
+        "its flag `--opt` is the interpreter's, and `yan build` has none"
+    ),
+    "conformance/yir/run/loop_decreases_stuck.yir": (
+        "it never ends in a release build, where nothing checks its `decreases` (8.5)"
+    ),
+}
+LIVE = re.compile(r"^live: \d+\n", re.M)
 # A construct a backend does not lower yet is E017 at the construct, exit 1 (R649, #2587).
 REFUSAL = re.compile(r"^E017 \S+ .*: not supported by this toolchain yet$")
 EXAMPLES = ("examples/tally/g5_tally.yag", "examples/tally/g5_tally.yn")
@@ -129,13 +144,15 @@ def run_one(yan: Path, backend: str, program: str, flags: list[str]) -> Outcome:
     return Outcome(out.stdout, out.returncode, diagnostics(out.stderr))
 
 
-def run_llvm(yan: Path, program: str, at: Path) -> Outcome:
-    """What `program` does as LLVM's code, or why `yan build --release` does not make it."""
+def run_llvm(yan: Path, program: str, at: Path) -> tuple[Outcome, list[str]]:
+    """What `program` does as LLVM's code, or why `yan build --release` does not make it, and what
+    the generator and the program say of the blocks they leave."""
     exe = at / program.replace("/", "__")
+    env = {**os.environ, "YAN_REPORT_LIVE": "1"}
     argv = [str(yan), "build", "--release", str(ROOT / program), "-o", str(exe)]
-    built = subprocess.run(argv, capture_output=True, text=True, cwd=ROOT)
+    built = subprocess.run(argv, capture_output=True, text=True, cwd=ROOT, env=env)
     if built.returncode != 0:
-        return Outcome(built.stdout, built.returncode, diagnostics(built.stderr))
+        return Outcome(built.stdout, built.returncode, diagnostics(built.stderr)), []
     try:
         out = subprocess.run(
             [str(exe)],
@@ -144,36 +161,69 @@ def run_llvm(yan: Path, program: str, at: Path) -> Outcome:
             text=True,
             timeout=TIMEOUT,
             cwd=ROOT,
+            env=env,
         )
     except subprocess.TimeoutExpired:
-        return Outcome("", -1, f"timeout after {TIMEOUT}s")
+        return Outcome("", -1, f"timeout after {TIMEOUT}s"), []
     finally:
         exe.unlink()
-    return Outcome(out.stdout, out.returncode, diagnostics(out.stderr))
+    said = LIVE.findall(built.stderr) or ["the generator reports no blocks"]
+    if out.returncode in (0, 1):
+        said += LIVE.findall(out.stderr) or ["the program reports no blocks"]
+    return Outcome(out.stdout, out.returncode, diagnostics(LIVE.sub("", out.stderr))), said
 
 
-def third_leg(yan: Path, progs: list[tuple[str, list[str]]], jobs: int) -> list[Mismatch]:
-    """LLVM's code against the interpreter at the release level, over the programs without flags
-    of their own, printed and not judged."""
-    plain = [p for p, flags in progs if not flags]
+def third_leg(
+    yan: Path, progs: list[tuple[str, list[str]]], jobs: int
+) -> tuple[list[Mismatch], list[Mismatch]]:
+    """LLVM's code against the interpreter at the release level: what fails, and the programs that
+    Cranelift refuses too, which must be those of `REFUSED`. A program that `yan build --release`
+    cannot run as its flags say must be in `LEFT_OUT`."""
+    release = ["--level", "release"]
+    out = [p for p, _ in progs if p in LEFT_OUT]
+    unfit = [p for p, flags in progs if flags not in ([], release) and p not in LEFT_OUT]
+    chosen = [p for p, _ in progs if p not in out and p not in unfit]
 
     def work(program: str) -> list[Mismatch]:
-        oracle = run_one(yan, ORACLE, program, ["--level", "release"])
+        oracle = run_one(yan, ORACLE, program, release)
         if timed_out_run(oracle):
-            print(f"NO VERDICT {program}: the oracle timed out after {TIMEOUT}s")
-            return []
-        return compare(program, LLVM, oracle, run_llvm(yan, program, Path(tmp)))
+            return [Mismatch(program, LLVM, "no verdict", oracle.stderr, "")]
+        got, said = run_llvm(yan, program, Path(tmp))
+        found = compare(program, LLVM, oracle, got)
+        if any(m.field == "refused" for m in found):
+            if not refused(run_one(yan, "cranelift", program, release)):
+                found[0].field = "refused by LLVM alone"
+            return found
+        left = [s for s in said if s != "live: 0\n"]
+        return found + [Mismatch(program, LLVM, "blocks", "live: 0\n", s) for s in left]
 
     with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(jobs) as pool:
-        found = [m for ms in pool.map(work, plain) for m in ms]
+        found = [m for ms in pool.map(work, chosen) for m in ms]
+    found += [Mismatch(p, LLVM, "left out without a reason", "", "") for p in unfit]
     lacks = [m for m in found if m.field == "refused"]
-    differ = {m.program for m in found} - {m.program for m in lacks}
-    for m in found:
-        if m.program in differ:
-            print(f"LLVM differs {m.program} {m.field}: {m.oracle[:200]!r} got={m.got[:200]!r}")
-    agree = len(plain) - len(lacks) - len(differ)
-    print(f"llvm: {agree} of {len(plain)} agree, {len(differ)} differ, {len(lacks)} refused")
-    return found
+    listed, lacking = known_refusals(), {m.program for m in lacks}
+    for m in lacks:
+        if m.program not in listed:
+            m.field = "refused, and not in the list"
+    built = [p for p in chosen if p in listed and p not in lacking]
+    found += [Mismatch(p, LLVM, "in the list of the refused, and it builds", "", "") for p in built]
+    lacks = [m for m in found if m.field == "refused"]
+    fails = [m for m in found if m.field != "refused"]
+    for m in fails:
+        print(f"LLVM {m.program} {m.field}: oracle={m.oracle[:200]!r} got={m.got[:200]!r}")
+    for p in out:
+        print(f"LEFT OUT {p}: {LEFT_OUT[p]}")
+    bad = len({m.program for m in fails})
+    print(
+        f"llvm: {len(progs)} programs, {len(progs) - len(lacks) - len(out) - bad} agree, "
+        f"{bad} fail, {len(lacks)} refused by Cranelift too, {len(out)} left out"
+    )
+    return fails, lacks
+
+
+def known_refusals() -> set[str]:
+    groups = tomllib.loads(REFUSED.read_text(encoding="utf-8"))["refused"]
+    return {p for g in groups for p in g["programs"]}
 
 
 def timed_out_run(o: Outcome) -> bool:
@@ -261,10 +311,21 @@ def main(argv: list[str] | None = None) -> int:
             pinned.append(p)
         else:
             progs.append((p, flags))
+    if args.only is None:
+        named = LEFT_OUT.keys() | known_refusals()
+        lost = sorted(named - {p for p, _ in progs} - set(pinned))
+        if len(progs) + len(pinned) < FLOOR or lost:
+            sys.exit(
+                f"difftest: {len(progs) + len(pinned)} programs, of at least {FLOOR}; "
+                f"not found: {lost}"
+            )
     allow = load_allowlist(args.allowlist)
+    generator = args.yan.resolve().with_name(llvm_gen.NAME)
     if args.llvm_only:
-        third_leg(args.yan, progs, args.jobs)
-        return 0
+        if not generator.is_file():
+            sys.exit(f"difftest: no {generator}; `tools.llvm_gen` builds it")
+        bad, _ = third_leg(args.yan, progs, args.jobs)
+        return 1 if bad and not args.report_only else 0
 
     timed_out: list[str] = []
 
@@ -316,9 +377,10 @@ def main(argv: list[str] | None = None) -> int:
         f"{len(refusals)} refused by a backend{left_out}"
     )
 
-    leg: list[Mismatch] = []
-    if args.level is None and args.yan.resolve().with_name(llvm_gen.NAME).is_file():
-        leg = third_leg(args.yan, progs, args.jobs)
+    fails: list[Mismatch] = []
+    lacks: list[Mismatch] = []
+    if args.level is None and generator.is_file():
+        fails, lacks = third_leg(args.yan, progs, args.jobs)
 
     if args.json:
         args.json.write_text(
@@ -334,7 +396,8 @@ def main(argv: list[str] | None = None) -> int:
                         f"{p} [{b}] {allow[(p, b)]}" for p, b in seen & allow.keys()
                     ),
                     "refused": [f"{m.program} [{m.backend}] {m.got}" for m in refusals],
-                    "llvm": [asdict(m) for m in leg],
+                    "llvm": [asdict(m) for m in fails],
+                    "llvm_refused": [f"{m.program} {m.got}" for m in lacks],
                     "stale": [f"{p} [{b}]" for p, b in stale],
                 },
                 indent=2,
@@ -342,7 +405,7 @@ def main(argv: list[str] | None = None) -> int:
             + "\n",
             encoding="utf-8",
         )
-    failed = bool(by_pair or stale)
+    failed = bool(by_pair or stale or fails)
     return 0 if args.report_only or not failed else 1
 
 

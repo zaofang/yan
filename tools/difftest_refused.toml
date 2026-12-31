@@ -1,0 +1,91 @@
+# The programs that both native backends refuse at `--level release`, which `yan build --release`
+# therefore does not build. `tools.difftest` fails for one that is not here, and for one here that
+# builds, so the list only shrinks and no program leaves the comparison unseen (#4718).
+
+[[refused]]
+issue = "#4772"
+what = "a lazy adapter with a closure that may have an effect or panic"
+programs = [
+    "conformance/yag/run/concurrency/once_in_method_body.yag",
+    "conformance/yag/run/concurrency/par_for_statement_forms.yag",
+    "conformance/yag/run/std/iter_pull_order_effects.yag",
+    "conformance/yag/run/std/iter_pull_order_panics.yag",
+    "conformance/yag/run/std/itertools_order.yag",
+    "examples/difftest/lazy_adapter_order.yag",
+]
+
+[[refused]]
+issue = "#4356"
+what = "a copy of a closure that owns a `Mutex`"
+programs = [
+    "conformance/yag/run/concurrency/par_callable_captures.yag",
+]
+
+[[refused]]
+issue = "#4772"
+what = "one construct each, listed in the issue"
+programs = [
+    "conformance/yag/run/dist/cluster_group_array_or_list.yag",
+    "conformance/yag/run/lenient/n37_iter_used_as_list.yag",
+    "conformance/yag/run/std/crypto_rand_fill_in_place.yag",
+    "conformance/yag/run/std/crypto_rand_release_ignores_fake.yag",
+    "conformance/yir/run/fn_decreases_comptime_fn_head.yir",
+    "conformance/yir/run/fn_decreases_comptime_generic_head.yir",
+    "conformance/yir/run/module_constant_projection.yir",
+    "conformance/yir/run/module_constant_projection_shadowed.yir",
+    "conformance/yir/run/range_pattern_at_uint128_and_char.yir",
+    "conformance/yn/run/traits/impl_array_sizes.yn",
+]
+
+[[refused]]
+issue = "#2649"
+what = "a failing closure as a value, or passed to a lazy adapter"
+programs = [
+    "conformance/yag/run/failure/closure_fail_copy.yag",
+    "conformance/yag/run/failure/closure_fail_lazy_pull.yag",
+    "conformance/yag/run/failure/closure_fail_min_default_handled.yag",
+    "conformance/yag/run/failure/closure_fail_stays_local.yag",
+    "conformance/yag/run/failure/closure_fail_std.yag",
+    "conformance/yag/run/failure/closure_fail_std_handled.yag",
+    "conformance/yag/run/failure/failing_closure_through_param_in_place.yag",
+    "conformance/yag/run/ownership/closure_stored_through_mutview_runs_in_place.yag",
+    "conformance/yn/run/failure/closure_fail_handled_not_inferred.yn",
+    "conformance/yn/run/failure/closure_fail_stays_local.yn",
+    "conformance/yn/run/failure/infer_lazy_adapter_pull_handled.yn",
+    "conformance/yn/run/failure/infer_var_closure_calls_handled.yn",
+]
+
+[[refused]]
+issue = "#2976"
+what = "`f32`"
+programs = [
+    "conformance/yag/run/numbers/f32_binary32.yag",
+    "conformance/yag/run/std/sum_empty_float32.yag",
+    "conformance/yag/run/std/sum_empty_float32_generic.yag",
+    "conformance/yir/run/f32_literal_argument.yir",
+    "conformance/yir/run/float_patterns_at_their_type.yir",
+    "examples/difftest/f32_binary32.yag",
+]
+
+[[refused]]
+issue = "#2954"
+what = "a sum of sized integers"
+programs = [
+    "conformance/yag/run/numbers/uint128_operators.yag",
+    "conformance/yag/run/std/sum_sized_int_range.yag",
+]
+
+[[refused]]
+issue = "#4561"
+what = "a literal pattern on a float"
+programs = [
+    "conformance/yir/run/int_literal_pattern_at_float.yir",
+]
+
+[[refused]]
+issue = "#1244"
+what = "`dyn` values"
+programs = [
+    "conformance/yn/run/items/dyn_capability_method.yn",
+    "conformance/yn/run/items/dyn_std_trait.yn",
+]

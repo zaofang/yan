@@ -1,4 +1,5 @@
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -172,31 +173,57 @@ def test_an_oracle_that_times_out_gives_no_verdict(
 
 FAKE = """#!/usr/bin/env python3
 import pathlib, stat, sys
-kind = pathlib.Path(sys.argv[-1] if sys.argv[1] == "run" else sys.argv[3]).stem
-if sys.argv[1] == "run":
+kind = pathlib.Path(sys.argv[-1] if sys.argv[1] == "run" else sys.argv[3]).stem.split("-")[0]
+if "cranelift" in sys.argv and kind == "alone":
     print("1")
-elif kind == "lacks":
+elif "interp" in sys.argv:
+    print("1")
+elif kind in ("both", "alone"):
     sys.stderr.write("yan: not supported yet: par in release code\\n")
     sys.exit(2)
 else:
+    sys.stderr.write(f"live: {3 if kind == 'generator' else 0}\\n")
     out = pathlib.Path(sys.argv[5])
-    out.write_text(f"#!/bin/sh\\necho {2 if kind == 'wrong' else 1}\\n")
+    left = 1 if kind == "leaks" else 0
+    out.write_text(f"#!/bin/sh\\necho {2 if kind == 'wrong' else 1}\\necho live: {left} >&2\\n")
     out.chmod(out.stat().st_mode | stat.S_IXUSR)
 """
 
 
-def test_the_llvm_leg_reports_and_judges_nothing(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+def test_the_llvm_leg_fails_on_all_but_a_refusal_that_cranelift_shares(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     yan = tmp_path / "yan"
     yan.write_text(FAKE, encoding="utf-8")
     yan.chmod(0o755)
-    progs = [("same.yn", []), ("wrong.yn", []), ("lacks.yn", []), ("own.yn", ["--ub"])]
-    found = difftest.third_leg(yan, progs, 2)
-    assert {(m.program, m.field) for m in found} == {
+    kinds = ("same", "wrong", "both", "alone", "leaks", "generator")
+    progs: list[tuple[str, list[str]]] = [(f"{k}.yn", []) for k in kinds]
+    progs += [("both-new.yn", []), ("same-listed.yn", []), ("level.yn", ["--level", "release"])]
+    progs += [("own.yn", ["--opt"]), (next(iter(difftest.LEFT_OUT)), ["--opt"])]
+    listed = tmp_path / "refused.toml"
+    listed.write_text('[[refused]]\nprograms = ["both.yn", "same-listed.yn"]\n', encoding="utf-8")
+    monkeypatch.setattr(difftest, "REFUSED", listed)
+    fails, lacks = difftest.third_leg(yan, progs, 2)
+    assert {(m.program, m.field) for m in fails} == {
         ("wrong.yn", "stdout"),
-        ("lacks.yn", "refused"),
+        ("alone.yn", "refused by LLVM alone"),
+        ("leaks.yn", "blocks"),
+        ("generator.yn", "blocks"),
+        ("both-new.yn", "refused, and not in the list"),
+        ("same-listed.yn", "in the list of the refused, and it builds"),
+        ("own.yn", "left out without a reason"),
     }
+    assert [m.program for m in lacks] == ["both.yn"]
     said = capsys.readouterr().out
-    assert "llvm: 1 of 3 agree, 1 differ, 1 refused" in said
-    assert "LLVM differs wrong.yn stdout: '1\\n' got='2\\n'" in said
+    assert "llvm: 11 programs, 2 agree, 7 fail, 1 refused by Cranelift too, 1 left out" in said
+    assert "LLVM wrong.yn stdout: oracle='1\\n' got='2\\n'" in said
+
+
+def test_a_suite_that_lost_programs_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    whole = difftest.programs()
+    argv = ["--yan", sys.executable, "--llvm-only"]
+    monkeypatch.setattr(difftest, "backends", lambda _: ["interp"])
+    for progs in (whole[: difftest.FLOOR - 1], [p for p in whole if p[0] not in difftest.LEFT_OUT]):
+        monkeypatch.setattr(difftest, "programs", lambda progs=progs: progs)
+        with pytest.raises(SystemExit, match=f"of at least {difftest.FLOOR}; not found"):
+            difftest.main(argv)
