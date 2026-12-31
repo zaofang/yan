@@ -1,0 +1,21 @@
+type V = { x: int, tag: str }
+
+impl Eq for V
+  eq(self, other: V) -> bool = self.x == other.x
+
+type Pair[T] = { a: T, b: int }
+
+impl[T] Eq for Pair[T]
+  eq(self, other: Pair[T]) -> bool = self.b == other.b
+
+@derive(Eq)
+type Plain = { x: int, tag: str }
+
+pub main() uses io =
+  v = V(x: 1, tag: "a")
+  io.print("\(v == V(x: 1, tag: "b")) \(v != V(x: 1, tag: "b"))")
+  io.print("\(v == V(x: 2, tag: "a")) \(v != V(x: 2, tag: "a"))")
+  io.print("\(not v == v) \(v == v and v != V(x: 3, tag: ""))")
+  p = Pair(a: "x", b: 1)
+  io.print("\(p == Pair(a: "y", b: 1)) \(p != Pair(a: "x", b: 2))")
+  io.print("\(Plain(x: 1, tag: "a") == Plain(x: 1, tag: "b"))")

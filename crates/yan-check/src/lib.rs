@@ -137,6 +137,8 @@ mod view_lent_tests;
 mod view_read_tests;
 mod views;
 mod widen;
+#[cfg(test)]
+mod written_impls_tests;
 
 pub use flags::{
     closure_drop_flags, drop_flags, flag_suffix, flagged_drop, owned_binders, return_check_at,
@@ -515,13 +517,16 @@ fn run(
         graph.add_task_root(&f);
     }
     once_tasks::report(&graph, once_pending.take(), file, src, &mut diags);
-    changes.take().check(
-        &g,
-        (file, src),
-        &generic_calls.borrow(),
-        &dispatches.borrow(),
-        &mut diags,
-    );
+    let changes = changes.take();
+    let calls = generic_calls.borrow();
+    changes.check(&g, (file, src), &calls, &dispatches.borrow(), &mut diags);
+    if !diags
+        .iter()
+        .any(|d| d.severity == yan_diag::Severity::Error)
+    {
+        changes.written_impls(&g, (file, src), &calls, &mut diags);
+    }
+    drop(calls);
     // The bounds step of 22.3's check order, at the calls as written (#2140 item 11).
     bounds::check(&g, file, src, &generic_calls.borrow(), &mut diags);
     // 8.4: recursion needs `decreases` only in a module that uses contracts.

@@ -18,7 +18,7 @@ use yan_core::type_text;
 use yan_diag::Span;
 
 use super::Globals;
-use super::inst::{Analysis, At, Dispatch, at_args, tparams};
+use super::inst::{Analysis, At, Dispatch, GenericCall, at_args, tparams};
 
 /// The functions of a trait a call may run.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -87,6 +87,20 @@ pub(super) struct Made {
     pub targs: Vec<Option<TArg>>,
     pub at: Span,
     pub by: By,
+}
+
+impl Made {
+    /// The call `c` in a body.
+    pub(super) fn body(c: &GenericCall) -> Made {
+        Made {
+            caller: c.caller.clone(),
+            item: c.item.clone(),
+            callee: c.callee.clone(),
+            targs: c.targs.clone(),
+            at: c.span,
+            by: By::Body,
+        }
+    }
 }
 
 /// The calls through a type parameter of each body, by its key; those of a contract name the

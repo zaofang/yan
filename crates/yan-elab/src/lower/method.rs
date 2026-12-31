@@ -1,3 +1,4 @@
+use super::consume::method_path;
 use super::*;
 use yan_hir::raise::lenient::{FIND_ALL, FIND_ALL_TEXT};
 
@@ -453,15 +454,7 @@ impl Lower<'_, '_, '_> {
                 );
                 self.err("E221", at, msg);
             }
-            // Qualified by the receiver's type, which a sum value does not carry at run time
-            // and a std function of the same name would otherwise hide downstream; where Yan Core
-            // has no path for the type (a bound, a `dyn`, a generic instance, a built-in type), by
-            // the trait that gives the method, which a function of this module of the same name
-            // would otherwise hide (R1343, #2679).
-            let path = match &t {
-                Ty::Data(r) => format!("{r}.{m}"),
-                _ => format!("{tr}.{m}"),
-            };
+            let path = method_path(&t, &tr, m);
             // `place` already lowered a non-place receiver into a temporary; pass that, not `b`.
             let bound;
             let recv = if !matches!(

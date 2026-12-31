@@ -396,6 +396,31 @@ impl<'a> Fold<'a> {
         if p == "std.text.concat" {
             return self.concat(c);
         }
+        // An operator that calls a written `Eq`, marked on the call and on the `not` of a `!=`.
+        if mark.is_some()
+            && p.ends_with(".eq")
+            && let [a, b] = vals.as_slice()
+        {
+            mark.into_iter().for_each(|m| self.marks.accept(m));
+            let (a, b) = (self.atom(a)?, self.atom(b)?);
+            return Ok(e(ExprKind::Compare("==", Box::new(a), Box::new(b))));
+        }
+        if mark.is_some()
+            && p == "not_bool"
+            && let [x] = vals.as_slice()
+        {
+            let x = self.atom(x)?;
+            return Ok(match x.kind {
+                ExprKind::Compare("==", a, b) => {
+                    mark.into_iter().for_each(|m| self.marks.accept(m));
+                    e(ExprKind::Compare("!=", a, b))
+                }
+                _ => {
+                    mark.into_iter().for_each(|m| self.marks.refuse(m));
+                    e(ExprKind::Not(Box::new(x)))
+                }
+            });
+        }
         if let Some(m) = mark {
             self.marks.refuse(m);
         }

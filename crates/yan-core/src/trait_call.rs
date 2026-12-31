@@ -20,8 +20,9 @@ pub fn is_std_declaration(it: &Item) -> bool {
         && it.attrs.iter().any(|a| a.name == STD_MARK)
 }
 
-/// The traits a call may be qualified by: each trait the module declares, by its path, and
-/// each trait the std sources declare (`Sched`).
+/// The traits a call may be qualified by: each trait the module declares, by its path, each
+/// trait the std sources declare (`Sched`), and each that an impl of the module names, as `Eq`,
+/// which has no declaration (#4825).
 pub struct Traits(HashSet<String>);
 
 impl Traits {
@@ -31,6 +32,7 @@ impl Traits {
                 .iter()
                 .filter_map(|it| match &it.kind {
                     ItemKind::Trait(t) => Some(t.path.join(".")),
+                    ItemKind::Impl(i) if !i.fns.is_empty() => Some(i.trait_.path.join(".")),
                     _ => None,
                 })
                 .collect(),
@@ -119,6 +121,16 @@ mod tests {
 
     fn path(p: &str) -> Vec<Name> {
         p.split('.').map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn a_path_through_a_built_in_trait_with_a_written_impl_names_the_method() {
+        let src = "module m\n\nrecord P { x: i64 }\n\nimpl Eq for P {\n    fn eq(let self: P, let other: P) -> bool {\n        ret true\n    }\n}\n";
+        let (m, d) = crate::parse("m.yir", src);
+        assert!(d.is_empty(), "{d:?}");
+        let ts = Traits::of(&m.expect("parses"));
+        assert_eq!(ts.method(&path("Eq.eq")).map(String::as_str), Some("eq"));
+        assert_eq!(ts.method(&path("Ord.cmp")), None);
     }
 
     #[test]

@@ -250,6 +250,7 @@
 "E017.unary" = "unary `{op}`"
 "E017.union_type_arguments" = "union type arguments"
 "E017.union_types_outside" = "union types outside `fail` and aliases"
+"E017.written_impl" = "an `impl {tr} for {ty}` here, where the derived `{tr}` would run: only `==` and `!=` on the type itself and calls by name run a written impl"
 "E017.unsupported" = "{what}: not supported by this toolchain yet"
 "E017.use_path_std" = "`use` of a path that is not `std.<module>`"
 "E017.use_path_std_2" = "`use` of a path that is not `std.<module>` or a module of this package"
