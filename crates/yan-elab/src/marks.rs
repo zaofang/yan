@@ -307,7 +307,10 @@ impl<'a> Placer<'a> {
                     && (!matches!(p.mark, Mark::Operator | Mark::Prelude)
                         || kind != Kind::Call
                         || is_pow(&callee)
-                        || callee == "std.iter.ops.sum")
+                        || callee == "std.iter.ops.sum"
+                        // `==` and `!=` that call a written `Eq`.
+                        || callee == "not_bool"
+                        || callee.ends_with(".eq"))
                     // The schema mark is for the call that takes the schema, not the `env.args()` before it.
                     && (!matches!(p.mark, Mark::Schema(_))
                         || kind != Kind::Call

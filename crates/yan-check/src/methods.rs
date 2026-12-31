@@ -299,7 +299,7 @@ impl<'m> Methods<'m> {
     }
 
     /// The impl that holds body `key`, if it is an impl's.
-    fn impl_of(&self, key: &str) -> Option<&'m Impl> {
+    pub(crate) fn impl_of(&self, key: &str) -> Option<&'m Impl> {
         self.impls.get(key).copied()
     }
 

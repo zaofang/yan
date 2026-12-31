@@ -241,6 +241,60 @@ impl Changes {
         out
     }
 
+    /// E017 where a std function or an operator compares, orders, hashes or shows a value whose type
+    /// has a written impl of the trait: the backends run the derived one there (#4825), so the
+    /// program would not do what it says. In a generic function it is at the call that gives the type.
+    pub(super) fn written_impls(
+        &self,
+        g: &Globals<'_>,
+        (file, src): (&str, &str),
+        calls: &[GenericCall],
+        out: &mut Vec<Diagnostic>,
+    ) {
+        const BUILT_IN: [&str; 5] = ["Eq", "Ord", "TotalOrd", "Hash", "Show"];
+        let written = |i: &Impl| match i.trait_.path.as_slice() {
+            [t] if !i.fns.is_empty() => BUILT_IN.iter().find(|b| *b == t).copied(),
+            _ => None,
+        };
+        let impls = g.ast.items.iter().filter_map(|it| match &it.kind {
+            ItemKind::Impl(i) => written(i),
+            _ => None,
+        });
+        if impls.count() == 0 {
+            return;
+        }
+        let asks = self.all().flat_map(|(k, item, b)| {
+            let std = |a: &Ask| matches!(&a.which, Which::Any(t) if BUILT_IN.contains(&t.as_str()));
+            (b.asks_of.iter().filter(move |(a, ..)| std(a))).map(|(a, at, _)| Asked {
+                caller: k.clone(),
+                item: item.clone(),
+                ask: a.clone(),
+                at: *at,
+                by: By::Contract(None),
+            })
+        });
+        let asks: Vec<Asked> = asks.collect();
+        let made = calls.iter().map(Made::body).collect();
+        let mut analysis = Analysis::new();
+        let made = brought::resolved(g, made, asks, &mut analysis);
+        let mut found: Vec<(Span, &str, String)> = (made.iter())
+            .filter(|m| m.by != By::Body)
+            .filter_map(|m| {
+                let i = g.methods.impl_of(&m.callee)?;
+                let (tr, ty) = (written(i)?, yan_core::type_text(&i.for_ty));
+                let what = yan_diag::message("E017.written_impl", &[("tr", tr), ("ty", &ty)]);
+                let msg = yan_diag::message("E017.unsupported", &[("what", &what)]);
+                Some((m.at, m.item.as_str(), msg))
+            })
+            .collect();
+        found.sort_unstable_by(|a, b| (a.0.line, a.0.col, &a.2).cmp(&(b.0.line, b.0.col, &b.2)));
+        found.dedup_by_key(|(at, item, _)| (*at, *item));
+        for (at, item, msg) in found {
+            out.push(error(file, src, item, "E017", at, msg));
+        }
+        out.extend(analysis.diagnostic(file, src));
+    }
+
     /// E621 at each clause that may change something, and at each argument and each call that gives
     /// a clause of the callee something that may.
     pub(super) fn check(
@@ -323,16 +377,7 @@ impl Changes {
                 });
             }
         }
-        let mut made: Vec<Made> = (calls.iter())
-            .map(|c| Made {
-                caller: c.caller.clone(),
-                item: c.item.clone(),
-                callee: c.callee.clone(),
-                targs: c.targs.clone(),
-                at: c.span,
-                by: By::Body,
-            })
-            .collect();
+        let mut made: Vec<Made> = calls.iter().map(Made::body).collect();
         for (k, item, b) in self.all() {
             made.extend(b.clauses.iter().map(|c| Made {
                 caller: k.clone(),

@@ -460,6 +460,18 @@ impl Lower<'_, '_, '_> {
             return Ok((Rhs::Atom(Atom::Lit(Literal::Bool(false), at)), Ty::Bool));
         }
         let args = vec![let_arg(x), let_arg(y_)];
+        if matches!(name, "eq" | "ne") && self.writes_eq(&tx, &ty) {
+            // Raise prints the marked calls as the operator, not as `a.eq(b)`.
+            self.mark_call(at, yan_surface::Mark::Operator);
+            let c = Rhs::Call(call(&method_path(&tx, "Eq", "eq"), vec![], args, at));
+            if name == "eq" {
+                return Ok((c, Ty::Bool));
+            }
+            self.mark_call(at, yan_surface::Mark::Operator);
+            let t = self.tmp(&Ty::Bool, c, at);
+            let not = call("not_bool", vec![], vec![let_arg(t)], at);
+            return Ok((Rhs::Call(not), Ty::Bool));
+        }
         let c = match tx.scalar() {
             Some("bool") if !matches!(name, "eq" | "ne") => {
                 self.err("E201", at, yan_diag::message("E201.bool", &[("op", op)]));
@@ -469,6 +481,31 @@ impl Lower<'_, '_, '_> {
             None => call(&format!("std.cmp.{name}"), vec![tx.targ()], args, at),
         };
         Ok((Rhs::Call(c), Ty::Bool))
+    }
+
+    /// `t` has a written `impl Eq` whose `eq` compares it with `other`, which is what `==` on the
+    /// two calls (10.3). A type parameter or a type that only holds one compares by `std.cmp.eq`
+    /// (#4825).
+    fn writes_eq(&self, t: &Ty, other: &Ty) -> bool {
+        !matches!(t, Ty::Param(_) | Ty::Dyn(..))
+            && self.methods_of(t, "eq").iter().any(|(tr, s)| {
+                tr == "Eq"
+                    && s.ret == Ty::Bool
+                    && s.fail.is_none()
+                    && matches!(&s.params[..], [_, o] if o.ty == *other)
+            })
+    }
+}
+
+/// Method `m` of trait `tr` at type `t` in Yan Core. Qualified by the receiver's type, which a sum
+/// value does not carry at run time and a std function of the same name would otherwise hide
+/// downstream; where Yan Core has no path for the type (a bound, a `dyn`, a generic instance, a
+/// built-in type), by the trait that gives the method, which a function of this module of the same
+/// name would otherwise hide (R1343, #2679).
+pub(super) fn method_path(t: &Ty, tr: &str, m: &str) -> String {
+    match t {
+        Ty::Data(r) => format!("{r}.{m}"),
+        _ => format!("{tr}.{m}"),
     }
 }
 
