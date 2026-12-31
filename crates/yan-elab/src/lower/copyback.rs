@@ -66,10 +66,7 @@ impl Lower<'_, '_, '_> {
     /// store a value the place's type does not hold (R1448). Type parameters are bound from it,
     /// and a view parameter borrows the place instead (R1411).
     pub(super) fn expect_lent(&mut self, got: &Ty, want: &Ty, at: Span) {
-        let view = matches!(
-            want,
-            Ty::View(_) | Ty::MutView(_) | Ty::StrView | Ty::Foreign("View" | "MutView", _)
-        );
+        let view = matches!(want, Ty::View(_) | Ty::MutView(_) | Ty::StrView);
         // A type parameter stands for what this argument binds it to: `list[T | None]` lent
         // a `list[int]` is `list[int | None]`, still wider than the place.
         let mut map = Vec::new();

@@ -7,7 +7,7 @@
 //! as the surfaces report them. A bound count is never written at a call (12.1, R1280), and a C
 //! variadic takes further arguments, whose promotions the surfaces check (12.3, E905).
 
-use yan_core::ast::{Arg, Atom, Call, Conv, Named, TArg, Type, XItem, XParam};
+use yan_core::ast::{Arg, Atom, Call, Conv, Named, Type, XItem, XParam};
 
 use crate::{Cx, default_policy};
 
@@ -75,7 +75,7 @@ impl Cx<'_, '_> {
             };
             let got = self.atom_text(atom);
             let mut want = match param {
-                XParam::Value { ty, .. } => as_list(ty, got.as_deref()),
+                XParam::Value { ty, .. } => ty.clone(),
                 XParam::Callback { ty, .. } => Type::Fn(ty.clone()),
                 XParam::Count { .. } => continue,
             };
@@ -93,22 +93,4 @@ impl Cx<'_, '_> {
             self.compatible(&want, got, atom.span());
         }
     }
-}
-
-/// A `View[T]` or `MutView[T]` parameter as a list argument meets it: a list passes as a view
-/// of its elements (12.5), so the argument is a `List[T]`; a `MutView` is written through, so
-/// its element type is the parameter's exactly. Any other parameter, or argument, as it is.
-fn as_list(ty: &Type, got: Option<&str>) -> Type {
-    if let Type::Named(n) = ty
-        && let [v] = n.path.as_slice()
-        && matches!(v.as_str(), "View" | "MutView")
-        && let [TArg::Type(_)] = n.args.as_slice()
-        && got.is_some_and(|g| g.starts_with("List["))
-    {
-        return Type::Named(Named {
-            path: vec!["List".into()],
-            args: n.args.clone(),
-        });
-    }
-    ty.clone()
 }

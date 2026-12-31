@@ -1091,6 +1091,7 @@ const RT: &[RtFn] = &[
     RtFn::BytesPop,
     RtFn::BytesClear,
     RtFn::BytesLen,
+    RtFn::BytesData,
     RtFn::BytesConcat,
     RtFn::BytesToList,
     RtFn::BytesStarts,
@@ -2017,6 +2018,12 @@ fn rt_fn(
         RtFn::BytesLen => (
             "yan_rt_bytes_len",
             bytes::yan_rt_bytes_len as *const u8,
+            &[I64],
+            Some(I64),
+        ),
+        RtFn::BytesData => (
+            "yan_rt_bytes_data",
+            bytes::yan_rt_bytes_data as *const u8,
             &[I64],
             Some(I64),
         ),

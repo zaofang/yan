@@ -396,8 +396,6 @@ impl Ty {
                     && r.fits(s)
                     && fail_fits(e.as_deref(), f.as_deref())
             }
-            // A list passes as a view of its elements (12.5).
-            (Ty::List(a), Ty::Foreign("View" | "MutView", b)) => b.len() == 1 && a.fits(&b[0]),
             // A size that is a name is a `Nat` parameter, bound where the arguments are unified.
             (Ty::Array(a, x), Ty::Array(b, y)) => {
                 a.len() == b.len()

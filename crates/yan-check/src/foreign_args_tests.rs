@@ -62,12 +62,16 @@ fn argument_types() {
         let b: i32 = f(cap c, let w)
         let p: Ptr[Unit] = g(let s, let 1)
         var xs: List[i64] = std.list.new[i64]()
-        let ys: List[u8] = std.list.new[u8]()
-        let q: Ptr[Unit] = memcpy(cap c, inout xs, let ys)
+        var ys: List[u8] = std.list.new[u8]()
+        let from: View[u8] = std.list.view[u8](let ys)
+        let into: MutView[i64] = std.list.mut_view[i64](inout xs)
+        let q: Ptr[Unit] = memcpy(cap c, let into, let from)
+        let l: Ptr[Unit] = memcpy(cap c, inout xs, let from)
         var zs: List[i32] = std.list.new[i32]()
-        sort(cap c, inout zs, let w)
+        let ordered: MutView[i32] = std.list.mut_view[i32](inout zs)
+        sort(cap c, let ordered, let w)
 ";
-    let want = at("E201", &[16, 17, 18, 21, 23]);
+    let want = at("E201", &[16, 17, 18, 23, 24, 27]);
     assert_eq!(errors(body), want);
 }
 
@@ -104,14 +108,17 @@ fn well_typed_calls_are_clean() {
         let r: Ptr[Unit] = g(let \"lit\", let 0)
         var xs: List[u8] = std.list.new[u8]()
         let ys: List[u8] = std.list.new[u8]()
-        let q: Ptr[Unit] = memcpy(cap c, inout xs, let ys)
+        let from: View[u8] = std.list.view[u8](let ys)
+        let into: MutView[u8] = std.list.mut_view[u8](inout xs)
+        let q: Ptr[Unit] = memcpy(cap c, let into, let from)
         let t: i32 = printf(cap c, let \"%d %s\", let n, let s)
         var zs: List[i32] = std.list.new[i32]()
         let k: Fn(let i32, let i32) -> i32 = fn [](let x: i32, let y: i32) -> i32 {
             let z: i32 = cmp(let x, let y)
             ret z
         }
-        sort(cap c, inout zs, let k)
+        let ordered: MutView[i32] = std.list.mut_view[i32](inout zs)
+        sort(cap c, let ordered, let k)
 ";
     assert_eq!(errors(body), at("E201", &[]));
 }

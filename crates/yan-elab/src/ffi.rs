@@ -8,7 +8,7 @@ use crate::ty::Ty;
 use crate::{Cx, Globals, P, R, Sig, unsupported};
 
 /// The `core.ffi` types beyond the C scalars.
-pub(crate) const FOREIGN: [&str; 6] = ["Ptr", "CStr", "CString", "Owned", "View", "MutView"];
+pub(crate) const FOREIGN: [&str; 4] = ["Ptr", "CStr", "CString", "Owned"];
 
 /// The index in [`FOREIGN`] of the `core.ffi` type that type path `path` names in an ffi module
 /// where `own` says which bare type names the module declares: a bare name, unless the module
@@ -57,7 +57,7 @@ fn is_c(g: &Globals, t: &Ty) -> bool {
     match t {
         t if capability(g, t) => false,
         Ty::Int | Ty::Float | Ty::Fixed(_) | Ty::Bool | Ty::Unit | Ty::Err => true,
-        Ty::Foreign("View" | "MutView", ts) => ts.iter().all(|t| is_c_elem(g, t)),
+        Ty::View(t) | Ty::MutView(t) => is_c_elem(g, t),
         Ty::Foreign(..) => true,
         // A C callback cannot fail (12.5).
         Ty::Fn(_, ps, r, None, _) => ps.iter().all(|p| is_c(g, p)) && is_c(g, r),
@@ -72,7 +72,7 @@ fn is_c(g: &Globals, t: &Ty) -> bool {
 pub(crate) fn not_further(g: &Globals, t: &Ty) -> Option<String> {
     let callback = |t: &Ty| matches!(t, Ty::Fn(..));
     let refused = match t {
-        Ty::Foreign("View" | "MutView" | "Owned", _) | Ty::Unit | Ty::Data(_) => true,
+        Ty::View(_) | Ty::MutView(_) | Ty::Foreign("Owned", _) | Ty::Unit | Ty::Data(_) => true,
         Ty::Option(o) => callback(o) || matches!(**o, Ty::Foreign("Owned", _)),
         t => callback(t),
     };
@@ -81,24 +81,24 @@ pub(crate) fn not_further(g: &Globals, t: &Ty) -> Option<String> {
 
 /// Whether C would reach a capability through `t` (12.3).
 fn capability(g: &Globals, t: &Ty) -> bool {
-    matches!(t, Ty::Foreign(..) | Ty::Option(_) | Ty::Data(_))
-        && yan_core::facts::facts(&|n| g.decl(n), &t.core()).capability
+    matches!(
+        t,
+        Ty::Foreign(..) | Ty::View(_) | Ty::MutView(_) | Ty::Option(_) | Ty::Data(_)
+    ) && yan_core::facts::facts(&|n| g.decl(n), &t.core()).capability
 }
 
 /// The element of a `View` or `MutView` that crosses (12.5): it lies in a C array, so it is a C
 /// value type, not `c_void`, a callback or another view (12.3, E904).
 fn is_c_elem(g: &Globals, t: &Ty) -> bool {
-    !matches!(
-        t,
-        Ty::Unit | Ty::Fn(..) | Ty::Foreign("View" | "MutView", _)
-    ) && is_c(g, t)
+    !matches!(t, Ty::Unit | Ty::Fn(..) | Ty::View(_) | Ty::MutView(_)) && is_c(g, t)
 }
 
 /// Why the parameter type `t` cannot cross an extern signature (E904).
 fn not_c(g: &Globals, t: &Ty) -> String {
     match t {
         t if capability(g, t) => yan_diag::message("E904.capability", &[("t", &t.to_string())]),
-        Ty::Foreign(v @ ("View" | "MutView"), _) => yan_diag::message("E904.view", &[("v", v)]),
+        Ty::View(_) => yan_diag::message("E904.view", &[("v", "View")]),
+        Ty::MutView(_) => yan_diag::message("E904.view", &[("v", "MutView")]),
         _ => yan_diag::message("E904", &[("t", &t.to_string())]),
     }
 }
@@ -109,7 +109,7 @@ fn is_profile(g: &Globals, t: &Ty, owned: bool) -> bool {
     match t {
         Ty::Int | Ty::Float | Ty::Fixed(_) | Ty::Bool | Ty::Char | Ty::Unit | Ty::Err => true,
         Ty::Str | Ty::List(_) => owned,
-        Ty::Foreign("View" | "MutView", ts) => ts.iter().all(|t| is_profile(g, t, true)),
+        Ty::View(t) | Ty::MutView(t) => is_profile(g, t, true),
         Ty::Option(t) => is_profile(g, t, owned),
         Ty::Tuple(ts) => ts.iter().all(|t| is_profile(g, t, owned)),
         Ty::Data(n) => {
@@ -183,7 +183,6 @@ pub(crate) fn collect(g: &mut Globals, x: &j::Extern, at: Span, cx: &mut Cx) -> 
             ps.push(P {
                 name: p.name.clone(),
                 conv: match (&t, p.callback) {
-                    (Ty::Foreign("MutView", _), _) => y::Conv::Inout,
                     // C keeps it, and drops it with the function it gets for that (12.5).
                     (_, Some(j::Callback::Escaping)) => y::Conv::Sink,
                     _ => y::Conv::Let,
@@ -478,7 +477,7 @@ fn counts(item: &str, params: &[j::XParam], tys: &[Ty], cx: &mut Cx) -> Vec<Boun
         params
             .iter()
             .zip(tys)
-            .any(|(p, t)| p.name == n && matches!(t, Ty::Foreign("View" | "MutView", _)))
+            .any(|(p, t)| p.name == n && matches!(t, Ty::View(_) | Ty::MutView(_)))
     };
     let mut out: Vec<Bound> = Vec::new();
     for (k, (p, t)) in params.iter().zip(tys).enumerate() {
@@ -685,7 +684,10 @@ mod tests {
     use super::*;
 
     fn view(v: &'static str, t: Ty) -> Ty {
-        Ty::Foreign(v, vec![t])
+        match v {
+            "View" => Ty::View(Box::new(t)),
+            _ => Ty::MutView(Box::new(t)),
+        }
     }
 
     /// A view's element lies in a C array, so it must be a C value (12.3, 12.5, E904).

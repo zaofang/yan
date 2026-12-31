@@ -1,0 +1,44 @@
+-- What C gets for a view (12.5): its first element, wherever the view starts, and its length.
+-- stdout:
+-- True True False
+-- 0 4 0
+-- .ana.ba.
+-- 1 0 0 5
+-- 0
+@layout(c)
+type P = { x: i32, y: i32 }
+
+unsafe extern "C" lib c link "c"
+  safe memcmp(a: View[u8], b: View[u8], n: u64 = len(a, b)) -> c_int uses none
+  safe strnlen(s: View[u8], n: u64 = len(s)) -> u64 uses none
+  unsafe memcpy(dst: MutView[u8], src: View[u8], n: u64 = len(dst, src)) -> Ptr[c_void] uses none
+
+unsafe extern "C" lib records link "c"
+  unsafe memset(dst: MutView[P], c: c_int, n: u64) -> Ptr[c_void] uses none
+
+same(a: View[u8], b: View[u8]) -> bool = memcmp(a, b) == 0
+
+put(into: MutView[u8], what: View[u8]) =
+  unsafe  -- safety: `memcpy` keeps nothing, and the views never overlap (6.8: targets live)
+    let _ = memcpy(into, what)
+
+clear(m: MutView[P]) =
+  unsafe  -- safety: `memset` keeps nothing, and the size is the view's (6.8: targets live)
+    let _ = memset(m, 0, (len(m) * mem.size_of(P)) as u64)
+
+main() uses io =
+  let word = "banana".bytes()
+  let list = word.to_list()
+  io.print("\(same(word, list)) \(same(word[1..3], list[3..5])) \(same(word[0..3], list[3..6]))")
+  io.print("\(memcmp(word[1..4], list[1..4])) \(strnlen(word[2..])) \(strnlen(word[6..]))")
+  var buf: List[u8] = [46, 46, 46, 46, 46, 46, 46, 46]
+  put(&buf[1..4], word[3..])
+  unsafe  -- safety: as in `put` (6.8: targets live)
+    let _ = memcpy(&buf[5..7], list[0..2])
+  io.print(bytes.from_list(buf).decode_utf8_lossy())
+  var ps: List[P] = [P(x: 1, y: 2), P(x: 3, y: 4), P(x: 5, y: 6)]
+  clear(&ps[1..2])
+  io.print("\(ps[0].x) \(ps[1].x) \(ps[1].y) \(ps[2].x)")
+  var none: List[P] = []
+  clear(&none)
+  io.print("\(len(none))")
