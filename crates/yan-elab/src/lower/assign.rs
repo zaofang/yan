@@ -410,8 +410,8 @@ impl Lower<'_, '_, '_> {
                 let r = self.value_first(target, r, &t, at);
                 let dt = self.ty_of_local(d).expect("matched");
                 let (kt, vt) = map_kv(&dt).expect("matched");
-                // A map held in a field or element is updated on a copy that is stored back,
-                // as `method` does for an `inout` receiver that is not a plain local.
+                // A map held in a field or element is updated in place, as `method` does for an
+                // `inout` receiver that is not a plain local.
                 let held = match &d.kind {
                     j::ExprKind::Name(_) => None,
                     _ => {
@@ -425,18 +425,17 @@ impl Lower<'_, '_, '_> {
                 self.expect(&t, &vt, at);
                 let ka = self.owned_key(k, ka, &kt, k.span);
                 let v = self.tmp(&t, r, at);
-                let recv = match &held {
+                let recv = match held {
                     None => {
                         let j::ExprKind::Name(dn) = &d.kind else {
                             unreachable!("a local")
                         };
                         dn.clone()
                     }
-                    Some(p) => {
-                        let m = self.fresh("t");
-                        self.bind(&m, true, &dt, Rhs::Copy(p.clone()), d.span, d.span);
-                        m
-                    }
+                    Some(p) => match self.lend_place(p, &dt, d.span) {
+                        Atom::Name(m, _) => m,
+                        Atom::Lit(..) => unreachable!("a name"),
+                    },
                 };
                 let c = call(
                     &format!("std.{}.insert", dt.module().expect("a map")),
@@ -449,17 +448,7 @@ impl Lower<'_, '_, '_> {
                     target.span,
                 );
                 self.emit(StmtKind::Rhs(Rhs::Call(c)), target.span);
-                if let Some(place) = held {
-                    self.emit(
-                        StmtKind::Assign {
-                            place,
-                            rhs: Rhs::Atom(Atom::Name(recv, at)),
-                            rhs_span: at,
-                        },
-                        at,
-                    );
-                    self.store_dict_places(stores, at);
-                }
+                self.store_dict_places(stores, at);
             }
             j::ExprKind::Attr(..) | j::ExprKind::Index(..) => {
                 if let j::ExprKind::Index(b, _) = &target.kind
