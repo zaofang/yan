@@ -29211,6 +29211,41 @@
    ]
   },
   {
+   "path": "yn/fail/traits/e250_method_of_two_traits.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "17.2",
+    "10.2"
+   ],
+   "rows": [
+    "R1611"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E250",
+     "line": 36,
+     "col": 22
+    },
+    {
+     "code": "E250",
+     "line": 38,
+     "col": 33
+    },
+    {
+     "code": "E250",
+     "line": 40,
+     "col": 39
+    },
+    {
+     "code": "E250",
+     "line": 42,
+     "col": 35
+    }
+   ]
+  },
+  {
    "path": "yn/fail/traits/e273_become_dyn_method.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -33697,6 +33732,22 @@
    "exit": 0
   },
   {
+   "path": "yn/run/traits/method_of_two_traits_through_bounds.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.2",
+    "10.2"
+   ],
+   "rows": [
+    "R1611"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1 b2\n1\n7\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/traits/written_impl_defaults.yn",
    "kind": "run",
    "milestone": "M3",
@@ -36276,6 +36327,31 @@
      "code": "E221",
      "line": 14,
      "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e250_method_of_two_traits.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "17.2",
+    "3.5"
+   ],
+   "rows": [
+    "R1611"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E250",
+     "line": 35,
+     "col": 18
+    },
+    {
+     "code": "E250",
+     "line": 36,
+     "col": 18
     }
    ]
   },

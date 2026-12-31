@@ -1,0 +1,46 @@
+-- spec: 17.2, 10.2
+-- rows: R1611
+-- note: two traits give `P`, `Box` and `T` a method `go`, so a call that names neither is E250 at the method's name; the impls are legal, and a call through a bound on one trait runs that trait's (#4804)
+-- expect: E250 at 36:22
+-- expect: E250 at 38:33
+-- expect: E250 at 40:39
+-- expect: E250 at 42:35
+
+trait A
+  go(self) -> int
+
+trait B
+  go(self) -> int
+
+trait C: A
+  go(self) -> int
+
+type P = { v: int }
+
+type Box[T] = { v: T }
+
+impl A for P
+  go(self) -> int = 1
+
+impl B for P
+  go(self) -> int = 2
+
+impl[T] A for Box[T]
+  go(self) -> int = 1
+
+impl B for Box[int]
+  go(self) -> int = 2
+
+through_a[T: A](x: T) -> int = x.go()
+
+one(p: P) -> int = p.go()
+
+generic(b: Box[int]) -> int = b.go()
+
+two_bounds[T: A + B](x: T) -> int = x.go()
+
+supertrait[T: C](x: T) -> int = x.go()
+
+a_only(b: Box[str]) -> int = b.go() + through_a(b)
+
+main() = ()

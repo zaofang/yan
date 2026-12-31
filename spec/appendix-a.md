@@ -932,6 +932,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1608 | the element type of a `par for` is Sync (E417), and Freeze unless the function declares `uses nondet` (E709), at the `par for` (RFC 0247 D2, #4801) | 9.1 |
 | R1609 | a Yan Core contract clause or `assert` is checked as an expression of the body, in the scope of the parameters, and of `out` and each `old_p` in an `ensures` (E200, E201, E202): a `requires`, `ensures`, `invariant`, `assert` or `example` without `panics` is a `bool`, a `cost` bound an integer, a `decreases` measure of any type (E201), and one that calls a function that can fail is E315 (RFC 0248 D1, #4300) | 8.4 |
 | R1610 | in Yan Core a read of a name that is neither a binding in scope nor an item is E200 at the name (RFC 0248 D2, #4622) | 3.5 |
+| R1611 | a type may get a method of one name from two traits: a call `x.f()` that could run either is E250 at the call, and so is one on a type parameter bounded by both, and in Yan Core a call by the type's path or a bare name; a call through a bound on one trait runs that trait's (RFC 0250, #4804) | 17.2 |
 
 <!-- /rows -->
 

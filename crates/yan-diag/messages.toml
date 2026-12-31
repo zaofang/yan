@@ -625,6 +625,8 @@
 "E241.annotate_type_none" = "annotate the type of this `None`: bind it to a local typed `{t}` with the type that `None` stands in for"
 "E250" = "`{name}` is defined twice"
 "E250.label_first_defined" = "first defined"
+"E250.method" = "`{t}` has a method `{m}` from `{a}` and one from `{b}`; call it on a type parameter bounded by the one you mean, `[T: {a}](x: T)`, or on a `dyn {a}`"
+"E250.method_core" = "`{t}` has a method `{m}` from `{a}` and one from `{b}`; name the trait, `{a}.{m}(...)`"
 "E251" = "capability set `{n}` contains itself: {members}"
 "E261" = "stage 0 has no budget in a repository that is not trusted; run `yan trust`"
 "E261.depends_own_result" = "`{index}` depends on its own result; stage-0 evaluation cannot start"

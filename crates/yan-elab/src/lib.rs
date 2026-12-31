@@ -481,8 +481,8 @@ pub(crate) struct Globals {
     /// `(trait, type)` for each `impl`, the type as written in Yan Agent, to the trait's
     /// arguments there.
     pub impls: HashMap<(String, String), Vec<Ty>>,
-    /// `(type, method)` to the trait and the method's signature, from every `impl`.
-    pub methods: HashMap<(String, String), (String, Sig)>,
+    /// `(type, method)` to each trait whose `impl` gives it and the method's signature there.
+    pub methods: HashMap<(String, String), Vec<(String, Sig)>>,
     /// The impls with type parameters (10.2, RFC 0114).
     pub generic_impls: Vec<genimpl::GenImpl>,
     /// What `unsafe impl Send` and `unsafe impl Sync` claim of each type (6.4).
@@ -2253,8 +2253,9 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
         *g.self_ty.borrow_mut() = Some(for_ty.clone());
         for (_, f) in &i.fns {
             let s = sig(g, f, cx)?;
-            g.methods
-                .insert((key.clone(), f.name.clone()), (tr.clone(), s));
+            let of = g.methods.entry((key.clone(), f.name.clone())).or_default();
+            of.retain(|(t, _)| *t != tr);
+            of.push((tr.clone(), s));
         }
         method_attrs::declare(g, &key, &i.fns);
         *g.self_ty.borrow_mut() = None;
@@ -3002,7 +3003,8 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
             *g.self_ty.borrow_mut() = Some(for_ty.clone());
             let mut fns = Vec::new();
             for (decs, f) in &i.fns {
-                let (_, s) = &g.methods[&(key.clone(), f.name.clone())];
+                let of = &g.methods[&(key.clone(), f.name.clone())];
+                let (_, s) = of.iter().find(|(t, _)| *t == tr).expect("collected");
                 let at = cx.diags.len();
                 let spelled = defaults::Spelled::of(cx);
                 self_param::mark(f, s, cx);

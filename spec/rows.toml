@@ -4628,3 +4628,8 @@ sections = "8.4"
 rows = "R1610"
 topic = "in Yan Core a read of a name that is neither a binding in scope nor an item is E200 at the name (RFC 0248 D2, #4622)"
 sections = "3.5"
+
+[[entry]]
+rows = "R1611"
+topic = "a type may get a method of one name from two traits: a call `x.f()` that could run either is E250 at the call, and so is one on a type parameter bounded by both, and in Yan Core a call by the type's path or a bare name; a call through a bound on one trait runs that trait's (RFC 0250, #4804)"
+sections = "17.2"

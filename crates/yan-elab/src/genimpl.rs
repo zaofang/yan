@@ -284,31 +284,32 @@ impl Globals {
         t: &Ty,
         keep: impl Fn(&GenImpl) -> bool,
     ) -> Option<(&GenImpl, Vec<(String, Ty)>)> {
-        if !matches!(t, Ty::Data(_) | Ty::Inst(..)) {
-            return None;
-        }
-        self.generic_impls.iter().filter(|i| keep(i)).find_map(|i| {
+        self.generic_impls_of(t, keep).next()
+    }
+
+    /// Each generic impl of `t` that `keep` admits, with what it binds its parameters to.
+    fn generic_impls_of(
+        &self,
+        t: &Ty,
+        keep: impl Fn(&GenImpl) -> bool,
+    ) -> impl Iterator<Item = (&GenImpl, Vec<(String, Ty)>)> {
+        let nominal = matches!(t, Ty::Data(_) | Ty::Inst(..));
+        let of = self
+            .generic_impls
+            .iter()
+            .filter(move |i| nominal && keep(i));
+        of.filter_map(move |i| {
             let mut map = Vec::new();
             i.for_ty.unify(t, &mut map);
             (i.for_ty.subst(&map) == *t).then_some((i, map))
         })
     }
 
-    /// The trait of the generic impl that gives `t` its method `m`, and the signature there.
-    pub(crate) fn generic_method(&self, t: &Ty, m: &str) -> Option<(String, Sig)> {
-        let (i, map) = self.generic_impl(t, |i| i.methods.contains_key(m))?;
-        let mut s = i.methods[m].clone();
-        s.tparams.drain(..i.tparams.len());
-        s.rename_own_tparams(&map, &[]);
-        for (_, bounds) in &mut s.tparams {
-            bounds.iter_mut().for_each(|b| *b = b.subst(&map));
-        }
-        for p in &mut s.params {
-            p.ty = p.ty.subst(&map);
-        }
-        s.ret = s.ret.subst(&map);
-        s.fail = s.fail.map(|f| f.subst(&map));
-        Some((i.tr.clone(), s))
+    /// The trait of each generic impl that gives `t` a method `m`, and the signature there.
+    pub(crate) fn generic_methods(&self, t: &Ty, m: &str) -> Vec<(String, Sig)> {
+        let of = self.generic_impls_of(t, |i| i.methods.contains_key(m));
+        of.map(|(i, map)| (i.tr.clone(), method_at(i, &map, m)))
+            .collect()
     }
 
     /// Each `(argument, bound)` the impl that gives `t` its method `m` asks and `t` does not meet.
@@ -352,4 +353,20 @@ impl Globals {
         let i = self.generic_impls.iter().find(|x| x.at == at)?;
         Some((&i.for_ty, &i.tparams))
     }
+}
+
+/// The signature of the method `m` of generic impl `i` at the binding `map`.
+fn method_at(i: &GenImpl, map: &[(String, Ty)], m: &str) -> Sig {
+    let mut s = i.methods[m].clone();
+    s.tparams.drain(..i.tparams.len());
+    s.rename_own_tparams(map, &[]);
+    for (_, bounds) in &mut s.tparams {
+        bounds.iter_mut().for_each(|b| *b = b.subst(map));
+    }
+    for p in &mut s.params {
+        p.ty = p.ty.subst(map);
+    }
+    s.ret = s.ret.subst(map);
+    s.fail = s.fail.map(|f| f.subst(map));
+    s
 }

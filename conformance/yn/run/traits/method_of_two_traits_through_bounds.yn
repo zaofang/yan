@@ -1,0 +1,53 @@
+-- spec: 17.2, 10.2
+-- rows: R1611
+-- note: a type that gets `go` from two traits runs each one's through a bound on that trait, each impl with its trait's signature, and a trait that two bounds reach is one trait (#4804)
+-- stdout:
+-- 1 b2
+-- 1
+-- 7
+
+trait A
+  go(self) -> int
+
+trait B
+  go(self, tail: int) -> str
+
+trait Base
+  base(self) -> int
+
+trait Left: Base
+  left(self) -> int
+
+trait Right: Base
+  right(self) -> int
+
+type P = { v: int }
+
+impl A for P
+  go(self) -> int = self.v
+
+impl B for P
+  go(self, tail: int) -> str = "b\(tail)"
+
+impl Base for P
+  base(self) -> int = 7
+
+impl Left for P
+  left(self) -> int = 8
+
+impl Right for P
+  right(self) -> int = 9
+
+through_a[T: A](x: T) -> int = x.go()
+
+through_b[T: B](x: T) -> str = x.go(2)
+
+both[T: A + B](x: T) -> int = through_a(x)
+
+diamond[T: Left + Right](x: T) -> int = x.base()
+
+main() uses io =
+  let p = P(v: 1)
+  io.print("\(through_a(p)) \(through_b(p))")
+  io.print("\(both(p))")
+  io.print("\(diamond(p))")
