@@ -80,7 +80,11 @@ type Capture = { conv: str, name: str, span: Span }
 
 type Closure = { once: bool, captures: List[Capture], params: List[Param], ret: int, caps: Option[CapSet], failty: Option[int], body: int }
 
-type Rhs = RhsAtom(a: Atom) | RhsCall(c: Call) | RhsProp(call: Call, via: Option[List[str]], drops: List[str]) | RhsTry(c: Call) | RhsRest(root: str, moved: List[List[str]]) | RhsCtor(c: Ctor) | RhsProj(pl: Place) | RhsCopy(pl: Place) | RhsMove(pl: Place) | RhsDyn(copies: bool, pl: Place) | RhsWiden(copies: bool, pl: Place) | RhsClosure(c: Closure)
+--- A part that was moved out: on every path, or, with a flag, where the flag is false.
+type Part = { path: List[str], flag: Option[str] }
+--- A local to drop, but for its parts that were moved out of it.
+type Dropped = { name: str, moved: List[Part] }
+type Rhs = RhsAtom(a: Atom) | RhsCall(c: Call) | RhsProp(call: Call, via: Option[List[str]], drops: List[Dropped]) | RhsTry(c: Call) | RhsCtor(c: Ctor) | RhsProj(pl: Place) | RhsCopy(pl: Place) | RhsMove(pl: Place) | RhsDyn(copies: bool, pl: Place) | RhsWiden(copies: bool, pl: Place) | RhsClosure(c: Closure)
 
 type FieldPat = { name: str, pat: Pat }
 
@@ -97,7 +101,7 @@ type Arm = { pat: Pat, body: int }
 
 type Stmt = { kind: StmtKind, span: Span }
 
-type StmtKind = StmtLet(mutable: bool, pat: Pat, pat_span: Span, ty: int, rhs: int, rhs_span: Span) | StmtAssign(place: Place, rhs: int, rhs_span: Span) | StmtIf(cond: Atom, yes: int, no: Option[int]) | StmtMatch(scrutinee: Atom, arms: List[Arm]) | StmtLoop(label: str, invariants: List[Expr], decs: List[Expr], body: int) | StmtBreak(label: str, value: Option[Atom]) | StmtContinue(label: str) | StmtJp(name: str, params: List[Param], body: int) | StmtJump(name: str, args: List[Atom]) | StmtRet(a: Atom) | StmtFail(a: Atom) | StmtYield(a: Atom) | StmtBecome(c: Call) | StmtWith(name: str, is_dyn: bool, handler: Atom, body: int) | StmtDeadline(at: Atom, body: int) | StmtPar(concurrent: bool, blocks: List[int]) | StmtComptimeFor(name: str, ty: int, iter: Atom, body: int) | StmtComptimeIf(cond: Atom, yes: int, no: Option[int]) | StmtAssert(e: Expr) | StmtUnreachable() | StmtUnsafe(body: int) | StmtAsm(template: str, operands: List[AsmOperand]) | StmtDrop(name: str) | StmtReuse(name: str, ctor: Ctor) | StmtRhs(rhs: int)
+type StmtKind = StmtLet(mutable: bool, pat: Pat, pat_span: Span, ty: int, rhs: int, rhs_span: Span) | StmtAssign(place: Place, moved: List[Part], rhs: int, rhs_span: Span) | StmtIf(cond: Atom, yes: int, no: Option[int]) | StmtMatch(scrutinee: Atom, arms: List[Arm]) | StmtLoop(label: str, invariants: List[Expr], decs: List[Expr], body: int) | StmtBreak(label: str, value: Option[Atom]) | StmtContinue(label: str) | StmtJp(name: str, params: List[Param], body: int) | StmtJump(name: str, args: List[Atom]) | StmtRet(a: Atom) | StmtFail(a: Atom) | StmtYield(a: Atom) | StmtBecome(c: Call) | StmtWith(name: str, is_dyn: bool, handler: Atom, body: int) | StmtDeadline(at: Atom, body: int) | StmtPar(concurrent: bool, blocks: List[int]) | StmtComptimeFor(name: str, ty: int, iter: Atom, body: int) | StmtComptimeIf(cond: Atom, yes: int, no: Option[int]) | StmtAssert(e: Expr) | StmtUnreachable() | StmtUnsafe(body: int) | StmtAsm(template: str, operands: List[AsmOperand]) | StmtDrop(d: Dropped) | StmtReuse(name: str, ctor: Ctor) | StmtRhs(rhs: int)
 
 type PErr = { code: str, at: int, message: str }
 
@@ -1059,7 +1063,7 @@ stmt_kind(var p: P) -> StmtKind fail PErr =
     return StmtAsm(template: template, operands: operands)
   if kw == "drop" and next_name
     advance(&p)
-    return StmtDrop(name: name(&p)?)
+    return StmtDrop(d: dropped(&p)?)
   if kw == "reuse" and next_name
     advance(&p)
     let n = name(&p)?
@@ -1067,10 +1071,12 @@ stmt_kind(var p: P) -> StmtKind fail PErr =
     return StmtReuse(name: n, ctor: ctor(&p)?)
   let r = rhs_val(&p)?
   let target = assign_target(r)
-  if len(target) > 0 and eat_punct(&p, "=")
-    let start = span_now(p)
-    let v = rhs(&p)?
-    return StmtAssign(place: target[0].copy(), rhs: v, rhs_span: join_end(start, prev_span(p)))
+  if len(target) > 0
+    let moved = moved_parts(&p)?
+    if eat_punct(&p, "=")
+      let start = span_now(p)
+      let v = rhs(&p)?
+      return StmtAssign(place: target[0].copy(), moved: moved, rhs: v, rhs_span: join_end(start, prev_span(p)))
   p.pl.rhss.append(r)
   StmtRhs(rhs: len(p.pl.rhss) - 1)
 
@@ -1082,7 +1088,6 @@ assign_target(r: Rhs) -> List[Place] uses none =
     RhsCall(c) -> []
     RhsProp(c, via, drops) -> []
     RhsTry(c) -> []
-    RhsRest(root, moved) -> []
     RhsCtor(c) -> []
     RhsCopy(c) -> []
     RhsMove(c) -> []
@@ -1147,15 +1152,6 @@ rhs_val(var p: P) -> Rhs fail PErr =
     advance(&p)
     let copies = copy_or_move(&p)?
     return RhsWiden(copies: copies, pl: place(&p)?)
-  if is_kw(p, "rest") and kind_at(p, 2) == "name" and text_at(p, 2) == "except"
-    advance(&p)
-    let root = name(&p)?
-    expect_kw(&p, "except")?
-    var moved: List[List[str]] = []
-    moved.append(path(&p)?)
-    while eat_punct(&p, ",")
-      moved.append(path(&p)?)
-    return RhsRest(root: root, moved: moved)
   if is_kw(p, "fn") and next_is_punct(p, "[")
     advance(&p)
     return RhsClosure(c: closure_rest(&p, False)?)
@@ -1191,11 +1187,11 @@ rhs_val(var p: P) -> Rhs fail PErr =
       var via: Option[List[str]] = None
       if eat_kw(&p, "via")
         via = Some(path(&p)?)
-      var drops: List[str] = []
+      var drops: List[Dropped] = []
       if eat_kw(&p, "drop")
-        drops.append(name(&p)?)
+        drops.append(dropped(&p)?)
         while eat_punct(&p, ",")
-          drops.append(name(&p)?)
+          drops.append(dropped(&p)?)
       return RhsProp(call: c, via: via, drops: drops)
     return RhsCall(c: c)
   if is_punct(p, "{")
@@ -1205,6 +1201,34 @@ rhs_val(var p: P) -> Rhs fail PErr =
   if len(pl.projs) == 0
     return RhsAtom(a: AtomName(name: pl.root, span: sp))
   RhsProj(pl: pl)
+
+--- `r`, or `r except (a.b, c if _q1)`.
+dropped(var p: P) -> Dropped fail PErr =
+  let n = name(&p)?
+  Dropped(name: n, moved: moved_parts(&p)?)
+
+--- `except (a.b, c if _q1)`, or nothing.
+moved_parts(var p: P) -> List[Part] fail PErr =
+  var out: List[Part] = []
+  if not eat_kw(&p, "except")
+    return out
+  let o = begin_list(&p, "(", ")")?
+  if not o.empty
+    loop
+      out.append(moved_part(&p)?)
+      if not more(&p, ")", o.at)?
+        break
+  out
+
+moved_part(var p: P) -> Part fail PErr =
+  var pth: List[str] = []
+  pth.append(name(&p)?)
+  while eat_punct(&p, ".")
+    pth.append(name(&p)?)
+  var flag: Option[str] = None
+  if eat_kw(&p, "if")
+    flag = Some(name(&p)?)
+  Part(path: pth, flag: flag)
 
 ctor_field_list(var p: P) -> List[CtorField] fail PErr =
   var out: List[CtorField] = []

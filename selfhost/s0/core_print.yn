@@ -442,13 +442,20 @@ is_some[T](o: Option[T]) -> bool uses none =
 
 --- Statements.
 
+p_dropped(d: Dropped) -> str uses none = d.name + p_except(d.moved)
+
+--- ` except (a.b, c if _q1)`, or nothing for no parts.
+p_except(moved: List[Part]) -> str uses none =
+  if len(moved) == 0
+    return ""
+  " except (" + ", ".join(mp(moved, (p) -> ".".join(p.path) + opt(p.flag, (f) -> " if " + f))) + ")"
+
 p_rhs_text(pl: Pools, r: Rhs) -> str uses none =
   match r
     RhsAtom(a) -> p_atom(a)
     RhsCall(c) -> p_call(pl, c)
-    RhsProp(c, via, drops) -> p_call(pl, c) + "?" + opt(via, (v) -> " via " + p_path(v)) + (if len(drops) == 0 then "" else " drop " + ", ".join(drops))
+    RhsProp(c, via, drops) -> p_call(pl, c) + "?" + opt(via, (v) -> " via " + p_path(v)) + (if len(drops) == 0 then "" else " drop " + ", ".join(mp(drops, (d) -> p_dropped(d))))
     RhsTry(c) -> "try " + p_call(pl, c)
-    RhsRest(root, moved) -> "rest " + root + " except " + ", ".join(mp(moved, (m) -> p_path(m)))
     RhsCtor(c) -> p_ctor(pl, c)
     RhsProj(pp) -> p_place(pp)
     RhsCopy(pp) -> "copy " + p_place(pp)
@@ -468,7 +475,6 @@ p_rhs_line_val(pl: Pools, n: int, head: str, r: Rhs) -> str uses none =
     RhsCall(_) -> p_line(n, head + p_rhs_text(pl, r))
     RhsProp(_, _, _) -> p_line(n, head + p_rhs_text(pl, r))
     RhsTry(_) -> p_line(n, head + p_rhs_text(pl, r))
-    RhsRest(_, _) -> p_line(n, head + p_rhs_text(pl, r))
     RhsCtor(_) -> p_line(n, head + p_rhs_text(pl, r))
     RhsProj(_) -> p_line(n, head + p_rhs_text(pl, r))
     RhsCopy(_) -> p_line(n, head + p_rhs_text(pl, r))
@@ -495,7 +501,7 @@ p_stmt(pl: Pools, n: int, s: Stmt) -> str uses none = p_stmt_kind(pl, n, s.kind)
 p_stmt_kind(pl: Pools, n: int, k: StmtKind) -> str uses none =
   match k
     StmtLet(mutable, pt, _, t, rhs, _) -> p_rhs_line(pl, n, (if mutable then "var " else "let ") + p_pat(pt) + ": " + p_ty(pl, t) + " = ", id: rhs)
-    StmtAssign(pc, rhs, _) -> p_rhs_line(pl, n, p_place(pc) + " = ", id: rhs)
+    StmtAssign(pc, moved, rhs, _) -> p_rhs_line(pl, n, p_place(pc) + p_except(moved) + " = ", id: rhs)
     StmtIf(cond, yes, no) -> p_if_else(pl, n, "if " + p_atom(cond) + " ", yes, no)
     StmtMatch(scrutinee, arms) -> p_match(pl, n, scrutinee, arms)
     StmtLoop(lb, invariants, decs, body) -> p_loop(pl, n, lb, invariants, decs, body)
@@ -516,7 +522,7 @@ p_stmt_kind(pl: Pools, n: int, k: StmtKind) -> str uses none =
     StmtUnreachable() -> p_line(n, "unreachable")
     StmtUnsafe(body) -> p_block(pl, n, "unsafe ", id: body)
     StmtAsm(template, operands) -> p_line(n, "asm(" + ", ".join(p_asm_parts(template, operands)) + ")")
-    StmtDrop(name) -> p_line(n, "drop " + name)
+    StmtDrop(d) -> p_line(n, "drop " + p_dropped(d))
     StmtReuse(name, c) -> p_line(n, "reuse " + name + " as " + p_ctor(pl, c))
     StmtRhs(r) -> p_rhs_line(pl, n, "", id: r)
 
