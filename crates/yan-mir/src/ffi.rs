@@ -614,7 +614,7 @@ fn flat(
             return Err(no());
         }
         let lookup = |name: &str| decls.get(name).cloned();
-        let lay = crate::layout::fixed(&lookup, Target::host(), t).map_err(|_| no())?;
+        let lay = crate::layout::fixed(&lookup, Target::current(), t).map_err(|_| no())?;
         let mut words = 0;
         for ((f, ft), off) in fs.iter().zip(&lay.offsets) {
             path.push(f.clone());

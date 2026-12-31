@@ -16,7 +16,7 @@ impl Cx<'_, '_> {
     pub(crate) fn addr_as_word(&self, t: &Type) -> Type {
         let mut t = t.clone();
         if !self.g.declares_type("Addr") {
-            Target::host().addr_as_word(&mut t);
+            Target::current().addr_as_word(&mut t);
         }
         t
     }
@@ -28,7 +28,7 @@ impl Cx<'_, '_> {
         if self.g.declares_type("Addr") {
             return got.to_owned();
         }
-        let word = Target::host().addr_word();
+        let word = Target::current().addr_word();
         let ident = |c: char| c.is_alphanumeric() || c == '_';
         let mut out = String::with_capacity(got.len());
         let mut from = 0;

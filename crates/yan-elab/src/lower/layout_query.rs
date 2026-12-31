@@ -38,7 +38,7 @@ impl Lower<'_, '_, '_> {
         let t = self.g.ty(&jt, self.cx, span)?.core();
         let err = (Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None);
         let text = yan_core::type_text(&t);
-        let l = match fixed(&|n| self.g.decl(n), Target::host(), &t) {
+        let l = match fixed(&|n| self.g.decl(n), Target::current(), &t) {
             Ok(l) => l,
             Err(NoLayout::Default) if self.cx.ffi || self.cx.std => {
                 match yan_mir::default_layout(&|n| self.g.decl(n), &t) {
@@ -103,7 +103,7 @@ impl Lower<'_, '_, '_> {
         let Some(t) = self.ty_of_local(e) else {
             return;
         };
-        let Ok(need) = fixed(&|n| self.g.decl(n), Target::host(), &t.core()).map(|l| l.align)
+        let Ok(need) = fixed(&|n| self.g.decl(n), Target::current(), &t.core()).map(|l| l.align)
         else {
             return;
         };

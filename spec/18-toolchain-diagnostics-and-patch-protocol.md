@@ -48,7 +48,7 @@ One binary, `yan`, provides every tool. All subcommands share the query database
 | `yan repl` | REPL | M3 |
 | `yan nb` | reactive notebook with watch expressions | 0.1.x |
 | `yan audit --policy p.rel` | run a @yan/rel policy (a toolchain dependency, R448) over exported facts (packages, dependencies, uses lists, call graph, unsafe and FFI sites); violations fail like audit findings (R267) | M2 |
-| `yan test --gate, --sim, yan approve tests, yan tour, yan log, yan check --profile, yan doc --json, --agent, yan replay --against and --to-test, yan run --trace, --pseudo-locale, yan build --release=size` | commands and flags defined where they are introduced (7.6, 17.1, 17.9, 18.4, 18.7, 18.9, 21.6); listed here so this table is complete (R378) | as there |
+| `yan test --gate, --sim, yan approve tests, yan tour, yan log, yan check --profile, yan doc --json, --agent, yan replay --against and --to-test, yan run --trace, --pseudo-locale, yan build --release=size, yan check, view and run --target` | commands and flags defined where they are introduced (5.2, 7.6, 17.1, 17.9, 18.4, 18.7, 18.9, 21.6); listed here so this table is complete (R378) | as there |
 
 ### 18.2 Diagnostics
 

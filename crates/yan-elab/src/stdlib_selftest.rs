@@ -130,7 +130,7 @@ fn core_std_results_agree_with_the_elaborator() {
         // The elaborator spells `Addr` as the target's address-width integer, which the
         // checker reads it as at a std call (#4585).
         let mut core = core.clone();
-        yan_core::target::Target::host().addr_as_word(&mut core);
+        yan_core::target::Target::current().addr_as_word(&mut core);
         assert_eq!(
             yan_core::type_text(&core).to_string(),
             yan_core::type_text(&ours.core()).to_string(),

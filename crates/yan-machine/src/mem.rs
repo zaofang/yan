@@ -1,6 +1,8 @@
 //! 6.1 memory: allocations of bytes that are `Uninit`, `Init` or part of a pointer, at distinct
 //! addresses.
 
+use yan_core::target::Target;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Byte {
     Uninit,
@@ -43,13 +45,13 @@ pub type AllocId = usize;
 
 /// Allocation bases are 16-aligned and a gap apart, so an address one past an allocation's end
 /// never falls inside another allocation.
-#[derive(Default)]
 pub struct Memory {
     allocs: Vec<Alloc>,
     /// The provenances of pointers in memory, each once.
     provs: Vec<Prov>,
     prov_ids: std::collections::HashMap<Prov, u32>,
     next: u64,
+    target: &'static Target,
     /// Set by the machine before each instruction; recorded by `alloc`.
     pub site: u32,
 }
@@ -63,6 +65,7 @@ impl Memory {
             provs: Vec::new(),
             prov_ids: Default::default(),
             next: 0x1_0000,
+            target: Target::current(),
             site: 0,
         }
     }
@@ -70,6 +73,12 @@ impl Memory {
     pub fn alloc(&mut self, size: usize) -> u64 {
         let base = self.next;
         self.next = (base + size as u64 + GAP).next_multiple_of(16);
+        assert_eq!(
+            self.address(self.next),
+            self.next,
+            "the program's memory outgrew the addresses of `{}`",
+            self.target.name
+        );
         self.allocs.push(Alloc {
             base,
             size,
@@ -80,6 +89,11 @@ impl Memory {
             site: self.site,
         });
         base
+    }
+
+    /// `a` in the bits of the target's addresses, as arithmetic on one leaves it.
+    pub fn address(&self, a: u64) -> u64 {
+        a & (u64::MAX >> (64 - self.target.addr_bits))
     }
 
     /// A block of `size` bytes that are 0.
@@ -181,7 +195,8 @@ impl Memory {
             return None;
         };
         let of = |b: &Byte| matches!(b, Byte::Ptr(_, i) if *i == id);
-        (bytes.len() == 8 && bytes.iter().all(of)).then(|| self.provs[index(id)])
+        (bytes.len() == self.target.pointer_size as usize && bytes.iter().all(of))
+            .then(|| self.provs[index(id)])
     }
 
     pub fn is_live(&self, id: AllocId) -> bool {

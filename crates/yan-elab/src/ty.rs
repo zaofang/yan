@@ -188,7 +188,7 @@ pub fn builtin(n: &str, a: &[Ty]) -> Option<Ty> {
         ("Str", []) => Ty::Str,
         ("char", []) => Ty::Char,
         // `Addr` is the target's address-width integer, `u64` on the 64-bit targets (3.2).
-        ("Addr", []) => Ty::Fixed(yan_core::target::Target::host().addr_word()),
+        ("Addr", []) => Ty::Fixed(yan_core::target::Target::current().addr_word()),
         (n, []) if fixed(n).is_some() => Ty::Fixed(fixed(n)?),
         ("List", [t]) => Ty::List(Box::new(t.clone())),
         ("View", [t]) => Ty::View(Box::new(t.clone())),

@@ -53,6 +53,7 @@ mod vendor;
 mod w806;
 mod why;
 mod x;
+use yan_core::target::Target;
 use yan_db::{Database, Loaded};
 use yan_diag::{DEFAULT_MAX_ERRORS, Diagnostic, Severity, finish};
 use yan_ide::ViewError;
@@ -77,8 +78,19 @@ struct Cli {
     /// Colour in prose output: `auto` follows `NO_COLOR`, `FORCE_COLOR` and the terminal.
     #[arg(long, global = true, value_enum, default_value_t = term::ColorChoice::Auto)]
     color: term::ColorChoice,
+    /// What `check`, `view` and `run` compile for: `host`, or `wasm32`, whose sizes and layouts
+    /// are those of WebAssembly with 32-bit memory. Native code is for the host only.
+    #[arg(long, global = true, value_name = "TARGET", value_parser = target)]
+    target: Option<&'static Target>,
     #[command(subcommand)]
     command: Command,
+}
+
+fn target(name: &str) -> Result<&'static Target, String> {
+    Target::named(name).ok_or_else(|| {
+        let known: Vec<_> = Target::names().collect();
+        format!("no such target; there are {}", known.join(", "))
+    })
 }
 
 /// What `run --ub` does with a leak: report it (W862) or also fail the run.
@@ -760,6 +772,20 @@ fn main() -> ExitCode {
     graph::install();
     let cli = Cli::parse();
     term::set_choice(cli.color);
+    if let Some(t) = cli.target.filter(|t| !t.is_host()) {
+        let native = cli.backend == Backend::Cranelift;
+        match cli.command {
+            Command::Check { .. } | Command::View { .. } => t.select(),
+            Command::Run { .. } if !native => t.select(),
+            _ => {
+                return tool_failure(&format!(
+                    "not supported yet: `--target {}` with anything but `check`, `view` and `run` \
+                     on the interpreter or the machine",
+                    t.name
+                ));
+            }
+        }
+    }
     let json = matches!(
         cli.command,
         Command::Check {
