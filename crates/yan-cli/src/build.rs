@@ -1,6 +1,7 @@
 //! `yan build`: compile to an object and link it with `libyan_rt.a` through the system `cc` (M1b).
 //! `--verify` builds twice in separate roots and refuses any byte difference (19.5, E010).
-//! `--emit mir` writes the canonical MIR text (22.4) in place of the executable.
+//! `--emit mir` writes the canonical MIR text (22.4) in place of the executable. A release build
+//! goes through LLVM where its generator lies beside `yan` ([`crate::llvm`]).
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -9,7 +10,7 @@ use std::process::{Command, ExitCode};
 use yan_db::Database;
 use yan_diag::{Diagnostic, Span};
 
-use crate::{checked, inline_arms, lower_native_reporting, print_diags, tool_failure};
+use crate::{checked, inline_arms, llvm, lower_native_reporting, print_diags, tool_failure};
 
 #[derive(Clone, Copy, PartialEq, clap::ValueEnum)]
 pub enum Emit {
@@ -49,11 +50,16 @@ pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Databas
     let Some(name) = output.file_name() else {
         return tool_failure("expected an executable output filename");
     };
+    let release = build == yan_core::build_mode::BuildMode::UncheckedProven;
+    let generator = release.then(llvm::generator).flatten();
     let build = |root: &Path| -> Result<Vec<u8>, String> {
-        let object = yan_cg_cranelift::compile_object_debug_in(&program, &source, &|item| {
-            yan_db::file_of_item(&files, item).map(Path::to_path_buf)
-        })
-        .map_err(|what| format!("not supported yet: {what}"))?;
+        let object = match &generator {
+            Some(g) => llvm::object(g, &program.to_string(), root)?,
+            None => yan_cg_cranelift::compile_object_debug_in(&program, &source, &|item| {
+                yan_db::file_of_item(&files, item).map(Path::to_path_buf)
+            })
+            .map_err(|what| format!("not supported yet: {what}"))?,
+        };
         let bin = root.join("bin");
         std::fs::create_dir(&bin).map_err(|e| format!("{}: {e}", bin.display()))?;
         let exe = bin.join(name);

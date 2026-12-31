@@ -1,0 +1,398 @@
+--- Scalar operations in LLVM (RFC 0242): each as `crates/yan-cg-cranelift` makes it, on integers held in 64 bits.
+
+type Args = { t: mir.IntTy, x: ffi.llvm.Value, y: ffi.llvm.Value }
+
+--- What `op` on `xs` of type `t` gives; nothing for a check that only panics.
+pkg compute(var g: code.G, var b: code.Body, op: mir.ScalarOp, t: mir.Ty, xs: List[ffi.llvm.Value]) -> ffi.llvm.Value? uses llvm =
+  match t
+    mir.Int(i) -> on_int(&g, &b, op, i, xs)
+    mir.F64() -> on_float(&g, &b, op, xs)
+    mir.Bool() | mir.Ptr() | mir.Unit() -> on_bits(&g, &b, op, xs)
+
+--- Operations on values that are neither integers nor floats, and those that treat every value the same.
+on_bits(var g: code.G, var b: code.Body, op: mir.ScalarOp, xs: List[ffi.llvm.Value]) -> ffi.llvm.Value? uses llvm =
+  match op
+    mir.And() -> Some(ffi.llvm.int_op(&g.m, ffi.llvm.IAnd(), a: xs[0], b: xs[1]))
+    mir.Or() -> Some(ffi.llvm.int_op(&g.m, ffi.llvm.IOr(), a: xs[0], b: xs[1]))
+    mir.Xor() -> Some(ffi.llvm.int_op(&g.m, ffi.llvm.IXor(), a: xs[0], b: xs[1]))
+    mir.Not() ->
+      let one = code.truth(&g, True)
+      Some(ffi.llvm.int_op(&g.m, ffi.llvm.IXor(), a: xs[0], b: one))
+    mir.Eq() -> Some(ffi.llvm.int_test(&g.m, ffi.llvm.IEq(), a: xs[0], b: xs[1]))
+    mir.Ne() -> Some(ffi.llvm.int_test(&g.m, ffi.llvm.INe(), a: xs[0], b: xs[1]))
+    mir.Exclusive() ->
+      let ok = ffi.llvm.int_test(&g.m, ffi.llvm.INe(), a: xs[0], b: xs[1])
+      code.guard(&g, &b, ok, "exclusivity")
+      None
+    mir.CtSelect() -> Some(ct_select(&g, xs))
+    mir.CtEq() -> Some(ct_eq(&g, xs))
+    mir.CtLt() -> Some(ct_lt(&g, xs))
+    mir.AddChecked() | mir.SubChecked() | mir.MulChecked() | mir.FloorDiv() | mir.Mod() | mir.Div() | mir.Neg() | mir.Add() | mir.Sub() | mir.Mul() | mir.Lt() | mir.Le() | mir.Gt() | mir.Ge() | mir.Shl() | mir.Shr() | mir.WrappingShl() | mir.RotateLeft() | mir.RotateRight() | mir.CountOnes() | mir.CountZeros() | mir.LeadingZeros() | mir.TrailingZeros() | mir.BitWidth() | mir.SwapBytes() | mir.ReverseBits() | mir.IsPowerOfTwo() | mir.ToF64() | mir.WrapAs(_) | mir.SatAs(_) | mir.CheckedAs(_) | mir.TruncF64(_) ->
+      unreachable
+
+--- Mask arithmetic only: no branch, select or comparison reads the operands (R611), and the optimizer, which would
+--- make one of the mask, cannot see that it is one.
+ct_select(var g: code.G, xs: List[ffi.llvm.Value]) -> ffi.llvm.Value uses llvm =
+  let word = ffi.llvm.int_ty(&g.m, 64)
+  let wide = ffi.llvm.cast(&g.m, ffi.llvm.ZExt(), xs[0], word)
+  let secret = ffi.llvm.hidden(&g.m, wide)
+  let zero = code.number(&g, 0)
+  let mask = ffi.llvm.int_op(&g.m, ffi.llvm.ISub(), a: zero, b: secret)
+  let differ = ffi.llvm.int_op(&g.m, ffi.llvm.IXor(), a: xs[1], b: xs[2])
+  let pick = ffi.llvm.int_op(&g.m, ffi.llvm.IAnd(), a: differ, b: mask)
+  ffi.llvm.int_op(&g.m, ffi.llvm.IXor(), a: xs[2], b: pick)
+
+ct_eq(var g: code.G, xs: List[ffi.llvm.Value]) -> ffi.llvm.Value uses llvm =
+  let differ = ffi.llvm.int_op(&g.m, ffi.llvm.IXor(), a: xs[0], b: xs[1])
+  let secret = ffi.llvm.hidden(&g.m, differ)
+  let zero = code.number(&g, 0)
+  let minus = ffi.llvm.int_op(&g.m, ffi.llvm.ISub(), a: zero, b: secret)
+  let some = ffi.llvm.int_op(&g.m, ffi.llvm.IOr(), a: secret, b: minus)
+  let not_equal = top_bit(&g, some)
+  let one = code.truth(&g, True)
+  ffi.llvm.int_op(&g.m, ffi.llvm.IXor(), a: not_equal, b: one)
+
+--- The sign of `x - y`, corrected for overflow.
+ct_lt(var g: code.G, xs: List[ffi.llvm.Value]) -> ffi.llvm.Value uses llvm =
+  let x = ffi.llvm.hidden(&g.m, xs[0])
+  let less = ffi.llvm.int_op(&g.m, ffi.llvm.ISub(), a: x, b: xs[1])
+  let differ = ffi.llvm.int_op(&g.m, ffi.llvm.IXor(), a: x, b: xs[1])
+  let turned = ffi.llvm.int_op(&g.m, ffi.llvm.IXor(), a: less, b: x)
+  let over = ffi.llvm.int_op(&g.m, ffi.llvm.IAnd(), a: differ, b: turned)
+  let sign = ffi.llvm.int_op(&g.m, ffi.llvm.IXor(), a: less, b: over)
+  top_bit(&g, sign)
+
+--- The highest of the 64 bits of `v`, itself hidden from the optimizer.
+top_bit(var g: code.G, v: ffi.llvm.Value) -> ffi.llvm.Value uses llvm =
+  let bit = ffi.llvm.int_ty(&g.m, 1)
+  let shifted = with_number(&g, ffi.llvm.LShr(), v, 63)
+  let secret = ffi.llvm.hidden(&g.m, shifted)
+  ffi.llvm.cast(&g.m, ffi.llvm.Trunc(), secret, bit)
+
+with_number(var g: code.G, op: ffi.llvm.IntOp, v: ffi.llvm.Value, n: i128) -> ffi.llvm.Value uses llvm =
+  let by = code.number(&g, n)
+  ffi.llvm.int_op(&g.m, op, a: v, b: by)
+
+test_number(var g: code.G, op: ffi.llvm.IntTest, v: ffi.llvm.Value, n: i128) -> ffi.llvm.Value uses llvm =
+  let other = code.number(&g, n)
+  ffi.llvm.int_test(&g.m, op, a: v, b: other)
+
+--- Floats.
+
+on_float(var g: code.G, var b: code.Body, op: mir.ScalarOp, xs: List[ffi.llvm.Value]) -> ffi.llvm.Value? uses llvm =
+  match op
+    mir.Add() -> Some(arithmetic(&g, ffi.llvm.FAdd(), xs))
+    mir.Sub() -> Some(arithmetic(&g, ffi.llvm.FSub(), xs))
+    mir.Mul() -> Some(arithmetic(&g, ffi.llvm.FMul(), xs))
+    mir.Div() -> Some(arithmetic(&g, ffi.llvm.FDiv(), xs))
+    mir.Neg() -> Some(ffi.llvm.fneg(&g.m, xs[0]))
+    mir.Eq() -> Some(ffi.llvm.float_test(&g.m, ffi.llvm.OEq(), a: xs[0], b: xs[1]))
+    mir.Ne() -> Some(ffi.llvm.float_test(&g.m, ffi.llvm.UNe(), a: xs[0], b: xs[1]))
+    mir.Lt() -> Some(ffi.llvm.float_test(&g.m, ffi.llvm.OLt(), a: xs[0], b: xs[1]))
+    mir.Le() -> Some(ffi.llvm.float_test(&g.m, ffi.llvm.OLe(), a: xs[0], b: xs[1]))
+    mir.Gt() -> Some(ffi.llvm.float_test(&g.m, ffi.llvm.OGt(), a: xs[0], b: xs[1]))
+    mir.Ge() -> Some(ffi.llvm.float_test(&g.m, ffi.llvm.OGe(), a: xs[0], b: xs[1]))
+    mir.Exclusive() ->
+      let ok = ffi.llvm.float_test(&g.m, ffi.llvm.UNe(), a: xs[0], b: xs[1])
+      code.guard(&g, &b, ok, "exclusivity")
+      None
+    mir.TruncF64(to) -> Some(truncated(&g, &b, to, xs[0]))
+    mir.AddChecked() | mir.SubChecked() | mir.MulChecked() | mir.FloorDiv() | mir.Mod() | mir.And() | mir.Or() | mir.Xor() | mir.Not() | mir.CtSelect() | mir.CtEq() | mir.CtLt() | mir.Shl() | mir.Shr() | mir.WrappingShl() | mir.RotateLeft() | mir.RotateRight() | mir.CountOnes() | mir.CountZeros() | mir.LeadingZeros() | mir.TrailingZeros() | mir.BitWidth() | mir.SwapBytes() | mir.ReverseBits() | mir.IsPowerOfTwo() | mir.ToF64() | mir.WrapAs(_) | mir.SatAs(_) | mir.CheckedAs(_) ->
+      unreachable
+
+--- A NaN result is always the same NaN (11.1, RFC 0170 D1). LLVM leaves the NaN of an operation open, so it may not
+--- take the choice away.
+arithmetic(var g: code.G, op: ffi.llvm.FloatOp, xs: List[ffi.llvm.Value]) -> ffi.llvm.Value uses llvm =
+  let v = ffi.llvm.float_op(&g.m, op, a: xs[0], b: xs[1])
+  let is_nan = ffi.llvm.float_test(&g.m, ffi.llvm.Uno(), a: v, b: v)
+  let nan = ffi.llvm.double_const(&g.m, 9221120237041090560)
+  ffi.llvm.select(&g.m, cond: is_nan, yes: nan, no: v)
+
+--- `v` toward zero as an integer of type `to`, or a panic when that is outside it (R1123). The ends of a type are powers
+--- of two, so they are exact as floats.
+truncated(var g: code.G, var b: code.Body, to: mir.IntTy, v: ffi.llvm.Value) -> ffi.llvm.Value uses llvm =
+  let double = ffi.llvm.double_ty(&g.m)
+  let word = ffi.llvm.int_ty(&g.m, 64)
+  let t = ffi.llvm.fn_ty(&g.m, double, [double.copy()])
+  let trunc = ffi.llvm.intrinsic(&g.m, "llvm.trunc", [double.copy()], t)
+  let whole = ffi.llvm.call(&g.m, trunc, [v.copy()], ffi.llvm.NoTail())
+  let low = ffi.llvm.double_const(&g.m, if to.signed then power(to.bits - 1) | 9223372036854775808 else 0)
+  let high = ffi.llvm.double_const(&g.m, power(if to.signed then to.bits - 1 else to.bits))
+  let above = ffi.llvm.float_test(&g.m, ffi.llvm.OGe(), a: whole, b: low)
+  let below = ffi.llvm.float_test(&g.m, ffi.llvm.OLt(), a: whole, b: high)
+  let ok = ffi.llvm.int_op(&g.m, ffi.llvm.IAnd(), a: above, b: below)
+  code.guard(&g, &b, ok, "overflow.float_to_int")
+  ffi.llvm.cast(&g.m, if to.signed then ffi.llvm.FpToSi() else ffi.llvm.FpToUi(), whole, word)
+
+--- The bits of the float `2 ** n`.
+power(n: int) -> u64 uses none = wrap_as[u64]((1023 + n) << 52)
+
+--- Integers.
+
+on_int(var g: code.G, var b: code.Body, op: mir.ScalarOp, t: mir.IntTy, xs: List[ffi.llvm.Value]) -> ffi.llvm.Value? uses llvm =
+  match op
+    mir.And() | mir.Or() | mir.Xor() | mir.Eq() | mir.Ne() | mir.Exclusive() | mir.CtSelect() | mir.CtEq() | mir.CtLt() -> on_bits(&g, &b, op, xs)
+    mir.Not() ->
+      let turned = with_number(&g, ffi.llvm.IXor(), xs[0], -1)
+      Some(wrap(&g, t, turned))
+    mir.Lt() -> Some(compare(&g, t, xs, signed: ffi.llvm.SLt(), unsigned: ffi.llvm.ULt()))
+    mir.Le() -> Some(compare(&g, t, xs, signed: ffi.llvm.SLe(), unsigned: ffi.llvm.ULe()))
+    mir.Gt() -> Some(compare(&g, t, xs, signed: ffi.llvm.SGt(), unsigned: ffi.llvm.UGt()))
+    mir.Ge() -> Some(compare(&g, t, xs, signed: ffi.llvm.SGe(), unsigned: ffi.llvm.UGe()))
+    mir.WrapAs(to) -> Some(wrap(&g, to, xs[0]))
+    mir.SatAs(to) -> Some(saturated(&g, from: t, to: to, v: xs[0]))
+    mir.CheckedAs(to) ->
+      fits(&g, &b, from: t, to: to, v: xs[0])
+      Some(xs[0].copy())
+    mir.ToF64() -> Some(to_float(&g, t, xs[0]))
+    mir.Div() -> Some(quotient(&g, t, xs))
+    mir.Shl() | mir.Shr() | mir.WrappingShl() -> Some(shift(&g, &b, op, Args(t: t, x: xs[0].copy(), y: xs[1].copy())))
+    mir.RotateLeft() -> Some(rotated(&g, t, xs, left: True))
+    mir.RotateRight() -> Some(rotated(&g, t, xs, left: False))
+    mir.CountOnes() | mir.CountZeros() | mir.LeadingZeros() | mir.TrailingZeros() | mir.BitWidth() | mir.SwapBytes() | mir.ReverseBits() | mir.IsPowerOfTwo() -> Some(bits(&g, op, t, xs[0]))
+    mir.AddChecked() | mir.SubChecked() | mir.MulChecked() -> Some(checked(&g, &b, op, Args(t: t, x: xs[0].copy(), y: xs[1].copy())))
+    mir.Add() -> Some(modular(&g, t, ffi.llvm.IAdd(), xs))
+    mir.Sub() -> Some(modular(&g, t, ffi.llvm.ISub(), xs))
+    mir.Mul() -> Some(modular(&g, t, ffi.llvm.IMul(), xs))
+    mir.FloorDiv() -> Some(floored(&g, &b, Args(t: t, x: xs[0].copy(), y: xs[1].copy()), wants_rest: False))
+    mir.Mod() -> Some(floored(&g, &b, Args(t: t, x: xs[0].copy(), y: xs[1].copy()), wants_rest: True))
+    mir.Neg() | mir.TruncF64(_) ->
+      unreachable
+
+--- The least and the greatest value of `t`.
+low(t: mir.IntTy) -> i128 uses none = if t.signed then -(wide(1) << (t.bits - 1)) else 0
+
+high(t: mir.IntTy) -> i128 uses none =
+  let bits = if t.signed then t.bits - 1 else t.bits
+  (wide(1) << bits) - 1
+
+wide(v: i128) -> i128 uses none = v
+
+compare(var g: code.G, t: mir.IntTy, xs: List[ffi.llvm.Value], signed: ffi.llvm.IntTest, unsigned: ffi.llvm.IntTest) -> ffi.llvm.Value uses llvm =
+  ffi.llvm.int_test(&g.m, if t.signed then signed else unsigned, a: xs[0], b: xs[1])
+
+--- `v` modulo the size of `t`, held in 64 bits again.
+wrap(var g: code.G, t: mir.IntTy, v: ffi.llvm.Value) -> ffi.llvm.Value uses llvm =
+  if t.bits == 64
+    return v.copy()
+  let small = ffi.llvm.int_ty(&g.m, t.bits)
+  let word = ffi.llvm.int_ty(&g.m, 64)
+  let cut = ffi.llvm.cast(&g.m, ffi.llvm.Trunc(), v, small)
+  ffi.llvm.cast(&g.m, if t.signed then ffi.llvm.SExt() else ffi.llvm.ZExt(), cut, word)
+
+pkg modulo_type(var g: code.G, t: mir.Ty, v: ffi.llvm.Value) -> ffi.llvm.Value uses llvm =
+  match t
+    mir.Int(i) -> wrap(&g, i, v)
+    mir.F64() | mir.Bool() | mir.Ptr() | mir.Unit() -> v.copy()
+
+--- For a result that yan-mir has shown to fit.
+modular(var g: code.G, t: mir.IntTy, op: ffi.llvm.IntOp, xs: List[ffi.llvm.Value]) -> ffi.llvm.Value uses llvm =
+  let r = ffi.llvm.int_op(&g.m, op, a: xs[0], b: xs[1])
+  wrap(&g, t, r)
+
+--- `v`, or the end of `to` nearest to it.
+saturated(var g: code.G, from: mir.IntTy, to: mir.IntTy, v: ffi.llvm.Value) -> ffi.llvm.Value uses llvm =
+  var r = v.copy()
+  if low(to) > low(from)
+    let end = code.number(&g, low(to))
+    let below = ffi.llvm.int_test(&g.m, ffi.llvm.SLt(), a: r, b: end)
+    r = ffi.llvm.select(&g.m, cond: below, yes: end, no: r)
+  if high(to) < high(from)
+    let end = code.number(&g, high(to))
+    let above = ffi.llvm.int_test(&g.m, if from.signed then ffi.llvm.SGt() else ffi.llvm.UGt(), a: r, b: end)
+    r = ffi.llvm.select(&g.m, cond: above, yes: end, no: r)
+  r
+
+--- Panics when `v` is outside `to`.
+fits(var g: code.G, var b: code.Body, from: mir.IntTy, to: mir.IntTy, v: ffi.llvm.Value) uses llvm =
+  if low(to) > low(from)
+    let ok = test_number(&g, ffi.llvm.SGe(), v, low(to))
+    code.guard(&g, &b, ok, "overflow")
+  if high(to) < high(from)
+    let ok = test_number(&g, if from.signed then ffi.llvm.SLe() else ffi.llvm.ULe(), v, high(to))
+    code.guard(&g, &b, ok, "overflow")
+
+to_float(var g: code.G, t: mir.IntTy, v: ffi.llvm.Value) -> ffi.llvm.Value uses llvm =
+  let double = ffi.llvm.double_ty(&g.m)
+  ffi.llvm.cast(&g.m, if t.signed then ffi.llvm.SiToFp() else ffi.llvm.UiToFp(), v, double)
+
+--- `x / y`, rounded once. Above 32 bits the operands are not all exact as floats, so the runtime divides.
+quotient(var g: code.G, t: mir.IntTy, xs: List[ffi.llvm.Value]) -> ffi.llvm.Value uses llvm =
+  if t.bits > 32
+    let word = ffi.llvm.int_ty(&g.m, 64)
+    let double = ffi.llvm.double_ty(&g.m)
+    let divide = code.outside(&g, if t.signed then "yan_rt_div_i64" else "yan_rt_div_u64", Some(double), [word.copy(), word.copy()])
+    return ffi.llvm.call(&g.m, divide, xs, ffi.llvm.NoTail())
+  let x = to_float(&g, t, xs[0])
+  let y = to_float(&g, t, xs[1])
+  arithmetic(&g, ffi.llvm.FDiv(), [x, y])
+
+--- One of LLVM's operations on a 64-bit integer, `llvm.ctpop` say; `flag` is for those that ask whether zero is out.
+on_word(var g: code.G, name: str, v: ffi.llvm.Value, flag: bool) -> ffi.llvm.Value uses llvm =
+  let word = ffi.llvm.int_ty(&g.m, 64)
+  let bit = ffi.llvm.int_ty(&g.m, 1)
+  let t = ffi.llvm.fn_ty(&g.m, word, if flag then [word.copy(), bit] else [word.copy()])
+  let f = ffi.llvm.intrinsic(&g.m, name, [word.copy()], t)
+  let no = code.truth(&g, False)
+  ffi.llvm.call(&g.m, f, if flag then [v.copy(), no] else [v.copy()], ffi.llvm.NoTail())
+
+--- `x op y`, and whether that is outside the 64-bit integers; `name` is LLVM's, `sadd` say.
+overflowing(var g: code.G, name: str, x: ffi.llvm.Value, y: ffi.llvm.Value) -> (ffi.llvm.Value, ffi.llvm.Value) uses llvm =
+  let word = ffi.llvm.int_ty(&g.m, 64)
+  let bit = ffi.llvm.int_ty(&g.m, 1)
+  let pair = ffi.llvm.struct_ty(&g.m, [word.copy(), bit])
+  let t = ffi.llvm.fn_ty(&g.m, pair, [word.copy(), word.copy()])
+  let f = ffi.llvm.intrinsic(&g.m, "llvm.\(name).with.overflow", [word.copy()], t)
+  let both = ffi.llvm.call(&g.m, f, [x.copy(), y.copy()], ffi.llvm.NoTail())
+  let r = ffi.llvm.part(&g.m, both, 0)
+  let over = ffi.llvm.part(&g.m, both, 1)
+  let one = code.truth(&g, True)
+  (r, ffi.llvm.int_op(&g.m, ffi.llvm.IXor(), a: over, b: one))
+
+--- What LLVM calls a checked operation, and the operation that wraps.
+named(op: mir.ScalarOp) -> (str, ffi.llvm.IntOp) uses none =
+  match op
+    mir.AddChecked() -> ("add", ffi.llvm.IAdd())
+    mir.SubChecked() -> ("sub", ffi.llvm.ISub())
+    mir.MulChecked() | mir.FloorDiv() | mir.Mod() | mir.Div() | mir.And() | mir.Or() | mir.Xor() | mir.Not() | mir.Neg() | mir.Add() | mir.Sub() | mir.Mul() | mir.Eq() | mir.Ne() | mir.Lt() | mir.Le() | mir.Gt() | mir.Ge() | mir.Exclusive() | mir.CtSelect() | mir.CtEq() | mir.CtLt() | mir.Shl() | mir.Shr() | mir.WrappingShl() | mir.RotateLeft() | mir.RotateRight() | mir.CountOnes() | mir.CountZeros() | mir.LeadingZeros() | mir.TrailingZeros() | mir.BitWidth() | mir.SwapBytes() | mir.ReverseBits() | mir.IsPowerOfTwo() | mir.ToF64() | mir.WrapAs(_) | mir.SatAs(_) | mir.CheckedAs(_) | mir.TruncF64(_) -> ("mul", ffi.llvm.IMul())
+
+--- `x op y`, or a panic when it is outside the type.
+checked(var g: code.G, var b: code.Body, op: mir.ScalarOp, xs: Args) -> ffi.llvm.Value uses llvm =
+  let (name, plain) = named(op)
+  let kind = "overflow.\(name)"
+  let site = code.Site(kind: kind, t: xs.t, x: xs.x, y: xs.y)
+  let sign = if xs.t.signed then "s" else "u"
+  if xs.t.bits == 64
+    let (r, ok) = overflowing(&g, sign + name, x: xs.x, y: xs.y)
+    code.guard_ops(&g, &b, ok, site)
+    return r
+  -- In 64 bits the result of narrower operands is exact, or for a product of more than 32 bits this first check finds it.
+  var r = xs.x.copy()
+  if name == "mul" and xs.t.bits > 32
+    let (product, ok) = overflowing(&g, "smul", x: xs.x, y: xs.y)
+    code.guard_ops(&g, &b, ok, site)
+    r = product
+  else
+    r = ffi.llvm.int_op(&g.m, plain, a: xs.x, b: xs.y)
+  in_range(&g, &b, r, site)
+  r
+
+--- Goes on only when `r` is in the type of `site`.
+in_range(var g: code.G, var b: code.Body, r: ffi.llvm.Value, site: code.Site) uses llvm =
+  let ok = is_in(&g, site.t, r)
+  code.guard_ops(&g, &b, ok, site)
+
+--- Whether the signed `r` is in `t`, which is narrower than 64 bits.
+is_in(var g: code.G, t: mir.IntTy, r: ffi.llvm.Value) -> ffi.llvm.Value uses llvm =
+  let above = test_number(&g, ffi.llvm.SGe(), r, low(t))
+  let below = test_number(&g, ffi.llvm.SLe(), r, high(t))
+  ffi.llvm.int_op(&g.m, ffi.llvm.IAnd(), a: above, b: below)
+
+--- `x // y`, or `x % y`, both rounded toward negative infinity (11.1).
+floored(var g: code.G, var b: code.Body, xs: Args, wants_rest: bool) -> ffi.llvm.Value uses llvm =
+  let not_zero = test_number(&g, ffi.llvm.INe(), xs.y, 0)
+  code.guard_ops(&g, &b, not_zero, code.Site(kind: if wants_rest then "div_zero.mod" else "div_zero.floordiv", t: xs.t, x: xs.x, y: xs.y))
+  if not xs.t.signed
+    return ffi.llvm.int_op(&g.m, if wants_rest then ffi.llvm.URem() else ffi.llvm.UDiv(), a: xs.x, b: xs.y)
+  -- `x / -1` is `-x`, and the machine's division by it stops at the least integer.
+  let by_minus_one = test_number(&g, ffi.llvm.IEq(), xs.y, -1)
+  let one = code.number(&g, 1)
+  let y = ffi.llvm.select(&g.m, cond: by_minus_one, yes: one, no: xs.y)
+  let rest = ffi.llvm.int_op(&g.m, ffi.llvm.SRem(), a: xs.x, b: y)
+  let some = test_number(&g, ffi.llvm.INe(), rest, 0)
+  let mixed = ffi.llvm.int_op(&g.m, ffi.llvm.IXor(), a: rest, b: xs.y)
+  let apart = test_number(&g, ffi.llvm.SLt(), mixed, 0)
+  let adjusts = ffi.llvm.int_op(&g.m, ffi.llvm.IAnd(), a: some, b: apart)
+  if wants_rest
+    let moved = ffi.llvm.int_op(&g.m, ffi.llvm.IAdd(), a: rest, b: xs.y)
+    return ffi.llvm.select(&g.m, cond: adjusts, yes: moved, no: rest)
+  let cut = ffi.llvm.int_op(&g.m, ffi.llvm.SDiv(), a: xs.x, b: y)
+  let less = with_number(&g, ffi.llvm.IAdd(), cut, -1)
+  let q = ffi.llvm.select(&g.m, cond: adjusts, yes: less, no: cut)
+  let zero = code.number(&g, 0)
+  let minus_x = ffi.llvm.int_op(&g.m, ffi.llvm.ISub(), a: zero, b: xs.x)
+  let r = ffi.llvm.select(&g.m, cond: by_minus_one, yes: minus_x, no: q)
+  -- Only the least value over -1 is outside the type.
+  let least = test_number(&g, ffi.llvm.IEq(), xs.x, low(xs.t))
+  let over = ffi.llvm.int_op(&g.m, ffi.llvm.IAnd(), a: by_minus_one, b: least)
+  let bit = code.truth(&g, True)
+  let ok = ffi.llvm.int_op(&g.m, ffi.llvm.IXor(), a: over, b: bit)
+  code.guard_ops(&g, &b, ok, code.Site(kind: "overflow.floordiv", t: xs.t, x: xs.x, y: xs.y))
+  r
+
+--- The bits of `v` in the width of `t`, zeros above them.
+pattern(var g: code.G, t: mir.IntTy, v: ffi.llvm.Value) -> ffi.llvm.Value uses llvm =
+  if t.bits == 64 or not t.signed then v.copy() else with_number(&g, ffi.llvm.IAnd(), v, (wide(1) << t.bits) - 1)
+
+--- `n` modulo `w`, not negative.
+modulo(var g: code.G, n: ffi.llvm.Value, w: i128) -> ffi.llvm.Value uses llvm =
+  if (w & (w - 1)) == 0
+    return with_number(&g, ffi.llvm.IAnd(), n, w - 1)
+  let rest = with_number(&g, ffi.llvm.SRem(), n, w)
+  let moved = with_number(&g, ffi.llvm.IAdd(), rest, w)
+  with_number(&g, ffi.llvm.URem(), moved, w)
+
+--- LLVM's funnel shift of a value with itself, at the type's own width.
+rotated(var g: code.G, t: mir.IntTy, xs: List[ffi.llvm.Value], left: bool) -> ffi.llvm.Value uses llvm =
+  let small = ffi.llvm.int_ty(&g.m, t.bits)
+  let by = modulo(&g, xs[1], wrap_as[i128](t.bits))
+  let v = if t.bits == 64 then xs[0].copy() else ffi.llvm.cast(&g.m, ffi.llvm.Trunc(), xs[0], small)
+  let n = if t.bits == 64 then by.copy() else ffi.llvm.cast(&g.m, ffi.llvm.Trunc(), by, small)
+  let sig = ffi.llvm.fn_ty(&g.m, small, [small.copy(), small.copy(), small.copy()])
+  let f = ffi.llvm.intrinsic(&g.m, if left then "llvm.fshl" else "llvm.fshr", [small.copy()], sig)
+  let r = ffi.llvm.call(&g.m, f, [v.copy(), v, n], ffi.llvm.NoTail())
+  if t.bits == 64
+    return r
+  let word = ffi.llvm.int_ty(&g.m, 64)
+  ffi.llvm.cast(&g.m, if t.signed then ffi.llvm.SExt() else ffi.llvm.ZExt(), r, word)
+
+--- `x << y` or `x >> y`: the count is below the width, and a checked `<<` loses no bits.
+shift(var g: code.G, var b: code.Body, op: mir.ScalarOp, xs: Args) -> ffi.llvm.Value uses llvm =
+  let ok = test_number(&g, ffi.llvm.ULt(), xs.y, wrap_as[i128](xs.t.bits))
+  code.guard(&g, &b, ok, "overflow")
+  let down = if xs.t.signed then ffi.llvm.AShr() else ffi.llvm.LShr()
+  if op == mir.Shr()
+    return ffi.llvm.int_op(&g.m, down, a: xs.x, b: xs.y)
+  let r = ffi.llvm.int_op(&g.m, ffi.llvm.IShl(), a: xs.x, b: xs.y)
+  let cut = wrap(&g, xs.t, r)
+  if op == mir.WrappingShl()
+    return cut
+  -- The value comes back only when it lost nothing.
+  let back = ffi.llvm.int_op(&g.m, down, a: cut, b: xs.y)
+  let whole = ffi.llvm.int_test(&g.m, ffi.llvm.IEq(), a: back, b: xs.x)
+  code.guard(&g, &b, whole, "overflow")
+  cut
+
+bits(var g: code.G, op: mir.ScalarOp, t: mir.IntTy, x: ffi.llvm.Value) -> ffi.llvm.Value uses llvm =
+  let v = pattern(&g, t, x)
+  let w = wrap_as[i128](t.bits)
+  match op
+    mir.CountOnes() -> on_word(&g, "llvm.ctpop", v, flag: False)
+    mir.CountZeros() ->
+      let ones = on_word(&g, "llvm.ctpop", v, flag: False)
+      let all = code.number(&g, w)
+      ffi.llvm.int_op(&g.m, ffi.llvm.ISub(), a: all, b: ones)
+    mir.LeadingZeros() ->
+      let zeros = on_word(&g, "llvm.ctlz", v, flag: True)
+      with_number(&g, ffi.llvm.IAdd(), zeros, w - 64)
+    mir.BitWidth() ->
+      let zeros = on_word(&g, "llvm.ctlz", v, flag: True)
+      let all = code.number(&g, 64)
+      ffi.llvm.int_op(&g.m, ffi.llvm.ISub(), a: all, b: zeros)
+    mir.TrailingZeros() ->
+      let zeros = on_word(&g, "llvm.cttz", v, flag: True)
+      let all = code.number(&g, w)
+      let fewer = ffi.llvm.int_test(&g.m, ffi.llvm.ULt(), a: zeros, b: all)
+      ffi.llvm.select(&g.m, cond: fewer, yes: zeros, no: all)
+    mir.SwapBytes() | mir.ReverseBits() ->
+      let turned = on_word(&g, if op == mir.SwapBytes() then "llvm.bswap" else "llvm.bitreverse", v, flag: False)
+      let r = with_number(&g, ffi.llvm.LShr(), turned, 64 - w)
+      wrap(&g, t, r)
+    mir.AddChecked() | mir.SubChecked() | mir.MulChecked() | mir.FloorDiv() | mir.Mod() | mir.Div() | mir.And() | mir.Or() | mir.Xor() | mir.Not() | mir.Neg() | mir.Add() | mir.Sub() | mir.Mul() | mir.Eq() | mir.Ne() | mir.Lt() | mir.Le() | mir.Gt() | mir.Ge() | mir.Exclusive() | mir.CtSelect() | mir.CtEq() | mir.CtLt() | mir.Shl() | mir.Shr() | mir.WrappingShl() | mir.RotateLeft() | mir.RotateRight() | mir.IsPowerOfTwo() | mir.ToF64() | mir.WrapAs(_) | mir.SatAs(_) | mir.CheckedAs(_) | mir.TruncF64(_) -> is_power_of_two(&g, t, x)
+
+is_power_of_two(var g: code.G, t: mir.IntTy, x: ffi.llvm.Value) -> ffi.llvm.Value uses llvm =
+  let less = with_number(&g, ffi.llvm.IAdd(), x, -1)
+  let shared = ffi.llvm.int_op(&g.m, ffi.llvm.IAnd(), a: x, b: less)
+  let single = test_number(&g, ffi.llvm.IEq(), shared, 0)
+  let some = test_number(&g, if t.signed then ffi.llvm.SGt() else ffi.llvm.INe(), x, 0)
+  ffi.llvm.int_op(&g.m, ffi.llvm.IAnd(), a: single, b: some)

@@ -56,12 +56,16 @@ The package calls the C API alone, so it needs neither LLVM's headers nor a C co
 
 ### D4: calling convention
 
-1. `fastcc` for Yan functions and `musttail` for `become` (recommended). LLVM guarantees a `musttail` call when caller and callee have the same prototype, which R260 already requires. Results past the registers go through the area the caller passes, as MIR states (R1328).
-2. `tailcc`. It also allows different prototypes, which Yan never needs, and makes the callee pop its arguments.
+1. `fastcc` for Yan functions and `musttail` for `become`. LLVM guarantees a `musttail` call when caller and callee have the same prototype.
+2. `tailcc` with `musttail`. It also allows different prototypes, and makes the callee pop the arguments that lie on the stack.
 
 `main`, callbacks from C and task entries keep C-convention wrappers, as in Cranelift code.
 
-- Decision: option 1, as recommended (2026-12-31, under standing acceptance, #2437)
+Option 1 was decided first, because R260 seemed to require one prototype. The generator (#4714) found that it does not reach the code: a parameter of function type is two words, its code and what it captured, and `become f(x)` hands the callee only the second. `conformance/yag/run/failure/closure_fail_become_closure.yag` has such a call from `(ptr, ptr, i64)` to `(ptr, i64)`, which LLVM's verifier refuses under `fastcc`. LLVM's x86-64 and AArch64 targets have `tailcc`, and it passes arguments in the same registers. WebAssembly has no `tailcc`; its target (#4725) decides for itself.
+
+Results go through an area that the caller passes when there are more than four (R1328), or more than x86-64 has result registers for, which is three integers and two floats: LLVM would otherwise make an area of its own, and a tail call has no way to pass that on.
+
+- Decision: option 2 (2026-12-31, under standing acceptance, #2437; option 1 stood for a day)
 - Row:
 
 ### D5: facts for the optimizer come last, and from MIR
@@ -105,6 +109,8 @@ Decided on #3085: one module of the `core` and `alloc` tiers that imports nothin
 
 1. `tools.difftest` runs LLVM code beside the interpreter, the checked machine and Cranelift. It reports from the first generator on, and blocks once no program differs or is refused that Cranelift accepts (recommended).
 2. It blocks from the first generator on. Then nothing lands until the whole generator is written.
+
+The leg compares with the interpreter at `--level release`, since that is what `yan build --release` builds. It runs when `yan-cg-llvm`, the generator, lies beside `yan`, where `tools.llvm_gen` puts it. A `yan` with no generator beside it still makes release builds with Cranelift; that ends when releases ship the generator (pull request 19).
 
 CI's Rust toolchain has the LLVM (D2). The step that runs the leg is a workflow change in a pull request of its own.
 

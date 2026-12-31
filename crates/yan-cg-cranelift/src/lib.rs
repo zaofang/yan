@@ -29,6 +29,8 @@ mod debug;
 mod jit_unwind;
 mod listat;
 mod nan;
+#[cfg(test)]
+mod rt_table;
 use yan_mir::{
     AtomicOp, Func, Inst, IntTy, Operand, Program, RtFn, ScalarOp, Term, Ty, returns_by_area,
 };

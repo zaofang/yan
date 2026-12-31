@@ -43,6 +43,7 @@ unsafe extern "C" lib llvm link "LLVM"
   unsafe `LLVMGetParam`(f: Ptr[c_void], i: u32) -> Ptr[c_void]
   unsafe `LLVMGetEnumAttributeKindForName`(name: View[u8], size: c_size = len(name)) -> u32
   unsafe `LLVMCreateEnumAttribute`(c: Ptr[c_void], kind: u32, value: u64) -> Ptr[c_void]
+  unsafe `LLVMCreateStringAttribute`(c: Ptr[c_void], key: View[u8], key_size: u32 = len(key), value: View[u8], value_size: u32 = len(value)) -> Ptr[c_void]
   unsafe `LLVMAddAttributeAtIndex`(f: Ptr[c_void], at: u32, attribute: Ptr[c_void])
 
   unsafe `LLVMAppendBasicBlockInContext`(c: Ptr[c_void], f: Ptr[c_void], name: CStr) -> Ptr[c_void]
@@ -69,6 +70,7 @@ unsafe extern "C" lib llvm link "LLVM"
   unsafe `LLVMBuildAtomicCmpXchg`(b: Ptr[c_void], at: Ptr[c_void], old: Ptr[c_void], new: Ptr[c_void], order: i32, failure: i32, one_thread: i32) -> Ptr[c_void]
   unsafe `LLVMBuildFence`(b: Ptr[c_void], order: i32, one_thread: i32, name: CStr) -> Ptr[c_void]
 
+  unsafe `LLVMGetInlineAsm`(ty: Ptr[c_void], code: View[u8], code_size: c_size = len(code), constraints: View[u8], constraints_size: c_size = len(constraints), has_effects: i32, aligns_stack: i32, dialect: i32, can_throw: i32) -> Ptr[c_void]
   unsafe `LLVMBuildCall2`(b: Ptr[c_void], ty: Ptr[c_void], f: Ptr[c_void], args: View[Ptr[c_void]], count: u32 = len(args), name: CStr) -> Ptr[c_void]
   unsafe `LLVMSetInstructionCallConv`(call: Ptr[c_void], convention: u32)
   unsafe `LLVMSetTailCallKind`(call: Ptr[c_void], kind: i32)
@@ -238,13 +240,14 @@ linkage_number(x: Linkage) -> i32 uses none =
     Internal() -> 8
     Private() -> 9
 
-pkg type Convention = CCall() | FastCall() | ColdCall()
+pkg type Convention = CCall() | FastCall() | ColdCall() | Tailcc()
 
 convention_number(x: Convention) -> u32 uses none =
   match x
     CCall() -> 0
     FastCall() -> 8
     ColdCall() -> 9
+    Tailcc() -> 18
 
 pkg type TailKind = MayTail() | MustTail() | NoTail()
 
@@ -542,6 +545,17 @@ pkg data(var m: Module, name: str, v: Value, align: int) -> Value uses llvm =
     `LLVMSetAlignment`(g, wrap_as[u32](align))
     value_added(&m, g, p_ty, True)
 
+--- The address of `t` at zero, which the program changes.
+pkg variable(var m: Module, name: str, t: Ty, align: int) -> Value uses llvm =
+  let zero = zero_const(&m, t)
+  let p_ty = ptr_ty(&m)
+  unsafe  -- safety: the initializer is a constant of the global's type (6.8: targets live)
+    let g = `LLVMAddGlobal`(m.m.raw(), m.tys[t.value].copy(), zero_ended(name))
+    `LLVMSetInitializer`(g, at(m, zero))
+    `LLVMSetLinkage`(g, linkage_number(Internal()))
+    `LLVMSetAlignment`(g, wrap_as[u32](align))
+    value_added(&m, g, p_ty, True)
+
 --- A function of this module, or of another when no block is added to it.
 pkg function(var m: Module, name: str, t: Ty, convention: Convention, linkage: Linkage) -> Func uses llvm =
   assert is_fn(m, t)
@@ -592,6 +606,12 @@ pkg attribute(var m: Module, name: str, value: u64) -> Attribute uses llvm =
     let kind = `LLVMGetEnumAttributeKindForName`(name.bytes().to_list())
     assert kind != 0
     m.attributes.append(`LLVMCreateEnumAttribute`(m.c.raw(), kind, value))
+  Attribute(len(m.attributes) - 1)
+
+--- An attribute that LLVM's text writes in quotes, for the code generator of a target.
+pkg text_attribute(var m: Module, key: str, value: str) -> Attribute uses llvm =
+  unsafe  -- safety: the counts are those of the views (6.8: targets live)
+    m.attributes.append(`LLVMCreateStringAttribute`(m.c.raw(), key.bytes().to_list(), value.bytes().to_list()))
   Attribute(len(m.attributes) - 1)
 
 pkg on_function(m: Module, f: Func, a: Attribute) uses llvm = attribute_at(m, f, a, 4294967295)
@@ -780,6 +800,16 @@ pkg compare_exchange(var m: Module, to: Value, old: Value, new: Value, order: Or
 pkg fence(var m: Module, order: Order) uses llvm =
   unsafe  -- safety: the builder stands in an open block
     let _ = `LLVMBuildFence`(open_at(m), order_number(order), 0, c"")
+
+--- The integer `v`, of which the optimizer knows nothing: an empty piece of assembly that may have changed it.
+pkg hidden(var m: Module, v: Value) -> Value uses llvm =
+  assert is_int(m, v)
+  let t = type_of(m, v)
+  let f = fn_ty(&m, t, [t.copy()])
+  unsafe  -- safety: the code is empty, and its one operand and its result share a register (6.8: targets live)
+    let nothing: List[u8] = []
+    let code = `LLVMGetInlineAsm`(m.tys[f.value].copy(), nothing, "=r,0".bytes().to_list(), 1, 0, 0, 0)
+    called(&m, f, code, [v.copy()], convention_number(CCall()), NoTail())
 
 --- What the call returns, which nothing reads when that is void.
 pkg call(var m: Module, f: Func, args: List[Value], tail: TailKind) -> Value uses llvm =

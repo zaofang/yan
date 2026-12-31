@@ -168,3 +168,35 @@ def test_an_oracle_that_times_out_gives_no_verdict(
     assert f"NO VERDICT {only}: the oracle timed out" in printed
     assert "1 with no verdict (the oracle timed out)" in printed
     assert json.loads(out.read_text())["timed_out"] == [only]
+
+
+FAKE = """#!/usr/bin/env python3
+import pathlib, stat, sys
+kind = pathlib.Path(sys.argv[-1] if sys.argv[1] == "run" else sys.argv[3]).stem
+if sys.argv[1] == "run":
+    print("1")
+elif kind == "lacks":
+    sys.stderr.write("yan: not supported yet: par in release code\\n")
+    sys.exit(2)
+else:
+    out = pathlib.Path(sys.argv[5])
+    out.write_text(f"#!/bin/sh\\necho {2 if kind == 'wrong' else 1}\\n")
+    out.chmod(out.stat().st_mode | stat.S_IXUSR)
+"""
+
+
+def test_the_llvm_leg_reports_and_judges_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    yan = tmp_path / "yan"
+    yan.write_text(FAKE, encoding="utf-8")
+    yan.chmod(0o755)
+    progs = [("same.yn", []), ("wrong.yn", []), ("lacks.yn", []), ("own.yn", ["--ub"])]
+    found = difftest.third_leg(yan, progs, 2)
+    assert {(m.program, m.field) for m in found} == {
+        ("wrong.yn", "stdout"),
+        ("lacks.yn", "refused"),
+    }
+    said = capsys.readouterr().out
+    assert "llvm: 1 of 3 agree, 1 differ, 1 refused" in said
+    assert "LLVM differs wrong.yn stdout: '1\\n' got='2\\n'" in said

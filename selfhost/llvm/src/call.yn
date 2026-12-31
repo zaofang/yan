@@ -1,0 +1,90 @@
+--- Calls in LLVM (RFC 0242): what comes back from one, and the functions of `yan-rt`.
+
+--- The area for a call's results, when registers cannot hold them.
+pkg area_for(var g: code.G, b: code.Body, results: mir.Run) -> ffi.llvm.Value? uses llvm =
+  let back = code.held(g.p, results)
+  if code.by_area(back) then Some(code.room(&g, b, len(back))) else None
+
+pkg before(first: ffi.llvm.Value?, rest: List[ffi.llvm.Value]) -> List[ffi.llvm.Value] uses none =
+  match first
+    Some(v) -> [v.copy()] + rest.copy()
+    None -> rest.copy()
+
+--- Puts the results of a call into `dsts`, from `r` or from the area.
+pkg give_back(var g: code.G, b: code.Body, dsts: mir.Run, results: mir.Run, area: ffi.llvm.Value?, r: ffi.llvm.Value) uses llvm =
+  let back = code.held(g.p, results)
+  var k = 0
+  for i in range(results.len)
+    let t = g.p.tys[results.at + i].copy()
+    if t != mir.Unit()
+      var v = r.copy()
+      if area is not None
+        let from = code.word_at(&g, area, k)
+        let held_as = code.ty(&g.m, t)
+        v = ffi.llvm.load(&g.m, held_as, from, 8, None)
+      else if len(back) > 1
+        v = ffi.llvm.part(&g.m, r, k)
+      code.set(&g, b, g.p.ids[dsts.at + i], v)
+      k += 1
+
+--- A call of function `f` of the runtime.
+pkg runtime(var g: code.G, b: code.Body, dst: int?, f: int, args: mir.Run) uses llvm =
+  let known = g.p.calls[f].copy()
+  var takes: List[ffi.llvm.Ty] = []
+  var given: List[ffi.llvm.Value] = []
+  for (i, w) in enumerate(known.takes)
+    if w != rt.Constant()
+      let o = g.p.operands[args.at + i].copy()
+      let v = code.value(&g, b, o)
+      given.append(passed(&g, v, code.operand_ty(g, b, o), w))
+      takes.append(word_ty(&g, w))
+  var result: ffi.llvm.Ty? = None
+  if known.gives is Some(w)
+    result = Some(word_ty(&g, w))
+  let to = declared(&g, known, result, takes)
+  let r = ffi.llvm.call(&g.m, to, given, ffi.llvm.NoTail())
+  if known.gives is Some(w)
+    if dst is not None
+      let t = g.p.tys[b.f.locals.at + dst].copy()
+      if t != mir.Unit()
+        let v = received(&g, r, w, t)
+        code.set(&g, b, dst, v)
+
+--- `known` as a function of the module. Rust reads a byte from the whole register, so the caller clears the rest of it.
+declared(var g: code.G, known: rt.RtFn, result: ffi.llvm.Ty?, takes: List[ffi.llvm.Ty]) -> ffi.llvm.Func uses llvm =
+  if g.outside.get(known.symbol) is Some(made)
+    return made
+  let f = code.outside(&g, known.symbol, result, takes)
+  let whole = ffi.llvm.attribute(&g.m, "zeroext", 0)
+  for (i, w) in enumerate(known.takes)
+    if w == rt.Byte()
+      ffi.llvm.on_param(g.m, f, i, whole)
+  f
+
+word_ty(var g: code.G, w: rt.Word) -> ffi.llvm.Ty uses llvm =
+  match w
+    rt.Address() -> ffi.llvm.ptr_ty(&g.m)
+    rt.Number() | rt.Constant() -> ffi.llvm.int_ty(&g.m, 64)
+    rt.Double() -> ffi.llvm.double_ty(&g.m)
+    rt.Byte() -> ffi.llvm.int_ty(&g.m, 8)
+
+--- `v`, a value of type `from`, as the runtime takes it.
+passed(var g: code.G, v: ffi.llvm.Value, from: mir.Ty, w: rt.Word) -> ffi.llvm.Value uses llvm =
+  let t = word_ty(&g, w)
+  match (from, w)
+    (mir.Int(_), rt.Address()) -> ffi.llvm.cast(&g.m, ffi.llvm.IntToPtr(), v, t)
+    (mir.Ptr(), rt.Number()) -> ffi.llvm.cast(&g.m, ffi.llvm.PtrToInt(), v, t)
+    (mir.Bool(), rt.Number()) -> ffi.llvm.cast(&g.m, ffi.llvm.ZExt(), v, t)
+    (mir.Bool(), rt.Byte()) -> ffi.llvm.cast(&g.m, ffi.llvm.ZExt(), v, t)
+    (mir.Int(_), rt.Byte()) -> ffi.llvm.cast(&g.m, ffi.llvm.Trunc(), v, t)
+    _ -> v.copy()
+
+--- `v`, which the runtime gives, as a value of type `to`.
+received(var g: code.G, v: ffi.llvm.Value, w: rt.Word, to: mir.Ty) -> ffi.llvm.Value uses llvm =
+  let t = code.ty(&g.m, to)
+  match (w, to)
+    (rt.Number(), mir.Ptr()) -> ffi.llvm.cast(&g.m, ffi.llvm.IntToPtr(), v, t)
+    (rt.Address(), mir.Int(_)) -> ffi.llvm.cast(&g.m, ffi.llvm.PtrToInt(), v, t)
+    (rt.Byte(), mir.Int(_)) -> ffi.llvm.cast(&g.m, ffi.llvm.ZExt(), v, t)
+    (rt.Byte(), mir.Bool()) -> ffi.llvm.cast(&g.m, ffi.llvm.Trunc(), v, t)
+    _ -> v.copy()

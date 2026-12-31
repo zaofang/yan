@@ -8,7 +8,8 @@
 #define INT(name) int64_t i_##name(int64_t, int64_t);
 INT(add) INT(sub) INT(mul) INT(udiv) INT(sdiv) INT(urem) INT(srem) INT(shl) INT(lshr) INT(ashr)
 INT(and) INT(or) INT(xor)
-int64_t tests(int64_t, int64_t), ftests(double, double), memory(int64_t), count(int64_t),
+int64_t tests(int64_t, int64_t), ftests(double, double), memory(int64_t), total(int64_t),
+    count(int64_t),
     pick(int64_t, int64_t, int64_t);
 double f_add(double, double), f_sub(double, double), f_mul(double, double), f_div(double, double),
     f_rem(double, double), nan_or_neg(double), casts(double);
@@ -61,6 +62,8 @@ int main(void) {
   same("casts", bits(casts(200.75)), bits(344.0));
   /* 'n' is 110; 7 is added, then 117 is seen and exchanged for 2 */
   same("memory", memory(2), 119);
+  same("total", total(40), 40);
+  same("total again", total(2), 42);
   same("count", count(100000001), 0);
   same("pick 0", pick(0, 40, 2), 42);
   same("pick 0 over", pick(0, INT64_MAX, 2), INT64_MAX);
