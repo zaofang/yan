@@ -1,0 +1,38 @@
+-- spec: 8.4
+-- rows: R1601
+-- note: `n` and `seen` are mutable, but a clause that wrote them would change what the body reads in some build modes only (#3608)
+-- expect: E621 at 16:21
+-- expect: E621 at 17:20
+-- expect: E621 at 31:24
+
+module conf.e621_contract_passes_inout
+
+fn raised(inout n: i64) -> bool {
+    n = 100
+    ret true
+}
+
+fn keep(inout n: i64) -> i64
+    requires raised(inout n)
+    ensures raised(inout n)
+{
+    ret n
+}
+
+fn left(inout seen: i64, let n: i64) -> i64 {
+    seen = add_checked_i64(let seen, let 1)
+    ret n
+}
+
+fn main() -> Unit {
+    var n: i64 = 3
+    var seen: i64 = 0
+    loop 'l
+        decreases left(inout seen, let n)
+    {
+        let done: bool = eq_i64(let n, let 0)
+        if done { break 'l }
+        n = sub_checked_i64(let n, let 1)
+    }
+    ret ()
+}

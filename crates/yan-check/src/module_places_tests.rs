@@ -117,5 +117,5 @@ fn a_module_item_or_nothing_passed_inout_in_a_contract() {
     let got: Vec<_> = (check("t.yir", src, &m).into_iter())
         .map(|d| (d.code, d.span.line, d.span.col))
         .collect();
-    assert_eq!(got, [e("E403", 7, 26), e("E200", 8, 26)]);
+    assert_eq!(got, [e("E621", 7, 20), e("E200", 8, 26)]);
 }

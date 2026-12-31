@@ -253,3 +253,5 @@ conformance case in the same PR set.
 | [0239](0239-owned-c-pointers.md) | `Owned` C pointers | accepted | R1584 |
 | [0240](0240-callbacks-from-c.md) | Closures passed to C | accepted | R1585 |
 | [0242](0242-llvm-release-backend.md) | The LLVM release backend, what RFC 0082 leaves open | accepted | pending |
+| [0243](0243-reading-an-extern-static.md) | Reading an extern static | accepted | R1597 |
+| [0244](0244-a-contract-has-no-effect.md) | A contract has no effect | accepted | R1600, R1601 |

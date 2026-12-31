@@ -1,0 +1,39 @@
+-- spec: 8.4
+-- rows: R1600
+-- note: a `requires`, an `ensures` and a loop `invariant` that call a function which prints: a clause runs in some build modes only, so it passes no capability but `alloc`; the `example` calls the function and passes `io` (#3608)
+-- expect: E621 at 20:20
+-- expect: E621 at 22:19
+-- expect: E621 at 32:25
+
+module conf.e621_contract_uses_capability
+
+fn shown(cap io: Io, let n: i64) -> bool {
+    std.io.print(cap io, let "effect")
+    ret true
+}
+
+fn listed(cap alloc: Alloc, let n: i64) -> bool {
+    ret true
+}
+
+fn fits(cap io: Io, cap alloc: Alloc, let n: i64) -> bool
+    requires shown(cap io, let n)
+    requires listed(cap alloc, let n)
+    ensures shown(cap io, let n)
+    example fits(cap io, cap alloc, let 2)
+{
+    let r: bool = le_i64(let n, let 9)
+    ret r
+}
+
+fn main(cap io: Io) -> Unit {
+    var n: i64 = 3
+    loop 'l
+        invariant shown(cap io, let 1)
+    {
+        let done: bool = eq_i64(let n, let 0)
+        if done { break 'l }
+        n = sub_checked_i64(let n, let 1)
+    }
+    ret ()
+}

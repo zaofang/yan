@@ -39164,6 +39164,64 @@
    ]
   },
   {
+   "path": "yir/fail/e621_contract_passes_inout.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "8.4"
+   ],
+   "rows": [
+    "R1601"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E621",
+     "line": 16,
+     "col": 21
+    },
+    {
+     "code": "E621",
+     "line": 17,
+     "col": 20
+    },
+    {
+     "code": "E621",
+     "line": 31,
+     "col": 24
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e621_contract_uses_capability.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "8.4"
+   ],
+   "rows": [
+    "R1600"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E621",
+     "line": 20,
+     "col": 20
+    },
+    {
+     "code": "E621",
+     "line": 22,
+     "col": 19
+    },
+    {
+     "code": "E621",
+     "line": 32,
+     "col": 25
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e705_branch_reads_sibling.yir",
    "kind": "fail",
    "milestone": "M0",

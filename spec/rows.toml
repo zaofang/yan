@@ -4573,3 +4573,13 @@ sections = "7.3"
 rows = "R1599"
 topic = "a program for platform `freestanding` has the `core` and `alloc` tiers: the first call of a function or a capability operation of each `std` tier module, in a function that `main` reaches, is E320, naming the module (#4742)"
 sections = "17.1"
+
+[[entry]]
+rows = "R1600"
+topic = "a Yan Core `requires`, `ensures`, `decreases`, `cost` or loop `invariant` clause passes no capability other than an `Alloc`: any other is E621 at the argument; an `example` passes what its function takes (RFC 0244 D1, #3608)"
+sections = "8.4"
+
+[[entry]]
+rows = "R1601"
+topic = "a Yan Core `requires`, `ensures`, `decreases`, `cost` or loop `invariant` clause passes nothing `inout`, a mutable place included: E621 at the argument (RFC 0244 D2, #3608)"
+sections = "8.4"

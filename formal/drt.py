@@ -3638,23 +3638,36 @@ let r: i64 = ok(inout v)""",
 ]
 
 
+# Probes whose contract passes a place `inout`: `yan check` refuses each with E621, mutable or not
+# (R1601), a rule the model does not have. An `example` is a test and may pass one.
+WRITES_IN_CONTRACT = {
+    "contract_requires_underscore_param_inout",
+    "contract_ensures_result_inout",
+    "contract_decreases_let_param_inout",
+    "contract_inout_param_inout",
+}
+
+
 def mutable_check(d: Path, yan: str, yancore: str) -> int:
     """`yancore check` and `yan check` each report E403, and only E403, exactly on the `MUTABLE`
-    probes that write a binding that is not mutable, and accept the others (#3806 item 6)."""
+    probes that write a binding that is not mutable, and accept the others (#3806 item 6); on a
+    write in a contract `yan check` reports E621 alone."""
     wrong = 0
     for name, bad, fns, body in MUTABLE:
         f = probe(d, name, body, fns)
-        for tool, cmd, out, mark in [
-            ("yancore", yancore, "stderr", "error[E403]"),
-            ("yan", yan, "stdout", "E403 "),
+        contract = name in WRITES_IN_CONTRACT
+        code = "E621" if contract else "E403"
+        for tool, cmd, out, want, mark in [
+            ("yancore", yancore, "stderr", "E403" if bad else None, "error[E403]"),
+            ("yan", yan, "stdout", code if bad or contract else None, f"{code} "),
         ]:
             p = subprocess.run([*shlex.split(cmd), "check", str(f)], capture_output=True, text=True)
             lines = getattr(p, out).splitlines()
-            e403 = bool(lines) and all(ln.startswith(mark) for ln in lines)
-            if e403 != bad or p.returncode != (1 if bad else 0):
+            only = bool(lines) and all(ln.startswith(mark) for ln in lines)
+            if only != bool(want) or p.returncode != (1 if want else 0):
                 wrong += 1
-                want = "E403" if bad else "no error"
-                print(f"MUTABLE {f.name}: {tool} check expected {want}, got exit {p.returncode}")
+                expected = want or "no error"
+                print(f"MUTABLE {f.name}: {tool} check expected {expected}, got {p.returncode}")
                 print(f"  {(p.stdout + p.stderr).strip()[:300]}")
     print(f"{2 * len(MUTABLE) - wrong} mutable probe checks as expected, {wrong} not")
     return 1 if wrong else 0

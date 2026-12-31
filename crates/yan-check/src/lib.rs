@@ -2569,10 +2569,10 @@ impl<'g, 'm> Cx<'g, 'm> {
                     .collect();
                 self.loop_uses.push(marks);
                 self.flow.enter_loop(label);
-                invariants
-                    .iter()
-                    .chain(decreases)
-                    .for_each(|e| self.expr(e));
+                invariants.iter().chain(decreases).for_each(|e| {
+                    self.clause_reads(e);
+                    self.expr(e);
+                });
                 self.scoped_block(body);
                 self.flow.leave_loop();
                 self.loop_uses.pop();
@@ -3908,7 +3908,7 @@ impl<'g, 'm> Cx<'g, 'm> {
     /// A capability a call passes from the caller's scope (7.2): a `cap` argument, or one the
     /// type of a function value it calls names in `uses` (#4392). E301 where the scope holds no
     /// capability of that name.
-    fn cap_in_scope(&mut self, n: &Name, at: Span) {
+    pub(crate) fn cap_in_scope(&mut self, n: &Name, at: Span) {
         if self.env.get(n).is_some_and(|b| b.kind == Kind::Cap) {
             self.use_name(n, at, How::Read);
         } else {
@@ -5274,11 +5274,11 @@ fn caller(cap io: Rand) -> Unit {
     }
 
     #[test]
-    fn a_contract_passes_only_a_mutable_place_inout() {
-        // E403 holds in a contract as in a body (#3812); an `inout` parameter may be passed.
+    fn a_contract_passes_nothing_inout() {
+        // A clause changes nothing, an `inout` parameter included (#3608).
         let src = "fn bump(inout n: i64) -> bool {\n    ret true\n}\n\
                    fn f(let x: i64, inout y: i64) -> i64\n    requires bump(inout x)\n    ensures bump(inout y)\n{\n    ret x\n}\n";
-        assert_eq!(codes(src), [("E403".into(), 6, 25)]);
+        assert_eq!(codes(src), [("E621".into(), 6, 19), ("E621".into(), 7, 18)]);
     }
 
     #[test]
@@ -5286,7 +5286,7 @@ fn caller(cap io: Rand) -> Unit {
         // A parameter named `_x` is no temporary, and `out` is not mutable (#3843).
         let src = "fn bump(inout n: i64) -> bool {\n    ret true\n}\n\
                    fn f(let _x: i64) -> i64\n    requires bump(inout _x)\n    ensures bump(inout out)\n{\n    ret _x\n}\n";
-        assert_eq!(codes(src), [("E403".into(), 6, 25), ("E403".into(), 7, 24)]);
+        assert_eq!(codes(src), [("E621".into(), 6, 19), ("E621".into(), 7, 18)]);
     }
 
     #[test]

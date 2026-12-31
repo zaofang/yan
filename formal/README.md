@@ -75,8 +75,9 @@ an `inout` parameter are assigned, whole or in part, no `let` (binding, binder, 
 or parameter) is passed `inout`, in the body or in a contract (#3812): a `requires`, an `ensures`,
 whose result `out` is not mutable either, or an `example` or `decreases` expression, which the
 reader keeps for this check alone (`Fn.checks`, #3843), and a closure
-writes through a capture by reference only a variable its maker may assign (#3806 item 6). The
-reader takes only `let` join point parameters.
+writes through a capture by reference only a variable its maker may assign (#3806 item 6). `yan check`
+refuses a place that a contract passes `inout` with E621, mutable or not (R1601), which the model does
+not have. The reader takes only `let` join point parameters.
 
 Phase 2 starts with T2 (no observable aliasing). `YanCore/Ref.lean` gives a second semantics in
 which `inout` passes a pointer and `sink` moves, and T2 proves that for a module `Module.typeOk`
