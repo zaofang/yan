@@ -34561,6 +34561,35 @@
    ]
   },
   {
+   "path": "yir/fail/e200_abort_handler_call.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "17.1"
+   ],
+   "rows": [
+    "R1617"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E200",
+     "line": 17,
+     "col": 5
+    },
+    {
+     "code": "E200",
+     "line": 27,
+     "col": 5
+    },
+    {
+     "code": "E200",
+     "line": 32,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e200_assign_unbound_name.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -45842,6 +45871,29 @@
    }
   },
   {
+   "path": "pkg/e301_freestanding_closure_leaves_its_heap",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "7.3"
+   ],
+   "rows": [
+    "R1616"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.3",
+    "rows": "R1616",
+    "note": "a closure made in the block of `with alloc` and called after it asks for memory where no handler is bound, so the list it makes is E301; the one that is called in the block is no error",
+    "command": [
+     "check"
+    ],
+    "code": "E301",
+    "at": "ffi/heap.yn:32:12"
+   }
+  },
+  {
    "path": "pkg/e301_freestanding_no_heap",
    "kind": "pkg",
    "milestone": "M1",
@@ -55789,6 +55841,29 @@
      ".yan/found/c886bb05e1d89eaa803619d10c0a7b6d8e53d8e4750ffd6d692d3c8f451e512f-4d8a3eb1849b9fef.toml"
     ],
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/test-freestanding-panic",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "17.1"
+   ],
+   "rows": [
+    "R1619"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "17.1",
+    "rows": "R1619",
+    "note": "`main` names the program's `abort` handler, and a test has none: one that calls `main` and then panics has failed, and one that calls it alone passes",
+    "command": [
+     "test",
+     "--no-cache"
+    ],
+    "exit": 1
    }
   },
   {

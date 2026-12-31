@@ -327,6 +327,7 @@ fn run(frame: *mut u64, n: usize, width: usize) -> i64 {
     // An arm runs in its program's local debug mode (8.3, R1492).
     let debug_mode = crate::panic_text::Mode::here();
     let in_lazy = crate::lazy::running();
+    let handling = crate::abort::handling();
     let abandoned: Vec<_> = std::thread::scope(|scope| {
         let workers: Vec<_> = (0..width.min(n))
             .map(|_| {
@@ -334,6 +335,9 @@ fn run(frame: *mut u64, n: usize, width: usize) -> i64 {
                     .stack_size(STACK)
                     .spawn_scoped(scope, || {
                         let _guard = crate::stack_guard::enter_thread();
+                        if handling {
+                            crate::abort::handle();
+                        }
                         if in_lazy {
                             crate::lazy::yan_rt_lazy_init(1);
                         }

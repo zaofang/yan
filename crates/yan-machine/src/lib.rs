@@ -369,9 +369,12 @@ impl<'p> Machine<'p> {
         d?;
         // A top-level `Lazy`'s value lives until `main` returns (R1100).
         let lazy = self.lazy_reached();
+        // The runtime keeps the `abort` handler for the whole run.
+        let abort = self.abort.as_ref().map(|(_, context)| encode(*context));
+        let kept = [self.scratch, abort];
         Ok(self
             .mem
-            .live(|a| self.strs.contains(&Some(a)) || self.scratch == Some(a) || lazy.contains(&a))
+            .live(|a| self.strs.contains(&Some(a)) || kept.contains(&Some(a)) || lazy.contains(&a))
             .into_iter()
             .map(|(size, site)| Leak {
                 size,

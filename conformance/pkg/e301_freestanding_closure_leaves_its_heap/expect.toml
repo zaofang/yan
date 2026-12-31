@@ -1,0 +1,6 @@
+spec = "7.3"
+rows = "R1616"
+note = "a closure made in the block of `with alloc` and called after it asks for memory where no handler is bound, so the list it makes is E301; the one that is called in the block is no error"
+command = ["check"]
+code = "E301"
+at = "ffi/heap.yn:32:12"

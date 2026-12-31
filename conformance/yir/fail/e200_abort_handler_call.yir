@@ -1,0 +1,40 @@
+-- spec: 17.1
+-- rows: R1617
+-- note: the manifest names the `abort` handler and `main` starts with the call that gives it to the runtime, on platform `freestanding` alone; the runtime would keep a closure that holds a text or a borrow past the end of what it holds
+-- expect: E200 at 17:5
+-- expect: E200 at 27:5
+-- expect: E200 at 32:5
+
+module conf.e200_abort_handler_call
+
+fn text() -> Unit {
+    let s: Str = std.text.concat(let "held by ", let "the closure")
+    let h: Fn(let Str, let Str) -> Unit = fn [let s](let kind: Str, let message: Str) -> Unit {
+        let n: i64 = std.text.byte_len(let s)
+        assert eq_i64(let n, let 19)
+        ret ()
+    }
+    std.panic.handled_by(let h)
+    ret ()
+}
+
+fn borrow(let n: i64) -> Unit {
+    var t: i64 = n
+    let h: Fn(let Str, let Str) -> Unit = fn [inout t](let kind: Str, let message: Str) -> Unit {
+        t = 7
+        ret ()
+    }
+    std.panic.handled_by(let h)
+    ret ()
+}
+
+fn main() -> Unit {
+    std.panic.handled_by(let stop)
+    text()
+    borrow(let 1)
+    ret ()
+}
+
+fn stop(let kind: Str, let message: Str) -> Unit {
+    ret ()
+}

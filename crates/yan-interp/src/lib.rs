@@ -1516,7 +1516,8 @@ fn entry_in(
         Ok(r)
     });
     let r = match r {
-        Err(Stop::Panic(p)) => match abort::handled(&mut vm, &p) {
+        // A test that called `main` has no handler: its panic fails it.
+        Err(Stop::Panic(p)) if f == "main" => match abort::handled(&mut vm, &p) {
             Some(status) => {
                 *exit = Some(status);
                 Ok((Ok(Value::Unit), Vec::new()))

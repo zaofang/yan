@@ -429,6 +429,7 @@
 "E146.std_undeclarable" = "`@std` on `{tr}`, a std trait whose declaration Yan Core does not carry yet (R1351)"
 "E146.twice" = "`@{name}` is written twice on one item"
 "E146.unknown" = "`@{name}` is not an item attribute of Yan Core"
+"E200.abort_handler" = "no program calls `std.panic.handled_by`: `abort` in `package.yag` names the function that a panic calls"
 "E200.channel_hint" = "channels are built with `Channel[T](capacity)`, which returns `(Sender[T], Receiver[T])`"
 "E200.find" = "cannot find `{n}`: {channel_hint}"
 "E200.find_2" = "cannot find `{n}`"

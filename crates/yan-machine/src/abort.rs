@@ -5,10 +5,15 @@ use yan_rt::abort::{IN_HANDLER, NO_STACK};
 use super::{Machine, Stop, Val};
 
 impl Machine<'_> {
-    /// How the run that ended in `r` stops: a panic calls the handler, if the program has one.
+    /// How the run that ended in `r` stops: a panic calls the handler, if the program has one. A
+    /// test, which runs in a budget, has none even where it called `main`: its panic fails it.
     pub(crate) fn aborted<T>(&mut self, r: Result<T, Stop>) -> Result<T, Stop> {
         let (kind, message) = match &r {
-            Err(Stop::Panic { kind, message, .. }) if self.abort.is_some() => (*kind, message),
+            Err(Stop::Panic { kind, message, .. })
+                if self.abort.is_some() && self.budget.is_none() =>
+            {
+                (*kind, message)
+            }
             _ => return r,
         };
         let (call, context) = self.abort.take().expect("matched above");

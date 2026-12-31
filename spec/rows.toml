@@ -4656,12 +4656,12 @@ sections = "5.5, 8.3"
 
 [[entry]]
 rows = "R1616"
-topic = "on platform `freestanding`, in `main` and what it calls outside every `with alloc = h` block, the first expression of a function that needs memory is E301 (#4742)"
+topic = "on platform `freestanding`, in `main` and what it calls outside every `with alloc = h` block, the first expression of a function that needs memory is E301, and so is one in a closure that is made in such a block and can leave it (#4742)"
 sections = "7.3"
 
 [[entry]]
 rows = "R1617"
-topic = "`abort` in `package.yag` names the function that a panic calls on platform `freestanding`, by its dotted path; it takes `(kind: str, message: str)` and returns nothing (E201), and another field value or a platform with a host is E018 (RFC 0251 D1, D2)"
+topic = "`abort` in `package.yag` names the function that a panic calls on platform `freestanding`, by its dotted path; it takes `(kind: str, message: str)` and returns nothing (E201), another field value or a platform with a host is E018, and a call in Yan Core that names a handler anywhere else is E200 (RFC 0251 D1, D2)"
 sections = "17.1, 19.1"
 
 [[entry]]
@@ -4671,5 +4671,5 @@ sections = "17.1"
 
 [[entry]]
 rows = "R1619"
-topic = "a program halts when its `abort` handler returns or panics, and at a stack overflow without calling it; a run on a host ends the process with the exit status of the panic, or 134 for a panic in the handler, and prints nothing of its own (RFC 0251 D3)"
+topic = "a program halts when its `abort` handler returns or panics, and at a stack overflow without calling it; a run on a host ends the process with the exit status of the panic, or 134 for a panic in the handler, and prints nothing of its own; a test has no such handler, so a panic fails it (RFC 0251 D3)"
 sections = "17.1"

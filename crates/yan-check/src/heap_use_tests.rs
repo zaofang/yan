@@ -46,10 +46,11 @@ fn the_first_place_in_each_body_reached_is_reported() {
 fn a_block_of_with_alloc_needs_none_and_neither_do_its_calls() {
     let items = format!(
         "fn f() -> Unit {{\n{TEXT}\n    ret ()\n}}\n\n\
-         fn h(let op: i64, let b: Ptr[u8], let s: i64, let a: i64, let n: i64) -> Ptr[u8] {{\n    ret b\n}}\n"
+         fn serve(let op: i64, let b: Ptr[u8], let s: i64, let a: i64, let n: i64) -> Ptr[u8] {{\n    ret b\n}}\n"
     );
-    let bound =
-        format!("    unsafe {{\n    with alloc = h {{\n        f()\n    {TEXT}\n    }}\n    }}");
+    let bound = format!(
+        "    unsafe {{\n    with alloc = serve {{\n        f()\n    {TEXT}\n    }}\n    }}"
+    );
     assert_eq!(lines(&items, &bound), [0u32; 0]);
     assert_eq!(lines(&items, &format!("{bound}\n{TEXT}")), [7]);
     assert_eq!(lines(&items, &format!("{bound}\n    f()")), [0]);
@@ -83,4 +84,61 @@ fn an_operation_of_a_capability_is_the_handlers() {
     let bound = "    let o: Out = Out { n: 1 }\n    with io = o {\n        std.io.print(cap io, let \"a\")\n    }";
     assert_eq!(lines(&items, bound), [0]);
     assert_eq!(lines(&items, "    ret ()"), [0u32; 0]);
+}
+
+/// A program that binds an allocator at line 3 of `main`, after `before`, for the block `inside`.
+fn bound(items: &str, before: &str, inside: &str, after: &str) -> Vec<u32> {
+    let handler = "fn serve(let op: i64, let b: Ptr[u8], let s: i64, let a: i64, let n: i64) -> Ptr[u8] {\n    ret b\n}\n";
+    let main = format!(
+        "{before}\n    unsafe {{\n    with alloc = serve {{\n{inside}\n    }}\n    }}\n{after}"
+    );
+    lines(&format!("{handler}\n{items}"), &main)
+}
+
+const NONE: &str =
+    "    let z: Fn() -> i64 = fn []() -> i64 {\n        ret 0\n    }\n    var f: Fn() -> i64 = z";
+
+/// A closure `g` whose body makes a text, on its second line.
+const MAKES: &str = "    let g: Fn() -> i64 = fn []() -> i64 {\n        let s: Str = std.text.concat(let \"a\", let \"b\")\n        let n: i64 = std.text.byte_len(let s)\n        ret n\n    }";
+
+#[test]
+fn a_closure_that_leaves_the_block_needs_memory_after_it() {
+    let call = "    let n: i64 = f()";
+    assert_eq!(bound("", NONE, &format!("{MAKES}\n    f = g"), call), [8]);
+    // One that stays runs under the block's handler, also where another function calls it.
+    let run = "fn run(let g: Fn() -> i64) -> i64 {\n    let n: i64 = g()\n    ret n\n}\n";
+    let stays = format!("{MAKES}\n    let n: i64 = g()\n    let m: i64 = run(let g)");
+    assert_eq!(bound(run, NONE, &stays, call), [0u32; 0]);
+}
+
+#[test]
+fn a_closure_leaves_in_what_can_hold_one() {
+    let items = "record Held { f: Fn() -> i64 }\n\nrecord Plain { n: i64 }\n\n\
+                 fn put(inout h: Held, let g: Fn() -> i64) -> Unit {\n    h.f = g\n    ret ()\n}\n\n\
+                 fn count(inout p: Plain) -> Unit {\n    p.n = 1\n    ret ()\n}\n";
+    let before =
+        format!("{NONE}\n    var h: Held = Held {{ f: f }}\n    var p: Plain = Plain {{ n: 0 }}");
+    let put = format!("{MAKES}\n    put(inout h, let g)");
+    assert_eq!(bound(items, &before, &put, ""), [10]);
+    let field = format!("{MAKES}\n    h.f = g");
+    assert_eq!(bound(items, &before, &field, ""), [10]);
+    let other = format!("{MAKES}\n    count(inout p)\n    p.n = 2\n    let n: i64 = g()");
+    assert_eq!(bound(items, &before, &other, ""), [0u32; 0]);
+}
+
+#[test]
+fn a_function_named_as_a_value_is_one_made() {
+    let text = format!("fn t() -> i64 {{\n{TEXT}\n    ret 0\n}}\n");
+    assert_eq!(bound(&text, NONE, "    f = t", "").len(), 1);
+    assert_eq!(
+        bound(
+            &text,
+            NONE,
+            "    let g: Fn() -> i64 = t\n    let n: i64 = g()",
+            ""
+        ),
+        [0u32; 0]
+    );
+    let main = "    let g: Fn() -> i64 = t\n    let n: i64 = g()";
+    assert_eq!(lines(&text, main).len(), 1, "called with no block");
 }

@@ -34,6 +34,11 @@ error that the platform does not have.
    dependency may bring one unseen.
 3. `with abort = h`. 7.1 rules it out: a panic before the block, or in another task, has no handler.
 
+The manifest being the one place is a rule of Yan Core too, which has the call that gives the function to the
+runtime. The runtime keeps the function for the whole run. A closure with captures would outlive what it
+holds, and a call on a platform with a host would hide the report of every panic. So the call is E200
+anywhere but at the start of a freestanding `main`, and there with a function that captures nothing.
+
 ### D2: it is given the kind and the message
 
 `fn(kind: str, message: str)`: the two parts of the report of 8.3. The text is the runtime's and lives
@@ -51,7 +56,9 @@ once R324's deferred log is specified.
 
 A run on a host ends the process, with the exit status that 8.3 gives the panic, and prints nothing of its
 own. A panic inside the handler halts at once: status 134 on a host. A stack overflow leaves no stack to
-call a handler on, so the program halts without it.
+call a handler on, so the program halts without it. Two tasks can panic at once. The first one's panic is
+the program's, and the second waits for the end: status 134 is for a panic of the handler, or of a task
+that the handler started.
 
 ### D4: it starts with nothing bound
 
@@ -69,7 +76,8 @@ That needs a change of the existing cases for `freestanding`, which name none, s
 
 - The compiler gives the function to the runtime before the first line of `main`. The interpreter, the
   machine and native code each call it where they would print the report.
-- `yan test` runs a test with no such handler: a panic is a failed test there, as it is on every platform.
+- `yan test` runs a test with no such handler: a panic is a failed test there, as it is on every platform,
+  also in a test that calls `main`.
 
 ## Spec changes
 

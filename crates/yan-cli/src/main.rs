@@ -29,6 +29,7 @@ mod mcp;
 mod metadata;
 mod mv;
 mod new;
+mod own_main;
 mod patch;
 mod profile;
 mod publish;

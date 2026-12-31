@@ -1,0 +1,5 @@
+spec = "17.1"
+rows = "R1619"
+note = "`main` names the program's `abort` handler, and a test has none: one that calls `main` and then panics has failed, and one that calls it alone passes"
+command = ["test", "--no-cache"]
+exit = 1

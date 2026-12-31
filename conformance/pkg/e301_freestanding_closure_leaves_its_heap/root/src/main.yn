@@ -1,0 +1,1 @@
+main() = ffi.heap.run()

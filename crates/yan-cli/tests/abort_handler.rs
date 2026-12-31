@@ -89,3 +89,27 @@ fn a_function_that_exceeds_its_cost_calls_the_handler() {
         "another kind\nanother text\n",
     );
 }
+
+#[test]
+fn a_test_that_calls_main_has_no_handler() {
+    let dir = tempfile::tempdir().unwrap();
+    let at = |f: &str| dir.path().join(f);
+    std::fs::create_dir(at("src")).unwrap();
+    let manifest = MANIFEST.replace("ffi.board.stop", "board.stop");
+    let manifest = manifest.replace("    allow_ffi=[\"@test/board\"],\n", "");
+    std::fs::write(at("package.yag"), manifest).unwrap();
+    let stop = "--- Stops.\npkg stop(kind: str, message: str) =\n  assert kind != message\n";
+    std::fs::write(at("src/board.yn"), stop).unwrap();
+    let main = "two() -> int = 2\n\nmain() =\n  assert two() == 2\n\n\
+                test_passes() =\n  main()\n  assert two() == 2\n\n\
+                test_panics() =\n  main()\n  assert two() == 3\n";
+    std::fs::write(at("src/main.yn"), main).unwrap();
+    for ub in [&[][..], &["--ub"]] {
+        let out = yan(dir.path(), &[&["test", "--no-cache"], ub].concat());
+        let report = text(&out.stdout);
+        assert!(report.contains("1 of 2 tests passed"), "{ub:?}: {out:?}");
+        assert!(report.contains("left is 2, right is 3"), "{ub:?}: {out:?}");
+        assert!(!report.contains("leak"), "{ub:?}: {out:?}");
+        assert_eq!(out.status.code(), Some(1), "{ub:?}: {out:?}");
+    }
+}

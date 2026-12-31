@@ -64,6 +64,8 @@ mod foreign_args;
 #[cfg(test)]
 mod foreign_args_tests;
 mod freestanding;
+#[cfg(test)]
+mod freestanding_tests;
 mod hand_back;
 mod heap_use;
 #[cfg(test)]
@@ -569,6 +571,12 @@ fn run(
     } else {
         generic_bound_calls(&g, file, src, &through, &generic_calls, &mut diags);
     }
+    diags.extend(freestanding::abort_calls(
+        &g,
+        (file, src),
+        build.freestanding,
+        &module,
+    ));
     if build.freestanding {
         diags.extend(freestanding::check(
             &g,
@@ -1197,10 +1205,8 @@ struct Cx<'g, 'm> {
     /// (`actor_msg`, 6.4).
     actor_taken: HashSet<Name>,
     callees: HashSet<(String, Edge)>,
-    /// What it does outside every `with alloc = ...` block, and the blocks the walk is in
-    /// (`heap_use`).
+    /// What it does outside every `with alloc = ...` block (`heap_use`).
     unserved: heap_use::Unserved,
-    served_depth: usize,
     /// This body's key in the call graph.
     key: String,
     /// `par` branches the walk is in, closure bodies included: a call there runs in a task.
@@ -1353,7 +1359,6 @@ impl<'g, 'm> Cx<'g, 'm> {
             actor_taken: HashSet::new(),
             callees: HashSet::new(),
             unserved: Default::default(),
-            served_depth: 0,
             key: def.path.join("."),
             task_depth: 0,
             unsafe_depth: 0,
@@ -1964,8 +1969,14 @@ impl<'g, 'm> Cx<'g, 'm> {
             return;
         }
         match self.env.get(n).map(|b| b.id) {
-            Some(id) => self.flow.read(id, path, span),
+            Some(id) => {
+                self.flow.read(id, path, span);
+                self.outer_used(n, how == How::Inout);
+            }
             None => {
+                if let Some((_, f)) = self.g.function(n) {
+                    self.made_of(&f.path.join("."));
+                }
                 self.unsafe_value(n, path, span);
                 if !matches!(how, How::Drop | How::Inout) {
                     self.unnamed_value(n, path, span);
@@ -2502,6 +2513,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                     self.cannot_find(&place.root, place.root_span);
                 }
                 self.left_out(&place.root, place.root_span);
+                self.outer_used(&place.root, true);
                 let ty = (self.root_ty(&place.root))
                     .and_then(|t| yan_core::lent::place_ty(self.g.ast, &t, &place.projs));
                 // A closure copied or written into another binding (an `if` or `match` result,
@@ -2665,6 +2677,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                         self.linear_escape(n, *sp);
                     }
                     self.atom(v, How::Read);
+                    self.atom_taken_out(v, None);
                 }
                 self.consume(&s.kind, s.span);
                 let to = self.flow.loop_target(label, false);
@@ -2703,6 +2716,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 }
                 for a in args {
                     self.atom(a, How::Read);
+                    self.atom_taken_out(a, Some(name));
                 }
                 self.consume(&s.kind, s.span);
                 let to = self.flow.jp(name);
@@ -2712,6 +2726,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.post_reads_at_return();
                 let got = self.atom(a, How::Ret);
                 let ret = self.ret.clone();
+                self.taken_out(Some(&ret), None);
                 // A function value returned at a function type it does not fit (R815, R1506,
                 // RFC 0229 D1).
                 if let (Type::Fn(_), Atom::Name(n, sp)) = (&ret, a)
@@ -2745,10 +2760,12 @@ impl<'g, 'm> Cx<'g, 'm> {
                     self.failing_escape(n, *sp, None);
                 }
                 self.atom(a, How::Read);
+                self.atom_taken_out(a, None);
                 self.consume(&s.kind, s.span);
             }
             StmtKind::Become(c) => {
                 self.become_(c, s.span);
+                self.taken_out(Some(&self.ret.clone()), None);
                 self.consume(&s.kind, s.span);
                 self.hand_back(s.span);
                 self.flow.exit();
@@ -3583,7 +3600,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 let handed = mem::replace(&mut self.handed, handed);
                 self.is_gen = false;
                 let held = self.once_pending.len();
-                self.block(&c.body);
+                self.makes(|cx| cx.block(&c.body));
                 self.body_end(entry, &c.body, at, false);
                 self.closure_once = self.once_pending[held..].iter().map(|p| p.span).collect();
                 self.failing_leave_body(failing);
@@ -3818,6 +3835,9 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.unsafe_op(c.span, unsafe_ops::Op::Fn(&name));
             }
             self.callees.insert((key.to_owned(), self.edge));
+            if self.g.gens.contains(key) {
+                self.made_of(key);
+            }
             self.handler_unserved(c, key);
             if self.task_depth > 0 {
                 self.task_calls.insert(key.to_owned());
