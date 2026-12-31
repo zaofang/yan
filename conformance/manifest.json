@@ -32532,6 +32532,21 @@
    "exit": 0
   },
   {
+   "path": "yn/run/selfhost/wide_numbers_and_float_bits.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "22.7"
+   ],
+   "rows": [
+    "R1044"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "170141183460469231731687303715884105727\n-170141183460469231731687303715884105728\nout of range\nout of range\n18446744073709551615 18446744073709551615\n1.5 4609434218613702656\n-0.0 9223372036854775808\n3.141592653589793 4614256656552045848\n1e+16 4846369599423283200\nno number\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/shadow_std_type_generic.yn",
    "kind": "run",
    "milestone": "M3",
