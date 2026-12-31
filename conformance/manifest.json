@@ -42182,6 +42182,19 @@
    "ub": "none"
   },
   {
+   "path": "ub/padding_byte_of_a_list_element.yn",
+   "kind": "ub",
+   "milestone": "M3",
+   "spec": [
+    "6.7",
+    "6.9"
+   ],
+   "rows": [],
+   "flags": [],
+   "expect": [],
+   "ub": "6"
+  },
+  {
    "path": "ub/padding_byte_read_as_u8.yn",
    "kind": "ub",
    "milestone": "M3",
