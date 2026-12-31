@@ -45,7 +45,7 @@ Order: the JIT lands first, then ahead-of-time (AOT) output. M1b is complete onl
 M2a (systems layer and performance; gate: Rust parity):
 
 - Monomorphization, comptime specialization, ownership passes, fusion, static handler resolution.
-- LLVM backend; release builds; Windows and WebAssembly targets.
+- LLVM backend; release builds; Windows and WebAssembly targets. The WebAssembly target is `wasm32-freestanding` (#3085): one module of the `core` and `alloc` tiers that imports nothing. Every `run` case that uses no capability but `alloc` and `io` output, built with a handler that keeps its output in the module's own memory, gives the interpreter's stdout and exit code under a WebAssembly runtime. WASI and components are M4.
 - Yan lexer, parser, printer and lowering to HIR, pulled forward from M3 (R969); the S0 readiness gate of 22.7 (R967).
 - Systems layer: `unsafe`, `Ptr`, `RawCell`, layout control, SIMD `Vec`, atomics and the memory model (section 6), `yan test --ub` and `--explore` on native builds (their interpreter forms are M1, R378), FFI and the C profile (section 12), `core`, `alloc` and `std` tiers and platform `freestanding`, with a freestanding binary in the conformance suite that passes the embedded profile checks and prints its stack bound (R320, R321, R324, R325). The rest of the embedded profile (R322, R323, R326) is M4.
 - Concurrency: `pool` scheduler, `par concurrent`, cancellation and drain, `std.evented` (io\_uring with epoll fallback, kqueue, IOCP) as a preview.
