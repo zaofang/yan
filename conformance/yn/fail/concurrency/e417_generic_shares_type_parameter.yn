@@ -1,0 +1,65 @@
+-- spec: 6.4
+-- rows: R1607
+-- note: a generic function that shares, takes or sends a `T` between tasks is checked at the call that makes it an `Rc`: in two branches, through a function that passes its own parameter on, in a `par` closure, in a `par for` body, in a branch that takes it and in a closure sent on a channel; a `List[int]` is fine in each (#4801)
+-- expect: W812 at 13:9
+-- expect: W812 at 15:9
+-- expect: E417 at 52:30
+-- expect: E417 at 54:32
+-- expect: E417 at 56:33
+-- expect: E417 at 58:24
+-- expect: E415 at 60:36
+-- expect: E415 at 63:3
+
+look[T](c: T) -> int = 1
+
+keep[T](take c: T) -> int = 1
+
+both[T](c: T) -> int =
+  par
+    let a = look(c)
+    let b = look(c)
+  a + b
+
+passed[T](cs: List[T]) -> int = both(cs)
+
+closure[T](c: T) -> int =
+  let f: par () -> int = () -> look(c)
+  par
+    let a = f()
+    let b = f()
+  a + b
+
+items[T](c: T) =
+  par for i in range(2)
+    assert look(c) == 1
+
+taken[T](take c: T) -> int =
+  par
+    let a = keep(c)
+    let b = 1
+  a + b
+
+sent[T](var tx: Sender[() -> int], c: T) fail Cancelled | Timeout =
+  let f = () -> look(c)
+  tx.send(f)?
+
+fine(var tx: Sender[() -> int], c: List[int]) fail Cancelled | Timeout =
+  assert both(c) + closure(c) + passed([copy c]) == 6
+  items(c)
+  assert taken(copy c) == 2
+  sent(&tx, c)?
+
+rc_both(c: Rc[int]) -> int = both(c)
+
+rc_passed(c: Rc[int]) -> int = passed([c.share()])
+
+rc_closure(c: Rc[int]) -> int = closure(c)
+
+rc_items(c: Rc[int]) = items(c)
+
+rc_taken(take c: Rc[int]) -> int = taken(c)
+
+rc_sent(var tx: Sender[() -> int], c: Rc[int]) fail Cancelled | Timeout =
+  sent(&tx, c)?
+
+main() = ()

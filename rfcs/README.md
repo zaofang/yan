@@ -257,3 +257,4 @@ conformance case in the same PR set.
 | [0244](0244-a-contract-has-no-effect.md) | A contract has no effect | accepted | R1600, R1601 |
 | [0245](0245-what-a-contract-reaches.md) | What a contract reaches has no effect | accepted | R1602 to R1604 |
 | [0246](0246-pointers-and-tasks.md) | What holds a pointer stays in its task, unless its author claims it | accepted | R1605, R1606 |
+| [0247](0247-auto-traits-of-type-parameters.md) | What a generic function asks of a type between tasks | accepted | R1607, R1608 |

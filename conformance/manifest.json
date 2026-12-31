@@ -24111,6 +24111,60 @@
    ]
   },
   {
+   "path": "yn/fail/concurrency/e417_generic_shares_type_parameter.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "6.4"
+   ],
+   "rows": [
+    "R1607"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 13,
+     "col": 9
+    },
+    {
+     "code": "W812",
+     "line": 15,
+     "col": 9
+    },
+    {
+     "code": "E417",
+     "line": 52,
+     "col": 30
+    },
+    {
+     "code": "E417",
+     "line": 54,
+     "col": 32
+    },
+    {
+     "code": "E417",
+     "line": 56,
+     "col": 33
+    },
+    {
+     "code": "E417",
+     "line": 58,
+     "col": 24
+    },
+    {
+     "code": "E415",
+     "line": 60,
+     "col": 36
+    },
+    {
+     "code": "E415",
+     "line": 63,
+     "col": 3
+    }
+   ]
+  },
+  {
    "path": "yn/fail/concurrency/e417_par_argument_captures_cell.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -24180,6 +24234,47 @@
    ]
   },
   {
+   "path": "yn/fail/concurrency/e417_par_for_items_not_sync.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "9.1",
+    "6.4",
+    "6.5"
+   ],
+   "rows": [
+    "R1608"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 10,
+     "col": 9
+    },
+    {
+     "code": "E417",
+     "line": 13,
+     "col": 12
+    },
+    {
+     "code": "E417",
+     "line": 18,
+     "col": 3
+    },
+    {
+     "code": "E709",
+     "line": 22,
+     "col": 12
+    },
+    {
+     "code": "E417",
+     "line": 36,
+     "col": 37
+    }
+   ]
+  },
+  {
    "path": "yn/fail/concurrency/e417_view_of_closure_not_sync_in_branch.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -24219,6 +24314,31 @@
      "code": "E705",
      "line": 9,
      "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/concurrency/e709_generic_shares_mutex.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "6.4",
+    "6.5"
+   ],
+   "rows": [
+    "R1607"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W812",
+     "line": 7,
+     "col": 9
+    },
+    {
+     "code": "E709",
+     "line": 21,
+     "col": 27
     }
    ]
   },
@@ -30434,6 +30554,23 @@
    "flags": [],
    "expect": [],
    "stdout": "[5, 12]\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/concurrency/generic_shares_what_is_sync.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "6.4",
+    "9.1"
+   ],
+   "rows": [
+    "R1607",
+    "R1608"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2 6 8\n[1, 2, 3] [2, 2]\n10\n",
    "exit": 0
   },
   {

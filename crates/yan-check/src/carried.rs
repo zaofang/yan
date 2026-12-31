@@ -63,10 +63,13 @@ impl Held {
 
 /// An auto trait a closure lacks by one of its captures (6.4), or what it may do when called.
 #[derive(Clone, PartialEq)]
-pub(super) enum Auto {
+pub(crate) enum Auto {
     Send,
     Sync,
     Freeze,
+    /// It holds a value of a type that names a type parameter, of the text given: the calls that
+    /// instantiate it say which auto traits it lacks (`inst`, #4801).
+    Open,
     /// It may change something outside itself when called (8.4, `changes`), by the capture or the
     /// operation named.
     Effect,

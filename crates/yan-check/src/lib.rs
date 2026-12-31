@@ -307,7 +307,7 @@ fn run(
     const_lits::check(file, src, m, &mut diags);
     let mut graph = Graph::default();
     let has_invariant = std::cell::Cell::new(false);
-    let sent: std::cell::RefCell<Facts<()>> = Default::default();
+    let asked: std::cell::RefCell<Facts<inst::Trait>> = Default::default();
     let bound_calls: std::cell::RefCell<Facts<BoundCall>> = Default::default();
     let dispatches: std::cell::RefCell<inst::Dispatches> = Default::default();
     let generic_calls: std::cell::RefCell<Vec<GenericCall>> = Default::default();
@@ -367,10 +367,8 @@ fn run(
                 loans::check(&g, file, src, &item, placed, &none, &mut alone.borrow_mut());
             }
         }
-        let sends = mem::take(&mut cx.sent)
-            .into_iter()
-            .map(|t| ((type_text(&t), ()), t));
-        (sent.borrow_mut().entry(key.clone()).or_default()).extend(sends);
+        let asks = (mem::take(&mut cx.asked).into_iter()).map(|(a, t)| ((type_text(&t), a), t));
+        (asked.borrow_mut().entry(key.clone()).or_default()).extend(asks);
         (bound_calls.borrow_mut().entry(key.clone()).or_default())
             .extend(inst::bound_facts(mem::take(&mut cx.bound_calls)));
         let ds = mem::take(&mut cx.dispatches).into_iter();
@@ -512,11 +510,11 @@ fn run(
     let mut analysis = inst::Analysis::new();
     let (generic_calls, dispatches, deep) =
         inst::resolved(&g, dispatches.take(), generic_calls.take(), &mut analysis);
-    let sent = inst::forwarded(
+    let asked = inst::forwarded(
         &g,
-        sent.take(),
+        asked.take(),
         &generic_calls,
-        |t, ()| inst::not_send(&g, t),
+        |t, a| inst::lacks(&g, *a, t),
         &mut analysis,
     );
     let through = inst::forwarded(
@@ -526,7 +524,7 @@ fn run(
         |_, _| false,
         &mut analysis,
     );
-    let facts: Vec<(&String, &Type)> = (sent.iter())
+    let facts: Vec<(&String, &Type)> = (asked.iter())
         .flat_map(|(k, f)| f.values().map(move |t| (k, t)))
         .chain((through.iter()).flat_map(|(k, f)| f.values().map(move |t| (k, t))))
         .chain((dispatches.iter()).flat_map(|(k, d)| d.values().map(move |d| (k, d.receiver()))))
@@ -540,11 +538,11 @@ fn run(
         &mut diags,
         &mut analysis,
     );
-    inst::generic_sends(
+    inst::generic_asks(
         &g,
         file,
         src,
-        &sent,
+        &asked,
         &generic_calls,
         &mut diags,
         &mut analysis,
@@ -1188,9 +1186,9 @@ struct Cx<'g, 'm> {
     closure_once: Vec<Span>,
     /// The kind of edge `call` records: `become` makes it a tail transfer.
     edge: Edge,
-    /// The types of the values this body sends to another task that name its type parameters,
-    /// its own or its impl's (#2775 item 2).
-    sent: Vec<Type>,
+    /// The auto traits this body asks of types that name its type parameters, its own or its
+    /// impl's: of a value it sends to another task or shares between tasks (#2775 item 2, #4801).
+    asked: Vec<(inst::Trait, Type)>,
     /// This body's type parameters, its own or its impl's, through whose bound on a std trait it
     /// calls a function: the parameter, the function and the trait (#2668).
     bound_calls: HashSet<(Name, BoundCall)>,
@@ -1328,7 +1326,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             once_pending: Vec::new(),
             closure_once: Vec::new(),
             edge: Edge::Call,
-            sent: Vec::new(),
+            asked: Vec::new(),
             bound_calls: HashSet::new(),
             generic_calls: Vec::new(),
             dispatches: Vec::new(),
@@ -1962,6 +1960,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             return;
         };
         let inner = b.tag;
+        let ty = b.ty.clone();
         let g = self.g;
         let exclusive = self.exclusive_cap(n);
         let how = if exclusive { How::Inout } else { how };
@@ -2046,6 +2045,16 @@ impl<'g, 'm> Cx<'g, 'm> {
                 shared: other && !clash,
             };
             self.auto_check(n, span, need);
+            if let Some(t) = &ty {
+                match how {
+                    How::Read => self.asks(inst::Trait::Sync, t),
+                    How::Inout | How::Sink => self.asks(inst::Trait::Send, t),
+                    _ => {}
+                }
+                if other && how == How::Read && !self.has_nondet() {
+                    self.asks(inst::Trait::Freeze, t);
+                }
+            }
         }
     }
 
@@ -3711,6 +3720,12 @@ impl<'g, 'm> Cx<'g, 'm> {
                     self.auto_check(n, *sp, closure_auto::Need::sent());
                 }
             }
+        }
+        if !local
+            && yan_core::std_call::par_for_body(&name)
+            && let Some(TArg::Type(t)) = c.targs.first()
+        {
+            self.shares_items(t, c.span);
         }
         self.actor_message(c, &name);
         self.once_initializer(c, &name);

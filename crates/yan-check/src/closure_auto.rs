@@ -10,9 +10,11 @@
 //! E415, E709, R1066).
 
 use super::carried::Auto;
+use super::inst::Trait;
 use super::{Cx, How, Kind};
 use yan_core::ast::{Conv, Name};
 use yan_core::auto_traits::{auto_traits, holds_mutex};
+use yan_core::type_text;
 use yan_diag::Span;
 
 /// A check of what a binding's closures lack, made now and for what the binding gains later.
@@ -124,6 +126,7 @@ impl Cx<'_, '_> {
         (lacking.into_iter())
             .filter(|(_, lacks)| *lacks)
             .map(|(a, _)| (a, n.clone()))
+            .chain(self.open(t).map(|t| (Auto::Open, type_text(&t))))
             .collect()
     }
 
@@ -169,6 +172,7 @@ impl Cx<'_, '_> {
     /// Report what the check `k` finds in `facts`.
     fn auto_told(&mut self, k: usize, facts: &[(Auto, Name)]) {
         let at = self.auto_checks[k].at;
+        self.open_told(k, facts);
         match &mut self.auto_checks[k].need {
             Need::Par {
                 nondet,
@@ -231,6 +235,29 @@ impl Cx<'_, '_> {
             } => {
                 let (name, pid, branch, how, shared) = (name.clone(), *pid, *branch, *how, *shared);
                 self.branch_told(&name, (pid, branch), at, how, shared, facts);
+            }
+        }
+    }
+
+    /// What the check `k` asks of each type parameter that `facts` hold a value of, for the calls
+    /// that instantiate this body to answer (#4801).
+    fn open_told(&mut self, k: usize, facts: &[(Auto, Name)]) {
+        let nondet = self.has_nondet();
+        let asks: &[Trait] = match &self.auto_checks[k].need {
+            Need::Par { nondet: false, .. } => &[Trait::Sync, Trait::Freeze],
+            Need::Par { .. } => &[Trait::Sync],
+            Need::Sent { .. } => &[Trait::Send],
+            Need::Branch { how, shared, .. } => match how {
+                How::Read if *shared && !nondet => &[Trait::Sync, Trait::Freeze],
+                How::Read => &[Trait::Sync],
+                How::Inout | How::Sink => &[Trait::Send],
+                _ => &[],
+            },
+            Need::Contract { .. } => &[],
+        };
+        for (_, text) in facts.iter().filter(|(a, _)| *a == Auto::Open) {
+            if let Ok(t) = yan_core::parse_type(text) {
+                asks.iter().for_each(|a| self.asks(*a, &t));
             }
         }
     }

@@ -1,0 +1,38 @@
+-- spec: 9.1, 6.4, 6.5
+-- rows: R1608
+-- note: the tasks of a `par for` borrow its items, so a list of `Rc`, whose items may share one count, is E417, collecting or streaming, and one of `Arc[Mutex]` is E709 without `uses nondet`; a generic function is checked at the call that gives the type (#4801)
+-- expect: W812 at 10:9
+-- expect: E417 at 13:12
+-- expect: E417 at 18:3
+-- expect: E709 at 22:12
+-- expect: E417 at 36:37
+
+look[T](c: T) -> int = 1
+
+collecting(xs: List[Rc[int]]) -> List[int] =
+  let ys = par for x in xs
+    look(x)
+  ys
+
+streaming(xs: List[Rc[int]]) =
+  par for x in xs
+    assert look(x) == 1
+
+locks(xs: List[Arc[Mutex[int]]]) -> List[int] =
+  let ys = par for x in xs
+    look(x)
+  ys
+
+counted(xs: List[Arc[Mutex[int]]]) -> List[int] uses nondet =
+  let ys = par for x in xs
+    look(x)
+  ys
+
+each[T](xs: List[T]) -> List[int] =
+  let ys = par for x in xs
+    look(x)
+  ys
+
+f(xs: List[Rc[int]]) -> List[int] = each(xs)
+
+main() = ()

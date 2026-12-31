@@ -1,0 +1,30 @@
+-- spec: 6.4, 9.1
+-- rows: R1607, R1608
+-- note: a generic function shares a `T` between two branches, in a `par` closure and as the items of a `par for`, and runs at an `int`, a list and a `str`, which are Sync; one that declares `uses nondet` shares a `Mutex` too (#4801)
+-- stdout:
+-- 2 6 8
+-- [1, 2, 3] [2, 2]
+-- 10
+
+both[T](c: T, f: par (T) -> int) -> int =
+  par
+    let a = f(c)
+    let b = f(c)
+  a + b
+
+each[T](xs: List[T], f: par (T) -> int) -> List[int] =
+  let ys = par for x in xs
+    f(x)
+  ys
+
+held[T](m: T, f: par (T) -> int) -> int uses nondet =
+  par
+    let a = f(m)
+    let b = f(m)
+  a + b
+
+main() uses io, nondet =
+  let xs = [1, 2, 3]
+  io.print("\(both(1, x -> x)) \(both(xs, x -> len(x))) \(both("four", x -> x.char_count()))")
+  io.print("\(each(xs, x -> x)) \(each([[1, 2], [3, 4]], x -> len(x)))")
+  io.print("\(held(Mutex[int](5), m -> m.lock().get()))")
