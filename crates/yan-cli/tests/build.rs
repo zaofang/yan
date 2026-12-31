@@ -32,7 +32,8 @@ fn shown(who: &str, o: &Output) -> String {
     )
 }
 
-/// Whether `file` builds. A built program must then do what the interpreter does.
+/// Whether `file` builds. A built program must then do what the interpreter does, and one that
+/// does not build must be refused as a construct native code lacks.
 fn matches_the_interpreter(yan: &Path, file: &Path, exe: &Path) -> bool {
     let build = Command::new(yan)
         .arg("build")
@@ -42,6 +43,13 @@ fn matches_the_interpreter(yan: &Path, file: &Path, exe: &Path) -> bool {
         .output()
         .unwrap();
     if !build.status.success() {
+        let said = String::from_utf8_lossy(&build.stderr);
+        assert!(
+            said.contains("not supported by this toolchain yet")
+                || said.contains("not supported yet"),
+            "{}: does not build\n{said}",
+            file.display()
+        );
         return false;
     }
     let expect = Command::new(yan)
