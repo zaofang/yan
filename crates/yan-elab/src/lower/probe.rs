@@ -17,6 +17,7 @@ pub(super) struct Saved {
     scopes: Vec<Vec<(String, Option<Local>)>>,
     mutable: HashSet<String>,
     writeback: Vec<(String, Place, Span)>,
+    viewed: Vec<(String, String)>,
     gone: HashMap<String, Ty>,
     ghosts: HashSet<String>,
     failing: HashMap<String, FailingClosure>,
@@ -94,6 +95,7 @@ impl Lower<'_, '_, '_> {
             scopes: self.scopes.clone(),
             mutable: self.mutable.clone(),
             writeback: self.writeback.clone(),
+            viewed: self.viewed.clone(),
             gone: self.gone.clone(),
             ghosts: self.ghosts.clone(),
             failing: self.failing.clone(),
@@ -122,6 +124,7 @@ impl Lower<'_, '_, '_> {
         self.scopes = s.scopes;
         self.mutable = s.mutable;
         self.writeback = s.writeback;
+        self.viewed = s.viewed;
         self.gone = s.gone;
         self.ghosts = s.ghosts;
         self.failing = s.failing;

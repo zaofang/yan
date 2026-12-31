@@ -372,8 +372,9 @@ impl Ty {
             (Ty::Str | Ty::StrView, Ty::StrView) => true,
             // A `bytes` is a view of all its bytes (4.5).
             (Ty::Coll("bytes", _), Ty::View(b)) => Ty::Fixed("u8").fits(b),
-            // A `MutView` is written through, so its element type is invariant.
-            (Ty::MutView(a), Ty::MutView(b)) => a.fits(b) && b.fits(a),
+            // A `MutView` is written through, so its element type is invariant. An open one is
+            // settled with the call's type arguments.
+            (Ty::MutView(a), Ty::MutView(b)) => a.fits(b) && (b.open() || b.fits(a)),
             // A level is never added or dropped without `Some` (R794); `inject` adds it.
             (Ty::Option(a), Ty::Option(b)) => a.option_depth() == b.option_depth() && a.fits(b),
             (Ty::Dict(a, b), Ty::Dict(c, d)) => a.fits(c) && b.fits(d),

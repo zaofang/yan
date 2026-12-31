@@ -8,16 +8,17 @@ use yan_rt::ffi::record::{FLOATS_AT, STACK_AT};
 use yan_rt::ffi::{FLOATS, INTS, views};
 
 use crate::ffi_views::{to_words, word_value};
+use crate::mutview::Lists;
 use crate::ptr::PtrVal;
 use crate::{R, Stop, Value, panic, unsupported};
 
 /// Calls `e`, which the program names `name`, with `args`, through `yan_rt::ffi`; a call that reads
 /// the error slot fails with `SysError` (RFC 0135 D1). What C writes through a `MutView` argument
-/// goes to the list it borrows in `stack`, the slots below `args` (12.5).
+/// goes to the list it borrows in `lists` (12.5).
 pub(crate) fn call(
     e: &ExternFn,
     name: &str,
-    stack: &mut [Value],
+    lists: &mut Lists<'_>,
     args: &[Value],
 ) -> R<Result<Value, Value>> {
     let t = Target::current();
@@ -51,7 +52,7 @@ pub(crate) fn call(
         let a = &args[at];
         at += 1;
         block[i] = match (a, p) {
-            (Value::View(_) | Value::MutView { .. }, Scalar::View(_)) => {
+            (Value::View(_) | Value::MutView(_), Scalar::View(_)) => {
                 views.push((i, a));
                 continue;
             }
@@ -95,7 +96,7 @@ pub(crate) fn call(
         run(e, block)
     };
     let (r, value) = match &e.plan {
-        Some(plan) => match crate::ffi_views::call(&e.symbol, plan, ints, &views, stack, run)? {
+        Some(plan) => match crate::ffi_views::call(&e.symbol, plan, ints, &views, lists, run)? {
             Ok(r) => r,
             Err(refused) => return panic(refused.kind()),
         },

@@ -164,6 +164,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 ptr: ptr.clone(),
                 at: Cell::word(word + i),
             })),
+            At::Byte { .. } => unreachable!("a byte is copied"),
             At::Mem(ptr, cells) => {
                 let cells = cells.into_iter().map(|s| s.cell).filter(|at| at.size > 0);
                 out.extend(cells.map(|at| Loc::Mem {

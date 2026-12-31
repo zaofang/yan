@@ -95,6 +95,7 @@ impl Lower<'_, '_, '_> {
             Arg::Value(Conv::Inout, Atom::Name(n, _), _) => {
                 self.writeback.iter().any(|(t, ..)| t == n)
             }
+            Arg::Value(_, Atom::Name(n, _), _) => self.viewed.iter().any(|(v, _)| v == n),
             Arg::Place(..) => true,
             _ => false,
         })
@@ -104,12 +105,21 @@ impl Lower<'_, '_, '_> {
     /// place of `root`.
     pub(super) fn lends_to(&self, c: &y::Call, root: &str) -> bool {
         c.args.iter().any(|a| match a {
-            Arg::Value(Conv::Inout, Atom::Name(n, _), _) => {
-                (self.writeback.iter()).any(|(t, p, _)| t == n && p.root == root)
+            Arg::Value(conv, Atom::Name(n, _), _) => {
+                let temp = match conv {
+                    Conv::Inout => Some(n),
+                    _ => self.temp_viewed(n),
+                };
+                (self.writeback.iter()).any(|(t, p, _)| Some(t) == temp && p.root == root)
             }
             Arg::Place(p, _) => p.root == root,
             _ => false,
         })
+    }
+
+    /// The lent temporary whose elements the `MutView` `view` writes.
+    fn temp_viewed(&self, view: &str) -> Option<&String> {
+        (self.viewed.iter()).find_map(|(v, t)| (v == view).then_some(t))
     }
 
     /// After `emit` pushed a statement: the copy-back of each lent temporary its call takes
@@ -119,6 +129,28 @@ impl Lower<'_, '_, '_> {
             return;
         }
         let Some(last) = self.out.last() else { return };
+        if let StmtKind::Let {
+            pat: y::Pat::Bind(view),
+            ty: y::Type::Named(ty),
+            rhs: Rhs::Call(c),
+            ..
+        } = &last.kind
+            && ty.path == ["MutView"]
+            && let [Arg::Value(_, Atom::Name(source, _), _), ..] = c.args.as_slice()
+        {
+            // A view of the temporary, or of a view of it: the call that takes the view writes.
+            let temp = match yan_core::lent::makes_mut_view(&c.path) {
+                true => (self.writeback.iter().map(|(t, ..)| t))
+                    .chain(self.dict_places.iter().map(|d| &d.value))
+                    .find(|t| *t == source),
+                false => self.temp_viewed(source),
+            };
+            if let Some(t) = temp {
+                let of = (view.clone(), t.clone());
+                self.viewed.push(of);
+                return;
+            }
+        }
         let call = match &last.kind {
             StmtKind::Let { rhs, .. } | StmtKind::Assign { rhs, .. } | StmtKind::Rhs(rhs) => {
                 match rhs {
@@ -133,9 +165,11 @@ impl Lower<'_, '_, '_> {
             .iter()
             .filter_map(|a| match a {
                 Arg::Value(Conv::Inout, Atom::Name(n, _), _) => Some(n.clone()),
+                Arg::Value(_, Atom::Name(n, _), _) => self.temp_viewed(n).cloned(),
                 _ => None,
             })
             .collect();
+        self.viewed.retain(|(_, t)| !lent.contains(t));
         let mut stored = lent.clone();
         // A place is stored back by the backends, right after the call (R1467).
         stored.extend(call.args.iter().filter_map(|a| match a {

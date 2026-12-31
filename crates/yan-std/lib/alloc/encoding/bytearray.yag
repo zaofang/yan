@@ -27,3 +27,9 @@ pub def clear(var self: bytearray) -> None: ...
 @intrinsic
 @since("1.0")
 pub def to_bytes(self: bytearray) -> bytes: ...
+
+# A view that writes every byte in place (R585): where a `MutView[uint8]` is expected, `&b` of a
+# `bytearray` is this call.
+@intrinsic
+@since("1.0")
+pub def mut_view(var self: bytearray) -> MutView[uint8] from self: ...

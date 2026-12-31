@@ -50,6 +50,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             At::Reg(ls) => At::Reg(ls[start..start + w].to_vec()),
             At::Words(p, word) => At::Words(p, word + start as u32),
             At::Mem(p, cells) => At::Mem(p, cells[start..start + w].to_vec()),
+            at @ At::Byte { .. } => at,
         };
         if let Shape::Boxed(k) = &s {
             let p = self.read(&at, &s).remove(0);
@@ -636,6 +637,10 @@ impl<'a, 'm> Fn<'a, 'm> {
             At::Reg(ls) => ls.iter().map(|l| Operand::Local(*l)).collect(),
             At::Words(p, word) => self.load(p, (*word..).map(Cell::word), s),
             At::Mem(p, spots) => self.load_spots(p, spots, s),
+            At::Byte { block, kind, k } => {
+                let at = self.run_at(&[block.clone(), kind.clone()], k.clone(), s);
+                self.read(&at, s)
+            }
         }
     }
 
@@ -644,6 +649,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             At::Reg(ls) => self.copy_to(&ls.clone(), v),
             At::Words(p, word) => self.store(p, (*word..).map(Cell::word), v),
             At::Mem(p, spots) => self.store_spots(p, spots, v),
+            At::Byte { block, kind, k } => self.write_byte(block, kind, k, v),
         }
     }
 

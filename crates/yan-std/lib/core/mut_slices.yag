@@ -17,3 +17,16 @@ pub def slice_clamped[T](self: MutView[T], start: int | None, stop: int | None) 
 @intrinsic
 @since("1.0")
 pub def view[T](self: MutView[T]) -> View[T] from self: ...
+
+# In place and stable, over the run alone (R494).
+@intrinsic
+@since("1.0")
+pub def sort[T, K: TotalOrd](self: MutView[T], key: Callable[[T], K] | None = None, reverse: bool = False) -> None: ...
+
+@intrinsic
+@since("1.0")
+pub def sort_unstable[T, K: TotalOrd](self: MutView[T], key: Callable[[T], K] | None = None) -> None: ...
+
+@intrinsic
+@since("1.0")
+pub def reverse[T](self: MutView[T]) -> None: ...

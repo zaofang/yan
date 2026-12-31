@@ -160,7 +160,7 @@ pub(crate) fn literal(v: &Value) -> Result<C, &'static str> {
         Value::List(xs) => C::List(all(&mut xs.iter())?),
         // A view's literal is the list of the elements it borrows.
         Value::View(run) => C::List(all(&mut run.elems().iter())?),
-        Value::MutView { .. } => return Err("a mutable view"),
+        Value::MutView(_) => return Err("a mutable view"),
         Value::StrView(t) => text(t.as_str()),
         Value::Tuple(xs) => C::Tuple(all(&mut xs.iter())?),
         Value::Data { name, fields } => C::Path {

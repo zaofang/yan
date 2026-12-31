@@ -654,6 +654,12 @@ enum At {
     /// An element of a list, or a `Ptr`'s pointee, at `ptr`, laid out in bytes (`crate::layout`):
     /// one place a slot.
     Mem(Operand, Vec<Spot>),
+    /// The byte `k` of `block`, which a `MutView[u8]` of the given kind borrows (`run_at`).
+    Byte {
+        block: Operand,
+        kind: Operand,
+        k: Operand,
+    },
 }
 
 type Tys<'m> = HashMap<String, &'m y::Type>;

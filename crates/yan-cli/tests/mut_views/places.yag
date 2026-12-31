@@ -1,0 +1,54 @@
+# A list in a field, an element, a map's value, a tuple or an `Option` is lent for writing where it lies.
+# stdout:
+# [11, 12, 13] [[1, 9], [23, 24]] 4
+# [12, 13, 14] {'a': [3, 4], 'b': [3, 7]}
+# [[6, 9], [28, 29]]
+# ([2, 3], 3)
+# [14, 13, 12]
+# [2, 3]
+
+class R:
+    items: list[int]
+
+def fill(m: MutView[int], by: int) -> int:
+    for i in range(len(m)):
+        m[i] = m[i] + by
+    return len(m)
+
+def nested(var r: R, var d: dict[str, list[int]]) -> None:
+    _ = fill(&r.items, 1)
+    _ = fill(&d["a"], 2)
+    k = "b"
+    _ = fill(&d[k][1:], 3)
+
+def deep(m: MutView[list[int]]) -> None:
+    _ = fill(&m[1], 5)
+    _ = fill(&m[0][:1], 5)
+
+def swap2(a: MutView[int], b: MutView[int]) -> None:
+    t = a[0]
+    a[0] = b[0]
+    b[0] = t
+
+def main() -> None uses io:
+    r = R(items=[1, 2, 3])
+    _ = fill(&r.items, 10)
+    rows = [[1, 2], [3, 4]]
+    i = 1
+    n = fill(&rows[i], 10) + fill(&rows[i], 10)
+    _ = fill(&rows[0][1:], 7)
+    print(f"{r.items} {rows} {n}")
+    d = {"a": [1, 2], "b": [3, 4]}
+    nested(&r, &d)
+    print(f"{r.items} {d}")
+    deep(&rows)
+    print(rows)
+    t = ([1, 2], 3)
+    _ = fill(&t[0], 1)
+    print(t)
+    swap2(&r.items[:1], &r.items[2:])
+    print(r.items)
+    o: list[int] | None = [1, 2]
+    if o is not None:
+        _ = fill(&o, 1)
+        print(o)

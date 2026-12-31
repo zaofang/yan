@@ -1,0 +1,77 @@
+# `sort` and `reverse` of a `MutView` change its run alone (R494).
+# stdout:
+# ([5, 3, 9, 1], 1)
+# True
+# [1, 3, 5, 9]
+# [5, 1, 3, 9]
+# [3, 1, 5, 9]
+# [9, 5, 3, 1]
+# [9, 5, 3, 1]
+# [1, 3, 5, 9]
+# [1, 3, 5, 9]
+# ['a', 'bb', 'dd', 'ccc']
+# ['ccc', 'dd', 'bb', 'a']
+# ['ccc', 'bb', 'dd', 'a']
+# ['ccc', 'bb', 'dd', 'a']
+# [1, 2, 3]
+# [-1.0, 0.0, 2.5]
+# [2.5, 0.0, -1.0]
+
+def show(m: MutView[int], n: MutView[int]) -> None uses io:
+    print((m, 1))
+    print((m, 1) == (n, 1))
+
+def neg(x: int) -> int:
+    return 0 - x
+
+def work(m: MutView[int]) -> None:
+    m.sort()
+
+def ints(w: MutView[int]) -> None uses io:
+    w[1:4].sort()
+    print(w)
+    w[0:3].reverse()
+    print(w)
+    w.sort(key=lambda x: 0 - x)
+    print(w)
+    w.sort(reverse=True)
+    print(w)
+    w.sort_unstable()
+    print(w)
+
+def words(t: MutView[str]) -> None uses io:
+    t.sort(key=lambda s: len(s))
+    print(t)
+    t.reverse()
+    print(t)
+    t[1:3].sort()
+    print(t)
+
+def floats(f: MutView[float]) -> None:
+    f.sort()
+
+class R:
+    items: list[int]
+
+def main() -> None uses io:
+    xs = [5, 3, 9, 1]
+    ys = [5, 3, 9, 1]
+    show(&xs, &ys)
+    work(&xs)
+    print(xs)
+    ints(&ys)
+    print(ys)
+    ss = ["bb", "a", "ccc", "dd"]
+    words(&ss)
+    print(ss)
+    r = R(items=[3, 2, 1])
+    work(&r.items)
+    print(r.items)
+    fs = [2.5, -1.0, 0.0]
+    floats(&fs)
+    print(fs)
+    firsts(&fs)
+    print(fs)
+
+def firsts[T](m: MutView[T]) -> None:
+    m.reverse()

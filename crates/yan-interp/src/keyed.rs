@@ -109,7 +109,9 @@ impl Vm<'_> {
         use Value::*;
         // `sort` and `sorted` take `reverse` after `key` (R659).
         let (reverse, args) = match (id, args) {
-            (STD_LIST_SORT | STD_PRELUDE_SORTED, [args @ .., Bool(r)]) => (*r, args),
+            (STD_LIST_SORT | STD_MUT_SLICES_SORT | STD_PRELUDE_SORTED, [args @ .., Bool(r)]) => {
+                (*r, args)
+            }
             (_, args) => (false, args),
         };
         let Some((key, args)) = args.split_last_mut() else {
@@ -120,6 +122,17 @@ impl Vm<'_> {
             (STD_LIST_SORT | STD_LIST_SORT_UNSTABLE, [List(xs)]) => {
                 let stable = id == STD_LIST_SORT;
                 passed!(self.sort_by_key(xs, &key, stable, reverse));
+                Unit
+            }
+            // The elements leave the list while the key runs, which cannot reach it (4.3).
+            (STD_MUT_SLICES_SORT | STD_MUT_SLICES_SORT_UNSTABLE, [MutView(m)]) => {
+                let stable = id == STD_MUT_SLICES_SORT;
+                let mut run = self.borrowed(m)?;
+                let mut xs: Vec<Value> = (0..m.len).map(|k| run.take(k)).collect();
+                let sorted = self.sort_by_key(&mut xs, &key, stable, reverse)?;
+                let mut run = self.borrowed(m)?;
+                xs.into_iter().enumerate().for_each(|(k, x)| run.set(k, x));
+                passed!(Ok(sorted));
                 Unit
             }
             (STD_PRELUDE_SORTED, [Iter(i)]) => {
@@ -163,6 +176,8 @@ pub(crate) const IDS: &[Id] = &[
     STD_LIST_INSORT,
     STD_LIST_SORT,
     STD_LIST_SORT_UNSTABLE,
+    STD_MUT_SLICES_SORT,
+    STD_MUT_SLICES_SORT_UNSTABLE,
     STD_PRELUDE_MAX,
     STD_PRELUDE_MIN,
     STD_PRELUDE_SORTED,

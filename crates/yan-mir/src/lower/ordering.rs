@@ -22,6 +22,22 @@ impl<'a, 'm> Fn<'a, 'm> {
                     args: Self::ops(&list),
                 });
             }
+            (id::STD_MUT_SLICES_REVERSE, [(_, m)]) => {
+                let (v, s) = self.atom_any(m)?;
+                let Shape::View(e) = &s else {
+                    return unsupported(format!("call of `{name}`"));
+                };
+                self.reverse_run(&v, e)?;
+            }
+            (id::STD_MUT_SLICES_SORT, [(_, m), (_, key), (_, rev)]) => {
+                let y::Atom::Lit(y::Literal::Bool(rev), _) = rev else {
+                    return unsupported(format!("call of `{name}`"));
+                };
+                self.sort_run(&name, m, Some(*key).filter(|k| keyed(k)), *rev)?;
+            }
+            (id::STD_MUT_SLICES_SORT_UNSTABLE, [(_, m), (_, key)]) => {
+                self.sort_run(&name, m, Some(*key).filter(|k| keyed(k)), false)?;
+            }
             // Equal elements are identical without a key, so stability is not observable.
             (
                 id::STD_LIST_SORT,
@@ -257,6 +273,48 @@ impl<'a, 'm> Fn<'a, 'm> {
             _ => return unsupported(format!("call of `{name}`")),
         }
         Ok(())
+    }
+
+    /// Sorts the run of the `MutView` `m`: a list of its elements' slots is sorted as any list is,
+    /// and they go back in that order. The run owns the elements throughout.
+    fn sort_run(&mut self, name: &str, m: &y::Atom, key: Option<&y::Atom>, rev: bool) -> R<()> {
+        let (v, s) = self.atom_any(m)?;
+        let Shape::View(e) = &s else {
+            return unsupported(format!("call of `{name}`"));
+        };
+        let l = self.view_list(&v);
+        match key {
+            None => self.sort_list(&Shape::List(e.clone()), l.clone(), rev)?,
+            Some(key) => {
+                let kf = self.key_fn(key)?;
+                self.sort_keyed(name, l.clone(), e, &kf, rev)?;
+            }
+        }
+        self.each(v[2].clone(), |me, i| {
+            let from = me.elem_at(l.clone(), i.clone(), e);
+            let x = me.read(&from, e);
+            let to = me.view_slot(&v, i, e);
+            me.write(&to, x);
+            Ok(())
+        })?;
+        self.free(RtFn::ListFree, l);
+        Ok(())
+    }
+
+    /// Reverses the run of the `MutView` `v` in place, element `i` changing places with the one
+    /// as far from the end.
+    fn reverse_run(&mut self, v: &[Operand], e: &Shape) -> R<()> {
+        let n = v[2].clone();
+        let half = self.scalar_op(ScalarOp::Shr, I64, vec![n.clone(), Operand::Int(1)]);
+        self.each(half, |me, i| {
+            let last = me.scalar_op(ScalarOp::Sub, I64, vec![n.clone(), Operand::Int(1)]);
+            let j = me.scalar_op(ScalarOp::Sub, I64, vec![last, i.clone()]);
+            let (a, b) = (me.view_slot(v, i, e), me.view_slot(v, j, e));
+            let (x, y) = (me.read(&a, e), me.read(&b, e));
+            me.write(&a, y);
+            me.write(&b, x);
+            Ok(())
+        })
     }
 
     /// A stable insertion sort of list block `l` by `key(element)`, comparing keys by schema

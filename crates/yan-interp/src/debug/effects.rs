@@ -177,6 +177,7 @@ fn site_reads(code: &Code, site: u32, reads: &mut Vec<Opnd>, writes: &mut Vec<Re
                 reads.push(Opnd::reg(*r));
                 writes.push(*r);
             }
+            ArgC::Place(p) => reads.push(Opnd::reg(code.places[*p as usize].root)),
         }
     }
     if let Callee::Dyn { local: Some(r), .. } = s.callee {
