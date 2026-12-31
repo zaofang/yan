@@ -3,7 +3,8 @@
 //! C takes real addresses, and the machine's memory is abstract. So each allocation a call can
 //! reach has a mirror, a host block of its size: before the call the machine's bytes go into it,
 //! with each pointer to the start of the mirror it names, and after the call the bytes C changed
-//! come back. A mirror lives as long as the run and keeps its address, since C may hold a pointer
+//! come back. An address C stored stays C's until the program reads the eight bytes as one word,
+//! since a smaller field may lie beside what is left of one. A mirror lives as long as the run and keeps its address, since C may hold a pointer
 //! between calls. Memory that C allocated has no mirror: the machine reads and writes it in place.
 //!
 //! C calls a function of the program through one of a few fixed entries (`yan_rt::ffi::host`),
@@ -109,8 +110,9 @@ impl Machine<'_> {
     }
 
     /// The value of the word `w` that C made: an address in a mirror points into its allocation.
-    fn value_from_c(&self, w: u64) -> Val {
-        match self.host.as_ref().and_then(|h| h.find(w)) {
+    pub(super) fn value_from_c(&self, w: u64) -> Val {
+        let host = self.host.as_ref().filter(|_| w >= LOWEST);
+        match host.and_then(|h| h.find(w)) {
             Some((id, at)) => Val::P(self.mem.base(id) + at, tb::pack(id, tb::ROOT)),
             None => Val::I(w.into()),
         }
@@ -144,7 +146,8 @@ impl Machine<'_> {
         }
     }
 
-    /// Brings back the bytes C changed. A byte that was never written is what C left there.
+    /// Brings back the bytes C changed, and those beside them that were a pointer. A byte that was
+    /// never written is what C left there.
     fn receive_mirrors(&mut self) {
         for id in self.live_mirrors() {
             let m = &self.host.as_ref().expect("a host run").mirrors[&id];
@@ -162,11 +165,10 @@ impl Machine<'_> {
                 .collect();
             for at in (0..now.len().saturating_sub(7)).step_by(8) {
                 let word = &now[at..at + 8];
-                if word != &sent[at..at + 8]
-                    && let Val::P(a, p) =
-                        self.value_from_c(u64::from_le_bytes(word.try_into().expect("8 bytes")))
-                {
-                    new[at..at + 8].copy_from_slice(&self.mem.pointer(a, p));
+                if word != &sent[at..at + 8] && self.mem.prov_of(&old[at..at + 8]).is_some() {
+                    for (d, x) in new[at..at + 8].iter_mut().zip(word) {
+                        *d = Byte::Init(*x);
+                    }
                 }
             }
             self.mem.write(base, &new).expect("live");

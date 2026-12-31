@@ -1,0 +1,24 @@
+-- the bytes C leaves beside a small field may be those of a pointer, and the field is still C's byte
+-- stdout:
+-- 136
+-- 7
+
+unsafe extern "C" lib c link "c"
+  unsafe memcpy(to: Ptr[u8], from: Ptr[u8], n: c_size) -> Ptr[u8]
+  unsafe memset(to: Ptr[u8], byte: c_int, n: c_size) -> Ptr[u8]
+
+main() uses io, c =
+  var big: List[u8] = []
+  for i in range(4096)
+    big.append(if i == 2048 then 7 else 0)
+  var to: List[u8] = [0, 0, 0, 0, 0, 0, 0, 0]
+  unsafe  -- safety: each block holds the eight bytes, and `big` lives (6.8: targets live)
+    var from = [big.as_ptr().offset(2048)]
+    let at = from.as_ptr().cast[u8]()
+    let _ = memcpy(to.as_ptr(), at, 8)
+    let _ = memset(to.as_ptr(), 136, 1)
+    io.print("\(to[0])")
+    let _ = memcpy(to.as_ptr(), at, 8)
+    from[0] = big.as_ptr()
+    let _ = memcpy(at, to.as_ptr(), 8)
+    io.print("\(from[0].read())")
