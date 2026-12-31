@@ -78,6 +78,28 @@ fn words(s: &str) -> impl Iterator<Item = &str> {
         .filter(|w| !w.is_empty())
 }
 
+/// The debug text `s` of an item without the text of its string literals, which names no item: the
+/// `DeclInfo` of a module `main` holds the word `main` (#4817).
+fn code(mut s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    while let Some(at) = ["value: \"", "Lit(\""]
+        .iter()
+        .filter_map(|p| s.find(p).map(|i| i + p.len()))
+        .min()
+    {
+        out.push_str(&s[..at]);
+        s = &s[at..];
+        let mut escaped = false;
+        let end = s.find(|c| {
+            let ends = c == '"' && !escaped;
+            escaped = c == '\\' && !escaped;
+            ends
+        });
+        s = &s[end.expect("a debug string ends")..];
+    }
+    out + s
+}
+
 /// The items of `m` that the texts `seeds` reach by name, leaving out those `skip` names and
 /// the aliases still waiting to be applied: what a stage-0 run needs.
 pub(crate) fn reachable(
@@ -98,7 +120,7 @@ pub(crate) fn reachable(
     let mut todo = seeds.to_vec();
     loop {
         while let Some(text) = todo.pop() {
-            for w in words(&text) {
+            for w in words(&code(&text)) {
                 for &i in by_name.get(w).into_iter().flatten() {
                     if seen.insert(i) {
                         todo.push(format!("{:?}", m.items[i]));

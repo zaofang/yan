@@ -138,12 +138,14 @@ fn func(g: &Globals, f: &j::FuncDef, cx: &mut Cx) {
 fn tparams(g: &Globals, ps: &[j::TParam], at: Span, item: &str, cx: &mut Cx) {
     for p in ps {
         if let j::TParam::Type { name, bounds: bs } = p {
-            // A type the module names resolves before a type parameter, so one named like it
-            // would read as the type: shadowing, E230 (R519, #3495).
-            if g.records.contains_key(name)
-                || g.sums.contains_key(name)
-                || g.aliases.contains_key(name)
-                || g.newtypes.contains(name)
+            // A type parameter named like a type that the module names would hide it: shadowing,
+            // E230 (R519, #3495). An item copied from another module does not see those types.
+            let copied = at.line >= crate::package::PULLED;
+            if !copied
+                && (g.records.contains_key(name)
+                    || g.sums.contains_key(name)
+                    || g.aliases.contains_key(name)
+                    || g.newtypes.contains(name))
             {
                 let msg = yan_diag::message("E230.type_parameter", &[("n", name)]);
                 cx.err("E230", at, item, msg);
