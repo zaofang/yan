@@ -907,6 +907,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1583 | a type's own `drop` runs first, on the whole value, then the fields it leaves drop in declaration order; a copy of a value whose type has its own `Drop`, or that holds one, is E428 wherever a copy of a `@linear` value is (RFC 0238, #4681) | 4.2, 5.4, 25 |
 | R1584 | dropping an `Owned[T, f]`, the result of an extern item or the payload of an `Option` one, calls the extern function `f` once with its pointer and needs no capability; `f` takes one `Ptr[T]` (E200, E201 otherwise); `p.raw()` is the pointer and `p.into_raw()` takes `p` and leaves freeing it to the caller (RFC 0239, #1524 item 2) | 12.5 |
 | R1585 | a `scoped fn` parameter of an extern item is two C parameters, a function and its context, and an `escaping fn` one is three, with the function that drops the context; the function takes the declared parameters, then the context; the call lends a `scoped` closure and takes an `escaping` one; a panic in a callback ends the process and unwinds no C frame (RFC 0240, #1524 item 3) | 12.5, 12.7 |
+| R1586 | a capability, and an address of one or of a value that holds one (`Ptr`, `Owned`, `View`, `MutView`, an `Option` of these), is no C type: E904 in an extern signature or a callback's, and E916 as a field of a fixed layout (RFC 0083 D8, #1524 item 5) | 12.3, 5.2 |
 
 <!-- /rows -->
 

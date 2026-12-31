@@ -269,7 +269,7 @@ Capability rules (#1502, RFC 0079):
   exported type is a breaking change for `yan publish`.
 
 - Decision: accepted as recommended (lead, 2026-11-17)
-- Row:
+- Row: R1586 (the capability rule)
 
 ### D9: determinism guarantees, stated once
 

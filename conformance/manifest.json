@@ -25349,6 +25349,26 @@
    ]
   },
   {
+   "path": "yn/fail/ffi/e904_pointer_to_capability.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "12.3",
+    "7.2"
+   ],
+   "rows": [
+    "R1586"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E904",
+     "line": 8,
+     "col": 18
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ffi/e905_variadic_promotion.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -25468,6 +25488,26 @@
      "code": "E913",
      "line": 5,
      "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ffi/e916_pointer_to_capability_field.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "5.2",
+    "12.3"
+   ],
+   "rows": [
+    "R1586"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E916",
+     "line": 7,
+     "col": 18
     }
    ]
   },

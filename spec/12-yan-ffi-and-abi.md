@@ -20,6 +20,8 @@ Foreign code is reached through C. A module is an `ffi` module when its file liv
 
 Types that cross MUST be `@layout(c)` or C-profile types (E904); layout attributes are section 5.2. A `@layout(c)` enum has a backing integer (default `c_int`) and is open: every match needs a `_` arm (E503), and W811 does not apply. C bitfields are reached only through generated accessors.
 
+**No capability crosses (R1586).** A capability has no layout, so neither one, nor an address of one or of a value that holds one, is a C type: `Ptr[Io]`, `Owned[Fs, f]`, `View[Net]` and an `Option` of these are E904 in an extern signature, a callback's included, and E916 as a field of a fixed layout. A foreign function's authority is its library's capability, which its caller passes (12.2).
+
 `core.ffi` provides `c_char` to `c_ulonglong`, `c_size`, `c_ssize`, `c_ptrdiff`, `c_float`, `c_double`, `c_void`, `CStr` (a second-class view of a NUL-terminated buffer), `CString` and `c"..."` literals (interior NUL is E140). Calls to C variadics are allowed with the default argument promotions checked (E905); Yan functions are never variadic.
 
 ### 12.4 Niches
