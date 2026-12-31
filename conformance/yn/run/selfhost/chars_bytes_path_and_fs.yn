@@ -1,0 +1,40 @@
+-- spec: 22.7
+-- rows: R1044
+-- note: S0 item 4: `char` classes, the bytes of a text, `Path`, and a file read through `fs`
+-- stdout:
+-- alpha alpha space digit digit punct
+-- 61622031322c
+-- src/a.yn 6
+-- src/b.yn not found
+
+classify(c: char) -> str uses none =
+  if c.is_alpha()
+    return "alpha"
+  if c.is_digit()
+    return "digit"
+  if c == " "
+    return "space"
+  "punct"
+
+hex(b: int) -> str uses none =
+  let digits: List[char] = "0123456789abcdef".chars().collect()
+  "\(digits[b // 16])\(digits[b % 16])"
+
+size(p: Path) -> str uses fs =
+  let text = fs.read(p.text()) else e ->
+    return "\(p) \(e.reason)"
+  "\(p) \(len(text.bytes()))"
+
+main() uses io, fs =
+  let text = "ab 12,"
+  let kinds: List[str] = text.chars().map(classify).collect()
+  io.print(" ".join(kinds))
+  let bytes = text.bytes()
+  var out = ""
+  for i in range(len(bytes))
+    out = out + hex(int(bytes[i]))
+  io.print(out)
+  with fs = fake_fs({"src/a.yn": "ab 12,"})
+    let src = Path("src")
+    io.print(size(src.join("a.yn")))
+    io.print(size(src.join("b.yn")))
