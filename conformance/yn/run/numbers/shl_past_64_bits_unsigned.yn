@@ -1,0 +1,20 @@
+-- spec: 3.4
+-- rows: R682
+-- note: `<<` at 33, 40 and 63 bits, unsigned: the largest shifts that fit, then one whose bits all leave a 64-bit register, which loses them like any other
+-- stdout:
+-- 4294967296 8589934590
+-- 549755813888 1099511627774
+-- 4611686018427387904 9223372036854775806
+-- exit: 101
+
+up33(x: u33, n: int) -> u33 = x << n
+
+up40(x: u40, n: int) -> u40 = x << n
+
+up63(x: u63, n: int) -> u63 = x << n
+
+main() uses io =
+  io.print("\(up33(1, 32)) \(up33(4294967295, 1))")
+  io.print("\(up40(1, 39)) \(up40(549755813887, 1))")
+  io.print("\(up63(1, 62)) \(up63(4611686018427387903, 1))")
+  io.print("\(up63(4, 62))")
