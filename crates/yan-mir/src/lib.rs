@@ -774,6 +774,8 @@ pub enum RtFn {
     ListNew,
     /// `(List, size, Str layout)`: the list holds its elements so from now on, as for `ListNew`.
     ListStoreAs,
+    /// `(List, n) -> bool`: room for `n` more elements, or false when the heap has none.
+    ListReserve,
     /// `(List) -> Ptr` to a new last element.
     ListPush,
     /// `(List) -> i64`
@@ -912,6 +914,16 @@ pub enum RtFn {
     HeapRemap,
     /// `(Ptr, size, align)`: give a block back to the heap.
     HeapFree,
+    /// `(from, to, n)`: the first `n` bytes of one block into another, written or not.
+    HeapCopy,
+    /// `(ask, context, release)`: a handler of `alloc` is bound, the closure in `context` that the C
+    /// entry `ask` calls and `release` drops (`lower/callback.rs`, RFC 0249).
+    HeapBind,
+    /// The innermost [`RtFn::HeapBind`] of the task ends.
+    HeapUnbind,
+    /// `(on)`: what the runtime allocates is the process's (1), or the bound handler's again (0),
+    /// around a call that is no operation on a value (`crate::heap`).
+    HeapHost,
     /// `(index, words) -> Ptr`: the block of the module's top-level `Lazy` `index`, `words`
     /// zeroed words the first time, kept until the process exits (RFC 0139 D2).
     LazySlot,
@@ -1302,6 +1314,7 @@ impl RtFn {
                 | ListNew
                 | ListStoreAs
                 | ListPush
+                | ListReserve
                 | ListLen
                 | ListData
                 | ListAt
@@ -1349,6 +1362,230 @@ impl RtFn {
                 | ListFree
                 | EnvFree
                 | EnvTake
+        )
+    }
+
+    /// Whether it is an operation on values, whose blocks the bound handler of `alloc` serves. The
+    /// memory of any other is the process's (RFC 0249 D4). A list of these, so a new `RtFn` leaves
+    /// a handler alone until it is audited.
+    pub fn serves(self) -> bool {
+        use RtFn::*;
+        matches!(
+            self,
+            Concat
+                | ShowI64
+                | ShowU64
+                | ShowPtr
+                | ShowF64
+                | DivI64
+                | DivU64
+                | ShowBool
+                | Repr
+                | StrEq
+                | StrRepeat
+                | ShowFixed
+                | ShowFloat
+                | GraphemeCount
+                | StrPartition
+                | CharCount
+                | ByteLen
+                | IntOf
+                | FloatOf
+                | TruncF64
+                | RoundF64
+                | IntToF64
+                | AbsI64
+                | AbsF64
+                | Floor
+                | Ceil
+                | TruncF
+                | NextUp
+                | NextDown
+                | Fmod
+                | Pown
+                | Pow
+                | Ldexp
+                | FrexpM
+                | FrexpE
+                | RemquoQ
+                | StrSplit
+                | StrSplitLines
+                | StrUpper
+                | StrLower
+                | StrStrip
+                | StrStarts
+                | StrEnds
+                | StrContains
+                | StrContainsChar
+                | StrReplace
+                | StrJoin
+                | BytesOfStr
+                | CharStr
+                | StrChars
+                | CharAt
+                | CharPred
+                | StrPred
+                | StrCount
+                | ChrCheck
+                | PathNew
+                | PathOp
+                | PathWith
+                | PathJoin
+                | PathIsAbsolute
+                | PathStartsWith
+                | PathRelativeTo
+                | PathParts
+                | PathWinPart
+                | PathToPosix
+                | WinPathEq
+                | BytesFromList
+                | BytesFree
+                | BytesCopy
+                | BytesSet
+                | BytesPush
+                | BytesExtend
+                | BytesPop
+                | BytesClear
+                | BytesLen
+                | BytesData
+                | BytesConcat
+                | BytesToList
+                | BytesStarts
+                | BytesEnds
+                | BytesHex
+                | BytesLossy
+                | BytesRepr
+                | BigFromInt
+                | BigBin
+                | BigCmp
+                | BigShift
+                | BigPow
+                | BigNot
+                | BigBits
+                | BigStr
+                | BigToF64
+                | BigToI64
+                | BigTruncF64
+                | TimeOp
+                | WideOp
+                | WideToF64
+                | WideTruncF64
+                | WideConv
+                | TimeF64
+                | TimeShow
+                | BytesIndex
+                | BytesAt
+                | BytesFind
+                | BytesSlice
+                | Utf8Check
+                | HexCheck
+                | HexDecode
+                | Base64
+                | Base64Check
+                | Base64Decode
+                | EncodingErrorShow
+                | KeyCmp
+                | ListInsert
+                | ListRemove
+                | ListSliceExact
+                | ParseInt
+                | ParseFloat
+                | Math1
+                | Math2
+                | Rounded
+                | DotExact
+                | SumF64
+                | Copysign
+                | FloatCmp
+                | IsNan
+                | IsInf
+                | IsFinite
+                | RoundEven
+                | RoundAway
+                | Logb
+                | F64ToBits
+                | FloatHex
+                | ParseHexFloat
+                | F64FromBits
+                | ListNew
+                | ListStoreAs
+                | ListReserve
+                | ListPush
+                | ListLen
+                | ListData
+                | ListAt
+                | ListCopy
+                | MapNew
+                | MapFind
+                | MapMissing
+                | SortedMissing
+                | AssertText
+                | MapPush
+                | MapRemove
+                | MapLen
+                | MapAt
+                | HeapUp
+                | HeapFix
+                | HeapPop
+                | HeapPushPop
+                | HeapSort
+                | KeyEq
+                | ListReverse
+                | StrSlice
+                | StrViewCount
+                | StrViewByte
+                | StrViewCopy
+                | StrIndexAtByte
+                | StrIndexAtChar
+                | StrAfter
+                | StrBefore
+                | StrBytes
+                | StrCharAtIndex
+                | StrViewBytes
+                | StrFind
+                | StrRfind
+                | ListSlice
+                | Select
+                | DqLimit
+                | DqMaxlen
+                | DqPush
+                | DqPop
+                | DqExtend
+                | DqRotate
+                | DqTake
+                | DqContains
+                | DqSuffix
+                | MapCopy
+                | MapFree
+                | JsonParse
+                | JsonDump
+                | JsonErrorShow
+                | JsonParseValue
+                | JsonDumpValue
+                | CsvParse
+                | CsvDump
+                | CsvErrorShow
+                | Alloc
+                | HeapAlloc
+                | HeapRemap
+                | HeapFree
+                | HeapCopy
+                | HeapBind
+                | HeapUnbind
+                | HeapHost
+                | LazyInit
+                | ClosureAlloc
+                | ClosureCopy
+                | StrFree
+                | ListFree
+                | EnvFree
+                | EnvTake
+                | ArenaNew
+                | ArenaAlloc
+                | ArenaFree
+                | FfiCall
+                | FfiCallF64
+                | FfiCallRecord
         )
     }
 

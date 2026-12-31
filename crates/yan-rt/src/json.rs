@@ -404,8 +404,7 @@ impl Writer {
         let needed = len.checked_add(bytes).ok_or(DumpError::Limit)?;
         if needed > self.out.capacity() {
             let capacity = needed.max(self.out.capacity().saturating_mul(2).min(self.max));
-            self.out
-                .try_reserve_exact(capacity - len)
+            crate::bound::may_fail(|| self.out.try_reserve_exact(capacity - len))
                 .map_err(|_| DumpError::Limit)?;
         }
         Ok(bytes)

@@ -359,6 +359,12 @@ impl Block {
     pub fn into_stmts(mut self) -> Vec<Stmt> {
         std::mem::take(&mut self.stmts)
     }
+
+    /// Whether this is a binding of `alloc` and nothing else: the body of an `unsafe` block that is
+    /// there for the binding alone (R1612).
+    pub fn binds_alloc(&self) -> bool {
+        matches!(&self.stmts[..], [Stmt { kind: StmtKind::With { name, .. }, .. }] if name == "alloc")
+    }
 }
 
 impl Clone for Block {

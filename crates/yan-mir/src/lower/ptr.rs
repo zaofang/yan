@@ -26,6 +26,8 @@ pub(super) const PTR_IDS: &[registry::Id] = &[
     id::STD_PTR_INTO_RAW,
     id::STD_PTR_HEAP_ALLOC,
     id::STD_PTR_HEAP_REMAP,
+    id::STD_PTR_HEAP_ROOM,
+    id::STD_PTR_HEAP_COPY,
     id::STD_PTR_HEAP_FREE,
 ];
 
@@ -235,6 +237,20 @@ impl<'m> Fn<'_, 'm> {
                     args.push(self.scalar1(a)?);
                 }
                 self.heap_block(RtFn::HeapRemap, args, dst.as_ref());
+            }
+            (id::STD_PTR_HEAP_ROOM, [(_, y::Atom::Name(l, _)), (_, n)]) => {
+                let list = Self::ops(&self.name(l)?.clone())[0].clone();
+                let n = self.scalar1(n)?;
+                let ok = self.rt(RtFn::ListReserve, Ty::Bool, vec![list, n]);
+                set(self, vec![ok]);
+            }
+            (id::STD_PTR_HEAP_COPY, [(_, from), (_, to), (_, n)]) => {
+                let args = vec![self.pointer(from)?, self.pointer(to)?, self.scalar1(n)?];
+                self.emit(Inst::Rt {
+                    dst: None,
+                    f: RtFn::HeapCopy,
+                    args,
+                });
             }
             (id::STD_PTR_HEAP_FREE, [(_, p), (_, size), (_, align)]) => {
                 let args = vec![self.pointer(p)?, self.scalar1(size)?, self.scalar1(align)?];

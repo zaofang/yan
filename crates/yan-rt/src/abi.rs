@@ -68,12 +68,16 @@ pub unsafe extern "C-unwind" fn yan_rt_panic(ptr: *const u8, len: usize) -> ! {
 
 /// A panic of `kind` with `message`: reported on stderr, exit status [`panic_exit`].
 pub(crate) fn panic_with(kind: &str, message: &str) -> ! {
-    let code = panic_exit(kind);
-    crate::pool::arm_failed(format!("panic({kind}): {message}"), code);
+    crate::pool::arm_failed(format!("panic({kind}): {message}"), panic_exit(kind));
+    end(kind, message)
+}
+
+/// Ends the program with the report of a panic of `kind`, from an arm too.
+pub(crate) fn end(kind: &str, message: &str) -> ! {
     crate::held::release_all();
     let _ = std::io::stdout().flush();
     eprintln!("panic({kind}): {message}");
-    std::process::exit(code)
+    std::process::exit(panic_exit(kind))
 }
 
 /// Set the operand fields (R796) of the panic about to be raised with [`panic_with`], for a
@@ -1198,6 +1202,16 @@ unsafe fn stored(size: u64, layout: *const String) -> Stored {
 pub unsafe extern "C" fn yan_rt_list_store_as(l: *mut List, size: u64, layout: *const String) {
     // SAFETY: the caller's contract.
     unsafe { (*l).store_as(stored(size, layout)) };
+}
+
+/// Whether `l` has room for `n` more elements, which it takes here if the heap has it (RFC 0249).
+///
+/// # Safety
+/// `l` is a `List` block that nothing else borrows.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_list_reserve(l: *mut List, n: i64) -> bool {
+    // SAFETY: the caller's contract.
+    unsafe { &mut *l }.try_reserve(n.max(0) as usize)
 }
 
 /// The slots of a new last element, valid until the list next grows.

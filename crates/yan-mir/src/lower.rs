@@ -35,6 +35,7 @@ mod extern_call;
 mod fault;
 mod fields;
 mod handler_id;
+mod heap;
 mod hook;
 mod int_num;
 mod int_sum;
@@ -332,6 +333,7 @@ pub fn lower_in(
     }
     crate::co::run(&mut prog);
     let inline = crate::pool::run(&mut prog);
+    heap::host_calls(&mut prog);
     Ok((prog, inline))
 }
 

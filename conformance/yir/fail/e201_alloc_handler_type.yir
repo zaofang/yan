@@ -1,0 +1,14 @@
+-- spec: 5.5, 7.3
+-- rows: R1612
+-- note: in Yan Core the handler of `alloc` is the function value that the runtime asks for a block, so an `i64` is no handler
+-- expect: E201 at 10:18
+
+module conf.e201_alloc_handler_type
+
+fn main(cap io: Io) -> Unit {
+    let h: i64 = 3
+    with alloc = h {
+        std.io.print(cap io, let "a")
+    }
+    ret ()
+}

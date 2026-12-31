@@ -1948,6 +1948,8 @@ mod tests {
             heap: 1 << 20,
             ..yan_interp::Limits::default()
         };
+        // As `main` does.
+        yan_rt::heap::count();
         for (fname, cases) in [("test_big", None), ("test_p_big", Some(1))] {
             let (interp, machine, _) = verdicts(&m, fname, cases, limits);
             assert_eq!(interp, "heap", "{fname} on the interpreter");

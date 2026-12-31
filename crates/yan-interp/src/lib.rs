@@ -321,8 +321,8 @@ pub enum Stop {
 /// The panic kind the elaborator reports as E268 for a stage-0 foreign call.
 pub const STAGE0_EXTERN: &str = "stage0_extern";
 
-/// Allocator for hosts that run metered interpreter evaluations.
-pub use yan_rt::heap::Counting as MeteredAllocator;
+/// Count the live bytes from here on, for a host that runs evaluations under a heap budget.
+pub use yan_rt::heap::count as meter_heap;
 
 /// Budgets (10.4, R487, R676), shared with the checked machine.
 pub use yan_rt::limits::Limits;

@@ -510,9 +510,39 @@ impl Lower<'_, '_, '_> {
                 kind: j::WithKind::Bind(name, h),
                 body,
             } => {
-                // No backend routes allocation through a bound handler yet (#2324).
+                // The runtime calls a handler of `alloc` through one function value (RFC 0249).
                 if name == "alloc" {
-                    return unsupported(yan_diag::message("E017.alloc_handler", &[]));
+                    let ex = |kind| j::Expr {
+                        kind,
+                        span: h.span,
+                        paren: false,
+                    };
+                    // The function's one name: a local `mem` does not hide it.
+                    let serving = ex(j::ExprKind::Name("mem.serving".into()));
+                    let arg = j::Arg {
+                        name: None,
+                        kind: j::ArgKind::Expr(h.clone()),
+                        span: h.span,
+                    };
+                    let call = j::ExprKind::Call(Box::new(serving), vec![arg]);
+                    let (handler, _) = self.atom(&ex(call), None)?;
+                    let body = self.block(&body.stmts)?;
+                    let with = StmtKind::With {
+                        name: name.clone(),
+                        dyn_: false,
+                        handler,
+                        body,
+                    };
+                    // The runtime trusts the function, and may call and drop it in any task: what
+                    // `mem.serving` asks of `h`, an `unsafe impl Allocator` that is Send and Sync.
+                    let binding = y::Block {
+                        stmts: vec![y::Stmt {
+                            kind: with,
+                            span: at,
+                        }],
+                    };
+                    self.emit(StmtKind::Unsafe(binding), at);
+                    return Ok(());
                 }
                 // A host handler is the platform's, or an attenuation of the held handle of
                 // the same capability (R672).

@@ -1,14 +1,14 @@
-//! Live heap bytes for the heap budget (R676), counted when a binary installs [`Counting`] as
-//! its global allocator; otherwise [`live`] stays 0 and no heap budget trips.
+//! The process's heap: its live bytes for the heap budget (R676), counted once a tool asks for it
+//! ([`count`]), and the handlers of `alloc` that a program binds (`crate::bound`).
 
 use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering::Relaxed};
+
+use crate::bound::exhausted;
 
 static LIVE: AtomicUsize = AtomicUsize::new(0);
 static BLOCKS: AtomicUsize = AtomicUsize::new(0);
 static REPORT: AtomicBool = AtomicBool::new(false);
-
-pub struct Counting;
 
 /// Bytes needed for an allocation, if representable and within the caller's allowance.
 pub fn checked_size(count: usize, width: usize, remaining: usize) -> Option<usize> {
@@ -17,13 +17,15 @@ pub fn checked_size(count: usize, width: usize, remaining: usize) -> Option<usiz
         .filter(|&n| n <= remaining.min(isize::MAX as usize))
 }
 
+/// The bytes that are live, 0 before [`count`]. A block from before it that is freed since makes
+/// the count too low, never negative.
 pub fn live() -> usize {
-    LIVE.load(Relaxed)
+    (LIVE.load(Relaxed) as isize).max(0) as usize
 }
 
 /// Blocks handed to native code by the runtime ABI and not yet freed, but for those that hold
 /// the value of a top-level `Lazy`, which lives until `main` returns (`crate::lazy`, R1100).
-/// Independent of [`Counting`]: the interpreter never takes blocks, so this stays 0 there.
+/// Independent of [`count`]: the interpreter never takes blocks, so this stays 0 there.
 pub fn live_blocks() -> usize {
     BLOCKS.load(Relaxed).saturating_sub(crate::lazy::held())
 }
@@ -78,7 +80,9 @@ fn layout(size: u64, align: u64) -> Option<Layout> {
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_heap_alloc(size: u64, align: u64) -> *mut u8 {
     // SAFETY: the caller asks for at least one byte.
-    let p = layout(size, align).map_or(std::ptr::null_mut(), |l| unsafe { std::alloc::alloc(l) });
+    let p = crate::bound::may_fail(|| {
+        layout(size, align).map_or(std::ptr::null_mut(), |l| unsafe { std::alloc::alloc(l) })
+    });
     if !p.is_null() {
         BLOCKS.fetch_add(1, Relaxed);
     }
@@ -93,9 +97,21 @@ pub extern "C" fn yan_rt_heap_alloc(size: u64, align: u64) -> *mut u8 {
 pub unsafe extern "C" fn yan_rt_heap_remap(p: *mut u8, size: u64, align: u64, new: u64) -> *mut u8 {
     match (layout(size, align), layout(new, align)) {
         // SAFETY: the caller's contract, and a layout of `new` bytes exists.
-        (Some(l), Some(n)) => unsafe { std::alloc::realloc(p, l, n.size()) },
+        (Some(l), Some(n)) => {
+            crate::bound::may_fail(|| unsafe { std::alloc::realloc(p, l, n.size()) })
+        }
         _ => std::ptr::null_mut(),
     }
+}
+
+/// The first `n` bytes of the block `from` into the block `to`, written or not.
+///
+/// # Safety
+/// Each block has `n` bytes, and they do not overlap.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_heap_copy(from: *const u8, to: *mut u8, n: u64) {
+    // SAFETY: the caller's contract.
+    unsafe { std::ptr::copy_nonoverlapping(from, to, n as usize) }
 }
 
 /// Give a block back to the heap.
@@ -110,33 +126,77 @@ pub unsafe extern "C" fn yan_rt_heap_free(p: *mut u8, size: u64, align: u64) {
     }
 }
 
-unsafe impl GlobalAlloc for Counting {
+/// The global allocator of every program that has the runtime in it: the system's, counted for a
+/// tool that has a heap budget to keep, and asked of a handler where the program binds one.
+pub struct Heap;
+
+#[global_allocator]
+static HEAP: Heap = Heap;
+
+/// What an allocation has to do besides asking the system: nothing in most programs.
+static MODE: AtomicU8 = AtomicU8::new(0);
+const COUNTED: u8 = 1;
+const ROUTED: u8 = 2;
+
+/// Count the live bytes from here on. Blocks from before are not counted, and their frees are.
+pub fn count() {
+    MODE.fetch_or(COUNTED, Relaxed);
+}
+
+/// Some handler of `alloc` is bound, or was and may have blocks.
+pub(crate) fn routed() {
+    MODE.fetch_or(ROUTED, Relaxed);
+}
+
+fn counted(more: usize, less: usize) {
+    if MODE.load(Relaxed) & COUNTED != 0 {
+        LIVE.fetch_add(more.wrapping_sub(less), Relaxed);
+    }
+}
+
+// SAFETY: each block is the system's, or a handler's that `bound` asks again for it.
+unsafe impl GlobalAlloc for Heap {
     unsafe fn alloc(&self, l: Layout) -> *mut u8 {
-        let p = unsafe { System.alloc(l) };
-        if !p.is_null() {
-            LIVE.fetch_add(l.size(), Relaxed);
+        let mode = MODE.load(Relaxed);
+        if mode == 0 {
+            return exhausted(unsafe { System.alloc(l) });
         }
+        let p = match mode & ROUTED {
+            0 => exhausted(unsafe { System.alloc(l) }),
+            _ => unsafe { crate::bound::alloc(l) },
+        };
+        counted(if p.is_null() { 0 } else { l.size() }, 0);
         p
     }
 
     unsafe fn alloc_zeroed(&self, l: Layout) -> *mut u8 {
-        let p = unsafe { System.alloc_zeroed(l) };
+        if MODE.load(Relaxed) & ROUTED == 0 {
+            let p = exhausted(unsafe { System.alloc_zeroed(l) });
+            counted(if p.is_null() { 0 } else { l.size() }, 0);
+            return p;
+        }
+        let p = unsafe { self.alloc(l) };
         if !p.is_null() {
-            LIVE.fetch_add(l.size(), Relaxed);
+            unsafe { p.write_bytes(0, l.size()) };
         }
         p
     }
 
     unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
-        unsafe { System.dealloc(p, l) };
-        LIVE.fetch_sub(l.size(), Relaxed);
+        match MODE.load(Relaxed) & ROUTED {
+            0 => unsafe { System.dealloc(p, l) },
+            _ => unsafe { crate::bound::dealloc(p, l) },
+        }
+        counted(0, l.size());
     }
 
     unsafe fn realloc(&self, p: *mut u8, l: Layout, size: usize) -> *mut u8 {
-        let q = unsafe { System.realloc(p, l, size) };
+        let q = match MODE.load(Relaxed) & ROUTED {
+            0 => exhausted(unsafe { System.realloc(p, l, size) }),
+            _ => unsafe { crate::bound::realloc(p, l, size) },
+        };
         if !q.is_null() {
-            LIVE.fetch_add(size, Relaxed);
-            LIVE.fetch_sub(l.size(), Relaxed);
+            counted(size, l.size());
         }
         q
     }

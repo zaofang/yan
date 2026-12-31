@@ -1,0 +1,59 @@
+-- spec: 5.5, 8.3
+-- rows: R1615
+-- note: a list whose handler has no room is as it was after `try_append`, `try_insert` and `try_reserve`, and `append` is an `alloc` panic
+-- stdout:
+-- [True, False, True, False, True]
+-- [5]
+-- exit: 101
+
+type Limited = { cap: int, out: Ptr[Atomic[int]] }
+
+unsafe impl Send for Limited  -- safety: `out` is an atomic that main keeps live (6.8: no races)
+unsafe impl Sync for Limited  -- safety: as for Send (6.8: no races)
+
+unsafe impl Allocator for Limited  -- safety: every block is one of `Global`, passed on as it is (6.8: targets live)
+  alloc(self, size: int, align: int) -> Ptr[u8] fail OutOfMemory =
+    unsafe  -- safety: main keeps `out` live (6.8: targets live)
+      let had = self.out.fetch_add(size, Ordering.SeqCst())
+      if had + size > self.cap
+        let _ = self.out.fetch_sub(size, Ordering.SeqCst())
+        fail OutOfMemory()
+    Global().alloc(size: size, align: align)?
+  unsafe free(self, block: Ptr[u8], size: int, align: int) =
+    unsafe  -- safety: main keeps `out` live, and `block` is one of `Global` of this size (6.8: targets live)
+      let _ = self.out.fetch_sub(size, Ordering.SeqCst())
+      Global().free(block, size: size, align: align)
+
+reserves(var xs: List[int], n: int) -> bool =
+  xs.try_reserve(n) else return False
+  True
+
+fills(var xs: List[int]) -> int =
+  while True
+    xs.try_append(xs.len()) else return xs.len()
+  0
+
+inserts(var xs: List[int]) -> bool =
+  xs.try_insert(0, 5) else return False
+  True
+
+main() uses io =
+  var out = [0]
+  var xs: List[int] = []
+  let atomic = out.as_ptr().cast[Atomic[int]]()
+  var kept: List[bool] = [False, False, False, False, False]
+  with alloc = Limited(cap: 400, out: atomic.copy())
+    kept[0] = reserves(&xs, 2) and inserts(&xs)
+    kept[1] = reserves(&xs, 1000)
+    var ys: List[int] = []
+    let n = fills(&ys)
+    kept[2] = n > 1
+    kept[3] = inserts(&ys)
+    kept[4] = ys.len() == n and ys[0] == 0
+  io.print("\(kept)")
+  io.print("\(xs)")
+  with alloc = Limited(cap: 400, out: atomic.copy())
+    var ys: List[int] = []
+    while True
+      ys.append(0)
+  io.print("unreachable")

@@ -12,18 +12,11 @@ expires = "2027-01-04"
 reason = "M2b std (`http`, `json.parse_float`, `sim_net`) is not implemented; fails loud (E017)."
 
 [[fail]]
-case = "conformance/yn/run/ffi/allocator_out_of_memory.yn"
-executor = "interp"
-issue = "#2324"
-expires = "2027-01-04"
-reason = "RFC 0150: binding an `alloc` handler (E017 today), the `try_` collection methods (E203) and the allocator parameter of collections (E017) are not implemented."
-
-[[fail]]
 case = "conformance/yn/fail/ffi/e415_allocator_not_send.yn"
 executor = "interp"
-issue = "#2324"
+issue = "#4812"
 expires = "2027-01-04"
-reason = "RFC 0150: binding an `alloc` handler (E017 today), the `try_` collection methods (E203) and the allocator parameter of collections (E017) are not implemented."
+reason = "RFC 0150: the allocator parameter of collections (E017) is not implemented."
 
 [[fail]]
 case = "conformance/yag/pass/docs/example_attribute.yag"

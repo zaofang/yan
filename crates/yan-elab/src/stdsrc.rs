@@ -34,6 +34,12 @@ static SRC: LazyLock<Vec<StdSrc>> = LazyLock::new(|| {
 pub(crate) fn include(m: &mut j::Module, homes: &mut Homes) {
     let own: HashSet<String> = m.items.iter().map(|it| it.kind.name().to_owned()).collect();
     let mut words = crate::stdlib::raw_words(m);
+    if ["try_append", "try_insert", "try_reserve"]
+        .iter()
+        .any(|w| words.contains(*w))
+    {
+        words.insert("mem".into());
+    }
     let mut done: HashSet<String> = HashSet::new();
     let mut copies = Vec::new();
     loop {
@@ -139,6 +145,11 @@ main() =
   -- safety: `b` is a live 2-byte block from `g` with alignment 1 (6.8: targets live)
   unsafe
     mem.deallocate(g, b, size: 2, align: 1)
+  var xs: List[int] = []
+  with alloc = g
+    xs.try_reserve(4) else return
+    xs.try_append(1) else return
+    xs.try_insert(0, 2) else return
 ",
     )];
 
@@ -227,7 +238,13 @@ main() =
         include(&mut m, &mut homes);
         assert_eq!(
             names(&m),
-            ["Allocator", "OutOfMemory", "mem.allocate", "user"]
+            [
+                "Allocator",
+                "OutOfMemory",
+                "mem.allocate",
+                "mem.copy_block",
+                "user"
+            ]
         );
         assert_eq!(homes["mem.allocate"].home.package, "std");
 

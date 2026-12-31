@@ -1,0 +1,34 @@
+-- spec: 5.5, 7.3
+-- rows: R1612, R1613, R1615
+-- note: binding a handler of `alloc` needs no `ffi` module, a function may take the handler, each exit from the block ends the binding, and a local named `mem`, as std's module is, changes nothing
+-- stdout:
+-- [3, 3] 10
+-- it 0
+-- it 2
+
+pair[A: Allocator + Send + Sync](a: A, n: int) -> List[int] =
+  let mem = n
+  with alloc = a
+    var xs = [mem]
+    xs.try_append(mem) else return []
+    return xs
+  []
+
+bytes(n: int) -> int =
+  with alloc = Global()
+    if n == 0
+      return 0
+    let s = "x\(n)"
+    return bytes(n - 1) + s.byte_len()
+  0
+
+main() uses io =
+  io.print("\(pair(Global(), 3)) \(bytes(5))")
+  for i in range(4)
+    with alloc = Global()
+      if i == 1
+        continue
+      let t = "it \(i)"
+      io.print(t)
+      if i == 2
+        break

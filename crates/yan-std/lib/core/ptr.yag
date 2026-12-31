@@ -76,6 +76,16 @@ pub def heap_alloc(size: int, align: int, /) -> Ptr[uint8] | None: ...
 @since("1.0")
 pub def heap_remap(p: Ptr[uint8], size: int, align: int, new_size: int, /) -> Ptr[uint8] | None: ...
 
+# The first `n` bytes of one block into another, written or not; `core.mem.copy_block`'s.
+@intrinsic
+@since("1.0")
+pub def heap_copy(source: Ptr[uint8], target: Ptr[uint8], n: int, /) -> None: ...
+
+# Room for `n` more elements in `xs`, or `False`; `core.mem.try_reserve` alone asks.
+@intrinsic
+@since("1.0")
+pub def heap_room[T](var xs: list[T], n: int, /) -> bool: ...
+
 @intrinsic
 @since("1.0")
 pub def heap_free(p: Ptr[uint8], size: int, align: int, /) -> None: ...

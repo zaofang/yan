@@ -29,8 +29,32 @@ impl Lower<'_, '_, '_> {
         }
         // The process's heap is `core.mem.Global`'s alone (R1286), so no other code has its name.
         let of = self.g.self_ty.borrow().as_ref().map(Ty::to_string);
-        if f.starts_with("heap_") && of.is_some_and(|t| t == "Global" && self.cx.links.is_std(&t)) {
+        let global = of.is_some_and(|t| t == "Global" && self.cx.links.is_std(&t));
+        let copies = f == "heap_copy" && self.item == "mem.copy_block";
+        if f.starts_with("heap_") && global || copies && self.cx.links.is_std(&self.item) {
             return self.heap_call(f, args, at);
+        }
+        // As the room of a list is `core.mem.try_reserve`'s.
+        if f == "heap_room" && self.item == "mem.try_reserve" && self.cx.links.is_std(&self.item) {
+            let mut out = Vec::new();
+            let mut elem = Vec::new();
+            for a in args {
+                match &a.kind {
+                    j::ArgKind::Ref(e) => {
+                        let (p, t) = self.place(e)?;
+                        if let Ty::List(t) = t {
+                            elem.push(t.targ());
+                        }
+                        let xs = Atom::Name(p.root, p.root_span);
+                        out.push(Arg::Value(Conv::Inout, xs, e.span));
+                    }
+                    j::ArgKind::Expr(e) | j::ArgKind::Become(e) => {
+                        out.push(let_arg(self.atom(e, Some(&Ty::Int))?.0));
+                    }
+                }
+            }
+            let c = call("std.ptr.heap_room", elem, out, at);
+            return Ok((Rhs::Call(c), Ty::Bool, None));
         }
         let arity = match f {
             "dangling" => 0,
@@ -123,7 +147,8 @@ impl Lower<'_, '_, '_> {
         Ok((Rhs::Call(c), rt, None))
     }
 
-    /// `ptr.heap_alloc`, `ptr.heap_remap` and `ptr.heap_free`, which only std's own code calls.
+    /// `ptr.heap_alloc`, `ptr.heap_remap`, `ptr.heap_free` and `ptr.heap_copy`, which only std's
+    /// own code calls.
     fn heap_call(&mut self, f: &str, args: &[j::Arg], at: Span) -> R<(Rhs, Ty, Option<Ty>)> {
         let block = Ty::Foreign("Ptr", vec![Ty::Fixed("u8")]);
         let (takes, ret) = match f {
@@ -136,7 +161,7 @@ impl Lower<'_, '_, '_> {
             .expect("std's own call");
         let mut out = Vec::new();
         for (i, x) in xs.iter().enumerate() {
-            let want = if i == 0 && takes > 2 {
+            let want = if i == 0 && takes > 2 || f == "heap_copy" && i == 1 {
                 &block
             } else {
                 &Ty::Int

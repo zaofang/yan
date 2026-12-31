@@ -178,3 +178,35 @@ fn an_ordinary_module_names_global() {
         assert_eq!(text(&out.stdout), "named\n", "{out:?}");
     }
 }
+
+/// With no memory left a program that binds no handler panics with kind `alloc` too (R1615), and so
+/// does an arm of a `par`, which may not unwind out of the heap.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_process_s_heap_has_none_left() {
+    let dir = tempfile::tempdir().unwrap();
+    let whole = "main() uses io =\n  io.print(\"first\")\n  let n = 8000000000\n";
+    let in_main = "  let a = \"x\".repeat(n)\n  io.print(a)\n";
+    let in_arm =
+        "  par\n    let a = \"x\".repeat(n)\n    let b = 1\n  io.print(\"\\(a.byte_len() + b)\")\n";
+    for (name, rest) in [("main", in_main), ("arm", in_arm)] {
+        let file = dir.path().join(format!("{name}.yn"));
+        std::fs::write(&file, format!("{whole}{rest}")).unwrap();
+        for backend in ["interp", "machine", "cranelift"] {
+            let mut c = Command::new("sh");
+            c.args(["-c", "ulimit -v 6000000; exec \"$@\"", "sh"])
+                .arg(common::yan())
+                .args(["run", "--backend", backend])
+                .arg(&file)
+                .env("YAN_THREADS", "4");
+            let o = c.output().unwrap();
+            assert_eq!(o.status.code(), Some(101), "{name} {backend}: {o:?}");
+            assert_eq!(text(&o.stdout), "first\n", "{name} {backend}");
+            let err = text(&o.stderr);
+            assert!(
+                err.starts_with("panic(alloc): out of memory\n"),
+                "{name} {backend}: {err}"
+            );
+        }
+    }
+}

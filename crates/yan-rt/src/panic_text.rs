@@ -123,6 +123,7 @@ pub const SITES: &[Site] = &[
         "value",
         "a copy of a closure that owns a value native code cannot copy",
     ),
+    site("alloc.exhausted", "alloc", "out of memory"),
     site(
         "unreachable.ref_dropped",
         "unreachable",
