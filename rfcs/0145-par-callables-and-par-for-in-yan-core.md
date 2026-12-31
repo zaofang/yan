@@ -59,7 +59,7 @@ says. A `par Fn` parameter may be called from several branches of a `par` and fr
 body; E716 stays for parameters without `par`. The check applies to closures and to bindings of
 closure values alike, since 6.4 gives a binding the traits of the closure it holds.
 
-The RFC 0135 D5 exception (R1268: inside `with sched = main_thread()` a `@thread_affine`
+The RFC 0135 D5 exception (R1309: inside `with sched = main_thread()` a `@thread_affine`
 capability does not make a branch fail Sync or Send) does not extend to a call of a user function
 with a `par` parameter: the callee may bind another handler before it runs the closure, so the call
 site cannot know the closure stays on the first thread. It does extend to `par for` (D3), whose
@@ -126,7 +126,7 @@ items and propagates (R399).
 - 3 grammar: `FnType` gains `["par"]`; the sentence on `par for` says it is a call to
   `std.sched.par_map`, `par_map_concurrent`, `par_each` or `par_each_concurrent`.
 - 4.6 (R436): the check is at the argument, E417; `par Fn` assignability.
-- 6.4: a `par for` body is a `par` closure; the D2 exception note for R1268.
+- 6.4: a `par for` body is a `par` closure; the D2 exception note for R1309.
 - 9.1, 9.3: the four entry points; the item and failure rules stated against them.
 - 17: `std.sched.par_map`, `par_map_concurrent`, `par_each`, `par_each_concurrent`.
 - 25: E417's meaning gains "or captured by a closure passed to a `par` parameter".

@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: #2197, from the completeness gap audit (`docs/research/2026-11-30-completeness-gap-audit.md`)
-- Rows: R1337 (D1 and D3 for `ex` lines, in Yan Agent and Yan), R1338 (D5, E620), R1346 (the Yan Core spelling of D1); D2, D4 and D6 are open in gap #2681
+- Rows: R1337 (D1 and D3 for `ex` lines, in Yan Agent and Yan), R1338 (D5, E620), R1346 (the Yan Core spelling of D1); D2, D4 and D6 are open (#4897, #4844)
 
 ## Summary
 

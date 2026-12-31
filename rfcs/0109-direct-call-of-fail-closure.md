@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: none; found under #2067 (item 3, surfaces)
-- Rows: pending
+- Rows: R1199, R1200
 
 ## Summary
 

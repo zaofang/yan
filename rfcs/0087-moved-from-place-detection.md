@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: code reading for #1663 (no study; the facts are cited below)
-- Rows: numbered in the S3 PR with their cases (CASE WITH ROW), as the final commit after merging main
+- Rows: R1092 to R1094
 
 ## Summary
 

@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: none; found under #1984, split to #2030 (part of #1973)
-- Rows: pending
+- Rows: R1201, R1202, R1332
 
 ## Summary
 

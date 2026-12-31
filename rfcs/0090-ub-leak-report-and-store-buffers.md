@@ -1,8 +1,8 @@
 # 0090: Leak report and store-buffer weak memory under `--ub`
 
-- Status: draft
+- Status: accepted
 - Research: code reading for #1665 (no study; facts cited below); atomics design D7 (`docs/research/2026-11-16-atomics-mutex-design.md`)
-- Rows: numbered with the cases of each slice (CASE WITH ROW), as the final commit after merging main
+- Rows: R1098 to R1100, R1104, R1105
 
 ## Summary
 

@@ -8,12 +8,11 @@
 
 ## Follow-ups
 
-- `.yag` (Yan Agent): Python-like surface, own grammar.
 - `.ynsh` (Yan Shell), `.ymt` (Yan Meta, after M1), `.ybf` (Yan Binary Format): own grammars once their syntax is frozen.
 
-## Steps for a github-linguist PR (blocked while the repo is private)
+## Steps for a github-linguist PR (blocked on the usage threshold)
 
-1. Usage threshold: linguist asks for roughly 200 public repositories or users with files of the extension, searched on github.com. Not reachable while the repo is private (decision: repo stays private).
+1. Usage threshold: linguist asks for roughly 200 public repositories or users with files of the extension, searched on github.com. Not reached yet.
 2. Add the grammar as a git submodule under `vendor/grammars/` from a public repo with a permissive licence (Apache-2.0 here), then run `script/add-grammar`.
 3. Add the `Yan` entry to `lib/linguist/languages.yml`: `type: programming`, `extensions: [.yn]`, `tm_scope: source.yan`, `ace_mode: text`, `color`, `language_id` from `script/update-ids`. Keep it alphabetical.
 4. Add at least two real sample files from separate sources under `samples/Yan/` (here: from `editors/textmate/samples/`, all Apache-2.0), plus heuristics in `lib/linguist/heuristics.yml` if `.yn` collides with another language.

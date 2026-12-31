@@ -3,7 +3,7 @@
 - Status: accepted
 - Research: the spec text and probes below, on main 4dab6cdc, 2026-12-12 (#3519); decision issue
   filed with the implementing PR
-- Rows: numbered in the implementing PR
+- Rows: R1454 to R1458
 
 ## Summary
 

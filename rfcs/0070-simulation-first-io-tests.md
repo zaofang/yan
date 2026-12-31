@@ -1,9 +1,9 @@
 # 0070: Simulation-first I/O tests: `yan test --sim`
 
-- Status: draft
+- Status: accepted (D1 and D3; the rest open)
 - Research: Yan tooling study: borrow and champion,
   champion C5; tracker #1004, under #449.
-- Rows: filled in when accepted
+- Rows: R1082, R1083 (D1, D3); the other decisions are open (#1620)
 
 ## Summary
 

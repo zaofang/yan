@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: #2102 item 5
-- Rows: filled in when accepted
+- Rows: R1203 (D1), R1204 (D3); D2 has no row
 
 ## Summary
 

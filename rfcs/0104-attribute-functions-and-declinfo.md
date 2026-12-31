@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: #1969 (decision issue), found under #1957; the compile-time study behind R130 to R144 (docs/research, 2026-10-31)
-- Rows: pending
+- Rows: R1153 to R1158, R1166, R1167, R1174
 
 ## Summary
 

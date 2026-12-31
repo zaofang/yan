@@ -28,7 +28,7 @@ Authoritative documents: the Yan 0.1.0 spec (draft) in [`spec/`](../spec/README.
 | Path | Owner | Notes |
 |---|---|---|
 | `spec/` | Antonio | Agents open spec PRs for accepted rows; Antonio merges them. Rows are registered in `spec/rows.toml`. |
-| `conformance/`, `tests/` | Antonio | Agents propose changes in a separate PR and never edit these. CI rejects agent PRs that touch them. |
+| `conformance/`, `tests/` | Antonio | Agents propose changes in a separate PR and never edit these. CI rejects agent PRs that touch them, except new cases paired with new spec rows (CLAUDE.md, Paths). |
 | `crates/` | agents | Cargo workspace, `yan-*` crates per spec 22.2 (`yan-yag`, `yan-yn`, `yan-core`, `yan-cli`, ...). Agent self-tests live in `#[cfg(test)] mod selftest` (SQ28). |
 | `bench/` | agents | Benchmark set (R389): each program in Yan, typed Python and Rust, run by `bench/run.py`. |
 | `tools/conform.py` | agents | Conformance runner (spec 24.1), independent of the implementation. Python, run with uv. |
@@ -51,7 +51,7 @@ brew install zaofang/yan/yan
 ## Releasing
 
 Push a `v*` tag. [`release.yml`](../.github/workflows/release.yml) builds the four archives (`yan`,
-`libyan_rt.a`, `LICENSE`, packed by `tools/release.py package`), checks `yan build --verify` on each, and
+`libyan_rt.a`, `LICENSE`, `NOTICE`, `THIRD_PARTY.md`, packed by `tools/release.py package`), checks `yan build --verify` on each, and
 publishes `install.sh`, `yan.rb`, `yan.spdx.json`, the `yan grammar` files (`yan-agent.gbnf`,
 `.xgrammar`, `.llguidance`), `SHA256SUMS` with its keyless Sigstore bundle, and build provenance and SBOM
 attestations. Clean runners then time install to first `yan run` through the installer and the formula
