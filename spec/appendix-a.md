@@ -923,6 +923,9 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1599 | a program for platform `freestanding` has the `core` and `alloc` tiers: the first call of a function or a capability operation of each `std` tier module, in a function that `main` reaches, is E320, naming the module (#4742) | 17.1 |
 | R1600 | a Yan Core `requires`, `ensures`, `decreases`, `cost` or loop `invariant` clause passes no capability other than an `Alloc`: any other is E621 at the argument; an `example` passes what its function takes (RFC 0244 D1, #3608) | 8.4 |
 | R1601 | a Yan Core `requires`, `ensures`, `decreases`, `cost` or loop `invariant` clause passes nothing `inout`, a mutable place included: E621 at the argument (RFC 0244 D2, #3608) | 8.4 |
+| R1602 | no Yan Core contract clause reaches a write of something shared, by itself or through a function it calls that takes a value holding one or makes a pointer from a number, a `Drop` included: E621 at the call; a read and a write of a value the function made are allowed (RFC 0245 D1, #4790) | 8.4 |
+| R1603 | a parameter whose function value or `dyn` value a contract clause calls takes only one that changes nothing: E621 at the argument, for a function value by what it holds or takes, and for a `dyn` value by what the called function does for the type it was made from; a caller that passes on its own parameter is asked in turn (RFC 0245 D2, #4790) | 8.4 |
+| R1604 | a contract clause may call a trait's function on a type parameter, an operator's and those of a std function's bounds included: a call that gives a type whose impl may change something shared is E621 at the call, and the clause never is (RFC 0245 D3, #4790) | 8.4 |
 
 <!-- /rows -->
 

@@ -61,7 +61,7 @@ a copy type, since such an argument changes nothing.
 D1 and D2 look at what the clause passes. Three effects are not seen there, and a release build differs
 from a debug build with each (#4790): a change of an `Atomic` or a `Mutex`, which take `self` as `let`;
 a call of a closure that uses a capability; and a write through a `Ptr` in a function the clause calls.
-They need a fact about each function that a clause reaches, which its own RFC decides.
+They need a fact about each function that a clause reaches, which RFC 0245 decides.
 
 ## Spec changes
 

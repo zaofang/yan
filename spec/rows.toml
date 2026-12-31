@@ -4583,3 +4583,18 @@ sections = "8.4"
 rows = "R1601"
 topic = "a Yan Core `requires`, `ensures`, `decreases`, `cost` or loop `invariant` clause passes nothing `inout`, a mutable place included: E621 at the argument (RFC 0244 D2, #3608)"
 sections = "8.4"
+
+[[entry]]
+rows = "R1602"
+topic = "no Yan Core contract clause reaches a write of something shared, by itself or through a function it calls that takes a value holding one or makes a pointer from a number, a `Drop` included: E621 at the call; a read and a write of a value the function made are allowed (RFC 0245 D1, #4790)"
+sections = "8.4"
+
+[[entry]]
+rows = "R1603"
+topic = "a parameter whose function value or `dyn` value a contract clause calls takes only one that changes nothing: E621 at the argument, for a function value by what it holds or takes, and for a `dyn` value by what the called function does for the type it was made from; a caller that passes on its own parameter is asked in turn (RFC 0245 D2, #4790)"
+sections = "8.4"
+
+[[entry]]
+rows = "R1604"
+topic = "a contract clause may call a trait's function on a type parameter, an operator's and those of a std function's bounds included: a call that gives a type whose impl may change something shared is E621 at the call, and the clause never is (RFC 0245 D3, #4790)"
+sections = "8.4"

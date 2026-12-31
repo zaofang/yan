@@ -61,6 +61,29 @@ pub(super) fn holds_guard(g: &Globals<'_>, t: &Type) -> bool {
     holds_decl(g, t, |g, t| g.ctors.is_guard(t))
 }
 
+/// A `Ptr` or an `Owned`, or a type containing one, including fields of a declared record or sum.
+pub(super) fn holds_ptr(g: &Globals<'_>, t: &Type) -> bool {
+    holds_decl(g, t, |g, t| {
+        matches!(t, Type::Named(n) if matches!(n.path.as_slice(), [b]
+            if matches!(b.as_str(), "Ptr" | "Owned") && !g.declares_type(b)))
+    })
+}
+
+/// A handle of a channel end, an actor or a group, or a type containing one, including fields of a
+/// declared record or sum: a copy of it is the same channel or actor.
+pub(super) fn holds_handle(g: &Globals<'_>, t: &Type) -> bool {
+    const HANDLES: [&str; 7] = [
+        "Actor", "Group", "Receiver", "Remote", "Scope", "SendOnly", "Sender",
+    ];
+    holds_decl(g, t, |g, t| match t {
+        Type::Named(n) => match n.path.as_slice() {
+            [b] => HANDLES.contains(&b.as_str()) && !g.declares_type(b),
+            _ => false,
+        },
+        _ => false,
+    })
+}
+
 /// A closure or a lazy iterator, or a type containing one, including fields of a declared
 /// record or sum. A lazy iterator holds the closures and views it was built from (4.5, R1335).
 pub(super) fn holds_fn(g: &Globals<'_>, t: &Type) -> bool {
@@ -69,12 +92,17 @@ pub(super) fn holds_fn(g: &Globals<'_>, t: &Type) -> bool {
     })
 }
 
+/// A `dyn` value, or a type containing one, including fields of a declared record or sum.
+pub(super) fn holds_dyn(g: &Globals<'_>, t: &Type) -> bool {
+    holds_decl(g, t, |_, t| matches!(t, Type::Dyn(_)))
+}
+
 /// Whether a value of type `t`, in a body with type parameters `tparams`, can hold a closure:
 /// its type holds one ([`holds_fn`]), or names a type parameter or `dyn` type, which may stand
 /// for one. A value whose type cannot holds no closure, so none of a closure's captures or its
 /// failure (R1536, R1550).
 pub(super) fn holds_closure(g: &Globals<'_>, t: &Type, tparams: &HashSet<String>) -> bool {
-    holds_fn(g, t) || own::mentions(t, tparams)
+    holds_fn(g, t) || own::mentions(t, tparams) || holds_dyn(g, t)
 }
 
 /// Whether `t` is, or holds inside a built-in container, tuple, union or refinement, a type

@@ -61,12 +61,23 @@ impl Held {
     }
 }
 
-/// An auto trait a closure lacks by one of its captures (6.4).
-#[derive(Clone, Copy, PartialEq, Eq)]
+/// An auto trait a closure lacks by one of its captures (6.4), or what it may do when called.
+#[derive(Clone, PartialEq)]
 pub(super) enum Auto {
     Send,
     Sync,
     Freeze,
+    /// It may change something outside itself when called (8.4, `changes`), by the capture or the
+    /// operation named.
+    Effect,
+    /// The same, by the shared value named, which it captures or is given.
+    Shared,
+    /// The same, as far as its caller can see: the function named made it.
+    Made,
+    /// It may be a `dyn` value, or hold a value of a type parameter, whose impls say what it does.
+    Boxed(std::rc::Rc<super::changes::Boxed>),
+    /// It may be what the parameter of this index of the function holds, which its callers know.
+    Given(u16),
 }
 
 /// What of a source's holdings a value written from it takes.
@@ -199,7 +210,20 @@ impl Cx<'_, '_> {
                 return held;
             }
             Rhs::Ctor(c) => return self.parts_hold(c),
-            _ => return self.rhs_holds(rhs),
+            Rhs::Dyn { place, .. } => {
+                let auto = self.boxed(place, ty);
+                return Held {
+                    auto,
+                    ..Held::default()
+                };
+            }
+            _ => {
+                let mut held = self.rhs_holds(rhs);
+                if let Some(c) = call_of(rhs) {
+                    extend(&mut held.auto, self.made_elsewhere(c, ty));
+                }
+                return held;
+            }
         };
         self.taken(name, Via::Whole)
     }
@@ -375,6 +399,7 @@ impl Cx<'_, '_> {
             }
             extend(&mut held.caps, [(n, ty)]);
         }
+        extend(&mut held.auto, self.closure_effects(c, &held.caps));
         held
     }
 

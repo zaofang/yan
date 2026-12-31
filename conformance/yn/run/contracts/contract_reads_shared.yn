@@ -1,0 +1,49 @@
+-- spec: 8.4, 4.6, 10.3
+-- rows: R1602, R1603, R1604
+-- note: a contract may read something shared, write an `Atomic` that is its own, call a function value that only reads what it captures, a `var` among it, compare, and call a trait's function on a type parameter whose impl only reads; `hits` is 0 at the end whether the contracts run or not (#4790)
+-- stdout:
+-- 3 2 1 5 6 0
+
+trait Probe
+  look(self) -> bool
+
+type Tally = { hits: Atomic[int], n: int }
+
+impl Probe for Tally
+  look(self) -> bool = self.hits.load(LoadOrdering.SeqCst()) == 0
+
+ready(hits: Atomic[int]) -> bool = hits.load(LoadOrdering.SeqCst()) >= 0
+
+counts(n: int) -> bool =
+  let own = Atomic[int](0)
+  own.fetch_add(n, Ordering.SeqCst()) == 0
+
+f(hits: Atomic[int], n: int) -> int =
+  pre ready(hits)
+  pre counts(n)
+  post out > hits.load(LoadOrdering.SeqCst())
+  n
+
+apply(g: (int) -> bool, n: int) -> int =
+  pre g(n)
+  n
+
+seen[T: Probe](x: T, n: int) -> int =
+  pre x.look()
+  n
+
+same[T: Eq](xs: List[T], ys: List[T], n: int) -> int =
+  pre xs == ys
+  n
+
+main() uses io =
+  let hits = Atomic[int](0)
+  let xs = [1, 2, 3]
+  var low = 1
+  low += 1
+  let a = f(hits, 3)
+  let b = apply(x -> x >= low, 2)
+  let c = apply(x -> xs.len() > x, 1)
+  let e = seen(Tally(hits: Atomic[int](0), n: 1), 5)
+  let g = same(xs, ys: [1, 2, 3], n: 6)
+  io.print("\(a) \(b) \(c) \(e) \(g) \(hits.load(LoadOrdering.SeqCst()))")

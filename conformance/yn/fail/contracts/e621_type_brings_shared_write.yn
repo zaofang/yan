@@ -1,0 +1,54 @@
+-- spec: 8.4, 10.2, 10.3
+-- rows: R1604
+-- note: the contract of `seen` calls `look` of its type parameter and the one of `same` compares, which calls `Eq` (10.3), so what runs is the impl for the type a call gives: `Plain` changes nothing, and `Tally`, whose `look` and `==` add to an `Atomic`, is refused at the call, passed on by `through` or held in a `Pair` too; no contract is an error, whatever impls the program has (#4790)
+-- expect: E621 at 48:11
+-- expect: E621 at 49:11
+-- expect: E621 at 50:11
+-- expect: E621 at 53:11
+
+trait Probe
+  look(self) -> bool
+
+type Plain = { n: int }
+
+type Tally = { hits: Atomic[int] }
+
+type Pair[T] = { a: T, b: T }
+
+impl Probe for Plain
+  look(self) -> bool = self.n >= 0
+
+impl Probe for Tally
+  look(self) -> bool =
+    self.hits.fetch_add(1, Ordering.SeqCst()) >= 0
+
+impl Eq for Tally
+  eq(self, other: Tally) -> bool = self.look() and other.look()
+
+impl[T: Probe] Probe for Pair[T]
+  look(self) -> bool = self.a.look() and self.b.look()
+
+seen[T: Probe](x: T) -> int =
+  pre x.look()
+  1
+
+through[T: Probe](x: T) -> int = seen(x)
+
+same[T: Eq](xs: List[T], ys: List[T]) -> int =
+  pre xs == ys
+  1
+
+tally() -> Tally = Tally(hits: Atomic[int](0))
+
+main() uses io =
+  let a = seen(Plain(n: 1))
+  let b = through(Pair(a: Plain(n: 1), b: Plain(n: 2)))
+  let c = same([1, 2], [1, 2])
+  -- the type of each of these brings `Tally.look`
+  let d = seen(tally())
+  let e = through(tally())
+  let f = seen(Pair(a: tally(), b: tally()))
+  -- and this one `Tally.eq`
+  let ts = [tally()]
+  let g = same(ts, [tally()])
+  io.print("\(a + b + c + d + e + f + g)")

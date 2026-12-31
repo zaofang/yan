@@ -1,0 +1,68 @@
+-- spec: 8.4, 4.6, 10.2
+-- rows: R1603
+-- note: `apply`, `run`, `hands` and `peek` have a contract that calls what they are given, so the caller answers for it: a function value that adds to an `Atomic`, prints, or writes a `var` is refused at the argument, passed on by `through` or held in a record too, and so are one that changes the `Atomic` the contract hands it and a `dyn` value whose impl does (#4790)
+-- expect: E621 at 53:17
+-- expect: E621 at 54:19
+-- expect: E621 at 55:17
+-- expect: E621 at 56:17
+-- expect: E621 at 59:15
+-- expect: E621 at 60:17
+-- expect: E621 at 63:16
+
+trait Probe
+  look(self) -> bool
+
+type Tally = { hits: Atomic[int] }
+
+impl Probe for Tally
+  look(self) -> bool =
+    self.hits.fetch_add(1, Ordering.SeqCst()) >= 0
+
+type Box = { f: (int) -> bool, n: int }
+
+apply(g: (int) -> bool, n: int) -> int uses io =
+  pre g(n)
+  io.print("\(n)")
+  n
+
+through(g: (int) -> bool) -> int uses io = apply(g, 3)
+
+holds(b: Box) -> bool =
+  let f = b.f
+  f(b.n)
+
+run(b: Box) -> int =
+  pre holds(b)
+  b.n
+
+hands(g: (Atomic[int]) -> bool, hits: Atomic[int]) -> int =
+  pre g(hits)
+  1
+
+peek(d: dyn Probe) -> int =
+  pre d.look()
+  1
+
+say(n: int) -> bool uses io =
+  io.print("effect")
+  n > 0
+
+main() uses io =
+  let hits = Atomic[int](0)
+  var n = 0
+  let a = apply(x -> hits.fetch_add(x, Ordering.SeqCst()) >= 0, 3)
+  let b = through(x -> hits.fetch_add(x, Ordering.SeqCst()) >= 0)
+  let c = apply(x -> say(x), 3)
+  let d = apply(x -> raised(&n) > x, 3)
+  -- reads change nothing
+  let e = apply(x -> x > n, 3)
+  let f = run(Box(f: x -> hits.fetch_add(x, Ordering.SeqCst()) >= 0, n: 2))
+  let g = hands(h -> h.fetch_add(1, Ordering.SeqCst()) >= 0, hits)
+  -- the impl for `Tally` adds to its `Atomic`
+  let t = Tally(hits: hits) as dyn Probe
+  let h = peek(t)
+  io.print("\(a + b + c + d + e + f + g + h)")
+
+raised(var n: int) -> int =
+  n += 1
+  n

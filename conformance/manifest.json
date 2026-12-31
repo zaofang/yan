@@ -23276,6 +23276,20 @@
    "expect": []
   },
   {
+   "path": "yn/pass/contracts/contract_reads_dyn.yn",
+   "kind": "pass",
+   "milestone": "M3",
+   "spec": [
+    "8.4",
+    "10.2"
+   ],
+   "rows": [
+    "R1603"
+   ],
+   "flags": [],
+   "expect": []
+  },
+  {
    "path": "yn/pass/contracts/ex_panics.yn",
    "kind": "pass",
    "milestone": "M3",
@@ -24436,6 +24450,129 @@
      "code": "E620",
      "line": 8,
      "col": 26
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/contracts/e621_contract_reaches_shared_write.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "8.4",
+    "5.4",
+    "6.3"
+   ],
+   "rows": [
+    "R1602"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E621",
+     "line": 21,
+     "col": 7
+    },
+    {
+     "code": "E621",
+     "line": 25,
+     "col": 7
+    },
+    {
+     "code": "E621",
+     "line": 29,
+     "col": 7
+    },
+    {
+     "code": "E621",
+     "line": 33,
+     "col": 7
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/contracts/e621_function_value_in_contract.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "8.4",
+    "4.6",
+    "10.2"
+   ],
+   "rows": [
+    "R1603"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E621",
+     "line": 53,
+     "col": 17
+    },
+    {
+     "code": "E621",
+     "line": 54,
+     "col": 19
+    },
+    {
+     "code": "E621",
+     "line": 55,
+     "col": 17
+    },
+    {
+     "code": "E621",
+     "line": 56,
+     "col": 17
+    },
+    {
+     "code": "E621",
+     "line": 59,
+     "col": 15
+    },
+    {
+     "code": "E621",
+     "line": 60,
+     "col": 17
+    },
+    {
+     "code": "E621",
+     "line": 63,
+     "col": 16
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/contracts/e621_type_brings_shared_write.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "8.4",
+    "10.2",
+    "10.3"
+   ],
+   "rows": [
+    "R1604"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E621",
+     "line": 48,
+     "col": 11
+    },
+    {
+     "code": "E621",
+     "line": 49,
+     "col": 11
+    },
+    {
+     "code": "E621",
+     "line": 50,
+     "col": 11
+    },
+    {
+     "code": "E621",
+     "line": 53,
+     "col": 11
     }
    ]
   },
@@ -30367,6 +30504,25 @@
    "flags": [],
    "expect": [],
    "stdout": "2\n12\n10\n3\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/contracts/contract_reads_shared.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "8.4",
+    "4.6",
+    "10.3"
+   ],
+   "rows": [
+    "R1602",
+    "R1603",
+    "R1604"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3 2 1 5 6 0\n",
    "exit": 0
   },
   {
@@ -39218,6 +39374,36 @@
      "code": "E621",
      "line": 32,
      "col": 25
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e621_loop_clause_reaches_shared_write.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "8.4"
+   ],
+   "rows": [
+    "R1602",
+    "R1603"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E621",
+     "line": 25,
+     "col": 19
+    },
+    {
+     "code": "E621",
+     "line": 26,
+     "col": 19
+    },
+    {
+     "code": "E621",
+     "line": 27,
+     "col": 19
     }
    ]
   },
