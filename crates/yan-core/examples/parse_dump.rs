@@ -143,6 +143,8 @@ fn fn_type(f: &FnType) -> String {
     node(
         "fntype",
         &[
+            b(f.par).into(),
+            b(f.once).into(),
             list(&f.params, |(c, t)| format!("({} {})", conv(*c), ty(t))),
             ty(&f.ret),
             opt(&f.uses, capset),
@@ -364,6 +366,7 @@ fn item(i: &Item) -> String {
         ItemKind::Trait(t) => node(
             "trait",
             &[
+                b(t.is_unsafe).into(),
                 vis(t.vis),
                 path(&t.path),
                 list(&t.tparams, tparam),
@@ -466,6 +469,7 @@ fn rhs(r: &Rhs) -> String {
         Rhs::Closure(c) => node(
             "closure",
             &[
+                b(c.once).into(),
                 list(&c.captures, |(cv, n, s)| {
                     format!("({} {n} {})", conv(*cv), sp(s))
                 }),

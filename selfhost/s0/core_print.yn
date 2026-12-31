@@ -128,7 +128,7 @@ p_cap(c: CapSet) -> str uses none =
     CapNames(v) -> ", ".join(v)
 
 p_fn_type(pl: Pools, f: FnType) -> str uses none =
-  "Fn(" + cm(f.params, (c) -> c.conv + " " + p_ty(pl, c.ty)) + ") -> " + p_ty(pl, f.ret) + opt(f.caps, (c) -> " uses " + p_cap(c)) + opt(f.failty, (t) -> " fail " + p_ty(pl, t))
+  (if f.is_par then "par " else "") + (if f.once then "once " else "") + "Fn(" + cm(f.params, (c) -> c.conv + " " + p_ty(pl, c.ty)) + ") -> " + p_ty(pl, f.ret) + opt(f.caps, (c) -> " uses " + p_cap(c)) + opt(f.failty, (t) -> " fail " + p_ty(pl, t))
 
 p_ty(pl: Pools, id: int) -> str uses none = p_ty_val(pl, pl.tys[id])
 
@@ -299,10 +299,11 @@ p_item_kind(pl: Pools, n: int, k: ItemKind) -> str uses none =
     ItemRecord(v, pth, tps, fs) -> p_line(n, p_vis(v) + "record " + p_path(pth) + p_tparams(pl, tps) + " " + p_fields(pl, fs))
     ItemSum(v, pth, tps, vs) -> p_line(n, p_vis(v) + "sum " + p_path(pth) + p_tparams(pl, tps) + " { " + cm(vs, (x) -> p_variant(pl, x)) + " }")
     ItemNewtype(v, pth, tps, t, pred) -> p_line(n, p_vis(v) + "newtype " + p_path(pth) + p_tparams(pl, tps) + " = " + p_ty(pl, t) + opt(pred, (e) -> " where " + p_expr(pl, e)))
-    ItemTrait(v, pth, tps, supers, assoc, sigs, derived) -> p_trait(pl, n, v, pth, tps, supers, assoc, sigs, derived)
+    ItemTrait(uns, v, pth, tps, supers, assoc, sigs, derived) -> p_trait(pl, n, uns, v, pth, tps, supers, assoc, sigs, derived)
     ItemImpl(is_unsafe, tps, tr, for_ty, assoc, fns) -> p_impl(pl, n, is_unsafe, tps, tr, for_ty, assoc, fns)
     ItemConst(v, pth, t, value) -> p_line(n, p_vis(v) + "const " + p_path(pth) + ": " + p_ty(pl, t) + " = " + p_const(value))
     ItemTest(pth, body) -> p_block(pl, n, "test " + p_path(pth) + " ", id: body)
+    ItemLazy(v, pth, t, init) -> p_line(n, p_vis(v) + "lazy " + p_path(pth) + ": " + p_ty(pl, t) + " = " + p_path(init))
     ItemExtern(abi, lib, link, items) -> p_extern(pl, n, abi, lib, link, items)
 
 p_variant(pl: Pools, v: Variant) -> str uses none =
@@ -316,8 +317,8 @@ p_item_fn(pl: Pools, n: int, kw: str, args: List[TArg], def: int) -> str uses no
   let f = pl.fns[def]
   p_function(pl, n, f, keyword: kw, brackets: p_tparams(pl, f.tparams))
 
-p_trait(pl: Pools, n: int, v: str, pth: List[str], tps: List[TParam], supers: List[Named], assoc: List[str], sigs: List[int], derived: Option[List[int]]) -> str uses none =
-  var head = p_vis(v) + "trait " + p_path(pth) + p_tparams(pl, tps)
+p_trait(pl: Pools, n: int, is_unsafe: bool, v: str, pth: List[str], tps: List[TParam], supers: List[Named], assoc: List[str], sigs: List[int], derived: Option[List[int]]) -> str uses none =
+  var head = p_vis(v) + (if is_unsafe then "unsafe " else "") + "trait " + p_path(pth) + p_tparams(pl, tps)
   if len(supers) > 0
     head = head + " is " + " + ".join(mp(supers, (s) -> p_named(pl, s)))
   var out = p_line(n, head + " {")
@@ -366,6 +367,7 @@ p_ext_item(pl: Pools, x: ExtItem) -> str uses none =
 p_ext_param(pl: Pools, p: ExtParam) -> str uses none =
   match p
     ExtValue(name, t) -> name + ": " + p_ty(pl, t)
+    ExtCount(name, t, views) -> name + ": " + p_ty(pl, t) + " = len(" + ", ".join(views) + ")"
     ExtCallback(name, escaping, t) -> name + ": " + (if escaping then "escaping" else "scoped") + " " + p_fn_type(pl, t)
 
 p_ext_fn(pl: Pools, attrs: List[Attr], is_safe: bool, name: str, params: List[ExtParam], variadic: bool, ret: int, froms: List[str], uses_none: bool, nonblocking: bool) -> str uses none =
@@ -451,12 +453,16 @@ p_rhs_text(pl: Pools, r: Rhs) -> str uses none =
     RhsProj(pp) -> p_place(pp)
     RhsCopy(pp) -> "copy " + p_place(pp)
     RhsMove(pp) -> "move " + p_place(pp)
+    RhsDyn(copies, pp) -> (if copies then "dyn copy " else "dyn move ") + p_place(pp)
+    RhsWiden(copies, pp) -> (if copies then "widen copy " else "widen move ") + p_place(pp)
     RhsClosure(_) -> ""
 
 p_rhs_line(pl: Pools, n: int, head: str, id: int) -> str uses none = p_rhs_line_val(pl, n, head, pl.rhss[id])
 
 p_rhs_line_val(pl: Pools, n: int, head: str, r: Rhs) -> str uses none =
   match r
+    RhsDyn(_, _) -> p_line(n, head + p_rhs_text(pl, r))
+    RhsWiden(_, _) -> p_line(n, head + p_rhs_text(pl, r))
     RhsClosure(c) -> p_closure(pl, n, head, c)
     RhsAtom(_) -> p_line(n, head + p_rhs_text(pl, r))
     RhsCall(_) -> p_line(n, head + p_rhs_text(pl, r))
@@ -470,7 +476,7 @@ p_rhs_line_val(pl: Pools, n: int, head: str, r: Rhs) -> str uses none =
 
 p_closure(pl: Pools, n: int, head: str, c: Closure) -> str uses none =
   let caps = " ".join(mp(c.captures, (x) -> x.conv + " " + x.name))
-  let s = head + "fn [" + caps + "](" + cm(c.params, (p) -> p_param(pl, p)) + ") -> " + p_ty(pl, c.ret) + opt(c.caps, (u) -> " uses " + p_cap(u)) + opt(c.failty, (e) -> " fail " + p_ty(pl, e)) + " "
+  let s = head + (if c.once then "once " else "") + "fn [" + caps + "](" + cm(c.params, (p) -> p_param(pl, p)) + ") -> " + p_ty(pl, c.ret) + opt(c.caps, (u) -> " uses " + p_cap(u)) + opt(c.failty, (e) -> " fail " + p_ty(pl, e)) + " "
   p_block(pl, n, s, id: c.body)
 
 p_asm_operand(o: AsmOperand) -> str uses none =

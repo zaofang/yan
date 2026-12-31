@@ -18,7 +18,7 @@ type CapSet = CapNone() | CapNames(names: List[str])
 
 type ConvTy = { conv: str, ty: int }
 
-type FnType = { params: List[ConvTy], ret: int, caps: Option[CapSet], failty: Option[int] }
+type FnType = { is_par: bool, once: bool, params: List[ConvTy], ret: int, caps: Option[CapSet], failty: Option[int] }
 
 type Ty = TyNamed(n: Named) | TyTuple(v: List[int]) | TyDyn(n: Named) | TyFn(f: FnType) | TyRefined(name: str, ty: int, pred: Expr) | TyUnion(v: List[int])
 
@@ -55,12 +55,12 @@ type FnDef = { vis: str, is_unsafe: bool, path: List[str], name_span: Span, tpar
 
 type AssocTy = { name: str, ty: int }
 
-type ExtParam = ExtValue(name: str, ty: int) | ExtCallback(name: str, escaping: bool, ty: FnType)
+type ExtParam = ExtValue(name: str, ty: int) | ExtCount(name: str, ty: int, views: List[str]) | ExtCallback(name: str, escaping: bool, ty: FnType)
 
 type ExtItem = ExtFn(attrs: List[Attr], is_safe: bool, name: str, params: List[ExtParam], variadic: bool, ret: int, froms: List[str], uses_none: bool, nonblocking: bool) | ExtType(name: str, dropfn: List[str]) | ExtStatic(is_safe: bool, name: str, ty: int)
 
 --- `ItemFn` is `fn`, `gen` or `inst fn` by `kw`; only `inst` has `args`. One variant: four variants holding a `FnDef` make the native build run out of memory.
-type ItemKind = ItemFn(kw: str, args: List[TArg], def: int) | ItemRecord(vis: str, path: List[str], tparams: List[TParam], fields: List[Field]) | ItemSum(vis: str, path: List[str], tparams: List[TParam], variants: List[Variant]) | ItemNewtype(vis: str, path: List[str], tparams: List[TParam], ty: int, pred: Option[Expr]) | ItemTrait(vis: str, path: List[str], tparams: List[TParam], supers: List[Named], assoc: List[str], sigs: List[int], derived: Option[List[int]]) | ItemImpl(is_unsafe: bool, tparams: List[TParam], trait_ref: Named, for_ty: int, assoc: List[AssocTy], fns: List[int]) | ItemConst(vis: str, path: List[str], ty: int, value: ConstVal) | ItemTest(path: List[str], body: int) | ItemExtern(abi: str, lib: str, link: Option[str], items: List[ExtItem])
+type ItemKind = ItemFn(kw: str, args: List[TArg], def: int) | ItemRecord(vis: str, path: List[str], tparams: List[TParam], fields: List[Field]) | ItemSum(vis: str, path: List[str], tparams: List[TParam], variants: List[Variant]) | ItemNewtype(vis: str, path: List[str], tparams: List[TParam], ty: int, pred: Option[Expr]) | ItemTrait(is_unsafe: bool, vis: str, path: List[str], tparams: List[TParam], supers: List[Named], assoc: List[str], sigs: List[int], derived: Option[List[int]]) | ItemImpl(is_unsafe: bool, tparams: List[TParam], trait_ref: Named, for_ty: int, assoc: List[AssocTy], fns: List[int]) | ItemConst(vis: str, path: List[str], ty: int, value: ConstVal) | ItemLazy(vis: str, path: List[str], ty: int, init: List[str]) | ItemTest(path: List[str], body: int) | ItemExtern(abi: str, lib: str, link: Option[str], items: List[ExtItem])
 
 type Item = { attrs: List[Attr], kind: ItemKind, span: Span }
 
@@ -78,9 +78,9 @@ type CtorField = { name: str, a: Atom }
 
 type Capture = { conv: str, name: str, span: Span }
 
-type Closure = { captures: List[Capture], params: List[Param], ret: int, caps: Option[CapSet], failty: Option[int], body: int }
+type Closure = { once: bool, captures: List[Capture], params: List[Param], ret: int, caps: Option[CapSet], failty: Option[int], body: int }
 
-type Rhs = RhsAtom(a: Atom) | RhsCall(c: Call) | RhsProp(call: Call, via: Option[List[str]], drops: List[str]) | RhsTry(c: Call) | RhsRest(root: str, moved: List[List[str]]) | RhsCtor(c: Ctor) | RhsProj(pl: Place) | RhsCopy(pl: Place) | RhsMove(pl: Place) | RhsClosure(c: Closure)
+type Rhs = RhsAtom(a: Atom) | RhsCall(c: Call) | RhsProp(call: Call, via: Option[List[str]], drops: List[str]) | RhsTry(c: Call) | RhsRest(root: str, moved: List[List[str]]) | RhsCtor(c: Ctor) | RhsProj(pl: Place) | RhsCopy(pl: Place) | RhsMove(pl: Place) | RhsDyn(copies: bool, pl: Place) | RhsWiden(copies: bool, pl: Place) | RhsClosure(c: Closure)
 
 type FieldPat = { name: str, pat: Pat }
 
@@ -113,7 +113,7 @@ type Opened = { at: int, empty: bool }
 type FnRest = { def: int, targs: List[TArg] }
 
 item_starts() -> List[str] uses none =
-  ["fn", "gen", "record", "sum", "newtype", "trait", "impl", "const", "test", "unsafe", "pub", "@"]
+  ["fn", "gen", "record", "sum", "newtype", "trait", "impl", "const", "lazy", "test", "unsafe", "pub", "@"]
 
 --- Parses one file. Lexer errors and the first error of each item are diagnostics; recovery is at items.
 parse(src: str) -> Parsed uses none =
@@ -378,9 +378,9 @@ item_kind(var p: P, v: str, is_unsafe: bool) -> ItemKind fail PErr =
     if eat_kw(&p, "where")
       pred = Some(expr(&p)?)
     return ItemNewtype(vis: v, path: pth, tparams: tps, ty: t, pred: pred)
-  if kw == "trait" and not is_unsafe
+  if kw == "trait"
     advance(&p)
-    return trait_rest(&p, v)?
+    return trait_rest(&p, v, is_unsafe)?
   if kw == "impl" and not has_vis
     advance(&p)
     return impl_rest(&p, is_unsafe)?
@@ -392,6 +392,13 @@ item_kind(var p: P, v: str, is_unsafe: bool) -> ItemKind fail PErr =
     expect_punct(&p, "=")?
     let value = const_val(&p)?
     return ItemConst(vis: v, path: pth, ty: t, value: value)
+  if kw == "lazy" and not is_unsafe
+    advance(&p)
+    let pth = path(&p)?
+    expect_punct(&p, ":")?
+    let t = ty(&p)?
+    expect_punct(&p, "=")?
+    return ItemLazy(vis: v, path: pth, ty: t, init: path(&p)?)
   if kw == "test" and not has_vis and not is_unsafe
     advance(&p)
     let pth = path(&p)?
@@ -620,7 +627,7 @@ tparam_list(var p: P) -> List[TParam] fail PErr =
     fail unexpected(p, "a type parameter")
   out
 
-trait_rest(var p: P, v: str) -> ItemKind fail PErr =
+trait_rest(var p: P, v: str, is_unsafe: bool) -> ItemKind fail PErr =
   let pth = path(&p)?
   let tps = tparam_list(&p)?
   var supers: List[Named] = []
@@ -634,8 +641,13 @@ trait_rest(var p: P, v: str) -> ItemKind fail PErr =
   while eat_kw(&p, "type")
     assoc.append(name(&p)?)
   var sigs: List[int] = []
-  while eat_kw(&p, "fn")
-    sigs.append(fn_rest(&p, "private", False, False, False, False)?.def)
+  loop
+    let uns = eat_kw(&p, "unsafe")
+    if not eat_kw(&p, "fn")
+      if uns
+        fail unexpected(p, "`fn`")
+      break
+    sigs.append(fn_rest(&p, "private", is_unsafe: uns, item: False, is_gen: False, inst: False)?.def)
   var derived: Option[List[int]] = None
   if eat_kw(&p, "derived")
     let inner = p.pos
@@ -644,7 +656,7 @@ trait_rest(var p: P, v: str) -> ItemKind fail PErr =
     close(&p, "}", inner)?
     derived = Some(fns)
   close(&p, "}", open)?
-  ItemTrait(vis: v, path: pth, tparams: tps, supers: supers, assoc: assoc, sigs: sigs, derived: derived)
+  ItemTrait(is_unsafe: is_unsafe, vis: v, path: pth, tparams: tps, supers: supers, assoc: assoc, sigs: sigs, derived: derived)
 
 methods(var p: P) -> List[int] fail PErr =
   var fns: List[int] = []
@@ -725,9 +737,13 @@ xitem(var p: P) -> ExtItem fail PErr =
         let escaping = is_kw(p, "escaping")
         advance(&p)
         expect_kw(&p, "Fn")?
-        params.append(ExtCallback(name: pn, escaping: escaping, ty: fn_type(&p)?))
+        params.append(ExtCallback(name: pn, escaping: escaping, ty: fn_type(&p, is_par: False, once: False)?))
       else
-        params.append(ExtValue(name: pn, ty: ty(&p)?))
+        let t = ty(&p)?
+        if eat_punct(&p, "=")
+          params.append(ExtCount(name: pn, ty: t, views: count_views(&p)?))
+        else
+          params.append(ExtValue(name: pn, ty: t))
       if not eat_punct(&p, ",")
         break
   close(&p, ")", open)?
@@ -740,6 +756,18 @@ xitem(var p: P) -> ExtItem fail PErr =
     advance(&p)
   let nonblocking = eat_kw(&p, "nonblocking")
   ExtFn(attrs: attrs, is_safe: is_safe, name: n, params: params, variadic: variadic, ret: ret, froms: froms, uses_none: uses_none, nonblocking: nonblocking)
+
+--- After `name: T =` in an extern item: `len(v, ...)`, the views the count is bound to (12.5).
+count_views(var p: P) -> List[str] fail PErr =
+  expect_kw(&p, "len")?
+  let open = p.pos
+  expect_punct(&p, "(")?
+  var views: List[str] = []
+  views.append(name(&p)?)
+  while eat_punct(&p, ",")
+    views.append(name(&p)?)
+  close(&p, ")", open)?
+  views
 
 --- Types.
 
@@ -796,7 +824,15 @@ ty_val(var p: P) -> Ty fail PErr =
     return TyTuple(v: types_in_parens(&p)?)
   if is_kw(p, "Fn") and next_is_paren
     advance(&p)
-    return TyFn(f: fn_type(&p)?)
+    return TyFn(f: fn_type(&p, is_par: False, once: False)?)
+  -- `par`, `once` or `par once` before `Fn` (R436, R815).
+  let is_par = is_kw(p, "par") and (next_is_kw(p, "Fn") or next_is_kw(p, "once"))
+  let k = if is_par then 1 else 0
+  let once = kind_at(p, k) == "name" and text_at(p, k) == "once" and kind_at(p, k + 1) == "name" and text_at(p, k + 1) == "Fn"
+  if is_par or once
+    for _ in range(k + (if once then 2 else 1))
+      advance(&p)
+    return TyFn(f: fn_type(&p, is_par: is_par, once: once)?)
   if eat_kw(&p, "dyn")
     return TyDyn(n: named(&p)?)
   if is_punct(p, "{")
@@ -823,8 +859,8 @@ fail_ty(var p: P) -> int fail PErr =
   p.pl.tys.append(TyUnion(v: alts))
   len(p.pl.tys) - 1
 
---- After `Fn`.
-fn_type(var p: P) -> FnType fail PErr =
+--- After `Fn`, or `par Fn`, `once Fn` or `par once Fn`.
+fn_type(var p: P, is_par: bool, once: bool) -> FnType fail PErr =
   var params: List[ConvTy] = []
   let o = begin_list(&p, "(", ")")?
   if not o.empty
@@ -839,7 +875,7 @@ fn_type(var p: P) -> FnType fail PErr =
   var failty: Option[int] = None
   if eat_kw(&p, "fail")
     failty = Some(fail_ty(&p)?)
-  FnType(params: params, ret: ret, caps: caps, failty: failty)
+  FnType(is_par: is_par, once: once, params: params, ret: ret, caps: caps, failty: failty)
 
 --- SPEC-Q: `uses a, b` inside a parameter or type-argument list is ambiguous with the list's own commas.
 --- A comma continues the set unless the next name is followed by `:`, `[` or `.`, or is not a plain name.
@@ -1050,6 +1086,8 @@ assign_target(r: Rhs) -> List[Place] uses none =
     RhsCtor(c) -> []
     RhsCopy(c) -> []
     RhsMove(c) -> []
+    RhsDyn(_, _) -> []
+    RhsWiden(_, _) -> []
     RhsClosure(c) -> []
 
 atom_place(a: Atom) -> List[Place] uses none =
@@ -1102,6 +1140,13 @@ rhs_val(var p: P) -> Rhs fail PErr =
     return RhsCopy(pl: place(&p)?)
   if eat_kw(&p, "move")
     return RhsMove(pl: place(&p)?)
+  if eat_kw(&p, "dyn")
+    let copies = copy_or_move(&p)?
+    return RhsDyn(copies: copies, pl: place(&p)?)
+  if is_kw(p, "widen") and (next_is_kw(p, "copy") or next_is_kw(p, "move"))
+    advance(&p)
+    let copies = copy_or_move(&p)?
+    return RhsWiden(copies: copies, pl: place(&p)?)
   if is_kw(p, "rest") and kind_at(p, 2) == "name" and text_at(p, 2) == "except"
     advance(&p)
     let root = name(&p)?
@@ -1113,7 +1158,12 @@ rhs_val(var p: P) -> Rhs fail PErr =
     return RhsRest(root: root, moved: moved)
   if is_kw(p, "fn") and next_is_punct(p, "[")
     advance(&p)
-    return RhsClosure(c: closure_rest(&p)?)
+    return RhsClosure(c: closure_rest(&p, False)?)
+  -- A closure literal marked `once` (R816).
+  if is_kw(p, "once") and next_is_kw(p, "fn") and kind_at(p, 2) == "punct" and text_at(p, 2) == "["
+    advance(&p)
+    advance(&p)
+    return RhsClosure(c: closure_rest(&p, True)?)
   if is_punct(p, "(")
     let at = span_now(p)
     let atoms = tuple_atoms(&p)?
@@ -1248,8 +1298,15 @@ place(var p: P) -> Place fail PErr =
       return Place(root: root, root_span: root_span, projs: projs)
   Place(root: root, root_span: root_span, projs: projs)
 
---- After `fn`.
-closure_rest(var p: P) -> Closure fail PErr =
+--- True for `copy`, false for `move`.
+copy_or_move(var p: P) -> bool fail PErr =
+  if eat_kw(&p, "copy")
+    return True
+  expect_kw(&p, "move")?
+  False
+
+--- After `fn`, or `once fn`.
+closure_rest(var p: P, once: bool) -> Closure fail PErr =
   let open = p.pos
   expect_punct(&p, "[")?
   var captures: List[Capture] = []
@@ -1265,7 +1322,7 @@ closure_rest(var p: P) -> Closure fail PErr =
   var failty: Option[int] = None
   if eat_kw(&p, "fail")
     failty = Some(fail_ty(&p)?)
-  Closure(captures: captures, params: ps, ret: ret, caps: caps, failty: failty, body: block(&p)?)
+  Closure(once: once, captures: captures, params: ps, ret: ret, caps: caps, failty: failty, body: block(&p)?)
 
 --- Atoms, expressions, patterns, constants.
 

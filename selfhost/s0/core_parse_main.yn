@@ -87,7 +87,7 @@ d_capset(c: CapSet) -> str uses none =
     CapNames(v) -> node("names", [d_names(v)])
 
 d_fn_type(pl: Pools, f: FnType) -> str uses none =
-  node("fntype", [dl(f.params, (c) -> "(" + c.conv + " " + d_ty(pl, c.ty) + ")"), d_ty(pl, f.ret), dopt(f.caps, (c) -> d_capset(c)), dopt(f.failty, (t) -> d_ty(pl, t))])
+  node("fntype", [d_bool(f.is_par), d_bool(f.once), dl(f.params, (c) -> "(" + c.conv + " " + d_ty(pl, c.ty) + ")"), d_ty(pl, f.ret), dopt(f.caps, (c) -> d_capset(c)), dopt(f.failty, (t) -> d_ty(pl, t))])
 
 d_ty(pl: Pools, id: int) -> str uses none = d_ty_val(pl, pl.tys[id])
 
@@ -148,6 +148,7 @@ d_field(pl: Pools, f: Field) -> str uses none =
 d_ext_param(pl: Pools, p: ExtParam) -> str uses none =
   match p
     ExtValue(n, t) -> node("xvalue", [n, d_ty(pl, t)])
+    ExtCount(n, t, views) -> node("xcount", [n, d_ty(pl, t), " ".join(views)])
     ExtCallback(n, esc_flag, t) -> node("xcallback", [n, d_bool(esc_flag), d_fn_type(pl, t)])
 
 d_ext_item(pl: Pools, x: ExtItem) -> str uses none =
@@ -162,10 +163,11 @@ d_item_kind(pl: Pools, k: ItemKind) -> str uses none =
     ItemRecord(v, pth, tps, fs) -> node("record", [v, d_path(pth), dl(tps, (t) -> d_tparam(pl, t)), dl(fs, (f) -> d_field(pl, f))])
     ItemSum(v, pth, tps, vs) -> node("sum", [v, d_path(pth), dl(tps, (t) -> d_tparam(pl, t)), dl(vs, (x) -> node("variant", [x.name, dopt(x.fields, (f) -> dl(f, (y) -> d_field(pl, y)))]))])
     ItemNewtype(v, pth, tps, t, pred) -> node("newtype", [v, d_path(pth), dl(tps, (x) -> d_tparam(pl, x)), d_ty(pl, t), dopt(pred, (e) -> d_expr(pl, e))])
-    ItemTrait(v, pth, tps, supers, assoc, sigs, derived) -> node("trait", [v, d_path(pth), dl(tps, (x) -> d_tparam(pl, x)), dl(supers, (s) -> d_named(pl, s)), d_names(assoc), dl(sigs, (f) -> d_fn_def(pl, f)), dopt(derived, (fns) -> dl(fns, (f) -> d_fn_def(pl, f)))])
+    ItemTrait(uns, v, pth, tps, supers, assoc, sigs, derived) -> node("trait", [d_bool(uns), v, d_path(pth), dl(tps, (x) -> d_tparam(pl, x)), dl(supers, (s) -> d_named(pl, s)), d_names(assoc), dl(sigs, (f) -> d_fn_def(pl, f)), dopt(derived, (fns) -> dl(fns, (f) -> d_fn_def(pl, f)))])
     ItemImpl(is_unsafe, tps, tr, for_ty, assoc, fns) -> node("impl", [d_bool(is_unsafe), dl(tps, (x) -> d_tparam(pl, x)), d_named(pl, tr), d_ty(pl, for_ty), dl(assoc, (a) -> "(" + a.name + " " + d_ty(pl, a.ty) + ")"), dl(fns, (f) -> d_fn_def(pl, f))])
     ItemConst(v, pth, t, value) -> node("const", [v, d_path(pth), d_ty(pl, t), d_const(value)])
     ItemTest(pth, body) -> node("test", [d_path(pth), d_block(pl, body)])
+    ItemLazy(v, pth, t, init) -> node("lazy", [v, d_path(pth), d_ty(pl, t), d_path(init)])
     ItemExtern(abi, lib, link, items) -> node("extern", [q(abi), lib, dopt(link, (s) -> q(s)), dl(items, (x) -> d_ext_item(pl, x))])
 
 d_item_fn(pl: Pools, kw: str, args: List[TArg], def: int) -> str uses none =
@@ -202,7 +204,9 @@ d_rhs_val(pl: Pools, r: Rhs) -> str uses none =
     RhsProj(pl) -> node("proj", [d_place(pl)])
     RhsCopy(pl) -> node("copy", [d_place(pl)])
     RhsMove(pl) -> node("move", [d_place(pl)])
-    RhsClosure(c) -> node("closure", [dl(c.captures, (x) -> "(" + x.conv + " " + x.name + " " + d_span(x.span) + ")"), dl(c.params, (p) -> d_param(pl, p)), d_ty(pl, c.ret), dopt(c.caps, (x) -> d_capset(x)), dopt(c.failty, (t) -> d_ty(pl, t)), d_block(pl, c.body)])
+    RhsDyn(copies, pl) -> node(if copies then "dyn_copy" else "dyn_move", [d_place(pl)])
+    RhsWiden(copies, pl) -> node(if copies then "widen_copy" else "widen_move", [d_place(pl)])
+    RhsClosure(c) -> node("closure", [d_bool(c.once), dl(c.captures, (x) -> "(" + x.conv + " " + x.name + " " + d_span(x.span) + ")"), dl(c.params, (p) -> d_param(pl, p)), d_ty(pl, c.ret), dopt(c.caps, (x) -> d_capset(x)), dopt(c.failty, (t) -> d_ty(pl, t)), d_block(pl, c.body)])
 
 d_pat(p: Pat) -> str uses none =
   match p

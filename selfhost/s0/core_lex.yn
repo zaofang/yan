@@ -1,6 +1,6 @@
 --- S0 Yan Core reader, slice 1 (#1505): the lexer of crates/yan-core/src/lexer.rs, ported. Library part:
 --- `core_lex_main.yn` prints the token stream, `core_parse_main.yn` parses. Positions are bytes, as in Rust;
---- the source is read as chars. The files are concatenated by the check scripts (`use .sibling` is E017).
+--- the source is read as chars. The files are concatenated by tools/selfhost_parity.py (`use .sibling` is E017).
 
 type Token = { kind: str, text: str, line: int, col: int, end_line: int, end_col: int, start: int, end: int }
 

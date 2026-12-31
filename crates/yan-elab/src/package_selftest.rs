@@ -647,3 +647,30 @@ fn a_copied_items_diagnostics_name_its_module() {
         .collect();
     assert_eq!(e283, [("m1", true, 2)], "{d:?}");
 }
+
+/// An item copied from another module keeps the spans of its own source, which may lie past the
+/// ends of the lines of the module it is copied into (#1739).
+#[test]
+fn an_error_in_a_copied_item_reads_no_span_of_the_wrong_source() {
+    let main = "f() -> int =\n  reader.size(\"a\")\n";
+    let reader =
+        "same(s: str) -> str = s.copy()\n\npub size(s: str) -> int =\n  len(same(same(same(s))))\n";
+    let load = |n: &str| (n == "reader").then(|| parse_yn(reader));
+    let env = PackageEnv {
+        this: "main".into(),
+        modules: ["main".into(), "reader".into()].to_vec(),
+        options: Vec::new(),
+        deps: Vec::new(),
+        load: &load,
+    };
+    let strict = Options {
+        strict: true,
+        ..Options::default()
+    };
+    let (_, _, ds) = elaborate_pkg("main.yn", main, &parse_yn(main), strict, None, Some(&env))
+        .unwrap_or_else(|e| panic!("{}", e.what));
+    assert_eq!(
+        ds.iter().map(|d| d.code.as_str()).collect::<Vec<_>>(),
+        ["E504"]
+    );
+}

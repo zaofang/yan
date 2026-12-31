@@ -233,8 +233,12 @@ pub(crate) fn extent(e: &j::Expr, cx: &Cx) -> Span {
     // Parentheses around the first and last operands lie outside their spans.
     let line = cx.src.lines().nth(span.line as usize - 1).unwrap_or("");
     let (mut from, mut to) = (span.col as usize - 1, span.end_col as usize - 1);
+    // An item copied from another module keeps the spans of that module's source.
+    let Some(inside) = line.get(from..to) else {
+        return span;
+    };
     let (mut depth, mut low) = (0i32, 0i32);
-    for c in line[from..to].chars() {
+    for c in inside.chars() {
         depth += match c {
             '(' => 1,
             ')' => -1,
