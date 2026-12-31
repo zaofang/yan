@@ -229,7 +229,7 @@ impl Lower<'_, '_, '_> {
     /// The receiver is a local whose type has a trait method `m`.
     fn has_trait_method(&self, b: &j::Expr, m: &str) -> bool {
         self.ty_of_local(b)
-            .is_some_and(|t| self.trait_method(&t, m).is_some())
+            .is_some_and(|t| !self.methods_of(&t, m).is_empty())
     }
 
     /// The receiver is a local of a type parameter bounded by a std trait that declares `m` but
@@ -405,7 +405,7 @@ impl Lower<'_, '_, '_> {
         // found at the type's step, before a function of this module or the prelude (17.2,
         // R1028, #2679); one a std bound cannot type is E017 below, not this module's function.
         let own_method = recv_ty.as_ref().is_some_and(|t| {
-            self.method_of(t, m).is_some() || self.g.std_bound(t, m, &self.sig.tparams).is_some()
+            !self.methods_of(t, m).is_empty() || self.g.std_bound(t, m, &self.sig.tparams).is_some()
         });
         // The module that declares the receiver's type is searched before this module (17.2, R1028).
         if self.g.fns.contains_key(m) && recv_decl.is_none() && !own_method {
@@ -430,7 +430,14 @@ impl Lower<'_, '_, '_> {
         self.dict_places.clear();
         let (p, t) = self.place(b)?;
         let mut stores = mem::take(&mut self.dict_places);
-        if let Some((tr, sig)) = self.method_of(&t, m) {
+        let of = self.methods_of(&t, m);
+        if let [(a, _), (b, _), ..] = of.as_slice() {
+            let ty = self.ty_text(&t).to_string();
+            let msg = yan_diag::message("E250.method", &[("t", &ty), ("m", m), ("a", a), ("b", b)]);
+            self.err("E250", name_at, msg);
+            return Ok((Rhs::Proj(p), Ty::Err, None));
+        }
+        if let Some((tr, sig)) = of.into_iter().next() {
             if let Some(name) = self.g.deprecated_method(&t, m) {
                 let item = self.item.clone();
                 let msg = yan_diag::message("W815", &[("name", &name)]);

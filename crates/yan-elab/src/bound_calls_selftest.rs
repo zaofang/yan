@@ -124,3 +124,41 @@ main() uses io = io.print(\"\\([1, 2].mean2())\")
 ";
     assert_eq!(run(src), (Vec::new(), "0.5\n".to_owned()));
 }
+
+const TWO_TRAITS: &str = "trait A
+  go(self) -> int
+
+trait B
+  go(self, tail: int) -> str
+
+type P = { v: int }
+
+impl A for P
+  go(self) -> int = self.v
+
+impl B for P
+  go(self, tail: int) -> str = \"b\\(tail)\"
+
+through_a[T: A](x: T) -> int = x.go()
+
+through_b[T: B](x: T) -> str = x.go(2)
+";
+
+#[test]
+fn each_impl_is_checked_against_its_own_trait() {
+    // Both impls give `P` a `go`, with two signatures (#4804).
+    let main = "\nmain() uses io = io.print(\"\\(through_a(P(v: 1))) \\(through_b(P(v: 1)))\")\n";
+    let src = format!("{TWO_TRAITS}{main}");
+    assert_eq!(run(&src), (Vec::new(), "1 b2\n".to_owned()));
+}
+
+#[test]
+fn a_call_that_two_traits_could_answer_is_e250() {
+    let calls = "\none(p: P) -> int = p.go()\n\ntwo[T: A + B](x: T) -> int = x.go()\n";
+    let (_, d) = yn(&format!("{TWO_TRAITS}{calls}"));
+    let got: Vec<_> = (d.iter())
+        .filter(|d| d.code.starts_with('E'))
+        .map(|d| (d.code.as_str(), d.span.line, d.span.col))
+        .collect();
+    assert_eq!(got, [("E250", 19, 22), ("E250", 21, 32)]);
+}

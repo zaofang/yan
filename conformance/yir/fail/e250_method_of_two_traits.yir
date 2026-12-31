@@ -1,0 +1,38 @@
+-- spec: 17.2, 3.5
+-- rows: R1611
+-- note: `P.go` and a bare `go` name no trait, and two traits give `P` a `go`, so each call is E250; `A.go` and `B.go` name one (#4804)
+-- expect: E250 at 35:18
+-- expect: E250 at 36:18
+
+module conf.e250_method_of_two_traits
+
+trait A {
+    fn go(let self: Self) -> i64
+}
+
+trait B {
+    fn go(let self: Self) -> i64
+}
+
+record P { v: i64 }
+
+impl A for P {
+    fn go(let self: P) -> i64 {
+        ret 1
+    }
+}
+
+impl B for P {
+    fn go(let self: P) -> i64 {
+        ret 2
+    }
+}
+
+fn main() -> Unit {
+    let p: P = P { v: 1 }
+    let a: i64 = A.go(let p)
+    let b: i64 = B.go(let p)
+    let c: i64 = P.go(let p)
+    let d: i64 = go(let p)
+    ret ()
+}

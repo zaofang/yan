@@ -283,6 +283,21 @@ impl<'m> Methods<'m> {
         Some(Sig::new(name, body, typed))
     }
 
+    /// The traits of the bodies `targets` that a value of type `receiver` may run, each once.
+    fn givers(&self, targets: &[(String, Edge)], receiver: Option<&Type>) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for (key, _) in targets {
+            let tr = match (self.impl_of(key), receiver) {
+                (Some(i), Some(r)) if instance(i, r) => i.trait_.path.join("."),
+                _ => continue,
+            };
+            if !tr.is_empty() && !out.contains(&tr) {
+                out.push(tr);
+            }
+        }
+        out
+    }
+
     /// The impl that holds body `key`, if it is an impl's.
     fn impl_of(&self, key: &str) -> Option<&'m Impl> {
         self.impls.get(key).copied()
@@ -679,6 +694,17 @@ impl<'m> Cx<'_, 'm> {
             self.dispatches(c);
         }
         let (name, receiver) = (c.path.join("."), self.receiver(c));
+        // Two traits give the receiver's type this method, and the call names neither (R1342).
+        if let [a, b, ..] = self.g.methods.givers(&targets, receiver).as_slice() {
+            let t = receiver.map(type_text).unwrap_or_default();
+            let m = c.path.last().map(String::as_str).unwrap_or_default();
+            let msg = yan_diag::message(
+                "E250.method_core",
+                &[("t", &t), ("m", m), ("a", a), ("b", b)],
+            );
+            self.err("E250", c.span, msg);
+            return (targets, None);
+        }
         let module = &self.g.module;
         let sig = (self.g.methods).signature(module, &name, &targets, receiver, &self.g.traits);
         (targets, sig)

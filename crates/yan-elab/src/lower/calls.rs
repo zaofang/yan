@@ -611,34 +611,45 @@ impl Lower<'_, '_, '_> {
         ))
     }
 
-    /// The signature of method `m` on `t` from an `impl`, or from a bound of a type parameter.
-    pub(super) fn trait_method(&self, t: &Ty, m: &str) -> Option<Sig> {
-        self.method_of(t, m).map(|(_, s)| s)
-    }
-
-    /// The trait that gives `t` its method `m`, and the method's signature at `t`.
-    pub(super) fn method_of(&self, t: &Ty, m: &str) -> Option<(String, Sig)> {
-        if let Some(s) = self.g.methods.get(&(t.to_string(), m.to_owned())) {
-            return Some(s.clone());
-        }
+    /// Each trait that gives `t` a method `m`, through an `impl` or a bound of a type parameter,
+    /// and the method's signature at `t`. A call has one trait to name; two are E250 (R1342).
+    pub(super) fn methods_of(&self, t: &Ty, m: &str) -> Vec<(String, Sig)> {
         match t {
-            Ty::Param(_) | Ty::Dyn(..) => self.bound_method(t, m),
-            _ => self.g.generic_method(t, m),
+            Ty::Param(_) | Ty::Dyn(..) => self.bound_methods(t, m),
+            _ => {
+                let own = self.g.methods.get(&(t.to_string(), m.to_owned()));
+                let mut of: Vec<_> = own.into_iter().flatten().cloned().collect();
+                for (tr, s) in self.g.generic_methods(t, m) {
+                    // Two impls of one trait for `t` overlap, which is E220 at the second.
+                    if of.iter().all(|(o, _)| *o != tr) {
+                        of.push((tr, s));
+                    }
+                }
+                of
+            }
         }
     }
 
-    /// The trait that declares method `m` of type parameter or `dyn` type `t`, through a bound
+    /// Each trait that declares method `m` of type parameter or `dyn` type `t`, through a bound
     /// or its supertraits, and the method's signature there at `t`: the call names that trait
     /// in Yan Core, `Same.same(let x, let y)` (#2679).
-    pub(super) fn bound_method(&self, t: &Ty, m: &str) -> Option<(String, Sig)> {
+    fn bound_methods(&self, t: &Ty, m: &str) -> Vec<(String, Sig)> {
         let bounds = match t {
-            Ty::Param(p) => &self.sig.tparams.iter().find(|(n, _)| n == p)?.1,
+            Ty::Param(p) => match self.sig.tparams.iter().find(|(n, _)| n == p) {
+                Some((_, bounds)) => bounds,
+                None => return Vec::new(),
+            },
             // A method of `dyn Trait` is one of the trait or its supertraits (RFC 0127 D2).
             Ty::Dyn(tr, _) => &vec![crate::tybounds::Bound::plain(tr.clone())],
-            _ => return None,
+            _ => return Vec::new(),
         };
-        let mut bounds = bounds.iter().flat_map(|b| self.g.with_supers(b, t));
-        bounds.find_map(|b| {
+        let mut seen: Vec<crate::tybounds::Bound> = Vec::new();
+        for b in bounds.iter().flat_map(|b| self.g.with_supers(b, t)) {
+            if !seen.contains(&b) {
+                seen.push(b);
+            }
+        }
+        let of = seen.into_iter().filter_map(|b| {
             let (_, s) = self.g.trait_sigs(&b.tr)?.iter().find(|(n, _)| n == m)?;
             let mut map = vec![("Self".to_owned(), t.clone())];
             let ps = self.g.trait_params.get(&b.tr).into_iter().flatten();
@@ -654,8 +665,9 @@ impl Lower<'_, '_, '_> {
             }
             s.ret = s.ret.subst(&map);
             s.fail = s.fail.map(|f| f.subst(&map));
-            Some((b.tr.clone(), s))
-        })
+            Some((b.tr, s))
+        });
+        of.collect()
     }
 
     /// `t` implements trait `b`: an `impl`, or a type parameter bounded by it.
