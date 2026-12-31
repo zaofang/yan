@@ -1,0 +1,3 @@
+main() =
+  let t = time.now()
+  assert t == t

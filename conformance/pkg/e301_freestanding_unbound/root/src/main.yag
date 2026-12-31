@@ -1,0 +1,5 @@
+def greet() -> None uses io:
+    io.print("hello")
+
+def main() -> None uses io:
+    greet()

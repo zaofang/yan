@@ -2491,7 +2491,8 @@ fn infer_caps(m: &Module) -> HashMap<String, Vec<String>> {
         })
         .collect();
     let mut caps: HashMap<String, HashSet<String>> = HashMap::new();
-    let mut calls: HashMap<String, HashSet<String>> = HashMap::new();
+    // Each function called, with the capabilities that a handler of the caller serves at every call.
+    let mut calls: HashMap<String, Vec<(String, HashSet<String>)>> = HashMap::new();
     for (name, f) in &fns {
         let mut names = Names::new();
         let mut bound = HashSet::new();
@@ -2519,7 +2520,7 @@ fn infer_caps(m: &Module) -> HashMap<String, Vec<String>> {
         let callees = names
             .keys()
             .filter(|n| fns.contains_key(n.as_str()) && !bound.contains(*n) && n.as_str() != *name)
-            .cloned()
+            .map(|n| (n.clone(), names.served.get(n).cloned().unwrap_or_default()))
             .collect();
         calls.insert((*name).to_owned(), callees);
     }
@@ -2531,7 +2532,7 @@ fn infer_caps(m: &Module) -> HashMap<String, Vec<String>> {
             }
             let extra: HashSet<String> = calls[*name]
                 .iter()
-                .flat_map(|c| caps[c].iter().cloned())
+                .flat_map(|(c, served)| caps[c].difference(served).cloned())
                 .collect();
             let own = caps.get_mut(*name).expect("every fn has an entry");
             for c in extra {
@@ -2555,11 +2556,36 @@ fn infer_caps(m: &Module) -> HashMap<String, Vec<String>> {
 #[derive(Default)]
 struct Names {
     seen: HashMap<String, Span>,
+    /// The capabilities that a `with` block around every reading of the name binds.
+    served: HashMap<String, HashSet<String>>,
 }
 
 impl Names {
     fn new() -> Self {
         Self::default()
+    }
+
+    /// `n` is read at `at`, outside every `with` block of what is collected.
+    fn read(&mut self, n: &str, at: Span) {
+        self.seen.entry(n.to_owned()).or_insert(at);
+        self.served.remove(n);
+    }
+
+    /// Adds what the body of `with cap = ...` reads. The capability itself is the handler's there.
+    fn read_under(&mut self, cap: &str, mut inner: Names) {
+        inner.seen.remove(cap);
+        for (n, at) in inner.seen {
+            let mut served = inner.served.remove(&n).unwrap_or_default();
+            served.insert(cap.to_owned());
+            if self.seen.contains_key(&n) {
+                let before = self.served.remove(&n).unwrap_or_default();
+                served.retain(|c| before.contains(c));
+            }
+            self.seen.entry(n.clone()).or_insert(at);
+            if !served.is_empty() {
+                self.served.insert(n, served);
+            }
+        }
     }
 }
 
@@ -2567,12 +2593,6 @@ impl std::ops::Deref for Names {
     type Target = HashMap<String, Span>;
     fn deref(&self) -> &Self::Target {
         &self.seen
-    }
-}
-
-impl std::ops::DerefMut for Names {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.seen
     }
 }
 
@@ -2719,10 +2739,7 @@ fn stmt_names(s: &Stmt, names: &mut Names, bound: &mut HashSet<String>) {
                     // Only references made inside the body see this handler.
                     let mut inner = Names::new();
                     block(body, &mut inner, bound);
-                    inner.remove(name);
-                    for (n, at) in inner.seen {
-                        names.entry(n).or_insert(at);
-                    }
+                    names.read_under(name, inner);
                     return;
                 }
                 WithKind::Deadline(x)
@@ -2773,7 +2790,7 @@ fn expr_names(e: &Expr, names: &mut Names, bound: &mut HashSet<String>) {
     let mut go = |x: &Expr| expr_names(x, names, bound);
     match &e.kind {
         ExprKind::Name(n) => {
-            names.entry(n.clone()).or_insert(e.span);
+            names.read(n, e.span);
         }
         ExprKind::Str(s) => {
             for p in &s.parts {
@@ -2805,7 +2822,7 @@ fn expr_names(e: &Expr, names: &mut Names, bound: &mut HashSet<String>) {
                     }
                     ArgKind::Pun => {
                         if let Some(l) = &a.label {
-                            names.entry(l.clone()).or_insert(a.span);
+                            names.read(l, a.span);
                         }
                     }
                 }
@@ -2892,6 +2909,21 @@ fn expr_names(e: &Expr, names: &mut Names, bound: &mut HashSet<String>) {
 #[cfg(test)]
 mod cap_selftest {
     use super::*;
+
+    /// What a callee needs is served by the handler around the call, when one is around each call.
+    #[test]
+    fn a_handler_serves_the_callees_of_its_block() {
+        let src = "say() =\n  io.print(\"a\")\n  log.info(\"b\")\n\ninside() =\n  with io = handler()\n    say()\n\nboth() =\n  with io = handler()\n    say()\n  with log = handler()\n    say()\n\nnested() =\n  with io = handler()\n    with log = handler()\n      say()\n\nout() =\n  with io = handler()\n    say()\n  say()\n\nthrough() =\n  inside()\n";
+        let (m, ds) = crate::parse("t.yn", src);
+        assert!(ds.is_empty(), "{ds:?}");
+        let caps = infer_caps(&m);
+        let of = |f: &str| caps[f].join(" ");
+        assert_eq!(of("inside"), "log");
+        assert_eq!(of("both"), "io log");
+        assert_eq!(of("nested"), "");
+        assert_eq!(of("out"), "io log");
+        assert_eq!(of("through"), "log");
+    }
 
     #[test]
     fn a_handler_excludes_only_uses_inside_its_block() {

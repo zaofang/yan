@@ -181,6 +181,8 @@ pub struct Manifest {
     pub capabilities: Option<Vec<String>>,
     /// The program-wide profile, `profile = "embedded"` (17.1, R320).
     pub profile: Option<String>,
+    /// The capability bundle, `platform = "cli"` (7.4).
+    pub platform: Option<String>,
     /// The previews the package opts into (20.6).
     pub previews: Vec<String>,
     /// The requirements of `dependencies`, `dev_dependencies` and `tools`, as written (R642).
@@ -218,6 +220,14 @@ pub struct Manifest {
     pub allow_ffi: Vec<String>,
     /// Set by the caller: the root of this package does not name it in its `allow_ffi` (E023).
     pub ffi_unconsented: bool,
+}
+
+impl Manifest {
+    /// Whether its programs run on platform `freestanding`, which profile `embedded` implies (17.1).
+    pub fn freestanding(&self) -> bool {
+        self.platform.as_deref() == Some("freestanding")
+            || self.profile.as_deref() == Some("embedded")
+    }
 }
 
 /// The fields of the manifest table (19.1).
@@ -467,6 +477,7 @@ pub fn manifest(m: &j::Module) -> Option<Manifest> {
         capabilities: strs("capabilities"),
         previews: strs("preview").unwrap_or_default(),
         profile: string("profile"),
+        platform: string("platform"),
     })
 }
 

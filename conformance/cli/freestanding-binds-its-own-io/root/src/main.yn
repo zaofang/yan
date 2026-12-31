@@ -1,0 +1,17 @@
+type Out = { n: int }
+
+impl Io for Out
+  print(self, s: str) =
+    assert s == "hello"
+  eprint(self, s: str) =
+    assert s == "none"
+  read_line(self) -> str? = Some("own")
+  read_all(self) -> str = ""
+
+greet() uses io =
+  io.print("hello")
+  assert io.read_line() == Some("own")
+
+main() =
+  with io = Out(n: 1)
+    greet()
