@@ -195,23 +195,30 @@ fn blocked(it: &mut Interp, op: &str, chan: usize) -> R<Result<Value, Value>> {
         it.park = Some((op == "recv", chan));
         return Ok(Ok(Value::Unit));
     }
-    if it.replaying() {
-        let end = it.taken(Op::Wait, None)?;
-        if end.is_some() || cut(it).is_some() {
-            let end = it.must_take(Op::Wait, end)?;
-            return it.cut_failure(end).map(Err);
-        }
-    }
-    match wait_out(it)? {
-        Some(t) => {
-            it.ended(Op::Wait, end_of(&t))?;
-            Ok(Err(t))
-        }
+    match cut_wait(it)? {
+        Some(t) => Ok(Err(t)),
         None if it.force || it.in_par == 0 => panic("deadlock"),
         None => unsupported(format!(
             "a `{op}` that waits on another task, in the interpreter"
         )),
     }
+}
+
+/// For an operation that nothing but the clock can end: waits for the deadline or the grace end
+/// of a drain and returns its failure; `None` when neither is there (9.4).
+pub(super) fn cut_wait(it: &mut Interp) -> R<Option<Value>> {
+    if it.replaying() {
+        let end = it.taken(Op::Wait, None)?;
+        if end.is_some() || cut(it).is_some() {
+            let end = it.must_take(Op::Wait, end)?;
+            return it.cut_failure(end).map(Some);
+        }
+    }
+    let t = wait_out(it)?;
+    if let Some(t) = &t {
+        it.ended(Op::Wait, end_of(t))?;
+    }
+    Ok(t)
 }
 
 /// A wait that cannot park leaves nothing else to run, so an idle actor runs a queued message
@@ -361,7 +368,7 @@ fn replayed_select(vm: &mut Vm, keys: &[i128], at: &[i128]) -> R<Result<Value, V
 }
 
 /// In a cancelled task a blocking operation fails `Cancelled` (9.4).
-fn cancelled(it: &mut Interp, op: Op) -> R<Option<Value>> {
+pub(super) fn cancelled(it: &mut Interp, op: Op) -> R<Option<Value>> {
     let poll = it.poll(op);
     let drained = if it.replaying() {
         it.taken(op, Some(poll))?

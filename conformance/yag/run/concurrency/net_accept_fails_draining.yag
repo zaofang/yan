@@ -1,0 +1,51 @@
+# spec: 9.4, 17.3
+# rows: R1632, R789, R1111
+# note: a draining scope takes no new connection, queued or not, while a stream it has keeps working until the grace ends; from then on every net operation that waits fails `Cancelled` (#4831)
+# stdout:
+# accepted ping
+# accept: Draining()
+# accept: Draining()
+# in grace: more
+# recv: Cancelled()
+# accept: Cancelled()
+# connect: Cancelled()
+# send: Cancelled()
+
+def next_client(var l: TcpListener) -> str fail NetError | Draining | Cancelled | Timeout:
+    c = l.accept()?
+    return c.peer()
+
+def read(var c: TcpStream) -> str fail NetError | Cancelled | Timeout:
+    return c.recv(100)?.decode_utf8() else e -> "not text"
+
+def dial(a: str) -> str fail NetError | Cancelled | Timeout uses net:
+    c = net.tcp_connect(a)?
+    return c.peer()
+
+def write(var c: TcpStream) -> str fail NetError | Cancelled | Timeout:
+    c.send(b"late")?
+    return "sent"
+
+def serve() -> None fail NetError | Draining | Cancelled | Timeout uses io, net, time, nondet:
+    l = net.tcp_listen("h:1")?
+    first = net.tcp_connect("h:1")?
+    c = l.accept()?
+    first.send(b"ping")?
+    io.print(f"accepted {read(&c)?}")
+    second = net.tcp_connect("h:1")?
+    scope.root().drain(1 * s)
+    io.print(f"accept: {next_client(&l) else e -> f'{e}'}")
+    empty = net.tcp_listen("h:2")?
+    io.print(f"accept: {next_client(&empty) else e -> f'{e}'}")
+    first.send(b"more")?
+    io.print(f"in grace: {read(&c)?}")
+    io.print(f"recv: {read(&c) else e -> f'{e}'}")
+    io.print(f"accept: {next_client(&l) else e -> f'{e}'}")
+    io.print(f"connect: {dial('h:1') else e -> f'{e}'}")
+    io.print(f"send: {write(&c) else e -> f'{e}'}")
+    second.close()
+
+pub def main() uses io, nondet:
+    with net = mem_net():
+        with time = virtual(Instant.from_unix_seconds(0)):
+            serve() else e -> io.print(f"{e}")

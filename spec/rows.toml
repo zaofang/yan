@@ -4713,3 +4713,8 @@ sections = "14.1, 8.5, 17.3"
 rows = "R1631"
 topic = "an arm of a native plain `par` that still runs does not keep the block from ending: once an arm before it left, it stops at its next loop iteration or recursive call and what it made is freed, and once an arm panicked and every arm before that one has settled the program ends (#4828)"
 sections = "6.7, 9.1"
+
+[[entry]]
+rows = "R1632"
+topic = "the operations of `std.net` that wait, `tcp_connect`, `accept`, `send` and `recv`, declare `Cancelled | Timeout` beside `NetError` and fail `Cancelled` in a cancelled task; `accept` declares `Draining` too and fails with it at once in a draining scope, with a connection queued or not, while `recv` and `send` on a stream it has work until the grace ends (corrects R789, #4831)"
+sections = "17.3, 9.4"
