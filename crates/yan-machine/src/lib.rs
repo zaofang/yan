@@ -153,6 +153,8 @@ pub struct Machine<'p> {
     pub(crate) maps: HashMap<u64, rt::Map>,
     /// `bytes` and `bytearray` contents by handle block; handles stay valid as they grow.
     bytes: HashMap<u64, Vec<u8>>,
+    /// The bytes of each `bytes` block that a pointer reaches, in memory.
+    bytes_data: HashMap<u64, u64>,
     /// The allocations whose provenance the program exposed (6.6, PNVI-ae-udi).
     exposed: std::collections::HashSet<usize>,
     /// `arena` handle blocks to the slot blocks they own, each with its drop thunk or 0.
@@ -309,6 +311,7 @@ impl<'p> Machine<'p> {
             lists: HashMap::new(),
             maps: HashMap::new(),
             bytes: HashMap::new(),
+            bytes_data: HashMap::new(),
             exposed: Default::default(),
             arenas: HashMap::new(),
             closure_thunks: HashMap::new(),

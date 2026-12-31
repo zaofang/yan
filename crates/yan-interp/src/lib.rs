@@ -2178,9 +2178,12 @@ end
          std.list.append[u8](inout dst, sink 0)\n\
          var src: List[u8] = std.list.new[u8]()\n std.list.append[u8](inout src, sink 97)\n\
          SECOND\
-         let p: Ptr[Unit] = memcpy(cap c, inout dst, let src)\n\
+         let from: View[u8] = std.list.view[u8](let src)\n\
+         let into: MutView[u8] = std.list.mut_view[u8](inout dst)\n\
+         let p: Ptr[Unit] = memcpy(cap c, let into, let from)\n\
          let s: Str = std.fmt.show[List[u8]](let dst)\n std.io.print(cap io, let s)\n\
-         let k: u64 = strnlen(cap c, let dst)\n let t: Str = std.fmt.show[u64](let k)\n\
+         let all: View[u8] = std.list.view[u8](let dst)\n\
+         let k: u64 = strnlen(cap c, let all)\n let t: Str = std.fmt.show[u64](let k)\n\
          std.io.print(cap io, let t)\n }\n ret ()\n}\n";
 
     #[test]

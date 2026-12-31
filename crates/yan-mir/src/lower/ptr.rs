@@ -44,6 +44,16 @@ impl<'m> Fn<'_, 'm> {
         Operand::Local(dst)
     }
 
+    /// The address `n` elements of `stride` bytes past `p`, with the provenance of `p`.
+    pub(super) fn element_address(&mut self, p: Operand, n: Operand, stride: i128) -> Operand {
+        if n == Operand::Int(0) {
+            return p;
+        }
+        let by = self.scalar_op(ScalarOp::MulChecked, I64, vec![n, Operand::Int(stride)]);
+        let a = self.scalar_op(ScalarOp::AddChecked, I64, vec![p.clone(), by]);
+        self.ptr_op(PtrOp::With, a, Some(p))
+    }
+
     pub(super) fn ptr_call(&mut self, id: registry::Id, c: &y::Call, dst: Option<Var>) -> R<()> {
         let args = Self::value_args(c)?;
         let set = |me: &mut Self, v: Vec<Operand>| {
@@ -133,9 +143,7 @@ impl<'m> Fn<'_, 'm> {
                 let stride = mem(self, &elem(self)?)?.elem.size.into();
                 let p = self.pointer(p)?;
                 let n = self.scalar1(n)?;
-                let by = self.scalar_op(ScalarOp::MulChecked, I64, vec![n, Operand::Int(stride)]);
-                let a = self.scalar_op(ScalarOp::AddChecked, I64, vec![p.clone(), by]);
-                let a = self.ptr_op(PtrOp::With, a, Some(p));
+                let a = self.element_address(p, n, stride);
                 set(self, vec![a]);
             }
             // An `Owned` is its pointer; its drop is what `into_raw`'s caller gives up.

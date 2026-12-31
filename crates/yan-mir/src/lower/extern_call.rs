@@ -1,6 +1,6 @@
 //! Calls of extern functions (12.1, 12.2) in native code: one yan-rt call that resolves the
 //! symbol of the block's library, shared with the interpreter. A view crosses as the address of
-//! its list's elements (12.5), which lie in memory as C lays them out.
+//! its first element (12.5); its elements lie in memory as C lays them out.
 
 use super::by_value::Raw;
 use super::*;
@@ -31,6 +31,8 @@ impl Fn<'_, '_> {
         let mut records = Vec::new();
         let mut callbacks = ext.callbacks.iter();
         let mut lent = Vec::new();
+        // The length of each view, by its integer slot.
+        let mut lens = HashMap::new();
         for (p, at) in ext.params.iter().zip(ext.words()) {
             words[at] = match p {
                 Scalar::Callback { escaping } => {
@@ -57,12 +59,15 @@ impl Fn<'_, '_> {
                     let b = self.scalar1(next_arg(&mut args)?)?;
                     self.pick(b, Operand::Int(1), Operand::Int(0))
                 }
-                // Its list, whose elements' address replaces it below.
-                Scalar::View(_) => self.view_arg(next_arg(&mut args)?, &ext, at, &name)?,
+                Scalar::View(_) => {
+                    let (first, len) = self.view_arg(next_arg(&mut args)?, &ext, at, &name)?;
+                    lens.insert(at, len);
+                    first
+                }
                 _ => self.scalar1(next_arg(&mut args)?)?,
             };
         }
-        self.cross_views(&ext, &mut words);
+        self.fill_counts(&ext, &lens, &mut words);
         self.freeable(&ext)?;
         let (r, raw) = match by_value {
             Some(by) => {
@@ -252,38 +257,68 @@ impl Fn<'_, '_> {
         Ok(())
     }
 
-    /// The list block of the view argument in integer slot `slot`, whose elements must lie as the
-    /// extern's plan lays them out in C.
+    /// The address of the first element of the view `a` and its length: what the integer slot
+    /// `slot` of a call of `ext` gets, and what a count bound to the view does.
     fn view_arg(
         &mut self,
         a: &y::Atom,
         ext: &crate::ffi::ExternFn,
         slot: usize,
         name: &str,
-    ) -> R<Operand> {
-        let (mut ops, shape) = self.atom_any(a)?;
+    ) -> R<(Operand, Operand)> {
+        let (v, shape) = self.atom_any(a)?;
         let mut views = ext.plan.iter().flat_map(|p| p.views());
-        let elem = views.find(|(i, ..)| *i == slot).map(|(_, e, _)| e);
-        match (shape, elem) {
-            (Shape::List(e), Some(c)) if lies_as_c(&self.types.layouts.mem(&e), c) => {
-                Ok(ops.swap_remove(0))
+        let c = views.find(|(i, ..)| *i == slot).map(|(_, e, _)| e);
+        let m = match (&shape, c) {
+            (Shape::View(e), Some(c)) => {
+                let m = self.types.layouts.mem(e);
+                lies_as_c(&m, c).then_some(m)
             }
-            _ => unsupported(format!(
-                "a view argument of `{name}` that is not a list of its elements"
-            )),
-        }
+            _ => None,
+        };
+        let Some(m) = m else {
+            return unsupported(format!(
+                "a view argument of `{name}` whose elements C lays out otherwise"
+            ));
+        };
+        let block = self.view_block(&v);
+        let at = self.element_address(block, v[1].clone(), m.elem.size.into());
+        // An empty list may have no block, and C takes no null pointer for an array.
+        let none = self.scalar_op(ScalarOp::Eq, I64, vec![at.clone(), Operand::Int(0)]);
+        let first = self.pick(none, Operand::Int(8), at);
+        Ok((first, v[2].clone()))
     }
 
-    /// Replaces each list in the view slots of `ints` by its elements' address, and fills each
-    /// count with the common length of its views: a `contract` panic when they differ, and a
-    /// `conversion` one for a length its C type cannot hold (R1281).
-    fn cross_views(&mut self, ext: &crate::ffi::ExternFn, ints: &mut [Operand]) {
-        let Some(plan) = &ext.plan else { return };
-        let mut lens = HashMap::new();
-        for (i, ..) in plan.views() {
-            let n = self.rt(RtFn::ListLen, I64, vec![ints[i].clone()]);
-            lens.insert(i, n);
+    /// The address of the first element of the block that the view `v` borrows: a list's, or for
+    /// a `View[u8]` maybe a `bytes`'s.
+    fn view_block(&mut self, v: &[Operand]) -> Operand {
+        let Some(kind) = v.get(3) else {
+            return self.rt(RtFn::ListData, I64, vec![v[0].clone()]);
+        };
+        let at = self.local(I64);
+        let bytes = self.scalar_op(ScalarOp::Eq, I64, vec![kind.clone(), Operand::Int(1)]);
+        let (yes, no) = self.branch(bytes);
+        let join = self.block_new();
+        for (block, f) in [(yes, RtFn::BytesData), (no, RtFn::ListData)] {
+            self.cur = block;
+            let src = self.rt(f, I64, vec![v[0].clone()]);
+            self.emit(Inst::Copy { dst: at, src });
+            self.goto(join);
         }
+        self.cur = join;
+        Operand::Local(at)
+    }
+
+    /// Fills each count of `words` with the common length, in `lens`, of the views it counts: a
+    /// `contract` panic when they differ, and a `conversion` one for a length its C type cannot
+    /// hold (R1281).
+    fn fill_counts(
+        &mut self,
+        ext: &crate::ffi::ExternFn,
+        lens: &HashMap<usize, Operand>,
+        words: &mut [Operand],
+    ) {
+        let Some(plan) = &ext.plan else { return };
         for (i, s) in &plan.slots {
             let Slot::Count { views, .. } = s else {
                 continue;
@@ -294,22 +329,16 @@ impl Fn<'_, '_> {
                 let same = self.scalar_op(ScalarOp::Eq, I64, same);
                 self.check_fields(same, "contract", Vec::new());
             }
-            ints[*i] = first;
+            words[*i] = first;
         }
         for (i, p) in ext.int_slots() {
             if let Scalar::Count(t) = p
                 && t.bits < 64
             {
                 let max = Operand::Int(t.range().1);
-                let fits = self.scalar_op(ScalarOp::Le, I64, vec![ints[i].clone(), max]);
+                let fits = self.scalar_op(ScalarOp::Le, I64, vec![words[i].clone(), max]);
                 self.check_fields(fits, "conversion", Vec::new());
             }
-        }
-        for (i, ..) in plan.views() {
-            let at = self.rt(RtFn::ListData, I64, vec![ints[i].clone()]);
-            // An empty list may have no block, and C takes no null pointer for an array.
-            let none = self.scalar_op(ScalarOp::Eq, I64, vec![at.clone(), Operand::Int(0)]);
-            ints[i] = self.pick(none, Operand::Int(8), at);
         }
     }
 }

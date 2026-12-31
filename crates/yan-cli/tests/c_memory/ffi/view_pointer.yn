@@ -1,0 +1,27 @@
+-- A pointer that C returns into a view points into the program's own bytes.
+-- stdout:
+-- nana ana none
+-- [98, 90, 90, 97]
+unsafe extern "C" lib c link "c"
+  safe memchr(s: View[u8], c: c_int, n: u64 = len(s)) -> Ptr[u8]? uses none
+  unsafe memset(s: MutView[u8], c: c_int, n: u64 = len(s)) -> Ptr[u8] uses none
+
+rest(s: View[u8], c: c_int, n: int) -> str =
+  let p = memchr(s, c) else
+    return "none"
+  var out: List[u8] = []
+  for i in range(0, n)
+    unsafe  -- safety: the caller has `n` bytes from the first `c` in `s` (6.8: targets live)
+      out.append(p.offset(i).read())
+  bytes.from_list(out).decode_utf8_lossy()
+
+main() uses io =
+  let word = "banana".bytes()
+  let list = word.to_list()
+  io.print("\(rest(word[2..], 110, 4)) \(rest(list[2..], 97, 3)) \(rest(word[..1], 97, 1))")
+  var xs: List[u8] = [98, 97, 110, 97]
+  unsafe  -- safety: `memset` keeps nothing (6.8: targets live)
+    let p = memset(&xs[1..3], 88)
+    p.write(90)
+    p.offset(1).write(90)
+  io.print("\(xs)")
