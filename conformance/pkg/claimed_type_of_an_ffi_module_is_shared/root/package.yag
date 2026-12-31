@@ -1,0 +1,9 @@
+package: Package = Package(
+    name="@conf/claimed_type_of_an_ffi_module_is_shared",
+    version="0.1.0",
+    edition="next",
+    yan="1.x",
+    platform="cli",
+    capabilities=["io"],
+    allow_ffi=["@conf/claimed_type_of_an_ffi_module_is_shared"],
+)

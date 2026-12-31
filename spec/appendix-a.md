@@ -926,6 +926,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1602 | no Yan Core contract clause reaches a write of something shared, by itself or through a function it calls that takes a value holding one or makes a pointer from a number, a `Drop` included: E621 at the call; a read and a write of a value the function made are allowed (RFC 0245 D1, #4790) | 8.4 |
 | R1603 | a parameter whose function value or `dyn` value a contract clause calls takes only one that changes nothing: E621 at the argument, for a function value by what it holds or takes, and for a `dyn` value by what the called function does for the type it was made from; a caller that passes on its own parameter is asked in turn (RFC 0245 D2, #4790) | 8.4 |
 | R1604 | a contract clause may call a trait's function on a type parameter, an operator's and those of a std function's bounds included: a call that gives a type whose impl may change something shared is E621 at the call, and the clause never is (RFC 0245 D3, #4790) | 8.4 |
+| R1605 | an `Owned[T, f]` and a `Ref[T]` are neither Send nor Sync, as a `Ptr` is: two `par` branches that use one are E417, and sending one is E415 (RFC 0246 D1, #4792) | 6.4 |
+| R1606 | `unsafe impl Send` or `unsafe impl Sync` claims its one trait of the instances that its for-type matches and whose arguments meet its bounds, wherever the type is used; any other instance is computed from its parts (R1040); a bound other than `Send`, `Sync` and what the type's declaration asks of that parameter is E924 at the impl (RFC 0246 D2 and D3, #4792) | 6.4, 10.2 |
 
 <!-- /rows -->
 

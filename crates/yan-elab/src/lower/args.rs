@@ -417,9 +417,11 @@ impl Lower<'_, '_, '_> {
                 Ty::Param(n) => !scope.contains(n),
                 Ty::List(t) | Ty::Set(t) | Ty::Option(t) => free(t, scope),
                 Ty::Dict(a, b) | Ty::Result(a, b) => free(a, scope) || free(b, scope),
-                Ty::Tuple(ts) | Ty::Coll(_, ts) | Ty::Inst(_, ts) => {
-                    ts.iter().any(|t| free(t, scope))
-                }
+                Ty::Tuple(ts)
+                | Ty::Coll(_, ts)
+                | Ty::Inst(_, ts)
+                | Ty::Foreign(_, ts)
+                | Ty::Dyn(_, ts) => ts.iter().any(|t| free(t, scope)),
                 Ty::Fn(_, ps, r, e, _) => {
                     free(r, scope)
                         || ps.iter().any(|t| free(t, scope))

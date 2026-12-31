@@ -1,0 +1,4 @@
+spec = "6.4, 10.2"
+rows = "R1606"
+note = "the claim of an ffi module's `unsafe impl` comes with its type: a module outside `ffi/` shares a `Table`, which holds a `Ptr`, between two branches (#4792, #4798)"
+command = ["check"]

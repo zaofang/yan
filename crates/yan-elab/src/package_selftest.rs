@@ -71,7 +71,11 @@ fn two_modules_declaring_one_variant_name_are_refused() {
 
 const FFI_C: &str = "unsafe extern \"C\" lib libc link \"c\"\n  unsafe abs(x: i32) -> i32\n  unsafe labs(x: i64) -> i64\n\n\
 pub magnitude(x: i32) -> i32 uses libc =\n  unsafe  -- safety: the arguments are live for the call (6.8: targets live)\n    abs(x)\n\n\
-pub wide(x: i64) -> i64 uses libc =\n  unsafe  -- safety: the arguments are live for the call (6.8: targets live)\n    labs(x)\n";
+pub wide(x: i64) -> i64 uses libc =\n  unsafe  -- safety: the arguments are live for the call (6.8: targets live)\n    labs(x)\n\n\
+pub type Table = { base: Ptr[int] }\n\n\
+unsafe impl Sync for Table  -- safety: nothing writes what `base` reaches (6.8: no races)\n\n\
+pub table(xs: List[int]) -> Table = Table(base: xs.as_ptr())\n\n\
+pub at(t: Table) -> int =\n  unsafe  -- safety: every caller keeps the list (6.8: targets live)\n    t.base.read()\n";
 
 fn parse_yn(src: &str) -> j::Module {
     let (ast, d) = yan_yn::parse("t.yn", src);
@@ -144,6 +148,20 @@ fn a_src_module_calls_a_function_of_the_package_ffi_module() {
     let mut out = Vec::new();
     yan_interp::run(&y, &mut out).expect("runs");
     assert_eq!(String::from_utf8(out).expect("utf-8"), "7\n7\n");
+}
+
+/// The `unsafe impl` is the ffi module's own, so the module that uses the type may be anywhere, and
+/// the claim comes with the type (R1288, 6.4).
+#[test]
+fn a_src_module_shares_a_type_its_ffi_module_claims() {
+    let main = "main() uses io =\n  let t = ffi.c.table([3])\n  par\n    let a = ffi.c.at(t)\n    let b = ffi.c.at(t)\n  io.print(str(a + b))\n";
+    let (y, d) = elab_with_ffi(main).unwrap_or_else(|u| panic!("{}", u.what));
+    assert!(d.is_empty(), "{d:?}");
+    let checked = yan_check::check("main.yn", main, &y);
+    assert!(checked.is_empty(), "{checked:?}\n{}", yan_core::print(&y));
+    let main = "type T = { x: int }\n\nunsafe impl Sync for T  -- safety: it holds an integer (6.8: no races)\n\nmain() uses io =\n  io.print(str(ffi.c.at(ffi.c.table([3]))))\n";
+    let (_, d) = elab_with_ffi(main).unwrap_or_else(|u| panic!("{}", u.what));
+    assert_eq!(codes(&d), ["E901"], "{d:?}");
 }
 
 #[test]

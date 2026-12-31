@@ -117,6 +117,17 @@ mod selftest {
             }
         );
     }
+
+    #[test]
+    fn a_pointer_is_neither_and_an_address_is_both() {
+        let of = |n: &str| auto_traits(&|_| None, &named(n, vec![named("int", vec![])]));
+        for n in ["Ptr", "Owned", "Ref"] {
+            assert_eq!(of(n), NEITHER, "{n}");
+        }
+        assert_eq!(of("Addr"), BOTH);
+        let arena = auto_traits(&|_| None, &named("Arena", vec![]));
+        assert_eq!((arena.send, arena.sync), (true, false));
+    }
 }
 
 #[cfg(test)]
@@ -164,6 +175,7 @@ mod structural_selftest {
                 fields.into_iter().map(|t| ("f".to_owned(), t)).collect(),
             ),
             repr: None,
+            claims: Vec::new(),
         })
     }
 
@@ -253,6 +265,7 @@ mod structural_selftest {
                 params: Vec::new(),
                 body: crate::facts::Body::Record(vec![("n".to_owned(), named("int", vec![]))]),
                 repr: None,
+                claims: Vec::new(),
             })
         };
         assert_eq!(auto_traits(&declared, &named("Cell", vec![])), BOTH);

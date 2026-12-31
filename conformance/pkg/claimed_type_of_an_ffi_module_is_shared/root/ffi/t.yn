@@ -1,0 +1,15 @@
+--- T.
+
+--- Reads of a list that outlives it.
+pub type Table = { base: Ptr[int] }
+
+--- Claimed.
+unsafe impl Sync for Table  -- safety: nothing writes the list that `base` reaches (6.8: no races)
+
+--- T.
+pub table(xs: List[int]) -> Table = Table(base: xs.as_ptr())
+
+--- At.
+pub at(t: Table, i: int) -> int =
+  unsafe  -- safety: every caller keeps the list and `i` is in it (6.8: targets live)
+    t.base.offset(i).read()

@@ -1,0 +1,16 @@
+-- spec: 6.4, 10.2
+-- rows: R1606
+-- note: `unsafe impl[T: Send] Send for Cellar[T]` claims Send for the instances whose argument is Send, so a cellar of an `int` crosses a channel and one of an `Rc` does not (#4792)
+-- expect: E415 at 14:11
+
+type Cellar[T] = { first: T, base: Ptr[T] }
+
+unsafe impl[T: Send] Send for Cellar[T]  -- safety: the cellar owns the block at `base` (6.8: no races)
+
+give(var tx: Sender[Cellar[int]], take v: Cellar[int]) fail Cancelled | Timeout =
+  tx.send(v)?
+
+lend(var tx: Sender[Cellar[Rc[int]]], take v: Cellar[Rc[int]]) fail Cancelled | Timeout =
+  tx.send(v)?
+
+main() = ()

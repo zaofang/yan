@@ -377,6 +377,7 @@ All warn by default and deny under `--strict` and `--level release`, except wher
 | E921 | `@thread_affine` anywhere but on an extern block (R1267), or `main_thread()` anywhere but as `with sched = main_thread()` in the body of `main` outside `par`, `par for` and closures (R1309) *new* | 12.1, 9.1 |
 | E922 | extern parameter default other than a bound count `len(...)` of view parameters of the item, a bound count of a non-integer type or bound twice, or written at a call (R1281) *new* | 12.1 |
 | E923 | `@errno` or `@last_error` that is malformed, does not fit the result, is doubled, or is `@last_error` off Windows (R1306, R1307) *new* | 12.1 |
+| E924 | an impl of `Send` or `Sync` that asks of a type parameter something other than `Send`, `Sync` and what the type declares for it (R1606) *new* | 6.4 |
 
 ### 25.12 Patches, notes, internal errors and panics
 
