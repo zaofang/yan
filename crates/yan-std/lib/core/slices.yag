@@ -31,7 +31,7 @@ pub def get[T](self: View[T], i: int) -> T | None:
     """Element `i`, or `None` outside `0 <= i < len`."""
     if i < 0 or i >= self.len():
         return None
-    return self[i]
+    return self[i].copy()
 
 @since("1.0")
 pub def index[T: Eq](self: View[T], x: T) -> int | None:

@@ -261,6 +261,15 @@ impl yan_hir::raise::Std for StdInfo {
     }
 }
 
+#[cfg(test)]
+impl Std {
+    /// The paths of the functions written in Yan Agent, which a program that calls one holds.
+    pub(crate) fn fns_with_bodies(&self) -> impl Iterator<Item = &str> {
+        let bodied = |d: &Decl| !d.intrinsic && d.def.body.is_some();
+        (self.fns.iter()).filter_map(move |(p, d)| bodied(d).then_some(p.as_str()))
+    }
+}
+
 pub(crate) fn decl(path: &str) -> Option<&'static Decl> {
     STD.fns.get(path)
 }

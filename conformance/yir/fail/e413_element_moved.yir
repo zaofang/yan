@@ -1,0 +1,30 @@
+-- spec: 4.2
+-- rows: R1630, R1068
+-- expect: E413 at 12:5
+-- expect: E413 at 18:5
+-- expect: E413 at 28:5
+-- note: a name bound to an element of a list views it, so passing it to `sink`, returning it or taking its string out by a pattern leaves two owners; Yan Core is held to it too, whichever surface or tool wrote it (#5078)
+
+module conf.e413
+
+fn into_other(let ys: List[Str], inout out: List[Str]) -> Unit {
+    let y: Str = ys[0]
+    std.list.append[Str](inout out, sink y)
+    ret ()
+}
+
+fn out_of_local(sink ys: List[Str]) -> Str {
+    let y: Str = ys[0]
+    ret y
+}
+
+record Named {
+    name: Str,
+    n: i64
+}
+
+fn apart(let ys: List[Named]) -> i64 {
+    let y: Named = ys[0]
+    let Named { name: s, n: k }: Named = y
+    ret k
+}

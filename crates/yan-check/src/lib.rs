@@ -1787,6 +1787,7 @@ impl<'g, 'm> Cx<'g, 'm> {
     /// read is E401), anything else is released. A field moved out of a local is the place's
     /// own business (`Cx::place`).
     fn consume(&mut self, k: &StmtKind, at: Span) {
+        self.moved_elements(k, at);
         let consumption = own::consumption(k, &self.views);
         for (root, path) in &consumption.partial {
             if self.inout_part(root, path, at) {
@@ -1823,6 +1824,46 @@ impl<'g, 'm> Cx<'g, 'm> {
             }
         }
         self.reads_after_moves(k);
+    }
+
+    /// E413 (4.2 rule 3): `k` moves an element of a list, which the list still owns. The
+    /// elaborator reports what the source wrote; this holds for every Yan Core. A field that
+    /// leaves an element is a part of the list that is gone: E401 at the next read (R1086).
+    fn moved_elements(&mut self, k: &StmtKind, at: Span) {
+        let element = |n: &&Name| {
+            (self.views.get(*n)).is_some_and(|v| v.elem && v.path.is_empty())
+                && !self.is_copy(self.env.get(*n).and_then(|b| b.ty.as_ref()))
+        };
+        let part = own::part_move(k).is_some_and(|p| {
+            own::field_path(p).is_none() && !self.is_copy(self.value_ty(p).as_ref())
+        });
+        if part || own::consumed(k).iter().any(element) && !self.unpacks_copies(k) {
+            self.err(
+                "E413",
+                at,
+                yan_diag::message("E413.element_list_moved", &[]),
+            );
+        }
+    }
+
+    /// `k` takes a record of copy fields apart by a pattern: it copies what it binds, and what it
+    /// leaves needs no drop.
+    fn unpacks_copies(&self, k: &StmtKind) -> bool {
+        let StmtKind::Let {
+            pat: Pat::Ctor { .. },
+            rhs: Rhs::Atom(Atom::Name(n, _)),
+            ..
+        } = k
+        else {
+            return false;
+        };
+        let Some(Type::Named(t)) = self.env.get(n).and_then(|b| b.ty.as_ref()) else {
+            return false;
+        };
+        let fields = self.g.decl(&t.path.join(".")).map(|d| d.at(&t.args));
+        !self.g.obs.is_drop(&Type::Named(t.clone()))
+            && matches!(fields, Some(yan_core::facts::Body::Record(fs))
+                if fs.iter().all(|(_, t)| self.g.ctors.is_copy(t)))
     }
 
     /// 4.2 partial moves: a field leaves a local whose own type has a custom `Drop` or is an

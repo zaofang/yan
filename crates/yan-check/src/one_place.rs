@@ -60,10 +60,7 @@ fn overlaps(a: &own::View, b: &own::View) -> bool {
 impl Cx<'_, '_> {
     /// The owned place a name stands for: itself, or the part of a local a projection binds.
     fn place_of(&self, n: &Name) -> own::View {
-        self.views.get(n).cloned().unwrap_or_else(|| own::View {
-            root: n.clone(),
-            path: Vec::new(),
-        })
+        own::scrutinee_view(&self.views, n)
     }
 
     fn copy_name(&self, n: &Name) -> bool {

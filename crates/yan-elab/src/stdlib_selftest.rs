@@ -728,3 +728,34 @@ fn a_synthesized_failure_is_std_beside_a_modules_own() {
     let plain = core(&stopped.replace("Stopped", "Mine"));
     assert!(!plain.contains("std.error."), "{plain}");
 }
+
+/// Every std body, generic over its type parameters, keeps the ownership rules a program's
+/// functions do. `slices.get` once gave out an element its list went on owning.
+#[test]
+fn every_std_body_passes_the_checks_of_yan_core() {
+    let std = &crate::stdlib::STD;
+    let mut seeds: Vec<String> = (std.fns_with_bodies()).map(str::to_owned).collect();
+    seeds.sort_unstable();
+    assert!(seeds.contains(&"std.slices.get".to_owned()));
+    let (h, _) = yan_yag::parse("bodies.yag", "", false);
+    let h = h.expect("parses");
+    let (mut errors, mut apart) = (Vec::new(), Vec::new());
+    for seed in seeds {
+        let one = || elaborate("bodies.yag", "", &h, Options::default());
+        let Ok((m, _)) = crate::stdlib::with_seeds(vec![seed.clone()], one) else {
+            apart.push(seed);
+            continue;
+        };
+        let found = yan_check::check("bodies.yag", "", &m).into_iter();
+        let found = found.filter(|d| d.severity == yan_diag::Severity::Error);
+        errors.extend(found.map(|d| format!("{seed}: {} {}: {}", d.code, d.item, d.message)));
+    }
+    // Each names a type of its module, which only a program that names the type declares.
+    let named = [
+        "array.checked2",
+        "math.fp_class",
+        "sync.atomic.fetch_update",
+    ];
+    assert_eq!(apart, named.map(|f| format!("std.{f}")));
+    assert!(errors.is_empty(), "{errors:#?}");
+}

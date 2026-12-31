@@ -122,6 +122,20 @@ pub fn consumed(k: &StmtKind) -> Vec<&Name> {
 pub struct View {
     pub root: Name,
     pub path: Vec<Name>,
+    /// An element of a list in `root`, or a part of one, which nothing moves out (E413). `path`
+    /// is empty then, or leads on from the element.
+    pub elem: bool,
+}
+
+impl View {
+    /// The whole of `root`.
+    pub fn of(root: &Name) -> View {
+        View {
+            root: root.clone(),
+            path: Vec::new(),
+            elem: false,
+        }
+    }
 }
 
 pub type Views = HashMap<Name, View>;
@@ -129,15 +143,13 @@ pub type Views = HashMap<Name, View>;
 /// The view `let x = p` binds. An element of a list is not a field: the whole root stands for
 /// it, and moving it is E413.
 pub fn proj_view(views: &Views, p: &Place) -> View {
-    let mut v = views.get(&p.root).cloned().unwrap_or_else(|| View {
-        root: p.root.clone(),
-        path: Vec::new(),
-    });
+    let mut v = scrutinee_view(views, &p.root);
     for pr in &p.projs {
         match pr {
             Proj::Field(f, _) => v.path.push(f.clone()),
             Proj::Index(_) => {
                 v.path.clear();
+                v.elem = true;
                 break;
             }
         }
@@ -497,10 +509,7 @@ pub fn rules_out(p: &Pat, ctors: &Ctors, path: &[Name]) -> bool {
 
 /// What the scrutinee `x` of a `match` stands for.
 pub fn scrutinee_view(views: &Views, x: &Name) -> View {
-    views.get(x).cloned().unwrap_or_else(|| View {
-        root: x.clone(),
-        path: Vec::new(),
-    })
+    views.get(x).cloned().unwrap_or_else(|| View::of(x))
 }
 
 /// The types of `m` whose drop runs a `drop` body: those with a custom `Drop` and any that holds one.

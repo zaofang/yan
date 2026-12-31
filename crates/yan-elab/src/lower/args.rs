@@ -471,7 +471,7 @@ impl Lower<'_, '_, '_> {
 
     /// A lambda passed to a `sink` parameter escapes (4.6), as does each arm of a conditional
     /// value: a `var` it captures is E406.
-    fn sink_escape(&mut self, e: &j::Expr) {
+    pub(super) fn sink_escape(&mut self, e: &j::Expr) {
         match &e.kind {
             j::ExprKind::Lambda(..) => self.var_capture(e),
             j::ExprKind::Cond { then, els, .. } => {

@@ -382,6 +382,23 @@ impl Lower<'_, '_, '_> {
         Ok(())
     }
 
+    /// A comprehension over `target` takes `a`, the value of `e`, as `append(e)` in a loop does
+    /// (4.2 rule 3). Each round binds the target anew, so its name is used again only where it
+    /// views an element that the list keeps. One of several names that share an element is a part
+    /// of it, and taking that is E401 at the list's next read (R1086).
+    fn taken_by_comp(&mut self, a: &Atom, t: &Ty, e: &j::Expr, target: &[String]) {
+        let own = match a {
+            Atom::Name(n, _) => {
+                target.contains(n) && (target.len() > 1 || self.element_view(n).is_none())
+            }
+            _ => false,
+        };
+        if !own {
+            self.implicit_copy(a, t, e.span);
+        }
+        self.sink_escape(e);
+    }
+
     /// A loop that fills a fresh collection. Its element type is known only once the element
     /// is lowered inside the loop, so the collection's `let` is patched afterwards.
     /// A `par` comprehension is a call on the `sched` handler instead (`par_map.rs`).
@@ -448,12 +465,14 @@ impl Lower<'_, '_, '_> {
                     (j::CompKind::Dict, Some(v)) => {
                         let x = l.owned_key(elem, x, &xt, elem.span);
                         let (va, vt) = l.atom(v, None)?;
+                        l.taken_by_comp(&va, &vt, v, target);
                         targs.push(vt.targ());
                         args.push(sink_arg(x));
                         args.push(sink_arg(va));
                         Some(vt)
                     }
                     _ => {
+                        l.taken_by_comp(&x, &xt, elem, target);
                         args.push(sink_arg(x));
                         None
                     }

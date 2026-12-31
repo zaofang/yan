@@ -945,6 +945,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1622 | on platform `freestanding`, `Global` serves blocks where the target's memory grows, as that of `wasm32-freestanding` does, with no handler bound; on any other target a request to it outside a handler is E301 (R1616, #4725) | 17.1 |
 | R1620 | when an arm of a native plain `par` leaves, the names bound outside the block hold what the arms before it wrote, and no arm after it has moved, dropped or changed a value they own or can reach: such an arm waits on the pool for each arm before it that can leave (#5074) | 6.7, 9.1 |
 | R1629 | a trace file holds, as entries of capability `sched`, how each `select` with a timer arm ended, each deadline that ended a wait, each cancellation point that a drain cancelled, each true `is_draining()` and which of several timers fired once every task was parked; a replay takes them from the file and never from the clock (#4826) | 7.6, 9.4 |
+| R1630 | an element of a list stays the list's wherever its value leaves: a comprehension takes its element as `append` in a loop does, `fail` and `evolve` take one as a `sink` parameter does, and in Yan Core too a name bound to an element is E413 where it is passed to `sink`, returned, failed with, stored or taken apart by a pattern, unless the pattern takes a record of copy fields apart, which copies them (#5078) | 4.2 |
 
 <!-- /rows -->
 

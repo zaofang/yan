@@ -1,0 +1,23 @@
+# spec: 4.2
+# rows: R1630, R1068
+# expect: E413 at 15:10
+# expect: E413 at 20:24
+# expect: E413 at 23:12
+# expect: W820 at 23:12
+# note: an element of a list needs `.copy()` where it leaves by `fail`, into a field that `evolve` writes, or out of a view into an optional result (#5078)
+
+class R:
+    s: str
+    n: int
+
+def by_fail(n: int) -> int fail str:
+    ys = [f"a{n}"]
+    fail ys[0]
+
+def by_evolve(n: int) -> R:
+    ys = [f"a{n}"]
+    r = R(s="q", n=1)
+    return evolve(r, s=ys[0])
+
+def of_view(v: View[str]) -> str | None:
+    return v[0]
