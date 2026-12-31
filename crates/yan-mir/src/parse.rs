@@ -473,6 +473,7 @@ fn inst(c: &mut Cur) -> Res<Inst> {
                 "arm.exit" => ArmEvent::Exit,
                 "arm.join" => ArmEvent::Join,
                 "arm.leave" => ArmEvent::Leave,
+                "arm.alters" => ArmEvent::Alters,
                 _ => {
                     c.ws();
                     ArmEvent::Enter(c.num()?)

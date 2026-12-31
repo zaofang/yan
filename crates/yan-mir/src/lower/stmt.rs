@@ -593,6 +593,9 @@ impl<'a, 'm> Fn<'a, 'm> {
                 for (k, b) in blocks.iter().enumerate() {
                     self.cur = entries[k];
                     self.emit(Inst::Arm(ArmEvent::Enter(k as u32)));
+                    if k > 0 && self.alters(b) {
+                        self.emit(Inst::Arm(ArmEvent::Alters));
+                    }
                     self.enter_frame(true);
                     let saved = self.split_rands(&taken, k);
                     self.par_arm(b)?;

@@ -943,6 +943,7 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1619 | a program halts when its `abort` handler returns or panics, and at a stack overflow without calling it; a run on a host ends the process with the exit status of the panic, or 134 for a panic in the handler, and prints nothing of its own; a test has no such handler, so a panic fails it (RFC 0251 D3) | 17.1 |
 | R1621 | the target `wasm32-freestanding` is `wasm32` with no operating system, and every program is for platform `freestanding` there; `yan build --release` makes one module for it that imports nothing and exports `memory` and `_start`, which runs `main` once and returns, or traps when the program halts; a call of a foreign library's function is E320 there, at the first such call of each function that `main` reaches (RFC 0242 D8, #4725) | 17.1 |
 | R1622 | on platform `freestanding`, `Global` serves blocks where the target's memory grows, as that of `wasm32-freestanding` does, with no handler bound; on any other target a request to it outside a handler is E301 (R1616, #4725) | 17.1 |
+| R1620 | when an arm of a native plain `par` leaves, the names bound outside the block hold what the arms before it wrote, and no arm after it has moved, dropped or changed a value they own or can reach: such an arm waits on the pool for each arm before it that can leave (#5074) | 6.7, 9.1 |
 
 <!-- /rows -->
 

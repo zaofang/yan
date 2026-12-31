@@ -14629,6 +14629,40 @@
    "exit": 0
   },
   {
+   "path": "yag/run/concurrency/par_exit_keeps_earlier_writes.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "6.7",
+    "9.1"
+   ],
+   "rows": [
+    "R1620",
+    "R1072"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "no 6 [1, 2]\nstop 1\n0 name 2\n-1 name 3 ['name 1 b name 2']\n['name 5', 'name 6']\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/concurrency/par_exit_undoes_later_writes.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "6.7",
+    "9.1"
+   ],
+   "rows": [
+    "R1620",
+    "R1072"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "-7 [1]\n0 [1, 7]\n-7 1 P(x=1, y=1) [1, 2] {}\n0 467877 P(x=9, y=1) [9, 2] {'k': 9}\n-7\n3\n-7 ['a', 'b']\n0 ['c']\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/concurrency/par_for_statement_forms.yag",
    "kind": "run",
    "milestone": "M1",

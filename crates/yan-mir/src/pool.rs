@@ -63,7 +63,24 @@ pub fn run(p: &mut Program) -> Vec<Inline> {
         hold(&mut p.funcs[g], &unheld);
     }
     p.funcs.extend(outlined);
+    p.funcs.iter_mut().for_each(unmark);
     inline
+}
+
+/// Takes the `Alters` marks out: what comes after reads none.
+fn unmark(f: &mut Func) {
+    for b in &mut f.blocks {
+        if let Some(i) = b.insts.iter().position(alters) {
+            b.insts.remove(i);
+            if i < b.lines.len() {
+                b.lines.remove(i);
+            }
+        }
+    }
+}
+
+fn alters(i: &Inst) -> bool {
+    matches!(i, Inst::Arm(ArmEvent::Alters))
 }
 
 /// A place in a function: a block and an instruction's index in it.
@@ -285,6 +302,9 @@ struct Region {
     exits: Vec<Exit>,
     /// Per arm: its blocks, the entry first.
     arms: Vec<Vec<BlockId>>,
+    /// Per arm: how many of the first arms it runs after, when it changes what the caller keeps
+    /// and one of them can leave.
+    waits: Vec<Option<usize>>,
     join: BlockId,
 }
 
@@ -296,7 +316,8 @@ fn region(p: &Program, f: &Func, site: BlockId, safe: &[bool]) -> Result<Region,
         return Err(SHAPE.into());
     };
     let mut arms = Vec::new();
-    let mut exits = Vec::new();
+    let mut exits: Vec<Exit> = Vec::new();
+    let mut waits = Vec::new();
     loop {
         let k = arms.len();
         if first_arm(&f.blocks[entry as usize]) != Some(ArmEvent::Enter(k as u32)) {
@@ -362,12 +383,18 @@ fn region(p: &Program, f: &Func, site: BlockId, safe: &[bool]) -> Result<Region,
         let [stop] = stops.into_iter().collect::<Vec<_>>()[..] else {
             return Err(SHAPE.into());
         };
+        // In source order an arm does not run when one before it leaves, so one that changes what
+        // the caller keeps waits for each that can.
+        let alters = f.blocks[entry as usize].insts.iter().any(alters);
+        let leaver = exits.iter().map(|x| x.arm).filter(|a| *a < k).max();
+        waits.push(leaver.filter(|_| alters).map(|a| a + 1));
         arms.push(seen);
         if first_arm(&f.blocks[stop as usize]) == Some(ArmEvent::Join) {
             return Ok(Region {
                 site,
                 exits,
                 arms,
+                waits,
                 join: stop,
             });
         }
@@ -381,6 +408,38 @@ fn word(t: Ty) -> bool {
         Ty::F64 | Ty::Bool | Ty::Ptr => true,
         Ty::Unit => false,
     }
+}
+
+/// Puts `PoolWait(n)` before what arm `a` does: when it gives 1, the arm ends at once.
+fn wait_first(a: &mut Func, n: usize) {
+    let left = new_local(a, I64);
+    let skip = new_local(a, Ty::Bool);
+    let start = a.blocks[0].clone();
+    a.blocks.push(start);
+    let start = a.blocks.len() as BlockId - 1;
+    let end = new_block(a, Vec::new(), Term::Return(vec![Operand::Int(0)]));
+    let insts = vec![
+        Inst::Rt {
+            dst: Some(left),
+            f: RtFn::PoolWait,
+            args: vec![Operand::Int(n as i128)],
+        },
+        Inst::Scalar {
+            dst: Some(skip),
+            op: ScalarOp::Ne,
+            ty: I64,
+            args: vec![Operand::Local(left), Operand::Int(0)],
+        },
+    ];
+    a.blocks[0] = Block {
+        lines: vec![0; insts.len()],
+        insts,
+        term: Term::Branch {
+            cond: Operand::Local(skip),
+            then: end,
+            els: start,
+        },
+    };
 }
 
 fn transform(
@@ -402,11 +461,16 @@ fn transform(
                 .collect()
         })
         .collect();
-    let join_live: HashSet<Local> = live[r.join as usize].iter().copied().collect();
+    // What the code after an arm reads: that after the join, and that at the exit of an arm after
+    // it, which has run the code of this one.
     let outs: Vec<Vec<Local>> = defs
         .iter()
-        .map(|d| {
-            let mut v: Vec<Local> = d.intersection(&join_live).copied().collect();
+        .enumerate()
+        .map(|(k, d)| {
+            let later = r.exits.iter().filter(|x| x.arm > k).map(|x| x.target);
+            let after = later.chain([r.join]).flat_map(|b| &live[b as usize]);
+            let after: HashSet<Local> = after.copied().collect();
+            let mut v: Vec<Local> = d.intersection(&after).copied().collect();
             v.sort_unstable();
             v
         })
@@ -492,6 +556,8 @@ fn transform(
             .filter(|l| tys[*l as usize] != Ty::Unit)
             .collect()
     };
+
+    let live_at: Vec<&Vec<Local>> = r.exits.iter().map(|x| &live[x.target as usize]).collect();
 
     // The arms as functions.
     let mut ids = Vec::new();
@@ -585,6 +651,9 @@ fn transform(
                 term: Term::Return(vec![Operand::Int(j as i128 + 1)]),
             });
         }
+        if let Some(n) = r.waits[k] {
+            wait_first(&mut a, n);
+        }
         ids.push((funcs + out.len()) as FuncId);
         out.push(a);
     }
@@ -653,7 +722,12 @@ fn transform(
     fall.push(rt(None, RtFn::EnvFree, vec![Operand::Local(fr)]));
     targets.push(new_block(f, fall, Term::Jump(r.join)));
     for (j, x) in r.exits.iter().enumerate() {
-        let mut ex = loads(xslots[j].clone());
+        let mut words = xslots[j].clone();
+        let before = outs[..x.arm].iter().flatten().copied();
+        let read = |l: &Local| live_at[j].contains(l) && !defs[x.arm].contains(l);
+        let before: Vec<Local> = before.filter(read).collect();
+        words.extend(typed(&before).into_iter().map(|l| (l, slot(l))));
+        let mut ex = loads(words);
         ex.push(rt(None, RtFn::EnvFree, vec![Operand::Local(fr)]));
         // The arm's `Leave`, which ran on a worker, ends the block's hold.
         if held {

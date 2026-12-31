@@ -4683,3 +4683,8 @@ sections = "17.1"
 rows = "R1622"
 topic = "on platform `freestanding`, `Global` serves blocks where the target's memory grows, as that of `wasm32-freestanding` does, with no handler bound; on any other target a request to it outside a handler is E301 (R1616, #4725)"
 sections = "17.1"
+
+[[entry]]
+rows = "R1620"
+topic = "when an arm of a native plain `par` leaves, the names bound outside the block hold what the arms before it wrote, and no arm after it has moved, dropped or changed a value they own or can reach: such an arm waits on the pool for each arm before it that can leave (#5074)"
+sections = "6.7, 9.1"
