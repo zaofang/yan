@@ -6,12 +6,14 @@ use std::cell::Cell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
+use yan_rt::waits::{End, Op};
 use yan_std::registry::{Id, id::*};
 
 use super::bind::{Bind, bad_args};
 use super::supervise::{self, Child, Restart};
-use super::time::{advance_to, mono_now, wait_out, wait_until};
+use super::time::{advance_to, cut, mono_now, wait_out, wait_until};
 use super::vm::{Clo, Vm};
+use super::waits::end_of;
 use super::{ArenaSlots, ArenaToken, Interp, R, Value, data, panic, unsupported};
 
 /// A channel: its capacity, queued values and live `Sender`s. With none left and the queue
@@ -193,8 +195,18 @@ fn blocked(it: &mut Interp, op: &str, chan: usize) -> R<Result<Value, Value>> {
         it.park = Some((op == "recv", chan));
         return Ok(Ok(Value::Unit));
     }
+    if it.replaying() {
+        let end = it.taken(Op::Wait, None)?;
+        if end.is_some() || cut(it).is_some() {
+            let end = it.must_take(Op::Wait, end)?;
+            return it.cut_failure(end).map(Err);
+        }
+    }
     match wait_out(it)? {
-        Some(t) => Ok(Err(t)),
+        Some(t) => {
+            it.ended(Op::Wait, end_of(&t))?;
+            Ok(Err(t))
+        }
         None if it.force || it.in_par == 0 => panic("deadlock"),
         None => unsupported(format!(
             "a `{op}` that waits on another task, in the interpreter"
@@ -250,8 +262,13 @@ fn select_wait(vm: &mut Vm, a: &[Value]) -> R<Result<Value, Value>> {
             _ => unreachable!("a monotonic reading"),
         })
         .collect();
+    // The clock decides how a wait with a timer ends, so a trace file holds the end of each.
+    let op = if at.is_empty() { Op::Point } else { Op::Select };
+    if op == Op::Select && vm.it.replaying() {
+        return replayed_select(vm, &keys, &at);
+    }
     loop {
-        if let Some(e) = cancelled(&vm.it)? {
+        if let Some(e) = cancelled(&mut vm.it, op)? {
             return Ok(Err(e));
         }
         crate::simfault::sweep(&mut vm.it)?;
@@ -273,6 +290,9 @@ fn select_wait(vm: &mut Vm, a: &[Value]) -> R<Result<Value, Value>> {
                 }
             };
             if ready {
+                if op == Op::Select {
+                    vm.it.ended(op, End::At(i as i64))?;
+                }
                 return Ok(Ok(Value::Int(i as i128)));
             }
         }
@@ -280,37 +300,86 @@ fn select_wait(vm: &mut Vm, a: &[Value]) -> R<Result<Value, Value>> {
             continue;
         }
         let it = &mut vm.it;
-        let first_recv = keys.iter().find(|k| **k >= 0 && **k % 4 != SEL_SEND);
-        if it.park_ok && !it.force {
-            it.park = Some(match first_recv {
-                Some(k) => (true, (*k / 4) as usize),
-                None => (false, usize::MAX),
-            });
-            it.park_timer = wake;
+        if park_select(it, &keys, wake) {
             return Ok(Ok(Value::Unit));
         }
-        match (wake, super::time::cut(it)) {
-            (Some(w), Some(d)) if d < w => return Ok(Err(wait_until(it, d)?)),
+        match (wake, cut(it)) {
+            (Some(w), Some(d)) if d < w => {
+                let failure = wait_until(it, d)?;
+                it.ended(op, end_of(&failure))?;
+                return Ok(Err(failure));
+            }
             (Some(w), _) => advance_to(it, w)?,
             (None, _) => {
-                return blocked(
-                    it,
-                    "select",
-                    first_recv.map_or(usize::MAX, |k| (*k / 4) as usize),
-                );
+                let on = first_recv(&keys).unwrap_or(usize::MAX);
+                return blocked(it, "select", on);
             }
         }
     }
 }
 
+/// The channel of the first receive arm.
+fn first_recv(keys: &[i128]) -> Option<usize> {
+    let k = keys.iter().find(|k| **k >= 0 && **k % 4 != SEL_SEND)?;
+    Some((k / 4) as usize)
+}
+
+/// Parks the task of a `select` whose earliest timer is `wake`; whether it could.
+fn park_select(it: &mut Interp, keys: &[i128], wake: Option<i128>) -> bool {
+    if !it.park_ok || it.force {
+        return false;
+    }
+    it.park = Some(first_recv(keys).map_or((false, usize::MAX), |c| (true, c)));
+    it.park_timer = wake;
+    true
+}
+
+/// `select_wait` with a timer arm in the replay of a trace file (R342): it ends at the poll and
+/// on the arm that the file holds, and until then waits as it did in the run.
+fn replayed_select(vm: &mut Vm, keys: &[i128], at: &[i128]) -> R<Result<Value, Value>> {
+    loop {
+        let poll = vm.it.poll(Op::Select);
+        match vm.it.taken(Op::Select, Some(poll))? {
+            Some(End::At(i)) => return Ok(Ok(Value::Int(i.into()))),
+            Some(end) => return vm.it.cut_failure(end).map(Err),
+            None if left(&vm.it) => return Ok(Err(std_failure("error", "Cancelled"))),
+            None => {}
+        }
+        if idle_ran(vm)? {
+            continue;
+        }
+        let wake = at.iter().min().copied();
+        if park_select(&mut vm.it, keys, wake) {
+            return Ok(Ok(Value::Unit));
+        }
+        let ends = vm.it.select_ends().filter(|p| *p == poll + 1);
+        vm.it.must_take(Op::Select, ends)?;
+        if let Some(w) = wake.filter(|_| !vm.it.clocks.is_empty()) {
+            advance_to(&mut vm.it, w)?;
+        }
+    }
+}
+
 /// In a cancelled task a blocking operation fails `Cancelled` (9.4).
-fn cancelled(it: &Interp) -> R<Option<Value>> {
-    let cancelled =
-        super::time::drain_cancelled(it)? || it.cancel.iter().skip(it.shield_floor).any(|c| *c);
-    Ok(cancelled.then(|| Value::Data {
-        name: crate::std_origin::name("error", "Cancelled"),
-        fields: Vec::new(),
-    }))
+fn cancelled(it: &mut Interp, op: Op) -> R<Option<Value>> {
+    let poll = it.poll(op);
+    let drained = if it.replaying() {
+        it.taken(op, Some(poll))?
+    } else {
+        super::time::drain_end(it)
+    };
+    if let Some(end) = drained {
+        if !it.replaying() {
+            it.ended(op, end)?;
+        }
+        return it.failure(end).map(Some);
+    }
+    Ok(left(it).then(|| std_failure("error", "Cancelled")))
+}
+
+/// A task left a `par concurrent` block around the running one, which cancels it.
+fn left(it: &Interp) -> bool {
+    it.cancel.iter().skip(it.shield_floor).any(|c| *c)
 }
 
 /// What a send to a full mailbox does (R974).
@@ -483,7 +552,7 @@ pub(crate) fn run_idle(vm: &mut Vm) -> R<bool> {
 /// Where it cannot, the call deadline ends the wait with `Timeout`: the enclosing scope's, or
 /// 5 s after the wait began (9.6). `None` means it parked.
 fn wait(it: &mut Interp, id: usize, me: &[usize], what: &str) -> R<Option<Value>> {
-    if let Some(e) = cancelled(it)? {
+    if let Some(e) = cancelled(it, Op::Call)? {
         unwait(it, me);
         return Ok(Some(e));
     }
@@ -508,9 +577,16 @@ fn wait(it: &mut Interp, id: usize, me: &[usize], what: &str) -> R<Option<Value>
         }
     };
     // A drain's grace end cuts the wait when it comes first.
-    let d = super::time::cut(it).map_or(d, |c| c.min(d));
+    let d = cut(it).map_or(d, |c| c.min(d));
     unwait(it, me);
-    wait_until(it, d).map(Some)
+    if it.replaying() {
+        let end = it.taken(Op::Wait, None)?;
+        let end = it.must_take(Op::Wait, end)?;
+        return it.cut_failure(end).map(Some);
+    }
+    let failure = wait_until(it, d)?;
+    it.ended(Op::Wait, end_of(&failure))?;
+    Ok(Some(failure))
 }
 
 /// The deadline of a `call` or a `Block` send outside every deadline scope (9.6).
@@ -544,7 +620,7 @@ fn take_state(vm: &mut Vm, id: usize, me: Vec<usize>) -> R<Option<Result<Value, 
         unwait(&mut vm.it, &me);
         return Ok(Some(Ok(s)));
     }
-    if let Some(e) = cancelled(&vm.it)? {
+    if let Some(e) = cancelled(&mut vm.it, Op::Call)? {
         unwait(&mut vm.it, &me);
         return Ok(Some(Err(e)));
     }
@@ -757,7 +833,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
                     // A full mailbox parks a `Block` sender, so the actor runs its oldest
                     // message first; waiting is a cancellation point (9.6).
                     Policy::Block => {
-                        if let Some(c) = cancelled(&vm.it)? {
+                        if let Some(c) = cancelled(&mut vm.it, Op::Point)? {
                             unwait(&mut vm.it, &me);
                             return Ok(Err(undelivered(c, std::mem::take(&mut a[1]))));
                         }
@@ -857,7 +933,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
             }
             let c = chan(&a[0]);
             loop {
-                if let Some(e) = cancelled(&vm.it)? {
+                if let Some(e) = cancelled(&mut vm.it, Op::Point)? {
                     return Ok(Err(e));
                 }
                 crate::simfault::sweep(&mut vm.it)?;
@@ -881,7 +957,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
                 return Ok(Ok(Value::Unit));
             }
             let c = chan(&a[0]);
-            if let Some(e) = cancelled(&vm.it)? {
+            if let Some(e) = cancelled(&mut vm.it, Op::Point)? {
                 return Ok(Err(e));
             }
             crate::simfault::sweep(&mut vm.it)?;
@@ -943,7 +1019,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
             let c = open_sender(&a[0])?;
             loop {
                 let it = &mut vm.it;
-                if let Some(e) = cancelled(it)? {
+                if let Some(e) = cancelled(it, Op::Point)? {
                     return Ok(Err(e));
                 }
                 if send_room(it, c) {
@@ -965,7 +1041,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
             }
             let c = open_sender(&a[0])?;
             let it = &mut vm.it;
-            if let Some(e) = cancelled(it)? {
+            if let Some(e) = cancelled(it, Op::Point)? {
                 return Ok(Err(e));
             }
             if !send_room(it, c) {
@@ -1206,7 +1282,7 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
             let me = vm.task_path.clone();
             loop {
                 let it = &mut vm.it;
-                if let Some(e) = cancelled(it)? {
+                if let Some(e) = cancelled(it, Op::Point)? {
                     it.futex.retain(|(p, _)| *p != me);
                     it.woken.retain(|p| *p != me);
                     return Ok(Err(e));

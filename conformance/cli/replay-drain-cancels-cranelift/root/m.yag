@@ -1,0 +1,29 @@
+def work(n: int) -> int:
+    x = 1
+    for i in range(n):
+        x = (x * 31 + i) % 1000003
+    return x
+
+def send_all(var tx: Sender[int], n: Atomic[int]) -> None fail Cancelled | Timeout uses nondet:
+    while n.load(LoadOrdering.SeqCst()) < 1_000_000:
+        tx.send(1)?
+        _ = n.fetch_add(1, Ordering.SeqCst())
+
+def take_all(var rx: Receiver[int], n: Atomic[int]) -> None fail Cancelled | Timeout uses nondet:
+    while work(1000) >= 0:
+        _ = rx.recv()?
+        _ = n.fetch_add(1, Ordering.SeqCst())
+
+def main() uses env, io, time, nondet:
+    scope.root().drain(10 * ms)
+    tx, rx = Channel[int](1)
+    sent = Atomic[int](0)
+    taken = Atomic[int](0)
+    with sched = sequential():
+        par concurrent:
+            send_all(&tx, sent) else e -> None
+            take_all(&rx, taken) else e -> None
+    n = sent.load(LoadOrdering.SeqCst())
+    m = taken.load(LoadOrdering.SeqCst())
+    _ = env.var(f"moved_{n}_{m}")
+    io.print("done")

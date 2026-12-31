@@ -65,7 +65,7 @@ fn me() -> Task {
 pub fn wait(addr: usize, equal: bool, in_task: bool) -> u64 {
     let me = me();
     let leave = |st: &mut State| st.parked.retain(|(p, _)| *p != me);
-    if in_task && let Some(s) = sched::cancellation() {
+    if let Some(s) = sched::cancellation(crate::waits::Op::Point, in_task) {
         with(leave);
         return s;
     }

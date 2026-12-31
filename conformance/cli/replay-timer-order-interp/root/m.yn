@@ -1,0 +1,29 @@
+get(var rx: Receiver[int], d: Duration) -> int fail Cancelled | Timeout uses nondet, time =
+  select
+    rx.recv() is Some(v) -> v
+    after(d) -> 0
+
+turn(var rx: Receiver[int], d: Duration, next: Atomic[int]) -> int fail Cancelled | Timeout uses nondet, time =
+  let _ = get(&rx, d)?
+  next.fetch_add(1, Ordering.SeqCst())
+
+work(n: int) -> int =
+  var x = 1
+  for i in range(n)
+    x = (x * 31 + i) % 1000003
+  x
+
+main() fail Cancelled | Timeout uses env, io, nondet, time =
+  let (_, r) = Channel[int](0)
+  let (_, s) = Channel[int](0)
+  var rx = r
+  var ry = s
+  let next = Atomic[int](0)
+  var x = 0
+  var y = 0
+  with sched = sequential()
+    par concurrent
+      x = turn(&rx, 12ms, next)?
+      y = turn(&ry, if work(400_000) >= 0 then 2ms else 3ms, next)?
+  let _ = env.var("turns_\(x)_\(y)")
+  io.print("done")

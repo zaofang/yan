@@ -141,9 +141,15 @@ pub(crate) fn progressed() {
 /// block or one around it is, or the grace of a drain around it has passed), or
 /// [`crate::chan::SHUTDOWN`] when it outlived a drain's cancel grace too
 /// ([`crate::scope::cancel_point`]).
-pub(crate) fn cancellation() -> Option<u64> {
+///
+/// Counted as a poll of `op`, for a trace file ([`crate::waits`]).
+pub(crate) fn cancellation(op: crate::waits::Op, in_task: bool) -> Option<u64> {
+    crate::waits::poll(op);
+    if !in_task {
+        return None;
+    }
     if let Some(s) = crate::scope::cancel_point() {
-        return Some(s);
+        return Some(crate::waits::failed(op, s));
     }
     let held = crate::deadline::floor();
     let cancelled = with(|st| {
@@ -411,7 +417,8 @@ pub(crate) fn stop_all(chain: &mut Chain) -> Held {
 }
 
 fn next(h: u64) -> u64 {
-    with(|st| {
+    let mut woke = false;
+    let i = with(|st| {
         let parked = st.park.take();
         let timer = st.park_timer.take();
         let b = block(st, h);
@@ -500,15 +507,15 @@ fn next(h: u64) -> u64 {
                 return n + 1;
             }
             // A timer is the only thing that can end the wait: the earliest one fires.
-            None => (
-                b.tasks
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, t)| !t.done && t.timer.is_some())
+            None => {
+                let timed =
+                    || (b.tasks.iter().enumerate()).filter(|(_, t)| !t.done && t.timer.is_some());
+                woke = timed().count() > 1;
+                let i = timed()
                     .min_by_key(|(_, t)| t.timer)
-                    .map_or(first, |(i, _)| i),
-                true,
-            ),
+                    .map_or(first, |(i, _)| i);
+                (i, true)
+            }
         };
         b.running = Some(i);
         crate::deadline::install(core::mem::take(&mut b.tasks[i].deadlines));
@@ -516,7 +523,11 @@ fn next(h: u64) -> u64 {
         st.force = forced.then_some(h as usize);
         st.cur = Some(h as usize);
         i as u64
-    })
+    });
+    if woke {
+        crate::waits::woke(i as usize);
+    }
+    i
 }
 
 /// Leave block `h`, normally or through a task's early exit.

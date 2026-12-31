@@ -237,6 +237,26 @@ fn describe(capability: &str, op: &str, args: i128) -> String {
 }
 
 impl Replay {
+    /// The capability, the operation and the result of the next entry of `task`.
+    pub(crate) fn next(&self, task: &[usize]) -> Option<(&str, &str, &[u8])> {
+        let at = self.cursor.get(task).copied().unwrap_or(0);
+        let e = self.streams.get(task)?.get(at)?;
+        Some((&e.capability, &e.op, &e.result))
+    }
+
+    /// The next entry of `task` is used up.
+    pub(crate) fn skip(&mut self, task: &[usize]) {
+        *self.cursor.entry(task.to_vec()).or_default() += 1;
+    }
+
+    /// The index of the next entry of `task`, and that entry as a divergence names it.
+    pub(crate) fn expected(&self, task: &[usize]) -> (usize, String) {
+        let at = self.cursor.get(task).copied().unwrap_or(0);
+        let entry = self.streams.get(task).and_then(|s| s.get(at));
+        let named = |e: &Entry| describe(&e.capability, &e.op, e.args);
+        (at, entry.map_or_else(|| "end of trace".into(), named))
+    }
+
     /// The handler a trace header names for `capability` served by this replay: the one the
     /// trace file recorded, `live` when it recorded none.
     pub(crate) fn stands_for(&self, capability: &str) -> &str {
@@ -290,6 +310,15 @@ impl Interp<'_> {
         args: i128,
     ) -> R<Result<Value, Value>> {
         let r = self.replays[handler].step(id, task, args)?;
+        if !self.replays[handler].made {
+            self.waits.entry();
+        }
+        // A deadline that cut the operation short was the shield's own inside one (R812).
+        if let Err(e) = &r
+            && crate::waits::end_of(e) == yan_rt::waits::End::Timeout
+        {
+            self.shield_hit.set(self.shielded);
+        }
         // A derived handler replays from the same trace, so its own operations are fed too.
         Ok(match r {
             Ok(_) if tracewire::is_handler_op(id) => Ok(Value::Data {

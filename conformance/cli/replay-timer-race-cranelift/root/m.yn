@@ -1,0 +1,37 @@
+get(var rx: Receiver[int]) -> int fail Cancelled | Timeout uses nondet, time =
+  select
+    after(8ms) -> 0 - 1
+    rx.recv() is Some(v) -> v
+
+work(n: int) -> int =
+  var x = 1
+  for i in range(n)
+    x = (x * 31 + i) % 1000003
+  x
+
+feed(var tx: Sender[int]) fail Cancelled | Timeout uses nondet =
+  for i in range(3)
+    tx.send(work(60_000) * 10 + i)?
+
+collect(var rx: Receiver[int]) -> int fail Cancelled | Timeout uses nondet, time =
+  var got = 0
+  var timers = 0
+  while got < 3
+    if get(&rx)? < 0
+      timers = timers + 1
+    else
+      got = got + 1
+  timers
+
+main() fail Cancelled | Timeout uses env, io, nondet, time =
+  let (t, r) = Channel[int](0)
+  var tx = t
+  var rx = r
+  var timers = 0
+  with sched = sequential()
+    par concurrent
+      feed(&tx)?
+      timers = collect(&rx)?
+  -- the trace holds the digest of the argument, so a replay in which another branch wins diverges
+  let _ = env.var("timers_\(timers)")
+  io.print("done")

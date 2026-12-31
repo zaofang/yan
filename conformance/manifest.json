@@ -54659,6 +54659,88 @@
    }
   },
   {
+   "path": "cli/replay-drain-cancels-cranelift",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "7.6",
+    "9.4"
+   ],
+   "rows": [
+    "R1629",
+    "R342"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6, 9.4",
+    "rows": [
+     "R1629",
+     "R342"
+    ],
+    "note": "the cancellation point at which each task found its scope's grace over is in the trace of a run on the cranelift backend, so its replay cancels each task after as many transfers (#4826)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "--record",
+      "t.trace",
+      "m.yag"
+     ],
+     [
+      "replay",
+      "t.trace",
+      "m.yag",
+      "--max-ops",
+      "20000000"
+     ]
+    ],
+    "milestone": "M2a"
+   }
+  },
+  {
+   "path": "cli/replay-drain-cancels-interp",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "7.6",
+    "9.4"
+   ],
+   "rows": [
+    "R1629",
+    "R342"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6, 9.4",
+    "rows": [
+     "R1629",
+     "R342"
+    ],
+    "note": "the cancellation point at which each task found its scope's grace over is in the trace of a run on the interp backend, so its replay cancels each task after as many transfers (#4826)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "interp",
+      "--record",
+      "t.trace",
+      "m.yag"
+     ],
+     [
+      "replay",
+      "t.trace",
+      "m.yag",
+      "--max-ops",
+      "20000000"
+     ]
+    ],
+    "milestone": "M2a"
+   }
+  },
+  {
    "path": "cli/replay-env-var-cranelift",
    "kind": "cli",
    "milestone": "M1",
@@ -54714,6 +54796,88 @@
      ]
     ],
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/replay-expired-deadline-cranelift",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "7.6",
+    "9.4"
+   ],
+   "rows": [
+    "R1629",
+    "R342"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6, 9.4",
+    "rows": [
+     "R1629",
+     "R342"
+    ],
+    "note": "a deadline and a shield that end a `recv`, and a deadline that ends a `select` before its timer, are in the trace of a run on the cranelift backend, and a wait that ended in time replays as one (#4826)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "--record",
+      "t.trace",
+      "m.yn"
+     ],
+     [
+      "replay",
+      "t.trace",
+      "m.yn",
+      "--max-ops",
+      "20000000"
+     ]
+    ],
+    "milestone": "M2a"
+   }
+  },
+  {
+   "path": "cli/replay-expired-deadline-interp",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "7.6",
+    "9.4"
+   ],
+   "rows": [
+    "R1629",
+    "R342"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6, 9.4",
+    "rows": [
+     "R1629",
+     "R342"
+    ],
+    "note": "a deadline and a shield that end a `recv`, and a deadline that ends a `select` before its timer, are in the trace of a run on the interp backend, and a wait that ended in time replays as one (#4826)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "interp",
+      "--record",
+      "t.trace",
+      "m.yn"
+     ],
+     [
+      "replay",
+      "t.trace",
+      "m.yn",
+      "--max-ops",
+      "20000000"
+     ]
+    ],
+    "milestone": "M2a"
    }
   },
   {
@@ -55072,6 +55236,170 @@
      ]
     ],
     "exit": 1,
+    "milestone": "M2a"
+   }
+  },
+  {
+   "path": "cli/replay-timer-order-cranelift",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "7.6",
+    "9.4"
+   ],
+   "rows": [
+    "R1629",
+    "R342"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6, 9.4",
+    "rows": [
+     "R1629",
+     "R342"
+    ],
+    "note": "which of two timers fired when every task was parked is in the trace of a run on the cranelift backend, so its replay wakes the same task first (#4826)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "--record",
+      "t.trace",
+      "m.yn"
+     ],
+     [
+      "replay",
+      "t.trace",
+      "m.yn",
+      "--max-ops",
+      "20000000"
+     ]
+    ],
+    "milestone": "M2a"
+   }
+  },
+  {
+   "path": "cli/replay-timer-order-interp",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "7.6",
+    "9.4"
+   ],
+   "rows": [
+    "R1629",
+    "R342"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6, 9.4",
+    "rows": [
+     "R1629",
+     "R342"
+    ],
+    "note": "which of two timers fired when every task was parked is in the trace of a run on the interp backend, so its replay wakes the same task first (#4826)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "interp",
+      "--record",
+      "t.trace",
+      "m.yn"
+     ],
+     [
+      "replay",
+      "t.trace",
+      "m.yn",
+      "--max-ops",
+      "20000000"
+     ]
+    ],
+    "milestone": "M2a"
+   }
+  },
+  {
+   "path": "cli/replay-timer-race-cranelift",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "7.6",
+    "9.4"
+   ],
+   "rows": [
+    "R1629",
+    "R342"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6, 9.4",
+    "rows": [
+     "R1629",
+     "R342"
+    ],
+    "note": "which arm of a `select` with a timer won is in the trace of a run on the cranelift backend, so its replay takes the same arms, though the other branch computes for longer than the timer there (#4826)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "--record",
+      "t.trace",
+      "m.yn"
+     ],
+     [
+      "replay",
+      "t.trace",
+      "m.yn",
+      "--max-ops",
+      "20000000"
+     ]
+    ],
+    "milestone": "M2a"
+   }
+  },
+  {
+   "path": "cli/replay-timer-race-interp",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "7.6",
+    "9.4"
+   ],
+   "rows": [
+    "R1629",
+    "R342"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.6, 9.4",
+    "rows": [
+     "R1629",
+     "R342"
+    ],
+    "note": "which arm of a `select` with a timer won is in the trace of a run on the interp backend, so its replay takes the same arms, though the other branch computes for longer than the timer there (#4826)",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "interp",
+      "--record",
+      "t.trace",
+      "m.yn"
+     ],
+     [
+      "replay",
+      "t.trace",
+      "m.yn",
+      "--max-ops",
+      "20000000"
+     ]
+    ],
     "milestone": "M2a"
    }
   },

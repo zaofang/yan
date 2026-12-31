@@ -9,6 +9,8 @@ use crate::os::prelude::*;
 use alloc::collections::BTreeMap;
 use core::cell::RefCell;
 
+use crate::waits::{End, Op};
+
 /// The scope std binds around `main`; it never closes.
 pub const ROOT: u64 = 0;
 
@@ -191,7 +193,12 @@ pub extern "C" fn yan_rt_scope_drain(id: u64, hi: i64, lo: i64) {
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_scope_draining(id: u64) -> u64 {
     crate::signal::observe(crate::civil::mono_now);
-    u64::from(SCOPES.with(|s| s.borrow().draining(id)))
+    crate::waits::poll(Op::Draining);
+    let draining = SCOPES.with(|s| s.borrow().draining(id));
+    if draining {
+        crate::waits::ended(Op::Draining, End::Draining);
+    }
+    u64::from(draining)
 }
 
 #[cfg(test)]

@@ -758,15 +758,10 @@ impl<'o> Vm<'o> {
                         break Ok(None);
                     }
                     // A timer is the only thing that can end the wait: the earliest one fires.
-                    Some(first) => (
-                        tasks
-                            .iter()
-                            .enumerate()
-                            .filter(|(_, t)| !t.done && t.timer.is_some())
-                            .min_by_key(|(_, t)| t.timer)
-                            .map_or(first, |(i, _)| i),
-                        true,
-                    ),
+                    Some(first) => match self.woken(&tasks, first) {
+                        Ok(i) => (i, true),
+                        Err(e) => break Err(e),
+                    },
                     None => {
                         // R394: the lowest-index failure that is not `Cancelled` or `SessionClosed` wins.
                         let lowest = failed.iter().flatten().find(|v| !is_cancelled(v));
@@ -803,6 +798,7 @@ impl<'o> Vm<'o> {
             };
             self.unwinding.clear();
             self.task_path.push(i);
+            self.it.waits.task.push(i);
             if self.cov == crate::cov::Mode::Profile {
                 crate::prof::task_enter(self.counts[STEPS], &self.task_path);
             }
@@ -817,6 +813,7 @@ impl<'o> Vm<'o> {
                 crate::prof::task_leave(self.counts[STEPS]);
             }
             self.task_path.pop();
+            self.it.waits.task.pop();
             self.it.force = false;
             let t = &mut tasks[i];
             let prev = t.park.take();
@@ -918,6 +915,29 @@ impl<'o> Vm<'o> {
             Some(r) => Flow::Exit(r),
             None => Flow::Done,
         })
+    }
+
+    /// The task to run when every one is parked: that of the earliest timer, the only thing that
+    /// can end a wait, or `first` when no task has one. The clock orders the timers, so a trace
+    /// file holds the choice (R342).
+    fn woken(&mut self, tasks: &[Task], first: usize) -> R<usize> {
+        use yan_rt::waits;
+        let timed = || {
+            let live = tasks.iter().enumerate().filter(|(_, t)| !t.done);
+            live.filter_map(|(i, t)| Some((t.timer?, i)))
+        };
+        let earliest = timed().min_by_key(|(at, _)| *at).map_or(first, |(_, i)| i);
+        if timed().count() < 2 {
+            return Ok(earliest);
+        }
+        if !self.it.replaying() {
+            self.it
+                .ended(waits::Op::Wake, waits::End::At(earliest as i64))?;
+            return Ok(earliest);
+        }
+        let end = self.it.taken(waits::Op::Wake, None)?;
+        let recorded = timed().find(|(_, i)| end == Some(waits::End::At(*i as i64)));
+        self.it.must_take(waits::Op::Wake, recorded.map(|(_, i)| i))
     }
 
     fn val<'a>(&'a self, code: &'a Code, base: usize, o: Opnd) -> &'a Value {
@@ -2109,6 +2129,7 @@ impl<'o> Vm<'o> {
                         heap,
                         limit,
                     )?;
+                    self.it.waits.entry();
                 }
                 crate::rand::settle(id, &mut r);
                 if let Some(before) = before {

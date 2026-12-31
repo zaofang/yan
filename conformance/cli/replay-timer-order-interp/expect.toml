@@ -1,0 +1,5 @@
+spec = "7.6, 9.4"
+rows = ["R1629", "R342"]
+note = "which of two timers fired when every task was parked is in the trace of a run on the interp backend, so its replay wakes the same task first (#4826)"
+commands = [["run", "--backend", "interp", "--record", "t.trace", "m.yn"], ["replay", "t.trace", "m.yn", "--max-ops", "20000000"]]
+milestone = "M2a"

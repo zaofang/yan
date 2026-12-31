@@ -1,0 +1,5 @@
+spec = "7.6, 9.4"
+rows = ["R1629", "R342"]
+note = "a deadline and a shield that end a `recv`, and a deadline that ends a `select` before its timer, are in the trace of a run on the cranelift backend, and a wait that ended in time replays as one (#4826)"
+commands = [["run", "--backend", "cranelift", "--record", "t.trace", "m.yn"], ["replay", "t.trace", "m.yn", "--max-ops", "20000000"]]
+milestone = "M2a"
