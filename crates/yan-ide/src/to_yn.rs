@@ -1354,10 +1354,17 @@ fn subject(e: &h::Expr) -> Option<R<Expr>> {
     Some(Ok(mk(kind)))
 }
 
+/// Whether the value `n` is a constructor. Only a foreign function has another name with a capital,
+/// and a module with an `extern` block has no projection.
+fn ctor(n: &str) -> bool {
+    n.starts_with(|c: char| c.is_ascii_uppercase())
+}
+
 pub fn expr(e: &h::Expr) -> R<Expr> {
     use h::ExprKind as K;
     let kind = match &e.kind {
         K::Name(n) if n == "self" => ExprKind::SelfValue,
+        K::Name(n) if ctor(n) => ExprKind::TypeName(n.clone()),
         K::Name(n) => ExprKind::Name(n.clone()),
         K::Lit(h::Lit::Int(s)) => ExprKind::Int(s.clone()),
         K::Lit(h::Lit::Float(s)) => ExprKind::Float(s.clone()),
@@ -1404,6 +1411,7 @@ pub fn expr(e: &h::Expr) -> R<Expr> {
                 .collect::<R<_>>()?,
         ),
         K::Comp { .. } => return outside("comprehensions"),
+        K::Attr(x, n, _) if ctor(n) => ExprKind::TypeField(bx(x)?, n.clone()),
         K::Attr(x, n, _) => ExprKind::Field(bx(x)?, n.clone()),
         // `x.copy()` and `x.share()` are `copy x` and `share x` (16.3).
         K::Call(f, args)

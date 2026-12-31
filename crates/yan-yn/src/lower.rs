@@ -2150,7 +2150,9 @@ impl Lower<'_> {
                     .map(|(k, v)| Ok((self.expr(k)?, self.expr(v)?)))
                     .collect::<R<_>>()?,
             ),
-            ExprKind::Field(x, n) => {
+            // `T.V` is the sum `T`'s variant `V` (RFC 0093 D3); it lowers like a field of the type.
+            // `m.V` is a constructor of the module `m`.
+            ExprKind::Field(x, n) | ExprKind::TypeField(x, n) => {
                 let at = Span {
                     line: span.end_line,
                     col: span.end_col.saturating_sub(n.len() as u32),
@@ -2316,15 +2318,6 @@ impl Lower<'_> {
             ),
             ExprKind::Stage(x) => K::Stage(b(self.expr(x)?)),
             ExprKind::Asm { .. } => return unsupported("`asm`"),
-            // `T.V` is the sum `T`'s variant `V` (RFC 0093 D3); it lowers like a field of the type.
-            ExprKind::TypeField(x, n) => {
-                let at = Span {
-                    line: span.end_line,
-                    col: span.end_col.saturating_sub(n.len() as u32),
-                    ..span
-                };
-                K::Attr(b(self.expr(x)?), n.clone(), at)
-            }
             ExprKind::Reflect(x, f) => K::Reflect(b(self.expr(x)?), f.clone()),
             ExprKind::Block(_) | ExprKind::ParFor { .. } => {
                 return unsupported(yan_diag::message("E017.block_par_values", &[]));

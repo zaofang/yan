@@ -8,6 +8,15 @@ const LAYOUT_WORK: usize = 1024 * 1024;
 // Bound both mutually recursive scanners and recursive layout calls.
 const MAX_NESTING: usize = 64;
 
+/// The surface a line is written in.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Style {
+    /// Yan Agent: `"{x}"` in a string is an expression, and `{{` a brace.
+    Agent,
+    /// Yan: `"\(x)"` in a string is an expression, and a method chain may break before each call.
+    Yan,
+}
+
 /// A bracket group at depth 0 of a line.
 struct Group {
     open: usize,
@@ -22,7 +31,7 @@ struct Group {
 
 struct Scan {
     groups: Vec<Group>,
-    /// Byte offsets of the depth-0 dots that start a method call.
+    /// Byte offsets of the depth-0 dots that start a method call. `m.V(...)` is a constructor.
     calls: Vec<usize>,
 }
 
@@ -31,7 +40,7 @@ fn cols(s: &str) -> usize {
 }
 
 /// The end of the string literal opening at `i`, past its closing quote.
-fn skip_string(b: &[u8], mut i: usize, depth: usize) -> Option<usize> {
+fn skip_string(b: &[u8], mut i: usize, style: Style, depth: usize) -> Option<usize> {
     if depth == MAX_NESTING {
         return None;
     }
@@ -40,9 +49,16 @@ fn skip_string(b: &[u8], mut i: usize, depth: usize) -> Option<usize> {
     i += if triple { 3 } else { 1 };
     while i < b.len() {
         match b[i] {
+            b'\\' if style == Style::Yan && b.get(i + 1) == Some(&b'(') => {
+                i = skip_hole(b, i + 1, style, depth + 1)?;
+            }
             b'\\' => i += 2,
-            b'{' if q == b'"' && b.get(i + 1) == Some(&b'{') => i += 2,
-            b'{' if q == b'"' => i = skip_braces(b, i, depth + 1)?,
+            b'{' if style == Style::Agent && q == b'"' => {
+                i = match b.get(i + 1) {
+                    Some(b'{') => i + 2,
+                    _ => skip_hole(b, i, style, depth + 1)?,
+                };
+            }
             c if c == q && !triple => return Some(i + 1),
             c if c == q && b.get(i + 1) == Some(&q) && b.get(i + 2) == Some(&q) => {
                 return Some(i + 3);
@@ -53,23 +69,27 @@ fn skip_string(b: &[u8], mut i: usize, depth: usize) -> Option<usize> {
     None
 }
 
-/// The end of the interpolation opening at `i`, past its closing brace.
-fn skip_braces(b: &[u8], mut i: usize, depth: usize) -> Option<usize> {
+/// The end of the interpolation whose bracket opens at `i`, past the bracket that closes it.
+fn skip_hole(b: &[u8], mut i: usize, style: Style, depth: usize) -> Option<usize> {
     if depth == MAX_NESTING {
         return None;
     }
-    let mut braces = 0;
+    let (open, close) = match style {
+        Style::Agent => (b'{', b'}'),
+        Style::Yan => (b'(', b')'),
+    };
+    let mut within = 0;
     while i < b.len() {
         match b[i] {
-            b'"' | b'\'' => i = skip_string(b, i, depth + 1)?,
-            b'{' => {
-                braces += 1;
+            b'"' | b'\'' => i = skip_string(b, i, style, depth + 1)?,
+            c if c == open => {
+                within += 1;
                 i += 1;
             }
-            b'}' => {
-                braces -= 1;
+            c if c == close => {
+                within -= 1;
                 i += 1;
-                if braces == 0 {
+                if within == 0 {
                     return Some(i);
                 }
             }
@@ -83,7 +103,7 @@ fn word(c: u8) -> bool {
     c.is_ascii_alphanumeric() || c == b'_' || c >= 0x80
 }
 
-fn scan(s: &str) -> Option<Scan> {
+fn scan(s: &str, style: Style) -> Option<Scan> {
     let b = s.as_bytes();
     let mut out = Scan {
         groups: Vec::new(),
@@ -94,7 +114,7 @@ fn scan(s: &str) -> Option<Scan> {
     while i < b.len() {
         match b[i] {
             b'"' | b'\'' => {
-                i = skip_string(b, i, 0)?;
+                i = skip_string(b, i, style, 0)?;
                 continue;
             }
             b'(' | b'[' | b'{' => {
@@ -130,7 +150,7 @@ fn scan(s: &str) -> Option<Scan> {
                 && i > 0
                 && b[i - 1] != b'.'
                 && b.get(i + 1)
-                    .is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_') =>
+                    .is_some_and(|c| c.is_ascii_lowercase() || *c == b'_') =>
             {
                 let mut j = i + 1;
                 while j < b.len() && word(b[j]) {
@@ -148,14 +168,14 @@ fn scan(s: &str) -> Option<Scan> {
 }
 
 /// `s` as lines of (indent relative to its own, text), none over `room` columns where a bracket
-/// or, when `chains`, a method chain allows breaking. `step` is the continuation indent.
+/// or, in Yan, a method chain allows breaking. `step` is the continuation indent.
 /// If scanning or layout work cannot safely finish, preserve the original line.
-pub fn wrap(s: &str, room: usize, step: usize, chains: bool) -> Vec<(usize, String)> {
-    wrap_with_budget(s, room, step, chains, Work(LAYOUT_WORK))
+pub fn wrap(s: &str, room: usize, step: usize, style: Style) -> Vec<(usize, String)> {
+    wrap_with_budget(s, room, step, style, Work(LAYOUT_WORK))
 }
 
-fn wrap_with_budget(s: &str, room: usize, step: usize, chains: bool, mut work: Work) -> Layout {
-    wrap_inner(s, room, step, chains, &mut work, 0).unwrap_or_else(|| vec![(0, s.to_owned())])
+fn wrap_with_budget(s: &str, room: usize, step: usize, style: Style, mut work: Work) -> Layout {
+    wrap_inner(s, room, step, style, &mut work, 0).unwrap_or_else(|| vec![(0, s.to_owned())])
 }
 
 type Layout = Vec<(usize, String)>;
@@ -164,7 +184,7 @@ fn wrap_inner(
     s: &str,
     room: usize,
     step: usize,
-    chains: bool,
+    style: Style,
     work: &mut Work,
     depth: usize,
 ) -> Option<Layout> {
@@ -176,19 +196,19 @@ fn wrap_inner(
     if cols(s) <= room || s.contains('\n') {
         return plain();
     }
-    let Some(scan) = scan(s) else {
+    let Some(scan) = scan(s, style) else {
         return plain();
     };
-    if chains && scan.calls.len() >= 3 {
+    if style == Style::Yan && scan.calls.len() >= 3 {
         let mut cuts = scan.calls;
         cuts.push(s.len());
-        let mut out = wrap_inner(&s[..cuts[0]], room, step, chains, work, depth + 1)?;
+        let mut out = wrap_inner(&s[..cuts[0]], room, step, style, work, depth + 1)?;
         for w in cuts.windows(2) {
             let part = wrap_inner(
                 &s[w[0]..w[1]],
                 room.saturating_sub(step),
                 step,
-                chains,
+                style,
                 work,
                 depth + 1,
             )?;
@@ -205,7 +225,7 @@ fn wrap_inner(
         // Each alternative copies and scores text from the whole line. Charge before
         // building it, and share the remaining work with every recursive layout.
         work.spend(s.len())?;
-        let out = break_group(s, g, room, step, chains, work, depth + 1)?;
+        let out = break_group(s, g, room, step, style, work, depth + 1)?;
         let over = out.iter().filter(|(n, t)| n + cols(t) > room).count();
         let cost = (over, out.len());
         if best.as_ref().is_none_or(|(lowest, _)| cost < *lowest) {
@@ -221,7 +241,7 @@ fn break_group(
     g: &Group,
     room: usize,
     step: usize,
-    chains: bool,
+    style: Style,
     work: &mut Work,
     depth: usize,
 ) -> Option<Layout> {
@@ -247,19 +267,19 @@ fn break_group(
             ","
         };
         let text = format!("{elem}{comma}");
-        let part = wrap_inner(&text, room.saturating_sub(step), step, chains, work, depth)?;
+        let part = wrap_inner(&text, room.saturating_sub(step), step, style, work, depth)?;
         out.extend(part.into_iter().map(|(n, t)| (n + step, t)));
     }
-    out.extend(wrap_inner(&s[g.close..], room, step, chains, work, depth)?);
+    out.extend(wrap_inner(&s[g.close..], room, step, style, work, depth)?);
     Some(out)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{MAX_NESTING, Work, skip_braces, skip_string, wrap, wrap_with_budget};
+    use super::{MAX_NESTING, Style, Work, skip_hole, skip_string, wrap, wrap_with_budget};
 
     fn lines(s: &str, room: usize) -> Vec<String> {
-        wrap(s, room, 4, true)
+        wrap(s, room, 4, Style::Yan)
             .into_iter()
             .map(|(n, t)| format!("{}{t}", " ".repeat(n)))
             .collect()
@@ -270,15 +290,18 @@ mod tests {
         let literal = br#""text""#;
         let interpolation = br#"{"text"}"#;
         assert_eq!(
-            skip_string(literal, 0, MAX_NESTING - 1),
+            skip_string(literal, 0, Style::Agent, MAX_NESTING - 1),
             Some(literal.len())
         );
-        assert_eq!(skip_string(literal, 0, MAX_NESTING), None);
+        assert_eq!(skip_string(literal, 0, Style::Agent, MAX_NESTING), None);
         assert_eq!(
-            skip_braces(interpolation, 0, MAX_NESTING - 2),
+            skip_hole(interpolation, 0, Style::Agent, MAX_NESTING - 2),
             Some(interpolation.len())
         );
-        assert_eq!(skip_braces(interpolation, 0, MAX_NESTING - 1), None);
+        assert_eq!(
+            skip_hole(interpolation, 0, Style::Agent, MAX_NESTING - 1),
+            None
+        );
     }
 
     #[test]
@@ -286,7 +309,7 @@ mod tests {
         let line = "Left(alpha) | Right(beta)";
         assert_eq!(lines(line, 12).len(), 3);
         assert_eq!(
-            wrap_with_budget(line, 12, 4, true, Work(90)),
+            wrap_with_budget(line, 12, 4, Style::Yan, Work(90)),
             [(0, line.to_owned())]
         );
     }
@@ -337,7 +360,28 @@ mod tests {
     }
 
     #[test]
+    fn constructors_of_a_module_are_no_chain() {
+        let line = "mir.Jump(_) | mir.Panic(_) | mir.Unwind(_) -> []";
+        assert!(!lines(line, 20).contains(&"mir".to_owned()));
+    }
+
+    #[test]
     fn strings_are_atoms() {
         assert_eq!(lines("f(\"a, b(\")", 5), ["f(", "    \"a, b(\",", ")"]);
+    }
+
+    /// Text inside an interpolation is part of the literal around it, in both ways of writing one.
+    #[test]
+    fn text_inside_an_interpolation_is_no_place_to_break() {
+        for (s, style) in [
+            ("f(\"a \\(\", \".join(xs)) b\", c)", Style::Yan),
+            ("f(\"a {\", \".join(xs)} b\", c)", Style::Agent),
+        ] {
+            let got: Vec<_> = wrap(s, 12, 4, style).into_iter().map(|(_, t)| t).collect();
+            let literal = format!("{},", &s[2..s.len() - 4]);
+            assert_eq!(got, ["f(", &literal, "c,", ")"]);
+        }
+        // A brace is plain text in Yan.
+        assert_eq!(wrap("f(\"{\", alpha, beta)", 12, 4, Style::Yan).len(), 5);
     }
 }
