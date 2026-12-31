@@ -172,7 +172,7 @@ function(var g: code.G, id: int, origin: Origin) uses llvm =
   if area
     where = Some(ffi.llvm.param(&g.m, func, 0))
     next = 1
-  var b = code.Body(f: f, func: func.copy(), first: first.copy(), blocks: blocks, slots: slots, parts: parts, area: where, bad: {}, here: first)
+  var b = code.Body(f: f.copy(), func: func.copy(), first: first.copy(), blocks: blocks, slots: slots, parts: parts, area: where, open: nan.open(g.p, f), bad: {}, here: first)
   for i in range(b.f.params)
     if b.slots[i] is not None
       let v = ffi.llvm.param(&g.m, func, next)
@@ -221,16 +221,17 @@ inst(var g: code.G, var b: code.Body, i: mir.Inst) uses llvm =
     mir.Copy(dst, src) ->
       let t = g.p.tys[b.f.locals.at + dst].copy()
       if t != mir.Unit()
-        let v = code.value_as(&g, b, src, t)
+        let v = if b.open[dst] then code.raw(&g, b, src) else code.value_as(&g, b, src, t)
         code.set(&g, b, dst, v)
     mir.Compute(dst, op, t, args) ->
       var xs: List[ffi.llvm.Value] = []
       for k in range(args.at, args.at + args.len)
         let o = g.p.operands[k].copy()
-        xs.append(code.value_as(&g, b, o, t))
+        xs.append(if nan.blind(op, t) then code.raw(&g, b, o) else code.value_as(&g, b, o, t))
       let r = scalar.compute(&g, &b, op, t, xs)
       if dst is not None and r is not None
-        code.set(&g, b, dst, r)
+        let settles = nan.passes(op, t) and not b.open[dst]
+        code.set(&g, b, dst, if settles then code.one_nan(&g, r) else r)
     mir.Call(dsts, callee, args) ->
       let f = g.p.funcs[callee].copy()
       let given = code.values_as(&g, b, xs: args, types: mir.Run(at: f.locals.at, len: f.params))

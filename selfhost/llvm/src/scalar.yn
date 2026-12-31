@@ -79,12 +79,13 @@ test_number(var g: code.G, op: ffi.llvm.IntTest, v: ffi.llvm.Value, n: i128) -> 
 
 --- Floats.
 
+--- The NaN of the first four is open.
 on_float(var g: code.G, var b: code.Body, op: mir.ScalarOp, xs: List[ffi.llvm.Value]) -> ffi.llvm.Value? uses llvm =
   match op
-    mir.Add() -> Some(arithmetic(&g, ffi.llvm.FAdd(), xs))
-    mir.Sub() -> Some(arithmetic(&g, ffi.llvm.FSub(), xs))
-    mir.Mul() -> Some(arithmetic(&g, ffi.llvm.FMul(), xs))
-    mir.Div() -> Some(arithmetic(&g, ffi.llvm.FDiv(), xs))
+    mir.Add() -> Some(ffi.llvm.float_op(&g.m, ffi.llvm.FAdd(), a: xs[0], b: xs[1]))
+    mir.Sub() -> Some(ffi.llvm.float_op(&g.m, ffi.llvm.FSub(), a: xs[0], b: xs[1]))
+    mir.Mul() -> Some(ffi.llvm.float_op(&g.m, ffi.llvm.FMul(), a: xs[0], b: xs[1]))
+    mir.Div() -> Some(ffi.llvm.float_op(&g.m, ffi.llvm.FDiv(), a: xs[0], b: xs[1]))
     mir.Neg() -> Some(ffi.llvm.fneg(&g.m, xs[0]))
     mir.Eq() -> Some(ffi.llvm.float_test(&g.m, ffi.llvm.OEq(), a: xs[0], b: xs[1]))
     mir.Ne() -> Some(ffi.llvm.float_test(&g.m, ffi.llvm.UNe(), a: xs[0], b: xs[1]))
@@ -99,14 +100,6 @@ on_float(var g: code.G, var b: code.Body, op: mir.ScalarOp, xs: List[ffi.llvm.Va
     mir.TruncF64(to) -> Some(truncated(&g, &b, to, xs[0]))
     mir.AddChecked() | mir.SubChecked() | mir.MulChecked() | mir.FloorDiv() | mir.Mod() | mir.And() | mir.Or() | mir.Xor() | mir.Not() | mir.CtSelect() | mir.CtEq() | mir.CtLt() | mir.Shl() | mir.Shr() | mir.WrappingShl() | mir.RotateLeft() | mir.RotateRight() | mir.CountOnes() | mir.CountZeros() | mir.LeadingZeros() | mir.TrailingZeros() | mir.BitWidth() | mir.SwapBytes() | mir.ReverseBits() | mir.IsPowerOfTwo() | mir.ToF64() | mir.WrapAs(_) | mir.SatAs(_) | mir.CheckedAs(_) ->
       unreachable
-
---- A NaN result is always the same NaN (11.1, RFC 0170 D1). LLVM leaves the NaN of an operation open, so it may not
---- take the choice away.
-arithmetic(var g: code.G, op: ffi.llvm.FloatOp, xs: List[ffi.llvm.Value]) -> ffi.llvm.Value uses llvm =
-  let v = ffi.llvm.float_op(&g.m, op, a: xs[0], b: xs[1])
-  let is_nan = ffi.llvm.float_test(&g.m, ffi.llvm.Uno(), a: v, b: v)
-  let nan = ffi.llvm.double_const(&g.m, 9221120237041090560)
-  ffi.llvm.select(&g.m, cond: is_nan, yes: nan, no: v)
 
 --- `v` toward zero as an integer of type `to`, or a panic when that is outside it (R1123). The ends of a type are powers
 --- of two, so they are exact as floats.
@@ -225,7 +218,8 @@ quotient(var g: code.G, t: mir.IntTy, xs: List[ffi.llvm.Value]) -> ffi.llvm.Valu
     return ffi.llvm.call(&g.m, divide, xs, ffi.llvm.NoTail())
   let x = to_float(&g, t, xs[0])
   let y = to_float(&g, t, xs[1])
-  arithmetic(&g, ffi.llvm.FDiv(), [x, y])
+  let v = ffi.llvm.float_op(&g.m, ffi.llvm.FDiv(), a: x, b: y)
+  code.one_nan(&g, v)
 
 --- One of LLVM's operations on a 64-bit integer, `llvm.ctpop` say; `flag` is for those that ask whether zero is out.
 on_word(var g: code.G, name: str, v: ffi.llvm.Value, flag: bool) -> ffi.llvm.Value uses llvm =
