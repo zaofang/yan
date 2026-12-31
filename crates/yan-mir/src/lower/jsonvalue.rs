@@ -7,6 +7,7 @@ pub(super) const JSON_VALUE_IDS: &[registry::Id] = &[
     id::STD_JSON_PARSE_VALUE,
     id::STD_JSON_PARSE_FLOAT,
     id::STD_JSON_DUMP_VALUE,
+    id::STD_JSON_POSITION,
     id::STD_JSON_GET,
     id::STD_JSON_AT,
     id::STD_JSON_AS_BOOL,
@@ -104,6 +105,16 @@ impl<'m> Fn<'_, 'm> {
                 self.free(RtFn::EnvFree, buf);
                 if let Some(d) = dst {
                     self.copy_to(&d.locals, vec![r]);
+                }
+            }
+            (id::STD_JSON_POSITION, [(_, s), (_, path)]) => {
+                let (s, path) = (self.scalar1(s)?, self.scalar1(path)?);
+                let at = [0, 1].map(|col| {
+                    let args = vec![s.clone(), path.clone(), Operand::Int(col)];
+                    self.rt(RtFn::JsonPosition, I64, args)
+                });
+                if let Some(d) = dst {
+                    self.copy_to(&d.locals, at.to_vec());
                 }
             }
             (id::STD_JSON_IS_NULL, [(_, v)]) => {

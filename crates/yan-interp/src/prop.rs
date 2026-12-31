@@ -103,6 +103,10 @@ impl Drawing {
                     .unwrap_or_else(|| format!("missing generator {bound}"));
                 return Err(Stop::Unsupported(what));
             }
+            kind::REFUSED => {
+                self.src.overrun = true;
+                0
+            }
             _ => return super::unsupported(format!("`{}` of kind {k}", arbitrary::CHOICE)),
         })
     }
@@ -290,7 +294,7 @@ pub fn run_prop<E: Engine + ?Sized>(
 pub fn shown_args(m: &Module, f: &str, choices: &[u64]) -> R<Vec<String>> {
     on_test_thread(|| {
         let mut spent = 0;
-        let mut g = Gen::new(m, f, Limits::default(), &mut spent);
+        let mut g = Gen::new(m, m, f, Limits::default(), &mut spent);
         let mut args = Vec::new();
         g.generate(choices, None, &mut args).map(|_| args)
     })
@@ -547,7 +551,7 @@ impl<'m, 's> Runner<Interp<'m, 's>> {
         limits: Limits,
         spent: &'s mut u64,
         sim: Option<i128>,
-    ) -> Result<Self, yan_core::hash::NestingLimit> {
+    ) -> Result<Self, String> {
         let program = compile::compile_for(
             m,
             written,
@@ -555,7 +559,7 @@ impl<'m, 's> Runner<Interp<'m, 's>> {
             yan_core::build_mode::BuildMode::CheckedAll,
         )?;
         Ok(Runner::with(Interp {
-            draws: Gen::new(m, f, limits, spent),
+            draws: Gen::new(m, written, f, limits, spent),
             program,
             sim,
         }))
@@ -563,9 +567,16 @@ impl<'m, 's> Runner<Interp<'m, 's>> {
 }
 
 impl<'m, 's> Gen<'m, 's> {
-    /// The drawing of the arguments of `fn f` of `m` under `limits`.
-    fn new(m: &'m Module, f: &'m str, limits: Limits, spent: &'s mut u64) -> Self {
-        let arb = Arb::derive(m, f).map(Rc::new);
+    /// The drawing of the arguments of `fn f` of `m` under `limits`. The types it draws are those
+    /// of `written`, which still has the refined ones.
+    fn new(
+        m: &'m Module,
+        written: &Module,
+        f: &'m str,
+        limits: Limits,
+        spent: &'s mut u64,
+    ) -> Self {
+        let arb = Arb::derive(written, f).map(Rc::new);
         // The generators, like the test's program, are made before the heap budget starts.
         Gen {
             m,
@@ -1002,10 +1013,15 @@ impl Gen<'_, '_> {
         let meter = d.meter.take().expect("set above");
         *self.spent += meter.steps;
         self.limits.steps = meter.limits.steps;
+        // What a discarded case drew is no argument of the test, and a value that a `where`
+        // clause kept refusing (R1628) panics as it leaves its generator.
+        if d.src.overrun {
+            return Ok(None);
+        }
         r?;
         self.bounds = d.src.bounds;
         self.check_generation_heap()?;
-        Ok((!d.src.overrun).then_some((vals, d.src.drawn)))
+        Ok(Some((vals, d.src.drawn)))
     }
 
     fn charge(&mut self) -> R<()> {

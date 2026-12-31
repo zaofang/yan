@@ -734,6 +734,9 @@ impl Lower<'_> {
 
     fn type_def(&mut self, t: &TypeDef) -> R<h::ItemKind> {
         let tparams = self.tparams(&t.tparams)?;
+        if let (Some(e), false) = (&t.refine, matches!(t.rhs, TypeRhs::Newtype(_))) {
+            self.err("E147", e.span, &yan_diag::message("E147", &[]));
+        }
         let rhs = match &t.rhs {
             TypeRhs::Record { fields, positional } => {
                 return Ok(h::ItemKind::Record(h::Record {

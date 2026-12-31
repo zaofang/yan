@@ -15,6 +15,10 @@ pub(crate) enum Site {
     Dict,
     /// An `Array` with these literal sizes, indexed one axis per part (11.2).
     Array(Vec<i64>),
+    /// A call of the constructor of a newtype with this `where` clause (14.1).
+    Where(std::rc::Rc<j::Expr>),
+    /// One whose clause the solver cannot read.
+    Unread,
 }
 
 pub(crate) struct Finding {
@@ -330,6 +334,7 @@ fn eq(a: &Lin, b: &Lin) -> Vec<Lin> {
 }
 
 mod prove;
+mod refined;
 pub(crate) use prove::{Pres, Prove, pres};
 
 struct Solver<'a> {
@@ -948,7 +953,7 @@ impl Solver<'_> {
                             self.unknown(e.span, &yan_diag::message("bounds.key_may_missing", &[]));
                         }
                     }
-                    None => {}
+                    Some(Site::Where(_) | Site::Unread) | None => {}
                 }
             }
             K::Binary(op @ ("and" | "or"), a, b) => {
@@ -968,6 +973,11 @@ impl Solver<'_> {
             }
             K::Call(callee, args) => {
                 self.calls(e.span, callee, args, f);
+                match self.sites.get(&e.span) {
+                    Some(Site::Where(pred)) => self.refined(e.span, &pred.clone(), args, f),
+                    Some(Site::Unread) => self.where_kept(e.span),
+                    _ => {}
+                }
                 if let K::Attr(b, _, _) = &callee.kind {
                     self.expr(b, f);
                 } else {
@@ -1148,6 +1158,16 @@ impl Solver<'_> {
                 ),
             });
         }
+    }
+
+    /// W820 for the check of a `where` clause.
+    fn where_kept(&mut self, at: Span) {
+        let why = yan_diag::message("bounds.where_unknown", &[]);
+        self.out.push(Finding {
+            code: "W820",
+            span: at,
+            message: yan_diag::message("W820.where_check_kept", &[("why", &why)]),
+        });
     }
 
     fn unknown(&mut self, at: Span, why: &str) {

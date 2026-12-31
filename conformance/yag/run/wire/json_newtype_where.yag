@@ -1,0 +1,52 @@
+# spec: 17.3, 17.4, 14.1
+# rows: R1628, R875, R877
+# note: a newtype is written and read as its value, and a value that a `where` clause refuses is the decoder's typed error at its place: in a field, a list element, a newtype of a newtype, an optional, a tuple, a variant and a dict (#4821)
+# stdout:
+# {"p":50,"xs":[1,2],"low":3}
+# S(p=Pct(value=1), xs=[Pct(value=2), Pct(value=3)], low=Low(value=Pct(value=4)))
+# line 1, col 6: $.p: does not satisfy the `where` of `Pct`
+# line 2, col 10: $.xs[1]: does not satisfy the `where` of `Pct`
+# line 1, col 25: $.low: does not satisfy the `where` of `Low`
+# line 1, col 25: $.low: does not satisfy the `where` of `Pct`
+# S(p=Pct(value=1), xs=[], low=None)
+# line 1, col 22: $.at[1]: does not satisfy the `where` of `Pct`
+# line 1, col 33: $.by.b: does not satisfy the `where` of `Name`
+# line 1, col 46: $.ids[1][1]: does not satisfy the `where` of `Pct`
+# Many(by={'a': Name(value='x')}, ids={1: Pct(value=2), 3: Pct(value=40)})
+
+@derive(Wire, Show, Eq, Hash)
+type Pct = newtype[int] where 0 <= value and value <= 100
+
+@derive(Wire, Show)
+type Low = newtype[Pct] where value.value < 50
+
+@derive(Wire, Show)
+type Name = newtype[str] where value != ""
+
+@derive(Wire, Show)
+class S:
+    p: Pct
+    xs: list[Pct]
+    low: Low | None
+
+@derive(Wire, Show)
+type E = One(at: tuple[int, Pct]) | Many(by: dict[str, Name], ids: dict[int, Pct])
+
+def s(t: str) -> str fail JsonError:
+    return f"{json.parse[S](t)?}"
+
+def e(t: str) -> str fail JsonError:
+    return f"{json.parse[E](t)?}"
+
+def main() uses io:
+    io.print(json.dump(S(p=Pct(50), xs=[Pct(1), Pct(2)], low=Low(Pct(3)))))
+    io.print(s("{\"p\":1,\"xs\":[2,3],\"low\":4}") else x -> f"{x}")
+    io.print(s("{\"p\":500,\"xs\":[2,3],\"low\":4}") else x -> f"{x}")
+    io.print(s("{\"p\":1,\n \"xs\":[2,-3],\"low\":4}") else x -> f"{x}")
+    io.print(s("{\"p\":1,\"xs\":[2,3],\"low\":60}") else x -> f"{x}")
+    io.print(s("{\"p\":1,\"xs\":[2,3],\"low\":600}") else x -> f"{x}")
+    io.print(s("{\"p\":1,\"xs\":[]}") else x -> f"{x}")
+    io.print(e("{\"tag\":\"One\",\"at\":[7,101]}") else x -> f"{x}")
+    io.print(e("{\"tag\":\"Many\",\"by\":{\"a\":\"x\",\"b\":\"\"},\"ids\":[[1,2]]}") else x -> f"{x}")
+    io.print(e("{\"tag\":\"Many\",\"by\":{\"a\":\"x\"},\"ids\":[[1,2],[3,400]]}") else x -> f"{x}")
+    io.print(e("{\"tag\":\"Many\",\"by\":{\"a\":\"x\"},\"ids\":[[1,2],[3,40]]}") else x -> f"{x}")

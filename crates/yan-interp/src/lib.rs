@@ -1241,6 +1241,12 @@ pub fn tool(
     out: &mut (dyn Write + Send),
     spent: &mut u64,
 ) -> R<Result<String, String>> {
+    // The checks of R340, and the one of the arguments, are functions of the module that runs.
+    let refined = yan_opt::check_refined(m).map_err(|e| match e {
+        yan_opt::Error::Unsupported(what) => Stop::Unsupported(what),
+        yan_opt::Error::Diag(d) => Stop::Unsupported(d.message.clone()),
+    })?;
+    let m = refined.as_ref().unwrap_or(m);
     let Some(sc) = tool_schema(m, f) else {
         return unsupported(format!("`{f}` is not a tool"));
     };
@@ -1249,10 +1255,38 @@ pub fn tool(
         std::thread::Builder::new()
             .stack_size(1 << 30)
             .spawn_scoped(s, || {
-                let args = match jsonwire::tool_args(&sc, args) {
+                let text = args;
+                let args = match jsonwire::tool_args(&sc, text) {
                     Ok(v) => v,
                     Err(e) => return Ok(Err(prelude::show(&e, false))),
                 };
+                // A newtype's clause holds of an argument before the tool gets it (R340).
+                let check = yan_core::facts::tool_check(f);
+                if m.items
+                    .iter()
+                    .any(|i| matches!(&i.kind, ItemKind::Fn(d) if d.path.join(".") == check))
+                {
+                    let given = Mode::Args(args.clone());
+                    let (none, exit) = (Vec::new(), &mut None);
+                    let r = entry(
+                        m,
+                        written,
+                        &check,
+                        out,
+                        Some(limits),
+                        none,
+                        spent,
+                        given,
+                        exit,
+                    )?;
+                    if let Ok(Value::Data { fields, .. }) = r
+                        && let [(_, Value::Tuple(found))] = fields.as_slice()
+                        && let [Value::Str(path), Value::Str(msg)] = found.as_slice()
+                    {
+                        let e = jsonwire::bad_tool_arg(text, path, msg);
+                        return Ok(Err(prelude::show(&e, false)));
+                    }
+                }
                 let call = ToolCall {
                     args,
                     root: root.into(),

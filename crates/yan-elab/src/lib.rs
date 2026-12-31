@@ -51,6 +51,7 @@ mod own_tparams;
 mod package;
 mod pat_marks;
 mod profile;
+mod refined;
 mod reflect;
 mod refs;
 mod reify;
@@ -469,6 +470,8 @@ pub(crate) struct Globals {
     pub std_shadow: stdlib::Shadow,
     /// The records marked `@newtype`, whose one field `widen` unwraps (R1266).
     pub newtypes: HashSet<String>,
+    /// The `where` clause of each newtype that has one (14.1).
+    pub wheres: HashMap<String, std::rc::Rc<j::Expr>>,
     /// Functions called from a `test_` function (E601).
     pub tested: HashSet<String>,
     /// Each trait's methods, with `Self` as a type parameter.
@@ -1850,6 +1853,9 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                 g.records.insert(c.name.clone(), Vec::new());
                 if it.decorators.iter().any(|d| d.path == ["newtype"]) {
                     g.newtypes.insert(c.name.clone());
+                    if let Some(e) = desugar::newtype_pred(it) {
+                        g.wheres.insert(c.name.clone(), std::rc::Rc::new(e.clone()));
+                    }
                 }
                 if !c.tparams.is_empty() {
                     let ps = plain_tparams(&c.tparams, None).map_err(|u| u.at(it.span))?;
@@ -2770,7 +2776,13 @@ fn item(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<Option<y::ItemKind>> {
             tparams: core_tparams(g, &c.name),
             fields: match g.bits(&c.name) {
                 Some(n) => vec![lower::bits::core_field(n)],
-                None => core_fields(&g.records[&c.name])?,
+                None => {
+                    let mut fields = core_fields(&g.records[&c.name])?;
+                    if let Some(e) = desugar::newtype_pred(it) {
+                        refined::field(g, &c.name, &c.fields[0], e, &mut fields[0], cx)?;
+                    }
+                    fields
+                }
             },
         }),
         j::ItemKind::Type(t) => match &t.rhs {

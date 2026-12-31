@@ -1,0 +1,16 @@
+-- spec: 14.1, 8.5
+-- rows: R1628, R340
+-- note: a write into a part of the value checks the whole value as written, so `p.value[0] = 70` panics and `p.value[1] = 70` does not
+-- panic: contract
+-- stdout:
+-- Small(value=[1, 70])
+-- exit: 101
+
+type Small = newtype[List[int]] where value.len() > 0 and value[0] < 10
+
+main() uses io =
+  var p = Small([1, 2])
+  p.value[1] = 70
+  print(p)
+  p.value[0] = 70
+  print(p)

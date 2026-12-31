@@ -2325,6 +2325,11 @@ impl Machine<'_> {
                     })?;
                 Val::I(i128::from(self.new_str(&text)))
             }
+            RtFn::JsonPosition => {
+                let (src, path) = (self.str_of(a[0].addr())?, self.str_of(a[1].addr())?);
+                let (line, col) = yan_rt::json::position(&src, &path);
+                Val::I(if a[2].int() == 0 { line } else { col } as i128)
+            }
             RtFn::JsonErrorShow => {
                 let w = self.words(a[0].addr(), 14)?;
                 let text = yan_rt::jsonslots::show_error_in(&MemBlocks(self), &w)?;

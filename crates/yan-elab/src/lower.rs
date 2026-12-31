@@ -52,7 +52,7 @@ pub(crate) use lenient_names::MATH_FREE;
 mod layout_query;
 mod loops;
 mod matching;
-mod method;
+pub(crate) mod method;
 mod mutability;
 mod n37;
 mod narrow;

@@ -1,0 +1,16 @@
+-- spec: 14.1, 8.6
+-- rows: R1628
+-- note: a constructor call whose value never satisfies the clause, by its own value or by the condition around it, is E501
+-- expect: E501 at 10:9
+-- expect: E501 at 12:11
+
+type Pct = newtype[int] where 0 <= value and value <= 100
+
+show(n: int) uses io =
+  print(Pct(101))
+  if n > 200
+    print(Pct(n))
+  if n > 0 and n < 50
+    print(Pct(n * 2))
+
+main() uses io = show(3)

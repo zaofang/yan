@@ -22,6 +22,14 @@ fn ignores(def: &Json) -> bool {
     matches!(get(def, "unk"), Some(Json::Bool(true)))
 }
 
+/// The type of the one field of a newtype, whose value stands for it (R875).
+fn inner(def: &Json) -> Option<&Json> {
+    match get(def, "new") {
+        Some(Json::Bool(true)) => items(get(def, "rec")?).first().and_then(|f| get(f, "t")),
+        _ => None,
+    }
+}
+
 /// A slot before its blocks exist, so a failed decode leaks nothing.
 #[derive(Debug, PartialEq)]
 pub enum Slot {
@@ -152,7 +160,7 @@ fn expected(t: &Json) -> String {
         Json::Object(o) => match o.first() {
             Some((k, Json::Str(n))) if k == "named" => n.clone(),
             Some((k, _)) => match k.as_str() {
-                "opt" | "list" | "tuple" => "array".into(),
+                "opt" | "list" | "set" | "tuple" => "array".into(),
                 "dict" => "object".into(),
                 k => k.into(),
             },
@@ -216,6 +224,7 @@ impl Cx<'_> {
                 "int" => "i64",
                 "float" => "f",
                 "str" => "s",
+                "char" => "c",
                 _ => return None,
             }),
             Json::Object(o) => {
@@ -326,6 +335,36 @@ impl Cx<'_> {
                         let of = Stored::new(self.width(t), at);
                         out.push(Slot::list(of, xs.len(), elems));
                     }
+                    ("set", t, Json::Array(xs)) => {
+                        let mut schema = String::new();
+                        if self.key_schema(t, &mut schema).is_none() {
+                            return Err(invalid("a key type native code cannot hash yet"));
+                        }
+                        let layout = crate::map::Layout::parse(&schema);
+                        let mut index = crate::map::KeyIndex::default();
+                        let mut entries: Vec<(Vec<Slot>, Vec<Slot>)> = Vec::new();
+                        for (i, x) in xs.iter().enumerate() {
+                            let (here, mut k) = (format!("{path}[{i}]"), Vec::new());
+                            self.decode(t, x, kid(p, i), &here, &mut k)?;
+                            if index.push(encode_key(&layout, &k)).is_none() {
+                                return Err((
+                                    kid(p, i).at,
+                                    Reason::Invalid {
+                                        path: here,
+                                        msg: "duplicate element".into(),
+                                    },
+                                ));
+                            }
+                            entries.push((k, Vec::new()));
+                        }
+                        // A native set is a map whose values have no slots.
+                        out.push(Slot::Map {
+                            schema,
+                            kw: self.width(t),
+                            vw: 0,
+                            entries,
+                        });
+                    }
                     ("dict", kv, _) => {
                         let [kt, vt] = items(kv) else {
                             return Err(bad());
@@ -426,10 +465,13 @@ impl Cx<'_> {
     }
 
     fn named(&self, n: &str, t: &Json, j: &Json, p: &Pos, path: &str, out: &mut Vec<Slot>) -> D {
+        let def = self.def(n);
+        if let Some(t) = inner(def) {
+            return self.decode(t, j, p, path, out);
+        }
         let Json::Object(fs) = j else {
             return Err(self.mismatch(path, t, j, p));
         };
-        let def = self.def(n);
         if let Some(rec) = get(def, "rec") {
             return self.fields(rec, fs, p, path, None, ignores(def), out);
         }
@@ -559,6 +601,15 @@ impl Cx<'_> {
                                 .collect::<Result<_, _>>()?,
                         )
                     }
+                    "set" => {
+                        let data = h.map(w[0]).map_err(Enc::Heap)?;
+                        let n = self.width(t);
+                        Json::Array(
+                            data.chunks(n.max(1))
+                                .map(|x| self.encode(h, t, &x[..n]))
+                                .collect::<Result<_, _>>()?,
+                        )
+                    }
                     "dict" => {
                         let [kt, vt] = items(t) else {
                             return Err(Enc::No);
@@ -600,6 +651,9 @@ impl Cx<'_> {
                     }
                     "named" => {
                         let def = self.def(text(Some(t)));
+                        if let Some(t) = inner(def) {
+                            return self.encode(h, t, w);
+                        }
                         let mut out = Vec::new();
                         let (decl, mut at) = if let Some(rec) = get(def, "rec") {
                             (rec, 0)

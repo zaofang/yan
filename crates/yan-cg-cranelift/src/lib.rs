@@ -1205,6 +1205,7 @@ const RT: &[RtFn] = &[
     RtFn::JsonParse,
     RtFn::JsonDump,
     RtFn::JsonErrorShow,
+    RtFn::JsonPosition,
     RtFn::JsonParseValue,
     RtFn::JsonDumpValue,
     RtFn::CsvParse,
@@ -2888,6 +2889,12 @@ fn rt_fn(
             "yan_rt_csv_error_show",
             abi::yan_rt_csv_error_show as *const u8,
             &[I64],
+            Some(I64),
+        ),
+        RtFn::JsonPosition => (
+            "yan_rt_json_position",
+            abi::yan_rt_json_position as *const u8,
+            &[I64, I64, I64],
             Some(I64),
         ),
         RtFn::JsonErrorShow => (

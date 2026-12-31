@@ -655,7 +655,7 @@ pub fn instance_key(path: &[String], args: &[TArg]) -> String {
     format!("{}[{}]", path.join("."), args.join(", "))
 }
 
-pub(crate) fn compile(m: &Module) -> Result<Program, yan_core::hash::NestingLimit> {
+pub(crate) fn compile(m: &Module) -> Result<Program, String> {
     compile_for(m, m, None, BuildMode::CheckedAll)
 }
 
@@ -667,9 +667,15 @@ pub(crate) fn compile_for(
     written: &Module,
     entry: Option<&str>,
     build: BuildMode,
-) -> Result<Program, yan_core::hash::NestingLimit> {
+) -> Result<Program, String> {
     // A failing check names its item by the hash `written` gives it (R796, #3673).
-    let ids = yan_core::hash::Identities::of(written)?;
+    let ids = yan_core::hash::Identities::of(written).map_err(|e| e.to_string())?;
+    // What a caller did not make of the checks of R340 is made here, so no run is without them.
+    let refined = yan_opt::check_refined(m).map_err(|e| match e {
+        yan_opt::Error::Unsupported(what) => what,
+        yan_opt::Error::Diag(d) => d.message.clone(),
+    })?;
+    let m = refined.as_ref().unwrap_or(m);
     // A place argument passes by value-result through a variable (RFC 0191), as on native; a
     // call the pass leaves keeps it, and the checker reports E017 there.
     let (lent, _) = yan_core::lent::unlend(m);

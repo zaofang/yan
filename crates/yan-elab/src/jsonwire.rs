@@ -87,7 +87,12 @@ fn defs(g: &Globals, mut todo: Vec<String>, plain: bool) -> Option<serde_json::M
             continue;
         }
         let def = if let Some(fs) = g.records.get(&n) {
-            json!({"rec": fs.iter().map(|f| field(g, f, &mut todo, plain)).collect::<Option<Vec<_>>>()?})
+            let mut def = json!({"rec": fs.iter().map(|f| field(g, f, &mut todo, plain)).collect::<Option<Vec<_>>>()?});
+            // Its value stands for it (R875).
+            if g.newtypes.contains(&n) {
+                def["new"] = true.into();
+            }
+            def
         } else {
             let vs = g.sums.get(&n)?;
             let mut out = Vec::new();

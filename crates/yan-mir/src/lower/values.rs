@@ -1008,6 +1008,10 @@ impl<'a, 'm> Fn<'a, 'm> {
             Some(i @ (id::STD_JSON_PARSE_VALUE | id::STD_JSON_PARSE_FLOAT)) => {
                 Some(self.json_parse_result(i == id::STD_JSON_PARSE_FLOAT)?)
             }
+            Some(id::STD_JSON_PARSE) => match self.targ(c)? {
+                Some(ok) => Some(result(ok, self.std_named("json", "JsonError")?)),
+                None => None,
+            },
             Some(id::STD_PRELUDE_CHR) => Some(self.encoding_shape(Shape::Char)?),
             Some(id::STD_ENCODING_BASE64_DECODE) => Some(self.encoding_shape(Shape::Bytes)?),
             Some(id::STD_ENCODING_HEX_DECODE) => Some(self.encoding_shape(Shape::Bytes)?),

@@ -2822,6 +2822,7 @@ dependencies = [
  "yan-diag",
  "yan-mir",
  "yan-names",
+ "yan-opt",
  "yan-rt",
  "yan-sandbox",
  "yan-std",
@@ -2869,6 +2870,7 @@ dependencies = [
 name = "yan-opt"
 version = "0.0.0"
 dependencies = [
+ "serde_json",
  "yan-check",
  "yan-core",
  "yan-diag",

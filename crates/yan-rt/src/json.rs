@@ -355,6 +355,40 @@ pub fn parse_pos(s: &str, max_depth: usize) -> Result<(Json, Pos), JsonError> {
     Ok((v, pos))
 }
 
+/// Where the value at `path`, `$` with the `.name` and `[i]` steps of R877, starts in `s`: at the
+/// start of the document when it has none.
+pub fn position(s: &str, path: &str) -> (usize, usize) {
+    line_col(s, offset(s, path))
+}
+
+/// [`position`] as a byte offset.
+pub fn offset(s: &str, path: &str) -> usize {
+    fn at(j: &Json, p: &Pos, path: &str) -> Option<usize> {
+        if path.is_empty() {
+            return Some(p.at);
+        }
+        let step = |(i, name): (usize, String), j: &Json| {
+            at(j, p.kids.get(i)?, path.strip_prefix(name.as_str())?)
+        };
+        match j {
+            Json::Array(xs) => {
+                (xs.iter().enumerate()).find_map(|(i, x)| step((i, format!("[{i}]")), x))
+            }
+            Json::Object(fs) => {
+                (fs.iter().enumerate()).find_map(|(i, (k, x))| step((i, format!(".{k}")), x))
+            }
+            _ => None,
+        }
+    }
+    let found = parse_pos(s, 128).ok().and_then(|(j, p)| {
+        let root = p.at;
+        path.strip_prefix('$')
+            .and_then(|path| at(&j, &p, path))
+            .or(Some(root))
+    });
+    found.unwrap_or(0)
+}
+
 /// `parse_value(s, max_depth)` (R571).
 pub fn parse(s: &str, max_depth: usize) -> Result<Json, JsonError> {
     run(s, max_depth, |p| p.value(0))

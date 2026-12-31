@@ -1,0 +1,39 @@
+-- spec: 14.1, 8.5
+-- rows: R1628, R340
+-- note: values that satisfy the `where` clause are built, copied, assigned, written in part and lent `inout`; `widen` gives the base values
+-- stdout:
+-- [Pct(value=1), Pct(value=100)]
+-- Score(who='a', pct=Pct(value=7))
+-- [1, 100]
+-- Pct(value=80)
+-- Few(value=[7, 2, 3])
+-- Few(value=[7, 2, 3, 9])
+
+type Pct = newtype[int] where 0 <= value and value <= 100
+
+type Score = { who: str, pct: Pct }
+
+type Few = newtype[List[int]] where value.len() < 5 and value[0] < 10
+
+half(p: Pct) -> Pct = Pct(p.value // 2)
+
+grow(var xs: List[int]) =
+  xs.append(9)
+
+main() uses io =
+  let xs = [Pct(1), Pct(100)]
+  print(xs)
+  let s = Score(who: "a", pct: Pct(14))
+  let t = evolve(s, pct: half(s.pct))
+  print(t)
+  let base: List[int] = widen(xs)
+  print(base)
+  var q = Pct(70)
+  q.value = 80
+  print(q)
+  var few = Few([1, 2])
+  few.value[0] = 7
+  few.value.append(3)
+  print(few)
+  grow(&few.value)
+  print(few)

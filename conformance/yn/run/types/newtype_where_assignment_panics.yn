@@ -1,0 +1,17 @@
+-- spec: 14.1, 8.5
+-- rows: R1628, R340
+-- note: a value assigned to `value` is checked as the constructor checks one
+-- panic: contract
+-- stdout:
+-- Pct(value=80)
+-- exit: 101
+
+type Pct = newtype[int] where 0 <= value and value <= 100
+
+main() uses io =
+  let big = 70
+  var q = Pct(big)
+  q.value = big + 10
+  print(q)
+  q.value = big + 50
+  print(q)

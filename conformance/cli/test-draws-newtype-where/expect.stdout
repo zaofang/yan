@@ -1,0 +1,2 @@
+FAIL m.test_below_ninety (proposed) failed: assert failed at m.yag:16: `p.value < 90`; left is 90, right is 90 | counterexample: p = Pct(value=90) | repro: yan test --only m.test_below_ninety
+1 of 2 tests passed

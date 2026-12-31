@@ -50,6 +50,11 @@ fn kind(j: &Json) -> &'static str {
     }
 }
 
+/// The one field of a newtype, whose value stands for it (R875).
+fn inner(def: &S) -> Option<&S> {
+    def["new"].as_bool().filter(|b| *b).map(|_| &def["rec"][0])
+}
+
 fn expected(t: &S) -> String {
     match t {
         S::String(s) => s.clone(),
@@ -211,10 +216,15 @@ impl Cx<'_> {
     }
 
     fn named(&self, n: &str, t: &S, j: &Json, p: &Pos, path: &str) -> D<Value> {
+        let def = self.def(n);
+        if let Some(f) = inner(def) {
+            let v = self.decode(&f["t"], j, p, path)?;
+            let name = f["n"].as_str().unwrap_or("");
+            return Ok(data(n, vec![(name.to_owned(), v)]));
+        }
         let Json::Object(fs) = j else {
             return Err(self.mismatch(path, t, j, p));
         };
-        let def = self.def(n);
         if let Some(rec) = def.get("rec") {
             return Ok(data(n, self.fields(rec, fs, p, path, None, ignores(def))?));
         }
@@ -370,6 +380,9 @@ impl Cx<'_> {
                     ("named", Data { name, fields }) => {
                         let S::String(n) = t else { return Err(()) };
                         let def = self.def(n);
+                        if let (Some(f), [(_, x)]) = (inner(def), fields.as_slice()) {
+                            return self.encode(&f["t"], x);
+                        }
                         let mut out = Vec::new();
                         let decl = if let Some(rec) = def.get("rec") {
                             rec
@@ -448,6 +461,14 @@ pub(crate) fn tool_args(sc: &S, text: &str) -> Result<Vec<Value>, Value> {
         Ok(_) => unreachable!("`$args` is a record"),
         Err(f) => Err(error(text, f)),
     }
+}
+
+/// The error of a served tool's argument at `path`, after `$`, of `text`: `msg`.
+pub(crate) fn bad_tool_arg(text: &str, path: &str, msg: &str) -> Value {
+    let path = format!("${path}");
+    let at = json::offset(text, &path);
+    let msg = msg.to_owned();
+    error(text, (at, Reason::Invalid { path, msg }))
 }
 
 /// A served tool's result as json text, `None` for a non-finite float.

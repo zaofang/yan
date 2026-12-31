@@ -1,0 +1,37 @@
+-- spec: 3.5, 8.5
+-- rows: R1628, R340, R1264
+-- note: Yan Core checks a value of `i64` where it enters a refined type: at a field, an argument, a `ret` and an annotated `let`; a value of the refined type is not checked again, and one that leaves it and comes back is
+-- stdout:
+-- 3
+-- 4
+-- panic: contract
+-- exit: 101
+
+module conf.refined_value_is_checked
+
+record Box { n: {v: i64 | gt_i64(let v, let 0)} }
+
+fn need(let n: {v: i64 | gt_i64(let v, let 0)}) -> i64 {
+    ret n
+}
+
+fn pos(let n: i64) -> {v: i64 | gt_i64(let v, let 0)} {
+    ret n
+}
+
+fn main(cap io: Io) -> Unit {
+    let a: {v: i64 | gt_i64(let v, let 0)} = 3
+    let b: i64 = need(let a)
+    let s: Str = std.fmt.show[i64](let b)
+    std.io.print(cap io, let s)
+    let c: {v: i64 | gt_i64(let v, let 0)} = pos(let 4)
+    let d: Box = Box { n: c }
+    let e: i64 = d.n
+    let t: Str = std.fmt.show[i64](let e)
+    std.io.print(cap io, let t)
+    let z: i64 = sub_checked_i64(let e, let 4)
+    let k: i64 = need(let z)
+    let u: Str = std.fmt.show[i64](let k)
+    std.io.print(cap io, let u)
+    ret ()
+}

@@ -1,0 +1,6 @@
+spec = "14.1, 8.5"
+rows = ["R1628", "R340"]
+note = "a value of another module's newtype is checked by that module's `where` clause, which may call its private functions, at level `release` too"
+command = ["run", "--level", "release", "src/main.yn"]
+exit = 101
+milestone = "M2a"

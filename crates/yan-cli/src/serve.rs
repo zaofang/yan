@@ -279,6 +279,10 @@ fn json_schema(t: &Value, defs: &Map<String, Value>, inline: bool) -> Value {
 /// A record is an object of its fields; a field with a default or an optional type may be absent
 /// (R875). A sum is one object per variant, its tag a constant (R874).
 fn def_schema(d: &Value, defs: &Map<String, Value>) -> Value {
+    // A newtype is its inner encoding (R875).
+    if d["new"] == true {
+        return json_schema(&d["rec"][0]["t"], defs, false);
+    }
     let closed = !d["unk"].as_bool().unwrap_or(false);
     let object = |fs: &Value, extra: Option<(&str, &str)>| {
         let mut props = Map::new();
@@ -419,6 +423,30 @@ def test_add():
             list["tools"][1]["inputSchema"]["properties"]["p"]["$ref"],
             "#/$defs/Point"
         );
+    }
+
+    /// A newtype is its value in the arguments, the result and the schema (R875), and its clause
+    /// holds of an argument before the tool runs (R1628) and where the tool makes one.
+    #[test]
+    fn an_argument_that_a_where_clause_refuses_is_an_error_at_its_place() {
+        let dir = package(
+            "refined",
+            "@derive(Wire)\ntype Pct = newtype[int] where 0 <= value and value <= 100\n\n\
+             pub def more(p: Pct, by: list[Pct]) -> Pct:\n    return Pct(p.value + by[0].value)\n",
+        );
+        let p = Package::open(&dir, Vec::new(), true).unwrap();
+        let input = &p.list()["tools"][0]["inputSchema"];
+        assert_eq!(input["$defs"]["Pct"], json!({"type": "integer"}), "{input}");
+        let r = call(&p, "more", json!({"p": 40, "by": [2]}));
+        assert_eq!(r["structuredContent"]["result"], 42, "{r}");
+        let r = call(&p, "more", json!({"p": 40, "by": [2, 200]}));
+        assert_eq!(r["isError"], true);
+        assert!(
+            text(&r).contains("$.by[1]: does not satisfy the `where` of `Pct`"),
+            "{r}"
+        );
+        let r = call(&p, "more", json!({"p": 90, "by": [20]}));
+        assert!(text(&r).contains("panicked"), "{r}");
     }
 
     #[test]

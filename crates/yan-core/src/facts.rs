@@ -294,6 +294,12 @@ pub fn decls(items: &[Item]) -> HashMap<String, Decl> {
     out
 }
 
+/// The function that `yan-opt` makes of the predicates that the arguments of tool `f` must satisfy.
+/// It takes them and gives the path of the first false one, after `$`, with what is wrong there.
+pub fn tool_check(f: &str) -> String {
+    format!("{f}.__arguments")
+}
+
 /// The declaration an item makes, with its path, when it is a record, sum or newtype. What the
 /// module's impls claim of it is not in it ([`decls`]).
 pub fn decl(attrs: &[Attr], kind: &ItemKind) -> Option<(String, Decl)> {
