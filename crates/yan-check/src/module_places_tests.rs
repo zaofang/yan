@@ -79,6 +79,28 @@ fn a_read_of_a_variant_or_a_function_is_typed() {
 }
 
 #[test]
+fn an_extern_static_is_read_by_a_call_through_its_library() {
+    let src = "module t\n\
+               unsafe extern \"C\" lib c link \"c\" {\n    safe static counter: i32\n    \
+               unsafe static table: Ptr[i64]\n}\n\
+               fn f(cap c: C) -> i32 {\n    let x: i32 = counter(cap c)\n    \
+               let p: Ptr[i64] = table(cap c)\n    let y: i64 = counter(cap c)\n    \
+               let z: i32 = counter\n    ret x\n}\n\
+               fn g() -> i32 {\n    let x: i32 = counter()\n    ret x\n}\n";
+    let m = yan_core::parse("t.yir", src).0.unwrap();
+    let got: Vec<_> = (check("t.yir", src, &m).into_iter())
+        .map(|d| (d.code, d.span.line, d.span.col))
+        .collect();
+    let want = [
+        e("E903", 8, 23),
+        e("E201", 9, 18),
+        e("E017", 10, 18),
+        e("E301", 14, 18),
+    ];
+    assert_eq!(got, want);
+}
+
+#[test]
 fn a_local_shadows_a_function_of_its_name() {
     let body = "    var one: Str = \"a\"\n    one = \"b\"\n    tell(let one)\n";
     assert_eq!(codes(body), []);

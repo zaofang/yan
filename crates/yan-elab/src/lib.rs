@@ -426,8 +426,10 @@ pub(crate) struct Globals {
     pub nat_binding: RefCell<Option<(String, String)>>,
     /// The instances lowered so far.
     pub generated: RefCell<Vec<y::Item>>,
-    /// Extern functions: whether each is `safe` and variadic (12.1).
+    /// Extern functions and statics: whether each is `safe` and variadic (12.1).
     pub externs: HashMap<String, (bool, bool)>,
+    /// The extern statics among `externs`; the `Sig` of one takes nothing and gives its value.
+    pub extern_statics: HashSet<String>,
     /// The counts of each extern function bound to its views with `= len(v, ...)` (12.5); they
     /// are not in its `Sig`, since a call never passes them.
     pub extern_counts: HashMap<String, Vec<ffi::Bound>>,

@@ -575,6 +575,11 @@ impl Lower<'_, '_, '_> {
                         .note("N33", at, &item, yan_diag::message("N33", &[("n", n)]));
                     return self.method(recv, n, f.span, &args[..1], at);
                 }
+                if self.g.extern_statics.contains(n) {
+                    let msg = yan_diag::message("E201.call_extern_static", &[("n", n)]);
+                    self.err("E201", at, msg);
+                    return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
+                }
                 if self.g.fns.contains_key(n) {
                     return self.user_call(n, None, args, at);
                 }

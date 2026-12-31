@@ -4558,3 +4558,8 @@ sections = "12.3"
 rows = "R1596"
 topic = "a Yan Core capture list is complete: a closure's body names its parameters, its captures, its own bindings, module items and capabilities, and any other local of the enclosing function is E430 at its first use, with a fix that adds the capture; a `let` capture is the closure's own copy, which the body reads and never writes (E403) (RFC 0121 D3 and D4, #2193)"
 sections = "4.6"
+
+[[entry]]
+rows = "R1597"
+topic = "the name of an extern static reads it, one plain load each time; in Yan Core the read is a call without value arguments, so it needs the library's capability and, for an `unsafe` static, an `unsafe` block (E903); its type is a C scalar, a `Ptr`, an `Option[Ptr[T]]` or a `@layout(c)` record (E904 otherwise) (RFC 0243, #4604)"
+sections = "12.1"

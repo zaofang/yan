@@ -1,0 +1,18 @@
+-- spec: 12.1, 12.2
+-- rows: R1597
+-- note: a read of an `unsafe` extern static is an unsafe operation, and a read of any extern static needs its library's capability; its name is no function
+-- expect: E301 at 14:27
+-- expect: E903 at 17:15
+-- expect: E201 at 18:15
+
+unsafe extern "C" lib c link "c"
+  safe static optind: c_int
+  unsafe static opterr: c_int
+
+twice() -> c_int uses c = optind + optind
+
+once() -> int uses none = optind as int
+
+main() uses io, c =
+  io.print("\(opterr)")
+  io.print("\(optind())")

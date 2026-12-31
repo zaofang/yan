@@ -142,6 +142,8 @@ pub struct ExternFn {
     pub variadic: bool,
     /// The extern function that frees an `Owned` result (12.5).
     pub free: Option<String>,
+    /// The item is a static: a call loads it (12.1).
+    pub is_static: bool,
 }
 
 impl ExternFn {
@@ -156,8 +158,9 @@ impl ExternFn {
 
     /// The `check` bits of `yan_rt::ffi::call`.
     pub fn check_bits(&self) -> i64 {
-        use yan_rt::ffi::{CLEAR, LAST_ERROR, SAVE};
-        self.check.map_or(0, |c| {
+        use yan_rt::ffi::{CLEAR, LAST_ERROR, READ, SAVE};
+        let read = if self.is_static { READ } else { 0 };
+        self.check.map_or(read, |c| {
             SAVE | if c.fails == Fails::Set { CLEAR } else { 0 }
                 | if c.last_error { LAST_ERROR } else { 0 }
         })
@@ -297,17 +300,21 @@ pub fn collect(m: &y::Module) -> HashMap<String, Result<ExternFn, String>> {
             continue;
         };
         for xi in &x.items {
-            let y::XItem::Fn {
-                attrs,
-                name,
-                params,
-                variadic,
-                uses_none,
-                ret,
-                ..
-            } = xi
-            else {
-                continue;
+            let (attrs, name, params, variadic, uses_none, ret) = match xi {
+                y::XItem::Fn {
+                    attrs,
+                    name,
+                    params,
+                    variadic,
+                    uses_none,
+                    ret,
+                    ..
+                } => (&attrs[..], name, &params[..], variadic, uses_none, ret),
+                y::XItem::Static { name, ty, .. } => {
+                    out.insert(name.clone(), static_read(&decls, x, name, ty));
+                    continue;
+                }
+                y::XItem::Type { .. } => continue,
             };
             let symbol = name.rsplit('.').next().unwrap_or(name);
             let free = facts::owned_type(ret).map(|(_, free)| free);
@@ -321,6 +328,29 @@ pub fn collect(m: &y::Module) -> HashMap<String, Result<ExternFn, String>> {
         }
     }
     out
+}
+
+/// The call that reads the extern static `name` of type `ty` (12.1): no argument, and what the
+/// static holds as the result.
+fn static_read(
+    decls: &HashMap<String, Decl>,
+    x: &y::Extern,
+    name: &str,
+    ty: &y::Type,
+) -> Result<ExternFn, String> {
+    let symbol = name.rsplit('.').next().unwrap_or(name);
+    let f = signature(decls, x, symbol, &[], false, ty)?;
+    if f.by_value.is_some() {
+        let t = yan_core::type_text(ty);
+        return Err(format!(
+            "an extern static of type `{t}` (give a C shim that returns it instead)"
+        ));
+    }
+    Ok(ExternFn {
+        capability: facts::foreign_capability(&x.lib, false),
+        is_static: true,
+        ..f
+    })
 }
 
 /// The `@errno` or `@last_error` marker among `attrs`, which elaboration checked (D6).
@@ -470,6 +500,7 @@ fn signature(
         by_value,
         variadic,
         free: None,
+        is_static: false,
     })
 }
 

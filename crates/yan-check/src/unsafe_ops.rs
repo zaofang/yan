@@ -54,6 +54,9 @@ impl Cx<'_, '_> {
             return;
         }
         let msg = match op {
+            Op::Extern(name) if self.g.statics.contains(name) => {
+                yan_diag::message("E903.static", &[("name", name)])
+            }
             Op::Extern(name) => yan_diag::message("E903", &[("name", name)]),
             Op::Fn(path) => yan_diag::message("E903.unsafe_fn_call", &[("path", path)]),
             Op::Method(path) => yan_diag::message("E903.unsafe_method_call", &[("path", path)]),
@@ -108,14 +111,21 @@ impl Cx<'_, '_> {
         let Some(safe) = item else {
             return;
         };
-        if (self.diags.iter()).any(|d| matches!(d.code.as_str(), "E903" | "E017") && d.span == at) {
+        if (self.diags.iter())
+            .any(|d| matches!(d.code.as_str(), "E903" | "E017" | "E403") && d.span == at)
+        {
             return;
         }
         if !safe && self.unsafe_depth == 0 {
             self.unsafe_op(at, Op::Extern(&name));
             return;
         }
-        let what = format!("the extern item `{name}` as a value (write the closure that calls it)");
+        let what = match self.g.statics.contains(&name) {
+            true => format!("the extern static `{name}` as a value (a call of it reads it)"),
+            false => {
+                format!("the extern item `{name}` as a value (write the closure that calls it)")
+            }
+        };
         self.err(
             "E017",
             at,

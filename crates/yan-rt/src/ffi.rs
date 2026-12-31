@@ -57,8 +57,10 @@ pub const CLEAR: i64 = 1 << 17;
 /// `check` bit: the slot is `GetLastError`, not `errno` (D2). Checks reject it off Windows, where
 /// no foreign library loads anyway.
 pub const LAST_ERROR: i64 = 1 << 18;
+/// `check` bit: the symbol is a static, which `call` and `call_f64` load instead of calling.
+pub const READ: i64 = 1 << 19;
 /// The `check` bits of a kind word.
-pub const CHECKS: i64 = SAVE | CLEAR | LAST_ERROR;
+pub const CHECKS: i64 = SAVE | CLEAR | LAST_ERROR | READ;
 
 thread_local! {
     static CODE: std::cell::Cell<i32> = const { std::cell::Cell::new(0) };
@@ -86,7 +88,7 @@ pub(crate) fn errno_slot() -> *mut i32 {
 #[cfg(unix)]
 #[allow(unsafe_code)]
 fn checked<T>(check: i64, f: impl FnOnce() -> T) -> T {
-    if check & CHECKS == 0 {
+    if check & (SAVE | CLEAR | LAST_ERROR) == 0 {
         return f();
     }
     let slot = errno_slot();
@@ -224,8 +226,26 @@ pub fn narrow(v: i64, kind: u8) -> i64 {
     }
 }
 
+/// The integer, boolean or pointer that the static at `a` holds, of the type `kind`.
+///
+/// # Safety
+/// `a` is the address of a static of that type.
+#[allow(unsafe_code)]
+unsafe fn load(a: usize, kind: u8) -> i64 {
+    // SAFETY: the caller's contract; `narrow` widens as the type says.
+    let raw = unsafe {
+        match kind & 0x7f {
+            8 => (a as *const u8).read().into(),
+            16 => (a as *const u16).read().into(),
+            32 => (a as *const u32).read().into(),
+            _ => (a as *const u64).read(),
+        }
+    };
+    narrow(raw as i64, kind)
+}
+
 /// Calls `sym` of the library linked as `link`; the integer result is narrowed to `kind`. `check`
-/// holds the `SAVE`, `CLEAR` and `LAST_ERROR` bits.
+/// holds the `SAVE`, `CLEAR`, `LAST_ERROR` and `READ` bits.
 #[allow(unsafe_code)]
 pub fn call(
     link: &str,
@@ -236,6 +256,10 @@ pub fn call(
     floats: [f64; FLOATS],
 ) -> Result<i64, String> {
     let a = symbol(link, sym)?;
+    if check & READ != 0 {
+        // SAFETY: the declaration in the extern block asserts the static's type (12.1).
+        return Ok(unsafe { load(a, kind) });
+    }
     // SAFETY: the declaration in the extern block asserts the symbol's signature (12.1); extra
     // register arguments are ignored by a callee that does not read them.
     let f = unsafe { std::mem::transmute::<usize, IntFn>(a) };
@@ -258,6 +282,10 @@ pub fn call_f64(
     floats: [f64; FLOATS],
 ) -> Result<f64, String> {
     let a = symbol(link, sym)?;
+    if check & READ != 0 {
+        // SAFETY: as in `call`.
+        return Ok(unsafe { (a as *const f64).read() });
+    }
     // SAFETY: as in `call`.
     let f = unsafe { std::mem::transmute::<usize, FloatFn>(a) };
     Ok(checked(check, || {

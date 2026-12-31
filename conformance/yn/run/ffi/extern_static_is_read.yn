@@ -1,0 +1,20 @@
+-- spec: 12.1, 12.2
+-- rows: R1597
+-- note: the name of an extern static reads it, as a call through its library does: `optind` is 1 before any `getopt` (POSIX), and an optional pointer static is None for NULL, as `optarg` is then
+-- stdout:
+-- 1 2
+-- 1
+-- True
+
+unsafe extern "C" lib c link "c"
+  safe static optind: c_int
+  unsafe static opterr: c_int
+  safe static optarg: Ptr[c_char]?
+
+next() -> c_int uses c = optind + 1
+
+main() uses io, c =
+  io.print("\(optind) \(next())")
+  unsafe  -- safety: nothing writes `opterr` (6.8: targets live)
+    io.print("\(opterr)")
+  io.print("\(optarg is None)")

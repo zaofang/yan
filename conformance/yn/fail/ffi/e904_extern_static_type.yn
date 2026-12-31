@@ -1,0 +1,13 @@
+-- spec: 12.1, 12.3
+-- rows: R1597
+-- note: an extern static holds a C scalar, a pointer, an optional pointer or a C record; nothing says how long a `CStr` or a view read from one would last, or who frees an `Owned`
+-- expect: E904 at 9:22
+-- expect: E904 at 10:22
+
+unsafe extern "C" lib c link "c"
+  safe static tag: c_int
+  safe static label: CStr
+  safe static bytes: View[u8]
+
+main() uses io, c =
+  io.print("\(tag)")

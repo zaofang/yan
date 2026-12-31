@@ -46,6 +46,7 @@ mod short_circuit;
 mod spelled;
 mod spelling;
 pub use spelling::{Unused, unconsumed};
+mod statics;
 mod std_call;
 mod std_ctor;
 mod stmt;
@@ -153,6 +154,7 @@ fn raised(m: &y::Module, trivia: &TriviaTable, std: &dyn Std) -> R<Raised> {
     arrays::declare(m);
     derives::declare(m, std);
     decorated::declare(m);
+    statics::declare(m);
     let shapes = patterns::shapes(m);
     clauses::declare(m, |it, f| {
         let key = hashes

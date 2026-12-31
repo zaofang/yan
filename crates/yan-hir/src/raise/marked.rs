@@ -273,6 +273,9 @@ impl<'a> Fold<'a> {
     }
 
     pub(super) fn call_marked(&mut self, c: &y::Call) -> R<Expr> {
+        if let Some(x) = statics::read(c) {
+            return Ok(x);
+        }
         // Elaboration passes a place only to a function, capability operation or trait method
         // of the module; the std forms below read value arguments alone and would drop it
         // (#3674 review).

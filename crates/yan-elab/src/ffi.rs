@@ -67,6 +67,33 @@ fn is_c(g: &Globals, t: &Ty) -> bool {
     }
 }
 
+/// Whether an extern static of type `t` holds a value a program can read (12.1): C owns it, so it
+/// is no `Owned`, and nothing says how long a view of it would last.
+fn holds_value(g: &Globals, t: &Ty) -> bool {
+    match t {
+        Ty::Unit | Ty::Fn(..) | Ty::View(_) | Ty::MutView(_) => false,
+        Ty::Foreign("Owned" | "CStr", _) => false,
+        Ty::Option(o) => matches!(**o, Ty::Foreign("Ptr", _)) && is_c(g, t),
+        t => is_c(g, t),
+    }
+}
+
+/// The signature of an extern item.
+fn item_sig(params: Vec<P>, ret: Ty, fail: Option<Ty>, caps: Vec<String>) -> Sig {
+    Sig {
+        tparams: Vec::new(),
+        params,
+        ret,
+        fail,
+        caps,
+        cap_tys: Vec::new(),
+        from: Vec::new(),
+        ghosts: Vec::new(),
+        is_unsafe: false,
+        cond_ret: false,
+    }
+}
+
 /// Why `t` cannot be an argument of a C variadic past its parameters (12.3, E904): C reads a scalar
 /// there, not an array or a record, and the call keeps what it passes.
 pub(crate) fn not_further(g: &Globals, t: &Ty) -> Option<String> {
@@ -144,6 +171,29 @@ pub(crate) fn collect(g: &mut Globals, x: &j::Extern, at: Span, cx: &mut Cx) -> 
         cx.err("E902", at, &x.lib, yan_diag::message("E902", &[]));
     }
     for xi in &x.items {
+        if let j::XItem::Static {
+            safe,
+            name,
+            ty,
+            ty_span,
+        } = xi
+        {
+            let t = g.ty(ty, cx, *ty_span)?;
+            if !holds_value(g, &t) {
+                let msg = match capability(g, &t) {
+                    true => not_c(g, &t),
+                    false => yan_diag::message("E904.static", &[("t", &t.to_string())]),
+                };
+                cx.err("E904", *ty_span, name, msg);
+            }
+            g.externs.insert(name.clone(), (*safe, false));
+            g.extern_statics.insert(name.clone());
+            g.fns.insert(
+                name.clone(),
+                item_sig(Vec::new(), t, None, vec![x.lib.clone()]),
+            );
+            continue;
+        }
         let j::XItem::Fn {
             attrs,
             safe,
@@ -219,25 +269,11 @@ pub(crate) fn collect(g: &mut Globals, x: &j::Extern, at: Span, cx: &mut Cx) -> 
         if !bound.is_empty() {
             g.extern_counts.insert(name.clone(), bound);
         }
-        g.fns.insert(
-            name.clone(),
-            Sig {
-                tparams: Vec::new(),
-                params: ps,
-                ret,
-                fail,
-                caps: if *uses_none {
-                    Vec::new()
-                } else {
-                    vec![x.lib.clone()]
-                },
-                cap_tys: Vec::new(),
-                from: Vec::new(),
-                ghosts: Vec::new(),
-                is_unsafe: false,
-                cond_ret: false,
-            },
-        );
+        let caps = match *uses_none {
+            true => Vec::new(),
+            false => vec![x.lib.clone()],
+        };
+        g.fns.insert(name.clone(), item_sig(ps, ret, fail, caps));
     }
     for xi in &x.items {
         if let j::XItem::Fn {

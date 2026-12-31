@@ -25,7 +25,11 @@ impl Lower<'_, '_, '_> {
         }
         if let Some(&(safe, variadic)) = self.g.externs.get(name) {
             if !safe && !self.in_unsafe {
-                self.err("E903", at, yan_diag::message("E903", &[("name", name)]));
+                let key = match self.g.extern_statics.contains(name) {
+                    true => "E903.static",
+                    false => "E903",
+                };
+                self.err("E903", at, yan_diag::message(key, &[("name", name)]));
             }
             if variadic {
                 return self.variadic_call(name, sig, args, at);
