@@ -5,9 +5,10 @@
 --- The module.
 
 --- The module of `p`, a program after the task transform. `files` has the source and then the file of each function
---- that was copied from another module, as `llc.yn` reads them.
-pkg module(take p: mir.Program, target: ffi.llvm.Machine, files: List[str]) -> ffi.llvm.Module uses llvm =
-  var g = shared(p, target)
+--- that was copied from another module, as `llc.yn` reads them. `facts` tells the optimizer
+--- what the text shows and LLVM cannot see (RFC 0242 D5).
+pkg module(take p: mir.Program, target: ffi.llvm.Machine, files: List[str], facts: bool) -> ffi.llvm.Module uses llvm =
+  var g = shared(p, target, facts)
   let source = ffi.llvm.source_file(&g.m, files[0])
   ffi.llvm.debug_info(&g.m, source)
   var opened: Map[str, ffi.llvm.Place] = {}
@@ -27,7 +28,7 @@ pkg module(take p: mir.Program, target: ffi.llvm.Machine, files: List[str]) -> f
   start(&g)
   g.m
 
-shared(take p: mir.Program, target: ffi.llvm.Machine) -> code.G uses llvm =
+shared(take p: mir.Program, target: ffi.llvm.Machine, facts: bool) -> code.G uses llvm =
   var m = ffi.llvm.module("yan", target)
   let word = ffi.llvm.int_ty(&m, 64)
   let ptr = ffi.llvm.ptr_ty(&m)
@@ -45,12 +46,13 @@ shared(take p: mir.Program, target: ffi.llvm.Machine) -> code.G uses llvm =
   let cpu = ffi.llvm.text_attribute(&m, "target-cpu", value: target.cpu)
   let features = ffi.llvm.text_attribute(&m, "target-features", value: target.features)
   let frames = ffi.llvm.text_attribute(&m, "frame-pointer", value: "all")
+  let conventions = convention.of(p)
   var fns: List[ffi.llvm.Func] = []
   var entries: List[ffi.llvm.Func?] = []
   for i in range(len(p.funcs))
     let f = p.funcs[i].copy()
     let (t, _) = code.signature(&m, p, params: mir.Run(at: f.locals.at, len: f.params), results: f.results)
-    let func = ffi.llvm.function(&m, "yan.\(i).\(f.name)", t, ffi.llvm.Tailcc(), ffi.llvm.Internal())
+    let func = ffi.llvm.function(&m, "yan.\(i).\(f.name)", t, conventions.fns[i], ffi.llvm.Internal())
     ffi.llvm.on_function(m, func, probe)
     for a in [frames.copy(), cpu.copy(), features.copy()]
       ffi.llvm.on_function(m, func, a)
@@ -62,7 +64,9 @@ shared(take p: mir.Program, target: ffi.llvm.Machine) -> code.G uses llvm =
   var strs: List[ffi.llvm.Value] = []
   for i in range(len(p.strings))
     strs.append(ffi.llvm.variable(&m, "yan.str.\(i)", ptr, 8))
-  code.G(m: m, p: p, fns: fns, entries: entries, strs: strs, kinds: {}, panic: panic, panic_ops: panic_ops, panic_fields: panic_fields, outside: {})
+  let headers = if facts then Some(ffi.llvm.region(&m, "the start of a list block")) else None
+  let arms = if calls(p, "pool_run") then Some(listat.arms(&m)) else None
+  code.G(m: m, p: p, fns: fns, entries: entries, strs: strs, kinds: {}, panic: panic, panic_ops: panic_ops, panic_fields: panic_fields, outside: {}, arms: arms, by_address: conventions.by_address, headers: headers)
 
 --- A line of a module that an item was copied from has this added to it (`yan-diag`, `PULLED`).
 let pulled: int = 10000000
@@ -220,6 +224,24 @@ pinned(var g: code.G, f: mir.Func, var slots: List[ffi.llvm.Value?]) -> List[mir
 
 --- Instructions.
 
+--- `rt.list_at`: the call is only for an index out of range or while arms run.
+element(var g: code.G, var b: code.Body, dst: int?, f: int, args: mir.Run) uses llvm =
+  var done: ffi.llvm.Block? = None
+  if dst is Some(to)
+    let (list, i) = (g.p.operands[args.at].copy(), g.p.operands[args.at + 1].copy())
+    let from = code.value_as(&g, b, list, mir.Ptr())
+    let k = code.value(&g, b, i)
+    if g.p.operands[args.at + 2].copy() is mir.IntLit(size)
+      done = Some(listat.at(&g, &b, to, list: from, i: k, size: size))
+  call.runtime(&g, b, dst, f: f, args: args)
+  if done is Some(next)
+    -- With no arms the call was for an index out of range, so it does not come back.
+    if g.arms is None and g.headers is not None
+      ffi.llvm.dead_end(&g.m)
+    else
+      ffi.llvm.jump(&g.m, next)
+    code.enter(&g, &b, next)
+
 inst(var g: code.G, var b: code.Body, i: mir.Inst) uses llvm =
   match i
     mir.Copy(dst, src) ->
@@ -248,10 +270,18 @@ inst(var g: code.G, var b: code.Body, i: mir.Inst) uses llvm =
       let to = code.value_as(&g, b, code_at, mir.Ptr())
       let given = code.values_as(&g, b, xs: args, types: params)
       let area = call.area_for(&g, b, results)
-      let r = ffi.llvm.call_address(&g.m, t, to, call.before(area, given), ffi.llvm.Tailcc(), ffi.llvm.MayTail())
+      let r = ffi.llvm.call_address(&g.m, t, to, call.before(area, given), g.by_address, ffi.llvm.MayTail())
       call.give_back(&g, b, dsts: dsts, results: results, area: area, r: r)
     mir.Arm(_) | mir.Move(_) | mir.Retag(_, _, _, _) | mir.Freeze(_, _) | mir.Thaw(_) -> ()
-    mir.CallRt(dst, f, args) -> call.runtime(&g, b, dst, f: f, args: args)
+    mir.CallRt(dst, f, args) ->
+      if g.p.calls[f].name == "list_at"
+        element(&g, &b, dst, f: f, args: args)
+      else
+        if g.p.calls[f].name == "list_push" and g.headers is not None
+          if g.p.operands[args.at + 1].copy() is mir.IntLit(size)
+            let list = code.value_as(&g, b, g.p.operands[args.at].copy(), mir.Ptr())
+            listat.has_size(&g, list, size)
+        call.runtime(&g, b, dst, f: f, args: args)
     mir.Load(dst, base, part) ->
       let from = code.value_as(&g, b, base, mir.Ptr())
       let t = g.p.tys[b.f.locals.at + dst].copy()
@@ -318,7 +348,7 @@ term(var g: code.G, var b: code.Body, t: mir.Term) uses llvm =
       let (sig, _) = code.signature(&g.m, g.p, params, results)
       let to = code.value_as(&g, b, code_at, mir.Ptr())
       let given = code.values_as(&g, b, xs: args, types: params)
-      let r = ffi.llvm.call_address(&g.m, sig, to, call.before(b.area, given), ffi.llvm.Tailcc(), ffi.llvm.MustTail())
+      let r = ffi.llvm.call_address(&g.m, sig, to, call.before(b.area, given), g.by_address, ffi.llvm.MustTail())
       ffi.llvm.ret(&g.m, passed_on(g, b, r))
     mir.Panic(kind) -> code.panics(&g, g.p.kinds[kind].copy())
     mir.PanicFields(kind, fields, msg) -> code.panics_with(&g, b, g.p.kinds[kind].copy(), fields, msg)

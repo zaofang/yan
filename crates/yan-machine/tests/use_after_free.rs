@@ -92,6 +92,22 @@ fn list_new() -> Inst {
     }
 }
 
+fn list_push(size: i128) -> Inst {
+    Inst::Rt {
+        dst: Some(1),
+        f: RtFn::ListPush,
+        args: vec![Operand::Local(0), Operand::Int(size)],
+    }
+}
+
+/// Native code takes the size for a fact, so a wrong one is a fault here (#4719).
+#[test]
+fn a_push_names_the_size_of_an_element() {
+    assert!(run(&main_of(vec![list_new(), list_push(8)], 2), true).is_ok());
+    let wrong = run(&main_of(vec![list_new(), list_push(4)], 2), true);
+    assert!(matches!(wrong, Err(Stop::Fault(m)) if m == "list_push of 4 bytes on a list of 8"));
+}
+
 /// A one-element list whose element block is freed, then sliced `lo..hi` (`free_first`), or
 /// sliced before the free.
 fn slice_of_freed_list(free_first: bool, lo: i128, hi: i128) -> Program {
@@ -103,7 +119,7 @@ fn slice_of_freed_list(free_first: bool, lo: i128, hi: i128) -> Program {
     };
     let mut insts = vec![
         list_new(),
-        rt(Some(1), RtFn::ListPush, Operand::Local(0)),
+        list_push(8),
         rt(Some(2), RtFn::ListData, Operand::Local(0)),
     ];
     if free_first {

@@ -473,7 +473,7 @@ impl<'f> Walk<'f> {
                         }
                         result = Some(Val::Ptr(s));
                     }
-                    (RtFn::ListPush, [l]) => {
+                    (RtFn::ListPush, [l, _]) => {
                         // One more, for a list known to have elements of slots; otherwise unknown.
                         let s = self.ptr(l);
                         let n = if self.wide.contains(&s) {

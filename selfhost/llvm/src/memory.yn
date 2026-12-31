@@ -21,6 +21,9 @@ pkg store(var g: code.G, base: ffi.llvm.Value, part: mir.Part, v: ffi.llvm.Value
   let to = at(&g, base, part.offset)
   let held = narrowed(&g, v, t, part.size)
   ffi.llvm.store(&g.m, v: held, to: to, align: if t == mir.Bool() then 1 else part.align, order: None)
+  -- Only the runtime writes the address and the count that a list block starts with.
+  if g.headers is Some(r)
+    ffi.llvm.without(&g.m, r)
 
 --- Byte `offset` of the block at `base`.
 at(var g: code.G, base: ffi.llvm.Value, offset: int) -> ffi.llvm.Value uses llvm =

@@ -1,0 +1,61 @@
+--- The address of an element of a list (RFC 0242), without a call when the index is in range, as
+--- `crates/yan-cg-cranelift/src/listat.rs` finds it: the list block starts with the address of the elements and their
+--- count, and the MIR gives the size of one. The runtime is still called for an index out of range, where it panics, and
+--- when an arm may be running, where it notes the list.
+
+--- The flag that some thread has run an arm.
+pkg arms(var m: ffi.llvm.Module) -> ffi.llvm.Value uses llvm =
+  let byte = ffi.llvm.int_ty(&m, 8)
+  ffi.llvm.outside_variable(&m, "yan_rt_arms_ran", byte)
+
+--- Puts the address of element `i` of `list` into local `dst`, and leaves open the block where the runtime is to do so
+--- instead. Gives the block that both go on to.
+pkg at(var g: code.G, var b: code.Body, dst: int, list: ffi.llvm.Value, i: ffi.llvm.Value, size: i128) -> ffi.llvm.Block uses llvm =
+  let word = ffi.llvm.int_ty(&g.m, 64)
+  let ptr = ffi.llvm.ptr_ty(&g.m)
+  let slow = ffi.llvm.block(&g.m, b.func)
+  if g.arms is Some(flag)
+    let byte = ffi.llvm.int_ty(&g.m, 8)
+    let check = ffi.llvm.block(&g.m, b.func)
+    let ran = ffi.llvm.load(&g.m, byte, flag, 1, Some(ffi.llvm.Monotonic()))
+    let none = ffi.llvm.zero_const(&g.m, byte)
+    let quiet = ffi.llvm.int_test(&g.m, ffi.llvm.IEq(), a: ran, b: none)
+    ffi.llvm.branch(&g.m, quiet, yes: check, no: slow)
+    code.enter(&g, &b, check)
+  let fast = ffi.llvm.block(&g.m, b.func)
+  let done = ffi.llvm.block(&g.m, b.func)
+  let count_at = code.word_at(&g, list, 1)
+  let count = ffi.llvm.load(&g.m, word, count_at, 8, None)
+  keeps(&g)
+  -- Unsigned, so a negative index fails as a huge one.
+  let inside = ffi.llvm.int_test(&g.m, ffi.llvm.ULt(), a: i, b: count)
+  ffi.llvm.branch(&g.m, inside, yes: fast, no: slow)
+  code.enter(&g, &b, fast)
+  let data = ffi.llvm.load(&g.m, ptr, list, 8, None)
+  keeps(&g)
+  let each = code.number(&g, size)
+  let by = ffi.llvm.int_op(&g.m, ffi.llvm.IMul(), a: i, b: each)
+  let p = ffi.llvm.moved(&g.m, base: data, by: by)
+  code.set(&g, b, dst, p)
+  ffi.llvm.jump(&g.m, done)
+  code.enter(&g, &b, slow)
+  done
+
+--- The load made last reads the start of a list block, which only the runtime writes (`memory.store`).
+keeps(var g: code.G) uses llvm =
+  if g.headers is Some(r)
+    ffi.llvm.within(&g.m, r)
+
+--- Says that an element of `list` has `size` bytes, so that the code of the runtime for any size becomes code for one.
+pkg has_size(var g: code.G, list: ffi.llvm.Value, size: i128) uses llvm =
+  let word = ffi.llvm.int_ty(&g.m, 64)
+  let bit = ffi.llvm.int_ty(&g.m, 1)
+  let from = code.word_at(&g, list, 3)
+  let v = ffi.llvm.load(&g.m, word, from, 8, None)
+  keeps(&g)
+  let known = code.number(&g, size)
+  let same = ffi.llvm.int_test(&g.m, ffi.llvm.IEq(), a: v, b: known)
+  let nothing = ffi.llvm.void_ty(&g.m)
+  let sig = ffi.llvm.fn_ty(&g.m, nothing, [bit])
+  let assume = ffi.llvm.intrinsic(&g.m, "llvm.assume", [], sig)
+  let _ = ffi.llvm.call(&g.m, assume, [same], ffi.llvm.MayTail())

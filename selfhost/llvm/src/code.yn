@@ -5,8 +5,9 @@
 
 --- What the functions of a program share. `entries` has the function that C calls for each one it is given; `strs` holds
 --- the slot of each text's block, which `main` fills; `kinds` holds the bytes of each panic kind by its text; `outside`
---- are the runtime functions made so far, by name.
-pkg type G = { pkg m: ffi.llvm.Module, pkg p: mir.Program, pkg fns: List[ffi.llvm.Func], pkg entries: List[ffi.llvm.Func?], pkg strs: List[ffi.llvm.Value], pkg kinds: Map[str, ffi.llvm.Value], pkg panic: ffi.llvm.Func, pkg panic_ops: ffi.llvm.Func, pkg panic_fields: ffi.llvm.Func, pkg outside: Map[str, ffi.llvm.Func] }
+--- are the runtime functions made so far, by name; `arms` is the flag of `listat.yn`; `by_address` is the convention of a call of an address; `headers`
+--- is the start of the list blocks (`listat.yn`), absent when the optimizer is told no facts (RFC 0242 D5).
+pkg type G = { pkg m: ffi.llvm.Module, pkg p: mir.Program, pkg fns: List[ffi.llvm.Func], pkg entries: List[ffi.llvm.Func?], pkg strs: List[ffi.llvm.Value], pkg kinds: Map[str, ffi.llvm.Value], pkg panic: ffi.llvm.Func, pkg panic_ops: ffi.llvm.Func, pkg panic_fields: ffi.llvm.Func, pkg outside: Map[str, ffi.llvm.Func], pkg arms: ffi.llvm.Value?, pkg by_address: ffi.llvm.Convention, pkg headers: ffi.llvm.Place? }
 
 --- The function being made, in the MIR and in LLVM: its first block, which stays open for stack slots until the end; the block of each
 --- block of the MIR and the slot of each local, which for a part of a value in memory is where that value starts; where its results go when registers cannot hold them; which locals hold a NaN

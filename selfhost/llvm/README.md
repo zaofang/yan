@@ -13,6 +13,7 @@ the MIR text that `yan build --emit mir` prints. `yan build --release` runs it a
 | `src/gen.yn` | the module, its functions, instructions and terminators |
 | `src/code.yn` | what those share: types, values, stack slots and checks |
 | `src/scalar.yn`, `src/memory.yn`, `src/call.yn` | numbers; loads, stores and atomics; results and the runtime |
+| `src/listat.yn`, `src/convention.yn`, `src/nan.yn` | elements of lists; the calling convention of each function; NaNs that need no choice |
 | `src/main.yn` | reads files of MIR text and prints them again, with what the validator finds |
 | `ffi/llvm.yn` | LLVM modules, built through the C API: the only file with foreign calls |
 | `src/probe.yn`, `probe.c` | a module that uses each builder, and a C program that calls its functions |

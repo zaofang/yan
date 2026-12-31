@@ -1,7 +1,8 @@
 --- `yan-cg-llvm MIR OBJECT TARGET FILES`: what `yan build --release` runs. Compiles a program, as `yan build --emit mir`
 --- prints it, to an object file for LLVM's target of that name. `FILES` has the path of the source and then, for each
 --- function, that of the module it was copied from or nothing, each followed by a zero byte. An `OBJECT` that ends in
---- `.bc` is bitcode for the linker to optimize together with the runtime (RFC 0242 D6).
+--- `.bc` is bitcode for the linker to optimize together with the runtime (RFC 0242 D6). `YAN_LLVM_FACTS=none` leaves
+--- out what the optimizer is told of a program, so a fault that goes away with it lies in one of those facts (D5).
 pub main() fail str uses io, fs, env, llvm, c =
   let args = env.args()
   let text = fs.read(args[0].copy()) else e ->
@@ -12,7 +13,7 @@ pub main() fail str uses io, fs, env, llvm, c =
   let target = ffi.llvm.machine(triple: args[2].copy(), cpu: cpu, features: features, level: 2)?
   let files = fs.read(args[3].copy()) else e ->
     fail "\(args[3]): \(e)"
-  var m = gen.module(p, target, files.split("\0"))
+  var m = gen.module(p, target, files.split("\0"), facts: env.var("YAN_LLVM_FACTS") != Some("none"))
   ffi.llvm.verify(m)?
   if args[1].endswith(".bc")
     ffi.llvm.thin_bitcode(&m, target, "O2", path: args[1].copy())?
