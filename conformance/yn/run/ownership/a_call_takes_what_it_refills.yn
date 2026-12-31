@@ -1,0 +1,49 @@
+-- spec: 4.1, 4.2, 5.4
+-- rows: R1594
+-- note: in `x = f(x)` the call takes the old value and the write puts the new one in, for a local, a `var` parameter and a `@linear` value (#4695)
+-- stdout:
+-- [0, 0]
+-- [0, 0, 0, 0, 0]
+-- 4
+-- 10
+-- 8
+
+@linear
+type Conn = { n: int }
+
+type R = { n: int, xs: List[int] }
+
+grow(take xs: List[int]) -> List[int] =
+  var ys = xs
+  ys.append(0)
+  ys
+
+step(take r: R) -> R = R(n: r.n + 1, xs: r.xs)
+
+again(take c: Conn) -> Conn = Conn(n: c.n + 1)
+
+close(take c: Conn) -> int = c.n
+
+more(var xs: List[int]) =
+  for _ in range(3)
+    xs = grow(xs)
+
+twice(var c: Conn) =
+  c = again(c)
+  c = again(c)
+
+main() uses io =
+  var xs = [0]
+  xs = grow(xs)
+  io.print("\(xs)")
+  more(&xs)
+  io.print("\(xs)")
+  var r = R(n: 3, xs: xs)
+  r = step(r)
+  io.print("\(r.n)")
+  var c = Conn(n: 7)
+  c = again(c)
+  twice(&c)
+  io.print("\(close(c))")
+  c = Conn(n: 8)
+  io.print("\(close(c))")

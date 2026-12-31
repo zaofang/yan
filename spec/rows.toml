@@ -4545,6 +4545,11 @@ topic = "in memory the variants of a sum share their bytes, and the tag of a sum
 sections = "5.1, 12.4"
 
 [[entry]]
+rows = "R1594"
+topic = "a write of a binding (a local or an `inout` parameter) or of a field that may still hold a `@linear` value drops it, so it is E412 at the write; what the right side consumes leaves first, so `x = f(x)` fills `x` again, and an `inout` parameter that such a call takes moves instead of being copied (#4695)"
+sections = "5.4, 10.6"
+
+[[entry]]
 rows = "R1595"
 topic = "an argument of a C variadic past its declared parameters is a C scalar, a `Ptr[T]`, an `Option[Ptr[T]]` or a `CStr` (E904 otherwise, a record by value too) and crosses as the target's C compiler passes it; more arguments than registers go on the stack, C strings among them (#1215 items 5 and 7)"
 sections = "12.3"
