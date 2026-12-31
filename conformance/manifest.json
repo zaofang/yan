@@ -34392,6 +34392,55 @@
    ]
   },
   {
+   "path": "yir/fail/e200_contract_clause_names.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "8.4"
+   ],
+   "rows": [
+    "R1609"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E200",
+     "line": 14,
+     "col": 47
+    },
+    {
+     "code": "E200",
+     "line": 18,
+     "col": 63
+    },
+    {
+     "code": "E200",
+     "line": 22,
+     "col": 64
+    },
+    {
+     "code": "E200",
+     "line": 26,
+     "col": 59
+    },
+    {
+     "code": "E200",
+     "line": 30,
+     "col": 65
+    },
+    {
+     "code": "E202",
+     "line": 34,
+     "col": 40
+    },
+    {
+     "code": "E201",
+     "line": 38,
+     "col": 64
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e200_join_point_binding_after_jump.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -34503,6 +34552,60 @@
      "code": "E200",
      "line": 27,
      "col": 22
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e200_read_of_unbound_name.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1610"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E200",
+     "line": 22,
+     "col": 18
+    },
+    {
+     "code": "E200",
+     "line": 23,
+     "col": 25
+    },
+    {
+     "code": "E200",
+     "line": 24,
+     "col": 23
+    },
+    {
+     "code": "E200",
+     "line": 25,
+     "col": 40
+    },
+    {
+     "code": "E200",
+     "line": 27,
+     "col": 9
+    },
+    {
+     "code": "E200",
+     "line": 28,
+     "col": 8
+    },
+    {
+     "code": "E200",
+     "line": 31,
+     "col": 9
+    },
+    {
+     "code": "E200",
+     "line": 35,
+     "col": 18
     }
    ]
   },
@@ -34761,6 +34864,65 @@
      "code": "E201",
      "line": 16,
      "col": 18
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e201_contract_clause_types.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "8.4"
+   ],
+   "rows": [
+    "R1609"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 26,
+     "col": 45
+    },
+    {
+     "code": "E201",
+     "line": 30,
+     "col": 45
+    },
+    {
+     "code": "E201",
+     "line": 34,
+     "col": 46
+    },
+    {
+     "code": "E201",
+     "line": 38,
+     "col": 47
+    },
+    {
+     "code": "E201",
+     "line": 42,
+     "col": 47
+    },
+    {
+     "code": "E315",
+     "line": 46,
+     "col": 41
+    },
+    {
+     "code": "E201",
+     "line": 51,
+     "col": 12
+    },
+    {
+     "code": "E315",
+     "line": 52,
+     "col": 12
+    },
+    {
+     "code": "E201",
+     "line": 54,
+     "col": 23
     }
    ]
   },
@@ -40231,6 +40393,21 @@
    "flags": [],
    "expect": [],
    "stdout": "34\n",
+   "exit": 0
+  },
+  {
+   "path": "yir/run/contract_clause_scope.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "8.4"
+   ],
+   "rows": [
+    "R1609"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n4\n",
    "exit": 0
   },
   {

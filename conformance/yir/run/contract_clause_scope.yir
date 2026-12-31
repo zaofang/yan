@@ -1,0 +1,37 @@
+-- spec: 8.4
+-- rows: R1609
+-- note: an `ensures` reads `out`, an entry value and a snapshot of a function value, which it may call; a measure has any type (#4300)
+-- stdout:
+-- 3
+-- 4
+
+module conf.contract_clause_scope
+
+fn grown(let out: i64, let old_n: i64) -> bool {
+    let r: bool = gt_i64(let out, let old_n)
+    ret r
+}
+
+fn next(let n: i64, let small: Fn(let i64) -> bool) -> i64
+    requires small(let n)
+    ensures old_small(let n)
+    ensures grown(let out, let old_n)
+    decreases small
+{
+    let r: i64 = add_checked_i64(let n, let 1)
+    ret r
+}
+
+fn main(cap io: Io) -> Unit {
+    let small: Fn(let i64) -> bool = fn [](let n: i64) -> bool {
+        let r: bool = lt_i64(let n, let 10)
+        ret r
+    }
+    let a: i64 = next(let 2, let small)
+    let b: i64 = next(let a, let small)
+    let s: Str = std.fmt.show[i64](let a)
+    std.io.print(cap io, let s)
+    let t: Str = std.fmt.show[i64](let b)
+    std.io.print(cap io, let t)
+    ret ()
+}

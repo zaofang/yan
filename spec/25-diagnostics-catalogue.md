@@ -157,7 +157,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E311 | `try` result never inspected | 8.1 |
 | E312 | non-unit result discarded | 8.1 |
 | E313 | both injection and `From` apply | 8.1 |
-| E315 | fallible call without `?` or `else` where no `Result` is expected; fix inserts `?` (R424) new | 14.1 |
+| E315 | fallible call without `?` or `else` where no `Result` is expected; fix inserts `?` (R424) new; a Yan Core contract clause or `assert` that calls a function that can fail (R1609) | 14.1 |
 | E316 | replay(trace, live=\[...\]) names a capability whose operations return values the program reads (R305, R379) new | 7.6 |
 | E314 | capability outside the package ceiling, directly or through a dependency, including a library in the package's dependency closure (R1031, R1033) *new* | 7.4, 19.2 |
 | E317 | release build binds a `fault` handler other than `never` *new* | 7.3 |

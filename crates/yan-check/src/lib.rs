@@ -29,6 +29,9 @@ mod carried_tests;
 mod changes;
 #[cfg(test)]
 mod changes_tests;
+mod clause_ty;
+#[cfg(test)]
+mod clause_ty_tests;
 mod closure_auto;
 #[cfg(test)]
 mod closure_auto_tests;
@@ -1929,7 +1932,12 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
         match self.env.get(n).map(|b| b.id) {
             Some(id) => self.flow.read(id, path, span),
-            None => self.unsafe_value(n, path, span),
+            None => {
+                self.unsafe_value(n, path, span);
+                if !matches!(how, How::Drop | How::Inout) {
+                    self.unnamed_value(n, path, span);
+                }
+            }
         }
         if let Some(b) = self.env.get(n)
             && let Some((pid, branch)) = b.tag
@@ -2098,17 +2106,6 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.root_ty(n).as_ref().map(value_text)
             }
             Atom::Lit(l, _) => Some(self.lit_text(l).into()),
-        }
-    }
-
-    fn expr(&mut self, e: &Expr) {
-        match e {
-            Expr::Atom(a) => {
-                self.atom(a, How::Read);
-            }
-            Expr::Call(c) => {
-                self.call(c);
-            }
         }
     }
 
@@ -2618,11 +2615,13 @@ impl<'g, 'm> Cx<'g, 'm> {
                     .collect();
                 self.loop_uses.push(marks);
                 self.flow.enter_loop(label);
-                invariants.iter().chain(decreases).for_each(|e| {
+                let clauses = (invariants.iter().map(|e| (e, clause_ty::Want::Bool)))
+                    .chain(decreases.iter().map(|e| (e, clause_ty::Want::Any)));
+                for (e, want) in clauses {
                     self.clause_reads(e);
                     self.clause_changes(e);
-                    self.expr(e);
-                });
+                    self.clause_value(e, want);
+                }
                 self.scoped_block(body);
                 self.flow.leave_loop();
                 self.loop_uses.pop();
@@ -2851,7 +2850,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.flow.leave_loop();
                 self.flow.cur = self.flow.branch(head);
             }
-            StmtKind::Assert(e) => self.expr(e),
+            StmtKind::Assert(e) => self.clause_value(e, clause_ty::Want::Bool),
             StmtKind::Unsafe(b) => {
                 self.unsafe_depth += 1;
                 self.scoped_block(b);

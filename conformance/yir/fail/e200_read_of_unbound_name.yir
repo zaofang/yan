@@ -1,0 +1,37 @@
+-- spec: 3.5
+-- rows: R1610
+-- note: a read of a name that is neither a binding nor an item is E200 at the name, wherever the value goes (#4622)
+-- expect: E200 at 22:18
+-- expect: E200 at 23:25
+-- expect: E200 at 24:23
+-- expect: E200 at 25:40
+-- expect: E200 at 27:9
+-- expect: E200 at 28:8
+-- expect: E200 at 31:9
+-- expect: E200 at 35:18
+
+module conf.e200_read_of_unbound_name
+
+record P { x: i64 }
+
+fn id(let n: i64) -> i64 {
+    ret n
+}
+
+fn bound() -> i64 {
+    let a: i64 = nothere
+    let b: i64 = id(let nor_this)
+    let c: P = P { x: missing }
+    let d: Option[i64] = Some { value: absent }
+    var e: i64 = 0
+    e = gone
+    if unset {
+        e = 1
+    }
+    ret lost
+}
+
+fn field() -> i64 {
+    let a: i64 = nothing.x
+    ret a
+}

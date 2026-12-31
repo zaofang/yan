@@ -37,7 +37,7 @@ fn names(e: &Expr) -> Vec<(&Name, Span)> {
 
 /// The names a clause's call reads, its callee first when that is a single name: a local closure,
 /// `out` or a snapshot.
-fn reads(e: &Expr) -> impl Iterator<Item = (&Name, Span)> {
+pub(crate) fn reads(e: &Expr) -> impl Iterator<Item = (&Name, Span)> {
     let callee = match e {
         Expr::Call(c) if c.path.len() == 1 => Some((&c.path[0], c.span)),
         _ => None,
@@ -46,6 +46,27 @@ fn reads(e: &Expr) -> impl Iterator<Item = (&Name, Span)> {
 }
 
 impl Cx<'_, '_> {
+    /// What a clause's call passes that a body's call may: a value that is not copy `sink` (E429),
+    /// and in an example a parameter `inout` (E403).
+    fn clause_args(&mut self, call: &Call, result: bool, example: bool) {
+        for a in &call.args {
+            match a {
+                Arg::Value(Conv::Inout, Atom::Name(n, sp), _) if example => {
+                    if self.lends_immutable(n) {
+                        self.not_mutable(n, *sp);
+                    }
+                }
+                Arg::Value(Conv::Sink, Atom::Name(n, sp), _)
+                    if !example && !self.clause_value_is_copy(n, result) =>
+                {
+                    let msg = yan_diag::message("E429.contract_sink", &[("n", &n.to_string())]);
+                    self.err("E429", *sp, msg);
+                }
+                _ => {}
+            }
+        }
+    }
+
     /// The calls of a function's contracts, checked before its body. A clause has no effect: it
     /// passes no capability but `alloc` and nothing inout ([`Cx::clause_reads`]). It passes no
     /// value of a type that is not copy `sink` (E429), and each argument's convention is its
@@ -58,52 +79,21 @@ impl Cx<'_, '_> {
             let result = matches!(c, Contract::Ensures(_));
             let example = matches!(c, Contract::Example(..));
             for e in exprs(c) {
-                let Expr::Call(call) = e else { continue };
-                // A clause's callee is held to R1530 as a body call's is.
-                self.linear_args(call);
-                if !example {
-                    self.clause_reads(e);
-                    self.clause_changes(e);
-                }
-                for a in &call.args {
-                    match a {
-                        Arg::Cap(n, at) => self.cap_in_scope(n, *at),
-                        Arg::Value(Conv::Inout, Atom::Name(n, sp), _)
-                        | Arg::Place(
-                            Place {
-                                root: n,
-                                root_span: sp,
-                                ..
-                            },
-                            _,
-                        ) if n != "out" && self.names_nothing(n) => self.cannot_find(n, *sp),
-                        _ => {}
+                let before = self.diags.len();
+                if let Expr::Call(call) = e {
+                    // A clause's callee is held to R1530 as a body call's is; what a parameter
+                    // may own is known in this scope alone (`keeps`).
+                    self.linear_args(call);
+                    if !example {
+                        self.clause_reads(e);
+                        self.clause_changes(e);
+                        self.once_call(call, result);
                     }
+                    self.clause_args(call, result, example);
                 }
-                let mut consumed = !example && self.once_call(call, result);
-                for a in &call.args {
-                    match a {
-                        Arg::Value(Conv::Inout, Atom::Name(n, sp), _) if example => {
-                            if self.lends_immutable(n) {
-                                self.not_mutable(n, *sp);
-                            }
-                        }
-                        Arg::Value(Conv::Sink, Atom::Name(n, sp), _)
-                            if !example && !self.clause_value_is_copy(n, result) =>
-                        {
-                            consumed = true;
-                            let msg =
-                                yan_diag::message("E429.contract_sink", &[("n", &n.to_string())]);
-                            self.err("E429", *sp, msg);
-                        }
-                        _ => {}
-                    }
-                }
-                if !example
-                    && !consumed
-                    && let Some(params) = self.clause_params(call)
-                {
-                    self.conventions(call, params);
+                // One error a clause: a rule of clauses alone goes before a call's rules.
+                if self.diags.len() == before {
+                    self.clause_ty(c, e);
                 }
             }
         }
@@ -177,9 +167,9 @@ impl Cx<'_, '_> {
 
     /// E429 (R1518): a clause that calls a `once` parameter, or the result `out` of `once`
     /// function type in an `ensures`, consumes it, as a call of a `once` value does (R815).
-    fn once_call(&mut self, c: &Call, ensures: bool) -> bool {
+    fn once_call(&mut self, c: &Call, ensures: bool) {
         let [n] = c.path.as_slice() else {
-            return false;
+            return;
         };
         let ty = match self.env.get(n) {
             Some(b) => b.ty.as_ref(),
@@ -187,11 +177,10 @@ impl Cx<'_, '_> {
             None => None,
         };
         if !ty.is_some_and(crate::is_once_fn) {
-            return false;
+            return;
         }
         let msg = yan_diag::message("E429.contract_once_call", &[("n", &n.to_string())]);
         self.err("E429", c.span, msg);
-        true
     }
 
     /// At a `ret` of the function's own body, not of a closure in it, the `ensures` read the
@@ -222,40 +211,6 @@ impl Cx<'_, '_> {
             return self.is_copy(b.ty.as_ref());
         }
         false
-    }
-
-    /// The conventions of the parameters a clause's call passes its arguments to, lined up with
-    /// them as [`Self::conventions`] takes them: a local closure's, a module function's or a std
-    /// intrinsic's, as [`Self::call`] resolves the callee. `None` when the callee is none of
-    /// these or the arity differs, which the clause's other checks report.
-    fn clause_params(&self, c: &Call) -> Option<Vec<Option<(String, Conv)>>> {
-        let name = c.path.join(".");
-        if c.path.len() == 1
-            && let Some(b) = self.env.get(&name)
-        {
-            let Some(Type::Fn(ft)) = &b.ty else {
-                return None;
-            };
-            return (c.args.len() == ft.params.len()).then(|| {
-                (ft.params.iter().enumerate())
-                    .map(|(k, (cv, _))| Some((format!("parameter {}", k + 1), *cv)))
-                    .collect()
-            });
-        }
-        if let Some((_, f)) = self.g.function(&name) {
-            return (c.args.len() == f.params.len()).then(|| {
-                (f.params.iter())
-                    .map(|p| match p {
-                        Param::Value { conv, name, .. } => {
-                            Some((format!("parameter `{name}`"), *conv))
-                        }
-                        Param::Cap { .. } => None,
-                    })
-                    .collect()
-            });
-        }
-        let id = yan_std::registry::id(&name)?;
-        Some(self.std_params(c, id))
     }
 
     /// A std intrinsic's parameter conventions, lined up with the call's arguments; `None` is a
@@ -435,7 +390,7 @@ fn bump(inout n: i64) -> bool {
     n = 0
     ret true
 }
-fn f(cap io: Io, cap alloc: Alloc, inout n: i64) -> i64
+fn f(cap io: Io, cap alloc: Alloc, inout n: i64) -> bool
     requires noisy(cap io, let n)
     requires made(cap alloc, let n)
     ensures bump(inout n)
@@ -449,7 +404,7 @@ fn f(cap io: Io, cap alloc: Alloc, inout n: i64) -> i64
     {
         break 'l
     }
-    ret 0
+    ret true
 }
 ";
         let want = [14, 16, 21, 22];
@@ -466,7 +421,7 @@ fn f(cap io: Io, cap alloc: Alloc, inout n: i64) -> i64
 fn f(let n: i64) -> i64
     requires noisy(cap io, let n)
     ensures noisy(cap n, let n)
-    example f(cap io, let n)
+    example noisy(cap io, let n)
 {
     loop 'l
         invariant noisy(cap io, let n)
