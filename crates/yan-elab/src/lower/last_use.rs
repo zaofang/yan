@@ -11,11 +11,15 @@ use yan_diag::Span;
 use yan_flow::{Binding, Cfg, Event, Node, Point, Site};
 use yan_hir as j;
 
-use super::{fallback_blocks, is_hole, stmt_exprs, sub_blocks, walk};
+use super::blocks::bound_fallback_blocks;
+use super::{is_hole, stmt_exprs, sub_blocks, walk};
 
 pub(super) struct LastUse {
     cfg: Cfg,
     names: HashMap<String, Binding>,
+    /// The reads of names their own expression binds, `e` in `else e -> e` and a lambda's or a
+    /// comprehension's, by where each starts: the binding is not the one [`Self::names`] holds.
+    inner: HashMap<(u32, u32), Binding>,
     /// The point after each read, keyed by where the read starts.
     after: HashMap<(u32, u32), Point>,
     /// Each read's span; a read's site is its index, so sites follow source order.
@@ -65,6 +69,8 @@ impl LastUse {
             exit,
             ret,
             names: HashMap::new(),
+            inner: HashMap::new(),
+            bindings: 0,
             after: HashMap::new(),
             spans: &spans,
             loops: Vec::new(),
@@ -76,12 +82,18 @@ impl LastUse {
         b.stmts(stmts);
         b.jump(Some(b.ret));
         b.cur = b.ret;
-        b.read_all(post_reads);
+        let free = |(name, at)| Read {
+            name,
+            at,
+            binder: None,
+        };
+        b.read_all(post_reads.into_iter().map(free).collect());
         let (cfg, names, after, par_of, par_reads) =
             (b.cfg, b.names, b.after, b.par_of, b.par_reads);
         Self {
             cfg,
             names,
+            inner: b.inner,
             after,
             spans,
             read,
@@ -103,8 +115,8 @@ impl LastUse {
     /// the assignment whose plain name target starts there, before `n` is reassigned; else a
     /// read of `n` in a sibling of a `par` branch `at` is in.
     pub(super) fn next_use(&self, n: &str, at: Span) -> Option<Span> {
-        let b = *self.names.get(n)?;
         let key = (at.line, at.col);
+        let b = *self.inner.get(&key).or_else(|| self.names.get(n))?;
         let p = *self.after.get(&key)?;
         let here = self.par_of.get(&key).map_or(&[][..], Vec::as_slice);
         let sibling = || {
@@ -119,8 +131,17 @@ impl LastUse {
     }
 }
 
+/// A plain name an expression reads.
+struct Read<'e> {
+    name: &'e str,
+    at: Span,
+    /// The name that binds it, when a lambda, a comprehension or an `else e -> ...` of the same
+    /// expression does. Two of one text are two bindings (#5076).
+    binder: Option<*const u8>,
+}
+
 /// Plain-name reads of a statement, outside its blocks and outside assignment targets.
-fn reads(s: &j::Stmt) -> Vec<(&str, Span)> {
+fn reads(s: &j::Stmt) -> Vec<Read<'_>> {
     let exprs = match &s.kind {
         j::StmtKind::Assign { target, value, .. } => {
             let mut v: Vec<&j::Expr> = match &target.kind {
@@ -143,10 +164,15 @@ fn reads(s: &j::Stmt) -> Vec<(&str, Span)> {
     out
 }
 
-fn expr_reads<'e>(e: &'e j::Expr, out: &mut Vec<(&'e str, Span)>) {
-    walk(e, &mut |e| {
-        if let j::ExprKind::Name(n) = &e.kind {
-            out.push((n, e.span));
+fn expr_reads<'e>(e: &'e j::Expr, out: &mut Vec<Read<'e>>) {
+    super::subexprs::walk_scoped(e, &mut Vec::new(), &mut |x, bound| {
+        if let j::ExprKind::Name(name) = &x.kind {
+            let binder = bound.iter().rev().find(|b| *b == name);
+            out.push(Read {
+                name,
+                at: x.span,
+                binder: binder.map(|b| b.as_ptr()),
+            });
         }
     });
 }
@@ -194,9 +220,9 @@ fn run_posts(contracts: &[j::Contract], ghosts: &[(usize, String)]) -> Vec<j::Ex
 
 fn collect(stmts: &[j::Stmt], spans: &mut Vec<Span>, names: &mut HashSet<String>) {
     for s in stmts {
-        for (n, sp) in reads(s) {
-            spans.push(sp);
-            names.insert(n.to_owned());
+        for r in reads(s) {
+            spans.push(r.at);
+            names.insert(r.name.to_owned());
         }
         for b in sub_blocks(s) {
             collect(b, spans, names);
@@ -241,6 +267,8 @@ struct Build<'a> {
     /// Where a normal return goes: a `post` reads its names here.
     ret: Node,
     names: HashMap<String, Binding>,
+    inner: HashMap<(u32, u32), Binding>,
+    bindings: u32,
     after: HashMap<(u32, u32), Point>,
     spans: &'a [Span],
     loops: Vec<Loop<'a>>,
@@ -252,15 +280,37 @@ struct Build<'a> {
 }
 
 impl<'a> Build<'a> {
-    fn binding(&mut self, n: &str) -> Binding {
-        let next = Binding(self.names.len() as u32);
-        *self.names.entry(n.to_owned()).or_insert(next)
+    fn fresh(&mut self) -> Binding {
+        self.bindings += 1;
+        Binding(self.bindings)
     }
 
-    fn read_all(&mut self, mut rs: Vec<(&str, Span)>) {
-        rs.sort_by_key(|(_, s)| (s.line, s.col));
-        for (n, at) in rs {
-            let binding = self.binding(n);
+    fn binding(&mut self, n: &str) -> Binding {
+        if let Some(b) = self.names.get(n) {
+            return *b;
+        }
+        let b = self.fresh();
+        self.names.insert(n.to_owned(), b);
+        b
+    }
+
+    fn read_all(&mut self, mut rs: Vec<Read<'_>>) {
+        rs.sort_by_key(|r| (r.at.line, r.at.col));
+        let mut inner: HashMap<*const u8, Binding> = HashMap::new();
+        for Read { name, at, binder } in rs {
+            let binding = match binder {
+                None => self.binding(name),
+                // Bound anew each time the expression runs.
+                Some(b) => *inner.entry(b).or_insert_with(|| {
+                    let binding = self.fresh();
+                    let owned = false;
+                    self.cfg.push(self.cur, Event::Def { binding, owned });
+                    binding
+                }),
+            };
+            if binder.is_some() {
+                self.inner.insert((at.line, at.col), binding);
+            }
             let site = self
                 .spans
                 .binary_search_by_key(&(at.line, at.col), |s| (s.line, s.col))
@@ -292,9 +342,12 @@ impl<'a> Build<'a> {
 
     /// A block-form fallback is a path that leaves the statement: its block ends by exiting.
     fn fallbacks(&mut self, e: &'a j::Expr) {
-        for b in fallback_blocks(e) {
+        for (binder, b) in bound_fallback_blocks(e) {
             let from = self.cur;
             self.cur = self.branch(from);
+            if let Some(n) = binder {
+                self.def(n);
+            }
             self.stmts(b);
             self.cur = self.branch(from);
         }
@@ -656,5 +709,32 @@ mod tests {
             "{head}def f(var s: str) -> int:\n    post old(s).char_count() >= 0\n    old_s = \"x\".upper()\n    return sink(old_s)\n"
         );
         assert_eq!(diags(&entry), []);
+    }
+
+    /// Each `else e -> e` binds an `e` of its own, anew each time it runs (#5076). A name read
+    /// twice under one binder is still used again.
+    #[test]
+    fn a_name_an_expression_binds_is_its_own() {
+        let src = "def f(n: int) -> str fail str:\n\
+                   \x20   fail f\"x{n}\"\n\n\
+                   def g(n: int) -> str:\n\
+                   \x20   a = f(1) else e -> e\n\
+                   \x20   b = f(2) else e -> e\n\
+                   \x20   for i in range(n):\n\
+                   \x20       b = f(i) else e -> e\n\
+                   \x20   return a + b\n";
+        assert_eq!(diags(src), []);
+        let twice = "def f(n: int) -> list[str] fail str:\n\
+                     \x20   fail f\"x{n}\"\n\n\
+                     def g(n: int) -> list[str]:\n\
+                     \x20   return f(n) else e -> [e, e]\n";
+        assert_eq!(diags(twice), [("E413".to_owned(), 5)]);
+        let block = "f(n: int) -> str fail str =\n  fail \"x\\(n)\"\n\n\
+                     g(n: int) -> str =\n\
+                     \x20 let a = f(n) else e ->\n\
+                     \x20   return e\n\
+                     \x20 let b = f(2) else e -> e\n\
+                     \x20 a + b\n";
+        assert_eq!(yn_diags(block), []);
     }
 }
