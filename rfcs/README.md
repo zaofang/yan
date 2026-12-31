@@ -255,3 +255,4 @@ conformance case in the same PR set.
 | [0242](0242-llvm-release-backend.md) | The LLVM release backend, what RFC 0082 leaves open | accepted | pending |
 | [0243](0243-reading-an-extern-static.md) | Reading an extern static | accepted | R1597 |
 | [0244](0244-a-contract-has-no-effect.md) | A contract has no effect | accepted | R1600, R1601 |
+| [0245](0245-what-a-contract-reaches.md) | What a contract reaches has no effect | accepted | R1602 to R1604 |

@@ -1,0 +1,22 @@
+-- spec: 8.4, 10.2
+-- rows: R1603
+-- note: a contract may call a trait's function on a `dyn` value: `Tally.look` only reads the `Atomic` it holds, and `Tally.bump`, which adds to it, is a function that the contract does not call (#4790)
+
+trait Probe
+  look(self) -> bool
+  bump(self) -> int
+
+type Tally = { hits: Atomic[int] }
+
+impl Probe for Tally
+  look(self) -> bool = self.hits.load(LoadOrdering.SeqCst()) == 0
+  bump(self) -> int = self.hits.fetch_add(1, Ordering.SeqCst())
+
+peek(d: dyn Probe, n: int) -> int =
+  pre d.look()
+  n
+
+main() uses io =
+  let t = Tally(hits: Atomic[int](0)) as dyn Probe
+  let n = peek(t, 4)
+  io.print("\(n) \(t.bump())")

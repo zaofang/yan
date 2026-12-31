@@ -1,0 +1,47 @@
+-- spec: 8.4, 5.4, 6.3
+-- rows: R1602
+-- note: each clause reaches, through the functions it calls, an operation that changes something shared: an `Atomic` by itself and two calls away, a `Mutex`, and an `Atomic` that the `Drop` of a value made there adds to; a build mode decides whether a clause runs, so a release build would leave another count (#4790)
+-- expect: E621 at 21:7
+-- expect: E621 at 25:7
+-- expect: E621 at 29:7
+-- expect: E621 at 33:7
+
+type Guard = { hits: Atomic[int], n: int }
+
+impl Drop for Guard
+  drop(var self) =
+    let _ = self.hits.fetch_add(1, Ordering.SeqCst())
+
+counted(hits: Atomic[int]) -> bool =
+  hits.fetch_add(1, Ordering.SeqCst()) >= 0
+
+twice(hits: Atomic[int]) -> bool = counted(hits) and counted(hits)
+
+direct(hits: Atomic[int]) -> int =
+  pre hits.swap(1, Ordering.SeqCst()) >= 0
+  1
+
+nested(hits: Atomic[int]) -> int =
+  pre twice(hits)
+  1
+
+locking(m: Mutex[int]) -> int =
+  pre locked(m)
+  1
+
+dropping(hits: Atomic[int]) -> int =
+  pre guarded(hits)
+  1
+
+locked(m: Mutex[int]) -> bool =
+  with g = m.lock()
+    g.value += 1
+  True
+
+guarded(hits: Atomic[int]) -> bool =
+  let g = Guard(hits: hits, n: 1)
+  g.n == 1
+
+main() uses io =
+  let hits = Atomic[int](0)
+  io.print("\(direct(hits) + nested(hits) + locking(Mutex[int](0)) + dropping(hits))")

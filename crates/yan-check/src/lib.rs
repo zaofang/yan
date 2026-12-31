@@ -17,6 +17,7 @@ mod body_end;
 mod bounds;
 #[cfg(test)]
 mod bounds_tests;
+mod brought;
 #[cfg(test)]
 mod cap_arg_mode_tests;
 #[cfg(test)]
@@ -25,6 +26,9 @@ mod captures;
 mod carried;
 #[cfg(test)]
 mod carried_tests;
+mod changes;
+#[cfg(test)]
+mod changes_tests;
 mod closure_auto;
 #[cfg(test)]
 mod closure_auto_tests;
@@ -309,6 +313,7 @@ fn run(
     let generic_calls: std::cell::RefCell<Vec<GenericCall>> = Default::default();
     let task_roots: std::cell::RefCell<HashSet<String>> = Default::default();
     let once_pending: std::cell::RefCell<Vec<once_tasks::Pending>> = Default::default();
+    let changes: std::cell::RefCell<changes::Changes> = Default::default();
     // `outer` holds the type parameters of the impl a method belongs to (RFC 0114).
     // `key` is the body's call-graph key: its path, or `Type.m` for a method (#2739).
     let body = |key: String,
@@ -383,6 +388,8 @@ fn run(
                 span,
             });
         }
+        let own = mem::take(&mut cx.changes);
+        changes.borrow_mut().add(&key, &cx.item, own, &cx.callees);
         cx.callees
     };
     for (it, orig) in m.items.iter().zip(&original.items) {
@@ -491,6 +498,13 @@ fn run(
         graph.add_task_root(&f);
     }
     once_tasks::report(&graph, once_pending.take(), file, src, &mut diags);
+    changes.take().check(
+        &g,
+        (file, src),
+        &generic_calls.borrow(),
+        &dispatches.borrow(),
+        &mut diags,
+    );
     // The bounds step of 22.3's check order, at the calls as written (#2140 item 11).
     bounds::check(&g, file, src, &generic_calls.borrow(), &mut diags);
     // 8.4: recursion needs `decreases` only in a module that uses contracts.
@@ -968,6 +982,22 @@ impl<'m> Globals<'m> {
         yan_core::trait_call::std_trait(tr) && !self.traits.contains_key(tr)
     }
 
+    /// Trait `tr` and the traits it reaches through its supertraits (10.2), each once.
+    fn with_supers(&self, tr: &str) -> Vec<String> {
+        let mut trs = vec![tr.to_owned()];
+        let mut i = 0;
+        while let Some(tr) = trs.get(i).cloned() {
+            i += 1;
+            for s in self.traits.get(&tr).into_iter().flat_map(|t| &t.supers) {
+                let s = s.path.join(".");
+                if !trs.contains(&s) {
+                    trs.push(s);
+                }
+            }
+        }
+        trs
+    }
+
     fn function(&self, path: &str) -> Option<(&str, &'m FnDef)> {
         let key = path
             .strip_prefix(&format!("{}.", self.module))
@@ -1201,6 +1231,8 @@ struct Cx<'g, 'm> {
     auto_checks: Vec<closure_auto::AutoCheck>,
     /// The parameters the `ensures` name, read at each normal return (R1519).
     post_reads: Vec<(yan_flow::Binding, Span)>,
+    /// What this body may change and what its clauses call (`changes`, 8.4).
+    changes: changes::Body,
     /// The parameter read as owning a `@linear` value while a caller asks whether this body
     /// keeps it to one call (R1530).
     assumed: Option<yan_flow::Binding>,
@@ -1315,6 +1347,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             cap_checks: Vec::new(),
             auto_checks: Vec::new(),
             post_reads: Vec::new(),
+            changes: Default::default(),
             assumed: None,
             assumed_t: None,
             handed: Vec::new(),
@@ -1323,6 +1356,7 @@ impl<'g, 'm> Cx<'g, 'm> {
         for p in &def.params {
             cx.bind_param(p, def.name_span);
         }
+        cx.given_params();
         cx.handed = cx.handed_params(&def.params);
         cx
     }
@@ -2359,6 +2393,9 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.pats_fit(std::iter::once(pat), Some(ty), *pat_span);
                 // and covers every value of it, as a one-case `match` would (RFC 0232 D1).
                 self.let_covers(pat, ty, *mutable, *pat_span);
+                if !matches!(rhs, Rhs::Atom(_) | Rhs::Proj(_)) {
+                    self.note_drop(ty, *rhs_span);
+                }
                 if let Rhs::Dyn { place, .. } = rhs {
                     self.dyn_target(ty, *rhs_span);
                     if let (Type::Dyn(to), Some(from)) = (ty, self.place_ty(place)) {
@@ -2443,6 +2480,9 @@ impl<'g, 'm> Cx<'g, 'm> {
                 }
                 self.failing_assign_rhs(place, ty.as_ref(), rhs, *rhs_span);
                 let got = self.rhs(rhs, ty.as_ref(), *rhs_span);
+                if !place.projs.is_empty() {
+                    self.note_view_write(&place.root);
+                }
                 // An element of a `MutView` is written through the view, not the binding (4.5).
                 let through_view = matches!(place.projs.first(), Some(Proj::Index(_)))
                     && self.env.get(&place.root).is_some_and(|b| {
@@ -2571,6 +2611,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.flow.enter_loop(label);
                 invariants.iter().chain(decreases).for_each(|e| {
                     self.clause_reads(e);
+                    self.clause_changes(e);
                     self.expr(e);
                 });
                 self.scoped_block(body);
@@ -2593,7 +2634,10 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.flow.jump(to);
             }
             StmtKind::Unreachable => self.flow.jump(None),
-            StmtKind::Asm { .. } => self.unsafe_op(s.span, unsafe_ops::Op::Asm),
+            StmtKind::Asm { .. } => {
+                self.note_asm();
+                self.unsafe_op(s.span, unsafe_ops::Op::Asm);
+            }
             // Walked by `block`, which knows where its body falls through to.
             StmtKind::Jp { .. } => {}
             StmtKind::Jump { name, args } => {
@@ -3612,6 +3656,7 @@ impl<'g, 'm> Cx<'g, 'm> {
         }
 
         let name = c.path.join(".");
+        self.note_change(c, &name, self.g.function(&name).is_some());
         if let Some(t) = self.lazy_call(c, &name) {
             return (Some(t), None);
         }
@@ -3966,6 +4011,7 @@ impl<'g, 'm> Cx<'g, 'm> {
         (outer, counted): (&[Name], bool),
     ) -> bool {
         self.closure_caps(c, path, f);
+        self.gives_args(c, path, f);
         let mut misplaced = false;
         if c.args.len() == f.params.len() {
             for (arg, param) in c.args.iter().zip(&f.params) {

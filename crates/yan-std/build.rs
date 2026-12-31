@@ -20,6 +20,7 @@ struct Row {
     capability: Option<String>,
     fails: bool,
     callback: bool,
+    shares: bool,
 }
 
 /// Top-level comma-separated parts of `s`.
@@ -40,6 +41,47 @@ fn split_top(s: &str) -> Vec<&str> {
     out.retain(|p| !p.is_empty());
     out
 }
+
+/// The std functions with no capability that write something their caller may share with others
+/// (`Entry::shares`), by module. A test in `registry.rs` lists the others that take such a value.
+const SHARES: &[(&str, &[&str])] = &[
+    (
+        "std.actor",
+        &["lend", "put", "retake", "send", "settle", "take"],
+    ),
+    ("std.arena.ref", &["set"]),
+    ("std.chan.receiver", &["recv", "try_recv"]),
+    ("std.chan.sender", &["close", "send", "try_send"]),
+    ("std.cluster", &["fault_send", "leave"]),
+    ("std.cluster.group", &["join", "leave"]),
+    ("std.mut_slices", &["reverse", "sort", "sort_unstable"]),
+    ("std.ptr", &["take", "write"]),
+    ("std.scope", &["drain"]),
+    (
+        "std.sync.atomic",
+        &[
+            "compare_exchange",
+            "compare_exchange_weak",
+            "fetch_add",
+            "fetch_and",
+            "fetch_max",
+            "fetch_min",
+            "fetch_or",
+            "fetch_sub",
+            "fetch_update",
+            "fetch_xor",
+            "notify_all",
+            "notify_one",
+            "store",
+            "swap",
+            "wait",
+        ],
+    ),
+    ("std.sync.cell", &["set"]),
+    ("std.sync.mutex", &["lock", "try_lock"]),
+    ("std.sync.mutex.guard", &["replace", "set"]),
+    ("std.sync.once", &["get_or_init"]),
+];
 
 /// `def name[..](params) -> ret: ...` as a row.
 fn row(path: String, line: &str, capability: Option<&str>) -> Row {
@@ -62,6 +104,9 @@ fn row(path: String, line: &str, capability: Option<&str>) -> Row {
         .filter(|p| *p != "/")
         .collect();
     let ret = &sig[close..];
+    let shares = SHARES.iter().any(|(m, fs)| {
+        (path.strip_prefix(m).and_then(|f| f.strip_prefix('.'))).is_some_and(|f| fs.contains(&f))
+    });
     Row {
         path,
         min: params.iter().filter(|p| !p.contains(" = ")).count(),
@@ -76,6 +121,7 @@ fn row(path: String, line: &str, capability: Option<&str>) -> Row {
         capability: capability.map(str::to_owned),
         fails: ret.contains(" fail "),
         callback: params.iter().any(|p| p.contains("Callable[")),
+        shares,
         sig,
     }
 }
@@ -183,6 +229,7 @@ fn scalars(out_dir: &Path, rows: &mut Vec<Row>) {
             capability: None,
             fails: false,
             callback: false,
+            shares: false,
         });
     };
     let mut out = String::new();
@@ -310,8 +357,8 @@ fn main() {
             .map_or_else(|| "None".into(), |t| format!("Some({t:?})"));
         writeln!(
             out,
-            "    Entry {{ path: {:?}, sig: {:?}, min_args: {}, max_args: {}, effect: Effect::{}, capability: {capability}, fails: {}, callback: {} }},",
-            r.path, r.sig, r.min, r.max, r.effect, r.fails, r.callback
+            "    Entry {{ path: {:?}, sig: {:?}, min_args: {}, max_args: {}, effect: Effect::{}, capability: {capability}, fails: {}, callback: {}, shares: {} }},",
+            r.path, r.sig, r.min, r.max, r.effect, r.fails, r.callback, r.shares
         )
         .unwrap();
     }

@@ -37,6 +37,9 @@ pub(super) enum Need {
         sync_told: bool,
         freeze_told: bool,
     },
+    /// A function value called, or given to a function that may call it, which a contract may
+    /// reach (8.4, `changes`).
+    Contract { how: super::changes::Use },
     /// A closure sent on a channel: Send (E415), reported once (R1037).
     Sent { told: bool },
     /// A use `how` of the binding `name`, declared outside the `par` `pid`, from its branch
@@ -214,6 +217,10 @@ impl Cx<'_, '_> {
                     let msg = yan_diag::message("E415.closure_captures_value", &[]);
                     self.err("E415", at, msg);
                 }
+            }
+            Need::Contract { how } => {
+                let how = how.clone();
+                self.value_told(how, at, facts);
             }
             Need::Branch {
                 name,

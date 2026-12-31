@@ -36,6 +36,9 @@ pub struct Entry {
     pub fails: bool,
     /// Takes a `Callable` it may call back.
     pub callback: bool,
+    /// Writes something its caller may share with others, such as an `Atomic`, what a `Ptr` leads
+    /// to or a channel, and not only a `var` argument (8.4). `build.rs` lists these.
+    pub shares: bool,
 }
 
 impl Entry {
@@ -231,6 +234,17 @@ pub fn type_params(e: &Entry) -> Option<Vec<&'static str>> {
     )
 }
 
+/// The traits each type parameter of `e`'s declaration is bounded by, in order: a std function
+/// calls an impl's functions through these alone. `None` for a scalar op.
+pub fn type_bounds(e: &Entry) -> Option<Vec<Vec<&'static str>>> {
+    let (tparams, ..) = parts(e)?;
+    let of = |t: &'static str| match t.split_once(':') {
+        Some((_, bs)) => bs.split('+').map(str::trim).collect(),
+        None => Vec::new(),
+    };
+    Some(tparams.into_iter().map(of).collect())
+}
+
 /// The names of the type parameters of `e`'s declaration and the written type of each of its
 /// parameters, in order (`x: T = d` gives `T`). `None` for a scalar op, whose `sig` is its arity.
 pub fn params(e: &Entry) -> Option<(Vec<&'static str>, Vec<&'static str>)> {
@@ -341,6 +355,77 @@ mod selftest {
             at("std.cluster.group").unwrap(),
             [("cluster", Mode::Cap), ("name", Mode::Let)]
         );
+    }
+
+    /// Every std function with no capability that takes something shared either writes it
+    /// (`Entry::shares`, listed in `build.rs`) or is here, read to change nothing its caller can
+    /// see. A new one is in neither until someone has decided.
+    #[test]
+    fn a_function_that_takes_something_shared_is_audited() {
+        const SHARED: [&str; 18] = [
+            "Actor",
+            "Arena",
+            "Atomic",
+            "Cell",
+            "Group",
+            "MutView",
+            "Mutex",
+            "MutexGuard",
+            "Once",
+            "Owned",
+            "Ptr",
+            "Receiver",
+            "Ref",
+            "Remote",
+            "RwLock",
+            "Scope",
+            "SendOnly",
+            "Sender",
+        ];
+        const READS: [&str; 32] = [
+            "std.actor.send_only",
+            "std.actor.share",
+            "std.arena.alloc",
+            "std.arena.ref.get",
+            "std.chan.receiver.select_key",
+            "std.chan.receiver.share",
+            "std.chan.sender.select_key",
+            "std.chan.sender.share",
+            "std.cluster.group.members",
+            "std.cluster.handle",
+            "std.cluster.monitor",
+            "std.cluster.reach",
+            "std.cluster.remote",
+            "std.mut_slices.len",
+            "std.mut_slices.slice_clamped",
+            "std.mut_slices.view",
+            "std.ptr.addr",
+            "std.ptr.cast",
+            "std.ptr.expose_provenance",
+            "std.ptr.into_raw",
+            "std.ptr.map_addr",
+            "std.ptr.offset",
+            "std.ptr.raw",
+            "std.ptr.read",
+            "std.ptr.with_addr",
+            "std.scope.is_draining",
+            "std.sync.atomic.into_inner",
+            "std.sync.atomic.load",
+            "std.sync.cell.get",
+            "std.sync.mutex.guard.get",
+            "std.sync.mutex.into_inner",
+            "std.sync.once.get",
+        ];
+        let takes = |e: &Entry| {
+            params(e).is_some_and(|(_, ps)| {
+                (ps.iter()).any(|t| SHARED.contains(&t.split('[').next().unwrap_or("").trim()))
+            })
+        };
+        let found: Vec<&str> = (ENTRIES.iter())
+            .filter(|e| e.capability.is_none() && !e.shares && takes(e))
+            .map(|e| e.path)
+            .collect();
+        assert_eq!(found, READS);
     }
 
     #[test]

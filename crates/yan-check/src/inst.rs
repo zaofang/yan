@@ -42,9 +42,9 @@ pub(crate) struct GenericCall {
 /// parameters (R1343).
 #[derive(Clone)]
 pub(crate) struct Dispatch {
-    name: String,
+    pub(crate) name: String,
     receiver: Type,
-    targs: Vec<TArg>,
+    pub(crate) targs: Vec<TArg>,
 }
 
 /// Facts about the type parameters of each generic body by its key: the type a fact holds of,
@@ -163,11 +163,16 @@ impl Analysis {
     }
 
     fn charge(&mut self, c: &GenericCall, units: usize) -> bool {
+        self.charge_at(c.span, &c.item, units)
+    }
+
+    /// Counts `units` of work at `span` of `item`; false once the allowance is spent.
+    pub(crate) fn charge_at(&mut self, span: Span, item: &str, units: usize) -> bool {
         if self.stopped.is_some() {
             return false;
         }
         if !self.work.charge(units) {
-            self.stopped = Some((c.span, c.item.clone()));
+            self.stopped = Some((span, item.to_owned()));
             return false;
         }
         true
@@ -184,7 +189,7 @@ impl Analysis {
 }
 
 /// A fact's type at one call of its body.
-enum At {
+pub(crate) enum At {
     Type(Type),
     /// It names an impl parameter the call does not fix.
     Unfixed(Name),
@@ -194,9 +199,14 @@ enum At {
 
 /// Fact type `t` of `c`'s callee at `c`, or None when the callee is not a body of the module.
 fn at(g: &Globals, c: &GenericCall, t: &Type) -> Option<At> {
-    let (_, f, outer) = g.body(&c.callee)?;
+    at_args(g, &c.callee, &c.targs, t)
+}
+
+/// Type `t` over the type parameters of body `callee`, at a call that gives it `targs`.
+pub(crate) fn at_args(g: &Globals, callee: &str, targs: &[Option<TArg>], t: &Type) -> Option<At> {
+    let (_, f, outer) = g.body(callee)?;
     let mut env = HashMap::new();
-    for (p, a) in tparams(f, outer).zip(&c.targs) {
+    for (p, a) in tparams(f, outer).zip(targs) {
         match a {
             Some(a) => {
                 env.insert(p.name.as_str(), a);
@@ -518,7 +528,7 @@ impl Dispatch {
 
 impl Cx<'_, '_> {
     /// The type of each of `c`'s value arguments, when known.
-    fn arg_types(&self, c: &Call) -> Vec<Option<&Type>> {
+    pub(crate) fn arg_types(&self, c: &Call) -> Vec<Option<&Type>> {
         (c.args.iter())
             .filter_map(|a| match a {
                 Arg::Value(_, Atom::Name(n, _), _) => {
@@ -563,17 +573,7 @@ impl Cx<'_, '_> {
     /// body, at its instantiations (#2775 item 1).
     pub(crate) fn coerces(&mut self, from: &Type, to: &Named, at: Span) {
         let g = self.g;
-        let mut trs = vec![to.path.join(".")];
-        let mut i = 0;
-        while let Some(tr) = trs.get(i).cloned() {
-            i += 1;
-            for s in g.traits.get(&tr).into_iter().flat_map(|t| &t.supers) {
-                let s = s.path.join(".");
-                if !trs.contains(&s) {
-                    trs.push(s);
-                }
-            }
-        }
+        let trs = g.with_supers(&to.path.join("."));
         let generic = names_any(from, tparams(self.def, self.outer));
         for tr in &trs {
             for m in g.methods.of_trait_named(tr) {

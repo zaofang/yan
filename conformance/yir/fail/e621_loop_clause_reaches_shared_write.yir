@@ -1,0 +1,32 @@
+-- spec: 8.4
+-- rows: R1602, R1603
+-- note: a loop's clauses are contracts too: an `invariant` that adds to an `Atomic` through `counted`, a `decreases` that adds to one itself, and an `invariant` that calls a closure which prints (#4790)
+-- expect: E621 at 25:19
+-- expect: E621 at 26:19
+-- expect: E621 at 27:19
+
+module conf.e621_loop_clause_reaches_shared_write
+
+pub sum Ordering { Relaxed, Acquire, Release, AcqRel, SeqCst }
+
+fn counted(let hits: Atomic[i64], let o: Ordering) -> bool {
+    let n: i64 = std.sync.atomic.fetch_add[i64](let hits, let 1, let o)
+    ret true
+}
+
+fn main(cap io: Io) -> Unit {
+    let hits: Atomic[i64] = std.sync.atomic.Atomic[i64](sink 0)
+    let o: Ordering = Ordering.SeqCst {}
+    let said: Fn() -> bool = fn []() -> bool {
+        std.io.print(cap io, let "effect")
+        ret true
+    }
+    loop 'l
+        invariant said()
+        invariant counted(let hits, let o)
+        decreases std.sync.atomic.fetch_sub[i64](let hits, let 1, let o)
+    {
+        break 'l
+    }
+    ret ()
+}

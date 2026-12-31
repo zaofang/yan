@@ -40,6 +40,14 @@ pub fn holds_mutex(d: Decls, t: &Type) -> bool {
     f.sync && !f.freeze
 }
 
+/// Whether a holder of a `let` value of type `t` may change something through it, or knows one who
+/// may: a `RawCell` is reachable in it, or it is not Sync, as a `Ptr` is not (6.4). A capability of
+/// a `@thread_affine` library is not Sync either.
+pub fn shares(d: Decls, t: &Type) -> bool {
+    let f = facts(d, t);
+    !f.freeze || !f.sync
+}
+
 /// Why a top-level value is refused (E344): its type reaches a `RawCell`, or it is the value of a
 /// top-level `Lazy` that is not Sync (RFC 0139 D1, D2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

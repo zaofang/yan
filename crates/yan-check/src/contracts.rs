@@ -63,6 +63,7 @@ impl Cx<'_, '_> {
                 self.linear_args(call);
                 if !example {
                     self.clause_reads(e);
+                    self.clause_changes(e);
                 }
                 for a in &call.args {
                     match a {
