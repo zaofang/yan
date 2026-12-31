@@ -5,8 +5,10 @@
 //! prints, on stdout or stderr, is held and written at the join in arm order. An arm that
 //! panics or leaves by `?`, `fail` or `return` is recorded; the lowest such arm decides the block
 //! once every arm has settled, as it would if the arms ran in source order (RFC 0086 D8). Arms
-//! above it that have not started are skipped; those that ran have their output and exits dropped.
-//! A panicking arm unwinds to its worker and the join reclaims unreachable blocks.
+//! above it that have not started are skipped; those that ran have their output, results and exits
+//! dropped.
+//! A panicking arm unwinds to its worker. The join frees what it took and what the arms above the
+//! deciding one took, but for blocks that a list or map of the caller reaches.
 //!
 //! The worker count is `YAN_THREADS`, one per core when unset; 1 runs every `par` inline.
 
@@ -166,6 +168,8 @@ struct Region {
     settle: Condvar,
     /// Per arm, what it wrote.
     out: Mutex<Vec<Held>>,
+    /// Per arm, the blocks it ended with: the caller's, or nobody's when an arm before it left.
+    blocks: Mutex<Vec<Blocks>>,
     /// The handler of `alloc` bound around the block, which its arms inherit (RFC 0249 D4).
     heap: crate::bound::Bound,
 }
@@ -215,6 +219,7 @@ impl Region {
             settled: Mutex::new(vec![false; n]),
             settle: Condvar::new(),
             out: Mutex::new(vec![Vec::new(); n]),
+            blocks: Mutex::new((0..n).map(|_| Blocks::default()).collect()),
             heap: crate::bound::inherited(),
         }
     }
@@ -252,12 +257,12 @@ pub extern "C" fn yan_rt_pool_wait(n: u64) -> u64 {
     }
 }
 
-fn work(r: &Region) -> Option<Blocks> {
+fn work(r: &Region) {
     REGION.set(r);
     loop {
         let k = r.next.fetch_add(1, SeqCst);
         if k >= r.n || r.left_before(k) {
-            return None;
+            return;
         }
         set_arm(Some(k));
         let result = catch_unwind(AssertUnwindSafe(|| {
@@ -268,22 +273,14 @@ fn work(r: &Region) -> Option<Blocks> {
                 crate::bound::under(&r.heap, || code(r.frame as *mut u64))
             }
         }));
-        let (failed, abandoned) = match result {
-            Ok(exit) => {
-                BLOCKS.with_borrow_mut(|blocks| {
-                    blocks.owned.clear();
-                    blocks.containers.clear();
-                });
-                ((exit != 0).then_some(Left::Exit(exit)), None)
-            }
+        let failed = match result {
+            Ok(exit) => (exit != 0).then_some(Left::Exit(exit)),
             Err(payload) => match payload.downcast::<ArmPanic>() {
-                Ok(panic) => (
-                    Some(Left::Panic(*panic)),
-                    Some(BLOCKS.with_borrow_mut(std::mem::take)),
-                ),
+                Ok(panic) => Some(Left::Panic(*panic)),
                 Err(payload) => resume_unwind(payload),
             },
         };
+        r.blocks.lock().expect("not poisoned")[k] = BLOCKS.with_borrow_mut(std::mem::take);
         set_arm(None);
         r.out.lock().expect("not poisoned")[k] = OUT.with_borrow_mut(std::mem::take);
         if let Some(failed) = failed {
@@ -294,7 +291,7 @@ fn work(r: &Region) -> Option<Blocks> {
             drop(first);
             r.settle(k);
             // Every unclaimed arm is above k. Other workers finish any lower arms already running.
-            return abandoned;
+            return;
         }
         r.settle(k);
     }
@@ -372,7 +369,7 @@ fn run(frame: *mut u64, n: usize, width: usize) -> i64 {
     let debug_mode = crate::panic_text::Mode::here();
     let in_lazy = crate::lazy::running();
     let handling = crate::abort::handling();
-    let abandoned: Vec<_> = std::thread::scope(|scope| {
+    std::thread::scope(|scope| {
         let workers: Vec<_> = (0..width.min(n))
             .map(|_| {
                 std::thread::Builder::new()
@@ -390,19 +387,20 @@ fn run(frame: *mut u64, n: usize, width: usize) -> i64 {
                     .expect("a worker starts")
             })
             .collect();
-        workers
-            .into_iter()
-            .filter_map(|worker| {
-                worker
-                    .join()
-                    .unwrap_or_else(|payload| resume_unwind(payload))
-            })
-            .collect()
+        for worker in workers {
+            worker
+                .join()
+                .unwrap_or_else(|payload| resume_unwind(payload));
+        }
     });
-    for blocks in abandoned {
-        blocks.reclaim();
-    }
     let failed = r.failed.into_inner().expect("not poisoned");
+    // In source order no arm after the one that left runs, so what those took is nobody's; so is
+    // what a panicking arm took.
+    if let Some((k, left)) = &failed {
+        let kept = k + usize::from(matches!(left, Left::Exit(_)));
+        let blocks = r.blocks.into_inner().expect("not poisoned");
+        blocks.into_iter().skip(kept).for_each(Blocks::reclaim);
+    }
     // Output as the arms would have written it in source order: all of it, or up to and
     // including the lowest failing arm, held by the block around this one if it holds.
     let upto = failed.as_ref().map_or(n, |f| f.0 + 1);
@@ -517,9 +515,9 @@ mod tests {
         for arm in arms {
             let mut frame = [arm as *const () as u64];
             let r = Region::new(frame.as_mut_ptr(), 1);
-            if let Some(blocks) = work(&r) {
-                blocks.reclaim();
-            }
+            work(&r);
+            let taken = r.blocks.into_inner().expect("not poisoned");
+            taken.into_iter().for_each(Blocks::reclaim);
             let failed = r.failed.into_inner().expect("not poisoned");
             assert!(
                 matches!(&failed, Some((0, Left::Panic(p)))
@@ -556,6 +554,40 @@ mod tests {
                 "the later arm, when the earlier gives {leaves}"
             );
         }
+    }
+
+    #[test]
+    fn the_join_frees_what_an_arm_after_the_one_that_left_took() {
+        static TAKEN: AtomicUsize = AtomicUsize::new(0);
+        static FREED: AtomicUsize = AtomicUsize::new(0);
+        fn takes(p: usize) {
+            crate::heap::block_taken(p, |_| _ = FREED.fetch_add(1, SeqCst));
+            TAKEN.fetch_add(1, SeqCst);
+        }
+        extern "C-unwind" fn leaves(_: *mut u64) -> i64 {
+            crate::heap::block_taken(0x5078_0010, |_| panic!("the caller owns it"));
+            while TAKEN.load(SeqCst) < 2 {
+                std::thread::yield_now();
+            }
+            3
+        }
+        extern "C-unwind" fn ends(_: *mut u64) -> i64 {
+            takes(0x5078_0020);
+            0
+        }
+        extern "C-unwind" fn leaves_later(_: *mut u64) -> i64 {
+            takes(0x5078_0030);
+            4
+        }
+        let arms = [
+            leaves as *const (),
+            ends as *const (),
+            leaves_later as *const (),
+        ];
+        let mut frame = arms.map(|a| a as u64);
+        assert_eq!(run(frame.as_mut_ptr(), 3, 3), 3);
+        assert_eq!(FREED.load(SeqCst), 2);
+        crate::heap::block_freed(0x5078_0010);
     }
 
     #[test]

@@ -1201,8 +1201,9 @@ impl Machine<'_> {
                     ArmEvent::Fork => r.fork(),
                     ArmEvent::Enter(k) => r.enter(*k),
                     ArmEvent::Exit => r.exit(),
-                    ArmEvent::Join => r.join(),
-                    ArmEvent::Leave | ArmEvent::Alters => {}
+                    // The code an arm leaves for runs once every arm has settled (R1620).
+                    ArmEvent::Join | ArmEvent::Leave => r.join(),
+                    ArmEvent::Alters => {}
                 }
                 Ok(())
             }
