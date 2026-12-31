@@ -1,0 +1,6 @@
+spec = "7.3"
+rows = "R1616"
+note = "`keep`, a function from outside the block of `with alloc`, stores the closure that it is given, which is called after the block, so the list that the closure makes is E301; `twice` can store none, so its use in the block is no error"
+command = ["check"]
+code = "E301"
+at = "ffi/heap.yn:32:12"
