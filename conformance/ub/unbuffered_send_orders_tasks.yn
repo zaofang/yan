@@ -2,26 +2,30 @@
 -- note: a send on an unbuffered channel follows the receiver that waited, so the receiver's earlier write is ordered (#1319)
 -- ub: none
 
-writer(p: Ptr[int], var s: Sender[int]) fail Cancelled uses nondet =
+type Shared = { p: Ptr[int] }
+
+unsafe impl Sync for Shared  -- safety: the channel orders the two writes (6.8: no races)
+
+writer(at: Shared, var s: Sender[int]) fail Cancelled uses nondet =
   s.send(5)?
   unsafe
-    p.write(2)
+    at.p.write(2)
 
-reader(p: Ptr[int], var a: Receiver[int]) -> int fail Cancelled uses nondet =
+reader(at: Shared, var a: Receiver[int]) -> int fail Cancelled uses nondet =
   unsafe
-    p.write(1)
+    at.p.write(1)
   let got = a.recv()? else 0
   got
 
 main() fail Cancelled uses nondet =
   let (ta, ra) = Channel[int](0)
   var x = 0
-  let p = Ptr.of(&x)
+  let at = Shared(p: Ptr.of(&x))
   var a = ra
   var sa = ta
   var out = 0
   with sched = sequential()
     par concurrent
-      writer(p, &sa)?
-      out = reader(p, &a)?
+      writer(at, &sa)?
+      out = reader(at, &a)?
   assert out == 5
