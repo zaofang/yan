@@ -48,9 +48,10 @@ fn a_block_of_with_alloc_needs_none_and_neither_do_its_calls() {
         "fn f() -> Unit {{\n{TEXT}\n    ret ()\n}}\n\n\
          fn h(let op: i64, let b: Ptr[u8], let s: i64, let a: i64, let n: i64) -> Ptr[u8] {{\n    ret b\n}}\n"
     );
-    let bound = format!("    with alloc = h {{\n        f()\n    {TEXT}\n    }}");
+    let bound =
+        format!("    unsafe {{\n    with alloc = h {{\n        f()\n    {TEXT}\n    }}\n    }}");
     assert_eq!(lines(&items, &bound), [0u32; 0]);
-    assert_eq!(lines(&items, &format!("{bound}\n{TEXT}")), [5]);
+    assert_eq!(lines(&items, &format!("{bound}\n{TEXT}")), [7]);
     assert_eq!(lines(&items, &format!("{bound}\n    f()")), [0]);
 }
 
