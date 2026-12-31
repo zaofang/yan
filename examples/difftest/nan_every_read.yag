@@ -1,0 +1,70 @@
+# The bits of `+ - * /` over signed zeros, subnormals, infinities and NaNs of both signs, quiet
+# and signaling, read through a store, a return, a negation and a copy that a loop carries (RFC 0170,
+# #4719). A backend that settles a NaN late must give the bits of one that settles it at once.
+
+def added(a: float, b: float) -> float:
+    return a + b
+
+def taken(a: float, b: float) -> float:
+    return a - b
+
+def times(a: float, b: float) -> float:
+    return a * b
+
+def over(a: float, b: float) -> float:
+    return a / b
+
+# Each operation is written out where its result is read, so that what reads it stands beside it.
+def stored(a: float, b: float) -> list[float]:
+    return [a + b, a - b, a * b, a / b]
+
+def negated(a: float, b: float) -> list[float]:
+    p = a + b
+    q = a - b
+    r = a * b
+    s = a / b
+    return [-p, -q, -r, -s]
+
+# `last` is a copy of what the turn before computed, and `op` picks the operation of each turn.
+def carried(a: float, b: float, op: int) -> float:
+    last = a
+    x = a
+    for i in range(3):
+        last = x
+        if op == 0:
+            x = a + b
+        elif op == 1:
+            x = a - b
+        elif op == 2:
+            x = a * b
+        else:
+            x = a / b
+    return last
+
+pub def main() uses io:
+    patterns: list[uint64] = [
+        0x0000000000000000,
+        0x8000000000000000,
+        0x3ff0000000000000,
+        0xbff0000000000000,
+        0x0000000000000001,
+        0x7fefffffffffffff,
+        0x7ff0000000000000,
+        0xfff0000000000000,
+        0x7ff8000000000000,
+        0xfff8000000000000,
+        0x7ff0000000000001,
+        0xfff40000000000ab,
+    ]
+    for p in patterns:
+        a = math.from_bits(p)
+        for q in patterns:
+            b = math.from_bits(q)
+            seen = [math.to_bits(v) for v in stored(a, b)]
+            seen.extend([math.to_bits(v) for v in negated(a, b)])
+            seen.extend(
+                [math.to_bits(v) for v in [added(a, b), taken(a, b), times(a, b), over(a, b)]],
+            )
+            for op in range(4):
+                seen.append(math.to_bits(carried(a, b, op)))
+            io.print(f"{seen}")
