@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Research: #425 phase 2 (formal core); findings in Summary, main d4538a7, 2026-11-30
-- Rows: R1587 (D1 to D3)
+- Rows: R1587 (D1 to D3), R1596 (D4)
 
 ## Summary
 
@@ -71,7 +71,7 @@ Options:
 2. Implicit captures in Core too. The list becomes advisory, and two passes compute captures (against practice 12).
 
 - Decision: accepted as recommended (Antonio, message cmsg_01SJnkFw57Nxa3jfs4D1y1QnE6i3xEV1qHNXp9rzcuJfgE, 2026-11-30)
-- Row: pending
+- Row: R1596. A capability of the enclosing function is no capture: the closure's type names it in `uses`, and no list the elaborator writes holds one it only passes on
 
 ## Spec changes
 

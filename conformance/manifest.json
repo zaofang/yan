@@ -38818,6 +38818,45 @@
    ]
   },
   {
+   "path": "yir/fail/e430_closure_names_uncaptured_local.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.6"
+   ],
+   "rows": [
+    "R1596"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E430",
+     "line": 31,
+     "col": 49
+    },
+    {
+     "code": "E430",
+     "line": 36,
+     "col": 22
+    },
+    {
+     "code": "E430",
+     "line": 43,
+     "col": 13
+    },
+    {
+     "code": "E430",
+     "line": 49,
+     "col": 45
+    },
+    {
+     "code": "E403",
+     "line": 63,
+     "col": 9
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e503_let_pattern_can_fail.yir",
    "kind": "fail",
    "milestone": "M0",

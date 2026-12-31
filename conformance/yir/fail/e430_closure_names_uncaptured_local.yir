@@ -1,0 +1,67 @@
+-- spec: 4.6
+-- rows: R1596
+-- note: a closure's body names its parameters, its captures, what it binds, module items and capabilities; another local of the enclosing function is an error at its first use, also where it is assigned, inside a nested block and in a nested closure's list; what a `let` capture holds is the closure's own copy, which the body does not write
+-- expect: E430 at 31:49
+-- expect: E430 at 36:22
+-- expect: E430 at 43:13
+-- expect: E430 at 49:45
+-- expect: E403 at 63:9
+module e430_closure_names_uncaptured_local
+
+record P { a: i64 }
+
+const BASE: i64 = 2
+
+fn twice(let x: i64) -> i64 {
+    let _t: i64 = mul_checked_i64(let x, let 2)
+    ret _t
+}
+
+pub fn main(cap io: Io) -> Unit {
+    let k: i64 = 41
+    var n: i64 = 0
+    let p: P = P { a: 1 }
+    let ok: Fn(let i64) -> i64 = fn [let k](let x: i64) -> i64 {
+        let n: i64 = twice(let x)
+        let a: i64 = add_checked_i64(let n, let k)
+        let b: i64 = add_checked_i64(let a, let BASE)
+        ret b
+    }
+    let read: Fn(let i64) -> i64 = fn [](let x: i64) -> i64 {
+        let a: i64 = add_checked_i64(let x, let k)
+        let b: i64 = add_checked_i64(let a, let k)
+        ret b
+    }
+    let field: Fn(let i64) -> i64 = fn [let k](let x: i64) -> i64 {
+        let a: i64 = p.a
+        let b: i64 = add_checked_i64(let a, let k)
+        ret b
+    }
+    let write: Fn(let i64) -> Unit = fn [](let x: i64) -> Unit {
+        let big: bool = gt_i64(let x, let 3)
+        if big {
+            n = x
+        } else {
+        }
+        ret ()
+    }
+    let outer: Fn(let i64) -> i64 = fn [](let x: i64) -> i64 {
+        let inner: Fn(let i64) -> i64 = fn [let k](let y: i64) -> i64 {
+            let a: i64 = add_checked_i64(let y, let k)
+            ret a
+        }
+        let b: i64 = inner(let x)
+        ret b
+    }
+    let show: Fn(let i64) -> Unit = fn [](let x: i64) -> Unit {
+        let t: Str = std.fmt.show[i64](let x)
+        std.io.print(cap io, let t)
+        ret ()
+    }
+    var m: i64 = 0
+    let copied: Fn(let i64) -> i64 = fn [let m](let x: i64) -> i64 {
+        m = x
+        ret m
+    }
+    ret ()
+}

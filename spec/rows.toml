@@ -4553,3 +4553,8 @@ sections = "5.4, 10.6"
 rows = "R1595"
 topic = "an argument of a C variadic past its declared parameters is a C scalar, a `Ptr[T]`, an `Option[Ptr[T]]` or a `CStr` (E904 otherwise, a record by value too) and crosses as the target's C compiler passes it; more arguments than registers go on the stack, C strings among them (#1215 items 5 and 7)"
 sections = "12.3"
+
+[[entry]]
+rows = "R1596"
+topic = "a Yan Core capture list is complete: a closure's body names its parameters, its captures, its own bindings, module items and capabilities, and any other local of the enclosing function is E430 at its first use, with a fix that adds the capture; a `let` capture is the closure's own copy, which the body reads and never writes (E403) (RFC 0121 D3 and D4, #2193)"
+sections = "4.6"
