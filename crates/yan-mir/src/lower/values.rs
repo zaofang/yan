@@ -842,7 +842,9 @@ impl<'a, 'm> Fn<'a, 'm> {
 
     /// Drops what the field of shape `s` at `at` holds but for the parts `moved` below it.
     pub(super) fn drop_at(&mut self, at: &At, s: &Shape, moved: Vec<y::Part>) {
-        self.drop_part(s, moved, |f| f.read(at, s));
+        if self.has_heap(s) {
+            self.drop_part(s, moved, |f| f.read(at, s));
+        }
     }
 
     /// Drops the value `read` gives, a field of shape `fs`, but for the parts `moved` below it. It
