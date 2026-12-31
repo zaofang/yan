@@ -31472,6 +31472,22 @@
    "exit": 0
   },
   {
+   "path": "yn/run/items/dyn_field.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "10.2",
+    "7.2"
+   ],
+   "rows": [
+    "R1004"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n40\n40\nnone\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/items/dyn_std_trait.yn",
    "kind": "run",
    "milestone": "M3",
