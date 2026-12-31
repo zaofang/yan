@@ -11,6 +11,8 @@ newtype Even = { n: i64 | is_even(let n) } where is_even(let 0)
 
 newtype Id = u32
 
+pub lazy TABLE: List[i64] = edge.forms.table
+
 const LIMIT: i64 = -0x1F
 const NAMES: List[str] = ["a", "b"]
 const ORIGIN: Pair = Pair { a: 1.5e3, b: 'x' }
@@ -19,12 +21,15 @@ trait Show[T: Type] is Eq + m.Ord + m.Into[i64, T] {
     type Item
     type Out
     fn show(let self_: T) -> str
+    unsafe fn raw(let x: T) -> str
     fn debug(let x: T) -> str requires ok(let x) ensures ok(let x) decreases n, m example ok(let x) cost steps <= 10, alloc <= 2
     derived {
         fn show(let self_: T) -> str { ret "" }
         pub fn debug(let x: T) -> str { ret "" }
     }
 }
+
+unsafe trait Trusted { }
 
 impl Show[i64] for i64 {
     type Item = i64
@@ -34,7 +39,7 @@ impl Show[i64] for i64 {
 
 unsafe impl Show[u8] for u8 { }
 
-impl[T: Type + Show, U: Type] Show[T] for Pair[T, U] { }
+impl[T: Type is Show, U: Type] Show[T] for Pair[T, U] { }
 
 inst fn id[i64](let x: i64) -> i64 { ret x }
 
@@ -53,6 +58,13 @@ pub unsafe fn danger(cap io: Io, comptime let n: i64, sink v: List[i64]) -> Unit
     let f: f64 = -1.5e-3
     let z: Pair = Pair[i64] { a: x }
     let w: Fn(let i64) -> i64 = fn [let x inout y] (let k: i64) -> i64 uses io, fs fail Bad { ret k }
+    let o: once Fn() -> i64 = once fn [sink v]() -> i64 { ret 1 }
+    let q: par Fn(let i64) -> i64 = w
+    let q2: par once Fn(let i64) -> i64 = w
+    let d1: dyn Show = dyn copy x
+    let d2: dyn Show = dyn move x.f
+    let e1: Wide = widen copy x
+    let e2: Wide = widen move x
     let r: i64 = f[i64](let x, inout y, sink z, cap io)?
     let r2: i64 = f(let x)? via From drop a, b
     let tr: Result[i64, Bad] = try f(let x)
@@ -109,6 +121,7 @@ test works {
 unsafe extern "C" lib libc link "c" {
     type FILE drop libc.fclose
     safe fn abs(x: i32) -> i32 uses none nonblocking
+    unsafe fn sum(a: View[i32], b: View[i32], n: u64 = len(a, b)) -> i64
     unsafe fn printf(fmt: str, ...) -> i32
     @weak safe fn qsort(base: ptr, cmp: scoped Fn(let ptr, let ptr) -> i32, cb: escaping Fn() -> Unit) -> Unit from a, b
     safe static errno: i32

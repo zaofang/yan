@@ -5,7 +5,7 @@ uv run python -m tools.props_front --check   # exit 1 when the copy is stale
 
 A module cannot name another module's items yet, so the property tests of the selfhost Yan Core
 reader (#2460) sit in one file with the lexer, parser and printer of selfhost/s0 copied after them,
-as the selfhost check scripts concatenate them.
+as tools/selfhost_parity.py concatenates them.
 """
 
 import sys
