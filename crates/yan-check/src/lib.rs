@@ -21,6 +21,7 @@ mod bounds_tests;
 mod cap_arg_mode_tests;
 #[cfg(test)]
 mod cap_sharing_tests;
+mod captures;
 mod carried;
 #[cfg(test)]
 mod carried_tests;
@@ -1148,6 +1149,8 @@ struct Cx<'g, 'm> {
     /// Bindings a join point's body made and its end took out of scope with no outer binding to
     /// restore (`end_jp_body`): a read of one is E200.
     hidden: HashSet<yan_flow::Binding>,
+    /// In a closure's body, what its capture list leaves out.
+    uncaptured: captures::Uncaptured,
     /// Names bound by projections and `match` patterns, to the owned local part they view.
     views: own::Views,
     /// The locals whose failure the `let` being checked passes into the value it binds (4.6).
@@ -1271,6 +1274,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             jp_stash: Vec::new(),
             jp_unhide: Vec::new(),
             hidden: HashSet::new(),
+            uncaptured: captures::Uncaptured::default(),
             views: own::Views::new(),
             passing: Vec::new(),
             pending_escapes: Vec::new(),
@@ -1856,6 +1860,9 @@ impl<'g, 'm> Cx<'g, 'm> {
             self.cannot_find(n, span);
             return;
         }
+        if how != How::Drop && self.left_out(n, span) {
+            return;
+        }
         match self.env.get(n).map(|b| b.id) {
             Some(id) => self.flow.read(id, path, span),
             None => self.unsafe_value(n, path, span),
@@ -2386,6 +2393,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 if self.unbound(&place.root) || self.names_nothing(&place.root) {
                     self.cannot_find(&place.root, place.root_span);
                 }
+                self.left_out(&place.root, place.root_span);
                 let ty = (self.root_ty(&place.root))
                     .and_then(|t| yan_core::lent::place_ty(self.g.ast, &t, &place.projs));
                 // A closure copied or written into another binding (an `if` or `match` result,
@@ -3424,17 +3432,8 @@ impl<'g, 'm> Cx<'g, 'm> {
                 let mut captured: Vec<(yan_flow::Binding, &Name)> = (c.captures.iter())
                     .filter_map(|(_, n, _)| self.env.get(n).map(|b| (b.id, n)))
                     .collect();
-                // A capture the closure holds a value of, by `let` (a copy) or `sink`, is the
-                // body's own: consuming it moves it out of the closure (R816), whatever owns the
-                // name outside. `saved` restores the enclosing kinds.
-                for (cv, n, _) in &c.captures {
-                    if *cv != Conv::Inout
-                        && let Some(b) = self.env.get_mut(n)
-                        && matches!(b.kind, Kind::Param(_))
-                    {
-                        b.kind = Kind::Let;
-                    }
-                }
+                // `saved` restores the enclosing kinds.
+                let uncaptured = self.enter_captures(c, at);
                 let mark = self.flow.move_mark();
                 let body = self.flow.enter_body();
                 let entry = self.flow.cur;
@@ -3455,6 +3454,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 self.failing_leave_body(failing);
                 self.held_leave_body(holding);
                 self.flow.leave_body(body);
+                self.uncaptured = uncaptured;
                 self.handed = handed;
                 (self.env, self.is_gen, self.ret) = saved;
                 self.fail = outer_fail;

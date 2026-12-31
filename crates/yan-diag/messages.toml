@@ -889,6 +889,7 @@
 "E428.snapshot" = "`{n}` would be a copy of `{p}` made on entry, and `{p}` is a `@linear` value or one whose type has its own `Drop`, a value or closure that holds one or a `once` closure that may, so the copy could be consumed or dropped twice; state the clause without `{n}`"
 "E429.contract_sink" = "a contract reads `{n}` and never consumes it, so it passes `{n}` `let`; to call a function that takes it `sink`, call a helper that takes it `let` and passes a copy"
 "E429.contract_once_call" = "a contract reads `{n}` and never consumes it, but a call of a `once` function consumes it; state the clause without calling `{n}`"
+"E430.uncaptured" = "this closure names `{n}`, which its capture list leaves out"
 "E501.find_all_text_groups" = "this pattern has {n} groups, and `findall` (`find_all_text`) takes at most one; use `find_all` and `m.group(i)`"
 "E501.index_always_out" = "this index is always out of bounds"
 "E502" = "`case _` on the sum `{d}`; name each variant"
