@@ -68,16 +68,9 @@ pub unsafe extern "C-unwind" fn yan_rt_panic(ptr: *const u8, len: usize) -> ! {
 
 /// A panic of `kind` with `message`: reported on stderr, exit status [`panic_exit`].
 pub(crate) fn panic_with(kind: &str, message: &str) -> ! {
-    crate::pool::arm_failed(format!("panic({kind}): {message}"), panic_exit(kind));
-    end(kind, message)
-}
-
-/// Ends the program with the report of a panic of `kind`, from an arm too.
-pub(crate) fn end(kind: &str, message: &str) -> ! {
-    crate::held::release_all();
-    let _ = std::io::stdout().flush();
-    eprintln!("panic({kind}): {message}");
-    std::process::exit(panic_exit(kind))
+    let code = panic_exit(kind);
+    crate::pool::arm_failed(kind, message, code);
+    crate::abort::end(kind, message, code)
 }
 
 /// Set the operand fields (R796) of the panic about to be raised with [`panic_with`], for a
@@ -1752,13 +1745,19 @@ fn cost_panic(resource: usize, bound: i64, clause: i64) -> ! {
         ("clause", PanicOperand::Int(clause.into())),
         (RESOURCES[resource], PanicOperand::Int(bound.into())),
     ];
-    crate::held::release_all();
-    let _ = std::io::stdout().flush();
-    eprintln!(
-        "panic(contract): a function exceeded its `cost {} <= {bound}`",
+    let what = format!(
+        "a function exceeded its `cost {} <= {bound}`",
         RESOURCES[resource]
     );
-    std::process::exit(101)
+    crate::abort::end("contract", &what, 101)
+}
+
+/// Every counter ends: the program is over, and what its `abort` handler does counts for none.
+pub(crate) fn end_costs() {
+    COSTS.with_borrow_mut(|c| {
+        c.stack.clear();
+        c.next = [u64::MAX; 2];
+    });
 }
 
 /// Start a `cost <resource> <= bound` counter for the calling frame; the token ends it.

@@ -167,13 +167,17 @@ struct Region {
 
 /// How an arm left its block, other than by falling out of its end.
 enum Left {
-    /// A panic: its report on stderr and the exit status.
-    Panic(String, i32),
+    Panic(ArmPanic),
     /// The code of the exit the arm took (`yan-mir/src/pool.rs`).
     Exit(i64),
 }
 
-struct ArmPanic(String, i32);
+/// A panic of an arm: its kind, its message and the exit status.
+struct ArmPanic {
+    kind: String,
+    message: String,
+    code: i32,
+}
 
 /// Whether generated native code has unwind tables on this host.
 pub const NATIVE_UNWIND: bool = cfg!(all(
@@ -226,7 +230,7 @@ fn work(r: &Region) -> Option<Blocks> {
             }
             Err(payload) => match payload.downcast::<ArmPanic>() {
                 Ok(panic) => (
-                    Some(Left::Panic(panic.0, panic.1)),
+                    Some(Left::Panic(*panic)),
                     Some(BLOCKS.with_borrow_mut(std::mem::take)),
                 ),
                 Err(payload) => resume_unwind(payload),
@@ -289,9 +293,13 @@ impl Blocks {
 }
 
 /// Transfer a Yan panic to the worker boundary. Outside an arm, the caller reports and exits.
-pub(crate) fn arm_failed(report: String, code: i32) {
+pub(crate) fn arm_failed(kind: &str, message: &str, code: i32) {
     if on_worker() {
-        resume_unwind(Box::new(ArmPanic(report, code)));
+        resume_unwind(Box::new(ArmPanic {
+            kind: kind.into(),
+            message: message.into(),
+            code,
+        }));
     }
 }
 
@@ -355,11 +363,7 @@ fn run(frame: *mut u64, n: usize, width: usize) -> i64 {
         crate::held::write(*to, b);
     }
     match failed {
-        Some((_, Left::Panic(report, code))) => {
-            crate::held::release_all();
-            eprintln!("{report}");
-            std::process::exit(code);
-        }
+        Some((_, Left::Panic(p))) => crate::abort::end(&p.kind, &p.message, p.code),
         Some((_, Left::Exit(code))) => code,
         None => 0,
     }
@@ -477,8 +481,8 @@ mod tests {
             }
             let failed = r.failed.into_inner().expect("not poisoned");
             assert!(
-                matches!(&failed, Some((0, Left::Panic(report, _)))
-                    if report == "panic(value): invalid random handler -5"),
+                matches!(&failed, Some((0, Left::Panic(p)))
+                    if p.kind == "value" && p.message == "invalid random handler -5"),
                 "the arm's panic reaches its worker"
             );
         }

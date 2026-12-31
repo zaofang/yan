@@ -4653,3 +4653,23 @@ sections = "5.5"
 rows = "R1615"
 topic = "an allocation that no memory is left for panics with kind `alloc`; `try_append`, `try_insert` and `try_reserve` of a list fail `OutOfMemory` instead and leave the list as it was (RFC 0249 D5)"
 sections = "5.5, 8.3"
+
+[[entry]]
+rows = "R1616"
+topic = "on platform `freestanding`, in `main` and what it calls outside every `with alloc = h` block, the first expression of a function that needs memory is E301 (#4742)"
+sections = "7.3"
+
+[[entry]]
+rows = "R1617"
+topic = "`abort` in `package.yag` names the function that a panic calls on platform `freestanding`, by its dotted path; it takes `(kind: str, message: str)` and returns nothing (E201), and another field value or a platform with a host is E018 (RFC 0251 D1, D2)"
+sections = "17.1, 19.1"
+
+[[entry]]
+rows = "R1618"
+topic = "a panic of a program for `freestanding` calls the `abort` handler of its manifest in place of the report of 8.3, with no capability bound, on every backend (RFC 0251 D2, D4)"
+sections = "17.1"
+
+[[entry]]
+rows = "R1619"
+topic = "a program halts when its `abort` handler returns or panics, and at a stack overflow without calling it; a run on a host ends the process with the exit status of the panic, or 134 for a panic in the handler, and prints nothing of its own (RFC 0251 D3)"
+sections = "17.1"

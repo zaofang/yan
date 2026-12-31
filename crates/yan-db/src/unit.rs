@@ -11,7 +11,7 @@ use yan_diag::{Diagnostic, Severity};
 use crate::layout::{self, Root};
 use crate::{
     Db, FileIndex, Front, Loaded, PackageGraph, Scope, Settings, SourceFile, front, link_reads,
-    owner, package_env_in, package_manifest,
+    owner, package_env_in, package_manifest, program_front,
 };
 
 /// The `src/` modules of one package, the unit its files are elaborated in.
@@ -227,7 +227,8 @@ pub(crate) fn unit_found<'db>(db: &'db dyn Db, unit: Unit<'db>) -> Result<Option
         .collect();
     let mut modules = Vec::new();
     for &f in files {
-        let (Ok(Front::Hir(h, diags)), Some(name)) = (front(db, f), names.get(f.path(db))) else {
+        let (Ok(Front::Hir(h, diags)), Some(name)) = (program_front(db, f), names.get(f.path(db)))
+        else {
             return Ok(None);
         };
         if crate::surface(f.path(db)).is_none() || yan_elab::unit_misfit(h).is_some() {

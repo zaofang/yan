@@ -10,13 +10,13 @@ use yan_core::sharing::built_in_type;
 use yan_diag::{Diagnostic, message};
 use yan_std::Tier;
 
-use super::{Globals, error};
+use super::{Globals, error, heap_use};
 
 /// Capabilities no handler serves: markers without operations (7.1).
 const MARKERS: [&str; 2] = ["nondet", "shield"];
 
 /// The `std` module below `std.` that `path` names an item of, and its tier.
-fn std_module(path: &[String]) -> Option<(&'static str, Tier)> {
+pub(crate) fn std_module(path: &[String]) -> Option<(&'static str, Tier)> {
     let (first, rest) = path.split_first()?;
     let rest = rest.join(".");
     (yan_std::SOURCES.iter().zip(yan_std::TIERS))
@@ -40,12 +40,14 @@ fn hosted_call(f: &FnDef) -> Option<(&Call, &'static str)> {
     first
 }
 
-/// E301 for each capability of `main` that the platform would have to bind, and E320 at the first
+/// E301 for each capability of `main` that the platform would have to bind and for the first
+/// expression of a function that needs memory before `alloc` is bound, and E320 at the first
 /// call of each `std`-tier module in a function `main` reaches.
 pub(super) fn check(
     g: &Globals,
     (file, src): (&str, &str),
     graph: &Graph,
+    unserved: &heap_use::Bodies,
     module: &str,
 ) -> Vec<Diagnostic> {
     let Some((_, main, _)) = g.body("main") else {
@@ -67,6 +69,16 @@ pub(super) fn check(
                 message("E301.freestanding_binds_none", &[("cap", name)]),
             ));
         }
+    }
+    for (at, item) in unserved.reached() {
+        out.push(error(
+            file,
+            src,
+            item,
+            "E301",
+            *at,
+            message("E301.freestanding_needs_heap", &[]),
+        ));
     }
     let mut reached: Vec<&FnDef> = (graph.reachable(["main"]).into_iter())
         .filter_map(|k| g.body(k).map(|(_, f, _)| f))

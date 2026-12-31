@@ -1219,6 +1219,7 @@ const RT: &[RtFn] = &[
     RtFn::HeapBind,
     RtFn::HeapUnbind,
     RtFn::HeapHost,
+    RtFn::AbortBind,
     RtFn::LazySlot,
     RtFn::LazyInit,
     RtFn::ClosureAlloc,
@@ -2940,6 +2941,12 @@ fn rt_fn(
             "yan_rt_heap_host",
             yan_rt::bound::yan_rt_heap_host as *const u8,
             &[I64],
+            None,
+        ),
+        RtFn::AbortBind => (
+            "yan_rt_abort_bind",
+            yan_rt::abort::yan_rt_abort_bind as *const u8,
+            &[I64, I64],
             None,
         ),
         RtFn::LazySlot => (

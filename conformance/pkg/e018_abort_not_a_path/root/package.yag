@@ -1,0 +1,8 @@
+package: Package = Package(
+    name="@conf/e018_abort_not_a_path",
+    version="0.1.0",
+    yan="1.x",
+    platform="freestanding",
+    abort=3,
+    edition="next",
+)

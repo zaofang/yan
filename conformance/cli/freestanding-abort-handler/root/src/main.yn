@@ -1,0 +1,4 @@
+times(n: int, by: int) -> int = n * by
+
+main() =
+  assert times(4611686018427387904, 4) == 0

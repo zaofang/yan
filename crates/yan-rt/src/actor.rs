@@ -367,11 +367,7 @@ pub(crate) fn panic_at(key: &str) -> ! {
 }
 
 pub(crate) fn panic_with(kind: &str, msg: &str) -> ! {
-    use std::io::Write;
-    crate::held::release_all();
-    let _ = std::io::stdout().flush();
-    eprintln!("panic({kind}): {msg}");
-    std::process::exit(101)
+    crate::abort::end(kind, msg, 101)
 }
 
 /// The construct a [`BUSY`] status names: a handler call, or with `send` a `Block` send, that

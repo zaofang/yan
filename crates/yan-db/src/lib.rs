@@ -732,6 +732,20 @@ pub fn front(db: &dyn Db, file: SourceFile) -> Result<Front, String> {
     })
 }
 
+/// [`front`] of `file` as it is elaborated and linked: the `main` of a program for platform
+/// `freestanding` names the `abort` handler of its manifest (17.1, RFC 0251).
+#[salsa::tracked(returns(ref))]
+pub fn program_front(db: &dyn Db, file: SourceFile) -> Result<Front, String> {
+    let mut f = front(db, file).clone()?;
+    let packages = PackageGraph::get(db).packages(db);
+    if let Front::Hir(h, _) = &mut f
+        && let Some(p) = owner(packages, file.path(db))
+    {
+        yan_elab::bind_abort(h, &p.manifest);
+    }
+    Ok(f)
+}
+
 /// The doc index of a Yan Agent or Yan module (RFC 0120 D6): one record per doc position, read
 /// once from the HIR and the syntax tree. None for Yan Core and for a module the front end
 /// stopped on.
@@ -806,7 +820,7 @@ fn load_ordered(db: &dyn Db, file: SourceFile, reverse: bool) -> Result<Loaded, 
             return Ok(Loaded::Stopped(refused));
         }
     }
-    Ok(match front(db, file).clone()? {
+    Ok(match program_front(db, file).clone()? {
         Front::Yir(mut m) => {
             if reverse {
                 m.items.reverse();
@@ -1036,7 +1050,7 @@ fn package_env_in<R>(
     let sibling = |dotted: &str| {
         let (_, f) = modules.iter().find(|(n, _)| n == dotted)?;
         let sf = *index.get(f)?;
-        match front(db, sf) {
+        match program_front(db, sf) {
             Ok(Front::Hir(h, _)) => Some(h.clone()),
             _ => None,
         }
@@ -1159,7 +1173,7 @@ pub(crate) fn linked_modules(db: &dyn Db, file: SourceFile) -> Vec<SourceFile> {
 /// however many closures reach it (#2422).
 #[salsa::tracked(returns(ref))]
 fn link_reads(db: &dyn Db, file: SourceFile) -> Vec<SourceFile> {
-    let Ok(Front::Hir(h, _)) = front(db, file) else {
+    let Ok(Front::Hir(h, _)) = program_front(db, file) else {
         return Vec::new();
     };
     let index = FileIndex::get(db).by_path(db);
@@ -1178,7 +1192,7 @@ fn link_reads(db: &dyn Db, file: SourceFile) -> Vec<SourceFile> {
 /// The names of the items the link of `file`, as its own root, copies in ([`yan_elab::copied`]).
 #[salsa::tracked(returns(ref))]
 fn copied_items(db: &dyn Db, file: SourceFile) -> Vec<String> {
-    let Ok(Front::Hir(h, _)) = front(db, file) else {
+    let Ok(Front::Hir(h, _)) = program_front(db, file) else {
         return Vec::new();
     };
     package_env(db, file, |env, _| {

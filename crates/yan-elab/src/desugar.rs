@@ -183,6 +183,8 @@ pub struct Manifest {
     pub profile: Option<String>,
     /// The capability bundle, `platform = "cli"` (7.4).
     pub platform: Option<String>,
+    /// The function a panic calls on platform `freestanding`, `abort = "board.stop"` (17.1, RFC 0251).
+    pub abort: Option<String>,
     /// The previews the package opts into (20.6).
     pub previews: Vec<String>,
     /// The requirements of `dependencies`, `dev_dependencies` and `tools`, as written (R642).
@@ -230,6 +232,49 @@ impl Manifest {
     }
 }
 
+/// The call [`bind_abort`] writes, a name that no source can.
+pub(crate) const ABORT: &str = "std.panic.handled_by";
+
+/// Gives the runtime the `abort` handler of `manifest` at the start of `m`'s `main` (RFC 0251 D1).
+pub fn bind_abort(m: &mut j::Module, manifest: &Manifest) {
+    let Some(path) = manifest.abort.as_ref().filter(|_| manifest.freestanding()) else {
+        return;
+    };
+    let main = m.items.iter_mut().find_map(|it| match &mut it.kind {
+        j::ItemKind::Func(f) if f.name == "main" => Some(f),
+        _ => None,
+    });
+    let Some((at, body)) = main.and_then(|f| Some((f.name_span, f.body.as_mut()?))) else {
+        return;
+    };
+    let expr = |kind| j::Expr {
+        kind,
+        span: at,
+        paren: false,
+    };
+    let dotted = |path: &str| {
+        let mut parts = path.split('.').map(str::to_owned);
+        let first = expr(j::ExprKind::Name(parts.next().unwrap_or_default()));
+        parts.fold(first, |e, p| expr(j::ExprKind::Attr(Box::new(e), p, at)))
+    };
+    let handler = j::Arg {
+        name: None,
+        kind: j::ArgKind::Expr(dotted(path)),
+        span: at,
+    };
+    let call = j::ExprKind::Call(
+        Box::new(expr(j::ExprKind::Name(ABORT.into()))),
+        vec![handler],
+    );
+    body.stmts.insert(
+        0,
+        j::Stmt {
+            kind: j::StmtKind::Expr(expr(call)),
+            span: at,
+        },
+    );
+}
+
 /// The fields of the manifest table (19.1).
 const MANIFEST_FIELDS: &[&str] = &[
     "name",
@@ -245,6 +290,7 @@ const MANIFEST_FIELDS: &[&str] = &[
     "exclude",
     "capabilities",
     "platform",
+    "abort",
     "allow_ffi",
     "native",
     "preview",
@@ -296,6 +342,10 @@ pub(crate) fn fields(m: &j::Module, cx: &mut Cx) {
                 "package",
                 format!("duplicate package.yag field `{n}`"),
             );
+        }
+        if n == "abort" && !manifest(m).is_some_and(|p| p.abort.is_some() && p.freestanding()) {
+            let msg = yan_diag::message("E018.abort", &[]);
+            cx.err("E018", a.span, "package", msg);
         }
         if !MANIFEST_FIELDS.contains(&n.as_str()) {
             cx.err(
@@ -478,6 +528,7 @@ pub fn manifest(m: &j::Module) -> Option<Manifest> {
         previews: strs("preview").unwrap_or_default(),
         profile: string("profile"),
         platform: string("platform"),
+        abort: string("abort"),
     })
 }
 

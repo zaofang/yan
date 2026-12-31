@@ -261,3 +261,4 @@ conformance case in the same PR set.
 | [0248](0248-contract-clauses-are-typed.md) | A contract clause is checked as an expression | accepted | R1609, R1610 |
 | [0249](0249-binding-the-alloc-handler.md) | Binding a handler of `alloc` | accepted | R1612 to R1615 |
 | [0250](0250-one-method-from-two-traits.md) | One method name from two traits | accepted | R1611 |
+| [0251](0251-the-abort-handler.md) | The abort handler of a freestanding program | accepted | R1617 to R1619 |

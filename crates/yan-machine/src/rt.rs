@@ -1773,6 +1773,10 @@ impl Machine<'_> {
                 yan_rt::bound::yan_rt_heap_host(a[0].int() as u64);
                 Val::U
             }
+            RtFn::AbortBind => {
+                self.abort = Some((crate::heap::func(a[0]), a[1]));
+                Val::U
+            }
             RtFn::LazySlot => self.lazy_slot(a[0].int(), a[1].int())?,
             // The machine finds what an item holds by reachability (`crate::lazy`).
             RtFn::LazyInit => {

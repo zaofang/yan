@@ -1,0 +1,5 @@
+spec = "17.1"
+rows = "R1619"
+note = "a panic in the function that `abort` names ends the program with 134 and does not call the function again"
+command = ["run", "--backend", "interp", "src/main.yn"]
+exit = 134

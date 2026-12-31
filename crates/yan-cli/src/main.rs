@@ -2651,6 +2651,7 @@ fn stopped(stop: yan_machine::Stop) -> u8 {
             eprintln!("{msg}");
             code as u8
         }
+        Stop::Halted(status) => status as u8,
         Stop::Unsupported(what) => tool_failure(&format!("not supported yet: {what}")),
         Stop::Ub(item, what) => {
             eprintln!("ub({item}): {what}");

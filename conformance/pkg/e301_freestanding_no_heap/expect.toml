@@ -1,0 +1,6 @@
+spec = "7.3"
+rows = "R1616"
+note = "platform freestanding has no heap, so the list that main makes with no handler of alloc bound is E301; a number and literal text need no memory, and a function that is not called is not reported"
+command = ["check"]
+code = "E301"
+at = "src/main.yn:19:14"

@@ -937,6 +937,10 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1613 | a handler of `alloc` serves every allocation of a value in its block, the functions called and the tasks and actors started there included; what another capability's operation or a `Lazy` item's initializer allocates is the process's, and a handler's own operations run with the handler bound outside it (RFC 0249 D4) | 5.5, 7.3 |
 | R1614 | a block is resized and freed through the handler that made it, whatever is bound then and in whatever task; a handler lives until its `with` block has ended and its last block has gone back (RFC 0249 D1, D2) | 5.5 |
 | R1615 | an allocation that no memory is left for panics with kind `alloc`; `try_append`, `try_insert` and `try_reserve` of a list fail `OutOfMemory` instead and leave the list as it was (RFC 0249 D5) | 5.5, 8.3 |
+| R1616 | on platform `freestanding`, in `main` and what it calls outside every `with alloc = h` block, the first expression of a function that needs memory is E301 (#4742) | 7.3 |
+| R1617 | `abort` in `package.yag` names the function that a panic calls on platform `freestanding`, by its dotted path; it takes `(kind: str, message: str)` and returns nothing (E201), and another field value or a platform with a host is E018 (RFC 0251 D1, D2) | 17.1, 19.1 |
+| R1618 | a panic of a program for `freestanding` calls the `abort` handler of its manifest in place of the report of 8.3, with no capability bound, on every backend (RFC 0251 D2, D4) | 17.1 |
+| R1619 | a program halts when its `abort` handler returns or panics, and at a stack overflow without calling it; a run on a host ends the process with the exit status of the panic, or 134 for a panic in the handler, and prints nothing of its own (RFC 0251 D3) | 17.1 |
 
 <!-- /rows -->
 

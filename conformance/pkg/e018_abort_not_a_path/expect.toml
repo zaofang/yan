@@ -1,0 +1,6 @@
+spec = "19.1"
+rows = "R1617"
+note = "`abort` is the dotted path of a function of the package, as a string; the span is the argument"
+command = ["check"]
+code = "E018"
+at = "package.yag:6:5"

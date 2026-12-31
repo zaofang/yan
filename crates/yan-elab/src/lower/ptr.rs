@@ -223,6 +223,30 @@ impl Lower<'_, '_, '_> {
         Ok((Rhs::Call(c), Ty::Foreign("Ptr", vec![t]), None))
     }
 
+    /// The `abort` handler that the manifest names (17.1, R1617), a function of two `str`s.
+    pub(super) fn abort_handler(&mut self, args: &[j::Arg], at: Span) -> R<(Rhs, Ty, Option<Ty>)> {
+        let want = Ty::Fn(
+            crate::ty::FnKind::default(),
+            vec![Ty::Str, Ty::Str],
+            Box::new(Ty::Unit),
+            None,
+            None,
+        );
+        let [
+            j::Arg {
+                kind: j::ArgKind::Expr(e),
+                ..
+            },
+        ] = args
+        else {
+            unreachable!("`desugar::bind_abort` writes one argument")
+        };
+        let (a, got) = self.atom(e, Some(&want))?;
+        self.expect(&got, &want, at);
+        let c = call(crate::desugar::ABORT, vec![], vec![let_arg(a)], at);
+        Ok((Rhs::Call(c), Ty::Unit, None))
+    }
+
     /// `p.cast[U]()`: the same address and provenance, read as a `U`.
     pub(super) fn ptr_cast(
         &mut self,

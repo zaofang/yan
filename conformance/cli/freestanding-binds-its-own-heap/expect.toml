@@ -1,0 +1,4 @@
+spec = "7.3, 5.5"
+rows = ["R1616", "R1613"]
+note = "a program for platform freestanding binds its own allocator over memory of a function that main calls, and its own Io: the list and the text that report makes come from that memory on every backend, that function itself needs none, and the last run prints nothing"
+commands = [["run", "--backend", "interp", "src/main.yn"], ["run", "--backend", "machine", "src/main.yn"], ["run", "--backend", "cranelift", "src/main.yn"]]

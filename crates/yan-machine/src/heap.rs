@@ -54,7 +54,7 @@ impl Handlers {
     }
 }
 
-fn func(v: Val) -> FuncId {
+pub(crate) fn func(v: Val) -> FuncId {
     FuncId::try_from(v.int() - FUNC_TAG).expect("a C entry of the program")
 }
 

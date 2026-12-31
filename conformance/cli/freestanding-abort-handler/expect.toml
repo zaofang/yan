@@ -1,0 +1,5 @@
+spec = "17.1"
+rows = ["R1617", "R1618", "R1619"]
+note = "a panic of a freestanding program calls the function that `abort` names with its kind and its message and prints no report: 101 is the panic's own status, where a handler given anything else would panic itself and end with 134"
+command = ["run", "--backend", "interp", "src/main.yn"]
+exit = 101

@@ -176,6 +176,7 @@ impl Lower<'_, '_, '_> {
         }
         let session = |e: &j::Expr| matches!(&e.kind, j::ExprKind::Name(s) if s == "session" && !self.value_bound(s));
         match &f.kind {
+            j::ExprKind::Name(n) if n == crate::desugar::ABORT => self.abort_handler(args, at),
             // `mem.allocate(..)`: a std function written in Yan, copied in as `mem.allocate`.
             j::ExprKind::Attr(b, m, _)
                 if let j::ExprKind::Name(module) = &b.kind

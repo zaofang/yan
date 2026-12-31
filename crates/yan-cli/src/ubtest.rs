@@ -192,7 +192,10 @@ pub(crate) fn run(
             message,
             fields,
         }) => (Err(panic(kind, message, fields)), None, Vec::new()),
-        Err(yan_machine::Stop::Fail(..)) => (Ok(false), None, Vec::new()),
+        // Only `main` has an `abort` handler, and a test calls none.
+        Err(yan_machine::Stop::Fail(..) | yan_machine::Stop::Halted(_)) => {
+            (Ok(false), None, Vec::new())
+        }
         Err(yan_machine::Stop::Ub(item, what)) => (Ok(true), Some((item, what)), Vec::new()),
         Err(yan_machine::Stop::Unsupported(what)) => {
             return Err(Refused::Unsupported(format!("{what} under `--ub`")));
@@ -578,7 +581,9 @@ impl yan_interp::Engine for Engine<'_> {
                 message,
                 fields,
             }) => End::Returned(Err(panic(kind, message, fields))),
-            Err(yan_machine::Stop::Fail(..)) => End::Returned(Ok(false)),
+            Err(yan_machine::Stop::Fail(..) | yan_machine::Stop::Halted(_)) => {
+                End::Returned(Ok(false))
+            }
             Err(yan_machine::Stop::Ub(item, what)) => End::Ub(item, what),
             Err(yan_machine::Stop::Discarded) => End::Discarded,
             // The runner stops at a spent budget and saves no counterexample (R309).
