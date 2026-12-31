@@ -5,12 +5,20 @@ use yan_hir as j;
 
 /// The blocks of the block-form fallbacks in `e`, which `walk` leaves to its caller.
 pub(crate) fn fallback_blocks(e: &j::Expr) -> Vec<&[j::Stmt]> {
+    bound_fallback_blocks(e)
+        .into_iter()
+        .map(|(_, b)| b)
+        .collect()
+}
+
+/// [`fallback_blocks`], each with the name of the failure it binds.
+pub(crate) fn bound_fallback_blocks(e: &j::Expr) -> Vec<(Option<&str>, &[j::Stmt])> {
     let mut out = Vec::new();
     walk(e, &mut |x| {
         if let j::ExprKind::Fallback(_, fb) = &x.kind
-            && let j::Fallback::Block(_, b) = &**fb
+            && let j::Fallback::Block(n, b) = &**fb
         {
-            out.push(b.as_slice());
+            out.push((n.as_deref(), b.as_slice()));
         }
     });
     out
