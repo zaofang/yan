@@ -99,7 +99,7 @@ fn a_local_shadows_a_constant_of_its_name() {
 }
 
 #[test]
-fn a_constant_passed_inout_in_a_contract_is_e403() {
+fn a_constant_passed_inout_in_a_contract_is_e621() {
     let src = "module t\n\
                const N: i64 = 4\n\
                fn pos(inout n: i64) -> bool {\n    ret true\n}\n\
@@ -108,5 +108,5 @@ fn a_constant_passed_inout_in_a_contract_is_e403() {
     let got: Vec<_> = (check("t.yir", src, &m).into_iter())
         .map(|d| (d.code, d.span.line, d.span.col))
         .collect();
-    assert_eq!(got, [e("E403", 7, 24)]);
+    assert_eq!(got, [e("E621", 7, 18)]);
 }

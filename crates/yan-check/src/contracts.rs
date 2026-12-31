@@ -46,12 +46,12 @@ fn reads(e: &Expr) -> impl Iterator<Item = (&Name, Span)> {
 }
 
 impl Cx<'_, '_> {
-    /// The calls of a function's contracts, checked before its body. They pass only mutable
-    /// places inout (E403, #3812); they name only the parameters, so a name starting with `_`
-    /// is one, not a temporary, and `out`, the result in `ensures` and no binding, is not
-    /// mutable either (#3843). A name that names nothing is E200 (#4619). They pass no value of a type that is not copy `sink` (E429), and
-    /// each argument's convention is its parameter's (R1479). An example calls the function
-    /// on values of its own, so only the E403 rule reads it.
+    /// The calls of a function's contracts, checked before its body. A clause has no effect: it
+    /// passes no capability but `alloc` and nothing inout ([`Cx::clause_reads`]). It passes no
+    /// value of a type that is not copy `sink` (E429), and each argument's convention is its
+    /// parameter's (R1479). An example calls the function on values of its own, so it passes
+    /// capabilities, and of the rest it keeps only that what it passes inout is a mutable place
+    /// (E403, #3812): not `out`, nor a parameter, one that starts with `_` included (#3843).
     pub(crate) fn contracts(&mut self, contracts: &[Contract]) {
         self.snapshots(contracts);
         for c in contracts {
@@ -61,16 +61,30 @@ impl Cx<'_, '_> {
                 let Expr::Call(call) = e else { continue };
                 // A clause's callee is held to R1530 as a body call's is.
                 self.linear_args(call);
+                if !example {
+                    self.clause_reads(e);
+                }
+                for a in &call.args {
+                    match a {
+                        Arg::Cap(n, at) => self.cap_in_scope(n, *at),
+                        Arg::Value(Conv::Inout, Atom::Name(n, sp), _)
+                        | Arg::Place(
+                            Place {
+                                root: n,
+                                root_span: sp,
+                                ..
+                            },
+                            _,
+                        ) if n != "out" && self.names_nothing(n) => self.cannot_find(n, *sp),
+                        _ => {}
+                    }
+                }
                 let mut consumed = !example && self.once_call(call, result);
                 for a in &call.args {
                     match a {
-                        Arg::Value(Conv::Inout, Atom::Name(n, sp), _) => {
-                            let kind = self.env.get(n).map(|b| b.kind);
-                            let out = result && kind.is_none() && n == "out";
-                            if self.lends_immutable(n) || out {
+                        Arg::Value(Conv::Inout, Atom::Name(n, sp), _) if example => {
+                            if self.lends_immutable(n) {
                                 self.not_mutable(n, *sp);
-                            } else if self.names_nothing(n) {
-                                self.cannot_find(n, *sp);
                             }
                         }
                         Arg::Value(Conv::Sink, Atom::Name(n, sp), _)
@@ -104,6 +118,33 @@ impl Cx<'_, '_> {
             })
             .collect();
         self.post_reads = reads;
+    }
+
+    /// A clause of a function or a loop reads and has no effect, since a build mode decides whether
+    /// it runs (8.5): a capability other than `alloc` is E621, and so is a place passed `inout`, a
+    /// mutable one included (8.4). A name that names nothing is E200 for the caller to report.
+    pub(crate) fn clause_reads(&mut self, e: &Expr) {
+        let Expr::Call(c) = e else { return };
+        for a in &c.args {
+            let (n, at) = match a {
+                Arg::Cap(n, at) => {
+                    let alloc = |t: &Type| matches!(t, Type::Named(p) if p.path == ["Alloc"]);
+                    let held = self.env.get(n).filter(|b| b.kind == Kind::Cap);
+                    if held.is_some_and(|b| b.ty.as_ref().is_some_and(|t| !alloc(t))) {
+                        let msg = yan_diag::message("E621.capability", &[("n", &n.to_string())]);
+                        self.err("E621", *at, msg);
+                    }
+                    continue;
+                }
+                Arg::Value(Conv::Inout, Atom::Name(n, _), at) => (n, *at),
+                Arg::Place(p, at) => (&p.root, *at),
+                Arg::Value(..) => continue,
+            };
+            if n == "out" || !self.names_nothing(n) {
+                let msg = yan_diag::message("E621.inout", &[("n", &n.to_string())]);
+                self.err("E621", at, msg);
+            }
+        }
     }
 
     /// E428: an `ensures` that names `old_p` has the function copy `p` on entry (R1419),
@@ -376,6 +417,89 @@ fn k(sink f: Fn() -> bool, sink n: i64) -> i64 ensures f() ensures eq_i64(let ol
         let got: Vec<_> = codes(&src).into_iter().map(|(c, l, _)| (c, l)).collect();
         let want = [15, 18, 21, 24, 27, 30].map(|l| ("E428".to_owned(), l));
         assert_eq!(got, want);
+    }
+
+    /// A clause passes no capability but `alloc` and nothing inout, in a loop too. An example runs
+    /// the function, so it passes what the function takes (#3608).
+    #[test]
+    fn a_clause_has_no_effect() {
+        let src = "fn noisy(cap io: Io, let n: i64) -> bool {
+    std.io.print(cap io, let \"effect\")
+    ret true
+}
+fn made(cap alloc: Alloc, let n: i64) -> bool {
+    ret true
+}
+fn bump(inout n: i64) -> bool {
+    n = 0
+    ret true
+}
+fn f(cap io: Io, cap alloc: Alloc, inout n: i64) -> i64
+    requires noisy(cap io, let n)
+    requires made(cap alloc, let n)
+    ensures bump(inout n)
+    example f(cap io, cap alloc, inout n)
+{
+    var k: i64 = 3
+    loop 'l
+        invariant noisy(cap io, let 1)
+        invariant bump(inout k)
+        decreases 1
+    {
+        break 'l
+    }
+    ret 0
+}
+";
+        let want = [14, 16, 21, 22];
+        let got: Vec<_> = codes(src).into_iter().map(|(c, l, _)| (c, l)).collect();
+        assert_eq!(got, want.map(|l| ("E621".to_owned(), l)));
+    }
+
+    /// A clause and an example pass only capabilities that the function has (7.2), as its body does.
+    #[test]
+    fn a_clause_passes_a_capability_in_scope() {
+        let src = "fn noisy(cap io: Io, let n: i64) -> bool {
+    ret true
+}
+fn f(let n: i64) -> i64
+    requires noisy(cap io, let n)
+    ensures noisy(cap n, let n)
+    example f(cap io, let n)
+{
+    loop 'l
+        invariant noisy(cap io, let n)
+    {
+        break 'l
+    }
+    ret 0
+}
+";
+        let got: Vec<_> = codes(src).into_iter().map(|(c, l, _)| (c, l)).collect();
+        assert_eq!(got, [6, 7, 8, 11].map(|l| ("E301".to_owned(), l)));
+    }
+
+    /// A place that names nothing is one error in each clause and example.
+    #[test]
+    fn an_unknown_place_in_a_clause_is_reported_once() {
+        let src = "fn bump(inout n: i64) -> bool {
+    ret true
+}
+fn f(inout n: i64) -> i64
+    requires bump(inout x)
+    ensures bump(inout y)
+    example f(inout z)
+{
+    loop 'l
+        invariant bump(inout w)
+    {
+        break 'l
+    }
+    ret 0
+}
+";
+        let got: Vec<_> = codes(src).into_iter().map(|(c, l, _)| (c, l)).collect();
+        assert_eq!(got, [6, 7, 8, 11].map(|l| ("E200".to_owned(), l)));
     }
 
     /// A clause that calls a `once` parameter, or a `once` result, consumes it (R815, R1518).

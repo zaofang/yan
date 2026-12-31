@@ -921,6 +921,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1597 | the name of an extern static reads it, one plain load each time; in Yan Core the read is a call without value arguments, so it needs the library's capability and, for an `unsafe` static, an `unsafe` block (E903); its type is a C scalar, a `Ptr`, an `Option[Ptr[T]]` or a `@layout(c)` record (E904 otherwise) (RFC 0243, #4604) | 12.1 |
 | R1598 | platform `freestanding`, which profile `embedded` implies, binds no handler before `main`: a built-in capability that `main` takes is E301 there, one per capability; `nondet` and `shield` have no operations and a foreign library's capability is served by its extern block, so they need no binding (#4742) | 7.3 |
 | R1599 | a program for platform `freestanding` has the `core` and `alloc` tiers: the first call of a function or a capability operation of each `std` tier module, in a function that `main` reaches, is E320, naming the module (#4742) | 17.1 |
+| R1600 | a Yan Core `requires`, `ensures`, `decreases`, `cost` or loop `invariant` clause passes no capability other than an `Alloc`: any other is E621 at the argument; an `example` passes what its function takes (RFC 0244 D1, #3608) | 8.4 |
+| R1601 | a Yan Core `requires`, `ensures`, `decreases`, `cost` or loop `invariant` clause passes nothing `inout`, a mutable place included: E621 at the argument (RFC 0244 D2, #3608) | 8.4 |
 
 <!-- /rows -->
 
