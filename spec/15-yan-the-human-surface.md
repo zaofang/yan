@@ -116,7 +116,7 @@ ixarg     = expr | slice | (TYPENAME | scalar) ":" (expr | slice)      -- labell
 slice     = [bitor] ".." ["="] [bitor]
 args      = arg {"," arg} [","]
 arg       = expr | "&" place | "become" postfix | NAME ":" ["become" postfix | expr]   -- "name:" alone passes name; become (R456)
-atom      = literal | NAME | "_" | TYPENAME | "self" | ("(" | SPLPAREN) expr ["," [expr {"," expr}]] ")"
+atom      = literal | NAME | "_" | TYPENAME | "self" | ("(" | SPLPAREN) [expr ["," [expr {"," expr}]]] ")"
           | "[" [expr {"," expr}] "]" | "{" [expr ":" expr {"," expr ":" expr}] "}"
           | "{" expr {"," expr} "}" | grid | subject | "#" atom | asmexpr
 subject   = "." NAME
