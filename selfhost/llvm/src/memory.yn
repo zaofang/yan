@@ -1,0 +1,170 @@
+--- Memory in LLVM (RFC 0242): loads and stores of a part of a block, atomic words, fences and pointers.
+
+--- The value at `part` of the block at `base`, held as a local of type `t`: an integer extended to 64 bits, a truth value
+--- from the first byte of the part.
+pkg load(var g: code.G, base: ffi.llvm.Value, part: mir.Part, t: mir.Ty) -> ffi.llvm.Value uses llvm =
+  let from = at(&g, base, part.offset)
+  let held_as = code.ty(&g.m, t)
+  match t
+    mir.Bool() ->
+      let byte = ffi.llvm.int_ty(&g.m, 8)
+      let v = ffi.llvm.load(&g.m, byte, from, 1, None)
+      ffi.llvm.cast(&g.m, ffi.llvm.Trunc(), v, held_as)
+    mir.Int(i) ->
+      let cell = ffi.llvm.int_ty(&g.m, 8 * part.size)
+      let v = ffi.llvm.load(&g.m, cell, from, part.align, None)
+      widened(&g, v, 8 * part.size, i.signed and bytes_of(i) == part.size)
+    mir.F64() | mir.Ptr() | mir.Unit() -> ffi.llvm.load(&g.m, held_as, from, part.align, None)
+
+--- Puts `v`, a value of type `t`, there; an integer loses what the part has no bytes for.
+pkg store(var g: code.G, base: ffi.llvm.Value, part: mir.Part, v: ffi.llvm.Value, t: mir.Ty) uses llvm =
+  let to = at(&g, base, part.offset)
+  let held = narrowed(&g, v, t, part.size)
+  ffi.llvm.store(&g.m, v: held, to: to, align: if t == mir.Bool() then 1 else part.align, order: None)
+
+--- Byte `offset` of the block at `base`.
+at(var g: code.G, base: ffi.llvm.Value, offset: int) -> ffi.llvm.Value uses llvm =
+  if offset == 0
+    return base.copy()
+  let by = code.number(&g, wrap_as[i128](offset))
+  ffi.llvm.moved(&g.m, base: base, by: by)
+
+--- The bytes that memory has for an integer of type `t`.
+bytes_of(t: mir.IntTy) -> int uses none =
+  if t.bits <= 8 then 1 else if t.bits <= 16 then 2 else if t.bits <= 32 then 4 else 8
+
+--- `v`, `bits` wide, in 64 bits.
+widened(var g: code.G, v: ffi.llvm.Value, bits: int, signed: bool) -> ffi.llvm.Value uses llvm =
+  if bits == 64
+    return v.copy()
+  let word = ffi.llvm.int_ty(&g.m, 64)
+  ffi.llvm.cast(&g.m, if signed then ffi.llvm.SExt() else ffi.llvm.ZExt(), v, word)
+
+--- `v`, a value of type `t`, as memory holds it in `size` bytes.
+narrowed(var g: code.G, v: ffi.llvm.Value, t: mir.Ty, size: int) -> ffi.llvm.Value uses llvm =
+  let cell = ffi.llvm.int_ty(&g.m, 8 * size)
+  match t
+    mir.Bool() ->
+      let byte = ffi.llvm.int_ty(&g.m, 8)
+      ffi.llvm.cast(&g.m, ffi.llvm.ZExt(), v, byte)
+    mir.Int(_) -> if size == 8 then v.copy() else ffi.llvm.cast(&g.m, ffi.llvm.Trunc(), v, cell)
+    mir.F64() | mir.Ptr() | mir.Unit() -> v.copy()
+
+--- Pointers.
+
+--- The pointer to the address `there` that may reach what `whose` may (6.6).
+pkg with_provenance(var g: code.G, there: ffi.llvm.Value, whose: ffi.llvm.Value) -> ffi.llvm.Value uses llvm =
+  let word = ffi.llvm.int_ty(&g.m, 64)
+  let from = ffi.llvm.cast(&g.m, ffi.llvm.PtrToInt(), whose, word)
+  let by = ffi.llvm.int_op(&g.m, ffi.llvm.ISub(), a: there, b: from)
+  ffi.llvm.moved(&g.m, base: whose, by: by)
+
+--- Atomics.
+
+pkg fence(var g: code.G, order: mir.MemOrder) uses llvm = ffi.llvm.fence(&g.m, ordering(order))
+
+ordering(o: mir.MemOrder) -> ffi.llvm.Order uses none =
+  match o
+    mir.Relaxed() -> ffi.llvm.Monotonic()
+    mir.Acquire() -> ffi.llvm.Acquires()
+    mir.Release() -> ffi.llvm.Releases()
+    mir.AcqRel() -> ffi.llvm.AcquiresReleases()
+    mir.SeqCst() -> ffi.llvm.SeqConsistent()
+
+--- One access of the word at `to`, which holds a `t`: `op`, its orders, and its operands as locals hold them.
+pkg type Access = { pkg op: mir.AtomicOp, pkg t: mir.Ty, pkg order: mir.MemOrder, pkg failure: mir.MemOrder, pkg to: ffi.llvm.Value, pkg args: List[ffi.llvm.Value] }
+
+--- What the word held, for every access but a store.
+pkg atomic(var g: code.G, var b: code.Body, a: Access) -> ffi.llvm.Value? uses llvm =
+  let size = word_size(a.t)
+  let cell = ffi.llvm.int_ty(&g.m, 8 * size)
+  var args: List[ffi.llvm.Value] = []
+  for x in a.args
+    args.append(narrowed(&g, x, a.t, size))
+  match a.op
+    mir.AtLoad() ->
+      let v = ffi.llvm.load(&g.m, cell, a.to, size, Some(ordering(a.order)))
+      Some(seen(&g, v, a.t))
+    mir.AtStore() ->
+      ffi.llvm.store(&g.m, v: args[0], to: a.to, align: size, order: Some(ordering(a.order)))
+      None
+    mir.AtCas() ->
+      let v = swapped(&g, a, old: args[0], new: args[1])
+      Some(seen(&g, v, a.t))
+    mir.AtAdd() | mir.AtSub() ->
+      if fills(a.t, size)
+        changed(&g, a, args)
+      else
+        wrapped(&g, &b, a, args[0])
+    mir.AtSwap() | mir.AtAnd() | mir.AtOr() | mir.AtXor() | mir.AtMax() | mir.AtMin() -> changed(&g, a, args)
+
+--- The bytes of an atomic word of type `t`.
+word_size(t: mir.Ty) -> int uses none =
+  match t
+    mir.Int(i) -> bytes_of(i)
+    mir.Bool() -> 1
+    mir.F64() | mir.Ptr() | mir.Unit() -> 8
+
+--- Whether every value of `size` bytes is a `t`.
+fills(t: mir.Ty, size: int) -> bool uses none =
+  match t
+    mir.Int(i) -> i.bits == 8 * size
+    mir.F64() | mir.Bool() | mir.Ptr() | mir.Unit() -> False
+
+is_signed(t: mir.Ty) -> bool uses none =
+  match t
+    mir.Int(i) -> i.signed
+    mir.F64() | mir.Bool() | mir.Ptr() | mir.Unit() -> False
+
+--- `v`, read from an atomic word, as a local of type `t` holds it.
+seen(var g: code.G, v: ffi.llvm.Value, t: mir.Ty) -> ffi.llvm.Value uses llvm =
+  if t == mir.Bool()
+    let bit = ffi.llvm.int_ty(&g.m, 1)
+    return ffi.llvm.cast(&g.m, ffi.llvm.Trunc(), v, bit)
+  widened(&g, v, 8 * word_size(t), is_signed(t))
+
+changed(var g: code.G, a: Access, args: List[ffi.llvm.Value]) -> ffi.llvm.Value? uses llvm =
+  let old = ffi.llvm.rmw(&g.m, change(a.op, is_signed(a.t)), to: a.to, v: args[0], order: ordering(a.order))
+  Some(seen(&g, old, a.t))
+
+change(op: mir.AtomicOp, signed: bool) -> ffi.llvm.Rmw uses none =
+  match op
+    mir.AtSwap() -> ffi.llvm.RmwSwap()
+    mir.AtAdd() -> ffi.llvm.RmwAdd()
+    mir.AtSub() -> ffi.llvm.RmwSub()
+    mir.AtAnd() -> ffi.llvm.RmwAnd()
+    mir.AtOr() -> ffi.llvm.RmwOr()
+    mir.AtXor() -> ffi.llvm.RmwXor()
+    mir.AtMax() -> if signed then ffi.llvm.RmwMax() else ffi.llvm.RmwMaxU()
+    mir.AtMin() -> if signed then ffi.llvm.RmwMin() else ffi.llvm.RmwMinU()
+    mir.AtLoad() | mir.AtStore() | mir.AtCas() ->
+      unreachable
+
+--- What the word held when it was compared with `old`; it is `new` now if that was the same.
+swapped(var g: code.G, a: Access, old: ffi.llvm.Value, new: ffi.llvm.Value) -> ffi.llvm.Value uses llvm =
+  let both = ffi.llvm.compare_exchange(&g.m, to: a.to, old: old, new: new, order: ordering(a.order), failure: ordering(a.failure))
+  ffi.llvm.part(&g.m, both, 0)
+
+--- A sum or difference that can leave the type while it fits the word: worked out here, wrapped, and put there when the
+--- word has not changed since it was read.
+wrapped(var g: code.G, var b: code.Body, a: Access, by: ffi.llvm.Value) -> ffi.llvm.Value? uses llvm =
+  let size = word_size(a.t)
+  let cell = ffi.llvm.int_ty(&g.m, 8 * size)
+  let last = code.room(&g, b, 1)
+  let first = ffi.llvm.load(&g.m, cell, a.to, size, Some(ffi.llvm.Monotonic()))
+  ffi.llvm.store(&g.m, v: first, to: last, align: 8, order: None)
+  let again = ffi.llvm.block(&g.m, b.func)
+  let done = ffi.llvm.block(&g.m, b.func)
+  ffi.llvm.jump(&g.m, again)
+  code.enter(&g, &b, again)
+  let want = ffi.llvm.load(&g.m, cell, last, 8, None)
+  let sum = ffi.llvm.int_op(&g.m, if a.op == mir.AtAdd() then ffi.llvm.IAdd() else ffi.llvm.ISub(), a: want, b: by)
+  let whole = widened(&g, sum, 8 * size, is_signed(a.t))
+  let fits = scalar.modulo_type(&g, a.t, whole)
+  let new = narrowed(&g, fits, a.t, size)
+  let old = swapped(&g, a, old: want, new: new)
+  ffi.llvm.store(&g.m, v: old, to: last, align: 8, order: None)
+  let hit = ffi.llvm.int_test(&g.m, ffi.llvm.IEq(), a: old, b: want)
+  ffi.llvm.branch(&g.m, hit, yes: done, no: again)
+  code.enter(&g, &b, done)
+  Some(seen(&g, want, a.t))

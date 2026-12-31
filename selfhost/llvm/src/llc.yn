@@ -1,0 +1,13 @@
+--- `yan-cg-llvm MIR OBJECT TARGET`: what `yan build --release` runs. Compiles a program, as `yan build --emit mir` prints
+--- it, to an object file for LLVM's target of that name.
+pub main() fail str uses io, fs, env, llvm =
+  let args = env.args()
+  let text = fs.read(args[0].copy()) else e ->
+    fail "\(args[0]): \(e)"
+  let p = read.read(text) else e ->
+    fail "line \(e.line) is no MIR: \(e.message)"
+  let target = ffi.llvm.machine(triple: args[2].copy(), cpu: if args[2].startswith("x86_64") then "x86-64" else "generic", features: "", level: 2)?
+  var m = gen.module(p, target)
+  ffi.llvm.verify(m)?
+  ffi.llvm.optimize(&m, target, "default<O2>")?
+  ffi.llvm.emit(m, target, args[1].copy())?

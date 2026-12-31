@@ -15,6 +15,10 @@ issue link. An allowlist entry that no longer mismatches is stale and fails the 
 interpreter in the same mode (RFC 0203 D11, #4141). A program whose own flags fix another level is
 left out of that run and counted as pinned; the run without `--level` covers it with its own flags.
 Without `--level` no level flag is added, as before.
+
+With `yan-cg-llvm` beside `yan` (`tools.llvm_gen`) LLVM's code is the third leg (RFC 0242 D9): each
+program built by `yan build --release` is compared with the interpreter at `--level release`. It is
+reported and fails nothing until no program differs and none is refused that Cranelift accepts.
 """
 
 import argparse
@@ -22,19 +26,21 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 import tomllib
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from tools import conform, expiry
+from tools import conform, expiry, llvm_gen
 
 ROOT = Path(__file__).resolve().parent.parent
 ORACLE = "interp"
 ALLOWLIST = ROOT / "tools" / "difftest_allow.toml"
 TIMEOUT = 120
 TOOL_FAILURE = 2
+LLVM = "llvm"
 # A construct a backend does not lower yet is E017 at the construct, exit 1 (R649, #2587).
 REFUSAL = re.compile(r"^E017 \S+ .*: not supported by this toolchain yet$")
 EXAMPLES = ("examples/tally/g5_tally.yag", "examples/tally/g5_tally.yn")
@@ -123,6 +129,53 @@ def run_one(yan: Path, backend: str, program: str, flags: list[str]) -> Outcome:
     return Outcome(out.stdout, out.returncode, diagnostics(out.stderr))
 
 
+def run_llvm(yan: Path, program: str, at: Path) -> Outcome:
+    """What `program` does as LLVM's code, or why `yan build --release` does not make it."""
+    exe = at / program.replace("/", "__")
+    argv = [str(yan), "build", "--release", str(ROOT / program), "-o", str(exe)]
+    built = subprocess.run(argv, capture_output=True, text=True, cwd=ROOT)
+    if built.returncode != 0:
+        return Outcome(built.stdout, built.returncode, diagnostics(built.stderr))
+    try:
+        out = subprocess.run(
+            [str(exe)],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=TIMEOUT,
+            cwd=ROOT,
+        )
+    except subprocess.TimeoutExpired:
+        return Outcome("", -1, f"timeout after {TIMEOUT}s")
+    finally:
+        exe.unlink()
+    return Outcome(out.stdout, out.returncode, diagnostics(out.stderr))
+
+
+def third_leg(yan: Path, progs: list[tuple[str, list[str]]], jobs: int) -> list[Mismatch]:
+    """LLVM's code against the interpreter at the release level, over the programs without flags
+    of their own, printed and not judged."""
+    plain = [p for p, flags in progs if not flags]
+
+    def work(program: str) -> list[Mismatch]:
+        oracle = run_one(yan, ORACLE, program, ["--level", "release"])
+        if timed_out_run(oracle):
+            print(f"NO VERDICT {program}: the oracle timed out after {TIMEOUT}s")
+            return []
+        return compare(program, LLVM, oracle, run_llvm(yan, program, Path(tmp)))
+
+    with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(jobs) as pool:
+        found = [m for ms in pool.map(work, plain) for m in ms]
+    lacks = [m for m in found if m.field == "refused"]
+    differ = {m.program for m in found} - {m.program for m in lacks}
+    for m in found:
+        if m.program in differ:
+            print(f"LLVM differs {m.program} {m.field}: {m.oracle[:200]!r} got={m.got[:200]!r}")
+    agree = len(plain) - len(lacks) - len(differ)
+    print(f"llvm: {agree} of {len(plain)} agree, {len(differ)} differ, {len(lacks)} refused")
+    return found
+
+
 def timed_out_run(o: Outcome) -> bool:
     return o.exit == -1 and o.stderr == f"timeout after {TIMEOUT}s"
 
@@ -188,6 +241,7 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="count `not supported yet` as a mismatch (#758)",
     )
+    ap.add_argument("--llvm-only", action="store_true", help="run the LLVM leg alone")
     ap.add_argument("--report-only", action="store_true", help="always exit 0")
     ap.add_argument(
         "--level",
@@ -208,6 +262,9 @@ def main(argv: list[str] | None = None) -> int:
         else:
             progs.append((p, flags))
     allow = load_allowlist(args.allowlist)
+    if args.llvm_only:
+        third_leg(args.yan, progs, args.jobs)
+        return 0
 
     timed_out: list[str] = []
 
@@ -259,6 +316,10 @@ def main(argv: list[str] | None = None) -> int:
         f"{len(refusals)} refused by a backend{left_out}"
     )
 
+    leg: list[Mismatch] = []
+    if args.level is None and args.yan.resolve().with_name(llvm_gen.NAME).is_file():
+        leg = third_leg(args.yan, progs, args.jobs)
+
     if args.json:
         args.json.write_text(
             json.dumps(
@@ -273,6 +334,7 @@ def main(argv: list[str] | None = None) -> int:
                         f"{p} [{b}] {allow[(p, b)]}" for p, b in seen & allow.keys()
                     ),
                     "refused": [f"{m.program} [{m.backend}] {m.got}" for m in refusals],
+                    "llvm": [asdict(m) for m in leg],
                     "stale": [f"{p} [{b}]" for p, b in stale],
                 },
                 indent=2,

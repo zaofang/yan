@@ -23,6 +23,7 @@ mod export;
 mod fix;
 mod fuzz;
 mod graph;
+mod llvm;
 mod lock;
 mod mcp;
 mod metadata;

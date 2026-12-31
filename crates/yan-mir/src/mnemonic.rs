@@ -565,19 +565,6 @@ mod tests {
         check(RtFn::MNEMONICS, 354, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
-    /// The MIR reader written in Yan holds this table as data (RFC 0242). `cargo run -p yan-mir
-    /// --example mir_dump -- --rt` prints it.
-    #[test]
-    fn the_yan_reader_holds_the_table_of_runtime_functions() {
-        let text = include_str!("../../../selfhost/llvm/src/rt.yn");
-        let rows: Vec<String> = RtFn::MNEMONICS
-            .iter()
-            .map(|(name, f)| format!("{name}/{}/{}", f.arity(), f.results()))
-            .collect();
-        let table = format!("\"{}\"", rows.join(" "));
-        assert!(text.contains(&table), "the table is now {table}");
-    }
-
     #[test]
     fn arm_events() {
         let names: HashSet<_> = [

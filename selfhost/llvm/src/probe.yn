@@ -16,6 +16,7 @@ made(path: str) -> str fail str uses llvm =
   floats(&m)
   casts(&m)
   memory(&m)
+  counted(&m)
   tail_calls(&m)
   control(&m)
   let text = ffi.llvm.text(m)
@@ -141,24 +142,40 @@ memory(var m: ffi.llvm.Module) uses llvm =
   let r = ffi.llvm.select(&m, cond: swaps, yes: both, no: zero)
   ffi.llvm.ret(&m, Some(r))
 
---- `count(n)`: whether n steps down to 0 is even, by two functions that tail-call each other in constant stack.
+--- `total(x)`: `x` added to a variable, and what that holds now.
+counted(var m: ffi.llvm.Module) uses llvm =
+  let word = ffi.llvm.int_ty(&m, 64)
+  let sum = ffi.llvm.variable(&m, "sum", word, 8)
+  let f = start(&m, "total", word, [word.copy()])
+  let probed = ffi.llvm.text_attribute(&m, "probe-stack", value: "inline-asm")
+  ffi.llvm.on_function(m, f, probed)
+  let x = ffi.llvm.param(&m, f, 0)
+  let unknown = ffi.llvm.hidden(&m, x)
+  let old = ffi.llvm.load(&m, word, sum, 8, None)
+  let now = ffi.llvm.int_op(&m, ffi.llvm.IAdd(), a: old, b: unknown)
+  ffi.llvm.store(&m, v: now, to: sum, align: 8, order: None)
+  ffi.llvm.ret(&m, Some(now))
+
+--- `count(n)`: whether n steps down to 0 is even, by two functions that tail-call each other in constant stack. They take
+--- different parameters.
 tail_calls(var m: ffi.llvm.Module) uses llvm =
   let word = ffi.llvm.int_ty(&m, 64)
-  let t = ffi.llvm.fn_ty(&m, word, [word.copy()])
-  let even = ffi.llvm.function(&m, "even", t, ffi.llvm.FastCall(), ffi.llvm.Internal())
-  let odd = ffi.llvm.function(&m, "odd", t, ffi.llvm.FastCall(), ffi.llvm.Internal())
+  let one = ffi.llvm.fn_ty(&m, word, [word.copy()])
+  let two = ffi.llvm.fn_ty(&m, word, [word.copy(), word.copy()])
+  let even = ffi.llvm.function(&m, "even", one, ffi.llvm.Tailcc(), ffi.llvm.Internal())
+  let odd = ffi.llvm.function(&m, "odd", two, ffi.llvm.Tailcc(), ffi.llvm.Internal())
   let kept = ffi.llvm.attribute(&m, "noinline", 0)
   ffi.llvm.on_function(m, even, kept)
   ffi.llvm.on_function(m, odd, kept)
-  step(&m, f: even, other: odd, at_zero: 1)
-  step(&m, f: odd, other: even, at_zero: 0)
+  step(&m, f: even, other: odd, at_zero: 1, takes_two: True)
+  step(&m, f: odd, other: even, at_zero: 0, takes_two: False)
   let f = start(&m, "count", word, [word.copy()])
   let n = ffi.llvm.param(&m, f, 0)
   let r = ffi.llvm.call(&m, even, [n], ffi.llvm.MayTail())
   ffi.llvm.ret(&m, Some(r))
 
---- `f(n)`: `at_zero` for 0, else `other(n - 1)`.
-step(var m: ffi.llvm.Module, f: ffi.llvm.Func, other: ffi.llvm.Func, at_zero: i128) uses llvm =
+--- `f(n)`: `at_zero` for 0, else `other(n - 1)`, or `other(n - 1, n)` when that takes two.
+step(var m: ffi.llvm.Module, f: ffi.llvm.Func, other: ffi.llvm.Func, at_zero: i128, takes_two: bool) uses llvm =
   let word = ffi.llvm.int_ty(&m, 64)
   let entry = ffi.llvm.block(&m, f)
   let done = ffi.llvm.block(&m, f)
@@ -174,7 +191,7 @@ step(var m: ffi.llvm.Module, f: ffi.llvm.Func, other: ffi.llvm.Func, at_zero: i1
   ffi.llvm.enter(&m, more)
   let one = ffi.llvm.int_const(&m, word, 1)
   let less = ffi.llvm.int_op(&m, ffi.llvm.ISub(), a: n, b: one)
-  let r = ffi.llvm.call(&m, other, [less], ffi.llvm.MustTail())
+  let r = ffi.llvm.call(&m, other, if takes_two then [less.copy(), n] else [less], ffi.llvm.MustTail())
   ffi.llvm.ret(&m, Some(r))
 
 --- `pick(op, a, b)`: `a + b` for 0, saturated by the overflow flag; `apply(b)` through an address for 1; else -1.

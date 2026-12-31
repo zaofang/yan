@@ -1,0 +1,285 @@
+--- The state of the LLVM generator (RFC 0242), and what each part of it needs: types, values, stack slots and checks.
+---
+--- A local is a stack slot of the function's first block, which LLVM turns into registers. An integer is held in 64
+--- bits, sign- or zero-extended from its width, and a truth value in one.
+
+--- What the functions of a program share. `entries` has the function that C calls for each one it is given; `strs` holds
+--- the slot of each text's block, which `main` fills; `kinds` holds the bytes of each panic kind by its text; `outside`
+--- are the runtime functions made so far, by name.
+pkg type G = { pkg m: ffi.llvm.Module, pkg p: mir.Program, pkg fns: List[ffi.llvm.Func], pkg entries: List[ffi.llvm.Func?], pkg strs: List[ffi.llvm.Value], pkg kinds: Map[str, ffi.llvm.Value], pkg panic: ffi.llvm.Func, pkg panic_ops: ffi.llvm.Func, pkg panic_fields: ffi.llvm.Func, pkg outside: Map[str, ffi.llvm.Func] }
+
+--- The function being made, in the MIR and in LLVM: its first block, which stays open for stack slots until the end; the block of each
+--- block of the MIR and the slot of each local, which for a part of a value in memory is where that value starts; where its results go when registers cannot hold them; a block that panics for each
+--- kind that needs no operands; and the block that the next instruction goes into.
+pkg type Body = { pkg f: mir.Func, pkg func: ffi.llvm.Func, pkg first: ffi.llvm.Block, pkg blocks: List[ffi.llvm.Block], pkg slots: List[ffi.llvm.Value?], pkg parts: List[mir.Part?], pkg area: ffi.llvm.Value?, pkg bad: Map[str, ffi.llvm.Block], pkg here: ffi.llvm.Block }
+
+--- The types of `r` that a value stands for: all but `unit`.
+pkg held(p: mir.Program, r: mir.Run) -> List[mir.Ty] uses none =
+  var out: List[mir.Ty] = []
+  for i in range(r.at, r.at + r.len)
+    if p.tys[i] != mir.Unit()
+      out.append(p.tys[i].copy())
+  out
+
+--- Whether results come back through an area that the caller passes: more than four (R1328), or more than the registers
+--- of some target hold. x86-64 has three for integers and two for floats, and a tail call has no other way back.
+pkg by_area(ts: List[mir.Ty]) -> bool uses none =
+  var floats = 0
+  for t in ts
+    if t == mir.F64()
+      floats += 1
+  len(ts) > 4 or floats > 2 or len(ts) - floats > 3
+
+--- A function of `yan-rt`, which has the C convention.
+pkg runtime(var m: ffi.llvm.Module, name: str, result: ffi.llvm.Ty?, params: List[ffi.llvm.Ty]) -> ffi.llvm.Func uses llvm =
+  let back = if result is not None then result.copy() else ffi.llvm.void_ty(&m)
+  let t = ffi.llvm.fn_ty(&m, back, params)
+  ffi.llvm.function(&m, name, t, ffi.llvm.CCall(), ffi.llvm.External())
+
+--- As `runtime`, made the first time it is asked for: LLVM renames a second function of the same name.
+pkg outside(var g: G, name: str, result: ffi.llvm.Ty?, params: List[ffi.llvm.Ty]) -> ffi.llvm.Func uses llvm =
+  if g.outside.get(name) is Some(f)
+    return f
+  let f = runtime(&g.m, name, result, params)
+  g.outside[name.copy()] = f.copy()
+  f
+
+--- The LLVM type of a value of type `t`.
+pkg ty(var m: ffi.llvm.Module, t: mir.Ty) -> ffi.llvm.Ty uses llvm =
+  match t
+    mir.Int(_) -> ffi.llvm.int_ty(&m, 64)
+    mir.F64() -> ffi.llvm.double_ty(&m)
+    mir.Bool() -> ffi.llvm.int_ty(&m, 1)
+    mir.Ptr() -> ffi.llvm.ptr_ty(&m)
+    mir.Unit() ->
+      unreachable
+
+--- The type of a function of these parameters and results, and whether it takes the area for its results first.
+pkg signature(var m: ffi.llvm.Module, p: mir.Program, params: mir.Run, results: mir.Run) -> (ffi.llvm.Ty, bool) uses llvm =
+  let back = held(p, results)
+  let area = by_area(back)
+  var takes: List[ffi.llvm.Ty] = []
+  if area
+    takes.append(ffi.llvm.ptr_ty(&m))
+  for t in held(p, params)
+    takes.append(ty(&m, t))
+  let result = if area or len(back) == 0 then ffi.llvm.void_ty(&m) else if len(back) == 1 then ty(&m, back[0]) else together(&m, back)
+  (ffi.llvm.fn_ty(&m, result, takes), area)
+
+pkg together(var m: ffi.llvm.Module, ts: List[mir.Ty]) -> ffi.llvm.Ty uses llvm =
+  var parts: List[ffi.llvm.Ty] = []
+  for t in ts
+    parts.append(ty(&m, t))
+  ffi.llvm.struct_ty(&m, parts)
+
+pkg align(t: mir.Ty) -> int uses none = if t == mir.Bool() then 1 else 8
+
+pkg enter(var g: G, var b: Body, to: ffi.llvm.Block) uses llvm =
+  ffi.llvm.enter(&g.m, to)
+  b.here = to.copy()
+
+--- A stack slot for `n` words, which lives as long as the call.
+pkg room(var g: G, b: Body, n: int) -> ffi.llvm.Value uses llvm =
+  let word = ffi.llvm.int_ty(&g.m, 64)
+  let words = ffi.llvm.array_ty(&g.m, word, n)
+  ffi.llvm.enter(&g.m, b.first)
+  let at = ffi.llvm.slot(&g.m, words, 8)
+  ffi.llvm.enter(&g.m, b.here)
+  at
+
+--- Word `i` of the area at `at`.
+pkg word_at(var g: G, at: ffi.llvm.Value, i: int) -> ffi.llvm.Value uses llvm =
+  let by = number(&g, wrap_as[i128](8 * i))
+  ffi.llvm.moved(&g.m, base: at, by: by)
+
+pkg number(var g: G, v: i128) -> ffi.llvm.Value uses llvm =
+  let word = ffi.llvm.int_ty(&g.m, 64)
+  ffi.llvm.int_const(&g.m, word, v)
+
+--- Values.
+
+pkg operand_ty(g: G, b: Body, o: mir.Operand) -> mir.Ty uses none =
+  match o
+    mir.Local(id) -> g.p.tys[b.f.locals.at + id].copy()
+    mir.IntLit(_) -> mir.Int(mir.IntTy(bits: 64, signed: True))
+    mir.FloatLit(_) -> mir.F64()
+    mir.BoolLit(_) -> mir.Bool()
+    mir.UnitLit() -> mir.Unit()
+    mir.StrRef(_) | mir.FnRef(_) | mir.CFnRef(_) -> mir.Ptr()
+
+--- The value of `o`, which is not `unit`.
+pkg value(var g: G, b: Body, o: mir.Operand) -> ffi.llvm.Value uses llvm =
+  match o
+    mir.Local(id) ->
+      let t = g.p.tys[b.f.locals.at + id].copy()
+      let held_as = ty(&g.m, t)
+      match b.slots[id].copy()
+        Some(from) ->
+          if b.parts[id] is Some(part)
+            return memory.load(&g, from, part, t)
+          ffi.llvm.load(&g.m, held_as, from, align(t), None)
+        None ->
+          unreachable
+    mir.IntLit(v) -> number(&g, v)
+    mir.FloatLit(bits) -> ffi.llvm.double_const(&g.m, bits)
+    mir.BoolLit(v) -> truth(&g, v)
+    mir.StrRef(id) ->
+      let from = g.strs[id].copy()
+      let ptr = ffi.llvm.ptr_ty(&g.m)
+      ffi.llvm.load(&g.m, ptr, from, 8, None)
+    mir.FnRef(id) ->
+      let f = g.fns[id].copy()
+      ffi.llvm.address_of(&g.m, f)
+    mir.CFnRef(id) ->
+      let f = entry(&g, id)
+      ffi.llvm.address_of(&g.m, f)
+    mir.UnitLit() ->
+      unreachable
+
+--- The function in C's convention that enters function `i`, made the first time C is given it.
+entry(var g: G, i: int) -> ffi.llvm.Func uses llvm =
+  if g.entries[i] is Some(made)
+    return made.copy()
+  let f = g.p.funcs[i].copy()
+  let (t, _) = signature(&g.m, g.p, params: mir.Run(at: f.locals.at, len: f.params), results: f.results)
+  let made = ffi.llvm.function(&g.m, "yan.c.\(i).\(f.name)", t, ffi.llvm.CCall(), ffi.llvm.Internal())
+  g.entries[i] = Some(made.copy())
+  made
+
+pkg truth(var g: G, v: bool) -> ffi.llvm.Value uses llvm =
+  let bit = ffi.llvm.int_ty(&g.m, 1)
+  ffi.llvm.int_const(&g.m, bit, if v then 1 else 0)
+
+--- `o` as a value of type `t`: an address and an integer stand for each other.
+pkg value_as(var g: G, b: Body, o: mir.Operand, t: mir.Ty) -> ffi.llvm.Value uses llvm =
+  let v = value(&g, b, o)
+  match (operand_ty(g, b, o), t)
+    (mir.Int(_), mir.Ptr()) ->
+      let ptr = ffi.llvm.ptr_ty(&g.m)
+      ffi.llvm.cast(&g.m, ffi.llvm.IntToPtr(), v, ptr)
+    (mir.Ptr(), mir.Int(_)) ->
+      let word = ffi.llvm.int_ty(&g.m, 64)
+      ffi.llvm.cast(&g.m, ffi.llvm.PtrToInt(), v, word)
+    _ -> v
+
+--- Whether `o` is true, or not zero.
+pkg condition(var g: G, b: Body, o: mir.Operand) -> ffi.llvm.Value uses llvm =
+  let v = value(&g, b, o)
+  match operand_ty(g, b, o)
+    mir.Int(_) ->
+      let zero = number(&g, 0)
+      ffi.llvm.int_test(&g.m, ffi.llvm.INe(), a: v, b: zero)
+    mir.F64() | mir.Bool() | mir.Ptr() | mir.Unit() -> v
+
+--- The operands of `xs` as values of these types, without those that are `unit`.
+pkg values_as(var g: G, b: Body, xs: mir.Run, types: mir.Run) -> List[ffi.llvm.Value] uses llvm =
+  var out: List[ffi.llvm.Value] = []
+  for i in range(xs.len)
+    let t = g.p.tys[types.at + i].copy()
+    if t != mir.Unit()
+      let o = g.p.operands[xs.at + i].copy()
+      out.append(value_as(&g, b, o, t))
+  out
+
+pkg set(var g: G, b: Body, id: int, v: ffi.llvm.Value) uses llvm =
+  match b.slots[id].copy()
+    Some(to) ->
+      let t = g.p.tys[b.f.locals.at + id].copy()
+      if b.parts[id] is Some(part)
+        memory.store(&g, base: to, part: part, v: v, t: t)
+      else
+        ffi.llvm.store(&g.m, v: v, to: to, align: align(t), order: None)
+    None -> ()
+
+--- Checks.
+
+--- Goes on only when `ok`, else panics with `kind`.
+pkg guard(var g: G, var b: Body, ok: ffi.llvm.Value, kind: str) uses llvm =
+  let bad = bad_block(&g, &b, kind)
+  let next = ffi.llvm.block(&g.m, b.func)
+  ffi.llvm.branch(&g.m, ok, yes: next, no: bad)
+  enter(&g, &b, next)
+
+--- The block of this function that panics with `kind`.
+bad_block(var g: G, var b: Body, kind: str) -> ffi.llvm.Block uses llvm =
+  if b.bad.get(kind) is Some(made)
+    return made
+  let made = ffi.llvm.block(&g.m, b.func)
+  b.bad[kind.copy()] = made.copy()
+  made
+
+--- As `guard`, and the panic carries the type and the operands (R796).
+pkg guard_ops(var g: G, var b: Body, ok: ffi.llvm.Value, site: Site) uses llvm =
+  let bad = ffi.llvm.block(&g.m, b.func)
+  let next = ffi.llvm.block(&g.m, b.func)
+  ffi.llvm.branch(&g.m, ok, yes: next, no: bad)
+  enter(&g, &b, bad)
+  let (at, size) = kind_bytes(&g, site.kind)
+  let bits = number(&g, wrap_as[i128](site.t.bits))
+  let signed = number(&g, if site.t.signed then 1 else 0)
+  let panic = g.panic_ops.copy()
+  let _ = ffi.llvm.call(&g.m, panic, [at, size, bits, signed, site.x.copy(), site.y.copy()], ffi.llvm.NoTail())
+  ffi.llvm.dead_end(&g.m)
+  enter(&g, &b, next)
+
+--- An operation on `x` and `y` of type `t` that panics with `kind`.
+pkg type Site = { pkg kind: str, pkg t: mir.IntTy, pkg x: ffi.llvm.Value, pkg y: ffi.llvm.Value }
+
+--- Ends the block with a panic of `kind`.
+pkg panics(var g: G, kind: str) uses llvm =
+  let (at, size) = kind_bytes(&g, kind)
+  let panic = g.panic.copy()
+  let _ = ffi.llvm.call(&g.m, panic, [at, size], ffi.llvm.NoTail())
+  ffi.llvm.dead_end(&g.m)
+
+--- Where the text of `kind` is, and its size.
+pkg kind_bytes(var g: G, kind: str) -> (ffi.llvm.Value, ffi.llvm.Value) uses llvm =
+  let size = number(&g, wrap_as[i128](kind.bytes().len()))
+  if g.kinds.get(kind) is Some(made)
+    return (made, size)
+  let bytes = ffi.llvm.bytes_const(&g.m, kind.bytes())
+  let made = ffi.llvm.data(&g.m, "yan.panic.\(kind)", bytes, 1)
+  g.kinds[kind.copy()] = made.copy()
+  (made, size)
+
+--- Ends the block with a panic that carries `fields`, pairs of a name and a value, and `msg` (R796). Each field is three
+--- words: its name, what kind of value it is, and the value's bits.
+pkg panics_with(var g: G, b: Body, kind: str, fields: mir.Run, msg: mir.Operand?) uses llvm =
+  let count = fields.len // 2
+  let record = room(&g, b, max(3 * count, 1))
+  for i in range(count)
+    let name = g.p.operands[fields.at + 2 * i].copy()
+    let v = g.p.operands[fields.at + 2 * i + 1].copy()
+    let t = operand_ty(g, b, v)
+    let bits = value(&g, b, v)
+    let text = value(&g, b, name)
+    let tag = number(&g, tag_of(v, t))
+    let held_as = word_of(&g, t, bits)
+    for (k, w) in enumerate([text, tag, held_as])
+      let to = word_at(&g, record, 3 * i + k)
+      ffi.llvm.store(&g.m, v: w, to: to, align: 8, order: None)
+  let (at, size) = kind_bytes(&g, kind)
+  let n = number(&g, wrap_as[i128](count))
+  let ptr = ffi.llvm.ptr_ty(&g.m)
+  let message = if msg is not None then value(&g, b, msg) else ffi.llvm.zero_const(&g.m, ptr)
+  let panic = g.panic_fields.copy()
+  let _ = ffi.llvm.call(&g.m, panic, [at, size, n, record, message], ffi.llvm.NoTail())
+  ffi.llvm.dead_end(&g.m)
+
+--- The bits of `v`, a value of type `t`, in 64.
+word_of(var g: G, t: mir.Ty, v: ffi.llvm.Value) -> ffi.llvm.Value uses llvm =
+  let word = ffi.llvm.int_ty(&g.m, 64)
+  match t
+    mir.Bool() -> ffi.llvm.cast(&g.m, ffi.llvm.ZExt(), v, word)
+    mir.F64() -> ffi.llvm.cast(&g.m, ffi.llvm.BitCast(), v, word)
+    mir.Ptr() -> ffi.llvm.cast(&g.m, ffi.llvm.PtrToInt(), v, word)
+    mir.Int(_) | mir.Unit() -> v.copy()
+
+--- How `yan_rt_panic_fields` reads a value: 0 signed, 1 unsigned, 2 a float, 3 a truth value, 4 a text.
+tag_of(o: mir.Operand, t: mir.Ty) -> i128 uses none =
+  match (o, t)
+    (mir.StrRef(_), _) -> 4
+    (_, mir.Int(i)) -> if i.signed then 0 else 1
+    (_, mir.F64()) -> 2
+    _ -> 3
+

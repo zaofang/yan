@@ -1,0 +1,295 @@
+--- LLVM code for one program (RFC 0242): what each function, instruction and terminator of its MIR becomes. It only
+--- translates; every decision with a semantic effect is in the text (R1048), and `crates/yan-cg-cranelift` makes the
+--- same of it.
+
+--- The module.
+
+--- The module of `p`, a program after the task transform.
+pkg module(take p: mir.Program, target: ffi.llvm.Machine) -> ffi.llvm.Module uses llvm =
+  var g = shared(p, target)
+  for i in range(len(g.p.funcs))
+    function(&g, i)
+  for i in range(len(g.p.funcs))
+    let from_c = g.entries[i].copy()
+    if from_c is not None
+      c_entry(&g, i, from_c)
+  start(&g)
+  g.m
+
+shared(take p: mir.Program, target: ffi.llvm.Machine) -> code.G uses llvm =
+  var m = ffi.llvm.module("yan", target)
+  let word = ffi.llvm.int_ty(&m, 64)
+  let ptr = ffi.llvm.ptr_ty(&m)
+  let panic = code.runtime(&m, "yan_rt_panic", None, [ptr.copy(), word.copy()])
+  let panic_ops = code.runtime(&m, "yan_rt_panic_ops", None, [ptr.copy(), word.copy(), word.copy(), word.copy(), word.copy(), word.copy()])
+  let panic_fields = code.runtime(&m, "yan_rt_panic_fields", None, [ptr.copy(), word.copy(), word.copy(), ptr.copy(), ptr.copy()])
+  for f in [panic.copy(), panic_ops.copy(), panic_fields.copy()]
+    never_returns(&m, f)
+  -- A panic in an arm that a worker runs unwinds out of it.
+  let unwinds = calls(p, "pool_run")
+  let tables = ffi.llvm.attribute(&m, "uwtable", 1)
+  -- A frame larger than a page touches each page in order, so an overflow is a `stack` panic (RFC 0210 D2).
+  let probe = ffi.llvm.text_attribute(&m, "probe-stack", value: "inline-asm")
+  var fns: List[ffi.llvm.Func] = []
+  var entries: List[ffi.llvm.Func?] = []
+  for i in range(len(p.funcs))
+    let f = p.funcs[i].copy()
+    let (t, _) = code.signature(&m, p, params: mir.Run(at: f.locals.at, len: f.params), results: f.results)
+    let func = ffi.llvm.function(&m, "yan.\(i).\(f.name)", t, ffi.llvm.Tailcc(), ffi.llvm.Internal())
+    ffi.llvm.on_function(m, func, probe)
+    if unwinds
+      ffi.llvm.on_function(m, func, tables)
+    fns.append(func)
+  for i in range(len(p.funcs))
+    entries.append(None)
+  var strs: List[ffi.llvm.Value] = []
+  for i in range(len(p.strings))
+    strs.append(ffi.llvm.variable(&m, "yan.str.\(i)", ptr, 8))
+  code.G(m: m, p: p, fns: fns, entries: entries, strs: strs, kinds: {}, panic: panic, panic_ops: panic_ops, panic_fields: panic_fields, outside: {})
+
+--- Whether the program calls the runtime function `name`.
+calls(p: mir.Program, name: str) -> bool uses none =
+  for i in p.insts
+    if i is mir.CallRt(_, f, _)
+      if p.calls[f].name == name
+        return True
+  False
+
+never_returns(var m: ffi.llvm.Module, f: ffi.llvm.Func) uses llvm =
+  for name in ["noreturn", "cold"]
+    let a = ffi.llvm.attribute(&m, name, 0)
+    ffi.llvm.on_function(m, f, a)
+
+--- C's `main`: makes the block of each text, runs the program's `main` and leaves through the runtime.
+start(var g: code.G) uses llvm =
+  let word = ffi.llvm.int_ty(&g.m, 64)
+  let ptr = ffi.llvm.ptr_ty(&g.m)
+  let int32 = ffi.llvm.int_ty(&g.m, 32)
+  let static_str = code.outside(&g, "yan_rt_static_str", Some(ptr.copy()), [ptr.copy(), word.copy()])
+  let signals = code.outside(&g, "yan_rt_signals", None, [])
+  let exit = code.outside(&g, "yan_rt_exit", None, [word.copy()])
+  never_returns(&g.m, exit)
+  let main = code.runtime(&g.m, "main", Some(int32), [])
+  let b = ffi.llvm.block(&g.m, main)
+  ffi.llvm.enter(&g.m, b)
+  for i in range(len(g.p.strings))
+    let text = g.p.strings[i].bytes()
+    let bytes = ffi.llvm.bytes_const(&g.m, text)
+    let there = ffi.llvm.data(&g.m, "yan.str.\(i).bytes", bytes, 1)
+    let size = code.number(&g, wrap_as[i128](text.len()))
+    let made = ffi.llvm.call(&g.m, static_str, [there, size], ffi.llvm.NoTail())
+    let slot = g.strs[i].copy()
+    ffi.llvm.store(&g.m, v: made, to: slot, align: 8, order: None)
+  let _ = ffi.llvm.call(&g.m, signals, [], ffi.llvm.NoTail())
+  let run = g.fns[g.p.main].copy()
+  let _ = ffi.llvm.call(&g.m, run, [], ffi.llvm.NoTail())
+  let zero = code.number(&g, 0)
+  let _ = ffi.llvm.call(&g.m, exit, [zero], ffi.llvm.NoTail())
+  ffi.llvm.dead_end(&g.m)
+
+--- Function `i` in C's convention: calls it with what it is given and gives back what that gives.
+c_entry(var g: code.G, i: int, from_c: ffi.llvm.Func) uses llvm =
+  let f = g.p.funcs[i].copy()
+  let to = g.fns[i].copy()
+  let back = code.held(g.p, f.results)
+  let takes = code.held(g.p, mir.Run(at: f.locals.at, len: f.params))
+  let b = ffi.llvm.block(&g.m, from_c)
+  ffi.llvm.enter(&g.m, b)
+  var args: List[ffi.llvm.Value] = []
+  for k in range(len(takes) + (if code.by_area(back) then 1 else 0))
+    args.append(ffi.llvm.param(&g.m, from_c, k))
+  let r = ffi.llvm.call(&g.m, to, args, ffi.llvm.NoTail())
+  ffi.llvm.ret(&g.m, if code.by_area(back) or len(back) == 0 then None else Some(r))
+
+--- Functions.
+
+function(var g: code.G, id: int) uses llvm =
+  let f = g.p.funcs[id].copy()
+  let func = g.fns[id].copy()
+  let first = ffi.llvm.block(&g.m, func)
+  var blocks: List[ffi.llvm.Block] = []
+  for _ in range(f.blocks.len)
+    blocks.append(ffi.llvm.block(&g.m, func))
+  ffi.llvm.enter(&g.m, first)
+  var slots: List[ffi.llvm.Value?] = []
+  for i in range(f.locals.len)
+    let t = g.p.tys[f.locals.at + i].copy()
+    if t == mir.Unit()
+      slots.append(None)
+    else
+      let held_as = code.ty(&g.m, t)
+      slots.append(Some(ffi.llvm.slot(&g.m, held_as, code.align(t))))
+  let parts = pinned(&g, f, &slots)
+  let area = code.by_area(code.held(g.p, f.results))
+  var next = 0
+  var where: ffi.llvm.Value? = None
+  if area
+    where = Some(ffi.llvm.param(&g.m, func, 0))
+    next = 1
+  var b = code.Body(f: f, func: func.copy(), first: first.copy(), blocks: blocks, slots: slots, parts: parts, area: where, bad: {}, here: first)
+  for i in range(b.f.params)
+    if b.slots[i] is not None
+      let v = ffi.llvm.param(&g.m, func, next)
+      code.set(&g, b, i, v)
+      next += 1
+  for k in range(b.f.blocks.len)
+    let to = b.blocks[k].copy()
+    code.enter(&g, &b, to)
+    let block = g.p.blocks[b.f.blocks.at + k].copy()
+    for i in range(block.insts.at, block.insts.at + block.insts.len)
+      let what = g.p.insts[i].copy()
+      inst(&g, &b, what)
+    term(&g, &b, block.term)
+  for (kind, at) in b.bad.copy().items()
+    code.enter(&g, &b, at)
+    code.panics(&g, kind)
+  let main_block = b.blocks[0].copy()
+  ffi.llvm.enter(&g.m, b.first)
+  ffi.llvm.jump(&g.m, main_block)
+
+--- The part of each local that lies in a value in memory, whose slot is then where that value starts.
+pinned(var g: code.G, f: mir.Func, var slots: List[ffi.llvm.Value?]) -> List[mir.Part?] uses llvm =
+  var parts: List[mir.Part?] = []
+  for _ in range(f.locals.len)
+    parts.append(None)
+  let byte = ffi.llvm.int_ty(&g.m, 8)
+  for i in range(f.pins.at, f.pins.at + f.pins.len)
+    let pin = g.p.pins[i].copy()
+    let bytes = ffi.llvm.array_ty(&g.m, byte, pin.size)
+    let start = ffi.llvm.slot(&g.m, bytes, 8)
+    for k in range(pin.slots.at, pin.slots.at + pin.slots.len)
+      let s = g.p.slots[k].copy()
+      if slots[s.id] is not None
+        slots[s.id] = Some(start.copy())
+        parts[s.id] = Some(s.part.copy())
+  parts
+
+--- Instructions.
+
+inst(var g: code.G, var b: code.Body, i: mir.Inst) uses llvm =
+  match i
+    mir.Copy(dst, src) ->
+      let t = g.p.tys[b.f.locals.at + dst].copy()
+      if t != mir.Unit()
+        let v = code.value_as(&g, b, src, t)
+        code.set(&g, b, dst, v)
+    mir.Compute(dst, op, t, args) ->
+      var xs: List[ffi.llvm.Value] = []
+      for k in range(args.at, args.at + args.len)
+        let o = g.p.operands[k].copy()
+        xs.append(code.value_as(&g, b, o, t))
+      let r = scalar.compute(&g, &b, op, t, xs)
+      if dst is not None and r is not None
+        code.set(&g, b, dst, r)
+    mir.Call(dsts, callee, args) ->
+      let f = g.p.funcs[callee].copy()
+      let given = code.values_as(&g, b, xs: args, types: mir.Run(at: f.locals.at, len: f.params))
+      let to = g.fns[callee].copy()
+      let area = call.area_for(&g, b, f.results)
+      let r = ffi.llvm.call(&g.m, to, call.before(area, given), ffi.llvm.MayTail())
+      call.give_back(&g, b, dsts: dsts, results: f.results, area: area, r: r)
+    mir.CallIndirect(dsts, code_at, args, params, results) ->
+      let (t, _) = code.signature(&g.m, g.p, params, results)
+      let to = code.value_as(&g, b, code_at, mir.Ptr())
+      let given = code.values_as(&g, b, xs: args, types: params)
+      let area = call.area_for(&g, b, results)
+      let r = ffi.llvm.call_address(&g.m, t, to, call.before(area, given), ffi.llvm.Tailcc(), ffi.llvm.MayTail())
+      call.give_back(&g, b, dsts: dsts, results: results, area: area, r: r)
+    mir.Arm(_) | mir.Move(_) | mir.Retag(_, _, _, _) | mir.Freeze(_, _) | mir.Thaw(_) -> ()
+    mir.CallRt(dst, f, args) -> call.runtime(&g, b, dst, f: f, args: args)
+    mir.Load(dst, base, part) ->
+      let from = code.value_as(&g, b, base, mir.Ptr())
+      let t = g.p.tys[b.f.locals.at + dst].copy()
+      if t != mir.Unit()
+        let v = memory.load(&g, from, part, t)
+        code.set(&g, b, dst, v)
+    mir.Store(base, part, src) ->
+      let t = code.operand_ty(g, b, src)
+      if t != mir.Unit()
+        let v = code.value(&g, b, src)
+        let to = code.value_as(&g, b, base, mir.Ptr())
+        memory.store(&g, base: to, part: part, v: v, t: t)
+    mir.AddrOf(dst, id) ->
+      if b.slots[id] is Some(start)
+        code.set(&g, b, dst, start)
+    mir.Atomic(dst, op, t, order, failure, base, args) ->
+      let to = code.value_as(&g, b, base, mir.Ptr())
+      var given: List[ffi.llvm.Value] = []
+      for k in range(args.at, args.at + args.len)
+        let o = g.p.operands[k].copy()
+        given.append(code.value(&g, b, o))
+      let r = memory.atomic(&g, &b, memory.Access(op: op, t: t, order: order, failure: failure, to: to, args: given))
+      if dst is not None and r is not None
+        code.set(&g, b, dst, r)
+    mir.Fence(order) -> memory.fence(&g, order)
+    mir.PtrTo(dst, op, base, whose) ->
+      let t = g.p.tys[b.f.locals.at + dst].copy()
+      if op == mir.PtrWith() and whose is not None
+        let there = code.value_as(&g, b, base, mir.Int(mir.IntTy(bits: 64, signed: False)))
+        let from = code.value_as(&g, b, whose, mir.Ptr())
+        let v = memory.with_provenance(&g, there: there, whose: from)
+        code.set(&g, b, dst, v)
+      else
+        let v = code.value_as(&g, b, base, t)
+        code.set(&g, b, dst, v)
+
+--- Terminators.
+
+term(var g: code.G, var b: code.Body, t: mir.Term) uses llvm =
+  match t
+    mir.Jump(to) ->
+      let next = b.blocks[to].copy()
+      ffi.llvm.jump(&g.m, next)
+    mir.Branch(cond, yes, no) ->
+      let c = code.condition(&g, b, cond)
+      ffi.llvm.branch(&g.m, c, yes: b.blocks[yes], no: b.blocks[no])
+    mir.Switch(on, targets, otherwise) ->
+      let v = code.value(&g, b, mir.Local(on))
+      var cases: List[ffi.llvm.Case] = []
+      for i in range(targets.len)
+        let to = b.blocks[g.p.ids[targets.at + i]].copy()
+        cases.append(ffi.llvm.Case(code.number(&g, wrap_as[i128](i)), to))
+      ffi.llvm.switch(&g.m, v, cases, b.blocks[otherwise])
+    mir.Return(xs) ->
+      let vs = code.values_as(&g, b, xs: xs, types: b.f.results)
+      give(&g, b, vs)
+    mir.TailCall(callee, args) ->
+      let f = g.p.funcs[callee].copy()
+      let given = code.values_as(&g, b, xs: args, types: mir.Run(at: f.locals.at, len: f.params))
+      let to = g.fns[callee].copy()
+      let r = ffi.llvm.call(&g.m, to, call.before(b.area, given), ffi.llvm.MustTail())
+      ffi.llvm.ret(&g.m, passed_on(g, b, r))
+    mir.TailCallIndirect(code_at, args, params, results) ->
+      let (sig, _) = code.signature(&g.m, g.p, params, results)
+      let to = code.value_as(&g, b, code_at, mir.Ptr())
+      let given = code.values_as(&g, b, xs: args, types: params)
+      let r = ffi.llvm.call_address(&g.m, sig, to, call.before(b.area, given), ffi.llvm.Tailcc(), ffi.llvm.MustTail())
+      ffi.llvm.ret(&g.m, passed_on(g, b, r))
+    mir.Panic(kind) -> code.panics(&g, g.p.kinds[kind].copy())
+    mir.PanicFields(kind, fields, msg) -> code.panics_with(&g, b, g.p.kinds[kind].copy(), fields, msg)
+    mir.Par(_, _) | mir.Suspend(_) | mir.TaskEnd() | mir.Unwind(_) ->
+      unreachable
+
+--- What a function returns after a call that returned `r` for it.
+passed_on(g: code.G, b: code.Body, r: ffi.llvm.Value) -> ffi.llvm.Value? uses none =
+  if b.area is not None or len(code.held(g.p, b.f.results)) == 0 then None else Some(r.copy())
+
+--- Returns `vs`, in registers or through the area.
+give(var g: code.G, b: code.Body, vs: List[ffi.llvm.Value]) uses llvm =
+  match b.area
+    Some(at) ->
+      for i in range(len(vs))
+        let to = code.word_at(&g, at, i)
+        ffi.llvm.store(&g.m, v: vs[i], to: to, align: 8, order: None)
+      ffi.llvm.ret(&g.m, None)
+    None ->
+      if len(vs) == 0
+        ffi.llvm.ret(&g.m, None)
+      else if len(vs) == 1
+        ffi.llvm.ret(&g.m, Some(vs[0].copy()))
+      else
+        let t = code.together(&g.m, code.held(g.p, b.f.results))
+        var whole = ffi.llvm.poison(&g.m, t)
+        for i in range(len(vs))
+          whole = ffi.llvm.with_part(&g.m, v: whole, i: i, x: vs[i])
+        ffi.llvm.ret(&g.m, Some(whole))
