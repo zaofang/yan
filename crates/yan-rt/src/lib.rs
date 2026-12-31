@@ -138,6 +138,7 @@ pub mod time;
 #[allow(unsafe_code)]
 pub mod timeabi;
 pub mod tracewire;
+pub mod waits;
 #[allow(unsafe_code)]
 pub mod wide;
 pub mod wire;

@@ -342,17 +342,16 @@ pub(crate) fn cut(it: &Interp) -> Option<i128> {
     }
 }
 
-/// At a cancellation point: the grace of a drain around the running task has passed. A task
-/// still alive once the cancel grace has also passed aborts the program (9.4).
-pub(crate) fn drain_cancelled(it: &Interp) -> R<bool> {
-    let Some(c) = scopes(it).cancel_at(it.scope) else {
-        return Ok(false);
-    };
+/// At a cancellation point: `Cancelled` when the grace of a drain around the running task has
+/// passed, `Shutdown` once the cancel grace has also passed, which aborts the program (9.4).
+pub(crate) fn drain_end(it: &Interp) -> Option<yan_rt::waits::End> {
+    use yan_rt::waits::End;
+    let c = scopes(it).cancel_at(it.scope)?;
     let now = mono_now(it);
     if now >= c + yan_rt::scope::CANCEL_GRACE {
-        return super::panic("shutdown");
+        return Some(End::Shutdown);
     }
-    Ok(now >= c)
+    (now >= c).then_some(End::Cancelled)
 }
 
 /// For an operation that cannot complete, waits until the enclosing deadline and returns

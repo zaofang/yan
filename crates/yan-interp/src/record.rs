@@ -86,7 +86,8 @@ pub(crate) fn task_path(task: &[usize]) -> String {
 struct Entry {
     task: Vec<usize>,
     index: i128,
-    id: Id,
+    /// The capability and its operation.
+    what: (&'static str, &'static str),
     args: i128,
     /// The `Outcome` as canonical `Wire` bytes (`tracewire`).
     result: Rc<[u8]>,
@@ -310,6 +311,35 @@ impl Recs {
         Ok(())
     }
 
+    /// The run records a trace file.
+    pub(crate) fn to_file(&self) -> bool {
+        self.run.is_some()
+    }
+
+    /// Logs in the trace file how a wait of `task` ended (`waits`).
+    pub(crate) fn log_wait(
+        &mut self,
+        task: &[usize],
+        op: &'static str,
+        result: Vec<u8>,
+        heap: usize,
+        limit: usize,
+    ) -> R<()> {
+        if self.run.is_none() {
+            return Ok(());
+        }
+        let bytes = result.len() + 2 * std::mem::size_of_val(task);
+        self.reserve(1, std::mem::size_of::<Entry>() + bytes, heap, limit)?;
+        let what = (yan_rt::waits::CAPABILITY, op);
+        let index = (self.run.as_mut()).map(|rec| rec.push(task, what, 0, &result.into()));
+        if let Some(index) = index
+            && crate::cov::mode() == crate::cov::Mode::Debug
+        {
+            crate::debug::sink::cap(task_path(task), index, what.0, op);
+        }
+        Ok(())
+    }
+
     /// The trace file `yan run --record` writes (7.6), when the run records one.
     pub(crate) fn file(&self, heap: usize) -> R<Option<Vec<u8>>> {
         if let Some(rec) = &self.run {
@@ -341,13 +371,23 @@ impl Rec {
         result: &Rc<[u8]>,
     ) -> i128 {
         self.bind(split(id).0, bound);
+        self.push(task, split(id), args, result)
+    }
+
+    fn push(
+        &mut self,
+        task: &[usize],
+        what: (&'static str, &'static str),
+        args: i128,
+        result: &Rc<[u8]>,
+    ) -> i128 {
         let next = self.next.entry(task.to_vec()).or_default();
         let index = *next;
         *next += 1;
         self.entries.push(Entry {
             task: task.to_vec(),
             index,
-            id,
+            what,
             args,
             result: result.clone(),
         });
@@ -381,7 +421,7 @@ impl Rec {
                 .entries
                 .iter()
                 .map(|e| {
-                    let (capability, op) = split(e.id);
+                    let (capability, op) = e.what;
                     (
                         task_path(&e.task),
                         e.index,
@@ -400,7 +440,7 @@ impl Rec {
             .entries
             .iter()
             .map(|e| {
-                let (capability, op) = split(e.id);
+                let (capability, op) = e.what;
                 let task = task_path(&e.task);
                 Value::Data {
                     name: crate::std_origin::name("test", "TraceEntry"),
@@ -715,11 +755,7 @@ mod tests {
         }
         let rec = &recs.made[id];
         assert_eq!(recs.run.as_ref().map(|r| r.entries.len()), Some(4));
-        let logged: Vec<(&str, i128)> = rec
-            .entries
-            .iter()
-            .map(|e| (split(e.id).0, e.index))
-            .collect();
+        let logged: Vec<(&str, i128)> = rec.entries.iter().map(|e| (e.what.0, e.index)).collect();
         assert_eq!(logged, [("metrics", 0)]);
         assert_eq!(rec.bound.bindings(), ["metrics=H"]);
     }

@@ -11,6 +11,7 @@ use core::cell::RefCell;
 
 use crate::bound::Bound;
 use crate::sched;
+use crate::waits::{Op, failed};
 
 /// Retry after running the closure in the work slots.
 pub const WORK: u64 = 10;
@@ -577,7 +578,7 @@ fn wait(id: usize, me: Vec<usize>, in_task: bool) -> u64 {
     };
     let end = crate::deadline::in_force().unwrap_or(end);
     crate::civil::wait_until(cut.map_or(end, |c| c.min(end)));
-    crate::deadline::cut_status(TIMEOUT, CANCELLED)
+    failed(Op::Wait, crate::deadline::cut_status(TIMEOUT, CANCELLED))
 }
 
 /// The youngest caller of a wait cycle that `me` closes by waiting on actor `id`, if it closes
@@ -880,7 +881,7 @@ pub fn send(id: u64, m: Message, in_task: bool) -> u64 {
                 // A full mailbox parks a `Block` sender, so the actor runs its oldest message
                 // first; waiting is a cancellation point (9.6).
                 Policy::Block => {
-                    if let Some(s) = sched::cancellation() {
+                    if let Some(s) = sched::cancellation(Op::Point, true) {
                         return Some(s);
                     }
                     return Some(if queued(st, id) { WORK } else { WAIT });

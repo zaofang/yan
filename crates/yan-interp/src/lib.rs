@@ -108,6 +108,7 @@ mod toolchain;
 mod tracewire;
 mod value_storage;
 mod vm;
+mod waits;
 mod widen;
 
 pub const EXIT_FAILURE: i32 = 1;
@@ -614,6 +615,7 @@ impl<'o> Interp<'o> {
             sim: None,
             recs: record::Recs::default(),
             replays: Vec::new(),
+            waits: waits::Waits::default(),
             pct: None,
             monitors: Vec::new(),
             groups: Vec::new(),
@@ -746,6 +748,8 @@ pub(crate) struct Interp<'o> {
     recs: record::Recs,
     /// Each `replay(trace)` handler, by handler (7.6, R305).
     replays: Vec<replay::Replay>,
+    /// The running task and its polls, for the trace file of the run (7.6, R342).
+    waits: waits::Waits,
     /// The PCT scheduler last built, which chooses the next task of a `par concurrent` (R999).
     pct: Option<yan_rt::pct::Pct>,
     /// Each monitored actor, the channel its `Down` goes to and the node of the watcher (RFC 0063 D7).

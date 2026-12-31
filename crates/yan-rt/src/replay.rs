@@ -205,8 +205,11 @@ pub fn uint_of(v: &Val) -> Option<i64> {
 /// The running task's path as a trace names it: the indices of `par concurrent` tasks joined
 /// by `.`, empty for the root task (R398).
 fn task_path() -> String {
-    crate::sched::path()
-        .iter()
+    dotted(&crate::sched::path())
+}
+
+fn dotted(path: &[usize]) -> String {
+    path.iter()
         .map(usize::to_string)
         .collect::<Vec<_>>()
         .join(".")
@@ -231,6 +234,8 @@ struct Rec {
     through: Vec<(String, i64)>,
     entries: Vec<Entry>,
     next: HashMap<String, i128>,
+    /// The polls of each task since its last entry ([`crate::waits`]).
+    polls: HashMap<String, crate::waits::Polls>,
     /// The handlers the operations ran under and their seeds, as the header names them.
     bound: crate::tracewire::Bound,
 }
@@ -407,18 +412,46 @@ impl Recs {
                 continue;
             }
             rec.bound.note(&o.binding, o.seed);
-            let index = rec.next.entry(o.task.clone()).or_default();
-            let entry = Entry {
-                task: o.task.clone(),
-                index: *index,
-                capability: o.capability.into(),
-                op: o.op.into(),
-                args: o.args,
-                result: o.result.clone(),
-            };
-            *index += 1;
-            rec.entries.push(entry);
+            rec.push(&o.task, o.capability, o.op, o.args, o.result.clone());
         }
+    }
+}
+
+impl Rec {
+    fn push(&mut self, task: &str, capability: &str, op: &str, args: i128, result: Vec<u8>) {
+        self.polls.remove(task);
+        let index = self.next.entry(task.to_owned()).or_default();
+        self.entries.push(Entry {
+            task: task.to_owned(),
+            index: *index,
+            capability: capability.into(),
+            op: op.into(),
+            args,
+            result,
+        });
+        *index += 1;
+    }
+}
+
+/// The running task polls `op` in a run that records a trace file.
+pub(crate) fn poll(op: crate::waits::Op) {
+    if let Some(rec) = state().recs.run.as_mut() {
+        rec.polls.entry(task_path()).or_default().poll(op);
+    }
+}
+
+/// `op` of task `task` ended so in a run that records a trace file.
+pub(crate) fn ended(task: Vec<usize>, op: crate::waits::Op, end: crate::waits::End) {
+    if let Some(rec) = state().recs.run.as_mut() {
+        let task = dotted(&task);
+        let polls = rec.polls.get(&task).map_or(0, |p| p.of(op));
+        rec.push(
+            &task,
+            crate::waits::CAPABILITY,
+            op.name(),
+            0,
+            crate::waits::encode(polls, end),
+        );
     }
 }
 
@@ -511,6 +544,7 @@ extern "C" fn write_record() {
 #[cfg(feature = "hosted")]
 pub fn record_run(path: std::path::PathBuf) {
     state().recs.run = Some(Rec::default());
+    crate::waits::record();
     RECORD_TO.get_or_init(|| path);
     // SAFETY: `write_record` is a plain `extern "C"` function with no arguments.
     unsafe { libc::atexit(write_record) };

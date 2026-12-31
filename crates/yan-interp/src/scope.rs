@@ -1,6 +1,7 @@
 //! `std.scope` (9.4): a `Scope` is a record holding the id `yan_rt::scope::Scopes` gave its
 //! scope; the VM opens and closes the scopes.
 
+use yan_rt::waits::{End, Op};
 use yan_std::registry::{Id, id::*};
 
 use super::Value::{self, Bool, Data, Int, Unit};
@@ -44,7 +45,15 @@ pub(crate) static BINDS: &[(Id, Bind)] = &[
     (
         STD_SCOPE_IS_DRAINING,
         Bind::Cap(|it, a| match a.first().and_then(id_of) {
-            Some(s) => Ok(Bool(super::time::scopes(it).draining(s))),
+            Some(s) => {
+                let poll = it.poll(Op::Draining);
+                let replayed = it.replaying() && it.taken(Op::Draining, Some(poll))?.is_some();
+                let draining = replayed || super::time::scopes(it).draining(s);
+                if draining && !it.replaying() {
+                    it.ended(Op::Draining, End::Draining)?;
+                }
+                Ok(Bool(draining))
+            }
             None => bad_args(STD_SCOPE_IS_DRAINING),
         }),
     ),

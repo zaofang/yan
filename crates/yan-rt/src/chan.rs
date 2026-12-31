@@ -6,6 +6,7 @@
 #[allow(unused_imports)]
 use crate::os::prelude::*;
 use crate::sched;
+use crate::waits::{End, Op, failed};
 
 use crate::os::HashMap;
 use crate::os::{LazyLock, Mutex};
@@ -210,7 +211,7 @@ pub(crate) fn idle_or_deadlock() -> u64 {
             return DEADLOCK;
         };
         crate::civil::wait_until(d);
-        return crate::deadline::cut_status(TIMEOUT, CANCELLED);
+        return failed(Op::Wait, crate::deadline::cut_status(TIMEOUT, CANCELLED));
     }
     crate::actor::WORK
 }
@@ -223,7 +224,7 @@ pub fn send(ch: u64, v: &[u64], layout: Layout, in_task: bool, nonblocking: bool
     if v.len() != layout.words {
         return Err(Error::InvalidBuffer);
     }
-    if in_task && let Some(s) = sched::cancellation() {
+    if let Some(s) = sched::cancellation(Op::Point, in_task) {
         return Ok(s);
     }
     let id = id as usize;
@@ -264,7 +265,7 @@ fn dequeue(c: &mut Chan) -> Vec<u64> {
 pub fn recv(ch: u64, layout: Layout, in_task: bool, nonblocking: bool) -> Result<(u64, Vec<u64>)> {
     let mut table = CHANNELS.lock().expect("channel table");
     let (id, c) = table.lookup(ch, Some(false), Some(layout))?;
-    if in_task && let Some(s) = sched::cancellation() {
+    if let Some(s) = sched::cancellation(Op::Point, in_task) {
         return Ok((s, Vec::new()));
     }
     if c.len() != 0 {
@@ -414,8 +415,10 @@ pub fn select_wait(keys: &[u64], at: &[u64], in_task: bool) -> Result<(u64, u64)
         .chunks(2)
         .map(|w| (i128::from(w[0] as i64) << 64) | i128::from(w[1]))
         .collect();
+    // The clock decides how a wait with a timer ends, so a trace file holds the end of each.
+    let op = if at.is_empty() { Op::Point } else { Op::Select };
     loop {
-        if in_task && let Some(s) = sched::cancellation() {
+        if let Some(s) = sched::cancellation(op, in_task) {
             return Ok((s, 0));
         }
         let now = crate::civil::mono_now();
@@ -446,6 +449,9 @@ pub fn select_wait(keys: &[u64], at: &[u64], in_task: bool) -> Result<(u64, u64)
                 }
             };
             if ready {
+                if op == Op::Select {
+                    crate::waits::ended(op, End::At(i as i64));
+                }
                 return Ok((0, i as u64));
             }
         }
@@ -469,7 +475,8 @@ pub fn select_wait(keys: &[u64], at: &[u64], in_task: bool) -> Result<(u64, u64)
         match (wake, crate::deadline::current()) {
             (Some(w), Some(d)) if d < w => {
                 crate::civil::wait_until(d);
-                return Ok((crate::deadline::cut_status(TIMEOUT, CANCELLED), 0));
+                let status = crate::deadline::cut_status(TIMEOUT, CANCELLED);
+                return Ok((failed(op, status), 0));
             }
             (Some(w), _) => crate::civil::wait_until(w),
             (None, _) => return Ok((idle_or_deadlock(), 0)),

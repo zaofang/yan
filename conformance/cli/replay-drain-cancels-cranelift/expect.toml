@@ -1,0 +1,5 @@
+spec = "7.6, 9.4"
+rows = ["R1629", "R342"]
+note = "the cancellation point at which each task found its scope's grace over is in the trace of a run on the cranelift backend, so its replay cancels each task after as many transfers (#4826)"
+commands = [["run", "--backend", "cranelift", "--record", "t.trace", "m.yag"], ["replay", "t.trace", "m.yag", "--max-ops", "20000000"]]
+milestone = "M2a"
