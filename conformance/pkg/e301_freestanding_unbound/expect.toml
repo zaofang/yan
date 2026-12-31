@@ -1,0 +1,6 @@
+spec = "7.3"
+rows = "R1598"
+note = "platform freestanding binds no handler, so a main that uses io with no handler of its own is E301"
+command = ["check"]
+code = "E301"
+at = "src/main.yag:4:5"

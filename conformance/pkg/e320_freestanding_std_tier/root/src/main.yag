@@ -1,0 +1,9 @@
+def unreached(p: str) -> str uses fs:
+    return fs.read(p) else e -> "none"
+
+def quiet() -> None:
+    with env = fake_env():
+        return None
+
+def main() -> None:
+    quiet()

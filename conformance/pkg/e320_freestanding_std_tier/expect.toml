@@ -1,0 +1,6 @@
+spec = "17.1"
+rows = "R1599"
+note = "a program for platform freestanding has the core and alloc tiers only: fake_env is of std.test, of the std tier, so its call in a function that main reaches is E320; unreached, which calls fs, is no error"
+command = ["check"]
+code = "E320"
+at = "src/main.yag:5:16"

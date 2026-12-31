@@ -1,0 +1,7 @@
+package: Package = Package(
+    name="@conf/e301_freestanding_unbound",
+    version="0.1.0",
+    yan="1.x",
+    platform="freestanding",
+    edition="next",
+)

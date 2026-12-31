@@ -205,7 +205,8 @@ fn shares_a_symbol(db: &dyn Db, files: &[SourceFile]) -> bool {
 /// a diagnostic at no line of a module (D4). A module that stops stops alone, under its own
 /// closure, and an error found in an item is reported by its own module, which stops on it: each
 /// module falls back to its own closure, which says the same of its items (D2). So does a check
-/// at `--level release`, whose E318 the checker judges from the root's own `main`. Each file also
+/// at `--level release` or for platform `freestanding`, whose E318, E301 and E320 the checker
+/// judges from the root's own `main`. Each file also
 /// has what its own closure carries of its copies of the package's `ffi/` items.
 #[salsa::tracked(returns(ref))]
 pub(crate) fn unit_found<'db>(db: &'db dyn Db, unit: Unit<'db>) -> Result<Option<Found>, String> {
@@ -214,7 +215,7 @@ pub(crate) fn unit_found<'db>(db: &'db dyn Db, unit: Unit<'db>) -> Result<Option
     let Some(pkg) = owner(packages, files[0].path(db)) else {
         return Ok(None);
     };
-    if Settings::get(db).release(db) {
+    if Settings::get(db).release(db) || pkg.manifest.freestanding() {
         return Ok(None);
     }
     if !crate::graph::stopping_refusals(packages, pkg).is_empty() {

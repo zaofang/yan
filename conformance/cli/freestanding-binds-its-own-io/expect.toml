@@ -1,0 +1,4 @@
+spec = "7.3, 17.1"
+rows = ["R1598", "R1599"]
+note = "a program for platform freestanding implements Io itself and binds it: the line that greet reads is the program's own on every backend, and the last run prints nothing"
+commands = [["run", "--backend", "interp", "src/main.yn"], ["run", "--backend", "machine", "src/main.yn"], ["run", "--backend", "cranelift", "src/main.yn"]]

@@ -1,0 +1,6 @@
+spec = "7.3, 17.1"
+rows = "R1598"
+note = "profile embedded implies platform freestanding, whatever platform says, so the clock that main uses, inferred here, is E301"
+command = ["check"]
+code = "E301"
+at = "src/main.yn:1:1"

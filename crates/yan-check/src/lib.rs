@@ -56,6 +56,7 @@ mod fn_value_caps_tests;
 mod foreign_args;
 #[cfg(test)]
 mod foreign_args_tests;
+mod freestanding;
 mod hand_back;
 #[cfg(test)]
 mod impl_head_tests;
@@ -197,7 +198,7 @@ pub fn check(file: &str, src: &str, m: &Module) -> Vec<Diagnostic> {
 
 /// [`check`] for `--level release` (8.5) when `release` is set.
 pub fn check_in(file: &str, src: &str, m: &Module, release: bool) -> Vec<Diagnostic> {
-    run(file, src, m, release, Loans::Beside(&[])).0
+    check_after(file, src, m, release, &[])
 }
 
 /// [`check_in`] with the loan analysis (#3561 step 1) beside the old passes. `prior` holds the
@@ -210,7 +211,31 @@ pub fn check_after(
     release: bool,
     prior: &[Diagnostic],
 ) -> Vec<Diagnostic> {
-    run(file, src, m, release, Loans::Beside(prior)).0
+    let build = Build {
+        release,
+        freestanding: false,
+    };
+    check_build(file, src, m, build, prior)
+}
+
+/// What the program is built for.
+#[derive(Clone, Copy, Default)]
+pub struct Build {
+    /// `--level release` (8.5).
+    pub release: bool,
+    /// Platform `freestanding` (7.3), which profile `embedded` implies (17.1).
+    pub freestanding: bool,
+}
+
+/// [`check_after`] for `build`.
+pub fn check_build(
+    file: &str,
+    src: &str,
+    m: &Module,
+    build: Build,
+    prior: &[Diagnostic],
+) -> Vec<Diagnostic> {
+    run(file, src, m, build, Loans::Beside(prior)).0
 }
 
 /// Where the loan analysis (#3561) runs while it lives beside the old passes.
@@ -237,9 +262,9 @@ pub struct BorrowVerdicts {
 }
 
 pub fn borrow_verdicts(file: &str, src: &str, m: &Module) -> BorrowVerdicts {
-    let mut old = run(file, src, m, false, Loans::Off).0;
+    let mut old = run(file, src, m, Build::default(), Loans::Off).0;
     old.retain(|d| BORROW_CODES.contains(&d.code.as_str()));
-    let (_, loans, views) = run(file, src, m, false, Loans::Alone);
+    let (_, loans, views) = run(file, src, m, Build::default(), Loans::Alone);
     BorrowVerdicts { old, views, loans }
 }
 
@@ -247,7 +272,7 @@ fn run(
     file: &str,
     src: &str,
     m: &Module,
-    release: bool,
+    build: Build,
     loans: Loans<'_>,
 ) -> (Vec<Diagnostic>, Vec<Diagnostic>, Vec<Diagnostic>) {
     // The passes see each place argument through a variable, as the backends pass it (RFC
@@ -515,7 +540,10 @@ fn run(
     } else {
         generic_bound_calls(&g, file, src, &through, &generic_calls, &mut diags);
     }
-    if release {
+    if build.freestanding {
+        diags.extend(freestanding::check(&g, (file, src), &graph, &module));
+    }
+    if build.release {
         // The platform binds a default handler for each capability `main` reaches (7.3).
         let users = graph.users(g.fns.contains_key("main").then_some("main"), |c| {
             c.name == "toolchain" || c.ty == "Toolchain"

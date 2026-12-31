@@ -1531,7 +1531,13 @@ pub fn module_diagnostics(db: &dyn Db, file: SourceFile) -> Result<Vec<Diagnosti
             let module = m.path.join(".");
             let files = module_files(db, file);
             let release = Settings::get(db).release(db);
-            let mut checked = yan_check::check_after(&path, file.text(db), &m, release, &d);
+            let packages = PackageGraph::get(db).packages(db);
+            let build = yan_check::Build {
+                release,
+                freestanding: owner(packages, file.path(db))
+                    .is_some_and(|p| p.manifest.freestanding()),
+            };
+            let mut checked = yan_check::check_build(&path, file.text(db), &m, build, &d);
             written_names(&m, &trivia, &mut checked);
             for x in checked {
                 let pulled = x.span.is_pulled();

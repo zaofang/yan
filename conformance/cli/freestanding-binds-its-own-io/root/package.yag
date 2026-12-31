@@ -1,0 +1,7 @@
+package: Package = Package(
+    name="@conf/freestanding_binds_its_own_io",
+    version="0.1.0",
+    yan="1.x",
+    platform="freestanding",
+    edition="next",
+)

@@ -919,6 +919,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1595 | an argument of a C variadic past its declared parameters is a C scalar, a `Ptr[T]`, an `Option[Ptr[T]]` or a `CStr` (E904 otherwise, a record by value too) and crosses as the target's C compiler passes it; more arguments than registers go on the stack, C strings among them (#1215 items 5 and 7) | 12.3 |
 | R1596 | a Yan Core capture list is complete: a closure's body names its parameters, its captures, its own bindings, module items and capabilities, and any other local of the enclosing function is E430 at its first use, with a fix that adds the capture; a `let` capture is the closure's own copy, which the body reads and never writes (E403) (RFC 0121 D3 and D4, #2193) | 4.6 |
 | R1597 | the name of an extern static reads it, one plain load each time; in Yan Core the read is a call without value arguments, so it needs the library's capability and, for an `unsafe` static, an `unsafe` block (E903); its type is a C scalar, a `Ptr`, an `Option[Ptr[T]]` or a `@layout(c)` record (E904 otherwise) (RFC 0243, #4604) | 12.1 |
+| R1598 | platform `freestanding`, which profile `embedded` implies, binds no handler before `main`: a built-in capability that `main` takes is E301 there, one per capability; `nondet` and `shield` have no operations and a foreign library's capability is served by its extern block, so they need no binding (#4742) | 7.3 |
+| R1599 | a program for platform `freestanding` has the `core` and `alloc` tiers: the first call of a function or a capability operation of each `std` tier module, in a function that `main` reaches, is E320, naming the module (#4742) | 17.1 |
 
 <!-- /rows -->
 

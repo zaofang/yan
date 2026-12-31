@@ -44818,6 +44818,53 @@
    }
   },
   {
+   "path": "pkg/e301_embedded_unbound",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "7.3",
+    "17.1"
+   ],
+   "rows": [
+    "R1598"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.3, 17.1",
+    "rows": "R1598",
+    "note": "profile embedded implies platform freestanding, whatever platform says, so the clock that main uses, inferred here, is E301",
+    "command": [
+     "check"
+    ],
+    "code": "E301",
+    "at": "src/main.yn:1:1"
+   }
+  },
+  {
+   "path": "pkg/e301_freestanding_unbound",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "7.3"
+   ],
+   "rows": [
+    "R1598"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.3",
+    "rows": "R1598",
+    "note": "platform freestanding binds no handler, so a main that uses io with no handler of its own is E301",
+    "command": [
+     "check"
+    ],
+    "code": "E301",
+    "at": "src/main.yag:4:5"
+   }
+  },
+  {
    "path": "pkg/e314_dep_lib_missing_from_intermediate_ceiling",
    "kind": "pkg",
    "milestone": "M1",
@@ -44936,6 +44983,29 @@
     ],
     "code": "E314",
     "at": "hello/src/main.yag:1:21"
+   }
+  },
+  {
+   "path": "pkg/e320_freestanding_std_tier",
+   "kind": "pkg",
+   "milestone": "M1",
+   "spec": [
+    "17.1"
+   ],
+   "rows": [
+    "R1599"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "17.1",
+    "rows": "R1599",
+    "note": "a program for platform freestanding has the core and alloc tiers only: fake_env is of std.test, of the std tier, so its call in a function that main reaches is E320; unreached, which calls fs, is no error",
+    "command": [
+     "check"
+    ],
+    "code": "E320",
+    "at": "src/main.yag:5:16"
    }
   },
   {
@@ -50636,6 +50706,49 @@
     ],
     "exit": 0,
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/freestanding-binds-its-own-io",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "7.3",
+    "17.1"
+   ],
+   "rows": [
+    "R1598",
+    "R1599"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "7.3, 17.1",
+    "rows": [
+     "R1598",
+     "R1599"
+    ],
+    "note": "a program for platform freestanding implements Io itself and binds it: the line that greet reads is the program's own on every backend, and the last run prints nothing",
+    "commands": [
+     [
+      "run",
+      "--backend",
+      "interp",
+      "src/main.yn"
+     ],
+     [
+      "run",
+      "--backend",
+      "machine",
+      "src/main.yn"
+     ],
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "src/main.yn"
+     ]
+    ]
    }
   },
   {
