@@ -18,12 +18,17 @@ pub(crate) const ARCHIVE_BYTES: u64 = 256 << 20;
 const MEMBER_BYTES: u64 = 64 << 20;
 const EXPANDED_BYTES: u64 = 256 << 20;
 
-/// The store directories in lookup order, each resolved once by [`resolved`].
-pub fn roots(root: &Path, configured: Option<&str>) -> Vec<PathBuf> {
-    let user = std::env::var_os("XDG_CACHE_HOME")
+/// The directory of what `yan` keeps for a user and can make again.
+pub fn user_cache() -> Option<PathBuf> {
+    std::env::var_os("XDG_CACHE_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| Path::new(&h).join(".cache")))
-        .map(|c| c.join("yan/store"));
+        .map(|c| c.join("yan"))
+}
+
+/// The store directories in lookup order, each resolved once by [`resolved`].
+pub fn roots(root: &Path, configured: Option<&str>) -> Vec<PathBuf> {
+    let user = user_cache().map(|c| c.join("store"));
     [
         Some(root.join(configured.unwrap_or(".yan/store"))),
         Some(root.join("vendor")),

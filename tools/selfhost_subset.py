@@ -22,7 +22,7 @@ FFI_ONLY = re.compile(r"\b(unsafe|Ptr|extern)\b")
 TYPE = re.compile(r"^(?:pub |pkg )?type (\w+)[^=\n]*=(.*)", re.M)
 VARIANT = re.compile(r"(?:^|\|)\s*([A-Z]\w*)\(")
 USES = re.compile(r"\buses\s+([\w.]+(?:\s*,\s*[\w.]+)*)")
-CAPABILITIES = {"none", "alloc", "io", "fs", "env", "proc", "llvm"}
+CAPABILITIES = {"none", "alloc", "io", "fs", "env", "proc", "llvm", "c"}
 
 
 def code(source: str) -> str:
