@@ -2133,6 +2133,9 @@ impl<'g, 'm> FnC<'g, 'm> {
                 }
             }
             StmtKind::Yield(_) => self.unsupported("generators"),
+            StmtKind::With { name, .. } if name == "alloc" => {
+                self.unsupported("a handler of `alloc` outside the raw-memory machine");
+            }
             StmtKind::With {
                 name,
                 dyn_: false,

@@ -72,7 +72,7 @@ pub(crate) fn track(p: usize, release: unsafe fn(usize)) {
 
 #[inline(never)]
 fn own(p: usize, release: unsafe fn(usize)) {
-    BLOCKS.with_borrow_mut(|blocks| blocks.owned.insert(p, release));
+    crate::bound::host(|| BLOCKS.with_borrow_mut(|blocks| blocks.owned.insert(p, release)));
 }
 
 #[inline]
@@ -117,7 +117,7 @@ pub(crate) unsafe fn track_container(p: usize, kind: Container) {
 
 #[inline(never)]
 fn hold(p: usize, kind: Container) {
-    BLOCKS.with_borrow_mut(|blocks| blocks.containers.insert(p, kind));
+    crate::bound::host(|| BLOCKS.with_borrow_mut(|blocks| blocks.containers.insert(p, kind)));
 }
 
 /// This thread is a pool worker running an arm.
@@ -161,6 +161,8 @@ struct Region {
     failed: Mutex<Option<(usize, Left)>>,
     /// Per arm, what it wrote.
     out: Mutex<Vec<Held>>,
+    /// The handler of `alloc` bound around the block, which its arms inherit (RFC 0249 D4).
+    heap: crate::bound::Bound,
 }
 
 /// How an arm left its block, other than by falling out of its end.
@@ -211,7 +213,7 @@ fn work(r: &Region) -> Option<Blocks> {
             unsafe {
                 let code = *(r.frame as *const usize).add(k);
                 let code: extern "C-unwind" fn(*mut u64) -> i64 = std::mem::transmute(code);
-                code(r.frame as *mut u64)
+                crate::bound::under(&r.heap, || code(r.frame as *mut u64))
             }
         }));
         let (failed, abandoned) = match result {
@@ -312,9 +314,11 @@ fn run(frame: *mut u64, n: usize, width: usize) -> i64 {
         next: AtomicUsize::new(0),
         failed: Mutex::default(),
         out: Mutex::new(vec![Vec::new(); n]),
+        heap: crate::bound::inherited(),
     };
     // An arm runs in its program's local debug mode (8.3, R1492).
     let debug_mode = crate::panic_text::Mode::here();
+    let in_lazy = crate::lazy::running();
     let abandoned: Vec<_> = std::thread::scope(|scope| {
         let workers: Vec<_> = (0..width.min(n))
             .map(|_| {
@@ -322,6 +326,9 @@ fn run(frame: *mut u64, n: usize, width: usize) -> i64 {
                     .stack_size(STACK)
                     .spawn_scoped(scope, || {
                         let _guard = crate::stack_guard::enter_thread();
+                        if in_lazy {
+                            crate::lazy::yan_rt_lazy_init(1);
+                        }
                         debug_mode.enter(|| work(&r))
                     })
                     .expect("a worker starts")
@@ -459,6 +466,7 @@ mod tests {
             let mut frame = [arm as *const () as u64];
             let r = Region {
                 n: 1,
+                heap: crate::bound::Bound::default(),
                 frame: frame.as_mut_ptr() as usize,
                 next: AtomicUsize::new(0),
                 failed: Mutex::default(),

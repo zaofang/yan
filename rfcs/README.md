@@ -259,4 +259,5 @@ conformance case in the same PR set.
 | [0246](0246-pointers-and-tasks.md) | What holds a pointer stays in its task, unless its author claims it | accepted | R1605, R1606 |
 | [0247](0247-auto-traits-of-type-parameters.md) | What a generic function asks of a type between tasks | accepted | R1607, R1608 |
 | [0248](0248-contract-clauses-are-typed.md) | A contract clause is checked as an expression | accepted | R1609, R1610 |
+| [0249](0249-binding-the-alloc-handler.md) | Binding a handler of `alloc` | accepted | R1612 to R1615 |
 | [0250](0250-one-method-from-two-traits.md) | One method name from two traits | accepted | R1611 |

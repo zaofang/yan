@@ -33,6 +33,20 @@ pub struct Map {
 }
 
 impl List {
+    /// The capacity that room for `n` more elements takes, when it is more than there is.
+    fn grown(&self, n: usize) -> Option<usize> {
+        let need = self.len.saturating_add(n);
+        (need > self.cap).then(|| need.max(2 * self.cap).max(4))
+    }
+
+    /// The block that [`RtFn::ListReserve`] asks for, when it asks for one: the one it replaces and
+    /// its size.
+    pub(crate) fn asks(&self, n: usize) -> Option<(Option<u64>, u64)> {
+        let (cap, size) = (self.grown(n)?, self.of.size() as u64);
+        let old = (size as usize * self.cap > 0).then_some(self.data);
+        Some((old, size.saturating_mul(cap as u64)))
+    }
+
     /// The allocation that holds its elements.
     pub(crate) fn data(&self) -> u64 {
         self.data
@@ -329,42 +343,51 @@ impl Machine<'_> {
     /// Runs what actors dropped: a message's drop thunk drops its arguments, then its two blocks
     /// and start closures' captures are freed.
     pub(crate) fn dispose(&mut self) -> Result<(), Stop> {
-        use yan_rt::actor::Disposal;
         loop {
             let queued = yan_rt::actor::take_disposals();
             if queued.is_empty() {
                 return Ok(());
             }
-            for d in queued {
-                match d {
-                    Disposal::Env(env) => self.free_env(env)?,
-                    Disposal::Message([_, _, env, args, drop]) => {
-                        if drop != 0 {
-                            let id = yan_mir::FuncId::try_from(i128::from(drop) - crate::FUNC_TAG)
-                                .map_err(|_| {
-                                    Stop::Fault(format!("drop thunk {drop:#x} is not a function"))
-                                })?;
-                            self.call(id, vec![Val::I(0), Val::I(0), Val::I(i128::from(args))])?;
-                        }
-                        self.free_env(env)?;
-                        if args != 0 {
-                            self.free_block(args)?;
-                        }
-                    }
-                    // A stopped actor's state (#4219): its slots in a block the thunk drops.
-                    Disposal::State(drop, state) => {
+            match self.heap.any() {
+                true => self.heap_dispose(queued)?,
+                false => self.dispose_all(queued)?,
+            }
+        }
+    }
+
+    pub(crate) fn dispose_all(&mut self, queued: Vec<yan_rt::actor::Disposal>) -> Result<(), Stop> {
+        use yan_rt::actor::Disposal;
+        for d in queued {
+            match d {
+                Disposal::Env(env) => self.free_env(env)?,
+                Disposal::Heap(held) => drop(held),
+                Disposal::Message([_, _, env, args, drop]) => {
+                    if drop != 0 {
                         let id = yan_mir::FuncId::try_from(i128::from(drop) - crate::FUNC_TAG)
                             .map_err(|_| {
                                 Stop::Fault(format!("drop thunk {drop:#x} is not a function"))
                             })?;
-                        let block = self.mem.alloc(8 * state.len().max(1));
-                        self.write_words(block, &state)?;
-                        self.call(id, vec![Val::I(0), Val::I(0), Val::I(i128::from(block))])?;
-                        self.free_block(block)?;
+                        self.call(id, vec![Val::I(0), Val::I(0), Val::I(i128::from(args))])?;
                     }
+                    self.free_env(env)?;
+                    if args != 0 {
+                        self.free_block(args)?;
+                    }
+                }
+                // A stopped actor's state (#4219): its slots in a block the thunk drops.
+                Disposal::State(drop, state) => {
+                    let id = yan_mir::FuncId::try_from(i128::from(drop) - crate::FUNC_TAG)
+                        .map_err(|_| {
+                            Stop::Fault(format!("drop thunk {drop:#x} is not a function"))
+                        })?;
+                    let block = self.mem.alloc(8 * state.len().max(1));
+                    self.write_words(block, &state)?;
+                    self.call(id, vec![Val::I(0), Val::I(0), Val::I(i128::from(block))])?;
+                    self.free_block(block)?;
                 }
             }
         }
+        Ok(())
     }
 
     fn free_env(&mut self, env: u64) -> Result<(), Stop> {
@@ -702,32 +725,35 @@ impl Machine<'_> {
     fn list_push(&mut self, l: Val, size: i128) -> Result<u64, Stop> {
         let h = l.addr();
         let list = self.sized(l, size, "list_push")?;
-        let List {
-            of,
-            len,
-            mut cap,
-            mut data,
-            ..
-        } = list;
-        let n = of.size();
-        if len == cap {
-            cap = (cap * 2).max(4);
-            let grown = self.mem.alloc(n * cap);
-            if let Some(bytes) = self.mem.read(data, n * len) {
-                self.mem.write(grown, &bytes);
-            }
-            self.mem.free(data);
-            data = grown;
+        if list.len == list.cap {
+            self.list_reserve(h, 1);
         }
-        let at = data + (n * len) as u64;
+        let list = self.lists.get_mut(&h).expect("looked up above");
+        let n = list.of.size();
+        let at = list.data + (n * list.len) as u64;
+        list.len += 1;
         self.mem.write(at, &vec![Byte::Uninit; n]);
-        *self.lists.get_mut(&h).expect("looked up above") = List {
-            len: len + 1,
-            cap,
-            data,
-            ..list
-        };
         Ok(at)
+    }
+
+    /// Room for `n` more elements in the list of handle `h`; false when no block is that large.
+    fn list_reserve(&mut self, h: u64, n: usize) -> bool {
+        let Some(cap) = self.lists[&h].grown(n) else {
+            return true;
+        };
+        let List { of, len, data, .. } = self.lists[&h];
+        let (size, used) = (of.size() as u64, of.size() * len);
+        let bytes = size.saturating_mul(cap as u64);
+        let Some(grown) = self.mem.alloc_at(bytes, 8) else {
+            return false;
+        };
+        if let Some(bytes) = self.mem.read(data, used) {
+            self.mem.write(grown, &bytes);
+        }
+        self.mem.free(data);
+        let list = self.lists.get_mut(&h).expect("looked up above");
+        (list.cap, list.data) = (cap, grown);
+        true
     }
 
     fn channel(&self, ch: u64) -> Result<u64, Stop> {
@@ -762,7 +788,10 @@ impl Machine<'_> {
                 a.len()
             )));
         }
-        let r = self.rt_call(f, a);
+        let r = match self.heap.any() {
+            true => self.heap_call(f, a),
+            false => self.rt_call(f, a),
+        };
         self.deliver_stopped();
         r
     }
@@ -810,7 +839,7 @@ impl Machine<'_> {
         }
     }
 
-    fn rt_call(&mut self, f: RtFn, a: &[Val]) -> Result<Val, Stop> {
+    pub(crate) fn rt_call(&mut self, f: RtFn, a: &[Val]) -> Result<Val, Stop> {
         Ok(match f {
             RtFn::Print => {
                 let s = self.str_of(a[0].addr())?;
@@ -1723,9 +1752,33 @@ impl Machine<'_> {
                 self.free_block(a[0].addr())?;
                 Val::U
             }
+            RtFn::HeapCopy => {
+                let (from, to, n) = (a[0].addr(), a[1].addr(), a[2].int() as usize);
+                let bytes = self.mem.read(from, n);
+                let bytes = bytes.ok_or_else(|| self.freed_block("a copy", from))?;
+                if self.mem.write(to, &bytes).is_none() {
+                    return Err(self.freed_block("a copy", to));
+                }
+                Val::U
+            }
+            RtFn::HeapBind => {
+                self.heap_bind(a);
+                Val::U
+            }
+            RtFn::HeapUnbind => {
+                yan_rt::bound::yan_rt_heap_unbind();
+                Val::U
+            }
+            RtFn::HeapHost => {
+                yan_rt::bound::yan_rt_heap_host(a[0].int() as u64);
+                Val::U
+            }
             RtFn::LazySlot => self.lazy_slot(a[0].int(), a[1].int())?,
             // The machine finds what an item holds by reachability (`crate::lazy`).
-            RtFn::LazyInit => Val::U,
+            RtFn::LazyInit => {
+                yan_rt::bound::lazy(a[0].int() as u64);
+                Val::U
+            }
             RtFn::ClosureAlloc => {
                 let env = self.mem.alloc_zeroed(8 * (a[0].int() as usize + 1));
                 self.closure_thunks.insert(env, (a[1].int(), a[2].int()));
@@ -1750,6 +1803,10 @@ impl Machine<'_> {
                 self.list(a[0])?.of = self.stored(a[1], a[2])?;
                 self.set_images(a[0], &images)?;
                 Val::U
+            }
+            RtFn::ListReserve => {
+                self.list(a[0])?;
+                Val::B(self.list_reserve(a[0].addr(), a[1].int().max(0) as usize))
             }
             RtFn::ListPush => Val::I(i128::from(self.list_push(a[0], a[1].int())?)),
             RtFn::ListLen => Val::I(self.list(a[0])?.len as i128),

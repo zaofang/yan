@@ -3039,7 +3039,7 @@ sections = "5.5"
 
 [[entry]]
 rows = "R1286"
-topic = "the interface of the `alloc` capability is `Allocator` (operations alloc, resize, remap, free; `realloc` retired); a handler reports exhaustion as `fail OutOfMemory`, the infallible container operations abort on it and their `try_` siblings return it (RFC 0150 D4)"
+topic = "the interface of the `alloc` capability is `Allocator` (operations alloc, resize, remap, free; `realloc` retired); a handler reports exhaustion as `fail OutOfMemory`, the infallible container operations panic on it (R1615) and their `try_` siblings return it (RFC 0150 D4)"
 sections = "5.5, 7.1"
 
 [[entry]]
@@ -4633,3 +4633,23 @@ sections = "3.5"
 rows = "R1611"
 topic = "a type may get a method of one name from two traits: a call `x.f()` that could run either is E250 at the call, and so is one on a type parameter bounded by both, and in Yan Core a call by the type's path or a bare name; a call through a bound on one trait runs that trait's (RFC 0250, #4804)"
 sections = "17.2"
+
+[[entry]]
+rows = "R1612"
+topic = "`with alloc = h` binds any value that implements `Allocator`, `Send` and `Sync` (E221 at the handler), in every module; in Yan Core `h` is the function value that the runtime asks for a block (E201), which `mem.serving` makes of an allocator, and binding it is an unsafe operation (E903) (RFC 0249 D3)"
+sections = "5.5, 7.3"
+
+[[entry]]
+rows = "R1613"
+topic = "a handler of `alloc` serves every allocation of a value in its block, the functions called and the tasks and actors started there included; what another capability's operation or a `Lazy` item's initializer allocates is the process's, and a handler's own operations run with the handler bound outside it (RFC 0249 D4)"
+sections = "5.5, 7.3"
+
+[[entry]]
+rows = "R1614"
+topic = "a block is resized and freed through the handler that made it, whatever is bound then and in whatever task; a handler lives until its `with` block has ended and its last block has gone back (RFC 0249 D1, D2)"
+sections = "5.5"
+
+[[entry]]
+rows = "R1615"
+topic = "an allocation that no memory is left for panics with kind `alloc`; `try_append`, `try_insert` and `try_reserve` of a list fail `OutOfMemory` instead and leave the list as it was (RFC 0249 D5)"
+sections = "5.5, 8.3"

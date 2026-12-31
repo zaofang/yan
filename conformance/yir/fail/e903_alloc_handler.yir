@@ -1,0 +1,27 @@
+-- spec: 5.5, 12.1
+-- rows: R1612
+-- note: nothing in the type of a handler of `alloc` says that its blocks are good, and the runtime writes to them, so binding one is an unsafe operation in Yan Core; an `unsafe` block with nothing but the binding in it does not cover the body
+-- expect: E903 at 16:5
+-- expect: E903 at 23:25
+
+module conf.e903_alloc_handler
+
+fn bad(let op: i64, let p: Ptr[u8], let size: i64, let align: i64, let new: i64) -> Ptr[u8] {
+    let q: Ptr[u8] = std.ptr.dangling[u8]()
+    ret q
+}
+
+fn main(cap io: Io, cap alloc: Alloc) -> Unit {
+    let h: Fn(let i64, let Ptr[u8], let i64, let i64, let i64) -> Ptr[u8] = bad
+    with alloc = h {
+        std.io.print(cap io, let "a")
+    }
+    let g: Fn(let i64, let Ptr[u8], let i64, let i64, let i64) -> Ptr[u8] = bad
+    unsafe {
+        with alloc = g {
+            let q: Ptr[u8] = std.ptr.dangling[u8]()
+            let b: u8 = std.ptr.read[u8](let q)
+        }
+    }
+    ret ()
+}

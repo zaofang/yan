@@ -302,6 +302,7 @@ rt_fns! {
     EncodingErrorShow = "encoding_error_show" / 2 -> 1,
     KeyCmp = "key_cmp" / 3 -> 1,
     ListInsert = "list_insert" / 2 -> 1,
+    ListReserve = "list_reserve" / 2 -> 1,
     ListRemove = "list_remove" / 2 -> 0,
     ListSliceExact = "list_slice_exact" / 3 -> 1,
     ParseInt = "parse_int" / 2 -> 1,
@@ -385,6 +386,10 @@ rt_fns! {
     HeapAlloc = "heap_alloc" / 2 -> 1,
     HeapRemap = "heap_remap" / 4 -> 1,
     HeapFree = "heap_free" / 3 -> 0,
+    HeapCopy = "heap_copy" / 3 -> 0,
+    HeapBind = "heap_bind" / 3 -> 0,
+    HeapUnbind = "heap_unbind" / 0 -> 0,
+    HeapHost = "heap_host" / 1 -> 0,
     LazySlot = "lazy_slot" / 2 -> 1,
     LazyInit = "lazy_init" / 1 -> 0,
     ClosureAlloc = "closure_alloc" / 3 -> 1,
@@ -565,7 +570,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 357, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 362, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

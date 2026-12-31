@@ -14,6 +14,7 @@ mod allocator;
 mod budget;
 mod cov;
 mod ffi;
+mod heap;
 mod host;
 mod lazy;
 mod mem;
@@ -150,6 +151,8 @@ pub struct Machine<'p> {
     mem: Memory,
     strs: Vec<Option<u64>>,
     allocators: allocator::Allocators,
+    /// The handlers of `alloc` that the program bound (RFC 0249).
+    heap: heap::Handlers,
     channels: std::collections::HashSet<u64>,
     pub(crate) lists: HashMap<u64, rt::List>,
     pub(crate) maps: HashMap<u64, rt::Map>,
@@ -310,6 +313,7 @@ impl<'p> Machine<'p> {
             mem: Memory::new(),
             strs: vec![None; prog.strings.len()],
             allocators: Default::default(),
+            heap: Default::default(),
             channels: Default::default(),
             lists: HashMap::new(),
             maps: HashMap::new(),
@@ -800,6 +804,7 @@ impl Machine<'_> {
         let mut live = self.mem.held();
         live.extend(self.held.iter().flatten().copied());
         live.extend(out);
+        live.extend(self.tags_in(&self.heap.vals().copied().collect::<Vec<_>>()));
         for (id, t) in self.trees.borrow_mut().iter_mut() {
             t.collect(|tag| live.contains(&tb::pack(*id, tag)));
         }

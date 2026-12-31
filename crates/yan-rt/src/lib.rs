@@ -12,6 +12,8 @@ pub mod beneath;
 #[allow(unsafe_code)]
 pub mod bigint;
 #[allow(unsafe_code)]
+pub mod bound;
+#[allow(unsafe_code)]
 pub mod bytes;
 #[allow(unsafe_code)]
 pub mod chan;

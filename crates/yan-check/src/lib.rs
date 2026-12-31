@@ -154,6 +154,10 @@ use yan_diag::{Applicability, Diagnostic, Span};
 
 use inst::{Facts, GenericCall, at_calls, own_tparam, tparams};
 
+/// The type of a handler of `alloc`: the operation, the block, its size, its alignment and the new
+/// size, for a block or null. `mem.serving` makes one of an `Allocator`.
+const ALLOC_HANDLER: &str = "Fn(let i64, let Ptr[u8], let i64, let i64, let i64) -> Ptr[u8]";
+
 /// Types whose `copy` is E416: they implement `Share` (4.2).
 const SHARE: [&str; 5] = ["Rc", "Arc", "Weak", "Sender", "Receiver"];
 /// A function of a std trait called through a bound, and the trait (#2668).
@@ -1181,6 +1185,9 @@ struct Cx<'g, 'm> {
     /// `unsafe` blocks the walk is in, a closure's body in the block it is written in; the body
     /// of an `unsafe fn` is in none (`unsafe_ops`, R1013).
     unsafe_depth: usize,
+    /// Whether the next statement is alone in its `unsafe` block and binds `alloc`: the block is
+    /// for the binding, and the body is no part of it (R1612).
+    binds_alone: bool,
     /// Functions of the module called in a task: the call graph's task roots (R393).
     task_calls: HashSet<String>,
     /// E714 candidates outside every `par` branch, settled by the call graph.
@@ -1325,6 +1332,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             key: def.path.join("."),
             task_depth: 0,
             unsafe_depth: 0,
+            binds_alone: false,
             task_calls: HashSet::new(),
             once_pending: Vec::new(),
             closure_once: Vec::new(),
@@ -2742,6 +2750,8 @@ impl<'g, 'm> Cx<'g, 'm> {
                 // Yan Core is also accepted as input. Do not pass a user value to the native
                 // built-in handler ABI (an env table index or a proc output map).
                 let host = match &ty {
+                    // The runtime calls a handler of `alloc` with these (RFC 0249).
+                    _ if name == "alloc" => Some(ALLOC_HANDLER),
                     Type::Named(Named { path, args }) if args.is_empty() => match path.as_slice() {
                         [p] if p == "Env" || p == "Proc" => Some(p.as_str()),
                         _ => None,
@@ -2763,6 +2773,8 @@ impl<'g, 'm> Cx<'g, 'm> {
                                 &[("d", want), ("got", &got)],
                             ),
                         );
+                    } else if name == "alloc" {
+                        self.unsafe_op(s.span, unsafe_ops::Op::Alloc);
                     }
                 } else if let Atom::Name(n, at) = handler
                     && let Some(got) = self
@@ -2778,7 +2790,10 @@ impl<'g, 'm> Cx<'g, 'm> {
                     && matches!(handler, Atom::Name(h, _) if self.main_thread.contains(h));
                 self.with_depth += 1;
                 self.main_thread_depth += usize::from(main_thread);
+                let covered = usize::from(std::mem::take(&mut self.binds_alone));
+                self.unsafe_depth -= covered;
                 self.scoped_block(body);
+                self.unsafe_depth += covered;
                 self.main_thread_depth -= usize::from(main_thread);
                 self.with_depth -= 1;
                 if let Some(b) = outer {
@@ -2853,6 +2868,7 @@ impl<'g, 'm> Cx<'g, 'm> {
             StmtKind::Assert(e) => self.clause_value(e, clause_ty::Want::Bool),
             StmtKind::Unsafe(b) => {
                 self.unsafe_depth += 1;
+                self.binds_alone = b.binds_alloc();
                 self.scoped_block(b);
                 self.unsafe_depth -= 1;
             }

@@ -334,7 +334,8 @@ extern "C" fn yan_jit_resolve(lazy: *const Lazy, i: i64) -> usize {
     let _turn = TURN
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    match lazy.resolve(i as usize) {
+    // The compiler's memory is no value of the program's.
+    match yan_rt::bound::host(|| lazy.resolve(i as usize)) {
         Ok(code) => code,
         Err(e) => {
             eprintln!("yan: not supported yet: {e}");
@@ -1154,6 +1155,7 @@ const RT: &[RtFn] = &[
     RtFn::ListNew,
     RtFn::ListStoreAs,
     RtFn::ListPush,
+    RtFn::ListReserve,
     RtFn::ListLen,
     RtFn::ListData,
     RtFn::ListAt,
@@ -1213,6 +1215,10 @@ const RT: &[RtFn] = &[
     RtFn::HeapAlloc,
     RtFn::HeapRemap,
     RtFn::HeapFree,
+    RtFn::HeapCopy,
+    RtFn::HeapBind,
+    RtFn::HeapUnbind,
+    RtFn::HeapHost,
     RtFn::LazySlot,
     RtFn::LazyInit,
     RtFn::ClosureAlloc,
@@ -2558,6 +2564,12 @@ fn rt_fn(
             &[I64, I64, I64],
             None,
         ),
+        RtFn::ListReserve => (
+            "yan_rt_list_reserve",
+            abi::yan_rt_list_reserve as *const u8,
+            &[I64, I64],
+            Some(I8),
+        ),
         RtFn::ListPush => (
             "yan_rt_list_push",
             abi::yan_rt_list_push as *const u8,
@@ -2904,6 +2916,30 @@ fn rt_fn(
             "yan_rt_heap_free",
             yan_rt::heap::yan_rt_heap_free as *const u8,
             &[I64, I64, I64],
+            None,
+        ),
+        RtFn::HeapCopy => (
+            "yan_rt_heap_copy",
+            yan_rt::heap::yan_rt_heap_copy as *const u8,
+            &[I64, I64, I64],
+            None,
+        ),
+        RtFn::HeapBind => (
+            "yan_rt_heap_bind",
+            yan_rt::bound::yan_rt_heap_bind as *const u8,
+            &[I64, I64, I64],
+            None,
+        ),
+        RtFn::HeapUnbind => (
+            "yan_rt_heap_unbind",
+            yan_rt::bound::yan_rt_heap_unbind as *const u8,
+            &[],
+            None,
+        ),
+        RtFn::HeapHost => (
+            "yan_rt_heap_host",
+            yan_rt::bound::yan_rt_heap_host as *const u8,
+            &[I64],
             None,
         ),
         RtFn::LazySlot => (

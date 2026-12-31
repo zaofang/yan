@@ -8,6 +8,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
+use crate::bound::Bound;
 use crate::sched;
 
 /// Retry after running the closure in the work slots.
@@ -56,8 +57,8 @@ enum Reason {
 /// thunk, a C-ABI entry or 0, to drop the arguments of a message it disposes of (#3298).
 pub type Message = [u64; 5];
 
-/// What an actor leaves to be disposed of: a dropped message, a start closure's captures, or a
-/// stopped actor's state.
+/// What an actor leaves to be disposed of: a dropped message, a start closure's captures, a
+/// stopped actor's state, or its hold of the handler of `alloc` it ran with.
 pub enum Disposal {
     /// The message's drop thunk on its arguments, then its captures and arguments blocks.
     Message(Message),
@@ -65,6 +66,7 @@ pub enum Disposal {
     /// A C-ABI drop thunk and the state slots it drops, held in a block made for the call and
     /// freed after it (#4219).
     State(u64, Vec<u64>),
+    Heap(Bound),
 }
 
 thread_local! {
@@ -121,6 +123,7 @@ fn run_pending() {
 /// A native disposal runs, outside every borrow of [`STATE`].
 fn run_disposal(d: Disposal) {
     match d {
+        Disposal::Heap(b) => drop(b),
         Disposal::Env(env) => {
             // SAFETY: the captures block of a start closure, owned by the actor.
             unsafe { crate::abi::yan_rt_free_env(env as *mut u64) }
@@ -192,7 +195,8 @@ struct Actor {
     /// took the state from, innermost last. Only a take from the running start of an actor that
     /// has not stopped holds the live state ([`Actor::holder`]); the others hold a state the
     /// actor dropped when it stopped, which goes when they put it back (#4230).
-    holds: Vec<(Vec<usize>, u64)>,
+    /// Each keeps the handler of `alloc` its task had bound, which its end binds again.
+    holds: Vec<(Vec<usize>, u64, Bound)>,
     /// Why it stopped, until it restarts.
     stopped: Option<Reason>,
     /// Starts so far, so neither a handler that took the state nor a `@reentrant` one that lent
@@ -211,6 +215,8 @@ struct Actor {
     start: [u64; 3],
     /// The C-ABI thunk that drops the state, or 0 when it holds nothing to drop (#4219).
     drop: u64,
+    /// The handler of `alloc` bound where it was spawned, for its handlers and restarts.
+    heap: Bound,
 }
 
 impl Actor {
@@ -240,6 +246,7 @@ impl Actor {
     fn end(&mut self) {
         self.stop(Reason::Shutdown);
         self.release_start();
+        dispose(Disposal::Heap(std::mem::take(&mut self.heap)));
     }
 
     fn release_start(&mut self) {
@@ -299,6 +306,8 @@ pub(crate) struct State {
     restarts: VecDeque<usize>,
     /// The closure the last [`WORK`] asks for.
     work: [u64; 5],
+    /// The handler of `alloc` bound where the restart in the work slots runs.
+    restarting: Bound,
     /// The work slots hold a message, not a restart.
     work_message: bool,
     start: Instant,
@@ -328,6 +337,7 @@ impl Default for State {
             since: Vec::new(),
             doomed: Vec::new(),
             restarts: VecDeque::new(),
+            restarting: Bound::default(),
             work: [0; 5],
             work_message: false,
             monitors: Vec::new(),
@@ -523,6 +533,7 @@ pub fn spawn(
             },
             start,
             drop,
+            heap: crate::bound::inherited(),
         });
         id as u64
     }))
@@ -635,7 +646,8 @@ fn take_state(id: usize, in_task: bool, barrier: bool) -> (u64, Vec<u64>) {
         }
         if let Some(s) = st.actors[id].state.take() {
             let a = &mut st.actors[id];
-            a.holds.push((me.clone(), a.starts));
+            let bound = crate::bound::replace(a.heap.clone());
+            a.holds.push((me.clone(), a.starts, bound));
             unwait(st, &me);
             // The handler runs on its actor's node (D1.3).
             let home = st.actors[id].home;
@@ -808,7 +820,7 @@ pub fn put(id: u64, state: &[u64]) {
 /// the live state goes back to the actor, a stale one is dropped. The start the take was from.
 fn release(id: u64, state: &[u64]) -> u64 {
     let me = sched::path();
-    let since = with(|st| {
+    let (since, bound) = with(|st| {
         leave(st, &me);
         let a = &mut st.actors[id as usize];
         // Lowered code puts back or lends only after its take returned the state, in the same
@@ -816,14 +828,15 @@ fn release(id: u64, state: &[u64]) -> u64 {
         let k = a
             .take_of(&me)
             .expect("a handler puts back only a state it took");
-        let (_, since) = a.holds.remove(k);
+        let (_, since, bound) = a.holds.remove(k);
         if a.live(since) {
             a.state = Some(state.to_vec());
         } else {
             drop_state(a.drop, Some(state.to_vec()));
         }
-        since
+        (since, bound)
     });
+    crate::bound::replace(bound);
     sched::progressed();
     since
 }
@@ -979,6 +992,7 @@ pub extern "C" fn yan_rt_actor_restart_next() -> u64 {
             let [thunk, code, env] = st.actors[c].start;
             st.work = [thunk, code, env, c as u64, 0];
             st.work_message = false;
+            st.restarting = crate::bound::replace(st.actors[c].heap.clone());
             1
         }
         None => 0,
@@ -998,12 +1012,14 @@ pub unsafe extern "C" fn yan_rt_actor_restarted(id: u64, state: *const u64) {
 /// [`yan_rt_actor_restarted`] over the state's slots. A state the actor still held is dropped
 /// (#4219).
 pub fn restarted(id: u64, state: &[u64]) {
-    let (drop, old) = with(|st| {
+    let (drop, old, bound) = with(|st| {
+        let bound = std::mem::take(&mut st.restarting);
         let a = &mut st.actors[id as usize];
         a.ended = a.stopped.take();
         a.starts += 1;
-        (a.drop, a.state.replace(state.to_vec()))
+        (a.drop, a.state.replace(state.to_vec()), bound)
     });
+    crate::bound::replace(bound);
     drop_state(drop, old);
 }
 

@@ -402,6 +402,12 @@ fn stmt(s: &j::Stmt, r: &mut Refs) {
         }
         K::With { kind, body } => {
             match kind {
+                // The elaborator writes `mem.serving(e)` for the handler (RFC 0249).
+                j::WithKind::Bind(n, e) if n == "alloc" => {
+                    r.name("mem");
+                    r.name("serving");
+                    expr(e, r);
+                }
                 j::WithKind::Bind(_, e)
                 | j::WithKind::Deadline(e)
                 | j::WithKind::Timeout(e)

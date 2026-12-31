@@ -180,6 +180,21 @@ impl List {
         (self.ptr, self.cap) = (v.as_mut_ptr().cast(), v.capacity());
     }
 
+    /// Whether there is room for `n` more elements, made here if the heap has it; when it has not,
+    /// the list is as it was.
+    pub(crate) fn try_reserve(&mut self, n: usize) -> bool {
+        let used = (self.len * self.size).div_ceil(8);
+        let Some(more) = n.checked_mul(self.size) else {
+            return false;
+        };
+        // SAFETY: as in `grow`.
+        let mut v =
+            ManuallyDrop::new(unsafe { Buf::from_raw_parts(self.ptr.cast(), used, self.cap) });
+        let ok = crate::bound::may_fail(|| v.try_reserve(more.div_ceil(8))).is_ok();
+        (self.ptr, self.cap) = (v.as_mut_ptr().cast(), v.capacity());
+        ok
+    }
+
     /// Element `i`, which is in range.
     pub(crate) fn at(&mut self, i: usize) -> *mut u8 {
         debug_assert!(i < self.len);

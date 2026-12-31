@@ -1,0 +1,40 @@
+-- spec: 5.5, 7.3
+-- rows: R1613
+-- note: the initializer of a `Lazy` item allocates from the process's heap, and so do the arms of a `par` in it, so the first `force()` asks the handler of `alloc` for no more than the second, which only copies the value
+-- stdout:
+-- 2 aaa
+-- True
+
+type Counted = { asked: Ptr[Atomic[int]] }
+
+unsafe impl Send for Counted  -- safety: `asked` is an atomic that main keeps live (6.8: no races)
+
+unsafe impl Sync for Counted  -- safety: as for Send (6.8: no races)
+
+unsafe impl Allocator for Counted  -- safety: every block is one of `Global`, passed on as it is (6.8: targets live)
+  alloc(self, size: int, align: int) -> Ptr[u8] fail OutOfMemory =
+    unsafe  -- safety: main keeps `asked` live (6.8: targets live)
+      let _ = self.asked.fetch_add(1, Ordering.SeqCst())
+    Global().alloc(size: size, align: align)?
+  unsafe free(self, block: Ptr[u8], size: int, align: int) =
+    unsafe  -- safety: `block` is one of `Global` of this size (6.8: targets live)
+      Global().free(block, size: size, align: align)
+
+let words: Lazy[List[str]] = Lazy(both)
+
+both() -> List[str] =
+  par
+    let a = "a".repeat(3)
+    let b = "b".repeat(3)
+  [a, b]
+
+main() uses io =
+  var asked = [0]
+  let p = asked.as_ptr().cast[Atomic[int]]()
+  with alloc = Counted(asked: p)
+    let first = words.force()
+    let once = asked[0]
+    let second = words.force()
+    let twice = asked[0]
+    io.print("\(first.len()) \(second[0])")
+    io.print("\(once > 0 and twice == 2 * once)")

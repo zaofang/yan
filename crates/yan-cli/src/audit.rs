@@ -337,6 +337,10 @@ fn unsafe_blocks(modules: &[(String, Module, Vec<String>)]) -> Vec<Finding> {
         let Some(body) = &f.body else { continue };
         visit_block(body, &mut |_, _, s| {
             let StmtKind::Unsafe(b) = &s.kind else { return };
+            // The elaborator's own, at the place of the `with alloc` that it is for (R1612).
+            if b.binds_alloc() && b.stmts[0].span == s.span {
+                return;
+            }
             let mut calls: Vec<String> = Vec::new();
             visit_block(b, &mut |_, _, s| {
                 let call = match &s.kind {

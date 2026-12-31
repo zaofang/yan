@@ -176,7 +176,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                     }
                 }
                 Scope::Deadline => open += 1,
-                Scope::Loop { .. } | Scope::Held(..) => {}
+                Scope::Loop { .. } | Scope::Held(..) | Scope::Heap => {}
             }
         }
         let Some((k, target, params, shapes, cont, at)) = found else {
@@ -670,6 +670,12 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.glue(&s, &v);
                 Ok(())
             }
+            K::With {
+                name,
+                handler,
+                body,
+                ..
+            } if name == "alloc" => self.with_alloc(handler, body),
             // The scheduler `pct` built is already installed.
             K::With { name, body, .. } if name == "sched" => self.block(body),
             K::With { .. } => unsupported("`with`"),

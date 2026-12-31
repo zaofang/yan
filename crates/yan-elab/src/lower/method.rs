@@ -486,6 +486,22 @@ impl Lower<'_, '_, '_> {
         if t == Ty::Err {
             return Ok((Rhs::Proj(p), e(), None));
         }
+        // The operations that report exhaustion are Yan functions of `core.mem` (R1286).
+        if matches!(&t, Ty::List(_)) && matches!(m, "try_append" | "try_insert" | "try_reserve") {
+            // The function's one name: a local `mem` does not hide it.
+            let f = j::Expr {
+                kind: j::ExprKind::Name(format!("mem.{m}")),
+                span: at,
+                paren: false,
+            };
+            let recv = j::Arg {
+                name: None,
+                kind: j::ArgKind::Ref(b.clone()),
+                span: b.span,
+            };
+            let args: Vec<_> = std::iter::once(recv).chain(args.iter().cloned()).collect();
+            return self.call_expr(&f, &args, at, None);
+        }
         let canon = match (&t, m) {
             (Ty::Char, "isdigit") => "is_digit",
             (Ty::Char, "isalpha") => "is_alpha",

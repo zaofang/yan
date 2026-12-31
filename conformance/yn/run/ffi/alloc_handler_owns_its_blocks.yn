@@ -1,0 +1,59 @@
+-- spec: 5.5, 7.3
+-- rows: R1613, R1614
+-- note: a handler of `alloc` serves the values made in its block and in the tasks it starts, `Global` inside a handler is the one bound outside, and a value that leaves the block goes back to its handler when it is freed
+-- stdout:
+-- 0 bytes before
+-- True: ab, cd
+-- 0 bytes after
+-- True
+-- True True
+-- 0 bytes and 0 bytes
+
+type Limited = { cap: int, out: Ptr[Atomic[int]] }
+
+unsafe impl Send for Limited  -- safety: `out` is an atomic that main keeps live (6.8: no races)
+unsafe impl Sync for Limited  -- safety: as for Send (6.8: no races)
+
+unsafe impl Allocator for Limited  -- safety: every block is one of `Global`, passed on as it is (6.8: targets live)
+  alloc(self, size: int, align: int) -> Ptr[u8] fail OutOfMemory =
+    unsafe  -- safety: main keeps `out` live (6.8: targets live)
+      let had = self.out.fetch_add(size, Ordering.SeqCst())
+      if had + size > self.cap
+        let _ = self.out.fetch_sub(size, Ordering.SeqCst())
+        fail OutOfMemory()
+    Global().alloc(size: size, align: align)?
+  unsafe free(self, block: Ptr[u8], size: int, align: int) =
+    unsafe  -- safety: main keeps `out` live, and `block` is one of `Global` of this size (6.8: targets live)
+      let _ = self.out.fetch_sub(size, Ordering.SeqCst())
+      Global().free(block, size: size, align: align)
+
+words(cap: int, out: Ptr[Atomic[int]]) -> List[str] =
+  with alloc = Limited(cap: cap, out: out)
+    let xs = ["a" + "b", "c" + "d"]
+    return xs
+  []
+
+two(n: int) -> List[str] =
+  par concurrent
+    let a = "\(n) a"
+    let b = "\(n) b"
+  [a, b]
+
+main() uses io =
+  var outer = [0]
+  var inner = [0]
+  let o = outer.as_ptr().cast[Atomic[int]]()
+  let i = inner.as_ptr().cast[Atomic[int]]()
+  io.print("\(outer[0]) bytes before")
+  var xs = words(10000, o)
+  io.print("\(outer[0] > 0): \(", ".join(xs))")
+  xs = []
+  io.print("\(outer[0]) bytes after")
+  with alloc = Limited(cap: 10000, out: o)
+    let ys = two(1)
+    io.print("\(outer[0] > 0 and ys.len() == 2)")
+    let had = outer[0]
+    with alloc = Limited(cap: 10000, out: i)
+      let zs = {1: "a" + "b"}
+      io.print("\(inner[0] > 0 and zs.len() == 1) \(outer[0] > had)")
+  io.print("\(outer[0]) bytes and \(inner[0]) bytes")

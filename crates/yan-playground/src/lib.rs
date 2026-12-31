@@ -12,10 +12,6 @@ use yan_ide::ViewError;
 use yan_interp::Stop;
 use yan_names::Surface;
 
-#[cfg(target_family = "wasm")]
-#[global_allocator]
-static HEAP: yan_interp::MeteredAllocator = yan_interp::MeteredAllocator;
-
 const SURFACES: [Surface; 3] = [Surface::Yir, Surface::Yag, Surface::Yn];
 
 thread_local! {
@@ -63,6 +59,7 @@ fn printed(r: Result<String, ViewError>) -> Value {
 
 /// Check and run `fn main` in the interpreter, as `yan run` does.
 pub fn run(surface: &str, src: &str) -> Value {
+    yan_interp::meter_heap();
     DB.with_borrow_mut(|db| {
         let f = db.file(Path::new(&path(surface)), src);
         let module = match yan_db::load(db, f) {

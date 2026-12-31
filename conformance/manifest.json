@@ -25009,6 +25009,36 @@
    ]
   },
   {
+   "path": "yn/fail/ffi/e221_alloc_handler.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "5.5",
+    "7.3"
+   ],
+   "rows": [
+    "R1612"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E221",
+     "line": 19,
+     "col": 16
+    },
+    {
+     "code": "E221",
+     "line": 19,
+     "col": 16
+    },
+    {
+     "code": "E221",
+     "line": 21,
+     "col": 16
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ffi/e284_axis_out_of_rank.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -30513,6 +30543,24 @@
    "exit": 0
   },
   {
+   "path": "yn/run/collections/alloc_handler_in_any_module.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "5.5",
+    "7.3"
+   ],
+   "rows": [
+    "R1612",
+    "R1613",
+    "R1615"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "[3, 3] 10\nit 0\nit 2\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/collections/map_default_insert.yn",
    "kind": "run",
    "milestone": "M3",
@@ -31007,6 +31055,72 @@
    "flags": [],
    "expect": [],
    "stdout": "8\n0\n3\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/ffi/alloc_exhausted.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "5.5",
+    "8.3"
+   ],
+   "rows": [
+    "R1615"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "[True, False, True, False, True]\n[5]\n",
+   "exit": 101
+  },
+  {
+   "path": "yn/run/ffi/alloc_handler_leaves_lazy_items.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "5.5",
+    "7.3"
+   ],
+   "rows": [
+    "R1613"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2 aaa\nTrue\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/ffi/alloc_handler_owns_its_blocks.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "5.5",
+    "7.3"
+   ],
+   "rows": [
+    "R1613",
+    "R1614"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "0 bytes before\nTrue: ab, cd\n0 bytes after\nTrue\nTrue True\n0 bytes and 0 bytes\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/ffi/alloc_handler_serves_actors.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "5.5",
+    "9.6"
+   ],
+   "rows": [
+    "R1613",
+    "R1614"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True True 2\na!, b!\n0\n",
    "exit": 0
   },
   {
@@ -34727,6 +34841,26 @@
     {
      "code": "E200",
      "line": 7,
+     "col": 18
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e201_alloc_handler_type.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "5.5",
+    "7.3"
+   ],
+   "rows": [
+    "R1612"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 10,
      "col": 18
     }
    ]
@@ -39957,6 +40091,31 @@
      "code": "E709",
      "line": 19,
      "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e903_alloc_handler.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "5.5",
+    "12.1"
+   ],
+   "rows": [
+    "R1612"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E903",
+     "line": 16,
+     "col": 5
+    },
+    {
+     "code": "E903",
+     "line": 23,
+     "col": 25
     }
    ]
   },

@@ -6,6 +6,7 @@
 
 use std::cell::RefCell;
 
+use crate::bound::Bound;
 use crate::held::{Chain, Held, Hold};
 
 /// A park: (is a receive, channel).
@@ -25,6 +26,8 @@ struct Task {
     prio: i64,
     /// The deadline scopes the task has open while it is not running.
     deadlines: crate::deadline::Stack,
+    /// The handler of `alloc` that is bound in the task, while it is not running (RFC 0249 D4).
+    heap: Bound,
     /// What the plain `par` blocks the task has open hold while it is not running (R1515).
     hold: Hold,
 }
@@ -41,10 +44,20 @@ struct Block {
     cancelled: bool,
     /// The block's `std.scope` id.
     scope: u64,
-    /// The deadline scopes of the enclosing task, restored when the block returns to it.
+    /// The deadline scopes and the handler of `alloc` of the enclosing task, restored when the
+    /// block returns to it.
     outer: crate::deadline::Stack,
+    outer_heap: Bound,
     /// The kept exit: its task and kind (0 returned, 1 failed, 2 failed `Cancelled`).
     kept: Option<(usize, u64)>,
+}
+
+impl Block {
+    /// The enclosing task runs again.
+    fn back(&self) {
+        crate::deadline::install(self.outer.clone());
+        crate::bound::replace(self.outer_heap.clone());
+    }
 }
 
 #[derive(Default)]
@@ -229,16 +242,20 @@ pub extern "C" fn yan_rt_par_begin(n: u64, can_yield: u64) -> u64 {
             .map(|e| (e.0, e.1, e.2, scope))
             .into_iter()
             .collect();
+        let outer_heap = crate::bound::current();
+        let heap = crate::bound::inherited();
         let b = Block {
             tasks: prios
                 .into_iter()
                 .map(|prio| Task {
                     prio,
                     deadlines: inherited.clone(),
+                    heap: heap.clone(),
                     ..Task::default()
                 })
                 .collect(),
             outer,
+            outer_heap,
             running: None,
             can_yield: can_yield != 0,
             parent: st.cur,
@@ -397,6 +414,7 @@ fn next(h: u64) -> u64 {
         let b = block(st, h);
         if let Some(i) = b.running.take() {
             b.tasks[i].deadlines = crate::deadline::take();
+            b.tasks[i].heap = crate::bound::replace(Bound::default());
             b.tasks[i].timer = timer;
             let prev = b.tasks[i].park.take();
             if let Some(now) = parked {
@@ -426,7 +444,7 @@ fn next(h: u64) -> u64 {
         let parent = b.parent;
         let Some(first) = b.tasks.iter().position(|t| !t.done) else {
             let n = b.tasks.len() as u64;
-            crate::deadline::install(b.outer.clone());
+            b.back();
             st.cur = parent;
             return n;
         };
@@ -465,7 +483,7 @@ fn next(h: u64) -> u64 {
         // (RFC 0056 D4), and the parked tasks retry.
         if pick.is_none() && crate::actor::idle_ready() {
             let n = b.tasks.len() as u64;
-            crate::deadline::install(b.outer.clone());
+            b.back();
             st.cur = parent;
             return n + 2;
         }
@@ -473,7 +491,7 @@ fn next(h: u64) -> u64 {
             Some(i) => (i, false),
             None if b.can_yield && !inherited => {
                 let n = b.tasks.len() as u64;
-                crate::deadline::install(b.outer.clone());
+                b.back();
                 st.park = Some(NESTED);
                 st.cur = parent;
                 return n + 1;
@@ -491,6 +509,7 @@ fn next(h: u64) -> u64 {
         };
         b.running = Some(i);
         crate::deadline::install(std::mem::take(&mut b.tasks[i].deadlines));
+        crate::bound::replace(std::mem::take(&mut b.tasks[i].heap));
         st.force = forced.then_some(h as usize);
         st.cur = Some(h as usize);
         i as u64
@@ -516,7 +535,7 @@ pub extern "C" fn yan_rt_par_end(h: u64) {
             crate::scope::close(e.3);
         }
         crate::scope::close(b.scope);
-        crate::deadline::install(b.outer);
+        b.back();
         st.park = None;
         st.cur = b.parent;
     });

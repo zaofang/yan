@@ -54,6 +54,9 @@ pub struct Memory {
     target: &'static Target,
     /// Set by the machine before each instruction; recorded by `alloc`.
     pub site: u32,
+    /// The blocks made (true) and freed since the machine last looked, by address, once the
+    /// program has bound a handler of `alloc` (`heap`).
+    pub log: Option<Vec<(bool, u64)>>,
 }
 
 const GAP: u64 = 16;
@@ -67,6 +70,7 @@ impl Memory {
             next: 0x1_0000,
             target: Target::current(),
             site: 0,
+            log: None,
         }
     }
 
@@ -88,13 +92,19 @@ impl Memory {
             text: false,
             site: self.site,
         });
+        if let Some(log) = &mut self.log {
+            log.push((true, base));
+        }
         base
     }
 
     /// A block at a multiple of `align`, or `None` when the machine cannot hold its bytes.
     pub fn alloc_at(&mut self, size: u64, align: u64) -> Option<u64> {
         const MOST: u64 = 1 << 32;
-        if size > MOST || align > MOST || self.next + size + align > self.address(u64::MAX) - MOST {
+        if size > MOST
+            || align > MOST
+            || self.next + size + align > self.address(u64::MAX) - 2 * GAP
+        {
             return None;
         }
         self.next = self.next.next_multiple_of(align.max(1));
@@ -130,9 +140,17 @@ impl Memory {
         };
         let a = &mut self.allocs[i];
         let was_live = a.live;
+        if let Some(log) = &mut self.log {
+            log.push((false, a.base));
+        }
         a.live = false;
         a.bytes = Vec::new();
         was_live
+    }
+
+    /// The size of the block at `base`, freed or not.
+    pub fn block_size(&self, base: u64) -> usize {
+        self.find(base).map_or(0, |i| self.allocs[i].size)
     }
 
     /// Live allocations as `(base, size)`, excluding `except`.
@@ -274,6 +292,16 @@ mod tests {
         m.free(a);
         assert_eq!(m.live(|_| false), vec![(3, 0)]);
         assert!(m.live(|x| x == b).is_empty());
+    }
+
+    #[test]
+    fn a_block_past_the_target_s_addresses_is_not_made() {
+        let mut m = Memory::new();
+        m.target = Target::named("wasm32").unwrap();
+        assert!(m.alloc_at(8, 4096).is_some_and(|a| a % 4096 == 0));
+        m.next = (1 << 32) - 64;
+        assert_eq!(m.alloc_at(64, 1), None);
+        assert!(m.alloc_at(8, 8).is_some());
     }
 
     /// A `Str` block is known as one at its start while it is live (R303).

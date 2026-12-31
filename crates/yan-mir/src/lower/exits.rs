@@ -23,6 +23,8 @@ pub(super) enum Scope {
     /// A `with proc` body whose handler, the `fake_proc` dict, the `with` owns: an exit through
     /// it drops the dict, as the end of the body does (#4068).
     Held(Vec<Operand>, Shape),
+    /// A `with alloc` body: an exit through it ends the binding (`heap.rs`).
+    Heap,
 }
 
 impl Fn<'_, '_> {
@@ -36,19 +38,23 @@ impl Fn<'_, '_> {
         self.end(Term::Return(v));
     }
 
-    /// Drop the handlers held by the scopes from index `from` on, innermost first, for an exit
-    /// that leaves them; each stays on the stack for the paths that do not.
+    /// Drop the handlers held by the scopes from index `from` on and end the bindings of `alloc`,
+    /// innermost first, for an exit that leaves them; each stays on the stack for the paths that do not.
     pub(super) fn drop_held(&mut self, from: usize) {
-        let held: Vec<(Vec<Operand>, Shape)> = self.scopes[from..]
+        let held: Vec<Option<(Vec<Operand>, Shape)>> = self.scopes[from..]
             .iter()
             .rev()
             .filter_map(|s| match s {
-                Scope::Held(v, s) => Some((v.clone(), s.clone())),
+                Scope::Held(v, s) => Some(Some((v.clone(), s.clone()))),
+                Scope::Heap => Some(None),
                 _ => None,
             })
             .collect();
-        for (v, s) in held {
-            self.glue(&s, &v);
+        for h in held {
+            match h {
+                Some((v, s)) => self.glue(&s, &v),
+                None => self.unbind_heap(),
+            }
         }
     }
 }

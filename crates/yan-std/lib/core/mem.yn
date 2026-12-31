@@ -18,12 +18,9 @@ unsafe trait Allocator
       if self.resize(block, size: size, align: align, new_size: new_size)
         return block
     let fresh = self.alloc(size: new_size, align: align)?
-    var i = 0
     -- safety: `block` holds `size` live bytes and `fresh` holds `new_size`, and the copy stays below both; `block` came from this allocator with this size and alignment and is not used after free (6.8: targets live)
     unsafe
-      while i < size and i < new_size
-        fresh.offset(i).write(block.offset(i).read())
-        i += 1
+      mem.copy_block(block, fresh, if size < new_size then size else new_size)
       self.free(block, size: size, align: align)
     fresh
   unsafe free(self, block: Ptr[u8], size: int, align: int)
@@ -42,6 +39,10 @@ unsafe impl Allocator for Global  -- safety: the heap gives blocks of the size a
     fail OutOfMemory()
   unsafe free(self, block: Ptr[u8], size: int, align: int) =
     ptr.heap_free(block, size, align)
+
+--- The first `n` bytes of the block `source` into the block `target`, written or not.
+unsafe copy_block(source: Ptr[u8], target: Ptr[u8], n: int) =
+  ptr.heap_copy(source, target, n)
 
 --- A block of `size` bytes from `a`; a zero-size request returns a dangling pointer and never
 --- reaches the allocator.
@@ -69,3 +70,34 @@ unsafe deallocate[A: Allocator](a: A, block: Ptr[u8], size: int, align: int) =
     -- safety: the caller passes a live block of `size` bytes from `a` with `align` (6.8: targets live)
     unsafe
       a.free(block, size: size, align: align)
+
+--- The handler that `with alloc = a` binds, as the runtime calls it: `op` is 0 for a new block, 1 for
+--- `block` resized and 2 for `block` freed. A null pointer says that `a` has no room (RFC 0249).
+serving[A: Allocator + Send + Sync](take a: A) -> ((int, Ptr[u8], int, int, int) -> Ptr[u8]) =
+  ((op, block, size, align, new_size) -> mem.serve(a, op, block, size, align, new_size))
+
+serve[A: Allocator](a: A, op: int, block: Ptr[u8], size: int, align: int, new_size: int) -> Ptr[u8] =
+  let null = ptr.without_provenance[u8](0)
+  if op == 0
+    return a.alloc(size: size, align: align) else null
+  -- safety: the runtime passes a live block that `a` gave it for `size` bytes with `align` (6.8: targets live)
+  unsafe
+    if op == 1
+      return a.remap(block, size: size, align: align, new_size: new_size) else null
+    a.free(block, size: size, align: align)
+  null
+
+--- Room for `n` more elements in `xs`; without it the list is as it was.
+try_reserve[T](var xs: List[T], n: int) fail OutOfMemory =
+  if not ptr.heap_room(&xs, n)
+    fail OutOfMemory()
+
+--- `xs.append(x)` that reports exhaustion.
+try_append[T](var xs: List[T], take x: T) fail OutOfMemory =
+  mem.try_reserve(&xs, 1)?
+  xs.append(x)
+
+--- `xs.insert(i, x)` that reports exhaustion.
+try_insert[T](var xs: List[T], i: int, take x: T) fail OutOfMemory =
+  mem.try_reserve(&xs, 1)?
+  xs.insert(i, x)

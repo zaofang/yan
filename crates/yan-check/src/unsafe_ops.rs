@@ -1,7 +1,8 @@
 //! An unsafe operation is legal only inside an `unsafe` block (E903, 3, 12.1, #4584): a call of
 //! an extern item marked `unsafe` (12.1), of an `unsafe fn` (R1012) or of an unsafe method
 //! (R1289), a dereference of a `Ptr` (`std.ptr.read`, `take` and `write`, and an
-//! atomic operation on a `Ptr[Atomic[T]]`, 3) and `asm` (12.9).
+//! atomic operation on a `Ptr[Atomic[T]]`, 3), `asm` (12.9) and, in Yan Core, a binding of `alloc`
+//! (R1612), which the surfaces make of an `unsafe impl Allocator`.
 //! The body of an `unsafe fn` is not an `unsafe` block (R1013), so each unsafe operation in it
 //! needs its own; a closure's body is in the block it is written in, as the surfaces lower it.
 //! Whether an operation is unsafe is read where it is recorded once: the item's or the
@@ -36,6 +37,9 @@ pub(crate) enum Op<'a> {
     /// A call of the std function of this path that dereferences a `Ptr`.
     Deref(&'a str),
     Asm,
+    /// A binding of `alloc`, whose handler Yan Core writes as the function that the runtime asks
+    /// for a block (R1612).
+    Alloc,
 }
 
 impl Cx<'_, '_> {
@@ -65,6 +69,7 @@ impl Cx<'_, '_> {
                 yan_diag::message("E903.dereferences_ptr_call", &[("m", m)])
             }
             Op::Asm => yan_diag::message("E903.asm", &[]),
+            Op::Alloc => yan_diag::message("E903.alloc", &[]),
         };
         self.err("E903", at, msg);
     }

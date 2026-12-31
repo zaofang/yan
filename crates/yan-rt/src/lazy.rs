@@ -76,6 +76,8 @@ pub extern "C" fn yan_rt_lazy_slot(index: u64, words: u64) -> *mut u64 {
 /// An initializer starts (`1`) or has returned (`0`) on this thread.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_lazy_init(start: u64) {
+    // The value lives for the whole run, so no handler of `alloc` serves it.
+    crate::bound::lazy(start);
     RUNNING.with(|r| {
         r.set(if start != 0 {
             r.get() + 1
@@ -85,9 +87,15 @@ pub extern "C" fn yan_rt_lazy_init(start: u64) {
     });
 }
 
+/// Whether an initializer is running on this thread. An arm that it starts on a thread of its own
+/// runs it too.
+pub(crate) fn running() -> bool {
+    RUNNING.with(Cell::get) > 0
+}
+
 /// `heap::block_taken`: a block an initializer takes may hold its item's value.
 pub(crate) fn taken(p: usize) {
-    if RUNNING.with(Cell::get) > 0 {
+    if running() {
         HELD.hold(p);
     }
 }
@@ -129,10 +137,10 @@ mod tests {
 
     #[test]
     fn only_an_initializer_holds_what_it_takes() {
-        assert_eq!(RUNNING.with(Cell::get), 0);
+        assert!(!running());
         yan_rt_lazy_init(1);
-        assert_eq!(RUNNING.with(Cell::get), 1);
+        assert!(running());
         yan_rt_lazy_init(0);
-        assert_eq!(RUNNING.with(Cell::get), 0);
+        assert!(!running());
     }
 }

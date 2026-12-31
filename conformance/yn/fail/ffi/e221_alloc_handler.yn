@@ -1,0 +1,22 @@
+-- spec: 5.5, 7.3
+-- rows: R1612
+-- note: a handler of `alloc` is an `Allocator` that is Send and Sync, since a block of it may be freed in any task: an `int` is no `Allocator`, and `Slot` holds a `Ptr`, so it is neither Send nor Sync
+-- expect: E221 at 19:16
+-- expect: E221 at 19:16
+-- expect: E221 at 21:16
+
+type Slot = { base: Ptr[u8] }
+
+unsafe impl Allocator for Slot  -- safety: every block is one of `Global`, passed on as it is (6.8: targets live)
+  alloc(self, size: int, align: int) -> Ptr[u8] fail OutOfMemory =
+    Global().alloc(size: size, align: align)?
+  unsafe free(self, block: Ptr[u8], size: int, align: int) =
+    unsafe  -- safety: `block` is one of `Global` of this size (6.8: targets live)
+      Global().free(block, size: size, align: align)
+
+main() uses io =
+  let bytes: List[u8] = [0]
+  with alloc = Slot(base: bytes.as_ptr())
+    io.print("a")
+  with alloc = 3
+    io.print("b")

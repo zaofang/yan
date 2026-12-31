@@ -34,8 +34,8 @@ pub fn append(out: &mut Vec<u8>, bytes: &[u8], left: &mut usize) -> io::Result<b
     if growth > 0 {
         // Geometric growth while there is room, with an exact reservation near the limit.
         let extra = out.capacity().max(growth).min(after + growth);
-        out.try_reserve_exact(out.capacity() - out.len() + extra)
-            .map_err(io::Error::other)?;
+        let more = out.capacity() - out.len() + extra;
+        crate::bound::may_fail(|| out.try_reserve_exact(more)).map_err(io::Error::other)?;
         *left = after - (extra - growth);
     } else {
         *left = after;

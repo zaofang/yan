@@ -60,9 +60,6 @@ use yan_diag::{DEFAULT_MAX_ERRORS, Diagnostic, Severity, finish};
 use yan_ide::ViewError;
 use yan_interp::{EXIT_PANIC, Stop};
 
-#[global_allocator]
-static HEAP: yan_rt::heap::Counting = yan_rt::heap::Counting;
-
 /// Exit status for a failure of the tool itself, as opposed to errors in the program.
 const TOOL_FAILURE: u8 = 2;
 
@@ -770,6 +767,7 @@ enum ReviewFormat {
 }
 
 fn main() -> ExitCode {
+    yan_rt::heap::count();
     graph::install();
     let cli = Cli::parse();
     term::set_choice(cli.color);
@@ -2562,6 +2560,10 @@ fn touches_raw_memory(p: &yan_mir::Program) -> bool {
         matches!(
             i,
             Inst::AddrOf { .. }
+                | Inst::Rt {
+                    f: yan_mir::RtFn::HeapBind,
+                    ..
+                }
                 | Inst::Ptr {
                     op: PtrOp::Root | PtrOp::Expose | PtrOp::Exposed,
                     ..

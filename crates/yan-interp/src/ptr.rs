@@ -86,6 +86,11 @@ pub(crate) const BINDS: &[(yan_std::registry::Id, Bind)] = &[
         Bind::Plain(|_| crate::unsupported("`heap_remap` outside the raw-memory machine")),
     ),
     (
+        STD_PTR_HEAP_COPY,
+        Bind::Plain(|_| crate::unsupported("`heap_copy` outside the raw-memory machine")),
+    ),
+    (STD_PTR_HEAP_ROOM, Bind::Plain(|_| Ok(Value::Bool(true)))),
+    (
         STD_PTR_HEAP_FREE,
         Bind::Plain(|_| crate::unsupported("`heap_free` outside the raw-memory machine")),
     ),

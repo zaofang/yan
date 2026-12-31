@@ -1,0 +1,52 @@
+-- spec: 5.5, 9.6
+-- rows: R1613, R1614
+-- note: an actor's handlers run with the handler of `alloc` that was bound where the actor was started, wherever they are called from, and its blocks go back when it ends
+-- stdout:
+-- True True 2
+-- a!, b!
+-- 0
+
+type Limited = { cap: int, out: Ptr[Atomic[int]] }
+
+unsafe impl Send for Limited  -- safety: `out` is an atomic that main keeps live (6.8: no races)
+unsafe impl Sync for Limited  -- safety: as for Send (6.8: no races)
+
+unsafe impl Allocator for Limited  -- safety: every block is one of `Global`, passed on as it is (6.8: targets live)
+  alloc(self, size: int, align: int) -> Ptr[u8] fail OutOfMemory =
+    unsafe  -- safety: main keeps `out` live (6.8: targets live)
+      let had = self.out.fetch_add(size, Ordering.SeqCst())
+      if had + size > self.cap
+        let _ = self.out.fetch_sub(size, Ordering.SeqCst())
+        fail OutOfMemory()
+    Global().alloc(size: size, align: align)?
+  unsafe free(self, block: Ptr[u8], size: int, align: int) =
+    unsafe  -- safety: main keeps `out` live, and `block` is one of `Global` of this size (6.8: targets live)
+      let _ = self.out.fetch_sub(size, Ordering.SeqCst())
+      Global().free(block, size: size, align: align)
+
+type Names = { xs: List[str] }
+
+names(first: str) -> Names = Names(xs: [first + "!"])
+
+add(var self: Names, name: str) -> int =
+  self.xs.append(name + "!")
+  self.xs.len()
+
+text(var self: Names) -> str = ", ".join(self.xs)
+
+started(out: Ptr[Atomic[int]]) -> Actor[Names, Block] =
+  with alloc = Limited(cap: 100000, out: out)
+    return actor.start(ChildSpec(names, ("a",)))
+  actor.start(ChildSpec(names, ("none",)))
+
+main() uses io =
+  var out = [0]
+  let o = out.as_ptr().cast[Atomic[int]]()
+  with supervisor(actor.one_for_one())
+    let c = started(o)
+    let had = out[0]
+    let n = c.add("b") else e -> 0
+    io.print("\(had > 0) \(out[0] > had) \(n)")
+    let t = c.text() else e -> ""
+    io.print(t)
+  io.print("\(out[0])")

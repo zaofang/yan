@@ -55,7 +55,10 @@ const SHARES: &[(&str, &[&str])] = &[
     ("std.cluster", &["fault_send", "leave"]),
     ("std.cluster.group", &["join", "leave"]),
     ("std.mut_slices", &["reverse", "sort", "sort_unstable"]),
-    ("std.ptr", &["heap_free", "heap_remap", "take", "write"]),
+    (
+        "std.ptr",
+        &["heap_copy", "heap_free", "heap_remap", "take", "write"],
+    ),
     ("std.scope", &["drain"]),
     (
         "std.sync.atomic",
