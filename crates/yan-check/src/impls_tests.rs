@@ -369,3 +369,37 @@ impl Conv[Str] for P {
         [(11, 1, "E220 `P` already implements `Conv`".to_owned())]
     );
 }
+
+/// A claim of an auto trait asks a parameter `Send`, `Sync` and what the type's declaration asks of
+/// it, at its arguments (R1606); any other bound is E924.
+#[test]
+fn a_claim_asks_what_its_type_asks() {
+    let src = "module t
+
+trait Plain {
+}
+
+trait At[I: Type] {
+}
+
+record Table[K: Type is Plain, V: Type is At[K]] { k: K, p: Ptr[V] }
+
+unsafe impl[A: Type is Plain + Send, B: Type is At[A] + Send] Send for Table[A, B] {
+}
+
+unsafe impl[A: Type is Plain, B: Type is At[i64]] Sync for Table[A, B] {
+}
+
+record Cellar[T: Type] { p: Ptr[T] }
+
+unsafe impl[T: Type is Sync] Send for Cellar[T] {
+}
+
+unsafe impl[T: Type is Plain] Sync for Cellar[T] {
+}
+";
+    let got: Vec<_> = (diags(src, &["E924"]).into_iter())
+        .map(|(_, l, _, m, _)| (l, m.contains("At[i64]")))
+        .collect();
+    assert_eq!(got, [(14, true), (22, false)]);
+}

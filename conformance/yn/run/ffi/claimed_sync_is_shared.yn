@@ -1,0 +1,40 @@
+-- spec: 6.4, 10.2
+-- rows: R1606
+-- note: a type that holds a `Ptr` crosses to other tasks once its author claims it: two branches read through `Table`, and a `Table` is sent to another task, which reads through it (#4792)
+-- stdout:
+-- 7 4
+
+type Table = { base: Ptr[int] }
+
+unsafe impl Send for Table  -- safety: nothing writes the list that `base` reaches (6.8: no races)
+
+unsafe impl Sync for Table  -- safety: nothing writes the list that `base` reaches (6.8: no races)
+
+at(t: Table, i: int) -> int =
+  unsafe  -- safety: every caller keeps the list and `i` is in it (6.8: targets live)
+    t.base.offset(i).read()
+
+give(var tx: Sender[Table], take t: Table) fail Cancelled | Timeout =
+  tx.send(t)?
+  tx.close()
+
+take_one(var rx: Receiver[Table]) -> int fail Cancelled | Timeout =
+  match rx.recv()?
+    Some(t) -> at(t, 1)
+    None -> 0
+
+main() fail Cancelled | Timeout uses io =
+  let xs = [3, 4]
+  let t = Table(base: xs.as_ptr())
+  par
+    let a = at(t, 0)
+    let b = at(t, 1)
+  let (tx, rx) = Channel[Table](1)
+  var s = tx
+  var r = rx
+  var got = 0
+  with sched = sequential()
+    par concurrent
+      give(&s, Table(base: xs.as_ptr()))?
+      got = take_one(&r)?
+  io.print("\(a + b) \(got)")

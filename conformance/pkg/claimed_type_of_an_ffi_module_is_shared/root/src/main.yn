@@ -1,0 +1,8 @@
+--- Entry.
+main() uses io =
+  let xs = [3, 4]
+  let t = ffi.t.table(xs)
+  par
+    let a = ffi.t.at(t, 0)
+    let b = ffi.t.at(t, 1)
+  io.print("\(a) \(b)")

@@ -1,0 +1,27 @@
+-- spec: 6.4, 10.2
+-- rows: R1606
+-- note: a claim asks of a type parameter `Send`, `Sync` and what the type itself asks of it: `Hash` is fine for a `Table`, which declares it, and `Plain` is not for a `Cellar`, whose `Cellar[No]` would be shared though `No` is not `Plain` (#4792)
+-- expect: E924 at 17:1
+
+unsafe trait Plain
+
+type No = { n: int }
+
+type Table[K: Hash] = { first: K, base: Ptr[K] }
+
+unsafe impl[K: Hash + Send] Send for Table[K]  -- safety: the table owns the block at `base` (6.8: no races)
+
+type Cellar[T] = { first: T, base: Ptr[T] }
+
+-- safety: only plain data is read (6.8: no races)
+unsafe impl[T: Plain] Sync for Cellar[T]
+
+n(c: Cellar[No]) -> int = c.first.n
+
+main() uses io =
+  let xs = [No(n: 3)]
+  let c = Cellar(first: No(n: 1), base: xs.as_ptr())
+  par
+    let a = n(c)
+    let b = n(c)
+  io.print("\(a + b)")

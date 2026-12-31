@@ -1145,6 +1145,7 @@ mod fixed_tests {
             params: Vec::new(),
             body,
             repr,
+            claims: Vec::new(),
         })
     }
 
@@ -1180,6 +1181,7 @@ mod fixed_tests {
                     params: vec![],
                     repr: repr(Base::Ordered { tag: None }, None, None),
                     body: Body::Sum((0..count).map(|i| (format!("V{i}"), vec![])).collect()),
+                    claims: Vec::new(),
                 })
             };
             fixed(&d, Target::host(), &named("Enum"))
@@ -1254,6 +1256,7 @@ mod layout_budget_tests {
                     ("a".into(), named(field.clone())),
                     ("b".into(), named(field)),
                 ]),
+                claims: Vec::new(),
             })
         };
         let ty = named("R16".into());
@@ -1282,6 +1285,7 @@ mod layout_budget_tests {
                 }],
                 repr: None,
                 body: Body::Newtype(named("T".into())),
+                claims: Vec::new(),
             })
         };
         let wrap = |arg| {
@@ -1316,6 +1320,7 @@ mod layout_budget_tests {
                 packed: None,
                 align: None,
             }),
+            claims: Vec::new(),
         }
     }
 

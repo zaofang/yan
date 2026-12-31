@@ -3,7 +3,8 @@
 //!
 //! An impl's `unsafe` matches its trait's (R1288, E920 at the impl): the trait's own `unsafe`
 //! where the module declares it (`Globals::traits`), else whether it is one of std's unsafe
-//! traits (`yan_core::derive::STD_UNSAFE`). The for-type of an impl with type parameters is a
+//! traits (`yan_core::derive::STD_UNSAFE`). An impl of `Send` or `Sync` bounds a parameter by those
+//! two and by what the type itself asks of it (R1606, E924). The for-type of an impl with type parameters is a
 //! record, sum or newtype of the module in which every parameter appears (R1228, #4593); any
 //! other, a bare parameter among them, is E299 at the impl, which is then compared with nothing
 //! more, as the elaborator refuses it. An impl of a trait the module declares has exactly
@@ -24,7 +25,9 @@
 
 use std::collections::BTreeSet;
 
-use yan_core::ast::{FnDef, Impl, Item, ItemKind, Module, Name, Param, TArg, TParam, Trait, Type};
+use yan_core::ast::{
+    FnDef, Impl, Item, ItemKind, Module, Name, Named, Param, TArg, TParam, Trait, Type,
+};
 use yan_core::derive::STD_UNSAFE;
 use yan_core::{subst, type_text};
 use yan_diag::Diagnostic;
@@ -48,6 +51,7 @@ pub(crate) fn check(g: &Globals, file: &str, src: &str, m: &Module, diags: &mut 
         if !cx.head(it, i, &tr, diags) {
             continue;
         }
+        cx.claim_bounds(it, i, &tr, diags);
         if let Some(t) = g.traits.get(&tr) {
             cx.conform(it, i, t, &tr, diags);
         }
@@ -96,6 +100,37 @@ impl Cx<'_, '_> {
                 false => yan_diag::message("E920.safe", &[("tr", tr)]),
             };
             diags.push(self.err(tr, "E920", it.span, msg));
+        }
+    }
+
+    /// E924 at an impl of `Send` or `Sync` for each bound that is neither of the two nor one the
+    /// type's declaration puts on that parameter (R1606). The auto traits are computed from the
+    /// types alone (R1040), so a claim asks nothing else of them.
+    fn claim_bounds(&self, it: &Item, i: &Impl, tr: &str, diags: &mut Vec<Diagnostic>) {
+        let Type::Named(n) = &i.for_ty else { return };
+        let own = self.g.decls.get(&n.path.join("."));
+        let Some(d) = own.filter(|_| matches!(tr, "Send" | "Sync")) else {
+            return;
+        };
+        for p in &i.tparams {
+            let param =
+                |a: &TArg| matches!(a, TArg::Type(Type::Named(x)) if x.path == [p.name.clone()]);
+            let given = (n.args.iter().zip(&d.params)).filter(|(a, _)| param(a));
+            let at =
+                |b: &Named| type_text(&subst::apply(&Type::Named(b.clone()), &d.params, &n.args));
+            let given: Vec<_> = given.flat_map(|(_, q)| q.bounds.iter().map(at)).collect();
+            for b in &p.bounds {
+                let auto = matches!(b.path.as_slice(), [b] if b == "Send" || b == "Sync");
+                let b = type_text(&Type::Named(b.clone()));
+                if !auto && !given.contains(&b) {
+                    let ty = n.path.join(".");
+                    let msg = yan_diag::message(
+                        "E924",
+                        &[("tr", tr), ("p", &p.name), ("b", &b), ("ty", &ty)],
+                    );
+                    diags.push(self.err(tr, "E924", it.span, msg));
+                }
+            }
         }
     }
 

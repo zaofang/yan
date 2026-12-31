@@ -224,6 +224,7 @@ impl Globals {
             params: core_tparams(self, name),
             body,
             repr: self.layouts.get(name).copied(),
+            claims: self.claims.get(name).cloned().unwrap_or_default(),
         })
     }
 
@@ -484,6 +485,8 @@ pub(crate) struct Globals {
     pub methods: HashMap<(String, String), Sig>,
     /// The impls with type parameters (10.2, RFC 0114).
     pub generic_impls: Vec<genimpl::GenImpl>,
+    /// What `unsafe impl Send` and `unsafe impl Sync` claim of each type (6.4).
+    pub claims: HashMap<String, Vec<yan_core::facts::Claim>>,
     /// The type parameters in scope while a signature or body is resolved.
     pub scope: RefCell<Vec<String>>,
     /// The `Nat` parameters among `scope`, which read as sizes in an `Array` and as `Nat` arguments.
@@ -2276,6 +2279,7 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
         } else {
             misplaced_pairs.remove(&pair);
             g.impls.insert(pair, args);
+            genimpl::claim(g, i, &tr, &[], &for_ty);
         }
         heads.push(genimpl::Head {
             tr,

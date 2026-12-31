@@ -256,3 +256,4 @@ conformance case in the same PR set.
 | [0243](0243-reading-an-extern-static.md) | Reading an extern static | accepted | R1597 |
 | [0244](0244-a-contract-has-no-effect.md) | A contract has no effect | accepted | R1600, R1601 |
 | [0245](0245-what-a-contract-reaches.md) | What a contract reaches has no effect | accepted | R1602 to R1604 |
+| [0246](0246-pointers-and-tasks.md) | What holds a pointer stays in its task, unless its author claims it | accepted | R1605, R1606 |

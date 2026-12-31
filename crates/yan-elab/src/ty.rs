@@ -160,6 +160,13 @@ pub const COLLECTIONS: [&str; 43] = [
     "StrIndex",
 ];
 
+/// Whether the arguments `got` are the invariant arguments `want`. An open one is settled with the
+/// call's type arguments.
+fn same(got: &[Ty], want: &[Ty]) -> bool {
+    got.len() == want.len()
+        && (got.iter().zip(want)).all(|(a, b)| a.fits(b) && (b.open() || b.fits(a)))
+}
+
 /// The union of `members` in canonical order without duplicates; one member is itself.
 pub fn union(mut members: Vec<Ty>) -> Ty {
     members.sort_by_cached_key(Ty::to_string);
@@ -389,6 +396,10 @@ impl Ty {
             (Ty::Inst(m, a), Ty::Inst(n, b)) => {
                 m == n && a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.fits(y))
             }
+            // A pointer is written through, and a method of a `dyn` value takes and returns its
+            // trait's arguments, so both are invariant in them.
+            (Ty::Foreign(m, a), Ty::Foreign(n, b)) => m == n && same(a, b),
+            (Ty::Dyn(m, a), Ty::Dyn(n, b)) => m == n && same(a, b),
             // `uses` is compared in Yan Core, where a value meets a function type (R1555).
             (Ty::Fn(p, a, r, e, _), Ty::Fn(q, b, s, f, _)) => {
                 p.fits(*q)
@@ -512,10 +523,10 @@ impl Ty {
                 b.unify(d, map);
             }
             (Ty::Tuple(a), Ty::Tuple(b)) => a.iter().zip(b).for_each(|(x, y)| x.unify(y, map)),
-            (Ty::Inst(m, a), Ty::Inst(n, b)) if m == n => {
+            (Ty::Inst(m, a), Ty::Inst(n, b)) | (Ty::Dyn(m, a), Ty::Dyn(n, b)) if m == n => {
                 a.iter().zip(b).for_each(|(x, y)| x.unify(y, map))
             }
-            (Ty::Coll(m, a), Ty::Coll(n, b)) if m == n => {
+            (Ty::Coll(m, a), Ty::Coll(n, b)) | (Ty::Foreign(m, a), Ty::Foreign(n, b)) if m == n => {
                 a.iter().zip(b).for_each(|(x, y)| x.unify(y, map))
             }
             (Ty::Fn(_, a, r, e, _), Ty::Fn(_, b, s, f, _)) => {
@@ -548,7 +559,11 @@ impl Ty {
             Ty::Param(_) => true,
             Ty::List(t) | Ty::View(t) | Ty::MutView(t) | Ty::Set(t) | Ty::Option(t) => t.open(),
             Ty::Dict(a, b) | Ty::Result(a, b) => a.open() || b.open(),
-            Ty::Tuple(ts) | Ty::Coll(_, ts) | Ty::Inst(_, ts) => ts.iter().any(Ty::open),
+            Ty::Tuple(ts)
+            | Ty::Coll(_, ts)
+            | Ty::Inst(_, ts)
+            | Ty::Foreign(_, ts)
+            | Ty::Dyn(_, ts) => ts.iter().any(Ty::open),
             Ty::Fn(_, ps, r, e, _) => {
                 r.open() || ps.iter().any(Ty::open) || e.as_ref().is_some_and(|e| e.open())
             }
@@ -570,7 +585,11 @@ impl Ty {
                 t.mentions(p)
             }
             Ty::Dict(a, b) | Ty::Result(a, b) => a.mentions(p) || b.mentions(p),
-            Ty::Tuple(ts) | Ty::Coll(_, ts) | Ty::Inst(_, ts) => ts.iter().any(|t| t.mentions(p)),
+            Ty::Tuple(ts)
+            | Ty::Coll(_, ts)
+            | Ty::Inst(_, ts)
+            | Ty::Foreign(_, ts)
+            | Ty::Dyn(_, ts) => ts.iter().any(|t| t.mentions(p)),
             Ty::Fn(_, ps, r, e, _) => {
                 r.mentions(p)
                     || ps.iter().any(|t| t.mentions(p))
@@ -597,6 +616,8 @@ impl Ty {
             Ty::Tuple(ts) => Ty::Tuple(ts.iter().map(|t| t.subst(map)).collect()),
             Ty::Coll(n, ts) => Ty::Coll(n, ts.iter().map(|t| t.subst(map)).collect()),
             Ty::Inst(n, ts) => Ty::Inst(n.clone(), ts.iter().map(|t| t.subst(map)).collect()),
+            Ty::Foreign(n, ts) => Ty::Foreign(n, ts.iter().map(|t| t.subst(map)).collect()),
+            Ty::Dyn(n, ts) => Ty::Dyn(n.clone(), ts.iter().map(|t| t.subst(map)).collect()),
             Ty::Fn(p, ps, r, e, u) => Ty::Fn(
                 *p,
                 ps.iter().map(|t| t.subst(map)).collect(),

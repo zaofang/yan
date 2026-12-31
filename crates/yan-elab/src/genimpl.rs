@@ -95,6 +95,7 @@ fn head(
     }
     crate::method_attrs::declare(g, &for_ty.to_string(), &i.fns);
     let names = tps.iter().map(|(n, _)| n.clone()).collect();
+    claim(g, i, tr, &tps, &for_ty);
     g.generic_impls.push(GenImpl {
         tr: tr.to_owned(),
         tparams: tps,
@@ -109,6 +110,37 @@ fn head(
         at,
         module: String::new(),
     }))
+}
+
+/// Records what `i` claims when it is an `unsafe impl` of Send or Sync for the type `for_ty` (6.4).
+pub(crate) fn claim(
+    g: &mut Globals,
+    i: &j::Impl,
+    tr: &str,
+    tps: &[(String, Vec<Bound>)],
+    for_ty: &Ty,
+) {
+    let y::Type::Named(n) = for_ty.core() else {
+        return;
+    };
+    if !i.unsafe_ || !matches!(tr, "Send" | "Sync") {
+        return;
+    }
+    let params = (tps.iter())
+        .map(|(name, bs)| y::TParam {
+            comptime: false,
+            name: name.clone(),
+            kind: y::Kind::Type,
+            bounds: bs.iter().map(Bound::core).collect(),
+        })
+        .collect();
+    let name = n.path.join(".");
+    let claim = yan_core::facts::Claim {
+        send: tr == "Send",
+        params,
+        for_ty: y::Type::Named(n),
+    };
+    g.claims.entry(name).or_default().push(claim);
 }
 
 /// Lowers the generic impl at `at`; `None` when `collect` refused it.
@@ -234,6 +266,8 @@ fn parts(t: &Ty) -> Option<(String, Vec<&Ty>)> {
         Ty::Tuple(ts) => ("Tuple".into(), ts.iter().collect()),
         Ty::Coll(n, ts) => (format!("coll {n}"), ts.iter().collect()),
         Ty::Inst(n, ts) => (format!("inst {n}"), ts.iter().collect()),
+        Ty::Foreign(n, ts) => (format!("ffi {n}"), ts.iter().collect()),
+        Ty::Dyn(n, ts) => (format!("dyn {n}"), ts.iter().collect()),
         Ty::Fn(k, ps, r, e, _) => (
             format!("fn {} {} {}", k.par, k.once, e.is_some()),
             ps.iter().chain([&**r]).chain(e.as_deref()).collect(),

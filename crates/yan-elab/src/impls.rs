@@ -22,9 +22,10 @@ pub(crate) fn check(m: &mut j::Module, cx: &mut Cx) {
             _ => None,
         })
         .collect();
+    let own = cx.module_options();
     for it in &m.items {
-        if cx.ffi {
-            break;
+        if cx.links.item_options(it, own).ffi {
+            continue;
         }
         let (name, unsafe_, fns): (&str, bool, Vec<&j::FuncDef>) = match &it.kind {
             j::ItemKind::Trait(t) => (&t.name, t.unsafe_, t.sigs.iter().map(|(_, f)| f).collect()),
@@ -59,6 +60,7 @@ pub(crate) fn check(m: &mut j::Module, cx: &mut Cx) {
         if derived::site(it, cx).is_some() {
             continue;
         }
+        let ffi = cx.links.item_options(it, own).ffi;
         let (at, span) = (it.name_span, it.span);
         let j::ItemKind::Impl(i) = &mut it.kind else {
             continue;
@@ -67,7 +69,7 @@ pub(crate) fn check(m: &mut j::Module, cx: &mut Cx) {
         let unsafe_trait = traits
             .get(tr)
             .map_or(STD_UNSAFE.contains(&tr.as_str()), |(t, _)| t.unsafe_);
-        unsafe_marker(i.unsafe_, unsafe_trait, tr, at, cx);
+        unsafe_marker(i.unsafe_, unsafe_trait, ffi, tr, at, cx);
         if let Some((t, _)) = traits.get(tr) {
             let written = i.fns.len();
             conform(i, t, true, at, cx);
@@ -101,12 +103,20 @@ pub(crate) fn check(m: &mut j::Module, cx: &mut Cx) {
     }
 }
 
-/// An impl's `unsafe` matches its trait's (E920), and an `unsafe impl` is in an ffi module (E901).
-fn unsafe_marker(is_unsafe: bool, unsafe_trait: bool, tr: &str, at: yan_diag::Span, cx: &mut Cx) {
+/// An impl's `unsafe` matches its trait's (E920), and an `unsafe impl` is in an ffi module (E901):
+/// `ffi` tells whether the impl's own module is one, which a copied item's reader need not be.
+fn unsafe_marker(
+    is_unsafe: bool,
+    unsafe_trait: bool,
+    ffi: bool,
+    tr: &str,
+    at: yan_diag::Span,
+    cx: &mut Cx,
+) {
     if is_unsafe != unsafe_trait {
         let key = if unsafe_trait { "E920" } else { "E920.safe" };
         cx.err("E920", at, tr, yan_diag::message(key, &[("tr", tr)]));
-    } else if is_unsafe && !cx.ffi {
+    } else if is_unsafe && !ffi {
         cx.err(
             "E901",
             at,

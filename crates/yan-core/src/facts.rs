@@ -8,8 +8,8 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::ast::{
-    Arg, Attr, AttrArg, Block, ConstVal, Conv, Extern, Field, Item, ItemKind, Literal, Name, Named,
-    Rhs, StmtKind, TArg, TParam, Type, XItem,
+    Arg, Attr, AttrArg, Block, ConstVal, Conv, Extern, Field, Impl, Item, ItemKind, Literal, Name,
+    Named, Rhs, StmtKind, TArg, TParam, Type, XItem,
 };
 use crate::subst;
 
@@ -219,6 +219,38 @@ pub struct Decl {
     pub params: Vec<TParam>,
     pub body: Body,
     pub repr: Option<Repr>,
+    pub claims: Vec<Claim>,
+}
+
+/// An `unsafe impl Send` or `unsafe impl Sync` for the type, which holds what its parts do not
+/// (6.4): of each instance its for-type matches, where the bounds on Send and Sync hold (10.2).
+#[derive(Clone, Debug)]
+pub struct Claim {
+    /// Of Send, else of Sync.
+    pub send: bool,
+    pub params: Vec<TParam>,
+    pub for_ty: Type,
+}
+
+impl Claim {
+    /// What the impl `i` claims, and of which declaration.
+    fn of(i: &Impl) -> Option<(String, Claim)> {
+        let ([tr], true, Type::Named(n)) = (i.trait_.path.as_slice(), i.is_unsafe, &i.for_ty)
+        else {
+            return None;
+        };
+        let send = match tr.as_str() {
+            "Send" => true,
+            "Sync" => false,
+            _ => return None,
+        };
+        let claim = Claim {
+            send,
+            params: i.tparams.clone(),
+            for_ty: i.for_ty.clone(),
+        };
+        Some((n.path.join("."), claim))
+    }
 }
 
 impl Decl {
@@ -244,15 +276,26 @@ impl Decl {
 /// parameter, a std type).
 pub type Decls<'a> = &'a dyn Fn(&str) -> Option<Decl>;
 
-/// The records, sums and newtypes among `items`, by path.
+/// The records, sums and newtypes among `items`, by path, each with what the module's impls claim
+/// of it.
 pub fn decls(items: &[Item]) -> HashMap<String, Decl> {
-    items
+    let mut out: HashMap<String, Decl> = items
         .iter()
         .filter_map(|it| decl(&it.attrs, &it.kind))
-        .collect()
+        .collect();
+    for it in items {
+        if let ItemKind::Impl(i) = &it.kind
+            && let Some((name, claim)) = Claim::of(i)
+            && let Some(d) = out.get_mut(&name)
+        {
+            d.claims.push(claim);
+        }
+    }
+    out
 }
 
-/// The declaration an item makes, with its path, when it is a record, sum or newtype.
+/// The declaration an item makes, with its path, when it is a record, sum or newtype. What the
+/// module's impls claim of it is not in it ([`decls`]).
 pub fn decl(attrs: &[Attr], kind: &ItemKind) -> Option<(String, Decl)> {
     let fields = |fs: &[Field]| fs.iter().map(|f| (f.name.clone(), f.ty.clone())).collect();
     let (path, params, body) = match kind {
@@ -272,6 +315,7 @@ pub fn decl(attrs: &[Attr], kind: &ItemKind) -> Option<(String, Decl)> {
                     thread_affine: true,
                 },
                 repr: None,
+                claims: Vec::new(),
             };
             return Some((capability_type(&x.lib), d));
         }
@@ -281,6 +325,7 @@ pub fn decl(attrs: &[Attr], kind: &ItemKind) -> Option<(String, Decl)> {
         params: params.clone(),
         body,
         repr: Repr::of(attrs),
+        claims: Vec::new(),
     };
     Some((path.join("."), d))
 }
@@ -527,6 +572,24 @@ struct Open {
     seen: HashSet<*const Deps>,
 }
 
+/// Whether impls claim Send and Sync of a type (6.4).
+#[derive(Clone, Copy, Default)]
+struct Claimed {
+    send: bool,
+    sync: bool,
+}
+
+impl Claimed {
+    /// The facts `f` of a type's arguments and parts, with what is claimed of the type.
+    fn over(self, f: Facts) -> Facts {
+        Facts {
+            send: f.send || self.send,
+            sync: f.sync || self.sync,
+            ..f
+        }
+    }
+}
+
 /// The std handle types whose facts are fixed by name (6.4), unless a declaration shadows one.
 const BUILTIN_HANDLES: [&str; 11] = [
     "Rc",
@@ -547,7 +610,7 @@ struct Walk<'a, 'b, 'c> {
     traversal: &'b mut Traversal<'c>,
     open: Vec<Open>,
     // Cached folds include their dependencies so a lookup cannot mask an ancestor cut.
-    cache: HashMap<Type, (Facts, Rc<Deps>)>,
+    cache: HashMap<Type, (Facts, Claimed, Rc<Deps>)>,
     cycles: usize,
     pushes: usize,
 }
@@ -620,6 +683,31 @@ impl Walk<'_, '_, '_> {
             Body::Newtype(field) => fold_field(self, UNIT, field),
             Body::Capability { .. } => Ok(UNIT),
         }
+    }
+
+    /// What the impls of `decl` claim of its instance `t`.
+    fn claimed(&mut self, decl: &Decl, t: &Type, depth: usize) -> Result<Claimed, TraversalLimit> {
+        let mut out = Claimed::default();
+        for c in &decl.claims {
+            let mut env = subst::Env::new();
+            let mut holds = subst::matches(&c.for_ty, t, &c.params, &mut env);
+            for p in &c.params {
+                let Some(TArg::Type(a)) = env.get(&p.name) else {
+                    continue;
+                };
+                for b in &p.bounds {
+                    holds = holds
+                        && match b.path.as_slice() {
+                            [b] if b == "Send" => self.walk(a, depth)?.send,
+                            [b] if b == "Sync" => self.walk(a, depth)?.sync,
+                            _ => true,
+                        };
+                }
+            }
+            out.send |= holds && c.send;
+            out.sync |= holds && !c.send;
+        }
+        Ok(out)
     }
 
     fn walk(&mut self, t: &Type, depth: usize) -> Result<Facts, TraversalLimit> {
@@ -722,11 +810,11 @@ impl Walk<'_, '_, '_> {
                     return Ok(args);
                 }
                 self.traversal.key(t, depth)?;
-                if let Some((parts, deps)) = self.cache.get(t).cloned()
+                if let Some((parts, claimed, deps)) = self.cache.get(t).cloned()
                     && self.reusable(&deps, depth)?
                 {
                     self.depend(&deps);
-                    return Ok(args.and(parts).class(parts.class));
+                    return Ok(claimed.over(args.and(parts).class(parts.class)));
                 }
                 if let Some(decl) = (self.d)(&name) {
                     if let Body::Capability { thread_affine } = decl.body {
@@ -744,6 +832,7 @@ impl Walk<'_, '_, '_> {
                         seen: HashSet::new(),
                     });
                     let parts = self.parts(&decl, &n.args, depth + 1)?;
+                    let claimed = self.claimed(&decl, t, depth + 1)?;
                     let Open {
                         name,
                         parts: children,
@@ -765,15 +854,32 @@ impl Walk<'_, '_, '_> {
                     };
                     let parts = parts.class(parts.class.max(floor));
                     if clean {
-                        self.cache.insert(t.clone(), (parts, deps));
+                        self.cache.insert(t.clone(), (parts, claimed, deps));
                     }
-                    return Ok(args.and(parts).class(parts.class));
+                    return Ok(claimed.over(args.and(parts).class(parts.class)));
                 }
                 if scalar(last).is_some() {
                     return Ok(UNIT);
                 }
                 match last {
-                    "Addr" | "Ptr" | "Owned" => args.address(),
+                    "Addr" => args.address(),
+                    // What a pointer reaches, another task may be writing (6.4).
+                    "Ptr" | "Owned" => Facts {
+                        send: false,
+                        sync: false,
+                        ..args.address()
+                    },
+                    // `set` writes the target through a `let` reference, as through a pointer (4.7).
+                    "Ref" => Facts {
+                        send: false,
+                        sync: false,
+                        ..handle
+                    },
+                    // Its allocations are not synchronized (5.5, R1287).
+                    "Arena" => Facts {
+                        sync: false,
+                        ..handle
+                    },
                     // The `Option` forms of 12.4 have C pointer layout.
                     "Option"
                         if matches!(targs.as_slice(), [Type::Named(x)]
@@ -881,6 +987,7 @@ mod selftest {
                 packed: None,
                 align: None,
             }),
+            claims: Vec::new(),
         }
     }
 
@@ -900,6 +1007,7 @@ mod selftest {
                 params: Vec::new(),
                 body: Body::Newtype(named("P", vec![])),
                 repr: None,
+                claims: Vec::new(),
             },
             _ => return None,
         })
@@ -985,7 +1093,7 @@ mod selftest {
         };
         let wide = named("Wide", vec![]);
         walk.walk(&wide, 0).expect("within budget");
-        assert_eq!(walk.cache[&wide].1.parts.len(), 1);
+        assert_eq!(walk.cache[&wide].2.parts.len(), 1);
     }
 
     #[test]
@@ -1122,5 +1230,41 @@ mod selftest {
         ] {
             assert_eq!(Repr::of(&[r.attr()]), Some(r));
         }
+    }
+
+    /// `unsafe impl` claims one trait of the instances its bounds hold for (6.4, 10.2).
+    #[test]
+    fn a_claim_holds_where_its_bounds_do() {
+        let (m, d) = crate::parse(
+            "t.yir",
+            "module t
+
+record P { p: Ptr[i64] }
+
+unsafe impl Sync for P {}
+
+record Cellar[T: Type] { v: T, p: Ptr[T], next: Option[Cellar[T]] }
+
+unsafe impl[T: Type is Send] Send for Cellar[T] {}
+
+record Fixed[T: Type] { p: Ptr[T] }
+
+unsafe impl Send for Fixed[i64] {}
+",
+        );
+        assert!(d.is_empty(), "{d:?}");
+        let ds = super::decls(&m.expect("parses").items);
+        let of = |t: &str| {
+            let t = crate::parse_type(t).expect("a type");
+            let f = facts(&|n| ds.get(n).cloned(), &t);
+            (f.send, f.sync)
+        };
+        assert_eq!(of("P"), (false, true));
+        assert_eq!(of("Cellar[i64]"), (true, false));
+        assert_eq!(of("Cellar[Rc[i64]]"), (false, false));
+        assert_eq!(of("Cellar[P]"), (false, false));
+        assert_eq!(of("List[Cellar[i64]]"), (true, false));
+        assert_eq!(of("Fixed[i64]"), (true, false));
+        assert_eq!(of("Fixed[bool]"), (false, false));
     }
 }

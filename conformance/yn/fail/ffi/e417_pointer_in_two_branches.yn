@@ -1,0 +1,46 @@
+-- spec: 6.4, 4.7, 12.4
+-- rows: R1605
+-- note: a pointer reaches a place that another task may be writing, so what holds a `Ptr`, an `Owned` or a `Ref` is not Sync, and two `par` branches may not share it; `Ref.set` writes without `unsafe`, so an arena reference is a pointer here too (#4792)
+-- expect: E417 at 25:18
+-- expect: E417 at 33:20
+-- expect: E417 at 42:5
+
+unsafe extern "C" lib c link "c"
+  safe fopen(path: CStr, mode: CStr) -> Option[Owned[c_void, fclose]]
+  unsafe fclose(f: Ptr[c_void]) -> c_int
+
+type Slot = { base: Ptr[int] }
+
+bump(s: Slot) -> int =
+  unsafe  -- safety: the list outlives the slot (6.8: targets live)
+    s.base.write(s.base.read() + 1)
+  1
+
+at(f: Owned[c_void, fclose]) -> bool = f.raw().addr() == f.raw().addr()
+
+pointer(xs: List[int]) -> int =
+  let s = Slot(base: xs.as_ptr())
+  par
+    let a = bump(s)
+    let b = bump(s)
+  a + b
+
+owned() -> bool uses c =
+  match fopen(c"/dev/null", c"r")
+    Some(f) ->
+      par
+        let a = at(f)
+        let b = at(f)
+      a and b
+    None -> False
+
+reference() -> int =
+  let arena = Arena()
+  let r = arena.alloc(1)
+  par
+    r.set(2)
+    r.set(3)
+  r.get()
+
+main() uses io, c =
+  io.print("\(pointer([0])) \(owned()) \(reference())")
