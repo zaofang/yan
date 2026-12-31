@@ -248,3 +248,8 @@ conformance case in the same PR set.
 | [0234](0234-a-built-in-type-word-beside-a-modules-own-type.md) | A built-in type word beside a module's own type of its name | accepted | R1565 (D1), R1566 (D2), R1567 (D3), R1568 (D4) |
 | [0235](0235-sum-qualified-variants-method-decorators-std-constructors.md) | Sum-qualified variants, method decorators and std constructors print back | accepted | R1569 (D1), R1570 (D2), R1571 (D3) |
 | [0236](0236-a-comma-list-in-a-subscript-is-a-tuple.md) | A comma list in a subscript is a tuple | accepted | R1572 (D1), R1573 (D2) |
+| [0237](0237-c-calls-on-the-abstract-machine.md) | C calls on the abstract machine | accepted | R1582 |
+| [0238](0238-a-value-with-its-own-drop-is-not-copied.md) | A value with its own `Drop` is not copied | accepted | R1583 |
+| [0239](0239-owned-c-pointers.md) | `Owned` C pointers | accepted | R1584 |
+| [0240](0240-callbacks-from-c.md) | Closures passed to C | accepted | R1585 |
+| [0242](0242-llvm-release-backend.md) | The LLVM release backend, what RFC 0082 leaves open | draft | pending |
