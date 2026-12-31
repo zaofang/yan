@@ -4,7 +4,7 @@ use std::cell::Cell;
 
 use crate::ast::*;
 use yan_cst::{Comments, Lead};
-use yan_diag::wrap::wrap as wrap_line;
+use yan_diag::wrap::{Style, wrap as wrap_line};
 
 const WIDTH: usize = 100;
 use yan_names::{Surface, type_row};
@@ -576,7 +576,7 @@ impl Printer {
     fn line(&mut self, depth: usize, s: &str) {
         let comment = self.pending.take();
         let room = WIDTH.saturating_sub(4 * depth);
-        for (i, (rel, text)) in wrap_line(s, room, 4, false).iter().enumerate() {
+        for (i, (rel, text)) in wrap_line(s, room, 4, Style::Agent).iter().enumerate() {
             self.out.push_str(&" ".repeat(4 * depth + rel));
             self.out.push_str(text);
             if let (0, Some(c)) = (i, &comment) {

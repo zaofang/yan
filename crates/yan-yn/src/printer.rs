@@ -6,7 +6,7 @@
 use std::borrow::Cow;
 
 use yan_cst::{Comments, Lead};
-use yan_diag::wrap::wrap;
+use yan_diag::wrap::{Style, wrap};
 
 use crate::ast::*;
 
@@ -70,22 +70,29 @@ fn comma<T>(xs: &[T], f: impl Fn(&T) -> String) -> String {
     xs.iter().map(f).collect::<Vec<_>>().join(", ")
 }
 
-/// A value name as Yan reads it back: a word the Yan lexer reserves, written in backticks
-/// (16.2), so a name another surface allows (`let`, `loop`, `copy`) prints as itself. `self` and
-/// `_` are read where a name is expected, and after a dot every word is a name, so neither is
-/// quoted there.
+/// A value name as Yan reads it back. One the Yan lexer would not read as a value name is written
+/// in backticks (16.2): a word it reserves, so a name another surface allows (`let`, `loop`,
+/// `copy`) prints as itself, or a foreign name that starts with a capital. `self` and `_` are read
+/// where a name is expected, and after a dot every word is a name, so neither is quoted there.
 pub fn ident(n: &str) -> Cow<'_, str> {
-    if n != "self" && n != "_" && crate::lexer::RESERVED.contains(&n) {
+    let reserved = n != "self" && n != "_" && crate::lexer::RESERVED.contains(&n);
+    if reserved || !is_word(n) {
         Cow::Owned(format!("`{n}`"))
     } else {
         Cow::Borrowed(n)
     }
 }
 
+/// Whether the lexer reads `n` as one name that is no type name.
+fn is_word(n: &str) -> bool {
+    !n.starts_with(|c: char| c.is_ascii_uppercase() || c.is_ascii_digit())
+        && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
 impl Printer {
     fn line(&mut self, s: &str) {
         let comment = self.pending.take();
-        for (i, (rel, text)) in wrap(s, WIDTH.saturating_sub(self.indent), 4, true)
+        for (i, (rel, text)) in wrap(s, WIDTH.saturating_sub(self.indent), 4, Style::Yan)
             .iter()
             .enumerate()
         {
@@ -287,7 +294,7 @@ impl Printer {
                     s.push_str(&format!(" -> {}", type_(r)));
                 }
                 if !from.is_empty() {
-                    s.push_str(&format!(" from {}", from.join(", ")));
+                    s.push_str(&format!(" from {}", comma(from, |f| ident(f).into_owned())));
                 }
                 if *uses_none {
                     s.push_str(" uses none");
@@ -308,7 +315,9 @@ impl Printer {
                 let s = if *safe { "safe" } else { "unsafe" };
                 self.line(&format!("{s} static {}: {}", ident(name), type_(ty)));
             }
-            XItem::Type { name, drop, .. } => self.line(&format!("type {name} drop {drop}")),
+            XItem::Type { name, drop, .. } => {
+                self.line(&format!("type {name} drop {}", ident(drop)))
+            }
         }
     }
 
@@ -815,6 +824,21 @@ fn record(fs: &[Field], positional: Option<usize>) -> String {
 pub fn type_(t: &Type) -> String {
     match &t.kind {
         TypeKind::Path { path, args } if args.is_empty() => path.join("."),
+        // The second argument of `Owned` is a function (12.5).
+        TypeKind::Path { path, args } if path[..] == ["Owned"] && args.len() == 2 => {
+            let arg = |a: &TArg| match a {
+                TArg::Type(t) => type_(t),
+                TArg::Nat(n) => n.clone(),
+            };
+            let free = match &args[1] {
+                TArg::Type(Type {
+                    kind: TypeKind::Path { path, args },
+                    ..
+                }) if args.is_empty() && path.len() == 1 => ident(&path[0]).into_owned(),
+                a => arg(a),
+            };
+            format!("Owned[{}, {free}]", arg(&args[0]))
+        }
         TypeKind::Path { path, args } => format!(
             "{}[{}]",
             path.join("."),
@@ -1226,6 +1250,9 @@ pub fn expr(e: &Expr) -> String {
                 AsmArg::Option(n) => n.clone(),
             }));
             format!("asm({})", parts.join(", "))
+        }
+        ExprKind::Field(inner, n) if !is_word(n) => {
+            format!("{}.{}", operand(inner, POSTFIX, false), ident(n))
         }
         ExprKind::Field(inner, n) => format!("{}.{n}", operand(inner, POSTFIX, false)),
         ExprKind::TypeField(inner, n) => format!("{}.{n}", operand(inner, POSTFIX, false)),
