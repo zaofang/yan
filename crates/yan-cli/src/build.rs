@@ -43,7 +43,6 @@ pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Databas
             Err(e) => tool_failure(&format!("{}: {e}", output.display())),
         };
     }
-    let source = std::path::absolute(file).unwrap_or_else(|_| file.to_path_buf());
     let Some(rt) = runtime_library() else {
         return tool_failure("libyan_rt.a not found beside the yan executable");
     };
@@ -52,11 +51,14 @@ pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Databas
     };
     let release = build == yan_core::build_mode::BuildMode::UncheckedProven;
     let generator = release.then(llvm::generator).flatten();
-    // Absolute, as `source` is: a debugger takes a relative path from the source's directory.
-    let file_of = |item: &str| {
-        let file = yan_db::file_of_item(&files, item)?;
-        Some(std::path::absolute(file).unwrap_or_else(|_| file.to_path_buf()))
+    // A release build is the same wherever its sources lie (19.5, #4783). Any other build names
+    // them in full, so that a debugger finds them from any directory.
+    let recorded = |f: &Path| match release {
+        true => yan_db::recorded_path(&db, file, f),
+        false => std::path::absolute(f).unwrap_or_else(|_| f.to_path_buf()),
     };
+    let source = recorded(file);
+    let file_of = |item: &str| yan_db::file_of_item(&files, item).map(&recorded);
     let build = |root: &Path| -> Result<Vec<u8>, String> {
         let object = match &generator {
             Some(g) => {

@@ -62,8 +62,15 @@ pub fn add(obj: &mut Object, file: &Path, funcs: &[Func]) -> Result<(), String> 
         version: 4,
         address_size: 8,
     };
-    let dir = file.parent().unwrap_or(Path::new("."));
-    let name = file.file_name().ok_or("source file has no name")?;
+    // The files of a release build are relative to the package root (19.5), which is then where a
+    // debugger must be started.
+    let (dir, name) = match file.is_relative() {
+        true => (Path::new("."), file.as_os_str()),
+        false => (
+            file.parent().unwrap_or(Path::new(".")),
+            file.file_name().ok_or("source file has no name")?,
+        ),
+    };
     let bytes = |s: &std::ffi::OsStr| s.to_string_lossy().into_owned().into_bytes();
 
     let mut dw = DwarfUnit::new(enc);
@@ -133,7 +140,8 @@ pub fn add(obj: &mut Object, file: &Path, funcs: &[Func]) -> Result<(), String> 
                     let id = match files.get(path.as_path()) {
                         Some(id) => *id,
                         None => {
-                            let d = path.parent().unwrap_or(Path::new("."));
+                            let d = path.parent().filter(|d| !d.as_os_str().is_empty());
+                            let d = d.unwrap_or(Path::new("."));
                             let d = lp.add_directory(LineString::String(bytes(d.as_os_str())));
                             let n = path.file_name().ok_or("source file has no name")?;
                             let id = lp.add_file(LineString::String(bytes(n)), d, None);
