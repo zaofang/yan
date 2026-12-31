@@ -576,9 +576,6 @@ impl Machine<'_> {
         Ok(self.bytes.get_mut(&addr).expect("checked above"))
     }
 
-    /// `rt.list_at`: element `i` of the list `l`, whose elements MIR says are `size` bytes. Native
-    /// code indexes by that operand alone (#3345), so a size that is not the list's is a lowering
-    /// fault here.
     /// The list block `l`, whose elements the program takes to have `size` bytes.
     fn sized(&mut self, l: Val, size: i128, what: &str) -> Result<List, Stop> {
         let list = *self.list(l)?;
@@ -591,6 +588,9 @@ impl Machine<'_> {
         )))
     }
 
+    /// `rt.list_at`: element `i` of the list `l`, whose elements MIR says are `size` bytes. Native
+    /// code indexes by that operand alone (#3345), so a size that is not the list's is a lowering
+    /// fault here.
     fn element(&mut self, l: Val, i: i128, size: i128) -> Result<Val, Stop> {
         let list = self.sized(l, size, "list_at")?;
         if !(0..list.len as i128).contains(&i) {
