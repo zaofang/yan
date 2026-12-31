@@ -104,6 +104,8 @@ pub mod sort;
 #[allow(unsafe_code)]
 pub mod stack_guard;
 #[allow(unsafe_code)]
+pub mod stamp;
+#[allow(unsafe_code)]
 pub mod strindex;
 #[allow(unsafe_code)]
 pub mod strview;

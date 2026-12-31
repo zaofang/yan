@@ -5,9 +5,14 @@ uv run python -m tools.llvm_gen [--yan target/release/yan]
 The generator is `selfhost/llvm`, a Yan program that the given `yan` compiles. The LLVM it loads is
 the one of `tools.llvm_probe`: `YAN_LLVM`, or on Linux the shared library of the Rust toolchain. A
 `yan` with no generator beside it makes release builds with Cranelift.
+
+On Linux a release build optimizes the program and the runtime together (RFC 0242 D3, D6), so the
+runtime as bitcode, `libyan_rt_lto.a`, and the toolchain's `ld.lld` are put there too.
 """
 
 import argparse
+import os
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -18,6 +23,28 @@ from tools import llvm_probe
 NAME = "yan-cg-llvm"
 
 
+def put_lto_beside(at: Path) -> None:
+    """Build the runtime as bitcode and put it into `at`, with the linker that reads it."""
+    target = llvm_probe.ROOT / "target/lto"
+    # Small modules, since the linker builds them in parallel and keeps each one for later builds.
+    flags = "-Clinker-plugin-lto -Ccodegen-units=64"
+    env = {**os.environ, "RUSTFLAGS": flags, "CARGO_TARGET_DIR": str(target)}
+    argv = ["cargo", "build", "--release", "--locked", "-p", "yan-rt"]
+    subprocess.run(argv, cwd=llvm_probe.ROOT, env=env, check=True)
+    shutil.copy2(target / "release/libyan_rt.a", at / "libyan_rt_lto.a")
+    told = subprocess.run(
+        ["rustc", "--print", "target-libdir"],
+        cwd=llvm_probe.ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    lld = Path(told.stdout.strip()).parent / "bin/rust-lld"
+    link = at / "ld.lld"
+    link.unlink(missing_ok=True)
+    link.symlink_to(lld)
+
+
 def put_beside(yan: Path) -> Path:
     """Build the generator and link its LLVM into the directory of `yan`."""
     at = yan.resolve().parent
@@ -26,6 +53,8 @@ def put_beside(yan: Path) -> Path:
     link = at / f"libLLVM{'.dylib' if lib.suffix == '.dylib' else '.so'}"
     link.unlink(missing_ok=True)
     link.symlink_to(lib)
+    if sys.platform == "linux":
+        put_lto_beside(at)
     source = str(llvm_probe.PACKAGE / "src/llc.yn")
     subprocess.run([str(yan), "build", source, "-o", str(at / NAME)], check=True)
     return at / NAME

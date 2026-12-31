@@ -1,16 +1,33 @@
 --- `yan-cg-llvm MIR OBJECT TARGET FILES`: what `yan build --release` runs. Compiles a program, as `yan build --emit mir`
 --- prints it, to an object file for LLVM's target of that name. `FILES` has the path of the source and then, for each
---- function, that of the module it was copied from or nothing, each followed by a zero byte.
-pub main() fail str uses io, fs, env, llvm =
+--- function, that of the module it was copied from or nothing, each followed by a zero byte. An `OBJECT` that ends in
+--- `.bc` is bitcode for the linker to optimize together with the runtime (RFC 0242 D6).
+pub main() fail str uses io, fs, env, llvm, c =
   let args = env.args()
   let text = fs.read(args[0].copy()) else e ->
     fail "\(args[0]): \(e)"
   let p = read.read(text) else e ->
     fail "line \(e.line) is no MIR: \(e.message)"
-  let target = ffi.llvm.machine(triple: args[2].copy(), cpu: if args[2].startswith("x86_64") then "x86-64" else "generic", features: "", level: 2)?
+  let (cpu, features) = runtime_target(args[2])?
+  let target = ffi.llvm.machine(triple: args[2].copy(), cpu: cpu, features: features, level: 2)?
   let files = fs.read(args[3].copy()) else e ->
     fail "\(args[3]): \(e)"
   var m = gen.module(p, target, files.split("\0"))
   ffi.llvm.verify(m)?
-  ffi.llvm.optimize(&m, target, "default<O2>")?
-  ffi.llvm.emit(m, target, args[1].copy())?
+  if args[1].endswith(".bc")
+    ffi.llvm.thin_bitcode(&m, target, "O2", path: args[1].copy())?
+  else
+    ffi.llvm.optimize(&m, target, "default<O2>")?
+    ffi.llvm.emit(m, target, args[1].copy())?
+
+--- The processor and the features that `rustc` builds the runtime for, on the target of that name.
+runtime_target(triple: str) -> (str, str) fail str uses none =
+  if triple == "x86_64-unknown-linux-gnu"
+    return ("x86-64", "")
+  if triple == "aarch64-unknown-linux-gnu"
+    return ("generic", "+v8a,+outline-atomics")
+  if triple == "x86_64-apple-darwin"
+    return ("penryn", "")
+  if triple == "aarch64-apple-darwin"
+    return ("apple-m1", "")
+  fail "no release code for \(triple) yet"

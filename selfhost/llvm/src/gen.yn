@@ -41,6 +41,9 @@ shared(take p: mir.Program, target: ffi.llvm.Machine) -> code.G uses llvm =
   let tables = ffi.llvm.attribute(&m, "uwtable", 1)
   -- A frame larger than a page touches each page in order, so an overflow is a `stack` panic (RFC 0210 D2).
   let probe = ffi.llvm.text_attribute(&m, "probe-stack", value: "inline-asm")
+  -- LLVM inlines a function only into one for the same processor, and the runtime's functions name theirs.
+  let cpu = ffi.llvm.text_attribute(&m, "target-cpu", value: target.cpu)
+  let features = ffi.llvm.text_attribute(&m, "target-features", value: target.features)
   let frames = ffi.llvm.text_attribute(&m, "frame-pointer", value: "all")
   var fns: List[ffi.llvm.Func] = []
   var entries: List[ffi.llvm.Func?] = []
@@ -49,7 +52,8 @@ shared(take p: mir.Program, target: ffi.llvm.Machine) -> code.G uses llvm =
     let (t, _) = code.signature(&m, p, params: mir.Run(at: f.locals.at, len: f.params), results: f.results)
     let func = ffi.llvm.function(&m, "yan.\(i).\(f.name)", t, ffi.llvm.Tailcc(), ffi.llvm.Internal())
     ffi.llvm.on_function(m, func, probe)
-    ffi.llvm.on_function(m, func, frames)
+    for a in [frames.copy(), cpu.copy(), features.copy()]
+      ffi.llvm.on_function(m, func, a)
     if unwinds
       ffi.llvm.on_function(m, func, tables)
     fns.append(func)

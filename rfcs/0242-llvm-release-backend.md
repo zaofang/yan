@@ -81,6 +81,8 @@ R383 lists what the generator must tell LLVM: `noalias`, `nonnull`, ranges, `mem
 ### D6: ThinLTO and profiles run in lld
 
 1. The generator writes one bitcode file with a summary for each Yan module, and the pinned `lld` runs ThinLTO at link time, as a subprocess (R1048) (recommended). The split does not depend on the number of threads, so the output is the same on every machine. A small C shim writes the summary, which LLVM's C API does not.
+   - As built (#4720): no shim. LLVM's `embed-bitcode<thinlto;emit-summary>` pass, run by name through the C API, puts the same bitcode into the module, and the generator writes it to a file. LLVM has that pass for ELF and COFF, so on macOS the runtime stays object code (D3, option 2) until #4741.
+   - As built: one file for the program, not one for each module. The MIR text is the whole program after monomorphization, so nothing is lost at run time, and the runtime's 64 modules are built in parallel and kept in lld's cache. #4780 splits the program when its build time asks for it.
 2. ThinLTO inside the generator through `llvm-c/lto.h`. It puts the link step into the process that R1048 keeps out of it.
 
 `yan build --pgo` uses LLVM's own instrumentation and profile format. `yan.lock` pins the hash of the profile.

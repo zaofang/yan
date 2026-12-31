@@ -3,12 +3,13 @@
 //! `--emit mir` writes the canonical MIR text (22.4) in place of the executable. A release build
 //! goes through LLVM where its generator lies beside `yan` ([`crate::llvm`]).
 
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use yan_db::Database;
 use yan_diag::{Diagnostic, Span};
+use yan_rt::stamp::STAMP;
 
 use crate::{checked, inline_arms, llvm, lower_native_reporting, print_diags, tool_failure};
 
@@ -51,6 +52,17 @@ pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Databas
     };
     let release = build == yan_core::build_mode::BuildMode::UncheckedProven;
     let generator = release.then(llvm::generator).flatten();
+    let lto = match generator
+        .as_deref()
+        .map(|g| llvm::lto(g, verify))
+        .transpose()
+    {
+        Ok(l) => l.flatten(),
+        Err(what) => return tool_failure(&what),
+    };
+    if let Err(what) = same_sources(lto.as_ref().map_or(&rt, |l| &l.runtime)) {
+        return tool_failure(&what);
+    }
     // A release build is the same wherever its sources lie (19.5, #4783). Any other build names
     // them in full, so that a debugger finds them from any directory.
     let recorded = |f: &Path| match release {
@@ -66,7 +78,7 @@ pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Databas
                 let files: Vec<_> = std::iter::once(Some(source.clone()))
                     .chain(of_each)
                     .collect();
-                llvm::object(g, &program.to_string(), &files, root)?
+                llvm::object(g, &program.to_string(), &files, lto.is_some(), root)?
             }
             None => yan_cg_cranelift::compile_object_debug_in(&program, &source, &file_of)
                 .map_err(|what| format!("not supported yet: {what}"))?,
@@ -74,7 +86,7 @@ pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Databas
         let bin = root.join("bin");
         std::fs::create_dir(&bin).map_err(|e| format!("{}: {e}", bin.display()))?;
         let exe = bin.join(name);
-        link(&object, &rt, root, &exe)?;
+        link(&object, &rt, lto.as_ref(), root, &exe)?;
         std::fs::read(&exe).map_err(|e| format!("{}: {e}", exe.display()))
     };
     let built: Result<Vec<Vec<u8>>, String> = (0..if verify { 2 } else { 1 })
@@ -145,9 +157,39 @@ fn runtime_library() -> Option<PathBuf> {
     lib.is_file().then_some(lib)
 }
 
+/// Fails unless `runtime` was built from the sources that this `yan` was. The symbols that an
+/// archive defines are listed in its first member, after 8 bytes that name the format and a header
+/// of 60 whose bytes 48 to 58 are the size.
+fn same_sources(runtime: &Path) -> Result<(), String> {
+    let symbols = || -> std::io::Result<Vec<u8>> {
+        let mut file = std::fs::File::open(runtime)?;
+        let mut head = [0; 68];
+        file.read_exact(&mut head)?;
+        let size = String::from_utf8_lossy(&head[56..66]).trim().parse();
+        let mut out = Vec::new();
+        file.take(size.unwrap_or(0)).read_to_end(&mut out)?;
+        Ok(out)
+    };
+    let symbols = symbols().map_err(|e| format!("{}: {e}", runtime.display()))?;
+    if symbols.windows(STAMP.len()).any(|w| w == STAMP.as_bytes()) {
+        return Ok(());
+    }
+    Err(format!(
+        "{} was built from other sources than this yan; build both again",
+        runtime.display()
+    ))
+}
+
 /// Links inside `root` with relative input names, so the root's path never reaches the output.
-/// On macOS the debug map records object paths; `-oso_prefix` strips the root from them.
-fn link(object: &[u8], rt: &Path, root: &Path, exe: &Path) -> Result<(), String> {
+/// On macOS the debug map records object paths; `-oso_prefix` strips the root from them. With `lto`
+/// the program is bitcode, which lld optimizes with the runtime's.
+fn link(
+    object: &[u8],
+    rt: &Path,
+    lto: Option<&llvm::Lto>,
+    root: &Path,
+    exe: &Path,
+) -> Result<(), String> {
     let o = root.join("program.o");
     std::fs::File::create_new(&o)
         .and_then(|mut f| f.write_all(object))
@@ -158,9 +200,12 @@ fn link(object: &[u8], rt: &Path, root: &Path, exe: &Path) -> Result<(), String>
     cc.current_dir(root)
         .env("TMPDIR", root)
         .arg("program.o")
-        .arg(rt)
+        .arg(lto.map_or(rt, |l| &l.runtime))
         .args(["-lpthread", "-ldl", "-lm", "-o"])
         .arg(exe);
+    if let Some(l) = lto {
+        cc.args(l.arguments());
+    }
     if cfg!(target_os = "macos") {
         cc.arg(format!("-Wl,-oso_prefix,{}/", root.display()));
     }
