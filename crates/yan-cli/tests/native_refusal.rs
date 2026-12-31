@@ -54,3 +54,25 @@ fn a_native_refusal_is_e017_at_the_construct() {
     }
     std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
 }
+
+#[test]
+fn a_refusal_in_an_imported_module_names_its_own_line() {
+    let dir = std::env::temp_dir().join(format!("yan-native-refusal-at-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    let manifest = "package: Package = Package(name=\"@yan/rows\", version=\"0.1.0\", edition=\"next\", \
+                    yan=\"1.x\", platform=\"cli\", capabilities=[\"io\"])\n";
+    std::fs::write(dir.join("package.yag"), manifest).unwrap();
+    let main = "main() uses io =\n  io.print(\"\\(rows.zeros())\")\n";
+    std::fs::write(dir.join("src/main.yn"), main).unwrap();
+    let rows = "\npkg zeros() -> int =\n  let xs = [0].repeat(64)\n  len(xs)\n";
+    std::fs::write(dir.join("src/rows.yn"), rows).unwrap();
+    let out = Command::new(common::yan())
+        .args(["run", "--backend", "cranelift"])
+        .arg(dir.join("src/main.yn"))
+        .output()
+        .unwrap();
+    let want = format!("E017 {}:3:12 ", dir.join("src/rows.yn").display());
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(said.starts_with(&want), "{said}");
+    std::fs::remove_dir_all(dir).unwrap();
+}

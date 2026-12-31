@@ -4,11 +4,22 @@
 
 --- The module.
 
---- The module of `p`, a program after the task transform.
-pkg module(take p: mir.Program, target: ffi.llvm.Machine) -> ffi.llvm.Module uses llvm =
+--- The module of `p`, a program after the task transform. `files` has the source and then the file of each function
+--- that was copied from another module, as `llc.yn` reads them.
+pkg module(take p: mir.Program, target: ffi.llvm.Machine, files: List[str]) -> ffi.llvm.Module uses llvm =
   var g = shared(p, target)
+  let source = ffi.llvm.source_file(&g.m, files[0])
+  ffi.llvm.debug_info(&g.m, source)
+  var opened: Map[str, ffi.llvm.Place] = {}
   for i in range(len(g.p.funcs))
-    function(&g, i)
+    let path = files[i + 1].copy()
+    if path != "" and path not in opened
+      opened[path] = ffi.llvm.source_file(&g.m, path)
+    let copied = if path == "" then source.copy() else opened[path].copy()
+    let origin = described(&g, i, source, copied)
+    function(&g, i, origin)
+  ffi.llvm.from_line(&g.m, None, 0)
+  ffi.llvm.debug_info_ends(&g.m)
   for i in range(len(g.p.funcs))
     let from_c = g.entries[i].copy()
     if from_c is not None
@@ -30,6 +41,7 @@ shared(take p: mir.Program, target: ffi.llvm.Machine) -> code.G uses llvm =
   let tables = ffi.llvm.attribute(&m, "uwtable", 1)
   -- A frame larger than a page touches each page in order, so an overflow is a `stack` panic (RFC 0210 D2).
   let probe = ffi.llvm.text_attribute(&m, "probe-stack", value: "inline-asm")
+  let frames = ffi.llvm.text_attribute(&m, "frame-pointer", value: "all")
   var fns: List[ffi.llvm.Func] = []
   var entries: List[ffi.llvm.Func?] = []
   for i in range(len(p.funcs))
@@ -37,6 +49,7 @@ shared(take p: mir.Program, target: ffi.llvm.Machine) -> code.G uses llvm =
     let (t, _) = code.signature(&m, p, params: mir.Run(at: f.locals.at, len: f.params), results: f.results)
     let func = ffi.llvm.function(&m, "yan.\(i).\(f.name)", t, ffi.llvm.Tailcc(), ffi.llvm.Internal())
     ffi.llvm.on_function(m, func, probe)
+    ffi.llvm.on_function(m, func, frames)
     if unwinds
       ffi.llvm.on_function(m, func, tables)
     fns.append(func)
@@ -46,6 +59,38 @@ shared(take p: mir.Program, target: ffi.llvm.Machine) -> code.G uses llvm =
   for i in range(len(p.strings))
     strs.append(ffi.llvm.variable(&m, "yan.str.\(i)", ptr, 8))
   code.G(m: m, p: p, fns: fns, entries: entries, strs: strs, kinds: {}, panic: panic, panic_ops: panic_ops, panic_fields: panic_fields, outside: {})
+
+--- A line of a module that an item was copied from has this added to it (`yan-diag`, `PULLED`).
+let pulled: int = 10000000
+
+--- Where the lines of a function lie: those of the source, and those of the module it was copied from.
+type Origin = { here: ffi.llvm.Place, copied: ffi.llvm.Place }
+
+--- Tells the debugger of function `id`, which starts at the first line it has.
+described(var g: code.G, id: int, source: ffi.llvm.Place, copied: ffi.llvm.Place) -> Origin uses llvm =
+  let f = g.p.funcs[id].copy()
+  var line = 0
+  for k in range(f.blocks.at, f.blocks.at + f.blocks.len)
+    let insts = g.p.blocks[k].insts.copy()
+    for i in range(insts.at, insts.at + insts.len)
+      if line == 0
+        line = g.p.lines[i]
+  let func = g.fns[id].copy()
+  if line >= pulled
+    let whole = ffi.llvm.describe(&g.m, func, f.name, file: copied, line: line - pulled)
+    let rest = ffi.llvm.part_in(&g.m, whole, file: source)
+    Origin(here: rest, copied: whole)
+  else
+    let whole = ffi.llvm.describe(&g.m, func, f.name, file: source, line: line)
+    let rest = ffi.llvm.part_in(&g.m, whole, file: copied)
+    Origin(here: whole, copied: rest)
+
+--- What follows comes from `line`, as the MIR numbers lines.
+from_line(var g: code.G, origin: Origin, line: int) uses llvm =
+  if line >= pulled
+    ffi.llvm.from_line(&g.m, Some(origin.copied.copy()), line - pulled)
+  else
+    ffi.llvm.from_line(&g.m, Some(origin.here.copy()), line)
 
 --- Whether the program calls the runtime function `name`.
 calls(p: mir.Program, name: str) -> bool uses none =
@@ -103,7 +148,7 @@ c_entry(var g: code.G, i: int, from_c: ffi.llvm.Func) uses llvm =
 
 --- Functions.
 
-function(var g: code.G, id: int) uses llvm =
+function(var g: code.G, id: int, origin: Origin) uses llvm =
   let f = g.p.funcs[id].copy()
   let func = g.fns[id].copy()
   let first = ffi.llvm.block(&g.m, func)
@@ -111,6 +156,7 @@ function(var g: code.G, id: int) uses llvm =
   for _ in range(f.blocks.len)
     blocks.append(ffi.llvm.block(&g.m, func))
   ffi.llvm.enter(&g.m, first)
+  from_line(&g, origin, 0)
   var slots: List[ffi.llvm.Value?] = []
   for i in range(f.locals.len)
     let t = g.p.tys[f.locals.at + i].copy()
@@ -135,11 +181,15 @@ function(var g: code.G, id: int) uses llvm =
   for k in range(b.f.blocks.len)
     let to = b.blocks[k].copy()
     code.enter(&g, &b, to)
+    from_line(&g, origin, 0)
     let block = g.p.blocks[b.f.blocks.at + k].copy()
     for i in range(block.insts.at, block.insts.at + block.insts.len)
+      if g.p.lines[i] != 0
+        from_line(&g, origin, g.p.lines[i])
       let what = g.p.insts[i].copy()
       inst(&g, &b, what)
     term(&g, &b, block.term)
+  from_line(&g, origin, 0)
   for (kind, at) in b.bad.copy().items()
     code.enter(&g, &b, at)
     code.panics(&g, kind)

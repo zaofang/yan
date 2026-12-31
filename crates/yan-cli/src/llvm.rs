@@ -21,12 +21,26 @@ fn host() -> String {
     format!("{}-{system}", std::env::consts::ARCH)
 }
 
-/// The object of `mir`, made by `generator` inside `root`. An error is what the generator said:
-/// a construct it does not translate yet, by name, or what LLVM found wrong.
-pub fn object(generator: &Path, mir: &str, root: &Path) -> Result<Vec<u8>, String> {
+/// The object of `mir`, made by `generator` inside `root`. `files` has the source and then, for
+/// each function, the file of the module it was copied from, which its lines are in (18.7). An
+/// error is what the generator said: a construct it does not translate yet, by name, or what LLVM
+/// found wrong.
+pub fn object(
+    generator: &Path,
+    mir: &str,
+    files: &[Option<PathBuf>],
+    root: &Path,
+) -> Result<Vec<u8>, String> {
     let of = |e: std::io::Error, p: &Path| format!("{}: {e}", p.display());
     let text = root.join("program.mir");
     std::fs::write(&text, mir).map_err(|e| of(e, &text))?;
+    let mut names = String::new();
+    for f in files {
+        names.extend(f.iter().map(|p| p.to_string_lossy()));
+        names.push('\0');
+    }
+    let listed = root.join("program.files");
+    std::fs::write(&listed, names).map_err(|e| of(e, &listed))?;
     let made = root.join("llvm.o");
     let search = if cfg!(target_os = "macos") {
         "DYLD_LIBRARY_PATH"
@@ -40,7 +54,7 @@ pub fn object(generator: &Path, mir: &str, root: &Path) -> Result<Vec<u8>, Strin
     let run = Command::new(generator)
         .current_dir(root)
         .env(search, paths)
-        .args(["program.mir", "llvm.o", &host()])
+        .args(["program.mir", "llvm.o", &host(), "program.files"])
         .output()
         .map_err(|e| of(e, generator))?;
     if !run.status.success() {
