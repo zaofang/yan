@@ -1,8 +1,8 @@
 # 0242: The LLVM release backend, what RFC 0082 leaves open
 
-- Status: draft
+- Status: accepted
 - Research: RFC 0057 D3, RFC 0082 D7 and D8 (lead, 2026-11-17), RFC 0097, `selfhost/s0/llvm/README.md` (the binding spike, #1508), `docs/research/2026-11-19-self-hosting-sizing.md`
-- Rows: none yet
+- Rows: pending; each lands with the pull request that implements it
 
 ## Summary
 
@@ -19,7 +19,7 @@ State on main 600bd7f3, 2026-12-31: `yan build --emit mir` prints the MIR that C
 
 Nothing measured since then speaks for the second: the spike was a go, the C calls it missed now work (#2150), and printed MIR exists. S0 (#852) has to close first, which is one pull request here.
 
-- Decision:
+- Decision: option 1, as recommended (2026-12-31, under standing acceptance, #2437)
 - Row: R1049 stands
 
 ### D2: the LLVM version is rustc's
@@ -27,9 +27,9 @@ Nothing measured since then speaks for the second: the spike was a go, the C cal
 1. The version `rustc -vV` names, now 22.1.6, changed only together with the Rust toolchain (recommended). LLVM must read the bitcode of `yan-rt` for D3, and Rust's documentation asks for a linker at least as new as every compiler involved, best the same version.
 2. 18.1.3, which the spike pins because Ubuntu 24.04 ships it. It cannot read the bitcode of a rustc built on LLVM 22, so release code would call the runtime for every list and string operation.
 
-LLVM comes from its own release archive, pinned by hash in `selfhost/llvm.toml`.
+LLVM comes from its own release archive, pinned by hash in `selfhost/llvm.toml`, which CI checks when it installs it. A move to another version is a pull request of its own, with the full differential run.
 
-- Decision:
+- Decision: option 1, as recommended (2026-12-31, under standing acceptance, #2437)
 - Row:
 
 ### D3: the runtime takes part in link-time optimization
@@ -38,7 +38,7 @@ LLVM comes from its own release archive, pinned by hash in `selfhost/llvm.toml`.
 2. `yan-rt` as object code only. It works from the first day, and is what D3 starts with, but each `list[i]` that goes through the runtime stays a call.
 3. The generator writes small runtime operations inline. That is a second implementation of each, against practice 12.
 
-- Decision:
+- Decision: option 1, as recommended (2026-12-31, under standing acceptance, #2437)
 - Row:
 
 ### D4: calling convention
@@ -48,7 +48,7 @@ LLVM comes from its own release archive, pinned by hash in `selfhost/llvm.toml`.
 
 `main`, callbacks from C and task entries keep C-convention wrappers, as in Cranelift code.
 
-- Decision:
+- Decision: option 1, as recommended (2026-12-31, under standing acceptance, #2437)
 - Row:
 
 ### D5: facts for the optimizer come last, and from MIR
@@ -58,7 +58,7 @@ R383 lists what the generator must tell LLVM: `noalias`, `nonnull`, ranges, `mem
 1. Every program agrees with the interpreter without them first. Then each fact is added on its own, read from the MIR text and never inferred, with a switch that leaves the facts out (recommended). A program that differs with the switch and agrees without it names the fault.
 2. All facts from the first version on. A difference then has two possible causes.
 
-- Decision:
+- Decision: option 1, as recommended (2026-12-31, under standing acceptance, #2437)
 - Row:
 
 ### D6: ThinLTO and profiles run in lld
@@ -68,7 +68,7 @@ R383 lists what the generator must tell LLVM: `noalias`, `nonnull`, ranges, `mem
 
 `yan build --pgo` uses LLVM's own instrumentation and profile format. `yan.lock` pins the hash of the profile.
 
-- Decision:
+- Decision: option 1, as recommended (2026-12-31, under standing acceptance, #2437)
 - Row:
 
 ### D7: Windows is `x86_64-pc-windows-gnu` on the UCRT first
@@ -78,21 +78,24 @@ R383 lists what the generator must tell LLVM: `noalias`, `nonnull`, ranges, `mem
 
 Every `run` case is built on Linux and run under Wine. That shows the code and the runtime work; it does not make Windows a tier 1 target (RFC 0132).
 
-- Decision:
+- Decision: option 1, as recommended (2026-12-31, under standing acceptance, #2437)
 - Row:
 
 ### D8: WebAssembly is `wasm32-freestanding`
 
-Decided on #3085: one module of the `core` and `alloc` tiers that imports nothing, judged as spec 23 says. The part of `yan-rt` those tiers use is built without `std`. `musttail` needs the tail-call feature of WebAssembly, which this target turns on.
+Proposed on #3085: one module of the `core` and `alloc` tiers that imports nothing, judged by the test that #4710 adds to spec 23. The part of `yan-rt` those tiers use is built without `std`. `musttail` needs the tail-call feature of WebAssembly, which this target turns on.
 
-- Decision: #3085 (2026-12-31)
+- Decision: with #4710, which waits for the lead's own word because it changes the text of an M2a criterion. Pull requests 17 and 18 wait for it.
 - Row:
 
 ### D9: the third leg of the differential law
 
-`tools.difftest` runs LLVM code beside the interpreter, the checked machine and Cranelift. It reports from the first generator on, and blocks once no program differs or is refused that Cranelift accepts. CI then needs the pinned LLVM, which is a workflow change and so the lead's to approve.
+1. `tools.difftest` runs LLVM code beside the interpreter, the checked machine and Cranelift. It reports from the first generator on, and blocks once no program differs or is refused that Cranelift accepts (recommended).
+2. It blocks from the first generator on. Then nothing lands until the whole generator is written.
 
-- Decision:
+CI then needs the pinned LLVM, which is a workflow change in a pull request of its own.
+
+- Decision: option 1, as recommended (2026-12-31, under standing acceptance, #2437)
 - Row:
 
 ## Pull requests
@@ -115,7 +118,7 @@ Decided on #3085: one module of the `core` and `alloc` tiers that imports nothin
 | 14 | The Windows target, under Wine | 9, 13 |
 | 15 | The `wasm32` layout entry and `--target` (#4697) | |
 | 16 | The `core` and `alloc` tiers apart from `std` (#3083) | |
-| 17 | The runtime of those tiers without `std` | 16 |
+| 17 | The runtime of those tiers without `std` | 16, #4710 |
 | 18 | The `wasm32-freestanding` target and its test | 9, 15, 17 |
 
 The longest chain is 1, 3, 5, 6, 9, 11, 12: seven. Beside it, 2, 4, 7, 8, 13, 15 and 16 can run at the same time as something else, so three sessions can work at once and a fourth would mostly wait. Speed against Rust (R389) can be measured from 11 on.

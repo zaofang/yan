@@ -252,4 +252,4 @@ conformance case in the same PR set.
 | [0238](0238-a-value-with-its-own-drop-is-not-copied.md) | A value with its own `Drop` is not copied | accepted | R1583 |
 | [0239](0239-owned-c-pointers.md) | `Owned` C pointers | accepted | R1584 |
 | [0240](0240-callbacks-from-c.md) | Closures passed to C | accepted | R1585 |
-| [0242](0242-llvm-release-backend.md) | The LLVM release backend, what RFC 0082 leaves open | draft | pending |
+| [0242](0242-llvm-release-backend.md) | The LLVM release backend, what RFC 0082 leaves open | accepted | pending |
