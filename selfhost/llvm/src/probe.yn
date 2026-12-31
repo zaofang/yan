@@ -19,6 +19,7 @@ made(path: str) -> str fail str uses llvm =
   counted(&m)
   tail_calls(&m)
   control(&m)
+  lines(&m)
   let text = ffi.llvm.text(m)
   ffi.llvm.verify(m)?
   ffi.llvm.optimize(&m, target, "default<O2>")?
@@ -43,6 +44,24 @@ ints(var m: ffi.llvm.Module) uses llvm =
     let y = ffi.llvm.param(&m, f, 1)
     let r = ffi.llvm.int_op(&m, op, a: x, b: y)
     ffi.llvm.ret(&m, Some(r))
+
+--- `placed(a, b) -> i64` adds, with debug information: from line 3 of `src/a.yn`, its addition on line 7 of `src/b.yn`.
+lines(var m: ffi.llvm.Module) uses llvm =
+  let word = ffi.llvm.int_ty(&m, 64)
+  let a = ffi.llvm.source_file(&m, "/pkg/src/a.yn")
+  let b = ffi.llvm.source_file(&m, "/pkg/src/b.yn")
+  ffi.llvm.debug_info(&m, a)
+  let f = start(&m, "placed", word, [word.copy(), word.copy()])
+  let whole = ffi.llvm.describe(&m, f, "a.placed", file: a, line: 3)
+  let inner = ffi.llvm.part_in(&m, whole, file: b)
+  ffi.llvm.from_line(&m, Some(inner), 7)
+  let x = ffi.llvm.param(&m, f, 0)
+  let y = ffi.llvm.param(&m, f, 1)
+  let r = ffi.llvm.int_op(&m, ffi.llvm.IAdd(), a: x, b: y)
+  ffi.llvm.from_line(&m, Some(whole), 4)
+  ffi.llvm.ret(&m, Some(r))
+  ffi.llvm.from_line(&m, None, 0)
+  ffi.llvm.debug_info_ends(&m)
 
 --- `tests(a, b)`: one bit for each comparison that holds, `eq` lowest.
 int_tests(var m: ffi.llvm.Module) uses llvm =

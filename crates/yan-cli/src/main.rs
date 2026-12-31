@@ -2546,7 +2546,8 @@ fn native_refusal(file: &str, files: &[(String, PathBuf)], r: &yan_mir::Refusal)
         .and_then(|i| yan_db::file_of_item(files, i))
         .map_or_else(|| file.to_owned(), |p| p.display().to_string());
     let src = std::fs::read_to_string(&path).unwrap_or_default();
-    let d = yan_db::refusal_record(&path, &src, &r.what, r.at, r.code);
+    let at = r.at.map(yan_diag::Span::unlinked);
+    let d = yan_db::refusal_record(&path, &src, &r.what, at, r.code);
     match &r.item {
         Some(item) => d.with_item(item.as_str()),
         None => d,

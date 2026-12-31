@@ -9,6 +9,7 @@
 INT(add) INT(sub) INT(mul) INT(udiv) INT(sdiv) INT(urem) INT(srem) INT(shl) INT(lshr) INT(ashr)
 INT(and) INT(or) INT(xor)
 int64_t tests(int64_t, int64_t), ftests(double, double), memory(int64_t), total(int64_t),
+    placed(int64_t, int64_t),
     count(int64_t),
     pick(int64_t, int64_t, int64_t);
 double f_add(double, double), f_sub(double, double), f_mul(double, double), f_div(double, double),
@@ -64,6 +65,7 @@ int main(void) {
   same("memory", memory(2), 119);
   same("total", total(40), 40);
   same("total again", total(2), 42);
+  same("placed", placed(20, 22), 42);
   same("count", count(100000001), 0);
   same("pick 0", pick(0, 40, 2), 42);
   same("pick 0 over", pick(0, INT64_MAX, 2), INT64_MAX);

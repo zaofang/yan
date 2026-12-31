@@ -52,13 +52,22 @@ pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Databas
     };
     let release = build == yan_core::build_mode::BuildMode::UncheckedProven;
     let generator = release.then(llvm::generator).flatten();
+    // Absolute, as `source` is: a debugger takes a relative path from the source's directory.
+    let file_of = |item: &str| {
+        let file = yan_db::file_of_item(&files, item)?;
+        Some(std::path::absolute(file).unwrap_or_else(|_| file.to_path_buf()))
+    };
     let build = |root: &Path| -> Result<Vec<u8>, String> {
         let object = match &generator {
-            Some(g) => llvm::object(g, &program.to_string(), root)?,
-            None => yan_cg_cranelift::compile_object_debug_in(&program, &source, &|item| {
-                yan_db::file_of_item(&files, item).map(Path::to_path_buf)
-            })
-            .map_err(|what| format!("not supported yet: {what}"))?,
+            Some(g) => {
+                let of_each = program.funcs.iter().map(|f| file_of(&f.name));
+                let files: Vec<_> = std::iter::once(Some(source.clone()))
+                    .chain(of_each)
+                    .collect();
+                llvm::object(g, &program.to_string(), &files, root)?
+            }
+            None => yan_cg_cranelift::compile_object_debug_in(&program, &source, &file_of)
+                .map_err(|what| format!("not supported yet: {what}"))?,
         };
         let bin = root.join("bin");
         std::fs::create_dir(&bin).map_err(|e| format!("{}: {e}", bin.display()))?;

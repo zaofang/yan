@@ -22,6 +22,7 @@ the MIR text that `yan build --emit mir` prints. `yan build --release` runs it a
 ```sh
 uv run python -m tools.mir_parity     # the MIR reader against `crates/yan-mir`
 uv run python -m tools.llvm_probe     # the LLVM package, on both backends
+uv run python -m tools.llvm_debug     # what a debugger finds in a release build, by LLVM and by Cranelift
 uv run python -m tools.llvm_gen       # builds the generator and puts it beside target/release/yan
 uv run python -m tools.difftest --llvm-only
 ```
