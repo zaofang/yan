@@ -298,6 +298,26 @@ jobs:
       - run: >-
           uv run python -m tools.llvm_probe
           --yan ${{ github.workspace }}/target/release/yan
+      # Release builds go through LLVM (RFC 0242 D9). Every program that Cranelift builds must do there what it does
+      # on the interpreter, and leave no block; a debugger must find its lines; and a build must give the same bytes
+      # whatever the directory, the thread count and the cache. No allowlist: a divergence is a miscompilation. Not on
+      # pull requests; the merge queue gates it.
+      - if: github.event_name != 'pull_request'
+        run: >-
+          uv run python -m tools.llvm_gen
+          --yan ${{ github.workspace }}/target/release/yan
+      - if: github.event_name != 'pull_request'
+        run: >-
+          uv run python -m tools.difftest --llvm-only
+          --yan ${{ github.workspace }}/target/release/yan
+      - if: github.event_name != 'pull_request'
+        run: >-
+          uv run python -m tools.llvm_debug
+          --yan ${{ github.workspace }}/target/release/yan
+      - if: github.event_name != 'pull_request'
+        run: >-
+          uv run python -m tools.llvm_lto
+          --yan ${{ github.workspace }}/target/release/yan
       # The compiler parts written in Yan (R1044, RFC 0242), built by yan, print what the Rust ones print: the
       # Yan Core reader and the MIR reader. Not on pull requests; the merge queue gates it.
       - if: github.event_name != 'pull_request'
