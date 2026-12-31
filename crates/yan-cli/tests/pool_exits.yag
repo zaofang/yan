@@ -1,0 +1,49 @@
+"""Parts of a `par` that run although an earlier one leaves, and one that leaves after another made a value."""
+
+class R:
+    s: str
+    xs: list[str]
+
+def work(n: int) -> int:
+    x = 1
+    for i in range(n):
+        x = (x * 31 + i) % 1_000_003
+    return x
+
+def slow(n: int) -> int fail str:
+    if work(30_000) >= 0 and n > 0:
+        fail f"stop {n}"
+    return n
+
+def made(n: int) -> R:
+    return R(s=f"r{n}", xs=[f"a{n}", f"b{n}"])
+
+def mapped(n: int) -> dict[str, list[str]]:
+    return {f"k{n}": [f"v{n}"]}
+
+def quick(n: int) -> int fail list[str]:
+    if n > 0:
+        fail [f"quick {n}", f"q{n}"]
+    return n
+
+def all_kinds(n: int) -> int fail str | list[str]:
+    par:
+        a = slow(n)?
+        r = made(n)
+        d = mapped(n)
+        b = quick(n)?
+    return a + b + r.xs.len() + d.len()
+
+def back(n: int) -> list[str]:
+    ys = [f"n{n}", f"m{n}"]
+    par:
+        zs = made(n)
+        if n > 0:
+            return ys
+    return zs.xs
+
+def main() uses io:
+    for i in range(4):
+        r = all_kinds(1) else e -> 0
+        io.print(f"{i} {r}")
+    io.print(f"{back(1)}")
