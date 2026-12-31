@@ -370,3 +370,19 @@ fn a_type_parameter_named_like_a_module_type_is_e230() {
     let yn_src = "type E = { x: int }\n\nfirst[E](tag: E) -> E = tag\n";
     assert_eq!(e230(&yn(yn_src)).len(), 1, "{:?}", errors(&yn(yn_src)));
 }
+
+/// A field's type may be `dyn` of a trait of the module, declared before or after it (R1004, #4794).
+#[test]
+fn a_field_may_be_dyn_of_a_module_trait() {
+    let src = "
+type Wrap[A] = { d: dyn Probe, a: A }
+
+type Shape = One(d: dyn Probe) | Two(ds: List[dyn Probe])
+
+trait Probe
+  look(self) -> bool
+
+type Bad = { d: dyn Lost }
+";
+    assert_eq!(errors(&yn(src)), ["E200 9:1 unresolved trait `Lost`"]);
+}
