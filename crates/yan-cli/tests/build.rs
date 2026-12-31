@@ -5,6 +5,7 @@ mod common;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 fn cases(dir: &Path, out: &mut Vec<PathBuf>) {
     let mut entries: Vec<_> = std::fs::read_dir(dir)
@@ -31,6 +32,44 @@ fn shown(who: &str, o: &Output) -> String {
     )
 }
 
+/// Whether `file` builds. A built program must then do what the interpreter does.
+fn matches_the_interpreter(yan: &Path, file: &Path, exe: &Path) -> bool {
+    let build = Command::new(yan)
+        .arg("build")
+        .arg(file)
+        .arg("-o")
+        .arg(exe)
+        .output()
+        .unwrap();
+    if !build.status.success() {
+        return false;
+    }
+    let expect = Command::new(yan)
+        .arg("run")
+        .arg(file)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    let run = Command::new(exe)
+        .env("YAN_REPORT_LIVE", "1")
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    let case = file.display();
+    assert!(
+        run.stdout == expect.stdout && run.status.code() == expect.status.code(),
+        "{case}: the built program differs from the interpreter\n{}{}",
+        shown("interpreter", &expect),
+        shown("built", &run)
+    );
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    if run.status.success() {
+        assert!(stderr.contains("live: 0\n"), "{case}: leaked\n{stderr}");
+    }
+    let _ = std::fs::remove_file(exe);
+    true
+}
+
 #[test]
 fn built_programs_match_the_interpreter() {
     let yan = common::yan();
@@ -41,47 +80,25 @@ fn built_programs_match_the_interpreter() {
     // all of them held about 20 GB of the temp directory at the end of a run (#2613).
     let dir = common::TempDir::new("yan-build-test");
 
-    let (mut built, mut skipped) = (0, 0);
-    for file in files {
-        let name = file.file_stem().unwrap().to_string_lossy().into_owned();
-        let exe = dir.join(&name);
-        let build = Command::new(yan)
-            .arg("build")
-            .arg(&file)
-            .arg("-o")
-            .arg(&exe)
-            .output()
-            .unwrap();
-        if !build.status.success() {
-            skipped += 1;
-            continue;
+    let next = AtomicUsize::new(0);
+    let built = AtomicUsize::new(0);
+    // `.config/nextest.toml` gives this test every slot, so it runs beside no other.
+    let workers = std::thread::available_parallelism().map_or(2, |n| n.get());
+    std::thread::scope(|s| {
+        for _ in 0..workers {
+            s.spawn(|| {
+                while let Some(file) = files.get(next.fetch_add(1, Relaxed)) {
+                    let name = file.strip_prefix(&root).unwrap().with_extension("");
+                    let exe = dir.join(name.to_string_lossy().replace('/', "."));
+                    if matches_the_interpreter(yan, file, &exe) {
+                        built.fetch_add(1, Relaxed);
+                    }
+                }
+            });
         }
-        let expect = Command::new(yan)
-            .arg("run")
-            .arg(&file)
-            .stdin(Stdio::null())
-            .output()
-            .unwrap();
-        let run = Command::new(&exe)
-            .env("YAN_REPORT_LIVE", "1")
-            .stdin(Stdio::null())
-            .output()
-            .unwrap();
-        let case = file.display();
-        assert!(
-            run.stdout == expect.stdout && run.status.code() == expect.status.code(),
-            "{case}: the built program differs from the interpreter\n{}{}",
-            shown("interpreter", &expect),
-            shown("built", &run)
-        );
-        let stderr = String::from_utf8_lossy(&run.stderr);
-        if run.status.success() {
-            assert!(stderr.contains("live: 0\n"), "{case}: leaked\n{stderr}");
-        }
-        let _ = std::fs::remove_file(&exe);
-        built += 1;
-    }
-    eprintln!("built {built}, not yet native {skipped}");
+    });
+    let built = built.into_inner();
+    eprintln!("built {built}, not yet native {}", files.len() - built);
     assert!(built >= 20, "only {built} run cases build");
 }
 
