@@ -1,0 +1,39 @@
+-- spec: 17.2, 10.2
+-- rows: R1342
+-- note: a method that an impl gives a generic record or sum, a number or a `str` is found before this module's function of the same name, which only `both(b)` calls, on a place, a literal, an operator and a conditional alike; the call ran the function (#4803)
+-- stdout:
+-- 1 2 3 4
+-- 1 3 3 4 4
+-- 0
+
+trait Doer
+  both(self) -> int
+
+type Pair[T] = { v: T }
+
+type Either[T] = One(v: T) | Other(v: T)
+
+impl[T] Doer for Pair[T]
+  both(self) -> int = 1
+
+impl[T] Doer for Either[T]
+  both(self) -> int = 2
+
+impl Doer for int
+  both(self) -> int = 3
+
+impl Doer for str
+  both(self) -> int = 4
+
+both(b: Pair[int]) -> int = b.v
+
+main() uses io =
+  let b = Pair(v: 0)
+  let e: Either[int] = One(v: 1)
+  let n = 3
+  let s = "a"
+  io.print("\(b.both()) \(e.both()) \(n.both()) \(s.both())")
+  io.print(
+      "\(Pair(v: 0).both()) \(3.both()) \((n + 1).both()) \("a".both()) \((if n > 2 then "b" else s).both())",
+  )
+  io.print("\(both(b))")

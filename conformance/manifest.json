@@ -31556,6 +31556,22 @@
    "exit": 0
   },
   {
+   "path": "yn/run/items/impl_method_before_module_function.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "17.2",
+    "10.2"
+   ],
+   "rows": [
+    "R1342"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1 2 3 4\n1 3 3 4 4\n0\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/items/marker_header.yn",
    "kind": "run",
    "milestone": "M3",
