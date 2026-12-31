@@ -5,6 +5,8 @@
 
 use crate::elem::Stored;
 use crate::json::{self, Json, Pos, Reason};
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 use crate::wireslots::{Heap, Raw};
 
 /// The tag key of a sum's object, `@wire(tag: ...)` or `tag` (R886).
@@ -88,16 +90,16 @@ fn encode_key(layout: &crate::map::Layout, slots: &[Slot]) -> Vec<u8> {
     struct Decoded<'a>(&'a [Slot]);
 
     impl crate::map::Blocks for Decoded<'_> {
-        type Err = std::convert::Infallible;
+        type Err = core::convert::Infallible;
 
-        fn text(&self, word: u64) -> Result<std::borrow::Cow<'_, str>, Self::Err> {
+        fn text(&self, word: u64) -> Result<alloc::borrow::Cow<'_, str>, Self::Err> {
             let Slot::Str(s) = &self.0[word as usize] else {
                 unreachable!("a text slot")
             };
-            Ok(std::borrow::Cow::Borrowed(s))
+            Ok(alloc::borrow::Cow::Borrowed(s))
         }
 
-        fn bytes(&self, _: u64) -> Result<std::borrow::Cow<'_, [u8]>, Self::Err> {
+        fn bytes(&self, _: u64) -> Result<alloc::borrow::Cow<'_, [u8]>, Self::Err> {
             unreachable!("the supported decoded key layouts have no byte blocks")
         }
     }

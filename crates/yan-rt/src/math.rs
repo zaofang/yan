@@ -2,7 +2,9 @@
 //! nearest. The exact operations round in every mode by computing the exact value as a big
 //! integer times a power of two and rounding it once.
 
-use std::cmp::Ordering;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
+use core::cmp::Ordering;
 
 use num_bigint::BigUint;
 use num_traits::{One, ToPrimitive, Zero};

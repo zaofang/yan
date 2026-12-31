@@ -2,6 +2,8 @@
 //! its length in bytes. Both ends of a view fall on char boundaries, so its bytes are a `str`.
 
 use crate::abi::str_block;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 
 /// The `len` bytes of `s` from `start`, which are on char boundaries.
 pub fn run(s: &str, start: i64, len: i64) -> &str {

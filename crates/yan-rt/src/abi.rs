@@ -1,17 +1,20 @@
 //! The C-ABI entry points native code calls (R561).
 
-use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
-use std::io::Write;
-use std::sync::{Mutex, OnceLock};
+#[allow(unused_imports)]
+use crate::os::prelude::*;
+use crate::os::{HashMap, HashSet};
+use crate::os::{Mutex, OnceLock};
+use core::cell::RefCell;
 
 use crate::elem::Stored;
+#[cfg(feature = "hosted")]
+pub use crate::hostabi::*;
 
 /// # Safety
 /// `ptr` points to `len` bytes of UTF-8.
 unsafe fn text<'a>(ptr: *const u8, len: usize) -> &'a str {
     // SAFETY: the caller's contract.
-    unsafe { std::str::from_utf8_unchecked(std::slice::from_raw_parts(ptr, len)) }
+    unsafe { core::str::from_utf8_unchecked(core::slice::from_raw_parts(ptr, len)) }
 }
 
 /// `std.io.print`: the text and a newline on stdout.
@@ -99,10 +102,10 @@ pub enum PanicOperand {
 
 static PANIC_FIELDS: Mutex<Vec<(&'static str, PanicOperand)>> = Mutex::new(Vec::new());
 
-thread_local! {
+crate::os::per_thread! {
     // A sibling must not overwrite these between decoding the operands and formatting the panic.
-    static WORKER_PANIC_FIELDS: std::cell::RefCell<Vec<(&'static str, PanicOperand)>> =
-        const { std::cell::RefCell::new(Vec::new()) };
+    static WORKER_PANIC_FIELDS: core::cell::RefCell<Vec<(&'static str, PanicOperand)>> =
+        const { core::cell::RefCell::new(Vec::new()) };
 }
 
 /// The operand fields of the panic being reported (R796, R883).
@@ -189,7 +192,7 @@ pub fn key_fields(hash: u64, ty: &str) -> Vec<(&'static str, PanicOperand)> {
 /// `rec` points to `3 * n` words as for [`yan_rt_panic_fields`].
 unsafe fn decode_fields(n: u64, rec: *const u64) -> Vec<(&'static str, PanicOperand)> {
     // SAFETY: the caller's contract.
-    let words = unsafe { std::slice::from_raw_parts(rec, 3 * n as usize) };
+    let words = unsafe { core::slice::from_raw_parts(rec, 3 * n as usize) };
     words
         .chunks(3)
         .map(|w| {
@@ -215,7 +218,7 @@ unsafe fn decode_fields(n: u64, rec: *const u64) -> Vec<(&'static str, PanicOper
 fn unhex(s: &str) -> [u8; 32] {
     let mut out = [0u8; 32];
     for (o, p) in out.iter_mut().zip(s.as_bytes().chunks(2)) {
-        *o = u8::from_str_radix(std::str::from_utf8(p).unwrap_or("0"), 16).unwrap_or(0);
+        *o = u8::from_str_radix(core::str::from_utf8(p).unwrap_or("0"), 16).unwrap_or(0);
     }
     out
 }
@@ -366,156 +369,16 @@ pub unsafe extern "C" fn yan_rt_print_str(s: *const String) {
 /// `s` is a `Str` block that nothing uses afterwards.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_fail_main(s: *mut String, code: i64) -> ! {
-    let _ = std::io::stdout().flush();
+    crate::os::flush();
     // SAFETY: the caller's contract.
-    eprintln!("{}", unsafe { &*s });
+    crate::os::eprintln!("{}", unsafe { &*s });
     // SAFETY: the caller's contract.
     unsafe { yan_rt_str_free(s) };
     yan_rt_exit(code)
 }
 
-/// `std.io.read_line`: the next stdin line without its terminator, or null at end of input. A read
-/// error stops the program as the interpreter and the machine do (#2522).
-#[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_read_line() -> *mut String {
-    match read_line() {
-        Ok(l) => l.map_or(std::ptr::null_mut(), |l| str_block(&l)),
-        Err(e) => crate::actor::unsupported(&stdin_reason(&e)),
-    }
-}
-
-/// The next stdin line without its terminator, `None` at end of input, or the read error (stdin that
-/// is not UTF-8, for one).
-pub fn read_line() -> std::io::Result<Option<String>> {
-    read_line_from(&mut std::io::stdin().lock())
-}
-
-/// [`read_line`] from `r`, which stands for stdin.
-pub fn read_line_from(r: &mut dyn std::io::BufRead) -> std::io::Result<Option<String>> {
-    let mut line = String::new();
-    if r.read_line(&mut line)? == 0 {
-        return Ok(None);
-    }
-    let line = line.strip_suffix('\n').unwrap_or(&line);
-    Ok(Some(line.strip_suffix('\r').unwrap_or(line).to_string()))
-}
-
-/// What every backend reports when stdin cannot be read: `stdin: <error>` (#2522).
-pub fn stdin_reason(e: &std::io::Error) -> String {
-    format!("stdin: {e}")
-}
-
-/// `std.io.read_all`: the rest of stdin. A read error stops the program as the interpreter and the
-/// machine do (#2522).
-#[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_read_all() -> *mut String {
-    match read_all() {
-        Ok(s) => str_block(&s),
-        Err(e) => crate::actor::unsupported(&stdin_reason(&e)),
-    }
-}
-
-/// The rest of stdin, or the read error (stdin that is not UTF-8, for one).
-pub fn read_all() -> std::io::Result<String> {
-    read_all_from(&mut std::io::stdin().lock())
-}
-
-/// [`read_all`] from `r`, which stands for stdin.
-pub fn read_all_from(r: &mut dyn std::io::Read) -> std::io::Result<String> {
-    let mut s = String::new();
-    r.read_to_string(&mut s)?;
-    Ok(s)
-}
-
-thread_local! {
-    static FS_REASON: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
-}
-
-/// `std.fs.read` on the host: the file's text, or null with the reason kept for [`yan_rt_fs_reason`].
-///
-/// # Safety
-/// `path` is a `Str` block.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_fs_read(path: *const String) -> *mut String {
-    // SAFETY: the caller's contract.
-    match fs_read(unsafe { &*path }) {
-        Ok(s) => str_block(&s),
-        Err(reason) => {
-            set_fs_reason(reason);
-            std::ptr::null_mut()
-        }
-    }
-}
-
-/// The text of the real file at `path`, or the reason it could not be read.
-pub fn fs_read(path: &str) -> Result<String, String> {
-    fs_read_os(path.as_bytes())
-}
-
-/// The text of the real file whose path is the platform string `path` (an `OsStr`'s bytes).
-pub fn fs_read_os(path: &[u8]) -> Result<String, String> {
-    std::fs::read_to_string(host_path(path)?).map_err(fs_reason_of)
-}
-
-/// `std.fs.list_dir` on the host: the entries of the directory, as a `list[Path]` block, or null
-/// with the reason kept for [`yan_rt_fs_reason`].
-///
-/// # Safety
-/// `path` is a `Str` block.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_fs_list_dir(path: *const String) -> *mut List {
-    // SAFETY: the caller's contract.
-    let path = unsafe { &*path };
-    entries_list(path, fs_list_dir(path))
-}
-
-/// The entry names of the real directory at `path`, or the reason it could not be listed. A name
-/// that is not UTF-8 fails with `NotUnicode` (R591).
-pub fn fs_list_dir(path: &str) -> Result<Vec<String>, String> {
-    utf8_names(fs_names(path.as_bytes())?)
-}
-
-/// The entry names of the real directory at the platform string `path`, each as its platform
-/// bytes, unsorted and without `.` and `..`.
-pub fn fs_names(path: &[u8]) -> Result<Vec<Vec<u8>>, String> {
-    let rd = std::fs::read_dir(host_path(path)?).map_err(fs_reason_of)?;
-    rd.map(|e| Ok(os_bytes(e.map_err(fs_reason_of)?.file_name())))
-        .collect()
-}
-
-/// Entry names as text; a name that is not UTF-8 fails with `NotUnicode` (R591).
-pub fn utf8_names(names: Vec<Vec<u8>>) -> Result<Vec<String>, String> {
-    names
-        .into_iter()
-        .map(|n| String::from_utf8(n).map_err(|_| "NotUnicode".to_owned()))
-        .collect()
-}
-
-/// The host path of a platform string: its bytes on Unix; elsewhere only UTF-8 names a file.
-#[cfg(unix)]
-fn host_path(path: &[u8]) -> Result<&std::path::Path, String> {
-    use std::os::unix::ffi::OsStrExt;
-    Ok(std::path::Path::new(std::ffi::OsStr::from_bytes(path)))
-}
-
-#[cfg(not(unix))]
-fn host_path(path: &[u8]) -> Result<&std::path::Path, String> {
-    std::str::from_utf8(path)
-        .map(std::path::Path::new)
-        .map_err(|_| "NotUnicode".to_owned())
-}
-
-/// A host name as a platform string's bytes: the raw bytes on Unix, WTF-8 elsewhere.
-fn os_bytes(name: std::ffi::OsString) -> Vec<u8> {
-    name.into_encoded_bytes()
-}
-
-fn fs_reason_of(e: std::io::Error) -> String {
-    match e.kind() {
-        std::io::ErrorKind::NotFound => "not found".to_owned(),
-        std::io::ErrorKind::PermissionDenied => "permission denied".to_owned(),
-        _ => e.to_string(),
-    }
+crate::os::per_thread! {
+    static FS_REASON: core::cell::RefCell<String> = const { core::cell::RefCell::new(String::new()) };
 }
 
 /// What `list_dir(dir)` returns for the entry `names`: each joined onto `dir` with `/`, sorted by
@@ -555,7 +418,7 @@ pub fn dir_entry_list(dir: &[u8], names: Result<Vec<Vec<u8>>, String>) -> *mut L
         }
         Err(reason) => {
             set_fs_reason(reason);
-            std::ptr::null_mut()
+            core::ptr::null_mut()
         }
     }
 }
@@ -569,7 +432,7 @@ pub fn entries_list(dir: &str, names: Result<Vec<String>, String>) -> *mut List 
         }
         Err(reason) => {
             set_fs_reason(reason);
-            std::ptr::null_mut()
+            core::ptr::null_mut()
         }
     }
 }
@@ -1170,7 +1033,7 @@ pub unsafe extern "C" fn yan_rt_list_new(size: u64, layout: *const String) -> *m
 /// # Safety
 /// `layout` is null or a literal's `Str` block.
 unsafe fn stored(size: u64, layout: *const String) -> Stored {
-    thread_local! {
+    crate::os::per_thread! {
         /// By address: a literal's block lives for the whole run.
         static BY_LITERAL: RefCell<HashMap<usize, Stored>> = RefCell::default();
     }
@@ -1305,12 +1168,12 @@ pub unsafe extern "C" fn yan_rt_list_reverse(l: *mut List) {
 /// `YAN_REPORT_LIVE` set or under `yan run --report-live`, `live: N` goes to stderr first.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_exit(code: i64) -> ! {
-    let _ = std::io::stdout().flush();
+    crate::os::flush();
     crate::actor::end_root();
     if crate::heap::reports_live_at_exit() {
-        eprintln!("live: {}", crate::heap::live_blocks());
+        crate::os::eprintln!("live: {}", crate::heap::live_blocks());
     }
-    std::process::exit(code as i32)
+    crate::os::exit(code as i32)
 }
 
 /// `words` zeroed words: a closure's captures. A header word before them holds the count.
@@ -1346,15 +1209,15 @@ pub extern "C" fn yan_rt_closure_alloc(words: u64, drop: u64, copy: u64) -> *mut
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_closure_copy(p: *const u64) -> *mut u64 {
     if p.is_null() {
-        return std::ptr::null_mut();
+        return core::ptr::null_mut();
     }
     // SAFETY: both allocation entry points write the header before `p`; `words` words follow.
     unsafe {
         let (copy, drop, words) = (*p.sub(3), *p.sub(2), *p.sub(1));
         let q = yan_rt_closure_alloc(words, drop, copy);
-        std::ptr::copy_nonoverlapping(p, q, words as usize);
+        core::ptr::copy_nonoverlapping(p, q, words as usize);
         if copy != 0 {
-            let copy: extern "C" fn(u64, u64, u64) = std::mem::transmute(copy as usize);
+            let copy: extern "C" fn(u64, u64, u64) = core::mem::transmute(copy as usize);
             copy(0, 0, q as u64);
         }
         q
@@ -1393,7 +1256,7 @@ pub unsafe extern "C" fn yan_rt_free_env(p: *mut u64) {
     unsafe {
         let drop = *p.sub(2);
         if drop != 0 {
-            let drop: extern "C" fn(u64, u64, u64) = std::mem::transmute(drop as usize);
+            let drop: extern "C" fn(u64, u64, u64) = core::mem::transmute(drop as usize);
             drop(0, 0, p as u64);
         }
         release_env(p as usize);
@@ -1409,7 +1272,7 @@ unsafe fn release_env(p: usize) {
     unsafe {
         let head = (p as *mut u64).sub(ENV_HEAD);
         let n = *head.add(ENV_HEAD - 1) as usize + ENV_HEAD;
-        drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(head, n)));
+        drop(Box::from_raw(core::ptr::slice_from_raw_parts_mut(head, n)));
     }
 }
 
@@ -1472,7 +1335,7 @@ pub(crate) unsafe fn codec_input<'a>(ptr: *const u64, width: usize) -> &'a [u64]
         );
     }
     // SAFETY: all width initialized words belong to the live block.
-    unsafe { std::slice::from_raw_parts(ptr, width) }
+    unsafe { core::slice::from_raw_parts(ptr, width) }
 }
 
 /// Store a codec result only if its layout agrees with the caller's allocation.
@@ -1556,7 +1419,7 @@ pub unsafe extern "C-unwind" fn yan_rt_json_dump_value(
 ) -> *mut String {
     let indent = (has_indent == 0).then(|| usize::try_from(indent).unwrap_or(0));
     // SAFETY: the caller's contract.
-    let w = unsafe { std::slice::from_raw_parts(v, crate::jsonslots::VALUE_WIDTH) };
+    let w = unsafe { core::slice::from_raw_parts(v, crate::jsonslots::VALUE_WIDTH) };
     // SAFETY: as above.
     match unsafe { crate::jsonslots::dump_value(w, indent) } {
         Ok(s) => str_block(&s),
@@ -1572,7 +1435,7 @@ pub unsafe extern "C-unwind" fn yan_rt_json_dump_value(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_json_error_show(v: *const u64) -> *mut String {
     // SAFETY: the caller's contract.
-    let w = unsafe { std::slice::from_raw_parts(v, 14) };
+    let w = unsafe { core::slice::from_raw_parts(v, 14) };
     // SAFETY: as above.
     str_block(&unsafe { crate::jsonslots::show_error(w) })
 }
@@ -1598,7 +1461,7 @@ pub unsafe extern "C" fn yan_rt_wire_roundtrip(
         panic_with("wire", "Wire schema does not match the value layout");
     }
     // SAFETY: the caller passes capacity initialized slots.
-    let w = unsafe { std::slice::from_raw_parts(v, capacity) };
+    let w = unsafe { core::slice::from_raw_parts(v, capacity) };
     // SAFETY: as above.
     let (slots, why) = unsafe { crate::wireslots::roundtrip(&sc, w) };
     if slots.len() != capacity {
@@ -1672,7 +1535,7 @@ pub unsafe extern "C-unwind" fn yan_rt_csv_dump(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_csv_error_show(v: *const u64) -> *mut String {
     // SAFETY: the caller's contract.
-    let w = unsafe { std::slice::from_raw_parts(v, crate::csvslots::ERROR_WIDTH) };
+    let w = unsafe { core::slice::from_raw_parts(v, crate::csvslots::ERROR_WIDTH) };
     // SAFETY: as above.
     str_block(&unsafe { crate::csvslots::show_error(w) })
 }
@@ -1728,9 +1591,9 @@ struct Costs {
     next: [u64; 2],
 }
 
-thread_local! {
-    static COSTS: std::cell::RefCell<Costs> = const {
-        std::cell::RefCell::new(Costs {
+crate::os::per_thread! {
+    static COSTS: core::cell::RefCell<Costs> = const {
+        core::cell::RefCell::new(Costs {
             counts: [0; 2],
             stack: Vec::new(),
             next: [u64::MAX; 2],
@@ -1831,7 +1694,7 @@ pub extern "C-unwind" fn yan_rt_rand_seeded_at(seed: i64, algorithm: i64, at: i6
 /// `None`.
 #[unsafe(no_mangle)]
 pub extern "C-unwind" fn yan_rt_rand_state(h: i64) -> *mut Vec<u8> {
-    rand_result(crate::rand::state_of(h)).map_or(std::ptr::null_mut(), leak)
+    rand_result(crate::rand::state_of(h)).map_or(core::ptr::null_mut(), leak)
 }
 
 /// `seeded(state)` (R823): the `value` panic for bytes that are not a `RandState`.

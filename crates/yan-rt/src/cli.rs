@@ -2,8 +2,10 @@
 //! interpreter and native code. The first problem in argument order is the one reported, with
 //! fixed wording.
 
+use crate::os::HashMap;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 use serde_json::Value as J;
-use std::collections::HashMap;
 
 /// A parsed value, before it takes the shape of a record's fields.
 #[derive(Clone, Debug)]
@@ -271,7 +273,7 @@ pub fn parse(prog: &str, r: &J, name: &str, args: &[String]) -> Result<V, CliErr
         let v = match (s(f, "kind"), got.remove(n)) {
             (_, Some(v)) => v,
             ("flag", None) => V::Bool(false),
-            ("rest", None) => V::List(std::mem::take(&mut rest)),
+            ("rest", None) => V::List(core::mem::take(&mut rest)),
             ("opt", None) if f["optional"] == J::Bool(true) => V::Opt(None),
             ("opt", None) => default(f),
             ("cmd", None) => return Err(fail("missing command".into())),

@@ -1,5 +1,7 @@
 //! Scalar conversions.
 
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 /// The panic site of a float-to-integer conversion (`int(x)`, `round(x)`, `trunc_as[T](x)`) whose
 /// operand is NaN or whose result is outside the integer type: kind `overflow` on every backend
 /// (R1123; IEEE 754 clause 5.8 makes it one invalid operation, so it has one kind).
@@ -98,7 +100,7 @@ fn quotient(n: u128, d: u128) -> f64 {
 /// totalOrder with `-0.0` and `0.0` identified and every NaN, whatever its sign and payload, after
 /// every number and equal to every other NaN (#2882). `<`, `<=`, `>` and `>=` on floats are this
 /// order wherever they are written (#2881); `==` stays IEEE.
-pub fn float_cmp(a: f64, b: f64) -> std::cmp::Ordering {
+pub fn float_cmp(a: f64, b: f64) -> core::cmp::Ordering {
     match (a.is_nan(), b.is_nan()) {
         (false, false) => a.partial_cmp(&b).expect("two numbers are ordered"),
         (x, y) => x.cmp(&y),
@@ -166,7 +168,7 @@ pub fn sum_f32(xs: &[f32]) -> f32 {
 }
 
 /// The R382 fold of `xs` from the identity `zero`, `None` when `xs` is empty.
-fn sum_in<F: Copy + std::ops::Add<Output = F> + std::ops::AddAssign>(
+fn sum_in<F: Copy + core::ops::Add<Output = F> + core::ops::AddAssign>(
     xs: &[F],
     zero: F,
 ) -> Option<F> {
@@ -184,7 +186,7 @@ fn sum_in<F: Copy + std::ops::Add<Output = F> + std::ops::AddAssign>(
 }
 
 /// The fixed tree: split at the largest power of two below the length.
-fn tree<F: Copy + std::ops::Add<Output = F>>(xs: &[F]) -> F {
+fn tree<F: Copy + core::ops::Add<Output = F>>(xs: &[F]) -> F {
     match xs.len() {
         1 => xs[0],
         n => {
@@ -213,7 +215,7 @@ mod tests {
         div_i128, f32_arith, f64_of_int, float_cmp, floor_div, floor_mod, sum_f32, sum_f64,
         trunc_in,
     };
-    use std::cmp::Ordering::{Equal, Greater, Less};
+    use core::cmp::Ordering::{Equal, Greater, Less};
 
     /// Floored division matches Python's `//` and `%` and never overflows except at
     /// `i128::MIN // -1` (#2934).

@@ -2,8 +2,10 @@
 //! shared by both backends. A handler value is its index plus one in [`HANDLERS`]; 0 is the
 //! ambient handler, which never fires.
 
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 /// The `never` (`None`) and `sim(seed)` handlers made so far.
-static HANDLERS: std::sync::Mutex<Vec<Option<u64>>> = std::sync::Mutex::new(Vec::new());
+static HANDLERS: crate::os::Mutex<Vec<Option<u64>>> = crate::os::Mutex::new(Vec::new());
 
 /// Whether point `name` fires under `sim(seed)`: one bit of a hash of the seed and the name.
 pub fn fires(seed: u64, name: &str) -> bool {

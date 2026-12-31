@@ -10,6 +10,8 @@
 //! two and `|n| > 2^53` is `m^n * 2^(e*n)` with `m` odd and at least 3, so it has more than 54
 //! significant bits and is neither a binary64 value nor a midpoint between two of them.
 
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 use num_bigint::{BigInt, Sign};
 use num_traits::{One, Zero};
 

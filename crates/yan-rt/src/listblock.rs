@@ -2,9 +2,11 @@
 //! pointer and the count in place (decision #3178 item 2). An element can take no space, so the
 //! count is kept rather than derived from the bytes (#4661).
 
-use std::borrow::Cow;
-use std::mem::{ManuallyDrop, MaybeUninit};
-use std::ops::{Deref, DerefMut};
+#[allow(unused_imports)]
+use crate::os::prelude::*;
+use alloc::borrow::Cow;
+use core::mem::{ManuallyDrop, MaybeUninit};
+use core::ops::{Deref, DerefMut};
 
 use crate::elem::{Elem, Stored};
 
@@ -27,8 +29,8 @@ unsafe impl Send for List {}
 unsafe impl Sync for List {}
 
 /// Byte offsets of the fields native code reads.
-pub const LIST_PTR: usize = std::mem::offset_of!(List, ptr);
-pub const LIST_LEN: usize = std::mem::offset_of!(List, len);
+pub const LIST_PTR: usize = core::mem::offset_of!(List, ptr);
+pub const LIST_LEN: usize = core::mem::offset_of!(List, len);
 
 /// The buffer: words, so that every element is aligned, of which the elements' bytes are
 /// initialized.
@@ -37,7 +39,7 @@ type Buf = Vec<MaybeUninit<u64>>;
 impl List {
     pub fn new(of: Stored) -> Self {
         List {
-            ptr: std::ptr::dangling_mut::<u64>().cast(),
+            ptr: core::ptr::dangling_mut::<u64>().cast(),
             len: 0,
             cap: 0,
             size: of.size(),
@@ -86,12 +88,12 @@ impl List {
 
     fn bytes(&self) -> &[u8] {
         // SAFETY: `ptr` holds `len` initialized elements (dangling when empty).
-        unsafe { std::slice::from_raw_parts(self.ptr, self.len * self.size) }
+        unsafe { core::slice::from_raw_parts(self.ptr, self.len * self.size) }
     }
 
     fn bytes_mut(&mut self) -> &mut [u8] {
         // SAFETY: as in `bytes`, and `self` is borrowed mutably.
-        unsafe { std::slice::from_raw_parts_mut(self.ptr, self.len * self.size) }
+        unsafe { core::slice::from_raw_parts_mut(self.ptr, self.len * self.size) }
     }
 
     /// The elements' images.
@@ -100,7 +102,7 @@ impl List {
             _ if self.size == 0 => vec![0; self.len * self.stride()].into(),
             None => {
                 // SAFETY: the elements are initialized words.
-                unsafe { std::slice::from_raw_parts(self.ptr.cast(), self.len * self.size / 8) }
+                unsafe { core::slice::from_raw_parts(self.ptr.cast(), self.len * self.size / 8) }
                     .into()
             }
             Some(e) => {
@@ -133,7 +135,7 @@ impl List {
             return &[0];
         }
         // SAFETY: the caller's contract.
-        unsafe { std::slice::from_raw_parts(x, self.words()) }
+        unsafe { core::slice::from_raw_parts(x, self.words()) }
     }
 
     /// The slots of the element with image `e` into `out`.
@@ -142,7 +144,7 @@ impl List {
     /// `out` has room for an element's slots.
     pub(crate) unsafe fn give(&self, e: &[u64], out: *mut u64) {
         // SAFETY: the caller's contract; an image has at least `words` slots.
-        unsafe { std::ptr::copy_nonoverlapping(e.as_ptr(), out, self.words()) };
+        unsafe { core::ptr::copy_nonoverlapping(e.as_ptr(), out, self.words()) };
     }
 
     /// A new last element, zero, valid until the list next grows.
@@ -161,7 +163,7 @@ impl List {
                 8 => p.cast::<u64>().write(0),
                 4 => p.cast::<u32>().write(0),
                 1 => p.write(0),
-                _ => std::ptr::write_bytes(p, 0, n),
+                _ => core::ptr::write_bytes(p, 0, n),
             }
             p
         }
@@ -235,7 +237,7 @@ impl List {
         let n = (to - from) * self.size;
         let mut v = ManuallyDrop::new(Buf::with_capacity(n.div_ceil(8)));
         // SAFETY: `n` bytes of the elements, into a buffer with room for them.
-        unsafe { std::ptr::copy_nonoverlapping(bytes[..n].as_ptr(), v.as_mut_ptr().cast(), n) };
+        unsafe { core::ptr::copy_nonoverlapping(bytes[..n].as_ptr(), v.as_mut_ptr().cast(), n) };
         (l.ptr, l.cap, l.len) = (v.as_mut_ptr().cast(), v.capacity(), to - from);
         l
     }
@@ -247,7 +249,7 @@ impl List {
             let at = l.push();
             let e = &self.bytes()[i * n..(i + 1) * n];
             // SAFETY: a new element, in another list's buffer.
-            unsafe { std::ptr::copy_nonoverlapping(e.as_ptr(), at, n) };
+            unsafe { core::ptr::copy_nonoverlapping(e.as_ptr(), at, n) };
         }
         l
     }
@@ -274,9 +276,9 @@ impl List {
             self.free();
             return v;
         }
-        let n = std::mem::take(&mut self.len) * self.size / 8;
-        let cap = std::mem::take(&mut self.cap);
-        let p = std::mem::replace(&mut self.ptr, std::ptr::dangling_mut::<u64>().cast());
+        let n = core::mem::take(&mut self.len) * self.size / 8;
+        let cap = core::mem::take(&mut self.cap);
+        let p = core::mem::replace(&mut self.ptr, core::ptr::dangling_mut::<u64>().cast());
         // SAFETY: the parts came from a `Vec` of words, all initialized, and `self` no longer
         // holds them.
         unsafe { Vec::from_raw_parts(p.cast(), n, cap) }
@@ -299,7 +301,7 @@ impl List {
                     let at = self.push();
                     // SAFETY: a new element of `size` bytes, which nothing else borrows.
                     e.pack(image, unsafe {
-                        std::slice::from_raw_parts_mut(at, self.size)
+                        core::slice::from_raw_parts_mut(at, self.size)
                     });
                 }
             }
@@ -309,8 +311,8 @@ impl List {
     /// Frees the buffer, leaving the list empty.
     fn free(&mut self) {
         self.len = 0;
-        let cap = std::mem::take(&mut self.cap);
-        let p = std::mem::replace(&mut self.ptr, std::ptr::dangling_mut::<u64>().cast());
+        let cap = core::mem::take(&mut self.cap);
+        let p = core::mem::replace(&mut self.ptr, core::ptr::dangling_mut::<u64>().cast());
         // SAFETY: the parts came from a `Buf`, and `self` no longer holds them.
         drop(unsafe { Buf::from_raw_parts(p.cast(), 0, cap) });
     }
@@ -351,7 +353,7 @@ impl DerefMut for Edit<'_> {
 
 impl Drop for Edit<'_> {
     fn drop(&mut self) {
-        let v = std::mem::take(&mut *self.v);
+        let v = core::mem::take(&mut *self.v);
         self.list.put(v);
     }
 }
@@ -411,7 +413,7 @@ mod tests {
         let mut l = List::images(1, vec![1, 2]);
         let mut v = l.edit();
         v.extend(0..1000);
-        std::mem::forget(v);
+        core::mem::forget(v);
         assert!(l.is_empty());
         l.edit().push(7);
         assert_eq!(l.slots()[..], [7]);

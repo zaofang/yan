@@ -1,6 +1,8 @@
 //! `bytes` blocks: a leaked `Vec<u8>`, as `Str` is a leaked `String` (R579 to R585).
 
 use crate::abi::{List, leak, leak_list, str_block};
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 
 /// CPython's repr of a byte string, always single-quoted (R584).
 pub fn repr(b: &[u8]) -> String {
@@ -339,7 +341,7 @@ pub unsafe extern "C-unwind" fn yan_rt_bytes_slice(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_utf8_check(b: *const Vec<u8>) -> i64 {
     // SAFETY: the caller's contract.
-    std::str::from_utf8(unsafe { &*b }).map_or_else(|e| e.valid_up_to() as i64, |_| -1)
+    core::str::from_utf8(unsafe { &*b }).map_or_else(|e| e.valid_up_to() as i64, |_| -1)
 }
 
 /// -1 when `s` is hex of even length, else the index of the first fault.

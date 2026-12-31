@@ -2,7 +2,9 @@
 //! that `@derive(Wire)` accepts. The elaborator builds a [`Schemas`] from a type; std decoders and
 //! the actor transport call [`encode`] and [`decode`] with it.
 
-use std::collections::BTreeMap;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
+use alloc::collections::BTreeMap;
 
 /// A type as `derive(Wire)` sees it.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -278,7 +280,7 @@ fn dec(
         }
         Schema::Str => {
             let n = r.len(lim)?;
-            let x = std::str::from_utf8(r.take(n)?).map_err(|_| WireError::Utf8)?;
+            let x = core::str::from_utf8(r.take(n)?).map_err(|_| WireError::Utf8)?;
             Val::Str(x.to_owned())
         }
         Schema::Bytes => {

@@ -3,7 +3,9 @@
 //! of [`yan_rt_wide`], which panics as the interpreter does: `overflow` and `div_zero` with
 //! their operands (R796), a shift amount outside `0..128` with kind `overflow`.
 
-use std::cell::Cell;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
+use core::cell::Cell;
 
 use crate::abi::{PanicOperand, panic_with, set_panic_fields};
 use crate::panic_text::{Arith, div_zero, generic, overflow};
@@ -298,7 +300,7 @@ pub fn conv(code: i64, a: u128) -> Result<u128, Fail> {
     }
 }
 
-thread_local! {
+crate::os::per_thread! {
     static OUT: Cell<[i64; 2]> = const { Cell::new([0; 2]) };
 }
 

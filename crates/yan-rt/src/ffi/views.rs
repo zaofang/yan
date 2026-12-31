@@ -8,6 +8,8 @@
 //! common length.
 
 use super::INTS;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 
 /// A C scalar of an element, at a byte offset of the C element.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -165,7 +167,7 @@ pub fn unpack(elem: &Elem, buf: &mut [u64], words: &mut [u64]) {
 
 fn bytes_mut(buf: &mut [u64]) -> &mut [u8] {
     // SAFETY: `u8` has no alignment or validity requirement and the length covers `buf` exactly.
-    unsafe { std::slice::from_raw_parts_mut(buf.as_mut_ptr().cast::<u8>(), buf.len() * 8) }
+    unsafe { core::slice::from_raw_parts_mut(buf.as_mut_ptr().cast::<u8>(), buf.len() * 8) }
 }
 
 /// Makes the call `run` of `sym`, which takes the integer arguments, with the views of `plan`:

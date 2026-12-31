@@ -1,5 +1,7 @@
 //! PCT scheduling (RFC 0065 D6, R999), shared by the interpreter and native code.
 
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 /// Probabilistic concurrency testing (Burckhardt et al., ASPLOS 2010): tasks get distinct random
 /// priorities, the highest runnable one runs, and at each of `depth - 1` change points drawn from
 /// the seed the task about to run drops below every initial priority.

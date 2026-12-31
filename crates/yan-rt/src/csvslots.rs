@@ -7,6 +7,8 @@ use crate::csv::{self, Cell, Reason as Kernel};
 use crate::elem::Stored;
 use crate::json::{self, Json};
 use crate::jsonslots::{Slot, get, items, wire, word};
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 use crate::wire::Limits;
 
 /// Slots of a `CsvError`: line, col, row, column, then the reason's tag and every variant's fields.

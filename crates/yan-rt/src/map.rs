@@ -4,10 +4,12 @@
 
 use crate::envhandler::zone_id;
 use crate::keyhash::Enc;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 use crate::timeabi::{join, join_u128};
 
-use std::borrow::Cow;
-use std::collections::HashMap;
+use crate::os::HashMap;
+use alloc::borrow::Cow;
 
 /// How a key's slots encode, from the schema text the lowering builds:
 /// `i<bits>`, `u<bits>`, `c` (`char`), `f`, `b`, `n` (unit), `s` (`Str`), `y` (`bytes`), `g`
@@ -133,7 +135,7 @@ impl Key {
     ///
     /// # Safety
     /// Every `Str` slot holds a live `Str` block.
-    pub(crate) unsafe fn cmp(&self, a: &[u64], b: &[u64], at: &mut usize) -> std::cmp::Ordering {
+    pub(crate) unsafe fn cmp(&self, a: &[u64], b: &[u64], at: &mut usize) -> core::cmp::Ordering {
         match self.cmp_in(a, b, at, &Raw) {
             Ok(o) => o,
             Err(e) => match e {},
@@ -147,8 +149,8 @@ impl Key {
         b: &[u64],
         at: &mut usize,
         blk: &B,
-    ) -> Result<std::cmp::Ordering, B::Err> {
-        use std::cmp::Ordering::Equal;
+    ) -> Result<core::cmp::Ordering, B::Err> {
+        use core::cmp::Ordering::Equal;
         // Read lazily: an empty tuple or record has no slot, so `*at` may be past the end.
         let words = || (a[*at], b[*at]);
         // A value of `n` slots: the two words of a 128-bit one, or its slots as `i64`s.
@@ -343,8 +345,8 @@ pub unsafe extern "C" fn yan_rt_key_eq(schema: *const String, a: *const u64, b: 
         let key = parse(&mut (*schema).as_str());
         let w = key.width();
         u8::from(key.eq(
-            std::slice::from_raw_parts(a, w),
-            std::slice::from_raw_parts(b, w),
+            core::slice::from_raw_parts(a, w),
+            core::slice::from_raw_parts(b, w),
             &mut 0,
         ))
     }
@@ -363,8 +365,8 @@ pub unsafe extern "C" fn yan_rt_key_cmp(
         let key = parse(&mut (*schema).as_str());
         let w = key.width();
         key.cmp(
-            std::slice::from_raw_parts(a, w),
-            std::slice::from_raw_parts(b, w),
+            core::slice::from_raw_parts(a, w),
+            core::slice::from_raw_parts(b, w),
             &mut 0,
         ) as i64
     }
@@ -440,7 +442,7 @@ pub trait Blocks {
 struct Raw;
 
 impl Blocks for Raw {
-    type Err = std::convert::Infallible;
+    type Err = core::convert::Infallible;
 
     fn text(&self, block: u64) -> Result<Cow<'_, str>, Self::Err> {
         // SAFETY: a `Str` slot holds a live `Str` block.
@@ -472,7 +474,7 @@ impl Layout {
         a: &[u64],
         b: &[u64],
         blocks: &B,
-    ) -> Result<std::cmp::Ordering, B::Err> {
+    ) -> Result<core::cmp::Ordering, B::Err> {
         self.0.cmp_in(a, b, &mut 0, blocks)
     }
 
@@ -502,11 +504,11 @@ impl KeyIndex {
     pub fn push(&mut self, enc: Vec<u8>) -> Option<usize> {
         let i = self.0.len();
         match self.0.entry(enc) {
-            std::collections::hash_map::Entry::Vacant(e) => {
+            crate::os::hash_map::Entry::Vacant(e) => {
                 e.insert(i);
                 Some(i)
             }
-            std::collections::hash_map::Entry::Occupied(_) => None,
+            crate::os::hash_map::Entry::Occupied(_) => None,
         }
     }
 
@@ -575,7 +577,7 @@ impl Map {
     /// `key` points to `kw` slots of a live key.
     unsafe fn encode(&self, key: *const u64) -> Vec<u8> {
         // SAFETY: the caller's contract.
-        let w = unsafe { std::slice::from_raw_parts(key, self.kw) };
+        let w = unsafe { core::slice::from_raw_parts(key, self.kw) };
         match self.key_enc(w) {
             Ok(e) => e,
             Err(never) => match never {},
@@ -594,7 +596,7 @@ impl Map {
         self.index.find(&unsafe { self.encode(key) })
     }
 
-    fn key_enc(&self, w: &[u64]) -> Result<Vec<u8>, std::convert::Infallible> {
+    fn key_enc(&self, w: &[u64]) -> Result<Vec<u8>, core::convert::Infallible> {
         let mut e = Enc::new();
         self.key.enc(w, &mut 0, &mut e, &Raw)?;
         Ok(e.into_bytes())
@@ -624,7 +626,7 @@ pub unsafe extern "C" fn yan_rt_map_find(m: *mut Map, key: *const u64) -> *mut u
     // SAFETY: as above.
     match unsafe { m.find(key) } {
         Some(i) => m.entry(i).wrapping_add(m.kw),
-        None => std::ptr::null_mut(),
+        None => core::ptr::null_mut(),
     }
 }
 
@@ -698,7 +700,7 @@ unsafe fn sorted_missing_fields(
     let w = match layout.width() {
         0 => &[][..],
         // SAFETY: the caller's contract.
-        n => unsafe { std::slice::from_raw_parts(key, n) },
+        n => unsafe { core::slice::from_raw_parts(key, n) },
     };
     let enc = match layout.encode(w, &Raw) {
         Ok(e) => e,
@@ -726,7 +728,7 @@ pub unsafe extern "C" fn yan_rt_map_push(m: *mut Map, key: *const u64) -> *mut u
     };
     // SAFETY: as above.
     m.data
-        .extend_from_slice(unsafe { std::slice::from_raw_parts(key, m.kw) });
+        .extend_from_slice(unsafe { core::slice::from_raw_parts(key, m.kw) });
     m.data.resize(m.data.len() + m.vw, 0);
     m.entry(i).wrapping_add(m.kw)
 }
@@ -747,7 +749,7 @@ pub unsafe extern "C" fn yan_rt_map_remove(m: *mut Map, key: *const u64, out: *m
     };
     let s = m.stride();
     // SAFETY: as above.
-    let out = unsafe { std::slice::from_raw_parts_mut(out, s) };
+    let out = unsafe { core::slice::from_raw_parts_mut(out, s) };
     out.copy_from_slice(&m.data[i * s..(i + 1) * s]);
     m.data.drain(i * s..(i + 1) * s);
     1
@@ -879,7 +881,7 @@ mod tests {
             let sorted = sorted_missing_fields(key.as_ptr(), &schema, "Tuple(i64, Str)");
             assert_eq!(sorted, want);
             // A key of no slots reads none.
-            let unit = sorted_missing_fields(std::ptr::null(), "()", "Tuple()");
+            let unit = sorted_missing_fields(core::ptr::null(), "()", "Tuple()");
             let mut e = Enc::new();
             e.seq(0);
             assert_eq!(unit[0].1, PanicOperand::Int(e.hash().into()));

@@ -1,5 +1,7 @@
 //! std.list kernels.
 
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 /// `index` as Python's `list.insert` reads it: negative from the end, clamped to `0..=len`.
 pub fn insert_at(index: i128, len: usize) -> usize {
     let n = len as i128;
@@ -36,7 +38,7 @@ pub fn slice_indices(
     let start = start.map_or(if step > 0 { lo } else { hi }, |i| clamp(i, lo, hi));
     let stop = stop.map_or(if step > 0 { hi } else { lo }, |i| clamp(i, lo, hi));
     let mut i = start;
-    std::iter::from_fn(move || {
+    core::iter::from_fn(move || {
         let more = if step > 0 { i < stop } else { i > stop };
         more.then(|| {
             let k = i as usize;

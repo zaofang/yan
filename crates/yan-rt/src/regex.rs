@@ -1,8 +1,10 @@
 //! std.regex kernels: one builder for the stage-0 check (E545) and the runtime, so both reject
 //! the same patterns, and a cache of compiled automata by pattern text.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
+use crate::os::HashMap;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
+use core::cell::RefCell;
 
 use regex::RegexBuilder;
 pub use regex::{Regex, escape};
@@ -77,7 +79,7 @@ pub enum Anchor {
     Both,
 }
 
-thread_local! {
+crate::os::per_thread! {
     static CACHE: RefCell<HashMap<String, Regex>> = RefCell::new(HashMap::new());
 }
 
@@ -161,7 +163,7 @@ pub fn captures<'s>(s: &'s str, c: &regex::Captures<'s>) -> Captures<'s> {
     Captures { s, spans }
 }
 
-thread_local! {
+crate::os::per_thread! {
     static NONEMPTY: RefCell<HashMap<String, PikeVM>> = RefCell::new(HashMap::new());
 }
 

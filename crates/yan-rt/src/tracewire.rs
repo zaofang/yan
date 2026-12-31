@@ -4,7 +4,9 @@
 //! ([`redact`]) before it is encoded, and the build a trace was recorded on ([`Build`]) heads the
 //! file.
 
-use std::sync::Mutex;
+use crate::os::Mutex;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 
 use crate::wire::{Def, Limits, Schema, Schemas, Val, decode, encode};
 

@@ -1,6 +1,8 @@
 //! The `std.rand` generators and derived operations. Each stream is fixed per seed and versioned
 //! with the module: changing an output here breaks every seeded program.
 
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 pub fn splitmix64(x: &mut u64) -> u64 {
     *x = x.wrapping_add(0x9e37_79b9_7f4a_7c15);
     let mut z = *x;
@@ -174,7 +176,7 @@ pub fn recorded_permutation(xs: &[i64], n: usize) -> Result<Vec<usize>, String> 
         .iter()
         .map(|&x| {
             let i = usize::try_from(x).ok().filter(|&i| i < n)?;
-            (!std::mem::replace(&mut seen[i], true)).then_some(i)
+            (!core::mem::replace(&mut seen[i], true)).then_some(i)
         })
         .collect();
     match p {
@@ -329,11 +331,11 @@ impl Stream {
 
 /// The `seeded` handlers made so far. A handler value is its index plus one; 0 is the OS
 /// generator.
-static HANDLERS: std::sync::Mutex<Vec<Stream>> = std::sync::Mutex::new(Vec::new());
+static HANDLERS: crate::os::Mutex<Vec<Stream>> = crate::os::Mutex::new(Vec::new());
 
 /// The handler each split branch was split from (RFC 0176 D3).
-static PARENTS: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<i64, i64>>> =
-    std::sync::LazyLock::new(Default::default);
+static PARENTS: crate::os::LazyLock<crate::os::Mutex<crate::os::HashMap<i64, i64>>> =
+    crate::os::LazyLock::new(Default::default);
 
 /// The handler `h` was split from, if it was.
 pub fn parent(h: i64) -> Option<i64> {
@@ -349,8 +351,8 @@ fn register(s: Stream) -> i64 {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct InvalidHandler(pub i64);
 
-impl std::fmt::Display for InvalidHandler {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Display for InvalidHandler {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(f, "invalid random handler {}", self.0)
     }
 }
@@ -413,9 +415,7 @@ pub fn state_of(h: i64) -> Result<Option<Vec<u8>>, InvalidHandler> {
 }
 
 fn os_next() -> u64 {
-    let mut b = [0u8; 8];
-    getrandom::fill(&mut b).expect("the OS generator");
-    u64::from_le_bytes(b)
+    u64::from_le_bytes(crate::os::random())
 }
 
 /// The next word under handler `h`.

@@ -1,8 +1,11 @@
 //! The process's heap: its live bytes for the heap budget (R676), counted once a tool asks for it
 //! ([`count`]), and the handlers of `alloc` that a program binds (`crate::bound`).
 
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering::Relaxed};
+use crate::os::System;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
+use alloc::alloc::{GlobalAlloc, Layout};
+use core::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering::Relaxed};
 
 use crate::bound::exhausted;
 
@@ -38,7 +41,7 @@ pub fn report_live_at_exit() {
 }
 
 pub(crate) fn reports_live_at_exit() -> bool {
-    REPORT.load(Relaxed) || std::env::var_os("YAN_REPORT_LIVE").is_some()
+    REPORT.load(Relaxed) || crate::os::var("YAN_REPORT_LIVE").is_some()
 }
 
 /// Count the block at `p`; `release` frees it shallowly, should a panicking pool arm be
@@ -55,6 +58,7 @@ pub fn block_freed(p: usize) {
     crate::lazy::freed(p);
 }
 
+#[cfg(feature = "hosted")]
 /// Free a block that [`block_taken`] counted, without counting it twice.
 pub(crate) fn block_released(p: usize, release: unsafe fn(usize)) {
     // SAFETY: `p` is a live block of the kind `release` frees.
@@ -81,7 +85,7 @@ fn layout(size: u64, align: u64) -> Option<Layout> {
 pub extern "C" fn yan_rt_heap_alloc(size: u64, align: u64) -> *mut u8 {
     // SAFETY: the caller asks for at least one byte.
     let p = crate::bound::may_fail(|| {
-        layout(size, align).map_or(std::ptr::null_mut(), |l| unsafe { std::alloc::alloc(l) })
+        layout(size, align).map_or(core::ptr::null_mut(), |l| unsafe { alloc::alloc::alloc(l) })
     });
     if !p.is_null() {
         BLOCKS.fetch_add(1, Relaxed);
@@ -98,9 +102,9 @@ pub unsafe extern "C" fn yan_rt_heap_remap(p: *mut u8, size: u64, align: u64, ne
     match (layout(size, align), layout(new, align)) {
         // SAFETY: the caller's contract, and a layout of `new` bytes exists.
         (Some(l), Some(n)) => {
-            crate::bound::may_fail(|| unsafe { std::alloc::realloc(p, l, n.size()) })
+            crate::bound::may_fail(|| unsafe { alloc::alloc::realloc(p, l, n.size()) })
         }
-        _ => std::ptr::null_mut(),
+        _ => core::ptr::null_mut(),
     }
 }
 
@@ -111,7 +115,7 @@ pub unsafe extern "C" fn yan_rt_heap_remap(p: *mut u8, size: u64, align: u64, ne
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_heap_copy(from: *const u8, to: *mut u8, n: u64) {
     // SAFETY: the caller's contract.
-    unsafe { std::ptr::copy_nonoverlapping(from, to, n as usize) }
+    unsafe { core::ptr::copy_nonoverlapping(from, to, n as usize) }
 }
 
 /// Give a block back to the heap.
@@ -121,7 +125,7 @@ pub unsafe extern "C" fn yan_rt_heap_copy(from: *const u8, to: *mut u8, n: u64) 
 pub unsafe extern "C" fn yan_rt_heap_free(p: *mut u8, size: u64, align: u64) {
     if let Some(l) = layout(size, align) {
         // SAFETY: the caller's contract.
-        unsafe { std::alloc::dealloc(p, l) };
+        unsafe { alloc::alloc::dealloc(p, l) };
         BLOCKS.fetch_sub(1, Relaxed);
     }
 }

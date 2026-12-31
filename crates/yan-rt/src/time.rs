@@ -1,6 +1,8 @@
 //! Exact time arithmetic and its text, shared by the interpreter and native code (R593 to R597).
 
-use std::sync::LazyLock;
+use crate::os::LazyLock;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 
 pub const NS: i128 = 1_000_000_000;
 
@@ -39,9 +41,9 @@ pub fn days_in_month(y: i128, m: i128) -> i128 {
 }
 
 /// Instants cover years -9999 to 9999 (11.6); a `Duration` spans at most that range.
-pub static MIN: LazyLock<i128> = LazyLock::new(|| days_from_civil(-9999, 1, 1) * DAY);
+pub(crate) static MIN: LazyLock<i128> = LazyLock::new(|| days_from_civil(-9999, 1, 1) * DAY);
 
-pub static MAX: LazyLock<i128> = LazyLock::new(|| days_from_civil(10000, 1, 1) * DAY - 1);
+pub(crate) static MAX: LazyLock<i128> = LazyLock::new(|| days_from_civil(10000, 1, 1) * DAY - 1);
 
 pub fn in_instant(ns: i128) -> Option<i128> {
     (*MIN..=*MAX).contains(&ns).then_some(ns)
@@ -112,8 +114,8 @@ pub fn div_half_even(x: i128, n: i128) -> i128 {
     let r = x - q * n;
     let twice = 2 * r.abs();
     match twice.cmp(&n.abs()) {
-        std::cmp::Ordering::Less => q,
-        std::cmp::Ordering::Greater => q + 1,
-        std::cmp::Ordering::Equal => q + (q & 1),
+        core::cmp::Ordering::Less => q,
+        core::cmp::Ordering::Greater => q + 1,
+        core::cmp::Ordering::Equal => q + (q & 1),
     }
 }

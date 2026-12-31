@@ -7,6 +7,8 @@
 //! and a tuple, list, dict and set are `Tuple`, `List`, `Dict` and `Set`.
 
 use crate::jsonslots::Slot;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 use crate::tracewire::{BOOL, CHAR, DATA, DICT, FLOAT, INT, LIST, SET, STR, TUPLE, UNIT, data};
 use crate::wire::{Def, Schema, Schemas, Val};
 use crate::wireslots::{self, Raw};

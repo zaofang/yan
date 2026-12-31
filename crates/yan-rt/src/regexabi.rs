@@ -5,6 +5,8 @@
 use crate::abi::{List, store_slots, str_block};
 use crate::elem::Stored;
 use crate::jsonslots::Slot;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 use crate::regex::{self as rx, Anchor, Captures, Regex};
 
 fn text<'a>(s: *const String) -> &'a str {
@@ -43,7 +45,7 @@ pub unsafe extern "C-unwind" fn yan_rt_regex_no_group(name: *const String) -> ! 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_regex_check(p: *const String) -> *mut String {
     match rx::build(text(p)) {
-        Ok(_) => std::ptr::null_mut(),
+        Ok(_) => core::ptr::null_mut(),
         Err(reason) => str_block(&reason),
     }
 }

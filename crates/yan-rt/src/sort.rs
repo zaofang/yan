@@ -2,7 +2,9 @@
 //! told apart, so every kernel gives the same output and the choice of kernel, made once per
 //! process like `@multiversion` (11.3), is not observable.
 
-use std::sync::OnceLock;
+use crate::os::OnceLock;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 
 /// Sort `xs` ascending.
 pub fn sort_unstable_i64(xs: &mut [i64]) {
@@ -173,7 +175,7 @@ mod avx512 {
             ((1u16 << have) - 1) as u8
         };
         // SAFETY: masked loads and stores touch only lanes below `n`.
-        let mut a: [__m512i; N] = std::array::from_fn(|v| unsafe {
+        let mut a: [__m512i; N] = core::array::from_fn(|v| unsafe {
             _mm512_mask_loadu_epi64(pad, mask(v), base.add(v * LANES))
         });
         let swap = [
@@ -242,7 +244,7 @@ mod avx512 {
         // read, the free slots are one gap `wl..wr` that the held vectors fill exactly.
         unsafe {
             let load = |at: usize| _mm512_loadu_epi64(base.add(at));
-            let held: [__m512i; 2 * UNROLL] = std::array::from_fn(|i| {
+            let held: [__m512i; 2 * UNROLL] = core::array::from_fn(|i| {
                 load(if i < UNROLL {
                     i * LANES
                 } else {
@@ -259,7 +261,7 @@ mod avx512 {
                     r -= BLOCK;
                     r
                 };
-                let vs: [__m512i; UNROLL] = std::array::from_fn(|i| load(at + i * LANES));
+                let vs: [__m512i; UNROLL] = core::array::from_fn(|i| load(at + i * LANES));
                 for v in vs {
                     store(base, v, goes_left(v, pv, le), &mut wl, &mut wr);
                 }

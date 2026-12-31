@@ -3,10 +3,12 @@
 //! runtime as text, and the runtime turns an element into its image, one word a slot, to walk it
 //! by a schema, and back.
 
-use std::borrow::Cow;
-use std::collections::HashSet;
-use std::fmt;
-use std::sync::{Mutex, PoisonError};
+use crate::os::HashSet;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
+use crate::os::{Mutex, PoisonError};
+use alloc::borrow::Cow;
+use core::fmt;
 
 /// Where a slot lies in an element: `size` bytes (0, 1, 2, 4 or 8), little endian, at `offset`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -388,6 +390,6 @@ mod tests {
     #[test]
     fn a_layout_is_kept_once() {
         let (a, b) = (Elem::parse("4 0u4").unwrap(), Elem::parse("4 0u4").unwrap());
-        assert!(std::ptr::eq(a, b));
+        assert!(core::ptr::eq(a, b));
     }
 }

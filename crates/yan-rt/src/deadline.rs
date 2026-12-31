@@ -2,7 +2,9 @@
 //! reading of the scopes up to it, so the innermost entry is the deadline in force. `sched`
 //! keeps one stack per task and a task starts with its block's enclosing deadline.
 
-use std::cell::RefCell;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
+use core::cell::RefCell;
 
 use crate::timeabi::join;
 
@@ -10,12 +12,12 @@ use crate::timeabi::join;
 /// holds (0 unless the scope is a shield), whether it is a shield, and its `std.scope` id.
 pub(crate) type Stack = Vec<(i128, usize, bool, u64)>;
 
-thread_local! {
+crate::os::per_thread! {
     static STACK: RefCell<Stack> = const { RefCell::new(Vec::new()) };
     /// Whether the deadline last read by an operation was a shield's own (R812).
-    static HIT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static HIT: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
     /// Whether the instant last read by an operation was a drain's grace end, not a deadline.
-    static DRAIN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static DRAIN: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
 }
 
 /// The instant that cuts a wait short: the deadline in force, or the grace end of a drain around
@@ -42,7 +44,7 @@ pub(crate) fn in_force() -> Option<i128> {
 /// The status of a wait that ended unfulfilled after [`current`]: `cancelled` when a drain's
 /// grace end came before the deadline and has passed, else `timeout`.
 pub(crate) fn cut_status(timeout: u64, cancelled: u64) -> u64 {
-    if DRAIN.with(std::cell::Cell::get) && crate::scope::cancelled() {
+    if DRAIN.with(core::cell::Cell::get) && crate::scope::cancelled() {
         cancelled
     } else {
         timeout
@@ -60,7 +62,7 @@ pub(crate) fn floor() -> usize {
 }
 
 pub(crate) fn take() -> Stack {
-    STACK.with(|s| std::mem::take(&mut *s.borrow_mut()))
+    STACK.with(|s| core::mem::take(&mut *s.borrow_mut()))
 }
 
 pub(crate) fn install(stack: Stack) {

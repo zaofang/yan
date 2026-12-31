@@ -2,6 +2,8 @@
 //! with one of these kinds; `ex E panics kind` names one (RFC 0128 D1), and the compiler checks
 //! the name against this table.
 
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 /// Every panic kind, in the order 8.3 lists them.
 pub const KINDS: &[&str] = &[
     "overflow",

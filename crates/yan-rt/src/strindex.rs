@@ -1,6 +1,8 @@
 //! `StrIndex` (RFC 0175): a byte offset of a `str` on a char boundary. Compiled code holds one as
 //! an `i64`; these are the checks that make one and move it by a char. None rounds or clamps.
 
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 /// `n` when it is a char boundary of `s` (`0` and `s.len()` included), else `None`.
 pub fn at_byte(s: &str, n: i64) -> Option<i64> {
     usize::try_from(n)

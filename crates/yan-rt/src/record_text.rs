@@ -1,6 +1,8 @@
 //! Text records shared by the interpreter, machine and native handlers.
 
-use std::fmt::Write as _;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
+use core::fmt::Write as _;
 
 /// Writes a nonempty record token for a log key or metric name. Preserve ASCII letters,
 /// digits, and `_.:-`; encode every other UTF-8 byte as `%HH` (uppercase). A lone `%`

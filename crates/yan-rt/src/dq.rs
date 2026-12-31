@@ -3,7 +3,9 @@
 
 use crate::abi::{List, leak_list};
 use crate::map::{Key, parse};
-use std::cmp::Ordering;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
+use core::cmp::Ordering;
 
 /// Push `x` on the back (`front` false) or front of `data`, elements of `w` slots. When full, the
 /// element from the other end is returned (`x` itself when `limit` is 0).
@@ -169,7 +171,7 @@ pub unsafe extern "C" fn yan_rt_dq_rotate(l: *mut List, n: i64) {
 pub unsafe extern "C" fn yan_rt_dq_take(l: *mut List) -> *mut List {
     // SAFETY: the caller's contract.
     let l = unsafe { &mut *l };
-    let all = std::mem::take(&mut *l.edit());
+    let all = core::mem::take(&mut *l.edit());
     leak_list(List::images(l.words(), all))
 }
 

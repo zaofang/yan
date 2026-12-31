@@ -2,6 +2,8 @@
 //! The encoding is canonical, so equal values have equal bytes.
 
 use crate::abi::{leak, panic, str_block};
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 use num_bigint::BigInt;
 use num_traits::{Signed, ToPrimitive, Zero};
 
@@ -106,7 +108,7 @@ pub fn bits(width: i64, a: &[u8]) -> i64 {
 }
 
 /// How the values `a` and `b` order, as `bigint`'s `Ord` does.
-pub fn order(a: &[u8], b: &[u8]) -> std::cmp::Ordering {
+pub fn order(a: &[u8], b: &[u8]) -> core::cmp::Ordering {
     get(a).cmp(&get(b))
 }
 

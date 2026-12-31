@@ -3,6 +3,8 @@
 
 use crate::abi::{List, leak_list};
 use crate::list::slice_indices;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 
 fn bound(tag: i64, v: i64) -> Option<i128> {
     (tag == 0).then_some(i128::from(v))

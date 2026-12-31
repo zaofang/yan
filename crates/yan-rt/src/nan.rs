@@ -7,6 +7,8 @@
 //! not promise a bit pattern, and hardware picks the sign of a NaN it generates (x86 sets it,
 //! AArch64 and RISC-V do not), so results go through [`canon`] and the bits are built here.
 
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 /// The canonical binary64 NaN, `0x7FF8000000000000`.
 pub const F64_BITS: u64 = 0x7FF8_0000_0000_0000;
 /// The canonical binary32 NaN, `0x7FC00000`.
@@ -199,7 +201,7 @@ mod tests {
     /// release build once folded `canon(x.sqrt())` to the hardware's negative NaN on x86.
     #[test]
     fn canonical_after_hardware_nans() {
-        use std::hint::black_box;
+        use core::hint::black_box;
         let m = black_box(-1.0f64);
         let z = black_box(0.0f64);
         for x in [

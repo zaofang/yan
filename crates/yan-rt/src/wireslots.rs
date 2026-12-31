@@ -6,6 +6,8 @@
 
 use crate::elem::Stored;
 use crate::jsonslots::Slot;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 use crate::wire::{Def, Limits, Schema, Schemas, Val, WireError, decode, encode};
 
 fn fields<'a>(sc: &'a Schemas, n: &str) -> &'a Def {
@@ -87,7 +89,7 @@ pub trait Heap {
 pub(crate) struct Raw;
 
 impl Heap for Raw {
-    type Err = std::convert::Infallible;
+    type Err = core::convert::Infallible;
 
     fn text(&self, block: u64) -> Result<String, Self::Err> {
         // SAFETY: `roundtrip`'s contract: a `Str` slot holds a live `Str` block.

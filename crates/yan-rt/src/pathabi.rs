@@ -2,6 +2,8 @@
 //! normalized text, so both share allocation and release (R587 to R591).
 
 use crate::abi::{List, panic, str_block};
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 use crate::path;
 
 fn text<'a>(s: *const String) -> &'a str {
@@ -15,7 +17,7 @@ fn w(win: i64) -> bool {
 }
 
 fn opt(s: Option<String>) -> *mut String {
-    s.map_or(std::ptr::null_mut(), |s| str_block(&s))
+    s.map_or(core::ptr::null_mut(), |s| str_block(&s))
 }
 
 /// `Path(s)` and `s.as_path()`: the normalized text of `s`.
