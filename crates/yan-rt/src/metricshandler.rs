@@ -2,6 +2,8 @@
 //! discard 2, with [`MADE`] set on one a program made rather than the ambient default. Each
 //! record is one `metric=KIND name=NAME value=V` line.
 
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 use crate::record_text::metric_line;
 use crate::replay::{Run, Slot, begin, end};
 

@@ -9,8 +9,10 @@
 //! fields of R796 to `yan_rt_panic*`, which call [`describe`]. A key outside both lists is a
 //! compiler bug and stops the process (fail loud).
 
-use std::cell::Cell;
-use std::fmt::Display;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
+use core::cell::Cell;
+use core::fmt::Display;
 
 use crate::abi::PanicOperand;
 
@@ -251,15 +253,15 @@ pub fn overflow(op: Arith, a: impl Display, b: impl Display, ty: &str) -> String
 
 /// A `supervisor` panic: a supervisor restarted more than `n` children in `period_ns` (R981).
 pub fn supervisor_intensity(
-    n: impl std::fmt::Display,
-    period_ns: impl std::fmt::Display,
+    n: impl core::fmt::Display,
+    period_ns: impl core::fmt::Display,
 ) -> String {
     format!("a supervisor exceeded its restart intensity of {n} per {period_ns} ns")
 }
 
 /// A `wire` panic: a start argument of `cluster.spawn` that the Wire codec rejects, for the
 /// shown reason `why` (R989).
-pub fn wire_start(why: impl std::fmt::Display) -> String {
+pub fn wire_start(why: impl core::fmt::Display) -> String {
     format!("a start argument: {why}")
 }
 
@@ -422,7 +424,7 @@ impl<'a> Side<'a> {
     }
 }
 
-thread_local! {
+crate::os::per_thread! {
     /// Whether the run on this thread is a local debug run (8.3, R1492): the one place the mode
     /// lives. It is per thread, not per process, so runs that overlap in one process (the MCP
     /// server's `run_tests` and `query`, tests of the toolchain) keep their own modes; a thread a
@@ -448,7 +450,7 @@ pub fn set_local_debug(on: bool) {
 #[must_use = "the mode ends when the guard drops"]
 pub struct LocalDebugRun {
     before: bool,
-    _here: std::marker::PhantomData<*const ()>,
+    _here: core::marker::PhantomData<*const ()>,
 }
 
 impl LocalDebugRun {
@@ -456,7 +458,7 @@ impl LocalDebugRun {
     pub fn start() -> LocalDebugRun {
         LocalDebugRun {
             before: LOCAL_DEBUG.with(|m| m.replace(true)),
-            _here: std::marker::PhantomData,
+            _here: core::marker::PhantomData,
         }
     }
 }
@@ -601,7 +603,7 @@ pub fn no_group(name: &str) -> String {
 
 /// A `diverged` panic (R1202): operation `index` of task `task` replayed as `got` where the
 /// trace holds `expected`.
-pub fn diverged(index: impl std::fmt::Display, task: &str, expected: &str, got: &str) -> String {
+pub fn diverged(index: impl core::fmt::Display, task: &str, expected: &str, got: &str) -> String {
     format!("operation {index} of task `{task}`: expected {expected}, got {got}")
 }
 

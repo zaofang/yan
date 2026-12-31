@@ -1,5 +1,7 @@
 //! std.text kernels.
 
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 use unicode_segmentation::UnicodeSegmentation;
 
 /// Extended grapheme clusters in `s`.
@@ -24,7 +26,7 @@ pub fn split_whitespace(s: &str) -> impl Iterator<Item = &str> {
 /// Python's `str.splitlines()` boundaries, with no empty last line.
 pub fn splitlines(s: &str) -> impl Iterator<Item = &str> {
     let mut rest = s;
-    std::iter::from_fn(move || {
+    core::iter::from_fn(move || {
         if rest.is_empty() {
             return None;
         }

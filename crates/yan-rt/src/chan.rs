@@ -3,11 +3,14 @@
 //! cannot proceed parks its task (`sched`); outside a task, or with every task parked, nothing
 //! can end the wait, which is a global deadlock (R396).
 
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 use crate::sched;
 
-use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-use std::sync::{LazyLock, Mutex};
+use crate::os::HashMap;
+use crate::os::{LazyLock, Mutex};
+use alloc::collections::VecDeque;
+use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 struct Chan {
     cap: usize,
@@ -53,7 +56,7 @@ pub enum Error {
     IdsExhausted,
 }
 
-type Result<T> = std::result::Result<T, Error>;
+type Result<T> = core::result::Result<T, Error>;
 
 pub const SENDER: u64 = 4;
 
@@ -291,10 +294,10 @@ unsafe fn input<'a>(buf: *const u64, words: usize) -> Result<&'a [u64]> {
         return Err(Error::InvalidBuffer);
     }
     // SAFETY: the caller provides a live, initialized buffer of the explicit capacity.
-    Ok(unsafe { std::slice::from_raw_parts(buf, words) })
+    Ok(unsafe { core::slice::from_raw_parts(buf, words) })
 }
 
-unsafe fn output<'a>(buf: *mut u64, words: usize) -> Result<&'a mut [std::mem::MaybeUninit<u64>]> {
+unsafe fn output<'a>(buf: *mut u64, words: usize) -> Result<&'a mut [core::mem::MaybeUninit<u64>]> {
     if words == 0 {
         return Ok(&mut []);
     }
@@ -302,10 +305,10 @@ unsafe fn output<'a>(buf: *mut u64, words: usize) -> Result<&'a mut [std::mem::M
         return Err(Error::InvalidBuffer);
     }
     // SAFETY: the caller provides a live, exclusively writable buffer of the explicit capacity.
-    Ok(unsafe { std::slice::from_raw_parts_mut(buf.cast(), words) })
+    Ok(unsafe { core::slice::from_raw_parts_mut(buf.cast(), words) })
 }
 
-fn copy_out(out: &mut [std::mem::MaybeUninit<u64>], v: Vec<u64>) {
+fn copy_out(out: &mut [core::mem::MaybeUninit<u64>], v: Vec<u64>) {
     for (slot, word) in out.iter_mut().zip(v) {
         slot.write(word);
     }

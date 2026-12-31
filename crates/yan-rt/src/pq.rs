@@ -4,7 +4,9 @@
 
 use crate::abi::List;
 use crate::map::parse;
-use std::cmp::Ordering;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
+use core::cmp::Ordering;
 
 const ARITY: usize = 4;
 

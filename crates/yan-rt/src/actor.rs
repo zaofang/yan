@@ -4,9 +4,10 @@
 //! the closure in [`yan_rt_actor_arg`], and the caller runs it and retries. A handle is the
 //! actor's index and owns nothing (9.6).
 
-use std::cell::RefCell;
-use std::collections::VecDeque;
-use std::time::{Duration, Instant};
+#[allow(unused_imports)]
+use crate::os::prelude::*;
+use alloc::collections::VecDeque;
+use core::cell::RefCell;
 
 use crate::bound::Bound;
 use crate::sched;
@@ -36,7 +37,7 @@ pub const BUSY: u64 = 13;
 pub use crate::chan::CANCELLED;
 
 /// The deadline of a call or a `Block` send outside every deadline scope (9.6).
-const DEFAULT_DEADLINE: Duration = Duration::from_secs(5);
+const DEFAULT_DEADLINE: i128 = 5_000_000_000;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Policy {
@@ -69,7 +70,7 @@ pub enum Disposal {
     Heap(Bound),
 }
 
-thread_local! {
+crate::os::per_thread! {
     /// `Some` while the machine disposes, which runs thunks as MIR: disposals queue here.
     static DEFERRED: RefCell<Option<Vec<Disposal>>> = const { RefCell::new(None) };
     /// Native disposals made while [`STATE`] is borrowed, run once [`with`] releases it, so a
@@ -86,7 +87,7 @@ pub fn take_disposals() -> Vec<Disposal> {
     DEFERRED.with(|d| {
         d.borrow_mut()
             .as_mut()
-            .map(std::mem::take)
+            .map(core::mem::take)
             .unwrap_or_default()
     })
 }
@@ -112,7 +113,7 @@ fn dispose(d: Disposal) {
 /// Runs the native disposals queued while [`STATE`] was borrowed, and those they queue.
 fn run_pending() {
     loop {
-        let queued = PENDING.with(|p| std::mem::take(&mut *p.borrow_mut()));
+        let queued = PENDING.with(|p| core::mem::take(&mut *p.borrow_mut()));
         if queued.is_empty() {
             return;
         }
@@ -133,7 +134,7 @@ fn run_disposal(d: Disposal) {
             // the mailbox; a nonzero drop thunk is a C-ABI entry that drops the arguments.
             unsafe {
                 if m[4] != 0 {
-                    let drop: extern "C" fn(u64, u64, u64) = std::mem::transmute(m[4] as usize);
+                    let drop: extern "C" fn(u64, u64, u64) = core::mem::transmute(m[4] as usize);
                     drop(0, 0, m[3]);
                 }
                 crate::abi::yan_rt_free_env(m[2] as *mut u64);
@@ -145,8 +146,8 @@ fn run_disposal(d: Disposal) {
             // drops and this frees.
             unsafe {
                 let block = crate::abi::yan_rt_alloc(state.len().max(1) as u64);
-                std::ptr::copy_nonoverlapping(state.as_ptr(), block, state.len());
-                let drop: extern "C" fn(u64, u64, u64) = std::mem::transmute(drop as usize);
+                core::ptr::copy_nonoverlapping(state.as_ptr(), block, state.len());
+                let drop: extern "C" fn(u64, u64, u64) = core::mem::transmute(drop as usize);
                 drop(0, 0, block as u64);
                 crate::abi::yan_rt_free_env(block);
             }
@@ -246,11 +247,11 @@ impl Actor {
     fn end(&mut self) {
         self.stop(Reason::Shutdown);
         self.release_start();
-        dispose(Disposal::Heap(std::mem::take(&mut self.heap)));
+        dispose(Disposal::Heap(core::mem::take(&mut self.heap)));
     }
 
     fn release_start(&mut self) {
-        dispose(Disposal::Env(std::mem::take(&mut self.start[2])));
+        dispose(Disposal::Env(core::mem::take(&mut self.start[2])));
     }
 }
 
@@ -299,7 +300,7 @@ pub(crate) struct State {
     /// Tasks parked on a busy actor, by task path, and the actor each waits for (RFC 0056 D6).
     waits: Vec<(Vec<usize>, usize)>,
     /// When each task parked on an actor began waiting, for its deadline.
-    since: Vec<(Vec<usize>, Instant, Option<i128>)>,
+    since: Vec<(Vec<usize>, i128, Option<i128>)>,
     /// Callers that close a wait cycle as its youngest, failing `Deadlock` when they resume.
     doomed: Vec<Vec<usize>>,
     /// Children a crash restarts, in order.
@@ -310,7 +311,7 @@ pub(crate) struct State {
     restarting: Bound,
     /// The work slots hold a message, not a restart.
     work_message: bool,
-    start: Instant,
+    start: i128,
     /// `(actor, channel, node of the watcher)` of each monitor not yet delivered.
     pub(crate) monitors: Vec<(usize, usize, usize)>,
     /// Set by a host whose `Str` blocks are not native strings: [`settle`] then queues a
@@ -344,12 +345,12 @@ impl Default for State {
             defer_text: false,
             stopped: Vec::new(),
             groups: Vec::new(),
-            start: Instant::now(),
+            start: crate::os::monotonic(),
         }
     }
 }
 
-thread_local! {
+crate::os::per_thread! {
     static STATE: RefCell<State> = RefCell::default();
 }
 
@@ -387,11 +388,10 @@ fn raised(status: u64, send: bool) -> u64 {
 }
 
 pub(crate) fn unsupported(what: &str) -> ! {
-    use std::io::Write;
     crate::held::release_all();
-    let _ = std::io::stdout().flush();
-    eprintln!("yan: not supported yet: {what} in native code");
-    std::process::exit(2)
+    crate::os::flush();
+    crate::os::eprintln!("yan: not supported yet: {what} in native code");
+    crate::os::exit(2)
 }
 
 /// The park key of a wait on actor `id`, apart from channels.
@@ -478,7 +478,7 @@ pub unsafe extern "C" fn yan_rt_actor_spawn(
     drop: u64,
 ) -> u64 {
     // SAFETY: the caller's contract.
-    let v = unsafe { std::slice::from_raw_parts(state, words as usize) };
+    let v = unsafe { core::slice::from_raw_parts(state, words as usize) };
     spawn(v, cap, policy, restart, [thunk, code, env], drop).unwrap_or_else(|kind| {
         panic_at(kind);
     })
@@ -550,7 +550,7 @@ fn wait(id: usize, me: Vec<usize>, in_task: bool) -> u64 {
         with(|st| {
             if !st.since.iter().any(|(p, ..)| *p == me) {
                 st.since
-                    .push((me, Instant::now(), crate::civil::clocks_last()));
+                    .push((me, crate::os::monotonic(), crate::civil::clocks_last()));
             }
         });
         return 1;
@@ -567,11 +567,11 @@ fn wait(id: usize, me: Vec<usize>, in_task: bool) -> u64 {
     // Under `fixed_time` or `virtual` handlers the wait takes no host time: their clocks jump.
     // A drain's grace end cuts the wait only when it comes before the deadline or the default.
     let cut = crate::deadline::current();
-    let default = DEFAULT_DEADLINE.as_nanos() as i128;
+    let default = DEFAULT_DEADLINE;
     let end = match since.and_then(|s| s.1).or_else(crate::civil::clocks_last) {
         Some(now) => now + default,
         None => {
-            let waited = since.map_or(0, |s| s.0.elapsed().as_nanos() as i128);
+            let waited = since.map_or(0, |s| crate::os::monotonic() - s.0);
             crate::civil::mono_now() + default - waited
         }
     };
@@ -607,7 +607,7 @@ fn cycle(st: &State, me: &[usize], id: usize) -> Option<Vec<usize>> {
 pub unsafe extern "C" fn yan_rt_actor_take(id: u64, out: *mut u64, in_task: u64) -> u64 {
     let (r, state) = take(id, in_task != 0);
     // SAFETY: the caller's contract.
-    unsafe { std::ptr::copy_nonoverlapping(state.as_ptr(), out, state.len()) };
+    unsafe { core::ptr::copy_nonoverlapping(state.as_ptr(), out, state.len()) };
     raised(r, false)
 }
 
@@ -695,7 +695,7 @@ pub unsafe extern "C" fn yan_rt_actor_lend(id: u64, state: *const u64) -> u64 {
 unsafe fn slots<'a>(id: u64, state: *const u64) -> &'a [u64] {
     let n = with(|st| st.actors[id as usize].words);
     // SAFETY: the caller's contract.
-    unsafe { std::slice::from_raw_parts(state, n) }
+    unsafe { core::slice::from_raw_parts(state, n) }
 }
 
 /// The slot count of actor `id`'s state.
@@ -725,7 +725,7 @@ pub unsafe extern "C" fn yan_rt_actor_retake(
 ) -> u64 {
     let (r, state) = retake(id, since, in_task != 0);
     // SAFETY: the caller's contract.
-    unsafe { std::ptr::copy_nonoverlapping(state.as_ptr(), out, state.len()) };
+    unsafe { core::ptr::copy_nonoverlapping(state.as_ptr(), out, state.len()) };
     raised(r, false)
 }
 
@@ -905,7 +905,7 @@ pub fn send(id: u64, m: Message, in_task: bool) -> u64 {
 const WAIT: u64 = u64::MAX;
 
 fn now(st: &State) -> i128 {
-    st.start.elapsed().as_nanos() as i128
+    crate::os::monotonic() - st.start
 }
 
 /// A handler of actor `id` failed with the shown failure `error`, which stops it `Crashed`
@@ -1009,7 +1009,7 @@ pub unsafe extern "C" fn yan_rt_actor_restarted(id: u64, state: *const u64) {
 /// (#4219).
 pub fn restarted(id: u64, state: &[u64]) {
     let (drop, old, bound) = with(|st| {
-        let bound = std::mem::take(&mut st.restarting);
+        let bound = core::mem::take(&mut st.restarting);
         let a = &mut st.actors[id as usize];
         a.ended = a.stopped.take();
         a.starts += 1;
@@ -1030,7 +1030,7 @@ fn why(a: &Actor) -> Option<&Reason> {
 pub(crate) fn settle(st: &mut State) {
     let t = st.faults.since();
     let mut kept = Vec::new();
-    for (id, ch, owner) in std::mem::take(&mut st.monitors) {
+    for (id, ch, owner) in core::mem::take(&mut st.monitors) {
         let a = &st.actors[id];
         let word = match &a.stopped {
             Some(Reason::Shutdown) => Some([1, 0]),
@@ -1126,7 +1126,7 @@ pub fn defer_stopped_text() {
 
 /// The `(channel, error)` of each deferred `Crashed` delivery, in order.
 pub fn take_stopped() -> Vec<(usize, String)> {
-    with(|st| std::mem::take(&mut st.stopped))
+    with(|st| core::mem::take(&mut st.stopped))
 }
 
 /// Completes a delivery from [`take_stopped`]: `text` is the host's `Str` of the error.
@@ -1144,7 +1144,7 @@ pub fn end_root() {
         }
         settle(st);
         // A monitor of an actor that never stopped holds its channel's sender end.
-        for (_, ch, _) in std::mem::take(&mut st.monitors) {
+        for (_, ch, _) in core::mem::take(&mut st.monitors) {
             crate::chan::checked(crate::chan::drop_end(ch as u64, true, None));
         }
         // Groups and their element types belong to this program; the next run on this thread
@@ -1200,7 +1200,7 @@ pub extern "C" fn yan_rt_sup_end() {
 mod tests {
     use super::*;
 
-    thread_local! {
+    crate::os::per_thread! {
         /// The first slot of each state the test drop thunk dropped, in order.
         static DROPPED: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
     }

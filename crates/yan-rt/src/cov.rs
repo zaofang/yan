@@ -9,6 +9,8 @@
 //! two engines' maps of one test differ, while the choice sequences that reach new coverage, the
 //! corpus, mean the same arguments on both (#4092).
 
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 /// Map size: 64 KiB of 8-bit hit counters.
 pub const MAP: usize = 1 << 16;
 /// Compares one case may log; the rest of a long loop's compares add nothing new.
@@ -156,7 +158,7 @@ pub mod class {
 
     /// Zero, subnormal, normal, infinite or NaN, with the sign.
     pub fn float(f: f64) -> u32 {
-        use std::num::FpCategory::*;
+        use core::num::FpCategory::*;
         let cat = match f.classify() {
             Zero => 0,
             Subnormal => 1,
@@ -192,7 +194,7 @@ mod tests {
     fn the_arms_of_one_switch_take_their_own_slots() {
         // Function 3, block 7: its arms, and the same arms of the neighbouring function and
         // block, are all apart.
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = crate::os::HashSet::new();
         for (unit, at) in [(3, 7), (3, 8), (4, 7)] {
             for arm in 0..8 {
                 assert!(seen.insert(arm_slot(unit, at, arm)), "{unit} {at} {arm}");

@@ -1,6 +1,8 @@
 //! The JSON kernel behind `std.json` (17.4, R569 to R575): a strict RFC 8259 parser and a
 //! deterministic writer over [`Json`], which is the std `Value` without the interpreter.
 
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Json {
     Null,
@@ -134,7 +136,7 @@ impl P<'_> {
         }
         loop {
             xs.push(self.value(depth)?);
-            kids.push(std::mem::take(&mut self.last));
+            kids.push(core::mem::take(&mut self.last));
             self.ws();
             match self.peek() {
                 Some(',') => self.at += 1,
@@ -155,7 +157,7 @@ impl P<'_> {
         let start = self.at;
         self.at += 1;
         let mut fs = Vec::new();
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = crate::os::HashSet::new();
         let mut kids = Vec::new();
         self.ws();
         if self.peek() == Some('}') {
@@ -179,7 +181,7 @@ impl P<'_> {
             }
             self.at += 1;
             fs.push((k, self.value(depth)?));
-            kids.push(std::mem::take(&mut self.last));
+            kids.push(core::mem::take(&mut self.last));
             self.ws();
             match self.peek() {
                 Some(',') => self.at += 1,
@@ -347,7 +349,7 @@ pub fn parse_pos(s: &str, max_depth: usize) -> Result<(Json, Pos), JsonError> {
     let mut pos = Pos::default();
     let v = run(s, max_depth, |p| {
         let v = p.value(0)?;
-        pos = std::mem::take(&mut p.last);
+        pos = core::mem::take(&mut p.last);
         Ok(v)
     })?;
     Ok((v, pos))
@@ -438,7 +440,7 @@ impl Writer {
         if let Some(n) = indent {
             self.push("\n")?;
             let spaces = self.reserve(n, level)?;
-            self.out.extend(std::iter::repeat_n(' ', spaces));
+            self.out.extend(core::iter::repeat_n(' ', spaces));
         }
         Ok(())
     }

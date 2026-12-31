@@ -2,6 +2,8 @@
 //! thunk that drops its value, freed together with it.
 
 use crate::abi::{yan_rt_alloc, yan_rt_free_env};
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 
 /// A slot and its `Drop` thunk, 0 when the slot holds no heap blocks.
 type Slots = Vec<(*mut u64, u64)>;
@@ -34,7 +36,7 @@ pub unsafe extern "C" fn yan_rt_arena_free(a: *mut Slots) {
     for (s, drop) in slots.into_iter() {
         if drop != 0 {
             // SAFETY: a `Drop` thunk compiled for the value in `s`, which it reads and drops.
-            let drop: extern "C" fn(u64, u64, u64) = unsafe { std::mem::transmute(drop as usize) };
+            let drop: extern "C" fn(u64, u64, u64) = unsafe { core::mem::transmute(drop as usize) };
             drop(0, 0, s as u64);
         }
         // SAFETY: each slot is from `yan_rt_alloc` and owned by the arena.

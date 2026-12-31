@@ -3,8 +3,10 @@
 //! a table of entries that stands in for a handler, whose id is `REPLAY_BASE` plus the table
 //! index. Results are `Dyn` slots (`tracewire`), so a trace replays on either backend.
 
-use std::collections::HashMap;
-use std::sync::Mutex;
+use crate::os::HashMap;
+use crate::os::Mutex;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 
 use crate::abi::{List, leak, leak_list, str_block, str_list};
 use crate::actor::unsupported;
@@ -281,7 +283,7 @@ static STATE: Mutex<State> = Mutex::new(State {
     diverged: None,
 });
 
-fn state() -> std::sync::MutexGuard<'static, State> {
+fn state() -> crate::os::MutexGuard<'static, State> {
     STATE.lock().expect("the replay state")
 }
 
@@ -434,6 +436,7 @@ fn lineage(capability: &str, h: i64) -> Vec<i64> {
     let parent = |h: i64| -> Option<i64> {
         let u = u64::try_from(h).ok()?;
         let p = match capability {
+            #[cfg(feature = "hosted")]
             "fs" => crate::fshandler::parent(u)?,
             "env" => crate::envhandler::parent(u)?,
             "log" => crate::loghandler::parent(u)?,
@@ -491,8 +494,10 @@ pub unsafe extern "C" fn yan_rt_rec_start(caps: *const List) -> i64 {
     made.len() as i64 - 1
 }
 
-static RECORD_TO: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+#[cfg(feature = "hosted")]
+static RECORD_TO: crate::os::OnceLock<std::path::PathBuf> = crate::os::OnceLock::new();
 
+#[cfg(feature = "hosted")]
 extern "C" fn write_record() {
     if let Some(path) = RECORD_TO.get()
         && let Err(e) = std::fs::write(path, record_file())
@@ -503,6 +508,7 @@ extern "C" fn write_record() {
 
 /// `yan run --record`: records from the start of the run and writes the trace to `path` when
 /// the process ends, however it ends (normal exit, `exit`, a panic's exit).
+#[cfg(feature = "hosted")]
 pub fn record_run(path: std::path::PathBuf) {
     state().recs.run = Some(Rec::default());
     RECORD_TO.get_or_init(|| path);
@@ -652,9 +658,9 @@ pub(crate) fn divergence_text() -> Option<(usize, String)> {
     Some((d.index, m))
 }
 
-thread_local! {
+crate::os::per_thread! {
     /// The arguments pushed for the next hooked operation, and its digest while it runs live.
-    static HOOK: std::cell::RefCell<Hook> = const { std::cell::RefCell::new(Hook::new()) };
+    static HOOK: core::cell::RefCell<Hook> = const { core::cell::RefCell::new(Hook::new()) };
 }
 
 struct Hook {
@@ -721,7 +727,7 @@ fn name<'a>(p: *const String) -> &'a str {
 /// result, 2 that the replay diverged.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_hook_begin(h: i64, capability: *const String, op: *const String) -> i64 {
-    let args = HOOK.with(|k| std::mem::take(&mut k.borrow_mut().args));
+    let args = HOOK.with(|k| core::mem::take(&mut k.borrow_mut().args));
     let (capability, op) = (name(capability), name(op));
     if !recording(h) {
         return 0;
@@ -842,7 +848,7 @@ pub extern "C" fn yan_rt_hook_end(
         }
         9 => Slot::FsErr(name(a as *const String), name(b as *const String)),
         14 => {
-            let w = HOOK.with(|k| std::mem::take(&mut k.borrow_mut().args));
+            let w = HOOK.with(|k| core::mem::take(&mut k.borrow_mut().args));
             let word = |kind: i64| w.iter().find(|x| x.0 == kind).map_or(0, |x| x.1);
             let opt = |present: i64, v: i64| (word(present) != 0).then(|| word(v));
             // SAFETY: the lowering stages `bytes` blocks for the output kinds 24 and 25.
@@ -878,7 +884,7 @@ pub extern "C" fn yan_rt_hook_end(
         15 => Slot::Node(name(a as *const String)),
         18 => {
             // The swap indices `rand.shuffle` staged as kind 30, taken even off the record.
-            let w = HOOK.with(|k| std::mem::take(&mut k.borrow_mut().args));
+            let w = HOOK.with(|k| core::mem::take(&mut k.borrow_mut().args));
             let js = w.iter().filter(|x| x.0 == 30).map(|x| x.1 as usize);
             // SAFETY: the lowering passes the shuffled list's block.
             let n = unsafe { crate::abi::yan_rt_list_len(a as *const List) } as usize;
@@ -1035,7 +1041,7 @@ pub extern "C" fn yan_rt_hook_out(kind: i64) -> i64 {
                     .collect();
                 // The map refuses a duplicate key as a program panic, so a trace that holds one
                 // is refused here, as a replay error, before any block is built.
-                let mut keys = std::collections::HashSet::new();
+                let mut keys = crate::os::HashSet::new();
                 if !pairs.iter().all(|(k, _)| keys.insert(*k)) {
                     unsupported("replay of a `dict` with a duplicate key");
                 }

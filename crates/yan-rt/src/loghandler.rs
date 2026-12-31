@@ -2,9 +2,11 @@
 //! D10). Handler 0 is the default: info and above on stderr, with a timestamp.
 
 use crate::abi::List;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 use crate::record_text::{log_value, push_log_field};
 use crate::time::{NS, show_instant};
-use std::cell::RefCell;
+use core::cell::RefCell;
 
 const STDERR: i64 = 0;
 const STDOUT: i64 = 1;
@@ -20,7 +22,7 @@ struct Handler {
     parent: Option<u64>,
 }
 
-thread_local! {
+crate::os::per_thread! {
     static HANDLERS: RefCell<Vec<Handler>> = RefCell::new(vec![Handler {
         sink: STDERR,
         min: 1,
@@ -131,9 +133,7 @@ pub fn event_out(
 fn event_line(handler: &Handler, rank: i64, msg: &str, fields: &[(String, String)]) -> String {
     let mut line = String::new();
     if handler.sink == STDERR {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos() as i128);
+        let now = crate::os::wall();
         let secs = show_instant(now - now % NS);
         line = format!("ts={}.{:06}Z ", secs.trim_end_matches('Z'), now % NS / 1000);
     }

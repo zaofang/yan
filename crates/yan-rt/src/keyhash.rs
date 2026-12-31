@@ -2,6 +2,8 @@
 //!
 //! The interpreter and native code both build keys with [`Enc`], so their hashes agree.
 
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 /// A key's canonical encoding: a type tag then the value, little endian, lengths as `u64`.
 #[derive(Debug, Default, Clone)]
 pub struct Enc(Vec<u8>);

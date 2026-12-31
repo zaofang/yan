@@ -1,6 +1,8 @@
 //! The CSV kernel behind `std.csv`: RFC 4180 records over a configurable delimiter. Strict like
 //! the JSON kernel: a stray quote, a bare CR or rows of different widths fail with a position.
 
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Reason {
     Syntax(&'static str),
@@ -71,7 +73,7 @@ pub fn wire_storage_bound(input_bytes: usize) -> usize {
     input_bytes.saturating_add(
         input_bytes
             .saturating_add(1)
-            .saturating_mul(std::mem::size_of::<Cell>() + std::mem::size_of::<Vec<Cell>>()),
+            .saturating_mul(core::mem::size_of::<Cell>() + core::mem::size_of::<Vec<Cell>>()),
     )
 }
 
@@ -144,12 +146,12 @@ fn rows(s: &str, delim: char, out: &mut Vec<Vec<Cell>>, len: usize, mut bytes: u
         }
         charge(
             bytes,
-            std::mem::size_of::<Cell>() + std::mem::size_of::<Vec<Cell>>(),
+            core::mem::size_of::<Cell>() + core::mem::size_of::<Vec<Cell>>(),
             at,
         )?;
         row.push(Cell {
-            text: std::mem::take(field),
-            quoted: std::mem::take(quoted),
+            text: core::mem::take(field),
+            quoted: core::mem::take(quoted),
             at: field_at,
         });
         if let Some(first) = out.first()
@@ -163,7 +165,7 @@ fn rows(s: &str, delim: char, out: &mut Vec<Vec<Cell>>, len: usize, mut bytes: u
                 },
             ));
         }
-        out.push(std::mem::take(row));
+        out.push(core::mem::take(row));
         Ok(())
     };
     while let Some(&(at, c)) = it.peek() {
@@ -206,10 +208,10 @@ fn rows(s: &str, delim: char, out: &mut Vec<Vec<Cell>>, len: usize, mut bytes: u
         it.next();
         match c {
             c if c == delim => {
-                charge(&mut bytes, std::mem::size_of::<Cell>(), at)?;
+                charge(&mut bytes, core::mem::size_of::<Cell>(), at)?;
                 row.push(Cell {
-                    text: std::mem::take(&mut field),
-                    quoted: std::mem::take(&mut quoted),
+                    text: core::mem::take(&mut field),
+                    quoted: core::mem::take(&mut quoted),
                     at: field_at,
                 });
                 field_at = it.peek().map_or(s.len(), |&(i, _)| i);
@@ -488,7 +490,7 @@ mod tests {
 #[cfg(test)]
 #[test]
 fn csv_checks_cells_rows_and_text_while_decoding() {
-    use std::mem::size_of;
+    use core::mem::size_of;
     let row = size_of::<Vec<Cell>>() + size_of::<Cell>() + 1;
     assert_eq!(
         parse_cells_bounded("a\nb", ',', 2, 2 * row).unwrap().len(),

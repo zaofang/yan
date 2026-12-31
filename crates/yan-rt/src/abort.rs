@@ -1,10 +1,11 @@
 //! How a panicking program ends (8.3): with the report on standard error, or, on platform
 //! `freestanding`, with the `abort` handler that the program's manifest names (17.1, RFC 0251).
 
-use std::cell::Cell;
-use std::io::Write;
-use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering};
+use crate::os::OnceLock;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
+use core::cell::Cell;
+use core::sync::atomic::{AtomicBool, Ordering};
 
 /// The exit status of a run on a host whose handler panicked.
 pub const IN_HANDLER: i32 = 134;
@@ -28,7 +29,7 @@ pub unsafe extern "C" fn yan_rt_abort_bind(call: Handler, context: *mut u64) {
     let _ = HANDLER.set((call, context.expose_provenance()));
 }
 
-thread_local! {
+crate::os::per_thread! {
     /// Whether the handler runs on this thread, or on the one that started the tasks of this one.
     static HANDLING: Cell<bool> = const { Cell::new(false) };
 }
@@ -52,26 +53,24 @@ pub fn bound() -> bool {
 pub(crate) fn end(kind: &str, message: &str, code: i32) -> ! {
     static PANICKED: AtomicBool = AtomicBool::new(false);
     crate::held::release_all();
-    let _ = std::io::stdout().flush();
+    crate::os::flush();
     let Some((call, context)) = HANDLER.get() else {
-        eprintln!("panic({kind}): {message}");
-        std::process::exit(code)
+        crate::os::eprintln!("panic({kind}): {message}");
+        crate::os::exit(code)
     };
     if PANICKED.swap(true, Ordering::SeqCst) {
         if handling() {
-            std::process::exit(IN_HANDLER)
+            crate::os::exit(IN_HANDLER)
         }
         // Another task panicked first: the program ends when the handler of that panic is done.
-        loop {
-            std::thread::park();
-        }
+        crate::os::wait_for_the_end()
     }
     handle();
     if kind != NO_STACK {
         // The handler may keep the text for as long as the program runs.
         let text = |s: &str| -> &'static String { Box::leak(Box::new(s.to_owned())) };
         let (kind, message) = (text(kind), text(message));
-        let context = std::ptr::with_exposed_provenance_mut(*context);
+        let context = core::ptr::with_exposed_provenance_mut(*context);
         crate::abi::end_costs();
         crate::bound::host(|| {
             // SAFETY: `yan_rt_abort_bind`'s caller gave the entry and its closure, and neither
@@ -79,9 +78,9 @@ pub(crate) fn end(kind: &str, message: &str, code: i32) -> ! {
             unsafe { call(kind, message, context) };
         });
         crate::held::release_all();
-        let _ = std::io::stdout().flush();
+        crate::os::flush();
     }
-    std::process::exit(code)
+    crate::os::exit(code)
 }
 
 #[cfg(test)]

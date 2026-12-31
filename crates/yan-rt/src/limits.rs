@@ -1,6 +1,8 @@
 //! The budgets of a metered run (10.4, R309, R487, R676), one representation for every engine
 //! that enforces them: the interpreter, and the checked machine under `yan test --ub`.
 
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 /// Budgets: call depth, steps counted as executed calls and loop iterations, bytes allocated
 /// above what the process held at the start (counted only under [`crate::heap::Counting`]), and
 /// a wall-clock deadline. A run past one stops with the limit's name: `depth`, `steps`, `heap`

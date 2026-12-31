@@ -6,6 +6,8 @@
 
 use crate::elem::Stored;
 use crate::envhandler::{intern, zone_id};
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 use crate::time::{
     DAY, NS, civil_from_days, days_from_civil, days_in_month, frac, in_instant, show_instant, year,
 };
@@ -559,7 +561,7 @@ fn layout<'d>(d: &'d [u8], pos: &mut usize) -> &'d str {
             .iter()
             .position(|b| *b == b']')
             .expect("a layout");
-    let text = std::str::from_utf8(&d[start..*pos]).expect("ascii");
+    let text = core::str::from_utf8(&d[start..*pos]).expect("ascii");
     *pos += 1;
     text
 }
@@ -627,7 +629,7 @@ fn encode(v: &crate::cli::V, d: &str, pos: &mut usize, out: &mut Vec<i64>, heap:
                 *pos = start;
                 encode(
                     x,
-                    std::str::from_utf8(d).expect("ascii"),
+                    core::str::from_utf8(d).expect("ascii"),
                     pos,
                     &mut slots,
                     heap,
@@ -640,7 +642,7 @@ fn encode(v: &crate::cli::V, d: &str, pos: &mut usize, out: &mut Vec<i64>, heap:
         }
         (b'{', V::Rec(_, fields)) => {
             for (_, f) in fields {
-                encode(f, std::str::from_utf8(d).expect("ascii"), pos, out, heap);
+                encode(f, core::str::from_utf8(d).expect("ascii"), pos, out, heap);
             }
             assert_eq!(d[*pos], b'}');
             *pos += 1;
@@ -663,7 +665,7 @@ fn encode(v: &crate::cli::V, d: &str, pos: &mut usize, out: &mut Vec<i64>, heap:
                     .position(|b| *b == b'|')
                     .expect("variant name")
                     + *pos;
-                let this = std::str::from_utf8(&d[*pos..end]).expect("ascii");
+                let this = core::str::from_utf8(&d[*pos..end]).expect("ascii");
                 *pos = end + 1;
                 if this == name {
                     tag = i;
@@ -671,12 +673,12 @@ fn encode(v: &crate::cli::V, d: &str, pos: &mut usize, out: &mut Vec<i64>, heap:
                     while d[*pos] != b';' {
                         match v {
                             V::Opt(Some(x)) => {
-                                encode(x, std::str::from_utf8(d).expect("ascii"), pos, out, heap)
+                                encode(x, core::str::from_utf8(d).expect("ascii"), pos, out, heap)
                             }
                             _ => {
                                 encode(
                                     &fields[k].1,
-                                    std::str::from_utf8(d).expect("ascii"),
+                                    core::str::from_utf8(d).expect("ascii"),
                                     pos,
                                     out,
                                     heap,
@@ -688,7 +690,7 @@ fn encode(v: &crate::cli::V, d: &str, pos: &mut usize, out: &mut Vec<i64>, heap:
                 } else {
                     while d[*pos] != b';' {
                         let w = width(d, pos);
-                        out.extend(std::iter::repeat_n(0, w));
+                        out.extend(core::iter::repeat_n(0, w));
                     }
                 }
                 *pos += 1;
@@ -708,12 +710,10 @@ struct Clock {
     slept: i128,
 }
 
-static CLOCKS: std::sync::Mutex<Vec<Clock>> = std::sync::Mutex::new(Vec::new());
-static START: std::sync::LazyLock<std::time::Instant> =
-    std::sync::LazyLock::new(std::time::Instant::now);
+static CLOCKS: crate::os::Mutex<Vec<Clock>> = crate::os::Mutex::new(Vec::new());
 
 fn host_monotonic() -> i128 {
-    START.elapsed().as_nanos() as i128
+    crate::os::monotonic()
 }
 
 /// Handler `h` (0 is the host clock): its `now` and `monotonic` readings.
@@ -722,9 +722,7 @@ fn clock_now(h: i64) -> i128 {
     match h.checked_sub(1).and_then(|i| c.get(i as usize)) {
         Some(c) if c.fixed => c.start,
         Some(c) => c.start + c.slept,
-        None => std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos() as i128),
+        None => crate::os::wall(),
     }
 }
 
@@ -1041,8 +1039,8 @@ pub fn outcome(done: Done, string: impl FnOnce(&str) -> i64) -> (i64, Vec<i64>) 
     }
 }
 
-thread_local! {
-    static OUT: std::cell::RefCell<Vec<i64>> = const { std::cell::RefCell::new(Vec::new()) };
+crate::os::per_thread! {
+    static OUT: core::cell::RefCell<Vec<i64>> = const { core::cell::RefCell::new(Vec::new()) };
 }
 
 /// Runs `op` named by the `Str` block `op` on the words `a0` to `a9`: 0 when it produced a result

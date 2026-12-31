@@ -6,6 +6,8 @@
 //! is −35. The quotient comes from integer division of the significands, never from a float
 //! division. A NaN result is always the canonical NaN (RFC 0170), built from its bits.
 
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 use num_bigint::BigUint;
 use num_traits::{ToPrimitive, Zero};
 

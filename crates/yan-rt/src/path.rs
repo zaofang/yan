@@ -1,6 +1,8 @@
 //! Lexical paths (R587 to R592): the segments of `Path` and `WindowsPath` text, shared by the
 //! interpreter and the native backend.
 
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 /// A path split into its anchor (`/`, or a Windows drive and root) and its segments.
 #[derive(Clone)]
 pub struct Parsed {

@@ -1,6 +1,8 @@
 //! `char` support for native code: a `char` is its code point in one word (R475).
 
 use crate::abi::{List, leak_list, str_block};
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 
 fn char_of(c: i64) -> char {
     u32::try_from(c)

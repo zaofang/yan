@@ -1,8 +1,10 @@
 //! std.collections kernels (R488 to R493): the 4-ary min-heap and sorted-sequence searches,
 //! generic over the element order.
 
-use std::cmp::Ordering;
-use std::mem;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
+use core::cmp::Ordering;
+use core::mem;
 
 const ARITY: usize = 4;
 

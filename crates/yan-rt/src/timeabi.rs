@@ -2,10 +2,12 @@
 //! nanosecond counts held as two words, `hi` (signed) then `lo` (unsigned) (R593 to R597).
 
 use crate::abi::{panic, str_block};
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 use crate::time::{
     NS, div_half_even, floor_div, in_duration, in_instant, show_duration, show_instant,
 };
-use std::cell::Cell;
+use core::cell::Cell;
 
 pub const DADD: i64 = 0;
 pub const DSUB: i64 = 1;
@@ -26,7 +28,7 @@ pub const UNIX_SECONDS: i64 = 15;
 pub const NANOS: i64 = 16;
 pub const SECONDS: i64 = 17;
 
-thread_local! {
+crate::os::per_thread! {
     static OUT: Cell<[i64; 3]> = const { Cell::new([0; 3]) };
 }
 

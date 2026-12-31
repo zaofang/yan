@@ -4,7 +4,9 @@
 //! Every task parked is a global deadlock (R396). A task that leaves the function cancels the
 //! others, whose blocking operations then fail `Cancelled` until they end (9.4, R394).
 
-use std::cell::RefCell;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
+use core::cell::RefCell;
 
 use crate::bound::Bound;
 use crate::held::{Chain, Held, Hold};
@@ -84,7 +86,7 @@ struct State {
     pct: Option<crate::pct::Pct>,
 }
 
-thread_local! {
+crate::os::per_thread! {
     static STATE: RefCell<State> = RefCell::default();
 }
 
@@ -125,6 +127,7 @@ fn nested_held(st: &State, h: usize, i: usize, level: usize) -> bool {
     })
 }
 
+#[cfg(feature = "hosted")]
 /// A `pct` scheduler is bound: plain `par` stays inline so its order is the handler's.
 pub(crate) fn pct_bound() -> bool {
     with(|st| st.pct.is_some())
@@ -301,7 +304,7 @@ pub extern "C" fn yan_rt_par_exit_kind(kind: u64) {
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_par_cancel(h: u64) -> u64 {
     with(|st| {
-        let kind = std::mem::take(&mut st.exit_kind);
+        let kind = core::mem::take(&mut st.exit_kind);
         let b = block(st, h);
         let i = b.running.expect("a running task");
         b.tasks[i].done = true;
@@ -348,7 +351,7 @@ pub fn next_with(h: u64, chain: &mut Chain) -> (u64, Held) {
     with(|st| {
         let b = block(st, h);
         if b.running == Some(i as usize) {
-            chain.enter(std::mem::take(&mut b.tasks[i as usize].hold));
+            chain.enter(core::mem::take(&mut b.tasks[i as usize].hold));
         }
     });
     (i, held)
@@ -366,7 +369,7 @@ pub fn stop_block(h: u64, chain: &mut Chain, overflowed: bool) -> Held {
         (b.tasks.iter_mut().enumerate())
             .map(|(i, t)| match running == Some(i) {
                 true => chain.leave(),
-                false => std::mem::take(&mut t.hold),
+                false => core::mem::take(&mut t.hold),
             })
             .collect()
     });
@@ -508,8 +511,8 @@ fn next(h: u64) -> u64 {
             ),
         };
         b.running = Some(i);
-        crate::deadline::install(std::mem::take(&mut b.tasks[i].deadlines));
-        crate::bound::replace(std::mem::take(&mut b.tasks[i].heap));
+        crate::deadline::install(core::mem::take(&mut b.tasks[i].deadlines));
+        crate::bound::replace(core::mem::take(&mut b.tasks[i].heap));
         st.force = forced.then_some(h as usize);
         st.cur = Some(h as usize);
         i as u64

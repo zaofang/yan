@@ -1,0 +1,3 @@
+#!/bin/sh
+# clang for a target with no C library, with the headers beside this file.
+exec clang -ffreestanding -isystem "$(dirname "$0")" "$@"

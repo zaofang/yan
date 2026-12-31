@@ -5,16 +5,22 @@
 //! `wait` blocks the thread in the OS: Linux `futex`, macOS `os_sync_wait_on_address`, Windows
 //! `WaitOnAddress`. One table serves both, so a `notify` from any thread reaches both kinds.
 
+#[cfg(feature = "hosted")]
 use crate::actor::TIMEOUT;
 use crate::chan::BLOCKED;
+use crate::os::Mutex;
+use crate::os::ThreadId;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 use crate::sched;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::SeqCst};
-use std::thread::{self, ThreadId};
+#[cfg(feature = "hosted")]
+use core::sync::atomic::AtomicUsize;
+use core::sync::atomic::{AtomicU64, Ordering::SeqCst};
+#[cfg(feature = "hosted")]
 use std::time::{Duration, Instant};
 
 /// The park key of an address: apart from channels and actors (R959).
-const KEY: usize = 1 << 62;
+const KEY: usize = 1 << (usize::BITS - 2);
 
 /// A cooperative task: its thread and path (R398).
 type Task = (ThreadId, Vec<usize>);
@@ -32,6 +38,7 @@ static STATE: Mutex<State> = Mutex::new(State {
     woken: Vec::new(),
 });
 
+#[cfg(feature = "hosted")]
 /// Threads blocked in the OS, so a `notify` with none skips the system call.
 static OS_WAITERS: AtomicUsize = AtomicUsize::new(0);
 
@@ -48,7 +55,7 @@ fn with<T>(f: impl FnOnce(&mut State) -> T) -> T {
 }
 
 fn me() -> Task {
-    (thread::current().id(), sched::path())
+    (crate::os::thread(), sched::path())
 }
 
 /// `wait` on `addr`, whose word `equal`s the expected value now: 0 when it returns, or
@@ -85,6 +92,7 @@ pub fn wait(addr: usize, equal: bool, in_task: bool) -> u64 {
     crate::chan::idle_or_deadlock()
 }
 
+#[cfg(feature = "hosted")]
 /// `wait` on a pool worker: block the thread while the word at `p` equals `expected`, until a
 /// `notify` or `deadline`. 0 when it returns, or [`TIMEOUT`].
 pub fn wait_os(p: *const u32, expected: u32, deadline: Option<Instant>) -> u64 {
@@ -106,7 +114,7 @@ pub fn wait_os(p: *const u32, expected: u32, deadline: Option<Instant>) -> u64 {
 
 /// Release up to `count` waiters on `addr`: parked tasks, oldest first, then threads in the OS.
 pub fn notify(addr: usize, count: usize) {
-    let here = thread::current().id();
+    let here = crate::os::thread();
     let (n, foreign) = with(|st| {
         let (mut n, mut foreign) = (0, false);
         let mut k = 0;
@@ -128,6 +136,7 @@ pub fn notify(addr: usize, count: usize) {
     if foreign {
         EPOCH.fetch_add(1, SeqCst);
     }
+    #[cfg(feature = "hosted")]
     if count > n && OS_WAITERS.load(SeqCst) > 0 {
         os::wake(addr as *const u32, count - n);
     }
@@ -146,8 +155,9 @@ pub unsafe extern "C" fn yan_rt_futex_wait(
     in_task: u64,
 ) -> u64 {
     // SAFETY: the caller's contract.
-    let word = unsafe { &*p.cast::<std::sync::atomic::AtomicU32>() };
+    let word = unsafe { &*p.cast::<core::sync::atomic::AtomicU32>() };
     let equal = word.load(SeqCst) == expected as u32;
+    #[cfg(feature = "hosted")]
     if equal && crate::pool::on_worker() {
         let end = crate::deadline::current().map(|d| {
             let left = u64::try_from(d - crate::civil::mono_now()).unwrap_or(0);
@@ -164,6 +174,7 @@ pub extern "C" fn yan_rt_futex_notify(p: *const u32, count: u64) {
     notify(p as usize, count as usize);
 }
 
+#[cfg(feature = "hosted")]
 /// The OS primitives: block while a 32-bit word equals a value, and wake blocked threads.
 mod os {
     use std::time::Duration;
@@ -339,8 +350,9 @@ mod os {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::sync::atomic::AtomicU32;
     use std::sync::Arc;
-    use std::sync::atomic::AtomicU32;
+    use std::thread;
 
     #[test]
     fn notify_wakes_an_os_waiter() {

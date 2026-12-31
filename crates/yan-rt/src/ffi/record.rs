@@ -5,9 +5,13 @@
 //! `ffi/abi.rs`) and writes them to a block of words: the [`INTS`] integer registers, the
 //! [`FLOATS`] floating ones, the address of a result that C does not get as an argument, and the
 //! stack. This loads the registers from the block, calls, and leaves the result registers in it.
+
 #![allow(unsafe_code)]
 
-use std::mem::MaybeUninit;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
+
+use core::mem::MaybeUninit;
 
 use super::{CHECKS, FLOATS, INTS, c_string, checked, symbol};
 
@@ -45,8 +49,8 @@ struct Words<const N: usize>([MaybeUninit<u64>; N]);
 fn registers(b: &[u64]) -> ([i64; INTS], [f64; FLOATS]) {
     let float = |i| f64::from_bits(b[FLOATS_AT + i]);
     (
-        std::array::from_fn(|i| b[i] as i64),
-        std::array::from_fn(float),
+        core::array::from_fn(|i| b[i] as i64),
+        core::array::from_fn(float),
     )
 }
 
@@ -81,9 +85,9 @@ unsafe fn invoke<R>(a: usize, b: &[u64]) -> R {
     /// As `invoke`.
     unsafe fn with<const N: usize, R>(a: usize, b: &[u64]) -> R {
         let word = |i| MaybeUninit::new(b.get(STACK_AT + i).copied().unwrap_or(0));
-        let s = std::array::from_fn(word);
+        let s = core::array::from_fn(word);
         // SAFETY: the caller's contract.
-        let f = unsafe { std::mem::transmute::<usize, F<N, R>>(a) };
+        let f = unsafe { core::mem::transmute::<usize, F<N, R>>(a) };
         let (i, d) = registers(b);
         // SAFETY: the caller's contract; C ignores registers and stack words it has no use for.
         unsafe {
@@ -130,7 +134,7 @@ unsafe fn invoke<R>(a: usize, b: &[u64]) -> R {
                 $(W<$k>),*
             ) -> R;
             // SAFETY: the caller's contract; C ignores registers and stack words it has no use for.
-            let f = unsafe { std::mem::transmute::<usize, F<R>>(a) };
+            let f = unsafe { core::mem::transmute::<usize, F<R>>(a) };
             let ((i, d), s) = (registers(b), &b[STACK_AT..]);
             f(
                 i[0], i[1], i[2], i[3], i[4], i[5], i[6], i[7],
@@ -194,7 +198,7 @@ pub unsafe fn enter(a: usize, check: i64, block: &mut [u64], returns: Returns, s
             Returns::Memory => {
                 let r: Words<MEMORY> = invoke(a, block);
                 let to = block[RESULT_AT] as *mut u8;
-                std::ptr::copy_nonoverlapping(r.0.as_ptr().cast(), to, size);
+                core::ptr::copy_nonoverlapping(r.0.as_ptr().cast(), to, size);
                 [0; 2]
             }
         }
@@ -267,7 +271,7 @@ pub unsafe extern "C" fn yan_rt_ffi_call_record(
         (
             &*link,
             &*sym,
-            std::slice::from_raw_parts_mut(block, words as usize),
+            core::slice::from_raw_parts_mut(block, words as usize),
         )
     };
     let mut keep = Vec::new();

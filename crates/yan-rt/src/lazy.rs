@@ -4,16 +4,18 @@
 //! has not freed when it returns, and the item's own block, hold its value, which lives until
 //! `main` returns, so the `live: N` report does not count them (R1100).
 
-use std::cell::Cell;
-use std::collections::HashSet;
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-use std::sync::{Mutex, PoisonError};
+use crate::os::HashSet;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
+use crate::os::{Mutex, PoisonError};
+use core::cell::Cell;
+use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 static SLOTS: Mutex<Vec<usize>> = Mutex::new(Vec::new());
 /// The blocks that hold the value of some item.
 static HELD: Held = Held::new();
 
-thread_local! {
+crate::os::per_thread! {
     /// How many initializers this thread is running.
     static RUNNING: Cell<u32> = const { Cell::new(0) };
 }

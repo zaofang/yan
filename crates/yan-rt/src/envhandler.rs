@@ -4,8 +4,10 @@
 
 use crate::abi::{List, str_block};
 use crate::map::{Map, yan_rt_map_push};
-use std::collections::HashMap;
-use std::sync::Mutex;
+use crate::os::HashMap;
+use crate::os::Mutex;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 
 enum Env {
     Host,
@@ -22,7 +24,7 @@ enum Env {
 
 /// The arguments a host that runs a program in-process hands it; a standalone binary has none set
 /// and reads its own.
-static PROGRAM_ARGS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+static PROGRAM_ARGS: crate::os::OnceLock<Vec<String>> = crate::os::OnceLock::new();
 
 /// Sets the arguments `env.args()` returns on the host handler.
 pub fn set_program_args(args: Vec<String>) {
@@ -202,10 +204,7 @@ fn str_list(xs: impl Iterator<Item = String>) -> *mut List {
 pub fn args(h: u64) -> Vec<String> {
     with_envs(|e| match base(e, h) {
         Env::Fake { args, .. } => args.clone(),
-        _ => PROGRAM_ARGS
-            .get()
-            .cloned()
-            .unwrap_or_else(|| std::env::args().skip(1).collect()),
+        _ => PROGRAM_ARGS.get().cloned().unwrap_or_else(crate::os::args),
     })
 }
 
@@ -222,7 +221,7 @@ pub fn var(h: u64, name: &str) -> Option<String> {
         }
         match base(e, h) {
             Env::Fake { vars, .. } => vars.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone()),
-            _ => std::env::var(name).ok(),
+            _ => crate::os::var(name),
         }
     })
 }
@@ -234,7 +233,7 @@ pub fn var(h: u64, name: &str) -> Option<String> {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_env_var(h: u64, name: *const String) -> *mut String {
     // SAFETY: the caller's contract.
-    var(h, unsafe { &*name }).map_or(std::ptr::null_mut(), |v| str_block(&v))
+    var(h, unsafe { &*name }).map_or(core::ptr::null_mut(), |v| str_block(&v))
 }
 
 /// The granted variables of handler `h`, sorted by name.
@@ -243,9 +242,7 @@ pub fn vars(h: u64) -> Vec<(String, String)> {
         let mut vs: Vec<(String, String)> = match base(e, h) {
             Env::Fake { vars, .. } => vars.clone(),
             _ => {
-                let mut vs: Vec<_> = std::env::vars_os()
-                    .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
-                    .collect();
+                let mut vs = crate::os::vars();
                 vs.sort();
                 vs
             }
@@ -268,11 +265,8 @@ pub extern "C" fn yan_rt_env_vars(h: u64) -> *mut Map {
 
 /// `TZ`, then the zone `/etc/localtime` links to, then UTC (R603).
 fn host_zone() -> i64 {
-    let tz = std::env::var("TZ").ok();
-    let link = std::fs::read_link("/etc/localtime").ok().and_then(|p| {
-        let s = p.to_str()?.to_owned();
-        Some(s.split_once("zoneinfo/")?.1.to_owned())
-    });
+    let tz = crate::os::var("TZ");
+    let link = crate::os::zone();
     tz.as_deref()
         .map(|t| t.trim_start_matches(':'))
         .into_iter()

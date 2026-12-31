@@ -6,9 +6,10 @@
 
 use crate::abi::{List, str_block};
 use crate::actor::{SCHEMA_MISMATCH, Sup, UNREACHABLE, current, home, leave, unsupported, with};
+use crate::os::HashMap;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 use crate::sched;
-use std::collections::HashMap;
-use std::time::Duration;
 
 /// Node `i`'s id: the first 128 bits of BLAKE3 over `"yan.sim.node" || seed || i` (D6), with
 /// both as 128-bit integers, as the interpreter hashes them.
@@ -123,7 +124,7 @@ impl Faults {
         let delay = (self.draw(b"delay", ix) * self.delay as f64) as i64;
         let t = self.since();
         if delay > 0 {
-            std::thread::sleep(Duration::from_nanos(delay as u64));
+            crate::os::sleep(delay as u64);
         }
         self.cut(from, to, t + delay) || self.draw(b"drop", ix) < self.drop
     }
@@ -313,7 +314,7 @@ pub fn sim_new(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_sim_new(nodes: i64, seed: i64, plan: *const u64) -> u64 {
     // SAFETY: the caller's contract.
-    let p = unsafe { std::slice::from_raw_parts(plan, 8) };
+    let p = unsafe { core::slice::from_raw_parts(plan, 8) };
     // SAFETY: as above.
     let cuts = unsafe { &*(p[7] as *const List) };
     let cuts: Vec<_> = cuts
@@ -625,7 +626,7 @@ pub unsafe extern "C" fn yan_rt_sim_check(
         ]
     };
     // SAFETY: the caller's contract.
-    unsafe { std::slice::from_raw_parts_mut(out, 5) }.copy_from_slice(&verdict);
+    unsafe { core::slice::from_raw_parts_mut(out, 5) }.copy_from_slice(&verdict);
 }
 
 #[cfg(test)]

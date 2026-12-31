@@ -16,9 +16,10 @@
 //! [`yan_rt_hold_end`], which the MIR pool pass puts at each plain `par`'s fork, join and exits,
 //! and writes through [`write`].
 
-use std::cell::RefCell;
-use std::io::Write as _;
-use std::mem::ManuallyDrop;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
+use core::cell::RefCell;
+use core::mem::ManuallyDrop;
 
 /// The stream a write went to.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -94,7 +95,7 @@ impl Hold {
         if self.holding() || self.held.is_empty() {
             return None;
         }
-        let held = std::mem::take(&mut self.held);
+        let held = core::mem::take(&mut self.held);
         (!overflowed).then_some(held)
     }
 }
@@ -196,7 +197,7 @@ impl Chain {
     }
 }
 
-thread_local! {
+crate::os::per_thread! {
     /// The hold contexts of native code on this thread. Never dropped, so reaching it costs no
     /// destructor check on each plain `par`; a thread ends with every block joined, so its
     /// chain holds no bytes then.
@@ -228,15 +229,8 @@ pub(crate) fn write_out(held: Held) {
 
 fn out(to: Stream, bytes: &[u8]) {
     match to {
-        Stream::Out => {
-            let mut o = std::io::stdout().lock();
-            if o.write_all(bytes).and_then(|()| o.flush()).is_err() {
-                std::process::exit(1);
-            }
-        }
-        Stream::Err => {
-            let _ = std::io::stderr().write_all(bytes);
-        }
+        Stream::Out => crate::os::out(bytes),
+        Stream::Err => crate::os::err(bytes),
     }
 }
 

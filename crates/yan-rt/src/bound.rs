@@ -6,12 +6,15 @@
 //! A handler is a cell that `with alloc` makes. It lives while it is bound or has a block. Its
 //! operations run with the handler that was bound outside it.
 
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::cell::Cell;
-use std::collections::HashMap;
-use std::collections::hash_map::Entry;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use crate::os::HashMap;
+use crate::os::Mutex;
+use crate::os::System;
+use crate::os::hash_map::Entry;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
+use alloc::alloc::{GlobalAlloc, Layout};
+use core::cell::Cell;
+use core::sync::atomic::{AtomicUsize, Ordering};
 
 /// What a handler is asked: the operation, the block, its size, its alignment, the new size and the
 /// handler's context. The answer is a block, or null.
@@ -46,8 +49,8 @@ unsafe impl Send for Bound {}
 // SAFETY: as above; a shared `Bound` only counts.
 unsafe impl Sync for Bound {}
 
-thread_local! {
-    static CURRENT: Cell<*const Handler> = const { Cell::new(std::ptr::null()) };
+crate::os::per_thread! {
+    static CURRENT: Cell<*const Handler> = const { Cell::new(core::ptr::null()) };
     /// Whether this thread is at work on the table, whose own memory is the process's.
     static INSIDE: Cell<bool> = const { Cell::new(false) };
     /// How many operations are open whose memory is the process's too (D4): those of another
@@ -90,7 +93,7 @@ impl Owners {
 
 impl Default for Bound {
     fn default() -> Self {
-        Bound(std::ptr::null())
+        Bound(core::ptr::null())
     }
 }
 
@@ -112,7 +115,7 @@ impl Drop for Bound {
             if h.held.fetch_sub(1, Ordering::Release) != 1 {
                 return;
             }
-            std::sync::atomic::fence(Ordering::Acquire);
+            core::sync::atomic::fence(Ordering::Acquire);
             let h = Box::from_raw(self.0.cast_mut());
             under(&h.outer, || (h.release)(h.context));
         }
@@ -183,7 +186,7 @@ pub(crate) fn exhausted(p: *mut u8) -> *mut u8 {
 
 #[cold]
 fn out_of_memory() {
-    thread_local! {
+    crate::os::per_thread! {
         static ENDING: Cell<bool> = const { Cell::new(false) };
     }
     // The report itself found none: null ends the process.
@@ -206,7 +209,7 @@ pub(crate) unsafe fn alloc(l: Layout) -> *mut u8 {
         let Some(h) = current.as_ref().filter(served) else {
             return exhausted(System.alloc(l));
         };
-        let p = exhausted(ask(h, ALLOC, std::ptr::null_mut(), l, 0));
+        let p = exhausted(ask(h, ALLOC, core::ptr::null_mut(), l, 0));
         if !p.is_null() {
             h.held.fetch_add(1, Ordering::Relaxed);
             owners(|t| t.made(p, Bound(current)));
@@ -265,13 +268,13 @@ pub(crate) fn inherited() -> Bound {
 
 /// The handler bound in the running task, to bind again.
 pub(crate) fn current() -> Bound {
-    let b = std::mem::ManuallyDrop::new(Bound(CURRENT.get()));
+    let b = core::mem::ManuallyDrop::new(Bound(CURRENT.get()));
     Bound::clone(&b)
 }
 
 /// Makes `b` the handler bound here, and gives the one that was.
 pub(crate) fn replace(b: Bound) -> Bound {
-    let b = std::mem::ManuallyDrop::new(b);
+    let b = core::mem::ManuallyDrop::new(b);
     Bound(CURRENT.replace(b.0))
 }
 
@@ -303,8 +306,8 @@ fn bind(ask: Option<Ask>, context: *mut u64, release: Release) {
 #[derive(Clone)]
 pub struct Machine(Bound);
 
-thread_local! {
-    static RELEASED: std::cell::RefCell<Vec<usize>> = const { std::cell::RefCell::new(Vec::new()) };
+crate::os::per_thread! {
+    static RELEASED: core::cell::RefCell<Vec<usize>> = const { core::cell::RefCell::new(Vec::new()) };
 }
 
 impl Machine {
@@ -313,7 +316,7 @@ impl Machine {
         unsafe extern "C" fn released(index: *mut u64) {
             RELEASED.with_borrow_mut(|r| r.push(index.addr()));
         }
-        bind(None, std::ptr::without_provenance_mut(index), released);
+        bind(None, core::ptr::without_provenance_mut(index), released);
     }
 
     /// The one that serves the running task.
@@ -371,7 +374,7 @@ pub fn lazy(on: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::Ordering::SeqCst;
+    use core::sync::atomic::Ordering::SeqCst;
 
     /// What a test handler was asked, in words the thunks find through its slots.
     #[derive(Default)]
@@ -403,7 +406,7 @@ mod tests {
             let l = Layout::from_size_align_unchecked(size as usize, align as usize);
             let spent = |n: usize| n.checked_sub(1);
             if op != FREE && log.left.fetch_update(SeqCst, SeqCst, spent).is_err() {
-                return std::ptr::null_mut();
+                return core::ptr::null_mut();
             }
             match op {
                 ALLOC => {
@@ -417,7 +420,7 @@ mod tests {
                 _ => {
                     log.freed.fetch_add(1, SeqCst);
                     System.dealloc(p, l);
-                    std::ptr::null_mut()
+                    core::ptr::null_mut()
                 }
             }
         }

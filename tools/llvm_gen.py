@@ -7,7 +7,9 @@ the one of `tools.llvm_probe`: `YAN_LLVM`, or on Linux the shared library of the
 `yan` with no generator beside it makes release builds with Cranelift.
 
 On Linux a release build optimizes the program and the runtime together (RFC 0242 D3, D6), so the
-runtime as bitcode, `libyan_rt_lto.a`, and the toolchain's `ld.lld` are put there too.
+runtime as bitcode, `libyan_rt_lto.a`, and the toolchain's `ld.lld` are put there too. So is
+`libyan_rt_wasm32.a`, the runtime of a program with no operating system (RFC 0242 D8), once
+`tools.wasm_rt` has shown that it asks the module's host for nothing.
 """
 
 import argparse
@@ -18,7 +20,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from tools import llvm_probe
+from tools import llvm_probe, wasm_rt
 
 NAME = "yan-cg-llvm"
 
@@ -55,6 +57,7 @@ def put_beside(yan: Path) -> Path:
     link.symlink_to(lib)
     if sys.platform == "linux":
         put_lto_beside(at)
+        shutil.copy2(wasm_rt.build(), at / "libyan_rt_wasm32.a")
     source = str(llvm_probe.PACKAGE / "src/llc.yn")
     subprocess.run([str(yan), "build", source, "-o", str(at / NAME)], check=True)
     return at / NAME

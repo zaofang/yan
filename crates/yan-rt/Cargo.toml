@@ -7,19 +7,37 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+# The versions are the workspace's; a build without `hosted` takes each without its `std`.
 [dependencies]
-blake3.workspace = true
+blake3 = { version = "1", default-features = false }
 core-math.workspace = true
-getrandom = "0.4"
-jiff.workspace = true
+getrandom = { version = "0.4", optional = true }
+jiff = { version = "0.2", default-features = false, features = ["alloc", "tzdb-bundle-always"] }
 libm.workspace = true
-num-bigint.workspace = true
-num-traits.workspace = true
-regex.workspace = true
-regex-automata.workspace = true
-serde.workspace = true
-serde_json.workspace = true
+num-bigint = { version = "0.4", default-features = false }
+num-traits = { version = "0.2", default-features = false, features = ["libm"] }
+regex = { version = "1", default-features = false, features = ["unicode"] }
+regex-automata = { version = "0.4", default-features = false, features = ["alloc", "syntax", "nfa-pikevm", "unicode"] }
+serde = { version = "1", default-features = false, features = ["alloc", "derive"] }
+serde_json = { version = "1", default-features = false, features = ["alloc"] }
 unicode-segmentation.workspace = true
+
+[features]
+default = ["hosted"]
+# An operating system: threads, files, processes, clocks and a heap. Without it the crate is
+# `no_std`, and the program brings its own memory and `abort` handler (17.1, #4724).
+hosted = [
+    "blake3/std",
+    "dep:getrandom",
+    "dep:libc",
+    "jiff/std",
+    "num-bigint/std",
+    "num-traits/std",
+    "regex/default",
+    "regex-automata/std",
+    "serde/std",
+    "serde_json/std",
+]
 
 # The workspace forbids unsafe code; this crate denies it and allows it only where native code
 # meets the host (C-ABI entry points, calling generated code).
@@ -37,5 +55,10 @@ rand_pcg = "0.9"
 [lib]
 crate-type = ["rlib", "staticlib"]
 
+# What a build without `hosted` has in place of `std`'s maps and of the system's heap.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+dlmalloc = { version = "0.2", default-features = false }
+hashbrown = { version = "0.17", default-features = false, features = ["default-hasher"] }
+
 [target.'cfg(unix)'.dependencies]
-libc = "0.2"
+libc = { version = "0.2", optional = true }

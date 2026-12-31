@@ -9,13 +9,16 @@
 //! callee with seven or eight integer parameters reads them.
 
 #[cfg(unix)]
-use std::collections::HashMap;
-use std::ffi::CString;
+use crate::os::HashMap;
 #[cfg(unix)]
-use std::ffi::c_void;
+use crate::os::Mutex;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
+use alloc::ffi::CString;
 #[cfg(unix)]
-use std::sync::Mutex;
+use core::ffi::c_void;
 
+#[cfg(feature = "hosted")]
 pub mod host;
 pub mod record;
 pub mod views;
@@ -62,13 +65,13 @@ pub const READ: i64 = 1 << 19;
 /// The `check` bits of a kind word.
 pub const CHECKS: i64 = SAVE | CLEAR | LAST_ERROR | READ;
 
-thread_local! {
-    static CODE: std::cell::Cell<i32> = const { std::cell::Cell::new(0) };
+crate::os::per_thread! {
+    static CODE: core::cell::Cell<i32> = const { core::cell::Cell::new(0) };
 }
 
 /// The error slot as the last call made with `SAVE` on this thread left it.
 pub fn last_code() -> i32 {
-    CODE.with(std::cell::Cell::get)
+    CODE.with(core::cell::Cell::get)
 }
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
@@ -179,7 +182,7 @@ fn open(link: &str) -> *mut c_void {
             return h;
         }
     }
-    std::ptr::null_mut()
+    core::ptr::null_mut()
 }
 
 #[cfg(not(unix))]
@@ -262,7 +265,7 @@ pub fn call(
     }
     // SAFETY: the declaration in the extern block asserts the symbol's signature (12.1); extra
     // register arguments are ignored by a callee that does not read them.
-    let f = unsafe { std::mem::transmute::<usize, IntFn>(a) };
+    let f = unsafe { core::mem::transmute::<usize, IntFn>(a) };
     let r = checked(check, || {
         f(
             ints[0], ints[1], ints[2], ints[3], ints[4], ints[5], ints[6], ints[7], floats[0],
@@ -287,7 +290,7 @@ pub fn call_f64(
         return Ok(unsafe { (a as *const f64).read() });
     }
     // SAFETY: as in `call`.
-    let f = unsafe { std::mem::transmute::<usize, FloatFn>(a) };
+    let f = unsafe { core::mem::transmute::<usize, FloatFn>(a) };
     Ok(checked(check, || {
         f(
             ints[0], ints[1], ints[2], ints[3], ints[4], ints[5], ints[6], ints[7], floats[0],
@@ -303,11 +306,10 @@ pub extern "C" fn yan_rt_ffi_code() -> i64 {
 }
 
 fn fatal(m: &str) -> ! {
-    use std::io::Write;
     crate::held::release_all();
-    let _ = std::io::stdout().flush();
-    eprintln!("yan: {m}");
-    std::process::exit(1)
+    crate::os::flush();
+    crate::os::eprintln!("yan: {m}");
+    crate::os::exit(1)
 }
 
 /// Replaces each slot of `mask` in `ints`, a `*const String`, with a C copy that `keep` holds.

@@ -1,3 +1,5 @@
 [env]
 # core-math-sys compiles C with -march=$TARGET_CPU, default native; a cached or shipped build then SIGILLs on an older CPU.
 TARGET_CPU = "x86-64-v2"
+# The C compiler of core-math-sys for WebAssembly, which has no C library (crates/yan-rt/freestanding).
+CC_wasm32_unknown_unknown = { value = "crates/yan-rt/freestanding/cc", relative = true }

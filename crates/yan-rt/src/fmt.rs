@@ -1,5 +1,7 @@
 //! CPython-compatible text forms (SQ20).
 
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 /// CPython `repr` of a str.
 pub fn repr(s: &str) -> String {
     let q = if s.contains('\'') && !s.contains('"') {
@@ -65,7 +67,7 @@ pub fn float32_repr(f: f32) -> String {
 }
 
 /// A binary float format [`repr_of`] prints: `f64` or `f32`.
-trait Binary: Copy + PartialEq + std::fmt::Display + std::fmt::LowerExp + std::str::FromStr {
+trait Binary: Copy + PartialEq + core::fmt::Display + core::fmt::LowerExp + core::str::FromStr {
     fn wide(self) -> f64;
 }
 

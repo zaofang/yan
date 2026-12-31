@@ -2,6 +2,8 @@
 //! `combinations` and `combinations_with_replacement`, in Python's order.
 
 use crate::abi::{List, leak_list};
+#[allow(unused_imports)]
+use crate::os::prelude::*;
 
 pub const PERMUTATIONS: i64 = 0;
 pub const COMBINATIONS: i64 = 1;

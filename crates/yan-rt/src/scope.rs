@@ -4,8 +4,10 @@
 //! `time` handler's monotonic clock. The interpreter keeps its own [`Scopes`]; native code and the
 //! machine share the thread's.
 
-use std::cell::RefCell;
-use std::collections::BTreeMap;
+#[allow(unused_imports)]
+use crate::os::prelude::*;
+use alloc::collections::BTreeMap;
+use core::cell::RefCell;
 
 /// The scope std binds around `main`; it never closes.
 pub const ROOT: u64 = 0;
@@ -120,7 +122,7 @@ impl Scopes {
     }
 }
 
-thread_local! {
+crate::os::per_thread! {
     static SCOPES: RefCell<Scopes> = RefCell::default();
 }
 

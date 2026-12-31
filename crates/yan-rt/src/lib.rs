@@ -2,6 +2,10 @@
 //! interpreter calls it directly and native code will call it through a C-ABI symbol (R561).
 //! Functions take and return plain Rust data, never interpreter values.
 
+#![cfg_attr(not(feature = "hosted"), no_std)]
+
+extern crate alloc;
+
 #[allow(unsafe_code)]
 pub mod abi;
 #[allow(unsafe_code)]
@@ -10,6 +14,10 @@ pub mod abort;
 pub mod actor;
 #[allow(unsafe_code)]
 pub mod arena;
+#[cfg(all(not(feature = "hosted"), not(test)))]
+#[allow(unsafe_code)]
+mod bare;
+#[cfg(feature = "hosted")]
 pub mod beneath;
 #[allow(unsafe_code)]
 pub mod bigint;
@@ -28,7 +36,9 @@ pub mod cli;
 pub mod cluster;
 pub mod collections;
 pub mod cov;
+#[cfg(feature = "hosted")]
 pub mod cputime;
+#[cfg(feature = "hosted")]
 #[allow(unsafe_code)]
 pub mod crypto_rand;
 pub mod csv;
@@ -48,6 +58,7 @@ pub mod fault;
 #[allow(unsafe_code)]
 pub mod ffi;
 pub mod fmt;
+#[cfg(feature = "hosted")]
 #[allow(unsafe_code)]
 pub mod fshandler;
 #[allow(unsafe_code)]
@@ -56,12 +67,16 @@ pub mod futex;
 pub mod heap;
 #[allow(unsafe_code)]
 pub mod held;
+#[cfg(feature = "hosted")]
+#[allow(unsafe_code)]
+mod hostabi;
 pub mod json;
 #[allow(unsafe_code)]
 pub mod jsonslots;
 pub mod keyhash;
 #[allow(unsafe_code)]
 pub mod lazy;
+#[cfg(feature = "hosted")]
 pub mod limits;
 pub mod list;
 #[allow(unsafe_code)]
@@ -75,16 +90,19 @@ pub mod math;
 pub mod metricshandler;
 pub mod nan;
 pub mod num;
+mod os;
 pub mod panic_kind;
 pub mod panic_text;
 pub mod path;
 #[allow(unsafe_code)]
 pub mod pathabi;
 pub mod pct;
+#[cfg_attr(not(feature = "hosted"), path = "bare/pool.rs")]
 #[allow(unsafe_code)]
 pub mod pool;
 #[allow(unsafe_code)]
 pub mod pq;
+#[cfg(feature = "hosted")]
 #[allow(unsafe_code)]
 pub mod proc_io;
 pub mod rand;
@@ -100,11 +118,13 @@ pub mod sched;
 pub mod scope;
 #[allow(unsafe_code)]
 pub mod select;
+#[cfg_attr(not(feature = "hosted"), path = "bare/signal.rs")]
 #[allow(unsafe_code)]
 pub mod signal;
 #[allow(unsafe_code)]
 pub mod slice;
 pub mod sort;
+#[cfg(feature = "hosted")]
 #[allow(unsafe_code)]
 pub mod stack_guard;
 #[allow(unsafe_code)]
