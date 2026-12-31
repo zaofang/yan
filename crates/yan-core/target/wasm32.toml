@@ -1,0 +1,26 @@
+# WebAssembly with 32-bit memory, as clang lays C out for `--target=wasm32` (#4697). The target of
+# spec 23 is `wasm32-freestanding`, a module that imports nothing.
+name = "wasm32"
+endian = "little"
+pointer_size = 4
+pointer_align = 4
+addr_bits = 32
+
+[c]
+c_char = "i8"
+c_schar = "i8"
+c_uchar = "u8"
+c_short = "i16"
+c_ushort = "u16"
+c_int = "i32"
+c_uint = "u32"
+c_long = "i32"
+c_longlong = "int"
+c_ssize = "i32"
+c_ptrdiff = "i32"
+c_ulong = "u32"
+c_ulonglong = "u64"
+c_size = "u32"
+c_float = "f32"
+c_double = "float"
+c_void = "unit"

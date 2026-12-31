@@ -1,6 +1,7 @@
 //! Calls of foreign functions (12.1): the arguments become the words of the registers and the stack
 //! that `yan_mir::ffi` places them in, as native code does, and the result a value.
 
+use yan_core::target::Target;
 use yan_mir::IntTy;
 use yan_mir::ffi::{ExternFn, Fails, Nest, Scalar, abi};
 use yan_rt::ffi::record::{FLOATS_AT, STACK_AT};
@@ -14,6 +15,13 @@ use crate::{R, Stop, Value, panic, unsupported};
 /// the error slot fails with `SysError` (RFC 0135 D1). A `MutView` argument is written back into its
 /// `List` in `args` (12.5).
 pub(crate) fn call(e: &ExternFn, name: &str, args: &mut [Value]) -> R<Result<Value, Value>> {
+    let t = Target::current();
+    if !t.is_host() {
+        return unsupported(format!(
+            "a call of `{name}`: this machine has no C library of `{}`",
+            t.name
+        ));
+    }
     let further: Option<Vec<_>> = args.iter().skip(e.args()).map(further).collect();
     let further = further.ok_or_else(|| Stop::Unsupported(format!("argument of `{name}`")))?;
     let e = &e.further(&further).map_err(Stop::Unsupported)?;

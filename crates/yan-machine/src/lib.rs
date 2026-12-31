@@ -25,6 +25,7 @@ use mem::{Byte, Memory, Prov};
 use race::{Kind, Race};
 use std::cell::RefCell;
 use std::collections::HashMap;
+use yan_core::target::Target;
 use yan_mir::{
     ArmEvent, AtomicOp, BlockId, Cell, Func, FuncId, Inst, Loc, Local, MemOrder, Operand, Program,
     PtrOp, Term, Ty,
@@ -242,7 +243,7 @@ pub fn run_seeded(prog: &Program, ub: bool, seed: u64) -> Result<Vec<Leak>, Stop
 /// a function that C called.
 pub fn run_hosted(prog: &Program, leave: fn(Stop) -> !) -> Result<Vec<Leak>, Stop> {
     let mut m = Machine::new(prog, false, 0, None);
-    m.host = Some(host::Host::new(leave));
+    m.host = Target::current().is_host().then(|| host::Host::new(leave));
     m.run_main()
 }
 
@@ -745,7 +746,7 @@ impl Machine<'_> {
 
     /// `op` on the pointer or address `p`.
     fn ptr_op(&mut self, op: PtrOp, p: Val, from: Option<Val>) -> Val {
-        let addr = p.addr();
+        let addr = self.mem.address(p.addr());
         match op {
             PtrOp::Addr => Val::I(addr.into()),
             PtrOp::Bare => Val::P(addr, 0),

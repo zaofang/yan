@@ -53,10 +53,17 @@ struct Spare {
     count: u64,
 }
 
+/// The size and alignment of a pointer in memory. A local holds one as a word on every target.
+fn pointer() -> (u64, u64) {
+    let t = Target::current();
+    (t.pointer_size.into(), t.pointer_align.into())
+}
+
 fn scalar(t: Ty) -> (u64, u64) {
     match t {
         Ty::Int(t) => (t.storage_bytes(), t.storage_bytes()),
-        Ty::F64 | Ty::Ptr => (8, 8),
+        Ty::F64 => (8, 8),
+        Ty::Ptr => pointer(),
         Ty::Bool => (1, 1),
         Ty::Unit => (0, 1),
     }
@@ -413,7 +420,7 @@ impl Declared {
             (_, Base::Bits(_)) => None,
             (Body::Record(_) | Body::Sum(_), _) => {
                 let t = Type::Named(t.clone());
-                fixed(&|n| self.decls.get(n).cloned(), Target::host(), &t).ok()
+                fixed(&|n| self.decls.get(n).cloned(), Target::current(), &t).ok()
             }
             _ => None,
         };
@@ -562,7 +569,7 @@ impl<'a> DefaultLayout<'a> {
                 let signed = matches!(t, Ty::Int(t) if t.signed);
                 out.push(slot(at, l.size, signed));
             }
-            Shape::Char => out.push(slot(at, l.size, false)),
+            Shape::Char | Shape::Ptr => out.push(slot(at, l.size, false)),
             Shape::Named(k) => self.slots(k.get(), at, out),
             Shape::Tuple(ss) => {
                 for (s, o) in ss.iter().zip(&l.offsets) {
@@ -700,7 +707,7 @@ impl<'a> DefaultLayout<'a> {
         Ok(match s {
             Shape::Scalar(Ty::Bool) => of(1, 2, 254),
             Shape::Char => of(4, 0x11_0000, 0xffef_0000),
-            Shape::Ptr => of(8, 0, 1),
+            Shape::Ptr => of(pointer().0, 0, 1),
             // Blocks, at multiples of 8; null is not used, since an empty value may have no block.
             Shape::Str
             | Shape::Bytes
@@ -768,7 +775,10 @@ impl<'a> DefaultLayout<'a> {
             | Shape::Guard(_)
             | Shape::Set(_)
             | Shape::Boxed(_) => plain(8, 8),
-            Shape::Ptr => plain(8, 8),
+            Shape::Ptr => {
+                let (size, align) = pointer();
+                plain(size, align)
+            }
             // A handle, where `core.mem` says the word is inline.
             Shape::Atomic(_) => {
                 self.exact = false;

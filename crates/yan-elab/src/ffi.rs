@@ -36,7 +36,7 @@ const RETURNS_TWICE: [&str; 6] = [
 
 /// A C scalar of `core.ffi` (12.3), from the target description (RFC 0083 D4).
 pub(crate) fn c_scalar(name: &str) -> Option<Ty> {
-    Some(match yan_core::target::Target::host().c_scalar(name)? {
+    Some(match yan_core::target::Target::current().c_scalar(name)? {
         "int" => Ty::Int,
         "float" => Ty::Float,
         "unit" => Ty::Unit,

@@ -1,13 +1,21 @@
-//! The target description (RFC 0083 D4): one data file the compiler reads.
+//! The target descriptions (RFC 0083 D4): one data file for each target.
 
 use std::collections::BTreeMap;
-use std::sync::OnceLock;
+use std::sync::{LazyLock, OnceLock};
 
 use serde::Deserialize;
 
 use crate::ast::{Named, TArg, Type};
 
 const HOST: &str = include_str!("../target/host.toml");
+const WASM32: &str = include_str!("../target/wasm32.toml");
+
+/// The descriptions, the host's first.
+static TARGETS: LazyLock<[Target; 2]> =
+    LazyLock::new(|| [HOST, WASM32].map(|t| Target::parse(t).expect("a target description")));
+
+/// What [`Target::select`] chose.
+static SELECTED: OnceLock<&'static Target> = OnceLock::new();
 
 #[derive(Debug, Deserialize)]
 pub struct Target {
@@ -38,8 +46,32 @@ impl Target {
 
     /// The host entry.
     pub fn host() -> &'static Target {
-        static HOST_TARGET: OnceLock<Target> = OnceLock::new();
-        HOST_TARGET.get_or_init(|| Target::parse(HOST).expect("host target description"))
+        &TARGETS[0]
+    }
+
+    /// The entry `name`.
+    pub fn named(name: &str) -> Option<&'static Target> {
+        TARGETS.iter().find(|t| t.name == name)
+    }
+
+    pub fn names() -> impl Iterator<Item = &'static str> {
+        TARGETS.iter().map(|t| t.name.as_str())
+    }
+
+    /// Makes `self` the target of everything this process compiles. The driver calls it before it
+    /// compiles anything, and once: what is compiled is not kept for another target.
+    pub fn select(&'static self) {
+        let chosen = SELECTED.get_or_init(|| self);
+        assert!(std::ptr::eq(*chosen, self), "one process, one target");
+    }
+
+    /// The target this process compiles for: the host, unless the driver selected another.
+    pub fn current() -> &'static Target {
+        SELECTED.get().copied().unwrap_or_else(Target::host)
+    }
+
+    pub fn is_host(&self) -> bool {
+        std::ptr::eq(self, Target::host())
     }
 
     /// The Yan scalar a C type of `core.ffi` stands for.
@@ -79,6 +111,18 @@ mod tests {
         assert_eq!((t.pointer_size, t.addr_bits), (8, 64));
         assert_eq!(t.c_scalar("c_long"), Some("int"));
         assert_eq!(t.c_scalar("nope"), None);
+    }
+
+    #[test]
+    fn wasm32_has_32_bit_addresses() {
+        let t = Target::named("wasm32").unwrap();
+        assert_eq!(
+            (t.pointer_size, t.pointer_align, t.addr_word()),
+            (4, 4, "u32")
+        );
+        assert_eq!(t.c_scalar("c_long"), Some("i32"));
+        assert!(t.c.keys().eq(Target::host().c.keys()));
+        assert!(!t.is_host() && Target::current().is_host());
     }
 
     #[test]

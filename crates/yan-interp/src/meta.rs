@@ -290,7 +290,7 @@ impl Types {
         deadline: Option<std::time::Instant>,
     ) -> R<yan_mir::layout::Layout> {
         use yan_mir::layout::NoLayout;
-        match yan_mir::layout::fixed_with(&|n| self.decl(n), Target::host(), ty, &|| {
+        match yan_mir::layout::fixed_with(&|n| self.decl(n), Target::current(), ty, &|| {
             deadline.is_some_and(|at| std::time::Instant::now() >= at)
         }) {
             Ok(l) => Ok(l),

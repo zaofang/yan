@@ -3,7 +3,7 @@ use super::*;
 /// `Addr`, a `core.ptr` function's address and its callback's: the target's address-width
 /// integer (3.2), as the elaborator spells every `Addr` (`ty::builtin`).
 fn addr() -> Ty {
-    Ty::Fixed(yan_core::target::Target::host().addr_word())
+    Ty::Fixed(yan_core::target::Target::current().addr_word())
 }
 
 /// The functions that expose provenance (6.6), legal only in ffi modules.
