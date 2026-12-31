@@ -27,6 +27,11 @@ impl Lower<'_, '_, '_> {
             self.err("E419", at, yan_diag::message("E419", &[("f", f)]));
             return Ok(err);
         }
+        // The process's heap is `core.mem.Global`'s alone (R1286), so no other code has its name.
+        let of = self.g.self_ty.borrow().as_ref().map(Ty::to_string);
+        if f.starts_with("heap_") && of.is_some_and(|t| t == "Global" && self.cx.links.is_std(&t)) {
+            return self.heap_call(f, args, at);
+        }
         let arity = match f {
             "dangling" => 0,
             "with_addr" | "map_addr" => 2,
@@ -116,6 +121,33 @@ impl Lower<'_, '_, '_> {
         };
         let c = call(&format!("std.ptr.{f}"), vec![t.targ()], out, at);
         Ok((Rhs::Call(c), rt, None))
+    }
+
+    /// `ptr.heap_alloc`, `ptr.heap_remap` and `ptr.heap_free`, which only std's own code calls.
+    fn heap_call(&mut self, f: &str, args: &[j::Arg], at: Span) -> R<(Rhs, Ty, Option<Ty>)> {
+        let block = Ty::Foreign("Ptr", vec![Ty::Fixed("u8")]);
+        let (takes, ret) = match f {
+            "heap_alloc" => (2, Ty::Option(Box::new(block.clone()))),
+            "heap_remap" => (4, Ty::Option(Box::new(block.clone()))),
+            _ => (3, Ty::Unit),
+        };
+        let xs = self
+            .positional(args, takes, f, at)?
+            .expect("std's own call");
+        let mut out = Vec::new();
+        for (i, x) in xs.iter().enumerate() {
+            let want = if i == 0 && takes > 2 {
+                &block
+            } else {
+                &Ty::Int
+            };
+            out.push(let_arg(self.atom(x, Some(want))?.0));
+        }
+        Ok((
+            Rhs::Call(call(&format!("std.ptr.{f}"), vec![], out, at)),
+            ret,
+            None,
+        ))
     }
 
     pub(super) fn ptr_pointee(&mut self, e: &j::Expr) -> R<Ty> {

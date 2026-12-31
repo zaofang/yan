@@ -781,6 +781,7 @@ function(var p: P) fail str uses none =
   dense(&p, len(p.m.funcs))?
   expect(&p, " ")?
   let name = quoted(&p)?
+  let allocator: str? = if eat_text(&p, " allocator ") then Some(quoted(&p)?) else None
   expect(&p, "(")?
   let locals = len(p.m.tys)
   let shared = len(p.m.ids)
@@ -826,7 +827,7 @@ function(var p: P) fail str uses none =
   step(&p)?
   expect(&p, "}")?
   ends(&p)?
-  p.m.funcs.append(mir.Func(name: name, is_unsafe: is_unsafe, params: params, shared: inouts, results: results, locals: mir.Run(at: from, len: count), pins: mir.Run(at: pins, len: len(p.m.pins) - pins), blocks: mir.Run(at: blocks, len: len(p.m.blocks) - blocks)))
+  p.m.funcs.append(mir.Func(name: name, is_unsafe: is_unsafe, allocator: allocator, params: params, shared: inouts, results: results, locals: mir.Run(at: from, len: count), pins: mir.Run(at: pins, len: len(p.m.pins) - pins), blocks: mir.Run(at: blocks, len: len(p.m.blocks) - blocks)))
 
 --- A pinned value: its locals, a word each, or its size and the part each local is.
 pin(var p: P) fail str uses none =

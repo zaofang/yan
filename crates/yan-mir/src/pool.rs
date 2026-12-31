@@ -498,6 +498,7 @@ fn transform(
     for (k, bs) in r.arms.iter().enumerate() {
         let mut a = Func {
             unsafe_fn: f.unsafe_fn,
+            allocator: None,
             name: format!("{}$arm{k}", f.name),
             params: 1,
             inout: Vec::new(),

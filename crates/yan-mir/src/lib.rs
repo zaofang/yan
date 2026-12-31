@@ -904,6 +904,14 @@ pub enum RtFn {
     WireRoundtrip,
     /// `(words) -> Ptr` to that many zeroed words.
     Alloc,
+    /// `(size, align) -> Ptr` to a block of the process's heap, its bytes unset, or 0 when it has
+    /// none left (`core.mem.Global`, 5.5).
+    HeapAlloc,
+    /// `(Ptr, size, align, new size) -> Ptr`: the block of the heap with its first bytes kept, or
+    /// 0 when the heap has none left and the old block stays.
+    HeapRemap,
+    /// `(Ptr, size, align)`: give a block back to the heap.
+    HeapFree,
     /// `(index, words) -> Ptr`: the block of the module's top-level `Lazy` `index`, `words`
     /// zeroed words the first time, kept until the process exits (RFC 0139 D2).
     LazySlot,
@@ -1502,6 +1510,9 @@ pub struct Func {
     pub name: String,
     /// An `unsafe fn`: a failed `requires` is a `ub(16)` report under `--ub` (RFC 0076 D5).
     pub unsafe_fn: bool,
+    /// The type whose `Allocator` method this is, named as the trait names it. The machine holds
+    /// it to the trait's contracts (R1284); no backend reads it.
+    pub allocator: Option<String>,
     /// The first `params` locals are the parameters, in order.
     pub params: u32,
     /// The parameter slots passed `inout`, ascending: each comes in as a parameter and its final

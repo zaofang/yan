@@ -382,6 +382,10 @@ impl Func {
         }
         write!(f, "fn {id} ")?;
         quoted(f, &self.name)?;
+        if let Some(of) = &self.allocator {
+            f.write_str(" allocator ")?;
+            quoted(f, of)?;
+        }
         f.write_char('(')?;
         let params = self.params as usize;
         let first: Vec<_> = self.locals[..params].iter().enumerate().collect();
@@ -463,6 +467,7 @@ pub(crate) mod tests {
         let main = Func {
             name: "main".into(),
             unsafe_fn: false,
+            allocator: None,
             params: 0,
             inout: Vec::new(),
             ret: vec![Ty::Unit],
@@ -583,6 +588,7 @@ pub(crate) mod tests {
         let id = Func {
             name: "id \"x\"".into(),
             unsafe_fn: true,
+            allocator: Some("Slot".into()),
             params: 1,
             inout: vec![0],
             ret: vec![I64, I64],
@@ -637,7 +643,7 @@ bb2:
   panic "overflow" (s1: %0)
 }
 
-unsafe fn 1 "id \"x\""(inout i64) -> (i64, i64) {
+unsafe fn 1 "id \"x\"" allocator "Slot"(inout i64) -> (i64, i64) {
 bb0:
   ret %0, %0
 }

@@ -15,6 +15,7 @@ fn a_stopped_main_leaves_no_group_behind() {
             locals: Vec::new(),
             pinned: Vec::new(),
             unsafe_fn: false,
+            allocator: None,
             blocks: vec![Block {
                 insts: Vec::new(),
                 lines: Vec::new(),

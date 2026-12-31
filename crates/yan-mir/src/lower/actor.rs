@@ -612,6 +612,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         self.finish(Term::Return(vec![Operand::Unit]));
         Func {
             unsafe_fn: false,
+            allocator: None,
             name: match k {
                 Thunk::Restart => "actor.restart",
                 Thunk::Message => "actor.message",

@@ -10,6 +10,7 @@
 //! Tasks, supervisors and clusters are yan-rt's own thread-local state, so the machine makes the
 //! scheduling decisions native code makes; a run owns its thread.
 
+mod allocator;
 mod budget;
 mod cov;
 mod ffi;
@@ -148,6 +149,7 @@ pub struct Machine<'p> {
     ub: bool,
     mem: Memory,
     strs: Vec<Option<u64>>,
+    allocators: allocator::Allocators,
     channels: std::collections::HashSet<u64>,
     pub(crate) lists: HashMap<u64, rt::List>,
     pub(crate) maps: HashMap<u64, rt::Map>,
@@ -307,6 +309,7 @@ impl<'p> Machine<'p> {
             ub,
             mem: Memory::new(),
             strs: vec![None; prog.strings.len()],
+            allocators: Default::default(),
             channels: Default::default(),
             lists: HashMap::new(),
             maps: HashMap::new(),
@@ -869,6 +872,7 @@ impl Machine<'_> {
             return Err(Stop::panic(yan_rt::stack_guard::KIND));
         }
         let (mut func, mut args, mut entry) = (func, args, entry);
+        let mut allocations = Vec::new();
         'call: loop {
             // A tail call from an entry is still a call.
             if !std::mem::take(&mut entry) {
@@ -877,6 +881,7 @@ impl Machine<'_> {
             self.enter(func);
             let prog = self.prog;
             let f = &prog.funcs[func as usize];
+            allocations.extend(self.allocator_called(f, &args)?);
             let mut fr = self.frame(f, &args)?;
             let mut block: BlockId = 0;
             loop {
@@ -909,6 +914,9 @@ impl Machine<'_> {
                     }
                     Term::Return(os) => {
                         let out = self.evals(&fr, os, f)?;
+                        while let Some(c) = allocations.pop() {
+                            self.allocator_returned(c, &out)?;
+                        }
                         self.release(&fr);
                         if self.ub {
                             let o = self.tags_in(&out);

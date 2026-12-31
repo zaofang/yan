@@ -43,10 +43,14 @@ pub(crate) fn include(m: &mut j::Module, homes: &mut Homes) {
                 let name = it.kind.name();
                 let copy = match &it.kind {
                     j::ItemKind::Func(_) => format!("{module}.{name}"),
+                    j::ItemKind::Impl(i) => crate::package::impl_key(i),
                     _ => name.to_owned(),
                 };
                 let named = match &it.kind {
                     j::ItemKind::Func(_) => words.contains(*module) && words.contains(name),
+                    // An impl comes with the type it is for.
+                    j::ItemKind::Impl(i) => matches!(&i.for_ty, j::Type::Named { path, .. }
+                        if done.contains(&path.join("."))),
                     _ => words.contains(name),
                 };
                 if named && !own.contains(&copy) && done.insert(copy.clone()) {
@@ -130,6 +134,11 @@ main() =
   unsafe
     let q = mem.reallocate(a, p, size: 2, align: 1, new_size: 4) else return
     mem.deallocate(a, q, size: 4, align: 1)
+  let g = Global()
+  let b = mem.allocate(g, size: 2, align: 1) else return
+  -- safety: `b` is a live 2-byte block from `g` with alignment 1 (6.8: targets live)
+  unsafe
+    mem.deallocate(g, b, size: 2, align: 1)
 ",
     )];
 
@@ -143,11 +152,28 @@ main() =
                 .find(|(m, _)| *m == module)
                 .map(|(_, u)| *u)
                 .expect("a use of each std source");
-            let src = &format!("{src}{uses}");
+            // The source is elaborated as a user's module gets it: each item it declares, copied in.
+            let (std, d) = yan_yn::parse(file, src);
+            assert!(d.is_empty(), "std.{module}: {d:?}");
+            let (std, _) = yan_yn::lower(file, src, &std).expect("lowers");
+            let src = uses;
             let (ast, d) = yan_yn::parse(file, src);
             assert!(d.is_empty(), "std.{module}: {d:?}");
             let (m, d) = yan_yn::lower(file, src, &ast).expect("lowers");
             assert!(d.is_empty(), "std.{module}: {d:?}");
+            let mut copied = Homes::new();
+            include(&mut m.clone(), &mut copied);
+            for it in &std.items {
+                let n = match &it.kind {
+                    j::ItemKind::Func(f) => format!("{module}.{}", f.name),
+                    j::ItemKind::Impl(i) => crate::package::impl_key(i),
+                    k => k.name().to_owned(),
+                };
+                assert!(
+                    copied.contains_key(&n),
+                    "the use of std.{module} has no `{n}`"
+                );
+            }
             let opts = crate::Options {
                 yn: true,
                 ffi: true,

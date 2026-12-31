@@ -91,6 +91,16 @@ impl Memory {
         base
     }
 
+    /// A block at a multiple of `align`, or `None` when the machine cannot hold its bytes.
+    pub fn alloc_at(&mut self, size: u64, align: u64) -> Option<u64> {
+        const MOST: u64 = 1 << 32;
+        if size > MOST || align > MOST || self.next + size + align > self.address(u64::MAX) - MOST {
+            return None;
+        }
+        self.next = self.next.next_multiple_of(align.max(1));
+        Some(self.alloc(size as usize))
+    }
+
     /// `a` in the bits of the target's addresses, as arithmetic on one leaves it.
     pub fn address(&self, a: u64) -> u64 {
         a & (u64::MAX >> (64 - self.target.addr_bits))

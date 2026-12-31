@@ -24,6 +24,9 @@ pub(super) const PTR_IDS: &[registry::Id] = &[
     id::STD_PTR_WRITE,
     id::STD_PTR_RAW,
     id::STD_PTR_INTO_RAW,
+    id::STD_PTR_HEAP_ALLOC,
+    id::STD_PTR_HEAP_REMAP,
+    id::STD_PTR_HEAP_FREE,
 ];
 
 impl<'m> Fn<'_, 'm> {
@@ -42,6 +45,16 @@ impl<'m> Fn<'_, 'm> {
             from,
         });
         Operand::Local(dst)
+    }
+
+    /// The `Option[Ptr[u8]]` that heap function `f` gives, into `dst`: its 0 is `None`.
+    fn heap_block(&mut self, f: RtFn, args: Vec<Operand>, dst: Option<&Var>) {
+        let p = self.rt(f, Ty::Ptr, args);
+        let p = self.ptr_op(PtrOp::Root, p, None);
+        if let Some(d) = dst {
+            let v = self.c_value(Some(crate::ffi::Scalar::NullablePtr), p, &d.shape);
+            self.copy_to(&d.locals.clone(), v);
+        }
     }
 
     /// The address `n` elements of `stride` bytes past `p`, with the provenance of `p`.
@@ -211,6 +224,25 @@ impl<'m> Fn<'_, 'm> {
             (id::STD_PTR_DANGLING, []) => {
                 let a = self.ptr_op(PtrOp::Bare, Operand::Int(1), None);
                 set(self, vec![a]);
+            }
+            (id::STD_PTR_HEAP_ALLOC, [(_, size), (_, align)]) => {
+                let args = vec![self.scalar1(size)?, self.scalar1(align)?];
+                self.heap_block(RtFn::HeapAlloc, args, dst.as_ref());
+            }
+            (id::STD_PTR_HEAP_REMAP, [(_, p), (_, size), (_, align), (_, new)]) => {
+                let mut args = vec![self.pointer(p)?];
+                for a in [size, align, new] {
+                    args.push(self.scalar1(a)?);
+                }
+                self.heap_block(RtFn::HeapRemap, args, dst.as_ref());
+            }
+            (id::STD_PTR_HEAP_FREE, [(_, p), (_, size), (_, align)]) => {
+                let args = vec![self.pointer(p)?, self.scalar1(size)?, self.scalar1(align)?];
+                self.emit(Inst::Rt {
+                    dst: None,
+                    f: RtFn::HeapFree,
+                    args,
+                });
             }
             _ => {
                 return unsupported(format!(

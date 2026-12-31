@@ -28,6 +28,21 @@ unsafe trait Allocator
     fresh
   unsafe free(self, block: Ptr[u8], size: int, align: int)
 
+--- The process's heap, the allocator a collection takes when none is written.
+type Global = Global()
+
+unsafe impl Allocator for Global  -- safety: the heap gives blocks of the size and alignment asked, apart from every live one, until they are freed (6.8: targets live)
+  alloc(self, size: int, align: int) -> Ptr[u8] fail OutOfMemory =
+    if ptr.heap_alloc(size, align) is Some(block)
+      return block
+    fail OutOfMemory()
+  unsafe remap(self, block: Ptr[u8], size: int, align: int, new_size: int) -> Ptr[u8] fail OutOfMemory =
+    if ptr.heap_remap(block, size, align, new_size) is Some(moved)
+      return moved
+    fail OutOfMemory()
+  unsafe free(self, block: Ptr[u8], size: int, align: int) =
+    ptr.heap_free(block, size, align)
+
 --- A block of `size` bytes from `a`; a zero-size request returns a dangling pointer and never
 --- reaches the allocator.
 allocate[A: Allocator](a: A, size: int, align: int) -> Ptr[u8] fail OutOfMemory =

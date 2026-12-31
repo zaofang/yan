@@ -1046,6 +1046,7 @@ mod tests {
             let f = Func {
                 name: "f".into(),
                 unsafe_fn: false,
+                allocator: None,
                 params,
                 inout: vec![],
                 ret: vec![],

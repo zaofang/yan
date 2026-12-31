@@ -382,6 +382,9 @@ rt_fns! {
     CsvErrorShow = "csv_error_show" / 1 -> 1,
     WireRoundtrip = "wire_roundtrip" / 5 -> 1,
     Alloc = "alloc" / 1 -> 1,
+    HeapAlloc = "heap_alloc" / 2 -> 1,
+    HeapRemap = "heap_remap" / 4 -> 1,
+    HeapFree = "heap_free" / 3 -> 0,
     LazySlot = "lazy_slot" / 2 -> 1,
     LazyInit = "lazy_init" / 1 -> 0,
     ClosureAlloc = "closure_alloc" / 3 -> 1,
@@ -562,7 +565,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 354, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 357, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

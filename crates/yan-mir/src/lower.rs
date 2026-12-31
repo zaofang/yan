@@ -208,6 +208,7 @@ pub fn lower_in(
     let mut sources = Vec::new();
     let mut consts = Vec::new();
     let mut drops = HashMap::new();
+    let mut allocators = HashMap::new();
     for i in &m.items {
         let ih = ids.get(i).map(|h| h.group.to_hex().to_string());
         let (f, args) = match &i.kind {
@@ -237,7 +238,11 @@ pub fn lower_in(
                 if im.trait_.path.last().is_some_and(|t| t == "Drop") {
                     drops.insert(ty.clone(), DropBody::Def(defs.len()));
                 }
+                let allocates = im.is_unsafe && im.trait_.path == ["Allocator"];
                 for f in &im.fns {
+                    if allocates {
+                        allocators.insert(defs.len(), ty.clone());
+                    }
                     authority::register_method(&mut by_name, &ty, im, f, defs.len());
                     // A method's checks name its impl, as on the interpreter.
                     item_hashes.push(ih.clone());
@@ -309,7 +314,11 @@ pub fn lower_in(
             Todo::Def(def) => {
                 let f: &y::FnDef = mono.borrow().defs[def];
                 let item = mono.borrow().item_hashes[def].clone();
-                Fn::new(&mono, &types, &mut prog.strings, me).func_located(f, item)?
+                let func = Fn::new(&mono, &types, &mut prog.strings, me).func_located(f, item)?;
+                crate::Func {
+                    allocator: allocators.get(&def).cloned(),
+                    ..func
+                }
             }
             Todo::Closure(c, caps, tys, grants) => {
                 Fn::new(&mono, &types, &mut prog.strings, me).closure(c, caps, tys, grants)?
@@ -943,6 +952,7 @@ impl<'a, 'm> Fn<'a, 'm> {
         self.keep_shared(n_params);
         Ok(Func {
             unsafe_fn: false,
+            allocator: None,
             name: name.to_owned(),
             params: n_params,
             inout: self.inout,
