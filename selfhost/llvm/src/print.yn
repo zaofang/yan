@@ -1,0 +1,267 @@
+--- Prints a program as canonical MIR text (RFC 0097), byte for byte as `crates/yan-mir/src/text.rs` does.
+
+pkg program(m: mir.Program) -> str uses none =
+  var out = ["mir 1\nmain fn\(m.main)\n"]
+  for i in range(len(m.strings))
+    out.append("str \(i) \(quoted(m.strings[i]))\n")
+  for i in range(len(m.funcs))
+    function(m, i, &out)
+  "".join(out)
+
+function(m: mir.Program, id: int, var out: List[str]) uses none =
+  let f = m.funcs[id].copy()
+  var params: List[str] = []
+  for i in range(f.params)
+    let mark = if has(m, f.shared, i) then "inout " else ""
+    params.append(mark + ty(m.tys[f.locals.at + i]))
+  let mark = if f.is_unsafe then "unsafe " else ""
+  out.append("\n\(mark)fn \(id) \(quoted(f.name))(\(", ".join(params))) -> \(tys(m, f.results)) {\n")
+  for i in range(f.params, f.locals.len)
+    out.append("  local %\(i): \(ty(m.tys[f.locals.at + i]))\n")
+  for i in range(f.pins.len)
+    out.append("  pin \(pin(m, m.pins[f.pins.at + i]))\n")
+  for i in range(f.blocks.len)
+    let b = m.blocks[f.blocks.at + i].copy()
+    out.append("bb\(i):\n")
+    for k in range(b.insts.at, b.insts.at + b.insts.len)
+      let line = m.lines[k]
+      let at = if line == 0 then "" else " @\(line)"
+      out.append("  \(inst(m, m.insts[k]))\(at)\n")
+    out.append("  \(term(m, b.term))\n")
+  out.append("}\n")
+
+has(m: mir.Program, r: mir.Run, id: int) -> bool uses none =
+  for i in range(r.at, r.at + r.len)
+    if m.ids[i] == id
+      return True
+  False
+
+--- A quoted string, its characters printed as Yan's (R1331).
+pkg quoted(s: str) -> str uses none =
+  if is_plain(s.bytes())
+    return "\"" + s + "\""
+  let cs: List[char] = s.chars().collect()
+  var out = ["\""]
+  for i in range(len(cs))
+    let digit = i + 1 < len(cs) and cs[i + 1].is_digit()
+    out.append(shown(cs[i].copy(), digit))
+  out.append("\"")
+  "".join(out)
+
+is_plain(b: Bytes) -> bool uses none =
+  for i in range(len(b))
+    if b[i] < 32 or b[i] > 126 or b[i] == 34 or b[i] == 92
+      return False
+  True
+
+--- `c` in a string; `digit` when a digit follows it, before which `\0` would read as an octal escape.
+shown(c: char, digit: bool) -> str uses none =
+  let o = ord(c)
+  if c == "\n"
+    return "\\n"
+  if c == "\r"
+    return "\\r"
+  if c == "\t"
+    return "\\t"
+  if c == "\\"
+    return "\\\\"
+  if c == "\""
+    return "\\\""
+  if o == 0 and not digit
+    return "\\0"
+  if o < 32 or (o >= 127 and o < 160) or is_forbidden(o)
+    return "\\u{\(hex(o))}"
+  c.to_str()
+
+--- The characters of E105, which can make a text look other than it reads (15.1).
+is_forbidden(o: int) -> bool uses none =
+  o == 0x61c or (o >= 0x200b and o <= 0x200f) or (o >= 0x202a and o <= 0x202e) or o == 0x2060 or (o >= 0x2066 and o <= 0x2069) or o == 0xfeff or (o >= 0xe0000 and o <= 0xe007f)
+
+hex(n: int) -> str uses none =
+  let digits: List[char] = "0123456789abcdef".chars().collect()
+  var out = ""
+  var v = n
+  loop
+    out = digits[v % 16].to_str() + out
+    v = v // 16
+    if v == 0
+      return out
+
+pkg ty(t: mir.Ty) -> str uses none =
+  match t
+    mir.Int(n) -> int_ty(n)
+    mir.F64() -> "f64"
+    mir.Bool() -> "bool"
+    mir.Unit() -> "unit"
+    mir.Ptr() -> "ptr"
+
+int_ty(t: mir.IntTy) -> str uses none =
+  let sign = if t.signed then "i" else "u"
+  "\(sign)\(t.bits)"
+
+tys(m: mir.Program, r: mir.Run) -> str uses none =
+  var out: List[str] = []
+  for i in range(r.at, r.at + r.len)
+    out.append(ty(m.tys[i]))
+  "(\(", ".join(out)))"
+
+pkg operand(o: mir.Operand) -> str uses none =
+  match o
+    mir.Local(id) -> "%\(id)"
+    mir.IntLit(v) -> "\(v)"
+    mir.FloatLit(bits) -> float_text(bits)
+    mir.BoolLit(v) -> if v then "true" else "false"
+    mir.UnitLit() -> "()"
+    mir.StrRef(id) -> "s\(id)"
+    mir.FnRef(id) -> "fn\(id)"
+    mir.CFnRef(id) -> "cfn\(id)"
+
+--- The shortest digits that read back as the same float, with a `.` or an exponent, so that it never reads as an
+--- integer. An exponent has no `+` and no leading zero, where Yan's own text has both.
+float_text(bits: u64) -> str uses none =
+  let size = bits & 0x7fffffffffffffff
+  if size > 0x7ff0000000000000
+    return "nan:0x\(hex_u64(bits))"
+  if size == 0x7ff0000000000000
+    return if size == bits then "inf" else "-inf"
+  let (digits, e, exponent) = str(math.from_bits(bits)).partition("e")
+  if e == ""
+    return digits
+  let power = exponent.parse_int() else 0
+  "\(digits)e\(power)"
+
+hex_u64(n: u64) -> str uses none = hex(wrap_as[int](n >> 32)) + pad(hex(wrap_as[int](n & 0xffffffff)))
+
+--- `s` with zeros before it, eight digits in all.
+pad(s: str) -> str uses none =
+  var out = s.copy()
+  while out.byte_len() < 8
+    out = "0" + out
+  out
+
+operands(m: mir.Program, r: mir.Run) -> str uses none =
+  if r.len == 1
+    return operand(m.operands[r.at])
+  var out: List[str] = []
+  for i in range(r.at, r.at + r.len)
+    out.append(operand(m.operands[i]))
+  ", ".join(out)
+
+--- `[w]` for the word `w` of a block, `[+offset:size]` for any other part, and `[+offset:size/align]` for one that
+--- may lie at a smaller multiple than its size.
+pkg part(c: mir.Part) -> str uses none =
+  if c.align < c.size
+    return "[+\(c.offset):\(c.size)/\(c.align)]"
+  if c.size == 8 and c.offset % 8 == 0
+    return "[\(c.offset // 8)]"
+  "[+\(c.offset):\(c.size)]"
+
+pin(m: mir.Program, p: mir.Pin) -> str uses none =
+  let words = is_words(m, p)
+  var out: List[str] = []
+  for i in range(p.slots.at, p.slots.at + p.slots.len)
+    let s = m.slots[i].copy()
+    let at = if words then "" else part(s.part)
+    out.append("%\(s.id)\(at)")
+  let size = if words then "" else "\(p.size): "
+  size + ", ".join(out)
+
+--- Whether each local of `p` is a word, in order.
+is_words(m: mir.Program, p: mir.Pin) -> bool uses none =
+  for i in range(p.slots.len)
+    let c = m.slots[p.slots.at + i].part.copy()
+    if c.size != 8 or c.align != 8 or c.offset != 8 * i
+      return False
+  p.size == 8 * p.slots.len
+
+dst(d: int?) -> str uses none =
+  match d
+    Some(id) -> "%\(id) = "
+    None -> ""
+
+dsts(m: mir.Program, r: mir.Run) -> str uses none =
+  if r.len == 0
+    return ""
+  var out: List[str] = []
+  for i in range(r.at, r.at + r.len)
+    out.append("%\(m.ids[i])")
+  ", ".join(out) + " = "
+
+block_ids(m: mir.Program, r: mir.Run) -> str uses none =
+  var out: List[str] = []
+  for i in range(r.at, r.at + r.len)
+    out.append("bb\(m.ids[i])")
+  "[\(", ".join(out))]"
+
+pkg scalar_op(op: mir.ScalarOp) -> str uses none =
+  let name = mir.scalar_name(op)
+  match op
+    mir.WrapAs(t) | mir.SatAs(t) | mir.CheckedAs(t) | mir.TruncF64(t) -> name + "." + int_ty(t)
+    mir.AddChecked() | mir.SubChecked() | mir.MulChecked() | mir.FloorDiv() | mir.Mod() | mir.Div() | mir.And() | mir.Or() | mir.Xor() | mir.Not() | mir.Neg() | mir.Add() | mir.Sub() | mir.Mul() | mir.Eq() | mir.Ne() | mir.Lt() | mir.Le() | mir.Gt() | mir.Ge() | mir.Exclusive() | mir.CtSelect() | mir.CtEq() | mir.CtLt() | mir.Shl() | mir.Shr() | mir.WrappingShl() | mir.RotateLeft() | mir.RotateRight() | mir.CountOnes() | mir.CountZeros() | mir.LeadingZeros() | mir.TrailingZeros() | mir.BitWidth() | mir.SwapBytes() | mir.ReverseBits() | mir.IsPowerOfTwo() | mir.ToF64() -> name
+
+inst(m: mir.Program, i: mir.Inst) -> str uses none =
+  match i
+    mir.Copy(d, src) -> "%\(d) = copy \(operand(src))"
+    mir.Compute(d, op, t, xs) -> "\(dst(d))\(ty(t)).\(scalar_op(op)) \(operands(m, xs))"
+    mir.Call(ds, callee, xs) -> "\(dsts(m, ds))call fn\(callee)(\(operands(m, xs)))"
+    mir.CallIndirect(ds, code, xs, params, results) -> "\(dsts(m, ds))call_indirect \(operand(code))(\(operands(m, xs))) : \(tys(m, params)) -> \(tys(m, results))"
+    mir.CallRt(d, f, xs) -> "\(dst(d))rt.\(m.calls[f].name)(\(operands(m, xs)))"
+    mir.Load(d, base, c) -> "%\(d) = load \(operand(base))\(part(c))"
+    mir.Store(base, c, src) -> "store \(operand(base))\(part(c)), \(operand(src))"
+    mir.AddrOf(d, id) -> "%\(d) = addr %\(id)"
+    mir.Atomic(d, op, t, order, failure, base, xs) ->
+      let rest = if xs.len == 0 then "" else ", " + operands(m, xs)
+      "\(dst(d))atomic.\(mir.atomic_name(op)).\(ty(t)) \(mir.order_name(order)) \(mir.order_name(failure)) \(operand(base))\(rest)"
+    mir.Fence(order) -> "fence \(mir.order_name(order))"
+    mir.Arm(e) -> "arm.\(arm(e))"
+    mir.Move(r) -> places(m, r)
+    mir.PtrTo(d, op, base, whose) -> "%\(d) = ptr.\(mir.ptr_name(op)) \(operand(base))\(after(", ", whose))"
+    mir.Retag(id, size, kind, protected) ->
+      let mark = if protected then ".protected" else ""
+      let n = if size is not None then "\(size)" else "list"
+      "retag.\(mir.retag_name(kind))\(mark) %\(id), \(n)"
+    mir.Freeze(base, owner) -> "freeze \(operand(base)), %\(owner)"
+    mir.Thaw(owner) -> "thaw %\(owner)"
+
+arm(e: mir.ArmEvent) -> str uses none =
+  match e
+    mir.ArmFork() -> "fork"
+    mir.ArmEnter(n) -> "enter \(n)"
+    mir.ArmExit() -> "exit"
+    mir.ArmJoin() -> "join"
+    mir.ArmLeave() -> "leave"
+
+--- `o` with `mark` before it, or nothing.
+after(mark: str, o: mir.Operand?) -> str uses none =
+  match o
+    Some(v) -> mark + operand(v)
+    None -> ""
+
+places(m: mir.Program, r: mir.Run) -> str uses none =
+  var out: List[str] = []
+  for i in range(r.at, r.at + r.len)
+    match m.places[i]
+      mir.InLocal(id) -> out.append("%\(id)")
+      mir.InBlock(base, c) -> out.append(operand(base) + part(c))
+  if len(out) == 0
+    return "move"
+  "move \(", ".join(out))"
+
+term(m: mir.Program, t: mir.Term) -> str uses none =
+  match t
+    mir.Jump(b) -> "jump bb\(b)"
+    mir.Branch(cond, yes, no) -> "br \(operand(cond)), bb\(yes), bb\(no)"
+    mir.Switch(id, targets, otherwise) -> "switch %\(id) \(block_ids(m, targets)) else bb\(otherwise)"
+    mir.Return(xs) -> if xs.len == 0 then "ret" else "ret " + operands(m, xs)
+    mir.TailCall(callee, xs) -> "tailcall fn\(callee)(\(operands(m, xs)))"
+    mir.TailCallIndirect(code, xs, params, results) -> "tailcall_indirect \(operand(code))(\(operands(m, xs))) : \(tys(m, params)) -> \(tys(m, results))"
+    mir.Panic(kind) -> "panic \(quoted(m.kinds[kind]))"
+    mir.PanicFields(kind, r, msg) ->
+      var out: List[str] = []
+      for i in range(r.at, r.at + r.len, 2)
+        out.append(operand(m.operands[i]) + ": " + operand(m.operands[i + 1]))
+      "panic \(quoted(m.kinds[kind])) (\(", ".join(out)))\(after(" msg ", msg))"
+    mir.Par(tasks, join) -> "par \(block_ids(m, tasks)) join bb\(join)"
+    mir.Suspend(b) -> "suspend bb\(b)"
+    mir.TaskEnd() -> "task_end"
+    mir.Unwind(b) -> "unwind bb\(b)"

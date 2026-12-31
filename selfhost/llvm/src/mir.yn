@@ -1,0 +1,146 @@
+--- The MIR of one program (RFC 0097), as `crates/yan-mir/src/lib.rs` defines it. Ids are those of the text. A
+--- sequence is a `Run` of a pool, so no value but the program holds a list, and an instruction copies without a call.
+
+--- `len` entries of a pool from `at` on.
+pkg type Run = { pkg at: int, pkg len: int }
+
+@derive(Eq)
+pkg type IntTy = { pkg bits: int, pkg signed: bool }
+
+@derive(Eq)
+pkg type Ty = Int(t: IntTy) | F64() | Bool() | Unit() | Ptr()
+
+pkg type Operand = Local(id: int) | IntLit(v: i128) | FloatLit(bits: u64) | BoolLit(v: bool) | UnitLit() | StrRef(id: int) | FnRef(id: int) | CFnRef(id: int)
+
+--- `size` bytes at `offset` of a block, at a multiple of `align`.
+pkg type Part = { pkg offset: int, pkg size: int, pkg align: int }
+
+--- A place a value can be moved out of: a local, or a part of the block at `base`.
+pkg type Loc = InLocal(id: int) | InBlock(base: Operand, part: Part)
+
+pkg type ScalarOp = AddChecked() | SubChecked() | MulChecked() | FloorDiv() | Mod() | Div() | And() | Or() | Xor() | Not() | Neg() | Add() | Sub() | Mul() | Eq() | Ne() | Lt() | Le() | Gt() | Ge() | Exclusive() | CtSelect() | CtEq() | CtLt() | Shl() | Shr() | WrappingShl() | RotateLeft() | RotateRight() | CountOnes() | CountZeros() | LeadingZeros() | TrailingZeros() | BitWidth() | SwapBytes() | ReverseBits() | IsPowerOfTwo() | ToF64() | WrapAs(to: IntTy) | SatAs(to: IntTy) | CheckedAs(to: IntTy) | TruncF64(to: IntTy)
+
+pkg type AtomicOp = AtLoad() | AtStore() | AtSwap() | AtCas() | AtAdd() | AtSub() | AtAnd() | AtOr() | AtXor() | AtMax() | AtMin()
+
+pkg type MemOrder = Relaxed() | Acquire() | Release() | AcqRel() | SeqCst()
+
+pkg type PtrOp = PtrAddr() | PtrBare() | PtrRoot() | PtrWith() | PtrExpose() | PtrExposed()
+
+pkg type RetagKind = Unique() | Frozen() | InCell()
+
+pkg type ArmEvent = ArmFork() | ArmEnter(n: int) | ArmExit() | ArmJoin() | ArmLeave()
+
+--- `f` of `CallRt` is an index into `calls`; `size` of `Retag` is absent for the elements of a list.
+pkg type Inst = Copy(dst: int, src: Operand) | Compute(dst: int?, op: ScalarOp, ty: Ty, args: Run) | Call(dsts: Run, callee: int, args: Run) | CallIndirect(dsts: Run, code: Operand, args: Run, params: Run, results: Run) | CallRt(dst: int?, f: int, args: Run) | Load(dst: int, base: Operand, part: Part) | Store(base: Operand, part: Part, src: Operand) | AddrOf(dst: int, id: int) | Atomic(dst: int?, op: AtomicOp, ty: Ty, order: MemOrder, failure: MemOrder, base: Operand, args: Run) | Fence(order: MemOrder) | Arm(event: ArmEvent) | Move(places: Run) | PtrTo(dst: int, op: PtrOp, base: Operand, whose: Operand?) | Retag(id: int, size: int?, kind: RetagKind, protected: bool) | Freeze(base: Operand, owner: int) | Thaw(owner: int)
+
+--- `kind` of a panic is an index into `kinds`; the operands of `PanicFields` are pairs, a name and a value.
+pkg type Term = Jump(to: int) | Branch(cond: Operand, yes: int, no: int) | Switch(on: int, targets: Run, otherwise: int) | Return(vals: Run) | TailCall(callee: int, args: Run) | TailCallIndirect(code: Operand, args: Run, params: Run, results: Run) | Panic(kind: int) | PanicFields(kind: int, fields: Run, msg: Operand?) | Par(tasks: Run, join: int) | Suspend(resume: int) | TaskEnd() | Unwind(drops: int)
+
+pkg type Block = { pkg insts: Run, pkg term: Term }
+
+--- A value of `size` bytes that lies in memory: `part` of it is local `id`.
+pkg type Slot = { pkg id: int, pkg part: Part }
+
+pkg type Pin = { pkg size: int, pkg slots: Run }
+
+--- The first `params` locals are the parameters; `shared` are those that are `inout`.
+pkg type Func = { pkg name: str, pkg is_unsafe: bool, pkg params: int, pkg shared: Run, pkg results: Run, pkg locals: Run, pkg pins: Run, pkg blocks: Run }
+
+--- `lines` has the source line of each instruction, 0 for none. `ids` holds locals and blocks. `calls` are the runtime
+--- functions, which `CallRt` names by index.
+pkg type Program = { pkg calls: List[rt.RtFn], pkg main: int, pkg strings: List[str], pkg kinds: List[str], pkg funcs: List[Func], pkg blocks: List[Block], pkg insts: List[Inst], pkg lines: List[int], pkg operands: List[Operand], pkg tys: List[Ty], pkg ids: List[int], pkg places: List[Loc], pkg pins: List[Pin], pkg slots: List[Slot] }
+
+pkg empty() -> Program uses none =
+  Program(calls: rt.fns(), main: 0, strings: [], kinds: [], funcs: [], blocks: [], insts: [], lines: [], operands: [], tys: [], ids: [], places: [], pins: [], slots: [])
+
+pkg scalar_ops() -> List[ScalarOp] uses none =
+  [AddChecked(), SubChecked(), MulChecked(), FloorDiv(), Mod(), Div(), And(), Or(), Xor(), Not(), Neg(), Add(), Sub(), Mul(), Eq(), Ne(), Lt(), Le(), Gt(), Ge(), Exclusive(), CtSelect(), CtEq(), CtLt(), Shl(), Shr(), WrappingShl(), RotateLeft(), RotateRight(), CountOnes(), CountZeros(), LeadingZeros(), TrailingZeros(), BitWidth(), SwapBytes(), ReverseBits(), IsPowerOfTwo(), ToF64()]
+
+pkg scalar_name(op: ScalarOp) -> str uses none =
+  match op
+    AddChecked() -> "add_checked"
+    SubChecked() -> "sub_checked"
+    MulChecked() -> "mul_checked"
+    FloorDiv() -> "floor_div"
+    Mod() -> "mod"
+    Div() -> "div"
+    And() -> "and"
+    Or() -> "or"
+    Xor() -> "xor"
+    Not() -> "not"
+    Neg() -> "neg"
+    Add() -> "add"
+    Sub() -> "sub"
+    Mul() -> "mul"
+    Eq() -> "eq"
+    Ne() -> "ne"
+    Lt() -> "lt"
+    Le() -> "le"
+    Gt() -> "gt"
+    Ge() -> "ge"
+    Exclusive() -> "exclusive"
+    CtSelect() -> "ct_select"
+    CtEq() -> "ct_eq"
+    CtLt() -> "ct_lt"
+    Shl() -> "shl"
+    Shr() -> "shr"
+    WrappingShl() -> "wrapping_shl"
+    RotateLeft() -> "rotate_left"
+    RotateRight() -> "rotate_right"
+    CountOnes() -> "count_ones"
+    CountZeros() -> "count_zeros"
+    LeadingZeros() -> "leading_zeros"
+    TrailingZeros() -> "trailing_zeros"
+    BitWidth() -> "bit_width"
+    SwapBytes() -> "swap_bytes"
+    ReverseBits() -> "reverse_bits"
+    IsPowerOfTwo() -> "is_power_of_two"
+    ToF64() -> "to_f64"
+    WrapAs(_) -> "wrap_as"
+    SatAs(_) -> "sat_as"
+    CheckedAs(_) -> "checked_as"
+    TruncF64(_) -> "trunc_f64"
+
+pkg atomic_ops() -> List[AtomicOp] uses none =
+  [AtLoad(), AtStore(), AtSwap(), AtCas(), AtAdd(), AtSub(), AtAnd(), AtOr(), AtXor(), AtMax(), AtMin()]
+
+pkg atomic_name(op: AtomicOp) -> str uses none =
+  match op
+    AtLoad() -> "load"
+    AtStore() -> "store"
+    AtSwap() -> "swap"
+    AtCas() -> "cas"
+    AtAdd() -> "add"
+    AtSub() -> "sub"
+    AtAnd() -> "and"
+    AtOr() -> "or"
+    AtXor() -> "xor"
+    AtMax() -> "max"
+    AtMin() -> "min"
+
+pkg orders() -> List[MemOrder] uses none = [Relaxed(), Acquire(), Release(), AcqRel(), SeqCst()]
+
+pkg order_name(o: MemOrder) -> str uses none =
+  match o
+    Relaxed() -> "relaxed"
+    Acquire() -> "acquire"
+    Release() -> "release"
+    AcqRel() -> "acq_rel"
+    SeqCst() -> "seq_cst"
+
+pkg ptr_ops() -> List[PtrOp] uses none = [PtrAddr(), PtrBare(), PtrRoot(), PtrWith(), PtrExpose(), PtrExposed()]
+
+pkg ptr_name(op: PtrOp) -> str uses none =
+  match op
+    PtrAddr() -> "addr"
+    PtrBare() -> "bare"
+    PtrRoot() -> "root"
+    PtrWith() -> "with"
+    PtrExpose() -> "expose"
+    PtrExposed() -> "exposed"
+
+pkg retag_name(k: RetagKind) -> str uses none =
+  match k
+    Unique() -> "unique"
+    Frozen() -> "frozen"
+    InCell() -> "cell"

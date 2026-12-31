@@ -1,0 +1,463 @@
+--- The MIR validator (RFC 0097 D7), as `crates/yan-mir/src/validate.rs` has it: each rule that a code generator relies
+--- on, by its I-code, in the same order and words. The form checked is the one a generator reads, after the task transform.
+
+--- The most entry-set bits the definedness check keeps for one function: reachable blocks times tracked locals (R1434).
+let budget: int = 67108864
+
+--- The function being checked, and what is wrong so far.
+type C = { f: mir.Func, block: int?, inst: int?, out: List[str] }
+
+pkg program(m: mir.Program) -> List[str] uses none =
+  var out: List[str] = []
+  if m.main >= len(m.funcs)
+    out.append("I101: fn \"main\": main names fn\(m.main), which does not exist")
+  else
+    let f = m.funcs[m.main].copy()
+    if f.params != 0 or f.results.len != 1 or m.tys[f.results.at] != mir.Unit()
+      out.append("I101: fn \"main\": main fn\(m.main) must take no parameters and return unit")
+  for i in range(len(m.funcs))
+    for v in function(m, i)
+      out.append(v.copy())
+  out
+
+report(var c: C, code: str, message: str) uses none =
+  var at = ""
+  if c.block is not None
+    at = " bb\(c.block)"
+    if c.inst is not None
+      at = at + " inst \(c.inst)"
+  c.out.append("\(code): fn \"\(c.f.name)\"\(at): \(message)")
+
+function(m: mir.Program, id: int) -> List[str] uses none =
+  var c = C(f: m.funcs[id].copy(), block: None, inst: None, out: [])
+  pinned(m, &c)
+  shared(m, &c)
+  if c.f.blocks.len == 0
+    report(&c, "I102", message: "no entry block")
+    return c.out.copy()
+  for b in range(c.f.blocks.len)
+    let k = m.blocks[c.f.blocks.at + b].copy()
+    c.block = Some(b)
+    for i in range(k.insts.len)
+      c.inst = Some(i)
+      inst(m, &c, m.insts[k.insts.at + i])
+    c.inst = None
+    term(m, &c, k.term)
+  defs(m, &c)
+  c.out.copy()
+
+--- A local is in one pinned value at most, and each part of a value lies in it.
+pinned(m: mir.Program, var c: C) uses none =
+  var seen: List[bool] = filled(False, c.f.locals.len)
+  for i in range(c.f.pins.at, c.f.pins.at + c.f.pins.len)
+    let p = m.pins[i].slots.copy()
+    for k in range(p.at, p.at + p.len)
+      let id = m.slots[k].id
+      if id >= len(seen)
+        report(&c, "I101", message: "pinned %\(id) is not a local")
+      else if seen[id]
+        report(&c, "I107", message: "%\(id) is in two pinned groups")
+      else
+        seen[id] = True
+  for i in range(c.f.pins.at, c.f.pins.at + c.f.pins.len)
+    let p = m.pins[i].copy()
+    for k in range(p.slots.at, p.slots.at + p.slots.len)
+      let s = m.slots[k].copy()
+      if s.part.offset + s.part.size > p.size
+        report(&c, "I107", message: "%\(s.id)\(print.part(s.part)) is outside a value of \(p.size) bytes")
+
+--- Each `inout` slot is a parameter, in ascending order, and fills one of the last results with its type.
+shared(m: mir.Program, var c: C) uses none =
+  let r = c.f.shared.copy()
+  var fine = r.len <= c.f.results.len
+  var names: List[str] = []
+  for i in range(r.len)
+    let id = m.ids[r.at + i]
+    names.append("%\(id)")
+    if id >= c.f.params or (i > 0 and m.ids[r.at + i - 1] >= id)
+      fine = False
+  if not fine
+    report(&c, "I101", message: "`inout` \(", ".join(names)) are not ascending parameters with results")
+    return
+  for i in range(r.len)
+    let id = m.ids[r.at + i]
+    let t = m.tys[c.f.locals.at + id].copy()
+    let want = m.tys[c.f.results.at + c.f.results.len - r.len + i].copy()
+    if t != want
+      report(&c, "I105", message: "`inout` %\(id) of type \(print.ty(t)) returns as \(print.ty(want))")
+
+--- Operands, types and signatures.
+
+local_ty(m: mir.Program, f: mir.Func, id: int) -> mir.Ty? uses none =
+  if id < f.locals.len then Some(m.tys[f.locals.at + id].copy()) else None
+
+local(var c: C, id: int) uses none =
+  if id >= c.f.locals.len
+    report(&c, "I101", message: "%\(id) is not a local")
+
+operand(m: mir.Program, var c: C, o: mir.Operand) uses none =
+  match o
+    mir.Local(id) -> local(&c, id)
+    mir.StrRef(id) ->
+      if id >= len(m.strings)
+        report(&c, "I101", message: "string \(id) does not exist")
+    mir.FnRef(id) | mir.CFnRef(id) ->
+      if id >= len(m.funcs)
+        report(&c, "I101", message: "\(print.operand(o)) does not exist")
+    mir.IntLit(_) | mir.FloatLit(_) | mir.BoolLit(_) | mir.UnitLit() -> ()
+
+--- Whether `o` can stand where a `want` is read. An integer has no width of its own, and stands for a pointer that is
+--- never read.
+fits(m: mir.Program, f: mir.Func, o: mir.Operand, want: mir.Ty) -> bool uses none =
+  match o
+    mir.Local(id) ->
+      let t = local_ty(m, f, id)
+      t is None or t == want
+    mir.IntLit(_) -> is_int_or_ptr(want)
+    mir.FloatLit(_) -> want == mir.F64()
+    mir.BoolLit(_) -> want == mir.Bool()
+    mir.UnitLit() -> want == mir.Unit()
+    mir.StrRef(_) | mir.FnRef(_) | mir.CFnRef(_) -> want == mir.Ptr()
+
+is_int_or_ptr(t: mir.Ty) -> bool uses none =
+  match t
+    mir.Int(_) | mir.Ptr() -> True
+    mir.F64() | mir.Bool() | mir.Unit() -> False
+
+--- The parameters of function `id`, as a run of types.
+params_of(m: mir.Program, id: int) -> mir.Run uses none =
+  mir.Run(at: m.funcs[id].locals.at, len: m.funcs[id].params)
+
+same(m: mir.Program, a: mir.Run, b: mir.Run) -> bool uses none =
+  if a.len != b.len
+    return False
+  for i in range(a.len)
+    if m.tys[a.at + i] != m.tys[b.at + i]
+      return False
+  True
+
+arguments(m: mir.Program, var c: C, callee: str, args: mir.Run, params: mir.Run) uses none =
+  if args.len != params.len
+    report(&c, "I104", message: "\(callee) takes \(params.len) arguments, got \(args.len)")
+    return
+  for i in range(args.len)
+    let want = m.tys[params.at + i].copy()
+    if not fits(m, c.f, m.operands[args.at + i], want)
+      report(&c, "I105", message: "argument \(i) of \(callee) is not \(print.ty(want))")
+
+results(m: mir.Program, var c: C, callee: str, dsts: mir.Run, want: mir.Run) uses none =
+  if dsts.len != want.len
+    report(&c, "I104", message: "\(callee) returns \(want.len) values, \(dsts.len) bound")
+    return
+  for i in range(dsts.len)
+    let id = m.ids[dsts.at + i]
+    let t = m.tys[want.at + i].copy()
+    if id < c.f.locals.len and m.tys[c.f.locals.at + id] != t
+      report(&c, "I105", message: "result \(i) of \(callee) is \(print.ty(t)), %\(id) is not")
+
+--- What an instruction reads and writes.
+
+--- The operands of `i`, in order.
+operands_of(m: mir.Program, i: mir.Inst) -> List[mir.Operand] uses none =
+  match i
+    mir.Copy(_, src) -> [src.copy()]
+    mir.Compute(_, _, _, xs) | mir.Call(_, _, xs) | mir.CallRt(_, _, xs) -> listed(m, [], xs)
+    mir.CallIndirect(_, code, xs, _, _) -> listed(m, [code.copy()], xs)
+    mir.Load(_, base, _) | mir.Freeze(base, _) -> [base.copy()]
+    mir.Store(base, _, src) -> [base.copy(), src.copy()]
+    mir.Atomic(_, _, _, _, _, base, xs) -> listed(m, [base.copy()], xs)
+    mir.Move(r) ->
+      var out: List[mir.Operand] = []
+      for k in range(r.at, r.at + r.len)
+        match m.places[k]
+          mir.InBlock(base, _) -> out.append(base.copy())
+          mir.InLocal(_) -> ()
+      out
+    mir.PtrTo(_, _, base, whose) -> with_last([base.copy()], whose)
+    mir.AddrOf(_, _) | mir.Fence(_) | mir.Arm(_) | mir.Retag(_, _, _, _) | mir.Thaw(_) -> []
+
+with_last(first: List[mir.Operand], last: mir.Operand?) -> List[mir.Operand] uses none =
+  var out = first.copy()
+  match last
+    Some(o) -> out.append(o.copy())
+    None -> ()
+  out
+
+listed(m: mir.Program, first: List[mir.Operand], r: mir.Run) -> List[mir.Operand] uses none =
+  var out = first.copy()
+  for i in range(r.at, r.at + r.len)
+    out.append(m.operands[i].copy())
+  out
+
+term_operands(m: mir.Program, t: mir.Term) -> List[mir.Operand] uses none =
+  match t
+    mir.Branch(cond, _, _) -> [cond.copy()]
+    mir.Return(xs) | mir.TailCall(_, xs) -> listed(m, [], xs)
+    mir.TailCallIndirect(code, xs, _, _) -> listed(m, [code.copy()], xs)
+    mir.PanicFields(_, xs, msg) -> with_last(listed(m, [], xs), msg)
+    mir.Jump(_) | mir.Switch(_, _, _) | mir.Panic(_) | mir.Par(_, _) | mir.Suspend(_) | mir.TaskEnd() | mir.Unwind(_) -> []
+
+one(d: int?) -> List[int] uses none =
+  match d
+    Some(id) -> [id]
+    None -> []
+
+ids_of(m: mir.Program, r: mir.Run) -> List[int] uses none =
+  var out: List[int] = []
+  for i in range(r.at, r.at + r.len)
+    out.append(m.ids[i])
+  out
+
+--- The locals `i` writes.
+writes(m: mir.Program, i: mir.Inst) -> List[int] uses none =
+  match i
+    mir.Copy(d, _) | mir.Load(d, _, _) | mir.AddrOf(d, _) | mir.PtrTo(d, _, _, _) | mir.Retag(d, _, _, _) -> [d]
+    mir.Compute(d, _, _, _) | mir.CallRt(d, _, _) | mir.Atomic(d, _, _, _, _, _, _) -> one(d)
+    mir.Call(ds, _, _) | mir.CallIndirect(ds, _, _, _, _) -> ids_of(m, ds)
+    mir.Store(_, _, _) | mir.Fence(_) | mir.Arm(_) | mir.Move(_) | mir.Freeze(_, _) | mir.Thaw(_) -> []
+
+--- The locals `i` reads: its operands, a retagged local and those moved.
+reads(m: mir.Program, i: mir.Inst) -> List[int] uses none =
+  var out = locals_in(operands_of(m, i))
+  match i
+    mir.Retag(id, _, _, _) -> out.append(id)
+    mir.Move(r) ->
+      for k in range(r.at, r.at + r.len)
+        match m.places[k]
+          mir.InLocal(id) -> out.append(id)
+          mir.InBlock(_, _) -> ()
+    mir.Copy(_, _) | mir.Compute(_, _, _, _) | mir.Call(_, _, _) | mir.CallIndirect(_, _, _, _, _) | mir.CallRt(_, _, _) | mir.Load(_, _, _) | mir.Store(_, _, _) | mir.AddrOf(_, _) | mir.Atomic(_, _, _, _, _, _, _) | mir.Fence(_) | mir.Arm(_) | mir.PtrTo(_, _, _, _) | mir.Freeze(_, _) | mir.Thaw(_) -> ()
+  out
+
+term_reads(m: mir.Program, t: mir.Term) -> List[int] uses none =
+  var out = locals_in(term_operands(m, t))
+  match t
+    mir.Switch(id, _, _) -> out.append(id)
+    mir.Jump(_) | mir.Branch(_, _, _) | mir.Return(_) | mir.TailCall(_, _) | mir.TailCallIndirect(_, _, _, _) | mir.Panic(_) | mir.PanicFields(_, _, _) | mir.Par(_, _) | mir.Suspend(_) | mir.TaskEnd() | mir.Unwind(_) -> ()
+  out
+
+locals_in(os: List[mir.Operand]) -> List[int] uses none =
+  var out: List[int] = []
+  for o in os
+    match o
+      mir.Local(id) -> out.append(id)
+      mir.IntLit(_) | mir.FloatLit(_) | mir.BoolLit(_) | mir.UnitLit() | mir.StrRef(_) | mir.FnRef(_) | mir.CFnRef(_) -> ()
+  out
+
+successors(m: mir.Program, t: mir.Term) -> List[int] uses none =
+  match t
+    mir.Jump(b) | mir.Suspend(b) | mir.Unwind(b) -> [b]
+    mir.Branch(_, yes, no) -> [yes, no]
+    mir.Switch(_, r, last) | mir.Par(r, last) ->
+      var out = ids_of(m, r)
+      out.append(last)
+      out
+    mir.Return(_) | mir.TailCall(_, _) | mir.TailCallIndirect(_, _, _, _) | mir.Panic(_) | mir.PanicFields(_, _, _) | mir.TaskEnd() -> []
+
+--- Instructions and terminators.
+
+inst(m: mir.Program, var c: C, i: mir.Inst) uses none =
+  for o in operands_of(m, i)
+    operand(m, &c, o)
+  for id in writes(m, i)
+    local(&c, id)
+  match i
+    mir.Call(ds, callee, xs) ->
+      if callee >= len(m.funcs)
+        report(&c, "I101", message: "fn\(callee) does not exist")
+      else
+        arguments(m, &c, "fn\(callee)", args: xs, params: params_of(m, callee))
+        results(m, &c, "fn\(callee)", dsts: ds, want: m.funcs[callee].results)
+    mir.CallIndirect(ds, _, xs, params, wants) ->
+      arguments(m, &c, "indirect callee", args: xs, params: params)
+      results(m, &c, "indirect callee", dsts: ds, want: wants)
+    mir.CallRt(d, f, xs) ->
+      let known = m.calls[f].copy()
+      if xs.len != known.args
+        report(&c, "I104", message: "rt.\(known.name) takes \(known.args) arguments, got \(xs.len)")
+      let bound = len(one(d))
+      if bound != known.results
+        report(&c, "I104", message: "rt.\(known.name) returns \(known.results) values, \(bound) bound")
+    mir.Freeze(_, owner) | mir.Thaw(owner) -> local(&c, owner)
+    mir.AddrOf(_, id) ->
+      if id >= c.f.locals.len
+        report(&c, "I101", message: "%\(id) is not a local")
+      else if not is_pinned(m, c.f, id)
+        report(&c, "I107", message: "address of %\(id), which is not pinned")
+    mir.Copy(_, _) | mir.Compute(_, _, _, _) | mir.Load(_, _, _) | mir.Store(_, _, _) | mir.Atomic(_, _, _, _, _, _, _) | mir.Fence(_) | mir.Arm(_) | mir.Move(_) | mir.PtrTo(_, _, _, _) | mir.Retag(_, _, _, _) -> ()
+
+is_pinned(m: mir.Program, f: mir.Func, id: int) -> bool uses none =
+  for i in range(f.pins.at, f.pins.at + f.pins.len)
+    let r = m.pins[i].slots.copy()
+    for k in range(r.at, r.at + r.len)
+      if m.slots[k].id == id
+        return True
+  False
+
+term(m: mir.Program, var c: C, t: mir.Term) uses none =
+  for o in term_operands(m, t)
+    operand(m, &c, o)
+  for b in successors(m, t)
+    if b >= c.f.blocks.len
+      report(&c, "I102", message: "target bb\(b) does not exist")
+  match t
+    mir.Switch(id, _, _) -> local(&c, id)
+    mir.Par(_, _) | mir.Suspend(_) | mir.TaskEnd() | mir.Unwind(_) -> report(&c, "I106", message: "terminator exists only before the task transform")
+    mir.Return(xs) -> returned(m, &c, xs)
+    mir.TailCall(callee, xs) ->
+      if callee >= len(m.funcs)
+        report(&c, "I101", message: "fn\(callee) does not exist")
+      else
+        if not same(m, a: m.funcs[callee].results, b: c.f.results)
+          report(&c, "I105", message: "tail call of fn\(callee), whose results differ from this function's")
+        arguments(m, &c, "fn\(callee)", args: xs, params: params_of(m, callee))
+    mir.TailCallIndirect(_, xs, params, wants) ->
+      if not same(m, a: wants, b: c.f.results)
+        report(&c, "I105", message: "indirect tail call whose results differ from this function's")
+      arguments(m, &c, "indirect callee", args: xs, params: params)
+    mir.PanicFields(_, _, msg) ->
+      if msg is not None
+        if not fits(m, c.f, msg, mir.Ptr())
+          report(&c, "I105", message: "panic message is not a ptr (a `Str`)")
+    mir.Jump(_) | mir.Branch(_, _, _) | mir.Panic(_) -> ()
+
+returned(m: mir.Program, var c: C, xs: mir.Run) uses none =
+  let want = c.f.results.copy()
+  if xs.len != want.len
+    report(&c, "I104", message: "returns \(xs.len) values, the function has \(want.len)")
+    return
+  for i in range(xs.len)
+    let t = m.tys[want.at + i].copy()
+    if not fits(m, c.f, m.operands[xs.at + i], t)
+      report(&c, "I105", message: "returned value \(i) is not \(print.ty(t))")
+
+--- Definedness (R1117): a local is written on every path from the entry before it is read. The set of a block's entry
+--- holds only locals that some reachable block reads before it writes them.
+
+--- `slot` numbers the tracked locals, -1 for the others; `count` is how many there are.
+type Tracked = { slot: List[int], count: int }
+
+defs(m: mir.Program, var c: C) uses none =
+  c.block = None
+  let blocks = c.f.blocks.len
+  let reach = reachable(m, c.f)
+  let t = tracked(m, c.f, reach)
+  if t.count == 0
+    return
+  var r = 0
+  for b in reach
+    if b
+      r += 1
+  if r * t.count > budget
+    report(&c, "I108", message: "the definedness check needs \(r) blocks x \(t.count) locals, over its budget of \(budget)")
+    return
+  -- `sets` holds `words` words for each block, one bit for each tracked local; `known` marks the blocks that have one.
+  let words = (t.count + 63) // 64
+  let empty: u64 = 0
+  var sets = filled(empty, blocks * words)
+  var known: List[bool] = filled(False, blocks)
+  known[0] = True
+  var work = [0]
+  while len(work) > 0
+    let b = work.pop()
+    var cur: List[u64] = []
+    for w in range(words)
+      cur.append(sets[b * words + w])
+    let k = m.blocks[c.f.blocks.at + b].copy()
+    for i in range(k.insts.at, k.insts.at + k.insts.len)
+      insert(&cur, t, writes(m, m.insts[i]))
+    for s in successors(m, k.term)
+      if s >= blocks
+        continue
+      var changed = not known[s]
+      for w in range(words)
+        let old = sets[s * words + w]
+        let both = if known[s] then old & cur[w] else cur[w]
+        if both != old
+          sets[s * words + w] = both
+          changed = True
+      if changed
+        known[s] = True
+        work.append(s)
+  for b in range(blocks)
+    if not known[b]
+      continue
+    c.block = Some(b)
+    var cur: List[u64] = []
+    for w in range(words)
+      cur.append(sets[b * words + w])
+    let k = m.blocks[c.f.blocks.at + b].copy()
+    for i in range(k.insts.len)
+      c.inst = Some(i)
+      let step = m.insts[k.insts.at + i].copy()
+      unwritten(&c, t, cur, reads(m, step))
+      insert(&cur, t, writes(m, step))
+    c.inst = None
+    unwritten(&c, t, cur, term_reads(m, k.term))
+
+filled[T](x: T, n: int) -> List[T] uses none =
+  var out: List[T] = []
+  for _ in range(n)
+    out.append(x.copy())
+  out
+
+insert(var set: List[u64], t: Tracked, ids: List[int]) uses none =
+  for id in ids
+    let k = if id < len(t.slot) then t.slot[id] else -1
+    if k >= 0
+      set[k // 64] = set[k // 64] | bit(k)
+
+bit(k: int) -> u64 uses none =
+  let one: u64 = 1
+  one << (k % 64)
+
+unwritten(var c: C, t: Tracked, set: List[u64], ids: List[int]) uses none =
+  for id in ids
+    let k = if id < len(t.slot) then t.slot[id] else -1
+    if k >= 0 and (set[k // 64] & bit(k)) == 0
+      report(&c, "I103", message: "%\(id) read before it is written on some path")
+
+reachable(m: mir.Program, f: mir.Func) -> List[bool] uses none =
+  var seen: List[bool] = filled(False, f.blocks.len)
+  seen[0] = True
+  var stack = [0]
+  while len(stack) > 0
+    let b = stack.pop()
+    for s in successors(m, m.blocks[f.blocks.at + b].term)
+      if s < f.blocks.len and not seen[s]
+        seen[s] = True
+        stack.append(s)
+  seen
+
+--- The locals to track. A parameter, a `unit` and a pinned local count as written from the entry.
+tracked(m: mir.Program, f: mir.Func, reach: List[bool]) -> Tracked uses none =
+  let n = f.locals.len
+  var written: List[bool] = []
+  for i in range(n)
+    written.append(i < f.params or m.tys[f.locals.at + i] == mir.Unit())
+  for i in range(f.pins.at, f.pins.at + f.pins.len)
+    let r = m.pins[i].slots.copy()
+    for k in range(r.at, r.at + r.len)
+      if m.slots[k].id < n
+        written[m.slots[k].id] = True
+  var t = Tracked(slot: filled(-1, n), count: 0)
+  -- The block, from 1, that last wrote each local, so that a block is read in one pass.
+  var stamp: List[int] = filled(0, n)
+  for b in range(f.blocks.len)
+    if not reach[b]
+      continue
+    let k = m.blocks[f.blocks.at + b].copy()
+    for i in range(k.insts.at, k.insts.at + k.insts.len)
+      let step = m.insts[i].copy()
+      track(&t, written, stamp: stamp, ids: reads(m, step), tag: b + 1)
+      for id in writes(m, step)
+        if id < n
+          stamp[id] = b + 1
+    track(&t, written, stamp: stamp, ids: term_reads(m, k.term), tag: b + 1)
+  t
+
+track(var t: Tracked, written: List[bool], stamp: List[int], ids: List[int], tag: int) uses none =
+  for id in ids
+    if id < len(stamp) and not written[id] and stamp[id] != tag and t.slot[id] < 0
+      t.slot[id] = t.count
+      t.count += 1

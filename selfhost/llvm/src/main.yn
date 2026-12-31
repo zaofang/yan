@@ -1,0 +1,14 @@
+--- `mir FILE...`: each file of MIR text as the Rust compiler's reader takes it: the text printed again, then what the
+--- validator finds, or the line at which it is no MIR. `crates/yan-mir/examples/mir_dump.rs` prints the same.
+pub main() uses io, fs, env =
+  for path in env.args()
+    io.print("file \(path)")
+    show(fs.read(path) else "")
+
+show(text: str) uses io =
+  let m = read.read(text) else e ->
+    io.print("line \(e.line) is no MIR")
+    return
+  io.print(print.program(m))
+  for v in check.program(m)
+    io.print(v)
