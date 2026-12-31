@@ -2113,15 +2113,8 @@ impl<'o> Vm<'o> {
                         s.name
                     ));
                 }
-                let r = crate::foreign::call(&e, &s.name, &mut self.stack[new_base..]);
-                // A `MutView` argument comes back written (12.5).
-                for (i, a) in s.args.iter().enumerate() {
-                    if let ArgC::Inout(r) = a {
-                        let v = mem::take(&mut self.stack[new_base + i]);
-                        self.stack[base + *r as usize] = v;
-                    }
-                }
-                r?
+                let (stack, args) = self.stack.split_at_mut(new_base);
+                crate::foreign::call(&e, &s.name, stack, args)?
             }
             Target::Native => {
                 let before = self

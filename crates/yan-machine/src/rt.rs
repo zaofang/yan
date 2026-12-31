@@ -553,6 +553,21 @@ impl Machine<'_> {
             .ok_or_else(|| self.no_block("bytes", addr))
     }
 
+    /// The address of the bytes of the block `v`, which no write reaches.
+    fn bytes_data(&mut self, v: Val) -> Result<u64, Stop> {
+        let bytes: Vec<_> = (self.bytes_ref(v)?.iter().copied())
+            .map(crate::mem::Byte::Init)
+            .collect();
+        if let Some(&at) = self.bytes_data.get(&v.addr()) {
+            return Ok(at);
+        }
+        let at = self.mem.alloc(bytes.len());
+        self.mem.write(at, &bytes).expect("just made");
+        self.mem.freeze(at);
+        self.bytes_data.insert(v.addr(), at);
+        Ok(at)
+    }
+
     fn bytes_mut(&mut self, v: Val) -> Result<&mut Vec<u8>, Stop> {
         let addr = v.addr();
         if !self.bytes.contains_key(&addr) {
@@ -834,6 +849,9 @@ impl Machine<'_> {
             RtFn::BytesFree => {
                 let h = a[0].addr();
                 self.bytes.remove(&h);
+                if let Some(data) = self.bytes_data.remove(&h) {
+                    self.mem.free(data);
+                }
                 self.free_block(h)?;
                 Val::U
             }
@@ -864,6 +882,10 @@ impl Machine<'_> {
                 Val::U
             }
             RtFn::BytesLen => Val::I(self.bytes_ref(a[0])?.len() as i128),
+            RtFn::BytesData => {
+                let data = self.bytes_data(a[0])?;
+                self.rooted(data)
+            }
             RtFn::BytesConcat => {
                 let b = [self.bytes_ref(a[0])?.as_slice(), self.bytes_ref(a[1])?].concat();
                 self.new_bytes(b)

@@ -212,6 +212,14 @@ pub unsafe extern "C" fn yan_rt_bytes_len(b: *const Vec<u8>) -> i64 {
 }
 
 /// # Safety
+/// `b` is a `bytes` block.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_bytes_data(b: *const Vec<u8>) -> *const u8 {
+    // SAFETY: the caller's contract.
+    unsafe { &*b }.as_ptr()
+}
+
+/// # Safety
 /// `a` and `b` are `bytes` blocks.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_bytes_concat(a: *const Vec<u8>, b: *const Vec<u8>) -> *mut Vec<u8> {

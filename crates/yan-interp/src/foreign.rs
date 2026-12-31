@@ -12,9 +12,14 @@ use crate::ptr::PtrVal;
 use crate::{R, Stop, Value, panic, unsupported};
 
 /// Calls `e`, which the program names `name`, with `args`, through `yan_rt::ffi`; a call that reads
-/// the error slot fails with `SysError` (RFC 0135 D1). A `MutView` argument is written back into its
-/// `List` in `args` (12.5).
-pub(crate) fn call(e: &ExternFn, name: &str, args: &mut [Value]) -> R<Result<Value, Value>> {
+/// the error slot fails with `SysError` (RFC 0135 D1). What C writes through a `MutView` argument
+/// goes to the list it borrows in `stack`, the slots below `args` (12.5).
+pub(crate) fn call(
+    e: &ExternFn,
+    name: &str,
+    stack: &mut [Value],
+    args: &[Value],
+) -> R<Result<Value, Value>> {
     let t = Target::current();
     if !t.is_host() {
         return unsupported(format!(
@@ -37,7 +42,7 @@ pub(crate) fn call(e: &ExternFn, name: &str, args: &mut [Value]) -> R<Result<Val
     let mut memory: Vec<Vec<u64>> = Vec::new();
     let mut layouts = by_value.iter().flat_map(|b| &b.params);
     // The argument of each view, by integer slot.
-    let mut views: Vec<(usize, usize)> = Vec::new();
+    let mut views: Vec<(usize, &Value)> = Vec::new();
     let mut at = 0;
     for (k, (p, i)) in e.params.iter().zip(e.words()).enumerate() {
         if let Scalar::Count(_) = p {
@@ -46,8 +51,8 @@ pub(crate) fn call(e: &ExternFn, name: &str, args: &mut [Value]) -> R<Result<Val
         let a = &args[at];
         at += 1;
         block[i] = match (a, p) {
-            (Value::List(_), Scalar::View(_)) => {
-                views.push((i, at - 1));
+            (Value::View(_) | Value::MutView { .. }, Scalar::View(_)) => {
+                views.push((i, a));
                 continue;
             }
             (v, Scalar::Record) => {
@@ -90,7 +95,7 @@ pub(crate) fn call(e: &ExternFn, name: &str, args: &mut [Value]) -> R<Result<Val
         run(e, block)
     };
     let (r, value) = match &e.plan {
-        Some(plan) => match crate::ffi_views::call(&e.symbol, plan, ints, &views, args, run)? {
+        Some(plan) => match crate::ffi_views::call(&e.symbol, plan, ints, &views, stack, run)? {
             Ok(r) => r,
             Err(refused) => return panic(refused.kind()),
         },

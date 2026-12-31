@@ -648,6 +648,8 @@ pub enum RtFn {
     BytesClear,
     /// `(bytes) -> int`
     BytesLen,
+    /// `(bytes) -> pointer`, the first byte, which stays where it is until the block is freed.
+    BytesData,
     /// `(bytes, bytes) -> bytes`
     BytesConcat,
     /// `(bytes) -> list[uint8]`
@@ -1236,6 +1238,7 @@ impl RtFn {
                 | BytesPop
                 | BytesClear
                 | BytesLen
+                | BytesData
                 | BytesConcat
                 | BytesToList
                 | BytesStarts

@@ -1,4 +1,4 @@
-//! `View` and `MutView` arguments of extern calls (12.5): the values of each list become scalar
+//! `View` and `MutView` arguments of extern calls (12.5): the values of each run become scalar
 //! words, which `yan_rt::ffi::views::call` lays out as a C array for the call.
 
 use yan_rt::ffi::INTS;
@@ -8,24 +8,24 @@ use crate::ptr::PtrVal;
 use crate::{R, Value, unsupported};
 
 /// Makes the call `run` of `symbol`, which takes the integer registers, with `views`, each an
-/// integer slot and the index of its `List` in `args`; a `MutView`'s list in `args` is rewritten
-/// from the elements C left.
+/// integer slot and the view there; the run a `MutView` borrows in `stack` is rewritten from the
+/// elements C left.
 pub(crate) fn call<T>(
     symbol: &str,
     plan: &Plan,
     ints: [i64; INTS],
-    views: &[(usize, usize)],
-    args: &mut [Value],
+    views: &[(usize, &Value)],
+    stack: &mut [Value],
     run: impl FnOnce([i64; INTS]) -> Result<T, String>,
 ) -> R<Result<T, Refused>> {
     let mut owned: Vec<Vec<u64>> = Vec::new();
     let mut order = Vec::new();
     for (slot, elem, mutable) in plan.views() {
-        let Some(&(_, at)) = views.iter().find(|(s, _)| *s == slot) else {
-            return unsupported(format!("a view argument of `{}`", symbol));
-        };
-        let Value::List(xs) = &args[at] else {
-            return unsupported(format!("a view argument of `{}`", symbol));
+        let view = views.iter().find(|(s, _)| *s == slot).map(|(_, v)| *v);
+        let xs = match view {
+            Some(Value::View(run)) => run.elems(),
+            Some(&Value::MutView { at, start, len }) => run_of(stack, at, start, len)?,
+            _ => return unsupported(format!("a view argument of `{}`", symbol)),
         };
         let mut words = Vec::with_capacity(xs.len() * elem.words);
         for x in xs {
@@ -34,7 +34,7 @@ pub(crate) fn call<T>(
             })?);
         }
         owned.push(words);
-        order.push((at, elem, mutable));
+        order.push((view, elem, mutable));
     }
     let mut data: Vec<&mut [u64]> = owned.iter_mut().map(|w| &mut w[..]).collect();
     let r = yan_rt::ffi::views::call(symbol, plan, ints, &mut data, run);
@@ -42,18 +42,24 @@ pub(crate) fn call<T>(
         Ok(r) => r,
         Err(refused) => return Ok(Err(refused)),
     };
-    for ((at, elem, mutable), words) in order.into_iter().zip(owned) {
-        if !mutable {
+    for ((view, elem, mutable), words) in order.into_iter().zip(owned) {
+        let Some(&Value::MutView { at, start, len }) = view.filter(|_| mutable) else {
             continue;
-        }
-        let Value::List(xs) = &mut args[at] else {
-            unreachable!("a view argument was checked to be a list")
         };
+        let xs = run_of(stack, at, start, len)?;
         for (x, w) in xs.iter_mut().zip(words.chunks_exact(elem.words.max(1))) {
             from_words(elem, x, w);
         }
     }
     Ok(Ok(r))
+}
+
+/// The `len` elements from `start` of the list in slot `at`, the place a `MutView` borrows.
+fn run_of(stack: &mut [Value], at: usize, start: usize, len: usize) -> R<&mut [Value]> {
+    match stack.get_mut(at) {
+        Some(Value::List(xs)) => Ok(&mut xs[start..start + len]),
+        v => unsupported(format!("a `MutView` whose list is gone: {v:?}")),
+    }
 }
 
 /// The leaf of `v` that `path` names through record fields.

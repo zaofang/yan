@@ -263,6 +263,7 @@ rt_fns! {
     BytesPop = "bytes_pop" / 1 -> 1,
     BytesClear = "bytes_clear" / 1 -> 0,
     BytesLen = "bytes_len" / 1 -> 1,
+    BytesData = "bytes_data" / 1 -> 1,
     BytesConcat = "bytes_concat" / 2 -> 1,
     BytesToList = "bytes_to_list" / 1 -> 1,
     BytesStarts = "bytes_starts" / 2 -> 1,
@@ -561,7 +562,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 353, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 354, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     /// The MIR reader written in Yan holds this table as data (RFC 0242). `cargo run -p yan-mir
