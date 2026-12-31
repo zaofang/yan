@@ -435,6 +435,9 @@ pub enum StmtKind {
     },
     Assign {
         place: Place,
+        /// The parts at or below `place` that its old value lacks, as in [`Dropped`]: the write
+        /// drops what else it held. Only optimized Yan Core names parts.
+        moved: Vec<Part>,
         rhs: Rhs,
         rhs_span: Span,
     },
@@ -510,7 +513,7 @@ pub enum StmtKind {
         template: String,
         operands: Vec<AsmOperand>,
     },
-    Drop(Name),
+    Drop(Dropped),
     Reuse {
         name: Name,
         ctor: Ctor,
@@ -527,17 +530,9 @@ pub enum Rhs {
     Propagate {
         call: Call,
         via: Option<Path>,
-        drops: Vec<Name>,
+        drops: Vec<Dropped>,
     },
     Try(Call),
-    /// `rest r except a.b, c`: the remainder of `r` after the fields at the `moved` paths were
-    /// moved out. It takes `r`'s place as the owner of what is left; dropping it drops every
-    /// field but those. A path through a sum starts with the variant. Only optimized Yan Core
-    /// has any.
-    Rest {
-        root: Name,
-        moved: Vec<Vec<Name>>,
-    },
     Ctor(Ctor),
     Proj(Place),
     Copy(Place),
@@ -555,6 +550,29 @@ pub enum Rhs {
         place: Place,
     },
     Closure(Box<Closure>),
+}
+
+/// What a drop drops: a local, except its parts that were moved out of it,
+/// `drop r except (a.b, c if _q1)`. Only optimized Yan Core names parts.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Dropped {
+    pub name: Name,
+    pub except: Vec<Part>,
+}
+
+/// A part of a local that was moved out on every path, or, with a flag, where the flag is false.
+/// A path through a sum starts with the variant.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Part {
+    pub path: Vec<Name>,
+    pub flag: Option<Name>,
+}
+
+impl From<Name> for Dropped {
+    fn from(name: Name) -> Self {
+        let except = Vec::new();
+        Dropped { name, except }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]

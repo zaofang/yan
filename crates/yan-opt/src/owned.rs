@@ -3,11 +3,14 @@
 //!
 //! The graph mirrors the rewrite's walk: an owned local is a [`Binding`] defined where it is
 //! declared, a consumption is a move of the local (or of the local a view stands for), and a
-//! whole-value assignment redefines it. The rewrite asks for ownership at [`Key`]s, which are
+//! whole-value assignment redefines it. Each part some statement moves out of a local is a binding
+//! of its own, defined with the local and moved by itself; where the local goes, or its value is a
+//! variant without the part, the part is vacated, which agrees with either answer. The rewrite asks for ownership at [`Key`]s, which are
 //! addresses of the body's statements and blocks; both walks see the same tree.
 
 use std::collections::{HashMap, HashSet};
 
+use crate::temps::Ends;
 use yan_check::own;
 use yan_core::ast::*;
 use yan_flow::{Binding, Cfg, Event, Node, Owned, Point, Site};
@@ -26,11 +29,10 @@ pub(crate) enum Key {
     Head(usize),
     /// The edge an `if` without `else` takes when its condition is false.
     Fall(usize),
-}
-
-/// The name under which the remainder of `root` is in scope; no source name has a `#`.
-fn rest_name(root: &str) -> Name {
-    format!("{root}#rest")
+    /// Where temporaries drop (`temps`): before a statement, after it, or as a block starts.
+    Before(usize),
+    Ended(usize),
+    Enter(usize),
 }
 
 pub(crate) fn addr<T>(x: &T) -> usize {
@@ -80,9 +82,27 @@ pub(crate) fn rhs_of(k: &StmtKind) -> Option<&Rhs> {
 #[derive(Default)]
 pub(crate) struct Facts {
     at: HashMap<Key, Owned>,
+    /// The first binding no body has used.
+    next: u32,
     decls: HashMap<(usize, Name), Binding>,
-    /// The remainder a statement's partial moves leave of a root, by statement and root.
-    rests: HashMap<(usize, Name), Binding>,
+    /// The parts that move out of a local, each with its binding.
+    parts: HashMap<Binding, Parts>,
+    pub(crate) temps: Ends,
+}
+
+/// Paths below a local, each with its binding, in order.
+pub(crate) type Parts = Vec<(Vec<Name>, Binding)>;
+
+/// What is known of a part where its local drops.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Part {
+    /// It moved, on every path that leaves the local holding it.
+    Moved,
+    Kept,
+    /// The local holds no value with this part.
+    Absent,
+    /// It moved on some paths.
+    Maybe,
 }
 
 impl Facts {
@@ -92,13 +112,26 @@ impl Facts {
         params: &[Param],
         body: &Block,
         copy: &own::Ctors,
+        obs: &own::Observable,
         captures: &yan_core::bindings::CaptureTypes,
     ) -> Self {
-        let mut facts = Facts::default();
+        let mut facts = Facts {
+            temps: crate::temps::ends(body, copy, obs),
+            ..Facts::default()
+        };
         let mut bodies = vec![(entry_params(params), body)];
         while let Some((owned, b)) = bodies.pop() {
-            let mut l = Lower::new(facts.decls.len() as u32, copy);
+            let next = facts.next;
+            // The parts a local loses are known only once the body is walked, so walk it twice
+            // where there are any.
+            let mut l = Lower::new(next, copy, &facts.temps, HashMap::new());
             l.block(b, &owned);
+            if !l.lost.is_empty() {
+                let lost = std::mem::take(&mut l.lost);
+                l = Lower::new(next, copy, &facts.temps, lost);
+                l.block(b, &owned);
+            }
+            facts.next = l.next;
             let end = l.cur;
             l.cfg.edge(end, l.exit);
             let sol = l.cfg.solve();
@@ -108,7 +141,7 @@ impl Facts {
                 }
             }
             facts.decls.extend(l.decls);
-            facts.rests.extend(l.rests);
+            facts.parts.extend(l.parts);
             bodies.extend(l.closures.into_iter().map(|c| {
                 let mut owned = entry_params(&c.params);
                 owned.extend(own::entry_captures(c, captures).unwrap_or_default());
@@ -122,9 +155,17 @@ impl Facts {
         self.decls[&(site, name.clone())]
     }
 
-    /// The binding of the remainder of `root` that the partial moves of statement `site` leave.
-    pub(crate) fn rest(&self, site: usize, root: &Name) -> Binding {
-        self.rests[&(site, root.clone())]
+    pub(crate) fn parts(&self, root: Binding) -> &[(Vec<Name>, Binding)] {
+        self.parts.get(&root).map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn part(&self, k: Key, part: Binding) -> Part {
+        match (self.must(k, part), self.may(k, part)) {
+            (true, true) => Part::Kept,
+            (true, false) => Part::Absent,
+            (false, true) => Part::Maybe,
+            (false, false) => Part::Moved,
+        }
     }
 
     pub(crate) fn must(&self, k: Key, b: Binding) -> bool {
@@ -161,15 +202,27 @@ struct Lower<'a> {
     branch_jps: HashSet<*const Stmt>,
     /// Every jump's target, in lowering order.
     hits: Vec<Node>,
-    sites: u32,
+    moves: u32,
     points: Vec<(Key, Point)>,
     decls: HashMap<(usize, Name), Binding>,
-    rests: HashMap<(usize, Name), Binding>,
+    /// The declaration of each local.
+    sites: HashMap<Binding, (usize, Name)>,
+    parts: HashMap<Binding, Parts>,
+    /// The paths that move out of the local of a declaration, as this walk finds them.
+    lost: HashMap<(usize, Name), Vec<Vec<Name>>>,
+    /// The same, as an earlier walk found them.
+    known: HashMap<(usize, Name), Vec<Vec<Name>>>,
     closures: Vec<&'a Closure>,
+    temps: &'a Ends,
 }
 
 impl<'a> Lower<'a> {
-    fn new(next: u32, copy: &'a own::Ctors) -> Self {
+    fn new(
+        next: u32,
+        copy: &'a own::Ctors,
+        temps: &'a Ends,
+        known: HashMap<(usize, Name), Vec<Vec<Name>>>,
+    ) -> Self {
         let mut cfg = Cfg::new();
         let cur = cfg.node();
         let exit = cfg.node();
@@ -184,36 +237,46 @@ impl<'a> Lower<'a> {
             next,
             scopes: Vec::new(),
             views: HashMap::new(),
-            rests: HashMap::new(),
+            sites: HashMap::new(),
+            parts: HashMap::new(),
+            lost: HashMap::new(),
+            known,
             loops: Vec::new(),
             jps: HashMap::new(),
             jp_pos: HashMap::new(),
             branch_jps: HashSet::new(),
             hits: Vec::new(),
-            sites: 0,
+            moves: 0,
             points: Vec::new(),
             decls: HashMap::new(),
             closures: Vec::new(),
+            temps,
         }
     }
 
-    /// Where the ownership of `root` lives: the remainder that partial moves left of it, else
-    /// the local itself.
-    fn owner(&self, root: &str) -> Option<Binding> {
-        self.local(&rest_name(root)).or_else(|| self.local(root))
+    /// The temporaries that drop at `k`, if this body still owns them.
+    fn end_temps(&mut self, k: Key) {
+        let Some(names) = self.temps.get(&k) else {
+            return;
+        };
+        self.mark(k);
+        for n in names {
+            if let Some(b) = self.local(n) {
+                self.moved(b);
+            }
+        }
     }
 
-    fn fresh(&mut self) -> Binding {
-        let b = Binding(self.next);
-        self.next += 1;
-        self.cfg.push(
-            self.cur,
-            Event::Def {
-                binding: b,
-                owned: true,
-            },
-        );
-        b
+    fn define(&mut self, binding: Binding) {
+        let parts = self.parts_of(binding);
+        for binding in std::iter::once(binding).chain(parts.into_iter().map(|(_, b)| b)) {
+            let owned = true;
+            self.cfg.push(self.cur, Event::Def { binding, owned });
+        }
+    }
+
+    fn parts_of(&self, b: Binding) -> Parts {
+        self.parts.get(&b).cloned().unwrap_or_default()
     }
 
     fn mark(&mut self, k: Key) {
@@ -244,59 +307,74 @@ impl<'a> Lower<'a> {
     }
 
     fn declare(&mut self, site: usize, n: &Name) {
-        let b = Binding(self.next);
-        self.next += 1;
-        self.decls.insert((site, n.clone()), b);
+        let key = (site, n.clone());
+        let known = self.known.get(&key).cloned().unwrap_or_default();
+        let mut fresh = || {
+            self.next += 1;
+            Binding(self.next - 1)
+        };
+        let b = fresh();
+        let parts: Parts = known.into_iter().map(|path| (path, fresh())).collect();
+        if !parts.is_empty() {
+            self.parts.insert(b, parts);
+        }
+        self.sites.insert(b, key.clone());
+        self.decls.insert(key, b);
         self.scopes
             .last_mut()
             .expect("in a scope")
             .push((n.clone(), b));
-        self.cfg.push(
-            self.cur,
-            Event::Def {
-                binding: b,
-                owned: true,
-            },
-        );
+        self.define(b);
     }
 
+    /// The value of the local `binding` leaves it, with whatever parts it still had.
     fn moved(&mut self, binding: Binding) {
-        let site = Site(self.sites);
-        self.sites += 1;
+        self.push_move(binding);
+        for (_, binding) in self.parts_of(binding) {
+            self.cfg.push(self.cur, Event::Vacate { binding });
+        }
+    }
+
+    fn push_move(&mut self, binding: Binding) {
+        let site = Site(self.moves);
+        self.moves += 1;
         self.cfg.push(self.cur, Event::Move { binding, site });
     }
 
-    /// A field moved out of a root moves the root's ownership to a remainder, a new binding
-    /// that owns what is left; the moved field is no longer part of it.
-    fn consume(&mut self, key: usize, k: &StmtKind) {
-        let c = own::consumption(k, &self.views);
-        for root in c.owners() {
-            if let Some(b) = self.owner(root) {
-                self.moved(b);
+    /// The part at `path` moves out of the local `root`, with whatever parts it still had.
+    fn part_moved(&mut self, root: Binding, path: &[Name]) {
+        let lost = self.lost.entry(self.sites[&root].clone()).or_default();
+        if !lost.iter().any(|p| p == path) {
+            lost.push(path.to_vec());
+            lost.sort();
+        }
+        for (p, binding) in self.parts_of(root) {
+            if p == path {
+                self.push_move(binding);
+            } else if p.starts_with(path) {
+                self.cfg.push(self.cur, Event::Vacate { binding });
             }
         }
-        let mut seen: Vec<&Name> = Vec::new();
-        for (root, _) in &c.partial {
-            if seen.contains(&root) {
-                continue;
+    }
+
+    fn consume(&mut self, k: &StmtKind) {
+        let c = own::consumption(k, &self.views);
+        for (root, path) in &c.partial {
+            if let Some(b) = self.local(root) {
+                self.part_moved(b, path);
             }
-            seen.push(root);
-            let Some(from) = self.owner(root) else {
-                continue;
-            };
-            self.moved(from);
-            let b = self.fresh();
-            self.rests.insert((key, root.clone()), b);
-            self.scopes
-                .last_mut()
-                .expect("in a scope")
-                .push((rest_name(root), b));
+        }
+        for root in &c.whole {
+            if let Some(b) = self.local(root) {
+                self.moved(b);
+            }
         }
     }
 
     fn block(&mut self, b: &'a Block, owned: &[(Name, Type)]) {
         self.scopes.push(Vec::new());
         self.declare_owned(addr(b), owned);
+        self.end_temps(Key::Enter(addr(b)));
         self.seq(b);
         self.scopes.pop();
     }
@@ -340,11 +418,13 @@ impl<'a> Lower<'a> {
         for s in &b.stmts {
             let h0 = self.hits.len();
             let StmtKind::Jp { name, params, body } = &s.kind else {
+                self.end_temps(Key::Before(addr(s)));
                 self.stmt(s);
                 if self.hits.len() > h0 {
                     self.mark(Key::After(addr(s)));
                     conts.push((self.cur, self.hits[h0..].to_vec()));
                 }
+                self.end_temps(Key::Ended(addr(s)));
                 continue;
             };
             let hoisted = self.branch_jps.contains(&std::ptr::from_ref(s));
@@ -360,6 +440,7 @@ impl<'a> Lower<'a> {
             self.mark(Key::Join(addr(s)));
             if hoisted {
                 self.declare_owned(addr(body), &owned_params(params));
+                self.end_temps(Key::Enter(addr(body)));
                 self.seq(body);
             } else {
                 self.block(body, &owned_params(params));
@@ -400,18 +481,22 @@ impl<'a> Lower<'a> {
         }
     }
 
-    /// `views` are what each block's own pattern binds.
+    /// `views` are what each block's own pattern binds, and `absent` the parts it rules out.
     fn arms(
         &mut self,
         s: &Stmt,
         blocks: &[&'a Block],
         views: &[Vec<(Name, own::View)>],
+        absent: &[Vec<Binding>],
         fall: bool,
     ) {
         let from = self.cur;
         let join = self.cfg.node();
         for (i, b) in blocks.iter().enumerate() {
             self.cur = self.branch(from);
+            for &binding in absent.get(i).into_iter().flatten() {
+                self.cfg.push(self.cur, Event::Vacate { binding });
+            }
             let bound = views.get(i).map_or(&[][..], Vec::as_slice);
             for (n, v) in bound {
                 self.views.insert(n.clone(), v.clone());
@@ -432,7 +517,7 @@ impl<'a> Lower<'a> {
 
     fn stmt(&mut self, s: &'a Stmt) {
         let key = addr(s);
-        self.consume(key, &s.kind);
+        self.consume(&s.kind);
         self.mark(Key::Mid(key));
         if let Some(r) = rhs_of(&s.kind) {
             match r {
@@ -465,36 +550,46 @@ impl<'a> Lower<'a> {
                 if place.projs.is_empty()
                     && let Some(b) = self.local(&place.root)
                 {
-                    // The whole value is replaced; the old remainder stays an owner of its own.
-                    let dead = rest_name(&place.root);
-                    for e in self.scopes.iter_mut().flatten().filter(|e| e.0 == dead) {
-                        e.0.clear();
+                    self.define(b);
+                } else if let Some(path) = own::field_path(place)
+                    && let Some(b) = self.local(&place.root)
+                {
+                    // What the field held is replaced with every part of it (RFC 0119).
+                    for (p, binding) in self.parts_of(b) {
+                        if p.starts_with(&path) {
+                            let owned = true;
+                            self.cfg.push(self.cur, Event::Def { binding, owned });
+                        }
                     }
-                    self.cfg.push(
-                        self.cur,
-                        Event::Def {
-                            binding: b,
-                            owned: true,
-                        },
-                    );
                 }
             }
             StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
                 let blocks: Vec<&Block> = std::iter::once(then).chain(els).collect();
-                self.arms(s, &blocks, &[], els.is_none());
+                self.arms(s, &blocks, &[], &[], els.is_none());
             }
             StmtKind::Match { scrutinee, arms } => {
                 let mut bound: Vec<Vec<(Name, own::View)>> = vec![Vec::new(); arms.len()];
+                let mut absent: Vec<Vec<Binding>> = Vec::new();
                 if let Atom::Name(x, _) = scrutinee {
                     let base = own::scrutinee_view(&self.views, x);
-                    if self.owner(&base.root).is_some() {
+                    if let Some(root) = self.local(&base.root) {
+                        let parts = self.parts_of(root);
+                        let below = |p: &Pat| {
+                            let ruled = |path: &Vec<Name>| {
+                                (path.strip_prefix(&base.path[..]))
+                                    .is_some_and(|path| own::rules_out(p, self.copy, path))
+                            };
+                            let parts = parts.iter().filter(|(path, _)| ruled(path));
+                            parts.map(|&(_, b)| b).collect()
+                        };
+                        absent = arms.iter().map(|(p, _)| below(p)).collect();
                         for ((p, _), b) in arms.iter().zip(&mut bound) {
                             *b = own::pat_views(p, self.copy, self.tys.get(x), &base);
                         }
                     }
                 }
                 let blocks: Vec<&Block> = arms.iter().map(|(_, b)| b).collect();
-                self.arms(s, &blocks, &bound, false);
+                self.arms(s, &blocks, &bound, &absent, false);
             }
             StmtKind::Loop { label, body, .. } => {
                 let head = self.branch(self.cur);
@@ -543,6 +638,9 @@ impl<'a> Lower<'a> {
                         self.scopes[si][seen..].iter().map(|&(_, b)| b).collect();
                     for binding in gone {
                         self.cfg.push(self.cur, Event::Drop { binding });
+                        for (_, binding) in self.parts_of(binding) {
+                            self.cfg.push(self.cur, Event::Vacate { binding });
+                        }
                     }
                 }
                 self.jump(target);

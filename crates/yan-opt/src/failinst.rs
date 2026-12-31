@@ -378,7 +378,6 @@ impl<'p, 'a> Walk<'p, 'a> {
             | Rhs::Move(p)
             | Rhs::Dyn { place: p, .. }
             | Rhs::Widen { place: p, .. } => self.stays_name(&p.root)?,
-            Rhs::Rest { .. } => {}
         }
         Ok(())
     }

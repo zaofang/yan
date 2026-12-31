@@ -52,7 +52,6 @@ pub fn names<'a>(s: &'a Stmt, f: &mut dyn FnMut(&'a Name)) {
             match rhs {
                 Rhs::Atom(a) => atom(a, f),
                 Rhs::Call(c) | Rhs::Propagate { call: c, .. } | Rhs::Try(c) => call(c, f),
-                Rhs::Rest { root, .. } => f(root),
                 Rhs::Ctor(c) => ctor(c, f),
                 Rhs::Proj(p)
                 | Rhs::Copy(p)
@@ -83,7 +82,7 @@ pub fn names<'a>(s: &'a Stmt, f: &mut dyn FnMut(&'a Name)) {
         StmtKind::Jump { args, .. } => args.iter().for_each(|a| atom(a, f)),
         StmtKind::Become(c) => call(c, f),
         StmtKind::Assert(e) => expr(e, f),
-        StmtKind::Drop(n) => f(n),
+        StmtKind::Drop(d) => f(&d.name),
         StmtKind::Reuse { ctor: c, .. } => ctor(c, f),
         StmtKind::Asm { operands, .. } => operands.iter().for_each(|o| {
             if let AsmOperand::Reg { value, .. } = o {

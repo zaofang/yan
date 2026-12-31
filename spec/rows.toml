@@ -2123,7 +2123,7 @@ sections = "4.2, 5.4"
 
 [[entry]]
 rows = "R1086"
-topic = "a local read whole, or a field of it read or written, while a field it overlaps may have been moved out is E401, on every path including a loop's back edge (SQ13, #1625)"
+topic = "a local read whole, or a field of it read, while a field it overlaps may have been moved out is E401, on every path including a loop's back edge (SQ13, #1625)"
 sections = "4.2"
 
 [[entry]]
@@ -4513,3 +4513,18 @@ sections = "12.3, 5.2"
 rows = "R1587"
 topic = "a closure captures a `var` binding or an `inout` parameter by reference, whether it writes it or only reads it: a call reads and writes the place itself, also when it fails, and from the closure's creation to its last use any other access to the place is E402; every other name is captured by copy (RFC 0121 D1 to D3, #2193)"
 sections = "4.3, 4.6"
+
+[[entry]]
+rows = "R1588"
+topic = "a value no name holds drops when its statement ends, last made first, and `let _ = e` drops `e` at once; what a condition made (`if`, `while`, the left of `and` or `or`) drops before the code it decides on runs, and what the subject of a `match` or the iterable of a `for` made drops after the statement (RFC 0241, #1628)"
+sections = "5.3, 5.4"
+
+[[entry]]
+rows = "R1590"
+topic = "a local whose fields partly moved out owns the others and drops them where it would have dropped whole, in field order, on every path; a part that moved on some paths only has a drop flag of its own, so a field moves in a branch and another after it; optimized Yan Core writes `drop x except (a.b, c if _q0)`, in the `?` drop list too, and has no `rest` (#1628)"
+sections = "3.5, 4.2, 5.3, 5.4"
+
+[[entry]]
+rows = "R1591"
+topic = "a write to a field that moved out drops nothing and makes the field whole, and a local whose moved-out fields are all written back is whole again, in a loop too; after a move on some paths only the write drops the old value where it is still there; a write above a moved-out field drops what is left there; a write into a moved-out field is E401; optimized Yan Core names the parts a written field lacks, `x.a except (a.b if _q0) = v` (RFC 0119, #1628)"
+sections = "3.5, 4.2"

@@ -75,7 +75,8 @@ fn names(
             // A std copy's values carry its full path, never a module's own type's name
             // (`yan_core::std_origin`, #4110, #4188).
             Body::Record(_) => {
-                out.names.push(yan_core::std_origin::value_name(&n.path));
+                let name = yan_core::std_origin::value_name(&n.path);
+                out.names.push(compared(&name).to_owned());
                 Some(())
             }
             Body::Sum(vs) => {
@@ -139,6 +140,17 @@ pub(crate) fn names_value(names: &[Name]) -> Value {
     )
 }
 
+/// The part of the name of a record or variant that is compared. In a package a record of another
+/// module has its module's path before it in one segment, `lib.Refused`, and a constant's variant
+/// may carry its qualified path (`const_value`); a std copy's value carries its full path, which is
+/// its name (#4188).
+fn compared(name: &str) -> &str {
+    match name.strip_prefix("std.") {
+        Some(_) => name,
+        None => name.rsplit('.').next().unwrap_or(name),
+    }
+}
+
 /// `Ok` when the failure `e` leaving a function whose fail type admits `own` is one of them; the
 /// `contract.undeclared_failure` panic otherwise. A value that is no record or variant is not
 /// compared: every member `own` lists is one, so the static checks already placed it. `frame`
@@ -147,12 +159,7 @@ pub(crate) fn check(own: &Own, frame: &[Value], e: &Value) -> R<()> {
     let Value::Data { name, .. } = e else {
         return Ok(());
     };
-    // A constant's variant may carry its qualified path (`const_value`); a std copy's value
-    // carries its full path, which is its name (#4188).
-    let short = match name.strip_prefix("std.") {
-        Some(_) => name.as_str(),
-        None => name.rsplit('.').next().unwrap_or(name),
-    };
+    let short = compared(name);
     let admitted = match own {
         Own::Unchecked => return Ok(()),
         Own::Names(ns) => ns.iter().any(|n| n == short),

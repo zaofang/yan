@@ -10,6 +10,7 @@ mod impls;
 mod joins;
 mod mono;
 mod owned;
+mod temps;
 mod unshadow;
 
 use yan_core::ast::Module;

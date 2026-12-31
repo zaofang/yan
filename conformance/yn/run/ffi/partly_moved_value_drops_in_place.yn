@@ -1,0 +1,200 @@
+-- spec: 5.4
+-- rows: R1590
+-- note: a value whose fields moved out in a branch, a `match` arm or a loop keeps the others and drops them where it would have dropped whole, in field order; a whole assignment drops what the old value still held
+-- stdout:
+-- drop 10
+-- mid
+-- drop 99
+-- drop 11
+-- drop 12
+-- 109
+-- mid
+-- drop 99
+-- drop 10
+-- drop 11
+-- drop 12
+-- 99
+-- drop 20
+-- mid
+-- drop 21
+-- drop 22
+-- drop 29
+-- 20
+-- drop 29
+-- mid
+-- drop 20
+-- drop 21
+-- drop 22
+-- 29
+-- mid
+-- drop 20
+-- drop 21
+-- drop 22
+-- drop 29
+-- 5
+-- drop 1
+-- mid
+-- drop 2
+-- drop 3
+-- 3
+-- mid
+-- drop 1
+-- drop 2
+-- drop 3
+-- 2
+-- drop 1
+-- mid
+-- drop 3
+-- 1
+-- drop 41
+-- drop 40
+-- drop 42
+-- mid
+-- drop 42
+-- drop 40
+-- drop 41
+-- 41 42
+-- drop 50
+-- drop 51
+-- drop 52
+-- drop 62
+-- drop 60
+-- drop 61
+-- drop 50
+-- drop 51
+-- drop 52
+-- drop 62
+-- drop 60
+-- drop 61
+-- 112 62
+-- drop 70
+-- mid
+-- drop 71
+-- drop 72
+-- mid
+-- drop 70
+-- drop 71
+-- drop 72
+-- 70 0
+-- drop 1
+-- mid
+-- drop 2
+-- 1
+-- drop 4
+-- mid
+-- drop 3
+-- 4
+
+unsafe extern "C" lib c link "c"
+  unsafe write(fd: c_int, s: View[u8], n: c_size = len(s)) -> c_ssize uses none
+
+say(text: str) -> () =
+  var bytes: List[u8] = []
+  for b in "\(text)\n".bytes()
+    bytes.append(b)
+  unsafe  -- safety: `write` reads the bytes of the view, which lives through the call (6.8: view targets live)
+    let _ = write(1, bytes)
+
+type Loud = { n: int }
+
+impl Drop for Loud
+  drop(var self) = say("drop \(self.n)")
+
+type P = { a: Loud, b: Loud, c: Loud }
+
+type Q = { p: P, d: Loud }
+
+type S = A(x: Loud, y: Loud) | B(z: Loud)
+
+type O = L(x: Loud, y: Loud) | R(z: Loud, x: Loud)
+
+type W = { s: S, l: Loud }
+
+mk(n: int) -> P = P(a: Loud(n: n), b: Loud(n: n + 1), c: Loud(n: n + 2))
+
+eat(take l: Loud) -> int = l.n
+
+one(c: bool) -> int =
+  let p = mk(10)
+  let last = Loud(n: 99)
+  var k = 0
+  if c
+    k = eat(p.a)
+  say("mid")
+  k + last.n
+
+nest(i: int) -> int =
+  let q = Q(p: mk(20), d: Loud(n: 29))
+  var k = 0
+  if i == 0
+    k = eat(q.p.a)
+  else if i == 1
+    k = eat(q.d)
+  else
+    k = 5
+  say("mid")
+  k
+
+arms(take w: W, c: bool) -> int =
+  var k = 0
+  match w.s
+    A(x, y) ->
+      if c
+        k = eat(x)
+      k += y.n
+    B(z) ->
+      k = eat(z)
+  say("mid")
+  k
+
+either(take o: O) -> int =
+  var k = 0
+  match o
+    L(x, _) | R(_, x) ->
+      k = eat(x)
+  say("mid")
+  k
+
+early(c: bool) -> int =
+  let p = mk(40)
+  if c
+    let k = eat(p.b)
+    return k
+  say("mid")
+  eat(p.c)
+
+again(c: bool) -> int =
+  var p = mk(50)
+  var k = 0
+  if c
+    k = eat(p.a)
+  p = mk(60)
+  k + eat(p.c)
+
+loops(n: int) -> int =
+  let p = mk(70)
+  var i = 0
+  var k = 0
+  while n >= 0
+    if i == n
+      k = eat(p.a)
+      break
+    i += 1
+    if i == 3
+      break
+  say("mid")
+  k
+
+main() uses io =
+  io.print("\(one(1 > 0))")
+  io.print("\(one(1 > 2))")
+  for i in [0, 1, 2]
+    io.print("\(nest(i))")
+  io.print("\(arms(W(s: A(x: Loud(n: 1), y: Loud(n: 2)), l: Loud(n: 3)), 1 > 0))")
+  io.print("\(arms(W(s: A(x: Loud(n: 1), y: Loud(n: 2)), l: Loud(n: 3)), 1 > 2))")
+  io.print("\(arms(W(s: B(z: Loud(n: 1)), l: Loud(n: 3)), 1 > 2))")
+  io.print("\(early(1 > 0)) \(early(1 > 2))")
+  io.print("\(again(1 > 0)) \(again(1 > 2))")
+  io.print("\(loops(1)) \(loops(5))")
+  io.print("\(either(L(x: Loud(n: 1), y: Loud(n: 2))))")
+  io.print("\(either(R(z: Loud(n: 3), x: Loud(n: 4))))")

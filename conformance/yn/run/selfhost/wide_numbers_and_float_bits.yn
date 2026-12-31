@@ -1,0 +1,49 @@
+-- spec: 22.7
+-- rows: R1044
+-- note: `selfhost/SUBSET.md`: the literals of a compiler. A 128-bit integer is read digit by digit below zero, where one more number lies than above it, and a float is read, kept as its bits and printed from them (#4712)
+-- stdout:
+-- 170141183460469231731687303715884105727
+-- -170141183460469231731687303715884105728
+-- out of range
+-- out of range
+-- 18446744073709551615 18446744073709551615
+-- 1.5 4609434218613702656
+-- -0.0 9223372036854775808
+-- 3.141592653589793 4614256656552045848
+-- 1e+16 4846369599423283200
+-- no number
+
+read(b: Bytes, negative: bool) -> i128? uses none =
+  let least: i128 = -170141183460469231731687303715884105728
+  var v: i128 = 0
+  for i in range(b.len())
+    let d = wrap_as[i128](int(b[i]) - 48)
+    if v < (least + d + 9) // 10
+      return None
+    v = v * 10 - d
+  if negative
+    return Some(v)
+  if v == least
+    return None
+  Some(-v)
+
+show(v: i128?) -> str uses none =
+  match v
+    Some(n) -> str(n)
+    None -> "out of range"
+
+float_line(text: str) -> str uses none =
+  let x = text.parse_float() else
+    return "no number"
+  let bits: u64 = math.to_bits(x)
+  "\(math.from_bits(bits)) \(bits)"
+
+pub main() uses io =
+  io.print(show(read("170141183460469231731687303715884105727".bytes(), False)))
+  io.print(show(read("170141183460469231731687303715884105728".bytes(), True)))
+  io.print(show(read("170141183460469231731687303715884105728".bytes(), False)))
+  io.print(show(read("170141183460469231731687303715884105729".bytes(), True)))
+  let top: i128 = 18446744073709551615
+  io.print("\(wrap_as[u64](top)) \(wrap_as[u64](top - 18446744073709551616))")
+  for text in ["1.5", "-0.0", "3.141592653589793", "1e16", "1.5x"]
+    io.print(float_line(text))

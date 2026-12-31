@@ -360,6 +360,7 @@ impl Lower<'_, '_, '_> {
                 self.expect(&t, &want, at);
                 self.emit(
                     StmtKind::Assign {
+                        moved: Vec::new(),
                         place: Place {
                             root: n.clone(),
                             root_span: target.span,
@@ -481,6 +482,7 @@ impl Lower<'_, '_, '_> {
                 self.expect(&t, &pt, at);
                 self.emit(
                     StmtKind::Assign {
+                        moved: Vec::new(),
                         place: p,
                         rhs: r,
                         rhs_span: at,

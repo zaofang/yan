@@ -177,6 +177,7 @@ impl Lower<'_, '_, '_> {
         let new = self.bits_op("or", &c, kept, put, at);
         self.emit(
             StmtKind::Assign {
+                moved: Vec::new(),
                 place: Self::bits_place(p, at),
                 rhs: Rhs::Atom(new),
                 rhs_span: at,

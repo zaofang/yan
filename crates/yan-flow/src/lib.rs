@@ -7,7 +7,7 @@
 //!
 //! Facts: maybe-moved (forward, may), live (backward, may), owned (forward, may and must).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Binding(pub u32);
@@ -36,8 +36,14 @@ pub enum Event {
         field: Field,
         site: Site,
     },
+    /// A write to one field, which holds a value again, as do the fields it covers
+    /// ([`Cfg::cover`]).
+    Fill { binding: Binding, field: Field },
     /// A drop at scope end or on a branch edge: ends ownership without reading.
     Drop { binding: Binding },
+    /// What holds the binding's value is gone, or is a variant without it: there is nothing to
+    /// own. It meets an owned path as owned and a moved one as moved.
+    Vacate { binding: Binding },
 }
 
 impl Event {
@@ -48,7 +54,9 @@ impl Event {
             | Event::Use { binding, .. }
             | Event::Move { binding, .. }
             | Event::MoveField { binding, .. }
-            | Event::Drop { binding } => binding,
+            | Event::Fill { binding, .. }
+            | Event::Drop { binding }
+            | Event::Vacate { binding } => binding,
         }
     }
 }
@@ -64,6 +72,8 @@ pub struct Point {
 pub struct Cfg {
     events: Vec<Vec<Event>>,
     succs: Vec<Vec<Node>>,
+    /// What a write to a field fills besides the field itself.
+    covers: HashMap<(Binding, Field), Vec<Field>>,
 }
 
 impl Cfg {
@@ -99,6 +109,20 @@ impl Cfg {
             node: n,
             event: self.events[n.0].len(),
         }
+    }
+
+    /// A write to `field` of `b` fills `fields` too: those below it.
+    pub fn cover(&mut self, b: Binding, field: Field, fields: Vec<Field>) {
+        self.covers.insert((b, field), fields);
+    }
+
+    /// Whether a write to `field` of `b` fills `f`.
+    fn fills(&self, b: Binding, field: Field, f: Field) -> bool {
+        f == field
+            || self
+                .covers
+                .get(&(b, field))
+                .is_some_and(|fs| fs.contains(&f))
     }
 
     pub fn len(&self) -> usize {
@@ -171,6 +195,63 @@ impl Cfg {
         p
     }
 
+    fn step_moved(&self, s: &mut Moved, e: &Event) {
+        match *e {
+            Event::Def { binding, .. } => s.retain(|(b, ..)| *b != binding),
+            Event::Move { binding, site } => {
+                s.insert((binding, None, site));
+            }
+            Event::MoveField {
+                binding,
+                field,
+                site,
+            } => {
+                s.insert((binding, Some(field), site));
+            }
+            Event::Fill { binding, field } => s.retain(|&(b, f, _)| {
+                b != binding || !f.is_some_and(|f| self.fills(binding, field, f))
+            }),
+            Event::Use { .. } | Event::Drop { .. } | Event::Vacate { .. } => {}
+        }
+    }
+
+    fn step_owned(&self, s: &mut Owned, e: &Event) {
+        if let Event::Def { binding, .. }
+        | Event::Move { binding, .. }
+        | Event::Drop { binding }
+        | Event::Vacate { binding } = *e
+        {
+            s.holes.retain(|(b, _)| *b != binding);
+        }
+        match *e {
+            Event::Def { binding, owned } => {
+                if owned {
+                    s.may.insert(binding);
+                    s.must.insert(binding);
+                } else {
+                    s.may.remove(&binding);
+                    s.must.remove(&binding);
+                }
+            }
+            Event::Move { binding, .. } | Event::Drop { binding } => {
+                s.may.remove(&binding);
+                s.must.remove(&binding);
+            }
+            Event::MoveField { binding, field, .. } => {
+                s.holes.insert((binding, field));
+            }
+            Event::Vacate { binding } => {
+                s.may.remove(&binding);
+                s.must.insert(binding);
+            }
+            Event::Fill { binding, field } => {
+                s.holes
+                    .retain(|&(b, f)| b != binding || !self.fills(binding, field, f));
+            }
+            Event::Use { .. } => {}
+        }
+    }
+
     pub fn solve(&self) -> Solution<'_> {
         let preds = self.preds();
         let n = self.len();
@@ -189,12 +270,12 @@ impl Cfg {
                 for p in &preds[i] {
                     let mut pm = moved_in[p.0].clone();
                     for e in &self.events[p.0] {
-                        step_moved(&mut pm, e);
+                        self.step_moved(&mut pm, e);
                     }
                     m.extend(pm);
                     if let Some(mut po) = own_in[p.0].clone() {
                         for e in &self.events[p.0] {
-                            step_owned(&mut po, e);
+                            self.step_owned(&mut po, e);
                         }
                         o = Some(match o {
                             None => po,
@@ -289,48 +370,6 @@ impl Owned {
     }
 }
 
-fn step_moved(s: &mut Moved, e: &Event) {
-    match *e {
-        Event::Def { binding, .. } => s.retain(|(b, ..)| *b != binding),
-        Event::Move { binding, site } => {
-            s.insert((binding, None, site));
-        }
-        Event::MoveField {
-            binding,
-            field,
-            site,
-        } => {
-            s.insert((binding, Some(field), site));
-        }
-        Event::Use { .. } | Event::Drop { .. } => {}
-    }
-}
-
-fn step_owned(s: &mut Owned, e: &Event) {
-    if let Event::Def { binding, .. } | Event::Move { binding, .. } | Event::Drop { binding } = *e {
-        s.holes.retain(|(b, _)| *b != binding);
-    }
-    match *e {
-        Event::Def { binding, owned } => {
-            if owned {
-                s.may.insert(binding);
-                s.must.insert(binding);
-            } else {
-                s.may.remove(&binding);
-                s.must.remove(&binding);
-            }
-        }
-        Event::Move { binding, .. } | Event::Drop { binding } => {
-            s.may.remove(&binding);
-            s.must.remove(&binding);
-        }
-        Event::MoveField { binding, field, .. } => {
-            s.holes.insert((binding, field));
-        }
-        Event::Use { .. } => {}
-    }
-}
-
 /// Live bindings before event `from` of a node whose live-out is `out`.
 fn live_before(out: &BTreeSet<Binding>, events: &[Event], from: usize) -> BTreeSet<Binding> {
     let mut live = out.clone();
@@ -344,7 +383,7 @@ fn live_before(out: &BTreeSet<Binding>, events: &[Event], from: usize) -> BTreeS
             | Event::MoveField { binding, .. } => {
                 live.insert(binding);
             }
-            Event::Drop { .. } => {}
+            Event::Fill { .. } | Event::Drop { .. } | Event::Vacate { .. } => {}
         }
     }
     live
@@ -411,7 +450,7 @@ impl Solution<'_> {
         let from = moving.partition_point(|&x| x < (b, 0));
         let to = moving.partition_point(|&x| x < (b, p.event));
         for &(_, i) in &moving[from..to] {
-            step_moved(&mut s, &events[i]);
+            self.cfg.step_moved(&mut s, &events[i]);
         }
         s
     }
@@ -426,7 +465,7 @@ impl Solution<'_> {
     pub fn owned_at(&self, p: Point) -> Option<Owned> {
         let mut s = self.own_in[p.node.0].clone()?;
         for e in &self.cfg.events[p.node.0][..p.event] {
-            step_owned(&mut s, e);
+            self.cfg.step_owned(&mut s, e);
         }
         Some(s)
     }

@@ -690,18 +690,6 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let (at, s) = self.place(p)?;
                 Ok(self.read(&at, &s))
             }
-            y::Rhs::Rest { root, moved } => {
-                let Some(v) = self.names.get(root) else {
-                    return unsupported(format!("`rest` of `{root}`, which is not a local"));
-                };
-                if let Some(path) = moved.iter().find(|p| !v.shape.resolves(p)) {
-                    return unsupported(format!(
-                        "a move out of `{root}.{}`, which is not a field",
-                        path.join(".")
-                    ));
-                }
-                Ok(v.locals.iter().map(|l| Operand::Local(*l)).collect())
-            }
             // `copy` of a `View` or `StrView` is the owned value it shows (4.2); `yan-opt` has made
             // every copy that is itself a view, a `MutView`'s or a type parameter's, a read.
             y::Rhs::Copy(p) => {
@@ -739,25 +727,37 @@ impl<'a, 'm> Fn<'a, 'm> {
         }
     }
 
-    /// `c?`: its `Ok` value, or return its error from this function.
-    pub(super) fn drop_name(&mut self, n: &str) {
-        if self.pipes.remove(n).is_some() {
-            return;
-        }
-        if let Some(v) = self.names.get(n).cloned() {
-            let ops: Vec<Operand> = v.locals.iter().map(|l| Operand::Local(*l)).collect();
-            match self.rests.get(n).cloned() {
-                Some(moved) => self.glue_except(&v.shape, &ops, &moved),
-                None => self.glue(&v.shape, &ops),
-            }
+    /// Whether each path `d` leaves out names a part of its local.
+    pub(super) fn check_parts(&self, d: &y::Dropped) -> R<()> {
+        let shape = self.names.get(&d.name).map(|v| &v.shape);
+        match (d.except.iter()).find(|p| !shape.is_some_and(|s| s.resolves(&p.path))) {
+            Some(p) => unsupported(format!(
+                "a move out of `{}.{}`, which is not a field",
+                d.name,
+                p.path.join(".")
+            )),
+            None => Ok(()),
         }
     }
 
-    /// `glue` of what is left of `s` once the fields at the paths `moved` were moved out: every
-    /// other field is dropped, and the block of a boxed value is freed.
-    pub(super) fn glue_except(&mut self, s: &Shape, v: &[Operand], moved: &[Vec<String>]) {
+    pub(super) fn drop_name(&mut self, d: &y::Dropped) {
+        if self.pipes.remove(&d.name).is_some() {
+            return;
+        }
+        if let Some(v) = self.names.get(&d.name).cloned() {
+            let ops: Vec<Operand> = v.locals.iter().map(|l| Operand::Local(*l)).collect();
+            self.glue_except(&v.shape, &ops, &d.except);
+        }
+    }
+
+    /// `glue` of what is left of `s` without the parts `moved`: every other field is dropped, and
+    /// the block of a boxed value is freed.
+    fn glue_except(&mut self, s: &Shape, v: &[Operand], moved: &[y::Part]) {
         if moved.is_empty() || !self.has_heap(s) {
             return self.glue(s, v);
+        }
+        if !self.heap_left(s, moved) {
+            return;
         }
         match s {
             Shape::Rec(..) | Shape::Tuple(_) => {
@@ -775,7 +775,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let mut at = 1;
                 for (arm, (name, fs)) in arms.into_iter().zip(vs) {
                     self.cur = arm;
-                    let inside = Self::under(moved, name);
+                    let inside = under(moved, name);
                     for (f, fs) in fs {
                         let w = fs.width();
                         self.glue_field(fs, &v[at..at + w], &inside, f);
@@ -795,34 +795,86 @@ impl<'a, 'm> Fn<'a, 'm> {
         }
     }
 
-    /// The paths of `moved` that start with `name`, without it.
-    fn under(moved: &[Vec<String>], name: &str) -> Vec<Vec<String>> {
-        moved
-            .iter()
-            .filter(|p| p.first().is_some_and(|f| f == name))
-            .map(|p| p[1..].to_vec())
-            .collect()
-    }
-
-    fn glue_field(&mut self, fs: &Shape, v: &[Operand], moved: &[Vec<String>], name: &str) {
-        let inside = Self::under(moved, name);
-        // A path that ends at the field moved it whole. The value left its block, which a boxed
-        // field still owns.
-        if inside.iter().any(Vec::is_empty) {
-            if matches!(fs, Shape::Boxed(_)) {
-                self.free(RtFn::EnvFree, v[0].clone());
+    /// Whether what is left of `s` without the parts `moved` may own memory.
+    fn heap_left(&self, s: &Shape, moved: &[y::Part]) -> bool {
+        let field = |fs: &Shape, moved: &[y::Part], name: &str| {
+            let inside = under(moved, name);
+            match inside.iter().find(|p| p.path.is_empty()) {
+                Some(p) if p.flag.is_none() => matches!(fs, Shape::Boxed(_)),
+                Some(_) => self.has_heap(fs),
+                None => self.heap_left(fs, &inside),
             }
-            return;
+        };
+        match s {
+            _ if moved.is_empty() => self.has_heap(s),
+            Shape::Rec(..) | Shape::Tuple(_) => {
+                let mut fields = s.fields().expect("an aggregate").into_iter();
+                fields.any(|(f, _, fs)| field(fs, moved, &f))
+            }
+            Shape::Sum(_, vs) => vs.iter().any(|(name, fs)| {
+                let inside = under(moved, name);
+                fs.iter().any(|(f, fs)| field(fs, &inside, f))
+            }),
+            Shape::Named(k) => self.heap_left(k.get(), moved),
+            _ => self.has_heap(s),
         }
-        self.glue_except(fs, v, &inside);
     }
 
+    fn glue_field(&mut self, fs: &Shape, v: &[Operand], moved: &[y::Part], name: &str) {
+        self.drop_part(fs, under(moved, name), |_| v.to_vec());
+    }
+
+    /// Drops what the field of shape `s` at `at` holds but for the parts `moved` below it.
+    pub(super) fn drop_at(&mut self, at: &At, s: &Shape, moved: Vec<y::Part>) {
+        self.drop_part(s, moved, |f| f.read(at, s));
+    }
+
+    /// Drops the value `read` gives, a field of shape `fs`, but for the parts `moved` below it. It
+    /// is read only where it is still there.
+    fn drop_part(
+        &mut self,
+        fs: &Shape,
+        moved: Vec<y::Part>,
+        read: impl std::ops::Fn(&mut Self) -> Vec<Operand>,
+    ) {
+        let (whole, inside): (Vec<y::Part>, Vec<y::Part>) =
+            moved.into_iter().partition(|p| p.path.is_empty());
+        let Some(field) = whole.into_iter().next() else {
+            let v = read(self);
+            return self.glue_except(fs, &v, &inside);
+        };
+        // The field moved whole, on the paths that cleared its flag if it has one.
+        let flag = field.flag.map(|f| self.names[&f].locals[0]);
+        let join = flag.map(|f| {
+            let (there, moved) = self.branch(Operand::Local(f));
+            let join = self.block_new();
+            self.cur = there;
+            let v = read(self);
+            self.glue_except(fs, &v, &inside);
+            self.mark_slots(&v, fs);
+            self.goto(join);
+            self.cur = moved;
+            join
+        });
+        // Its value left its block, which a boxed field still owns.
+        if matches!(fs, Shape::Boxed(_)) {
+            let v = read(self);
+            self.free(RtFn::EnvFree, v[0].clone());
+        }
+        if let Some(join) = join {
+            self.goto(join);
+            self.cur = join;
+        }
+    }
+
+    /// `c?`: its `Ok` value, or return its error from this function.
     pub(super) fn propagate(
         &mut self,
         c: &y::Call,
-        drops: &[y::Name],
+        drops: &[y::Dropped],
         want: &Shape,
     ) -> R<Vec<Operand>> {
+        drops.iter().try_for_each(|d| self.check_parts(d))?;
         let mine = self.sig(self.me as FuncId).ret.clone();
         if self.callee(c)?.is_none() && self.replay_failure(&mine) && Self::is_cap_op(c) {
             // The operation's own replay check fails `ReplayDiverged` with these drops.
@@ -1230,4 +1282,16 @@ impl<'a, 'm> Fn<'a, 'm> {
             _ => unsupported("a constructor"),
         }
     }
+}
+
+/// The parts of `moved` below the field or variant `name`, by their paths from there.
+pub(super) fn under(moved: &[y::Part], name: &str) -> Vec<y::Part> {
+    let below = moved.iter().filter_map(|p| {
+        let (first, path) = p.path.split_first()?;
+        (first == name).then(|| y::Part {
+            path: path.to_vec(),
+            flag: p.flag.clone(),
+        })
+    });
+    below.collect()
 }

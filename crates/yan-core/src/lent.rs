@@ -429,6 +429,7 @@ impl Walk<'_> {
             });
             writes.push(Stmt {
                 kind: StmtKind::Assign {
+                    moved: Vec::new(),
                     place: p.clone(),
                     rhs: Rhs::Proj(Place {
                         root: w.clone(),

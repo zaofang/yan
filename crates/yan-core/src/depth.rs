@@ -416,7 +416,6 @@ impl Children for Rhs {
             Self::Ctor(f0) => pending.push((f0, depth)),
             Self::Closure(f0) => f0.children(pending, depth),
             Self::Atom(_)
-            | Self::Rest { .. }
             | Self::Proj(_)
             | Self::Copy(_)
             | Self::Move(_)

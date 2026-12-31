@@ -968,7 +968,7 @@ impl Cx<'_> {
                 if let Some(p) = via {
                     self.path(p, Namespace::Callable);
                 }
-                drops.iter_mut().for_each(|n| self.name(n));
+                drops.iter_mut().for_each(|d| self.dropped(d));
             }
             Rhs::Ctor(c) => self.ctor(c),
             Rhs::Proj(p)
@@ -976,9 +976,18 @@ impl Cx<'_> {
             | Rhs::Move(p)
             | Rhs::Dyn { place: p, .. }
             | Rhs::Widen { place: p, .. } => self.place(p),
-            Rhs::Rest { root, .. } => self.name(root),
             Rhs::Closure(c) => self.closure(c),
         }
+    }
+
+    fn dropped(&mut self, d: &mut Dropped) {
+        self.name(&mut d.name);
+        self.parts(&mut d.except);
+    }
+
+    fn parts(&mut self, ps: &mut [Part]) {
+        let flags = ps.iter_mut().filter_map(|p| p.flag.as_mut());
+        flags.for_each(|f| self.name(f));
     }
 
     fn closure(&mut self, c: &mut Closure) {
@@ -1112,9 +1121,12 @@ impl Cx<'_> {
                 self.rhs(rhs);
                 self.pat(pat, Site::Let);
             }
-            StmtKind::Assign { place, rhs, .. } => {
+            StmtKind::Assign {
+                place, moved, rhs, ..
+            } => {
                 self.rhs(rhs);
                 self.place(place);
+                self.parts(moved);
             }
             StmtKind::If { cond, then, els } | StmtKind::ComptimeIf { cond, then, els } => {
                 self.atom(cond);
@@ -1212,7 +1224,7 @@ impl Cx<'_> {
                     }
                 }
             }
-            StmtKind::Drop(n) => self.name(n),
+            StmtKind::Drop(d) => self.dropped(d),
             StmtKind::Reuse { name, ctor } => {
                 self.name(name);
                 self.ctor(ctor);

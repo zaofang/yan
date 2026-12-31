@@ -402,9 +402,6 @@ fn rhs_writes(r: &y::Rhs, out: &mut HashSet<String>) {
         } => {
             out.insert(p.root.clone());
         }
-        y::Rhs::Rest { root, .. } => {
-            out.insert(root.clone());
-        }
         _ => {}
     }
 }
@@ -421,7 +418,7 @@ fn writes(ss: &[y::Stmt], out: &mut HashSet<String>) {
                 rhs_writes(rhs, out);
             }
             K::Become(c) => call_writes(c, out),
-            K::Drop(n) | K::Reuse { name: n, .. } => {
+            K::Drop(y::Dropped { name: n, .. }) | K::Reuse { name: n, .. } => {
                 out.insert(n.clone());
             }
             K::Asm { operands, .. } => {
