@@ -1,0 +1,42 @@
+-- spec: 3.5
+-- rows: R1650
+-- note: a range pattern reads an order, which an integer, a float and a `char` have here and a `Str` and a `bool` do not, also as a part of a tuple pattern
+-- expect: E201 at 10:5
+-- expect: E201 at 17:5
+
+module conf.e201_range_pattern_without_order
+
+fn text(let v: Str) -> i64 {
+    match v {
+        "a"..="z" => { ret 1 }
+        _ => { ret 2 }
+    }
+}
+
+fn flag(let v: Tuple(bool, i64)) -> i64 {
+    match v {
+        (false..=true, _) => { ret 1 }
+        _ => { ret 2 }
+    }
+}
+
+fn number(let v: i64) -> i64 {
+    match v {
+        1..=4 => { ret 1 }
+        _ => { ret 2 }
+    }
+}
+
+fn real(let v: f64) -> i64 {
+    match v {
+        0.0..=1.0 => { ret 1 }
+        _ => { ret 2 }
+    }
+}
+
+fn letter(let v: char) -> i64 {
+    match v {
+        'a'..='z' => { ret 1 }
+        _ => { ret 2 }
+    }
+}

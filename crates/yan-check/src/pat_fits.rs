@@ -1,7 +1,7 @@
 //! Each pattern of a `match` is of its scrutinee's type (RFC 0230 D2): a constructor pattern
 //! names a constructor of that type, a record by its name and a sum's variant by its own,
 //! `Option` and `Result` among them; a literal or range pattern's literals fit it by the
-//! comparison a binding's value meets (`Cx::fits`); a tuple pattern has as many parts as the
+//! comparison a binding's value meets (`Cx::fits`), and a range is of a number or a `char`; a tuple pattern has as many parts as the
 //! tuple type and a slice pattern matches a `List`, `View`, `MutView` or `Array`; each part is
 //! of its field's, element's or alternative's type in turn. A union matches a pattern one of
 //! its members does. A type whose values the module cannot name, such as a type parameter or a
@@ -58,7 +58,7 @@ impl Cx<'_, '_> {
             Pat::Lit(l) => (!self.fits(ty, &self.lit_text(l))).then_some((p, ty.clone())),
             Pat::Range(a, b) => {
                 let fit = self.fits(ty, &self.lit_text(a)) && self.fits(ty, &self.lit_text(b));
-                (!fit).then_some((p, ty.clone()))
+                (!fit || !ordered(ty)).then_some((p, ty.clone()))
             }
             Pat::Tuple(ps) => match ty {
                 Type::Tuple(ts) if ts.len() == ps.len() => {
@@ -67,6 +67,8 @@ impl Cx<'_, '_> {
                 _ => bad,
             },
             Pat::Slice { elems, .. } => match ty {
+                // Its parts are `char`s (15.3), which no backend reads yet.
+                Type::Named(n) if matches!(n.path.as_slice(), [c] if c == "StrView") => None,
                 Type::Named(n) if is_seq(n) => {
                     let e = elem_ty(n)?;
                     elems.iter().find_map(|q| self.misfit(q, &e))
@@ -134,6 +136,7 @@ impl Cx<'_, '_> {
                 matches!(
                     name,
                     "Str"
+                        | "StrView"
                         | "BigInt"
                         | "List"
                         | "View"
@@ -147,6 +150,15 @@ impl Cx<'_, '_> {
             _ => false,
         }
     }
+}
+
+/// A type whose range patterns have a meaning: the integers, the floats and `char` (R1650).
+fn ordered(t: &Type) -> bool {
+    let Type::Named(n) = t else { return false };
+    let [name] = n.path.as_slice() else {
+        return false;
+    };
+    yan_core::facts::scalar(name).is_some() && !matches!(name.as_str(), "bool" | "Unit")
 }
 
 /// A type a slice pattern matches: a `List`, `View`, `MutView` or `Array` (R1545, R1501).

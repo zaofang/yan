@@ -4304,6 +4304,11 @@ topic = "Yan Core checks every `match` on a named scrutinee for coverage with th
 sections = "8.6, 14.1"
 
 [[entry]]
+rows = "R1650"
+topic = "a range pattern matches an integer, a float or a `char`, and one on any other type, `Str` and `bool` among them, is E201, since the spec gives its bounds no order there; a `StrView` is a type whose values the module can name, so a string literal pattern on one is E201 as `let v: StrView = \"ab\"` is (amends R1558, #4613)"
+sections = "3.5"
+
+[[entry]]
 rows = "R1546"
 topic = "Yan Core decides a `match` on a sum, `Option`, `Result`, tuple, record or union of sums: elaboration writes the unguarded cases of a guarded one on a tuple or record as the covering `match` of R1368, as for a sum, so its loop ends with `unreachable` (amends R1540); inside a tuple, record or payload a guarded case covers nothing; elaboration decides `bool`, integers (R606), lists (R1547) and every other type, which only an unguarded wildcard or binder covers, E503 otherwise, and not a scrutinee whose type is an error already reported (RFC 0223 D2, #4329)"
 sections = "8.6, 14.1, 16.5"

@@ -27383,6 +27383,26 @@
    ]
   },
   {
+   "path": "yn/fail/match/e201_text_pattern_on_view.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "3.5",
+    "15.3"
+   ],
+   "rows": [
+    "R1650"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 7,
+     "col": 3
+    }
+   ]
+  },
+  {
    "path": "yn/fail/match/e503_guarded_tuple.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -36690,6 +36710,30 @@
      "code": "E201",
      "line": 37,
      "col": 13
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e201_range_pattern_without_order.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5"
+   ],
+   "rows": [
+    "R1650"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 10,
+     "col": 5
+    },
+    {
+     "code": "E201",
+     "line": 17,
+     "col": 5
     }
    ]
   },
