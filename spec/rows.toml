@@ -4968,3 +4968,13 @@ sections = "12.7"
 rows = "R1678"
 topic = "an export `f` whose result or error holds a text or a list has `f_free` and `f_free_err` beside it, which free it and leave it empty; both names belong to `f` (E909, E907) (RFC 0265 D5, #4841)"
 sections = "12.7"
+
+[[entry]]
+rows = "R1682"
+topic = "a value stands in a trace by what it is, never by its type or layout: an integer of any width as that integer, a path and a zone as text, a `heap` as its array, a `deque` with its `maxlen`, a sorted collection as its lists, a date as ISO 8601 text, a record and a variant by name and fields, a secret as a hash; the same entry on both backends; a function and a capability have no recorded form, and an operation that needs one stops the run (RFC 0267 D1, D3, #2489)"
+sections = "7.6"
+
+[[entry]]
+rows = "R1683"
+topic = "under replay `rand.choice(xs)` returns the first element of `xs` whose recorded form is the recorded one, a value of the program's own, so a path is a path and a secret has its content (RFC 0267 D2, #2489)"
+sections = "7.6"

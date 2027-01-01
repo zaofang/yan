@@ -280,3 +280,4 @@ conformance case in the same PR set.
 | [0263](0263-pools-and-handles.md) | Pools and handles | accepted | R1671, R1672 |
 | [0264](0264-vectors.md) | `Vec[N, S]` and `std.simd` | accepted | R1673, R1674, R1675 |
 | [0265](0265-values-between-c-and-an-export.md) | Values between C and an export | accepted | R1676 to R1678 |
+| [0267](0267-the-recorded-form-of-a-value.md) | The recorded form of a value | accepted | R1682, R1683 |

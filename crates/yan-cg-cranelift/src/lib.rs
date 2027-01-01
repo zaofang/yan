@@ -970,7 +970,7 @@ const RT: &[RtFn] = &[
     RtFn::HookEndF,
     RtFn::HookOut,
     RtFn::HookOutF,
-    RtFn::HookOutDyn,
+    RtFn::HookPick,
     RtFn::HookRefuse,
     RtFn::HookFill,
     RtFn::HookPermute,
@@ -1548,11 +1548,11 @@ fn rt_fn(
             &[],
             Some(F64),
         ),
-        RtFn::HookOutDyn => (
-            "yan_rt_hook_out_dyn",
-            yan_rt::replay::yan_rt_hook_out_dyn as *const u8,
-            &[I64, I64, I64],
-            None,
+        RtFn::HookPick => (
+            "yan_rt_hook_pick",
+            yan_rt::replay::yan_rt_hook_pick as *const u8,
+            &[I64, I64],
+            Some(I64),
         ),
         RtFn::HookRefuse => (
             "yan_rt_hook_refuse",

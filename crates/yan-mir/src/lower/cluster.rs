@@ -404,7 +404,7 @@ impl<'m> Fn<'_, 'm> {
         if dst.shape != shape || !compatible {
             return unsupported(format!("wire layout mismatch in `{}`", c.path.join(".")));
         }
-        let schema = self.lit(&hook::dyn_schema::remote(self.types, &shape)?);
+        let schema = self.lit(&hook::remote_schema::schemas(self.types, &shape)?);
         let v = self.atom(x, &shape)?;
         if v.len() != shape.width() {
             return unsupported("a Wire value with incompatible slots");

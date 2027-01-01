@@ -81,6 +81,23 @@ pub(crate) fn branch(it: &mut Interp, h: &Value, c: u64, k: i128) -> R<Value> {
     Ok(handler(it, b, Some(i)))
 }
 
+/// The element of the list that the recorded `rand.choice` took, whose outcome is `outcome`
+/// (7.6, R305): the program's own value, so a path replays as a path and a secret with its
+/// content.
+pub(super) fn chosen(args: &[Value], outcome: &[u8]) -> R<Value> {
+    let [_, Value::List(xs)] = args else {
+        return unsupported("replay of `rand.choice`: an argument that is not a list");
+    };
+    let at = match yan_rt::tracewire::from_outcome(outcome) {
+        Some((true, v)) => yan_rt::dynslots::chosen(&v, xs.iter().map(crate::tracewire::to_dyn)),
+        _ => Err("replay of `rand.choice`: a recorded result that is not canonical"),
+    };
+    match at {
+        Ok(i) => Ok(xs[i].clone()),
+        Err(why) => unsupported(why),
+    }
+}
+
 /// Replay of `rand.shuffle`: the recorded permutation reorders the list (7.6, R305). The
 /// outcome stays the permutation, which a recorder logs, until `settle`.
 pub(super) fn restore(id: Id, args: &mut [Value], r: &Result<Value, Value>) -> R<()> {

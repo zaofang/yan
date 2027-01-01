@@ -10,6 +10,7 @@ use crate::os::prelude::*;
 
 use crate::abi::{List, leak, leak_list, str_block, str_list};
 use crate::actor::unsupported;
+use crate::dynslots::{Forms, command};
 use crate::map::{Map, yan_rt_map_push};
 use crate::tracewire::{
     BOOL, BYTES, DATA, DICT, DURATION, FLOAT, INSTANT, INT, LIST, MONO, OPAQUE, SECRET, STR, TUPLE,
@@ -60,8 +61,6 @@ pub enum Slot<'a> {
     Node(&'a str),
     /// A `list[Node]` in view order.
     NodeList(Vec<&'a str>),
-    /// A value the codec records as the opaque `value`.
-    Opaque,
     /// A handler, which the codec records by its kind only.
     Handler,
 }
@@ -128,7 +127,6 @@ impl Slot<'_> {
                     ids.iter().map(|i| Slot::Node(i).to_dyn()).collect(),
                 )],
             ),
-            Slot::Opaque => Val::Variant(OPAQUE, vec![Val::Str("value".into())]),
             Slot::Handler => Val::Variant(OPAQUE, vec![Val::Str("handler".into())]),
             Slot::Level(r) => data(LEVELS[(*r as usize).min(3)], vec![]),
             Slot::StrPairs(kv) => Val::Variant(
@@ -147,17 +145,9 @@ impl Slot<'_> {
                         .collect(),
                 )],
             ),
-            Slot::Command(program, args) => data(
-                "proc.Command",
-                vec![
-                    ("program", Slot::Str(program).to_dyn()),
-                    ("args", Slot::StrList(args.clone()).to_dyn()),
-                    ("vars", Val::Variant(LIST, vec![Val::List(vec![])])),
-                    ("clear_env", Slot::Bool(false).to_dyn()),
-                    ("cwd", Slot::Unit.to_dyn()),
-                    ("input", Slot::Unit.to_dyn()),
-                    ("unconfined", Slot::Bool(false).to_dyn()),
-                ],
+            Slot::Command(program, args) => command(
+                Slot::Str(program).to_dyn(),
+                Slot::StrList(args.clone()).to_dyn(),
             ),
             Slot::ProcOut(code, signal, stdout, stderr) => data(
                 "Output",
@@ -758,9 +748,9 @@ fn replaying() {
 
 /// A hooked operation's argument, in order: kind 0 an int, 1 a `Str` block, 2 a `Duration` or
 /// 3 a `Mono` by its low word, 5 a `log` level's rank, 6 a `list[tuple[str, str]]` block, 8 a
-/// `bytearray` (recorded as the opaque `value`), 9 a `list[str]` block, 10 then 11 a `Command`'s
-/// program and argument list, 14 then 15 the schemas of a value of one slot (a `Str` block of
-/// [`crate::dynslots`] JSON) and that slot. Kind 4 follows a time argument with its high word,
+/// `bytearray` block, 9 a `list[str]` block, 10 then 11 a `Command`'s
+/// program and argument list, 14 then 15 the form of a list's elements (a `Str` block
+/// of [`Forms`] JSON) and the list block. Kind 4 follows a time argument with its high word,
 /// which must be the sign of the low one: the codec records 64-bit nanoseconds.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_hook_arg(kind: i64, word: i64) {
@@ -822,8 +812,8 @@ pub extern "C" fn yan_rt_hook_begin(h: i64, capability: *const String, op: *cons
             // SAFETY: the lowering passes a `list[tuple[str, str]]` block for kind 6.
             6 => Slot::StrPairs(unsafe { crate::loghandler::pairs(w as *const List) }),
             5 => Slot::Level(w),
-            // A `bytearray` argument: the codec records it as the opaque `value`.
-            8 => Slot::Opaque,
+            // SAFETY: the lowering passes the `bytearray` block for kind 8.
+            8 => Slot::Bytes(unsafe { &*(w as *const Vec<u8>) }),
             // SAFETY: the lowering passes a `list[str]` block for kind 9.
             9 => Slot::StrList(
                 unsafe { &*(w as *const List) }
@@ -833,10 +823,10 @@ pub extern "C" fn yan_rt_hook_begin(h: i64, capability: *const String, op: *cons
                     .collect(),
             ),
             15 => {
-                let sc = crate::wireslots::schemas(name(args[i - 1].1 as *const String));
-                // SAFETY: the lowering stages the schemas as kind 14 right before, and the value
-                // in kind 15 is the one slot of their root type.
-                Slot::Dyn(unsafe { crate::dynslots::read(&sc, &[w as u64]) })
+                let forms = Forms::parse(name(args[i - 1].1 as *const String)).of_list();
+                // SAFETY: the lowering stages the element's form as kind 14 right before, and
+                // the value in kind 15 is a list block of such elements.
+                Slot::Dyn(unsafe { crate::dynslots::read(&forms, &[w as u64]) })
             }
             _ => Slot::Int(w),
         })
@@ -888,8 +878,8 @@ fn finish(h: i64, capability: *const String, op: *const String, r: Slot) {
 /// low word, `b` the high), 7 `list[str]` (`a` the block), 8 `dict[str, str]` (`a` the block),
 /// 9 a failing `fs` operation (`a` the path block, `b` the reason block), 11 `bytes` (`a` the block),
 /// 12 a handler, 13 `Secret[str] | None` (`a` whether present, `b` the content's block), 15 a `Node` (`a` its id block),
-/// 16 a `list[Node]` (`a` the block of id blocks), 17 a value of any shape [`crate::dynslots`]
-/// reads (`a` a block of its slots, `b` the `Str` block of its schemas' JSON), 18 a
+/// 16 a `list[Node]` (`a` the block of id blocks), 17 a value of any shape a
+/// trace records (`a` a block of its slots, `b` the `Str` block of its [`Forms`] JSON), 18 a
 /// `rand.shuffle` of the list block `a`, recorded as its permutation from the swap indices
 /// staged as kind 30 ([`crate::rand::permutation`]).
 #[unsafe(no_mangle)]
@@ -979,12 +969,11 @@ pub extern "C" fn yan_rt_hook_end(
                 finish(h, capability, op, Slot::Unit);
                 return;
             }
-            let sc = crate::wireslots::schemas(name(b as *const String));
-            // SAFETY: the lowering passes a block of exactly the root type's slots.
-            let w =
-                unsafe { crate::abi::codec_input(a as *const u64, crate::dynslots::width(&sc)) };
-            // SAFETY: the slots hold a live value of the root type.
-            let v = unsafe { crate::dynslots::read(&sc, w) };
+            let forms = Forms::parse(name(b as *const String));
+            // SAFETY: the lowering passes a block of exactly the slots of the form.
+            let w = unsafe { crate::abi::codec_input(a as *const u64, forms.slots()) };
+            // SAFETY: the slots hold a live value of the form.
+            let v = unsafe { crate::dynslots::read(&forms, w) };
             finish(h, capability, op, Slot::Dyn(v));
             return;
         }
@@ -1253,25 +1242,19 @@ pub unsafe extern "C" fn yan_rt_hook_permute(l: *mut List) {
     }
 }
 
-/// The replayed result, a value of any shape [`crate::dynslots`] lays out, into `into`; `schema`
-/// is the `Str` block of its schemas' JSON.
+/// Replay of `rand.choice`: the index in the list block `l` of the element that the recorded run
+/// took (7.6, R305); `form` is the `Str` block of the element's [`Forms`].
 ///
 /// # Safety
-/// `into` has room for the root type's slots.
+/// `l` is a live `List` block of elements of that form.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn yan_rt_hook_out_dyn(into: *mut u64, schema: *const String, capacity: u64) {
-    replaying();
-    let capacity = capacity as usize;
-    let sc = crate::wireslots::schemas(name(schema));
-    if crate::dynslots::width(&sc) != capacity {
-        unsupported("a replay schema whose width differs from its destination");
-    }
-    let slots = crate::dynslots::lay_out(&sc, out()).unwrap_or_else(bad);
-    if slots.len() != capacity {
-        unsupported("a replay result whose width differs from its destination");
-    }
+pub unsafe extern "C" fn yan_rt_hook_pick(l: *const List, form: *const String) -> i64 {
+    let forms = Forms::parse(name(form));
     // SAFETY: the caller's contract.
-    unsafe { crate::abi::store_slots(into, slots) };
+    match unsafe { crate::dynslots::chosen_in(&forms, &out(), &*l) } {
+        Ok(i) => i as i64,
+        Err(why) => unsupported(why),
+    }
 }
 
 #[unsafe(no_mangle)]

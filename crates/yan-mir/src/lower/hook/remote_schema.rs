@@ -1,10 +1,9 @@
-//! The `Wire` schemas by which a trace records a native value of a given shape (7.6, R305): the
-//! runtime reads the value's slots and lays them out again through them (`yan_rt::dynslots`),
-//! over the slot walk the `Remote` codec uses (`yan_rt::wireslots`). Only shapes whose slots hold
-//! what the interpreter's value holds are described: `()`, `bool`, `int`, `float`, `char`, `str`,
-//! lists, dicts, sets and tuples of them, and the records and sums the program or the prelude
-//! declares. Any other shape is refused with a phrase naming it, so the operation fails loudly
-//! when a recorder or `replay` is on.
+//! The `Wire` schemas by which a `Remote` call sends a native value of a given shape (R402): the
+//! runtime reads the value's slots and lays them out again through them (`yan_rt::wireslots`).
+//! Only shapes whose slots hold what the interpreter's value holds are described: `()`, `bool`,
+//! `int`, `float`, `char`, `str`, lists, dicts, sets and tuples of them, and the records, sums
+//! and unions the program or the prelude declares. Any other shape is refused with a phrase
+//! naming it.
 
 use std::collections::BTreeMap;
 
@@ -15,7 +14,6 @@ use super::super::{I64, Ty};
 
 struct Builder<'t, 'm> {
     types: &'t Types<'m>,
-    remote: bool,
     defs: BTreeMap<String, Def>,
     /// Canonical keys for the compiled shapes, independent of user-chosen names.
     named: Vec<(Shape, String)>,
@@ -24,26 +22,16 @@ struct Builder<'t, 'm> {
 }
 
 /// The schemas, as the JSON `yan_rt::wireslots::schemas` reads, of a value of shape `s`; or a
-/// phrase naming the part of the shape a trace cannot record natively.
+/// phrase naming the part of the shape that native code does not send.
 pub(in crate::lower) fn schemas(types: &Types, s: &Shape) -> Result<String, String> {
-    build(types, s, false)
-}
-
-/// The same layout walk for the Remote wire ABI, including Result and failure unions.
-pub(in crate::lower) fn remote(types: &Types, s: &Shape) -> Result<String, String> {
-    build(types, s, true)
-}
-
-fn build(types: &Types, s: &Shape, remote: bool) -> Result<String, String> {
     let mut b = Builder {
-        remote,
         types,
         defs: BTreeMap::new(),
         named: Vec::new(),
         elems: Vec::new(),
     };
     let value = b.schema(s)?;
-    let root = yan_rt::dynslots::ROOT.to_owned();
+    let root = yan_rt::wireslots::ROOT.to_owned();
     b.defs
         .insert(root.clone(), Def::Record(vec![("value".into(), value)]));
     Ok(yan_rt::wireslots::schemas_json(&Schemas {
@@ -63,7 +51,7 @@ impl Builder<'_, '_> {
         if let Some((_, key)) = self.named.iter().find(|(t, _)| t == s) {
             return (key.clone(), false);
         }
-        let key = yan_rt::dynslots::definition_key(self.named.len(), name);
+        let key = yan_rt::wireslots::definition_key(self.named.len(), name);
         self.named.push((s.clone(), key.clone()));
         (key, true)
     }
@@ -105,7 +93,7 @@ impl Builder<'_, '_> {
                 }
                 Schema::Named(key)
             }
-            Shape::Sum(name, vs) if self.remote && name == "Option" => match vs.as_slice() {
+            Shape::Sum(name, vs) if name == "Option" => match vs.as_slice() {
                 [(some, fs), (none, empty)]
                     if some == "Some" && none == "None" && fs.len() == 1 && empty.is_empty() =>
                 {
@@ -114,9 +102,9 @@ impl Builder<'_, '_> {
                 _ => return Err(refused(s)),
             },
             Shape::Sum(name, vs)
-                if (self.remote && matches!(name.as_str(), "Union" | "Result"))
+                if name == "Union"
                     || self.types.sums.contains_key(declared(name))
-                    || (name != "Union" && prelude_decl(name).is_some()) =>
+                    || prelude_decl(name).is_some() =>
             {
                 let (key, fresh) = self.key(s, name);
                 if !fresh {
@@ -134,7 +122,7 @@ impl Builder<'_, '_> {
     }
 }
 
-/// What a trace cannot record natively in a value of shape `s`.
+/// What native code does not send in a value of shape `s`.
 fn refused(s: &Shape) -> String {
     match s {
         Shape::Scalar(Ty::Int(t)) => format!(
@@ -148,7 +136,6 @@ fn refused(s: &Shape) -> String {
         Shape::Heap(_) => "a `heap`".into(),
         Shape::Deque(_) => "a `deque`".into(),
         Shape::Tuple(_) => "an empty tuple".into(),
-        Shape::Sum(n, _) if n == "Union" => "a union".into(),
         Shape::Rec(n, _) | Shape::Sum(n, _) => format!("a `{}`", declared(n)),
         Shape::Named(k) | Shape::Boxed(k) => format!("the recursive type `{}`", declared(&k.0)),
         Shape::Fn(..) => "a function".into(),
@@ -185,33 +172,28 @@ mod tests {
     }
 
     #[test]
-    fn a_tuple_of_prelude_options_names_one_sum_per_instance() {
-        let s = Shape::Tuple(vec![
-            option(Shape::Scalar(I64)),
-            option(Shape::Str),
-            option(Shape::Scalar(I64)),
-            Shape::Char,
-        ]);
-        let sc = yan_rt::wireslots::schemas(&schemas(&types(), &s).unwrap());
-        assert_eq!(sc.root, yan_rt::dynslots::ROOT);
-        let Def::Record(fs) = &sc.defs[&sc.root] else {
-            panic!("the root is a record")
+    fn a_tuple_of_results_names_one_sum_per_instance() {
+        let result = |t: Shape| {
+            let of = |v: &str, t| (v.to_owned(), vec![("value".to_owned(), t)]);
+            Shape::Sum("Result".into(), vec![of("Ok", t), of("Err", Shape::Str)])
         };
+        let (a, b) = (result(Shape::Scalar(I64)), result(Shape::Str));
+        let s = Shape::Tuple(vec![a.clone(), b, a, option(Shape::Char)]);
+        let sc = yan_rt::wireslots::schemas(&schemas(&types(), &s).unwrap());
+        assert_eq!(sc.root, yan_rt::wireslots::ROOT);
         let named = |n: &str| Schema::Named(n.into());
+        let value = Schema::Tuple(vec![
+            named("$0:Result"),
+            named("$1:Result"),
+            named("$0:Result"),
+            Schema::Option(Box::new(Schema::Char)),
+        ]);
         assert_eq!(
-            fs[..],
-            [(
-                "value".into(),
-                Schema::Tuple(vec![
-                    named("$0:Option"),
-                    named("$1:Option"),
-                    named("$0:Option"),
-                    Schema::Char
-                ])
-            )]
+            sc.defs[&sc.root],
+            Def::Record(vec![("value".into(), value)])
         );
         assert_eq!(sc.defs.len(), 3);
-        assert_eq!(yan_rt::dynslots::width(&sc), 2 + 2 + 2 + 1);
+        assert_eq!(yan_rt::wireslots::root_width(&sc), 3 + 3 + 3 + 2);
     }
 
     #[test]
@@ -228,7 +210,6 @@ mod tests {
         let types = types();
         let mut builder = Builder {
             types: &types,
-            remote: false,
             defs: BTreeMap::new(),
             named: Vec::new(),
             elems: Vec::new(),

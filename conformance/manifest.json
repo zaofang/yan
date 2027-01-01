@@ -22215,6 +22215,36 @@
    "exit": 0
   },
   {
+   "path": "yag/run/std/replay_choice_other_dates.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R1682"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "dates diverged\ndeques diverged\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/std/replay_choice_own_element.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R1683"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "b\n2024-03-11\ndeque([1, 2, 3], maxlen=3)\nhunter2\nTrue True True True\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/std/replay_recorder_result.yag",
    "kind": "run",
    "milestone": "M1",
@@ -22886,6 +22916,21 @@
    "flags": [],
    "expect": [],
    "stdout": "0 0 1 -1 0 -1\n-1 1 0\n-1 1 0\n1 -1 -1\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/std/trace_recorded_forms.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "7.6"
+   ],
+   "rows": [
+    "R1682"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "b'\\x00\\x02\\x90\\x03'\nb'\\x00\\r(-170141183460469231731687303715884105728'\nb'\\x00\\x02\\n'\nb'\\x00\\x02\\x06'\nb'\\x00\\x06\\x02ab'\nb'\\x00\\x06\\x02ab'\nb'\\x00\\x05\\x03a/b'\nb'\\x00\\x05\\x04C:\\\\b'\nb'\\x00\\x05\\x03UTC'\nb'\\x00\\x07\\x02\\x02\\x02\\x02\\x04'\nb'\\x00\\x0b\\x05deque\\x02\\x05items\\x07\\x01\\x02\\x02\\x06maxlen\\x02\\x06'\nb'\\x00\\x0b\\x05deque\\x02\\x05items\\x07\\x01\\x02\\x02\\x06maxlen\\x02\\x01'\nb'\\x00\\x0b\\tSortedMap\\x02\\x04keys\\x07\\x02\\x02\\x02\\x02\\x04\\x04vals\\x07\\x02\\x01\\x00\\x01\\x01'\nb'\\x00\\x0b\\tSortedSet\\x01\\x05items\\x07\\x02\\x02\\x02\\x02\\x04'\nb'\\x00\\x0b\\tPlainDate\\x01\\x03iso\\x05\\n2024-03-10'\nb'\\x00\\x0b\\tPlainTime\\x01\\x03iso\\x05\\x0802:30:00'\nb'\\x00\\x0b\\rPlainDateTime\\x01\\x03iso\\x05\\x132024-03-10T12:00:00'\nb'\\x00\\x0b\\x06Period\\x04\\x05years\\x02\\x02\\x06months\\x02\\x04\\x05weeks\\x02\\x06\\x04days\\x02\\x08'\nb'\\x00\\x0e\\x80\\xe0\\xba\\x84\\xbf\\x03'\nb'\\x00\\x0b\\x04Node\\x02\\x01v\\x02\\x02\\x04kids\\x07\\x01\\x0b\\x04Leaf\\x00'\n",
    "exit": 0
   },
   {

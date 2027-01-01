@@ -1,0 +1,28 @@
+# spec: 7.6
+# rows: R1682
+# note: two lists that differ in one date, or in the maxlen of a deque, have different digests, so a replay over the other list diverges
+# stdout:
+# dates diverged
+# deques diverged
+
+def date(t: Trace, xs: list[PlainDate]) -> PlainDate fail ReplayDiverged:
+    with rand = replay(t):
+        return rand.choice(xs)
+
+def queue(t: Trace, xs: list[deque[int]]) -> deque[int] fail ReplayDiverged:
+    with rand = replay(t):
+        return rand.choice(xs)
+
+def main() uses io, rand:
+    r = record([rand])
+    _ = rand.choice([PlainDate(2024, 3, 10)])
+    d: Result[PlainDate, ReplayDiverged] = date(trace(r), [PlainDate(2024, 3, 11)])
+    match d:
+        case Ok(x): io.print(f"{x}")
+        case Err(_): io.print("dates diverged")
+    s = record([rand])
+    _ = rand.choice([deque([1], maxlen=3)])
+    q: Result[deque[int], ReplayDiverged] = queue(trace(s), [deque([1])])
+    match q:
+        case Ok(x): io.print(f"{x}")
+        case Err(_): io.print("deques diverged")

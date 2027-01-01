@@ -1,0 +1,39 @@
+# spec: 7.6
+# rows: R1683
+# note: a replayed rand.choice is the element of the program's own list: a path has its methods, a date its arithmetic, a deque its maxlen, and a secret, of which the trace holds a hash, its content
+# stdout:
+# b
+# 2024-03-11
+# deque([1, 2, 3], maxlen=3)
+# hunter2
+# True True True True
+
+def main() uses io, rand:
+    paths = [Path("a/b"), Path("c/b")]
+    days = [PlainDate(2024, 3, 10), PlainDate(2024, 3, 10)]
+    queues = [deque([1, 2], maxlen=3), deque([1, 2], maxlen=3)]
+    keys = [Secret("hunter2"), Secret("hunter2")]
+    bigs = [bigint(7) ** 30, bigint(7) ** 31, bigint(7) ** 32]
+    bytez = [b"x", b"y", b"z"]
+    with rand = seeded(3):
+        r = record([rand])
+        p = rand.choice(paths)
+        d = rand.choice(days)
+        _ = rand.choice(queues)
+        _ = rand.choice(keys)
+        b = rand.choice(bigs)
+        c = rand.choice(bytez)
+        t = trace(r)
+        with rand = replay(t):
+            p2 = rand.choice(paths)
+            d2 = rand.choice(days)
+            q2 = rand.choice(queues)
+            k2 = rand.choice(keys)
+            b2 = rand.choice(bigs)
+            c2 = rand.choice(bytez)
+            io.print(f"{p2.name()}")
+            io.print(f"{d2 + Period(days=1)}")
+            q2.append(3)
+            io.print(f"{q2}")
+            io.print(k2.expose())
+            io.print(f"{p == p2} {d == d2} {b == b2} {c == c2}")
