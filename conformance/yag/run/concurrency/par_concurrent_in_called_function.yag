@@ -1,0 +1,28 @@
+# spec: 9.1, 9.2
+# rows: R390
+# note: a `par concurrent` in a function that a task calls gives way to the block around it while its own tasks wait: the sender, a later task of that block, goes on, and the receiver and the number lent to the function are the caller's after the wait (#5131)
+# stdout:
+# idle
+# got 0
+# got 1
+# 41
+
+def get(var rx: Receiver[int]) -> int:
+    return (rx.recv() else e -> None) else -1
+
+def inner(var rx: Receiver[int], var n: int) uses io:
+    par concurrent:
+        for i in range(2):
+            io.print(f"got {get(&rx)}")
+        io.print("idle")
+    n += 1
+
+pub def main() uses io:
+    with sched = sequential():
+        tx, rx = Channel[int](0)
+        n = 40
+        par concurrent:
+            inner(&rx, &n)
+            for i in range(2):
+                tx.send(i) else e -> None
+        io.print(f"{n}")
