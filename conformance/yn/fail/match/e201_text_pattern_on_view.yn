@@ -1,0 +1,14 @@
+-- spec: 3.5, 15.3
+-- rows: R1650
+-- note: a text literal is a `Str`, so it is no pattern of a `StrView`, which never matched one; the same literal matches a `Str`
+-- expect: E201 at 7:3
+
+view(v: StrView) -> int =
+  match v
+    "ab" -> 1
+    _ -> 2
+
+text(v: Str) -> int =
+  match v
+    "ab" -> 1
+    _ -> 2
