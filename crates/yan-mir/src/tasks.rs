@@ -81,8 +81,9 @@ pub(crate) fn walk(f: &Func) -> Walk {
 /// and a block whose tasks are all parked suspends the variant with one of its own (RFC 0043,
 /// nested par). Elsewhere such a `Suspend` is left by an operation that cannot park, so it is
 /// unreachable. A task that returns cancels the others and the block returns its result, of
-/// slot types `ret`, once they end (9.4, R394); tail calls in tasks are calls by now.
-pub fn split(f: &mut Func, co: bool, ret: &[Ty]) {
+/// slot types `ret`, once they end (9.4, R394); tail calls in tasks are calls by now. The first
+/// `given` locals have a value at the entry: the parameters, those of its function in a variant.
+pub fn split(f: &mut Func, co: bool, given: u32, ret: &[Ty]) {
     let Walk {
         regions,
         mut owner,
@@ -108,7 +109,7 @@ pub fn split(f: &mut Func, co: bool, ret: &[Ty]) {
     // A local only tasks write holds no value from before the fork even when a drop reads it
     // there, so `live` at the fork does not keep it.
     let live = live_sets(f);
-    let mut outside: HashSet<Local> = (0..f.params).collect();
+    let mut outside: HashSet<Local> = (0..given).collect();
     let mut written: Vec<HashSet<Local>> = vec![HashSet::new(); regions.len()];
     for (b, blk) in f.blocks.iter().enumerate() {
         let defs = blk.insts.iter().flat_map(|i| uses_defs(i).1);
