@@ -1,0 +1,84 @@
+# spec: 6.7, 9.1
+# rows: R1631, R1072
+# note: when an arm of a plain `par` leaves, an arm after it that never ends does not keep the block from ending, in a loop, a tail call, a recursion or a function it calls, at every thread count (#4828)
+# stdout:
+# -7
+# -7
+# ['a', 'b']
+# 12
+
+def work(n: int) -> int:
+    x = 1
+    for i in range(n):
+        x = (x * 31 + i) % 1_000_003
+    return x
+
+def fails(n: int) -> int fail str:
+    if work(50_000) >= 0 and n > 0:
+        fail "stop"
+    return n
+
+def spin(n: int) -> int:
+    i = 0
+    while i >= 0:
+        i = (i + n) % 1_000_003
+    return i
+
+def ping(n: int) -> int:
+    if n < 0:
+        return n
+    become pong(n % 1000 + 1)
+
+def pong(n: int) -> int:
+    become ping(n)
+
+def deep(n: int) -> int:
+    if n <= 1:
+        return 1
+    return (deep(n - 1) + deep(n - 2)) % 1_000_003
+
+def grows(n: int) -> int:
+    xs = [f"a{n}", f"b{n}"]
+    k = 0
+    while k >= 0:
+        xs = [f"{x}{n}" if len(xs) < n else f"c{k}" for x in xs]
+        k = (k + len(xs)) % 1000
+    return k
+
+def twice(n: int) -> int:
+    return spin(n) + grows(n)
+
+def both(n: int) -> int fail str:
+    par:
+        a = fails(n)?
+        b = spin(n)
+    return a + b
+
+def every(n: int) -> int fail str:
+    par:
+        a = fails(n)?
+        b = ping(n)
+        c = deep(200)
+        d = twice(n)
+    return a + b + c + d
+
+def returned(n: int) -> list[str]:
+    ys = ["a", "b"]
+    par:
+        a = work(10)
+        if work(50_000) >= 0:
+            return ys
+        b = grows(n)
+    return [f"{a + b}"]
+
+def ended(n: int) -> int fail str:
+    par:
+        a = fails(0)?
+        b = deep(n)
+    return a + b + 4
+
+def main() uses io:
+    io.print(f"{both(1) else e -> -7}")
+    io.print(f"{every(1) else e -> -7}")
+    io.print(f"{returned(1)}")
+    io.print(f"{ended(5) else e -> -7}")

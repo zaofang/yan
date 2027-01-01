@@ -14776,6 +14776,23 @@
    "exit": 0
   },
   {
+   "path": "yag/run/concurrency/par_exit_stops_later_arms.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "6.7",
+    "9.1"
+   ],
+   "rows": [
+    "R1631",
+    "R1072"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "-7\n-7\n['a', 'b']\n12\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/concurrency/par_exit_undoes_later_writes.yag",
    "kind": "run",
    "milestone": "M1",

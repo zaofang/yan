@@ -1,0 +1,24 @@
+"""A part of a `par` that panics while one after it never ends."""
+
+def says(n: int) -> int uses io:
+    io.print("first")
+    return n
+
+def bad(n: int) -> int uses io:
+    io.print("second")
+    xs = [1, 2]
+    return xs[n + 5]
+
+def spin(n: int) -> int uses io:
+    io.print("third")
+    i = 0
+    while i >= 0:
+        i = (i + n) % 1_000_003
+    return i
+
+def main() uses io:
+    par:
+        a = says(1)
+        b = bad(1)
+        c = spin(1)
+    io.print(f"{a + b + c}")

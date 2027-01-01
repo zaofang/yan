@@ -39,6 +39,8 @@ pub fn run(p: &mut Program) -> Vec<Inline> {
     let quiet = quiet_funcs(p, &safe);
     let mut outlined: Vec<Func> = Vec::new();
     let mut inline = Vec::new();
+    // The arms that run after one that can leave, which have to stop when it does.
+    let mut stoppable = Vec::new();
     for g in 0..n {
         let unheld = unheld(&p.funcs[g], &quiet);
         if !p.funcs[g].pinned.is_empty() || p.funcs[g].name.ends_with("$co") {
@@ -49,8 +51,12 @@ pub fn run(p: &mut Program) -> Vec<Inline> {
         while let Some(site) = next_site(&p.funcs[g], &tried) {
             tried.insert(site);
             let held = !unheld.contains(&(site, p.funcs[g].blocks[site as usize].insts.len() - 1));
-            let kept = region(p, &p.funcs[g], site, &safe)
-                .and_then(|r| transform(&mut p.funcs[g], &r, n, &mut outlined, held));
+            let kept = region(p, &p.funcs[g], site, &safe).and_then(|r| {
+                let first = r.exits.iter().map(|x| x.arm).min();
+                let ids = transform(&mut p.funcs[g], &r, n, &mut outlined, held)?;
+                stoppable.extend(first.into_iter().flat_map(|a| ids[a + 1..].to_vec()));
+                Ok(())
+            });
             if let Err(why) = kept {
                 let b = &p.funcs[g].blocks[site as usize];
                 inline.push(Inline {
@@ -63,6 +69,7 @@ pub fn run(p: &mut Program) -> Vec<Inline> {
         hold(&mut p.funcs[g], &unheld);
     }
     p.funcs.extend(outlined);
+    crate::poll::run(p, &stoppable);
     p.funcs.iter_mut().for_each(unmark);
     inline
 }
@@ -448,7 +455,7 @@ fn transform(
     funcs: usize,
     out: &mut Vec<Func>,
     held: bool,
-) -> Result<(), String> {
+) -> Result<Vec<FuncId>, String> {
     let n = r.arms.len();
     let live = live_sets(f);
     let defs: Vec<HashSet<Local>> = r
@@ -753,5 +760,5 @@ fn transform(
         then: pool,
         els: inline,
     };
-    Ok(())
+    Ok(ids)
 }
