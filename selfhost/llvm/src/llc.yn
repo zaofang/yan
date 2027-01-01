@@ -9,7 +9,7 @@ pub main() fail str uses io, fs, env, llvm, c =
     fail "\(args[0]): \(e)"
   let p = read.read(text) else e ->
     fail "line \(e.line) is no MIR: \(e.message)"
-  let (cpu, features) = runtime_target(args[2])?
+  let (cpu, features) = program_target(args[2])?
   let target = ffi.llvm.machine(triple: args[2].copy(), cpu: cpu, features: features, level: 2)?
   let files = fs.read(args[3].copy()) else e ->
     fail "\(args[3]): \(e)"
@@ -21,14 +21,15 @@ pub main() fail str uses io, fs, env, llvm, c =
     ffi.llvm.optimize(&m, target, "default<O2>")?
     ffi.llvm.emit(m, target, args[1].copy())?
 
---- The processor and the features that `rustc` builds the runtime for, on the target of that name.
-runtime_target(triple: str) -> (str, str) fail str uses none =
+--- The processor and the features that a program is built for (11.1), on the target of that name. The runtime is
+--- built for an older one on x86-64, so its functions may be inlined, and its check can run there.
+program_target(triple: str) -> (str, str) fail str uses none =
   if triple == "x86_64-unknown-linux-gnu"
-    return ("x86-64", "")
+    return ("x86-64-v3", "")
   if triple == "aarch64-unknown-linux-gnu"
     return ("generic", "+v8a,+outline-atomics")
   if triple == "x86_64-apple-darwin"
-    return ("penryn", "")
+    return ("x86-64-v3", "")
   if triple == "aarch64-apple-darwin"
     return ("apple-m1", "")
   if triple == "wasm32-unknown-unknown"

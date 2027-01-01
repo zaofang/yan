@@ -273,9 +273,24 @@ pub fn mode_of(tag: i64) -> Mode {
 }
 
 /// The correctly rounded `add`, `sub`, `mul`, `div`, `fma`, `sqrt`, `floor_div` or `floor_mod`
-/// (op 0 to 7) in the `math.Round` variant with tag `mode`.
+/// (op 0 to 7) in the `math.Round` variant with tag `mode`. To nearest the hardware's result is the
+/// answer, so where a release build knows `op` and `mode` the call becomes that one instruction.
+#[inline]
 pub fn rounded(op: i64, mode: i64, x: f64, y: f64, z: f64) -> f64 {
-    let mode = mode_of(mode);
+    match (mode_of(mode), op) {
+        (Mode::Nearest, 0) => canon(x + y),
+        (Mode::Nearest, 1) => canon(x - y),
+        (Mode::Nearest, 2) => canon(x * y),
+        (Mode::Nearest, 3) => canon(x / y),
+        (Mode::Nearest, 4) => canon(x.mul_add(y, z)),
+        (Mode::Nearest, 5) => canon(x.sqrt()),
+        (mode, _) => in_mode(op, mode, x, y, z),
+    }
+}
+
+/// [`rounded`] by exact arithmetic where the hardware does not round so.
+#[inline(never)]
+fn in_mode(op: i64, mode: Mode, x: f64, y: f64, z: f64) -> f64 {
     match op {
         0 => exact(x + y, &[x, y], &[(x, 1.0), (y, 1.0)], mode),
         1 => exact(x - y, &[x, y], &[(x, 1.0), (-y, 1.0)], mode),

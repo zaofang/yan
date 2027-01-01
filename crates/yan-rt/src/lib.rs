@@ -105,6 +105,9 @@ pub mod pq;
 #[cfg(feature = "hosted")]
 #[allow(unsafe_code)]
 pub mod proc_io;
+#[cfg(feature = "hosted")]
+#[allow(unsafe_code)]
+pub mod processor;
 pub mod rand;
 pub mod record_text;
 pub mod regex;
