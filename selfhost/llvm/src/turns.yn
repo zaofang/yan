@@ -131,9 +131,35 @@ pkg ahead(var l: Turns, p: mir.Program, f: mir.Func) -> List[Ahead] uses none =
       if any(around) and enters(l, around, start)
         if lists(p, f, around) is Some(ids)
           for list in ids
-            if list in sure and steady(p, f, l, around: around, o: mir.Local(list), deep: 0)
+            let same = steady(p, f, l, around: around, o: mir.Local(list), deep: 0)
+            if list in sure and same and (list < f.params or always_written(l, id: list, at: start))
               found.append(Ahead(list: list, around: around.copy(), start: start))
   sorted(found, key: a -> (-blocks(a.around), a.list, a.start))
+
+--- Whether every way from the start of `f` to the end of the block `at` writes the local `id`.
+always_written(l: Turns, id: int, at: int) -> bool uses none =
+  ex not always_written(arms([1]), id: 0, at: 3)
+  ex always_written(arms([1, 2]), id: 0, at: 3)
+  var seen = [False] * l.after.len()
+  for w in l.writes[id]
+    seen[w.block] = True
+  if seen[0] or seen[at]
+    return True
+  var rest = [0]
+  while rest.len() > 0
+    for to in l.after[rest.pop()]
+      if to == at
+        return False
+      if not seen[to]
+        seen[to] = True
+        rest.append(to)
+  at != 0
+
+--- A function whose blocks 1 and 2 are the arms between 0 and 3, and whose local 0 is written in the blocks `at`.
+arms(at: List[int]) -> Turns uses none =
+  ex arms([2]).after[1] == [3]
+  let writes = [at.map(k -> Write(block: k, inst: 0))]
+  Turns(writes: writes, counts: [], after: [[1, 2], [3], [3], []], before: [], loops: {})
 
 blocks(around: List[bool]) -> int uses none = sum(around.map(x -> if x then 1 else 0))
 
