@@ -304,6 +304,9 @@ impl Lower<'_, '_, '_> {
             {
                 self.launch(args, at)
             }
+            j::ExprKind::Attr(m, op, _) if matches!(&m.kind, j::ExprKind::Name(c) if c == "simd" && !self.value_bound(c)) => {
+                self.simd_call(op, args, at, want)
+            }
             j::ExprKind::Name(n)
                 if !self.in_launch
                     && (n == "TileOrigin" || self.g.kernels.contains_key(n))

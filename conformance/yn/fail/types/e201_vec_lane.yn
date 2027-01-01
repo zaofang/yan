@@ -1,0 +1,9 @@
+-- spec: 11.3
+-- rows: R1673
+-- note: a lane number is a literal below the number of lanes (issue 4834)
+-- expect: E201 at 9:17
+
+main() uses io =
+  let v: Vec[4, int] = [1, 2, 3, 4]
+  io.print("\(v[3])")
+  io.print("\(v[4])")

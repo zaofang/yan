@@ -856,7 +856,8 @@ impl Lower<'_, '_, '_> {
             }
             t => (p, t),
         };
-        match &t {
+        let lanes = simd::stored(&t);
+        match lanes.as_ref().unwrap_or(&t) {
             Ty::Array(..) => {
                 if let Some(dims) = t.dims() {
                     self.sites.insert(e.span, Site::Array(dims));

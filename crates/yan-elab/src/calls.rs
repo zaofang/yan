@@ -94,6 +94,10 @@ fn expr_callees(e: &j::Expr, out: &mut HashSet<String>) {
                     if n == "min" || n == "max" {
                         out.insert(format!("{n}_nonempty"));
                     }
+                    // `v.reduce_max()` of a vector takes the larger of two lanes (11.3).
+                    if let "reduce_min" | "reduce_max" = n.as_str() {
+                        out.insert(n["reduce_".len()..].into());
+                    }
                     // N34 and N35 read `findall` as `find_all_text` (RFC 0196 D1).
                     if n == yan_hir::raise::lenient::FIND_ALL_TEXT {
                         out.insert("find_all_text".into());

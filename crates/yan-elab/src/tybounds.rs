@@ -184,6 +184,8 @@ impl Globals {
             Ty::Tuple(ts) if matches!(b, "Eq" | "Ord" | "Hash") => {
                 ts.iter().all(|t| self.implements(t, b, scope))
             }
+            // A vector has no order (11.3).
+            Ty::Coll("Vec", ts) if matches!(b, "Eq" | "Hash") => self.implements(&ts[1], b, scope),
             Ty::List(t) | Ty::View(t) if matches!(b, "Eq" | "Ord") => self.implements(t, b, scope),
             // A `StrView` compares by its chars, as a `str` does; a view is no key (4.5).
             Ty::StrView => matches!(b, "Eq" | "Ord"),

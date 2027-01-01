@@ -397,6 +397,8 @@ pub(crate) struct Globals {
     pub free_subs: HashMap<String, j::FuncDef>,
     /// Subscript inlinings so far, to stop a recursive one.
     pub sub_n: std::cell::Cell<u32>,
+    /// Whether a type of the module is a vector, `Vec[N, S]` (11.3).
+    pub simd: std::cell::Cell<bool>,
     pub records: HashMap<String, Vec<Field>>,
     /// The records, sums and aliases that hold a view or a closure (4.5).
     pub views: views::Holders,
@@ -919,6 +921,22 @@ impl Globals {
                     });
                 }
                 Ty::Array(shape, Box::new(self.ty(elem, cx, span)?))
+            }
+            j::Type::Named { path, args }
+                if *path == ["Vec"]
+                    && cx.yn
+                    && !self.records.contains_key("Vec")
+                    && !self.sums.contains_key("Vec") =>
+            {
+                let [j::TArg::Int(n), j::TArg::Type(elem)] = args.as_slice() else {
+                    return refuse("E201", yan_diag::message("E201.vector_type", &[]));
+                };
+                self.simd.set(true);
+                let elem = self.ty(elem, cx, span)?;
+                match lower::simd::vector(n, elem) {
+                    Some(t) => t,
+                    None => return refuse("E201", yan_diag::message("E201.vector_type", &[])),
+                }
             }
             j::Type::Named { path, args } => {
                 let mut a = Vec::new();
@@ -3106,6 +3124,9 @@ mod stdlib_selftest;
 
 #[cfg(test)]
 mod meta_selftest;
+
+#[cfg(test)]
+mod simd_selftest;
 
 #[cfg(test)]
 mod subscript_selftest;

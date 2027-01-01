@@ -387,10 +387,12 @@ impl Lower<'_, '_, '_> {
                         }
                     };
                     let (v, t) = self.atom(value, None)?;
-                    let vec = matches!(&t, Ty::Coll(..)) && t.to_string().starts_with("Vec");
+                    // A vector is no register of its own (11.3).
+                    if simd::parts(&t).is_some() {
+                        return unsupported(yan_diag::message("E017.asm_vector", &[]));
+                    }
                     if !(t.scalar().is_some_and(|s| s != "bigint")
-                        || matches!(t, Ty::Char | Ty::Err)
-                        || vec)
+                        || matches!(t, Ty::Char | Ty::Err))
                     {
                         self.err(
                             "E910",

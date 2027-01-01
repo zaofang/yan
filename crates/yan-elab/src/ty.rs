@@ -265,6 +265,8 @@ impl Ty {
             Ty::Set(t) => named("Set", vec![t.core()]),
             // Dimensions are checked during elaboration; Yan Core holds the number (11.4).
             Ty::Coll("Quantity", ts) => ts[0].core(),
+            // A vector is the tuple of its lanes (11.3, R1673).
+            Ty::Coll("Vec", _) => crate::lower::simd::stored(self).expect("a vector").core(),
             // `Actor[S, Block]` is spelled `Actor[S]` (R974).
             Ty::Coll("Actor", ts) if ts[1] == Ty::Data("Block".into()) => {
                 named("Actor", vec![ts[0].core()])
@@ -340,8 +342,8 @@ impl Ty {
             Ty::View(_) | Ty::MutView(_) | Ty::StrView => true,
             Ty::Tuple(ts) => ts.iter().all(Ty::is_copy),
             Ty::Coll("Quantity", ts) => ts[0].is_copy(),
-            // A byte offset (RFC 0175 D1).
-            Ty::Coll("StrIndex", _) => true,
+            // A byte offset (RFC 0175 D1), and a vector of scalars (11.3).
+            Ty::Coll("StrIndex" | "Vec", _) => true,
             _ => false,
         }
     }

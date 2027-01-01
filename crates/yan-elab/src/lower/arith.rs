@@ -317,6 +317,9 @@ impl Lower<'_, '_, '_> {
         if let Some(r) = self.quantity_op(op, &x, &tx, &y_, &ty, at) {
             return r;
         }
+        if let Some(r) = self.vector_op(op, (&x, &tx), (&y_, &ty), at) {
+            return r;
+        }
         if let Some(r) = self.floored_op(op, &x, &tx, &y_, &ty, (a, b), at) {
             return r;
         }

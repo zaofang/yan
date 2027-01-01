@@ -1,0 +1,36 @@
+-- spec: 11.3
+-- rows: R1673, R1674
+-- note: each operation on `Vec[4, i32]` is the scalar one on every lane, `==` is one `bool`, and a comparison method gives a mask (issue 4834)
+-- stdout:
+-- (11, 12, 13, 14) (9, 8, 7, 6) (10, 20, 30, 40)
+-- (10, 5, 3, 2) (0, 0, 1, 2) (-4, -3, -3, -3)
+-- (0, 2, 2, 0) (11, 10, 11, 14) (11, 8, 9, 14)
+-- (-1, -2, -3, -4) (-2, -3, -4, -5) (1, 2, 3, 4)
+-- True False True
+-- (False, False, True, True) (True, True, False, True)
+-- True False (1, 2, 10, 10)
+-- (False, False, False, True) (True, True, True, True) (True, True, True, False) (True, True, False, False)
+-- (3, 3, 3, 4) (1, 2, 3, 3)
+-- 10 24 1 4
+-- 3 (1, 2, 9, 4) (4, 4, 1, 2) (1, 2, 3, 4, 10, 10, 10, 10)
+-- 0
+
+main() uses io =
+  let a: Vec[4, i32] = [1, 2, 3, 4]
+  let b: Vec[4, i32] = simd.splat(10)
+  io.print("\(a + b) \(b - a) \(a * b)")
+  io.print("\(b // a) \(b % a) \(-b // a.max([3, 4, 4, 4]))")
+  io.print("\(a & b) \(a | b) \(a ^ b)")
+  io.print("\(-a) \(~a) \((-a).abs())")
+  io.print("\(a == [1, 2, 3, 4]) \(a == b) \(a != b)")
+  let m = a.gt([2, 2, 2, 2])
+  let n = a.ne([0, 0, 3, 0])
+  io.print("\(m) \(n)")
+  io.print("\(m.any()) \(m.all()) \(m.select(b, a))")
+  io.print("\(m & n) \(m | n) \(m ^ n) \(~m)")
+  let three: Vec[4, i32] = simd.splat(3)
+  io.print("\(a.max(three)) \(a.min(three))")
+  io.print("\(a.reduce_sum()) \(a.reduce_product()) \(a.reduce_min()) \(a.reduce_max())")
+  io.print("\(a[2]) \(a.with_lane(2, 9)) \(a.shuffle([3, 3, 0, 1])) \(a.join(b))")
+  let big: Vec[4, i8] = [100, 100, -100, -100]
+  io.print("\(big.reduce_sum())")
