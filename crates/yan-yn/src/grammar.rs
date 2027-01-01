@@ -130,6 +130,26 @@ mod tests {
         !errors.is_empty() && errors.iter().all(|d| d.code == "E101")
     }
 
+    /// Rejected only because a soft keyword starts a contract line, where the grammar reads an
+    /// ordinary name (see `notes`): with another name on that line the program parses. So it is
+    /// with `invariant < 3`, a comparison.
+    fn only_soft_keyword(src: &str) -> bool {
+        let lines: Vec<&str> = src.lines().collect();
+        (0..lines.len()).any(|i| {
+            let (indent, line) = lines[i].split_at(lines[i].len() - lines[i].trim_start().len());
+            let Some((word, rest)) = line.split_once(' ') else {
+                return false;
+            };
+            if !["invariant", "decreases", "pre", "post", "ex"].contains(&word) {
+                return false;
+            }
+            let named = format!("{indent}other {rest}");
+            let mut lines = lines.clone();
+            lines[i] = &named;
+            parses(&(lines.join("\n") + "\n"))
+        })
+    }
+
     fn corpus() -> Vec<(PathBuf, String)> {
         ["yn/pass", "yn/run", "golden"]
             .iter()
@@ -229,10 +249,10 @@ mod tests {
                 if parses(&m) || only_mixes(&m) || m.contains("\\(") {
                     continue;
                 }
-                if g.accepts(&m) {
-                    disagree.push(m);
-                } else {
+                if !g.accepts(&m) {
                     rejected += 1;
+                } else if !only_soft_keyword(&m) {
+                    disagree.push(m);
                 }
             }
         }
