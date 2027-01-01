@@ -108,13 +108,25 @@ mod selftest {
 
     #[test]
     fn a_cell_is_send_not_sync() {
-        let c = auto_traits(&|_| None, &named("Cell", vec![named("int", vec![])]));
-        assert_eq!(
-            c,
-            AutoTraits {
+        for n in ["Cell", "RawCell"] {
+            let c = auto_traits(&|_| None, &named(n, vec![named("int", vec![])]));
+            let want = AutoTraits {
                 send: true,
-                sync: false
-            }
+                sync: false,
+            };
+            assert_eq!(c, want, "{n}");
+        }
+    }
+
+    #[test]
+    fn an_uninit_is_what_its_value_is() {
+        let of = |t: Type| auto_traits(&|_| None, &named("Uninit", vec![t]));
+        let int = || named("int", vec![]);
+        assert_eq!(of(int()), BOTH);
+        assert_eq!(of(named("Ptr", vec![int()])), NEITHER);
+        assert_eq!(
+            of(named("Cell", vec![int()])),
+            auto_traits(&|_| None, &named("Cell", vec![int()]))
         );
     }
 
@@ -222,7 +234,7 @@ mod structural_selftest {
     #[test]
     fn a_global_reaching_a_raw_cell_is_refused() {
         let of = |n: &str| named(n, vec![named("int", vec![])]);
-        for n in ["Cell", "Atomic", "Mutex", "RwLock", "Once"] {
+        for n in ["Cell", "RawCell", "Atomic", "Mutex", "RwLock", "Once"] {
             assert_eq!(
                 global_misfit(&parts, &of(n), false),
                 Some(Global::Interior),

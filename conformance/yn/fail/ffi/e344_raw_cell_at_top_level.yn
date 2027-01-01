@@ -1,0 +1,11 @@
+-- spec: 6.3
+-- rows: R1323, R1661
+-- note: a top-level `let` whose record holds a `RawCell` would be a mutable global
+-- expect: E344 at 8:1
+
+type Counter = { hits: RawCell[int] }
+
+let shared: Counter = Counter(hits: RawCell(0))
+
+main() uses io =
+  io.print("unreachable")

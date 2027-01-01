@@ -1,0 +1,9 @@
+-- spec: 3.5, 6.7, 6.9
+-- rows: R1662
+-- note: an `Uninit` that nothing wrote has no value to take, item 6
+-- ub: 6
+
+main() =
+  let u = Uninit[int]()
+  unsafe  -- safety: none; the case takes a value that is not there
+    assert u.assume_init() == 0

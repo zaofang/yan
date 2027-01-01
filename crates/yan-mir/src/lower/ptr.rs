@@ -38,8 +38,24 @@ impl<'m> Fn<'_, 'm> {
         Ok(self.atom_any(a)?.0.swap_remove(0))
     }
 
+    /// How an `e` behind a pointer lies in memory: as its type's `@layout` says, or no pointer
+    /// reaches it.
+    pub(super) fn in_memory(&self, e: &Shape) -> R<crate::layout::Mem> {
+        let m = self.types.layouts.target(e);
+        if !m.exact {
+            return unsupported(
+                "a pointer to a type that holds an `Atomic`, a `RawCell` or an `Uninit`, or an \
+                 `@layout` not laid out yet",
+            );
+        }
+        if m.align > 8 {
+            return unsupported("a pointer to a type aligned to more than 8 bytes");
+        }
+        Ok(m)
+    }
+
     /// The word that `op` makes of the pointer or address `p`.
-    fn ptr_op(&mut self, op: PtrOp, p: Operand, from: Option<Operand>) -> Operand {
+    pub(super) fn ptr_op(&mut self, op: PtrOp, p: Operand, from: Option<Operand>) -> Operand {
         let dst = self.local(I64);
         self.emit(Inst::Ptr {
             dst,
@@ -83,23 +99,13 @@ impl<'m> Fn<'_, 'm> {
                 None => unsupported("a `Ptr` without its type"),
             }
         };
-        // A pointer's target lies in memory as its type's `@layout` says, or no pointer reaches it.
-        let mem = |me: &Self, e: &Shape| -> R<crate::layout::Mem> {
-            let m = me.types.layouts.target(e);
-            if !m.exact {
-                return unsupported(
-                    "a pointer to a type that holds an `Atomic` or an `@layout` not laid out yet",
-                );
-            }
-            if m.align > 8 {
-                return unsupported("a pointer to a type aligned to more than 8 bytes");
-            }
-            Ok(m)
-        };
         // An atomic's value is no value of its bytes: a program loads and stores it.
         let whole = |me: &Self| -> R<Shape> {
             match elem(me)? {
                 Shape::Atomic(_) => unsupported("a `Ptr` read or write of a whole `Atomic`"),
+                Shape::Cell(_) | Shape::Uninit(_) => {
+                    unsupported("a `Ptr` read or write of a whole `RawCell` or `Uninit`")
+                }
                 e => Ok(e),
             }
         };
@@ -114,12 +120,12 @@ impl<'m> Fn<'_, 'm> {
             (id::STD_PTR_OF, [(_, y::Atom::Name(n, _))]) => {
                 let v = self.name(n)?;
                 let (locals, shape) = (v.locals.clone(), v.shape.clone());
-                if let Shape::Atomic(_) = shape {
+                if let Shape::Atomic(_) | Shape::Cell(_) | Shape::Uninit(_) = shape {
                     let a = self.ptr_op(PtrOp::Root, Operand::Local(locals[0]), None);
                     set(self, vec![a]);
                     return Ok(());
                 }
-                let m = mem(self, &shape)?;
+                let m = self.in_memory(&shape)?;
                 if !m.cells.iter().all(crate::layout::Spot::is_plain) {
                     let a = self.address_shared(&locals, m);
                     set(self, vec![a]);
@@ -144,10 +150,12 @@ impl<'m> Fn<'_, 'm> {
             (id::STD_PTR_AS_PTR, [(_, l)]) => {
                 let list = self.scalar1(l)?;
                 let e = elem(self)?;
-                if let Shape::Atomic(_) = e {
-                    return unsupported("a pointer to the elements of a list of `Atomic`s");
+                if let Shape::Atomic(_) | Shape::Cell(_) | Shape::Uninit(_) = e {
+                    return unsupported(
+                        "a pointer to the elements of a list of `Atomic`s or cells",
+                    );
                 }
-                mem(self, &e)?;
+                self.in_memory(&e)?;
                 if let y::Atom::Name(n, _) = l {
                     self.freeze_list(n, list.clone());
                 }
@@ -156,7 +164,7 @@ impl<'m> Fn<'_, 'm> {
                 set(self, vec![a]);
             }
             (id::STD_PTR_OFFSET, [(_, p), (_, n)]) => {
-                let stride = mem(self, &elem(self)?)?.elem.size.into();
+                let stride = self.in_memory(&elem(self)?)?.elem.size.into();
                 let p = self.pointer(p)?;
                 let n = self.scalar1(n)?;
                 let a = self.element_address(p, n, stride);
@@ -173,7 +181,7 @@ impl<'m> Fn<'_, 'm> {
                 }
                 let e = whole(self)?;
                 let p = self.pointer(p)?;
-                let v = self.read(&At::Mem(p.clone(), mem(self, &e)?.cells), &e);
+                let v = self.read(&At::Mem(p.clone(), self.in_memory(&e)?.cells), &e);
                 if id == id::STD_PTR_TAKE {
                     self.mark_moved_at(&p, &e);
                 }
@@ -181,7 +189,7 @@ impl<'m> Fn<'_, 'm> {
             }
             (id::STD_PTR_WRITE, [(_, p), (_, v)]) => {
                 let e = heap_free(self)?;
-                let m = mem(self, &e)?;
+                let m = self.in_memory(&e)?;
                 let p = self.pointer(p)?;
                 let v = self.atom(v, &e)?;
                 self.write(&At::Mem(p, m.cells), v);

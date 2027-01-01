@@ -22,17 +22,17 @@ const HEAP: [&str; 2] = ["std.ptr.heap_alloc", "std.ptr.heap_remap"];
 const SERVING: &str = "mem.serving";
 
 /// Std types that hold no memory whatever their arguments are.
-const BARE: [&str; 12] = [
-    "Ptr", "Addr", "RawCell", "Vec", "Duration", "Instant", "Ordering", "Never", "View", "MutView",
-    "StrView", "Ref",
+const BARE: [&str; 11] = [
+    "Ptr", "Addr", "Vec", "Duration", "Instant", "Ordering", "Never", "View", "MutView", "StrView",
+    "Ref",
 ];
 
 /// Std types that hold memory where an argument does.
-const OF_ARGS: [&str; 2] = ["Option", "Result"];
+const OF_ARGS: [&str; 4] = ["Option", "Result", "RawCell", "Uninit"];
 
 /// Std types that hold no function, or none that their arguments do not. A `Ptr` is one: `unsafe`
 /// code can put a function behind it under another type.
-const NO_FN: [&str; 27] = [
+const NO_FN: [&str; 28] = [
     "Str",
     "Bytes",
     "BigInt",
@@ -57,6 +57,7 @@ const NO_FN: [&str; 27] = [
     "Arena",
     "Cell",
     "RawCell",
+    "Uninit",
     "Atomic",
     "Mutex",
     "MutexGuard",

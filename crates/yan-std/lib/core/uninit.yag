@@ -1,0 +1,19 @@
+"""Memory for a `T` that has no value yet (3.5, L6). `Uninit[T]` is named only in `ffi` modules and in
+std. `write` puts a value there, and so does a write through `as_ptr`. `assume_init` is `unsafe`: it takes
+the value, and there has to be one. An `Uninit` never drops a value that is in it."""
+
+@intrinsic
+@since("1.0")
+pub def Uninit[T]() -> Uninit[T]: ...
+
+@intrinsic
+@since("1.0")
+pub def write[T](var self: Uninit[T], take v: T) -> None: ...
+
+@intrinsic
+@since("1.0")
+pub def as_ptr[T](var self: Uninit[T]) -> Ptr[T]: ...
+
+@intrinsic
+@since("1.0")
+pub def assume_init[T](take self: Uninit[T]) -> T: ...

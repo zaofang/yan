@@ -1,0 +1,18 @@
+-- spec: 6.3, 6.4
+-- rows: R1661
+-- note: two branches borrow one record that holds a `RawCell`, which is not Sync
+-- expect: E417 at 17:18
+
+type Counter = { hits: RawCell[int] }
+
+bump(c: Counter) -> int =
+  unsafe  -- safety: none; two branches call this at once
+    c.hits.as_ptr().write(1)
+  0
+
+main() uses io =
+  let c = Counter(hits: RawCell(0))
+  par
+    let a = bump(c)
+    let b = bump(c)
+  io.print("\(a + b)")

@@ -71,6 +71,8 @@ impl<'a, 'm> Fn<'a, 'm> {
             | Shape::Mutex(_)
             | Shape::Once(_)
             | Shape::Lazy(_)
+            | Shape::Cell(_)
+            | Shape::Uninit(_)
             | Shape::Guard(_) => false,
             Shape::Set(k) => self.showable_in(k, seen),
             // `civil_show` takes at most ten words. These std types std declares as classes
@@ -207,6 +209,9 @@ impl<'a, 'm> Fn<'a, 'm> {
             Shape::Actor(_) => return unsupported("`show` of an actor handle"),
             Shape::Arena | Shape::Ref(_) => return unsupported("`show` of an arena or a `Ref`"),
             Shape::Atomic(_) => return unsupported("`show` of an `Atomic`"),
+            Shape::Cell(_) | Shape::Uninit(_) => {
+                return unsupported("`show` of a `RawCell` or an `Uninit`");
+            }
             Shape::Mutex(_) | Shape::Once(_) | Shape::Lazy(_) | Shape::Guard(_) => {
                 return unsupported("`show` of a `Mutex` or a `MutexGuard`");
             }
@@ -638,6 +643,9 @@ impl<'a, 'm> Fn<'a, 'm> {
             Shape::Actor(_) => return unsupported("a copy of an actor handle"),
             Shape::Arena => return unsupported("a copy of an arena"),
             Shape::Atomic(_) => return unsupported("a copy of an `Atomic`"),
+            Shape::Cell(_) | Shape::Uninit(_) => {
+                return unsupported("a copy of a `RawCell` or an `Uninit`");
+            }
             Shape::Mutex(_) | Shape::Once(_) | Shape::Lazy(_) | Shape::Guard(_) => {
                 return unsupported("a copy of a `Mutex` or a `MutexGuard`");
             }

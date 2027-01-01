@@ -76,6 +76,7 @@ mod show;
 mod site;
 mod sorted;
 mod stmt;
+mod storage;
 mod strindex;
 mod strview;
 mod switch;
@@ -1270,6 +1271,8 @@ impl<'a, 'm> Fn<'a, 'm> {
                 | Shape::Once(_)
                 | Shape::Lazy(_)
                 | Shape::Guard(_)
+                | Shape::Cell(_)
+                | Shape::Uninit(_)
                 | Shape::Actor(_),
                 1,
             ) => Ok(v.remove(0)),

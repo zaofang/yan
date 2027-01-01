@@ -462,8 +462,8 @@ impl Declared {
         (self.laid.borrow_mut()).insert(instance.to_owned(), laid.map(Rc::new));
     }
 
-    /// How the target of a pointer to an `s` lies in memory: an atomic is its word, which a value
-    /// of its type names by address.
+    /// How the target of a pointer to an `s` lies in memory: an atomic is its word and a cell its
+    /// value, which a value of the type names by address.
     pub(crate) fn target(&self, s: &Shape) -> Mem {
         self.mem(pointee(s).as_ref().unwrap_or(s))
     }
@@ -497,10 +497,11 @@ impl Declared {
     }
 }
 
-/// The type of the word that an atomic of shape `s` is.
+/// The type of what a handle of shape `s` names: the word of an atomic, the value of a cell.
 fn pointee(s: &Shape) -> Option<Shape> {
     match s {
         Shape::Atomic(t) => Some(Shape::Scalar(*t)),
+        Shape::Cell(t) | Shape::Uninit(t) => Some((**t).clone()),
         _ => None,
     }
 }
@@ -816,7 +817,7 @@ impl<'a> DefaultLayout<'a> {
                 plain(size, align)
             }
             // A handle, where `core.mem` says the word is inline.
-            Shape::Atomic(_) => {
+            Shape::Atomic(_) | Shape::Cell(_) | Shape::Uninit(_) => {
                 self.exact = false;
                 plain(8, 8)
             }

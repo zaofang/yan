@@ -105,6 +105,11 @@ pub fn dereferences_ptr(path: &str) -> bool {
     matches!(path, "std.ptr.read" | "std.ptr.take" | "std.ptr.write")
 }
 
+/// Whether the std function at `path` reads an `Uninit`, legal only inside `unsafe` (3, E903).
+pub fn reads_uninit(path: &str) -> bool {
+    path == "std.uninit.assume_init"
+}
+
 /// Whether the std function at `path` is an operation that takes its `Atomic[T]` by `let`, so by
 /// address (6.2). It is called on a `Ptr[Atomic[T]]` too, which it then dereferences (E903).
 pub fn takes_atomic_word(path: &str) -> bool {
@@ -397,7 +402,7 @@ mod selftest {
     /// see. A new one is in neither until someone has decided.
     #[test]
     fn a_function_that_takes_something_shared_is_audited() {
-        const SHARED: [&str; 18] = [
+        const SHARED: [&str; 19] = [
             "Actor",
             "Arena",
             "Atomic",
@@ -409,6 +414,7 @@ mod selftest {
             "Once",
             "Owned",
             "Ptr",
+            "RawCell",
             "Receiver",
             "Ref",
             "Remote",
@@ -417,7 +423,7 @@ mod selftest {
             "SendOnly",
             "Sender",
         ];
-        const READS: [&str; 32] = [
+        const READS: [&str; 34] = [
             "std.actor.send_only",
             "std.actor.share",
             "std.arena.alloc",
@@ -443,6 +449,8 @@ mod selftest {
             "std.ptr.raw",
             "std.ptr.read",
             "std.ptr.with_addr",
+            "std.raw_cell.as_ptr",
+            "std.raw_cell.into_inner",
             "std.scope.is_draining",
             "std.sync.atomic.into_inner",
             "std.sync.atomic.load",

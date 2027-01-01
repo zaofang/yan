@@ -1,0 +1,9 @@
+-- spec: 3.5, 12.1
+-- rows: R1662
+-- note: `write` needs no `unsafe`, and taking the value does
+-- expect: E903 at 9:15
+
+main() uses io =
+  var u = Uninit[int]()
+  u.write(1)
+  io.print("\(u.assume_init())")

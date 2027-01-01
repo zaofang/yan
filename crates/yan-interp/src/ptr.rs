@@ -40,6 +40,9 @@ fn addr_of(v: &Value) -> Option<u64> {
 }
 
 /// The raw-memory operations run on `yan-machine`, never here (law 13).
+const STORAGE: Bind =
+    Bind::Plain(|_| crate::unsupported("`RawCell` and `Uninit` outside the raw-memory machine"));
+
 pub(crate) const BINDS: &[(yan_std::registry::Id, Bind)] = &[
     (
         STD_PTR_OF,
@@ -65,6 +68,13 @@ pub(crate) const BINDS: &[(yan_std::registry::Id, Bind)] = &[
         STD_PTR_INTO_RAW,
         Bind::Plain(|_| crate::unsupported("`into_raw` outside the raw-memory machine")),
     ),
+    (STD_RAW_CELL_RAWCELL, STORAGE),
+    (STD_RAW_CELL_AS_PTR, STORAGE),
+    (STD_RAW_CELL_INTO_INNER, STORAGE),
+    (STD_UNINIT_UNINIT, STORAGE),
+    (STD_UNINIT_WRITE, STORAGE),
+    (STD_UNINIT_AS_PTR, STORAGE),
+    (STD_UNINIT_ASSUME_INIT, STORAGE),
     (
         STD_PTR_READ,
         Bind::Plain(|_| crate::unsupported("`read` outside the raw-memory machine")),

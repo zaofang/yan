@@ -26543,6 +26543,26 @@
    ]
   },
   {
+   "path": "yn/fail/ffi/e344_raw_cell_at_top_level.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "6.3"
+   ],
+   "rows": [
+    "R1323",
+    "R1661"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E344",
+     "line": 8,
+     "col": 1
+    }
+   ]
+  },
+  {
    "path": "yn/fail/ffi/e415_allocator_not_send.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -26656,6 +26676,26 @@
      "code": "E417",
      "line": 42,
      "col": 5
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ffi/e417_raw_cell_in_par.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "6.3",
+    "6.4"
+   ],
+   "rows": [
+    "R1661"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E417",
+     "line": 17,
+     "col": 18
     }
    ]
   },
@@ -26802,6 +26842,26 @@
      "code": "E503",
      "line": 24,
      "col": 3
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ffi/e903_assume_init_outside_unsafe.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "3.5",
+    "12.1"
+   ],
+   "rows": [
+    "R1662"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E903",
+     "line": 9,
+     "col": 15
     }
    ]
   },
@@ -26971,6 +27031,32 @@
     {
      "code": "E904",
      "line": 8,
+     "col": 18
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/ffi/e904_raw_cell_in_extern.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "6.3",
+    "12.3"
+   ],
+   "rows": [
+    "R1661",
+    "R1662"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E904",
+     "line": 8,
+     "col": 21
+    },
+    {
+     "code": "E904",
+     "line": 9,
      "col": 18
     }
    ]
@@ -32957,6 +33043,23 @@
    "flags": [],
    "expect": [],
    "stdout": "65\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/ffi/raw_cell_and_uninit.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "3.5",
+    "6.3"
+   ],
+   "rows": [
+    "R1661",
+    "R1662"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "1 2\n3 6.0\n3 7\n7\n[4, 5]\n[1, 2, 3]\n7\n4 2\ntaken 220\ndropped 320\n",
    "exit": 0
   },
   {
@@ -45418,6 +45521,22 @@
    "ub": "2"
   },
   {
+   "path": "ub/raw_cell_write_through_let_is_defined.yn",
+   "kind": "ub",
+   "milestone": "M3",
+   "spec": [
+    "6.3",
+    "6.6",
+    "6.7"
+   ],
+   "rows": [
+    "R1661"
+   ],
+   "flags": [],
+   "expect": [],
+   "ub": "none"
+  },
+  {
    "path": "ub/seeds_run_every_seed.yn",
    "kind": "ub",
    "milestone": "M3",
@@ -45506,6 +45625,38 @@
    "flags": [],
    "expect": [],
    "ub": "1"
+  },
+  {
+   "path": "ub/uninit_read_early.yn",
+   "kind": "ub",
+   "milestone": "M3",
+   "spec": [
+    "3.5",
+    "6.7",
+    "6.9"
+   ],
+   "rows": [
+    "R1662"
+   ],
+   "flags": [],
+   "expect": [],
+   "ub": "6"
+  },
+  {
+   "path": "ub/uninit_read_partly_written.yn",
+   "kind": "ub",
+   "milestone": "M3",
+   "spec": [
+    "3.5",
+    "6.7",
+    "6.9"
+   ],
+   "rows": [
+    "R1662"
+   ],
+   "flags": [],
+   "expect": [],
+   "ub": "6"
   },
   {
    "path": "ub/unsafe_fn_pre_holds.yn",

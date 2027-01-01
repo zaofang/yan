@@ -144,6 +144,8 @@ impl<'a, 'm> Fn<'a, 'm> {
             | Shape::Mutex(_)
             | Shape::Once(_)
             | Shape::Lazy(_)
+            | Shape::Cell(_)
+            | Shape::Uninit(_)
             | Shape::Guard(_) => true,
             Shape::Str
             | Shape::Bytes
@@ -320,7 +322,11 @@ impl<'a, 'm> Fn<'a, 'm> {
             | Shape::View(_)
             | Shape::StrView => {}
             Shape::Arena => self.free(RtFn::ArenaFree, v[0].clone()),
-            Shape::Atomic(_) => self.free(RtFn::EnvFree, v[0].clone()),
+            Shape::Atomic(_) | Shape::Uninit(_) => self.free(RtFn::EnvFree, v[0].clone()),
+            Shape::Cell(e) => {
+                let x = self.storage_out(&v[0], e);
+                self.glue(e, &x);
+            }
             Shape::Mutex(inner) => self.mutex_glue(inner, v[0].clone()),
             Shape::Once(inner) => self.once_glue(inner, false, v[0].clone()),
             Shape::Lazy(inner) => self.once_glue(inner, true, v[0].clone()),

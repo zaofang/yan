@@ -8,7 +8,7 @@ use crate::ty::Ty;
 use crate::{Cx, Globals, P, R, Sig, unsupported};
 
 /// The `core.ffi` types beyond the C scalars.
-pub(crate) const FOREIGN: [&str; 4] = ["Ptr", "CStr", "CString", "Owned"];
+pub(crate) const FOREIGN: [&str; 6] = ["Ptr", "CStr", "CString", "Owned", "RawCell", "Uninit"];
 
 /// The index in [`FOREIGN`] of the `core.ffi` type that type path `path` names in an ffi module
 /// where `own` says which bare type names the module declares: a bare name, unless the module
@@ -58,7 +58,7 @@ fn is_c(g: &Globals, t: &Ty) -> bool {
         t if capability(g, t) => false,
         Ty::Int | Ty::Float | Ty::Fixed(_) | Ty::Bool | Ty::Unit | Ty::Err => true,
         Ty::View(t) | Ty::MutView(t) => is_c_elem(g, t),
-        Ty::Foreign(..) => true,
+        Ty::Foreign(n, _) => !matches!(*n, "RawCell" | "Uninit"),
         // A C callback cannot fail (12.5).
         Ty::Fn(_, ps, r, None, _) => ps.iter().all(|p| is_c(g, p)) && is_c(g, r),
         Ty::Option(t) => matches!(**t, Ty::Fn(..) | Ty::Foreign("Ptr" | "Owned", _)),

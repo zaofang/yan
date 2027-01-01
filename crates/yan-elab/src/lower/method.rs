@@ -752,6 +752,9 @@ impl Lower<'_, '_, '_> {
                 yan_diag::message("E903.dereferences_ptr_call", &[("m", m)]),
             );
         }
+        if yan_std::registry::reads_uninit(&path) && !self.in_unsafe {
+            self.err("E903", at, yan_diag::message("E903.uninit", &[("m", m)]));
+        }
         let Some(d) = crate::stdlib::decl(&path) else {
             if t == Ty::StrView
                 && (m == "copy" || crate::stdlib::decl(&format!("std.text.{m}")).is_some())

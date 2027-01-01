@@ -194,6 +194,51 @@ impl Lower<'_, '_, '_> {
         }
     }
 
+    /// Whether `n` is the constructor of `RawCell` or of `Uninit` here.
+    pub(super) fn names_storage(&self, n: &str) -> bool {
+        matches!(n, "RawCell" | "Uninit") && self.cx.ffi && !self.value_bound(n)
+    }
+
+    /// `RawCell(v)` (6.3) or `Uninit[T]()` (3.5), each with its type written or wanted.
+    pub(super) fn storage(
+        &mut self,
+        n: &str,
+        explicit: Option<&j::Expr>,
+        args: &[j::Arg],
+        at: Span,
+        want: Option<&Ty>,
+    ) -> R<(Rhs, Ty, Option<Ty>)> {
+        let err = (Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None);
+        let (n, module) = match n {
+            "RawCell" => ("RawCell", "raw_cell"),
+            _ => ("Uninit", "uninit"),
+        };
+        let arity = usize::from(n == "RawCell");
+        let Some(xs) = self.positional(args, arity, n, at)? else {
+            return Ok(err);
+        };
+        let mut t = match (explicit, want) {
+            (Some(e), _) => Some(self.ptr_pointee(e)?),
+            (None, Some(Ty::Foreign(m, ts))) if *m == n => ts.first().cloned(),
+            _ => None,
+        };
+        let mut out = Vec::new();
+        if let [x] = xs.as_slice() {
+            let (v, got) = self.atom(x, t.as_ref())?;
+            match &t {
+                Some(t) => self.expect(&got, t, x.span),
+                None => t = Some(got),
+            }
+            out.push(sink_arg(v));
+        }
+        let Some(t) = t else {
+            self.err("E205", at, yan_diag::message("E205", &[("f", n)]));
+            return Ok(err);
+        };
+        let c = call(&format!("std.{module}.{n}"), vec![t.targ()], out, at);
+        Ok((Rhs::Call(c), Ty::Foreign(n, vec![t]), None))
+    }
+
     /// `Ptr.of(&place)`: the address of a local, with its provenance (6.6).
     pub(super) fn ptr_of(&mut self, args: &[j::Arg], at: Span) -> R<(Rhs, Ty, Option<Ty>)> {
         let err = (Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None);

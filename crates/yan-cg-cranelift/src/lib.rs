@@ -1206,6 +1206,7 @@ const RT: &[RtFn] = &[
     RtFn::CsvErrorShow,
     RtFn::WireRoundtrip,
     RtFn::Alloc,
+    RtFn::AllocUninit,
     RtFn::HeapAlloc,
     RtFn::HeapRemap,
     RtFn::HeapFree,
@@ -2906,7 +2907,7 @@ fn rt_fn(
             &[I64],
             Some(I64),
         ),
-        RtFn::Alloc => (
+        RtFn::Alloc | RtFn::AllocUninit => (
             "yan_rt_alloc",
             abi::yan_rt_alloc as *const u8,
             &[I64],

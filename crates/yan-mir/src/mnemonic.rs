@@ -385,6 +385,7 @@ rt_fns! {
     CsvErrorShow = "csv_error_show" / 1 -> 1,
     WireRoundtrip = "wire_roundtrip" / 5 -> 1,
     Alloc = "alloc" / 1 -> 1,
+    AllocUninit = "alloc_uninit" / 1 -> 1,
     HeapAlloc = "heap_alloc" / 2 -> 1,
     HeapRemap = "heap_remap" / 4 -> 1,
     HeapFree = "heap_free" / 3 -> 0,

@@ -1,0 +1,21 @@
+-- spec: 6.3, 6.6, 6.7
+-- rows: R1661
+-- note: the value of a `RawCell` is written through a `let` borrow of the record that holds it, while the caller's `let` borrow of the record lasts and is used after
+-- ub: none
+
+type Counter = { name: str, hits: RawCell[int] }
+
+bump(c: Counter) -> int =
+  unsafe  -- safety: one task holds `c`, and nothing else points into the cell (6.8: targets live)
+    let p = c.hits.as_ptr()
+    p.write(p.read() + 1)
+  c.name.byte_len()
+
+twice(c: Counter) -> int = bump(c) + bump(c)
+
+main() =
+  let c = Counter(name: "abc", hits: RawCell(40))
+  let n = twice(c)
+  unsafe  -- safety: as above
+    assert c.hits.as_ptr().read() == 42
+  assert n == 6 and c.name == "abc"

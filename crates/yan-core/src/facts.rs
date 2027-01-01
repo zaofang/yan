@@ -940,6 +940,12 @@ impl Walk<'_, '_, '_> {
                         sync: false,
                         ..handle
                     },
+                    // Nothing keeps two tasks from writing it at once (6.4).
+                    "RawCell" => Facts {
+                        sync: false,
+                        freeze: false,
+                        ..handle
+                    },
                     // Its allocations are not synchronized (5.5, R1287).
                     "Arena" => Facts {
                         sync: false,

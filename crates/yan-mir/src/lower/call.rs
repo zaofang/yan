@@ -445,6 +445,9 @@ impl<'a, 'm> Fn<'a, 'm> {
         if super::ptr::PTR_IDS.contains(&id) {
             return self.ptr_call(id, c, dst);
         }
+        if super::storage::STORAGE_IDS.contains(&id) {
+            return self.storage_call(id, c, dst);
+        }
         if id == id::STD_PANIC_HANDLED_BY {
             return self.abort_handler(c);
         }

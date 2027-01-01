@@ -1,0 +1,15 @@
+"""The cell under every type that is written through a shared borrow (6.3, L6). `RawCell[T]` is named
+only in `ffi` modules and in std. `as_ptr` gives the address of its value through a `let` borrow, and
+`unsafe` code reads and writes there. Nothing keeps two tasks apart: a `RawCell` is not `Sync`."""
+
+@intrinsic
+@since("1.0")
+pub def RawCell[T](take v: T) -> RawCell[T]: ...
+
+@intrinsic
+@since("1.0")
+pub def as_ptr[T](self: RawCell[T]) -> Ptr[T]: ...
+
+@intrinsic
+@since("1.0")
+pub def into_inner[T](take self: RawCell[T]) -> T: ...

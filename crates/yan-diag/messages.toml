@@ -1016,6 +1016,7 @@
 "E903.asm" = "`asm` is an unsafe operation; write it inside `unsafe`"
 "E903.dereferences_ptr_call" = "`{m}` dereferences a `Ptr`; call it inside `unsafe`"
 "E903.static" = "`{name}` is an unsafe extern static; read it inside `unsafe`"
+"E903.uninit" = "`{m}` reads an `Uninit`, which may have no value; call it inside `unsafe`"
 "E903.unsafe_fn_call" = "`{path}` is an `unsafe fn`; call it inside `unsafe`"
 "E903.unsafe_method_call" = "`{path}` is an unsafe method; call it inside `unsafe`"
 "E904" = "`{t}` is not a C type; use `@layout(c)` or a `core.ffi` type"

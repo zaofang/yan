@@ -365,6 +365,13 @@ impl Lower<'_, '_, '_> {
             {
                 self.ptr_call(op, Some(k), args, at, want)
             }
+            j::ExprKind::Name(n) if self.names_storage(n) => self.storage(n, None, args, at, want),
+            j::ExprKind::Index(b, k)
+                if let j::ExprKind::Name(n) = &b.kind
+                    && self.names_storage(n) =>
+            {
+                self.storage(n, Some(k), args, at, want)
+            }
             j::ExprKind::Index(b, k) if matches!(&b.kind, j::ExprKind::Name(n) if n == "Channel" && !self.value_bound(n)) =>
             {
                 let j::ExprKind::Name(tn) = &k.kind else {

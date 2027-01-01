@@ -916,6 +916,9 @@ pub enum RtFn {
     WireRoundtrip,
     /// `(words) -> Ptr` to that many zeroed words.
     Alloc,
+    /// `Alloc` whose words have no value until a write gives them one, which the checked machine
+    /// holds a program to (`ub(6)`).
+    AllocUninit,
     /// `(size, align) -> Ptr` to a block of the process's heap, its bytes unset, or 0 when it has
     /// none left (`core.mem.Global`, 5.5).
     HeapAlloc,
@@ -1387,6 +1390,7 @@ impl RtFn {
                 | CsvDump
                 | CsvErrorShow
                 | Alloc
+                | AllocUninit
                 | StrFree
                 | ListFree
                 | EnvFree
@@ -1596,6 +1600,7 @@ impl RtFn {
                 | CsvDump
                 | CsvErrorShow
                 | Alloc
+                | AllocUninit
                 | HeapAlloc
                 | HeapRemap
                 | HeapFree
