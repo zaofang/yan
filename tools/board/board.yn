@@ -1,0 +1,82 @@
+--- What a program has in place of a host: its output and how it ended stay in the board's memory, where the test looks
+--- for them. A record starts with 16 bytes that nothing else in memory has.
+
+--- The memory of the board (17.1): it starts at `ram`, zeroed.
+let ram: u64 = 536870912
+let ram_size: int = 268435456
+
+--- Hands out the memory from its start, and gives a block back to no one. Its first word counts the bytes in use.
+pkg type Ram = Ram()
+
+unsafe impl Send for Ram  -- safety: the program has one thread (6.8: no races)
+unsafe impl Sync for Ram  -- safety: as for Send (6.8: no races)
+
+unsafe impl Allocator for Ram  -- safety: each block starts after the last one ends, inside the board's memory (6.8: targets live)
+  alloc(self, size: int, align: int) -> Ptr[u8] fail OutOfMemory =
+    unsafe  -- safety: the board has its memory as long as the program runs (6.8: targets live)
+      let used = ptr.with_exposed_provenance[int](ram)
+      let start = (used.read() + 8 + align - 1) // align * align
+      if start + size > ram_size
+        fail OutOfMemory()
+      used.write(start + size - 8)
+      used.cast[u8]().offset(start)
+  unsafe free(self, block: Ptr[u8], size: int, align: int) =
+    let _ = (block, size, align)
+
+--- Room for the output of one program.
+let room: int = 4194304
+
+--- The records of what is printed and of what goes to standard error. The third word of a record counts the bytes after it.
+pkg type Keep = { out: Ptr[u64], err: Ptr[u64] }
+
+unsafe impl Send for Keep  -- safety: the program has one thread (6.8: no races)
+unsafe impl Sync for Keep  -- safety: as for Send (6.8: no races)
+
+impl Io for Keep
+  print(self, s: str) = line(self.out, s)
+  eprint(self, s: str) = line(self.err, s)
+  read_line(self) -> str? = None
+  read_all(self) -> str = ""
+
+pkg keep() -> Keep = Keep(out: record(1), err: record(2))
+
+--- An empty record of kind `kind`.
+record(kind: u64) -> Ptr[u64] =
+  unsafe  -- safety: the block has `room` bytes and is never freed (6.8: targets live)
+    let block = Ram().alloc(size: room, align: 16) else
+      unreachable
+    let at = block.cast[u64]()
+    at.write(6510615555426900570 + kind)
+    at.offset(1).write(11936128518282651045 - kind)
+    at.offset(2).write(0)
+    at
+
+--- Adds `s` and the end of its line, whatever handler of `alloc` the program has bound.
+line(at: Ptr[u64], s: str) =
+  with alloc = Ram()
+    add(at, s)
+    add(at, "\n")
+
+add(at: Ptr[u64], s: str) =
+  unsafe  -- safety: `record` made the block, and the bytes written stay within it (6.8: targets live)
+    let count = at.offset(2)
+    let from = count.read()
+    let bytes = s.bytes()
+    let n = bytes.len()
+    if wrap_as[int](from) + n >= room - 24
+      unreachable
+    let to = at.offset(3).cast[u8]()
+    for i in range(n)
+      to.offset(wrap_as[int](from) + i).write(bytes[i])
+    count.write(from + wrap_as[u64](n))
+
+--- The program's `abort` handler.
+pkg stop(kind: str, message: str) =
+  with alloc = Ram()
+    let at = record(3)
+    add(at, kind)
+    add(at, "\n")
+    add(at, message)
+
+--- What stands for the exit status of a `main` that fails, which its failure and the platform choose.
+pkg failed() = add(record(3), "fail")

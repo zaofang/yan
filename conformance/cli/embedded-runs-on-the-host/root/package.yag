@@ -1,0 +1,9 @@
+package: Package = Package(
+    name="@conf/build_embedded_foreign_call",
+    version="0.1.0",
+    yan="1.x",
+    profile="embedded",
+    abort="board.stop",
+    edition="next",
+    allow_ffi=["@conf/build_embedded_foreign_call"],
+)

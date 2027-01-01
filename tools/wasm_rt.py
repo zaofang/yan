@@ -48,7 +48,15 @@ def build() -> Path:
     out = llvm_probe.ROOT / "target/bare"
     env = {**os.environ, "CARGO_TARGET_DIR": str(out)}
     argv = ["cargo", "rustc", "--release", "--locked", "-p", "yan-rt", "--lib"]
-    argv += ["--no-default-features", "--target", TARGET, "--crate-type", "staticlib,cdylib"]
+    argv += [
+        "--no-default-features",
+        "--features",
+        "bare",
+        "--target",
+        TARGET,
+        "--crate-type",
+        "staticlib,cdylib",
+    ]
     subprocess.run(argv, cwd=llvm_probe.ROOT, env=env, check=True)
     made = out / TARGET / "release"
     module = (made / "yan_rt.wasm").read_bytes()

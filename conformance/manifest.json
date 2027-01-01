@@ -54115,6 +54115,44 @@
    }
   },
   {
+   "path": "cli/embedded-runs-on-the-host",
+   "kind": "cli",
+   "milestone": "M1",
+   "spec": [
+    "17.1"
+   ],
+   "rows": [
+    "R1659"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "17.1",
+    "rows": [
+     "R1659"
+    ],
+    "note": "`yan run` runs a package with profile embedded on any host, where it can call the C library; what `yan build` makes of one is what tools.difftest runs",
+    "commands": [
+     [
+      "check",
+      "src/main.yn"
+     ],
+     [
+      "run",
+      "--backend",
+      "interp",
+      "src/main.yn"
+     ],
+     [
+      "run",
+      "--backend",
+      "cranelift",
+      "src/main.yn"
+     ]
+    ]
+   }
+  },
+  {
    "path": "cli/fix-remove-ampersand",
    "kind": "cli",
    "milestone": "M1",

@@ -141,6 +141,9 @@ ask it for a module's front end, elaborated core, diagnostics and items, keyed b
   (`abs`, `len`, `min`) are in scope bare, as in every module (17.2; #2913 item 4).
 - `yan-rt` holds plain-Rust kernels: text, list, sort (SIMD `sort_unstable` for primitive ints), math
   on CORE-MATH (correctly rounded, exact rounding modes), regex, RNGs.
+  Without its `hosted` feature it is `no_std`: that archive is what a WebAssembly module
+  (`tools/wasm_rt.py`) and a program of profile `embedded` on an x86-64 Linux host
+  (`tools/board_rt.py`, R1659) link. `tools/bare_leg.py` runs the suite's programs on both.
 
 ## 7. Back ends
 

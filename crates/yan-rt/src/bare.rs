@@ -14,3 +14,16 @@ fn panicked(info: &core::panic::PanicInfo<'_>) -> ! {
 extern "C" fn nan(_tag: *const core::ffi::c_char) -> f64 {
     f64::NAN
 }
+
+/// `std.io.read_line` of a program that has no host: its input is at the end. A program binds its
+/// own `io` (17.1), so only the path that a handler takes the place of calls this.
+#[unsafe(no_mangle)]
+extern "C" fn yan_rt_read_line() -> *mut alloc::string::String {
+    core::ptr::null_mut()
+}
+
+/// `std.io.read_all`, as [`yan_rt_read_line`].
+#[unsafe(no_mangle)]
+extern "C" fn yan_rt_read_all() -> *mut alloc::string::String {
+    crate::abi::str_block("")
+}

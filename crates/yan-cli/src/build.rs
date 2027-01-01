@@ -103,11 +103,13 @@ pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Databas
     if made == Made::Library && !target.is_host() {
         return tool_failure("a library is built for the host only, not for WebAssembly");
     }
-    let Some(rt) = runtime_library(target) else {
-        return tool_failure(&format!(
-            "{} not found beside the yan executable",
-            runtime_name(target)
-        ));
+    let board = target.is_host() && yan_db::embedded(&db, file);
+    if board && let Err(what) = on_board(&program, made) {
+        return tool_failure(&format!("not supported yet: {what}"));
+    }
+    let runtime = if board { BOARD } else { runtime_name(target) };
+    let Some(rt) = beside_yan(runtime) else {
+        return tool_failure(&format!("{runtime} not found beside the yan executable"));
     };
     let Some(name) = output.file_name() else {
         return tool_failure("expected an executable output filename");
@@ -119,8 +121,8 @@ pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Databas
     }
     let lto = match generator
         .as_deref()
-        // The runtime's bitcode is for the linker of a program.
-        .filter(|_| target.is_host() && made == Made::Program)
+        // The runtime's bitcode is for the linker of a program that has an operating system.
+        .filter(|_| target.is_host() && made == Made::Program && !board)
         .map(|g| llvm::lto(g, verify))
         .transpose()
     {
@@ -155,9 +157,12 @@ pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Databas
         let exe = bin.join(name);
         match &generator {
             Some(g) if !target.is_host() => link_module(g, &object, &rt, root, &exe)?,
+            _ if board => {
+                write_object(&object, root)?;
+                link_board(&rt, root, &exe)?;
+            }
             _ => {
-                let o = root.join("program.o");
-                std::fs::write(&o, &object).map_err(|e| format!("{}: {e}", o.display()))?;
+                write_object(&object, root)?;
                 match emit {
                     Emit::Staticlib => archive(&rt, root, &exe)?,
                     Emit::Cdylib => {
@@ -262,12 +267,43 @@ fn runtime_name(target: &Target) -> &'static str {
     }
 }
 
-/// The runtime archive sits beside the resolved `yan` executable (`target/<profile>`, or the
+/// The runtime of a program with the profile `embedded`, which has the host's processor for its
+/// board and no operating system (17.1, RFC 0256).
+const BOARD: &str = "libyan_rt_board.a";
+
+/// A runtime archive sits beside the resolved `yan` executable (`target/<profile>`, or the
 /// release archive's directory behind a Homebrew symlink).
-fn runtime_library(target: &Target) -> Option<PathBuf> {
+fn beside_yan(archive: &str) -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?.canonicalize().ok()?;
-    let lib = exe.parent()?.join(runtime_name(target));
+    let lib = exe.parent()?.join(archive);
     lib.is_file().then_some(lib)
+}
+
+/// Why `yan build` makes no program without an operating system from `p`.
+fn on_board(p: &yan_mir::Program, made: Made) -> Result<(), String> {
+    if made == Made::Library {
+        return Err("a library with the profile `embedded`".into());
+    }
+    let calls_c = |f: &yan_mir::Func| {
+        let insts = f.blocks.iter().flat_map(|b| &b.insts);
+        insts
+            .filter_map(|i| match i {
+                yan_mir::Inst::Rt { f, .. } => Some(f),
+                _ => None,
+            })
+            .any(|f| f.calls_c())
+    };
+    if let Some(f) = p.funcs.iter().find(|f| calls_c(f)) {
+        return Err(format!(
+            "a call of a foreign function in a program with the profile `embedded` (`{}`)",
+            f.name
+        ));
+    }
+    if !cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        let what = "a program with the profile `embedded`, which an x86-64 Linux host builds";
+        return Err(what.into());
+    }
+    Ok(())
 }
 
 /// Fails unless `runtime` was built from the sources that this `yan` was. The symbols that an
@@ -296,7 +332,7 @@ fn same_sources(runtime: &Path) -> Result<(), String> {
 /// The executable of `object`, a debug build's for the host, linked inside `root`.
 pub(crate) fn host_executable(object: &[u8], root: &Path) -> Result<PathBuf, String> {
     let host = Target::current();
-    let rt = runtime_library(host)
+    let rt = beside_yan(runtime_name(host))
         .ok_or_else(|| format!("{} not found beside the yan executable", runtime_name(host)))?;
     same_sources(&rt)?;
     let exe = root.join("program");
@@ -327,6 +363,20 @@ fn link(rt: &Path, with: &[OsString], root: &Path, out: &Path) -> Result<(), Str
     if cfg!(target_os = "macos") {
         cc.arg(format!("-Wl,-oso_prefix,{}/", root.display()));
     }
+    said(&mut cc, "cc")
+}
+
+/// Links `program.o` inside `root` with the board's runtime into an executable that needs no loader
+/// and no library.
+fn link_board(rt: &Path, root: &Path, out: &Path) -> Result<(), String> {
+    let mut cc = Command::new("cc");
+    cc.current_dir(root)
+        .env("TMPDIR", root)
+        .args(["-static", "-no-pie", "-nostdlib", "-nostartfiles"])
+        .args(["-Wl,--gc-sections,-z,noexecstack", "program.o"])
+        .arg(rt)
+        .arg("-o")
+        .arg(out);
     said(&mut cc, "cc")
 }
 

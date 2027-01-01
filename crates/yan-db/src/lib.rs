@@ -1153,6 +1153,11 @@ pub fn file_of_item<'a>(files: &'a [(String, PathBuf)], item: &str) -> Option<&'
         .map(|(_, f)| f.as_path())
 }
 
+/// Whether the program at `source` has the profile `embedded` (17.1).
+pub fn embedded(db: &dyn Db, source: &Path) -> bool {
+    graph::embedded(PackageGraph::get(db).packages(db), source)
+}
+
 /// The path under which a release build of `source` records `file` (19.5): relative to the package
 /// of `source`, after the package's name in another package, and the bare file name outside any. It
 /// does not depend on where the sources lie.
