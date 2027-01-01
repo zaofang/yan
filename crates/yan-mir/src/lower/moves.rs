@@ -46,7 +46,7 @@ fn slots(s: &Shape, path: &[String]) -> Option<std::ops::Range<usize>> {
     Some(at + inner.start..at + inner.end)
 }
 
-fn place(root: &str) -> y::Place {
+pub(super) fn place(root: &str) -> y::Place {
     y::Place {
         root: root.to_owned(),
         root_span: Default::default(),
@@ -58,7 +58,10 @@ impl<'a, 'm> Fn<'a, 'm> {
     /// Marks what `k` consumes, after the statement lowered. Call-argument and name uses of an
     /// owned local mark the whole local; a field moved through a view marks that field.
     pub(super) fn mark_moves(&mut self, k: &'m y::StmtKind) {
-        let c = own::consumption(k, &self.views);
+        self.mark_consumed(&own::consumption(k, &self.views));
+    }
+
+    pub(super) fn mark_consumed(&mut self, c: &own::Consumption) {
         let mut places = Vec::new();
         for root in &c.whole {
             self.locs(&place(root), &mut places);

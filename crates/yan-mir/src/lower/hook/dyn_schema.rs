@@ -168,6 +168,7 @@ mod tests {
             externs: HashMap::new(),
             ctors: Default::default(),
             captures: HashMap::new(),
+            known: HashMap::new(),
             layouts: Default::default(),
             traits: Default::default(),
         }

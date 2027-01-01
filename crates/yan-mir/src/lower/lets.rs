@@ -69,7 +69,12 @@ impl<'m> Fn<'_, 'm> {
             return;
         }
         let c = own::consumption(k, &self.views);
-        let mut roots: Vec<&String> = (c.whole.iter().chain(c.partial.iter().map(|(r, _)| r)))
+        let reused = match k {
+            y::StmtKind::Reuse { name, .. } => Some(name),
+            _ => None,
+        };
+        let taken = c.whole.iter().chain(c.partial.iter().map(|(r, _)| r));
+        let mut roots: Vec<&String> = (taken.chain(reused))
             .filter(|r| self.lets.contains(*r))
             .collect();
         roots.sort();

@@ -30,10 +30,7 @@ fn rhs(r: &Rhs) -> Vec<&Name> {
     match r {
         Rhs::Atom(a) => name(a).into_iter().collect(),
         Rhs::Call(c) | Rhs::Propagate { call: c, .. } | Rhs::Try(c) => call_sinks(c).collect(),
-        Rhs::Ctor(Ctor::Named { fields, .. }) => {
-            fields.iter().filter_map(|(_, a)| name(a)).collect()
-        }
-        Rhs::Ctor(Ctor::Tuple(xs)) => xs.iter().filter_map(name).collect(),
+        Rhs::Ctor(c) => ctor(c),
         Rhs::Move(p)
         | Rhs::Dyn {
             copy: false,
@@ -53,6 +50,13 @@ fn rhs(r: &Rhs) -> Vec<&Name> {
         | Rhs::Copy(_)
         | Rhs::Dyn { copy: true, .. }
         | Rhs::Widen { copy: true, .. } => Vec::new(),
+    }
+}
+
+fn ctor(c: &Ctor) -> Vec<&Name> {
+    match c {
+        Ctor::Named { fields, .. } => fields.iter().filter_map(|(_, a)| name(a)).collect(),
+        Ctor::Tuple(xs) => xs.iter().filter_map(name).collect(),
     }
 }
 
@@ -111,7 +115,8 @@ pub fn consumed(k: &StmtKind) -> Vec<&Name> {
         StmtKind::Become(c) => call_sinks(c).collect(),
         StmtKind::With { handler, .. } => name(handler).into_iter().collect(),
         StmtKind::Drop(d) => vec![&d.name],
-        StmtKind::Reuse { name, .. } => vec![name],
+        // The local it reuses holds no value before it and the new one after.
+        StmtKind::Reuse { ctor: c, .. } => ctor(c),
         _ => Vec::new(),
     }
 }
@@ -557,7 +562,7 @@ impl RunsDrop {
 }
 
 /// `set` and every type of `m` that holds one of its types, in a field, a payload or a type argument.
-fn holders(m: &Module, mut set: HashSet<String>) -> HashSet<String> {
+pub fn holders(m: &Module, mut set: HashSet<String>) -> HashSet<String> {
     let last = |p: &Path| p.last().cloned().unwrap_or_default();
     loop {
         let before = set.len();
@@ -655,7 +660,7 @@ fn named_in(t: &Type, set: &HashSet<String>) -> bool {
     }
 }
 
-pub(crate) fn mentions(t: &Type, set: &HashSet<String>) -> bool {
+pub fn mentions(t: &Type, set: &HashSet<String>) -> bool {
     match t {
         Type::Named(n) => {
             n.path.last().is_some_and(|b| set.contains(b))

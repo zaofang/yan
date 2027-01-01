@@ -4903,3 +4903,8 @@ sections = "13.2"
 rows = "R1665"
 topic = "`@forbid(alloc)` accepts a list comprehension that is fused (R480, R1664) and is E900 at one that is built (RFC 0259 D3, #4837)"
 sections = "5.5, 5.7"
+
+[[entry]]
+rows = "R1666"
+topic = "drop specialization and reuse: `reuse x as Ctor` gives `x` the new value in the blocks of the old one, whose variant is known and whose owning fields have all moved (I001 otherwise); the drop of `x` moves up to a constructor of its type where no statement between can tell (RFC 0260, #4838)"
+sections = "3.5, 5.3"

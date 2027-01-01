@@ -83,6 +83,7 @@ mod intrinsic_args_tests;
 mod keeps;
 #[cfg(test)]
 mod keeps_tests;
+pub mod known;
 mod linear_targs;
 mod linear_ty;
 #[cfg(test)]

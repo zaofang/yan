@@ -257,6 +257,8 @@ pub(super) struct Types<'m> {
     pub(super) ctors: yan_check::own::Ctors,
     /// The types of the module's closure captures, for what a `once` body owns on entry.
     pub(super) captures: yan_core::bindings::CaptureTypes,
+    /// The variant each `drop` and `reuse` finds in its local, where it is known.
+    pub(super) known: yan_check::known::Variants,
     /// The layouts of the module's `@layout` types.
     pub(super) layouts: layout::Declared,
     /// The traits the module declares, whose capabilities have only handlers written in Yan (7.1).
@@ -273,6 +275,7 @@ pub fn default_layout(d: Decls, ty: &y::Type) -> R<Layout> {
         externs: HashMap::new(),
         ctors: Default::default(),
         captures: HashMap::new(),
+        known: HashMap::new(),
         layouts: layout::Declared::new(d, items.iter().map(|(n, _)| n.as_str())),
         traits: HashSet::new(),
     };
@@ -1074,6 +1077,7 @@ fn default_layout_query_shares_completed_nominal_shapes() {
         externs: HashMap::new(),
         ctors: Default::default(),
         captures: HashMap::new(),
+        known: HashMap::new(),
         layouts: Default::default(),
         traits: HashSet::new(),
     };
@@ -1137,6 +1141,7 @@ fn a_declared_recursive_ref_sum_boxes_its_recurrence() {
         externs: HashMap::new(),
         ctors: Default::default(),
         captures: HashMap::new(),
+        known: HashMap::new(),
         layouts: Default::default(),
         traits: HashSet::new(),
     };
@@ -1168,6 +1173,7 @@ mod declared_builtin_names {
             externs: HashMap::new(),
             ctors: Default::default(),
             captures: HashMap::new(),
+            known: HashMap::new(),
             layouts: Default::default(),
             traits: HashSet::new(),
         };

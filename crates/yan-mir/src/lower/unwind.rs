@@ -34,28 +34,29 @@ impl Fn<'_, '_> {
 
     /// `drop n` in a branch: a name of an enclosing frame waits for the `return` or `fail` that
     /// follows, so that it is dropped once.
-    pub(super) fn drop_stmt(&mut self, d: &y::Dropped) -> R<()> {
+    /// `variant` is what `n` holds there, where it is known.
+    pub(super) fn drop_stmt(&mut self, d: &y::Dropped, variant: Option<&y::Name>) -> R<()> {
         self.check_parts(d)?;
         if self.depth(&d.name) < self.task_starts.len() {
             self.deferred.push(d.clone());
         } else {
             self.forget_sides(&d.name);
-            self.drop_owned(d);
+            self.drop_owned(d, variant);
         }
         Ok(())
     }
 
     /// Drop `n`, under its flag if it has one: a drop list or a deferred drop names a flagged
     /// local that may have been moved (R871).
-    fn drop_owned(&mut self, d: &y::Dropped) {
+    fn drop_owned(&mut self, d: &y::Dropped, variant: Option<&y::Name>) {
         let n = &d.name;
         let Some(flag) = self.flags.get(n).and_then(|f| self.names.get(f)) else {
-            self.drop_name(d);
+            self.drop_name(d, variant);
             return self.mark_dropped(d);
         };
         let (set, unset) = self.branch(Operand::Local(flag.locals[0]));
         self.cur = set;
-        self.drop_name(d);
+        self.drop_name(d, variant);
         self.mark_dropped(d);
         self.goto(unset);
     }
@@ -63,7 +64,7 @@ impl Fn<'_, '_> {
     /// Drops deferred by [`Self::drop_stmt`] that no exit followed.
     pub(super) fn flush_deferred(&mut self) {
         for d in std::mem::take(&mut self.deferred) {
-            self.drop_owned(&d);
+            self.drop_owned(&d, None);
         }
     }
 
@@ -75,7 +76,7 @@ impl Fn<'_, '_> {
         for d in (0..=self.task_starts.len()).rev() {
             for n in &drops {
                 if self.depth(&n.name) == d {
-                    self.drop_owned(n);
+                    self.drop_owned(n, None);
                 }
             }
             if d == 0 {

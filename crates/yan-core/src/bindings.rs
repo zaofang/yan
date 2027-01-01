@@ -181,6 +181,17 @@ pub(crate) fn field(m: &Module, n: &Named, ctor: &str, f: &str) -> Option<Type> 
     Some(subst::apply(&field.ty, tparams, &n.args))
 }
 
+/// The fields of variant `v` of a value of type `n`, with their types there.
+pub fn variant_fields(m: &Module, n: &Named, v: &str) -> Option<Vec<(Name, Type)>> {
+    let ItemKind::Sum(s) = item(m, n)? else {
+        return None;
+    };
+    let v = s.variants.iter().find(|x| x.name == v)?;
+    let fields = v.fields.iter().flatten();
+    let at = |f: &Field| subst::apply(&f.ty, &s.tparams, &n.args);
+    Some(fields.map(|f| (f.name.clone(), at(f))).collect())
+}
+
 /// The join points a block jumps to that no block within it declares (`Block.jumpsOut`).
 fn jumps_out(b: &Block) -> Vec<&str> {
     let mut out = Vec::new();

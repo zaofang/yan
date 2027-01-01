@@ -34728,6 +34728,22 @@
    "exit": 0
   },
   {
+   "path": "yn/run/ownership/reuse_of_a_matched_value.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "5.3",
+    "3.5"
+   ],
+   "rows": [
+    "R1666"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "11 even 2 13 .\n3 0 3 .\n((. 1 .) 2 (. 3 .)) ((. 3 .) 2 (. 1 .))\n10 20 . | 1 2 .\n7 seven 7 .\n-4 5 9 . after 2\n",
+   "exit": 0
+  },
+  {
    "path": "yn/run/ownership/view_negative_index_panics.yn",
    "kind": "run",
    "milestone": "M3",
