@@ -320,7 +320,7 @@ pub extern "C" fn yan_rt_pool_flag() -> *const u64 {
 /// (RFC 0086 D8, #4828). The join frees what it took.
 #[unsafe(no_mangle)]
 pub extern "C-unwind" fn yan_rt_pool_stop() {
-    resume_unwind(Box::new(Stopped));
+    UNWINDS.start(Box::new(Stopped));
 }
 
 fn work(r: &Region) {
@@ -341,9 +341,15 @@ fn work(r: &Region) {
         }));
         let failed = match result {
             Ok(exit) => (exit != 0).then_some(Left::Exit(exit)),
-            Err(payload) if payload.is::<Stopped>() => None,
+            Err(payload) if payload.is::<Stopped>() => {
+                UNWINDS.end();
+                None
+            }
             Err(payload) => match payload.downcast::<ArmPanic>() {
-                Ok(panic) => Some(Left::Panic(*panic)),
+                Ok(panic) => {
+                    UNWINDS.end();
+                    Some(Left::Panic(*panic))
+                }
                 Err(payload) => resume_unwind(payload),
             },
         };
@@ -408,10 +414,61 @@ impl Blocks {
     }
 }
 
+/// The arms that unwind now, and whether the process ends. The program may end while arms still run
+/// ([`Region::wait`]), and C's `exit` forgets the unwind tables of a JIT: an arm that unwinds then
+/// would find none and abort the process (#5127).
+struct Unwinds {
+    running: AtomicUsize,
+    closed: AtomicBool,
+}
+
+static UNWINDS: Unwinds = Unwinds {
+    running: AtomicUsize::new(0),
+    closed: AtomicBool::new(false),
+};
+
+impl Unwinds {
+    /// Counts an arm that is about to unwind, unless the process ends.
+    fn enter(&self) -> bool {
+        self.running.fetch_add(1, SeqCst);
+        let open = !self.closed.load(SeqCst);
+        if !open {
+            self.end();
+        }
+        open
+    }
+
+    /// Unwinds the running arm with `payload`, or waits for the end of the process.
+    fn start(&self, payload: Box<dyn std::any::Any + Send>) -> ! {
+        if self.enter() {
+            resume_unwind(payload)
+        }
+        crate::os::wait_for_the_end()
+    }
+
+    /// The arm that unwound is at its worker.
+    fn end(&self) {
+        self.running.fetch_sub(1, SeqCst);
+    }
+
+    /// Lets no arm unwind from now on, and waits for those that do.
+    fn close(&self) {
+        self.closed.store(true, SeqCst);
+        while self.running.load(SeqCst) != 0 {
+            std::thread::yield_now();
+        }
+    }
+}
+
+/// Before the process exits: no arm unwinds after this.
+pub(crate) fn close() {
+    UNWINDS.close();
+}
+
 /// Transfer a Yan panic to the worker boundary. Outside an arm, the caller reports and exits.
 pub(crate) fn arm_failed(kind: &str, message: &str, code: i32) {
     if on_worker() {
-        resume_unwind(Box::new(ArmPanic {
+        UNWINDS.start(Box::new(ArmPanic {
             kind: kind.into(),
             message: message.into(),
             code,
@@ -497,9 +554,31 @@ mod tests {
     use super::*;
     use crate::abi::{leak, leak_list, yan_rt_list_free, yan_rt_list_push};
     use std::sync::Barrier;
-    use std::sync::atomic::AtomicBool;
     use std::sync::mpsc::{Sender, channel};
     use std::time::Duration;
+
+    /// The process exits between unwinds: after the last that runs, and before any other starts.
+    #[test]
+    fn the_exit_waits_for_an_arm_that_unwinds() {
+        let unwinds = Unwinds {
+            running: AtomicUsize::new(0),
+            closed: AtomicBool::new(false),
+        };
+        let caught = AtomicBool::new(false);
+        assert!(unwinds.enter());
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                while !unwinds.closed.load(SeqCst) {
+                    std::thread::yield_now();
+                }
+                assert!(!unwinds.enter());
+                caught.store(true, SeqCst);
+                unwinds.end();
+            });
+            unwinds.close();
+            assert!(caught.load(SeqCst));
+        });
+    }
 
     #[test]
     fn panic_cleanup_keeps_blocks_reachable_from_a_surviving_list() {
