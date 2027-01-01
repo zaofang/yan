@@ -31,6 +31,7 @@ mod decorators;
 mod defaults;
 mod derived;
 mod desugar;
+mod dup_items;
 mod ex_panics;
 mod exports;
 mod ffi;
@@ -95,6 +96,7 @@ pub use cap_names::check_yir as check_yir_capabilities;
 pub use config::{Config, config};
 pub use decor_marks::test_support;
 pub use desugar::{DepKind, DepName, Manifest, bind_abort, manifest, package_args, package_call};
+pub use dup_items::check_yir as check_yir_names;
 pub use exports::export_symbols;
 pub use package::{
     DepScope, Linking, ModuleOptions, PULLED, PackageEnv, UNIT, UnitNames, copied, link_pkg,
@@ -1360,6 +1362,7 @@ fn elaborate_linked_in(
     cap_names::check(m, &mut cx);
     let mut m = desugar::module(m, &mut cx);
     desugar::without_manifest(&mut m);
+    dup_items::check(&mut m, &mut cx);
     reify::surface(&m, &mut cx);
     tyapp::hoist(&mut m, &mut cx.links.homes);
     let reified_broken = reify::expand(&mut m, &mut cx)?;
@@ -1367,6 +1370,7 @@ fn elaborate_linked_in(
     expanded.broken.extend(reified_broken);
     attrfn::surface(&m, &mut cx);
     attrfn::expand(&mut m, &mut cx)?;
+    dup_items::check(&mut m, &mut cx);
     derived::expand(&mut m, &mut cx);
     if let Some(caps) = manifest.as_ref().and_then(|p| p.capabilities.as_ref()) {
         desugar::ceiling(&m, caps, &mut cx);
@@ -2063,39 +2067,12 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
         }
     }
     cx.set_module_options(own);
-    let mut first = HashMap::new();
     for it in &m.items {
         cx.set_module_options(cx.links.item_options(it, own));
         match &it.kind {
-            j::ItemKind::Func(f)
-                if g.fns.contains_key(&f.name) || g.free_subs.contains_key(&f.name) =>
-            {
-                cx.err(
-                    "E250",
-                    f.name_span,
-                    &f.name,
-                    yan_diag::message("E250", &[("name", &f.name)]),
-                );
-                if let Some(&at) = first.get(&f.name) {
-                    cx.label(at, &yan_diag::message("E250.label_first_defined", &[]));
-                }
-            }
             j::ItemKind::Sub(f) => {
-                if g.fns.contains_key(&f.name) || g.free_subs.contains_key(&f.name) {
-                    cx.err(
-                        "E250",
-                        f.name_span,
-                        &f.name,
-                        yan_diag::message("E250", &[("name", &f.name)]),
-                    );
-                    if let Some(&at) = first.get(&f.name) {
-                        cx.label(at, &yan_diag::message("E250.label_first_defined", &[]));
-                    }
-                } else {
-                    lower::subscript::check_yields(f, cx);
-                    first.insert(f.name.clone(), f.name_span);
-                    g.free_subs.insert(f.name.clone(), f.clone());
-                }
+                lower::subscript::check_yields(f, cx);
+                g.free_subs.insert(f.name.clone(), f.clone());
             }
             j::ItemKind::Func(f)
                 if f.tparams
@@ -2133,7 +2110,6 @@ fn collect(g: &mut Globals, m: &j::Module, cx: &mut Cx) -> R<()> {
                 cx.ffi = outer;
                 let s = s?;
                 g.fns.insert(f.name.clone(), s);
-                first.insert(f.name.clone(), f.name_span);
                 if it.decorators.iter().any(|d| d.path == ["deprecated"]) {
                     g.deprecated.insert(f.name.clone());
                 }

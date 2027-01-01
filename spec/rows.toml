@@ -1832,6 +1832,11 @@ topic = "N34 reads `xs.pop(i)` as `remove_at(i)` and `d.pop(k)` as `dict.remove(
 sections = "14.4, 17.3"
 
 [[entry]]
+rows = "R1652"
+topic = "a module declares a name once: a second type or trait of a name, or a second function, subscript, constant, foreign item or constructor (a class, a newtype, a variant), written or added by an attribute, is E250 at its name, also in Yan Core, and the name means the first for the rest of the check; two sums may declare one variant (R1110), and an alias or a trait may share a name with a function (#5106)"
+sections = "17.2, 25"
+
+[[entry]]
 rows = "R1028"
 topic = "method resolution searches the receiver type's declaring module before the current module, so a module function never captures a method call on a std type (replaces the current-module-first order of R348; #1404)"
 sections = "17.2"

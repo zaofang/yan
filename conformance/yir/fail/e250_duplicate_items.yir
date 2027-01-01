@@ -1,0 +1,38 @@
+-- spec: 17.2
+-- rows: R1652
+-- note: in Yan Core a second record, sum, function or constant of a name is at the item, and so is a function or a sum with the name of an earlier constructor; two sums may have one variant
+-- expect: E250 at 15:1
+-- expect: E250 at 19:1
+-- expect: E250 at 25:1
+-- expect: E250 at 30:1
+-- expect: E250 at 34:1
+-- expect: E250 at 38:1
+module conf.e250_duplicate_items
+
+record P { a: i64 }
+
+
+record P { b: i64 }
+
+sum S { A, B }
+
+sum S { C, D }
+
+fn f() -> i64 {
+    ret 1
+}
+
+fn f() -> i64 {
+    ret 2
+}
+
+const K: i64 = 1
+const K: i64 = 2
+
+record C { a: i64 }
+
+fn C(let a: i64) -> i64 {
+    ret a
+}
+
+sum T { A, C }

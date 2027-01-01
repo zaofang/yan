@@ -298,6 +298,7 @@ impl Conv {
                                 Ok(Variant {
                                     attrs: v.decorators.iter().map(attr).collect::<R<_>>()?,
                                     name: v.name.clone(),
+                                    name_span: NO,
                                     fields: v.fields.iter().map(field).collect::<R<_>>()?,
                                     span: NO,
                                 })

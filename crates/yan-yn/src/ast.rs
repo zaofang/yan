@@ -215,6 +215,7 @@ pub struct Field {
 pub struct Variant {
     pub attrs: Vec<Attr>,
     pub name: Name,
+    pub name_span: Span,
     pub fields: Vec<Field>,
     pub span: Span,
 }

@@ -102,7 +102,7 @@ This is the complete registry of diagnostic codes for 0.1.0. Codes keep their me
 | E231 | retired (R214): unused bindings and parameters are lint W812 | 14.1 |
 | E240 | missing parameter or return annotation | 14.1 |
 | E241 | annotation needed: inference would need search | 10.1 |
-| E250 | two functions of one name at one method-resolution step, at the call where two traits give the method (R1611) | 17.2 |
+| E250 | two items of one name in a module, at the second (R1652), or two functions of one name at one method-resolution step, at the call where two traits give the method (R1611) | 17.2 |
 | E251 | capability set includes itself, directly or through another set (R431) new | 7.1 |
 | E260 | stage-0 panic (with stage-0 backtrace and use site) *new* | 10.4 |
 | E261 | stage-0 step, heap or depth budget exceeded, or a type-function application that depends on its own result (R942) *new* | 10.4 |

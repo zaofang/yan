@@ -858,7 +858,7 @@ impl<'a> Parser<'a> {
     fn variant(&mut self) -> P<Variant> {
         let start = self.span();
         let attrs = self.inline_attrs()?;
-        let (name, _) = self.type_name()?;
+        let (name, name_span) = self.type_name()?;
         self.expect_p("(")?;
         let mut fields = Vec::new();
         while !self.is_p(")") {
@@ -871,6 +871,7 @@ impl<'a> Parser<'a> {
         Ok(Variant {
             attrs,
             name,
+            name_span,
             fields,
             span: self.since(start),
         })

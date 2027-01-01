@@ -1,0 +1,32 @@
+-- spec: 17.2
+-- rows: R1652
+-- note: a second record, sum, trait or constant of a name is at its name, and so is a variant or a newtype with the name of an earlier constructor; two sums may have one variant, and `main` is checked with the first of each
+-- expect: E250 at 12:6
+-- expect: E250 at 15:6
+-- expect: E250 at 20:7
+-- expect: E250 at 24:5
+-- expect: E250 at 27:16
+-- expect: E250 at 30:6
+
+type P = { a: int }
+type P = { b: str }
+
+type S = A() | B()
+type S = C() | D()
+
+trait Sized
+  size(self) -> int
+
+trait Sized
+  width(self) -> int
+
+let k: int = 1
+let k: int = 2
+
+type C = { a: int }
+type T = E() | C(k: str)
+
+type U = E() | F()
+type F = newtype[int]
+
+main() uses io = io.print("\(P(a: 1).a + k)")

@@ -1,0 +1,54 @@
+# spec: 17.2
+# rows: R1652
+# note: a class, a newtype and a variant are constructors, so a function, a class or a variant that takes the name of one, or of an earlier function, is at its name; two sums may have one variant, a sum a variant of its own name, and an alias and a function one name, and `main` is checked with the first of each
+# expect: E250 at 15:5
+# expect: E250 at 22:5
+# expect: E250 at 29:5
+# expect: E250 at 37:22
+# expect: E250 at 42:7
+
+
+class C:
+    a: int
+
+
+def C(a: int) -> int:
+    return a + 100
+
+
+type M = newtype[int]
+
+
+def M(a: int) -> int:
+    return a + 100
+
+
+type T = E(k: int) | F(k: int)
+
+
+def E(k: int) -> int:
+    return k + 100
+
+
+def G(k: int) -> int:
+    return k + 100
+
+
+type U = F(k: str) | G(k: int)
+
+type W = W(k: int) | X(k: int)
+
+
+class X:
+    k: int
+
+
+type L2 = list[int]
+
+
+def L2() -> int:
+    return 1
+
+
+def main() uses io:
+    io.print(f"{C(a=1).a + L2()} {E(k=1)} {U.G(k=1)} {W(k=1)}")

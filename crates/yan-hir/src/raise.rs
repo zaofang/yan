@@ -704,6 +704,7 @@ fn item(it: &y::Item, std: &dyn Std, marks: &Marks) -> R<Option<Item>> {
                             Ok(Variant {
                                 decorators: Vec::new(),
                                 name: v.name.clone(),
+                                name_span: Span::default(),
                                 fields: v.fields.iter().flatten().map(field).collect::<R<_>>()?,
                             })
                         })

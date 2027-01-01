@@ -830,6 +830,7 @@ fn load_ordered(db: &dyn Db, file: SourceFile, reverse: bool) -> Result<Loaded, 
             let name = file.path(db).display().to_string();
             let mut d = yan_elab::check_std_declarations(&name, &m);
             d.extend(yan_elab::check_yir_capabilities(&name, &m));
+            d.extend(yan_elab::check_yir_names(&name, &m));
             // The std bodies its calls reach, as the elaborator links them for Yan Agent (#3968).
             let linked = yan_elab::std_bodies(&m);
             m.items.extend(linked);

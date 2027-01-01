@@ -196,7 +196,7 @@ pub(crate) fn entry_span(cx: &Cx, name: Span, n: &str) -> Span {
 }
 
 /// The span of the whole word `w` on the line of `at`, after the first `after` on it, or `at`.
-fn word_span(cx: &Cx, at: Span, w: &str, after: &str) -> Span {
+pub(crate) fn word_span(cx: &Cx, at: Span, w: &str, after: &str) -> Span {
     let line = cx.src.lines().nth(at.line as usize - 1).unwrap_or("");
     let from = line.find(after).map_or(0, |k| k + after.len());
     let Some(k) = word_at(line, from, w) else {

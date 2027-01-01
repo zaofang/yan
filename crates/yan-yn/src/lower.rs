@@ -769,6 +769,7 @@ impl Lower<'_> {
                         Ok(h::Variant {
                             decorators: v.attrs.iter().map(|a| self.attr(a)).collect::<R<_>>()?,
                             name: v.name.clone(),
+                            name_span: v.name_span,
                             fields: v.fields.iter().map(|f| self.field(f)).collect::<R<_>>()?,
                         })
                     })

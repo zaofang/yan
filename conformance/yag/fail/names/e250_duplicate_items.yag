@@ -1,0 +1,50 @@
+# spec: 17.2
+# rows: R1652
+# note: a second class, sum, newtype, alias, trait or constant of a name is at its name, whatever kind the first is; the trait `Sized` and the function `sized` are two names, and `main` is checked with the first of each
+# expect: E250 at 17:7
+# expect: E250 at 22:6
+# expect: E250 at 25:6
+# expect: E250 at 28:6
+# expect: E250 at 35:7
+# expect: E250 at 39:6
+# expect: E250 at 42:1
+
+
+class P:
+    a: int
+
+
+class P:
+    b: str
+
+
+type S = A() | B()
+type S = C() | D()
+
+type N = newtype[int]
+type N = newtype[str]
+
+type L = list[int]
+type L = list[str]
+
+
+trait Sized:
+    def size(self: Self) -> int: ...
+
+
+trait Sized:
+    def width(self: Self) -> int: ...
+
+
+type Sized = int
+
+K: int = 1
+K: int = 2
+
+
+def sized() -> int:
+    return K
+
+
+def main() uses io:
+    io.print(f"{P(a=1).a + sized()}")

@@ -1037,6 +1037,7 @@ pub(crate) fn items(p: &Protocol, vis: j::Vis, at: Span) -> Vec<j::Item> {
                 .map(|(_, t, v)| j::Variant {
                     decorators: Vec::new(),
                     name: v,
+                    name_span: at,
                     fields: t.map(|t| vec![field("value", t, at)]).unwrap_or_default(),
                 })
                 .collect();
@@ -1163,6 +1164,7 @@ pub(crate) fn items(p: &Protocol, vis: j::Vis, at: Span) -> Vec<j::Item> {
                                 j::Variant {
                                     decorators: Vec::new(),
                                     name: p.got_variant(r, k, l),
+                                    name_span: at,
                                     fields: fs,
                                 }
                             })

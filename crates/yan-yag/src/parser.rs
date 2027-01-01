@@ -828,12 +828,14 @@ impl Parser {
                     variants.push(Variant {
                         decorators: Vec::new(),
                         name: n.clone(),
+                        name_span: m.items[at].name_span,
                         fields: r.fields.clone(),
                     });
                 } else if !declared(n) && type_row(n, Surface::Yag).is_none() {
                     variants.push(Variant {
                         decorators: Vec::new(),
                         name: n.clone(),
+                        name_span: m.items[i].name_span,
                         fields: Vec::new(),
                     });
                 } else {
@@ -1841,6 +1843,7 @@ impl Parser {
     }
 
     fn variant(&mut self) -> P<Variant> {
+        let name_span = self.span();
         let name = self.name()?;
         self.expect_op("(")?;
         let mut fields = Vec::new();
@@ -1854,6 +1857,7 @@ impl Parser {
         Ok(Variant {
             decorators: Vec::new(),
             name,
+            name_span,
             fields,
         })
     }
