@@ -139,6 +139,7 @@ rt_fns! {
     RecStart = "rec_start" / 1 -> 1,
     RecThrough = "rec_through" / 3 -> 0,
     RecPart = "rec_part" / 2 -> 1,
+    RecBuild = "rec_build" / 2 -> 0,
     ReplayNew = "replay_new" / 2 -> 1,
     ReplayDiv = "replay_div" / 1 -> 1,
     RandNextOp = "rand_next_op" / 1 -> 1,
@@ -576,7 +577,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 367, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 368, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]
