@@ -1,0 +1,4 @@
+spec = "3.5"
+rows = ["R1656"]
+as = "yag"
+note = "`@export` of Yan Core always has the C name; a surface writes it only where it is not the name of the function"

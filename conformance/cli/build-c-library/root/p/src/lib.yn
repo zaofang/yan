@@ -1,0 +1,12 @@
+--- Three times `n`, and the length of a text that the library made.
+@export(name: "yan_triple")
+pub triple(n: i64) -> i64 =
+  ex triple(2) == 12
+  let text = "six\(n)ty"
+  n * 3 + text.byte_len() + util.zero()
+
+--- One more than `n`.
+@export
+pub next_after(n: i64) -> i64 =
+  ex next_after(1) == 2
+  n + 1

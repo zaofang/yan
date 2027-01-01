@@ -79,6 +79,12 @@ Yan has no stable Yan Core-to-Yan ABI. The stable binary boundary is the C ABI u
 
 `@export` (optionally `@export(name=...)`) on a `pub` item whose signature uses only profile types is legal in Yan Agent and Yan (E907 otherwise). A `uses none` export is a plain C function. An export that uses capabilities takes a leading `yan_world *`, built by the host from explicit grants (directories, network targets, scheduler) and binding std's hosted handlers; it is the only source of host handlers besides the platform (R672).
 
+**Libraries (R1654).** `yan build --emit staticlib -o OUT F` writes an archive that holds the code of F and the runtime, and `--emit cdylib` a shared library. C has the `main`: a `main` in F is left out. Either has, under its C name, each `@export` function of F and of every module linked with it, in its package or another, called or not; without one the build is a tool failure. A shared library has no other name that another program or library can bind to. An executable has no C name but `main`. Libraries are built for the host only.
+
+**The first call (R1655).** C may call any export first, from any thread, and calls nothing before it: the library gets ready on that call, once. It installs no signal handler. A panic in an export writes its message and ends the process with status 101, as in a program.
+
+**C names (R1656).** The C name of an export is its `name`, or without one the function's own. It has ASCII letters, digits and `_`, does not start with a digit or `_`, and is no keyword of C. It is also no name that a C program or the runtime has already, since the linker would put the export in its place: not `main`, no function or object of the C libraries of Linux and macOS (`free`, `write`, `memcpy`), and none that starts with `yan_rt_`, `blake3_` or `cr_`. These names are one list for every target (`crates/yan-core/src/c_names.txt`), so `yan check` gives one answer everywhere. Any other name is E907. An export whose name an extern block of the linked modules has is E909. In Yan Core the function carries `@export("name")` (3.5), with E146 for a name that the surfaces refuse.
+
 **Bindings.** `yan bind --lang c`, `rust` or `python` generates from the export set: a C header with `_Static_assert` on every size, alignment and offset; a Rust `-sys` crate plus a safe crate (slices, lifetimes from `from`, Drop, Result, Send and Sync); a CPython extension.
 
 **Python extensions** are built on the CPython Limited API: abi3 wheels (3.12+) and abi3t wheels (3.15+), the PEP 793 entry point, PEP 697 type data, vectorcall and `.pyi` stubs. Modules whose exports are Sync or `uses none` declare `Py_MOD_GIL_NOT_USED`. Scalar views use the buffer protocol, tables and columns the Arrow PyCapsule interface, arrays DLPack. `fail E` raises a generated exception class; a panic aborts.
@@ -87,7 +93,7 @@ Yan has no stable Yan Core-to-Yan ABI. The stable binary boundary is the C ABI u
 
 ### 12.8 Linking
 
-The manifest's `native` table sets static or dynamic linking per target and may list C sources, compiled with the toolchain's pinned clang (section 19.5). Windows imports need no import libraries. Native libraries that first-party packages bind (ICU4X for `@yan/i18n`) ship inside the toolchain, built reproducibly with it under the audits of 19.6; packages carry no Rust sources or prebuilt binaries (R639). Internal symbols are hash-mangled with hidden visibility; duplicate export names are E909 at link time. `@weak` gives an `Option[fn ...]`.
+The manifest's `native` table sets static or dynamic linking per target and may list C sources, compiled with the toolchain's pinned clang (section 19.5). Windows imports need no import libraries. Native libraries that first-party packages bind (ICU4X for `@yan/i18n`) ship inside the toolchain, built reproducibly with it under the audits of 19.6; packages carry no Rust sources or prebuilt binaries (R639). Internal symbols are hash-mangled with hidden visibility; duplicate export names are E909 at link time, as is an export with an extern item's name (R1656). `@weak` gives an `Option[fn ...]`.
 
 ### 12.9 Inline assembly
 

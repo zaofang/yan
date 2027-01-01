@@ -50,7 +50,8 @@ fn program(words: i128, tys: &[Ty], insts: Vec<Inst>) -> Program {
                 block(Vec::new(), Term::Panic("unreachable")),
             ],
         }],
-        main: 0,
+        main: Some(0),
+        exports: Vec::new(),
         strings: Vec::new(),
     }
 }

@@ -1,7 +1,11 @@
 --- Prints a program as canonical MIR text (RFC 0097), byte for byte as `crates/yan-mir/src/text.rs` does.
 
 pkg program(m: mir.Program) -> str uses none =
-  var out = ["mir 1\nmain fn\(m.main)\n"]
+  var out = ["mir 1\n"]
+  if m.main is Some(main)
+    out.append("main fn\(main)\n")
+  for e in m.exports
+    out.append("export \(quoted(e.symbol)) fn\(e.id)\n")
   for i in range(len(m.strings))
     out.append("str \(i) \(quoted(m.strings[i]))\n")
   for i in range(len(m.funcs))

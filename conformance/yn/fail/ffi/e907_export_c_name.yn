@@ -1,0 +1,64 @@
+-- spec: 12.7
+-- rows: R1656
+-- note: an export's C name is a C identifier that no program has already, whether `name` gives it or the function does; a word of Yan or a name that only starts like the runtime's is fine
+-- expect: E907 at 14:5
+-- expect: E907 at 20:5
+-- expect: E907 at 26:5
+-- expect: E907 at 32:5
+-- expect: E907 at 38:5
+-- expect: E907 at 44:5
+-- expect: E907 at 50:5
+
+--- A hyphen is no part of a C name.
+@export(name: "my-add")
+pub add(a: i64) -> i64 =
+  ex add(1) == 1
+  a
+
+--- Nor does one start with a digit.
+@export(name: "2nd")
+pub second(a: i64) -> i64 =
+  ex second(1) == 1
+  a
+
+--- It is not empty.
+@export(name: "")
+pub empty(a: i64) -> i64 =
+  ex empty(1) == 1
+  a
+
+--- The host program has a `main`.
+@export(name: "main")
+pub entry(a: i64) -> i64 =
+  ex entry(1) == 1
+  a
+
+--- The runtime's names.
+@export
+pub yan_rt_add(a: i64) -> i64 =
+  ex yan_rt_add(1) == 1
+  a
+
+--- Letters are ASCII ones.
+@export(name: "soma_é")
+pub sum_of(a: i64) -> i64 =
+  ex sum_of(1) == 1
+  a
+
+--- C has the word already.
+@export(name: "return")
+pub back(a: i64) -> i64 =
+  ex back(1) == 1
+  a
+
+--- A word of Yan.
+@export(name: "match")
+pub matched(a: i64) -> i64 =
+  ex matched(1) == 1
+  a
+
+--- Not the runtime's prefix.
+@export(name: "yan_rtx")
+pub near(a: i64) -> i64 =
+  ex near(1) == 1
+  a

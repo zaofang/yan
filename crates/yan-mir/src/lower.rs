@@ -33,6 +33,7 @@ mod entry;
 mod env;
 mod error;
 mod exits;
+pub mod export;
 mod extern_call;
 mod fault;
 mod fields;
@@ -186,7 +187,7 @@ pub fn lower(m: &y::Module) -> R<Program> {
 
 /// [`lower`], with the plain `par` blocks whose arms stay off the worker pool.
 pub fn lower_reporting(m: &y::Module) -> R<(Program, Vec<crate::pool::Inline>)> {
-    lower_in(m, m, BuildMode::CheckedAll)
+    lower_in(m, m, BuildMode::CheckedAll, Made::Program)
 }
 
 /// [`lower_reporting`] for build mode `mode`, which decides which contracts run (8.5), of `m`
@@ -195,6 +196,7 @@ pub fn lower_in(
     m: &y::Module,
     written: &y::Module,
     mode: BuildMode,
+    made: Made,
 ) -> R<(Program, Vec<crate::pool::Inline>)> {
     let mut types = Types {
         recs: HashMap::new(),
@@ -278,7 +280,15 @@ pub fn lower_in(
         sources.push(Some(f.path.join(".")));
         defs.push(f);
     }
-    let main = *by_name.get("main").ok_or("no `fn main` in the module")?;
+    let main = match made {
+        Made::Program => Some(*by_name.get("main").ok_or("no `fn main` in the module")?),
+        Made::Library => None,
+    };
+    // Nothing calls a program by a C name.
+    let exported = match made {
+        Made::Program => Vec::new(),
+        Made::Library => export::of(m),
+    };
     let costing = defs.iter().any(|f| {
         f.contracts
             .iter()
@@ -305,15 +315,32 @@ pub fn lower_in(
         lazies: lazy_item::Items::of(m),
         traits: yan_core::trait_call::Traits::of(m),
     });
-    let main = mono.borrow_mut().instance(&types, main)?;
-    let main = if mono.borrow().sigs[main as usize].fails {
-        mono.borrow_mut().entry(main)
-    } else {
-        main
-    };
+    let main = main.map(|main| {
+        let main = mono.borrow_mut().instance(&types, main)?;
+        let fails = mono.borrow().sigs[main as usize].fails;
+        R::Ok(match fails {
+            true => mono.borrow_mut().entry(main),
+            false => main,
+        })
+    });
+    let main = main.transpose()?;
+    let mut exports = Vec::new();
+    // What is refused here, `yan build` reports (`refused_exports`).
+    for e in exported {
+        let Ok(sig) = e.sig else { continue };
+        let mut mono = mono.borrow_mut();
+        let def = mono.by_name[&key(&e.f.path, &[])];
+        let to = mono.instance(&types, def)?;
+        let func = mono.c_entry(callback::Entry::Export(sig, to));
+        exports.push(crate::Export {
+            symbol: e.symbol.to_owned(),
+            func,
+        });
+    }
     let mut prog = Program {
         funcs: Vec::new(),
         main,
+        exports,
         strings: Vec::new(),
     };
     // Instances are lowered in id order; lowering one can add more.
@@ -1375,7 +1402,7 @@ mod selftest {
         let (m, d) = yan_core::parse("t.yir", src);
         assert!(d.is_empty());
         let p = lower(&m.unwrap()).expect("lowers");
-        let f = &p.funcs[p.main as usize];
+        let f = &p.funcs[p.main.expect("a `main`") as usize];
         assert!(
             f.blocks
                 .iter()
@@ -1393,7 +1420,7 @@ mod selftest {
         let (m, d) = yan_core::parse("t.yir", src);
         assert!(d.is_empty(), "{d:?}");
         let p = lower(&m.unwrap()).expect("lowers");
-        p.funcs[p.main as usize]
+        p.funcs[p.main.expect("a `main`") as usize]
             .blocks
             .iter()
             .flat_map(|b| &b.insts)
@@ -1421,7 +1448,7 @@ mod selftest {
             let (m, d) = yan_core::parse("t.yir", &src);
             assert!(d.is_empty(), "{d:?}");
             let p = lower(&m.unwrap()).expect("lowers");
-            p.funcs[p.main as usize]
+            p.funcs[p.main.expect("a `main`") as usize]
                 .blocks
                 .iter()
                 .flat_map(|b| &b.insts)
@@ -1488,7 +1515,7 @@ mod selftest {
         let (m, d) = yan_core::parse("t.yir", src);
         assert!(d.is_empty());
         let p = lower(&m.unwrap()).expect("lowers");
-        let f = &p.funcs[p.main as usize];
+        let f = &p.funcs[p.main.expect("a `main`") as usize];
         let fields = f
             .blocks
             .iter()
@@ -1561,7 +1588,7 @@ mod selftest {
         );
         assert!(d.is_empty(), "{d:?}");
         let p = lower(&m.unwrap()).expect("lowers");
-        let f = &p.funcs[p.main as usize];
+        let f = &p.funcs[p.main.expect("a `main`") as usize];
         assert_eq!(f.locals[..4], [I64, I64, Ty::F64, Ty::Bool]);
     }
 

@@ -1,0 +1,7 @@
+pkg zero() -> int = 0
+
+--- Nothing in the package calls it.
+@export
+pub yan_half(n: i64) -> i64 =
+  ex yan_half(8) == 4
+  n // 2

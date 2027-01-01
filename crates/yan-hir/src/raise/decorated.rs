@@ -1,5 +1,5 @@
-//! Item decorators that elaboration reads and Yan Core does not keep: `@capability`, `@export`,
-//! `@messages`, `@deny`, `@help` and `@prove`, and every decorator of a method (#2808). Each rides on its item as a `Decorator` mark, which raise
+//! Item decorators that elaboration reads and Yan Core does not keep as written: `@capability`,
+//! `@export`, `@messages`, `@deny`, `@help` and `@prove`, and every decorator of a method (#2808). Each rides on its item as a `Decorator` mark, which raise
 //! prints at its written position while it fits the item; one that does not is dropped. A trait
 //! that a function of the module takes as a `cap` is a capability whatever the marks say, so it
 //! prints `@capability` without one, as a raise without marks must (R842).
@@ -37,8 +37,15 @@ pub(super) fn declare(m: &y::Module) {
 }
 
 /// Inserts the decorators of `it`'s `Decorator` marks into `out` at their written positions,
-/// each while it fits `kind`; `derived` are the traits its `@derive` prints.
-pub(super) fn insert(marks: &Marks, kind: &ItemKind, derived: &[String], out: &mut Vec<Decorator>) {
+/// each while it fits `kind`; `derived` are the traits its `@derive` prints. `exported` is the C name
+/// that Yan Core has for it, so an `@export` with another is not the one that it was made from.
+pub(super) fn insert(
+    marks: &Marks,
+    kind: &ItemKind,
+    derived: &[String],
+    exported: Option<&str>,
+    out: &mut Vec<Decorator>,
+) {
     let mut found = marks.root(|m| match m {
         Mark::Decorator(k, n, args) => Some((*k, n.clone(), args.clone())),
         _ => None,
@@ -50,6 +57,26 @@ pub(super) fn insert(marks: &Marks, kind: &ItemKind, derived: &[String], out: &m
     };
     if capability && !found.iter().any(|(_, n, _)| n == "capability") {
         found.push((0, "capability".into(), None));
+    }
+    if let ItemKind::Func(f) = kind {
+        let given = |args: &Option<Vec<DecoratorArg>>| match args.as_deref() {
+            Some([DecoratorArg { value, .. }]) => match value {
+                DecoratorValue::Str(s) | DecoratorValue::Name(s) => s.clone(),
+            },
+            _ => f.name.clone(),
+        };
+        found.retain(|(_, n, args)| n != "export" || exported == Some(&*given(args)));
+        if let Some(symbol) = exported.filter(|_| !found.iter().any(|(_, n, _)| n == "export")) {
+            let name = DecoratorArg {
+                name: Some("name".into()),
+                value: DecoratorValue::Str(symbol.into()),
+            };
+            found.push((
+                out.len(),
+                "export".into(),
+                (symbol != f.name).then(|| vec![name]),
+            ));
+        }
     }
     found.sort_by_key(|(k, _, _)| *k);
     for (k, n, args) in found {

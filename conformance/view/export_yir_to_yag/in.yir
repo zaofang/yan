@@ -1,0 +1,11 @@
+module export_yir_to_yag
+
+@export("yan_a")
+pub fn a(let n: i64) -> i64 {
+    ret n
+}
+
+@export("yan_b")
+pub fn yan_b(let n: i64) -> i64 {
+    ret n
+}

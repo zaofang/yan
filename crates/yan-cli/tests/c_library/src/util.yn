@@ -1,0 +1,7 @@
+--- Six times `n`. The package has no call of it.
+@export
+pub yan_six(n: i64) -> i64 =
+  ex yan_six(2) == 12
+  n * 6
+
+pkg twice(n: int) -> int = n * 2

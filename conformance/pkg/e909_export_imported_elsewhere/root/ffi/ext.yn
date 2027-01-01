@@ -1,0 +1,7 @@
+unsafe extern "C" lib sum link "sum"
+  safe sum_all(x: i64) -> i64 uses none
+
+--- The library's sum.
+pub total(x: i64) -> i64 =
+  ex total(3) == 6
+  sum_all(x)

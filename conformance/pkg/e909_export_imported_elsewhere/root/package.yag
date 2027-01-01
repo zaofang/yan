@@ -1,0 +1,9 @@
+package: Package = Package(
+    name="@conf/e909_export_imported_elsewhere",
+    version="0.1.0",
+    edition="next",
+    yan="1.x",
+    platform="cli",
+    capabilities=["io", "sum"],
+    allow_ffi=["@conf/e909_export_imported_elsewhere"],
+)

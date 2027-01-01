@@ -7,11 +7,34 @@
 use super::*;
 use crate::ffi::{Callback, Scalar};
 
-/// A function made for C to call, by the closure's shape.
+/// A function made for C to call.
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub(super) enum Entry {
+    /// Calls a closure of the shape.
     Call(Callback, Shape),
+    /// Drops one.
     Drop(Shape),
+    /// Calls a function of the program, which C knows by name (`export.rs`).
+    Export(Callback, FuncId),
+}
+
+impl Mono<'_> {
+    pub(super) fn c_entry(&mut self, e: Entry) -> FuncId {
+        if let Some(id) = self.callbacks.get(&e) {
+            return *id;
+        }
+        let id = self.sigs.len() as FuncId;
+        // Only C calls it, so no Yan call reads its signature.
+        self.sigs.push(Sig {
+            params: Vec::new(),
+            ok: Shape::Scalar(Ty::Unit),
+            ret: Shape::Scalar(Ty::Unit),
+            fails: false,
+        });
+        self.todo.push(Todo::Callback(e.clone()));
+        self.callbacks.insert(e, id);
+        id
+    }
 }
 
 impl Fn<'_, '_> {
@@ -38,33 +61,26 @@ impl Fn<'_, '_> {
     }
 
     fn entry_id(&mut self, e: Entry) -> FuncId {
-        let mut m = self.mono.borrow_mut();
-        if let Some(id) = m.callbacks.get(&e) {
-            return *id;
-        }
-        let id = m.sigs.len() as FuncId;
-        // Only C calls it, so no Yan call reads its signature.
-        m.sigs.push(Sig {
-            params: Vec::new(),
-            ok: Shape::Scalar(Ty::Unit),
-            ret: Shape::Scalar(Ty::Unit),
-            fails: false,
-        });
-        m.todo.push(Todo::Callback(e.clone()));
-        m.callbacks.insert(e, id);
-        id
+        self.mono.borrow_mut().c_entry(e)
     }
 
     pub(super) fn callback(mut self, e: &Entry) -> R<Func> {
         let sig = match e {
-            Entry::Call(sig, _) => sig.params.clone(),
+            Entry::Call(sig, _) | Entry::Export(sig, _) => sig.params.clone(),
             Entry::Drop(_) => Vec::new(),
         };
-        let params: Vec<Local> = sig.iter().map(|c| self.local(c_type(*c))).collect();
-        let context = Operand::Local(self.local(Ty::Ptr));
+        let mut params: Vec<Local> = sig.iter().map(|c| self.local(c_type(*c))).collect();
+        let values = params.len();
+        if !matches!(e, Entry::Export(..)) {
+            params.push(self.local(Ty::Ptr));
+        }
+        let context = Operand::Local(params.last().copied().unwrap_or_default());
         self.cur = self.block_new();
         let (name, ret) = match e {
-            Entry::Call(sig, s) => ("callback", self.callback_call(sig, s, &params, &context)?),
+            Entry::Call(sig, s) => (
+                "callback",
+                self.callback_call(sig, s, &params[..values], &context)?,
+            ),
             Entry::Drop(s) => {
                 let closure = self.read(&At::Words(context.clone(), 0), s);
                 self.glue(s, &closure);
@@ -72,12 +88,13 @@ impl Fn<'_, '_> {
                 self.finish(Term::Return(vec![Operand::Unit]));
                 ("callback.drop", Ty::Unit)
             }
+            Entry::Export(sig, f) => ("export", self.export_call(sig, *f, &params)?),
         };
         Ok(Func {
             unsafe_fn: false,
             allocator: None,
             name: name.into(),
-            params: params.len() as u32 + 1,
+            params: params.len() as u32,
             inout: Vec::new(),
             ret: vec![ret],
             locals: self.locals,
@@ -139,15 +156,38 @@ impl Fn<'_, '_> {
             params: tys,
             ret: ret.tys(),
         });
-        let r = Self::ops(&r);
-        let r = match sig.ret {
+        self.hand_to_c(sig, &r)
+    }
+
+    /// Calls function `f` of the program with what C passed in `params`, and returns its result to
+    /// C; the result's type.
+    fn export_call(&mut self, sig: &Callback, f: FuncId, params: &[Local]) -> R<Ty> {
+        let of = self.sig(f);
+        let mut args = Vec::new();
+        for ((c, p), (_, s)) in sig.params.iter().zip(params).zip(&of.params) {
+            let p = self.narrowed(*c, Operand::Local(*p));
+            args.extend(self.c_value(Some(*c), p, s));
+        }
+        let r = self.var(of.ret);
+        self.emit(Inst::Call {
+            dst: r.locals.clone(),
+            func: f,
+            args,
+        });
+        self.hand_to_c(sig, &r)
+    }
+
+    /// Returns `r` to C; its type there.
+    fn hand_to_c(&mut self, sig: &Callback, r: &Var) -> R<Ty> {
+        let v = Self::ops(r);
+        let v = match sig.ret {
             None => Operand::Unit,
-            Some(Scalar::NullablePtr) => self.nullable(r, ret)?,
-            Some(Scalar::Bool) => self.pick(r[0].clone(), Operand::Int(1), Operand::Int(0)),
-            Some(Scalar::Enum(_)) => self.enum_int(r, ret),
-            Some(_) => r[0].clone(),
+            Some(Scalar::NullablePtr) => self.nullable(v, &r.shape)?,
+            Some(Scalar::Bool) => self.pick(v[0].clone(), Operand::Int(1), Operand::Int(0)),
+            Some(Scalar::Enum(_)) => self.enum_int(v, &r.shape),
+            Some(_) => v[0].clone(),
         };
-        self.finish(Term::Return(vec![r]));
+        self.finish(Term::Return(vec![v]));
         Ok(match sig.ret {
             None => Ty::Unit,
             Some(Scalar::Int(t)) => Ty::Int(t),

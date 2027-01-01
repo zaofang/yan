@@ -44,7 +44,8 @@ fn program(free_first: bool) -> Program {
                 term: Term::Return(vec![Operand::Unit]),
             }],
         }],
-        main: 0,
+        main: Some(0),
+        exports: Vec::new(),
         strings: vec!["abc".into()],
     }
 }
@@ -81,7 +82,8 @@ fn main_of(insts: Vec<Inst>, locals: usize) -> Program {
                 term: Term::Return(vec![Operand::Unit]),
             }],
         }],
-        main: 0,
+        main: Some(0),
+        exports: Vec::new(),
         strings: Vec::new(),
     }
 }

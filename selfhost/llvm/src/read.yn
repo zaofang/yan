@@ -733,19 +733,29 @@ kind_id(var p: P, kind: str) -> int uses none =
   p.m.kinds.append(kind)
   id
 
---- The program, whose `main` it returns.
+--- The program, whose `main` it returns; a library has none.
 
-program(var p: P) -> int fail str uses none =
+program(var p: P) -> int? fail str uses none =
   step(&p)?
   expect(&p, "mir ")?
   let version = num(&p)?
   ends(&p)?
   if version != 1
     fail "unsupported mir version \(version), this reader reads 1"
-  step(&p)?
-  expect(&p, "main ")?
-  let main = fn_id(&p)?
-  ends(&p)?
+  var main: int? = None
+  if next_is(p, "main ")
+    step(&p)?
+    expect(&p, "main ")?
+    main = Some(fn_id(&p)?)
+    ends(&p)?
+  while next_is(p, "export ")
+    step(&p)?
+    expect(&p, "export ")?
+    let symbol = quoted(&p)?
+    expect(&p, " ")?
+    let id = fn_id(&p)?
+    p.m.exports.append(mir.Export(symbol: symbol, id: id))
+    ends(&p)?
   while next_is(p, "str ")
     step(&p)?
     expect(&p, "str ")?

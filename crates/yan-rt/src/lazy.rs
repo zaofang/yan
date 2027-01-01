@@ -7,11 +7,50 @@
 use crate::os::HashSet;
 #[allow(unused_imports)]
 use crate::os::prelude::*;
-use crate::os::{Mutex, PoisonError};
+use crate::os::{Condvar, Mutex, PoisonError, ThreadId};
 use core::cell::Cell;
-use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering::Acquire, Ordering::Relaxed};
 
-static SLOTS: Mutex<Vec<usize>> = Mutex::new(Vec::new());
+/// The state of a block whose initializer runs (`yan-mir`'s `lower/once.rs`).
+const CLAIMED: u64 = 1;
+
+static ITEMS: Mutex<Items> = Mutex::new(Items {
+    slots: Vec::new(),
+    running: Vec::new(),
+    waiting: Vec::new(),
+});
+/// An initializer has ended.
+static ENDED: Condvar = Condvar::new();
+
+/// What the threads that call into a library do with its items. A program's own tasks that read an
+/// item share one thread.
+struct Items {
+    /// The block of each item, 0 before it is asked for.
+    slots: Vec<usize>,
+    /// The item of each initializer that runs, and its thread.
+    running: Vec<(usize, ThreadId)>,
+    /// The threads that wait for the initializer of an item.
+    waiting: Vec<(ThreadId, usize)>,
+}
+
+impl Items {
+    /// Whether the initializer of `item` can't end before `me` goes on: `me` runs it, or it waits
+    /// for one that `me` runs.
+    fn needs(&self, mut item: usize, me: ThreadId) -> bool {
+        loop {
+            let Some((_, by)) = self.running.iter().find(|(i, _)| *i == item) else {
+                return false;
+            };
+            if *by == me {
+                return true;
+            }
+            match self.waiting.iter().find(|(t, _)| t == by) {
+                Some((_, next)) => item = *next,
+                None => return false,
+            }
+        }
+    }
+}
 /// The blocks that hold the value of some item.
 static HELD: Held = Held::new();
 
@@ -62,31 +101,62 @@ impl Held {
 /// The block of item `index`, `words` zeroed words the first time any thread asks.
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_lazy_slot(index: u64, words: u64) -> *mut u64 {
-    let mut slots = SLOTS.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut items = ITEMS.lock().unwrap_or_else(PoisonError::into_inner);
     let i = index as usize;
-    if slots.len() <= i {
-        slots.resize(i + 1, 0);
+    if items.slots.len() <= i {
+        items.slots.resize(i + 1, 0);
     }
-    if slots[i] == 0 {
+    if items.slots[i] == 0 {
         let p = crate::abi::yan_rt_alloc(words) as usize;
         HELD.hold(p);
-        slots[i] = p;
+        items.slots[i] = p;
     }
-    slots[i] as *mut u64
+    items.slots[i] as *mut u64
 }
 
-/// An initializer starts (`1`) or has returned (`0`) on this thread.
+/// Waits while another thread runs the initializer of item `index` (R1323), so an item that is
+/// then not set is one that its own initializer needs.
 #[unsafe(no_mangle)]
-pub extern "C" fn yan_rt_lazy_init(start: u64) {
+pub extern "C" fn yan_rt_lazy_wait(index: u64) {
+    let mut items = ITEMS.lock().unwrap_or_else(PoisonError::into_inner);
+    let i = index as usize;
+    let Some(p) = items.slots.get(i).filter(|p| **p != 0) else {
+        return;
+    };
+    // SAFETY: the block lives for the whole run, and its state word is only accessed atomically.
+    let state = unsafe { AtomicU64::from_ptr(*p as *mut u64) };
+    let me = crate::os::thread();
+    while state.load(Acquire) == CLAIMED && !items.needs(i, me) {
+        items.waiting.push((me, i));
+        items = ENDED.wait(items).unwrap_or_else(PoisonError::into_inner);
+        items.waiting.retain(|(t, _)| *t != me);
+    }
+}
+
+/// The initializer of item `of - 1` starts on this thread, or with 0 the last one has ended and
+/// its value is set.
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_lazy_init(of: u64) {
     // The value lives for the whole run, so no handler of `alloc` serves it.
-    crate::bound::lazy(start);
-    RUNNING.with(|r| {
-        r.set(if start != 0 {
-            r.get() + 1
-        } else {
-            r.get().saturating_sub(1)
-        })
-    });
+    crate::bound::lazy(of);
+    let me = crate::os::thread();
+    let mut items = ITEMS.lock().unwrap_or_else(PoisonError::into_inner);
+    if of != 0 {
+        RUNNING.with(|r| r.set(r.get() + 1));
+        items.running.push((of as usize - 1, me));
+        return;
+    }
+    RUNNING.with(|r| r.set(r.get().saturating_sub(1)));
+    if let Some(k) = items.running.iter().rposition(|(_, t)| *t == me) {
+        items.running.remove(k);
+    }
+    ENDED.notify_all();
+}
+
+/// This thread is a worker of an initializer's `par` block, for the whole of its life.
+pub(crate) fn work() {
+    crate::bound::lazy(1);
+    RUNNING.with(|r| r.set(r.get() + 1));
 }
 
 /// Whether an initializer is running on this thread. An arm that it starts on a thread of its own
@@ -135,6 +205,43 @@ mod tests {
         assert_eq!(held.len(), 1);
         held.free(0x10);
         assert_eq!(held.len(), 0);
+    }
+
+    #[test]
+    fn a_thread_waits_for_the_initializer_of_another() {
+        let slot = yan_rt_lazy_slot(8, 1) as usize;
+        // SAFETY: the block lives for the whole run.
+        let state = unsafe { AtomicU64::from_ptr(slot as *mut u64) };
+        state.store(CLAIMED, Relaxed);
+        yan_rt_lazy_init(9);
+        // Its own initializer is none to wait for.
+        yan_rt_lazy_wait(8);
+        std::thread::scope(|s| {
+            let late = s.spawn(|| {
+                yan_rt_lazy_wait(8);
+                state.load(Acquire)
+            });
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            state.store(2, core::sync::atomic::Ordering::Release);
+            yan_rt_lazy_init(0);
+            assert_eq!(late.join().unwrap(), 2);
+        });
+    }
+
+    #[test]
+    fn two_initializers_that_need_each_other_are_found() {
+        let (me, other) = std::thread::scope(|s| {
+            let t = s.spawn(crate::os::thread);
+            (crate::os::thread(), t.join().unwrap())
+        });
+        let mut items = Items {
+            slots: vec![],
+            running: vec![(0, me), (1, other)],
+            waiting: vec![],
+        };
+        assert!(items.needs(0, me) && !items.needs(1, me) && !items.needs(2, me));
+        items.waiting.push((other, 0));
+        assert!(items.needs(1, me));
     }
 
     #[test]

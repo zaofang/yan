@@ -9,8 +9,8 @@ use std::sync::{Mutex, OnceLock};
 use yan_core::escape::{Escaped, Surface, escape};
 
 use crate::{
-    ArmEvent, AtomicOp, Block, Cell, Func, Inst, IntTy, Loc, MemOrder, Operand, Pin, Program,
-    PtrOp, RetagKind, RtFn, ScalarOp, Term, Ty, text::VERSION,
+    ArmEvent, AtomicOp, Block, Cell, Export, Func, Inst, IntTy, Loc, MemOrder, Operand, Pin,
+    Program, PtrOp, RetagKind, RtFn, ScalarOp, Term, Ty, text::VERSION,
 };
 
 /// A panic kind or site key as `&'static str`, which is what `Term::Panic` holds; each distinct
@@ -778,10 +778,23 @@ impl<'a> Reader<'a> {
                 message: format!("unsupported mir version {version}, this reader reads {VERSION}"),
             });
         }
-        let main = self.on_line(|c| {
-            c.expect("main ")?;
-            c.func()
-        })?;
+        let main = match self.lines.peek().is_some_and(|l| l.starts_with("main ")) {
+            true => Some(self.on_line(|c| {
+                c.expect("main ")?;
+                c.func()
+            })?),
+            false => None,
+        };
+        let mut exports = Vec::new();
+        while self.lines.peek().is_some_and(|l| l.starts_with("export ")) {
+            exports.push(self.on_line(|c| {
+                c.expect("export ")?;
+                let symbol = c.quoted()?;
+                c.expect(" ")?;
+                let func = c.func()?;
+                Ok(Export { symbol, func })
+            })?);
+        }
         let mut strings = Vec::new();
         while self.lines.peek().is_some_and(|l| l.starts_with("str ")) {
             let i = strings.len();
@@ -806,6 +819,7 @@ impl<'a> Reader<'a> {
         Ok(Program {
             funcs,
             main,
+            exports,
             strings,
         })
     }

@@ -13,7 +13,7 @@ use yan_core::ast as y;
 use yan_diag::Span;
 
 use super::R;
-use crate::{Func, Inline, Program};
+use crate::{Func, Inline, Made, Program};
 
 thread_local! {
     static AT: Cell<Option<Span>> = const { Cell::new(None) };
@@ -41,11 +41,12 @@ pub fn lower_located(
     m: &y::Module,
     written: &y::Module,
     mode: yan_core::build_mode::BuildMode,
+    made: Made,
 ) -> Result<(Program, Vec<Inline>), Refusal> {
     AT.with(|a| a.set(None));
     ITEM.with(|i| i.borrow_mut().take());
     CODE.with(|c| c.borrow_mut().take());
-    let r = super::lower_in(m, written, mode);
+    let r = super::lower_in(m, written, mode, made);
     let at = AT.with(|a| a.take());
     let item = ITEM.with(|i| i.borrow_mut().take());
     let coded = CODE.with(|c| c.borrow_mut().take());
@@ -76,7 +77,7 @@ pub fn lower_test(
     written: &y::Module,
     mode: yan_core::build_mode::BuildMode,
 ) -> Result<(Program, Vec<Inline>), Refusal> {
-    super::prop::in_test(|| lower_located(m, written, mode))
+    super::prop::in_test(|| lower_located(m, written, mode, Made::Program))
 }
 
 /// [`lower_test`] for one property test case on the checked machine (#4092): `prop_choice`,
@@ -133,7 +134,7 @@ mod tests {
         let (m, d) = yan_core::parse("t.yir", src);
         assert!(d.is_empty(), "{d:?}");
         let m = m.unwrap();
-        lower_located(&m, &m, Default::default()).expect_err("refused")
+        lower_located(&m, &m, Default::default(), Made::Program).expect_err("refused")
     }
 
     #[test]
@@ -149,7 +150,7 @@ mod tests {
         // A later lowering starts with nothing noted.
         let ok = "module t\nfn main() -> Unit {\n    ret ()\n}\n";
         let m = yan_core::parse("t.yir", ok).0.unwrap();
-        assert!(lower_located(&m, &m, Default::default()).is_ok());
+        assert!(lower_located(&m, &m, Default::default(), Made::Program).is_ok());
         assert_eq!(AT.with(|a| a.get()), None);
         assert_eq!(r.code, None);
     }
@@ -182,6 +183,6 @@ mod tests {
         let ok = "module t\n\nsum T[A: Type] { Leaf { v: A }, Node { l: T[A] } }\n\n\
                   fn main() -> Unit {\n    let t: T[i64] = Leaf { v: 1 }\n    ret ()\n}\n";
         let m = yan_core::parse("t.yir", ok).0.unwrap();
-        assert!(lower_located(&m, &m, Default::default()).is_ok());
+        assert!(lower_located(&m, &m, Default::default(), Made::Program).is_ok());
     }
 }

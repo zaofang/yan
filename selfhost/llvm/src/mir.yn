@@ -47,12 +47,15 @@ pkg type Pin = { pkg size: int, pkg slots: Run }
 --- `Allocator` has the name of the type in `allocator`.
 pkg type Func = { pkg name: str, pkg is_unsafe: bool, pkg allocator: str?, pkg params: int, pkg shared: Run, pkg results: Run, pkg locals: Run, pkg pins: Run, pkg blocks: Run }
 
+--- Function `id` has the C name `symbol`: it takes and gives what the C signature says (12.7).
+pkg type Export = { pkg symbol: str, pkg id: int }
+
 --- `lines` has the source line of each instruction, 0 for none. `ids` holds locals and blocks. `calls` are the runtime
---- functions, which `CallRt` names by index.
-pkg type Program = { pkg calls: List[rt.RtFn], pkg main: int, pkg strings: List[str], pkg kinds: List[str], pkg funcs: List[Func], pkg blocks: List[Block], pkg insts: List[Inst], pkg lines: List[int], pkg operands: List[Operand], pkg tys: List[Ty], pkg ids: List[int], pkg places: List[Loc], pkg pins: List[Pin], pkg slots: List[Slot] }
+--- functions, which `CallRt` names by index. A library has no `main`.
+pkg type Program = { pkg calls: List[rt.RtFn], pkg main: int?, pkg exports: List[Export], pkg strings: List[str], pkg kinds: List[str], pkg funcs: List[Func], pkg blocks: List[Block], pkg insts: List[Inst], pkg lines: List[int], pkg operands: List[Operand], pkg tys: List[Ty], pkg ids: List[int], pkg places: List[Loc], pkg pins: List[Pin], pkg slots: List[Slot] }
 
 pkg empty() -> Program uses none =
-  Program(calls: rt.fns(), main: 0, strings: [], kinds: [], funcs: [], blocks: [], insts: [], lines: [], operands: [], tys: [], ids: [], places: [], pins: [], slots: [])
+  Program(calls: rt.fns(), main: None, exports: [], strings: [], kinds: [], funcs: [], blocks: [], insts: [], lines: [], operands: [], tys: [], ids: [], places: [], pins: [], slots: [])
 
 pkg scalar_ops() -> List[ScalarOp] uses none =
   [AddChecked(), SubChecked(), MulChecked(), FloorDiv(), Mod(), Div(), And(), Or(), Xor(), Not(), Neg(), Add(), Sub(), Mul(), Eq(), Ne(), Lt(), Le(), Gt(), Ge(), Exclusive(), CtSelect(), CtEq(), CtLt(), Shl(), Shr(), WrappingShl(), RotateLeft(), RotateRight(), CountOnes(), CountZeros(), LeadingZeros(), TrailingZeros(), BitWidth(), SwapBytes(), ReverseBits(), IsPowerOfTwo(), ToF64()]

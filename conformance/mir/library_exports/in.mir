@@ -1,0 +1,23 @@
+mir 1
+export "yan_next" fn0
+export "yan_not" fn2
+
+fn 0 "next"(i64) -> (i64) {
+  local %1: i64
+bb0:
+  %1 = call fn1(%0)
+  %1 = i64.add_checked %1, 1
+  ret %1
+}
+
+fn 1 "twice"(i64) -> (i64) {
+bb0:
+  %0 = i64.mul_checked %0, 2
+  ret %0
+}
+
+fn 2 "yan_not"(bool) -> (bool) {
+bb0:
+  %0 = bool.not %0
+  ret %0
+}

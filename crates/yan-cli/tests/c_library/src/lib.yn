@@ -1,0 +1,57 @@
+table() -> List[int] = [1, 2, 3]
+
+let kept: Lazy[List[int]] = Lazy(table)
+
+work(n: int) -> int =
+  var t = 0
+  for i in range(n)
+    t += i % 7
+  t
+
+--- `x` and `y` and `a` where `ok`, else zero.
+@export(name: "yan_mix")
+pub mix(a: u8, x: f64, ok: bool, y: f64) -> f64 =
+  ex mix(1, 0.5, True, 0.25) == 1.75
+  if ok then x + y + float(a) else 0.0
+
+--- Minus `a`.
+@export(name: "yan_neg")
+pub neg(a: i8) -> i8 =
+  ex neg(-3) == 3
+  0 - a
+
+--- Makes a text of `n`.
+@export
+pub yan_say(n: i32) =
+  ex yan_say(1) == ()
+  let text = "n is \(n)"
+  assert text.byte_len() > 5
+
+--- The lengths of two literals, and a value made at its first use.
+@export
+pub yan_start() -> i64 =
+  ex yan_start() == 24
+  "four".byte_len() + "and five".byte_len() + util.twice(sum(kept.force()))
+
+--- Two halves at once.
+@export
+pub yan_both(n: i64) -> i64 =
+  ex yan_both(0) == 0
+  par
+    let a = work(n)
+    let b = work(n)
+  a + b
+
+--- `n` of what is below zero.
+@export
+pub yan_natural(n: i64) -> i64 =
+  ex yan_natural(3) == 3
+  pre n >= 0
+  n
+
+--- `n`, by a call for each.
+@export
+pub yan_deep(n: i64) -> i64 =
+  ex yan_deep(3) == 3
+  decreases n
+  if n == 0 then 0 else 1 + yan_deep(n - 1)

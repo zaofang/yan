@@ -1,0 +1,26 @@
+unsafe extern "C" lib c link "c"
+  safe dlopen(path: CStr, flags: c_int) -> c_ulong
+  safe dlsym(of: c_ulong, name: CStr) -> c_ulong
+  safe pthread_create(id: MutView[c_ulong], attr: c_ulong, start: c_ulong, arg: i64) -> c_int
+  safe pthread_join(id: c_ulong, out: MutView[i64]) -> c_int
+
+-- What the function at `start` gives for 14, called from a thread of its own.
+threaded(start: c_ulong) -> i64 uses c =
+  var id: List[c_ulong] = [0]
+  var out: List[i64] = [0]
+  let made = pthread_create(&id, 0, start, 14)
+  let joined = pthread_join(id[0], &out)
+  assert made == 0 and joined == 0
+  out[0]
+
+main() uses io, c =
+  let lib = dlopen(c"./libp.so", 2)
+  let triple = dlsym(lib, c"yan_triple")
+  let next = dlsym(lib, c"next_after")
+  let half = dlsym(lib, c"yan_half")
+  io.print("\(threaded(triple)) \(threaded(next)) \(threaded(half))")
+  let own = dlsym(lib, c"triple")
+  let unused = dlsym(lib, c"zero")
+  let entry = dlsym(lib, c"main")
+  let runtime = dlsym(lib, c"yan_rt_once")
+  io.print("\(own) \(unused) \(entry) \(runtime)")

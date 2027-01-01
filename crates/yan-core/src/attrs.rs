@@ -5,11 +5,95 @@
 //! one written twice on an item, is E146 at the item, and so is `@std` on a trait the std
 //! sources do not declare (decision #2782 item 2). Nothing is dropped silently (practice 13).
 
+use std::collections::HashSet;
+use std::sync::OnceLock;
+
 use crate::arbitrary::DRAWS;
 use crate::ast::{Attr, AttrArg, ConstVal, Item, ItemKind, Literal};
 use crate::facts::Repr;
 use crate::sharing::SHARED;
 use crate::trait_call::{STD_MARK, std_trait};
+
+/// The attribute of a function that C calls by the name in it (12.7).
+pub const EXPORT: &str = "export";
+
+/// The keywords of C that start with a small letter: C17's, and three that compilers take besides.
+const C_WORDS: [&str; 37] = [
+    "auto",
+    "break",
+    "case",
+    "char",
+    "const",
+    "continue",
+    "default",
+    "do",
+    "double",
+    "else",
+    "enum",
+    "extern",
+    "float",
+    "for",
+    "goto",
+    "if",
+    "inline",
+    "int",
+    "long",
+    "register",
+    "restrict",
+    "return",
+    "short",
+    "signed",
+    "sizeof",
+    "static",
+    "struct",
+    "switch",
+    "typedef",
+    "union",
+    "unsigned",
+    "void",
+    "volatile",
+    "while",
+    "asm",
+    "typeof",
+    "constexpr",
+];
+
+/// The names that the C libraries of Linux and macOS have, and the runtime (`tools/c_names.py`).
+const C_LIBRARY: &str = include_str!("c_names.txt");
+
+/// What starts the names that C leaves to its implementation, and those of Yan's runtime and of two
+/// libraries in it.
+const TAKEN: [&str; 4] = ["_", "yan_rt_", "blake3_", "cr_"];
+
+/// Whether C can call a function of a program by the name `s`: a C identifier that no C program
+/// has already. A program or library with a `free` or a `write` of its own would put it in the
+/// place of the one that the runtime and the C library call.
+pub fn is_c_name(s: &str) -> bool {
+    static LIBRARY: OnceLock<HashSet<&str>> = OnceLock::new();
+    let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    s.bytes().all(word)
+        && s.bytes().next().is_some_and(|b| !b.is_ascii_digit())
+        && s != "main"
+        && !C_WORDS.contains(&s)
+        && !TAKEN.iter().any(|t| s.starts_with(t))
+        && !LIBRARY
+            .get_or_init(|| C_LIBRARY.lines().collect())
+            .contains(s)
+}
+
+/// The C name of `it`, a function with [`EXPORT`].
+pub fn exported(it: &Item) -> Option<&str> {
+    let a = it.attrs.iter().find(|a| a.name == EXPORT)?;
+    match a.args.as_deref()? {
+        [
+            AttrArg {
+                value: ConstVal::Lit(Literal::Str(s)),
+                ..
+            },
+        ] => Some(s),
+        _ => None,
+    }
+}
 
 /// The code of an item attribute Yan Core does not define where it is written (3.5).
 pub const CODE: &str = "E146";
@@ -57,6 +141,17 @@ fn handler(args: Option<&[AttrArg]>) -> bool {
     )
 }
 
+/// One string, a C name: `@export("add")`.
+fn c_name(args: Option<&[AttrArg]>) -> bool {
+    matches!(
+        args,
+        Some([AttrArg {
+            name: None,
+            value: ConstVal::Lit(Literal::Str(s))
+        }]) if is_c_name(s)
+    )
+}
+
 /// One string, the tool's schema: `@tool("{...}")`.
 fn text(args: Option<&[AttrArg]>) -> bool {
     matches!(
@@ -91,7 +186,7 @@ fn layout(args: Option<&[AttrArg]>) -> bool {
 
 /// Each item attribute of Yan Core: its name, the items it applies to and the arguments it
 /// takes.
-const ATTRS: [(&str, &[On], Takes); 13] = [
+const ATTRS: [(&str, &[On], Takes); 14] = [
     // 5.4: values of the type are consumed exactly once (E412).
     ("linear", &[On::Record, On::Sum], none),
     // A record that stands for a newtype of the surfaces: one `value` field.
@@ -114,6 +209,8 @@ const ATTRS: [(&str, &[On], Takes); 13] = [
     ("tool", &[On::Fn], text),
     // R1351: the declaration of a std trait.
     (STD_MARK, &[On::Trait], none),
+    // 12.7: the C name of a function that C calls.
+    (EXPORT, &[On::Fn], c_name),
     // 10.6: optimization hints.
     ("inline", &[On::Fn, On::Gen, On::Inst], none),
     ("cold", &[On::Fn, On::Gen, On::Inst], none),
@@ -158,6 +255,9 @@ pub fn problems(it: &Item) -> Vec<Problem> {
             ));
         } else if !takes(a.args.as_deref()) {
             out.push((k, "E146.arguments", vec![("name", name)]));
+        } else if a.name == EXPORT && matches!(&it.kind, ItemKind::Fn(f) if !f.tparams.is_empty()) {
+            let kind = "generic fn".into();
+            out.push((k, "E146.misplaced", vec![("name", name), ("kind", kind)]));
         } else if a.name == STD_MARK
             && let ItemKind::Trait(t) = &it.kind
             && !std_trait(&t.path.join("."))

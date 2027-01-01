@@ -521,13 +521,15 @@ pub(crate) struct LinkError {
 /// path, and those it could not load, whose impls it could not search: the modules whose errors
 /// a build of `m` reports (#2785).
 pub fn linked(m: &j::Module, env: &PackageEnv) -> Vec<String> {
-    link_from(&mut m.clone(), env, &UnitNames::new()).1.read
+    link_from(&mut m.clone(), env, &UnitNames::new(), &[])
+        .1
+        .read
 }
 
 /// Copy into `m` the items of the sibling modules it references.
 #[cfg(test)]
 pub(crate) fn link(m: &mut j::Module, env: &PackageEnv) -> Result<Linked, LinkError> {
-    link_from(m, env, &UnitNames::new()).0
+    link_from(m, env, &UnitNames::new(), &[]).0
 }
 
 /// A module linked with the items of the modules it references, and what the link could not
@@ -554,14 +556,21 @@ impl Linking {
 
 /// Link `m` with the modules it references, for [`crate::elaborate_linking`].
 pub fn link_pkg(m: &j::Module, env: &PackageEnv) -> Linking {
-    link_pkg_with(m, env, &UnitNames::new())
+    link_pkg_with(m, env, &UnitNames::new(), &[])
 }
 
 /// [`link_pkg`], where `added` names, by module, what its attribute applications add that its
-/// copied items name bare: names of the module, as they are where it is the root.
-pub fn link_pkg_with(m: &j::Module, env: &PackageEnv, added: &UnitNames) -> Linking {
+/// copied items name bare: names of the module, as they are where it is the root. The functions
+/// `exports`, each by its module and name, come in too, since C may call one that no item names
+/// (12.7).
+pub fn link_pkg_with(
+    m: &j::Module,
+    env: &PackageEnv,
+    added: &UnitNames,
+    exports: &[(String, String)],
+) -> Linking {
     let mut copy = m.clone();
-    let (linked, reads) = link_from(&mut copy, env, added);
+    let (linked, reads) = link_from(&mut copy, env, added, exports);
     Linking {
         unread: reads.unread,
         reads: reads.read,
@@ -573,7 +582,7 @@ pub fn link_pkg_with(m: &j::Module, env: &PackageEnv, added: &UnitNames) -> Link
 /// none when the link stops.
 pub fn copied(m: &j::Module, env: &PackageEnv) -> Vec<String> {
     let mut copy = m.clone();
-    match link_from(&mut copy, env, &UnitNames::new()).0 {
+    match link_from(&mut copy, env, &UnitNames::new(), &[]).0 {
         Ok(_) => copy
             .items
             .iter()
@@ -595,11 +604,15 @@ fn link_from(
     m: &mut j::Module,
     env: &PackageEnv,
     added: &UnitNames,
+    exports: &[(String, String)],
 ) -> (Result<Linked, LinkError>, Reads) {
     let mut l = Linker::new(env);
     l.added = added.clone();
     adopt(&mut l, m);
     l.items(&mut m.items);
+    for (module, name) in exports {
+        l.need(module, name);
+    }
     finish(l, m, env, Vec::new())
 }
 

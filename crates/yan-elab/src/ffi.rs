@@ -621,6 +621,10 @@ pub(crate) fn export(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<()> {
     let j::ItemKind::Func(f) = &it.kind else {
         return unsupported(yan_diag::message("E017.export_item_function", &[]));
     };
+    // A copy of another module's function, which that module checks.
+    if f.name.contains('.') {
+        return Ok(());
+    }
     if !it.vis.is_pub() {
         cx.err(
             "E907",
@@ -628,6 +632,12 @@ pub(crate) fn export(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<()> {
             &f.name,
             yan_diag::message("E907", &[("name", &f.name)]),
         );
+    }
+    for (symbol, ..) in crate::exports::export_symbols(std::slice::from_ref(it)) {
+        if !yan_core::attrs::is_c_name(&symbol) {
+            let message = yan_diag::message("E907.c_name", &[("symbol", &symbol)]);
+            cx.err("E907", f.name_span, &f.name, message);
+        }
     }
     let sig = &g.fns[&f.name];
     for p in &sig.params {

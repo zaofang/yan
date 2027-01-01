@@ -175,9 +175,13 @@ pkg raw(var g: G, b: Body, o: mir.Operand) -> ffi.llvm.Value uses llvm =
 entry(var g: G, i: int) -> ffi.llvm.Func uses llvm =
   if g.entries[i] is Some(made)
     return made.copy()
+  entry_named(&g, i, "yan.c.\(i).\(g.p.funcs[i].name)", ffi.llvm.Internal())
+
+--- As `entry`, with the name that C calls it by.
+pkg entry_named(var g: G, i: int, name: str, linkage: ffi.llvm.Linkage) -> ffi.llvm.Func uses llvm =
   let f = g.p.funcs[i].copy()
   let (t, _) = signature(&g.m, g.p, params: mir.Run(at: f.locals.at, len: f.params), results: f.results)
-  let made = ffi.llvm.function(&g.m, "yan.c.\(i).\(f.name)", t, ffi.llvm.CCall(), ffi.llvm.Internal())
+  let made = ffi.llvm.function(&g.m, name, t, ffi.llvm.CCall(), linkage)
   g.entries[i] = Some(made.copy())
   made
 

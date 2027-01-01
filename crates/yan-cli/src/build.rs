@@ -1,28 +1,48 @@
 //! `yan build`: compile to an object and link it with `libyan_rt.a` through the system `cc` (M1b).
 //! `--verify` builds twice in separate roots and refuses any byte difference (19.5, E010).
-//! `--emit mir` writes the canonical MIR text (22.4) in place of the executable. A release build
+//! `--emit mir` writes the canonical MIR text (22.4) in place of the executable, and `--emit
+//! staticlib` or `cdylib` a library whose `@export` functions C calls (12.7). A release build
 //! goes through LLVM where its generator lies beside `yan` ([`crate::llvm`]).
 
-use std::io::{Read, Write};
+use std::ffi::OsString;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
+use yan_core::ast::ItemKind;
+use yan_core::attrs::exported;
 use yan_core::target::Target;
 use yan_db::Database;
 use yan_diag::{Diagnostic, Span};
+use yan_mir::Made;
 use yan_rt::stamp::STAMP;
 
-use crate::{checked, inline_arms, llvm, lower_native_reporting, print_diags, tool_failure};
+use crate::{
+    checked, inline_arms, llvm, lower_native_reporting, native_refusal, print_diags, tool_failure,
+};
 
 #[derive(Clone, Copy, PartialEq, clap::ValueEnum)]
 pub enum Emit {
     Exe,
     Mir,
+    /// An archive with what the library needs, which C links.
+    Staticlib,
+    /// A shared library.
+    Cdylib,
+}
+
+impl Emit {
+    fn made(self) -> Made {
+        match self {
+            Emit::Exe | Emit::Mir => Made::Program,
+            Emit::Staticlib | Emit::Cdylib => Made::Library,
+        }
+    }
 }
 
 pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Database) -> ExitCode {
     if verify && emit == Emit::Mir {
-        return tool_failure("--verify applies to executables, not to --emit mir");
+        return tool_failure("--verify applies to what C or the system loads, not to --emit mir");
     }
     let build = db.build_mode();
     let files = db
@@ -30,23 +50,49 @@ pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Databas
         .map(|f| yan_db::module_files(&db, f))
         .unwrap_or_default();
     let edition = crate::tracebuild::edition(&mut db, file);
+    let made = emit.made();
+    let opened = db.open(file);
     let module = match checked(&mut db, file) {
-        Ok(m) => m,
+        Err(code) => return code,
+        Ok(m) if made == Made::Program => m,
+        Ok(_) => match opened.and_then(|f| exporting(&db, f)) {
+            Ok(m) => m,
+            Err(what) => return tool_failure(&what),
+        },
+    };
+    let shown = file.display().to_string();
+    let refused = yan_mir::refused_exports(module);
+    if made == Made::Library && !refused.is_empty() {
+        let refused: Vec<_> = refused
+            .iter()
+            .map(|r| native_refusal(&shown, &files, r))
+            .collect();
+        print_diags(&refused);
+        return ExitCode::FAILURE;
+    }
+    let (mut program, inline) = match lower_native_reporting(&shown, &files, module, build, made) {
+        Ok(p) => p,
         Err(code) => return code,
     };
-    let (mut program, inline) =
-        match lower_native_reporting(&file.display().to_string(), &files, module, build) {
-            Ok(p) => p,
-            Err(code) => return code,
-        };
     match yan_core::hash::hash_module(module) {
         Ok(hashes) => {
-            let b = crate::tracebuild::build(edition, &hashes, &["main"]);
+            let exported = module.items.iter().filter_map(|it| match &it.kind {
+                ItemKind::Fn(f) => exported(it).map(|_| f.path[0].as_str()),
+                _ => None,
+            });
+            let roots = match made {
+                Made::Program => vec!["main"],
+                Made::Library => exported.collect(),
+            };
+            let b = crate::tracebuild::build(edition, &hashes, &roots);
             program.name_build(&b.edition, &b.roots);
         }
         Err(e) => return tool_failure(&e.to_string()),
     }
-    print_diags(&inline_arms(&file.display().to_string(), &inline));
+    print_diags(&inline_arms(&shown, &inline));
+    if made == Made::Library && program.exports.is_empty() {
+        return tool_failure(&format!("{shown}: a library needs an `@export` function"));
+    }
     if emit == Emit::Mir {
         return match std::fs::write(output, program.to_string()) {
             Ok(()) => ExitCode::SUCCESS,
@@ -54,6 +100,9 @@ pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Databas
         };
     }
     let target = Target::current();
+    if made == Made::Library && !target.is_host() {
+        return tool_failure("a library is built for the host only, not for WebAssembly");
+    }
     let Some(rt) = runtime_library(target) else {
         return tool_failure(&format!(
             "{} not found beside the yan executable",
@@ -70,7 +119,8 @@ pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Databas
     }
     let lto = match generator
         .as_deref()
-        .filter(|_| target.is_host())
+        // The runtime's bitcode is for the linker of a program.
+        .filter(|_| target.is_host() && made == Made::Program)
         .map(|g| llvm::lto(g, verify))
         .transpose()
     {
@@ -105,7 +155,22 @@ pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Databas
         let exe = bin.join(name);
         match &generator {
             Some(g) if !target.is_host() => link_module(g, &object, &rt, root, &exe)?,
-            _ => link(&object, &rt, lto.as_ref(), root, &exe)?,
+            _ => {
+                let o = root.join("program.o");
+                std::fs::write(&o, &object).map_err(|e| format!("{}: {e}", o.display()))?;
+                match emit {
+                    Emit::Staticlib => archive(&rt, root, &exe)?,
+                    Emit::Cdylib => {
+                        let shared = shared_with(&program.exports, root)?;
+                        link(&rt, &shared, root, &exe)?;
+                    }
+                    Emit::Exe | Emit::Mir => {
+                        let of = lto.as_ref();
+                        let with = of.map(llvm::Lto::arguments).unwrap_or_default();
+                        link(of.map_or(&rt, |l| &l.runtime), &with, root, &exe)?;
+                    }
+                }
+            }
         }
         std::fs::read(&exe).map_err(|e| format!("{}: {e}", exe.display()))
     };
@@ -142,10 +207,29 @@ pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Databas
         )]);
         return ExitCode::FAILURE;
     }
-    if let Err(e) = write_executable(output, &built[0]) {
+    let written = match emit {
+        Emit::Staticlib => std::fs::write(output, &built[0]),
+        _ => write_executable(output, &built[0]),
+    };
+    if let Err(e) = written {
         return tool_failure(&format!("{}: {e}", output.display()));
     }
     ExitCode::SUCCESS
+}
+
+/// The program of `file`, which has no error, with every function that C may call.
+fn exporting(db: &Database, file: yan_db::SourceFile) -> Result<&yan_core::ast::Module, String> {
+    use yan_db::{Loaded, Program};
+    let stopped = |d: &[Diagnostic]| Err(yan_diag::render_lines(d).join("\n"));
+    match yan_db::exporting(db, file).as_ref().map_err(Clone::clone)? {
+        Some(Loaded::Ready(m, ..)) => return Ok(m),
+        Some(Loaded::Stopped(d)) => return stopped(d),
+        None => {}
+    }
+    match yan_db::program(db, file)? {
+        Program::Ready(m) => Ok(m),
+        Program::Stopped(d) => stopped(d),
+    }
 }
 
 fn scratch() -> Result<tempfile::TempDir, String> {
@@ -216,47 +300,81 @@ pub(crate) fn host_executable(object: &[u8], root: &Path) -> Result<PathBuf, Str
         .ok_or_else(|| format!("{} not found beside the yan executable", runtime_name(host)))?;
     same_sources(&rt)?;
     let exe = root.join("program");
-    link(object, &rt, None, root, &exe)?;
+    write_object(object, root)?;
+    link(&rt, &[], root, &exe)?;
     Ok(exe)
 }
 
-/// Links inside `root` with relative input names, so the root's path never reaches the output.
-/// On macOS the debug map records object paths; `-oso_prefix` strips the root from them. With `lto`
-/// the program is bitcode, which lld optimizes with the runtime's.
-fn link(
-    object: &[u8],
-    rt: &Path,
-    lto: Option<&llvm::Lto>,
-    root: &Path,
-    exe: &Path,
-) -> Result<(), String> {
+fn write_object(object: &[u8], root: &Path) -> Result<(), String> {
     let o = root.join("program.o");
-    std::fs::File::create_new(&o)
-        .and_then(|mut f| f.write_all(object))
-        .map_err(|e| format!("{}: {e}", o.display()))?;
+    std::fs::write(&o, object).map_err(|e| format!("{}: {e}", o.display()))
+}
+
+/// Links `program.o` inside `root` with relative input names, so the root's path never reaches the
+/// output. On macOS the debug map records object paths; `-oso_prefix` strips the root from them.
+/// Where the object is bitcode, `with` has lld optimize it with the runtime's.
+fn link(rt: &Path, with: &[OsString], root: &Path, out: &Path) -> Result<(), String> {
     // The linker owns this output, within the private workspace.
-    std::fs::File::create_new(exe).map_err(|e| format!("{}: {e}", exe.display()))?;
+    std::fs::File::create_new(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let mut cc = Command::new("cc");
     cc.current_dir(root)
         .env("TMPDIR", root)
         .arg("program.o")
-        .arg(lto.map_or(rt, |l| &l.runtime))
+        .arg(rt)
         .args(["-lpthread", "-ldl", "-lm", "-o"])
-        .arg(exe);
-    if let Some(l) = lto {
-        cc.args(l.arguments());
-    }
+        .arg(out)
+        .args(with);
     if cfg!(target_os = "macos") {
         cc.arg(format!("-Wl,-oso_prefix,{}/", root.display()));
     }
-    let linked = cc.output().map_err(|e| format!("cc: {e}"))?;
-    if !linked.status.success() {
-        return Err(format!(
-            "cc failed\n{}",
-            String::from_utf8_lossy(&linked.stderr)
-        ));
+    said(&mut cc, "cc")
+}
+
+/// What `cc` takes to link a shared library that has the names of `exports` and no other: the
+/// runtime is this library's own, and a process may load two.
+fn shared_with(exports: &[yan_mir::Export], root: &Path) -> Result<Vec<OsString>, String> {
+    let names = exports.iter().map(|e| e.symbol.as_str());
+    let (text, list) = if cfg!(target_os = "macos") {
+        let names: String = names.map(|n| format!("_{n}\n")).collect();
+        (names, "-Wl,-exported_symbols_list,exports")
+    } else {
+        let names: String = names.map(|n| format!("{n};")).collect();
+        let text = format!("{{ global: {names} local: *; }};\n");
+        (text, "-Wl,--version-script=exports,--no-undefined")
+    };
+    let file = root.join("exports");
+    std::fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()))?;
+    Ok(vec!["-shared".into(), list.into()])
+}
+
+/// Writes `program.o` and the runtime as one archive, so that C links a single file.
+fn archive(rt: &Path, root: &Path, out: &Path) -> Result<(), String> {
+    if cfg!(target_os = "macos") {
+        let mut tool = Command::new("libtool");
+        tool.current_dir(root)
+            .args(["-static", "-D", "-o"])
+            .arg(out)
+            .arg("program.o")
+            .arg(rt);
+        return said(&mut tool, "libtool");
     }
-    Ok(())
+    std::fs::copy(rt, out).map_err(|e| format!("{}: {e}", out.display()))?;
+    let mut ar = Command::new("ar");
+    // D: no times or owners, so that a build is the same twice.
+    ar.current_dir(root).arg("rcsD").arg(out).arg("program.o");
+    said(&mut ar, "ar")
+}
+
+/// Runs `tool`, whose name is `name`, with what it says as the error when it fails.
+fn said(tool: &mut Command, name: &str) -> Result<(), String> {
+    let ran = tool.output().map_err(|e| format!("{name}: {e}"))?;
+    match ran.status.success() {
+        true => Ok(()),
+        false => Err(format!(
+            "{name} failed\n{}",
+            String::from_utf8_lossy(&ran.stderr)
+        )),
+    }
 }
 
 /// Links a WebAssembly module inside `root` (RFC 0242 D8), with the lld beside `generator`. It

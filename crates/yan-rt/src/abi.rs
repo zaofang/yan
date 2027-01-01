@@ -330,6 +330,22 @@ pub unsafe extern "C" fn yan_rt_static_str(ptr: *const u8, len: u64) -> *mut Str
     static_str_block(unsafe { text(ptr, len as usize) })
 }
 
+/// Runs `init`, which makes a native object's literals, unless it has run: C may call an export
+/// (12.7) from any thread, and there may be no `main` before it. `ready` is zero until then.
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_once(ready: &core::sync::atomic::AtomicU64, init: extern "C" fn()) {
+    use core::sync::atomic::Ordering::{Acquire, Release};
+    static TURN: Mutex<()> = Mutex::new(());
+    if ready.load(Acquire) == 1 {
+        return;
+    }
+    let _turn = TURN.lock().expect("not poisoned");
+    if ready.load(Acquire) == 0 {
+        init();
+        ready.store(1, Release);
+    }
+}
+
 /// Free a `Str` block, unless it is a literal's.
 ///
 /// # Safety

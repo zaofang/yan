@@ -394,6 +394,7 @@ rt_fns! {
     HeapHost = "heap_host" / 1 -> 0,
     AbortBind = "abort_bind" / 2 -> 0,
     LazySlot = "lazy_slot" / 2 -> 1,
+    LazyWait = "lazy_wait" / 1 -> 0,
     LazyInit = "lazy_init" / 1 -> 0,
     ClosureAlloc = "closure_alloc" / 3 -> 1,
     ClosureCopy = "closure_copy" / 1 -> 1,
@@ -577,7 +578,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 368, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 369, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

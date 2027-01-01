@@ -107,16 +107,22 @@ impl Program {
             inst: None,
             message,
         };
-        match self.funcs.get(self.main as usize) {
-            None => out.push(bad(format!(
-                "main names fn{}, which does not exist",
-                self.main
-            ))),
-            Some(m) if m.params != 0 || m.ret != [Ty::Unit] => out.push(bad(format!(
-                "main fn{} must take no parameters and return unit",
-                self.main
-            ))),
-            Some(_) => {}
+        if let Some(main) = self.main {
+            match self.funcs.get(main as usize) {
+                None => out.push(bad(format!("main names fn{main}, which does not exist"))),
+                Some(m) if m.params != 0 || m.ret != [Ty::Unit] => out.push(bad(format!(
+                    "main fn{main} must take no parameters and return unit"
+                ))),
+                Some(_) => {}
+            }
+        }
+        for e in &self.exports {
+            if e.func as usize >= self.funcs.len() {
+                out.push(bad(format!(
+                    "export {:?} names fn{}, which does not exist",
+                    e.symbol, e.func
+                )));
+            }
         }
     }
 }
@@ -1056,7 +1062,8 @@ mod tests {
             };
             let p = Program {
                 funcs: vec![f],
-                main: 0,
+                main: Some(0),
+                exports: Vec::new(),
                 strings: vec![],
             };
             let got: Vec<_> = p

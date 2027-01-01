@@ -1,0 +1,44 @@
+# spec: 12.7
+# rows: R1656
+# note: an export takes no name that the C library has, which the runtime and compiled code call: a program with a `free` of its own would run it in the place of C's. The names are one list for every platform. A name that only has one of them in it is fine
+# expect: E907 at 11:9
+# expect: E907 at 17:9
+# expect: E907 at 23:9
+# expect: E907 at 29:9
+# expect: E907 at 35:9
+
+@export(name="malloc")
+pub def malloc_of(a: int) -> int:
+    """Gives `a`."""
+    ex malloc_of(1) == 1
+    return a
+
+@export
+pub def free(a: int) -> int:
+    """Gives `a`."""
+    ex free(1) == 1
+    return a
+
+@export(name="memcpy")
+pub def memcpy_of(a: int) -> int:
+    """Gives `a`."""
+    ex memcpy_of(1) == 1
+    return a
+
+@export(name="write")
+pub def write_of(a: int) -> int:
+    """Gives `a`."""
+    ex write_of(1) == 1
+    return a
+
+@export
+pub def exit(a: int) -> int:
+    """Gives `a`."""
+    ex exit(1) == 1
+    return a
+
+@export
+pub def free_all(a: int) -> int:
+    """Gives `a`."""
+    ex free_all(1) == 1
+    return a

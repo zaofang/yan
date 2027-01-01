@@ -428,7 +428,14 @@ impl Display for Func {
 impl Display for Program {
     fn fmt(&self, f: &mut Formatter) -> fmt::Result {
         writeln!(f, "mir {VERSION}")?;
-        writeln!(f, "main fn{}", self.main)?;
+        if let Some(main) = self.main {
+            writeln!(f, "main fn{main}")?;
+        }
+        for e in &self.exports {
+            f.write_str("export ")?;
+            quoted(f, &e.symbol)?;
+            writeln!(f, " fn{}", e.func)?;
+        }
         for (i, s) in self.strings.iter().enumerate() {
             write!(f, "str {i} ")?;
             quoted(f, s)?;
@@ -601,7 +608,8 @@ pub(crate) mod tests {
         };
         Program {
             funcs: vec![main, id],
-            main: 0,
+            main: Some(0),
+            exports: Vec::new(),
             strings: vec!["hi\n".into(), "a\"b\\c\u{1}é".into()],
         }
     }

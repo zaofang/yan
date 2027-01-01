@@ -334,6 +334,7 @@ fn run(
     let alone: std::cell::RefCell<Vec<Diagnostic>> = Default::default();
     let viewed: std::cell::RefCell<Vec<Diagnostic>> = Default::default();
     attrs::check(file, src, m, &mut diags);
+    attrs::exports(file, src, m, &mut diags);
     impls::check(&g, file, src, m, &mut diags);
     float_keys::check(file, src, m, &mut diags);
     const_lits::check(file, src, m, &mut diags);

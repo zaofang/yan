@@ -9,12 +9,16 @@ type C = { f: mir.Func, block: int?, inst: int?, out: List[str] }
 
 pkg program(m: mir.Program) -> List[str] uses none =
   var out: List[str] = []
-  if m.main >= len(m.funcs)
-    out.append("I101: fn \"main\": main names fn\(m.main), which does not exist")
-  else
-    let f = m.funcs[m.main].copy()
-    if f.params != 0 or f.results.len != 1 or m.tys[f.results.at] != mir.Unit()
-      out.append("I101: fn \"main\": main fn\(m.main) must take no parameters and return unit")
+  if m.main is Some(main)
+    if main >= len(m.funcs)
+      out.append("I101: fn \"main\": main names fn\(main), which does not exist")
+    else
+      let f = m.funcs[main].copy()
+      if f.params != 0 or f.results.len != 1 or m.tys[f.results.at] != mir.Unit()
+        out.append("I101: fn \"main\": main fn\(main) must take no parameters and return unit")
+  for e in m.exports
+    if e.id >= len(m.funcs)
+      out.append("I101: fn \"main\": export \(print.quoted(e.symbol)) names fn\(e.id), which does not exist")
   for i in range(len(m.funcs))
     for v in function(m, i)
       out.append(v.copy())

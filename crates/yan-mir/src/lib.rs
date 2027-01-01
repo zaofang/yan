@@ -21,6 +21,7 @@ mod text;
 mod validate;
 
 pub use layout::{Layout, SumLayout, atomic_cell};
+pub use lower::export::refused_exports;
 pub use lower::refusal::{Refusal, lower_located, lower_property_case, lower_test};
 pub use lower::shape::default_layout;
 pub use lower::{Shape, lower, lower_in, lower_reporting};
@@ -939,8 +940,11 @@ pub enum RtFn {
     /// `(index, words) -> Ptr`: the block of the module's top-level `Lazy` `index`, `words`
     /// zeroed words the first time, kept until the process exits (RFC 0139 D2).
     LazySlot,
-    /// `(start)`: a top-level `Lazy`'s initializer starts (1) or has returned (0) on this
-    /// thread; the blocks it takes meanwhile hold the item's value.
+    /// `(index)`: waits while another thread runs the initializer of the top-level `Lazy` `index`.
+    LazyWait,
+    /// `(of)`: the initializer of the top-level `Lazy` of index `of - 1` starts on this thread, or
+    /// with 0 the last one has ended and its value is set; the blocks it takes meanwhile hold the
+    /// item's value.
     LazyInit,
     /// `(words, drop thunk, copy thunk) -> Ptr`: an owned closure environment.
     ClosureAlloc,
@@ -1595,6 +1599,7 @@ impl RtFn {
                 | HeapBind
                 | HeapUnbind
                 | HeapHost
+                | LazyWait
                 | LazyInit
                 | ClosureAlloc
                 | ClosureCopy
@@ -1836,9 +1841,15 @@ impl Program {
         })
     }
 
-    /// Which functions yan-rt calls through a C-ABI entry: those some [`Operand::CFunc`] names.
+    /// Which functions have a C-ABI entry: those some [`Operand::CFunc`] names, which yan-rt
+    /// calls, and the [`Self::exports`].
     pub fn c_entries(&self) -> Vec<bool> {
         let mut out = vec![false; self.funcs.len()];
+        for e in &self.exports {
+            if let Some(c) = out.get_mut(e.func as usize) {
+                *c = true;
+            }
+        }
         let blocks = self.funcs.iter().flat_map(|f| &f.blocks);
         for b in blocks {
             let ops = b.insts.iter().flat_map(validate::operands);
@@ -1858,13 +1869,17 @@ impl Program {
 pub struct Program {
     pub funcs: Vec<Func>,
     /// Takes no arguments and returns `unit`: a failing `main` is wrapped (`lower/entry.rs`).
-    pub main: FuncId,
+    /// None in a library, whose exports C calls.
+    pub main: Option<FuncId>,
+    /// What C calls by name (12.7).
+    pub exports: Vec<Export>,
     pub strings: Vec<String>,
 }
 
 impl Program {
-    /// Has `main` first name the build that a trace's header carries (7.6), where a trace of this
-    /// program is read: its edition, and the identity hashes of its root items.
+    /// Has `main`, or each export of a library, first name the build that a trace's header carries
+    /// (7.6), where a trace of this program is read: its edition, and the identity hashes of its
+    /// root items.
     pub fn name_build(&mut self, edition: &str, roots: &[String]) {
         let part = |i: &Inst| {
             matches!(
@@ -1881,15 +1896,42 @@ impl Program {
         }
         let at = self.strings.len() as u32;
         self.strings.extend([edition.to_owned(), roots.join("\n")]);
-        let entry = &mut self.funcs[self.main as usize].blocks[0];
-        entry.lines.insert(0, 0);
-        entry.insts.insert(
-            0,
-            Inst::Rt {
-                dst: None,
-                f: RtFn::RecBuild,
-                args: vec![Operand::Str(at), Operand::Str(at + 1)],
-            },
-        );
+        for f in self.roots() {
+            let entry = &mut self.funcs[f as usize].blocks[0];
+            entry.lines.insert(0, 0);
+            entry.insts.insert(
+                0,
+                Inst::Rt {
+                    dst: None,
+                    f: RtFn::RecBuild,
+                    args: vec![Operand::Str(at), Operand::Str(at + 1)],
+                },
+            );
+        }
     }
+
+    /// The functions that the program starts at: `main`, or what C calls of a library.
+    pub fn roots(&self) -> Vec<FuncId> {
+        match self.main {
+            Some(main) => vec![main],
+            None => self.exports.iter().map(|e| e.func).collect(),
+        }
+    }
+}
+
+/// What a module is compiled into.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Made {
+    /// It starts at the module's `main`.
+    #[default]
+    Program,
+    /// C has the `main`, and calls the module's exports (12.7).
+    Library,
+}
+
+/// A function that has the C name `symbol`: it takes and gives what the C signature says.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Export {
+    pub symbol: String,
+    pub func: FuncId,
 }

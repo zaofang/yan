@@ -94,7 +94,8 @@ fn program(publish: MemOrder, observe: MemOrder, fences: Option<(MemOrder, MemOr
                 term: Term::Return(vec![Operand::Unit]),
             }],
         }],
-        main: 0,
+        main: Some(0),
+        exports: Vec::new(),
         strings: Vec::new(),
     }
 }

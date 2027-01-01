@@ -5,12 +5,14 @@
 //! the claim is a compare-exchange, the store that sets the state a release and a read that
 //! finds it set an acquire, so the initializer runs once and every reader sees its writes. The
 //! state word is accessed atomically, which keeps a function that reads an item off the worker
-//! pool (`pool.rs`), so its tasks are cooperative and never run two initializers at once: one
-//! found running is forced inside its own initializer, a deadlock (R396).
+//! pool (`pool.rs`), so its tasks are cooperative and never run two initializers at once. The
+//! threads of a C program that calls a library can: `RtFn::LazyWait` waits while another thread
+//! runs the item's initializer, and one found running after that needs its own item, a deadlock
+//! (R396).
 //!
 //! The view is the value's words, borrowed: `copy v` copies them as a `T`, a `let` argument
 //! passes them, and nothing drops them; the value lives until `main` returns. `RtFn::LazyInit`
-//! brackets the initializer's call, so the runtime knows the blocks that hold the value.
+//! brackets the initializer's call and the store of its value, so the runtime knows the blocks that hold the value.
 
 use super::*;
 
@@ -84,11 +86,9 @@ impl<'m> Fn<'_, 'm> {
         }
         let e = self.shape(&l.ty)?;
         let words = i128::from(VALUE) + e.width() as i128;
-        let p = self.rt(
-            RtFn::LazySlot,
-            Ty::Ptr,
-            vec![Operand::Int(index as i128), Operand::Int(words)],
-        );
+        let index = index as i128;
+        let slot = vec![Operand::Int(index), Operand::Int(words)];
+        let p = self.rt(RtFn::LazySlot, Ty::Ptr, slot);
         let done = self.state_is(&p, SET);
         let (set_b, rest) = self.branch(done);
         let join = self.block_new();
@@ -104,7 +104,18 @@ impl<'m> Fn<'_, 'm> {
         let (late, running) = self.branch(now_set);
         self.cur = late;
         self.goto(join);
+        // Another thread of a library's host may run it.
         self.cur = running;
+        self.emit(Inst::Rt {
+            dst: None,
+            f: RtFn::LazyWait,
+            args: vec![Operand::Int(index)],
+        });
+        let ended = self.state_is(&p, SET);
+        let (waited, own) = self.branch(ended);
+        self.cur = waited;
+        self.goto(join);
+        self.cur = own;
         self.finish(Term::Panic("deadlock.lazy_reentry"));
         self.cur = go;
         let init = y::Call {
@@ -117,17 +128,17 @@ impl<'m> Fn<'_, 'm> {
         self.emit(Inst::Rt {
             dst: None,
             f: RtFn::LazyInit,
-            args: vec![Operand::Int(1)],
+            args: vec![Operand::Int(index + 1)],
         });
         self.call_host(&init, Some(r.clone()))?;
+        let r: Vec<Operand> = r.locals.iter().map(|l| Operand::Local(*l)).collect();
+        self.write(&At::Words(p.clone(), VALUE), r);
+        self.publish(&p);
         self.emit(Inst::Rt {
             dst: None,
             f: RtFn::LazyInit,
             args: vec![Operand::Int(0)],
         });
-        let r: Vec<Operand> = r.locals.iter().map(|l| Operand::Local(*l)).collect();
-        self.write(&At::Words(p.clone(), VALUE), r);
-        self.publish(&p);
         self.goto(join);
         self.cur = join;
         let v = self.read(&At::Words(p, VALUE), &e);

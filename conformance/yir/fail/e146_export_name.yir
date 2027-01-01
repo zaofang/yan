@@ -1,0 +1,40 @@
+-- spec: 3.5, 12.7
+-- rows: R1656
+-- note: `@export` of Yan Core takes one text, a C name no program has already, and stands on a function without type parameters
+-- expect: E146 at 17:1
+-- expect: E146 at 22:1
+-- expect: E146 at 27:1
+-- expect: E146 at 32:1
+-- expect: E146 at 37:1
+
+module conf.e146_export_name
+
+@export("yan_right")
+fn right(let n: i64) -> i64 {
+    ret n
+}
+
+@export
+fn no_name(let n: i64) -> i64 {
+    ret n
+}
+
+@export("not a name")
+fn spaces(let n: i64) -> i64 {
+    ret n
+}
+
+@export("yan_rt_alloc")
+fn of_the_runtime(let n: i64) -> i64 {
+    ret n
+}
+
+@export(name = "yan_named")
+fn named(let n: i64) -> i64 {
+    ret n
+}
+
+@export("any")
+fn any[T: Type](let n: i64) -> i64 {
+    ret n
+}

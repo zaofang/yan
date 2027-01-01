@@ -8,7 +8,8 @@ takes the runtime's code from the cache of an earlier one, and one that has no d
 cache in. A runtime of other sources than `yan`'s must be an error. An object for macOS must not ask
 for the atomics that `libgcc` has on Linux (`+outline-atomics`). `std.ct` must still select without
 a branch in the linked program (R611), and `math.fma` must be one instruction (11.1), which are
-checked on x86-64. Needs the parts that
+checked on x86-64. A static and a shared library must do in a C program what the ones without
+`--release` do (12.7). Needs the parts that
 `tools.llvm_gen` puts beside `yan`, and Linux.
 """
 
@@ -131,6 +132,22 @@ def refused(yan: Path, tmp: Path) -> list[str]:
     return [f"an old runtime links: exit {done.returncode} {done.stderr[-500:]}"]
 
 
+def libraries(yan: Path, tmp: Path) -> list[str]:
+    """The libraries whose C program does not print what it should."""
+    bad = []
+    at = ROOT / "crates/yan-cli/tests/c_library"
+    for kind, name in (("staticlib", "l.a"), ("cdylib", "l.so")):
+        lib, exe = tmp / name, tmp / kind
+        argv = [str(yan), "build", "--release", "--emit", kind, str(at / "src/lib.yn")]
+        subprocess.run([*argv, "-o", str(lib)], check=True)
+        libs = ["-lpthread", "-ldl", "-lm"]
+        subprocess.run(["cc", str(at / "host.c"), str(lib), *libs, "-o", str(exe)], check=True)
+        ran = subprocess.run([str(exe)], capture_output=True, text=True)
+        if ran.stdout != (at / "host.out").read_text() or ran.returncode:
+            bad.append(f"{kind}: exit {ran.returncode}\n{ran.stdout}{ran.stderr}")
+    return bad
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--yan", type=Path, default=ROOT / "target/release/yan")
@@ -164,7 +181,7 @@ def main() -> int:
         reads = main_of(code())
         (tmp / "main.yn").write_text(SECRET, encoding="utf-8")
         built(every)
-        bad = outlined(given, tmp) + refused(given, tmp)
+        bad = outlined(given, tmp) + refused(given, tmp) + libraries(given, tmp)
         if platform.machine() == "x86_64":
             bad += branches(code())
             (tmp / "main.yn").write_text(FUSED, encoding="utf-8")
@@ -180,8 +197,8 @@ def main() -> int:
         bad.append(f"reading a list calls: {calls}")
     print(
         "\n".join(bad)
-        or "llvm_lto: a read is inline, no selection branches, `math.fma` is one instruction, and "
-        f"1 processor, {len(every)} and a cache give one file"
+        or "llvm_lto: a read is inline, no selection branches, `math.fma` is one instruction, "
+        f"C calls both libraries, and 1 processor, {len(every)} and a cache give one file"
     )
     return 1 if bad else 0
 

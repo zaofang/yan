@@ -1,0 +1,7 @@
+@export(name="yan_a")
+pub def a(n: int) -> int:
+    return n
+
+@export
+pub def yan_b(n: int) -> int:
+    return n

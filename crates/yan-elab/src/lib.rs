@@ -97,7 +97,7 @@ pub use config::{Config, config};
 pub use decor_marks::test_support;
 pub use desugar::{DepKind, DepName, Manifest, bind_abort, manifest, package_args, package_call};
 pub use dup_items::check_yir as check_yir_names;
-pub use exports::export_symbols;
+pub use exports::{export_symbols, imported_symbols};
 pub use package::{
     DepScope, Linking, ModuleOptions, PULLED, PackageEnv, UNIT, UnitNames, copied, link_pkg,
     link_pkg_with, link_unit, linked, own_link_stops,
@@ -1656,6 +1656,8 @@ fn elaborate_linked_in(
                     }))
                     // R301: `yan test` draws the arguments with these functions.
                     .chain(test_draws::attr(it))
+                    // 12.7: native code gives the function this C name.
+                    .chain(exports::attr(it))
                     // R304: `yan test --explore` reads the handler a test pins.
                     .chain(decorators::explore(it).map(|h| y::Attr {
                         name: "explore".into(),

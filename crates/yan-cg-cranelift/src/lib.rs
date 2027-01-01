@@ -26,11 +26,12 @@ use cranelift_object::{ObjectBuilder, ObjectModule};
 mod c_entry_tests;
 mod cell;
 mod debug;
-mod jit_unwind;
+mod frames;
 mod listat;
 mod nan;
 #[cfg(test)]
 mod rt_table;
+mod start;
 use yan_mir::{
     AtomicOp, Func, Inst, IntTy, Operand, Program, RtFn, ScalarOp, Term, Ty, returns_by_area,
 };
@@ -105,7 +106,7 @@ enum Strs<'a> {
 /// The module and what it takes to define more functions in it.
 struct State<M: Module> {
     pool_workers: bool,
-    unwind: jit_unwind::Frames,
+    unwind: frames::Frames,
     module: M,
     program: Program,
     sigs: Vec<Signature>,
@@ -251,7 +252,7 @@ impl<M: Module> State<M> {
     /// parameters, return area first if any, in the host's C convention, calls the function in
     /// the tail convention, directly or through the jump table at `table` so that a reloaded
     /// function is the one called, and returns its results.
-    fn define_c_entries(&mut self, table: Option<i64>) -> R<()> {
+    fn define_c_entries(&mut self, table: Option<i64>, once: Option<&start::Once>) -> R<()> {
         let State {
             unwind,
             module,
@@ -273,6 +274,11 @@ impl<M: Module> State<M> {
             b.switch_to_block(blk);
             b.seal_block(blk);
             let args = b.block_params(blk).to_vec();
+            if let Some(once) =
+                once.filter(|_| program.exports.iter().any(|e| e.func as usize == i))
+            {
+                once.call(module, &mut b);
+            }
             let c = match table {
                 None => {
                     let f = module.declare_func_in_func(ids[i], b.func);
@@ -470,15 +476,7 @@ type Source<'a> = (
 );
 
 fn object(p: &Program, source: Option<Source>) -> R<Vec<u8>> {
-    object_for(p, source, host_isa(true)?)
-}
-
-fn object_for(
-    p: &Program,
-    source: Option<Source>,
-    isa: std::sync::Arc<dyn cranelift_codegen::isa::TargetIsa>,
-) -> R<Vec<u8>> {
-    object_with(p, source, isa, false).map(|(bytes, _)| bytes)
+    object_with(p, source, host_isa(true)?, false).map(|(bytes, _)| bytes)
 }
 
 /// The object for `isa`, and with `clif` the Cranelift IR of each function it defines.
@@ -488,16 +486,16 @@ fn object_with(
     isa: std::sync::Arc<dyn cranelift_codegen::isa::TargetIsa>,
     clif: bool,
 ) -> R<(Vec<u8>, Option<Clif>)> {
-    // The object backend cannot encode the unwind relocations in Mach-O. Such objects
+    // `Frames::write` has no unwind relocations for Mach-O. Such objects
     // must also select the inline arm path, even when linked with a threaded runtime.
     let pool_workers = !isa.triple().operating_system.is_like_darwin() && pool_unwinds(p);
-    let mut builder = ObjectBuilder::new(isa, "yan", default_libcall_names()).map_err(err)?;
-    builder.unwind_info(pool_workers);
+    let target = isa.clone();
+    let builder = ObjectBuilder::new(isa, "yan", default_libcall_names()).map_err(err)?;
     let mut module = ObjectModule::new(builder);
-    let ptr = module.target_config().pointer_type();
     let (panic, exit, rt_ids) = declare_rt(&mut module)?;
     let arms = declare_arms(&mut module, p)?;
-    let (sigs, ids, c_entries) = declare_funcs(&mut module, p)?;
+    let (sigs, ids, c_entries) = declare_funcs(&mut module, p, true)?;
+    let once = start::Once::of(&mut module, p)?;
 
     // Each literal is its bytes plus a zeroed slot that `main` fills with the block address.
     let mut lits = Vec::new();
@@ -539,7 +537,7 @@ fn object_with(
     }
     let mut st = State {
         pool_workers,
-        unwind: jit_unwind::Frames::default(),
+        unwind: frames::Frames::new(pool_workers),
         module,
         program: p.clone(),
         sigs,
@@ -560,71 +558,27 @@ fn object_with(
     for i in 0..p.funcs.len() {
         st.define(i, None)?;
     }
-    st.define_c_entries(None)?;
+    st.define_c_entries(None, once.as_ref())?;
 
     let State {
         mut module,
-        mut fctx,
-        mut ctx,
+        unwind,
+        fctx,
+        ctx,
         ids,
         lines,
         clif,
         ..
     } = st;
-    let mut lit_sig = module.make_signature();
-    lit_sig
-        .params
-        .extend([AbiParam::new(ptr), AbiParam::new(types::I64)]);
-    lit_sig.returns.push(AbiParam::new(types::I64));
-    let lit = module
-        .declare_function("yan_rt_static_str", Linkage::Import, &lit_sig)
-        .map_err(err)?;
-    let processor = module
-        .declare_function(
-            "yan_rt_processor",
-            Linkage::Import,
-            &module.make_signature(),
-        )
-        .map_err(err)?;
-    let signals = module
-        .declare_function("yan_rt_signals", Linkage::Import, &module.make_signature())
-        .map_err(err)?;
-    let mut entry_sig = module.make_signature();
-    entry_sig.returns.push(AbiParam::new(types::I32));
-    let entry = module
-        .declare_function("main", Linkage::Export, &entry_sig)
-        .map_err(err)?;
-    ctx.func.signature = entry_sig;
-    {
-        let mut b = FunctionBuilder::new(&mut ctx.func, &mut fctx);
-        let blk = b.create_block();
-        b.switch_to_block(blk);
-        b.seal_block(blk);
-        let processor = module.declare_func_in_func(processor, b.func);
-        b.ins().call(processor, &[]);
-        let lit = module.declare_func_in_func(lit, b.func);
-        for (bytes, slot, len) in &lits {
-            let bytes = module.declare_data_in_func(*bytes, b.func);
-            let bytes = b.ins().symbol_value(ptr, bytes);
-            let len = b.ins().iconst(types::I64, *len as i64);
-            let c = b.ins().call(lit, &[bytes, len]);
-            let block = b.inst_results(c)[0];
-            let slot = module.declare_data_in_func(*slot, b.func);
-            let slot = b.ins().symbol_value(ptr, slot);
-            b.ins().store(MemFlagsData::trusted(), block, slot, 0);
-        }
-        let signals = module.declare_func_in_func(signals, b.func);
-        b.ins().call(signals, &[]);
-        let main = module.declare_func_in_func(ids[p.main as usize], b.func);
-        b.ins().call(main, &[]);
-        let code = b.ins().iconst(types::I64, 0);
-        let exit = module.declare_func_in_func(exit, b.func);
-        b.ins().call(exit, &[code]);
-        b.ins().trap(TrapCode::unwrap_user(1));
-        b.finalize(module.target_config());
+    let mut cx = (ctx, fctx, unwind);
+    if let Some(once) = &once {
+        start::init(&mut module, &mut cx, once.init, &lits)?;
     }
-    module.define_function(entry, &mut ctx).map_err(err)?;
+    if let Some(main) = p.main {
+        start::main(&mut module, &mut cx, ids[main as usize], once, &lits, exit)?;
+    }
     let mut product = module.finish();
+    cx.2.write(&mut product, &*target)?;
     if let Some((source, file_of)) = source {
         let funcs: Vec<_> = lines
             .into_iter()
@@ -645,6 +599,7 @@ fn object_with(
 
 /// Compile `p` for the host.
 pub fn compile_with(p: &Program, jit: Jit) -> R<Compiled> {
+    let main = p.main.ok_or("a library has no `main` to run")? as usize;
     let isa = host_isa(false)?;
     let mut jb = JITBuilder::with_isa(isa, default_libcall_names());
     jb.symbol("yan_rt_panic", abi::yan_rt_panic as *const u8);
@@ -673,14 +628,14 @@ pub fn compile_with(p: &Program, jit: Jit) -> R<Compiled> {
     let resolve = module
         .declare_function("yan_jit_resolve", Linkage::Import, &resolve_sig)
         .map_err(err)?;
-    let (sigs, ids, c_entries) = declare_funcs(&mut module, p)?;
+    let (sigs, ids, c_entries) = declare_funcs(&mut module, p, false)?;
     let ctx = module.make_context();
     let n = p.funcs.len();
     let pool_workers = pool_unwinds(p);
     let lazy = Box::new(Lazy {
         state: RefCell::new(State {
             pool_workers,
-            unwind: jit_unwind::Frames::new(pool_workers),
+            unwind: frames::Frames::new(pool_workers),
             module,
             program: p.clone(),
             sigs,
@@ -712,19 +667,19 @@ pub fn compile_with(p: &Program, jit: Jit) -> R<Compiled> {
                 for i in 0..n {
                     st.define(i, None)?;
                 }
-                st.define_c_entries(None)?;
-                st.ids[p.main as usize]
+                st.define_c_entries(None, None)?;
+                st.ids[main]
             }
             Jit::Lazy => {
                 let stubs = stubs(&mut st, &lazy, resolve)?;
-                st.define_c_entries(Some(lazy.table_addr()))?;
+                st.define_c_entries(Some(lazy.table_addr()), None)?;
                 st.module.finalize_definitions().map_err(err)?;
                 for (i, id) in stubs.iter().enumerate() {
                     let stub = st.module.get_finalized_function(*id) as usize;
                     lazy.table[i].set(stub);
                     lazy.table[n + i].set(stub);
                 }
-                stubs[p.main as usize]
+                stubs[main]
             }
         };
         entry_point(&mut st, main)?
@@ -826,8 +781,9 @@ fn c_symbol(i: usize, f: &Func) -> String {
 
 type Declared = (Vec<Signature>, Vec<CFuncId>, Vec<Option<CFuncId>>);
 
-/// Declare the program's functions and the C-ABI entries of those yan-rt calls.
-fn declare_funcs<M: Module>(module: &mut M, p: &Program) -> R<Declared> {
+/// Declare the program's functions and the C-ABI entries of those C calls: `named`, an export has
+/// its C name.
+fn declare_funcs<M: Module>(module: &mut M, p: &Program, named: bool) -> R<Declared> {
     let sigs: Vec<Signature> = p.funcs.iter().map(|f| signature(f, module)).collect();
     let ids = p
         .funcs
@@ -848,8 +804,13 @@ fn declare_funcs<M: Module>(module: &mut M, p: &Program) -> R<Declared> {
         .enumerate()
         .map(|(i, ((c, f), s))| {
             c.then(|| {
+                let export = p.exports.iter().find(|e| named && e.func as usize == i);
+                let (name, linkage) = match export {
+                    Some(e) => (e.symbol.clone(), Linkage::Export),
+                    None => (c_symbol(i, f), Linkage::Local),
+                };
                 module
-                    .declare_function(&c_symbol(i, f), Linkage::Local, &c_signature(s, module))
+                    .declare_function(&name, linkage, &c_signature(s, module))
                     .map_err(err)
             })
             .transpose()
@@ -1254,6 +1215,7 @@ const RT: &[RtFn] = &[
     RtFn::HeapHost,
     RtFn::AbortBind,
     RtFn::LazySlot,
+    RtFn::LazyWait,
     RtFn::LazyInit,
     RtFn::ClosureAlloc,
     RtFn::ClosureCopy,
@@ -3002,6 +2964,12 @@ fn rt_fn(
             yan_rt::lazy::yan_rt_lazy_slot as *const u8,
             &[I64, I64],
             Some(I64),
+        ),
+        RtFn::LazyWait => (
+            "yan_rt_lazy_wait",
+            yan_rt::lazy::yan_rt_lazy_wait as *const u8,
+            &[I64],
+            None,
         ),
         RtFn::LazyInit => (
             "yan_rt_lazy_init",
@@ -5008,7 +4976,8 @@ fn main() -> Unit {
                 };
                 let p = Program {
                     funcs: vec![main, pick.clone()],
-                    main: 0,
+                    main: Some(0),
+                    exports: Vec::new(),
                     strings: Vec::new(),
                 };
                 assert!(p.validate(yan_mir::Form::Backend).is_empty(), "{n} {i}");
@@ -5044,6 +5013,36 @@ mod pool_object_tests {
     use super::*;
     use object::{Object, ObjectSection, ObjectSymbol, RelocationTarget};
 
+    /// A table that holds addresses is one that the loader of a shared library writes into.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn an_unwind_table_holds_distances() {
+        let program = Program::parse(ARMS).unwrap();
+        let (bytes, _) = object_with(&program, None, host_isa(true).unwrap(), false).unwrap();
+        let file = object::read::File::parse(bytes.as_slice()).unwrap();
+        let table = file.section_by_name(".eh_frame").unwrap();
+        let kinds: Vec<_> = table.relocations().map(|(_, r)| r.kind()).collect();
+        assert_eq!(kinds.len(), 2, "the two functions named `main`");
+        assert!(kinds.iter().all(|k| *k == object::RelocationKind::Relative));
+    }
+
+    const ARMS: &str = r#"mir 1
+main fn0
+fn 0 "main"() -> (unit) {
+  local %0: i64
+  local %1: bool
+bb0:
+  %0 = rt.pool_begin(2) @1
+  %1 = i64.eq %0, 0 @1
+  br %1, bb2, bb1
+bb1:
+  %0 = rt.pool_run(2, 0) @1
+  jump bb2
+bb2:
+  ret ()
+}
+"#;
+
     /// An executable uses x86-64-v3, also when a newer machine builds it (11.1, #4843).
     #[test]
     #[cfg(target_arch = "x86_64")]
@@ -5067,32 +5066,14 @@ mod pool_object_tests {
 
     #[test]
     fn macho_object_inlines_pool_sites() {
-        let program = Program::parse(
-            r#"mir 1
-main fn0
-fn 0 "main"() -> (unit) {
-  local %0: i64
-  local %1: bool
-bb0:
-  %0 = rt.pool_begin(2) @1
-  %1 = i64.eq %0, 0 @1
-  br %1, bb2, bb1
-bb1:
-  %0 = rt.pool_run(2, 0) @1
-  jump bb2
-bb2:
-  ret ()
-}
-"#,
-        )
-        .unwrap();
+        let program = Program::parse(ARMS).unwrap();
         let host = host_isa(true).unwrap();
         let triple = format!("{}-apple-darwin", host.triple().architecture);
         let isa = cranelift_codegen::isa::lookup(triple.parse().unwrap())
             .unwrap()
             .finish(host.flags().clone())
             .unwrap();
-        let bytes = object_for(&program, None, isa).unwrap();
+        let bytes = object_with(&program, None, isa, false).unwrap().0;
         let file = object::read::File::parse(bytes.as_slice()).unwrap();
         assert_eq!(file.format(), object::BinaryFormat::MachO);
         assert!(file.section_by_name("__eh_frame").is_none());
