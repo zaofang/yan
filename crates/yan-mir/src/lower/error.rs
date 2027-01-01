@@ -1,4 +1,5 @@
-//! `std.error.context` (8.1): a failure becomes an `Error` carrying its shown text and the notes.
+//! A failure as another type (8.1): `std.error.context`, which makes it an `Error` carrying its
+//! shown text and the notes, and `?` through a `From` conversion or into `Error` (R432).
 
 use super::*;
 
@@ -42,11 +43,9 @@ impl<'a, 'm> Fn<'a, 'm> {
         self.goto(join);
         self.cur = bad;
         let ev = rv[err_at..err_at + e.width()].to_vec();
-        let message = self.show(&ev, &e, false)?;
-        self.glue(&e, &ev);
+        let (message, notes) = self.as_error(&ev, &e)?;
         let empty = self.lit("");
         let note = self.rt(RtFn::Concat, Ty::Ptr, vec![note, empty]);
-        let notes = self.list_new(&Shape::Str);
         self.append(&notes, &Shape::Str, vec![note]);
         self.copy_to(
             &d.locals.clone(),
@@ -55,5 +54,54 @@ impl<'a, 'm> Fn<'a, 'm> {
         self.goto(join);
         self.cur = join;
         Ok(())
+    }
+
+    /// The message and the empty notes of the failure `ev` of shape `e` as an `Error`; `ev` is
+    /// dropped.
+    fn as_error(&mut self, ev: &[Operand], e: &Shape) -> R<(Operand, Operand)> {
+        let message = self.show(ev, e, false)?;
+        self.glue(e, ev);
+        Ok((message, self.list_new(&Shape::Str)))
+    }
+
+    /// The failure `ev` of shape `e` after `via`, and its shape: a `From` function, or
+    /// `std.error.wrap`, which leaves an `Error` as it is.
+    pub(super) fn converted_error(
+        &mut self,
+        via: &[y::Name],
+        ev: Vec<Operand>,
+        e: &Shape,
+    ) -> R<(Vec<Operand>, Shape)> {
+        if via == ["std", "error", "wrap"] {
+            if self.types.is_std_rec(e, "error", "Error") {
+                return Ok((ev, e.clone()));
+            }
+            let error = self.std_named("error", "Error")?;
+            let (message, notes) = self.as_error(&ev, e)?;
+            return Ok((vec![message, notes], error));
+        }
+        let def = self.mono.borrow().by_name.get(&key(via, &[])).copied();
+        let Some(def) = def else {
+            return unsupported(format!("`?` through `{}`", via.join(".")));
+        };
+        let func = self.mono.borrow_mut().instance(self.types, def)?;
+        let sig = self.sig(func);
+        let [(conv, takes)] = sig.params.as_slice() else {
+            return unsupported("a `From` function of more than one parameter");
+        };
+        if takes != e || sig.fails || *conv == y::Conv::Inout {
+            return unsupported("`?` through a `From` function of another type");
+        }
+        let (lent, ret) = (*conv == y::Conv::Let, sig.ret.clone());
+        let to = self.var(ret.clone());
+        self.emit(Inst::Call {
+            dst: to.locals.clone(),
+            func,
+            args: ev.clone(),
+        });
+        if lent {
+            self.glue(e, &ev);
+        }
+        Ok((Self::ops(&to), ret))
     }
 }

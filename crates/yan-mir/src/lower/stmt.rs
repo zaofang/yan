@@ -343,6 +343,10 @@ impl<'a, 'm> Fn<'a, 'm> {
                         let var = self.var(shape);
                         self.copy_to(&var.locals.clone(), v);
                         self.share(n, &var);
+                        match self.round_ctor(rhs).filter(|_| !*mutable) {
+                            Some(tag) => self.rounds.insert(n.clone(), (var.locals[0], tag)),
+                            None => self.rounds.remove(n),
+                        };
                         self.names.insert(n.clone(), var);
                         self.bind_let(n, *mutable);
                     }

@@ -1003,16 +1003,12 @@ impl<'a, 'm> Fn<'a, 'm> {
                 set(self, r);
             }
             // Two arguments: the default rounding, nearest-even. A directed mode is refused.
-            (id::STD_MATH_POW, [(_, x), (_, y), (_, y::Atom::Name(round, _))])
-                if round == "NearestEven" =>
-            {
+            (id::STD_MATH_POW, [(_, x), (_, y), (_, round)]) if self.nearest_even(round) => {
                 let (x, y) = (self.scalar1(x)?, self.scalar1(y)?);
                 let r = self.rt(RtFn::Pow, Ty::F64, vec![x, y]);
                 set(self, r);
             }
-            (_, [(_, x), (_, y::Atom::Name(round, _))])
-                if round == "NearestEven" && math::MATH1.contains(&id) =>
-            {
+            (_, [(_, x), (_, round)]) if math::MATH1.contains(&id) && self.nearest_even(round) => {
                 let op = math::MATH1.iter().position(|&i| i == id).unwrap_or(0) as i128;
                 let x = self.scalar1(x)?;
                 let r = self.rt(RtFn::Math1, Ty::F64, vec![Operand::Int(op), x]);
@@ -1022,7 +1018,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 if math::MATH2.contains(&id)
                     && match rest {
                         [] => id == id::STD_MATH_REMAINDER,
-                        [(_, y::Atom::Name(round, _))] => round == "NearestEven",
+                        [(_, round)] => self.nearest_even(round),
                         _ => false,
                     } =>
             {
@@ -1076,9 +1072,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 }
             }
             // Only the default rounding, nearest-even; a directed mode is refused like the interpreter.
-            (id::STD_MATH_POWN, [(_, x), (_, n), (_, y::Atom::Name(round, _))])
-                if round == "NearestEven" =>
-            {
+            (id::STD_MATH_POWN, [(_, x), (_, n), (_, round)]) if self.nearest_even(round) => {
                 let (x, n) = (self.scalar1(x)?, self.scalar1(n)?);
                 let r = self.rt(RtFn::Pown, Ty::F64, vec![x, n]);
                 set(self, r);

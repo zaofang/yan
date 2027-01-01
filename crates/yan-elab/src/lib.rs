@@ -2561,9 +2561,7 @@ fn sig_body(
             let mut members = Vec::new();
             for p in &r.fail {
                 // A std error type named through its module (R1274) resolves as a type does.
-                let std = |m: &str, n: &str| {
-                    stdlib::class_module(n).or_else(|| stdlib::sum_module(n)) == Some(m)
-                };
+                let std = |m: &str, n: &str| stdlib::std_key(m, n).is_some();
                 if matches!(p, j::Type::Named { path, .. }
                     if path.len() != 1 && !matches!(path.as_slice(), [m, n] if std(m, n)))
                 {
