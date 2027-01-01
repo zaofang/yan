@@ -1,0 +1,12 @@
+--- A sum of a loop's counter and a number that stays the same, which leaves `int` in the last turn.
+mixed(t: int, x: int) -> int = ((t % 1000003) * 31) % 1000003 + x % 1000003
+
+sums(base: int, n: int) -> int =
+  var t = 0
+  for j in range(0, n)
+    t = mixed(t, x: base + j)
+  t
+
+main() uses io =
+  io.print("\(sums(base: 9223372036854775800, n: 8))")
+  io.print("\(sums(base: 9223372036854775800, n: 9))")

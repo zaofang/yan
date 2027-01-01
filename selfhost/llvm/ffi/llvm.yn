@@ -52,6 +52,7 @@ unsafe extern "C" lib llvm link "LLVM"
   unsafe `LLVMPositionBuilderAtEnd`(b: Ptr[c_void], block: Ptr[c_void])
 
   unsafe `LLVMBuildBinOp`(b: Ptr[c_void], op: i32, l: Ptr[c_void], r: Ptr[c_void], name: CStr) -> Ptr[c_void]
+  unsafe `LLVMBuildNSWAdd`(b: Ptr[c_void], l: Ptr[c_void], r: Ptr[c_void], name: CStr) -> Ptr[c_void]
   unsafe `LLVMBuildFNeg`(b: Ptr[c_void], v: Ptr[c_void], name: CStr) -> Ptr[c_void]
   unsafe `LLVMBuildICmp`(b: Ptr[c_void], op: i32, l: Ptr[c_void], r: Ptr[c_void], name: CStr) -> Ptr[c_void]
   unsafe `LLVMBuildFCmp`(b: Ptr[c_void], op: i32, l: Ptr[c_void], r: Ptr[c_void], name: CStr) -> Ptr[c_void]
@@ -73,6 +74,7 @@ unsafe extern "C" lib llvm link "LLVM"
   unsafe `LLVMGetInlineAsm`(ty: Ptr[c_void], code: View[u8], code_size: c_size = len(code), constraints: View[u8], constraints_size: c_size = len(constraints), has_effects: i32, aligns_stack: i32, dialect: i32, can_throw: i32) -> Ptr[c_void]
   unsafe `LLVMBuildCall2`(b: Ptr[c_void], ty: Ptr[c_void], f: Ptr[c_void], args: View[Ptr[c_void]], count: u32 = len(args), name: CStr) -> Ptr[c_void]
   unsafe `LLVMSetInstructionCallConv`(call: Ptr[c_void], convention: u32)
+  unsafe `LLVMAddCallSiteAttribute`(call: Ptr[c_void], at: u32, attribute: Ptr[c_void])
   unsafe `LLVMSetTailCallKind`(call: Ptr[c_void], kind: i32)
   unsafe `LLVMLookupIntrinsicID`(name: View[u8], size: c_size = len(name)) -> u32
   unsafe `LLVMGetIntrinsicDeclaration`(m: Ptr[c_void], id: u32, over: View[Ptr[c_void]], count: c_size = len(over)) -> Ptr[c_void]
@@ -709,6 +711,14 @@ pkg int_op(var m: Module, op: IntOp, a: Value, b: Value) -> Value uses llvm =
     let p = `LLVMBuildBinOp`(open_at(m), int_op_number(op), at(m, a), at(m, b), c"")
     value_added(&m, p, t, False)
 
+--- `a + b`, which the program has found to be in the type.
+pkg sum(var m: Module, a: Value, b: Value) -> Value uses llvm =
+  assert is_int(m, a) and alike(m, a, b)
+  let t = type_of(m, a)
+  unsafe  -- safety: two integers of one type (6.8: targets live)
+    let p = `LLVMBuildNSWAdd`(open_at(m), at(m, a), at(m, b), c"")
+    value_added(&m, p, t, False)
+
 pkg float_op(var m: Module, op: FloatOp, a: Value, b: Value) -> Value uses llvm =
   assert is_double(m, a) and is_double(m, b)
   let t = type_of(m, a)
@@ -823,14 +833,18 @@ pkg store(var m: Module, v: Value, to: Value, align: int, order: Order?) uses ll
       Some(o) -> `LLVMSetOrdering`(p, order_number(o))
       None -> ()
 
---- Memory that `within` says an access keeps to and `without` says it leaves alone, by a name of its own.
+--- Memory with a name of its own, for `together`.
 pkg region(var m: Module, name: str) -> Place uses llvm =
   unsafe  -- safety: strings and nodes of this module's context (6.8: targets live)
     let c = m.c.raw()
     let domain = `LLVMMDNodeInContext2`(c, [`LLVMMDStringInContext2`(c, "yan".bytes().to_list())])
-    let scope = `LLVMMDNodeInContext2`(c, [`LLVMMDStringInContext2`(c, name.bytes().to_list()), domain])
-    let list = `LLVMMDNodeInContext2`(c, [scope])
-    place_added(&m, list)
+    place_added(&m, `LLVMMDNodeInContext2`(c, [`LLVMMDStringInContext2`(c, name.bytes().to_list()), domain]))
+
+--- All of `regions`, for `within`, which says that an access keeps to them, and `without`, that it leaves them alone.
+pkg together(var m: Module, regions: List[Place]) -> Place uses llvm =
+  unsafe  -- safety: nodes of this module's context (6.8: targets live)
+    let nodes = regions.map(r -> m.places[r.value].copy())
+    place_added(&m, `LLVMMDNodeInContext2`(m.c.raw(), nodes))
 
 --- The load or store made last reaches only `r`.
 pkg within(var m: Module, r: Place) uses llvm = noted(&m, "alias.scope", r)
@@ -907,6 +921,11 @@ called(var m: Module, t: Ty, callee: Ptr[c_void], args: List[Value], cc: u32, ta
     `LLVMSetInstructionCallConv`(p, cc)
     `LLVMSetTailCallKind`(p, tail_kind_number(tail))
     value_added(&m, p, Ty(result), False)
+
+--- Gives the attribute `a` to the result of the call `v`, for `place` 0, or to its argument at `place`, counted from 1.
+pkg on_call(m: Module, v: Value, place: int, a: Attribute) uses llvm =
+  unsafe  -- safety: the call and the attribute are of this module (6.8: targets live)
+    `LLVMAddCallSiteAttribute`(at(m, v), wrap_as[u32](place), m.attributes[a.value].copy())
 
 pkg ret(var m: Module, v: Value?) uses llvm =
   unsafe  -- safety: the verifier compares the value with the function's result (6.8: targets live)

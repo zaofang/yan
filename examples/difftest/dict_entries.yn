@@ -1,0 +1,73 @@
+--- Entries of a dict that are written by what they hold, with keys that stay and keys that do not.
+type Sum = { n: int, names: List[str] }
+
+count(words: List[str]) -> Map[str, int] =
+  var m: Map[str, int] = {}
+  for w in words
+    m[w] += 1
+  m
+
+nested(words: List[str]) -> Map[str, int] =
+  var m: Map[str, int] = {}
+  for w in words
+    m[w] += m.len()
+    if m[w] > 3
+      m["big"] += m[w]
+    m[w] = m[w] * 2
+  m
+
+changing(n: int) -> Map[int, int] =
+  var m: Map[int, int] = {}
+  var k = 0
+  for i in range(0, n)
+    m[k] += i
+    k = (k * 7 + 1) % 5
+    m[k] += 1
+    let other = k + 10
+    m[other] += m[k]
+  m
+
+twice(words: List[str]) -> Map[str, str] =
+  var m: Map[str, str] = {}
+  for w in words
+    m[w.copy()] += w
+    m[w] += "."
+  m
+
+held(words: List[str]) -> Map[str, Sum] =
+  var m: Map[str, Sum] = {}
+  for w in words
+    if w not in m
+      m[w.copy()] = Sum(n: 0, names: [])
+    m[w].n += 1
+    m[w].names.append(w.copy())
+  m
+
+removed(words: List[str]) -> Map[str, int] =
+  var m: Map[str, int] = {"a": 5}
+  for w in words
+    if w in m
+      let _ = m.remove(w)
+    m[w] += 2
+  m
+
+main() uses io =
+  let words = "a b a c b a dd a dd e".split(" ")
+  io.print("\(count(words))")
+  io.print("\(nested(words))")
+  io.print("\(changing(12))")
+  io.print("\(twice(words))")
+  let h = held(words)
+  for (k, v) in h.items()
+    io.print("\(k) \(v.n) \(v.names)")
+  io.print("\(removed(words))")
+  var b: Map[Bytes, int] = {}
+  let text = "xyxzxy".bytes()
+  for i in range(0, 5)
+    b[text.slice_exact(i, i + 2)] += i
+  io.print("\(b.len()) \(b["xy".bytes()])")
+  var t: Map[(int, str), int] = {}
+  for w in words
+    let k = (w.char_count(), w.copy())
+    t[k.copy()] += 1
+  io.print("\(t)")

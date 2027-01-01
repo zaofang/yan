@@ -23,6 +23,31 @@ pub fn split_whitespace(s: &str) -> impl Iterator<Item = &str> {
         .filter(|p| !p.is_empty())
 }
 
+/// The place of the first character that ends a line, or the end of `s`.
+fn line_end(s: &str) -> usize {
+    let b = s.as_bytes();
+    // The first byte of each such character, and of others, which are told apart below.
+    let may = |b: u8| b < 0x20 || b == 0xC2 || b == 0xE2;
+    let mut at = 0;
+    loop {
+        // A block at a time, which the compiler makes one comparison of.
+        while (b.get(at..at + 32)).is_some_and(|b| !b.iter().fold(false, |any, &b| any | may(b))) {
+            at += 32;
+        }
+        match b[at..].iter().position(|&b| may(b)) {
+            None => return s.len(),
+            Some(n) => at += n,
+        }
+        if matches!(
+            b[at..],
+            [0x0A..=0x0D | 0x1C..=0x1E, ..] | [0xC2, 0x85, ..] | [0xE2, 0x80, 0xA8 | 0xA9, ..]
+        ) {
+            return at;
+        }
+        at += 1;
+    }
+}
+
 /// Python's `str.splitlines()` boundaries, with no empty last line.
 pub fn splitlines(s: &str) -> impl Iterator<Item = &str> {
     let mut rest = s;
@@ -30,12 +55,7 @@ pub fn splitlines(s: &str) -> impl Iterator<Item = &str> {
         if rest.is_empty() {
             return None;
         }
-        let end = rest
-            .find([
-                '\n', '\r', '\x0b', '\x0c', '\x1c', '\x1d', '\x1e', '\u{85}', '\u{2028}',
-                '\u{2029}',
-            ])
-            .unwrap_or(rest.len());
+        let end = line_end(rest);
         let line = &rest[..end];
         let skip = match rest[end..].chars().next() {
             None => 0,
@@ -195,6 +215,21 @@ mod selftest {
         assert_eq!(parse_int("9223372036854775808"), None);
         assert_eq!(parse_float("1e3"), Some(1000.0));
         assert_eq!(parse_float("0x1"), None);
+    }
+
+    #[test]
+    fn a_line_ends_at_the_characters_that_end_one_alone() {
+        let long = "x".repeat(40);
+        for end in [
+            "\n", "\r", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\u{85}", "\u{2028}", "\u{2029}",
+        ] {
+            let s = format!("{long}{end}b");
+            assert_eq!(splitlines(&s).collect::<Vec<_>>(), [&long, "b"], "{end:?}");
+        }
+        for other in ["\t", "\x1f", "\u{86}", "é", "\u{2027}", "\u{2030}", "€"] {
+            let s = format!("{other}{long}{other}b");
+            assert_eq!(splitlines(&s).collect::<Vec<_>>(), [&s], "{other:?}");
+        }
     }
 
     /// `float.hex` and `float.fromhex` agree with CPython 3 on the vectors in `hex_cases.txt`,

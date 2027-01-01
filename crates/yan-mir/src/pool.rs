@@ -43,7 +43,7 @@ pub fn run(p: &mut Program) -> Vec<Inline> {
     let mut stoppable = Vec::new();
     for g in 0..n {
         let unheld = unheld(&p.funcs[g], &quiet);
-        if !p.funcs[g].pinned.is_empty() || p.funcs[g].name.ends_with("$co") {
+        if p.funcs[g].pinned.iter().any(|p| !p.key) || p.funcs[g].name.ends_with("$co") {
             hold(&mut p.funcs[g], &unheld);
             continue;
         }
@@ -132,17 +132,14 @@ fn hold(f: &mut Func, unheld: &HashSet<Place>) {
 fn safe_funcs(p: &Program) -> Vec<bool> {
     let ok_inst = |i: &Inst| match i {
         Inst::Rt { f, .. } => f.pool_safe(),
-        Inst::CallIndirect { .. }
-        | Inst::Atomic { .. }
-        | Inst::Fence { .. }
-        | Inst::AddrOf { .. } => false,
+        Inst::CallIndirect { .. } | Inst::Atomic { .. } | Inst::Fence { .. } => false,
         _ => true,
     };
     let mut safe: Vec<bool> = p
         .funcs
         .iter()
         .map(|f| {
-            f.pinned.is_empty()
+            f.pinned.iter().all(|p| p.key)
                 && f.blocks.iter().all(|b| {
                     b.insts.iter().all(ok_inst)
                         && !matches!(
@@ -345,7 +342,6 @@ fn region(p: &Program, f: &Func, site: BlockId, safe: &[bool]) -> Result<Region,
                 }
                 Inst::CallIndirect { .. } => Some("an indirect call".into()),
                 Inst::Atomic { .. } | Inst::Fence { .. } => Some("an atomic operation".into()),
-                Inst::AddrOf { .. } => Some("a local whose address is taken".into()),
                 _ => None,
             }) {
                 return Err(format!("arm {k} has {why}"));
@@ -449,6 +445,15 @@ fn wait_first(a: &mut Func, n: usize) {
     };
 }
 
+/// The addresses that `blocks` take, and the locals they are of.
+fn addressed<'a>(f: &'a Func, blocks: &'a [BlockId]) -> impl Iterator<Item = (Local, Local)> + 'a {
+    let insts = blocks.iter().flat_map(|b| &f.blocks[*b as usize].insts);
+    insts.filter_map(|i| match i {
+        Inst::AddrOf { dst, local } => Some((*dst, *local)),
+        _ => None,
+    })
+}
+
 fn transform(
     f: &mut Func,
     r: &Region,
@@ -543,6 +548,13 @@ fn transform(
     {
         return Err("a value it hands across the join is wider than a word".into());
     }
+    if r.arms
+        .iter()
+        .flat_map(|bs| addressed(f, bs))
+        .any(|a| moved.contains(&a.0))
+    {
+        return Err("a key that an arm shares".into());
+    }
     let mut next_word = (n + f.locals.len()) as u32;
     let xslots: Vec<Vec<(Local, u32)>> = xouts
         .iter()
@@ -579,7 +591,17 @@ fn transform(
             locals: std::iter::once(Ty::Ptr)
                 .chain(f.locals.iter().copied())
                 .collect(),
-            pinned: Vec::new(),
+            pinned: f
+                .pinned
+                .iter()
+                .filter(|p| {
+                    p.slots
+                        .iter()
+                        .any(|(l, _)| addressed(f, bs).any(|a| a.1 == *l))
+                })
+                .map(|p| p.renamed(|l| l + 1))
+                .collect(),
+            lists: f.lists.iter().map(|l| l + 1).collect(),
             blocks: Vec::new(),
         };
         let at = |b: BlockId| 1 + bs.iter().position(|x| *x == b).expect("an arm block") as BlockId;

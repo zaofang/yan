@@ -54,6 +54,9 @@ impl Items {
 /// The blocks that hold the value of some item.
 static HELD: Held = Held::new();
 
+/// Set for good once an initializer has started, before its thread takes a block.
+static RAN: AtomicBool = AtomicBool::new(false);
+
 crate::os::per_thread! {
     /// How many initializers this thread is running.
     static RUNNING: Cell<u32> = const { Cell::new(0) };
@@ -80,12 +83,18 @@ impl Held {
         set.get_or_insert_with(HashSet::new).insert(p);
     }
 
+    #[inline]
     fn free(&self, p: usize) {
         if self.any.load(Relaxed) {
-            let mut set = self.set.lock().unwrap_or_else(PoisonError::into_inner);
-            if let Some(s) = set.as_mut() {
-                s.remove(&p);
-            }
+            self.remove(p);
+        }
+    }
+
+    #[inline(never)]
+    fn remove(&self, p: usize) {
+        let mut set = self.set.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(s) = set.as_mut() {
+            s.remove(&p);
         }
     }
 
@@ -142,6 +151,7 @@ pub extern "C" fn yan_rt_lazy_init(of: u64) {
     let me = crate::os::thread();
     let mut items = ITEMS.lock().unwrap_or_else(PoisonError::into_inner);
     if of != 0 {
+        RAN.store(true, Relaxed);
         RUNNING.with(|r| r.set(r.get() + 1));
         items.running.push((of as usize - 1, me));
         return;
@@ -157,16 +167,19 @@ pub extern "C" fn yan_rt_lazy_init(of: u64) {
 #[cfg(all(unix, feature = "hosted"))]
 pub(crate) fn work() {
     crate::bound::lazy(1);
+    RAN.store(true, Relaxed);
     RUNNING.with(|r| r.set(r.get() + 1));
 }
 
 /// Whether an initializer is running on this thread. An arm that it starts on a thread of its own
 /// runs it too.
+#[inline]
 pub(crate) fn running() -> bool {
-    RUNNING.with(Cell::get) > 0
+    RAN.load(Relaxed) && RUNNING.with(Cell::get) > 0
 }
 
 /// `heap::block_taken`: a block an initializer takes may hold its item's value.
+#[inline]
 pub(crate) fn taken(p: usize) {
     if running() {
         HELD.hold(p);
@@ -174,6 +187,7 @@ pub(crate) fn taken(p: usize) {
 }
 
 /// `heap::block_freed`: a freed block holds nothing.
+#[inline]
 pub(crate) fn freed(p: usize) {
     HELD.free(p);
 }

@@ -1,0 +1,32 @@
+--- Entries of a dict asked for by a part of some bytes, which is made only for a new entry, and keys that must be made.
+count(text: Bytes, width: int) -> Map[Bytes, int] =
+  var seen: Map[Bytes, int] = {}
+  for i in range(0, text.len() - width + 1)
+    seen[text.slice_exact(i, i + width)] += i + 1
+  seen
+
+longest(text: Bytes) -> Map[Bytes, str] =
+  var out: Map[Bytes, str] = {}
+  for i in range(0, text.len())
+    for j in range(i, text.len() + 1)
+      out[text.slice_exact(i, j)] += "\(j)"
+  out
+
+main() uses io =
+  let text = "abcabcabdab".bytes()
+  for w in range(0, 4)
+    io.print("\(count(text, w))")
+  io.print("\(longest("aba".bytes()))")
+  var seen = count(text, width: 2)
+  let part = text.slice_exact(0, 2)
+  seen[part.copy()] += 100
+  io.print("\(part) \(seen)")
+  var more = "xyxy".bytes()
+  var of: Map[Bytes, int] = {}
+  of[more.slice_exact(0, 2)] += 1
+  more = "abcd".bytes()
+  of[more.slice_exact(0, 2)] += 2
+  of[more.slice_exact(2, 4)] += 3
+  io.print("\(of)")
+  of[more.slice_exact(3, 5)] += 1
+  io.print("unreached")

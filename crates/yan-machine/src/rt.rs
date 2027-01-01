@@ -1533,6 +1533,7 @@ impl Machine<'_> {
             RtFn::IsFinite => Val::B(a[0].float().is_finite()),
             RtFn::RoundEven => Val::F(yan_rt::math::roundeven(a[0].float())),
             RtFn::RoundAway => Val::F(yan_rt::math::round_away(a[0].float())),
+            RtFn::Sqrt => Val::F(yan_rt::abi::yan_rt_sqrt(a[0].float())),
             RtFn::Logb => Val::F(yan_rt::math::logb(a[0].float())),
             RtFn::F64ToBits => Val::I(i128::from(yan_rt::abi::yan_rt_f64_to_bits(a[0].float()))),
             RtFn::F64FromBits => Val::F(yan_rt::abi::yan_rt_f64_from_bits(a[0].int() as u64)),
@@ -1721,6 +1722,10 @@ impl Machine<'_> {
                 Val::I(0)
             }
             RtFn::StrEq => Val::B(self.str_of(a[0].addr())? == self.str_of(a[1].addr())?),
+            RtFn::StrCmp => {
+                let order = self.str_of(a[0].addr())?.cmp(&self.str_of(a[1].addr())?);
+                Val::I(order as i128)
+            }
             RtFn::StrFree => {
                 // literals are static (R561)
                 if !self.strs.contains(&Some(a[0].addr())) {
@@ -1808,6 +1813,14 @@ impl Machine<'_> {
                 let of = self.stored(a[0], a[1])?;
                 Val::I(i128::from(self.list_new(of)))
             }
+            RtFn::ListFilled => {
+                let of = self.stored(a[0], a[1])?;
+                let l = Val::I(i128::from(self.list_new(of)));
+                for _ in 0..a[2].int() {
+                    self.list_push(l, a[0].int())?;
+                }
+                l
+            }
             RtFn::ListStoreAs => {
                 let images = self.list_words(a[0])?;
                 self.list(a[0])?.of = self.stored(a[1], a[2])?;
@@ -1837,6 +1850,16 @@ impl Machine<'_> {
                 let len = self.list(a[0])?.len;
                 let (of, bytes) = self.elem_range(a[0], 0, len)?;
                 self.list_of(of, len, &bytes)
+            }
+            RtFn::ListRepeat => {
+                let len = self.list(a[0])?.len;
+                let (of, bytes) = self.elem_range(a[0], 0, len)?;
+                let n = usize::try_from(a[1].int().max(0)).unwrap_or(usize::MAX);
+                let fits = |x| yan_rt::heap::checked_size(x, n, isize::MAX as usize);
+                let (Some(len), Some(_)) = (fits(len), fits(bytes.len())) else {
+                    return Err(Stop::panic("alloc"));
+                };
+                self.list_of(of, len, &bytes.repeat(n))
             }
             RtFn::ListReverse => {
                 let len = self.list(a[0])?.len;
@@ -1972,6 +1995,19 @@ impl Machine<'_> {
                     }
                     None => Val::I(0),
                 }
+            }
+            RtFn::MapFindPart => {
+                let b = self.bytes_ref(a[1])?;
+                let part = yan_rt::bytes::slice(b, a[2].int() as i64, a[3].int() as i64);
+                let key = self.new_bytes(part.expect("a part that is there").to_vec());
+                let layout = self.map(a[0])?.layout.clone();
+                let enc = layout.encode(&[key.addr()], &MemBlocks(self))?;
+                self.bytes.remove(&key.addr());
+                self.free_block(key.addr())?;
+                let m = self.map(a[0])?;
+                Val::I(m.index.find(&enc).map_or(0, |i| {
+                    i128::from(m.data) + (8 * (m.kw + m.vw) * i + 8 * m.kw) as i128
+                }))
             }
             RtFn::MapMissing | RtFn::SortedMissing => {
                 let sorted = f == RtFn::SortedMissing;

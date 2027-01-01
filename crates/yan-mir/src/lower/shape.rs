@@ -189,6 +189,17 @@ impl Shape {
         self.tys().len()
     }
 
+    /// The slots that hold a list in every value: none of a sum's, whose other cases leave it empty.
+    pub(super) fn lists(&self) -> Vec<usize> {
+        if let Shape::List(_) = self {
+            return vec![0];
+        }
+        let fields = self.fields().unwrap_or_default().into_iter();
+        fields
+            .flat_map(|(_, at, s)| s.lists().into_iter().map(move |i| at + i))
+            .collect()
+    }
+
     /// The fields of a record or tuple, by name, with their first slot.
     pub(super) fn fields(&self) -> Option<Vec<(String, usize, &Shape)>> {
         let named: Vec<(String, &Shape)> = match self {

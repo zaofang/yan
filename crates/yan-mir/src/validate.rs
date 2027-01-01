@@ -186,6 +186,7 @@ impl Checker<'_> {
             );
         }
         self.pinned();
+        self.lists();
         self.inout();
         if f.blocks.is_empty() {
             self.report(Rule::Target, None, None, "no entry block".into());
@@ -255,6 +256,21 @@ impl Checker<'_> {
                     let msg = format!("%{l}{at} is outside a value of {} bytes", p.size);
                     self.report(Rule::Pinned, None, None, msg);
                 }
+            }
+        }
+    }
+
+    fn lists(&mut self) {
+        for &l in &self.f.lists {
+            match self.local_ty(l) {
+                None => self.report(Rule::Id, None, None, format!("list %{l} is not a local")),
+                Some(t) if t != Ty::Ptr => {
+                    self.report(Rule::Type, None, None, format!("list %{l} is a {t}"));
+                }
+                Some(_) if self.is_pinned(l) => {
+                    self.report(Rule::Pinned, None, None, format!("list %{l} is pinned"));
+                }
+                Some(_) => {}
             }
         }
     }
@@ -1014,6 +1030,7 @@ mod tests {
             let pinned = if next(3) == 0 {
                 vec![crate::Pin {
                     size: 8,
+                    key: false,
                     slots: vec![(next(n + 2) as Local, crate::Cell::word(0))],
                 }]
             } else {
@@ -1058,6 +1075,7 @@ mod tests {
                 ret: vec![],
                 locals,
                 pinned,
+                lists: vec![],
                 blocks,
             };
             let p = Program {

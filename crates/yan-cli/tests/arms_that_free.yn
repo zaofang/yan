@@ -1,0 +1,20 @@
+--- Each round makes texts, and an arm that makes none frees them.
+type Box = { texts: List[str] }
+
+made(n: int) -> Box =
+  var texts: List[str] = []
+  for i in range(0, n)
+    texts.append("text number \(i)")
+  Box(texts: texts)
+
+count(take b: Box) -> int = b.texts.len()
+
+main() uses io =
+  var sum = 0
+  for round in range(0, 400)
+    let b = made(20000)
+    par
+      let n = count(b)
+      let m = round * 2
+    sum += n + m
+  io.print("\(sum)")

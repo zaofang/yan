@@ -31,7 +31,7 @@ impl Lto {
     pub fn arguments(&self) -> Vec<OsString> {
         let mut dir = OsString::from("-B");
         dir.push(&self.linker);
-        let fixed = ["-fuse-ld=lld", "-Wl,--lto-O2", "-Wl,--gc-sections"];
+        let fixed = ["-fuse-ld=lld", "-Wl,--lto-O3", "-Wl,--gc-sections"];
         let mut out: Vec<_> = std::iter::once(dir).chain(fixed.map(Into::into)).collect();
         if let Some(cache) = &self.cache {
             let mut at = OsString::from("-Wl,--thinlto-cache-dir=");

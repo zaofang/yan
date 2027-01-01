@@ -1,0 +1,10 @@
+--- A loop's counter and a number that stays the same, which lead past the end of a list in the last turn.
+picked(xs: List[int], base: int, n: int) -> int =
+  var t = 0
+  for j in range(0, n)
+    t += xs[base + j]
+  t
+
+main() uses io =
+  io.print("\(picked([1, 2, 3], base: 1, n: 2))")
+  io.print("\(picked([1, 2, 3], base: 1, n: 3))")

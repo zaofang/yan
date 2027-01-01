@@ -1,0 +1,38 @@
+--- Lists made at once from their elements: of each kind of element, in loops, with a name that another block has too, and
+--- that grow, shrink and are copied afterwards.
+type P = { x: int, y: float, name: str }
+
+made(n: int) -> List[List[int]] =
+  var out: List[List[int]] = []
+  for i in range(0, n)
+    let row = [i, i * i, -i]
+    out.append(row.copy())
+    if i % 2 == 0
+      var xs: List[int] = []
+      if i > 2
+        xs.append(i)
+      out.append(xs)
+    else
+      var xs = [i]
+      xs.append(i + 1)
+      xs.append(xs.len())
+      out.append(xs)
+  out
+
+main() uses io =
+  io.print("\(made(6))")
+  var ps = [P(x: 1, y: 0.5, name: "a".upper()), P(x: 2, y: -0.0, name: "b")]
+  ps.append(P(x: 3, y: 1.5, name: "c"))
+  ps[0].name += "!"
+  io.print("\(ps.map(p -> "\(p.x) \(p.y) \(p.name)")) \(ps.len())")
+  var flags = [True, False, True]
+  flags[1] = True
+  io.print("\(flags) \([1 as u8, 255 as u8]) \([(1, "x"), (2, "y")]) \([Some(1), None])")
+  var names = ["a", "b", "c"]
+  let last = names.pop()
+  names.extend(["d", "e"])
+  io.print("\(names) \(last) \(sorted([3, 1, 2])) \([[1], [], [2, 3]])")
+  var xs = [5]
+  for i in range(0, 20)
+    xs.append(i)
+  io.print("\(sum(xs)) \(xs.len())")

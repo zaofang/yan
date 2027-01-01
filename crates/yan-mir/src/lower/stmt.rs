@@ -10,7 +10,19 @@ impl<'a, 'm> Fn<'a, 'm> {
     }
 
     pub(super) fn block_in(&mut self, b: &'m y::Block) -> R<()> {
+        let keys = self.keys.clone();
+        self.scan_keys(b);
+        let r = self.stmts(b);
+        self.keys = keys;
+        r
+    }
+
+    fn stmts(&mut self, b: &'m y::Block) -> R<()> {
         self.closures.scan(b);
+        self.literals.scan(b);
+        if !std::mem::take(&mut self.found_stays) {
+            self.finds = Default::default();
+        }
         let decls: Vec<_> = b
             .stmts
             .iter()
@@ -63,6 +75,8 @@ impl<'a, 'm> Fn<'a, 'm> {
             }
             self.check_return_at(b, i)?;
             self.stmt(s)?;
+            // A jump may come in here from elsewhere.
+            self.finds = Default::default();
             let next = self.block_new();
             self.goto(next);
             resume.push(next);
@@ -278,6 +292,7 @@ impl<'a, 'm> Fn<'a, 'm> {
     fn stmt_inner(&mut self, s: &'m y::Stmt) -> R<()> {
         self.thaw(&s.kind);
         super::refusal::at(self.lower_stmt(s), super::refusal::stmt_span(s))?;
+        self.keep_finds(s);
         // A terminator leaves the block; nothing after it reads what it moved. A drop marks
         // where its glue runs, which a branch may defer to the exit (`drop_owned`).
         if yan_check::flagged_drop(&s.kind, &self.flags).is_none()
@@ -323,12 +338,22 @@ impl<'a, 'm> Fn<'a, 'm> {
                 {
                     return Ok(());
                 }
+                self.literals.at(s);
+                if self.part_let(s)? {
+                    return Ok(());
+                }
                 let shape = self.shape(ty)?;
-                let v = self.value(rhs, &shape)?;
+                let v = match (pat, rhs) {
+                    (y::Pat::Bind(n), y::Rhs::Copy(p)) if self.lends(n, ty) => {
+                        self.atom(&y::Atom::Name(p.root.clone(), p.root_span), &shape)?
+                    }
+                    _ => self.value(rhs, &shape)?,
+                };
                 match pat {
                     y::Pat::Bind(n) => {
                         self.bind_view(n, rhs, &shape);
                         self.tys.insert(n.clone(), ty);
+                        self.owns(n, rhs);
                         match comparison(rhs) {
                             Some((sides, call)) => {
                                 self.cmps.insert(n.clone(), (sides, Self::cmp_type(call)))
@@ -412,12 +437,17 @@ impl<'a, 'm> Fn<'a, 'm> {
                 let (t, e) = self.branch(cond);
                 let join = self.block_new();
                 self.cur = t;
+                let before = self.finds.clone();
+                self.found_stays = true;
                 self.block(then)?;
+                let then = std::mem::replace(&mut self.finds, before);
                 self.goto(join);
                 self.cur = e;
                 if let Some(els) = els {
+                    self.found_stays = true;
                     self.block(els)?;
                 }
+                self.finds = then.or(&self.finds);
                 self.goto(join);
                 Ok(())
             }
@@ -638,6 +668,7 @@ impl<'a, 'm> Fn<'a, 'm> {
                 Ok(())
             }
             K::Unsafe(b) => self.block(b),
+            K::Drop(d) if self.keys.parts.contains_key(&d.name) => Ok(()),
             K::Drop(d) => self.drop_stmt(d, self.types.known.get(&std::ptr::from_ref(s))),
             K::Rhs(y::Rhs::Call(c)) => self.call(c, None),
             K::Rhs(r @ y::Rhs::Propagate { .. }) => {

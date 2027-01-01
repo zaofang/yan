@@ -68,9 +68,28 @@ shared(take p: mir.Program, target: ffi.llvm.Machine, facts: bool) -> code.G use
   var strs: List[ffi.llvm.Value] = []
   for i in range(len(p.strings))
     strs.append(ffi.llvm.variable(&m, "yan.str.\(i)", ptr, 8))
-  let headers = if facts then Some(ffi.llvm.region(&m, "the start of a list block")) else None
+  let start = ffi.llvm.region(&m, "the start of a list block")
+  let headers = if facts then Some(ffi.llvm.together(&m, [start.copy()])) else None
+  let sizes: Map[int, code.Reach] = if facts then reaches(&m, start, turns.sizes(p)) else {}
   let arms = if calls(p, "pool_run") then Some(listat.arms(&m)) else None
-  code.G(m: m, p: p, fns: fns, entries: entries, strs: strs, kinds: {}, panic: panic, panic_ops: panic_ops, panic_fields: panic_fields, outside: {}, arms: arms, by_address: conventions.by_address, headers: headers)
+  let blind = facts and nan.blind_program(p)
+  code.G(m: m, p: p, fns: fns, entries: entries, strs: strs, kinds: {}, panic: panic, panic_ops: panic_ops, panic_fields: panic_fields, outside: {}, arms: arms, by_address: conventions.by_address, headers: headers, sizes: sizes, blind: blind)
+
+--- What the elements of each of `sizes` keep to, beside `start`, the starts of list blocks.
+reaches(var m: ffi.llvm.Module, start: ffi.llvm.Place, sizes: List[int]) -> Map[int, code.Reach] uses llvm =
+  var regions: List[ffi.llvm.Place] = []
+  for n in sizes
+    regions.append(ffi.llvm.region(&m, "the elements of \(n) bytes"))
+  var out: Map[int, code.Reach] = {}
+  for i in range(len(sizes))
+    var others = [start.copy()]
+    for k in range(len(sizes))
+      if k != i
+        others.append(regions[k].copy())
+    let within = ffi.llvm.together(&m, [regions[i].copy()])
+    let without = ffi.llvm.together(&m, others)
+    out[sizes[i]] = code.Reach(within: within, without: without)
+  out
 
 --- A line of a module that an item was copied from has this added to it (`yan-diag`, `PULLED`).
 let pulled: int = 10000000
@@ -229,7 +248,10 @@ function(var g: code.G, id: int, origin: Origin) uses llvm =
   if area
     where = Some(ffi.llvm.param(&g.m, func, 0))
     next = 1
-  var b = code.Body(f: f.copy(), func: func.copy(), first: first.copy(), blocks: blocks, slots: slots, parts: parts, area: where, open: nan.open(g.p, f), bad: {}, here: first)
+  var loops = turns.of_func(g.p, f)
+  let ahead = starts(&g, turns.ahead(&loops, g.p, f))
+  let sizes = turns.elements(loops, g.p, f)
+  var b = code.Body(f: f.copy(), func: func.copy(), first: first.copy(), blocks: blocks, slots: slots, parts: parts, area: where, open: nan.open(g.p, f), turns: loops, sizes: sizes, ahead: ahead, bad: {}, block: 0, here: first)
   for i in range(b.f.params)
     if b.slots[i] is not None
       let given = ffi.llvm.param(&g.m, func, next)
@@ -239,6 +261,7 @@ function(var g: code.G, id: int, origin: Origin) uses llvm =
       next += 1
   for k in range(b.f.blocks.len)
     let to = b.blocks[k].copy()
+    b.block = k
     code.enter(&g, &b, to)
     from_line(&g, origin, 0)
     let block = g.p.blocks[b.f.blocks.at + k].copy()
@@ -247,6 +270,9 @@ function(var g: code.G, id: int, origin: Origin) uses llvm =
         from_line(&g, origin, g.p.lines[i])
       let what = g.p.insts[i].copy()
       inst(&g, &b, what)
+    for s in b.ahead.copy()
+      if s.of.start == k
+        listat.read_ahead(&g, b, s)
     term(&g, &b, block.term)
   from_line(&g, origin, 0)
   for (kind, at) in b.bad.copy().items()
@@ -255,6 +281,19 @@ function(var g: code.G, id: int, origin: Origin) uses llvm =
   let main_block = b.blocks[0].copy()
   ffi.llvm.enter(&g.m, b.first)
   ffi.llvm.jump(&g.m, main_block)
+
+--- The slots for the starts of `lists`. With arms a list is read where its element is taken (`listat.at`).
+starts(var g: code.G, lists: List[turns.Ahead]) -> List[code.Start] uses llvm =
+  var out: List[code.Start] = []
+  if g.arms is not None or g.headers is None
+    return out
+  let ptr = ffi.llvm.ptr_ty(&g.m)
+  let word = ffi.llvm.int_ty(&g.m, 64)
+  for a in lists
+    let data = ffi.llvm.slot(&g.m, ptr, 8)
+    let count = ffi.llvm.slot(&g.m, word, 8)
+    out.append(code.Start(of: a.copy(), data: data, count: count))
+  out
 
 --- The part of each local that lies in a value in memory, whose slot is then where that value starts.
 pinned(var g: code.G, f: mir.Func, var slots: List[ffi.llvm.Value?]) -> List[mir.Part?] uses llvm =
@@ -283,7 +322,7 @@ element(var g: code.G, var b: code.Body, dst: int?, f: int, args: mir.Run) uses 
     let from = code.value_as(&g, b, list, mir.Ptr())
     let k = code.value(&g, b, i)
     if g.p.operands[args.at + 2].copy() is mir.IntLit(size)
-      done = Some(listat.at(&g, &b, to, list: from, i: k, size: size))
+      done = Some(listat.at(&g, &b, to, list: from, known: start_of(b, list), i: k, size: size))
   call.runtime(&g, b, dst, f: f, args: args)
   if done is Some(next)
     -- With no arms the call was for an index out of range, so it does not come back.
@@ -292,6 +331,35 @@ element(var g: code.G, var b: code.Body, dst: int?, f: int, args: mir.Run) uses 
     else
       ffi.llvm.jump(&g.m, next)
     code.enter(&g, &b, next)
+
+--- `rt.sqrt`, which the processor has. LLVM takes a selection of one NaN for what is below 0 away from a root, as the
+--- root gives a NaN there, whichever it is; the fence keeps it from seeing that it selects from one.
+root(var g: code.G, b: code.Body, dst: int?, of: mir.Operand) uses llvm =
+  let x = code.raw(&g, b, of)
+  var r = on_double(&g, "llvm.sqrt", x)
+  if not g.blind
+    r = on_double(&g, "llvm.arithmetic.fence", r)
+  if dst is Some(to)
+    code.set(&g, b, to, if b.open[to] then r.copy() else code.one_nan(&g, r))
+
+on_double(var g: code.G, name: str, x: ffi.llvm.Value) -> ffi.llvm.Value uses llvm =
+  let double = ffi.llvm.double_ty(&g.m)
+  let t = ffi.llvm.fn_ty(&g.m, double, [double.copy()])
+  let f = ffi.llvm.intrinsic(&g.m, name, [double], t)
+  ffi.llvm.call(&g.m, f, [x], ffi.llvm.NoTail())
+
+--- The start of `list` as it was read before the outermost loop around this block that leaves it as it is.
+start_of(b: code.Body, list: mir.Operand) -> code.Start? uses none =
+  for s in b.ahead
+    if s.of.around[b.block] and list == mir.Local(s.of.list)
+      return Some(s.copy())
+  None
+
+--- The size of the element that the address `o` is of, or 0 where that is not known.
+size_at(b: code.Body, o: mir.Operand) -> int uses none =
+  if o is mir.Local(id)
+    return b.sizes[id]
+  0
 
 inst(var g: code.G, var b: code.Body, i: mir.Inst) uses llvm =
   match i
@@ -305,7 +373,16 @@ inst(var g: code.G, var b: code.Body, i: mir.Inst) uses llvm =
       for k in range(args.at, args.at + args.len)
         let o = g.p.operands[k].copy()
         xs.append(if nan.blind(op, t) then code.raw(&g, b, o) else code.value_as(&g, b, o, t))
-      let r = scalar.compute(&g, &b, op, t, xs)
+      let counter = if op == mir.AddChecked() and t == mir.Int(mir.IntTy(bits: 64, signed: True)) then turns.counter(&b.turns, g.p, b.f, args) else None
+      let by = scalar.divisor(g.p, op, t, args)
+      var r: ffi.llvm.Value? = None
+      match (counter, by)
+        (Some(at), _) ->
+          r = Some(scalar.climbing(&g, &b, counter: xs[at], other: xs[1 - at], flipped: at == 1))
+        (None, Some(n)) ->
+          r = Some(scalar.floored_by(&g, xs[0], n, wants_rest: op == mir.Mod()))
+        (None, None) ->
+          r = scalar.compute(&g, &b, op, t, xs)
       if dst is not None and r is not None
         let settles = nan.passes(op, t) and not b.open[dst]
         code.set(&g, b, dst, if settles then code.one_nan(&g, r) else r)
@@ -327,6 +404,14 @@ inst(var g: code.G, var b: code.Body, i: mir.Inst) uses llvm =
     mir.CallRt(dst, f, args) ->
       if g.p.calls[f].name == "list_at"
         element(&g, &b, dst, f: f, args: args)
+      else if g.p.calls[f].name == "list_len"
+        let list = code.value_as(&g, b, g.p.operands[args.at].copy(), mir.Ptr())
+        let n = listat.length(&g, list, None)
+        if dst is Some(to)
+          code.set(&g, b, to, n)
+      else if g.p.calls[f].name == "sqrt"
+        let of = g.p.operands[args.at].copy()
+        root(&g, b, dst, of)
       else
         if g.p.calls[f].name == "list_push" and g.headers is not None
           if g.p.operands[args.at + 1].copy() is mir.IntLit(size)
@@ -337,14 +422,14 @@ inst(var g: code.G, var b: code.Body, i: mir.Inst) uses llvm =
       let from = code.value_as(&g, b, base, mir.Ptr())
       let t = g.p.tys[b.f.locals.at + dst].copy()
       if t != mir.Unit()
-        let v = memory.load(&g, from, part, t)
+        let v = memory.load(&g, from, part, t, size_at(b, base))
         code.set(&g, b, dst, v)
     mir.Store(base, part, src) ->
       let t = code.operand_ty(g, b, src)
       if t != mir.Unit()
         let v = code.value(&g, b, src)
         let to = code.value_as(&g, b, base, mir.Ptr())
-        memory.store(&g, base: to, part: part, v: v, t: t)
+        memory.store(&g, base: to, part: part, v: v, t: t, size: size_at(b, base))
     mir.AddrOf(dst, id) ->
       if b.slots[id] is Some(start)
         code.set(&g, b, dst, start)

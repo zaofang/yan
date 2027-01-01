@@ -141,7 +141,6 @@ impl<'a, 'm> Fn<'a, 'm> {
         self.cur = fake;
         let buf = self.key_buf(vec![program.clone()]);
         let p = self.rt(RtFn::MapFind, Ty::Ptr, vec![h, buf.clone()]);
-        self.free(RtFn::EnvFree, buf);
         let missing = self.scalar_op(ScalarOp::Eq, I64, vec![p.clone(), Operand::Int(0)]);
         let (none, some) = self.branch(missing);
         self.cur = some;

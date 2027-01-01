@@ -69,7 +69,8 @@ impl<'a, 'm> Fn<'a, 'm> {
         let inside = self.scalar_op(ScalarOp::Lt, U64, vec![i.clone(), len.clone()]);
         let (index, length) = (self.lit("index"), self.lit("length"));
         self.check_fields(inside, "bounds", vec![(index, i.clone()), (length, len)]);
-        self.scalar_op(ScalarOp::AddChecked, I64, vec![start, i])
+        // A view lies within its block, whose length is an `int`.
+        self.scalar_op(ScalarOp::Add, I64, vec![start, i])
     }
 
     /// The list block `l` as a view of it holds it: retagged (6.6), where the program has a `Ptr`

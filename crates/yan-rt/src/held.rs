@@ -220,6 +220,14 @@ pub(crate) fn write(to: Stream, bytes: &[u8]) {
     out(to, bytes);
 }
 
+/// [`write`] of `s` and a newline, as one.
+pub(crate) fn write_line(to: Stream, s: &str) {
+    let mut line = Vec::with_capacity(s.len() + 1);
+    line.extend_from_slice(s.as_bytes());
+    line.push(b'\n');
+    write(to, &line);
+}
+
 /// Write `held` out, in order.
 pub(crate) fn write_out(held: Held) {
     for (to, b) in held {

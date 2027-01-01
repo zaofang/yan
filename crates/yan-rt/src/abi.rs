@@ -1,10 +1,11 @@
 //! The C-ABI entry points native code calls (R561).
 
+use crate::os::HashMap;
+use crate::os::Mutex;
 #[allow(unused_imports)]
 use crate::os::prelude::*;
-use crate::os::{HashMap, HashSet};
-use crate::os::{Mutex, OnceLock};
 use core::cell::RefCell;
+use core::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 use crate::elem::Stored;
 #[cfg(feature = "hosted")]
@@ -31,7 +32,7 @@ pub(crate) fn size(n: i64) -> usize {
 pub unsafe extern "C" fn yan_rt_print(ptr: *const u8, len: u64) {
     // SAFETY: forwarded.
     let s = unsafe { text(ptr, len as usize) };
-    crate::held::write(crate::held::Stream::Out, format!("{s}\n").as_bytes());
+    crate::held::write_line(crate::held::Stream::Out, s);
 }
 
 /// `std.io.eprint`: the text and a newline on stderr.
@@ -42,7 +43,7 @@ pub unsafe extern "C" fn yan_rt_print(ptr: *const u8, len: u64) {
 pub unsafe extern "C" fn yan_rt_eprint_str(s: *const String) {
     // SAFETY: the caller's contract.
     let s = unsafe { &*s };
-    crate::held::write(crate::held::Stream::Err, format!("{s}\n").as_bytes());
+    crate::held::write_line(crate::held::Stream::Err, s);
 }
 
 /// The exit status of a panic of `kind`: 134 for the abort that ends a drain (9.4), else 101.
@@ -306,17 +307,46 @@ pub fn str_block(s: &str) -> *mut String {
     leak(s.to_owned())
 }
 
-fn statics() -> &'static Mutex<HashSet<usize>> {
-    static STATICS: OnceLock<Mutex<HashSet<usize>>> = OnceLock::new();
-    STATICS.get_or_init(Mutex::default)
+/// The blocks of literals, in runs that each have room for twice as many as the one before. A run never
+/// moves, so its address tells a literal from any other block, which every free of a `Str` does.
+static LITERALS: Mutex<Vec<Vec<String>>> = Mutex::new(Vec::new());
+/// Where the runs start, and 0 after the last.
+static RUNS: [AtomicUsize; 40] = [const { AtomicUsize::new(0) }; 40];
+
+/// How many blocks run `k` has room for.
+const fn run_len(k: usize) -> usize {
+    256 << k
+}
+
+/// Whether `s` is the block of a literal.
+#[inline]
+fn is_static(s: *const String) -> bool {
+    for (k, run) in RUNS.iter().enumerate() {
+        let at = run.load(Relaxed);
+        if at == 0 {
+            return false;
+        }
+        if (s as usize).wrapping_sub(at) < run_len(k) * size_of::<String>() {
+            return true;
+        }
+    }
+    false
 }
 
 /// A `Str` block for a literal. It lives for the whole run, is not counted as live, and
 /// [`yan_rt_str_free`] ignores it, so every use of the literal may drop it.
 pub fn static_str_block(s: &str) -> *mut String {
-    let p = Box::into_raw(Box::new(s.to_owned()));
-    statics().lock().expect("not poisoned").insert(p as usize);
-    p
+    let mut runs = LITERALS.lock().expect("not poisoned");
+    let k = runs.len();
+    if runs.last().is_none_or(|r| r.len() == run_len(k - 1)) {
+        let run = Vec::with_capacity(run_len(k));
+        RUNS[k].store(run.as_ptr() as usize, Relaxed);
+        runs.push(run);
+    }
+    let run = runs.last_mut().expect("a run");
+    run.push(s.to_owned());
+    let last = run.len() - 1;
+    &raw mut run[last]
 }
 
 /// A literal's `Str` block, built from its `len` bytes of UTF-8 at `ptr` by the entry point of a
@@ -352,11 +382,7 @@ pub extern "C" fn yan_rt_once(ready: &core::sync::atomic::AtomicU64, init: exter
 /// `s` is a `Str` block that nothing uses afterwards.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_str_free(s: *mut String) {
-    if statics()
-        .lock()
-        .expect("not poisoned")
-        .contains(&(s as usize))
-    {
+    if is_static(s) {
         return;
     }
     crate::heap::block_freed(s as usize);
@@ -475,7 +501,10 @@ pub extern "C" fn yan_rt_fs_reason() -> *mut String {
 pub unsafe extern "C" fn yan_rt_concat(a: *const String, b: *const String) -> *mut String {
     // SAFETY: the caller's contract.
     let (a, b) = unsafe { (&*a, &*b) };
-    leak(format!("{a}{b}"))
+    let mut s = String::with_capacity(a.len() + b.len());
+    s.push_str(a);
+    s.push_str(b);
+    leak(s)
 }
 
 #[unsafe(no_mangle)]
@@ -655,6 +684,12 @@ pub extern "C" fn yan_rt_roundeven(x: f64) -> f64 {
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_round_away(x: f64) -> f64 {
     crate::math::round_away(x)
+}
+
+/// `math.sqrt` to nearest.
+#[unsafe(no_mangle)]
+pub extern "C" fn yan_rt_sqrt(x: f64) -> f64 {
+    crate::nan::canon(x.sqrt())
 }
 
 /// `math.logb` (RFC 0172 D4).
@@ -1033,6 +1068,16 @@ pub unsafe extern "C" fn yan_rt_str_join(sep: *const String, l: *const List) -> 
     str_block(&parts.join(sep))
 }
 
+/// -1, 0 or 1 by the bytes of `a` and `b`.
+///
+/// # Safety
+/// `a` and `b` are `Str` blocks.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_str_cmp(a: *const String, b: *const String) -> i64 {
+    // SAFETY: the caller's contract.
+    unsafe { (*a).cmp(&*b) as i64 }
+}
+
 /// # Safety
 /// `a` and `b` are `Str` blocks.
 #[unsafe(no_mangle)]
@@ -1052,22 +1097,45 @@ pub unsafe extern "C" fn yan_rt_list_new(size: u64, layout: *const String) -> *m
     leak_list(List::new(unsafe { stored(size, layout) }))
 }
 
+/// A list of `n` elements, all zero, which the program writes before it reads them: a list whose elements it names.
+///
+/// # Safety
+/// As for [`yan_rt_list_new`]; `n` is the count of elements in the program's text.
+#[unsafe(no_mangle)]
+#[inline(never)]
+pub unsafe extern "C" fn yan_rt_list_filled(size: u64, layout: *const String, n: u64) -> *mut List {
+    // SAFETY: the caller's contract.
+    leak_list(List::filled(unsafe { stored(size, layout) }, n as usize))
+}
+
 /// # Safety
 /// `layout` is null or a literal's `Str` block.
 unsafe fn stored(size: u64, layout: *const String) -> Stored {
     crate::os::per_thread! {
         /// By address: a literal's block lives for the whole run.
         static BY_LITERAL: RefCell<HashMap<usize, Stored>> = RefCell::default();
+        /// The ones asked for last.
+        static LAST: core::cell::Cell<[Option<(usize, Stored)>; 8]> = const { core::cell::Cell::new([None; 8]) };
     }
     if layout.is_null() {
         return Stored::images(size as usize / 8);
     }
-    BY_LITERAL.with_borrow_mut(|known| {
+    let mut last = LAST.get();
+    let place = (layout as usize >> 4) % last.len();
+    if let Some((at, of)) = last[place]
+        && at == layout as usize
+    {
+        return of;
+    }
+    let of = BY_LITERAL.with_borrow_mut(|known| {
         *known
             .entry(layout as usize)
             // SAFETY: the caller's contract.
             .or_insert_with(|| Stored::new(0, unsafe { &*layout }))
-    })
+    });
+    last[place] = Some((layout as usize, of));
+    LAST.set(last);
+    of
 }
 
 /// Lays the elements of `l` out as `size` and `layout` say, in place: an owned list that becomes a
@@ -1078,6 +1146,8 @@ unsafe fn stored(size: u64, layout: *const String) -> Stored {
 /// element with the same slots.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn yan_rt_list_store_as(l: *mut List, size: u64, layout: *const String) {
+    // The elements have another size from here on: as where a block is freed (`small`).
+    core::sync::atomic::compiler_fence(core::sync::atomic::Ordering::SeqCst);
     // SAFETY: the caller's contract.
     unsafe { (*l).store_as(stored(size, layout)) };
 }
@@ -1173,6 +1243,18 @@ unsafe fn list_at(l: *mut List, i: i64) -> *mut u64 {
 pub unsafe extern "C" fn yan_rt_list_copy(l: *const List) -> *mut List {
     // SAFETY: the caller's contract.
     leak_list(unsafe { &*l }.clone())
+}
+
+/// The elements of a list `n` times over, none when `n` is not positive.
+///
+/// # Safety
+/// `l` is a `List` block.
+#[unsafe(no_mangle)]
+pub unsafe extern "C-unwind" fn yan_rt_list_repeat(l: *const List, n: i64) -> *mut List {
+    // SAFETY: the caller's contract.
+    let l = unsafe { &*l };
+    let n = usize::try_from(n.max(0)).unwrap_or_else(|_| panic("alloc"));
+    leak_list(l.repeat(n).unwrap_or_else(|| panic("alloc")))
 }
 
 /// Reverse the elements of a list in place.
@@ -1384,7 +1466,22 @@ pub unsafe extern "C-unwind" fn yan_rt_json_parse(
     schema: *const String,
 ) {
     // SAFETY: the caller's contract.
-    unsafe { store_codec_result(out, crate::jsonslots::parse(&*src, &*schema)) }
+    let (src, schema) = unsafe { (&**src, &**schema) };
+    let plan = crate::jsonplan::Plan::of(schema);
+    let Some(v) = crate::jsonplan::parse(src, plan) else {
+        // SAFETY: as above.
+        return unsafe { store_codec_result(out, crate::jsonslots::parse(src, schema)) };
+    };
+    // SAFETY: as above, so that `out` has the slots of the tag, the value and the error.
+    unsafe {
+        if *out.sub(1) != (1 + v.len() + crate::jsonslots::ERROR_WIDTH) as u64 {
+            panic("value");
+        }
+        out.write(0);
+        core::ptr::copy_nonoverlapping(v.as_ptr(), out.add(1), v.len());
+        out.add(1 + v.len())
+            .write_bytes(0, crate::jsonslots::ERROR_WIDTH);
+    }
 }
 
 /// `std.json.dump`: the json text of the value in `v`.
@@ -1398,10 +1495,14 @@ pub unsafe extern "C-unwind" fn yan_rt_json_dump(
 ) -> *mut String {
     // SAFETY: the caller's contract.
     let schema = unsafe { &*schema };
-    let w = unsafe { codec_input(v, crate::jsonslots::root_width(schema)) };
+    let plan = crate::jsonplan::Plan::of(schema);
     // SAFETY: as above.
-    match unsafe { crate::jsonslots::dump(w, schema) } {
-        Some(s) => str_block(&s),
+    let w = unsafe { codec_input(v, plan.width()) };
+    // SAFETY: as above.
+    let text =
+        unsafe { crate::jsonplan::dump(w, plan).or_else(|| crate::jsonslots::dump(w, schema)) };
+    match text {
+        Some(s) => leak(s),
         None => panic("value"),
     }
 }

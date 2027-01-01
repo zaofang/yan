@@ -271,6 +271,21 @@ checked(var g: code.G, var b: code.Body, op: mir.ScalarOp, xs: Args) -> ffi.llvm
   in_range(&g, &b, r, site)
   r
 
+--- The checked sum of two `int`s, the `counter` of a loop, which is not negative, and a number that is the same in every
+--- turn (`turns.yn`): it is too large once the counter is above a bound that is the same in every turn too. `flipped` when
+--- the counter is the second of the two.
+pkg climbing(var g: code.G, var b: code.Body, counter: ffi.llvm.Value, other: ffi.llvm.Value, flipped: bool) -> ffi.llvm.Value uses llvm =
+  let t = mir.IntTy(bits: 64, signed: True)
+  let above = test_number(&g, ffi.llvm.SGt(), other, 0)
+  let zero = code.number(&g, 0)
+  let base = ffi.llvm.select(&g.m, cond: above, yes: other, no: zero)
+  let top = code.number(&g, high(t))
+  let bound = ffi.llvm.int_op(&g.m, ffi.llvm.ISub(), a: top, b: base)
+  let ok = ffi.llvm.int_test(&g.m, ffi.llvm.SLe(), a: counter, b: bound)
+  let (x, y) = if flipped then (other.copy(), counter.copy()) else (counter.copy(), other.copy())
+  code.guard_ops(&g, &b, ok, code.Site(kind: "overflow.add", t: t, x: x, y: y))
+  ffi.llvm.sum(&g.m, a: counter, b: other)
+
 --- Goes on only when `r` is in the type of `site`.
 in_range(var g: code.G, var b: code.Body, r: ffi.llvm.Value, site: code.Site) uses llvm =
   let ok = is_in(&g, site.t, r)
@@ -313,6 +328,30 @@ floored(var g: code.G, var b: code.Body, xs: Args, wants_rest: bool) -> ffi.llvm
   let ok = ffi.llvm.int_op(&g.m, ffi.llvm.IXor(), a: over, b: bit)
   code.guard_ops(&g, &b, ok, code.Site(kind: "overflow.floordiv", t: xs.t, x: xs.x, y: xs.y))
   r
+
+--- The number that `floored_by` divides by for `op`, or `None` where it is no such. A power of two needs no division.
+pkg divisor(p: mir.Program, op: mir.ScalarOp, t: mir.Ty, args: mir.Run) -> i128? uses none =
+  if (op != mir.Mod() and op != mir.FloorDiv()) or not memory.is_signed(t)
+    return None
+  if p.operands[args.at + 1].copy() is mir.IntLit(n)
+    if n > 0 and (n & (n - 1)) != 0
+      return Some(n)
+  None
+
+--- `x // n`, or `x % n`, for a signed `x` and `n` above 0: one unsigned division, of `-x - 1` where `x` is negative. That
+--- rounds down without a look at the rest, and is one division alone where `x` is known to be 0 or more.
+pkg floored_by(var g: code.G, x: ffi.llvm.Value, n: i128, wants_rest: bool) -> ffi.llvm.Value uses llvm =
+  let sign = with_number(&g, ffi.llvm.AShr(), x, 63)
+  let above = ffi.llvm.int_op(&g.m, ffi.llvm.IXor(), a: x, b: sign)
+  let cut = with_number(&g, ffi.llvm.UDiv(), above, n)
+  let q = ffi.llvm.int_op(&g.m, ffi.llvm.IXor(), a: cut, b: sign)
+  if not wants_rest
+    return q
+  let whole = with_number(&g, ffi.llvm.IMul(), q, n)
+  let rest = ffi.llvm.int_op(&g.m, ffi.llvm.ISub(), a: x, b: whole)
+  let below = test_number(&g, ffi.llvm.ULt(), rest, n)
+  code.assume(&g, below)
+  rest
 
 --- The bits of `v` in the width of `t`, zeros above them.
 pattern(var g: code.G, t: mir.IntTy, v: ffi.llvm.Value) -> ffi.llvm.Value uses llvm =

@@ -5,6 +5,7 @@
 #[cfg(feature = "hosted")]
 mod imp {
     pub(crate) use std::collections::{HashMap, HashSet, hash_map};
+    pub(crate) use std::hash::RandomState;
     pub(crate) use std::sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
     pub(crate) use std::thread_local as per_thread;
 
@@ -28,7 +29,7 @@ mod imp {
         }
     }
 
-    pub(crate) use std::alloc::System;
+    pub(crate) use crate::small::System;
     pub(crate) use std::eprintln;
 
     pub(crate) use std::thread::ThreadId;
@@ -104,7 +105,7 @@ mod imp {
 mod imp {
     #![allow(unsafe_code)]
 
-    pub(crate) use hashbrown::{HashMap, HashSet, hash_map};
+    pub(crate) use hashbrown::{DefaultHashBuilder as RandomState, HashMap, HashSet, hash_map};
 
     use alloc::alloc::{GlobalAlloc, Layout};
     use alloc::string::String;

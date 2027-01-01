@@ -86,6 +86,7 @@ fn program(publish: MemOrder, observe: MemOrder, fences: Option<(MemOrder, MemOr
             ret: vec![Ty::Unit],
             locals: vec![Ty::Ptr, Ty::Ptr, INT, INT],
             pinned: Vec::new(),
+            lists: Vec::new(),
             unsafe_fn: false,
             allocator: None,
             blocks: vec![Block {

@@ -48,3 +48,14 @@ interpreter's output to the spec, the program here keeps every backend agreeing 
 | `lazy_adapter_total.yag` | the same adapters, and `accumulate`, with closures that can have no effect and cannot panic, and chains drained by the statement that makes them with one stage that may have an effect or panic (G5's `luhn` shape), which native code still builds at the call | #4647 |
 | `shift_past_64_bits.yn` | `<<` on `i48` and `u40`: in range, then a shift whose bits all leave the 64-bit register, which panics with kind `overflow`; native code gave 0 | #4763 |
 | `same_name_narrowed.yn` | three optionals of one name in one function, each narrowed and moved on some path; native code stopped with I001 | #4767 |
+| `dict_keys_that_change.yn` | keys of a dict that are parts of a value which changes before the insert, slices that outlive their bytes, and a name that blocks side by side give to different keys | #5174 |
+| `lists_read_in_some_turns.yn` | loops of no turn, and loops that take elements of a list in some turns only, as of the list in an option that `==` tests first | #375 |
+| `par_dict_arms.yn` | arms of a `par` that count words in dicts of their own, and look up one dict by records and by text | #375 |
+| `counted_loops.yn` | sums of a loop's counter and a number that stays the same near both ends of `int`, list reads in loops where the list grows, is replaced or is written, and text of NaNs made by a program that looks at no NaN's bits | #375 |
+| `counted_loop_leaves_int.yn` | such a sum that overflows in the last turn | #375 |
+| `counted_loop_ends_past_a_list.yn` | such an index past the end of a list in the last turn | #375 |
+| `counted_loop_starts_before_a_list.yn` | such an index before the start of a list in the first turn | #375 |
+| `dict_entries.yn` | `m[k] op= v` for keys and values of several types, where the key is kept and where it is not | #5174 |
+| `dict_entry_kept.yn` | one entry looked for, read and written in turn, while a closure, a branch or a write to what the key was read from changes the dict or the key | #5174 |
+| `dict_key_by_slice.yn` | `m[text.slice_exact(a, b)] op= v` where the slice is only looked up, where it is read again, where `text` changes, and where its ends are out of range | #5174 |
+| `list_literals.yn` | lists made at once from their elements, of each kind of element, in loops and beside an empty list of the same name, that then grow and shrink | #375 |

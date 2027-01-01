@@ -252,6 +252,7 @@ mod tests {
             ret,
             locals,
             pinned: vec![],
+            lists: vec![],
             blocks: vec![],
         }
     }

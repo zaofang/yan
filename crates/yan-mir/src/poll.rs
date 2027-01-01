@@ -60,6 +60,8 @@ pub(crate) fn run(p: &mut Program, arms: &[FuncId]) {
         f.name.push_str("$stops");
         let word = f.params;
         let past = |l: Local| if l < word { l } else { l + 1 };
+        f.pinned = f.pinned.iter().map(|p| p.renamed(past)).collect();
+        f.lists.iter_mut().for_each(|l| *l = past(*l));
         for b in &mut f.blocks {
             b.insts.iter_mut().for_each(|i| map_inst(i, &mut { past }));
             map_term(&mut b.term, &mut { past });

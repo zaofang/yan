@@ -831,16 +831,29 @@ function(var p: P) fail str uses none =
       break
     ends(&p)?
   let count = len(p.m.tys) - from
+  let lists = len(p.m.ids)
+  if next_is(p, "  lists ")
+    step(&p)?
+    expect(&p, "  lists ")?
+    if opens(&p, -1)
+      loop
+        let id = local(&p)?
+        p.m.ids.append(id)
+        if not goes_on(&p)
+          break
+    ends(&p)?
+  let listed = mir.Run(at: lists, len: len(p.m.ids) - lists)
   let blocks = len(p.m.blocks)
   while next_is(p, "bb")
     block(&p, len(p.m.blocks) - blocks)?
   step(&p)?
   expect(&p, "}")?
   ends(&p)?
-  p.m.funcs.append(mir.Func(name: name, is_unsafe: is_unsafe, allocator: allocator, params: params, shared: inouts, results: results, locals: mir.Run(at: from, len: count), pins: mir.Run(at: pins, len: len(p.m.pins) - pins), blocks: mir.Run(at: blocks, len: len(p.m.blocks) - blocks)))
+  p.m.funcs.append(mir.Func(name: name, is_unsafe: is_unsafe, allocator: allocator, params: params, shared: inouts, results: results, locals: mir.Run(at: from, len: count), pins: mir.Run(at: pins, len: len(p.m.pins) - pins), lists: listed, blocks: mir.Run(at: blocks, len: len(p.m.blocks) - blocks)))
 
 --- A pinned value: its locals, a word each, or its size and the part each local is.
 pin(var p: P) fail str uses none =
+  let is_key = eat_text(&p, "key ")
   ws(&p)
   let words = on(p, 37)
   var size = 0
@@ -860,7 +873,7 @@ pin(var p: P) fail str uses none =
       p.m.slots.append(mir.Slot(id: id, part: at))
       if not goes_on(&p)
         break
-  p.m.pins.append(mir.Pin(size: size, slots: mir.Run(at: from, len: len(p.m.slots) - from)))
+  p.m.pins.append(mir.Pin(size: size, is_key: is_key, slots: mir.Run(at: from, len: len(p.m.slots) - from)))
 
 block(var p: P, id: int) fail str uses none =
   step(&p)?

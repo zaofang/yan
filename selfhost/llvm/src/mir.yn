@@ -41,11 +41,11 @@ pkg type Block = { pkg insts: Run, pkg term: Term }
 --- A value of `size` bytes that lies in memory: `part` of it is local `id`.
 pkg type Slot = { pkg id: int, pkg part: Part }
 
-pkg type Pin = { pkg size: int, pkg slots: Run }
+pkg type Pin = { pkg size: int, pkg is_key: bool, pkg slots: Run }
 
 --- The first `params` locals are the parameters; `shared` are those that are `inout`. A method of an
 --- `Allocator` has the name of the type in `allocator`.
-pkg type Func = { pkg name: str, pkg is_unsafe: bool, pkg allocator: str?, pkg params: int, pkg shared: Run, pkg results: Run, pkg locals: Run, pkg pins: Run, pkg blocks: Run }
+pkg type Func = { pkg name: str, pkg is_unsafe: bool, pkg allocator: str?, pkg params: int, pkg shared: Run, pkg results: Run, pkg locals: Run, pkg pins: Run, pkg lists: Run, pkg blocks: Run }
 
 --- Function `id` has the C name `symbol`: it takes and gives what the C signature says (12.7).
 pkg type Export = { pkg symbol: str, pkg id: int }

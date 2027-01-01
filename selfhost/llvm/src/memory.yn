@@ -1,33 +1,48 @@
 --- Memory in LLVM (RFC 0242): loads and stores of a part of a block, atomic words, fences and pointers.
 
 --- The value at `part` of the block at `base`, held as a local of type `t`: an integer extended to 64 bits, a truth value
---- from the first byte of the part.
-pkg load(var g: code.G, base: ffi.llvm.Value, part: mir.Part, t: mir.Ty) -> ffi.llvm.Value uses llvm =
+--- from the first byte of the part. With `size` not 0, the block is an element of that size of a list.
+pkg load(var g: code.G, base: ffi.llvm.Value, part: mir.Part, t: mir.Ty, size: int) -> ffi.llvm.Value uses llvm =
   let from = at(&g, base, part.offset)
   let held_as = code.ty(&g.m, t)
   match t
     mir.Bool() ->
       let byte = ffi.llvm.int_ty(&g.m, 8)
       let v = ffi.llvm.load(&g.m, byte, from, 1, None)
+      reaches(&g, size)
       ffi.llvm.cast(&g.m, ffi.llvm.Trunc(), v, held_as)
     mir.Int(i) ->
       let cell = ffi.llvm.int_ty(&g.m, 8 * part.size)
       let v = ffi.llvm.load(&g.m, cell, from, part.align, None)
+      reaches(&g, size)
       widened(&g, v, 8 * part.size, i.signed and bytes_of(i) == part.size)
     mir.Ptr() if 8 * part.size != g.m.address ->
       let cell = ffi.llvm.int_ty(&g.m, 8 * part.size)
       let v = ffi.llvm.load(&g.m, cell, from, part.align, None)
+      reaches(&g, size)
       ffi.llvm.cast(&g.m, ffi.llvm.IntToPtr(), v, held_as)
-    mir.F64() | mir.Ptr() | mir.Unit() -> ffi.llvm.load(&g.m, held_as, from, part.align, None)
+    mir.F64() | mir.Ptr() | mir.Unit() ->
+      let v = ffi.llvm.load(&g.m, held_as, from, part.align, None)
+      reaches(&g, size)
+      v
 
 --- Puts `v`, a value of type `t`, there; an integer loses what the part has no bytes for.
-pkg store(var g: code.G, base: ffi.llvm.Value, part: mir.Part, v: ffi.llvm.Value, t: mir.Ty) uses llvm =
+pkg store(var g: code.G, base: ffi.llvm.Value, part: mir.Part, v: ffi.llvm.Value, t: mir.Ty, size: int) uses llvm =
   let to = at(&g, base, part.offset)
   let held = narrowed(&g, v, t, part.size)
   ffi.llvm.store(&g.m, v: held, to: to, align: if t == mir.Bool() then 1 else part.align, order: None)
-  -- Only the runtime writes the address and the count that a list block starts with.
-  if g.headers is Some(r)
-    ffi.llvm.without(&g.m, r)
+  if size != 0
+    reaches(&g, size)
+  else
+    -- Only the runtime writes the address and the count that a list block starts with.
+    if g.headers is Some(r)
+      ffi.llvm.without(&g.m, r)
+
+--- The load or store made last is of an element of `size` bytes of a list, or with 0 of something else.
+reaches(var g: code.G, size: int) uses llvm =
+  if g.sizes.get(size) is Some(r)
+    ffi.llvm.within(&g.m, r.within)
+    ffi.llvm.without(&g.m, r.without)
 
 --- Byte `offset` of the block at `base`.
 at(var g: code.G, base: ffi.llvm.Value, offset: int) -> ffi.llvm.Value uses llvm =
@@ -119,7 +134,7 @@ fills(t: mir.Ty, size: int) -> bool uses none =
     mir.Int(i) -> i.bits == 8 * size
     mir.F64() | mir.Bool() | mir.Ptr() | mir.Unit() -> False
 
-is_signed(t: mir.Ty) -> bool uses none =
+pkg is_signed(t: mir.Ty) -> bool uses none =
   match t
     mir.Int(i) -> i.signed
     mir.F64() | mir.Bool() | mir.Ptr() | mir.Unit() -> False

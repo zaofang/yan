@@ -83,6 +83,8 @@ pub mod held;
 mod hostabi;
 pub mod json;
 #[allow(unsafe_code)]
+mod jsonplan;
+#[allow(unsafe_code)]
 pub mod jsonslots;
 pub mod keyhash;
 #[allow(unsafe_code)]
@@ -139,6 +141,9 @@ pub mod select;
 pub mod signal;
 #[allow(unsafe_code)]
 pub mod slice;
+#[cfg(feature = "hosted")]
+#[allow(unsafe_code)]
+mod small;
 pub mod sort;
 #[cfg(feature = "hosted")]
 #[allow(unsafe_code)]
@@ -149,6 +154,7 @@ pub mod stamp;
 pub mod strindex;
 #[allow(unsafe_code)]
 pub mod strview;
+mod table;
 #[cfg(feature = "hosted")]
 #[allow(unsafe_code)]
 pub mod testhost;

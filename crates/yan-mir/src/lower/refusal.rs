@@ -155,10 +155,10 @@ mod tests {
     fn a_refused_call_is_located_at_its_statement_in_its_function() {
         let r = refusal(
             "module t\n\nfn helper() -> i64 {\n    let n: i64 = 1\n    \
-             let xs: List[i64] = std.list.repeat(let n, let 3)\n    ret n\n}\n\n\
+             let xs: List[i64] = std.list.absent(let n, let 3)\n    ret n\n}\n\n\
              fn main() -> Unit {\n    let k: i64 = helper()\n    ret ()\n}\n",
         );
-        assert_eq!(r.what, "call of `std.list.repeat` in native code");
+        assert_eq!(r.what, "call of `std.list.absent` in native code");
         assert_eq!(r.item.as_deref(), Some("helper"));
         assert_eq!(r.at.map(|s| (s.line, s.col)), Some((5, 25)));
         // A later lowering starts with nothing noted.

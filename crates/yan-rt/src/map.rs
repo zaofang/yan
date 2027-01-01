@@ -9,6 +9,7 @@ use crate::os::prelude::*;
 use crate::timeabi::{join, join_u128};
 
 use crate::os::HashMap;
+use crate::table::{Hash, Spot, Table};
 use alloc::borrow::Cow;
 
 /// How a key's slots encode, from the schema text the lowering builds:
@@ -539,13 +540,109 @@ impl KeyIndex {
     }
 }
 
+/// A part of a key that is read in place, and the slot it is in.
+#[derive(Clone, Copy, Debug)]
+enum Part {
+    /// The low bits of a slot, all but `high` of them.
+    Word {
+        at: usize,
+        high: u32,
+    },
+    Str {
+        at: usize,
+    },
+    Bytes {
+        at: usize,
+    },
+}
+
+/// How the index reads the keys of a map.
+#[derive(Clone, Debug)]
+enum Read {
+    /// The low bits of the first slot, all but this many of them, as most keys are.
+    Word(u32),
+    /// A text, or `bytes`, in the first slot.
+    Str,
+    Bytes,
+    /// Keys that are equal when all of these parts are.
+    Parts(Vec<Part>),
+    /// By their canonical encoding, for keys whose equal values differ in their slots.
+    Encoded,
+}
+
+impl Read {
+    fn of(key: &Key) -> Read {
+        let mut parts = Vec::new();
+        if !Self::parts(key, &mut 0, &mut parts) {
+            return Read::Encoded;
+        }
+        match parts[..] {
+            [Part::Word { at: 0, high }] => Read::Word(high),
+            [Part::Str { at: 0 }] => Read::Str,
+            [Part::Bytes { at: 0 }] => Read::Bytes,
+            _ => Read::Parts(parts),
+        }
+    }
+
+    /// Adds the parts of `key` from slot `at` on, or is false where it has others.
+    fn parts(key: &Key, at: &mut usize, out: &mut Vec<Part>) -> bool {
+        let here = *at;
+        let part = match key {
+            Key::Int(bits @ ..=64, _) => Part::Word {
+                at: here,
+                high: 64 - bits,
+            },
+            Key::Char => Part::Word { at: here, high: 32 },
+            Key::Bool => Part::Word { at: here, high: 56 },
+            Key::Str => Part::Str { at: here },
+            Key::Bytes => Part::Bytes { at: here },
+            Key::Unit => {
+                *at += 1;
+                return true;
+            }
+            Key::Tuple(ks) | Key::Rec(_, ks) => return ks.iter().all(|k| Self::parts(k, at, out)),
+            _ => return false,
+        };
+        *at += 1;
+        out.push(part);
+        true
+    }
+}
+
+impl Part {
+    #[inline]
+    fn hash(self, w: &[u64], h: &mut Hash) {
+        match self {
+            Part::Word { at, high } => h.word(w[at] << high),
+            // SAFETY: a `Str` slot holds a live `Str` block.
+            Part::Str { at } => h.bytes(unsafe { &*(w[at] as *const String) }.as_bytes()),
+            // SAFETY: as above, for `bytes` blocks.
+            Part::Bytes { at } => h.bytes(unsafe { &*(w[at] as *const Vec<u8>) }),
+        }
+    }
+
+    #[inline]
+    fn same(self, a: &[u64], b: &[u64]) -> bool {
+        match self {
+            Part::Word { at, high } => (a[at] ^ b[at]) << high == 0,
+            // SAFETY: as in `hash`.
+            Part::Str { at } => unsafe { *(a[at] as *const String) == *(b[at] as *const String) },
+            // SAFETY: as in `hash`.
+            Part::Bytes { at } => unsafe {
+                *(a[at] as *const Vec<u8>) == *(b[at] as *const Vec<u8>)
+            },
+        }
+    }
+}
+
 pub struct Map {
     key: Key,
+    read: Read,
     kw: usize,
     vw: usize,
     /// Entries of `kw + vw` slots, in insertion order.
     data: Vec<u64>,
-    index: KeyIndex,
+    index: Table,
 }
 
 impl Map {
@@ -554,17 +651,18 @@ impl Map {
         &self.data
     }
 
-    /// A new block: `kw`-slot keys encoded by `schema`, `vw`-slot values.
+    /// A new block: `kw`-slot keys laid out as `schema`, `vw`-slot values.
     pub(crate) fn new(schema: &str, kw: usize, vw: usize) -> *mut Map {
         let mut s = schema;
         let key = parse(&mut s);
         debug_assert_eq!(key.width(), kw);
         let m = Box::into_raw(Box::new(Map {
+            read: Read::of(&key),
             key,
             kw,
             vw,
             data: Vec::new(),
-            index: KeyIndex::default(),
+            index: Table::default(),
         }));
         crate::heap::block_taken(m as usize, crate::heap::release_box::<Map>);
         // SAFETY: this is a fresh runtime map with a matching free path.
@@ -580,34 +678,98 @@ impl Map {
         self.index.len()
     }
 
-    /// # Safety
-    /// `key` points to `kw` slots of a live key.
-    unsafe fn encode(&self, key: *const u64) -> Vec<u8> {
-        // SAFETY: the caller's contract.
-        let w = unsafe { core::slice::from_raw_parts(key, self.kw) };
-        match self.key_enc(w) {
-            Ok(e) => e,
-            Err(never) => match never {},
-        }
-    }
-
     fn entry(&mut self, i: usize) -> *mut u64 {
         let s = self.stride();
         self.data[i * s..].as_mut_ptr()
     }
 
-    /// # Safety
-    /// As [`Map::encode`].
-    unsafe fn find(&self, key: *const u64) -> Option<usize> {
-        // SAFETY: forwarded.
-        self.index.find(&unsafe { self.encode(key) })
+    /// The place of the entry with the key in slots `w`, or where one would go. The most frequent kinds of key have
+    /// a search of their own, without the choice by kind in it.
+    #[inline(always)]
+    fn find(&self, w: &[u64]) -> Result<usize, Spot> {
+        let (s, data) = (self.stride(), &self.data[..]);
+        match self.read {
+            Read::Word(high) => {
+                let x = w[0] << high;
+                (self.index).find(|h| h.word(x), |i| data[i * s] << high == x)
+            }
+            // SAFETY: a `Str` slot holds a live `Str` block.
+            Read::Str => {
+                let text = |at: u64| unsafe { &*(at as *const String) }.as_bytes();
+                self.find_bytes(text(w[0]), text)
+            }
+            // SAFETY: as above, for `bytes` blocks.
+            Read::Bytes => {
+                let bytes = |at: u64| unsafe { &*(at as *const Vec<u8>) }.as_slice();
+                self.find_bytes(bytes(w[0]), bytes)
+            }
+            _ => self.find_other(w),
+        }
     }
 
-    fn key_enc(&self, w: &[u64]) -> Result<Vec<u8>, core::convert::Infallible> {
-        let mut e = Enc::new();
-        self.key.enc(w, &mut 0, &mut e, &Raw)?;
-        Ok(e.into_bytes())
+    #[inline(never)]
+    fn find_bytes<'a>(&self, x: &[u8], text: impl Fn(u64) -> &'a [u8]) -> Result<usize, Spot> {
+        let (s, data) = (self.stride(), &self.data[..]);
+        (self.index).find(|h| h.bytes(x), |i| text(data[i * s]) == x)
     }
+
+    #[inline(never)]
+    fn find_other(&self, w: &[u64]) -> Result<usize, Spot> {
+        let s = self.stride();
+        let key = |i: usize| &self.data[i * s..i * s + self.kw];
+        if let Read::Parts(ps) = &self.read {
+            return self.index.find(
+                |h| ps.iter().for_each(|p| p.hash(w, h)),
+                |i| ps.iter().all(|p| p.same(w, key(i))),
+            );
+        }
+        let e = self.key_enc(w);
+        (self.index).find(|h| h.bytes(&e), |i| self.key_enc(key(i)) == e)
+    }
+
+    /// The index, and how it hashes the key of an entry.
+    fn hashed(&mut self) -> (&mut Table, impl Fn(usize, &mut Hash)) {
+        let (key, read, data) = (&self.key, &self.read, &self.data);
+        let (s, kw) = (self.kw + self.vw, self.kw);
+        let hash = move |i: usize, h: &mut Hash| {
+            let w = &data[i * s..i * s + kw];
+            match read {
+                Read::Word(high) => h.word(w[0] << high),
+                // SAFETY: a `Str` slot holds a live `Str` block.
+                Read::Str => h.bytes(unsafe { &*(w[0] as *const String) }.as_bytes()),
+                // SAFETY: as above, for `bytes` blocks.
+                Read::Bytes => h.bytes(unsafe { &*(w[0] as *const Vec<u8>) }),
+                Read::Parts(ps) => ps.iter().for_each(|p| p.hash(w, h)),
+                Read::Encoded => h.bytes(&encoded(key, w)),
+            }
+        };
+        (&mut self.index, hash)
+    }
+
+    fn key_enc(&self, w: &[u64]) -> Vec<u8> {
+        encoded(&self.key, w)
+    }
+}
+
+/// The canonical encoding of the key in slots `w`.
+fn encoded(key: &Key, w: &[u64]) -> Vec<u8> {
+    let mut e = Enc::new();
+    match key.enc(w, &mut 0, &mut e, &Raw) {
+        Ok(()) => e.into_bytes(),
+        Err(never) => match never {},
+    }
+}
+
+/// The slots of the key at `key`.
+///
+/// # Safety
+/// `key` points to `m.kw` slots of a live key.
+unsafe fn words<'a>(m: &Map, key: *const u64) -> &'a [u64] {
+    if m.kw == 0 {
+        return &[];
+    }
+    // SAFETY: the caller's contract.
+    unsafe { core::slice::from_raw_parts(key, m.kw) }
 }
 
 /// A dict of `kw`-slot keys encoded by `schema` and `vw`-slot values.
@@ -631,9 +793,32 @@ pub unsafe extern "C" fn yan_rt_map_find(m: *mut Map, key: *const u64) -> *mut u
     // SAFETY: the caller's contract.
     let m = unsafe { &mut *m };
     // SAFETY: as above.
-    match unsafe { m.find(key) } {
-        Some(i) => m.entry(i).wrapping_add(m.kw),
-        None => core::ptr::null_mut(),
+    match m.find(unsafe { words(m, key) }) {
+        Ok(i) => m.entry(i).wrapping_add(m.kw),
+        Err(_) => core::ptr::null_mut(),
+    }
+}
+
+/// [`yan_rt_map_find`] for the key that is bytes `i` to `j` of `b`.
+///
+/// # Safety
+/// `m` is a `Map` block whose keys are `bytes`, and `b` a `bytes` block that has those bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_map_find_part(
+    m: *mut Map,
+    b: *const Vec<u8>,
+    i: i64,
+    j: i64,
+) -> *mut u64 {
+    // SAFETY: the caller supplies a live map, whose slots may retain new blocks.
+    unsafe { crate::pool::track_container(m as usize, crate::pool::Container::Map) };
+    // SAFETY: the caller's contract.
+    let (m, part) = unsafe { (&mut *m, (&*b).get_unchecked(i as usize..j as usize)) };
+    // SAFETY: a `bytes` slot holds a live `bytes` block.
+    let key = |at: u64| unsafe { &*(at as *const Vec<u8>) }.as_slice();
+    match m.find_bytes(part, key) {
+        Ok(i) => m.entry(i).wrapping_add(m.kw),
+        Err(_) => core::ptr::null_mut(),
     }
 }
 
@@ -669,7 +854,7 @@ unsafe fn map_missing_fields(
     ty: &str,
 ) -> Vec<(&'static str, crate::abi::PanicOperand)> {
     // SAFETY: the caller's contract.
-    let enc = unsafe { (*m).encode(key) };
+    let enc = unsafe { (*m).key_enc(words(&*m, key)) };
     crate::abi::key_fields(crate::keyhash::hash(&enc), ty)
 }
 
@@ -729,14 +914,15 @@ pub unsafe extern "C" fn yan_rt_map_push(m: *mut Map, key: *const u64) -> *mut u
     // SAFETY: the caller's contract.
     let m = unsafe { &mut *m };
     // SAFETY: as above.
-    let enc = unsafe { m.encode(key) };
-    let Some(i) = m.index.push(enc) else {
-        crate::abi::panic_with("value", "duplicate map key");
+    let w = unsafe { words(m, key) };
+    let Err(spot) = m.find(w) else {
+        crate::abi::panic_with("value", "duplicate map key")
     };
-    // SAFETY: as above.
-    m.data
-        .extend_from_slice(unsafe { core::slice::from_raw_parts(key, m.kw) });
+    let i = m.len();
+    m.data.extend_from_slice(w);
     m.data.resize(m.data.len() + m.vw, 0);
+    let (index, key) = m.hashed();
+    index.push(spot, key);
     m.entry(i).wrapping_add(m.kw)
 }
 
@@ -750,10 +936,11 @@ pub unsafe extern "C" fn yan_rt_map_remove(m: *mut Map, key: *const u64, out: *m
     // SAFETY: the caller's contract.
     let m = unsafe { &mut *m };
     // SAFETY: as above.
-    let enc = unsafe { m.encode(key) };
-    let Some(i) = m.index.remove(&enc) else {
+    let Ok(i) = m.find(unsafe { words(m, key) }) else {
         return 0;
     };
+    let (index, key) = m.hashed();
+    index.remove(i, key);
     let s = m.stride();
     // SAFETY: as above.
     let out = unsafe { core::slice::from_raw_parts_mut(out, s) };
@@ -801,6 +988,7 @@ pub unsafe extern "C" fn yan_rt_map_copy(m: *const Map) -> *mut Map {
     let m = unsafe { &*m };
     let c = Box::into_raw(Box::new(Map {
         key: m.key.clone(),
+        read: m.read.clone(),
         kw: m.kw,
         vw: m.vw,
         data: m.data.clone(),

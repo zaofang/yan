@@ -26,8 +26,35 @@ pub fn live() -> usize {
     (LIVE.load(Relaxed) as isize).max(0) as usize
 }
 
+/// Whether this process counts its blocks: [`UNKNOWN`] until the first one.
+static COUNTS: AtomicU8 = AtomicU8::new(UNKNOWN);
+const UNKNOWN: u8 = 0;
+const YES: u8 = 1;
+const NO: u8 = 2;
+
+/// Counts `n` more blocks, or fewer, in a process that says how many live at its end. In any other the
+/// count would only cost time.
+#[inline]
+fn blocks(n: isize) {
+    match COUNTS.load(Relaxed) {
+        NO => {}
+        YES => {
+            BLOCKS.fetch_add(n as usize, Relaxed);
+        }
+        _ => first(n),
+    }
+}
+
+#[cold]
+#[inline(never)]
+fn first(n: isize) {
+    COUNTS.store(if reports_live_at_exit() { YES } else { NO }, Relaxed);
+    blocks(n);
+}
+
 /// Blocks handed to native code by the runtime ABI and not yet freed, but for those that hold
-/// the value of a top-level `Lazy`, which lives until `main` returns (`crate::lazy`, R1100).
+/// the value of a top-level `Lazy`, which lives until `main` returns (`crate::lazy`, R1100), in a
+/// process that reports them.
 /// Independent of [`count`]: the interpreter never takes blocks, so this stays 0 there.
 pub fn live_blocks() -> usize {
     BLOCKS.load(Relaxed).saturating_sub(crate::lazy::held())
@@ -38,6 +65,7 @@ pub fn live_blocks() -> usize {
 /// the caller that would print it.
 pub fn report_live_at_exit() {
     REPORT.store(true, Relaxed);
+    COUNTS.store(YES, Relaxed);
 }
 
 pub(crate) fn reports_live_at_exit() -> bool {
@@ -47,13 +75,13 @@ pub(crate) fn reports_live_at_exit() -> bool {
 /// Count the block at `p`; `release` frees it shallowly, should a panicking pool arm be
 /// discarded while it still owns the block (`pool::arm_failed`).
 pub fn block_taken(p: usize, release: unsafe fn(usize)) {
-    BLOCKS.fetch_add(1, Relaxed);
+    blocks(1);
     crate::pool::track(p, release);
     crate::lazy::taken(p);
 }
 
 pub fn block_freed(p: usize) {
-    BLOCKS.fetch_sub(1, Relaxed);
+    blocks(-1);
     crate::pool::untrack(p);
     crate::lazy::freed(p);
 }
@@ -63,7 +91,7 @@ pub fn block_freed(p: usize) {
 pub(crate) fn block_released(p: usize, release: unsafe fn(usize)) {
     // SAFETY: `p` is a live block of the kind `release` frees.
     unsafe { release(p) };
-    BLOCKS.fetch_sub(1, Relaxed);
+    blocks(-1);
     crate::lazy::freed(p);
 }
 
@@ -88,7 +116,7 @@ pub extern "C" fn yan_rt_heap_alloc(size: u64, align: u64) -> *mut u8 {
         layout(size, align).map_or(core::ptr::null_mut(), |l| unsafe { alloc::alloc::alloc(l) })
     });
     if !p.is_null() {
-        BLOCKS.fetch_add(1, Relaxed);
+        blocks(1);
     }
     p
 }
@@ -126,7 +154,7 @@ pub unsafe extern "C" fn yan_rt_heap_free(p: *mut u8, size: u64, align: u64) {
     if let Some(l) = layout(size, align) {
         // SAFETY: the caller's contract.
         unsafe { alloc::alloc::dealloc(p, l) };
-        BLOCKS.fetch_sub(1, Relaxed);
+        blocks(-1);
     }
 }
 
@@ -210,6 +238,7 @@ unsafe impl GlobalAlloc for Heap {
 mod tests {
     #[test]
     fn blocks_count_up_and_down() {
+        super::report_live_at_exit();
         let n = super::live_blocks();
         super::block_taken(0, super::release_box::<u8>);
         assert_eq!(super::live_blocks(), n + 1);

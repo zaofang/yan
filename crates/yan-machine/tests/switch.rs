@@ -29,6 +29,7 @@ fn program(i: i128) -> Program {
                 signed: true,
             })],
             pinned: Vec::new(),
+            lists: Vec::new(),
             unsafe_fn: false,
             allocator: None,
             blocks: vec![

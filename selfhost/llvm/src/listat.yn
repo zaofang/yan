@@ -10,8 +10,7 @@ pkg arms(var m: ffi.llvm.Module) -> ffi.llvm.Value uses llvm =
 
 --- Puts the address of element `i` of `list` into local `dst`, and leaves open the block where the runtime is to do so
 --- instead. Gives the block that both go on to.
-pkg at(var g: code.G, var b: code.Body, dst: int, list: ffi.llvm.Value, i: ffi.llvm.Value, size: i128) -> ffi.llvm.Block uses llvm =
-  let ptr = ffi.llvm.ptr_ty(&g.m)
+pkg at(var g: code.G, var b: code.Body, dst: int, list: ffi.llvm.Value, known: code.Start?, i: ffi.llvm.Value, size: i128) -> ffi.llvm.Block uses llvm =
   let slow = ffi.llvm.block(&g.m, b.func)
   if g.arms is Some(flag)
     let byte = ffi.llvm.int_ty(&g.m, 8)
@@ -23,13 +22,12 @@ pkg at(var g: code.G, var b: code.Body, dst: int, list: ffi.llvm.Value, i: ffi.l
     code.enter(&g, &b, check)
   let fast = ffi.llvm.block(&g.m, b.func)
   let done = ffi.llvm.block(&g.m, b.func)
-  let count = field(&g, list, 1)
+  let count = length(&g, list, known)
   -- Unsigned, so a negative index fails as a huge one.
   let inside = ffi.llvm.int_test(&g.m, ffi.llvm.ULt(), a: i, b: count)
   ffi.llvm.branch(&g.m, inside, yes: fast, no: slow)
   code.enter(&g, &b, fast)
-  let data = ffi.llvm.load(&g.m, ptr, list, 8, None)
-  keeps(&g)
+  let data = elements(&g, list, known)
   let each = code.number(&g, size)
   let by = ffi.llvm.int_op(&g.m, ffi.llvm.IMul(), a: i, b: each)
   let p = ffi.llvm.moved(&g.m, base: data, by: by)
@@ -37,6 +35,30 @@ pkg at(var g: code.G, var b: code.Body, dst: int, list: ffi.llvm.Value, i: ffi.l
   ffi.llvm.jump(&g.m, done)
   code.enter(&g, &b, slow)
   done
+
+--- Reads the start of the list of `s` into its slots.
+pkg read_ahead(var g: code.G, b: code.Body, s: code.Start) uses llvm =
+  let list = code.value_as(&g, b, mir.Local(s.of.list), mir.Ptr())
+  let data = elements(&g, list, None)
+  ffi.llvm.store(&g.m, v: data, to: s.data, align: 8, order: None)
+  let count = length(&g, list, None)
+  ffi.llvm.store(&g.m, v: count, to: s.count, align: 8, order: None)
+
+--- The address of the elements of `list`, which may be `known` from before a loop.
+elements(var g: code.G, list: ffi.llvm.Value, known: code.Start?) -> ffi.llvm.Value uses llvm =
+  let ptr = ffi.llvm.ptr_ty(&g.m)
+  if known is Some(s)
+    return ffi.llvm.load(&g.m, ptr, s.data, 8, None)
+  let v = ffi.llvm.load(&g.m, ptr, list, 8, None)
+  keeps(&g)
+  v
+
+--- How many elements `list` has, likewise.
+pkg length(var g: code.G, list: ffi.llvm.Value, known: code.Start?) -> ffi.llvm.Value uses llvm =
+  if known is Some(s)
+    let word = ffi.llvm.int_ty(&g.m, 64)
+    return ffi.llvm.load(&g.m, word, s.count, 8, None)
+  field(&g, list, 1)
 
 --- Number `i` of the start of `list`, which has the width of an address.
 field(var g: code.G, list: ffi.llvm.Value, i: int) -> ffi.llvm.Value uses llvm =
@@ -58,11 +80,17 @@ keeps(var g: code.G) uses llvm =
 
 --- Says that an element of `list` has `size` bytes, so that the code of the runtime for any size becomes code for one.
 pkg has_size(var g: code.G, list: ffi.llvm.Value, size: i128) uses llvm =
-  let bit = ffi.llvm.int_ty(&g.m, 1)
   let v = field(&g, list, 3)
   let known = code.number(&g, size)
   let same = ffi.llvm.int_test(&g.m, ffi.llvm.IEq(), a: v, b: known)
-  let nothing = ffi.llvm.void_ty(&g.m)
-  let sig = ffi.llvm.fn_ty(&g.m, nothing, [bit])
-  let assume = ffi.llvm.intrinsic(&g.m, "llvm.assume", [], sig)
-  let _ = ffi.llvm.call(&g.m, assume, [same], ffi.llvm.MayTail())
+  code.assume(&g, same)
+
+--- Writes again that `list`, which is new, has `n` elements, for LLVM to see.
+pkg has_length(var g: code.G, list: ffi.llvm.Value, n: ffi.llvm.Value) uses llvm =
+  let size = g.m.address // 8
+  let by = code.number(&g, wrap_as[i128](size))
+  let to = ffi.llvm.moved(&g.m, base: list, by: by)
+  let held_as = ffi.llvm.int_ty(&g.m, g.m.address)
+  let v = if size == 8 then n.copy() else ffi.llvm.cast(&g.m, ffi.llvm.Trunc(), n, held_as)
+  ffi.llvm.store(&g.m, v: v, to: to, align: size, order: None)
+  keeps(&g)

@@ -1,13 +1,13 @@
 //! What native code asks of the host for `io` input and `fs`, and the interpreter with it.
 
-use crate::abi::{List, entries_list, set_fs_reason, str_block};
+use crate::abi::{List, entries_list, set_fs_reason};
 
 /// `std.io.read_line`: the next stdin line without its terminator, or null at end of input. A read
 /// error stops the program as the interpreter and the machine do (#2522).
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_read_line() -> *mut String {
     match read_line() {
-        Ok(l) => l.map_or(std::ptr::null_mut(), |l| str_block(&l)),
+        Ok(l) => l.map_or(std::ptr::null_mut(), crate::abi::leak),
         Err(e) => crate::actor::unsupported(&stdin_reason(&e)),
     }
 }
@@ -38,7 +38,7 @@ pub fn stdin_reason(e: &std::io::Error) -> String {
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_read_all() -> *mut String {
     match read_all() {
-        Ok(s) => str_block(&s),
+        Ok(s) => crate::abi::leak(s),
         Err(e) => crate::actor::unsupported(&stdin_reason(&e)),
     }
 }
@@ -63,7 +63,7 @@ pub fn read_all_from(r: &mut dyn std::io::Read) -> std::io::Result<String> {
 pub unsafe extern "C" fn yan_rt_fs_read(path: *const String) -> *mut String {
     // SAFETY: the caller's contract.
     match fs_read(unsafe { &*path }) {
-        Ok(s) => str_block(&s),
+        Ok(s) => crate::abi::leak(s),
         Err(reason) => {
             set_fs_reason(reason);
             std::ptr::null_mut()

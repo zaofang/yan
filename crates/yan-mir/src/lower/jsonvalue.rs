@@ -100,7 +100,7 @@ impl<'m> Fn<'_, 'm> {
                         _ => return unsupported("`json.dump_value` with this indent"),
                     },
                 };
-                let buf = self.key_buf(v);
+                let buf = self.codec_buf(v);
                 let r = self.rt(RtFn::JsonDumpValue, Ty::Ptr, vec![buf.clone(), tag, n]);
                 self.free(RtFn::EnvFree, buf);
                 if let Some(d) = dst {
@@ -220,7 +220,7 @@ impl<'m> Fn<'_, 'm> {
                 let c = is(self, tag);
                 let (obj, join) = self.branch(c);
                 self.cur = obj;
-                let buf = self.key_buf(k);
+                let buf = self.codec_buf(k);
                 let found = self.rt(RtFn::MapFind, Ty::Ptr, vec![here[0].clone(), buf.clone()]);
                 self.free(RtFn::EnvFree, buf);
                 self.emit(Inst::Copy { dst: p, src: found });

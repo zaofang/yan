@@ -38,6 +38,7 @@ pub mod export;
 mod extern_call;
 mod fault;
 mod fields;
+mod found;
 mod handler_id;
 mod heap;
 mod hook;
@@ -47,12 +48,15 @@ mod iter;
 mod jsonvalue;
 mod knot;
 mod lazy_item;
+mod lent_key;
 mod lets;
 mod lit_pat;
+mod literal;
 mod literal_at;
 mod log;
 mod math;
 mod measure;
+mod merge;
 mod metrics;
 mod moves;
 mod mutex;
@@ -300,6 +304,7 @@ pub fn lower_in(
             .any(|k| matches!(k, y::Contract::Cost { .. }))
     });
     let raw_ptrs = ptr::takes_list_ptr(&defs);
+    let points = raw_ptrs || ptr::takes_ptr(&defs);
     let mono = RefCell::new(Mono {
         defs,
         item_hashes,
@@ -315,6 +320,7 @@ pub fn lower_in(
         chan_layouts: HashMap::new(),
         costing,
         raw_ptrs,
+        points,
         checks_ensures: mode.checks_ensures(),
         consts,
         lazies: lazy_item::Items::of(m),
@@ -377,6 +383,7 @@ pub fn lower_in(
         };
         prog.funcs.push(func);
     }
+    prog.funcs.iter_mut().for_each(Func::keep_read_lists);
     crate::co::run(&mut prog);
     let inline = crate::pool::run(&mut prog);
     heap::host_calls(&mut prog);
@@ -426,6 +433,8 @@ struct Mono<'m> {
     costing: bool,
     /// Some function takes a `Ptr` into a list, so `let` bindings mark the lists they own (`lets`).
     raw_ptrs: bool,
+    /// Whether some function takes a `Ptr` to a value of the program, through which any call may write to it.
+    points: bool,
     /// Whether `ensures`, `invariant` and `decreases` run in this build mode (8.5).
     checks_ensures: bool,
     consts: Vec<&'m y::Const>,
@@ -830,6 +839,11 @@ struct Fn<'a, 'm> {
     pipes: HashMap<String, pipe::Lazy>,
     /// Closure literals by the name they are bound to, for the eager `iter` adapters.
     closures: eager_order::Literals<'m>,
+    keys: lent_key::Keys,
+    literals: literal::Literals,
+    finds: found::Finds,
+    /// Set for the branch of an `if`, which starts with what was found before it.
+    found_stays: bool,
     /// Names of an enclosing frame whose `drop` in a branch waits for the exit that follows.
     deferred: Vec<y::Dropped>,
     /// The drop list of the `?` being lowered, for a capability operation whose replay can diverge.
@@ -843,6 +857,8 @@ struct Fn<'a, 'm> {
     /// The tokens of this function's `cost` counters, ended on every exit.
     cost_tokens: Vec<Operand>,
     pinned: Vec<Pin>,
+    /// As in [`Func::lists`].
+    lists: Vec<Local>,
     /// The values in memory whose slots share it, so that no pin can name them.
     shared: Vec<overlay::Shared>,
     /// The supervisor scope depth this function's `with supervisor` scopes end at (`actor.rs`).
@@ -902,6 +918,10 @@ impl<'a, 'm> Fn<'a, 'm> {
             frame_plain: Vec::new(),
             pipes: HashMap::new(),
             closures: Default::default(),
+            keys: lent_key::Keys::default(),
+            literals: literal::Literals::default(),
+            finds: found::Finds::default(),
+            found_stays: false,
             deferred: Vec::new(),
             replay_drops: Vec::new(),
             flags: HashMap::new(),
@@ -909,6 +929,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             checks_ensures: mono.borrow().checks_ensures,
             cost_tokens: Vec::new(),
             pinned: Vec::new(),
+            lists: Vec::new(),
             shared: Vec::new(),
             sup_depth: None,
             deadline_depth: None,
@@ -1009,6 +1030,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             if name.is_empty() {
                 env = Some(Operand::Local(v.locals[0]));
             } else {
+                self.keys.held.insert((*name).to_owned());
                 self.names.insert((*name).to_owned(), v);
             }
         }
@@ -1082,6 +1104,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             ret,
             locals: self.locals,
             pinned: self.pinned,
+            lists: self.lists,
             blocks: self.blocks,
         })
     }
@@ -1092,7 +1115,9 @@ impl<'a, 'm> Fn<'a, 'm> {
     }
 
     fn var(&mut self, shape: Shape) -> Var {
-        let locals = shape.tys().into_iter().map(|t| self.local(t)).collect();
+        let locals: Vec<Local> = shape.tys().into_iter().map(|t| self.local(t)).collect();
+        let lists = shape.lists().into_iter().map(|i| locals[i]);
+        self.lists.extend(lists);
         Var {
             locals,
             shape,

@@ -146,8 +146,10 @@ mod tests {
             locals: vec![Ty::F64; 8],
             pinned: vec![yan_mir::Pin {
                 size: 8,
+                key: false,
                 slots: vec![(4, yan_mir::Cell::word(0))],
             }],
+            lists: vec![],
             blocks: vec![
                 block(vec![copy(2, 1), add(4, 0)], Term::Jump(1)),
                 block(

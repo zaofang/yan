@@ -26,7 +26,14 @@ function(m: mir.Program, id: int, var out: List[str]) uses none =
   for i in range(f.params, f.locals.len)
     out.append("  local %\(i): \(ty(m.tys[f.locals.at + i]))\n")
   for i in range(f.pins.len)
-    out.append("  pin \(pin(m, m.pins[f.pins.at + i]))\n")
+    let p = m.pins[f.pins.at + i]
+    let kind = if p.is_key then "key " else ""
+    out.append("  pin \(kind)\(pin(m, p))\n")
+  var lists: List[str] = []
+  for k in range(f.lists.at, f.lists.at + f.lists.len)
+    lists.append("%\(m.ids[k])")
+  if lists.len() > 0
+    out.append("  lists \(", ".join(lists))\n")
   for i in range(f.blocks.len)
     let b = m.blocks[f.blocks.at + i].copy()
     out.append("bb\(i):\n")

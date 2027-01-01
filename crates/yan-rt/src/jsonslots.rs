@@ -10,7 +10,7 @@ use crate::os::prelude::*;
 use crate::wireslots::{Heap, Raw};
 
 /// The tag key of a sum's object, `@wire(tag: ...)` or `tag` (R886).
-fn tag(def: &Json) -> &str {
+pub(crate) fn tag(def: &Json) -> &str {
     match get(def, "tag") {
         Some(Json::Str(s)) => s,
         _ => "tag",
@@ -18,12 +18,12 @@ fn tag(def: &Json) -> &str {
 }
 
 /// Whether the type has `@wire(unknown: "ignore")` (R886).
-fn ignores(def: &Json) -> bool {
+pub(crate) fn ignores(def: &Json) -> bool {
     matches!(get(def, "unk"), Some(Json::Bool(true)))
 }
 
 /// The type of the one field of a newtype, whose value stands for it (R875).
-fn inner(def: &Json) -> Option<&Json> {
+pub(crate) fn inner(def: &Json) -> Option<&Json> {
     match get(def, "new") {
         Some(Json::Bool(true)) => items(get(def, "rec")?).first().and_then(|f| get(f, "t")),
         _ => None,
@@ -177,17 +177,23 @@ fn kid(p: &Pos, i: usize) -> &Pos {
     p.kids.get(i).unwrap_or(p)
 }
 
-struct Cx<'a> {
+pub(crate) struct Cx<'a> {
     defs: &'a Json,
 }
 
-impl Cx<'_> {
-    fn def(&self, n: &str) -> &Json {
+impl<'a> Cx<'a> {
+    pub(crate) fn new(schema: &'a Json) -> Self {
+        Cx {
+            defs: get(schema, "defs").unwrap_or(&Json::Null),
+        }
+    }
+
+    pub(crate) fn def(&self, n: &str) -> &Json {
         get(self.defs, n).unwrap_or(&Json::Null)
     }
 
     /// The slots of a value of type `t`.
-    fn width(&self, t: &Json) -> usize {
+    pub(crate) fn width(&self, t: &Json) -> usize {
         match t {
             Json::Str(_) => 1,
             Json::Object(o) => match o.first() {
@@ -740,12 +746,13 @@ fn error(src: &str, at: usize, reason: Reason) -> Vec<Slot> {
     r
 }
 
+/// The slots of a `JsonError`.
+pub(crate) const ERROR_WIDTH: usize = 14;
+
 /// The slots of `Result[T, JsonError]` for parsing `src` against `schema`.
 pub fn parse(src: &str, schema: &str) -> Vec<Slot> {
     let sc = json::parse(schema, 128).expect("the elaborator's schema");
-    let cx = Cx {
-        defs: get(&sc, "defs").unwrap_or(&Json::Null),
-    };
+    let cx = Cx::new(&sc);
     let root = get(&sc, "root").unwrap_or(&Json::Null);
     let ok_width = cx.width(root);
     let failed = |slots: Vec<Slot>| {
@@ -762,7 +769,7 @@ pub fn parse(src: &str, schema: &str) -> Vec<Slot> {
     match cx.decode(root, &j, &pos, "$", &mut value) {
         Ok(()) => {
             // Ok is tag 0; the Err slots stay zero.
-            value.extend((0..14).map(|_| Slot::Word(0)));
+            value.extend((0..ERROR_WIDTH).map(|_| Slot::Word(0)));
             value
         }
         Err((at, reason)) => failed(error(src, at, reason)),
@@ -817,7 +824,7 @@ fn result(ok_width: usize, ok: Result<Vec<Slot>, json::JsonError>) -> Vec<Slot> 
         Ok(v) => {
             out.push(Slot::Word(0));
             out.extend(v);
-            out.extend((0..14).map(|_| Slot::Word(0)));
+            out.extend((0..ERROR_WIDTH).map(|_| Slot::Word(0)));
         }
         Err(e) => {
             out.push(Slot::Word(1));
@@ -892,9 +899,7 @@ fn syntax_error(e: &json::JsonError) -> Vec<Slot> {
 /// (a non-finite float), reading blocks through `h`.
 pub fn dump_in<H: Heap>(h: &H, w: &[u64], schema: &str) -> Result<Option<String>, H::Err> {
     let sc = json::parse(schema, 128).expect("the elaborator's schema");
-    let cx = Cx {
-        defs: get(&sc, "defs").unwrap_or(&Json::Null),
-    };
+    let cx = Cx::new(&sc);
     let Some(root) = get(&sc, "root") else {
         return Ok(None);
     };
@@ -920,9 +925,7 @@ pub unsafe fn dump(w: &[u64], schema: &str) -> Option<String> {
 /// The slot count of the schema's root type.
 pub fn root_width(schema: &str) -> usize {
     let sc = json::parse(schema, 128).expect("the elaborator's schema");
-    let cx = Cx {
-        defs: get(&sc, "defs").unwrap_or(&Json::Null),
-    };
+    let cx = Cx::new(&sc);
     cx.width(get(&sc, "root").unwrap_or(&Json::Null))
 }
 

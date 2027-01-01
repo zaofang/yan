@@ -453,21 +453,7 @@ impl Writer {
     }
 
     fn escape(&mut self, s: &str) -> Result<(), DumpError> {
-        self.push("\"")?;
-        for c in s.chars() {
-            match c {
-                '"' => self.push("\\\"")?,
-                '\\' => self.push("\\\\")?,
-                '\u{8}' => self.push("\\b")?,
-                '\u{c}' => self.push("\\f")?,
-                '\n' => self.push("\\n")?,
-                '\r' => self.push("\\r")?,
-                '\t' => self.push("\\t")?,
-                c if c < '\u{20}' => self.push(&format!("\\u{:04x}", u32::from(c)))?,
-                c => self.push(c.encode_utf8(&mut [0; 4]))?,
-            }
-        }
-        self.push("\"")
+        self.push(&quoted(s))
     }
 
     fn newline(&mut self, indent: Option<usize>, level: usize) -> Result<(), DumpError> {
@@ -485,8 +471,11 @@ impl Writer {
             Json::Bool(b) => self.push(if *b { "true" } else { "false" }),
             Json::Int(i) => self.push(&i.to_string()),
             Json::Float(x) if !x.is_finite() => Err(DumpError::NonFinite),
-            // Debug is the shortest round-trip form and always has a `.` or an exponent.
-            Json::Float(x) => self.push(&format!("{x:?}")),
+            Json::Float(x) => {
+                let mut s = String::new();
+                write_float(*x, &mut s);
+                self.push(&s)
+            }
             Json::Str(s) => self.escape(s),
             Json::Array(xs) if xs.is_empty() => self.push("[]"),
             Json::Array(xs) => {
@@ -518,6 +507,74 @@ impl Writer {
             }
         }
     }
+}
+
+/// `s` as a json string.
+pub(crate) fn quoted(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    write_str(s, &mut out);
+    out
+}
+
+/// Writes `s` as a json string.
+pub(crate) fn write_str(s: &str, out: &mut String) {
+    out.push('"');
+    let mut from = 0;
+    for (at, c) in s.bytes().enumerate() {
+        if c >= 0x20 && c != b'"' && c != b'\\' {
+            continue;
+        }
+        out.push_str(&s[from..at]);
+        from = at + 1;
+        match c {
+            b'"' => out.push_str("\\\""),
+            b'\\' => out.push_str("\\\\"),
+            0x8 => out.push_str("\\b"),
+            0xc => out.push_str("\\f"),
+            b'\n' => out.push_str("\\n"),
+            b'\r' => out.push_str("\\r"),
+            b'\t' => out.push_str("\\t"),
+            c => out.push_str(&format!("\\u{c:04x}")),
+        }
+    }
+    out.push_str(&s[from..]);
+    out.push('"');
+}
+
+/// Writes the finite `x`: the shortest text that reads back as it, which always has a `.` or an exponent.
+pub(crate) fn write_float(x: f64, out: &mut String) {
+    out.push_str(&format!("{x:?}"));
+}
+
+pub(crate) fn write_int(x: i64, out: &mut String) {
+    let mut digits = [0; 20];
+    let mut at = digits.len();
+    let mut n = x.unsigned_abs();
+    loop {
+        at -= 1;
+        digits[at] = b'0' + (n % 10) as u8;
+        n /= 10;
+        if n == 0 {
+            break;
+        }
+    }
+    if x < 0 {
+        out.push('-');
+    }
+    out.push_str(core::str::from_utf8(&digits[at..]).expect("digits"));
+}
+
+/// The json string that starts at byte `at` of `s`, and where it ends.
+pub(crate) fn string_at(s: &str, at: usize) -> Option<(String, usize)> {
+    let (max_depth, last) = (0, Pos::default());
+    let mut p = P {
+        s,
+        at,
+        max_depth,
+        last,
+    };
+    let text = p.string().ok()?;
+    Some((text, p.at))
 }
 
 /// `dump_value(v, indent)` (R572): compact when `indent` is `None`, else one member per line.

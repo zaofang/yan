@@ -139,7 +139,6 @@ impl<'a, 'm> Fn<'a, 'm> {
                 } else {
                     let key = self.key_buf(vec![v[1][0].clone()]);
                     let p = self.rt(RtFn::MapFind, Ty::Ptr, vec![m[4].clone(), key.clone()]);
-                    self.free(RtFn::EnvFree, key);
                     let none = self.scalar_op(ScalarOp::Eq, I64, vec![p.clone(), op(0)]);
                     let (missing, present) = self.branch(none);
                     self.cur = missing;

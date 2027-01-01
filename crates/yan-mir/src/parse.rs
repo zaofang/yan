@@ -250,10 +250,12 @@ impl<'a> Cur<'a> {
 
     /// A pinned value: its locals, one word each, or its size and its locals' cells.
     fn pin(&mut self) -> Res<Pin> {
+        let key = self.eat("key ");
         self.ws();
         if self.s.starts_with('%') {
             let slots = self.seq('\0', |c| c.local())?;
             return Ok(Pin {
+                key,
                 size: 8 * slots.len() as u32,
                 slots: slots.into_iter().zip((0..).map(Cell::word)).collect(),
             });
@@ -265,7 +267,7 @@ impl<'a> Cur<'a> {
             c.expect("[")?;
             Ok((l, c.cell()?))
         })?;
-        Ok(Pin { size, slots })
+        Ok(Pin { size, key, slots })
     }
 
     /// The rest of a cell after its `[`.
@@ -874,6 +876,13 @@ impl<'a> Reader<'a> {
                 break;
             }
         }
+        let mut lists = Vec::new();
+        if (self.lines.peek()).is_some_and(|l| l.starts_with("  lists ")) {
+            lists = self.on_line(|c| {
+                c.expect("  lists ")?;
+                c.seq('\0', |c| c.local())
+            })?;
+        }
         let mut blocks = Vec::new();
         while self.lines.peek().is_some_and(|l| l.starts_with("bb")) {
             blocks.push(self.block(blocks.len())?);
@@ -888,6 +897,7 @@ impl<'a> Reader<'a> {
             ret,
             locals,
             pinned,
+            lists,
             blocks,
         })
     }
