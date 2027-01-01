@@ -312,6 +312,8 @@ pub(crate) struct State {
     restarting: Bound,
     /// The work slots hold a message, not a restart.
     work_message: bool,
+    /// The task of each message that runs, and the message's actor.
+    messages: Vec<(Vec<usize>, usize)>,
     start: i128,
     /// `(actor, channel, node of the watcher)` of each monitor not yet delivered.
     pub(crate) monitors: Vec<(usize, usize, usize)>,
@@ -342,6 +344,7 @@ impl Default for State {
             restarting: Bound::default(),
             work: [0; 5],
             work_message: false,
+            messages: Vec::new(),
             monitors: Vec::new(),
             defer_text: false,
             stopped: Vec::new(),
@@ -410,6 +413,7 @@ fn queued(st: &mut State, id: usize) -> bool {
         return false;
     };
     a.running = true;
+    st.messages.push((sched::path(), id));
     st.work = [thunk, code, env, args, id as u64];
     st.work_message = true;
     true
@@ -453,7 +457,9 @@ pub fn work_target() -> (u64, Option<u64>) {
 #[unsafe(no_mangle)]
 pub extern "C" fn yan_rt_actor_ran() {
     with(|st| {
-        let id = st.work[4] as usize;
+        let me = sched::path();
+        let k = st.messages.iter().rposition(|(p, _)| *p == me);
+        let (_, id) = st.messages.remove(k.expect("a message of the task"));
         st.actors[id].running = false;
     });
     sched::progressed();
