@@ -31,10 +31,15 @@ impl Fn<'_, '_> {
     pub(super) fn method_def(&self, c: &y::Call) -> Option<usize> {
         let m = self.mono.borrow().traits.dispatched(&c.path)?;
         let names: Vec<String> = match yan_core::trait_call::receiver(&c.args)? {
-            y::Arg::Value(_, y::Atom::Name(n, _), _) => match &self.names.get(n)?.shape {
-                Shape::Rec(ty, _) | Shape::Sum(ty, _) => vec![ty.clone()],
-                other => builtin_names(other),
-            },
+            y::Arg::Value(_, y::Atom::Name(n, _), _) => {
+                let mut names = match &self.names.get(n)?.shape {
+                    Shape::Rec(ty, _) | Shape::Sum(ty, _) => vec![ty.clone()],
+                    other => builtin_names(other),
+                };
+                // The shape of a collection does not tell the type that its impl names.
+                names.extend(self.tys.get(n).map(|t| yan_core::type_text(t)));
+                names
+            }
             y::Arg::Value(_, y::Atom::Lit(l, _), _) => literal_names(l),
             _ => return None,
         };
