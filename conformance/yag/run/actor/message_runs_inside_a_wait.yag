@@ -1,0 +1,38 @@
+# spec: 9.6
+# rows: R813
+# note: the message `slow` waits on a channel, so the message of another actor, which sends to it, runs inside the wait; the first actor then runs the messages queued after it, each before the call that follows (#5134)
+# stdout:
+# 11
+# 21
+
+class A:
+    n: int
+
+def slow(var self: A, take rx: Receiver[int]):
+    own = rx
+    _ = own.recv() else e -> None
+    self.n += 1
+
+def add(var self: A, v: int):
+    self.n += v
+
+def total(var self: A) -> int:
+    return self.n
+
+class B:
+    n: int
+
+def nudge(var self: B, take tx: Sender[int]):
+    own = tx
+    own.send(2) else e -> None
+
+pub def main() uses io, nondet:
+    a = actor.spawn(A(n=0))
+    b = actor.spawn(B(n=0))
+    tx, rx = Channel[int](1)
+    actor.send(a).slow(rx) else e -> None
+    actor.send(b).nudge(tx) else e -> None
+    actor.send(a).add(10) else e -> None
+    io.print(f"{a.total() else e -> -1}")
+    actor.send(a).add(10) else e -> None
+    io.print(f"{a.total() else e -> -1}")

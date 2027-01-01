@@ -14058,6 +14058,21 @@
    "exit": 101
   },
   {
+   "path": "yag/run/actor/message_runs_inside_a_wait.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "9.6"
+   ],
+   "rows": [
+    "R813"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "11\n21\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/actor/one_for_all_restart.yag",
    "kind": "run",
    "milestone": "M1",
@@ -14175,6 +14190,24 @@
    "flags": [],
    "expect": [],
    "stdout": "Undelivered(reason=Full(), args=(2,))\n1\nmine\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/actor/restart_inside_a_message.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "9.6",
+    "17.3"
+   ],
+   "rows": [
+    "R813",
+    "R978",
+    "R979"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "95\n105\n7\n",
    "exit": 0
   },
   {
