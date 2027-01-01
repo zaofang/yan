@@ -3872,6 +3872,9 @@ impl<'g, 'm> Cx<'g, 'm> {
         if !own && (yan_std::registry::dereferences_ptr(&name) || self.on_atomic_ptr(c)) {
             self.unsafe_op(c.span, unsafe_ops::Op::Deref(&name));
         }
+        if !own && yan_std::registry::reads_uninit(&name) {
+            self.unsafe_op(c.span, unsafe_ops::Op::Uninit(&name));
+        }
         if let Some(id) = yan_std::registry::id(&name).filter(|_| !own) {
             let params = self.std_params(c, id);
             self.conventions(c, params);

@@ -982,6 +982,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1647 | a C enum is open: a value that no variant names is valid and kept, so it has no niche, a `match` on one needs a `_` arm (E503) without W811 or E502, and such values are equal by their integers, order after the variants and show as `<unnamed>(value=7)` (RFC 0253 D3, #4842) | 12.3, 14.1 |
 | R1648 | a C enum crosses as its integer: a parameter, a result, a callback's, a field of a record by value and an element of a view (RFC 0253 D4, #4842) | 12.3, 12.5 |
 | R1649 | `@derive(Wire)` on a C enum is E282, since a value that no variant names has no wire form (RFC 0253 D5, #4842) | 12.3, 17.4 |
+| R1661 | `RawCell[T]` in `ffi` modules and std: `RawCell(v)`, `as_ptr` by `let` gives a `Ptr[T]` to the value at one address, `into_inner` by `take`; not Sync, not Freeze, no trivial copy, no C type, with the size and alignment of `T` (RFC 0258 D1 and D2, #4835) | 6.3 |
+| R1662 | `Uninit[T]` in `ffi` modules and std: memory for a `T` with no value; `write` and `as_ptr` by `inout`, `assume_init` by `take` in `unsafe` alone (E903) and `ub(6)` before every byte of the value is written; its drop drops no value (RFC 0258 D3, #4835) | 3.5, 6.7 |
 
 <!-- /rows -->
 

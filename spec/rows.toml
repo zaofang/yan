@@ -4878,3 +4878,13 @@ sections = "12.3, 12.5"
 rows = "R1649"
 topic = "`@derive(Wire)` on a C enum is E282, since a value that no variant names has no wire form (RFC 0253 D5, #4842)"
 sections = "12.3, 17.4"
+
+[[entry]]
+rows = "R1661"
+topic = "`RawCell[T]` in `ffi` modules and std: `RawCell(v)`, `as_ptr` by `let` gives a `Ptr[T]` to the value at one address, `into_inner` by `take`; not Sync, not Freeze, no trivial copy, no C type, with the size and alignment of `T` (RFC 0258 D1 and D2, #4835)"
+sections = "6.3"
+
+[[entry]]
+rows = "R1662"
+topic = "`Uninit[T]` in `ffi` modules and std: memory for a `T` with no value; `write` and `as_ptr` by `inout`, `assume_init` by `take` in `unsafe` alone (E903) and `ub(6)` before every byte of the value is written; its drop drops no value (RFC 0258 D3, #4835)"
+sections = "3.5, 6.7"

@@ -1,0 +1,74 @@
+-- spec: 3.5, 6.3
+-- rows: R1661, R1662
+-- note: two calls write through a `let` borrow of a record that holds two `RawCell`s, and the owner reads what they wrote; a cell in a list is written in place; `into_inner`, `assume_init` and the drop of a cell each give the value up once, and the drop of an `Uninit` gives up none; an `Uninit` takes its value whole or through its pointer; size and alignment are those of the value
+-- stdout:
+-- 1 2
+-- 3 6.0
+-- 3 7
+-- 7
+-- [4, 5]
+-- [1, 2, 3]
+-- 7
+-- 4 2
+-- taken 220
+-- dropped 320
+
+type Counter = { hits: RawCell[int], pair: RawCell[Pair] }
+
+type Pair = { n: i32, x: float }
+
+type Counted = { n: int, total: Ptr[int] }
+
+impl Drop for Counted
+  drop(var self) =
+    unsafe  -- safety: `total` outlives every `Counted` (6.8: targets live)
+      self.total.write(self.total.read() + self.n)
+
+bump(c: Counter) -> int =
+  unsafe  -- safety: one task holds `c`, and nothing else points into its cells (6.8: targets live)
+    let p = c.hits.as_ptr()
+    p.write(p.read() + 1)
+    let q = c.pair.as_ptr()
+    let old = q.read()
+    q.write(Pair(n: old.n + 1, x: old.x * 2.0))
+    p.read()
+
+count(total: Ptr[int]) -> int =
+  let _ = RawCell(Counted(n: 100, total: total.copy()))
+  let _ = Uninit[Counted]()
+  var left = Uninit[Counted]()
+  left.write(Counted(n: 7, total: total.copy()))
+  let inner = RawCell(Counted(n: 200, total: total.copy())).into_inner()
+  var full = Uninit[Counted]()
+  full.write(Counted(n: 20, total: total))
+  unsafe  -- safety: `write` put a value there
+    let taken = full.assume_init()
+    taken.n + inner.n
+
+main() uses io =
+  let c = Counter(hits: RawCell(0), pair: RawCell(Pair(n: 1, x: 1.5)))
+  let a = bump(c)
+  let b = bump(c)
+  var cells: List[RawCell[int]] = []
+  cells.append(RawCell(3))
+  cells.append(RawCell(4))
+  unsafe  -- safety: every cell is live, and nothing else reads or writes its value meanwhile
+    let pair = c.pair.as_ptr().read()
+    io.print("\(a) \(b)")
+    io.print("\(pair.n) \(pair.x)")
+    cells[1].as_ptr().write(7)
+    io.print("\(cells[0].as_ptr().read()) \(cells[1].as_ptr().read())")
+  io.print("\(cells.pop().into_inner())")
+  let list = RawCell[List[int]]([4, 5])
+  io.print("\(list.into_inner())")
+  var whole = Uninit[List[int]]()
+  whole.write([1, 2, 3])
+  var word = Uninit[i32]()
+  unsafe  -- safety: each has its value: from `write`, and through a pointer to all its bytes
+    io.print("\(whole.assume_init())")
+    word.as_ptr().write(7)
+    io.print("\(word.assume_init())")
+  io.print("\(mem.size_of(RawCell[i32])) \(mem.align_of(Uninit[i16]))")
+  let total = RawCell(0)
+  io.print("taken \(count(total.as_ptr()))")
+  io.print("dropped \(total.into_inner())")

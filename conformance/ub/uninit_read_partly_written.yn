@@ -1,0 +1,12 @@
+-- spec: 3.5, 6.7, 6.9
+-- rows: R1662
+-- note: a pointer wrote the first of the two fields; the value has bytes that nothing wrote, item 6
+-- ub: 6
+
+type Pair = { a: int, b: int }
+
+main() =
+  var u = Uninit[Pair]()
+  unsafe  -- safety: none for the last line; the pointer itself is to live memory
+    u.as_ptr().cast[int]().write(7)
+    assert u.assume_init().a == 7

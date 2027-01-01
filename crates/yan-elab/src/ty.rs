@@ -498,6 +498,8 @@ impl Ty {
             Ty::Int | Ty::Float | Ty::BigInt | Ty::Bool | Ty::Fixed(_) => Some("num"),
             Ty::Option(_) | Ty::Result(..) => Some("result"),
             Ty::Foreign("Ptr" | "Owned", _) => Some("ptr"),
+            Ty::Foreign("RawCell", _) => Some("raw_cell"),
+            Ty::Foreign("Uninit", _) => Some("uninit"),
             _ => None,
         }
     }

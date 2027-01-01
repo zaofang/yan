@@ -1,0 +1,12 @@
+-- spec: 6.3, 12.3
+-- rows: R1661, R1662
+-- note: neither type is a C type: C takes the pointer
+-- expect: E904 at 8:21
+-- expect: E904 at 9:18
+
+unsafe extern "C" lib c link "c"
+  safe static hits: RawCell[c_int]
+  unsafe free(p: Uninit[c_int]) -> () uses none
+
+main() uses io =
+  io.print("unreachable")

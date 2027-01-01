@@ -1034,7 +1034,7 @@ fn shape(t: &Ty) -> Option<(&'static str, Vec<&Ty>)> {
             ts.iter().collect(),
         ),
         Ty::Fixed(n) => (n, vec![]),
-        Ty::Foreign(n @ ("Ptr" | "Owned"), ts) => (n, ts.iter().collect()),
+        Ty::Foreign(n @ ("Ptr" | "Owned" | "RawCell" | "Uninit"), ts) => (n, ts.iter().collect()),
         _ => return None,
     })
 }
@@ -1079,6 +1079,8 @@ fn subst(pat: &j::Type, b: &HashMap<String, Ty>, shadow: &Shadow) -> Option<Ty> 
                 }
                 ("Type", []) => Ty::Type,
                 ("Ptr", [t]) => Ty::Foreign("Ptr", vec![t.clone()]),
+                ("RawCell", [t]) => Ty::Foreign("RawCell", vec![t.clone()]),
+                ("Uninit", [t]) => Ty::Foreign("Uninit", vec![t.clone()]),
                 ("Owned", [t, f]) => Ty::Foreign("Owned", vec![t.clone(), f.clone()]),
                 (n, a) => crate::ty::builtin(n, a)?,
             }
@@ -1300,8 +1302,10 @@ pub(crate) fn std_cx(module: &str) -> Cx<'static> {
         inherited: Default::default(),
         stated: false,
         yn: false,
-        // `core.ptr` names `Ptr`, a `core.ffi` type.
-        ffi: module.ends_with("ptr"),
+        // These name `Ptr`, a `core.ffi` type.
+        ffi: ["ptr", "raw_cell", "uninit"]
+            .iter()
+            .any(|m| module.ends_with(m)),
         library: false,
         untrusted: false,
         unroll: crate::stage0::unroll_budget(),

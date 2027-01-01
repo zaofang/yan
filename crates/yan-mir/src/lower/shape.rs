@@ -63,6 +63,10 @@ pub enum Shape {
     Guard(Box<Shape>),
     /// A `set`: a `yan_rt::map` block whose entries are keys with no value slots.
     Set(Box<Shape>),
+    /// A `RawCell[T]` (6.3): the address of an `Alloc` block that holds a `T` as memory does.
+    Cell(Box<Shape>),
+    /// An `Uninit[T]` (3.5): the address of an `Alloc` block for a `T`.
+    Uninit(Box<Shape>),
     /// A recursive type where it recurs: always behind a block, so its slots are its type's.
     Named(Knot),
     /// A field whose type holds its record or sum again in its own slots, boxed (5.1): the
@@ -136,6 +140,8 @@ impl Shape {
             | Shape::Once(_)
             | Shape::Lazy(_)
             | Shape::Guard(_)
+            | Shape::Cell(_)
+            | Shape::Uninit(_)
             | Shape::Set(_)
             | Shape::Boxed(_) => out.push(Ty::Ptr),
             Shape::Fn(..) => out.extend([Ty::Ptr, Ty::Ptr]),
@@ -285,7 +291,7 @@ pub fn default_layout(d: Decls, ty: &y::Type) -> R<Layout> {
     match layout::layout_checked(&shape, &types.layouts, &mut stack.work) {
         Ok((l, true)) => Ok(l),
         Ok(_) => unsupported(
-            "the layout of a type that holds an `Atomic` or an `@layout` not laid out yet",
+            "the layout of a type that holds an `Atomic`, a `RawCell` or an `Uninit`, or an `@layout` not laid out yet",
         ),
         Err(_) => unsupported("native layout query exceeding its analysis budget or size"),
     }
@@ -711,6 +717,12 @@ impl Types<'_> {
                                 "an `Atomic` of a type that is not an integer or `bool`",
                             ),
                         };
+                    }
+                    ("RawCell", [y::TArg::Type(e)]) => {
+                        return Ok(Shape::Cell(Box::new(self.shape_in(e, stack)?)));
+                    }
+                    ("Uninit", [y::TArg::Type(e)]) => {
+                        return Ok(Shape::Uninit(Box::new(self.shape_in(e, stack)?)));
                     }
                     ("Mutex", [y::TArg::Type(e)]) => {
                         return Ok(Shape::Mutex(Box::new(self.shape_in(e, stack)?)));
@@ -1174,10 +1186,12 @@ mod declared_builtin_names {
     }
 
     /// Each built-in name MIR lays out specially, with its type arguments.
-    const BUILTINS: [(&str, usize); 27] = [
+    const BUILTINS: [(&str, usize); 29] = [
         ("Arena", 0),
         ("Ptr", 1),
         ("Atomic", 1),
+        ("RawCell", 1),
+        ("Uninit", 1),
         ("Mutex", 1),
         ("Once", 1),
         ("Lazy", 1),

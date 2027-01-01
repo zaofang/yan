@@ -1732,6 +1732,10 @@ impl Machine<'_> {
                 let words = a[0].int() as usize + 1;
                 Val::I(i128::from(self.mem.alloc_zeroed(8 * words)))
             }
+            RtFn::AllocUninit => {
+                let bytes = 8 * a[0].int() as usize;
+                Val::I(i128::from(self.mem.alloc(bytes)))
+            }
             RtFn::HeapAlloc => {
                 let p = self.mem.alloc_at(a[0].int() as u64, a[1].int() as u64);
                 Val::I(p.unwrap_or(0).into())

@@ -1,7 +1,8 @@
 //! An unsafe operation is legal only inside an `unsafe` block (E903, 3, 12.1, #4584): a call of
 //! an extern item marked `unsafe` (12.1), of an `unsafe fn` (R1012) or of an unsafe method
 //! (R1289), a dereference of a `Ptr` (`std.ptr.read`, `take` and `write`, and an
-//! atomic operation on a `Ptr[Atomic[T]]`, 3), `asm` (12.9) and, in Yan Core, a binding of `alloc`
+//! atomic operation on a `Ptr[Atomic[T]]`, 3), a read of an `Uninit` (`std.uninit.assume_init`),
+//! `asm` (12.9) and, in Yan Core, a binding of `alloc`
 //! (R1612), which the surfaces make of an `unsafe impl Allocator`.
 //! The body of an `unsafe fn` is not an `unsafe` block (R1013), so each unsafe operation in it
 //! needs its own; a closure's body is in the block it is written in, as the surfaces lower it.
@@ -36,6 +37,8 @@ pub(crate) enum Op<'a> {
     Method(&'a str),
     /// A call of the std function of this path that dereferences a `Ptr`.
     Deref(&'a str),
+    /// A call of the std function of this path that reads an `Uninit`.
+    Uninit(&'a str),
     Asm,
     /// A binding of `alloc`, whose handler Yan Core writes as the function that the runtime asks
     /// for a block (R1612).
@@ -67,6 +70,10 @@ impl Cx<'_, '_> {
             Op::Deref(path) => {
                 let m = path.rsplit('.').next().unwrap_or(path);
                 yan_diag::message("E903.dereferences_ptr_call", &[("m", m)])
+            }
+            Op::Uninit(path) => {
+                let m = path.rsplit('.').next().unwrap_or(path);
+                yan_diag::message("E903.uninit", &[("m", m)])
             }
             Op::Asm => yan_diag::message("E903.asm", &[]),
             Op::Alloc => yan_diag::message("E903.alloc", &[]),
