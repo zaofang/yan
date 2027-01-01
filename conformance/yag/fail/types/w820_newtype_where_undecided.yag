@@ -1,0 +1,20 @@
+# spec: 14.1, 14.4
+# rows: R1628
+# note: the solver of 8.6 proves the clause under the condition, does not decide it for any `n`, and does not read one about a `float`, so those checks stay with W820
+# expect: W820 at 17:12
+# expect: W820 at 20:12
+
+type Pct = newtype[int] where 0 <= value and value <= 100
+
+type Ratio = newtype[float] where 0.0 < value and value < 1.0
+
+def clamp(n: int) -> Pct:
+    if n >= 0 and n <= 100:
+        return Pct(n)
+    return Pct(0)
+
+def make(n: int) -> Pct:
+    return Pct(n)
+
+def ratio(x: float) -> Ratio:
+    return Ratio(x)

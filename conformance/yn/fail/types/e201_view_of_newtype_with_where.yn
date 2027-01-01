@@ -1,0 +1,15 @@
+-- spec: 14.1, 8.5
+-- rows: R1628
+-- note: a write through a `MutView` of the value would not be checked, so making one is E201
+-- expect: E201 at 14:8
+
+type Few = newtype[List[int]] where value.len() < 4 and value[0] < 10
+
+fill(xs: MutView[int]) =
+  xs[0] = 50
+
+main() uses io =
+  var p = Few([1, 2])
+  print(p)
+  fill(&p.value)
+  print(p)

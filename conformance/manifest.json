@@ -11646,6 +11646,25 @@
    ]
   },
   {
+   "path": "yag/fail/types/e147_where_on_an_alias.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "14.1"
+   ],
+   "rows": [
+    "R1627"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E147",
+     "line": 6,
+     "col": 22
+    }
+   ]
+  },
+  {
    "path": "yag/fail/types/e200_fstring_later_line.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -13124,6 +13143,31 @@
     {
      "code": "E201",
      "line": 6,
+     "col": 12
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/types/w820_newtype_where_undecided.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "14.1",
+    "14.4"
+   ],
+   "rows": [
+    "R1628"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "W820",
+     "line": 17,
+     "col": 12
+    },
+    {
+     "code": "W820",
+     "line": 20,
      "col": 12
     }
    ]
@@ -23163,6 +23207,25 @@
    "exit": 0
   },
   {
+   "path": "yag/run/wire/json_newtype_where.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3",
+    "17.4",
+    "14.1"
+   ],
+   "rows": [
+    "R1628",
+    "R875",
+    "R877"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "{\"p\":50,\"xs\":[1,2],\"low\":3}\nS(p=Pct(value=1), xs=[Pct(value=2), Pct(value=3)], low=Low(value=Pct(value=4)))\nline 1, col 6: $.p: does not satisfy the `where` of `Pct`\nline 2, col 10: $.xs[1]: does not satisfy the `where` of `Pct`\nline 1, col 25: $.low: does not satisfy the `where` of `Low`\nline 1, col 25: $.low: does not satisfy the `where` of `Pct`\nS(p=Pct(value=1), xs=[], low=None)\nline 1, col 22: $.at[1]: does not satisfy the `where` of `Pct`\nline 1, col 33: $.by.b: does not satisfy the `where` of `Name`\nline 1, col 46: $.ids[1][1]: does not satisfy the `where` of `Pct`\nMany(by={'a': Name(value='x')}, ids={1: Pct(value=2), 3: Pct(value=40)})\n",
+   "exit": 0
+  },
+  {
    "path": "yag/run/wire/json_optional_default.yag",
    "kind": "run",
    "milestone": "M1",
@@ -23194,6 +23257,24 @@
    "flags": [],
    "expect": [],
    "stdout": "{\"name\":\"ada\",\"age\":36,\"admin\":true,\"score\":1.5}\n{\"name\":\"ada\",\"age\":36,\"admin\":true,\"score\":1.5}\nTrue\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/wire/json_set_where.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "17.3",
+    "14.1"
+   ],
+   "rows": [
+    "R1628",
+    "R875",
+    "R876"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "{Low(value=3), Low(value=4)} [3,4]\nline 1, col 4: $[1]: does not satisfy the `where` of `Low`\nline 1, col 6: $[2]: duplicate element\nline 1, col 1: $: expected array, found object\nBag(marks={'b', 'a'}, tags=[{'x'}, set()], by={'k': 1}, on={(1, True), (1, False)}) {\"marks\":[\"b\",\"a\"],\"tags\":[[\"x\"],[]],\"by\":[[\"k\",1]],\"on\":[[1,true],[1,false]]}\n",
    "exit": 0
   },
   {
@@ -29770,6 +29851,36 @@
    ]
   },
   {
+   "path": "yn/fail/types/e147_where_not_on_a_newtype.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "14.1",
+    "15.2"
+   ],
+   "rows": [
+    "R1627"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E147",
+     "line": 8,
+     "col": 33
+    },
+    {
+     "code": "E147",
+     "line": 10,
+     "col": 43
+    },
+    {
+     "code": "E147",
+     "line": 12,
+     "col": 24
+    }
+   ]
+  },
+  {
    "path": "yn/fail/types/e200_unresolved.yn",
    "kind": "fail",
    "milestone": "M3",
@@ -29862,6 +29973,26 @@
      "code": "E201",
      "line": 5,
      "col": 14
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/types/e201_view_of_newtype_with_where.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "14.1",
+    "8.5"
+   ],
+   "rows": [
+    "R1628"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 14,
+     "col": 8
     }
    ]
   },
@@ -30532,6 +30663,31 @@
      "code": "E343",
      "line": 11,
      "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yn/fail/types/e501_newtype_where_never_holds.yn",
+   "kind": "fail",
+   "milestone": "M3",
+   "spec": [
+    "14.1",
+    "8.6"
+   ],
+   "rows": [
+    "R1628"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E501",
+     "line": 10,
+     "col": 9
+    },
+    {
+     "code": "E501",
+     "line": 12,
+     "col": 11
     }
    ]
   },
@@ -34044,6 +34200,95 @@
    "expect": [],
    "stdout": "8\np\n3\nq\n",
    "exit": 0
+  },
+  {
+   "path": "yn/run/types/newtype_where.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "14.1",
+    "8.5"
+   ],
+   "rows": [
+    "R1628",
+    "R340"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "[Pct(value=1), Pct(value=100)]\nScore(who='a', pct=Pct(value=7))\n[1, 100]\nPct(value=80)\nFew(value=[7, 2, 3])\nFew(value=[7, 2, 3, 9])\n",
+   "exit": 0
+  },
+  {
+   "path": "yn/run/types/newtype_where_assignment_panics.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "14.1",
+    "8.5"
+   ],
+   "rows": [
+    "R1628",
+    "R340"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "Pct(value=80)\n",
+   "exit": 101,
+   "panic": "contract"
+  },
+  {
+   "path": "yn/run/types/newtype_where_constructor_panics.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "14.1",
+    "8.5"
+   ],
+   "rows": [
+    "R1628",
+    "R340"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "Pct(value=100)\n",
+   "exit": 101,
+   "panic": "contract"
+  },
+  {
+   "path": "yn/run/types/newtype_where_inout_panics.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "14.1",
+    "8.5"
+   ],
+   "rows": [
+    "R1628",
+    "R340"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "Pct(value=95)\n",
+   "exit": 101,
+   "panic": "contract"
+  },
+  {
+   "path": "yn/run/types/newtype_where_part_panics.yn",
+   "kind": "run",
+   "milestone": "M3",
+   "spec": [
+    "14.1",
+    "8.5"
+   ],
+   "rows": [
+    "R1628",
+    "R340"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "Small(value=[1, 70])\n",
+   "exit": 101,
+   "panic": "contract"
   },
   {
    "path": "yn/run/with_hoisted_names.yn",
@@ -42217,6 +42462,25 @@
    "expect": [],
    "stdout": "1\n1\n2\n1\n1\n2\n",
    "exit": 0
+  },
+  {
+   "path": "yir/run/refined_value_is_checked.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "8.5"
+   ],
+   "rows": [
+    "R1628",
+    "R340",
+    "R1264"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "3\n4\n",
+   "exit": 101,
+   "panic": "contract"
   },
   {
    "path": "yir/run/release_skips_ensures.yir",
@@ -53302,6 +53566,37 @@
    }
   },
   {
+   "path": "cli/newtype-where-of-another-module",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "14.1",
+    "8.5"
+   ],
+   "rows": [
+    "R1628",
+    "R340"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "14.1, 8.5",
+    "rows": [
+     "R1628",
+     "R340"
+    ],
+    "note": "a value of another module's newtype is checked by that module's `where` clause, which may call its private functions, at level `release` too",
+    "command": [
+     "run",
+     "--level",
+     "release",
+     "src/main.yn"
+    ],
+    "exit": 101,
+    "milestone": "M2a"
+   }
+  },
+  {
    "path": "cli/nullary-variant-of-sibling-module",
    "kind": "cli",
    "milestone": "M1",
@@ -56159,6 +56454,35 @@
    }
   },
   {
+   "path": "cli/test-draws-newtype-where",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "18.4",
+    "14.1"
+   ],
+   "rows": [
+    "R1628",
+    "R301"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4, 14.1",
+    "rows": [
+     "R1628",
+     "R301"
+    ],
+    "note": "a property test draws a newtype with a `where` clause again until the clause holds, so a value outside it never reaches the test, and shrinking stops at one inside it",
+    "command": [
+     "test",
+     "--no-cache"
+    ],
+    "exit": 1,
+    "milestone": "M2a"
+   }
+  },
+  {
    "path": "cli/test-ex-panics",
    "kind": "cli",
    "milestone": "M1",
@@ -56592,6 +56916,35 @@
      ".yan/found/8b911e0650c5489eb2a8436b49fcaa04c19cb790c01cf29616dd0b71fed8250b-b0bb84aa64bb4451.toml",
      ".yan/examples/8b911e0650c5489eb2a8436b49fcaa04c19cb790c01cf29616dd0b71fed8250b"
     ],
+    "milestone": "M2a"
+   }
+  },
+  {
+   "path": "cli/test-gives-up-on-newtype-where",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "18.4",
+    "14.1"
+   ],
+   "rows": [
+    "R1628",
+    "R301"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4, 14.1",
+    "rows": [
+     "R1628",
+     "R301"
+    ],
+    "note": "a draw that the `where` clause of a newtype keeps refusing discards its case, and a test whose cases are all discarded gives up and says so; no refused value reaches the test or stops the run",
+    "command": [
+     "test",
+     "--no-cache"
+    ],
+    "exit": 1,
     "milestone": "M2a"
    }
   },

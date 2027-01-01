@@ -3,6 +3,18 @@ use yan_core::auto_traits::auto_traits;
 use yan_hir::raise::lenient::{FIND_ALL, FIND_ALL_TEXT};
 
 impl Lower<'_, '_, '_> {
+    /// Notes that the call at `at` builds newtype `n`, for the solver.
+    pub(super) fn where_site(&mut self, n: &str, at: Span) {
+        if !self.g.wheres.contains_key(n) {
+            return;
+        }
+        let site = match self.g.decidable(n) {
+            Some(pred) => crate::bounds::Site::Where(pred.clone()),
+            None => crate::bounds::Site::Unread,
+        };
+        self.sites.insert(at, site);
+    }
+
     /// Whether a lambda captures a reassigned local.
     pub(super) fn captures_mutable(&self, ps: &[String], body: &j::Expr) -> bool {
         let mut found = false;
@@ -592,6 +604,7 @@ impl Lower<'_, '_, '_> {
                     let pos = self.g.record_positional.get(n).copied().unwrap_or(0);
                     let ps = field_params(fs, pos, at);
                     let r = self.ctor(None, n, &ps, args, at)?;
+                    self.where_site(n, at);
                     return Ok((r, Ty::Data(n.clone()), None));
                 }
                 if let Some(s) = self.g.variant_of.get(n).cloned() {

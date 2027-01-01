@@ -378,6 +378,7 @@ rt_fns! {
     JsonErrorShow = "json_error_show" / 1 -> 1,
     JsonParseValue = "json_parse_value" / 4 -> 0,
     JsonDumpValue = "json_dump_value" / 3 -> 1,
+    JsonPosition = "json_position" / 3 -> 1,
     CsvParse = "csv_parse" / 4 -> 0,
     CsvDump = "csv_dump" / 3 -> 1,
     CsvErrorShow = "csv_error_show" / 1 -> 1,
@@ -573,7 +574,7 @@ mod tests {
 
     #[test]
     fn rt_fns() {
-        check(RtFn::MNEMONICS, 364, RtFn::mnemonic, RtFn::from_mnemonic);
+        check(RtFn::MNEMONICS, 365, RtFn::mnemonic, RtFn::from_mnemonic);
     }
 
     #[test]

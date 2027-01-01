@@ -169,6 +169,16 @@ pub(super) static BINDS: &[(Id, Bind)] = &[
         }),
     ),
     (
+        STD_JSON_POSITION,
+        Bind::Plain(|a| match a {
+            [Str(s), Str(path)] => {
+                let (line, col) = json::position(s, path);
+                Ok(Tuple(vec![Int(line as i128), Int(col as i128)]))
+            }
+            _ => bad_args(STD_JSON_POSITION),
+        }),
+    ),
+    (
         STD_JSON_DUMP_VALUE,
         Bind::Cap(|it, a| {
             let (v, indent) = match a {

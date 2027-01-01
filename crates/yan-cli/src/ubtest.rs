@@ -720,14 +720,16 @@ fn entry_module(
     // draws as in a plain run; `main` draws the arguments and calls it.
     let main = property_main(def, a)?;
     m.items.push(main);
-    // The generators' names start with a prefix no item of `m` starts with.
-    m.items.extend(
-        a.module
-            .items
-            .iter()
-            .filter(|it| matches!(it.kind, ItemKind::Fn(_)))
-            .cloned(),
-    );
+    // The generators' names start with a prefix no item of `m` starts with; the other functions
+    // there are `m`'s own.
+    let of = |it: &y::Item| match &it.kind {
+        ItemKind::Fn(d) => Some(d.path.clone()),
+        _ => None,
+    };
+    let own: std::collections::HashSet<y::Path> = m.items.iter().filter_map(of).collect();
+    let made = a.module.items.iter();
+    let made = made.filter(|it| of(it).is_some_and(|p| !own.contains(&p)));
+    m.items.extend(made.cloned());
     // The std types the generators name, declared as the std declares them where the test's
     // module does not, so the machine has their layouts: a character's draw names `chr`'s
     // `EncodingError` (#4098). The module's own declaration of one of them, or of a type their

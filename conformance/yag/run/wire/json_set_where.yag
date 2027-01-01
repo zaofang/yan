@@ -1,0 +1,33 @@
+# spec: 17.3, 14.1
+# rows: R1628, R875, R876
+# note: a set is a JSON array whose elements each pass the `where` of their newtype, in a decode with `?` too; an element that breaks it fails `Invalid` at its place, as an element written twice does, and what was read is written back in the same order (#4821)
+# stdout:
+# {Low(value=3), Low(value=4)} [3,4]
+# line 1, col 4: $[1]: does not satisfy the `where` of `Low`
+# line 1, col 6: $[2]: duplicate element
+# line 1, col 1: $: expected array, found object
+# Bag(marks={'b', 'a'}, tags=[{'x'}, set()], by={'k': 1}, on={(1, True), (1, False)}) {"marks":["b","a"],"tags":[["x"],[]],"by":[["k",1]],"on":[[1,true],[1,false]]}
+
+@derive(Wire, Show, Eq, Hash)
+type Low = newtype[int] where value < 10
+
+@derive(Wire, Show)
+class Bag:
+    marks: set[char]
+    tags: list[set[str]]
+    by: dict[char, int]
+    on: set[tuple[int, bool]]
+
+def lows(s: str) -> str fail JsonError:
+    t = json.parse[set[Low]](s)?
+    return f"{t} {json.dump(t)}"
+
+def bag(s: str) -> str fail JsonError:
+    b = json.parse[Bag](s)?
+    return f"{b} {json.dump(b)}"
+
+pub def main() uses io:
+    for s in ["[3,4]", "[3,14]", "[3,4,3]", "{}"]:
+        io.print(lows(s) else e -> f"{e}")
+    text = """{"marks":["b","a"],"tags":[["x"],[]],"by":[["k",1]],"on":[[1,true],[1,false]]}"""
+    io.print(bag(text) else e -> f"{e}")

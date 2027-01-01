@@ -33,12 +33,17 @@ pub mod kind {
     /// No choice: the generator reached a type with none; `bound` indexes
     /// [`super::Arbitrary::missing`]. Does not return.
     pub const MISSING: u64 = 4;
+    /// No choice: no value drawn satisfies its refined type's predicate, so the case is
+    /// discarded. Returns 0.
+    pub const REFUSED: u64 = 5;
 }
 
 /// Nesting below which a sum still picks recursive variants and collections still grow fast.
 pub const MAX_DEPTH: i64 = 4;
 /// The most elements a collection draws.
 pub const MAX_LEN: i64 = 32;
+/// How many values are drawn for a refined type before the case is given up.
+pub const MAX_TRIES: i64 = 100;
 /// Printable ASCII in the order a shrunk character should prefer.
 pub const ASCII: &[u8] = b"a0bcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ123456789 \
     !\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~\n\t\0";
@@ -94,7 +99,14 @@ pub fn derive(m: &Module, params: &[Type]) -> Result<Arbitrary, String> {
     let mut items: Vec<_> = m
         .items
         .iter()
-        .filter(|i| matches!(i.kind, ItemKind::Record(_) | ItemKind::Sum(_)))
+        .filter(|i| match i.kind {
+            ItemKind::Record(_) | ItemKind::Sum(_) => true,
+            // What the predicate of a refined type may call.
+            ItemKind::Fn(_) | ItemKind::Impl(_) | ItemKind::Trait(_) | ItemKind::Const(_) => {
+                e.refined
+            }
+            _ => false,
+        })
         .cloned()
         .collect();
     items.extend(parsed.items);
@@ -120,6 +132,7 @@ fn write<'m>(m: &'m Module, params: &[Type]) -> (Emit<'m>, Vec<String>) {
         todo: Vec::new(),
         ints: Vec::new(),
         char_fn: false,
+        refined: false,
         missing: Vec::new(),
         too_deep: None,
         out: String::new(),
@@ -203,6 +216,8 @@ struct Emit<'m> {
     /// Integer types whose stepless draw function is wanted.
     ints: Vec<String>,
     char_fn: bool,
+    /// Whether a generator reads the predicate of a refined type.
+    refined: bool,
     missing: Vec<String>,
     /// The first type met that nests deeper than [`MAX_NESTING`].
     too_deep: Option<Type>,
@@ -245,8 +260,12 @@ impl Body {
     }
 }
 
+/// `t` as a generator writes it: a refined type as its base, which its values are drawn at.
 fn ty(t: &Type) -> String {
-    crate::type_text(t)
+    match t {
+        Type::Refined { ty: base, .. } => ty(base),
+        t => crate::type_text(t),
+    }
 }
 
 impl Emit<'_> {
@@ -310,6 +329,11 @@ impl Emit<'_> {
                     let r = b.let_(&tt, format!("({})", xs.join(", ")));
                     b.line(format!("ret {r}"));
                 }
+                Type::Refined {
+                    name: value,
+                    ty: base,
+                    pred,
+                } => self.refined(&mut b, value, base, pred),
                 _ => self.missing(&mut b, t),
             }
             return self.func(name, "let depth: i64", &tt, b);
@@ -553,6 +577,23 @@ impl Emit<'_> {
             }
             _ => self.missing(b, t),
         }
+    }
+
+    /// Draws values of `base` until one satisfies `pred`, which reads it as `value`.
+    fn refined(&mut self, b: &mut Body, value: &str, base: &Type, pred: &crate::ast::Expr) {
+        self.refined = true;
+        let f = self.value_fn(base);
+        let tries = b.tmp();
+        b.line(format!("var {tries}: i64 = 0"));
+        b.line("loop 'again {");
+        b.line(format!("let {value}: {} = {f}(let depth)", ty(base)));
+        let holds = b.let_("bool", crate::expr_text(pred));
+        b.line(format!("if {holds} {{\n ret {value}\n}}"));
+        b.line(format!("{tries} = add_checked_i64(let {tries}, let 1)"));
+        let over = b.let_("bool", format!("ge_i64(let {tries}, let {MAX_TRIES})"));
+        b.line(format!("if {over} {{"));
+        b.choice(kind::REFUSED, 0);
+        b.line(format!("ret {value}\n}}\n}}"));
     }
 
     /// Draws `fs` of a record or variant at `d1`, in order, with `ps` bound to `args`: the

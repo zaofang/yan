@@ -3451,6 +3451,22 @@ impl<'g, 'm> Cx<'g, 'm> {
         self.place_ty(p)
     }
 
+    /// E201 for a writable view of `p` where a refined value is on the way (R340): a write through
+    /// it would not be checked.
+    fn lends_refined(&mut self, p: &Place, at: Span) {
+        let Some(root) = self.root_ty(&p.root) else {
+            return;
+        };
+        let refined = (0..=p.projs.len()).find_map(|k| {
+            yan_core::lent::place_ty(self.g.ast, &root, &p.projs[..k])
+                .filter(|t| matches!(t, Type::Refined { .. }))
+        });
+        if let Some(t) = refined {
+            let msg = yan_diag::message("E201.view_of_refined", &[("ty", &type_text(&t))]);
+            self.err("E201", at, msg);
+        }
+    }
+
     /// The type text of `rhs`, bound at `ty` when known, when it is known.
     fn rhs(&mut self, rhs: &Rhs, ty: Option<&Type>, at: Span) -> Option<String> {
         self.box_unserved(rhs, at);
@@ -3550,7 +3566,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 }
                 self.ctor_ty(path, targs, ty)
             }
-            Rhs::Proj(p) => self.place(p, How::Read).as_ref().map(type_text),
+            Rhs::Proj(p) => self.place(p, How::Read).as_ref().map(value_text),
             Rhs::Copy(p) => {
                 self.linear_copy(p, at);
                 let t = self.place(p, How::Read)?;
@@ -3558,7 +3574,7 @@ impl<'g, 'm> Cx<'g, 'm> {
                 if p.projs.is_empty()
                     && let Some(v) = self.lazy_view(&p.root)
                 {
-                    return Some(type_text(v));
+                    return Some(value_text(v));
                 }
                 if let Some(b) = base(&t).filter(|b| SHARE.contains(b)) {
                     self.err(
@@ -3570,11 +3586,11 @@ impl<'g, 'm> Cx<'g, 'm> {
                 // `copy v` of a view is the owned value it shows (4.2).
                 let owned = self.g.ctors.copy_ty(&t);
                 self.copy_unserved(&owned, at);
-                Some(type_text(&owned))
+                Some(value_text(&owned))
             }
             Rhs::Move(p) => {
                 let t = self.place(p, How::Move);
-                t.as_ref().map(type_text)
+                t.as_ref().map(value_text)
             }
             // The `let` declares the `dyn` type (R1004); `dyn_target` checks it.
             Rhs::Dyn { copy, place } => {
@@ -3762,7 +3778,10 @@ impl<'g, 'm> Cx<'g, 'm> {
                 }
                 Arg::Value(_, Atom::Lit(..), _) => {}
                 // Only a call the value-result pass leaves (E017) keeps a place (RFC 0191).
-                Arg::Place(p, _) => self.use_name(&p.root, p.root_span, How::Inout),
+                Arg::Place(p, at) => {
+                    self.use_name(&p.root, p.root_span, How::Inout);
+                    self.lends_refined(p, *at);
+                }
                 Arg::Cap(n, sp) => self.cap_in_scope(n, *sp),
             }
         }

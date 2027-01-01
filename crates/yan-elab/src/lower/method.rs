@@ -1302,7 +1302,7 @@ fn unold(e: &mut j::Expr) {
 }
 
 /// `prefix` and the first 8 hex digits of the hash of helper `fd`, so a name fixes its body.
-fn content_name(prefix: &str, fd: &y::FnDef) -> String {
+pub(crate) fn content_name(prefix: &str, fd: &y::FnDef) -> String {
     let m = y::Module {
         header: Vec::new(),
         path: Default::default(),

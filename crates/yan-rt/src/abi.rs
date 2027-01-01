@@ -1434,6 +1434,21 @@ pub unsafe extern "C-unwind" fn yan_rt_json_dump_value(
     }
 }
 
+/// `std.json.position`: the line, or the column when `col` is not 0.
+///
+/// # Safety
+/// `src` and `path` are `Str` blocks.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn yan_rt_json_position(
+    src: *const String,
+    path: *const String,
+    col: i64,
+) -> i64 {
+    // SAFETY: the caller's contract.
+    let at = unsafe { crate::json::position(&*src, &*path) };
+    (if col == 0 { at.0 } else { at.1 }) as i64
+}
+
 /// The text of a `JsonError`.
 ///
 /// # Safety

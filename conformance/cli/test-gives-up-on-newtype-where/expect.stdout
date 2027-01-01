@@ -1,0 +1,2 @@
+FAIL m.test_one (proposed) failed: gave up: more than 1000 cases discarded | repro: yan test --only m.test_one
+0 of 1 tests passed

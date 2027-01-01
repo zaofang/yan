@@ -1,0 +1,5 @@
+--- A percentage.
+top() -> int = 100
+
+--- From 0 to 100.
+pub type Pct = newtype[int] where 0 <= value and value <= top()

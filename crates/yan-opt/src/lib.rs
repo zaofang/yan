@@ -10,6 +10,7 @@ mod impls;
 mod joins;
 mod mono;
 mod owned;
+mod refined;
 mod temps;
 mod unshadow;
 
@@ -50,6 +51,12 @@ pub fn has_instance_impls(m: &Module) -> bool {
     })
 }
 
+/// `m` with the checks of R340 where a value enters a refined type, or `None` when it has no such
+/// type. [`optimize`] makes them itself.
+pub fn check_refined(m: &Module) -> Result<Option<Module>, Error> {
+    refined::checked(m)
+}
+
 /// Whether a type of `m` has its own `Drop`, whose body its drops run (5.4).
 pub fn has_drop_bodies(m: &Module) -> bool {
     !yan_check::own::RunsDrop::new(m).is_empty()
@@ -58,6 +65,8 @@ pub fn has_drop_bodies(m: &Module) -> bool {
 /// The passes native builds always run (R773): monomorphization, the instances of functions
 /// called with fail-transparent closures (4.6), then drop elaboration.
 pub fn optimize(file: &str, m: &Module) -> Result<Module, Error> {
+    let refined = refined::checked(m)?;
+    let m = refined.as_ref().unwrap_or(m);
     // The backends pass a place argument by value-result through a variable (RFC 0191).
     let (m, unlent) = yan_core::lent::unlend(m);
     if let Some(u) = unlent.first() {

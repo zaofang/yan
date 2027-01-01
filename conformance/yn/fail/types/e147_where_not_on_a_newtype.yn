@@ -1,0 +1,14 @@
+-- spec: 14.1, 15.2
+-- rows: R1627
+-- note: a `where` clause limits the value of a newtype, and is no part of a record, a sum or an alias
+-- expect: E147 at 8:33
+-- expect: E147 at 10:43
+-- expect: E147 at 12:24
+
+type Account = { n: int } where value.n > 0
+
+type Shape = Dot() | Line(len: int) where value != 0
+
+type Small = int where value < 10
+
+small() -> Small = 3

@@ -1,0 +1,15 @@
+-- spec: 14.1, 8.5
+-- rows: R1628, R340
+-- note: the constructor checks a value that the solver does not decide, and a false clause panics with kind `contract`
+-- panic: contract
+-- stdout:
+-- Pct(value=100)
+-- exit: 101
+
+type Pct = newtype[int] where 0 <= value and value <= 100
+
+make(n: int) -> Pct = Pct(n)
+
+main() uses io =
+  print(make(100))
+  print(make(500))

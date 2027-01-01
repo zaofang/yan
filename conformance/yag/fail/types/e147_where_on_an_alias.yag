@@ -1,0 +1,9 @@
+# spec: 14.1
+# rows: R1627
+# note: `Pct` and `int` are one type, so nothing would check that a value is in the range
+# expect: E147 at 6:22
+
+type Pct = int where 0 <= value and value <= 100
+
+def pct(n: int) -> Pct:
+    return n

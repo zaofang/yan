@@ -1746,7 +1746,11 @@ impl Parser {
             }
         };
         let where_ = if self.eat_kw("where") {
-            Some(self.expr()?)
+            let e = self.expr()?;
+            if !matches!(rhs, TypeRhs::Newtype(_)) {
+                self.error("E147", e.span, yan_diag::message("E147", &[]));
+            }
+            Some(e)
         } else {
             None
         };

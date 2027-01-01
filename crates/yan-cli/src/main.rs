@@ -2244,6 +2244,8 @@ pub(crate) fn interp_module(
     name: &str,
     module: &yan_core::ast::Module,
 ) -> Result<yan_core::ast::Module, yan_opt::Error> {
+    let refined = yan_opt::check_refined(module)?;
+    let module = refined.as_ref().unwrap_or(module);
     if yan_opt::has_instance_impls(module)
         || yan_opt::has_typed_generic_sums(module)
         || yan_opt::has_generic_groups(module)

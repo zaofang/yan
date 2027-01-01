@@ -1,0 +1,6 @@
+spec = "18.4, 14.1"
+rows = ["R1628", "R301"]
+note = "a property test draws a newtype with a `where` clause again until the clause holds, so a value outside it never reaches the test, and shrinking stops at one inside it"
+command = ["test", "--no-cache"]
+exit = 1
+milestone = "M2a"

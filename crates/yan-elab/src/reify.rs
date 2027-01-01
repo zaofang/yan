@@ -302,7 +302,7 @@ pub(crate) fn hir_item(d: &y::Item, from: &j::Item) -> R<j::Item> {
         })
         .collect();
     if matches!(d.kind, y::ItemKind::Newtype(_)) {
-        decorators.push(crate::desugar::newtype_mark());
+        decorators.push(crate::desugar::newtype_mark(None));
     }
     Ok(j::Item {
         decorators,

@@ -4698,3 +4698,13 @@ sections = "7.6, 9.4"
 rows = "R1630"
 topic = "an element of a list stays the list's wherever its value leaves: a comprehension takes its element as `append` in a loop does, `fail` and `evolve` take one as a `sink` parameter does, and in Yan Core too a name bound to an element is E413 where it is passed to `sink`, returned, failed with, stored or taken apart by a pattern, unless the pattern takes a record of copy fields apart, which copies them (#5078)"
 sections = "4.2"
+
+[[entry]]
+rows = "R1627"
+topic = "a `where` clause on an alias, a record or a sum is E147, since a refinement predicate is checked only where a newtype is built (#4821)"
+sections = "14.1, 15.2"
+
+[[entry]]
+rows = "R1628"
+topic = "the predicate of a newtype's `where` clause reads its value as `value` and is checked, in every build mode, where the constructor is called, where the value or a part of it is assigned and after a call takes one of them `inout`; a decoder checks it of each value that it makes, in `json` and in the arguments of a served tool, where a refused value is `Invalid` at its path; a writable view of either is E201, and at a constructor call the solver of 8.6 gives E501 or W820 (#4821)"
+sections = "14.1, 8.5, 17.3"

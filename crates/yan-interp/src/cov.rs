@@ -404,7 +404,7 @@ fn resolve(codes: &[Rc<Code>], s: Option<&Session>) -> Coverage {
 }
 
 /// Every code `m` compiles to, with zero counts: what the tests of `m` could cover.
-pub fn baseline(m: &yan_core::ast::Module) -> Result<Coverage, yan_core::hash::NestingLimit> {
+pub fn baseline(m: &yan_core::ast::Module) -> Result<Coverage, String> {
     Ok(resolve(&crate::compile::compile(m)?.codes, None))
 }
 

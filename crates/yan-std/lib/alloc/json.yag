@@ -63,6 +63,15 @@ pub def is_null(self: Value) -> bool: ...
 
 @intrinsic
 @since("1.0")
+pub def position(s: str, path: str) -> tuple[int, int]:
+    """The line and column where the value at `path`, as a `JsonReason` names one, starts in `s`.
+
+    Those of the whole document when it has no such value.
+    """
+    ...
+
+@intrinsic
+@since("1.0")
 pub def parse[T](s: str, schema: str, /) -> T fail JsonError: ...
 
 @intrinsic

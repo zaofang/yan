@@ -1,0 +1,6 @@
+spec = "18.4, 14.1"
+rows = ["R1628", "R301"]
+note = "a draw that the `where` clause of a newtype keeps refusing discards its case, and a test whose cases are all discarded gives up and says so; no refused value reaches the test or stops the run"
+command = ["test", "--no-cache"]
+exit = 1
+milestone = "M2a"

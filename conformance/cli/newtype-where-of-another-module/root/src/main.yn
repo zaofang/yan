@@ -1,0 +1,5 @@
+make(n: int) -> pct.Pct = pct.Pct(n)
+
+main() uses io =
+  print(make(100))
+  print(make(101))

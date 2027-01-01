@@ -9,12 +9,33 @@ use yan_diag::Span;
 
 use crate::Cx;
 
-/// Marks the record a newtype became, so reflection still reports a newtype (`info`).
-pub(crate) fn newtype_mark() -> j::Decorator {
+/// Marks the record a newtype became, so reflection still reports a newtype (`info`). `pred` is its
+/// `where` clause, which reads the value as `value` (14.1).
+pub(crate) fn newtype_mark(pred: Option<j::Expr>) -> j::Decorator {
     j::Decorator {
         path: vec!["newtype".into()],
-        args: None,
+        args: pred.map(|e| {
+            vec![j::Arg {
+                name: None,
+                span: e.span,
+                kind: j::ArgKind::Expr(e),
+            }]
+        }),
         span: Default::default(),
+    }
+}
+
+/// The `where` clause of the newtype that record `it` stands for.
+pub(crate) fn newtype_pred(it: &j::Item) -> Option<&j::Expr> {
+    let mark = it.decorators.iter().find(|d| d.path == ["newtype"])?;
+    match mark.args.as_deref()? {
+        [
+            j::Arg {
+                kind: j::ArgKind::Expr(e),
+                ..
+            },
+        ] => Some(e),
+        _ => None,
     }
 }
 
@@ -59,9 +80,9 @@ pub(crate) fn module(m: &j::Module, cx: &mut Cx) -> j::Module {
     );
     for it in &mut out.items {
         match &mut it.kind {
-            j::ItemKind::Type(t) if t.where_.is_none() && t.tparams.is_empty() => {
+            j::ItemKind::Type(t) if t.tparams.is_empty() => {
                 if let j::TypeRhs::Newtype(ty) = &t.rhs {
-                    it.decorators.push(newtype_mark());
+                    it.decorators.push(newtype_mark(t.where_.clone()));
                     it.kind = j::ItemKind::Record(j::Record {
                         name: t.name.clone(),
                         tparams: Vec::new(),

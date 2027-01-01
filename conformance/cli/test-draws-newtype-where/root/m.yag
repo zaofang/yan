@@ -1,0 +1,16 @@
+"""A property test over a newtype with a `where` clause."""
+
+type Pct = newtype[int] where 0 <= value and value <= 100
+
+class Score:
+    pct: Pct
+    rest: list[int]
+
+
+def test_in_range(s: Score):
+    assert 0 <= s.pct.value and s.pct.value <= 100
+
+
+@cases(2000)
+def test_below_ninety(p: Pct):
+    assert p.value < 90

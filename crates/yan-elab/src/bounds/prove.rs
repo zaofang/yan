@@ -15,6 +15,18 @@ pub(crate) struct Spec {
     ensures: Vec<j::Expr>,
 }
 
+impl Spec {
+    /// Of a function of the one parameter `param` that requires `pred`.
+    pub(super) fn of(param: &str, pred: &j::Expr) -> Self {
+        Spec {
+            params: vec![param.to_owned()],
+            positional: 1,
+            requires: vec![pred.clone()],
+            ensures: Vec::new(),
+        }
+    }
+}
+
 fn names(params: &[j::Param]) -> Vec<String> {
     params
         .iter()
@@ -285,7 +297,7 @@ impl Solver<'_> {
     /// `&` to a call already made, or mentions `result` stays a free variable, which can only
     /// make a goal harder to prove. Renaming goes through placeholders, so a parameter does
     /// not capture the caller's variable of its name.
-    fn at_call(
+    pub(super) fn at_call(
         &mut self,
         mut facts: Facts,
         spec: &Spec,
@@ -419,7 +431,7 @@ impl Solver<'_> {
 
     /// The facts with the negated goal `neg` have no integer solution (R605). `neg` may say
     /// less than the negation, never more, so a predicate outside the fragment is unproven.
-    fn holds(&self, f: &Facts, neg: Facts) -> bool {
+    pub(super) fn holds(&self, f: &Facts, neg: Facts) -> bool {
         let mut all = f.clone();
         all.lin.extend(neg.lin);
         all.ors.extend(neg.ors);

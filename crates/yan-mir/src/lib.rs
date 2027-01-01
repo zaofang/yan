@@ -898,6 +898,8 @@ pub enum RtFn {
     JsonParseValue,
     /// `(Ptr value, i64 tag, i64 indent) -> Str`: `indent` counts when `tag` is 0.
     JsonDumpValue,
+    /// `(src, path, col) -> i64`: the line where the value at `path` starts, or its column.
+    JsonPosition,
     /// `(Ptr out, Str, Str, Str)`: the slots of `Result[list[T], CsvError]` into `out`.
     CsvParse,
     /// `(List rows, Str delimiter, Str schema) -> Str`
@@ -1363,6 +1365,7 @@ impl RtFn {
                 | JsonErrorShow
                 | JsonParseValue
                 | JsonDumpValue
+                | JsonPosition
                 | CsvParse
                 | CsvDump
                 | CsvErrorShow
@@ -1571,6 +1574,7 @@ impl RtFn {
                 | JsonErrorShow
                 | JsonParseValue
                 | JsonDumpValue
+                | JsonPosition
                 | CsvParse
                 | CsvDump
                 | CsvErrorShow

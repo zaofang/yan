@@ -1,0 +1,19 @@
+-- spec: 14.1, 8.5
+-- rows: R1628, R340
+-- note: a function that takes `value` `inout` may leave any value of the base type in it, which is checked after the call
+-- panic: contract
+-- stdout:
+-- Pct(value=95)
+-- exit: 101
+
+type Pct = newtype[int] where 0 <= value and value <= 100
+
+bump(var n: int) =
+  n = n + 90
+
+main() uses io =
+  var p = Pct(5)
+  bump(&p.value)
+  print(p)
+  bump(&p.value)
+  print(p)
