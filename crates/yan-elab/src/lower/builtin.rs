@@ -316,6 +316,7 @@ impl Lower<'_, '_, '_> {
                         continue;
                     }
                     self.expect(&xt, ft, e.span);
+                    self.implicit_copy(&x, &xt, e.span);
                     self.emit(
                         StmtKind::Assign {
                             moved: Vec::new(),

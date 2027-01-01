@@ -1,0 +1,51 @@
+# spec: 4.2, 4.5
+# rows: R1630, R1068
+# note: the elements that comprehensions, `View.get`, `fail` and `evolve` copy out of a list are owned apart from it: every list, set and dict here is printed after the others are made, and native code frees each string once (#5078)
+# stdout:
+# ['n1', 'm1', '!'] ['n1', 'm1'] ['n1', 'm1']
+# {'n1', 'm1'} {'n1': 'n1', 'm1': 'm1'} ['n1', 'm1']
+# ['k1', 'k2'] ['k1', 'k2'] ['k1', 'k2']
+# n1n1 n1 R(s='m1', n=1) R(s='q', n=1) 2
+# ['n1', 'm1']
+
+class R:
+    s: str
+    n: int
+
+def names(n: int) -> list[str]:
+    return [f"n{n}", f"m{n}"]
+
+def fields(rs: list[R]) -> list[str]:
+    return [r.s for r in rs]
+
+def appended(rs: list[R]) -> list[str]:
+    out: list[str] = []
+    for r in rs:
+        out.append(r.s)
+    return out
+
+def twice(v: View[str]) -> str:
+    a = v.get(0) else "none"
+    b = v.get(0) else "none"
+    return a + b
+
+def failing(ys: list[str]) -> int fail str:
+    fail ys[0].copy()
+
+def main() uses io:
+    ys = names(1)
+    zs = [y.copy() for y in ys]
+    zs.append("!")
+    ws = [y.copy() for y in ys if y != ""]
+    io.print(f"{zs} {ws} {ys}")
+    s = {y.copy() for y in ys}
+    d = {y: y.copy() for y in ys}
+    owned = [y for y in ys.iter()]
+    io.print(f"{s} {d} {owned}")
+    rs = [R(s=f"k{i}", n=i) for i in range(1, 3)]
+    io.print(f"{fields(rs)} {appended(rs)} {fields(rs)}")
+    n = failing(ys) else m -> m.char_count()
+    r = R(s="q", n=1)
+    t = evolve(r, s=ys[1].copy())
+    io.print(f"{twice(ys)} {ys[0]} {t} {r} {n}")
+    io.print(f"{ys}")

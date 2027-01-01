@@ -286,6 +286,7 @@ impl Lower<'_, '_, '_> {
                     // The failure of a function whose `fail` is inferred (15.3).
                     None => self.raise(&t, at),
                 }
+                self.implicit_copy(&a, &t, e.span);
                 self.emit(StmtKind::Fail(a), at);
             }
             K::Become(e) => {

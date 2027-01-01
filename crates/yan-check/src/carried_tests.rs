@@ -171,9 +171,9 @@ fn an_inout_parameter_that_holds_none_of_the_closure_keeps_it_in() {
 #[test]
 fn a_closure_written_into_a_binding_or_read_out_of_one_keeps_its_capability() {
     let f = "Fn(let Str) -> Unit";
-    // An element read back from a list that holds the closure may be it.
+    // A copy of an element of a list that holds the closure may be a copy of it.
     let body = format!(
-        "    var xs: List[{f}] = std.list.new[{f}]()\n    keep(cap io, inout xs, let k)\n    let h: {f} = xs[0]\n    ret h"
+        "    var xs: List[{f}] = std.list.new[{f}]()\n    keep(cap io, inout xs, let k)\n    let h: {f} = copy xs[0]\n    ret h"
     );
     assert_eq!(codes(&with_closure(f, &body)), [("E306".to_owned(), 24)]);
     // A closure assigned over another is returned, or passed where `io` is not declared.

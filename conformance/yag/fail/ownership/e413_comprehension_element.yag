@@ -1,0 +1,23 @@
+# spec: 4.2
+# rows: R1630, R1068
+# expect: E413 at 14:13
+# expect: E413 at 17:13
+# expect: E413 at 20:29
+# expect: E413 at 23:13
+# note: a comprehension takes its element as `append` in a loop does, so an element of a list, borrowed or not, needs `.copy()`; native code freed each string twice while the interpreter printed them (#5078)
+
+def names(n: int) -> list[str]:
+    return [f"n{n}", f"m{n}"]
+
+def into_list(n: int) -> list[str]:
+    ys = names(n)
+    return [y for y in ys]
+
+def into_set(n: int) -> set[str]:
+    return {y for y in names(n)}
+
+def into_dict(n: int) -> dict[int, str]:
+    return {y.char_count(): y for y in names(n)}
+
+def of_borrowed(ys: list[str]) -> list[str]:
+    return [y for y in ys if y != ""]

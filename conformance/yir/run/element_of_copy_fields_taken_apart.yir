@@ -1,0 +1,36 @@
+-- spec: 4.2, 4.5
+-- rows: R1630
+-- note: a pattern that takes a list element of copy fields apart copies them, so the list keeps its element and it can be read again (#5078)
+-- stdout:
+-- long enough to live on the heap
+-- 7
+-- long enough to live on the heap
+-- 7
+
+module conf.apart
+
+record Held {
+    value: StrView,
+    n: i64
+}
+
+fn show(cap io: Io, let hs: List[Held]) -> Unit {
+    let h: Held = hs[0]
+    let Held { value: v, n: k }: Held = h
+    let o: Str = std.text.of_view(let v)
+    std.io.print(cap io, let o)
+    let t: Str = std.fmt.show[i64](let k)
+    std.io.print(cap io, let t)
+    ret ()
+}
+
+pub fn main(cap io: Io) -> Unit {
+    let s: Str = "long enough to live on the heap"
+    let v: StrView = std.text.view(let s)
+    let h: Held = Held { value: v, n: 7 }
+    var hs: List[Held] = std.list.new[Held]()
+    std.list.append[Held](inout hs, sink h)
+    show(cap io, let hs)
+    show(cap io, let hs)
+    ret ()
+}

@@ -4693,3 +4693,8 @@ sections = "6.7, 9.1"
 rows = "R1629"
 topic = "a trace file holds, as entries of capability `sched`, how each `select` with a timer arm ended, each deadline that ended a wait, each cancellation point that a drain cancelled, each true `is_draining()` and which of several timers fired once every task was parked; a replay takes them from the file and never from the clock (#4826)"
 sections = "7.6, 9.4"
+
+[[entry]]
+rows = "R1630"
+topic = "an element of a list stays the list's wherever its value leaves: a comprehension takes its element as `append` in a loop does, `fail` and `evolve` take one as a `sink` parameter does, and in Yan Core too a name bound to an element is E413 where it is passed to `sink`, returned, failed with, stored or taken apart by a pattern, unless the pattern takes a record of copy fields apart, which copies them (#5078)"
+sections = "4.2"

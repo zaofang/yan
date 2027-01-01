@@ -8150,6 +8150,41 @@
    ]
   },
   {
+   "path": "yag/fail/ownership/e413_comprehension_element.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1630",
+    "R1068"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E413",
+     "line": 14,
+     "col": 13
+    },
+    {
+     "code": "E413",
+     "line": 17,
+     "col": 13
+    },
+    {
+     "code": "E413",
+     "line": 20,
+     "col": 29
+    },
+    {
+     "code": "E413",
+     "line": 23,
+     "col": 13
+    }
+   ]
+  },
+  {
    "path": "yag/fail/ownership/e413_condexpr_t.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -8203,6 +8238,41 @@
      "code": "E413",
      "line": 8,
      "col": 20
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/ownership/e413_element_into_fail_or_field.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1630",
+    "R1068"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E413",
+     "line": 15,
+     "col": 10
+    },
+    {
+     "code": "E413",
+     "line": 20,
+     "col": 24
+    },
+    {
+     "code": "E413",
+     "line": 23,
+     "col": 12
+    },
+    {
+     "code": "W820",
+     "line": 23,
+     "col": 12
     }
    ]
   },
@@ -17942,6 +18012,23 @@
    "flags": [],
    "expect": [],
    "stdout": "3 2 9\n4\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/ownership/comprehension_copies_elements.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "4.2",
+    "4.5"
+   ],
+   "rows": [
+    "R1630",
+    "R1068"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "['n1', 'm1', '!'] ['n1', 'm1'] ['n1', 'm1']\n{'n1', 'm1'} {'n1': 'n1', 'm1': 'm1'} ['n1', 'm1']\n['k1', 'k2'] ['k1', 'k2'] ['k1', 'k2']\nn1n1 n1 R(s='m1', n=1) R(s='q', n=1) 2\n['n1', 'm1']\n",
    "exit": 0
   },
   {
@@ -38502,6 +38589,36 @@
    ]
   },
   {
+   "path": "yir/fail/e413_element_moved.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "4.2"
+   ],
+   "rows": [
+    "R1630",
+    "R1068"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E413",
+     "line": 12,
+     "col": 5
+    },
+    {
+     "code": "E413",
+     "line": 18,
+     "col": 5
+    },
+    {
+     "code": "E413",
+     "line": 28,
+     "col": 5
+    }
+   ]
+  },
+  {
    "path": "yir/fail/e413_part_of_inout_parameter.yir",
    "kind": "fail",
    "milestone": "M0",
@@ -40853,6 +40970,22 @@
    "expect": [],
    "stdout": "",
    "exit": 101
+  },
+  {
+   "path": "yir/run/element_of_copy_fields_taken_apart.yir",
+   "kind": "run",
+   "milestone": "M0",
+   "spec": [
+    "4.2",
+    "4.5"
+   ],
+   "rows": [
+    "R1630"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "long enough to live on the heap\n7\nlong enough to live on the heap\n7\n",
+   "exit": 0
   },
   {
    "path": "yir/run/ensures_fails.yir",
