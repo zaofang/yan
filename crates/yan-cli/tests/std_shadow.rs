@@ -117,6 +117,19 @@ def main() uses io, log:
 
 const OWN_LEVEL_OUT: &str = "mine\n";
 
+/// Item 13: a record of the module named as a variant of std's `Level`, and `log.InfoLevel()` where `log` is the
+/// capability.
+const OWN_LEVEL_RECORD: &str = "class InfoLevel:
+    n: int
+
+def main() uses io, log:
+    log.info(\"hello\", n=1)
+    log.event(log.WarnLevel(), \"careful\", [])
+    io.print(f\"{InfoLevel(n=2).n}\")
+";
+
+const OWN_LEVEL_RECORD_OUT: &str = "2\n";
+
 /// Item 10: `seeded(state)` restores std's `RandState` beside a module's own.
 const OWN_RAND_STATE: &str = "class RandState:
     n: int
@@ -425,6 +438,7 @@ fn a_module_shadowing_chrs_error_types_runs_alike_on_every_engine() {
         ("round", OWN_ROUND, OWN_ROUND_OUT),
         ("cancelled", OWN_CANCELLED, OWN_CANCELLED_OUT),
         ("level", OWN_LEVEL, OWN_LEVEL_OUT),
+        ("level-record", OWN_LEVEL_RECORD, OWN_LEVEL_RECORD_OUT),
         ("rand", OWN_RAND_STATE, OWN_RAND_STATE_OUT),
         ("regex", OWN_REGEX, OWN_REGEX_OUT),
         ("stopped", OWN_STOPPED, OWN_STOPPED_OUT),
@@ -458,7 +472,7 @@ fn a_module_shadowing_chrs_error_types_runs_alike_on_every_engine() {
                 text(&out.stderr)
             );
             assert_eq!(text(&out.stdout), want, "{name} {flags:?}");
-            if name == "level" {
+            if name.starts_with("level") {
                 let log = text(&out.stderr);
                 for line in ["level=info msg=hello n=1", "level=warn msg=careful"] {
                     assert!(log.contains(line), "{flags:?}: {log}");
@@ -522,6 +536,32 @@ def main() uses io:
                 "{name} {flags:?}"
             );
         }
+    }
+}
+
+/// Item 13: what raise writes for std's level beside a module's own is a program that runs the same.
+#[test]
+fn std_levels_raise_to_what_elaborates_again() {
+    for (name, src, want) in [
+        ("raised-level", OWN_LEVEL, OWN_LEVEL_OUT),
+        ("raised-record", OWN_LEVEL_RECORD, OWN_LEVEL_RECORD_OUT),
+    ] {
+        let dir = std::env::temp_dir().join(format!("yan-std-shadow-{name}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let view = |from: &str, text_in: &str, to: &str| {
+            let file = dir.join(from);
+            std::fs::write(&file, text_in).unwrap();
+            let out = Command::new(common::yan())
+                .args(["view", "--as", to])
+                .arg(&file)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{name}: {}", text(&out.stderr));
+            text(&out.stdout)
+        };
+        let raised = view("m.yir", &view("m.yag", src, "yir"), "yag");
+        let out = run(name, &["--backend", "interp"], &raised);
+        assert_eq!(text(&out.stdout), want, "{raised}{}", text(&out.stderr));
     }
 }
 
