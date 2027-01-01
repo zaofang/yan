@@ -707,6 +707,9 @@ struct Fn<'a, 'm> {
     /// Temps bound by a projection (`&place` arguments): they alias the place, so storing one
     /// back must not drop the place's old value.
     projected: HashMap<String, y::Place>,
+    /// Each `let` of a variant of `math.Round`, and its tag. A std default beside a module's own
+    /// `Round` is one (#4125).
+    rounds: HashMap<String, (Local, i128)>,
     /// What names bound by a projection stand for (`yan_check::own`), for `Inst::Move`.
     views: yan_check::own::Views,
     /// The `let` bindings in scope that own their value (`lets`).
@@ -793,6 +796,7 @@ impl<'a, 'm> Fn<'a, 'm> {
             names: HashMap::new(),
             cmps: HashMap::new(),
             projected: HashMap::new(),
+            rounds: HashMap::new(),
             views: HashMap::new(),
             lets: HashSet::new(),
             tys: HashMap::new(),

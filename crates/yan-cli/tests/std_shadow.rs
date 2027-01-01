@@ -468,28 +468,60 @@ fn a_module_shadowing_chrs_error_types_runs_alike_on_every_engine() {
     }
 }
 
-/// Item 6 on the interpreter. Native code has no `?` through a conversion yet, the same refusal
-/// with or without the module's own `EncodingError`, which this checks too.
+/// Item 6, on every engine.
 #[test]
 fn a_derived_from_of_a_std_copy_converts_its_failure() {
-    let out = run("from", &["--backend", "interp"], OWN_FROM);
-    assert!(
-        out.status.success(),
-        "{}{}",
-        text(&out.stdout),
-        text(&out.stderr)
-    );
-    assert_eq!(text(&out.stdout), OWN_FROM_OUT);
-    let plain = OWN_FROM
-        .replace("class EncodingError:", "class Note:")
-        .replace("m: EncodingError", "m: Note")
-        .replace("m=EncodingError(", "m=Note(");
-    for flags in [&["--backend", "cranelift"][..], &["--ub"]] {
-        let own = run("from", flags, OWN_FROM);
-        let base = run("from-plain", flags, &plain);
-        assert_eq!(text(&own.stdout), text(&base.stdout), "{flags:?}");
-        let err = |o: &Output| text(&o.stderr).replace("from-plain", "from");
-        assert_eq!(err(&own), err(&base), "{flags:?}");
+    for flags in [
+        &["--backend", "interp"][..],
+        &["--backend", "cranelift"],
+        &["--ub"],
+    ] {
+        let out = run("from", flags, OWN_FROM);
+        assert!(
+            out.status.success(),
+            "{flags:?}: {}{}",
+            text(&out.stdout),
+            text(&out.stderr)
+        );
+        assert_eq!(text(&out.stdout), OWN_FROM_OUT, "{flags:?}");
+    }
+}
+
+/// The default rounding of `math`'s functions beside a module's own `Round` (item 12), and
+/// std.actor's `Full` named in a `fail` type with and without one of the module's (#4166 item 3).
+#[test]
+fn std_names_written_beside_a_modules_own_run_alike_on_every_engine() {
+    let round = "type Round = NearestEven() | Far()
+
+def main() uses io:
+    io.print(f\"{math.exp(0.0)} {math.pow(2.0, 3.0)} {math.hypot(3.0, 4.0)}\")
+    io.print(f\"{math.pown(3.0, 2)} {math.remainder(5.0, 3.0)} {NearestEven()}\")
+";
+    let full = "def f(n: int) -> int fail actor.Full:
+    return n
+
+def main() uses io:
+    io.print(f\"{f(1) else 5}\")
+";
+    let own_full = format!("type Full = Full(n: int)\n\n{full}    io.print(f\"{{Full(3)}}\")\n");
+    for (name, src, want) in [
+        ("round", round, "1.0 8.0 5.0\n9.0 -1.0 NearestEven()\n"),
+        ("full", full, "1\n"),
+        ("own-full", &own_full, "1\nFull(n=3)\n"),
+    ] {
+        for flags in [
+            &["--backend", "interp"][..],
+            &["--backend", "machine"],
+            &["--backend", "cranelift"],
+            &["--ub"],
+        ] {
+            let out = run(name, flags, src);
+            assert_eq!(
+                (&*text(&out.stdout), &*text(&out.stderr)),
+                (want, ""),
+                "{name} {flags:?}"
+            );
+        }
     }
 }
 

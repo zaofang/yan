@@ -356,3 +356,41 @@ fn a_dependency_module_that_could_hold_an_impl_of_a_linked_type_fails_the_run() 
         "{text}"
     );
 }
+
+/// A variant named like its sum is its constructor in a module other than the file, where the
+/// sum's own name is qualified: in `fail`, in a pattern, written `Sum.V`, and from the file.
+#[test]
+fn a_variant_named_like_its_sum_is_a_constructor_in_a_sibling() {
+    let sib = "pkg type Bad = Bad(n: int) | Other()
+type Only = Only(k: int)
+
+pkg def f(n: int) -> int fail Bad:
+    if n > 2:
+        fail Bad(n)
+    b = Bad.Bad(n)
+    match b:
+        case Bad(k):
+            return only(k)
+        case Other():
+            return 0
+
+def only(n: int) -> int:
+    match Only(n):
+        case Only(k):
+            return k * 10
+";
+    let main = "def g(n: int) -> int fail sib.Bad:
+    return sib.f(n)?
+
+pub def main() uses io:
+    io.print(f\"{g(1) else -1} {g(5) else -1} {sib.Bad(6)}\")
+";
+    for backend in ["interp", "machine", "cranelift"] {
+        let (out, text) = package_with(
+            &["--backend", backend, "run", "src/main.yag"],
+            &[("src/main.yag", main), ("src/sib.yag", sib)],
+        );
+        assert!(out.status.success(), "{backend}: {text}");
+        assert_eq!(text, "10 -1 Bad(n=6)\n", "{backend}");
+    }
+}

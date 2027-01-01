@@ -815,6 +815,7 @@ type OwnNames = (
     Rc<HashSet<String>>,
     Rc<HashSet<String>>,
     Rc<HashSet<String>>,
+    Rc<HashSet<String>>,
 );
 
 struct Linker<'a> {
@@ -841,6 +842,8 @@ struct Linker<'a> {
     at: Option<String>,
     own: Rc<HashSet<String>>,
     own_types: Rc<HashSet<String>>,
+    /// The sums with a variant of their own name, which a value or a pattern of it means.
+    own_heads: Rc<HashSet<String>>,
     /// The free subscripts (R1006) of the module an item is copied from: a use `x.at(k)` names
     /// no item, so the copy is told which `at` is its module's.
     own_subs: Rc<HashSet<String>>,
@@ -914,6 +917,7 @@ impl<'a> Linker<'a> {
             at: None,
             own: Rc::default(),
             own_types: Rc::default(),
+            own_heads: Rc::default(),
             own_subs: Rc::default(),
             owns: HashMap::new(),
             own_items: Vec::new(),
@@ -988,11 +992,28 @@ impl<'a> Linker<'a> {
                 _ => None,
             })
             .collect();
+        let heads = m
+            .items
+            .iter()
+            .filter_map(|it| match &it.kind {
+                j::ItemKind::Type(t) => Some(t),
+                _ => None,
+            })
+            .filter(
+                |t| matches!(&t.rhs, j::TypeRhs::Sum(vs) if vs.iter().any(|v| v.name == t.name)),
+            )
+            .map(|t| t.name.clone())
+            .collect();
         if let Some(added) = self.added.get(module) {
             own.extend(added.iter().cloned());
             own_types.extend(added.iter().cloned());
         }
-        let o = (Rc::new(own), Rc::new(own_types), Rc::new(subs));
+        let o = (
+            Rc::new(own),
+            Rc::new(own_types),
+            Rc::new(subs),
+            Rc::new(heads),
+        );
         self.owns.insert(module.to_owned(), o.clone());
         o
     }
@@ -1360,10 +1381,11 @@ impl<'a> Linker<'a> {
     /// Rewrite `it`, an item of `module`, to the names it has in the linked module.
     fn rewrite_in(&mut self, module: &str, it: &mut j::Item) {
         self.pulled_from.insert(module.to_owned());
-        let (own, own_types, own_subs) = self.own_names_of(module);
+        let (own, own_types, own_subs, own_heads) = self.own_names_of(module);
         self.at = Some(module.to_owned());
         self.own = own;
         self.own_types = own_types;
+        self.own_heads = own_heads;
         self.own_subs = own_subs;
         self.shift = true;
         self.offset = self.unit.get(module).copied().unwrap_or(PULLED);
@@ -1476,7 +1498,7 @@ impl<'a> Linker<'a> {
         match path {
             [] => None,
             [n] => {
-                let (own, own_types, _) = self.own_names_of(module);
+                let (own, own_types, ..) = self.own_names_of(module);
                 (own.contains(n) || own_types.contains(n)).then(|| format!("{module}.{n}"))
             }
             _ => {
@@ -2093,17 +2115,30 @@ impl<'a> Linker<'a> {
                     // A bare name is a binding unless it is a variant or constant.
                     let n = path[0].clone();
                     if self.variants.contains_key(&n) || self.own.contains(&n) {
-                        self.own_ref(path);
+                        self.own_value(path);
                     } else {
                         self.bind(&n);
                     }
                 } else if path.len() == 1 {
-                    self.own_ref(path);
+                    self.own_value(path);
                 }
                 for (_, p) in args.iter_mut().flatten() {
                     self.pat(p);
                 }
             }
+        }
+    }
+
+    /// [`Self::own_ref`] where a value or a pattern is written: a variant that has its sum's name
+    /// keeps it, as every variant does.
+    fn own_value(&mut self, path: &mut Vec<String>) {
+        if let (Some(m), [n]) = (self.at.clone(), path.as_slice())
+            && !self.locals.contains(n)
+            && self.own_heads.contains(n)
+        {
+            self.need(&m, &n.clone());
+        } else {
+            self.own_ref(path);
         }
     }
 
@@ -2279,7 +2314,7 @@ impl<'a> Linker<'a> {
             K::Name(n) => {
                 if !self.locals.contains(n.as_str()) {
                     let mut p = vec![n.clone()];
-                    self.own_ref(&mut p);
+                    self.own_value(&mut p);
                     *n = p.pop().unwrap_or_default();
                 }
             }
@@ -2320,7 +2355,16 @@ impl<'a> Linker<'a> {
             }
             K::Attr(inner, _, s) => {
                 self.sp(s);
-                self.expr(inner);
+                match &mut inner.kind {
+                    // `T.V` names the type, also where a variant has its name.
+                    K::Name(n) if self.own_heads.contains(n.as_str()) => {
+                        let mut p = vec![n.clone()];
+                        self.own_ref(&mut p);
+                        *n = p.pop().unwrap_or_default();
+                        self.sp(&mut inner.span);
+                    }
+                    _ => self.expr(inner),
+                }
             }
             K::Call(f, args) => {
                 self.own_sub(f);

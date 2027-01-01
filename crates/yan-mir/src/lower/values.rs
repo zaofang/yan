@@ -733,12 +733,9 @@ impl<'a, 'm> Fn<'a, 'm> {
                 self.call(c, Some(v))?;
                 Ok(ops)
             }
-            y::Rhs::Propagate {
-                call,
-                via: None,
-                drops,
-            } => self.propagate(call, drops, want),
-            y::Rhs::Propagate { .. } => unsupported("`?` through a conversion"),
+            y::Rhs::Propagate { call, via, drops } => {
+                self.propagate(call, via.as_deref(), drops, want)
+            }
             y::Rhs::Closure(c) => self.make_closure(c, want),
         }
     }
@@ -889,6 +886,7 @@ impl<'a, 'm> Fn<'a, 'm> {
     pub(super) fn propagate(
         &mut self,
         c: &y::Call,
+        via: Option<&[y::Name]>,
         drops: &[y::Dropped],
         want: &Shape,
     ) -> R<Vec<Operand>> {
@@ -956,6 +954,10 @@ impl<'a, 'm> Fn<'a, 'm> {
         let (ok, err) = self.branch(is_ok);
         self.cur = err;
         let ev = v[err_at..err_at + e.width()].to_vec();
+        let (ev, e) = match via {
+            Some(f) => self.converted_error(f, ev, &e)?,
+            None => (ev, e),
+        };
         let mut ev = self.widen_err(ev, &e, &mine_e)?;
         if self.shields > 0 {
             ev = self.shield_failure(&mine_e, ev);

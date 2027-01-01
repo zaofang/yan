@@ -1,0 +1,28 @@
+type Low = { why: str, at: List[int] }
+type Mid = { text: str }
+type Top = Wrapped(m: Mid) | Plain()
+
+impl From[Low] for Mid
+  convert(e: Low) -> Mid =
+    Mid(text: "\(e.why) \(len(e.at))")
+
+low(n: int) -> str fail Low =
+  if n > 1
+    fail Low(why: "low\(n)", at: [n, n])
+  "ok\(n)"
+
+mid(n: int) -> str fail Mid =
+  let s = "kept\(n)"
+  let r = low(n)?
+  s + r
+
+whole(n: int) -> str fail Error =
+  let r = mid(n)?
+  r + "!"
+
+main() uses io =
+  for n in range(4)
+    print(mid(n) else e -> e.text)
+  for n in range(3)
+    match whole(n) else e -> e.message
+      s -> print(s)

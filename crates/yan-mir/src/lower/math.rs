@@ -73,10 +73,8 @@ pub(super) fn rounded_op(id: Id) -> Option<(i128, usize)> {
 const ROUND: [&str; 4] = ["NearestEven", "Up", "Down", "TowardZero"];
 
 /// The tag of a literal `math.Round` variant.
-fn round_tag(a: &y::Atom) -> Option<Operand> {
-    let y::Atom::Name(n, _) = a else { return None };
-    let tag = ROUND.iter().position(|v| v == n)?;
-    Some(Operand::Int(tag as i128))
+fn round_tag(n: &str) -> Option<i128> {
+    Some(ROUND.iter().position(|v| *v == n)? as i128)
 }
 
 impl super::Fn<'_, '_> {
@@ -86,7 +84,7 @@ impl super::Fn<'_, '_> {
     pub(super) fn round_mode(&self, a: &y::Atom) -> Option<Operand> {
         let y::Atom::Name(n, _) = a else { return None };
         let Some(v) = self.names.get(n) else {
-            return round_tag(a);
+            return round_tag(n).map(Operand::Int);
         };
         let super::Shape::Sum(s, vs) = &v.shape else {
             return None;
@@ -95,6 +93,26 @@ impl super::Fn<'_, '_> {
             && vs.len() == ROUND.len()
             && (vs.iter().zip(ROUND)).all(|((v, fs), r)| v == r && fs.is_empty());
         round.then(|| Self::ops(v).swap_remove(0))
+    }
+
+    /// The tag of the variant of std's `Round` that `r` makes, if it makes one.
+    pub(super) fn round_ctor(&self, r: &y::Rhs) -> Option<i128> {
+        let y::Rhs::Ctor(y::Ctor::Named { path, fields, .. }) = r else {
+            return None;
+        };
+        let (v, sum) = path.split_last()?;
+        let round = sum.join(".") == self.std_name("math", "Round") && fields.is_empty();
+        round.then(|| round_tag(v)).flatten()
+    }
+
+    /// Whether rounding argument `a` is known to be nearest-even, which is all that the functions
+    /// of [`MATH1`] and [`MATH2`], `pow` and `pown` have.
+    pub(super) fn nearest_even(&self, a: &y::Atom) -> bool {
+        let y::Atom::Name(n, _) = a else { return false };
+        match self.names.get(n) {
+            None => n == ROUND[0],
+            Some(v) => (self.rounds.get(n)).is_some_and(|(l, tag)| (v.locals[0], 0) == (*l, *tag)),
+        }
     }
 
     /// `math.floor_divmod` as the two `yan_rt::math::rounded` calls of `floor_div` and
