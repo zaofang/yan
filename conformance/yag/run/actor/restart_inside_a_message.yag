@@ -1,0 +1,43 @@
+# spec: 9.6, 17.3
+# rows: R813, R978, R979
+# note: a message calls an actor that crashes, so its supervisor restarts it while the message runs; the message's own actor then runs the messages queued after it, and so does one that had none (#5134)
+# stdout:
+# 95
+# 105
+# 7
+
+class Counter:
+    n: int
+
+def counter(n: int) -> Counter:
+    return Counter(n=n)
+
+def add(var self: Counter, by: int) -> int fail str:
+    if by < 0:
+        fail "negative"
+    self.n += by
+    return self.n
+
+class Log:
+    n: int
+
+def note(var self: Log, c: Actor[Counter]):
+    self.n += c.add(-1) else -5
+
+def more(var self: Log, v: int):
+    self.n += v
+
+def total(var self: Log) -> int:
+    return self.n
+
+def main() uses io:
+    with supervisor(actor.one_for_one(intensity=3)):
+        first = actor.spawn(Log(n=0))
+        c = actor.start(ChildSpec(counter, (10,), restart=permanent))
+        b = actor.spawn(Log(n=100))
+        actor.send(b).note(c) else e -> None
+        print(b.total() else -1)
+        actor.send(b).more(10) else e -> None
+        print(b.total() else -1)
+        actor.send(first).more(7) else e -> None
+        print(first.total() else -1)
