@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from itertools import product
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -136,15 +137,16 @@ def libraries(yan: Path, tmp: Path) -> list[str]:
     """The libraries whose C program does not print what it should."""
     bad = []
     at = ROOT / "crates/yan-cli/tests/c_library"
-    for kind, name in (("staticlib", "l.a"), ("cdylib", "l.so")):
+    kinds = (("staticlib", "l.a"), ("cdylib", "l.so"))
+    for (kind, name), (host, yn) in product(kinds, (("host", "lib"), ("values", "values"))):
         lib, exe = tmp / name, tmp / kind
-        argv = [str(yan), "build", "--release", "--emit", kind, str(at / "src/lib.yn")]
+        argv = [str(yan), "build", "--release", "--emit", kind, str(at / f"src/{yn}.yn")]
         subprocess.run([*argv, "-o", str(lib)], check=True)
         libs = ["-lpthread", "-ldl", "-lm"]
-        subprocess.run(["cc", str(at / "host.c"), str(lib), *libs, "-o", str(exe)], check=True)
+        subprocess.run(["cc", str(at / f"{host}.c"), str(lib), *libs, "-o", str(exe)], check=True)
         ran = subprocess.run([str(exe)], capture_output=True, text=True)
-        if ran.stdout != (at / "host.out").read_text() or ran.returncode:
-            bad.append(f"{kind}: exit {ran.returncode}\n{ran.stdout}{ran.stderr}")
+        if ran.stdout != (at / f"{host}.out").read_text() or ran.returncode:
+            bad.append(f"{host} {kind}: exit {ran.returncode}\n{ran.stdout}{ran.stderr}")
     return bad
 
 

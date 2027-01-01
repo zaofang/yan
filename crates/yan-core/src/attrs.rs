@@ -66,19 +66,25 @@ const C_LIBRARY: &str = include_str!("c_names.txt");
 const TAKEN: [&str; 4] = ["_", "yan_rt_", "blake3_", "cr_"];
 
 /// Whether C can call a function of a program by the name `s`: a C identifier that no C program
-/// has already. A program or library with a `free` or a `write` of its own would put it in the
-/// place of the one that the runtime and the C library call.
+/// has already, nor the name of what frees its result. A program or library with a `free` or a
+/// `write` of its own would put it in the place of the one that the runtime and the C library call.
 pub fn is_c_name(s: &str) -> bool {
     static LIBRARY: OnceLock<HashSet<&str>> = OnceLock::new();
     let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    let library = LIBRARY.get_or_init(|| C_LIBRARY.lines().collect());
     s.bytes().all(word)
         && s.bytes().next().is_some_and(|b| !b.is_ascii_digit())
         && s != "main"
         && !C_WORDS.contains(&s)
         && !TAKEN.iter().any(|t| s.starts_with(t))
-        && !LIBRARY
-            .get_or_init(|| C_LIBRARY.lines().collect())
-            .contains(s)
+        && !library.contains(s)
+        && !library.contains(format!("{s}_free").as_str())
+}
+
+/// The export that has the C name `s` for what frees its result or its error (12.7, RFC 0265). It
+/// has the name whatever its type is, so a new type of one export takes no name from another.
+pub fn frees(s: &str) -> Option<&str> {
+    (s.strip_suffix("_free")).or_else(|| s.strip_suffix("_free_err"))
 }
 
 /// The C name of `it`, a function with [`EXPORT`].

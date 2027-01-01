@@ -55,3 +55,16 @@ fn check_reports_it_too() {
     let out = linked("check", "@export(name=\"add\")", "check");
     assert!(out.lines().any(|l| l.starts_with("E909")), "{out}");
 }
+
+/// What frees the result of `add` is `add_free` (RFC 0265).
+#[test]
+fn what_frees_a_result_has_its_own_name() {
+    for cmd in ["check", "run"] {
+        let out = linked(cmd, "@export(name=\"add_free\")", &format!("free-{cmd}"));
+        let line = out.lines().find(|l| l.starts_with("E909")).expect(&out);
+        assert!(
+            line.contains("http/src/lib.yag") && line.contains("`add`"),
+            "{out}"
+        );
+    }
+}

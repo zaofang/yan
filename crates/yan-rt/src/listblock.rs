@@ -308,6 +308,19 @@ impl List {
         }
     }
 
+    /// Has the `n` elements at `p` from now on, which it neither frees nor grows in place: its
+    /// capacity is 0.
+    ///
+    /// # Safety
+    /// The list is empty, and `p` has `n` of its elements, aligned, that outlive it.
+    pub(crate) unsafe fn lend(&mut self, p: *mut u8, n: usize) {
+        debug_assert_eq!(self.len, 0);
+        self.free();
+        if n > 0 {
+            (self.ptr, self.len) = (p, n);
+        }
+    }
+
     /// Frees the buffer, leaving the list empty.
     fn free(&mut self) {
         self.len = 0;

@@ -35,12 +35,16 @@ fn build(file: &str, args: &[&str], out: &Path) -> Output {
 
 /// The program of `host.c`, linked with the library of `src/lib.yn` that `kind` names.
 fn host(dir: &Path, kind: &str) -> (PathBuf, PathBuf) {
+    linked("host.c", "lib.yn", dir, kind)
+}
+
+fn linked(c: &str, yn: &str, dir: &Path, kind: &str) -> (PathBuf, PathBuf) {
     let lib = dir.join(if kind == "cdylib" { "l.so" } else { "l.a" });
-    let built = build("lib.yn", &["--emit", kind], &lib);
+    let built = build(yn, &["--emit", kind], &lib);
     assert!(built.status.success(), "{kind}: {}", text(&built.stderr));
     let exe = dir.join("host");
     let linked = Command::new("cc")
-        .arg(Path::new(DIR).join("host.c"))
+        .arg(Path::new(DIR).join(c))
         .arg(&lib)
         .args(["-lpthread", "-ldl", "-lm", "-o"])
         .arg(&exe)
@@ -76,6 +80,37 @@ fn c_calls_the_exports_of_every_module() {
         assert_eq!(format!("{}end\n", text(&ran.stdout)), want, "{kind}");
         assert_eq!(ran.status.code(), Some(101), "{kind}: {ran:?}");
         assert!(text(&ran.stderr).starts_with("panic(contract"), "{ran:?}");
+    }
+}
+
+/// Views, texts, lists, options, records, tuples, sums and failures, to C and back (RFC 0265).
+#[test]
+fn values_cross_in_memory() {
+    for kind in ["staticlib", "cdylib"] {
+        let dir = tempfile::tempdir().unwrap();
+        let (_, exe) = linked("values.c", "values.yn", dir.path(), kind);
+        let want = include_str!("c_library/values.out");
+        let ran = Command::new(&exe).output().unwrap();
+        assert_eq!(text(&ran.stdout), want, "{kind}: {ran:?}");
+        assert!(ran.status.success(), "{kind}: {ran:?}");
+        // What C passes and no value of Yan is.
+        for (wrong, says) in [
+            ("text", "text that C passed is not UTF-8"),
+            ("length", "length that C passed is below 0"),
+            ("list", "length that C passed is below 0"),
+            ("char", "`char` that C passed is no Unicode scalar value"),
+            ("tag", "tag that C passed names no variant"),
+            ("union", "tag that C passed names no variant"),
+        ] {
+            let ran = Command::new(&exe).arg(wrong).output().unwrap();
+            assert_eq!(text(&ran.stdout), want, "{kind} {wrong}");
+            assert_eq!(ran.status.code(), Some(101), "{kind} {wrong}: {ran:?}");
+            let said = text(&ran.stderr);
+            assert!(
+                said.starts_with("panic(conversion") && said.contains(says),
+                "{wrong}: {said}"
+            );
+        }
     }
 }
 

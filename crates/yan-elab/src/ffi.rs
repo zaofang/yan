@@ -133,17 +133,30 @@ fn not_c(g: &Globals, t: &Ty) -> String {
 /// A type of the C profile `yan_abi_v1` (12.7). An owned `List` or `str` crosses only when
 /// owned: as a `take` parameter or a result (SPEC_QUESTIONS).
 fn is_profile(g: &Globals, t: &Ty, owned: bool) -> bool {
+    profile(g, t, owned, &mut Vec::new())
+}
+
+/// `inside` has the records and sums that hold `t`: C has no struct that holds itself.
+fn profile<'g>(g: &'g Globals, t: &'g Ty, owned: bool, inside: &mut Vec<&'g str>) -> bool {
     match t {
         Ty::Int | Ty::Float | Ty::Fixed(_) | Ty::Bool | Ty::Char | Ty::Unit | Ty::Err => true,
-        Ty::Str | Ty::List(_) => owned,
-        Ty::View(t) | Ty::MutView(t) => is_profile(g, t, true),
-        Ty::Option(t) => is_profile(g, t, owned),
-        Ty::Tuple(ts) => ts.iter().all(|t| is_profile(g, t, owned)),
+        Ty::StrView => inside.is_empty(),
+        Ty::Str => owned,
+        Ty::List(t) => owned && profile(g, t, true, inside),
+        Ty::View(t) | Ty::MutView(t) => profile(g, t, true, inside),
+        Ty::Option(t) => profile(g, t, owned, inside),
+        Ty::Tuple(ts) | Ty::Union(ts) => ts.iter().all(|t| profile(g, t, owned, inside)),
         Ty::Data(n) => {
             let fields = g.records.get(n).into_iter().flatten().map(|f| &f.ty);
             let variants = g.sums.get(n).into_iter().flatten();
             let mut all = fields.chain(variants.flat_map(|(_, fs)| fs.iter().map(|f| &f.ty)));
-            all.all(|t| is_profile(g, t, true))
+            if inside.contains(&n.as_str()) {
+                return false;
+            }
+            inside.push(n);
+            let all = all.all(|t| profile(g, t, true, inside));
+            inside.pop();
+            all
         }
         _ => false,
     }
@@ -658,6 +671,12 @@ pub(crate) fn export(g: &Globals, it: &j::Item, cx: &mut Cx) -> R<()> {
             &f.name,
             yan_diag::message("E907.result_c_profile", &[("ret", &sig.ret.to_string())]),
         );
+    }
+    if let Some(e) = &sig.fail
+        && !is_profile(g, e, true)
+    {
+        let message = yan_diag::message("E907.error_c_profile", &[("e", &e.to_string())]);
+        cx.err("E907", f.name_span, &f.name, message);
     }
     Ok(())
 }

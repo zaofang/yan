@@ -1,0 +1,19 @@
+-- spec: 12.7, 12.8
+-- rows: R1678
+-- note: what frees the result of `label` is `label_free`, so no other export has that name
+-- expect: E909 at 15:5
+-- milestone: M2
+
+--- The label of `n`.
+@export
+pub label(n: int) -> str =
+  ex label(3) == "3"
+  str(n)
+
+--- Another function of its own.
+@export
+pub label_free(n: int) -> int =
+  ex label_free(3) == 3
+  n
+
+main() = ()

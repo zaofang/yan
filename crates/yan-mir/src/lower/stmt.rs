@@ -502,7 +502,24 @@ impl<'a, 'm> Fn<'a, 'm> {
                 };
                 let e = fs[0].1.clone();
                 let mut v = match a {
-                    y::Atom::Name(n, _) if !self.names.contains_key(n) => self.atom(a, &e)?,
+                    y::Atom::Name(n, _) if !self.names.contains_key(n) => {
+                        // Of a union, the one member that has the variant.
+                        let member = match &e {
+                            Shape::Sum(u, vs) if u == "Union" => {
+                                let mut of = vs.iter().map(|(_, fs)| &fs[0].1);
+                                let mut of = of.by_ref().filter(|s| s.variant(n).is_some());
+                                of.next().filter(|_| of.next().is_none())
+                            }
+                            _ => None,
+                        };
+                        match member.cloned() {
+                            Some(s) => {
+                                let v = self.atom(a, &s)?;
+                                self.widen_err(v, &s, &e)?
+                            }
+                            None => self.atom(a, &e)?,
+                        }
+                    }
                     _ => {
                         let (v, s) = self.atom_any(a)?;
                         self.widen_err(v, &s, &e)?

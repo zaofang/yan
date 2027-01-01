@@ -1,15 +1,15 @@
 //! The `@export` functions of a program (12.7): C calls each through an entry with its C signature
-//! (`callback.rs`), which has the C name. What the C profile holds besides scalars and pointers,
-//! `fail E` and capabilities are refused until they cross.
+//! (`callback.rs`), which has the C name. Capabilities, closures and arguments changed in place are
+//! refused until they cross.
 
 use super::refusal::Refusal;
 use super::y;
-use crate::ffi::{self, Callback};
+use crate::ffi::form::{Export, Form};
 
 pub(super) struct Exported<'m> {
     pub symbol: &'m str,
     pub f: &'m y::FnDef,
-    pub sig: Result<Callback, String>,
+    pub sig: Result<Export, String>,
 }
 
 pub(super) fn of(m: &y::Module) -> Vec<Exported<'_>> {
@@ -19,11 +19,22 @@ pub(super) fn of(m: &y::Module) -> Vec<Exported<'_>> {
             y::ItemKind::Fn(f) => Some(Exported {
                 symbol: yan_core::attrs::exported(it)?,
                 f,
-                sig: ffi::exported(&decls, f),
+                sig: crate::ffi::exported(&decls, f),
             }),
             _ => None,
         })
         .collect()
+}
+
+/// The C function that frees what the export `symbol` wrote, its result or its error, and the form
+/// of that. There is one for each that holds memory.
+pub(super) fn frees(symbol: &str, x: &Export) -> Vec<(String, Form)> {
+    let of = |f: Option<&Form>, suffix: &str| {
+        let f = f.filter(|f| f.owns())?;
+        Some((format!("{symbol}_{suffix}"), f.clone()))
+    };
+    let each = [of(Some(&x.ret), "free"), of(x.fails.as_ref(), "free_err")];
+    each.into_iter().flatten().collect()
 }
 
 /// The exports of `m` that native code gives no C name yet, each at its function.

@@ -1,0 +1,18 @@
+-- spec: 12.7
+-- rows: R1677
+-- note: C gets the error of an export too, so its type is one of the C profile
+-- expect: E907 at 12:5
+-- milestone: M2
+
+--- Why `check` fails, and how often each word was there.
+pub type Why = { seen: Map[str, int] }
+
+--- Fails below 0.
+@export
+pub check(n: int) -> int fail Why =
+  ex check(1)? == 1
+  if n < 0
+    fail Why(seen: {})
+  n
+
+main() = ()
