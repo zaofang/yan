@@ -985,6 +985,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1661 | `RawCell[T]` in `ffi` modules and std: `RawCell(v)`, `as_ptr` by `let` gives a `Ptr[T]` to the value at one address, `into_inner` by `take`; not Sync, not Freeze, no trivial copy, no C type, with the size and alignment of `T` (RFC 0258 D1 and D2, #4835) | 6.3 |
 | R1662 | `Uninit[T]` in `ffi` modules and std: memory for a `T` with no value; `write` and `as_ptr` by `inout`, `assume_init` by `take` in `unsafe` alone (E903) and `ub(6)` before every byte of the value is written; its drop drops no value (RFC 0258 D3, #4835) | 3.5, 6.7 |
 | R1663 | a `Ptr[T]` holds no `T`: `as_ptr`, a copy and a drop of the pointer, and `take` are allowed where `T` has its own `Drop` or is `@linear`; `read`, which copies the value, is E428 (RFC 0258 D4, #5147) | 6.3 |
+| R1664 | a fused comprehension (R480) under a `for`, `any` or `all` computes each element when the loop takes it, on every backend: an element that panics does so at its turn, and one the loop does not reach is not computed; it is built first when its elements have an effect other than a panic or the body writes, moves or drops what they are computed from (RFC 0259 D1 and D2, #4837) | 13.2 |
+| R1665 | `@forbid(alloc)` accepts a list comprehension that is fused (R480, R1664) and is E900 at one that is built (RFC 0259 D3, #4837) | 5.5, 5.7 |
 
 <!-- /rows -->
 

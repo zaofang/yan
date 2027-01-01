@@ -535,6 +535,8 @@ pub(crate) struct Cx<'s> {
     pub src: &'s str,
     pub strict: bool,
     pub release: bool,
+    /// The comprehensions in `@forbid(alloc)` functions, each with its function.
+    pub(crate) built: Vec<(Span, String)>,
     /// The code of an unproven contract goal when the `prove` level applies: E603 in a
     /// `@@prove` module, W420 under `--level prove` (8.5).
     pub(crate) prove: Option<&'static str>,
@@ -1343,6 +1345,7 @@ fn elaborate_linked_in(
         marks: Vec::new(),
         lits: Vec::new(),
         origins: Vec::new(),
+        built: Vec::new(),
         links: std::mem::take(links),
         reflected: Default::default(),
         sequences: Default::default(),
@@ -1748,6 +1751,7 @@ fn elaborate_linked_in(
         at: Some(e.0),
         code: None,
     })?;
+    decorators::forbid_built(&module, &mut cx);
     accuracy::check(m, &hashes, &mut cx);
     let mut table = TriviaTable::default();
     let placer = marks::Placer::new(&cx.marks, &cx.lits, &cx.origins);

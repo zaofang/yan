@@ -2897,6 +2897,7 @@ dependencies = [
  "yan-core",
  "yan-diag",
  "yan-flow",
+ "yan-std",
 ]
 
 [[package]]

@@ -4893,3 +4893,13 @@ sections = "3.5, 6.7"
 rows = "R1663"
 topic = "a `Ptr[T]` holds no `T`: `as_ptr`, a copy and a drop of the pointer, and `take` are allowed where `T` has its own `Drop` or is `@linear`; `read`, which copies the value, is E428 (RFC 0258 D4, #5147)"
 sections = "6.3"
+
+[[entry]]
+rows = "R1664"
+topic = "a fused comprehension (R480) under a `for`, `any` or `all` computes each element when the loop takes it, on every backend: an element that panics does so at its turn, and one the loop does not reach is not computed; it is built first when its elements have an effect other than a panic or the body writes, moves or drops what they are computed from (RFC 0259 D1 and D2, #4837)"
+sections = "13.2"
+
+[[entry]]
+rows = "R1665"
+topic = "`@forbid(alloc)` accepts a list comprehension that is fused (R480, R1664) and is E900 at one that is built (RFC 0259 D3, #4837)"
+sections = "5.5, 5.7"

@@ -6328,6 +6328,32 @@
    ]
   },
   {
+   "path": "yag/fail/lints/e900_built_comprehension.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "5.5",
+    "5.7"
+   ],
+   "rows": [
+    "R480",
+    "R1665"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E900",
+     "line": 16,
+     "col": 10
+    },
+    {
+     "code": "E900",
+     "line": 21,
+     "col": 14
+    }
+   ]
+  },
+  {
    "path": "yag/fail/lints/e900_forbid_on_method.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -14637,6 +14663,38 @@
    "expect": [],
    "stdout": "[0, 1, 2]\n",
    "exit": 0
+  },
+  {
+   "path": "yag/run/collections/fused_comprehension.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "13.2"
+   ],
+   "rows": [
+    "R480",
+    "R1664"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "True False 5\n0 2\n[1, 2, 2, 4]\n206\n25\n8\nsee 1\nsee 2\ngot 1\ngot 2\nsee 1\nsee 2\n3\n2 14 -4 -2\n0.0 -0.0\nodd [9]\n[9, 1, 2]\n",
+   "exit": 0
+  },
+  {
+   "path": "yag/run/collections/fused_element_panics_at_its_turn.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "13.2"
+   ],
+   "rows": [
+    "R1664"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "2\n5\n",
+   "exit": 101,
+   "panic": "div_zero"
   },
   {
    "path": "yag/run/collections/list_compare_nested.yag",

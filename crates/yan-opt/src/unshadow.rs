@@ -257,7 +257,7 @@ fn let_binders(
     }
 }
 
-fn param_name(p: &Param) -> &Name {
+pub(crate) fn param_name(p: &Param) -> &Name {
     match p {
         Param::Value { name, .. } | Param::Cap { name, .. } => name,
     }
@@ -265,7 +265,7 @@ fn param_name(p: &Param) -> &Name {
 
 /// The names `p` binds; at a `match` arm (`whole` false) a bare name of a variant, with fields or
 /// without, tests for it instead (`bindings::Site`).
-fn binders(p: &Pat, whole: bool, variants: &HashSet<Name>, out: &mut Vec<Name>) {
+pub(crate) fn binders(p: &Pat, whole: bool, variants: &HashSet<Name>, out: &mut Vec<Name>) {
     match p {
         Pat::Bind(x) if (whole || !variants.contains(x)) && !out.contains(x) => out.push(x.clone()),
         Pat::Ctor {
@@ -289,10 +289,10 @@ fn binders(p: &Pat, whole: bool, variants: &HashSet<Name>, out: &mut Vec<Name>) 
 
 /// Renames local `x` to `y`. A bare name that is a variant, with fields or without, tests for it
 /// at a `match` arm or inside a pattern (`bindings::Site`), so there it is never the local.
-struct Ren {
-    x: Name,
-    y: Name,
-    variant: bool,
+pub(crate) struct Ren {
+    pub x: Name,
+    pub y: Name,
+    pub variant: bool,
 }
 
 impl Ren {
@@ -350,8 +350,10 @@ impl Ren {
             self.name(f);
         }
         for a in &mut c.args {
-            if let Arg::Value(_, a, _) = a {
-                self.atom(a);
+            match a {
+                Arg::Value(_, a, _) => self.atom(a),
+                Arg::Place(p, _) => self.place(p),
+                Arg::Cap(..) => {}
             }
         }
     }
@@ -412,7 +414,7 @@ impl Ren {
 
     /// Renames every local `x` in `k`, binders included: the caller renames from where the binding
     /// `x` hides another to the end of its scope.
-    fn stmt(&self, k: &mut StmtKind) {
+    pub(crate) fn stmt(&self, k: &mut StmtKind) {
         match k {
             StmtKind::Let { pat, rhs: r, .. } => {
                 self.pat(pat, true);

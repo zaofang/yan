@@ -29,6 +29,7 @@ fn diags(src: &str) -> (Globals, Vec<Diagnostic>) {
         marks: Vec::new(),
         lits: Vec::new(),
         origins: Vec::new(),
+        built: Vec::new(),
         links: Default::default(),
         reflected: Default::default(),
         sequences: Default::default(),
