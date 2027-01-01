@@ -1,20 +1,9 @@
 #include <pthread.h>
-#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct yan_world yan_world;
-yan_world *yan_world_new(void);
-void yan_world_free(yan_world *);
-void yan_world_allow(yan_world *, const char *);
-void yan_world_allow_read(yan_world *, const char *);
-void yan_world_allow_var(yan_world *, const char *);
-
-void w_say(const yan_world *, int64_t);
-int64_t w_size(const yan_world *, const char *, int64_t);
-int64_t w_var(const yan_world *, const char *, int64_t, int64_t *, int64_t);
-int64_t w_plain(int64_t);
+#include "lib.h"
 
 static int64_t size(const yan_world *w, const char *path) { return w_size(w, path, strlen(path)); }
 

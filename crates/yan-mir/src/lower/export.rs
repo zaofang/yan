@@ -6,13 +6,15 @@ use super::refusal::Refusal;
 use super::y;
 use crate::ffi::form::{Export, Form};
 
-pub(super) struct Exported<'m> {
+/// An export, with the C function that calls it or why it has none.
+pub struct Exported<'m> {
     pub symbol: &'m str,
     pub f: &'m y::FnDef,
     pub sig: Result<Export, String>,
 }
 
-pub(super) fn of(m: &y::Module) -> Vec<Exported<'_>> {
+/// The exports of `m`.
+pub fn of(m: &y::Module) -> Vec<Exported<'_>> {
     let decls = yan_core::facts::decls(&m.items);
     (m.items.iter())
         .filter_map(|it| match &it.kind {
@@ -28,7 +30,7 @@ pub(super) fn of(m: &y::Module) -> Vec<Exported<'_>> {
 
 /// The C function that frees what the export `symbol` wrote, its result or its error, and the form
 /// of that. There is one for each that holds memory.
-pub(super) fn frees(symbol: &str, x: &Export) -> Vec<(String, Form)> {
+pub fn frees(symbol: &str, x: &Export) -> Vec<(String, Form)> {
     let of = |f: Option<&Form>, suffix: &str| {
         let f = f.filter(|f| f.owns())?;
         Some((format!("{symbol}_{suffix}"), f.clone()))

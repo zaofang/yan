@@ -1,6 +1,6 @@
 [package]
 name = "yan-ffi"
-description = "The Yan side of a C library, from its headers (`yan ffi import`)"
+description = "The Yan side of a C library, from its headers (`yan ffi import`), and what calls a Yan library (`yan bind`)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,7 +8,9 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+yan-core.workspace = true
 yan-hir.workspace = true
+yan-mir.workspace = true
 yan-yag.workspace = true
 yan-yn.workspace = true
 

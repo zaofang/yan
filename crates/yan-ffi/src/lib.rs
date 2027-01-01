@@ -4,6 +4,7 @@
 //! function whose every pointer is such may be called from safe code. Anything less said is a `Ptr`, and `unsafe`.
 
 mod annotations;
+pub mod bind;
 #[allow(unsafe_code)]
 mod clang;
 mod overlay;

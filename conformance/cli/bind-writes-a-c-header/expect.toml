@@ -1,0 +1,5 @@
+spec = "12.7, 18.1"
+rows = ["R1697", "R1698"]
+note = "An export of each module; names that C++ keeps (`default`, `new`) get `_`; a variant with no bytes has no struct; `yan_list_shapes_Color` and the others of Yan have guards"
+commands = [["bind", "--lang", "c", "src/lib.yn"]]
+milestone = "M2a"

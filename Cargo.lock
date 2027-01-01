@@ -2802,7 +2802,9 @@ name = "yan-ffi"
 version = "0.0.0"
 dependencies = [
  "libc",
+ "yan-core",
  "yan-hir",
+ "yan-mir",
  "yan-yag",
  "yan-yn",
 ]

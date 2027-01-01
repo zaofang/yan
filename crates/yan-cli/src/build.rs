@@ -238,7 +238,10 @@ pub fn run(file: &Path, output: &Path, verify: bool, emit: Emit, mut db: Databas
 }
 
 /// The program of `file`, which has no error, with every function that C may call.
-fn exporting(db: &Database, file: yan_db::SourceFile) -> Result<&yan_core::ast::Module, String> {
+pub(crate) fn exporting(
+    db: &Database,
+    file: yan_db::SourceFile,
+) -> Result<&yan_core::ast::Module, String> {
     use yan_db::{Loaded, Program};
     let stopped = |d: &[Diagnostic]| Err(yan_diag::render_lines(d).join("\n"));
     match yan_db::exporting(db, file).as_ref().map_err(Clone::clone)? {
