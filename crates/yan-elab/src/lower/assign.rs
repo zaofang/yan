@@ -1,3 +1,4 @@
+use super::subscript::Head;
 use super::*;
 
 /// A dict element a place reads out by key and stores back when the statement ends.
@@ -679,6 +680,9 @@ impl Lower<'_, '_, '_> {
     }
 
     pub(super) fn place_inner(&mut self, e: &j::Expr) -> R<(Place, Ty)> {
+        if let Some(Head::Place(e, sub)) = self.head_sub(e)? {
+            return self.under(sub, |l| l.place_inner(&e));
+        }
         if let Some(a) = self.get_mut_alias(e) {
             return self.place_inner(&a);
         }

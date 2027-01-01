@@ -3,6 +3,11 @@
 //! A read in an expression becomes the select expression of the yielded places. An assignment
 //! target, an augmented assignment or an `&` argument repeats the statement at each `yield`, so the
 //! code after the `yield` runs when that statement ends.
+//!
+//! The statements before the `yield` run where the use is evaluated. A use that the statement
+//! evaluates first, and always, has them before the statement (`inline_sub`). Any other has them
+//! where its expression is lowered (`head_sub`): after the operands to its left, in the arm of an
+//! `if` or the right side of an `and` that holds it, or in a closure's body.
 
 use super::*;
 use j::{ExprKind as E, StmtKind as K};
@@ -255,39 +260,85 @@ fn rebind(e: &mut j::Expr, n: u32) {
     j::children_mut(e, &mut |c| rebind(c, n));
 }
 
-/// Whether `s` holds `used` where it runs later, per item or only on failure: a closure's body,
-/// a comprehension's element, value or condition, or a fallback's handler. Statements hoisted
-/// before `s` for such a use would run at the wrong time, or read the wrong names.
-fn deferred(s: &j::Stmt, used: &j::Expr) -> bool {
-    let has = |x: &j::Expr| {
-        let mut hit = false;
-        walk(x, &mut |y| hit |= y == used);
-        hit
-    };
+/// When a statement evaluates a subexpression.
+#[derive(Clone, Copy, PartialEq)]
+enum When {
+    /// Always, and after nothing that runs code or that code can change.
+    First,
+    /// Always, after something that runs code if `calls`.
+    Next { calls: bool },
+    /// In some runs, or more than once.
+    Maybe,
+}
+
+fn holds(e: &j::Expr, used: &j::Expr) -> bool {
     let mut hit = false;
-    for e in stmt_exprs(s) {
-        walk(e, &mut |x| {
-            hit |= match &x.kind {
-                E::Lambda(_, b) => has(b),
-                E::Comp {
-                    elem, value, cond, ..
-                } => {
-                    has(elem)
-                        || value.as_deref().is_some_and(has)
-                        || cond.as_deref().is_some_and(has)
-                }
-                E::Fallback(_, fb) => match &**fb {
-                    j::Fallback::Value(x) | j::Fallback::Fail(x) | j::Fallback::Bind(_, x) => {
-                        has(x)
-                    }
-                    j::Fallback::Return(xs) => xs.iter().any(has),
-                    _ => false,
-                },
-                _ => false,
-            }
+    walk(e, &mut |x| hit |= x == used);
+    hit
+}
+
+/// When `s` evaluates `used`, which one of its expressions holds.
+fn when(s: &j::Stmt, used: &j::Expr) -> When {
+    let (mut quiet, mut calls) = (true, false);
+    let mut es = stmt_exprs(s);
+    if matches!(s.kind, K::Assign { .. }) {
+        es.reverse();
+    }
+    for (i, e) in es.into_iter().enumerate() {
+        let Some(w) = reach(e, used, &mut quiet, &mut calls) else {
+            continue;
+        };
+        return match s.kind {
+            K::While { .. } | K::Select(_) => When::Maybe,
+            K::If { .. } | K::Match { .. } if i > 0 => When::Maybe,
+            _ => w,
+        };
+    }
+    When::First
+}
+
+/// When `e` evaluates `used`, or `None` where it does not hold it. `quiet` is cleared by what `e`
+/// evaluates that is more than a name, a literal or a field of one, and `calls` set by a call.
+fn reach(e: &j::Expr, used: &j::Expr, quiet: &mut bool, calls: &mut bool) -> Option<When> {
+    if e == used {
+        return Some(match *quiet {
+            true => When::First,
+            false => When::Next { calls: *calls },
         });
     }
-    hit
+    let mut parts = Vec::new();
+    j::children_mut(&mut e.clone(), &mut |c| parts.push(c.clone()));
+    // How many of `parts` are always evaluated.
+    let always = match &e.kind {
+        E::Binary("and" | "or", ..) => 1,
+        E::Cond { then, cond, els } => {
+            parts = vec![(**cond).clone(), (**then).clone(), (**els).clone()];
+            1
+        }
+        E::Lambda(..) => 0,
+        E::Comp { iter, .. } => {
+            parts.retain(|p| *p != **iter);
+            parts.insert(0, (**iter).clone());
+            1
+        }
+        E::Fallback(x, _) => {
+            parts.retain(|p| *p != **x);
+            parts.insert(0, (**x).clone());
+            1
+        }
+        _ => parts.len(),
+    };
+    for (i, p) in parts.iter().enumerate() {
+        if let Some(w) = reach(p, used, quiet, calls) {
+            return Some(if i < always { w } else { When::Maybe });
+        }
+    }
+    *quiet &= matches!(
+        e.kind,
+        E::Name(_) | E::Lit(_) | E::Attr(..) | E::FStr { .. } | E::Lambda(..)
+    );
+    *calls |= matches!(e.kind, E::Call(..));
+    None
 }
 
 /// Whether a closure, comprehension or fallback handler around `used` in `s` binds one of `names`.
@@ -302,7 +353,7 @@ fn bound_at(s: &j::Stmt, used: &j::Expr, names: &[String]) -> bool {
 }
 
 /// Every name read in `e` that no closure, comprehension or fallback handler inside `e` binds.
-fn names_in(e: &j::Expr, out: &mut Vec<String>) {
+pub(crate) fn names_in(e: &j::Expr, out: &mut Vec<String>) {
     super::subexprs::walk_scoped(e, &mut Vec::new(), &mut |x, bound| {
         if let E::Name(n) = &x.kind
             && !bound.contains(&n.as_str())
@@ -426,9 +477,58 @@ pub(super) struct Inlined {
     uses: HashSet<Span>,
 }
 
+fn has_pre(f: &j::FuncDef) -> bool {
+    f.body.as_ref().is_some_and(|b| !b.contracts.is_empty())
+}
+
+/// Whether a read of `f` is a place after some statements: nothing is left to run after its
+/// `yield`.
+fn selects(f: &j::FuncDef) -> bool {
+    f.body.as_ref().is_some_and(|b| {
+        let split = b.stmts.iter().take_while(|x| yields_of(x) == ZERO).count();
+        select(&b.stmts[split..]).is_some()
+    })
+}
+
+/// The call of `f`, which checks the `pre` clauses of a subscript, for the use at `at`.
+fn check_call<'a>(f: &str, args: impl Iterator<Item = (String, &'a j::Expr)>, at: Span) -> j::Expr {
+    let expr = |kind| j::Expr {
+        kind,
+        span: at,
+        paren: false,
+    };
+    let args = args.map(|(name, a)| j::Arg {
+        name: Some(name),
+        kind: j::ArgKind::Expr(a.clone()),
+        span: a.span,
+    });
+    expr(E::Call(
+        Box::new(expr(E::Name(f.to_owned()))),
+        args.collect(),
+    ))
+}
+
+/// What a read inside an expression becomes.
+pub(super) enum Head {
+    /// The expression with the place in the subscript's stead, its statements lowered, and the
+    /// subscript around it.
+    Place(j::Expr, Inlined),
+    /// The subscript has no end (R1635), which is reported.
+    Endless,
+}
+
+/// The body of a subscript at a use of it.
+struct Body {
+    /// What binds its arguments and checks its `pre` clauses.
+    before: Vec<j::Stmt>,
+    stmts: Vec<j::Stmt>,
+}
+
 /// A subscript use: the definition, its `self` operand and its remaining arguments.
 struct Use {
     def: j::FuncDef,
+    /// The function that checks its `pre` clauses, when it has any.
+    check: Option<String>,
     base: j::Expr,
     args: Vec<j::Arg>,
 }
@@ -438,9 +538,10 @@ impl Lower<'_, '_, '_> {
     fn sub_use(&self, e: &j::Expr) -> Option<Use> {
         match &e.kind {
             E::Index(b, k) => {
-                let t = self.ty_of_local(b)?;
-                let def = self.g.subs.get(&t.to_string())?.clone();
+                let on = self.ty_of_local(b)?.to_string();
+                let def = self.g.subs.get(&on)?.clone();
                 Some(Use {
+                    check: has_pre(&def).then(|| crate::subpre::check_name(Some(&on), &def.name)),
                     def,
                     base: (**b).clone(),
                     args: vec![j::Arg {
@@ -456,6 +557,7 @@ impl Lower<'_, '_, '_> {
                 };
                 let def = self.g.free_subs.get(name)?.clone();
                 Some(Use {
+                    check: has_pre(&def).then(|| crate::subpre::check_name(None, name)),
                     def,
                     base: (**b).clone(),
                     args: args.clone(),
@@ -480,7 +582,7 @@ impl Lower<'_, '_, '_> {
 
     /// `s` with its first subscript use inlined, or `None` when it has none.
     pub(super) fn inline_sub(&mut self, s: &j::Stmt) -> Option<R<(Vec<j::Stmt>, Inlined)>> {
-        if self.g.subs.is_empty() && self.g.free_subs.is_empty() {
+        if !self.has_subs() {
             return None;
         }
         let mut s2 = s.clone();
@@ -510,7 +612,10 @@ impl Lower<'_, '_, '_> {
         if site.is_none() {
             for e in stmt_exprs(s) {
                 walk(e, &mut |x| {
-                    if site.is_none() && self.sub_use(x).is_some() {
+                    if site.is_none()
+                        && let Some(u) = self.sub_use(x)
+                        && (when(s, x) == When::First || !selects(&u.def))
+                    {
                         site = Some((false, x.clone()));
                     }
                 });
@@ -519,16 +624,7 @@ impl Lower<'_, '_, '_> {
         let (write, used) = site?;
         let at = self.sub_use(&used).expect("a subscript use").def;
         let sub = self.inlined_at(&at, &used);
-        let (last, before) = sub.chain.split_last().expect("holds `at`");
-        if before.contains(last) {
-            // Its body holds a use of it, so there is no end to what the use stands for (R1635).
-            let (item, msg) = (
-                self.item.clone(),
-                yan_diag::message("E431", &[("name", &at.name)]),
-            );
-            if !(self.cx.diags.iter()).any(|d| d.code == "E431" && d.span == at.name_span) {
-                self.cx.err("E431", at.name_span, &item, msg);
-            }
+        if self.endless(&at, &sub) {
             // What the statement gives a value has one, of no known type, so no later read of it
             // is an error too.
             let mut names = Vec::new();
@@ -541,6 +637,87 @@ impl Lower<'_, '_, '_> {
             return Some(Ok((Vec::new(), sub)));
         }
         Some(self.inline(&mut s2, write, &used).map(|out| (out, sub)))
+    }
+
+    /// Whether the module has a subscript.
+    pub(super) fn has_subs(&self) -> bool {
+        !self.g.subs.is_empty() || !self.g.free_subs.is_empty()
+    }
+
+    /// Whether the body of `at` holds the use that `sub` is, so that there is no end to what the use
+    /// stands for (R1635): an error at the subscript.
+    fn endless(&mut self, at: &j::FuncDef, sub: &Inlined) -> bool {
+        let (last, before) = sub.chain.split_last().expect("holds `at`");
+        let endless = before.contains(last);
+        if endless && !(self.cx.diags.iter()).any(|d| d.code == "E431" && d.span == at.name_span) {
+            let msg = yan_diag::message("E431", &[("name", &at.name)]);
+            self.cx.err("E431", at.name_span, &self.item.clone(), msg);
+        }
+        endless
+    }
+
+    /// The subscript use that `e` evaluates first as a place: `e` itself or what it takes a field,
+    /// an index, a slice or a method of.
+    fn head_use(&self, e: &j::Expr) -> Option<j::Expr> {
+        match &e.kind {
+            E::Attr(b, ..) | E::Slice(b, ..) => self.head_use(b),
+            E::Index(b, _) => (self.head_use(b)).or_else(|| self.sub_use(e).map(|_| e.clone())),
+            E::Call(f, _) => match &f.kind {
+                E::Attr(b, ..) => (self.head_use(b)).or_else(|| self.sub_use(e).map(|_| e.clone())),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// `e` with the place that its first subscript use yields, after the statements of the
+    /// subscript, or `None` when it starts with none.
+    pub(super) fn head_sub(&mut self, e: &j::Expr) -> R<Option<Head>> {
+        if !self.has_subs() {
+            return Ok(None);
+        }
+        let Some(used) = self.head_use(e) else {
+            return Ok(None);
+        };
+        let u = self.sub_use(&used).expect("a subscript use");
+        let sub = self.inlined_at(&u.def, &used);
+        if self.endless(&u.def, &sub) {
+            return Ok(Some(Head::Endless));
+        }
+        if !selects(&u.def) {
+            return unsupported(yan_diag::message("E017.subscript_deferred", &[]));
+        }
+        let mut receiver = Vec::new();
+        names_in(&u.base, &mut receiver);
+        let shadowed = |free: &[String], of: &Self| {
+            (free.iter()).any(|n| !receiver.contains(n) && of.locals.contains_key(n))
+        };
+        let Some(body) = self.body_at(e.span, false, &used, &shadowed)? else {
+            return Ok(Some(Head::Endless));
+        };
+        let mut stmts = body.before;
+        let split = body
+            .stmts
+            .iter()
+            .take_while(|x| yields_of(x) == ZERO)
+            .count();
+        let place = select(&body.stmts[split..]).expect("checked by `selects`");
+        stmts.extend(body.stmts.into_iter().take(split));
+        self.inlined.push(sub);
+        let done = stmts.iter().try_for_each(|t| self.stmt(t));
+        let sub = self.inlined.pop().expect("pushed above");
+        done?;
+        let mut out = e.clone();
+        replace_first(&mut out, &mut |x| *x == used, &place);
+        Ok(Some(Head::Place(out, sub)))
+    }
+
+    /// Lowers what `e` is with the place of its first subscript use, by `f`.
+    pub(super) fn under<T>(&mut self, sub: Inlined, f: impl FnOnce(&mut Self) -> R<T>) -> R<T> {
+        self.inlined.push(sub);
+        let r = f(self);
+        self.inlined.pop();
+        r
     }
 
     /// `at` at its use `used`, which the body of a subscript around it holds or the code that the
@@ -567,9 +744,19 @@ impl Lower<'_, '_, '_> {
         }
     }
 
-    fn inline(&mut self, s: &mut j::Stmt, write: bool, used: &j::Expr) -> R<Vec<j::Stmt>> {
+    /// The body of the subscript that `used` uses, with its parameters and locals named for this
+    /// use, in the statement or expression at `span`. `None` when an error was reported. `hidden`
+    /// says whether one of some free names of the body means something else where it goes.
+    fn body_at(
+        &mut self,
+        span: Span,
+        write: bool,
+        used: &j::Expr,
+        hidden: &dyn Fn(&[String], &Self) -> bool,
+    ) -> R<Option<Body>> {
         let Use {
             def: at,
+            check,
             base,
             args,
         } = self.sub_use(used).expect("a subscript use");
@@ -630,7 +817,7 @@ impl Lower<'_, '_, '_> {
                     &[("keyps", &keyps.len().to_string())],
                 ),
             );
-            return Ok(Vec::new());
+            return Ok(None);
         }
         let mut keys = Vec::new();
         for ((name, inout), slot) in keyps.iter().zip(slots) {
@@ -655,7 +842,7 @@ impl Lower<'_, '_, '_> {
             .iter()
             .any(|d| d.code == "E404" || d.code == "E405")
         {
-            return Ok(Vec::new());
+            return Ok(None);
         }
 
         let mut out = Vec::new();
@@ -673,7 +860,7 @@ impl Lower<'_, '_, '_> {
                         ty: None,
                         value: key.clone(),
                     },
-                    span: s.span,
+                    span,
                 });
                 j::Expr {
                     kind: E::Name(name),
@@ -698,7 +885,7 @@ impl Lower<'_, '_, '_> {
         names_in_stmts(&body.stmts, &mut free);
         free.retain(|x| x != selfp && !keyps.iter().any(|(k, _)| k == x) && !locals.contains(x));
         names_in(&map[selfp], &mut free);
-        if bound_at(s, used, &free) {
+        if hidden(&free, self) {
             return unsupported(yan_diag::message("E017.subscript_name_bound", &[]));
         }
         for l in locals {
@@ -726,12 +913,79 @@ impl Lower<'_, '_, '_> {
                 );
             }
             if failed {
-                return Ok(out);
+                return Ok(None);
             }
         }
         let mut stmts = body.stmts.clone();
         rebind_all(&mut stmts, n);
         rename(&mut stmts, &map);
+        if let Some(f) = check {
+            let args = params.iter().map(|(p, _)| &map[*p]);
+            let names = crate::subpre::param_names(&at).into_iter();
+            out.push(j::Stmt {
+                kind: K::Bind {
+                    mutable: false,
+                    target: format!("__sub{n}_pre"),
+                    target_span: used.span,
+                    ty: None,
+                    value: check_call(&f, names.zip(args), used.span),
+                },
+                span,
+            });
+        }
+        Ok(Some(Body { before: out, stmts }))
+    }
+
+    /// Whether what `s` runs beside `used` changes nothing that `used` reads, so that `used` may run
+    /// before it.
+    fn settled(&self, s: &j::Stmt, used: &j::Expr) -> bool {
+        let Some(u) = self.sub_use(used) else {
+            return false;
+        };
+        let mut read = Vec::new();
+        names_in(used, &mut read);
+        let mut rest = s.clone();
+        let nothing = j::Expr {
+            kind: E::Wild,
+            ..used.clone()
+        };
+        for e in exprs_mut(&mut rest) {
+            while replace_first(e, &mut |x| x == used, &nothing) {}
+        }
+        let written = self.may_write(stmt_exprs(&rest));
+        let runs = |a: &j::Arg| match &a.kind {
+            j::ArgKind::Expr(e) | j::ArgKind::Ref(e) | j::ArgKind::Become(e) => {
+                super::written::has_call(e)
+            }
+        };
+        !u.args.iter().any(runs) && !read.iter().any(|n| written.contains(n))
+    }
+
+    fn inline(&mut self, s: &mut j::Stmt, write: bool, used: &j::Expr) -> R<Vec<j::Stmt>> {
+        let bound = |free: &[String], _: &Self| bound_at(s, used, free);
+        let Some(Body {
+            before: mut out,
+            mut stmts,
+        }) = self.body_at(s.span, write, used, &bound)?
+        else {
+            return Ok(Vec::new());
+        };
+
+        // The value of an assignment comes before the index of its target.
+        if let K::Assign { target, value, .. } = &mut s.kind
+            && write
+            && super::written::has_call(value)
+            && !holds(value, used)
+        {
+            let mut ys = Vec::new();
+            yielded(&stmts, &mut ys);
+            let mut place = target.clone();
+            if let Some(y) = ys.first() {
+                replace_first(&mut place, &mut |x| x == used, y);
+            }
+            let want = self.ty_of_local(&place);
+            *value = self.reusable_as(value, want.as_ref())?;
+        }
 
         let split = if write {
             0
@@ -739,7 +993,13 @@ impl Lower<'_, '_, '_> {
             stmts.iter().take_while(|x| yields_of(x) == ZERO).count()
         };
         let read = if write { None } else { select(&stmts[split..]) };
-        if (write || read.is_none() || split > 0 || !out.is_empty()) && deferred(s, used) {
+        // What is left here runs its statements before this one.
+        let late = match when(s, used) {
+            When::First => false,
+            When::Next { calls } => calls && !self.settled(s, used),
+            When::Maybe => true,
+        };
+        if late {
             return unsupported(yan_diag::message("E017.subscript_deferred", &[]));
         }
         if let Some(sel) = read {

@@ -1,0 +1,33 @@
+-- spec: 4.4, 8.4
+-- rows: R1668, R457
+-- note: every use of a subscript checks its `pre` clauses, a read and a write, of a free `sub` and of `Index`, and only if the use is reached (issue 5151). The last one does not hold
+-- stdout:
+-- 4 3
+-- [1, 2, 3, 14]
+-- False
+-- [1, 3]
+-- exit: 101
+-- panic: contract
+
+type Grid = { cells: List[int], wide: int }
+
+impl Index[int] for Grid
+  sub at(self, i: int) -> int =
+    pre i >= 0 and i < self.cells.len()
+    yield self.cells[i]
+
+sub cell(g: Grid, row: int, col: int) -> int =
+  pre col >= 0 and col < g.wide
+  pre row >= 0
+  let at = row * g.wide + col
+  yield g.cells[at]
+
+main() uses io =
+  var g = Grid(cells: [1, 2, 3, 4], wide: 2)
+  io.print("\(g.cell(row: 1, col: 1)) \(g[2])")
+  g.cell(row: 1, col: 1) += 10
+  io.print("\(g.cells)")
+  io.print("\(g.cells.len() > 9 and g.cell(row: 0, col: 2) > 0)")
+  io.print("\([0, 2].map(k -> g[k]))")
+  g.cell(row: 0, col: 2) = 5
+  io.print("no")

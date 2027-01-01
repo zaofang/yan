@@ -1,3 +1,4 @@
+use super::subscript::Head;
 use super::*;
 
 impl Lower<'_, '_, '_> {
@@ -8,6 +9,11 @@ impl Lower<'_, '_, '_> {
     pub(super) fn rhs_inner(&mut self, e: &j::Expr, want: Option<&Ty>) -> R<(Rhs, Ty)> {
         use j::ExprKind as K;
         let at = e.span;
+        match self.head_sub(e)? {
+            Some(Head::Place(e, sub)) => return self.under(sub, |l| l.rhs_inner(&e, want)),
+            Some(Head::Endless) => return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err)),
+            None => {}
+        }
         if let Some(a) = self.get_mut_alias(e) {
             return self.rhs_inner(&a, want);
         }

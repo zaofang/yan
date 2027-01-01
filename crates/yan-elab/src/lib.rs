@@ -70,6 +70,7 @@ pub mod std_since;
 mod std_traits;
 mod stdlib;
 mod stdsrc;
+mod subpre;
 mod sum_marks;
 mod supers;
 mod test_draws;
@@ -1375,6 +1376,7 @@ fn elaborate_linked_in(
     attrfn::expand(&mut m, &mut cx)?;
     dup_items::check(&mut m, &mut cx);
     derived::expand(&mut m, &mut cx);
+    subpre::expand(&mut m, &mut cx)?;
     if let Some(caps) = manifest.as_ref().and_then(|p| p.capabilities.as_ref()) {
         desugar::ceiling(&m, caps, &mut cx);
     }

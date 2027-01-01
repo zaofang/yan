@@ -988,6 +988,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1664 | a fused comprehension (R480) under a `for`, `any` or `all` computes each element when the loop takes it, on every backend: an element that panics does so at its turn, and one the loop does not reach is not computed; it is built first when its elements have an effect other than a panic or the body writes, moves or drops what they are computed from (RFC 0259 D1 and D2, #4837) | 13.2 |
 | R1665 | `@forbid(alloc)` accepts a list comprehension that is fused (R480, R1664) and is E900 at one that is built (RFC 0259 D3, #4837) | 5.5, 5.7 |
 | R1666 | drop specialization and reuse: `reuse x as Ctor` gives `x` the new value in the blocks of the old one, whose variant is known and whose owning fields have all moved (I001 otherwise); the drop of `x` moves up to a constructor of its type where no statement between can tell (RFC 0260, #4838) | 3.5, 5.3 |
+| R1667 | the arguments of a subscript and its code before the `yield` run where the use is evaluated, after the operands to its left and only if the use is reached; as a target, after the assigned value (RFC 0261 D1, #5155) | 4.4 |
+| R1668 | each use of a subscript checks its `pre` clauses, after its arguments and before its body, with panic kind `contract`; another clause on a subscript is refused (RFC 0261 D2, #5151) | 4.4, 8.5 |
 
 <!-- /rows -->
 

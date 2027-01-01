@@ -1,0 +1,58 @@
+-- spec: 4.4, 14.1
+-- rows: R1667, R457
+-- note: a subscript runs where its use is evaluated: after the operands to its left, in the arm, guard, loop condition or closure that holds it and nowhere else, and as a target after the assigned value (issue 5155)
+-- stdout:
+-- else
+-- 1 [0, 1]
+-- guard [0, 1, 3]
+-- [2, 1, 2]
+-- 2 [0, 1, 3, 1, 2]
+-- 6 6
+-- none
+-- b
+-- b
+-- [20, 1] 1 9
+
+type Item = { name: str, n: int }
+
+type Shelf = { items: List[Item] }
+
+sub item(s: Shelf, i: int) -> Item =
+  let at = i % s.items.len()
+  yield s.items[at]
+
+log(var out: List[int], v: int) -> int =
+  out.append(v)
+  v
+
+width(s: str, n: int) -> int = s.char_count() * n
+
+main() uses io =
+  var s = Shelf(items: [Item(name: "a", n: 1), Item(name: "bb", n: 2)])
+  var out: List[int] = []
+  if out.len() > 3
+    io.print("no")
+  else if out.len() > 0 and s.item(log(&out, 9)).n == 1
+    io.print("no")
+  else
+    io.print("else")
+  var i = 0
+  while s.item(log(&out, i)).n < 2
+    i += 1
+  io.print("\(i) \(out)")
+  match out.len()
+    1 if s.item(log(&out, 8)).n == 1 -> io.print("no")
+    2 if s.item(log(&out, 3)).name == "bb" -> io.print("guard \(out)")
+    _ -> io.print("no")
+  let ks = [0, 1, 2]
+  io.print("\(ks.map(k -> s.item(k + 1).name.char_count()))")
+  io.print("\(width(s.item(log(&out, 1)).name, s.item(log(&out, 2)).n)) \(out)")
+  io.print("\(log(&out, 5) + s.item(out.len()).n) \(out.len())")
+  let name = if i > 0 then "none" else s.item(log(&out, 7)).name.copy()
+  io.print(name)
+  for c in s.item(out.len() + log(&out, 7)).name.chars()
+    io.print("\(c)")
+  out = []
+  s.item(log(&out, 1)).n = log(&out, 20)
+  s.item(0).n = 9
+  io.print("\(out) \(s.item(1).n - 19) \(s.item(2).n)")

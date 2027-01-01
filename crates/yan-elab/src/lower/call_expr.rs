@@ -1,3 +1,4 @@
+use super::subscript::Head;
 use super::*;
 use yan_core::auto_traits::auto_traits;
 use yan_hir::raise::lenient::{FIND_ALL, FIND_ALL_TEXT};
@@ -30,6 +31,25 @@ impl Lower<'_, '_, '_> {
         at: Span,
         want: Option<&Ty>,
     ) -> R<(Rhs, Ty, Option<Ty>)> {
+        if self.has_subs() && matches!(f.kind, j::ExprKind::Attr(..)) {
+            let e = j::Expr {
+                kind: j::ExprKind::Call(Box::new(f.clone()), args.to_vec()),
+                span: at,
+                paren: false,
+            };
+            match self.head_sub(&e)? {
+                Some(Head::Place(e, sub)) => {
+                    return self.under(sub, |l| match &e.kind {
+                        j::ExprKind::Call(f, args) => l.call_expr(f, args, at, want),
+                        _ => l.rhs_inner(&e, want).map(|(r, t)| (r, t, None)),
+                    });
+                }
+                Some(Head::Endless) => {
+                    return Ok((Rhs::Atom(Atom::Lit(Literal::Unit, at)), Ty::Err, None));
+                }
+                None => {}
+            }
+        }
         self.unhandled();
         let r = self.call_expr_inner(f, args, at, want)?;
         // A call among the arguments was not handled either.

@@ -275,3 +275,4 @@ conformance case in the same PR set.
 | [0258](0258-rawcell-and-uninit.md) | `RawCell` and `Uninit` | accepted | R1661 to R1663 |
 | [0259](0259-elements-on-demand.md) | The elements of a fused comprehension, on demand | accepted | R1664, R1665 |
 | [0260](0260-reuse-of-a-dropped-value.md) | Reuse of a dropped value's blocks | accepted | R1666 |
+| [0261](0261-where-a-subscript-runs.md) | Where a subscript runs, and its `pre` | accepted | R1667, R1668 |
