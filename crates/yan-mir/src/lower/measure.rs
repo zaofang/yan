@@ -365,7 +365,7 @@ impl<'m> Fn<'_, 'm> {
         let params = {
             let mono = self.mono.borrow();
             let def = |id: FuncId| match mono.todo.get(id as usize) {
-                Some(Todo::Def(d)) => Some(*d),
+                Some(Todo::Def(d, _)) => Some(*d),
                 _ => None,
             };
             let (Some(me), Some(callee)) = (def(self.me as FuncId), def(func)) else {

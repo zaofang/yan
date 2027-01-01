@@ -115,8 +115,13 @@ pub(super) fn at<T>(r: R<T>, at: Span) -> R<T> {
 
 impl<'m> super::Fn<'_, 'm> {
     /// [`Self::func`]; a refusal in it is noted at `f`'s name when no statement was, and in `f`.
-    pub(super) fn func_located(self, f: &'m y::FnDef, item: Option<String>) -> R<Func> {
-        let r = self.func(f, item);
+    pub(super) fn func_located(
+        self,
+        f: &'m y::FnDef,
+        item: Option<String>,
+        served: &[super::Served],
+    ) -> R<Func> {
+        let r = self.func(f, item, served);
         if r.is_err() {
             ITEM.with(|i| {
                 i.borrow_mut().get_or_insert_with(|| f.path.join("."));

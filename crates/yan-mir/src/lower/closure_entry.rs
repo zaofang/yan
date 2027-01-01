@@ -59,6 +59,7 @@ impl<'m> Fn<'_, 'm> {
         for c in env.caps {
             let mut var = self.var(c.shape.clone());
             var.handler = c.handler;
+            var.served = c.served;
             let mut at = At::Words(block.clone(), word);
             word += if c.by_ref { 1 } else { var.locals.len() as u32 };
             let cell = c.by_ref.then(|| self.read(&at, &Shape::Scalar(Ty::Ptr)));

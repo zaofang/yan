@@ -195,6 +195,11 @@ impl<'m> Fn<'_, 'm> {
             // Only these handler identities can reach this shared lowering.
             (name == "fs").then_some("Fs")
         });
+        // A handler written in Yan is bound above, and only a capability in scope holds one.
+        var.served = match handler {
+            y::Atom::Name(n, _) if self.caps.contains_key(n) => self.served(n),
+            _ => Served::Host,
+        };
         self.copy_to(&var.locals.clone(), vec![h]);
         let outer = self.names.insert(name.to_owned(), var);
         if name == "rand" && !self.rands.iter().any(|n| n == name) {
@@ -243,7 +248,8 @@ impl<'m> Fn<'_, 'm> {
                     Operand::Int(k as i128),
                 ],
             );
-            let var = self.var(Shape::Scalar(I64));
+            let mut var = self.var(Shape::Scalar(I64));
+            var.served = old.served;
             self.copy_to(&var.locals.clone(), vec![b]);
             self.names.insert(n.clone(), var);
             saved.push((n.clone(), old));
