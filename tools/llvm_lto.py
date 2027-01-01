@@ -158,10 +158,14 @@ def libraries(yan: Path, tmp: Path) -> list[str]:
     kinds = (("staticlib", "l.a"), ("cdylib", "l.so"))
     for (kind, name), (host, yn) in product(kinds, (("host", "lib"), ("values", "values"))):
         lib, exe = tmp / name, tmp / kind
-        argv = [str(yan), "build", "--release", "--emit", kind, str(at / f"src/{yn}.yn")]
+        src = str(at / f"src/{yn}.yn")
+        argv = [str(yan), "build", "--release", "--emit", kind, src]
         subprocess.run([*argv, "-o", str(lib)], check=True)
+        bind = [str(yan), "bind", "--lang", "c", "-o", str(tmp / "lib.h"), src]
+        subprocess.run(bind, check=True)
         libs = ["-lpthread", "-ldl", "-lm"]
-        subprocess.run(["cc", str(at / f"{host}.c"), str(lib), *libs, "-o", str(exe)], check=True)
+        cc = ["cc", f"-I{tmp}", str(at / f"{host}.c"), str(lib), *libs, "-o", str(exe)]
+        subprocess.run(cc, check=True)
         ran = subprocess.run([str(exe)], capture_output=True, text=True)
         if ran.stdout != (at / f"{host}.out").read_text() or ran.returncode:
             bad.append(f"{host} {kind}: exit {ran.returncode}\n{ran.stdout}{ran.stderr}")

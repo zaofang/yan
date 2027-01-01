@@ -1018,6 +1018,8 @@ Every v0.3 change row and resolved SPEC\_QUESTION now lives in the body. `archiv
 | R1694 | `ffi/name.overlay.yag` adds to an import what the headers leave out, as a Yan Agent `def` for each function; a function, a parameter or a word that is not known ends the import (RFC 0270 D9) | 12.6 |
 | R1695 | an import pins its module, headers and overlay by digest in a `[[c_import]]` table of `yan.lock`, which other commands keep, and `yan audit` names a module that was edited since or whose overlay was (RFC 0270 D10) | 12.6, 19.1 |
 | R1696 | a module under `ffi/` may `use` the package's modules as one under `src/` does (RFC 0270 D7) | 12.6, 12.1 |
+| R1697 | `yan bind --lang c` writes the header of a library for C99, C11 and C++11: each export with its doc, what it takes and what frees what it wrote, each type with a compile-time check of its size, alignment and offsets, and the functions of a `yan_world` where an export takes one (RFC 0271 D1, D3, D4, D5) | 12.7, 18.1 |
+| R1698 | a type of a library is called in C by the package's name, or the file's without one, then its module and its own; Yan's own types have names that every header shares, each behind a guard (RFC 0271 D2) | 12.7 |
 
 <!-- /rows -->
 

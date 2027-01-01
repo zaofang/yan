@@ -1,0 +1,142 @@
+/* What C calls of the Yan library `shapes`. `yan bind --lang c` wrote it. */
+#ifndef SHAPES_H
+#define SHAPES_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Each type is checked to lie in memory as the library has it. */
+#ifndef YAN_LIES
+#if defined(__cplusplus)
+#define YAN_LIES(t, size, align) static_assert(sizeof(t) == size && alignof(t) == align, #t)
+#define YAN_LIES_AT(t, field, at) static_assert(offsetof(t, field) == at, #t "." #field)
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+#define YAN_LIES(t, size, align) _Static_assert(sizeof(t) == size && _Alignof(t) == align, #t)
+#define YAN_LIES_AT(t, field, at) _Static_assert(offsetof(t, field) == at, #t "." #field)
+#else
+#define YAN_LIES(t, size, align) extern char yan_lies[sizeof(t) == size ? 1 : -1]
+#define YAN_LIES_AT(t, field, at) extern char yan_lies[offsetof(t, field) == at ? 1 : -1]
+#endif
+#endif
+
+/* What an export may do outside the library. A new world grants nothing. */
+#ifndef YAN_WORLD
+#define YAN_WORLD
+typedef struct yan_world yan_world;
+#endif
+yan_world *yan_world_new(void);
+/* Grants a capability whole, by the name that `uses` has for it: "io", "fs", "env". */
+void yan_world_allow(yan_world *world, const char *cap);
+/* Grants "fs" to read this directory and what is in it, and nothing else. */
+void yan_world_allow_read(yan_world *world, const char *dir);
+/* Grants "env" for this variable. */
+void yan_world_allow_var(yan_world *world, const char *var);
+void yan_world_free(yan_world *world);
+
+#ifndef yan_str_IS_KNOWN
+#define yan_str_IS_KNOWN
+typedef struct yan_str {
+  char *ptr;
+  int64_t len;
+  int64_t cap;
+} yan_str;
+YAN_LIES(yan_str, 24, 8);
+YAN_LIES_AT(yan_str, len, 8);
+YAN_LIES_AT(yan_str, cap, 16);
+#endif
+
+/* A box, `w` wide and `h` high. */
+typedef struct shapes_plane_Box {
+  double w;
+  double h;
+  yan_str label;
+} shapes_plane_Box;
+YAN_LIES(shapes_plane_Box, 40, 8);
+YAN_LIES_AT(shapes_plane_Box, w, 0);
+YAN_LIES_AT(shapes_plane_Box, h, 8);
+YAN_LIES_AT(shapes_plane_Box, label, 16);
+
+/* The area of `b`. */
+double box_area(const shapes_plane_Box *b);
+
+typedef uint32_t shapes_Color;
+enum { shapes_Color_Red = 0, shapes_Color_Green = 1 };
+
+#ifndef yan_list_shapes_Color_IS_KNOWN
+#define yan_list_shapes_Color_IS_KNOWN
+typedef struct yan_list_shapes_Color {
+  shapes_Color *ptr;
+  int64_t len;
+  int64_t cap;
+} yan_list_shapes_Color;
+YAN_LIES(yan_list_shapes_Color, 24, 8);
+YAN_LIES_AT(yan_list_shapes_Color, len, 8);
+YAN_LIES_AT(yan_list_shapes_Color, cap, 16);
+#endif
+
+typedef struct shapes_Bad {
+  uint32_t tag;
+  union {
+    struct { int64_t index; } At;
+  } of;
+} shapes_Bad;
+YAN_LIES(shapes_Bad, 16, 8);
+YAN_LIES_AT(shapes_Bad, of.At.index, 8);
+enum { shapes_Bad_Empty = 0, shapes_Bad_At = 1 };
+
+/* The colors in `text`, one a letter.
+ * It returns 0, or 1 more than the `tag` of the `error` that it writes.
+ * `colors_free` frees what it wrote. */
+int32_t colors(const char *text, int64_t text_len, yan_list_shapes_Color *result, shapes_Bad *error);
+void colors_free(yan_list_shapes_Color *of);
+
+/* What can be drawn. */
+typedef struct shapes_Shape {
+  uint32_t tag;
+  union {
+    struct { shapes_plane_Box default_; yan_list_shapes_Color colors; } Tiled;
+  } of;
+} shapes_Shape;
+YAN_LIES(shapes_Shape, 72, 8);
+YAN_LIES_AT(shapes_Shape, of.Tiled.default_, 8);
+YAN_LIES_AT(shapes_Shape, of.Tiled.colors, 48);
+enum { shapes_Shape_Dot = 0, shapes_Shape_Tiled = 1, shapes_Shape_Nothing = 2 };
+
+/* How many of `shapes` are dots. */
+int64_t dots(const shapes_Shape *shapes, int64_t shapes_len, bool new_);
+
+#ifndef yan_option_i64_IS_KNOWN
+#define yan_option_i64_IS_KNOWN
+typedef struct yan_option_i64 {
+  bool has;
+  int64_t value;
+} yan_option_i64;
+YAN_LIES(yan_option_i64, 16, 8);
+YAN_LIES_AT(yan_option_i64, value, 8);
+#endif
+
+#ifndef yan_tuple2_u8_char_IS_KNOWN
+#define yan_tuple2_u8_char_IS_KNOWN
+typedef struct yan_tuple2_u8_char {
+  uint8_t _0;
+  uint32_t _1;
+} yan_tuple2_u8_char;
+YAN_LIES(yan_tuple2_u8_char, 8, 4);
+YAN_LIES_AT(yan_tuple2_u8_char, _0, 0);
+YAN_LIES_AT(yan_tuple2_u8_char, _1, 4);
+#endif
+
+/* Writes `n` and the label of `b`.
+ * It takes what `b` has and leaves it empty. */
+void tell(const yan_world *world, const yan_option_i64 *n, shapes_plane_Box *b, yan_tuple2_u8_char *result);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

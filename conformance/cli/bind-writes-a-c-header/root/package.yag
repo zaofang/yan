@@ -1,0 +1,6 @@
+package: Package = Package(
+    name="@conf/shapes",
+    version="0.1.0",
+    yan="1.x",
+    edition="next",
+)

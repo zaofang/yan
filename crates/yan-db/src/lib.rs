@@ -1158,6 +1158,13 @@ pub fn file_of_item<'a>(files: &'a [(String, PathBuf)], item: &str) -> Option<&'
         .map(|(_, f)| f.as_path())
 }
 
+/// The name of the package that `source` is of.
+pub fn package_name(db: &dyn Db, source: &Path) -> Option<String> {
+    owner(PackageGraph::get(db).packages(db), source)?
+        .name
+        .clone()
+}
+
 /// Whether the program at `source` has the profile `embedded` (17.1).
 pub fn embedded(db: &dyn Db, source: &Path) -> bool {
     graph::embedded(PackageGraph::get(db).packages(db), source)

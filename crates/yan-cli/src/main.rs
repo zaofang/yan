@@ -9,6 +9,7 @@ mod all_targets;
 mod artifact;
 mod audit;
 mod bench;
+mod bind;
 mod build;
 mod closure;
 mod coverage;
@@ -485,6 +486,15 @@ enum Command {
     Import {
         #[arg(long, required = true)]
         python: bool,
+        file: PathBuf,
+    },
+    /// Write what another language needs to call the `@export` functions of a library (12.7).
+    Bind {
+        #[arg(long, value_enum)]
+        lang: bind::Lang,
+        /// The file to write; standard output without it.
+        #[arg(short, long)]
+        output: Option<PathBuf>,
         file: PathBuf,
     },
     /// The Yan side of a C library (12.6).
@@ -1239,6 +1249,9 @@ fn run(cli: Cli) -> ExitCode {
         }
         Command::Export { file, .. } => export::run(&file),
         Command::Import { file, .. } => pyimport::run(&file),
+        Command::Bind { lang, output, file } => {
+            bind::run(&file, lang, output, Level::Check.database(false, false))
+        }
         Command::Ffi { command } => ffi::run(command),
         Command::Grammar { surface, format } => {
             let g = match surface {

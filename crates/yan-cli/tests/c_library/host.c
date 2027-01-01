@@ -1,16 +1,7 @@
 #include <pthread.h>
-#include <stdbool.h>
-#include <stdint.h>
 #include <stdio.h>
 
-double yan_mix(uint8_t, double, bool, double);
-int8_t yan_neg(int8_t);
-void yan_say(int32_t);
-int64_t yan_start(void);
-int64_t yan_both(int64_t);
-int64_t yan_natural(int64_t);
-int64_t yan_deep(int64_t);
-int64_t yan_six(int64_t);
+#include "lib.h"
 
 static void *start(void *at) {
   int64_t s = 0;

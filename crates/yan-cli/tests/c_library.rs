@@ -33,6 +33,16 @@ fn build(file: &str, args: &[&str], out: &Path) -> Output {
         .unwrap()
 }
 
+/// Writes the header of `src/yn` as `lib.h` in `dir`.
+fn bound(yn: &str, dir: &Path) -> Output {
+    Command::new(common::yan())
+        .args(["bind", "--lang", "c", "-o"])
+        .arg(dir.join("lib.h"))
+        .arg(Path::new(DIR).join("src").join(yn))
+        .output()
+        .unwrap()
+}
+
 /// The program of `host.c`, linked with the library of `src/lib.yn` that `kind` names.
 fn host(dir: &Path, kind: &str) -> (PathBuf, PathBuf) {
     linked("host.c", "lib.yn", dir, kind)
@@ -42,8 +52,12 @@ fn linked(c: &str, yn: &str, dir: &Path, kind: &str) -> (PathBuf, PathBuf) {
     let lib = dir.join(if kind == "cdylib" { "l.so" } else { "l.a" });
     let built = build(yn, &["--emit", kind], &lib);
     assert!(built.status.success(), "{kind}: {}", text(&built.stderr));
+    let header = bound(yn, dir);
+    assert!(header.status.success(), "{}", text(&header.stderr));
     let exe = dir.join("host");
     let linked = Command::new("cc")
+        .args(["-std=gnu11", "-Wall", "-Werror", "-I"])
+        .arg(dir)
         .arg(Path::new(DIR).join(c))
         .arg(&lib)
         .args(["-lpthread", "-ldl", "-lm", "-o"])
@@ -109,6 +123,40 @@ fn values_cross_in_memory() {
             assert!(
                 said.starts_with("panic(conversion") && said.contains(says),
                 "{wrong}: {said}"
+            );
+        }
+    }
+}
+
+/// Each header that `yan bind` writes is C99, C11 and C++, and its types lie as its asserts say.
+#[test]
+fn a_header_is_of_c_and_of_cpp() {
+    for yn in ["lib.yn", "values.yn", "world.yn"] {
+        let dir = tempfile::tempdir().unwrap();
+        let header = bound(yn, dir.path());
+        assert!(header.status.success(), "{}", text(&header.stderr));
+        let twice = "#include \"lib.h\"\n#include \"lib.h\"\nint one;\n";
+        for (file, standard) in [("a.c", "c99"), ("a.c", "c11"), ("a.cc", "c++11")] {
+            std::fs::write(dir.path().join(file), twice).unwrap();
+            let out = Command::new("cc")
+                .arg(format!("-std={standard}"))
+                .args([
+                    "-Wall",
+                    "-Wextra",
+                    "-Werror",
+                    "-pedantic",
+                    "-c",
+                    file,
+                    "-o",
+                    "a.o",
+                ])
+                .current_dir(dir.path())
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{yn} {standard}: {}",
+                text(&out.stderr)
             );
         }
     }

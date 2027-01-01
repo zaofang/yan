@@ -1,0 +1,8 @@
+--- A box, `w` wide and `h` high.
+pub type Box = { pub w: float, pub h: float, pub label: str }
+
+--- The area of `b`.
+@export(name: "box_area")
+pub area(b: Box) -> float =
+  ex area(Box(w: 2.0, h: 3.0, label: "")) == 6.0
+  b.w * b.h

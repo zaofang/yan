@@ -1,0 +1,35 @@
+use plane
+
+pub type Color = Red() | Green()
+
+--- What can be drawn.
+pub type Shape = Dot() | Tiled(default: plane.Box, colors: List[Color]) | Nothing(of: ())
+
+pub type Bad = Empty() | At(index: int)
+
+--- The colors in `text`, one a letter.
+@export
+pub colors(text: StrView) -> List[Color] fail Bad =
+  ex colors("rg")? == [Red(), Green()]
+  if text.byte_len() == 0
+    fail Empty()
+  var out: List[Color] = []
+  for c in text.copy().chars()
+    out.append(if c == "r" then Red() else Green())
+  out
+
+--- How many of `shapes` are dots.
+@export
+pub dots(shapes: View[Shape], new: bool) -> int =
+  ex dots([Dot()], new: False) == 1
+  var n = if new then 0 else 0
+  for s in shapes
+    if s is Dot()
+      n += 1
+  n
+
+--- Writes `n` and the label of `b`.
+@export
+pub tell(n: int?, take b: plane.Box) -> (u8, char) uses io =
+  io.print("\(n) \(b.label)")
+  (1, "a")

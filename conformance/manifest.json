@@ -54092,6 +54092,38 @@
    }
   },
   {
+   "path": "cli/bind-writes-a-c-header",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "12.7",
+    "18.1"
+   ],
+   "rows": [
+    "R1697",
+    "R1698"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "12.7, 18.1",
+    "rows": [
+     "R1697",
+     "R1698"
+    ],
+    "note": "An export of each module; names that C++ keeps (`default`, `new`) get `_`; a variant with no bytes has no struct; `yan_list_shapes_Color` and the others of Yan have guards",
+    "commands": [
+     [
+      "bind",
+      "--lang",
+      "c",
+      "src/lib.yn"
+     ]
+    ],
+    "milestone": "M2a"
+   }
+  },
+  {
    "path": "cli/build-c-library",
    "kind": "cli",
    "milestone": "M2",

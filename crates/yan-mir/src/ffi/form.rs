@@ -215,10 +215,17 @@ impl Export {
     /// What the function writes where C says: its result when no register holds it or the function
     /// can fail, then its error when that is more than its number.
     pub fn by_address(&self) -> impl Iterator<Item = &Form> {
-        let whole = self.fails.is_some() || !self.ret.in_register();
-        let ret = Some(&self.ret).filter(|f| whole && **f != Form::Unit);
-        let err = self.fails.as_ref().filter(|f| !matches!(f, Form::Tag(_)));
+        let ret = self.writes_ret().then_some(&self.ret);
+        let err = self.fails.as_ref().filter(|_| self.writes_err());
         ret.into_iter().chain(err)
+    }
+
+    pub fn writes_ret(&self) -> bool {
+        self.ret != Form::Unit && (self.fails.is_some() || !self.ret.in_register())
+    }
+
+    pub fn writes_err(&self) -> bool {
+        (self.fails.as_ref()).is_some_and(|f| !matches!(f, Form::Tag(_)))
     }
 
     /// Whether C passes a `yan_world` first.
