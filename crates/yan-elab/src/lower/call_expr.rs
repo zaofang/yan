@@ -683,6 +683,8 @@ impl Lower<'_, '_, '_> {
                 if let j::ExprKind::Name(c) = &b.kind
                     && !self.value_bound(c)
                     && (self.sig.caps.contains(c) || self.handlers.contains(c) || c == "io")
+                    // `log.InfoLevel()` is the variant also where `log` is a capability, which has no such operation.
+                    && self.std_variant(c, m).is_none()
                 {
                     return self.cap_call(c, m, *name_at, args, at);
                 }

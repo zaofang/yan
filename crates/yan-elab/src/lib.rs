@@ -296,9 +296,15 @@ impl Globals {
 
     /// The Core path of variant `v` of sum `sum`: the bare name where it names that variant in
     /// the module, else `[sum, v]` (R799), as for a variant two sums share, or one of a std
-    /// copy whose name the module's own sum takes (R1498, #4125).
+    /// copy whose name the module's own sum or record takes (R1498, #4125).
     pub(crate) fn variant_path(&self, v: &str, sum: &str) -> Vec<String> {
-        if self.variant_of.get(v).is_some_and(|s| s == sum) && !self.shared_variants.contains(v) {
+        let record = self.records.contains_key(v)
+            && !self.std_records.contains(v)
+            && self.std_sums.contains(sum);
+        if self.variant_of.get(v).is_some_and(|s| s == sum)
+            && !self.shared_variants.contains(v)
+            && !record
+        {
             vec![v.to_owned()]
         } else {
             vec![sum.to_owned(), v.to_owned()]
