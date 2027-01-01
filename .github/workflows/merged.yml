@@ -24,7 +24,7 @@ jobs:
           BODY: ${{ github.event.pull_request.body }}
           SHA: ${{ github.event.pull_request.merge_commit_sha }}
         run: |
-          set -eu
+          set -euo pipefail
           refs=$(printf '%s' "$BODY" | grep -oEi '(closes|fixes|resolves|refs|part of) +#[0-9]+' | grep -oE '[0-9]+' | sort -un || true)
           for n in $refs; do
             [ "$n" = "$PR" ] && continue
@@ -32,11 +32,16 @@ jobs:
           done
           line="- #$PR ${TITLE//$'\n'/ } (${SHA:0:9})"
           marker='<!-- merge-log -->'
+          # The newest log comment. One over 60,000 bytes is full: GitHub and the argument list of a
+          # command both have a limit, so the log goes on in a new comment.
           id=$(gh api "repos/$GITHUB_REPOSITORY/issues/449/comments" --paginate \
-            --jq "[.[] | select(.user.type==\"Bot\" and (.body | startswith(\"$marker\")))][0].id // empty")
-          if [ -n "$id" ]; then
-            old=$(gh api "repos/$GITHUB_REPOSITORY/issues/comments/$id" --jq .body)
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$old"$'\n'"$line"
+            --jq ".[] | select(.user.type==\"Bot\" and (.body | startswith(\"$marker\"))) | .id" | tail -n 1)
+          log="$RUNNER_TEMP/merge-log"
+          [ -z "$id" ] || gh api "repos/$GITHUB_REPOSITORY/issues/comments/$id" --jq .body > "$log"
+          if [ -n "$id" ] && [ "$(wc -c < "$log")" -lt 60000 ]; then
+            printf '%s\n' "$line" >> "$log"
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@"$log"
           else
-            gh issue comment 449 --repo "$GITHUB_REPOSITORY" --body "$marker"$'\n'"Merge log"$'\n'"$line"
+            printf '%s\nMerge log\n%s\n' "$marker" "$line" > "$log"
+            gh issue comment 449 --repo "$GITHUB_REPOSITORY" --body-file "$log"
           fi
