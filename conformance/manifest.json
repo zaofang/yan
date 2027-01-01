@@ -12024,6 +12024,45 @@
    ]
   },
   {
+   "path": "yag/fail/types/e201_test_default_of_another_type.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R1639"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E201",
+     "line": 10,
+     "col": 24
+    },
+    {
+     "code": "E201",
+     "line": 13,
+     "col": 23
+    },
+    {
+     "code": "E200",
+     "line": 16,
+     "col": 24
+    },
+    {
+     "code": "E200",
+     "line": 19,
+     "col": 25
+    },
+    {
+     "code": "E201",
+     "line": 26,
+     "col": 18
+    }
+   ]
+  },
+  {
    "path": "yag/fail/types/e201_uint128_negative_literal.yag",
    "kind": "fail",
    "milestone": "M1",
@@ -12076,6 +12115,35 @@
      "code": "E202",
      "line": 9,
      "col": 12
+    }
+   ]
+  },
+  {
+   "path": "yag/fail/types/e202_type_argument_count.yag",
+   "kind": "fail",
+   "milestone": "M1",
+   "spec": [
+    "10.1"
+   ],
+   "rows": [
+    "R1641"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E202",
+     "line": 15,
+     "col": 23
+    },
+    {
+     "code": "E202",
+     "line": 16,
+     "col": 24
+    },
+    {
+     "code": "E201",
+     "line": 17,
+     "col": 29
     }
    ]
   },
@@ -16204,6 +16272,22 @@
    "stdout": "",
    "exit": 101,
    "panic": "contract: a failure outside the declared fail type"
+  },
+  {
+   "path": "yag/run/generics/explicit_type_arguments.yag",
+   "kind": "run",
+   "milestone": "M1",
+   "spec": [
+    "10.1",
+    "13.2"
+   ],
+   "rows": [
+    "R1641"
+   ],
+   "flags": [],
+   "expect": [],
+   "stdout": "7\n[]\n('1', 2)\n[1.0, 2.0]\nNone\n",
+   "exit": 0
   },
   {
    "path": "yag/run/generics/function_nat_parameter_in_types.yag",
@@ -35151,6 +35235,37 @@
     {
      "code": "E146",
      "line": 15,
+     "col": 1
+    }
+   ]
+  },
+  {
+   "path": "yir/fail/e146_draws_gives_no_argument.yir",
+   "kind": "fail",
+   "milestone": "M0",
+   "spec": [
+    "3.5",
+    "18.4"
+   ],
+   "rows": [
+    "R1639",
+    "R1354"
+   ],
+   "flags": [],
+   "expect": [
+    {
+     "code": "E146",
+     "line": 21,
+     "col": 1
+    },
+    {
+     "code": "E146",
+     "line": 28,
+     "col": 1
+    },
+    {
+     "code": "E146",
+     "line": 34,
      "col": 1
     }
    ]
@@ -56573,6 +56688,32 @@
    }
   },
   {
+   "path": "cli/test-assume-note-target",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R1637"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R1637"
+    ],
+    "note": "`assume` discards a case, `note` shows with the reported case alone, `target` steers and a score that is not finite is a `contract` panic; outside a property test `assume(False)` panics with kind `assert`",
+    "command": [
+     "test",
+     "--no-cache"
+    ],
+    "exit": 1,
+    "milestone": "M2a"
+   }
+  },
+  {
    "path": "cli/test-bench-baseline",
    "kind": "cli",
    "milestone": "M1",
@@ -56735,6 +56876,33 @@
      "--no-cache"
     ],
     "milestone": "M1"
+   }
+  },
+  {
+   "path": "cli/test-draws-newtype-ranges",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "18.4",
+    "14.1"
+   ],
+   "rows": [
+    "R1640"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4, 14.1",
+    "rows": [
+     "R1640"
+    ],
+    "note": "a property test draws an integer with a `where` clause inside the ranges that its comparisons with constants leave, so one value in the whole type is found, and shrinks toward the one nearest zero",
+    "command": [
+     "test",
+     "--no-cache"
+    ],
+    "exit": 1,
+    "milestone": "M2a"
    }
   },
   {
@@ -57200,6 +57368,95 @@
      ".yan/found/8b911e0650c5489eb2a8436b49fcaa04c19cb790c01cf29616dd0b71fed8250b-b0bb84aa64bb4451.toml",
      ".yan/examples/8b911e0650c5489eb2a8436b49fcaa04c19cb790c01cf29616dd0b71fed8250b"
     ],
+    "milestone": "M2a"
+   }
+  },
+  {
+   "path": "cli/test-gen-default-panics",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R1639",
+    "R1638"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R1639",
+     "R1638"
+    ],
+    "note": "a panic of a parameter's default, such as the contract of `gen.ints` with an empty range, fails its test and shows the arguments drawn before it; the other tests run",
+    "command": [
+     "test",
+     "--no-cache"
+    ],
+    "exit": 1,
+    "milestone": "M2a"
+   }
+  },
+  {
+   "path": "cli/test-gen-defaults",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R1638",
+    "R1639",
+    "R301"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R1638",
+     "R1639",
+     "R301"
+    ],
+    "note": "a test's parameter takes its value from the generator its default is, `gen.ints` to `gen.just` with `map` and `filter`, or is the value its default is; each failure shrinks inside its generator to the bound nearest zero, the shortest text or list and the first element",
+    "command": [
+     "test",
+     "--no-cache"
+    ],
+    "exit": 1,
+    "milestone": "M2a"
+   }
+  },
+  {
+   "path": "cli/test-gen-defaults-ub",
+   "kind": "cli",
+   "milestone": "M2a",
+   "spec": [
+    "18.4"
+   ],
+   "rows": [
+    "R1638",
+    "R1639",
+    "R1496"
+   ],
+   "flags": [],
+   "expect": [],
+   "expect_toml": {
+    "spec": "18.4",
+    "rows": [
+     "R1638",
+     "R1639",
+     "R1496"
+    ],
+    "note": "under `yan test --ub` the generators a test in Yan names draw and shrink as they do in a plain run",
+    "command": [
+     "test",
+     "--no-cache",
+     "--ub"
+    ],
+    "exit": 1,
     "milestone": "M2a"
    }
   },

@@ -1,0 +1,6 @@
+spec = "18.4"
+rows = ["R1637"]
+note = "`assume` discards a case, `note` shows with the reported case alone, `target` steers and a score that is not finite is a `contract` panic; outside a property test `assume(False)` panics with kind `assert`"
+command = ["test", "--no-cache"]
+exit = 1
+milestone = "M2a"

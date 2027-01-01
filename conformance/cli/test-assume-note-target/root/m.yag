@@ -1,0 +1,23 @@
+"""`assume`, `note` and `target` of std.test."""
+
+def test_assume(n: int):
+    assume(n % 2 == 0)
+    assert n % 2 == 0
+
+
+def test_note(n: int):
+    note(f"n is {n}")
+    assert n < 7
+
+
+def test_target(n: int = gen.ints(0, 1_000_000)):
+    target(float(n))
+    assert n >= 0
+
+
+def test_target_not_finite(n: int):
+    target(1.0 / 0.0)
+
+
+def test_assume_outside():
+    assume(False)

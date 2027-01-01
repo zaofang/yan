@@ -1,0 +1,130 @@
+--- Generators of property test arguments (18.4, R301; RFC 0131). A test parameter's default is its
+--- generator: `k: int = gen.ints(1, 8)`. Each reads the case's choice sequence, so a failing case
+--- shrinks through every one of them, `map` and `filter` included.
+
+--- A reader of the case's choice sequence that yields a `T`.
+@since("1.0")
+pub type Gen[T] = { draw: () -> T }
+
+--- The generator derived for `T` (R301), which a parameter with no default has. The generators of
+--- a test are written with the derived one in the place of each call (`yan_core::arbitrary`).
+@since("1.0")
+pub any[T]() -> Gen[T] =
+  Gen(draw: () -> gen.undrawn[T]())
+
+undrawn[T]() -> T =
+  unreachable
+
+--- `v`, each time.
+@since("1.0")
+pub just[T](take v: T) -> Gen[T] =
+  Gen(draw: () -> v)
+
+--- An int from `lo` to `hi`, both included; it shrinks toward the one nearest zero.
+@since("1.0")
+pub ints(lo: int, hi: int) -> Gen[int] =
+  pre lo <= hi
+  Gen(draw: () -> gen.int_in(lo, hi))
+
+--- A finite float from `lo` to `hi`, both included; it shrinks toward the one nearest zero, and
+--- toward whole numbers.
+@since("1.0")
+pub floats(lo: float, hi: float) -> Gen[float] =
+  pre lo <= hi
+  pre math.is_finite(lo)
+  pre math.is_finite(hi)
+  Gen(draw: () -> gen.float_in(lo, hi))
+
+--- An element of `xs`; it shrinks toward the first.
+@since("1.0")
+pub sampled[T](take xs: List[T]) -> Gen[T] =
+  pre xs.len() > 0
+  let last = (xs.len() - 1) as u64
+  Gen(draw: () -> xs[gen.choice(0, last) as int])
+
+--- A list of `min_len` to `max_len` values of `of`; it shrinks toward a shorter list of smaller
+--- elements.
+@since("1.0")
+pub lists[T](take of: Gen[T], min_len: int = 0, max_len: int = 32) -> Gen[List[T]] =
+  pre 0 <= min_len
+  pre min_len <= max_len
+  let one = of.draw
+  Gen(draw: () -> gen.list_of(one, lo: min_len, hi: max_len))
+
+--- A string of `min_len` to `max_len` characters of `alphabet`, or of any characters when it is
+--- empty; it shrinks toward a shorter one of earlier characters.
+@since("1.0")
+pub text(alphabet: str = "", min_len: int = 0, max_len: int = 32) -> Gen[str] =
+  pre 0 <= min_len
+  pre min_len <= max_len
+  let from = if alphabet == "" then gen.any[char]() else gen.sampled(alphabet.chars().collect())
+  let one = from.draw
+  Gen(draw: () -> "".join(gen.list_of(one, lo: min_len, hi: max_len).map(c -> str(c))))
+
+--- `f` of a value of `self`.
+@since("1.0")
+pub map[T, U](take self: Gen[T], take f: (T) -> U) -> Gen[U] =
+  let one = self.draw
+  Gen(draw: () -> f(one()))
+
+--- A value of `self` that `p` holds for, drawn again until one does; a case that finds none in 100
+--- draws is discarded.
+@since("1.0")
+pub filter[T](take self: Gen[T], take p: (T) -> bool) -> Gen[T] =
+  let one = self.draw
+  Gen(draw: () -> gen.holding(one, p))
+
+--- The value a test takes from `g`, its parameter's default.
+drawn[T](take g: Gen[T]) -> T =
+  let one = g.draw
+  one()
+
+int_in(lo: int, hi: int) -> int =
+  let from = if lo > 0 then lo else if hi < 0 then hi else 0
+  let up = (hi as i128 - from as i128) as u64
+  let down = (from as i128 - lo as i128) as u64
+  let side = gen.choice(0, if up > 0 and down > 0 then 1 else 0)
+  let below = side == 1 or up == 0
+  let n = gen.choice(1, if below then down else up) as i128
+  (from as i128 + (if below then -n else n)) as int
+
+float_in(lo: float, hi: float) -> float =
+  let up = if hi > 0.0 then hi else 0.0
+  let down = if lo < 0.0 then -lo else 0.0
+  let side = gen.choice(0, if up > 0.0 and down > 0.0 then 1 else 0)
+  if side == 1 or (up == 0.0 and down > 0.0)
+    return -gen.magnitude_in(if hi < 0.0 then -hi else 0.0, down)
+  gen.magnitude_in(if lo > 0.0 then lo else 0.0, up)
+
+--- A float from `a` to `b`, neither negative: a whole number half of the time, else one of 2**53
+--- evenly spaced points or any float of the range, each size as likely.
+magnitude_in(a: float, b: float) -> float =
+  let how = gen.choice(0, 3)
+  let first = math.ceil(a)
+  let last = math.minimum(math.floor(b), 9007199254740992.0)
+  if how < 2 and first <= last
+    return first + gen.choice(1, trunc_as[u64](last - first)) as float
+  if how < 3
+    let part = gen.choice(0, 9007199254740992) as float / 9007199254740992.0
+    return math.minimum(a + (b - a) * part, b)
+  math.from_bits(math.to_bits(a) + gen.choice(1, math.to_bits(b) - math.to_bits(a)))
+
+list_of[T](one: () -> T, lo: int, hi: int) -> List[T] =
+  var xs: List[T] = []
+  while xs.len() < hi
+    if xs.len() >= lo and gen.choice(0, 7) == 0
+      break
+    let _ = gen.choice(3, 0)
+    xs.append(one())
+  xs
+
+holding[T](one: () -> T, p: (T) -> bool) -> T =
+  var tries = 1
+  loop
+    let v = one()
+    if p(v)
+      return v
+    if tries == 100
+      let _ = gen.choice(5, 0)
+      return v
+    tries += 1

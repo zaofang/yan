@@ -1,0 +1,25 @@
+"""Defaults that panic: the test they belong to fails."""
+
+def half(n: int) -> int:
+    pre n % 2 == 0
+    return n // 2
+
+
+def test_empty_range(a: int = 1, k: int = gen.ints(3, 2)):
+    assert k > a
+
+
+def test_own_contract(k: int = half(3)):
+    assert k == 1
+
+
+def nothing() -> list[str]:
+    return []
+
+
+def test_nothing_to_pick(s: str = gen.sampled(nothing())):
+    assert s == ""
+
+
+def test_fine(k: int = half(4)):
+    assert k == 2

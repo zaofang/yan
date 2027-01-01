@@ -1,0 +1,4 @@
+FAIL m.test_note (proposed) failed: assert failed at m.yag:10: `n < 7`; left is 7, right is 7 | counterexample: n = 7 | output: n is 7 | repro: yan test --only m.test_note
+FAIL m.test_target_not_finite (proposed) failed: panic(contract): target score inf is not finite | counterexample: n = 0 | repro: yan test --only m.test_target_not_finite
+FAIL m.test_assume_outside (proposed) failed: panic assert: assume(False) outside a property test | repro: yan test --only m.test_assume_outside
+2 of 5 tests passed

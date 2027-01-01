@@ -1,0 +1,17 @@
+# spec: 10.1
+# rows: R1641
+# note: a call that writes type arguments writes one for each type parameter of the function; another number is E202 at the list, and an argument of another type than they give is E201 (#4462)
+# expect: E202 at 15:23
+# expect: E202 at 16:24
+# expect: E201 at 17:29
+
+def pair[A, B](a: A, b: B) -> tuple[A, B]:
+    return (a, b)
+
+def ident[A](a: A) -> A:
+    return a
+
+def main() uses io:
+    io.print(str(pair[int](1, 2)))
+    io.print(str(ident[int, int](1)))
+    io.print(str(ident[int]("a")))

@@ -2181,7 +2181,7 @@ fn run_program(
             }
         }
     } else {
-        match interp_module(&name, module) {
+        match yan_opt::interp_module(&name, module) {
             Ok(m) => {
                 optimized = m;
                 &optimized
@@ -2231,30 +2231,6 @@ fn run_exit(
         }
         Err(Stop::Unsupported(what)) => tool_failure(&format!("not supported yet: {what}")),
         Err(Stop::Limit(what)) => tool_failure(&format!("stage-0 {what} limit at run time")),
-    }
-}
-
-/// The module the interpreter runs for `module`: its instances made and its drops elaborated.
-/// It runs monomorphized where erased types would change a result: impls of generic types,
-/// a generic sum at a float or a sized integer (#2925, #2939), a cluster group opened at a
-/// type parameter, whose element type identity is the instance (R1450), an `assert` of a
-/// comparison at a type parameter, whose message shows each side as its instance type says
-/// (R1492), and a dict indexed at a type parameter, whose missing key is shown the same way.
-pub(crate) fn interp_module(
-    name: &str,
-    module: &yan_core::ast::Module,
-) -> Result<yan_core::ast::Module, yan_opt::Error> {
-    let refined = yan_opt::check_refined(module)?;
-    let module = refined.as_ref().unwrap_or(module);
-    if yan_opt::has_instance_impls(module)
-        || yan_opt::has_typed_generic_sums(module)
-        || yan_opt::has_generic_groups(module)
-        || yan_opt::has_generic_asserts(module)
-        || yan_opt::has_generic_key_index(module)
-    {
-        yan_opt::monomorphize(name, module).and_then(|m| yan_opt::elaborate_drops(&m))
-    } else {
-        yan_opt::elaborate_drops(module)
     }
 }
 
@@ -2843,7 +2819,7 @@ main() uses io =
                 .expect("hashed")
                 .identity
                 .group;
-            let run_m = interp_module("t.yir", &m).expect("elaborates");
+            let run_m = yan_opt::interp_module("t.yir", &m).expect("elaborates");
             let named = |r: Result<_, yan_interp::Stop>, how: &str| {
                 let Err(yan_interp::Stop::Panic(p)) = r else {
                     panic!("expected a panic, {how}")

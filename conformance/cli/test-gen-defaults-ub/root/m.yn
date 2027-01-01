@@ -1,0 +1,24 @@
+-- Parameters whose defaults are their generators, on the checked interpreter.
+
+type Shade = Dark() | Lit(level: int)
+
+pairs(top: int) -> Gen[List[int]] =
+  gen.lists(gen.ints(0, top), min_len: 2, max_len: 2)
+
+test_fixed(k: u8 = 7, x: float = gen.floats(0.25, 0.75)) =
+  assert k == 7 and 0.25 <= x and x <= 0.75
+
+test_pairs(xs: List[int] = pairs(100)) =
+  assert xs[0] + xs[1] < 1 or xs[0] + xs[1] >= 1
+
+test_order(xs: List[int] = pairs(100)) =
+  assert xs[0] <= xs[1]
+
+test_shade(s: Shade = gen.any[Shade]().filter(s -> s != Dark())) =
+  if s is Lit(n)
+    assert n < 5
+  else
+    assert False
+
+test_scaled(k: int = gen.ints(1, 20).map(k -> k * 5)) =
+  assert k < 50

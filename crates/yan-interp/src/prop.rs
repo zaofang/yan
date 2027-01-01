@@ -11,7 +11,7 @@ use std::io::Write;
 use std::rc::Rc;
 
 use yan_core::arbitrary::{self, kind};
-use yan_core::ast::{FnDef, ItemKind, Module, Param, Type};
+use yan_core::ast::{FnDef, Item, ItemKind, Module, Param};
 use yan_rt::cov::Trace;
 use yan_rt::rand::{ChaCha8, below, split};
 use yan_std::registry::{Id, id::*};
@@ -296,7 +296,11 @@ pub fn shown_args(m: &Module, f: &str, choices: &[u64]) -> R<Vec<String>> {
         let mut spent = 0;
         let mut g = Gen::new(m, m, f, Limits::default(), &mut spent);
         let mut args = Vec::new();
-        g.generate(choices, None, &mut args).map(|_| args)
+        match g.generate(choices, None, &mut args) {
+            // A default that panicked has no value: those before it are shown.
+            Ok(_) | Err(Stop::Panic(_)) => Ok(args),
+            Err(e) => Err(e),
+        }
     })
     .unwrap_or_else(|| super::unsupported("the interpreter crashed"))
 }
@@ -458,9 +462,11 @@ pub(crate) struct Gen<'m, 's> {
     pub(crate) limits: Limits,
     heap_base: usize,
     pub(crate) spent: &'s mut u64,
-    /// The bound of each choice the last drawing drew, from the last one that finished; the
+    /// The bound of each choice the last drawing drew, from the last that finished or panicked; the
     /// next one replaces them as it finishes, before the test runs.
     pub(crate) bounds: Vec<u64>,
+    /// The choices drawn by a drawing that panicked.
+    stopped: Vec<u64>,
     /// The derived generators of the test's value parameters, or why there are none.
     arb: Result<Rc<Arb>, String>,
 }
@@ -478,27 +484,25 @@ struct Arb {
 impl Arb {
     /// The generators of the value parameters of `fn f` of `m`.
     fn derive(m: &Module, f: &str) -> Result<Arb, String> {
-        let types: Vec<Type> = test_fn(m, f)
-            .map(|d| {
-                d.params
-                    .iter()
-                    .filter_map(|p| match p {
-                        Param::Value { ty, .. } => Some(ty.clone()),
-                        Param::Cap { .. } => None,
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        let a = arbitrary::derive(m, &types)?;
+        let params = test_item(m, f).map(arbitrary::params).unwrap_or_default();
+        let a = arbitrary::derive(m, &params)?;
+        let optimized = (a.code)
+            .then(|| yan_opt::interp_module(f, &a.module))
+            .transpose()
+            .map_err(|e| match e {
+                yan_opt::Error::Diag(d) => d.render_line(None),
+                yan_opt::Error::Unsupported(w) => w,
+            })?;
+        let module = optimized.unwrap_or_else(|| a.module.clone());
         let program = compile::compile_for(
-            &a.module,
+            &module,
             &a.module,
             None,
             yan_core::build_mode::BuildMode::CheckedAll,
         )
         .map_err(|e| e.to_string())?;
         Ok(Arb {
-            module: a.module,
+            module,
             program,
             params: a.params,
             missing: a.missing.into(),
@@ -533,11 +537,15 @@ impl Arb {
 }
 
 /// The last `fn f` of `m`.
+fn test_item<'m>(m: &'m Module, f: &str) -> Option<&'m Item> {
+    (m.items.iter().rev()).find(|i| matches!(&i.kind, ItemKind::Fn(d) if d.path.join(".") == f))
+}
+
 fn test_fn<'m>(m: &'m Module, f: &str) -> Option<&'m FnDef> {
-    m.items.iter().rev().find_map(|i| match &i.kind {
-        ItemKind::Fn(d) if d.path.join(".") == f => Some(d),
+    match &test_item(m, f)?.kind {
+        ItemKind::Fn(d) => Some(d),
         _ => None,
-    })
+    }
 }
 
 /// The passing case with the highest `target` score: (score, choices).
@@ -585,6 +593,7 @@ impl<'m, 's> Gen<'m, 's> {
             heap_base: yan_rt::heap::live(),
             spent,
             bounds: Vec::new(),
+            stopped: Vec::new(),
             arb,
         }
     }
@@ -864,6 +873,15 @@ impl Engine for Interp<'_, '_> {
         let (vals, drawn) = match r {
             Ok(Some(v)) => v,
             Ok(None) => return Ran::unrun(End::Overrun),
+            // A panic of a parameter's default is one of the test.
+            Err(e @ Stop::Panic(_)) => {
+                let drawn = std::mem::take(&mut self.draws.stopped);
+                let end = End::Returned(Err(e));
+                return Ran {
+                    drawn,
+                    ..Ran::unrun(end)
+                };
+            }
             Err(e) => return Ran::unrun(End::Drawing(e)),
         };
         fault::begin(self.sim);
@@ -1018,8 +1036,14 @@ impl Gen<'_, '_> {
         if d.src.overrun {
             return Ok(None);
         }
-        r?;
-        self.bounds = d.src.bounds;
+        match r {
+            Ok(()) => self.bounds = d.src.bounds,
+            Err(e @ Stop::Panic(_)) => {
+                (self.bounds, self.stopped) = (d.src.bounds, d.src.drawn);
+                return Err(e);
+            }
+            Err(e) => return Err(e),
+        }
         self.check_generation_heap()?;
         Ok(Some((vals, d.src.drawn)))
     }

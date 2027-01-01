@@ -1,0 +1,28 @@
+# spec: 10.1, 13.2
+# rows: R1641
+# note: a call of a generic function may write its type arguments, in the order of its parameters, and the arguments and the result have the types they give (#4462)
+# stdout:
+# 7
+# []
+# ('1', 2)
+# [1.0, 2.0]
+# None
+
+def ident[A](a: A) -> A:
+    return a
+
+def none[T]() -> list[T]:
+    return []
+
+def pair[A, B](a: A, b: B) -> tuple[A, B]:
+    return (a, b)
+
+def head[T](xs: list[T]) -> T | None:
+    return xs[0].copy() if len(xs) > 0 else None
+
+def main() uses io:
+    io.print(str(ident[int](7)))
+    io.print(str(none[str]()))
+    io.print(str(pair[str, int]("1", 2)))
+    io.print(str(ident[list[float]]([1, 2])))
+    io.print(str(head[int]([])))

@@ -70,6 +70,7 @@ mod stdlib;
 mod stdsrc;
 mod sum_marks;
 mod supers;
+mod test_draws;
 mod tools;
 mod ty;
 mod tyapp;
@@ -1296,6 +1297,7 @@ fn elaborate_linked_in(
     manifest: Option<Manifest>,
     links: &mut package::Linked,
 ) -> R<(y::Module, TriviaTable, Vec<Diagnostic>)> {
+    test_draws::add(&mut linked, &mut links.homes);
     package::declare_local(&mut links.homes, &linked);
     stdsrc::include(&mut linked, &mut links.homes);
     let m = &linked;
@@ -1630,6 +1632,8 @@ fn elaborate_linked_in(
                             value: y::ConstVal::Lit(y::Literal::Int(n.to_string())),
                         }]),
                     }))
+                    // R301: `yan test` draws the arguments with these functions.
+                    .chain(test_draws::attr(it))
                     // R304: `yan test --explore` reads the handler a test pins.
                     .chain(decorators::explore(it).map(|h| y::Attr {
                         name: "explore".into(),

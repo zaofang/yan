@@ -1,0 +1,24 @@
+"""A property test draws an integer with a `where` clause inside the ranges its comparisons leave."""
+
+type One = newtype[int] where value == 123_456_789
+type Far = newtype[int] where value > 1_000_000 and not value >= 1_000_040 and value % 2 == 1
+type Apart = newtype[int] where value < -70_000 or value == 17 or value > 90_000
+type Small = newtype[uint8] where value >= 250
+
+
+def test_inside(a: One, b: Far, c: Small):
+    assert a.value == 123_456_789
+    assert 1_000_000 < b.value and b.value < 1_000_040 and b.value % 2 == 1
+    assert c.value >= 250
+
+
+def test_nearest_range(a: Apart):
+    assert a.value < 0
+
+
+def test_below(a: Apart):
+    assert a.value >= 0
+
+
+def test_least(b: Far):
+    assert b.value < 1_000_010

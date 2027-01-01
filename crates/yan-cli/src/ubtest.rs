@@ -244,16 +244,9 @@ pub(crate) fn prepare(
 ) -> Result<Prepared, Refused> {
     let arb = match property {
         true => {
-            let types: Vec<y::Type> = test_def(m, fname)?
-                .params
-                .iter()
-                .filter_map(|p| match p {
-                    y::Param::Value { ty, .. } => Some(ty.clone()),
-                    y::Param::Cap { .. } => None,
-                })
-                .collect();
+            let params = yan_core::arbitrary::params(test_item(m, fname)?);
             Some(
-                yan_core::arbitrary::derive(m, &types)
+                yan_core::arbitrary::derive(m, &params)
                     .map_err(|e| Refused::Unsupported(format!("{e} under `--ub`")))?,
             )
         }
@@ -623,15 +616,17 @@ impl yan_interp::Engine for Engine<'_> {
 }
 
 /// The last `fn fname` of `m`.
-fn test_def<'m>(m: &'m y::Module, fname: &str) -> Result<&'m y::FnDef, Refused> {
-    m.items
-        .iter()
-        .rev()
-        .find_map(|it| match &it.kind {
-            ItemKind::Fn(d) if d.path.join(".") == fname => Some(d),
-            _ => None,
-        })
+fn test_item<'m>(m: &'m y::Module, fname: &str) -> Result<&'m y::Item, Refused> {
+    (m.items.iter().rev())
+        .find(|it| matches!(&it.kind, ItemKind::Fn(d) if d.path.join(".") == fname))
         .ok_or_else(|| Refused::Fault(format!("no function `{fname}` to test")))
+}
+
+fn test_def<'m>(m: &'m y::Module, fname: &str) -> Result<&'m y::FnDef, Refused> {
+    match &test_item(m, fname)?.kind {
+        ItemKind::Fn(d) => Ok(d),
+        _ => unreachable!("`test_item` finds a function"),
+    }
 }
 
 /// A copy of `m` whose `main` is test function `fname`, or why that test cannot run under
@@ -730,6 +725,7 @@ fn entry_module(
     let made = a.module.items.iter();
     let made = made.filter(|it| of(it).is_some_and(|p| !own.contains(&p)));
     m.items.extend(made.cloned());
+    yan_core::arbitrary::derived_calls(&mut m.items, &a.any);
     // The std types the generators name, declared as the std declares them where the test's
     // module does not, so the machine has their layouts: a character's draw names `chr`'s
     // `EncodingError` (#4098). The module's own declaration of one of them, or of a type their
@@ -1843,7 +1839,7 @@ mod tests {
             );
         };
         let m = m.clone();
-        let run_m = crate::interp_module("m", &m).expect("drops elaborate");
+        let run_m = yan_opt::interp_module("m", &m).expect("drops elaborate");
         (m, run_m)
     }
 

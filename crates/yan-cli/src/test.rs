@@ -1529,7 +1529,7 @@ fn run_all(
         let holes = hole_items(&m, &holes);
         // Tests run the module `yan run` and `yan debug` run: its instances made and its drops
         // elaborated, so a `MutexGuard` unlocks and a `Sender` closes where it goes out of scope.
-        let run_m = crate::interp_module(&name, &m).map_err(|e| match e {
+        let run_m = yan_opt::interp_module(&name, &m).map_err(|e| match e {
             yan_opt::Error::Diag(d) => d.render_line(None),
             yan_opt::Error::Unsupported(w) => {
                 format!("{shown}: not supported yet: {w} in drop elaboration")
@@ -1555,6 +1555,7 @@ fn run_all(
             let ex = exs.iter().find(|x| x.name == fname);
             let id = match ex {
                 Some(x) => x.id(&name),
+                None if yan_core::arbitrary::is_draw(&fname) => continue,
                 None if fname.starts_with("test_") => format!("{name}.{fname}"),
                 None if bench.is_some() && fuzz.is_none() && fname.starts_with("bench_") => {
                     format!("{name}.{fname}")

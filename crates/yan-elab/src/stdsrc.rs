@@ -60,6 +60,21 @@ pub(crate) fn method(homes: &Homes, name: &str, f: &str) -> Option<String> {
     (homes.get(name)?.home.package == "std" && homes.contains_key(&copy)).then_some(copy)
 }
 
+/// The std modules that have items written in Yan.
+pub(crate) fn modules() -> impl Iterator<Item = &'static str> {
+    SRC.iter().map(|(m, _)| *m)
+}
+
+/// The `pub` functions written in Yan of the std module `module`.
+pub(crate) fn members(module: &str) -> impl Iterator<Item = &'static str> {
+    (SRC.iter().filter(move |(m, _)| *m == module))
+        .flat_map(|(_, m)| &m.items)
+        .filter_map(|it| match &it.kind {
+            j::ItemKind::Func(f) if it.vis.is_pub() => Some(f.name.as_str()),
+            _ => None,
+        })
+}
+
 /// Copy into `m` the std items it names, and the items those name; their homes go in `homes`.
 pub(crate) fn include(m: &mut j::Module, homes: &mut Homes) {
     let own: HashSet<String> = m.items.iter().map(|it| it.kind.name().to_owned()).collect();
@@ -75,6 +90,10 @@ pub(crate) fn include(m: &mut j::Module, homes: &mut Homes) {
         if words.contains(cap) {
             words.insert(yan_core::facts::capability_type(cap));
         }
+    }
+    // A test's parameter takes its value from a generator through `gen.drawn` (`test_draws`).
+    if words.contains("gen") {
+        words.insert("drawn".into());
     }
     let mut done: HashSet<String> = HashSet::new();
     let mut copies = Vec::new();
@@ -111,6 +130,9 @@ pub(crate) fn include(m: &mut j::Module, homes: &mut Homes) {
                 };
                 if named && !own.contains(&copy) && done.insert(copy.clone()) {
                     let mut it = it.clone();
+                    // `@since` says something of the std item, not of a copy.
+                    it.decorators
+                        .retain(|d| d.path.last().is_none_or(|n| n != "since"));
                     if let j::ItemKind::Func(f) = &mut it.kind {
                         f.name = copy.clone();
                     }
@@ -222,6 +244,17 @@ main() =
     xs.try_reserve(4) else return
     xs.try_append(1) else return
     xs.try_insert(0, 2) else return
+",
+        ),
+        (
+        "gen",
+        "
+type Point = { x: int, y: int }
+
+test_draws(p: Point = gen.any[Point](), b: bool = gen.just(True), k: int = gen.ints(1, 8).map(k -> k * 2),
+    x: float = gen.floats(0.5, 2.0), s: str = gen.text(), t: str = gen.sampled([\"a\"]).filter(s -> s == \"a\"),
+    xs: List[int] = gen.lists(gen.ints(0, 9))) =
+  assert b and k > 0 and x > 0.0 and s.len() + t.len() + xs.len() + p.x >= p.x
 ",
         ),
     ];

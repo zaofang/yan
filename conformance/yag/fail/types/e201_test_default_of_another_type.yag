@@ -1,0 +1,26 @@
+# spec: 18.4
+# rows: R1639
+# note: the default of a test's parameter is a generator of the parameter's type or a value of it, and anything else is an error at the default, a name that does not exist included; outside a test a generator is no value of the type
+# expect: E201 at 10:24
+# expect: E201 at 13:23
+# expect: E200 at 16:24
+# expect: E200 at 19:25
+# expect: E201 at 26:18
+
+def test_text(k: int = gen.text()):
+    assert k == 1
+
+def test_str(k: str = 5):
+    assert k == ""
+
+def test_name(k: int = nope.nope(1)):
+    assert k == 1
+
+def test_range(k: int = gen.intz(1, 2)):
+    assert k == 1
+
+def step(k: int = gen.ints(1, 2)) -> int:
+    return k
+
+def main() uses io:
+    io.print(str(step()))

@@ -1,0 +1,39 @@
+-- spec: 3.5, 18.4
+-- rows: R1639, R1354
+-- note: `@draws` of a test names, for a parameter of it, a function that takes nothing and returns what the parameter takes; anything else is E146 at the attribute
+-- expect: E146 at 21:1
+-- expect: E146 at 28:1
+-- expect: E146 at 34:1
+
+module conf.e146_draws_gives_no_argument
+
+fn draw() -> i64 {
+    ret 3
+}
+
+@draws(n = draw)
+fn test_right(let n: i64) -> Unit {
+    let t: bool = eq_i64(let n, let 3)
+    assert t
+    ret ()
+}
+
+@draws(m = draw)
+fn test_no_parameter(let n: i64) -> Unit {
+    let t: bool = eq_i64(let n, let 3)
+    assert t
+    ret ()
+}
+
+@draws(s = draw)
+fn test_other_type(let s: bool) -> Unit {
+    assert s
+    ret ()
+}
+
+@draws(n = missing)
+fn test_no_function(let n: i64) -> Unit {
+    let t: bool = eq_i64(let n, let 3)
+    assert t
+    ret ()
+}

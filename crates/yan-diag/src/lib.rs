@@ -145,8 +145,13 @@ impl Diagnostic {
         }
     }
 
+    /// The item the diagnostic is in. One in the function that draws the argument of a test's
+    /// parameter (`test_f._yan_p`, RFC 0131) is in the test, where its text stands.
     pub fn with_item(mut self, item: impl Into<String>) -> Self {
         self.item = item.into();
+        if let Some(at) = self.item.find("._yan_") {
+            self.item.truncate(at);
+        }
         self
     }
 

@@ -105,6 +105,61 @@ pub fn walk_body<'a>(b: &'a Block, f: &mut impl FnMut(&[u32], Node<'a>)) {
     w.block(2, b);
 }
 
+/// Calls `f` with each call of the bodies of `item`, in order.
+pub fn calls_mut(item: &mut Item, f: &mut impl FnMut(&mut Call)) {
+    let mut func = |d: &mut FnDef| {
+        if let Some(b) = &mut d.body {
+            block_calls(b, f);
+        }
+    };
+    match &mut item.kind {
+        ItemKind::Fn(d) | ItemKind::Gen(d) => func(d),
+        ItemKind::Inst(i) => func(&mut i.def),
+        ItemKind::Impl(i) => i.fns.iter_mut().for_each(func),
+        ItemKind::Trait(t) => t.sigs.iter_mut().for_each(func),
+        ItemKind::Test(t) => block_calls(&mut t.body, f),
+        _ => {}
+    }
+}
+
+fn block_calls(b: &mut Block, f: &mut impl FnMut(&mut Call)) {
+    for s in &mut b.stmts {
+        match &mut s.kind {
+            StmtKind::Let { rhs, .. } | StmtKind::Assign { rhs, .. } | StmtKind::Rhs(rhs) => {
+                match rhs {
+                    Rhs::Call(c) | Rhs::Propagate { call: c, .. } | Rhs::Try(c) => f(c),
+                    Rhs::Closure(c) => block_calls(&mut c.body, f),
+                    _ => {}
+                }
+            }
+            StmtKind::Become(c) => f(c),
+            StmtKind::If { then, els, .. } | StmtKind::ComptimeIf { then, els, .. } => {
+                block_calls(then, f);
+                if let Some(e) = els {
+                    block_calls(e, f);
+                }
+            }
+            StmtKind::Match { arms, .. } => {
+                for (_, b) in arms {
+                    block_calls(b, f);
+                }
+            }
+            StmtKind::Loop { body, .. }
+            | StmtKind::Jp { body, .. }
+            | StmtKind::With { body, .. }
+            | StmtKind::Deadline { body, .. }
+            | StmtKind::ComptimeFor { body, .. }
+            | StmtKind::Unsafe(body) => block_calls(body, f),
+            StmtKind::Par { blocks, .. } => {
+                for b in blocks {
+                    block_calls(b, f);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 struct Walker<'f, F> {
     path: Vec<u32>,
     f: &'f mut F,

@@ -3345,8 +3345,33 @@ sections = "16.5"
 
 [[entry]]
 rows = "R1354"
-topic = "Yan Core's item attributes are a closed set, each on the items it applies to with the arguments the elaborator writes (`@linear`, `@newtype`, `@layout`, `@thread_affine`, `@cases`, `@explore`, `@replay`, `@tool`, `@inline`, `@cold`, `@std`); any other, a misplaced or repeated one, `@std` on a trait the std sources do not declare, or a `@std` declaration other than R1351's is E146 (#2782 item 2)"
+topic = "Yan Core's item attributes are a closed set, each on the items it applies to with the arguments the elaborator writes (`@linear`, `@newtype`, `@layout`, `@thread_affine`, `@cases`, `@explore`, `@replay`, `@draws`, `@tool`, `@inline`, `@cold`, `@std`); any other, a misplaced or repeated one, `@std` on a trait the std sources do not declare, or a `@std` declaration other than R1351's is E146 (#2782 item 2)"
 sections = "3.5"
+
+[[entry]]
+rows = "R1637"
+topic = "`assume(condition: bool)`, `note[T](value: T)` and `target(score: float)` of `std.test` are in scope with no import: `assume(False)` discards a case and outside a property test panics with kind `assert`, `note` shows with the reported case alone, and `target` steers half the budget toward the highest score, a score that is not finite being a `contract` panic (RFC 0131 D1)"
+sections = "18.4"
+
+[[entry]]
+rows = "R1638"
+topic = "`Gen[T]` is an opaque reader of the choice sequence, made by `gen.any`, `ints`, `floats`, `text`, `lists`, `sampled` and `just` and by `map` and `filter` on one, each shrinking toward its simplest value; bounds out of order or not finite, a negative length and an empty list to pick from are `contract` panics, and a `filter` that refuses 100 draws discards the case (RFC 0131 D2, #4830)"
+sections = "18.4"
+
+[[entry]]
+rows = "R1639"
+topic = "the default of a test's parameter of type `T` is a `Gen[T]` that draws the argument or a `T` that is the argument, evaluated for each case, another type being E201; a panic of it fails the test; Yan Core keeps it as a function the test names with `@draws(p = f)`, E146 where `f` gives no argument of the test (amends R1354; RFC 0131 D3, #4830)"
+sections = "18.4, 3.5"
+
+[[entry]]
+rows = "R1640"
+topic = "a property test draws an integer with a `where` clause from the at most 8 ranges that the clause's comparisons with constants leave, the nearest to zero being the simplest, and meets any other condition by drawing again, at most 100 times, and then discards the case (RFC 0131 D4, #4830)"
+sections = "18.4, 14.1"
+
+[[entry]]
+rows = "R1641"
+topic = "a call may write the type arguments of its generic function, one for each type parameter in order, and its arguments and result have the types they give; another number is E202 (#4462)"
+sections = "10.1"
 
 [[entry]]
 rows = "R1355"

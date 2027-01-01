@@ -190,22 +190,17 @@ impl Lower<'_, '_, '_> {
         match &f.kind {
             j::ExprKind::Name(n) if n == crate::desugar::ABORT => self.abort_handler(args, at),
             // `mem.allocate(..)`: a std function written in Yan, copied in as `mem.allocate`.
-            j::ExprKind::Attr(b, m, _)
-                if let j::ExprKind::Name(module) = &b.kind
-                    && !self.value_bound(module)
-                    && self
-                        .cx
-                        .links
-                        .homes
-                        .get(&format!("{module}.{m}"))
-                        .is_some_and(|d| d.home.package == "std") =>
-            {
-                let named = j::Expr {
-                    kind: j::ExprKind::Name(format!("{module}.{m}")),
+            j::ExprKind::Attr(..) if let Some(named) = self.std_copy(f) => {
+                self.call_expr_inner(&named, args, at, want)
+            }
+            // `gen.any[T]()`.
+            j::ExprKind::Index(b, k) if let Some(named) = self.std_copy(b) => {
+                let f = j::Expr {
+                    kind: j::ExprKind::Index(Box::new(named), k.clone()),
                     span: f.span,
                     paren: false,
                 };
-                self.call_expr_inner(&named, args, at, want)
+                self.call_expr_inner(&f, args, at, want)
             }
             j::ExprKind::Index(b, k)
                 if let j::ExprKind::Name(c) = &b.kind
@@ -517,6 +512,14 @@ impl Lower<'_, '_, '_> {
                 self.bind(&tmp, false, &t, r, f.span, f.span);
                 Ok((Rhs::Call(call(&tmp, vec![], vals, at)), *ret, None))
             }
+            // `ident[int](7)`.
+            j::ExprKind::Index(b, k)
+                if let j::ExprKind::Name(n) = &b.kind
+                    && !self.value_bound(n)
+                    && (self.g.fns.get(n)).is_some_and(|s| !s.tparams.is_empty()) =>
+            {
+                self.call_at(n, k, args, at)
+            }
             j::ExprKind::Name(n) if !self.value_bound(n) && self.pending.contains_key(n) => {
                 let mut vals = Vec::new();
                 let mut tys = Vec::new();
@@ -811,6 +814,12 @@ impl Lower<'_, '_, '_> {
                         self.mark_call(at, m);
                     }
                     return self.method(&compiled, meth, *name_at, rest, at);
+                }
+                if matches!(&b.kind, j::ExprKind::Name(n) if n == "gen")
+                    && m == "choice"
+                    && self.in_std()
+                {
+                    return self.gen_choice(args, at);
                 }
                 // `bytes.from_list` and `bytearray.from_bytes` name their type's declaring module.
                 if let j::ExprKind::Name(module) = &b.kind

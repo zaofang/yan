@@ -363,3 +363,25 @@ fn transparent(let w: i64) -> i64 fail Bad {
 ";
     assert_eq!(codes(src), at("E201", &[8, 15]));
 }
+
+/// A function value in a field of a generic record or sum has the type the record's arguments
+/// give it, as a field of any other type has (#4830).
+#[test]
+fn a_field_of_a_generic_record_is_read_at_its_arguments() {
+    let src = |want: &str| {
+        format!(
+            "record Box[T: Type] {{ get: Fn() -> T }}
+
+record Pair[A: Type, B: Type] {{ first: Box[B], second: A }}
+
+fn take(let p: Pair[Str, i64]) -> Unit {{
+    let f: Fn() -> {want} = p.first.get
+    let _v: {want} = f()
+    ret ()
+}}
+"
+        )
+    };
+    assert_eq!(codes(&src("i64")), []);
+    assert_eq!(codes(&src("Str")), at("E201", &[7]));
+}
